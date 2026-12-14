@@ -19,7 +19,6 @@ import {
   Video as VideoIcon,
 } from "lucide-react";
 import { useAuthStore } from "../store/authStore";
-import { warmAuthorDirectory, getCachedAuthor } from "../lib/pulseContentApi";
 import { uploadToS3 } from "../lib/services/s3Upload";
 import * as worldPostsApi from "../lib/worldPostsApi";
 import { WorldPostsApiError, resolveWorldAuthorDisplay, type WorldPostView, type CreateWorldPostInput } from "../lib/worldPostsApi";
@@ -640,7 +639,6 @@ function PostCard({
   const [commentDraft, setCommentDraft] = useState("");
   const [commentCount, setCommentCount] = useState(post.commentCount ?? 0);
   const [sendingComment, setSendingComment] = useState(false);
-  const [, setNamesVersion] = useState(0);
   const canModerate = isAdmin || userRole === "moderator";
 
   useEffect(() => {
@@ -652,18 +650,16 @@ function PostCard({
         if (!alive) return;
         setComments(list);
         setCommentCount(list.length);
-        await warmAuthorDirectory(list.map((c) => c.authorUserId));
-        if (alive) setNamesVersion((v) => v + 1);
       })
       .catch((err) => alive && setCommentsError(err?.message || "Couldn't load comments."));
     return () => { alive = false; };
   }, [showComments, comments, post.worldId, post.id]);
 
-  const commentAuthor = (userId: string) => {
-    if (userId === myUserId) return { name: "You", initials: "ME", avatar: null as string | null };
-    const a = getCachedAuthor(userId);
+  const commentAuthor = (c: worldPostsApi.WorldComment) => {
+    if (c.isMine) return { name: "You", initials: "ME", avatar: null as string | null };
+    const a = c.author;
     const name = a?.displayName || (a?.username ? `@${a.username}` : "Member");
-    return { name, initials: name.replace("@", "").slice(0, 2).toUpperCase(), avatar: a?.avatarUrl ?? null };
+    return { name, initials: name.replace("@", "").slice(0, 2).toUpperCase(), avatar: a?.avatar ?? null };
   };
 
   const handleAddComment = async () => {
@@ -1195,7 +1191,7 @@ function PostCard({
                 </p>
               ) : (
                 (comments ?? []).map((c) => {
-                  const who = commentAuthor(c.authorUserId);
+                  const who = commentAuthor(c);
                   return (
                     <div key={c.id} className="flex gap-3" data-testid="world-comment">
                       {who.avatar ? (
@@ -1209,7 +1205,7 @@ function PostCard({
                         <div className="flex items-center gap-2">
                           <span className="text-[12px] font-bold text-white truncate">{who.name}</span>
                           <span className="text-[10px] text-skrim-muted">{formatRelativeTime(c.createdAt)}</span>
-                          {(c.authorUserId === myUserId || canModerate) && (
+                          {(c.isMine || canModerate) && (
                             <button
                               onClick={() => handleDeleteComment(c.id)}
                               className="ml-auto text-[10px] font-bold text-skrim-muted hover:text-red-400"

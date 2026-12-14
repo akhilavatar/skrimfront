@@ -32,6 +32,7 @@ import { themeFor } from '../lib/kancha/theme';
 import { addEffects, drawFrame, freshView, renderBackground, stepEffects, type View } from '../lib/kancha/draw';
 import { cachedProgress, loadProgress, saveLevel, starsOf, type Progress } from '../lib/kancha/progress';
 import { useGameNav } from '../lib/gameNav';
+import { ViewWalletLink } from '../components/games/ViewWalletLink';
 
 const PAGE = 100;
 const VIEW_KEY = 'kancha_view';
@@ -456,6 +457,7 @@ function Game({ level, progress, onProgress, onMap, onNext }: {
                 {result.score > 0 && (
                   <div><div className="text-[10px] text-white/50 uppercase">Coins</div><div className="text-lg font-black text-[#FFD54A]">
                     {scoreSave.saveState === 'saved' ? `+${(scoreSave.coinsAwarded ?? 0).toLocaleString('en-IN')}` : scoreSave.saveState === 'failed' ? '—' : '…'}
+                    {scoreSave.saveState === 'saved' && <ViewWalletLink />}
                   </div></div>
                 )}
               </div>

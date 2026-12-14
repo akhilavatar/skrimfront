@@ -37,6 +37,7 @@ import { QuizStage, hasWebGL, type ViewMode } from '../components/quiz/QuizStage
 import { QuestionCard } from '../components/quiz/QuestionCard';
 import { GameInviteModal } from '../components/GameInviteModal';
 import { useGameNav } from '../lib/gameNav';
+import { ViewWalletLink } from '../components/games/ViewWalletLink';
 
 const PAGE = 100;
 const VIEW_KEY = 'quiz_view';
@@ -489,6 +490,7 @@ function Game({ bank, level, challenge, progress, saved, onProgress, onMap, onNe
                   {result.score > 0 && (
                     <div><div className="text-[10px] text-white/50 uppercase">Coins</div><div className="text-lg font-black text-[#FFD54A]">
                       {scoreSave.saveState === 'saved' ? `+${(scoreSave.coinsAwarded ?? 0).toLocaleString('en-IN')}` : scoreSave.saveState === 'failed' ? '—' : '…'}
+                      {scoreSave.saveState === 'saved' && <ViewWalletLink />}
                     </div></div>
                   )}
                 </div>

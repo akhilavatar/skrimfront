@@ -23,6 +23,7 @@ export interface GuestRequestPanelProps {
 export function GuestRequestPanel({ signaling, localUserId }: GuestRequestPanelProps) {
   const isLocalHost = useStreamStore((state) => state.isLocalHost);
   const guestRequests = useStreamStore((state) => state.guestRequests);
+  const myGuestRequestId = useStreamStore((state) => state.myGuestRequestId);
   const onStageUserIds = useStreamStore((state) => state.onStageUserIds);
 
   if (isLocalHost) {
@@ -32,23 +33,25 @@ export function GuestRequestPanel({ signaling, localUserId }: GuestRequestPanelP
         {guestRequests.length === 0 && <span className="text-xs text-neutral-500">No pending requests.</span>}
         {guestRequests.map((request) => (
           <div
-            key={request.requesterId}
+            key={request.requestId}
             className="flex items-center justify-between rounded-lg bg-neutral-900 px-3 py-2"
-            data-testid={`guest-request-row-${request.requesterId}`}
+            data-testid={`guest-request-row-${request.requestId}`}
           >
-            <span className="truncate text-sm text-neutral-100">{request.requesterId}</span>
+            <span className="truncate text-sm text-neutral-100">
+              {request.displayName || (request.username ? `@${request.username}` : "A viewer")}
+            </span>
             <div className="flex shrink-0 gap-1">
               <button
                 type="button"
                 className="rounded bg-neon-purple px-2 py-1 text-xs font-medium text-white"
-                onClick={() => signaling.approveGuest(request.requesterId)}
+                onClick={() => signaling.approveGuest(request.requestId)}
               >
                 Approve
               </button>
               <button
                 type="button"
                 className="rounded bg-neutral-700 px-2 py-1 text-xs text-neutral-200"
-                onClick={() => signaling.rejectGuest(request.requesterId)}
+                onClick={() => signaling.rejectGuest(request.requestId)}
               >
                 Decline
               </button>
@@ -60,7 +63,7 @@ export function GuestRequestPanel({ signaling, localUserId }: GuestRequestPanelP
   }
 
   const isOnStage = onStageUserIds.has(localUserId);
-  const alreadyRequested = guestRequests.some((r) => r.requesterId === localUserId);
+  const alreadyRequested = myGuestRequestId !== null;
 
   return (
     <div className="p-2" data-testid="guest-request-viewer-panel">

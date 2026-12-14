@@ -29,6 +29,7 @@ import { cachedProgress, loadProgress, saveLevel, starsOf, type Progress } from 
 import { sceneFor } from '../lib/snake/scenes';
 import type { Snake3D } from '../lib/snake/render3d';
 import { useGameNav } from '../lib/gameNav';
+import { ViewWalletLink } from '../components/games/ViewWalletLink';
 
 const PAGE = 100;
 const SKIN_KEY = 'snake_skin';
@@ -482,6 +483,7 @@ function Game({ level, progress, skin, onProgress, onMap, onNext, challenge }: {
                 {result.score > 0 && (
                   <div><div className="text-[10px] text-white/50 uppercase">Coins</div><div className="text-lg font-black text-[#FFD54A]">
                     {scoreSave.saveState === 'saved' ? `+${(scoreSave.coinsAwarded ?? 0).toLocaleString('en-IN')}` : scoreSave.saveState === 'failed' ? '—' : '…'}
+                    {scoreSave.saveState === 'saved' && <ViewWalletLink />}
                   </div></div>
                 )}
               </div>

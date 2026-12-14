@@ -276,10 +276,12 @@ export function resolveWorldAuthorDisplay(authorUserId: string, myUserId: string
 
 // ---- Comments & likes (saved on the server, seen by every member) ----------
 
+/** The server sends the author's public profile and whether it's yours, never their account id. */
 export interface WorldComment {
   id: string;
   postId: string;
-  authorUserId: string;
+  isMine: boolean;
+  author: { username: string | null; displayName: string | null; avatar: string | null };
   text: string;
   createdAt: string;
 }

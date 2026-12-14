@@ -24,6 +24,8 @@ interface StreamStoreState {
   nextChatAllowedAt: number;
 
   guestRequests: GuestRequestState[];
+  /** The requestId of this viewer's own open request to join the stage, if any. */
+  myGuestRequestId: string | null;
   onStageUserIds: Set<string>;
 
   reactionBursts: ReactionBurstEvent[];
@@ -41,8 +43,9 @@ interface StreamStoreState {
   setPinnedMessageId(messageId: string | null): void;
   setSlowModeSeconds(seconds: number): void;
   setNextChatAllowedAt(epochMs: number): void;
-  addGuestRequest(requesterId: string): void;
-  removeGuestRequest(requesterId: string): void;
+  addGuestRequest(request: Omit<GuestRequestState, "requestedAt">): void;
+  removeGuestRequest(requestId: string): void;
+  setMyGuestRequestId(requestId: string | null): void;
   markOnStage(userId: string): void;
   removeFromStage(userId: string): void;
   pushReactionBurst(emoji: string, count: number): void;
@@ -70,6 +73,7 @@ export const useStreamStore = create<StreamStoreState>((set, get) => ({
   nextChatAllowedAt: 0,
 
   guestRequests: [],
+  myGuestRequestId: null,
   onStageUserIds: new Set(),
 
   reactionBursts: [],
@@ -87,6 +91,7 @@ export const useStreamStore = create<StreamStoreState>((set, get) => ({
       slowModeSeconds: 0,
       nextChatAllowedAt: 0,
       guestRequests: [],
+      myGuestRequestId: null,
       onStageUserIds: new Set(),
       reactionBursts: [],
       activePoll: null,
@@ -108,15 +113,17 @@ export const useStreamStore = create<StreamStoreState>((set, get) => ({
 
   setNextChatAllowedAt: (epochMs) => set({ nextChatAllowedAt: epochMs }),
 
-  addGuestRequest: (requesterId) =>
+  addGuestRequest: (request) =>
     set((state) => ({
-      guestRequests: state.guestRequests.some((r) => r.requesterId === requesterId)
+      guestRequests: state.guestRequests.some((r) => r.requestId === request.requestId)
         ? state.guestRequests
-        : [...state.guestRequests, { requesterId, requestedAt: Date.now() }],
+        : [...state.guestRequests, { ...request, requestedAt: Date.now() }],
     })),
 
-  removeGuestRequest: (requesterId) =>
-    set((state) => ({ guestRequests: state.guestRequests.filter((r) => r.requesterId !== requesterId) })),
+  removeGuestRequest: (requestId) =>
+    set((state) => ({ guestRequests: state.guestRequests.filter((r) => r.requestId !== requestId) })),
+
+  setMyGuestRequestId: (requestId) => set({ myGuestRequestId: requestId }),
 
   markOnStage: (userId) =>
     set((state) => {

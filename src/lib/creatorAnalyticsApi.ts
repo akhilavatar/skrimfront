@@ -136,8 +136,12 @@ export interface CreatorAudienceLocationBreakdown {
   count: number;
 }
 
+/** A top fan as the server sends it: public profile fields only, never the fan's account id. `username` is null for a fan with no profile yet. */
 export interface CreatorAudienceTopFan {
-  userId: string;
+  rank: number;
+  username: string | null;
+  displayName: string | null;
+  avatarUrl: string | null;
   interactionCount: number;
 }
 

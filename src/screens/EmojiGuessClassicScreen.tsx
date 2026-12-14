@@ -11,6 +11,7 @@ import confetti from 'canvas-confetti';
 import { EMOJI_CATEGORIES, Category, Question } from '../constants/emojiQuestions';
 import { readChallengeContext, reportChallengeResult } from '../lib/challengeFlow';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
+import { ViewWalletLink } from '../components/games/ViewWalletLink';
 
 type GameState = 'MENU' | 'SUBCATEGORIES' | 'PLAYING' | 'GAMEOVER';
 
@@ -662,7 +663,7 @@ export default function EmojiGuessClassicScreen() {
                      <span className="text-white/40 text-xs italic">Saving score…</span>
                    )}
                    {scoreSave.saveState === 'saved' && (
-                     <span className="font-bold text-lg text-amber-400 flex items-center gap-1">🪙 +{(scoreSave.coinsAwarded ?? 0).toLocaleString()}</span>
+                     <span className="font-bold text-lg text-amber-400 flex items-center gap-1">🪙 +{(scoreSave.coinsAwarded ?? 0).toLocaleString()} <ViewWalletLink className="ml-2 inline" /></span>
                    )}
                    {scoreSave.saveState === 'failed' && (
                      <span className="text-red-400 text-xs font-bold">Not saved</span>

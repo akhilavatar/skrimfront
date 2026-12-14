@@ -1,27 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { getAudience, type CreatorAudience } from '../../lib/creatorAnalyticsApi';
-import { listResolvedContacts } from '../../lib/contactResolution';
-
-/**
- * Resolves a Top Fan's display name/avatar the same way
- * groupChatMembership.ts's resolveGroupSenderDisplay / pulseContentApi.ts's
- * resolvePulseAuthorDisplay already do elsewhere in this app — there is no
- * server-side userId -> display-name endpoint anywhere in skrimchat-
- * signaling, so a fan this device has resolved via "Add Contact by
- * Username" gets a real name; everyone else gets a deterministic
- * placeholder derived from their own real userId (never invented).
- */
-function resolveFanDisplay(userId: string): { name: string; avatar: string; username: string | null } {
-  const resolvedContact = listResolvedContacts().find((c) => c.signalingUserId === userId);
-  const avatar = `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(userId)}`;
-  if (resolvedContact) {
-    return { name: resolvedContact.username, avatar, username: resolvedContact.username };
-  }
-  const shortId = userId.length > 6 ? userId.slice(-6) : userId;
-  return { name: `Fan #${shortId}`, avatar, username: null };
-}
+import { useNavigate } from 'react-router-dom';
+import { DEFAULT_AVATAR } from '../../lib/defaultAvatar';
 
 export function AudienceTab() {
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [audience, setAudience] = useState<CreatorAudience | null>(null);
@@ -109,15 +92,23 @@ export function AudienceTab() {
         ) : (
           <div className="flex flex-col gap-3">
             {topFans.map((fan) => {
-              const display = resolveFanDisplay(fan.userId);
+              // The server sends the fan's public name and picture (never their account id).
+              const name = fan.displayName || (fan.username ? `@${fan.username}` : 'A SkrimChat fan');
+              const open = fan.username ? () => navigate(`/profile/${fan.username}`) : undefined;
               return (
-                <div key={fan.userId} className="flex items-center gap-3 text-left">
-                  <img src={display.avatar} alt="" className="w-10 h-10 rounded-full object-cover" />
+                <button
+                  type="button"
+                  key={fan.rank}
+                  onClick={open}
+                  disabled={!open}
+                  className="flex items-center gap-3 text-left disabled:cursor-default"
+                >
+                  <img src={fan.avatarUrl || DEFAULT_AVATAR} alt="" className="w-10 h-10 rounded-full object-cover" />
                   <div className="flex-1">
-                    <p className="text-sm font-semibold text-white">{display.name}</p>
+                    <p className="text-sm font-semibold text-white">{name}</p>
                     <p className="text-[11px] text-gray-500">{fan.interactionCount} interactions</p>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>

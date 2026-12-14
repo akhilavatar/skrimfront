@@ -7,7 +7,6 @@ import { getCoins } from '../lib/coinsWallet';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { motion, AnimatePresence } from 'motion/react';
 import { getLeaderboard, getMyBest, CLIENT_GAME_ID_TO_REAL_TYPE, LeaderboardEntry } from '../lib/gamesApi';
-import { resolveMyUserId } from '../lib/mock/skrimAlgorithm';
 
 /** Adapts a real LeaderboardEntry into the same shape the (mock) GameScore rows already render against, so the podium/list JSX below doesn't need two parallel renderers. No `userId -> display name` resolution exists for a stranger's real account anywhere in this app (same honest gap groupChatMembership.ts/orbitReveal.ts already document elsewhere) — falls back to a deterministic placeholder, never an invented name. */
 function realEntryToDisplayRow(entry: LeaderboardEntry): GameScore {
@@ -17,6 +16,8 @@ function realEntryToDisplayRow(entry: LeaderboardEntry): GameScore {
     avatar: entry.avatarUrl || DEFAULT_AVATAR,
     score: entry.score,
     timestamp: new Date(entry.achievedAt).getTime(),
+    username: entry.username,
+    isMe: entry.isMe,
   };
 }
 
@@ -155,18 +156,32 @@ export default function GamesLeaderboardScreen() {
 
     }, [scores, activeTab, timeFilter, realGameType, realEntries]);
 
+    // Tapping a real player opens their profile (not your own row, and not
+    // players who haven't set up a profile yet).
+    const tapPlayer = (s: GameScore | undefined) => {
+        if (!s?.username || s.isMe) return {};
+        const open = () => navigate(`/profile/${s.username}`);
+        return {
+            role: 'button' as const,
+            tabIndex: 0,
+            'aria-label': `Open ${s.playerName}'s profile`,
+            onClick: open,
+            onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } },
+            style: { cursor: 'pointer' },
+        };
+    };
+
     const topThree = filteredScores.slice(0, 3);
     const restOfList = filteredScores.slice(3, 10);
 
     const currentUserRank = useMemo(() => {
          if (realGameType) {
-             // Real rank — matched by real userId within the fetched top-50,
+             // Real rank — the server marks your own row (isMe) within the top 50,
              // not by display name (a real leaderboard can have duplicate/
              // placeholder display names). If this account isn't in the
              // top 50, its real personal best is still shown honestly
              // (rank: -1) rather than fabricating a position.
-             const myUserId = resolveMyUserId();
-             const index = realEntries.findIndex(e => e.userId === myUserId);
+             const index = realEntries.findIndex(e => e.isMe);
              if (index === -1) {
                  return { rank: -1, score: realMyBest ?? 0, ptsAway: 0 };
              }
@@ -258,7 +273,7 @@ export default function GamesLeaderboardScreen() {
                         {topThree.length >= 3 && (
                     <div className="flex items-end justify-center gap-3 md:gap-6 mb-12 mt-8">
                         {/* 2nd Place */}
-                        <div className="flex flex-col items-center">
+                        <div className="flex flex-col items-center" {...tapPlayer(topThree[1])}>
                             <div className="relative mb-2">
                                 <span className="absolute -top-3 -left-3 text-2xl z-10">🥈</span>
                                 <img src={topThree[1].avatar || null} alt="" className="w-16 h-16 rounded-full border-4 border-slate-300 shadow-[0_0_20px_rgba(203,213,225,0.4)]" />
@@ -269,7 +284,7 @@ export default function GamesLeaderboardScreen() {
                         </div>
 
                         {/* 1st Place */}
-                        <div className="flex flex-col items-center -mt-8">
+                        <div className="flex flex-col items-center -mt-8" {...tapPlayer(topThree[0])}>
                             <div className="relative mb-2">
                                 <span className="absolute -top-6 -left-4 text-4xl z-10 drop-shadow-[0_0_15px_rgba(251,191,36,0.8)] filter">👑</span>
                                 <img src={topThree[0].avatar || null} alt="" className="w-20 h-20 rounded-full border-4 border-amber-400 shadow-[0_0_30px_rgba(251,191,36,0.6)]" />
@@ -280,7 +295,7 @@ export default function GamesLeaderboardScreen() {
                         </div>
 
                         {/* 3rd Place */}
-                        <div className="flex flex-col items-center">
+                        <div className="flex flex-col items-center" {...tapPlayer(topThree[2])}>
                             <div className="relative mb-2">
                                 <span className="absolute -top-3 -left-1 text-2xl z-10">🥉</span>
                                 <img src={topThree[2].avatar || null} alt="" className="w-14 h-14 rounded-full border-4 border-orange-700 shadow-[0_0_20px_rgba(194,65,12,0.4)]" />
@@ -295,7 +310,7 @@ export default function GamesLeaderboardScreen() {
                 {/* List #4-10 */}
                 <div className="space-y-2">
                     {restOfList.map((score, idx) => (
-                        <div key={idx} className="flex items-center gap-4 bg-white/5 hover:bg-white/10 p-3 rounded-2xl border border-white/5 transition-colors">
+                        <div key={idx} {...tapPlayer(score)} className="flex items-center gap-4 bg-white/5 hover:bg-white/10 p-3 rounded-2xl border border-white/5 transition-colors">
                             <div className="w-8 text-center text-white/40 font-black text-lg">#{idx + 4}</div>
                             <img src={score.avatar || null} alt="" className="w-10 h-10 rounded-full border border-white/10" />
                             <div className="flex-1 min-w-0">

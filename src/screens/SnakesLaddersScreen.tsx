@@ -44,6 +44,7 @@ import { SnlBoard, hasWebGL, type ViewMode } from '../components/snl/SnlBoard';
 import { DiceTray } from '../components/snl/DiceTray';
 import { GameInviteModal } from '../components/GameInviteModal';
 import { useGameNav } from '../lib/gameNav';
+import { ViewWalletLink } from '../components/games/ViewWalletLink';
 
 const PAGE = 100;
 const VIEW_KEY = 'snl_view';
@@ -564,6 +565,7 @@ function Game({ level, challenge, progress, saved, onProgress, onMap, onNext }: 
                   {result.score > 0 && (
                     <div><div className="text-[10px] text-white/50 uppercase">Coins</div><div className="text-lg font-black text-[#FFD54A]">
                       {scoreSave.saveState === 'saved' ? `+${(scoreSave.coinsAwarded ?? 0).toLocaleString('en-IN')}` : scoreSave.saveState === 'failed' ? '—' : '…'}
+                      {scoreSave.saveState === 'saved' && <ViewWalletLink />}
                     </div></div>
                   )}
                 </div>

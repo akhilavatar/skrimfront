@@ -9,6 +9,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { saveGameScore } from '../lib/gamesStorage';
 import { coinsForScore } from '../lib/coinsWallet';
+import { ViewWalletLink } from '../components/games/ViewWalletLink';
 
 interface Question { q: string; correct: string; bluffs: string[]; }
 
@@ -118,6 +119,7 @@ export default function BluffQuizClassicScreen() {
         {coinsEarned > 0 && (
           <div className="flex items-center justify-center gap-1.5 text-yellow-400 text-sm font-black bg-yellow-500/10 border border-yellow-500/20 rounded-2xl py-2 px-4 mb-6 animate-pulse">
             🪙 +{coinsEarned.toLocaleString()} COINS EARNED!
+            <ViewWalletLink />
           </div>
         )}
         <div className="flex gap-6 mb-8">
