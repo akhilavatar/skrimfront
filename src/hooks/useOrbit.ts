@@ -709,10 +709,17 @@ export function useOrbit() {
   const blockUser = useCallback(async (user: OrbitUser) => {
     await blockOrbitUser(user.publicId);
     setUsers((prev) => prev.filter((u) => u.publicId !== user.publicId));
+    // Fix round 2 (ORB-B04): the server now closes every open or accepted
+    // request with someone you block, so drop them from your requests and
+    // matches straight away, then reload the real lists.
+    setIncomingRequests((prev) => prev.filter((r) => r.counterpartPublicId !== user.publicId));
+    setOutgoingRequests((prev) => prev.filter((r) => r.counterpartPublicId !== user.publicId));
     const cache = getBlockedCache().filter((b) => b.publicId !== user.publicId);
     cache.push({ publicId: user.publicId, nickname: user.nickname, avatar: user.avatar });
     setBlockedCache(cache);
-  }, []);
+    setBlockedUsersState(cache);
+    void refreshRequests();
+  }, [refreshRequests]);
 
   const unblockUser = useCallback(async (publicId: string) => {
     await unblockOrbitUser(publicId);
