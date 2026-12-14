@@ -1791,13 +1791,15 @@ function MembersTab({
           )}
           <div className="flex flex-col gap-2">
             {shown.map((m) => {
-              const name = m.userId === myId ? "You" : m.displayName || (m.username ? `@${m.username}` : "SkrimChat user");
+              // Only owners/admins get account ids (to change roles); everyone gets isMe.
+              const key = m.userId ?? `${m.role}-${m.joinedAt}-${m.username ?? ""}`;
+              const name = m.isMe ? "You" : m.displayName || (m.username ? `@${m.username}` : "SkrimChat user");
               const badge = ROLE_BADGE[m.role] ?? ROLE_BADGE.member;
-              const canEditThis = canManageRoles && m.userId !== myId && (m.role !== "owner" || role === "owner");
+              const canEditThis = canManageRoles && !!m.userId && !m.isMe && (m.role !== "owner" || role === "owner");
               return (
-                <div key={m.userId} className="flex items-center gap-3 bg-skrim-surface-4 border border-white/5 rounded-xl p-3" data-testid="world-member-row">
+                <div key={key} className="flex items-center gap-3 bg-skrim-surface-4 border border-white/5 rounded-xl p-3" data-testid="world-member-row">
                   <button
-                    onClick={() => m.username && m.userId !== myId && navigate(`/profile/${m.username}`)}
+                    onClick={() => m.username && !m.isMe && navigate(`/profile/${m.username}`)}
                     className="flex items-center gap-3 flex-1 min-w-0 text-left"
                   >
                     {m.avatar ? (
@@ -1810,16 +1812,16 @@ function MembersTab({
                     <div className="min-w-0">
                       <p className="text-[14px] font-bold text-white truncate">{name}</p>
                       <p className="text-[11px] text-skrim-muted truncate">
-                        {m.username && m.userId !== myId ? `@${m.username} · ` : ""}joined {new Date(m.joinedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+                        {m.username && !m.isMe ? `@${m.username} · ` : ""}joined {new Date(m.joinedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
                       </p>
-                      {rowError[m.userId] && <p className="text-[11px] text-red-400">{rowError[m.userId]}</p>}
+                      {m.userId && rowError[m.userId] && <p className="text-[11px] text-red-400">{rowError[m.userId]}</p>}
                     </div>
                   </button>
                   {canEditThis ? (
                     <select
                       value={m.role}
                       disabled={savingId === m.userId}
-                      onChange={(e) => handleRole(m.userId, e.target.value)}
+                      onChange={(e) => m.userId && handleRole(m.userId, e.target.value)}
                       aria-label={`Role for ${name}`}
                       className="bg-skrim-surface-2 text-white text-[12px] border border-white/10 rounded-lg px-2 py-1.5 outline-none"
                     >
@@ -1879,11 +1881,10 @@ function AboutTab({
   const { communities: allWorlds = [] } = useWorlds();
   const [, setNamesVersion] = useState(0);
   const [rulesError, setRulesError] = useState<string | null>(null);
-  const ownerId: string | undefined = world.ownerUserId;
-  useEffect(() => {
-    if (ownerId) warmAuthorDirectory([ownerId]).then(() => setNamesVersion((v) => v + 1)).catch(() => {});
-  }, [ownerId]);
-  const owner = ownerId ? getCachedAuthor(ownerId) : null;
+  // The server sends the creator's public profile (never their account id).
+  const owner: { username: string | null; displayName: string | null; avatarUrl: string | null } | null = world.owner
+    ? { username: world.owner.username ?? null, displayName: world.owner.displayName ?? null, avatarUrl: world.owner.avatar ?? null }
+    : null;
   // Real Worlds in the same category that you haven't joined.
   const similar = allWorlds
     .filter((w: any) => w.id !== world.id && !w.joined && world.category && w.category === world.category)
@@ -2376,7 +2377,7 @@ function AboutTab({
       </div>
 
       {/* Created By — the real owner */}
-      {ownerId && (
+      {owner && (
         <div>
           <button
             type="button"

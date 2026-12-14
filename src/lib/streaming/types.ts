@@ -51,8 +51,8 @@ export type OutgoingStreamMessage =
   | { type: "set-slow-mode"; seconds: number }
   | { type: "reaction-burst"; emoji: string }
   | { type: "guest-request" }
-  | { type: "guest-approve"; targetId: string }
-  | { type: "guest-reject"; targetId: string }
+  | { type: "guest-approve"; requestId: string }
+  | { type: "guest-reject"; requestId: string }
   | { type: "rejoin-stream"; roomId: string }
   | { type: "poll-start"; question: string; options: PollOptionInput[]; multiSelect?: boolean; endsAt?: string }
   | { type: "poll-vote"; pollId: string; optionId: string }
@@ -67,9 +67,13 @@ export type IncomingStreamMessage =
   | { type: "message-unpinned"; unpinnedBy: string }
   | { type: "slow-mode-changed"; seconds: number; changedBy: string }
   | { type: "reaction-burst-update"; counts: Record<string, number> }
-  | { type: "guest-request-received"; requesterId: string }
-  | { type: "guest-approved"; targetId: string; approvedBy: string }
-  | { type: "guest-rejected"; targetId: string; rejectedBy: string }
+  // Guest requests carry a one-time requestId and the requester's public
+  // profile, never their account id. Only hosts get "received"; the
+  // requester gets "sent", and `isMe` on approved/rejected.
+  | { type: "guest-request-received"; requestId: string; username: string | null; displayName: string | null; avatar: string | null }
+  | { type: "guest-request-sent"; requestId: string }
+  | { type: "guest-approved"; requestId: string; isMe?: boolean }
+  | { type: "guest-rejected"; requestId: string; isMe?: boolean }
   | { type: "live-viewer-count-update"; roomId: string; count: number; paused?: boolean }
   | {
       type: "poll-started";
@@ -152,7 +156,10 @@ export interface ChatMessageState {
 }
 
 export interface GuestRequestState {
-  requesterId: string;
+  requestId: string;
+  username: string | null;
+  displayName: string | null;
+  avatar: string | null;
   requestedAt: number;
 }
 

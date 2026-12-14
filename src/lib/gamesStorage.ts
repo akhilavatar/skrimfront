@@ -1,5 +1,4 @@
 import { startGameSession, submitScore, getLeaderboard, CLIENT_GAME_ID_TO_REAL_TYPE, type LeaderboardEntry } from './gamesApi';
-import { useAuthStore } from '../store/authStore';
 import { DEFAULT_AVATAR } from './defaultAvatar';
 
 export interface GameScore {
@@ -7,6 +6,10 @@ export interface GameScore {
   avatar?: string;
   score: number;
   timestamp: number;
+  /** Real leaderboard rows only: the player's username, for opening their profile. */
+  username?: string | null;
+  /** Real leaderboard rows only: this row is the signed-in player. */
+  isMe?: boolean;
 }
 
 const GAME_LABELS: Record<string, string> = {
@@ -32,8 +35,7 @@ export async function saveGameScore(gameId: string, score: number, playerName: s
     if (result.ok === false) throw new Error(result.message);
     saveGameScoreLocal(gameId, score, playerName, avatar); // keep "your best" handy offline
     const board = await getLeaderboard(type, { limit: 100 });
-    const me = (useAuthStore.getState().user as any)?.id;
-    const idx = board.findIndex(e => e.userId === me);
+    const idx = board.findIndex(e => e.isMe);
     return idx >= 0 ? idx + 1 : 0;
   } catch (err) {
     console.warn('Score not saved on the server — kept on this device for now.', err);

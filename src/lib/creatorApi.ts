@@ -19,7 +19,8 @@ async function call<T>(path: string): Promise<T> {
 }
 
 export interface CreatorStats {
-  userId: string; pulseScore: number; blazeRun: number; profileViews: number; vibeRating: number;
+  /** True when these are your own numbers. The server never sends the account id. */
+  isMe: boolean; pulseScore: number; blazeRun: number; profileViews: number; vibeRating: number;
   followers: number; posts: number; reactionsReceived: number;
 }
 export const getCreatorStats = (username?: string) =>

@@ -72,7 +72,10 @@ export interface CommunityListItem {
   adminRules: string[];
   members: number;
   joined: boolean;
-  ownerUserId?: string;
+  /** Whether you created this World. The server never sends the owner's account id. */
+  isOwner?: boolean;
+  /** The creator's public profile, for the About card. */
+  owner?: { username: string | null; displayName: string | null; avatar: string | null };
   createdAt?: string;
 }
 
@@ -105,8 +108,8 @@ async function listCommunitiesNow(): Promise<CommunityListItem[]> {
   return Array.isArray(data) ? data : [];
 }
 
+/** The server always makes the World's id. */
 export interface CreateWorldInput {
-  worldId?: string;
   name: string;
   description?: string;
   category?: string;
@@ -130,7 +133,7 @@ export interface WorldRow {
   isPrivate: boolean;
   isPaid: boolean;
   pricePaise: number | null;
-  ownerUserId: string;
+  isOwner: boolean;
   memberRules: string[];
   adminRules: string[];
   channelMode: "open" | "announcement";
@@ -469,8 +472,10 @@ export async function getWorldSummary(worldId: string): Promise<WorldSummary> {
   return (await worldCall("GET", w(worldId))).world;
 }
 
+/** `userId` comes only to a World's owners and admins (to change roles). `isMe` marks your own row. */
 export interface WorldMemberItem {
-  userId: string;
+  userId?: string;
+  isMe: boolean;
   role: WorldRole;
   joinedAt: string;
   username: string | null;

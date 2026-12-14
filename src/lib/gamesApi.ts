@@ -197,8 +197,10 @@ export async function submitScore(gameType: RealScoreGameType, sessionToken: str
   };
 }
 
+/** One real leaderboard row. The server never sends account ids: `isMe` marks your own row and `username` opens a player's profile. */
 export interface LeaderboardEntry {
-  userId: string;
+  rank: number;
+  isMe: boolean;
   hasProfile: boolean;
   displayName: string | null;
   username: string | null;

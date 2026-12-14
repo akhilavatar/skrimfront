@@ -4,8 +4,8 @@ const g = vi.hoisted(() => ({
   startGameSession: vi.fn(async (type: string) => ({ sessionToken: `tok-${type}`, gameType: type })),
   submitScore: vi.fn(async () => ({ ok: true, coinsAwarded: 12 })),
   getLeaderboard: vi.fn(async () => [
-    { userId: "someone", displayName: "Kancha Queen", username: "kq", avatarUrl: null, score: 950, achievedAt: new Date().toISOString(), hasProfile: true },
-    { userId: "id-me", displayName: null, username: "me", avatarUrl: null, score: 120, achievedAt: new Date().toISOString(), hasProfile: true },
+    { rank: 1, isMe: false, displayName: "Kancha Queen", username: "kq", avatarUrl: null, score: 950, achievedAt: new Date().toISOString(), hasProfile: true },
+    { rank: 2, isMe: true, displayName: null, username: "me", avatarUrl: null, score: 120, achievedAt: new Date().toISOString(), hasProfile: true },
   ]),
 }));
 vi.mock("../gamesApi", async () => ({ ...(await vi.importActual<any>("../gamesApi")), ...g }));

@@ -84,17 +84,23 @@ export class StreamSignaling {
       }
     });
 
-    on("guest-request-received", (msg) => useStreamStore.getState().addGuestRequest(msg.requesterId));
+    on("guest-request-received", (msg) =>
+      useStreamStore.getState().addGuestRequest({
+        requestId: msg.requestId,
+        username: msg.username ?? null,
+        displayName: msg.displayName ?? null,
+        avatar: msg.avatar ?? null,
+      }),
+    );
+    on("guest-request-sent", (msg) => useStreamStore.getState().setMyGuestRequestId(msg.requestId));
     on("guest-approved", (msg) => {
-      useStreamStore.getState().removeGuestRequest(msg.targetId);
-      useStreamStore.getState().markOnStage(msg.targetId);
+      useStreamStore.getState().removeGuestRequest(msg.requestId);
 
-      // Known gap (CLAUDE.md's Architecture section, fixed here): this
-      // handler previously only updated local UI state — an approved
-      // guest's media never actually joined the call. "guest-approved" is
-      // broadcast to EVERYONE in the room, so only act on it if WE are
-      // the one who was approved.
-      if (msg.targetId !== this.localUserId) return;
+      // Hosts get this to drop the row; only the approved guest gets
+      // `isMe: true` and joins the call's media.
+      if (!msg.isMe) return;
+      useStreamStore.getState().setMyGuestRequestId(null);
+      useStreamStore.getState().markOnStage(this.localUserId);
       const roomId = useStreamStore.getState().roomId;
       if (!roomId) return;
       // No participant roster is tracked anywhere in streamStore (only a
@@ -106,13 +112,15 @@ export class StreamSignaling {
       // doesn't need to also initiate those connections itself. SFU
       // ignores this parameter entirely (LiveKit's Room discovers
       // existing participants on its own). Defaults to "video" — streams
-      // are video-first; a future revision could thread the guest's
-      // actual requested type through if that's ever tracked.
+      // are video-first.
       void callEngine.joinGroupCall(roomId, [], "video").catch((err) => {
         console.error("Approved guest failed to join the call's media:", err);
       });
     });
-    on("guest-rejected", (msg) => useStreamStore.getState().removeGuestRequest(msg.targetId));
+    on("guest-rejected", (msg) => {
+      useStreamStore.getState().removeGuestRequest(msg.requestId);
+      if (msg.isMe) useStreamStore.getState().setMyGuestRequestId(null);
+    });
 
     on("live-viewer-count-update", (msg) => useStreamStore.getState().setViewerCount(msg.count, msg.paused));
 
@@ -190,12 +198,12 @@ export class StreamSignaling {
     this.transport.send({ type: "guest-request" });
   }
 
-  approveGuest(targetId: string): void {
-    this.transport.send({ type: "guest-approve", targetId });
+  approveGuest(requestId: string): void {
+    this.transport.send({ type: "guest-approve", requestId });
   }
 
-  rejectGuest(targetId: string): void {
-    this.transport.send({ type: "guest-reject", targetId });
+  rejectGuest(requestId: string): void {
+    this.transport.send({ type: "guest-reject", requestId });
   }
 
   rejoinStream(roomId: string): void {

@@ -38,6 +38,7 @@ import { EmojiStage, hasWebGL, type ViewMode } from '../components/emoji/EmojiSt
 import { TileBoard } from '../components/emoji/TileBoard';
 import { GameInviteModal } from '../components/GameInviteModal';
 import { useGameNav } from '../lib/gameNav';
+import { ViewWalletLink } from '../components/games/ViewWalletLink';
 
 const PAGE = 100;
 const VIEW_KEY = 'emoji_view';
@@ -493,6 +494,7 @@ function Game({ bank, level, challenge, progress, saved, onProgress, onMap, onNe
                   {result.score > 0 && (
                     <div><div className="text-[10px] text-white/50 uppercase">Coins</div><div className="text-lg font-black text-[#FFD54A]">
                       {scoreSave.saveState === 'saved' ? `+${(scoreSave.coinsAwarded ?? 0).toLocaleString('en-IN')}` : scoreSave.saveState === 'failed' ? '—' : '…'}
+                      {scoreSave.saveState === 'saved' && <ViewWalletLink />}
                     </div></div>
                   )}
                 </div>
