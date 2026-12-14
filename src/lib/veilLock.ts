@@ -1,0 +1,196 @@
+import { verifyVeilPinOnServer, saveVeilPinOnServer, saveVeilDecoyPinOnServer, getVeilAccount } from './veilAccountApi';
+/**
+ * src/lib/veilLock.ts
+ *
+ * Veil's own PIN gate — decided device-local, matching chatLock.ts's
+ * existing "secret vault" pattern (PBKDF2-hashed PIN, session-only unlock
+ * state) rather than any server-side verification. Reasoning: this PIN
+ * exists to stop someone who has physical access to an already-logged-in
+ * device from seeing WHO has messaged this account in Veil — it is a UI
+ * privacy gate on top of an account that's already authenticated (real
+ * auth is Cognito, handled elsewhere), not a second real auth boundary.
+ * A server round-trip would add latency and a network dependency to what
+ * is fundamentally "is the person holding this unlocked phone allowed to
+ * see this list" — a question only the device itself needs to answer.
+ * Kept as its OWN module/storage (not a shared vault with chatLock.ts)
+ * since Veil is a conceptually separate secret surface from the main
+ * app's per-chat lock, even though the underlying hashing mechanism is
+ * intentionally identical.
+ *
+ * Unlike chatLock.ts (one PIN gates every locked chat), Veil supports an
+ * optional SECOND "decoy" PIN — the pre-existing VeilAuthScreen.tsx UI
+ * already had a full decoy-mode concept wired through (onSuccess(isDecoy)),
+ * previously backed by a hardcoded plaintext comparison
+ * ("111111"/"000000"). This module makes both PINs real, hashed the same
+ * way, and distinguishable on verify.
+ */
+
+const REAL_PIN_HASH_KEY = 'skrimchat_veil_pin_hash';
+const REAL_PIN_SALT_KEY = 'skrimchat_veil_pin_salt';
+const DECOY_PIN_HASH_KEY = 'skrimchat_veil_decoy_pin_hash';
+const DECOY_PIN_SALT_KEY = 'skrimchat_veil_decoy_pin_salt';
+
+function bytesToBase64(bytes: ArrayBuffer): string {
+  const arr = new Uint8Array(bytes);
+  let binary = '';
+  for (let i = 0; i < arr.length; i++) binary += String.fromCharCode(arr[i]);
+  return btoa(binary);
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+async function hashPin(pin: string, saltB64: string): Promise<string> {
+  const salt = base64ToBytes(saltB64);
+  const keyMaterial = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 100_000, hash: 'SHA-256' }, keyMaterial, 256);
+  return bytesToBase64(bits);
+}
+
+export function hasVeilPin(): boolean {
+  try {
+    return !!localStorage.getItem(REAL_PIN_HASH_KEY);
+  } catch {
+    return false;
+  }
+}
+
+export function hasVeilDecoyPin(): boolean {
+  try {
+    return !!localStorage.getItem(DECOY_PIN_HASH_KEY);
+  } catch {
+    return false;
+  }
+}
+
+// The real PIN last entered correctly in this session (memory only, never
+// stored) — the server needs it to allow changing the PIN or decoy PIN.
+let lastVerifiedRealPin: string | null = null;
+
+async function storeRealPinLocally(pin: string): Promise<void> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const saltB64 = bytesToBase64(salt.buffer);
+  const hash = await hashPin(pin, saltB64);
+  localStorage.setItem(REAL_PIN_SALT_KEY, saltB64);
+  localStorage.setItem(REAL_PIN_HASH_KEY, hash);
+}
+
+async function storeDecoyPinLocally(pin: string): Promise<void> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const saltB64 = bytesToBase64(salt.buffer);
+  const hash = await hashPin(pin, saltB64);
+  localStorage.setItem(DECOY_PIN_SALT_KEY, saltB64);
+  localStorage.setItem(DECOY_PIN_HASH_KEY, hash);
+}
+
+/** Sets (or replaces) Veil's real PIN — on this phone and on your account (so a new phone can use it). */
+export async function setVeilPin(pin: string): Promise<void> {
+  await storeRealPinLocally(pin);
+  const current = lastVerifiedRealPin && lastVerifiedRealPin !== pin ? lastVerifiedRealPin : undefined;
+  lastVerifiedRealPin = pin;
+  saveVeilPinOnServer(pin, current).catch((err) => console.warn('[Veil] Could not save PIN to your account', err));
+}
+
+/** Sets (or replaces) Veil's optional decoy PIN. Pass null to remove it. */
+export async function setVeilDecoyPin(pin: string | null): Promise<void> {
+  if (pin === null) {
+    localStorage.removeItem(DECOY_PIN_HASH_KEY);
+    localStorage.removeItem(DECOY_PIN_SALT_KEY);
+  } else {
+    await storeDecoyPinLocally(pin);
+  }
+  saveVeilDecoyPinOnServer(pin, lastVerifiedRealPin ?? undefined).catch((err) => console.warn('[Veil] Could not save decoy PIN to your account', err));
+}
+
+export type VeilPinVerifyResult = 'real' | 'decoy' | 'invalid';
+
+/**
+ * Verifies a PIN attempt: on this phone first, then (if it doesn't match
+ * here, e.g. a new phone or a PIN changed on another phone) against your
+ * account. A match from the account is then remembered on this phone.
+ * A correct PIN that your account doesn't have yet is uploaded.
+ */
+export async function verifyVeilPin(pin: string): Promise<VeilPinVerifyResult> {
+  const local = await verifyVeilPinLocally(pin);
+  if (local !== 'invalid') {
+    if (local === 'real') lastVerifiedRealPin = pin;
+    void uploadIfMissing(pin, local);
+    return local;
+  }
+  try {
+    const remote = await verifyVeilPinOnServer(pin);
+    if (remote === 'real') {
+      await storeRealPinLocally(pin);
+      lastVerifiedRealPin = pin;
+      return 'real';
+    }
+    if (remote === 'decoy') {
+      await storeDecoyPinLocally(pin);
+      return 'decoy';
+    }
+  } catch {
+    // offline — the answer on this phone stands
+  }
+  return 'invalid';
+}
+
+async function uploadIfMissing(pin: string, kind: 'real' | 'decoy'): Promise<void> {
+  try {
+    const acc = await getVeilAccount();
+    if (kind === 'real' && !acc.hasPin) await saveVeilPinOnServer(pin);
+    if (kind === 'decoy' && acc.hasPin && !acc.hasDecoy) await saveVeilDecoyPinOnServer(pin, lastVerifiedRealPin ?? undefined);
+  } catch {
+    // try again next unlock
+  }
+}
+
+async function verifyVeilPinLocally(pin: string): Promise<VeilPinVerifyResult> {
+  const realSalt = localStorage.getItem(REAL_PIN_SALT_KEY);
+  const realHash = localStorage.getItem(REAL_PIN_HASH_KEY);
+  if (realSalt && realHash) {
+    const hash = await hashPin(pin, realSalt);
+    if (hash === realHash) return 'real';
+  }
+
+  const decoySalt = localStorage.getItem(DECOY_PIN_SALT_KEY);
+  const decoyHash = localStorage.getItem(DECOY_PIN_HASH_KEY);
+  if (decoySalt && decoyHash) {
+    const hash = await hashPin(pin, decoySalt);
+    if (hash === decoyHash) return 'decoy';
+  }
+
+  return 'invalid';
+}
+
+/** Removes both PINs entirely (used if the user resets/disables Veil setup). */
+export function clearVeilPins(): void {
+  localStorage.removeItem(REAL_PIN_HASH_KEY);
+  localStorage.removeItem(REAL_PIN_SALT_KEY);
+  localStorage.removeItem(DECOY_PIN_HASH_KEY);
+  localStorage.removeItem(DECOY_PIN_SALT_KEY);
+  lastVerifiedRealPin = null;
+  lockVeilForSession();
+}
+
+// Session-only unlock state, same rationale as chatLock.ts: reloading the
+// page re-locks Veil, since there's no way for this module to know how
+// long a shared/unattended device sits open.
+let veilUnlocked = false;
+
+export function isVeilUnlockedThisSession(): boolean {
+  return veilUnlocked;
+}
+
+export function unlockVeilForSession(): void {
+  veilUnlocked = true;
+  window.dispatchEvent(new Event('skrimchat_veil_unlocked'));
+}
+
+export function lockVeilForSession(): void {
+  veilUnlocked = false;
+  window.dispatchEvent(new Event('skrimchat_veil_locked'));
+}

@@ -1,0 +1,135 @@
+import { OrbitAvatar } from './OrbitAvatar';
+import React, { useState } from 'react';
+import { X } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import { ICEBREAKER_META } from '../../lib/mock/mockOrbit';
+import type { OrbitRequestRow } from '../../lib/orbitApi';
+import type { OrbitUser, RespondToIcebreakerResult } from '../../hooks/useOrbit';
+
+interface Props {
+  open: boolean;
+  incoming: OrbitRequestRow[];
+  /** Currently-loaded nearby candidates — used to resolve a real nickname/avatar when the sender happens to still be visible. */
+  users: OrbitUser[];
+  onAccept: (requestId: string) => Promise<RespondToIcebreakerResult>;
+  onDecline: (requestId: string) => Promise<RespondToIcebreakerResult>;
+  onClose: () => void;
+}
+
+/**
+ * There is no endpoint to fetch another user's Orbit profile by publicId
+ * (only `GET /presence/orbit/profile` for the caller's OWN profile) — so a
+ * sender who isn't currently in this device's nearby-candidates list (out
+ * of range, presence expired, or filtered out by this device's own safety
+ * mode) can only be shown a deterministic placeholder, never an invented
+ * name. Mirrors groupChatMembership.ts's `resolveGroupSenderDisplay`
+ * placeholder convention exactly (Member #<last 6 chars> + dicebear avatar
+ * seeded by the id) for consistency with the rest of the app. `publicId`
+ * here is never a real user_id — safe to use as a dicebear seed either way.
+ */
+function resolveSender(req: OrbitRequestRow, users: OrbitUser[]): { nickname: string; avatar: string } {
+  const match = users.find((u) => u.publicId === req.counterpartPublicId);
+  if (match) return { nickname: match.nickname, avatar: match.avatar };
+  // The server now sends the sender's Orbit nickname/photo with the request,
+  // so it shows even when they aren't nearby any more.
+  return { nickname: req.counterpartNickname || 'Someone nearby', avatar: req.counterpartAvatar || '' };
+}
+
+export function IcebreakerRequestsSheet({ open, incoming, users, onAccept, onDecline, onClose }: Props) {
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [errorFor, setErrorFor] = useState<Record<string, string>>({});
+
+  const pending = incoming.filter((r) => r.status === 'sent');
+
+  const handleAccept = async (id: string) => {
+    setBusyId(id);
+    setErrorFor((prev) => ({ ...prev, [id]: '' }));
+    try {
+      const result = await onAccept(id);
+      if (result.ok === false) setErrorFor((prev) => ({ ...prev, [id]: result.message }));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDecline = async (id: string) => {
+    setBusyId(id);
+    setErrorFor((prev) => ({ ...prev, [id]: '' }));
+    try {
+      const result = await onDecline(id);
+      if (result.ok === false) setErrorFor((prev) => ({ ...prev, [id]: result.message }));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          className="fixed inset-0 bg-black/60 z-[200] flex items-end justify-center"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={onClose}
+        >
+          <motion.div
+            className="glass-panel fixed inset-x-0 bottom-0 mx-auto w-full max-w-md rounded-t-3xl p-5 pb-8 max-h-[80vh] overflow-y-auto"
+            initial={{ y: '100%' }}
+            animate={{ y: 0 }}
+            exit={{ y: '100%' }}
+            transition={{ type: 'spring', damping: 28, stiffness: 300 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-bold text-white">Icebreaker requests</h3>
+              <button onClick={onClose} className="p-1 text-white/50">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {pending.length === 0 ? (
+              <p className="text-white/40 text-sm text-center py-8">No pending requests right now.</p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {pending.map((req) => {
+                  const sender = resolveSender(req, users);
+                  const meta = ICEBREAKER_META[req.type];
+                  const isBusy = busyId === req.id;
+                  return (
+                    <div key={req.id} className="glass-panel rounded-xl p-3 flex flex-col gap-2">
+                      <div className="flex items-center gap-2">
+                        <OrbitAvatar src={sender.avatar} name={sender.nickname} size={40} className="shrink-0" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-bold text-white truncate">{sender.nickname}</p>
+                          <p className="text-[11px] text-white/50">{meta.emoji} {meta.label}</p>
+                        </div>
+                      </div>
+                      {errorFor[req.id] && <p className="text-[11px] text-red-400">{errorFor[req.id]}</p>}
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => handleDecline(req.id)}
+                          disabled={isBusy}
+                          className="flex-1 py-1.5 rounded-lg bg-white/10 text-white/60 text-[11px] font-bold disabled:opacity-50"
+                        >
+                          {isBusy ? '...' : 'Decline'}
+                        </button>
+                        <button
+                          onClick={() => handleAccept(req.id)}
+                          disabled={isBusy}
+                          className="flex-1 py-1.5 rounded-lg bg-gradient-to-r from-neon-purple to-neon-blue text-black text-[11px] font-bold disabled:opacity-50"
+                        >
+                          {isBusy ? '...' : 'Accept'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}

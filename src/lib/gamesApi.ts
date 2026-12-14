@@ -1,0 +1,254 @@
+/**
+ * src/lib/gamesApi.ts
+ *
+ * Real score persistence for Discover's solo games (Snake, Emoji Guess) —
+ * skrimchat-signaling's src/gamesRegistry.ts / src/services/gamesService.ts
+ * (confirmed by reading both directly). Mirrors gameChallengesApi.ts's/
+ * worldVoiceApi.ts's exact conventions (getSignalingHttpUrl(), an
+ * access-token Authorization: Bearer header, a typed error class, no
+ * localStorage fallback).
+ *
+ * HONEST SCOPING NOTE, carried over from the server's own doc comment:
+ * anti-cheat here is a basic per-game sanity ceiling
+ * (gamesSchemas.ts's SCORE_SANITY_CEILING — 5,000 for snake, 10,000 for
+ * emoji_guess), NOT full server-authoritative gameplay simulation. What
+ * IS real and load-bearing: a score can only be submitted once per
+ * session — POST /games/:gameType/start issues a fresh, short-lived
+ * session token, and submit-score consumes it exactly once — so there is
+ * no unlimited/free replay of the same "proof of play."
+ *
+ * Only "snake"/"emoji_guess" have this real backend today — see
+ * REAL_SCORE_GAME_TYPES / hasRealScoreBacking below, mirroring
+ * gamesSchemas.ts's own GAME_TYPES exactly.
+ */
+
+import { getSignalingHttpUrl } from "./getSignalingUrl";
+import { useAuthStore } from "../store/authStore";
+
+function authHeaders(): Record<string, string> {
+  const accessToken = useAuthStore.getState().accessToken;
+  return accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
+}
+
+export class GamesApiError extends Error {
+  code: "network" | "rate_limited" | "unknown";
+  constructor(message: string, code: GamesApiError["code"]) {
+    super(message);
+    this.code = code;
+  }
+}
+
+function requireBaseUrl(): string {
+  const baseUrl = getSignalingHttpUrl();
+  if (!baseUrl) {
+    throw new GamesApiError("Games aren't configured on this device yet (no signaling server URL).", "network");
+  }
+  return baseUrl;
+}
+
+async function parseJson(res: Response): Promise<any> {
+  return res.json().catch(() => ({}));
+}
+
+/** The server's real, fixed GAME_TYPES enum (gamesSchemas.ts) — the only two Discover games with a real, persisted score/leaderboard/coin-payout backend today. */
+// Every solo game has real server scores now (matches the server's GAME_TYPES).
+export const REAL_SCORE_GAME_TYPES = [
+  "snake", "emoji_guess",
+  "gilli", "kancha", "lagori", "kabaddi", "ludo", "snakesladders", "tictactoe",
+  "quiz", "wordchain", "bluff", "bubble", "mafia", "truthdare",
+] as const;
+export type RealScoreGameType = (typeof REAL_SCORE_GAME_TYPES)[number];
+
+/** Whether `gameId` (any of Discover's client-side game ids) is one of the two real-score-backed types above. */
+export function hasRealScoreBacking(gameId: string): gameId is RealScoreGameType {
+  return (REAL_SCORE_GAME_TYPES as readonly string[]).includes(gameId);
+}
+
+/**
+ * Maps Discover's various client-side game ids onto the server's real
+ * GAME_TYPES, for the two games with a real backend. Different client
+ * surfaces use slightly different ids for the same two games
+ * (SkrimGamesSection.tsx's GAMES array uses "emoji"; constants/games.ts's
+ * AVAILABLE_GAMES / GameChallengePicker.tsx uses "emoji_guess") — this
+ * single shared map covers both rather than duplicating it per file.
+ */
+export const CLIENT_GAME_ID_TO_REAL_TYPE: Record<string, RealScoreGameType> = {
+  snake: "snake",
+  emoji: "emoji_guess",
+  emoji_guess: "emoji_guess",
+  gilli: "gilli", gillidanda: "gilli",
+  kancha: "kancha", lagori: "lagori", kabaddi: "kabaddi", ludo: "ludo",
+  snakesladders: "snakesladders", snakes_ladders: "snakesladders",
+  tictactoe: "tictactoe", tic_tac_toe: "tictactoe",
+  quiz: "quiz", wordchain: "wordchain",
+  bluff: "bluff", bluffquiz: "bluff",
+  bubble: "bubble", bubbleshooter: "bubble",
+  mafia: "mafia", truthdare: "truthdare",
+};
+
+export interface GameSession {
+  sessionToken: string;
+  gameType: RealScoreGameType;
+  startedAt: string;
+  expiresAt: string;
+}
+
+/** POST /games/:gameType/start — call right before real gameplay begins; hold the returned sessionToken for the whole run, submit it exactly once via submitScore below. */
+export async function startGameSession(gameType: RealScoreGameType): Promise<GameSession> {
+  const baseUrl = requireBaseUrl();
+  const res = await fetch(`${baseUrl}/games/${encodeURIComponent(gameType)}/start`, {
+    method: "POST",
+    headers: { ...authHeaders() },
+  });
+  const data = await parseJson(res);
+  if (res.status === 429) {
+    throw new GamesApiError(data?.error || "Too many requests — try again in a moment.", "rate_limited");
+  }
+  if (!res.ok || !data?.success) {
+    throw new GamesApiError(data?.error || `POST /games/${gameType}/start failed: HTTP ${res.status}`, "unknown");
+  }
+  return data.session;
+}
+
+export interface SubmitScoreRecord {
+  id: string;
+  userId: string;
+  gameType: RealScoreGameType;
+  score: number;
+  createdAt: string;
+}
+
+export interface CoinBalance {
+  balance: number;
+  totalEarned: number;
+  totalSpent: number;
+}
+
+export type SubmitScoreResult =
+  | { ok: true; score: SubmitScoreRecord; coinsAwarded: number; balance: CoinBalance; pulseScore: number; challengesWon: string[] }
+  | {
+      ok: false;
+      reason: "not_found" | "forbidden" | "invalid" | "session_expired" | "session_already_used";
+      message: string;
+    };
+
+function notifyScoreSubmitted(gameType: RealScoreGameType, coinsAwarded: number) {
+  try {
+    window.dispatchEvent(new CustomEvent("skrimchat_game_score_submitted", { detail: { gameType } }));
+    if (coinsAwarded > 0) window.dispatchEvent(new Event("skrimchat_coins_updated"));
+  } catch {
+    // ignore — non-browser environment or dispatch failure, purely a UI-refresh nicety
+  }
+}
+
+/**
+ * POST /games/:gameType/submit-score — consumes sessionToken exactly once.
+ * Honest, EXPECTED rejections (an expired/already-used session, or a score
+ * outside the sanity ceiling) come back as a typed `{ ok: false }` result,
+ * never thrown — the most common real-world case is a session that
+ * expired because the game ran unusually long, and callers should show
+ * that clearly rather than treating it as an unexpected crash. A genuine
+ * network/server failure still throws GamesApiError.
+ */
+export async function submitScore(gameType: RealScoreGameType, sessionToken: string, score: number): Promise<SubmitScoreResult> {
+  const baseUrl = requireBaseUrl();
+  const res = await fetch(`${baseUrl}/games/${encodeURIComponent(gameType)}/submit-score`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ sessionToken, score }),
+  });
+  const data = await parseJson(res);
+  if (res.status === 404) {
+    return { ok: false, reason: "not_found", message: data?.error || "No game session found for this run." };
+  }
+  if (res.status === 403) {
+    return { ok: false, reason: "forbidden", message: data?.error || "This game session doesn't belong to you." };
+  }
+  if (res.status === 400) {
+    return { ok: false, reason: "invalid", message: data?.error || "That score couldn't be accepted." };
+  }
+  if (res.status === 409) {
+    const expired = data?.code === "SESSION_EXPIRED";
+    return {
+      ok: false,
+      reason: expired ? "session_expired" : "session_already_used",
+      message:
+        data?.error ||
+        (expired
+          ? "This game session expired (it ran too long) — your score wasn't saved."
+          : "A score was already submitted for this session."),
+    };
+  }
+  if (res.status === 429) {
+    throw new GamesApiError(data?.error || "Too many requests — try again in a moment.", "rate_limited");
+  }
+  if (!res.ok || !data?.success) {
+    throw new GamesApiError(data?.error || `POST /games/${gameType}/submit-score failed: HTTP ${res.status}`, "unknown");
+  }
+  const coinsAwarded = typeof data.coinsAwarded === "number" ? data.coinsAwarded : 0;
+  notifyScoreSubmitted(gameType, coinsAwarded);
+  return {
+    ok: true,
+    score: data.score,
+    coinsAwarded,
+    balance: data.balance,
+    pulseScore: data.pulseScore,
+    challengesWon: data.challengesWon || [],
+  };
+}
+
+export interface LeaderboardEntry {
+  userId: string;
+  hasProfile: boolean;
+  displayName: string | null;
+  username: string | null;
+  avatarUrl: string | null;
+  score: number;
+  achievedAt: string;
+}
+
+/** GET /games/:gameType/leaderboard — real top scores, one row per distinct player (their own best for this game type). */
+export async function getLeaderboard(gameType: RealScoreGameType, opts?: { limit?: number; offset?: number }): Promise<LeaderboardEntry[]> {
+  const baseUrl = requireBaseUrl();
+  const params = new URLSearchParams();
+  if (opts?.limit) params.set("limit", String(opts.limit));
+  if (opts?.offset) params.set("offset", String(opts.offset));
+  const qs = params.toString();
+  const res = await fetch(`${baseUrl}/games/${encodeURIComponent(gameType)}/leaderboard${qs ? `?${qs}` : ""}`, {
+    headers: { ...authHeaders() },
+  });
+  const data = await parseJson(res);
+  if (!res.ok || !data?.success) {
+    throw new GamesApiError(data?.error || `GET /games/${gameType}/leaderboard failed: HTTP ${res.status}`, "unknown");
+  }
+  return data.leaderboard || [];
+}
+
+/** GET /games/:gameType/my-best — null for a user with no real score submission yet, never a fabricated 0. */
+/** GET /games/my-bests — every game's personal best in ONE request: {gameType: best}; never-played games are absent. */
+export async function getMyBests(): Promise<Partial<Record<RealScoreGameType, number>>> {
+  const baseUrl = requireBaseUrl();
+  const res = await fetch(`${baseUrl}/games/my-bests`, { headers: { ...authHeaders() } });
+  const data = await parseJson(res);
+  if (!res.ok || !data?.success) {
+    throw new GamesApiError(data?.error || `GET /games/my-bests failed: HTTP ${res.status}`, "unknown");
+  }
+  const out: Partial<Record<RealScoreGameType, number>> = {};
+  for (const [k, v] of Object.entries(data.bests || {})) {
+    const n = Number(v);
+    if (Number.isFinite(n)) out[k as RealScoreGameType] = n;
+  }
+  return out;
+}
+
+export async function getMyBest(gameType: RealScoreGameType): Promise<number | null> {
+  const baseUrl = requireBaseUrl();
+  const res = await fetch(`${baseUrl}/games/${encodeURIComponent(gameType)}/my-best`, {
+    headers: { ...authHeaders() },
+  });
+  const data = await parseJson(res);
+  if (!res.ok || !data?.success) {
+    throw new GamesApiError(data?.error || `GET /games/${gameType}/my-best failed: HTTP ${res.status}`, "unknown");
+  }
+  return data.best === null || data.best === undefined ? null : Number(data.best);
+}

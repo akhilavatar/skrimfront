@@ -1,0 +1,53 @@
+- generic [ref=f2e122]:
+  - generic [ref=f2e123]:
+    - button "Signal, 7 unread" [ref=f2e124]:
+      - generic [ref=f2e128]: "7"
+    - generic [ref=f2e129]: "119"
+    - generic [ref=f2e133]: "#4"
+    - generic [ref=f2e137]: 3d
+    - generic [ref=f2e141]: 1/4
+  - generic [ref=f2e147]:
+    - generic [ref=f2e1521]:
+      - generic: ⚡
+      - banner [ref=f2e1527]:
+        - generic [ref=f2e1528]:
+          - button "Back" [ref=f2e1529]
+          - generic [ref=f2e1532] [cursor=pointer]: JRN50 Squad
+        - generic [ref=f2e1538]:
+          - button "Video call" [ref=f2e1539]
+          - button "Voice call" [ref=f2e1543]
+          - button "Chat options" [ref=f2e1547]
+      - generic [ref=f2e1553]:
+        - generic [ref=f2e1554]: Yesterday
+        - generic "03:10 PM" [ref=f2e1557]:
+          - generic [aria-hidden] [ref=f2e1558]: ✦
+          - generic [ref=f2e1559]: You created “JRN50 Squad”
+      - generic [ref=f2e1562]:
+        - button "😶 Mood ▾" [ref=f2e1564]:
+          - generic [ref=f2e1565]: 😶
+          - generic [ref=f2e1566]: Mood ▾
+        - generic [ref=f2e1567]:
+          - button "Attach" [ref=f2e1568]
+          - button "View once" [ref=f2e1570]
+          - generic [ref=f2e1574]:
+            - textbox "Message" [ref=f2e1575]:
+              - /placeholder: Message...
+            - button "Emoji" [ref=f2e1576]
+          - button "Record voice message" [ref=f2e1580]
+    - generic [ref=f2e215]:
+      - link "Pulse" [ref=f2e216] [cursor=pointer]:
+        - /url: /
+      - link "Discover" [ref=f2e221] [cursor=pointer]:
+        - /url: /discover
+      - link "Orbit" [ref=f2e226] [cursor=pointer]:
+        - /url: /orbit
+      - link "Vibes" [ref=f2e234] [cursor=pointer]:
+        - /url: /vibes
+      - link "Connect" [ref=f2e239] [cursor=pointer]:
+        - /url: /connect
+      - link "Calendar" [ref=f2e243] [cursor=pointer]:
+        - /url: /calendar
+      - link "Identity" [ref=f2e248] [cursor=pointer]:
+        - /url: /identity
+      - link "Veil" [ref=f2e253] [cursor=pointer]:
+        - /url: /veil

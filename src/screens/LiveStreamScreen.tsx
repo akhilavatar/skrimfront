@@ -1,0 +1,389 @@
+// src/screens/LiveStreamScreen.tsx
+//
+// Phase 11.5. Before this file, NOTHING in the app mounted the streaming
+// module (src/lib/streaming/*) — confirmed by grepping the whole src/ tree
+// for every one of its exports before writing this (StreamDiscovery,
+// StreamChat, GuestRequestPanel, StreamPoll, ReactionBurst were all
+// self-referential within lib/streaming/ only). There is also no prior
+// "watch a live stream" screen anywhere to extend — WorldDetailScreen's
+// "isLive"/VoiceRoom.tsx is a completely separate, unrelated, purely
+// local-mock-state Clubhouse-style audio-room feature (no WebRTC, no
+// signaling) that predates and has nothing to do with this module. This is
+// a new, real container screen for it.
+//
+// A live stream's video is, under the hood, the exact same
+// callEngine.joinGroupCall/groupRemoteStreams mechanism a group CALL uses
+// — streamSignaling.ts's guest-approved handler already assumed this
+// (calls callEngine.joinGroupCall once a guest is approved). This screen
+// reuses GroupCallGrid (built for group calls, Phase 11.5) for the video
+// surface rather than inventing a second one.
+//
+// Deliberately does NOT go through callStore.ts/startGroupCall — that
+// would also pop open VideoCallScreen's full-screen call-control overlay
+// (mute/camera/screen-share/end-call, designed for being IN a call, not
+// watching a stream), on top of this screen. Instead this drives
+// callEngine directly and keeps its own local component state, exactly
+// the way callStore.ts itself does but scoped to this screen only.
+//
+// Honest, load-bearing limitation (see joinRoomOnly's doc comment in
+// callEngine.ts): joinGroupCall always acquires real local camera/mic
+// unconditionally — fine for a host actually going live, or a guest who
+// was just approved onto the stage (Phase 11's existing guest-approved
+// fix already calls it for them). Forcing that same permission prompt on
+// every passive VIEWER just to watch would be wrong, and no receive-only
+// media mode exists anywhere in this app's call engine (mesh and SFU both
+// assume a two-way publish). So a passive (non-approved) viewer gets the
+// fully real chat/reactions/polls/guest-request experience over the
+// relay (via joinRoomOnly), but no live video — flagged clearly in the
+// UI below rather than silently showing nothing or faking a feed.
+import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { motion, AnimatePresence } from "motion/react";
+import { ArrowLeft, CameraOff, Mic, MicOff, Radio, Smile, Users, Video as VideoIcon, X } from "lucide-react";
+import { useAuthStore } from "../store/authStore";
+import { callEngine } from "../lib/e2e/calling/callEngine";
+import { GroupCallGrid } from "../components/calling/GroupCallGrid";
+import { StreamDiscovery } from "../lib/streaming/StreamDiscovery";
+import { StreamChat } from "../lib/streaming/StreamChat";
+import { GuestRequestPanel } from "../lib/streaming/GuestRequestPanel";
+import { StreamPoll } from "../lib/streaming/StreamPoll";
+import { ReactionBurst } from "../lib/streaming/ReactionBurst";
+import { StreamSignaling, useStreamStore } from "../lib/streaming/streamSignaling";
+import { createCallEngineStreamTransport } from "../lib/streaming/streamTransport";
+import { configureStreamApiAuthHeader, configureStreamApiBaseUrl, endStream } from "../lib/streaming/streamApi";
+import { getSignalingHttpUrl } from "../lib/getSignalingUrl";
+import type { StreamSummary } from "../lib/streaming/types";
+
+const REACTION_EMOJIS = ["❤️", "🔥", "😂", "😮", "👏"];
+
+let streamApiConfigured = false;
+function ensureStreamApiConfigured() {
+  if (streamApiConfigured) return;
+  streamApiConfigured = true;
+  configureStreamApiBaseUrl(getSignalingHttpUrl());
+  // Every skrimchat-signaling stream route requires a real Cognito JWT
+  // (streamApi.ts's own doc comment) but doesn't specify which token type
+  // server-side (that schema source isn't available from this app). Uses
+  // the access token, matching the more rigorously-verified precedent for
+  // this signaling server's JWT checks (getSignalingUrl.ts's WS auth, and
+  // sfuCall.ts's groupKeyRegistry — both confirmed to require the access
+  // token specifically, not the id token) rather than deviceRegistration.ts's
+  // idToken usage, which CLAUDE.md itself already flags as a likely bug.
+  configureStreamApiAuthHeader(() => {
+    const accessToken = useAuthStore.getState().accessToken;
+    return accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
+  });
+}
+
+export default function LiveStreamScreen() {
+  const navigate = useNavigate();
+  const authUser = useAuthStore((s) => s.user);
+  const myUserId = authUser?.id || authUser?.username || "me";
+  const myDisplayName = (authUser as any)?.displayName || authUser?.username || "You";
+  const myAvatar = (authUser as any)?.avatar as string | undefined;
+
+  useEffect(() => {
+    ensureStreamApiConfigured();
+  }, []);
+
+  const [activeStream, setActiveStream] = useState<StreamSummary | null>(null);
+
+  if (!activeStream) {
+    return (
+      <div className="min-h-screen bg-[#0A0A14] pb-24">
+        <header className="sticky top-0 z-20 bg-[#0A0A14]/80 backdrop-blur-xl flex items-center gap-3 px-4 py-3 border-b border-white/5">
+          <button
+            onClick={() => navigate(-1)}
+            className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4 text-white" />
+          </button>
+          <h1 className="text-lg font-bold text-white flex items-center gap-2">
+            <Radio className="w-4 h-4 text-neon-blue" /> Live
+          </h1>
+        </header>
+        <StreamDiscovery onSelectStream={setActiveStream} />
+      </div>
+    );
+  }
+
+  return (
+    <StreamWatchView
+      stream={activeStream}
+      myUserId={myUserId}
+      myDisplayName={myDisplayName}
+      myAvatar={myAvatar}
+      onLeave={() => setActiveStream(null)}
+    />
+  );
+}
+
+function StreamWatchView({
+  stream,
+  myUserId,
+  myDisplayName,
+  myAvatar,
+  onLeave,
+}: {
+  stream: StreamSummary;
+  myUserId: string;
+  myDisplayName: string;
+  myAvatar?: string;
+  onLeave: () => void;
+}) {
+  const isHost = stream.created_by === myUserId;
+  const roomId = stream.room_id;
+
+  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const [remoteStreams, setRemoteStreams] = useState<Map<string, MediaStream>>(new Map());
+  const [participants, setParticipants] = useState<Record<string, { userId: string; connected: boolean; muted: boolean }>>({});
+  const [inCall, setInCall] = useState(false);
+  const [joinError, setJoinError] = useState<string | null>(null);
+  const [ending, setEnding] = useState(false);
+  const [showReactionPicker, setShowReactionPicker] = useState(false);
+  // Only meaningful once `inCall` (host, or an approved on-stage guest) —
+  // reuses callEngine's existing group-call mute/camera controls
+  // (groupMuteMic/groupToggleCamera, already built for group calls).
+  const [isMuted, setIsMuted] = useState(false);
+  const [isCameraOff, setIsCameraOff] = useState(false);
+
+  // Real state, not a ref: GuestRequestPanel/StreamPoll/StreamChat below
+  // need a re-render once this exists so they receive the real instance as
+  // a prop — a ref's mutation alone wouldn't trigger that re-render.
+  const [signaling, setSignaling] = useState<StreamSignaling | null>(null);
+
+  useEffect(() => {
+    useStreamStore.getState().reset();
+    useStreamStore.getState().setRoomId(roomId, isHost);
+
+    const transport = createCallEngineStreamTransport();
+    const signalingInstance = new StreamSignaling(transport, myUserId);
+    setSignaling(signalingInstance);
+
+    const offLocal = callEngine.on("localStream", (s: MediaStream) => setLocalStream(s));
+    // Mirrors callStore.ts's own "groupRemoteStreamsChanged" handler
+    // exactly: also seeds `participants` for any userId that shows up in
+    // the streams map before its own "groupParticipantJoined" event has
+    // (or ever) fired — GroupCallGrid renders tiles from `participants`,
+    // not from the streams map directly, so skipping this would silently
+    // drop a tile for a real connected participant.
+    const offRemote = callEngine.on("groupRemoteStreamsChanged", (s: Map<string, MediaStream>) => {
+      setParticipants((p) => {
+        const next = { ...p };
+        for (const userId of s.keys()) {
+          next[userId] = { ...(next[userId] ?? { userId, muted: false }), connected: true };
+        }
+        return next;
+      });
+      setRemoteStreams(new Map(s));
+    });
+    const offJoined = callEngine.on("groupParticipantJoined", ({ userId }: { userId: string }) =>
+      setParticipants((p) => (p[userId] ? p : { ...p, [userId]: { userId, connected: false, muted: false } })),
+    );
+    const offLeft = callEngine.on("groupParticipantLeft", ({ userId }: { userId: string }) =>
+      setParticipants((p) => {
+        const next = { ...p };
+        delete next[userId];
+        return next;
+      }),
+    );
+
+    let cancelled = false;
+    if (isHost) {
+      callEngine
+        .joinGroupCall(roomId, [], "video")
+        .then(() => {
+          if (!cancelled) setInCall(true);
+        })
+        .catch((err) => {
+          if (!cancelled) setJoinError(err instanceof Error ? err.message : "Couldn't go live.");
+        });
+    } else {
+      callEngine.joinRoomOnly(roomId);
+    }
+
+    return () => {
+      cancelled = true;
+      offLocal();
+      offRemote();
+      offJoined();
+      offLeft();
+      signalingInstance.dispose();
+      if (isHost) callEngine.leaveGroupCall();
+      else callEngine.leaveRoomOnly();
+      useStreamStore.getState().reset();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomId, isHost, myUserId]);
+
+  // Covers BOTH the host's own explicit join above AND a viewer who gets
+  // silently promoted mid-watch by streamSignaling's existing guest-
+  // approved handler (Phase 11) calling callEngine.joinGroupCall for them
+  // — either way, once real media exists we have everything GroupCallGrid
+  // needs, without this screen needing to duplicate that approval logic.
+  useEffect(() => {
+    if (localStream) setInCall(true);
+  }, [localStream]);
+
+  const viewerCount = useStreamStore((s) => s.viewerCount);
+  const onStageUserIds = useStreamStore((s) => s.onStageUserIds);
+
+  const handleEndOrLeave = async () => {
+    if (isHost) {
+      setEnding(true);
+      try {
+        await endStream(roomId);
+      } catch (err) {
+        console.warn("Failed to end stream via API (leaving anyway):", err);
+      }
+    }
+    onLeave();
+  };
+
+  const handleSendReaction = (emoji: string) => {
+    signaling?.sendReaction(emoji);
+    setShowReactionPicker(false);
+  };
+
+  return (
+    <div className="fixed inset-0 z-[9000] bg-black flex flex-col lg:flex-row overflow-hidden">
+      {/* Video area */}
+      <div className="relative flex-1 min-h-[45vh] lg:min-h-0 bg-[#0A0A14]">
+        {inCall ? (
+          <GroupCallGrid
+            mode="video"
+            myUserId={myUserId}
+            myName={myDisplayName}
+            myAvatar={myAvatar}
+            localStream={localStream}
+            isCameraOff={isCameraOff}
+            isMuted={isMuted}
+            cameraFacing="front"
+            participants={participants}
+            remoteStreams={remoteStreams}
+            raisedHandUserIds={new Set()}
+            myHandRaised={false}
+            activeSpeakerUserId={null}
+            reactionEvents={[]}
+            remoteScreenShareStream={null}
+            remoteScreenShareUserId={null}
+            // No spatial-audio toggle exists in this screen (out of this
+            // fix's scope — only the two call screens' pre-existing
+            // toggle button was wired). Explicit false, not a default, so
+            // this doesn't silently start doing something unrequested if
+            // GroupCallGridProps' shape changes later.
+            spatialAudioEnabled={false}
+          />
+        ) : (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-8 text-center">
+            <Radio className="w-10 h-10 text-white/20" />
+            <p className="text-white/50 text-sm max-w-xs">
+              {joinError
+                ? joinError
+                : "Live video preview isn't available for viewers yet — request to join the stage to be seen and heard. Chat, reactions, and polls work fully while you wait."}
+            </p>
+          </div>
+        )}
+
+        <ReactionBurst />
+
+        <div className="absolute top-4 left-4 right-4 flex items-center justify-between z-20">
+          <div className="flex items-center gap-2">
+            <span className="bg-red-500 text-white text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-full flex items-center gap-1">
+              <Radio className="w-3 h-3" /> Live
+            </span>
+            <span className="bg-black/50 backdrop-blur-md text-white text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1">
+              <Users className="w-3 h-3" /> {viewerCount}
+            </span>
+          </div>
+          <button
+            onClick={() => void handleEndOrLeave()}
+            disabled={ending}
+            className="bg-black/50 backdrop-blur-md hover:bg-black/70 text-white text-xs font-semibold px-3 py-1.5 rounded-full flex items-center gap-1.5 disabled:opacity-50"
+          >
+            <X className="w-3.5 h-3.5" /> {isHost ? (ending ? "Ending…" : "End stream") : "Leave"}
+          </button>
+        </div>
+
+        <div className="absolute bottom-4 left-4 z-20 flex items-end gap-2">
+          {inCall && (
+            <>
+              <button
+                onClick={() => {
+                  const next = !isMuted;
+                  callEngine.groupMuteMic(next);
+                  setIsMuted(next);
+                }}
+                className={`w-10 h-10 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${isMuted ? "bg-white text-black" : "bg-black/50 text-white hover:bg-black/70"}`}
+                title={isMuted ? "Unmute" : "Mute"}
+              >
+                {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              </button>
+              <button
+                onClick={() => {
+                  const next = !isCameraOff;
+                  callEngine.groupToggleCamera(!next);
+                  setIsCameraOff(next);
+                }}
+                className={`w-10 h-10 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${isCameraOff ? "bg-white text-black" : "bg-black/50 text-white hover:bg-black/70"}`}
+                title={isCameraOff ? "Turn camera on" : "Turn camera off"}
+              >
+                {isCameraOff ? <CameraOff className="w-4 h-4" /> : <VideoIcon className="w-4 h-4" />}
+              </button>
+            </>
+          )}
+          <div className="relative">
+            <button
+              onClick={() => setShowReactionPicker((v) => !v)}
+              className="w-10 h-10 rounded-full bg-black/50 backdrop-blur-md flex items-center justify-center text-white hover:bg-black/70 transition-colors"
+            >
+              <Smile className="w-4 h-4" />
+            </button>
+            <AnimatePresence>
+              {showReactionPicker && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 10 }}
+                  className="absolute bottom-full mb-2 left-0 bg-black/80 backdrop-blur-xl rounded-full border border-white/10 px-3 py-2 flex items-center gap-2"
+                >
+                  {REACTION_EMOJIS.map((emoji) => (
+                    <button key={emoji} onClick={() => handleSendReaction(emoji)} className="text-2xl hover:scale-125 transition-transform">
+                      {emoji}
+                    </button>
+                  ))}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </div>
+      </div>
+
+      {/* Sidebar: chat, polls, guest requests */}
+      <div className="w-full lg:w-[360px] shrink-0 flex flex-col border-t lg:border-t-0 lg:border-l border-white/10 bg-[#0A0A14] min-h-0">
+        <div className="p-3 border-b border-white/5 shrink-0">
+          <h2 className="text-white font-bold text-sm truncate">{stream.metadata.title ?? "Live stream"}</h2>
+          {onStageUserIds.size > 0 && (
+            <p className="text-white/40 text-[11px] mt-0.5">{onStageUserIds.size} on stage</p>
+          )}
+        </div>
+
+        {signaling && (
+          <>
+            <div className="shrink-0 border-b border-white/5">
+              <GuestRequestPanel signaling={signaling} localUserId={myUserId} />
+            </div>
+
+            <div className="shrink-0 border-b border-white/5">
+              <StreamPoll signaling={signaling} localUserId={myUserId} />
+            </div>
+
+            <div className="flex-1 min-h-[200px]">
+              <StreamChat signaling={signaling} />
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

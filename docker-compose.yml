@@ -1,0 +1,2 @@
+# docker-compose.yml
+# coturn service removed because TURN/STUN belongs with the signaling infrastructure repository.

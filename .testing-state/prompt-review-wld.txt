@@ -1,0 +1,56 @@
+You are the REVIEWER for the finished test module "Worlds" (TEST_QUEUE.md id wld). Do not test features
+again and don't change any app code. Keep it short and cheap: read TESTING_RULES.md and ONLY this module's lines
+of FEATURE_INVENTORY.md and MASTER_TABLE.md. No browser, unless dangerous test data must be removed (step 3).
+Your items (WLD): 17 in total, 0 still [ ].
+Where to read (only these lines):
+- WLD : FEATURE_INVENTORY.md lines 316-335; MASTER_TABLE.md lines 774-839
+Retest later rows for your module: Grep MASTER_TABLE.md for your code after the line '## Retest later'.
+The runner already checked: no app code changed, every item is marked, [B] items have a reason, new rows have a
+Suggested fix. You check:
+1. The right test users were used (lanes in TESTING_RULES.md, plus the module notes in TEST_QUEUE.md).
+2. Suggested fixes are real (simple words + files), not placeholders like "fix it".
+3. Dangerous test data was removed (javascript: links, script/HTML text, huge text, fake payments) - if some is
+   left, remove it through the app (Playwright) and note it under "Test data set up".
+4. [B] reasons are real (not "no time", not "skipped").
+5. Findings that share a root cause with other modules are linked ("Same root cause as <ID>") - use Grep.
+6. Findings that come only from code reading are marked "(code-only)".
+You may fix bookkeeping (marks, links, notes, suggested fixes) in FEATURE_INVENTORY.md and MASTER_TABLE.md.
+If real testing work is missing, set this module's line in TEST_QUEUE.md back to "Status: Running" and write on its
+"Progress:" line exactly what must be redone.
+Finally append to DAILY_SUMMARY.md a short plain-English section headed "## 2026-12-09 18:39 - Worlds" with: passed /
+failed / needs AWS / blocked counts, the top 3 problems found, and your review result for checks 1-6.
+You are running UNATTENDED: nobody answers questions or permission prompts. If a tool call is denied,
+don't retry it the same way: use another allowed way, or mark the item [B] with the reason.
+
+SAVE USAGE - the run must last until all 379 items are done:
+- Read TESTING_RULES.md once. Of FEATURE_INVENTORY.md and MASTER_TABLE.md read ONLY your module's lines
+  (given below - use Read with offset/limit). Never read those two files whole. To look for duplicates or a
+  shared root cause in other modules, use Grep (e.g. "private account", "block"), not Read.
+- Never read logs\, .testing-state\, or other large files. Don't read the same file twice in one session.
+- NO SCREENSHOTS (the screenshot tool is switched off and images are not returned). Use text: browser_snapshot,
+  browser_find, browser_evaluate, console and network tools. Design is MEASURED: on each screen run
+  browser_evaluate with  () => window.__skrimDesignCheck()  (TESTING_RULES.md section 8).
+- Visit each screen ONCE: the multi-user-tester does the functional test AND the design measurement in the
+  same pass. There is NO separate ui-reviewer pass. The improvement-advisor works from the tester's and
+  auditor's notes and opens a screen again only when it really needs to.
+- Give each subagent only what it needs (item IDs + their text, users, what to check) and ask for a SHORT,
+  factual report: findings only, passes as one line of IDs. Don't paste whole files into prompts.
+
+SUBAGENTS - FOREGROUND ONLY. This is a headless session: when you write your final message the session ends
+and any subagent still running is killed and its results are lost.
+- Run EVERY subagent in the FOREGROUND. Never set run_in_background to true. Never end your turn with
+  "waiting for the agent" - there is no later turn.
+- Up to 3 subagents in parallel (separate Agent calls in ONE message). They share ONE Playwright browser:
+  at most ONE of them may use the browser (the others code-only, e.g. module-auditor).
+- Never write your final message while a subagent is still running.
+
+NOTHING LOST - save often: after every subagent batch (and at least every 3 items) write the results into
+FEATURE_INVENTORY.md and MASTER_TABLE.md, and update this module's "Progress:" line in TEST_QUEUE.md
+("done up to <ID>"). A usage limit, crash or restart can end this session at any moment: only what is in the
+files survives. If the module is already "Running", continue from the first item still [ ] - never start over,
+never redo or overwrite finished items.
+
+FINDINGS: every new MASTER_TABLE.md row has the last column "Suggested fix" = the fix in simple words + the
+files involved (e.g. "Add a 5 s timeout and show the error box - TermsAgreementService.ts, TermsAgreementModal.tsx").
+Never leave it empty. Mark findings seen only in code "(code-only)". Same root cause as an existing row (search
+with Grep) -> add your item/steps to that row and write "Same root cause as <ID>" instead of a new row.

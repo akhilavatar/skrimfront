@@ -1,0 +1,1013 @@
+import { useState, useEffect } from 'react';
+import { setMyOnlineStatusVisible, getMyOnlineStatusVisible } from "../lib/conversationsApi";
+import { motion, AnimatePresence } from 'motion/react';
+import { X, Lock, Globe, Shield, UserX, VolumeX, Check, ChevronRight, AlertTriangle, Users, Filter, Eye, EyeOff, Ban, Plus, Trash2, Circle, Keyboard } from 'lucide-react';
+// Real Privacy & Safety backend (skrimchat-signaling's users.is_private +
+// blocked_users/muted_users/restricted_users, plus keyword_filters/
+// hidden_words — see privacyApi.ts's own doc comment for the exact
+// enforcement semantics of each). Sensitive Content stays on the mock
+// import above — this backend has no sensitive-content-filter concept
+// (confirmed by reading the migration directly); Keyword Filters, Hidden
+// Words, and (as of the Private Account approval-gating fix) Follow
+// Requests are ALL real as of this pass.
+import {
+  updatePrivacy, getBlockedUsers, unblockUser, getMutedUsers, unmuteUser, getRestrictedUsers, unrestrictUser,
+  getKeywordFilters, addKeywordFilter, removeKeywordFilter,
+  getHiddenWords, addHiddenWord, removeHiddenWord,
+  getCloseFriends, addCloseFriend, removeCloseFriend,
+  PrivacyApiError, type PrivacyRelationView,
+} from '../lib/privacyApi';
+import {
+  getMyProfile, UserProfileApiError,
+  getPendingFollowRequests, approveFollowRequest, denyFollowRequest,
+  type IncomingFollowRequestView, type UserProfile,
+} from '../lib/userProfileApi';
+import { searchDiscover } from '../lib/discoverApi';
+import { useSettingsStore } from '../store/settingsStore';
+
+interface Props {
+  onClose: () => void;
+}
+
+type SubView = null | 'blocked' | 'muted' | 'follow_requests' | 'keyword_filters' | 'restricted' | 'hidden_words' | 'close_friends' | 'privacy_center';
+
+export const PrivacySettingsSheet = ({ onClose }: Props) => {
+  const readReceiptsEnabled = useSettingsStore(s => s.readReceiptsEnabled);
+  const setReadReceiptsEnabled = useSettingsStore(s => s.setReadReceiptsEnabled);
+  const onlineStatusVisible = useSettingsStore(s => s.onlineStatusVisible);
+  const setOnlineStatusVisible = useSettingsStore(s => s.setOnlineStatusVisible);
+  useEffect(() => {
+    getMyOnlineStatusVisible().then((v) => { if (v !== useSettingsStore.getState().onlineStatusVisible) setOnlineStatusVisible(v); }).catch(() => {});
+  }, []);
+  const typingIndicatorsEnabled = useSettingsStore(s => s.typingIndicatorsEnabled);
+  const setTypingIndicatorsEnabled = useSettingsStore(s => s.setTypingIndicatorsEnabled);
+  const [isPrivate, setIsPrivate] = useState<boolean>(false);
+  const [blockedUsers, setBlockedUsers] = useState<PrivacyRelationView[]>([]);
+  const [mutedUsers, setMutedUsers] = useState<PrivacyRelationView[]>([]);
+  const [followRequests, setFollowRequests] = useState<IncomingFollowRequestView[]>([]);
+  const [respondingFollowRequestId, setRespondingFollowRequestId] = useState<string | null>(null);
+  const [restrictedUsers, setRestrictedUsers] = useState<PrivacyRelationView[]>([]);
+  const [keywordFilters, setKeywordFilters] = useState<string[]>([]);
+  const [hiddenWords, setHiddenWords] = useState<string[]>([]);
+  const [closeFriends, setCloseFriends] = useState<PrivacyRelationView[]>([]);
+  const [closeFriendSearch, setCloseFriendSearch] = useState('');
+  const [closeFriendSearchResults, setCloseFriendSearchResults] = useState<UserProfile[]>([]);
+  const [closeFriendSearchLoading, setCloseFriendSearchLoading] = useState(false);
+  const [subView, setSubView] = useState<SubView>(null);
+  const [toast, setToast] = useState('');
+  const [newKeyword, setNewKeyword] = useState('');
+  const [newHiddenWord, setNewHiddenWord] = useState('');
+
+  const refresh = async () => {
+    try {
+      const [profile, blocked, muted, restricted, reqs, keywords, hidden, closeFr] = await Promise.all([
+        getMyProfile(),
+        getBlockedUsers(),
+        getMutedUsers(),
+        getRestrictedUsers(),
+        getPendingFollowRequests(),
+        getKeywordFilters(),
+        getHiddenWords(),
+        getCloseFriends(),
+      ]);
+
+      setIsPrivate(profile.isPrivate);
+      setBlockedUsers(blocked);
+      setMutedUsers(muted);
+      setRestrictedUsers(restricted);
+      setFollowRequests(reqs);
+      setKeywordFilters(keywords);
+      setHiddenWords(hidden);
+      setCloseFriends(closeFr);
+    } catch (e) {
+      console.error("Failed to load privacy settings", e);
+      showToast(e instanceof PrivacyApiError || e instanceof UserProfileApiError ? e.message : 'Failed to load privacy settings');
+    }
+  };
+
+  useEffect(() => {
+    refresh();
+    window.addEventListener('skrimchat_privacy_updated', refresh);
+    // Diff-on-fetch polling for real follow requests — no push channel
+    // exists for these, same limitation this app already accepts for
+    // message requests / Orbit incoming requests / new-device detection.
+    const interval = setInterval(refresh, 20000);
+    return () => {
+      window.removeEventListener('skrimchat_privacy_updated', refresh);
+      clearInterval(interval);
+    };
+  }, []);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 2500);
+  };
+
+  const handlePrivateToggle = async () => {
+    const next = !isPrivate;
+    try {
+      const saved = await updatePrivacy(next);
+      setIsPrivate(saved);
+      showToast(saved ? '🔒 Account set to Private' : '🌐 Account set to Public');
+    } catch (e) {
+      console.error(e);
+      showToast(e instanceof PrivacyApiError ? e.message : 'Failed to update privacy setting');
+    }
+  };
+
+  const handleUnblock = async (row: PrivacyRelationView) => {
+    try {
+      await unblockUser(row.userId);
+      setBlockedUsers(prev => prev.filter(u => u.userId !== row.userId));
+      showToast(`${row.username ? '@' + row.username : row.displayName || 'User'} unblocked`);
+    } catch (e) {
+      console.error(e);
+      showToast(e instanceof PrivacyApiError ? e.message : 'Failed to unblock');
+    }
+  };
+
+  const handleUnmute = async (row: PrivacyRelationView) => {
+    try {
+      await unmuteUser(row.userId);
+      setMutedUsers(prev => prev.filter(u => u.userId !== row.userId));
+      showToast(`${row.username ? '@' + row.username : row.displayName || 'User'} unmuted`);
+    } catch (e) {
+      console.error(e);
+      showToast(e instanceof PrivacyApiError ? e.message : 'Failed to unmute');
+    }
+  };
+
+  const handleUnrestrict = async (row: PrivacyRelationView) => {
+    try {
+      await unrestrictUser(row.userId);
+      setRestrictedUsers(prev => prev.filter(u => u.userId !== row.userId));
+      showToast(`${row.username ? '@' + row.username : row.displayName || 'User'} unrestricted`);
+    } catch (e) {
+      console.error(e);
+      showToast(e instanceof PrivacyApiError ? e.message : 'Failed to unrestrict');
+    }
+  };
+
+  const handleRemoveCloseFriend = async (row: PrivacyRelationView) => {
+    try {
+      await removeCloseFriend(row.userId);
+      setCloseFriends(prev => prev.filter(u => u.userId !== row.userId));
+      showToast(`${row.username ? '@' + row.username : row.displayName || 'User'} removed from Close Friends`);
+    } catch (e) {
+      console.error(e);
+      showToast(e instanceof PrivacyApiError ? e.message : 'Failed to remove close friend');
+    }
+  };
+
+  const handleAddCloseFriend = async (user: UserProfile) => {
+    try {
+      await addCloseFriend(user.userId);
+      showToast(`⭐ ${user.username ? '@' + user.username : user.displayName || 'User'} added to Close Friends`);
+      await refresh();
+    } catch (e) {
+      console.error(e);
+      showToast(e instanceof PrivacyApiError ? e.message : 'Failed to add close friend');
+    }
+  };
+
+  // Debounced real search (searchDiscover — same 300ms convention
+  // DiscoverScreen.tsx already uses) for the "add someone" half of the
+  // Close Friends sub-view — mirrors the Blocked/Muted management UI in
+  // spirit (a real list you manage), but those two only ever REMOVE (you
+  // block/mute someone from their profile elsewhere); Close Friends has no
+  // other real "add" entry point besides OtherUserProfileScreen.tsx's own
+  // toggle, so this sub-view needs its own way to find someone to add.
+  useEffect(() => {
+    if (subView !== 'close_friends') return;
+    const q = closeFriendSearch.trim();
+    if (!q) {
+      setCloseFriendSearchResults([]);
+      setCloseFriendSearchLoading(false);
+      return;
+    }
+    setCloseFriendSearchLoading(true);
+    const handle = setTimeout(() => {
+      searchDiscover(q)
+        .then((result) => setCloseFriendSearchResults(result.users))
+        .catch((e) => {
+          console.error(e);
+          setCloseFriendSearchResults([]);
+        })
+        .finally(() => setCloseFriendSearchLoading(false));
+    }, 300);
+    return () => clearTimeout(handle);
+  }, [closeFriendSearch, subView]);
+
+  const handleAccept = async (requestId: string) => {
+    setRespondingFollowRequestId(requestId);
+    try {
+      await approveFollowRequest(requestId);
+      setFollowRequests(prev => prev.filter(r => r.id !== requestId));
+      showToast('Follow request accepted ✓');
+    } catch (e) {
+      console.error(e);
+      showToast(e instanceof UserProfileApiError ? e.message : 'Failed to accept request');
+    } finally {
+      setRespondingFollowRequestId(null);
+    }
+  };
+
+  const handleDecline = async (requestId: string) => {
+    setRespondingFollowRequestId(requestId);
+    try {
+      await denyFollowRequest(requestId);
+      setFollowRequests(prev => prev.filter(r => r.id !== requestId));
+      showToast('Follow request declined');
+    } catch (e) {
+      console.error(e);
+      showToast(e instanceof UserProfileApiError ? e.message : 'Failed to decline request');
+    } finally {
+      setRespondingFollowRequestId(null);
+    }
+  };
+
+  return (
+    <>
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        className="fixed inset-0 bg-black/60 z-[300] backdrop-blur-sm"
+        onClick={onClose}
+      />
+      <motion.div
+        initial={{ y: '100%', opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: '100%', opacity: 0 }}
+        transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+        className="fixed bottom-0 left-0 right-0 max-h-[90vh] bg-skrim-surface rounded-t-3xl z-[301] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
+      >
+        <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
+
+        {/* Header */}
+        <div className="px-6 flex justify-between items-center pb-4 shrink-0 border-b border-white/5">
+          <div className="flex items-center gap-2">
+            {subView && (
+              <button onClick={() => setSubView(null)} className="p-1.5 bg-white/5 hover:bg-white/10 rounded-full mr-1 transition">
+                <X className="w-4 h-4 text-white/60 rotate-180" style={{ transform: 'scaleX(-1)' }} />
+              </button>
+            )}
+            <h2 className="text-xl font-bold text-white flex items-center gap-2">
+              <Shield className="w-5 h-5 text-neon-purple" />
+              {subView === 'blocked' ? 'Blocked Users'
+                : subView === 'muted' ? 'Muted Users'
+                : subView === 'follow_requests' ? 'Follow Requests'
+                : subView === 'keyword_filters' ? 'Keyword Filters'
+                : subView === 'restricted' ? 'Restricted Users'
+                : subView === 'hidden_words' ? 'Hidden Words'
+                : subView === 'close_friends' ? 'Close Friends'
+                : subView === 'privacy_center' ? 'Privacy Center'
+                : 'Privacy & Safety'}
+            </h2>
+          </div>
+          <button onClick={onClose} className="p-2 bg-white/5 hover:bg-white/10 rounded-full transition text-white/70 hover:text-white">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="overflow-y-auto flex-1 p-5 pb-10 flex flex-col gap-3">
+
+          {/* ── MAIN VIEW ── */}
+          {!subView && (
+            <>
+              {/* Private / Public Account */}
+              <div className="bg-white/5 rounded-2xl p-4 border border-white/10">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-neon-purple/20 flex items-center justify-center shrink-0">
+                      {isPrivate ? <Lock className="w-5 h-5 text-neon-purple" /> : <Globe className="w-5 h-5 text-neon-purple" />}
+                    </div>
+                    <div>
+                      <p className="font-bold text-white">Private Account</p>
+                      <p className="text-white/40 text-xs mt-0.5">
+                        {isPrivate ? 'Only approved followers can see your posts' : 'Anyone can see your posts and follow you'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={handlePrivateToggle}
+                    className={`relative w-12 h-6 rounded-full transition-colors ${isPrivate ? 'bg-neon-purple' : 'bg-white/20'}`}
+                  >
+                    <div className={`w-5 h-5 rounded-full bg-white absolute top-0.5 transition-all ${isPrivate ? 'left-6' : 'left-0.5'}`} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Presence & Activity (Phase 9 adds Online Status + Typing
+                  Indicators; Read Receipts is Phase 4e, grouped here for a
+                  unified privacy UX rather than living elsewhere). */}
+              <p className="text-white/40 text-xs font-semibold uppercase tracking-widest px-1 pt-1">Presence & Activity</p>
+
+              {/* Online Status */}
+              <div className="bg-white/5 rounded-2xl p-4 border border-white/10">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-neon-purple/20 flex items-center justify-center shrink-0">
+                      <Circle className={`w-4 h-4 ${onlineStatusVisible ? 'text-green-400 fill-green-400' : 'text-neon-purple'}`} />
+                    </div>
+                    <div>
+                      <p className="font-bold text-white">Online Status</p>
+                      <p className="text-white/40 text-xs mt-0.5">
+                        {onlineStatusVisible ? "People you chat with can see when you're online" : "Hidden — and you won't see others' online status either"}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => {
+                      const next = !onlineStatusVisible;
+                      setOnlineStatusVisible(next);
+                      // Saved on the server — this is what actually hides you
+                      // (and, in return, hides others' status from you).
+                      setMyOnlineStatusVisible(next).catch(() => setOnlineStatusVisible(!next));
+                    }}
+                    aria-label="Show my online status"
+                    className={`relative w-12 h-6 rounded-full transition-colors ${onlineStatusVisible ? 'bg-neon-purple' : 'bg-white/20'}`}
+                  >
+                    <div className={`w-5 h-5 rounded-full bg-white absolute top-0.5 transition-all ${onlineStatusVisible ? 'left-6' : 'left-0.5'}`} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Typing Indicators */}
+              <div className="bg-white/5 rounded-2xl p-4 border border-white/10">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-neon-purple/20 flex items-center justify-center shrink-0">
+                      <Keyboard className="w-5 h-5 text-neon-purple" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-white">Typing Indicators</p>
+                      <p className="text-white/40 text-xs mt-0.5">
+                        {typingIndicatorsEnabled ? 'Others see "typing…" while you compose' : "Your typing activity stays private"}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setTypingIndicatorsEnabled(!typingIndicatorsEnabled)}
+                    className={`relative w-12 h-6 rounded-full transition-colors ${typingIndicatorsEnabled ? 'bg-neon-purple' : 'bg-white/20'}`}
+                  >
+                    <div className={`w-5 h-5 rounded-full bg-white absolute top-0.5 transition-all ${typingIndicatorsEnabled ? 'left-6' : 'left-0.5'}`} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Read Receipts (Phase 4e) — global default; per-chat
+                  overrides live in that chat's own header menu. */}
+              <div className="bg-white/5 rounded-2xl p-4 border border-white/10">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-neon-purple/20 flex items-center justify-center shrink-0">
+                      {readReceiptsEnabled ? <Eye className="w-5 h-5 text-neon-purple" /> : <EyeOff className="w-5 h-5 text-neon-purple" />}
+                    </div>
+                    <div>
+                      <p className="font-bold text-white">Read Receipts</p>
+                      <p className="text-white/40 text-xs mt-0.5">
+                        {readReceiptsEnabled ? "Others see when you've read their messages" : "You won't send or see read receipts"}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setReadReceiptsEnabled(!readReceiptsEnabled)}
+                    className={`relative w-12 h-6 rounded-full transition-colors ${readReceiptsEnabled ? 'bg-neon-purple' : 'bg-white/20'}`}
+                  >
+                    <div className={`w-5 h-5 rounded-full bg-white absolute top-0.5 transition-all ${readReceiptsEnabled ? 'left-6' : 'left-0.5'}`} />
+                  </button>
+                </div>
+                <p className="text-white/30 text-[11px] mt-2">This chat's menu can override this default per-conversation.</p>
+              </div>
+
+              {/* Privacy Center Button */}
+              <button
+                onClick={() => setSubView('privacy_center')}
+                className="flex items-center justify-between p-4 bg-gradient-to-r from-neon-purple/10 to-pink-500/5 hover:from-neon-purple/20 hover:to-pink-500/10 rounded-2xl border border-neon-purple/25 transition group text-left shadow-[0_0_15px_rgba(176,38,255,0.05)]"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-neon-purple/20 flex items-center justify-center shrink-0">
+                    <Shield className="w-5 h-5 text-neon-purple" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-white flex items-center gap-1.5">
+                      Privacy Center 
+                      <span className="text-[10px] bg-neon-purple/35 text-white px-1.5 py-0.5 rounded-full font-medium tracking-wide">JIT</span>
+                    </p>
+                    <p className="text-white/40 text-xs mt-0.5">
+                      See how we protect your microphone, camera, and location
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
+              </button>
+
+              {/* Sub-menu triggers */}
+              <button
+                onClick={() => setSubView('follow_requests')}
+                className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-blue-500/10 flex items-center justify-center shrink-0">
+                    <Users className="w-5 h-5 text-blue-400" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-white">Follow Requests</p>
+                    <p className="text-white/40 text-xs mt-0.5">
+                      {followRequests.length > 0 ? `${followRequests.length} pending requests` : 'Manage who can follow you'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
+              </button>
+
+              <button
+                onClick={() => setSubView('blocked')}
+                className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-red-500/10 flex items-center justify-center shrink-0">
+                    <UserX className="w-5 h-5 text-red-400" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-white">Blocked Users</p>
+                    <p className="text-white/40 text-xs mt-0.5">
+                      {blockedUsers.length > 0 ? `${blockedUsers.length} users blocked` : 'Manage blocked profiles'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
+              </button>
+
+              <button
+                onClick={() => setSubView('muted')}
+                className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-orange-500/10 flex items-center justify-center shrink-0">
+                    <VolumeX className="w-5 h-5 text-orange-400" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-white">Muted Users</p>
+                    <p className="text-white/40 text-xs mt-0.5">
+                      {mutedUsers.length > 0 ? `${mutedUsers.length} users muted` : 'Mute posts/stories from accounts'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
+              </button>
+
+              <button
+                onClick={() => setSubView('restricted')}
+                className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-yellow-500/10 flex items-center justify-center shrink-0">
+                    <Ban className="w-5 h-5 text-yellow-400" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-white">Restricted Users</p>
+                    <p className="text-white/40 text-xs mt-0.5">
+                      {restrictedUsers.length > 0 ? `${restrictedUsers.length} users restricted` : 'Restrict accounts quietly'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
+              </button>
+
+              <button
+                onClick={() => setSubView('keyword_filters')}
+                className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-blue-500/10 flex items-center justify-center shrink-0">
+                    <Filter className="w-5 h-5 text-blue-400" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-white">Keyword Filters</p>
+                    <p className="text-white/40 text-xs mt-0.5">
+                      {keywordFilters.length > 0 ? `${keywordFilters.length} filter keywords` : 'Block comments with custom words'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
+              </button>
+
+              <button
+                onClick={() => setSubView('hidden_words')}
+                className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-purple-500/10 flex items-center justify-center shrink-0">
+                    <EyeOff className="w-5 h-5 text-purple-400" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-white">Hidden Words</p>
+                    <p className="text-white/40 text-xs mt-0.5">
+                      Custom post-hiding words
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
+              </button>
+
+              <button
+                onClick={() => setSubView('close_friends')}
+                className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-green-500/10 flex items-center justify-center shrink-0">
+                    <Users className="w-5 h-5 text-green-400" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-white">Close Friends</p>
+                    <p className="text-white/40 text-xs mt-0.5">
+                      {closeFriends.length > 0 ? `${closeFriends.length} close friend${closeFriends.length === 1 ? '' : 's'}` : 'Who sees your Close Friends-only Sparks'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
+              </button>
+            </>
+          )}
+
+          {/* ── BLOCKED USERS VIEW ── */}
+          {subView === 'blocked' && (
+            <>
+              {blockedUsers.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-12 text-center">
+                  <UserX className="w-8 h-8 text-white/20 mb-3" />
+                  <p className="text-white font-bold mb-1">No blocked users</p>
+                  <p className="text-white/40 text-sm">When you block someone, they cannot see your profile</p>
+                </div>
+              ) : blockedUsers.map(row => (
+                <div key={row.userId} className="flex items-center gap-3 p-3 bg-white/5 rounded-2xl border border-white/5">
+                  <img
+                    src={row.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(row.userId)}`}
+                    alt={row.username || row.displayName || 'User'}
+                    className="w-11 h-11 rounded-full object-cover border border-white/10"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-white font-semibold truncate">{row.displayName || (row.username ? '@' + row.username : `User #${row.userId.slice(-6)}`)}</p>
+                    <p className="text-white/40 text-xs">Blocked</p>
+                  </div>
+                  <button
+                    onClick={() => handleUnblock(row)}
+                    className="px-3 py-1.5 rounded-full bg-neon-purple/10 hover:bg-neon-purple/20 text-neon-purple text-xs font-bold border border-neon-purple/20 transition active:scale-95"
+                  >
+                    Unblock
+                  </button>
+                </div>
+              ))}
+            </>
+          )}
+
+          {/* ── MUTED USERS VIEW ── */}
+          {subView === 'muted' && (
+            <>
+              {mutedUsers.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-12 text-center">
+                  <VolumeX className="w-8 h-8 text-white/20 mb-3" />
+                  <p className="text-white font-bold mb-1">No muted users</p>
+                  <p className="text-white/40 text-sm">You can mute accounts from their posts or profiles</p>
+                </div>
+              ) : mutedUsers.map(row => (
+                <div key={row.userId} className="flex items-center gap-3 p-3 bg-white/5 rounded-2xl border border-white/5">
+                  <img
+                    src={row.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(row.userId)}`}
+                    alt={row.username || row.displayName || 'User'}
+                    className="w-11 h-11 rounded-full object-cover border border-white/10"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-white font-semibold truncate">{row.displayName || (row.username ? '@' + row.username : `User #${row.userId.slice(-6)}`)}</p>
+                    <p className="text-white/40 text-xs">Muted</p>
+                  </div>
+                  <button
+                    onClick={() => handleUnmute(row)}
+                    className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-bold border border-white/10 transition active:scale-95"
+                  >
+                    Unmute
+                  </button>
+                </div>
+              ))}
+            </>
+          )}
+
+          {/* ── KEYWORD FILTERS VIEW ── */}
+          {subView === 'keyword_filters' && (
+            <>
+              <div className="flex gap-2 bg-blue-500/10 rounded-2xl p-4 border border-blue-500/20 mb-1">
+                <AlertTriangle className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
+                <p className="text-white/60 text-xs leading-relaxed">
+                  Comments containing these words will be automatically hidden from your posts. Other users won't see them.
+                </p>
+              </div>
+
+              {/* Add keyword input */}
+              <div className="flex gap-2">
+                <input
+                  value={newKeyword}
+                  onChange={e => setNewKeyword(e.target.value)}
+                  onKeyDown={async e => {
+                    if (e.key === 'Enter' && newKeyword.trim()) {
+                      const trimmed = newKeyword.trim();
+                      setNewKeyword('');
+                      try {
+                        await addKeywordFilter(trimmed);
+                        setKeywordFilters(await getKeywordFilters());
+                        showToast('Keyword added');
+                      } catch (e) {
+                        console.error(e);
+                        showToast(e instanceof PrivacyApiError ? e.message : 'Failed to add keyword');
+                      }
+                    }
+                  }}
+                  placeholder="Add a word or phrase…"
+                  className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-white/30 outline-none focus:border-blue-400/50"
+                />
+                <button
+                  onClick={async () => {
+                    if (!newKeyword.trim()) return;
+                    const trimmed = newKeyword.trim();
+                    setNewKeyword('');
+                    try {
+                      await addKeywordFilter(trimmed);
+                      setKeywordFilters(await getKeywordFilters());
+                      showToast('Keyword added');
+                    } catch (e) {
+                      console.error(e);
+                      showToast(e instanceof PrivacyApiError ? e.message : 'Failed to add keyword');
+                    }
+                  }}
+                  className="w-10 h-10 rounded-xl bg-blue-500/20 border border-blue-500/30 flex items-center justify-center hover:bg-blue-500/40 transition"
+                >
+                  <Plus className="w-5 h-5 text-blue-400" />
+                </button>
+              </div>
+              {keywordFilters.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-12 text-center">
+                  <Filter className="w-8 h-8 text-white/20 mb-3" />
+                  <p className="text-white font-bold mb-1">No keyword filters</p>
+                  <p className="text-white/40 text-sm">Add words above to hide matching content</p>
+                </div>
+              ) : keywordFilters.map(word => (
+                <div key={word} className="flex items-center gap-3 p-3 bg-white/5 rounded-2xl border border-white/5">
+                  <div className="flex-1">
+                    <p className="text-white font-semibold">{word}</p>
+                  </div>
+                  <button
+                    onClick={async () => {
+                      try {
+                        await removeKeywordFilter(word);
+                        setKeywordFilters(await getKeywordFilters());
+                        showToast(`"${word}" removed`);
+                      } catch (e) {
+                        console.error(e);
+                        showToast(e instanceof PrivacyApiError ? e.message : 'Failed to remove keyword');
+                      }
+                    }}
+                    className="w-8 h-8 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center hover:bg-red-500/30 transition"
+                  >
+                    <Trash2 className="w-4 h-4 text-red-400" />
+                  </button>
+                </div>
+              ))}
+            </>
+          )}
+
+          {/* ── RESTRICTED USERS VIEW ── */}
+          {subView === 'restricted' && (
+            <>
+              <div className="flex gap-2 bg-yellow-500/10 rounded-2xl p-4 border border-yellow-500/20 mb-1">
+                <Ban className="w-4 h-4 text-yellow-400 shrink-0 mt-0.5" />
+                <p className="text-white/60 text-xs leading-relaxed">
+                  Restricted users can still see your posts, but their comments are only visible to them. They won't know they're restricted.
+                </p>
+              </div>
+              {restrictedUsers.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-12 text-center">
+                  <Ban className="w-8 h-8 text-white/20 mb-3" />
+                  <p className="text-white font-bold mb-1">No restricted users</p>
+                  <p className="text-white/40 text-sm">Restrict users from their profile or post comments</p>
+                </div>
+              ) : restrictedUsers.map(row => (
+                <div key={row.userId} className="flex items-center gap-3 p-3 bg-white/5 rounded-2xl border border-white/5">
+                  <img
+                    src={row.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(row.userId)}`}
+                    alt={row.username || row.displayName || 'User'}
+                    className="w-11 h-11 rounded-full object-cover border border-white/10"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-white font-semibold truncate">{row.displayName || (row.username ? '@' + row.username : `User #${row.userId.slice(-6)}`)}</p>
+                    <p className="text-white/40 text-xs">Restricted · comments hidden from others</p>
+                  </div>
+                  <button
+                    onClick={() => handleUnrestrict(row)}
+                    className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-bold border border-white/10 transition active:scale-95"
+                  >
+                    Unrestrict
+                  </button>
+                </div>
+              ))}
+            </>
+          )}
+
+          {/* ── HIDDEN WORDS VIEW ── */}
+          {subView === 'hidden_words' && (
+            <>
+              {/* The "Sensitive Content Filter" toggle was removed: posts have no
+                  sensitive flag anywhere, so it never blurred anything. Hidden
+                  Words below is real (enforced by the server). */}
+              <p className="text-white/40 text-xs font-semibold uppercase tracking-widest px-1 pt-2">Custom Hidden Words</p>
+
+              {/* Add word input */}
+              <div className="flex gap-2">
+                <input
+                  value={newHiddenWord}
+                  onChange={e => setNewHiddenWord(e.target.value)}
+                  onKeyDown={async e => {
+                    if (e.key === 'Enter' && newHiddenWord.trim()) {
+                      const trimmed = newHiddenWord.trim();
+                      setNewHiddenWord('');
+                      try {
+                        await addHiddenWord(trimmed);
+                        setHiddenWords(await getHiddenWords());
+                        showToast('Hidden word added');
+                      } catch (e) {
+                        console.error(e);
+                        showToast(e instanceof PrivacyApiError ? e.message : 'Failed to add hidden word');
+                      }
+                    }
+                  }}
+                  placeholder="Add a word to hide…"
+                  className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-white/30 outline-none focus:border-purple-400/50"
+                />
+                <button
+                  onClick={async () => {
+                    if (!newHiddenWord.trim()) return;
+                    const trimmed = newHiddenWord.trim();
+                    setNewHiddenWord('');
+                    try {
+                      await addHiddenWord(trimmed);
+                      setHiddenWords(await getHiddenWords());
+                      showToast('Hidden word added');
+                    } catch (e) {
+                      console.error(e);
+                      showToast(e instanceof PrivacyApiError ? e.message : 'Failed to add hidden word');
+                    }
+                  }}
+                  className="w-10 h-10 rounded-xl bg-purple-500/20 border border-purple-500/30 flex items-center justify-center hover:bg-purple-500/40 transition"
+                >
+                  <Plus className="w-5 h-5 text-purple-400" />
+                </button>
+              </div>
+
+              {hiddenWords.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-10 text-center">
+                  <EyeOff className="w-8 h-8 text-white/20 mb-3" />
+                  <p className="text-white font-bold mb-1">No hidden words</p>
+                  <p className="text-white/40 text-sm">Posts and comments with these words will be hidden</p>
+                </div>
+              ) : hiddenWords.map(word => (
+                <div key={word} className="flex items-center gap-3 p-3 bg-white/5 rounded-2xl border border-white/5">
+                  <div className="flex-1">
+                    <p className="text-white font-semibold">{word}</p>
+                  </div>
+                  <button
+                    onClick={async () => {
+                      try {
+                        await removeHiddenWord(word);
+                        setHiddenWords(await getHiddenWords());
+                        showToast(`"${word}" removed`);
+                      } catch (e) {
+                        console.error(e);
+                        showToast(e instanceof PrivacyApiError ? e.message : 'Failed to remove hidden word');
+                      }
+                    }}
+                    className="w-8 h-8 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center hover:bg-red-500/30 transition"
+                  >
+                    <Trash2 className="w-4 h-4 text-red-400" />
+                  </button>
+                </div>
+              ))}
+            </>
+          )}
+
+          {/* ── CLOSE FRIENDS VIEW ── */}
+          {subView === 'close_friends' && (
+            <>
+              <p className="text-white/40 text-xs px-1">
+                Sparks posted with "Close Friends" visibility are only shown to people on this list.
+              </p>
+
+              {/* Search + add */}
+              <div className="relative">
+                <input
+                  value={closeFriendSearch}
+                  onChange={e => setCloseFriendSearch(e.target.value)}
+                  placeholder="Search by username or name…"
+                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-white/30 outline-none focus:border-green-400/50"
+                />
+              </div>
+
+              {closeFriendSearch.trim() && (
+                <div className="flex flex-col gap-2">
+                  {closeFriendSearchLoading ? (
+                    <p className="text-white/30 text-xs text-center py-3">Searching…</p>
+                  ) : closeFriendSearchResults.length === 0 ? (
+                    <p className="text-white/30 text-xs text-center py-3">No accounts found.</p>
+                  ) : closeFriendSearchResults.map(user => {
+                    const alreadyAdded = closeFriends.some(cf => cf.userId === user.userId);
+                    return (
+                      <div key={user.userId} className="flex items-center gap-3 p-3 bg-white/5 rounded-2xl border border-white/5">
+                        <img
+                          src={user.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(user.userId)}`}
+                          alt={user.username || user.displayName || 'User'}
+                          className="w-11 h-11 rounded-full object-cover border border-white/10"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-white font-semibold truncate">{user.displayName || (user.username ? '@' + user.username : `User #${user.userId.slice(-6)}`)}</p>
+                          {user.username && <p className="text-white/40 text-xs">@{user.username}</p>}
+                        </div>
+                        <button
+                          onClick={() => handleAddCloseFriend(user)}
+                          disabled={alreadyAdded}
+                          className={`px-3 py-1.5 rounded-full text-xs font-bold border transition active:scale-95 ${
+                            alreadyAdded
+                              ? 'bg-white/5 text-white/30 border-white/10 cursor-default'
+                              : 'bg-green-500/10 hover:bg-green-500/20 text-green-400 border-green-500/20'
+                          }`}
+                        >
+                          {alreadyAdded ? 'Added ✓' : 'Add'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <p className="text-white/40 text-xs font-semibold uppercase tracking-widest px-1 pt-2">Your Close Friends</p>
+
+              {closeFriends.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-10 text-center">
+                  <Users className="w-8 h-8 text-white/20 mb-3" />
+                  <p className="text-white font-bold mb-1">No close friends yet</p>
+                  <p className="text-white/40 text-sm">Search above to add someone to your Close Friends list</p>
+                </div>
+              ) : closeFriends.map(row => (
+                <div key={row.userId} className="flex items-center gap-3 p-3 bg-white/5 rounded-2xl border border-white/5">
+                  <img
+                    src={row.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(row.userId)}`}
+                    alt={row.username || row.displayName || 'User'}
+                    className="w-11 h-11 rounded-full object-cover border border-white/10"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-white font-semibold truncate">{row.displayName || (row.username ? '@' + row.username : `User #${row.userId.slice(-6)}`)}</p>
+                    <p className="text-white/40 text-xs">Close Friend ⭐</p>
+                  </div>
+                  <button
+                    onClick={() => handleRemoveCloseFriend(row)}
+                    className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-bold border border-white/10 transition active:scale-95"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </>
+          )}
+
+          {subView === 'follow_requests' && (
+            <>
+              {followRequests.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-16 text-center">
+                  <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mb-4">
+                    <Users className="w-8 h-8 text-white/20" />
+                  </div>
+                  <p className="text-white font-bold mb-1">No pending requests</p>
+                  <p className="text-white/40 text-sm">Follow requests will appear here</p>
+                </div>
+              ) : followRequests.map(req => {
+                const requester = req.requester;
+                const name = requester.displayName || (requester.username ? `@${requester.username}` : `User ${requester.userId.slice(-6)}`);
+                const avatar = requester.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(requester.userId)}`;
+                const busy = respondingFollowRequestId === req.id;
+                return (
+                  <div key={req.id} className="flex items-center gap-3 p-3 bg-white/5 rounded-2xl border border-white/5">
+                    <img
+                      src={avatar}
+                      alt={name}
+                      className="w-11 h-11 rounded-full object-cover border border-white/10"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-white font-semibold truncate">{name}</p>
+                      <p className="text-white/40 text-xs">wants to follow you</p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => handleAccept(req.id)}
+                        disabled={busy}
+                        className="w-8 h-8 rounded-full bg-neon-purple/20 border border-neon-purple/40 flex items-center justify-center hover:bg-neon-purple/40 transition active:scale-95 disabled:opacity-40"
+                      >
+                        <Check className="w-4 h-4 text-neon-purple" />
+                      </button>
+                      <button
+                        onClick={() => handleDecline(req.id)}
+                        disabled={busy}
+                        className="w-8 h-8 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition active:scale-95 disabled:opacity-40"
+                      >
+                        <X className="w-4 h-4 text-white/60" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </>
+          )}
+
+          {subView === 'privacy_center' && (
+            <div className="flex flex-col gap-4">
+              <div className="bg-neon-purple/10 border border-neon-purple/20 rounded-2xl p-4 flex gap-3">
+                <Shield className="w-5 h-5 text-neon-purple shrink-0 mt-0.5" />
+                <div>
+                  <h4 className="text-white font-bold text-sm">Just-In-Time Philosophy</h4>
+                  <p className="text-white/60 text-xs mt-1 leading-relaxed">
+                    We believe in zero trust and absolute control. Your device's sensitive resources (microphone, camera, location) are only requested when you actively trigger a feature. No background tracking, no pre-scanning, and immediate release.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                {/* Camera & Mic */}
+                <div className="bg-white/5 border border-white/5 rounded-2xl p-4 flex gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-pink-500/10 flex items-center justify-center shrink-0">
+                    <span className="text-pink-400 font-bold text-sm">📷</span>
+                  </div>
+                  <div>
+                    <h5 className="text-white font-bold text-sm">Camera & Microphone</h5>
+                    <p className="text-white/55 text-xs mt-1 leading-relaxed">
+                      Only activated when you start a video/audio call or record a Spark. When the call or recording ends (or the view is closed), all hardware tracks are stopped immediately to guarantee your mic and camera are off.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Location */}
+                <div className="bg-white/5 border border-white/5 rounded-2xl p-4 flex gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-green-500/10 flex items-center justify-center shrink-0">
+                    <span className="text-green-400 font-bold text-sm">📍</span>
+                  </div>
+                  <div>
+                    <h5 className="text-white font-bold text-sm">Location Services</h5>
+                    <p className="text-white/55 text-xs mt-1 leading-relaxed">
+                      We never trace your movements in the background. Your precise location is only requested when using active localized search (like Orbit). Updates stop instantly the moment you navigate away or close the screen.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Gallery */}
+                <div className="bg-white/5 border border-white/5 rounded-2xl p-4 flex gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
+                    <span className="text-blue-400 font-bold text-sm">🖼️</span>
+                  </div>
+                  <div>
+                    <h5 className="text-white font-bold text-sm">Native Media Gallery</h5>
+                    <p className="text-white/55 text-xs mt-1 leading-relaxed">
+                      Unlike other social apps, we do not require permission to "scan" your entire camera roll. Every file is chosen through your operating system's native picker, meaning the app only sees files you explicitly select.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Temp Files */}
+                <div className="bg-white/5 border border-white/5 rounded-2xl p-4 flex gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-purple-500/10 flex items-center justify-center shrink-0">
+                    <span className="text-purple-400 font-bold text-sm">🗑️</span>
+                  </div>
+                  <div>
+                    <h5 className="text-white font-bold text-sm">Ephemeral Local Media</h5>
+                    <p className="text-white/55 text-xs mt-1 leading-relaxed">
+                      Any temporary files or memory blobs created during camera capture or voice recording are strictly short-lived. They are immediately released from memory once successfully uploaded to secure storage.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Toast */}
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 20 }}
+              className="absolute bottom-8 left-1/2 -translate-x-1/2 bg-white/10 backdrop-blur-md border border-white/20 px-5 py-2.5 rounded-full text-white text-sm font-semibold whitespace-nowrap"
+            >
+              {toast}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.div>
+    </>
+  );
+};

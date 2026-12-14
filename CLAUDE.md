@@ -1,0 +1,223 @@
+# SkrimChat main-app — project memory
+
+> **Full history is in `docs/CLAUDE_FULL_HISTORY.md` — read it only when
+> needed** (e.g. the exact reasoning behind a past fix, a phase's full
+> verification notes, or an old known gap). Search it with grep instead of
+> reading it whole — it is ~420k characters.
+
+## What this is
+React 19 + Vite + Zustand + TypeScript frontend for SkrimChat, an
+India-focused social super-app: Pulse (feed), Sparks (stories), Vibes
+(reels), Connect (1:1 + group chat, calls), Worlds (communities + voice
+rooms), Orbit (nearby discovery, Love mode), Veil (hidden chats), Signal
+(notifications), Discover, Games, Vyapora (marketplace), Promote (ads),
+Social Calendar, Identity (profile/settings).
+
+Design: dark neon glassmorphism — Neon Purple `#B026FF`, Neon Blue
+`#00F0FF`, Dark BG `#0A0A0A`.
+
+It talks to ONE real backend: the sibling repo
+`../skrimchat-signaling-phase6-production-hardening` ("signaling") — Node/
+TypeScript, Postgres, Redis, Cognito JWT auth, WebSocket + REST. That repo
+has its own CLAUDE.md.
+
+## Folder structure
+- `src/App.tsx` — routes; most screens are `React.lazy` (Auth, Pulse,
+  RetentionSetup stay eager). `vite.config.ts` splits vendor chunks
+  (react / livekit / motion / icons, and `data-places` — only Promote).
+- `src/screens/` — one file per screen (`ChatThreadScreen.tsx`,
+  `ConnectScreen.tsx`, `PulseScreen.tsx`, `VibesScreen.tsx`,
+  `OrbitScreen.tsx`, `LoveScreen.tsx`, `WorldDetailScreen.tsx`,
+  `VyaporaScreen.tsx`, `SignalScreen.tsx`, `IdentityScreen.tsx`, games…).
+- `src/components/` — shared UI; sub-folders per feature
+  (`calling/`, `orbit/`, `love/`, `vyapora/`, `promote/`, `location/`, `ui/`).
+- `src/store/` — Zustand stores (`callStore.ts`, `signalStore.ts`,
+  `savedStore.ts`, `voiceRoomStore.ts`, `settingsStore.ts`,
+  `retentionStore.ts`, …).
+- `src/lib/*Api.ts` — one real REST client per backend area
+  (`conversationsApi`, `userProfileApi`, `pulseContentApi`, `orbitApi`,
+  `loveApi`, `vyaporaApi`, `worldsApi`, `worldVoiceApi`, `gamesApi`,
+  `multiplayerGamesApi`, `promoteApi`, `notificationsApi`, `inboxApi`,
+  `calendarApi`, `privacyApi`, `veilInvitesApi`, `geoApi`, …).
+- `src/lib/e2e/` — the real end-to-end encryption + calling code (see below).
+- `src/lib/streaming/` — live streams, stream chat/polls/tasks (ride
+  `callEngine`'s connection via `createCallEngineStreamTransport()`).
+- `src/lib/mock/` — leftover mock data/helpers. Many are now thin wrappers
+  around real APIs; anything still mock is a known gap, not a source of truth.
+- Game engines (pure TS, seeded, testable): `src/lib/bubbleShooter/`,
+  `snake/`, `lagori/`, plus per-game folders (`ludo/`, `snl/`, `ttt/`,
+  `quiz/`, `bluff/`, `truthdare/`, …).
+- Project docs at repo root: `HOW_TO_RUN.md` (automated testing runner),
+  `TESTING_RULES.md`, `FEATURE_INVENTORY.md`, `MASTER_TABLE.md`,
+  `TEST_QUEUE.md`, `USER_JOURNEYS.md`.
+
+## Architecture — READ BEFORE TOUCHING CALLING / CRYPTO / CHAT CODE
+
+### Talking to the backend
+- WS URL: `getSignalingUrl(token)`; HTTP base: `getSignalingHttpUrl()`
+  (`src/lib/getSignalingUrl.ts`). Never hardcode or bypass these.
+- Auth: send the Cognito **access token** (`useAuthStore.getState().accessToken`)
+  as `Authorization: Bearer …` (HTTP) or `?token=` (WS). The backend's
+  `requireJwtAuth` checks the access token's `client_id`; the ID token
+  fails. This was a repeated bug — don't reintroduce it.
+- **Do NOT use `apiClient` / `config.apiBaseUrl`** for new work — that is
+  an old, unverified third backend. Every real client in `src/lib/*Api.ts`
+  uses `getSignalingHttpUrl()` + access token + a typed `XxxApiError`, and
+  has NO silent localStorage fallback. Copy that pattern.
+- Expected rejections are returned as discriminated results
+  (`{ok:true,…} | {ok:false, reason, message}`). Narrow with
+  `if (result.ok === false)` — `!result.ok` does not narrow reliably in
+  this codebase.
+- Live server pushes (notifications, mood, Veil invites, game challenges,
+  multiplayer state, group events) ride `callEngine`'s app-lifetime WS via
+  `callEngine.on('unhandledMessage', …)` filtered by `data.type`. Things
+  with no push are polled (~20s), "diff-on-fetch".
+
+### Calling (`src/lib/e2e/calling/`)
+- `callEngine.ts` / `webrtc.ts` / `groupCall.ts` / `sfuCall.ts` — the real
+  call engine: 1:1, mesh group calls, LiveKit SFU (mandatory E2EE via
+  LiveKit's KeyProvider fed by our Sender Keys), screen share, raise hand,
+  reactions, world voice rooms.
+- **`callEngine.ts`'s public API must never change** — `callStore.ts`
+  depends on it and `ChatThreadScreen.tsx` depends on `callStore.ts`.
+  Adding methods/events is fine; renaming/removing breaks chat.
+- `src/store/callStore.ts` — extend additively only; never remove/rename
+  fields or actions.
+- 1:1 calls use a deterministic per-pair room (`derivePairRoomId`, sorted
+  `dm_<a>_<b>`); idle/ringing happens in `GLOBAL_SIGNALING_ROOM`.
+  Group calls use `roomId = chatId`. Ad hoc rooms need `inviteeIds`
+  (server invite boundary) — group calls pass the real roster.
+- Group calls inside a chat render inline via
+  `components/calling/GroupCollabCallPanel.tsx` (`collabRoomActive`).
+  In group calls use `callEngine.groupMuteMic`/`groupToggleCamera`, not
+  `callStore.toggleMute` (that only drives the 1:1 manager).
+
+### Encryption — three implementations, know which is which
+1. **`src/lib/e2e/*.ts` (not `crypto/`)** — the REAL one. WebCrypto
+   Signal-protocol (X3DH, Double Ratchet, Sender Keys) + media frame
+   encryption. Extend this one.
+   - `session.ts`: `initiateSession`/`encryptMessage`/`decryptMessage`;
+     self-healing (AD + pending X3DH header persisted in IndexedDB, up to
+     4 ratchet states per logical session).
+   - `chatSend.ts`: `sendEncryptedEnvelopeToPeer` (per-device fan-out),
+     `sendEncryptedToGroup` (`group-envelopes`, ≤64 copies),
+     `sendChatMessageHeadless` (send without a mounted chat screen).
+   - Sends are serialized per session via `sessionSendLock.ts`.
+   - Device directory: `deviceDirectory.ts` (`/devices`, `/devices/lookup`).
+2. `src/lib/e2e/crypto/*` — older libsodium port, unwired. Leave alone
+   (the 32 legacy vitest tests cover it).
+3. `src/lib/encryption.ts` — local-AES scheme used only by
+   `VeilChatThread.tsx`. Leave alone.
+
+### Chat (`ChatThreadScreen.tsx`)
+- `chatId` (route param `/chat/:id`) is the LOCAL identity: message
+  history (`skrimchat_messages_<chatId>`), locks, folders, outbox,
+  read-receipt overrides. The WS room id is separate:
+  - 1:1: `deriveChatPairRoomId(me, peer)` (`src/lib/chatRoomId.ts`,
+    `chat_<a>_<b>`), joined with `inviteeIds: [peer]`.
+  - Groups: real groups are `gconv-…` (from `/conversations`); room id = chatId.
+- Real conversation ids: `dm-<a>:<b>` / `gconv-…`, resolved by
+  `lib/mock/mockChatDirectory.ts`'s `getChatById` + `conversationDirectory.ts`
+  cache. `peerUserId` must be the real Cognito sub (`signalingUserId`),
+  never a username.
+- 1:1 messages are E2E encrypted, one copy per device (peer's devices +
+  my other devices). **Real groups (`gconv-`) are E2E too**: every group
+  send goes through `broadcastEncryptedEnvelope` → `sendGroupInner` →
+  `sendEncryptedToGroup`; the message KIND is inside the ciphertext. The
+  server refuses plaintext chat types in `gconv-` rooms.
+- Offline delivery: encrypted server inbox. On `joined` → `drainInbox`
+  (`inboxApi.ts`), ack only copies addressed to THIS device.
+- Polls in chat are E2E (`src/lib/e2ePolls.ts`); attachments are
+  AES-256-GCM-encrypted per file before S3 upload (`fileEncryption.ts`,
+  50MB cap); history sync to own new devices via `historySync.ts`.
+- Notices (`type: 'system'`) come from `GET /groups/:id/events` + live
+  `group-member-event`.
+
+### Other notable boundaries
+- **Orbit** speaks only opaque `publicId`s; a real user id is disclosed
+  ONLY by `POST /orbit/requests/:id/reveal` after an accepted request,
+  triggered by an explicit user tap (`useOrbit.revealMatch`). Never
+  navigate or display a real id before that.
+- **Love mode** (`/orbit/love`): 18+ gate, anonymous ids; uploads go to
+  `love-media/{public_id}/…`, never the account id.
+- **Vyapora** never handles money.
+- Media uploads: `src/lib/services/s3Upload.ts` (`uploadToS3`, presigned
+  URL from signaling). A failed upload must show an error — never send a
+  local `blob:`/`data:` URL to someone else.
+- Payments: `SharedPaymentModal.tsx` → `signalingPayments.ts`
+  (`/payments/create-order` + `/payments/verify`). Known gap: the generic
+  "Pay with Skrim Coins" branch still hits the old third backend unless a
+  caller passes `payWithCoins`.
+- Location: `src/lib/geoApi.ts` + `components/location/LocationFields.tsx`
+  (backend `/geo/*`; coordinates never go to third-party services).
+- Game engines are pure TS and fully tested by bot players; tough-level
+  budgets (`toughBudgets.ts`) are GENERATED — re-generate them whenever
+  engine rules/level design change. **Never show the total number of
+  levels to players.**
+
+### Known open gaps (details in the full history)
+- Group calls started outside a real group, "Add to Call" mid-call UI, and
+  Phase 8 (Passkeys/WebAuthn login, backup codes, QR login — client side)
+  are not done.
+- No `userId -> display name` endpoint: unknown real users render as a
+  placeholder (`Member #<last 6>` + dicebear avatar) — keep that convention.
+- Revoking a device is not an instant remote logout.
+- True push to closed apps (FCM/APNs) is deferred.
+
+## Conventions and rules (every task)
+- **No hardcoded values** — URLs, keys, ids, secrets come from env
+  (`VITE_*`, see `.env.example`) / runtime config. No fake numbers, fake
+  people, or fake "success" in UI: show an honest empty/error state instead.
+- **Preserve existing functionality** — this app is real and in use.
+- **Signaling first**: if a feature needs a backend change, build and test
+  it in the signaling repo FIRST (route + zod schema + `requireJwtAuth` +
+  rate limit + `logAudit` + migration + test), then wire the client.
+  Confirm exact request/response shapes by reading the signaling source —
+  never assume.
+- Before modifying `calling/`, `store/callStore.ts` or any `e2e/` file,
+  re-read the Architecture section above.
+- New REST client → new `src/lib/xxxApi.ts` following the existing pattern.
+- Plain, simple words in UI copy and labels; icon buttons need aria-labels.
+- Don't rebuild what exists — grep for an existing component/helper first.
+- **Two-account verification**: any cross-user feature (chat, follow,
+  requests, calls, games, invites) must be verified with two separate real
+  test accounts in separate browser contexts — not one account, not a
+  same-connection simulation. If a live check is impossible, say exactly
+  what was and wasn't verified.
+- Temporary verification tests in the signaling repo: write, run, delete,
+  and confirm the permanent suite still passes afterwards.
+- Before finishing: `npx tsc --noEmit`, `npm run build`, `npx vitest run`
+  all pass. Commit with a clear message after each completed task.
+- Testing-only sessions follow `TESTING_RULES.md` (never change app code).
+
+## How to run locally (Docker, no AWS)
+From the signaling repo folder:
+```
+docker compose -f docker-compose.local.yml up --build
+```
+- App: http://localhost:8080 — Backend: http://localhost:4000.
+- Starts Postgres + Redis, migrations, backend (with `LOCAL_TEST_LOGIN=true`)
+  and this frontend (built from the folder next to it; override with
+  `FRONTEND_DIR=…`). Phone on same Wi-Fi: set
+  `SIGNALING_URL=http://<your-ip>:4000`.
+- **Test login**: the sign-in screen shows a local test login
+  (`src/components/LocalTestLogin.tsx` → backend `POST /dev-auth/login
+  {username}`, no password; quick-pick Rajani / Ravi / Priya or any
+  username). Test-runner lanes use `testuser1`–`testuser15` (see
+  `TESTING_RULES.md`).
+- Not available locally: S3 uploads, real Razorpay, push to closed apps.
+- LiveKit (World voice, big group calls) runs locally in dev mode (`livekit`
+  service in the backend's `docker-compose.local.yml`, key/secret in its
+  `.env.livekit.local`). Playwright browsers get a fake camera + mic via
+  `playwright-mcp.config.json`.
+- Reset all local data: `docker compose -f docker-compose.local.yml down -v`.
+- Signaling's test suite uses separate containers:
+  `POSTGRES_PORT=5442 REDIS_PORT=6390 docker compose up -d postgres redis`.
+
+## Commands
+- `npm install`
+- `npm run dev` — dev server (`tsx server.ts`)
+- `npx tsc --noEmit` — typecheck
+- `npm run build` — full build
+- `npx vitest run` — tests (crypto, e2e session/group/inbox, polls,
+  history sync, game engines…)

@@ -1,0 +1,62 @@
+This is the ONLY module that may take screenshots. Keep them few and small (jpeg, viewport only). Don't change any
+app code. Findings go into MASTER_TABLE.md section "## 24. Visual & Icon Review (VIS)" as VIS-Bxx (problems) and
+VIS-Ixx (ideas), each with a Suggested fix. Read TESTING_RULES.md first. Check what earlier modules already
+reported about icons/design with Grep (e.g. "icon", "tap target", "contrast") and link instead of duplicating.
+Module notes: - The ONLY module allowed to take screenshots (the runner switches the screenshot tool on just for this module). Few and small: jpeg, viewport only, saved as `test-screenshots/vis-*.jpeg`. - Findings go into MASTER_TABLE.md section "24. Visual & Icon Review (VIS)" as VIS-Bxx / VIS-Ixx, each with a Suggested fix. Link to earlier design rows (Grep "icon", "tap target", "contrast") instead of duplicating. - a) Icons from the code: run `node testing-tools/icon-inventory.mjs` (writes `.testing-state/icon-review/`). List every icon used per action and per screen. Flag: different icons for the same action, mixed styles (line icons vs emoji vs hand-drawn svg, stroke widths), icon buttons with no label, wrong or mixed sizes. - b) Open the temporary page `.testing-state/icon-review/icons.html` (outside src/; every icon in a grid with its name on the app's dark neon background). Take ONE screenshot and review it: modern, clear, consistent, fitting the neon glassmorphism style. - c) One small screenshot of each of the 20–30 most important screens (390×844), plus `window.__skrimDesignCheck()` once per screen; review the visual design. Users: testuser11 (+ testuser12 if a second person is needed). - d) Delete `.testing-state/icon-review/` afterwards (the runner checks it is gone) and write the VIS summary.
+a) ICONS FROM CODE: run  node testing-tools/icon-inventory.mjs . Read .testing-state/icon-review/icon-usage.md
+   (and only the parts of icon-by-file.md you need). Its "same action" and "no label" lists are HINTS: open the
+   file to confirm before reporting. Report: different icons for the same action (e.g. back = ChevronLeft and
+   ArrowLeft), mixed styles (emoji vs line icons vs hand-drawn svg, stroke widths), icon buttons with no label,
+   wrong/mixed sizes (sizes for the same role on different screens). Save results.
+b) ICON GRID: open  file:///C:/Users/Hp/Downloads/dockerskrim/srkskrimv15-main-merged/.testing-state/icon-review/icons.html  at 1440x900. Take ONE full-page screenshot
+   (type jpeg, filename vis-icon-grid.jpeg). Review it: modern, clear, consistent, fitting the dark neon
+   glassmorphism style (#B026FF, #00F0FF, #0A0A0A). Save results.
+c) SCREENS: pick the 20-30 most important screens (login, Pulse feed, post composer, Sparks viewer, Vibes, Connect
+   list, a 1:1 chat, a group chat, call screen, Worlds list + a World, Orbit, Love, Vyapora, Signal, Discover,
+   Games hub + one game, Calendar, Veil, Identity, another person's profile, Settings, Promote, Creator...). Log in
+   with testuser11 (and testuser12 where a second person is needed). For each screen at 390x844: navigate, run
+   window.__skrimDesignCheck() once, take ONE small screenshot (type jpeg, viewport only, filename
+   vis-<screen>.jpeg). Review the visual design (hierarchy, spacing, glass/neon consistency, readability, icon fit).
+   Save results every 5 screens.
+d) Delete the temporary folder .testing-state/icon-review/ (it must not remain). Write the "**Summary" line at the
+   top of the VIS section (screens reviewed, icons checked, top 5 problems).
+You are running UNATTENDED: nobody answers questions or permission prompts. If a tool call is denied,
+don't retry it the same way: use another allowed way, or mark the item [B] with the reason.
+
+SAVE USAGE - the run must last until all 379 items are done:
+- Read TESTING_RULES.md once. Of FEATURE_INVENTORY.md and MASTER_TABLE.md read ONLY your module's lines
+  (given below - use Read with offset/limit). Never read those two files whole. To look for duplicates or a
+  shared root cause in other modules, use Grep (e.g. "private account", "block"), not Read.
+- Never read logs\, .testing-state\, or other large files. Don't read the same file twice in one session.
+- NO SCREENSHOTS (the screenshot tool is switched off and images are not returned). Use text: browser_snapshot,
+  browser_find, browser_evaluate, console and network tools. Design is MEASURED: on each screen run
+  browser_evaluate with  () => window.__skrimDesignCheck()  (TESTING_RULES.md section 8).
+- Visit each screen ONCE: the multi-user-tester does the functional test AND the design measurement in the
+  same pass. There is NO separate ui-reviewer pass. The improvement-advisor works from the tester's and
+  auditor's notes and opens a screen again only when it really needs to.
+- Give each subagent only what it needs (item IDs + their text, users, what to check) and ask for a SHORT,
+  factual report: findings only, passes as one line of IDs. Don't paste whole files into prompts.
+
+SUBAGENTS - FOREGROUND ONLY. This is a headless session: when you write your final message the session ends
+and any subagent still running is killed and its results are lost.
+- Run EVERY subagent in the FOREGROUND. Never set run_in_background to true. Never end your turn with
+  "waiting for the agent" - there is no later turn.
+- Up to 3 subagents in parallel (separate Agent calls in ONE message). They share ONE Playwright browser:
+  at most ONE of them may use the browser (the others code-only, e.g. module-auditor).
+- Never write your final message while a subagent is still running.
+
+NOTHING LOST - save often: after every subagent batch (and at least every 3 items) write the results into
+FEATURE_INVENTORY.md and MASTER_TABLE.md, and update this module's "Progress:" line in TEST_QUEUE.md
+("done up to <ID>"). A usage limit, crash or restart can end this session at any moment: only what is in the
+files survives. If the module is already "Running", continue from the first item still [ ] - never start over,
+never redo or overwrite finished items.
+
+FINDINGS: every new MASTER_TABLE.md row has the last column "Suggested fix" = the fix in simple words + the
+files involved (e.g. "Add a 5 s timeout and show the error box - TermsAgreementService.ts, TermsAgreementModal.tsx").
+Never leave it empty. Mark findings seen only in code "(code-only)". Same root cause as an existing row (search
+with Grep) -> add your item/steps to that row and write "Same root cause as <ID>" instead of a new row.
+When - and only when - every item of this module is finished and the module summary is written, set this
+module's line in TEST_QUEUE.md to "Status: Done" and write counts on its "Progress:" line. Otherwise leave it
+"Status: Running" and write where you stopped on the "Progress:" line. The runner re-checks: a module is only
+accepted as Done when every item is [x], [!] (with a finding ID), [A] (with what needs AWS/external) or [B]
+(with "blocked: <reason>" or "(retest later)") and every new row has a Suggested fix - otherwise it is sent back.

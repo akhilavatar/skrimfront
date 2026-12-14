@@ -1,0 +1,64 @@
+- generic [ref=f2e122]:
+  - generic [ref=f2e123]:
+    - button "Signal, 7 unread" [ref=f2e124]:
+      - generic [ref=f2e128]: "7"
+    - generic [ref=f2e129]: "119"
+    - generic [ref=f2e133]: "#4"
+    - generic [ref=f2e137]: 3d
+    - generic [ref=f2e141]: 1/4
+  - generic [ref=f2e147]:
+    - generic [ref=f2e1585]:
+      - generic [ref=f2e1587]:
+        - button "Back" [ref=f2e1588]
+        - button "More options" [ref=f2e1592]
+      - generic [ref=f2e1631]:
+        - generic [ref=f2e1632]:
+          - generic [ref=f2e1633]: WT
+          - generic [ref=f2e1634]:
+            - heading "WLD test Gaming B" [level=1] [ref=f2e1635]
+            - generic [ref=f2e1637]:
+              - generic [ref=f2e1638]: 🎮
+              - generic [ref=f2e1639]: Gaming
+        - generic [ref=f2e1640]:
+          - generic [ref=f2e1641]: "0"
+          - generic [ref=f2e1648]: Est. Dec 2026
+      - generic [ref=f2e1652]:
+        - button "In this World" [ref=f2e1654]
+        - button "World notifications" [ref=f2e1655]
+        - button "Share this World" [ref=f2e1659]
+      - generic [ref=f2e1666]:
+        - button "world" [ref=f2e1667]
+        - button "members" [ref=f2e1669]
+        - button "about" [ref=f2e1670]
+      - generic [ref=f2e1672]:
+        - generic [ref=f2e1673]:
+          - heading "🎙 Voice Rooms" [level=3] [ref=f2e1674]
+          - paragraph [ref=f2e1675]: No active room right now — start a campfire, roundtable, stage and more
+          - button "+ Start a Room" [ref=f2e1676]
+        - generic [ref=f2e1677]:
+          - generic [ref=f2e1678] [cursor=pointer]:
+            - generic [ref=f2e1679]: ME
+            - generic [ref=f2e1680]: What's happening in WLD test Gaming B?
+          - generic [ref=f2e1684]:
+            - button "All" [ref=f2e1685]
+            - button "🔥 Hot" [ref=f2e1687]
+            - button "🆕 New" [ref=f2e1688]
+            - button "📌" [ref=f2e1689]
+          - generic [ref=f2e1690]: No posts yet — be the first to share something.
+    - generic [ref=f2e215]:
+      - link "Pulse" [ref=f2e216] [cursor=pointer]:
+        - /url: /
+      - link "Discover" [ref=f2e221] [cursor=pointer]:
+        - /url: /discover
+      - link "Orbit" [ref=f2e226] [cursor=pointer]:
+        - /url: /orbit
+      - link "Vibes" [ref=f2e234] [cursor=pointer]:
+        - /url: /vibes
+      - link "Connect" [ref=f2e239] [cursor=pointer]:
+        - /url: /connect
+      - link "Calendar" [ref=f2e243] [cursor=pointer]:
+        - /url: /calendar
+      - link "Identity" [ref=f2e248] [cursor=pointer]:
+        - /url: /identity
+      - link "Veil" [ref=f2e253] [cursor=pointer]:
+        - /url: /veil

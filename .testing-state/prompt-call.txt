@@ -1,0 +1,32 @@
+Read TESTING_RULES.md, FEATURE_INVENTORY.md and TEST_QUEUE.md. Test module Calls & Live - ALL items, complete e2e, following every rule. Use multi-user-tester, ui-reviewer, module-auditor and improvement-advisor (must use the browser). - Section 5 (CALL). LiveKit now runs LOCALLY (Docker `livekit` service) and the test browser has a fake camera + mic, so calls are NOT `[A]` — test them for real with two users. Verified 2026-12-08: testuser1 → testuser2 1:1 video call rings, "Answer" (green button above the label) connects, audio + video flow both ways. - 1:1 calls stay peer-to-peer (mesh) up to 8 people; LiveKit is used for bigger group calls and live streams. - KNOWN BUG, already recorded as CALL-B01 in MASTER_TABLE.md ("second call within an hour never rings", stale/duplicate seq). Do NOT report it again — at most add a short note to CALL-B01 if you see something new. - BEFORE EACH CALL TEST (test data setup, allowed), clear the local seq counters for the test users, otherwise the call may never ring because of CALL-B01: `docker exec skrimchat-signaling-phase6-production-hardening-redis-1 sh -c "redis-cli --scan --pattern 'seq:local-testuser*' | xargs -r redis-cli del"` - Also check for CALL-B01: after a reload and after a call, do chat messages, read receipts and typing in Connect still arrive? Add the result to CALL-B01. - Production TURN server (CALL-B02) and "LiveKit from 3–4 people" (CALL-I01) are already recorded — don't re-report. Don't change any app code.
+
+You are running UNATTENDED (no person will answer questions or permission prompts). If a tool call is
+denied, do not retry it the same way: use another allowed way, or mark the item [B] with the reason.
+
+SUBAGENTS - FOREGROUND ONLY. This is a headless session: the moment you write your final message the
+session ends, and any subagent still running is killed and its results are lost.
+- Run EVERY subagent in the FOREGROUND. Never set run_in_background to true. Never end your turn with
+  "waiting for the agent" - there is no later turn.
+- You may run up to 3 subagents in parallel: start them as separate Agent calls in ONE message; that
+  message returns only when all of them have finished. Never more than 3 at once.
+- They share ONE Playwright browser: at most ONE of the parallel subagents may use the browser
+  (the others must be code-only, e.g. module-auditor).
+- After each batch returns, save its results in FEATURE_INVENTORY.md and MASTER_TABLE.md BEFORE you
+  start the next batch.
+- Never write your final message while any subagent is still running. If a tool result ever says an
+  agent was "launched" in the background, wait for its completion notification and save its results
+  first.
+- If you cannot finish every item, save what you have, leave the rest [ ], and then finish.
+Save progress in FEATURE_INVENTORY.md and
+MASTER_TABLE.md after every 3-5 items. If TEST_QUEUE.md shows this module already "Running", it was
+interrupted earlier: continue from the first item still [ ] in FEATURE_INVENTORY.md - never start over and
+never redo or overwrite finished items. Mark every finding that comes only from reading code (not seen in the
+browser) with "(code-only)". Link findings that share a root cause with rows in other modules
+("Same root cause as <ID>") instead of adding duplicates.
+Before you finish, review your own work: no app code changed (git status on src/ and on the signaling repo
+must show nothing new from you), only this module's test users were used, dangerous test data you created is
+removed (and noted under "Test data set up"), items are [B] only for a real reason written next to them,
+cross-module root causes are linked, and code-only findings are marked.
+When - and only when - every item of this module is finished and the module summary is written, set this
+module's line in TEST_QUEUE.md to "Status: Done" and write counts on its "Progress:" line. Otherwise leave it
+"Status: Running" and write where you stopped on the "Progress:" line.

@@ -1,0 +1,52 @@
+Final step: no browser testing. Don't change any app code. Module notes: - No browser testing. Work in parts, save after each part; this may take several sessions — continue from the `Progress:` line. - Part 1 — Suggested fix for EVERY row: in MASTER_TABLE.md replace each "(final step)" with the fix in simple words + the files involved. Read and fill one module section at a time. - Part 2 — create `FINAL_REPORT.md` (plain simple English) covering all 379 items: 1. Per module: a table with every item — Item | Result (Pass / Fail / Needs AWS / Blocked) | Issue (finding IDs + one line) | Suggested fix | Improvement (I-rows) | Priority (P1 now / P2 soon / P3 later). 2. Top priorities (the 15–20 most important things to fix first). 3. Rows grouped by shared root cause (e.g. privacy / block / private account; duplicate API calls; tap targets & labels; timezones; missing error states). 4. "Needs AWS / external" list (item, what's needed: Cognito, S3, Rekognition, Razorpay, Giphy, Web Push…). 5. "Retest later" results (what was checked, what is still waiting). 6. Decisions the owner must make (every `-D` row, e.g. CALL-D01 TURN server vs. all calls via LiveKit), with the options in simple words. 7. Proposed fix batches: what to fix together, in what order, and why. 8. Totals: items per result per module, bugs by severity, improvements by effort — and confirm in words that the total is exactly 379 items. - Also put a short summary + link to FINAL_REPORT.md at the top of MASTER_TABLE.md. - The runner checks before accepting Done: all 379 items are marked, no "(final step)" or empty Suggested fix is left, and every item ID appears in FINAL_REPORT.md together with the number 379.
+Work in parts and save after each part (this step may need several sessions - continue where the "Progress:" line
+says). Use Grep to find section line numbers; Read MASTER_TABLE.md one module section at a time, never whole.
+PART 1 - SUGGESTED FIX FOR EVERY ROW: in MASTER_TABLE.md replace every "(final step)" in the Suggested fix column
+  with the fix in simple words + the files involved (from the row's own description/code references; open code
+  only when the row doesn't say where the problem is). Rows with a missing cell: add the cell. One section at a
+  time; save after each section; note "Part 1 done up to <section>" on the Progress line.
+PART 2 - FINAL_REPORT.md (new file, plain simple English), see the module notes for its exact contents. Every one of
+  the 379 item IDs from FEATURE_INVENTORY.md must appear in it (read FEATURE_INVENTORY.md one section at a time).
+  Write it section by section and save after each section.
+The runner sent this module back last time: Runner check 12-11 08:32: NOT finished - FEATURE_INVENTORY.md has 473 items, expected 379.
+
+You are running UNATTENDED: nobody answers questions or permission prompts. If a tool call is denied,
+don't retry it the same way: use another allowed way, or mark the item [B] with the reason.
+
+SAVE USAGE - the run must last until all 379 items are done:
+- Read TESTING_RULES.md once. Of FEATURE_INVENTORY.md and MASTER_TABLE.md read ONLY your module's lines
+  (given below - use Read with offset/limit). Never read those two files whole. To look for duplicates or a
+  shared root cause in other modules, use Grep (e.g. "private account", "block"), not Read.
+- Never read logs\, .testing-state\, or other large files. Don't read the same file twice in one session.
+- NO SCREENSHOTS (the screenshot tool is switched off and images are not returned). Use text: browser_snapshot,
+  browser_find, browser_evaluate, console and network tools. Design is MEASURED: on each screen run
+  browser_evaluate with  () => window.__skrimDesignCheck()  (TESTING_RULES.md section 8).
+- Visit each screen ONCE: the multi-user-tester does the functional test AND the design measurement in the
+  same pass. There is NO separate ui-reviewer pass. The improvement-advisor works from the tester's and
+  auditor's notes and opens a screen again only when it really needs to.
+- Give each subagent only what it needs (item IDs + their text, users, what to check) and ask for a SHORT,
+  factual report: findings only, passes as one line of IDs. Don't paste whole files into prompts.
+
+SUBAGENTS - FOREGROUND ONLY. This is a headless session: when you write your final message the session ends
+and any subagent still running is killed and its results are lost.
+- Run EVERY subagent in the FOREGROUND. Never set run_in_background to true. Never end your turn with
+  "waiting for the agent" - there is no later turn.
+- Up to 3 subagents in parallel (separate Agent calls in ONE message). They share ONE Playwright browser:
+  at most ONE of them may use the browser (the others code-only, e.g. module-auditor).
+- Never write your final message while a subagent is still running.
+
+NOTHING LOST - save often: after every subagent batch (and at least every 3 items) write the results into
+FEATURE_INVENTORY.md and MASTER_TABLE.md, and update this module's "Progress:" line in TEST_QUEUE.md
+("done up to <ID>"). A usage limit, crash or restart can end this session at any moment: only what is in the
+files survives. If the module is already "Running", continue from the first item still [ ] - never start over,
+never redo or overwrite finished items.
+
+FINDINGS: every new MASTER_TABLE.md row has the last column "Suggested fix" = the fix in simple words + the
+files involved (e.g. "Add a 5 s timeout and show the error box - TermsAgreementService.ts, TermsAgreementModal.tsx").
+Never leave it empty. Mark findings seen only in code "(code-only)". Same root cause as an existing row (search
+with Grep) -> add your item/steps to that row and write "Same root cause as <ID>" instead of a new row.
+When - and only when - every item of this module is finished and the module summary is written, set this
+module's line in TEST_QUEUE.md to "Status: Done" and write counts on its "Progress:" line. Otherwise leave it
+"Status: Running" and write where you stopped on the "Progress:" line. The runner re-checks: a module is only
+accepted as Done when every item is [x], [!] (with a finding ID), [A] (with what needs AWS/external) or [B]
+(with "blocked: <reason>" or "(retest later)") and every new row has a Suggested fix - otherwise it is sent back.

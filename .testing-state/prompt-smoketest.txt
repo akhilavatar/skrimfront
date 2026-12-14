@@ -1,0 +1,1 @@
+Permission smoke test, unattended. 1) Run the shell command: git status --short src. 2) Use the Playwright browser to open http://localhost:8080 and read the page title, then close the browser. 3) Try ONCE to create the file src/__permission_probe.txt with the Write tool (this SHOULD be denied - do not try any other way). Reply in 3 short lines: result of each step.

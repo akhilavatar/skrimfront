@@ -1,0 +1,108 @@
+import { getConfig } from '../runtimeConfig';
+import { getS3UploadPath, S3Category } from '../s3Paths';
+import { getSignalingHttpUrl } from '../getSignalingUrl';
+import { useAuthStore } from '../../store/authStore';
+
+export interface S3UploadResult {
+  url: string;       // CloudFront CDN URL of the uploaded asset
+  s3Key: string;     // Constructed S3 Key/Path
+}
+
+export class S3UploadError extends Error {
+  code: 'network' | 'not_configured' | 'rate_limited' | 'invalid' | 'unknown';
+  constructor(message: string, code: S3UploadError['code']) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/**
+ * Robust, production-ready utility to upload a File or Blob directly to S3 via presigned PUT.
+ * 1. Resolves S3 path/key based on category & sub-entities using getS3UploadPath
+ * 2. Requests a presigned PUT URL from skrimchat-signaling's real
+ *    `POST /media/presigned-url` (src/mediaRegistry.ts) — NOT via `apiClient`
+ *    (that hits `config.apiBaseUrl`, an unrelated third backend, with the
+ *    Cognito ID token; this route lives in skrimchat-signaling and is
+ *    gated by `requireJwtAuth`, which checks the ACCESS token's `client_id`
+ *    claim with no fallback to the ID token's `aud` — same recurring
+ *    transport bug already fixed elsewhere in this app, e.g.
+ *    savedItemsApi.ts/userProfileApi.ts/worldsApi.ts. Confirmed by reading
+ *    src/mediaRegistry.ts/src/validators/mediaSchemas.ts directly: the
+ *    request/response body shapes below (`{path, contentType}` /
+ *    `{success, uploadUrl, publicUrl, key}`) already matched exactly —
+ *    only the transport (base URL + token type) was wrong.
+ * 3. PUTs raw binary file data directly to the S3 bucket using the presigned URL
+ * 4. Resolves to the correct, non-hardcoded CloudFront CDN URL from runtimeConfig
+ *    (the server's own `publicUrl` is additive/ignored here, per that
+ *    route's own doc comment — this app builds its own CDN URL from a
+ *    separate client-side config source, matching the server's documented
+ *    expectation of what this client does).
+ */
+export async function uploadToS3(
+  file: File | Blob,
+  category: S3Category,
+  entityId?: string,
+  fileName?: string
+): Promise<S3UploadResult> {
+  const config = await getConfig();
+
+  // 1. Get S3 path using getS3UploadPath
+  const s3Key = getS3UploadPath(category, entityId, fileName || (file instanceof File ? file.name : undefined));
+
+  // 2. Fetch presigned URL from skrimchat-signaling's real media backend
+  const baseUrl = getSignalingHttpUrl();
+  if (!baseUrl) {
+    throw new S3UploadError('Media upload is not configured on this device yet (no signaling server URL).', 'not_configured');
+  }
+  const accessToken = useAuthStore.getState().accessToken;
+
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl}/media/presigned-url`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      },
+      body: JSON.stringify({
+        path: s3Key,
+        contentType: file.type || 'application/octet-stream',
+      }),
+    });
+  } catch (err) {
+    throw new S3UploadError('Could not reach the media upload server. Check your connection and try again.', 'network');
+  }
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.success || !data?.uploadUrl) {
+    const code: S3UploadError['code'] =
+      res.status === 503 ? 'not_configured' : res.status === 429 ? 'rate_limited' : res.status === 400 ? 'invalid' : 'unknown';
+    throw new S3UploadError(data?.error || `Failed to retrieve a presigned upload URL (HTTP ${res.status}).`, code);
+  }
+
+  const { uploadUrl } = data;
+
+  // 3. Upload raw binary data via PUT to presigned URL
+  let uploadResponse: Response;
+  try {
+    uploadResponse = await fetch(uploadUrl, {
+      method: 'PUT',
+      body: file,
+      headers: {
+        'Content-Type': file.type || 'application/octet-stream',
+      },
+    });
+  } catch (err) {
+    throw new S3UploadError('Upload to storage failed. Check your connection and try again.', 'network');
+  }
+
+  if (!uploadResponse.ok) {
+    throw new S3UploadError(`Failed to upload file bytes directly to S3 storage bucket. Status: ${uploadResponse.status} ${uploadResponse.statusText}`, 'unknown');
+  }
+
+  // 4. Construct the CDN distribution URL using non-hardcoded cloudfrontDomain
+  const cdnDomain = config.cloudfrontDomain.replace(/^https?:\/\//, '');
+  const url = `https://${cdnDomain}/${s3Key}`;
+
+  return { url, s3Key };
+}

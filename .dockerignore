@@ -1,0 +1,30 @@
+# Keep the Docker build context small and free of local secrets/artifacts.
+
+# Dependencies — reinstalled fresh in the build stage.
+node_modules
+
+# Previous local/CI build output — the build stage produces its own.
+dist
+build
+
+# Version control.
+.git
+.gitignore
+
+# Local env files / secrets — never send these into the build context.
+# (config.json's real, per-environment values are supplied as a separate
+# deployment step, never via this repo or the Docker build context.)
+.env
+.env.*
+!.env.example
+
+# Test/coverage output, editor/OS cruft — irrelevant to the image build.
+coverage
+npm-debug.log*
+.DS_Store
+.vscode
+.idea
+
+# Docker-related files themselves don't need to be in their own context.
+Dockerfile
+.dockerignore

@@ -1,0 +1,481 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+import React from "react";
+import {
+  BrowserRouter as Router,
+  Routes,
+  Route,
+  Navigate,
+  Link,
+  useLocation,
+} from "react-router-dom";
+import {
+  Home,
+  Compass,
+  PlaySquare,
+  MessageCircle,
+  User,
+  Users,
+  Bell,
+  Lock,
+  Zap,
+} from "lucide-react";
+import { useAuthStore } from "./store/authStore";
+import { useRetentionStore } from "./store/retentionStore";
+import { useRetentionSweep } from "./hooks/useRetentionSweep";
+import RetentionSetupScreen from "./screens/RetentionSetupScreen";
+import { useCurrentUser } from "./hooks/useCurrentUser";
+import { initCallEngine } from "./store/callStore";
+import { checkForNewDevices } from "./lib/e2e/deviceSessionWatcher";
+import { markThisDeviceSeen } from "./lib/e2e/deviceDirectory";
+import { useUserStats } from "./hooks/useUserStats";
+import { BadgeCelebrationManager } from "./components/BadgeComponents";
+import { RouteErrorBoundary } from "./components/RouteErrorBoundary";
+import AuthScreen from "./screens/AuthScreen";
+import PulseScreen from "./screens/PulseScreen";
+import { getMyProfile, updateMyProfile } from "./lib/userProfileApi";
+import { BottomTabs } from "./components/BottomTabs";
+import TermsAgreementModal from "./components/TermsAgreementModal";
+import {
+  DashboardSidebar,
+  MobileStatsDashboard,
+  DashboardSheets,
+} from "./components/DashboardSidebar";
+
+import {
+  initOnlineTracking,
+  initMockUsersOnlineToggle,
+} from "./hooks/useOnlineStatus";
+
+let onlineSetupDone = false;
+if (typeof window !== "undefined" && !onlineSetupDone) {
+  onlineSetupDone = true;
+  initOnlineTracking();
+  initMockUsersOnlineToggle();
+}
+
+import { useSignalStore, wireLiveNotifications } from "./store/signalStore";
+import { useNavigate } from "react-router-dom";
+
+/** Shown for a moment while a screen's code downloads the first time. */
+function ScreenLoading() {
+  return (
+    <div className="flex-1 flex items-center justify-center min-h-[60vh]">
+      <div className="w-8 h-8 rounded-full border-2 border-neon-purple border-t-transparent animate-spin" aria-label="Loading" />
+    </div>
+  );
+}
+
+function PulseToastManager() {
+  const { pulseToasts, removePulseToast } = useSignalStore();
+  const navigate = useNavigate();
+
+  if (pulseToasts.length === 0) return null;
+
+  return (
+    <div className="absolute top-4 left-4 right-4 z-[999] flex flex-col gap-2 items-center pointer-events-none">
+      {pulseToasts.map((toast) => (
+        <div
+          key={toast.id}
+          className="pointer-events-auto bg-gradient-to-r from-neon-purple to-premium-gold p-[1px] rounded-2xl shadow-[0_0_20px_rgba(176,38,255,0.4)] animate-in slide-in-from-top-4 fade-in duration-300 w-full max-w-sm cursor-pointer active:scale-95 transition-transform"
+          onClick={() => {
+            removePulseToast(toast.id);
+            navigate("/wallet");
+          }}
+        >
+          <div className="bg-[#0a0a0c] rounded-2xl p-3 flex flex-col items-center text-center">
+            <p className="text-neon-blue font-bold text-lg mb-0.5">
+              ⚡ +{toast.points} Pulse Points!
+            </p>
+            <p className="text-white/90 text-sm mb-1">
+              {toast.message
+                .replace(/\+[0-9]+ Pulse.*|\+[0-9]+ ⚡.*/, "")
+                .trim()}
+            </p>
+          </div>
+        </div>
+      ))
+      }
+    </div >
+  );
+}
+
+
+import AudioCallScreen from "./components/AudioCallScreen";
+import VideoCallScreen from "./components/VideoCallScreen";
+import { VeilCurtain } from "./components/VeilCurtain";
+import { VeilSignalManager } from "./components/VeilSignalManager";
+import { StealthManager } from "./components/StealthManager";
+import { VoiceRoom } from "./components/VoiceRoom";
+import { MinimizedRoomBar } from "./components/MinimizedRoomBar";
+import { WorldSignalBanner } from "./components/WorldSignalBanner";
+import { CallErrorBanner } from "./components/CallErrorBanner";
+
+// Screens load only when first opened (keeps the first download small on
+// mobile data). The home feed and sign-in stay in the main bundle.
+const ConnectScreen = React.lazy(() => import("./screens/ConnectScreen"));
+const VibesScreen = React.lazy(() => import("./screens/VibesScreen"));
+const WorldsScreen = React.lazy(() => import("./screens/WorldsScreen"));
+const WorldDetailScreen = React.lazy(() => import("./screens/WorldDetailScreen"));
+const WorldCategoryScreen = React.lazy(() => import("./screens/WorldCategoryScreen").then(m => ({ default: m.WorldCategoryScreen })));
+const MonetizationSetupScreen = React.lazy(() => import("./screens/MonetizationSetupScreen"));
+const DiscoverScreen = React.lazy(() => import("./screens/DiscoverScreen"));
+const OrbitScreen = React.lazy(() => import("./screens/OrbitScreen"));
+const LoveScreen = React.lazy(() => import("./screens/LoveScreen"));
+const VyaporaScreen = React.lazy(() => import("./screens/VyaporaScreen"));
+const WorldActivityScreen = React.lazy(() => import("./screens/WorldActivityScreen").then(m => ({ default: m.WorldActivityScreen })));
+const WorldSignalSettingsScreen = React.lazy(() => import("./screens/WorldSignalSettingsScreen").then(m => ({ default: m.WorldSignalSettingsScreen })));
+const IdentityScreen = React.lazy(() => import("./screens/IdentityScreen"));
+const SignalScreen = React.lazy(() => import("./screens/SignalScreen"));
+const BooksScreen = React.lazy(() => import("./screens/BooksScreen"));
+const CreatorDashboardScreen = React.lazy(() => import("./screens/CreatorDashboardScreen"));
+const PromoteScreen = React.lazy(() => import("./screens/PromoteScreen"));
+const MonetizationHubScreen = React.lazy(() => import("./screens/MonetizationHubScreen"));
+const SparkDetailScreen = React.lazy(() => import("./screens/SparkDetailScreen"));
+const PostDetailScreen = React.lazy(() => import("./screens/PostDetailScreen"));
+const TipsManageScreen = React.lazy(() => import("./screens/monetization/TipsManageScreen"));
+const PremiumManageScreen = React.lazy(() => import("./screens/monetization/PremiumManageScreen"));
+const SubscriptionsManageScreen = React.lazy(() => import("./screens/monetization/SubscriptionsManageScreen"));
+const TicketsManageScreen = React.lazy(() => import("./screens/monetization/TicketsManageScreen"));
+const AdminDashboardScreen = React.lazy(() => import("./screens/AdminDashboardScreen"));
+const MemberSubscriptionScreen = React.lazy(() => import("./screens/MemberSubscriptionScreen"));
+const CreatorEarningsScreen = React.lazy(() => import("./screens/CreatorEarningsScreen"));
+const OtherUserProfileScreen = React.lazy(() => import("./screens/OtherUserProfileScreen"));
+const HashtagScreen = React.lazy(() => import("./screens/HashtagScreen"));
+const ChatThreadScreen = React.lazy(() => import("./screens/ChatThreadScreen"));
+const GroupInfoScreen = React.lazy(() => import("./screens/GroupInfoScreen"));
+const JoinGroupScreen = React.lazy(() => import("./screens/JoinGroupScreen"));
+const LiveStreamScreen = React.lazy(() => import("./screens/LiveStreamScreen"));
+const NeonSnakeScreen = React.lazy(() => import("./screens/NeonSnakeScreen"));
+const TicTacToeScreen = React.lazy(() => import("./screens/TicTacToeScreen"));
+const QuizBattleScreen = React.lazy(() => import("./screens/QuizBattleScreen"));
+const SnakesLaddersScreen = React.lazy(() => import("./screens/SnakesLaddersScreen"));
+const VeilScreen = React.lazy(() => import("./screens/VeilScreen"));
+const LudoGameScreen = React.lazy(() => import("./screens/LudoGameScreen"));
+const EmojiGuessScreen = React.lazy(() => import("./screens/EmojiGuessScreen"));
+const TruthOrDareScreen = React.lazy(() => import("./screens/TruthOrDareScreen"));
+const KanchaGameScreen = React.lazy(() => import("./screens/KanchaGameScreen"));
+const GilliDandaGameScreen = React.lazy(() => import("./screens/GilliDandaGameScreen"));
+const LagoriGameScreen = React.lazy(() => import("./screens/LagoriGameScreen"));
+const GamesLeaderboardScreen = React.lazy(() => import("./screens/GamesLeaderboardScreen"));
+const WordChainScreen = React.lazy(() => import("./screens/WordChainScreen"));
+const BluffQuizScreen = React.lazy(() => import("./screens/BluffQuizScreen"));
+const BubbleShooterScreen = React.lazy(() => import("./screens/BubbleShooterScreen"));
+const CoinWalletScreen = React.lazy(() => import("./screens/CoinWalletScreen"));
+const SocialCalendarScreen = React.lazy(() => import("./screens/SocialCalendarScreen"));
+
+function AppContent() {
+  // Expose navigate globally so SparkViewer challenge-accept can deep-link
+  const navigate = useNavigate();
+  React.useEffect(() => {
+    (window as any).__skrimNavigate = navigate;
+    return () => { delete (window as any).__skrimNavigate; };
+  }, [navigate]);
+
+  // Real Pulse Score/Blaze Run (userStatsApi.ts), replacing
+  // achievementEngine.ts's useAchievementEngine()/useTrackingStats() — that
+  // engine was a 10s-interval `Math.random() > 0.6` simulator faking
+  // exactly these values (plus badge-unlock/daily-mission progress, now
+  // also real — see DashboardSidebar.tsx/IdentityScreen.tsx). Its own
+  // Challenges (7-day challenge) feature is unrelated to this task and is
+  // left as-is via useAchievements() elsewhere — it simply no longer
+  // auto-progresses via this removed tick, since that fake progress was
+  // never real to begin with.
+  const currentUser = useCurrentUser();
+  const { stats: realStats } = useUserStats();
+  const location = useLocation();
+
+  // Connect to the real-time calling signaling server once we know who's
+  // logged in, so incoming audio/video calls can ring this device.
+  React.useEffect(() => {
+    if (currentUser?.id) {
+      initCallEngine(currentUser.id);
+      // Notifications completeness pass: this same persistent connection is
+      // also how a real "notification:new" push is delivered — see
+      // signalStore.ts's wireLiveNotifications doc comment for why this
+      // connection (not a chat-thread-scoped one) is the right place.
+      wireLiveNotifications();
+    }
+  }, [currentUser?.id]);
+
+  // Phase 7: best-effort "new device signed in" check, once per app load.
+  // No server push exists for this (see deviceSessionWatcher.ts's doc
+  // comment) — this is a diff against the last-seen device list, not
+  // realtime.
+  React.useEffect(() => {
+    if (currentUser?.id) {
+      checkForNewDevices();
+      markThisDeviceSeen();
+    }
+  }, [currentUser?.id]);
+
+  // Notifications completeness pass: real notifications (reactions/comments/
+  // reposts/reshares/collab-accepts/world-join-approvals/new-followers/
+  // new-messages/world-events) still poll every 20s as a baseline — the
+  // "notification:new" WS push (wired above) delivers most of these
+  // near-instantly when this device has a live connection, but the poll
+  // stays as the catch-up path for anything missed while disconnected, same
+  // as Orbit's icebreaker-request polling (useOrbit.ts, 20s).
+  React.useEffect(() => {
+    if (!currentUser?.id) return;
+    useSignalStore.getState().fetchSignals();
+    useSignalStore.getState().hydratePreferences();
+    const interval = setInterval(() => {
+      useSignalStore.getState().fetchSignals();
+    }, 20000);
+    return () => clearInterval(interval);
+  }, [currentUser?.id]);
+
+  return (
+    <div className="w-full h-full relative">
+      <WorldSignalBanner />
+      <CallErrorBanner />
+      <PulseToastManager />
+      <StealthManager />
+      <AudioCallScreen />
+      <VideoCallScreen />
+      <VoiceRoom />
+      <MinimizedRoomBar />
+      <VeilCurtain />
+      <VeilSignalManager />
+
+      <RouteErrorBoundary key={location.pathname}>
+        <React.Suspense fallback={<ScreenLoading />}>
+        <Routes>
+        <Route path="/" element={<PulseScreen />} />
+        <Route path="/discover" element={<DiscoverScreen />} />
+        <Route path="/orbit" element={<OrbitScreen />} />
+        <Route path="/orbit/love" element={<LoveScreen />} />
+        <Route path="/vyapora" element={<VyaporaScreen />} />
+        <Route path="/orbit/vyapora" element={<Navigate to="/vyapora" replace />} />
+        <Route path="/worlds" element={<WorldsScreen />} />
+        <Route path="/live" element={<LiveStreamScreen />} />
+        <Route path="/worlds/activity" element={<WorldActivityScreen />} />
+        <Route
+          path="/worlds/category/:categoryId"
+          element={<WorldCategoryScreen />}
+        />
+        <Route path="/world/:id" element={<WorldDetailScreen />} />
+        <Route
+          path="/world/:id/signals"
+          element={<WorldSignalSettingsScreen />}
+        />
+        <Route
+          path="/world/:id/monetize"
+          element={<MonetizationSetupScreen />}
+        />
+        <Route path="/world/:id/earnings" element={<CreatorEarningsScreen />} />
+        <Route
+          path="/world/:id/subscription"
+          element={<MemberSubscriptionScreen />}
+        />
+        <Route path="/games/snake" element={<NeonSnakeScreen />} />
+        <Route path="/games/tictactoe" element={<TicTacToeScreen />} />
+        <Route path="/games/snakesladders" element={<SnakesLaddersScreen />} />
+        <Route path="/games/ludo" element={<LudoGameScreen />} />
+        <Route path="/games/emoji" element={<EmojiGuessScreen />} />
+        <Route path="/games/quiz" element={<QuizBattleScreen />} />
+        <Route path="/games/truthdare" element={<TruthOrDareScreen />} />
+        <Route path="/games/kabaddi" element={<Navigate to="/discover" replace />} />
+        <Route path="/games/kancha" element={<KanchaGameScreen />} />
+        <Route path="/games/gilli" element={<GilliDandaGameScreen />} />
+        <Route path="/games/lagori" element={<LagoriGameScreen />} />
+        <Route path="/games/leaderboard" element={<GamesLeaderboardScreen />} />
+        <Route path="/games/mafia" element={<Navigate to="/discover" replace />} />
+        <Route path="/games/wordchain" element={<WordChainScreen />} />
+        <Route path="/games/bluffquiz" element={<BluffQuizScreen />} />
+        <Route path="/games/bubbleshooter" element={<BubbleShooterScreen />} />
+        <Route path="/vibes" element={<VibesScreen />} />
+        <Route path="/connect" element={<ConnectScreen />} />
+        <Route path="/veil" element={<VeilScreen />} />
+        <Route path="/chat/:id" element={<ChatThreadScreen />} />
+        <Route path="/group/info" element={<GroupInfoScreen />} />
+        <Route path="/join/:token" element={<JoinGroupScreen />} />
+        <Route path="/identity" element={<IdentityScreen />} />
+        <Route path="/books" element={<BooksScreen />} />
+        <Route path="/books/:username" element={<BooksScreen />} />
+        <Route path="/profile/:username" element={<OtherUserProfileScreen />} />
+        <Route path="/hashtag/:tag" element={<HashtagScreen />} />
+        <Route path="/signal" element={<SignalScreen />} />
+        <Route path="/communities" element={<Navigate to="/worlds" replace />} />
+        <Route path="/creator" element={<CreatorDashboardScreen />} />
+        <Route path="/promote" element={<PromoteScreen />} />
+        <Route path="/monetization" element={<MonetizationHubScreen />} />
+        <Route path="/spark/:sparkId" element={<SparkDetailScreen />} />
+        <Route path="/post/:postId" element={<PostDetailScreen />} />
+        <Route path="/monetization/tips" element={<TipsManageScreen />} />
+        <Route path="/monetization/premium" element={<PremiumManageScreen />} />
+        <Route path="/monetization/subscriptions" element={<SubscriptionsManageScreen />} />
+        <Route path="/monetization/tickets" element={<TicketsManageScreen />} />
+        <Route path="/admin" element={<AdminDashboardScreen />} />
+        <Route path="/wallet" element={<CoinWalletScreen />} />
+        <Route path="/calendar" element={<SocialCalendarScreen />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+        </React.Suspense>
+      </RouteErrorBoundary>
+      <BottomTabs />
+
+      {currentUser && (
+        <BadgeCelebrationManager
+          badgeIds={realStats?.badges}
+          username={currentUser?.username?.replace("@", "") || ""}
+        />
+      )}
+    </div>
+  );
+}
+
+function useWindowDimensions() {
+  const [width, setWidth] = React.useState(window.innerWidth);
+  React.useEffect(() => {
+    const handleResize = () => setWidth(window.innerWidth);
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+  return { width };
+}
+
+function MainAppLayout() {
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= 1024;
+  const isTablet = width >= 768 && width < 1024;
+  const currentUser = useCurrentUser();
+
+  if (isDesktop) {
+    return (
+      <div className="w-full h-full bg-black text-white overflow-hidden flex">
+        <div className="w-[80px] lg:w-[240px] hidden lg:flex flex-col h-full border-r border-neon-purple/30 bg-skrim-bg shrink-0 z-50">
+          <DashboardSidebar />
+        </div>
+
+        <div className="flex-1 h-full overflow-hidden bg-black relative">
+          <AppContent />
+        </div>
+        <DashboardSheets />
+      </div>
+    );
+  }
+
+  if (isTablet) {
+    return (
+      <div className="w-full h-full bg-black text-white overflow-hidden flex">
+        <div className="w-[240px] flex flex-col h-full border-r border-neon-purple/30 bg-skrim-bg shrink-0 z-50">
+          <DashboardSidebar />
+        </div>
+        <div className="flex-1 w-full bg-skrim-bg relative overflow-hidden flex flex-col">
+          <AppContent />
+        </div>
+        <DashboardSheets />
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full h-full overflow-hidden bg-black flex flex-col">
+      <MobileStatsDashboard />
+      <div className="flex-1 w-full min-h-0 relative overflow-hidden bg-skrim-bg flex flex-col">
+        <AppContent />
+      </div>
+      <DashboardSheets />
+    </div>
+  );
+}
+
+export default function App() {
+  const { isAuthenticated, checkSession } = useAuthStore();
+  const retentionOnboarded = useRetentionStore((s) => s.onboarded);
+  useRetentionSweep(isAuthenticated && retentionOnboarded);
+
+  // Show the boot spinner ONLY while the initial session check runs.
+  // It used to key off the auth store's shared `isLoading` flag, which
+  // signUp/confirmSignUp/signIn also set — so every sign-up or login
+  // swapped the whole AuthScreen out for this spinner, unmounting it and
+  // wiping its local state (the OTP step, error messages), dropping the
+  // user back on the splash/onboarding screens.
+  // A brand-new account only exists in Cognito until a profile row is saved
+  // on the backend; without it other users can't find or follow them
+  // ("has no saved profile yet"). After any login, if the backend has no
+  // profile, create one from the sign-up details (username, name, DOB).
+  const idToken = useAuthStore((s) => s.idToken);
+  React.useEffect(() => {
+    if (!isAuthenticated || !idToken) return;
+    (async () => {
+      try {
+        const me = await getMyProfile();
+        if (me.hasProfile) return;
+        const part = idToken.split('.')[1] || '';
+        const claims = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/'))) as Record<string, unknown>;
+        const username = String(claims['cognito:username'] || '');
+        const patch: Record<string, string> = {};
+        if (/^[A-Za-z0-9_]{3,30}$/.test(username)) patch.username = username;
+        if (typeof claims.name === 'string' && claims.name.trim()) patch.displayName = claims.name.trim().slice(0, 100);
+        if (typeof claims.birthdate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(claims.birthdate)) patch.dateOfBirth = claims.birthdate;
+        if (Object.keys(patch).length > 0) {
+          await updateMyProfile(patch);
+          window.dispatchEvent(new Event('skrimchat_profile_changed'));
+        }
+      } catch (err) {
+        console.warn('Could not create the initial profile:', err);
+      }
+    })();
+  }, [isAuthenticated, idToken]);
+
+  // Set up this device's end-to-end encryption keys as soon as you're signed
+  // in, so people can message you (or send you a post) even if you've never
+  // opened Connect. Used to happen only when you first opened a chat.
+  React.useEffect(() => {
+    if (!isAuthenticated || !idToken) return;
+    const t = setTimeout(() => {
+      import('./lib/e2e/deviceRegistration')
+        .then(m => m.ensureDeviceRegistered())
+        .catch(err => console.warn('Encryption keys not set up yet (will retry when you open a chat):', err));
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [isAuthenticated, idToken]);
+
+  const [isBooting, setIsBooting] = React.useState(true);
+  React.useEffect(() => {
+    checkSession().finally(() => setIsBooting(false));
+  }, [checkSession]);
+
+  if (isBooting) {
+    return (
+      <div className="w-full h-full min-h-screen bg-black flex items-center justify-center text-white">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-8 h-8 rounded-full border-2 border-t-transparent border-neon-purple animate-spin" />
+          <span className="text-sm text-gray-400 font-mono tracking-wider">BOOTSTRAPPING SESSION...</span>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <Router>
+      <TermsAgreementModal />
+      {!isAuthenticated ? (
+        <div
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            width: "100%",
+            height: "100%",
+            zIndex: 9999,
+          }}
+          className="bg-black"
+        >
+          <div className="w-full h-full relative">
+            <AuthScreen />
+          </div>
+        </div>
+      ) : !retentionOnboarded ? (
+        <RetentionSetupScreen onComplete={() => {}} />
+      ) : (
+        <MainAppLayout />
+      )}
+    </Router>
+  );
+}

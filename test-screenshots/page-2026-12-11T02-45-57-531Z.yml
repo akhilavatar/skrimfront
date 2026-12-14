@@ -1,0 +1,232 @@
+- generic [ref=f2e122]:
+  - generic [ref=f2e123]:
+    - button "Signal, 7 unread" [ref=f2e124]:
+      - generic [ref=f2e128]: "7"
+    - generic [ref=f2e129]: "119"
+    - generic [ref=f2e133]: "#4"
+    - generic [ref=f2e137]: 3d
+    - generic [ref=f2e141]: 1/4
+  - generic [ref=f2e147]:
+    - generic [ref=f2e1692]:
+      - generic [ref=f2e1693] [cursor=pointer]:
+        - generic [ref=f2e1696]: Add Cover Photo
+        - generic [ref=f2e1702]:
+          - button "Theme" [ref=f2e1703]
+          - button "Edit Cover" [ref=f2e1710]
+        - img "Avatar" [ref=f2e1718]
+      - generic [ref=f2e1721]:
+        - generic [ref=f2e1723]:
+          - heading "Test User 11" [level=1] [ref=f2e1725]
+          - paragraph [ref=f2e1726]: "@testuser11"
+          - paragraph [ref=f2e1727]: JRN84 bio v2 வணக்கம்
+          - generic [ref=f2e1728]: Hyderabad, India
+        - generic [ref=f2e1734]:
+          - generic [ref=f2e1735]:
+            - generic [ref=f2e1736]: "6"
+            - generic [ref=f2e1737]: Posts
+          - generic [ref=f2e1738] [cursor=pointer]:
+            - generic [ref=f2e1739]: "3"
+            - generic [ref=f2e1740]: Followers
+          - generic [ref=f2e1741] [cursor=pointer]:
+            - generic [ref=f2e1742]: "2"
+            - generic [ref=f2e1743]: Following
+        - generic [ref=f2e1744]:
+          - button "Edit Profile" [ref=f2e1745]
+          - button "Share" [ref=f2e1748]
+          - button "QR Code" [ref=f2e1752]
+          - button [ref=f2e1759]
+      - generic [ref=f2e1764]:
+        - button "New" [ref=f2e1765] [cursor=pointer]
+        - button "⚡ LIVE My Sparks" [active] [ref=f2e1769] [cursor=pointer]:
+          - generic [ref=f2e1770]:
+            - generic [ref=f2e1771]: ⚡
+            - generic [ref=f2e1773]: LIVE
+          - generic [ref=f2e1774]: My Sparks
+        - generic [ref=f2e1775] [cursor=pointer]:
+          - generic [ref=f2e1776]:
+            - generic: ✨
+            - generic: ⚡
+            - generic: ⚡
+            - generic: ⚡
+            - generic: ⚡
+          - generic: JRN26 HL
+      - generic [ref=f2e1777]:
+        - button [ref=f2e1778] [cursor=pointer]:
+          - generic [ref=f2e1782]:
+            - paragraph [ref=f2e1783]: Pulse Score
+            - paragraph [ref=f2e1784]: "119"
+        - button "Blaze Run 3 days" [ref=f2e1785] [cursor=pointer]:
+          - generic [ref=f2e1789]:
+            - paragraph [ref=f2e1790]: Blaze Run
+            - paragraph [ref=f2e1791]:
+              - generic [ref=f2e1792]: 3 days
+        - button [ref=f2e1793] [cursor=pointer]:
+          - generic [ref=f2e1798]:
+            - paragraph [ref=f2e1799]: Profile Views
+            - paragraph [ref=f2e1800]: "12"
+        - button [ref=f2e1801] [cursor=pointer]:
+          - generic [ref=f2e1806]:
+            - paragraph [ref=f2e1807]: Vibe Rating
+            - paragraph [ref=f2e1808]: Not yet rated
+      - generic [ref=f2e1810]:
+        - generic [ref=f2e1812]:
+          - heading "🎯 Daily Missions" [level=3] [ref=f2e1813]
+          - paragraph [ref=f2e1814]: Resets daily
+        - generic [ref=f2e1815]:
+          - generic [ref=f2e1817]:
+            - paragraph [ref=f2e1818]: Comment 5 times
+            - paragraph [ref=f2e1819]: +20 🪙
+          - generic [ref=f2e1823]:
+            - paragraph [ref=f2e1824]: Get 10 Pulses
+            - paragraph [ref=f2e1825]: +30 🪙
+          - generic [ref=f2e1828]:
+            - paragraph [ref=f2e1829]: Post content
+            - button "Claim +50" [ref=f2e1830]
+          - generic [ref=f2e1834]:
+            - paragraph [ref=f2e1835]: Share a Vibe
+            - paragraph [ref=f2e1836]: +40 🪙
+      - generic [ref=f2e1838]:
+        - generic [ref=f2e1839] [cursor=pointer]: Creator
+        - generic [ref=f2e1843] [cursor=pointer]: Promote
+        - generic [ref=f2e1847] [cursor=pointer]: Books
+        - generic [ref=f2e1851] [cursor=pointer]: Log Out
+      - generic [ref=f2e1856]:
+        - generic [ref=f2e1857]:
+          - heading "People you may know" [level=3] [ref=f2e1858]
+          - generic [ref=f2e1859] [cursor=pointer]: See all
+        - generic [ref=f2e1860]:
+          - generic [ref=f2e1861] [cursor=pointer]:
+            - button "Hide Test User 5" [ref=f2e1862]
+            - img "testuser5" [ref=f2e1867]
+            - paragraph [ref=f2e1869]: Test User 5
+            - paragraph [ref=f2e1870]: "@testuser5"
+            - paragraph [ref=f2e1871]: 4 followers
+            - button "Follow" [ref=f2e1874]
+          - generic [ref=f2e1875] [cursor=pointer]:
+            - button "Hide Test User 4" [ref=f2e1876]
+            - img "testuser4" [ref=f2e1881]
+            - paragraph [ref=f2e1883]: Test User 4
+            - paragraph [ref=f2e1884]: "@testuser4"
+            - paragraph [ref=f2e1885]: 4 followers
+            - button "Follow" [ref=f2e1888]
+          - generic [ref=f2e1889] [cursor=pointer]:
+            - button "Hide Test User 2" [ref=f2e1890]
+            - img "testuser2" [ref=f2e1895]
+            - paragraph [ref=f2e1897]: Test User 2
+            - paragraph [ref=f2e1898]: "@testuser2"
+            - paragraph [ref=f2e1899]: 4 followers
+            - button "Follow" [ref=f2e1902]
+          - generic [ref=f2e1903] [cursor=pointer]:
+            - button "Hide fresh_sig" [ref=f2e1904]
+            - img "fresh_sig" [ref=f2e1909]
+            - paragraph [ref=f2e1911]: fresh_sig
+            - paragraph [ref=f2e1912]: "@fresh_sig"
+            - paragraph [ref=f2e1913]: 3 followers
+            - button "Follow" [ref=f2e1916]
+          - generic [ref=f2e1917] [cursor=pointer]:
+            - button "Hide Test User 7" [ref=f2e1918]
+            - img "testuser7" [ref=f2e1923]
+            - paragraph [ref=f2e1925]: Test User 7
+            - paragraph [ref=f2e1926]: "@testuser7"
+            - paragraph [ref=f2e1927]: 3 followers
+            - button "Follow" [ref=f2e1930]
+          - generic [ref=f2e1931] [cursor=pointer]:
+            - button "Hide टेस्ट यूज़र 6" [ref=f2e1932]
+            - img "testuser6" [ref=f2e1937]
+            - paragraph [ref=f2e1939]: टेस्ट यूज़र 6
+            - paragraph [ref=f2e1940]: "@testuser6"
+            - paragraph [ref=f2e1941]: 3 followers
+            - button "Follow" [ref=f2e1944]
+          - generic [ref=f2e1945] [cursor=pointer]:
+            - button "Hide Test User 3" [ref=f2e1946]
+            - img "testuser3" [ref=f2e1951]
+            - paragraph [ref=f2e1953]: Test User 3
+            - paragraph [ref=f2e1954]: "@testuser3"
+            - paragraph [ref=f2e1955]: 3 followers
+            - button "Follow" [ref=f2e1958]
+          - generic [ref=f2e1959] [cursor=pointer]:
+            - button "Hide Test User 9" [ref=f2e1960]
+            - img "testuser9" [ref=f2e1965]
+            - paragraph [ref=f2e1967]: Test User 9
+            - paragraph [ref=f2e1968]: "@testuser9"
+            - paragraph [ref=f2e1969]: 2 followers
+            - button "Follow" [ref=f2e1972]
+      - generic [ref=f2e1974]:
+        - button [ref=f2e1975]
+        - button [ref=f2e1982]
+        - button [ref=f2e1986]
+        - button [ref=f2e1989]
+        - button [ref=f2e1995]
+        - button [ref=f2e1999]
+      - generic [ref=f2e2003]:
+        - generic [ref=f2e2004]:
+          - paragraph [ref=f2e2005]: Complete your profile
+          - generic [ref=f2e2006]: 50%
+        - generic [ref=f2e2009]:
+          - paragraph [ref=f2e2010]: Add a profile photo
+          - button "Add →" [ref=f2e2011]
+      - generic [ref=f2e2013]:
+        - generic [ref=f2e2014] [cursor=pointer]:
+          - generic [ref=f2e2015]: JRN88 kwfilterxyz post by tu11
+          - button "Pin to top of profile" [ref=f2e2017]
+        - generic [ref=f2e2020] [cursor=pointer]:
+          - generic [ref=f2e2021]: JRN21 tag test post from testuser11 @testuser12
+          - button "Pin to top of profile" [ref=f2e2023]
+        - generic [ref=f2e2026] [cursor=pointer]:
+          - generic [ref=f2e2027]: अध्याय एक. This is BOK03 chapter one text. नमस्ते दुनिया.अध्याय एक. BOK03 chapter one text. नमस्ते दुनिया. यह एक लंबा अध्याय है। यह एक लंबा अध्याय है। यह एक लंबा अध्याय है। यह एक लंबा अध्याय है। यह…
+          - button "Pin to top of profile" [ref=f2e2029]
+        - generic [ref=f2e2032] [cursor=pointer]:
+          - img "post" [ref=f2e2033]
+          - button "Pin to top of profile" [ref=f2e2034]
+        - generic [ref=f2e2037] [cursor=pointer]:
+          - generic [ref=f2e2038]: CRT second post (testuser11) ?????
+          - button "Pin to top of profile" [ref=f2e2040]
+        - generic [ref=f2e2043] [cursor=pointer]:
+          - generic [ref=f2e2044]: COI test post (testuser11)
+          - button "Pin to top of profile" [ref=f2e2046]
+      - generic [ref=f2e2050]:
+        - heading "JRN26 highlight spark text" [level=1] [ref=f2e2055]
+        - generic [ref=f2e2056]:
+          - generic [ref=f2e2061]:
+            - generic [ref=f2e2062]:
+              - button [ref=f2e2063]
+              - img "avatar" [ref=f2e2067]
+              - generic [ref=f2e2068]:
+                - generic [ref=f2e2069]: Test User 11
+                - generic [ref=f2e2071]: "@testuser11"
+                - generic [ref=f2e2072]: 17h
+            - generic [ref=f2e2073]:
+              - generic "How much buzz this Spark is getting" [ref=f2e2075]: ✨ Just posted
+              - button [ref=f2e2076]
+          - generic [ref=f2e2084] [cursor=pointer]:
+            - generic [ref=f2e2085]: ⚡
+            - generic [ref=f2e2088]: 5%
+          - generic [ref=f2e2091] [cursor=pointer]:
+            - generic [ref=f2e2092]:
+              - generic [ref=f2e2093]:
+                - generic [ref=f2e2094]: 👁️
+                - generic [ref=f2e2095]: "0"
+              - generic [ref=f2e2096]: LIVE
+            - generic [ref=f2e2098]:
+              - button "Quick actions" [ref=f2e2099]: ✦ Actions
+              - generic [ref=f2e2100]:
+                - text: Insights
+                - generic [ref=f2e2101]: ↑
+          - generic: 💡 Tap ✦ Actions (or press and hold) for quick options
+    - generic [ref=f2e215]:
+      - link "Pulse" [ref=f2e216] [cursor=pointer]:
+        - /url: /
+      - link "Discover" [ref=f2e221] [cursor=pointer]:
+        - /url: /discover
+      - link "Orbit" [ref=f2e226] [cursor=pointer]:
+        - /url: /orbit
+      - link "Vibes" [ref=f2e234] [cursor=pointer]:
+        - /url: /vibes
+      - link "Connect" [ref=f2e239] [cursor=pointer]:
+        - /url: /connect
+      - link "Calendar" [ref=f2e243] [cursor=pointer]:
+        - /url: /calendar
+      - link "Identity" [ref=f2e248] [cursor=pointer]:
+        - /url: /identity
+      - link "Veil" [ref=f2e253] [cursor=pointer]:
+        - /url: /veil

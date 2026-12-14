@@ -1,0 +1,55 @@
+- generic [ref=f2e122]:
+  - generic [ref=f2e123]:
+    - button "Signal, 7 unread" [ref=f2e124]:
+      - generic [ref=f2e128]: "7"
+    - generic [ref=f2e129]: "119"
+    - generic [ref=f2e133]: "#4"
+    - generic [ref=f2e137]: 3d
+    - generic [ref=f2e141]: 1/4
+  - generic [ref=f2e147]:
+    - generic [ref=f2e148]:
+      - generic: ⚡
+      - banner [ref=f2e154]:
+        - generic [ref=f2e155]:
+          - button "Back" [ref=f2e156]
+          - generic [ref=f2e159] [cursor=pointer]: Test User 12
+        - generic [ref=f2e165]:
+          - button "Chat streak" [ref=f2e166]:
+            - generic [ref=f2e167]:
+              - generic [ref=f2e168]: 🔥
+              - generic [ref=f2e169]: "1"
+          - button "Video call" [ref=f2e170]
+          - button "Voice call" [ref=f2e174]
+          - button "Chat options" [ref=f2e178]
+      - generic [ref=f2e184]:
+        - generic [ref=f2e185]: ⚠️ Your 1-day flow ends at midnight! Message now 🔥
+        - button [ref=f2e186]
+      - generic [ref=f2e192]:
+        - button "😶 Mood ▾" [ref=f2e194]:
+          - generic [ref=f2e195]: 😶
+          - generic [ref=f2e196]: Mood ▾
+        - generic [ref=f2e197]:
+          - button "Attach" [ref=f2e198]
+          - button "View once" [ref=f2e200]
+          - generic [ref=f2e204]:
+            - textbox "Message" [ref=f2e205]:
+              - /placeholder: Message...
+            - button "Emoji" [ref=f2e206]
+          - button "Record voice message" [ref=f2e210]
+    - generic [ref=f2e215]:
+      - link "Pulse" [ref=f2e216] [cursor=pointer]:
+        - /url: /
+      - link "Discover" [ref=f2e221] [cursor=pointer]:
+        - /url: /discover
+      - link "Orbit" [ref=f2e226] [cursor=pointer]:
+        - /url: /orbit
+      - link "Vibes" [ref=f2e234] [cursor=pointer]:
+        - /url: /vibes
+      - link "Connect" [ref=f2e239] [cursor=pointer]:
+        - /url: /connect
+      - link "Calendar" [ref=f2e243] [cursor=pointer]:
+        - /url: /calendar
+      - link "Identity" [ref=f2e248] [cursor=pointer]:
+        - /url: /identity
+      - link "Veil" [ref=f2e253] [cursor=pointer]:
+        - /url: /veil

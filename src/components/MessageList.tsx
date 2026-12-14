@@ -1,0 +1,256 @@
+import React, { useRef, useEffect, useState } from 'react';
+import { MessageBubble } from './MessageBubble';
+import { Message, Mood, Theme } from '../types';
+import { motion, AnimatePresence } from 'motion/react';
+import { CHAT_MOODS } from '../constants/moods';
+import { chatDaySeparators } from '../lib/chatDayLabel';
+
+interface Props {
+  messages: Message[];
+  myMood: Mood;
+  theme: Theme;
+  isOtherTyping: boolean;
+  pinnedMessageIds?: string[];
+  onLongPress?: (msg: Message) => void;
+  onReactionClick?: (msg: Message) => void;
+  onAcceptChallenge?: (msg: Message) => void;
+  onDeclineChallenge?: (msg: Message) => void;
+  onRematchChallenge?: (msg: Message) => void;
+  onVotePoll?: (messageId: string, optionId: string) => void;
+  onEndPoll?: (messageId: string) => void;
+}
+
+const NOTICE_STYLE: Record<string, { glyph: string; color: string }> = {
+  created: { glyph: '✦', color: '#B026FF' },
+  added: { glyph: '+', color: '#00F0FF' },
+  removed: { glyph: '–', color: '#FF2E9F' },
+  left: { glyph: '↩', color: 'rgba(255,255,255,0.55)' },
+  role: { glyph: '★', color: '#FFB800' },
+  owner: { glyph: '♛', color: '#FFB800' },
+  renamed: { glyph: '✎', color: '#00F0FF' },
+  photo: { glyph: '◐', color: '#00F0FF' },
+  info: { glyph: 'ⓘ', color: 'rgba(255,255,255,0.55)' },
+};
+
+function DaySeparator({ label, first }: { label: string; first: boolean }) {
+  return (
+    <div className={`flex justify-center ${first ? 'mb-6' : 'mt-4 mb-6'}`}>
+      <div className="bg-white/10 backdrop-blur-md px-3 py-1 rounded-full text-[11px] font-medium text-white/60 border border-white/5">
+        {label}
+      </div>
+    </div>
+  );
+}
+
+/** Group membership notice — a small glass "orbit" pill with a neon glyph. */
+function SystemNotice({ notice, text, time }: { notice: string; text: string; time: string }) {
+  const style = NOTICE_STYLE[notice] || NOTICE_STYLE.info;
+  return (
+    <div
+      className="flex items-center gap-2 max-w-[85%] pl-1.5 pr-3 py-1 rounded-full bg-white/[0.06] backdrop-blur-md border border-white/[0.08] text-[12px] text-white/70"
+      title={time}
+    >
+      <span
+        className="w-5 h-5 shrink-0 rounded-full flex items-center justify-center text-[11px] font-bold"
+        style={{ color: style.color, boxShadow: `0 0 10px ${style.color}55, inset 0 0 0 1px ${style.color}66` }}
+        aria-hidden
+      >
+        {style.glyph}
+      </span>
+      <span className="truncate">{text}</span>
+    </div>
+  );
+}
+
+export function MessageList({ messages, myMood, theme, isOtherTyping, pinnedMessageIds = [], onLongPress, onReactionClick, onAcceptChallenge, onDeclineChallenge, onRematchChallenge, onVotePoll, onEndPoll }: Props) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTo({
+        top: scrollRef.current.scrollHeight,
+        behavior: 'smooth'
+      });
+    }
+  }, [messages, isOtherTyping]);
+
+  // Re-render just after local midnight so "Today"/"Yesterday" roll over
+  // while the chat stays open.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const d = new Date(now);
+    const nextMidnight = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 1).getTime();
+    const t = setTimeout(() => setNow(Date.now()), Math.max(1000, nextMidnight - Date.now()));
+    return () => clearTimeout(t);
+  }, [now]);
+
+  const daySeparators = chatDaySeparators(messages.map(m => m.createdAt), now);
+  const firstSeparatorIndex = daySeparators.findIndex(l => l !== null);
+
+  return (
+    <div 
+      className="flex-1 overflow-y-auto no-scrollbar px-4 pt-4 pb-2 relative z-10"
+      ref={scrollRef}
+    >
+      <div className="flex flex-col">
+        <AnimatePresence initial={false}>
+          {messages.map((message, index) => {
+            const prevMessage = messages[index - 1];
+            const nextMessage = messages[index + 1];
+
+            // Group chats: two different real members both render with
+            // `sender: 'them'` — also require a matching senderId so
+            // consecutive messages from DIFFERENT members don't get
+            // merged as if from one sender (avatar/name hidden on the
+            // second). 1:1 messages never set senderId, so this is a
+            // no-op there (undefined === undefined).
+            // A day separator between two messages ends a consecutive group.
+            const dayLabel = daySeparators[index];
+            const separator = dayLabel ? <DaySeparator label={dayLabel} first={index === firstSeparatorIndex} /> : null;
+            const isConsecutiveTop = !dayLabel && prevMessage?.sender === message.sender && prevMessage?.senderId === message.senderId;
+            const isConsecutiveBottom = !daySeparators[index + 1] && nextMessage?.sender === message.sender && nextMessage?.senderId === message.senderId;
+
+            if (message.type === 'system') {
+              return (
+                <React.Fragment key={message.id}>
+                {separator}
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.92 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ duration: 0.25 }}
+                  layout="position"
+                  className="flex justify-center my-3"
+                >
+                  <SystemNotice notice={message.notice} text={message.text} time={message.time} />
+                </motion.div>
+                </React.Fragment>
+              );
+            }
+
+            return (
+              <React.Fragment key={message.id}>
+                {separator}
+                {(() => {
+                  const currentMoodObj = message.sender === 'me' ? CHAT_MOODS.find(m => m.id === message.mood) : null;
+                  
+                  let initialAnim: any = { opacity: 0, y: 10, scale: 0.95 };
+                  let animateAnim: any = { opacity: 1, y: 0, scale: 1 };
+                  let transition: any = { duration: 0.2 };
+                  
+                  if (currentMoodObj && message.status && ['sending', 'sent'].includes(message.status)) { // only on new messages ideally
+                    switch(currentMoodObj.sendAnimation) {
+                      case 'bounce':
+                        initialAnim = { opacity: 0, y: 20, scale: 0.8 };
+                        transition = { type: 'spring', bounce: 0.6 };
+                        break;
+                      case 'explode':
+                        initialAnim = { opacity: 0, scale: 1.5 };
+                        transition = { type: 'spring', bounce: 0.7, duration: 0.4 };
+                        break;
+                      case 'float':
+                        initialAnim = { opacity: 0, y: 30 };
+                        transition = { duration: 0.6, ease: "easeOut" };
+                        break;
+                      case 'heartbeat':
+                        initialAnim = { opacity: 0, scale: 0.5 };
+                        animateAnim = { opacity: 1, scale: [1, 1.1, 1, 1.1, 1], y: 0 };
+                        transition = { duration: 0.6 };
+                        break;
+                      case 'droop':
+                        initialAnim = { opacity: 0, y: -20 };
+                        transition = { type: 'spring', stiffness: 50 };
+                        break;
+                      case 'slam':
+                        initialAnim = { opacity: 0, scale: 2 };
+                        transition = { type: 'spring', stiffness: 500, damping: 15 };
+                        break;
+                      case 'spin':
+                        initialAnim = { opacity: 0, rotate: -45, scale: 0.5 };
+                        animateAnim = { opacity: 1, rotate: 0, scale: 1, y: 0 };
+                        transition = { type: 'spring', bounce: 0.5 };
+                        break;
+                      case 'slow':
+                        initialAnim = { opacity: 0, x: -20 };
+                        transition = { duration: 0.8, ease: "easeInOut" };
+                        break;
+                    }
+                  }
+
+                  return (
+                    <motion.div
+                      initial={initialAnim}
+                      animate={animateAnim}
+                      transition={transition}
+                      layout="position"
+                      className="relative"
+                    >
+                      {currentMoodObj && message.status === 'sending' && (
+                        <motion.div 
+                          initial={{ opacity: 1 }}
+                          animate={{ opacity: 0 }}
+                          transition={{ duration: 1.5, ease: "easeOut" }}
+                          className="absolute right-0 bottom-4 pointer-events-none z-50 text-xl"
+                        >
+                          <motion.span 
+                            animate={{ x: [0, -20, 10, -5, 0], y: [0, -60], opacity: [1, 1, 0] }}
+                            transition={{ duration: 1.5 }}
+                            className="absolute bottom-2 -right-2"
+                          >{currentMoodObj.particleEmoji}</motion.span>
+                          <motion.span 
+                            animate={{ x: [0, 20, -10, 5, 0], y: [0, -80], opacity: [1, 1, 0] }}
+                            transition={{ duration: 1.2, delay: 0.1 }}
+                            className="absolute bottom-0 right-4"
+                          >{currentMoodObj.particleEmoji}</motion.span>
+                          <motion.span 
+                            animate={{ x: [0, -15, 15, 0], y: [0, -100], opacity: [1, 1, 0] }}
+                            transition={{ duration: 1.8, delay: 0.2 }}
+                            className="absolute bottom-4 right-8"
+                          >{currentMoodObj.particleEmoji}</motion.span>
+                        </motion.div>
+                      )}
+                      
+                      <MessageBubble
+                        message={message}
+                        isConsecutiveTop={isConsecutiveTop}
+                        isConsecutiveBottom={isConsecutiveBottom}
+                        mood={message.mood}
+                        theme={theme}
+                        isPinned={pinnedMessageIds.includes(message.id)}
+                        onLongPress={() => onLongPress?.(message)}
+                        onReactionClick={() => onReactionClick?.(message)}
+                        onAcceptChallenge={() => onAcceptChallenge?.(message)}
+                        onDeclineChallenge={() => onDeclineChallenge?.(message)}
+                        onRematchChallenge={() => onRematchChallenge?.(message)}
+                        onVotePoll={onVotePoll}
+                        onEndPoll={onEndPoll}
+                      />
+                    </motion.div>
+                  );
+                })()}
+              </React.Fragment>
+            );
+          })}
+
+          {isOtherTyping && (
+            <motion.div
+              key="typing-indicator"
+              initial={{ opacity: 0, scale: 0.8, x: -10 }}
+              animate={{ opacity: 1, scale: 1, x: 0 }}
+              exit={{ opacity: 0, scale: 0.8, x: -10 }}
+              className="flex justify-start mb-4"
+              layout="position"
+            >
+              <div 
+                className="px-4 py-3.5 rounded-[18px_18px_18px_4px] bg-white/[0.08] backdrop-blur-[10px] border border-white/[0.06] flex items-center justify-center gap-1 min-w-[60px]"
+              >
+                <motion.div className="w-1.5 h-1.5 rounded-full bg-white/60" animate={{ y: [0, -3, 0] }} transition={{ duration: 0.6, repeat: Infinity, delay: 0 }} />
+                <motion.div className="w-1.5 h-1.5 rounded-full bg-white/60" animate={{ y: [0, -3, 0] }} transition={{ duration: 0.6, repeat: Infinity, delay: 0.2 }} />
+                <motion.div className="w-1.5 h-1.5 rounded-full bg-white/60" animate={{ y: [0, -3, 0] }} transition={{ duration: 0.6, repeat: Infinity, delay: 0.4 }} />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}

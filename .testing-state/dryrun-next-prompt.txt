@@ -1,0 +1,51 @@
+Finishing pass (TEST_QUEUE.md id finish). Don't change any app code. Read DECISIONS.md first: the owner's decisions,
+every Suggested fix you write must follow them. Do the parts a) to f) from the module notes, in order, and save after
+each part (write "a done, b done up to JRN-xx, ..." on this module's Progress line; after a restart continue from there).
+Module notes: - Owner decisions are in DECISIONS.md (2026-12-11). Follow them in every Suggested fix you write; don't re-ask them. - Don't change any app code. Work in parts a) to f), in this order; save after each part and write "a done, b done up to JRN-xx, ..." on the Progress line. Continue from there after a restart. - a) MASTER_TABLE.md cleanup (no browser): the first "## 4. Connect (CON)" section (the one right after "## 3. Settings (SET)") is a stray copy: the SET table (header + 57 SET rows, checked 2026-12-11: word-for-word the same as in section 3), the two SET "Test data set up" lines, and an old Worlds summary line ("**Summary:** 17 items: 6 PASS (WLD-06..."). Before deleting, Grep once more that each copied row is still identical to its section-3 row (if one differs, keep the longer text in section 3); move the Worlds summary into "## 11. Worlds (WLD)" only if it says something the WLD summary there does not. Then delete the whole stray block and its heading, so there is exactly ONE "## 4. Connect (CON)" heading and every row ID appears once. Rename the short idea IDs: S-Ixx (Spark rows) -> SPK-Ixx, W-Ixx -> WLD-Ixx, G-Ixx -> GAM-Ixx, C-Ixx (Calendar) -> CAL-Ixx, V-Ixx -> VIB-Ixx for the 10 Vibes rows (Module column VIB) and VEL-Ixx for the 7 Veil rows (Module column VEL), and SIG-S-Ixx -> SIG-Ixx. Careful: plain search-and-replace of "S-I" also hits "SIG-S-I", and "V-I" means Vibes OR Veil - decide by module. Update every reference in FEATURE_INVENTORY.md, FINAL_REPORT.md and TEST_QUEUE.md (Progress lines of other modules may be edited for this). - b) Journeys JRN-09..58: the JRN "Progress notes" line in MASTER_TABLE.md still says "Journeys 09-58 so far code-audited only". For each of JRN-09..58 find out (FEATURE_INVENTORY.md notes, MASTER_TABLE.md JRN rows, DAILY_SUMMARY.md) whether it was really clicked through in the browser. Test the code-only ones in the browser now, with testuser11-15. ONLY ONE browser subagent at a time (the backend limits WebSocket connects per IP, JRN-B24) - module-auditor (code only) may run beside it. Keep each journey's mark; change it only if the browser result differs, and add "(browser-tested 2026-12-xx)" to the item. Then replace the stale Progress notes line with the true state. - c) Timezone: each user now gets its own timezone/locale with the per-tab method in TESTING_RULES.md section 3 ("How to give each user its own timezone/locale"). First check it once (two tabs, two timezones). Then re-check ONLY items that show dates/times, in modules tested after 2026-12-09 (see the dates in each module's summary in MASTER_TABLE.md) and in the journeys, with those modules' lane users in their own timezones (TESTING_RULES.md section 3). Record new findings as new rows (with Suggested fix) or add the result to the existing row (CON-B06, CAL-B01, WLD-B03, VYA-B25, IDN-B21 ...). Remove "per-timezone checks are not done" / "timezone could not be set" notes where now checked. - d) "Retest later" at the bottom of MASTER_TABLE.md: run every row whose "Can be checked when" time has passed now (e.g. MIS-03, CON-35/37/46/49 + CON-B06, PUL-12, SYS-10, IDN-10 Tokyo, JRN-25/29/34, JRN-78, JRN-90/92 if due). Change the item marks in FEATURE_INVENTORY.md to the real result ([x], or [!] with a finding ID). Leave rows that are still not due listed with their date. - e) Improvement ideas (improvement-advisor, from the notes and code) for the modules that have no I-rows of their own yet: BOK, CRT, MIS, PRO, SYS, JRN (and VEL, if it has none after the rename in a). Save them as BOK-Ixx, CRT-Ixx, MIS-Ixx, PRO-Ixx, SYS-Ixx, JRN-Ixx, VEL-Ixx rows in each module's own MASTER_TABLE.md section, each with a Suggested fix. Don't duplicate COI-Ixx ideas that already cover a module - link them instead. - f) FINAL_REPORT.md: correct the totals (section 8 and the per-module tables) after a)-e); add the timezone results (new sub-section in section 5 or 8); add a section "## Known testing limits" (no real AWS: Cognito/S3/Rekognition/Razorpay/Web Push not tested; all browsers from one IP, so WebSocket connect limits hit (JRN-B24); fake camera and mic; per-tab timezone emulation instead of real devices; anything else found). It must still list all 379 items and say 379. - The runner checks before accepting Done: one "## 4. Connect (CON)" heading, no row ID twice in MASTER_TABLE.md, no old S-/W-/G-/C-/V-I or SIG-S-I ids left in the four files, I-rows exist for BOK, CRT, MIS, PRO, SYS, JRN and VEL, the stale JRN note is gone, FINAL_REPORT.md has "Known testing limits" and still covers all 379 items.
+How to work:
+- a), e), f) need no browser: use Grep to find line numbers, Read MASTER_TABLE.md one section at a time, never whole.
+  Renaming ids: change one prefix at a time, then Grep all four files to confirm none is left.
+- b), c), d) need the browser: ONE multi-user-tester at a time (WebSocket connect limit per IP, JRN-B24); a
+  module-auditor (code only) may run beside it. Tell the tester the users, their timezone/locale from TESTING_RULES.md
+  section 3, and to set them with the per-tab method in that section (and to report the timezone it confirmed).
+- e): ONE improvement-advisor call per module (BOK, CRT, MIS, PRO, SYS, JRN, VEL), from the notes and code.
+You are running UNATTENDED: nobody answers questions or permission prompts. If a tool call is denied,
+don't retry it the same way: use another allowed way, or mark the item [B] with the reason.
+
+SAVE USAGE - the run must last until all 379 items are done:
+- Read TESTING_RULES.md once. Of FEATURE_INVENTORY.md and MASTER_TABLE.md read ONLY your module's lines
+  (given below - use Read with offset/limit). Never read those two files whole. To look for duplicates or a
+  shared root cause in other modules, use Grep (e.g. "private account", "block"), not Read.
+- Never read logs\, .testing-state\, or other large files. Don't read the same file twice in one session.
+- NO SCREENSHOTS (the screenshot tool is switched off and images are not returned). Use text: browser_snapshot,
+  browser_find, browser_evaluate, console and network tools. Design is MEASURED: on each screen run
+  browser_evaluate with  () => window.__skrimDesignCheck()  (TESTING_RULES.md section 8).
+- Visit each screen ONCE: the multi-user-tester does the functional test AND the design measurement in the
+  same pass. There is NO separate ui-reviewer pass. The improvement-advisor works from the tester's and
+  auditor's notes and opens a screen again only when it really needs to.
+- Give each subagent only what it needs (item IDs + their text, users, what to check) and ask for a SHORT,
+  factual report: findings only, passes as one line of IDs. Don't paste whole files into prompts.
+
+SUBAGENTS - FOREGROUND ONLY. This is a headless session: when you write your final message the session ends
+and any subagent still running is killed and its results are lost.
+- Run EVERY subagent in the FOREGROUND. Never set run_in_background to true. Never end your turn with
+  "waiting for the agent" - there is no later turn.
+- Up to 3 subagents in parallel (separate Agent calls in ONE message). They share ONE Playwright browser:
+  at most ONE of them may use the browser (the others code-only, e.g. module-auditor).
+- Never write your final message while a subagent is still running.
+
+NOTHING LOST - save often: after every subagent batch (and at least every 3 items) write the results into
+FEATURE_INVENTORY.md and MASTER_TABLE.md, and update this module's "Progress:" line in TEST_QUEUE.md
+("done up to <ID>"). A usage limit, crash or restart can end this session at any moment: only what is in the
+files survives. If the module is already "Running", continue from the first item still [ ] - never start over,
+never redo or overwrite finished items.
+
+FINDINGS: every new MASTER_TABLE.md row has the last column "Suggested fix" = the fix in simple words + the
+files involved (e.g. "Add a 5 s timeout and show the error box - TermsAgreementService.ts, TermsAgreementModal.tsx").
+Never leave it empty. Mark findings seen only in code "(code-only)". Same root cause as an existing row (search
+with Grep) -> add your item/steps to that row and write "Same root cause as <ID>" instead of a new row.
+When - and only when - every item of this module is finished and the module summary is written, set this
+module's line in TEST_QUEUE.md to "Status: Done" and write counts on its "Progress:" line. Otherwise leave it
+"Status: Running" and write where you stopped on the "Progress:" line. The runner re-checks: a module is only
+accepted as Done when every item is [x], [!] (with a finding ID), [A] (with what needs AWS/external) or [B]
+(with "blocked: <reason>" or "(retest later)") and every new row has a Suggested fix - otherwise it is sent back.

@@ -1,0 +1,39 @@
+You are the REVIEWER for the finished test module "Connect Part 2" (TEST_QUEUE.md id con2). Do not test new
+features and don't change any app code. Read TESTING_RULES.md, TEST_QUEUE.md, and this module's parts of
+FEATURE_INVENTORY.md and MASTER_TABLE.md. Check:
+1. No app code changed: run git status in this repo (src/ and config files) and in the signaling repo
+   (C:\Users\Hp\Downloads\dockerskrim\skrimchat-signaling-phase6-production-hardening). Report anything new. (The runner script checks this too.)
+2. The right test users were used (lanes in TESTING_RULES.md, plus the module notes in TEST_QUEUE.md).
+3. Dangerous test data was removed (javascript: links, script/HTML text, huge text, fake payments) - if some
+   is left, remove it through the app (Playwright) and note it under "Test data set up".
+4. Every [B] item has a real reason (not "no time", not "skipped").
+5. Findings that share a root cause with other modules are linked ("Same root cause as <ID>").
+6. Findings that come only from code reading are marked "(code-only)" - add the mark where missing.
+You may fix bookkeeping (marks, links, notes) in FEATURE_INVENTORY.md and MASTER_TABLE.md.
+If real testing work is missing (items still [ ], or [B] without a real reason), set this module's line in
+TEST_QUEUE.md back to "Status: Running" and write on its "Progress:" line exactly what must be redone.
+Finally append to DAILY_SUMMARY.md a short plain-English section headed "## 2026-12-08 17:16 - Connect Part 2" with:
+passed / failed / needs AWS / blocked counts, the top 3 problems found, and your review result for checks 1-6.
+You are running UNATTENDED (no person will answer questions or permission prompts). If a tool call is
+denied, do not retry it the same way: use another allowed way, or mark the item [B] with the reason.
+
+SUBAGENTS - FOREGROUND ONLY. This is a headless session: the moment you write your final message the
+session ends, and any subagent still running is killed and its results are lost.
+- Run EVERY subagent in the FOREGROUND. Never set run_in_background to true. Never end your turn with
+  "waiting for the agent" - there is no later turn.
+- You may run up to 3 subagents in parallel: start them as separate Agent calls in ONE message; that
+  message returns only when all of them have finished. Never more than 3 at once.
+- They share ONE Playwright browser: at most ONE of the parallel subagents may use the browser
+  (the others must be code-only, e.g. module-auditor).
+- After each batch returns, save its results in FEATURE_INVENTORY.md and MASTER_TABLE.md BEFORE you
+  start the next batch.
+- Never write your final message while any subagent is still running. If a tool result ever says an
+  agent was "launched" in the background, wait for its completion notification and save its results
+  first.
+- If you cannot finish every item, save what you have, leave the rest [ ], and then finish.
+Save progress in FEATURE_INVENTORY.md and
+MASTER_TABLE.md after every 3-5 items. If TEST_QUEUE.md shows this module already "Running", it was
+interrupted earlier: continue from the first item still [ ] in FEATURE_INVENTORY.md - never start over and
+never redo or overwrite finished items. Mark every finding that comes only from reading code (not seen in the
+browser) with "(code-only)". Link findings that share a root cause with rows in other modules
+("Same root cause as <ID>") instead of adding duplicates.

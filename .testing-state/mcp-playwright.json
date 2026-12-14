@@ -1,0 +1,18 @@
+{
+    "mcpServers":  {
+                       "playwright":  {
+                                          "args":  [
+                                                       "@playwright/mcp@0.0.86",
+                                                       "--isolated",
+                                                       "--config",
+                                                       "C:\\Users\\Hp\\Downloads\\dockerskrim\\srkskrimv15-main-merged\\playwright-mcp.config.json",
+                                                       "--init-script",
+                                                       "C:\\Users\\Hp\\Downloads\\dockerskrim\\srkskrimv15-main-merged\\testing-tools\\design-check.js",
+                                                       "--image-responses",
+                                                       "omit"
+                                                   ],
+                                          "command":  "npx",
+                                          "type":  "stdio"
+                                      }
+                   }
+}

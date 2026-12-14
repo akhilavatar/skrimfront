@@ -1,0 +1,530 @@
+/**
+ * Emoji Guess, level-based (10,000 levels of emoji puzzles).
+ *
+ * - Level map: continue, a saved half-played level, pages of 100, go-to,
+ *   stars, "Play with friends" (EmojiFriends.tsx: an online room for 2–8 by
+ *   code) and "Classic mode" (EmojiGuessClassicScreen: categories + daily
+ *   challenge; chat challenges open it too).
+ * - The game (lib/emoji/engine.ts): 5–10 puzzles from ~10,000 (new ones
+ *   first — the phone remembers what you've had). Spell the answer with
+ *   letter tiles; harder levels bring longer answers, more decoy letters
+ *   and less time. Goals: solve before your hearts run out / score / race
+ *   a rival / boss (every 50th). Lifelines unlock as you go: 💡 hint line,
+ *   reveal a letter, remove decoys; shuffle is free. 3D studio or 2D.
+ * - Restart keeps the level; a new attempt after it ends. A half-played
+ *   level is saved on the server + this phone (levelSave.ts).
+ * - "Challenge a friend" after a win: beat my score on this level.
+ * - Keys: type letters, Backspace undo, Space shuffle, H hint, L letter,
+ *   D decoys, P/Esc pause, R restart, M sound. One score session per attempt.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, RotateCcw, Trophy, RefreshCw, Lock, Star, Pause, Play, Users, Volume2, VolumeX, Swords } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import confetti from 'canvas-confetti';
+import { useGameScoreSession } from '../hooks/useGameScoreSession';
+import { readChallengeContext } from '../lib/challengeFlow';
+import EmojiGuessClassicScreen from './EmojiGuessClassicScreen';
+import EmojiFriends from './EmojiFriends';
+import { clearSlots, current, giveUp, GOAL_TEXT, hasRival, levelConfig, MAX_LEVEL, newGame, place, rivalName, scoreOf, shuffle, starsFor, takeDecoys, takeHint, takeLetter, themeById, tick, unplace, type Ev, type LevelConfig, type State } from '../lib/emoji/engine';
+import { fillRight, humanPlan } from '../lib/emoji/autoPlayer';
+import { CATS } from '../lib/emoji/cats';
+import { loadBank, type LoadedBank } from '../lib/emoji/loadBank';
+import { RIVAL_AVATARS, BOSS_AVATAR, attemptOf, featuresOf, markAsked, markSeen, nextAttempt, playEvents, seenFeatures, seenPuzzles, sfx } from '../lib/emoji/ui';
+import { cachedProgress, loadProgress, saveLevel, emojiSave, starsOf, type Progress, type SavedState } from '../lib/emoji/progress';
+import { myPartyName } from '../lib/quiz/partyApi';
+import type { LevelSave } from '../lib/levelSave';
+import { EmojiStage, hasWebGL, type ViewMode } from '../components/emoji/EmojiStage';
+import { TileBoard } from '../components/emoji/TileBoard';
+import { GameInviteModal } from '../components/GameInviteModal';
+import { useGameNav } from '../lib/gameNav';
+
+const PAGE = 100;
+const VIEW_KEY = 'emoji_view';
+function initialMode(): ViewMode {
+  try { const v = localStorage.getItem(VIEW_KEY); if (v === '2d') return '2d'; if (v === '3d') return hasWebGL() ? '3d' : '2d'; } catch { /* ignore */ }
+  return hasWebGL() ? '3d' : '2d';
+}
+const GOAL_INFO: Record<LevelConfig['goal'], { icon: string; name: string }> = {
+  solve: { icon: '❤️', name: 'Solve them' }, score: { icon: '🎯', name: 'Score target' }, race: { icon: '🏁', name: 'Race the rival' }, boss: { icon: '👑', name: 'Boss battle' },
+};
+
+// ---------------------------------------------------------------- level map
+
+function LevelMap({ progress, saved, onPlay, onFriends, onClassic }: { progress: Progress; saved: LevelSave<SavedState> | null; onPlay: (level: number) => void; onFriends: () => void; onClassic: () => void }) {
+  const next = Math.min(MAX_LEVEL, progress.highestLevel + 1);
+  const [page, setPage] = useState(Math.floor((next - 1) / PAGE));
+  useEffect(() => { setPage(Math.floor((next - 1) / PAGE)); }, [next]);
+  const [jump, setJump] = useState('');
+  // Players never see a total: the map only goes as far as the page with their next level.
+  const pages = Math.floor((next - 1) / PAGE) + 1;
+  const first = page * PAGE + 1;
+  const go = () => {
+    const n = Math.floor(Number(jump));
+    if (!n || n < 1) return;
+    const lvl = Math.min(n, next);
+    setPage(Math.floor((lvl - 1) / PAGE)); setJump(''); onPlay(lvl);
+  };
+  const c = levelConfig(next), th = themeById(c.theme), gi = GOAL_INFO[c.goal];
+  const canResume = saved && saved.level <= next;
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-28 w-full">
+      <div className="max-w-xl mx-auto w-full">
+        {canResume && (
+          <button onClick={() => onPlay(saved!.level)} className="w-full mb-3 rounded-2xl bg-gradient-to-r from-emerald-500/25 to-lime-400/10 border border-emerald-300/40 p-3 flex items-center gap-3 text-left active:scale-[0.98]">
+            <span className="text-2xl">▶️</span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-white font-black text-sm">Continue Level {saved!.level.toLocaleString('en-IN')}</span>
+              <span className="block text-white/60 text-xs">Your saved game — puzzle {(saved!.state.pi ?? 0) + 1}</span>
+            </span>
+            <ChevronRight className="w-4 h-4 text-white/60" />
+          </button>
+        )}
+        <div className="rounded-3xl bg-gradient-to-br from-amber-500/30 via-pink-500/10 to-orange-500/30 border border-white/10 p-4 mb-3 flex items-center gap-3">
+          <div className="flex-1 min-w-0">
+            <p className="text-white/60 text-xs font-bold uppercase tracking-widest">{progress.highestLevel >= MAX_LEVEL ? 'All levels done!' : 'Next up'}</p>
+            <p className="text-white text-2xl font-black">Level {next.toLocaleString('en-IN')}</p>
+            <p className="text-white/60 text-xs font-bold truncate">{gi.icon} {gi.name} · {th.icon} {th.name} · {c.n} puzzles</p>
+            <p className="text-yellow-300 text-xs font-bold flex items-center gap-1 mt-0.5"><Star className="w-3 h-3 fill-yellow-300" /> {progress.totalStars.toLocaleString('en-IN')} stars · {progress.highestLevel.toLocaleString('en-IN')} {progress.highestLevel === 1 ? 'level' : 'levels'} cleared</p>
+          </div>
+          <button onClick={() => onPlay(next)} className="px-5 py-3 rounded-2xl font-black text-black bg-gradient-to-r from-amber-300 to-pink-400 active:scale-95">PLAY</button>
+        </div>
+        <button onClick={onFriends} className="w-full mb-4 py-3 rounded-2xl bg-white/5 border border-white/10 text-white font-bold text-sm flex items-center justify-center gap-2 active:scale-[0.98]">
+          <Users className="w-4 h-4" /> Emoji night with friends — online
+        </button>
+        <button onClick={onClassic} className="w-full -mt-2 mb-4 py-2.5 rounded-2xl bg-white/[0.03] border border-white/10 text-white/70 font-bold text-xs active:scale-[0.98]">
+          🗂️ Classic mode — categories &amp; daily challenge
+        </button>
+        <div className="flex items-center gap-2 mb-3">
+          <button onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0} aria-label="Previous levels" className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30"><ChevronLeft className="w-4 h-4 text-white" /></button>
+          <p className="flex-1 text-center text-white font-black text-sm">Levels {first.toLocaleString('en-IN')}–{Math.min(first + PAGE - 1, MAX_LEVEL).toLocaleString('en-IN')}</p>
+          <button onClick={() => setPage((p) => Math.min(pages - 1, p + 1))} disabled={page >= pages - 1} aria-label="Next levels" className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30"><ChevronRight className="w-4 h-4 text-white" /></button>
+        </div>
+        <div className="flex gap-2 mb-3">
+          <input value={jump} onChange={(e) => setJump(e.target.value.replace(/\D/g, '').slice(0, 5))} onKeyDown={(e) => e.key === 'Enter' && go()} inputMode="numeric" placeholder="Go to level…"
+            className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white outline-none" />
+          <button onClick={go} className="px-4 rounded-xl bg-white/10 text-white text-sm font-bold">Go</button>
+        </div>
+        <div className="grid grid-cols-5 gap-2">
+          {Array.from({ length: Math.min(PAGE, MAX_LEVEL - first + 1) }, (_, i) => first + i).map((lvl) => {
+            const locked = lvl > next, st = starsOf(progress, lvl);
+            const mark = lvl % 50 === 0 ? '👑' : lvl % 10 === 0 ? '🔥' : '';
+            return (
+              <button key={lvl} disabled={locked} onClick={() => onPlay(lvl)}
+                className={`aspect-square rounded-2xl border flex flex-col items-center justify-center gap-0.5 transition active:scale-95
+                  ${locked ? 'bg-white/[0.02] border-white/5 text-white/20' : lvl === next ? 'bg-amber-500/15 border-amber-300 text-white' : 'bg-white/5 border-white/10 text-white'}`}>
+                {locked ? <Lock className="w-3.5 h-3.5" /> : <span className="text-sm font-black leading-none">{mark}{lvl}</span>}
+                {!locked && <span className="text-[9px] leading-none text-yellow-300">{st ? '★'.repeat(st) + '☆'.repeat(3 - st) : saved?.level === lvl ? 'saved' : lvl === next ? 'play' : ''}</span>}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-center text-white/30 text-[11px] mt-4">🔥 every 10th level is tough · 👑 every 50th is a boss battle · new puzzles every level</p>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- screen
+
+export default function EmojiGuessScreen() {
+  const [params, setParams] = useSearchParams();
+  const nav = useGameNav(); // back buttons: one step, never out of SkrimChat (lib/gameNav.ts)
+  const chatChallenge = readChallengeContext(params);
+  const [progress, setProgress] = useState<Progress>(cachedProgress);
+  const [saved, setSaved] = useState<LevelSave<SavedState> | null>(() => emojiSave.local());
+  const [bank, setBank] = useState<LoadedBank | null>(null);
+  const [bankError, setBankError] = useState(false);
+  const playing = Number(params.get('level')) || 0;
+  const challengeLevel = Math.min(MAX_LEVEL, Math.max(0, Math.floor(Number(params.get('challenge')) || 0)));
+  const challenge = challengeLevel ? { by: (params.get('by') || 'Your friend').slice(0, 24), score: Math.max(0, Math.floor(Number(params.get('score')) || 0)) } : null;
+  useEffect(() => { loadProgress().then(setProgress); emojiSave.load().then(setSaved); }, [playing]);
+  const lvl = challenge ? challengeLevel : playing;
+  useEffect(() => { if (lvl && !bank) loadBank().then(setBank).catch(() => setBankError(true)); }, [lvl, bank]);
+  if (chatChallenge || params.get('classic') === '1') return <EmojiGuessClassicScreen />;
+  if (params.get('friends') === '1' || params.get('party')) return <EmojiFriends />;
+  const play = (l: number) => nav.openLevel({ level: String(l) });
+  const toMap = () => nav.toMap();
+  return (
+    <div className="h-[100dvh] bg-[#120a0c] flex flex-col overflow-hidden select-none">
+      {lvl ? (
+        bank ? (
+          <Game key={`${lvl}-${challenge ? 'c' : 'l'}`} bank={bank} level={lvl} challenge={challenge} progress={progress} saved={!challenge && saved?.level === lvl ? saved : null}
+            onProgress={setProgress} onMap={toMap} onNext={() => play(Math.min(MAX_LEVEL, playing + 1))} />
+        ) : (
+          <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center p-6">
+            {bankError ? (
+              <>
+                <p className="text-white font-black">Couldn't load the puzzles</p>
+                <button onClick={() => { setBankError(false); loadBank().then(setBank).catch(() => setBankError(true)); }} className="px-5 py-2.5 rounded-xl bg-white/10 text-white font-bold">Try again</button>
+                <button onClick={toMap} className="text-white/60 text-sm underline">Back to levels</button>
+              </>
+            ) : (
+              <>
+                <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1.2, ease: 'linear' }} className="text-4xl">🤔</motion.div>
+                <p className="text-white/70 font-bold text-sm">Loading puzzles…</p>
+              </>
+            )}
+          </div>
+        )
+      ) : (
+        <>
+          <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
+            <button onClick={nav.exit} aria-label="Back" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
+            <p className="text-white font-black text-lg">Emoji Guess 🤔</p>
+            <div className="w-10" />
+          </div>
+          <LevelMap progress={progress} saved={saved} onPlay={play} onFriends={() => nav.openView({ friends: '1' })} onClassic={() => nav.openView({ classic: '1' })} />
+        </>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the game
+
+function restore(level: number, sv: SavedState): State { return { ...(sv as unknown as State), cfg: levelConfig(level), events: [] }; }
+function snapshot(s: State): SavedState { const { cfg: _c, events: _e, ...rest } = s; void _c; void _e; return JSON.parse(JSON.stringify(rest)) as SavedState; }
+
+function Game({ bank, level, challenge, progress, saved, onProgress, onMap, onNext }: {
+  bank: LoadedBank; level: number; challenge: { by: string; score: number } | null; progress: Progress; saved: LevelSave<SavedState> | null;
+  onProgress: (p: Progress) => void; onMap: () => void; onNext: () => void;
+}) {
+  const unlocked = !!challenge || level <= Math.min(MAX_LEVEL, progress.highestLevel + 1);
+  const resumedRef = useRef(!!saved && Array.isArray(saved.state.ps) && saved.state.ps.length > 0 && Array.isArray(saved.state.slots));
+  const attemptRef = useRef(challenge ? Math.floor(Math.random() * 1e6) : attemptOf(level));
+  const fresh = useCallback(() => newGame(level, attemptRef.current, bank.bank, challenge ? undefined : seenPuzzles(), 'You'), [level, bank, challenge]);
+  const stateRef = useRef<State>(resumedRef.current ? restore(level, saved!.state) : fresh());
+  const cfg = stateRef.current.cfg;
+  const theme = themeById(cfg.theme);
+  const rival = useMemo(() => (hasRival(cfg) ? rivalName(cfg) : ''), [cfg]);
+  const avatars = useMemo(() => ['😎', ...(rival ? [cfg.goal === 'boss' ? BOSS_AVATAR : RIVAL_AVATARS[level % RIVAL_AVATARS.length]] : [])], [rival, cfg.goal, level]);
+  const clock = useRef(0);
+  const lastNow = useRef(0);
+  const lastUi = useRef(0);
+  const scoreSave = useGameScoreSession('emoji_guess');
+  const scoreSaveRef = useRef(scoreSave); scoreSaveRef.current = scoreSave;
+  const [mode, setMode] = useState<ViewMode>(initialMode);
+  const [rebuild, setRebuild] = useState(0);
+  const switchMode = useCallback((m: ViewMode) => { setMode(m); try { localStorage.setItem(VIEW_KEY, m); } catch { /* ignore */ } }, []);
+  const startedRef = useRef(false);
+  const [started, setStarted] = useState(false);
+  const pausedRef = useRef(false);
+  const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(sfx.muted);
+  const finishedRef = useRef(false);
+  const autoRef = useRef(false);
+  const autoPlan = useRef<number | null | undefined>(undefined);
+  const [wrongPulse, setWrongPulse] = useState(0);
+  const [banner, setBanner] = useState<null | { text: string; tone: string; id: number }>(null);
+  const [result, setResult] = useState<null | { won: boolean; stars: number; score: number }>(null);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [, force] = useState(0);
+  const newFeatures = useMemo(() => { const seen = seenFeatures(); return featuresOf(cfg).filter((f) => !seen.has(f.key)); }, [cfg]);
+  const gi = GOAL_INFO[cfg.goal];
+  const say = (text: string, tone = 'text-white') => setBanner({ text, tone, id: Date.now() + Math.random() });
+
+  const setPause = useCallback((p: boolean) => {
+    const s = stateRef.current;
+    if (p && (!startedRef.current || (s.phase !== 'ask' && s.phase !== 'reveal'))) return;
+    pausedRef.current = p; setPaused(p);
+    if (p && !finishedRef.current && !challenge) emojiSave.save(level, snapshot(s), true);
+  }, [level, challenge]);
+  const begin = useCallback(() => {
+    if (startedRef.current) return;
+    startedRef.current = true; setStarted(true);
+    markSeen(featuresOf(stateRef.current.cfg).map((f) => f.key));
+    if (!challenge) scoreSaveRef.current.beginSession();
+    const q = current(stateRef.current); if (q && !challenge) markAsked(q.id);
+    sfx.play('turn');
+    if (resumedRef.current) say('▶️ Continuing your saved game', 'text-emerald-300');
+    else say(`${theme.icon} ${theme.name} — first puzzle!`, 'text-amber-200');
+  }, [challenge, theme]);
+  const restart = useCallback(() => {
+    if (!challenge) emojiSave.clear();
+    resumedRef.current = false;
+    stateRef.current = fresh();
+    autoPlan.current = undefined;
+    setRebuild((n) => n + 1);
+    finishedRef.current = false;
+    pausedRef.current = false; setPaused(false);
+    startedRef.current = false; setStarted(false);
+    setResult(null); setBanner(null);
+    begin();
+  }, [begin, challenge, fresh]);
+  const finish = useCallback((s: State) => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    const won = s.phase === 'won', stars = starsFor(s), score = scoreOf(s);
+    if (!challenge) {
+      emojiSave.clear();
+      nextAttempt(level); attemptRef.current = attemptOf(level);
+      if (score > 0) void scoreSaveRef.current.submitFinalScore(score);
+      if (won) void saveLevel(level, stars as 1 | 2 | 3, score).then(onProgress);
+    }
+    if (won) setTimeout(() => confetti({ particleCount: 170, spread: 100, origin: { y: 0.45 } }), 300);
+    try { navigator.vibrate?.(won ? [20, 40, 20] : 140); } catch { /* ignore */ }
+    setTimeout(() => setResult({ won, stars, score }), 1900);
+  }, [level, onProgress, challenge]);
+
+  // ---- tiles and lifelines
+  const act = useCallback((fn: (s: State) => boolean | void) => {
+    const s = stateRef.current;
+    if (!startedRef.current) { begin(); return; }
+    if (pausedRef.current) return;
+    if (fn(s) !== false) force((n) => n + 1);
+  }, [begin]);
+  const tapTile = (i: number) => act((s) => { const ok = place(s, i); if (ok) { try { navigator.vibrate?.(8); } catch { /* ignore */ } } return ok; });
+  const tapSlot = (k: number) => act((s) => unplace(s, k));
+  const undo = () => act((s) => { for (let k = s.slots.length - 1; k >= 0; k--) if (s.slots[k] >= 0 && !s.fixed[k]) return unplace(s, k); return false; });
+  const typeLetter = (ch: string) => act((s) => { const p = current(s); if (!p) return false; const ti = s.order.find((i) => p.tiles[i] === ch && !s.gone[i] && !s.slots.includes(i)); return ti != null ? place(s, ti) : false; });
+  const toggleMute = () => { const m = !sfx.muted; sfx.setMuted(m); setMuted(m); };
+
+  const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyRef.current = (e: KeyboardEvent) => {
+    const k = e.key;
+    if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+    if (k === 'Escape') { e.preventDefault(); setPause(!pausedRef.current); return; }
+    if (result) { if (k === 'Enter' || k === ' ') { e.preventDefault(); if (result.won && level < MAX_LEVEL && !challenge) onNext(); else restart(); } return; }
+    if (pausedRef.current) { if (k === ' ' || k === 'Enter') { e.preventDefault(); setPause(false); } return; }
+    if ((k === ' ' || k === 'Enter') && !startedRef.current) { e.preventDefault(); begin(); return; }
+    if (k === 'Backspace') { e.preventDefault(); undo(); return; }
+    if (k === ' ') { e.preventDefault(); act(shuffle); return; }
+    if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) {
+      const u = k.toUpperCase();
+      if (u === 'P') setPause(!pausedRef.current); else if (u === 'R') restart(); else if (u === 'M') toggleMute();
+      else if (u === 'H') act(takeHint); else if (u === 'L') act(takeLetter); else if (u === 'D') act(takeDecoys);
+      return;
+    }
+    if (/^[a-z0-9]$/i.test(k)) { e.preventDefault(); typeLetter(k.toUpperCase()); }
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keyRef.current(e);
+    const onHide = () => { if (document.hidden) setPause(true); };
+    window.addEventListener('keydown', onKey);
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('blur', onHide);
+    return () => { window.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onHide); window.removeEventListener('blur', onHide); };
+  }, [setPause]);
+  useEffect(() => () => {
+    const s = stateRef.current;
+    if (!challenge && startedRef.current && !finishedRef.current && (s.phase === 'ask' || s.phase === 'reveal')) emojiSave.save(level, snapshot(s), true);
+  }, [level, challenge]);
+
+  // ---- per frame: time moves on; autoplay solves like a person
+  const before = (now: number) => {
+    const dt = Math.min(0.1, Math.max(0, now - lastNow.current)); lastNow.current = now;
+    const s = stateRef.current;
+    if (!startedRef.current || (s.phase !== 'ask' && s.phase !== 'reveal')) return;
+    if (autoRef.current && s.phase === 'ask' && s.t >= 0) {
+      if (autoPlan.current === undefined) autoPlan.current = humanPlan(s, Math.random);
+      if (autoPlan.current !== null && s.t >= autoPlan.current) { fillRight(s); autoPlan.current = undefined; }
+    }
+    tick(s, dt);
+    if (now - lastUi.current > 0.1) { lastUi.current = now; force((n) => (n + 1) % 1e6); }
+  };
+  const after = (_now: number, evs: Ev[]) => {
+    const s = stateRef.current;
+    playEvents(evs, 0);
+    for (const e of evs) {
+      if (e.k === 'ask') { autoPlan.current = undefined; const q = current(s); if (q && !challenge) markAsked(q.id); }
+      else if (e.k === 'wrong') { setWrongPulse((n) => n + 1); say('❌ Not quite — −3 s', 'text-red-300'); try { navigator.vibrate?.([50, 30, 50]); } catch { /* ignore */ } }
+      else if (e.k === 'solved') {
+        if (e.p === 0) say(`✅ Solved! +${e.gained}${s.players[0].streak >= 2 ? ` · 🔥 ${s.players[0].streak} in a row` : ''}`, 'text-emerald-300');
+        else say(`🏁 ${s.players[e.p].name} got it first!`, 'text-pink-300');
+      } else if (e.k === 'reveal' && e.by < 0) say('⏰ Time up!', 'text-red-300');
+      else if (e.k === 'heart') say(e.left > 0 ? `💔 ${e.left} ${e.left === 1 ? 'heart' : 'hearts'} left` : '💔 Out of hearts', 'text-red-300');
+      else if (e.k === 'goal') say('🎯 Target reached!', 'text-yellow-200');
+      else if (e.k === 'letter') say('🔠 A letter is in place', 'text-sky-200');
+      else if (e.k === 'decoys') say('🧹 Decoys gone', 'text-fuchsia-200');
+    }
+    if (!challenge && evs.some((e) => e.k === 'reveal') && s.phase === 'reveal') emojiSave.save(level, snapshot(s));
+    if ((s.phase === 'won' || s.phase === 'lost') && !finishedRef.current) finish(s);
+    force((n) => (n + 1) % 1e6);
+  };
+  useEffect(() => { if (!banner) return; const t = setTimeout(() => setBanner(null), 1700); return () => clearTimeout(t); }, [banner]);
+
+  // dev-only hook so the automated test player can play through the real screen
+  useEffect(() => {
+    if (!(import.meta as any).env?.DEV) return;
+    (window as any).__emoji = {
+      state: () => stateRef.current, start: begin, tap: tapTile, solve: () => act((s) => { fillRight(s); }),
+      autoplay: (on: boolean) => { autoRef.current = on; if (on) begin(); }, retry: restart,
+    };
+    return () => { delete (window as any).__emoji; };
+  });
+
+  if (!unlocked) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center gap-4 p-6 text-center">
+        <Lock className="w-10 h-10 text-white/40" />
+        <p className="text-white font-black text-xl">Level {level.toLocaleString('en-IN')} is locked</p>
+        <p className="text-white/50 text-sm">Finish level {(progress.highestLevel + 1).toLocaleString('en-IN')} first.</p>
+        <button onClick={onMap} className="px-5 py-3 rounded-2xl bg-white/10 text-white font-bold">Back to levels</button>
+      </div>
+    );
+  }
+
+  const s = stateRef.current;
+  const you = s.players[0];
+  const q = current(s);
+  const myName = myPartyName();
+  const challengeLink = `/games/emoji?challenge=${level}&score=${you.score}&by=${encodeURIComponent(myName)}`;
+  const beat = challenge && result && you.score > challenge.score;
+  const shownNo = Math.min(s.pi + 1, s.ps.length);
+
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col pb-4">
+      <div className="flex items-center justify-between px-3 pt-3 pb-2 shrink-0 gap-1">
+        <button onClick={onMap} aria-label="Back to levels" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center shrink-0"><ChevronLeft className="w-5 h-5 text-white" /></button>
+        <div className="text-center min-w-0 flex-1">
+          <p className="text-white font-black text-lg tracking-wide truncate">{challenge ? '⚔️ ' : cfg.superTough ? '👑 ' : cfg.tough ? '🔥 ' : ''}Level {level.toLocaleString('en-IN')}</p>
+          <p className="text-amber-300 text-[11px] font-bold truncate">{challenge ? `Beat ${challenge.by}'s ${challenge.score.toLocaleString('en-IN')} points` : `${gi.icon} ${gi.name} · ${theme.icon} ${theme.name}`}</p>
+        </div>
+        <div className="flex gap-1.5 shrink-0">
+          <button onClick={toggleMute} aria-label={muted ? 'Sound on' : 'Sound off'} className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center">{muted ? <VolumeX className="w-4 h-4 text-white/60" /> : <Volume2 className="w-4 h-4 text-white" />}</button>
+          <button onClick={() => setPause(!paused)} disabled={!started || !!result} aria-label={paused ? 'Resume' : 'Pause'} className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30">
+            {paused ? <Play className="w-4 h-4 text-white" /> : <Pause className="w-4 h-4 text-white" />}
+          </button>
+          <button onClick={restart} aria-label="Restart level" className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center"><RotateCcw className="w-4 h-4 text-white" /></button>
+          <button onClick={() => switchMode(mode === '3d' ? '2d' : '3d')} disabled={mode === '2d' && !hasWebGL()} aria-label={mode === '3d' ? 'Switch to 2D' : 'Switch to 3D'} title={mode === '3d' ? 'Switch to 2D' : 'Switch to 3D'}
+            className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center text-[11px] font-black text-white disabled:opacity-30">{mode === '3d' ? '2D' : '3D'}</button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap justify-center gap-1.5 px-3 pb-2 text-[11px] font-bold shrink-0">
+        <span className="px-2.5 py-1 rounded-full bg-white/5 text-white/80">🧩 {shownNo} / {s.ps.length}</span>
+        <span className="px-2.5 py-1 rounded-full bg-white/5 text-amber-200">⭐ {you.score.toLocaleString('en-IN')}{cfg.goal === 'score' ? ` / ${cfg.target.toLocaleString('en-IN')}` : ''}</span>
+        {cfg.goal === 'solve' && <span className="px-2.5 py-1 rounded-full bg-white/5 text-red-300">{'❤️'.repeat(Math.max(0, s.hearts))}{'🖤'.repeat(Math.max(0, cfg.hearts - s.hearts))}</span>}
+        {rival && <span className="px-2.5 py-1 rounded-full bg-white/5 text-pink-200">{avatars[1]} {rival}: {(s.players[1]?.score ?? 0).toLocaleString('en-IN')}</span>}
+        {challenge && <span className="px-2.5 py-1 rounded-full bg-white/5 text-orange-300">⚔️ {you.score.toLocaleString('en-IN')} / {challenge.score.toLocaleString('en-IN')}</span>}
+      </div>
+
+      <div className="flex flex-col items-center px-3 shrink-0">
+        <EmojiStage stateRef={stateRef} clockRef={clock} pausedRef={pausedRef} mode={mode} onFail3d={() => switchMode('2d')} rebuild={rebuild}
+          avatars={avatars} hue={theme.hue} me={0} before={before} after={after}>
+          <AnimatePresence>
+            {banner && started && !result && (
+              <motion.div key={banner.id} initial={{ opacity: 0, y: -12, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -8 }}
+                className={`absolute left-1/2 top-2 -translate-x-1/2 px-4 py-1.5 rounded-2xl bg-black/70 text-[13px] font-black pointer-events-none border border-white/15 max-w-[94%] text-center ${banner.tone}`}>{banner.text}</motion.div>
+            )}
+          </AnimatePresence>
+          <AnimatePresence>
+            {!started && !result && (
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, scale: 1.08 }} transition={{ duration: 0.35 }}
+                className="absolute inset-0 bg-black/75 flex flex-col items-center justify-center gap-1.5 p-3 text-center overflow-y-auto">
+                <motion.p initial={{ x: -60, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.1 }} className="text-white text-2xl font-black">
+                  {challenge ? `⚔️ ${challenge.by}'s challenge` : cfg.superTough ? '👑 Boss battle!' : cfg.tough ? '🔥 Tough level' : `Level ${level.toLocaleString('en-IN')}`}
+                </motion.p>
+                <motion.p initial={{ x: 60, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.2 }} className="text-amber-300 text-sm font-black">{theme.icon} {theme.name} · {cfg.n} puzzles · {cfg.time}s+ each</motion.p>
+                <motion.div initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.32 }}>
+                  <p className="text-white text-base font-black">{gi.icon} {gi.name}</p>
+                  <p className="text-white/85 text-[13px]">{challenge ? `Score more than ${challenge.score.toLocaleString('en-IN')} points.` : `${GOAL_TEXT[cfg.goal](cfg)}.`}</p>
+                  {rival && <p className="text-pink-200/80 text-[11px] mt-0.5">Rival: {avatars[1]} {rival}</p>}
+                </motion.div>
+                {newFeatures.slice(0, 2).map((f, i) => (
+                  <motion.div key={f.key} initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.4 + i * 0.12, type: 'spring' }}
+                    className="w-full max-w-[320px] rounded-2xl bg-amber-400/15 border border-amber-300/50 px-3 py-1.5 text-left">
+                    <p className="text-amber-200 text-[11px] font-black tracking-widest">NEW! {f.icon} {f.title.toUpperCase()}</p>
+                    <p className="text-white/85 text-[12px] leading-snug">{f.text}</p>
+                  </motion.div>
+                ))}
+                {newFeatures.length > 2 && <p className="text-amber-200/90 text-[11px] font-bold">Also new: {newFeatures.slice(2).map((f) => `${f.icon} ${f.title}`).join(' · ')}</p>}
+                <motion.button initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.45 + Math.min(2, newFeatures.length) * 0.12, type: 'spring' }}
+                  onClick={begin} className="mt-1 px-7 py-3 rounded-2xl font-black text-black bg-gradient-to-r from-amber-300 to-pink-400 active:scale-95">
+                  {resumedRef.current ? '▶ CONTINUE' : "LET'S PLAY"}
+                </motion.button>
+                {resumedRef.current && <button onClick={restart} className="text-white/70 text-xs underline">Start the level again</button>}
+              </motion.div>
+            )}
+          </AnimatePresence>
+          {paused && !result && (
+            <button onClick={() => setPause(false)} className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center gap-2">
+              <Play className="w-12 h-12 text-white" />
+              <span className="text-white font-black text-lg">Paused</span>
+              <span className="text-white/50 text-xs">{challenge ? 'Tap to continue' : 'Saved — tap to continue'}</span>
+            </button>
+          )}
+        </EmojiStage>
+
+        {started && q && !result && !paused && (
+          <TileBoard s={s} view={s} catLabel={`${CATS[q.cat]?.icon ?? '🧩'} ${CATS[q.cat]?.name ?? ''}`} hint={s.hintOn ? q.h : null} wrongPulse={wrongPulse} done={false}
+            onTile={tapTile} onSlot={tapSlot} onShuffle={() => act(shuffle)} onClear={() => act((st) => { clearSlots(st); })}
+            lifelines={{ hints: s.left.hints, reveals: s.left.reveals, removes: s.left.removes, canHint: s.left.hints > 0 && !s.hintOn && !!q.h,
+              onHint: () => act(takeHint), onLetter: () => act(takeLetter), onDecoys: () => act(takeDecoys), onGiveUp: () => act(giveUp) }} />
+        )}
+        {!started && <button onClick={begin} className="mt-3 px-8 py-4 rounded-2xl font-black text-black text-lg bg-gradient-to-r from-amber-300 to-pink-400 active:scale-95">{resumedRef.current ? '▶ CONTINUE' : '🤔 START'}</button>}
+        <p className="text-white/35 text-[10px] text-center hidden sm:block mt-2">⌨️ type letters · <b>Backspace</b> undo · <b>Space</b> shuffle · <b>Shift+H</b> hint · <b>Shift+L</b> letter · <b>Shift+D</b> decoys · <b>Esc</b> pause</p>
+      </div>
+
+      <AnimatePresence>
+        {result && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+            <motion.div initial={{ scale: 0.85, y: 30 }} animate={{ scale: 1, y: 0 }} transition={{ type: 'spring', damping: 16 }}
+              className="bg-gradient-to-b from-[#3a1a24] to-[#120a0c] border border-amber-400/30 p-6 rounded-3xl max-w-xs w-full text-center shadow-2xl">
+              {challenge ? (
+                <>
+                  <div className="text-5xl mb-2">{beat ? '🏆' : '⚔️'}</div>
+                  <h3 className="text-2xl font-black text-white mb-1">{beat ? `You beat ${challenge.by}!` : `${challenge.by} wins this time`}</h3>
+                  <p className="text-white/60 text-sm mb-3">You: {you.score.toLocaleString('en-IN')} · {challenge.by}: {challenge.score.toLocaleString('en-IN')}</p>
+                </>
+              ) : result.won ? (
+                <>
+                  <Trophy className="w-14 h-14 mx-auto text-yellow-400 mb-2" />
+                  <p className="text-sm font-bold text-white/50 uppercase tracking-widest">Level {level.toLocaleString('en-IN')}</p>
+                  <h3 className="text-3xl font-black text-white mb-1">Shabash! 🎉</h3>
+                  {level < MAX_LEVEL && <p className="text-green-400 text-sm font-bold mb-1">You're now on Level {(level + 1).toLocaleString('en-IN')}</p>}
+                  <motion.p initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.25, type: 'spring' }} className="text-3xl tracking-widest text-yellow-300 mb-1">{'★'.repeat(result.stars)}<span className="text-white/20">{'★'.repeat(3 - result.stars)}</span></motion.p>
+                  <p className="text-white/50 text-xs mb-2">★★★ = solve every puzzle with at most 1 lifeline</p>
+                </>
+              ) : (
+                <>
+                  <div className="text-5xl mb-2">🤔</div>
+                  <p className="text-sm font-bold text-white/50 uppercase tracking-widest">Level {level.toLocaleString('en-IN')}</p>
+                  <h3 className="text-2xl font-black text-red-400 mb-1">{cfg.goal === 'solve' ? 'Out of hearts' : cfg.goal === 'score' ? `${you.score.toLocaleString('en-IN')} of ${cfg.target.toLocaleString('en-IN')} points` : `${rival} scored more`}</h3>
+                  <p className="text-white/60 text-xs mb-3">Tip: say the emojis out loud — many are sound-alikes. The 💡 hint line costs a few points, not the puzzle.</p>
+                </>
+              )}
+              {!challenge && (
+                <div className="bg-black/30 rounded-2xl p-3 mb-4 border border-white/5 flex justify-around">
+                  <div><div className="text-[10px] text-white/50 uppercase">Score</div><div className="text-lg font-black text-white">{result.score.toLocaleString('en-IN')}</div></div>
+                  <div><div className="text-[10px] text-white/50 uppercase">Solved</div><div className="text-lg font-black text-emerald-300">{you.solved}/{Math.min(s.pi + 1, s.ps.length)}</div></div>
+                  {result.score > 0 && (
+                    <div><div className="text-[10px] text-white/50 uppercase">Coins</div><div className="text-lg font-black text-[#FFD54A]">
+                      {scoreSave.saveState === 'saved' ? `+${(scoreSave.coinsAwarded ?? 0).toLocaleString('en-IN')}` : scoreSave.saveState === 'failed' ? '—' : '…'}
+                    </div></div>
+                  )}
+                </div>
+              )}
+              {!challenge && scoreSave.saveState === 'failed' && (
+                <div className="text-red-400 text-[11px] bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2 mb-3">
+                  {scoreSave.saveMessage}
+                  {scoreSave.canRetry && <button onClick={() => scoreSave.retry(result.score)} className="ml-2 underline font-bold">Retry</button>}
+                </div>
+              )}
+              <div className="flex flex-col gap-2.5">
+                {!challenge && result.won && level < MAX_LEVEL && (
+                  <button onClick={onNext} className="w-full py-3.5 font-black text-black bg-gradient-to-r from-amber-300 to-pink-400 rounded-xl active:scale-95">PLAY LEVEL {(level + 1).toLocaleString('en-IN')} →</button>
+                )}
+                {!challenge && result.won && level >= MAX_LEVEL && <p className="text-lime-300 font-black text-sm">🎉 You've finished every level! 🎉</p>}
+                {result.won && (
+                  <button onClick={() => setInviteOpen(true)} className="w-full py-3 font-black text-white bg-gradient-to-r from-orange-500 to-pink-500 rounded-xl flex justify-center items-center gap-2 active:scale-95"><Swords className="w-4 h-4" /> CHALLENGE A FRIEND</button>
+                )}
+                {(!result.won || challenge) && (
+                  <button onClick={restart} className="w-full py-3.5 font-black text-white bg-gradient-to-r from-[#ea580c] to-[#db2777] rounded-xl flex justify-center items-center gap-2 active:scale-95"><RefreshCw className="w-4 h-4" /> TRY AGAIN</button>
+                )}
+                <div className="flex gap-2">
+                  {!challenge && result.won && <button onClick={restart} className="flex-1 py-2.5 font-bold bg-white/5 border border-white/10 text-white/70 rounded-xl text-xs">Replay</button>}
+                  <button onClick={onMap} className="flex-1 py-2.5 font-bold bg-white/5 border border-white/10 text-white/70 rounded-xl text-xs">{challenge ? 'My levels' : 'All levels'}</button>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <GameInviteModal isOpen={inviteOpen} onClose={() => setInviteOpen(false)} gameId="emoji_guess" gameLabel="Emoji Guess" gameEmoji="🤔"
+        link={challengeLink} message={`⚔️ Can you beat me on Emoji Guess Level ${level}? I scored ${you.score.toLocaleString('en-IN')} points!`} />
+    </div>
+  );
+}

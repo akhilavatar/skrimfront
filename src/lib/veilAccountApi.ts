@@ -1,0 +1,54 @@
+/**
+ * Veil account on the server (skrimchat-signaling src/veilAccountRegistry.ts):
+ * the Veil PIN, decoy PIN and Veil settings follow you to a new phone.
+ * The server only keeps salted hashes of the PINs and limits PIN checks.
+ */
+import { getSignalingHttpUrl } from './getSignalingUrl';
+import { useAuthStore } from '../store/authStore';
+
+function headers(): Record<string, string> {
+  const t = useAuthStore.getState().accessToken;
+  return { 'Content-Type': 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) };
+}
+
+async function call(method: string, path: string, body?: unknown): Promise<{ ok: boolean; status: number; data: any }> {
+  const res = await fetch(`${getSignalingHttpUrl()}${path}`, { method, headers: headers(), body: body === undefined ? undefined : JSON.stringify(body) });
+  let data: any = null;
+  try { data = await res.json(); } catch { /* empty */ }
+  return { ok: res.ok && data?.success !== false, status: res.status, data };
+}
+
+export interface VeilAccount { hasPin: boolean; hasDecoy: boolean; settings: Record<string, any> | null; settingsUpdatedAt: string | null }
+
+export async function getVeilAccount(): Promise<VeilAccount> {
+  const r = await call('GET', '/veil/account');
+  if (!r.ok) throw new Error(r.data?.error || `GET /veil/account failed: HTTP ${r.status}`);
+  return { hasPin: !!r.data.hasPin, hasDecoy: !!r.data.hasDecoy, settings: r.data.settings ?? null, settingsUpdatedAt: r.data.settingsUpdatedAt ?? null };
+}
+
+/** 'real' | 'decoy' | null, or 'limited' when there were too many tries. */
+export async function verifyVeilPinOnServer(pin: string): Promise<'real' | 'decoy' | null | 'limited'> {
+  const r = await call('POST', '/veil/pin/verify', { pin });
+  if (r.status === 429) return 'limited';
+  if (!r.ok) throw new Error(r.data?.error || `PIN check failed: HTTP ${r.status}`);
+  return r.data.match ?? null;
+}
+
+export async function saveVeilPinOnServer(pin: string, currentPin?: string): Promise<boolean> {
+  return (await call('PUT', '/veil/pin', { pin, ...(currentPin ? { currentPin } : {}) })).ok;
+}
+
+export async function saveVeilDecoyPinOnServer(pin: string | null, currentPin?: string): Promise<boolean> {
+  return (await call('PUT', '/veil/decoy-pin', { pin, ...(currentPin ? { currentPin } : {}) })).ok;
+}
+
+export async function saveVeilSettingsOnServer(settings: Record<string, any>): Promise<string | null> {
+  const r = await call('PUT', '/veil/settings', { settings });
+  return r.ok ? r.data.settingsUpdatedAt ?? null : null;
+}
+
+/** "Clear all Veil data" on the server: ends every Veil chat, cancels invites, deletes waiting messages and the saved PIN/settings. */
+export async function clearAllVeilDataOnServer(): Promise<void> {
+  const r = await call('DELETE', '/veil-invites/all');
+  if (!r.ok) throw new Error(r.data?.error || `Couldn't clear Veil data (HTTP ${r.status})`);
+}
