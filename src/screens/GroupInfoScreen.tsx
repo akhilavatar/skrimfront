@@ -34,6 +34,13 @@ function myDisplayName(): string {
   return u.displayName || u.name || (u.username ? `@${u.username}` : 'You');
 }
 
+
+/**
+ * CON-B99: muting a group member only changed this screen; the server has no
+ * per-member mute, so a "muted" member could keep sending. Hidden until real.
+ */
+const SHOW_MEMBER_MUTE = false;
+
 export default function GroupInfoScreen() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -619,7 +626,8 @@ export default function GroupInfoScreen() {
               <Shield size={14} className={m.role === "Admin" ? "fill-yellow-500/20" : ""} />
             </button>
 
-            {/* Mute/Unmute */}
+            {/* Mute/Unmute: hidden, see SHOW_MEMBER_MUTE */}
+            {SHOW_MEMBER_MUTE && (
             <button
               onClick={() => {
                 setShowConfirmAction({
@@ -636,6 +644,7 @@ export default function GroupInfoScreen() {
             >
               <Bell size={14} className={m.isMuted ? "fill-orange-500/10" : ""} />
             </button>
+            )}
 
             {/* Remove */}
             <button
@@ -1131,6 +1140,7 @@ export default function GroupInfoScreen() {
                       </button>
                     )}
                     
+                    {SHOW_MEMBER_MUTE && (
                     <button
                       onClick={() => {
                         setShowMemberActions(false);
@@ -1144,6 +1154,7 @@ export default function GroupInfoScreen() {
                       <Bell size={18} className={selectedMember.isMuted ? "text-green-400" : "text-orange-400"} />
                       {selectedMember.isMuted ? "Unmute in Group" : "Mute in Group"}
                     </button>
+                    )}
                     
                     <button
                       onClick={() => {

@@ -23,6 +23,7 @@
  */
 
 import { splitFeedAd } from "./feedAds";
+import { legacyFieldsFromDecorations, type SparkDecorations } from "./sparkDecorations";
 import { DEFAULT_AVATAR } from './defaultAvatar';
 import { getSignalingHttpUrl } from "./getSignalingUrl";
 import { useAuthStore } from "../store/authStore";
@@ -387,6 +388,8 @@ export interface SparkView {
   music?: { url: string; title: string; startMs?: number; durationS?: number } | null;
   /** A video Spark's real length in seconds. */
   mediaDurationS?: number | null;
+  /** SPK-B01: text on the photo, filter, trim, tags and stickers, as saved. */
+  decorations?: SparkDecorations | null;
 }
 
 export interface CreateSparkInput {
@@ -403,6 +406,7 @@ export interface CreateSparkInput {
   resharedFromContentId?: string;
   music?: { url: string; title: string; startMs?: number; durationS?: number };
   mediaDurationS?: number;
+  decorations?: SparkDecorations;
 }
 
 /** POST /sparks — always expires 24h from creation server-side. */
@@ -1113,6 +1117,7 @@ export function sparkViewToLegacyShape(view: SparkView, myUserId: string): any {
       : {}),
     resharedFromContentType: view.resharedFromContentType || undefined,
     resharedFromContentId: view.resharedFromContentId || undefined,
+    ...legacyFieldsFromDecorations(view.decorations),
   };
 }
 

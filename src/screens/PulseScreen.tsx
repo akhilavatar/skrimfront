@@ -1,5 +1,6 @@
 import { muteUser as muteUserReal, blockUser as blockUserReal } from '../lib/privacyApi';
 import { SponsoredCard } from '../components/ads/SponsoredCard';
+import { decorationsFromSpark } from '../lib/sparkDecorations';
 import { COLORS } from '../constants/colors';
 import { WelcomeCard } from '../components/WelcomeCard';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
@@ -5276,6 +5277,8 @@ export default function PulseScreen() {
                 ? { url: spark.music_url, title: spark.music_title || 'Music', startMs: Math.max(0, Math.round(spark.music_start_ms || 0)), ...(spark.music_duration_s ? { durationS: Math.max(1, Math.round(spark.music_duration_s)) } : {}) }
                 : undefined,
               mediaDurationS: spark.type === 'video' && spark.duration ? Number(spark.duration) : undefined,
+              // SPK-B01: text on the photo, filter, trim, tags and stickers.
+              decorations: decorationsFromSpark(spark),
             });
             spark.id = created.id;
             spark.serverSparkId = created.id;

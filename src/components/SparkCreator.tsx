@@ -391,6 +391,9 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
       duration: mode !== 'text' && selectedMedia?.type === 'video' ? (videoDuration > 0 ? Math.round(videoDuration * 10) / 10 : await readVideoDuration(selectedMedia.url)) : undefined,
       textOverlay: mode !== 'text' && selectedMedia?.type === 'image' && overlayText.trim() ? { text: overlayText, position: overlayPos, color: overlayColor, fontSize: 32 } : undefined,
       taggedUsers: mode !== 'text' && selectedMedia?.type === 'image' ? imageTaggedUsers : imageTaggedUsers.map(u => u.username),
+      // SPK-B01: saved with the Spark so viewers see the same filter and trim.
+      imageFilter: mode !== 'text' && selectedMedia?.type === 'image' ? { preset: activeFilter, brightness, contrast, saturation } : undefined,
+      trim: mode !== 'text' && selectedMedia?.type === 'video' && trimEnd > trimStart && (trimStart > 0 || (videoDuration > 0 && trimEnd < videoDuration - 0.5)) ? { startS: Math.round(trimStart * 10) / 10, endS: Math.round(trimEnd * 10) / 10 } : undefined,
       mood: mood || undefined,
       audience: audience,
       // Real server-side enforced visibility (pulseContentApi.ts's
