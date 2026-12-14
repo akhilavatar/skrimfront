@@ -30,6 +30,7 @@ import { useCurrentUser } from "./hooks/useCurrentUser";
 import { initCallEngine } from "./store/callStore";
 import { checkForNewDevices } from "./lib/e2e/deviceSessionWatcher";
 import { markThisDeviceSeen } from "./lib/e2e/deviceDirectory";
+import { SESSION_ENDED_EVENT } from "./lib/auth/serverSignOut";
 import { useUserStats } from "./hooks/useUserStats";
 import { BadgeCelebrationManager } from "./components/BadgeComponents";
 import { RouteErrorBoundary } from "./components/RouteErrorBoundary";
@@ -210,6 +211,17 @@ function AppContent() {
       markThisDeviceSeen();
     }
   }, [currentUser?.id]);
+
+  // Fix round 4 (TRM-B01): the server ended this login (signed out on
+  // another screen, or this device was removed from Devices & Sessions),
+  // so sign out here too.
+  React.useEffect(() => {
+    const onEnded = () => {
+      if (useAuthStore.getState().isAuthenticated) void useAuthStore.getState().signOut();
+    };
+    window.addEventListener(SESSION_ENDED_EVENT, onEnded);
+    return () => window.removeEventListener(SESSION_ENDED_EVENT, onEnded);
+  }, []);
 
   // Notifications completeness pass: real notifications (reactions/comments/
   // reposts/reshares/collab-accepts/world-join-approvals/new-followers/

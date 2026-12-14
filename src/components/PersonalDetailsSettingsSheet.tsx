@@ -58,7 +58,10 @@ export function PersonalDetailsSettingsSheet({ isOpen, onClose, onBack }: Props)
     // Your real saved details (server) + your real account email (Cognito).
     getMyProfile()
       .then(p => {
-        setUser({ ...p, isMinor: cached?.isMinor, dateOfBirth: cached?.dateOfBirth });
+        // Fix round 4 (JRN-B48): whether a date of birth is saved, and
+        // whether it makes this account a minor, come from the server, so
+        // they're right on every phone. The date itself is never sent back.
+        setUser({ ...p, isMinor: p.isMinor === true, hasDateOfBirth: p.hasDateOfBirth === true });
         setName(p.displayName || '');
         setUsername((p.username || '').replace(/^@/, ''));
         const loc = (p.location || '') as string;
@@ -77,6 +80,8 @@ export function PersonalDetailsSettingsSheet({ isOpen, onClose, onBack }: Props)
 
   const dobBounds = useMemo(() => dobInputBounds(), []);
   const existingIsMinor = user?.isMinor === true;
+  // A saved date of birth can't be changed here (only support can fix it).
+  const dobLocked = user?.hasDateOfBirth === true;
 
   const usernameCheckSeq = React.useRef(0);
   const handleUsernameChange = async (val: string) => {
@@ -163,7 +168,7 @@ export function PersonalDetailsSettingsSheet({ isOpen, onClose, onBack }: Props)
 
     // Date of birth is private and never sent back to the phone, so it's
     // only saved when you pick one here.
-    const dobChanged = !!dob && dob !== (user.dateOfBirth || '');
+    const dobChanged = !dobLocked && !!dob;
     if (dobChanged) {
       const dobCheck = validateDOB(dob);
       if (!dobCheck.valid) { setError(dobCheck.error || 'Please enter a valid date of birth'); return; }
@@ -191,7 +196,7 @@ export function PersonalDetailsSettingsSheet({ isOpen, onClose, onBack }: Props)
           ...(dobChanged ? { dateOfBirth: dob } : {}),
         }));
       } catch {}
-      setUser((u: any) => ({ ...u, ...profile, ...(dobChanged ? { dateOfBirth: dob } : {}) }));
+      setUser((u: any) => ({ ...u, ...profile, ...(dobChanged ? { hasDateOfBirth: true } : {}) }));
       if (dobChanged) resetAdult(); // Truth or Dare re-asks whether to offer the Couples (18+) pack
       window.dispatchEvent(new Event(PROFILE_CHANGED_EVENT));
       window.dispatchEvent(new Event('skrimchat_user_updated'));
@@ -337,19 +342,29 @@ export function PersonalDetailsSettingsSheet({ isOpen, onClose, onBack }: Props)
                 <label className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
                   <Calendar className="w-3.5 h-3.5" /> Date of Birth
                 </label>
-                <DatePicker
-                  label="Date of birth"
-                  variant="birthday"
-                  placeholder="Select your birthday"
-                  value={dob}
-                  onChange={v => setDob(v)}
-                  min={dobBounds.min}
-                  max={dobBounds.max}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-neon-purple transition-colors"
-                />
+                {dobLocked ? (
+                  <div className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-gray-400">
+                    Saved
+                  </div>
+                ) : (
+                  <DatePicker
+                    label="Date of birth"
+                    variant="birthday"
+                    placeholder="Select your birthday"
+                    value={dob}
+                    onChange={v => setDob(v)}
+                    min={dobBounds.min}
+                    max={dobBounds.max}
+                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-neon-purple transition-colors"
+                  />
+                )}
                 <div className="flex items-center gap-1.5 mt-1.5 text-xs text-gray-500">
                   <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>Private — never shown on your profile. Leave empty to keep the one already saved.</span>
+                  <span>
+                    {dobLocked
+                      ? "Private, never shown on your profile. Once saved it can't be changed here; contact support if it's wrong."
+                      : "Private, never shown on your profile. You can set it once."}
+                  </span>
                 </div>
                 {existingIsMinor && (
                   <p className="text-xs text-amber-400/90 mt-1.5">This account is registered as a minor (under 18) — some features may be limited.</p>

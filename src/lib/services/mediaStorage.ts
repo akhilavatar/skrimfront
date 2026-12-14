@@ -3,7 +3,31 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { getDeviceAccountOwner, LEGACY_MEDIA_OWNER_KEY } from '../accountLocalData';
+
 const DB_NAME = 'skrimchat_media_db';
+
+/**
+ * Fix round 4 (PUL-B06): posts, vibes and sparks kept on this device are
+ * stamped with the account that made them, and each account only sees its
+ * own. Copies saved before this fix belong to the first account that used
+ * the app after it (see accountLocalData.ts).
+ */
+function withOwner(record: any): any {
+  const owner = getDeviceAccountOwner();
+  if (!owner || !record || typeof record !== 'object' || record.ownerId) return record;
+  return { ...record, ownerId: owner };
+}
+
+function onlyMine(records: any[]): any[] {
+  const owner = getDeviceAccountOwner();
+  if (!owner) return records;
+  let legacyOwner: string | null = null;
+  try {
+    legacyOwner = localStorage.getItem(LEGACY_MEDIA_OWNER_KEY);
+  } catch {}
+  return records.filter((r) => (r?.ownerId ?? legacyOwner) === owner);
+}
 const DB_VERSION = 1;
 
 let useMemoryFallback = false;
@@ -100,6 +124,7 @@ function getDB(): Promise<IDBDatabase> {
 }
 
 export async function saveRecord(store: 'vibes' | 'pulses' | 'sparks', record: any): Promise<void> {
+  record = withOwner(record);
   if (useMemoryFallback) {
     saveFallbackRecord(store, record);
     return;
@@ -159,7 +184,7 @@ export function sortPostsLatestFirst<T extends { createdAt?: number; time?: stri
 
 export async function getAllRecords(store: 'vibes' | 'pulses' | 'sparks'): Promise<any[]> {
   if (useMemoryFallback) {
-    return sortPostsLatestFirst(getFallbackRecords(store));
+    return sortPostsLatestFirst(onlyMine(getFallbackRecords(store)));
   }
   try {
     const db = await getDB();
@@ -175,11 +200,11 @@ export async function getAllRecords(store: 'vibes' | 'pulses' | 'sparks'): Promi
         resolve(getFallbackRecords(store));
       };
     });
-    return sortPostsLatestFirst(records);
+    return sortPostsLatestFirst(onlyMine(records));
   } catch (error) {
     console.error(`IndexedDB getAllRecords got exception for store ${store}`, error);
     useMemoryFallback = true;
-    return sortPostsLatestFirst(getFallbackRecords(store));
+    return sortPostsLatestFirst(onlyMine(getFallbackRecords(store)));
   }
 }
 

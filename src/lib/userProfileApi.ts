@@ -93,6 +93,10 @@ export interface UserProfile {
   bannerTheme?: string | null;
   /** Short "away" status shown on the profile (null = none). */
   statusMessage?: string | null;
+  /** Only on `getMyProfile`: whether a date of birth is saved (the date itself is never returned). */
+  hasDateOfBirth?: boolean;
+  /** Only on `getMyProfile`: true when the saved date of birth is under 18. */
+  isMinor?: boolean;
   /**
    * Only set by `getProfileByUsername` (never `getMyProfile`/`updateMyProfile`,
    * which always describe the caller's own profile). True when the target is

@@ -11,6 +11,7 @@
 //   callEngine.call(targetUserId, 'video')
 //   callEngine.accept() / callEngine.decline() / callEngine.hangup()
 //   callEngine.setMuted(true) / callEngine.setCameraOff(true)
+import { SESSION_ENDED_EVENT } from "../../auth/serverSignOut";
 import { CallManager } from "./webrtc";
 import { GroupCallManager } from "./groupCall";
 import { SfuCallManager, SFU_UNSUPPORTED_MESSAGE, type SfuParticipantCredential } from "./sfuCall";
@@ -19,6 +20,9 @@ import { detectInsertableStreamsCapability } from "../mediaEncryption";
 import { getSignalingUrl } from "../../getSignalingUrl";
 import { useAuthStore } from "../../../store/authStore";
 import { worldVoiceRoomId } from "../../worldVoice/worldVoiceRoomId";
+
+/** The server closes a socket with this code when its login has ended. */
+const SESSION_ENDED_CLOSE_CODE = 4001;
 
 export type CallEngineEvent =
   | "localStream"
@@ -239,8 +243,19 @@ class CallEngine {
       }
     };
 
-    ws.onclose = () => {
+    ws.onclose = (event?: CloseEvent) => {
       this.emit("disconnectedFromSignaling", undefined);
+      // Fix round 4 (TRM-B01): 4001 means the server ended this login (signed
+      // out elsewhere, or this device was removed). Reconnecting would only
+      // be refused, so stop and let the app sign out.
+      if (event?.code === SESSION_ENDED_CLOSE_CODE) {
+        if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = null;
+        try {
+          window.dispatchEvent(new CustomEvent(SESSION_ENDED_EVENT));
+        } catch {}
+        return;
+      }
       // Best-effort auto-reconnect so incoming calls keep working.
       if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
       this.reconnectTimer = setTimeout(() => {
