@@ -3,10 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, ChevronRight } from 'lucide-react';
 import { MONETIZATION_OPTIONS } from '../lib/mock/monetizationMockData';
-import { useCreatorEarnings } from '../lib/creatorApi';
+import { useCreatorEarningsState } from '../lib/creatorApi';
 import { useCountUp } from '../hooks/useCountUp';
 import { useWorlds } from '../hooks/useWorldMembership';
-import { apiClient } from '../lib/apiClient';
 import * as worldsApi from '../lib/worldsApi';
 
 export default function MonetizationHubScreen() {
@@ -16,7 +15,6 @@ export default function MonetizationHubScreen() {
   const paidWorldIdsKey = paidWorlds.map((w) => w.id).join(',');
   const [worldPicker, setWorldPicker] = useState(false);
   const [worldsToast, setWorldsToast] = useState(false);
-  const [isProgramsOffline, setIsProgramsOffline] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Phase 17b (Monetization Pass A) — the "Paid Communities" row previously
@@ -74,24 +72,14 @@ export default function MonetizationHubScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paidWorldIdsKey]);
 
-  useEffect(() => {
-    let active = true;
-    const checkPrograms = async () => {
-      try {
-        await apiClient.get('/monetization/platform-programs');
-        if (active) setIsProgramsOffline(false);
-      } catch (err) {
-        console.warn("Platform programs API is offline:", err);
-        if (active) setIsProgramsOffline(true);
-      }
-    };
-    checkPrograms();
-    return () => { active = false; };
-  }, []);
 
-  const realEarnings = useCreatorEarnings();
+  const { earnings: realEarnings, loading: earningsLoading, error: earningsError, retry: retryEarnings } = useCreatorEarningsState();
   const counter = useCountUp(realEarnings?.totalThisMonth ?? 0, 900);
-  const activeCount = MONETIZATION_OPTIONS.filter((o) => o.active).length;
+  // CRT-B03 + DECISIONS.md #6: Creator Tips, Premium, Subscriptions and
+  // Tickets are hidden until they have a real payment system, and no row
+  // shows made-up "Active · ₹… earned" figures. Only Paid Communities,
+  // which is real, is listed.
+  const waysToEarn = MONETIZATION_OPTIONS.filter((o) => o.id === 'paid_communities');
 
   const handlePaidCommunities = () => {
     if (managedPaidWorlds.length === 0) {
@@ -108,35 +96,7 @@ export default function MonetizationHubScreen() {
   };
 
   const handleOptionTap = (id: string) => {
-    switch (id) {
-      case 'tips':
-        navigate('/monetization/tips');
-        break;
-      case 'premium':
-        navigate('/monetization/premium');
-        break;
-      case 'subscriptions':
-        navigate('/monetization/subscriptions');
-        break;
-      case 'tickets':
-        navigate('/monetization/tickets');
-        break;
-      case 'paid_communities':
-        handlePaidCommunities();
-        break;
-      case 'ad_revenue':
-        if (isProgramsOffline) {
-          setToastMessage("Real-time Ad Revenue validation is currently offline. Ad Revenue share is coming soon!");
-          setTimeout(() => setToastMessage(null), 3000);
-        }
-        break;
-      case 'creator_fund':
-        if (isProgramsOffline) {
-          setToastMessage("Real-time Creator Fund validation is currently offline. Creator Fund is coming soon!");
-          setTimeout(() => setToastMessage(null), 3000);
-        }
-        break;
-    }
+    if (id === 'paid_communities') handlePaidCommunities();
   };
 
   return (
@@ -168,8 +128,14 @@ export default function MonetizationHubScreen() {
         <div className="bg-gradient-to-br from-skrim-surface-2 to-[#111] rounded-2xl border border-premium-gold/20 p-5">
           <p className="text-[11px] text-gray-500 mb-1">Your earnings this period</p>
           <h2 className="text-3xl font-black bg-gradient-to-r from-premium-gold to-premium-gold-light bg-clip-text text-transparent mb-2">
-            ₹{counter.toLocaleString()}
+            {earningsLoading && !realEarnings ? '…' : earningsError && !realEarnings ? '—' : `₹${counter.toLocaleString()}`}
           </h2>
+          {earningsError && !realEarnings && (
+            <p className="text-[11px] text-red-400 mb-2">
+              Couldn't load your earnings.{' '}
+              <button onClick={retryEarnings} className="font-bold underline">Try again</button>
+            </p>
+          )}
           <div className="flex items-center justify-between">
             {realEarnings?.trendPercent != null ? (
               <span className={`text-[11px] font-bold ${realEarnings.trendPercent >= 0 ? 'text-green-400' : 'text-red-400'}`}>{realEarnings.trendPercent >= 0 ? '▲' : '▼'} {Math.abs(realEarnings.trendPercent)}%</span>
@@ -184,7 +150,7 @@ export default function MonetizationHubScreen() {
         <div>
           <h3 className="text-xs font-bold uppercase text-gray-400 mb-3">Ways to Earn</h3>
           <div className="flex flex-col gap-3">
-            {MONETIZATION_OPTIONS.map((opt, i) => (
+            {waysToEarn.map((opt, i) => (
               <motion.button
                 key={opt.id}
                 initial={{ opacity: 0, y: 12 }}
@@ -229,63 +195,6 @@ export default function MonetizationHubScreen() {
           </div>
         </div>
 
-        {/* Platform Programs */}
-        <div>
-          <h3 className="text-xs font-bold uppercase text-gray-400 mb-3">Platform Programs</h3>
-          <div className="flex flex-col gap-3">
-            <motion.button
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.4 }}
-              onClick={() => handleOptionTap('ad_revenue')}
-              className="w-full text-left rounded-2xl border p-4 flex items-center gap-3 bg-skrim-surface border-white/5 opacity-85"
-            >
-              <span className="text-2xl opacity-50">📢</span>
-              <div className="flex-1 min-w-0">
-                <p className="font-bold text-white text-sm">Ad Revenue Share</p>
-                <p className="text-[11px] text-gray-500 leading-snug">Earn a share of revenue from overlay and banner ads served on your popular reels.</p>
-                <p className="text-[11px] font-bold mt-1.5 flex items-center gap-1 text-gray-500">
-                  {isProgramsOffline ? "○ Offline - Coming Soon" : "○ Not set up"}
-                </p>
-              </div>
-              <span className="shrink-0 text-[11px] font-bold px-3 py-1.5 rounded-lg border border-white/15 text-white">
-                Set Up →
-              </span>
-            </motion.button>
-
-            <motion.button
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.48 }}
-              onClick={() => handleOptionTap('creator_fund')}
-              className="w-full text-left rounded-2xl border p-4 flex items-center gap-3 bg-skrim-surface border-white/5 opacity-85"
-            >
-              <span className="text-2xl opacity-50">💎</span>
-              <div className="flex-1 min-w-0">
-                <p className="font-bold text-white text-sm">Creator Fund</p>
-                <p className="text-[11px] text-gray-500 leading-snug">Get rewarded directly from our platform pool for high engagement and viral posts.</p>
-                <p className="text-[11px] font-bold mt-1.5 flex items-center gap-1 text-gray-500">
-                  {isProgramsOffline ? "○ Offline - Coming Soon" : "○ Not set up"}
-                </p>
-              </div>
-              <span className="shrink-0 text-[11px] font-bold px-3 py-1.5 rounded-lg border border-white/15 text-white">
-                Set Up →
-              </span>
-            </motion.button>
-          </div>
-        </div>
-
-        {/* Help card */}
-        {activeCount < 3 && (
-          <div className="bg-skrim-surface border-l-2 border-neon-purple rounded-xl p-4">
-            <p className="text-[13px] text-gray-300 leading-snug mb-3">
-              💡 New to monetization? Most creators start with Creator Tips — it takes 30 seconds to turn on.
-            </p>
-            <button onClick={() => navigate('/monetization/tips')} className="text-[12px] font-bold text-neon-purple">
-              Turn on Tips →
-            </button>
-          </div>
-        )}
           </>
         )}
       </div>

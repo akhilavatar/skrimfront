@@ -455,10 +455,10 @@ export interface MonetizationOption {
 }
 
 export const MONETIZATION_OPTIONS: MonetizationOption[] = [
-  { id: "tips", icon: "⭐", title: "Creator Tips", description: "Let fans send you direct tips on your posts and reels.", active: true, earned: 2210 },
-  { id: "premium", icon: "🔒", title: "Premium Content", description: "Lock exclusive posts and reels behind a one-time unlock fee.", active: true, earned: 1105 },
+  { id: "tips", icon: "⭐", title: "Creator Tips", description: "Let fans send you direct tips on your posts and reels.", active: false, earned: 0 },
+  { id: "premium", icon: "🔒", title: "Premium Content", description: "Lock exclusive posts and reels behind a one-time unlock fee.", active: false, earned: 0 },
   { id: "subscriptions", icon: "📅", title: "Subscriptions", description: "Monthly recurring access to your exclusive content feed.", active: false, earned: 0 },
-  { id: "paid_communities", icon: "💎", title: "Paid Communities", description: "Charge members to join your World. Already covered in Worlds.", active: true, earned: 5158, deepLink: "worlds" },
+  { id: "paid_communities", icon: "💎", title: "Paid Communities", description: "Charge members to join your World. Already covered in Worlds.", active: false, earned: 0, deepLink: "worlds" },
   { id: "tickets", icon: "🎟️", title: "Live Event Tickets", description: "Sell access to special ticketed live streams.", active: false, earned: 0 },
 ];
 

@@ -303,7 +303,7 @@ export default function PromoteScreen() {
   if (eligibilityCheckError) {
     return (
       <div className="w-full h-full flex flex-col bg-black text-white overflow-hidden">
-        <header className="px-4 pt-6 pb-4 sticky top-0 bg-skrim-surface-6/95 backdrop-blur-md z-40 border-b border-white/5">
+        <header className="shrink-0 px-4 pt-6 pb-4 sticky top-0 bg-skrim-surface-6/95 backdrop-blur-md z-40 border-b border-white/5">
           <div className="flex items-center justify-between">
             <button onClick={() => navigate('/identity')} className="w-9 h-9 flex items-center justify-center rounded-full bg-white/5 text-white/60">
               <X className="w-5 h-5" />
@@ -399,7 +399,7 @@ export default function PromoteScreen() {
         )}
       </header>
 
-      <div className="flex-1 overflow-y-auto no-scrollbar pb-28">
+      <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-36">
         {view === 'home' && (
           <PromoteHome
             onCreateAd={() => { setDraft(AD_DRAFT_DEFAULTS); setStep(0); setView('create'); }}
@@ -454,7 +454,7 @@ export default function PromoteScreen() {
       </div>
 
       {view === 'create' && (
-        <div className="absolute bottom-0 inset-x-0 p-4 bg-skrim-surface-6/95 backdrop-blur-md border-t border-white/5 pb-safe-bottom">
+        <div className="absolute bottom-0 inset-x-0 z-[60] p-4 bg-skrim-surface-6/95 backdrop-blur-md border-t border-white/5 pb-safe-bottom">
           {createCampaignError && (
             <p className="text-red-400 text-[11px] font-semibold text-center mb-2">{createCampaignError}</p>
           )}

@@ -36,10 +36,30 @@ export interface CreatorEarnings {
 }
 export const getCreatorEarnings = () => call<CreatorEarnings>('/creator/earnings/monthly');
 
-export function useCreatorEarnings(): CreatorEarnings | null {
+/**
+ * CRT-B03: also says whether it's still loading or failed, so a screen can
+ * show "Loading…" or "Couldn't load" instead of a made-up ₹0.
+ */
+export function useCreatorEarningsState(): { earnings: CreatorEarnings | null; loading: boolean; error: string | null; retry: () => void } {
   const [e, setE] = useState<CreatorEarnings | null>(null);
-  useEffect(() => { let a = true; getCreatorEarnings().then(x => a && setE(x)).catch(() => {}); return () => { a = false; }; }, []);
-  return e;
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [nonce, setNonce] = useState(0);
+  useEffect(() => {
+    let a = true;
+    setLoading(true);
+    setError(null);
+    getCreatorEarnings()
+      .then((x) => { if (a) setE(x); })
+      .catch((err: any) => { if (a) setError(err?.message || "Couldn't load your earnings."); })
+      .finally(() => { if (a) setLoading(false); });
+    return () => { a = false; };
+  }, [nonce]);
+  return { earnings: e, loading, error, retry: () => setNonce((n) => n + 1) };
+}
+
+export function useCreatorEarnings(): CreatorEarnings | null {
+  return useCreatorEarningsState().earnings;
 }
 
 /** Your real posts, in the shape the Promote flow uses. */
