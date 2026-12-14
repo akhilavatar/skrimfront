@@ -37,6 +37,7 @@ const DEVICE_KEYS = new Set([
   "skrimchat_vibe_language",
   "skrimchat_accepted_terms_v1",
   "skrimchat_terms_accepted",
+  "skrimchat_terms_country",
   "skrimchat_accessibility",
   "skrimchat_data_mode",
   "skrimchat_locked_chat_ids",
