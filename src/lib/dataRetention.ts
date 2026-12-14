@@ -41,10 +41,15 @@ export const RETENTION_CATEGORIES: { id: RetentionCategory; label: string; descr
 
 // Only these eight values are ever valid — 6 months and 1 year are resolved
 // with real calendar math rather than a flat 182/365-day approximation.
-export const RETENTION_DURATIONS = [1, 7, 14, 28, 56, 84, 182, 365] as const;
+// 0 means "keep forever" and is the default (fix round 1, SET-B19: the
+// owner decided on Dec 11 that nothing is deleted until the user picks a
+// shorter time).
+export const KEEP_FOREVER = 0;
+export const RETENTION_DURATIONS = [KEEP_FOREVER, 1, 7, 14, 28, 56, 84, 182, 365] as const;
 export type RetentionDurationDays = typeof RETENTION_DURATIONS[number];
 
 export const RETENTION_DURATION_LABELS: Record<RetentionDurationDays, string> = {
+  0: 'Keep forever',
   1: '1 day',
   7: '7 days',
   14: '14 days',
@@ -58,13 +63,13 @@ export const RETENTION_DURATION_LABELS: Record<RetentionDurationDays, string> = 
 export type RetentionSettings = Record<RetentionCategory, RetentionDurationDays>;
 
 export const DEFAULT_RETENTION_SETTINGS: RetentionSettings = {
-  pulse: 365,
-  vibe: 365,
-  saved: 365,
-  reshare: 365,
-  tags: 365,
-  connectMessages: 365,
-  gameCoins: 365,
+  pulse: KEEP_FOREVER,
+  vibe: KEEP_FOREVER,
+  saved: KEEP_FOREVER,
+  reshare: KEEP_FOREVER,
+  tags: KEEP_FOREVER,
+  connectMessages: KEEP_FOREVER,
+  gameCoins: KEEP_FOREVER,
 };
 
 export const RETENTION_SETTINGS_KEY = 'skrimchat_retention_settings';
@@ -80,6 +85,7 @@ export const RETENTION_LAST_SWEEP_KEY = 'skrimchat_retention_last_sweep';
  * Jul 31 (or Jul 30/29 rollover), not exactly 4,368 hours later.
  */
 export function isExpired(createdAt: number | undefined | null, durationDays: RetentionDurationDays, now: number = Date.now()): boolean {
+  if (durationDays === KEEP_FOREVER) return false;
   if (!createdAt || !Number.isFinite(createdAt)) return false;
   if (createdAt > now) return false; // clock skew / bad data guard
 

@@ -70,17 +70,18 @@ export const DATA_RETENTION_CONTENT_TYPES = [
 ] as const;
 export type DataRetentionContentType = (typeof DATA_RETENTION_CONTENT_TYPES)[number];
 
-export const RETENTION_DURATION_DAYS = [1, 7, 14, 28, 56, 84, 182, 365] as const;
+/** 0 means "keep forever", the server default for a category never set (fix round 1, SET-B19). */
+export const RETENTION_DURATION_DAYS = [0, 1, 7, 14, 28, 56, 84, 182, 365] as const;
 export type RetentionDurationDays = (typeof RETENTION_DURATION_DAYS)[number];
 
 export interface DataRetentionSettingView {
   contentType: DataRetentionContentType;
   retentionDays: RetentionDurationDays;
-  /** True when this reflects the server default (365, no row set explicitly yet), false once the caller has picked a value for this category. */
+  /** True when this reflects the server default (0, keep forever, no row set explicitly yet), false once the caller has picked a value for this category. */
   isDefault: boolean;
 }
 
-/** GET /data-retention-settings — always all 7 categories, defaulted to 365 for any not yet explicitly set. */
+/** GET /data-retention-settings — always all 7 categories, defaulted to keep forever (0) for any not yet explicitly set. */
 export async function getDataRetentionSettings(): Promise<DataRetentionSettingView[]> {
   const baseUrl = requireBaseUrl();
   const res = await fetch(`${baseUrl}/data-retention-settings`, {
