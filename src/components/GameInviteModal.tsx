@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Copy, Check, Send, Users, Sparkles, Link, CheckCircle2 } from 'lucide-react';
+import { X, Copy, Check, Send, Users, Link, CheckCircle2 } from 'lucide-react';
 import { getFollowing, getFollowers } from '../lib/userProfileApi';
 import { resolveMyUserId } from '../lib/mock/skrimAlgorithm';
 import { sendChatMessageHeadless } from '../lib/e2e/chatSend';
@@ -26,6 +26,8 @@ interface GameInviteModalProps {
 export function GameInviteModal({ isOpen, onClose, gameId, gameLabel, gameEmoji, link, message }: GameInviteModalProps) {
   const [copied, setCopied] = useState(false);
   const [invitedChats, setInvitedChats] = useState<Record<string, boolean>>({});
+  // Invites on their way out (the button used to say "Sent" before anything was sent).
+  const [sendingChats, setSendingChats] = useState<Record<string, boolean>>({});
   const [showSignal, setShowSignal] = useState<string | null>(null);
   const [inviteLink, setInviteLink] = useState('');
   const [loadingChats, setLoadingChats] = useState(false);
@@ -73,14 +75,15 @@ export function GameInviteModal({ isOpen, onClose, gameId, gameLabel, gameEmoji,
   // the friend never got it — and then faked "accepted your invite" after
   // 3 seconds.)
   const handleInviteChat = async (chat: InvitePerson) => {
-    if (invitedChats[chat.id]) return;
-    setInvitedChats(prev => ({ ...prev, [chat.id]: true }));
+    if (invitedChats[chat.id] || sendingChats[chat.id]) return;
+    setSendingChats(prev => ({ ...prev, [chat.id]: true }));
     const text = `${message || `🎮 Come play ${gameLabel} ${gameEmoji} with me!`} ${inviteLink}`;
-    const ok = await sendChatMessageHeadless(resolveMyUserId(), chat.id, 'live-chat-message', text, { id: `gameinvite_${gameId}_${Date.now()}` });
+    const ok = await sendChatMessageHeadless(resolveMyUserId(), chat.id, 'live-chat-message', text, { id: `gameinvite_${gameId}_${Date.now()}` }).catch(() => false);
+    setSendingChats(prev => ({ ...prev, [chat.id]: false }));
     if (!ok) {
-      setInvitedChats(prev => ({ ...prev, [chat.id]: false }));
-      setShowSignal(`⚠️ Couldn't send the invite to ${chat.name} — try again`);
+      setShowSignal(`⚠️ Couldn't send the invite to ${chat.name}. Try again.`);
     } else {
+      setInvitedChats(prev => ({ ...prev, [chat.id]: true }));
       setShowSignal(`Invite sent to ${chat.name} ✓`);
     }
     setTimeout(() => setShowSignal(null), 3500);
@@ -227,7 +230,7 @@ export function GameInviteModal({ isOpen, onClose, gameId, gameLabel, gameEmoji,
 
                       <button
                         onClick={() => handleInviteChat(chat)}
-                        disabled={invitedChats[chat.id]}
+                        disabled={invitedChats[chat.id] || sendingChats[chat.id]}
                         className={`px-3 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1.5 transition-all ${
                           invitedChats[chat.id]
                             ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 cursor-default'
@@ -238,6 +241,8 @@ export function GameInviteModal({ isOpen, onClose, gameId, gameLabel, gameEmoji,
                           <>
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Sent ✓
                           </>
+                        ) : sendingChats[chat.id] ? (
+                          <>Sending…</>
                         ) : (
                           <>
                             <Send className="w-3.5 h-3.5" /> Invite
@@ -251,10 +256,9 @@ export function GameInviteModal({ isOpen, onClose, gameId, gameLabel, gameEmoji,
             </div>
           </div>
 
-          <div className="p-4 bg-black/20 border-t border-white/5 text-center flex items-center justify-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-neon-blue animate-pulse" />
-            <span className="text-[10px] text-white/50 font-bold uppercase tracking-wider">
-              Simulation mode: Invites will notify when accepted!
+          <div className="p-4 bg-black/20 border-t border-white/5 text-center">
+            <span className="text-[10px] text-white/50 font-semibold">
+              Your invite goes to their chat with you, with the game link.
             </span>
           </div>
         </motion.div>

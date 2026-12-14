@@ -1011,6 +1011,7 @@ export default function OtherUserProfileScreen() {
         onClose={() => setShowReportSheet(false)}
         reportedUserId={user.id}
         displayName={user.displayName || user.username || ''}
+        mode="profile"
       />
 
       <QRScannerSheet

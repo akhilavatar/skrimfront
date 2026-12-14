@@ -117,6 +117,9 @@ export async function sendEncryptedEnvelopeToPeer(
         await ensureDeviceRegistered();
         const sessionId = await initiateSession(target.userId, target.deviceId || undefined);
         const envelope = await encryptMessage(sessionId, plaintext);
+        // The connection can drop while the message is being encrypted;
+        // sending then would fail silently, so count it as not sent.
+        if (activeSocket.readyState !== WebSocket.OPEN) throw new Error('Connection closed before the message could be sent');
         activeSocket.send(JSON.stringify({
           type: wsType,
           envelope,
@@ -205,6 +208,9 @@ export async function sendChatMessageHeadless(
         }
       };
       ws.addEventListener('message', onMessage);
+      // If the server closes the connection while joining (e.g. the join
+      // was refused), stop waiting; the send below then reports failure.
+      ws.addEventListener('close', () => { clearTimeout(joinTimeout); resolve(); }, { once: true });
       // Same P1.1e invite-boundary fix ChatThreadScreen.tsx's own join
       // message needed (see that file's connect effect for the full
       // finding) — a `chat_<a>_<b>` pair room is an ad hoc call room

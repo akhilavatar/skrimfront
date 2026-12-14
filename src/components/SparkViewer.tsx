@@ -55,9 +55,8 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import { SKRIM_REACTIONS, mockUsers } from "../lib/mock/mockData";
+import { SKRIM_REACTIONS } from "../lib/mock/mockData";
 import { useSignalStore } from "../store/signalStore";
-import { MOCK_CHATS } from "../lib/mock/mockChatDirectory";
 import { QRCodeSVG } from "qrcode.react";
 import { generateVideoThumbnail } from "../lib/services/thumbnailService";
 import {
@@ -468,51 +467,6 @@ export function SparkViewer({
   }, []);
 
 
-  // Build contact list from same sources as ConnectScreen:
-  // mockChats (first 5 users) + any existing custom_chats + remaining mockUsers
-  const [connectContacts, setConnectContacts] = useState<any[]>([]);
-
-  useEffect(() => {
-    const buildContacts = () => {
-      // 1. Users from MOCK_CHATS (shown in Connect screen by default)
-      const mockChatUsernames = MOCK_CHATS
-        .filter((c: any) => !c.isGroup)
-        .map((c: any) => c.name); // MOCK_CHATS uses name not username
-
-      // 2. Users from existing custom_chats (already chatted with)
-      const storedChatsStr = localStorage.getItem('skrimchat_custom_chats');
-      let customChats: any = {};
-      try {
-        customChats = storedChatsStr ? JSON.parse(storedChatsStr) : {};
-      } catch (e) {
-        console.error("Failed to parse custom chats:", e);
-      }
-      const customUsernames = Object.keys(customChats || {});
-
-      // 3. All mockUsers that match Connect screen names or custom chats
-      const inConnectUsers = mockUsers.filter(u =>
-        mockChatUsernames.some((name: string) =>
-          name.toLowerCase().includes(u.displayName?.toLowerCase()) ||
-          u.displayName?.toLowerCase().includes(name.toLowerCase())
-        ) ||
-        customUsernames.includes(u.username?.replace('@', '') || '')
-      );
-
-      // 4. Remaining mockUsers (show after, labelled "Other People")
-      const otherUsers = mockUsers.filter(u =>
-        !inConnectUsers.find((c: any) => c.id === u.id)
-      );
-
-      const allContacts = [...inConnectUsers, ...otherUsers]
-        .filter(u => u.id !== currentUser?.id);
-
-      setConnectContacts(allContacts);
-    };
-
-    buildContacts();
-    window.addEventListener('skrimchat_custom_chats_updated', buildContacts);
-    return () => window.removeEventListener('skrimchat_custom_chats_updated', buildContacts);
-  }, [currentUser?.id]);
   const [highlights, setHighlights] = useState<any[]>([]);
   const [newHighlightName, setNewHighlightName] = useState("");
   const [newHighlightEmoji, setNewHighlightEmoji] = useState("✨");
@@ -1436,69 +1390,6 @@ export function SparkViewer({
     navigator.clipboard?.writeText(sparkUrl).catch(() => {});
     showToast(`Link copied for ${platform}!`);
     setActiveSheet(null);
-  };
-
-  const handleConnectSend = () => {
-    if (selectedContacts.length === 0) return;
-
-    const storedChatsStr = localStorage.getItem('skrimchat_custom_chats');
-    let customChats: any = {};
-    try {
-      customChats = storedChatsStr ? JSON.parse(storedChatsStr) : {};
-    } catch (e) {
-      console.error("Failed to parse custom chats in handleConnectSend:", e);
-    }
-
-    selectedContacts.forEach(id => {
-      const user = connectContacts.find((u: any) => u.id === id);
-      if (user && user.username) {
-        const username = user.username.replace('@', '');
-        if (!customChats[username]) customChats[username] = [];
-
-        customChats[username].push({
-          id: Date.now().toString() + Math.random(),
-          type: 'spark_share',
-          sparkId: spark.id,
-          sparkThumbnail: spark.image || spark.thumbnail || group.user?.avatar,
-          sparkCaption: spark.caption || spark.text || '',
-          sparkUser: {
-            user: group.user?.displayName || group.user?.user || group.user?.username || 'Unknown',
-            handle: group.user?.handle || group.user?.username || '',
-            avatar: group.user?.avatar || group.user?.avatarUrl || '',
-          },
-          sparkMood: spark.mood,
-          isRepost: false,
-          sender: "me",
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          status: 'sent',
-          timestamp: Date.now()
-        });
-      }
-    });
-
-    localStorage.setItem('skrimchat_custom_chats', JSON.stringify(customChats));
-    // Fire event so ConnectScreen refreshes immediately
-    window.dispatchEvent(new Event('skrimchat_custom_chats_updated'));
-
-    const names = selectedContacts
-      .map((id) => connectContacts.find((u: any) => u.id === id)?.displayName)
-      .filter(Boolean);
-    const recipients = selectedContacts
-      .map((id) => connectContacts.find((u: any) => u.id === id))
-      .filter(Boolean);
-
-    const msg =
-      names.length === 1
-        ? `Done Spark sent to ${names[0]}!`
-        : `Done Spark sent to ${names.length} people!`;
-    showToast(msg);
-    setSelectedContacts([]);
-    setActiveSheet(null);
-
-    if (recipients.length === 1) {
-      const username = (recipients[0] as any).username?.replace('@', '') || (recipients[0] as any).id;
-      setTimeout(() => navigate(`/chat/${username}`), 400);
-    }
   };
 
   const handleCopyLink = () => {
@@ -3638,7 +3529,7 @@ export function SparkViewer({
             post={spark}
             isSpark={true}
             currentUser={currentUser}
-            onShareComplete={() => setActiveSheet(null)}
+            onShareComplete={() => setActiveSheet(null) /* the sheet shows its own result */}
           />
         ) : null}
 
