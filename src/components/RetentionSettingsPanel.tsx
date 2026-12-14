@@ -33,7 +33,7 @@ export const RetentionSettingsPanel = ({ settings, onChange }: Props) => {
                 <button
                   key={d}
                   onClick={() => onChange(cat.id, d)}
-                  className={`py-2 rounded-xl border text-xs font-bold transition-all active:scale-95 ${
+                  className={`${d === 0 ? 'col-span-4 ' : ''}py-2 rounded-xl border text-xs font-bold transition-all active:scale-95 ${
                     active
                       ? 'bg-neon-purple/20 border-neon-purple/50 text-neon-blue'
                       : 'bg-white/5 border-white/10 text-white/50 hover:bg-white/10'

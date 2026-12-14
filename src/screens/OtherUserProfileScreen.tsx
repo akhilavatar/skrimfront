@@ -163,8 +163,11 @@ export default function OtherUserProfileScreen() {
         followers: followCounts.followers,
         following: followCounts.following,
         bio: profile.bio || '',
-        links: profile.links,
-        website: profile.links.find(l => l.url)?.url || '',
+        // Fix round 1 (IDN-B15): a private account you don't follow comes
+        // back without `links`, which used to crash this screen before the
+        // "This account is private" card could show.
+        links: profile.links ?? [],
+        website: (profile.links ?? []).find(l => l.url)?.url || '',
         cover: profile.coverUrl || '',
         bannerTheme: profile.bannerTheme || '',
         statusMessage: profile.statusMessage || '',
@@ -188,13 +191,16 @@ export default function OtherUserProfileScreen() {
   const { entriesByUser, hydrate: hydratePortfolio } = usePortfolioStore();
   const portfolioEntries = entriesByUser[(user.username || '').replace(/^@/, '').toLowerCase()] || [];
 
+  // Fix round 1 (IDN-B41): wait for the profile, and don't download a
+  // private account's portfolio when you aren't an approved follower.
+  const portfolioLocked = !profile || !!profile.isPrivateAndLocked;
   useEffect(() => {
-    if (!user.username) return;
+    if (!user.username || portfolioLocked) return;
     hydratePortfolio(user.username);
     const onChanged = () => hydratePortfolio(user.username);
     window.addEventListener('skrimchat_portfolio_changed', onChanged);
     return () => window.removeEventListener('skrimchat_portfolio_changed', onChanged);
-  }, [user.username]);
+  }, [user.username, portfolioLocked]);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [selectedMedia, setSelectedMedia] = useState<{index: number, type: 'post'|'vibe'|'saved'|'repost'|'tagged'|string, urls: string[], users?: any[]} | null>(null);
 
@@ -269,11 +275,18 @@ export default function OtherUserProfileScreen() {
           setRequestSent(sent);
         }
 
-        const mfs = await getMutualFollowers(user.username || '', currentUser?.username);
-        setMutualFollowers(mfs);
+        // Fix round 1 (IDN-B40): a private account's followers aren't yours
+        // to see until they approve you, so skip "Followed by…" there.
+        if (profile?.isPrivateAndLocked) {
+          setMutualFollowers([]);
+          setPeopleAlsoFollow([]);
+        } else {
+          const mfs = await getMutualFollowers(user.username || '', currentUser?.username);
+          setMutualFollowers(mfs);
 
-        const recs = await getPeopleAlsoFollow(user.username || '', currentUser?.username);
-        setPeopleAlsoFollow(recs);
+          const recs = await getPeopleAlsoFollow(user.username || '', currentUser?.username);
+          setPeopleAlsoFollow(recs);
+        }
 
         // Try fetching real creator stats from API
         try {
