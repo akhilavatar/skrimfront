@@ -222,10 +222,10 @@ export function CommunityFeed({
   }, [world.id, joined]);
 
   // Re-partition due-vs-scheduled every 5s (both live in the same
-  // server-fetched `allPosts` — see worldPostsService.ts's own doc comment:
-  // the server does not filter scheduled posts out of listPosts itself, so
-  // this client-side split is still needed, just no longer moving state
-  // between two separately-persisted arrays).
+  // server-fetched `allPosts`). Fix round 2 (WLD-B02): the server only
+  // sends a not-yet-live post to its author and the World's owner, admins
+  // and moderators, so for them this split still moves a post from the
+  // queue into the feed when its time comes.
   useEffect(() => {
     const interval = setInterval(() => setNowTick(Date.now()), 5000);
     return () => clearInterval(interval);
@@ -235,9 +235,21 @@ export function CommunityFeed({
     () => allPosts.filter((p) => !p.scheduledFor || new Date(p.scheduledFor).getTime() <= nowTick),
     [allPosts, nowTick],
   );
+  // Fix round 2 (WLD-B02): the scheduled queue is only for the World's
+  // owner, admins and moderators, plus each author's own scheduled posts.
+  // The server now leaves everyone else's scheduled posts out of the feed;
+  // this keeps the box hidden for them too, in case an older server still
+  // sends them.
+  const canManageScheduled = !!isAdmin || userRole === "moderator";
   const scheduledPosts = useMemo(
-    () => allPosts.filter((p) => p.scheduledFor && new Date(p.scheduledFor).getTime() > nowTick),
-    [allPosts, nowTick],
+    () =>
+      allPosts.filter(
+        (p) =>
+          p.scheduledFor &&
+          new Date(p.scheduledFor).getTime() > nowTick &&
+          (canManageScheduled || p.authorUserId === myUserId),
+      ),
+    [allPosts, nowTick, canManageScheduled, myUserId],
   );
 
   // Toast once when a scheduled post crosses into "live" on this device.
