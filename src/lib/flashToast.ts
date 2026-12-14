@@ -37,3 +37,22 @@ export function flashToast(message: string, durationMs = 3500): void {
   document.body.appendChild(el);
   window.setTimeout(() => { if (el.isConnected) el.remove(); }, durationMs);
 }
+
+let listening = false;
+
+/**
+ * Many screens announce a result by firing a `skrimchat_toast` window
+ * event, but nothing was listening, so those messages never showed (group
+ * admin actions, server refusals, upload errors). Call once at app start.
+ */
+export function installSkrimToastListener(): () => void {
+  if (listening || typeof window === 'undefined') return () => {};
+  listening = true;
+  const onToast = (e: Event) => {
+    const detail = (e as CustomEvent).detail;
+    const text = typeof detail === 'string' ? detail : detail?.message;
+    if (typeof text === 'string' && text.trim()) flashToast(text);
+  };
+  window.addEventListener('skrimchat_toast', onToast);
+  return () => { window.removeEventListener('skrimchat_toast', onToast); listening = false; };
+}

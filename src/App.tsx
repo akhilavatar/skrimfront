@@ -113,6 +113,7 @@ import { VoiceRoom } from "./components/VoiceRoom";
 import { MinimizedRoomBar } from "./components/MinimizedRoomBar";
 import { WorldSignalBanner } from "./components/WorldSignalBanner";
 import { CallErrorBanner } from "./components/CallErrorBanner";
+import { installSkrimToastListener } from "./lib/flashToast";
 
 // Screens load only when first opened (keeps the first download small on
 // mobile data). The home feed and sign-in stay in the main bundle.
@@ -165,6 +166,8 @@ const SocialCalendarScreen = React.lazy(() => import("./screens/SocialCalendarSc
 function AppContent() {
   // Expose navigate globally so SparkViewer challenge-accept can deep-link
   const navigate = useNavigate();
+  // Show messages screens announce with the skrimchat_toast event.
+  React.useEffect(() => installSkrimToastListener(), []);
   React.useEffect(() => {
     (window as any).__skrimNavigate = navigate;
     return () => { delete (window as any).__skrimNavigate; };

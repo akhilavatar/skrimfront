@@ -320,9 +320,17 @@ export async function setMyOnlineStatusVisible(visible: boolean): Promise<void> 
   await call("PUT", "/users/me/online-status", { visible });
 }
 
-export async function setChatPrefs(conversationId: string, patch: { muted?: boolean; pinned?: boolean; hidden?: boolean }): Promise<{ muted: boolean; pinned: boolean; hidden: boolean }> {
+export interface ChatPrefs { muted: boolean; pinned: boolean; hidden: boolean; /** When a timed mute ends (null: always, or not muted). */ mutedUntil?: string | null }
+
+/** muteForHours (8 hours, 1 week…) goes with muted: true; leave it out for "always". */
+export async function setChatPrefs(conversationId: string, patch: { muted?: boolean; muteForHours?: number; pinned?: boolean; hidden?: boolean }): Promise<ChatPrefs> {
   const d = await call("PATCH", `/conversations/${encodeURIComponent(conversationId)}/me`, patch);
-  return { muted: d.muted, pinned: d.pinned, hidden: d.hidden };
+  return { muted: d.muted, pinned: d.pinned, hidden: d.hidden, mutedUntil: d.mutedUntil ?? null };
+}
+
+export async function getChatPrefs(conversationId: string): Promise<ChatPrefs> {
+  const d = await call("GET", `/conversations/${encodeURIComponent(conversationId)}/me`);
+  return { muted: d.muted, pinned: d.pinned, hidden: d.hidden, mutedUntil: d.mutedUntil ?? null };
 }
 
 export async function getGroupInviteToken(conversationId: string, reset = false): Promise<string> {

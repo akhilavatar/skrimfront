@@ -494,7 +494,9 @@ function adaptOne(row: NotificationRow, myUserId: string, worldNameMap: Record<s
       return {
         ...base,
         type: "new_message",
-        text: (metadata as any).isGroup ? "sent a message in your group" : "sent you a message",
+        text: (metadata as any).isGroup
+          ? (typeof (metadata as any).groupName === "string" && (metadata as any).groupName ? `sent a message in ${(metadata as any).groupName}` : "sent a message in your group")
+          : "sent you a message",
         chatId: typeof conversationId === "string" ? conversationId : undefined,
       };
     }
