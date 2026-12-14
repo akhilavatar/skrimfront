@@ -36,6 +36,10 @@ describe("account data on a shared device (fix round 4)", () => {
     expect(isAccountKey("skrimchat_e2e_identity")).toBe(false);
     expect(isAccountKey("skrimchat_vibe_language")).toBe(false);
     expect(isAccountKey("some_other_app_key")).toBe(false);
+    // Accepted before signing in, and the PIN locks stay with the chats they protect.
+    expect(isAccountKey("skrimchat_accepted_terms_v1")).toBe(false);
+    expect(isAccountKey("skrimchat_veil_pin_hash")).toBe(false);
+    expect(isAccountKey("skrimchat_vault_locked")).toBe(false);
   });
 
   it("puts one account's data away on sign-out and gives it back only to that account", () => {

@@ -24,16 +24,25 @@ const STASH_PREFIX = "skrimchat_acct:";
 /** The first account seen after this update owns the device copies saved before it (see mediaStorage.ts). */
 export const LEGACY_MEDIA_OWNER_KEY = "skrimchat_media_legacy_owner";
 
-/** Kept for whoever uses this device. */
+/**
+ * Kept for whoever uses this device: the Terms accepted before signing in,
+ * device settings, and the PIN locks that protect the chat data below (the
+ * locks must stay with what they lock).
+ */
 const DEVICE_KEYS = new Set([
   OWNER_KEY,
   LEGACY_MEDIA_OWNER_KEY,
   "skrimchat_radial_hint_seen",
   "skrimchat_reaction_hint_seen",
   "skrimchat_vibe_language",
+  "skrimchat_accepted_terms_v1",
+  "skrimchat_terms_accepted",
+  "skrimchat_accessibility",
+  "skrimchat_data_mode",
+  "skrimchat_locked_chat_ids",
 ]);
 
-/** Chat and encryption state: not moved here (see the module comment). */
+/** Chat, encryption and lock state: not moved here (see the module comment). */
 const CHAT_PREFIXES = [
   STASH_PREFIX,
   "skrimchat_messages_",
@@ -42,6 +51,14 @@ const CHAT_PREFIXES = [
   "skrimchat_known_device_ids",
   "skrimchat_inbox_seen",
   "skrimchat_fallback_db_",
+  "skrimchat_history_synced_",
+  "skrimchat_group_events_cursor_",
+  "skrimchat_group_items_",
+  "skrimchat_group_reads_",
+  "skrimchat_pending_group_action_",
+  "skrimchat_vault_",
+  "skrimchat_veil_",
+  "skrimchat_retention_",
 ];
 
 /** Game level progress and mid-level saves, e.g. `bubble_progress_v2`, `ludo_save_v1`. */
