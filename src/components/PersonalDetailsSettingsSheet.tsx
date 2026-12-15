@@ -412,7 +412,7 @@ export function PersonalDetailsSettingsSheet({ isOpen, onClose, onBack }: Props)
               <button
                 onClick={handleSave}
                 disabled={saving}
-                className="w-full h-[52px] mt-2 bg-gradient-to-r from-neon-purple to-neon-pink text-white font-bold rounded-2xl shadow-[0_0_25px_rgba(255,45,135,0.4)] flex items-center justify-center gap-2 transition-transform active:scale-95 text-sm uppercase tracking-wider disabled:opacity-50 disabled:active:scale-100"
+                className="w-full h-12 min-h-12 shrink-0 mt-2 bg-gradient-to-r from-neon-purple to-neon-blue text-white font-bold rounded-2xl shadow-[0_0_25px_rgba(176,38,255,0.4)] flex items-center justify-center gap-2 transition-transform active:scale-95 text-sm uppercase tracking-wider disabled:opacity-50 disabled:active:scale-100"
               >
                 {saving ? 'Saving…' : 'Save Changes'}
               </button>
