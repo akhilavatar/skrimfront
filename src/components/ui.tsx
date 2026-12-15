@@ -40,7 +40,8 @@ export function NeonButton({ className, children, variant = "purple", ...props }
 
 export function AvatarWithRing({ src, size = "md", isStory = false, className, showOnlineDot = false, username }: { src: string, size?: "sm"|"md"|"lg"|"xl", isStory?: boolean, className?: string, showOnlineDot?: boolean, username?: string }) {
   const sizes = { sm: "w-8 h-8", md: "w-12 h-12", lg: "w-16 h-16", xl: "w-24 h-24" };
-  const isOnline = useIsOnline(username);
+  // IDN-B43: look up who's online only when the dot is actually shown.
+  const isOnline = useIsOnline(showOnlineDot ? username : undefined);
   
   let frameClasses = isStory ? "p-[2px] bg-gradient-to-tr from-neon-purple to-neon-blue" : "";
   let frameStyle = {};

@@ -384,6 +384,8 @@ export function useOrbit() {
       },
       (status) => {
         setLocationStatus(status);
+        // ORB-B02: without a location there is nothing to load, so stop the spinner.
+        if (status === 'denied' || status === 'unsupported') setIsLoading(false);
       }
     );
     activeRequestRef.current = cleanup;
