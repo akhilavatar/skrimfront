@@ -1208,9 +1208,17 @@ export default function ChatThreadScreen() {
             if (data.code === "USER_BLOCKED") {
               setWsErrorIsBlocked(true);
               setWsError("You can't send messages to this user.");
+            } else if (isGroupChat && typeof data.message === 'string' && /not authorized to join room|don't have access to this chat/i.test(data.message)) {
+              // Removed from (or no longer in) this group: show that plainly
+              // instead of a raw error with the room's id and a RETRY button.
+              handleRoomAccessRevoked('removed');
+            } else if (roomAccessRevokedRef.current) {
+              // Already showing "you're no longer in this group"; later
+              // "must join a room" errors add nothing.
             } else {
               setWsErrorIsBlocked(false);
-              setWsError(data.message);
+              // Never show internal room ids.
+              setWsError(String(data.message || 'Something went wrong.').replace(/'(?:gconv|chat|dm|room)[-_][^']*'/gi, 'this chat'));
             }
             // A poll-start we're waiting on was rejected (e.g.
             // POLL_ALREADY_ACTIVE) — drop the optimistic placeholder rather
@@ -3386,7 +3394,7 @@ export default function ChatThreadScreen() {
         </div>
       )}
 
-      {wsError && (
+      {wsError && !groupAccessRevoked && (
         <div className="absolute top-[60px] inset-x-0 z-40 px-4 pt-2">
            <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 flex justify-between items-center shadow-lg">
               <span className="text-red-400 font-medium text-xs">{wsError}</span>
@@ -3473,6 +3481,14 @@ export default function ChatThreadScreen() {
             />
          )}
 
+{groupAccessRevoked ? (
+         <div className="px-4 py-4 border-t border-white/10 bg-skrim-surface-2 flex items-center justify-between gap-3" role="status">
+            <span className="text-white/80 text-sm font-medium">
+              {groupAccessRevoked === 'left' ? 'You left this group, so you can\'t send messages here.' : 'You were removed from this group, so you can\'t send messages here.'}
+            </span>
+            <button onClick={() => navigate(-1)} className="shrink-0 text-xs font-bold px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white">Back</button>
+         </div>
+         ) : (
          <ChatInput
             currentMood={mood}
             onSetMood={handleSetMood}
@@ -3497,6 +3513,7 @@ export default function ChatThreadScreen() {
             onCancelEdit={() => setEditingMessage(null)}
             initialDraftText={prefillMessage}
          />
+         )}
       </div>
 
       <AnimatePresence>

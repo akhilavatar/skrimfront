@@ -24,7 +24,9 @@ import {
 } from "lucide-react";
 import { CHAT_THEMES } from "../constants/themes";
 import { queueGroupAction, listAnnouncements, listPolls, readChatHistory, type PendingGroupAction } from "../lib/groupChatActions";
-import { isRealGroupId, getGroup as getRealGroup, setGroupRole, removeGroupMember, addGroupMembers, leaveGroup as leaveRealGroup, type Group as RealGroup } from '../lib/groupsApi';
+import { isRealGroupId, getGroup as getRealGroup, setGroupRole, removeGroupMember, addGroupMembers, leaveGroup as leaveRealGroup, updateGroup as updateRealGroup, type Group as RealGroup } from '../lib/groupsApi';
+import { uploadToS3 } from '../lib/services/s3Upload';
+import { getChatPrefs, setChatPrefs } from '../lib/conversationsApi';
 import { getFollowers, getFollowing } from '../lib/userProfileApi';
 import { useAuthStore } from '../store/authStore';
 
@@ -310,7 +312,28 @@ export default function GroupInfoScreen() {
   };
 
   const [showMuteSheet, setShowMuteSheet] = useState(false);
+  // Your own mute for this group, saved on the server (it used to live only
+  // on this screen, so it was lost on reload and didn't stop notifications).
   const [isMuted, setIsMuted] = useState(false);
+  const [mutedUntil, setMutedUntil] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isReal || !groupId) return;
+    let active = true;
+    getChatPrefs(groupId).then(p => { if (active) { setIsMuted(p.muted); setMutedUntil(p.mutedUntil ?? null); } }).catch(() => {});
+    return () => { active = false; };
+  }, [isReal, groupId]);
+  const applyMute = async (muted: boolean, hours?: number) => {
+    setShowMuteSheet(false);
+    if (!isReal || !groupId) { setIsMuted(muted); return; }
+    try {
+      const p = await setChatPrefs(groupId, muted ? { muted: true, ...(hours ? { muteForHours: hours } : {}) } : { muted: false });
+      setIsMuted(p.muted);
+      setMutedUntil(p.mutedUntil ?? null);
+      window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: !p.muted ? 'Group unmuted' : hours ? `Muted for ${hours === 8 ? '8 hours' : '1 week'}` : 'Muted' }));
+    } catch (e: any) {
+      window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `⚠️ ${e?.message || "Couldn't change the mute"}` }));
+    }
+  };
 
   const [showExitConfirm, setShowExitConfirm] = useState(false);
 
@@ -318,6 +341,9 @@ export default function GroupInfoScreen() {
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editAvatar, setEditAvatar] = useState("");
+  // The photo picked in Edit Group Info, uploaded when you save.
+  const [editPhotoFile, setEditPhotoFile] = useState<File | null>(null);
+  const [savingGroupInfo, setSavingGroupInfo] = useState(false);
 
   const [showAddMember, setShowAddMember] = useState(false);
   const [selectedContactIds, setSelectedContactIds] = useState<string[]>([]);
@@ -543,7 +569,7 @@ export default function GroupInfoScreen() {
           </div>
           {isMuted && (
             <span className="text-xs text-white/50 bg-white/10 px-2 py-0.5 rounded">
-              Muted
+              {mutedUntil ? `Muted until ${new Date(mutedUntil).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : 'Muted'}
             </span>
           )}
         </button>
@@ -607,7 +633,7 @@ export default function GroupInfoScreen() {
         
         {/* Actions Row */}
         {!m.isMe && group.isAdmin && (
-          <div className="flex items-center gap-1.5 shrink-0 opacity-80 group-hover:opacity-100 transition-opacity">
+          <div className="flex items-center gap-3 shrink-0">
             {/* Promote/Demote */}
             <button
               onClick={() => {
@@ -617,13 +643,14 @@ export default function GroupInfoScreen() {
                 });
               }}
               title={m.role === "Admin" ? "Dismiss as Admin" : "Make Admin"}
-              className={`p-2 rounded-xl border transition-all ${
+              aria-label={m.role === "Admin" ? `Dismiss ${m.name} as admin` : `Make ${m.name} an admin`}
+              className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border transition-all ${
                 m.role === "Admin"
                   ? "bg-yellow-500/10 border-yellow-500/25 text-yellow-500 hover:bg-yellow-500/20"
                   : "bg-white/5 border-white/10 text-white/50 hover:text-white hover:bg-white/10 hover:border-white/25"
               }`}
             >
-              <Shield size={14} className={m.role === "Admin" ? "fill-yellow-500/20" : ""} />
+              <Shield size={18} className={m.role === "Admin" ? "fill-yellow-500/20" : ""} />
             </button>
 
             {/* Mute/Unmute: hidden, see SHOW_MEMBER_MUTE */}
@@ -646,29 +673,17 @@ export default function GroupInfoScreen() {
             </button>
             )}
 
-            {/* Remove */}
-            <button
-              onClick={() => {
-                setShowConfirmAction({
-                  type: "remove",
-                  member: m,
-                });
-              }}
-              title="Remove from Group"
-              className="p-2 bg-red-500/10 border border-red-500/25 text-red-400 hover:bg-red-500/20 hover:text-red-300 rounded-xl transition-all"
-            >
-              <Trash2 size={14} />
-            </button>
-
+            {/* Remove lives in the ⋮ sheet (it sat right next to ⋮ and was easy to tap by mistake). */}
             {/* More menu */}
             <button
               onClick={() => {
                 setSelectedMember(m);
                 setShowMemberActions(true);
               }}
-              className="p-2 bg-white/5 border border-white/10 text-white/50 hover:text-white hover:bg-white/10 hover:border-white/25 rounded-xl transition-all"
+              aria-label={`More options for ${m.name}`}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center bg-white/5 border border-white/15 text-white/80 hover:text-white hover:bg-white/10 hover:border-white/25 rounded-xl transition-all"
             >
-              <MoreVertical size={14} />
+              <MoreVertical size={18} />
             </button>
           </div>
         )}
@@ -679,7 +694,8 @@ export default function GroupInfoScreen() {
               setSelectedMember(m);
               setShowMemberActions(true);
             }}
-            className="p-2 text-white/50 hover:text-white hover:bg-white/10 rounded-full"
+            aria-label={`More options for ${m.name}`}
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10 rounded-full"
           >
             <MoreVertical size={20} />
           </button>
@@ -983,6 +999,7 @@ export default function GroupInfoScreen() {
               setEditName(group.name);
               setEditDescription(group.description);
               setEditAvatar(group.avatar);
+              setEditPhotoFile(null);
               setShowEditGroup(true);
             }}
             className="text-neon-blue text-sm font-bold flex items-center gap-1 hover:opacity-80 active:scale-95 transition-all"
@@ -1078,7 +1095,7 @@ export default function GroupInfoScreen() {
       {/* Admin Action Sheet */}
       <AnimatePresence>
         {showMemberActions && selectedMember && (
-          <div className="fixed inset-0 z-50 flex flex-col justify-end">
+          <div className="fixed inset-0 z-[70] flex flex-col justify-end">
             <div
               className="absolute inset-0 bg-black/60 backdrop-blur-sm"
               onClick={() => setShowMemberActions(false)}
@@ -1088,7 +1105,7 @@ export default function GroupInfoScreen() {
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="relative z-50 bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl pt-2 pb-8 flex flex-col items-center"
+              className="relative z-50 bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl pt-2 pb-[calc(6rem+env(safe-area-inset-bottom))] max-h-[85vh] overflow-y-auto flex flex-col items-center"
             >
               <div className="w-12 h-1.5 bg-white/20 rounded-full mb-6" />
               <div className="flex flex-col items-center mb-6">
@@ -1465,28 +1482,19 @@ export default function GroupInfoScreen() {
 
               <div className="flex flex-col gap-2 mb-6">
                 <button
-                  onClick={() => {
-                    setIsMuted(true);
-                    setShowMuteSheet(false);
-                  }}
+                  onClick={() => { void applyMute(true, 8); }}
                   className="w-full text-left py-4 px-4 bg-white/5 hover:bg-white/10 rounded-xl text-white font-medium"
                 >
                   8 hours
                 </button>
                 <button
-                  onClick={() => {
-                    setIsMuted(true);
-                    setShowMuteSheet(false);
-                  }}
+                  onClick={() => { void applyMute(true, 168); }}
                   className="w-full text-left py-4 px-4 bg-white/5 hover:bg-white/10 rounded-xl text-white font-medium"
                 >
                   1 week
                 </button>
                 <button
-                  onClick={() => {
-                    setIsMuted(true);
-                    setShowMuteSheet(false);
-                  }}
+                  onClick={() => { void applyMute(true); }}
                   className="w-full text-left py-4 px-4 bg-white/5 hover:bg-white/10 rounded-xl text-white font-medium text-red-400"
                 >
                   Always
@@ -1494,10 +1502,7 @@ export default function GroupInfoScreen() {
               </div>
               {isMuted && (
                 <button
-                  onClick={() => {
-                    setIsMuted(false);
-                    setShowMuteSheet(false);
-                  }}
+                  onClick={() => { void applyMute(false); }}
                   className="w-full bg-neon-blue/10 text-neon-blue hover:bg-neon-blue/20 font-bold py-4 rounded-xl transition"
                 >
                   Unmute Signals
@@ -1539,7 +1544,7 @@ export default function GroupInfoScreen() {
                     <label className="text-white/60 text-xs font-bold uppercase tracking-wider">
                       Group Avatar
                     </label>
-                    <span className="text-white/30 text-[10px]">Emoji or custom photo</span>
+                    <span className="text-white/30 text-[10px]">{isReal ? "Photo" : "Emoji or custom photo"}</span>
                   </div>
                   
                   {/* Custom Photo Preview / Selector */}
@@ -1569,6 +1574,7 @@ export default function GroupInfoScreen() {
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           if (file) {
+                            setEditPhotoFile(file);
                             const reader = new FileReader();
                             reader.onload = (event) => {
                               if (event.target?.result) {
@@ -1582,6 +1588,7 @@ export default function GroupInfoScreen() {
                     </div>
                   </div>
 
+{!isReal && (<>
                   <label className="text-white/40 text-[11px] font-medium block mb-2">
                     Or select an Emoji:
                   </label>
@@ -1601,6 +1608,7 @@ export default function GroupInfoScreen() {
                       </button>
                     ))}
                   </div>
+                  </>)}
                 </div>
 
                 {/* Group Name */}
@@ -1617,7 +1625,8 @@ export default function GroupInfoScreen() {
                   />
                 </div>
 
-                {/* Group Description */}
+                {/* Group Description (local groups only: the server doesn't keep one) */}
+                {!isReal && (
                 <div>
                   <label className="text-white/60 text-xs font-bold uppercase tracking-wider block mb-2">
                     Description
@@ -1630,6 +1639,7 @@ export default function GroupInfoScreen() {
                     className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-neon-blue transition-colors resize-none"
                   />
                 </div>
+                )}
               </div>
 
               <div className="flex gap-3 mt-6">
@@ -1640,19 +1650,44 @@ export default function GroupInfoScreen() {
                   Cancel
                 </button>
                 <button
-                  onClick={() => {
-                    if (!editName.trim()) return;
-                    setGroup((prev: any) => ({
-                      ...prev,
-                      name: editName,
-                      description: editDescription,
-                      avatar: editAvatar
-                    }));
-                    setShowEditGroup(false);
+                  disabled={savingGroupInfo}
+                  onClick={async () => {
+                    if (!editName.trim() || savingGroupInfo) return;
+                    if (!isReal || !groupId) {
+                      setGroup((prev: any) => ({
+                        ...prev,
+                        name: editName,
+                        description: editDescription,
+                        avatar: editAvatar
+                      }));
+                      setShowEditGroup(false);
+                      return;
+                    }
+                    // Real groups: save on the server so everyone sees it
+                    // (this used to change only this phone's copy).
+                    setSavingGroupInfo(true);
+                    try {
+                      const patch: { name?: string; avatarUrl?: string } = {};
+                      if (editName.trim() !== group.name) patch.name = editName.trim();
+                      if (editPhotoFile) {
+                        try {
+                          const up = await uploadToS3(editPhotoFile, 'profile-pictures', `group-${groupId}`, editPhotoFile.name);
+                          patch.avatarUrl = up.url;
+                        } catch (e: any) {
+                          window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `⚠️ ${e?.message || "The photo couldn't be uploaded"}` }));
+                          return;
+                        }
+                      }
+                      if (Object.keys(patch).length === 0) { setShowEditGroup(false); return; }
+                      const ok = await runReal(() => updateRealGroup(groupId, patch), 'Group info saved');
+                      if (ok) setShowEditGroup(false);
+                    } finally {
+                      setSavingGroupInfo(false);
+                    }
                   }}
-                  className="flex-1 bg-gradient-to-r from-neon-purple to-neon-blue text-white font-bold py-3 rounded-xl shadow-lg shadow-neon-purple/20 active:scale-95 transition-transform"
+                  className="flex-1 bg-gradient-to-r from-neon-purple to-neon-blue text-white font-bold py-3 rounded-xl shadow-lg shadow-neon-purple/20 active:scale-95 transition-transform disabled:opacity-60"
                 >
-                  Save Changes
+                  {savingGroupInfo ? 'Saving…' : 'Save Changes'}
                 </button>
               </div>
             </motion.div>
