@@ -79,6 +79,12 @@ const JOIN_ACK_TIMEOUT_MS = 3000;
  * fan-out reasoning (unchanged by this extraction — this is the same
  * logic, not a rewrite).
  */
+function makeFanoutId(): string {
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+}
+
 export async function sendEncryptedEnvelopeToPeer(
   activeSocket: WebSocket,
   myUserId: string,
@@ -109,6 +115,9 @@ export async function sendEncryptedEnvelopeToPeer(
     // silently dropped.
     : [{ userId: peerUserId, deviceId: '' }];
   targets.push(...myOtherDeviceIds.map(deviceId => ({ userId: myUserId, deviceId })));
+  // SYS-B01: every per-device copy of this one send carries the same id, so
+  // the server counts the whole send once against the chat rate limit.
+  const fanoutId = makeFanoutId();
 
   const results = await Promise.all(targets.map(async target => {
     const sessionKey = target.deviceId ? `${target.userId}|${target.deviceId}` : target.userId;
@@ -124,7 +133,7 @@ export async function sendEncryptedEnvelopeToPeer(
           type: wsType,
           envelope,
           senderDeviceId: myDeviceId,
-          ...(target.deviceId ? { targetDeviceId: target.deviceId } : {}),
+          ...(target.deviceId ? { targetDeviceId: target.deviceId, fanoutId } : {}),
           // Real Privacy & Safety backend (block enforcement) + the
           // notifications-completeness new_message signal both key off this
           // field server-side (server.ts's isMessageBlockedByRecipient/

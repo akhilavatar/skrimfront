@@ -36,6 +36,7 @@ import { BadgeCelebrationManager } from "./components/BadgeComponents";
 import { RouteErrorBoundary } from "./components/RouteErrorBoundary";
 import AuthScreen from "./screens/AuthScreen";
 import PulseScreen from "./screens/PulseScreen";
+import SavedCallsScreen from "./screens/SavedCallsScreen";
 import { getMyProfile, updateMyProfile } from "./lib/userProfileApi";
 import { BottomTabs } from "./components/BottomTabs";
 import TermsAgreementModal from "./components/TermsAgreementModal";
@@ -315,6 +316,7 @@ function AppContent() {
         <Route path="/connect" element={<ConnectScreen />} />
         <Route path="/veil" element={<VeilScreen />} />
         <Route path="/chat/:id" element={<ChatThreadScreen />} />
+        <Route path="/saved-calls" element={<SavedCallsScreen />} />
         <Route path="/group/info" element={<GroupInfoScreen />} />
         <Route path="/join/:token" element={<JoinGroupScreen />} />
         <Route path="/identity" element={<IdentityScreen />} />

@@ -27,11 +27,13 @@ export interface StreamTasksProps {
   localUserId: string;
   /** Other room participants' userIds, for the assignee picker. No display names are available here (see callStore.participants' shape) — rendered as raw userIds. */
   participantUserIds?: string[];
+  /** CALL-B20: turns a user id into a name to show. */
+  nameOf?: (userId: string) => string;
 }
 
 const MAX_TASK_TEXT_LEN = 500;
 
-export function StreamTasks({ signaling, localUserId, participantUserIds = [] }: StreamTasksProps) {
+export function StreamTasks({ signaling, localUserId, participantUserIds = [], nameOf = (id) => id }: StreamTasksProps) {
   const tasks = useStreamStore((state) => state.tasks);
 
   const [text, setText] = useState("");
@@ -73,7 +75,7 @@ export function StreamTasks({ signaling, localUserId, participantUserIds = [] }:
             <option value="">Unassigned</option>
             {assigneeOptions.map((id) => (
               <option key={id} value={id}>
-                {id === localUserId ? "Me" : id}
+                {id === localUserId ? "Me" : nameOf(id)}
               </option>
             ))}
           </select>
@@ -110,7 +112,7 @@ export function StreamTasks({ signaling, localUserId, participantUserIds = [] }:
                 </p>
                 {task.assigneeId && (
                   <p className="truncate text-[10px] text-white/40">
-                    {task.assigneeId === localUserId ? "Assigned to me" : `Assigned to ${task.assigneeId}`}
+                    {task.assigneeId === localUserId ? "Assigned to me" : `Assigned to ${nameOf(task.assigneeId)}`}
                   </p>
                 )}
               </div>

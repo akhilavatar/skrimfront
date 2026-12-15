@@ -146,6 +146,9 @@ export function getIceServers(
   return iceServers;
 }
 
+/** CALL-B06: how long the other side can stay unreachable before the call ends. */
+const PEER_GONE_MS = 20_000;
+
 export class CallManager {
   private peerConnection: RTCPeerConnection | null = null;
   private localStream: MediaStream | null = null;
@@ -158,6 +161,8 @@ export class CallManager {
   private pendingOffer: RTCSessionDescriptionInit | null = null;
   private pendingIceCandidates: RTCIceCandidateInit[] = [];
   private statsInterval: any = null;
+  /** CALL-B06: ends the call if the other side stays unreachable. */
+  private peerGoneTimer: ReturnType<typeof setTimeout> | null = null;
 
   // ---------------------------------------------------------------------
   // Phase 11: screen sharing over the existing peer connection via
@@ -363,7 +368,10 @@ export class CallManager {
       this.callbacks.onLog?.('out', 'offer', offerPayload);
     } catch (err: any) {
       this.callbacks.onLog?.('sys', 'webrtc', `Failed to create call: ${err.message}`);
-      this.endCall();
+      // CALL-B23: nothing reached the other person yet (no offer went out),
+      // so don't send them a hang-up either — just clean up here.
+      if (this.peerConnection?.localDescription) this.endCall();
+      else this.resetCallState();
       throw err;
     }
   }
@@ -412,6 +420,19 @@ export class CallManager {
         this.endCall();
       } else if (state === 'closed' || state === 'disconnected') {
         this.stopStatsMonitoring();
+      }
+      // CALL-B06: if the other side stays unreachable (their hang-up may
+      // have been lost while the connection dropped), end the call here
+      // instead of leaving the timer running.
+      if (this.peerGoneTimer) { clearTimeout(this.peerGoneTimer); this.peerGoneTimer = null; }
+      if (state === 'disconnected') {
+        this.peerGoneTimer = setTimeout(() => {
+          this.peerGoneTimer = null;
+          if (this.peerConnection === pc && pc.connectionState === 'disconnected') {
+            this.callbacks.onLog?.('sys', 'webrtc', 'Other side unreachable for too long. Ending the call.');
+            this.endCall();
+          }
+        }, PEER_GONE_MS);
       }
     };
 
@@ -740,6 +761,7 @@ export class CallManager {
     this.callbacks.onLog?.('sys', 'webrtc', 'Tearing down RTCPeerConnection and closing media tracks.');
 
     this.stopStatsMonitoring();
+    if (this.peerGoneTimer) { clearTimeout(this.peerGoneTimer); this.peerGoneTimer = null; }
 
     for (const handle of this.encryptionHandles) {
       handle.dispose();

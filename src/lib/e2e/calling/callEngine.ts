@@ -25,6 +25,9 @@ import { worldVoiceRoomId } from "../../worldVoice/worldVoiceRoomId";
 const SESSION_ENDED_CLOSE_CODE = 4001;
 
 export type CallEngineEvent =
+  | "selfMutedByHost"
+  | "hostStatus"
+  | "remoteMediaState"
   | "localStream"
   | "remoteStream"
   | "callStateChange"
@@ -156,6 +159,9 @@ class CallEngine {
   private nextSeq = Date.now();
   private listeners: Map<CallEngineEvent, Set<Listener>> = new Map();
   private reconnectTimer: any = null;
+  private pendingHangup: { targetId: string; at: number } | null = null;
+  private localMuted = false;
+  private localCameraOff = false;
   /**
    * The 1:1 call we're placing that hasn't been answered yet. Gives up
    * after RING_TIMEOUT_MS (the server's CALL_RING_TIMEOUT_MS default) so a
@@ -221,7 +227,12 @@ class CallEngine {
           // here instead of scattering it across every individual call site
           // means none of those paths can leave this connection stranded in
           // the private per-pair room after the call is actually over.
-          if (state === "idle") this.rejoinGlobalAfter1to1Call();
+          if (state === "idle") {
+            this.resetMediaState();
+            this.rejoinGlobalAfter1to1Call();
+          }
+          // CALL-B09: once connected, tell the other side if I'm muted or my camera is off.
+          if (state === "connected") this.announceMediaState();
           if (state === "idle" || state === "connected") this.clearOutgoingRing();
         },
         onConnStateChange: (state) => this.emit("connectionStateChange", state),
@@ -255,6 +266,11 @@ class CallEngine {
     ws.onopen = () => {
       this.emit("connectedToSignaling", undefined);
       this.joinRoom(GLOBAL_SIGNALING_ROOM);
+      const pending = this.pendingHangup;
+      this.pendingHangup = null;
+      if (pending && Date.now() - pending.at < 2 * 60_000) {
+        this.sendSignal({ type: "hangup", targetId: pending.targetId });
+      }
     };
 
     ws.onmessage = (event) => {
@@ -316,7 +332,7 @@ class CallEngine {
    * claim host today — see this file's own history), so this is purely
    * additive.
    */
-  private joinRoom(roomId: string, inviteeIds?: string[], asHost?: boolean, callType?: "audio" | "video") {
+  private joinRoom(roomId: string, inviteeIds?: string[], asHost?: boolean, callType?: "audio" | "video", role?: "viewer") {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     this.currentRoomId = roomId;
     // The server drops any seq not higher than the last one it saw from this
@@ -338,13 +354,20 @@ class CallEngine {
         ...(inviteeIds && inviteeIds.length > 0 ? { inviteeIds } : {}),
         ...(asHost ? { asHost: true } : {}),
         ...(callType ? { callType } : {}),
+        // CALL-B14: a live-stream watcher joins as a viewer so they're counted.
+        ...(role ? { role } : {}),
       }),
     );
     this.manager?.setIdentity(this.myUserId, roomId);
   }
 
   private sendSignal(msg: any) {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      // CALL-B06: a hang-up made while the connection is down is sent again
+      // once it's back, so the other side doesn't stay in the call.
+      if (msg?.type === "hangup" && msg.targetId) this.pendingHangup = { targetId: msg.targetId, at: Date.now() };
+      return;
+    }
     this.ws.send(
       JSON.stringify({ ...msg, seq: this.nextSeq++, timestamp: new Date().toISOString() }),
     );
@@ -397,6 +420,10 @@ class CallEngine {
         // this case was previously absent and every "joined" fell through
         // to "unhandledMessage" — still does, for any room this map has no
         // pending resolver for (e.g. the shared 1:1 room at connect() time).
+        // CALL-B14: the server says whether we may use host controls here.
+        if (typeof data.canModerate === "boolean" && data.roomId === this.currentGroupId) {
+          this.emit("hostStatus", { roomId: data.roomId, canModerate: data.canModerate });
+        }
         const resolver = this.pendingJoinResolvers.get(data.roomId);
         if (resolver) {
           this.pendingJoinResolvers.delete(data.roomId);
@@ -515,6 +542,17 @@ class CallEngine {
         break;
       case "participant-mute-changed":
         this.emit("participantMuteChanged", { targetId: data.targetId, muted: data.muted, changedBy: data.changedBy });
+        // CALL-B13: a host mute is enforced here, on the muted person's
+        // own phone (the server also re-sends it if they rejoin).
+        if (data.targetId === this.myUserId && data.muted === true) {
+          if (this.groupManager || this.sfuManager) {
+            this.groupMuteMic(true);
+            this.localMuted = true;
+          } else {
+            this.setMuted(true);
+          }
+          this.emit("selfMutedByHost", { changedBy: data.changedBy });
+        }
         break;
       case "participant-removed":
         this.emit("participantRemoved", { targetId: data.targetId, removedBy: data.removedBy });
@@ -540,6 +578,11 @@ class CallEngine {
       // -----------------------------------------------------------------
       case "reaction":
         this.emit("reactionReceived", { userId: data.userId, emoji: data.emoji, timestamp: data.timestamp });
+        break;
+      case "media-state-update":
+        if (data.userId !== this.myUserId) {
+          this.emit("remoteMediaState", { userId: data.userId, muted: data.muted === true, cameraOff: data.cameraOff === true });
+        }
         break;
       case "raise-hand-update":
         this.emit("raiseHandUpdate", { userId: data.userId, raised: data.raised });
@@ -753,10 +796,27 @@ class CallEngine {
 
   public setMuted(muted: boolean) {
     this.manager?.muteMic(muted);
+    this.localMuted = muted;
+    this.announceMediaState();
+  }
+
+  /** CALL-B09: tell the others in the call whether my mic / camera is on. */
+  public announceMediaState(muted: boolean = this.localMuted, cameraOff: boolean = this.localCameraOff): void {
+    this.localMuted = muted;
+    this.localCameraOff = cameraOff;
+    this.sendSignal({ type: "media-state", muted, cameraOff });
+  }
+
+  /** Called when a call ends, so the next call starts unmuted with the camera on. */
+  public resetMediaState(): void {
+    this.localMuted = false;
+    this.localCameraOff = false;
   }
 
   public setCameraOff(off: boolean) {
     this.manager?.toggleCamera(!off);
+    this.localCameraOff = off;
+    this.announceMediaState();
   }
 
   public getLocalStream(): MediaStream | null {
@@ -798,13 +858,16 @@ class CallEngine {
     existingParticipantIds: string[],
     type: "audio" | "video" = "video",
     inviteeIds: string[] = [],
+    asHost = false,
   ): Promise<void> {
     if (!this.manager) return; // connect() must have run first
 
     this.currentGroupId = roomId;
     this.pendingGroupSignals = [];
     this.meshReady = false;
-    this.joinRoom(roomId, inviteeIds, undefined, type);
+    // CALL-B14: the person who starts a group call claims host (the server
+    // gives it to the first claim only).
+    this.joinRoom(roomId, inviteeIds, asHost || undefined, type);
 
     // Signaling Phase 10: the server answers this SAME "join" with a
     // "media-routing-plan" telling us mesh vs. sfu for this room. If none
@@ -1069,6 +1132,7 @@ class CallEngine {
 
   /** Ends the group call (mesh or SFU, whichever is active) and rejoins the global 1:1 signaling room. */
   public leaveGroupCall(): void {
+    this.resetMediaState();
     this.pendingGroupSignals = [];
     this.meshReady = false;
     if (!this.groupManager && !this.sfuManager) {
@@ -1158,9 +1222,9 @@ class CallEngine {
    * honest limitation this implies: a passive (non-approved) viewer gets
    * no video today, only the relay-driven parts of a stream.
    */
-  public joinRoomOnly(roomId: string): void {
+  public joinRoomOnly(roomId: string, role?: "viewer"): void {
     this.currentGroupId = roomId;
-    this.joinRoom(roomId);
+    this.joinRoom(roomId, undefined, undefined, undefined, role);
   }
 
   /** The receive-only counterpart to leaveGroupCall() — rejoins the shared 1:1 room. A no-op if an actual call is active (leaveGroupCall is the correct method there; this never tears down a real media session). */

@@ -206,7 +206,7 @@ function StreamWatchView({
           if (!cancelled) setJoinError(err instanceof Error ? err.message : "Couldn't go live.");
         });
     } else {
-      callEngine.joinRoomOnly(roomId);
+      callEngine.joinRoomOnly(roomId, "viewer");
     }
 
     return () => {

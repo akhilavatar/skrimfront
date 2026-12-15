@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { WelcomeCard } from '../components/WelcomeCard';
-import { Lock, Search, Edit, MessageCircle, CheckCircle, XCircle, Play, Zap, Settings, Pin, Users, Megaphone, ArrowLeft, Mic, Volume2, VolumeX, Square, Trash2, Folder, UserPlus } from 'lucide-react';
+import { Lock, Search, Edit, MessageCircle, CheckCircle, XCircle, Play, Zap, Settings, Pin, Users, Megaphone, ArrowLeft, Mic, Volume2, VolumeX, Square, Trash2, Folder, UserPlus, Bookmark } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { GlassCard, FollowButton } from '../components/ui';
 import { listResolvedContacts, resolveAndSaveContact, type ResolvedContact } from '../lib/contactResolution';
@@ -1119,6 +1119,9 @@ export default function ConnectScreen() {
         <div className="flex items-center gap-3">
           <button onClick={() => setShowCreateMenu(true)} aria-label="New chat or group" className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors">
             <Edit className="w-4 h-4 text-white" />
+          </button>
+          <button onClick={() => navigate('/saved-calls')} aria-label="Saved calls" title="Saved calls" className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors">
+            <Bookmark className="w-4 h-4 text-white" />
           </button>
           <button onClick={() => navigate('/identity?openSettings=1')} aria-label="Settings" className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors">
             <Settings className="w-4 h-4 text-white" />

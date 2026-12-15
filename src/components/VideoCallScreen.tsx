@@ -4,6 +4,7 @@ import {
   PhoneOff,
   Mic,
   MicOff,
+  VideoOff,
   Video as VideoIcon,
   CameraOff,
   Sparkles,
@@ -29,6 +30,7 @@ import { MOCK_CHATS } from "../lib/mock/mockChatDirectory";
 import { useAuthStore } from "../store/authStore";
 import { GroupCallGrid } from "./calling/GroupCallGrid";
 import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
+import { useRemoteSpeaking } from '../lib/e2e/calling/useRemoteSpeaking';
 
 // Binds a live MediaStream (from the real WebRTC call engine) to a <video>
 // element. Renders nothing (returns null-equivalent empty fragment styling)
@@ -162,7 +164,12 @@ export default function VideoCallScreen() {
   }, []);
 
   const [showEncryptTooltip, setShowEncryptTooltip] = useState(false);
-  const [isSpeaking, setIsSpeaking] = useState(false);
+  // CALL-B09: real "they're talking" from their audio, plus their mic / camera state.
+  const peerId = store.contact?.signalingUserId || store.contact?.id || '';
+  const peerMedia = store.remoteMediaState[peerId];
+  const peerMuted = !!peerMedia?.muted;
+  const peerCameraOff = !!peerMedia?.cameraOff;
+  const isSpeaking = useRemoteSpeaking(store.state === 'active' ? store.remoteStream : null, peerMuted);
   const [showControls, setShowControls] = useState(true);
 
   const [showFilters, setShowFilters] = useState(false);
@@ -243,7 +250,8 @@ export default function VideoCallScreen() {
   const handleBookmarkCall = () => {
     if (!store.contact) return;
     void useCallBookmarksStore.getState().addBookmark({
-      contactId: store.contact.id,
+      // CALL-B22: the real user id, so "Saved calls" can open the chat.
+      contactId: store.contact.signalingUserId || store.contact.id,
       contactName: store.contact.name,
       contactAvatar: store.contact.avatar,
       type: store.type,
@@ -313,14 +321,6 @@ export default function VideoCallScreen() {
     }
   }, [store.state, store.startTime]);
 
-  // Speaking indicator toggle
-  useEffect(() => {
-    if (!store.isActive || store.state !== "active") return;
-    const interval = setInterval(() => {
-      setIsSpeaking((prev) => !prev);
-    }, 3500);
-    return () => clearInterval(interval);
-  }, [store.isActive, store.state]);
 
   // NOTE: networkQuality is now driven by the real RTCPeerConnection state
   // (see store/callStore.ts wiring to callEngine's connectionStateChange).
@@ -504,8 +504,13 @@ export default function VideoCallScreen() {
               <StreamVideo
                 ref={remoteVideoRef}
                 stream={spatializedRemoteStream ?? store.remoteStream}
-                className="absolute inset-0 w-full h-full object-cover z-[1]"
+                className={`absolute inset-0 w-full h-full object-cover z-[1] ${peerCameraOff ? "invisible" : ""}`}
               />
+            )}
+            {peerCameraOff && !store.remoteScreenShareStream && (
+              <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-full text-white text-xs font-bold flex items-center gap-1.5 border border-white/10">
+                <VideoOff className="w-3.5 h-3.5" /> Camera off
+              </div>
             )}
             {store.remoteScreenShareStream && (
               <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-full text-white text-xs font-bold flex items-center gap-1.5 border border-white/10">
@@ -530,7 +535,8 @@ export default function VideoCallScreen() {
             <div className="absolute bottom-6 lg:bottom-8 left-6 z-10 flex flex-col gap-2">
               <div className="bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-full text-white text-sm font-medium border border-white/10 shadow-lg flex items-center gap-2">
                 {store.contact?.name}
-                {store.contact && store.raisedHandUserIds.has(store.contact.id) && (
+                {peerMuted && <MicOff className="w-4 h-4 text-red-400" aria-label="Muted" />}
+                {store.contact && (store.raisedHandUserIds.has(store.contact.id) || (!!store.contact.signalingUserId && store.raisedHandUserIds.has(store.contact.signalingUserId))) && (
                   <Hand className="w-4 h-4 text-yellow-400" />
                 )}
               </div>
