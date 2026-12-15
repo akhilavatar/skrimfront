@@ -562,7 +562,7 @@ function Game({ level, challenge, progress, saved, onProgress, onMap, onNext }: 
                   <p className="text-sm font-bold text-white/50 uppercase tracking-widest">Level {level.toLocaleString('en-IN')}</p>
                   <h3 className="text-3xl font-black text-white mb-1">Shabash! 🎉</h3>
                   {level < MAX_LEVEL && <p className="text-green-400 text-sm font-bold mb-1">You're now on Level {(level + 1).toLocaleString('en-IN')}</p>}
-                  <motion.p initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.25, type: 'spring' }} className="text-3xl tracking-widest text-yellow-300 mb-1">{'★'.repeat(result.stars)}<span className="text-white/20">{'★'.repeat(3 - result.stars)}</span></motion.p>
+                  <motion.p initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.25, type: 'spring' }} className="text-3xl tracking-widest text-yellow-300 mb-1"><span className="sr-only">{result.stars} of 3 stars</span><span aria-hidden="true">{'★'.repeat(result.stars)}</span><span aria-hidden="true" className="text-white/20">{'☆'.repeat(3 - result.stars)}</span></motion.p>
                   <p className="text-white/50 text-xs mb-2">{s.yourTurns} rolls · ★★★ in {cfg.star3} or fewer · ★★ in {cfg.star2}</p>
                 </>
               ) : (

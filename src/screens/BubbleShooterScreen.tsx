@@ -17,8 +17,7 @@ import { ChevronLeft, ChevronRight, RotateCcw, Trophy, RefreshCw, Lock, ArrowLef
 import { motion, AnimatePresence } from 'motion/react';
 import confetti from 'canvas-confetti';
 import { useCurrentUser } from '../hooks/useCurrentUser';
-import { saveGameScore } from '../lib/gamesStorage';
-import { coinsForScore } from '../lib/coinsWallet';
+import { saveGameScoreDetailed } from '../lib/gamesStorage';
 import {
   applyShot, BOMB, cellX, cellY, colourOf, COLS, EMPTY, H, ICE, levelConfig, LOSE_ROW, MAX_ANGLE, MAX_LEVEL, MAX_ROWS, MIN_ANGLE, newGame, PALETTE, R, RAINBOW,
   rowWidth, SHOOTER, starsFor, STONE, swap, traceShot, W, type State, type Trace,
@@ -162,7 +161,7 @@ function Game({ level, progress, onProgress, onMap, onNext, userName, avatar }: 
   const particlesRef = useRef<Particle[]>([]);
   const [, force] = useState(0);
   const rerender = () => force((n) => n + 1);
-  const [result, setResult] = useState<null | { won: boolean; stars: number; score: number; shots: number; coins: number }>(null);
+  const [result, setResult] = useState<null | { won: boolean; stars: number; score: number; shots: number; coins: number | null; coinsSaved: boolean | null }>(null);
 
   const restart = useCallback(() => {
     attemptRef.current += 1;
@@ -177,8 +176,11 @@ function Game({ level, progress, onProgress, onMap, onNext, userName, avatar }: 
   const finish = useCallback((s: State) => {
     const won = s.status === 'won';
     const stars = starsFor(s);
-    saveGameScore('bubble', s.score, userName, avatar);
-    setResult({ won, stars, score: s.score, shots: s.shots, coins: coinsForScore('bubbleshooter', s.score) });
+    // Coins shown are the ones the server actually added (null while saving).
+    setResult({ won, stars, score: s.score, shots: s.shots, coins: null, coinsSaved: null });
+    void saveGameScoreDetailed('bubble', s.score, userName, avatar).then((r) => {
+      setResult((prev) => (prev ? { ...prev, coins: r.coinsAwarded, coinsSaved: r.savedOnline } : prev));
+    });
     if (won) {
       confetti({ particleCount: 140, spread: 85, origin: { y: 0.6 } });
       void saveLevel(level, stars as 1 | 2 | 3, s.score).then(onProgress);
@@ -498,7 +500,7 @@ function Game({ level, progress, onProgress, onMap, onNext, userName, avatar }: 
                     <p className="text-sm font-bold text-white/50 uppercase tracking-widest">Level {level.toLocaleString('en-IN')}</p>
                     <h3 className="text-2xl font-black text-white mb-1">LEVEL UP! 🎉</h3>
                     {level < MAX_LEVEL && <p className="text-[#00F0FF] text-sm font-bold mb-1">You're now on Level {(level + 1).toLocaleString('en-IN')}</p>}
-                    <p className="text-3xl tracking-widest text-yellow-300 mb-2">{'★'.repeat(result.stars)}<span className="text-white/20">{'★'.repeat(3 - result.stars)}</span></p>
+                    <p className="text-3xl tracking-widest text-yellow-300 mb-2"><span className="sr-only">{result.stars} of 3 stars</span><span aria-hidden="true">{'★'.repeat(result.stars)}</span><span aria-hidden="true" className="text-white/20">{'☆'.repeat(3 - result.stars)}</span></p>
                   </>
                 ) : (
                   <>
@@ -511,6 +513,7 @@ function Game({ level, progress, onProgress, onMap, onNext, userName, avatar }: 
                 <div className="bg-black/30 rounded-2xl p-3 mb-5 border border-white/5 flex justify-around">
                   <div><div className="text-[10px] text-white/50 uppercase">Score</div><div className="text-lg font-black text-white">{result.score.toLocaleString('en-IN')}</div></div>
                   <div><div className="text-[10px] text-white/50 uppercase">Shots</div><div className="text-lg font-black text-[#00F0FF]">{result.shots}</div></div>
+                  <div><div className="text-[10px] text-white/50 uppercase">Coins</div><div className="text-lg font-black text-[#FFD54A]">{result.coinsSaved === null ? '…' : result.coinsSaved ? `+${(result.coins ?? 0).toLocaleString('en-IN')}` : '—'}</div></div>
                 </div>
                 <div className="flex flex-col gap-2.5">
                   {result.won && level < MAX_LEVEL && (

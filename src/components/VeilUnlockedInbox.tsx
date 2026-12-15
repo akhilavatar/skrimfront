@@ -132,7 +132,7 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
   // real accept/decline action, same trust model view-once already has.
   const [sentInvites, setSentInvites] = useState<VeilInviteRow[]>([]);
   const [pendingInvites, setPendingInvites] = useState<VeilInviteRow[]>([]);
-  const [inviteUiState, setInviteUiState] = useState<Record<string, { revealed?: boolean; isAccepting?: boolean; isDeclining?: boolean }>>({});
+  const [inviteUiState, setInviteUiState] = useState<Record<string, { revealed?: boolean; isAccepting?: boolean; isDeclining?: boolean; confirmDecline?: boolean }>>({});
 
   const [contextMenuState, setContextMenuState] = useState<{ isOpen: boolean, conversation: any | null }>({ isOpen: false, conversation: null });
 
@@ -198,7 +198,11 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
         setConversations(prev => (prev.some(c => c.id === conv.id) ? prev : [conv, ...prev]));
         showToast(`🕶 Veil chat with ${conv.contact} is active`);
       } else if (event.type === 'veil-invite-declined') {
+        // VEL-B05: tell the sender, kindly, that the invite wasn't taken up.
+        const known = sentInvitesRef.current.find(i => i.id === event.invite.id);
+        const name = known?.counterpart?.displayName || known?.counterpart?.username || 'They';
         setSentInvites(prev => prev.filter(i => i.id !== event.invite.id));
+        if (known) showToast(`${name === 'They' ? 'Your Veil invitation' : `Your Veil invitation to ${name}`} was declined`);
       }
     });
     return unsubscribe;
@@ -241,22 +245,31 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
     setInviteUiState(prev => ({ ...prev, [id]: { ...prev[id], revealed: true } }));
   };
 
+  // VEL-B05: tap Decline twice (no pop-up box), and the invite only leaves
+  // the list once the server has really declined it.
   const handleDecline = async (invite: VeilInviteRow) => {
-    if (!window.confirm("Decline this Veil invitation?")) return;
+    if (!inviteUiState[invite.id]?.confirmDecline) {
+      setInviteUiState(prev => ({ ...prev, [invite.id]: { ...prev[invite.id], confirmDecline: true } }));
+      window.setTimeout(() => setInviteUiState(prev => (prev[invite.id] ? { ...prev, [invite.id]: { ...prev[invite.id], confirmDecline: false } } : prev)), 4000);
+      return;
+    }
     setInviteUiState(prev => ({ ...prev, [invite.id]: { ...prev[invite.id], isDeclining: true } }));
+    let declined = false;
     try {
       const result = await declineVeilInvite(invite.id);
-      if (result.ok === false) {
-        showToast(`⚠ ${result.message}`);
-      }
+      if (result.ok === false) showToast(`⚠ ${result.message}`);
+      else declined = true;
     } catch (err: any) {
       showToast(`⚠ ${err?.message || "Couldn't decline invite."}`);
-    } finally {
+    }
+    if (declined) {
       setPendingInvites(prev => prev.filter(i => i.id !== invite.id));
       setInviteUiState(prev => {
         const { [invite.id]: _removed, ...rest } = prev;
         return rest;
       });
+    } else {
+      setInviteUiState(prev => ({ ...prev, [invite.id]: { ...prev[invite.id], isDeclining: false, confirmDecline: false } }));
     }
   };
 
@@ -512,7 +525,7 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
                                     👁 Reveal
                                   </button>
                                   <button onClick={() => handleDecline(inv)} disabled={uiState.isDeclining} className="flex-1 py-2 text-xs uppercase tracking-widest font-bold text-skrim-muted bg-[rgba(255,255,255,0.05)] hover:bg-[rgba(255,255,255,0.1)] rounded-md transition-colors">
-                                    Decline
+                                    {uiState.isDeclining ? 'Declining…' : uiState.confirmDecline ? 'Tap to confirm' : 'Decline'}
                                   </button>
                                 </>
                               ) : (
@@ -521,7 +534,7 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
                                     ✓ Accept
                                   </button>
                                   <button onClick={() => handleDecline(inv)} disabled={uiState.isAccepting || uiState.isDeclining} className="flex-1 py-2 text-xs uppercase tracking-widest font-bold text-[#FF3B3B] bg-[rgba(255,59,59,0.1)] hover:bg-[rgba(255,59,59,0.2)] rounded-md transition-colors border border-[rgba(255,59,59,0.3)]">
-                                    Decline
+                                    {uiState.isDeclining ? 'Declining…' : uiState.confirmDecline ? 'Tap to confirm' : 'Decline'}
                                   </button>
                                 </>
                               )}

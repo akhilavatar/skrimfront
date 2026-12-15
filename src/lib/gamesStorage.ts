@@ -27,19 +27,38 @@ const GAME_LABELS: Record<string, string> = {
  * Offline / server errors fall back to this device only.
  */
 export async function saveGameScore(gameId: string, score: number, playerName: string, avatar?: string): Promise<number> {
+  return (await saveGameScoreDetailed(gameId, score, playerName, avatar)).rank;
+}
+
+/** Tells the app a game score or level couldn't be saved online (a short notice is shown). */
+export function notifyGameSaveFailed(): void {
+  try { window.dispatchEvent(new Event('skrimchat_game_save_failed')); } catch { /* not in a browser */ }
+}
+
+/** Same as saveGameScore, plus the coins the server actually added and whether it was saved online. */
+export async function saveGameScoreDetailed(
+  gameId: string, score: number, playerName: string, avatar?: string,
+): Promise<{ rank: number; coinsAwarded: number | null; savedOnline: boolean }> {
   const type = CLIENT_GAME_ID_TO_REAL_TYPE[gameId];
-  if (!type) return saveGameScoreLocal(gameId, score, playerName, avatar);
+  if (!type) return { rank: saveGameScoreLocal(gameId, score, playerName, avatar), coinsAwarded: null, savedOnline: false };
+  let coinsAwarded: number | null = null;
   try {
     const session = await startGameSession(type);
     const result = await submitScore(type, session.sessionToken, Math.max(0, Math.round(score)));
     if (result.ok === false) throw new Error(result.message);
+    coinsAwarded = result.coinsAwarded;
     saveGameScoreLocal(gameId, score, playerName, avatar); // keep "your best" handy offline
-    const board = await getLeaderboard(type, { limit: 100 });
-    const idx = board.findIndex(e => e.isMe);
-    return idx >= 0 ? idx + 1 : 0;
   } catch (err) {
     console.warn('Score not saved on the server — kept on this device for now.', err);
-    return saveGameScoreLocal(gameId, score, playerName, avatar);
+    notifyGameSaveFailed();
+    return { rank: saveGameScoreLocal(gameId, score, playerName, avatar), coinsAwarded: null, savedOnline: false };
+  }
+  try {
+    const board = await getLeaderboard(type, { limit: 100 });
+    const idx = board.findIndex(e => e.isMe);
+    return { rank: idx >= 0 ? idx + 1 : 0, coinsAwarded, savedOnline: true };
+  } catch {
+    return { rank: 0, coinsAwarded, savedOnline: true };
   }
 }
 

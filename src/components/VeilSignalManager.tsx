@@ -4,6 +4,19 @@ import { Lock } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { onVeilInviteEvent, onVeilServerEvent } from '../lib/veilInvitesApi';
 import { readVeilSettings } from '../lib/veilSettings';
+import { listenForVeilPanicLockFromOtherTabs } from '../lib/veilLock';
+import { deriveVeilPairRoomId, getOpenVeilRoomId } from '../lib/veilChatConnection';
+import { useCurrentUser } from '../hooks/useCurrentUser';
+
+/** True when the waiting message is for a Veil chat you muted on this phone. */
+function isMutedVeilRoom(myUserId: string, roomId: string): boolean {
+  try {
+    const prefs = JSON.parse(localStorage.getItem('veil_conversation_prefs') || '{}') || {};
+    return Object.keys(prefs).some((peer) => prefs[peer]?.muted && deriveVeilPairRoomId(myUserId, peer) === roomId);
+  } catch {
+    return false;
+  }
+}
 
 export interface VeilSignal {
   id: string;
@@ -18,6 +31,9 @@ export function VeilSignalManager() {
   
   const navigate = useNavigate();
   const location = useLocation();
+  const currentUser = useCurrentUser();
+  const myUserIdRef = React.useRef('');
+  myUserIdRef.current = currentUser?.id || '';
 
   useEffect(() => {
     // Load from local storage
@@ -87,11 +103,16 @@ export function VeilSignalManager() {
     };
   }, [location.pathname]);
 
+  // A panic lock in another tab locks Veil here too.
+  useEffect(() => { listenForVeilPanicLockFromOtherTabs(); }, []);
+
   // Real Veil signals: a new Veil message waiting in a chat you don't have
   // open (no name, no text — just "new secure message").
   useEffect(() => {
     return onVeilServerEvent((event) => {
       if (event.type === 'veil-message-waiting') {
+        if (event.roomId === getOpenVeilRoomId()) return;
+        if (myUserIdRef.current && isMutedVeilRoom(myUserIdRef.current, event.roomId)) return;
         window.dispatchEvent(new CustomEvent('veil_notify', { detail: { type: 'message' } }));
       }
     });

@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { startGameSession, submitScore, RealScoreGameType } from "../lib/gamesApi";
+import { notifyGameSaveFailed } from "../lib/gamesStorage";
 
 export type ScoreSaveState = "idle" | "saving" | "saved" | "failed";
 
@@ -65,6 +66,7 @@ export function useGameScoreSession(gameType: RealScoreGameType) {
         setCoinsAwarded(result.coinsAwarded);
       } catch (err: any) {
         setSaveState("failed");
+        notifyGameSaveFailed();
         setSaveMessage(err?.message || "Couldn't save your score — check your connection and try again.");
         setCanRetry(!tokenConsumedRef.current);
       }

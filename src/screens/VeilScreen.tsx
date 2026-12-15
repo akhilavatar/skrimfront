@@ -5,7 +5,7 @@ import VeilAuthScreen from "../components/VeilAuthScreen";
 import { VeilLockedInbox } from "../components/VeilLockedInbox";
 import { VeilUnlockedInbox } from "../components/VeilUnlockedInbox";
 import { VeilPrivacyShield } from "../components/VeilPrivacyShield";
-import { hasVeilPin, setVeilPin, lockVeilForSession } from "../lib/veilLock";
+import { hasVeilPin, setVeilPin, lockVeilForSession, broadcastVeilPanicLock } from "../lib/veilLock";
 import { watchForPanicGesture } from "../lib/veilPanicGesture";
 import { triggerPanicLock } from "../lib/veilPanicLockApi";
 import { getVeilConnections } from "../lib/veilInvitesApi";
@@ -130,6 +130,7 @@ export default function VeilScreen() {
     if (!setupComplete || isLocked) return;
     return watchForPanicGesture(() => {
       lockVeilForSession();
+      broadcastVeilPanicLock();
       handleLock('panic');
       triggerPanicLock().catch((err) => {
         console.error('[Veil] Panic lock server-side trigger failed (already locked locally)', err);

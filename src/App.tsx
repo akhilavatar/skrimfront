@@ -2,6 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
+import { GameSaveNotice } from './components/GameSaveNotice';
 import React from "react";
 import {
   BrowserRouter as Router,
@@ -263,6 +264,7 @@ function AppContent() {
       <MinimizedRoomBar />
       <VeilCurtain />
       <VeilSignalManager />
+      <GameSaveNotice />
       {/* Round 15 (SET-B04): the screen time timer runs on every screen, not only Identity. */}
       <ScreenTimerGuard onLogout={screenTimerLogout} />
 

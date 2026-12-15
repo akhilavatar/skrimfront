@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { perUserKey } from '../lib/perUserKey';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Share2, Home, RotateCcw, Users, Trophy, Play, Wifi, X as XCircle, Flag } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -280,7 +281,7 @@ export default function SnakesLaddersClassicScreen() {
   const [searchParams] = useSearchParams();
   const challengeCtx = readChallengeContext(searchParams);
   const [bestScore, setBestScore] = useState(() => {
-    return parseInt(localStorage.getItem('snakesladders_best') || '0', 10);
+    return parseInt(localStorage.getItem(perUserKey('snakesladders_best')) || '0', 10);
   });
 
   const [gameState, setGameState] = useState<'MENU' | 'SETUP' | 'PLAYING' | 'ENDED'>('MENU');
@@ -321,19 +322,19 @@ export default function SnakesLaddersClassicScreen() {
   // Persistence
   useEffect(() => {
     if (gameState === 'PLAYING' && !onlineMode) {
-      localStorage.setItem('sl_game_state', JSON.stringify({ players, currentPlayerIndex, isAiMode }));
+      localStorage.setItem(perUserKey('sl_game_state'), JSON.stringify({ players, currentPlayerIndex, isAiMode }));
     }
   }, [players, currentPlayerIndex, gameState, isAiMode, onlineMode]);
 
   useEffect(() => {
-    const saved = localStorage.getItem('sl_game_state');
+    const saved = localStorage.getItem(perUserKey('sl_game_state'));
     if (saved && gameState === 'MENU') {
       // Small prompt instead of auto-loading if desired, but we'll show a button
     }
   }, [gameState]);
 
   const loadSavedGame = () => {
-    const saved = localStorage.getItem('sl_game_state');
+    const saved = localStorage.getItem(perUserKey('sl_game_state'));
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
@@ -461,15 +462,15 @@ export default function SnakesLaddersClassicScreen() {
         const winPlayer = players[currentPlayerIndex];
         setWinner(winPlayer);
         setGameState('ENDED');
-        localStorage.removeItem('sl_game_state');
+        localStorage.removeItem(perUserKey('sl_game_state'));
 
         const isP1Winner = currentPlayerIndex === 0;
         const finalScore = isP1Winner ? 300 : 50;
         saveGameScore('snakesladders', finalScore, currentUser?.name || currentUser?.username || 'You', currentUser?.avatar);
 
-        const savedBest = parseInt(localStorage.getItem('snakesladders_best') || '0', 10);
+        const savedBest = parseInt(localStorage.getItem(perUserKey('snakesladders_best')) || '0', 10);
         if (finalScore > savedBest) {
-          localStorage.setItem('snakesladders_best', finalScore.toString());
+          localStorage.setItem(perUserKey('snakesladders_best'), finalScore.toString());
           setBestScore(finalScore);
         }
       } else {
@@ -567,7 +568,7 @@ export default function SnakesLaddersClassicScreen() {
               <Play className="w-5 h-5 fill-current" /> NEW GAME
             </button>
 
-            {localStorage.getItem('sl_game_state') && (
+            {localStorage.getItem(perUserKey('sl_game_state')) && (
               <button
                 onClick={loadSavedGame}
                 className="w-full py-4 bg-white/10 border border-white/20 text-white font-bold rounded-xl flex items-center justify-center gap-2 transition-all hover:bg-white/20 active:scale-95"
@@ -733,7 +734,7 @@ export default function SnakesLaddersClassicScreen() {
                   </div>
                   {onlineRoom.status === 'active' && (
                     <button
-                      onClick={() => online.giveUp()}
+                      onClick={() => { if (window.confirm('Give up this match? Your opponent wins.')) void online.giveUp(); }}
                       className="px-3 py-1.5 flex items-center gap-1.5 rounded-lg bg-white/5 text-white/50 hover:bg-red-500/20 hover:text-red-400 transition text-xs font-bold"
                     >
                       <Flag className="w-3.5 h-3.5" /> Forfeit
@@ -796,7 +797,9 @@ export default function SnakesLaddersClassicScreen() {
                   <div className="text-6xl mb-6 animate-bounce">🏆</div>
                   <h2 className="text-3xl font-black text-white mb-2 text-center tracking-tight">
                     {online.phase.opponentLeft ? (
-                      <span className="text-emerald-400">Your opponent left — you win!</span>
+                      <span className="text-emerald-400">Your opponent gave up. You win!</span>
+                    ) : online.phase.room.status === 'abandoned' ? (
+                      <span className="text-white/70 text-xl">No moves for 15 minutes, so the match ended. No coins.</span>
                     ) : onlineResultKind === 'won' ? (
                       <span className="text-[#FFD700]">YOU WIN!</span>
                     ) : onlineResultKind === 'lost' ? (
