@@ -20,9 +20,16 @@ import { detectDeviceMetadata } from '../lib/e2e/deviceRegistration';
 
 interface VeilSettingsProps {
   onClose: () => void;
+  /**
+   * Round 13 (VEL-B02): opened with the decoy PIN. Then the PIN, decoy,
+   * biometric, stealth, signal history and Clear data parts are not shown,
+   * and changes only last while this screen is open, so the real Veil and
+   * its settings can't be read, changed or wiped from the decoy.
+   */
+  isDecoyMode?: boolean;
 }
 
-export function VeilSettings({ onClose }: VeilSettingsProps) {
+export function VeilSettings({ onClose, isDecoyMode = false }: VeilSettingsProps) {
   const [activeScreen, setActiveScreen] = useState<'main' | 'change_pin' | 'decoy_pin' | 'signal_history' | 'clear_data' | 'biometric'>('main');
 
   // Real Panic Lock settings (skrimchat-signaling's veil_security_settings
@@ -114,7 +121,7 @@ export function VeilSettings({ onClose }: VeilSettingsProps) {
     }));
     // Save it — before this, every Veil setting except Silent mode was lost
     // as soon as the settings screen closed.
-    if (category === 'autoLock' || category === 'messages' || category === 'signals') {
+    if (!isDecoyMode && (category === 'autoLock' || category === 'messages' || category === 'signals')) {
       saveVeilSettings({ [category]: { [key]: value } } as any);
     }
   };
@@ -126,8 +133,9 @@ export function VeilSettings({ onClose }: VeilSettingsProps) {
             settings={settings}
             updateSetting={updateSetting}
             onClose={onClose}
-            openScreen={setActiveScreen}
+            openScreen={(screen: typeof activeScreen) => { if (!isDecoyMode) setActiveScreen(screen); }}
             openSheet={setBottomSheet}
+            isDecoyMode={isDecoyMode}
             panicLockEnabled={panicLockEnabled}
             onTogglePanicLock={handleTogglePanicLock}
             biometricCredentialCount={biometricCredentialCount}
@@ -234,7 +242,7 @@ export function VeilSettings({ onClose }: VeilSettingsProps) {
 // ==========================================
 // MAIN SETTINGS SCREEN
 // ==========================================
-function MainSettingsScreen({ settings, updateSetting, onClose, openScreen, openSheet, panicLockEnabled, onTogglePanicLock, biometricCredentialCount }: any) {
+function MainSettingsScreen({ settings, updateSetting, onClose, openScreen, openSheet, isDecoyMode, panicLockEnabled, onTogglePanicLock, biometricCredentialCount }: any) {
   const allShieldsActive = settings.autoLock.onBackground && settings.autoLock.onTabSwitch && settings.autoLock.inactivityMinutes && panicLockEnabled; // Drafts are always non-persisted (see chatLock.ts's own doc comment) — panic lock now reflects the real setting instead of always assuming "on"
 
   return (
@@ -248,6 +256,7 @@ function MainSettingsScreen({ settings, updateSetting, onClose, openScreen, open
 
       <div className="flex-1 overflow-y-auto no-scrollbar pb-10">
 
+        {!isDecoyMode && (<>
         {/* SECURITY */}
         <SectionHeader title="S E C U R I T Y" />
         <Row label="Change Veil PIN" right={<Chevron />} onClick={() => openScreen('change_pin')} />
@@ -269,6 +278,7 @@ function MainSettingsScreen({ settings, updateSetting, onClose, openScreen, open
           right={<Chevron />}
           onClick={() => openScreen('biometric')}
         />
+        </>)}
 
         {/* AUTO-LOCK */}
         <SectionHeader title="A U T O - L O C K" />
@@ -288,19 +298,20 @@ function MainSettingsScreen({ settings, updateSetting, onClose, openScreen, open
         <ToggleRow label="Signal banners" value={settings.signals.bannersEnabled} onChange={(v) => updateSetting('signals', 'bannersEnabled', v)} />
         <ToggleRow label="Silent mode" value={settings.signals.silentMode} onChange={(v) => {
           updateSetting('signals', 'silentMode', v);
+          if (isDecoyMode) return;
           // Sync with the event logic using same settings key
           const s = JSON.parse(localStorage.getItem('veil_settings') || '{}');
           s.silentMode = v;
           localStorage.setItem('veil_settings', JSON.stringify(s));
         }} />
-        <Row label="Signal history" right={<Chevron />} onClick={() => openScreen('signal_history')} />
+        {!isDecoyMode && <Row label="Signal history" right={<Chevron />} onClick={() => openScreen('signal_history')} />}
 
         {/* PRIVACY SHIELD */}
         <SectionHeader title="P R I V A C Y   S H I E L D" />
         <div className="px-4 py-3 mx-4 my-2 mb-4 border border-[rgba(255,255,255,0.06)] rounded-xl bg-[rgba(255,255,255,0.02)]">
           <ShieldRow active={settings.autoLock.onBackground} label="Auto-lock on background" />
           <ShieldRow active={settings.autoLock.onTabSwitch} label="App switcher protected" />
-          <PanicLockShieldRow enabled={panicLockEnabled} onToggle={onTogglePanicLock} />
+          {!isDecoyMode && <PanicLockShieldRow enabled={panicLockEnabled} onToggle={onTogglePanicLock} />}
           <ShieldRow active={!!settings.autoLock.inactivityMinutes} label={`Inactivity lock: ${settings.autoLock.inactivityMinutes || 'disabled'}`} />
           <ShieldRow active={true} label="Drafts never saved" />
           
@@ -313,6 +324,7 @@ function MainSettingsScreen({ settings, updateSetting, onClose, openScreen, open
           </div>
         </div>
 
+        {!isDecoyMode && (<>
         {/* STEALTH */}
         <SectionHeader title="S T E A L T H" />
         <Row 
@@ -331,6 +343,7 @@ function MainSettingsScreen({ settings, updateSetting, onClose, openScreen, open
           <span className="text-[#FF3B3B] font-mono text-[11px] uppercase tracking-[0.2em]">D A N G E R   Z O N E</span>
         </div>
         <Row label="Clear all Veil data" onClick={() => openScreen('clear_data')} right={<Chevron />} />
+        </>)}
 
       </div>
     </div>
@@ -1189,7 +1202,7 @@ function StealthModeScreen({ onClose }: { onClose: () => void }) {
              <div className="flex gap-3 mt-1 text-[#b382fc] text-xs leading-relaxed">
                <span className="text-lg">💡</span>
                <p>
-                 To access Veil, go to the Home screen and triple-tap your profile avatar in the top right.
+                 To open Veil, go to Pulse and triple-tap your profile picture in the top right.
                </p>
              </div>
            </div>

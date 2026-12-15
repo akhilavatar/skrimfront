@@ -1,19 +1,37 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Home, Compass, PlaySquare, MessageCircle, User, Lock, Orbit, CalendarHeart } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
+import { useBottomTabsStore } from '../store/bottomTabsStore';
 
 const FULL_SCREEN_PATHS = ['/promote'];
 
 export function BottomTabs() {
   const location = useLocation();
   const path = location.pathname;
+  const hiddenByView = useBottomTabsStore((s) => s.hideRequests > 0);
+  // VEL-B18: Stealth mode hides the Veil tab; triple-tapping your avatar on
+  // Pulse opens Veil instead.
+  const [stealthOn, setStealthOn] = useState(() => {
+    try {
+      return localStorage.getItem('veil_stealth_enabled') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    const onToggle = (e: Event) => setStealthOn(!!(e as CustomEvent<{ enabled?: boolean }>).detail?.enabled);
+    window.addEventListener('veil_stealth_toggled', onToggle);
+    return () => window.removeEventListener('veil_stealth_toggled', onToggle);
+  }, []);
 
   // PRO-B01: full-screen create flows have their own buttons at the bottom,
   // and the tab bar used to sit on top of them (tapping Continue hit
   // "Connect" and threw the draft away). Hide the tabs there.
   if (FULL_SCREEN_PATHS.some((p) => path === p || path.startsWith(`${p}/`))) return null;
+  // VEL-B03: a Veil chat, its invite sheet and its settings hide the bar too.
+  if (hiddenByView) return null;
 
-  const tabs = [
+  const allTabs = [
     { name: 'Pulse', path: '/', icon: Home },
     { name: 'Discover', path: '/discover', icon: Compass },
     { name: 'Orbit', path: '/orbit', icon: Orbit },
@@ -23,6 +41,7 @@ export function BottomTabs() {
     { name: 'Identity', path: '/identity', icon: User },
     { name: 'Veil', path: '/veil', icon: Lock },
   ];
+  const tabs = stealthOn ? allTabs.filter((t) => t.name !== 'Veil') : allTabs;
 
   return (
     // All 8 tabs share the width equally so every one is visible on a phone
