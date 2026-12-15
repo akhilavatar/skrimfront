@@ -20,32 +20,8 @@ export interface DynamicTermsContent {
   dynamicStamp: string;
 }
 
-/** How long each location lookup may take before we stop waiting (TRM-B02). */
-export const GEO_LOOKUP_TIMEOUT_MS = 4000;
-
 /** The country the person picked for their Terms; kept on the device (TRM-B03). */
 export const TERMS_COUNTRY_KEY = "skrimchat_terms_country";
-
-async function fetchJsonWithTimeout(url: string, timeoutMs = GEO_LOOKUP_TIMEOUT_MS): Promise<any | null> {
-  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const timeout = new Promise<null>((resolve) => {
-    timer = setTimeout(() => {
-      controller?.abort();
-      resolve(null);
-    }, timeoutMs);
-  });
-  const request = (async () => {
-    const res = await fetch(url, controller ? { signal: controller.signal } : undefined);
-    if (!res.ok) return null;
-    return res.json();
-  })().catch(() => null);
-  try {
-    return await Promise.race([request, timeout]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
 
 /** Time zones that point clearly to one country. */
 const TIMEZONE_COUNTRY: Record<string, string> = {
@@ -121,33 +97,11 @@ class TermsAgreementService {
       return this.cacheGeoData;
     }
 
-    const primary = await fetchJsonWithTimeout("https://ipapi.co/json/");
-    if (primary && primary.ip && primary.country_code) {
-      this.cacheGeoData = {
-        ip: primary.ip,
-        countryCode: String(primary.country_code).toUpperCase(),
-        countryName: primary.country_name || this.getCountryNameFromCode(primary.country_code),
-        city: primary.city || "",
-        region: primary.region || "",
-        timezone: primary.timezone || "",
-      };
-      return this.cacheGeoData;
-    }
-
-    const secondary = await fetchJsonWithTimeout("https://ip-api.com/json/");
-    if (secondary && secondary.query && secondary.countryCode) {
-      this.cacheGeoData = {
-        ip: secondary.query,
-        countryCode: String(secondary.countryCode).toUpperCase(),
-        countryName: secondary.country || this.getCountryNameFromCode(secondary.countryCode),
-        city: secondary.city || "",
-        region: secondary.regionName || "",
-        timezone: secondary.timezone || "",
-      };
-      return this.cacheGeoData;
-    }
-
-    // Offline fallback: the phone's time zone first, then its language.
+    // Medium round 8 (VYA-B13 / TRM-B05): no lookups to outside IP
+    // services — every page load used to send the person's IP address to
+    // ipapi.co and ip-api.com. The phone's own time zone, then its
+    // language, says which country's terms to show, and the person can
+    // still pick their country in the terms screen.
     let timeZone = "";
     try {
       timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "";

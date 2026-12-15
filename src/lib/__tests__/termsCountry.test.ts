@@ -38,15 +38,15 @@ describe("Terms country and law (fix round 5)", () => {
     expect(termsAgreementService.getPrimaryRegulation("JP").code).toBe("jp_appi");
   });
 
-  it("finishes even when both location lookups hang", async () => {
-    vi.useFakeTimers();
-    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  it("works out the country without asking any outside service (VYA-B13)", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
     const svc = new (termsAgreementService.constructor as any)();
-    const pending = svc.getUserLocation();
-    await vi.advanceTimersByTimeAsync(9000);
-    const geo = await pending;
+    const geo = await svc.getUserLocation();
     expect(typeof geo.countryCode).toBe("string");
     expect(geo.countryCode.length).toBe(2);
+    expect(geo.ip).toBe("");
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("uses the country the person picked over the detected one", async () => {

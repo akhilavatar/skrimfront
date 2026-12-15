@@ -244,6 +244,7 @@ const KNOWN_NOTIFICATION_TYPES = new Set([
   "vyapora_group_join",
   "vyapora_group_reached",
   "vyapora_group_cancelled",
+  "vyapora_group_closed",
 ]);
 
 function formatRelativeTime(iso: string): string {
@@ -414,7 +415,10 @@ function adaptOne(row: NotificationRow, myUserId: string, worldNameMap: Record<s
     }
     case "vyapora_quote_response": {
       const m = metadata as any;
-      return { ...base, type: "vyapora", text: `${m.action === "accepted" ? "accepted" : "declined"} your quote for "${m.title}"`, vyaporaTab: "requirements" };
+      // VYA-B20: say when the buyer simply went with another seller.
+      const text = m.action === "accepted" ? `accepted your quote for "${m.title}"`
+        : m.reason === "another_accepted" ? `went with another quote for "${m.title}"` : `declined your quote for "${m.title}"`;
+      return { ...base, type: "vyapora", text, vyaporaTab: "requirements" };
     }
     case "vyapora_review":
       return { ...base, type: "vyapora", text: `rated your shop ${"⭐".repeat(Math.max(1, Math.min(5, Number((metadata as any).rating) || 0)))}`, vyaporaTab: "shop" };
@@ -424,6 +428,8 @@ function adaptOne(row: NotificationRow, myUserId: string, worldNameMap: Record<s
       return { ...base, user: "🛍️ Vyapora", avatar: "", type: "vyapora", text: `Group buy "${(metadata as any).title}" reached its target!`, vyaporaTab: "groups" };
     case "vyapora_group_cancelled":
       return { ...base, type: "vyapora", text: `cancelled the group buy "${(metadata as any).title}"`, vyaporaTab: "groups" };
+    case "vyapora_group_closed":
+      return { ...base, type: "vyapora", text: `closed the group buy "${(metadata as any).title}"`, vyaporaTab: "groups" };
     case "love_experiment_reveal":
       return { ...base, user: "🧪 The Experiment", avatar: "", type: "love_experiment", text: "Your results are ready — see what you both answered" };
     case "orbit_icebreaker_accepted": {

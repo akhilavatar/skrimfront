@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Camera, Loader2, Trash2, Plus, MessageCircle, Eye, Inbox, Star, Package } from 'lucide-react';
 import {
   saveMyShop, createListing, updateListing, deleteListing, setListingStatus, uploadListingPhoto, listEnquiries, setEnquiryStatus, myQuotes, withdrawQuote,
-  searchListings, toPaise, rupees, qtyText, getMySettings,
+  searchListings, toPaise, rupees, qtyText, numInput, getMySettings, blockLead, VyaporaApiError,
   type Catalog, type Shop, type SellerStats, type Listing, type Enquiry, type Quote, type ListingType, type Category,
 } from '../../lib/vyaporaApi';
 import { Sheet, Field, inputCls, Chip, Btn, Empty } from './ui';
@@ -178,11 +178,11 @@ export function ListingForm({ catalog, shop, listing, onClose, onSaved }: { cata
         <div className="flex flex-wrap gap-1.5">{catalog.units.map((u) => <Chip key={u.id} active={f.unit === u.id} onClick={() => setF({ ...f, unit: u.id })}>{u.label}</Chip>)}</div>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <Field label={`${priceLabel} ₹ / ${f.unit}`} hint="Leave empty for 'Ask for price'"><input value={f.retail} onChange={(e) => setF({ ...f, retail: e.target.value.replace(/[^\d.]/g, '') })} inputMode="decimal" className={inputCls} /></Field>
-        <Field label={`Minimum order (${f.unit})`}><input value={f.minOrder} onChange={(e) => setF({ ...f, minOrder: e.target.value.replace(/[^\d.]/g, '') })} inputMode="decimal" className={inputCls} /></Field>
-        {kindOf === 'product' && <Field label={`Bulk price ₹ / ${f.unit}`} hint="Optional"><input value={f.bulk} onChange={(e) => setF({ ...f, bulk: e.target.value.replace(/[^\d.]/g, '') })} inputMode="decimal" className={inputCls} /></Field>}
-        {kindOf === 'product' && <Field label={`Bulk from (${f.unit})`} hint="Optional"><input value={f.bulkMin} onChange={(e) => setF({ ...f, bulkMin: e.target.value.replace(/[^\d.]/g, '') })} inputMode="decimal" className={inputCls} /></Field>}
-        <Field label={`Available (${f.unit})`} hint="Optional"><input value={f.available} onChange={(e) => setF({ ...f, available: e.target.value.replace(/[^\d.]/g, '') })} inputMode="decimal" className={inputCls} /></Field>
+        <Field label={`${priceLabel} ₹ / ${f.unit}`} hint="Leave empty for 'Ask for price'"><input value={f.retail} onChange={(e) => setF({ ...f, retail: numInput(e.target.value, f.retail) })} inputMode="decimal" className={inputCls} /></Field>
+        <Field label={`Minimum order (${f.unit})`}><input value={f.minOrder} onChange={(e) => setF({ ...f, minOrder: numInput(e.target.value, f.minOrder) })} inputMode="decimal" className={inputCls} /></Field>
+        {kindOf === 'product' && <Field label={`Bulk price ₹ / ${f.unit}`} hint="Optional"><input value={f.bulk} onChange={(e) => setF({ ...f, bulk: numInput(e.target.value, f.bulk) })} inputMode="decimal" className={inputCls} /></Field>}
+        {kindOf === 'product' && <Field label={`Bulk from (${f.unit})`} hint="Optional"><input value={f.bulkMin} onChange={(e) => setF({ ...f, bulkMin: numInput(e.target.value, f.bulkMin) })} inputMode="decimal" className={inputCls} /></Field>}
+        <Field label={`Available (${f.unit})`} hint="Optional"><input value={f.available} onChange={(e) => setF({ ...f, available: numInput(e.target.value, f.available) })} inputMode="decimal" className={inputCls} /></Field>
       </div>
       {cat && cat.attributes.length > 0 && (
         <div className="grid grid-cols-2 gap-2">
@@ -195,7 +195,7 @@ export function ListingForm({ catalog, shop, listing, onClose, onSaved }: { cata
                 </select>
               ) : (
                 <input value={f.attrs[a.key] || ''} inputMode={a.type === 'number' ? 'decimal' : undefined}
-                  onChange={(e) => setF({ ...f, attrs: { ...f.attrs, [a.key]: a.type === 'number' ? e.target.value.replace(/[^\d.]/g, '') : e.target.value.slice(0, 60) } })} className={inputCls} />
+                  onChange={(e) => setF({ ...f, attrs: { ...f.attrs, [a.key]: a.type === 'number' ? numInput(e.target.value, String(f.attrs[a.key] ?? '')) : e.target.value.slice(0, 60) } })} className={inputCls} />
               )}
             </Field>
           ))}
@@ -238,6 +238,12 @@ export function MyShopTab({ catalog, shop, stats, onShopChanged, onOpenListing }
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // VYA-B06: every button that changes something says so when it fails.
+  const safely = async (fn: () => Promise<unknown>, done?: string) => {
+    setNotice(null);
+    try { await fn(); if (done) setNotice(done); }
+    catch (e: any) { setNotice(e instanceof VyaporaApiError ? e.message : "Couldn't save that. Try again."); }
+  };
 
   const load = async () => {
     setLoading(true);
@@ -245,7 +251,7 @@ export function MyShopTab({ catalog, shop, stats, onShopChanged, onOpenListing }
       if (section === 'my_enquiries') setSent(await listEnquiries('buyer'));
       else if (!shop) return;
       else if (section === 'leads') setLeads(await listEnquiries('seller'));
-      else if (section === 'listings') setListings((await searchListings({ sellerId: shop.userId })).items);
+      else if (section === 'listings') setListings((await searchListings({ shopId: shop.shopId })).items);
       else setQuotes(await myQuotes());
     } catch (e: any) {
       setNotice(e.message);
@@ -253,7 +259,7 @@ export function MyShopTab({ catalog, shop, stats, onShopChanged, onOpenListing }
       setLoading(false);
     }
   };
-  useEffect(() => { void load(); }, [section, shop?.userId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void load(); }, [section, shop?.shopId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!shop || editingShop) {
     return (
@@ -305,7 +311,8 @@ export function MyShopTab({ catalog, shop, stats, onShopChanged, onOpenListing }
       {notice && <p className="text-xs text-amber-300">{notice}</p>}
       {loading ? <Loader2 className="w-6 h-6 animate-spin mx-auto my-10 text-amber-300" /> : (
         <>
-          {section === 'leads' && (leads.length ? <EnquiryList items={leads} role="seller" onChat={(c) => navigate(`/chat/${c}`)} onStatus={async (id, st) => { await setEnquiryStatus(id, st); setLeads(leads.map((x) => (x.id === id ? { ...x, status: st } : x))); onShopChanged(); }} />
+          {section === 'leads' && (leads.length ? <EnquiryList items={leads} role="seller" onChat={(c) => navigate(`/chat/${c}`)} onStatus={(id, st) => safely(async () => { await setEnquiryStatus(id, st); setLeads((xs) => xs.map((x) => (x.id === id ? { ...x, status: st } : x))); onShopChanged(); })}
+              onBlocked={(id) => setLeads((xs) => xs.filter((x) => x.id !== id))} onNotice={setNotice} />
             : <Empty emoji="📥" title="No leads yet" text="When buyers tap 'Get best price' on your listings, they show up here." />)}
           {section === 'listings' && (listings.length ? (
             <div className="space-y-2">
@@ -328,10 +335,10 @@ export function MyShopTab({ catalog, shop, stats, onShopChanged, onOpenListing }
                     <div className="flex flex-wrap gap-1.5">
                       <button onClick={() => setForm({ listing: l })} className="px-2.5 py-1.5 rounded-lg bg-white/10 font-bold">Edit</button>
                       {l.status !== 'hidden' && (l.status === 'active'
-                        ? <><button onClick={async () => { await setListingStatus(l.id, 'sold_out'); void load(); }} className="px-2.5 py-1.5 rounded-lg bg-white/10 font-bold">Sold out</button>
-                            <button onClick={async () => { await setListingStatus(l.id, 'paused'); void load(); }} className="px-2.5 py-1.5 rounded-lg bg-white/10 font-bold">Pause</button></>
-                        : <button onClick={async () => { await setListingStatus(l.id, 'active'); void load(); }} className="px-2.5 py-1.5 rounded-lg bg-amber-400 text-black font-bold">Make live</button>)}
-                      <button onClick={async () => { if (confirm('Delete this listing?')) { await deleteListing(l.id); void load(); onShopChanged(); } }} className="px-2.5 py-1.5 rounded-lg bg-red-500/15 text-red-400 font-bold">Delete</button>
+                        ? <><button onClick={() => safely(async () => { await setListingStatus(l.id, 'sold_out'); void load(); })} className="px-2.5 py-1.5 rounded-lg bg-white/10 font-bold">Sold out</button>
+                            <button onClick={() => safely(async () => { await setListingStatus(l.id, 'paused'); void load(); })} className="px-2.5 py-1.5 rounded-lg bg-white/10 font-bold">Pause</button></>
+                        : <button onClick={() => safely(async () => { await setListingStatus(l.id, 'active'); void load(); })} className="px-2.5 py-1.5 rounded-lg bg-amber-400 text-black font-bold">Make live</button>)}
+                      <button onClick={() => { if (confirm('Delete this listing?')) void safely(async () => { await deleteListing(l.id); void load(); onShopChanged(); }, 'Listing deleted.'); }} className="px-2.5 py-1.5 rounded-lg bg-red-500/15 text-red-400 font-bold">Delete</button>
                     </div>
                   </div>
                 </div>
@@ -345,17 +352,20 @@ export function MyShopTab({ catalog, shop, stats, onShopChanged, onOpenListing }
                   <p className="font-bold text-sm">{q.requirementTitle}</p>
                   <p>You quoted <b className="text-amber-300">{rupees(q.pricePaise)}/{q.unit}</b> for {qtyText(q.quantity, q.unit)}</p>
                   <p className={q.status === 'accepted' ? 'text-green-400' : q.status === 'declined' ? 'text-red-400' : 'text-white/50'}>
-                    {q.status === 'accepted' ? '✅ Buyer accepted — finalise in chat' : q.status === 'declined' ? 'Buyer declined' : q.status === 'withdrawn' ? 'Withdrawn' : 'Waiting for the buyer'}
+                    {q.status === 'accepted' ? '✅ Buyer accepted — finalise in chat'
+                      : q.status === 'declined' ? (q.requirementStatus === 'closed' ? 'Not chosen: the buyer went with another quote or closed the request' : 'Buyer declined')
+                      : q.status === 'withdrawn' ? 'Withdrawn'
+                      : q.requirementStatus === 'closed' ? 'The buyer closed this request' : 'Waiting for the buyer'}
                   </p>
                   <div className="flex gap-2 pt-1">
                     <button onClick={() => navigate(`/chat/${q.conversationId}`)} className="px-3 py-1.5 rounded-lg bg-amber-400 text-black font-bold flex items-center gap-1"><MessageCircle className="w-3.5 h-3.5" /> Chat</button>
-                    {q.status === 'sent' && <button onClick={async () => { await withdrawQuote(q.id); void load(); }} className="px-3 py-1.5 rounded-lg bg-white/10 font-bold">Withdraw</button>}
+                    {q.status === 'sent' && <button onClick={() => { if (confirm('Withdraw this quote?')) void safely(async () => { await withdrawQuote(q.id); void load(); }); }} className="px-3 py-1.5 rounded-lg bg-white/10 font-bold">Withdraw</button>}
                   </div>
                 </div>
               ))}
             </div>
           ) : <Empty emoji="💬" title="No quotes sent" text="Check 'Buyer requests' for people who need what you sell." />)}
-          {section === 'my_enquiries' && (sent.length ? <EnquiryList items={sent} role="buyer" onChat={(c) => navigate(`/chat/${c}`)} /> : <Empty emoji="🛒" title="No enquiries yet" text="Enquiries you send to sellers show up here." />)}
+          {section === 'my_enquiries' && (sent.length ? <EnquiryList items={sent} role="buyer" onChat={(c) => navigate(`/chat/${c}`)} onBlocked={(id) => setSent((xs) => xs.filter((x) => x.id !== id))} onNotice={setNotice} /> : <Empty emoji="🛒" title="No enquiries yet" text="Enquiries you send to sellers show up here." />)}
         </>
       )}
       {form && <ListingForm catalog={catalog} shop={shop} listing={form.listing} onClose={() => setForm(null)} onSaved={() => { void load(); onShopChanged(); }} />}
@@ -363,7 +373,16 @@ export function MyShopTab({ catalog, shop, stats, onShopChanged, onOpenListing }
   );
 }
 
-function EnquiryList({ items, role, onChat, onStatus }: { items: Enquiry[]; role: 'seller' | 'buyer'; onChat: (conversationId: string) => void; onStatus?: (id: string, s: 'new' | 'replied' | 'closed') => void }) {
+function EnquiryList({ items, role, onChat, onStatus, onBlocked, onNotice }: {
+  items: Enquiry[]; role: 'seller' | 'buyer'; onChat: (conversationId: string) => void; onStatus?: (id: string, s: 'new' | 'replied' | 'closed') => void;
+  onBlocked?: (enquiryId: string) => void; onNotice?: (text: string) => void;
+}) {
+  // VYA-B03: block the other person of a lead without ever seeing their account id.
+  const block = async (e: Enquiry) => {
+    if (!window.confirm(`Block ${e.person.name}? You won't see each other on Vyapora or in chat.`)) return;
+    try { await blockLead(e.id); onBlocked?.(e.id); onNotice?.(`${e.person.name} is blocked.`); }
+    catch (err: any) { onNotice?.(err instanceof VyaporaApiError ? err.message : "Couldn't block. Try again."); }
+  };
   return (
     <div className="space-y-2">
       {items.map((e) => (
@@ -383,6 +402,7 @@ function EnquiryList({ items, role, onChat, onStatus }: { items: Enquiry[]; role
               <MessageCircle className="w-3.5 h-3.5" /> {role === 'seller' ? 'Reply' : 'Open chat'}
             </button>
             {role === 'seller' && e.status !== 'closed' && <button onClick={() => onStatus?.(e.id, 'closed')} className="px-3 py-1.5 rounded-lg bg-white/10 font-bold">Mark done</button>}
+            {onBlocked && <button onClick={() => block(e)} className="ml-auto px-2 py-1.5 text-orange-300/80 font-bold">Block</button>}
           </div>
         </div>
       ))}

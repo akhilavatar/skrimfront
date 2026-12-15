@@ -5,7 +5,7 @@
  * books with links that never worked and kept uploads on one phone.
  */
 import { uploadToS3 } from './services/s3Upload';
-import { getProfileByUsername } from './userProfileApi';
+import { getProfileByUsername, UserProfileApiError } from './userProfileApi';
 import { useAuthStore } from '../store/authStore';
 import {
   listMyPublications, listUserPublications, createPublication, deletePublication,
@@ -55,6 +55,24 @@ function toBook(p: ServerPublication, ownerUsername: string, ownerDisplayName: s
   };
 }
 
+/** BOK-B02: the server takes book PDFs up to 50 MB. */
+export const BOOK_PDF_MAX_BYTES = 50 * 1024 * 1024;
+
+/** BOK-B01: thrown when /books/:username names nobody. */
+export class BooksUserNotFoundError extends Error {
+  constructor() { super("There's no one on SkrimChat with that username."); }
+}
+
+/** The account id behind a /books/:username page (for their "Written on SkrimChat" shelf). */
+export async function ownerIdFor(username: string): Promise<string> {
+  try {
+    return (await getProfileByUsername(username.replace(/^@/, ''))).userId;
+  } catch (e) {
+    if (e instanceof UserProfileApiError && e.code === 'not_found') throw new BooksUserNotFoundError();
+    throw e;
+  }
+}
+
 /** Your shelf (no username) or someone else's (their @username). */
 export async function loadBooks(username?: string | null): Promise<Book[]> {
   const me = useAuthStore.getState().user as any;
@@ -64,7 +82,9 @@ export async function loadBooks(username?: string | null): Promise<Book[]> {
     const list = await listMyPublications();
     return list.map(p => toBook(p, '@' + myName, me?.displayName || me?.name || myName));
   }
-  const profile = await getProfileByUsername(clean);
+  let profile;
+  try { profile = await getProfileByUsername(clean); }
+  catch (e) { if (e instanceof UserProfileApiError && e.code === 'not_found') throw new BooksUserNotFoundError(); throw e; }
   const list = await listUserPublications(profile.userId);
   return list.map(p => toBook(p, '@' + (profile.username || clean), profile.displayName || profile.username || clean));
 }
@@ -72,6 +92,7 @@ export async function loadBooks(username?: string | null): Promise<Book[]> {
 /** Upload the PDF, then save it to your shelf. Throws if either step fails. */
 export async function uploadBook(file: File, meta: { title: string; author: string; description?: string; coverColor: string }): Promise<Book> {
   const me = useAuthStore.getState().user as any;
+  if (file.size > BOOK_PDF_MAX_BYTES) throw new Error('This PDF is over 50 MB. Please upload a smaller file.');
   const upload = await uploadToS3(file, 'books-media', me?.id || 'me', file.name || 'publication.pdf');
   const created = await createPublication({
     title: meta.title.slice(0, 200),

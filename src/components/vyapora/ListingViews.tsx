@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BadgeCheck, Bookmark, BookmarkCheck, MapPin, MessageCircle, Phone, Share2, Flag, Store, Loader2, FolderPlus } from 'lucide-react';
 import {
-  enquire, getListing, getShop, reviewShop, setSaved, rupees, qtyText, VyaporaApiError,
+  enquire, getListing, getShop, reviewShop, replyToReview, setSaved, rupees, qtyText, numInput, VyaporaApiError,
   type Catalog, type Listing, type Shop, type Review,
 } from '../../lib/vyaporaApi';
 import { Sheet, Btn, Field, inputCls, SafetyTips, ReportSheet, Stars, Empty } from './ui';
@@ -85,7 +85,7 @@ export function ListingSheet({ listingId, catalog, onClose, onOpenShop, onChange
   listingId: string;
   catalog: Catalog;
   onClose: () => void;
-  onOpenShop: (userId: string) => void;
+  onOpenShop: (shopId: string) => void;
   onChanged?: () => void;
   /** open "Save to my folder" for this listing */
   onSaveToFolder?: (listingId: string) => void;
@@ -123,6 +123,13 @@ export function ListingSheet({ listingId, catalog, onClose, onOpenShop, onChange
         return;
       }
       const r = await enquire(l.id, msg.trim(), q);
+      if (r.already) {
+        // VYA-B16: one enquiry per item per day. Open the chat with these words
+        // ready, so the buyer can still send them (they tap Send themselves).
+        setNotice('You already asked about this today. Opening your chat with the seller, with your message ready to send.');
+        window.setTimeout(() => navigate(`/chat/${r.conversationId}`, { state: { prefillMessage: msg.trim() } }), 1200);
+        return;
+      }
       navigate(`/chat/${r.conversationId}`);
     } catch (e: any) {
       setNotice(e instanceof VyaporaApiError ? e.message : "Couldn't send. Try again.");
@@ -175,13 +182,13 @@ export function ListingSheet({ listingId, catalog, onClose, onOpenShop, onChange
         {l.description && <p className="text-sm text-white/80 whitespace-pre-wrap pt-1">{l.description}</p>}
       </div>
 
-      {l.shop && <ShopRow shop={l.shop} onOpen={() => onOpenShop(l.sellerId)} />}
+      {l.shop && l.shopId && <ShopRow shop={l.shop} onOpen={() => onOpenShop(l.shopId!)} />}
 
       {!l.isMine && l.status === 'active' && (
         <div className="space-y-3 rounded-2xl border border-white/10 p-3">
           <p className="font-black text-sm">Send an enquiry</p>
           <Field label={`Quantity (${l.unit})`}>
-            <input value={qty} onChange={(e) => setQty(e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" className={inputCls} />
+            <input value={qty} onChange={(e) => setQty(numInput(e.target.value, qty))} inputMode="decimal" className={inputCls} />
           </Field>
           <Field label="Message">
             <textarea value={msg} onChange={(e) => setMsg(e.target.value.slice(0, 1000))} rows={2} className={`${inputCls} resize-none`} />
@@ -203,7 +210,11 @@ export function ListingSheet({ listingId, catalog, onClose, onOpenShop, onChange
 
       <div className="flex justify-between text-xs text-white/60 pt-1">
         {!l.isMine ? (
-          <button onClick={async () => { await setSaved(l.id, !l.saved).catch(() => {}); setL({ ...l, saved: !l.saved }); onChanged?.(); }} className="flex items-center gap-1">
+          <button onClick={async () => {
+            // VYA-B06: the heart only changes once the server has saved it.
+            try { await setSaved(l.id, !l.saved); setL({ ...l, saved: !l.saved }); onChanged?.(); }
+            catch (e: any) { setNotice(e instanceof VyaporaApiError ? e.message : "Couldn't save. Try again."); }
+          }} className="flex items-center gap-1">
             {l.saved ? <BookmarkCheck className="w-4 h-4 text-amber-300" /> : <Bookmark className="w-4 h-4" />} {l.saved ? 'Saved' : 'Save'}
           </button>
         ) : <span>{l.views ?? 0} views · {l.enquiries ?? 0} enquiries</span>}
@@ -216,25 +227,37 @@ export function ListingSheet({ listingId, catalog, onClose, onOpenShop, onChange
       {notice && !(!l.isMine && l.status === 'active') && <p className="text-xs text-amber-300 text-center">{notice}</p>}
 
       {reporting && (
-        <ReportSheet catalog={catalog} target={{ listingId: l.id, userId: l.sellerId }} name="this listing" onClose={() => setReporting(false)}
-          onDone={(blocked) => { setReporting(false); onChanged?.(); if (blocked) onClose(); else setNotice('Thanks — our team will check it.'); }} />
+        <ReportSheet catalog={catalog} target={{ listingId: l.id }} name="this listing" onClose={() => setReporting(false)}
+          onDone={(blocked, already) => { setReporting(false); onChanged?.(); if (blocked) onClose(); else setNotice(already ? 'You already reported this. Our team will check it.' : 'Thanks — our team will check it.'); }} />
       )}
     </Sheet>
   );
 }
 
-export function ShopSheet({ userId, catalog, onClose, onOpenListing }: { userId: string; catalog: Catalog; onClose: () => void; onOpenListing: (id: string) => void }) {
+export function ShopSheet({ shopId, catalog, onClose, onOpenListing }: { shopId: string; catalog: Catalog; onClose: () => void; onOpenListing: (id: string) => void }) {
   const [data, setData] = useState<{ shop: Shop; listings: Listing[]; reviews: Review[]; canReview: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [rating, setRating] = useState(0);
   const [text, setText] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [reporting, setReporting] = useState(false);
-  useEffect(() => { getShop(userId).then(setData).catch((e) => setError(e.message)); }, [userId]);
+  const [reportingReview, setReportingReview] = useState<Review | null>(null);
+  const [replyFor, setReplyFor] = useState<string | null>(null);
+  const [replyText, setReplyText] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { getShop(shopId).then(setData).catch((e) => setError(e.message)); }, [shopId]);
   if (error) return <Sheet title="Shop" onClose={onClose}><Empty emoji="🏪" title="Shop not available" text={error} /></Sheet>;
   if (!data) return <Sheet title="Shop" onClose={onClose}><Loader2 className="w-6 h-6 animate-spin mx-auto my-10 text-amber-300" /></Sheet>;
   const { shop } = data;
   const type = catalog.sellerTypes.find((t) => t.id === shop.sellerType)?.label;
+  // The server only sends the pincode to the shop's owner.
+  const isOwner = shop.pincode !== undefined;
+  const saveReply = async (reviewId: string) => {
+    setBusy(true);
+    try { const reviews = await replyToReview(reviewId, replyText.trim()); setData({ ...data, reviews }); setReplyFor(null); setNotice(null); }
+    catch (e: any) { setNotice(e.message); }
+    finally { setBusy(false); }
+  };
   return (
     <Sheet title={shop.name} onClose={onClose}>
       <ShopRow shop={shop} />
@@ -263,23 +286,50 @@ export function ShopSheet({ userId, catalog, onClose, onOpenListing }: { userId:
               {[1, 2, 3, 4, 5].map((n) => <button key={n} onClick={() => setRating(n)} className={`text-2xl ${n <= rating ? 'text-amber-300' : 'text-white/20'}`} aria-label={`${n} stars`}>★</button>)}
             </div>
             <textarea value={text} onChange={(e) => setText(e.target.value.slice(0, 500))} rows={2} placeholder="Quality, price, delivery… (optional)" className={`${inputCls} resize-none`} />
-            <Btn disabled={!rating} onClick={async () => {
-              try { const reviews = await reviewShop(userId, rating, text); setData({ ...data, reviews }); setNotice('Thanks for your review!'); } catch (e: any) { setNotice(e.message); }
-            }}>Post review</Btn>
+            <Btn disabled={!rating || busy} onClick={async () => {
+              setBusy(true);
+              try { const reviews = await reviewShop(shopId, rating, text); setData({ ...data, reviews }); setNotice('Thanks for your review!'); } catch (e: any) { setNotice(e.message); }
+              finally { setBusy(false); }
+            }}>{busy ? 'Posting…' : 'Post review'}</Btn>
           </div>
         )}
         {notice && <p className="text-xs text-amber-300">{notice}</p>}
-        {data.reviews.length === 0 ? <p className="text-xs text-white/40">No reviews yet. Only people who contacted the seller can review.</p> : data.reviews.map((r) => (
-          <div key={r.reviewerId} className="rounded-xl bg-white/5 p-2.5 text-xs">
-            <p className="font-bold">{r.name} <span className="text-amber-300">{'★'.repeat(r.rating)}</span></p>
-            {r.text && <p className="text-white/70 mt-0.5">{r.text}</p>}
+        {data.reviews.length === 0 ? <p className="text-xs text-white/40">No reviews yet. Buyers can review once the seller has answered them or they've accepted a quote.</p> : data.reviews.map((r) => (
+          <div key={r.id} className="rounded-xl bg-white/5 p-2.5 text-xs space-y-1">
+            <p className="font-bold">{r.name}{r.isMine ? ' (you)' : ''} <span className="text-amber-300">{'★'.repeat(r.rating)}</span></p>
+            {r.text && <p className="text-white/70">{r.text}</p>}
+            {r.sellerReply && replyFor !== r.id && (
+              <p className="border-l-2 border-amber-400/50 pl-2 text-white/60"><b className="text-white/80">Seller's answer:</b> {r.sellerReply}</p>
+            )}
+            {isOwner && replyFor === r.id ? (
+              <div className="space-y-1.5 pt-1">
+                <textarea value={replyText} onChange={(e) => setReplyText(e.target.value.slice(0, 500))} rows={2} placeholder="Answer this review (everyone can see it)" className={`${inputCls} resize-none`} />
+                <div className="flex gap-2">
+                  <Btn tone="ghost" onClick={() => setReplyFor(null)}>Cancel</Btn>
+                  <Btn disabled={busy} onClick={() => saveReply(r.id)}>{busy ? 'Saving…' : replyText.trim() ? 'Save answer' : 'Remove answer'}</Btn>
+                </div>
+              </div>
+            ) : (
+              <div className="flex gap-3 pt-0.5 text-white/50">
+                {isOwner && <button onClick={() => { setReplyFor(r.id); setReplyText(r.sellerReply || ''); }} className="font-bold text-amber-300/90">{r.sellerReply ? 'Edit answer' : 'Answer'}</button>}
+                {!r.isMine && <button onClick={() => setReportingReview(r)} className="flex items-center gap-0.5 text-orange-300/80"><Flag className="w-3 h-3" /> Report</button>}
+              </div>
+            )}
           </div>
         ))}
       </div>
-      {shop.pincode === undefined && (
+      {!isOwner && (
         <button onClick={() => setReporting(true)} className="text-xs text-orange-300/80 flex items-center gap-1"><Flag className="w-4 h-4" /> Report this seller</button>
       )}
-      {reporting && <ReportSheet catalog={catalog} target={{ sellerId: userId, userId }} name={shop.name} onClose={() => setReporting(false)} onDone={(blocked) => { setReporting(false); if (blocked) onClose(); else setNotice('Thanks — our team will check it.'); }} />}
+      {reporting && <ReportSheet catalog={catalog} target={{ shopId: shop.shopId }} name={shop.name} onClose={() => setReporting(false)} onDone={(blocked, already) => { setReporting(false); if (blocked) onClose(); else setNotice(already ? 'You already reported this seller. Our team will check it.' : 'Thanks — our team will check it.'); }} />}
+      {reportingReview && (
+        <ReportSheet catalog={catalog} target={{ reviewId: reportingReview.id }} name="this review" onClose={() => setReportingReview(null)}
+          onDone={async (_blocked, already) => {
+            setReportingReview(null);
+            setNotice(already ? 'You already reported this review. Our team will check it.' : 'Thanks — our team will check it.');
+            try { setData(await getShop(shopId)); } catch { /* keep what's shown */ }
+          }} />
+      )}
     </Sheet>
   );
 }

@@ -67,6 +67,8 @@ export async function uploadToS3(
       body: JSON.stringify({
         path: s3Key,
         contentType: file.type || 'application/octet-stream',
+        // BOK-B02: the server can then refuse oversized files up front (book PDFs).
+        contentLength: file.size,
       }),
     });
   } catch (err) {

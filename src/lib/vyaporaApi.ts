@@ -52,7 +52,8 @@ export interface Catalog {
 }
 
 export interface Shop {
-  userId: string;
+  /** VYA-B03: the shop's public id (never the owner's account id). */
+  shopId: string;
   name: string;
   sellerType: string;
   about: string;
@@ -75,7 +76,7 @@ export interface Photo { id: string; url: string; status: 'pending' | 'approved'
 
 export interface Listing {
   id: string;
-  sellerId: string;
+  shopId: string | null;
   kind: 'product' | 'service';
   category: string;
   listingType: ListingType;
@@ -124,7 +125,7 @@ export interface ListingInput {
 export interface Enquiry {
   id: string; listingId: string; listingTitle: string; unit: string; photo: string | null; quantity: number | null; message: string;
   status: 'new' | 'replied' | 'closed'; conversationId: string; createdAt: string;
-  person: { userId: string; name: string; username: string | null; avatarUrl: string | null };
+  person: { shopId: string | null; name: string; username: string | null; avatarUrl: string | null };
 }
 
 export interface Requirement {
@@ -136,17 +137,20 @@ export interface Requirement {
 
 export interface Quote {
   id: string; requirementId: string; requirementTitle: string; unit: string; pricePaise: number; quantity: number; message: string;
-  validUntil: string | null; status: 'sent' | 'accepted' | 'declined' | 'withdrawn'; conversationId: string; createdAt: string; shop?: Shop;
+  validUntil: string | null; status: 'sent' | 'accepted' | 'declined' | 'withdrawn'; requirementStatus?: string; conversationId: string; createdAt: string; shop?: Shop;
 }
 
 export interface GroupBuy {
   id: string; category: string; title: string; details: string; unit: string; targetQty: number; totalQty: number; memberCount: number;
-  myQty: number | null; state: string; district: string; deadline: string; status: 'open' | 'closed' | 'cancelled'; reached: boolean;
-  isOrganizer: boolean; organizer: { userId: string; name: string; avatarUrl: string | null };
-  members?: { userId: string; name: string; quantity: number }[];
+  myQty: number | null; state: string; district: string; deadline: string; status: 'open' | 'closed' | 'cancelled' | 'expired'; reached: boolean;
+  isOrganizer: boolean; organizer: { name: string; avatarUrl: string | null };
+  members?: { name: string; quantity: number; isMe: boolean }[];
 }
 
-export interface Review { reviewerId: string; name: string; avatarUrl: string | null; rating: number; text: string; createdAt: string }
+export interface Review {
+  id: string; name: string; avatarUrl: string | null; rating: number; text: string; createdAt: string;
+  sellerReply: string | null; sellerReplyAt: string | null; isMine: boolean;
+}
 export interface SellerStats { listings: number; views: number; leads30: number; newLeads: number; quotes30: number; rating: number | null; ratingCount: number }
 
 // ---- formatting helpers ----
@@ -156,6 +160,15 @@ export const toPaise = (rupeesText: string): number | null => {
   const n = Number(String(rupeesText).replace(/[,₹\s]/g, ''));
   return rupeesText.trim() && Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : null;
 };
+/** VYA-B02: cleans what's typed in a number box. A minus sign is refused (the
+ * box keeps its last value), and only one dot with up to `decimals` places is kept. */
+export function numInput(raw: string, prev: string, decimals = 2): string {
+  if (raw.includes('-')) return prev;
+  const cleaned = raw.replace(/[^\d.]/g, '');
+  const [whole, ...rest] = cleaned.split('.');
+  if (!rest.length) return whole;
+  return decimals > 0 ? `${whole}.${rest.join('').slice(0, decimals)}` : whole;
+}
 export const qtyText = (n: number | null | undefined, unit: string) => (n == null ? '' : `${n.toLocaleString('en-IN')} ${unit}`);
 
 // ---- catalogue (shared, in the user's language) ----
@@ -209,14 +222,17 @@ export const mySuggestions = async () => (await call<{ suggestions: Suggestion[]
 export const getMyShop = () => call<{ shop: Shop | null; stats: SellerStats | null }>('GET', '/vyapora/shop/me');
 export const saveMyShop = async (input: { name: string; sellerType: string; about?: string; phone?: string | null; showPhone?: boolean; state?: string; district?: string; village?: string; pincode?: string; languages?: string[] }) =>
   (await call<{ shop: Shop }>('PUT', '/vyapora/shop/me', input)).shop;
-export const getShop = (userId: string) =>
-  call<{ shop: Shop; listings: Listing[]; reviews: Review[]; canReview: boolean }>('GET', `/vyapora/shops/${encodeURIComponent(userId)}`);
-export const reviewShop = async (userId: string, rating: number, text: string) =>
-  (await call<{ reviews: Review[] }>('POST', `/vyapora/shops/${encodeURIComponent(userId)}/review`, { rating, text })).reviews;
+export const getShop = (shopId: string) =>
+  call<{ shop: Shop; listings: Listing[]; reviews: Review[]; canReview: boolean }>('GET', `/vyapora/shops/${encodeURIComponent(shopId)}`);
+export const reviewShop = async (shopId: string, rating: number, text: string) =>
+  (await call<{ reviews: Review[] }>('POST', `/vyapora/shops/${encodeURIComponent(shopId)}/review`, { rating, text })).reviews;
+/** VYA-B19: the shop owner answers a review once (an empty text removes the answer). */
+export const replyToReview = async (reviewId: string, text: string) =>
+  (await call<{ reviews: Review[] }>('POST', `/vyapora/reviews/${encodeURIComponent(reviewId)}/reply`, { text })).reviews;
 
 // ---- listings ----
 export interface SearchParams {
-  q?: string; category?: string; subcategory?: string; listingType?: ListingType; personal?: boolean; kind?: 'product' | 'service'; state?: string; district?: string; sellerId?: string;
+  q?: string; category?: string; subcategory?: string; listingType?: ListingType; personal?: boolean; kind?: 'product' | 'service'; state?: string; district?: string; shopId?: string;
   sort?: 'nearby' | 'newest' | 'price_low' | 'price_high'; nearState?: string; nearDistrict?: string; nearPincode?: string; saved?: boolean; offset?: number;
 }
 export async function searchListings(p: SearchParams) {
@@ -280,10 +296,12 @@ export const respondQuote = async (id: string, action: 'accepted' | 'declined') 
 export const withdrawQuote = async (id: string) => { await call('POST', `/vyapora/quotes/${id}/withdraw`); };
 
 // ---- safety ----
-export const report = async (input: { listingId?: string; requirementId?: string; sellerId?: string; reason: string; details?: string; block?: boolean }) => {
-  await call('POST', '/vyapora/report', input);
-};
-export const blockUser = async (userId: string) => { await call('POST', '/vyapora/block', { userId }); };
+/** VYA-B27: report one thing (a listing, request, review or shop). `already` = you'd reported it before. */
+export const report = async (input: { listingId?: string; requirementId?: string; reviewId?: string; shopId?: string; reason: string; details?: string; block?: boolean }) =>
+  (await call<{ already?: boolean }>('POST', '/vyapora/report', input)).already === true;
+/** VYA-B03: block a shop, or the other person of one of your leads. */
+export const blockShop = async (shopId: string) => { await call('POST', '/vyapora/block', { shopId }); };
+export const blockLead = async (enquiryId: string) => { await call('POST', '/vyapora/block', { enquiryId }); };
 
 // ---- group buying ----
 export async function listGroupBuys(p: { mine?: boolean; category?: string; district?: string }) {

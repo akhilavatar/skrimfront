@@ -33,8 +33,12 @@ import {
   Bookmark,
   getBookmarks,
   addBookmark,
-  deleteBookmark
+  deleteBookmark,
+  ownerIdFor,
+  BooksUserNotFoundError,
+  BOOK_PDF_MAX_BYTES,
 } from "../lib/booksLibrary";
+import { isTrustedMediaUrl } from "../lib/mediaHosts";
 import { SkrimShelf } from "../components/SkrimShelf";
 
 export default function BooksScreen() {
@@ -123,17 +127,27 @@ export default function BooksScreen() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // BOK-B01: someone else's page also shows the books they wrote here.
+  const [ownerId, setOwnerId] = useState<string | null>(null);
+  const [noSuchUser, setNoSuchUser] = useState(false);
+  // BOK-B04: reader problems are shown in the reader, not behind it.
+  const [readerError, setReaderError] = useState<string | null>(null);
+  const [readerNotice, setReaderNotice] = useState<string | null>(null);
+  const [extracting, setExtracting] = useState(false);
 
   // Load books
   const loadBooks = async () => {
     setLoading(true);
     setError(null);
+    setNoSuchUser(false);
     try {
       const fetched = await loadBooksRemote(isOwnLibrary ? null : targetUsername);
       setBooks(fetched);
+      if (!isOwnLibrary) setOwnerId(await ownerIdFor(targetUsername).catch(() => null));
     } catch (err: any) {
       console.error(err);
-      setError(err.message || "Failed to load publications");
+      if (err instanceof BooksUserNotFoundError) setNoSuchUser(true);
+      else setError(err.message || "Failed to load publications");
     } finally {
       setLoading(false);
     }
@@ -210,23 +224,17 @@ export default function BooksScreen() {
   const extractTextFromPDF = async (file: Blob): Promise<string[]> => {
     if (typeof window === "undefined") return [];
     
-    // 1. Ensure PDF.js library is loaded
-    if (!(window as any).pdfjsLib) {
-      await new Promise<void>((resolve, reject) => {
-        const script = document.createElement("script");
-        script.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
-        script.onload = () => {
-          (window as any).pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-          resolve();
-        };
-        script.onerror = () => reject(new Error("Failed to load PDF processing engine"));
-        document.head.appendChild(script);
-      });
-    }
+    // 1. BOK-B03: PDF.js now ships with the app (same version, 3.11.174)
+    // instead of being loaded from a public CDN with no integrity check.
+    const [pdfjsLib, worker] = await Promise.all([
+      import("pdfjs-dist"),
+      import("pdfjs-dist/build/pdf.worker.min.js?url"),
+    ]);
+    pdfjsLib.GlobalWorkerOptions.workerSrc = worker.default;
 
     // 2. Load the document
     const arrayBuffer = await file.arrayBuffer();
-    const loadingTask = (window as any).pdfjsLib.getDocument({ data: arrayBuffer });
+    const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
     const pdf = await loadingTask.promise;
     const numPages = pdf.numPages;
     const pagesText: string[] = [];
@@ -267,10 +275,9 @@ export default function BooksScreen() {
       return;
     }
 
-    // 100MB limit check
-    const maxSizeBytes = 100 * 1024 * 1024; // 100MB
-    if (file.size > maxSizeBytes) {
-      setUploadError("File exceeds the 100MB limit. Please upload a smaller publication.");
+    // BOK-B02: same 50 MB limit the server enforces.
+    if (file.size > BOOK_PDF_MAX_BYTES) {
+      setUploadError("This PDF is over 50 MB. Please upload a smaller file.");
       return;
     }
 
@@ -340,7 +347,7 @@ export default function BooksScreen() {
         await removeBook(target.id);
         setBooks(prev => prev.filter(b => b.id !== target.id));
       } catch (err: any) {
-        setError(err?.message || "Couldn't delete it. Please try again.");
+        setUploadError(err?.message || "Couldn't delete it. Please try again.");
       }
     }
   };
@@ -356,29 +363,42 @@ export default function BooksScreen() {
     setActiveBook(book);
     setReaderPage(0);
     setPdfBlobUrl(null);
+    setReaderError(null);
+    setReaderNotice(null);
     setReaderMode(book.content ? "text" : "pdf");
+    // BOK-B02: only open files from SkrimChat's own media storage.
+    if (!isTrustedMediaUrl(book.pdfUrl)) {
+      setReaderError("This file isn't stored on SkrimChat, so it can't be opened here.");
+      return;
+    }
     try {
       const res = await fetch(book.pdfUrl);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
       setPdfBlobUrl(URL.createObjectURL(blob));
       if (!book.content) {
+        setExtracting(true);
         extractTextFromPDF(blob)
           .then(pages => {
             if (!pages.length) return;
             setActiveBook(cur => (cur && cur.id === book.id ? { ...cur, content: pages } : cur));
             setBooks(prev => prev.map(b => (b.id === book.id ? { ...b, content: pages } : b)));
           })
-          .catch(e => console.warn("Couldn't read the PDF's text", e));
+          .catch(e => console.warn("Couldn't read the PDF's text", e))
+          .finally(() => setExtracting(false));
       }
     } catch (e) {
       console.error("Error loading PDF:", e);
-      setPdfBlobUrl(book.pdfUrl);
+      // BOK-B04: say so, instead of showing a blank frame.
+      setReaderError("Couldn't open this PDF. Check your internet and try again.");
     }
   };
 
   const closeReader = () => {
     setActiveBook(null);
+    setReaderError(null);
+    setReaderNotice(null);
+    setExtracting(false);
     if (pdfBlobUrl && pdfBlobUrl.startsWith("blob:")) {
       URL.revokeObjectURL(pdfBlobUrl);
     }
@@ -403,7 +423,7 @@ export default function BooksScreen() {
               {isOwnLibrary ? "Publications & Library" : `${targetUsername}'s Publications`}
             </h1>
             <p className="text-[10px] text-gray-400 font-medium tracking-wide flex items-center gap-1">
-              <BookOpen className="w-3 h-3 text-neon-blue" /> Your PDFs, on every device
+              <BookOpen className="w-3 h-3 text-neon-blue" /> {isOwnLibrary ? "Your PDFs, on every device" : "PDFs and books they've shared"}
             </p>
           </div>
         </div>
@@ -440,7 +460,7 @@ export default function BooksScreen() {
             />
             <div className="flex items-center gap-2 text-[10px] text-gray-500 bg-white/5 px-3 py-1.5 rounded-full border border-white/5">
               <Info className="w-3 h-3 text-neon-purple" />
-              <span>Max size: 100MB • Only PDF publications allowed</span>
+              <span>Max size: 50 MB • Only PDF publications allowed</span>
             </div>
 
             {/* Upload Progress */}
@@ -493,7 +513,7 @@ export default function BooksScreen() {
         </div>
 
         {/* ────────────── WRITTEN ON SKRIMCHAT (books of article chapters) ────────────── */}
-        {isOwnLibrary && <SkrimShelf />}
+        {isOwnLibrary ? <SkrimShelf /> : ownerId && !noSuchUser ? <SkrimShelf authorId={ownerId} /> : null}
 
         {/* ────────────────── CATALOG GRID ────────────────── */}
         <div className="space-y-4">
@@ -502,15 +522,23 @@ export default function BooksScreen() {
               <Sparkles className="w-4 h-4 text-neon-blue" /> 
               {isOwnLibrary ? "Publications Collection" : `${targetUsername}'s Publications`}
             </h2>
-            <span className="text-xs text-gray-500 bg-white/5 px-2.5 py-1 rounded-full border border-white/5 font-semibold">
-              {filteredBooks.length} items
-            </span>
+            {!loading && !error && !noSuchUser && (
+              <span className="text-xs text-gray-500 bg-white/5 px-2.5 py-1 rounded-full border border-white/5 font-semibold">
+                {filteredBooks.length} {filteredBooks.length === 1 ? "item" : "items"}
+              </span>
+            )}
           </div>
 
           {loading ? (
             <div className="bg-[#0A0A0F] border border-white/5 rounded-2xl p-12 text-center flex flex-col items-center justify-center">
               <div className="w-8 h-8 rounded-full border-4 border-t-transparent border-neon-purple animate-spin mb-4" />
               <p className="text-sm font-bold text-gray-300">Loading library publications...</p>
+            </div>
+          ) : noSuchUser ? (
+            <div className="bg-[#0A0A0F] border border-white/5 rounded-2xl p-12 text-center flex flex-col items-center justify-center">
+              <Book className="w-12 h-12 text-gray-600 mb-3" />
+              <p className="text-sm font-bold text-gray-300">No one here by that name</p>
+              <p className="text-xs text-gray-500 mt-1 max-w-xs">There's no one on SkrimChat with the username {targetUsername}.</p>
             </div>
           ) : error ? (
             <div className="bg-[#0A0A0F] border border-white/5 rounded-2xl p-12 text-center flex flex-col items-center justify-center">
@@ -679,6 +707,7 @@ export default function BooksScreen() {
                   </div>
                 )}
 
+                {extracting && <span className="text-[11px] text-gray-400 flex items-center gap-1.5"><span className="w-3 h-3 rounded-full border-2 border-t-transparent border-neon-purple animate-spin" /> Preparing text mode…</span>}
                 {/* Bookmarks Toggle */}
                 <button
                   onClick={() => setShowBookmarksSidebar((prev) => !prev)}
@@ -720,7 +749,14 @@ export default function BooksScreen() {
                 {readerMode === "pdf" ? (
                   <div className="w-full h-full flex flex-col items-center justify-center relative">
                     {/* PDF Viewer */}
-                    {pdfBlobUrl ? (
+                    {readerError ? (
+                      <div className="text-center p-8 flex flex-col items-center justify-center gap-3">
+                        <p className="text-sm text-red-400 font-medium max-w-xs">{readerError}</p>
+                        {isTrustedMediaUrl(activeBook.pdfUrl) && (
+                          <button onClick={() => openReader(activeBook)} className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Try again</button>
+                        )}
+                      </div>
+                    ) : pdfBlobUrl ? (
                       <iframe
                         src={`${pdfBlobUrl}#page=${readerPage + 1}&toolbar=0&navpanes=0&scrollbar=0`}
                         className="w-full h-full bg-[#121214] border-none"
@@ -852,7 +888,7 @@ export default function BooksScreen() {
                             }
                             addBookmark(activeBook.id, readerPage, finalLabel.slice(0, 120))
                               .then(() => { setNewBookmarkLabel(""); loadActiveBookmarks(); })
-                              .catch((err: any) => setError(err?.message || "Couldn't save the bookmark."));
+                              .catch((err: any) => setReaderNotice(err?.message || "Couldn't save the bookmark. Try again."));
                           }}
                           className="w-full py-2 bg-gradient-to-r from-neon-purple to-neon-blue rounded-xl text-white text-xs font-bold flex items-center justify-center gap-1.5 hover:opacity-90 active:scale-[0.98] transition-all"
                         >
@@ -862,6 +898,7 @@ export default function BooksScreen() {
                       </div>
                     </div>
 
+                    {readerNotice && <p className="text-xs text-red-400 px-1 pb-2">{readerNotice}</p>}
                     {/* Bookmarks List */}
                     <div className="flex-1 overflow-y-auto p-4 space-y-3 no-scrollbar">
                       {activeBookmarks.length === 0 ? (
@@ -894,7 +931,7 @@ export default function BooksScreen() {
                                   <button
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      deleteBookmark(bm.id).then(loadActiveBookmarks).catch(() => {});
+                                      deleteBookmark(bm.id).then(() => { setReaderNotice(null); loadActiveBookmarks(); }).catch((err: any) => setReaderNotice(err?.message || "Couldn't remove the bookmark. Try again."));
                                     }}
                                     className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-red-500/15 text-gray-400 hover:text-red-500 transition-all"
                                     title="Delete bookmark"
