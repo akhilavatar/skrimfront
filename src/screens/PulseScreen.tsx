@@ -4732,8 +4732,12 @@ export default function PulseScreen() {
   // Sparks fetch — kept as its OWN effect, keyed only by the Spark-specific
   // mood filter (not Pulse's selectedMood/activeTab, which sparks have
   // never actually respected — see sparkMoodFilter's own doc comment).
+  const [sparksError, setSparksError] = useState<string | null>(null);
+  const [sparksReload, setSparksReload] = useState(0);
   useEffect(() => {
     getSparks(sparkMoodFilter || undefined).then(s => {
+      // Medium round 5 (SPK-B09): say when only this phone's own Sparks could be shown.
+      setSparksError((s as any).loadFailed ? "Couldn't load Sparks." : null);
       // Re-apply persisted "viewed" state — getSparks() returns raw mock/stored
       // records that don't know about what the user has already seen this session.
       setSparks(s.map((spark: any) => ({
@@ -4741,7 +4745,7 @@ export default function PulseScreen() {
         hasViewed: spark.hasViewed || viewedSparks.has(spark.id),
       })));
     });
-  }, [sparkMoodFilter]);
+  }, [sparkMoodFilter, sparksReload]);
 
   // Infinite scroll sentinel
   useEffect(() => {
@@ -5348,6 +5352,8 @@ export default function PulseScreen() {
               if (idx >= 0) setActiveUserIndex(idx);
             }}
             onAddSpark={() => setIsSparkCreatorOpen(true)}
+            error={sparksError}
+            onRetry={() => setSparksReload(n => n + 1)}
             currentUser={currentUser}
             activeUserId={activeUserIndex !== null ? groupedSparks[activeUserIndex]?.userId : undefined}
           />
@@ -5375,18 +5381,21 @@ export default function PulseScreen() {
             // gated on the target spark actually being ours and having a
             // real server id.
             const target = sparks.find(s => s.id === id);
-            setSparks(prev => prev.filter(s => s.id !== id));
-            try {
-              await deleteRecord('sparks', id);
-            } catch (e) {
-              console.error("Failed to delete spark from IndexedDB:", e);
-            }
+            // Medium round 5 (SPK-B19): delete on the server first; if that
+            // fails, keep the Spark and tell the viewer.
             if (target?.isOwn && target?.serverSparkId) {
               try {
                 await deleteSparkReal(target.serverSparkId);
               } catch (apiErr) {
                 console.warn('Real backend Spark delete failed:', apiErr);
+                if (!(apiErr instanceof PulseContentApiError && apiErr.code === 'not_found')) return false;
               }
+            }
+            setSparks(prev => prev.filter(s => s.id !== id));
+            try {
+              await deleteRecord('sparks', id);
+            } catch (e) {
+              console.error("Failed to delete spark from IndexedDB:", e);
             }
           }} />
       )}

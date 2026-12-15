@@ -136,6 +136,16 @@ export default function OtherUserProfileScreen() {
   const currentUser = useCurrentUser();
   const myRealUserId = (currentUser as any)?.id || (currentUser as any)?.username || '';
 
+  // Medium round 5 (VIB-B14): tapping your own @name (a mention, a comment)
+  // opens your own profile page instead of a stranger-style page with Follow.
+  useEffect(() => {
+    const myId = resolveMyUserId();
+    const myName = String((currentUser as any)?.username || '').replace(/^@/, '').toLowerCase();
+    const isMe = (profile && myId && profile.userId === myId)
+      || (!!myName && String(username || '').replace(/^@/, '').toLowerCase() === myName);
+    if (isMe) navigate('/identity', { replace: true });
+  }, [profile, username, currentUser, navigate]);
+
   // Real follow-status (GET /users/:userId/follow-status) — replaces the
   // old username-keyed mock useFollowStatus hook. FollowButton keeps this
   // in sync going forward via its onFollowChange callback rather than a

@@ -28,6 +28,8 @@ import { triggerReactionAnimation } from '../lib/animations/reactionAnimations';
 import { ContentViewTracker } from '../components/ContentViewTracker';
 import { createVibe as createVibeReal, deleteVibe as deleteVibeReal, setReaction, removeReaction, listVibes, vibeViewToLegacyShape, getVibe as getVibeReal, listFeedVibeReshares, resolvePulseAuthorDisplay, PulseContentApiError, type ReactionType } from '../lib/pulseContentApi';
 import { getFollowing, getMyProfile, getFollowStatus as getFollowStatusReal, followUser as followUserReal, unfollowUser as unfollowUserReal } from '../lib/userProfileApi';
+import { flashToast } from '../lib/flashToast';
+import { isNetworkError } from '../lib/friendlyError';
 import { getVibeComments, addVibeComment, type VibeComment } from '../lib/mock/vibeComments';
 import { uploadToS3 } from '../lib/services/s3Upload';
 import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
@@ -290,8 +292,12 @@ async function loadPinnedSharedVibe(): Promise<VibePost | null> {
   if (!sharedId || !/^[0-9a-f-]{36}$/i.test(sharedId)) return null;
   try {
     return vibeViewToLegacyShape(await getVibeReal(sharedId), resolveMyUserId()) as VibePost;
-  } catch {
-    return null; // deleted or not visible: just show the feed
+  } catch (err) {
+    // Medium round 5 (VIB-B15): say why the feed opened instead of the Vibe.
+    flashToast(isNetworkError(err)
+      ? "⚠️ Couldn't open that Vibe. You're offline or the server can't be reached."
+      : "This Vibe isn't available. It may have been deleted, or you can't see it.");
+    return null;
   }
 }
 
@@ -1513,7 +1519,7 @@ function VibeCard({
           {/* Unified Cyber Dock — Social buttons + reaction stream in a single high-density bar */}
           <div className="flex items-center justify-between gap-2 bg-white/5 border border-white/10 rounded-2xl p-1.5 px-2.5 select-none shrink-0">
             {/* Left: Interactive Reaction Sparks */}
-            <div className="flex-1 overflow-hidden min-w-0">
+            <div className="relative flex-1 overflow-hidden min-w-0">
               <ReactionRow
                 initialReactions={reactions}
                 activeReactionId={activeReactionId}
@@ -1790,7 +1796,8 @@ function VibeCard({
           {showHoldReactions && (
             <>
               <div className="fixed inset-0 z-[60]" onClick={() => setShowHoldReactions(false)} />
-              <div className="absolute right-16 z-[61] rounded-2xl bg-black/85 backdrop-blur-xl border border-white/10 p-2 shadow-2xl" style={{ top: '35%' }}>
+              {/* Medium round 5 (VIB-B01): kept inside the screen; scrolls sideways when narrow. */}
+              <div className="fixed left-2 right-2 mx-auto w-fit max-w-[calc(100vw-16px)] overflow-x-auto z-[61] rounded-2xl bg-black/85 backdrop-blur-xl border border-white/10 p-2 shadow-2xl" style={{ top: '35%' }}>
                 <ReactionRow
                   initialReactions={reactions}
                   activeReactionId={activeReactionId}
@@ -2225,7 +2232,7 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
     }
 
     const id = `vibe_user_${Date.now()}`;
-    const parsedHashtags = caption.match(/#[a-zA-Z0-9]+/g) || [];
+    const parsedHashtags = caption.match(/#[\p{L}\p{M}\p{N}_]+/gu) || [];
     const finalUseOriginal = postType === 'video' ? useOriginalAudio : false;
     // A song from "My Audio" only exists on this device until it's uploaded.
     let vibeMusic = music;

@@ -142,13 +142,14 @@ export default function SparkDetailScreen() {
         // your own Spark goes to the server.
         const own = group?.[0]?.sparks?.[0];
         if (String(id).startsWith('__collab_accepted__')) return;
+        // Medium round 5 (SPK-B19): server first; keep it if that fails.
+        if (own?.isOwn && own?.serverSparkId === id) {
+          try { await deleteSpark(id); } catch (e) { console.warn('Spark delete failed', e); return false; }
+        }
         try {
           await deleteRecord('sparks', id);
         } catch (e) {
           console.error("Failed to delete spark:", e);
-        }
-        if (own?.isOwn && own?.serverSparkId === id) {
-          try { await deleteSpark(id); } catch (e) { console.warn('Spark delete failed', e); }
         }
         navigate(-1);
       }}

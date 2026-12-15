@@ -100,7 +100,10 @@ export const getSparks = async (mood?: string) => {
     // match against whatever `mood` string each record was saved with,
     // same semantics as the real backend's `mood = $N` condition.
     if (mood) merged = merged.filter((s: any) => s.mood === mood);
-    return sortPostsLatestFirst(merged);
+    const out: any = sortPostsLatestFirst(merged);
+    // Medium round 5 (SPK-B09): tell the caller this is only the offline copy.
+    out.loadFailed = true;
+    return out;
   }
 };
 

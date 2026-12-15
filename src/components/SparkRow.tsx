@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Plus, Image as ImageIcon, Video, Zap, Users, Target } from 'lucide-react';
 import { SparkEnergy } from '../lib/mock/mockData';
-import { apiClient } from '../lib/apiClient';
 
 interface SparkRowProps {
   sparks: any[];
@@ -11,15 +10,12 @@ interface SparkRowProps {
   currentUser: any;
   activeUserId?: string;
   loading?: boolean;
+  /** Medium round 5 (SPK-B09): shown when Sparks couldn't load, with a Retry. */
+  error?: string | null;
+  onRetry?: () => void;
 }
 
-export function SparkRow({ sparks, onSparkClick, onAddSpark, currentUser, activeUserId, loading = false }: SparkRowProps) {
-  useEffect(() => {
-    // Dynamic connectivity check for the Sparks API endpoint
-    apiClient.get<any[]>('/sparks').catch(err => {
-      console.warn("Real-time Sparks API is offline:", err);
-    });
-  }, []);
+export function SparkRow({ sparks, onSparkClick, onAddSpark, currentUser, activeUserId, loading = false, error = null, onRetry }: SparkRowProps) {
   const getEnergyColor = (energy: SparkEnergy) => {
     switch (energy) {
       case 'COLD': return 'from-cyan-500 to-blue-500';
@@ -54,9 +50,9 @@ export function SparkRow({ sparks, onSparkClick, onAddSpark, currentUser, active
     return 0;
   });
 
-  const mockUserStr = localStorage.getItem('skrimchat_mock_user');
-  const localUser = mockUserStr ? JSON.parse(mockUserStr) : null;
-  const user = localUser || currentUser;
+  // Medium round 5 (SPK-B17): the signed-in account, not an old test profile.
+  const user = currentUser;
+  const nameOf = (u: any) => (u?.displayName || u?.username || '').replace(/^@/, '');
 
   return (
     <div className="flex gap-4 overflow-x-auto no-scrollbar py-4 px-4 items-start">
@@ -121,6 +117,17 @@ export function SparkRow({ sparks, onSparkClick, onAddSpark, currentUser, active
             <div className="h-2 w-10 bg-white/10 rounded mt-2" />
           </div>
         ))
+      ) : error ? (
+        <div className="flex flex-col items-start justify-center gap-1 min-h-[68px] shrink-0 pt-2" role="alert">
+          <span className="text-[11px] text-white/60">{error}</span>
+          {onRetry && (
+            <button type="button" onClick={onRetry} className="text-[11px] font-bold text-neon-blue">Try again</button>
+          )}
+        </div>
+      ) : sortedOtherSparks.length === 0 ? (
+        <div className="flex items-center min-h-[68px] shrink-0 pt-2">
+          <span className="text-[11px] text-white/40">No Sparks from people you follow right now.</span>
+        </div>
       ) : (
         sortedOtherSparks.map((spark, index) => {
           const latestSpark = spark.sparks?.[0] || {};
@@ -168,6 +175,10 @@ export function SparkRow({ sparks, onSparkClick, onAddSpark, currentUser, active
               animate={{ scale: 1, opacity: 1, filter: hasViewed ? 'grayscale(0.3)' : 'grayscale(0)' }}
               transition={{ type: "spring", damping: 15, delay: index * 0.05 + 0.1 }}
               onClick={() => onSparkClick(spark)}
+              role="button"
+              tabIndex={0}
+              aria-label={`${latestSpark.isCollab ? `${nameOf(latestSpark.creator || spark.user)} and ${nameOf(latestSpark.collabPartner)}` : nameOf(spark.user)}'s Spark${hasViewed ? ', seen' : ''}`}
+              onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSparkClick(spark); } }}
               className={`flex flex-col items-center gap-1 min-w-[72px] shrink-0 cursor-pointer group relative ${activeUserId === spark.userId ? 'scale-110 drop-shadow-[0_0_15px_rgba(255,255,255,0.4)]' : ''} transition-all duration-300`}
             >
               <div className="relative">
@@ -220,7 +231,7 @@ export function SparkRow({ sparks, onSparkClick, onAddSpark, currentUser, active
               </div>
               <div className="flex flex-col items-center mt-1">
                 <span className={`text-[10px] font-medium truncate w-[68px] text-center ${hasViewed ? 'text-gray-500' : 'text-white'}`}>
-                  {latestSpark.isCollab ? `${(latestSpark.creator?.username || spark.user?.username)?.replace('@', '')} + ${(latestSpark.collabPartner?.username)?.replace('@', '')}` : spark.user?.username}
+                  {latestSpark.isCollab ? `${nameOf(latestSpark.creator || spark.user)} + ${nameOf(latestSpark.collabPartner)}` : nameOf(spark.user)}
                 </span>
                 {countdownText && !hasViewed && (
                   <span className={`text-[10px] font-bold ${isExpiringVerySoon ? (isExpiringImminent ? 'text-red-500 ' : 'text-red-400') : 'text-orange-400'}`}

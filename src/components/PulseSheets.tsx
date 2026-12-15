@@ -1,7 +1,7 @@
 import { getFollowing, getFollowers } from '../lib/userProfileApi';
 import { resolveMyUserId } from '../lib/mock/skrimAlgorithm';
 import { flashToast } from '../lib/flashToast';
-import { reshareAsSpark } from '../lib/sparkReshare';
+import { reshareAsSpark, reshareErrorMessage } from '../lib/sparkReshare';
 import { shareLinkFor, displayLink } from '../lib/shareLinks';
 import { COLORS } from '../constants/colors';
 import React, { useState, useEffect } from 'react';
@@ -400,7 +400,7 @@ export function PulseReshareSheet({
       close('⚡ Added to your Spark — your followers can see it');
     } catch (e) {
       console.warn('Re-share as Spark failed', e);
-      close(e instanceof Error && /can't be re-shared/.test(e.message) ? "This post can't be re-shared yet." : "⚠️ Couldn't add it to your Spark — please try again.");
+      close(reshareErrorMessage(e));
     }
   };
 
@@ -653,7 +653,7 @@ export function PulseSendSheet({
       onClose();
     } catch (e) {
       console.warn('Re-share as Spark failed', e);
-      onShareComplete('spark', e instanceof Error && /can't be re-shared/.test(e.message) ? "This can't be re-shared yet." : "⚠️ Couldn't add it to your Spark — please try again.");
+      onShareComplete('spark', reshareErrorMessage(e));
     }
   };
 

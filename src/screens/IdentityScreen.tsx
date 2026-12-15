@@ -2530,7 +2530,16 @@ export default function IdentityScreen() {
           currentUser={user}
           isHighlightMode={isHighlightViewer}
           highlightName={activeHighlightName}
-          onDelete={(sparkId) => {
+          onDelete={async (sparkId) => {
+             // Medium round 5 (SPK-B19): a real Spark is deleted on the
+             // server first; if that fails, it stays and the viewer says so.
+             if (!(activeHighlightGroup[0]?.userId === 'real_highlights') && !(isHighlightViewer && activeHighlightGroup[0]?.userId === 'highlight')) {
+               const t = activeSparks.find(s => s.id === sparkId);
+               if (t?.serverSparkId) {
+                 try { await deleteSparkReal(t.serverSparkId); }
+                 catch (apiErr) { console.warn('Real backend Spark delete failed:', apiErr); return false; }
+               }
+             }
              if (activeHighlightGroup[0]?.userId === 'real_highlights') {
                // Real, server-side unhighlight (DELETE /sparks/:id/highlight)
                // — this group is fed directly from getUserHighlights(), so
@@ -2558,14 +2567,7 @@ export default function IdentityScreen() {
                  setToastMessage("🗑️ Spark deleted");
                  setTimeout(() => setToastMessage(""), 3000);
                }).catch(e => console.error("Failed to delete active spark:", e));
-               // Real backend delete, best-effort — every spark shown here
-               // is this account's own (activeSparks), so a serverSparkId
-               // present always means a real self-authored spark.
-               if (target?.serverSparkId) {
-                 deleteSparkReal(target.serverSparkId).catch(apiErr =>
-                   console.warn('Real backend Spark delete failed:', apiErr)
-                 );
-               }
+               void target; // the server delete already happened above
              }
              // Let's remove it from activeHighlightGroup if there
              setActiveHighlightGroup(prev => {
