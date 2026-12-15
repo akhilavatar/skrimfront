@@ -11,6 +11,7 @@ import { autocorrectAtCursor } from '../lib/autocorrect';
 import { getAudioWaveformPeaks } from '../lib/services/mediaStorage';
 import { uploadToS3 } from '../lib/services/s3Upload';
 import { encryptFileBlob, MAX_ENCRYPTABLE_FILE_BYTES } from '../lib/e2e/fileEncryption';
+import { CLOSE_CHAT_MENUS_EVENT } from './ChatHeader';
 
 interface Props {
   currentMood: Mood;
@@ -509,6 +510,7 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
             <button
               onClick={() => {
                 if (!showAttachMenu) { setShowEmojiPicker(false); setShowMoodMenu(false); }
+                if (!showAttachMenu) window.dispatchEvent(new Event(CLOSE_CHAT_MENUS_EVENT));
                 setShowAttachMenu(!showAttachMenu);
               }}
               aria-label="Attach"

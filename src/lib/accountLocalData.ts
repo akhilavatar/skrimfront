@@ -15,8 +15,11 @@
  *    account's keys are put away and the page reloads, so nothing it had in
  *    memory is shown either.
  *
- * Chat and encryption state is left exactly where it is: it belongs to this
- * device's encryption keys and is handled with the chat fixes.
+ * Encryption state is left exactly where it is: it belongs to this device's
+ * encryption keys. Saved chat messages and the unsent-message outbox are the
+ * account's own (CON-B59): they are put away on sign-out like the rest, so
+ * the next person on this device can't read them and can't send the last
+ * person's queued messages.
  */
 
 const OWNER_KEY = "skrimchat_account_owner";
@@ -46,8 +49,6 @@ const DEVICE_KEYS = new Set([
 /** Chat, encryption and lock state: not moved here (see the module comment). */
 const CHAT_PREFIXES = [
   STASH_PREFIX,
-  "skrimchat_messages_",
-  "skrimchat_message_outbox",
   "skrimchat_e2e_",
   "skrimchat_known_device_ids",
   "skrimchat_inbox_seen",

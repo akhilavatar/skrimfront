@@ -32,7 +32,9 @@ describe("account data on a shared device (fix round 4)", () => {
     expect(isAccountKey("skrimchat_signal_unread")).toBe(true);
     expect(isAccountKey("bubble_progress_v2")).toBe(true);
     expect(isAccountKey("ludo_save_v1")).toBe(true);
-    expect(isAccountKey("skrimchat_messages_abc")).toBe(false);
+    // CON-B59: saved messages and the unsent outbox now belong to the account.
+    expect(isAccountKey("skrimchat_messages_abc")).toBe(true);
+    expect(isAccountKey("skrimchat_message_outbox")).toBe(true);
     expect(isAccountKey("skrimchat_e2e_identity")).toBe(false);
     expect(isAccountKey("skrimchat_vibe_language")).toBe(false);
     expect(isAccountKey("some_other_app_key")).toBe(false);
@@ -47,7 +49,8 @@ describe("account data on a shared device (fix round 4)", () => {
     localStorage.setItem("skrimchat_pulse_drafts", '["a draft"]');
     localStorage.setItem("skrimchat_signal_unread", "3");
     localStorage.setItem("snake_progress_v1", '{"level":9}');
-    localStorage.setItem("skrimchat_messages_chat1", "chat stays");
+    localStorage.setItem("skrimchat_messages_chat1", "a's chat");
+    localStorage.setItem("skrimchat_e2e_identity", "device keys stay");
     releaseDeviceFromAccount("user-a");
 
     // Account B signs in: none of A's data is visible.
@@ -55,7 +58,8 @@ describe("account data on a shared device (fix round 4)", () => {
     expect(localStorage.getItem("skrimchat_pulse_drafts")).toBeNull();
     expect(localStorage.getItem("skrimchat_signal_unread")).toBeNull();
     expect(localStorage.getItem("snake_progress_v1")).toBeNull();
-    expect(localStorage.getItem("skrimchat_messages_chat1")).toBe("chat stays");
+    expect(localStorage.getItem("skrimchat_messages_chat1")).toBeNull();
+    expect(localStorage.getItem("skrimchat_e2e_identity")).toBe("device keys stay");
     localStorage.setItem("skrimchat_pulse_drafts", '["b draft"]');
     releaseDeviceFromAccount("user-b");
 
@@ -63,6 +67,7 @@ describe("account data on a shared device (fix round 4)", () => {
     claimDeviceForAccount("user-a");
     expect(localStorage.getItem("skrimchat_pulse_drafts")).toBe('["a draft"]');
     expect(localStorage.getItem("snake_progress_v1")).toBe('{"level":9}');
+    expect(localStorage.getItem("skrimchat_messages_chat1")).toBe("a's chat");
   });
 
   it("switches data when a different account signs in without signing out first", () => {

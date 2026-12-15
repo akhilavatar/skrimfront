@@ -87,6 +87,8 @@ export interface ConversationSummary {
   /** Your own settings for this chat. */
   muted?: boolean;
   pinned?: boolean;
+  /** The note the other person wrote with their chat request (shown at the top of a 1:1 chat). */
+  requestIntro?: { fromUserId: string; text: string } | null;
 }
 
 /** GET /conversations — the caller's own conversation list, ordered by last_message_at desc (see this file's module doc comment for that field's current limitation). */

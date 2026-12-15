@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { X, UserPlus, AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { resolveAndSaveContact } from '../lib/contactResolution';
+import { resolveAndSaveContact, type ResolvedContact } from '../lib/contactResolution';
 
 interface Props {
   onClose: () => void;
   /** Fired after a username resolves to a real signalingUserId and is persisted, so the caller can navigate to the resulting chat. */
-  onResolved: (username: string) => void;
+  onResolved: (contact: ResolvedContact) => void;
 }
 
 /**
@@ -30,8 +30,8 @@ export function AddContactByUsernameSheet({ onClose, onResolved }: Props) {
     setSuccess('');
     try {
       const resolved = await resolveAndSaveContact(username);
-      setSuccess(`Added @${resolved.username} — you can now call them.`);
-      setTimeout(() => onResolved(resolved.username), 700);
+      setSuccess(`Found @${resolved.username}. Opening your chat…`);
+      setTimeout(() => onResolved(resolved), 500);
     } catch (e: any) {
       setError(e?.message || 'Failed to add contact.');
     } finally {
@@ -60,12 +60,12 @@ export function AddContactByUsernameSheet({ onClose, onResolved }: Props) {
           <h2 className="text-white font-bold text-lg flex items-center gap-2">
             <UserPlus className="w-5 h-5 text-neon-blue" /> Add Contact by Username
           </h2>
-          <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center">
+          <button onClick={onClose} aria-label="Close" className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center">
             <X className="w-4 h-4 text-white/70" />
           </button>
         </div>
         <p className="text-white/50 text-sm mb-4">
-          Enter their exact username to resolve their real account — this is what lets 1:1 calls actually connect to them.
+          Enter their exact username. If you follow each other the chat opens; otherwise they get a message request.
         </p>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
