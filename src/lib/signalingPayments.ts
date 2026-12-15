@@ -100,6 +100,17 @@ export interface VerifyPaymentResult {
   balance?: unknown;
   campaignActivated?: boolean;
   campaign?: unknown;
+  /** Medium round 10 (COI-B07): the server had already confirmed this payment. */
+  alreadyVerified?: boolean;
+}
+
+export class VerifyPaymentError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "VerifyPaymentError";
+    this.status = status;
+  }
 }
 
 /**
@@ -129,7 +140,41 @@ export async function verifyPayment(
   });
   const data = await parseJsonSafe(res);
   if (!res.ok || !data?.success) {
-    throw new Error(data?.error || `Payment verification failed (HTTP ${res.status}).`);
+    throw new VerifyPaymentError(data?.error || `Payment verification failed (HTTP ${res.status}).`, res.status);
   }
   return data as VerifyPaymentResult;
+}
+
+/**
+ * Medium round 10 (COI-B07): once Razorpay says the money was taken, a
+ * failed confirmation must not read as "payment failed". This retries the
+ * confirmation (the server treats a repeat of the same payment as already
+ * done), treats 409 "order already paid" as done, and otherwise says the
+ * money may have gone through so nobody pays twice.
+ */
+export const PAYMENT_UNCONFIRMED_MESSAGE =
+  "Your payment may have gone through, but we couldn't confirm it yet. Please don't pay again. Check back in a few minutes; if it still isn't there, contact support.";
+
+export async function verifyPaymentWithRetry(
+  razorpay_order_id: string,
+  razorpay_payment_id: string,
+  razorpay_signature: string,
+  attempts = 3
+): Promise<VerifyPaymentResult> {
+  let lastError: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await verifyPayment(razorpay_order_id, razorpay_payment_id, razorpay_signature);
+    } catch (err) {
+      lastError = err;
+      if (err instanceof VerifyPaymentError) {
+        if (err.status === 409) return { success: true, alreadyVerified: true };
+        // A bad signature or a wrong order won't fix itself on retry.
+        if (err.status >= 400 && err.status < 500 && err.status !== 429) break;
+      }
+      if (i < attempts - 1) await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
+    }
+  }
+  console.error("Payment confirmation failed:", lastError);
+  throw new Error(PAYMENT_UNCONFIRMED_MESSAGE);
 }

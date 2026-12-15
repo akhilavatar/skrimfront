@@ -74,7 +74,8 @@ export interface CreatorOverview {
   followerCount: number;
   /** null when the range-start baseline was zero (a brand-new creator's very first followers) — render as "new", never as a fabricated percentage. */
   followerGrowthPct: number | null;
-  engagementRate: number;
+  /** Medium round 10 (CRT-B01): null when there were no views in the range. */
+  engagementRate: number | null;
 }
 
 export async function getOverview(range: AnalyticsRange): Promise<CreatorOverview> {

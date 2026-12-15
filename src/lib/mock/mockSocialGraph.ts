@@ -1,3 +1,4 @@
+import { sharedRequest, invalidateShared } from '../sharedRequest';
 import { useState, useEffect } from 'react';
 import { mockUsers } from './mockData';
 import { useSignalStore } from '../../store/signalStore';
@@ -511,7 +512,11 @@ export async function getPinnedPostIds(username: string): Promise<string[]> {
   // Real pins (GET /users/:userId/pinned-posts) — everyone sees the same ones.
   const id = await resolveUserId(username);
   if (!id) return [];
-  try { return (await realCall<{ postIds: string[] }>('GET', `/users/${encodeURIComponent(id)}/pinned-posts`)).postIds || []; } catch { return []; }
+  // Medium round 10 (IDN-B02): every post card asks whether it's pinned;
+  // they now share one call.
+  try {
+    return await sharedRequest(`pinned-posts:${id}`, 3000, async () => (await realCall<{ postIds: string[] }>('GET', `/users/${encodeURIComponent(id)}/pinned-posts`)).postIds || []);
+  } catch { return []; }
 }
 
 export async function isPostPinned(username: string, postId: string): Promise<boolean> {
@@ -525,6 +530,7 @@ export async function pinPost(username: string, postId: string, maxPins: number 
   if (!UUID_RE.test(postId)) throw new Error('This post is still being saved — try pinning it in a moment.');
   if (current.length >= maxPins) throw new Error(`You can pin up to ${maxPins} posts. Unpin one first.`);
   await realCall('PUT', '/users/me/pinned-posts', { postIds: [postId, ...current] });
+  invalidateShared('pinned-posts:');
   window.dispatchEvent(new Event('skrimchat_pinned_posts_updated'));
 }
 
@@ -532,6 +538,7 @@ export async function unpinPost(username: string, postId: string): Promise<void>
   const current = await getPinnedPostIds(username);
   if (!current.includes(postId)) return;
   await realCall('PUT', '/users/me/pinned-posts', { postIds: current.filter(id => id !== postId) });
+  invalidateShared('pinned-posts:');
   window.dispatchEvent(new Event('skrimchat_pinned_posts_updated'));
 }
 

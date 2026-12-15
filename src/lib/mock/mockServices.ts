@@ -77,11 +77,11 @@ export const purgeExpiredSparks = async () => {
 // (authorUserId/textContent/mediaUrl/...) into the legacy shape every
 // consumer of this function actually renders — see
 // sparkViewToLegacyShape's doc comment for why that mapping is needed.
-export const getSparks = async (mood?: string) => {
+export const getSparks = async (mood?: string, authorIds?: string[]) => {
   try {
     const user = useAuthStore.getState().user as any;
     const myUserId = user?.id || user?.username || 'me';
-    const real = await listSparksReal(mood ? { mood } : {});
+    const real = await listSparksReal({ ...(mood ? { mood } : {}), ...(authorIds?.length ? { authorIds } : {}) });
     return real.map((v) => sparkViewToLegacyShape(v, myUserId));
   } catch (err) {
     console.warn("Real backend GET /sparks unavailable, falling back to local + mock sparks.", err);

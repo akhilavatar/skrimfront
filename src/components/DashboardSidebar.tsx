@@ -237,7 +237,7 @@ export function DashboardSidebar() {
                 <Target className="w-3.5 h-3.5 text-yellow-400" />
                 <span className="text-[10px] font-black uppercase text-white tracking-widest">Daily Missions</span>
              </div>
-             <span className="text-[10px] font-bold text-gray-400">{completedMissions}/{totalMissions}</span>
+             <span className="text-[10px] font-bold text-gray-400">{totalMissions > 0 ? `${completedMissions}/${totalMissions}` : '—'}</span>
           </div>
           
           <div className="h-1.5 w-full bg-black/50 rounded-full mt-2 overflow-hidden border border-white/5 relative">
@@ -310,6 +310,19 @@ export function DashboardSidebar() {
        </div>
     </div>
   );
+}
+
+// Medium round 10 (IDN-B21): missions reset at midnight India time for
+// everyone; say so, with the time it happens where this phone is.
+function missionsResetLabel(): string {
+  const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const istNow = Date.now() + IST_OFFSET_MS;
+  const nextReset = new Date(Math.floor(istNow / DAY_MS) * DAY_MS + DAY_MS - IST_OFFSET_MS);
+  const local = nextReset.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (zone === 'Asia/Kolkata' || zone === 'Asia/Calcutta') return 'Resets at midnight';
+  return `Resets at midnight India time (${local} your time)`;
 }
 
 // Medium round 4 (PUL-B02): until the real numbers arrive (or when they
@@ -489,7 +502,7 @@ function MissionsSheet() {
          </div>
          <div>
             <h2 className="text-2xl font-black text-white">Today's Missions</h2>
-            <p className="text-[10px] text-gray-400 font-bold">Resets daily</p>
+            <p className="text-[10px] text-gray-400 font-bold">{missionsResetLabel()}</p>
          </div>
       </div>
 

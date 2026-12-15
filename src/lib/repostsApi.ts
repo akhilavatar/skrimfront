@@ -21,6 +21,7 @@
  * convention (group by content type, resolve concurrently per group).
  */
 
+import { sharedRequest } from "./sharedRequest";
 import { getSignalingHttpUrl } from "./getSignalingUrl";
 import { useAuthStore } from "../store/authStore";
 import type { ReactionContentType } from "./pulseContentApi";
@@ -88,12 +89,17 @@ export async function createRepost(originalContentType: ReshareContentType, orig
 }
 
 /** GET /reposts/me — the CALLER's own reposts only, newest-first, paginated. Bare pointers — see this file's module doc comment. */
-export async function listReposts(options: { limit?: number; offset?: number } = {}): Promise<RepostView[]> {
-  const baseUrl = requireBaseUrl();
+export function listReposts(options: { limit?: number; offset?: number } = {}): Promise<RepostView[]> {
   const params = new URLSearchParams();
   if (options.limit != null) params.set("limit", String(options.limit));
   if (options.offset != null) params.set("offset", String(options.offset));
   const qs = params.toString();
+  // Medium round 10 (IDN-B02): a repeat within 3 s reuses the same answer.
+  return sharedRequest(`reposts-me:${qs}`, 3000, () => fetchReposts(qs));
+}
+
+async function fetchReposts(qs: string): Promise<RepostView[]> {
+  const baseUrl = requireBaseUrl();
   const res = await fetch(`${baseUrl}/reposts/me${qs ? `?${qs}` : ""}`, { headers: { ...authHeaders() } });
   const data = await parseJson(res);
   if (!res.ok || !data?.success) {

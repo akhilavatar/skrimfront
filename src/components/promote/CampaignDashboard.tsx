@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ChevronLeft, ChevronDown } from 'lucide-react';
-import { listCampaigns, pauseCampaign, resumeCampaign, AdCampaignRow, AdCampaignStatus, PromoteApiError } from '../../lib/promoteApi';
+import { listCampaigns, pauseCampaign, resumeCampaign, getCampaignStats, AdCampaignRow, AdCampaignStatus, CampaignStats, PromoteApiError } from '../../lib/promoteApi';
 import { STATUS_META, campaignLocationLabel, campaignTotalRupees, campaignDayProgress, campaignFormatLabel } from './campaignDisplay';
 
 type FilterTab = 'all' | AdCampaignStatus;
@@ -11,11 +11,21 @@ const FILTER_TABS: FilterTab[] = ['all', 'active', 'pending_start', 'pending_pay
 interface CampaignDashboardProps {
   onBack: () => void;
   onCreateAd: () => void;
-  onEditResubmit: (campaignId: string) => void;
+  onEditResubmit: (campaign: AdCampaignRow) => void;
+  onFinishPayment: (campaign: AdCampaignRow) => void;
   justLaunchedId: string | null;
 }
 
-export function CampaignDashboard({ onBack, onCreateAd, justLaunchedId }: CampaignDashboardProps) {
+// Medium round 10 (PRO-B09): readable dates instead of raw yyyy-mm-dd.
+function formatAdDate(iso: string): string {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return iso;
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+const PAID_STATUSES: AdCampaignStatus[] = ['pending_start', 'active', 'paused', 'completed'];
+
+export function CampaignDashboard({ onBack, onCreateAd, onEditResubmit, onFinishPayment, justLaunchedId }: CampaignDashboardProps) {
   const [campaigns, setCampaigns] = useState<AdCampaignRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +34,9 @@ export function CampaignDashboard({ onBack, onCreateAd, justLaunchedId }: Campai
   const [toast, setToast] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const totalSpentRupees = campaigns.reduce((sum, c) => sum + campaignTotalRupees(c), 0);
+  // Medium round 10 (PRO-B09): only ads that were actually paid for count.
+  const paidCampaigns = campaigns.filter((c) => PAID_STATUSES.includes(c.status));
+  const totalSpentRupees = paidCampaigns.reduce((sum, c) => sum + campaignTotalRupees(c), 0);
 
   const loadDashboard = async () => {
     setLoading(true);
@@ -81,23 +93,23 @@ export function CampaignDashboard({ onBack, onCreateAd, justLaunchedId }: Campai
             <ChevronLeft className="w-5 h-5" />
           </button>
           <h1 className="text-sm font-bold tracking-widest uppercase">Campaign Dashboard</h1>
-          <button onClick={onCreateAd} className="text-[11px] font-bold text-neon-purple">+ New Ad</button>
+          <button onClick={onCreateAd} className="min-h-[44px] min-w-[44px] px-2 text-xs font-bold text-neon-purple">+ New Ad</button>
         </div>
 
         <div className="bg-skrim-surface rounded-2xl border border-white/5 p-4 mb-3">
-          <p className="text-[11px] text-gray-500 mb-1">Total spent (all campaigns)</p>
+          <p className="text-[11px] text-gray-500 mb-1">Total spent (paid ads)</p>
           <p className="text-2xl font-bold text-white mb-2">₹{totalSpentRupees.toLocaleString()}</p>
-          <p className="text-[11px] text-gray-500">{campaigns.length} campaign{campaigns.length === 1 ? '' : 's'}</p>
+          <p className="text-[11px] text-gray-500">{paidCampaigns.length} paid of {campaigns.length} campaign{campaigns.length === 1 ? '' : 's'}</p>
         </div>
 
-        <div className="flex gap-2 overflow-x-auto no-scrollbar">
+        <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 pr-8">
           {FILTER_TABS.map((f) => (
             <button
               key={f}
               onClick={() => setFilter(f)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold capitalize whitespace-nowrap ${filter === f ? 'bg-neon-purple text-white' : 'bg-skrim-surface text-gray-400'}`}
+              className={`px-3.5 min-h-[36px] rounded-full text-xs font-bold capitalize whitespace-nowrap shrink-0 ${filter === f ? 'bg-neon-purple text-white' : 'bg-skrim-surface text-gray-400'}`}
             >
-              {f === 'all' ? 'All' : f.replace('_', ' ')}
+              {f === 'all' ? 'All' : f === 'pending_payment' ? 'Unpaid' : f === 'pending_start' ? 'Starting soon' : f.replace('_', ' ')}
             </button>
           ))}
         </div>
@@ -130,6 +142,8 @@ export function CampaignDashboard({ onBack, onCreateAd, justLaunchedId }: Campai
                 expanded={expandedId === c.id}
                 onToggle={() => setExpandedId(expandedId === c.id ? null : c.id)}
                 onTogglePause={() => togglePause(c)}
+                onRunAgain={() => onEditResubmit(c)}
+                onFinishPayment={() => onFinishPayment(c)}
                 busy={busyId === c.id}
                 justLaunched={justLaunchedId === c.id}
               />
@@ -148,11 +162,26 @@ export function CampaignDashboard({ onBack, onCreateAd, justLaunchedId }: Campai
 }
 
 function CampaignCard({
-  campaign: c, expanded, onToggle, onTogglePause, busy, justLaunched,
+  campaign: c, expanded, onToggle, onTogglePause, onRunAgain, onFinishPayment, busy, justLaunched,
 }: {
   campaign: AdCampaignRow; expanded: boolean; onToggle: () => void; onTogglePause: () => void;
+  onRunAgain: () => void; onFinishPayment: () => void;
   busy: boolean; justLaunched: boolean;
 }) {
+  // Medium round 10 (PRO-B08): real impressions and clicks, loaded when
+  // the details are opened.
+  const [stats, setStats] = useState<CampaignStats | null>(null);
+  const [statsError, setStatsError] = useState<string | null>(null);
+  const hasRun = c.status === 'active' || c.status === 'paused' || c.status === 'completed';
+  useEffect(() => {
+    if (!expanded || !hasRun || stats) return;
+    let active = true;
+    setStatsError(null);
+    getCampaignStats(c.id)
+      .then((s) => { if (active) setStats(s); })
+      .catch((err) => { if (active) setStatsError(err instanceof PromoteApiError ? err.message : "Couldn't load this ad's numbers."); });
+    return () => { active = false; };
+  }, [expanded, hasRun, c.id, stats]);
   const [pulseCount, setPulseCount] = useState(justLaunched ? 3 : 0);
 
   useEffect(() => {
@@ -182,7 +211,7 @@ function CampaignCard({
               <button
                 onClick={onTogglePause}
                 disabled={busy}
-                className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-white/5 text-white shrink-0 disabled:opacity-40"
+                className="text-xs font-bold px-3 min-h-[44px] rounded-full bg-white/5 text-white shrink-0 disabled:opacity-40"
               >
                 {busy ? '…' : c.status === 'active' ? '⏸ Pause' : '▶ Resume'}
               </button>
@@ -228,11 +257,27 @@ function CampaignCard({
               <Row label="Goal" value={c.goal.charAt(0).toUpperCase() + c.goal.slice(1)} />
               <Row label="Reach" value={`${campaignLocationLabel(c)} · ${c.ageMin}-${c.ageMax}`} />
               <Row label="Device" value={c.deviceTarget === 'all' ? 'All devices' : c.deviceTarget === 'ios' ? 'iOS' : 'Android'} />
-              <Row label="Dates" value={`${c.startDate} → ${c.endDate}`} />
+              <Row label="Dates" value={`${formatAdDate(c.startDate)} to ${formatAdDate(c.endDate)}`} />
               {c.destinationValue && <Row label="Destination" value={c.destinationValue} />}
-              <div className="bg-white/5 rounded-xl px-3 py-2 text-[11px] text-gray-500 mt-1">
-                Impression/click analytics aren't available yet — this dashboard shows real targeting, cost, and status only.
-              </div>
+              {hasRun && (
+                stats ? (
+                  <div className="grid grid-cols-3 gap-2 text-center bg-white/5 rounded-xl px-3 py-2 mt-1">
+                    <MetricMini label="Seen" value={stats.totalImpressions.toLocaleString()} />
+                    <MetricMini label="Clicks" value={stats.totalClicks.toLocaleString()} />
+                    <MetricMini label="Click rate" value={`${stats.ctrPercent}%`} />
+                  </div>
+                ) : (
+                  <div className="bg-white/5 rounded-xl px-3 py-2 text-[11px] text-gray-500 mt-1">
+                    {statsError ? statsError : 'Loading views and clicks…'}
+                  </div>
+                )
+              )}
+              {c.status === 'pending_payment' && (
+                <button onClick={onFinishPayment} className="min-h-[44px] rounded-xl bg-neon-purple text-white text-xs font-bold">Finish payment</button>
+              )}
+              {(c.status === 'completed' || c.status === 'cancelled') && (
+                <button onClick={onRunAgain} className="min-h-[44px] rounded-xl bg-white/10 text-white text-xs font-bold">Run this ad again</button>
+              )}
             </div>
           </motion.div>
         )}

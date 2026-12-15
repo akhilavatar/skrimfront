@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Check, Lock } from 'lucide-react';
 import { apiClient } from '../lib/apiClient';
-import { createPaymentOrder, verifyPayment } from '../lib/signalingPayments';
+import { createPaymentOrder, verifyPaymentWithRetry } from '../lib/signalingPayments';
 
 function loadRazorpayScript(): Promise<boolean> {
   return new Promise((resolve) => {
@@ -154,11 +154,8 @@ export function SharedPaymentModal({
     setPhase('processing');
 
     try {
-      const isScriptLoaded = await loadRazorpayScript();
-      if (!isScriptLoaded) {
-        throw new Error("Failed to load Razorpay Checkout SDK. Please check your internet connection.");
-      }
-
+      // Medium round 10 (COI-B07): coins never need Razorpay, so the
+      // checkout script is only loaded for card/UPI payments below.
       if (method === 'coins') {
         if (payWithCoins) {
           // Caller-supplied real coins payment (e.g. Promote's
@@ -174,6 +171,11 @@ export function SharedPaymentModal({
         // pass `payWithCoins`.
         // No generic coins route exists — a caller offering coins must pass payWithCoins.
         throw new Error('Paying with coins isn\'t available for this purchase.');
+      }
+
+      const isScriptLoaded = await loadRazorpayScript();
+      if (!isScriptLoaded) {
+        throw new Error("Failed to load Razorpay Checkout SDK. Please check your internet connection.");
       }
 
       // Create a real, server-persisted Razorpay order via
@@ -203,20 +205,26 @@ export function SharedPaymentModal({
         description: preview.title,
         order_id: order.orderId,
         handler: async function (response: any) {
+          let verifyResult;
           try {
-            const verifyResult = await verifyPayment(
+            verifyResult = await verifyPaymentWithRetry(
               response.razorpay_order_id || order.orderId,
               response.razorpay_payment_id,
               response.razorpay_signature
             );
-
-            await onPaymentVerified?.(verifyResult);
-            setPhase('success');
           } catch (verifyError: any) {
-            console.error("Payment verification failed:", verifyError);
-            setReason(verifyError.message || "Payment verification failed. Please try again.");
+            setReason(verifyError.message);
             setPhase('failed');
+            return;
           }
+          // The payment is confirmed; a problem refreshing the screen after
+          // that must not show "failed".
+          try {
+            await onPaymentVerified?.(verifyResult);
+          } catch (cbError) {
+            console.warn("After-payment refresh failed:", cbError);
+          }
+          setPhase('success');
         },
         prefill: {
           name: '',
@@ -234,6 +242,10 @@ export function SharedPaymentModal({
       };
 
       const rzp = new (window as any).Razorpay(options);
+      rzp.on?.('payment.failed', (resp: any) => {
+        setReason(resp?.error?.description || "The payment didn't go through. No money was taken for this try.");
+        setPhase('failed');
+      });
       rzp.open();
 
     } catch (err: any) {

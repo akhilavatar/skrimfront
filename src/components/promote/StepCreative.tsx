@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Upload, X as XIcon } from 'lucide-react';
-import { USER_CONTENT, AdDraft, AD_GOALS, AdGoalId } from '../../lib/mock/monetizationMockData';
+import { loadMyContent, AdDraft, AD_GOALS, AdGoalId } from '../../lib/mock/monetizationMockData';
+import { useAuthStore } from '../../store/authStore';
 import { formatCompact } from '../../hooks/useCountUp';
 
 interface StepCreativeProps {
@@ -31,14 +32,16 @@ export function StepCreative({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const isCarousel = format === 'carousel';
+  const myHandle = String((useAuthStore((st) => st.user) as any)?.username || 'you').replace(/^@/, '');
 
   useEffect(() => {
     let active = true;
+    // Medium round 10 (PRO-B03): your real posts, fetched fresh.
     const fetchContent = async () => {
       setLoading(true);
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      const items = await loadMyContent().catch(() => []);
       if (active) {
-        setAsyncUserContent(USER_CONTENT);
+        setAsyncUserContent([...items]);
         setLoading(false);
       }
     };
@@ -46,7 +49,9 @@ export function StepCreative({
     return () => { active = false; };
   }, []);
 
-  const filtered = asyncUserContent.filter((c) => {
+  // Medium round 10 (PRO-B03): a text-only post has nothing to show as an
+  // ad, so it isn't offered.
+  const filtered = asyncUserContent.filter((c) => !!c.thumbnail).filter((c) => {
     if (format === 'video') return c.type === 'reel';
     if (format === 'story') return c.type === 'story' || c.type === 'reel';
     return c.type === 'post' || c.type === 'reel';
@@ -120,6 +125,12 @@ export function StepCreative({
           <div className="flex flex-col items-center justify-center py-12 text-center col-span-3">
             <div className="w-6 h-6 rounded-full border-2 border-white/20 border-t-neon-purple animate-spin mb-3" />
             <p className="text-[11px] text-gray-500 font-mono tracking-wider">RETRIEVING YOUR POSTS...</p>
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-10 text-center">
+            <p className="text-sm text-white font-semibold mb-1">No posts to use yet</p>
+            <p className="text-[12px] text-gray-400 mb-3">Only your posts with a photo or video can be ads.</p>
+            <button onClick={() => setSource('upload')} className="min-h-[44px] px-4 rounded-xl bg-neon-purple text-white text-xs font-bold">Upload new instead</button>
           </div>
         ) : (
           <div className="grid grid-cols-3 gap-2">
@@ -255,7 +266,7 @@ export function StepCreative({
               <div className="px-3 py-2 flex items-center gap-2 border-b border-white/5">
                 <div className="w-7 h-7 rounded-full bg-gradient-to-br from-neon-purple to-neon-blue" />
                 <div className="flex-1">
-                  <p className="text-[12px] font-bold text-white">@rahul_yt</p>
+                  <p className="text-[12px] font-bold text-white">@{myHandle}</p>
                   <p className="text-[9px] text-gray-500 uppercase">Sponsored</p>
                 </div>
               </div>

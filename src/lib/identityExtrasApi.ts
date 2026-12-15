@@ -37,8 +37,10 @@ export const reorderPortfolio = async (orderedIds: string[]) =>
   (await serverCall<{ entries: ServerPortfolioEntry[] }>('PUT', '/users/me/portfolio/order', { orderedIds })).entries;
 
 // ---- Creator payout method -----------------------------------------------------
+// Medium round 10 (CRT-B08): upiId comes back masked (for example
+// "ak***@okaxis"); the full id never comes back to the app.
 export const getPayoutMethod = async () =>
-  (await serverCall<{ payoutMethod: { method: 'upi'; upiId: string; updatedAt: string } | null }>('GET', '/creator/payout-method')).payoutMethod;
+  (await serverCall<{ payoutMethod: { method: 'upi'; upiId: string; masked?: boolean; updatedAt: string } | null }>('GET', '/creator/payout-method')).payoutMethod;
 export const savePayoutMethod = async (upiId: string) =>
   (await serverCall<{ payoutMethod: { method: 'upi'; upiId: string; updatedAt: string } }>('PUT', '/creator/payout-method', { upiId })).payoutMethod;
 

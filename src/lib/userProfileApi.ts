@@ -32,6 +32,7 @@
 import { getSignalingHttpUrl } from "./getSignalingUrl";
 import { useAuthStore } from "../store/authStore";
 import { callEngine } from "./e2e/calling/callEngine";
+import { sharedRequest, invalidateShared } from "./sharedRequest";
 
 function authHeaders(): Record<string, string> {
   const accessToken = useAuthStore.getState().accessToken;
@@ -279,8 +280,10 @@ export async function followUser(userId: string): Promise<FollowResult> {
     throw new UserProfileApiError(data?.error || `POST /follows/${userId} failed: HTTP ${res.status}`, codeForStatus(res.status), data?.code);
   }
   if (data.status === "pending") {
+    invalidateShared(`follow-status:${userId}`);
     return { isFollowing: false, status: "pending", requestId: data.request?.id };
   }
+  invalidateShared(`follow-status:${userId}`);
   return { isFollowing: !!data.isFollowing, isNew: data.isNew, status: "following" };
 }
 
@@ -295,6 +298,7 @@ export async function unfollowUser(userId: string): Promise<FollowResult> {
   if (!res.ok || !data?.success) {
     throw new UserProfileApiError(data?.error || `DELETE /follows/${userId} failed: HTTP ${res.status}`, codeForStatus(res.status));
   }
+  invalidateShared(`follow-status:${userId}`);
   return { isFollowing: !!data.isFollowing, status: "following" };
 }
 
@@ -303,8 +307,66 @@ export interface FollowStatus {
   isFollowedBy: boolean;
 }
 
-/** GET /users/:userId/follow-status — the relationship between the caller and :userId. */
-export async function getFollowStatus(userId: string): Promise<FollowStatus> {
+/**
+ * The relationship between the caller and :userId.
+ *
+ * Medium round 10 (IDN-B02): calls made within a moment of each other (a
+ * list of suggested people, each with a Follow button) are sent together
+ * as one POST /users/follow-status/batch, and a repeat within 2 s reuses
+ * the answer. Falls back to one call each if the server is older.
+ */
+export function getFollowStatus(userId: string): Promise<FollowStatus> {
+  return sharedRequest(`follow-status:${userId}`, 2000, () => queueFollowStatus(userId));
+}
+
+type FollowWaiter = { resolve: (s: FollowStatus) => void; reject: (e: unknown) => void };
+const followQueue = new Map<string, FollowWaiter[]>();
+let followFlushTimer: ReturnType<typeof setTimeout> | null = null;
+let followBatchUnsupported = false;
+
+function queueFollowStatus(userId: string): Promise<FollowStatus> {
+  if (followBatchUnsupported) return getFollowStatusSingle(userId);
+  return new Promise<FollowStatus>((resolve, reject) => {
+    const list = followQueue.get(userId) ?? [];
+    list.push({ resolve, reject });
+    followQueue.set(userId, list);
+    if (!followFlushTimer) followFlushTimer = setTimeout(flushFollowQueue, 20);
+  });
+}
+
+async function flushFollowQueue(): Promise<void> {
+  followFlushTimer = null;
+  const batch = [...followQueue.entries()].slice(0, 100);
+  for (const [id] of batch) followQueue.delete(id);
+  if (followQueue.size > 0) followFlushTimer = setTimeout(flushFollowQueue, 0);
+  const settle = (id: string, fn: (w: FollowWaiter) => void) => (batch.find(([b]) => b === id)?.[1] ?? []).forEach(fn);
+  try {
+    const baseUrl = requireBaseUrl();
+    const res = await fetch(`${baseUrl}/users/follow-status/batch`, {
+      method: "POST",
+      headers: { ...authHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ userIds: batch.map(([id]) => id) }),
+    });
+    if (res.status === 404 || res.status === 405) {
+      followBatchUnsupported = true;
+      for (const [id] of batch) getFollowStatusSingle(id).then((s) => settle(id, (w) => w.resolve(s)), (e) => settle(id, (w) => w.reject(e)));
+      return;
+    }
+    const data = await parseJson(res);
+    if (!res.ok || !data?.success) {
+      throw new UserProfileApiError(data?.error || `POST /users/follow-status/batch failed: HTTP ${res.status}`, codeForStatus(res.status));
+    }
+    for (const [id] of batch) {
+      const s = data.statuses?.[id];
+      settle(id, (w) => w.resolve({ isFollowing: !!s?.isFollowing, isFollowedBy: !!s?.isFollowedBy }));
+    }
+  } catch (err) {
+    for (const [id] of batch) settle(id, (w) => w.reject(err));
+  }
+}
+
+/** GET /users/:userId/follow-status — one person at a time. */
+async function getFollowStatusSingle(userId: string): Promise<FollowStatus> {
   const baseUrl = requireBaseUrl();
   const res = await fetch(`${baseUrl}/users/${encodeURIComponent(userId)}/follow-status`, {
     headers: { ...authHeaders() },

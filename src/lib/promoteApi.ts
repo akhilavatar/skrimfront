@@ -47,9 +47,12 @@ export class PromoteApiError extends Error {
     | "unknown";
   /** Only present when code === "insufficient_coins" (POST /ad-campaigns/:id/pay's 402 response). */
   coinsNeeded?: number;
-  constructor(message: string, code: PromoteApiError["code"], coinsNeeded?: number) {
+  /** Medium round 10 (PRO-B12): your real coin balance, on the same 402. */
+  coinsBalance?: number;
+  constructor(message: string, code: PromoteApiError["code"], coinsNeeded?: number, coinsBalance?: number) {
     super(message);
     this.code = code;
+    this.coinsBalance = coinsBalance;
     this.coinsNeeded = coinsNeeded;
   }
 }
@@ -72,7 +75,7 @@ function errorFromResponse(res: Response, data: any): PromoteApiError {
     return new PromoteApiError(data?.error || "You're not eligible to create ad campaigns yet.", "not_eligible");
   }
   if (data?.code === "INSUFFICIENT_COINS") {
-    return new PromoteApiError(data?.error || "Not enough Skrim Coins to cover this campaign.", "insufficient_coins", data?.coinsNeeded);
+    return new PromoteApiError(data?.error || "Not enough Skrim Coins to cover this campaign.", "insufficient_coins", data?.coinsNeeded, typeof data?.balance === "number" ? data.balance : undefined);
   }
   if (res.status === 404) return new PromoteApiError(data?.error || "Not found.", "not_found");
   if (res.status === 403) return new PromoteApiError(data?.error || "Forbidden.", "forbidden");
@@ -339,4 +342,25 @@ export async function resumeCampaign(campaignId: string): Promise<AdCampaignRow>
   const data = await parseJson(res);
   if (!res.ok || !data?.success) throw errorFromResponse(res, data);
   return data.campaign;
+}
+
+/** Medium round 10 (PRO-B08): real impressions and clicks for one campaign. */
+export interface CampaignStats {
+  campaignId: string;
+  status: AdCampaignStatus;
+  totalImpressions: number;
+  totalClicks: number;
+  ctrPercent: number;
+  perDay: { date: string; impressions: number; clicks: number }[];
+}
+
+/** GET /ad-campaigns/:id/dashboard — owner-only (404 for anyone else). */
+export async function getCampaignStats(campaignId: string): Promise<CampaignStats> {
+  const baseUrl = requireBaseUrl();
+  const res = await fetch(`${baseUrl}/ad-campaigns/${encodeURIComponent(campaignId)}/dashboard`, {
+    headers: { ...authHeaders() },
+  });
+  const data = await parseJson(res);
+  if (!res.ok || !data?.success) throw errorFromResponse(res, data);
+  return data.dashboard;
 }

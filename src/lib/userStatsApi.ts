@@ -22,6 +22,7 @@
  * handlers, not guessed.
  */
 
+import { sharedRequest, invalidateShared } from "./sharedRequest";
 import { getSignalingHttpUrl } from "./getSignalingUrl";
 import { useAuthStore } from "../store/authStore";
 
@@ -204,7 +205,12 @@ export const MISSION_LABELS: Record<MissionKey, string> = {
 };
 
 /** GET /daily-missions — today's 4 mission rows for the caller, auto-seeded server-side on first request each day. */
-export async function getDailyMissions(): Promise<MissionProgress[]> {
+export function getDailyMissions(): Promise<MissionProgress[]> {
+  // Medium round 10 (IDN-B02): parts of Identity asking at once share one call.
+  return sharedRequest("daily-missions", 3000, fetchDailyMissions);
+}
+
+async function fetchDailyMissions(): Promise<MissionProgress[]> {
   const baseUrl = requireBaseUrl();
   const res = await fetch(`${baseUrl}/daily-missions`, {
     headers: { ...authHeaders() },
@@ -242,6 +248,7 @@ export async function claimMission(missionKey: string): Promise<ClaimMissionResu
       headers: { ...authHeaders() },
     });
     const data = await parseJson(res);
+    invalidateShared("daily-missions");
     if (res.ok && data?.success) {
       return { ok: true, missionKey: data.missionKey, coinsCredited: data.coinsCredited, balance: data.balance };
     }

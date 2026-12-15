@@ -17,10 +17,10 @@ function toApiRange(rangeLabel: string): AnalyticsRange {
   return rangeLabel === '30d' || rangeLabel === '90d' || rangeLabel === 'custom' ? '30d' : '7d';
 }
 
-function MetricCard({ id, label, value, isPercent, trendPct }: { id: keyof typeof METRIC_META; label: string; value: number; isPercent?: boolean; trendPct: number | null }) {
+function MetricCard({ id, label, value, isPercent, trendPct, empty }: { id: keyof typeof METRIC_META; label: string; value: number; isPercent?: boolean; trendPct: number | null; empty?: boolean }) {
   const Icon = METRIC_META[id].icon;
   const count = useCountUp(value, 800, isPercent ? 2 : 0);
-  const display = isPercent ? `${count.toFixed(1)}%` : formatCompact(count);
+  const display = empty ? '—' : isPercent ? `${count.toFixed(1)}%` : formatCompact(count);
 
   return (
     <div className="bg-skrim-surface p-4 rounded-2xl border border-white/5 text-left">
@@ -111,7 +111,7 @@ export function OverviewTab({ rangeLabel, onViewAllContent, onSelectContent, has
 
   const insights: string[] = [];
   if (overview.reach > 0) insights.push(`You reached ${overview.reach.toLocaleString()} unique people in the last ${overview.range === '7d' ? '7 days' : '30 days'}.`);
-  if (overview.totalViews > 0) insights.push(`${overview.engagementRate.toFixed(1)}% engagement rate this period, from ${overview.totalViews.toLocaleString()} views.`);
+  if (overview.totalViews > 0 && overview.engagementRate != null) insights.push(`${overview.engagementRate.toFixed(1)}% engagement rate this period, from ${overview.totalViews.toLocaleString()} views.`);
   if (insights.length === 0) insights.push('No activity yet this period — post something to start building real stats.');
 
   return (
@@ -121,7 +121,7 @@ export function OverviewTab({ rangeLabel, onViewAllContent, onSelectContent, has
         <MetricCard id="views" label={METRIC_META.views.label} value={overview.totalViews} trendPct={null} />
         <MetricCard id="followers" label={METRIC_META.followers.label} value={overview.followerCount} trendPct={overview.followerGrowthPct} />
         <MetricCard id="reach" label={METRIC_META.reach.label} value={overview.reach} trendPct={null} />
-        <MetricCard id="engagement" label={METRIC_META.engagement.label} value={overview.engagementRate} isPercent trendPct={null} />
+        <MetricCard id="engagement" label={METRIC_META.engagement.label} value={overview.engagementRate ?? 0} empty={overview.engagementRate == null} isPercent trendPct={null} />
       </div>
 
       {/* Quick insights — derived directly from the real numbers above, never a fabricated pattern ("performs better on weekends" etc. had no real backing and is gone). */}
