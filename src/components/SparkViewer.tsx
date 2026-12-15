@@ -1,4 +1,5 @@
 import { shareLinkFor, displayLink } from '../lib/shareLinks';
+import { filterCss } from '../lib/sparkDecorations';
 import { COLORS } from '../constants/colors';
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { getSparks } from "../lib/mock/mockServices";
@@ -310,6 +311,14 @@ const restoreHighlights = (highlightsList: any[], allSparks: any[]): any[] => {
     };
   });
 };
+
+
+/**
+ * SPK-B04: Q&A answers, quiz votes and slider ratings were only kept on the
+ * phone that sent them (the poster never got the answer), so these stickers
+ * are hidden until they're sent for real.
+ */
+const SHOW_RESPONSE_STICKERS = false;
 
 export function SparkViewer({
   groupedSparks,
@@ -1714,6 +1723,11 @@ export function SparkViewer({
                             loop={isActive}
                             playsInline
                             onError={() => console.log('Spark video play error')}
+                            // SPK-B01: play only the part the poster trimmed to.
+                            onTimeUpdate={spark.trim ? (e) => {
+                              const v = e.currentTarget;
+                              if (v.currentTime < spark.trim.startS - 0.25 || v.currentTime >= spark.trim.endS) v.currentTime = spark.trim.startS;
+                            } : undefined}
                           />
                         </>
                       ) : spark.type === "multi_image" ? (
@@ -1793,11 +1807,12 @@ export function SparkViewer({
                             src={spark.image || null}
                             alt="spark"
                             className="w-full h-full object-cover"
+                            style={spark.imageFilter ? { filter: filterCss(spark.imageFilter) } : undefined}
                           />
                           {spark.textOverlay && (
                             <div 
                               className={`absolute bg-transparent text-center font-bold text-2xl outline-none drop-shadow-lg ${spark.textOverlay.color === 'white' ? 'text-white' : spark.textOverlay.color === 'black' ? 'text-black' : 'text-neon-purple'}`}
-                              style={{ left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}
+                              style={{ left: `${spark.textOverlay.position?.x ?? 50}%`, top: `${spark.textOverlay.position?.y ?? 50}%`, transform: 'translate(-50%, -50%)' }}
                             >
                               {spark.textOverlay.text}
                             </div>
@@ -2064,7 +2079,7 @@ export function SparkViewer({
                       )}
 
                       {/* Q&A sticker */}
-                      {spark.qnaSticker && (
+                      {SHOW_RESPONSE_STICKERS && spark.qnaSticker && (
                         <button
                           onClick={(e) => { e.stopPropagation(); if (!isOwnSpark) { setQnaJustAnswered(hasAnsweredQna(spark.id)); setActiveSheet("qna"); } }}
                           className="pointer-events-auto bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl px-4 py-3 flex items-center gap-3 w-max max-w-full text-left shadow-lg"
@@ -2080,7 +2095,7 @@ export function SparkViewer({
                       )}
 
                       {/* Quiz sticker */}
-                      {spark.quizSticker && (() => {
+                      {SHOW_RESPONSE_STICKERS && spark.quizSticker && (() => {
                         const tally = getQuizTally(spark.id, spark.quizSticker.options.length);
                         const totalVotes = tally.votesByOption.reduce((a: number, b: number) => a + b, 0);
                         const myAnswer = isOwnSpark ? null : tally.answeredOptionIndex;
@@ -2129,7 +2144,7 @@ export function SparkViewer({
                       })()}
 
                       {/* Emoji slider sticker */}
-                      {spark.sliderSticker && (() => {
+                      {SHOW_RESPONSE_STICKERS && spark.sliderSticker && (() => {
                         const tally = getSliderTally(spark.id);
                         const avg = getSliderAverage(tally);
                         const displayValue = isOwnSpark ? avg : (tally.myValue ?? sliderDragValue ?? 50);

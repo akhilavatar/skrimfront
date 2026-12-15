@@ -136,11 +136,6 @@ const PromoteScreen = React.lazy(() => import("./screens/PromoteScreen"));
 const MonetizationHubScreen = React.lazy(() => import("./screens/MonetizationHubScreen"));
 const SparkDetailScreen = React.lazy(() => import("./screens/SparkDetailScreen"));
 const PostDetailScreen = React.lazy(() => import("./screens/PostDetailScreen"));
-const TipsManageScreen = React.lazy(() => import("./screens/monetization/TipsManageScreen"));
-const PremiumManageScreen = React.lazy(() => import("./screens/monetization/PremiumManageScreen"));
-const SubscriptionsManageScreen = React.lazy(() => import("./screens/monetization/SubscriptionsManageScreen"));
-const TicketsManageScreen = React.lazy(() => import("./screens/monetization/TicketsManageScreen"));
-const AdminDashboardScreen = React.lazy(() => import("./screens/AdminDashboardScreen"));
 const MemberSubscriptionScreen = React.lazy(() => import("./screens/MemberSubscriptionScreen"));
 const CreatorEarningsScreen = React.lazy(() => import("./screens/CreatorEarningsScreen"));
 const OtherUserProfileScreen = React.lazy(() => import("./screens/OtherUserProfileScreen"));
@@ -315,13 +310,11 @@ function AppContent() {
         <Route path="/creator" element={<CreatorDashboardScreen />} />
         <Route path="/promote" element={<PromoteScreen />} />
         <Route path="/monetization" element={<MonetizationHubScreen />} />
+        {/* DECISIONS.md #6 and #7: Creator Tips, Premium, Subscriptions,
+            Tickets and the /admin screen are hidden until they're real.
+            Their screens stay in the code; these addresses just go home. */}
         <Route path="/spark/:sparkId" element={<SparkDetailScreen />} />
         <Route path="/post/:postId" element={<PostDetailScreen />} />
-        <Route path="/monetization/tips" element={<TipsManageScreen />} />
-        <Route path="/monetization/premium" element={<PremiumManageScreen />} />
-        <Route path="/monetization/subscriptions" element={<SubscriptionsManageScreen />} />
-        <Route path="/monetization/tickets" element={<TicketsManageScreen />} />
-        <Route path="/admin" element={<AdminDashboardScreen />} />
         <Route path="/wallet" element={<CoinWalletScreen />} />
         <Route path="/calendar" element={<SocialCalendarScreen />} />
         <Route path="*" element={<Navigate to="/" replace />} />

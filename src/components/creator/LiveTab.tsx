@@ -7,6 +7,9 @@ interface LiveTabProps {
   onBoostNextStream: () => void;
 }
 
+
+const SHOW_SCHEDULE_STREAM = false;
+
 export function LiveTab({ onBoostNextStream }: LiveTabProps) {
   const [loading, setLoading] = useState(true);
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -50,15 +53,19 @@ export function LiveTab({ onBoostNextStream }: LiveTabProps) {
         </p>
       </div>
 
-      <button
-        onClick={() => setScheduleOpen(true)}
-        className="w-full py-3.5 bg-skrim-surface border border-white/10 text-white font-bold rounded-xl text-sm"
-      >
-        Schedule a Live Stream →
-      </button>
+      {/* CRT-B02: scheduling only set local state (even for past dates) and
+          was lost on reload; nobody was told. Hidden until it's saved for real. */}
+      {SHOW_SCHEDULE_STREAM && (
+        <button
+          onClick={() => setScheduleOpen(true)}
+          className="w-full py-3.5 bg-skrim-surface border border-white/10 text-white font-bold rounded-xl text-sm"
+        >
+          Schedule a Live Stream →
+        </button>
+      )}
 
       <AnimatePresence>
-        {scheduleOpen && <ScheduleModal onClose={() => setScheduleOpen(false)} />}
+        {SHOW_SCHEDULE_STREAM && scheduleOpen && <ScheduleModal onClose={() => setScheduleOpen(false)} />}
       </AnimatePresence>
     </div>
   );

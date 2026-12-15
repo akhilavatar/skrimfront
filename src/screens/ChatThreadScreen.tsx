@@ -213,6 +213,10 @@ const SAMPLE_MESSAGES_UNUSED: Message[] = [
   }
 ];
 
+
+/** Slow mode and disappearing messages aren't stored or enforced anywhere yet. */
+const SHOW_GROUP_SETTINGS = false;
+
 export default function ChatThreadScreen() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -3227,7 +3231,10 @@ export default function ChatThreadScreen() {
         bond={bond!}
         onBondClick={() => bond && setShowSparkDetail(true)}
         isGroup={isGroupChat}
-        onGroupSettingsClick={() => setShowGroupSettings(true)}
+        // CON-B43 + DECISIONS.md #5: the Group Settings sheet only offered
+        // slow mode and disappearing messages, and neither was ever saved
+        // or sent to anyone. Hidden until they're real.
+        onGroupSettingsClick={SHOW_GROUP_SETTINGS ? () => setShowGroupSettings(true) : undefined}
         isChatLocked={chatIsLocked}
         onToggleChatLock={handleToggleChatLock}
         readReceiptsEnabled={readReceiptsEnabledForThisChat}
@@ -3467,7 +3474,7 @@ export default function ChatThreadScreen() {
             onSendAttachment={handleSendAttachment}
             onOpenGamePicker={() => setShowGamePicker(true)}
             onTyping={handleUserTyping}
-            slowModeCooldown={isGroupChat ? groupSettings.slowModeCooldown : 0}
+            slowModeCooldown={SHOW_GROUP_SETTINGS && isGroupChat ? groupSettings.slowModeCooldown : 0}
             onOpenContactPicker={() => setShowContactPicker(true)}
             onOpenPollCreator={() => setShowPollCreator(true)}
             replyingTo={replyingTo ? {
@@ -3914,7 +3921,7 @@ export default function ChatThreadScreen() {
       )}
 
       {/* Group Settings Sheet */}
-      {showGroupSettings && isGroupChat && (
+      {SHOW_GROUP_SETTINGS && showGroupSettings && isGroupChat && (
         <div className="fixed inset-0 z-[9999] flex flex-col justify-end">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowGroupSettings(false)} />
           <div className="relative bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl p-5 max-h-[75vh] flex flex-col gap-5">
