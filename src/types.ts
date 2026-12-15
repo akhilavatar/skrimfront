@@ -144,12 +144,17 @@ export interface ChallengeResultMessage extends BaseMessage {
   game: string;
   gameLabel: string;
   gameEmoji: string;
+  /** The real game_challenges id this result belongs to (results come from the server). */
+  challengeId?: string;
+  /** 'me' or 'them' from this person's side. */
   challengerId: string;
   challengerName: string;
-  challengerScore: number;
+  /** Absent for match games, where there is no point total. */
+  challengerScore?: number;
   opponentId: string;
   opponentName: string;
-  opponentScore: number;
+  opponentScore?: number;
+  /** 'me', 'them' or 'tie', from this person's side. */
   winnerId: string | 'tie';
   resultMessage: string;
 }

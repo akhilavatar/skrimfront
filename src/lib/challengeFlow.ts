@@ -1,3 +1,5 @@
+import { recordGameChallengeResult } from './gameChallengesApi';
+
 /**
  * Maps the game ids used in AVAILABLE_GAMES / chat challenge messages
  * to the actual route slugs registered in App.tsx. These don't all match
@@ -20,6 +22,8 @@ export interface ChallengeContext {
   isChallenger: boolean;
   /** Present only for the three real, server-authoritative multiplayer games (tic_tac_toe/snakes_ladders/quiz_battle) — the real room id from POST /multiplayer/from-challenge/:challengeId, letting the game screen attach directly instead of going through matchmaking. Absent for every other game (solo score-verified, or no real backend at all). */
   roomId?: string;
+  /** The real challenge id, when the challenge went through the server — used to record the result there so both players see it. */
+  challengeId?: string;
 }
 
 /** Build the URL for a game screen, carrying challenge context as query params. */
@@ -35,6 +39,7 @@ export function buildChallengeGameUrl(gameId: string, ctx: ChallengeContext): st
     asChallenger: ctx.isChallenger ? '1' : '0',
   });
   if (ctx.roomId) params.set('roomId', ctx.roomId);
+  if (ctx.challengeId) params.set('challengeId', ctx.challengeId);
   return `${route}?${params.toString()}`;
 }
 
@@ -51,38 +56,29 @@ export function readChallengeContext(searchParams: URLSearchParams): ChallengeCo
     opponentName: searchParams.get('opponent') || 'Opponent',
     isChallenger: searchParams.get('asChallenger') === '1',
     roomId: searchParams.get('roomId') || undefined,
+    challengeId: searchParams.get('challengeId') || undefined,
   };
 }
 
 /**
  * Call this from a game screen's "game over" point when challenge context
- * is present. It stashes the result for the chat thread to pick up and
- * sends the player back. ChatThreadScreen listens for this via the
- * `skrimchat_challenge_results` localStorage key.
+ * is present. For a challenge that went through the server, it asks the
+ * server to record the result; the server works out the winner from its
+ * own records (the finished match, or the real submitted scores) and sends
+ * the same result card to both players. `myScore` and `resultKind` are
+ * kept for the call sites but no longer decide anything.
  *
- * `resultKind`, when present, comes from a real server-authoritative
- * winnerUserId (the three real multiplayer games — see
- * useMultiplayerRoom.ts) rather than a self-reported score comparison —
- * ChatThreadScreen.tsx's handleFinishGame prefers it over the
- * myScore/opponentScore comparison when set, so a real win/loss/draw is
- * never misreported by whatever placeholder scoreToBeat this game type
- * happens to carry.
+ * A score game's own score submission can still be on its way when this
+ * runs, so a "play a round first" answer is retried a few times.
  */
-export function reportChallengeResult(ctx: ChallengeContext, myScore: number, resultKind?: 'won' | 'lost' | 'draw') {
-  try {
-    const key = 'skrimchat_challenge_results';
-    const stored = localStorage.getItem(key);
-    const results = stored ? JSON.parse(stored) : {};
-    results[ctx.messageId] = {
-      chatId: ctx.chatId,
-      messageId: ctx.messageId,
-      myScore,
-      opponentScore: ctx.scoreToBeat,
-      isChallenger: ctx.isChallenger,
-      resultKind,
-      completedAt: Date.now(),
-    };
-    localStorage.setItem(key, JSON.stringify(results));
-    window.dispatchEvent(new CustomEvent('skrimchat_challenge_completed', { detail: results[ctx.messageId] }));
-  } catch (e) {}
+export function reportChallengeResult(ctx: ChallengeContext, _myScore?: number, _resultKind?: 'won' | 'lost' | 'draw') {
+  if (!ctx.challengeId) return;
+  const challengeId = ctx.challengeId;
+  void (async () => {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const r = await recordGameChallengeResult(challengeId);
+      if (r.ok === true || r.reason !== 'conflict') return;
+      await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
+    }
+  })();
 }

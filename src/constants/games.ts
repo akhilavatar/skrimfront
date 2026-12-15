@@ -9,7 +9,7 @@ export const AVAILABLE_GAMES = [
   { id: 'bluffquiz', label: 'Bluff Quiz', emoji: '🃏', tagline: 'One truth, three bluffs!', isMultiplayer: true },
   { id: 'uno', label: 'UNO', emoji: '🎴', tagline: 'Empty your hand first!', isMultiplayer: true },
   { id: 'bubbleshooter', label: 'Bubble Shooter', emoji: '🫧', tagline: 'Pop 3+ same-color bubbles!', isMultiplayer: false, defaultScore: 0 },
-  { id: 'bounceball', label: 'Bounce Ball', emoji: '🏀', tagline: 'Break all bricks! 10 levels', isMultiplayer: false, defaultScore: 0 },
+  { id: 'bounceball', label: 'Bounce Ball', emoji: '🏀', tagline: 'Break all the bricks!', isMultiplayer: false, defaultScore: 0 },
 ];
 
 export const CHALLENGE_MESSAGES: Record<string, string[]> = {
