@@ -950,12 +950,20 @@ export default function IdentityScreen() {
     // authStore.ts) instead of only flipping isAuthenticated, which
     // previously left the outgoing account's `user`/tokens sitting in the
     // store in memory until the next real sign-in overwrote them.
-    signOut();
-    setToastMessage('Logged out successfully');
-    setTimeout(() => {
-      setToastMessage('');
-      navigate('/login');
-    }, 1500);
+    // Fix round 4 (TRM-B01): the sign-out now also ends this login on the
+    // server. `stay` lets the toast show; the page then reloads to the
+    // sign-in screen so nothing from this account stays in memory.
+    void signOut({ stay: true }).finally(() => {
+      setToastMessage('Logged out successfully');
+      setTimeout(() => {
+        setToastMessage('');
+        try {
+          window.location.replace('/');
+        } catch {
+          navigate('/login');
+        }
+      }, 1500);
+    });
   };
 
   const handleDeletePost = async (post: any) => {

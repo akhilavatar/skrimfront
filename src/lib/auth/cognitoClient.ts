@@ -153,11 +153,36 @@ export async function signIn(username: string, password: string): Promise<Cognit
   });
 }
 
+/**
+ * Signs out of Cognito. With a callback, the library also revokes the
+ * refresh token at Cognito (fix round 4, TRM-B01), so a copy of it can't
+ * mint new tokens later. If that call fails or takes too long, the local
+ * sign-out still happens.
+ */
+const COGNITO_SIGN_OUT_TIMEOUT_MS = 5000;
+
 export async function signOut(): Promise<void> {
   const userPool = await getUserPool();
   const cognitoUser = userPool.getCurrentUser();
-  if (cognitoUser) {
-    cognitoUser.signOut();
+  if (!cognitoUser) return;
+  const revoked = await new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => resolve(false), COGNITO_SIGN_OUT_TIMEOUT_MS);
+    try {
+      // On success the library revokes the refresh token, then clears local data.
+      cognitoUser.signOut((err?: unknown) => {
+        clearTimeout(timer);
+        resolve(!err);
+      });
+    } catch {
+      clearTimeout(timer);
+      resolve(false);
+    }
+  });
+  if (!revoked) {
+    // Revoking failed or timed out: still clear this device's copy.
+    try {
+      cognitoUser.signOut();
+    } catch {}
   }
 }
 

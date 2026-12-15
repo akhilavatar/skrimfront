@@ -7,6 +7,8 @@ import {
   getCurrentSession,
   refreshSession as cognitoRefreshSession,
 } from '../lib/auth/cognitoClient';
+import { endServerSession } from '../lib/auth/serverSignOut';
+import { claimDeviceForAccount, releaseDeviceFromAccount } from '../lib/accountLocalData';
 
 export interface User {
   username: string;
@@ -53,10 +55,74 @@ interface AuthState {
   confirmSignUp: (username: string, code: string) => Promise<string>;
   signIn: (username: string, password: string) => Promise<void>;
   signInWithTokens: (tokens: { accessToken: string; idToken: string; refreshToken?: string }) => void;
-  signOut: () => Promise<void>;
+  /**
+   * Ends this login everywhere it counts: on the server (the token stops
+   * working, its live connection closes), at Cognito (the refresh token is
+   * revoked), and on this device (this account's local data is put away).
+   * Then the page reloads so nothing the account had in memory stays on
+   * screen; pass `{ stay: true }` to do that reload yourself.
+   */
+  signOut: (opts?: { stay?: boolean }) => Promise<void>;
   checkSession: () => Promise<void>;
   refreshSession: () => Promise<void>;
   setAuthenticated: (val: boolean) => void;
+}
+
+type AuthSet = (partial: Partial<AuthState>) => void;
+type AuthGet = () => AuthState;
+
+let signOutInFlight: Promise<void> | null = null;
+
+async function performSignOut(set: AuthSet, get: AuthGet, opts?: { stay?: boolean }): Promise<void> {
+  const { accessToken, user } = get();
+    set({ isLoading: true });
+    try {
+      let deviceId: string | null = null;
+      try {
+        // Dynamic import: deviceDirectory imports this store.
+        const { getMyDeviceId } = await import('../lib/e2e/deviceDirectory');
+        deviceId = await getMyDeviceId();
+      } catch {}
+      await endServerSession(accessToken, deviceId);
+    } catch (err) {
+      console.error('Error ending the server session:', err);
+    }
+    try {
+      await cognitoSignOut();
+    } catch (err) {
+      console.error('Error during Cognito signOut:', err);
+    } finally {
+      set({
+        user: null,
+        idToken: null,
+        accessToken: null,
+        refreshToken: null,
+        isAuthenticated: false,
+        isLoading: false,
+        error: null,
+      });
+      // `skrimchat_user`/`skrimchat_mock_user` are legacy, UN-namespaced
+      // "current user" fallback keys read by several screens. Left in
+      // place, they'd let the next account fall back to this one's
+      // identity, so every sign-out clears them.
+      try {
+        localStorage.removeItem('skrimchat_user');
+        localStorage.removeItem('skrimchat_mock_user');
+      } catch {}
+      // This account's drafts, notifications, game levels and other
+      // per-account keys are put away for its next sign-in, so the next
+      // person on this device starts clean.
+      try {
+        releaseDeviceFromAccount(user?.id ?? null);
+      } catch {}
+      if (!opts?.stay) {
+        try {
+          if (typeof window !== 'undefined' && (import.meta as any).env?.MODE !== 'test') {
+            window.location.replace('/');
+          }
+        } catch {}
+      }
+    }
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -110,6 +176,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         // uses for authorUserId, follows, chat senders, etc.
         id: payload['sub'] || payload['cognito:username'] || '',
       };
+      claimDeviceForAccount(user.id);
 
       set({
         user,
@@ -146,6 +213,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // uses for authorUserId, follows, chat senders, etc.
       id: payload['sub'] || payload['cognito:username'] || '',
     };
+    claimDeviceForAccount(user.id);
 
     set({
       user,
@@ -158,37 +226,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     });
   },
 
-  signOut: async () => {
-    set({ isLoading: true });
-    try {
-      await cognitoSignOut();
-    } catch (err) {
-      console.error('Error during Cognito signOut:', err);
-    } finally {
-      set({
-        user: null,
-        idToken: null,
-        accessToken: null,
-        refreshToken: null,
-        isAuthenticated: false,
-        isLoading: false,
-        error: null,
+  signOut: (opts) => {
+    // One sign-out at a time: the server closing this login's sockets, or a
+    // 401 from a request already in flight, can ask again mid-way.
+    if (!signOutInFlight) {
+      signOutInFlight = performSignOut(set, get, opts).finally(() => {
+        signOutInFlight = null;
       });
-      // `skrimchat_user`/`skrimchat_mock_user` are legacy, UN-namespaced
-      // "current user" fallback keys read by several screens (VibesScreen's
-      // reshare flow, PulseSheets.tsx, mockSocialGraph.ts,
-      // PersonalDetailsSettingsSheet.tsx, SparkRow.tsx) whenever this
-      // store's own `user` is unavailable. Left in place, they'd let a
-      // freshly-logged-in Account B's session silently fall back to
-      // Account A's identity until Account B happens to write its own
-      // copy — so every real sign-out clears them here, not just
-      // IdentityScreen's manual logout button (the only place that
-      // previously did this).
-      try {
-        localStorage.removeItem('skrimchat_user');
-        localStorage.removeItem('skrimchat_mock_user');
-      } catch {}
     }
+    return signOutInFlight;
   },
 
   checkSession: async () => {
@@ -206,6 +252,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           // uses for authorUserId, follows, chat senders, etc.
           id: payload['sub'] || payload['cognito:username'] || '',
         };
+        claimDeviceForAccount(user.id);
 
         set({
           user,
