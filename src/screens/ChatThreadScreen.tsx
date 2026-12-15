@@ -3219,6 +3219,15 @@ export default function ChatThreadScreen() {
     await startGroupCall(groupChatId, [], type, false, inviteeIds);
   };
 
+  // Answering a group call ring opens this chat; join its call here, inside
+  // the group's own call panel (not a 1:1 call screen).
+  useEffect(() => {
+    if (!chatId || !isGroupChat) return;
+    const type = useCallStore.getState().takePendingGroupJoin(chatId);
+    if (type && !useCallStore.getState().isActive) void startGroupCallWithRealInvitees(type);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatId, isGroupChat]);
+
   // Phase 4b: secret vault / per-chat lock gate. This only withholds
   // RENDERING of an already-locked chat's content — the WS connection,
   // decryption, etc. above all still run normally in the background; a

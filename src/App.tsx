@@ -113,6 +113,7 @@ import { VoiceRoom } from "./components/VoiceRoom";
 import { MinimizedRoomBar } from "./components/MinimizedRoomBar";
 import { WorldSignalBanner } from "./components/WorldSignalBanner";
 import { CallErrorBanner } from "./components/CallErrorBanner";
+import { IncomingGroupCallBanner } from "./components/IncomingGroupCallBanner";
 import { installSkrimToastListener } from "./lib/flashToast";
 
 // Screens load only when first opened (keeps the first download small on
@@ -242,6 +243,7 @@ function AppContent() {
     <div className="w-full h-full relative">
       <WorldSignalBanner />
       <CallErrorBanner />
+      <IncomingGroupCallBanner />
       <PulseToastManager />
       <StealthManager />
       <AudioCallScreen />
