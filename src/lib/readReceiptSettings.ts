@@ -26,6 +26,16 @@ function writeAll(map: Record<string, boolean>): void {
   window.dispatchEvent(new Event(READ_RECEIPT_OVERRIDES_CHANGED_EVENT));
 }
 
+/** Medium round 11 (SET-B06): every per-chat choice, for saving to the account. */
+export function getAllReadReceiptOverrides(): Record<string, boolean> {
+  return readAll();
+}
+
+/** Puts the account's saved per-chat choices on this phone (no change event, so it isn't sent back). */
+export function replaceAllReadReceiptOverrides(map: Record<string, boolean>): void {
+  try { localStorage.setItem(OVERRIDES_KEY, JSON.stringify(map)); } catch { /* storage unavailable */ }
+}
+
 /** null means "no override — use the global default". */
 export function getChatReadReceiptOverride(chatId?: string | null): boolean | null {
   if (!chatId) return null;

@@ -17,8 +17,10 @@ import {
   termsAgreementService,
   DynamicTermsContent,
   GeolocationData,
-  TERMS_COUNTRY_OPTIONS
+  TERMS_COUNTRY_OPTIONS,
+  TERMS_VERSION
 } from "../lib/services/TermsAgreementService";
+import { locallyAcceptedCurrentTerms, recordTermsAccepted, REQUIRE_TERMS_EVENT, TERMS_LOCAL_KEY } from "../lib/termsConsent";
 
 /** If the Terms still haven't loaded by now, show the error with a Retry (TRM-B02). */
 const TERMS_LOAD_TIMEOUT_MS = 10000;
@@ -55,6 +57,8 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
   const [geoData, setGeoData] = useState<GeolocationData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // Agreement Checklist States
   const [agreedAge, setAgreedAge] = useState(false);
@@ -105,7 +109,9 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
 
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const alreadyAccepted = localStorage.getItem("skrimchat_accepted_terms_v1");
+      // TRM-B07: only an acceptance of the CURRENT version counts here; the
+      // account's own record on the server is checked after sign-in.
+      const alreadyAccepted = locallyAcceptedCurrentTerms();
       if (!alreadyAccepted || forceShow) {
         setIsOpen(true);
       }
@@ -126,20 +132,41 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
         setIsOpen(true);
       };
 
+      // The signed-in account hasn't accepted this version yet: ask again.
+      const handleRequire = () => {
+        setAgreedAge(false);
+        setAgreedCopyright(false);
+        setAgreedGlobalTerms(false);
+        setCanClose(false);
+        setIsOpen(true);
+      };
+
       window.addEventListener("skrimchat_show_legal", handleShowLegal);
+      window.addEventListener(REQUIRE_TERMS_EVENT, handleRequire);
       return () => {
         window.removeEventListener("skrimchat_show_legal", handleShowLegal);
+        window.removeEventListener(REQUIRE_TERMS_EVENT, handleRequire);
       };
     }
   }, [forceShow]);
 
-  const handleAccept = () => {
-    if (agreedAge && agreedCopyright && agreedGlobalTerms && geoData && terms) {
+  const handleAccept = async () => {
+    if (agreedAge && agreedCopyright && agreedGlobalTerms && geoData && terms && !saving) {
+      setSaving(true);
+      setSaveError(null);
+      try {
+        await recordTermsAccepted();
+      } catch {
+        setSaving(false);
+        setSaveError("Your acceptance couldn't be saved to your account. Check your connection and try again.");
+        return;
+      }
+      setSaving(false);
       if (typeof window !== "undefined") {
         const agreementPayload = {
           accepted: true,
           timestamp: Date.now(),
-          version: "1.1.0_global_dynamic",
+          version: TERMS_VERSION,
           jurisdiction: terms.jurisdictionCode,
           regulation: terms.primaryRegulation,
           countryCode: countryCode || geoData.countryCode,
@@ -147,7 +174,7 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
           stamp: terms.dynamicStamp,
           platform: navigator.userAgent
         };
-        localStorage.setItem("skrimchat_accepted_terms_v1", JSON.stringify(agreementPayload));
+        localStorage.setItem(TERMS_LOCAL_KEY, JSON.stringify(agreementPayload));
         setCanClose(true);
         // Dispatch event so other screens can update if needed
         window.dispatchEvent(new Event("skrimchat_terms_accepted"));
@@ -515,7 +542,7 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
                           </h4>
                           <p>
                             <strong>General Data Protection Regulation (GDPR):</strong> For EU/EEA and UK residents, we act as both data controller
-                            and data processor for account registrations. Our legal basis for processing is the performance of a contract (facilitating your e-reader sandbox).
+                            and data processor for account registrations. Our legal basis for processing is the performance of a contract (providing the app to you).
                             You hold the right to restriction, right to be forgotten (erasure), and right to data portability.
                           </p>
                           <p>
@@ -600,7 +627,7 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
                           </h4>
                           <p>
                             <strong>Canada (PIPEDA):</strong> We adhere strictly to the Personal Information Protection and Electronic Documents Act.
-                            Consent is explicitly documented, and security measures (such as transport layer SSL/TLS encryption and sandboxing) are upheld.
+                            Consent is explicitly documented, and your data is protected in transit with TLS encryption.
                           </p>
                           <p>
                             <strong>Australia (APPs):</strong> In alignment with the Australian Privacy Principles (Privacy Act 1988),
@@ -636,7 +663,7 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
                       className="mt-0.5 rounded border-white/20 bg-black text-neon-purple focus:ring-neon-purple focus:ring-offset-black cursor-pointer"
                     />
                     <span className="leading-normal">
-                      I represent that any publication or content I upload to my workspace sandbox <span className="text-white font-bold">does not infringe upon copyright regulations</span> and complies with DMCA/Fair Use standards.
+                      I confirm that anything I post or upload to SkrimChat <span className="text-white font-bold">does not infringe upon copyright regulations</span> and complies with DMCA/Fair Use standards.
                     </span>
                   </label>
 
@@ -656,11 +683,12 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
                 <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
                   <div className="text-[10px] text-gray-500 font-mono text-center sm:text-left leading-normal flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5 shrink-0 text-green-500" />
-                    <span>Agreement is verified and locally stamped: <span className="text-gray-400 font-bold">{terms.dynamicStamp}</span></span>
+                    <span>Terms {terms.dynamicStamp.toLowerCase()} · effective {terms.effectiveDate}. When you accept, the version and time are saved to your account.</span>
                   </div>
 
+                  {saveError && <p role="alert" className="text-[11px] text-red-300">{saveError}</p>}
                   <button
-                    disabled={!(agreedAge && agreedCopyright && agreedGlobalTerms)}
+                    disabled={!(agreedAge && agreedCopyright && agreedGlobalTerms) || saving}
                     onClick={handleAccept}
                     className={`w-full sm:w-auto sm:ml-auto px-6 py-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 select-none shadow-lg shrink-0 ${
                       agreedAge && agreedCopyright && agreedGlobalTerms
@@ -669,7 +697,7 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
                     }`}
                   >
                     <CheckCircle className="w-4 h-4" />
-                    <span>Accept & Continue</span>
+                    <span>{saving ? "Saving…" : "Accept & Continue"}</span>
                   </button>
                 </div>
               </div>

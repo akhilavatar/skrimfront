@@ -22,6 +22,8 @@ export interface DynamicTermsContent {
 
 /** The country the person picked for their Terms; kept on the device (TRM-B03). */
 export const TERMS_COUNTRY_KEY = "skrimchat_terms_country";
+/** Must match the server's CURRENT_TERMS_VERSION (accountSettingsService.ts). */
+export const TERMS_VERSION = "2026-12-15";
 
 /** Time zones that point clearly to one country. */
 const TIMEZONE_COUNTRY: Record<string, string> = {
@@ -242,62 +244,73 @@ class TermsAgreementService {
     const countryCode = this.getChosenCountry() || geo.countryCode;
     const countryName = this.getCountryNameFromCode(countryCode);
     const regulationInfo = this.getPrimaryRegulation(countryCode);
-    const currentDate = new Date().toLocaleDateString(undefined, {
+    // Medium round 11 (TRM-B12): a fixed version and effective date (not
+    // "today"), no made-up signature stamp, and plain words. The wording
+    // still needs a lawyer's review before launch.
+    const effectiveDate = new Date(`${TERMS_VERSION}T00:00:00`).toLocaleDateString(undefined, {
       year: "numeric",
       month: "long",
       day: "numeric"
     });
 
-    // Generate dynamic timestamp stamp for verification
-    const stamp = `SECURE_STAMP_ID: [${countryCode}-${Date.now().toString().slice(-6)}]`;
-
-    // Initialize terms
     const terms: DynamicTermsContent = {
       jurisdictionCode: regulationInfo.code,
       jurisdictionLabel: regulationInfo.label,
       primaryRegulation: regulationInfo.regulation,
-      effectiveDate: currentDate,
-      dynamicStamp: stamp,
-      introduction: `These terms are shown for people in ${countryName}, where the main privacy law is the ${regulationInfo.regulation}. If that isn't where you live, pick your country above. By using this service, you enter into a legally binding agreement in accordance with the laws of ${countryName}.`,
-      
+      effectiveDate,
+      dynamicStamp: `Version ${TERMS_VERSION}`,
+      introduction: `These terms are shown for people in ${countryName}, where the main privacy law is the ${regulationInfo.regulation}. If that isn't where you live, pick your country above. By using SkrimChat you agree to these terms.`,
+
       generalTerms: [
         {
-          title: "1. Definition of Services & Scope",
-          body: `The service is a dynamic social engagement and digital publishing container ("SkrimChat") allowing real-time workspace collaboration, messaging, and localized sandboxed book publication services. Services are hosted on secure, regionalized containers. You are granted a limited, personal, non-transferable, and revocable license to access the interface for compliant activities.`
+          title: "1. What SkrimChat is",
+          body: "SkrimChat is a social app for chatting, calls, posts (Pulse, Sparks, Vibes), Worlds, Orbit and Love, the Vyapora marketplace, books and games. You get a personal, non-transferable licence to use it, which we can end if these terms are broken."
         },
         {
-          title: "2. Absolute User Eligibility",
-          body: `You represent that your registration details are accurate. By checking the age confirmation toggle, you confirm that you are at least 18 years old. SkrimChat is for adults only; accounts of anyone under 18 are not allowed and will be removed.`
+          title: "2. Who can use it",
+          body: "You must be at least 18 years old. SkrimChat is for adults only; accounts of anyone under 18 are not allowed and will be removed. The details you give when you sign up must be true."
         },
         {
-          title: "3. Responsible Sandbox Utilization",
-          body: "All communications, text blocks, or documents uploaded into your isolated database sandbox must remain compliant with localized hate speech, public safety, and national harmony statutes. You are strictly forbidden from executing packet injection, data harvesting, or visual scraper bots against the iframe container."
+          title: "3. How you use it",
+          body: "Don't post or send anything illegal, hateful, threatening or sexual involving minors, and don't harass, scam or impersonate anyone. Don't scrape the app, attack it or try to get into other people's accounts. You can report people and content, and we may remove content or accounts that break these rules."
         },
         {
-          title: "4. Disclaimers of Liability",
-          body: "To the maximum extent permitted by sovereign law, the platform is provided on an 'as-is' and 'as-available' baseline. Under no circumstances shall the publishers, platform administrators, or operators be held liable for storage corruption, IndexedDB database flushes, localized cookie expiry, or browser-side cache wipes."
+          title: "4. Orbit, Love and meeting people",
+          body: "Orbit and Love use your approximate location only while you have them turned on. Take care when meeting anyone you met in the app, meet in public, and report anyone who makes you feel unsafe."
+        },
+        {
+          title: "5. Coins, payments and the marketplace",
+          body: "Coins and paid features are bought through our payment provider. Coins have no cash value except as these terms or the law say. Sellers on Vyapora are responsible for what they sell; check details before you pay."
+        },
+        {
+          title: "6. Our responsibility",
+          body: "We work to keep SkrimChat running and safe, but it is provided as it is. As far as the law allows, we are not responsible for losses caused by things outside our control or by other users."
         }
       ],
 
       copyrightPolicy: [
         {
-          title: "1. Protected Material & Upload Integrity",
-          body: "When using the e-reading system or importing digital files (e.g., EPUB, PDF, txt), you explicitly guarantee that you own the digital reproduction rights or that your access falls cleanly under non-commercial private study, classroom educational instruction, or statutory 'Fair Use / Fair Dealing' standards."
+          title: "1. Your content",
+          body: "You keep the rights to what you post. You give us permission to store and show it to the people you share it with. Only upload books, music, photos and other material you have the right to share."
         },
         {
-          title: "2. WIPO & DMCA Takedown Procedures",
-          body: `In accordance with the Digital Millennium Copyright Act (US) and the WIPO Copyright Treaty, we operate a zero-tolerance copyright infringement scheme. If you represent a global copyright holder and believe any material within our workspace infringes your legal rights, you can report it to our designated agent. Upon receiving an authenticated complaint, files will be locked or purged from the database index instantly.`
+          title: "2. Copyright complaints",
+          body: "If you believe something on SkrimChat breaks your copyright, report it in the app. We review complaints and may remove the material."
         }
       ],
 
       privacyPolicy: [
         {
-          title: "1. Data Storage Locality & Minimization",
-          body: `All state data, interactive chat logs, reading margins, and active bookmarks are saved locally on your device via secure client-side storage (IndexedDB, localStorage). Account profile credentials and metadata are securely managed in regional server instances. No tracking cookies or advertising pixels are used to target you.`
+          title: "1. What we keep",
+          body: "We keep your account details, profile, posts, and the settings you choose on our servers. Chat messages are end-to-end encrypted between devices; we keep the encrypted copies only until they are delivered or as your retention settings say. Some things, like drafts and app preferences, are also saved on your device."
         },
         {
-          title: "2. Consent Revocation & Data Purging",
-          body: "You maintain absolute ownership of your data rights. You may revoke consent at any time. Clicking the account deletion buttons or deleting custom books physically triggers immediate, cryptographically complete erasure of all records from local and remote nodes."
+          title: "2. How long and how to remove it",
+          body: "You choose how long messages and other data are kept in Settings > Data retention. You can download your data and delete your account in Settings. When you delete your account we remove your data from our servers, except what the law requires us to keep for a while."
+        },
+        {
+          title: "3. Consent",
+          body: "We record which version of these terms you accepted and when. You can withdraw consent by deleting your account."
         }
       ],
 
@@ -355,7 +368,7 @@ class TermsAgreementService {
         return {
           code: "GLOBAL_UN_WIPO",
           title: "International General Addendum (UN Guidelines & WIPO)",
-          body: `By using SkrimChat from ${countryName}, you enter into a globally-compliant agreement aligned with the WIPO Copyright Treaty and United Nations Guidelines for Consumer Protection. Intellectual property laws are respected, and your privacy is preserved using localized data sandboxes without tracking cookies.`
+          body: `By using SkrimChat from ${countryName}, you enter into a globally-compliant agreement aligned with the WIPO Copyright Treaty and United Nations Guidelines for Consumer Protection. Intellectual property laws are respected, and your data is handled as described in the privacy section above.`
         };
     }
   }

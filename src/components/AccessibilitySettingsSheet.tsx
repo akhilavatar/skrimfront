@@ -2,6 +2,7 @@ import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Type, Zap, Eye, Check } from 'lucide-react';
 import { useSettingsStore, FontScale } from '../store/settingsStore';
+import { Switch } from './ui/Switch';
 
 interface Props {
   isOpen: boolean;
@@ -58,7 +59,7 @@ export function AccessibilitySettingsSheet({ isOpen, onClose, onBack }: Props) {
                 <Eye className="w-5 h-5 text-neon-blue" /> Accessibility
               </h2>
               {!onBack && (
-                <button onClick={onClose} className="ml-auto p-2 hover:bg-white/10 rounded-full transition-colors text-white/70">
+                <button onClick={onClose} aria-label="Close" className="ml-auto p-2 hover:bg-white/10 rounded-full transition-colors text-white/70">
                   <X className="w-5 h-5" />
                 </button>
               )}
@@ -76,6 +77,9 @@ export function AccessibilitySettingsSheet({ isOpen, onClose, onBack }: Props) {
                   {FONT_SCALES.map((fs) => (
                     <button
                       key={fs.id}
+                      type="button"
+                      aria-pressed={fontScale === fs.id}
+                      aria-label={`Text size ${fs.label}`}
                       onClick={() => setFontScale(fs.id)}
                       className={`flex flex-col items-center gap-2 p-3 rounded-2xl border transition-all ${
                         fontScale === fs.id
@@ -109,18 +113,7 @@ export function AccessibilitySettingsSheet({ isOpen, onClose, onBack }: Props) {
                     <p className="text-xs text-gray-400">Disable animations & transitions</p>
                   </div>
                 </div>
-                <button
-                  onClick={() => setReduceMotion(!reduceMotion)}
-                  className={`w-12 h-6 rounded-full transition-colors relative shrink-0 ${
-                    reduceMotion ? 'bg-[#FF9933]' : 'bg-white/20'
-                  }`}
-                >
-                  <motion.div
-                    animate={{ x: reduceMotion ? 24 : 2 }}
-                    transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-                    className="absolute top-1 w-4 h-4 bg-white rounded-full shadow"
-                  />
-                </button>
+                <Switch checked={reduceMotion} onChange={setReduceMotion} label="Reduce motion" onClassName="bg-[#FF9933]" />
               </div>
 
               {/* High Contrast */}
@@ -134,18 +127,7 @@ export function AccessibilitySettingsSheet({ isOpen, onClose, onBack }: Props) {
                     <p className="text-xs text-gray-400">Boost text & UI element contrast</p>
                   </div>
                 </div>
-                <button
-                  onClick={() => setHighContrast(!highContrast)}
-                  className={`w-12 h-6 rounded-full transition-colors relative shrink-0 ${
-                    highContrast ? 'bg-neon-blue' : 'bg-white/20'
-                  }`}
-                >
-                  <motion.div
-                    animate={{ x: highContrast ? 24 : 2 }}
-                    transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-                    className="absolute top-1 w-4 h-4 bg-white rounded-full shadow"
-                  />
-                </button>
+                <Switch checked={highContrast} onChange={setHighContrast} label="High contrast" onClassName="bg-neon-blue" />
               </div>
 
               {/* Theme note */}

@@ -413,6 +413,48 @@ html.reduce-motion *::after {
   transition-duration: 0.001ms !important;
 }
 
+/* Medium round 11 (SET-B15): text sized in fixed px follows the Text Size
+   setting too. */
+html .text-\[7px\] { font-size: calc(7px * var(--font-scale)); }
+html .text-\[8px\] { font-size: calc(8px * var(--font-scale)); }
+html .text-\[9px\] { font-size: calc(9px * var(--font-scale)); }
+html .text-\[10px\] { font-size: calc(10px * var(--font-scale)); }
+html .text-\[11px\] { font-size: calc(11px * var(--font-scale)); }
+html .text-\[12px\] { font-size: calc(12px * var(--font-scale)); }
+html .text-\[13px\] { font-size: calc(13px * var(--font-scale)); }
+html .text-\[14px\] { font-size: calc(14px * var(--font-scale)); }
+html .text-\[15px\] { font-size: calc(15px * var(--font-scale)); }
+html .text-\[16px\] { font-size: calc(16px * var(--font-scale)); }
+html .text-\[17px\] { font-size: calc(17px * var(--font-scale)); }
+html .text-\[18px\] { font-size: calc(18px * var(--font-scale)); }
+html .text-\[19px\] { font-size: calc(19px * var(--font-scale)); }
+html .text-\[20px\] { font-size: calc(20px * var(--font-scale)); }
+html .text-\[22px\] { font-size: calc(22px * var(--font-scale)); }
+html .text-\[24px\] { font-size: calc(24px * var(--font-scale)); }
+html .text-\[26px\] { font-size: calc(26px * var(--font-scale)); }
+html .text-\[28px\] { font-size: calc(28px * var(--font-scale)); }
+html .text-\[30px\] { font-size: calc(30px * var(--font-scale)); }
+html .text-\[32px\] { font-size: calc(32px * var(--font-scale)); }
+
+/* SET-B14: also follow the phone's own reduce-motion choice. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* SET-B29: every row in an open sheet shows where keyboard focus is. */
+[role="dialog"] button:focus-visible,
+[role="dialog"] a:focus-visible,
+[role="dialog"] input:focus-visible,
+[role="dialog"] [tabindex]:focus-visible {
+  outline: 2px solid #a855f7;
+  outline-offset: 2px;
+}
+
 /* ── Accessibility: High Contrast ── */
 html.high-contrast {
   --tw-text-opacity: 1;

@@ -4,6 +4,7 @@ import { decorationsFromSpark } from '../lib/sparkDecorations';
 import { COLORS } from '../constants/colors';
 import { WelcomeCard } from '../components/WelcomeCard';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
+import { useSettingsStore } from '../store/settingsStore';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AvatarWithRing } from '../components/ui';
 import { saveRecord, getAllRecords, deleteRecord, compressImage } from '../lib/services/mediaStorage';
@@ -4698,9 +4699,14 @@ export default function PulseScreen() {
             if (gone.size > 0) filteredCustomPosts = filteredCustomPosts.filter((p: any) => !gone.has(p.id));
           }
           // Trending keeps the server's "Rising" order and shows only posts it ranked.
-          const combined = tab === 'trending' ? filteredSynced
-            : page === 0 ? [...filteredCustomPosts, ...filteredReposts, ...filteredSynced] : filteredSynced;
-          if (tab !== 'trending') combined.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          // SET-B02: with Regional Boost on, For You keeps the server's order
+          // (same-city posts first); only this phone's own items are sorted.
+          const keepServerOrder = tab === 'foryou' && useSettingsStore.getState().regionalBoostEnabled;
+          const localFirst = page === 0 ? [...filteredCustomPosts, ...filteredReposts] : [];
+          let combined: any[];
+          if (tab === 'trending') combined = filteredSynced;
+          else if (keepServerOrder) combined = [...localFirst.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)), ...filteredSynced];
+          else combined = [...localFirst, ...filteredSynced].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
           const focused = focusedPostRef.current;
           setPosts(focused ? [focused, ...combined.filter((p: any) => p.id !== focused.id)] : combined);
           setLoading(false);
@@ -4882,10 +4888,12 @@ export default function PulseScreen() {
 
     // The Following tab shows only people you follow, not your own posts
     // saved on this phone (PUL-B24).
+    const byTime = (a: any, b: any) => (b.createdAt || 0) - (a.createdAt || 0);
+    const keepServerOrder = activeTab === 'foryou' && useSettingsStore.getState().regionalBoostEnabled;
     const combined = activeTab === 'trending' ? freshSynced
-      : activeTab === 'following' ? [...filteredReposts, ...freshSynced]
-      : [...pending, ...filteredCustomPosts, ...filteredReposts, ...freshSynced];
-    if (activeTab !== 'trending') combined.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      : activeTab === 'following' ? [...filteredReposts, ...freshSynced].sort(byTime)
+      : keepServerOrder ? [...[...pending, ...filteredCustomPosts, ...filteredReposts].sort(byTime), ...freshSynced]
+      : [...pending, ...filteredCustomPosts, ...filteredReposts, ...freshSynced].sort(byTime);
 
     setPosts(combined);
     setNewPostsCount(0);

@@ -10,6 +10,8 @@ import {
   markRetentionOnboarded,
   runRetentionSweep,
 } from '../lib/dataRetention';
+import { fetchAccountSettings, patchAccountSettings } from '../lib/accountSettingsApi';
+import { useAuthStore } from './authStore';
 import {
   getDataRetentionSettings,
   updateDataRetentionSetting,
@@ -34,14 +36,16 @@ const CONTENT_TYPE_TO_CATEGORY: Record<DataRetentionContentType, RetentionCatego
   Object.entries(CATEGORY_TO_CONTENT_TYPE).map(([category, contentType]) => [contentType, category]),
 ) as Record<DataRetentionContentType, RetentionCategory>;
 
+/** Saves every category at once (in parallel). Throws if any save failed. */
 async function persistAllCategories(settings: RetentionSettings): Promise<void> {
-  await Promise.all(
+  const results = await Promise.allSettled(
     (Object.keys(settings) as RetentionCategory[]).map((category) =>
-      updateDataRetentionSetting(CATEGORY_TO_CONTENT_TYPE[category], settings[category]).catch((err) =>
-        console.warn(`Failed to save data retention setting for "${category}" to the real backend`, err),
-      ),
+      updateDataRetentionSetting(CATEGORY_TO_CONTENT_TYPE[category], settings[category]),
     ),
   );
+  if (results.some((r) => r.status === 'rejected')) {
+    throw new Error("Some of your choices couldn't be saved. Check your connection and try again.");
+  }
 }
 
 interface RetentionState {
@@ -50,6 +54,14 @@ interface RetentionState {
   isSweeping: boolean;
   isHydrating: boolean;
   lastSweptAt: number | null;
+  /**
+   * Medium round 11 (TRM-B09): whether this ACCOUNT has finished the
+   * first-time setup is known only after asking the server. Until then the
+   * app shows a short loading screen instead of the setup or the app.
+   */
+  onboardingKnown: boolean;
+  /** Asks the server whether this account did the setup, and loads its saved values. */
+  resolveOnboarding: (userId: string) => Promise<void>;
   /** Fetches the caller's real, server-persisted settings and merges them in — call when the settings screen opens so it never shows a stale local default. */
   hydrate: () => Promise<void>;
   setCategoryDuration: (category: RetentionCategory, duration: RetentionDurationDays) => Promise<void>;
@@ -60,10 +72,32 @@ interface RetentionState {
 
 export const useRetentionStore = create<RetentionState>((set, get) => ({
   settings: loadRetentionSettings(),
-  onboarded: isRetentionOnboarded(),
+  onboarded: false,
+  onboardingKnown: false,
   isSweeping: false,
   isHydrating: false,
   lastSweptAt: null,
+
+  resolveOnboarding: async (userId) => {
+    try {
+      const [account, rows] = await Promise.all([fetchAccountSettings(), getDataRetentionSettings()]);
+      const next = { ...DEFAULT_RETENTION_SETTINGS };
+      for (const row of rows) {
+        const category = CONTENT_TYPE_TO_CATEGORY[row.contentType];
+        if (category) next[category] = row.retentionDays as RetentionDurationDays;
+      }
+      // Done if the account says so, or if it already saved a choice
+      // before this was tracked on the server.
+      const done = account.prefs.retentionSetupDone === true || rows.some((row) => !row.isDefault);
+      saveRetentionSettings(next);
+      if (done) markRetentionOnboarded(userId);
+      set({ settings: next, onboarded: done, onboardingKnown: true });
+    } catch (err) {
+      // Offline: fall back to what this phone remembers for this account.
+      console.warn('Could not check data retention setup with the server', err);
+      set({ onboarded: isRetentionOnboarded(userId), onboardingKnown: true });
+    }
+  },
 
   hydrate: async () => {
     set({ isHydrating: true });
@@ -84,7 +118,8 @@ export const useRetentionStore = create<RetentionState>((set, get) => ({
   },
 
   setCategoryDuration: async (category, duration) => {
-    const next = { ...get().settings, [category]: duration };
+    const previous = get().settings;
+    const next = { ...previous, [category]: duration };
     saveRetentionSettings(next);
     set({ settings: next });
     // Changing a value only affects *future* expiry checks — no retroactive
@@ -92,7 +127,11 @@ export const useRetentionStore = create<RetentionState>((set, get) => ({
     try {
       await updateDataRetentionSetting(CATEGORY_TO_CONTENT_TYPE[category], duration);
     } catch (err) {
-      console.warn(`Failed to save data retention setting for "${category}" to the real backend`, err);
+      // Medium round 11 (SET-B11): no pretend success. Put the old value
+      // back and let the screen say it wasn't saved.
+      saveRetentionSettings(previous);
+      set({ settings: previous });
+      throw new Error("That change wasn't saved. Check your connection and try again.");
     }
   },
 
@@ -103,10 +142,14 @@ export const useRetentionStore = create<RetentionState>((set, get) => ({
   },
 
   completeOnboarding: async (settings) => {
-    saveRetentionSettings(settings);
-    markRetentionOnboarded();
-    set({ settings, onboarded: true });
+    // Saved first; the app moves on only once the server has the choices
+    // (TRM-B09), so a failed save can be tried again.
     await persistAllCategories(settings);
+    await patchAccountSettings({ prefs: { retentionSetupDone: true } });
+    saveRetentionSettings(settings);
+    const userId = useAuthStore.getState().user?.id;
+    if (userId) markRetentionOnboarded(userId);
+    set({ settings, onboarded: true });
   },
 
   sweep: async () => {

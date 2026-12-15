@@ -131,17 +131,27 @@ export function saveRetentionSettings(settings: RetentionSettings) {
   writeJSON(RETENTION_SETTINGS_KEY, settings);
 }
 
-export function isRetentionOnboarded(): boolean {
+/**
+ * Medium round 11 (TRM-B09): the offline copy of "this account did the
+ * setup" is kept per account (a list of account ids), so the next account
+ * on this phone still gets the setup. The server's answer comes first.
+ */
+export function isRetentionOnboarded(userId: string): boolean {
   try {
-    return localStorage.getItem(RETENTION_ONBOARDED_KEY) === '1';
+    const ids = JSON.parse(localStorage.getItem(RETENTION_ONBOARDED_KEY) || '[]');
+    return Array.isArray(ids) && ids.includes(userId);
   } catch {
     return false;
   }
 }
 
-export function markRetentionOnboarded() {
+export function markRetentionOnboarded(userId: string) {
   try {
-    localStorage.setItem(RETENTION_ONBOARDED_KEY, '1');
+    let ids: unknown = [];
+    try { ids = JSON.parse(localStorage.getItem(RETENTION_ONBOARDED_KEY) || '[]'); } catch { ids = []; }
+    const list = Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : [];
+    if (!list.includes(userId)) list.push(userId);
+    localStorage.setItem(RETENTION_ONBOARDED_KEY, JSON.stringify(list.slice(-20)));
   } catch {}
 }
 

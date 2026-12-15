@@ -41,8 +41,6 @@ const DEVICE_KEYS = new Set([
   "skrimchat_accepted_terms_v1",
   "skrimchat_terms_accepted",
   "skrimchat_terms_country",
-  "skrimchat_accessibility",
-  "skrimchat_data_mode",
   "skrimchat_locked_chat_ids",
 ]);
 
@@ -71,7 +69,8 @@ export function isAccountKey(key: string): boolean {
   if (CHAT_PREFIXES.some((p) => key.startsWith(p))) return false;
   // Medium round 6 (ORB-B06): Orbit's settings and blocked list belong to
   // the account too, so the next person on this phone doesn't inherit them.
-  return key.startsWith("skrimchat_") || key.startsWith("orbit_") || GAME_KEY_RE.test(key);
+  // Medium round 11 (SET-B06): chat themes belong to the account too.
+  return key.startsWith("skrimchat_") || key.startsWith("orbit_") || key.startsWith("chat_theme_") || GAME_KEY_RE.test(key);
 }
 
 function storage(): Storage | null {

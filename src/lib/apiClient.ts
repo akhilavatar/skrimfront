@@ -65,17 +65,20 @@ async function request<T>(
           if (retryResponse.status !== 401) {
             throw new Error(`HTTP error ${retryResponse.status}: ${retryResponse.statusText}`);
           }
+          throw new Error('This service did not accept your sign-in. Please try again later.');
         } catch (refreshError) {
-          console.error('Failed to refresh Cognito session on 401:', refreshError);
-          if (refreshError instanceof Error && refreshError.message.startsWith('HTTP error')) {
+          if (refreshError instanceof Error && (refreshError.message.startsWith('HTTP error') || refreshError.message.startsWith('This service'))) {
             throw refreshError;
           }
+          // Only a failed refresh of the sign-in itself means the session
+          // is over.
+          console.error('Failed to refresh Cognito session on 401:', refreshError);
+          useAuthStore.getState().signOut();
         }
       }
-
-      // Refresh failed, was unavailable, or the refreshed token was still
-      // rejected: the session is genuinely invalid, so sign out.
-      useAuthStore.getState().signOut();
+      // Medium round 11 (TRM-B14): a 401 from this one service (which isn't
+      // the main server) no longer signs you out of a healthy session; the
+      // request just fails.
     }
     
     let errorMessage = `HTTP error ${response.status}: ${response.statusText}`;

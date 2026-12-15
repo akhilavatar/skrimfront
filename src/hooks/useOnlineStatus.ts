@@ -41,6 +41,22 @@ async function pushVisibility(visible: boolean): Promise<void> {
   try { await fetch(`${base()}/presence/settings`, { method: 'PUT', headers: authHeaders(), body: JSON.stringify({ showActivityStatus: visible }) }); } catch { /* ignore */ }
 }
 
+/**
+ * Medium round 11 (SET-B13): the server's value is the truth. A new phone
+ * or browser reads it instead of sending its own default ("visible"), which
+ * used to show a hidden person as online again.
+ */
+async function pullVisibility(): Promise<boolean | null> {
+  if (!signedIn() || !base()) return null;
+  try {
+    const res = await fetch(`${base()}/presence/settings`, { headers: authHeaders() });
+    const data = await res.json().catch(() => ({}));
+    return res.ok && data?.success && typeof data.showActivityStatus === 'boolean' ? data.showActivityStatus : null;
+  } catch {
+    return null;
+  }
+}
+
 let tracking = false;
 export function initOnlineTracking() {
   if (typeof window === 'undefined' || tracking) return;
@@ -59,9 +75,17 @@ export function initOnlineTracking() {
   });
   window.addEventListener('pagehide', () => { void heartbeat(false); });
 
-  // Keep the server in step with your "Show activity status" setting.
+  // Keep the server in step with your "Show activity status" setting:
+  // read it when you sign in, send it only when you change it here.
   let lastVisible = useSettingsStore.getState().onlineStatusVisible;
-  void pushVisibility(lastVisible);
+  const adoptServerValue = async () => {
+    const v = await pullVisibility();
+    if (v === null) return;
+    lastVisible = v;
+    if (useSettingsStore.getState().onlineStatusVisible !== v) useSettingsStore.getState().setOnlineStatusVisible(v);
+    if (!v) void heartbeat(false);
+  };
+  void adoptServerValue();
   useSettingsStore.subscribe((state: any) => {
     if (state.onlineStatusVisible === lastVisible) return;
     lastVisible = state.onlineStatusVisible;
@@ -69,7 +93,15 @@ export function initOnlineTracking() {
     if (!lastVisible) void heartbeat(false); else { lastBeat = 0; beatIfActive(); }
   });
   // Sign-in after start-up: check in once the token arrives.
-  useAuthStore.subscribe((state: any) => { if (state.accessToken) { lastBeat = 0; beatIfActive(); void pushVisibility(useSettingsStore.getState().onlineStatusVisible); } });
+  let lastToken: string | null = useAuthStore.getState().accessToken;
+  useAuthStore.subscribe((state: any) => {
+    if (!state.accessToken || state.accessToken === lastToken) return;
+    const firstToken = !lastToken;
+    lastToken = state.accessToken;
+    lastBeat = 0;
+    beatIfActive();
+    if (firstToken) void adoptServerValue();
+  });
   beatIfActive();
 }
 

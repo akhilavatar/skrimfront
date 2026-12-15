@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { passwordProblem, PASSWORD_HINT } from "../lib/passwordPolicy";
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuthStore } from '../store/authStore';
 import { NeonButton } from '../components/ui';
@@ -190,8 +191,11 @@ function CognitoAuthScreen() {
       setError("Enter a backup code.");
       return;
     }
-    if (recoveryNewPassword.length < 8) {
-      setError("New password must be at least 8 characters.");
+    // TRM-B10: the full password rules first, so a weak password doesn't
+    // use up the backup code.
+    const recoveryPwProblem = passwordProblem(recoveryNewPassword);
+    if (recoveryPwProblem) {
+      setError(recoveryPwProblem);
       return;
     }
     if (recoveryNewPassword !== recoveryConfirmPassword) {
@@ -219,6 +223,8 @@ function CognitoAuthScreen() {
         setError("Your password was reset, but automatic sign-in failed. Please sign in with your new password below.");
         setStep('login');
         setPassword('');
+      } else if (err?.codeConsumed === false && /password/i.test(String(err?.message || ''))) {
+        setError(`${err.message} Your backup code was not used, so you can try again with it.`);
       } else {
         setError(err?.message || "Backup code recovery failed");
       }
@@ -236,6 +242,8 @@ function CognitoAuthScreen() {
     if (!username || username.length < 3) { setError("Username must be at least 3 characters"); setLoading(false); return; }
     if (username.includes(' ')) { setError("Username cannot contain spaces"); setLoading(false); return; }
     if (!/^[a-zA-Z0-9_]+$/.test(username)) { setError("Only letters, numbers, and _ allowed"); setLoading(false); return; }
+    const signupPwProblem = passwordProblem(password);
+    if (signupPwProblem) { setError(signupPwProblem); setLoading(false); return; }
     if (password !== confirmPassword) { setError("Passwords do not match"); setLoading(false); return; }
 
     const dobCheck = validateDOB(dateOfBirth);
@@ -777,7 +785,8 @@ function CognitoAuthScreen() {
                 </div>
                 <div>
                   <label className="text-xs font-medium text-gray-400 ml-2">Password</label>
-                  <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
+                  <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" aria-describedby="signup-password-hint" autoComplete="new-password" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
+                  <p id="signup-password-hint" className="text-xs text-gray-500 mt-1 ml-2">{PASSWORD_HINT}</p>
                 </div>
                 <div className="relative">
                   <label className="text-xs font-medium text-gray-400 ml-2">Confirm Password</label>
@@ -1270,7 +1279,8 @@ function CognitoAuthScreen() {
                 </div>
                 <div>
                   <label className="text-xs font-medium text-gray-400 ml-2">New Password</label>
-                  <input type="password" value={recoveryNewPassword} onChange={e => setRecoveryNewPassword(e.target.value)} placeholder="••••••••" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
+                  <input type="password" value={recoveryNewPassword} onChange={e => setRecoveryNewPassword(e.target.value)} placeholder="••••••••" aria-describedby="recovery-password-hint" autoComplete="new-password" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
+                  <p id="recovery-password-hint" className="text-xs text-gray-500 mt-1 ml-2">{PASSWORD_HINT}</p>
                 </div>
                 <div>
                   <label className="text-xs font-medium text-gray-400 ml-2">Confirm New Password</label>

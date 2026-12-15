@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { X, Timer, Info } from 'lucide-react';
 import { useRetentionStore } from '../store/retentionStore';
@@ -10,6 +10,14 @@ interface Props {
 
 export const DataRetentionSettingsSheet = ({ onClose }: Props) => {
   const { settings, setCategoryDuration, hydrate, isHydrating } = useRetentionStore();
+  const [saveError, setSaveError] = useState<string | null>(null);
+  // Medium round 11 (SET-B11): say so when a change didn't reach the server.
+  const handleChange = (...args: Parameters<typeof setCategoryDuration>) => {
+    setSaveError(null);
+    setCategoryDuration(...args).catch((err: unknown) => {
+      setSaveError(err instanceof Error ? err.message : "That change wasn't saved. Please try again.");
+    });
+  };
 
   // Real, server-persisted settings take priority over whatever local
   // default is currently in state — without this, reopening this sheet
@@ -55,7 +63,10 @@ export const DataRetentionSettingsSheet = ({ onClose }: Props) => {
             </p>
           </div>
 
-          <RetentionSettingsPanel settings={settings} onChange={setCategoryDuration} />
+          {saveError && (
+            <p role="alert" className="text-red-300 text-xs bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">{saveError}</p>
+          )}
+          <RetentionSettingsPanel settings={settings} onChange={handleChange} />
         </div>
       </motion.div>
     </>

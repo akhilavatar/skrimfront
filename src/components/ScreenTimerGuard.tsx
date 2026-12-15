@@ -8,77 +8,130 @@ interface ScreenTimerGuardProps {
   onLogout: () => void;
 }
 
+/**
+ * Medium round 11 (SET-B05): the timer counts the time the app is actually
+ * open on screen (not clock time since some start), and starts again after
+ * a break of 30 minutes or more away from the app. "Snooze 30 min" really
+ * waits 30 more minutes; "Dismiss" waits another full limit.
+ */
+const USAGE_KEY = 'skrimchat_screen_timer_usage';
+const TICK_MS = 15_000;
+const BREAK_RESET_MS = 30 * 60_000;
+const SNOOZE_MS = 30 * 60_000;
+
+interface Usage { usedMs: number; lastActiveAt: number; nextAlertMs: number | null }
+
+function loadUsage(): Usage {
+  try {
+    const u = JSON.parse(localStorage.getItem(USAGE_KEY) || 'null');
+    if (u && typeof u.usedMs === 'number' && typeof u.lastActiveAt === 'number') {
+      if (Date.now() - u.lastActiveAt >= BREAK_RESET_MS) return { usedMs: 0, lastActiveAt: Date.now(), nextAlertMs: null };
+      return { usedMs: u.usedMs, lastActiveAt: u.lastActiveAt, nextAlertMs: typeof u.nextAlertMs === 'number' ? u.nextAlertMs : null };
+    }
+  } catch { /* start fresh */ }
+  return { usedMs: 0, lastActiveAt: Date.now(), nextAlertMs: null };
+}
+
+function saveUsage(u: Usage) {
+  try { localStorage.setItem(USAGE_KEY, JSON.stringify(u)); } catch { /* ignore */ }
+}
+
 export const ScreenTimerGuard = ({ onLogout }: ScreenTimerGuardProps) => {
-  const {
-    screenTimerMode,
-    screenTimerDuration,
-    screenTimerStartedAt,
-    resetScreenTimer,
-  } = useSettingsStore();
+  const { screenTimerMode, screenTimerDuration } = useSettingsStore();
 
   const [showReminder, setShowReminder] = useState(false);
   const [showSoftLock, setShowSoftLock] = useState(false);
   const [showHardLogout, setShowHardLogout] = useState(false);
-  const [timeUsed, setTimeUsed] = useState(0); // in minutes
   const [countdown, setCountdown] = useState(30); // countdown for hard logout
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const usageRef = useRef<Usage>(loadUsage());
+  const onLogoutRef = useRef(onLogout);
+  onLogoutRef.current = onLogout;
 
-  // Start timer on mount if not already started
+  const limitMs = screenTimerDuration * 60_000;
+
+  // Counts on-screen time and shows the right step when the limit is reached.
   useEffect(() => {
-    if (screenTimerMode !== 'off' && !screenTimerStartedAt) {
-      useSettingsStore.getState().startScreenTimer();
-    }
-  }, [screenTimerMode, screenTimerStartedAt]);
-
-  // Main timer checker — runs every 30 seconds
-  useEffect(() => {
-    if (screenTimerMode === 'off' || !screenTimerStartedAt) return;
-
-    const interval = setInterval(() => {
-      const elapsedMs = Date.now() - screenTimerStartedAt;
-      const elapsedMinutes = elapsedMs / 60000;
-      setTimeUsed(Math.floor(elapsedMinutes));
-
-      if (elapsedMinutes >= screenTimerDuration) {
-        if (screenTimerMode === 'reminder' && !showReminder) {
-          setShowReminder(true);
-        } else if (screenTimerMode === 'soft_lock' && !showSoftLock) {
-          setShowSoftLock(true);
-        } else if (screenTimerMode === 'hard_logout' && !showHardLogout) {
-          setShowHardLogout(true);
-          // Start 30s countdown
+    if (screenTimerMode === 'off') return;
+    let lastTick = Date.now();
+    const tick = () => {
+      const now = Date.now();
+      const u = usageRef.current;
+      if (now - u.lastActiveAt >= BREAK_RESET_MS) {
+        u.usedMs = 0;
+        u.nextAlertMs = null;
+      }
+      if (typeof document === 'undefined' || !document.hidden) {
+        // A tick can't count more than twice its length (a sleeping phone
+        // doesn't add hours of "use").
+        u.usedMs += Math.min(now - lastTick, TICK_MS * 2);
+        u.lastActiveAt = now;
+      }
+      lastTick = now;
+      saveUsage(u);
+      const due = u.nextAlertMs ?? limitMs;
+      if (u.usedMs < due) return;
+      if (screenTimerMode === 'reminder') setShowReminder(true);
+      else if (screenTimerMode === 'soft_lock') setShowSoftLock(true);
+      else if (screenTimerMode === 'hard_logout') setShowHardLogout((shown) => {
+        if (!shown && !countdownRef.current) {
           setCountdown(30);
           countdownRef.current = setInterval(() => {
             setCountdown((prev) => {
               if (prev <= 1) {
-                clearInterval(countdownRef.current!);
-                onLogout();
+                if (countdownRef.current) clearInterval(countdownRef.current);
+                countdownRef.current = null;
+                onLogoutRef.current();
                 return 0;
               }
               return prev - 1;
             });
           }, 1000);
         }
-      }
-    }, 30000); // check every 30 seconds
+        return true;
+      });
+    };
+    const onVisibility = () => { lastTick = Date.now(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    const interval = setInterval(tick, TICK_MS);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [screenTimerMode, limitMs]);
 
-    return () => clearInterval(interval);
-  }, [screenTimerMode, screenTimerStartedAt, screenTimerDuration, showReminder, showSoftLock, showHardLogout]);
+  // The logout countdown never outlives this screen.
+  useEffect(() => () => {
+    if (countdownRef.current) clearInterval(countdownRef.current);
+    countdownRef.current = null;
+  }, []);
+
+  const waitFor = (ms: number) => {
+    const u = usageRef.current;
+    u.nextAlertMs = u.usedMs + ms;
+    saveUsage(u);
+  };
 
   const handleSnooze = () => {
     setShowReminder(false);
-    resetScreenTimer(); // reset so it reminds again after another full duration
+    waitFor(SNOOZE_MS);
+  };
+
+  const handleDismiss = () => {
+    setShowReminder(false);
+    waitFor(limitMs);
   };
 
   const handleContinue = () => {
     setShowSoftLock(false);
-    resetScreenTimer();
+    waitFor(limitMs);
   };
 
   const handleCancelLogout = () => {
     if (countdownRef.current) clearInterval(countdownRef.current);
+    countdownRef.current = null;
     setShowHardLogout(false);
-    resetScreenTimer();
+    waitFor(limitMs);
   };
 
   const formatDuration = (mins: number) => {
@@ -117,14 +170,14 @@ export const ScreenTimerGuard = ({ onLogout }: ScreenTimerGuardProps) => {
                     Snooze 30 min
                   </button>
                   <button
-                    onClick={() => setShowReminder(false)}
+                    onClick={handleDismiss}
                     className="flex-1 py-2 rounded-xl bg-white/5 text-white/60 text-xs font-bold border border-white/10 hover:bg-white/10 transition"
                   >
                     Dismiss
                   </button>
                 </div>
               </div>
-              <button onClick={() => setShowReminder(false)} className="text-white/30 hover:text-white/60">
+              <button onClick={handleDismiss} aria-label="Dismiss reminder" className="text-white/30 hover:text-white/60">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -170,7 +223,7 @@ export const ScreenTimerGuard = ({ onLogout }: ScreenTimerGuardProps) => {
                 I'm back, Continue →
               </button>
               <div className="flex items-center gap-2 justify-center text-white/20 text-xs">
-                <Coffee className="w-3 h-3" /> Session will reset after you continue
+                <Coffee className="w-3 h-3" /> The timer starts again when you continue
               </div>
             </div>
           </motion.div>
