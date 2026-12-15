@@ -38,6 +38,9 @@ import { decryptMessage } from '../lib/e2e/session';
 import { ensureDeviceRegistered } from '../lib/e2e/deviceRegistration';
 import { sendEncryptedEnvelopeToPeer, sendEncryptedToGroup, sendChatMessageHeadless } from '../lib/e2e/chatSend';
 import { flashToast } from '../lib/flashToast';
+import { encodeChatText, decodeChatText } from '../lib/chatPayload';
+import { isTrustedMediaUrl, trustedMediaUrlOrUndefined } from '../lib/mediaHosts';
+import { getDeletedForMe, markDeletedForMe, getPinnedIds, setPinnedIds } from '../lib/chatLocalMarks';
 import type { ConversationSummary } from '../lib/conversationsApi';
 import { isRealGroupId, listGroupEvents, GROUPS_CHANGED_EVENT, type GroupEvent } from '../lib/groupsApi';
 import { fetchInbox, isInboxSeen, markInboxDone } from '../lib/inboxApi';
@@ -302,12 +305,30 @@ export default function ChatThreadScreen() {
   // from lastReadAt vs lastMessageAt. Mock/legacy/group-call chatIds
   // aren't real conversationIds and are silently skipped. Does not touch
   // this screen's real message send/receive logic below.
+  // CON-B53: a locked chat stays closed until the PIN is entered — no
+  // joining the chat room, no loading its waiting messages, and no "read"
+  // sent to the other person before then. (The lock screen itself is
+  // further down; this is the same check, available to the effects below.)
+  const [, setLockGateTick] = useState(0);
   useEffect(() => {
-    if (!chatId || !isRealConversationId(chatId)) return;
+    const bump = () => setLockGateTick(t => t + 1);
+    window.addEventListener('skrimchat_vault_unlocked', bump);
+    window.addEventListener('skrimchat_vault_locked', bump);
+    window.addEventListener('skrimchat_locked_chats_changed', bump);
+    return () => {
+      window.removeEventListener('skrimchat_vault_unlocked', bump);
+      window.removeEventListener('skrimchat_vault_locked', bump);
+      window.removeEventListener('skrimchat_locked_chats_changed', bump);
+    };
+  }, []);
+  const lockedUntilPin = !!chatId && isChatLocked(chatId) && !isVaultUnlockedThisSession();
+
+  useEffect(() => {
+    if (!chatId || !isRealConversationId(chatId) || lockedUntilPin) return;
     markConversationRead(chatId).catch(err => {
       console.warn(`[Conversations] Failed to mark ${chatId} read:`, err);
     });
-  }, [chatId]);
+  }, [chatId, lockedUntilPin]);
 
   const [messages, setMessages] = useState<Message[]>(() => {
     try {
@@ -429,6 +450,9 @@ export default function ChatThreadScreen() {
       decryptingAttachmentIdsRef.current.add(m.id);
       (async () => {
         try {
+          // CON-B56: the link came from the other person's phone, so only
+          // download from the app's own media storage.
+          if (!isTrustedMediaUrl(ref.cdnUrl)) throw new Error('Attachment link is not on the app\'s media storage');
           const res = await fetch(ref.cdnUrl!);
           if (!res.ok) throw new Error(`Attachment fetch failed: ${res.status}`);
           const ciphertextBlob = await res.blob();
@@ -437,6 +461,8 @@ export default function ChatThreadScreen() {
           setMessages(prev => prev.map(pm => (pm.id === m.id ? withAttachmentUri(pm, localUrl) : pm)));
         } catch (err) {
           console.error('[E2E] Failed to fetch/decrypt attachment:', err);
+          // Don't leave the bubble loading forever: mark it as unavailable.
+          setMessages(prev => prev.map(pm => (pm.id === m.id ? ({ ...pm, uploadProgress: undefined, attachmentFailed: true } as any) : pm)));
         } finally {
           decryptingAttachmentIdsRef.current.delete(m.id);
         }
@@ -587,7 +613,7 @@ export default function ChatThreadScreen() {
   }, [chatId, isGroupChat]);
 
   useEffect(() => {
-    if (!chatId) return;
+    if (!chatId || lockedUntilPin) return;
     // A 1:1 chat's real room is only known once we know who the other person
     // is — joining before that hit a stale room and got "Not authorized".
     if (String(chatId).startsWith('dm-') && !resolvedChat.signalingUserId) return;
@@ -684,6 +710,9 @@ export default function ChatThreadScreen() {
               if (item.localMessageId) {
                 setMessages(prev => prev.map(m => m.id === item.localMessageId ? { ...m, status: 'sent' } : m));
               }
+            } else if (item.localMessageId) {
+              // Stays in the outbox for the next reconnect; show it plainly.
+              setMessages(prev => prev.map(m => m.id === item.localMessageId ? { ...m, status: 'failed' } as Message : m));
             }
           }
         })();
@@ -748,6 +777,10 @@ export default function ChatThreadScreen() {
                   console.error('[E2E] Failed to decrypt incoming message:', decErr);
                   text = '🔒 Unable to decrypt this message';
                 }
+                // CON-B44: a reply carries its quote inside the encrypted text.
+                const decoded = decodeChatText(text);
+                text = decoded.text;
+                const quotedIsMine = decoded.replyTo ? (resolved.fromSelf ? decoded.replyTo.fromSender : !decoded.replyTo.fromSender) : false;
                 const reply: Message = {
                   // Use the sender-assigned id when available (needed so a
                   // later recall/edit referencing this id can find it on
@@ -762,6 +795,7 @@ export default function ChatThreadScreen() {
                   time: new Date(data.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                   ...(isRealGroup && !resolved.fromSelf ? groupSenderFields(data.userId) : {}),
                   ...(isAnnouncement ? { announcement: true } : {}),
+                  ...(decoded.replyTo ? { replyTo: { id: decoded.replyTo.id, senderName: quotedIsMine ? 'You' : (isRealGroup ? 'Reply' : (recipientUser.displayName || 'Them')), text: decoded.replyTo.text } } : {}),
                   // "view once" is metadata, not content — sent alongside the
                   // encrypted envelope in the clear (same as `id` already is),
                   // exactly like Signal/WhatsApp don't hide disappearing-
@@ -1048,7 +1082,7 @@ export default function ChatThreadScreen() {
                 } else if (payload.attachmentType === 'location') {
                   reply = { ...base, type: 'location', location: { name: payload.name, country: payload.country, lat: payload.lat, lon: payload.lon } } as any;
                 } else if (payload.attachmentType === 'contact') {
-                  reply = { ...base, type: 'contact_share', contact: { userId: payload.userId, displayName: payload.displayName, handle: payload.handle, avatar: payload.avatar, mutualFriends: payload.mutualFriends } } as any;
+                  reply = { ...base, type: 'contact_share', contact: { displayName: String(payload.displayName || payload.handle || ''), handle: String(payload.handle || '') } } as any;
                 } else if (payload.attachmentType === 'gif') {
                   reply = { ...base, type: 'gif', gif: { id: payload.id, url: payload.url, previewUrl: payload.previewUrl } } as any;
                 } else if (payload.attachmentType === 'sticker') {
@@ -1131,29 +1165,27 @@ export default function ChatThreadScreen() {
                 // one — a real Spark maps onto spark_share exactly; a
                 // real Pulse post OR a Vibe both map onto post_share (the
                 // more generic of the two: no content-specific badge/CTA
-                // copy that would mislabel a Vibe as a Spark). HONEST GAP:
-                // this app has no per-vibe detail route (App.tsx only has
-                // /spark/:sparkId and /post/:postId, no /vibe/:id) —
-                // post_share's bubble navigates to /post/<contentId> on
-                // tap, which will not correctly resolve for a shared
-                // Vibe. Not fixed here — a real vibe detail route is a
-                // separate, unscoped piece of work.
+                // copy that would mislabel a Vibe as a Spark). A Vibe is
+                // marked shareKind 'vibe' and opens at /vibes?id=<id>.
                 let reply: Message | null = null;
                 if (shareData.contentType === 'spark') {
                   reply = {
                     ...base, type: 'spark_share',
                     sparkId: shareData.contentId,
-                    sparkThumbnail: snapshot.thumbnailUrl || '',
+                    sparkThumbnail: trustedMediaUrlOrUndefined(snapshot.thumbnailUrl) || '',
                     sparkCaption: snapshot.caption || '',
-                    sparkUser: { user: snapshot.authorDisplayName || 'User', handle: '', avatar: snapshot.authorAvatar || '' },
+                    sparkUser: { user: snapshot.authorDisplayName || 'User', handle: '', avatar: trustedMediaUrlOrUndefined(snapshot.authorAvatar) || '' },
                   } as any;
                 } else {
                   reply = {
                     ...base, type: 'post_share',
                     postId: shareData.contentId,
-                    postThumbnail: snapshot.thumbnailUrl || null,
+                    // CON-B58: a shared Vibe opens in the Vibes viewer, not /post/<id>.
+                    shareKind: shareData.contentType === 'vibe' ? 'vibe' : 'post',
+                    // Peer-supplied pictures are shown only from the app's own media hosts.
+                    postThumbnail: trustedMediaUrlOrUndefined(snapshot.thumbnailUrl) || null,
                     postCaption: snapshot.caption || '',
-                    postUser: { user: snapshot.authorDisplayName || 'User', handle: '', avatar: snapshot.authorAvatar || '' },
+                    postUser: { user: snapshot.authorDisplayName || 'User', handle: '', avatar: trustedMediaUrlOrUndefined(snapshot.authorAvatar) || '' },
                   } as any;
                 }
                 if (reply) setMessages(prev => (prev.some(m => m.id === reply!.id) ? prev : [...prev, reply!]));
@@ -1282,7 +1314,7 @@ export default function ChatThreadScreen() {
       if (reconnectTimer) clearTimeout(reconnectTimer);
       currentWs?.close();
     };
-  }, [chatId, currentUser?.id, currentUser?.username, resolvedChat.signalingUserId]);
+  }, [chatId, currentUser?.id, currentUser?.username, resolvedChat.signalingUserId, lockedUntilPin]);
   
   const [themeId, setThemeId] = useState<string>(() => {
      const stored = localStorage.getItem(`chat_theme_${chatId || 'default'}`);
@@ -1338,6 +1370,15 @@ export default function ChatThreadScreen() {
   const [isOtherTyping, setIsOtherTyping] = useState(false);
   // Real online status (server presence), or null when it isn't shown.
   const [peerOnline, setPeerOnline] = useState<boolean | null>(null);
+  // CON-B31: shows an offline banner, and hides the other person's
+  // "Online now" while this phone itself has no connection.
+  const [isBrowserOffline, setIsBrowserOffline] = useState(() => typeof navigator !== 'undefined' && navigator.onLine === false);
+  useEffect(() => {
+    const update = () => setIsBrowserOffline(navigator.onLine === false);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); };
+  }, []);
   const peerSignalingId = !isGroupChat ? resolvedChat.signalingUserId : undefined;
   useEffect(() => {
     setPeerOnline(null);
@@ -1431,7 +1472,34 @@ export default function ChatThreadScreen() {
 
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   const [editingMessage, setEditingMessage] = useState<{ id: string; text: string } | null>(null);
-  const [pinnedMessages, setPinnedMessages] = useState<Message[]>([]);
+  // CON-B47: pins are kept as message ids per chat (they survive a reload)
+  // and the bar always reads the message's current text.
+  const [pinnedIds, setPinnedIdsState] = useState<string[]>(() => (chatId ? getPinnedIds(chatId) : []));
+  useEffect(() => { setPinnedIdsState(chatId ? getPinnedIds(chatId) : []); }, [chatId]);
+  const togglePinned = (messageId: string) => {
+    setPinnedIdsState(prev => {
+      const next = prev.includes(messageId) ? prev.filter(id => id !== messageId) : [...prev, messageId];
+      if (chatId) setPinnedIds(chatId, next);
+      return next;
+    });
+  };
+  // CON-B51: messages deleted on this device only.
+  const [deletedIds, setDeletedIds] = useState<Set<string>>(() => (chatId ? getDeletedForMe(chatId) : new Set()));
+  useEffect(() => { setDeletedIds(chatId ? getDeletedForMe(chatId) : new Set()); }, [chatId]);
+  const deleteForMe = (messageId: string) => {
+    if (chatId) markDeletedForMe(chatId, messageId);
+    setDeletedIds(prev => new Set(prev).add(messageId));
+    setMessages(prev => prev.filter(m => String(m.id) !== messageId));
+    togglePinnedOff(messageId);
+  };
+  const togglePinnedOff = (messageId: string) => {
+    setPinnedIdsState(prev => {
+      if (!prev.includes(messageId)) return prev;
+      const next = prev.filter(id => id !== messageId);
+      if (chatId) setPinnedIds(chatId, next);
+      return next;
+    });
+  };
   const [pinnedIndex, setPinnedIndex] = useState(0);
   const [actionMessage, setActionMessage] = useState<Message | null>(null);
   const [reactionSheetMessage, setReactionSheetMessage] = useState<Message | null>(null);
@@ -1465,9 +1533,11 @@ export default function ChatThreadScreen() {
   const [showContactPicker, setShowContactPicker] = useState(false);
   // Real people you chat with (it used to be three made-up contacts).
   const [shareableContacts, setShareableContacts] = useState<{ userId: string; displayName: string; handle: string; avatar: string }[] | null>(null);
+  const [shareableContactsFailed, setShareableContactsFailed] = useState(false);
   useEffect(() => {
     if (!showContactPicker) return;
     let alive = true;
+    setShareableContactsFailed(false);
     listConversations()
       .then((list) => {
         if (!alive) return;
@@ -1478,7 +1548,7 @@ export default function ChatThreadScreen() {
           .map((p) => ({ userId: p.userId, displayName: p.displayName || `@${p.username}`, handle: p.username as string, avatar: p.avatarUrl || '' }));
         setShareableContacts(people);
       })
-      .catch(() => alive && setShareableContacts([]));
+      .catch(() => { if (alive) { setShareableContactsFailed(true); setShareableContacts([]); } });
     return () => { alive = false; };
   }, [showContactPicker, peerSignalingId]);
   const [showPollCreator, setShowPollCreator] = useState(false);
@@ -1595,6 +1665,7 @@ export default function ChatThreadScreen() {
   useEffect(() => {
     if (!chatId || isGroupChat) return;
     if (!readReceiptsEnabledForThisChat) return;
+    if (lockedUntilPin) return;
     if (document.hidden) return;
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
 
@@ -1626,7 +1697,7 @@ export default function ChatThreadScreen() {
         for (const m of toNotify) notifiedReadIdsRef.current.delete(m.id); // allow retry next trigger
       }
     });
-  }, [chatId, isGroupChat, readReceiptsEnabledForThisChat, messages, socket, peerUserId, visibilityTick]);
+  }, [chatId, isGroupChat, readReceiptsEnabledForThisChat, messages, socket, peerUserId, visibilityTick, lockedUntilPin]);
 
   // Group "seen by": when this chat is on screen, tell the group (encrypted,
   // silent) the time of the newest message from others that we've seen.
@@ -1649,7 +1720,19 @@ export default function ChatThreadScreen() {
 
   // My group messages: "read" once every other member has seen them, plus
   // the names of who has (shown in the message's menu).
+  const pinnedMessages = React.useMemo(
+    () => pinnedIds
+      .map(id => messages.find(m => String(m.id) === id))
+      .filter((m): m is Message => !!m && !(m as any).recalled && !deletedIds.has(String(m.id))),
+    [pinnedIds, messages, deletedIds],
+  );
+
   const displayMessages = React.useMemo(() => {
+    const visible = deletedIds.size ? messages.filter(m => !deletedIds.has(String(m.id))) : messages;
+    return withGroupSeenBy(visible);
+  }, [messages, deletedIds, groupReads, isRealGroup, chatId, myUserId]);
+
+  function withGroupSeenBy(messages: Message[]): Message[] {
     if (!isRealGroup || !chatId) return messages;
     const roster = getCachedGroupMembers(chatId) || [];
     const others = roster.map(r => r.userId).filter(u => u !== myUserId);
@@ -1660,7 +1743,7 @@ export default function ChatThreadScreen() {
       if (!seenBy.length) return m;
       return { ...m, seenBy, ...(seenBy.length === others.length ? { status: 'read' } : {}) } as Message;
     });
-  }, [messages, groupReads, isRealGroup, chatId, myUserId]);
+  }
 
   const handleToggleChatLock = () => {
     if (!chatId) return;
@@ -1823,22 +1906,24 @@ export default function ChatThreadScreen() {
   React.useEffect(() => {
     try {
       const chatId = window.location.pathname.split('/chat/')[1] || 'default';
-      if (messages.length > 0) {
+      // CON-B51: also save an empty list after "Delete for me" removed the
+      // last message, so it doesn't come back on reload.
+      if (messages.length > 0 || deletedIds.size > 0) {
         // Keep last 100 messages only
-        const toStore = messages.slice(-100).map(m => (m as any).createdAt ? m : { ...m, createdAt: Date.now() });
+        const toStore = messages.filter(m => !deletedIds.has(String(m.id))).slice(-100).map(m => (m as any).createdAt ? m : { ...m, createdAt: Date.now() });
         // Group Info keeps its own list of announcements & polls so they
         // don't disappear once they scroll out of the last 100 messages.
         if (chatId.startsWith('gconv-')) rememberGroupItems(chatId, messages);
         localStorage.setItem(`skrimchat_messages_${chatId}`, JSON.stringify(toStore));
       }
     } catch (e) {}
-  }, [messages]);
+  }, [messages, deletedIds]);
 
   // Show quick-reply suggestions whenever the conversation is waiting on
   // a reply from "me" — i.e. the most recent message is text from them.
   useEffect(() => {
     const last = messages[messages.length - 1];
-    if (last && last.sender === 'them' && last.type === 'text' && last.text) {
+    if (last && last.sender === 'them' && last.type === 'text' && last.text && !last.viewOnce && !last.recalled) {
       setSuggestedReplies(getSmartReplies(last.text, mood || 'default'));
     } else {
       setSuggestedReplies([]);
@@ -1875,6 +1960,15 @@ export default function ChatThreadScreen() {
     triggerBondUpdate();
     executeSendRipple();
 
+    // CON-B44: in a 1:1 chat the reply quote goes inside the encrypted text.
+    const wireText = !isGroupChat && replyingTo
+      ? encodeChatText(text, {
+          id: String(replyingTo.id),
+          fromSender: replyingTo.sender === 'me',
+          text: replyingTo.type === 'text' ? (replyingTo.viewOnce ? 'Photo' : (replyingTo.text || '')) : 'Attachment',
+        })
+      : text;
+
     if (online) {
       if (isLegacyGroup) {
         // Old device-only mock groups only (real groups are encrypted below) —
@@ -1894,9 +1988,15 @@ export default function ChatThreadScreen() {
         // Sender-Key-style model senderKeys.ts uses for groups. `id` is
         // sent alongside (not secret — an opaque local id) so the recipient
         // can later apply a recall/edit referencing this same message.
-        broadcastEncryptedEnvelope(socket!, "live-chat-message", text, { id: newMessage.id, viewOnce }).then(ok => {
-          if (!ok) console.error('[E2E] Failed to encrypt/send message — it was not delivered to any device');
-          setMessages(prev => prev.map(m => m.id === newMessage.id && m.status !== 'read' ? { ...m, status: ok ? 'sent' : 'queued' } as Message : m));
+        broadcastEncryptedEnvelope(socket!, "live-chat-message", wireText, { id: newMessage.id, viewOnce }).then(ok => {
+          if (!ok) {
+            console.error('[E2E] Failed to encrypt/send message — it was not delivered to any device');
+            // CON-B31: it used to be marked 'queued' without going into the
+            // outbox, so it was never sent. Now it waits in the outbox (sent
+            // again on reconnect) and shows "Not sent — tap to retry".
+            enqueueOffline({ chatId: chatId || 'default', peerUserId, isGroupChat: !!isGroupChat, text: wireText, viewOnce, localMessageId: newMessage.id });
+          }
+          setMessages(prev => prev.map(m => m.id === newMessage.id && m.status !== 'read' ? { ...m, status: ok ? 'sent' : 'failed' } as Message : m));
         });
       }
     } else {
@@ -1908,7 +2008,7 @@ export default function ChatThreadScreen() {
         chatId: chatId || 'default',
         peerUserId,
         isGroupChat: !!isGroupChat,
-        text,
+        text: wireText,
         viewOnce,
         localMessageId: newMessage.id
       });
@@ -2363,6 +2463,48 @@ export default function ChatThreadScreen() {
     });
   }
 
+  // CON-B31: "Not sent — tap to retry" on a failed text message.
+  const retryFailedMessageRef = React.useRef<(id: string) => void>(() => {});
+  retryFailedMessageRef.current = (messageId: string) => {
+    const msg = messages.find(m => String(m.id) === messageId);
+    if (!msg || msg.sender !== 'me' || msg.status !== 'failed') return;
+    if (msg.type === 'poll' && (msg.poll as any).e2e) {
+      if (!socket || socket.readyState !== WebSocket.OPEN) { flashToast("You're offline. Try again once you're back online."); return; }
+      setMessages(prev => prev.map(m => String(m.id) === messageId ? { ...m, status: 'sending' } as Message : m));
+      const options = msg.poll.options.map(o => ({ id: o.id, text: o.text }));
+      broadcastEncryptedEnvelope(socket, 'live-chat-attachment', JSON.stringify({ kind: 'attachment', attachmentType: 'poll', pollId: msg.id, question: msg.poll.question, options }), { id: msg.id }).then(ok => {
+        setMessages(prev => prev.map(m => String(m.id) === messageId ? { ...m, status: ok ? 'sent' : 'failed' } as Message : m));
+        if (!ok) flashToast("Still couldn't send it. Check your connection and try again.");
+      });
+      return;
+    }
+    let item = getOutboxForChat(chatId || 'default').find(i => i.localMessageId === messageId);
+    if (!item) {
+      if (msg.type !== 'text' || !msg.text) { flashToast("This can't be sent again. Try sending it as a new message."); return; }
+      item = enqueueOffline({ chatId: chatId || 'default', peerUserId, isGroupChat: !!isGroupChat, text: msg.text, viewOnce: !!msg.viewOnce, localMessageId: messageId });
+    }
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      setMessages(prev => prev.map(m => String(m.id) === messageId ? { ...m, status: 'queued' } as Message : m));
+      flashToast("You're offline. It will send when you're back online.");
+      return;
+    }
+    const queued = item;
+    setMessages(prev => prev.map(m => String(m.id) === messageId ? { ...m, status: 'sending' } as Message : m));
+    flushOutboxItem(queued, socket).then(ok => {
+      if (ok) removeOutboxItem(queued.id);
+      setMessages(prev => prev.map(m => String(m.id) === messageId ? { ...m, status: ok ? 'sent' : 'failed' } as Message : m));
+      if (!ok) flashToast("Still couldn't send it. Check your connection and try again.");
+    });
+  };
+  useEffect(() => {
+    const onRetry = (e: Event) => {
+      const id = (e as CustomEvent<{ id?: string }>).detail?.id;
+      if (id) retryFailedMessageRef.current(String(id));
+    };
+    window.addEventListener('skrimchat:retry-message', onRetry);
+    return () => window.removeEventListener('skrimchat:retry-message', onRetry);
+  }, []);
+
   // Fires a due scheduled item: creates its (previously not-yet-shown)
   // optimistic Message now — never before this moment — then sends it
   // through flushOutboxItem exactly like a live send. If the socket isn't
@@ -2408,6 +2550,13 @@ export default function ChatThreadScreen() {
   // session so their copy is hidden too, rather than only locally.
   const handleRecallMessage = (message: Message) => {
     if (message.sender !== 'me' || isLegacyGroup || !canRecallMessage(message)) return;
+    // CON-B54: recalling while offline used to change only this phone, so
+    // you thought it was gone while the other person still saw it.
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      setActionMessage(null);
+      flashToast("You're offline. You can recall this once you're back online.");
+      return;
+    }
     const recalledAt = Date.now();
 
     setMessages(prev => prev.map(m => {
@@ -2433,7 +2582,10 @@ export default function ChatThreadScreen() {
       // own other active devices, so recall reaches every device this
       // account has (not just the recipient's).
       broadcastEncryptedEnvelope(socket, "message-recall", JSON.stringify({ messageId: message.id, recalledAt })).then(ok => {
-        if (!ok) console.error('[E2E] Failed to send recall notification — it only took effect locally');
+        if (!ok) {
+          console.error('[E2E] Failed to send recall notification — it only took effect locally');
+          flashToast("The recall didn't reach their phone, so they may still see this message.");
+        }
       });
     }
   };
@@ -2452,6 +2604,11 @@ export default function ChatThreadScreen() {
 
     const trimmed = newText.trim();
     if (!trimmed || trimmed === original.text) return;
+    // CON-B54: same as recall — don't change only this phone while offline.
+    if (!isLegacyGroup && (!socket || socket.readyState !== WebSocket.OPEN)) {
+      flashToast("You're offline. You can edit this once you're back online.");
+      return;
+    }
 
     const editedAt = Date.now();
     const priorHistory = original.editHistory || [];
@@ -2465,7 +2622,10 @@ export default function ChatThreadScreen() {
       // Phase 6: fans out to the peer's active devices AND this account's
       // own other active devices, same as recall above.
       broadcastEncryptedEnvelope(socket, "message-edit", JSON.stringify({ messageId: original.id, text: trimmed, editedAt })).then(ok => {
-        if (!ok) console.error('[E2E] Failed to send edit notification — it only took effect locally');
+        if (!ok) {
+          console.error('[E2E] Failed to send edit notification — it only took effect locally');
+          flashToast("The edit didn't reach their phone, so they may still see the old text.");
+        }
       });
     }
   };
@@ -2658,13 +2818,20 @@ export default function ChatThreadScreen() {
   const handleVotePoll = (messageId: string, optionId: string) => {
     const msg = messages.find(m => m.id === messageId);
     if (!msg || msg.type !== 'poll' || msg.poll.ended) return;
-    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    // CON-B57: these used to do nothing at all while offline.
+    if (!socket || socket.readyState !== WebSocket.OPEN) { flashToast("You're offline. Vote again once you're back online."); return; }
     if ((msg.poll as any).e2e) {
       const already = msg.poll.options.some(o => o.id === optionId && o.votes.includes('me'));
       const choice = already ? null : optionId;
+      const before = msg.poll;
       setMessages(prev => prev.map(m => (m.id === messageId && m.type === 'poll') ? { ...m, poll: tallyVote(m.poll as any, 'me', choice) } as Message : m));
       broadcastEncryptedEnvelope(socket, 'live-chat-attachment', JSON.stringify({ kind: 'attachment', attachmentType: 'poll-vote', pollId: msg.id, optionId: choice }), { id: `pv_${Date.now()}_${Math.floor(Math.random() * 1e6)}`, silent: true }).then(ok => {
-        if (!ok) console.error('[E2E] Failed to send poll vote');
+        if (!ok) {
+          console.error('[E2E] Failed to send poll vote');
+          // Put the count back so this phone doesn't show a vote others never got.
+          setMessages(prev => prev.map(m => (m.id === messageId && m.type === 'poll') ? { ...m, poll: before } as Message : m));
+          flashToast("Your vote wasn't sent. Try again.");
+        }
       });
       return;
     }
@@ -2676,11 +2843,16 @@ export default function ChatThreadScreen() {
   const handleEndPoll = (messageId: string) => {
     const msg = messages.find(m => m.id === messageId);
     if (!msg || msg.type !== 'poll' || msg.poll.ended) return;
-    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    if (!socket || socket.readyState !== WebSocket.OPEN) { flashToast("You're offline. End the poll once you're back online."); return; }
     if ((msg.poll as any).e2e) {
       if ((msg.poll as any).creatorId !== 'me') return;
       setMessages(prev => prev.map(m => (m.id === messageId && m.type === 'poll') ? { ...m, poll: { ...m.poll, ended: true } } as Message : m));
-      broadcastEncryptedEnvelope(socket, 'live-chat-attachment', JSON.stringify({ kind: 'attachment', attachmentType: 'poll-close', pollId: msg.id }), { id: `pc_${Date.now()}`, silent: true });
+      broadcastEncryptedEnvelope(socket, 'live-chat-attachment', JSON.stringify({ kind: 'attachment', attachmentType: 'poll-close', pollId: msg.id }), { id: `pc_${Date.now()}`, silent: true }).then(ok => {
+        if (!ok) {
+          setMessages(prev => prev.map(m => (m.id === messageId && m.type === 'poll') ? { ...m, poll: { ...m.poll, ended: false } } as Message : m));
+          flashToast("The poll wasn't ended for everyone. Try again.");
+        }
+      });
       return;
     }
     if (!msg.poll.pollId) return;
@@ -3058,19 +3230,19 @@ export default function ChatThreadScreen() {
       sender: 'me',
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       status: 'sending',
-      contact
+      contact: { displayName: contact.displayName, handle: contact.handle, avatar: contact.avatar }
     };
     setMessages(prev => [...prev, contactMsg]);
     executeSendRipple();
     // Scoping pass, 2026-07-15: contact cards are display metadata only
     // (no CDN file involved), so this rides the same live-chat-attachment
     // pipeline as location — see sendAttachmentEnvelope's doc comment.
+    // CON-B55: only the public @handle and name go in the message — never
+    // the person's account id. Opening the card goes through the normal
+    // profile page, which applies their privacy and block settings.
     sendAttachmentEnvelope('contact', contactMsg.id, false, {
-      userId: contact.userId,
       displayName: contact.displayName,
       handle: contact.handle,
-      avatar: contact.avatar,
-      mutualFriends: contact.mutualFriends
     });
     // Status turns to sent (or failed) when the send really finishes.
   };
@@ -3123,7 +3295,9 @@ export default function ChatThreadScreen() {
     setMessages(prev => [...prev, pollMsg]);
     executeSendRipple();
     broadcastEncryptedEnvelope(sock, 'live-chat-attachment', JSON.stringify({ kind: 'attachment', attachmentType: 'poll', pollId, question: question.trim().slice(0, 300), options: optionInputs }), { id: pollId }).then(ok => {
-      setMessages(prev => prev.map(m => m.id === pollId ? { ...m, status: ok ? 'sent' : 'queued' } as Message : m));
+      // CON-B57: 'queued' here was never sent again. 'failed' shows
+      // "Not sent · Tap to retry", which sends the same poll again.
+      setMessages(prev => prev.map(m => m.id === pollId ? { ...m, status: ok ? 'sent' : 'failed' } as Message : m));
     });
   };
 
@@ -3281,7 +3455,7 @@ export default function ChatThreadScreen() {
       <ChatHeader 
         name={recipientUser.displayName}
         avatar={recipientUser.avatar}
-        isOnline={!isGroupChat && peerOnline === true}
+        isOnline={!isGroupChat && peerOnline === true && !isBrowserOffline}
         isTyping={isOtherTyping}
         currentMood={otherMood}
         onThemeSelectClick={() => setShowThemeSelector(true)}
@@ -3434,7 +3608,15 @@ export default function ChatThreadScreen() {
         </div>
       )}
 
-      {wsError && !groupAccessRevoked && (
+      {isBrowserOffline && !groupAccessRevoked && (
+        <div className="absolute top-[60px] inset-x-0 z-40 px-4 pt-2" role="status" data-testid="offline-banner">
+          <div className="bg-skrim-surface-2 border border-white/10 rounded-xl px-3 py-2 text-white/80 text-xs font-medium">
+            You're offline. Messages you send now will go out when you're back online.
+          </div>
+        </div>
+      )}
+
+      {wsError && !groupAccessRevoked && !isBrowserOffline && (
         <div className="absolute top-[60px] inset-x-0 z-40 px-4 pt-2">
            <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 flex justify-between items-center shadow-lg">
               <span className="text-red-400 font-medium text-xs">{wsError}</span>
@@ -3457,6 +3639,24 @@ export default function ChatThreadScreen() {
       )}
 
       {/* Pinned banner is now in ChatHeader */}
+
+      {(() => {
+        // The note the other person (or you) wrote with the chat request —
+        // kept on the server so it isn't lost once the request is accepted.
+        const intro = chatId && isRealConversationId(chatId) ? getCachedConversation(chatId)?.requestIntro : null;
+        if (!intro?.text) return null;
+        const fromPeer = intro.fromUserId === peerUserId;
+        return (
+          <div className="px-4 pt-2 shrink-0" data-testid="request-intro-note">
+            <div className="bg-white/5 border border-white/10 rounded-xl px-3 py-2">
+              <p className="text-white/40 text-[10px] font-bold uppercase tracking-wider mb-0.5">
+                {fromPeer ? `${recipientUser.displayName || 'They'} wrote with their chat request` : 'You wrote with your chat request'}
+              </p>
+              <p className="text-white/80 text-sm whitespace-pre-wrap break-words">{intro.text}</p>
+            </div>
+          </div>
+        );
+      })()}
 
       <MessageList 
         messages={displayMessages}
@@ -3863,30 +4063,30 @@ export default function ChatThreadScreen() {
              <button className="w-full flex items-center gap-3 px-4 py-3 text-white/90 hover:bg-white/10 transition-colors border-b border-white/5" onClick={() => { setEditingMessage(null); setReplyingTo(actionMessage); setActionMessage(null); }}>
                <span>↩️</span> Reply
              </button>
+             {actionMessage.type === 'text' && !actionMessage.viewOnce && !actionMessage.recalled && (
              <button className="w-full flex items-center gap-3 px-4 py-3 text-white/90 hover:bg-white/10 transition-colors border-b border-white/5" onClick={() => {
-                if (actionMessage.type === 'voice') {
-                  alert("Voice message transcript unavailable");
-                }
+                // CON-B45: this used to only close the menu.
+                const text = actionMessage!.text || '';
                 setActionMessage(null);
+                const copied = navigator.clipboard?.writeText
+                  ? navigator.clipboard.writeText(text)
+                  : Promise.reject(new Error('clipboard unavailable'));
+                copied.then(() => flashToast('Copied')).catch(() => flashToast("Couldn't copy this message."));
              }}>
-               <span>📋</span> {actionMessage.type === 'voice' ? 'Copy transcript' : 'Copy'}
+               <span>📋</span> Copy
              </button>
+             )}
              {canForward(actionMessage) && (
              <button className="w-full flex items-center gap-3 px-4 py-3 text-white/90 hover:bg-white/10 transition-colors border-b border-white/5" onClick={() => { handleForwardMessage(actionMessage); setActionMessage(null); }}>
                <span>↪️</span> Forward
              </button>
              )}
              <button className="w-full flex items-center gap-3 px-4 py-3 text-white/90 hover:bg-white/10 transition-colors border-b border-white/5" onClick={() => {
-               const isAlreadyPinned = pinnedMessages.some(m => m.id === actionMessage.id);
-               if (isAlreadyPinned) {
-                 setPinnedMessages(prev => prev.filter(m => m.id !== actionMessage!.id));
-               } else {
-                 setPinnedMessages(prev => [...prev, actionMessage!]);
-               }
+               togglePinned(String(actionMessage.id));
                setActionMessage(null);
              }}>
-               <span>{pinnedMessages.some(m => m.id === actionMessage.id) ? '📌' : '📌'}</span>
-               {pinnedMessages.some(m => m.id === actionMessage.id) ? 'Unpin Message' : 'Pin Message'}
+               <span>📌</span>
+               {pinnedIds.includes(String(actionMessage.id)) ? 'Unpin Message' : 'Pin Message'}
              </button>
              {actionMessage.sender === 'me' ? (
                <>
@@ -3917,11 +4117,15 @@ export default function ChatThreadScreen() {
                    <span>🚫</span> Recall message
                  </button>
                  )}
-                 <button className="w-full flex items-center gap-3 px-4 py-3 text-red-500 hover:bg-white/10 transition-colors" onClick={() => { setMessages(prev => prev.filter(m => m.id !== actionMessage!.id)); setActionMessage(null); }}>
+                 <button className="w-full flex items-center gap-3 px-4 py-3 text-red-500 hover:bg-white/10 transition-colors" onClick={() => { deleteForMe(String(actionMessage!.id)); setActionMessage(null); }}>
                    <span>🗑️</span> Delete for me
                  </button>
                </>
              ) : (
+               <>
+                <button className="w-full flex items-center gap-3 px-4 py-3 text-red-500 hover:bg-white/10 transition-colors border-b border-white/5" onClick={() => { deleteForMe(String(actionMessage!.id)); setActionMessage(null); }}>
+                  <span>🗑️</span> Delete for me
+                </button>
                 <button className="w-full flex items-center gap-3 px-4 py-3 text-orange-500 hover:bg-white/10 transition-colors" onClick={() => {
                   // CON-B18: this used to only close the menu.
                   const m = actionMessage!;
@@ -3936,6 +4140,7 @@ export default function ChatThreadScreen() {
                 }}>
                   <span>⚠️</span> Report
                 </button>
+               </>
              )}
            </div>
         </div>
@@ -4065,6 +4270,8 @@ export default function ChatThreadScreen() {
             <div className="flex flex-col gap-2 overflow-y-auto">
               {shareableContacts === null ? (
                 <p className="text-white/50 text-sm text-center py-6">Loading…</p>
+              ) : shareableContactsFailed ? (
+                <p className="text-white/50 text-sm text-center py-6">Couldn't load your contacts. Check your connection and try again.</p>
               ) : shareableContacts.length === 0 ? (
                 <p className="text-white/50 text-sm text-center py-6">No contacts yet — people you chat with show up here.</p>
               ) : shareableContacts.map(contact => (

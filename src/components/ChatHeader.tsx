@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { UserAvatar } from './ui/UserAvatar';
 import { ArrowLeft, Video, Phone, MoreVertical, Flame, Pin } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -6,6 +6,9 @@ import { Theme, Mood } from '../types';
 import { BondData } from '../lib/bondEngine';
 import { BondIcon } from './BondIcon';
 import { CHAT_MOODS } from '../constants/moods';
+
+/** Fired when another sheet opens in the chat, so the ⋮ menu doesn't stay open behind it. */
+export const CLOSE_CHAT_MENUS_EVENT = 'skrimchat:close-chat-menus';
 
 interface Props {
   name: string;
@@ -58,6 +61,20 @@ export function ChatHeader({
 }: Props) {
   const [showMenu, setShowMenu] = useState(false);
   const [showMoodReactions, setShowMoodReactions] = useState(false);
+
+  // CON-B115: close the ⋮ menu on Escape and whenever another sheet opens
+  // (outside taps are caught by the backdrop below).
+  useEffect(() => {
+    if (!showMenu) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowMenu(false); };
+    const onOtherSheet = () => setShowMenu(false);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener(CLOSE_CHAT_MENUS_EVENT, onOtherSheet);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener(CLOSE_CHAT_MENUS_EVENT, onOtherSheet);
+    };
+  }, [showMenu]);
 
   const moodObj = currentMood ? CHAT_MOODS.find(m => m.id === currentMood) : null;
 

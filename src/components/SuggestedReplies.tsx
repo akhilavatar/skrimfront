@@ -16,7 +16,8 @@ export function SuggestedReplies({ replies, onSelect }: Props) {
           animate={{ opacity: 1, height: 'auto' }}
           exit={{ opacity: 0, height: 0 }}
           transition={{ duration: 0.2 }}
-          className="px-4 pt-2 overflow-hidden"
+          className="px-4 pt-2 overflow-hidden relative z-30 shrink-0"
+          data-testid="suggested-replies"
         >
           <div className="flex gap-2 overflow-x-auto no-scrollbar pb-2">
             {replies.map((reply, i) => (

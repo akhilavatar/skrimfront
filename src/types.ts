@@ -245,10 +245,11 @@ export interface SystemMessage extends BaseMessage {
 export interface ContactShareMessage extends BaseMessage {
   type: 'contact_share';
   contact: {
-    userId: string;
+    /** Old messages only: new contact cards carry no account id (CON-B55). */
+    userId?: string;
     displayName: string;
     handle: string;
-    avatar: string;
+    avatar?: string;
     mutualFriends?: number;
   };
 }

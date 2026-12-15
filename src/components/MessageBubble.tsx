@@ -168,7 +168,7 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
       case 'sending':
         return <Clock size={12} className="text-white/60 ml-1 inline" />;
       case 'queued':
-        return <WifiOff size={12} className="text-white/40 ml-1 inline" />;
+        return <span className="text-white/50 ml-1 inline-flex items-center gap-1"><WifiOff size={12} className="inline" /> Waiting to send</span>;
       case 'sent':
         return <Check size={14} className="text-white/60 ml-1 inline" />;
       case 'delivered':
@@ -176,7 +176,16 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
       case 'read':
         return <CheckCheck size={14} className="text-[#00B4FF] ml-1 inline drop-shadow-[0_0_2px_rgba(0,180,255,0.8)]" />;
       case 'failed':
-        return <span className="text-red-400 ml-1 font-bold" title="Not sent">!</span>;
+        return (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); window.dispatchEvent(new CustomEvent('skrimchat:retry-message', { detail: { id: String(message.id) } })); }}
+            className="text-red-400 ml-1.5 font-bold underline-offset-2 hover:underline"
+            data-testid="message-failed-retry"
+          >
+            Not sent · Tap to retry
+          </button>
+        );
     }
   };
 
@@ -188,6 +197,10 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
 
   const renderContent = () => {
     const msgType = (message as any).type;
+    // CON-B56: an attachment that couldn't be downloaded or opened.
+    if ((message as any).attachmentFailed && !(message as any).uri) return (
+      <div className="px-4 py-2.5 text-[13px] text-white/50 flex items-center gap-1.5" data-testid="attachment-failed"><span>⚠️</span> Couldn't load this file</div>
+    );
     if (message.recalled) return (
       <div className="px-4 py-2.5 text-[14px] text-white/30 italic flex items-center gap-1.5"><span>🚫</span> This message was recalled</div>
     );
@@ -324,9 +337,9 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
         return (
           <motion.div 
             whileTap={{ scale: 0.85, transition: { duration: 0.1 } }}
-            className="flex flex-col items-center justify-center p-2 mb-2 select-none"
+            className="flex flex-col items-center justify-center p-2 mb-2 select-none max-w-full"
           >
-            <span className="text-[80px] leading-none mb-1 filter drop-shadow-xl animate-spring-pop hover:animate-pill-bounce cursor-pointer">
+            <span className="text-[80px] leading-none mb-1 filter drop-shadow-xl animate-sticker-pop cursor-pointer">
               {message.sticker.emoji}
             </span>
             <span className="text-[10px] text-white/60 uppercase font-bold tracking-widest px-2 py-0.5 rounded-full bg-black/40 backdrop-blur-md">
@@ -510,7 +523,7 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
           <div
             className="w-[230px] rounded-2xl overflow-hidden cursor-pointer group relative"
             style={{ border: '1px solid rgba(0,240,255,0.3)', background: 'rgba(0,240,255,0.05)' }}
-            onClick={() => { try { (window as any).__skrimNavigate?.(`/post/${message.postId}`); } catch(e){} }}
+            onClick={() => { try { (window as any).__skrimNavigate?.((message as any).shareKind === 'vibe' ? `/vibes?id=${encodeURIComponent(message.postId)}` : `/post/${message.postId}`); } catch(e){} }}
           >
             {message.postThumbnail ? (
               <div className="relative w-full aspect-square overflow-hidden cursor-zoom-in"
@@ -839,7 +852,7 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
               </div>
             </div>
             <button
-              onClick={(e) => { e.stopPropagation(); if (message.contact?.handle) window.location.assign(`/profile/${encodeURIComponent(message.contact.handle)}`); }}
+              onClick={(e) => { e.stopPropagation(); if (message.contact?.handle) { window.history.pushState({}, '', `/profile/${encodeURIComponent(message.contact.handle)}`); window.dispatchEvent(new PopStateEvent('popstate')); } }}
               className="w-full py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex justify-center items-center gap-1.5 transition-colors"
             >
               👤 View Profile

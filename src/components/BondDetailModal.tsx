@@ -10,7 +10,20 @@ function formatStartDate(value: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const d = new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const label = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  // Streak days roll over at midnight India time (server rule), so the start
+  // date is an India calendar date. Say so for viewers in other time zones,
+  // otherwise it can look like a date in the future (CON-B06).
+  return viewerIsInIndiaTime() ? label : `${label} (India time)`;
+}
+
+function viewerIsInIndiaTime(): boolean {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta';
+  } catch {
+    return true;
+  }
 }
 
 interface Props {
@@ -63,7 +76,7 @@ export function BondDetailModal({ chatId, contactName, flow, onClose, onUpdate }
              <div className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-orange-400 to-red-500 mb-6 drop-shadow-lg">
                 {flow.count} Day {tier.name} Flow 🔥
              </div>
-             <p className="text-white/70 italic text-sm">"Blazing together since<br/>{flow.startDate}! 🔥"</p>
+             <p className="text-white/70 italic text-sm">"Blazing together since<br/>{startedLabel || flow.startDate}! 🔥"</p>
            </div>
            <div className="bg-white/10 backdrop-blur-md p-4 relative z-10 flex gap-2">
               <button className="flex-1 bg-[#25D366] text-white py-2.5 rounded-xl font-bold flex items-center justify-center gap-2">WhatsApp</button>

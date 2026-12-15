@@ -3,7 +3,7 @@ import { WelcomeCard } from '../components/WelcomeCard';
 import { Lock, Search, Edit, MessageCircle, CheckCircle, XCircle, Play, Zap, Settings, Pin, Users, Megaphone, ArrowLeft, Mic, Volume2, VolumeX, Square, Trash2, Folder, UserPlus } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { GlassCard, FollowButton } from '../components/ui';
-import { listResolvedContacts, type ResolvedContact } from '../lib/contactResolution';
+import { listResolvedContacts, resolveAndSaveContact, type ResolvedContact } from '../lib/contactResolution';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   listConversations,
@@ -249,7 +249,7 @@ function conversationToChatRow(conversation: ConversationSummary) {
     isGroup,
     username: other?.username || undefined,
     peerUserId: other?.userId || undefined,
-    lastMessage: conversation.lastMessagePreview || (isGroup ? 'Group created' : 'Say hi 👋'),
+    lastMessage: conversation.lastMessagePreview || (isGroup ? 'Group created' : (conversation.requestIntro?.text || 'Say hi 👋')),
     time: formatConversationTime(conversation.lastMessageAt),
     unread: isUnread ? 1 : 0,
     online: false,
@@ -1012,7 +1012,23 @@ export default function ConnectScreen() {
     // thread screen so messages (including shared Sparks) render correctly
     // through MessageBubble instead of duplicating that logic here.
     useEffect(() => {
-      navigate(`/chat/${targetUserParam.replace('@', '')}`, { replace: true });
+      // Resolve the username to the real account and open the real dm- chat
+      // (or send a message request) instead of a /chat/<username> thread
+      // whose messages never arrive.
+      let cancelled = false;
+      (async () => {
+        try {
+          const contact = await resolveAndSaveContact(targetUserParam);
+          const outcome = await openOrRequestDirectChat(contact.signalingUserId);
+          if (cancelled) return;
+          if (outcome.kind === 'conversation') { navigate(`/chat/${outcome.conversation.conversationId}`, { replace: true }); return; }
+          showToast(outcome.kind === 'request_sent' ? "Request sent — you don't follow each other yet." : outcome.message);
+        } catch (err: any) {
+          if (!cancelled) showToast(err?.message || "Couldn't open that chat.");
+        }
+        if (!cancelled) navigate('/connect', { replace: true });
+      })();
+      return () => { cancelled = true; };
     }, [targetUserParam]);
     return <div className="w-full h-full bg-[#0A0A12]" />;
   }
@@ -1050,7 +1066,7 @@ export default function ConnectScreen() {
     return {
       ...row,
       avatar: g?.avatar || row.avatar,
-      lastMessage: local?.text || (row.isGroup ? (g?.lastMessage || 'Group created') : 'Say hi 👋'),
+      lastMessage: local?.text || (row.isGroup ? (g?.lastMessage || 'Group created') : (c.requestIntro?.text || 'Say hi 👋')),
       time: formatConversationTime(new Date(Math.max(serverAt, local?.at || 0)).toISOString()),
       muted: !!c.muted,
       pinned: !!c.pinned,
@@ -1097,7 +1113,7 @@ export default function ConnectScreen() {
         <div>
           <h1 className="text-2xl font-black tracking-tight bg-gradient-to-r from-neon-purple to-neon-blue bg-clip-text text-transparent">Connect</h1>
           <p className="text-[10px] text-white/30 font-medium">
-            {totalUnread > 0 ? `${totalUnread} unread message${totalUnread === 1 ? '' : 's'} 💬` : 'All caught up 💬'}
+            {totalUnread > 0 ? `${totalUnread} unread chat${totalUnread === 1 ? '' : 's'} 💬` : 'All caught up 💬'}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -1125,15 +1141,8 @@ export default function ConnectScreen() {
           />
         </div>
         
-        {/* Filters */}
-        <AnimatePresence>
-          {isSearchFocused && (
-            <motion.div 
-              initial={{ height: 0, opacity: 0, marginTop: 0 }}
-              animate={{ height: 'auto', opacity: 1, marginTop: 12 }}
-              exit={{ height: 0, opacity: 0, marginTop: 0 }}
-              className="flex gap-2 overflow-x-auto no-scrollbar"
-            >
+        {/* Filters — always visible so Unread, Groups and folders are one tap away. */}
+            <div className="flex gap-2 overflow-x-auto no-scrollbar mt-3" data-testid="chat-filter-chips">
               {['All', 'Unread', 'Groups'].map(f => (
                 <button
                   key={f}
@@ -1152,9 +1161,7 @@ export default function ConnectScreen() {
                   {folder.emoji} {folder.name}
                 </button>
               ))}
-            </motion.div>
-          )}
-        </AnimatePresence>
+            </div>
       </div>
 
       <div className="flex-1 overflow-y-auto w-full flex flex-col no-scrollbar pb-20 relative z-10">
@@ -1514,7 +1521,7 @@ export default function ConnectScreen() {
                     </div>
                     <div className="text-left flex-1">
                        <div className="text-white font-bold text-lg">Add Contact by Username</div>
-                       <div className="text-white/50 text-sm">Resolve a real account so you can call them</div>
+                       <div className="text-white/50 text-sm">Find someone by their exact username</div>
                     </div>
                  </button>
               </div>
@@ -1526,9 +1533,11 @@ export default function ConnectScreen() {
       {showAddContactByUsername && (
         <AddContactByUsernameSheet
           onClose={() => setShowAddContactByUsername(false)}
-          onResolved={(username) => {
+          onResolved={(contact) => {
             setShowAddContactByUsername(false);
-            navigate(`/chat/custom_${username}`);
+            // Open the real dm- conversation (or send a message request when
+            // you don't follow each other), never a local custom_ thread.
+            void tryCreateConversationAndNavigate(contact.signalingUserId);
           }}
         />
       )}
@@ -1580,13 +1589,14 @@ export default function ConnectScreen() {
                   <div className="h-px bg-white/5 my-2 mx-2" />
                 </div>
               )}
-              {newChatResults === null && resolvedContacts.length > 0 && (
+              {newChatResults === null && resolvedContacts.some(c => !newChatCandidates.some(p => p.userId === c.signalingUserId)) && (
                 <div className="mb-2">
                   <div className="px-3 py-2 text-[10px] font-black text-gray-500 uppercase tracking-widest">Your Contacts</div>
-                  {resolvedContacts.map(contact => (
+                  {resolvedContacts.filter(c => !newChatCandidates.some(p => p.userId === c.signalingUserId)).map(contact => (
                     <div key={contact.signalingUserId} className="w-full flex items-center gap-3 p-3 rounded-2xl hover:bg-white/5 transition-colors">
                       <button
-                        onClick={() => { setShowNewChatPicker(false); navigate(`/chat/custom_${contact.username}`); }}
+                        onClick={() => { void tryCreateConversationAndNavigate(contact.signalingUserId); }}
+                        disabled={sendingRequestToId === contact.signalingUserId}
                         className="flex-1 flex items-center gap-3 text-left min-w-0"
                       >
                         <UserAvatar src={null} name={contact.username} size={48} />
