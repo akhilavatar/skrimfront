@@ -353,6 +353,32 @@ export async function updatePost(id: string, caption: string): Promise<PulsePost
   return data.post;
 }
 
+/** Medium round 4 (PUL-B09): GET /posts/scheduled/mine — your scheduled posts, soonest first. */
+export async function listMyScheduledPosts(): Promise<PulsePostView[]> {
+  const baseUrl = requireBaseUrl();
+  const res = await fetch(`${baseUrl}/posts/scheduled/mine`, { headers: authHeaders() });
+  const data = await parseJson(res);
+  if (!res.ok || !data?.success) {
+    throw new PulseContentApiError(data?.error || `GET /posts/scheduled/mine failed: HTTP ${res.status}`, codeForStatus(res.status));
+  }
+  return Array.isArray(data.posts) ? data.posts : [];
+}
+
+/** Medium round 4 (PUL-B09): move a scheduled post, or pass null to post it now. */
+export async function reschedulePost(id: string, scheduledFor: string | null): Promise<PulsePostView | null> {
+  const baseUrl = requireBaseUrl();
+  const res = await fetch(`${baseUrl}/posts/${encodeURIComponent(id)}/schedule`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ scheduledFor }),
+  });
+  const data = await parseJson(res);
+  if (!res.ok || !data?.success) {
+    throw new PulseContentApiError(data?.error || `PATCH /posts/:id/schedule failed: HTTP ${res.status}`, codeForStatus(res.status));
+  }
+  return data.post ?? null;
+}
+
 // -----------------------------------------------------------------------------
 // Sparks
 // -----------------------------------------------------------------------------

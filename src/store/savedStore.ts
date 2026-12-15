@@ -2,20 +2,20 @@ import { useAuthStore } from './authStore';
 import { create } from 'zustand';
 import { markSavedAt, clearSavedAt } from '../lib/dataRetention';
 import { listSavedItemsReal, saveItemReal, unsaveItemReal, type SavedItemRaw } from '../lib/savedItemsApi';
-import { pulsePostViewToLegacyShape, sparkViewToLegacyShape, vibeViewToLegacyShape } from '../lib/pulseContentApi';
+import { pulsePostViewToLegacyShape, sparkViewToLegacyShape, vibeViewToLegacyShape, warmAuthorDirectory } from '../lib/pulseContentApi';
 import { resolveMyUserId } from '../lib/mock/skrimAlgorithm';
+import { flashToast } from '../lib/flashToast';
 
 interface SavedState {
   savedPosts: string[];      // array of post IDs
   repostedPosts: string[];   // array of post IDs
   savedFullPosts: any[];     // full post objects for display in Identity
   hydrate: () => Promise<void>;
-  savePost: (postId: string, postObj?: any) => Promise<void>;
-  unsavePost: (postId: string) => Promise<void>;
+  /** Resolves true once the server has it; false (already reported to the user) if not. */
+  savePost: (postId: string, postObj?: any) => Promise<boolean>;
+  unsavePost: (postId: string) => Promise<boolean>;
 }
 
-const SAVED_KEY = 'skrimchat_saved_posts';
-const SAVED_FULL_KEY = 'skrimchat_saved_posts_full';
 
 /**
  * Adapts a raw savedFullPosts row (a real PulsePostView/SparkView/VibeView
@@ -39,78 +39,87 @@ function adaptSavedFullPost(raw: SavedItemRaw, myUserId: string): any {
   }
 }
 
+// Medium round 4 (PUL-B28, PUL-B03): the server is the only record of what
+// is saved. A failed save or unsave is reported and undone instead of
+// faking success in an unscoped localStorage key, and concurrent hydrates
+// share one request.
+let hydrateInFlight: Promise<void> | null = null;
+const SAVE_FAILED = "⚠️ Couldn't update Saved. Check your connection and try again.";
+
 export const useSavedStore = create<SavedState>((set, get) => ({
   savedPosts: [],
   repostedPosts: [],
   savedFullPosts: [],
 
-  hydrate: async () => {
+  hydrate: () => {
     // Not signed in yet (app start-up): the feed hydrates again once it is,
     // instead of firing a request the server must reject.
-    if (!useAuthStore.getState().accessToken) return;
-    try {
-      const res = await listSavedItemsReal();
-      const myUserId = resolveMyUserId();
-      set({
-        savedPosts: res.savedPosts,
-        savedFullPosts: res.savedFullPosts.map(p => adaptSavedFullPost(p, myUserId)),
-        repostedPosts: res.repostedPosts,
-      });
-    } catch (e) {
-      console.warn("Failed to fetch saved items from the real backend, fallback locally", e);
+    if (!useAuthStore.getState().accessToken) return Promise.resolve();
+    if (hydrateInFlight) return hydrateInFlight;
+    hydrateInFlight = (async () => {
       try {
-        const ids: string[] = JSON.parse(localStorage.getItem(SAVED_KEY) || '[]');
-        const fullPosts: any[] = JSON.parse(localStorage.getItem(SAVED_FULL_KEY) || '[]');
-        const reposts: any[] = JSON.parse(localStorage.getItem('skrimchat_reposts') || '[]');
-        const repostIds = reposts.map((r: any) => r.originalPost?.id || r.id).filter(Boolean);
-        set({ savedPosts: ids, savedFullPosts: fullPosts, repostedPosts: repostIds });
-      } catch (err) {
-        set({ savedPosts: [], savedFullPosts: [], repostedPosts: [] });
+        const res = await listSavedItemsReal();
+        const myUserId = resolveMyUserId();
+        // Medium round 4 (PUL-B34): learn the authors' real handles first,
+        // so Saved doesn't show placeholder names like "@member_…".
+        await warmAuthorDirectory(res.savedFullPosts.map((p: any) => p?.authorUserId)).catch(() => undefined);
+        set({
+          savedPosts: res.savedPosts,
+          savedFullPosts: res.savedFullPosts.map(p => adaptSavedFullPost(p, myUserId)),
+          repostedPosts: res.repostedPosts,
+        });
+      } catch (e) {
+        // Keep what we last had from the server rather than guessing.
+        console.warn("Failed to fetch saved items", e);
+      } finally {
+        hydrateInFlight = null;
       }
-    }
+    })();
+    return hydrateInFlight;
   },
 
   savePost: async (postId: string, postObj?: any) => {
+    const before = get();
+    if (!before.savedPosts.includes(postId)) {
+      set({
+        savedPosts: [postId, ...before.savedPosts],
+        savedFullPosts: postObj && !before.savedFullPosts.some((p: any) => p?.id === postId) ? [postObj, ...before.savedFullPosts] : before.savedFullPosts,
+      });
+    }
     try {
       await saveItemReal(postId);
     } catch (e) {
-      console.warn("Failed to save post via real backend, fallback locally", e);
+      console.warn("Failed to save post", e);
+      set({ savedPosts: before.savedPosts, savedFullPosts: before.savedFullPosts });
+      window.dispatchEvent(new CustomEvent('skrimchat_post_saved', { detail: { postId, isSaving: false } }));
+      flashToast(SAVE_FAILED);
+      return false;
     }
-    try {
-      const ids: string[] = JSON.parse(localStorage.getItem(SAVED_KEY) || '[]');
-      if (!ids.includes(postId)) {
-        const updated = [postId, ...ids];
-        localStorage.setItem(SAVED_KEY, JSON.stringify(updated));
-        markSavedAt(postId);
-
-        if (postObj) {
-          const full: any[] = JSON.parse(localStorage.getItem(SAVED_FULL_KEY) || '[]');
-          if (!full.find((p: any) => p.id === postId)) {
-            const updatedFull = [postObj, ...full];
-            localStorage.setItem(SAVED_FULL_KEY, JSON.stringify(updatedFull));
-          }
-        }
-      }
-    } catch (e) {}
-    await get().hydrate();
+    markSavedAt(postId);
+    void get().hydrate();
     window.dispatchEvent(new CustomEvent('skrimchat_post_saved', { detail: { postId, isSaving: true } }));
+    return true;
   },
 
   unsavePost: async (postId: string) => {
+    const before = get();
+    set({
+      savedPosts: before.savedPosts.filter(id => id !== postId),
+      savedFullPosts: before.savedFullPosts.filter((p: any) => p?.id !== postId),
+    });
     try {
       await unsaveItemReal(postId);
     } catch (e) {
-      console.warn("Failed to unsave post via real backend, fallback locally", e);
+      console.warn("Failed to unsave post", e);
+      set({ savedPosts: before.savedPosts, savedFullPosts: before.savedFullPosts });
+      window.dispatchEvent(new CustomEvent('skrimchat_post_saved', { detail: { postId, isSaving: true } }));
+      flashToast(SAVE_FAILED);
+      return false;
     }
-    try {
-      const ids: string[] = JSON.parse(localStorage.getItem(SAVED_KEY) || '[]');
-      localStorage.setItem(SAVED_KEY, JSON.stringify(ids.filter(id => id !== postId)));
-      clearSavedAt(postId);
-      const full: any[] = JSON.parse(localStorage.getItem(SAVED_FULL_KEY) || '[]');
-      localStorage.setItem(SAVED_FULL_KEY, JSON.stringify(full.filter((p: any) => p.id !== postId)));
-    } catch (e) {}
-    await get().hydrate();
+    clearSavedAt(postId);
+    void get().hydrate();
     window.dispatchEvent(new CustomEvent('skrimchat_post_saved', { detail: { postId, isSaving: false } }));
+    return true;
   },
 }));
 

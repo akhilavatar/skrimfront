@@ -252,6 +252,7 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
   const hasCaption = !!captionText.trim();
   const showCaption = !currentPost ? true : (hasCaption && !isTextOnly);
   
+  const hasRealAudio = !!(currentPost?.audio || currentPost?.audioContext || currentPost?.audioUrl || currentPost?.music);
   const musicText = currentPost?.audio ||
                     currentPost?.audioContext || 
                     (typeof currentPost?.music === 'string' ? currentPost.music : currentPost?.music?.name || currentPost?.music?.title) ||
@@ -587,7 +588,7 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
             <div className="flex items-center gap-2">
               <p className="text-sm font-bold text-white drop-shadow-md group-hover:underline">{author?.username || 'user'}</p>
             </div>
-            <p className="text-xs text-white/70 drop-shadow-md">Just now</p>
+            <p className="text-xs text-white/70 drop-shadow-md">{viewerTimeLabel(currentPost)}</p>
             {currentPost?.isReshare && (
               <div className="flex items-center gap-1 text-[9px] text-neon-blue font-mono font-bold mt-1 bg-neon-blue/15 border border-neon-blue/30 px-2 py-0.5 rounded-md w-fit">
                 <Repeat className="w-2.5 h-2.5 text-neon-blue" />
@@ -608,7 +609,8 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
           {(!type || type === 'post' || type === 'image') && !currentUrl.includes('400/700') && !isVibePost && <><span className="text-sm drop-shadow-md">⚡</span> <span className="text-xs font-bold text-neon-purple">Pulse Post</span></>}
           {(type === 'reel' || type === 'video' || type === 'vibe' || (type === 'saved' && isVibePost) || currentUrl.includes('400/700')) && type !== 'repost' && <><span className="text-sm drop-shadow-md">🎬</span> <span className="text-xs font-bold text-neon-blue">Vibe</span></>}
           {type === 'story' && <><span className="text-sm drop-shadow-md">✨</span> <span className="text-xs font-bold text-neon-pink">Spark</span></>}
-          {type === 'saved' && !currentUrl.includes('400/700') && !isVibePost && <><span className="text-sm drop-shadow-md grayscale opacity-80">🔖</span> <span className="text-xs font-bold text-gray-400">Saved</span></>}
+          {/* Medium round 4 (PUL-B34): the Save button below already shows "Saved". */}
+          {type === 'saved' && !currentUrl.includes('400/700') && !isVibePost && <><span className="text-sm drop-shadow-md">⚡</span> <span className="text-xs font-bold text-neon-purple">Pulse Post</span></>}
           {type === 'repost' && (
             isVibePost ? (
               <><span className="text-xs drop-shadow-md">🎬🔄</span> <span className="text-xs font-bold text-green-400">Vibe Repost</span></>
@@ -639,10 +641,10 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
                 e.stopPropagation();
                 setShowDeleteConfirm(true);
               }}
-              title="Delete post"
+              title={type === 'saved' ? 'Remove from Saved' : 'Delete post'}
               className="w-10 h-10 bg-red-500/20 text-red-400 hover:bg-red-500/30 rounded-full flex items-center justify-center transition backdrop-blur-md border border-red-500/30 active:scale-95 z-[60]"
             >
-              <Trash2 className="w-5 h-5" />
+              {type === 'saved' ? <Bookmark className="w-5 h-5" /> : <Trash2 className="w-5 h-5" />}
             </button>
           )}
           {(isVideoItem || currentPost?.audio || currentPost?.audioUrl) && (
@@ -837,12 +839,15 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
             </div>
           )}
 
-          <div className="flex items-center gap-2 mb-4 cursor-pointer">
-            <Music className="w-4 h-4 text-white/70" />
-            <span className="text-xs text-white/70 font-semibold truncate hover:underline">{musicText}</span>
-          </div>
+          {/* Medium round 4 (PUL-B34): no "Original Audio" line under a plain text post. */}
+          {(hasRealAudio || isVideoItem) && (
+            <div className="flex items-center gap-2 mb-4 cursor-pointer">
+              <Music className="w-4 h-4 text-white/70" />
+              <span className="text-xs text-white/70 font-semibold truncate hover:underline">{musicText}</span>
+            </div>
+          )}
           
-          <div className="mb-6">
+          <div className="mb-6 max-w-full overflow-x-auto no-scrollbar">
             <ReactionRow contentType={reactionContentType} contentId={serverPostId} initialReactions={reactions as Record<string, number>} activeReactionId={myReaction} onReact={(rId, r) => {
               applyReaction(rId);
               if (rId && r) {
@@ -866,11 +871,10 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
               <span className="text-xs font-bold text-white">Share</span>
             </button>
             <button 
-              onClick={(e) => { 
+              onClick={async (e) => { 
                 addRipple(e);
                 if (savedPosts.includes(currentPostId)) {
-                  unsavePost(currentPostId);
-                  showToast("Post removed from Saved");
+                  if (await unsavePost(currentPostId)) showToast("Post removed from Saved");
                 } else {
                   // Construct a valid object to save
                   const objToSave = currentPost || {
@@ -882,8 +886,7 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
                     avatar: author.avatar,
                     createdAt: Date.now()
                   };
-                  savePost(currentPostId, objToSave);
-                  showToast("Post saved to Identity");
+                  if (await savePost(currentPostId, objToSave)) showToast("Post saved to Identity");
                 }
               }} 
               className="flex flex-col items-center gap-1 group ml-auto bg-white/10 hover:bg-white/20 transition px-5 py-2 rounded-2xl backdrop-blur-md border border-white/5"
@@ -1106,8 +1109,9 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
               <div className="w-14 h-14 bg-red-500/10 border border-red-500/20 rounded-full flex items-center justify-center mx-auto mb-4">
                 <Trash2 className="w-6 h-6 text-red-400 animate-pulse" />
               </div>
-              <h3 className="text-lg font-bold text-white mb-2">Delete Pulse Post</h3>
-              <p className="text-sm text-white/60 mb-6">Are you sure you want to delete this pulse post? This cannot be undone.</p>
+              {/* Medium round 4 (PUL-B34): from Saved, this only removes it from your list. */}
+              <h3 className="text-lg font-bold text-white mb-2">{type === 'saved' ? 'Remove from Saved?' : 'Delete Pulse Post'}</h3>
+              <p className="text-sm text-white/60 mb-6">{type === 'saved' ? "The post stays where it is. It's only taken off your Saved list." : 'Are you sure you want to delete this pulse post? This cannot be undone.'}</p>
               <div className="flex gap-3">
                 <button
                   onClick={() => setShowDeleteConfirm(false)}
@@ -1124,7 +1128,7 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
                   }}
                   className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-medium transition active:scale-95 text-sm shadow-[0_4px_20px_rgba(220,38,38,0.3)]"
                 >
-                  Delete
+                  {type === 'saved' ? 'Remove' : 'Delete'}
                 </button>
               </div>
             </motion.div>
@@ -1203,4 +1207,17 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
 
     </div>
   );
+}
+
+/** Medium round 4 (PUL-B34): real "how long ago" instead of a fixed "Just now". */
+function viewerTimeLabel(post: any): string {
+  const raw = post?.createdAt ?? post?.timestamp;
+  const ts = typeof raw === 'number' ? raw : typeof raw === 'string' ? Date.parse(raw) : NaN;
+  if (!Number.isFinite(ts)) return typeof post?.time === 'string' ? post.time : '';
+  const mins = Math.floor((Date.now() - ts) / 60000);
+  if (mins < 1) return 'Just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return `${Math.floor(hrs / 24)}d ago`;
 }

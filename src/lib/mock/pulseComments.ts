@@ -3,6 +3,7 @@ import { accountScopedKey, getCurrentLocalAccountId } from '../localAccountScope
 import { useAuthStore } from '../../store/authStore';
 import {
   createComment as createCommentReal,
+  deleteComment as deleteCommentReal,
   listComments as listCommentsReal,
   getCommentCount as getCommentCountReal,
   resolvePulseAuthorDisplay,
@@ -58,6 +59,7 @@ function commentViewsToLegacyShape(views: CommentView[], myUserId: string): Puls
       pulses: 0,
       time: formatCommentRelativeTime(view.createdAt),
       avatar: display.avatar,
+      isMine: !!myUserId && view.authorUserId === myUserId,
     };
   });
   return mapped.map((c) => (c.replyToId ? { ...c, replyToHandle: handleById.get(c.replyToId) } : c));
@@ -106,6 +108,8 @@ export interface PulseComment {
   hasPulsed?: boolean;
   /** The real backend comment id, once a locally-optimistic comment is confirmed persisted — mirrors serverPostId/serverSparkId/serverVibeId's naming convention. */
   serverCommentId?: string;
+  /** Medium round 4 (PUL-B27): written by the signed-in person, so it can be deleted. */
+  isMine?: boolean;
 }
 
 /**
@@ -166,16 +170,21 @@ function writeStore(store: Record<string, PulseComment[]>) {
   } catch {}
 }
 
-/** Loads the real comment list for a post (contentType is always "pulse_post" here — Vibes/Sparks comments are separate, undecided work, see pulseComments.ts's own scope). Falls back to the deterministic local/mock list on any failure (unresolved post, network error, or a non-server postId that never had a real row to begin with). */
-export async function getPostComments(postId: string, displayCount?: number): Promise<PulseComment[]> {
-  try {
-    const myUserId = resolveMyUserId();
-    const views = await listCommentsReal('pulse_post', postId, { limit: 50 });
-    return commentViewsToLegacyShape(views, myUserId);
-  } catch (err) {
-    console.warn(`Real GET /comments/pulse_post/${postId} failed. Returning local fallback.`, err);
-    return getPostCommentsLocal(postId, displayCount);
-  }
+/**
+ * Loads the real comment list for a post (contentType is always
+ * "pulse_post" here). Medium round 4 (PUL-B26): no more made-up comments
+ * from made-up people when the server can't be reached — this throws, and
+ * the sheet shows "Couldn't load comments" with a Retry button.
+ */
+export async function getPostComments(postId: string, _displayCount?: number): Promise<PulseComment[]> {
+  const myUserId = resolveMyUserId();
+  const views = await listCommentsReal('pulse_post', postId, { limit: 50 });
+  return commentViewsToLegacyShape(views, myUserId);
+}
+
+/** Medium round 4 (PUL-B27): delete your own comment on the server. */
+export async function deletePostComment(postId: string, serverCommentId: string): Promise<void> {
+  await deleteCommentReal('pulse_post', postId, serverCommentId);
 }
 
 export function getPostCommentsLocal(postId: string, displayCount?: number): PulseComment[] {

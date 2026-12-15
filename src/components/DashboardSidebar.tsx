@@ -200,7 +200,7 @@ export function DashboardSidebar() {
           <div className="flex-1 bg-white/5 backdrop-blur-md rounded-xl p-2 flex flex-col items-center justify-center border border-white/5 hover:bg-white/10 cursor-pointer active:scale-95 transition group" onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_stat', { detail: 'pulse' }))}>
              <div className="flex items-center gap-1 mb-0.5">
                 <Zap className="w-3.5 h-3.5 text-neon-purple group-hover:scale-110 transition-transform" />
-                <span className="text-[13px] font-black text-white">{pulseScore.toLocaleString()}</span>
+                <span className="text-[13px] font-black text-white">{realStats ? pulseScore.toLocaleString() : '—'}</span>
              </div>
              <span className="text-[9px] text-gray-400 font-bold uppercase tracking-wider">Pulse</span>
           </div>
@@ -218,7 +218,7 @@ export function DashboardSidebar() {
           <div className={`flex-1 backdrop-blur-md rounded-xl p-2 flex flex-col items-center justify-center border hover:bg-white/10 cursor-pointer active:scale-95 transition group ${blazeWarning ? 'bg-red-500/10 border-red-500/30' : 'bg-white/5 border-white/5'}`} onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_stat', { detail: 'blaze' }))}>
              <div className="flex items-center gap-1 mb-0.5 relative">
                 <Flame className={`w-3.5 h-3.5 group-hover:scale-110 transition-transform ${blazeWarning ? 'text-red-500 animate-pulse' : 'text-[#FF6B00]'}`} />
-                <span className={`text-[13px] font-black text-white ${blazeWarning ? 'text-red-400 animate-pulse' : ''}`}>{blazeRun}d</span>
+                <span className={`text-[13px] font-black text-white ${blazeWarning ? 'text-red-400 animate-pulse' : ''}`}>{realStats ? `${blazeRun}d` : '—'}</span>
              </div>
              <span className="text-[9px] text-gray-400 font-bold uppercase tracking-wider whitespace-nowrap">
                 {blazeWarning ? '⚠️ At Risk' : 'Blaze Run'}
@@ -312,6 +312,8 @@ export function DashboardSidebar() {
   );
 }
 
+// Medium round 4 (PUL-B02): until the real numbers arrive (or when they
+// can't be loaded) the strip shows "—", not zeros that look real.
 export function MobileStatsDashboard() {
   const { stats: realStats } = useUserStats();
   const { missions } = useDailyMissionsReal();
@@ -351,7 +353,7 @@ export function MobileStatsDashboard() {
       {/* Pulse */}
       <div className="bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5 whitespace-nowrap active:scale-95 transition shrink-0" onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_stat', { detail: 'pulse' }))}>
          <Zap className="w-3 h-3 text-neon-purple" />
-         <span className="text-[11px] font-black text-white">{pulseScore >= 1000 ? (pulseScore/1000).toFixed(1) + 'K' : pulseScore}</span>
+         <span className="text-[11px] font-black text-white">{!realStats ? '—' : pulseScore >= 1000 ? (pulseScore/1000).toFixed(1) + 'K' : pulseScore}</span>
       </div>
 
       {/* Rank */}
@@ -363,13 +365,13 @@ export function MobileStatsDashboard() {
       {/* Blaze */}
       <div className="bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5 whitespace-nowrap active:scale-95 transition shrink-0" onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_stat', { detail: 'blaze' }))}>
          <Flame className="w-3 h-3 text-[#FF6B00]" />
-         <span className="text-[11px] font-black text-white">{blazeRun}d</span>
+         <span className="text-[11px] font-black text-white">{realStats ? `${blazeRun}d` : '—'}</span>
       </div>
 
       {/* Missions */}
       <div className="bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 flex items-center gap-2 whitespace-nowrap active:scale-95 transition shrink-0" onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_missions'))}>
          <div className="flex items-center gap-1">
-            <span className="text-[11px] font-black text-white">{completedMissions}/{totalMissions}</span>
+            <span className="text-[11px] font-black text-white">{totalMissions > 0 ? `${completedMissions}/${totalMissions}` : '—'}</span>
          </div>
          <div className="h-1 w-12 bg-black/50 rounded-full overflow-hidden">
              <div className="h-full bg-gradient-to-r from-neon-purple to-neon-blue" style={{ width: `${missionProgress}%` }} />

@@ -11,14 +11,15 @@ import {
   Quote, Search, Check, MessageSquare, Share2, Copy, Sparkles,
 } from 'lucide-react';
 import { AvatarWithRing } from './ui';
-import { getPostComments, addPostComment, PulseComment } from '../lib/mock/pulseComments';
+import { getPostComments, addPostComment, deletePostComment, PulseComment } from '../lib/mock/pulseComments';
 import { PulseContentApiError, createSpark as createSparkReal } from '../lib/pulseContentApi';
-import { createRepost, RepostsApiError } from '../lib/repostsApi';
+import { createRepost, listReposts, deleteRepost, RepostsApiError } from '../lib/repostsApi';
 import { containsFilteredKeywordSync, getPostModerationSettings } from '../lib/mock/mockSocialGraph';
 import { generateVideoThumbnail } from '../lib/services/thumbnailService';
 import { saveRecord, getAllRecords } from '../lib/services/mediaStorage';
 import { listResolvedContacts, RESOLVED_CONTACTS_CHANGED_EVENT, type ResolvedContact } from '../lib/contactResolution';
 import { sendChatMessageHeadless } from '../lib/e2e/chatSend';
+import { openOrRequestDirectChat } from '../lib/directChat';
 import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
 
 // ─── Comments Sheet ─────────────────────────────────────────────────────────
@@ -36,12 +37,23 @@ export function PulseCommentsSheet({
   const [replyingTo, setReplyingTo] = useState<{ id: string; handle: string } | null>(null);
   const [commentsDisabled, setCommentsDisabled] = useState(false);
   const [postFilteredWords, setPostFilteredWords] = useState<string[]>([]);
+  // Medium round 4 (PUL-B26): real loading and error states, no fake comments.
+  const [loadState, setLoadState] = useState<'loading' | 'ok' | 'error'>('loading');
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     const fetchComments = async () => {
       if (isOpen && postId) {
-        const loaded = await getPostComments(postId, postCommentCount);
-        setComments(loaded);
+        setLoadState('loading');
+        try {
+          const loaded = await getPostComments(postId, postCommentCount);
+          setComments(loaded);
+          setLoadState('ok');
+        } catch (e) {
+          console.warn('Comments failed to load', e);
+          setComments([]);
+          setLoadState('error');
+        }
         try {
           const settings = await getPostModerationSettings(serverPostId || postId);
           setCommentsDisabled(settings.commentsDisabled || false);
@@ -53,14 +65,32 @@ export function PulseCommentsSheet({
     };
     fetchComments();
     if (!isOpen) { setReplyingTo(null); setCommentInput(''); }
-  }, [isOpen, postId, postCommentCount, serverPostId]);
+  }, [isOpen, postId, postCommentCount, serverPostId, reloadTick]);
+
+  // Medium round 4 (PUL-B27): delete your own comment.
+  const handleDelete = async (c: PulseComment) => {
+    const serverId = c.serverCommentId;
+    if (!serverId) return;
+    if (!window.confirm('Delete this comment?')) return;
+    try {
+      await deletePostComment(serverPostId || postId, serverId);
+      setComments(prev => prev.filter(x => x.id !== c.id));
+      flashToast('Comment deleted');
+    } catch (err) {
+      const msg = err instanceof PulseContentApiError ? err.message : "Couldn't delete the comment. Check your connection and try again.";
+      flashToast(`⚠️ ${msg}`);
+    }
+  };
 
   const handleSend = async () => {
     if (!commentInput.trim()) return;
     if (commentsDisabled) return;
     const lower = commentInput.toLowerCase();
-    if (containsFilteredKeywordSync(commentInput)) { setCommentInput(''); return; }
-    if (postFilteredWords.some(w => lower.includes(w.toLowerCase()))) { setCommentInput(''); return; }
+    // Medium round 4 (PUL-B25): say why, and keep the text so it can be edited.
+    if (containsFilteredKeywordSync(commentInput) || postFilteredWords.some(w => lower.includes(w.toLowerCase()))) {
+      flashToast("⚠️ Your comment has a word that's filtered here, so it wasn't posted.");
+      return;
+    }
     const newId = `${postId}_${currentUser?.username?.replace('@', '') || 'you'}_${Date.now()}`;
     let rootId = replyingTo?.id;
     if (rootId) {
@@ -78,17 +108,20 @@ export function PulseCommentsSheet({
       avatar: currentUser?.avatar || DEFAULT_AVATAR,
     };
     setComments(prev => prev.some(c => c.id === newId) ? prev : [newComment, ...prev]);
+    // A reply to a comment you just posted must use its real server id (PUL-B25).
+    const rootTarget = rootId ? comments.find(c => c.id === rootId) : undefined;
+    const serverRootId = rootTarget?.serverCommentId ?? rootId;
     try {
-      const created = await addPostComment(postId, newComment);
-      setComments(prev => prev.map(c => (c.id === newId ? { ...c, serverCommentId: created.id } : c)));
+      const created = await addPostComment(postId, { ...newComment, replyToId: serverRootId });
+      setComments(prev => prev.map(c => (c.id === newId ? { ...c, serverCommentId: created.id, isMine: true } : c)));
       setCommentInput('');
       setReplyingTo(null);
       onCommentAdded(newComment);
     } catch (err) {
       console.warn("Real addComment request failed, reverting optimistic addition", err);
       setComments(prev => prev.filter(c => c.id !== newId));
-      const msg = err instanceof PulseContentApiError ? err.message : 'Comment failed to send — please try again.';
-      window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `⚠️ ${msg}` }));
+      const msg = err instanceof PulseContentApiError ? err.message : "Couldn't post your comment. Check your connection and try again.";
+      flashToast(`⚠️ ${msg}`);
     }
   };
 
@@ -125,6 +158,18 @@ export function PulseCommentsSheet({
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-6">
+              {loadState === 'loading' && comments.length === 0 && (
+                <p className="text-center text-sm text-gray-500 py-8">Loading comments…</p>
+              )}
+              {loadState === 'error' && (
+                <div className="text-center py-8 space-y-3">
+                  <p className="text-sm text-gray-300">Couldn't load comments. Check your connection.</p>
+                  <button onClick={() => setReloadTick(t => t + 1)} className="px-4 py-2 rounded-full bg-white/10 text-sm text-white">Try again</button>
+                </div>
+              )}
+              {loadState === 'ok' && comments.length === 0 && (
+                <p className="text-center text-sm text-gray-500 py-8">No comments yet.</p>
+              )}
               {(() => {
                 const visibleComments = comments.filter(c => !containsFilteredKeywordSync(c.text));
                 const topLevel = visibleComments.filter(c => !c.replyToId);
@@ -140,11 +185,11 @@ export function PulseCommentsSheet({
                   const replies = repliesByRoot.get(c.id) || [];
                   return (
                     <div key={c.id}>
-                      <CommentRow comment={c} onPulse={() => handlePulseComment(c.id)} onReply={() => setReplyingTo({ id: c.id, handle: c.handle })} />
+                      <CommentRow comment={c} onPulse={() => handlePulseComment(c.id)} onReply={() => setReplyingTo({ id: c.id, handle: c.handle })} onDelete={c.isMine && c.serverCommentId ? () => handleDelete(c) : undefined} />
                       {replies.length > 0 && (
                         <div className="ml-[44px] mt-3 space-y-3 border-l border-white/10 pl-4">
                           {replies.map(r => (
-                            <CommentRow key={r.id} comment={r} onPulse={() => handlePulseComment(r.id)} onReply={() => setReplyingTo({ id: c.id, handle: r.handle })} />
+                            <CommentRow key={r.id} comment={r} onPulse={() => handlePulseComment(r.id)} onReply={() => setReplyingTo({ id: c.id, handle: r.handle })} onDelete={r.isMine && r.serverCommentId ? () => handleDelete(r) : undefined} />
                           ))}
                         </div>
                       )}
@@ -200,7 +245,7 @@ export function PulseCommentsSheet({
   );
 }
 
-function CommentRow({ comment, onPulse, onReply }: { comment: PulseComment; onPulse: () => void; onReply: () => void }) {
+function CommentRow({ comment, onPulse, onReply, onDelete }: { comment: PulseComment; onPulse: () => void; onReply: () => void; onDelete?: () => void }) {
   return (
     <div className="flex gap-3">
       <AvatarWithRing src={comment.avatar} size="sm" isStory={false} />
@@ -225,6 +270,9 @@ function CommentRow({ comment, onPulse, onReply }: { comment: PulseComment; onPu
             <MessageCircle className="w-4 h-4 text-gray-400 group-hover:text-blue-400" />
             <span className="text-xs text-gray-400 font-medium">Reply</span>
           </button>
+          {onDelete && (
+            <button className="text-xs text-gray-400 hover:text-red-400 font-medium" onClick={onDelete}>Delete</button>
+          )}
         </div>
       </div>
     </div>
@@ -325,7 +373,20 @@ export function PulseReshareSheet({
     } catch (err) {
       revertOptimisticRepost();
       if (err instanceof RepostsApiError && err.code === 'already_reposted') {
-        return "You've already reposted this";
+        // Medium round 4 (PUL-B35): offer to undo it, like Vibes does.
+        if (!window.confirm("You've already reposted this. Undo your repost? Your followers will stop seeing it.")) {
+          return "You've already reposted this";
+        }
+        try {
+          const mine = (await listReposts({ limit: 100 })).find(r => r.originalContentType === 'pulse_post' && r.originalContentId === originalContentId);
+          if (!mine) return "Couldn't find your repost. Pull to refresh and try again.";
+          await deleteRepost(mine.id);
+          window.dispatchEvent(new CustomEvent('skrimchat_post_unreposted', { detail: { originalContentId, repostId: mine.id } }));
+          return 'Repost removed';
+        } catch (undoErr) {
+          const m = undoErr instanceof RepostsApiError ? undoErr.message : "Couldn't undo the repost. Please try again.";
+          return `⚠️ ${m}`;
+        }
       }
       const msg = err instanceof RepostsApiError ? err.message : 'Repost failed to send — please try again.';
       return `⚠️ ${msg}`;
@@ -844,10 +905,22 @@ export function PulseSendSheet({
 
     const sentToNames: string[] = [];
     const failedNames: string[] = [];
+    const requestedNames: string[] = [];
 
     await Promise.all(selectedContacts.map(async (userId) => {
       const contact = allContacts.find(u => u.id === userId);
       const username = contact?.username || userId;
+      // PUL-B37: make sure a real conversation exists first, so the share
+      // shows up in the recipient's Connect list. If the pair needs a
+      // message request, send that instead of a share they can't see.
+      try {
+        const chat = await openOrRequestDirectChat(userId);
+        if (chat.kind === 'request_sent') { requestedNames.push(username); return; }
+        if (chat.kind === 'failed') { failedNames.push(username); return; }
+      } catch {
+        failedNames.push(username);
+        return;
+      }
       const ok = await sendChatMessageHeadless(myUserId, userId, 'content-share', plaintext, {
         id: `contentshare_${originalContentId}_${Date.now()}_${username}`,
       });
@@ -860,14 +933,17 @@ export function PulseSendSheet({
     // recipient isn't currently connected. Never silently claim success;
     // surface it the same honest way a real send failure elsewhere in
     // this app is surfaced.
+    const requestNote = requestedNames.length > 0
+      ? ` Sent a message request to @${requestedNames.join(', @')}; share again once they accept.`
+      : '';
     if (sentToNames.length === 0) {
-      close(`⚠️ Couldn't send — check your connection and try again.`);
+      close(requestedNames.length > 0 ? requestNote.trim() : `⚠️ Couldn't send — check your connection and try again.`);
       return;
     }
 
     const label = sentToNames.length === 1 ? `@${sentToNames[0]}` : `${sentToNames.length} people`;
     const successMsg = isSpark ? `💬 Spark sent to ${label}!` : isVibe ? `💬 Vibe sent to ${label}!` : `💬 Pulse sent to ${label}!`;
-    close(failedNames.length > 0 ? `${successMsg} (couldn't reach @${failedNames.join(', @')} — try again later)` : successMsg);
+    close((failedNames.length > 0 ? `${successMsg} (couldn't reach @${failedNames.join(', @')} — try again later)` : successMsg) + requestNote);
   };
 
   return (

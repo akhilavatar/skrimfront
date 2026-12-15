@@ -1015,10 +1015,10 @@ export default function IdentityScreen() {
     setSelectedMedia(null);
   };
 
-  const handleDeleteSaved = (item: any) => {
+  const handleDeleteSaved = async (item: any) => {
     if (!item || !item.id) return;
-    unsavePost(item.id);
-    setToastMessage('Item removed from Saved successfully');
+    if (!(await unsavePost(item.id))) return;
+    setToastMessage('Removed from Saved');
     setSelectedMedia(null);
   };
 
@@ -1851,8 +1851,10 @@ export default function IdentityScreen() {
                       e.stopPropagation();
                       togglePinPost(user?.username || '', (post as any).serverPostId || post.id).catch((err: any) => window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `⚠️ ${err?.message || "Couldn't pin that post"}` })));
                     }}
-                    className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center opacity-0 group-hover:opacity-100 transition active:scale-90"
+                    // Medium round 4 (PUL-B41): always visible and big enough to tap on a phone.
+                    className="absolute top-1 right-1 w-8 h-8 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center opacity-100 md:opacity-0 md:group-hover:opacity-100 transition active:scale-90"
                     title={isPinned ? 'Unpin post' : 'Pin to top of profile'}
+                    aria-label={isPinned ? 'Unpin post' : 'Pin to top of profile'}
                   >
                     {isPinned ? <PinOff className="w-3.5 h-3.5 text-white" /> : <Pin className="w-3.5 h-3.5 text-white" />}
                   </button>
