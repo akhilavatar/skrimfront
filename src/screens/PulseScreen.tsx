@@ -1,4 +1,5 @@
 import { muteUser as muteUserReal, blockUser as blockUserReal } from '../lib/privacyApi';
+import { SponsoredCard } from '../components/ads/SponsoredCard';
 import { COLORS } from '../constants/colors';
 import { WelcomeCard } from '../components/WelcomeCard';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
@@ -5356,7 +5357,7 @@ export default function PulseScreen() {
           </div>
         ) : (() => {
           const isBackgroundMuted = activeUserIndex !== null || isSparkCreatorOpen || !!storyBehindPostId || !!fullscreenMedia;
-          return displayedPosts.map((post, idx) => {
+          const feedCards = displayedPosts.map((post, idx) => {
             const uniqueKey = `${post.id || ""}_${idx}`;
             // Card selection is unchanged from before — just captured in a
             // variable now so a time-capsule post can wrap it in a sealed
@@ -5464,6 +5465,9 @@ export default function PulseScreen() {
             }
             return trackedCard;
           });
+          // PRO-B10: the paid ad, if any, sits after the third post, labelled Sponsored.
+          if (activeTab !== 'following') feedCards.splice(Math.min(3, feedCards.length), 0, <SponsoredCard key="sponsored-pulse" placement="pulse_feed" fallback="spark_stories" />);
+          return feedCards;
         })()}
 
         {isLoadingMore && (

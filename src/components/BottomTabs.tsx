@@ -2,9 +2,16 @@ import React from 'react';
 import { Home, Compass, PlaySquare, MessageCircle, User, Lock, Orbit, CalendarHeart } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 
+const FULL_SCREEN_PATHS = ['/promote'];
+
 export function BottomTabs() {
   const location = useLocation();
   const path = location.pathname;
+
+  // PRO-B01: full-screen create flows have their own buttons at the bottom,
+  // and the tab bar used to sit on top of them (tapping Continue hit
+  // "Connect" and threw the draft away). Hide the tabs there.
+  if (FULL_SCREEN_PATHS.some((p) => path === p || path.startsWith(`${p}/`))) return null;
 
   const tabs = [
     { name: 'Pulse', path: '/', icon: Home },

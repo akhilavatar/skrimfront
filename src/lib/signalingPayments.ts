@@ -73,7 +73,9 @@ export async function createPaymentOrder(
   });
   const data = await parseJsonSafe(res);
   if (!res.ok || !data?.success) {
-    throw new Error(data?.error || `Could not start payment (HTTP ${res.status}).`);
+    const err = new Error(data?.error || `Could not start payment (HTTP ${res.status}).`) as Error & { code?: string };
+    if (typeof data?.code === "string") err.code = data.code;
+    throw err;
   }
   return {
     orderId: data.orderId,

@@ -73,6 +73,13 @@ export function PaymentModal({ world, isOpen, onClose, onSuccess }: PaymentModal
 
     setPhase('processing1'); // fading content + spin coin
 
+    // Already paid for this World: never charge again, just let them in.
+    if (coinInfo?.alreadyPaid) {
+      setPhase('processing4');
+      setTimeout(() => setPhase('success'), 400);
+      return;
+    }
+
     try {
       if (method === 'coins') {
         // Coins: the server takes the coins and records the payment in one
@@ -107,6 +114,12 @@ export function PaymentModal({ world, isOpen, onClose, onSuccess }: PaymentModal
         // The server charges the World's real price (it ignores this amount).
         order = await createPaymentOrder(pricePaise || 100, 'INR', 'world_subscription', world.id);
       } catch (e: any) {
+        if (e?.code === 'ALREADY_PAID') {
+          setCoinInfo(c => (c ? { ...c, alreadyPaid: true } : c));
+          setPhase('processing4');
+          setTimeout(() => setPhase('success'), 400);
+          return;
+        }
         console.error("create-order failed:", e);
         setReason(e.message || "Could not start payment. Please try again.");
         setPhase('failed');

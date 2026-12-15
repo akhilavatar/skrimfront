@@ -22,6 +22,7 @@
  * had from day one.
  */
 
+import { splitFeedAd } from "./feedAds";
 import { DEFAULT_AVATAR } from './defaultAvatar';
 import { getSignalingHttpUrl } from "./getSignalingUrl";
 import { useAuthStore } from "../store/authStore";
@@ -213,7 +214,10 @@ export async function listPosts(options: { limit?: number; offset?: number; auth
   if (!res.ok || !data?.success) {
     throw new PulseContentApiError(data?.error || `GET /posts failed: HTTP ${res.status}`, codeForStatus(res.status));
   }
-  const posts: PulsePostView[] = Array.isArray(data.posts) ? data.posts : [];
+  // PRO-B10: a paid ad may be mixed into the first page; take it out so it
+  // never shows as a broken post, and keep it for the Sponsored card.
+  const isGeneralFirstPage = !options.offset && !options.authorIds?.length && !options.taggedUserId && !options.hashtag;
+  const posts = splitFeedAd<PulsePostView>(Array.isArray(data.posts) ? data.posts : [], "pulse_feed", isGeneralFirstPage);
   await warmAuthorDirectory([...posts.map((p) => p.authorUserId), ...posts.flatMap((p) => p.taggedUserIds || [])]);
   return posts;
 }
@@ -437,7 +441,7 @@ export async function listSparks(options: { limit?: number; offset?: number; moo
   if (!res.ok || !data?.success) {
     throw new PulseContentApiError(data?.error || `GET /sparks failed: HTTP ${res.status}`, codeForStatus(res.status));
   }
-  const sparks: SparkView[] = Array.isArray(data.sparks) ? data.sparks : [];
+  const sparks = splitFeedAd<SparkView>(Array.isArray(data.sparks) ? data.sparks : [], "spark_stories", !options.offset);
   await warmAuthorDirectory(sparks.flatMap((x) => [x.authorUserId, x.collabPartnerUserId]));
   return sparks;
 }

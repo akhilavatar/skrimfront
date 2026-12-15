@@ -154,7 +154,7 @@ export function StepTargeting({ targeting, onChange }: StepTargetingProps) {
   };
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5 pt-2">
       <h2 className="text-lg font-bold text-white">Who should see this?</h2>
 
       {/* Reach scope — flat price per day, no auction */}
