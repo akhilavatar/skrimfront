@@ -50,7 +50,7 @@ export function FolderPickerSheet({ chatId, currentFolderId, onClose }: Props) {
         <div className="w-10 h-1 rounded-full bg-white/15 mx-auto mb-4" />
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-white font-bold text-lg">Move to Folder</h2>
-          <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center">
+          <button aria-label="Close" onClick={onClose} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center">
             <X className="w-4 h-4 text-white/70" />
           </button>
         </div>

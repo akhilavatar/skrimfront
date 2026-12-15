@@ -122,7 +122,7 @@ export function PortfolioEntryComposer({ isOpen, onClose, username, editingEntry
               <h2 className="text-xl font-bold text-white flex items-center gap-2">
                 <Briefcase className="w-5 h-5 text-neon-blue" /> {editingEntry ? 'Edit Entry' : 'New Portfolio Entry'}
               </h2>
-              <button onClick={onClose} className="ml-auto p-2 hover:bg-white/10 rounded-full transition-colors text-white/70">
+              <button aria-label="Close" onClick={onClose} className="ml-auto p-2 hover:bg-white/10 rounded-full transition-colors text-white/70">
                 <X className="w-5 h-5" />
               </button>
             </div>

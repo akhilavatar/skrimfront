@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { setMyOnlineStatusVisible, getMyOnlineStatusVisible } from "../lib/conversationsApi";
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Lock, Globe, Shield, UserX, VolumeX, Check, ChevronRight, ChevronLeft, AlertTriangle, Users, Filter, Eye, EyeOff, Ban, Plus, Trash2, Circle, Keyboard } from 'lucide-react';
@@ -32,11 +33,13 @@ import { friendlyError } from '../lib/friendlyError';
 
 interface Props {
   onClose: () => void;
+  /** Round 14 (SET-B28): go back to the settings menu. */
+  onBack?: () => void;
 }
 
 type SubView = null | 'blocked' | 'muted' | 'follow_requests' | 'keyword_filters' | 'restricted' | 'hidden_words' | 'close_friends' | 'privacy_center';
 
-export const PrivacySettingsSheet = ({ onClose }: Props) => {
+export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
   const readReceiptsEnabled = useSettingsStore(s => s.readReceiptsEnabled);
   const setReadReceiptsEnabled = useSettingsStore(s => s.setReadReceiptsEnabled);
   const onlineStatusVisible = useSettingsStore(s => s.onlineStatusVisible);
@@ -59,6 +62,8 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
   const [closeFriendSearchResults, setCloseFriendSearchResults] = useState<UserProfile[]>([]);
   const [closeFriendSearchLoading, setCloseFriendSearchLoading] = useState(false);
   const [subView, setSubView] = useState<SubView>(null);
+  // Round 14 (IDN-B23): Esc steps back one level, like the header button.
+  useEscapeKey(true, () => (subView ? setSubView(null) : (onBack ?? onClose)()));
   const [toast, setToast] = useState('');
   const [loadFailed, setLoadFailed] = useState(false);
   const [newKeyword, setNewKeyword] = useState('');
@@ -268,16 +273,21 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: '100%', opacity: 0 }}
         transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-        className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[90vh] bg-skrim-surface rounded-t-3xl z-[301] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
+        role="dialog" aria-modal="true" aria-label="Privacy and safety"
+            className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[90vh] bg-skrim-surface rounded-t-3xl z-[301] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
       >
         <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
 
         {/* Header */}
         <div className="px-6 flex justify-between items-center pb-4 shrink-0 border-b border-white/5">
           <div className="flex items-center gap-2">
-            {subView && (
-              <button aria-label="Back" onClick={() => setSubView(null)} className="hit-44 relative p-1.5 bg-white/5 hover:bg-white/10 rounded-full mr-1 transition">
-                <ChevronLeft className="w-4 h-4 text-white/70" />
+            {(subView || onBack) && (
+              <button
+                aria-label={subView ? 'Back' : 'Back to settings'}
+                onClick={() => (subView ? setSubView(null) : onBack?.())}
+                className="w-11 h-11 -ml-2 flex items-center justify-center hover:bg-white/10 rounded-full mr-1 transition"
+              >
+                <ChevronLeft className="w-5 h-5 text-white/70" />
               </button>
             )}
             <h2 className="text-xl font-bold text-white flex items-center gap-2">
@@ -293,7 +303,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
                 : 'Privacy & Safety'}
             </h2>
           </div>
-          <button aria-label="Close" onClick={onClose} className="p-2 bg-white/5 hover:bg-white/10 rounded-full transition text-white/70 hover:text-white">
+          <button aria-label="Close" onClick={onClose} className="w-11 h-11 flex items-center justify-center bg-white/5 hover:bg-white/10 rounded-full transition text-white/70 hover:text-white">
             <X className="w-5 h-5" />
           </button>
         </div>

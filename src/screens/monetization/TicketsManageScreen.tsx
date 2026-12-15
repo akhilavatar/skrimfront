@@ -143,7 +143,7 @@ function CreateEventSheet({ onClose, onCreate }: { onClose: () => void; onCreate
       >
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-bold text-white">Create Ticketed Event</h3>
-          <button aria-label="Close" onClick={onClose} className="hit-44 w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-white/40"><X className="w-4 h-4" /></button>
+          <button aria-label="Close" onClick={onClose} className="hit-44 w-11 h-11 rounded-full bg-white/5 flex items-center justify-center text-white/40"><X className="w-4 h-4" /></button>
         </div>
 
         <div className="flex flex-col gap-3 mb-4">

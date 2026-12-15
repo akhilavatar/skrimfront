@@ -248,7 +248,7 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
                 </div>
               )}
               {canClose && (
-                <button
+                <button aria-label="Close and Return"
                   onClick={() => setIsOpen(false)}
                   className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/5 hover:border-white/10 text-gray-400 hover:text-white transition-all active:scale-95 cursor-pointer"
                   title="Close and Return"
@@ -643,36 +643,36 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
               {/* Checklist & Acceptance Section */}
               <div className="shrink-0 p-6 border-t border-white/5 bg-black/60 space-y-4">
                 <div className="space-y-2.5">
-                  <label className="flex items-start gap-3 cursor-pointer group text-[11px] select-none text-gray-400 hover:text-white transition-colors">
+                  <label className="flex items-start gap-3 min-h-11 py-1 cursor-pointer group text-sm select-none text-gray-300 hover:text-white transition-colors">
                     <input
                       type="checkbox"
                       checked={agreedAge}
                       onChange={(e) => setAgreedAge(e.target.checked)}
-                      className="mt-0.5 rounded border-white/20 bg-black text-neon-purple focus:ring-neon-purple focus:ring-offset-black cursor-pointer"
+                      className="mt-0.5 w-6 h-6 shrink-0 rounded border-white/20 bg-black accent-neon-purple focus:ring-neon-purple focus:ring-offset-black cursor-pointer"
                     />
                     <span className="leading-normal">
                       I represent and warrant that <span className="text-white font-bold">I am at least 18 years of age</span>.
                     </span>
                   </label>
 
-                  <label className="flex items-start gap-3 cursor-pointer group text-[11px] select-none text-gray-400 hover:text-white transition-colors">
+                  <label className="flex items-start gap-3 min-h-11 py-1 cursor-pointer group text-sm select-none text-gray-300 hover:text-white transition-colors">
                     <input
                       type="checkbox"
                       checked={agreedCopyright}
                       onChange={(e) => setAgreedCopyright(e.target.checked)}
-                      className="mt-0.5 rounded border-white/20 bg-black text-neon-purple focus:ring-neon-purple focus:ring-offset-black cursor-pointer"
+                      className="mt-0.5 w-6 h-6 shrink-0 rounded border-white/20 bg-black accent-neon-purple focus:ring-neon-purple focus:ring-offset-black cursor-pointer"
                     />
                     <span className="leading-normal">
                       I confirm that anything I post or upload to SkrimChat <span className="text-white font-bold">does not infringe upon copyright regulations</span> and complies with DMCA/Fair Use standards.
                     </span>
                   </label>
 
-                  <label className="flex items-start gap-3 cursor-pointer group text-[11px] select-none text-gray-400 hover:text-white transition-colors">
+                  <label className="flex items-start gap-3 min-h-11 py-1 cursor-pointer group text-sm select-none text-gray-300 hover:text-white transition-colors">
                     <input
                       type="checkbox"
                       checked={agreedGlobalTerms}
                       onChange={(e) => setAgreedGlobalTerms(e.target.checked)}
-                      className="mt-0.5 rounded border-white/20 bg-black text-neon-purple focus:ring-neon-purple focus:ring-offset-black cursor-pointer"
+                      className="mt-0.5 w-6 h-6 shrink-0 rounded border-white/20 bg-black accent-neon-purple focus:ring-neon-purple focus:ring-offset-black cursor-pointer"
                     />
                     <span className="leading-normal">
                       I have read and unconditionally <span className="text-white font-bold">agree to the Global Terms of Service</span>, Privacy Consent Policy, Cookies storage, and regional legal addenda outlined above.
@@ -681,7 +681,7 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
                 </div>
 
                 <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
-                  <div className="text-[10px] text-gray-500 font-mono text-center sm:text-left leading-normal flex items-center gap-1.5">
+                  <div className="text-xs text-gray-400 text-center sm:text-left leading-normal flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5 shrink-0 text-green-500" />
                     <span>Terms {terms.dynamicStamp.toLowerCase()} · effective {terms.effectiveDate}. When you accept, the version and time are saved to your account.</span>
                   </div>

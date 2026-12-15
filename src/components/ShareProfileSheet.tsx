@@ -86,6 +86,9 @@ export function ShareProfileSheet({ isOpen, onClose, user }: ShareProfileSheetPr
     grad.addColorStop(1, activeTheme.colors[1]);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
+    // Round 14 (IDN-B27): darken light themes so the white text stays readable in the shared picture too.
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.fillRect(0, 0, W, H);
 
     // Avatar
     const cx = W / 2, avatarY = 200, avatarR = 90;
@@ -325,12 +328,12 @@ export function ShareProfileSheet({ isOpen, onClose, user }: ShareProfileSheetPr
             <div className="w-12 h-1.5 bg-white/20 rounded-full mb-4 cursor-grab active:cursor-grabbing" />
             
             {view === 'more' && (
-              <button onClick={() => setView('main')} className="absolute left-4 top-4 p-2 rounded-full bg-white/5 hover:bg-white/10 transition">
+              <button aria-label="Back" onClick={() => setView('main')} className="absolute left-4 top-4 p-2 rounded-full bg-white/5 hover:bg-white/10 transition">
                 <ArrowLeft className="w-5 h-5 text-gray-400" />
               </button>
             )}
 
-            <button onClick={handleClose} className="absolute right-4 top-4 p-2 rounded-full bg-white/5 hover:bg-white/10 transition">
+            <button aria-label="Close" onClick={handleClose} className="absolute right-4 top-4 p-2 rounded-full bg-white/5 hover:bg-white/10 transition">
               <X className="w-5 h-5 text-gray-400" />
             </button>
             
@@ -399,8 +402,8 @@ export function ShareProfileSheet({ isOpen, onClose, user }: ShareProfileSheetPr
                           {/* Futuristic Slider Track */}
                           <div className="w-full bg-white/5 border border-white/10 h-14 rounded-2xl relative p-1 flex items-center z-10 overflow-hidden">
                             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                              <span className="text-[11px] font-black tracking-widest text-neon-blue/60 uppercase animate-pulse select-none">
-                                SLIDE TO SHARE
+                              <span className="text-xs font-bold tracking-wider text-white/85 select-none">
+                                Slide to share
                               </span>
                             </div>
                             <motion.div
@@ -413,6 +416,11 @@ export function ShareProfileSheet({ isOpen, onClose, user }: ShareProfileSheetPr
                                 }
                               }}
                               whileDrag={{ scale: 1.05 }}
+                              // Round 14 (IDN-B27): keyboard and screen-reader users can press it instead of sliding.
+                              role="button"
+                              tabIndex={0}
+                              aria-label="Show my profile card"
+                              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setIsRevealed(true); } }}
                               className="w-12 h-12 rounded-xl bg-gradient-to-r from-neon-purple to-neon-blue shadow-[0_0_15px_var(--color-neon-blue)] flex items-center justify-center cursor-grab active:cursor-grabbing z-20"
                             >
                               <Share className="w-5 h-5 text-black stroke-[3px]" />
@@ -447,34 +455,34 @@ export function ShareProfileSheet({ isOpen, onClose, user }: ShareProfileSheetPr
                             {/* Texture overlay */}
                             <div className="absolute inset-0 opacity-20 mix-blend-overlay pointer-events-none bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0IiBoZWlnaHQ9IjQiPjxyZWN0IHdpZHRoPSI0IiBoZWlnaHQ9IjQiIGZpbGw9IiNmZmYiLz48cmVjdCB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjMDAwIi8+PC9zdmc+')]"></div>
                             
+                            {/* Round 14 (IDN-B27): a dark layer keeps white text readable on light themes. */}
+                            <div className="absolute inset-0 bg-black/40 pointer-events-none" />
+
                             {/* Visual Shimmer effect */}
                             <div className="absolute inset-0 w-[200%] h-full bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-[100%] animate-[shimmer_3s_infinite]" />
 
                             <div className="relative z-10 flex flex-col items-center text-center">
                               <AvatarWithRing src={user.avatar} size="xl" className="mb-4 ring-2 ring-white shadow-xl" />
-                              <div className="bg-black/20 backdrop-blur-md px-3 py-1 rounded-full flex items-center gap-1.5 mb-2 border border-white/10">
-                                <Zap className="w-3.5 h-3.5 text-gold fill-gold" />
-                                <span className="text-gold text-[10px] font-black tracking-wider">CREATOR</span>
-                              </div>
+                              {/* Round 14 (IDN-B27): no "Creator" badge — the app has no creator flag, so it showed on every account. */}
                               <h2 className="text-2xl font-black text-white tracking-tight drop-shadow-md">{user.displayName}</h2>
-                              <p className="text-white/80 font-medium text-sm mb-4 drop-shadow-sm">{user.username.startsWith('@') ? user.username : '@'+user.username}</p>
+                              <p className="text-white font-semibold text-sm mb-4 drop-shadow-md">{user.username.startsWith('@') ? user.username : '@'+user.username}</p>
                               
                               {user.bio && (
-                                <p className="text-white/90 text-sm font-medium italic mb-6 leading-relaxed px-4 text-center line-clamp-3">"{user.bio}"</p>
+                                <p className="text-white text-sm font-medium mb-6 drop-shadow-md leading-relaxed px-4 text-center line-clamp-3">"{user.bio}"</p>
                               )}
 
                               <div className="flex items-center justify-center gap-6 w-full py-4 border-t border-white/20">
                                 <div className="flex flex-col items-center">
                                   <span className="text-white font-black text-lg drop-shadow-md">{user.score ?? 0}</span>
-                                  <span className="text-white/70 text-[10px] font-bold">SCORE</span>
+                                  <span className="text-white/90 text-xs font-bold">Score</span>
                                 </div>
                                 <div className="flex flex-col items-center">
                                   <span className="text-white font-black text-lg drop-shadow-md">{user.followers}</span>
-                                  <span className="text-white/70 text-[10px] font-bold">FOLLOWERS</span>
+                                  <span className="text-white/90 text-xs font-bold">Followers</span>
                                 </div>
                                 <div className="flex flex-col items-center">
                                   <span className="text-white font-black text-lg drop-shadow-md">{user.posts ?? 0}</span>
-                                  <span className="text-white/70 text-[10px] font-bold">POSTS</span>
+                                  <span className="text-white/90 text-xs font-bold">Posts</span>
                                 </div>
                               </div>
                             </div>

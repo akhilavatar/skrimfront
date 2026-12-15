@@ -111,7 +111,7 @@ export function GameInviteModal({ isOpen, onClose, gameId, gameLabel, gameEmoji,
                 <p className="text-sm font-bold text-white">{showSignal}</p>
                 <p className="text-[10px] text-white/50">They'll find it in their chat with you.</p>
               </div>
-              <button 
+              <button aria-label="Close" 
                 onClick={() => setShowSignal(null)}
                 className="text-white/40 hover:text-white"
               >
@@ -150,9 +150,9 @@ export function GameInviteModal({ isOpen, onClose, gameId, gameLabel, gameEmoji,
                 <p className="text-white/40 text-[10px] uppercase font-bold tracking-wider">Play {gameLabel} together</p>
               </div>
             </div>
-            <button 
+            <button aria-label="Close" 
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-white/50 hover:bg-white/10 hover:text-white transition"
+              className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center text-white/50 hover:bg-white/10 hover:text-white transition"
             >
               <X className="w-4 h-4" />
             </button>

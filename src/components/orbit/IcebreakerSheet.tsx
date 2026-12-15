@@ -55,7 +55,7 @@ export function IcebreakerSheet({ user, onClose, onSend, requestsRemaining }: Pr
         >
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-bold text-white">Send an icebreaker</h3>
-            <button onClick={onClose} className="p-1 text-white/50">
+            <button aria-label="Close" onClick={onClose} className="p-1 text-white/50">
               <X className="w-5 h-5" />
             </button>
           </div>

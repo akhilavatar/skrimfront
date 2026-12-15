@@ -57,7 +57,7 @@ export function StatBreakdownSheet({ isOpen, onClose, type, stats }: StatBreakdo
           {/* Header */}
           <div className="flex flex-col items-center pt-4 pb-2 relative shrink-0 z-20 bg-transparent">
             <div className="w-12 h-1.5 bg-white/20 rounded-full mb-4 cursor-grab active:cursor-grabbing" />
-            <button onClick={onClose} className="absolute right-4 top-4 p-2 rounded-full bg-white/5 hover:bg-white/10 transition">
+            <button aria-label="Close" onClick={onClose} className="absolute right-4 top-4 p-2 rounded-full bg-white/5 hover:bg-white/10 transition">
               <X className="w-5 h-5 text-gray-400" />
             </button>
             <h3 className="text-white font-bold text-lg flex items-center gap-2">

@@ -280,7 +280,7 @@ export default function TruthOrDareClassicScreen() {
       
       {/* Shared Header */}
       <div className="flex items-center justify-between p-4 relative z-20 shrink-0 border-b border-white/5 bg-black/20">
-        <button onClick={() => {
+        <button aria-label="Back" onClick={() => {
           if (gameState === 'WHEEL') setGameState('SETUP');
           else if (gameState === 'CHOICE') setGameState('WHEEL');
           else if (gameState === 'CARD') { nextTurn(); }
@@ -292,7 +292,7 @@ export default function TruthOrDareClassicScreen() {
         <div className="font-black text-xl tracking-wide flex items-center gap-2">
           <span className="text-blue-400">TRUTH</span> or <span className="text-red-400">DARE</span>
         </div>
-        <button className="p-2 -mr-2 text-white/70 hover:text-white transition">
+        <button aria-label="Share" className="p-2 -mr-2 text-white/70 hover:text-white transition">
           <Share2 className="w-5 h-5" />
         </button>
       </div>
@@ -317,7 +317,7 @@ export default function TruthOrDareClassicScreen() {
                 maxLength={12}
                 disabled={players.length >= 8}
               />
-              <button 
+              <button aria-label="Add" 
                 onClick={addPlayer}
                 disabled={!newPlayerName.trim() || players.length >= 8}
                 className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:bg-gray-600 text-white rounded-xl px-4 flex items-center justify-center transition-colors"
@@ -331,7 +331,7 @@ export default function TruthOrDareClassicScreen() {
                 <div key={player.id} className="bg-white/10 border border-white/10 pl-3 pr-2 py-1.5 rounded-full flex items-center gap-2 backdrop-blur-sm">
                   <div className="w-3 h-3 rounded-full" style={{ backgroundColor: player.color }} />
                   <span className="font-bold text-sm">{player.name}</span>
-                  <button onClick={() => removePlayer(player.id)} className="p-1 hover:bg-white/20 rounded-full transition-colors">
+                  <button aria-label="Close" onClick={() => removePlayer(player.id)} className="p-1 hover:bg-white/20 rounded-full transition-colors">
                     <X className="w-3.5 h-3.5 text-white/60" />
                   </button>
                 </div>

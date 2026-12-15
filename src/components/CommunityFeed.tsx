@@ -491,7 +491,7 @@ export function CommunityFeed({
                       >
                         Publish Now
                       </button>
-                      <button
+                      <button aria-label="Cancel Schedule"
                         onClick={() => handleCancelSchedule(sp)}
                         className="p-1.5 rounded-lg hover:bg-white/5 text-white/40 hover:text-red-400 transition-colors"
                         title="Cancel Schedule"
@@ -579,7 +579,7 @@ export function CommunityFeed({
             style={{ borderLeft: `4px solid ${COLORS.semantic.error}` }}
           >
             <span className="text-red-400 font-bold text-sm flex-1">{errorToast}</span>
-            <button
+            <button aria-label="Close"
               onClick={() => setErrorToast(null)}
               className="w-6 h-6 rounded-full bg-white/5 flex items-center justify-center text-white/50 hover:bg-white/10 hover:text-white transition-colors shrink-0"
             >
@@ -1538,9 +1538,9 @@ function Composer({
       >
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-white/5 shrink-0">
-          <button
+          <button aria-label="Close"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors"
+            className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors"
           >
             <X className="w-5 h-5 text-white/60" />
           </button>
@@ -1641,7 +1641,7 @@ function Composer({
                       className="bg-skrim-surface-2 border border-white/10 rounded-xl px-4 py-2.5 text-[14px] text-white outline-none flex-1 focus:border-white/20 transition-colors"
                     />
                     {pollOpts.length > 2 && (
-                      <button
+                      <button aria-label="Close"
                         type="button"
                         onClick={(e) => {
                           e.preventDefault();
@@ -1827,7 +1827,7 @@ function Composer({
                     className="w-full h-auto max-h-[180px] object-contain"
                   />
                 )}
-                <button
+                <button aria-label="Remove Media"
                   type="button"
                   onClick={() => {
                     setAttachedImage(null);

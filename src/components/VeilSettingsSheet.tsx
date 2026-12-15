@@ -107,7 +107,7 @@ export function VeilSettingsSheet({ onClose }: VeilSettingsSheetProps) {
       >
         <div className="flex items-center justify-between px-5 mb-4 shrink-0">
           <span className="text-white font-mono text-[11px] tracking-widest uppercase">Veil Settings</span>
-          <button onClick={onClose} className="p-2 text-skrim-muted hover:text-white bg-[rgba(255,255,255,0.05)] rounded-full mr-[-8px]">
+          <button aria-label="Close" onClick={onClose} className="p-2 text-skrim-muted hover:text-white bg-[rgba(255,255,255,0.05)] rounded-full mr-[-8px]">
             <X size={18} />
           </button>
         </div>
@@ -202,7 +202,7 @@ export function VeilSettingsSheet({ onClose }: VeilSettingsSheetProps) {
                    <Clock size={16} className="text-skrim-muted" />
                    <span className="text-white font-mono text-[11px] tracking-widest uppercase">Signal History</span>
                  </div>
-                 <button onClick={clearHistory} className="text-skrim-muted hover:text-[#FF3B3B] transition-colors p-1">
+                 <button aria-label="Delete" onClick={clearHistory} className="text-skrim-muted hover:text-[#FF3B3B] transition-colors p-1">
                    <Trash2 size={14} />
                  </button>
                </div>

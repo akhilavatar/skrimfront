@@ -330,7 +330,7 @@ export default function TicTacToeClassicScreen() {
 
       {/* Header */}
       <div className="flex items-center justify-between p-4 bg-black/40 backdrop-blur border-b border-white/5 relative z-10 shrink-0">
-        <button
+        <button aria-label="Back"
           onClick={() => navigate('/games/tictactoe?friends=1')}
           className="w-10 h-10 flex items-center justify-center rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition"
         >
@@ -345,7 +345,7 @@ export default function TicTacToeClassicScreen() {
           </h1>
         </div>
 
-        <button
+        <button aria-label="Share"
           onClick={() => setIsInviteOpen(true)}
           className="w-10 h-10 flex items-center justify-center rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition"
         >

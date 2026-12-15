@@ -37,7 +37,7 @@ export default function RetentionSetupScreen({ onComplete }: Props) {
 
   return (
     <div className="fixed inset-0 z-[9998] bg-skrim-bg flex flex-col">
-      <div className="overflow-y-auto flex-1 px-5 pt-10 pb-28 flex flex-col gap-6">
+      <div className="overflow-y-auto flex-1 px-5 pt-10 pb-8 flex flex-col gap-6">
         <motion.div
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -55,7 +55,7 @@ export default function RetentionSetupScreen({ onComplete }: Props) {
         <RetentionSettingsPanel settings={draft} onChange={handleChange} />
       </div>
 
-      <div className="shrink-0 p-5 bg-gradient-to-t from-skrim-bg via-skrim-bg to-transparent">
+      <div className="shrink-0 p-5 bg-skrim-bg border-t border-white/5"><div className="w-full max-w-[640px] mx-auto">
         {error && <p role="alert" className="text-red-300 text-sm text-center mb-3">{error}</p>}
         <button
           onClick={handleContinue}
@@ -64,6 +64,7 @@ export default function RetentionSetupScreen({ onComplete }: Props) {
         >
           {saving ? 'Saving…' : <>Continue <ArrowRight className="w-5 h-5" /></>}
         </button>
+      </div>
       </div>
     </div>
   );

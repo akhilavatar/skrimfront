@@ -57,7 +57,7 @@ export default function TipsManageScreen() {
     <div className="w-full h-full flex flex-col bg-black text-white overflow-hidden">
       <header className="px-4 pt-6 pb-4 sticky top-0 bg-skrim-surface-6/95 backdrop-blur-md z-40 border-b border-white/5">
         <div className="flex items-center justify-between">
-          <button onClick={() => navigate('/monetization')} className="w-9 h-9 flex items-center justify-center rounded-full bg-white/5 text-white/60">
+          <button aria-label="Close" onClick={() => navigate('/monetization')} className="w-9 h-9 flex items-center justify-center rounded-full bg-white/5 text-white/60">
             <X className="w-5 h-5" />
           </button>
           <h1 className="text-sm font-bold tracking-widest uppercase">⭐ Creator Tips</h1>
@@ -112,13 +112,13 @@ export default function TipsManageScreen() {
                     ₹{amt} <Pencil className="w-3 h-3 text-gray-500" />
                   </button>
                 )}
-                <button onClick={() => removeAmount(i)} className="w-5 h-5 rounded-full bg-white/5 flex items-center justify-center text-gray-400">
+                <button aria-label="Close" onClick={() => removeAmount(i)} className="w-5 h-5 rounded-full bg-white/5 flex items-center justify-center text-gray-400">
                   <X className="w-3 h-3" />
                 </button>
               </div>
             ))}
             {amounts.length < 5 && (
-              <button onClick={addAmount} className="w-9 h-9 rounded-full bg-skrim-surface border border-white/10 flex items-center justify-center text-gray-400">
+              <button aria-label="Add" onClick={addAmount} className="w-9 h-9 rounded-full bg-skrim-surface border border-white/10 flex items-center justify-center text-gray-400">
                 <Plus className="w-4 h-4" />
               </button>
             )}

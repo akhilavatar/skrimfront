@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, User as UserIcon, AtSign, Mail, Calendar, MapPin, Check, Loader2, ShieldCheck, Navigation } from 'lucide-react';
+import { X, User as UserIcon, AtSign, Mail, Calendar, MapPin, Check, Loader2, ShieldCheck, Navigation, ChevronLeft } from 'lucide-react';
 import { COUNTRY_CODES } from '../constants/countryCodes';
 import { validateDOB, dobInputBounds } from '../lib/utils/age';
 import { updateMyProfile, getMyProfile, checkUsernameAvailable } from '../lib/userProfileApi';
@@ -19,6 +20,8 @@ interface Props {
 
 
 export function PersonalDetailsSettingsSheet({ isOpen, onClose, onBack }: Props) {
+  // Round 14 (IDN-B23): Esc goes back, the same as the header button.
+  useEscapeKey(isOpen, () => (onBack ?? onClose)());
   const [user, setUser] = useState<any>(null);
 
   const [name, setName] = useState('');
@@ -234,23 +237,26 @@ export function PersonalDetailsSettingsSheet({ isOpen, onClose, onBack }: Props)
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: '100%', opacity: 0 }}
             transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+            role="dialog" aria-modal="true" aria-label="Personal details"
             className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-skrim-surface rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
           >
             <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
             <div className="px-6 flex items-center gap-3 pb-4 shrink-0 border-b border-white/5">
               {onBack && (
-                <button onClick={onBack} className="p-2 -ml-2 hover:bg-white/10 rounded-full transition-colors text-white/70">
-                  <X className="w-5 h-5" />
+                <button
+                  onClick={onBack}
+                  aria-label="Back to settings"
+                  className="w-11 h-11 -ml-2 flex items-center justify-center hover:bg-white/10 rounded-full transition-colors text-white/70"
+                >
+                  <ChevronLeft className="w-5 h-5" />
                 </button>
               )}
               <h2 className="text-xl font-bold text-white flex items-center gap-2">
                 <UserIcon className="w-5 h-5 text-neon-purple" /> Personal Details
               </h2>
-              {!onBack && (
-                <button onClick={onClose} className="ml-auto p-2 hover:bg-white/10 rounded-full transition-colors text-white/70">
-                  <X className="w-5 h-5" />
-                </button>
-              )}
+              <button onClick={onClose} aria-label="Close" className="ml-auto w-11 h-11 flex items-center justify-center hover:bg-white/10 rounded-full transition-colors text-white/70">
+                <X className="w-5 h-5" />
+              </button>
             </div>
 
             <div className="p-5 flex flex-col gap-5 overflow-y-auto pb-12">

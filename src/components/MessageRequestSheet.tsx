@@ -99,7 +99,7 @@ export function MessageRequestSheet({ isOpen, onClose, targetUser, currentUser, 
           <div className="flex flex-col items-center pt-4 pb-2 relative">
             <div className="w-12 h-1.5 bg-white/20 rounded-full mb-4" />
             
-            <button onClick={onClose} className="absolute right-4 top-4 p-2 rounded-full hover:bg-white/10 transition">
+            <button aria-label="Close" onClick={onClose} className="absolute right-4 top-4 p-2 rounded-full hover:bg-white/10 transition">
               <X className="w-5 h-5 text-gray-400" />
             </button>
             

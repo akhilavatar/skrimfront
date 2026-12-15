@@ -665,7 +665,7 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
           )}
           <button aria-label="Close"
             onClick={onClose}
-            className="hit-44 w-10 h-10 bg-black/40 rounded-full flex items-center justify-center text-white hover:bg-white/20 transition backdrop-blur-md border border-white/10 z-[60]"
+            className="hit-44 w-11 h-11 bg-black/40 rounded-full flex items-center justify-center text-white hover:bg-white/20 transition backdrop-blur-md border border-white/10 z-[60]"
           >
             <X className="w-5 h-5" />
           </button>

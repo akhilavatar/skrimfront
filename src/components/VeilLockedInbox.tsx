@@ -34,7 +34,7 @@ export function VeilLockedInbox({ onUnlockClick, conversationCount }: VeilLocked
            <span className="text-2xl opacity-80">🕶️</span>
            <h2 className="text-lg font-bold uppercase tracking-widest text-white">Veil</h2>
         </div>
-        <button className="w-10 h-10 flex items-center justify-center text-skrim-muted">
+        <button aria-label="Settings" className="w-10 h-10 flex items-center justify-center text-skrim-muted">
           <Settings size={20} />
         </button>
       </div>

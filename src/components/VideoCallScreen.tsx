@@ -1105,7 +1105,7 @@ export default function VideoCallScreen() {
                   <Lock className="w-4 h-4 text-green-400" /> SkrimVision
                   Encrypted
                 </h3>
-                <button
+                <button aria-label="Close"
                   onClick={() => setShowEncryptTooltip(false)}
                   className="text-white/60 hover:text-white"
                 >
@@ -1184,7 +1184,7 @@ export default function VideoCallScreen() {
                   </h3>
                   <p className="text-xs text-white/50 mt-0.5">Select a user to add to this SkrimCall</p>
                 </div>
-                <button
+                <button aria-label="Close"
                   onClick={() => {
                     setShowAddUserModal(false);
                     setSearchQuery("");

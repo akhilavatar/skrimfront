@@ -132,7 +132,7 @@ export default function MafiaGameScreen() {
 
   if (phase === 'setup') return (
     <div className="min-h-screen bg-[#080810] flex flex-col items-center justify-center p-6">
-      <button onClick={()=>navigate(-1)} className="absolute top-4 left-4 w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white"/></button>
+      <button aria-label="Back" onClick={()=>navigate(-1)} className="absolute top-4 left-4 w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white"/></button>
       <div className="text-6xl mb-4">🐺</div>
       <h1 className="text-3xl font-black text-white mb-1">Mafia</h1>
       <p className="text-white/50 text-sm mb-8">Social deduction • Pass & Play</p>

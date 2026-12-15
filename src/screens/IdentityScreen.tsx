@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Switch } from '../components/ui/Switch';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { detectArea } from '../lib/geoApi';
 import { COLORS } from '../constants/colors';
-import { Edit3, Share, Camera, MapPin, Link as LinkIcon, Plus, X, Zap, Eye, Calendar, Smile, Bookmark, Repeat, User as UserIcon, LogOut, Settings, Bell, Users, BarChart3, DollarSign, Shield, ShieldCheck, PlaySquare, Heart, MessageCircle, Check, Download, Timer, Archive, Pin, PinOff, QrCode, BookOpen, Briefcase, GripVertical, Pencil, Trash2, ExternalLink, ArrowUpDown, Palette } from 'lucide-react';
+import { Edit3, Share, Camera, MapPin, Link as LinkIcon, Plus, X, Zap, Eye, Calendar, Smile, Bookmark, Repeat, User as UserIcon, LogOut, Settings, Bell, Users, BarChart3, DollarSign, Shield, ShieldCheck, PlaySquare, Heart, MessageCircle, Check, Download, Timer, Archive, Pin, PinOff, QrCode, BookOpen, Briefcase, GripVertical, Pencil, Trash2, ExternalLink, ArrowUpDown, Palette, ChevronLeft } from 'lucide-react';
 import { motion, AnimatePresence, Reorder } from 'motion/react';
 import { getAllRecords, deleteRecord, saveRecord } from '../lib/services/mediaStorage';
 import { uploadToS3 } from '../lib/services/s3Upload';
@@ -453,6 +454,11 @@ export default function IdentityScreen() {
   const [editAvatar, setEditAvatar] = useState('');
   const [editCover, setEditCover] = useState('');
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  // Round 14 (IDN-B23): Esc closes the cover theme picker and Edit profile.
+  useEscapeKey(showBannerThemePicker, () => setShowBannerThemePicker(false));
+  useEscapeKey(isEditing, () => setIsEditing(false));
+  // TRM-B40: Esc closes the log out question.
+  useEscapeKey(showLogoutConfirm, () => setShowLogoutConfirm(false));
   const [toastMessage, setToastMessage] = useState('');
   const [showShareSheet, setShowShareSheet] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -479,6 +485,9 @@ export default function IdentityScreen() {
   const [showAccessibilitySettings, setShowAccessibilitySettings] = useState(false);
   const [showDeviceSessions, setShowDeviceSessions] = useState(false);
   const [showPersonalDetailsSettings, setShowPersonalDetailsSettings] = useState(false);
+  // Round 14 (IDN-B23): Esc in a settings page goes back to the settings menu.
+  useEscapeKey(showDataSettings, () => { setShowDataSettings(false); setShowSettingsMenu(true); });
+  useEscapeKey(showFeedSettings, () => { setShowFeedSettings(false); setShowSettingsMenu(true); });
   const [showQRScanner, setShowQRScanner] = useState(false);
   
   const { regionalBoostEnabled, setRegionalBoost } = useSettingsStore();
@@ -570,6 +579,10 @@ export default function IdentityScreen() {
   const [activeHighlightOptions, setActiveHighlightOptions] = useState<any | null>(null);
   const [activeHighlightRename, setActiveHighlightRename] = useState<any | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<any | null>(null);
+  // Round 14 (IDN-B23): Esc closes whichever profile sheet or pop-up is on top.
+  useEscapeKey(!!activeHighlightOptions, () => setActiveHighlightOptions(null));
+  useEscapeKey(!!activeHighlightRename, () => setActiveHighlightRename(null));
+  useEscapeKey(!!confirmDialog, () => setConfirmDialog(null));
   const [renameInput, setRenameInput] = useState('');
   const pressTimer = useRef<NodeJS.Timeout | null>(null);
   const [pressingId, setPressingId] = useState<string | null>(null);
@@ -1356,7 +1369,7 @@ export default function IdentityScreen() {
   const currentCover = user.cover || "none"; // Using none to show gradient
 
   return (
-    <div className="w-full h-full overflow-y-auto no-scrollbar bg-skrim-bg relative pb-20">
+    <div className="identity-page w-full h-full overflow-y-auto no-scrollbar bg-skrim-bg relative pb-20">
       <AnimatePresence>
         {editorSrc && (
           <ImageEditor
@@ -1392,16 +1405,16 @@ export default function IdentityScreen() {
         {/* Edit Cover / Theme Actions */}
         <div className="absolute top-4 right-4 flex items-center gap-2 z-10">
           <button
-            className="bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-full text-xs font-semibold text-white border border-white/20 flex items-center gap-2 hover:bg-black/60 transition"
+            className="bg-black/60 backdrop-blur-md px-3 min-h-11 rounded-full text-xs font-semibold text-white border border-white/20 flex items-center gap-2 hover:bg-black/70 transition"
             onClick={(e) => { e.stopPropagation(); setPreviewBannerThemeId(bannerThemeId); setShowBannerThemePicker(true); }}
           >
             <Palette className="w-3.5 h-3.5" /> Theme
           </button>
           <button
-            className="bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-full text-xs font-semibold text-white border border-white/20 flex items-center gap-2 hover:bg-black/60 transition"
+            className="bg-black/60 backdrop-blur-md px-3 min-h-11 rounded-full text-xs font-semibold text-white border border-white/20 flex items-center gap-2 hover:bg-black/70 transition"
             onClick={(e) => { e.stopPropagation(); coverInputRef.current?.click(); }}
           >
-            <Camera className="w-3.5 h-3.5" /> Edit Cover
+            <Camera className="w-3.5 h-3.5" /> Edit cover
           </button>
         </div>
 
@@ -1410,16 +1423,17 @@ export default function IdentityScreen() {
           <div className="relative">
             <div className="absolute inset-0 bg-gradient-to-r from-neon-purple to-neon-blue rounded-full blur-[20px] opacity-60 animate-pulse" />
             <div className="relative w-[90px] h-[90px] rounded-full p-[3px] bg-gradient-to-br from-neon-purple to-neon-blue">
-              <img 
-                src={user.avatar || DEFAULT_AVATAR || null} 
-                alt="Avatar" 
-                className="w-full h-full rounded-full border-4 border-skrim-bg object-cover bg-black"
-                onClick={() => avatarInputRef.current?.click()}
-              />
+              <button type="button" aria-label="Change profile photo" onClick={() => avatarInputRef.current?.click()} className="w-full h-full rounded-full">
+                <img 
+                  src={user.avatar || DEFAULT_AVATAR || null} 
+                  alt="" 
+                  className="w-full h-full rounded-full border-4 border-skrim-bg object-cover bg-black"
+                />
+              </button>
               <div className="absolute top-1 right-1 w-4 h-4 bg-green-500 rounded-full border-2 border-skrim-bg shadow-[0_0_8px_rgba(34,197,94,0.6)] pointer-events-none" />
-              <div className="absolute bottom-1 right-1 w-6 h-6 bg-neon-purple rounded-full border-2 border-skrim-bg flex items-center justify-center cursor-pointer shadow-[0_0_10px_var(--color-neon-purple)]" onClick={() => avatarInputRef.current?.click()}>
-                <Plus className="w-3.5 h-3.5 text-white" />
-              </div>
+              <button type="button" aria-label="Change profile photo" className="hit-44 absolute bottom-1 right-1 w-7 h-7 bg-neon-purple rounded-full border-2 border-skrim-bg flex items-center justify-center shadow-[0_0_10px_var(--color-neon-purple)]" onClick={() => avatarInputRef.current?.click()}>
+                <Plus className="w-4 h-4 text-white" />
+              </button>
             </div>
           </div>
         </div>
@@ -1458,10 +1472,11 @@ export default function IdentityScreen() {
             {statusMessage ? (
               <button
                 onClick={() => setShowSettingsMenu(true)}
-                className="flex items-center gap-1.5 mb-3 text-xs text-neon-blue/80 hover:text-neon-blue transition-colors"
+                className="flex items-start gap-1.5 mb-3 min-h-11 text-sm text-neon-blue hover:text-white transition-colors text-left"
               >
-                <span className="w-2 h-2 rounded-full bg-neon-blue animate-pulse shrink-0" />
-                <span className="italic truncate max-w-[200px]">{statusMessage}</span>
+                <span className="w-2 h-2 mt-1.5 rounded-full bg-neon-blue animate-pulse shrink-0" />
+                {/* Round 14 (IDN-B31): wraps onto two lines instead of cutting Hindi or Telugu words. */}
+                <span className="line-clamp-2 break-words leading-relaxed">{statusMessage}</span>
               </button>
             ) : null}
             
@@ -1525,13 +1540,15 @@ export default function IdentityScreen() {
           <button 
             className="w-11 h-11 bg-white/5 border border-white/10 hover:bg-white/10 transition-colors rounded-xl flex items-center justify-center shrink-0"
             onClick={() => setShowQRScanner(true)}
-            title="QR Code"
+            title="QR code"
+            aria-label="QR code"
           >
             <QrCode className="w-4 h-4 text-white" />
           </button>
           <button 
             className="w-11 h-11 bg-white/5 border border-white/10 hover:bg-white/10 transition-colors rounded-xl flex items-center justify-center shrink-0"
             onClick={() => setShowSettingsMenu(true)}
+            aria-label="Settings"
           >
             <Settings className="w-4 h-4 text-white" />
           </button>
@@ -1539,6 +1556,44 @@ export default function IdentityScreen() {
       </div>
 
 
+
+      {/* Profile Completion Banner — round 14 (IDN-B32): shown near the top, under your profile buttons, so it's seen first. */}
+      {(() => {
+        const tasks = [
+          { id: 'avatar', label: 'Add a profile photo', done: !!user?.avatar, action: () => { avatarInputRef.current?.click(); } },
+          { id: 'bio', label: 'Write your bio', done: !!(user?.bio && user.bio.trim().length > 0), action: () => setIsEditing(true) },
+          { id: 'website', label: 'Add a link', done: getProfileLinks(user).length > 0, action: () => setIsEditing(true) },
+          { id: 'location', label: 'Add your location', done: !!(user?.location && user.location.trim().length > 0), action: () => setIsEditing(true) },
+        ];
+        const done = tasks.filter(t => t.done).length;
+        const pct = Math.round((done / tasks.length) * 100);
+        if (pct === 100) return null;
+        const nextTask = tasks.find(t => !t.done);
+        return (
+          <div className="mx-6 mb-6 bg-neon-purple/10 border border-neon-purple/20 rounded-2xl p-4">
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-white font-bold text-sm">Complete your profile</p>
+              <span className="text-neon-purple-text text-xs font-black">{pct}%</span>
+            </div>
+            <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden mb-3">
+              <motion.div
+                initial={{ width: 0 }}
+                animate={{ width: `${pct}%` }}
+                className="h-full bg-gradient-to-r from-neon-purple to-neon-blue rounded-full"
+              />
+            </div>
+            <div className="flex items-center justify-between">
+              <p className="text-white/70 text-sm">{nextTask?.label}</p>
+              <button
+                onClick={nextTask?.action}
+                className="min-h-11 text-sm font-bold text-neon-purple-text hover:text-white transition px-4 rounded-xl bg-neon-purple/20 active:scale-95"
+              >
+                Add
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* SECTION 3.5 - Spark Highlights */}
       <div className="px-6 mb-8">
@@ -1630,7 +1685,7 @@ export default function IdentityScreen() {
                   className="flex flex-col items-center gap-2 shrink-0 cursor-pointer group"
                 >
                   <HighlightAvatar emoji={h.emoji || "✨"} theme={bgStyle.background as string} size={64} />
-                  <span className="text-xs font-semibold text-gray-300 pointer-events-none mt-1">{h.title}</span>
+                  <span className="w-20 text-center text-xs font-semibold text-gray-300 pointer-events-none mt-1 leading-snug line-clamp-2 break-words">{h.title}</span>
                 </motion.div>
               );
             })}
@@ -1650,7 +1705,7 @@ export default function IdentityScreen() {
           </button>
         </div>
       )}
-      <div className="flex overflow-x-auto no-scrollbar gap-3 px-6 mb-8 snap-x">
+      <div className="flex overflow-x-auto no-scrollbar gap-3 px-6 mb-8 snap-x md:grid md:grid-cols-4 md:overflow-visible">
         {[
           { icon: Zap, color: 'text-yellow-400', glow: 'group-hover:border-yellow-400/50 group-hover:shadow-[0_0_15px_rgba(250,204,21,0.2)]', label: 'Pulse Score', type: 'pulse', val: statsData.pulse, suffix: '', decimals: 0, atRisk: false, unrated: false },
           { icon: Calendar, color: realStats?.isAtRisk ? 'text-red-500' : 'text-orange-500', glow: 'group-hover:border-orange-500/50 group-hover:shadow-[0_0_15px_rgba(249,115,22,0.2)]', label: realStats?.isAtRisk ? '⚠️ At Risk' : 'Blaze Run', type: 'blaze', val: statsData.blaze, suffix: ' days', decimals: 0, atRisk: !!realStats?.isAtRisk, unrated: false },
@@ -1660,7 +1715,7 @@ export default function IdentityScreen() {
           <button
             key={stat.label}
             onClick={() => setActiveStatType(stat.type as any)}
-            className={`shrink-0 w-[140px] text-left snap-center bg-white/5 backdrop-blur-md border rounded-2xl p-4 flex flex-col justify-between transition-all duration-300 hover:scale-[1.03] cursor-pointer group relative overflow-hidden ${stat.atRisk ? 'border-red-500/40' : 'border-white/10'} ${stat.glow}`}
+            className={`shrink-0 w-[140px] md:w-auto text-left snap-center bg-white/5 backdrop-blur-md border rounded-2xl p-4 flex flex-col justify-between transition-all duration-300 hover:scale-[1.03] cursor-pointer group relative overflow-hidden ${stat.atRisk ? 'border-red-500/40' : 'border-white/10'} ${stat.glow}`}
           >
             <div className="absolute inset-0 w-[200%] h-full bg-gradient-to-r from-transparent via-white/5 to-transparent -translate-x-[150%] group-hover:animate-[shimmer_1.5s_infinite]" />
 
@@ -1685,26 +1740,27 @@ export default function IdentityScreen() {
       <DailyMissionsCard />
 
       {/* SECTION 7 - Quick Access Icons */}
-      <div className="flex overflow-x-auto no-scrollbar gap-3 px-6 mb-8">
+      <div className="flex flex-wrap gap-2 sm:gap-3 px-6 mb-8">
         {[
           { icon: BarChart3, label: 'Creator', active: false, path: '/creator' },
           { icon: DollarSign, label: 'Promote', active: false, path: '/promote' },
           { icon: BookOpen, label: 'Books', active: false, path: '/books' },
         ].map((item, i) => (
-          <div 
+          <button 
+             type="button"
              key={item.label} 
              onClick={() => navigate(item.path)} 
-             className={`flex items-center gap-2 px-4 py-2 rounded-full cursor-pointer transition active:scale-95 hover:border-neon-purple hover:drop-shadow-[0_0_8px_rgba(176,38,255,0.8)] ${item.active ? 'bg-neon-purple/20 border border-neon-purple/50 text-neon-purple' : 'bg-white/5 border border-white/10 text-gray-400 hover:text-white hover:border-neon-purple hover:shadow-[0_0_8px_rgba(176,38,255,0.8)]'}`}
+             className={`flex items-center gap-2 min-h-11 px-4 py-2 whitespace-nowrap rounded-full cursor-pointer transition active:scale-95 hover:border-neon-purple hover:drop-shadow-[0_0_8px_rgba(176,38,255,0.8)] ${item.active ? 'bg-neon-purple/20 border border-neon-purple/50 text-neon-purple' : 'bg-white/5 border border-white/10 text-gray-400 hover:text-white hover:border-neon-purple hover:shadow-[0_0_8px_rgba(176,38,255,0.8)]'}`}
           >
              <item.icon className="w-4 h-4" />
-             <span className="text-xs font-semibold drop-shadow-md">{item.label}</span>
-          </div>
+             <span className="text-sm font-semibold drop-shadow-md">{item.label}</span>
+          </button>
         ))}
         {/* Added logout button nicely inside quick access */}
-        <div onClick={() => setShowLogoutConfirm(true)} className="flex items-center gap-2 px-4 py-2 rounded-full cursor-pointer transition active:scale-95 bg-red-500/10 border border-red-500/30 text-red-500 hover:text-white hover:border-red-500 hover:drop-shadow-[0_0_8px_rgba(239,68,68,0.8)] active:bg-red-500">
+        <button type="button" onClick={() => setShowLogoutConfirm(true)} className="flex items-center gap-2 min-h-11 px-4 py-2 whitespace-nowrap rounded-full cursor-pointer transition active:scale-95 bg-red-500/10 border border-red-500/30 text-red-500 hover:text-white hover:border-red-500 hover:drop-shadow-[0_0_8px_rgba(239,68,68,0.8)] active:bg-red-500">
            <LogOut className="w-4 h-4" />
-           <span className="text-xs font-semibold drop-shadow-md">Log Out</span>
-        </div>
+           <span className="text-sm font-semibold drop-shadow-md">Log out</span>
+        </button>
       </div>
 
       {/* SECTION 5 - People you may know: real suggestions from the server
@@ -1727,10 +1783,10 @@ export default function IdentityScreen() {
             >
               <button
                 aria-label={`Hide ${mu.displayName || mu.username}`}
-                className="absolute top-2 right-2 text-gray-500 hover:text-white"
+                className="absolute top-1 right-1 w-11 h-11 rounded-full flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/10"
                 onClick={(e) => { e.stopPropagation(); dismissSuggestion(mu.userId); }}
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" />
               </button>
               <div className="w-16 h-16 rounded-full p-0.5 bg-gradient-to-br from-neon-purple to-neon-blue mb-3">
                 <img src={mu.avatarUrl || DEFAULT_AVATAR} alt={mu.username || ''} className="w-full h-full rounded-full border-2 border-skrim-bg object-cover" />
@@ -1751,7 +1807,7 @@ export default function IdentityScreen() {
 
       {/* SECTION 6 - Content Tabs */}
       <div className="sticky top-0 z-30 bg-skrim-bg/90 backdrop-blur-xl border-b border-white/10">
-        <div className="flex overflow-x-auto no-scrollbar px-2">
+        <div role="tablist" aria-label="Profile sections" className="flex overflow-x-auto no-scrollbar px-2">
           {[
             { id: 'posts', icon: <div className="w-4 h-4 grid grid-cols-2 gap-0.5"><div className="border border-current rounded-[2px]" /><div className="border border-current rounded-[2px]" /><div className="border border-current rounded-[2px]" /><div className="border border-current rounded-[2px]" /></div>, label: 'Posts' },
             { id: 'vibes', icon: <PlaySquare className="w-4 h-4" />, label: 'Vibes' },
@@ -1762,10 +1818,14 @@ export default function IdentityScreen() {
           ].map(tab => (
             <button 
               key={tab.id}
+              role="tab"
+              aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex-1 py-4 flex flex-col items-center gap-1 min-w-[70px] relative transition-colors ${activeTab === tab.id ? 'text-neon-purple' : 'text-gray-500 hover:text-gray-300'}`}
+              className={`flex-1 py-3 min-h-12 flex flex-col items-center gap-1 min-w-[72px] relative transition-colors ${activeTab === tab.id ? 'text-neon-purple-text' : 'text-gray-400 hover:text-gray-200'}`}
             >
               {tab.icon}
+              {/* Round 14 (IDN-B25): each tab shows its name, not just an icon. */}
+              <span className="text-[11px] font-semibold leading-none whitespace-nowrap">{tab.label}</span>
               {activeTab === tab.id && (
                 <motion.div layoutId="tab-indicator" className="absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-neon-purple to-neon-blue shadow-[0_-2px_10px_rgba(176,38,255,0.8)]" />
               )}
@@ -1773,44 +1833,6 @@ export default function IdentityScreen() {
           ))}
         </div>
       </div>
-
-      {/* Profile Completion Banner */}
-      {(() => {
-        const tasks = [
-          { id: 'avatar', label: 'Add a profile photo', done: !!user?.avatar, action: () => { avatarInputRef.current?.click(); } },
-          { id: 'bio', label: 'Write your bio', done: !!(user?.bio && user.bio.trim().length > 0), action: () => setIsEditing(true) },
-          { id: 'website', label: 'Add a link', done: getProfileLinks(user).length > 0, action: () => setIsEditing(true) },
-          { id: 'location', label: 'Add your location', done: !!(user?.location && user.location.trim().length > 0), action: () => setIsEditing(true) },
-        ];
-        const done = tasks.filter(t => t.done).length;
-        const pct = Math.round((done / tasks.length) * 100);
-        if (pct === 100) return null;
-        const nextTask = tasks.find(t => !t.done);
-        return (
-          <div className="mx-4 mb-4 bg-neon-purple/10 border border-neon-purple/20 rounded-2xl p-4">
-            <div className="flex items-center justify-between mb-2">
-              <p className="text-white font-bold text-sm">Complete your profile</p>
-              <span className="text-neon-purple text-xs font-black">{pct}%</span>
-            </div>
-            <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden mb-3">
-              <motion.div
-                initial={{ width: 0 }}
-                animate={{ width: `${pct}%` }}
-                className="h-full bg-gradient-to-r from-neon-purple to-neon-blue rounded-full"
-              />
-            </div>
-            <div className="flex items-center justify-between">
-              <p className="text-white/50 text-xs">{nextTask?.label}</p>
-              <button
-                onClick={nextTask?.action}
-                className="text-xs font-bold text-neon-purple hover:text-white transition px-3 py-1.5 rounded-xl bg-neon-purple/20 active:scale-95"
-              >
-                Add →
-              </button>
-            </div>
-          </div>
-        );
-      })()}
 
       {/* Tab Content */}
       <div className="min-h-[400px]">
@@ -1913,7 +1935,7 @@ export default function IdentityScreen() {
                       togglePinPost(user?.username || '', (post as any).serverPostId || post.id).catch((err: any) => window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `⚠️ ${err?.message || "Couldn't pin that post"}` })));
                     }}
                     // Medium round 4 (PUL-B41): always visible and big enough to tap on a phone.
-                    className="absolute top-1 right-1 w-8 h-8 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center opacity-100 md:opacity-0 md:group-hover:opacity-100 transition active:scale-90"
+                    className="absolute top-1 right-1 w-10 h-10 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 transition active:scale-90"
                     title={isPinned ? 'Unpin post' : 'Pin to top of profile'}
                     aria-label={isPinned ? 'Unpin post' : 'Pin to top of profile'}
                   >
@@ -2184,7 +2206,7 @@ export default function IdentityScreen() {
                     {isReorderingPortfolio ? <Check className="w-4 h-4" /> : <ArrowUpDown className="w-4 h-4" />}
                   </button>
                 )}
-                <button
+                <button aria-label="Add portfolio entry"
                   onClick={() => { setEditingPortfolioEntry(null); setShowPortfolioComposer(true); }}
                   className="w-9 h-9 rounded-full bg-gradient-to-r from-neon-purple to-neon-blue text-black flex items-center justify-center active:scale-90 transition"
                   title="Add portfolio entry"
@@ -2248,14 +2270,14 @@ export default function IdentityScreen() {
                       <div className="flex items-start justify-between gap-2 mb-1.5">
                         <h3 className="text-white font-bold text-base leading-tight">{entry.title}</h3>
                         <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition">
-                          <button
+                          <button aria-label="Edit"
                             onClick={() => { setEditingPortfolioEntry(entry); setShowPortfolioComposer(true); }}
                             className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition"
                             title="Edit"
                           >
                             <Pencil className="w-3.5 h-3.5 text-white/70" />
                           </button>
-                          <button
+                          <button aria-label="Delete"
                             onClick={() => removePortfolioEntry(user?.username || '', entry.id).catch(() => { setToastMessage("Couldn't delete it. Please try again."); setTimeout(() => setToastMessage(''), 3000); })}
                             className="w-7 h-7 rounded-full bg-white/10 hover:bg-red-500/20 flex items-center justify-center transition"
                             title="Delete"
@@ -2297,6 +2319,7 @@ export default function IdentityScreen() {
         <div className="fixed inset-0 z-[9999] flex flex-col justify-end">
           <div className="absolute inset-0 z-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowBannerThemePicker(false)} />
           <motion.div
+            role="dialog" aria-modal="true" aria-label="Banner theme"
             initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
             className="sheet-panel w-full relative z-10 bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl p-6 flex flex-col max-h-[85vh] shadow-[0_-20px_50px_rgba(0,0,0,0.5)]"
@@ -2306,7 +2329,7 @@ export default function IdentityScreen() {
               <span className="font-bold text-lg text-white flex items-center gap-2">
                 <Palette className="w-5 h-5 text-neon-blue" /> Banner Theme
               </span>
-              <button onClick={() => setShowBannerThemePicker(false)} className="text-white hover:text-white/70">
+              <button onClick={() => setShowBannerThemePicker(false)} aria-label="Close" className="w-11 h-11 -mr-2 flex items-center justify-center text-white hover:text-white/70">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -2384,20 +2407,24 @@ export default function IdentityScreen() {
 
       {/* Log Out Confirm Modal */}
       {showLogoutConfirm && (
-        <div className="fixed inset-0 z-[120] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setShowLogoutConfirm(false)}>
           <motion.div 
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="logout-confirm-title"
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="bg-skrim-glass border border-white/10 rounded-2xl w-full max-w-[280px] p-6 text-center select-none"
+            onClick={(e) => e.stopPropagation()}
+            className="bg-skrim-surface-7/95 backdrop-blur-xl border border-neon-purple/30 shadow-[0_0_30px_rgba(176,38,255,0.2)] rounded-2xl w-full max-w-[320px] p-6 text-center select-none"
           >
-            <h3 className="text-lg font-bold text-white mb-2">Log Out?</h3>
+            <h3 id="logout-confirm-title" className="text-lg font-bold text-white mb-2">Log out?</h3>
             <p className="text-sm text-gray-400 mb-6 px-2">Are you sure you want to log out of SkrimChat?</p>
             <div className="flex gap-3">
-              <button onClick={() => setShowLogoutConfirm(false)} className="flex-1 py-2.5 rounded-xl border border-white/10 text-white font-semibold text-sm hover:bg-white/5 transition active:scale-95">Cancel</button>
+              <button autoFocus onClick={() => setShowLogoutConfirm(false)} className="flex-1 min-h-11 py-2.5 rounded-xl border border-white/10 text-white font-semibold text-sm hover:bg-white/5 transition active:scale-95">Cancel</button>
               <button onClick={() => {
                 setShowLogoutConfirm(false);
                 handleLogout();
-              }} className="flex-1 py-2.5 rounded-xl bg-red-500/20 text-red-500 border border-red-500/50 font-semibold text-sm hover:bg-red-500/30 transition active:scale-95">Log Out</button>
+              }} className="flex-1 min-h-11 py-2.5 rounded-xl bg-red-500/20 text-red-400 border border-red-500/50 font-semibold text-sm hover:bg-red-500/30 transition active:scale-95">Log out</button>
             </div>
           </motion.div>
         </div>
@@ -2425,15 +2452,16 @@ export default function IdentityScreen() {
       {isEditing && (
         <div className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4">
           <motion.div 
+            role="dialog" aria-modal="true" aria-labelledby="edit-profile-title"
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             className="bg-skrim-bg w-full max-w-md border border-white/10 rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]"
           >
             {/* Modal Header */}
             <div className="px-6 py-4 border-b border-white/10 flex justify-between items-center bg-black/40">
-              <button onClick={() => setIsEditing(false)} className="text-gray-400 hover:text-white transition font-medium">Cancel</button>
-              <h3 className="text-lg font-bold">Edit Profile</h3>
-              <button onClick={handleSaveProfile} disabled={savingProfile} className="text-neon-purple hover:text-neon-blue transition font-bold disabled:opacity-50">{savingProfile ? 'Saving…' : 'Save'}</button>
+              <button onClick={() => setIsEditing(false)} className="min-h-11 min-w-11 px-2 -ml-2 text-gray-300 hover:text-white transition font-medium">Cancel</button>
+              <h3 id="edit-profile-title" className="text-lg font-bold">Edit profile</h3>
+              <button onClick={handleSaveProfile} disabled={savingProfile} className="min-h-11 min-w-11 px-2 -mr-2 text-neon-purple-text hover:text-neon-blue transition font-bold disabled:opacity-50">{savingProfile ? 'Saving…' : 'Save'}</button>
             </div>
 
             {/* Modal Content - Scrollable */}
@@ -2447,12 +2475,13 @@ export default function IdentityScreen() {
               {/* Photo Edit Areas */}
               <div className="flex flex-col gap-6 py-2">
                  <div className="flex flex-col items-center gap-3">
-                   <div className="relative group cursor-pointer" onClick={() => modalAvatarInputRef.current?.click()}>
-                      <img src={editAvatar || DEFAULT_AVATAR || null} alt="Avatar" className="w-24 h-24 rounded-full object-cover border-2 border-white/20 group-hover:opacity-50 transition bg-black" />
-                      <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition bg-black/40 rounded-full">
-                         <Camera className="w-8 h-8 text-white" />
-                      </div>
-                   </div>
+                   {/* Round 14 (IDN-B26): the photo and cover show a "Change" label all the time, not only on mouse hover. */}
+                   <button type="button" aria-label="Change profile photo" className="relative group rounded-full" onClick={() => modalAvatarInputRef.current?.click()}>
+                      <img src={editAvatar || DEFAULT_AVATAR || null} alt="" className="w-24 h-24 rounded-full object-cover border-2 border-white/20 group-hover:opacity-70 transition bg-black" />
+                      <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/80 border border-white/20 text-[11px] font-semibold text-white whitespace-nowrap">
+                         <Camera className="w-3.5 h-3.5" /> Change
+                      </span>
+                   </button>
                    <input type="file" ref={modalAvatarInputRef} className="hidden" accept="image/*" onChange={(e) => handleFileChange(e, setEditAvatar)} />
                    {editAvatar && (
                      <button type="button" className="text-xs text-red-300 underline min-h-[44px] px-2" onClick={() => setEditAvatar('')}>Remove photo</button>
@@ -2460,8 +2489,10 @@ export default function IdentityScreen() {
                  </div>
 
                  <div className="flex flex-col items-center gap-2 w-full mt-2">
-                   <div 
-                     className="w-full h-28 rounded-xl border-2 border-white/10 overflow-hidden relative group cursor-pointer"
+                   <button 
+                     type="button"
+                     aria-label="Change cover photo"
+                     className="w-full h-28 rounded-xl border-2 border-white/10 overflow-hidden relative group"
                      onClick={() => modalCoverInputRef.current?.click()}
                    >
                      {editCover && editCover !== 'none' ? (
@@ -2469,12 +2500,10 @@ export default function IdentityScreen() {
                      ) : (
                        <div className="w-full h-full bg-gradient-to-br from-neon-purple to-neon-blue opacity-80 group-hover:opacity-50 transition" />
                      )}
-                     <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition bg-black/40 backdrop-blur-sm">
-                       <div className="flex items-center gap-2 text-white font-semibold text-sm">
-                         <Camera className="w-5 h-5" /> Change Cover Photo
-                       </div>
-                     </div>
-                   </div>
+                     <span className="absolute bottom-2 right-2 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/80 border border-white/20 text-xs font-semibold text-white">
+                       <Camera className="w-4 h-4" /> Change cover
+                     </span>
+                   </button>
                    <input type="file" ref={modalCoverInputRef} className="hidden" accept="image/*" onChange={(e) => handleFileChange(e, setEditCover)} />
                    {editCover && editCover !== 'none' && (
                      <button type="button" className="text-xs text-red-300 underline min-h-[44px] px-2" onClick={() => setEditCover('')}>Remove cover</button>
@@ -2485,25 +2514,25 @@ export default function IdentityScreen() {
               {/* Form Fields */}
               <div className="space-y-4">
                 <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-1.5 block">Full Name</label>
-                  <input type="text" value={editName} onChange={e => setEditName(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-neon-purple transition-colors" />
+                  <label htmlFor="edit-profile-name" className="text-xs font-bold text-gray-300 uppercase tracking-wider mb-1.5 block">Full name</label>
+                  <input id="edit-profile-name" type="text" value={editName} onChange={e => setEditName(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-neon-purple transition-colors" />
                 </div>
                 
                 <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-1.5 block">Username</label>
+                  <label htmlFor="edit-profile-username" className="text-xs font-bold text-gray-300 uppercase tracking-wider mb-1.5 block">Username</label>
                   <div className="relative">
                     <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 font-medium">@</span>
-                    <input type="text" maxLength={30} value={editUsername} onChange={e => setEditUsername(e.target.value.replace(/@/g, ''))} className="w-full bg-white/5 border border-white/10 rounded-xl pl-9 pr-4 py-3 text-white focus:outline-none focus:border-neon-purple transition-colors" aria-describedby="edit-username-hint" />
+                    <input id="edit-profile-username" type="text" maxLength={30} value={editUsername} onChange={e => setEditUsername(e.target.value.replace(/@/g, ''))} className="w-full bg-white/5 border border-white/10 rounded-xl pl-9 pr-4 py-3 text-white focus:outline-none focus:border-neon-purple transition-colors" aria-describedby="edit-username-hint" />
                   </div>
                   <p id="edit-username-hint" className={`text-xs mt-1 ${usernameHint.ok ? 'text-gray-500' : 'text-red-400'}`}>{usernameHint.text}</p>
                 </div>
 
                 <div>
                   <div className="flex justify-between items-center mb-1.5">
-                    <label className="text-xs font-bold text-gray-400 uppercase tracking-wider block">Bio</label>
+                    <label htmlFor="edit-profile-bio" className="text-xs font-bold text-gray-300 uppercase tracking-wider block">Bio</label>
                     <span className="text-xs text-gray-500 font-semibold">{editBio.length}/500</span>
                   </div>
-                  <textarea maxLength={500} value={editBio} onChange={e => setEditBio(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-neon-purple transition-colors min-h-[100px] resize-none" placeholder="Write something cool... ✨" />
+                  <textarea id="edit-profile-bio" maxLength={500} value={editBio} onChange={e => setEditBio(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-neon-purple transition-colors min-h-[100px] resize-none" placeholder="Write something cool... ✨" />
                 </div>
 
                 <div>
@@ -2513,9 +2542,9 @@ export default function IdentityScreen() {
                       <button
                         type="button"
                         onClick={() => setEditLinks(prev => [...prev, { id: `link_${Date.now()}`, label: '', url: '' }])}
-                        className="text-xs font-bold text-neon-purple hover:text-white transition flex items-center gap-1"
+                        className="min-h-11 px-2 -mr-2 text-sm font-bold text-neon-purple-text hover:text-white transition flex items-center gap-1"
                       >
-                        <Plus className="w-3.5 h-3.5" /> Add link
+                        <Plus className="w-4 h-4" /> Add link
                       </button>
                     )}
                   </div>
@@ -2529,20 +2558,24 @@ export default function IdentityScreen() {
                           type="text"
                           value={link.label}
                           onChange={e => setEditLinks(prev => prev.map((l, idx) => idx === i ? { ...l, label: e.target.value } : l))}
-                          placeholder="Label (optional)"
-                          className="w-24 bg-white/5 border border-white/10 rounded-xl px-3 py-3 text-white text-sm focus:outline-none focus:border-neon-purple transition-colors"
+                          placeholder="Label"
+                          aria-label={`Link ${i + 1} label (optional)`}
+                          className="w-20 sm:w-28 shrink-0 min-w-0 bg-white/5 border border-white/10 rounded-xl px-3 py-3 text-white text-sm focus:outline-none focus:border-neon-purple transition-colors"
                         />
                         <input
                           type="text"
                           value={link.url}
                           onChange={e => setEditLinks(prev => prev.map((l, idx) => idx === i ? { ...l, url: e.target.value } : l))}
                           placeholder="https://"
-                          className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-neon-purple transition-colors"
+                          aria-label={`Link ${i + 1} address`}
+                          inputMode="url"
+                          className="flex-1 min-w-0 bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-neon-purple transition-colors"
                         />
                         <button
                           type="button"
                           onClick={() => setEditLinks(prev => prev.filter((_, idx) => idx !== i))}
-                          className="w-9 h-9 shrink-0 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-gray-400 hover:text-red-400 hover:border-red-400/40 transition"
+                          aria-label={`Remove link ${i + 1}`}
+                          className="w-11 h-11 shrink-0 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-gray-400 hover:text-red-400 hover:border-red-400/40 transition"
                         >
                           <X className="w-4 h-4" />
                         </button>
@@ -2553,13 +2586,13 @@ export default function IdentityScreen() {
 
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-xs font-bold text-gray-400 uppercase tracking-wider block">Location</label>
-                    <button type="button" disabled={locatingEdit} onClick={() => void detectEditLocation(true)} className="text-xs font-bold text-neon-blue disabled:opacity-50 flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5" />{locatingEdit ? 'Detecting…' : 'Use my location'}
+                    <label htmlFor="edit-profile-location" className="text-xs font-bold text-gray-300 uppercase tracking-wider block">Location</label>
+                    <button type="button" disabled={locatingEdit} onClick={() => void detectEditLocation(true)} className="min-h-11 px-2 -mr-2 text-sm font-bold text-neon-blue disabled:opacity-50 flex items-center gap-1">
+                      <MapPin className="w-4 h-4" />{locatingEdit ? 'Detecting…' : 'Use my location'}
                     </button>
                   </div>
                   {locateNote && <p className="text-[11px] text-yellow-300 mb-1">{locateNote}</p>}
-                  <input type="text" value={editLocation} onChange={e => setEditLocation(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-neon-purple transition-colors" placeholder="e.g. Mumbai, India" />
+                  <input id="edit-profile-location" type="text" value={editLocation} onChange={e => setEditLocation(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-neon-purple transition-colors" placeholder="e.g. Mumbai, India" />
                 </div>
               </div>
             </div>
@@ -2970,6 +3003,20 @@ export default function IdentityScreen() {
                    </div>
                  </button>
 
+                 {/* SET-B30: Log out lives in Settings too. */}
+                 <button className="flex items-center gap-4 p-4 hover:bg-red-500/10 rounded-2xl transition" onClick={() => {
+                   setShowSettingsMenu(false);
+                   setShowLogoutConfirm(true);
+                 }}>
+                   <div className="w-10 h-10 rounded-full bg-red-500/15 flex items-center justify-center shrink-0">
+                     <LogOut className="w-5 h-5 text-red-400" />
+                   </div>
+                   <div className="flex-1 text-left">
+                     <p className="font-bold text-red-400 text-lg">Log out</p>
+                     <p className="text-white/50 text-sm">Sign out of SkrimChat on this device</p>
+                   </div>
+                 </button>
+
                  {/* Status / Away message */}
                  <div className="flex flex-col gap-2 p-4 bg-white/5 rounded-2xl border border-white/5">
                    <div className="flex items-center gap-3 mb-1">
@@ -2990,13 +3037,13 @@ export default function IdentityScreen() {
                        placeholder="e.g. 🎮 Gaming, back in 2h…"
                        maxLength={60}
                        aria-label="Status"
-                       className="flex-1 bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-neon-blue/40 transition"
+                       className="flex-1 min-w-0 min-h-11 bg-black/30 border border-white/10 rounded-xl px-3 pr-4 py-2.5 text-sm leading-normal text-white placeholder:text-gray-500 focus:outline-none focus:border-neon-blue/40 transition"
                      />
                      {statusDraft.trim() !== statusMessage ? (
                        <button
                          onClick={() => saveStatus(statusDraft)}
                          disabled={savingStatus}
-                         className="px-3 py-2 bg-neon-blue/20 hover:bg-neon-blue/30 border border-neon-blue/40 rounded-xl text-xs text-neon-blue font-bold transition-colors disabled:opacity-50"
+                         className="shrink-0 min-h-11 px-3 py-2 bg-neon-blue/20 hover:bg-neon-blue/30 border border-neon-blue/40 rounded-xl text-xs text-neon-blue font-bold transition-colors disabled:opacity-50"
                        >
                          {savingStatus ? 'Saving…' : 'Save'}
                        </button>
@@ -3034,12 +3081,13 @@ export default function IdentityScreen() {
                animate={{ y: 0, opacity: 1 }}
                exit={{ y: "100%", opacity: 0 }}
                transition={{ type: "spring", damping: 25, stiffness: 300 }}
+               role="dialog" aria-modal="true" aria-label="Video playback"
                className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-skrim-surface rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10"
              >
                <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
                <div className="px-6 flex items-center gap-3 pb-4 shrink-0 border-b border-white/5">
-                 <button onClick={() => { setShowDataSettings(false); setShowSettingsMenu(true); }} className="p-2 -ml-2 hover:bg-white/10 rounded-full transition-colors text-white/70">
-                   <X className="w-5 h-5" />
+                 <button onClick={() => { setShowDataSettings(false); setShowSettingsMenu(true); }} aria-label="Back to settings" className="w-11 h-11 -ml-2 flex items-center justify-center hover:bg-white/10 rounded-full transition-colors text-white/70">
+                   <ChevronLeft className="w-5 h-5" />
                  </button>
                  <h2 className="text-xl font-bold text-white flex items-center gap-2"><Zap className="w-5 h-5 text-[#1DB954]" /> Video Playback</h2>
                </div>
@@ -3087,12 +3135,13 @@ export default function IdentityScreen() {
                animate={{ y: 0, opacity: 1 }}
                exit={{ y: "100%", opacity: 0 }}
                transition={{ type: "spring", damping: 25, stiffness: 300 }}
+               role="dialog" aria-modal="true" aria-label="Feed preferences"
                className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-skrim-surface rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10"
              >
                <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
                <div className="px-6 flex items-center gap-3 pb-4 shrink-0 border-b border-white/5">
-                 <button onClick={() => { setShowFeedSettings(false); setShowSettingsMenu(true); }} className="p-2 -ml-2 hover:bg-white/10 rounded-full transition-colors text-white/70">
-                   <X className="w-5 h-5" />
+                 <button onClick={() => { setShowFeedSettings(false); setShowSettingsMenu(true); }} aria-label="Back to settings" className="w-11 h-11 -ml-2 flex items-center justify-center hover:bg-white/10 rounded-full transition-colors text-white/70">
+                   <ChevronLeft className="w-5 h-5" />
                  </button>
                  <h2 className="text-xl font-bold text-white flex items-center gap-2"><Repeat className="w-5 h-5 text-neon-purple" /> Feed Preferences</h2>
                </div>
@@ -3121,21 +3170,21 @@ export default function IdentityScreen() {
       {/* Screen Time Settings Sheet */}
       <AnimatePresence>
         {showScreenTimeSettings && (
-          <ScreenTimeSettingsSheet onClose={() => setShowScreenTimeSettings(false)} />
+          <ScreenTimeSettingsSheet onClose={() => setShowScreenTimeSettings(false)} onBack={() => { setShowScreenTimeSettings(false); setShowSettingsMenu(true); }} />
         )}
       </AnimatePresence>
 
       {/* Data Retention Settings Sheet */}
       <AnimatePresence>
         {showDataRetentionSettings && (
-          <DataRetentionSettingsSheet onClose={() => setShowDataRetentionSettings(false)} />
+          <DataRetentionSettingsSheet onClose={() => setShowDataRetentionSettings(false)} onBack={() => { setShowDataRetentionSettings(false); setShowSettingsMenu(true); }} />
         )}
       </AnimatePresence>
 
       {/* Privacy Settings Sheet */}
       <AnimatePresence>
         {showPrivacySettings && (
-          <PrivacySettingsSheet onClose={() => setShowPrivacySettings(false)} />
+          <PrivacySettingsSheet onClose={() => setShowPrivacySettings(false)} onBack={() => { setShowPrivacySettings(false); setShowSettingsMenu(true); }} />
         )}
       </AnimatePresence>
 
@@ -3207,7 +3256,7 @@ function SparkArchiveSheet({ archivedByDay, onClose, onOpenDay }: {
           <h2 className="text-xl font-bold text-white flex items-center gap-2">
             <Plus className="w-5 h-5 text-neon-purple" /> Create Highlight
           </h2>
-          <button onClick={onClose} className="p-2 bg-white/5 hover:bg-white/10 rounded-full transition-colors text-white/70 hover:text-white">
+          <button aria-label="Close" onClick={onClose} className="p-2 bg-white/5 hover:bg-white/10 rounded-full transition-colors text-white/70 hover:text-white">
             <X className="w-5 h-5" />
           </button>
         </div>

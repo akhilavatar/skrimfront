@@ -512,12 +512,12 @@ function TextPost({ post, onLike, onComment, onShare, onSave, onReact, navigate,
       <div className="flex flex-col">
         <div className={`border-t px-4 py-3 flex items-center gap-5 ${hasCustomColor ? 'border-black/10' : 'border-white/5'}`}>
           <ReactButton postId={post.id} myReactionId={post.myReactionId} onReact={(id, r) => onReact?.(id, r)} tone={hasCustomColor ? 'light' : 'dark'} />
-          <button onClick={() => onComment(post.id)} className="flex items-center gap-1.5 group">
+          <button aria-label="Comments" onClick={() => onComment(post.id)} className="flex items-center gap-1.5 group min-h-11 min-w-11">
             <MessageCircle className={`w-5 h-5 group-hover:text-neon-purple ${hasCustomColor ? 'text-black/40' : 'text-white/50'}`} />
             <span className={`text-xs ${hasCustomColor ? 'text-black/40' : 'text-white/50'}`}>{fmt(post.comments)}</span>
           </button>
           
-          <button onClick={() => onShare(post.id, 'reshare')} className="flex items-center gap-1.5 group">
+          <button aria-label="Reshare" onClick={() => onShare(post.id, 'reshare')} className="flex items-center gap-1.5 group min-h-11 min-w-11">
             <svg viewBox="0 0 24 24" className={`w-5 h-5 transition-colors ${hasCustomColor ? 'text-black/40 group-hover:text-neon-purple' : 'text-white/50 group-hover:text-neon-purple'}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M4.5 14.5v-3a4 4 0 0 1 4-4h7.5" />
               <path d="M13 4.5l3.5 3-3.5 3" />
@@ -526,7 +526,7 @@ function TextPost({ post, onLike, onComment, onShare, onSave, onReact, navigate,
             </svg>
             <span className={`text-xs ${hasCustomColor ? 'text-black/40' : 'text-white/50'}`}>{fmt(post.shares)}</span>
           </button>
-          <button onClick={() => onShare(post.id, 'send')} className="flex items-center gap-1.5 group">
+          <button aria-label="Send to a friend" onClick={() => onShare(post.id, 'send')} className="flex items-center gap-1.5 group min-h-11 min-w-11">
             <svg viewBox="0 0 24 24" className="w-5 h-5 transition-colors ${hasCustomColor ? 'text-black/40 group-hover:text-neon-blue' : 'text-white/50 group-hover:text-neon-blue'}" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M2 12h3l3-5 5 10 3-5h5" />
             <path d="M17 8l4 4-4 4" />
@@ -534,7 +534,7 @@ function TextPost({ post, onLike, onComment, onShare, onSave, onReact, navigate,
           </button>
 
 
-          <button aria-label="Save" onClick={() => onSave(post.id)} className="ml-auto">
+          <button aria-label={post.isSaved ? "Remove from saved" : "Save"} aria-pressed={!!post.isSaved} onClick={() => onSave(post.id)} className="ml-auto min-h-11 min-w-11 flex items-center justify-center">
             <Bookmark className={`w-5 h-5 ${post.isSaved ? 'text-neon-purple fill-neon-purple' : hasCustomColor ? 'text-black/30' : 'text-white/30'}`} />
           </button>
         </div>
@@ -675,12 +675,12 @@ function PollPost({ post, onLike, onComment, onShare, onSave, onReact, navigate,
       )}
       <div className="border-t border-white/5 px-4 py-3 flex items-center gap-5">
         <ReactButton postId={post.id} myReactionId={post.myReactionId} onReact={(id, r) => onReact?.(id, r)} />
-        <button onClick={() => onComment(post.id)} className="flex items-center gap-1.5 group">
+        <button aria-label="Comments" onClick={() => onComment(post.id)} className="flex items-center gap-1.5 group min-h-11 min-w-11">
           <MessageCircle className="w-5 h-5 text-white/50 group-hover:text-neon-purple" />
           <span className="text-xs text-white/50">{fmt(post.comments)}</span>
         </button>
         
-        <button onClick={() => onShare(post.id, 'reshare')} className="flex items-center gap-1.5 group">
+        <button aria-label="Reshare" onClick={() => onShare(post.id, 'reshare')} className="flex items-center gap-1.5 group min-h-11 min-w-11">
           <svg viewBox="0 0 24 24" className="w-5 h-5 text-white/50 group-hover:text-neon-purple transition-colors" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M4.5 14.5v-3a4 4 0 0 1 4-4h7.5" />
             <path d="M13 4.5l3.5 3-3.5 3" />
@@ -688,14 +688,14 @@ function PollPost({ post, onLike, onComment, onShare, onSave, onReact, navigate,
             <path d="M11 19.5l-3.5-3 3.5-3" />
           </svg>
         </button>
-        <button onClick={() => onShare(post.id, 'send')} className="flex items-center gap-1.5 group">
+        <button aria-label="Send to a friend" onClick={() => onShare(post.id, 'send')} className="flex items-center gap-1.5 group min-h-11 min-w-11">
           <svg viewBox="0 0 24 24" className="w-5 h-5 text-white/50 group-hover:text-neon-blue transition-colors" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M2 12h3l3-5 5 10 3-5h5" />
             <path d="M17 8l4 4-4 4" />
           </svg>
         </button>
 
-        <button aria-label="Save" onClick={() => onSave(post.id)} className="ml-auto">
+        <button aria-label={post.isSaved ? "Remove from saved" : "Save"} aria-pressed={!!post.isSaved} onClick={() => onSave(post.id)} className="ml-auto min-h-11 min-w-11 flex items-center justify-center">
           <Bookmark className={`w-5 h-5 ${post.isSaved ? 'text-neon-purple fill-neon-purple' : 'text-white/30'}`} />
         </button>
       </div>
@@ -1008,7 +1008,7 @@ function PostActions({ post, onLike, onComment, onShare, onSave, onReact, naviga
     <div className="flex flex-col gap-2 px-4">
       <div className="flex items-center gap-4">
         <ReactButton postId={post.id} myReactionId={post.myReactionId} onReact={(id, r) => onReact?.(id, r)} size="lg" />
-        <button onClick={() => onComment(post.id)} className="flex items-center gap-1.5 group">
+        <button aria-label="Comments" onClick={() => onComment(post.id)} className="flex items-center gap-1.5 group min-h-11 min-w-11">
           <MessageCircle className="w-6 h-6 text-white group-hover:text-neon-purple" />
           <span className="text-xs text-gray-300">{fmt(post.comments)}</span>
         </button>
@@ -1016,7 +1016,7 @@ function PostActions({ post, onLike, onComment, onShare, onSave, onReact, naviga
         {!hideReshareAndSend && (
           <>
             {/* Reshare */}
-            <button onClick={() => onShare(post.id, 'reshare')} className="flex items-center gap-1.5 group">
+            <button aria-label="Reshare" onClick={() => onShare(post.id, 'reshare')} className="flex items-center gap-1.5 group min-h-11 min-w-11">
               <svg viewBox="0 0 24 24" className="w-6 h-6 text-white group-hover:text-neon-purple transition-colors" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M4.5 14.5v-3a4 4 0 0 1 4-4h7.5" />
                 <path d="M13 4.5l3.5 3-3.5 3" />
@@ -1026,7 +1026,7 @@ function PostActions({ post, onLike, onComment, onShare, onSave, onReact, naviga
               <span className="text-xs text-gray-300">{fmt(post.shares)}</span>
             </button>
             {/* Send */}
-            <button onClick={() => onShare(post.id, 'send')} className="flex items-center gap-1.5 group">
+            <button aria-label="Send to a friend" onClick={() => onShare(post.id, 'send')} className="flex items-center gap-1.5 group min-h-11 min-w-11">
               <svg viewBox="0 0 24 24" className="w-5 h-5 text-white group-hover:text-neon-blue transition-colors" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M2 12h3l3-5 5 10 3-5h5" />
                 <path d="M17 8l4 4-4 4" />
@@ -1035,7 +1035,7 @@ function PostActions({ post, onLike, onComment, onShare, onSave, onReact, naviga
           </>
         )}
 
-        <button aria-label="Save" onClick={() => onSave(post.id)} className="ml-auto">
+        <button aria-label={post.isSaved ? "Remove from saved" : "Save"} aria-pressed={!!post.isSaved} onClick={() => onSave(post.id)} className="ml-auto min-h-11 min-w-11 flex items-center justify-center">
           <Bookmark className={`w-6 h-6 transition-all ${post.isSaved ? 'text-neon-purple fill-neon-purple' : 'text-white'}`} />
         </button>
       </div>
@@ -5786,6 +5786,7 @@ export default function PulseScreen() {
       {!pulseSheetOpen && <motion.button
         whileTap={{ scale: 0.9 }}
         onClick={() => { setActiveDraftId(null); setIsPulseCreateOpen(true); }}
+        aria-label="Create a post"
         className="fixed bottom-24 right-5 z-50 w-14 h-14 rounded-full bg-neon-purple shadow-[0_0_20px_rgba(176,38,255,0.6)] flex items-center justify-center"
       >
         <Plus className="w-7 h-7 text-white" strokeWidth={2.5} />

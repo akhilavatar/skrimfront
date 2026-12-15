@@ -528,6 +528,15 @@ html, body, #root {
       left: 0;
       right: 0;
     }
+    /* Round 14 (IDN-B30): on wide screens the profile page sits in a centred column
+       instead of hugging the left edge. Pop-ups (fixed/absolute) are left alone. */
+    @media (min-width: 768px) {
+      :where(.identity-page > :not(.fixed):not(.absolute)) {
+        max-width: 960px;
+        margin-left: auto;
+        margin-right: auto;
+      }
+    }
     /* Long rows and forms on a wide screen stay a readable width. */
     .content-width {
       max-width: 720px;
@@ -581,7 +590,8 @@ html, body, #root {
 @layer utilities {
   /* A small-looking icon button that still takes a 44 x 44 tap, without
      changing the layout around it. */
-  .hit-44 {
+  /* Zero specificity, so `absolute`/`fixed` on the same element still win. */
+  :where(.hit-44) {
     position: relative;
   }
   .hit-44::after {

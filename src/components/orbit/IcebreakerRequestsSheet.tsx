@@ -83,7 +83,7 @@ export function IcebreakerRequestsSheet({ open, incoming, users, onAccept, onDec
           >
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-bold text-white">Icebreaker requests</h3>
-              <button onClick={onClose} className="p-1 text-white/50">
+              <button aria-label="Close" onClick={onClose} className="p-1 text-white/50">
                 <X className="w-5 h-5" />
               </button>
             </div>

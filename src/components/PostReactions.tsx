@@ -290,7 +290,7 @@ export function ReactButton({
       {showHint && !open && (
         <div className="absolute bottom-full left-0 z-30 mb-2 flex items-center gap-2 whitespace-nowrap rounded-full bg-neon-purple px-3 py-1.5 text-[11px] font-semibold text-white shadow-lg">
           {coarse ? 'Hold ⚡ for more reactions' : 'Hover over ⚡ for more reactions'}
-          <button type="button" aria-label="Dismiss tip" onClick={e => { e.stopPropagation(); dismissHint(); }} className="rounded-full p-0.5 hover:bg-white/20">
+          <button type="button" aria-label="Dismiss tip" onClick={e => { e.stopPropagation(); dismissHint(); }} className="hit-44 relative rounded-full p-0.5 hover:bg-white/20">
             <X className="h-3 w-3" />
           </button>
         </div>
@@ -396,7 +396,7 @@ function WhoReactedSheet({ open, onClose, reactions, contentType, contentId }: {
           >
             <div className="flex items-center justify-between px-5 pt-4 pb-2">
               <h3 className="text-base font-bold">Reactions</h3>
-              <button type="button" onClick={onClose} aria-label="Close" className="grid h-8 w-8 place-items-center rounded-full hover:bg-white/10"><X className="h-4 w-4" /></button>
+              <button type="button" onClick={onClose} aria-label="Close" className="grid h-11 w-11 place-items-center rounded-full hover:bg-white/10"><X className="h-4 w-4" /></button>
             </div>
             <div className="flex gap-1.5 overflow-x-auto px-4 pb-3 no-scrollbar">
               <button type="button" onClick={() => setFilter('all')} className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold ${filter === 'all' ? 'bg-neon-purple text-white' : 'bg-white/5 text-white/70 hover:bg-white/10'}`}>

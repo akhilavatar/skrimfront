@@ -662,15 +662,15 @@ function CognitoAuthScreen() {
 
               <form onSubmit={handleEmailLogin} className="space-y-4">
                 <div>
-                  <label className="text-xs font-medium text-gray-400 ml-2">Email</label>
-                  <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="chaiwala_sharma@gmail.com" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
+                  <label htmlFor="auth-email-1" className="text-sm font-medium text-gray-300 ml-2">Email</label>
+                  <input id="auth-email-1" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-gray-400 ml-2">Password</label>
-                  <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
+                  <label htmlFor="auth-password-2" className="text-sm font-medium text-gray-300 ml-2">Password</label>
+                  <input id="auth-password-2" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
                 </div>
                 <div className="flex justify-end">
-                  <span onClick={() => { setError(''); setStep('forgot-password'); }} className="text-sm font-medium text-neon-blue cursor-pointer hover:underline">Forgot Password?</span>
+                  <button type="button" onClick={() => { setError(''); setStep('forgot-password'); }} className="min-h-11 px-2 text-sm font-medium text-neon-blue hover:underline">Forgot password?</button>
                 </div>
 
                 <div className="mt-8">
@@ -704,25 +704,26 @@ function CognitoAuthScreen() {
                      <NeonButton type="button" variant="outline" onClick={() => { setError(''); setStep('qr-login'); }} disabled={loading} className="flex-1 border-white/10 hover:bg-white/5">
                        <QrCode className="w-5 h-5"/> Log in with QR code
                      </NeonButton>
-                     <p className="text-center text-xs text-gray-500 mt-1">
+                     <p className="text-center text-sm text-gray-400 mt-1">
                        Lost your passkey?{' '}
-                       <span
+                       <button
+                         type="button"
                          onClick={() => { setError(''); setRecoveryCode(''); setRecoveryNewPassword(''); setRecoveryConfirmPassword(''); setStep('backup-code-recovery'); }}
-                         className="text-neon-blue cursor-pointer hover:underline font-medium"
+                         className="min-h-11 px-1 text-neon-blue hover:underline font-medium"
                        >
                          Use a backup code instead
-                       </span>
+                       </button>
                      </p>
                   </div>
                 </div>
               </form>
-            </div>
-
-            <div className="mt-auto pt-8 flex justify-center pb-8 lg:mt-8 lg:pt-0 lg:pb-0">
+            <div className="pt-6 flex justify-center pb-6 lg:mt-8 lg:pt-0 lg:pb-0">
               <p className="text-gray-400 text-sm">
-                Don't have an account? <span className="text-neon-purple font-medium cursor-pointer hover:underline" onClick={() => setStep('signup')}>Sign up</span>
+                Don't have an account? <button type="button" className="min-h-11 px-1 text-neon-purple-text font-semibold hover:underline" onClick={() => setStep('signup')}>Sign up</button>
               </p>
             </div>
+            </div>
+
           </motion.div>
         )}
 
@@ -746,8 +747,8 @@ function CognitoAuthScreen() {
 
               <form onSubmit={handleSignup} className="space-y-4">
                 <div>
-                  <label className="text-xs font-medium text-gray-400 ml-2">Full Name</label>
-                  <input type="text" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Bappu Bhai Sharma" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
+                  <label htmlFor="auth-full-name-3" className="text-sm font-medium text-gray-300 ml-2">Full Name</label>
+                  <input id="auth-full-name-3" type="text" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Your full name" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
                 </div>
                 <div>
                   <label className="text-xs font-medium text-gray-400 ml-2">Username</label>
@@ -755,12 +756,12 @@ function CognitoAuthScreen() {
                     <span className="absolute inset-y-0 left-0 pl-4 flex items-center text-gray-500 font-medium select-none pointer-events-none">
                       @
                     </span>
-                    <input type="text" value={username} onChange={e => setUsername(e.target.value.replace(/@/g, ''))} placeholder="bappu_bhai" className="w-full bg-skrim-surface border border-gray-800 rounded-xl pl-9 pr-4 py-3 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
+                    <input type="text" value={username} onChange={e => setUsername(e.target.value.replace(/@/g, ''))} placeholder="username" className="w-full bg-skrim-surface border border-gray-800 rounded-xl pl-9 pr-4 py-3 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
                   </div>
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-gray-400 ml-2">Email</label>
-                  <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="chaiwala_sharma@gmail.com" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
+                  <label htmlFor="auth-email-4" className="text-sm font-medium text-gray-300 ml-2">Email</label>
+                  <input id="auth-email-4" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
                 </div>
                 <div>
                   <label className="text-xs font-medium text-gray-400 ml-2">Date of Birth</label>
@@ -775,17 +776,17 @@ function CognitoAuthScreen() {
                     className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white"
                   />
                   {dateOfBirth && validateDOB(dateOfBirth).valid && validateDOB(dateOfBirth).isMinor && (
-                    <label className="flex items-start gap-2 mt-2 ml-1 cursor-pointer select-none">
-                      <input type="checkbox" checked={guardianConsent} onChange={e => setGuardianConsent(e.target.checked)} className="mt-0.5 w-4 h-4 accent-neon-purple" />
-                      <span className="text-xs text-gray-400 leading-relaxed">
+                    <label className="flex items-start gap-3 mt-2 ml-1 min-h-11 py-1 cursor-pointer select-none">
+                      <input type="checkbox" checked={guardianConsent} onChange={e => setGuardianConsent(e.target.checked)} className="mt-0.5 w-6 h-6 shrink-0 rounded accent-neon-purple" />
+                      <span className="text-sm text-gray-300 leading-relaxed">
                         I confirm a parent or guardian is aware and consents to this account, as required for users under 18.
                       </span>
                     </label>
                   )}
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-gray-400 ml-2">Password</label>
-                  <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" aria-describedby="signup-password-hint" autoComplete="new-password" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
+                  <label htmlFor="auth-password-5" className="text-sm font-medium text-gray-300 ml-2">Password</label>
+                  <input id="auth-password-5" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" aria-describedby="signup-password-hint" autoComplete="new-password" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
                   <p id="signup-password-hint" className="text-xs text-gray-500 mt-1 ml-2">{PASSWORD_HINT}</p>
                 </div>
                 <div className="relative">
@@ -842,13 +843,13 @@ function CognitoAuthScreen() {
                   )}
                 </div>
               </form>
-            </div>
-
-            <div className="mt-auto pt-8 flex justify-center pb-8 lg:mt-8 lg:pt-0 lg:pb-0">
+            <div className="pt-6 flex justify-center pb-6 lg:mt-8 lg:pt-0 lg:pb-0">
               <p className="text-gray-400 text-sm">
-                Already have an account? <span className="text-neon-purple font-medium cursor-pointer hover:underline" onClick={() => setStep('login')}>Log in</span>
+                Already have an account? <button type="button" className="min-h-11 px-1 text-neon-purple-text font-semibold hover:underline" onClick={() => setStep('login')}>Log in</button>
               </p>
             </div>
+            </div>
+
           </motion.div>
         )}
 
@@ -859,9 +860,9 @@ function CognitoAuthScreen() {
             animate={{ opacity: 1, x: 0 }}
             className="w-full mx-auto h-full flex flex-col px-6 pt-6 pb-[env(safe-area-inset-bottom,24px)] z-10 lg:w-[480px] lg:h-max lg:shrink-0 lg:px-[40px] lg:pt-[48px] lg:pb-[48px] lg:my-[40px] lg:bg-[rgba(20,20,20,0.9)] lg:rounded-[24px] lg:border lg:border-white/10 lg:backdrop-blur-[20px]"
           >
-            <div className="flex items-center mb-10 mt-4 cursor-pointer" onClick={() => setStep(otpSource === 'phone-login' ? 'phone-login' : 'signup')}>
+            <button type="button" aria-label="Back" className="flex items-center justify-center w-11 h-11 -ml-2 mb-8 mt-2 rounded-full hover:bg-white/5 transition-colors" onClick={() => setStep(otpSource === 'phone-login' ? 'phone-login' : 'signup')}>
               <ChevronLeft className="w-6 h-6 text-white" />
-            </div>
+            </button>
 
             <div className="flex-1 lg:flex-none">
               <div className="bg-neon-purple/10 w-12 h-12 rounded-xl flex items-center justify-center mb-6 shadow-[0_0_15px_rgba(176,38,255,0.4)]">
@@ -975,9 +976,9 @@ function CognitoAuthScreen() {
             animate={{ opacity: 1, x: 0 }}
             className="w-full mx-auto h-full flex flex-col px-6 pt-6 pb-[env(safe-area-inset-bottom,24px)] z-10 lg:w-[480px] lg:h-max lg:shrink-0 lg:px-[40px] lg:pt-[48px] lg:pb-[48px] lg:my-[40px] lg:bg-[rgba(20,20,20,0.9)] lg:rounded-[24px] lg:border lg:border-white/10 lg:backdrop-blur-[20px]"
           >
-            <div className="flex items-center mb-10 mt-4 cursor-pointer" onClick={() => setStep('login')}>
-               <ChevronLeft className="w-6 h-6 text-white" />
-            </div>
+            <button type="button" aria-label="Back" className="flex items-center justify-center w-11 h-11 -ml-2 mb-8 mt-2 rounded-full hover:bg-white/5 transition-colors" onClick={() => setStep('login')}>
+              <ChevronLeft className="w-6 h-6 text-white" />
+            </button>
             
             <div className="flex-1 lg:flex-none">
               <div className="bg-neon-purple/10 w-12 h-12 rounded-xl flex items-center justify-center mb-6 shadow-[0_0_15px_rgba(176,38,255,0.4)]">
@@ -1077,8 +1078,8 @@ function CognitoAuthScreen() {
 
               <form onSubmit={handleProfileSetupSubmit} className="space-y-4">
                   <div>
-                    <label className="text-xs font-medium text-gray-400 ml-2">Full Name</label>
-                    <input type="text" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Bappu Bhai Sharma" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
+                    <label htmlFor="auth-full-name-6" className="text-sm font-medium text-gray-300 ml-2">Full Name</label>
+                    <input id="auth-full-name-6" type="text" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Your full name" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
                   </div>
                   <div>
                     <label className="text-xs font-medium text-gray-400 ml-2">Username</label>
@@ -1086,7 +1087,7 @@ function CognitoAuthScreen() {
                       <span className="absolute inset-y-0 left-0 pl-4 flex items-center text-gray-500 font-medium select-none pointer-events-none">
                         @
                       </span>
-                      <input type="text" value={username} onChange={e => setUsername(e.target.value.replace(/@/g, ''))} placeholder="bappu_bhai" className="w-full bg-skrim-surface border border-gray-800 rounded-xl pl-9 pr-4 py-3 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
+                      <input type="text" value={username} onChange={e => setUsername(e.target.value.replace(/@/g, ''))} placeholder="username" className="w-full bg-skrim-surface border border-gray-800 rounded-xl pl-9 pr-4 py-3 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
                     </div>
                   </div>
 
@@ -1118,9 +1119,9 @@ function CognitoAuthScreen() {
                       className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white"
                     />
                     {dateOfBirth && validateDOB(dateOfBirth).valid && validateDOB(dateOfBirth).isMinor && (
-                      <label className="flex items-start gap-2 mt-2 ml-1 cursor-pointer select-none">
-                        <input type="checkbox" checked={guardianConsent} onChange={e => setGuardianConsent(e.target.checked)} className="mt-0.5 w-4 h-4 accent-neon-purple" />
-                        <span className="text-xs text-gray-400 leading-relaxed">
+                      <label className="flex items-start gap-3 mt-2 ml-1 min-h-11 py-1 cursor-pointer select-none">
+                        <input type="checkbox" checked={guardianConsent} onChange={e => setGuardianConsent(e.target.checked)} className="mt-0.5 w-6 h-6 shrink-0 rounded accent-neon-purple" />
+                        <span className="text-sm text-gray-300 leading-relaxed">
                           I confirm a parent or guardian is aware and consents to this account, as required for users under 18.
                         </span>
                       </label>
@@ -1148,9 +1149,9 @@ function CognitoAuthScreen() {
             animate={{ opacity: 1, x: 0 }}
             className="w-full mx-auto h-full flex flex-col px-6 pt-6 pb-[env(safe-area-inset-bottom,24px)] z-10 lg:w-[480px] lg:h-max lg:shrink-0 lg:px-[40px] lg:pt-[48px] lg:pb-[48px] lg:my-[40px] lg:bg-[rgba(20,20,20,0.9)] lg:rounded-[24px] lg:border lg:border-white/10 lg:backdrop-blur-[20px]"
           >
-            <div className="flex items-center mb-10 mt-4 cursor-pointer" onClick={() => setStep('login')}>
-               <ChevronLeft className="w-6 h-6 text-white" />
-            </div>
+            <button type="button" aria-label="Back" className="flex items-center justify-center w-11 h-11 -ml-2 mb-8 mt-2 rounded-full hover:bg-white/5 transition-colors" onClick={() => setStep('login')}>
+              <ChevronLeft className="w-6 h-6 text-white" />
+            </button>
             
             <div className="flex-1 lg:flex-none">
               <h2 className="text-3xl font-bold mb-3 tracking-tight">Forgot Password</h2>
@@ -1168,12 +1169,15 @@ function CognitoAuthScreen() {
                )}
 
               <div className="mb-8 flex flex-col gap-4">
+                 <label htmlFor="auth-forgot-email" className="text-sm font-medium text-gray-300 ml-2 -mb-2">Email or username</label>
                  <input 
+                    id="auth-forgot-email"
                     type="text" 
+                    autoComplete="username"
                     value={email} 
                     onChange={e => setEmail(e.target.value)} 
                     disabled={forgotCodeSent}
-                    placeholder="chaiwala_sharma@gmail.com" 
+                    placeholder="you@example.com" 
                     className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white disabled:opacity-60" 
                  />
                  {forgotCodeSent && (
@@ -1241,9 +1245,9 @@ function CognitoAuthScreen() {
             animate={{ opacity: 1, x: 0 }}
             className="w-full mx-auto h-full flex flex-col px-6 pt-6 pb-[env(safe-area-inset-bottom,24px)] z-10 lg:w-[480px] lg:h-max lg:shrink-0 lg:px-[40px] lg:pt-[48px] lg:pb-[48px] lg:my-[40px] lg:bg-[rgba(20,20,20,0.9)] lg:rounded-[24px] lg:border lg:border-white/10 lg:backdrop-blur-[20px]"
           >
-            <div className="flex items-center mb-10 mt-4 cursor-pointer" onClick={() => { setError(''); setStep('login'); }}>
+            <button type="button" aria-label="Back" className="flex items-center justify-center w-11 h-11 -ml-2 mb-8 mt-2 rounded-full hover:bg-white/5 transition-colors" onClick={() => { setError(''); setStep('login'); }}>
               <ChevronLeft className="w-6 h-6 text-white" />
-            </div>
+            </button>
 
             <div className="flex-1 lg:flex-none">
               <div className="bg-neon-purple/10 w-12 h-12 rounded-xl flex items-center justify-center mb-6 shadow-[0_0_15px_rgba(176,38,255,0.4)]">
@@ -1270,21 +1274,21 @@ function CognitoAuthScreen() {
 
               <form onSubmit={handleBackupCodeRecovery} className="space-y-4">
                 <div>
-                  <label className="text-xs font-medium text-gray-400 ml-2">Email</label>
-                  <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="chaiwala_sharma@gmail.com" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
+                  <label htmlFor="auth-email-7" className="text-sm font-medium text-gray-300 ml-2">Email</label>
+                  <input id="auth-email-7" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-gray-400 ml-2">Backup Code</label>
-                  <input type="text" value={recoveryCode} onChange={e => setRecoveryCode(e.target.value)} placeholder="XXXXX-XXXXX" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white font-mono uppercase" />
+                  <label htmlFor="auth-backup-code-8" className="text-sm font-medium text-gray-300 ml-2">Backup Code</label>
+                  <input id="auth-backup-code-8" type="text" value={recoveryCode} onChange={e => setRecoveryCode(e.target.value)} placeholder="XXXXX-XXXXX" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white font-mono uppercase" />
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-gray-400 ml-2">New Password</label>
-                  <input type="password" value={recoveryNewPassword} onChange={e => setRecoveryNewPassword(e.target.value)} placeholder="••••••••" aria-describedby="recovery-password-hint" autoComplete="new-password" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
+                  <label htmlFor="auth-new-password-9" className="text-sm font-medium text-gray-300 ml-2">New Password</label>
+                  <input id="auth-new-password-9" type="password" value={recoveryNewPassword} onChange={e => setRecoveryNewPassword(e.target.value)} placeholder="••••••••" aria-describedby="recovery-password-hint" autoComplete="new-password" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
                   <p id="recovery-password-hint" className="text-xs text-gray-500 mt-1 ml-2">{PASSWORD_HINT}</p>
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-gray-400 ml-2">Confirm New Password</label>
-                  <input type="password" value={recoveryConfirmPassword} onChange={e => setRecoveryConfirmPassword(e.target.value)} placeholder="••••••••" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
+                  <label htmlFor="auth-confirm-new-password-10" className="text-sm font-medium text-gray-300 ml-2">Confirm New Password</label>
+                  <input id="auth-confirm-new-password-10" type="password" value={recoveryConfirmPassword} onChange={e => setRecoveryConfirmPassword(e.target.value)} placeholder="••••••••" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
                 </div>
 
                 <div className="mt-8">

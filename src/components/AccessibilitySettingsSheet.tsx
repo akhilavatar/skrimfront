@@ -1,6 +1,7 @@
 import React from 'react';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Type, Zap, Eye, Check } from 'lucide-react';
+import { X, Type, Zap, Eye, Check, ChevronLeft } from 'lucide-react';
 import { useSettingsStore, FontScale } from '../store/settingsStore';
 import { Switch } from './ui/Switch';
 
@@ -25,6 +26,8 @@ const FONT_SCALE_CLASS: Record<FontScale, string> = {
 };
 
 export function AccessibilitySettingsSheet({ isOpen, onClose, onBack }: Props) {
+  // Round 14 (IDN-B23): Esc goes back, the same as the header button.
+  useEscapeKey(isOpen, () => (onBack ?? onClose)());
   const { fontScale, setFontScale, reduceMotion, setReduceMotion, highContrast, setHighContrast } = useSettingsStore();
 
   return (
@@ -43,6 +46,7 @@ export function AccessibilitySettingsSheet({ isOpen, onClose, onBack }: Props) {
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: '100%', opacity: 0 }}
             transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+            role="dialog" aria-modal="true" aria-label="Accessibility"
             className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-skrim-surface rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
           >
             <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
@@ -50,19 +54,18 @@ export function AccessibilitySettingsSheet({ isOpen, onClose, onBack }: Props) {
               {onBack && (
                 <button
                   onClick={onBack}
-                  className="p-2 -ml-2 hover:bg-white/10 rounded-full transition-colors text-white/70"
+                  aria-label="Back to settings"
+                  className="w-11 h-11 -ml-2 flex items-center justify-center hover:bg-white/10 rounded-full transition-colors text-white/70"
                 >
-                  <X className="w-5 h-5" />
+                  <ChevronLeft className="w-5 h-5" />
                 </button>
               )}
               <h2 className="text-xl font-bold text-white flex items-center gap-2">
                 <Eye className="w-5 h-5 text-neon-blue" /> Accessibility
               </h2>
-              {!onBack && (
-                <button onClick={onClose} aria-label="Close" className="ml-auto p-2 hover:bg-white/10 rounded-full transition-colors text-white/70">
-                  <X className="w-5 h-5" />
-                </button>
-              )}
+              <button onClick={onClose} aria-label="Close" className="ml-auto w-11 h-11 flex items-center justify-center hover:bg-white/10 rounded-full transition-colors text-white/70">
+                <X className="w-5 h-5" />
+              </button>
             </div>
 
             <div className="p-5 flex flex-col gap-6 overflow-y-auto pb-12">

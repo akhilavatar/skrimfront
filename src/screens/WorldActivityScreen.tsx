@@ -291,7 +291,7 @@ export function WorldActivityScreen() {
       {/* Header */}
       <header className="sticky top-0 z-40 bg-[#0A0A14]/90 backdrop-blur-xl border-b border-white/5">
         <div className="flex items-center justify-between px-4 h-14">
-          <button
+          <button aria-label="Back"
             onClick={() => navigate(-1)}
             className="w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-white hover:bg-white/10 transition-colors"
           >
@@ -306,7 +306,7 @@ export function WorldActivityScreen() {
             </h2>
           </div>
           <div className="relative">
-            <button
+            <button aria-label="More options"
               onClick={() => setShowMenu(!showMenu)}
               className="w-10 h-10 -mr-2 rounded-full flex items-center justify-center text-white hover:bg-white/10 transition-colors"
             >

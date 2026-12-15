@@ -281,7 +281,7 @@ export function EmojiPicker({ onSelectEmoji, onSelectGif, onSelectSticker }: Pro
                  {stickerPack === pack.id && <div className="absolute -bottom-1 w-4 h-1 bg-neon-purple rounded-full" />}
                </button>
              ))}
-             <button className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 bg-white/5 hover:bg-white/10 text-white/50 ml-1">
+             <button aria-label="Add" className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 bg-white/5 hover:bg-white/10 text-white/50 ml-1">
                 <Plus size={16} />
              </button>
           </div>

@@ -34,7 +34,7 @@ export function GameModal({ game, scoreToBeat = 0, opponentName, onClose, onFini
            <span className="text-2xl">{game.emoji}</span>
            <span className="text-white font-bold">{game.label}</span>
          </div>
-         <button onClick={onClose} className="w-10 h-10 rounded-full bg-black/50 backdrop-blur-md border border-white/10 flex items-center justify-center text-white/70 hover:text-white">
+         <button aria-label="Close" onClick={onClose} className="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/10 flex items-center justify-center text-white/70 hover:text-white">
            <X size={20} />
          </button>
       </div>

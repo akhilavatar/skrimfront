@@ -650,7 +650,7 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
             >
               <div className="flex justify-between items-center px-4 py-3 border-b border-[rgba(255,255,255,0.05)] mb-2">
                  <span className="font-mono text-sm text-white">{contextMenuState.conversation.contact}</span>
-                 <button onClick={() => setContextMenuState({ isOpen: false, conversation: null })} className="text-skrim-muted">
+                 <button aria-label="Close" onClick={() => setContextMenuState({ isOpen: false, conversation: null })} className="text-skrim-muted">
                    <X size={18} />
                  </button>
               </div>

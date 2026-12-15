@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Smartphone, Laptop, Monitor, Tablet, ShieldCheck, AlertTriangle, RotateCw, Fingerprint, Plus, Trash2, KeyRound, Copy, Check, QrCode } from 'lucide-react';
+import { X, Smartphone, Laptop, Monitor, Tablet, ShieldCheck, AlertTriangle, RotateCw, Fingerprint, Plus, Trash2, KeyRound, Copy, Check, QrCode, ChevronLeft } from 'lucide-react';
 import { listMyDevices, revokeDevice, getMyDeviceId, DeviceRecord } from '../lib/e2e/deviceDirectory';
 import { checkForNewDevices } from '../lib/e2e/deviceSessionWatcher';
 import { enrollPasskey, listPasskeys, deletePasskey, PasskeyDescriptor } from '../lib/auth/passkeys';
@@ -37,6 +38,8 @@ function formatRelativeTime(iso: string): string {
 }
 
 export function DeviceSessionsSettingsSheet({ isOpen, onClose, onBack }: Props) {
+  // Round 14 (IDN-B23): Esc goes back, the same as the header button.
+  useEscapeKey(isOpen, () => (onBack ?? onClose)());
   const [devices, setDevices] = useState<DeviceRecord[]>([]);
   const [myDeviceId, setMyDeviceId] = useState<string>('');
   const [loading, setLoading] = useState(false);
@@ -211,6 +214,7 @@ export function DeviceSessionsSettingsSheet({ isOpen, onClose, onBack }: Props) 
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: '100%', opacity: 0 }}
             transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+            role="dialog" aria-modal="true" aria-label="Devices and sessions"
             className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-skrim-surface rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
           >
             <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
@@ -218,9 +222,10 @@ export function DeviceSessionsSettingsSheet({ isOpen, onClose, onBack }: Props) 
               {onBack && (
                 <button
                   onClick={onBack}
-                  className="p-2 -ml-2 hover:bg-white/10 rounded-full transition-colors text-white/70"
+                  aria-label="Back to settings"
+                  className="w-11 h-11 -ml-2 flex items-center justify-center hover:bg-white/10 rounded-full transition-colors text-white/70"
                 >
-                  <X className="w-5 h-5" />
+                  <ChevronLeft className="w-5 h-5" />
                 </button>
               )}
               <h2 className="text-xl font-bold text-white flex items-center gap-2">
@@ -228,17 +233,15 @@ export function DeviceSessionsSettingsSheet({ isOpen, onClose, onBack }: Props) 
               </h2>
               <button
                 onClick={() => load()}
-                className="ml-auto p-2 hover:bg-white/10 rounded-full transition-colors text-white/70"
+                className="ml-auto w-11 h-11 flex items-center justify-center hover:bg-white/10 rounded-full transition-colors text-white/70"
                 disabled={loading}
                 aria-label="Refresh"
               >
                 <RotateCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
               </button>
-              {!onBack && (
-                <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-full transition-colors text-white/70">
-                  <X className="w-5 h-5" />
-                </button>
-              )}
+              <button onClick={onClose} aria-label="Close" className="w-11 h-11 flex items-center justify-center hover:bg-white/10 rounded-full transition-colors text-white/70">
+                <X className="w-5 h-5" />
+              </button>
             </div>
 
             <div className="p-5 flex flex-col gap-5 overflow-y-auto pb-12">

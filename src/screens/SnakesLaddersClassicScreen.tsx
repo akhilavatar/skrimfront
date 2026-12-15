@@ -535,7 +535,7 @@ export default function SnakesLaddersClassicScreen() {
 
       {/* Header */}
       <div className="flex items-center justify-between p-4 relative z-10 shrink-0">
-        <button
+        <button aria-label="Back"
           onClick={() => navigate('/games/snakesladders?friends=1')}
           className="w-10 h-10 flex items-center justify-center rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition"
         >
@@ -546,7 +546,7 @@ export default function SnakesLaddersClassicScreen() {
           SNAKES & LADDERS
         </h1>
 
-        <button
+        <button aria-label="Share"
           onClick={() => setIsInviteOpen(true)}
           className="w-10 h-10 flex items-center justify-center rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition"
         >
@@ -852,7 +852,7 @@ export default function SnakesLaddersClassicScreen() {
                   <span className="text-white font-bold text-sm">{currentPlayer?.name}</span>
                 </div>
               </div>
-              <button
+              <button aria-label="Close"
                 onClick={() => setGameState('MENU')}
                 className="w-8 h-8 flex items-center justify-center rounded-lg bg-white/5 text-white/50 hover:bg-white/10 hover:text-white transition"
               >

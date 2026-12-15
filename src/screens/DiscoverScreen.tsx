@@ -1436,7 +1436,7 @@ function SurprisePlayerOverlay({ vibe, onClose }: { vibe: any, onClose: () => vo
       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/30 pointer-events-none" />
 
       <div className="absolute top-0 left-0 right-0 p-4 pt-safe flex items-center justify-between z-10">
-        <button onClick={onClose} aria-label="Close" className="w-10 h-10 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center border border-white/10 active:scale-95 transition-transform">
+        <button onClick={onClose} aria-label="Close" className="w-11 h-11 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center border border-white/10 active:scale-95 transition-transform">
           <X className="w-5 h-5 text-white" />
         </button>
         <button onClick={() => navigate(`/vibes?id=${vibe.id}`)} className="px-3 py-2 rounded-full bg-black/40 backdrop-blur-md border border-white/10 text-white text-xs font-bold">
