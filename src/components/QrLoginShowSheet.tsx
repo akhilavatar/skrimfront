@@ -325,8 +325,9 @@ export function QrLoginShowSheet({ isOpen, onClose }: Props) {
                   </p>
                   <div className="p-6 bg-white/5 border border-white/10 rounded-3xl flex flex-col items-center gap-4 relative overflow-hidden">
                     <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-40 h-40 bg-neon-purple/20 blur-[60px] rounded-full pointer-events-none" />
-                    <div className="relative z-10 p-4 bg-white/5 border border-white/10 rounded-2xl">
-                      <QRCodeSVG value={qrValue} size={200} bgColor="transparent" fgColor={COLORS.primary.neonPurple} level="H" includeMargin={false} />
+                    {/* TRM-B36: dark code on white with a quiet border, so every phone camera can read it. */}
+                    <div className="relative z-10 p-3 bg-white rounded-2xl">
+                      <QRCodeSVG value={qrValue} size={200} bgColor="#FFFFFF" fgColor="#111111" level="H" includeMargin={true} />
                     </div>
                   </div>
                   <p className="text-xs text-gray-500">Expires in {secondsLeft}s</p>
@@ -420,7 +421,7 @@ export function QrLoginShowSheet({ isOpen, onClose }: Props) {
             <div className="px-6 pb-6 shrink-0">
               <div className="p-3 bg-neon-purple/10 border border-neon-purple/20 rounded-2xl flex items-start gap-2">
                 <ShieldCheck className="w-4 h-4 text-neon-purple shrink-0 mt-0.5" />
-                <p className="text-xs text-neon-purple/90 leading-relaxed">
+                <p className="text-xs text-purple-100 leading-relaxed">
                   Only approve this if you're the one holding the new device. Approving registers a passkey for your account on it.
                 </p>
               </div>

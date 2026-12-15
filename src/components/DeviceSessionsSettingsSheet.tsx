@@ -293,8 +293,8 @@ export function DeviceSessionsSettingsSheet({ isOpen, onClose, onBack }: Props) 
               )}
 
               <div className="p-4 bg-neon-purple/10 border border-neon-purple/20 rounded-2xl">
-                <p className="text-xs text-neon-purple font-medium leading-relaxed">
-                  💡 Revoking a device stops it from receiving new messages going forward. If it’s currently online, it may stay connected until it naturally disconnects — revoke is not an instant remote logout.
+                <p className="text-xs text-purple-100 font-medium leading-relaxed">
+                  💡 Revoking a device signs it out straight away and stops it from receiving new messages.
                 </p>
               </div>
 

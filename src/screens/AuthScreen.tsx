@@ -14,6 +14,13 @@ import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
 import { DatePicker } from '../components/ui/SkrimDatePicker';
 import { LocalTestLogin, useLocalTestLogin } from '../components/LocalTestLogin';
 
+/**
+ * DECISIONS.md #4 (TRM-B04): phone-number and Google sign-in aren't real yet
+ * (no SMS or Google login is set up), so their buttons and the phone screen
+ * are hidden. Turn this on once both are wired to real Cognito sign-in.
+ */
+const SHOW_PHONE_AND_GOOGLE_LOGIN = false;
+
 export default function AuthScreen() {
   // Running on your own computer with Docker and no AWS → the local test login instead of Cognito.
   const localTest = useLocalTestLogin();
@@ -670,15 +677,19 @@ function CognitoAuthScreen() {
                   </div>
 
                   <div className="flex flex-col gap-4">
-                     <NeonButton type="button" variant="outline" onClick={handleGoogleLogin} disabled={loading} className="flex-1">
+                     {SHOW_PHONE_AND_GOOGLE_LOGIN && (
+                       <>
+                       <NeonButton type="button" variant="outline" onClick={handleGoogleLogin} disabled={loading} className="flex-1">
                        <Mail className="w-5 h-5"/> Google Gmail
-                     </NeonButton>
-                     <NeonButton type="button" variant="outline" onClick={() => {
+                       </NeonButton>
+                       <NeonButton type="button" variant="outline" onClick={() => {
                         setError('');
                         setStep('phone-login');
                      }} disabled={loading} className="flex-1 border-white/10 hover:bg-white/5">
                        <Phone className="w-5 h-5"/> Continue with Phone Number
-                     </NeonButton>
+                       </NeonButton>
+                       </>
+                     )}
                      <NeonButton type="button" variant="outline" onClick={handlePasskeyLogin} disabled={loading} className="flex-1 border-white/10 hover:bg-white/5">
                        <Fingerprint className="w-5 h-5"/> Sign in with a Passkey
                      </NeonButton>
@@ -799,6 +810,8 @@ function CognitoAuthScreen() {
                     </span>.
                   </div>
                   
+                  {SHOW_PHONE_AND_GOOGLE_LOGIN && (
+                  <>
                   <div className="flex items-center gap-4 my-8">
                     <div className="h-px bg-gray-800 flex-1" />
                     <span className="text-sm text-gray-500 font-medium">OR</span>
@@ -816,6 +829,8 @@ function CognitoAuthScreen() {
                        <Phone className="w-5 h-5"/> Continue with Phone Number
                      </NeonButton>
                   </div>
+                  </>
+                  )}
                 </div>
               </form>
             </div>
@@ -944,7 +959,7 @@ function CognitoAuthScreen() {
           </motion.div>
         )}
 
-        {step === 'phone-login' && (
+        {SHOW_PHONE_AND_GOOGLE_LOGIN && step === 'phone-login' && (
           <motion.div
             key="phone-login"
             initial={{ opacity: 0, x: 50 }}

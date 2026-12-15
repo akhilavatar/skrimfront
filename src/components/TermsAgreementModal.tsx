@@ -16,8 +16,27 @@ import {
 import {
   termsAgreementService,
   DynamicTermsContent,
-  GeolocationData
+  GeolocationData,
+  TERMS_COUNTRY_OPTIONS
 } from "../lib/services/TermsAgreementService";
+
+/** If the Terms still haven't loaded by now, show the error with a Retry (TRM-B02). */
+const TERMS_LOAD_TIMEOUT_MS = 10000;
+
+type JurisdictionTab = "us" | "eu" | "in" | "jp" | "latam" | "can_aus";
+
+function tabForJurisdiction(code: string): JurisdictionTab | null {
+  switch (code) {
+    case "us_ccpa": return "us";
+    case "eu_gdpr": return "eu";
+    case "in_dpdp": return "in";
+    case "jp_appi": return "jp";
+    case "br_lgpd": return "latam";
+    case "ca_pipeda":
+    case "au_privacy": return "can_aus";
+    default: return null;
+  }
+}
 
 interface TermsAgreementModalProps {
   forceShow?: boolean;
@@ -28,7 +47,8 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
   const [isOpen, setIsOpen] = useState(false);
   const [canClose, setCanClose] = useState(false);
   const [activeTab, setActiveTab] = useState<"global" | "publishing" | "privacy" | "jurisdictions">("global");
-  const [activeJurisdiction, setActiveJurisdiction] = useState<"us" | "eu" | "in" | "latam" | "can_aus">("us");
+  const [activeJurisdiction, setActiveJurisdiction] = useState<JurisdictionTab>("in");
+  const [countryCode, setCountryCode] = useState<string>("");
 
   // Dynamic content states
   const [terms, setTerms] = useState<DynamicTermsContent | null>(null);
@@ -47,29 +67,40 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
   const fetchDynamicTerms = async () => {
     setLoading(true);
     setError(null);
+    let timer: ReturnType<typeof setTimeout> | null = null;
     try {
-      const geo = await termsAgreementService.getUserLocation();
-      const generated = await termsAgreementService.generateLocalizedTerms();
+      const load = (async () => {
+        const geo = await termsAgreementService.getUserLocation();
+        const generated = await termsAgreementService.generateLocalizedTerms();
+        return { geo, generated };
+      })();
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("The terms took too long to load. Check your connection and try again.")),
+          TERMS_LOAD_TIMEOUT_MS
+        );
+      });
+      const { geo, generated } = await Promise.race([load, timeout]);
       setGeoData(geo);
       setTerms(generated);
+      setCountryCode(termsAgreementService.getChosenCountry() || geo.countryCode);
 
-      // Pre-select jurisdiction tab matches user location
-      if (generated.jurisdictionCode === "us_ccpa") {
-        setActiveJurisdiction("us");
-      } else if (generated.jurisdictionCode === "eu_gdpr") {
-        setActiveJurisdiction("eu");
-      } else if (generated.jurisdictionCode === "in_dpdp") {
-        setActiveJurisdiction("in");
-      } else if (generated.jurisdictionCode === "br_lgpd") {
-        setActiveJurisdiction("latam");
-      } else if (generated.jurisdictionCode === "ca_pipeda" || generated.jurisdictionCode === "au_privacy") {
-        setActiveJurisdiction("can_aus");
-      }
+      // Open the regional tab for the law that applies to this person.
+      const tab = tabForJurisdiction(generated.jurisdictionCode);
+      if (tab) setActiveJurisdiction(tab);
     } catch (err: any) {
-      setError(err.message || "Failed to load real-time global terms.");
+      setError(err?.message || "The terms couldn't be loaded.");
     } finally {
+      if (timer) clearTimeout(timer);
       setLoading(false);
     }
+  };
+
+  // TRM-B03: the person says which country they live in; the law follows that.
+  const handleCountryChange = async (code: string) => {
+    termsAgreementService.setChosenCountry(code);
+    setCountryCode(code);
+    await fetchDynamicTerms();
   };
 
   useEffect(() => {
@@ -111,8 +142,8 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
           version: "1.1.0_global_dynamic",
           jurisdiction: terms.jurisdictionCode,
           regulation: terms.primaryRegulation,
-          userIP: geoData.ip,
-          countryCode: geoData.countryCode,
+          countryCode: countryCode || geoData.countryCode,
+          countryChosen: !!termsAgreementService.getChosenCountry(),
           stamp: terms.dynamicStamp,
           platform: navigator.userAgent
         };
@@ -162,7 +193,7 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
           className="relative w-full max-w-4xl bg-[#09090D] border border-white/10 rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh] z-10"
         >
           {/* Header */}
-          <div className="px-6 py-5 border-b border-white/5 bg-gradient-to-r from-neon-purple/10 via-transparent to-neon-blue/10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="shrink-0 px-6 py-5 border-b border-white/5 bg-gradient-to-r from-neon-purple/10 via-transparent to-neon-blue/10 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-gradient-to-r from-neon-purple to-neon-blue flex items-center justify-center text-white shrink-0 shadow-lg shadow-neon-purple/20">
                 <Shield className="w-5 h-5" />
@@ -185,7 +216,7 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
                 <div className="flex items-center gap-1.5 bg-neon-blue/10 border border-neon-blue/20 px-2.5 py-1 rounded-lg">
                   <Globe className="w-3.5 h-3.5 text-neon-blue animate-pulse" />
                   <span className="text-[10px] font-mono font-bold text-gray-300 uppercase tracking-widest">
-                    {geoData.countryCode} ({geoData.ip})
+                    {countryCode || geoData.countryCode}
                   </span>
                 </div>
               )}
@@ -201,20 +232,30 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
             </div>
           </div>
 
-          {/* User Geolocation Banner */}
+          {/* Country banner: the person can correct the country (TRM-B03) */}
           {geoData && terms && (
-            <div className="px-6 py-2.5 bg-white/[0.02] border-b border-white/5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-gray-400 font-mono">
-              <span className="flex items-center gap-1 text-white/70">
-                <MapPin className="w-3 h-3 text-neon-purple" />
-                <span>Detected: {geoData.city}, {geoData.countryName}</span>
-              </span>
-              <span className="hidden sm:inline text-white/20">|</span>
+            <div className="shrink-0 px-6 py-2.5 bg-white/[0.02] border-b border-white/5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-gray-300">
+              <label className="flex items-center gap-1.5 text-white/80">
+                <MapPin className="w-3.5 h-3.5 text-neon-purple" />
+                <span>Your country:</span>
+                <select
+                  value={countryCode}
+                  onChange={(e) => void handleCountryChange(e.target.value)}
+                  className="bg-white/5 border border-white/15 rounded-md px-2 py-1 text-white text-[11px] focus:outline-none focus:border-neon-purple"
+                  aria-label="Your country"
+                >
+                  {!TERMS_COUNTRY_OPTIONS.includes(countryCode) && countryCode && (
+                    <option value={countryCode}>{termsAgreementService.getCountryNameFromCode(countryCode)}</option>
+                  )}
+                  {TERMS_COUNTRY_OPTIONS.map((c) => (
+                    <option key={c} value={c}>{termsAgreementService.getCountryNameFromCode(c)}</option>
+                  ))}
+                </select>
+              </label>
               <span className="flex items-center gap-1 text-white/70">
                 <Server className="w-3 h-3 text-neon-blue" />
-                <span>Regulatory Scheme: {terms.primaryRegulation}</span>
+                <span>Main privacy law: {terms.primaryRegulation}</span>
               </span>
-              <span className="hidden md:inline text-white/20">|</span>
-              <span className="ml-auto text-gray-500">{terms.dynamicStamp}</span>
             </div>
           )}
 
@@ -230,13 +271,13 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
           {!loading && error && (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
               <AlertTriangle className="w-10 h-10 text-red-500" />
-              <h3 className="text-sm font-bold text-white">Legal Fetch Failure</h3>
+              <h3 className="text-sm font-bold text-white">Couldn't load the terms</h3>
               <p className="text-xs text-gray-400 max-w-md">{error}</p>
               <button
                 onClick={fetchDynamicTerms}
                 className="px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-xs font-bold text-white hover:bg-white/10"
               >
-                Retry Real-Time Fetch
+                Retry
               </button>
             </div>
           )}
@@ -245,7 +286,7 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
           {!loading && !error && terms && (
             <>
               {/* Navigation Tabs */}
-              <div className="px-6 border-b border-white/5 flex gap-1 overflow-x-auto no-scrollbar bg-white/[0.01]">
+              <div className="shrink-0 px-6 border-b border-white/5 flex gap-1 overflow-x-auto no-scrollbar bg-white/[0.01]">
                 <button
                   onClick={() => setActiveTab("global")}
                   className={`px-4 py-3.5 text-xs font-bold transition-all relative shrink-0 ${
@@ -301,7 +342,7 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
               {/* Interactive Consent Scrollable Area */}
               <div
                 onScroll={handleScroll}
-                className="flex-1 overflow-y-auto p-6 space-y-6 text-gray-300 text-xs leading-relaxed max-h-[45vh]"
+                className="flex-1 min-h-0 overflow-y-auto p-6 space-y-6 text-gray-300 text-xs leading-relaxed max-h-[45vh]"
               >
                 {activeTab === "global" && (
                   <div className="space-y-4">
@@ -410,6 +451,14 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
                         India (DPDP)
                       </button>
                       <button
+                        onClick={() => setActiveJurisdiction("jp")}
+                        className={`flex-1 py-1.5 px-2 text-[10px] font-bold rounded-lg transition-all ${
+                          activeJurisdiction === "jp" ? "bg-neon-purple/20 text-white border border-neon-purple/30" : "text-gray-400 hover:text-white"
+                        }`}
+                      >
+                        Japan (APPI)
+                      </button>
+                      <button
                         onClick={() => setActiveJurisdiction("latam")}
                         className={`flex-1 py-1.5 px-2 text-[10px] font-bold rounded-lg transition-all ${
                           activeJurisdiction === "latam" ? "bg-neon-purple/20 text-white border border-neon-purple/30" : "text-gray-400 hover:text-white"
@@ -446,8 +495,8 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
                             that we do not sell, rent, or transfer your reading data or metadata to any marketing network.
                           </p>
                           <p>
-                            <strong>Children's Online Privacy Protection Act (COPPA):</strong> The application is not directed at children under the age of 13.
-                            If you are under 13, you are strictly prohibited from submitting personal data or credentials.
+                            <strong>Children's Online Privacy Protection Act (COPPA):</strong> SkrimChat is for adults only (18 and over) and is not directed at children.
+                            If you are under 18, you may not create an account.
                           </p>
                         </motion.div>
                       )}
@@ -492,6 +541,27 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
                             In accordance with India's <strong>DPDP Act, 2023</strong>, we obtain unequivocal, specific, unconditional, and clear consent
                             before storing user credentials or session bookmarks. You have the right to appoint a consent manager, retract your consent easily,
                             and request grievance redressal. We store all metadata in securely provisioned nodes aligned with regional sovereignty requirements.
+                          </p>
+                        </motion.div>
+                      )}
+
+                      {activeJurisdiction === "jp" && (
+                        <motion.div
+                          key="jp"
+                          initial={{ opacity: 0, y: 5 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -5 }}
+                          className="space-y-3 bg-white/[0.02] p-4 rounded-xl border border-white/5"
+                        >
+                          <h4 className="text-white font-bold text-xs flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-red-500" />
+                            Japan - Act on the Protection of Personal Information (APPI)
+                          </h4>
+                          <p>
+                            Under Japan's <strong>APPI</strong>, we use your personal information only for the purposes stated in these terms,
+                            keep it accurate and secure, and do not give it to third parties without your consent except where the law allows.
+                            If your data is handled outside Japan, we tell you so and protect it to the standard the APPI requires. You can ask us
+                            to disclose, correct, stop using or delete the personal information we hold about you.
                           </p>
                         </motion.div>
                       )}
@@ -544,7 +614,7 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
               </div>
 
               {/* Checklist & Acceptance Section */}
-              <div className="p-6 border-t border-white/5 bg-black/60 space-y-4">
+              <div className="shrink-0 p-6 border-t border-white/5 bg-black/60 space-y-4">
                 <div className="space-y-2.5">
                   <label className="flex items-start gap-3 cursor-pointer group text-[11px] select-none text-gray-400 hover:text-white transition-colors">
                     <input
@@ -554,7 +624,7 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
                       className="mt-0.5 rounded border-white/20 bg-black text-neon-purple focus:ring-neon-purple focus:ring-offset-black cursor-pointer"
                     />
                     <span className="leading-normal">
-                      I represent and warrant that <span className="text-white font-bold">I am at least 13 years of age</span> (or the minimum legal age of consent in my respective country/state).
+                      I represent and warrant that <span className="text-white font-bold">I am at least 18 years of age</span>.
                     </span>
                   </label>
 

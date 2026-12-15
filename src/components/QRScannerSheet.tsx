@@ -251,14 +251,15 @@ export function QRScannerSheet({ isOpen, onClose, myUsername }: Props) {
                       {/* Glow */}
                       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-40 h-40 bg-neon-purple/20 blur-[60px] rounded-full pointer-events-none" />
 
-                      <div className="relative z-10 p-4 bg-white/5 border border-white/10 rounded-2xl">
+                      {/* TRM-B36: dark code on white with a quiet border, so every phone camera can read it. */}
+                      <div className="relative z-10 p-3 bg-white rounded-2xl">
                         <QRCodeSVG
                           value={profileLink(myUsername || 'me')}
                           size={180}
-                          bgColor="transparent"
-                          fgColor={COLORS.primary.neonPurple}
+                          bgColor="#FFFFFF"
+                          fgColor="#111111"
                           level="H"
-                          includeMargin={false}
+                          includeMargin={true}
                         />
                       </div>
 

@@ -509,14 +509,15 @@ export function ShareProfileSheet({ isOpen, onClose, user }: ShareProfileSheetPr
                     <div className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-32 h-32 blur-[60px] opacity-40 rounded-full transition-colors`} style={{ backgroundColor: activeTheme.qr }} />
                     
                     <div className="bg-transparent p-4 rounded-2xl relative z-10 flex flex-col items-center group">
-                      <div ref={qrWrapRef} className={`p-4 bg-white/5 rounded-2xl border border-white/10 backdrop-blur-md transition-shadow relative ${activeTheme.glow}`}>
+                      {/* TRM-B36: the theme colours the frame; the code itself is always dark on white with a quiet border, so every phone camera can read it. */}
+                      <div ref={qrWrapRef} className={`p-3 bg-white rounded-2xl transition-shadow relative ${activeTheme.glow}`}>
                         <QRCodeSVG 
                           value={profileLink(user.username)} 
                           size={160}
-                          bgColor={activeTheme.qrBg}
-                          fgColor={activeTheme.qr}
+                          bgColor="#FFFFFF"
+                          fgColor="#111111"
                           level="H"
-                          includeMargin={false}
+                          includeMargin={true}
                           imageSettings={{
                             src: 'https://api.iconify.design/lucide:zap.svg?color=white', // We'll just use a center logo
                             x: undefined,
