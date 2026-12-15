@@ -653,8 +653,8 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
                 </div>
               ) : keywordFilters.map(word => (
                 <div key={word} className="flex items-center gap-3 p-3 bg-white/5 rounded-2xl border border-white/5">
-                  <div className="flex-1">
-                    <p className="text-white font-semibold">{word}</p>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-white font-semibold break-all">{word}</p>
                   </div>
                   <button
                     onClick={async () => {
@@ -667,7 +667,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
                         showToast(e instanceof PrivacyApiError ? e.message : 'Failed to remove keyword');
                       }
                     }}
-                    className="w-8 h-8 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center hover:bg-red-500/30 transition"
+                    className="w-11 h-11 shrink-0 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center hover:bg-red-500/30 transition"
                   >
                     <Trash2 className="w-4 h-4 text-red-400" />
                   </button>
@@ -771,8 +771,8 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
                 </div>
               ) : hiddenWords.map(word => (
                 <div key={word} className="flex items-center gap-3 p-3 bg-white/5 rounded-2xl border border-white/5">
-                  <div className="flex-1">
-                    <p className="text-white font-semibold">{word}</p>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-white font-semibold break-all">{word}</p>
                   </div>
                   <button
                     onClick={async () => {
@@ -785,7 +785,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
                         showToast(e instanceof PrivacyApiError ? e.message : 'Failed to remove hidden word');
                       }
                     }}
-                    className="w-8 h-8 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center hover:bg-red-500/30 transition"
+                    className="w-11 h-11 shrink-0 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center hover:bg-red-500/30 transition"
                   >
                     <Trash2 className="w-4 h-4 text-red-400" />
                   </button>

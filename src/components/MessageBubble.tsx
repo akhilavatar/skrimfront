@@ -1,7 +1,8 @@
 import { COLORS } from '../constants/colors';
 import React, { useState, useRef, useEffect } from 'react';
 import { UserAvatar } from './ui/UserAvatar';
-import { Check, CheckCheck, Clock, WifiOff, Play, Pause, File, Download, MapPin, ExternalLink, Music, Crown, Loader2 } from 'lucide-react';
+import { Check, CheckCheck, Clock, WifiOff, Play, Pause, File, Download, MapPin, Copy, Music, Crown, Loader2 } from 'lucide-react';
+import { flashToast } from '../lib/flashToast';
 import { motion, useAnimation, AnimatePresence } from 'motion/react';
 import { Message, Mood, Theme } from '../types';
 import { CHAT_MOODS } from '../constants/moods';
@@ -771,7 +772,11 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
 
       case 'location': {
         const hasCoords = typeof message.location.lat === 'number' && typeof message.location.lon === 'number';
-        const mapsUrl = hasCoords ? `https://www.google.com/maps?q=${message.location.lat},${message.location.lon}` : null;
+        // Round 15 (CON-B32): coordinates never go to third-party services
+        // (CLAUDE.md), so the bubble offers to copy them instead of opening a
+        // map site. The place name comes only from our own server, which now
+        // returns none when it can't name the place reliably.
+        const coordsText = hasCoords ? `${message.location.lat!.toFixed(5)}, ${message.location.lon!.toFixed(5)}` : null;
         return (
           <div className="flex flex-col bg-black/40 rounded-2xl border border-white/10 overflow-hidden w-[240px]">
              <div className="w-full h-24 bg-gradient-to-br from-green-500/20 to-teal-600/40 relative flex items-center justify-center overflow-hidden">
@@ -790,11 +795,17 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
                   <div className="text-white/50 text-xs mb-2">Location unavailable</div>
                 )}
                 <button
-                  onClick={() => mapsUrl && window.open(mapsUrl, '_blank', 'noopener,noreferrer')}
-                  disabled={!mapsUrl}
+                  onClick={() => {
+                    if (!coordsText) return;
+                    navigator.clipboard?.writeText(coordsText).then(
+                      () => flashToast('Coordinates copied'),
+                      () => flashToast("Couldn't copy the coordinates"),
+                    );
+                  }}
+                  disabled={!coordsText}
                   className="w-full py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex justify-center items-center gap-1.5 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                 >
-                  <ExternalLink size={12} /> Open Map
+                  <Copy size={12} /> Copy coordinates
                 </button>
              </div>
           </div>

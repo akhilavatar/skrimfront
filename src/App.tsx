@@ -114,6 +114,7 @@ import { MinimizedRoomBar } from "./components/MinimizedRoomBar";
 import { WorldSignalBanner } from "./components/WorldSignalBanner";
 import { CallErrorBanner } from "./components/CallErrorBanner";
 import { IncomingGroupCallBanner } from "./components/IncomingGroupCallBanner";
+import { ScreenTimerGuard } from "./components/ScreenTimerGuard";
 import { installSkrimToastListener } from "./lib/flashToast";
 
 // Screens load only when first opened (keeps the first download small on
@@ -239,6 +240,15 @@ function AppContent() {
     return () => clearInterval(interval);
   }, [currentUser?.id]);
 
+  // Round 15 (SET-B04): the screen time timer's Hard Logout, same as the
+  // Identity screen's sign-out: end this login on the server, then reload
+  // to the sign-in screen so nothing from the account stays in memory.
+  const screenTimerLogout = React.useCallback(() => {
+    void useAuthStore.getState().signOut({ stay: true }).finally(() => {
+      window.location.replace('/');
+    });
+  }, []);
+
   return (
     <div className="w-full h-full relative">
       <WorldSignalBanner />
@@ -252,6 +262,8 @@ function AppContent() {
       <MinimizedRoomBar />
       <VeilCurtain />
       <VeilSignalManager />
+      {/* Round 15 (SET-B04): the screen time timer runs on every screen, not only Identity. */}
+      <ScreenTimerGuard onLogout={screenTimerLogout} />
 
       <RouteErrorBoundary key={location.pathname}>
         <React.Suspense fallback={<ScreenLoading />}>

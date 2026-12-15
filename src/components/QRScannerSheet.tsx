@@ -79,17 +79,30 @@ export function QRScannerSheet({ isOpen, onClose, myUsername }: Props) {
         video: { facingMode: 'environment' },
       });
       streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
+      // Round 15 (IDN-B39): the <video> only renders once cameraActive is
+      // true, so the stream is attached in the effect below, after it exists.
       setCameraActive(true);
-      rafRef.current = requestAnimationFrame(tick);
     } catch (err) {
       setCameraError('Camera permission needed. Use manual input below.');
       setCameraActive(false);
     }
   };
+
+  // Round 15 (IDN-B39): attach the camera stream once the <video> is on
+  // screen, then start decoding frames.
+  useEffect(() => {
+    if (!cameraActive) return;
+    const video = videoRef.current;
+    const stream = streamRef.current;
+    if (!video || !stream) return;
+    video.srcObject = stream;
+    let cancelled = false;
+    video.play().then(
+      () => { if (!cancelled) rafRef.current = requestAnimationFrame(tick); },
+      () => { if (!cancelled) { setCameraError('Camera permission needed. Use manual input below.'); stopCamera(); } },
+    );
+    return () => { cancelled = true; };
+  }, [cameraActive, tick, stopCamera]);
 
   useEffect(() => {
     if (!isOpen || tab !== 'scan') {

@@ -9,7 +9,6 @@ import { sortWithPinnedFirst, togglePinPost, usePinnedPosts, getProfileLinks, ty
 import { useAuthStore } from '../store/authStore';
 import { useSavedStore } from '../store/savedStore';
 import { useSettingsStore } from '../store/settingsStore';
-import { ScreenTimerGuard } from '../components/ScreenTimerGuard';
 import { ScreenTimeSettingsSheet } from '../components/ScreenTimeSettingsSheet';
 import { DataRetentionSettingsSheet } from '../components/DataRetentionSettingsSheet';
 import { PrivacySettingsSheet } from '../components/PrivacySettingsSheet';
@@ -3041,8 +3040,7 @@ export default function IdentityScreen() {
         )}
       </AnimatePresence>
 
-      {/* Screen Timer Guard — always mounted when timer is active */}
-      <ScreenTimerGuard onLogout={handleLogout} />
+      {/* Round 15 (SET-B04): the Screen Timer Guard is mounted once in App.tsx. */}
 
       {/* Screen Time Settings Sheet */}
       <AnimatePresence>

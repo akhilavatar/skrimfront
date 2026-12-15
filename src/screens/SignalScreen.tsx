@@ -452,12 +452,12 @@ export default function SignalScreen() {
 }
 
 function Group({ children }: { children: React.ReactNode }) {
-  return <div className="flex flex-col gap-0 bg-white/5 rounded-2xl border border-white/5 overflow-hidden">{children}</div>;
+  return <div className="flex flex-col gap-0 shrink-0 bg-white/5 rounded-2xl border border-white/5 overflow-hidden">{children}</div>;
 }
 
 function Row({ title, desc, children, inner, sub }: { title: string; desc?: string; children: React.ReactNode; inner?: boolean; sub?: boolean }) {
   return (
-    <div className={`flex items-start justify-between gap-3 p-5 ${sub ? 'pl-8 bg-black/20' : inner ? 'border-b border-white/5' : 'bg-white/5 rounded-2xl border border-white/5'}`}>
+    <div className={`flex shrink-0 items-start justify-between gap-3 p-5 ${sub ? 'pl-8 bg-black/20' : inner ? 'border-b border-white/5' : 'bg-white/5 rounded-2xl border border-white/5'}`}>
       <div className="flex-1 pr-4">
         <p className={`${sub ? 'font-medium text-base' : 'font-bold text-lg'} text-white leading-snug`}>{title}</p>
         {desc && <p className={`${sub ? 'text-white/50 text-xs' : 'text-white/60 text-sm'} mt-1.5 leading-relaxed`}>{desc}</p>}
