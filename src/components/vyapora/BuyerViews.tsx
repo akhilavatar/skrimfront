@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Loader2, MessageCircle, Users, Flag, CalendarDays, MapPin, BadgeCheck } from 'lucide-react';
 import {
   listRequirements, createRequirement, closeRequirement, listQuotesFor, sendQuote, respondQuote,
-  listGroupBuys, createGroupBuy, joinGroupBuy, setGroupBuyStatus, toPaise, rupees, qtyText, VyaporaApiError,
+  listGroupBuys, createGroupBuy, joinGroupBuy, setGroupBuyStatus, toPaise, rupees, qtyText, numInput, VyaporaApiError,
   type Catalog, type Requirement, type Quote, type GroupBuy, type Shop,
 } from '../../lib/vyaporaApi';
 import { Sheet, Field, inputCls, Chip, Btn, Empty, SafetyTips, ReportSheet, Stars } from './ui';
@@ -11,8 +11,16 @@ import { catLabel } from './ListingViews';
 import { CategorySelect } from './CategoryViews';
 import { LocationFields } from '../location/LocationFields';
 
-const today = () => new Date().toISOString().slice(0, 10);
-const dateText = (d: string | null) => (d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '');
+// VYA-B25: dates are plain calendar days. Use the phone's own date for "today"
+// (not UTC, which is still yesterday before 5:30 am in India), and read a
+// "2026-12-15" date as that day, not as midnight UTC.
+const pad = (n: number) => String(n).padStart(2, '0');
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const dateText = (d: string | null) => {
+  if (!d) return '';
+  const [y, m, day] = d.slice(0, 10).split('-').map(Number);
+  return new Date(y, m - 1, day).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+};
 
 function CategoryPicker({ catalog, value, onChange }: { catalog: Catalog; value: string; onChange: (v: string) => void }) {
   return (
@@ -53,8 +61,8 @@ function RequirementForm({ catalog, area, onClose, onDone }: { catalog: Catalog;
       <Field label="What do you need?"><input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value.slice(0, 100) })} placeholder="e.g. Tomatoes, Grade A, weekly supply" className={inputCls} /></Field>
       <UnitPicker catalog={catalog} value={f.unit} onChange={(unit) => setF({ ...f, unit })} />
       <div className="grid grid-cols-2 gap-2">
-        <Field label={`Quantity (${f.unit})`}><input value={f.quantity} onChange={(e) => setF({ ...f, quantity: e.target.value.replace(/[^\d.]/g, '') })} inputMode="decimal" className={inputCls} /></Field>
-        <Field label={`Your price ₹/${f.unit}`} hint="Optional"><input value={f.target} onChange={(e) => setF({ ...f, target: e.target.value.replace(/[^\d.]/g, '') })} inputMode="decimal" className={inputCls} /></Field>
+        <Field label={`Quantity (${f.unit})`}><input value={f.quantity} onChange={(e) => setF({ ...f, quantity: numInput(e.target.value, f.quantity) })} inputMode="decimal" className={inputCls} /></Field>
+        <Field label={`Your price ₹/${f.unit}`} hint="Optional"><input value={f.target} onChange={(e) => setF({ ...f, target: numInput(e.target.value, f.target) })} inputMode="decimal" className={inputCls} /></Field>
       </div>
       <LocationFields inputClassName={inputCls} showVillage={false} showPincode={false}
         value={{ district: f.district, state: f.state }}
@@ -93,8 +101,8 @@ function QuoteForm({ req, onClose, onSent }: { req: Requirement; onClose: () => 
         {req.targetPricePaise != null && <p>Buyer's price: {rupees(req.targetPricePaise)}/{req.unit}</p>}
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <Field label={`Your price ₹/${req.unit}`}><input value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" className={inputCls} /></Field>
-        <Field label={`You can supply (${req.unit})`}><input value={quantity} onChange={(e) => setQuantity(e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" className={inputCls} /></Field>
+        <Field label={`Your price ₹/${req.unit}`}><input value={price} onChange={(e) => setPrice(numInput(e.target.value, price))} inputMode="decimal" className={inputCls} /></Field>
+        <Field label={`You can supply (${req.unit})`}><input value={quantity} onChange={(e) => setQuantity(numInput(e.target.value, quantity))} inputMode="decimal" className={inputCls} /></Field>
       </div>
       <Field label="Price valid till (optional)"><input type="date" min={today()} value={validUntil} onChange={(e) => setValidUntil(e.target.value)} className={inputCls} /></Field>
       <Field label="Message (optional)"><textarea value={message} onChange={(e) => setMessage(e.target.value.slice(0, 1000))} rows={2} placeholder="Quality, delivery, payment terms…" className={`${inputCls} resize-none`} /></Field>
@@ -104,10 +112,20 @@ function QuoteForm({ req, onClose, onSent }: { req: Requirement; onClose: () => 
   );
 }
 
-function QuotesSheet({ req, catalog, onClose, onOpenShop }: { req: Requirement; catalog: Catalog; onClose: () => void; onOpenShop: (userId: string) => void }) {
+function QuotesSheet({ req, catalog, onClose, onOpenShop }: { req: Requirement; catalog: Catalog; onClose: () => void; onOpenShop: (shopId: string) => void }) {
   const navigate = useNavigate();
   const [quotes, setQuotes] = useState<Quote[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  // VYA-B06/B20: answering a quote can fail; say so. Accepting closes the request.
+  const answer = async (q: Quote, action: 'accepted' | 'declined') => {
+    if (action === 'accepted' && !window.confirm(`Accept ${q.shop?.name || 'this seller'}'s quote? This closes your request and politely declines the other quotes.`)) return;
+    setBusy(true);
+    setError(null);
+    try { await respondQuote(q.id, action); await load(); }
+    catch (e: any) { setError(e instanceof VyaporaApiError ? e.message : "Couldn't save your answer. Try again."); }
+    finally { setBusy(false); }
+  };
   const load = () => listQuotesFor(req.id).then(setQuotes).catch((e) => setError(e.message));
   useEffect(() => { void load(); }, [req.id]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -119,7 +137,7 @@ function QuotesSheet({ req, catalog, onClose, onOpenShop }: { req: Requirement; 
       ) : quotes.map((q) => (
         <div key={q.id} className="rounded-2xl bg-white/5 border border-white/10 p-3 space-y-1.5 text-xs">
           <div className="flex items-start justify-between gap-2">
-            <button onClick={() => q.shop && onOpenShop(q.shop.userId)} className="text-left min-w-0">
+            <button onClick={() => q.shop && onOpenShop(q.shop.shopId)} className="text-left min-w-0">
               <p className="font-black text-sm truncate flex items-center gap-1">{q.shop?.name}{q.shop?.verified && <BadgeCheck className="w-4 h-4 text-neon-blue" />}</p>
               <p className="text-white/50"><Stars value={q.shop?.rating ?? null} /> · {q.shop?.district || q.shop?.state}</p>
             </button>
@@ -131,19 +149,19 @@ function QuotesSheet({ req, catalog, onClose, onOpenShop }: { req: Requirement; 
             <button onClick={() => navigate(`/chat/${q.conversationId}`)} className="px-3 py-1.5 rounded-lg bg-amber-400 text-black font-bold flex items-center gap-1"><MessageCircle className="w-3.5 h-3.5" /> Chat</button>
             {q.status === 'sent' ? (
               <>
-                <button onClick={async () => { await respondQuote(q.id, 'accepted'); void load(); }} className="px-3 py-1.5 rounded-lg bg-green-500/20 text-green-300 font-bold">Accept</button>
-                <button onClick={async () => { await respondQuote(q.id, 'declined'); void load(); }} className="px-3 py-1.5 rounded-lg bg-white/10 font-bold">Decline</button>
+                <button disabled={busy || req.status !== 'open'} onClick={() => answer(q, 'accepted')} className="px-3 py-1.5 rounded-lg bg-green-500/20 text-green-300 font-bold disabled:opacity-40">Accept</button>
+                <button disabled={busy || req.status !== 'open'} onClick={() => answer(q, 'declined')} className="px-3 py-1.5 rounded-lg bg-white/10 font-bold disabled:opacity-40">Decline</button>
               </>
-            ) : <span className={`px-2 py-1.5 font-bold ${q.status === 'accepted' ? 'text-green-400' : 'text-white/40'}`}>{q.status === 'accepted' ? '✅ Accepted' : 'Declined'}</span>}
+            ) : <span className={`px-2 py-1.5 font-bold ${q.status === 'accepted' ? 'text-green-400' : 'text-white/40'}`}>{q.status === 'accepted' ? '✅ Accepted' : q.status === 'withdrawn' ? 'Withdrawn by seller' : 'Declined'}</span>}
           </div>
         </div>
       ))}
-      <p className="text-[11px] text-white/40">Accepting a quote just tells the seller you want to go ahead. Agree on delivery and payment in chat — Vyapora doesn't take payments.</p>
+      <p className="text-[11px] text-white/40">Accepting a quote tells the seller you want to go ahead, closes your request and declines the other quotes. Agree on delivery and payment in chat — Vyapora doesn't take payments.</p>
     </Sheet>
   );
 }
 
-export function RequirementsTab({ catalog, area, shop, onOpenShop }: { catalog: Catalog; area: { state: string; district: string }; shop: Shop | null; onOpenShop: (userId: string) => void }) {
+export function RequirementsTab({ catalog, area, shop, onOpenShop }: { catalog: Catalog; area: { state: string; district: string }; shop: Shop | null; onOpenShop: (shopId: string) => void }) {
   const navigate = useNavigate();
   const [mine, setMine] = useState(false);
   const [category, setCategory] = useState('');
@@ -204,7 +222,11 @@ export function RequirementsTab({ catalog, area, shop, onOpenShop }: { catalog: 
             {r.isMine ? (
               <>
                 <button onClick={() => setViewing(r)} className="px-3 py-2 rounded-lg bg-amber-400 text-black font-bold">See quotes ({r.quoteCount})</button>
-                {r.status === 'open' && <button onClick={async () => { await closeRequirement(r.id); void load(); }} className="px-3 py-2 rounded-lg bg-white/10 font-bold">Close</button>}
+                {r.status === 'open' && <button onClick={async () => {
+                  if (!window.confirm('Close this request? Sellers can no longer send quotes for it.')) return;
+                  try { await closeRequirement(r.id); setNotice('Request closed.'); void load(); }
+                  catch (e: any) { setNotice(e instanceof VyaporaApiError ? e.message : "Couldn't close it. Try again."); }
+                }} className="px-3 py-2 rounded-lg bg-white/10 font-bold">Close</button>}
               </>
             ) : (
               <>
@@ -226,7 +248,7 @@ export function RequirementsTab({ catalog, area, shop, onOpenShop }: { catalog: 
         </Sheet>
       ))}
       {viewing && <QuotesSheet req={viewing} catalog={catalog} onClose={() => { setViewing(null); void load(); }} onOpenShop={onOpenShop} />}
-      {reporting && <ReportSheet catalog={catalog} target={{ requirementId: reporting.id, userId: '' }} name="this request" onClose={() => setReporting(null)} onDone={() => { setReporting(null); setNotice('Thanks — our team will check it.'); void load(); }} />}
+      {reporting && <ReportSheet catalog={catalog} target={{ requirementId: reporting.id }} name="this request" onClose={() => setReporting(null)} onDone={(_b, already) => { setReporting(null); setNotice(already ? 'You already reported this. Our team will check it.' : 'Thanks — our team will check it.'); void load(); }} />}
     </div>
   );
 }
@@ -254,8 +276,8 @@ function GroupBuyForm({ catalog, area, onClose, onDone }: { catalog: Catalog; ar
       <Field label="What are you buying together?"><input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value.slice(0, 100) })} placeholder="e.g. Sunflower oil 15 L tins" className={inputCls} /></Field>
       <UnitPicker catalog={catalog} value={f.unit} onChange={(unit) => setF({ ...f, unit })} />
       <div className="grid grid-cols-2 gap-2">
-        <Field label={`Group target (${f.unit})`}><input value={f.target} onChange={(e) => setF({ ...f, target: e.target.value.replace(/[^\d.]/g, '') })} inputMode="decimal" className={inputCls} /></Field>
-        <Field label={`I need (${f.unit})`}><input value={f.mine} onChange={(e) => setF({ ...f, mine: e.target.value.replace(/[^\d.]/g, '') })} inputMode="decimal" className={inputCls} /></Field>
+        <Field label={`Group target (${f.unit})`}><input value={f.target} onChange={(e) => setF({ ...f, target: numInput(e.target.value, f.target) })} inputMode="decimal" className={inputCls} /></Field>
+        <Field label={`I need (${f.unit})`}><input value={f.mine} onChange={(e) => setF({ ...f, mine: numInput(e.target.value, f.mine) })} inputMode="decimal" className={inputCls} /></Field>
         <Field label="Join by"><input type="date" min={today()} value={f.deadline} onChange={(e) => setF({ ...f, deadline: e.target.value })} className={inputCls} /></Field>
       </div>
       <LocationFields inputClassName={inputCls} showVillage={false} showPincode={false}
@@ -274,11 +296,17 @@ function GroupCard({ g, catalog, onChanged }: { g: GroupBuy; catalog: Catalog; o
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pct = Math.min(100, Math.round((g.totalQty / g.targetQty) * 100));
-  const act = async (fn: () => Promise<GroupBuy>) => {
+  // VYA-B26: ask before closing, cancelling or leaving; on an error (like the
+  // group being full) show why and put the box back to what was saved.
+  const act = async (fn: () => Promise<GroupBuy>, confirmText?: string) => {
+    if (confirmText && !window.confirm(confirmText)) return;
     setBusy(true);
     setError(null);
-    try { onChanged(await fn()); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+    try { const n = await fn(); onChanged(n); setQty(n.myQty != null ? String(n.myQty) : ''); }
+    catch (e: any) { setError(e instanceof VyaporaApiError ? e.message : "Couldn't save. Try again."); setQty(g.myQty != null ? String(g.myQty) : ''); }
+    finally { setBusy(false); }
   };
+  const statusLabel = g.status === 'cancelled' ? 'Cancelled' : g.status === 'expired' ? 'Join date passed' : 'Closed';
   return (
     <div className="rounded-2xl glass-panel border border-white/10 p-3 space-y-2">
       <div className="flex justify-between gap-2">
@@ -286,7 +314,7 @@ function GroupCard({ g, catalog, onChanged }: { g: GroupBuy; catalog: Catalog; o
           <p className="font-black text-sm">{g.title}</p>
           <p className="text-[11px] text-white/50">{catLabel(catalog, g.category)} · by {g.organizer.name}</p>
         </div>
-        {g.status !== 'open' && <span className="text-[10px] font-bold text-white/40 shrink-0">{g.status === 'cancelled' ? 'Cancelled' : 'Closed'}</span>}
+        {g.status !== 'open' && <span className="text-[10px] font-bold text-white/40 shrink-0">{statusLabel}</span>}
       </div>
       <div>
         <div className="h-2.5 rounded-full bg-white/10 overflow-hidden"><div className={`h-full ${g.reached ? 'bg-green-400' : 'bg-amber-400'}`} style={{ width: `${pct}%` }} /></div>
@@ -300,26 +328,31 @@ function GroupCard({ g, catalog, onChanged }: { g: GroupBuy; catalog: Catalog; o
       {g.members && (
         <div className="rounded-xl bg-white/5 p-2 text-[11px] space-y-0.5">
           <p className="font-bold flex items-center gap-1"><Users className="w-3.5 h-3.5" /> Members (only you see this)</p>
-          {g.members.map((m) => <p key={m.userId}>{m.name}: {qtyText(m.quantity, g.unit)}</p>)}
+          {g.members.map((m, i) => <p key={i}>{m.name}{m.isMe ? ' (you)' : ''}: {qtyText(m.quantity, g.unit)}</p>)}
         </div>
       )}
       {g.status === 'open' && (
         <div className="flex gap-2 items-center">
-          <input value={qty} onChange={(e) => setQty(e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" placeholder={`My ${g.unit}`} className={`${inputCls} w-28 py-2`} />
+          <input value={qty} onChange={(e) => setQty(numInput(e.target.value, qty))} inputMode="decimal" placeholder={`My ${g.unit}`} className={`${inputCls} flex-1 min-w-0 py-2`} />
           <button disabled={busy || !(Number(qty) > 0)} onClick={() => act(() => joinGroupBuy(g.id, Number(qty)))} className="px-3 py-2 rounded-lg bg-amber-400 text-black text-xs font-black disabled:opacity-40">
             {g.myQty != null ? 'Update' : 'Join'}
           </button>
-          {g.myQty != null && !g.isOrganizer && <button disabled={busy} onClick={() => act(() => joinGroupBuy(g.id, 0))} className="px-3 py-2 rounded-lg bg-white/10 text-xs font-bold">Leave</button>}
-          {g.isOrganizer && (
-            <>
-              <button disabled={busy} onClick={() => act(() => setGroupBuyStatus(g.id, 'closed'))} className="px-3 py-2 rounded-lg bg-white/10 text-xs font-bold">Close</button>
-              <button disabled={busy} onClick={() => act(() => setGroupBuyStatus(g.id, 'cancelled'))} className="px-3 py-2 rounded-lg bg-red-500/15 text-red-400 text-xs font-bold">Cancel</button>
-            </>
-          )}
+          {g.myQty != null && !g.isOrganizer && <button disabled={busy} onClick={() => act(() => joinGroupBuy(g.id, 0), 'Leave this group buy?')} className="px-3 py-2 rounded-lg bg-white/10 text-xs font-bold">Leave</button>}
+          {g.isOrganizer && <OrganizerButtons busy={busy} g={g} act={act} />}
         </div>
       )}
+      {g.status === 'expired' && g.isOrganizer && <div className="flex gap-2"><OrganizerButtons busy={busy} g={g} act={act} /></div>}
       {error && <p className="text-xs text-red-400">{error}</p>}
     </div>
+  );
+}
+
+function OrganizerButtons({ busy, g, act }: { busy: boolean; g: GroupBuy; act: (fn: () => Promise<GroupBuy>, confirmText?: string) => void }) {
+  return (
+    <>
+      <button disabled={busy} onClick={() => act(() => setGroupBuyStatus(g.id, 'closed'), 'Close this group buy? No one else can join, and members are told.')} className="px-3 py-2 rounded-lg bg-white/10 text-xs font-bold">Close</button>
+      <button disabled={busy} onClick={() => act(() => setGroupBuyStatus(g.id, 'cancelled'), 'Cancel this group buy? Members are told it is off.')} className="px-3 py-2 rounded-lg bg-red-500/15 text-red-400 text-xs font-bold">Cancel</button>
+    </>
   );
 }
 

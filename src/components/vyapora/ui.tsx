@@ -1,7 +1,7 @@
 /** Small shared pieces for Orbit → Vyapora. Big touch targets, plain words. */
 import { useState } from 'react';
 import { X, ShieldAlert } from 'lucide-react';
-import { report, blockUser, type Catalog } from '../../lib/vyaporaApi';
+import { report, type Catalog } from '../../lib/vyaporaApi';
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
@@ -84,10 +84,12 @@ const REASON_LABEL: Record<string, string> = {
 
 export function ReportSheet({ catalog, target, name, onClose, onDone }: {
   catalog: Catalog;
-  target: { listingId?: string; requirementId?: string; sellerId?: string; userId: string };
+  /** VYA-B27: exactly one thing is reported; the server works out who it belongs to. */
+  target: { listingId?: string; requirementId?: string; reviewId?: string; shopId?: string };
   name: string;
   onClose: () => void;
-  onDone: (blocked: boolean) => void;
+  /** `already` = this person had reported the same thing before. */
+  onDone: (blocked: boolean, already: boolean) => void;
 }) {
   const [reason, setReason] = useState(catalog.reportReasons[0]);
   const [details, setDetails] = useState('');
@@ -98,8 +100,8 @@ export function ReportSheet({ catalog, target, name, onClose, onDone }: {
     setBusy(true);
     setError(null);
     try {
-      await report({ listingId: target.listingId, requirementId: target.requirementId, sellerId: target.listingId || target.requirementId ? undefined : target.userId, reason, details, block });
-      onDone(block);
+      const already = await report({ ...target, reason, details, block });
+      onDone(block, already);
     } catch (e: any) {
       setError(e.message);
       setBusy(false);
@@ -124,14 +126,6 @@ export function ReportSheet({ catalog, target, name, onClose, onDone }: {
   );
 }
 
-export async function blockAndConfirm(userId: string): Promise<boolean> {
-  try {
-    await blockUser(userId);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 export function Stars({ value, size = 'text-xs' }: { value: number | null; size?: string }) {
   if (value == null) return <span className={`${size} text-white/40`}>No ratings yet</span>;

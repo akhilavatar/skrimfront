@@ -6,13 +6,14 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, CheckCircle2, PenLine } from 'lucide-react';
-import { listShelf, type Book } from '../lib/booksApi';
+import { listShelf, listBooks, type Book } from '../lib/booksApi';
 import { coverBackground } from './ArticleKit';
 import { BookSheet } from './BookSheet';
 import { resolvePulseAuthorDisplay, warmAuthorDirectory } from '../lib/pulseContentApi';
 import { useAuthStore } from '../store/authStore';
 
-export function SkrimShelf() {
+/** With `authorId`, shows that person's own books (their /books page); without, your shelf. */
+export function SkrimShelf({ authorId }: { authorId?: string } = {}) {
   const navigate = useNavigate();
   const [books, setBooks] = useState<Book[] | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -20,13 +21,13 @@ export function SkrimShelf() {
 
   useEffect(() => {
     let active = true;
-    const load = () => listShelf()
+    const load = () => (authorId ? listBooks(authorId) : listShelf())
       .then(async b => { if (!active) return; setBooks(b); await warmAuthorDirectory(b.map(x => x.authorUserId)); active && setNamesReady(n => n + 1); })
       .catch(() => active && setBooks([]));
     load();
     window.addEventListener('skrimchat_books_changed', load);
     return () => { active = false; window.removeEventListener('skrimchat_books_changed', load); };
-  }, []);
+  }, [authorId]);
 
   const me = (useAuthStore.getState().user as any)?.id || '';
 
@@ -41,6 +42,8 @@ export function SkrimShelf() {
 
       {books === null ? (
         <div className="flex gap-4 overflow-hidden">{[0, 1, 2].map(i => <div key={i} className="h-[230px] w-[160px] shrink-0 animate-pulse rounded-2xl bg-white/5" />)}</div>
+      ) : books.length === 0 && authorId ? (
+        <p className="text-xs text-white/45">No books written here yet.</p>
       ) : books.length === 0 ? (
         <button onClick={() => navigate('/')} className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-white/15 p-4 text-left hover:border-neon-purple/50">
           <BookOpen className="h-6 w-6 shrink-0 text-neon-purple" />

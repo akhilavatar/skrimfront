@@ -4,7 +4,7 @@
  * price, post what you need, buy together. Buyers pay sellers directly —
  * Vyapora never handles money.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, MapPin, Loader2, Bookmark, SlidersHorizontal, FolderOpen, LayoutGrid } from 'lucide-react';
 import { getCatalog, getMyShop, getMySettings, searchListings, setLanguage, loadLang, type Catalog, type Listing, type ListingType, type MySettings, type Shop, type SellerStats } from '../lib/vyaporaApi';
@@ -109,21 +109,29 @@ export default function VyaporaScreen() {
   const myBuyCats = catalog ? myCategories(catalog, settings?.buyer) : [];
   const cat = catalog ? catById(catalog, category) : undefined;
 
+  // VYA-B01: only the newest search may fill the list (an older, slower one
+  // can't overwrite it), and a failed load shows an error with Try again
+  // instead of looking like "nothing here".
+  const searchSeq = useRef(0);
+  const [browseError, setBrowseError] = useState<string | null>(null);
   const runSearch = useCallback(async (offset = 0) => {
-    if (offset === 0) setItems(null); else setLoadingMore(true);
+    const seq = ++searchSeq.current;
+    if (offset === 0) { setItems(null); setBrowseError(null); } else setLoadingMore(true);
     try {
       const r = await searchListings({
         q: query || undefined, category: category || undefined, subcategory: subcategory || undefined, listingType: listingType || undefined,
         personal: true, sort, saved: savedOnly,
         nearState: area.state || undefined, nearDistrict: area.district || undefined, offset,
       });
+      if (seq !== searchSeq.current) return;
       setItems((prev) => (offset === 0 ? r.items : [...(prev || []), ...r.items]));
       setMore(r.more);
     } catch (e: any) {
-      setError(e.message);
-      setItems([]);
+      if (seq !== searchSeq.current) return;
+      if (offset === 0) { setBrowseError(e?.message || "Couldn't load listings."); setItems([]); }
+      else setError(e?.message || "Couldn't load more.");
     } finally {
-      setLoadingMore(false);
+      if (seq === searchSeq.current) setLoadingMore(false);
     }
   }, [query, category, subcategory, listingType, sort, savedOnly, area]);
   useEffect(() => { if (tab === 'browse') void runSearch(0); }, [tab, runSearch]);
@@ -200,7 +208,10 @@ export default function VyaporaScreen() {
             ))}
           </div>
         )}
-        {!items ? <Loader2 className="w-6 h-6 animate-spin mx-auto my-12 text-amber-300" /> : items.length === 0 ? (
+        {!items ? <Loader2 className="w-6 h-6 animate-spin mx-auto my-12 text-amber-300" /> : browseError ? (
+          <Empty emoji="📶" title="Couldn't load listings" text="Check your internet and try again."
+            action={<button onClick={() => runSearch(0)} className="px-4 py-2 rounded-full bg-amber-400 text-black text-sm font-black">Try again</button>} />
+        ) : items.length === 0 ? (
           savedOnly ? <Empty emoji="🔖" title="Nothing saved yet" text="Tap Save on any listing to find it here later." />
             : <Empty emoji="🌾" title="Nothing here yet" text={query ? `No listings for "${query}". Post it as a buyer request and sellers will come to you.` : 'Be the first to sell in this category!'}
                 action={<button onClick={() => setTab(query ? 'requirements' : 'shop')} className="px-4 py-2 rounded-full bg-amber-400 text-black text-sm font-black">{query ? 'Post what I need' : 'Sell something'}</button>} />
@@ -256,7 +267,7 @@ export default function VyaporaScreen() {
       )}
       {panel === 'suggest' && <SuggestCategorySheet onClose={() => setPanel(null)} />}
       {folderFor && <SaveToFolderSheet listingId={folderFor} onClose={() => setFolderFor(null)} />}
-      {catalog && openShop && <ShopSheet userId={openShop} catalog={catalog} onClose={() => setOverlay('shop', null)} onOpenListing={(id) => setOverlay('listing', id)} />}
+      {catalog && openShop && <ShopSheet shopId={openShop} catalog={catalog} onClose={() => setOverlay('shop', null)} onOpenListing={(id) => setOverlay('listing', id)} />}
       {editingArea && (
         <AreaSheet area={area} onClose={() => setEditingArea(false)} onSave={(a) => { saveArea(a); setArea(a); setEditingArea(false); }} />
       )}
