@@ -326,6 +326,7 @@ export default function VideoCallScreen() {
   // (see store/callStore.ts wiring to callEngine's connectionStateChange).
 
   // Auto-hide controls
+  const lastMouseShowRef = useRef(0);
   const resetControlsTimeout = () => {
     setShowControls(true);
     if (controlsTimeout) clearTimeout(controlsTimeout);
@@ -454,6 +455,13 @@ export default function VideoCallScreen() {
       transition={{ type: "spring", damping: 25, stiffness: 200 }}
       className="fixed inset-0 z-[9999] bg-[#0A0A16] flex flex-col overflow-hidden font-sans"
       onClick={handleScreenTap}
+      onMouseMove={() => {
+        // On a computer, moving the mouse brings the hidden controls back.
+        const now = Date.now();
+        if (now - lastMouseShowRef.current < 500) return;
+        lastMouseShowRef.current = now;
+        resetControlsTimeout();
+      }}
     >
       {/* 
         =============================================
@@ -612,6 +620,12 @@ export default function VideoCallScreen() {
         OUTGOING STATE
         =============================================
       */}
+      {store.state === "connecting" && (
+        <div className="absolute inset-0 flex items-center justify-center z-20 pointer-events-none">
+          <p className="text-white/80 text-lg font-medium animate-pulse">Connecting…</p>
+        </div>
+      )}
+
       {store.state === "outgoing" && (
         <div className="absolute inset-0 flex flex-col items-center justify-center z-20 pointer-events-none">
           <div className="relative mb-8">
@@ -738,7 +752,7 @@ export default function VideoCallScreen() {
           drag
           dragMomentum={false}
           dragElastic={0}
-          className="fixed bottom-24 right-6 w-[120px] h-[160px] lg:hidden rounded-2xl overflow-hidden shadow-2xl border-2 border-white/20 z-40 cursor-move"
+          className="fixed bottom-40 sm:bottom-28 right-4 sm:right-6 w-[120px] h-[160px] lg:hidden rounded-2xl overflow-hidden shadow-2xl border-2 border-white/20 z-40 cursor-move"
         >
           <div
             className={`w-full h-full bg-gradient-to-br ${currentGradient} relative ${store.isCameraOff ? "bg-black bg-none" : ""} ${store.isBlurEnabled ? "backdrop-blur-xl" : ""}`}
@@ -813,14 +827,20 @@ export default function VideoCallScreen() {
         =============================================
       */}
       <AnimatePresence>
-        {store.state === "active" && showControls && (
+        {/* Shown while connecting too, so hang-up, mute and camera are
+            always reachable (a call stuck connecting used to have no way
+            out). The bar wraps onto a second row on narrow phones instead
+            of running off the screen, and sits above the phone's home bar. */}
+        {(store.state === "active" || store.state === "connecting") && showControls && (
           <motion.div
             initial={{ y: 100, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 100, opacity: 0 }}
-            className="absolute bottom-6 left-1/2 -translate-x-1/2 z-50 bg-black/60 backdrop-blur-xl border border-white/10 rounded-full px-6 py-4 flex items-center gap-6 shadow-2xl"
+            data-testid="video-call-controls"
+            className="fixed inset-x-0 bottom-0 z-50 flex justify-center px-2 pb-[max(1rem,env(safe-area-inset-bottom))] pointer-events-none"
             onClick={(e) => e.stopPropagation()}
           >
+          <div className="pointer-events-auto max-w-full bg-black/60 backdrop-blur-xl border border-white/10 rounded-3xl px-2 py-2 sm:px-6 sm:py-4 flex flex-wrap items-center justify-center gap-1 sm:gap-4 shadow-2xl">
             <button
               onClick={() => {
                 store.toggleMute();
@@ -1027,6 +1047,7 @@ export default function VideoCallScreen() {
             >
               <PhoneOff className="w-6 h-6 text-white" />
             </button>
+          </div>
           </motion.div>
         )}
       </AnimatePresence>

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { callEngine } from "../lib/e2e/calling/callEngine";
 import { getChatByIdAsync } from "../lib/mock/mockChatDirectory";
+import { flashToast } from "../lib/flashToast";
 
 export interface CallContact {
   id: string;
@@ -515,12 +516,21 @@ function wireCallEngineOnce() {
     else if (pcState === "failed") useCallStore.setState({ networkQuality: "poor" });
   });
 
-  callEngine.on("callEnded", () => {
+  callEngine.on("callEnded", (payload?: { reason?: string }) => {
     // The remote side hung up or declined; mirror that locally without
     // re-sending a hangup signal (callEngine already tore down the peer
     // connection at this point).
     const s = useCallStore.getState();
     if (!s.isActive) return;
+    const who = s.contact?.name || "They";
+    const endedNote: Record<string, string> = {
+      busy: `${who} is on another call. Try again in a bit.`,
+      unavailable: `${who} isn't available right now. They'll see a missed call.`,
+      "no-answer": `No answer from ${who}. They'll see a missed call.`,
+      missed: `Missed call from ${who}.`,
+    };
+    const note = payload?.reason ? endedNote[payload.reason] : undefined;
+    if (note) flashToast(note);
     if (s.onCallEnded) {
       s.onCallEnded(s.duration, s.state === "active" ? "completed" : "missed", s.type);
     }
@@ -542,7 +552,7 @@ function wireCallEngineOnce() {
 
   callEngine.on("incomingCall", async ({ from, type }: { from: string; type: "audio" | "video" }) => {
     const s = useCallStore.getState();
-    if (s.isActive) return; // already on a call — real app would send "busy"
+    if (s.isActive) return; // already on a call (callEngine has already told the caller we're busy)
     try {
       const chat = await getChatByIdAsync(from);
       s.startCall(
