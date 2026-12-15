@@ -217,6 +217,7 @@ const KNOWN_NOTIFICATION_TYPES = new Set([
   "follow_request",
   "message_request",
   "game_challenge",
+  "missed_call",
   "comment_reply",
   "new_vibe",
   "blaze_reminder",
@@ -467,6 +468,17 @@ function adaptOne(row: NotificationRow, myUserId: string, worldNameMap: Record<s
     case "message_request": {
       const intro = (metadata as any).introText;
       return { ...base, type: "message_request", text: typeof intro === "string" && intro ? `sent you a message request: "${intro}"` : "sent you a message request" };
+    }
+    case "missed_call": {
+      // An unanswered, cancelled or unreachable call; opens the chat with them.
+      const m: any = metadata;
+      const conversationId = m.conversationId || row.contentId;
+      return {
+        ...base,
+        type: "new_message",
+        text: m.callType === "video" ? "tried to video call you 📞" : "tried to call you 📞",
+        chatId: typeof conversationId === "string" ? conversationId : undefined,
+      };
     }
     case "game_challenge": {
       const m: any = metadata;

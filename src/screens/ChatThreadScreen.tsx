@@ -93,6 +93,7 @@ import {
 } from '../lib/gameChallengesApi';
 import { startFromChallenge, isMultiplayerGameType } from '../lib/multiplayerGamesApi';
 import { getTrendingSongs } from '../lib/mediaApi';
+import { readReceiptIds } from '../lib/readReceiptIds';
 
 // Group messages Part 2: marks a frame whose content was already decrypted
 // from a "group-envelopes" copy, so the normal receive branches below can
@@ -897,13 +898,14 @@ export default function ChatThreadScreen() {
               try {
                 await ensureDeviceRegistered();
                 const plaintext = await decryptIncoming(resolved.sessionId, data.envelope);
-                const { messageId } = JSON.parse(plaintext);
+                const parsedRead = JSON.parse(plaintext);
+                const readIds = readReceiptIds(parsedRead);
                 // Reciprocal privacy, same tradeoff as WhatsApp/Signal: if
                 // WE have read receipts off for this chat, we don't apply
                 // read confirmations from the peer either, even though they
                 // sent one (their device can't know our local setting).
                 if (isReadReceiptsEnabledForChat(chatId, useSettingsStore.getState().readReceiptsEnabled)) {
-                  setMessages(prev => prev.map(m => (m.id === messageId && m.sender === 'me' ? ({ ...m, status: 'read' } as Message) : m)));
+                  setMessages(prev => prev.map(m => (readIds.has(m.id) && m.sender === 'me' ? ({ ...m, status: 'read' } as Message) : m)));
                 }
               } catch (readErr) {
                 console.error('[E2E] Failed to process incoming read receipt:', readErr);
@@ -1602,23 +1604,28 @@ export default function ChatThreadScreen() {
       !(m as any).viewOnce &&
       !notifiedReadIdsRef.current.has(m.id)
     );
-    for (const m of toNotify) {
-      // Mark immediately (before the await) so an overlapping effect run
-      // or visibilitychange firing never sends a duplicate receipt.
-      notifiedReadIdsRef.current.add(m.id);
-      const readAt = Date.now();
-      // Phase 6: fans out to the peer's active devices AND this account's
-      // own other active devices — see broadcastEncryptedEnvelope's doc
-      // comment for why every encrypted send now does this. It resolves
-      // to false (never rejects) if every target failed, so check the
-      // result rather than relying on a catch.
-      broadcastEncryptedEnvelope(socket, "message-read", JSON.stringify({ messageId: m.id, readAt })).then(ok => {
-        if (!ok) {
-          console.error('[E2E] Failed to send read receipt for message', m.id);
-          notifiedReadIdsRef.current.delete(m.id); // allow retry next trigger
-        }
-      });
-    }
+    if (toNotify.length === 0) return;
+    // One receipt for everything newly seen, not one per message: opening a
+    // chat with many unread messages used to send a burst of receipts that
+    // ran into the server's send limit, so later ones were dropped.
+    // `messageId` is the newest one (what older app versions read);
+    // `messageIds` lists them all (at most the last 200).
+    const ids = toNotify.slice(-200).map(m => m.id);
+    // Mark immediately (before the await) so an overlapping effect run or
+    // visibilitychange firing never sends a duplicate receipt.
+    for (const m of toNotify) notifiedReadIdsRef.current.add(m.id);
+    const readAt = Date.now();
+    // Phase 6: fans out to the peer's active devices AND this account's
+    // own other active devices — see broadcastEncryptedEnvelope's doc
+    // comment for why every encrypted send now does this. It resolves to
+    // false (never rejects) if every target failed, so check the result
+    // rather than relying on a catch.
+    broadcastEncryptedEnvelope(socket, "message-read", JSON.stringify({ messageId: ids[ids.length - 1], messageIds: ids, readAt })).then(ok => {
+      if (!ok) {
+        console.error('[E2E] Failed to send read receipt for', ids.length, 'messages');
+        for (const m of toNotify) notifiedReadIdsRef.current.delete(m.id); // allow retry next trigger
+      }
+    });
   }, [chatId, isGroupChat, readReceiptsEnabledForThisChat, messages, socket, peerUserId, visibilityTick]);
 
   // Group "seen by": when this chat is on screen, tell the group (encrypted,

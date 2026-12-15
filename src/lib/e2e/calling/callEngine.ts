@@ -142,14 +142,24 @@ function derivePairRoomId(userIdA: string, userIdB: string): string {
   return raw.length <= 128 ? raw : raw.slice(0, 128);
 }
 
+/** How long an outgoing 1:1 call rings before giving up (matches the server's CALL_RING_TIMEOUT_MS default). */
+const RING_TIMEOUT_MS = 45_000;
+
 class CallEngine {
   private ws: WebSocket | null = null;
   private manager: CallManager | null = null;
   private myUserId: string = "";
   private currentRoomId: string = "";
-  private nextSeq = 1;
+  private nextSeq = Date.now();
   private listeners: Map<CallEngineEvent, Set<Listener>> = new Map();
   private reconnectTimer: any = null;
+  /**
+   * The 1:1 call we're placing that hasn't been answered yet. Gives up
+   * after RING_TIMEOUT_MS (the server's CALL_RING_TIMEOUT_MS default) so a
+   * call never rings forever, and lets hangup() tell the other side the
+   * call was cancelled rather than just ended.
+   */
+  private outgoingRing: { peer: string; type: "audio" | "video"; timer: ReturnType<typeof setTimeout> | null } | null = null;
 
   // ---------------------------------------------------------------------
   // Group/mesh call state — entirely separate from the 1:1 `manager`
@@ -200,6 +210,7 @@ class CallEngine {
           // means none of those paths can leave this connection stranded in
           // the private per-pair room after the call is actually over.
           if (state === "idle") this.rejoinGlobalAfter1to1Call();
+          if (state === "idle" || state === "connected") this.clearOutgoingRing();
         },
         onConnStateChange: (state) => this.emit("connectionStateChange", state),
         onSignalingMessage: (msg) => this.sendSignal(msg),
@@ -296,7 +307,10 @@ class CallEngine {
   private joinRoom(roomId: string, inviteeIds?: string[], asHost?: boolean) {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     this.currentRoomId = roomId;
-    this.nextSeq = 1;
+    // The server drops any seq not higher than the last one it saw from this
+    // device (kept for an hour), so never restart at 1 on a new room or a
+    // reload: start from the clock and only ever go up (CALL-B01).
+    this.nextSeq = Math.max(this.nextSeq, Date.now());
     this.ws.send(
       JSON.stringify({
         type: "join",
@@ -343,6 +357,14 @@ class CallEngine {
         break;
       }
       case "offer": {
+        // Already in another call (1:1 with someone else, or a group call):
+        // tell the caller we're busy instead of dropping their call and
+        // leaving them ringing.
+        const busyPeer = this.manager?.getCurrentCallPeer();
+        if ((busyPeer && busyPeer !== data.senderId) || this.groupManager || this.sfuManager) {
+          this.sendSignal({ type: "call-busy", targetId: data.senderId });
+          break;
+        }
         // Someone is calling us. Figure out whether this looks like a video
         // call from the SDP (has an m=video section) so the UI can show the
         // right ringing screen.
@@ -376,7 +398,26 @@ class CallEngine {
         break;
       }
       case "answer":
+        if (this.outgoingRing?.peer === data.senderId) this.clearOutgoingRing();
         this.manager?.handleIncomingAnswer(data.senderId, data.sdp);
+        break;
+      case "call-busy":
+        // The person we're calling is on another call.
+        if (this.outgoingRing?.peer === data.senderId) this.endOutgoingRing("busy");
+        break;
+      case "call-unavailable":
+        // Sent by the server itself (no senderId): the person we're calling
+        // isn't connected, so nothing is ringing on their side. The server
+        // has already left them a missed-call notification.
+        if (this.outgoingRing && this.outgoingRing.peer === data.targetId) this.endOutgoingRing("unavailable");
+        break;
+      case "call-timeout":
+      case "call-cancel":
+        // The caller gave up or cancelled while we were still ringing.
+        if (this.manager?.getCurrentCallPeer() === data.senderId && !this.outgoingRing) {
+          this.manager.resetCallState();
+          this.emit("callEnded", { reason: "missed" });
+        }
         break;
       case "ice-candidate":
         this.manager?.handleIceCandidate(data.senderId, data.candidate);
@@ -567,12 +608,28 @@ class CallEngine {
    * completely.
    */
   public async call(targetUserId: string, type: "audio" | "video") {
+    this.clearOutgoingRing();
+    // Set before the offer goes out, so a "call-unavailable" reply that
+    // comes back very quickly still finds the ring it belongs to.
+    this.outgoingRing = { peer: targetUserId, type, timer: null };
     if (this.currentRoomId !== GLOBAL_SIGNALING_ROOM || !this.ws || this.ws.readyState !== WebSocket.OPEN) {
       this.joinRoom(GLOBAL_SIGNALING_ROOM);
       await new Promise((r) => setTimeout(r, 150));
     }
     this.manager?.setMediaEncryptionContext({ kind: "1:1", peerUserId: targetUserId, callId: "1to1" });
-    await this.manager?.createCall(targetUserId, { audio: true, video: type === "video" });
+    try {
+      await this.manager?.createCall(targetUserId, { audio: true, video: type === "video" });
+    } catch (err) {
+      this.clearOutgoingRing();
+      throw err;
+    }
+    if (this.outgoingRing?.peer === targetUserId) {
+      this.outgoingRing.timer = setTimeout(() => {
+        if (this.outgoingRing?.peer !== targetUserId) return;
+        this.sendSignal({ type: "call-timeout", targetId: targetUserId, callType: type });
+        this.endOutgoingRing("no-answer");
+      }, RING_TIMEOUT_MS);
+    }
 
     // The offer above has already been sent (createCall's callback fires
     // synchronously within it, before this line runs) over the shared
@@ -592,7 +649,26 @@ class CallEngine {
   }
 
   public hangup() {
+    const ring = this.outgoingRing;
+    if (ring) {
+      // Hanging up before they answered: tell them it was cancelled (so
+      // they get a missed call rather than a silent stop).
+      this.sendSignal({ type: "call-cancel", targetId: ring.peer, callType: ring.type });
+      this.clearOutgoingRing();
+    }
     this.manager?.endCall();
+  }
+
+  private clearOutgoingRing(): void {
+    if (this.outgoingRing?.timer) clearTimeout(this.outgoingRing.timer);
+    this.outgoingRing = null;
+  }
+
+  /** Ends an unanswered outgoing call for `reason` (shown to the caller). */
+  private endOutgoingRing(reason: "busy" | "unavailable" | "no-answer"): void {
+    this.clearOutgoingRing();
+    this.manager?.resetCallState();
+    this.emit("callEnded", { reason });
   }
 
   /**
