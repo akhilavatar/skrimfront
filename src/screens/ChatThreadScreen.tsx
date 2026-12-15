@@ -79,7 +79,8 @@ import {
   GROUP_ROSTER_CHANGED_EVENT,
   getGroupMemberIdsForSend,
   getCachedGroupMembers,
-  invalidateGroupRoster
+  invalidateGroupRoster,
+  rememberGroupMemberName
 } from '../lib/groupChatMembership';
 import { RESOLVED_CONTACTS_CHANGED_EVENT } from '../lib/contactResolution';
 import { updateMyMood, getUserMood, onUserMoodUpdated } from '../lib/userProfileApi';
@@ -740,6 +741,14 @@ export default function ChatThreadScreen() {
           // Group messages Part 2 (real groups only — see handleGroupEnvelopesFrame).
           if (data.type === "group-envelopes") { await handleGroupEnvelopesFrame(data, handleData); return; }
           if (data.type === "group-envelopes-ack") return;
+          if (data.type === "group-deleted") {
+            if (isRealGroup && data.conversationId === chatId) {
+              window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: 'The owner deleted this group.' }));
+              window.dispatchEvent(new Event(GROUPS_CHANGED_EVENT));
+              navigate('/connect');
+            }
+            return;
+          }
           if (data.type === "group-member-event") { if (isRealGroup && data.conversationId === chatId) applyGroupEvents([data.event]); return; }
           if (data.type === "room-access-revoked") {
             if (data.roomId === wsRoomId) { handleRoomAccessRevoked(data.reason); try { ws.close(); } catch { /* ignore */ } }
@@ -2175,6 +2184,8 @@ export default function ChatThreadScreen() {
 
   /** Turns membership notices into centred chat notices (deduped, in time order). */
   function applyGroupEvents(events: GroupEvent[]) {
+    // Keep names from notices, so people who leave still show by name on old messages (CON-B87).
+    for (const ev of events) { rememberGroupMemberName(ev.actorUserId, ev.actorName); rememberGroupMemberName(ev.targetUserId, ev.targetName); }
     if (!chatId || !events.length) return;
     let maxId = Number(localStorage.getItem(groupEventsCursorKey(chatId)) || 0);
     const notices: Message[] = [];

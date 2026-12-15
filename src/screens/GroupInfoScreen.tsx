@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from "react";
-import { getGroupInviteToken } from '../lib/conversationsApi';
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
 import {
@@ -24,7 +23,11 @@ import {
 } from "lucide-react";
 import { CHAT_THEMES } from "../constants/themes";
 import { queueGroupAction, listAnnouncements, listPolls, readChatHistory, type PendingGroupAction } from "../lib/groupChatActions";
-import { isRealGroupId, getGroup as getRealGroup, setGroupRole, removeGroupMember, addGroupMembers, leaveGroup as leaveRealGroup, updateGroup as updateRealGroup, type Group as RealGroup } from '../lib/groupsApi';
+import { isRealGroupId, getGroup as getRealGroup, setGroupRole, removeGroupMember, addGroupMembers, leaveGroup as leaveRealGroup, updateGroup as updateRealGroup, deleteGroup as deleteRealGroup, getInviteLink, createInviteLink, updateInviteLink, skippedSummary, type Group as RealGroup, type InviteLink, type GroupVisibility } from '../lib/groupsApi';
+import { openOrRequestDirectChat } from '../lib/directChat';
+import { blockUser } from '../lib/privacyApi';
+import { listConversations } from '../lib/conversationsApi';
+import { isTrustedMediaUrl } from '../lib/mediaHosts';
 import { uploadToS3 } from '../lib/services/s3Upload';
 import { getChatPrefs, setChatPrefs } from '../lib/conversationsApi';
 import { getFollowers, getFollowing } from '../lib/userProfileApi';
@@ -120,35 +123,67 @@ export default function GroupInfoScreen() {
       id: m.userId,
       name: m.userId === meId ? `${m.displayName || m.username || 'You'} (You)` : (m.displayName || (m.username ? `@${m.username}` : 'Member')),
       username: m.username,
-      avatar: m.avatarUrl || undefined,
+      avatar: isTrustedMediaUrl(m.avatarUrl) ? m.avatarUrl : undefined,
       role: m.role === 'member' ? 'Member' : 'Admin',
       isOwner: m.role === 'owner',
       isMe: m.userId === meId,
       isOnline: false,
     }));
-    setGroup((prev: any) => ({ ...prev, id: g.conversationId, name: g.name, avatar: g.avatarUrl || prev.avatar || '💬', memberCount: g.memberCount, members: mapped, isAdmin: g.myRole !== 'member', myRole: g.myRole, createdBy: g.members?.find(m => m.role === 'owner')?.displayName || '', real: true, notFound: false }));
+    const rulesText = g.rules || '';
+    setGroup((prev: any) => ({
+      ...prev, id: g.conversationId, name: g.name, avatar: g.avatarUrl || prev.avatar || '💬', memberCount: g.memberCount, members: mapped,
+      isAdmin: g.myRole !== 'member', myRole: g.myRole, createdBy: g.members?.find(m => m.role === 'owner')?.displayName || '', real: true, notFound: false,
+      // CON-B02: description, rules and type now come from the server.
+      description: g.description || '', rulesText, adminRules: rulesText.split('\n').map(r => r.trim()).filter(Boolean), visibility: g.visibility || 'private',
+    }));
     setMembers(mapped);
+    setRealLoaded(true);
   };
   const [realError, setRealError] = useState<string | null>(null);
+  // CON-B89: only a 404/403 means "not found"; anything else (offline, server
+  // down) offers Retry instead, and nothing shows until the group has loaded.
+  const [realLoaded, setRealLoaded] = useState(false);
+  const [realLoadFailed, setRealLoadFailed] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
   useEffect(() => {
     if (!isReal || !groupId) return;
     let active = true;
+    setRealLoadFailed(null);
     getRealGroup(groupId)
       .then(g => { if (active) applyRealGroup(g); })
-      .catch((e: any) => { if (active) { setRealError(e?.status === 403 ? "You're not in this group any more." : 'Group not found.'); setGroup((prev: any) => ({ ...prev, notFound: true, name: 'Group not found' })); } });
+      .catch((e: any) => {
+        if (!active) return;
+        if (e?.status === 403 || e?.status === 404) {
+          setRealError(e.status === 403 ? "You're not in this group any more." : 'Group not found.');
+          setGroup((prev: any) => ({ ...prev, notFound: true, name: 'Group not found' }));
+        } else {
+          setRealLoadFailed(typeof navigator !== 'undefined' && navigator.onLine === false ? "You're offline." : (e?.message || "The server didn't answer."));
+        }
+      });
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groupId]);
+  }, [groupId, reloadTick]);
   const runReal = async (fn: () => Promise<RealGroup | void>, okMsg?: string) => {
-    try { const g = await fn(); if (g) applyRealGroup(g); if (okMsg) window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: okMsg })); return true; }
+    try {
+      const g = await fn();
+      if (g) applyRealGroup(g);
+      const skippedNote = g ? skippedSummary(g.skipped) : '';
+      if (okMsg || skippedNote) window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: [okMsg, skippedNote].filter(Boolean).join(' · ') }));
+      return true;
+    }
     catch (e: any) { window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `⚠️ ${e?.message || "That didn't work"}` })); return false; }
   };
   // Your real people, for "Add members".
   const [realContacts, setRealContacts] = useState<{ id: string; name: string; online: boolean; avatar?: string }[]>([]);
   useEffect(() => {
     if (!meId) return;
-    Promise.all([getFollowing(meId).catch(() => []), getFollowers(meId).catch(() => [])]).then(([a, b]) => {
+    // CON-B91: people you chat with come first, then people you follow / who follow you.
+    Promise.all([listConversations().catch(() => []), getFollowing(meId).catch(() => []), getFollowers(meId).catch(() => [])]).then(([chats, a, b]) => {
       const seen = new Map<string, { id: string; name: string; online: boolean }>();
+      for (const c of chats) {
+        if (c.isGroup) continue;
+        for (const u of c.participants) if (u?.userId && !seen.has(u.userId)) seen.set(u.userId, { id: u.userId, name: u.displayName || (u.username ? `@${u.username}` : 'Someone'), online: false });
+      }
       for (const u of [...a, ...b] as any[]) if (u?.userId && !seen.has(u.userId)) seen.set(u.userId, { id: u.userId, name: u.displayName || (u.username ? `@${u.username}` : 'Someone'), online: false });
       setRealContacts(Array.from(seen.values()));
     });
@@ -274,18 +309,34 @@ export default function GroupInfoScreen() {
     member: any;
   }>(null);
   const [inviteLinkCopied, setInviteLinkCopied] = useState(false);
-  // Real invite link (it used to be made-up text that didn't open anything).
+  // Real invite link. CON-B103: it's only made when an admin asks for one,
+  // and it can be turned off, set to expire, or limited to a number of joins.
   const [inviteLinkCode, setInviteLinkCode] = useState<string | null>(null);
+  const [inviteLink, setInviteLink] = useState<InviteLink | null>(null);
   const [inviteError, setInviteError] = useState<string | null>(null);
+  const [inviteBusy, setInviteBusy] = useState(false);
   const isRealGroup = !!group?.real && String(group?.id || '').startsWith('gconv-');
+  const applyInviteLink = (l: InviteLink) => {
+    setInviteLink(l);
+    setInviteLinkCode(l.token && l.enabled ? `${window.location.origin}/join/${l.token}` : null);
+    setInviteError(null);
+  };
   useEffect(() => {
     if (!isRealGroup || !group.isAdmin) return;
     let alive = true;
-    getGroupInviteToken(group.id)
-      .then((t) => alive && setInviteLinkCode(`${window.location.origin}/join/${t}`))
+    getInviteLink(group.id)
+      .then((l) => alive && applyInviteLink(l))
       .catch((e: any) => alive && setInviteError(e?.message || "Couldn't load the invite link."));
     return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRealGroup, group?.isAdmin, group?.id]);
+  const changeInvite = async (fn: () => Promise<InviteLink>) => {
+    if (inviteBusy) return;
+    setInviteBusy(true);
+    try { applyInviteLink(await fn()); }
+    catch (e: any) { setInviteError(e?.message || "Couldn't change the invite link."); }
+    finally { setInviteBusy(false); }
+  };
   const copyInvite = async () => {
     if (!inviteLinkCode) return;
     try { await navigator.clipboard.writeText(inviteLinkCode); } catch { /* clipboard blocked */ }
@@ -302,12 +353,50 @@ export default function GroupInfoScreen() {
   };
   const resetInvite = async () => {
     if (!window.confirm("Reset the link? The old link will stop working.")) return;
+    await changeInvite(() => createInviteLink(group.id, true));
+  };
+
+  // CON-B03: the owner can delete the group for everyone (after a confirm).
+  const [deletingGroup, setDeletingGroup] = useState(false);
+  const handleDeleteGroup = async () => {
+    if (!isReal || !groupId || deletingGroup) return;
+    if (!window.confirm(`Delete "${group.name}" for everyone? All ${group.memberCount} members lose the group, and this can't be undone.`)) return;
+    setDeletingGroup(true);
     try {
-      const t = await getGroupInviteToken(group.id, true);
-      setInviteLinkCode(`${window.location.origin}/join/${t}`);
-      setInviteError(null);
+      await deleteRealGroup(groupId);
+      window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: 'Group deleted' }));
+      navigate('/connect', { replace: true });
     } catch (e: any) {
-      setInviteError(e?.message || "Couldn't reset the link.");
+      window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `⚠️ ${e?.message || "Couldn't delete the group"}` }));
+    } finally {
+      setDeletingGroup(false);
+    }
+  };
+
+  // CON-B100: the member sheet's buttons.
+  const messageMember = async (m: any) => {
+    setShowMemberActions(false);
+    try {
+      const out = await openOrRequestDirectChat(m.id);
+      if (out.kind === 'conversation') { navigate(`/chat/${out.conversation.conversationId}`); return; }
+      window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: out.kind === 'request_sent' ? "Request sent — you don't follow each other yet." : out.message }));
+    } catch (e: any) {
+      window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `⚠️ ${e?.message || "Couldn't open that chat"}` }));
+    }
+  };
+  const viewMemberProfile = (m: any) => {
+    setShowMemberActions(false);
+    if (m.username) navigate(`/profile/${encodeURIComponent(m.username)}`);
+    else window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: "This person hasn't set up a profile yet." }));
+  };
+  const blockMember = async (m: any) => {
+    setShowMemberActions(false);
+    if (!window.confirm(`Block ${m.name}? They won't be able to message you, and you won't be added to groups together.`)) return;
+    try {
+      await blockUser(m.id);
+      window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `Blocked ${m.name}` }));
+    } catch (e: any) {
+      window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `⚠️ ${e?.message || "Couldn't block"}` }));
     }
   };
 
@@ -340,6 +429,17 @@ export default function GroupInfoScreen() {
   const [showEditGroup, setShowEditGroup] = useState(false);
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
+  const [editRules, setEditRules] = useState("");
+  const [editVisibility, setEditVisibility] = useState<GroupVisibility>('private');
+  const openEditGroup = () => {
+    setEditName(group.name);
+    setEditDescription(group.description || '');
+    setEditRules(group.rulesText || '');
+    setEditVisibility(group.visibility === 'public' ? 'public' : 'private');
+    setEditAvatar(group.avatar);
+    setEditPhotoFile(null);
+    setShowEditGroup(true);
+  };
   const [editAvatar, setEditAvatar] = useState("");
   // The photo picked in Edit Group Info, uploaded when you save.
   const [editPhotoFile, setEditPhotoFile] = useState<File | null>(null);
@@ -521,44 +621,97 @@ export default function GroupInfoScreen() {
             <span className="text-white/60 text-xs font-bold uppercase tracking-wider">
               Invite Link
             </span>
+            {inviteLink?.token && (
+              <button
+                onClick={() => changeInvite(() => updateInviteLink(group.id, { enabled: !inviteLink.enabled }))}
+                disabled={inviteBusy}
+                className="text-xs font-bold text-neon-blue disabled:opacity-50"
+                data-testid="group-invite-toggle"
+              >
+                {inviteLink.enabled ? 'Turn off' : 'Turn on'}
+              </button>
+            )}
           </div>
-          <div className="w-full flex items-center justify-between bg-black rounded-lg p-3 border border-white/5">
-            <span className="text-neon-blue font-mono text-xs truncate mr-2 min-w-0" data-testid="group-invite-url">
-              {inviteLinkCode ? inviteLinkCode.replace(/^https?:\/\//, '') : inviteError ? '' : 'Loading…'}
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={shareInvite}
-                aria-label="Share invite link"
-                className="p-1.5 bg-white/5 rounded-md text-white/80 hover:bg-white/10 transition-colors"
-              >
-                <Share2 size={16} />
-              </button>
-              <button
-                onClick={copyInvite}
-                className="px-3 py-1.5 bg-white/10 rounded-md text-xs font-bold text-white hover:bg-white/20 transition-colors"
-              >
-                {inviteLinkCopied ? "Copied!" : "Copy"}
-              </button>
-              <button
-                onClick={resetInvite}
-                className="px-3 py-1.5 bg-white/5 rounded-md text-xs font-medium text-white/60 hover:bg-white/10 transition-colors"
-              >
-                Reset
-              </button>
-            </div>
-          </div>
+          {!inviteLink ? (
+            <p className="text-white/40 text-xs">{inviteError ? '' : 'Loading…'}</p>
+          ) : !inviteLink.token ? (
+            <button
+              onClick={() => changeInvite(() => createInviteLink(group.id))}
+              disabled={inviteBusy}
+              className="w-full rounded-lg bg-white/10 py-2.5 text-sm font-bold text-white hover:bg-white/20 disabled:opacity-50"
+              data-testid="group-invite-create"
+            >
+              Create invite link
+            </button>
+          ) : !inviteLink.enabled ? (
+            <p className="text-white/50 text-xs">The link is off. Nobody can join with it until you turn it on.</p>
+          ) : (
+            <>
+              <div className="w-full flex items-center justify-between bg-black rounded-lg p-3 border border-white/5">
+                <span className="text-neon-blue font-mono text-xs truncate mr-2 min-w-0" data-testid="group-invite-url">
+                  {inviteLinkCode ? inviteLinkCode.replace(/^https?:\/\//, '') : ''}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button onClick={shareInvite} aria-label="Share invite link" className="p-1.5 bg-white/5 rounded-md text-white/80 hover:bg-white/10 transition-colors">
+                    <Share2 size={16} />
+                  </button>
+                  <button onClick={copyInvite} className="px-3 py-1.5 bg-white/10 rounded-md text-xs font-bold text-white hover:bg-white/20 transition-colors">
+                    {inviteLinkCopied ? "Copied!" : "Copy"}
+                  </button>
+                  <button onClick={resetInvite} className="px-3 py-1.5 bg-white/5 rounded-md text-xs font-medium text-white/60 hover:bg-white/10 transition-colors">
+                    Reset
+                  </button>
+                </div>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <label className="text-[11px] text-white/50">
+                  Expires
+                  <select
+                    className="mt-1 w-full rounded-md bg-white/5 border border-white/10 px-2 py-1.5 text-xs text-white"
+                    disabled={inviteBusy}
+                    value=""
+                    onChange={(e) => { const v = e.target.value; if (!v) return; void changeInvite(() => updateInviteLink(group.id, { expiresInHours: v === 'never' ? null : Number(v) })); }}
+                    data-testid="group-invite-expiry"
+                  >
+                    <option value="">{inviteLink.expiresAt ? `Ends ${new Date(inviteLink.expiresAt).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : 'Never'}</option>
+                    <option value="never">Never</option>
+                    <option value="24">In 1 day</option>
+                    <option value="168">In 7 days</option>
+                    <option value="720">In 30 days</option>
+                  </select>
+                </label>
+                <label className="text-[11px] text-white/50">
+                  Max joins
+                  <select
+                    className="mt-1 w-full rounded-md bg-white/5 border border-white/10 px-2 py-1.5 text-xs text-white"
+                    disabled={inviteBusy}
+                    value=""
+                    onChange={(e) => { const v = e.target.value; if (!v) return; void changeInvite(() => updateInviteLink(group.id, { maxUses: v === 'none' ? null : Number(v) })); }}
+                    data-testid="group-invite-max-uses"
+                  >
+                    <option value="">{inviteLink.maxUses ? `${inviteLink.uses} of ${inviteLink.maxUses} used` : `No limit (${inviteLink.uses} joined)`}</option>
+                    <option value="none">No limit</option>
+                    <option value="10">10 people</option>
+                    <option value="50">50 people</option>
+                    <option value="100">100 people</option>
+                  </select>
+                </label>
+              </div>
+            </>
+          )}
           {inviteError && <p className="text-red-400 text-xs mt-2">{inviteError}</p>}
-          <p className="text-white/40 text-[11px] mt-2">Anyone with this link can join. Reset it to stop the old one working.</p>
+          <p className="text-white/40 text-[11px] mt-2">Anyone with an active link can join. People you remove can't rejoin with it. Reset it to stop the old one working.</p>
         </div>
       )}
 
       {/* Settings */}
       <div className="bg-skrim-surface border-y border-white/5 py-2 mb-8">
-        <button className="w-full flex items-center px-4 py-3 text-white hover:bg-white/5 transition-colors">
-          <span className="w-6 opacity-60">⚙️</span>
-          <span className="text-sm font-medium">Group Settings</span>
-        </button>
+        {group.isAdmin && (
+          <button onClick={openEditGroup} data-testid="group-settings" className="w-full flex items-center px-4 py-3 text-white hover:bg-white/5 transition-colors">
+            <span className="w-6 opacity-60">⚙️</span>
+            <span className="text-sm font-medium">Group Settings</span>
+          </button>
+        )}
         <button
           onClick={() => setShowMuteSheet(true)}
           className="w-full flex justify-between items-center px-4 py-3 text-white hover:bg-white/5 transition-colors"
@@ -580,10 +733,10 @@ export default function GroupInfoScreen() {
           <span className="w-6 opacity-60">🚪</span>
           <span className="text-sm font-medium">Exit Group</span>
         </button>
-        {group.isAdmin && (
-          <button className="w-full flex items-center px-4 py-3 text-red-500 hover:bg-white/5 transition-colors mt-2">
+        {isRealGroup && group.myRole === 'owner' && (
+          <button onClick={handleDeleteGroup} disabled={deletingGroup} data-testid="group-delete" className="w-full flex items-center px-4 py-3 text-red-500 hover:bg-white/5 transition-colors mt-2 disabled:opacity-50">
             <span className="w-6 opacity-60">🗑️</span>
-            <span className="text-sm font-medium">Delete Group</span>
+            <span className="text-sm font-medium">{deletingGroup ? 'Deleting…' : 'Delete Group'}</span>
           </button>
         )}
       </div>
@@ -871,7 +1024,8 @@ export default function GroupInfoScreen() {
         <div className="flex flex-col items-center justify-center py-12 text-center bg-[#101018] rounded-xl border border-white/5">
           <span className="text-4xl mb-3">🔥</span>
           <p className="text-white/60 font-bold text-sm">Nothing shared yet</p>
-          <p className="text-white/40 text-xs mt-1 px-6">Send a post, Spark or Vibe to this chat ("Send in Connect") and it shows up here.</p>
+          <p className="text-white/40 text-xs mt-1 px-6">Posts, Sparks and Vibes shared in this group's chat show up here. To share one, copy its link and send it in the group chat (the Send-to list shows people only for now).</p>
+          {chatHistory.length === 0 && <p className="text-white/30 text-[11px] mt-2 px-6">This list comes from the messages on this device. Open the chat to load them.</p>}
         </div>
       ) : (
         sharedContent.map((m: any) => {
@@ -931,7 +1085,7 @@ export default function GroupInfoScreen() {
           <div className="flex flex-col items-center justify-center py-12 text-center bg-[#101018] rounded-xl border border-white/5">
             <span className="text-4xl mb-3">📢</span>
             <p className="text-white/60 font-bold text-sm">No announcements yet</p>
-            <p className="text-white/40 text-xs mt-1 px-6">{group.isAdmin ? 'Post one above — it appears in the chat for everyone.' : "Admins haven't posted any announcements yet."}</p>
+            <p className="text-white/40 text-xs mt-1 px-6">{chatHistory.length === 0 ? "Announcements are end-to-end encrypted, so they're read from the messages on this device. Open the chat to load them." : group.isAdmin ? 'Post one above — it appears in the chat for everyone.' : "Admins haven't posted any announcements yet."}</p>
           </div>
         ) : (
           announcements.map((m: any, i: number) => (
@@ -950,6 +1104,29 @@ export default function GroupInfoScreen() {
     );
   };
 
+
+  if (isReal && realLoadFailed && !realLoaded) {
+    return (
+      <div className="flex flex-col w-full h-[100dvh] bg-black items-center justify-center text-center p-6" data-testid="group-load-failed">
+        <span className="text-4xl mb-3">📡</span>
+        <p className="text-white font-bold mb-1">Couldn't load this group</p>
+        <p className="text-white/50 text-sm mb-4">{realLoadFailed}</p>
+        <div className="flex gap-2">
+          <button onClick={() => setReloadTick(t => t + 1)} className="px-4 py-2 bg-neon-purple text-white font-bold rounded-full text-xs">Retry</button>
+          <button onClick={() => navigate(-1)} className="px-4 py-2 bg-white/10 text-white font-bold rounded-full text-xs">Back</button>
+        </div>
+      </div>
+    );
+  }
+
+  if (isReal && !realLoaded && !group?.notFound) {
+    return (
+      <div className="flex flex-col w-full h-[100dvh] bg-black items-center justify-center text-center p-6" data-testid="group-loading">
+        <div className="w-8 h-8 rounded-full border-4 border-t-transparent border-neon-blue animate-spin mb-4" />
+        <p className="text-white/60 text-xs">Loading group…</p>
+      </div>
+    );
+  }
 
   if (loading) {
     return (
@@ -995,13 +1172,7 @@ export default function GroupInfoScreen() {
         </div>
         {group.isAdmin && (
           <button 
-            onClick={() => {
-              setEditName(group.name);
-              setEditDescription(group.description);
-              setEditAvatar(group.avatar);
-              setEditPhotoFile(null);
-              setShowEditGroup(true);
-            }}
+            onClick={openEditGroup}
             className="text-neon-blue text-sm font-bold flex items-center gap-1 hover:opacity-80 active:scale-95 transition-all"
           >
             <Edit2 size={14} /> Edit
@@ -1028,9 +1199,16 @@ export default function GroupInfoScreen() {
           <div className="text-white/40 text-xs mb-4">
             Created by {group.createdBy}
           </div>
-          <p className="text-white/90 text-sm px-8 text-center italic">
-            {group.description}
-          </p>
+          {group.description ? (
+            <p className="text-white/90 text-sm px-8 text-center italic whitespace-pre-wrap" data-testid="group-description">
+              {group.description}
+            </p>
+          ) : null}
+          {isReal && realLoaded && (
+            <span className="mt-2 text-[11px] text-white/50 bg-white/5 border border-white/10 rounded-full px-2 py-0.5" data-testid="group-visibility">
+              {group.visibility === 'public' ? 'Public group' : 'Private group'}
+            </span>
+          )}
         </div>
 
         {/* Quick Actions */}
@@ -1109,8 +1287,8 @@ export default function GroupInfoScreen() {
             >
               <div className="w-12 h-1.5 bg-white/20 rounded-full mb-6" />
               <div className="flex flex-col items-center mb-6">
-                <div className="w-16 h-16 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold text-2xl mb-2">
-                  {selectedMember.name.charAt(0)}
+                <div className="w-16 h-16 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold text-2xl mb-2 overflow-hidden">
+                  {selectedMember.avatar ? <img src={selectedMember.avatar} alt="" className="w-full h-full object-cover" /> : selectedMember.name.charAt(0)}
                 </div>
                 <div className="text-white text-lg font-bold">
                   {selectedMember.name}
@@ -1118,15 +1296,19 @@ export default function GroupInfoScreen() {
               </div>
 
               <div className="w-full px-4 space-y-2">
-                <button className="w-full bg-white/5 rounded-xl px-4 py-3.5 text-white flex items-center gap-3 hover:bg-white/10 transition">
-                  <MessageCircle size={18} className="text-blue-400" /> Message{" "}
-                  {selectedMember.name.split(" ")[0]}
-                </button>
-                <button className="w-full bg-white/5 rounded-xl px-4 py-3.5 text-white flex items-center gap-3 hover:bg-white/10 transition">
-                  <User size={18} className="text-gray-400" /> View Profile
-                </button>
+                {!selectedMember.isMe && isReal && (
+                  <>
+                    <button onClick={() => messageMember(selectedMember)} data-testid="member-message" className="w-full bg-white/5 rounded-xl px-4 py-3.5 text-white flex items-center gap-3 hover:bg-white/10 transition">
+                      <MessageCircle size={18} className="text-blue-400" /> Message{" "}
+                      {selectedMember.name.split(" ")[0]}
+                    </button>
+                    <button onClick={() => viewMemberProfile(selectedMember)} data-testid="member-profile" className="w-full bg-white/5 rounded-xl px-4 py-3.5 text-white flex items-center gap-3 hover:bg-white/10 transition">
+                      <User size={18} className="text-gray-400" /> View Profile
+                    </button>
+                  </>
+                )}
 
-                {group.isAdmin && (
+                {group.isAdmin && !selectedMember.isMe && !selectedMember.isOwner && (
                   <>
                     <div className="h-px w-full bg-white/5 my-2" />
                     {selectedMember.role !== "Admin" ? (
@@ -1188,8 +1370,8 @@ export default function GroupInfoScreen() {
                   </>
                 )}
 
-                {!group.isAdmin && (
-                  <button className="w-full bg-white/5 rounded-xl px-4 py-3.5 text-red-500 flex items-center gap-3 hover:bg-red-500/10 transition border border-transparent hover:border-red-500/30">
+                {!selectedMember.isMe && isReal && (
+                  <button onClick={() => blockMember(selectedMember)} data-testid="member-block" className="w-full bg-white/5 rounded-xl px-4 py-3.5 text-red-500 flex items-center gap-3 hover:bg-red-500/10 transition border border-transparent hover:border-red-500/30">
                     <Shield size={18} /> Block
                   </button>
                 )}
@@ -1625,8 +1807,8 @@ export default function GroupInfoScreen() {
                   />
                 </div>
 
-                {/* Group Description (local groups only: the server doesn't keep one) */}
-                {!isReal && (
+                {/* Group Description (saved on the server for real groups, CON-B02) */}
+                {(
                 <div>
                   <label className="text-white/60 text-xs font-bold uppercase tracking-wider block mb-2">
                     Description
@@ -1636,9 +1818,38 @@ export default function GroupInfoScreen() {
                     onChange={(e) => setEditDescription(e.target.value)}
                     placeholder="Enter group description..."
                     rows={3}
+                    maxLength={500}
                     className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-neon-blue transition-colors resize-none"
                   />
                 </div>
+                )}
+                {isReal && (
+                  <>
+                    <div>
+                      <label className="text-white/60 text-xs font-bold uppercase tracking-wider block mb-2">Rules (one per line)</label>
+                      <textarea
+                        value={editRules}
+                        onChange={(e) => setEditRules(e.target.value)}
+                        placeholder="Be kind&#10;No spam"
+                        rows={3}
+                        maxLength={2000}
+                        data-testid="edit-group-rules"
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-neon-blue transition-colors resize-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-white/60 text-xs font-bold uppercase tracking-wider block mb-2">Type</label>
+                      <div className="flex gap-2">
+                        {(['private', 'public'] as const).map(v => (
+                          <button key={v} type="button" onClick={() => setEditVisibility(v)}
+                            className={`flex-1 rounded-xl py-2 text-sm font-bold border ${editVisibility === v ? 'border-neon-blue text-neon-blue bg-neon-blue/10' : 'border-white/10 text-white/60 bg-white/5'}`}>
+                            {v === 'private' ? 'Private' : 'Public'}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="text-white/40 text-[11px] mt-1">Shown on the group. Either way, people join only when an admin adds them or they use an invite link.</p>
+                    </div>
+                  </>
                 )}
               </div>
 
@@ -1667,8 +1878,11 @@ export default function GroupInfoScreen() {
                     // (this used to change only this phone's copy).
                     setSavingGroupInfo(true);
                     try {
-                      const patch: { name?: string; avatarUrl?: string } = {};
+                      const patch: { name?: string; avatarUrl?: string; description?: string | null; rules?: string | null; visibility?: GroupVisibility } = {};
                       if (editName.trim() !== group.name) patch.name = editName.trim();
+                      if (editDescription.trim() !== (group.description || '')) patch.description = editDescription.trim() || null;
+                      if (editRules.trim() !== (group.rulesText || '')) patch.rules = editRules.trim() || null;
+                      if (editVisibility !== (group.visibility || 'private')) patch.visibility = editVisibility;
                       if (editPhotoFile) {
                         try {
                           const up = await uploadToS3(editPhotoFile, 'profile-pictures', `group-${groupId}`, editPhotoFile.name);

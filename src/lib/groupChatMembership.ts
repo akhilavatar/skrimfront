@@ -41,8 +41,72 @@ import { useAuthStore } from "../store/authStore";
 import { listResolvedContacts } from "./contactResolution";
 import { getGroup, isRealGroupId } from './groupsApi';
 
-/** Names of real group members (filled whenever a real group's roster loads). */
-export const groupNameCache = new Map<string, { displayName: string | null; username: string | null; avatarUrl: string | null }>();
+type CachedName = { displayName: string | null; username: string | null; avatarUrl: string | null };
+
+/**
+ * Names of real group members (filled whenever a real group's roster loads).
+ * CON-B87: kept on this device too, so people who left or were removed still
+ * show their name on their old messages instead of "Member #abc123".
+ */
+const NAMES_KEY = 'skrimchat_group_member_names';
+const MAX_SAVED_NAMES = 2000;
+function loadSavedNames(): Map<string, CachedName> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(NAMES_KEY) || '{}');
+    if (raw && typeof raw === 'object') return new Map(Object.entries(raw) as [string, CachedName][]);
+  } catch { /* ignore */ }
+  return new Map();
+}
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+function scheduleSave() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    try {
+      const entries = Array.from(groupNameCache.entries()).slice(-MAX_SAVED_NAMES);
+      localStorage.setItem(NAMES_KEY, JSON.stringify(Object.fromEntries(entries)));
+    } catch { /* storage full or blocked */ }
+  }, 500);
+}
+class SavedNameMap extends Map<string, CachedName> {
+  set(key: string, value: CachedName) {
+    // Never forget a real name because a later row came back empty.
+    const prev = super.get(key);
+    const next: CachedName = {
+      displayName: value.displayName ?? prev?.displayName ?? null,
+      username: value.username ?? prev?.username ?? null,
+      avatarUrl: value.avatarUrl ?? prev?.avatarUrl ?? null,
+    };
+    super.delete(key);
+    super.set(key, next);
+    if (typeof window !== 'undefined') scheduleSave();
+    return this;
+  }
+}
+export const groupNameCache: Map<string, CachedName> = (() => {
+  const m = new SavedNameMap();
+  if (typeof window !== 'undefined') for (const [k, v] of loadSavedNames()) Map.prototype.set.call(m, k, v);
+  return m;
+})();
+
+/** Remembers a name seen in a membership notice ("Priya left"), for the same reason. */
+export function rememberGroupMemberName(userId: string | null | undefined, name: string | null | undefined): void {
+  if (!userId || !name) return;
+  if (groupNameCache.get(userId)?.displayName) return;
+  groupNameCache.set(userId, { displayName: name, username: null, avatarUrl: null });
+}
+
+/**
+ * CON-B104: a local letter avatar (no third-party service). It used to load
+ * api.dicebear.com with the person's real account id in the address.
+ */
+export function letterAvatar(name: string, colorSeed: string): string {
+  const letter = (name.trim().replace(/^@/, '').charAt(0) || '?').toUpperCase();
+  const color = colorForUserId(colorSeed);
+  const safe = letter.replace(/[<>&"']/g, '?');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="32" fill="${color}"/><text x="32" y="41" font-family="sans-serif" font-size="28" font-weight="700" fill="#fff" text-anchor="middle">${safe}</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
 
 function authHeaders(): Record<string, string> {
   const accessToken = useAuthStore.getState().accessToken;
@@ -224,7 +288,7 @@ export function resolveGroupSenderDisplay(chatId: string, userId: string): Group
   if (known && (known.displayName || known.username)) {
     return {
       senderName: known.displayName || known.username!,
-      senderAvatar: known.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(known.username || userId)}`,
+      senderAvatar: known.avatarUrl || letterAvatar(known.displayName || known.username!, userId),
       senderColor,
       senderIsAdmin,
       resolved: true,
@@ -234,7 +298,7 @@ export function resolveGroupSenderDisplay(chatId: string, userId: string): Group
   if (resolvedContact) {
     return {
       senderName: resolvedContact.username,
-      senderAvatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(resolvedContact.username)}`,
+      senderAvatar: letterAvatar(resolvedContact.username, userId),
       senderColor,
       senderIsAdmin,
       resolved: true,
@@ -244,7 +308,7 @@ export function resolveGroupSenderDisplay(chatId: string, userId: string): Group
   const shortId = userId.length > 6 ? userId.slice(-6) : userId;
   return {
     senderName: `Member #${shortId}`,
-    senderAvatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(userId)}`,
+    senderAvatar: letterAvatar('?', userId),
     senderColor,
     senderIsAdmin,
     resolved: false,

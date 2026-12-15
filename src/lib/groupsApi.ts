@@ -7,7 +7,26 @@ import { useAuthStore } from '../store/authStore';
 
 export type GroupRole = 'owner' | 'admin' | 'member';
 export interface GroupMember { userId: string; role: GroupRole; joinedAt: string; displayName: string | null; username: string | null; avatarUrl: string | null }
-export interface Group { conversationId: string; name: string; avatarUrl: string | null; createdBy: string | null; createdAt: string; memberCount: number; myRole: GroupRole; members?: GroupMember[] }
+export type GroupVisibility = 'private' | 'public';
+/** Who wasn't added and why (unknown account, blocked with someone in the group, already in it). */
+export interface SkippedMember { userId: string; reason: 'not_found' | 'blocked' | 'already_member' }
+export interface Group {
+  conversationId: string; name: string; avatarUrl: string | null;
+  description?: string | null; rules?: string | null; visibility?: GroupVisibility;
+  createdBy: string | null; createdAt: string; memberCount: number; myRole: GroupRole; members?: GroupMember[];
+  skipped?: SkippedMember[];
+}
+export interface GroupDetails { description?: string | null; rules?: string | null; visibility?: GroupVisibility }
+
+/** "Added 3 · 1 couldn't be added (blocked)" style summary for toasts. */
+export function skippedSummary(skipped?: SkippedMember[]): string {
+  const real = (skipped || []).filter(s => s.reason !== 'already_member');
+  if (!real.length) return '';
+  const blocked = real.filter(s => s.reason === 'blocked').length;
+  const missing = real.length - blocked;
+  const parts = [blocked ? `${blocked} blocked` : '', missing ? `${missing} not found` : ''].filter(Boolean).join(', ');
+  return `${real.length} couldn't be added (${parts})`;
+}
 
 export class GroupsApiError extends Error {
   constructor(message: string, public status: number) { super(message); }
@@ -35,10 +54,10 @@ export const isRealGroupId = (id?: string | null) => !!id && id.startsWith('gcon
 
 export const listMyGroups = async () => (await call<{ groups: Group[] }>('GET', '/groups')).groups;
 export const getGroup = async (id: string) => (await call<{ group: Group }>('GET', `/groups/${encodeURIComponent(id)}`)).group;
-export async function createGroup(input: { name: string; memberIds: string[]; avatarUrl?: string }) {
+export async function createGroup(input: { name: string; memberIds: string[]; avatarUrl?: string } & GroupDetails) {
   const g = (await call<{ group: Group }>('POST', '/groups', input)).group; changed(); return g;
 }
-export async function updateGroup(id: string, patch: { name?: string; avatarUrl?: string | null }) {
+export async function updateGroup(id: string, patch: { name?: string; avatarUrl?: string | null } & GroupDetails) {
   const g = (await call<{ group: Group }>('PATCH', `/groups/${encodeURIComponent(id)}`, patch)).group; changed(); return g;
 }
 export async function addGroupMembers(id: string, userIds: string[]) {
@@ -53,6 +72,17 @@ export async function setGroupRole(id: string, userId: string, role: 'admin' | '
 export async function leaveGroup(id: string) {
   await call('POST', `/groups/${encodeURIComponent(id)}/leave`); changed();
 }
+/** Owner only: deletes the group for everyone. */
+export async function deleteGroup(id: string) {
+  await call('DELETE', `/groups/${encodeURIComponent(id)}`); changed();
+}
+
+/** Invite link settings. A link exists only once an admin creates one. */
+export interface InviteLink { token: string | null; enabled: boolean; expiresAt: string | null; maxUses: number | null; uses: number }
+export const getInviteLink = async (id: string) => (await call<{ link: InviteLink }>('GET', `/groups/${encodeURIComponent(id)}/invite-link`)).link;
+export const createInviteLink = async (id: string, reset = false) => (await call<{ link: InviteLink }>('POST', `/groups/${encodeURIComponent(id)}/invite-link`, { reset })).link;
+export const updateInviteLink = async (id: string, patch: { enabled?: boolean; reset?: boolean; expiresInHours?: number | null; maxUses?: number | null }) =>
+  (await call<{ link: InviteLink }>('PATCH', `/groups/${encodeURIComponent(id)}/invite-link`, patch)).link;
 
 /** Group messages Part 2 — membership notices ("Priya added Ravi"), since you joined. */
 export type GroupEventKind = 'created' | 'added' | 'removed' | 'left' | 'role' | 'owner' | 'renamed' | 'photo';
