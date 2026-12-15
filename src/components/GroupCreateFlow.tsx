@@ -3,7 +3,8 @@ import { UserAvatar } from './ui/UserAvatar';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, X, Users, Camera, Image as ImageIcon, Flame, Zap, Crown, Target, Heart, Navigation, Trophy, Gamepad2, Stars, Globe, Settings, ArrowRight, Check, Plus, Trash2, ShieldAlert, AlertTriangle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { createGroup, setGroupRole, GroupsApiError } from '../lib/groupsApi';
+import { createGroup, setGroupRole, GroupsApiError, skippedSummary } from '../lib/groupsApi';
+import { listConversations } from '../lib/conversationsApi';
 import { getFollowers, getFollowing } from '../lib/userProfileApi';
 import { useAuthStore } from '../store/authStore';
 
@@ -16,14 +17,22 @@ const PRESET_RULES = [
   "No private chat screenshots",
 ];
 
-// Real people you can add: who you follow and who follows you (was a
-// made-up contact list, so groups could never contain real members).
+// Real people you can add: people you chat with (CON-B91), then who you
+// follow and who follows you (was a made-up contact list, so groups could
+// never contain real members).
 type PickContact = { id: string; name: string; lastSeen: string; online: boolean; avatar?: string | null };
 async function loadRealContacts(): Promise<PickContact[]> {
   const me = (useAuthStore.getState().user as any)?.id;
   if (!me) return [];
-  const [following, followers] = await Promise.all([getFollowing(me).catch(() => []), getFollowers(me).catch(() => [])]);
+  const [chats, following, followers] = await Promise.all([listConversations().catch(() => []), getFollowing(me).catch(() => []), getFollowers(me).catch(() => [])]);
   const seen = new Map<string, PickContact>();
+  for (const c of chats) {
+    if (c.isGroup) continue;
+    for (const u of c.participants) {
+      if (!u?.userId || seen.has(u.userId)) continue;
+      seen.set(u.userId, { id: u.userId, name: u.displayName || u.username || 'Someone', lastSeen: u.username ? `@${u.username}` : '', online: false, avatar: u.avatarUrl });
+    }
+  }
   for (const u of [...following, ...followers] as any[]) {
     if (!u?.userId || seen.has(u.userId)) continue;
     seen.set(u.userId, { id: u.userId, name: u.displayName || u.username || 'Someone', lastSeen: u.username ? `@${u.username}` : '', online: false, avatar: u.avatarUrl });
@@ -136,7 +145,16 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
     // used for local routing.
     let newChatId = '';
     try {
-      const g = await createGroup({ name: groupName.trim(), memberIds: selectedIds });
+      // CON-B02: description, rules and type are saved with the group now.
+      const g = await createGroup({
+        name: groupName.trim(),
+        memberIds: selectedIds,
+        description: groupDescription.trim() || null,
+        rules: adminRules.map(r => r.trim()).filter(Boolean).join('\n') || null,
+        visibility: isPublic ? 'public' : 'private',
+      });
+      const skippedNote = skippedSummary(g.skipped);
+      if (skippedNote) window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: skippedNote }));
       newChatId = g.conversationId;
       for (const id of initialAdminIds) { await setGroupRole(newChatId, id, 'admin').catch(() => {}); }
     } catch (err) {
@@ -478,7 +496,7 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
                     </button>
                  </div>
                  <div className="text-xs text-white/50 mt-2 px-1">
-                    {isPublic ? "Anyone can search and join this group via link." : "Only invited members can join."}
+                    {isPublic ? "Shown as a public group. People join when an admin adds them or shares an invite link." : "Shown as a private group. People join when an admin adds them or shares an invite link."}
                  </div>
                </div>
 
