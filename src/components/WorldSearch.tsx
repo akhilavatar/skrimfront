@@ -436,7 +436,7 @@ export function WorldSearch({ isOpen, onClose }: { isOpen: boolean; onClose: () 
             <motion.div
               initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 25, stiffness: 300 }}
-              className="fixed bottom-0 left-0 right-0 max-h-[85vh] bg-skrim-surface-3 border-t border-white/10 rounded-t-3xl z-[70] flex flex-col pointer-events-auto shadow-2xl"
+              className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-skrim-surface-3 border-t border-white/10 rounded-t-3xl z-[70] flex flex-col pointer-events-auto shadow-2xl"
             >
               <div className="flex items-center justify-between p-4 border-b border-white/5">
                 <h3 className="text-white font-bold tracking-wider">FILTERS</h3>

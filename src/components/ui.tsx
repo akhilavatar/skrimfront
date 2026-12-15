@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Check, UserPlus } from 'lucide-react';
 import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -185,15 +186,16 @@ export function FollowButton({ userId, variant = 'default', className, onFollowC
          <button
             onClick={handleToggle}
             disabled={busy || loading}
-            className={cn(`px-6 py-2 rounded-xl font-bold text-sm transition-all active:scale-95 disabled:opacity-60 ${
+            aria-pressed={following}
+            className={cn(`inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-4 h-11 rounded-xl font-bold text-sm transition-all active:scale-95 disabled:opacity-60 ${
               following
-                ? 'bg-transparent border-2 border-neon-purple text-neon-purple shadow-[0_0_8px_rgba(176,38,255,0.3)]'
+                ? 'bg-transparent border-2 border-neon-purple text-neon-purple-text shadow-[0_0_8px_rgba(176,38,255,0.3)]'
                 : requested
-                ? 'bg-transparent border-2 border-white/15 text-white/50'
+                ? 'bg-transparent border-2 border-white/15 text-white/70'
                 : 'bg-neon-purple text-white shadow-neon-purple hover:bg-opacity-90'
             }`, className)}
          >
-           {following ? 'Following ✓' : requested ? 'Requested' : 'Follow ⚡'}
+           {following ? <><Check className="w-4 h-4" aria-hidden="true" /> Following</> : requested ? 'Requested' : <><UserPlus className="w-4 h-4" aria-hidden="true" /> Follow</>}
          </button>
          {error && <span className="text-[10px] text-red-400 max-w-[160px] text-right">{error}</span>}
        </div>
@@ -205,7 +207,8 @@ export function FollowButton({ userId, variant = 'default', className, onFollowC
       <button
         onClick={handleToggle}
         disabled={busy || loading}
-        className={cn(`px-3 py-1.5 text-xs font-semibold rounded-full transition-colors active:scale-95 disabled:opacity-60 ${
+        aria-pressed={following}
+        className={cn(`inline-flex items-center gap-1 whitespace-nowrap min-h-8 px-3 py-1.5 text-xs font-semibold rounded-full transition-colors active:scale-95 disabled:opacity-60 ${
           following
             ? 'bg-white/10 text-white hover:bg-white/20'
             : requested
@@ -213,7 +216,7 @@ export function FollowButton({ userId, variant = 'default', className, onFollowC
             : 'bg-neon-purple/20 text-neon-purple hover:bg-neon-purple/30'
         }`, className)}
       >
-        {following ? 'Following ✓' : requested ? 'Requested' : 'Follow'}
+        {following ? <><Check className="w-3.5 h-3.5" aria-hidden="true" /> Following</> : requested ? 'Requested' : 'Follow'}
       </button>
       {error && <span className="text-[10px] text-red-400 max-w-[140px] text-right">{error}</span>}
     </div>

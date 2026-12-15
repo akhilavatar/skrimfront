@@ -149,7 +149,7 @@ export default function VyaporaScreen() {
       </div>
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
         {TABS.map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id)} className={`px-3 py-2 rounded-full text-xs font-bold whitespace-nowrap ${tab === t.id ? 'bg-amber-400 text-black' : 'bg-white/5 text-white/70'}`}>
+          <button key={t.id} onClick={() => setTab(t.id)} aria-pressed={tab === t.id} className={`chip text-xs font-bold whitespace-nowrap ${tab === t.id ? 'chip-selected' : ''}`}>
             {t.label}{t.id === 'shop' && stats?.newLeads ? ` (${stats.newLeads})` : ''}
           </button>
         ))}
@@ -166,7 +166,7 @@ export default function VyaporaScreen() {
             <Search className="w-4 h-4 text-white/40" />
             <input value={q} onChange={(e) => { setQ(e.target.value); if (!e.target.value) setQuery(''); }} placeholder="Search tomatoes, rice, tractor hire…" className="flex-1 bg-transparent py-3 text-sm outline-none" enterKeyHint="search" />
           </div>
-          <button type="submit" className="px-4 rounded-2xl bg-amber-400 text-black font-black text-sm">Find</button>
+          <button type="submit" className="btn-primary rounded-2xl px-5 text-sm">Find</button>
         </form>
         {!query && !category && !savedOnly && (
           <>

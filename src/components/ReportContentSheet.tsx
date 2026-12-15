@@ -79,7 +79,7 @@ export function ReportContentSheet({ isOpen, onClose, contentType, contentId, co
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className="fixed bottom-0 inset-x-0 bg-skrim-surface border-t border-white/10 rounded-t-3xl z-[401] max-h-[90vh] flex flex-col overflow-hidden"
+            className="sheet-panel w-full fixed bottom-0 inset-x-0 bg-skrim-surface border-t border-white/10 rounded-t-3xl z-[401] max-h-[90vh] flex flex-col overflow-hidden"
           >
             <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
 

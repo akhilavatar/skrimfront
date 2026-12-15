@@ -41,7 +41,7 @@ export const DataRetentionSettingsSheet = ({ onClose }: Props) => {
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: '100%', opacity: 0 }}
         transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-        className="fixed bottom-0 left-0 right-0 max-h-[90vh] bg-skrim-surface rounded-t-3xl z-[301] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
+        className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[90vh] bg-skrim-surface rounded-t-3xl z-[301] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
       >
         <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
 

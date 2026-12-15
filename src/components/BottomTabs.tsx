@@ -1,9 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Home, Compass, PlaySquare, MessageCircle, User, Lock, Orbit, CalendarHeart } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useBottomTabsStore } from '../store/bottomTabsStore';
 
-const FULL_SCREEN_PATHS = ['/promote'];
+// Medium round 13 (SYS-B12): a chat has its own typing bar at the bottom,
+// so the tab bar is hidden there (it used to sit under the typing bar, where
+// neither could be tapped properly).
+const FULL_SCREEN_PATHS = ['/promote', '/chat'];
 
 export function BottomTabs() {
   const location = useLocation();
@@ -27,9 +30,35 @@ export function BottomTabs() {
   // PRO-B01: full-screen create flows have their own buttons at the bottom,
   // and the tab bar used to sit on top of them (tapping Continue hit
   // "Connect" and threw the draft away). Hide the tabs there.
-  if (FULL_SCREEN_PATHS.some((p) => path === p || path.startsWith(`${p}/`))) return null;
   // VEL-B03: a Veil chat, its invite sheet and its settings hide the bar too.
-  if (hiddenByView) return null;
+  const visible = !FULL_SCREEN_PATHS.some((p) => path === p || path.startsWith(`${p}/`)) && !hiddenByView;
+
+  // Medium round 13: tell the rest of the app how tall the bar is right now
+  // (--bottom-nav-h), so screens can keep their last row above it.
+  const barRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const root = document.documentElement;
+    const el = barRef.current;
+    if (!visible || !el) {
+      root.style.setProperty('--bottom-nav-h', '0px');
+      return;
+    }
+    const apply = () => {
+      // The bar is only shown on phones (md:hidden); on a wide screen it has no height.
+      root.style.setProperty('--bottom-nav-h', `${el.offsetHeight}px`);
+    };
+    apply();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(apply) : null;
+    ro?.observe(el);
+    window.addEventListener('resize', apply);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', apply);
+      root.style.setProperty('--bottom-nav-h', '0px');
+    };
+  }, [visible]);
+
+  if (!visible) return null;
 
   const allTabs = [
     { name: 'Pulse', path: '/', icon: Home },
@@ -47,31 +76,32 @@ export function BottomTabs() {
     // All 8 tabs share the width equally so every one is visible on a phone
     // (they used to be ≥56px each = 480px, so Identity was cut off and Veil
     // sat off-screen behind a sideways scroll nobody would find).
-    <div className="md:hidden absolute bottom-0 left-0 right-0 glass-panel border-t-0 rounded-t-3xl pb-safe pt-2 px-1 flex items-stretch z-50">
+    <nav ref={barRef} aria-label="Main" className="md:hidden absolute bottom-0 left-0 right-0 glass-panel border-t-0 rounded-t-3xl pb-safe pt-2 px-1 flex items-stretch z-50">
       {tabs.map((tab) => {
         const isActive = path === tab.path;
         const Icon = tab.icon;
         const isVeil = tab.name === 'Veil';
         
         return (
-          <Link key={tab.name} to={tab.path} aria-label={tab.name} className="flex-1 min-w-0 flex flex-col items-center gap-1 px-0.5 py-2">
+          <Link key={tab.name} to={tab.path} aria-label={tab.name} aria-current={isActive ? 'page' : undefined} className="flex-1 min-w-0 min-h-[48px] flex flex-col items-center justify-center gap-1 px-0.5 py-1.5">
             <Icon 
               className={`w-[22px] h-[22px] transition-all duration-300 ${
                 isActive && isVeil ? 'text-veil-green drop-shadow-[0_0_8px_currentColor] scale-110' :
                 isActive ? 'text-neon-purple text-glow-purple drop-shadow-[0_0_8px_currentColor] scale-110' : 
-                isVeil ? 'text-green-500/80' : 'text-gray-500'
+                isVeil ? 'text-green-500/80' : 'text-gray-400'
               }`} 
             />
-            <span className={`max-w-full truncate text-[9px] leading-none font-medium transition-colors duration-300 ${
+            {/* Medium round 13 (VIS-B06): 10 px labels in colours that pass 4.5:1 on the bar. */}
+            <span className={`max-w-full truncate text-[10px] leading-none font-semibold transition-colors duration-300 ${
               isActive && isVeil ? 'text-veil-green' :
-              isActive ? 'text-neon-purple' : 
-              isVeil ? 'text-green-500/80' : 'text-gray-500'
+              isActive ? 'text-neon-purple-text' : 
+              isVeil ? 'text-green-400' : 'text-gray-400'
             }`}>
               {tab.name}
             </span>
           </Link>
         )
       })}
-    </div>
+    </nav>
   );
 }

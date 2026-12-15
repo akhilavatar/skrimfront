@@ -126,6 +126,8 @@ export interface GroupCallGridProps {
   myAvatar?: string;
   /** Phase 11.5 follow-up: the existing spatial-audio toggle (callStore.ts's `spatialAudioEnabled`/`toggleSpatialAudio`, surfaced via a button already present in both VideoCallScreen's and AudioCallScreen's control bars) — previously read only by those screens' own 1:1-only effect, a no-op during a group call since `store.remoteStream` is never populated there. This wires it into the grid instead. */
   spatialAudioEnabled: boolean;
+  /** In-chat panel: controls sit below the grid, so no bottom padding is reserved for them. */
+  compact?: boolean;
 }
 
 /** Roughly-square grid column count for a given tile count — the standard Zoom/Meet-style tiling heuristic. */
@@ -276,6 +278,7 @@ export function GroupCallGrid({
   myName,
   myAvatar,
   spatialAudioEnabled,
+  compact = false,
 }: GroupCallGridProps) {
   // Most recent reaction per userId, only if received in the last 2s — a
   // lightweight per-tile version of what VideoCallScreen/AudioCallScreen
@@ -351,11 +354,15 @@ export function GroupCallGrid({
   }
 
   return (
-    <div className="absolute inset-0 p-3 lg:p-6 lg:pb-32 bg-black">
+    <div className={`absolute inset-0 bg-black ${compact ? "p-2 lg:p-3" : "p-3 lg:p-6 lg:pb-32"}`}>
       <style>{`@keyframes skrim-tile-reaction { 0% { opacity: 1; transform: translate(-50%, 0) scale(0.6); } 100% { opacity: 0; transform: translate(-50%, -60px) scale(1.4); } }`}</style>
       <div
-        className="grid h-full gap-3"
-        style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+        className="grid h-full w-full mx-auto gap-2 lg:gap-3"
+        style={{
+          gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+          // Keep tiles a sensible size on wide screens instead of one tile stretching edge to edge.
+          maxWidth: cols === 1 ? "48rem" : cols === 2 ? "72rem" : "90rem",
+        }}
       >
         {tiles.map((tile) => (
           <ParticipantTile key={tile.userId} tile={tile} mode={mode} cameraFacing={cameraFacing} myName={myName} myAvatar={myAvatar} spatialAudioEnabled={spatialAudioEnabled} />

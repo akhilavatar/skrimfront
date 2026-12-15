@@ -93,7 +93,7 @@ function LevelMap({ progress, saved, onPlay, onFriends }: { progress: Progress; 
             <p className="text-white/60 text-xs font-bold truncate">{gi.icon} {gi.name} · {th.icon} {th.name}</p>
             <p className="text-yellow-300 text-xs font-bold flex items-center gap-1 mt-0.5"><Star className="w-3 h-3 fill-yellow-300" /> {progress.totalStars.toLocaleString('en-IN')} stars · {progress.highestLevel.toLocaleString('en-IN')} {progress.highestLevel === 1 ? 'level' : 'levels'} cleared</p>
           </div>
-          <button onClick={() => onPlay(next)} className="px-5 py-3 rounded-2xl font-black text-black bg-gradient-to-r from-amber-300 to-yellow-400 active:scale-95">PLAY</button>
+          <button onClick={() => onPlay(next)} className="btn-primary px-6">Play</button>
         </div>
         <button onClick={onFriends} className="w-full mb-4 py-3 rounded-2xl bg-white/5 border border-white/10 text-white font-bold text-sm flex items-center justify-center gap-2 active:scale-[0.98]">
           <Users className="w-4 h-4" /> Play with friends — same phone or online (2–4)

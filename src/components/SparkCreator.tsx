@@ -679,7 +679,7 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
   const inputCls = 'w-full bg-black/50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-white/30 outline-none focus:border-neon-purple';
   const stickerPanel = activeStickerPanel && (
     <div className="absolute inset-0 z-[60] bg-black/70 flex items-end" onClick={() => setActiveStickerPanel(null)}>
-      <div role="dialog" aria-label="Sticker" onClick={e => e.stopPropagation()} className="w-full bg-[#141414] border-t border-white/10 rounded-t-3xl p-5 flex flex-col gap-3 max-h-[80%] overflow-y-auto">
+      <div role="dialog" aria-label="Sticker" onClick={e => e.stopPropagation()} className="sheet-panel w-full bg-[#141414] border-t border-white/10 rounded-t-3xl p-5 flex flex-col gap-3 max-h-[80%] overflow-y-auto">
         <h3 className="text-white font-bold text-sm">{stickerButtons.find(b => b.id === activeStickerPanel)?.label} sticker</h3>
         {activeStickerPanel === 'qna' && (
           <input className={inputCls} maxLength={100} value={qnaPrompt} onChange={e => setQnaPrompt(e.target.value)} placeholder="Ask me anything!" aria-label="Question prompt" />

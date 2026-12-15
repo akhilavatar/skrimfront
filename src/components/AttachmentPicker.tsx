@@ -1,7 +1,7 @@
 import { COLORS } from '../constants/colors';
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Camera, Image as ImageIcon, Video, Folder, Music, MapPin, X, File, Play, ChevronLeft, Gamepad2 } from 'lucide-react';
+import { Camera, Image as ImageIcon, Video, Folder, Music, MapPin, X, File, Play, ChevronLeft, Gamepad2, Loader2, Check } from 'lucide-react';
 import { triggerGalleryPicker } from '../lib/permissions/galleryPermission';
 import { uploadToS3 } from '../lib/services/s3Upload';
 import { triggerNativeFilePicker } from '../lib/permissions/filePicker';
@@ -45,6 +45,8 @@ export function AttachmentPicker({ onSendPhoto, onSendVideo, onSendFile, onSendS
   const [selectedItem, setSelectedItem] = useState<any>(null);
   const [caption, setCaption] = useState('');
   const [filter, setFilter] = useState('Original');
+  // Medium round 13 (CON-B42): one tap sends once; the button shows it's busy.
+  const [sending, setSending] = useState(false);
   const [viewOnce, setViewOnce] = useState(false);
 
   const createdUrlsRef = React.useRef<string[]>([]);
@@ -211,7 +213,7 @@ export function AttachmentPicker({ onSendPhoto, onSendVideo, onSendFile, onSendS
           <div className="flex flex-col h-full bg-skrim-surface-2">
             <div className="flex justify-between items-center px-4 py-3 border-b border-white/5">
               <h3 className="text-white font-bold">📷 Send Photo</h3>
-              <button onClick={onClose} className="text-white/50"><X size={20}/></button>
+              <button onClick={onClose} aria-label="Close" className="tap-44 -mr-2 flex items-center justify-center rounded-full text-white/60 hover:text-white hover:bg-white/10"><X size={20}/></button>
             </div>
             <div className="p-4 flex gap-2">
               <button onClick={async () => {
@@ -238,9 +240,14 @@ export function AttachmentPicker({ onSendPhoto, onSendVideo, onSendFile, onSendS
         return (
           <div className="flex flex-col h-full bg-skrim-surface-2">
             <div className="flex justify-between items-center px-4 py-3 border-b border-white/5">
-              <button onClick={() => setStep('photo')} className="text-white flex items-center"><ChevronLeft size={20}/> Back</button>
+              <button onClick={() => setStep('photo')} className="tap-44 -ml-2 px-2 text-white flex items-center"><ChevronLeft size={20}/> Back</button>
               <button 
+                disabled={sending}
+                aria-busy={sending}
                 onClick={async () => {
+                  if (sending) return;
+                  setSending(true);
+                  try {
                   let finalPhoto: any = { ...selectedItem, caption: viewOnce ? '' : caption, filter, viewOnce };
                   if (selectedItem.isUpload && selectedItem.file) {
                     try {
@@ -261,18 +268,21 @@ export function AttachmentPicker({ onSendPhoto, onSendVideo, onSendFile, onSendS
                   onSendPhoto(finalPhoto);
                   setViewOnce(false);
                   onClose();
+                  } finally {
+                    setSending(false);
+                  }
                 }}
-                className="text-neon-purple font-bold text-sm bg-neon-purple/20 px-3 py-1.5 rounded-full"
+                className="btn-primary text-sm !min-h-[40px] !py-1.5"
               >
-                ✓ Send
+                {sending ? <><Loader2 size={16} className="animate-spin" /> Sending…</> : <><Check size={16} /> Send</>}
               </button>
             </div>
-            <div className="flex-1 flex flex-col p-4 items-center overflow-y-auto pb-32">
+            <div className="flex-1 flex flex-col p-4 items-center overflow-y-auto pb-8">
                {selectedItem.isUpload ? (
                  <img
                    src={selectedItem.uri || null}
                    alt="preview"
-                   className="w-full max-w-[280px] aspect-[4/5] rounded-xl object-cover mb-4 transition-all duration-300"
+                   className="w-full max-w-[200px] aspect-[4/5] rounded-xl object-cover mb-4 transition-all duration-300"
                    style={{
                      filter: filter === 'Vivid' ? 'saturate(200%)' : filter === 'Cool' ? 'hue-rotate(90deg)' : filter === 'Warm' ? 'sepia(50%)' : 'none'
                    }}
@@ -297,12 +307,14 @@ export function AttachmentPicker({ onSendPhoto, onSendVideo, onSendFile, onSendS
                />
                {sizeError && <p className="w-full text-red-400 text-xs -mt-3 mb-4">{sizeError}</p>}
                {uploadError && <p className="w-full text-red-400 text-xs -mt-3 mb-4">⚠️ {uploadError}</p>}
-               <div className="flex gap-2 w-full overflow-x-auto no-scrollbar">
+               <div className="relative z-10 flex gap-2 w-full overflow-x-auto no-scrollbar shrink-0" role="radiogroup" aria-label="Photo filter">
                  {['Original', 'Vivid', 'Cool', 'Warm'].map(f => (
                    <button 
                      key={f}
+                     role="radio"
+                     aria-checked={filter === f}
                      onClick={() => setFilter(f)}
-                     className={`px-4 py-2 rounded-full text-xs font-medium ${filter === f ? 'bg-neon-purple text-white' : 'bg-white/10 text-white/70'}`}
+                     className={`chip shrink-0 ${filter === f ? 'chip-selected' : ''}`}
                    >
                      {f}
                    </button>
@@ -333,7 +345,7 @@ export function AttachmentPicker({ onSendPhoto, onSendVideo, onSendFile, onSendS
           <div className="flex flex-col h-full bg-skrim-surface-2">
             <div className="flex justify-between items-center px-4 py-3 border-b border-white/5">
               <h3 className="text-white font-bold">📹 Send Video</h3>
-              <button onClick={onClose} className="text-white/50"><X size={20}/></button>
+              <button onClick={onClose} aria-label="Close" className="tap-44 -mr-2 flex items-center justify-center rounded-full text-white/60 hover:text-white hover:bg-white/10"><X size={20}/></button>
             </div>
             <div className="p-4">
               {uploadError && <p className="w-full text-red-400 text-xs mb-2">⚠️ {uploadError}</p>}
@@ -369,7 +381,7 @@ export function AttachmentPicker({ onSendPhoto, onSendVideo, onSendFile, onSendS
           <div className="flex flex-col h-full bg-skrim-surface-2">
             <div className="flex justify-between items-center px-4 py-3 border-b border-white/5">
               <h3 className="text-white font-bold">📁 Choose File</h3>
-              <button onClick={onClose} className="text-white/50"><X size={20}/></button>
+              <button onClick={onClose} aria-label="Close" className="tap-44 -mr-2 flex items-center justify-center rounded-full text-white/60 hover:text-white hover:bg-white/10"><X size={20}/></button>
             </div>
             <div className="p-4">
               {uploadError && <p className="w-full text-red-400 text-xs mb-2">⚠️ {uploadError}</p>}
@@ -407,8 +419,8 @@ export function AttachmentPicker({ onSendPhoto, onSendVideo, onSendFile, onSendS
         return (
           <div className="flex flex-col h-full bg-skrim-surface-2">
             <div className="flex justify-between items-center px-4 py-3 border-b border-white/5">
-              <h3 className="text-white font-bold">🎵 Share a Song</h3>
-              <button onClick={onClose} className="text-white/50"><X size={20}/></button>
+              <h3 className="text-white font-bold flex items-center gap-2"><Music size={18} className="text-neon-purple-text" /> Share a Song</h3>
+              <button onClick={onClose} aria-label="Close" className="tap-44 -mr-2 flex items-center justify-center rounded-full text-white/60 hover:text-white hover:bg-white/10"><X size={20}/></button>
             </div>
             <div className="p-4">
               {uploadError && <p className="w-full text-red-400 text-xs mb-2">⚠️ {uploadError}</p>}
@@ -465,8 +477,8 @@ export function AttachmentPicker({ onSendPhoto, onSendVideo, onSendFile, onSendS
               ) : (
                 <div className="flex flex-col gap-3">
                   {trendingSongs.map((s, i) => (
-                    <div key={s.id} className="flex gap-3 p-3 bg-white/5 rounded-xl border border-white/5">
-                       <div className="w-16 h-16 rounded-md flex items-center justify-center" style={{ backgroundColor: TRENDING_SONG_COLORS[i % TRENDING_SONG_COLORS.length] }}><Music size={24} className="text-white/50"/></div>
+                    <div key={s.id} className="flex gap-3 p-3 glass-panel rounded-2xl">
+                       <div className="w-16 h-16 rounded-xl flex items-center justify-center shadow-lg" style={{ backgroundImage: `linear-gradient(135deg, ${TRENDING_SONG_COLORS[i % TRENDING_SONG_COLORS.length]}, rgba(0,0,0,0.35))` }}><Music size={24} className="text-white/80"/></div>
                        <div className="flex-1 flex flex-col justify-center">
                           <span className="text-white font-bold text-sm tracking-tight">{s.title}</span>
                           <span className="text-white/60 text-xs">{s.artist}</span>
@@ -474,9 +486,9 @@ export function AttachmentPicker({ onSendPhoto, onSendVideo, onSendFile, onSendS
                              <button
                                disabled={!s.previewUrl}
                                onClick={() => togglePreview(s.id, s.previewUrl)}
-                               className="text-[10px] bg-white/10 px-2 py-1 rounded text-white disabled:opacity-30 disabled:cursor-not-allowed"
+                               className="min-h-[36px] text-xs bg-white/10 px-3 rounded-full text-white disabled:opacity-40 disabled:cursor-not-allowed"
                              >
-                               <Play size={10} className="inline mr-1" />{s.previewUrl ? (previewPlayingId === s.id ? 'Playing…' : 'Preview') : 'No preview'}
+                               <Play size={12} className="inline mr-1" />{s.previewUrl ? (previewPlayingId === s.id ? 'Playing…' : 'Preview') : 'No preview'}
                              </button>
                              <button
                                onClick={() => {
@@ -491,7 +503,7 @@ export function AttachmentPicker({ onSendPhoto, onSendVideo, onSendFile, onSendS
                                  });
                                  onClose();
                                }}
-                               className="text-[10px] bg-neon-purple text-white px-3 py-1 rounded font-bold shadow-[0_0_8px_rgba(176,38,255,0.4)]"
+                               className="btn-primary !min-h-[36px] !py-1 !px-4 text-xs"
                              >
                                Share
                              </button>
@@ -509,7 +521,7 @@ export function AttachmentPicker({ onSendPhoto, onSendVideo, onSendFile, onSendS
           <div className="flex flex-col h-full bg-skrim-surface-2">
             <div className="flex justify-between items-center px-4 py-3 border-b border-white/5 z-10">
               <h3 className="text-white font-bold">📍 Share Location</h3>
-              <button onClick={onClose} className="text-white/50"><X size={20}/></button>
+              <button onClick={onClose} aria-label="Close" className="tap-44 -mr-2 flex items-center justify-center rounded-full text-white/60 hover:text-white hover:bg-white/10"><X size={20}/></button>
             </div>
             <div className="flex-1 relative flex flex-col">
                <div className="flex-1 bg-gradient-to-br from-green-500/20 to-teal-600/30 w-full relative flex items-center justify-center overflow-hidden">
@@ -596,7 +608,7 @@ export function AttachmentPicker({ onSendPhoto, onSendVideo, onSendFile, onSendS
       <motion.div
         initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
         transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-        className="relative z-50 bg-skrim-surface-2 rounded-t-3xl border-t border-white/10 shadow-2xl overflow-hidden"
+        className="sheet-panel w-full relative z-50 bg-skrim-surface-2 rounded-t-3xl border-t border-white/10 shadow-2xl overflow-hidden"
         style={{ height: step === 'menu' ? 'auto' : '450px' }}
       >
         {renderContent()}

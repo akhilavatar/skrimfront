@@ -158,7 +158,7 @@ export function VeilInviteSheet({ isOpen, onClose, onInviteSent }: VeilInviteShe
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', bounce: 0.15, duration: 0.5 }}
-            className="absolute bottom-0 left-0 right-0 z-50 bg-[#0c0c16] border-t border-[rgba(255,255,255,0.08)] rounded-t-3xl p-6 flex flex-col max-h-[85%]"
+            className="sheet-panel w-full absolute bottom-0 left-0 right-0 z-50 bg-[#0c0c16] border-t border-[rgba(255,255,255,0.08)] rounded-t-3xl p-6 flex flex-col max-h-[85%]"
           >
             {/* Header */}
             <div className="flex items-center justify-between mb-4 flex-shrink-0">

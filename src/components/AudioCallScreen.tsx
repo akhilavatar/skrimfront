@@ -18,6 +18,7 @@ import {
   Bookmark,
   AudioLines,
   Smile,
+  PenLine,
 } from "lucide-react";
 import { useCallStore, CallContact } from "../store/callStore";
 import { useCallBookmarksStore } from "../store/callBookmarksStore";
@@ -476,13 +477,14 @@ const AudioCallScreen = () => {
         </span>
         <button
           onClick={() => store.setMinimized(false)}
-          className="text-neon-purple text-xs font-bold hover:text-white transition-colors"
+          className="text-neon-purple-text text-xs font-bold min-h-11 px-2 hover:text-white transition-colors"
         >
           Return
         </button>
         <button
           onClick={handleEndCall}
-          className="bg-red-500/20 text-red-500 rounded-full p-1 hover:bg-red-500 hover:text-white transition-colors"
+          aria-label="End call"
+          className="bg-red-500/20 text-red-500 rounded-full p-1 hit-44 relative hover:bg-red-500 hover:text-white transition-colors"
         >
           <PhoneOff className="w-4 h-4" />
         </button>
@@ -494,14 +496,16 @@ const AudioCallScreen = () => {
     <div className="absolute top-12 left-0 right-0 flex justify-between items-center px-8 z-50">
       <button
         onClick={() => store.setMinimized(true)}
-        className="text-white/70 hover:text-white transition-colors p-2 rounded-full bg-white/5 backdrop-blur-sm"
+        aria-label="Minimise call"
+        className="text-white/80 hover:text-white transition-colors p-2.5 rounded-full bg-white/5 backdrop-blur-sm"
       >
         <X className="w-6 h-6" />
       </button>
       <div className="relative">
         <button
           onClick={() => setShowEncryptTooltip(true)}
-          className="text-white/70 hover:text-white transition-colors p-2 rounded-full bg-white/5 backdrop-blur-sm flex items-center gap-2"
+          aria-label="Encryption info"
+          className="text-white/80 hover:text-white transition-colors p-3 rounded-full bg-white/5 backdrop-blur-sm flex items-center gap-2"
         >
           <Lock className="w-5 h-5" />
         </button>
@@ -552,7 +556,7 @@ const AudioCallScreen = () => {
       {/* Added Participants Overlay */}
       {store.state === "active" && store.addedContacts.length > 0 && (
         <div className="absolute top-24 right-6 z-40 flex flex-col gap-2">
-          <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest text-right mr-1">In Call</p>
+          <p className="text-white/70 text-xs font-bold uppercase tracking-widest text-right mr-1">In call</p>
           <div className="flex flex-col gap-2 items-end">
             {store.addedContacts.map((contact) => (
               <motion.div
@@ -799,6 +803,7 @@ const AudioCallScreen = () => {
           <div className="flex justify-center">
             <button
               onClick={handleEndCall}
+              aria-label="Cancel call"
               className="bg-red-500 text-white p-6 rounded-full shadow-[0_0_30px_rgba(239,68,68,0.6)] hover:bg-red-600 transition-all hover:scale-105"
             >
               <PhoneOff className="w-8 h-8" />
@@ -812,6 +817,7 @@ const AudioCallScreen = () => {
               <div className="flex flex-col items-center gap-3">
                 <button
                   onClick={store.declineCall}
+                  aria-label="Decline call"
                   className="bg-red-500 text-white p-6 rounded-full shadow-[0_0_30px_rgba(239,68,68,0.6)] hover:bg-red-600 transition-all hover:scale-105 active:scale-95"
                 >
                   <PhoneOff className="w-8 h-8" />
@@ -821,19 +827,20 @@ const AudioCallScreen = () => {
               <div className="flex flex-col items-center gap-3">
                 <motion.button
                   onClick={() => store.acceptCall()}
+                  aria-label="Accept call"
                   animate={{
                     boxShadow: [
-                      `0 0 0px ${COLORS.semantic.success}`,
-                      `0 0 30px ${COLORS.semantic.success}`,
-                      `0 0 0px ${COLORS.semantic.success}`,
+                      "0 0 0px rgba(157,78,221,0.5)",
+                      "0 0 30px rgba(157,78,221,0.5)",
+                      "0 0 0px rgba(157,78,221,0.5)",
                     ],
                   }}
                   transition={{ duration: 2, repeat: Infinity }}
-                  className="bg-green-500 text-white p-6 rounded-full hover:bg-green-600 transition-all hover:scale-105 active:scale-95 relative"
+                  className="bg-gradient-to-br from-neon-purple to-neon-blue text-white p-6 rounded-full transition-all hover:scale-105 active:scale-95 relative"
                 >
                   <Phone className="w-8 h-8" />
                 </motion.button>
-                <span className="text-green-400 font-medium">Accept</span>
+                <span className="text-white font-medium">Accept</span>
               </div>
             </div>
 
@@ -844,23 +851,23 @@ const AudioCallScreen = () => {
               {customReply === null ? (
                 <>
                   {[
-                    { label: "📵 Can't talk now", text: "Can't talk now." },
-                    { label: "⏰ Call me later", text: "Call me later." },
-                    { label: "🎮 In a game, brb", text: "In a game, brb." },
+                    { label: "Can't talk now", text: "Can't talk now." },
+                    { label: "Call me later", text: "Call me later." },
+                    { label: "In a game, brb", text: "In a game, brb." },
                   ].map((r) => (
                     <button
                       key={r.label}
                       onClick={() => replyAndDecline(r.text)}
-                      className="bg-white/10 hover:bg-white/20 text-white/90 text-sm py-2 px-4 rounded-full transition-colors whitespace-nowrap"
+                      className="bg-white/10 hover:bg-white/20 text-white/90 text-sm min-h-11 py-2 px-4 rounded-full transition-colors whitespace-nowrap"
                     >
                       {r.label}
                     </button>
                   ))}
                   <button
                     onClick={() => setCustomReply("")}
-                    className="bg-white/10 hover:bg-white/20 text-white/90 text-sm py-2 px-4 rounded-full transition-colors whitespace-nowrap"
+                    className="bg-white/10 hover:bg-white/20 text-white/90 text-sm min-h-11 py-2 px-4 rounded-full transition-colors whitespace-nowrap inline-flex items-center gap-1.5"
                   >
-                    ✍️ Custom message
+                    <PenLine className="w-4 h-4" /> Custom message
                   </button>
                 </>
               ) : (
@@ -876,8 +883,8 @@ const AudioCallScreen = () => {
                     placeholder="Type a message"
                     className="flex-1 bg-white/10 text-white text-sm rounded-full px-4 py-2 outline-none"
                   />
-                  <button type="submit" disabled={!customReply.trim()} className="bg-white/20 disabled:opacity-40 text-white text-sm px-4 py-2 rounded-full">Send</button>
-                  <button type="button" onClick={() => setCustomReply(null)} className="text-white/60 text-sm px-2">Cancel</button>
+                  <button type="submit" disabled={!customReply.trim()} className="bg-white/20 disabled:opacity-40 text-white text-sm min-h-11 px-4 py-2 rounded-full">Send</button>
+                  <button type="button" onClick={() => setCustomReply(null)} className="text-white/70 text-sm min-h-11 px-3">Cancel</button>
                 </form>
               )}
             </div>
@@ -888,6 +895,8 @@ const AudioCallScreen = () => {
           <div className="flex justify-center items-center gap-3 mb-4 relative">
             <button
               onClick={() => setShowReactionPicker((v) => !v)}
+              aria-label="Send a reaction"
+              aria-expanded={showReactionPicker}
               className={`p-3 rounded-full transition-all ${showReactionPicker ? "bg-white/20 text-white" : "bg-white/5 text-white/70 hover:bg-white/10 hover:text-white"}`}
               title="Send a reaction"
             >
@@ -895,6 +904,7 @@ const AudioCallScreen = () => {
             </button>
             <button
               onClick={store.toggleRaiseHand}
+              aria-label={store.myHandRaised ? "Lower hand" : "Raise hand"}
               className={`p-3 rounded-full transition-all ${store.myHandRaised ? "bg-yellow-400/20 text-yellow-400" : "bg-white/5 text-white/70 hover:bg-white/10 hover:text-white"}`}
               title={store.myHandRaised ? "Lower hand" : "Raise hand"}
             >
@@ -902,6 +912,7 @@ const AudioCallScreen = () => {
             </button>
             <button
               onClick={store.toggleSpatialAudio}
+              aria-label={store.spatialAudioEnabled ? "Turn spatial audio off" : "Turn spatial audio on"}
               className={`p-3 rounded-full transition-all ${store.spatialAudioEnabled ? "bg-neon-purple/20 text-neon-purple" : "bg-white/5 text-white/70 hover:bg-white/10 hover:text-white"}`}
               title={store.spatialAudioEnabled ? "Spatial audio on" : "Spatial audio off"}
             >
@@ -909,6 +920,7 @@ const AudioCallScreen = () => {
             </button>
             <button
               onClick={handleBookmarkCall}
+              aria-label="Bookmark this call"
               className="p-3 rounded-full bg-white/5 text-white/70 hover:bg-white/10 hover:text-white transition-all"
               title="Bookmark this call"
             >
@@ -927,7 +939,8 @@ const AudioCallScreen = () => {
                     <button
                       key={emoji}
                       onClick={() => handleSendReaction(emoji)}
-                      className="text-2xl hover:scale-125 transition-transform"
+                      aria-label={`React ${emoji}`}
+                      className="text-2xl min-w-11 min-h-11 hover:scale-125 transition-transform"
                     >
                       {emoji}
                     </button>
@@ -957,6 +970,8 @@ const AudioCallScreen = () => {
           <div className="bg-[#111]/80 backdrop-blur-xl border border-white/10 rounded-[40px] p-4 flex justify-between items-center max-w-md mx-auto shadow-2xl">
             <button
               onClick={store.toggleMute}
+              aria-label={store.isMuted ? "Unmute" : "Mute"}
+              aria-pressed={store.isMuted}
               className={`p-4 rounded-full transition-all flex flex-col items-center gap-1 ${store.isMuted ? "bg-white/20 text-white" : "text-white/70 hover:bg-white/10 hover:text-white"}`}
             >
               {store.isMuted ? (
@@ -968,13 +983,16 @@ const AudioCallScreen = () => {
 
             <button
               onClick={store.toggleSpeaker}
-              className={`p-4 rounded-full transition-all flex flex-col items-center gap-1 ${store.isSpeaker ? "text-orange-400 shadow-[0_0_20px_rgba(251,146,60,0.3)] bg-orange-400/10" : "text-white/70 hover:bg-white/10 hover:text-white"}`}
+              aria-label={store.isSpeaker ? "Turn speaker off" : "Turn speaker on"}
+              aria-pressed={store.isSpeaker}
+              className={`p-4 rounded-full transition-all flex flex-col items-center gap-1 ${store.isSpeaker ? "text-neon-blue shadow-[0_0_20px_rgba(0,212,255,0.3)] bg-neon-blue/10" : "text-white/70 hover:bg-white/10 hover:text-white"}`}
             >
               <Volume2 className="w-6 h-6" />
             </button>
 
             <button
               onClick={handleEndCall}
+              aria-label="End call"
               className="bg-red-500 text-white p-5 rounded-full shadow-[0_0_25px_rgba(239,68,68,0.5)] hover:bg-red-600 transition-all hover:scale-110 active:scale-95 z-10 transform -translate-y-4 border-4 border-[#0A0A16]"
             >
               <PhoneOff className="w-7 h-7" />
@@ -982,6 +1000,8 @@ const AudioCallScreen = () => {
 
             <button
               onClick={store.toggleKeypad}
+              aria-label={store.showKeypad ? "Hide keypad" : "Show keypad"}
+              aria-pressed={store.showKeypad}
               className={`p-4 rounded-full transition-all flex flex-col items-center gap-1 ${store.showKeypad ? "bg-white/20 text-white" : "text-white/70 hover:bg-white/10 hover:text-white"}`}
             >
               <LayoutGrid className="w-6 h-6" />
@@ -989,6 +1009,7 @@ const AudioCallScreen = () => {
 
             <button
               onClick={() => setShowAddUserModal(true)}
+              aria-label="Add someone to the call"
               className="p-4 rounded-full transition-all flex flex-col items-center gap-1 text-white/70 hover:bg-white/10 hover:text-white"
             >
               <UserPlus className="w-6 h-6" />
@@ -1043,7 +1064,8 @@ const AudioCallScreen = () => {
                       setShowAddUserModal(false);
                       setSearchQuery("");
                     }}
-                    className="text-white/60 hover:text-white p-1 rounded-full hover:bg-white/5 transition-colors"
+                    aria-label="Close"
+                    className="text-white/60 hover:text-white p-1 rounded-full hover:bg-white/5 transition-colors hit-44 relative"
                   >
                     <X size={20} />
                   </button>

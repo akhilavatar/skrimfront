@@ -153,7 +153,7 @@ export function PulseCommentsSheet({
               <h3 className="text-lg font-bold text-white pl-4">
                 Comments <span className="text-gray-500 font-normal text-sm ml-1">({comments.length})</span>
               </h3>
-              <button onClick={onClose} className="p-2 rounded-full bg-white/5 hover:bg-white/10 transition-colors">
+              <button aria-label="Close" onClick={onClose} className="hit-44 p-2 rounded-full bg-white/5 hover:bg-white/10 transition-colors">
                 <X className="w-5 h-5 text-gray-400" />
               </button>
             </div>
@@ -206,7 +206,7 @@ export function PulseCommentsSheet({
                   <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
                     <div className="flex items-center justify-between px-4 pt-3">
                       <span className="text-xs text-blue-400 font-medium">Replying to @{replyingTo.handle}</span>
-                      <button onClick={() => setReplyingTo(null)} className="text-gray-500 hover:text-white p-1"><X className="w-3.5 h-3.5" /></button>
+                      <button aria-label="Close" onClick={() => setReplyingTo(null)} className="hit-44 text-gray-500 hover:text-white p-1"><X className="w-3.5 h-3.5" /></button>
                     </div>
                   </motion.div>
                 )}
@@ -437,7 +437,7 @@ export function PulseReshareSheet({
                   </>
                 ) : '💬 Quote Repost'}
               </h3>
-              <button onClick={onClose} className="p-2 rounded-full bg-white/5 hover:bg-white/10 transition-colors">
+              <button aria-label="Close" onClick={onClose} className="hit-44 p-2 rounded-full bg-white/5 hover:bg-white/10 transition-colors">
                 <X className="w-5 h-5 text-gray-400" />
               </button>
             </div>
@@ -986,7 +986,7 @@ export function PulseSendSheet({
                       </>
                     )}
                   </h3>
-                  <button onClick={onClose} className="p-1.5 bg-white/10 rounded-full hover:bg-white/20 transition-colors">
+                  <button aria-label="Close" onClick={onClose} className="hit-44 p-1.5 bg-white/10 rounded-full hover:bg-white/20 transition-colors">
                     <X className="w-5 h-5 text-white" />
                   </button>
                 </div>
@@ -1068,7 +1068,7 @@ export function PulseSendSheet({
                     </button>
                     <h3 className="font-bold text-white text-lg">Send to...</h3>
                   </div>
-                  <button onClick={onClose} className="p-1.5 bg-white/10 rounded-full hover:bg-white/20 transition-colors">
+                  <button aria-label="Close" onClick={onClose} className="hit-44 p-1.5 bg-white/10 rounded-full hover:bg-white/20 transition-colors">
                     <X className="w-5 h-5 text-white" />
                   </button>
                 </div>
@@ -1125,11 +1125,10 @@ export function PulseSendSheet({
                 <button
                   onClick={handleSendInApp}
                   disabled={selectedContacts.length === 0}
-                  className={`w-full py-3.5 rounded-full font-bold shadow-lg transition-all shrink-0 ${selectedContacts.length > 0 ? "bg-gradient-to-r from-neon-purple to-neon-blue text-white hover:opacity-90" : "bg-white/10 text-white/40 cursor-not-allowed"}`}
+                  className="btn-primary w-full !py-3.5 shrink-0"
                 >
-                  {selectedContacts.length > 0
-                    ? `Send to ${selectedContacts.length} ${isSpark ? "✨" : "⚡"}`
-                    : `Send ${isSpark ? "✨" : "⚡"}`}
+                  <Send size={16} aria-hidden />
+                  {selectedContacts.length > 0 ? `Send to ${selectedContacts.length}` : "Send"}
                 </button>
               </div>
             )}

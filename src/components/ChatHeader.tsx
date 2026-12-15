@@ -100,13 +100,16 @@ export function ChatHeader({
         )}
       </AnimatePresence>
       <header className="flex items-center justify-between px-4 py-3 bg-[rgba(10,10,18,0.95)] backdrop-blur-md border-b border-white/5 relative z-50">
-        <div className="flex items-center gap-3">
-          <button onClick={onBack} aria-label="Back" className="p-2 -ml-2 rounded-full text-white/80 hover:text-white hover:bg-white/10 transition-colors">
+        <div className="flex items-center gap-2 min-w-0">
+          <button onClick={onBack} aria-label="Back" className="w-11 h-11 -ml-2 flex items-center justify-center rounded-full text-white/80 hover:text-white hover:bg-white/10 transition-colors">
             <ArrowLeft size={24} />
           </button>
           
           <div 
-            className={`flex items-center gap-3 ${onProfileClick ? 'cursor-pointer hover:opacity-85 transition-opacity' : ''}`}
+            className={`flex items-center gap-3 min-w-0 rounded-xl ${onProfileClick ? 'cursor-pointer hover:opacity-85 transition-opacity focus-visible:outline focus-visible:outline-2 focus-visible:outline-neon-purple' : ''}`}
+            // Medium round 13 (SYS-B12): the name works as a real button for
+            // keyboards and screen readers, not just a tappable box.
+            {...(onProfileClick ? { role: 'button', tabIndex: 0, 'aria-label': `Open ${name}'s profile`, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onProfileClick(); } } } : {})}
             onClick={() => {
               if (onProfileClick) {
                 onProfileClick();
@@ -193,9 +196,10 @@ export function ChatHeader({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        {/* Medium round 13 (CON-B68): 44 px buttons, spaced so video and voice aren't mis-tapped. */}
+        <div className="flex items-center gap-1.5 shrink-0">
           {bond && bond.count > 0 && (
-            <button onClick={onBondClick} aria-label="Chat streak" className="bg-white/5 px-2.5 py-1 rounded-full border border-orange-500/30 hover:bg-white/10 transition-colors">
+            <button onClick={onBondClick} aria-label="Chat streak" className="min-h-[44px] flex items-center bg-white/5 px-2.5 rounded-full border border-orange-500/30 hover:bg-white/10 transition-colors">
               <BondIcon flow={bond} />
             </button>
           )}
@@ -203,7 +207,7 @@ export function ChatHeader({
           <button 
             onClick={onVideoCall}
             aria-label="Video call"
-            className="p-2 rounded-full text-white/80 hover:text-white hover:bg-white/10 transition-colors"
+            className="w-11 h-11 flex items-center justify-center rounded-full text-white/80 hover:text-white hover:bg-white/10 transition-colors"
             title="Video Call"
           >
             <Video size={20} />
@@ -211,7 +215,7 @@ export function ChatHeader({
           <button 
             onClick={onVoiceCall}
             aria-label="Voice call"
-            className="p-2 rounded-full text-white/80 hover:text-white hover:bg-white/10 transition-colors"
+            className="w-11 h-11 flex items-center justify-center rounded-full text-white/80 hover:text-white hover:bg-white/10 transition-colors"
             title="Voice Call"
           >
             <Phone size={20} />
@@ -219,7 +223,7 @@ export function ChatHeader({
           
           <div className="relative">
             <button 
-              className="p-2 rounded-full text-white/80 hover:text-white hover:bg-white/10 transition-colors"
+              className="w-11 h-11 flex items-center justify-center rounded-full text-white/80 hover:text-white hover:bg-white/10 transition-colors"
               onClick={() => setShowMenu(!showMenu)}
               aria-label="Chat options"
             >

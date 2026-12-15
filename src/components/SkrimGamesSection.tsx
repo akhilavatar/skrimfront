@@ -640,10 +640,9 @@ export function SkrimGamesSection() {
             <button
               key={category.id}
               onClick={() => setActiveCategory(category.id)}
-              className={`whitespace-nowrap px-4 py-2 rounded-full font-bold text-sm transition-all ${
-                activeCategory === category.id 
-                  ? 'bg-white text-black shadow-[0_0_15px_rgba(255,255,255,0.3)] scale-105' 
-                  : 'bg-white/5 text-white/70 hover:bg-white/15'
+              aria-pressed={activeCategory === category.id}
+              className={`chip whitespace-nowrap font-bold text-sm transition-all ${
+                activeCategory === category.id ? 'chip-selected' : 'hover:bg-white/15'
               }`}
             >
               {category.label}

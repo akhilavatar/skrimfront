@@ -171,7 +171,7 @@ export function EmojiPicker({ onSelectEmoji, onSelectGif, onSelectSticker }: Pro
   const currentStickerPack = STICKER_PACKS.find(p => p.id === stickerPack) || STICKER_PACKS[0];
 
   return (
-    <div className="absolute left-0 right-0 bottom-[85px] z-50 bg-skrim-surface-2 h-[360px] rounded-t-3xl flex flex-col border-t border-white/10 shadow-2xl">
+    <div className="sheet-panel w-full absolute left-0 right-0 bottom-[85px] z-50 bg-skrim-surface-2 h-[360px] rounded-t-3xl flex flex-col border-t border-white/10 shadow-2xl">
       <div className="flex px-4 py-2 border-b border-white/5">
         <button className={`flex-1 py-1 text-sm font-semibold text-center ${tab === 'emoji' ? 'text-white border-b-2 border-white' : 'text-white/50'}`} onClick={() => setTab('emoji')}>😊 Emoji</button>
         {!gifsUnavailable && (

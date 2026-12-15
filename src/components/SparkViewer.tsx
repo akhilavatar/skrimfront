@@ -1544,7 +1544,7 @@ export function SparkViewer({
           >
             {!spark ? (
               <div className="flex-1 flex flex-col pt-safe-top pb-safe-bottom relative bg-[#121212] items-center justify-center p-8 text-center h-full">
-                <button
+                <button aria-label="Back"
                   onClick={onClose}
                   className="absolute top-6 left-6 p-2 rounded-full bg-white/10 text-white z-[100]"
                 >
@@ -1562,7 +1562,7 @@ export function SparkViewer({
               </div>
             ) : (spark.expiresAt && spark.expiresAt <= Date.now() && !isHighlightMode) ? (
               <div className="flex-1 flex items-center justify-center bg-black/90 p-8 text-center flex-col z-[100] h-full relative">
-                <button
+                <button aria-label="Back"
                   onClick={onClose}
                   className="absolute top-6 left-6 p-2 rounded-full bg-white/10 text-white"
                 >
@@ -1701,7 +1701,7 @@ export function SparkViewer({
 
                                 {/* Nav buttons */}
                                 {galleryIdx > 0 && (
-                                  <button
+                                  <button aria-label="Back"
                                     onClick={(e) => { e.stopPropagation(); setGalleryIdx(i => i - 1); }}
                                     className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 bg-black/60 rounded-full flex items-center justify-center z-10 hover:bg-black/80 transition-colors"
                                   >
@@ -1709,7 +1709,7 @@ export function SparkViewer({
                                   </button>
                                 )}
                                 {galleryIdx < images.length - 1 && (
-                                  <button
+                                  <button aria-label="Next"
                                     onClick={(e) => { e.stopPropagation(); setGalleryIdx(i => i + 1); }}
                                     className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 bg-black/60 rounded-full flex items-center justify-center z-10 hover:bg-black/80 transition-colors"
                                   >
@@ -1833,7 +1833,7 @@ export function SparkViewer({
                     style={{ opacity: showUI ? 1 : 0 }}
                   >
                     <div className="flex items-center gap-3">
-                      <button
+                      <button aria-label="Back"
                         onClick={onClose}
                         className="p-1 rounded-full hover:bg-white/10 transition-colors sm:hidden"
                       >
@@ -1948,7 +1948,7 @@ export function SparkViewer({
                           </span>
                         </div>
                       )}
-                      <button
+                      <button aria-label="More options"
                         onClick={() => {
                           if (group?.userId === "archive") {
                             setActiveSheet("highlight-options");
@@ -2121,7 +2121,7 @@ export function SparkViewer({
                               <p className="text-sm text-white font-semibold leading-tight truncate max-w-[160px]">{spark.linkSticker.label}</p>
                             </div>
                           </button>
-                          <button
+                          <button aria-label="Show QR code"
                             onClick={(e) => { e.stopPropagation(); setActiveSheet('link-qr'); }}
                             className="w-9 h-9 rounded-lg bg-white p-1 shrink-0"
                             title="Show QR code"
@@ -2145,7 +2145,7 @@ export function SparkViewer({
                               <p className="text-sm text-white font-bold leading-tight font-mono">{label}</p>
                             </div>
                             {!isOwnSpark && !isOver && (
-                              <button
+                              <button aria-label="Notifications"
                                 onClick={(e) => { e.stopPropagation(); handleCountdownReminder(); }}
                                 disabled={reminded}
                                 className={`ml-1 w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-all ${reminded ? 'bg-neon-blue/30' : 'bg-white/10 hover:bg-white/20'}`}
@@ -2285,7 +2285,7 @@ export function SparkViewer({
                                <CheckCircle className="w-5 h-5 text-white" />
                                <span className="text-white text-sm font-bold">Accept Collab</span>
                              </button>
-                             <button
+                             <button aria-label="Close"
                                onClick={async () => {
                                   if (spark.serverSparkId) {
                                     try {
@@ -2351,7 +2351,7 @@ export function SparkViewer({
                                   </span>
                                 </button>
                               )}
-                              <button
+                              <button aria-label="Share"
                                 onClick={() => setActiveSheet("share")}
                                 className="w-12 h-12 bg-black/40 hover:bg-black/60 transition-colors backdrop-blur-md rounded-full flex items-center justify-center border border-white/10 shrink-0"
                               >
@@ -2713,7 +2713,7 @@ export function SparkViewer({
                         {group?.user?.displayName ||
                           `@${group?.user?.handle?.replace("@", "")}`}
                       </h3>
-                      <button
+                      <button aria-label="Close"
                         onClick={() => setActiveSheet(null)}
                         className="p-1.5 bg-white/10 rounded-full"
                       >
@@ -2842,7 +2842,7 @@ export function SparkViewer({
                       <h3 className="font-bold text-white flex items-center gap-2 text-lg">
                         <HelpCircle className="w-5 h-5 text-neon-purple" /> Answer
                       </h3>
-                      <button
+                      <button aria-label="Close"
                         onClick={() => setActiveSheet(null)}
                         className="p-1.5 bg-white/10 rounded-full"
                       >
@@ -2882,7 +2882,7 @@ export function SparkViewer({
                             className="w-full bg-transparent text-white px-2 py-1.5 text-sm resize-none outline-none max-h-24 min-h-[40px] no-scrollbar placeholder:text-gray-400"
                             rows={1}
                           />
-                          <button
+                          <button aria-label="Send"
                             onClick={handleQnaAnswerSend}
                             disabled={!qnaAnswerText.trim()}
                             className={`w-9 h-9 shrink-0 flex items-center justify-center rounded-full transition-all ${
@@ -2906,7 +2906,7 @@ export function SparkViewer({
                       <h3 className="font-bold text-white flex items-center gap-2 text-lg">
                         <Link2 className="w-5 h-5 text-neon-blue" /> Scan to open
                       </h3>
-                      <button
+                      <button aria-label="Close"
                         onClick={() => setActiveSheet(null)}
                         className="p-1.5 bg-white/10 rounded-full"
                       >
@@ -2935,7 +2935,7 @@ export function SparkViewer({
                         <Target className="w-5 h-5 text-neon-purple" /> Accept
                         Challenge
                       </h3>
-                      <button
+                      <button aria-label="Close"
                         onClick={() => setActiveSheet(null)}
                         className="p-1.5 bg-white/10 rounded-full"
                       >
@@ -3033,7 +3033,7 @@ export function SparkViewer({
                   <div className="px-5 pb-8 flex flex-col gap-3">
                     <div className="flex justify-between items-center mb-2">
                       <h3 className="font-bold text-white text-lg">Spark Options</h3>
-                      <button
+                      <button aria-label="Close"
                         onClick={() => setActiveSheet(null)}
                         className="p-1.5 bg-white/10 rounded-full"
                       >
@@ -3148,7 +3148,7 @@ export function SparkViewer({
                       <h3 className="font-bold text-white text-lg flex items-center gap-2">
                         <span>💜</span> Add to Highlights
                       </h3>
-                      <button
+                      <button aria-label="Close"
                         onClick={() => setActiveSheet(group?.userId === "archive" ? "highlight-options" : "options")}
                         className="p-1.5 bg-white/10 rounded-full hover:bg-white/20 transition-colors"
                       >
@@ -3217,7 +3217,7 @@ export function SparkViewer({
                       <h3 className="font-bold text-white text-lg">
                         New Highlight
                       </h3>
-                      <button
+                      <button aria-label="Back"
                         onClick={() => setActiveSheet("highlight")}
                         className="p-1.5 bg-white/10 rounded-full hover:bg-white/20 transition-colors"
                       >
@@ -3304,7 +3304,7 @@ export function SparkViewer({
                       <h3 className="font-bold text-white text-lg">
                         {group?.userId === "archive" ? "Day Options" : "Highlight Options"}
                       </h3>
-                      <button
+                      <button aria-label="Close"
                         onClick={() => setActiveSheet(null)}
                         className="p-1.5 bg-white/10 rounded-full hover:bg-white/20 transition-colors"
                       >
@@ -3387,7 +3387,7 @@ export function SparkViewer({
                       <h3 className="font-bold text-white text-lg flex items-center gap-2">
                         📊 Spark Insights
                       </h3>
-                      <button
+                      <button aria-label="Close"
                         onClick={() => setActiveSheet(null)}
                         className="p-1.5 bg-white/10 rounded-full hover:bg-white/20 transition-colors"
                       >

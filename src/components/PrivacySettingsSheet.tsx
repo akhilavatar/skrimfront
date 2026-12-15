@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { setMyOnlineStatusVisible, getMyOnlineStatusVisible } from "../lib/conversationsApi";
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Lock, Globe, Shield, UserX, VolumeX, Check, ChevronRight, AlertTriangle, Users, Filter, Eye, EyeOff, Ban, Plus, Trash2, Circle, Keyboard } from 'lucide-react';
+import { X, Lock, Globe, Shield, UserX, VolumeX, Check, ChevronRight, ChevronLeft, AlertTriangle, Users, Filter, Eye, EyeOff, Ban, Plus, Trash2, Circle, Keyboard } from 'lucide-react';
 // Real Privacy & Safety backend (skrimchat-signaling's users.is_private +
 // blocked_users/muted_users/restricted_users, plus keyword_filters/
 // hidden_words — see privacyApi.ts's own doc comment for the exact
@@ -268,7 +268,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: '100%', opacity: 0 }}
         transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-        className="fixed bottom-0 left-0 right-0 max-h-[90vh] bg-skrim-surface rounded-t-3xl z-[301] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
+        className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[90vh] bg-skrim-surface rounded-t-3xl z-[301] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
       >
         <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
 
@@ -276,8 +276,8 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
         <div className="px-6 flex justify-between items-center pb-4 shrink-0 border-b border-white/5">
           <div className="flex items-center gap-2">
             {subView && (
-              <button onClick={() => setSubView(null)} className="p-1.5 bg-white/5 hover:bg-white/10 rounded-full mr-1 transition">
-                <X className="w-4 h-4 text-white/60 rotate-180" style={{ transform: 'scaleX(-1)' }} />
+              <button aria-label="Back" onClick={() => setSubView(null)} className="hit-44 relative p-1.5 bg-white/5 hover:bg-white/10 rounded-full mr-1 transition">
+                <ChevronLeft className="w-4 h-4 text-white/70" />
               </button>
             )}
             <h2 className="text-xl font-bold text-white flex items-center gap-2">
@@ -293,7 +293,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
                 : 'Privacy & Safety'}
             </h2>
           </div>
-          <button onClick={onClose} className="p-2 bg-white/5 hover:bg-white/10 rounded-full transition text-white/70 hover:text-white">
+          <button aria-label="Close" onClick={onClose} className="p-2 bg-white/5 hover:bg-white/10 rounded-full transition text-white/70 hover:text-white">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -642,7 +642,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
                   placeholder="Add a word or phrase…"
                   className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-white/30 outline-none focus:border-blue-400/50"
                 />
-                <button
+                <button aria-label="Add filtered word"
                   onClick={async () => {
                     if (!newKeyword.trim()) return;
                     const trimmed = newKeyword.trim();
@@ -672,7 +672,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
                   <div className="flex-1 min-w-0">
                     <p className="text-white font-semibold break-all">{word}</p>
                   </div>
-                  <button
+                  <button aria-label={`Remove ${word}`}
                     onClick={async () => {
                       try {
                         await removeKeywordFilter(word);
@@ -774,7 +774,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
                   <div className="flex-1 min-w-0">
                     <p className="text-white font-semibold break-all">{word}</p>
                   </div>
-                  <button
+                  <button aria-label={`Remove ${word}`}
                     onClick={async () => {
                       try {
                         await removeHiddenWord(word);
@@ -904,14 +904,14 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
                       <p className="text-white/40 text-xs">wants to follow you</p>
                     </div>
                     <div className="flex gap-2">
-                      <button
+                      <button aria-label="Accept follow request"
                         onClick={() => handleAccept(req.id)}
                         disabled={busy}
                         className="w-8 h-8 rounded-full bg-neon-purple/20 border border-neon-purple/40 flex items-center justify-center hover:bg-neon-purple/40 transition active:scale-95 disabled:opacity-40"
                       >
                         <Check className="w-4 h-4 text-neon-purple" />
                       </button>
-                      <button
+                      <button aria-label="Decline follow request"
                         onClick={() => handleDecline(req.id)}
                         disabled={busy}
                         className="w-8 h-8 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition active:scale-95 disabled:opacity-40"

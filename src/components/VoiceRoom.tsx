@@ -741,7 +741,7 @@ function VoiceRoomControls({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: "100%" }}
             transition={{ type: "spring", damping: 25, stiffness: 200 }}
-            className="fixed bottom-0 left-0 right-0 h-[80vh] bg-skrim-surface-3 border-t border-white/10 rounded-t-3xl z-[80] flex flex-col"
+            className="sheet-panel w-full fixed bottom-0 left-0 right-0 h-[80vh] bg-skrim-surface-3 border-t border-white/10 rounded-t-3xl z-[80] flex flex-col"
           >
             <div className="flex items-center justify-between p-5 border-b border-white/5 shrink-0">
               <h3 className="font-bold text-lg text-white flex items-center gap-2">
@@ -1343,7 +1343,7 @@ function RoomCreationSheet() {
         initial={{ y: "100%" }}
         animate={{ y: lighting ? "100%" : 0 }}
         transition={{ type: "spring", damping: 25, stiffness: 200 }}
-        className="bg-skrim-surface-3 border-t border-white/10 rounded-t-3xl p-6 relative flex flex-col max-h-[90vh]"
+        className="sheet-panel w-full bg-skrim-surface-3 border-t border-white/10 rounded-t-3xl p-6 relative flex flex-col max-h-[90vh]"
       >
         {step === "type" ? (
           <>
@@ -1894,7 +1894,7 @@ function MainRoom({ room }: { room: VoiceRoomData }) {
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="absolute bottom-0 left-0 right-0 h-[60vh] bg-skrim-surface-3 border-t border-white/10 rounded-t-3xl z-[70] flex flex-col"
+              className="sheet-panel w-full absolute bottom-0 left-0 right-0 h-[60vh] bg-skrim-surface-3 border-t border-white/10 rounded-t-3xl z-[70] flex flex-col"
             >
               <div className="flex items-center justify-between p-4 border-b border-white/5">
                 <h3 className="font-bold text-lg text-white">

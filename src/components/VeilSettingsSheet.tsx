@@ -103,7 +103,7 @@ export function VeilSettingsSheet({ onClose }: VeilSettingsSheetProps) {
         animate={{ y: 0 }}
         exit={{ y: '100%' }}
         transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-        className="absolute bottom-0 left-0 right-0 z-[70] bg-[#0A0A10] border-t border-[rgba(255,255,255,0.08)] rounded-t-3xl pt-5 pb-safe-bottom flex flex-col max-h-[85vh]"
+        className="sheet-panel w-full absolute bottom-0 left-0 right-0 z-[70] bg-[#0A0A10] border-t border-[rgba(255,255,255,0.08)] rounded-t-3xl pt-5 pb-safe-bottom flex flex-col max-h-[85vh]"
       >
         <div className="flex items-center justify-between px-5 mb-4 shrink-0">
           <span className="text-white font-mono text-[11px] tracking-widest uppercase">Veil Settings</span>

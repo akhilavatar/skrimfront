@@ -1075,7 +1075,7 @@ function SelectionSheet({ title, options, currentValue, onSelect, onClose }: any
       <motion.div 
         initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
         transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-        className="fixed bottom-0 left-0 right-0 z-[110] bg-skrim-surface-3 border-t border-[rgba(255,255,255,0.08)] rounded-t-3xl pt-5 pb-safe-bottom"
+        className="sheet-panel w-full fixed bottom-0 left-0 right-0 z-[110] bg-skrim-surface-3 border-t border-[rgba(255,255,255,0.08)] rounded-t-3xl pt-5 pb-safe-bottom"
       >
         <div className="flex items-center justify-between px-5 mb-4 border-b border-[rgba(255,255,255,0.05)] pb-4">
           <span className="text-skrim-muted font-mono text-[11px] tracking-widest uppercase">{title}</span>

@@ -342,7 +342,7 @@ export default function WorldDetailScreen() {
 
   return (
     <div
-      className="w-full h-full bg-[#0A0A14] overflow-y-auto text-white relative pb-[100px]"
+      className="w-full h-full bg-[#0A0A14] overflow-y-auto text-white relative pb-[calc(var(--bottom-nav-h)+2rem)]"
       onScroll={handleScroll}
       ref={scrollRef}
     >
@@ -789,13 +789,13 @@ export default function WorldDetailScreen() {
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="fixed bottom-0 inset-x-0 z-[120] bg-skrim-surface-3 rounded-t-3xl border-t border-white/10 px-6 pt-6 pb-safe-bottom"
+              className="sheet-panel w-full fixed bottom-0 inset-x-0 z-[120] bg-skrim-surface-3 rounded-t-3xl border-t border-white/10 px-6 pt-6 pb-safe-bottom"
             >
               <div className="flex justify-between items-center mb-6">
                 <h3 className="text-xl font-bold">Leave {world.name}?</h3>
-                <button
+                <button aria-label="Close"
                   onClick={() => setShowLeaveConfirm(false)}
-                  className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-white/50 hover:bg-white/10 hover:text-white transition-colors"
+                  className="hit-44 w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-white/50 hover:bg-white/10 hover:text-white transition-colors"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -870,16 +870,16 @@ export default function WorldDetailScreen() {
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="fixed bottom-0 inset-x-0 z-[120] bg-skrim-surface-3 rounded-t-3xl border-t border-white/10 px-6 pt-6 pb-safe-bottom"
+              className="sheet-panel w-full fixed bottom-0 inset-x-0 z-[120] bg-skrim-surface-3 rounded-t-3xl border-t border-white/10 px-6 pt-6 pb-safe-bottom"
             >
               <div className="flex justify-between items-center mb-6">
                 <h3 className="text-xl font-bold flex items-center gap-2">
                   <span className="text-red-500">⚠️</span> Disable Paid Access?
                 </h3>
-                <button
+                <button aria-label="Close"
                   onClick={() => !disablingPaidAccess && setShowDisablePaidConfirm(false)}
                   disabled={disablingPaidAccess}
-                  className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-white/50 hover:bg-white/10 hover:text-white transition-colors disabled:opacity-40"
+                  className="hit-44 w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-white/50 hover:bg-white/10 hover:text-white transition-colors disabled:opacity-40"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -953,16 +953,16 @@ export default function WorldDetailScreen() {
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="fixed bottom-0 inset-x-0 z-[120] bg-skrim-surface-3 rounded-t-3xl border-t border-white/10 px-6 pt-6 pb-safe-bottom"
+              className="sheet-panel w-full fixed bottom-0 inset-x-0 z-[120] bg-skrim-surface-3 rounded-t-3xl border-t border-white/10 px-6 pt-6 pb-safe-bottom"
             >
               <div className="flex justify-between items-center mb-6">
                 <h3 className="text-xl font-bold flex items-center gap-2">
                   <span className="text-red-500">⚠️</span> Delete World?
                 </h3>
-                <button
+                <button aria-label="Close"
                   onClick={() => setShowDeleteConfirm(false)}
                   disabled={isDeleting}
-                  className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-white/50 hover:bg-white/10 hover:text-white transition-colors disabled:opacity-40"
+                  className="hit-44 w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-white/50 hover:bg-white/10 hover:text-white transition-colors disabled:opacity-40"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1050,15 +1050,15 @@ export default function WorldDetailScreen() {
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="fixed bottom-0 inset-x-0 z-[120] bg-skrim-surface-3 rounded-t-3xl border-t border-white/10 px-6 pt-6 pb-safe-bottom max-h-[85vh] flex flex-col"
+              className="sheet-panel w-full fixed bottom-0 inset-x-0 z-[120] bg-skrim-surface-3 rounded-t-3xl border-t border-white/10 px-6 pt-6 pb-safe-bottom max-h-[85vh] flex flex-col"
             >
               <div className="flex justify-between items-center mb-6 shrink-0">
                 <h3 className="text-xl font-bold flex items-center gap-2">
                   <span>🎨</span> World Branding
                 </h3>
-                <button
+                <button aria-label="Close"
                   onClick={() => setShowWorldSettings(false)}
-                  className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-white/50 hover:bg-white/10 hover:text-white transition-colors"
+                  className="hit-44 w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-white/50 hover:bg-white/10 hover:text-white transition-colors"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1150,9 +1150,9 @@ export default function WorldDetailScreen() {
             style={{ borderLeft: `4px solid ${COLORS.semantic.error}` }}
           >
             <span className="text-red-400 font-bold text-sm flex-1">{actionError}</span>
-            <button
+            <button aria-label="Close"
               onClick={() => setActionError(null)}
-              className="w-6 h-6 rounded-full bg-white/5 flex items-center justify-center text-white/50 hover:bg-white/10 hover:text-white transition-colors shrink-0"
+              className="hit-44 w-6 h-6 rounded-full bg-white/5 flex items-center justify-center text-white/50 hover:bg-white/10 hover:text-white transition-colors shrink-0"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -1174,9 +1174,9 @@ export default function WorldDetailScreen() {
               <span className="font-bold text-white block mb-1">Paid access disabled</span>
               <span className="text-skrim-grey">{disablePaidSuccessNote}</span>
             </span>
-            <button
+            <button aria-label="Close"
               onClick={() => setDisablePaidSuccessNote(null)}
-              className="w-6 h-6 rounded-full bg-white/5 flex items-center justify-center text-white/50 hover:bg-white/10 hover:text-white transition-colors shrink-0"
+              className="hit-44 w-6 h-6 rounded-full bg-white/5 flex items-center justify-center text-white/50 hover:bg-white/10 hover:text-white transition-colors shrink-0"
             >
               <X className="w-3.5 h-3.5" />
             </button>

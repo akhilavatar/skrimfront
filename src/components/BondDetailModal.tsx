@@ -95,7 +95,7 @@ export function BondDetailModal({ chatId, contactName, flow, onClose, onUpdate }
         onClick={e => e.stopPropagation()}
       >
         <div className="p-6 flex flex-col items-center relative text-center">
-            <button onClick={onClose} className="absolute top-4 right-4 text-white/50 hover:text-white"><X size={24} /></button>
+            <button aria-label="Close" onClick={onClose} className="hit-44 absolute top-4 right-4 text-white/50 hover:text-white"><X size={24} /></button>
             <div className="text-6xl mb-3 drop-shadow-2xl mt-4">{tier.emojis}</div>
             <h2 className="text-2xl text-white font-black">{hasStreak ? `${flow.count} Day ${tier.name} Flow` : 'No flow yet'}</h2>
             <p className="text-white/60 mb-6">with {contactName}</p>

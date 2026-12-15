@@ -17,6 +17,9 @@ import {
   Lock,
   Image as ImageIcon,
   Video as VideoIcon,
+  Flame,
+  Sparkles,
+  Pin,
 } from "lucide-react";
 import { useAuthStore } from "../store/authStore";
 import { uploadToS3 } from "../lib/services/s3Upload";
@@ -25,10 +28,10 @@ import { WorldPostsApiError, resolveWorldAuthorDisplay, type WorldPostView, type
 import { DatePicker, TimePicker } from './ui/SkrimDatePicker';
 
 const FILTER_TABS = [
-  { id: "all", label: "All" },
-  { id: "hot", label: "🔥 Hot" },
-  { id: "new", label: "🆕 New" },
-  { id: "pinned", label: "📌" },
+  { id: "all", label: "All", icon: null },
+  { id: "hot", label: "Hot", icon: Flame },
+  { id: "new", label: "New", icon: Sparkles },
+  { id: "pinned", label: "Pinned", icon: Pin },
 ];
 
 const REACTIONS = [
@@ -430,10 +433,12 @@ export function CommunityFeed({
               <button
                 key={tab.id}
                 onClick={() => setActiveFilter(tab.id)}
-                className={`pb-3 text-sm font-bold tracking-wide relative whitespace-nowrap transition-colors ${
-                  activeFilter === tab.id ? "text-white" : "text-skrim-muted"
+                aria-pressed={activeFilter === tab.id}
+                className={`min-h-11 pb-3 pt-2 inline-flex items-center gap-1.5 text-sm font-bold tracking-wide relative whitespace-nowrap transition-colors ${
+                  activeFilter === tab.id ? "text-white" : "text-white/60"
                 }`}
               >
+                {tab.icon && <tab.icon className="w-4 h-4" aria-hidden="true" />}
                 {tab.label}
                 {activeFilter === tab.id && (
                   <motion.div
@@ -1529,7 +1534,7 @@ function Composer({
         animate={{ y: 0 }}
         exit={{ y: "100%" }}
         transition={{ type: "spring", damping: 25, stiffness: 200 }}
-        className="fixed inset-x-0 bottom-0 z-[170] bg-skrim-surface-3 rounded-t-3xl border-t border-white/10 flex flex-col max-h-[90vh] pb-safe-bottom shadow-[0_-10px_40px_rgba(0,0,0,0.5)]"
+        className="sheet-panel w-full fixed inset-x-0 bottom-0 z-[170] bg-skrim-surface-3 rounded-t-3xl border-t border-white/10 flex flex-col max-h-[90vh] pb-safe-bottom shadow-[0_-10px_40px_rgba(0,0,0,0.5)]"
       >
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-white/5 shrink-0">

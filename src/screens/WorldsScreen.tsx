@@ -754,10 +754,10 @@ function WorldCard({
                   e.stopPropagation();
                   navigate(`/world/${world.id}`);
                 }}
-                className={`text-[12px] font-bold px-4 py-1.5 rounded-full border transition-all shrink-0 flex items-center gap-1.5 backdrop-blur-sm ${world.paid ? "bg-premium-gold/10 text-premium-gold border-premium-gold/50 shadow-[0_0_15px_rgba(212,175,55,0.2)]" : "bg-transparent"}`}
+                className={`text-xs font-bold px-4 py-1.5 min-h-8 rounded-full border transition-all shrink-0 flex items-center gap-1.5 backdrop-blur-sm ${world.paid ? "bg-premium-gold/10 text-premium-gold border-premium-gold/50 shadow-[0_0_15px_rgba(212,175,55,0.2)]" : "bg-white/5 text-white"}`}
                 style={
                   !world.paid
-                    ? { borderColor: `${colors[0]}80`, color: colors[0] }
+                    ? { borderColor: `${colors[0]}99` }
                     : {}
                 }
               >
@@ -984,19 +984,17 @@ function InterestPicker({ onComplete }: { onComplete: () => void }) {
         </span>
 
         <motion.button
-          animate={{
-            opacity: isReady ? 1 : 0.5,
-            scale: isReady ? 1 : 0.98,
-          }}
+          animate={{ scale: isReady ? 1 : 0.98 }}
           onClick={handleComplete}
           disabled={!isReady}
-          className={`w-full py-4 rounded-2xl font-bold uppercase tracking-widest text-[13px] transition-all duration-300 ${
+          aria-disabled={!isReady}
+          className={`w-full min-h-12 py-4 rounded-2xl font-bold text-sm transition-all duration-300 ${
             isReady
-              ? "bg-gradient-to-r from-neon-purple-2 via-[#9D00FF] to-[#4338CA] text-white shadow-[0_0_20px_rgba(176,38,255,0.4)]"
-              : "bg-white/5 text-white/30 border border-white/5"
+              ? "btn-primary rounded-2xl"
+              : "bg-white/10 text-white/70 border border-white/20 cursor-not-allowed"
           }`}
         >
-          Explore Worlds →
+          {isReady ? "Explore Worlds" : `Pick ${Math.max(0, 3 - selected.length)} more to continue`}
         </motion.button>
       </div>
     </div>

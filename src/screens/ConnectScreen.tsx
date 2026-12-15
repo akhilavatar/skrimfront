@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { WelcomeCard } from '../components/WelcomeCard';
-import { Lock, Search, Edit, MessageCircle, CheckCircle, XCircle, Play, Zap, Settings, Pin, Users, Megaphone, ArrowLeft, Mic, Volume2, VolumeX, Square, Trash2, Folder, UserPlus, Bookmark } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { Lock, Search, Edit, MessageCircle, CheckCircle, XCircle, Play, Zap, Settings, Pin, Users, Megaphone, ArrowLeft, Mic, Volume2, VolumeX, Square, Trash2, Folder, UserPlus, Bookmark, Bell, BellOff, FolderInput, MoreVertical } from 'lucide-react';
+import { motion, AnimatePresence, useMotionValue, animate as animateValue } from 'motion/react';
 import { GlassCard, FollowButton } from '../components/ui';
 import { listResolvedContacts, resolveAndSaveContact, type ResolvedContact } from '../lib/contactResolution';
 import { useSearchParams, useNavigate } from 'react-router-dom';
@@ -49,6 +49,23 @@ function SwipeableChatRow({ chat, onClick, folderId, onOpenFolderPicker, onMute,
     const { width } = useWindowDimensions();
     const isMobile = width < 768;
     const [dragX, setDragX] = useState(0);
+    // Medium round 13 (CON-B16): a swipe either opens the actions fully or
+    // closes them (no half-open row), and letting go of a drag doesn't also
+    // open the chat. On a computer there's a ⋮ menu and right-click instead.
+    const ACTIONS_WIDTH = 216;
+    const x = useMotionValue(0);
+    const draggedRef = React.useRef(false);
+    const [menuOpen, setMenuOpen] = useState(false);
+    const settle = (open: boolean) => {
+        setDragX(open ? -ACTIONS_WIDTH : 0);
+        void animateValue(x, open ? -ACTIONS_WIDTH : 0, { type: 'spring', stiffness: 400, damping: 36 });
+    };
+    const runAction = (fn?: () => void) => (e: React.MouseEvent) => {
+        e.stopPropagation();
+        settle(false);
+        setMenuOpen(false);
+        fn?.();
+    };
    
     const getReadReceiptIcon = (lastMessage: string, unread: number) => {
         if (unread > 0) return null;
@@ -59,7 +76,7 @@ function SwipeableChatRow({ chat, onClick, folderId, onOpenFolderPicker, onMute,
     };
 
     return (
-        <div className="group relative overflow-hidden bg-[#0A0A12]">
+        <div className={`group relative bg-[#0A0A12] ${isMobile ? 'overflow-hidden' : ''}`}>
             {/* Background Actions (Underneath the row) */}
             <div className="absolute inset-0 flex justify-between items-center px-4">
                 {/* Left Action (Swipe Right) */}
@@ -69,41 +86,41 @@ function SwipeableChatRow({ chat, onClick, folderId, onOpenFolderPicker, onMute,
                 </div>
                 
                 {/* Right Actions (Swipe Left) */}
-                <div className={`flex items-center gap-4 text-gray-300 transition-opacity ${dragX < -20 ? 'opacity-100' : 'opacity-0'}`}>
+                <div className={`flex items-center gap-2 text-gray-300 transition-opacity ${dragX < -20 ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
                     <button
-                        onClick={(e) => { e.stopPropagation(); setDragX(0); onMute?.(); }}
+                        onClick={runAction(onMute)}
                         aria-label={chat.muted ? 'Unmute chat' : 'Mute chat'}
                         className="flex flex-col items-center gap-1 hover:text-white transition group/action pointer-events-auto"
                     >
-                        <div className="bg-white/10 w-9 h-9 rounded-full flex items-center justify-center group-hover/action:bg-white/20">
-                            <span className="text-sm">{chat.muted ? '🔔' : '🔕'}</span>
+                        <div className="bg-white/10 w-11 h-11 rounded-full flex items-center justify-center group-hover/action:bg-white/20">
+                            {chat.muted ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
                         </div>
                     </button>
                     <button
-                        onClick={(e) => { e.stopPropagation(); setDragX(0); onPin?.(); }}
+                        onClick={runAction(onPin)}
                         aria-label={chat.pinned ? 'Unpin chat' : 'Pin chat'}
                         className="flex flex-col items-center gap-1 hover:text-white transition group/action pointer-events-auto"
                     >
-                        <div className="bg-neon-purple/20 w-9 h-9 rounded-full flex items-center justify-center group-hover/action:bg-neon-purple/40 text-neon-purple">
+                        <div className="bg-neon-purple/20 w-11 h-11 rounded-full flex items-center justify-center group-hover/action:bg-neon-purple/40 text-neon-purple">
                             <Pin className="w-4 h-4" />
                         </div>
                     </button>
                     <button
-                        onClick={(e) => { e.stopPropagation(); setDragX(0); onDelete?.(); }}
+                        onClick={runAction(onDelete)}
                         aria-label="Delete chat"
                         className="flex flex-col items-center gap-1 hover:text-white transition group/action pointer-events-auto"
                     >
-                        <div className="bg-red-500/20 w-9 h-9 rounded-full flex items-center justify-center group-hover/action:bg-red-500/40 text-red-500">
-                            <span className="text-sm">🗑️</span>
+                        <div className="bg-red-500/20 w-11 h-11 rounded-full flex items-center justify-center group-hover/action:bg-red-500/40 text-red-400">
+                            <Trash2 className="w-4 h-4" />
                         </div>
                     </button>
                     <button
-                        onClick={(e) => { e.stopPropagation(); onOpenFolderPicker?.(); }}
+                        onClick={runAction(onOpenFolderPicker)}
                         aria-label="Move to folder"
                         className="flex flex-col items-center gap-1 text-gray-300 hover:text-white transition group/action pointer-events-auto"
                     >
-                        <div className="bg-white/10 w-9 h-9 rounded-full flex items-center justify-center group-hover/action:bg-white/20">
-                            <span className="text-sm">📁</span>
+                        <div className="bg-white/10 w-11 h-11 rounded-full flex items-center justify-center group-hover/action:bg-white/20">
+                            <FolderInput className="w-4 h-4" />
                         </div>
                     </button>
                 </div>
@@ -112,24 +129,35 @@ function SwipeableChatRow({ chat, onClick, folderId, onOpenFolderPicker, onMute,
             {/* Draggable Top Layer */}
             <motion.div 
                 className={`flex items-center gap-3 px-4 py-3 relative z-10 hover:bg-white/[0.03] transition-colors border-b border-white/[0.04] bg-[#0A0A12] ${chat.pinned ? 'bg-neon-purple/[0.03]' : ''} ${isMobile ? '' : 'cursor-pointer'}`}
-                drag="x"
-                dragConstraints={{ left: -220, right: 80 }}
+                drag={isMobile ? "x" : false}
+                dragConstraints={{ left: -ACTIONS_WIDTH, right: 80 }}
                 dragElastic={0.1}
-                onDrag={(_, info) => setDragX(info.offset.x)}
-                onDragEnd={(_, info) => {
-                    const offset = info.offset.x;
-                    if (offset > 50) {
-                        // Quick Reply threshold
-                        onClick(); // open chat in quick mode ideally
-                    } else if (offset < -100) {
-                        // Keep open or do something - for now just snapping back handled by animation config
+                onDragStart={() => { draggedRef.current = true; }}
+                onDrag={() => setDragX(x.get())}
+                onDragEnd={() => {
+                    const pos = x.get();
+                    if (pos > 50) {
+                        // Swipe right: open the chat to reply.
+                        settle(false);
+                        onClick();
                     } else {
-                        setDragX(0); // if not moved enough
+                        settle(pos < -ACTIONS_WIDTH / 2);
                     }
+                    // The click that follows a drag isn't a tap on the row.
+                    window.setTimeout(() => { draggedRef.current = false; }, 0);
                 }}
                 whileDrag={{ scale: 1.01, boxShadow: "0 10px 30px rgba(0,0,0,0.5)", zIndex: 20 }}
-                onClick={onClick}
-                style={{ touchAction: 'pan-y' }}
+                onClick={() => {
+                    if (draggedRef.current) return;
+                    if (dragX !== 0) { settle(false); return; }
+                    onClick();
+                }}
+                onContextMenu={(e) => {
+                    if (isMobile) return;
+                    e.preventDefault();
+                    setMenuOpen(true);
+                }}
+                style={{ touchAction: 'pan-y', x }}
             >
                 {/* Avatar Area */}
                 <div 
@@ -202,7 +230,43 @@ function SwipeableChatRow({ chat, onClick, folderId, onOpenFolderPicker, onMute,
                         </AnimatePresence>
                     </div>
                 </div>
+                {!isMobile && (
+                    <div className="relative shrink-0">
+                        <button
+                            type="button"
+                            aria-label={`More actions for ${chat.name}`}
+                            aria-haspopup="menu"
+                            aria-expanded={menuOpen}
+                            onClick={(e) => { e.stopPropagation(); setMenuOpen((v) => !v); }}
+                            className="w-11 h-11 -mr-2 rounded-full flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+                        >
+                            <MoreVertical className="w-5 h-5" />
+                        </button>
+                    </div>
+                )}
             </motion.div>
+            {!isMobile && menuOpen && (
+                <>
+                    <div className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
+                    <div role="menu" className="absolute right-4 top-12 z-40 min-w-[180px] py-1 rounded-xl bg-skrim-surface-2 border border-white/10 shadow-2xl">
+                        {[
+                            { label: chat.muted ? 'Unmute' : 'Mute', icon: chat.muted ? Bell : BellOff, fn: onMute },
+                            { label: chat.pinned ? 'Unpin' : 'Pin', icon: Pin, fn: onPin },
+                            { label: 'Move to folder', icon: FolderInput, fn: onOpenFolderPicker },
+                            { label: 'Delete chat', icon: Trash2, fn: onDelete, danger: true },
+                        ].map((item) => (
+                            <button
+                                key={item.label}
+                                role="menuitem"
+                                onClick={runAction(item.fn)}
+                                className={`w-full min-h-[40px] px-4 flex items-center gap-3 text-sm hover:bg-white/10 ${item.danger ? 'text-red-400' : 'text-white'}`}
+                            >
+                                <item.icon className="w-4 h-4" /> {item.label}
+                            </button>
+                        ))}
+                    </div>
+                </>
+            )}
         </div>
     );
 }
@@ -1494,6 +1558,7 @@ export default function ConnectScreen() {
                        </div>
                      </div>
                   )}
+                  <div className="content-width">
                   {filteredChats.map(chat => (
                      <SwipeableChatRow
                        key={chat.id}
@@ -1506,6 +1571,7 @@ export default function ConnectScreen() {
                        onDelete={() => setDeleteChatTarget(chat)}
                      />
                   ))}
+                  </div>
               </div>
           )}
       </div>
@@ -1530,7 +1596,7 @@ export default function ConnectScreen() {
             <motion.div 
               initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="relative z-10 bg-skrim-surface-2 rounded-t-3xl p-4 pb-8 shadow-2xl border-t border-white/10"
+              className="sheet-panel w-full relative z-10 bg-skrim-surface-2 rounded-t-3xl p-4 pb-8 shadow-2xl border-t border-white/10"
             >
               <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto mb-6" />
               <div className="space-y-3">
