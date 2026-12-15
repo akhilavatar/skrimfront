@@ -671,6 +671,42 @@ export async function reportContent(contentType: ReactionContentType, contentId:
   return data.report;
 }
 
+/** IDN-B11: report a person (from their profile). */
+export async function reportPerson(userId: string, reason: ContentReportReason, details?: string): Promise<ContentReportView> {
+  return postReport({ contentType: "user", contentId: userId, reason, details: details || undefined });
+}
+
+/**
+ * CON-B18: report one chat message. Chat messages are end-to-end encrypted,
+ * so the server never sees them; the reporter chooses to include the text
+ * in `details` (the sheet says so before they send).
+ */
+export async function reportChatMessage(input: { messageId: string; reportedUserId: string; conversationId?: string; reason: ContentReportReason; details?: string }): Promise<ContentReportView> {
+  return postReport({
+    contentType: "chat_message",
+    contentId: input.messageId,
+    reportedUserId: input.reportedUserId,
+    ...(input.conversationId ? { conversationId: input.conversationId } : {}),
+    reason: input.reason,
+    details: input.details || undefined,
+  });
+}
+
+async function postReport(body: Record<string, unknown>): Promise<ContentReportView> {
+  const baseUrl = requireBaseUrl();
+  const res = await fetch(`${baseUrl}/content-reports`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify(body),
+  });
+  const data = await parseJson(res);
+  if (!res.ok || !data?.success) {
+    const friendly = res.status === 429 ? "You've sent a lot of reports. Please try again in a minute." : res.status === 404 ? "This person or message can't be reported." : data?.error;
+    throw new PulseContentApiError(friendly || `Couldn't send the report (HTTP ${res.status}).`, codeForStatus(res.status));
+  }
+  return data.report;
+}
+
 // -----------------------------------------------------------------------------
 // Vibes
 // -----------------------------------------------------------------------------

@@ -1982,6 +1982,9 @@ function VibeCard({
         onClose={() => setShowShareSheet(false)}
         post={{
           id: vibe.id,
+          // The server's id for this Vibe, so "Send in Connect" can share it
+          // (without it every send stopped at "can't be sent yet").
+          serverVibeId: (vibe as any).serverVibeId || (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(vibe.id) ? vibe.id : undefined),
           image: vibe.thumbnail || undefined,
           video: vibe.videoSrc || undefined,
           user: vibe.user,
@@ -2000,12 +2003,9 @@ function VibeCard({
         }}
         currentUser={currentUser}
         isVibe={true}
-        onShareComplete={(type: string, msg: string) => {
+        onShareComplete={() => {
+          // The sheet shows its own result message (sent, or couldn't send).
           handleShareComplete();
-          if (msg) {
-            setToastMessage(msg);
-            setTimeout(() => setToastMessage(''), 2000);
-          }
         }}
       />
     </>

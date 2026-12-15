@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Flag, ChevronRight, Check } from 'lucide-react';
 import { reportOrbitUser } from '../lib/orbitApi';
+import { reportPerson, reportChatMessage, type ContentReportReason } from '../lib/pulseContentApi';
 
 const REPORT_REASONS = [
   { id: 'spam', label: 'Spam or fake account', icon: '🤖' },
@@ -31,6 +32,18 @@ const REASON_TO_SERVER: Record<string, string> = {
   other: 'other',
 };
 
+// The general report route takes four reasons; the exact choice goes in the details.
+const REASON_TO_GENERAL: Record<string, ContentReportReason> = {
+  spam: 'spam',
+  harassment: 'harassment',
+  hate: 'harassment',
+  impersonation: 'other',
+  nudity: 'inappropriate',
+  violence: 'inappropriate',
+  scam: 'spam',
+  other: 'other',
+};
+
 interface Props {
   isOpen: boolean;
   onClose: () => void;
@@ -46,9 +59,16 @@ interface Props {
    */
   reportedUserId: string;
   displayName: string;
+  /**
+   * IDN-B11 / CON-B18: 'orbit' (default) reports an Orbit profile by its
+   * publicId; 'profile' reports a person by their user id; 'message' reports
+   * one chat message they sent.
+   */
+  mode?: 'orbit' | 'profile' | 'message';
+  message?: { id: string; text?: string; conversationId?: string };
 }
 
-export const ReportUserSheet = ({ isOpen, onClose, reportedUserId, displayName }: Props) => {
+export const ReportUserSheet = ({ isOpen, onClose, reportedUserId, displayName, mode = 'orbit', message }: Props) => {
   const [selected, setSelected] = useState<string | null>(null);
   const [phase, setPhase] = useState<'select' | 'confirm' | 'done'>('select');
   const [details, setDetails] = useState('');
@@ -65,7 +85,22 @@ export const ReportUserSheet = ({ isOpen, onClose, reportedUserId, displayName }
     setIsSubmitting(true);
     setSubmitError(null);
     try {
-      await reportOrbitUser(reportedUserId, REASON_TO_SERVER[selected] || selected, details || undefined);
+      const label = REPORT_REASONS.find((r) => r.id === selected)?.label || selected;
+      const fullDetails = [`Reason: ${label}`, details.trim() || null].filter(Boolean).join('\n');
+      if (mode === 'profile') {
+        await reportPerson(reportedUserId, REASON_TO_GENERAL[selected] || 'other', fullDetails);
+      } else if (mode === 'message' && message) {
+        const quoted = message.text ? `\nReported message: "${message.text.slice(0, 1500)}"` : '';
+        await reportChatMessage({
+          messageId: message.id,
+          reportedUserId,
+          conversationId: message.conversationId,
+          reason: REASON_TO_GENERAL[selected] || 'other',
+          details: (fullDetails + quoted).slice(0, 2000),
+        });
+      } else {
+        await reportOrbitUser(reportedUserId, REASON_TO_SERVER[selected] || selected, details || undefined);
+      }
       setPhase('done');
       setTimeout(() => {
         onClose();
@@ -137,7 +172,7 @@ export const ReportUserSheet = ({ isOpen, onClose, reportedUserId, displayName }
                   </div>
                   <div>
                     <p className="text-white font-bold text-lg mb-1">Thank you for reporting</p>
-                    <p className="text-white/50 text-sm">Your report on <span className="text-white font-semibold">{displayName}</span> has been submitted. Our team will review it within 24 hours.</p>
+                    <p className="text-white/50 text-sm">Your report on <span className="text-white font-semibold">{displayName}</span> was sent to SkrimChat.</p>
                   </div>
                   <div className="bg-white/5 rounded-2xl p-4 w-full text-left border border-white/5 mt-2">
                     <p className="text-white/40 text-xs uppercase tracking-wider font-bold mb-2">What happens next</p>
@@ -211,8 +246,13 @@ export const ReportUserSheet = ({ isOpen, onClose, reportedUserId, displayName }
                     {details && <p className="text-white/50 text-sm mt-2 italic">"{details}"</p>}
                   </div>
                   <p className="text-white/50 text-sm text-center">
-                    This report will be reviewed by our safety team. <span className="text-white font-medium">{displayName}</span> won't be notified that you reported them.
+                    <span className="text-white font-medium">{displayName}</span> won't be told that you reported them.
                   </p>
+                  {mode === 'message' && message?.text && (
+                    <p className="text-white/50 text-xs text-center">
+                      Chats are end-to-end encrypted, so SkrimChat can't read them. Sending this report shares this one message with SkrimChat.
+                    </p>
+                  )}
                   {submitError && <p className="text-red-400 text-sm text-center">{submitError}</p>}
                   <button
                     onClick={handleConfirm}

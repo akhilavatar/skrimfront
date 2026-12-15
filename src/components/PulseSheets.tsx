@@ -1,5 +1,6 @@
 import { getFollowing, getFollowers } from '../lib/userProfileApi';
 import { resolveMyUserId } from '../lib/mock/skrimAlgorithm';
+import { flashToast } from '../lib/flashToast';
 import { reshareAsSpark } from '../lib/sparkReshare';
 import { shareLinkFor, displayLink } from '../lib/shareLinks';
 import { COLORS } from '../constants/colors';
@@ -747,7 +748,9 @@ export function PulseSendSheet({
   }, [isOpen]);
 
   const close = (msg?: string) => {
-    if (msg) onShareComplete('send', msg);
+    // Show the result here, so it shows wherever this sheet was opened
+    // (several screens closed it without showing anything).
+    if (msg) { flashToast(msg); onShareComplete('send', msg); }
     setTimeout(onClose, 200);
     setTimeout(() => { 
       setActiveView('share');
@@ -799,7 +802,7 @@ export function PulseSendSheet({
 
     // A World is shared as a normal chat message with its link.
     if (worldId) {
-      const me = currentUser?.id || currentUser?.username || "me";
+      const me = resolveMyUserId();
       const sent: string[] = [];
       const failed: string[] = [];
       await Promise.all(selectedContacts.map(async (userId) => {
@@ -824,7 +827,7 @@ export function PulseSendSheet({
       return;
     }
 
-    const myUserId = currentUser?.id || currentUser?.username || "me";
+    const myUserId = resolveMyUserId();
     const thumbnail = post.image || post.images?.[0] || post.image1 || null;
     // Small denormalized preview fields, matching the server's
     // content-share snapshot shape — same defensive user-field fallback

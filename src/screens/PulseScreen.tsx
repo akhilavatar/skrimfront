@@ -5510,7 +5510,7 @@ export default function PulseScreen() {
         onClose={() => setActiveSendPostId(null)}
         post={findPostById(posts, activeSendPostId)}
         currentUser={currentUser}
-        onShareComplete={(_: any, msg: string) => { toast(msg); }}
+        onShareComplete={() => { /* the sheet shows its own result message */ }}
       />
       <StoryBehindSheet isOpen={!!storyBehindPostId} onClose={() => setStoryBehindPostId(null)}
         post={posts.find(p => p.id === storyBehindPostId)} />

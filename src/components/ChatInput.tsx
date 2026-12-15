@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { flashToast } from '../lib/flashToast';
 import { COLORS } from '../constants/colors';
 import { EmojiPicker } from './EmojiPicker';
 import { AttachmentPicker } from './AttachmentPicker';
@@ -243,13 +244,17 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
           console.warn("Error stopping media recorder:", e);
         }
       } else {
+        // No sound was recorded (no microphone, or it was blocked), so
+        // there's nothing to send. This used to send an empty voice bubble.
         if (!cancel && actualDuration > 0) {
-          onSendVoice(actualDuration, generateWaveform(40));
+          flashToast("Couldn't record your voice. Check microphone access and try again.");
         }
       }
     } else {
+      // No sound was recorded (no microphone, or it was blocked), so
+      // there's nothing to send. This used to send an empty voice bubble.
       if (!cancel && actualDuration > 0) {
-        onSendVoice(actualDuration, generateWaveform(40));
+        flashToast("Couldn't record your voice. Check microphone access and try again.");
       }
     }
     mediaRecorderRef.current = null;

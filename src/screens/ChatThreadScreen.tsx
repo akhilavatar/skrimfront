@@ -1,4 +1,5 @@
 import { COLORS } from '../constants/colors';
+import { ReportUserSheet } from '../components/ReportUserSheet';
 import { TransformWrapper, TransformComponent } from "react-zoom-pan-pinch";
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
@@ -35,7 +36,9 @@ import { useSignalStore } from '../store/signalStore';
 import { getSignalingUrl } from '../lib/getSignalingUrl';
 import { decryptMessage } from '../lib/e2e/session';
 import { ensureDeviceRegistered } from '../lib/e2e/deviceRegistration';
-import { sendEncryptedEnvelopeToPeer, sendEncryptedToGroup } from '../lib/e2e/chatSend';
+import { sendEncryptedEnvelopeToPeer, sendEncryptedToGroup, sendChatMessageHeadless } from '../lib/e2e/chatSend';
+import { flashToast } from '../lib/flashToast';
+import type { ConversationSummary } from '../lib/conversationsApi';
 import { isRealGroupId, listGroupEvents, GROUPS_CHANGED_EVENT, type GroupEvent } from '../lib/groupsApi';
 import { fetchInbox, isInboxSeen, markInboxDone } from '../lib/inboxApi';
 import { takeGroupAction, rememberGroupItems } from '../lib/groupChatActions';
@@ -1438,10 +1441,14 @@ export default function ChatThreadScreen() {
   const [activeChallengeMessage, setActiveChallengeMessage] = useState<Message | null>(null);
 
   const [sendRipple, setSendRipple] = useState<{id: string, color: string} | null>(null);
+  const [reportTarget, setReportTarget] = useState<{ userId: string; name: string; message: { id: string; text?: string; conversationId?: string } } | null>(null);
   const [groupSettings, setGroupSettings] = useState<{ slowModeCooldown: number; disappearingTTL: number }>({ slowModeCooldown: 0, disappearingTTL: 0 });
   const [showGroupSettings, setShowGroupSettings] = useState(false);
   const [showForwardSheet, setShowForwardSheet] = useState(false);
   const [forwardMessage, setForwardMessage] = useState<Message | null>(null);
+  // Real people you chat with 1:1 (the Forward list used to be five made-up names).
+  const [forwardTargets, setForwardTargets] = useState<ConversationSummary[] | null>(null);
+  const [forwardState, setForwardState] = useState<Record<string, 'sending' | 'sent' | 'failed'>>({});
   const [showContactPicker, setShowContactPicker] = useState(false);
   // Real people you chat with (it used to be three made-up contacts).
   const [shareableContacts, setShareableContacts] = useState<{ userId: string; displayName: string; handle: string; avatar: string }[] | null>(null);
@@ -2813,7 +2820,7 @@ export default function ChatThreadScreen() {
     // path location/contact already use — nothing to encrypt-and-upload,
     // the GIF itself already lives on Giphy's public CDN.
     sendAttachmentEnvelope('gif', newMessageId, false, { id: gif.id, url: gif.url, previewUrl: gif.previewUrl });
-    setTimeout(() => setMessages(prev => prev.map(m => m.id === newMessageId ? { ...m, status: 'sent' } : m)), 500);
+    // Status turns to sent (or failed) when the send really finishes.
   };
 
   const handleSendSticker = (sticker: { id: string; emoji: string; label: string; bg: string }) => {
@@ -2831,7 +2838,7 @@ export default function ChatThreadScreen() {
     triggerBondUpdate();
     executeSendRipple();
     sendAttachmentEnvelope('sticker', newMessageId, false, { id: sticker.id, emoji: sticker.emoji, label: sticker.label, bg: sticker.bg });
-    setTimeout(() => setMessages(prev => prev.map(m => m.id === newMessageId ? { ...m, status: 'sent' } : m)), 500);
+    // Status turns to sent (or failed) when the send really finishes.
   };
 
   const handleSendAttachment = (type: string, data: any) => {
@@ -2904,19 +2911,12 @@ export default function ChatThreadScreen() {
         });
       }
 
+      // The file was already uploaded before this point, so there's no
+      // upload left to show (this used to run a made-up progress bar and
+      // then say "sent" whatever happened). The status turns to sent (or
+      // failed) when the send really finishes.
       if (appendedMessage.uploadProgress !== undefined) {
-        let progress = 0;
-        const interval = setInterval(() => {
-          progress += Math.random() * 15 + 5;
-          if (progress >= 100) {
-            clearInterval(interval);
-            setMessages(prev => prev.map(m => m.id === newMessageId ? { ...m, uploadProgress: undefined, status: 'sent' } : m));
-          } else {
-            setMessages(prev => prev.map(m => m.id === newMessageId ? { ...m, uploadProgress: Math.min(progress, 99) } : m));
-          }
-        }, 200);
-      } else {
-        setTimeout(() => setMessages(prev => prev.map(m => m.id === newMessageId ? { ...m, status: 'sent' } : m)), 500);
+        setMessages(prev => prev.map(m => m.id === newMessageId ? { ...m, uploadProgress: undefined } : m));
       }
     }
   };
@@ -2964,8 +2964,10 @@ export default function ChatThreadScreen() {
     // just aren't REQUIRED for 'song' the way they are for the four
     // strictly file-based types, since a Trending Songs share has none.
     const isFileBased = attachmentType === 'photo' || attachmentType === 'video' || attachmentType === 'file' || attachmentType === 'voice';
-    if (isFileBased && (!meta.cdnUrl || !meta.fileKeyB64 || !meta.fileIvB64)) return;
-    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    // Never fail silently: show the message as not sent.
+    const markFailed = () => setMessages(prev => prev.map(m => m.id === messageId && m.sender === 'me' && m.status !== 'read' ? ({ ...m, status: 'failed', uploadProgress: undefined } as Message) : m));
+    if (isFileBased && (!meta.cdnUrl || !meta.fileKeyB64 || !meta.fileIvB64)) { markFailed(); return; }
+    if (!socket || socket.readyState !== WebSocket.OPEN) { markFailed(); return; }
 
     const attachmentPayload = { kind: 'attachment', attachmentType, ...meta };
 
@@ -2982,24 +2984,32 @@ export default function ChatThreadScreen() {
     });
   }
 
+  // Only plain text can be forwarded for now. A view-once or deleted
+  // message is never forwarded.
+  const canForward = (msg: Message | null): boolean =>
+    !!msg && msg.type === 'text' && !!(msg as any).text && !(msg as any).viewOnce && !msg.recalled;
+
   const handleForwardMessage = (msg: Message) => {
+    if (!canForward(msg)) { flashToast("This message can't be forwarded."); return; }
     setForwardMessage(msg);
+    setForwardState({});
+    setForwardTargets(null);
     setShowForwardSheet(true);
     setActionMessage(null);
+    listConversations()
+      .then(list => setForwardTargets(list.filter(c => !c.isGroup && c.participants[0]?.userId && c.conversationId !== chatId)))
+      .catch(() => setForwardTargets([]));
   };
 
-  const executeForward = (msg: Message) => {
-    const forwardedMsg: Message = {
-      ...msg,
-      id: Date.now().toString(),
-      sender: 'me',
-      mood: mood || undefined,
-      status: 'sending',
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    };
-    setMessages(prev => [...prev, forwardedMsg]);
-    executeSendRipple();
-    setTimeout(() => setMessages(prev => prev.map(m => m.id === forwardedMsg.id ? { ...m, status: 'sent' } : m)), 500);
+  // Sends the text, end-to-end encrypted, to the chosen person's chat.
+  const executeForward = async (msg: Message, target: ConversationSummary) => {
+    const peer = target.participants[0];
+    if (!peer?.userId || forwardState[target.conversationId] === 'sending' || forwardState[target.conversationId] === 'sent') return;
+    const name = peer.displayName || peer.username || 'them';
+    setForwardState(prev => ({ ...prev, [target.conversationId]: 'sending' }));
+    const ok = await sendChatMessageHeadless(myUserId, peer.userId, 'live-chat-message', (msg as any).text, { id: `fwd_${Date.now()}_${Math.random().toString(36).slice(2, 8)}` }).catch(() => false);
+    setForwardState(prev => ({ ...prev, [target.conversationId]: ok ? 'sent' : 'failed' }));
+    flashToast(ok ? `Forwarded to ${name}` : `Couldn't forward to ${name}. Try again.`);
   };
 
   const handleSendContact = (contact: { userId: string; displayName: string; handle: string; avatar: string; mutualFriends?: number }) => {
@@ -3023,7 +3033,7 @@ export default function ChatThreadScreen() {
       avatar: contact.avatar,
       mutualFriends: contact.mutualFriends
     });
-    setTimeout(() => setMessages(prev => prev.map(m => m.id === contactMsg.id ? { ...m, status: 'sent' } : m)), 500);
+    // Status turns to sent (or failed) when the send really finishes.
   };
 
   /**
@@ -3804,9 +3814,11 @@ export default function ChatThreadScreen() {
              }}>
                <span>📋</span> {actionMessage.type === 'voice' ? 'Copy transcript' : 'Copy'}
              </button>
+             {canForward(actionMessage) && (
              <button className="w-full flex items-center gap-3 px-4 py-3 text-white/90 hover:bg-white/10 transition-colors border-b border-white/5" onClick={() => { handleForwardMessage(actionMessage); setActionMessage(null); }}>
                <span>↪️</span> Forward
              </button>
+             )}
              <button className="w-full flex items-center gap-3 px-4 py-3 text-white/90 hover:bg-white/10 transition-colors border-b border-white/5" onClick={() => {
                const isAlreadyPinned = pinnedMessages.some(m => m.id === actionMessage.id);
                if (isAlreadyPinned) {
@@ -3853,7 +3865,18 @@ export default function ChatThreadScreen() {
                  </button>
                </>
              ) : (
-                <button className="w-full flex items-center gap-3 px-4 py-3 text-orange-500 hover:bg-white/10 transition-colors" onClick={() => setActionMessage(null)}>
+                <button className="w-full flex items-center gap-3 px-4 py-3 text-orange-500 hover:bg-white/10 transition-colors" onClick={() => {
+                  // CON-B18: this used to only close the menu.
+                  const m = actionMessage!;
+                  const reportedUserId = isRealGroup ? m.senderId : resolvedChat.signalingUserId;
+                  setActionMessage(null);
+                  if (!reportedUserId) { flashToast("This message can't be reported."); return; }
+                  setReportTarget({
+                    userId: String(reportedUserId),
+                    name: isRealGroup ? resolveGroupSenderDisplay(chatId || 'unknown', String(m.senderId)).senderName : (recipientUser.displayName || recipientUser.username || 'this person'),
+                    message: { id: String(m.id), text: m.type === 'text' && !m.viewOnce ? m.text || undefined : undefined, conversationId: isRealGroup ? chatId : undefined },
+                  });
+                }}>
                   <span>⚠️</span> Report
                 </button>
              )}
@@ -3909,16 +3932,35 @@ export default function ChatThreadScreen() {
               <button onClick={() => setShowForwardSheet(false)} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
             </div>
             <div className="flex flex-col gap-3 overflow-y-auto">
-              {['Priya', 'Arjun', 'Meera', 'Dev', 'Nisha'].map(name => (
-                <button key={name} onClick={() => { executeForward(forwardMessage!); setShowForwardSheet(false); }} className="flex items-center gap-3 p-3 rounded-xl hover:bg-white/10 transition-colors text-left">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-blue-500 flex items-center justify-center text-white font-bold shrink-0">{name[0]}</div>
-                  <span className="text-white font-medium">{name}</span>
-                </button>
-              ))}
+              {forwardTargets === null && <p className="text-white/50 text-sm p-3">Loading your chats…</p>}
+              {forwardTargets !== null && forwardTargets.length === 0 && <p className="text-white/50 text-sm p-3">No other chats to forward to yet.</p>}
+              {(forwardTargets || []).map(target => {
+                const peer = target.participants[0];
+                const name = peer.displayName || peer.username || 'SkrimChat user';
+                const state = forwardState[target.conversationId];
+                return (
+                  <button key={target.conversationId} disabled={state === 'sending' || state === 'sent'} onClick={() => { void executeForward(forwardMessage!, target); }} className="flex items-center gap-3 p-3 rounded-xl hover:bg-white/10 transition-colors text-left disabled:opacity-70">
+                    {peer.avatarUrl
+                      ? <img src={peer.avatarUrl} alt="" className="w-10 h-10 rounded-full object-cover shrink-0" />
+                      : <div className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-blue-500 flex items-center justify-center text-white font-bold shrink-0">{name[0]?.toUpperCase()}</div>}
+                    <span className="text-white font-medium flex-1 truncate">{name}</span>
+                    <span className="text-xs font-semibold text-white/60">{state === 'sending' ? 'Sending…' : state === 'sent' ? 'Sent ✓' : state === 'failed' ? 'Retry' : 'Send'}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
       )}
+
+      <ReportUserSheet
+        isOpen={!!reportTarget}
+        onClose={() => setReportTarget(null)}
+        reportedUserId={reportTarget?.userId || ''}
+        displayName={reportTarget?.name || ''}
+        mode="message"
+        message={reportTarget?.message}
+      />
 
       {/* Group Settings Sheet */}
       {SHOW_GROUP_SETTINGS && showGroupSettings && isGroupChat && (
