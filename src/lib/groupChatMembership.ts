@@ -333,3 +333,9 @@ export async function getGroupMemberIdsForSend(chatId: string): Promise<string[]
 export function invalidateGroupRoster(chatId: string): void {
   rosterCache.delete(chatId);
 }
+
+/** CALL-B14 / CALL-B20: a person's name for call screens, from names this phone has seen; "Member" when unknown (never a raw id). */
+export function callMemberName(userId: string): string {
+  const hit = groupNameCache.get(userId);
+  return hit?.displayName || hit?.username || "Member";
+}

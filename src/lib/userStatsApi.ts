@@ -81,8 +81,21 @@ export interface UserStatsSummary {
   totalRatings: number;
 }
 
+// SYS-B11: two screens asking at once (or within a couple of seconds)
+// share one request instead of each calling the server.
+let myStatsInFlight: { at: number; promise: Promise<UserStatsSummary> } | null = null;
+const MY_STATS_SHARE_MS = 3000;
+
 /** GET /user-stats/me — the caller's own real Pulse Score/rank/Blaze Run/badges/profile views/creator rating. */
-export async function getMyStats(): Promise<UserStatsSummary> {
+export function getMyStats(): Promise<UserStatsSummary> {
+  if (myStatsInFlight && Date.now() - myStatsInFlight.at < MY_STATS_SHARE_MS) return myStatsInFlight.promise;
+  const promise = fetchMyStats();
+  myStatsInFlight = { at: Date.now(), promise };
+  promise.catch(() => { if (myStatsInFlight?.promise === promise) myStatsInFlight = null; });
+  return promise;
+}
+
+async function fetchMyStats(): Promise<UserStatsSummary> {
   const baseUrl = requireBaseUrl();
   const res = await fetch(`${baseUrl}/user-stats/me`, {
     headers: { ...authHeaders() },

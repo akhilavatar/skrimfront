@@ -27,6 +27,10 @@ import { MOCK_CHATS } from "../lib/mock/mockChatDirectory";
 import { useAuthStore } from "../store/authStore";
 import { GroupCallGrid } from "./calling/GroupCallGrid";
 import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
+import { sendChatMessageHeadless } from '../lib/e2e/chatSend';
+import { resolveMyUserId } from '../lib/notificationsApi';
+import { flashToast } from '../lib/flashToast';
+import { useRemoteSpeaking } from '../lib/e2e/calling/useRemoteSpeaking';
 
 // Plays the remote peer's live audio track from the real WebRTC call engine.
 // Renders no visible UI.
@@ -307,7 +311,23 @@ const AudioCallScreen = () => {
   }, []);
 
   const [showEncryptTooltip, setShowEncryptTooltip] = useState(false);
-  const [isSpeaking, setIsSpeaking] = useState(false);
+  // CALL-B08: a quick reply declines the call AND sends the text to the caller's chat.
+  const [customReply, setCustomReply] = useState<string | null>(null);
+  const replyAndDecline = (text: string) => {
+    const callerId = store.contact?.signalingUserId || store.contact?.id;
+    const me = resolveMyUserId();
+    store.declineCall();
+    const clean = text.trim();
+    if (!callerId || !me || !clean) return;
+    void sendChatMessageHeadless(me, callerId, 'live-chat-message', clean, { id: `callreply_${Date.now()}` })
+      .then(ok => flashToast(ok ? 'Message sent.' : "Couldn't send your message. Try again from the chat."))
+      .catch(() => flashToast("Couldn't send your message. Try again from the chat."));
+  };
+  // CALL-B09: real "they're talking" from their audio, and their mute state.
+  const peerId = store.contact?.signalingUserId || store.contact?.id || '';
+  const peerMedia = store.remoteMediaState[peerId];
+  const peerMuted = !!peerMedia?.muted;
+  const isSpeaking = useRemoteSpeaking(store.state === 'active' ? store.remoteStream : null, peerMuted);
   const [showAddUserModal, setShowAddUserModal] = useState(false);
   const [loadingParticipants, setLoadingParticipants] = useState(false);
   const [asyncFollowers, setAsyncFollowers] = useState<string[]>([]);
@@ -372,7 +392,8 @@ const AudioCallScreen = () => {
   const handleBookmarkCall = () => {
     if (!store.contact) return;
     void useCallBookmarksStore.getState().addBookmark({
-      contactId: store.contact.id,
+      // CALL-B22: the real user id, so "Saved calls" can open the chat.
+      contactId: store.contact.signalingUserId || store.contact.id,
       contactName: store.contact.name,
       contactAvatar: store.contact.avatar,
       type: store.type,
@@ -419,13 +440,6 @@ const AudioCallScreen = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [addedToast, setAddedToast] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!store.isActive || store.state !== "active") return;
-    const interval = setInterval(() => {
-      setIsSpeaking((prev) => !prev);
-    }, 3000);
-    return () => clearInterval(interval);
-  }, [store.isActive, store.state]);
 
   // NOTE: state transitions (outgoing -> connecting -> active) are now driven
   // by the real WebRTC call engine (see store/callStore.ts), not a demo timer.
@@ -749,12 +763,17 @@ const AudioCallScreen = () => {
                 </div>
                 <div className="mt-6 text-white font-bold text-xl tracking-wide flex items-center gap-2">
                   {store.contact?.name}
-                  {store.contact && store.raisedHandUserIds.has(store.contact.id) && (
+                  {store.contact && (store.raisedHandUserIds.has(store.contact.id) || (!!store.contact.signalingUserId && store.raisedHandUserIds.has(store.contact.signalingUserId))) && (
                     <Hand className="w-4 h-4 text-yellow-400" />
                   )}
                 </div>
 
-                {isSpeaking && !store.isMuted && (
+                {peerMuted && (
+                  <div className="absolute -right-4 -bottom-2 bg-black rounded-full p-2 border border-red-500" title={`${store.contact?.name ?? 'They'} muted their mic`}>
+                    <MicOff className="w-4 h-4 text-red-400" />
+                  </div>
+                )}
+                {isSpeaking && !peerMuted && (
                   <motion.div
                     initial={{ scale: 0, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
@@ -822,20 +841,45 @@ const AudioCallScreen = () => {
               <div className="w-full text-center text-white/50 text-xs font-bold uppercase tracking-widest mb-2 flex items-center justify-center gap-2">
                 <MessageSquare className="w-4 h-4" /> Reply with message
               </div>
-              {[
-                "📵 Can't talk now",
-                "⏰ Call me later",
-                "🎮 In a game, brb",
-                "✍️ Custom message",
-              ].map((msg, i) => (
-                <button
-                  key={i}
-                  onClick={store.declineCall}
-                  className="bg-white/10 hover:bg-white/20 text-white/90 text-sm py-2 px-4 rounded-full transition-colors whitespace-nowrap"
+              {customReply === null ? (
+                <>
+                  {[
+                    { label: "📵 Can't talk now", text: "Can't talk now." },
+                    { label: "⏰ Call me later", text: "Call me later." },
+                    { label: "🎮 In a game, brb", text: "In a game, brb." },
+                  ].map((r) => (
+                    <button
+                      key={r.label}
+                      onClick={() => replyAndDecline(r.text)}
+                      className="bg-white/10 hover:bg-white/20 text-white/90 text-sm py-2 px-4 rounded-full transition-colors whitespace-nowrap"
+                    >
+                      {r.label}
+                    </button>
+                  ))}
+                  <button
+                    onClick={() => setCustomReply("")}
+                    className="bg-white/10 hover:bg-white/20 text-white/90 text-sm py-2 px-4 rounded-full transition-colors whitespace-nowrap"
+                  >
+                    ✍️ Custom message
+                  </button>
+                </>
+              ) : (
+                <form
+                  className="w-full flex gap-2"
+                  onSubmit={(e) => { e.preventDefault(); if (customReply.trim()) replyAndDecline(customReply); }}
                 >
-                  {msg}
-                </button>
-              ))}
+                  <input
+                    autoFocus
+                    value={customReply}
+                    maxLength={500}
+                    onChange={(e) => setCustomReply(e.target.value)}
+                    placeholder="Type a message"
+                    className="flex-1 bg-white/10 text-white text-sm rounded-full px-4 py-2 outline-none"
+                  />
+                  <button type="submit" disabled={!customReply.trim()} className="bg-white/20 disabled:opacity-40 text-white text-sm px-4 py-2 rounded-full">Send</button>
+                  <button type="button" onClick={() => setCustomReply(null)} className="text-white/60 text-sm px-2">Cancel</button>
+                </form>
+              )}
             </div>
           </div>
         )}

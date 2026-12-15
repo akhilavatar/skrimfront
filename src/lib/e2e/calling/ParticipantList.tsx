@@ -22,7 +22,7 @@
 
 import { useCallStore } from "../../../store/callStore";
 
-export function ParticipantList() {
+export function ParticipantList({ nameOf = (id: string) => id }: { nameOf?: (userId: string) => string } = {}) {
   const participants = useCallStore((state) => state.participants);
   const activeSpeakerUserId = useCallStore((state) => state.activeSpeakerUserId);
   const isLocalHost = useCallStore((state) => state.isLocalHost);
@@ -64,7 +64,7 @@ export function ParticipantList() {
                 className={`h-2 w-2 shrink-0 rounded-full ${participant.connected ? "bg-emerald-400" : "bg-neutral-600"}`}
                 title={participant.connected ? "Connected" : "Connecting…"}
               />
-              <span className="truncate text-sm text-neutral-100">{participant.userId}</span>
+              <span className="truncate text-sm text-neutral-100">{nameOf(participant.userId)}</span>
               {participant.muted && <span title="Muted">🔇</span>}
             </div>
 

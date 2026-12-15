@@ -58,7 +58,7 @@
 // avoid stacking two scrollable panels in the same limited space.
 import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Camera, CameraOff, Hand, ListChecks, Mic, MicOff, PhoneOff, ScreenShare, Smile, Vote, Minimize2 } from "lucide-react";
+import { Camera, CameraOff, Hand, ListChecks, Mic, MicOff, PhoneOff, ScreenShare, Smile, Vote, Minimize2, Users } from "lucide-react";
 import { useCallStore } from "../../store/callStore";
 import { callEngine } from "../../lib/e2e/calling/callEngine";
 import { GroupCallGrid } from "./GroupCallGrid";
@@ -66,6 +66,8 @@ import { StreamSignaling, useStreamStore } from "../../lib/streaming/streamSigna
 import { createCallEngineStreamTransport } from "../../lib/streaming/streamTransport";
 import { StreamPoll } from "../../lib/streaming/StreamPoll";
 import { StreamTasks } from "../../lib/streaming/StreamTasks";
+import { ParticipantList } from "../../lib/e2e/calling/ParticipantList";
+import { callMemberName } from "../../lib/groupChatMembership";
 
 const REACTION_EMOJIS = ["❤️", "🔥", "😂", "😮", "👏"];
 
@@ -78,8 +80,10 @@ export interface GroupCollabCallPanelProps {
 
 export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: GroupCollabCallPanelProps) {
   const store = useCallStore();
-  const [isMuted, setIsMuted] = useState(false);
+  // CALL-B13: mic state lives in the store, so a host mute shows here too.
+  const isMuted = store.isMuted;
   const [isCameraOff, setIsCameraOff] = useState(false);
+  const [showPeople, setShowPeople] = useState(false);
   const [signaling, setSignaling] = useState<StreamSignaling | null>(null);
   const [showReactionPicker, setShowReactionPicker] = useState(false);
   const [showPolls, setShowPolls] = useState(false);
@@ -107,7 +111,7 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
   };
 
   return (
-    <div className="shrink-0 border-b border-white/10 bg-skrim-surface-6 flex flex-col">
+    <div className="relative z-30 shrink-0 border-b border-white/10 bg-skrim-surface-6 flex flex-col">
       <div className="relative h-[240px] lg:h-[320px] bg-black">
         <GroupCallGrid
           mode={store.type}
@@ -147,7 +151,8 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
               onClick={() => {
                 const next = !isMuted;
                 callEngine.groupMuteMic(next);
-                setIsMuted(next);
+                useCallStore.setState({ isMuted: next });
+                callEngine.announceMediaState(next, isCameraOff);
               }}
               title={isMuted ? "Unmute" : "Mute"}
               className={`w-9 h-9 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${isMuted ? "bg-white text-black" : "bg-black/50 text-white hover:bg-black/70"}`}
@@ -162,6 +167,7 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
                   const next = !isCameraOff;
                   callEngine.groupToggleCamera(!next);
                   setIsCameraOff(next);
+                  callEngine.announceMediaState(isMuted, next);
                 }}
                 title={isCameraOff ? "Turn camera on" : "Turn camera off"}
                 className={`w-9 h-9 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${isCameraOff ? "bg-white text-black" : "bg-black/50 text-white hover:bg-black/70"}`}
@@ -222,6 +228,7 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
               onClick={() => {
                 setShowPolls((v) => !v);
                 setShowTasks(false);
+                setShowPeople(false);
               }}
               title="Polls"
               className={`w-9 h-9 rounded-full backdrop-blur-md flex items-center justify-center transition-colors relative ${showPolls ? "bg-neon-purple text-white" : "bg-black/50 text-white hover:bg-black/70"}`}
@@ -237,6 +244,7 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
               onClick={() => {
                 setShowTasks((v) => !v);
                 setShowPolls(false);
+                setShowPeople(false);
               }}
               title="Tasks"
               className={`w-9 h-9 rounded-full backdrop-blur-md flex items-center justify-center transition-colors relative ${showTasks ? "bg-neon-purple text-white" : "bg-black/50 text-white hover:bg-black/70"}`}
@@ -245,6 +253,18 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
               {tasks.some((t) => !t.completed) && !showTasks && (
                 <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-skrim-success border border-black" />
               )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowPeople((v) => !v);
+                setShowPolls(false);
+                setShowTasks(false);
+              }}
+              title="People in the call"
+              className={`w-9 h-9 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${showPeople ? "bg-neon-purple text-white" : "bg-black/50 text-white hover:bg-black/70"}`}
+            >
+              <Users className="w-4 h-4" />
             </button>
           </div>
 
@@ -260,14 +280,20 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
       </div>
 
       {showPolls && signaling && (
-        <div className="max-h-[240px] overflow-y-auto border-t border-white/5 p-2">
+        <div className="relative z-30 max-h-[240px] overflow-y-auto border-t border-white/5 p-2 bg-skrim-surface-6">
           <StreamPoll signaling={signaling} localUserId={myUserId} />
         </div>
       )}
 
       {showTasks && signaling && (
-        <div className="max-h-[240px] overflow-y-auto border-t border-white/5">
-          <StreamTasks signaling={signaling} localUserId={myUserId} participantUserIds={participantUserIds} />
+        <div className="relative z-30 max-h-[240px] overflow-y-auto border-t border-white/5 bg-skrim-surface-6">
+          <StreamTasks signaling={signaling} localUserId={myUserId} participantUserIds={participantUserIds} nameOf={callMemberName} />
+        </div>
+      )}
+
+      {showPeople && (
+        <div className="relative z-30 max-h-[240px] overflow-y-auto border-t border-white/5 bg-skrim-surface-6">
+          <ParticipantList nameOf={(id) => (id === myUserId ? "You" : callMemberName(id))} />
         </div>
       )}
     </div>

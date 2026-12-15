@@ -11,6 +11,7 @@
  */
 import { getSignalingHttpUrl } from './getSignalingUrl';
 import { useAuthStore } from '../store/authStore';
+import { getMyDeviceId } from './e2e/deviceDirectory';
 
 export interface InboxEntry { inboxId: string; frame: any }
 
@@ -72,7 +73,9 @@ async function flushAcks(): Promise<void> {
   if (!ids.length) return;
   ids.forEach(id => pending.delete(id));
   try {
-    const res = await fetch(`${getSignalingHttpUrl()}/inbox/ack`, { method: 'POST', headers: headers(), body: JSON.stringify({ ids }) });
+    // SYS-B04: the server only deletes copies meant for THIS device.
+    const deviceId = await getMyDeviceId();
+    const res = await fetch(`${getSignalingHttpUrl()}/inbox/ack`, { method: 'POST', headers: headers(), body: JSON.stringify({ ids, deviceId }) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
   } catch (err) {
     console.warn('[Inbox] ack failed, will retry:', err);

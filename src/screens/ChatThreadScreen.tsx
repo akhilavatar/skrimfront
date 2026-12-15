@@ -285,20 +285,27 @@ export default function ChatThreadScreen() {
   // the "prefetch, re-render once resolved" convention this file's own
   // group-roster prefetch (fetchGroupMembers, below) already established.
   const [, forceConversationRerender] = useState(0);
+  // SYS-B11: when the chat can't be found (or the lookup fails), show that
+  // with a Retry instead of a "connecting" spinner that never ends.
+  const [conversationLookup, setConversationLookup] = useState<'ok' | 'missing' | 'failed'>('ok');
+  const [conversationRetryTick, setConversationRetryTick] = useState(0);
   useEffect(() => {
+    setConversationLookup('ok');
     if (!chatId || !isRealConversationId(chatId) || getCachedConversation(chatId)) return;
     let cancelled = false;
     listConversations()
       .then(list => {
         if (cancelled) return;
         primeConversationCache(list);
+        if (!getCachedConversation(chatId)) setConversationLookup('missing');
         forceConversationRerender(t => t + 1);
       })
       .catch(err => {
         console.warn(`[Conversations] Failed to resolve real conversation ${chatId}:`, err);
+        if (!cancelled) setConversationLookup('failed');
       });
     return () => { cancelled = true; };
-  }, [chatId]);
+  }, [chatId, conversationRetryTick]);
 
   // Marks this real conversation as read on open (and again if the user
   // navigates between two real conversations without unmounting, e.g. via
@@ -3401,7 +3408,7 @@ export default function ChatThreadScreen() {
       }
       console.error('[GroupCall] Failed to fetch real member roster for invites — starting with no invitees:', err);
     }
-    await startGroupCall(groupChatId, [], type, false, inviteeIds);
+    await startGroupCall(groupChatId, [], type, true, inviteeIds);
   };
 
   // Answering a group call ring opens this chat; join its call here, inside
@@ -3466,7 +3473,8 @@ export default function ChatThreadScreen() {
       <ChatHeader 
         name={recipientUser.displayName}
         avatar={recipientUser.avatar}
-        isOnline={!isGroupChat && peerOnline === true && !isBrowserOffline}
+        // SYS-B10: no "Online now" while our own live connection is down.
+        isOnline={!isGroupChat && peerOnline === true && !isBrowserOffline && !wsLoading && !wsError}
         isTyping={isOtherTyping}
         currentMood={otherMood}
         onThemeSelectClick={() => setShowThemeSelector(true)}
@@ -3610,7 +3618,21 @@ export default function ChatThreadScreen() {
         </AnimatePresence>
       )}
 
-      {wsLoading && (
+      {conversationLookup !== 'ok' && (
+        <div className="absolute top-[60px] inset-x-0 z-40 px-4 pt-2" role="alert" data-testid="chat-not-found">
+          <div className="bg-skrim-surface-2 border border-white/10 rounded-xl p-3 flex items-center justify-between gap-3">
+            <span className="text-white/80 text-xs font-medium">
+              {conversationLookup === 'missing' ? "This chat isn't available. It may not have started yet." : "Couldn't load this chat."}
+            </span>
+            <div className="flex gap-2 shrink-0">
+              <button onClick={() => setConversationRetryTick(t => t + 1)} className="text-xs font-bold text-neon-purple">Retry</button>
+              <button onClick={() => navigate('/connect')} className="text-xs font-bold text-white/60">Chats</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {wsLoading && conversationLookup === 'ok' && (
         <div className="absolute top-[60px] inset-x-0 z-40 px-4 pt-2">
            <div className="bg-white/5 backdrop-blur-md border border-white/10 rounded-xl p-3 flex justify-center items-center gap-2 shadow-lg">
               <div className="w-3.5 h-3.5 rounded-full border-2 border-t-transparent border-neon-purple animate-spin" />

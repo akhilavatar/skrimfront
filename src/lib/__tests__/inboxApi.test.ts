@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../getSignalingUrl', () => ({ getSignalingHttpUrl: () => 'https://api.test' }));
 vi.mock('../../store/authStore', () => ({ useAuthStore: { getState: () => ({ accessToken: 'tok' }) } }));
+vi.mock('../e2e/deviceDirectory', () => ({ getMyDeviceId: async () => 'dev-1' }));
 
 class MemStorage { m = new Map<string, string>(); getItem(k: string) { return this.m.get(k) ?? null; } setItem(k: string, v: string) { this.m.set(k, v); } removeItem(k: string) { this.m.delete(k); } }
 
@@ -28,7 +29,9 @@ describe('inboxApi', () => {
     let fail = true;
     vi.stubGlobal('fetch', async (_url: string, init: any) => {
       if (fail) { fail = false; return new Response('{}', { status: 503 }); }
-      acked.push(JSON.parse(init.body).ids);
+      const body = JSON.parse(init.body);
+      expect(body.deviceId).toBe('dev-1'); // SYS-B04: acks name this device
+      acked.push(body.ids);
       return new Response('{"deleted":2}', { status: 200 });
     });
     const api = await import('../inboxApi');

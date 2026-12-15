@@ -75,6 +75,8 @@ export interface CallState {
   // currently active. See callEngine.ts for the dispatch logic.
   // ---------------------------------------------------------------------
   raisedHandUserIds: Set<string>;
+  /** CALL-B09: the other people's mic / camera state, by user id, as they announced it. */
+  remoteMediaState: Record<string, { muted: boolean; cameraOff: boolean }>;
   myHandRaised: boolean;
   /** Ephemeral reaction bursts received during this call — pruned by age, same shape/lifetime convention as streaming's reactionBursts (src/lib/streaming/streamStore.ts). */
   reactionEvents: { id: string; userId: string; emoji: string; receivedAt: number }[];
@@ -235,6 +237,8 @@ export const useCallStore = create<CallState>((set, get) => ({
   roomLocked: false,
 
   raisedHandUserIds: new Set(),
+
+  remoteMediaState: {},
   myHandRaised: false,
   reactionEvents: [],
   isScreenSharing: false,
@@ -268,6 +272,7 @@ export const useCallStore = create<CallState>((set, get) => ({
       networkQuality: "good",
       onCallEnded,
       raisedHandUserIds: new Set(),
+      remoteMediaState: {},
       myHandRaised: false,
       reactionEvents: [],
       isScreenSharing: false,
@@ -328,6 +333,7 @@ export const useCallStore = create<CallState>((set, get) => ({
       localStream: null,
       remoteStream: null,
       raisedHandUserIds: new Set(),
+      remoteMediaState: {},
       myHandRaised: false,
       reactionEvents: [],
       isScreenSharing: false,
@@ -349,6 +355,7 @@ export const useCallStore = create<CallState>((set, get) => ({
       localStream: null,
       remoteStream: null,
       raisedHandUserIds: new Set(),
+      remoteMediaState: {},
       myHandRaised: false,
       reactionEvents: [],
       isScreenSharing: false,
@@ -419,6 +426,7 @@ export const useCallStore = create<CallState>((set, get) => ({
       isCameraOff: false,
       isMinimized: false,
       raisedHandUserIds: new Set(),
+      remoteMediaState: {},
       myHandRaised: false,
       reactionEvents: [],
       isScreenSharing: false,
@@ -426,8 +434,20 @@ export const useCallStore = create<CallState>((set, get) => ({
       remoteScreenShareUserId: null,
     });
 
+    // CALL-B23: joining with invitees rings them, so make sure the mic (and
+    // camera) really work first. If they don't, nobody gets rung.
+    if (inviteeIds.length > 0) {
+      try {
+        const probe = await navigator.mediaDevices.getUserMedia({ audio: true, video: type === "video" });
+        probe.getTracks().forEach((t) => t.stop());
+      } catch (err) {
+        set({ callError: describeCallError(err) });
+        get().endGroupCall();
+        return;
+      }
+    }
     try {
-      await callEngine.joinGroupCall(roomId, existingParticipantIds, type, inviteeIds);
+      await callEngine.joinGroupCall(roomId, existingParticipantIds, type, inviteeIds, isLocalHost);
       set({ state: "active", startTime: Date.now() });
     } catch (err) {
       set({ callError: describeCallError(err) });
@@ -452,6 +472,7 @@ export const useCallStore = create<CallState>((set, get) => ({
       isLocalHost: false,
       roomLocked: false,
       raisedHandUserIds: new Set(),
+      remoteMediaState: {},
       myHandRaised: false,
       reactionEvents: [],
       isScreenSharing: false,
@@ -564,6 +585,7 @@ function wireCallEngineOnce() {
       localStream: null,
       remoteStream: null,
       raisedHandUserIds: new Set(),
+      remoteMediaState: {},
       myHandRaised: false,
       reactionEvents: [],
       isScreenSharing: false,
@@ -654,6 +676,23 @@ function wireCallEngineOnce() {
     },
   );
 
+  callEngine.on("remoteMediaState", ({ userId, muted, cameraOff }: { userId: string; muted: boolean; cameraOff: boolean }) => {
+    const s = useCallStore.getState();
+    const participants = s.participants[userId]
+      ? { ...s.participants, [userId]: { ...s.participants[userId], muted } }
+      : s.participants;
+    useCallStore.setState({ remoteMediaState: { ...s.remoteMediaState, [userId]: { muted, cameraOff } }, participants });
+  });
+
+  callEngine.on("hostStatus", ({ roomId, canModerate }: { roomId: string; canModerate: boolean }) => {
+    if (useCallStore.getState().groupRoomId === roomId) useCallStore.setState({ isLocalHost: canModerate });
+  });
+
+  callEngine.on("selfMutedByHost", () => {
+    if (!useCallStore.getState().isMuted) flashToast("The host muted you.");
+    useCallStore.setState({ isMuted: true });
+  });
+
   callEngine.on("participantRemoved", ({ targetId }: { targetId: string; removedBy: string }) => {
     const s = useCallStore.getState();
     if (!s.isGroupCall) return;
@@ -730,6 +769,7 @@ function wireCallEngineOnce() {
       isLocalHost: false,
       roomLocked: false,
       raisedHandUserIds: new Set(),
+      remoteMediaState: {},
       myHandRaised: false,
       reactionEvents: [],
       isScreenSharing: false,
