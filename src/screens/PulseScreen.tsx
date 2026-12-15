@@ -94,6 +94,7 @@ import { LongformBody } from '../components/LongformBody';
 import { LONGFORM_MIN_BODY_LENGTH, LONGFORM_TITLE_MAX_LENGTH, getLongformExcerpt, estimateReadTimeMinutes } from '../lib/longformFormat';
 import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
 import { StealthAvatar } from '../components/StealthAvatar';
+import { useHideBottomTabs } from '../store/bottomTabsStore';
 import { DateTimePicker } from '../components/ui/SkrimDatePicker';
 import { PostMoreButton, PostMoreContext, PostOptionsSheet } from '../components/PostOptionsSheet';
 import { deletePulsePostEverywhere, editPulsePostEverywhere, pulsePostIds, serverIdOf } from '../lib/pulsePostActions';
@@ -240,6 +241,16 @@ export function safeHandleString(handle: any, userObj?: any): string {
     }
   }
   return '@user';
+}
+
+/** True when this post was written by the signed-in person (PUL-B32). */
+export function isMyPulsePost(post: any, currentUser: { id?: string; username?: string } | null | undefined): boolean {
+  if (!post) return false;
+  if (post.isOwn === true) return true;
+  const myId = resolveMyUserId();
+  if (post.authorUserId && (post.authorUserId === myId || post.authorUserId === currentUser?.id)) return true;
+  const handle = String(post.handle || '').replace(/^@/, '');
+  return !!currentUser?.username && handle === currentUser.username;
 }
 
 export function safeAvatarString(avatar: any, userObj?: any): string {
@@ -4276,11 +4287,13 @@ export default function PulseScreen() {
     setSearchParams(searchParams, { replace: true });
   }, [searchParams]);
 
+  // PUL-B32: the "is this my post" check compared against currentUser.handle,
+  // which doesn't exist, so Comment settings never opened for the author.
   // Safe comment controls validator & settings loader
   useEffect(() => {
     if (commentControlsPostId) {
       const ccPost = posts.find(p => p.id === commentControlsPostId);
-      const isMyPost = ccPost && (ccPost.handle === `@${currentUser?.handle}` || ccPost.handle === currentUser?.handle);
+      const isMyPost = isMyPulsePost(ccPost, currentUser);
       if (!ccPost || !isMyPost) {
         setCommentControlsPostId(null);
         setCommentControlsSettings(null);
@@ -4481,6 +4494,26 @@ export default function PulseScreen() {
   // ("Too many requests"). The old synthetic feed always returned 10 posts,
   // which hid the problem.
   const hasMoreRef = useRef(true);
+  // PUL-B01: a failed "load more" used to leave the scroll trigger on
+  // screen, which asked for the next page, and the next, forever. Now a
+  // failure stops paging until the person taps Try again.
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
+
+  // PUL-B24: one place that knows how to fetch a page for each tab, so
+  // pull-to-refresh and the "new pulses" button show the Following feed on
+  // the Following tab (they used to always load For You).
+  const fetchTabPage = useCallback(async (tab: 'foryou' | 'following' | 'trending', mood: string, offset: number): Promise<{ posts: any[]; followsNobody: boolean }> => {
+    const myUserId = resolveMyUserId();
+    if (tab !== 'following') {
+      return { posts: await assembleFeed(mood, offset, 10, [], tab), followsNobody: false };
+    }
+    // Errors are thrown, not hidden as an empty feed, so the screen can say so.
+    const followingProfiles = await getFollowing(myUserId, { limit: 200 });
+    const followingIds = followingProfiles.map(p => p.userId);
+    if (followingIds.length === 0) return { posts: [], followsNobody: true };
+    const views = await listPosts({ authorIds: followingIds, limit: 10, offset, mood });
+    return { posts: views.map(v => pulsePostViewToLegacyShape(v, myUserId)), followsNobody: false };
+  }, []);
 
   const loadPage = useCallback((page: number, append: boolean, mood: string, tab: 'foryou' | 'following' | 'trending') => {
     if (isLoadingMore && append) return;
@@ -4492,36 +4525,13 @@ export default function PulseScreen() {
 
     setTimeout(async () => {
       try {
-        let newPosts: any[];
-        if (tab === 'following') {
-          // Real "Following" tab — no synthetic/mock interleave at all,
-          // unlike 'foryou'. Followed-nobody is a distinct, honest empty
-          // state (setFollowsNobody), not just "zero results this page".
-          const myUserId = resolveMyUserId();
-          let followingIds: string[] = [];
-          try {
-            const followingProfiles = await getFollowing(myUserId, { limit: 200 });
-            followingIds = followingProfiles.map(p => p.userId);
-          } catch (e) {
-            console.warn("Failed to fetch following list for Following tab:", e);
-          }
-          if (!append) setFollowsNobody(followingIds.length === 0);
-          if (followingIds.length === 0) {
-            newPosts = [];
-          } else {
-            try {
-              const views = await listPosts({ authorIds: followingIds, limit: 10, offset: page * 10, mood });
-              newPosts = views.map(v => pulsePostViewToLegacyShape(v, myUserId));
-            } catch (e) {
-              console.warn("Failed to fetch real posts for Following tab:", e);
-              newPosts = [];
-            }
-          }
-        } else {
-          if (!append) setFollowsNobody(false);
-          newPosts = await assembleFeed(mood, page * 10, 10, [], tab);
-        }
+        // Followed-nobody is a distinct, honest empty state (setFollowsNobody),
+        // not just "zero results this page".
+        const pageResult = await fetchTabPage(tab, mood, page * 10);
+        const newPosts = pageResult.posts;
+        if (!append) setFollowsNobody(pageResult.followsNobody);
         hasMoreRef.current = newPosts.length >= 10;
+        setLoadMoreFailed(false);
         let savedList: string[] = [];
         let likedList: string[] = [];
         let likeCounts: Record<string,number> = {};
@@ -4615,12 +4625,19 @@ export default function PulseScreen() {
         }
       } catch (err: any) {
         console.error("Error loading pulse page:", err);
-        setError(err.message || "Failed to load pulses");
+        // Stop paging until the person asks again (PUL-B01).
+        hasMoreRef.current = false;
+        if (append) {
+          pageRef.current = Math.max(0, page - 1);
+          setLoadMoreFailed(true);
+        } else {
+          setError("Couldn't load Pulse. Check your connection and try again.");
+        }
         setLoading(false);
         setIsLoadingMore(false);
       }
     }, append ? 100 : 150);
-  }, [isLoadingMore]);
+  }, [isLoadingMore, fetchTabPage]);
 
   // Initial load
   useEffect(() => {
@@ -4656,12 +4673,65 @@ export default function PulseScreen() {
     return () => observer.disconnect();
   }, [loading, isLoadingMore, selectedMood, activeTab, loadPage]);
 
+  // PUL-B24: the "new pulses" button never showed, because nothing ever
+  // counted new posts. Every 45 seconds, while the screen is visible, look at
+  // the first page of this tab and count real posts newer than the newest one
+  // on screen. Tapping the button loads them (handleNewPostsTap).
+  // PUL-B33: the phone's tab bar and the + button covered these sheets' comment box and Send button.
+  const pulseSheetOpen = !!activeCommentsPostId || !!activeResharePostId || !!activeSendPostId;
+  useHideBottomTabs(pulseSheetOpen);
+
+  const postsForNewCheckRef = useRef<any[]>([]);
+  postsForNewCheckRef.current = posts;
+  useEffect(() => {
+    if (activeTab === 'trending') return;
+    let stopped = false;
+    const check = async () => {
+      if (stopped || document.visibilityState !== 'visible' || loading || refreshing || error) return;
+      const shown = postsForNewCheckRef.current;
+      if (shown.length === 0) return;
+      try {
+        const { posts: latest } = await fetchTabPage(activeTab, selectedMood, 0);
+        if (stopped) return;
+        const shownIds = new Set<string>();
+        let newest = 0;
+        for (const p of shown) {
+          if (p?.id) shownIds.add(p.id);
+          if (p?.serverPostId) shownIds.add(p.serverPostId);
+          if ((p?.createdAt || 0) > newest) newest = p.createdAt || 0;
+        }
+        const me = resolveMyUserId();
+        const count = latest.filter((p: any) =>
+          !shownIds.has(p.id) && !(p.serverPostId && shownIds.has(p.serverPostId)) &&
+          (p.createdAt || 0) > newest && p.authorUserId !== me,
+        ).length;
+        setNewPostsCount(count);
+      } catch {
+        // offline: try again next time
+      }
+    };
+    const timer = setInterval(() => void check(), 45_000);
+    return () => { stopped = true; clearInterval(timer); };
+  }, [activeTab, selectedMood, loading, refreshing, error, fetchTabPage]);
+
   // (Removed: a 25s timer that added fake likes to real posts and queued
   //  generated posts from fake users as "new pulses". Production shows only
   //  real activity.)
 
-  const doRefreshFetch = async () => {
-    const fresh = await assembleFeed(selectedMood, 0, 10, [], activeTab);
+  const doRefreshFetch = async (): Promise<boolean> => {
+    let fresh: any[];
+    try {
+      const result = await fetchTabPage(activeTab, selectedMood, 0);
+      fresh = result.posts;
+      setFollowsNobody(result.followsNobody);
+    } catch (err) {
+      console.error("Pulse refresh failed:", err);
+      toast("⚠️ Couldn't refresh. Check your connection and try again.");
+      return false;
+    }
+    setError(null);
+    setLoadMoreFailed(false);
+    hasMoreRef.current = fresh.length >= 10;
     let saved: string[] = [];
     let liked: string[] = [];
     let counts: Record<string,number> = {};
@@ -4690,7 +4760,7 @@ export default function PulseScreen() {
     if (serverRepostsFresh) {
       const savedForReposts = await loadServerSavedIds();
       for (const r of serverRepostsFresh) r.originalPost.isSaved = savedForReposts.has(r.originalPost.serverPostId);
-      reposts = serverRepostsFresh;
+      reposts = activeTab === 'following' ? serverRepostsFresh.filter(r => r.repostedBy.userId !== resolveMyUserId()) : serverRepostsFresh;
     }
     else { try { reposts = JSON.parse(localStorage.getItem('skrimchat_reposts') || '[]'); } catch (e) {} }
 
@@ -4724,11 +4794,16 @@ export default function PulseScreen() {
     const pending = pendingNewPulsesRef.current;
     pendingNewPulsesRef.current = []; // Clear them since we are displaying them now!
 
-    const combined = activeTab === 'trending' ? freshSynced : [...pending, ...filteredCustomPosts, ...filteredReposts, ...freshSynced];
+    // The Following tab shows only people you follow, not your own posts
+    // saved on this phone (PUL-B24).
+    const combined = activeTab === 'trending' ? freshSynced
+      : activeTab === 'following' ? [...filteredReposts, ...freshSynced]
+      : [...pending, ...filteredCustomPosts, ...filteredReposts, ...freshSynced];
     if (activeTab !== 'trending') combined.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
     setPosts(combined);
     setNewPostsCount(0);
+    return true;
   };
 
   // Pull-to-refresh: keep the spinner + slight delay for tactile feedback
@@ -4736,8 +4811,7 @@ export default function PulseScreen() {
     setRefreshing(true);
     pageRef.current = 0; hasMoreRef.current = true;
     setTimeout(() => {
-      doRefreshFetch();
-      setRefreshing(false);
+      void doRefreshFetch().finally(() => setRefreshing(false));
     }, 1200);
   };
 
@@ -5481,6 +5555,22 @@ export default function PulseScreen() {
             {[0, 1, 2].map(i => <PostSkeleton key={`sk${i}`} />)}
           </div>
         )}
+        {loadMoreFailed && !isLoadingMore && (
+          <div className="px-4 py-6 flex flex-col items-center gap-2 text-center">
+            <p className="text-white/60 text-xs">Couldn't load more posts.</p>
+            <button
+              onClick={() => {
+                setLoadMoreFailed(false);
+                hasMoreRef.current = true;
+                pageRef.current += 1;
+                loadPage(pageRef.current, true, selectedMood, activeTab);
+              }}
+              className="px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-bold transition-all"
+            >
+              Try again
+            </button>
+          </div>
+        )}
         <div ref={sentinelRef} className="h-4" />
       </div>
 
@@ -5522,7 +5612,7 @@ export default function PulseScreen() {
       <AnimatePresence>
         {commentControlsPostId && (() => {
           const ccPost = posts.find(p => p.id === commentControlsPostId);
-          const isMyPost = ccPost && (ccPost.handle === `@${currentUser?.handle}` || ccPost.handle === currentUser?.handle);
+          const isMyPost = isMyPulsePost(ccPost, currentUser);
           if (!ccPost || !isMyPost) return null;
           const settings = commentControlsSettings;
           if (!settings) return null;
@@ -5590,13 +5680,14 @@ export default function PulseScreen() {
       )}
 
       {/* ── CREATE POST FAB ─────────────────────────── */}
-      <motion.button
+      {/* PUL-B33: hidden while a comments, reshare or send sheet is open, so it doesn't cover the sheet. */}
+      {!pulseSheetOpen && <motion.button
         whileTap={{ scale: 0.9 }}
         onClick={() => { setActiveDraftId(null); setIsPulseCreateOpen(true); }}
         className="fixed bottom-24 right-5 z-50 w-14 h-14 rounded-full bg-neon-purple shadow-[0_0_20px_rgba(176,38,255,0.6)] flex items-center justify-center"
       >
         <Plus className="w-7 h-7 text-white" strokeWidth={2.5} />
-      </motion.button>
+      </motion.button>}
 
       {/* ── PULSE CREATE SHEET ──────────────────────── */}
       <PulseCreateSheet

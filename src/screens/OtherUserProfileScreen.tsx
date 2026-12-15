@@ -81,7 +81,7 @@ export default function OtherUserProfileScreen() {
       setProfileLoading(false);
       return;
     }
-    getProfileByUsername(username)
+    getProfileByUsername(username, { countView: true })
       .then((p) => {
         if (active) setProfile(p);
       })

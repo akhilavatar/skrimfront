@@ -202,25 +202,6 @@ export default function OrbitScreen() {
           Finding people near your current location...
         </div>
       )}
-      {profileStatus === 'ready' && (locationStatus === 'denied' || locationStatus === 'unsupported') && (
-        <div className="px-4 py-2 flex items-center justify-between gap-2 text-[11px] bg-white/5 border-b border-white/5 shrink-0">
-          <span className="flex items-center gap-2 text-white/50">
-            <MapPinOff className="w-3.5 h-3.5" />
-            {locationStatus === 'unsupported'
-              ? "Location isn't available on this device — showing approximate results."
-              : 'Location access is off — showing approximate results.'}
-          </span>
-          {locationStatus === 'denied' && (
-            <button
-              onClick={requestLocation}
-              className="text-neon-blue font-bold shrink-0"
-            >
-              Enable
-            </button>
-          )}
-        </div>
-      )}
-
       <div className="flex-1 overflow-y-auto no-scrollbar pb-24">
         {profileStatus === 'checking' ? (
           <div className="flex flex-col items-center justify-center py-20 text-center animate-pulse">
@@ -253,10 +234,34 @@ export default function OrbitScreen() {
               You can withdraw consent or turn location off at any time.
             </p>
           </div>
+        ) : locationStatus === 'denied' || locationStatus === 'unsupported' ? (
+          // ORB-B02: Orbit only shows people near you, so without a location
+          // there is nothing to show. Say so instead of spinning forever.
+          <div className="p-6 flex flex-col items-center justify-center text-center max-w-sm mx-auto my-12 glass-panel rounded-3xl border border-white/10 shadow-xl">
+            <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mb-4">
+              <MapPinOff className="w-8 h-8 text-white/50" />
+            </div>
+            <h3 className="text-lg font-black mb-2 text-white">
+              {locationStatus === 'unsupported' ? "Location isn't available here" : 'Turn on location to see people nearby'}
+            </h3>
+            <p className="text-xs text-white/60 leading-relaxed mb-6">
+              {locationStatus === 'unsupported'
+                ? 'Orbit needs your location to find people near you, and this device or browser doesn\'t share it. Try Orbit on your phone.'
+                : 'Orbit needs your location to find people near you. If nothing happens when you tap Enable, allow location for SkrimChat in your browser or phone settings.'}
+            </p>
+            {locationStatus === 'denied' && (
+              <button
+                onClick={requestLocation}
+                className="w-full py-3 rounded-2xl font-bold text-sm text-black bg-gradient-to-r from-neon-purple to-neon-blue shadow-neon-purple transition active:scale-95"
+              >
+                Enable
+              </button>
+            )}
+          </div>
         ) : isLoading ? (
           <div className="flex flex-col items-center justify-center py-20 text-center animate-pulse">
             <div className="w-8 h-8 rounded-full border-4 border-t-transparent border-neon-blue animate-spin mb-4" />
-            <p className="text-white/60 text-sm">Synchronizing orbital coordinate grid...</p>
+            <p className="text-white/60 text-sm">Finding people near you...</p>
           </div>
         ) : error ? (
           <div className="flex flex-col items-center justify-center py-20 text-center px-6">

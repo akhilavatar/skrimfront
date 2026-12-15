@@ -211,8 +211,15 @@ export async function updateMyProfile(patch: UpdateProfileInput): Promise<UserPr
 // for 30 s (a feed used to ask for each author 4 times per load).
 const profileByUsernameCache = new Map<string, { at: number; promise: Promise<UserProfile> }>();
 
-export function getProfileByUsername(username: string): Promise<UserProfile> {
+export function getProfileByUsername(username: string, opts: { countView?: boolean } = {}): Promise<UserProfile> {
   const key = username.trim().replace(/^@/, "").toLowerCase();
+  // IDN-B43: only the profile screen counts as a visit; it always asks fresh.
+  if (opts.countView) {
+    const promise = fetchProfileByUsername(username, true);
+    profileByUsernameCache.set(key, { at: Date.now(), promise });
+    promise.catch(() => { if (profileByUsernameCache.get(key)?.promise === promise) profileByUsernameCache.delete(key); });
+    return promise;
+  }
   const hit = profileByUsernameCache.get(key);
   if (hit && Date.now() - hit.at < 30_000) return hit.promise;
   const promise = fetchProfileByUsername(username);
@@ -221,10 +228,10 @@ export function getProfileByUsername(username: string): Promise<UserProfile> {
   return promise;
 }
 
-async function fetchProfileByUsername(username: string): Promise<UserProfile> {
+async function fetchProfileByUsername(username: string, countView = false): Promise<UserProfile> {
   const baseUrl = requireBaseUrl();
   const clean = username.trim().replace(/^@/, "");
-  const res = await fetch(`${baseUrl}/users/${encodeURIComponent(clean)}`, {
+  const res = await fetch(`${baseUrl}/users/${encodeURIComponent(clean)}${countView ? "?view=1" : ""}`, {
     headers: { ...authHeaders() },
   });
   const data = await parseJson(res);
