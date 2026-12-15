@@ -5,7 +5,7 @@ import { X, Check, Lock } from 'lucide-react';
 import { getSignalingHttpUrl } from '../lib/getSignalingUrl';
 import { useAuthStore } from '../store/authStore';
 import { useNavigate } from 'react-router-dom';
-import { createPaymentOrder, verifyPayment } from '../lib/signalingPayments';
+import { createPaymentOrder, verifyPaymentWithRetry } from '../lib/signalingPayments';
 
 function loadRazorpayScript(): Promise<boolean> {
   return new Promise((resolve) => {
@@ -138,7 +138,7 @@ export function PaymentModal({ world, isOpen, onClose, onSuccess }: PaymentModal
         handler: async function (response: any) {
           setPhase('processing3');
           try {
-            await verifyPayment(
+            await verifyPaymentWithRetry(
               response.razorpay_order_id || order.orderId,
               response.razorpay_payment_id,
               response.razorpay_signature
@@ -149,8 +149,7 @@ export function PaymentModal({ world, isOpen, onClose, onSuccess }: PaymentModal
               setPhase('success');
             }, 800);
           } catch (verifyError: any) {
-            console.error("Payment verification failed:", verifyError);
-            setReason(verifyError.message || "Payment verification failed. Please try again.");
+            setReason(verifyError.message);
             setPhase('failed');
           }
         },
@@ -170,6 +169,11 @@ export function PaymentModal({ world, isOpen, onClose, onSuccess }: PaymentModal
       };
 
       const rzp = new (window as any).Razorpay(options);
+      // Medium round 10 (COI-B07): show Razorpay's own failure reason.
+      rzp.on?.('payment.failed', (resp: any) => {
+        setReason(resp?.error?.description || "The payment didn't go through. No money was taken for this try.");
+        setPhase('failed');
+      });
       rzp.open();
 
     } catch (err: any) {

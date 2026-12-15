@@ -178,7 +178,8 @@ export function EarningsTab({ onExploreMonetization, hasEarnings, rangeLabel }: 
           {payoutUpi ? (
             <div className="flex justify-between text-sm">
               <span className="text-gray-500">Payouts go to:</span>
-              <span className="text-white bg-skrim-bg px-2 py-0.5 rounded border border-white/10 text-[12px] font-mono">UPI {payoutUpi.substring(0, 4)}***</span>
+              {/* Medium round 10 (CRT-B08): the server sends the id already masked. */}
+              <span className="text-white bg-skrim-bg px-2 py-0.5 rounded border border-white/10 text-[12px] font-mono">UPI {payoutUpi}</span>
             </div>
           ) : (
             <p className="text-sm text-gray-400">Add your UPI ID so we know where to send your money. Your earnings are recorded and will be paid out once payouts launch.</p>
@@ -219,7 +220,7 @@ export function EarningsTab({ onExploreMonetization, hasEarnings, rangeLabel }: 
       <AnimatePresence>
         {payoutSheetOpen && (
           <PayoutSheet
-            initialUpi={payoutUpi || ''}
+            initialUpi=''
             onClose={() => setPayoutSheetOpen(false)}
             onSaved={(upi) => { setPayoutUpi(upi); setPayoutSheetOpen(false); setToast('Payout method saved'); setTimeout(() => setToast(null), 2500); }}
           />

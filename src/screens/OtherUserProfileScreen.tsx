@@ -8,6 +8,7 @@ import { AvatarWithRing, FollowButton } from '../components/ui';
 import { ImmersivePostViewer } from '../components/ImmersivePostViewer';
 import { sendRequest, hasSentRequest, sortWithPinnedFirst, usePinnedPosts, getProfileLinks, getMutualFollowers, getPeopleAlsoFollow } from '../lib/mock/mockSocialGraph';
 import { getProfileByUsername, getFollowStatus, getFollowers, getFollowing, UserProfileApiError, type UserProfile } from '../lib/userProfileApi';
+import { FollowListSheet } from '../components/FollowListSheet';
 // Real Privacy & Safety backend (skrimchat-signaling's blocked_users/
 // muted_users/restricted_users/close_friends — see privacyApi.ts's own doc
 // comment for exact semantics), keyed by real userId — replaces the old
@@ -117,7 +118,9 @@ export default function OtherUserProfileScreen() {
   // intent even though it's not strictly enforced.
   useEffect(() => {
     if (!profile) return;
-    if (profile.isPrivateAndLocked) {
+    // Medium round 10 (IDN-B04): the server now sends real counts for every
+    // profile, so use them and only fall back to the capped lists if missing.
+    if (profile.isPrivateAndLocked || typeof profile.lockedFollowerCount === 'number') {
       setFollowCounts({ followers: profile.lockedFollowerCount ?? 0, following: profile.lockedFollowingCount ?? 0 });
       return;
     }
@@ -232,6 +235,18 @@ export default function OtherUserProfileScreen() {
   const [showReportSheet, setShowReportSheet] = useState(false);
   const [showQRScanner, setShowQRScanner] = useState(false);
   const [isUserBlocked, setIsUserBlocked] = useState(false);
+  // Medium round 10 (IDN-B04, IDN-B13): follower lists and a confirm step
+  // before blocking.
+  const [followListKind, setFollowListKind] = useState<'followers' | 'following' | null>(null);
+  const [confirmBlock, setConfirmBlock] = useState(false);
+  const runBlockToggle = (wantBlocked: boolean) => {
+    if (!profile?.userId) return;
+    const action = wantBlocked ? blockUser(profile.userId) : unblockUser(profile.userId);
+    action.then(() => {
+      setIsUserBlocked(wantBlocked);
+      handleShowToast(wantBlocked ? `${user.username} blocked` : `${user.username} unblocked`);
+    }).catch((e) => handleShowToast(e instanceof PrivacyApiError ? e.message : 'Failed to update block status'));
+  };
   const [isUserMuted, setIsUserMuted] = useState(false);
   const [isUserRestricted, setIsUserRestricted] = useState(false);
   const [isUserCloseFriend, setIsUserCloseFriend] = useState(false);
@@ -451,6 +466,27 @@ export default function OtherUserProfileScreen() {
 
   return (
     <div className="w-full h-full bg-skrim-bg overflow-y-auto no-scrollbar pb-20 relative">
+      {isUserBlocked && (
+        <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2" role="status">
+          <span className="text-xs text-red-200">You blocked {user.username}. They can't see your profile or message you.</span>
+          <button type="button" className="text-xs font-semibold text-red-200 underline min-h-[44px] px-2" onClick={() => runBlockToggle(false)}>Unblock</button>
+        </div>
+      )}
+      {confirmBlock && (
+        <div className="fixed inset-0 z-[120] bg-black/70 flex items-center justify-center p-6" role="dialog" aria-modal="true" aria-labelledby="block-confirm-title">
+          <div className="w-full max-w-sm rounded-2xl bg-skrim-bg border border-white/10 p-5">
+            <h2 id="block-confirm-title" className="text-white font-bold text-lg mb-2">Block {user.username}?</h2>
+            <p className="text-sm text-gray-300 mb-5">They won't be able to see your profile, find you, or message you. You'll stop following each other. You can unblock them later.</p>
+            <div className="flex gap-3">
+              <button type="button" className="flex-1 min-h-[44px] rounded-xl bg-white/10 text-white font-semibold" onClick={() => setConfirmBlock(false)}>Cancel</button>
+              <button type="button" className="flex-1 min-h-[44px] rounded-xl bg-red-500 text-white font-semibold" onClick={() => { setConfirmBlock(false); runBlockToggle(true); }}>Block</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {followListKind && profile?.userId && (
+        <FollowListSheet userId={profile.userId} kind={followListKind} onClose={() => setFollowListKind(null)} />
+      )}
       {/* Header */}
       <div className="sticky top-0 z-40 bg-skrim-bg/80 backdrop-blur-xl border-b border-white/5 py-4 px-4 flex items-center justify-between">
         <button onClick={() => navigate(-1)} className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-white/10 transition active:scale-95">
@@ -603,14 +639,14 @@ export default function OtherUserProfileScreen() {
                   <span className="text-white font-bold text-sm">{postsGrid.length}</span>
                   <span className="text-[10px] text-gray-400 font-medium uppercase tracking-wider">Posts</span>
                </div>
-               <div className="flex flex-col">
+               <button type="button" disabled={!profile?.userId || !!profile?.isPrivateAndLocked} onClick={() => setFollowListKind('followers')} className="flex flex-col text-left min-h-[44px] justify-center disabled:cursor-default" aria-label="See followers">
                   <span className="text-white font-bold text-sm">{updatedUserWithCounts.followers >= 1000 ? (updatedUserWithCounts.followers/1000).toFixed(1) + 'K' : updatedUserWithCounts.followers}</span>
                   <span className="text-[10px] text-gray-400 font-medium uppercase tracking-wider">Followers</span>
-               </div>
-               <div className="flex flex-col">
-                  <span className="text-white font-bold text-sm">{user.following}</span>
+               </button>
+               <button type="button" disabled={!profile?.userId || !!profile?.isPrivateAndLocked} onClick={() => setFollowListKind('following')} className="flex flex-col text-left min-h-[44px] justify-center disabled:cursor-default" aria-label="See who they follow">
+                  <span className="text-white font-bold text-sm">{followCounts.following}</span>
                   <span className="text-[10px] text-gray-400 font-medium uppercase tracking-wider">Following</span>
-               </div>
+               </button>
             </div>
 
             {/* Micro Stats Grid */}
@@ -962,12 +998,8 @@ export default function OtherUserProfileScreen() {
                  </button>
                  <button onClick={() => {
                    if (!profile?.userId) { handleShowToast('This profile has no real account to block yet.'); setShowMoreMenu(false); return; }
-                   const targetId = profile.userId;
-                   const action = isUserBlocked ? unblockUser(targetId) : blockUser(targetId);
-                   action.then(() => {
-                     setIsUserBlocked(!isUserBlocked);
-                     handleShowToast(isUserBlocked ? `${user.username} unblocked` : `${user.username} blocked`);
-                   }).catch((e) => handleShowToast(e instanceof PrivacyApiError ? e.message : 'Failed to update block status'));
+                   if (isUserBlocked) runBlockToggle(false);
+                   else setConfirmBlock(true);
                    setShowMoreMenu(false);
                  }} className="flex items-center gap-3 w-full p-4 rounded-xl hover:bg-white/5 transition text-left text-red-500 font-medium">
                    <UserX className="w-5 h-5" /> {isUserBlocked ? `Unblock ${user.username}` : `Block ${user.username}`}

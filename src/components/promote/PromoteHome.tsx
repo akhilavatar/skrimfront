@@ -6,9 +6,10 @@ import { STATUS_META, campaignLocationLabel, campaignTotalRupees } from './campa
 interface PromoteHomeProps {
   onCreateAd: () => void;
   onViewCampaignDashboard: () => void;
+  onFinishPayment?: (c: AdCampaignRow) => void;
 }
 
-export function PromoteHome({ onCreateAd, onViewCampaignDashboard }: PromoteHomeProps) {
+export function PromoteHome({ onCreateAd, onViewCampaignDashboard, onFinishPayment }: PromoteHomeProps) {
   const [campaigns, setCampaigns] = useState<AdCampaignRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +33,9 @@ export function PromoteHome({ onCreateAd, onViewCampaignDashboard }: PromoteHome
   }, []);
 
   const activeCampaigns = campaigns.filter((c) => c.status === 'active' || c.status === 'pending_start' || c.status === 'paused');
+  // Medium round 10 (PRO-B05): ads whose payment didn't finish get their
+  // own list with a way to pay, instead of disappearing.
+  const unpaidCampaigns = campaigns.filter((c) => c.status === 'pending_payment');
 
   if (loading) {
     return (
@@ -67,9 +71,30 @@ export function PromoteHome({ onCreateAd, onViewCampaignDashboard }: PromoteHome
           analytics system exists in this backend, so there's no real
           impressions/spend to show here — only real status, targeting,
           and cost. */}
-      {activeCampaigns.length > 0 && (
+      {unpaidCampaigns.length > 0 && (
         <div>
-          <h3 className="text-xs font-bold uppercase text-gray-400 mb-3">Active Campaigns ({activeCampaigns.length})</h3>
+          <h3 className="text-xs font-bold uppercase text-amber-300 mb-3">Payment not finished ({unpaidCampaigns.length})</h3>
+          <div className="flex flex-col gap-2">
+            {unpaidCampaigns.map((c) => (
+              <div key={c.id} className="bg-skrim-surface rounded-2xl border border-amber-400/20 p-3 flex items-center gap-3">
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-white truncate capitalize">{c.format} Ad</p>
+                  <p className="text-[11px] text-gray-400">₹{campaignTotalRupees(c).toLocaleString()} · {c.durationDays}d · not running until paid</p>
+                </div>
+                {onFinishPayment && (
+                  <button onClick={() => onFinishPayment(c)} className="min-h-[44px] px-3 rounded-xl bg-neon-purple text-white text-xs font-bold shrink-0">Finish payment</button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {(activeCampaigns.length > 0 || campaigns.length > 0) && (
+        <div>
+          {activeCampaigns.length > 0 && (
+          <h3 className="text-xs font-bold uppercase text-gray-400 mb-3">Your Campaigns ({activeCampaigns.length})</h3>
+          )}
           <div className="flex flex-col gap-2 mb-3">
             {activeCampaigns.map((c) => {
               const meta = STATUS_META[c.status];

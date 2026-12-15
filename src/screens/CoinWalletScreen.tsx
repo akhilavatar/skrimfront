@@ -12,7 +12,8 @@ function howToEarn(r: CoinEarnRates) {
     { icon: '🎯', label: 'Complete Daily Missions', detail: `Up to ${r.dailyMissionsTotal.toLocaleString()} coins a day (${r.missions.map(m => m.rewardCoins).join(' + ')})` },
     { icon: '🎮', label: 'Play Snake or Emoji Guess', detail: `${r.soloGame.coinsPerPoint} coins per point, up to ${r.soloGame.maxCoinsPerGame.toLocaleString()} per game` },
     { icon: '🤝', label: 'Win a 2-player game', detail: `${r.twoPlayerGame.coinsForWin} coins for a win, ${r.twoPlayerGame.coinsForDraw} for a draw` },
-    { icon: '🏏', label: 'Gilli Danda hits', detail: `Up to ${r.gilliDanda.maxPerHit} per hit, ${r.gilliDanda.dailyCap} a day` },
+    // Medium round 10 (COI-B05): the Gilli Danda per-hit line is gone; no
+    // game pays coins per hit, so promising it was wrong.
   ];
 }
 
@@ -47,7 +48,9 @@ function timeAgo(ts: number) {
 
 export default function CoinWalletScreen() {
   const navigate = useNavigate();
-  const [balance, setBalance] = useState(0);
+  // Medium round 10 (COI-B02): null until the server answers, so a failed
+  // load shows "—" and a retry, never a 0 that looks real.
+  const [balance, setBalance] = useState<number | null>(null);
   const [log, setLog] = useState<CoinsLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -55,7 +58,7 @@ export default function CoinWalletScreen() {
   const [walletUnconfigured, setWalletUnconfigured] = useState(false);
   const [buyingPack, setBuyingPack] = useState<typeof COIN_PACKS[0] | null>(null);
   const [earnRates, setEarnRates] = useState<CoinEarnRates | null>(null);
-  const [totals, setTotals] = useState({ earned: 0, spent: 0 });
+  const [totals, setTotals] = useState<{ earned: number; spent: number } | null>(null);
   const [earnRatesError, setEarnRatesError] = useState<string | null>(null);
   useEffect(() => {
     getCoinEarnRates().then(setEarnRates).catch(() => setEarnRatesError("Couldn't load the earning rates."));
@@ -82,7 +85,7 @@ export default function CoinWalletScreen() {
       setWalletUnconfigured(true);
     } else {
       setWalletUnconfigured(false);
-      if (failures.length) setError("Couldn't load your coin history. Check your connection and try again.");
+      if (failures.length) setError(balRes.status === 'rejected' ? "Couldn't load your coins. Check your connection and try again." : "Couldn't load your coin history. Check your connection and try again.");
     }
     setLoading(false);
   };
@@ -95,8 +98,8 @@ export default function CoinWalletScreen() {
 
   // All-time totals from the server — the history list below can be shorter
   // (Data Retention deletes old entries), so it can't be used for these.
-  const earned = totals.earned;
-  const spent = totals.spent;
+  const earned = totals?.earned ?? null;
+  const spent = totals?.spent ?? null;
 
   if (walletUnconfigured) {
     return (
@@ -136,17 +139,17 @@ export default function CoinWalletScreen() {
         <div className="absolute top-0 right-0 w-40 h-40 rounded-full bg-neon-purple/10 blur-3xl pointer-events-none" />
         <p className="text-white/50 text-sm font-medium mb-1">Your Balance</p>
         <div className="flex items-end gap-2 mb-3">
-          <span className="text-4xl font-black text-white">{formatCoins(balance)}</span>
+          <span className="text-4xl font-black text-white">{balance == null ? '—' : formatCoins(balance)}</span>
           <span className="text-premium-gold text-lg font-bold mb-1">coins</span>
         </div>
         <div className="flex gap-4">
           <div className="flex items-center gap-1.5">
             <TrendingUp className="w-4 h-4 text-green-400" />
-            <span className="text-green-400 text-sm font-semibold">{formatCoins(earned)} earned</span>
+            <span className="text-green-400 text-sm font-semibold">{earned == null ? '—' : formatCoins(earned)} earned</span>
           </div>
           <div className="flex items-center gap-1.5">
             <TrendingDown className="w-4 h-4 text-red-400" />
-            <span className="text-red-400 text-sm font-semibold">{formatCoins(spent)} spent</span>
+            <span className="text-red-400 text-sm font-semibold">{spent == null ? '—' : formatCoins(spent)} spent</span>
           </div>
         </div>
         <div className="mt-3 pt-3 border-t border-white/10 flex items-center gap-2">
@@ -193,7 +196,7 @@ export default function CoinWalletScreen() {
             {log.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-center">
                 <div className="w-14 h-14 rounded-full bg-white/5 flex items-center justify-center mb-3 text-2xl">🪙</div>
-                {totals.earned + totals.spent > 0 ? (
+                {totals && totals.earned + totals.spent > 0 ? (
                   <>
                     <p className="text-white font-bold mb-1">No recent history</p>
                     <p className="text-white/40 text-sm max-w-xs">Older entries were removed by your Data Retention setting (Settings → Data Retention → Game coins). Your balance isn't affected.</p>

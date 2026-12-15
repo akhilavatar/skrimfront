@@ -60,15 +60,19 @@ async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
  * publicly-fetchable HTTPS URL, so it's used as the creative image in
  * that case rather than sending an id the server could never verify.
  */
-async function resolveCreativeUrl(draft: AdDraft): Promise<string> {
+// Medium round 10 (PRO-B03): a post you pick is sent as the post itself
+// (contentType + contentId, which the server checks is yours), not as a
+// copy of its picture. Only an upload is sent as creativeUrl.
+async function resolveCreative(draft: AdDraft): Promise<{ creativeUrl: string } | { contentType: 'pulse_post'; contentId: string }> {
   if (draft.uploadedMedia.length > 0) {
     const blob = await dataUrlToBlob(draft.uploadedMedia[0]);
     const ext = draft.format === 'video' ? 'mp4' : 'jpg';
     const result = await uploadToS3(blob, 'portfolio-media', undefined, `ad_creative_${Date.now()}.${ext}`);
-    return result.url;
+    return { creativeUrl: result.url };
   }
   const content = USER_CONTENT.find((c) => c.id === draft.creativeId);
-  if (content?.thumbnail) return content.thumbnail;
+  if (content && content.thumbnail) return { contentType: 'pulse_post', contentId: content.id };
+  if (content) throw new Error('This post has no photo or video, so it can\'t be an ad. Pick another post or upload one.');
   throw new Error('Please select or upload a creative before continuing.');
 }
 
@@ -136,17 +140,47 @@ export default function PromoteScreen() {
 
   // Arrive pre-filled from "Boost this content" or "Edit & Resubmit"
   useEffect(() => {
-    if (prefillContentId || resubmitCampaignId) {
+    if (!(prefillContentId || resubmitCampaignId)) return;
+    let active = true;
+    // Medium round 10 (PRO-B03): wait for your posts to load before picking
+    // the format, so "Boost this content" lands on the right one.
+    loadMyContent().catch(() => []).then(() => {
+      if (!active) return;
       const content = USER_CONTENT.find((c) => c.id === prefillContentId);
       setDraft({
         ...AD_DRAFT_DEFAULTS,
         format: content?.type === 'reel' ? 'video' : content?.type === 'story' ? 'story' : 'post',
-        creativeId: prefillContentId || null,
+        creativeId: content ? content.id : null,
       });
       setView('create');
-      setStep(prefillContentId ? 1 : 0);
-    }
+      setStep(content ? 1 : 0);
+    });
+    return () => { active = false; };
   }, [prefillContentId, resubmitCampaignId]);
+
+  // Medium round 10 (PRO-B03): "Run again" starts a new ad with the old
+  // one's choices filled in; location is picked again.
+  const startFromCampaign = (c: AdCampaignRow) => {
+    setDraft({
+      ...AD_DRAFT_DEFAULTS,
+      format: c.format,
+      creativeId: c.contentType === 'pulse_post' ? c.contentId : null,
+      headline: c.headline || '',
+      ctaText: c.ctaText || '',
+      goal: c.goal as AdDraft['goal'],
+      destinationValue: c.destinationValue || '',
+      duration: c.durationDays,
+    });
+    setStep(1);
+    setView('create');
+  };
+
+  // Medium round 10 (PRO-B05): finish paying for an ad whose payment didn't
+  // go through, from the campaign list.
+  const finishPayment = (c: AdCampaignRow) => {
+    setPendingCampaign(c);
+    setPaymentOpen(true);
+  };
 
   const updateDraft = (patch: Partial<AdDraft>) => setDraft((d) => ({ ...d, ...patch }));
 
@@ -214,14 +248,14 @@ export default function PromoteScreen() {
     setCreateCampaignError(null);
     setCreatingCampaign(true);
     try {
-      const creativeUrl = await resolveCreativeUrl(draft);
+      const creative = await resolveCreative(draft);
       const start = draft.startDate || todayIso();
       const end = draft.endDate || isoPlusDays(start, draft.duration || 1);
 
       const input: CreateCampaignInput = {
         ...buildTargetingFields(draft.targeting),
         format: draft.format!,
-        creativeUrl,
+        ...creative,
         headline: draft.headline || undefined,
         ctaText: draft.ctaText || undefined,
         goal: draft.goal,
@@ -255,7 +289,8 @@ export default function PromoteScreen() {
       return await payForCampaign(pendingCampaign.id, 'skrim_coins');
     } catch (err: any) {
       if (err instanceof PromoteApiError && err.code === 'insufficient_coins' && typeof err.coinsNeeded === 'number') {
-        throw new Error(`Not enough Skrim Coins — you need ${err.coinsNeeded.toLocaleString()} coins to cover this campaign.`);
+        const have = typeof err.coinsBalance === 'number' ? ` You have ${err.coinsBalance.toLocaleString()}.` : '';
+        throw new Error(`Not enough Skrim Coins. This ad needs ${err.coinsNeeded.toLocaleString()} coins.${have}`);
       }
       throw err;
     }
@@ -352,14 +387,53 @@ export default function PromoteScreen() {
     );
   }
 
+  const paymentModal = (
+    <AnimatePresence>
+          {paymentOpen && pendingCampaign && (
+            <SharedPaymentModal
+              isOpen={paymentOpen}
+              onClose={() => setPaymentOpen(false)}
+              preview={{
+                thumbnail: previewThumbnail,
+                title: selectedContent?.title || draft.headline || pendingCampaign.headline || 'Your ad',
+                subtitle: `${pendingCampaign.format.charAt(0).toUpperCase() + pendingCampaign.format.slice(1)} Ad`,
+                detailLines: [`${pendingCampaign.durationDays} days`, `${SCOPE_LABELS[pendingCampaign.reachScope]} · ₹${Math.round(pendingCampaign.basCostPaise / 100 / pendingCampaign.durationDays)}/day`],
+              }}
+              costLines={[
+                { label: `${SCOPE_LABELS[pendingCampaign.reachScope]} · ${pendingCampaign.durationDays} days`, value: `₹${Math.round(pendingCampaign.basCostPaise / 100).toLocaleString()}` },
+                { label: 'GST', value: `₹${Math.round(pendingCampaign.gstPaise / 100).toLocaleString()}` },
+                { label: 'Grand total', value: `₹${Math.round(pendingCampaign.totalPaise / 100).toLocaleString()}`, emphasis: true },
+              ]}
+              grandTotal={`₹${Math.round(pendingCampaign.totalPaise / 100).toLocaleString()}`}
+              amount={pendingCampaign.totalPaise / 100}
+              purchaseType="ad_campaign"
+              createOrder={payAdCampaignRazorpay}
+              payWithCoins={payAdCampaignCoins}
+              onPaymentVerified={handlePaymentVerified}
+              success={{
+                icon: '📣',
+                headline: 'Payment successful!',
+                detail: 'Your ad is confirmed and will run as scheduled.',
+                primaryActionLabel: 'View My Ad',
+                onPrimaryAction: handleLaunchSuccess,
+              }}
+            />
+          )}
+        </AnimatePresence>
+  );
+
   if (view === 'campaigns') {
     return (
+      <>
       <CampaignDashboard
         onBack={() => setView('home')}
         onCreateAd={() => { setDraft(AD_DRAFT_DEFAULTS); setStep(0); setView('create'); }}
-        onEditResubmit={() => { setDraft(AD_DRAFT_DEFAULTS); setStep(0); setView('create'); }}
+        onEditResubmit={startFromCampaign}
+        onFinishPayment={finishPayment}
         justLaunchedId={launchedCampaign?.id ?? null}
       />
+      {paymentModal}
+      </>
     );
   }
 
@@ -404,6 +478,7 @@ export default function PromoteScreen() {
           <PromoteHome
             onCreateAd={() => { setDraft(AD_DRAFT_DEFAULTS); setStep(0); setView('create'); }}
             onViewCampaignDashboard={() => setView('campaigns')}
+            onFinishPayment={finishPayment}
           />
         )}
 
@@ -485,38 +560,7 @@ export default function PromoteScreen() {
         </div>
       )}
 
-      <AnimatePresence>
-        {paymentOpen && pendingCampaign && (
-          <SharedPaymentModal
-            isOpen={paymentOpen}
-            onClose={() => setPaymentOpen(false)}
-            preview={{
-              thumbnail: previewThumbnail,
-              title: selectedContent?.title || draft.headline || 'Your ad',
-              subtitle: draft.format ? `${draft.format.charAt(0).toUpperCase() + draft.format.slice(1)} Ad` : undefined,
-              detailLines: [`${pendingCampaign.durationDays} days`, `${SCOPE_LABELS[pendingCampaign.reachScope]} · ₹${Math.round(pendingCampaign.basCostPaise / 100 / pendingCampaign.durationDays)}/day`],
-            }}
-            costLines={[
-              { label: `${SCOPE_LABELS[pendingCampaign.reachScope]} · ${pendingCampaign.durationDays} days`, value: `₹${Math.round(pendingCampaign.basCostPaise / 100).toLocaleString()}` },
-              { label: 'GST', value: `₹${Math.round(pendingCampaign.gstPaise / 100).toLocaleString()}` },
-              { label: 'Grand total', value: `₹${Math.round(pendingCampaign.totalPaise / 100).toLocaleString()}`, emphasis: true },
-            ]}
-            grandTotal={`₹${Math.round(pendingCampaign.totalPaise / 100).toLocaleString()}`}
-            amount={pendingCampaign.totalPaise / 100}
-            purchaseType="ad_campaign"
-            createOrder={payAdCampaignRazorpay}
-            payWithCoins={payAdCampaignCoins}
-            onPaymentVerified={handlePaymentVerified}
-            success={{
-              icon: '📣',
-              headline: 'Payment successful!',
-              detail: 'Your ad is confirmed and will run as scheduled.',
-              primaryActionLabel: 'View My Ad',
-              onPrimaryAction: handleLaunchSuccess,
-            }}
-          />
-        )}
-      </AnimatePresence>
+      {paymentModal}
 
       <AnimatePresence>
         {showDiscardConfirm && (

@@ -41,7 +41,8 @@ import {
 import { listReposts, type RepostView } from '../lib/repostsApi';
 import { getSuggestedCreators, type SuggestedCreator } from '../lib/discoverApi';
 import { resolveMyUserId } from '../lib/mock/skrimAlgorithm';
-import { getMyProfile, updateMyProfile, UserProfileApiError } from '../lib/userProfileApi';
+import { getMyProfile, updateMyProfile, UserProfileApiError, checkUsernameAvailable } from '../lib/userProfileApi';
+import { FollowListSheet } from '../components/FollowListSheet';
 import { AccessibilitySettingsSheet } from '../components/AccessibilitySettingsSheet';
 import { DeviceSessionsSettingsSheet } from '../components/DeviceSessionsSettingsSheet';
 import { QRScannerSheet } from '../components/QRScannerSheet';
@@ -409,6 +410,30 @@ export default function IdentityScreen() {
   // Edit Profile States
   const [editName, setEditName] = useState('');
   const [editUsername, setEditUsername] = useState('');
+  // Medium round 10 (IDN-B46): same username rules as Settings → Personal
+  // Details: 3-30 letters, numbers or _, and checked against the server.
+  const [usernameHint, setUsernameHint] = useState<{ ok: boolean; text: string }>({ ok: true, text: '3-30 letters, numbers or _' });
+  useEffect(() => {
+    if (!isEditing) return;
+    const wanted = editUsername.trim();
+    const current = (user?.username || '').replace(/^@/, '');
+    if (!wanted || wanted.toLowerCase() === current.toLowerCase()) {
+      setUsernameHint({ ok: true, text: '3-30 letters, numbers or _' });
+      return;
+    }
+    if (!/^[a-zA-Z0-9_]{3,30}$/.test(wanted)) {
+      setUsernameHint({ ok: false, text: 'Use 3-30 letters, numbers or _' });
+      return;
+    }
+    let cancelled = false;
+    setUsernameHint({ ok: true, text: 'Checking…' });
+    const t = setTimeout(() => {
+      checkUsernameAvailable(wanted)
+        .then((r) => { if (!cancelled) setUsernameHint(r.available ? { ok: true, text: 'Available' } : { ok: false, text: r.reason || "That username isn't available" }); })
+        .catch(() => { if (!cancelled) setUsernameHint({ ok: true, text: "Couldn't check right now; we'll check when you save" }); });
+    }, 400);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [editUsername, isEditing, user?.username]);
   const [editBio, setEditBio] = useState('');
   const [editLinks, setEditLinks] = useState<ProfileLink[]>([]);
   const [editLocation, setEditLocation] = useState('');
@@ -515,7 +540,11 @@ export default function IdentityScreen() {
   // profile-view-tracking and creator-rating backends both now exist for
   // real, see the sync effect below). followers has no real per-account
   // count endpoint and stays local, out of this task's scope.
-  const { stats: realStats } = useUserStats();
+  const { stats: realStats, error: statsError, refresh: refreshStats } = useUserStats();
+  // Medium round 10 (IDN-B19): numbers not loaded yet show "—", and a
+  // failed load says so with a retry, instead of zeros that look real.
+  const [countsFailed, setCountsFailed] = useState(false);
+  const [followListKind, setFollowListKind] = useState<'followers' | 'following' | null>(null);
   // Real values only — every stat starts at 0 until the server answers.
   const [statsData, setStatsData] = useState({ pulse: 0, blaze: 0, views: 0, vibe: 0, followers: 0 });
   // Real follower/following counts from GET /users/me.
@@ -566,17 +595,19 @@ export default function IdentityScreen() {
   // shows up in the Archive without needing a refresh.
   useEffect(() => {
     const fetchArchived = () => {
-      getArchivedSparks().then(setArchivedSparks).catch(() => setArchivedSparks([]));
+      getArchivedSparks().then(setArchivedSparks).catch((err) => console.warn('Could not refresh your Spark archive:', err));
     };
     fetchArchived();
-    const intv = setInterval(fetchArchived, 30000);
+    const intv = setInterval(fetchArchived, 60000);
     return () => clearInterval(intv);
   }, []);
 
   // Fetch active Sparks for profile avatar viewing and highlighting
   useEffect(() => {
     const fetchActiveSparks = () => {
-      getSparks().then((all) => {
+      // Medium round 10 (IDN-B45): ask the server for your own Sparks only,
+      // not everyone's. A failed load keeps what's on screen.
+      getSparks(undefined, user?.id ? [user.id] : undefined).then((all) => {
         const now = Date.now();
         const userActive = Array.isArray(all) ? all.filter((s: any) => {
           if (!s || !s.expiresAt || s.expiresAt <= now) return false;
@@ -585,13 +616,13 @@ export default function IdentityScreen() {
           return belongsToMe || partneredWithMe;
         }) : [];
         setActiveSparks(userActive);
-      }).catch(() => setActiveSparks([]));
+      }).catch((err) => console.warn('Could not refresh your Sparks:', err));
     };
     fetchActiveSparks();
     const handleSparkSaved = () => fetchActiveSparks();
     window.addEventListener('skrimchat_custom_posts_updated', handleSparkSaved);
     window.addEventListener('highlightSaved', handleSparkSaved);
-    const intv = setInterval(fetchActiveSparks, 10000);
+    const intv = setInterval(fetchActiveSparks, 30000);
     return () => {
       clearInterval(intv);
       window.removeEventListener('skrimchat_custom_posts_updated', handleSparkSaved);
@@ -936,9 +967,13 @@ export default function IdentityScreen() {
         const followers = Number(p?.followerCount ?? 0);
         const following = Number(p?.followingCount ?? 0);
         setFollowCounts({ followers, following });
+        setCountsFailed(false);
         setStatsData(prev => ({ ...prev, followers }));
       })
-      .catch(err => console.warn('Could not load follower counts:', err));
+      .catch(err => {
+        console.warn('Could not load follower counts:', err);
+        if (!cancelled) setCountsFailed(true);
+      });
     return () => { cancelled = true; };
   }, [user?.id, refreshTrigger]);
 
@@ -1066,6 +1101,11 @@ export default function IdentityScreen() {
     // past by orders of magnitude, so that "fallback" would have almost
     // always failed anyway with a confusing generic error instead of this
     // clear one.
+    if (!usernameHint.ok) {
+      setProfileSaveError(usernameHint.text);
+      return;
+    }
+
     if (editAvatar && editAvatar.startsWith('data:')) {
       const blob = dataURLtoBlob(editAvatar);
       if (blob) {
@@ -1109,8 +1149,10 @@ export default function IdentityScreen() {
         displayName: editName,
         username: cleanUsername || undefined,
         bio: editBio,
-        avatarUrl: finalAvatar || undefined,
-        coverUrl: finalCover || undefined,
+        // Medium round 10 (IDN-B46): only send a photo that changed, and ""
+        // when it was removed, so a photo can really be taken off.
+        avatarUrl: finalAvatar === (user.avatar || '') ? undefined : (finalAvatar || ''),
+        coverUrl: (finalCover === 'none' ? '' : finalCover) === (user.cover || '') ? undefined : (finalCover === 'none' ? '' : (finalCover || '')),
         location: editLocation,
         links: cleanLinks,
       });
@@ -1451,14 +1493,14 @@ export default function IdentityScreen() {
             <span className="text-lg font-bold text-white leading-none">{posts.length}</span>
             <span className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold">Posts</span>
           </div>
-          <div className="flex flex-col cursor-pointer hover:opacity-80 transition">
-            <span className="text-lg font-bold text-white leading-none">{followCounts?.followers ?? 0}</span>
+          <button type="button" onClick={() => user?.id && setFollowListKind('followers')} className="flex flex-col text-left cursor-pointer hover:opacity-80 transition min-h-[44px] justify-center" aria-label="See your followers">
+            <span className="text-lg font-bold text-white leading-none">{followCounts ? followCounts.followers : '—'}</span>
             <span className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold">Followers</span>
-          </div>
-          <div className="flex flex-col cursor-pointer hover:opacity-80 transition">
-            <span className="text-lg font-bold text-white leading-none">{followCounts?.following ?? 0}</span>
+          </button>
+          <button type="button" onClick={() => user?.id && setFollowListKind('following')} className="flex flex-col text-left cursor-pointer hover:opacity-80 transition min-h-[44px] justify-center" aria-label="See who you follow">
+            <span className="text-lg font-bold text-white leading-none">{followCounts ? followCounts.following : '—'}</span>
             <span className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold">Following</span>
-          </div>
+          </button>
         </div>
 
         {/* SECTION 3 - Action Buttons */}
@@ -1591,6 +1633,18 @@ export default function IdentityScreen() {
       </div>
 
       {/* SECTION 4 - Quick Stats Cards */}
+      {(statsError || countsFailed) && (
+        <div className="mx-6 mb-3 flex items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-2" role="status">
+          <span className="text-xs text-amber-200">Some of your numbers couldn't load.</span>
+          <button
+            type="button"
+            className="text-xs font-semibold text-amber-200 underline min-h-[44px] px-2"
+            onClick={() => { void refreshStats(); setRefreshTrigger((n) => n + 1); }}
+          >
+            Try again
+          </button>
+        </div>
+      )}
       <div className="flex overflow-x-auto no-scrollbar gap-3 px-6 mb-8 snap-x">
         {[
           { icon: Zap, color: 'text-yellow-400', glow: 'group-hover:border-yellow-400/50 group-hover:shadow-[0_0_15px_rgba(250,204,21,0.2)]', label: 'Pulse Score', type: 'pulse', val: statsData.pulse, suffix: '', decimals: 0, atRisk: false, unrated: false },
@@ -1609,7 +1663,9 @@ export default function IdentityScreen() {
             <div className="relative z-10">
               <p className={`text-[10px] uppercase tracking-wider font-bold mb-1 ${stat.atRisk ? 'text-red-400' : 'text-gray-400'}`}>{stat.label}</p>
               <p className={`text-xl font-bold whitespace-nowrap ${stat.atRisk ? 'text-red-400' : 'text-white'}`}>
-                {stat.unrated ? (
+                {!realStats ? (
+                  <span className="text-gray-500" aria-label="Not loaded yet">—</span>
+                ) : stat.unrated ? (
                   <span className="text-sm font-bold text-gray-500">Not yet rated</span>
                 ) : (
                   <CountUp end={stat.val} decimals={stat.decimals} suffix={stat.suffix} />
@@ -2356,6 +2412,10 @@ export default function IdentityScreen() {
         )}
       </AnimatePresence>
 
+      {followListKind && user?.id && (
+        <FollowListSheet userId={user.id} kind={followListKind} onClose={() => setFollowListKind(null)} />
+      )}
+
       {/* Edit Profile Modal */}
       {isEditing && (
         <div className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4">
@@ -2389,6 +2449,9 @@ export default function IdentityScreen() {
                       </div>
                    </div>
                    <input type="file" ref={modalAvatarInputRef} className="hidden" accept="image/*" onChange={(e) => handleFileChange(e, setEditAvatar)} />
+                   {editAvatar && (
+                     <button type="button" className="text-xs text-red-300 underline min-h-[44px] px-2" onClick={() => setEditAvatar('')}>Remove photo</button>
+                   )}
                  </div>
 
                  <div className="flex flex-col items-center gap-2 w-full mt-2">
@@ -2408,6 +2471,9 @@ export default function IdentityScreen() {
                      </div>
                    </div>
                    <input type="file" ref={modalCoverInputRef} className="hidden" accept="image/*" onChange={(e) => handleFileChange(e, setEditCover)} />
+                   {editCover && editCover !== 'none' && (
+                     <button type="button" className="text-xs text-red-300 underline min-h-[44px] px-2" onClick={() => setEditCover('')}>Remove cover</button>
+                   )}
                  </div>
               </div>
 
@@ -2422,16 +2488,17 @@ export default function IdentityScreen() {
                   <label className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-1.5 block">Username</label>
                   <div className="relative">
                     <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 font-medium">@</span>
-                    <input type="text" value={editUsername} onChange={e => setEditUsername(e.target.value.replace(/@/g, ''))} className="w-full bg-white/5 border border-white/10 rounded-xl pl-9 pr-4 py-3 text-white focus:outline-none focus:border-neon-purple transition-colors" />
+                    <input type="text" maxLength={30} value={editUsername} onChange={e => setEditUsername(e.target.value.replace(/@/g, ''))} className="w-full bg-white/5 border border-white/10 rounded-xl pl-9 pr-4 py-3 text-white focus:outline-none focus:border-neon-purple transition-colors" aria-describedby="edit-username-hint" />
                   </div>
+                  <p id="edit-username-hint" className={`text-xs mt-1 ${usernameHint.ok ? 'text-gray-500' : 'text-red-400'}`}>{usernameHint.text}</p>
                 </div>
 
                 <div>
                   <div className="flex justify-between items-center mb-1.5">
                     <label className="text-xs font-bold text-gray-400 uppercase tracking-wider block">Bio</label>
-                    <span className="text-xs text-gray-500 font-semibold">{editBio.length}/150</span>
+                    <span className="text-xs text-gray-500 font-semibold">{editBio.length}/500</span>
                   </div>
-                  <textarea maxLength={150} value={editBio} onChange={e => setEditBio(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-neon-purple transition-colors min-h-[100px] resize-none" placeholder="Write something cool... ✨" />
+                  <textarea maxLength={500} value={editBio} onChange={e => setEditBio(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-neon-purple transition-colors min-h-[100px] resize-none" placeholder="Write something cool... ✨" />
                 </div>
 
                 <div>

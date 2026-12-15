@@ -459,12 +459,14 @@ export async function createSpark(input: CreateSparkInput): Promise<SparkView> {
  * this file (confirmed by reading `sparksService.ts`'s `mood = $N`
  * condition directly).
  */
-export async function listSparks(options: { limit?: number; offset?: number; mood?: string } = {}): Promise<SparkView[]> {
+export async function listSparks(options: { limit?: number; offset?: number; mood?: string; authorIds?: string[] } = {}): Promise<SparkView[]> {
   const baseUrl = requireBaseUrl();
   const params = new URLSearchParams();
   if (options.limit != null) params.set("limit", String(options.limit));
   if (options.offset != null) params.set("offset", String(options.offset));
   if (options.mood) params.set("mood", options.mood);
+  // Medium round 10 (IDN-B45): the server already filters by author.
+  if (options.authorIds?.length) params.set("authorIds", options.authorIds.join(","));
   const qs = params.toString();
   const res = await fetch(`${baseUrl}/sparks${qs ? `?${qs}` : ""}`, { headers: { ...authHeaders() } });
   const data = await parseJson(res);

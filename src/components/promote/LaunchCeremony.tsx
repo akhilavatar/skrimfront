@@ -94,7 +94,7 @@ export function LaunchCeremony({ draft, campaign, onViewCampaign }: LaunchCeremo
           {content && <img src={content.thumbnail || null} alt="" className="w-12 h-12 rounded-xl object-cover" />}
           <div>
             <p className="font-bold text-white text-sm">{content?.title || draft.headline || 'Your ad'}</p>
-            <p className="text-[11px] text-gray-500 capitalize">{draft.format} Ad</p>
+            <p className="text-[11px] text-gray-500 capitalize">{campaign?.format ?? draft.format} Ad</p>
           </div>
         </div>
         <div className="flex justify-between text-[12px] pt-3 border-t border-white/10">

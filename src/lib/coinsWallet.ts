@@ -19,10 +19,9 @@
 // actually failed to credit). A failed fetch now throws and callers must
 // show a real error/loading state instead.
 //
-// `spendCoins`/`spendCoinsLocal` (Promote's ad-budget redemption) are
-// untouched by this — out of scope for the coin-wallet-purchase fix above.
+// Medium round 10 (COI-B03): the old local spend path (spendCoins and its
+// local fallback) is gone; Promote pays with coins on the server.
 
-import { apiClient } from './apiClient';
 import { getSignalingHttpUrl } from './getSignalingUrl';
 import { useAuthStore } from '../store/authStore';
 
@@ -50,19 +49,11 @@ export function rupeesToCoins(rupees: number): number {
   return Math.round(rupees * COINS_PER_RUPEE);
 }
 
-function safeGet(key: string): string | null {
+function safeRemove(key: string) {
   try {
-    return localStorage.getItem(key);
+    localStorage.removeItem(key);
   } catch {
-    return null;
-  }
-}
-
-function safeSet(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // ignore — storage disabled or quota exceeded; coins just won't persist
+    // ignore — storage disabled
   }
 }
 
@@ -120,12 +111,6 @@ export async function getCoinsSummary(): Promise<{ balance: number; totalEarned:
   return { balance: n(data.balance), totalEarned: n(data.totalEarned), totalSpent: n(data.totalSpent) };
 }
 
-export function getCoinsLocal(): number {
-  const raw = safeGet(COINS_KEY);
-  const n = raw ? parseInt(raw, 10) : 0;
-  return Number.isFinite(n) ? n : 0;
-}
-
 /** GET /skrimchat-coins/transactions — real, server-side earn/spend/purchase history. Throws on any failure; never falls back to the local log. */
 export async function getCoinsLog(): Promise<CoinsLogEntry[]> {
   const baseUrl = requireSignalingBaseUrl();
@@ -138,61 +123,19 @@ export async function getCoinsLog(): Promise<CoinsLogEntry[]> {
   throw new CoinsApiError(data?.error || `GET /skrimchat-coins/transactions failed: HTTP ${res.status}`, codeForStatus(res.status));
 }
 
-export function getCoinsLogLocal(): CoinsLogEntry[] {
-  const raw = safeGet(COINS_LOG_KEY);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function appendLog(entry: CoinsLogEntry) {
-  // Kept generously long (not just the 50 shown in the Coins screen) so the
-  // Data Retention engine has a real per-transaction ledger to expire
-  // oldest-first, rather than only ever seeing the most recent 50.
-  const log = [entry, ...getCoinsLogLocal()].slice(0, 2000);
-  safeSet(COINS_LOG_KEY, JSON.stringify(log));
-}
-
 /**
- * Expires individual coin-log entries once they cross the configured
- * retention age, oldest-first, subtracting only that entry's amount from
- * the running balance rather than wiping the whole wallet at once.
+ * Medium round 10 (COI-B03): the coin balance and history live only on the
+ * server now. Older builds kept a local copy (balance and log) that nothing
+ * reads any more; Data Retention calls this to clear that leftover copy.
+ * The server's own ledger is never touched from here.
  */
 export function expireCoinTransactions(
-  durationDays: number,
-  now: number,
-  isExpired: (createdAt: number | undefined | null, durationDays: any, now: number) => boolean
+  _durationDays: number,
+  _now: number,
+  _isExpired: (createdAt: number | undefined | null, durationDays: any, now: number) => boolean
 ): void {
-  const log = getCoinsLogLocal();
-  if (log.length === 0) return;
-
-  // Oldest first so earlier grants are pruned before more recent ones.
-  const sortedOldestFirst = [...log].sort((a, b) => a.timestamp - b.timestamp);
-  const expiredIds = new Set<string>();
-  let balanceDelta = 0;
-
-  for (const entry of sortedOldestFirst) {
-    if (!isExpired(entry.timestamp, durationDays, now)) continue;
-    expiredIds.add(entry.id);
-    if (entry.type === 'earn') {
-      balanceDelta -= entry.amount;
-    }
-  }
-
-  if (expiredIds.size === 0) return;
-
-  const remainingLog = log.filter(e => !expiredIds.has(e.id));
-  safeSet(COINS_LOG_KEY, JSON.stringify(remainingLog));
-
-  if (balanceDelta !== 0) {
-    const next = Math.max(0, getCoinsLocal() + balanceDelta);
-    safeSet(COINS_KEY, next.toString());
-  }
-  notify();
+  safeRemove(COINS_KEY);
+  safeRemove(COINS_LOG_KEY);
 }
 
 function notify() {
@@ -220,30 +163,6 @@ export async function addCoins(amount: number, reason: string): Promise<number> 
   }
   notify();
   return typeof data.balance === 'number' ? data.balance : await getCoins();
-}
-
-/** Spends coins if there's enough balance. */
-export async function spendCoins(amount: number, reason: string): Promise<boolean> {
-  try {
-    const res = await apiClient.post<{ success: boolean }>('/skrimchat-coins/spend', { amount, reason });
-    notify();
-    return res.success;
-  } catch (err) {
-    console.warn("TODO: Real backend POST /skrimchat-coins/spend not ready. Returning local fallback.", err);
-    return spendCoinsLocal(amount, reason);
-  }
-}
-
-export function spendCoinsLocal(amount: number, reason: string): boolean {
-  const amt = Math.round(amount);
-  if (amt <= 0) return true;
-  const current = getCoinsLocal();
-  if (current < amt) return false;
-  const next = current - amt;
-  safeSet(COINS_KEY, next.toString());
-  appendLog({ id: `c_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, type: "spend", amount: amt, reason, timestamp: Date.now() });
-  notify();
-  return true;
 }
 
 // ── Score → coins ────────────────────────────────────────────────────
