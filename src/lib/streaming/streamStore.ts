@@ -16,6 +16,8 @@ interface StreamStoreState {
   isLocalHost: boolean;
   viewerCount: number;
   isPaused: boolean;
+  /** True once the host has ended the stream (server's "stream-status" push). */
+  ended: boolean;
 
   chatMessages: ChatMessageState[];
   pinnedMessageId: string | null;
@@ -39,6 +41,8 @@ interface StreamStoreState {
   reset(): void;
   setRoomId(roomId: string, isLocalHost: boolean): void;
   setViewerCount(count: number, paused?: boolean): void;
+  markEnded(): void;
+  setPaused(paused: boolean): void;
   addChatMessage(message: ChatMessageState): void;
   setPinnedMessageId(messageId: string | null): void;
   setSlowModeSeconds(seconds: number): void;
@@ -66,6 +70,7 @@ export const useStreamStore = create<StreamStoreState>((set, get) => ({
   isLocalHost: false,
   viewerCount: 0,
   isPaused: false,
+  ended: false,
 
   chatMessages: [],
   pinnedMessageId: null,
@@ -86,6 +91,7 @@ export const useStreamStore = create<StreamStoreState>((set, get) => ({
     set({
       viewerCount: 0,
       isPaused: false,
+      ended: false,
       chatMessages: [],
       pinnedMessageId: null,
       slowModeSeconds: 0,
@@ -101,6 +107,8 @@ export const useStreamStore = create<StreamStoreState>((set, get) => ({
   setRoomId: (roomId, isLocalHost) => set({ roomId, isLocalHost }),
 
   setViewerCount: (count, paused = false) => set({ viewerCount: count, isPaused: paused }),
+  markEnded: () => set({ ended: true, activePoll: null, myGuestRequestId: null, guestRequests: [], onStageUserIds: new Set() }),
+  setPaused: (paused) => set({ isPaused: paused }),
 
   addChatMessage: (message) =>
     set((state) => ({

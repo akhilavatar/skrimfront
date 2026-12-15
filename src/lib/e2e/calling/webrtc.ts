@@ -76,44 +76,71 @@ export interface CallCallbacks {
   onRemoteScreenShareStream?: (stream: MediaStream | null) => void;
 }
 
+/** The TURN-related build settings getIceServers reads (all optional). */
+export interface TurnEnv {
+  /** A JSON array of RTCIceServer entries, e.g. `[{"urls":"turn:turn.example.com:3478","username":"u","credential":"p"}]`. */
+  VITE_TURN_SERVERS?: string;
+  /** Simpler form: one or more TURN addresses, comma-separated (e.g. `turn:turn.example.com:3478,turns:turn.example.com:5349`). */
+  VITE_TURN_URL?: string;
+  VITE_TURN_USERNAME?: string;
+  VITE_TURN_CREDENTIAL?: string;
+}
+
 /**
- * Parses TURN server details from an env-configurable list for NAT traversal fallback
- * or returns standard defaults including local coturn and Google STUN.
+ * The relay servers WebRTC may use to connect a call. Always includes a
+ * public STUN server. A TURN server (needed when either person is on a
+ * strict mobile-carrier or office network) comes only from build settings,
+ * never hardcoded (DECISIONS.md #2): either `VITE_TURN_SERVERS` (a JSON
+ * list) or `VITE_TURN_URL` with `VITE_TURN_USERNAME`/`VITE_TURN_CREDENTIAL`.
+ * Both forms may be set; their servers are added together. With neither
+ * set, a developer machine (localhost) gets the local docker-compose coturn
+ * and anywhere else gets STUN only, with a console warning so a production
+ * build missing its TURN setting is easy to spot.
  */
-export function getIceServers(): RTCIceServer[] {
+export function getIceServers(
+  env: TurnEnv = ((import.meta as any).env ?? {}) as TurnEnv,
+  hostname: string = typeof window !== 'undefined' ? window.location.hostname || '127.0.0.1' : '127.0.0.1',
+): RTCIceServer[] {
   const iceServers: RTCIceServer[] = [
     {
       urls: 'stun:stun.l.google.com:19302'
     }
   ];
 
-  // The local docker-compose CoTurn defaults only exist on a developer
-  // machine. In production (any non-localhost host) there is no TURN server
-  // at the app's own hostname, so adding one only makes every call wait on
-  // an unreachable server. Production TURN comes from VITE_TURN_SERVERS
-  // (or from LiveKit's built-in TURN once the SFU is deployed).
-  const currentHost = typeof window !== 'undefined' ? window.location.hostname || '127.0.0.1' : '127.0.0.1';
-  const isLocalDev = currentHost === 'localhost' || currentHost === '127.0.0.1';
-  const addLocalDevTurn = () => {
-    if (!isLocalDev) return;
-    iceServers.push({ urls: `stun:${currentHost}:3478` });
-    iceServers.push({ urls: `turn:${currentHost}:3478`, username: 'skrimuser', credential: 'skrimpassword' });
-  };
+  let turnConfigured = false;
 
-  try {
-    // Read turn server details from an env-configurable list
-    const envTurn = (import.meta as any).env?.VITE_TURN_SERVERS;
-    if (envTurn) {
-      const parsed = JSON.parse(envTurn);
+  if (env.VITE_TURN_SERVERS) {
+    try {
+      const parsed = JSON.parse(env.VITE_TURN_SERVERS);
       if (Array.isArray(parsed)) {
-        iceServers.push(...parsed);
+        const valid = parsed.filter((entry) => entry && (typeof entry.urls === 'string' || Array.isArray(entry.urls)));
+        iceServers.push(...valid);
+        if (valid.length) turnConfigured = true;
       }
-    } else {
-      addLocalDevTurn();
+    } catch (e) {
+      console.warn("Failed to parse VITE_TURN_SERVERS environment variable", e);
     }
-  } catch (e) {
-    console.warn("Failed to parse VITE_TURN_SERVERS environment variable, using fallback", e);
-    addLocalDevTurn();
+  }
+
+  const turnUrls = (env.VITE_TURN_URL || '').split(',').map((u) => u.trim()).filter((u) => /^turns?:/.test(u));
+  if (turnUrls.length) {
+    iceServers.push({
+      urls: turnUrls.length === 1 ? turnUrls[0] : turnUrls,
+      ...(env.VITE_TURN_USERNAME ? { username: env.VITE_TURN_USERNAME } : {}),
+      ...(env.VITE_TURN_CREDENTIAL ? { credential: env.VITE_TURN_CREDENTIAL } : {}),
+    });
+    turnConfigured = true;
+  }
+
+  if (!turnConfigured) {
+    const isLocalDev = hostname === 'localhost' || hostname === '127.0.0.1';
+    if (isLocalDev) {
+      // The local docker-compose coturn only exists on a developer machine.
+      iceServers.push({ urls: `stun:${hostname}:3478` });
+      iceServers.push({ urls: `turn:${hostname}:3478`, username: 'skrimuser', credential: 'skrimpassword' });
+    } else {
+      console.warn("No TURN server configured (VITE_TURN_URL or VITE_TURN_SERVERS); calls between strict networks may not connect.");
+    }
   }
 
   return iceServers;

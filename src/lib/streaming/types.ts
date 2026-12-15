@@ -91,7 +91,8 @@ export type IncomingStreamMessage =
   | { type: "task-list-sync"; tasks: TaskState[] }
   | { type: "task-created"; task: TaskState }
   | { type: "task-updated"; task: TaskState }
-  | { type: "task-deleted"; taskId: string };
+  | { type: "task-deleted"; taskId: string }
+  | { type: "stream-status"; roomId: string; status: StreamStatus };
 
 export interface StreamSignalingTransport {
   send(message: OutgoingStreamMessage): void;
@@ -122,6 +123,8 @@ export interface StreamSummary {
   visibility: StreamVisibility;
   min_age: number | null;
   metadata: { title?: string } & Record<string, unknown>;
+  /** The host's public name, from the server's stream list (round 12). */
+  host_name?: string | null;
 }
 
 export interface CreateStreamInput {

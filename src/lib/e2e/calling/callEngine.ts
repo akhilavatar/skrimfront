@@ -66,6 +66,9 @@ export type CallEngineEvent =
   // (always canPublish:true there) but nothing needs to act on it in that
   // case.
   | "voiceRoomParticipantPermissionsChanged"
+  // Someone started a group chat's call and the server rang us
+  // ({ roomId, from, type }). Answering joins that group call.
+  | "incomingGroupCall"
   // Phase 16 (worlds voice rooms, main-app side): host/speaker/listener
   // grants and mesh->SFU-style topology are unaffected by this — a
   // world-voice room rides joinWorldVoiceRoom's own startSfuCall call
@@ -168,6 +171,15 @@ class CallEngine {
   // 1:1 `call`/`accept`/etc. methods below).
   // ---------------------------------------------------------------------
   private groupManager: GroupCallManager | null = null;
+  /**
+   * Mesh group calls: offers/answers/ICE candidates (and joins) that arrive
+   * after we've joined a group room but before our local camera/mic is
+   * ready. Other members start connecting to us the moment our join lands,
+   * which is usually before getUserMedia finishes, so these are held and
+   * replayed once the mesh is ready instead of being lost.
+   */
+  private pendingGroupSignals: any[] = [];
+  private meshReady = false;
   private sfuManager: SfuCallManager | null = null;
   private currentGroupId: string | null = null;
   private speakerLevels: Map<string, number> = new Map();
@@ -304,7 +316,7 @@ class CallEngine {
    * claim host today — see this file's own history), so this is purely
    * additive.
    */
-  private joinRoom(roomId: string, inviteeIds?: string[], asHost?: boolean) {
+  private joinRoom(roomId: string, inviteeIds?: string[], asHost?: boolean, callType?: "audio" | "video") {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     this.currentRoomId = roomId;
     // The server drops any seq not higher than the last one it saw from this
@@ -325,6 +337,7 @@ class CallEngine {
         supportsInsertableStreams: detectInsertableStreamsCapability() !== "unsupported",
         ...(inviteeIds && inviteeIds.length > 0 ? { inviteeIds } : {}),
         ...(asHost ? { asHost: true } : {}),
+        ...(callType ? { callType } : {}),
       }),
     );
     this.manager?.setIdentity(this.myUserId, roomId);
@@ -335,6 +348,43 @@ class CallEngine {
     this.ws.send(
       JSON.stringify({ ...msg, seq: this.nextSeq++, timestamp: new Date().toISOString() }),
     );
+  }
+
+  /**
+   * While we're in a mesh group call, every offer/answer/ICE candidate is
+   * for the group's per-person connections, never a new 1:1 call. These
+   * used to fall through to the 1:1 handlers, which opened a 1:1 call
+   * screen stuck on "connecting" and left the group call with no media.
+   * Returns true when the message was handled (or held) here.
+   */
+  private routeGroupSignal(data: any): boolean {
+    if (!this.currentGroupId || this.sfuManager) return false;
+    if (!this.groupManager || !this.meshReady) {
+      if (this.pendingGroupSignals.length < 500) this.pendingGroupSignals.push(data);
+      return true;
+    }
+    switch (data.type) {
+      case "offer":
+        void this.groupManager.handleIncomingOffer(data.senderId, data.sdp);
+        return true;
+      case "answer":
+        void this.groupManager.handleIncomingAnswer(data.senderId, data.sdp);
+        return true;
+      case "ice-candidate":
+        void this.groupManager.handleIceCandidate(data.senderId, data.candidate);
+        return true;
+      case "user-joined":
+        // A live stream's viewers watch only: never open a call to them,
+        // or the host sees a stuck "connecting" tile for each (CALL-B19).
+        if (data.role === "viewer") return true;
+        if (data.userId !== this.myUserId) {
+          void this.groupManager.onParticipantJoined(data.userId);
+          this.emit("groupParticipantJoined", { userId: data.userId });
+        }
+        return true;
+      default:
+        return false;
+    }
   }
 
   private handleSignal(data: any) {
@@ -357,6 +407,7 @@ class CallEngine {
         break;
       }
       case "offer": {
+        if (this.routeGroupSignal(data)) break;
         // Already in another call (1:1 with someone else, or a group call):
         // tell the caller we're busy instead of dropping their call and
         // leaving them ringing.
@@ -398,8 +449,16 @@ class CallEngine {
         break;
       }
       case "answer":
+        if (this.routeGroupSignal(data)) break;
         if (this.outgoingRing?.peer === data.senderId) this.clearOutgoingRing();
         this.manager?.handleIncomingAnswer(data.senderId, data.sdp);
+        break;
+      case "group-call-ring":
+        // Pushed by the server to a group chat's members when someone
+        // starts its call. Ignored while we're already in a call.
+        if (typeof data.roomId === "string" && data.roomId !== this.currentGroupId && !this.manager?.getCurrentCallPeer()) {
+          this.emit("incomingGroupCall", { roomId: data.roomId, from: data.from, type: data.callType === "audio" ? "audio" : "video" });
+        }
         break;
       case "call-busy":
         // The person we're calling is on another call.
@@ -420,6 +479,7 @@ class CallEngine {
         }
         break;
       case "ice-candidate":
+        if (this.routeGroupSignal(data)) break;
         this.manager?.handleIceCandidate(data.senderId, data.candidate);
         break;
       case "call-decline":
@@ -444,10 +504,7 @@ class CallEngine {
       // ever happened to relay one, which it shouldn't in practice).
       // -----------------------------------------------------------------
       case "user-joined":
-        if (this.groupManager && data.userId !== this.myUserId) {
-          void this.groupManager.onParticipantJoined(data.userId);
-          this.emit("groupParticipantJoined", { userId: data.userId });
-        }
+        if (this.routeGroupSignal(data)) break;
         break;
       case "user-left":
         if (this.groupManager) {
@@ -745,7 +802,9 @@ class CallEngine {
     if (!this.manager) return; // connect() must have run first
 
     this.currentGroupId = roomId;
-    this.joinRoom(roomId, inviteeIds);
+    this.pendingGroupSignals = [];
+    this.meshReady = false;
+    this.joinRoom(roomId, inviteeIds, undefined, type);
 
     // Signaling Phase 10: the server answers this SAME "join" with a
     // "media-routing-plan" telling us mesh vs. sfu for this room. If none
@@ -923,6 +982,10 @@ class CallEngine {
     }
     await new Promise((r) => setTimeout(r, 150)); // let the join land before meshing out, same pattern as call()
     await this.groupManager.joinRoom(existingParticipantIds, { audio: true, video: type === "video" });
+    this.meshReady = true;
+    const held = this.pendingGroupSignals;
+    this.pendingGroupSignals = [];
+    for (const signal of held) this.routeGroupSignal(signal);
     this.watchForActiveSpeaker();
   }
 
@@ -1006,7 +1069,16 @@ class CallEngine {
 
   /** Ends the group call (mesh or SFU, whichever is active) and rejoins the global 1:1 signaling room. */
   public leaveGroupCall(): void {
-    if (!this.groupManager && !this.sfuManager) return;
+    this.pendingGroupSignals = [];
+    this.meshReady = false;
+    if (!this.groupManager && !this.sfuManager) {
+      // Left before the call finished starting: still drop the group room.
+      if (this.currentGroupId) {
+        this.currentGroupId = null;
+        this.joinRoom(GLOBAL_SIGNALING_ROOM);
+      }
+      return;
+    }
     for (const userId of this.speakerMonitors.keys()) this.stopSpeakerMonitor(userId);
     this.groupManager?.endCall();
     this.groupManager = null;

@@ -16,6 +16,7 @@
  */
 
 import type { CreateStreamInput, ListStreamsParams, StreamSummary } from "./types.js";
+import { getSignalingHttpUrl } from "../getSignalingUrl";
 
 let baseUrl = "";
 let authHeaderProvider: () => Record<string, string> = () => ({});
@@ -29,6 +30,7 @@ export function configureStreamApiAuthHeader(provider: () => Record<string, stri
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (!baseUrl) baseUrl = getSignalingHttpUrl();
   const response = await fetch(`${baseUrl}${path}`, {
     method,
     headers: {
@@ -40,7 +42,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
   const json = (await response.json().catch(() => undefined)) as { success?: boolean; error?: string } | undefined;
   if (!response.ok || !json?.success) {
-    throw new Error(json?.error ?? `Request to ${path} failed with HTTP ${response.status}`);
+    // Never show the raw address or status code to people.
+    throw new Error(json?.error ?? "Couldn't reach the live server. Please try again.");
   }
   return json as T;
 }

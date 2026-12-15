@@ -165,8 +165,11 @@ export function StreamDiscovery({ authorizedCreatorIds, onSelectStream }: Stream
             data-testid={`stream-card-${stream.room_id}`}
           >
             <span className="truncate text-sm font-medium text-neutral-100">
-              {stream.metadata.title ?? stream.room_id}
+              {stream.metadata.title?.trim() || (stream.host_name ? `${stream.host_name}'s live` : "Live stream")}
             </span>
+            {stream.host_name && stream.metadata.title?.trim() && (
+              <span className="truncate text-xs text-neutral-400">{stream.host_name}</span>
+            )}
             <span className="text-xs text-neutral-500">{stream.category ?? "Uncategorized"}</span>
             <span className="text-xs text-neon-blue">
               {stream.status === "scheduled" ? "Scheduled — tap to go live" : "● Live"}

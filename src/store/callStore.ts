@@ -47,6 +47,10 @@ export interface CallState {
   // permission denied or no device found) so the UI can tell the user why
   // the call screen closed instead of silently doing nothing.
   callError: string | null;
+  /** A group chat's call that rang us and hasn't been answered or dismissed yet. */
+  incomingGroupRing: { roomId: string; from: string; type: "audio" | "video"; groupName: string } | null;
+  /** Set when someone answers a group ring: the chat screen for that group joins its call once it opens. */
+  pendingGroupJoin: { roomId: string; type: "audio" | "video" } | null;
 
   // ---------------------------------------------------------------------
   // Group/mesh call state (Signaling Phase 3e) + host actions (Phase 3b)
@@ -161,6 +165,9 @@ export interface CallState {
    * in the app rather than a second, screen-local one.
    */
   setCallError: (message: string) => void;
+  answerGroupRing: () => { roomId: string; type: "audio" | "video" } | null;
+  dismissGroupRing: () => void;
+  takePendingGroupJoin: (roomId: string) => "audio" | "video" | null;
 }
 
 /**
@@ -216,6 +223,8 @@ export const useCallStore = create<CallState>((set, get) => ({
   cameraFacing: "front",
   networkQuality: "good",
   callError: null,
+  incomingGroupRing: null,
+  pendingGroupJoin: null,
 
   isGroupCall: false,
   groupRoomId: null,
@@ -377,6 +386,19 @@ export const useCallStore = create<CallState>((set, get) => ({
     })),
   setNetworkQuality: (networkQuality) => set({ networkQuality }),
   clearCallError: () => set({ callError: null }),
+  answerGroupRing: () => {
+    const ring = get().incomingGroupRing;
+    if (!ring) return null;
+    set({ incomingGroupRing: null, pendingGroupJoin: { roomId: ring.roomId, type: ring.type } });
+    return { roomId: ring.roomId, type: ring.type };
+  },
+  dismissGroupRing: () => set({ incomingGroupRing: null }),
+  takePendingGroupJoin: (roomId) => {
+    const pending = get().pendingGroupJoin;
+    if (!pending || pending.roomId !== roomId) return null;
+    set({ pendingGroupJoin: null });
+    return pending.type;
+  },
   setCallError: (message) => set({ callError: message }),
 
   startGroupCall: async (roomId, existingParticipantIds, type, isLocalHost = false, inviteeIds = []) => {
@@ -548,6 +570,19 @@ function wireCallEngineOnce() {
       remoteScreenShareStream: null,
       remoteScreenShareUserId: null,
     });
+  });
+
+  callEngine.on("incomingGroupCall", async ({ roomId, from, type }: { roomId: string; from: string; type: "audio" | "video" }) => {
+    const s = useCallStore.getState();
+    if (s.isActive || s.incomingGroupRing) return;
+    let groupName = "Your group";
+    try {
+      const chat = await getChatByIdAsync(roomId);
+      if (chat?.displayName) groupName = chat.displayName;
+    } catch {
+      // Name lookup is best-effort; the ring still shows.
+    }
+    useCallStore.setState({ incomingGroupRing: { roomId, from, type, groupName } });
   });
 
   callEngine.on("incomingCall", async ({ from, type }: { from: string; type: "audio" | "video" }) => {

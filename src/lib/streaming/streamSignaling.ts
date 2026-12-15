@@ -158,6 +158,13 @@ export class StreamSignaling {
     on("task-created", (msg) => useStreamStore.getState().upsertTask(msg.task));
     on("task-updated", (msg) => useStreamStore.getState().upsertTask(msg.task));
     on("task-deleted", (msg) => useStreamStore.getState().removeTask(msg.taskId));
+
+    // Round 12 (CALL-B19, JRN-B53): the server now tells everyone in the
+    // room when the host pauses, resumes or ends the stream.
+    on("stream-status", (msg) => {
+      if (msg.status === "ended") useStreamStore.getState().markEnded();
+      else useStreamStore.getState().setPaused(msg.status === "paused");
+    });
   }
 
   // ---------------------------------------------------------------------

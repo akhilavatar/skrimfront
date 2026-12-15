@@ -52,6 +52,7 @@ import { StreamSignaling, useStreamStore } from "../lib/streaming/streamSignalin
 import { createCallEngineStreamTransport } from "../lib/streaming/streamTransport";
 import { configureStreamApiAuthHeader, configureStreamApiBaseUrl, endStream } from "../lib/streaming/streamApi";
 import { getSignalingHttpUrl } from "../lib/getSignalingUrl";
+import { flashToast } from "../lib/flashToast";
 import type { StreamSummary } from "../lib/streaming/types";
 
 const REACTION_EMOJIS = ["❤️", "🔥", "😂", "😮", "👏"];
@@ -74,6 +75,12 @@ function ensureStreamApiConfigured() {
     return accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
   });
 }
+
+// Configure at module load, not in an effect: child components (the stream
+// list) fetch in their own effects, which run BEFORE this screen's effect,
+// so on a fresh page load the first request used to go to the app's own
+// address and the list showed "No live streams right now".
+ensureStreamApiConfigured();
 
 export default function LiveStreamScreen() {
   const navigate = useNavigate();
@@ -209,8 +216,9 @@ function StreamWatchView({
       offJoined();
       offLeft();
       signalingInstance.dispose();
-      if (isHost) callEngine.leaveGroupCall();
-      else callEngine.leaveRoomOnly();
+      // leaveGroupCall also covers a viewer (it just drops the room) and an
+      // approved guest who is on stage (leaveRoomOnly left their call running).
+      callEngine.leaveGroupCall();
       useStreamStore.getState().reset();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -226,6 +234,16 @@ function StreamWatchView({
   }, [localStream]);
 
   const viewerCount = useStreamStore((s) => s.viewerCount);
+  const streamEnded = useStreamStore((s) => s.ended);
+
+  // Round 12 (CALL-B19): when the host ends the stream, close it for
+  // everyone watching or on stage, instead of leaving LIVE on screen.
+  useEffect(() => {
+    if (!streamEnded || isHost) return;
+    flashToast("The live stream has ended.");
+    onLeave();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [streamEnded, isHost]);
   const onStageUserIds = useStreamStore((s) => s.onStageUserIds);
 
   const handleEndOrLeave = async () => {
@@ -362,7 +380,7 @@ function StreamWatchView({
       {/* Sidebar: chat, polls, guest requests */}
       <div className="w-full lg:w-[360px] shrink-0 flex flex-col border-t lg:border-t-0 lg:border-l border-white/10 bg-[#0A0A14] min-h-0">
         <div className="p-3 border-b border-white/5 shrink-0">
-          <h2 className="text-white font-bold text-sm truncate">{stream.metadata.title ?? "Live stream"}</h2>
+          <h2 className="text-white font-bold text-sm truncate">{stream.metadata.title?.trim() || (stream.host_name ? `${stream.host_name}'s live` : "Live stream")}</h2>
           {onStageUserIds.size > 0 && (
             <p className="text-white/40 text-[11px] mt-0.5">{onStageUserIds.size} on stage</p>
           )}

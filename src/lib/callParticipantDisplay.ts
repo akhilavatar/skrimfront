@@ -13,6 +13,8 @@
 import { getChatById } from "./mock/mockChatDirectory";
 import { mockUsers } from "./mock/mockData";
 import { DEFAULT_AVATAR } from './defaultAvatar';
+import { groupNameCache } from './groupChatMembership';
+import { listResolvedContacts } from './contactResolution';
 
 export interface ParticipantDisplay {
   name: string;
@@ -20,6 +22,17 @@ export interface ParticipantDisplay {
 }
 
 export function resolveParticipantDisplay(userId: string): ParticipantDisplay {
+  // Real names first: group members loaded for this call (the group call
+  // fetches its roster before starting) and contacts added by username.
+  const member = groupNameCache.get(userId);
+  if (member && (member.displayName || member.username)) {
+    return { name: member.displayName || member.username!, avatar: member.avatarUrl || DEFAULT_AVATAR };
+  }
+  const contact = listResolvedContacts().find((c) => c.signalingUserId === userId);
+  if (contact) {
+    return { name: contact.username, avatar: DEFAULT_AVATAR };
+  }
+
   const fromChats = getChatById(userId);
   if (fromChats.displayName !== "Chat") {
     return { name: fromChats.displayName, avatar: fromChats.avatar };
@@ -31,7 +44,8 @@ export function resolveParticipantDisplay(userId: string): ParticipantDisplay {
   }
 
   return {
-    name: `Guest ${userId.slice(0, 6)}`,
+    // Never show a raw account id.
+    name: "Group member",
     avatar: DEFAULT_AVATAR,
   };
 }

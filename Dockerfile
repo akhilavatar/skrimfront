@@ -77,6 +77,14 @@ COPY . .
 ARG VITE_SIGNALING_URL
 ENV VITE_SIGNALING_URL=$VITE_SIGNALING_URL
 
+# Optional TURN server for calls (see .env.example and webrtc.ts
+# getIceServers). Pass with --build-arg; empty means STUN only.
+ARG VITE_TURN_URL=
+ARG VITE_TURN_USERNAME=
+ARG VITE_TURN_CREDENTIAL=
+ARG VITE_TURN_SERVERS=
+ENV VITE_TURN_URL=$VITE_TURN_URL VITE_TURN_USERNAME=$VITE_TURN_USERNAME VITE_TURN_CREDENTIAL=$VITE_TURN_CREDENTIAL VITE_TURN_SERVERS=$VITE_TURN_SERVERS
+
 RUN npm run build
 
 # ---------------------------------------------------------
