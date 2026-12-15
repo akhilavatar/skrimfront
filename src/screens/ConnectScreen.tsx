@@ -40,6 +40,8 @@ import { UserAvatar } from '../components/ui/UserAvatar';
 import { searchDiscover } from '../lib/discoverApi';
 import { listVibeStories, postVibeStory, deleteMyVibeStory, type VibeStory } from '../lib/conversationsApi';
 import { sendChatMessageHeadless } from '../lib/e2e/chatSend';
+import { getBlockedUsers, getRestrictedUsers } from '../lib/privacyApi';
+import { friendlyError } from '../lib/friendlyError';
 
 
 function SwipeableChatRow({ chat, onClick, folderId, onOpenFolderPicker, onMute, onPin, onDelete }: { chat: any, onClick: any, folderId?: string | null, onOpenFolderPicker?: () => void, onMute?: () => void, onPin?: () => void, onDelete?: () => void, key?: React.Key }) {
@@ -347,6 +349,17 @@ export default function ConnectScreen() {
   const [requestsLoading, setRequestsLoading] = useState(false);
   const [requestActionError, setRequestActionError] = useState<string | null>(null);
   const [respondingRequestId, setRespondingRequestId] = useState<string | null>(null);
+  const [requestsError, setRequestsError] = useState<string | null>(null);
+  // Medium round 12 (JRN-B01): chats with people you blocked leave the list,
+  // and chats with people you restricted wait under Requests.
+  const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
+  const [restrictedIds, setRestrictedIds] = useState<Set<string>>(new Set());
+  const refreshRelations = useCallback(async () => {
+    const [blocked, restricted] = await Promise.allSettled([getBlockedUsers(), getRestrictedUsers()]);
+    if (blocked.status === 'fulfilled') setBlockedIds(new Set(blocked.value.map((u) => u.userId)));
+    if (restricted.status === 'fulfilled') setRestrictedIds(new Set(restricted.value.map((u) => u.userId)));
+  }, []);
+  useEffect(() => { void refreshRelations(); }, [refreshRelations]);
 
   // `silent`: background refresh — keeps the current list on screen (no
   // spinner, and a failure doesn't replace the list with an error).
@@ -362,7 +375,7 @@ export default function ConnectScreen() {
       setConversations(list);
     } catch (err: any) {
       console.error('Failed to fetch conversations:', err);
-      if (!silent) setError(err instanceof ConversationsApiError ? err.message : (err?.message || 'Failed to load conversations'));
+      if (!silent) setError(friendlyError(err, 'Could not load your chats.'));
     } finally {
       if (!silent) setLoading(false);
     }
@@ -377,8 +390,10 @@ export default function ConnectScreen() {
     try {
       const list = await listMessageRequests();
       setMessageRequests(list);
+      setRequestsError(null);
     } catch (err) {
       console.error('Failed to fetch message requests:', err);
+      setRequestsError(friendlyError(err, 'Could not load your requests.'));
     } finally {
       setRequestsLoading(false);
     }
@@ -401,11 +416,11 @@ export default function ConnectScreen() {
       const conversation = await acceptMessageRequest(requestId);
       cacheConversation(conversation);
       setMessageRequests(prev => prev.filter(r => r.id !== requestId));
-      await refreshConversations();
-      setActiveTab('all');
-      showToast('Message request accepted!');
+      // JRN-B06: open the chat you just accepted.
+      navigate(`/chat/${conversation.conversationId}`);
+      void refreshConversations({ silent: true });
     } catch (err: any) {
-      setRequestActionError(err?.message || 'Failed to accept request.');
+      setRequestActionError(friendlyError(err, 'Could not accept the request.'));
     } finally {
       setRespondingRequestId(null);
     }
@@ -418,7 +433,7 @@ export default function ConnectScreen() {
       await declineMessageRequest(requestId);
       setMessageRequests(prev => prev.filter(r => r.id !== requestId));
     } catch (err: any) {
-      setRequestActionError(err?.message || 'Failed to decline request.');
+      setRequestActionError(friendlyError(err, 'Could not decline the request.'));
     } finally {
       setRespondingRequestId(null);
     }
@@ -506,6 +521,7 @@ export default function ConnectScreen() {
   // "message request" compose sheet (with an optional first hello).
   const [newChatQuery, setNewChatQuery] = useState('');
   const [newChatResults, setNewChatResults] = useState<(UserProfile & { mutual: boolean; iFollow: boolean; followsMe: boolean })[] | null>(null);
+  const [newChatSearchError, setNewChatSearchError] = useState<string | null>(null);
   useEffect(() => {
     const q = newChatQuery.trim();
     if (!showNewChatPicker || q.length < 2) { setNewChatResults(null); return; }
@@ -517,7 +533,8 @@ export default function ConnectScreen() {
           const known = new Map(newChatCandidates.map((c: any) => [c.userId, c]));
           setNewChatResults((r.users ?? []).filter((u) => u.userId !== myUserId).map((u) => (known.get(u.userId) as any) ?? { ...u, iFollow: false, followsMe: false, mutual: false }));
         })
-        .catch(() => alive && setNewChatResults([]));
+        .then(() => { if (alive) setNewChatSearchError(null); })
+        .catch((err) => { if (!alive) return; setNewChatResults([]); setNewChatSearchError(friendlyError(err, 'Search did not work. Check your connection and try again.')); });
     }, 300);
     return () => { alive = false; clearTimeout(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1079,8 +1096,13 @@ export default function ConnectScreen() {
   };
   // Server groups also come back in the conversation list — show each once.
   const realIds = new Set(realChatRows.map((r) => r.id));
+  const peerOf = (c: any): string | undefined => (c.isGroup ? undefined : c.peerUserId);
+  const restrictedChats = realChatRows
+    .filter((c: any) => !hiddenChatIds.has(c.id) && peerOf(c) && restrictedIds.has(peerOf(c)!) && !blockedIds.has(peerOf(c)!))
+    .map(withInbox);
   const ALL_CHATS = [...customGroups.filter((g: any) => !realIds.has(g.id)), ...realChatRows]
     .filter((c: any) => !hiddenChatIds.has(c.id))
+    .filter((c: any) => { const p = peerOf(c); return !p || (!blockedIds.has(p) && !restrictedIds.has(p)); })
     .map(withInbox)
     .sort((a: any, b: any) => Number(!!b.pinned) - Number(!!a.pinned));
   const totalUnread = ALL_CHATS.reduce((sum, c) => sum + (c.unread || 0), 0);
@@ -1353,9 +1375,9 @@ export default function ConnectScreen() {
                 className={`relative px-3 py-1.5 rounded-full text-xs font-black tracking-widest uppercase transition-colors ${activeTab === 'requests' ? 'bg-neon-purple/20 text-neon-purple border border-neon-purple/30' : 'bg-transparent text-gray-500 border border-transparent'}`}
               >
                 Requests
-                {messageRequests.length > 0 && (
+                {messageRequests.length + restrictedChats.length > 0 && (
                   <span className="ml-1.5 inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-neon-purple text-white text-[10px] font-bold align-middle">
-                    {messageRequests.length > 9 ? '9+' : messageRequests.length}
+                    {messageRequests.length + restrictedChats.length > 9 ? '9+' : messageRequests.length + restrictedChats.length}
                   </span>
                 )}
               </button>
@@ -1366,12 +1388,33 @@ export default function ConnectScreen() {
                   {requestActionError && (
                     <div className="mb-2 text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">{requestActionError}</div>
                   )}
-                  {requestsLoading && messageRequests.length === 0 ? (
+                  {requestsError && (
+                    <div className="mb-2 flex items-center justify-between gap-2 text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2" role="alert">
+                      <span>{requestsError}</span>
+                      <button onClick={() => { void refreshMessageRequests(); }} className="font-bold text-white/80 underline">Try again</button>
+                    </div>
+                  )}
+                  {restrictedChats.length > 0 && (
+                    <div className="mb-3" data-testid="restricted-chats">
+                      <div className="py-2 text-[10px] font-black text-gray-500 uppercase tracking-widest">From people you restricted</div>
+                      {restrictedChats.map((chat: any) => (
+                        <button key={chat.id} onClick={() => navigate(`/chat/${chat.id}`)} className="w-full flex items-center gap-3 py-3 border-b border-white/[0.04] text-left">
+                          <UserAvatar src={chat.avatar} name={chat.name} size={48} />
+                          <div className="flex-1 min-w-0">
+                            <div className="text-white font-semibold text-sm truncate">{chat.name}</div>
+                            <div className="text-white/40 text-xs truncate">{chat.unread ? 'New messages' : 'Open the chat'}</div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {requestsLoading && messageRequests.length === 0 && restrictedChats.length === 0 ? (
                       <div className="flex flex-col items-center justify-center py-20 text-center px-8">
                          <div className="w-8 h-8 rounded-full border-4 border-t-transparent border-neon-purple animate-spin mb-4" />
                          <p className="text-white/60 text-sm">Loading requests...</p>
                       </div>
                   ) : messageRequests.length === 0 ? (
+                      restrictedChats.length > 0 || requestsError ? null :
                       <div className="flex flex-col items-center justify-center py-20 text-center px-8 opacity-60">
                          <MessageCircle className="w-12 h-12 text-gray-500 mb-4" />
                          <p className="text-white font-medium mb-1">No message requests</p>
@@ -1586,7 +1629,9 @@ export default function ConnectScreen() {
               {newChatResults !== null && (
                 <div className="mb-2" data-testid="new-chat-search-results">
                   <div className="px-3 py-2 text-[10px] font-black text-gray-500 uppercase tracking-widest">Search results</div>
-                  {newChatResults.length === 0 ? (
+                  {newChatSearchError ? (
+                    <div className="text-center py-6 text-red-400 text-sm" role="alert">{newChatSearchError}</div>
+                  ) : newChatResults.length === 0 ? (
                     <div className="text-center py-6 text-white/40 text-sm">No one found.</div>
                   ) : newChatResults.map((candidate) => renderNewChatCandidate(candidate))}
                   <div className="h-px bg-white/5 my-2 mx-2" />

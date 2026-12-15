@@ -5926,6 +5926,7 @@ export default function PulseScreen() {
         onSaveEdit={handleOptionsEdit}
         onDelete={handleOptionsDelete}
         onReport={handleOptionsReport}
+        onPromote={(p: any) => navigate('/promote', { state: { prefillContentId: p.serverPostId } })}
         onHide={(p: any) => {
           // Just this post, on this device ("not interested").
           try {

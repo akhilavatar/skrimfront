@@ -445,6 +445,19 @@ function VibeCard({
   const [commentCount, setCommentCount] = useState(() => vibe?.comments ?? 0);
   const [burst, setBurst]   = useState<{ x: number; y: number } | null>(null);
   const [showComments, setShowComments] = useState(false);
+  // Medium round 12 (JRN-B04): a comment notification links here with
+  // &comment=, so open this Vibe's comments once.
+  useEffect(() => {
+    const qs = new URLSearchParams(window.location.search);
+    const linkedId = qs.get('id') || qs.get('v');
+    const myId = (vibe as any)?.serverVibeId || vibe?.id;
+    if (!qs.get('comment') || !linkedId || linkedId !== myId) return;
+    setShowComments(true);
+    qs.delete('comment');
+    const rest = qs.toString();
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${rest ? `?${rest}` : ''}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vibe?.id]);
   const [showShareSheet, setShowShareSheet] = useState(false);
   const [sharesCount, setSharesCount] = useState(() => {
     try {

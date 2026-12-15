@@ -167,6 +167,33 @@ const BubbleShooterScreen = React.lazy(() => import("./screens/BubbleShooterScre
 const CoinWalletScreen = React.lazy(() => import("./screens/CoinWalletScreen"));
 const SocialCalendarScreen = React.lazy(() => import("./screens/SocialCalendarScreen"));
 
+// Medium round 12 (JRN-B55): a shared link (say /post/<id>) opened while
+// signed out is remembered for this tab, and opened once sign-in, the Terms
+// and the first setup are done, instead of landing on the home feed.
+const PENDING_LINK_KEY = 'skrimchat_pending_link';
+function rememberPendingLink() {
+  try {
+    const { pathname, search } = window.location;
+    if (pathname === '/' || !pathname.startsWith('/') || pathname.startsWith('//')) return;
+    sessionStorage.setItem(PENDING_LINK_KEY, pathname + search);
+  } catch {}
+}
+function PendingLinkOpener() {
+  const navigate = useNavigate();
+  React.useEffect(() => {
+    let target: string | null = null;
+    try {
+      target = sessionStorage.getItem(PENDING_LINK_KEY);
+      sessionStorage.removeItem(PENDING_LINK_KEY);
+    } catch {}
+    if (!target || !target.startsWith('/') || target.startsWith('//')) return;
+    if (window.location.pathname + window.location.search !== target) navigate(target, { replace: true });
+  }, [navigate]);
+  return null;
+}
+// Read the link as the app first loads, before anything can change the address.
+if (typeof window !== 'undefined') rememberPendingLink();
+
 function AppContent() {
   // Expose navigate globally so SparkViewer challenge-accept can deep-link
   const navigate = useNavigate();
@@ -415,6 +442,9 @@ export default function App() {
   const retentionOnboarded = useRetentionStore((s) => s.onboarded);
   const retentionKnown = useRetentionStore((s) => s.onboardingKnown);
   useRetentionSweep(isAuthenticated && retentionOnboarded);
+  React.useEffect(() => {
+    if (!isAuthenticated) rememberPendingLink();
+  }, [isAuthenticated]);
 
   // Medium round 11: once signed in, load what belongs to this ACCOUNT from
   // the server: its settings (SET-B06), whether it did the data retention
@@ -520,7 +550,10 @@ export default function App() {
       ) : !retentionOnboarded ? (
         <RetentionSetupScreen onComplete={() => {}} />
       ) : (
-        <MainAppLayout />
+        <>
+          <PendingLinkOpener />
+          <MainAppLayout />
+        </>
       )}
     </Router>
   );

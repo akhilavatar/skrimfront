@@ -75,7 +75,7 @@ function RequirementForm({ catalog, area, onClose, onDone }: { catalog: Catalog;
   );
 }
 
-function QuoteForm({ req, onClose, onSent }: { req: Requirement; onClose: () => void; onSent: (conversationId: string) => void }) {
+function QuoteForm({ req, onClose, onSent }: { req: Requirement; onClose: () => void; onSent: (conversationId: string, text: string) => void }) {
   const [price, setPrice] = useState(req.myQuote ? String(req.myQuote.pricePaise / 100) : '');
   const [quantity, setQuantity] = useState(String(req.quantity));
   const [message, setMessage] = useState('');
@@ -87,7 +87,14 @@ function QuoteForm({ req, onClose, onSent }: { req: Requirement; onClose: () => 
     setError(null);
     try {
       const r = await sendQuote(req.id, { pricePaise: toPaise(price) || 0, quantity: Number(quantity), message, validUntil: validUntil || null });
-      onSent(r.conversationId);
+      // Medium round 12 (JRN-B35): the quote goes into the chat too.
+      const lines = [
+        `${req.myQuote ? 'Updated quote' : 'Quote'} for ${req.title}: ${rupees(toPaise(price) || 0)}/${req.unit}`,
+        `I can supply ${qtyText(Number(quantity), req.unit)}`,
+        ...(validUntil ? [`Price valid till ${dateText(validUntil)}`] : []),
+        ...(message.trim() ? [message.trim()] : []),
+      ];
+      onSent(r.conversationId, lines.join('\n'));
     } catch (e: any) {
       setError(e instanceof VyaporaApiError && e.code === 'NO_SHOP' ? "Open your free shop first (My shop tab) — then you can send quotes." : e.message);
       setBusy(false);
@@ -240,7 +247,7 @@ export function RequirementsTab({ catalog, area, shop, onOpenShop }: { catalog: 
       ))}
       {posting && <RequirementForm catalog={catalog} area={area} onClose={() => setPosting(false)} onDone={() => { setMine(true); setNotice('Posted! Sellers nearby have been told.'); void load(); }} />}
       {quoting && (shop ? (
-        <QuoteForm req={quoting} onClose={() => setQuoting(null)} onSent={(c) => navigate(`/chat/${c}`)} />
+        <QuoteForm req={quoting} onClose={() => setQuoting(null)} onSent={(c, text) => navigate(`/chat/${c}`, { state: { autoSendMessage: text } })} />
       ) : (
         <Sheet title="Open your shop first" onClose={() => setQuoting(null)}>
           <p className="text-sm text-white/70">To send quotes, open your free shop in the <b>My shop</b> tab. It takes a minute.</p>

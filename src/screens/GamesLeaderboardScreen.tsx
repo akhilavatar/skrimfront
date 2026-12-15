@@ -204,7 +204,7 @@ export default function GamesLeaderboardScreen() {
         <div className="flex flex-col h-full bg-[#080810] text-white">
             <div className="sticky top-0 z-50 bg-[#080810]/80 backdrop-blur-xl border-b border-white/10 p-4">
                 <div className="flex items-center gap-4 mb-4">
-                    <button onClick={() => navigate('/games')} className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors">
+                    <button onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/discover'))} aria-label="Back" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors">
                         <ChevronLeft className="w-6 h-6" />
                     </button>
                     <div className="flex-1">
@@ -213,9 +213,9 @@ export default function GamesLeaderboardScreen() {
                         </h1>
                     </div>
                     <button
-                        onClick={() => navigate('/promote')}
+                        onClick={() => navigate('/wallet')}
                         className="flex items-center gap-1.5 bg-gradient-to-r from-yellow-500/20 to-orange-500/20 border border-yellow-500/30 px-3 py-1.5 rounded-xl hover:border-yellow-500/50 transition-colors shrink-0"
-                        title="Tap to redeem coins for ad budget in Promote"
+                        title="Open your coin wallet"
                     >
                         <span className="text-sm leading-none">🪙</span>
                         <span className="text-yellow-400 font-bold text-sm tracking-tight">{coins.toLocaleString()}</span>
@@ -282,7 +282,7 @@ export default function GamesLeaderboardScreen() {
                                 <img src={topThree[1].avatar || null} alt="" className="w-16 h-16 rounded-full border-4 border-slate-300 shadow-[0_0_20px_rgba(203,213,225,0.4)]" />
                             </div>
                             <span className="font-bold text-sm text-white/90 truncate w-20 text-center">{topThree[1].playerName}</span>
-                            <span className="text-slate-300 font-mono font-bold text-xs">{topThree[1].score.toLocaleString()}</span>
+                            <span className="text-slate-300 font-mono font-bold text-xs">{topThree[1].score.toLocaleString()} pts</span>
                             <div className="w-20 h-24 bg-gradient-to-t from-slate-400/20 to-slate-400/5 mt-2 rounded-t-xl border-t-2 border-slate-400 border-x-2 border-x-slate-400/20"></div>
                         </div>
 
@@ -304,7 +304,7 @@ export default function GamesLeaderboardScreen() {
                                 <img src={topThree[2].avatar || null} alt="" className="w-14 h-14 rounded-full border-4 border-orange-700 shadow-[0_0_20px_rgba(194,65,12,0.4)]" />
                             </div>
                             <span className="font-bold text-xs text-white/80 truncate w-16 text-center">{topThree[2].playerName}</span>
-                            <span className="text-orange-400 font-mono font-bold text-[10px]">{topThree[2].score.toLocaleString()}</span>
+                            <span className="text-orange-400 font-mono font-bold text-[10px]">{topThree[2].score.toLocaleString()} pts</span>
                             <div className="w-16 h-20 bg-gradient-to-t from-orange-700/20 to-orange-700/5 mt-2 rounded-t-xl border-t-2 border-orange-700 border-x-2 border-x-orange-700/20"></div>
                         </div>
                     </div>
@@ -320,7 +320,7 @@ export default function GamesLeaderboardScreen() {
                                 <h4 className="font-bold text-white truncate">{score.playerName}{score.isMe ? ' (you)' : ''}</h4>
                             </div>
                             <div className="text-right">
-                                <span className="block font-mono font-black text-[#00F0FF]">{score.score.toLocaleString()}</span>
+                                <span className="block font-mono font-black text-[#00F0FF]">{score.score.toLocaleString()} <span className="text-[10px] text-white/50">pts</span></span>
                             </div>
                         </div>
                     ))}

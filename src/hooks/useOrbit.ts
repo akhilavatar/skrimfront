@@ -841,12 +841,13 @@ export function useOrbit() {
       return { ok: false, reason: 'no_accepted_request', message: 'This match is no longer accepted.' };
     }
     try {
-      const { revealedUserId } = await revealOrbitRequest(request.id);
+      const { revealedUserId, revealedUsername } = await revealOrbitRequest(request.id);
       const matched = users.find((u) => u.publicId === publicId);
       saveRevealedOrbitContact(
         revealedUserId,
         matched?.nickname || request.counterpartNickname || 'Orbit Match',
-        matched?.avatar || request.counterpartAvatar || ''
+        matched?.avatar || request.counterpartAvatar || '',
+        revealedUsername
       );
       // Lets OrbitUserCard show a real, functional FollowButton for this
       // SAME still-accepted match on a later render, without ever

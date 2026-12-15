@@ -78,6 +78,10 @@ export function StepTargeting({ targeting, onChange }: StepTargetingProps) {
   // the targeting step, instead of bloating the app's initial bundle.
   const cscModule = useRef<any>(null);
   const [countriesLoading, setCountriesLoading] = useState(true);
+  // Medium round 12 (JRN-B19): the country list can fail to download; say so
+  // and offer a retry instead of "Loading…" forever.
+  const [countriesError, setCountriesError] = useState(false);
+  const [countriesTry, setCountriesTry] = useState(0);
   const [countries, setCountries] = useState<CountryOption[]>([]);
   const [states, setStates] = useState<StateOption[]>([]);
   const [cities, setCities] = useState<string[]>([]);
@@ -97,7 +101,15 @@ export function StepTargeting({ targeting, onChange }: StepTargetingProps) {
       }
     };
     fetchMetadata();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    setCountriesLoading(true);
+    setCountriesError(false);
     import('country-state-city').then((mod) => {
       if (cancelled) return;
       cscModule.current = mod;
@@ -106,11 +118,22 @@ export function StepTargeting({ targeting, onChange }: StepTargetingProps) {
         .sort((a: CountryOption, b: CountryOption) => a.name.localeCompare(b.name));
       setCountries(list);
       setCountriesLoading(false);
+    }).catch(() => {
+      if (cancelled) return;
+      setCountriesLoading(false);
+      setCountriesError(true);
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [countriesTry]);
+
+  const missingLocation = targeting.scope === 'worldwide' ? null
+    : !targeting.country ? 'Pick a country to continue.'
+    : (targeting.scope === 'radius' || targeting.scope === 'city') && !targeting.state ? 'Pick a state, then a city, to continue.'
+    : (targeting.scope === 'radius' || targeting.scope === 'city') && !targeting.city ? (targeting.scope === 'radius' ? 'Pick the city at the centre of your area to continue.' : 'Pick a city to continue.')
+    : targeting.scope === 'state' && !targeting.state ? 'Pick a state to continue.'
+    : null;
 
   const currentCountryIso = useMemo(
     () => countries.find((c) => c.name === targeting.country)?.isoCode,
@@ -224,8 +247,17 @@ export function StepTargeting({ targeting, onChange }: StepTargetingProps) {
               onChange={(v) => onChange({ ...targeting, city: v || null })}
             />
           )}
+          {countriesError && (
+            <div className="flex items-center justify-between gap-2 text-[11px] text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2" role="alert">
+              <span>Couldn't load the list of places. Check your connection.</span>
+              <button type="button" onClick={() => setCountriesTry((n) => n + 1)} className="font-bold text-white/80 underline">Try again</button>
+            </div>
+          )}
           {targeting.scope === 'radius' && (
             <p className="text-[11px] text-gray-500">Your ad will show to people within {targeting.radiusKm} km of the selected city.</p>
+          )}
+          {missingLocation && !countriesLoading && !countriesError && (
+            <p className="text-[11px] font-semibold text-amber-400" data-testid="targeting-missing">{missingLocation}</p>
           )}
         </div>
       )}

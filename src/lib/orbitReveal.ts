@@ -64,6 +64,8 @@ export interface RevealedOrbitContact {
   displayName: string;
   avatar: string;
   revealedAt: number;
+  /** Medium round 12 (JRN-B25): for the chat header's profile link. */
+  username?: string;
 }
 
 function readRevealed(): Record<string, RevealedOrbitContact> {
@@ -89,8 +91,8 @@ export function getRevealedOrbitContact(userId: string): RevealedOrbitContact | 
   return readRevealed()[userId] || null;
 }
 
-export function saveRevealedOrbitContact(userId: string, displayName: string, avatar: string): RevealedOrbitContact {
-  const entry: RevealedOrbitContact = { userId, displayName, avatar, revealedAt: Date.now() };
+export function saveRevealedOrbitContact(userId: string, displayName: string, avatar: string, username?: string | null): RevealedOrbitContact {
+  const entry: RevealedOrbitContact = { userId, displayName, avatar, revealedAt: Date.now(), ...(username ? { username } : {}) };
   const map = readRevealed();
   map[userId] = entry;
   writeRevealed(map);

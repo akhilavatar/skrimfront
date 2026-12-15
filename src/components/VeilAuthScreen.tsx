@@ -62,7 +62,15 @@ export default function VeilAuthScreen({ onSuccess, onCancel }: VeilAuthScreenPr
           biometricBusyRef.current = false;
           return;
         }
-        // not_configured (server-side WebAuthn disabled in this environment)
+        // not_configured: biometric unlock is switched off on the server.
+        // Medium round 12 (JRN-B32): that used to cover the PIN pad with
+        // "Biometric failed" on every unlock. Hide biometric and use the PIN.
+        if (optsResult.reason === 'not_configured') {
+          setBiometricUnavailable(true);
+          setShowBiometric(false);
+          biometricBusyRef.current = false;
+          return;
+        }
         setBiometricPhase('error');
         setBiometricError(optsResult.message);
         biometricBusyRef.current = false;

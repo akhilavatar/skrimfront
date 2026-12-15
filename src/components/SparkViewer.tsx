@@ -629,7 +629,10 @@ export function SparkViewer({
   }, [radialMenuOpen]);
 
   const musicDurationMs = (spark?.music_duration_s ?? spark?.duration ?? spark?.duration_s ?? spark?.music?.duration_s) ? (spark.music_duration_s ?? spark.duration ?? spark.duration_s ?? spark.music?.duration_s) * 1000 : undefined;
-  const DURATION = musicDurationMs || (spark?.type === "video" ? 15000 : 5000);
+  // Medium round 12 (JRN-B20): a text Spark stays up long enough to read
+  // (5 s, plus about 60 ms a character, up to 12 s).
+  const textLen = typeof spark?.text === "string" ? spark.text.length : 0;
+  const DURATION = musicDurationMs || (spark?.type === "video" ? 15000 : Math.min(12000, 5000 + textLen * 60));
 
   // Real Spark replies (saved on the server). They're private: the Spark's
   // creator sees every reply, everyone else sees only their own. (This used
@@ -848,11 +851,13 @@ export function SparkViewer({
     DURATION,
   ]);
 
+  // JRN-B20: never move on while a sheet, the menu or a hold has paused the
+  // Spark; a Spark that ran out just as one opened moves on once it closes.
   useEffect(() => {
-    if (progress >= 100) {
+    if (progress >= 100 && isActive) {
       handleNext();
     }
-  }, [progress]);
+  }, [progress, isActive]);
 
   const handleNextUser = () => {
     setProgress(0);
@@ -3120,6 +3125,9 @@ export function SparkViewer({
                               showToast("This account can't be blocked yet.");
                               return;
                             }
+                            // Medium round 12 (JRN-B21): ask before blocking.
+                            const who = group?.user?.displayName || group?.user?.username || 'this person';
+                            if (!window.confirm(`Block ${who}? They won't be able to message you or see your Sparks, and you'll both stop following each other.`)) return;
                             blockUserReal(group.userId)
                               .then(() => showToast(`🚫 ${group?.user?.displayName || group?.user?.username || 'User'} has been blocked.`))
                               .catch((e) => showToast(e instanceof PrivacyApiError ? e.message : "Failed to block user."));

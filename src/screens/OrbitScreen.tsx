@@ -12,6 +12,8 @@ import { OrbitAvatar } from '../components/orbit/OrbitAvatar';
 import { MOOD_META, mockActivityRooms, mockOrbitEvents, IcebreakerType, ActivityRoom } from '../lib/mock/mockOrbit';
 import { useVoiceRoomStore, VoiceRoomData } from '../store/voiceRoomStore';
 import { ReportUserSheet } from '../components/ReportUserSheet';
+import { FollowButton } from '../components/ui';
+import { getRevealedUserIdForPublicId } from '../lib/orbitReveal';
 
 export default function OrbitScreen() {
   const navigate = useNavigate();
@@ -387,6 +389,8 @@ export default function OrbitScreen() {
                     <p className="font-bold text-sm text-white truncate">{m.nickname}</p>
                     <p className="text-[11px] text-white/40">Matched in Orbit</p>
                   </div>
+                  {/* Medium round 12 (JRN-B25): follow a match once you've both revealed. */}
+                  {getRevealedUserIdForPublicId(m.publicId) && <FollowButton userId={getRevealedUserIdForPublicId(m.publicId)!} />}
                   <button
                     onClick={() => openMatchChat(m.publicId)}
                     disabled={matchBusy === m.publicId}

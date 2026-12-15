@@ -520,7 +520,7 @@ export default function BooksScreen() {
           <div className="flex justify-between items-center">
             <h2 className="text-sm font-bold uppercase tracking-wider text-gray-400 flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-neon-blue" /> 
-              {isOwnLibrary ? "Publications Collection" : `${targetUsername}'s Publications`}
+              {isOwnLibrary ? "Publications Collection" : "Shared PDFs"}
             </h2>
             {!loading && !error && !noSuchUser && (
               <span className="text-xs text-gray-500 bg-white/5 px-2.5 py-1 rounded-full border border-white/5 font-semibold">
@@ -548,11 +548,11 @@ export default function BooksScreen() {
           ) : filteredBooks.length === 0 ? (
             <div className="bg-[#0A0A0F] border border-white/5 rounded-2xl p-12 text-center flex flex-col items-center justify-center">
               <Book className="w-12 h-12 text-gray-600 mb-3" />
-              <p className="text-sm font-bold text-gray-300">No publications found</p>
+              <p className="text-sm font-bold text-gray-300">{isOwnLibrary ? "No publications found" : "No PDFs shared yet"}</p>
               <p className="text-xs text-gray-500 mt-1 max-w-xs">
                 {isOwnLibrary 
                   ? "Your reading collection is empty. Drag or upload a PDF to publish it safely." 
-                  : "This creator hasn't published any protected literature yet."}
+                  : "Any books they write on SkrimChat show above, under Written on SkrimChat."}
               </p>
             </div>
           ) : (

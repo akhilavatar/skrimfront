@@ -481,6 +481,9 @@ export default function ChatThreadScreen() {
   const [showGamePicker, setShowGamePicker] = useState(false);
   const [socket, setSocket] = useState<WebSocket | null>(null);
   const [wsLoading, setWsLoading] = useState(true);
+  // Medium round 12 (JRN-B24): Retry reconnects this chat only, instead of
+  // reloading the whole app (which opened every socket again).
+  const [wsRetryKey, setWsRetryKey] = useState(0);
   const [wsError, setWsError] = useState<string | null>(null);
   // Real Privacy & Safety backend — true only for a "error"/USER_BLOCKED
   // payload (server.ts's isMessageBlockedByRecipient). Distinct from every
@@ -634,6 +637,10 @@ export default function ChatThreadScreen() {
     let cancelled = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let currentWs: WebSocket | null = null;
+    // Medium round 12 (JRN-B24): wait longer after each failed try (2 s, 4 s,
+    // 8 s ... up to 30 s) so a bad connection doesn't use up the server's
+    // connect limit. A good connection resets it.
+    let failedTries = 0;
 
     const connect = () => {
       if (cancelled) return;
@@ -664,6 +671,7 @@ export default function ChatThreadScreen() {
 
       ws.onopen = () => {
         if (cancelled) return;
+        failedTries = 0;
         console.log("[WebSocket] Connected to signaling at", wsUrl);
         // A successful (re)connect clears an earlier connection error.
         setWsError((prev) => (prev === "Real-time connection error" || prev === "Failed to establish real-time connection" ? null : prev));
@@ -1307,7 +1315,9 @@ export default function ChatThreadScreen() {
         // retry for the calling socket) — without this, a dropped
         // connection would just sit closed forever and the offline queue
         // would never get a chance to flush on its own.
-        reconnectTimer = setTimeout(connect, 2000);
+        const delay = Math.min(30000, 2000 * 2 ** failedTries) + Math.floor(Math.random() * 500);
+        failedTries += 1;
+        reconnectTimer = setTimeout(connect, delay);
       };
     };
 
@@ -1330,7 +1340,7 @@ export default function ChatThreadScreen() {
       if (reconnectTimer) clearTimeout(reconnectTimer);
       currentWs?.close();
     };
-  }, [chatId, currentUser?.id, currentUser?.username, resolvedChat.signalingUserId, lockedUntilPin]);
+  }, [chatId, currentUser?.id, currentUser?.username, resolvedChat.signalingUserId, lockedUntilPin, wsRetryKey]);
   
   const [themeId, setThemeId] = useState<string>(() => {
      const stored = localStorage.getItem(`chat_theme_${chatId || 'default'}`);
@@ -1947,6 +1957,28 @@ export default function ChatThreadScreen() {
       setSuggestedReplies([]);
     }
   }, [messages, mood]);
+
+  // Medium round 12 (JRN-B35): a Vyapora enquiry or quote the person just
+  // wrote and sent arrives with `autoSendMessage`, and goes into this chat as
+  // their first message (end-to-end encrypted like any other). If the chat
+  // can't be reached, the words wait in the message box instead.
+  const autoSendMessage = (location.state as any)?.autoSendMessage as string | undefined;
+  const autoSentRef = React.useRef(false);
+  const [autoSendTick, setAutoSendTick] = useState(0);
+  const [autoSendFallback, setAutoSendFallback] = useState<string | null>(null);
+  useEffect(() => {
+    if (!autoSendMessage || autoSentRef.current) return;
+    const ready = !isGroupChat && !!resolvedChat.signalingUserId && !!socket && socket.readyState === WebSocket.OPEN;
+    if (!ready && autoSendTick < 16) {
+      const t = window.setTimeout(() => setAutoSendTick((n) => n + 1), 500);
+      return () => window.clearTimeout(t);
+    }
+    autoSentRef.current = true;
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    if (!isGroupChat && resolvedChat.signalingUserId) handleSendMessage(autoSendMessage);
+    else setAutoSendFallback(autoSendMessage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSendMessage, autoSendTick, socket, resolvedChat.signalingUserId]);
 
   const handleSendMessage = (text: string, isPulsed: boolean = false, viewOnce: boolean = false) => {
     const online = !!(socket && socket.readyState === WebSocket.OPEN);
@@ -3658,7 +3690,7 @@ export default function ChatThreadScreen() {
               {/* Blocked is permanent for this pair, not a transient connection
                   problem — retrying/reloading won't help, so skip the action. */}
               {!wsErrorIsBlocked && (
-                <button onClick={() => window.location.reload()} className="text-[10px] bg-white/10 hover:bg-white/20 px-2 py-1 rounded text-white font-bold">RETRY</button>
+                <button onClick={() => setWsRetryKey((k) => k + 1)} className="text-[10px] bg-white/10 hover:bg-white/20 px-2 py-1 rounded text-white font-bold">RETRY</button>
               )}
            </div>
         </div>
@@ -3786,7 +3818,7 @@ export default function ChatThreadScreen() {
             editingMessage={editingMessage}
             onEditMessage={handleEditMessage}
             onCancelEdit={() => setEditingMessage(null)}
-            initialDraftText={prefillMessage}
+            initialDraftText={prefillMessage || autoSendFallback || undefined}
          />
          )}
       </div>

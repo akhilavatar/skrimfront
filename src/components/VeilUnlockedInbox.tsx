@@ -135,6 +135,8 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
   const [inviteUiState, setInviteUiState] = useState<Record<string, { revealed?: boolean; isAccepting?: boolean; isDeclining?: boolean; confirmDecline?: boolean }>>({});
 
   const [contextMenuState, setContextMenuState] = useState<{ isOpen: boolean, conversation: any | null }>({ isOpen: false, conversation: null });
+  // Medium round 12 (JRN-B32): the tab bar covered the long-press menu.
+  useHideBottomTabs(contextMenuState.isOpen);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
