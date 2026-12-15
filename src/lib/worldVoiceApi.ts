@@ -144,10 +144,20 @@ export async function startVoiceRoom(
   };
 }
 
+/** Someone live in the room right now, with their public names (Medium round 7, WLD-B25). */
+export interface VoiceRoomParticipantInfo {
+  userId: string;
+  role: VoiceParticipantRole;
+  username: string | null;
+  displayName: string | null;
+  avatar: string | null;
+}
+
 export interface ActiveVoiceRoomResult {
   session: VoiceSessionRow | null;
   participantCount: number;
   myRole: VoiceParticipantRole | null;
+  participants: VoiceRoomParticipantInfo[];
 }
 
 /**
@@ -168,6 +178,7 @@ export async function getActiveVoiceRoom(worldId: string): Promise<ActiveVoiceRo
     session: data.session ? mapSession(data.session) : null,
     participantCount: data.participantCount ?? 0,
     myRole: data.myRole ?? null,
+    participants: Array.isArray(data.participants) ? data.participants : [],
   };
 }
 

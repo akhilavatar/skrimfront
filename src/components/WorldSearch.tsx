@@ -1,5 +1,5 @@
 import { searchDiscover } from "../lib/discoverApi";
-import { formatCount } from "../constants/worldCategories";
+import { formatCount, WORLD_CATEGORIES, worldInCategory } from "../constants/worldCategories";
 import { COLORS } from '../constants/colors';
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
@@ -18,17 +18,19 @@ const TRENDING_SEARCHES = [
 // "Active"/"Trending"/"New" filters had no data behind them and did nothing.
 const QUICK_FILTERS = ["All", "Free", "💎 Paid"];
 
-const CITY_FILTERS = ["Global", "Mumbai", "Delhi", "Bangalore", "Hyderabad", "Chennai", "Pune", "Kolkata"];
+// Medium round 7 (WLD-B12): city and language filters and "Most active"
+// were removed — Worlds have no city, language or activity data, so those
+// options quietly changed nothing. Category chips use the shared list and
+// match the World's category whatever its case.
+const INTEREST_FILTERS = WORLD_CATEGORIES.slice(0, 7).map((c) => ({ label: `${c.emoji} ${c.label}`, value: c.id }));
+const SORT_OPTIONS = ["Most members", "Newest", "Most relevant"];
 
-const INTEREST_FILTERS = [
-  { label: "🎮 Gaming", value: "Gaming" },
-  { label: "🎵 Music", value: "Music" },
-  { label: "💻 Tech", value: "Tech" },
-  { label: "🏋 Fitness", value: "Fitness" },
-  { label: "📚 Learning", value: "Learning" },
-  { label: "🎨 Art", value: "Art" },
-  { label: "🍕 Food", value: "Food" },
-];
+const escapeRegExp = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const inAnyCategory = (category: string | null | undefined, ids: string[]) =>
+  ids.some((id) => {
+    const meta = WORLD_CATEGORIES.find((c) => c.id === id);
+    return meta ? worldInCategory(category, meta) : false;
+  });
 
 export function WorldSearch({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const navigate = useNavigate();
@@ -40,14 +42,12 @@ export function WorldSearch({ isOpen, onClose }: { isOpen: boolean; onClose: () 
   const [activeFilter, setActiveFilter] = useState("All");
   const [showMoreFilters, setShowMoreFilters] = useState(false);
 
-  // City & Interest filter chips
-  const [selectedCity, setSelectedCity] = useState("Global");
+  // Interest filter chips
   const [selectedInterests, setSelectedInterests] = useState<string[]>([]);
 
   // Advanced filters
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [selectedSize, setSelectedSize] = useState<string>("Any size");
-  const [selectedLanguages, setSelectedLanguages] = useState<string[]>([]);
   const [selectedSort, setSelectedSort] = useState<string>("Most members");
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -87,46 +87,49 @@ export function WorldSearch({ isOpen, onClose }: { isOpen: boolean; onClose: () 
     activeFilter !== "All" ||
     selectedCategories.length > 0 ||
     selectedSize !== "Any size" ||
-    selectedLanguages.length > 0 ||
     selectedInterests.length > 0 ||
     selectedSort !== "Most members";
 
   const activeAdvancedFilterCount =
     (selectedCategories.length > 0 ? 1 : 0) +
     (selectedSize !== "Any size" ? 1 : 0) +
-    (selectedLanguages.length > 0 ? 1 : 0) +
     (selectedSort !== "Most members" ? 1 : 0);
 
   const clearAdvancedFilters = () => {
     setSelectedCategories([]);
     setSelectedSize("Any size");
-    setSelectedLanguages([]);
     setSelectedSort("Most members");
   };
 
   const filteredWorlds = useMemo(() => {
     let result = allWorlds;
-    if (debouncedQuery.trim()) {
-      const lowerQ = debouncedQuery.toLowerCase();
+    const lowerQ = debouncedQuery.trim().toLowerCase();
+    if (lowerQ) {
       result = result.filter(
         w => w.name.toLowerCase().includes(lowerQ) || (w.description && w.description.toLowerCase().includes(lowerQ))
       );
     }
     if (activeFilter === "Free") result = result.filter(w => !w.paid);
     if (activeFilter === "💎 Paid") result = result.filter(w => w.paid);
-    if (selectedInterests.length > 0) {
-      result = result.filter(w => w.category && selectedInterests.includes(w.category));
-    }
-    if (selectedCategories.length > 0) {
-      result = result.filter(w => w.category && selectedCategories.includes(w.category));
-    }
+    if (selectedInterests.length > 0) result = result.filter(w => inAnyCategory(w.category, selectedInterests));
+    if (selectedCategories.length > 0) result = result.filter(w => inAnyCategory(w.category, selectedCategories));
     if (selectedSize === "Small (< 1k members)") result = result.filter(w => w.members < 1000);
     if (selectedSize === "Medium (1k - 10k)") result = result.filter(w => w.members >= 1000 && w.members <= 10000);
     if (selectedSize === "Large (10k+)") result = result.filter(w => w.members > 10000);
     if (selectedSort === "Most members") result = [...result].sort((a, b) => b.members - a.members);
-    else if (selectedSort === "Most active") result = [...result].sort((a, b) => (a.active === b.active ? 0 : a.active ? -1 : 1));
+    else if (selectedSort === "Newest") {
+      const t = (w: any) => (w.createdAt ? Date.parse(w.createdAt) || 0 : 0);
+      result = [...result].sort((a, b) => t(b) - t(a));
+    } else if (selectedSort === "Most relevant" && lowerQ) {
+      // Name starts with the words first, then name contains them, then description only.
+      const score = (w: any) => {
+        const n = w.name.toLowerCase();
+        return n.startsWith(lowerQ) ? 0 : n.includes(lowerQ) ? 1 : 2;
+      };
+      result = [...result].sort((a, b) => score(a) - score(b) || b.members - a.members);
+    }
     return result;
-  }, [allWorlds, debouncedQuery, activeFilter, selectedCategories, selectedSize, selectedLanguages, selectedCity, selectedInterests, selectedSort]);
+  }, [allWorlds, debouncedQuery, activeFilter, selectedCategories, selectedSize, selectedInterests, selectedSort]);
 
   // Real people search (it used to list three made-up accounts).
   const [filteredMembers, setFilteredMembers] = useState<{ id: string; username: string; displayName: string | null; avatarUrl: string | null }[]>([]);
@@ -149,12 +152,12 @@ export function WorldSearch({ isOpen, onClose }: { isOpen: boolean; onClose: () 
 
   const renderHighlighted = (text: string, highlight: string) => {
     if (!highlight.trim()) return <>{text}</>;
-    const regex = new RegExp(`(${highlight})`, "gi");
+    const regex = new RegExp(`(${escapeRegExp(highlight)})`, "gi");
     const parts = text.split(regex);
     return (
       <>
         {parts.map((part, i) =>
-          regex.test(part) ? <span key={i} className="text-neon-purple-2">{part}</span> : <span key={i}>{part}</span>
+          part.toLowerCase() === highlight.toLowerCase() ? <span key={i} className="text-neon-purple-2">{part}</span> : <span key={i}>{part}</span>
         )}
       </>
     );
@@ -352,9 +355,6 @@ export function WorldSearch({ isOpen, onClose }: { isOpen: boolean; onClose: () 
                       <div>
                         <h3 className="text-[12px] font-bold text-skrim-muted uppercase tracking-wider mb-3">
                           Worlds ({filteredWorlds.length})
-                          {selectedCity !== "Global" && (
-                            <span className="ml-2 text-skrim-info normal-case font-normal">near {selectedCity}</span>
-                          )}
                         </h3>
                         <div className="flex flex-col gap-3">
                           {filteredWorlds.map((world, i) => (
@@ -450,8 +450,9 @@ export function WorldSearch({ isOpen, onClose }: { isOpen: boolean; onClose: () 
                 <div>
                   <h4 className="text-[12px] font-bold text-skrim-muted uppercase tracking-wider mb-3">Category</h4>
                   <div className="flex flex-wrap gap-2">
-                    {["🎮 Gaming", "🎵 Music", "🎨 Art", "💻 Tech", "🏋 Fitness", "📚 Learning", "🍕 Food"].map(cat => {
-                      const simpleName = cat.split(" ")[1];
+                    {WORLD_CATEGORIES.map(c => {
+                      const cat = `${c.emoji} ${c.label}`;
+                      const simpleName = c.id;
                       const isSelected = selectedCategories.includes(simpleName);
                       return (
                         <button
@@ -484,33 +485,11 @@ export function WorldSearch({ isOpen, onClose }: { isOpen: boolean; onClose: () 
                   </div>
                 </div>
 
-                {/* Language */}
-                <div>
-                  <h4 className="text-[12px] font-bold text-skrim-muted uppercase tracking-wider mb-3">Language</h4>
-                  <div className="flex flex-wrap gap-2">
-                    {["Hindi", "English", "Tamil", "Telugu", "Marathi", "Bengali"].map(lang => {
-                      const isSelected = selectedLanguages.includes(lang);
-                      return (
-                        <button
-                          key={lang}
-                          onClick={() => {
-                            if (isSelected) setSelectedLanguages(selectedLanguages.filter(l => l !== lang));
-                            else setSelectedLanguages([...selectedLanguages, lang]);
-                          }}
-                          className={`px-4 py-2 rounded-xl text-[13px] font-bold transition-all border ${isSelected ? "bg-neon-purple-2/20 border-neon-purple-2 text-white" : "bg-white/5 border-white/10 text-white/70 hover:bg-white/10 hover:text-white"}`}
-                        >
-                          {lang} {isSelected && <Check size={12} className="inline ml-1" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
                 {/* Sort By */}
                 <div>
                   <h4 className="text-[12px] font-bold text-skrim-muted uppercase tracking-wider mb-3">Sort By</h4>
                   <div className="flex flex-col gap-3">
-                    {["Most members", "Most active", "Newest", "Most relevant"].map(sort => (
+                    {SORT_OPTIONS.map(sort => (
                       <label key={sort} className="flex items-center gap-3 cursor-pointer group" onClick={() => setSelectedSort(sort)}>
                         <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${selectedSort === sort ? "border-neon-purple-2" : "border-skrim-muted group-hover:border-white"}`}>
                           {selectedSort === sort && <div className="w-2.5 h-2.5 bg-neon-purple-2 rounded-full" />}

@@ -1,10 +1,11 @@
-import { worldInCategory, formatCount } from "../constants/worldCategories";
+import { worldInCategory, formatCount, WORLD_CATEGORIES } from "../constants/worldCategories";
 import { COLORS } from '../constants/colors';
 import React, { useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { ChevronLeft, Search, ChevronDown, User, Flame } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { useWorlds } from "../hooks/useWorldMembership";
+import { WorldSearch } from "../components/WorldSearch";
 
 // Similar data to WorldsScreen
 const PRESET_ATMOSPHERES: Record<string, string[]> = {
@@ -18,93 +19,17 @@ const PRESET_ATMOSPHERES: Record<string, string[]> = {
   slate: ["#334155", "#64748B"],
 };
 
-const CATEGORIES = [
-  {
-    id: "gaming",
-    label: "Gaming",
-    emoji: "🎮",
-    count: 142,
-    color: PRESET_ATMOSPHERES.nebula,
-    totalMembers: "2.4M",
-  },
-  {
-    id: "music",
-    label: "Music",
-    emoji: "🎵",
-    count: 89,
-    color: PRESET_ATMOSPHERES.solar,
-    totalMembers: "1.2M",
-  },
-  {
-    id: "art",
-    label: "Art",
-    emoji: "🎨",
-    count: 76,
-    color: PRESET_ATMOSPHERES.ocean,
-    totalMembers: "850K",
-  },
-  {
-    id: "tech",
-    label: "Tech",
-    emoji: "💻",
-    count: 210,
-    color: PRESET_ATMOSPHERES.slate,
-    totalMembers: "3.1M",
-  },
-  {
-    id: "fitness",
-    label: "Fitness",
-    emoji: "🏋️",
-    count: 54,
-    color: PRESET_ATMOSPHERES.crimson,
-    totalMembers: "920K",
-  },
-  {
-    id: "learning",
-    label: "Learning",
-    emoji: "📚",
-    count: 112,
-    color: PRESET_ATMOSPHERES.midnight,
-    totalMembers: "1.8M",
-  },
-  {
-    id: "food",
-    label: "Food",
-    emoji: "🍕",
-    count: 48,
-    color: PRESET_ATMOSPHERES.rose,
-    totalMembers: "450K",
-  },
-  {
-    id: "travel",
-    label: "Travel",
-    emoji: "✈️",
-    count: 62,
-    color: PRESET_ATMOSPHERES.forest,
-    totalMembers: "600K",
-  },
-  {
-    id: "movies",
-    label: "Movies",
-    emoji: "🎬",
-    count: 91,
-    color: PRESET_ATMOSPHERES.midnight,
-    totalMembers: "1.4M",
-  },
-  {
-    id: "business",
-    label: "Business",
-    emoji: "💼",
-    count: 104,
-    color: PRESET_ATMOSPHERES.solar,
-    totalMembers: "2.1M",
-  },
-];
+// Medium round 7 (WLD-B13): the shared category list, so every category has a page.
+const CATEGORIES = WORLD_CATEGORIES.map((c) => ({
+  ...c,
+  color: PRESET_ATMOSPHERES[c.atmosphere] ?? PRESET_ATMOSPHERES.nebula,
+}));
 
 export function WorldCategoryScreen() {
   const { categoryId } = useParams<{ categoryId: string }>();
   const navigate = useNavigate();
-  const { communities: allWorlds = [] } = useWorlds();
+  const { communities: allWorlds = [], loading, error, refresh } = useWorlds();
+  const [searchOpen, setSearchOpen] = useState(false);
 
   const [sortOpen, setSortOpen] = useState(false);
   const [activeSort, setActiveSort] = useState("Most members");
@@ -123,7 +48,11 @@ export function WorldCategoryScreen() {
   const categoryWorlds = allWorlds
     .filter((w) => worldInCategory(w.category, category))
     // The server lists newest first; "Most members" re-sorts.
-    .sort((a, b) => (activeSort === "Newest" ? 0 : b.members - a.members));
+    .sort((a, b) =>
+      activeSort === "Newest"
+        ? (Date.parse(b.createdAt ?? "") || 0) - (Date.parse(a.createdAt ?? "") || 0)
+        : b.members - a.members,
+    );
   const biggest = [...categoryWorlds].sort((a, b) => b.members - a.members)[0];
   const totalMembers = categoryWorlds.reduce((sum, w) => sum + (Number(w.members) || 0), 0);
   const fmtCount = (n: number) => n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M` : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K` : String(n);
@@ -161,7 +90,11 @@ export function WorldCategoryScreen() {
               {category.label}
             </h1>
           </div>
-          <button className="w-10 h-10 -mr-2 rounded-full flex items-center justify-center text-white hover:bg-white/10 transition-colors">
+          <button
+            onClick={() => setSearchOpen(true)}
+            aria-label="Search Worlds"
+            className="w-10 h-10 -mr-2 rounded-full flex items-center justify-center text-white hover:bg-white/10 transition-colors"
+          >
             <Search size={20} />
           </button>
         </div>
@@ -181,7 +114,18 @@ export function WorldCategoryScreen() {
       >
         <div className="flex items-center gap-2 text-white text-sm font-bold opacity-90">
           <span className="text-lg leading-none">{category.emoji}</span>
-          {biggest ? `Biggest: ${biggest.name}` : "No Worlds here yet — create the first one"}
+          {loading
+            ? "Loading Worlds…"
+            : error
+              ? "Couldn't load Worlds."
+              : biggest
+                ? `Biggest: ${biggest.name}`
+                : "No Worlds here yet — create the first one"}
+          {error && !loading && (
+            <button onClick={() => refresh()} className="ml-2 px-3 py-1 rounded-full bg-white/10 text-xs font-bold">
+              Try again
+            </button>
+          )}
         </div>
       </div>
 
@@ -301,6 +245,9 @@ export function WorldCategoryScreen() {
           })}
         </div>
       </div>
+      <AnimatePresence>
+        {searchOpen && <WorldSearch isOpen={searchOpen} onClose={() => setSearchOpen(false)} />}
+      </AnimatePresence>
     </div>
   );
 }

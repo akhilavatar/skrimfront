@@ -1,22 +1,21 @@
 import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { COLORS } from "../constants/colors";
-import { X, ArrowRight, ArrowLeft, Gamepad2, Music, Palette, Monitor, Dumbbell, BookOpen, Pizza, Plane, Briefcase, Coffee, Check, Image as ImageIcon, Camera } from "lucide-react";
+import { X, ArrowRight, ArrowLeft, Gamepad2, Music, Palette, Monitor, Dumbbell, BookOpen, Pizza, Plane, Briefcase, Coffee, Film, Leaf, FlaskConical, Check, Image as ImageIcon, Camera } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { createWorld, getMembershipStatus } from "../lib/worldsApi";
+import { uploadToS3 } from "../lib/services/s3Upload";
 import { WORLD_ATMOSPHERES as ATMOSPHERES } from "../constants/worldAtmospheres";
 
 /**
- * A cover photo is captured as a data: URI (FileReader.readAsDataURL) but
- * the real backend's coverUrl column caps at 2048 characters
- * (worldsSchemas.ts's updateBrandingSchema/createWorldSchema) — any real
- * photo's base64 payload is far larger than that. Rather than let world
- * creation fail validation over a cosmetic field, an oversized cover is
- * dropped before sending (world still creates successfully, just without
- * a cover) — a real CDN upload path for world covers is out of this
- * pass's scope (membership/roles/creation wiring only).
+ * Medium round 7 (WLD-B16): the cover photo is uploaded to SkrimChat storage
+ * when the World is created (the server only takes a link, not the photo
+ * itself). The data: URI is kept only for the on-screen preview.
  */
-const MAX_INLINE_COVER_LENGTH = 2048;
+const MAX_COVER_BYTES = 10 * 1024 * 1024;
+/** Medium round 7 (WLD-B01): any language's letters, numbers, spaces and - ' & . are allowed. */
+const WORLD_NAME_MAX = 60;
+const cleanWorldName = (v: string) => v.replace(/[^\p{L}\p{M}\p{N} '&.\-]/gu, "").slice(0, WORLD_NAME_MAX);
 
 const CATEGORIES = [
   { id: "gaming", label: "Gaming", icon: Gamepad2 },
@@ -28,7 +27,11 @@ const CATEGORIES = [
   { id: "food", label: "Food & Culture", icon: Pizza },
   { id: "travel", label: "Travel", icon: Plane },
   { id: "business", label: "Business", icon: Briefcase },
-  { id: "lifestyle", label: "Lifestyle", icon: Coffee }
+  { id: "lifestyle", label: "Lifestyle", icon: Coffee },
+  // Medium round 7 (WLD-B13): the categories the Worlds home shows as tiles.
+  { id: "movies", label: "Movies", icon: Film },
+  { id: "nature", label: "Nature", icon: Leaf },
+  { id: "science", label: "Science", icon: FlaskConical }
 ];
 
 const QUICK_RULES = [
@@ -85,6 +88,7 @@ export function CommunityCreateFlow({ onClose }: CreateFlowProps) {
     paid: false,
     price: "",
     cover: "",
+    coverFile: null as File | null,
     isPrivate: false
   });
 
@@ -114,8 +118,22 @@ export function CommunityCreateFlow({ onClose }: CreateFlowProps) {
     try {
       const pricePaise =
         formData.paid && formData.price ? Math.round(parseFloat(formData.price) * 100) : undefined;
-      const coverUrl =
-        formData.cover && formData.cover.length <= MAX_INLINE_COVER_LENGTH ? formData.cover : undefined;
+      // Medium round 7 (WLD-B17): a paid World needs a price, or nobody could join it.
+      if (formData.paid && !(pricePaise && pricePaise > 0)) {
+        setCreateError("Set an entry price for your paid World.");
+        setIsCreating(false);
+        return;
+      }
+      let coverUrl: string | undefined;
+      if (formData.coverFile) {
+        try {
+          coverUrl = (await uploadToS3(formData.coverFile, "world-media", "cover", formData.coverFile.name)).url;
+        } catch {
+          setCreateError("We couldn't upload your cover photo. Try again, or remove the photo to create your World without it.");
+          setIsCreating(false);
+          return;
+        }
+      }
 
       const world = await createWorld({
         name: formData.name,
@@ -418,13 +436,13 @@ function Step1Name({ data, onChange, onNext, activeColors }: any) {
            <input 
              type="text" 
              value={data.name} 
-             onChange={e => onChange({ name: e.target.value.replace(/[^a-zA-Z0-9 ]/g, "").substring(0, 30) })}
+             onChange={e => onChange({ name: cleanWorldName(e.target.value) })}
              placeholder="World Name"
              autoFocus
              className="w-full bg-skrim-surface-2 border border-white/10 rounded-xl px-4 py-3.5 text-[16px] text-white outline-none focus:border-white/30 transition-colors"
            />
-           <div className={`text-[11px] mt-1.5 text-right font-medium ${data.name.length >= 30 ? 'text-red-500' : 'text-skrim-muted'}`}>
-             {data.name.length}/30 characters
+           <div className={`text-[11px] mt-1.5 text-right font-medium ${data.name.length >= WORLD_NAME_MAX ? 'text-red-500' : 'text-skrim-muted'}`}>
+             {data.name.length}/{WORLD_NAME_MAX} characters
            </div>
          </div>
 
@@ -462,13 +480,20 @@ function Step1Name({ data, onChange, onNext, activeColors }: any) {
 
 function Step2Atmosphere({ data, onChange, onNext, activeColors }: any) {
   const coverInputRef = useRef<HTMLInputElement>(null);
+  const [coverError, setCoverError] = useState<string | null>(null);
 
   const handleCoverChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (file) {
+      if (file.size > MAX_COVER_BYTES) {
+        setCoverError("That photo is over 10 MB. Please pick a smaller one.");
+        return;
+      }
+      setCoverError(null);
       const reader = new FileReader();
       reader.onloadend = () => {
-        onChange({ cover: reader.result as string });
+        onChange({ cover: reader.result as string, coverFile: file });
       };
       reader.readAsDataURL(file);
     }
@@ -483,6 +508,7 @@ function Step2Atmosphere({ data, onChange, onNext, activeColors }: any) {
       <input type="file" ref={coverInputRef} className="hidden" accept="image/*" onChange={handleCoverChange} />
       <div className="mb-6">
         <p className="text-[10px] font-bold text-skrim-muted uppercase tracking-widest mb-3">Cover Photo (optional)</p>
+        {coverError && <p className="text-[12px] text-red-400 mb-2">{coverError}</p>}
         <div
           onClick={() => coverInputRef.current?.click()}
           className="relative w-full h-[110px] rounded-2xl border-2 border-dashed border-white/10 hover:border-white/20 transition-colors cursor-pointer overflow-hidden flex items-center justify-center group"
@@ -498,7 +524,7 @@ function Step2Atmosphere({ data, onChange, onNext, activeColors }: any) {
                 <span className="text-white text-[12px] font-bold flex items-center gap-1.5"><Camera className="w-3.5 h-3.5" /> Change cover</span>
               </div>
               <button
-                onClick={(e) => { e.stopPropagation(); onChange({ cover: "" }); }}
+                onClick={(e) => { e.stopPropagation(); onChange({ cover: "", coverFile: null }); }}
                 className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 flex items-center justify-center text-white/80 hover:text-white hover:bg-black/80 transition-colors z-10"
               >
                 <X className="w-3.5 h-3.5" />
@@ -828,7 +854,7 @@ function Step5Paid({ data, onChange, onNext, activeColors, isCreating, createErr
            <div className="w-10 h-10 rounded-full flex items-center justify-center text-xl shrink-0 border border-yellow-500/30" style={{ background: 'linear-gradient(135deg, rgba(234,179,8,0.2), transparent)' }}>💎</div>
            <div>
              <h4 className={`text-[15px] font-bold mb-1 ${data.paid ? 'text-yellow-500' : 'text-white'}`}>PAID WORLD</h4>
-             <p className="text-[13px] text-skrim-muted">Members pay an entry fee. You earn revenue.</p>
+             <p className="text-[13px] text-skrim-muted">Members pay a one-time entry fee to join.</p>
            </div>
          </div>
 
@@ -864,10 +890,7 @@ function Step5Paid({ data, onChange, onNext, activeColors, isCreating, createErr
                      <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-yellow-500/50" /> 💎 Paid Member status badge</li>
                    </ul>
 
-                   <div className="bg-yellow-500/10 border border-yellow-500/20 p-3 rounded-xl flex items-center justify-between text-[12px]">
-                     <span className="text-yellow-500/80 font-medium">You earn 80% of revenue.</span>
-                     <span className="text-yellow-500 font-bold">✨</span>
-                   </div>
+
                 </div>
               </motion.div>
             )}

@@ -36,7 +36,7 @@ import { WorldsApiError } from '../lib/worldsApi';
  *     returned to justify the old "creator earning after platform fee"
  *     framing.
  *   - Paid Members count (totalPaidMembers)
- *   - Price / month — sourced from the world's own real `price` field
+ *   - Entry price (one-time) — sourced from the world's own real `price` field
  *     (worldsApi.ts's CommunityListItem — actually price_paise despite the
  *     name, see worldsService.ts's listCommunities), not the earnings
  *     endpoint, but a real value either way.
@@ -50,9 +50,11 @@ import { WorldsApiError } from '../lib/worldsApi';
 export default function CreatorEarningsScreen() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const worldId = id || 'c004';
+  // Medium round 7 (WLD-B40): no made-up fallback World — only the one in
+  // the address.
+  const worldId = id || '';
   const { communities: worlds = [] } = useWorlds();
-  const world = worlds.find(c => c.id === worldId) || worlds[0];
+  const world = worlds.find(c => c.id === worldId);
 
   const [counter, setCounter] = useState(0);
   const [earnings, setEarnings] = useState<worldsApi.WorldEarnings | null>(null);
@@ -60,14 +62,24 @@ export default function CreatorEarningsScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const loadEarnings = async () => {
-    if (!worldId) return;
+    if (!worldId) {
+      setError("This World couldn't be found.");
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
       const data = await worldsApi.getWorldEarnings(worldId);
       setEarnings(data);
     } catch (err: any) {
-      setError(err instanceof WorldsApiError ? err.message : "Failed to load world earnings.");
+      setError(
+        err instanceof WorldsApiError && err.code === 'forbidden'
+          ? "Only this World's owner and admins can see its earnings."
+          : err instanceof WorldsApiError && err.code === 'not_found'
+            ? "This World couldn't be found."
+            : "Couldn't load the earnings. Check your connection and try again.",
+      );
     } finally {
       setLoading(false);
     }
@@ -185,7 +197,7 @@ export default function CreatorEarningsScreen() {
                  <h2 className="text-5xl font-black bg-gradient-to-r from-premium-gold to-premium-gold-light bg-clip-text text-transparent mb-1 drop-shadow-lg">
                    ₹{counter.toLocaleString()}
                  </h2>
-                 <p className="text-sm font-medium text-white/50">Gross revenue, all-time</p>
+                 <p className="text-sm font-medium text-white/50">Paid in rupees, all-time (one-time entry fees)</p>
                </motion.div>
             </div>
           </div>
@@ -196,7 +208,8 @@ export default function CreatorEarningsScreen() {
             <div className="grid grid-cols-2 gap-3">
                {[
                  { label: 'Paid Members', value: earnings.totalPaidMembers },
-                 { label: 'Price / month', value: priceRupees !== null ? `₹${priceRupees}` : '—' },
+                 { label: 'Entry price (one-time)', value: priceRupees !== null ? `₹${priceRupees}` : '—' },
+                 ...(earnings.coinEntries ? [{ label: 'Joined with SkrimCoins (not in revenue)', value: earnings.coinEntries }] : []),
                ].map((stat, i) => (
                  <div key={i} className="bg-skrim-surface-4 rounded-xl border-t-2 border-t-premium-gold/50 border-x border-b border-white/5 p-4 flex flex-col items-center justify-center text-center">
                     <span className="text-2xl font-bold text-white mb-1">{stat.value}</span>

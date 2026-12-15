@@ -9,7 +9,7 @@ import { useWorlds, useWorldMembership } from "../hooks/useWorldMembership";
 import { CommunityCreateFlow } from "../components/CommunityCreateFlow";
 import { WorldSearch } from "../components/WorldSearch";
 import { useWorldSignalStore } from "../store/worldSignalStore";
-import { formatCount, worldInCategory, formatRupees } from "../constants/worldCategories";
+import { formatCount, worldInCategory, formatRupees, WORLD_CATEGORIES } from "../constants/worldCategories";
 
 const PRESET_ATMOSPHERES: Record<string, string[]> = {
   nebula: [COLORS.primary.neonPurpleGradient, COLORS.primary.neonPurple],
@@ -93,92 +93,11 @@ export default function WorldsScreen() {
     }
   };
 
-  const CATEGORIES = [
-    {
-      id: "gaming",
-      label: "Gaming",
-      emoji: "🎮",
-      count: 142,
-      color: PRESET_ATMOSPHERES.nebula,
-    },
-    {
-      id: "music",
-      label: "Music",
-      emoji: "🎵",
-      count: 89,
-      color: PRESET_ATMOSPHERES.solar,
-    },
-    {
-      id: "art",
-      label: "Art",
-      emoji: "🎨",
-      count: 76,
-      color: PRESET_ATMOSPHERES.ocean,
-    },
-    {
-      id: "tech",
-      label: "Tech",
-      emoji: "💻",
-      count: 210,
-      color: PRESET_ATMOSPHERES.slate,
-    },
-    {
-      id: "fitness",
-      label: "Fitness",
-      emoji: "🏋️",
-      count: 54,
-      color: PRESET_ATMOSPHERES.crimson,
-    },
-    {
-      id: "learning",
-      label: "Learning",
-      emoji: "📚",
-      count: 112,
-      color: PRESET_ATMOSPHERES.midnight,
-    },
-    {
-      id: "food",
-      label: "Food",
-      emoji: "🍕",
-      count: 48,
-      color: PRESET_ATMOSPHERES.rose,
-    },
-    {
-      id: "travel",
-      label: "Travel",
-      emoji: "✈️",
-      count: 62,
-      color: PRESET_ATMOSPHERES.forest,
-    },
-    {
-      id: "movies",
-      label: "Movies",
-      emoji: "🎬",
-      count: 91,
-      color: PRESET_ATMOSPHERES.midnight,
-    },
-    {
-      id: "business",
-      label: "Business",
-      emoji: "💼",
-      count: 104,
-      color: PRESET_ATMOSPHERES.solar,
-    },
-    {
-      id: "nature",
-      label: "Nature",
-      emoji: "🌿",
-      count: 33,
-      color: PRESET_ATMOSPHERES.forest,
-    },
-    {
-      id: "science",
-      label: "Science",
-      emoji: "🔬",
-      count: 87,
-      color: PRESET_ATMOSPHERES.ocean,
-    },
-  ];
+  // Medium round 7 (WLD-B13): the shared category list (adds Lifestyle, no made-up counts).
+  const CATEGORIES = WORLD_CATEGORIES.map((c) => ({
+    ...c,
+    color: PRESET_ATMOSPHERES[c.atmosphere as keyof typeof PRESET_ATMOSPHERES] ?? PRESET_ATMOSPHERES.nebula,
+  }));
 
   if (animationStage < 4) {
     return (
@@ -705,11 +624,6 @@ function WorldCard({
 
           <p className="text-[14px] text-skrim-grey truncate leading-tight mb-3">
             {world.description}
-            {world.paid && (
-              <span className="ml-2 text-[10px] font-bold text-veil-green bg-veil-green/10 px-1.5 py-0.5 rounded uppercase tracking-widest">
-                7 days free
-              </span>
-            )}
           </p>
 
           <div className="flex justify-between items-end relative">
