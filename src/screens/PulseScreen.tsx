@@ -93,6 +93,7 @@ import { MusicPicker } from '../components/MusicPicker';
 import { LongformBody } from '../components/LongformBody';
 import { LONGFORM_MIN_BODY_LENGTH, LONGFORM_TITLE_MAX_LENGTH, getLongformExcerpt, estimateReadTimeMinutes } from '../lib/longformFormat';
 import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
+import { StealthAvatar } from '../components/StealthAvatar';
 import { DateTimePicker } from '../components/ui/SkrimDatePicker';
 import { PostMoreButton, PostMoreContext, PostOptionsSheet } from '../components/PostOptionsSheet';
 import { deletePulsePostEverywhere, editPulsePostEverywhere, pulsePostIds, serverIdOf } from '../lib/pulsePostActions';
@@ -5111,6 +5112,8 @@ export default function PulseScreen() {
           <div className="flex items-center gap-2">
             <PulseGrindBadge />
             {refreshing && <RefreshCw className="w-5 h-5 text-neon-purple animate-spin" />}
+            {/* VEL-B18: your profile picture. With Veil's Stealth mode on, a triple tap opens Veil. */}
+            <StealthAvatar className="w-9 h-9 rounded-full border border-white/10 object-cover" />
           </div>
         </div>
 

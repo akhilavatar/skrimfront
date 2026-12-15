@@ -2,7 +2,7 @@ import { COLORS } from '../constants/colors';
 import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Fingerprint } from "lucide-react";
-import { verifyVeilPin, unlockVeilForSession } from "../lib/veilLock";
+import { verifyVeilPin, unlockVeilForSession, getVeilPinLockout, recordVeilPinFailure, clearVeilPinFailures, VEIL_MAX_PIN_ATTEMPTS } from "../lib/veilLock";
 import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
 import { getAuthenticationOptions, verifyAuthentication } from "../lib/veilWebauthnApi";
 
@@ -12,8 +12,7 @@ interface VeilAuthScreenProps {
 }
 
 const VEIL_CONFIG = {
-  maxAttempts: 3,
-  lockoutDuration: 300,
+  maxAttempts: VEIL_MAX_PIN_ATTEMPTS,
 };
 
 type BiometricPhase = 'checking' | 'awaiting' | 'verifying' | 'success' | 'error';
@@ -22,8 +21,9 @@ export default function VeilAuthScreen({ onSuccess, onCancel }: VeilAuthScreenPr
   const [pin, setPin] = useState("");
   const [errorState, setErrorState] = useState(false);
   const [successState, setSuccessState] = useState(false);
-  const [attempts, setAttempts] = useState(0);
-  const [lockoutTime, setLockoutTime] = useState(0);
+  // Read from this device, so closing the screen or reloading doesn't reset them (VEL-B01).
+  const [attempts, setAttempts] = useState(() => getVeilPinLockout().attemptsUsed);
+  const [lockoutTime, setLockoutTime] = useState(() => getVeilPinLockout().secondsLeft);
 
   const [showBiometric, setShowBiometric] = useState(false);
   const [biometricPhase, setBiometricPhase] = useState<BiometricPhase>('checking');
@@ -131,10 +131,11 @@ export default function VeilAuthScreen({ onSuccess, onCancel }: VeilAuthScreenPr
     let interval: NodeJS.Timeout;
     if (lockoutTime > 0) {
       interval = setInterval(() => {
-        setLockoutTime((prev) => {
-          if (prev <= 1) return 0;
-          return prev - 1;
-        });
+        // Count from the saved end time, so the clock stays right even if
+        // the tab was in the background.
+        const left = getVeilPinLockout().secondsLeft;
+        setLockoutTime(left);
+        if (left === 0) setAttempts(0);
       }, 1000);
     }
     return () => clearInterval(interval);
@@ -168,6 +169,7 @@ export default function VeilAuthScreen({ onSuccess, onCancel }: VeilAuthScreenPr
   };
 
   const handleSuccess = (isDecoy: boolean) => {
+    clearVeilPinFailures();
     setSuccessState(true);
     setTimeout(() => {
       onSuccess(isDecoy);
@@ -176,17 +178,18 @@ export default function VeilAuthScreen({ onSuccess, onCancel }: VeilAuthScreenPr
 
   const handleError = () => {
     setErrorState(true);
-    const newAttempts = attempts + 1;
-    setAttempts(newAttempts);
+    const after = recordVeilPinFailure();
 
-    if (newAttempts >= VEIL_CONFIG.maxAttempts) {
+    if (after.secondsLeft > 0) {
+      setAttempts(VEIL_CONFIG.maxAttempts);
       setTimeout(() => {
-        setLockoutTime(VEIL_CONFIG.lockoutDuration);
+        setLockoutTime(after.secondsLeft);
         setPin("");
         setErrorState(false);
         setAttempts(0);
       }, 600);
     } else {
+      setAttempts(after.attemptsUsed);
       setTimeout(() => {
         setPin("");
         setErrorState(false);

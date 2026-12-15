@@ -194,3 +194,88 @@ export function lockVeilForSession(): void {
   veilUnlocked = false;
   window.dispatchEvent(new Event('skrimchat_veil_locked'));
 }
+
+// Round 13 (VEL-B01): wrong-PIN tries and the lockout used to live only in
+// the PIN screen's own state, so closing the screen or reloading the page
+// gave unlimited tries. They are now kept on this device. Each lockout in
+// a row lasts twice as long as the last one (5 minutes, then 10, up to an
+// hour); a correct PIN clears it all.
+export const VEIL_MAX_PIN_ATTEMPTS = 3;
+const VEIL_LOCKOUT_BASE_SECONDS = 300;
+const VEIL_LOCKOUT_MAX_SECONDS = 3600;
+const PIN_FAILURES_KEY = 'skrimchat_veil_pin_failures';
+
+type KeyValueStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+interface PinFailureState {
+  attempts: number;
+  lockouts: number;
+  lockedUntil: number;
+}
+
+function defaultStore(): KeyValueStore | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function readFailures(store: KeyValueStore | null): PinFailureState {
+  const empty = { attempts: 0, lockouts: 0, lockedUntil: 0 };
+  try {
+    const raw = store?.getItem(PIN_FAILURES_KEY);
+    if (!raw) return empty;
+    const p = JSON.parse(raw);
+    return {
+      attempts: Number.isFinite(p.attempts) ? p.attempts : 0,
+      lockouts: Number.isFinite(p.lockouts) ? p.lockouts : 0,
+      lockedUntil: Number.isFinite(p.lockedUntil) ? p.lockedUntil : 0,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+function writeFailures(store: KeyValueStore | null, state: PinFailureState): void {
+  try {
+    store?.setItem(PIN_FAILURES_KEY, JSON.stringify(state));
+  } catch {
+    // storage full or blocked: the in-screen count still applies
+  }
+}
+
+export interface VeilPinLockoutState {
+  /** Wrong tries since the last lockout ended. */
+  attemptsUsed: number;
+  /** Seconds left in the current lockout, 0 when not locked. */
+  secondsLeft: number;
+}
+
+export function getVeilPinLockout(now = Date.now(), store: KeyValueStore | null = defaultStore()): VeilPinLockoutState {
+  const s = readFailures(store);
+  const secondsLeft = s.lockedUntil > now ? Math.ceil((s.lockedUntil - now) / 1000) : 0;
+  return { attemptsUsed: secondsLeft > 0 ? 0 : s.attempts, secondsLeft };
+}
+
+/** Records one wrong PIN and starts a lockout on the last allowed try. */
+export function recordVeilPinFailure(now = Date.now(), store: KeyValueStore | null = defaultStore()): VeilPinLockoutState {
+  const s = readFailures(store);
+  if (s.lockedUntil > now) return getVeilPinLockout(now, store);
+  const attempts = s.attempts + 1;
+  if (attempts >= VEIL_MAX_PIN_ATTEMPTS) {
+    const seconds = Math.min(VEIL_LOCKOUT_BASE_SECONDS * 2 ** s.lockouts, VEIL_LOCKOUT_MAX_SECONDS);
+    writeFailures(store, { attempts: 0, lockouts: s.lockouts + 1, lockedUntil: now + seconds * 1000 });
+  } else {
+    writeFailures(store, { attempts, lockouts: s.lockouts, lockedUntil: 0 });
+  }
+  return getVeilPinLockout(now, store);
+}
+
+export function clearVeilPinFailures(store: KeyValueStore | null = defaultStore()): void {
+  try {
+    store?.removeItem(PIN_FAILURES_KEY);
+  } catch {
+    // nothing to clear
+  }
+}

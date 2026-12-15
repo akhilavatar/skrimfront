@@ -11,6 +11,7 @@ import { deriveVeilPairRoomId } from '../lib/veilChatConnection';
 import { clearVeilMessages } from '../lib/veilMessageStore';
 import { fetchInboxSummary } from '../lib/inboxApi';
 import { getMyDeviceId } from '../lib/e2e/deviceDirectory';
+import { useHideBottomTabs } from '../store/bottomTabsStore';
 import {
   getPendingVeilInvites,
   getSentVeilInvites,
@@ -111,6 +112,8 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [isInviteSheetOpen, setIsInviteSheetOpen] = useState(false);
   const [isSettingsSheetOpen, setIsSettingsSheetOpen] = useState(false);
+  // VEL-B03: the phone's tab bar covered the chat's message box and these sheets.
+  useHideBottomTabs(!!activeConversationId || isInviteSheetOpen || isSettingsSheetOpen);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const [isSearching, setIsSearching] = useState(false);
@@ -597,7 +600,7 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
         <button 
           onClick={() => setIsInviteSheetOpen(true)}
           aria-label="Start a Veil chat"
-          className="absolute bottom-6 right-6 w-14 h-14 rounded-full bg-skrim-surface-5 border border-[rgba(255,255,255,0.1)] flex items-center justify-center text-white text-2xl hover:bg-[rgba(255,255,255,0.05)] active:scale-95 transition-all group z-30"
+          className="absolute bottom-24 md:bottom-6 right-6 w-14 h-14 rounded-full bg-skrim-surface-5 border border-[rgba(255,255,255,0.1)] flex items-center justify-center text-white text-2xl hover:bg-[rgba(255,255,255,0.05)] active:scale-95 transition-all group z-30"
         >
           <div className="absolute inset-0 rounded-full border border-neon-purple-2/50 shadow-[0_0_15px_rgba(123,47,247,0.3)] opacity-0 group-hover:opacity-100 transition-opacity" />
           <motion.div animate={{ scale: [1, 1.1, 1], opacity: [0.2, 0.5, 0.2] }} transition={{ repeat: Infinity, duration: 3 }} className="absolute inset-0 rounded-full bg-neon-purple-2 blur-md" />
@@ -693,7 +696,7 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
       {/* Settings Sheet */}
       <AnimatePresence>
         {isSettingsSheetOpen && (
-          <VeilSettings onClose={() => setIsSettingsSheetOpen(false)} />
+          <VeilSettings onClose={() => setIsSettingsSheetOpen(false)} isDecoyMode={isDecoyMode} />
         )}
       </AnimatePresence>
 
