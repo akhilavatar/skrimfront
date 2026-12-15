@@ -22,7 +22,9 @@ import {
   Gamepad2,
   TrendingUp,
 } from "lucide-react";
-import { isFollowing, followUser, unfollowUser } from "../lib/mock/mockSocialGraph";
+import { getFollowStatus, followUser as followUserById, unfollowUser as unfollowUserById } from "../lib/userProfileApi";
+import { flashToast } from "../lib/flashToast";
+import { isNetworkError } from "../lib/friendlyError";
 import { getSuggestedCreators } from "../lib/discoverApi";
 import { DEFAULT_AVATAR } from "../lib/defaultAvatar";
 import { WelcomeCard } from "./WelcomeCard";
@@ -75,7 +77,9 @@ export function PreSearchBentoGrid({
   const [isRolling, setIsRolling] = useState(false);
 
   // Follow states for Rising Creators (to force re-render locally)
-  const [followToggleState, setFollowToggleState] = useState<Record<string, boolean>>({});
+  // Medium round 5 (DIS-B06): keyed by userId; "requested" for a private
+  // account that only got a follow request.
+  const [followToggleState, setFollowToggleState] = useState<Record<string, boolean | 'requested'>>({});
 
   // The viewer's own Language Room (language last used in the Vibe composer).
   const myRoom = getLanguageRoom(getPreferredLanguage()) || LANGUAGE_ROOMS[0];
@@ -186,8 +190,10 @@ export function PreSearchBentoGrid({
   // used to be read without waiting, so every button looked "Following").
   useEffect(() => {
     let active = true;
-    const names = asyncCreators.map((c: any) => getCleanUsername(c.handle)).filter(Boolean);
-    Promise.all(names.map(async n => [n, await isFollowing(n)] as const)).then(pairs => {
+    // Medium round 5 (DIS-B06): use each creator's userId directly instead
+    // of looking every username up again.
+    const ids = asyncCreators.map((c: any) => c.userId).filter(Boolean) as string[];
+    Promise.all(ids.map(async id => [id, await getFollowStatus(id).then(s => s.isFollowing).catch(() => false)] as const)).then(pairs => {
       if (!active) return;
       setFollowToggleState(prev => {
         const next = { ...prev };
@@ -199,15 +205,28 @@ export function PreSearchBentoGrid({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asyncCreators]);
 
-  const handleFollowClick = async (e: React.MouseEvent, username: string) => {
+  const handleFollowClick = async (e: React.MouseEvent, userId: string) => {
     e.stopPropagation();
-    const isCurrentlyFollowing = !!followToggleState[username];
-    setFollowToggleState((prev) => ({ ...prev, [username]: !isCurrentlyFollowing }));
+    if (!userId) return;
+    const before = followToggleState[userId] ?? false;
+    if (before === 'requested') { flashToast('Follow request already sent.'); return; }
+    setFollowToggleState((prev) => ({ ...prev, [userId]: !before }));
     try {
-      if (isCurrentlyFollowing) await unfollowUser(username);
-      else await followUser(username);
-    } catch {
-      setFollowToggleState((prev) => ({ ...prev, [username]: isCurrentlyFollowing }));
+      if (before) {
+        await unfollowUserById(userId);
+      } else {
+        const r = await followUserById(userId);
+        if (r.status === 'pending') {
+          setFollowToggleState((prev) => ({ ...prev, [userId]: 'requested' }));
+          flashToast('Follow request sent. They need to accept it.');
+        }
+      }
+      window.dispatchEvent(new Event('skrimchat_social_graph_updated'));
+    } catch (err) {
+      setFollowToggleState((prev) => ({ ...prev, [userId]: before }));
+      flashToast(isNetworkError(err)
+        ? "You're offline. Try again when you're connected."
+        : before ? "Couldn't unfollow. Try again." : "Couldn't follow. Try again.");
     }
   };
 
@@ -613,7 +632,9 @@ export function PreSearchBentoGrid({
             ) : (
               asyncCreators.slice(1).map((creator) => {
                 const username = getCleanUsername(creator.handle);
-                const isUserFollowing = !!followToggleState[username];
+                const followState = followToggleState[(creator as any).userId];
+                const isUserFollowing = followState === true;
+                const isRequested = followState === 'requested';
 
                 return (
                   <div
@@ -642,14 +663,17 @@ export function PreSearchBentoGrid({
 
                     {/* Follow button */}
                     <button
-                      onClick={(e) => handleFollowClick(e, username)}
+                      onClick={(e) => handleFollowClick(e, (creator as any).userId)}
+                      aria-label={isUserFollowing ? `Unfollow ${creator.displayName}` : isRequested ? `Follow request sent to ${creator.displayName}` : `Follow ${creator.displayName}`}
                       className={`mt-2 w-full py-1 rounded-full text-[8px] font-black transition-all flex items-center justify-center gap-0.5 ${
-                        isUserFollowing
+                        isUserFollowing || isRequested
                           ? "bg-white/10 text-white/50 border border-white/10"
                           : "bg-neon-blue hover:bg-neon-blue/90 text-black shadow-[0_0_8px_rgba(0,240,255,0.3)]"
                       }`}
                     >
-                      {isUserFollowing ? (
+                      {isRequested ? (
+                        <span>Requested</span>
+                      ) : isUserFollowing ? (
                         <>
                           <UserCheck className="w-2 h-2" />
                           <span>Joined</span>

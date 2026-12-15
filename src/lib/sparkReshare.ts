@@ -1,7 +1,7 @@
 // Re-share a Pulse post, Spark or Vibe as your own Spark — saved on the
 // server (it used to be saved only on this phone, so nobody else ever saw
 // it), linked back to the original so its author is notified.
-import { createSpark, sparkViewToLegacyShape, type CreateSparkInput } from './pulseContentApi';
+import { createSpark, sparkViewToLegacyShape, PulseContentApiError, type CreateSparkInput } from './pulseContentApi';
 import { resolveMyUserId } from './mock/skrimAlgorithm';
 import { saveRecord } from './services/mediaStorage';
 
@@ -51,4 +51,19 @@ export async function reshareAsSpark(item: any, kind: ReshareSourceKind): Promis
   try { await saveRecord('sparks', spark); } catch { /* the server copy is what matters */ }
   window.dispatchEvent(new CustomEvent('skrimchat_spark_reposted', { detail: spark }));
   return spark;
+}
+
+/**
+ * Medium round 5 (SPK-B23): plain words for why a re-share didn't work.
+ * The server now refuses items you can't see (404), items that aren't
+ * public (403), and too many re-shares of the same item (429).
+ */
+export function reshareErrorMessage(e: unknown): string {
+  if (e instanceof Error && /can't be re-shared/.test(e.message)) return "This can't be re-shared yet.";
+  if (e instanceof PulseContentApiError) {
+    if (e.code === 'forbidden') return 'Only public posts can be re-shared.';
+    if (e.code === 'not_found') return "This isn't available to re-share any more.";
+    if (e.code === 'rate_limited') return "You've re-shared this a few times already. Try again later.";
+  }
+  return "⚠️ Couldn't add it to your Spark. Please try again.";
 }

@@ -382,7 +382,7 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
       text: mode === 'text' ? text : caption,
       caption: caption,
       mentions: Array.from(new Set([...textMentions, ...mediaMentions])),
-      hashtags: (mode === 'text' ? text : caption).match(/#[\w_]+/g) || [],
+      hashtags: (mode === 'text' ? text : caption).match(/#[\p{L}\p{M}\p{N}_]+/gu) || [],
       backgroundTheme: selectedTheme.gradient,
       image: imageUrl,
       video: videoUrl,
@@ -588,6 +588,146 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
     if (len <= 120) return 16;
     return 14;
   };
+
+  // ── Medium round 5 (SPK-B02): sticker buttons and their edit panel ─────
+  // The sticker state above existed but nothing ever opened a panel, so
+  // Q&A, quiz, slider, link and countdown stickers could never be added.
+  const [stickerError, setStickerError] = useState<string | null>(null);
+  const stickerButtons: Array<{ id: 'qna' | 'quiz' | 'slider' | 'link' | 'countdown' | 'addYours'; label: string; Icon: any; on: boolean }> = [
+    { id: 'qna', label: 'Q&A', Icon: HelpCircle, on: qnaEnabled },
+    { id: 'quiz', label: 'Quiz', Icon: BarChart3, on: quizEnabled },
+    { id: 'slider', label: 'Slider', Icon: Smile, on: sliderEnabled },
+    { id: 'link', label: 'Link', Icon: Link2, on: linkEnabled },
+    { id: 'countdown', label: 'Countdown', Icon: Timer, on: countdownEnabled },
+    { id: 'addYours', label: 'Add Yours', Icon: Repeat, on: addYoursEnabled },
+  ];
+  const stickerRow = (
+    <div className="flex flex-col gap-2">
+      <span className="text-[10px] text-white/50 font-bold uppercase tracking-widest pl-1">Stickers</span>
+      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+        {stickerButtons.map(({ id, label, Icon, on }) => (
+          <button key={id} type="button" aria-pressed={on} aria-label={`${label} sticker${on ? ' (added)' : ''}`}
+            onClick={() => { setStickerError(null); setActiveStickerPanel(id); }}
+            className={`shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-full text-[11px] font-bold border transition-all ${on ? 'border-neon-purple bg-neon-purple/25 text-white' : 'border-white/10 bg-black/40 text-white/70 hover:bg-white/10'}`}>
+            <Icon className="w-3.5 h-3.5" />{label}{on && <Check className="w-3 h-3" />}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+  const audienceRow = (
+    <div className="flex flex-col gap-2">
+      <span className="text-[10px] text-white/50 font-bold uppercase tracking-widest pl-1">Who can see this</span>
+      <div className="flex gap-2">
+        {(['Everyone', 'Followers', 'Close Friends'] as const).map(opt => (
+          <button key={opt} type="button" onClick={() => setAudience(opt)} aria-pressed={audience === opt}
+            className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-2 rounded-full text-[11px] font-bold transition-all ${audience === opt ? (opt === 'Close Friends' ? 'bg-green-500 text-black' : 'bg-neon-purple text-white') : 'bg-black/50 border border-white/10 text-white/70 hover:bg-white/10'}`}>
+            {opt === 'Everyone' && <Globe className="w-3 h-3" />}
+            {opt === 'Followers' && <Users className="w-3 h-3" />}
+            {opt === 'Close Friends' && <Star className="w-3 h-3" />}
+            {opt}
+          </button>
+        ))}
+      </div>
+      {audience === 'Close Friends' && closeFriendsCount === 0 && (
+        <p className="text-[10px] text-amber-400/80 pl-1">You haven't added any Close Friends yet. Manage your list from Privacy &amp; Safety settings.</p>
+      )}
+    </div>
+  );
+  const applySticker = () => {
+    setStickerError(null);
+    switch (activeStickerPanel) {
+      case 'qna': setQnaEnabled(true); break;
+      case 'quiz': {
+        const opts = quizOptions.map(o => o.trim()).filter(Boolean);
+        if (!quizQuestion.trim() || opts.length < 2) { setStickerError('Add a question and at least two answers.'); return; }
+        if (!quizOptions[quizCorrectIndex]?.trim()) { setStickerError('Pick which answer is right.'); return; }
+        setQuizEnabled(true); break;
+      }
+      case 'slider': setSliderEnabled(true); break;
+      case 'link': {
+        let ok = false;
+        try { ok = new URL(linkUrl.trim()).protocol === 'https:'; } catch { ok = false; }
+        if (!ok) { setStickerError('Enter a full link that starts with https://'); return; }
+        setLinkEnabled(true); break;
+      }
+      case 'countdown': {
+        const t = countdownTarget ? new Date(countdownTarget).getTime() : NaN;
+        if (!Number.isFinite(t) || t <= Date.now()) { setStickerError('Pick a date and time in the future.'); return; }
+        setCountdownEnabled(true); break;
+      }
+      case 'addYours': {
+        if (!addYoursPrompt.trim()) { setStickerError('Write a prompt for others to add to.'); return; }
+        setAddYoursEnabled(true); break;
+      }
+    }
+    setActiveStickerPanel(null);
+  };
+  const removeSticker = () => {
+    switch (activeStickerPanel) {
+      case 'qna': setQnaEnabled(false); break;
+      case 'quiz': setQuizEnabled(false); break;
+      case 'slider': setSliderEnabled(false); break;
+      case 'link': setLinkEnabled(false); break;
+      case 'countdown': setCountdownEnabled(false); break;
+      case 'addYours': setAddYoursEnabled(false); break;
+    }
+    setStickerError(null);
+    setActiveStickerPanel(null);
+  };
+  const activeStickerOn = stickerButtons.find(b => b.id === activeStickerPanel)?.on ?? false;
+  const inputCls = 'w-full bg-black/50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-white/30 outline-none focus:border-neon-purple';
+  const stickerPanel = activeStickerPanel && (
+    <div className="absolute inset-0 z-[60] bg-black/70 flex items-end" onClick={() => setActiveStickerPanel(null)}>
+      <div role="dialog" aria-label="Sticker" onClick={e => e.stopPropagation()} className="w-full bg-[#141414] border-t border-white/10 rounded-t-3xl p-5 flex flex-col gap-3 max-h-[80%] overflow-y-auto">
+        <h3 className="text-white font-bold text-sm">{stickerButtons.find(b => b.id === activeStickerPanel)?.label} sticker</h3>
+        {activeStickerPanel === 'qna' && (
+          <input className={inputCls} maxLength={100} value={qnaPrompt} onChange={e => setQnaPrompt(e.target.value)} placeholder="Ask me anything!" aria-label="Question prompt" />
+        )}
+        {activeStickerPanel === 'quiz' && (<>
+          <input className={inputCls} maxLength={100} value={quizQuestion} onChange={e => setQuizQuestion(e.target.value)} placeholder="Your question" aria-label="Quiz question" />
+          {quizOptions.map((o, i) => (
+            <div key={i} className="flex items-center gap-2">
+              <button type="button" onClick={() => setQuizCorrectIndex(i)} aria-label={`Mark answer ${i + 1} as right`} aria-pressed={quizCorrectIndex === i}
+                className={`w-7 h-7 shrink-0 rounded-full border flex items-center justify-center ${quizCorrectIndex === i ? 'bg-green-500 border-green-500 text-black' : 'border-white/20 text-white/40'}`}><Check className="w-4 h-4" /></button>
+              <input className={inputCls} maxLength={40} value={o} onChange={e => setQuizOptions(prev => prev.map((x, j) => j === i ? e.target.value : x))} placeholder={`Answer ${i + 1}`} aria-label={`Answer ${i + 1}`} />
+            </div>
+          ))}
+          {quizOptions.length < 4 && (
+            <button type="button" onClick={() => setQuizOptions(prev => [...prev, ''])} className="text-neon-blue text-xs font-bold self-start">+ Add answer</button>
+          )}
+          <p className="text-[10px] text-white/40">Tap the circle next to the right answer.</p>
+        </>)}
+        {activeStickerPanel === 'slider' && (<>
+          <input className={inputCls} maxLength={60} value={sliderPrompt} onChange={e => setSliderPrompt(e.target.value)} placeholder="Rate this!" aria-label="Slider prompt" />
+          <div className="flex gap-2">
+            {['🔥', '😍', '😂', '💯', '😮', '👏'].map(em => (
+              <button key={em} type="button" onClick={() => setSliderEmoji(em)} aria-pressed={sliderEmoji === em} aria-label={`Use ${em}`}
+                className={`w-10 h-10 rounded-full text-xl ${sliderEmoji === em ? 'bg-neon-purple/40 border border-neon-purple' : 'bg-black/40 border border-white/10'}`}>{em}</button>
+            ))}
+          </div>
+        </>)}
+        {activeStickerPanel === 'link' && (<>
+          <input className={inputCls} type="url" inputMode="url" maxLength={2048} value={linkUrl} onChange={e => setLinkUrl(e.target.value)} placeholder="https://example.com" aria-label="Link address" />
+          <input className={inputCls} maxLength={60} value={linkLabel} onChange={e => setLinkLabel(e.target.value)} placeholder="Tap to view" aria-label="Link label" />
+        </>)}
+        {activeStickerPanel === 'countdown' && (<>
+          <input className={inputCls} maxLength={60} value={countdownLabel} onChange={e => setCountdownLabel(e.target.value)} placeholder="Countdown" aria-label="Countdown name" />
+          <input className={inputCls} type="datetime-local" value={countdownTarget} onChange={e => setCountdownTarget(e.target.value)} aria-label="Countdown ends" />
+        </>)}
+        {activeStickerPanel === 'addYours' && (
+          <input className={inputCls} maxLength={150} value={addYoursPrompt} onChange={e => setAddYoursPrompt(e.target.value)} placeholder="Show your workspace" aria-label="Add Yours prompt" />
+        )}
+        {stickerError && <p role="alert" className="text-xs text-red-400">{stickerError}</p>}
+        <div className="flex gap-2 pt-1">
+          {activeStickerOn && (
+            <button type="button" onClick={removeSticker} className="flex-1 py-2.5 rounded-full bg-white/10 text-white text-sm font-bold">Remove</button>
+          )}
+          <button type="button" onClick={applySticker} className="flex-1 py-2.5 rounded-full bg-neon-purple text-white text-sm font-bold">{activeStickerOn ? 'Update' : 'Add sticker'}</button>
+        </div>
+      </div>
+    </div>
+  );
 
   const renderContent = () => {
     if (mode === 'select') {
@@ -850,6 +990,10 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
                      {isPosting ? '…' : 'Post ⚡'}
                    </button>
                  </div>
+
+                 {/* Medium round 5 (SPK-B03): text Sparks get "who can see" too. */}
+                 {audienceRow}
+                 {stickerRow}
 
                  {isCollab && (
                    <div className="bg-black/40 rounded-xl border border-white/10 p-3 mt-2">
@@ -1286,6 +1430,8 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
               )}
             </div>
 
+            {stickerRow}
+
             {/* Quick Toggles */}
             <div className="grid grid-cols-2 gap-3">
               <button 
@@ -1413,6 +1559,7 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
           
           <div className="flex-1 flex flex-col pt-[72px] relative z-0 min-h-0 overflow-hidden">
             {renderContent()}
+            {stickerPanel}
           </div>
         </motion.div>
       </div>

@@ -182,6 +182,12 @@ export function ReactionRow({
                 transition: 'all 0.2s ease',
               }}
               whileTap={{ scale: isActive ? 1 : 1.05 }}
+              // Medium round 5 (VIB-B01): each reaction is a labelled button.
+              role="button"
+              tabIndex={0}
+              aria-pressed={isActive}
+              aria-label={`React ${(r as any).label || (r as any).name || r.id}`}
+              onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleTap(r.id); } }}
               onPointerDown={() => startPress(r.id)}
               onPointerUp={() => { clearPress(); handleTap(r.id); }}
               onPointerLeave={clearPress}

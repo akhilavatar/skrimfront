@@ -10,16 +10,18 @@ import {
   getUserHighlights as getUserHighlightsReal, groupHighlightCollections,
   resolvePulseAuthorDisplay, type ContentViewerEntry,
   createComment as createCommentReal, listComments as listCommentsReal, warmAuthorDirectory,
+  getSpark as getSparkById, getPost as getPostById, getVibe as getVibeById,
 } from "../lib/pulseContentApi";
 import { resolveMyUserId } from "../lib/mock/skrimAlgorithm";
 import { DEFAULT_AVATAR } from "../lib/defaultAvatar";
-import { reshareAsSpark } from "../lib/sparkReshare";
+import { reshareAsSpark, reshareErrorMessage } from "../lib/sparkReshare";
 import { blockUser as blockUserReal, PrivacyApiError } from "../lib/privacyApi";
 import { ReportContentSheet } from "./ReportContentSheet";
 import { recordViewOnce } from "../hooks/useContentViewTracking";
 import { motion, AnimatePresence } from "motion/react";
 import { useNavigate } from "react-router-dom";
 import { PulseSendSheet } from './PulseSheets';
+import { useSavedStore } from "../store/savedStore";
 import {
   ArrowLeft,
   MoreVertical,
@@ -123,7 +125,8 @@ interface SparkViewerProps {
   onSparkViewed?: (sparkId: string) => void;
   isHighlightMode?: boolean;
   highlightName?: string;
-  onDelete?: (sparkId: string) => void;
+  /** Return false (or a promise of false) when the delete failed, so the viewer can say so. */
+  onDelete?: (sparkId: string) => void | boolean | Promise<void | boolean>;
   /** Opens the Spark composer pre-filled to add to an "Add Yours" chain. */
   onAddYours?: (chain: { prompt: string; chainId: string }) => void;
   /** Open your Spark's Insights (views + replies) straight away — used by the "replied to your Spark" notification. */
@@ -439,6 +442,8 @@ export function SparkViewer({
   // Real Report/Block backend (see privacyApi.ts / ReportContentSheet.tsx)
   // — replaces the old "Report Spark"/"Block User" toast-only no-ops.
   const [showReportSheet, setShowReportSheet] = useState(false);
+  // The Spark chosen when Report was tapped, so the report can't drift to the next one.
+  const [reportTargetId, setReportTargetId] = useState<string | undefined>(undefined);
   // Real "seen by" (author-only, GET /sparks/:id/viewers) — replaces the
   // localStorage-fabricated spark.viewedBy for a real (serverSparkId)
   // spark. Fetched only when the Insights sheet is actually open for the
@@ -497,7 +502,8 @@ export function SparkViewer({
   const group = groupedSparks[userIndex];
   const spark = group?.sparks[sparkIndex];
 
-  const isActive = !isPaused && !showInsights && !activeSheet && !radialMenuOpen;
+  // Medium round 5 (SPK-B21): the report sheet pauses the story too.
+  const isActive = !isPaused && !showInsights && !activeSheet && !radialMenuOpen && !showReportSheet;
 
   // Reset gallery and audio/video seek position when spark shifts
   useEffect(() => {
@@ -701,16 +707,9 @@ export function SparkViewer({
     }
     setReplyText("");
     if (spark) {
-      let savedList = [];
-      try {
-        savedList = JSON.parse(
-          localStorage.getItem("skrimchat_saved_sparks") || "[]",
-        );
-      } catch (e) {
-        console.error("Failed to parse saved sparks:", e);
-      }
-      if (!Array.isArray(savedList)) savedList = [];
-      setIsSaved(savedList.includes(spark.id));
+      // Medium round 5 (SPK-B20): saved state comes from the server list.
+      const sid = (spark as any).serverSparkId as string | undefined;
+      setIsSaved(!!sid && useSavedStore.getState().savedPosts.includes(sid));
       onSparkViewedRef.current?.(spark.id);
 
       // Creator Dashboard view tracking — real content only (a mock/
@@ -724,8 +723,10 @@ export function SparkViewer({
       // also call a non-existent address, and its failure switched Insights
       // to a "view ledger is currently offline" box.)
 
-      // Increment view count and record viewedBy in localStorage
-      try {
+      // Increment view count and record viewedBy in localStorage.
+      // Medium round 5 (SPK-B16): only for device-only Sparks; a real Spark's
+      // views and Seen by come from the server.
+      if (!(spark as any).serverSparkId) try {
         const viewedByKey = "skrimchat_spark_viewedby";
         const allViewedBy = JSON.parse(localStorage.getItem(viewedByKey) || "{}");
         let currentViewers = allViewedBy[spark.id];
@@ -1083,34 +1084,22 @@ export function SparkViewer({
     setActiveSheet("highlight");
   };
 
-  const handleSave = () => {
-    let savedList = [];
-    try {
-      savedList = JSON.parse(
-        localStorage.getItem("skrimchat_saved_sparks") || "[]",
-      );
-    } catch (e) {
-      console.error("Failed to parse saved sparks:", e);
-    }
-    if (!Array.isArray(savedList)) savedList = [];
-    let newList;
+  // Medium round 5 (SPK-B20): a real save to the account's Saved list
+  // (it used to write to a device-only list nothing ever read).
+  const handleSave = async () => {
+    const sid = (spark as any)?.serverSparkId as string | undefined;
+    if (!sid) { showToast("This Spark can't be saved."); return; }
+    const store = useSavedStore.getState();
     if (isSaved) {
-      newList = savedList.filter((id: string) => id !== spark.id);
-      showToast("Removed from saved");
       setIsSaved(false);
-      localStorage.setItem("skrimchat_saved_sparks", JSON.stringify(newList));
+      if (await store.unsavePost(sid)) showToast("Removed from Saved");
+      else setIsSaved(true);
     } else {
-      newList = [...savedList, spark.id];
       setIsSaved(true);
       setIsBounceSave(true);
-      localStorage.setItem("skrimchat_saved_sparks", JSON.stringify(newList));
       setTimeout(() => setIsBounceSave(false), 500);
-
-      if (isOwnSpark) {
-        handleOpenHighlightPicker();
-      } else {
-        showToast("Done Spark saved to your collection!");
-      }
+      if (await store.savePost(sid)) showToast("🔖 Saved");
+      else setIsSaved(false);
     }
   };
 
@@ -1167,13 +1156,22 @@ export function SparkViewer({
     }
   };
 
-  const handleDeleteConfirm = () => {
-    if (!spark) return;
+  const [isDeleting, setIsDeleting] = useState(false);
+  const handleDeleteConfirm = async () => {
+    if (!spark || isDeleting) return;
+    // Medium round 5 (SPK-B19): wait for the server before saying it's gone.
     if (onDelete) {
-      onDelete(spark.id);
+      setIsDeleting(true);
+      let result: void | boolean;
+      try { result = await onDelete(spark.id); } catch { result = false; } finally { setIsDeleting(false); }
+      if (result === false) {
+        setActiveSheet(null);
+        showToast("⚠️ Couldn't delete this Spark. It's still up, so try again.");
+        return;
+      }
     }
     setActiveSheet(null);
-    showToast("🗑️ Spark deleted successfully");
+    showToast("🗑️ Spark deleted");
 
     // Try to advance or close
     const currentGroup = groupedSparks[userIndex];
@@ -1322,11 +1320,13 @@ export function SparkViewer({
       // Saved on the server as your own Spark, linked to the original (it
       // used to be saved only on this phone, so nobody else saw it). The
       // original creator gets a real "reshared your Spark" notification.
+      // Medium round 5 (SPK-B24): ask first, since everyone who follows you sees it.
+      if (!window.confirm("Add this Spark to your own Spark? Your followers will see it.")) return;
       try {
         await reshareAsSpark(spark, 'spark');
-        showToast("⚡ Added to your Spark — your followers can see it");
+        showToast("⚡ Added to your Spark. Your followers can see it.");
       } catch (e) {
-        showToast(e instanceof Error && /can't be re-shared/.test(e.message) ? "This Spark can't be re-shared." : "⚠️ Couldn't add it to your Spark — please try again.");
+        showToast(reshareErrorMessage(e));
       }
       setActiveSheet(null);
       return;
@@ -1398,6 +1398,29 @@ export function SparkViewer({
     showToast('🔗 Link copied: ' + displayLink(sparkUrl));
     setActiveSheet(null);
   };
+
+  // Medium round 5 (SPK-B24): a re-shared Spark credits the original author.
+  const [resharedFromLabel, setResharedFromLabel] = useState<string | null>(null);
+  const reshareType = (spark as any)?.resharedFromContentType as string | undefined;
+  const reshareId = (spark as any)?.resharedFromContentId as string | undefined;
+  useEffect(() => {
+    setResharedFromLabel(null);
+    if (!reshareType || !reshareId) return;
+    let alive = true;
+    (async () => {
+      try {
+        const authorId = reshareType === 'spark' ? (await getSparkById(reshareId)).authorUserId
+          : reshareType === 'vibe' ? (await getVibeById(reshareId)).authorUserId
+          : (await getPostById(reshareId)).authorUserId;
+        await warmAuthorDirectory([authorId]);
+        const d = resolvePulseAuthorDisplay(authorId, resolveMyUserId());
+        if (alive) setResharedFromLabel(`Re-shared from ${d.handle.startsWith('@') ? d.handle : '@' + d.handle}`);
+      } catch {
+        if (alive) setResharedFromLabel('Re-shared');
+      }
+    })();
+    return () => { alive = false; };
+  }, [reshareType, reshareId]);
 
   const getSparkTimeAgo = (s: any) => {
     if (s.isHighlight && s.savedAt) {
@@ -1905,7 +1928,7 @@ export function SparkViewer({
                                 group?.user?.handle?.replace("@", "")}
                             </span>
                             <span className="text-[11px] text-gray-400 font-medium leading-tight mt-0.5">
-                              {getSparkTimeAgo(spark)}
+                              {getSparkTimeAgo(spark)}{resharedFromLabel ? ` · ${resharedFromLabel}` : ''}
                             </span>
                           </>
                         )}
@@ -2489,9 +2512,10 @@ export function SparkViewer({
                         {/* Menu items */}
                         {[
                           {
+                            // Medium round 5 (SPK-B20): this opens the Highlight picker, so say so.
                             id: "save",
-                            icon: "🔖",
-                            label: "Save",
+                            icon: "💜",
+                            label: "Highlight",
                             angle: -90,
                             action: () => {
                               setRadialMenuOpen(false);
@@ -3028,7 +3052,7 @@ export function SparkViewer({
                           onClick={() => {
                             setActiveSheet(null);
                             navigator.clipboard.writeText(
-                              window.location.origin + "/spark/" + spark.id,
+                              shareLinkFor('spark', String((spark as any).serverSparkId || spark.id)),
                             );
                             showToast("🔗 Link copied!");
                           }}
@@ -3036,6 +3060,14 @@ export function SparkViewer({
                         >
                           <Copy className="w-5 h-5" />
                           <span>Copy Link</span>
+                        </button>
+
+                        <button
+                          onClick={() => { setActiveSheet(null); void handleSave(); }}
+                          className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 active:scale-[0.98] transition-all font-semibold"
+                        >
+                          <Bookmark className={`w-5 h-5 ${isSaved ? 'fill-current' : ''}`} />
+                          <span>{isSaved ? 'Remove from Saved' : 'Save Spark'}</span>
                         </button>
 
                         <button
@@ -3072,6 +3104,7 @@ export function SparkViewer({
                               showToast("This Spark can't be reported yet.");
                               return;
                             }
+                            setReportTargetId(realSparkId);
                             setShowReportSheet(true);
                           }}
                           className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-400 hover:bg-orange-500/20 active:scale-[0.98] transition-all font-semibold"
@@ -3385,9 +3418,8 @@ export function SparkViewer({
                             <p className="text-[11px] text-red-400/80 text-center py-3">{realViewersError}</p>
                           ) : (
                             <SparkSeenBy
+                              // Medium round 5 (SPK-B16): the server list is already newest first.
                               viewers={(realViewers || [])
-                                .slice()
-                                .reverse()
                                 .map((v) => {
                                   const myUserId = currentUser?.id || currentUser?.username || "me";
                                   const display = resolvePulseAuthorDisplay(v.userId, myUserId);
@@ -3537,7 +3569,7 @@ export function SparkViewer({
           isOpen={showReportSheet}
           onClose={() => setShowReportSheet(false)}
           contentType="spark"
-          contentId={realSparkId || ''}
+          contentId={reportTargetId || realSparkId || ''}
           contentLabel="this Spark"
         />
 

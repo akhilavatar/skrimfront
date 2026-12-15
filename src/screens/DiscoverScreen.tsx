@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { friendlyError, isNetworkError } from '../lib/friendlyError';
+import { flashToast } from '../lib/flashToast';
 import { useAuthStore } from '../store/authStore';
 import { LANGUAGE_ROOMS, orderedLanguageRooms, getPreferredLanguage, setPreferredLanguage } from '../lib/languageRooms';
 import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
@@ -75,8 +77,32 @@ async function loadVibes(opts: Parameters<typeof listVibes>[0]): Promise<any[]> 
   return views.filter(v => !v.resharedFromContentId).map(v => vibeViewToLegacyShape(v, me));
 }
 /** Server "trending" (real reactions + comments, fading with age, last 7 days). */
+// Medium round 5 (DIS-B07): Discover's sections share one copy of each
+// list for a minute instead of each fetching it again.
+const discoverCache = new Map<string, { at: number; p: Promise<any[]> }>();
+function cachedList(key: string, load: () => Promise<any[]>, ttlMs = 60_000): Promise<any[]> {
+  const hit = discoverCache.get(key);
+  if (hit && Date.now() - hit.at < ttlMs) return hit.p;
+  const p = load();
+  discoverCache.set(key, { at: Date.now(), p });
+  p.catch(() => { if (discoverCache.get(key)?.p === p) discoverCache.delete(key); });
+  return p;
+}
+/** Medium round 5 (DIS-B02): forget cached lists so Try again really reloads. */
+function clearDiscoverCache() { discoverCache.clear(); }
+
 async function loadTrendingVibes(limit: number): Promise<any[]> {
-  return loadVibes({ sort: 'trending', limit });
+  return cachedList(`trending:${limit}`, () => loadVibes({ sort: 'trending', limit }));
+}
+
+/** Medium round 5 (DIS-B02): an honest "couldn't load" box with Try again. */
+function SectionError({ onRetry, what = 'this' }: { onRetry: () => void; what?: string }) {
+  return (
+    <div role="alert" className="w-full flex flex-col items-center justify-center py-6 bg-white/5 rounded-2xl border border-white/10 shrink-0 gap-2">
+      <p className="text-white/70 text-sm text-center">Couldn't load {what}. Check your connection.</p>
+      <button type="button" onClick={() => { clearDiscoverCache(); onRetry(); }} className="bg-white/10 text-white text-xs font-bold px-4 py-2 rounded-full border border-white/20 hover:bg-white/20">Try again</button>
+    </div>
+  );
 }
 /** New Vibes (last 24 h) that are getting real reactions/comments fastest. */
 function pickRising(vibes: any[], limit: number): any[] {
@@ -124,7 +150,10 @@ const formatCount = (num: number) => {
 const HighlightText = ({ text, highlight }: { text: string, highlight: string }) => {
   if (!highlight.trim()) return <>{text}</>;
   
-  const regex = new RegExp(`(${highlight})`, 'gi');
+  // Medium round 5 (DIS-B04): treat the search text as plain text, so
+  // typing "(", "[", "*" or "c++" can't break the screen.
+  const escaped = highlight.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(`(${escaped})`, 'gi');
   const parts = text.split(regex);
   
   return (
@@ -216,6 +245,8 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
   const [worldResults, setWorldResults] = useState<any[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const { communities: allWorlds = [] } = useWorlds();
+  const allWorldsRef = useRef<any[]>(allWorlds);
+  allWorldsRef.current = allWorlds;
   const navigate = useNavigate();
   const myUserId = resolveMyUserId();
 
@@ -246,10 +277,15 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
 
     setIsSearching(true);
     setSearchError(null);
+    // Medium round 5 (DIS-B05): a slower, older search can't overwrite a
+    // newer one; the search runs once per query (not again when the Vibe or
+    // World lists change); and only a search you stayed on is kept in
+    // Recent searches, not every half-typed word.
+    let cancelled = false;
     const timer = setTimeout(async () => {
       const q = query.toLowerCase();
 
-      const filteredWorlds = (allWorlds || []).filter((w: any) =>
+      const filteredWorlds = (allWorldsRef.current || []).filter((w: any) =>
         (w.name || '').toLowerCase().includes(q) ||
         (w.description || '').toLowerCase().includes(q) ||
         (w.category || '').toLowerCase().includes(q)
@@ -260,32 +296,40 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
       try {
         // Server search covers ALL Vibes and posts (not just the newest few).
         const result = await searchDiscover(query, { limit: 20 });
+        if (cancelled) return;
         setCreatorResults(result.users.map(u => userProfileToCreatorRow(u)));
         setRealContentResults(result.posts.filter(p => p.contentType !== 'vibe'));
-        const vibeIds = result.posts.filter(p => p.contentType === 'vibe').slice(0, 12).map(p => p.id);
+        const vibeIds = result.posts.filter(p => p.contentType === 'vibe').slice(0, 6).map(p => p.id);
         const me = myViewerId();
         const vibes = (await Promise.allSettled(vibeIds.map(id => getVibe(id))))
           .filter((r): r is PromiseFulfilledResult<any> => r.status === 'fulfilled')
           .map(r => vibeViewToLegacyShape(r.value, me));
+        if (cancelled) return;
         setVibeResults(vibes);
       } catch (e: any) {
+        if (cancelled) return;
         console.warn('Real discover search failed:', e);
         setCreatorResults([]);
         setRealContentResults([]);
         setVibeResults([]);
-        setSearchError(e?.message || 'Search failed. Try again.');
+        setSearchError(isNetworkError(e) ? "Search isn't available right now. Check your connection and try again." : friendlyError(e, 'Search failed. Try again.'));
       }
 
+      if (cancelled) return;
       setIsSearching(false);
-
-      if (q && !recentSearches.includes(q)) {
-        const newRecent = [q, ...recentSearches].slice(0, 5);
-        setRecentSearches(newRecent);
-        localStorage.setItem('recentSearches', JSON.stringify(newRecent));
-      }
     }, 300);
-    return () => clearTimeout(timer);
-  }, [query, allVibes, allWorlds]);
+    const recentTimer = setTimeout(() => {
+      const q = query.trim().toLowerCase();
+      if (!q || q.length < 2) return;
+      setRecentSearches(prev => {
+        if (prev.includes(q)) return prev;
+        const next = [q, ...prev].slice(0, 5);
+        try { localStorage.setItem('recentSearches', JSON.stringify(next)); } catch {}
+        return next;
+      });
+    }, 2000);
+    return () => { cancelled = true; clearTimeout(timer); clearTimeout(recentTimer); };
+  }, [query]);
 
   const autocompleteSuggestions = React.useMemo(() => {
     if (!query.trim()) return [];
@@ -577,7 +621,7 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
                 )}
                 <div className="flex flex-col gap-3">
                   {vibeResults.map(vibe => {
-                    const hashtags = (vibe.caption || '').match(/#[\w\u0900-\u097F\u0C00-\u0C7F]+/g) || [];
+                    const hashtags = (vibe.caption || '').match(/#[\p{L}\p{M}\p{N}_]+/gu) || [];
                     return (
                       <div 
                         key={vibe.id} 
@@ -681,14 +725,16 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
 function TrendingSection({ loading, onSeeAll }: { loading: boolean, onSeeAll: () => void, key?: any }) {
   const [trendingVibes, setTrendingVibes] = useState<any[]>([]);
   const [trendingLoaded, setTrendingLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
   const navigate = useNavigate();
 
   // Real trending from the server (reactions + comments, fading with age).
   const fetchTrending = async () => {
     try {
       setTrendingVibes(await loadTrendingVibes(20));
+      setFailed(false);
     } catch {
-      // ignore
+      setFailed(true);
     } finally {
       setTrendingLoaded(true);
     }
@@ -712,7 +758,9 @@ function TrendingSection({ loading, onSeeAll }: { loading: boolean, onSeeAll: ()
         </button>
       </div>
       
-      {trendingLoaded && !loading && trendingVibes.length === 0 ? (
+      {failed && trendingVibes.length === 0 ? (
+        <div className="px-4"><SectionError what="trending Vibes" onRetry={fetchTrending} /></div>
+      ) : trendingLoaded && !loading && trendingVibes.length === 0 ? (
         <div className="px-4">
           <WelcomeCard
             compact
@@ -782,14 +830,24 @@ function HashtagsSection({ loading }: { loading: boolean, key?: any }) {
   // "how many recent posts used this tag" — no invented view numbers.
   const [trendingHashtags, setTrendingHashtags] = useState<{ tag: string; views: string }[]>([]);
   const [hashtagsLoaded, setHashtagsLoaded] = useState(false);
+  const [hashtagsFailed, setHashtagsFailed] = useState(false);
+  const [hashtagsReload, setHashtagsReload] = useState(0);
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const [posts, vibes] = await Promise.all([
-          listPosts({ limit: 100 }).catch(() => []),
-          listVibes({ limit: 100 }).catch(() => []),
+        const [postsR, vibesR] = await Promise.allSettled([
+          listPosts({ limit: 100 }),
+          listVibes({ limit: 100 }),
         ]);
+        // Medium round 5 (DIS-B02): if both lists failed, say so.
+        if (postsR.status === 'rejected' && vibesR.status === 'rejected') {
+          if (active) setHashtagsFailed(true);
+          return;
+        }
+        if (active) setHashtagsFailed(false);
+        const posts = postsR.status === 'fulfilled' ? postsR.value : [];
+        const vibes = vibesR.status === 'fulfilled' ? vibesR.value : [];
         const counts = new Map<string, { tag: string; n: number }>();
         for (const item of [...posts, ...vibes]) {
           const seenInThisPost = new Set<string>();
@@ -809,7 +867,7 @@ function HashtagsSection({ loading }: { loading: boolean, key?: any }) {
       }
     })();
     return () => { active = false; };
-  }, []);
+  }, [hashtagsReload]);
 
   return (
     <section className="mb-8">
@@ -819,7 +877,10 @@ function HashtagsSection({ loading }: { loading: boolean, key?: any }) {
           Trending Hashtags
         </h2>
       </div>
-      {hashtagsLoaded && trendingHashtags.length === 0 && (
+      {hashtagsFailed && (
+        <div className="px-4 pb-2"><SectionError what="hashtags" onRetry={() => setHashtagsReload(n => n + 1)} /></div>
+      )}
+      {hashtagsLoaded && !hashtagsFailed && trendingHashtags.length === 0 && (
         <div className="px-4 pb-2">
           <WelcomeCard
             compact
@@ -887,16 +948,18 @@ function RisingSection({ loading, onSeeAll }: { loading: boolean, onSeeAll: () =
   // getting real reactions and comments.
   const [risingVibes, setRisingVibes] = useState<any[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     if (loading) return;
     let active = true;
     loadRecentRealVibes()
-      .then((vibes) => { if (active) setRisingVibes(pickRising(vibes, 15)); })
-      .catch(() => {})
+      .then((vibes) => { if (active) { setRisingVibes(pickRising(vibes, 15)); setFailed(false); } })
+      .catch(() => { if (active) setFailed(true); })
       .finally(() => { if (active) setLoaded(true); });
     return () => { active = false; };
-  }, [loading]);
+  }, [loading, reload]);
 
   return (
     <section className="mb-8">
@@ -919,6 +982,8 @@ function RisingSection({ loading, onSeeAll }: { loading: boolean, onSeeAll: () =
             <SkeletonCard />
             <SkeletonCard />
           </>
+        ) : failed ? (
+          <SectionError what="rising Vibes" onRetry={() => setReload(n => n + 1)} />
         ) : risingVibes.length === 0 ? (
           <div className="w-full flex flex-col items-center justify-center py-8 bg-white/5 rounded-2xl border border-white/10 shrink-0">
             <span className="text-3xl mb-3 opacity-60">🚀</span>
@@ -939,18 +1004,21 @@ function TrendingAllScreen({ onClose, mode = 'trending' }: { onClose: () => void
   const [trendingVibes, setTrendingVibes] = useState<any[]>([]);
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
     (async () => {
       try {
         const list = mode === 'rising' ? pickRising(await loadRecentRealVibes(), 100) : await loadTrendingVibes(100);
-        if (active) setTrendingVibes(list);
-      } catch { /* shows empty */ }
+        if (active) { setTrendingVibes(list); setFailed(false); }
+      } catch { if (active) setFailed(true); }
       if (active) setLoading(false);
     })();
     return () => { active = false; };
-  }, [mode]);
+  }, [mode, reload]);
 
   return (
     <div className="fixed inset-0 z-[100] bg-[#0A0A12] overflow-y-auto pb-24">
@@ -964,7 +1032,10 @@ function TrendingAllScreen({ onClose, mode = 'trending' }: { onClose: () => void
           <div className="w-9 shrink-0" />
        </div>
 
-       {!loading && trendingVibes.length === 0 && (
+       {!loading && failed && (
+         <div className="px-6 pt-16"><SectionError what="these Vibes" onRetry={() => setReload(n => n + 1)} /></div>
+       )}
+       {!loading && !failed && trendingVibes.length === 0 && (
          <p className="text-white/50 text-sm text-center px-6 pt-16">
            {mode === 'rising' ? 'Nothing rising in the last 24 hours yet.' : 'Nothing trending yet — Vibes people react to and comment on show up here.'}
          </p>
@@ -1006,6 +1077,9 @@ function TrendingAllScreen({ onClose, mode = 'trending' }: { onClose: () => void
 
 /** Real recent Vibes (up to 200, newest first), shared by the rooms list and room screen. */
 async function loadRecentRealVibes(): Promise<any[]> {
+  return cachedList('recent', loadRecentRealVibesUncached);
+}
+async function loadRecentRealVibesUncached(): Promise<any[]> {
   const myUserId = String(useAuthStore.getState().user?.sub || useAuthStore.getState().user?.username || '');
   const all: any[] = [];
   for (let page = 0; page < 4; page++) {
@@ -1240,6 +1314,8 @@ function LeaderboardSection({ loading }: { loading: boolean, key?: any }) {
   const navigate = useNavigate();
   const [creators, setCreators] = useState<SuggestedCreator[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     if (loading) return;
@@ -1247,12 +1323,12 @@ function LeaderboardSection({ loading }: { loading: boolean, key?: any }) {
     getSuggestedCreatorsReal({ limit: 20 })
       .then((list) => {
         // Only people who actually have followers count as "top".
-        if (active) setCreators([...list].filter(c => c.followerCount > 0).sort((x, y) => y.followerCount - x.followerCount));
+        if (active) { setCreators([...list].filter(c => c.followerCount > 0).sort((x, y) => y.followerCount - x.followerCount)); setFailed(false); }
       })
-      .catch((err) => console.warn('Could not load top creators:', err))
+      .catch((err) => { console.warn('Could not load top creators:', err); if (active) setFailed(true); })
       .finally(() => { if (active) setLoaded(true); });
     return () => { active = false; };
-  }, [loading]);
+  }, [loading, reload]);
 
   return (
     <section className="mb-8">
@@ -1267,6 +1343,8 @@ function LeaderboardSection({ loading }: { loading: boolean, key?: any }) {
           Array.from({ length: 3 }).map((_, i) => (
             <div key={i} className="h-16 rounded-xl bg-white/5 animate-pulse" />
           ))
+        ) : failed ? (
+          <SectionError what="top creators" onRetry={() => setReload(n => n + 1)} />
         ) : creators.length === 0 ? (
           <WelcomeCard
             compact
@@ -1418,6 +1496,9 @@ function YourPeopleSection({ loading, onExplore }: { loading: boolean, onExplore
   // Real: the newest Vibes from people you follow.
   const [vibes, setVibes] = useState<any[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [followsAnyone, setFollowsAnyone] = useState(false);
+  const [reload, setReload] = useState(0);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -1429,15 +1510,16 @@ function YourPeopleSection({ loading, onExplore }: { loading: boolean, onExplore
         const following = me ? await getFollowing(me, { limit: 200 }) : [];
         const ids = following.map(u => u.userId).filter(Boolean);
         const list = ids.length ? await loadVibes({ authorIds: ids, limit: 30 }) : [];
-        if (active) setVibes(list);
+        if (active) { setVibes(list); setFollowsAnyone(ids.length > 0); setFailed(false); }
       } catch (err) {
         console.warn('Could not load Vibes from people you follow:', err);
+        if (active) setFailed(true);
       } finally {
         if (active) setLoaded(true);
       }
     })();
     return () => { active = false; };
-  }, [loading]);
+  }, [loading, reload]);
 
   return (
     <section className="mb-8">
@@ -1455,11 +1537,13 @@ function YourPeopleSection({ loading, onExplore }: { loading: boolean, onExplore
             <SkeletonCard />
             <SkeletonCard />
           </>
+        ) : failed ? (
+          <SectionError what="Vibes from people you follow" onRetry={() => setReload(n => n + 1)} />
         ) : vibes.length === 0 ? (
           <div className="w-full flex flex-col items-center justify-center py-8 bg-white/5 rounded-2xl border border-white/10 shrink-0">
             <span className="text-3xl mb-3 opacity-60">👥</span>
             <p className="text-white/80 text-sm font-medium text-center mb-4 leading-tight">
-              Follow creators <br/>to see their newest Vibes here.
+              {followsAnyone ? <>The people you follow haven't <br/>posted a Vibe yet.</> : <>Follow creators <br/>to see their newest Vibes here.</>}
             </p>
             <button onClick={onExplore} className="bg-white/10 text-white text-xs font-bold px-4 py-2 rounded-full border border-white/20 hover:bg-white/20 transition-colors">
               Explore Creators →
@@ -1594,6 +1678,11 @@ export default function DiscoverScreen() {
       if (vibe) {
         setSeenSurprises(prev => [...prev, vibe.id]);
         setActiveSurpriseVibe(vibe);
+      } else {
+        // Medium round 5 (DIS-B13): tapping "Let's Go!" used to do nothing.
+        flashToast(allVibes.length === 0
+          ? "No Vibes to show right now. Check your connection and try again."
+          : "You've seen every Vibe we have for now. Check back soon!");
       }
       setIsWiping(false);
       setShowSurprisePrompt(false);
