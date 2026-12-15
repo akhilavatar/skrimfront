@@ -89,6 +89,13 @@ export interface GameChallenge {
   expiresAt: string;
   createdAt: string;
   respondedAt: string | null;
+  /** Who won (null with completedAt set: a draw). */
+  winnerUserId?: string | null;
+  /** Set once the server has recorded the result and sent it to both players. */
+  completedAt?: string | null;
+  challengerScore?: number | null;
+  opponentScore?: number | null;
+  forfeitedBy?: string | null;
 }
 
 export type CreateGameChallengeResult =
@@ -153,8 +160,35 @@ export async function respondToGameChallenge(challengeId: string, accept: boolea
   return { ok: true, challenge: data.challenge };
 }
 
+export type RecordResultOutcome =
+  | { ok: true; challenge: GameChallenge }
+  | { ok: false; reason: "not_found" | "forbidden" | "conflict" | "network"; message: string };
+
+/**
+ * POST /game-challenges/:challengeId/result — asks the server to record how
+ * the challenge ended. The server works the result out from its own records
+ * (the finished match, or the real scores), never from numbers we send, and
+ * pushes "game-challenge-completed" to both players. Safe to call twice.
+ */
+export async function recordGameChallengeResult(challengeId: string, opts?: { forfeit?: boolean }): Promise<RecordResultOutcome> {
+  let res: Response;
+  try {
+    res = await fetch(`${requireBaseUrl()}/game-challenges/${encodeURIComponent(challengeId)}/result`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...authHeaders() },
+      body: JSON.stringify(opts?.forfeit ? { forfeit: true } : {}),
+    });
+  } catch (err) {
+    return { ok: false, reason: "network", message: err instanceof Error ? err.message : "Network error" };
+  }
+  const data = await parseJson(res);
+  if (res.ok && data?.success) return { ok: true, challenge: data.challenge };
+  const reason = res.status === 404 ? "not_found" : res.status === 403 ? "forbidden" : res.status === 409 ? "conflict" : "network";
+  return { ok: false, reason, message: data?.error || `HTTP ${res.status}` };
+}
+
 export interface GameChallengeEvent {
-  type: "game-challenge-received" | "game-challenge-accepted" | "game-challenge-declined";
+  type: "game-challenge-received" | "game-challenge-accepted" | "game-challenge-declined" | "game-challenge-completed" | "game-challenge-won";
   challenge: GameChallenge;
 }
 
@@ -172,7 +206,9 @@ export function onGameChallengeEvent(handler: (event: GameChallengeEvent) => voi
     if (
       (data?.type === "game-challenge-received" ||
         data?.type === "game-challenge-accepted" ||
-        data?.type === "game-challenge-declined") &&
+        data?.type === "game-challenge-declined" ||
+        data?.type === "game-challenge-completed" ||
+        data?.type === "game-challenge-won") &&
       data.challenge
     ) {
       handler({ type: data.type, challenge: data.challenge });

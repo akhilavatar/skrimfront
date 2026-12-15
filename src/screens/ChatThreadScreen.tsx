@@ -87,6 +87,9 @@ import {
   createGameChallenge,
   respondToGameChallenge,
   onGameChallengeEvent,
+  listGameChallenges,
+  recordGameChallengeResult,
+  type GameChallenge,
 } from '../lib/gameChallengesApi';
 import { startFromChallenge, isMultiplayerGameType } from '../lib/multiplayerGamesApi';
 import { getTrendingSongs } from '../lib/mediaApi';
@@ -2460,92 +2463,183 @@ export default function ChatThreadScreen() {
     }
   };
 
-  /** Real POST /game-challenges/:id/accept when this card carries a real challengeId (every genuinely-delivered incoming challenge does — see the live listener effect below); falls back to local-only for a mock/seed challenge card with no real id. */
+  // --- Game challenges (fix round 10) --------------------------------------
+  // Every card and result here comes from the server's game_challenges row,
+  // so both players see the same thing: on chat open (listGameChallenges),
+  // on every live push, and after a game ends (the game screen asks the
+  // server to record the result; the server sends it to both players).
+
+  const challengeCardStatus = (c: GameChallenge): 'pending' | 'accepted' | 'declined' | 'expired' | 'completed' => {
+    if (c.completedAt) return 'completed';
+    if (c.status === 'pending' && new Date(c.expiresAt).getTime() < Date.now()) return 'expired';
+    return c.status;
+  };
+
+  const challengeToCard = (c: GameChallenge): Message => {
+    const clientGame = AVAILABLE_GAMES.find(g => mapClientGameIdToServerGameType(g.id) === c.gameType);
+    return {
+      id: `challenge_${c.id}`,
+      sender: c.challengerUserId === myUserId ? 'me' : 'them',
+      type: 'challenge',
+      game: clientGame?.id || c.gameType,
+      gameLabel: clientGame?.label || c.gameType,
+      gameEmoji: clientGame?.emoji || '🎮',
+      score: c.scoreToBeat ?? undefined,
+      challengeMessage: c.challengeMessage || 'Challenge!',
+      challengeStatus: challengeCardStatus(c),
+      expiresAt: new Date(c.expiresAt).getTime(),
+      time: new Date(c.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      challengeId: c.id,
+      delivered: true,
+    } as Message;
+  };
+
+  /** The shared result card, worded from this person's side. Winner/scores are the server's. */
+  const challengeToResult = (c: GameChallenge): Message => {
+    const clientGame = AVAILABLE_GAMES.find(g => mapClientGameIdToServerGameType(g.id) === c.gameType);
+    const iAmChallenger = c.challengerUserId === myUserId;
+    const winnerId: 'me' | 'them' | 'tie' = !c.winnerUserId ? 'tie' : c.winnerUserId === myUserId ? 'me' : 'them';
+    const otherName = recipientUser.displayName;
+    const forfeitNote = c.forfeitedBy ? (c.forfeitedBy === myUserId ? 'You gave up this one.' : `${otherName} gave up.`) : '';
+    const outcome = winnerId === 'me' ? 'You won! 🔥' : winnerId === 'them' ? `${otherName} won this one.` : "It's a draw! 🤝";
+    return {
+      id: `challenge_result_${c.id}`,
+      sender: iAmChallenger ? 'me' : 'them',
+      type: 'challenge_result',
+      game: clientGame?.id || c.gameType,
+      gameLabel: clientGame?.label || c.gameType,
+      gameEmoji: clientGame?.emoji || '🎮',
+      challengeId: c.id,
+      challengerId: iAmChallenger ? 'me' : 'them',
+      opponentId: iAmChallenger ? 'them' : 'me',
+      challengerName: iAmChallenger ? 'You' : otherName,
+      opponentName: iAmChallenger ? otherName : 'You',
+      challengerScore: c.challengerScore ?? undefined,
+      opponentScore: c.opponentScore ?? undefined,
+      winnerId,
+      resultMessage: forfeitNote ? `${forfeitNote} ${outcome}` : outcome,
+      time: new Date(c.completedAt || c.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      status: 'sent',
+    } as Message;
+  };
+
+  /**
+   * Merges server challenges into the chat. A card already on screen (by its
+   * challengeId) gets the server's status; a missing card is added only while
+   * it can still be acted on; a result card is added once, for results from
+   * the last 7 days.
+   */
+  const mergeChallenges = (list: GameChallenge[]) => {
+    setMessages(prev => {
+      let next = prev;
+      for (const c of list) {
+        const status = challengeCardStatus(c);
+        const idx = next.findIndex(m => m.type === 'challenge' && (m.challengeId === c.id || m.id === `challenge_${c.id}`));
+        if (idx >= 0) {
+          const m = next[idx];
+          if (m.type === 'challenge' && m.challengeStatus !== status) {
+            next = next.slice();
+            next[idx] = { ...m, challengeStatus: status, challengeId: c.id, delivered: true } as Message;
+          }
+        } else if (status === 'pending' || status === 'accepted') {
+          next = [...next, challengeToCard(c)];
+        }
+        if (c.completedAt && Date.now() - new Date(c.completedAt).getTime() < 7 * 24 * 3600_000 && !next.some(m => m.id === `challenge_result_${c.id}`)) {
+          next = [...next, challengeToResult(c)];
+        }
+      }
+      return next;
+    });
+  };
+
+  const respondErrorText = (result: { reason: string; message: string; status?: string }) => {
+    if (result.reason === 'conflict') {
+      if (result.status === 'expired') return 'This challenge has expired.';
+      if (result.status === 'accepted' || result.status === 'declined') return `You already ${result.status} this challenge.`;
+    }
+    if (result.reason === 'not_found') return 'This challenge is no longer available.';
+    return result.message || "Couldn't answer this challenge. Try again.";
+  };
+
   const handleAcceptChallenge = (message: Message) => {
     if (message.type !== 'challenge') return;
-    if (message.challengeId) {
-      respondToGameChallenge(message.challengeId, true).then(result => {
-        if (result.ok === false) {
-          console.warn('[GameChallenge] Failed to accept:', result.message);
-          return;
-        }
-        setMessages(prev => prev.map(m => m.id === message.id ? { ...m, challengeStatus: 'accepted' } : m));
-        navigateToChallengeGame(message);
-      }).catch(err => console.warn('[GameChallenge] Failed to accept:', err));
+    // An accepted challenge's button opens (or re-opens) the match for either player.
+    if (message.challengeStatus === 'accepted') {
+      navigateToChallengeGame(message);
       return;
     }
-    setMessages(prev => prev.map(m => m.id === message.id ? { ...m, challengeStatus: 'accepted' } : m));
-    navigateToChallengeGame(message);
+    if (!message.challengeId) {
+      flashToast("This challenge didn't reach the server, so it can't be played.");
+      return;
+    }
+    respondToGameChallenge(message.challengeId, true).then(result => {
+      if (result.ok === false) {
+        flashToast(respondErrorText(result));
+        const st = result.status;
+        if (st === 'expired' || st === 'accepted' || st === 'declined') {
+          setMessages(prev => prev.map(m => m.id === message.id ? { ...m, challengeStatus: st } as Message : m));
+        }
+        return;
+      }
+      setMessages(prev => prev.map(m => m.id === message.id ? { ...m, challengeStatus: 'accepted' } as Message : m));
+      navigateToChallengeGame({ ...message, challengeStatus: 'accepted' } as Message);
+    }).catch(() => flashToast("Couldn't accept the challenge. Check your connection and try again."));
   };
 
   const handleDeclineChallenge = (message: Message) => {
     if (message.type !== 'challenge') return;
-    if (message.challengeId) {
-      respondToGameChallenge(message.challengeId, false).then(result => {
-        if (result.ok === false) {
-          console.warn('[GameChallenge] Failed to decline:', result.message);
-          return;
-        }
-        setMessages(prev => prev.map(m => m.id === message.id ? { ...m, challengeStatus: 'declined' } : m));
-      }).catch(err => console.warn('[GameChallenge] Failed to decline:', err));
+    if (!message.challengeId) {
+      setMessages(prev => prev.map(m => m.id === message.id ? { ...m, challengeStatus: 'declined' } as Message : m));
       return;
     }
-    setMessages(prev => prev.map(m => m.id === message.id ? { ...m, challengeStatus: 'declined' } : m));
+    respondToGameChallenge(message.challengeId, false).then(result => {
+      if (result.ok === false) {
+        flashToast(respondErrorText(result));
+        const st = result.status;
+        if (st === 'expired' || st === 'accepted' || st === 'declined') {
+          setMessages(prev => prev.map(m => m.id === message.id ? { ...m, challengeStatus: st } as Message : m));
+        }
+        return;
+      }
+      setMessages(prev => prev.map(m => m.id === message.id ? { ...m, challengeStatus: 'declined' } as Message : m));
+    }).catch(() => flashToast("Couldn't decline the challenge. Check your connection and try again."));
   };
 
-  const handleRematchChallenge = (message: Message) => {
-    navigateToChallengeGame(message);
+  /** Rematch starts a new challenge: open the game picker. */
+  const handleRematchChallenge = (_message: Message) => {
+    setShowGamePicker(true);
   };
 
-  // Real "game-challenge-received"/"-accepted"/"-declined" live push
-  // (pushToUser, rides the app-lifetime callEngine connection — see
-  // gameChallengesApi.ts's onGameChallengeEvent doc comment). Scoped to
-  // THIS real conversation only.
+  // Load this chat's challenges from the server when it opens, so a
+  // challenge sent while this person was elsewhere still shows up (CON-B39).
+  useEffect(() => {
+    if (!chatId || isGroupChat || !isRealConversationId(chatId) || myUserId === 'me') return;
+    let cancelled = false;
+    listGameChallenges(chatId).then(list => { if (!cancelled) mergeChallenges(list); }).catch(() => {});
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatId, isGroupChat, myUserId]);
+
+  // Live pushes for this conversation.
   useEffect(() => {
     if (!chatId || isGroupChat || !isRealConversationId(chatId)) return;
     return onGameChallengeEvent((event) => {
       if (event.challenge.conversationId !== chatId) return;
-      if (event.type === 'game-challenge-received') {
-        const clientGame = AVAILABLE_GAMES.find(g => mapClientGameIdToServerGameType(g.id) === event.challenge.gameType);
-        const newMsg: Message = {
-          id: `challenge_${event.challenge.id}`,
-          sender: 'them',
-          type: 'challenge',
-          game: clientGame?.id || event.challenge.gameType,
-          gameLabel: clientGame?.label || event.challenge.gameType,
-          gameEmoji: clientGame?.emoji || '🎮',
-          score: event.challenge.scoreToBeat ?? undefined,
-          challengeMessage: event.challenge.challengeMessage || 'Challenge!',
-          challengeStatus: 'pending',
-          expiresAt: new Date(event.challenge.expiresAt).getTime(),
-          time: new Date(event.challenge.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          challengeId: event.challenge.id,
-          delivered: true,
-        } as Message;
-        setMessages(prev => (prev.some(m => m.id === newMsg.id) ? prev : [...prev, newMsg]));
-      } else {
-        const newStatus: 'accepted' | 'declined' = event.type === 'game-challenge-accepted' ? 'accepted' : 'declined';
-        let matchedMessage: Message | undefined;
-        setMessages(prev => prev.map(m => {
-          if (m.type === 'challenge' && m.challengeId === event.challenge.id) {
-            matchedMessage = { ...m, challengeStatus: newStatus } as Message;
-            return matchedMessage;
-          }
-          return m;
-        }));
-        // Real multiplayer (tic_tac_toe/snakes_ladders/quiz_battle): the
-        // RECIPIENT's own accept already navigates itself into the real
-        // room (handleAcceptChallenge below). The CHALLENGER only learns
-        // the challenge was accepted via this live push, so it's the one
-        // that needs to self-navigate here — both sides call
-        // startFromChallenge independently (idempotent server-side:
-        // whichever side calls first gets "created", the other gets
-        // "already_converted" with the SAME room).
-        if (event.type === 'game-challenge-accepted' && event.challenge.challengerUserId === myUserId && matchedMessage) {
-          navigateToChallengeGame(matchedMessage);
-        }
+      if (event.type === 'game-challenge-won') {
+        // A won push carries the winner but may not be recorded yet; fetch the shared result.
+        listGameChallenges(chatId).then(mergeChallenges).catch(() => {});
+        return;
+      }
+      mergeChallenges([event.challenge]);
+      // The challenger only learns of the accept from this push, so it opens
+      // the match here. The card is read from the ref, not from inside a state
+      // update (CON-B37), and the card's "Join match" button does the same.
+      if (event.type === 'game-challenge-accepted' && event.challenge.challengerUserId === myUserId) {
+        const card = messagesRef.current.find(m => m.type === 'challenge' && m.challengeId === event.challenge.id);
+        navigateToChallengeGame({ ...(card || challengeToCard(event.challenge)), challengeStatus: 'accepted' } as Message);
       }
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatId, isGroupChat, myUserId]);
 
   /**
@@ -2607,12 +2701,13 @@ export default function ChatThreadScreen() {
       try {
         const result = await startFromChallenge(message.challengeId);
         if (result.ok === false) {
-          console.warn('[Multiplayer] Could not start a real room from this challenge:', result.message);
-        } else {
-          roomId = result.room.roomId;
+          flashToast(result.message || "Couldn't open the match. Try again.");
+          return;
         }
+        roomId = result.room.roomId;
       } catch (err) {
-        console.warn('[Multiplayer] Could not start a real room from this challenge:', err);
+        flashToast("Couldn't open the match. Check your connection and try again.");
+        return;
       }
     }
     const url = buildChallengeGameUrl(gameId, {
@@ -2622,6 +2717,7 @@ export default function ChatThreadScreen() {
       opponentName: recipientUser.displayName,
       isChallenger: message.sender === 'me',
       roomId,
+      challengeId: message.challengeId,
     });
     if (url) {
       navigate(url);
@@ -2631,95 +2727,19 @@ export default function ChatThreadScreen() {
     }
   };
 
-  // Pick up results reported by a game screen via reportChallengeResult(),
-  // whether the event fires while we're mounted (rematch from this same
-  // screen) or the result was stored while we were on the game's route
-  // (normal accept -> play -> navigate back flow).
-  useEffect(() => {
-    const finishFromResult = (messageId: string, myScore: number, opponentScore: number, resultKind?: 'won' | 'lost' | 'draw') => {
-      const original = messages.find(m => m.id === messageId);
-      if (!original) return;
-      handleFinishGame(myScore, opponentScore, original, resultKind);
-    };
-
-    const checkStoredResults = () => {
-      try {
-        const stored = localStorage.getItem('skrimchat_challenge_results');
-        if (!stored) return;
-        const results = JSON.parse(stored);
-        Object.values(results).forEach((r: any) => {
-          if (r.chatId !== (chatId || 'default')) return;
-          const original = messages.find(m => m.id === r.messageId && m.type === 'challenge' && m.challengeStatus !== 'completed');
-          if (!original) return;
-          finishFromResult(r.messageId, r.myScore, r.opponentScore, r.resultKind);
-          delete results[r.messageId];
-        });
-        localStorage.setItem('skrimchat_challenge_results', JSON.stringify(results));
-      } catch (e) {}
-    };
-
-    checkStoredResults();
-
-    const onCompleted = (e: any) => {
-      if (e.detail?.chatId !== (chatId || 'default')) return;
-      finishFromResult(e.detail.messageId, e.detail.myScore, e.detail.opponentScore, e.detail.resultKind);
-    };
-    window.addEventListener('skrimchat_challenge_completed', onCompleted);
-    return () => window.removeEventListener('skrimchat_challenge_completed', onCompleted);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages, chatId]);
-
   /**
-   * `resultKind`, when present, comes from a real server-authoritative
-   * winnerUserId (the three real multiplayer games) rather than the
-   * myScore/opponentScore comparison below — see challengeFlow.ts's
-   * reportChallengeResult doc comment for why that comparison alone isn't
-   * trustworthy for those game types (their "score" is a placeholder
-   * sentinel, not a real point total).
+   * The in-chat game window (only for games without their own screen) ends
+   * here. The result is never made up on this device: when the challenge
+   * went through the server, ask the server to record it, and the shared
+   * result card arrives for both players.
    */
-  const handleFinishGame = (myScore: number, opponentScore: number, challengeMessage?: Message, resultKind?: 'won' | 'lost' | 'draw') => {
+  const handleFinishGame = (_myScore: number, _opponentScore: number, challengeMessage?: Message) => {
     const source = challengeMessage || activeChallengeMessage;
-    if (!source || source.type !== 'challenge') return;
-
-    // We update the original message to 'completed'
-    setMessages(prev => prev.map(m => m.id === source.id ? { ...m, challengeStatus: 'completed' } : m));
-
-    const isChallenger = source.sender === 'me';
-    const challengerId = 'me';
-    const opponentId = 'them';
-
-    const winnerId: 'me' | 'them' | 'tie' = resultKind
-      ? (resultKind === 'won' ? 'me' : resultKind === 'lost' ? 'them' : 'tie')
-      : (myScore > opponentScore ? 'me' : (myScore < opponentScore ? 'them' : 'tie'));
-
-    const resultMessageId = Date.now().toString();
-    const resultMessage: Message = {
-      id: resultMessageId,
-      sender: 'me',
-      type: 'challenge_result',
-      game: source.game || 'Game',
-      gameLabel: source.gameLabel || 'Game',
-      gameEmoji: source.gameEmoji || '🎮',
-      challengerId,
-      opponentId,
-      challengerName: isChallenger ? 'You' : recipientUser.displayName,
-      opponentName: isChallenger ? recipientUser.displayName : 'You',
-      challengerScore: isChallenger ? myScore : opponentScore,
-      opponentScore: isChallenger ? opponentScore : myScore,
-      winnerId,
-      resultMessage: winnerId === 'me' ? `Haha! Beat that! 🔥` : (winnerId === 'them' ? `Argh, you got me! 😭` : `It's a tie! 🤝`),
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      status: 'sending'
-    };
-
     setActiveChallengeMessage(null);
-    setMessages(prev => [...prev, resultMessage]);
-    triggerBondUpdate();
-    executeSendRipple();
-    
-    setTimeout(() => {
-      setMessages(prev => prev.map(m => m.id === resultMessageId ? { ...m, status: 'sent' } : m));
-    }, 500);
+    if (!source || source.type !== 'challenge' || !source.challengeId) return;
+    recordGameChallengeResult(source.challengeId).then(r => {
+      if (r.ok) mergeChallenges([r.challenge]);
+    }).catch(() => {});
   };
 
   /**
@@ -2738,6 +2758,14 @@ export default function ChatThreadScreen() {
     const newMessageId = Date.now().toString();
     const serverGameType = mapClientGameIdToServerGameType(challengeData.game);
     const canDeliverReal = !isGroupChat && !!chatId && isRealConversationId(chatId) && !!serverGameType;
+    if (!canDeliverReal) {
+      flashToast(isGroupChat
+        ? 'Game challenges work in one-to-one chats for now.'
+        : !serverGameType
+          ? `${challengeData.gameLabel || 'This game'} can't be sent as a challenge yet. Try Snake, Emoji Guess, Tic Tac Toe, Quiz or Snakes & Ladders.`
+          : "This chat can't receive game challenges yet.");
+      return;
+    }
 
     const newMessage: Message = {
       id: newMessageId,
@@ -2767,8 +2795,8 @@ export default function ChatThreadScreen() {
         expiresInSeconds,
       }).then(result => {
         if (result.ok === false) {
-          console.warn('[GameChallenge] Not delivered:', result.message);
-          setMessages(prev => prev.map(m => m.id === newMessageId ? { ...m, status: 'sent', delivered: false } : m));
+          flashToast(result.message || "The challenge wasn't sent.");
+          setMessages(prev => prev.map(m => m.id === newMessageId ? { ...m, status: 'failed', delivered: false } as Message : m));
           return;
         }
         // The server is the source of truth for scoreToBeat — for a
@@ -2780,14 +2808,10 @@ export default function ChatThreadScreen() {
         // all yet). Sync the outgoing card to the real value now that
         // it's known.
         setMessages(prev => prev.map(m => m.id === newMessageId ? { ...m, status: 'sent', delivered: true, challengeId: result.challenge.id, score: result.challenge.scoreToBeat ?? undefined } : m));
-      }).catch(err => {
-        console.warn('[GameChallenge] Failed to send:', err);
-        setMessages(prev => prev.map(m => m.id === newMessageId ? { ...m, status: 'sent', delivered: false } : m));
+      }).catch(() => {
+        flashToast("The challenge wasn't sent. Check your connection and try again.");
+        setMessages(prev => prev.map(m => m.id === newMessageId ? { ...m, status: 'failed', delivered: false } as Message : m));
       });
-    } else {
-      setTimeout(() => {
-        setMessages(prev => prev.map(m => m.id === newMessageId ? { ...m, status: 'sent' } : m));
-      }, 500);
     }
   };
 

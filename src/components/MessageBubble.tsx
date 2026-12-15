@@ -390,16 +390,16 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
                 </div>
               )
             ) : message.challengeStatus === 'accepted' ? (
-              <div className="w-full text-center text-xs text-white/80 bg-blue-500/20 text-blue-300 py-2.5 rounded-lg">
-                Playing now... 🎯
-              </div>
+              <button onClick={onAcceptChallenge} className="w-full min-h-[44px] text-center text-xs font-bold text-white bg-blue-500/80 hover:bg-blue-500 py-2.5 rounded-lg transition-colors">
+                🎮 Join match
+              </button>
             ) : message.challengeStatus === 'declined' ? (
               <div className="w-full text-center text-xs text-white/50 bg-black/20 py-2.5 rounded-lg">
                 Declined 😅
               </div>
             ) : message.challengeStatus === 'completed' ? (
               <div className="w-full text-center text-xs text-white/60 bg-emerald-500/10 py-2.5 rounded-lg">
-                Result sent Done
+                Finished ✓
               </div>
             ) : (
                <div className="w-full text-center text-xs text-white/40 bg-black/20 py-2.5 rounded-lg">
@@ -410,7 +410,7 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
         );
 
       case 'challenge_result':
-        const iWon = message.winnerId === (isMe ? message.challengerId : message.opponentId);
+        const iWon = message.winnerId === 'me';
         const isTie = message.winnerId === 'tie';
         const color = isTie ? 'border-gray-500 text-gray-400 bg-gray-500/10' : iWon ? 'border-yellow-500 text-yellow-400 bg-yellow-500/10' : 'border-purple-500 text-purple-400 bg-purple-500/10';
         const titleEmoji = isTie ? '🤝' : iWon ? '🏆' : '😱';
@@ -430,19 +430,18 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
               <div className="flex justify-between items-center text-white">
                 <span className="font-medium">{message.challengerName}:</span>
                 <div className="flex items-center gap-2">
-                  <span className="font-bold">{message.challengerScore} ⚡</span>
+                  {message.challengerScore !== undefined && <span className="font-bold">{message.challengerScore} ⚡</span>}
                   {message.winnerId === message.challengerId && <span className="text-xs">👑 WINNER!</span>}
                 </div>
               </div>
                <div className="flex justify-between items-center text-white">
                 <span className="font-medium">{message.opponentName}:</span>
                 <div className="flex items-center gap-2">
-                  <span className="font-bold">{message.opponentScore} ⚡</span>
+                  {message.opponentScore !== undefined && <span className="font-bold">{message.opponentScore} ⚡</span>}
                   {message.winnerId === message.opponentId && <span className="text-xs">👑 WINNER!</span>}
                 </div>
               </div>
             </div>
-            <p className="text-white/30 text-[10px] mb-3">Scores are self-reported — not yet verified by real multiplayer play.</p>
 
             <div className="bg-black/20 p-2 rounded mb-3 text-center">
               <p className="text-white/80 text-xs italic">"{message.resultMessage}"</p>
@@ -452,11 +451,6 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
                <button onClick={onRematchChallenge} className="flex-1 bg-white/10 hover:bg-white/20 text-white text-xs font-bold py-2 rounded transition-colors flex items-center justify-center gap-1">
                   🔄 Rematch!
                </button>
-               {!iWon && !isTie && (
-                  <button onClick={onAcceptChallenge} className="bg-white/10 hover:bg-white/20 text-white/70 text-xs font-medium px-3 py-2 rounded transition-colors">
-                     😤 Accept
-                  </button>
-               )}
             </div>
           </div>
         );
