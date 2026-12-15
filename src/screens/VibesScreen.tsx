@@ -138,9 +138,9 @@ function TaggedText({ text }: { text: string }) {
   const parts = String(text || '').split(/(\s+)/);
   return (
     <>
-      {parts.map((w, i) => /^#[\p{L}\p{N}_]+/u.test(w) ? (
+      {parts.map((w, i) => /^#[\p{L}\p{M}\p{N}_]+/u.test(w) ? (
         <span key={i} className="cursor-pointer hover:underline pointer-events-auto"
-          onClick={(e) => { e.stopPropagation(); navigate(`/hashtag/${encodeURIComponent((w.match(/^#([\p{L}\p{N}_]+)/u) || [])[1] || '')}`); }}>{w}</span>
+          onClick={(e) => { e.stopPropagation(); navigate(`/hashtag/${encodeURIComponent((w.match(/^#([\p{L}\p{M}\p{N}_]+)/u) || [])[1] || '')}`); }}>{w}</span>
       ) : /^@[A-Za-z0-9_.]{2,30}/.test(w) ? (
         <span key={i} className="cursor-pointer hover:underline pointer-events-auto"
           onClick={(e) => { e.stopPropagation(); navigate(`/profile/${(w.match(/^@([A-Za-z0-9_.]{2,30})/) || [])[1]?.replace(/\.+$/, '')}`); }}>{w}</span>
@@ -160,11 +160,11 @@ function Caption({ text }: { text: string }) {
     <p className="text-white/90 text-sm leading-relaxed drop-shadow">
       {shown.split(' ').map((w, i) => (
         <React.Fragment key={`word_${i}`}>
-          {/^#[\p{L}\p{N}_]+/u.test(w) ? (
+          {/^#[\p{L}\p{M}\p{N}_]+/u.test(w) ? (
             // Tap a #hashtag → that hashtag's page (it used to be just coloured).
             <span
               className="text-neon-blue font-semibold cursor-pointer hover:underline pointer-events-auto"
-              onClick={(e) => { e.stopPropagation(); navigate(`/hashtag/${encodeURIComponent((w.match(/^#([\p{L}\p{N}_]+)/u) || [])[1] || '')}`); }}
+              onClick={(e) => { e.stopPropagation(); navigate(`/hashtag/${encodeURIComponent((w.match(/^#([\p{L}\p{M}\p{N}_]+)/u) || [])[1] || '')}`); }}
             >{w}</span>
           ) : /^@[A-Za-z0-9_.]{2,30}/.test(w) ? (
             // Tap an @mention → that person's profile.
@@ -1489,7 +1489,7 @@ function VibeCard({
                     <span className="text-[8px] opacity-60">Colour</span>
                   </span>
                 )}
-                {(vibe.hashtags && vibe.hashtags.length ? vibe.hashtags : (String(vibe.caption || '').match(/#[\p{L}\p{N}_]+/gu) || [])).slice(0, 3).map((tag, idx) => (
+                {(vibe.hashtags && vibe.hashtags.length ? vibe.hashtags : (String(vibe.caption || '').match(/#[\p{L}\p{M}\p{N}_]+/gu) || [])).slice(0, 3).map((tag, idx) => (
                   <span
                     key={idx}
                     className="text-neon-blue font-bold text-[8px] hover:underline cursor-pointer"
@@ -1545,12 +1545,12 @@ function VibeCard({
 
               {/* Bookmark (Save) Action button */}
               <button 
-                onClick={() => {
+                onClick={async () => {
                   if (saved) {
-                    unsavePost((vibe as any).serverVibeId || vibe.id);
+                    if (!(await unsavePost((vibe as any).serverVibeId || vibe.id))) return;
                     setToastMessage("Removed from saved vibes");
                   } else {
-                    savePost((vibe as any).serverVibeId || vibe.id, vibe);
+                    if (!(await savePost((vibe as any).serverVibeId || vibe.id, vibe))) return;
                     setToastMessage("Saved vibe to Identity");
                   }
                   setTimeout(() => setToastMessage(''), 2000);
@@ -1815,12 +1815,12 @@ function VibeCard({
 
           {/* Save / Bookmark Button */}
           <button 
-            onClick={() => {
+            onClick={async () => {
               if (saved) {
-                unsavePost((vibe as any).serverVibeId || vibe.id);
+                if (!(await unsavePost((vibe as any).serverVibeId || vibe.id))) return;
                 setToastMessage("Removed from saved vibes");
               } else {
-                savePost((vibe as any).serverVibeId || vibe.id, vibe);
+                if (!(await savePost((vibe as any).serverVibeId || vibe.id, vibe))) return;
                 setToastMessage("Saved vibe to Identity");
               }
               setTimeout(() => setToastMessage(''), 2000);

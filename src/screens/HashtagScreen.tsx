@@ -11,7 +11,7 @@ import { resolveMyUserId } from '../lib/mock/skrimAlgorithm';
  * relabelled with the tag, invented view counts, "Join N creators").
  */
 
-const TAG_RE = /(#[\p{L}\p{N}_]+)/gu;
+const TAG_RE = /(#[\p{L}\p{M}\p{N}_]+)/gu;
 
 function CaptionWithHashtags({ caption, className }: { caption: string; className?: string }) {
   const navigate = useNavigate();
@@ -42,7 +42,7 @@ export default function HashtagScreen() {
   const navigate = useNavigate();
   const clean = decodeURIComponent(tag || '').replace(/^#/, '');
   const hashtag = `#${clean}`;
-  const valid = /^[\p{L}\p{N}_]{1,64}$/u.test(clean);
+  const valid = /^[\p{L}\p{M}\p{N}_]{1,64}$/u.test(clean);
 
   const [tab, setTab] = useState<'posts' | 'vibes'>('posts');
   const [posts, setPosts] = useState<any[]>([]);

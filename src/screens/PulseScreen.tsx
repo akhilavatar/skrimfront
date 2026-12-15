@@ -30,7 +30,7 @@ import { getMutedUsernames, getBlockedUsernames } from '../lib/privacyApi';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { getLocalAccountId, accountScopedKey } from '../lib/localAccountScope';
 import { createPost as createPostReal, createSpark as createSparkReal, deleteSpark as deleteSparkReal, setReaction, removeReaction, listPosts, getPost, pulsePostViewToLegacyShape, PulseContentApiError, votePoll as votePollReal, listFeedReposts as listFeedRepostsReal, type ReactionType } from '../lib/pulseContentApi';
-import { resolvePulseAuthorDisplay } from '../lib/pulseContentApi';
+import { resolvePulseAuthorDisplay, deletePost as deletePostReal, listMyScheduledPosts, reschedulePost } from '../lib/pulseContentApi';
 import { getFollowing, getFollowers } from '../lib/userProfileApi';
 import { ContentViewTracker } from '../components/ContentViewTracker';
 
@@ -88,6 +88,7 @@ import { SparkCreator } from '../components/SparkCreator';
 import { StoryBehindSheet } from '../components/StoryBehindSheet';
 import { CaptionWithHashtags } from '../components/CaptionWithHashtags';
 import { useSavedStore } from '../store/savedStore';
+import { friendlyError, isNetworkError } from '../lib/friendlyError';
 import { PulseGrindBadge } from '../components/PulseGrindBadge';
 import { MusicPicker } from '../components/MusicPicker';
 import { LongformBody } from '../components/LongformBody';
@@ -411,7 +412,7 @@ function TextPost({ post, onLike, onComment, onShare, onSave, onReact, navigate,
             <div className="flex items-center gap-2">
               <span className={`font-bold text-sm ${hasCustomColor ? 'text-black/80' : 'text-white'}`}>{safeUserString(post.user)}</span>
             </div>
-            <span className={`text-xs ${hasCustomColor ? 'text-black/50' : 'text-white/40'}`}>{safeHandleString(post.handle, post.user)} · {post.time}</span>
+            <span className={`text-xs ${hasCustomColor ? 'text-black/50' : 'text-white/40'}`}>{safeHandleString(post.handle, post.user)} · {postTimeLabel(post)}</span>
           </div>
         </div>
         <PostMoreButton post={post} iconClassName={`w-5 h-5 ${hasCustomColor ? 'text-black/40' : 'text-white/30'}`} />
@@ -615,7 +616,7 @@ function PollPost({ post, onLike, onComment, onShare, onSave, onReact, navigate,
             <div className="flex items-center gap-2">
               <span className="text-white font-bold text-sm">{safeUserString(post.user)}</span>
             </div>
-            <span className="text-white/40 text-xs">{safeHandleString(post.handle, post.user)} · {post.time}</span>
+            <span className="text-white/40 text-xs">{safeHandleString(post.handle, post.user)} · {postTimeLabel(post)}</span>
             {post.taggedUsers?.length > 0 && <span className="block text-[10px] text-white/30">with {post.taggedUsers.map((u: any) => u.handle || u.user).join(', ')}</span>}
           </div>
         </div>
@@ -732,7 +733,7 @@ function RepostCard({ post, onLike, onComment, onShare, onSave, onReact, navigat
           {post.repostedBy.user}
         </span>
         <span>reposted</span>
-        <span className="text-white/25">· {post.time}</span>
+        <span className="text-white/25">· {postTimeLabel(post)}</span>
       </div>
 
       {/* Quote bubble — only shown when the reposter added their own take */}
@@ -866,7 +867,7 @@ function MultiImagePost({ post, onLike, onComment, onShare, onSave, onReact, nav
             <div className="flex items-center gap-2">
               <span className="text-white text-sm font-semibold">{safeUserString(post.user)}</span>
             </div>
-            <span className="text-xs text-gray-500">{safeHandleString(post.handle, post.user)} · {post.time}</span>
+            <span className="text-xs text-gray-500">{safeHandleString(post.handle, post.user)} · {postTimeLabel(post)}</span>
             {post.taggedUsers?.length > 0 && <span className="block text-[10px] text-white/30">with {post.taggedUsers.map((u: any) => u.handle || u.user).join(', ')}</span>}
           </div>
         </div>
@@ -1174,7 +1175,7 @@ function VideoThumbPost({ post, onLike, onComment, onShare, onSave, onReact, nav
             <div className="flex items-center gap-2">
               <span className="text-white text-sm font-semibold">{safeUserString(post.user)}</span>
             </div>
-            <span className="text-xs text-gray-500">{safeHandleString(post.handle, post.user)} · {post.time}</span>
+            <span className="text-xs text-gray-500">{safeHandleString(post.handle, post.user)} · {postTimeLabel(post)}</span>
             {post.taggedUsers?.length > 0 && <span className="block text-[10px] text-white/30">with {post.taggedUsers.map((u: any) => u.handle || u.user).join(', ')}</span>}
           </div>
         </div>
@@ -1369,7 +1370,7 @@ function ImagePost({ post, onLike, onComment, onShare, onSave, onReact, navigate
             <div className="flex items-center gap-2">
               <span className="text-sm font-semibold group-hover:underline text-white">{safeUserString(post.user)}</span>
             </div>
-            <span className="text-xs text-gray-500">{safeHandleString(post.handle, post.user)} · {post.time}</span>
+            <span className="text-xs text-gray-500">{safeHandleString(post.handle, post.user)} · {postTimeLabel(post)}</span>
             {post.taggedUsers?.length > 0 && <span className="block text-[10px] text-white/30">with {post.taggedUsers.map((u: any) => u.handle || u.user).join(', ')}</span>}
           </div>
         </div>
@@ -3573,7 +3574,7 @@ function LongformFeedCard({ post, onLike, onComment, onShare, onSave, onReact, n
             <div className="flex items-center gap-2">
               <span className="font-bold text-sm text-white">{safeUserString(post.user)}</span>
             </div>
-            <span className="text-xs text-white/40">{safeHandleString(post.handle, post.user)} · {post.time}</span>
+            <span className="text-xs text-white/40">{safeHandleString(post.handle, post.user)} · {postTimeLabel(post)}</span>
           </div>
         </div>
         <PostMoreButton post={post} />
@@ -3687,7 +3688,7 @@ function LongformReaderView({ isOpen, onClose, post, onLike, onComment, onShare,
               <AvatarWithRing src={safeAvatarString(post.avatar, post.user)} size="sm" isStory={false} showOnlineDot username={safeHandleString(post.handle, post.user)} />
               <div className="min-w-0">
                 <div className="text-white font-semibold text-sm truncate">{safeUserString(post.user)}</div>
-                <div className="text-white/40 text-xs">{post.time} · {post.readTimeMin || 1} min read</div>
+                <div className="text-white/40 text-xs">{postTimeLabel(post)} · {post.readTimeMin || 1} min read</div>
               </div>
             </div>
             <span className="text-xs font-semibold text-white/50 tabular-nums">{Math.round(progress)}%</span>
@@ -3745,12 +3746,15 @@ function LongformReaderView({ isOpen, onClose, post, onLike, onComment, onShare,
   );
 }
 
-function ScheduledPulsesSheet({ isOpen, onClose, scheduled, onCancel }: {
+function ScheduledPulsesSheet({ isOpen, onClose, scheduled, onCancel, onPostNow, onReschedule }: {
   isOpen: boolean;
   onClose: () => void;
   scheduled: any[];
   onCancel: (id: string) => void;
+  onPostNow: (id: string) => void;
+  onReschedule: (id: string, ts: number) => void;
 }) {
+  const [editingId, setEditingId] = useState<string | null>(null);
   return (
     <AnimatePresence>
       {isOpen && (
@@ -3788,20 +3792,48 @@ function ScheduledPulsesSheet({ isOpen, onClose, scheduled, onCancel }: {
                       <Clock className="w-3 h-3" /> {formatScheduleLabel(s.scheduledFor)}
                     </p>
                   </div>
+                  <button onClick={() => onPostNow(s.id)} className="px-2.5 h-8 rounded-full bg-neon-purple/20 text-neon-purple text-xs font-bold shrink-0">Post now</button>
+                  <button onClick={() => setEditingId(s.id)} aria-label="Change time" className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center shrink-0">
+                    <Clock className="w-3.5 h-3.5 text-white/60" />
+                  </button>
                   <button
                     onClick={() => onCancel(s.id)}
+                    aria-label="Cancel scheduled Pulse"
                     className="w-8 h-8 rounded-full bg-white/5 hover:bg-red-500/20 flex items-center justify-center shrink-0"
                   >
                     <Trash2 className="w-3.5 h-3.5 text-white/50 hover:text-red-400" />
                   </button>
                 </div>
               ))}
+              <SchedulePicker
+                isOpen={editingId !== null}
+                onClose={() => setEditingId(null)}
+                initialValue={scheduled.find(x => x.id === editingId)?.scheduledFor ?? null}
+                onConfirm={(ts: number) => { if (editingId) onReschedule(editingId, ts); setEditingId(null); }}
+                onClear={() => setEditingId(null)}
+              />
             </div>
           </motion.div>
         </>
       )}
     </AnimatePresence>
   );
+}
+
+/**
+ * Medium round 4 (PUL-B04/PUL-B09/PUL-B34): a post's time label worked out
+ * from when it was actually posted, so your own copy doesn't say "now"
+ * forever and a scheduled post doesn't say "Just now". Falls back to the
+ * stored label when there's no timestamp.
+ */
+function postTimeLabel(post: any): string {
+  const raw = post?.createdAt ?? post?.timestamp;
+  const ts = typeof raw === 'number' ? raw : typeof raw === 'string' ? Date.parse(raw) : NaN;
+  if (!Number.isFinite(ts)) return post?.time || '';
+  if (ts > Date.now() + 60_000) return `goes live ${formatScheduleLabel(ts)}`;
+  const mins = Math.floor((Date.now() - ts) / 60000);
+  if (mins < 1) return 'now';
+  return timeAgoLabel(ts);
 }
 
 function timeAgoLabel(ts: number): string {
@@ -3813,6 +3845,27 @@ function timeAgoLabel(ts: number): string {
   if (hrs < 24) return `${hrs}h ago`;
   const days = Math.floor(hrs / 24);
   return `${days}d ago`;
+}
+
+
+// PUL-B07: drafts live in this device's storage, which is small. Big
+// photos/videos (data: URLs) can overflow it. Try the full draft first;
+// if that fails, keep the words without the inline media; if even that
+// fails, report it instead of claiming "Saved to Drafts".
+function stripInlineMedia(d: any): any {
+  const out: any = {};
+  for (const [k, v] of Object.entries(d || {})) {
+    if (typeof v === 'string' && v.startsWith('data:')) continue;
+    if (Array.isArray(v)) { out[k] = v.filter(x => !(typeof x === 'string' && x.startsWith('data:'))); continue; }
+    out[k] = v;
+  }
+  return out;
+}
+function persistPulseDrafts(list: any[]): { ok: boolean; mediaDropped: boolean; list: any[] } {
+  try { localStorage.setItem('skrimchat_pulse_drafts', JSON.stringify(list)); return { ok: true, mediaDropped: false, list }; } catch {}
+  const slim = list.map(stripInlineMedia);
+  try { localStorage.setItem('skrimchat_pulse_drafts', JSON.stringify(slim)); return { ok: true, mediaDropped: true, list: slim }; } catch {}
+  return { ok: false, mediaDropped: false, list };
 }
 
 function DraftsSheet({ isOpen, onClose, drafts, onResume, onDelete }: {
@@ -4083,6 +4136,8 @@ export default function PulseScreen() {
   // A post opened from a link / notification stays pinned on top this visit.
   const focusedPostRef = useRef<any>(null);
   const currentUser = useCurrentUser();
+  const currentUserRef = useRef(currentUser);
+  currentUserRef.current = currentUser;
   // Namespaces the like/comment-count localStorage keys below by the current
   // account so Account B never inherits Account A's likes on the same
   // browser (see localAccountScope.ts).
@@ -4103,8 +4158,10 @@ export default function PulseScreen() {
   const [readerExtraPost, setReaderExtraPost] = useState<any | null>(null);
   const [openBookId, setOpenBookId] = useState<string | null>(null);
   const [bookPickerPost, setBookPickerPost] = useState<any | null>(null);
+  // Medium round 4 (PUL-B09): the list comes from the server, where
+  // scheduling now happens (the old localStorage list was never filled).
   const [scheduledPulses, setScheduledPulses] = useState<any[]>(() => {
-    try { return JSON.parse(localStorage.getItem('skrimchat_scheduled_pulses') || '[]'); } catch { return []; }
+    return [];
   });
   const [showScheduledSheet, setShowScheduledSheet] = useState(false);
   const [drafts, setDrafts] = useState<any[]>(() => {
@@ -4260,7 +4317,11 @@ export default function PulseScreen() {
         setPosts(prev => [mapped, ...prev.filter(p => p.id !== mapped.id)]);
         containerRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
       })
-      .catch(() => { /* deleted or not visible — just show the feed */ })
+      // Medium round 4 (PUL-B30): say so instead of silently showing the feed.
+      .catch((err) => {
+        if (!active) return;
+        toast(isNetworkError(err) ? "⚠️ Couldn't open that post. You're offline or the server can't be reached." : "This post isn't available. It may have been deleted, or you can't see it.", 4000);
+      })
       .finally(() => {
         const next = new URLSearchParams(searchParams);
         next.delete('article'); next.delete('id');
@@ -4335,7 +4396,18 @@ export default function PulseScreen() {
     };
     window.addEventListener('skrimchat_capsule_opened', onCapsuleOpened);
     window.addEventListener('skrimchat_post_repost_failed', onFeedRepostFailed);
+    // Medium round 4 (PUL-B35): an undone repost leaves your feed too.
+    const onUnreposted = (e: Event) => {
+      const d = (e as CustomEvent).detail || {};
+      setPosts(prev => prev.filter(p => !(p.type === 'repost' && p.repostedBy?.handle && (p.serverRepostId === d.repostId || (p.originalPost?.serverPostId === d.originalContentId && p.isMine !== false && p.repostedBy?.handle === `@${currentUserRef.current?.username || ''}`)))));
+      try {
+        const stored: any[] = JSON.parse(localStorage.getItem('skrimchat_reposts') || '[]');
+        localStorage.setItem('skrimchat_reposts', JSON.stringify(stored.filter(r => r?.originalPost?.serverPostId !== d.originalContentId)));
+      } catch { /* ignore */ }
+    };
+    window.addEventListener('skrimchat_post_unreposted', onUnreposted);
     return () => {
+      window.removeEventListener('skrimchat_post_unreposted', onUnreposted);
       window.removeEventListener('skrimchat_post_reposted', onFeedRepost);
       window.removeEventListener('skrimchat_capsule_opened', onCapsuleOpened);
       window.removeEventListener('skrimchat_post_repost_failed', onFeedRepostFailed);
@@ -4359,32 +4431,25 @@ export default function PulseScreen() {
     };
   }, []);
 
-  // Scheduled Pulses live in localStorage (same mock-persistence convention as
-  // everything else in this app) so they survive a refresh. A 30s poll checks
-  // for anything past its scheduledFor time and publishes it to the top of the
-  // feed — close enough to real scheduling for a client-only mock backend,
-  // without needing a server-side cron.
-  useEffect(() => {
-    const checkDue = () => {
-      let stored: any[] = [];
-      try { stored = JSON.parse(localStorage.getItem('skrimchat_scheduled_pulses') || '[]'); } catch { return; }
-      if (!stored.length) return;
-      const now = Date.now();
-      const due = stored.filter(s => s.scheduledFor <= now);
-      if (!due.length) return;
-      const remaining = stored.filter(s => s.scheduledFor > now);
-      try { localStorage.setItem('skrimchat_scheduled_pulses', JSON.stringify(remaining)); } catch {}
-      setScheduledPulses(remaining);
-      due.forEach(s => {
-        const published = { ...s.post, time: 'now', createdAt: Date.now() };
-        setPosts(prev => [published, ...prev]);
-        toast('✨ Scheduled Pulse went live!');
-      });
-    };
-    checkDue();
-    const interval = setInterval(checkDue, 30000);
-    return () => clearInterval(interval);
+  const refreshScheduled = useCallback(async () => {
+    try {
+      const views = await listMyScheduledPosts();
+      setScheduledPulses(views.map(v => ({ id: v.id, scheduledFor: Date.parse(v.createdAt), post: { caption: v.caption, image: v.mediaUrl && v.mediaKind === 'image' ? v.mediaUrl : null } })));
+    } catch (e) {
+      console.warn('Could not load scheduled posts', e);
+    }
   }, []);
+  useEffect(() => {
+    void refreshScheduled();
+    // When one goes live, refresh the list (the feed shows the post itself).
+    const t = window.setInterval(() => {
+      setScheduledPulses(prev => {
+        if (prev.some(s => s.scheduledFor <= Date.now())) void refreshScheduled();
+        return prev;
+      });
+    }, 30_000);
+    return () => window.clearInterval(t);
+  }, [refreshScheduled]);
 
   const groupedSparks = React.useMemo(() => {
     const groups: Record<string, any> = {};
@@ -4541,7 +4606,7 @@ export default function PulseScreen() {
         let reactionCounts: Record<string, Record<string,number>> = {};
 
         try {
-          savedList = JSON.parse(localStorage.getItem('skrimchat_saved_posts') || '[]');
+          savedList = useSavedStore.getState().savedPosts; // Medium round 4 (PUL-B28): server list, not the old unscoped key
           likedList = JSON.parse(localStorage.getItem(accountScopedKey('skrimchat_liked_posts', myAccountId)) || '[]');
           likeCounts = JSON.parse(localStorage.getItem(accountScopedKey('skrimchat_like_counts', myAccountId)) || '{}');
           commentCounts = JSON.parse(localStorage.getItem(accountScopedKey('skrimchat_comment_counts', myAccountId)) || '{}');
@@ -4612,9 +4677,26 @@ export default function PulseScreen() {
           // Local copies of posts that already exist on the server would
           // otherwise appear twice (local copy + real post).
           const syncedIds = new Set(synced.map((p: any) => p.id));
-          const filteredCustomPosts = customPosts
+          let filteredCustomPosts = customPosts
             .filter((p: any) => !syncedIds.has(p.id) && !(p.serverPostId && syncedIds.has(p.serverPostId)))
             .filter(filterPost);
+          // PUL-B16: a device copy of a server post that isn't on this page
+          // may have been deleted elsewhere (another phone). Ask the server
+          // about each (few, capped) and drop the ones it no longer has.
+          const toCheck = filteredCustomPosts.filter((p: any) => p.serverPostId).slice(0, 20);
+          if (toCheck.length > 0) {
+            const gone = new Set<string>();
+            await Promise.all(toCheck.map(async (p: any) => {
+              try { await getPost(p.serverPostId); }
+              catch (e) {
+                if (e instanceof PulseContentApiError && e.code === 'not_found') {
+                  gone.add(p.id);
+                  try { await deleteRecord('pulses', p.id); } catch {}
+                }
+              }
+            }));
+            if (gone.size > 0) filteredCustomPosts = filteredCustomPosts.filter((p: any) => !gone.has(p.id));
+          }
           // Trending keeps the server's "Rising" order and shows only posts it ranked.
           const combined = tab === 'trending' ? filteredSynced
             : page === 0 ? [...filteredCustomPosts, ...filteredReposts, ...filteredSynced] : filteredSynced;
@@ -4741,7 +4823,7 @@ export default function PulseScreen() {
     let reactionCounts: Record<string, Record<string,number>> = {};
 
     try {
-      saved = JSON.parse(localStorage.getItem('skrimchat_saved_posts') || '[]');
+      saved = useSavedStore.getState().savedPosts; // Medium round 4 (PUL-B28)
       liked = JSON.parse(localStorage.getItem(accountScopedKey('skrimchat_liked_posts', myAccountId)) || '[]');
       counts = JSON.parse(localStorage.getItem(accountScopedKey('skrimchat_like_counts', myAccountId)) || '{}');
       cc = JSON.parse(localStorage.getItem(accountScopedKey('skrimchat_comment_counts', myAccountId)) || '{}');
@@ -4977,24 +5059,17 @@ export default function PulseScreen() {
     }
   };
 
-  const handleSave = (postId: string) => {
-    let saved: string[] = [];
-    try {
-      saved = JSON.parse(localStorage.getItem('skrimchat_saved_posts') || '[]');
-    } catch (e) {
-      console.error("Failed to parse saved posts in handleSave:", e);
-    }
-    const isSaving = !saved.includes(postId);
+  // Medium round 4 (PUL-B28): "Saved!" only once the server has it.
+  const handleSave = async (postId: string) => {
+    const isSaving = !useSavedStore.getState().savedPosts.includes(postId);
     const postObj = posts.find(p => p.id === postId) || posts.find(p => p.originalPost?.id === postId)?.originalPost;
-    if (isSaving) {
-      savePost(postId, postObj);
-    } else {
-      unsavePost(postId);
-    }
     updatePostById(postId, (p) => ({ ...p, isSaved: isSaving }));
-    hydrateStore();
-    window.dispatchEvent(new CustomEvent('skrimchat_post_saved', { detail: { postId, isSaving } }));
-    toast(isSaving ? 'Done Saved!' : 'Removed from saved');
+    const ok = isSaving ? await savePost(postId, postObj) : await unsavePost(postId);
+    if (!ok) {
+      updatePostById(postId, (p) => ({ ...p, isSaved: !isSaving }));
+      return;
+    }
+    toast(isSaving ? 'Saved!' : 'Removed from saved');
   };
 
   const triggerReaction = (postId: string, r: any) => {
@@ -5102,12 +5177,17 @@ export default function PulseScreen() {
       console.warn('Pulse post create failed', apiErr);
       const draftEntry = { id: `draft_${Date.now()}`, text: newPost.text || newPost.caption || '', mood: newPost.mood, music: newPost.music, taggedUsers: newPost.taggedUsers, bgColor: newPost.bgColor, pollOptions: newPost.pollOptions, updatedAt: Date.now() };
       const next = [draftEntry, ...drafts];
-      setDrafts(next);
-      try { localStorage.setItem('skrimchat_pulse_drafts', JSON.stringify(next)); } catch {}
+      const saved = persistPulseDrafts(next);
+      if (!saved.ok) {
+        // Keep the composer open so the words aren't lost.
+        toast(`⚠️ Couldn't post: ${friendlyError(apiErr, 'something went wrong').slice(0, 80)} Your post is still open, try again.`, 5000);
+        return;
+      }
+      setDrafts(saved.list);
       setIsPulseCreateOpen(false);
       setActiveDraftId(null);
       setIsLongformComposerOpen(false);
-      toast(`⚠️ Couldn't post${apiErr?.message ? ` (${String(apiErr.message).slice(0, 80)})` : ''} — saved to Drafts, try again.`, 5000);
+      toast(`⚠️ Couldn't post: ${friendlyError(apiErr, 'something went wrong').slice(0, 80)} It's saved in Drafts, try again.`, 5000);
       return;
     }
     // Show exactly what the server stored (sealed / scheduled / poll …).
@@ -5131,8 +5211,9 @@ export default function PulseScreen() {
 
   // Scheduling is done by the server now (it publishes at the right time
   // even when this app is closed) — the same publish call with a time.
-  const scheduleNewPulse = (post: any, scheduledFor: number) => {
-    void publishPulse({ ...post, scheduledFor });
+  const scheduleNewPulse = async (post: any, scheduledFor: number) => {
+    await publishPulse({ ...post, scheduledFor });
+    void refreshScheduled();
   };
 
   return (
@@ -5708,11 +5789,15 @@ export default function PulseScreen() {
           const next = activeDraftId
             ? drafts.map(d => d.id === activeDraftId ? entry : d)
             : [entry, ...drafts];
-          setDrafts(next);
-          try { localStorage.setItem('skrimchat_pulse_drafts', JSON.stringify(next)); } catch {}
+          const saved = persistPulseDrafts(next);
+          if (!saved.ok) {
+            toast(`⚠️ Couldn't save this draft. This device's storage is full; remove some drafts and try again.`, 5000);
+            return;
+          }
+          setDrafts(saved.list);
           setIsPulseCreateOpen(false);
           setActiveDraftId(null);
-          toast('📝 Saved to Drafts');
+          toast(saved.mediaDropped ? '📝 Saved to Drafts without the photo or video (too large to keep on this device)' : '📝 Saved to Drafts', saved.mediaDropped ? 5000 : undefined);
         }}
         onDiscardDraft={() => {
           if (!activeDraftId) return;
@@ -5767,11 +5852,35 @@ export default function PulseScreen() {
         isOpen={showScheduledSheet}
         onClose={() => setShowScheduledSheet(false)}
         scheduled={scheduledPulses}
-        onCancel={(id: string) => {
-          const next = scheduledPulses.filter(s => s.id !== id);
-          setScheduledPulses(next);
-          try { localStorage.setItem('skrimchat_scheduled_pulses', JSON.stringify(next)); } catch {}
-          toast('Scheduled Pulse canceled');
+        onCancel={async (id: string) => {
+          if (!window.confirm('Cancel this scheduled Pulse? It will be deleted.')) return;
+          try {
+            await deletePostReal(id);
+            setScheduledPulses(prev => prev.filter(s => s.id !== id));
+            setPosts(prev => prev.filter(p => (p.serverPostId || p.id) !== id));
+            toast('Scheduled Pulse canceled');
+          } catch (e) {
+            toast(`⚠️ Couldn't cancel it: ${friendlyError(e, 'please try again.')}`);
+          }
+        }}
+        onPostNow={async (id: string) => {
+          try {
+            await reschedulePost(id, null);
+            setScheduledPulses(prev => prev.filter(s => s.id !== id));
+            toast('✨ Posted');
+            loadPage(0, false, selectedMood, activeTab);
+          } catch (e) {
+            toast(`⚠️ Couldn't post it now: ${friendlyError(e, 'please try again.')}`);
+          }
+        }}
+        onReschedule={async (id: string, ts: number) => {
+          try {
+            await reschedulePost(id, new Date(ts).toISOString());
+            void refreshScheduled();
+            toast('Time changed');
+          } catch (e) {
+            toast(`⚠️ Couldn't change the time: ${friendlyError(e, 'please try again.')}`);
+          }
         }}
       />
 

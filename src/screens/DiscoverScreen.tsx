@@ -793,7 +793,7 @@ function HashtagsSection({ loading }: { loading: boolean, key?: any }) {
         const counts = new Map<string, { tag: string; n: number }>();
         for (const item of [...posts, ...vibes]) {
           const seenInThisPost = new Set<string>();
-          for (const m of (item.caption || '').matchAll(/#([\p{L}\p{N}_]{2,50})/gu)) {
+          for (const m of (item.caption || '').matchAll(/#([\p{L}\p{M}\p{N}_]{2,50})/gu)) {
             const key = m[1].toLowerCase();
             if (seenInThisPost.has(key)) continue;
             seenInThisPost.add(key);
