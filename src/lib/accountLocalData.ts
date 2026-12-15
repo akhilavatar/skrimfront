@@ -69,7 +69,9 @@ const GAME_KEY_RE = /^[a-z]+_(progress|save)_v\d+$/;
 export function isAccountKey(key: string): boolean {
   if (DEVICE_KEYS.has(key)) return false;
   if (CHAT_PREFIXES.some((p) => key.startsWith(p))) return false;
-  return key.startsWith("skrimchat_") || GAME_KEY_RE.test(key);
+  // Medium round 6 (ORB-B06): Orbit's settings and blocked list belong to
+  // the account too, so the next person on this phone doesn't inherit them.
+  return key.startsWith("skrimchat_") || key.startsWith("orbit_") || GAME_KEY_RE.test(key);
 }
 
 function storage(): Storage | null {

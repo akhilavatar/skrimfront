@@ -82,6 +82,29 @@ export interface CalendarEventRow {
   linkedProfile?: { userId: string; displayName: string | null; username: string | null; avatarUrl: string | null } | null;
 }
 
+/**
+ * Medium round 6 (CAL-B01): the server counts days on its own clock, which
+ * can be a day off from the person's phone near midnight. Recount "days
+ * until" and "today" from the device's own local date. Feb 29 falls on
+ * Feb 28 in years without it, same as the server.
+ */
+export function daysUntilLocal(eventMonth: number, eventDay: number, now: Date = new Date()): number {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const dateFor = (year: number) => {
+    const lastDay = new Date(year, eventMonth, 0).getDate();
+    return new Date(year, eventMonth - 1, Math.min(eventDay, lastDay));
+  };
+  const thisYear = dateFor(today.getFullYear());
+  const next = thisYear.getTime() >= today.getTime() ? thisYear : dateFor(today.getFullYear() + 1);
+  // Round so a daylight-saving change doesn't knock the count off by one.
+  return Math.round((next.getTime() - today.getTime()) / 86_400_000);
+}
+
+export function withLocalDays<T extends { eventMonth: number; eventDay: number }>(row: T): T & { daysUntilNext: number; isToday: boolean } {
+  const daysUntilNext = daysUntilLocal(row.eventMonth, row.eventDay);
+  return { ...row, daysUntilNext, isToday: daysUntilNext === 0 };
+}
+
 /** GET /calendar-events — every one of the caller's own events, soonest-occurring first. No pagination, no server-side filter param — see calendarService.ts's listEvents doc comment for why (matches this repo's own "return everything, let the client group" convention). */
 export async function listCalendarEvents(): Promise<CalendarEventRow[]> {
   const baseUrl = requireBaseUrl();
@@ -92,7 +115,7 @@ export async function listCalendarEvents(): Promise<CalendarEventRow[]> {
   if (!res.ok || !data?.success) {
     throw new CalendarApiError(data?.error || `GET /calendar-events failed: HTTP ${res.status}`, codeForStatus(res.status));
   }
-  return Array.isArray(data.events) ? data.events : [];
+  return Array.isArray(data.events) ? data.events.map((e: CalendarEventRow) => withLocalDays(e)) : [];
 }
 
 export interface CreateCalendarEventInput {
@@ -130,7 +153,7 @@ export async function createCalendarEvent(input: CreateCalendarEventInput): Prom
   if (!res.ok || !data?.success) {
     throw new CalendarApiError(data?.error || `POST /calendar-events failed: HTTP ${res.status}`, codeForStatus(res.status));
   }
-  return data.event;
+  return withLocalDays(data.event as CalendarEventRow);
 }
 
 export interface UpdateCalendarEventInput {
@@ -158,7 +181,7 @@ export async function updateCalendarEvent(id: string, patch: UpdateCalendarEvent
   if (!res.ok || !data?.success) {
     throw new CalendarApiError(data?.error || `PATCH /calendar-events/${id} failed: HTTP ${res.status}`, codeForStatus(res.status));
   }
-  return data.event;
+  return withLocalDays(data.event as CalendarEventRow);
 }
 
 /** DELETE /calendar-events/:id — owner-only delete. Idempotent-shaped (a repeat delete of an already-gone id is a 404, not a crash) is left to the caller to interpret via CalendarApiError's "not_found" code. */

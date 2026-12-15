@@ -100,6 +100,16 @@ export async function listNotifications(options: { limit?: number; offset?: numb
   return Array.isArray(data.notifications) ? data.notifications : [];
 }
 
+/** GET /notifications/unread-count — every unread notification, not just the loaded page (SIG-B01). */
+export async function getUnreadNotificationCount(): Promise<number> {
+  const res = await fetch(`${requireBaseUrl()}/notifications/unread-count`, { headers: { ...authHeaders() } });
+  const data = await parseJson(res);
+  if (!res.ok || !data?.success || typeof data.count !== "number") {
+    throw new NotificationsApiError(data?.error || `GET /notifications/unread-count failed: HTTP ${res.status}`, codeForStatus(res.status));
+  }
+  return data.count;
+}
+
 /** DELETE /notifications/:id — delete one of your notifications. */
 export async function deleteNotificationRemote(notificationId: string): Promise<void> {
   const res = await fetch(`${requireBaseUrl()}/notifications/${encodeURIComponent(notificationId)}`, { method: "DELETE", headers: { ...authHeaders() } });
@@ -215,6 +225,7 @@ const KNOWN_NOTIFICATION_TYPES = new Set([
   "calendar_reminder",
   "new_chapter",
   "follow_request",
+  "follow_request_accepted",
   "message_request",
   "game_challenge",
   "missed_call",
@@ -463,7 +474,13 @@ function adaptOne(row: NotificationRow, myUserId: string, worldNameMap: Record<s
       return { ...base, type: "new_follower", text: "started following you" };
     }
     case "follow_request": {
-      return { ...base, type: "follow_request", text: "wants to follow you", requestId: (metadata as any).requestId || row.contentId || undefined };
+      // SIG-B10: once answered (on any device), show the answer instead of buttons.
+      const st = (metadata as any).status;
+      const requestStatus = st === "approved" || st === "denied" ? st : undefined;
+      return { ...base, type: "follow_request", text: requestStatus === "approved" ? "now follows you" : "wants to follow you", requestId: (metadata as any).requestId || row.contentId || undefined, requestStatus };
+    }
+    case "follow_request_accepted": {
+      return { ...base, type: "follow", text: "accepted your follow request" };
     }
     case "message_request": {
       const intro = (metadata as any).introText;

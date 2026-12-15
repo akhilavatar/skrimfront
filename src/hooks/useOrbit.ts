@@ -28,7 +28,13 @@ import {
   OrbitRequestConflictError,
   OrbitRevealForbiddenError,
   OrbitNoPresenceError,
+  OrbitDobRequiredError,
+  OrbitUnderageError,
+  getOrbitPreferences,
+  listOrbitBlocks,
 } from '../lib/orbitApi';
+import { getLoveMe } from '../lib/loveApi';
+import { friendlyError } from '../lib/friendlyError';
 import { saveRevealedOrbitContact, chatIdForRevealedOrbitUser, saveRevealedPublicIdMapping } from '../lib/orbitReveal';
 import { updateMyProfile } from '../lib/userProfileApi';
 
@@ -205,6 +211,14 @@ function setSettingsStorage(s: OrbitSettings) {
  * server-side filter (null, not omitted — see OrbitPreferencesPatch's doc
  * comment for why that distinction matters).
  */
+/** Medium round 6 (ORB-B19): the reverse, for settings read back from the server. */
+function boundsToAgeFilter(min: number | null, max: number | null): AgeFilter {
+  if (min === null && max === null) return 'all';
+  if (min === 45 && max === null) return '45+';
+  const key = `${min}-${max}`;
+  return (['18-25', '25-35', '35-45'] as AgeFilter[]).includes(key as AgeFilter) ? (key as AgeFilter) : 'all';
+}
+
 function ageFilterToBounds(filter: AgeFilter): { ageMin: number | null; ageMax: number | null } {
   if (filter === 'all') return { ageMin: null, ageMax: null };
   if (filter === '45+') return { ageMin: 45, ageMax: null };
@@ -298,7 +312,22 @@ export function useOrbit() {
     window.addEventListener('skrimchat_user_updated', handle);
     return () => window.removeEventListener('skrimchat_user_updated', handle);
   }, []);
-  const hasDateOfBirth = dateOfBirth.trim().length > 0;
+  // Medium round 6 (ORB-B11): ask the server whether a date of birth is on
+  // file, instead of trusting only this device's copy.
+  const [serverHasDob, setServerHasDob] = useState<boolean | null>(null);
+  const [ageBlock, setAgeBlock] = useState<'needs_dob' | 'underage' | null>(null);
+  useEffect(() => {
+    let active = true;
+    getLoveMe()
+      .then((r) => {
+        if (!active) return;
+        setServerHasDob(!!r.eligibility.hasDateOfBirth);
+        if (r.eligibility.hasDateOfBirth && r.eligibility.age !== null && r.eligibility.age < 18) setAgeBlock('underage');
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+  const hasDateOfBirth = serverHasDob ?? dateOfBirth.trim().length > 0;
 
   // Check for an existing Orbit profile once on mount.
   useEffect(() => {
@@ -354,6 +383,37 @@ export function useOrbit() {
     };
   }, [profileStatus]);
 
+  // Medium round 6 (ORB-B19/B06): read the saved mood, radius and age filter
+  // and the blocked list back from the server, so a new device or cleared
+  // storage doesn't quietly reset them (an Invisible user stays invisible).
+  useEffect(() => {
+    if (profileStatus !== 'ready') return;
+    let active = true;
+    getOrbitPreferences()
+      .then((prefs) => {
+        if (!active || !prefs?.mood) return;
+        const radius = ([1, 5, 10, 25] as RadiusKm[]).includes(prefs.radiusKm as RadiusKm) ? (prefs.radiusKm as RadiusKm) : getSettings().radiusKm;
+        const next: OrbitSettings = {
+          ...getSettings(),
+          mood: prefs.mood as MoodStatus,
+          radiusKm: radius,
+          ageFilter: boundsToAgeFilter(prefs.ageMin, prefs.ageMax),
+        };
+        setSettingsStorage(next);
+        setSettingsState(next);
+      })
+      .catch(() => {});
+    listOrbitBlocks()
+      .then((list) => {
+        if (!active) return;
+        const cache = list.map((b) => ({ publicId: b.publicId, nickname: b.nickname, avatar: b.avatar || '' }));
+        setBlockedCache(cache);
+        setBlockedUsersState(cache);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [profileStatus]);
+
   const fetchUsers = useCallback(async () => {
     setIsLoading(true);
     setError(null);
@@ -362,7 +422,7 @@ export function useOrbit() {
       setUsers(candidates.map(mapCandidate));
     } catch (e: any) {
       console.error('Failed to fetch orbit users', e);
-      setError(e.message || 'Failed to load Orbit network');
+      setError(friendlyError(e, "Couldn't load people nearby. Try again."));
     } finally {
       setIsLoading(false);
     }
@@ -437,10 +497,14 @@ export function useOrbit() {
           ageMax,
         });
         if (!active) return;
+        setAgeBlock(null);
         const candidates = await getOrbitCandidates();
         if (active) setUsers(candidates.map(mapCandidate));
       } catch (e: any) {
-        if (active) setError(e.message || 'Failed to load Orbit network');
+        // Medium round 6 (ORB-B23/B07): Orbit needs a real 18+ date of birth.
+        if (e instanceof OrbitDobRequiredError) { if (active) { setServerHasDob(false); setAgeBlock('needs_dob'); } return; }
+        if (e instanceof OrbitUnderageError) { if (active) setAgeBlock('underage'); return; }
+        if (active) setError(friendlyError(e, "Couldn't load people nearby. Try again."));
       } finally {
         if (active) setIsLoading(false);
       }
@@ -490,11 +554,12 @@ export function useOrbit() {
     };
   }, [profileStatus, refreshRequests]);
 
-  const updateSettings = useCallback(async (patch: Partial<OrbitSettings>) => {
-    const next = { ...getSettings(), ...patch };
+  const updateSettings = useCallback(async (patch: Partial<OrbitSettings>): Promise<boolean> => {
+    const before = getSettings();
+    const next = { ...before, ...patch };
     setSettingsStorage(next);
 
-    if (profileStatus !== 'ready') return;
+    if (profileStatus !== 'ready') return true;
 
     const radiusOrAgeChanged = patch.radiusKm !== undefined || patch.ageFilter !== undefined;
 
@@ -522,16 +587,22 @@ export function useOrbit() {
       if (patch.femaleSafetyMode || patch.mood || patch.presence || radiusOrAgeChanged) {
         await fetchUsers();
       }
+      return true;
     } catch (e: any) {
       if (e instanceof OrbitNoPresenceError) {
         // No presence row yet (location never granted) — nothing to sync
         // server-side until then; the local setting above still applies and
         // will be sent as part of the very first presence update once
         // location is granted (see the coords effect above).
-        return;
+        return true;
       }
       console.error('Failed to sync Orbit settings', e);
-      setError(e.message || 'Failed to update Orbit settings');
+      // Medium round 6 (ORB-B21): the change didn't save, so put the old
+      // value back instead of showing a setting the server doesn't have.
+      setSettingsStorage(before);
+      setSettingsState(before);
+      setError(friendlyError(e, "Couldn't save that setting. Try again."));
+      return false;
     }
   }, [fetchUsers, coords, profileStatus]);
 
@@ -542,13 +613,27 @@ export function useOrbit() {
    * prompt gating Age Filter in OrbitSettingsSheet.tsx — never automatically.
    */
   const submitDateOfBirth = useCallback(async (dob: string): Promise<{ ok: true } | { ok: false; message: string }> => {
+    // Medium round 6 (ORB-B20): say so before saving, rather than saving and
+    // then locking the person out.
+    const born = new Date(`${dob}T00:00:00`);
+    if (!Number.isNaN(born.getTime())) {
+      const now = new Date();
+      let age = now.getFullYear() - born.getFullYear();
+      if (now.getMonth() < born.getMonth() || (now.getMonth() === born.getMonth() && now.getDate() < born.getDate())) age -= 1;
+      if (age < 18) return { ok: false, message: 'Orbit is only for people 18 and older. The rest of SkrimChat is still yours to use.' };
+      if (age > 120) return { ok: false, message: 'Please check that date.' };
+    }
     try {
       await updateMyProfile({ dateOfBirth: dob });
       setCachedDateOfBirth(dob);
       setDateOfBirthState(dob);
+      setServerHasDob(true);
+      setAgeBlock(null);
+      // Try Orbit again now that the date is on file.
+      setCoords((c) => (c ? { ...c } : c));
       return { ok: true };
     } catch (e: any) {
-      return { ok: false, message: e.message || 'Failed to save date of birth. Please try again.' };
+      return { ok: false, message: friendlyError(e, "Couldn't save your date of birth. Try again.") };
     }
   }, []);
 
@@ -563,14 +648,10 @@ export function useOrbit() {
   // Distance is decided by the server (it knows the real radius). This used
   // to also drop everyone outside your own small map square when 1 or 5 km
   // was picked, which made 1 km and 5 km show the same (too few) people.
-  const visibleUsers: OrbitUser[] = users.filter((u) => {
-    if (settings.ageFilter === '45+') return u.age >= 45;
-    if (settings.ageFilter !== 'all') {
-      const [min, max] = settings.ageFilter.split('-').map(Number);
-      if (u.age < min || u.age > max) return false;
-    }
-    return true;
-  });
+  // Medium round 6 (ORB-B18): the server already filters by each person's
+  // real date of birth. Filtering again by the age people typed themselves
+  // hid real matches, so the app shows what the server sends.
+  const visibleUsers: OrbitUser[] = users;
 
   /**
    * Real status derivation from the server's own {incoming, outgoing}
@@ -670,6 +751,14 @@ export function useOrbit() {
         setNobodyFirstBlockedIds((prev) => new Set(prev).add(publicId));
         return { ok: false, reason: 'nobody_first', message: e.message };
       }
+      if (e instanceof OrbitDobRequiredError) {
+        setAgeBlock('needs_dob');
+        return { ok: false, reason: 'error', message: e.message };
+      }
+      if (e instanceof OrbitUnderageError) {
+        setAgeBlock('underage');
+        return { ok: false, reason: 'error', message: e.message };
+      }
       if (e instanceof OrbitRequestBlockedError) {
         return { ok: false, reason: 'blocked', message: e.message };
       }
@@ -708,7 +797,7 @@ export function useOrbit() {
     }
   }, [refreshRequests]);
 
-  const blockUser = useCallback(async (user: OrbitUser) => {
+  const blockUser = useCallback(async (user: Pick<OrbitUser, 'publicId' | 'nickname' | 'avatar'>) => {
     await blockOrbitUser(user.publicId);
     setUsers((prev) => prev.filter((u) => u.publicId !== user.publicId));
     // Fix round 2 (ORB-B04): the server now closes every open or accepted
@@ -784,6 +873,7 @@ export function useOrbit() {
     updateSettings,
     hasDateOfBirth,
     submitDateOfBirth,
+    ageBlock,
     visibleUsers,
     incomingRequests,
     outgoingRequests,

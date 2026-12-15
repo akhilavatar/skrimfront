@@ -11,6 +11,7 @@ import { OrbitProfileSetupSheet } from '../components/orbit/OrbitProfileSetupShe
 import { OrbitAvatar } from '../components/orbit/OrbitAvatar';
 import { MOOD_META, mockActivityRooms, mockOrbitEvents, IcebreakerType, ActivityRoom } from '../lib/mock/mockOrbit';
 import { useVoiceRoomStore, VoiceRoomData } from '../store/voiceRoomStore';
+import { ReportUserSheet } from '../components/ReportUserSheet';
 
 export default function OrbitScreen() {
   const navigate = useNavigate();
@@ -29,6 +30,7 @@ export default function OrbitScreen() {
     updateSettings,
     hasDateOfBirth,
     submitDateOfBirth,
+    ageBlock,
     visibleUsers,
     incomingRequests,
     requestStatusFor,
@@ -55,6 +57,21 @@ export default function OrbitScreen() {
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [matchBusy, setMatchBusy] = useState<string | null>(null);
   const [matchError, setMatchError] = useState<string | null>(null);
+  // ORB-B05: report or block a match from the matches list.
+  const [reportMatch, setReportMatch] = useState<{ publicId: string; nickname: string } | null>(null);
+  const [confirmBlockId, setConfirmBlockId] = useState<string | null>(null);
+  const blockMatch = async (m: { publicId: string; nickname: string; avatar: string }) => {
+    setMatchBusy(m.publicId);
+    setMatchError(null);
+    try {
+      await blockUser(m);
+      setConfirmBlockId(null);
+    } catch (e) {
+      setMatchError(e instanceof Error && e.message ? e.message : "We couldn't block them. Please try again.");
+    } finally {
+      setMatchBusy(null);
+    }
+  };
   const [searchParams, setSearchParams] = useSearchParams();
   // Opened from an Orbit notification: show the inbox / your matches.
   useEffect(() => {
@@ -215,6 +232,27 @@ export default function OrbitScreen() {
           </div>
         ) : profileStatus === 'missing' ? (
           <OrbitProfileSetupSheet onCreate={createProfile} />
+        ) : ageBlock === 'underage' ? (
+          // ORB-B23: Orbit is 18+ only, checked on the server.
+          <div className="p-6 flex flex-col items-center justify-center text-center max-w-sm mx-auto my-12 glass-panel rounded-3xl border border-white/10 shadow-xl">
+            <h3 className="text-lg font-black mb-2 text-white">Orbit is for people 18 and older</h3>
+            <p className="text-xs text-white/60 leading-relaxed">
+              You can still use the rest of SkrimChat. Orbit will open for you once you turn 18.
+            </p>
+          </div>
+        ) : ageBlock === 'needs_dob' ? (
+          <div className="p-6 flex flex-col items-center justify-center text-center max-w-sm mx-auto my-12 glass-panel rounded-3xl border border-white/10 shadow-xl">
+            <h3 className="text-lg font-black mb-2 text-white">Add your date of birth</h3>
+            <p className="text-xs text-white/60 leading-relaxed mb-6">
+              Orbit is only for people 18 and older, so we need your date of birth before showing you to people nearby. Only your age is shown, never the date.
+            </p>
+            <button
+              onClick={() => setSettingsOpen(true)}
+              className="w-full py-3 rounded-2xl font-bold text-sm text-black bg-gradient-to-r from-neon-purple to-neon-blue shadow-neon-purple transition active:scale-95"
+            >
+              Add date of birth
+            </button>
+          </div>
         ) : locationStatus === 'idle' ? (
           <div className="p-6 flex flex-col items-center justify-center text-center max-w-sm mx-auto my-12 glass-panel rounded-3xl border border-white/10 shadow-xl">
             <div className="w-16 h-16 rounded-full bg-neon-blue/10 flex items-center justify-center mb-4">
@@ -356,6 +394,40 @@ export default function OrbitScreen() {
                   >
                     {matchBusy === m.publicId ? 'Connecting…' : 'Message'}
                   </button>
+                  {confirmBlockId === m.publicId ? (
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => blockMatch(m)}
+                        disabled={matchBusy === m.publicId}
+                        className="text-[11px] font-bold text-red-300 px-2 py-1.5 rounded-full bg-red-500/15 active:scale-95 transition disabled:opacity-50"
+                      >
+                        Block
+                      </button>
+                      <button
+                        onClick={() => setConfirmBlockId(null)}
+                        className="text-[11px] font-bold text-white/60 px-2 py-1.5 rounded-full glass-panel active:scale-95 transition"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => setReportMatch({ publicId: m.publicId, nickname: m.nickname })}
+                        className="text-[11px] font-bold text-amber-300 px-2 py-1.5 rounded-full glass-panel active:scale-95 transition"
+                        aria-label={`Report ${m.nickname}`}
+                      >
+                        Report
+                      </button>
+                      <button
+                        onClick={() => setConfirmBlockId(m.publicId)}
+                        className="text-[11px] font-bold text-white/60 px-2 py-1.5 rounded-full glass-panel active:scale-95 transition"
+                        aria-label={`Block ${m.nickname}`}
+                      >
+                        Block
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -398,6 +470,13 @@ export default function OrbitScreen() {
           </>
         )}
       </div>
+
+      <ReportUserSheet
+        isOpen={reportMatch !== null}
+        onClose={() => setReportMatch(null)}
+        reportedUserId={reportMatch?.publicId ?? ''}
+        displayName={reportMatch?.nickname ?? ''}
+      />
 
       <IcebreakerSheet
         user={icebreakerUser}

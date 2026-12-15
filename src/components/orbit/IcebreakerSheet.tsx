@@ -77,7 +77,7 @@ export function IcebreakerSheet({ user, onClose, onSend, requestsRemaining }: Pr
           ) : (
             <>
               <p className="text-white/50 text-xs mb-4">
-                Your identity stays hidden until {user.nickname} accepts.
+                {user.nickname} will see your Orbit nickname and Orbit profile. Your real SkrimChat account stays hidden until they accept.
               </p>
               {sendError && (
                 <div className="mb-4 p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-[11px] text-red-300">
