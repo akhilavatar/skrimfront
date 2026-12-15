@@ -86,7 +86,7 @@ export default function SignalScreen() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [requestDone, setRequestDone] = useState<Record<string, 'approved' | 'denied'>>({});
+  const [requestDone, setRequestDone] = useState<Record<string, 'approved' | 'denied' | 'handled'>>({});
   const [, setTick] = useState(0);
   const [pullY, setPullY] = useState(0);
   const touchStartY = useRef<number | null>(null);
@@ -175,6 +175,12 @@ export default function SignalScreen() {
       setRequestDone((p) => ({ ...p, [notif.id]: approve ? 'approved' : 'denied' }));
       if (!notif.isRead) void markSignalAsRead(notif.id);
     } catch (err: any) {
+      // SIG-B10: already answered (maybe on another device) — show that instead of an error.
+      if (err?.code === 'conflict') {
+        setRequestDone((p) => ({ ...p, [notif.id]: 'handled' }));
+        showToast('You already answered this request.');
+        return;
+      }
       showToast(err?.message || "Couldn't update the request.");
     }
   };
@@ -247,7 +253,7 @@ export default function SignalScreen() {
           <div key={g.label}>
             <p className="text-white/40 text-[11px] font-bold uppercase tracking-wider pt-4 pb-1">{g.label}</p>
             {g.items.map((notif) => {
-              const done = requestDone[notif.id];
+              const done = requestDone[notif.id] ?? notif.requestStatus;
               return (
                 <div key={notif.id} className={`flex items-center gap-3 py-4 border-b border-white/5 ${!notif.isRead ? 'bg-neon-purple/5 -mx-4 px-4' : ''}`}>
                   <div
@@ -272,7 +278,7 @@ export default function SignalScreen() {
                     <span className="text-[10px] text-neon-purple font-medium">{timeAgo(notif.createdAt, notif.time)}</span>
                     {notif.type === 'follow_request' && notif.requestId && (
                       done ? (
-                        <p className="text-xs text-white/50 mt-2">{done === 'approved' ? 'Request approved ✓' : 'Request declined'}</p>
+                        <p className="text-xs text-white/50 mt-2">{done === 'approved' ? 'Request approved ✓' : done === 'denied' ? 'Request declined' : 'Already answered'}</p>
                       ) : (
                         <div className="flex gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
                           <button onClick={() => respondToFollow(notif, true)} className="px-3 py-1.5 rounded-lg bg-neon-purple text-white text-xs font-bold">Approve</button>

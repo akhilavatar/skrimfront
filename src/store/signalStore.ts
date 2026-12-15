@@ -11,6 +11,7 @@ import {
   REAL_NOTIFICATION_ID_RE,
   deleteNotificationRemote,
   clearNotificationsRemote,
+  getUnreadNotificationCount,
   type NotificationRow,
 } from '../lib/notificationsApi';
 import { callEngine } from '../lib/e2e/calling/callEngine';
@@ -46,6 +47,8 @@ export interface Signal {
   profileUsername?: string;
   /** follow_request: the request to approve/deny. */
   requestId?: string;
+  /** follow_request: set once it was approved or declined. */
+  requestStatus?: 'approved' | 'denied';
   avatar: string;
   text: string;
   time: string;
@@ -434,6 +437,16 @@ export const useSignalStore = create<SignalState>((set, get) => ({
   fetchSignals: async () => {
     try {
       const real = await fetchAdaptedSignals();
+      // SIG-B01: the badge counts every unread notice on the server, not
+      // just the page we loaded. Falls back to the loaded list if it fails.
+      const serverUnread = await (async () => {
+        try {
+          return typeof getUnreadNotificationCount === 'function' ? await getUnreadNotificationCount() : null;
+        } catch {
+          return null;
+        }
+      })();
+      let heardNew = false;
       set((state) => {
         // Real (server-fetched) signals always have a UUID id; local-only
         // signals (the 14 types still created via addSignal, e.g.
@@ -441,18 +454,33 @@ export const useSignalStore = create<SignalState>((set, get) => ({
         // replace so a real fetch doesn't wipe out local-only entries that
         // have no server-side backing at all.
         const localOnly = state.signals.filter((s) => !REAL_NOTIFICATION_ID_RE.test(s.id));
-        const merged = [...real, ...localOnly].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+        // SIG-B01: keep older server notices we already loaded that fall
+        // past the first page, instead of dropping them on every poll.
+        const fetchedIds = new Set(real.map((s) => s.id));
+        const oldestFetched = real.length ? Math.min(...real.map((s) => s.createdAt ?? 0)) : Infinity;
+        const olderReal = state.signals.filter(
+          (s) => REAL_NOTIFICATION_ID_RE.test(s.id) && !fetchedIds.has(s.id) && (s.createdAt ?? 0) < oldestFetched,
+        );
+        const merged = [...real, ...olderReal, ...localOnly].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+
+        // SIG-B12: chime once when a new unread notice arrives, if sound is on.
+        const knownIds = new Set(state.signals.map((s) => s.id));
+        heardNew = state.signals.length > 0 && real.some((s) => !s.isRead && !knownIds.has(s.id));
 
         // Same badge-refresh convention every other mutation below already
         // follows — without this, the 20s background poll (App.tsx) would
         // update store state but the unread badge (DashboardSidebar.tsx)
         // would stay stale until the user actually opens the Signal tab.
-        const unread = merged.filter((n) => !n.isRead).length;
+        const localUnread = localOnly.filter((n) => !n.isRead).length;
+        const unread = serverUnread !== null
+          ? serverUnread + localUnread
+          : merged.filter((n) => !n.isRead).length;
         localStorage.setItem('skrimchat_signal_unread', String(unread));
         window.dispatchEvent(new CustomEvent('skrimchat_signal_badge', { detail: unread }));
 
         return { signals: merged };
       });
+      if (heardNew && get().soundEffectsEnabled) playChime();
     } catch (err) {
       console.warn("Failed to fetch real notifications from signaling server, keeping local state.", err);
     }
@@ -579,6 +607,8 @@ export const useSignalStore = create<SignalState>((set, get) => ({
         if (!signal) return; // an unrecognized type — dropped, same as the poll path
         set((state) => {
           if (state.signals.some((s) => s.id === signal.id)) return state;
+          // SIG-B12: chime for a new notice when sound is on.
+          if (state.soundEffectsEnabled && !signal.isRead) playChime();
           const updated = [signal, ...state.signals];
           const unread = updated.filter((n) => !n.isRead).length;
           localStorage.setItem('skrimchat_signal_unread', String(unread));

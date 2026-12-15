@@ -83,6 +83,8 @@ function ReportSheet({ card, onClose, onDone }: { card: LoveCard; onClose: () =>
   );
 }
 
+
+const LOVE_MODE_KEY = 'orbit_love_discovery_mode';
 export default function LoveScreen() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -97,7 +99,20 @@ export default function LoveScreen() {
   const [agree, setAgree] = useState(false);
   const [enabling, setEnabling] = useState(false);
 
-  const [mode, setMode] = useState<DiscoveryMode | null>(null);
+  // ORB-B29: remember the discovery mode the person picked on this device.
+  const [mode, setModeState] = useState<DiscoveryMode | null>(() => {
+    try {
+      const saved = localStorage.getItem(LOVE_MODE_KEY);
+      return saved === 'compatibility' || saved === 'vibe' || saved === 'both' ? saved : null;
+    } catch {
+      return null;
+    }
+  });
+  const setMode = (m: DiscoveryMode) => {
+    setModeState(m);
+    try { localStorage.setItem(LOVE_MODE_KEY, m); } catch { /* storage full or blocked */ }
+  };
+  const [discoverError, setDiscoverError] = useState<string | null>(null);
   const [cards, setCards] = useState<LoveCard[]>([]);
   const [missing, setMissing] = useState<string[]>([]);
   const [listLoading, setListLoading] = useState(false);
@@ -129,19 +144,22 @@ export default function LoveScreen() {
     if (!ready) return;
     setListLoading(true);
     setNotice(null);
+    setDiscoverError(null);
     try {
       if (tab === 'discover') {
         const r = await discoverLove(mode ?? undefined);
         setCards(r.cards);
         setMissing(r.missing);
-        if (!mode && r.mode) setMode(r.mode);
+        if (!mode && r.mode) setModeState(r.mode);
       } else if (tab === 'likes') {
         setLikes(await listLoveLikes());
       } else if (tab === 'matches') {
         setMatches(await listLoveMatches());
       }
     } catch (e: any) {
-      setNotice(e?.message || 'Something went wrong.');
+      const msg = e?.message || 'Something went wrong.';
+      if (tab === 'discover') setDiscoverError(msg);
+      else setNotice(msg);
     } finally {
       setListLoading(false);
     }
@@ -159,9 +177,27 @@ export default function LoveScreen() {
     }
   };
   const doPass = async (card: LoveCard) => {
+    // ORB-B09: hide the card straight away, but put it back if the pass didn't save.
+    const prevCards = cards;
+    const prevLikes = likes;
     setCards((cs) => cs.filter((c) => c.publicId !== card.publicId));
     setLikes((l) => ({ ...l, incoming: l.incoming.filter((x) => x.card.publicId !== card.publicId) }));
-    await passLove(card.publicId).catch(() => {});
+    try {
+      await passLove(card.publicId);
+    } catch (e: any) {
+      setCards(prevCards);
+      setLikes(prevLikes);
+      setNotice(e?.message || `Couldn't pass on ${card.firstName}. Please try again.`);
+    }
+  };
+  const doUnmatch = async (m: MatchView) => {
+    try {
+      await unmatchLove(m.matchId);
+      setConfirmUnmatch(null);
+      setMatches((ms) => ms.filter((x) => x.matchId !== m.matchId));
+    } catch (e: any) {
+      setNotice(e?.message || `Couldn't unmatch ${m.card.firstName}. Please try again.`);
+    }
   };
   const doBlock = async (card: LoveCard) => {
     try {
@@ -276,6 +312,9 @@ export default function LoveScreen() {
         if (profile?.paused) {
           return <Empty emoji="⏸️" title="Love mode is paused" text="Others can't see you right now. Unpause in My profile to start discovering again." />;
         }
+        if (discoverError) {
+          return <Empty emoji="⚠️" title="Couldn't load people" text={discoverError} action={<button onClick={() => { void loadTab(); }} className="px-4 py-2 rounded-full bg-white/10 text-sm font-bold">Try again</button>} />;
+        }
         if (!cards.length) {
           return (
             <Empty
@@ -365,7 +404,7 @@ export default function LoveScreen() {
               {confirmUnmatch === m.matchId ? (
                 <div className="flex gap-2 text-xs">
                   <button onClick={() => setConfirmUnmatch(null)} className="flex-1 py-1.5 rounded-lg bg-white/10">Keep</button>
-                  <button onClick={async () => { await unmatchLove(m.matchId).catch(() => {}); setConfirmUnmatch(null); setMatches((ms) => ms.filter((x) => x.matchId !== m.matchId)); }} className="flex-1 py-1.5 rounded-lg bg-red-500/80 font-bold">Unmatch</button>
+                  <button onClick={() => { void doUnmatch(m); }} className="flex-1 py-1.5 rounded-lg bg-red-500/80 font-bold">Unmatch</button>
                 </div>
               ) : (
                 <div className="flex justify-between text-[11px] text-white/40">

@@ -95,6 +95,16 @@ export interface OrbitReportRow {
 export class OrbitNoProfileError extends Error {}
 /** Thrown by getOrbitCandidates / updateOrbitPreferences when the caller has no active presence yet (server 404). */
 export class OrbitNoPresenceError extends Error {}
+/** Medium round 6 (ORB-B23): the server needs a date of birth on file before Orbit can be used. */
+export class OrbitDobRequiredError extends Error {}
+/** Medium round 6 (ORB-B07): the date of birth on file is under 18. */
+export class OrbitUnderageError extends Error {}
+
+/** Turns the server's age answers into the two errors above. */
+function throwAgeError(res: Response, data: any): void {
+  if (res.status === 403 && data?.code === "DOB_REQUIRED") throw new OrbitDobRequiredError(data?.error || "Add your date of birth to use Orbit.");
+  if (res.status === 403 && data?.code === "UNDERAGE") throw new OrbitUnderageError(data?.error || "Orbit is only for people 18 and older.");
+}
 
 function authHeaders(): Record<string, string> {
   const accessToken = useAuthStore.getState().accessToken;
@@ -187,6 +197,7 @@ export async function updateOrbitPresence(
   if (res.status === 404) {
     throw new OrbitNoProfileError(data?.error || "No Orbit profile yet.");
   }
+  throwAgeError(res, data);
   if (!res.ok || !data?.success) {
     throw new Error(data?.error || `Failed to update Orbit presence (HTTP ${res.status}).`);
   }
@@ -197,6 +208,9 @@ export interface OrbitPreferences {
   radiusKm: number;
   ageMin: number | null;
   ageMax: number | null;
+  /** Medium round 6 (ORB-B19): only on GET; null when there's no presence yet. */
+  mood?: OrbitMood | null;
+  expiresAt?: string | null;
 }
 
 /**
@@ -302,6 +316,16 @@ export async function blockOrbitUser(blockedPublicId: string): Promise<void> {
   if (!res.ok || !data?.success) {
     throw new Error(data?.error || `Failed to block user (HTTP ${res.status}).`);
   }
+}
+
+/** Medium round 6 (ORB-B06): the people you've blocked in Orbit, from the server. */
+export async function listOrbitBlocks(): Promise<Array<{ publicId: string; nickname: string; avatar: string | null }>> {
+  const res = await fetch(`${getSignalingHttpUrl()}/presence/orbit/blocks`, { headers: { ...authHeaders() } });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.error || `Failed to load blocked people (HTTP ${res.status}).`);
+  }
+  return Array.isArray(data.blocks) ? data.blocks : [];
 }
 
 export async function unblockOrbitUser(blockedPublicId: string): Promise<void> {
@@ -414,6 +438,7 @@ export async function createOrbitRequest(toPublicId: string, type: OrbitIcebreak
   if (res.status === 403 && data?.code === "NOBODY_FIRST") {
     throw new OrbitNobodyFirstError(data?.error || "This user only accepts icebreakers from people they've messaged first.");
   }
+  throwAgeError(res, data);
   if (res.status === 403) {
     throw new OrbitRequestBlockedError(data?.error || "Unable to send an icebreaker to this user.");
   }
