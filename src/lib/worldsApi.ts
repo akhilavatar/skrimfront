@@ -393,6 +393,8 @@ export interface WorldEarnings {
   worldId: string;
   totalPaidMembers: number;
   grossRevenuePaise: number;
+  /** Entries paid with SkrimCoins — not part of grossRevenuePaise. */
+  coinEntries?: number;
   members: WorldEarningsPaidMember[];
 }
 

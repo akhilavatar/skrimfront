@@ -28,7 +28,7 @@ import { WorldsApiError } from "../lib/worldsApi";
 import { listResolvedContacts, type ResolvedContact } from "../lib/contactResolution";
 import { CommunityFeed } from "../components/CommunityFeed";
 import { PaymentModal } from "../components/PaymentModal";
-import { useVoiceRoomStore } from "../store/voiceRoomStore";
+import { useVoiceRoomStore, myRealUserId } from "../store/voiceRoomStore";
 import { WORLD_ATMOSPHERES, WORLD_ATMOSPHERES_MAP as PRESET_ATMOSPHERES } from "../constants/worldAtmospheres";
 import { worldCategoryMeta, formatRupees, formatCount } from "../constants/worldCategories";
 import { warmAuthorDirectory, getCachedAuthor } from "../lib/pulseContentApi";
@@ -67,7 +67,7 @@ export default function WorldDetailScreen() {
     if (!listWorld) loadSingle();
   };
   const [showReport, setShowReport] = useState(false);
-  const { joined, join, leave, deleteWorld, level, role, daysActive, pending, requestJoin } = useWorldMembership(
+  const { joined, join, leave, deleteWorld, level, role, daysActive, pending, requestJoin, cancelRequest } = useWorldMembership(
     world?.id || "",
   );
   const colors = world
@@ -583,7 +583,20 @@ export default function WorldDetailScreen() {
               )}
             </span>
           </motion.button>
+          {/* Medium round 7 (WLD-B06): a waiting request can be withdrawn. */}
+          {pending && !joined && (
+            <button
+              onClick={() => {
+                setActionError(null);
+                cancelRequest().catch((err: any) => setActionError(err?.message || "Couldn't cancel your request. Please try again."));
+              }}
+              className="w-full mt-1 text-[12px] font-bold text-white/60 hover:text-white py-2"
+            >
+              Cancel request
+            </button>
+          )}
         </div>
+
 
         {joined && <button
           onClick={() => navigate(`/world/${world.id}/signals`)}
@@ -1219,8 +1232,10 @@ function HeroSection({
   const { joined } = useWorldMembership(world.id);
   const voiceRoomActive = useVoiceRoomStore((st) => st.activeRoom);
   const voiceRemote = useVoiceRoomStore((st) => st.remoteSession);
+  const voiceStatusHere = useVoiceRoomStore((st) => st.status);
   const voiceLive =
-    (!!voiceRoomActive && voiceRoomActive.worldId === world.id && voiceRoomActive.isLive) ||
+    (!!voiceRoomActive && voiceRoomActive.worldId === world.id && voiceRoomActive.isLive &&
+      (voiceStatusHere === "active" || voiceStatusHere === "minimized")) ||
     (voiceRemote?.worldId === world.id && !!voiceRemote.session);
 
   useEffect(() => {
@@ -1469,7 +1484,7 @@ function WorldTab({
   level?: string;
   key?: React.Key;
 }) {
-  const { activeRoom, previewJoinWorldRoom, previewStartWorldRoom, setIsWorldAdmin, remoteSession, refreshActiveVoiceRoom } = useVoiceRoomStore();
+  const { activeRoom, status: voiceStatus, previewJoinWorldRoom, previewStartWorldRoom, setIsWorldAdmin, remoteSession, refreshActiveVoiceRoom } = useVoiceRoomStore();
 
   // Phase 16: a world owner/admin sees/can-use moderation controls in
   // this world's voice room even when they aren't the session's current
@@ -1490,7 +1505,11 @@ function WorldTab({
   // requests / Orbit incoming requests (no WS push exists for this
   // either). Stops polling once THIS device is itself connected, since at
   // that point activeRoom's own real, event-driven state is authoritative.
-  const connectedHere = !!activeRoom && activeRoom.worldId === world.id && activeRoom.isLive;
+  // Medium round 7 (WLD-B26): only a room this device actually got into
+  // counts — not the screen before entering, a failed start or a closed one.
+  const connectedHere =
+    !!activeRoom && activeRoom.worldId === world.id && activeRoom.isLive &&
+    (voiceStatus === "active" || voiceStatus === "minimized");
   useEffect(() => {
     if (connectedHere) return;
     let cancelled = false;
@@ -1568,12 +1587,11 @@ function WorldTab({
                   live Redis-backed participantCount (remoteSession) — not
                   a per-speaker avatar list, since that data isn't part of
                   the discovery response and shouldn't be fabricated. */}
-              +
               {connectedHere
-                ? activeRoom!.totalListeners
-                : remoteLive
-                  ? (remoteSession?.participantCount ?? 0)
-                  : world.voiceRoomListeners}{" "}
+                ? activeRoom!.speakers.length +
+                  activeRoom!.listeners.length +
+                  (activeRoom!.speakers.some((sp: any) => sp.id === myRealUserId()) ? 0 : 1)
+                : (remoteSession?.participantCount ?? 0)}{" "}
               inside
             </span>
 
@@ -1655,8 +1673,9 @@ function WorldTab({
             🎙 Voice Rooms
           </h3>
           <p className="text-xs text-skrim-grey mb-4">
-            No active room right now — start a campfire, roundtable, stage and more
+            {joined ? "No active room right now — start a campfire, roundtable, stage and more" : "No active room right now."}
           </p>
+          {joined ? (
           <button
             onClick={() => {
               previewStartWorldRoom(world.id, {
@@ -1670,6 +1689,9 @@ function WorldTab({
           >
             + Start a Room
           </button>
+          ) : (
+            <p className="text-xs text-skrim-muted">Join this World to start a voice room.</p>
+          )}
         </div>
       )}
 
@@ -1979,9 +2001,10 @@ function AboutTab({
   }, [world.id, isAdmin]);
 
   const [memberRules, setMemberRules] = useState<string[]>(() => world.rules ?? []);
-  const [adminRules, setAdminRules] = useState<string[]>(() => {
-    return (world.adminRules && world.adminRules.length > 0) ? world.adminRules : DEFAULT_ADMIN_RULES;
-  });
+  // Medium round 7 (WLD-B32): show only the rules really saved. The
+  // starter list is offered to admins as a suggestion, never shown as if
+  // it were this World's rules, and an emptied list stays empty.
+  const [adminRules, setAdminRules] = useState<string[]>(() => world.adminRules ?? []);
 
   const [activeRulesSubTab, setActiveRulesSubTab] = useState<"member" | "admin">("member");
   const [newRuleText, setNewRuleText] = useState("");
@@ -1990,11 +2013,7 @@ function AboutTab({
   // Sync state if world rules change
   useEffect(() => {
     setMemberRules(world.rules ?? []);
-    if (world.adminRules && world.adminRules.length > 0) {
-      setAdminRules(world.adminRules);
-    } else {
-      setAdminRules(DEFAULT_ADMIN_RULES);
-    }
+    setAdminRules(world.adminRules ?? []);
   }, [world.rules, world.adminRules]);
 
   // Rules are saved on the server so every member sees them (they used to
@@ -2008,7 +2027,7 @@ function AboutTab({
     try {
       const saved = await worldsApi.saveWorldRules(world.id, { rules: updatedMember, adminRules: updatedAdmin });
       setMemberRules(saved.rules);
-      if (saved.adminRules.length > 0) setAdminRules(saved.adminRules);
+      setAdminRules(saved.adminRules);
       await onRulesSaved?.();
     } catch (err: any) {
       setMemberRules(prevMember);
@@ -2272,6 +2291,20 @@ function AboutTab({
                   {isAdmin ? "No rules yet — add the first one below." : "The owner hasn't added rules yet."}
                 </p>
               )}
+              {activeRulesSubTab === "admin" && adminRules.length === 0 && (
+                <div className="text-center py-2 flex flex-col items-center gap-2">
+                  <p className="text-[13px] text-skrim-muted">No admin rules yet.</p>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => saveRules(memberRules, DEFAULT_ADMIN_RULES)}
+                      className="text-[12px] font-bold text-white bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 hover:bg-white/10"
+                    >
+                      Use suggested admin rules
+                    </button>
+                  )}
+                </div>
+              )}
               {(activeRulesSubTab === "member" ? memberRules : adminRules).map((rule: string, i: number) => (
                 <div key={i} className="flex items-start justify-between gap-3 bg-[#13131D] border border-white/[0.02] p-3 rounded-xl group transition-all hover:border-white/5">
                   <div className="flex items-start gap-3 flex-1">
@@ -2312,6 +2345,7 @@ function AboutTab({
                       type="text"
                       placeholder={activeRulesSubTab === "member" ? "Add member rule (e.g., No spamming)..." : "Add admin/mod rule..."}
                       value={newRuleText}
+                      maxLength={300}
                       onChange={(e) => setNewRuleText(e.target.value.substring(0, 80))}
                       className="w-full bg-skrim-surface-2 text-white text-xs font-bold border border-white/10 rounded-xl px-4 py-3 outline-none focus:border-white/20 transition-all"
                       onKeyDown={(e) => {

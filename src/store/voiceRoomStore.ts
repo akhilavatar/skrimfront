@@ -5,6 +5,7 @@ import { useAuthStore } from './authStore';
 import {
   startVoiceRoom as restStartVoiceRoom,
   getActiveVoiceRoom as restGetActiveVoiceRoom,
+  type VoiceRoomParticipantInfo,
   joinVoiceRoom as restJoinVoiceRoom,
   leaveVoiceRoom as restLeaveVoiceRoom,
   endVoiceRoom as restEndVoiceRoom,
@@ -270,7 +271,18 @@ export function myRealUserId(): string {
 }
 
 /** Phase 16 placeholder display metadata for a real userId this device has no other way to resolve to a name — mirrors groupChatMembership.ts's `resolveGroupSenderDisplay`'s established "Member #<last 6 chars>" convention for an unresolved real member, rather than inventing a fake name. */
+// Medium round 7 (WLD-B25): real names for people in the room, filled from
+// the active-room lookup. The "Member #…" label is only a last resort.
+const knownNames = new Map<string, string>();
+function rememberParticipants(list: VoiceRoomParticipantInfo[]): void {
+  for (const p of list) {
+    const name = p.displayName || p.username;
+    if (name) knownNames.set(p.userId, name);
+  }
+}
 function displayFor(userId: string): { name: string; initial: string } {
+  const known = knownNames.get(userId);
+  if (known) return { name: known, initial: (known.trim()[0] || "?").toUpperCase() };
   const short = userId.slice(-6) || userId;
   return { name: `Member #${short}`, initial: (short[0] || "?").toUpperCase() };
 }
@@ -348,6 +360,7 @@ export const useVoiceRoomStore = create<VoiceRoomStore>((set, get) => ({
   refreshActiveVoiceRoom: async (worldId) => {
     try {
       const result = await restGetActiveVoiceRoom(worldId);
+      rememberParticipants(result.participants);
       set({ remoteSession: { worldId, session: result.session, participantCount: result.participantCount, myRole: result.myRole } });
     } catch {
       // Best-effort background discovery — a failed fetch (network,
@@ -554,12 +567,15 @@ export const useVoiceRoomStore = create<VoiceRoomStore>((set, get) => ({
     // module doc comment for why this REST call's own token isn't used
     // directly.
     let sessionId: string | undefined;
+    let liveParticipants: VoiceRoomParticipantInfo[] = [];
     try {
       if (opts.claimHost) {
         const started = await restStartVoiceRoom(worldId, mapRoomTypeToServerFormat(opts.roomType), opts.title);
         sessionId = started.session.id;
       } else {
         const active = await restGetActiveVoiceRoom(worldId);
+        liveParticipants = active.participants;
+        rememberParticipants(active.participants);
         if (active.session) {
           const joined = await restJoinVoiceRoom(active.session.id);
           sessionId = active.session.id;
@@ -597,9 +613,17 @@ export const useVoiceRoomStore = create<VoiceRoomStore>((set, get) => ({
       wireVoiceRoomEngineOnce();
 
       const myId = myRealUserId();
-      const initialListeners: Listener[] = result.members
-        .filter((id) => id !== myId)
+      // Someone who joins late sees the host and speakers on stage, not
+      // everyone as a listener (Medium round 7, WLD-B25).
+      const roleOf = new Map(liveParticipants.map((p) => [p.userId, p.role]));
+      const others = result.members.filter((id) => id !== myId);
+      const initialStage: Speaker[] = others
+        .filter((id) => roleOf.get(id) === 'host' || roleOf.get(id) === 'speaker')
+        .map((id) => ({ id, ...displayFor(id), role: roleOf.get(id) as 'host' | 'speaker', muted: true, speaking: false }));
+      const initialListeners: Listener[] = others
+        .filter((id) => !initialStage.some((sp) => sp.id === id))
         .map((id) => ({ id, ...displayFor(id), handRaised: false }));
+      const hostFromRoster = initialStage.find((sp) => sp.role === 'host')?.id;
 
       set((state) => {
         const base = state.activeRoom ?? {
@@ -629,11 +653,11 @@ export const useVoiceRoomStore = create<VoiceRoomStore>((set, get) => ({
             roomType: opts.roomType ?? base.roomType,
             roomEmoji: opts.roomEmoji ?? base.roomEmoji,
             startedAt: Date.now(),
-            speakers: mySpeaker ? [mySpeaker] : [],
+            speakers: mySpeaker ? [mySpeaker, ...initialStage] : initialStage,
             listeners: initialListeners,
             totalListeners: initialListeners.length,
             worldId,
-            hostUserId: opts.claimHost ? myId : base.hostUserId,
+            hostUserId: opts.claimHost ? myId : hostFromRoster ?? base.hostUserId,
             sessionId: sessionId ?? base.sessionId,
           },
           userState: {
@@ -642,7 +666,7 @@ export const useVoiceRoomStore = create<VoiceRoomStore>((set, get) => ({
             micEnabled: role !== 'listener',
             handRaised: false,
           },
-          sessionStats: { ...DEFAULT_SESSION_STATS, peakListeners: initialListeners.length, peakSpeakers: mySpeaker ? 1 : 0 },
+          sessionStats: { ...DEFAULT_SESSION_STATS, peakListeners: initialListeners.length, peakSpeakers: initialStage.length + (mySpeaker ? 1 : 0) },
         };
       });
     } catch (err: any) {
@@ -678,6 +702,31 @@ export const useVoiceRoomStore = create<VoiceRoomStore>((set, get) => ({
 // session is active, so an Orbit room (or no room at all) is completely
 // unaffected by any of this.
 // ---------------------------------------------------------------------
+// Medium round 7 (WLD-B25): when someone new joins, look their name up once
+// (batched) and swap out the "Member #…" placeholder.
+let nameRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+function refreshNamesSoon(): void {
+  if (nameRefreshTimer || !currentWorldId) return;
+  const worldId = currentWorldId;
+  nameRefreshTimer = setTimeout(async () => {
+    nameRefreshTimer = null;
+    try {
+      const active = await restGetActiveVoiceRoom(worldId);
+      rememberParticipants(active.participants);
+    } catch {
+      return;
+    }
+    useVoiceRoomStore.setState((state) => {
+      const room = state.activeRoom;
+      if (!room || room.worldId !== worldId) return state;
+      const myId = myRealUserId();
+      const rename = <T extends { id: string; name?: string; initial: string }>(p: T): T =>
+        p.id === myId || !knownNames.has(p.id) ? p : { ...p, ...displayFor(p.id) };
+      return { activeRoom: { ...room, speakers: room.speakers.map(rename), listeners: room.listeners.map(rename) } };
+    });
+  }, 1500);
+}
+
 let engineWired = false;
 function wireVoiceRoomEngineOnce() {
   if (engineWired) return;
@@ -692,6 +741,7 @@ function wireVoiceRoomEngineOnce() {
       if (state.activeRoom.speakers.some((s) => s.id === userId) || state.activeRoom.listeners.some((l) => l.id === userId)) {
         return state; // already tracked (e.g. seeded from the initial roster)
       }
+      if (!knownNames.has(userId)) refreshNamesSoon();
       const listeners = [...state.activeRoom.listeners, { id: userId, ...displayFor(userId), handRaised: false }];
       return {
         activeRoom: { ...state.activeRoom, listeners, totalListeners: listeners.length },

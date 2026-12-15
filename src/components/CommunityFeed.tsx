@@ -72,6 +72,14 @@ function formatRelativeTime(iso: string): string {
  * its "no per-world timezone concept" model instead of reintroducing a
  * client-side mismatch.
  */
+/** Medium round 7 (WLD-B03): the creator's local date and time as an exact moment. */
+function localEventStartIso(eventDate: string, eventTime: string): string | undefined {
+  const [y, m, d] = eventDate.split("-").map(Number);
+  const [hh, mm] = eventTime.split(":").map(Number);
+  const local = new Date(y, (m || 1) - 1, d || 1, hh || 0, mm || 0);
+  return Number.isNaN(local.getTime()) ? undefined : local.toISOString();
+}
+
 function formatEventDateUTC(eventDate: string): string {
   const d = new Date(`${eventDate}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return eventDate;
@@ -140,7 +148,7 @@ function buildCreateInputFromPost(post: UIPost): CreateWorldPostInput {
   if (post.type === "achievement") {
     return { type: "achievement", subject: post.subject || "", achievement: post.achievement || "" };
   }
-  return { type: "event", eventTitle: post.eventTitle || "", eventDate: post.eventDate || "", eventTime: post.eventTime, eventLocation: post.eventLocation };
+  return { type: "event", eventTitle: post.eventTitle || "", eventDate: post.eventDate || "", eventTime: post.eventTime, eventStartsAt: post.eventStartsAt, eventLocation: post.eventLocation };
 }
 
 export function CommunityFeed({
@@ -1287,7 +1295,15 @@ function EventCard({ post, colors, onRsvpChange }: { post: UIPost; colors: strin
     }
   };
 
-  const formattedDate = post.eventDate ? formatEventDateUTC(post.eventDate) : "";
+  // Medium round 7 (WLD-B03): an event with a time shows in the viewer's own time zone.
+  const startsAt = post.eventStartsAt ? new Date(post.eventStartsAt) : null;
+  const hasExactStart = !!startsAt && !Number.isNaN(startsAt.getTime());
+  const formattedDate = hasExactStart
+    ? startsAt!.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" })
+    : post.eventDate ? formatEventDateUTC(post.eventDate) : "";
+  const formattedTime = hasExactStart
+    ? startsAt!.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+    : post.eventTime || "";
 
   return (
     <div className="flex flex-col gap-3">
@@ -1302,7 +1318,7 @@ function EventCard({ post, colors, onRsvpChange }: { post: UIPost; colors: strin
             {formattedDate && (
               <div className="flex items-center gap-2">
                 <Calendar className="w-3.5 h-3.5 shrink-0" />
-                <span>{formattedDate}{post.eventTime ? ` · ${post.eventTime}` : ""}</span>
+                <span>{formattedDate}{formattedTime ? ` · ${formattedTime}` : ""}</span>
               </div>
             )}
             {post.eventLocation && (
@@ -1483,6 +1499,8 @@ function Composer({
         eventTitle: eventTitle.trim(),
         eventDate,
         eventTime: eventTime || undefined,
+        // Medium round 7 (WLD-B03): the date and time are the creator's own local time.
+        eventStartsAt: eventTime ? localEventStartIso(eventDate, eventTime) : undefined,
         eventLocation: eventLocation.trim() || undefined,
         scheduledFor: scheduledForIso,
       };

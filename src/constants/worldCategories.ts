@@ -12,7 +12,31 @@ export const WORLD_CATEGORY_META: Record<string, { label: string; emoji: string 
   business: { label: "Business", emoji: "💼" },
   lifestyle: { label: "Lifestyle", emoji: "☕" },
   movies: { label: "Movies", emoji: "🎬" },
+  nature: { label: "Nature", emoji: "🌿" },
+  science: { label: "Science", emoji: "🔬" },
 };
+
+/**
+ * Medium round 7 (WLD-B13): the one list of World categories, used by the
+ * Worlds home tiles, the category page, search and the create flow, so a
+ * World made in any category always has a page and a search filter.
+ * `atmosphere` names a colour pair in each screen's preset list.
+ */
+export const WORLD_CATEGORIES: { id: string; label: string; emoji: string; atmosphere: string }[] = [
+  { id: "gaming", label: "Gaming", emoji: "🎮", atmosphere: "nebula" },
+  { id: "music", label: "Music", emoji: "🎵", atmosphere: "solar" },
+  { id: "art", label: "Art", emoji: "🎨", atmosphere: "ocean" },
+  { id: "tech", label: "Tech", emoji: "💻", atmosphere: "slate" },
+  { id: "fitness", label: "Fitness", emoji: "🏋️", atmosphere: "crimson" },
+  { id: "learning", label: "Learning", emoji: "📚", atmosphere: "midnight" },
+  { id: "food", label: "Food", emoji: "🍕", atmosphere: "rose" },
+  { id: "travel", label: "Travel", emoji: "✈️", atmosphere: "forest" },
+  { id: "movies", label: "Movies", emoji: "🎬", atmosphere: "midnight" },
+  { id: "business", label: "Business", emoji: "💼", atmosphere: "solar" },
+  { id: "lifestyle", label: "Lifestyle", emoji: "☕", atmosphere: "rose" },
+  { id: "nature", label: "Nature", emoji: "🌿", atmosphere: "forest" },
+  { id: "science", label: "Science", emoji: "🔬", atmosphere: "ocean" },
+];
 
 export function worldCategoryMeta(category: string | null | undefined): { label: string; emoji: string } | null {
   if (!category) return null;

@@ -110,6 +110,8 @@ export interface WorldPostView {
   eventTitle?: string;
   eventDate?: string;
   eventTime?: string;
+  /** Medium round 7 (WLD-B03): the exact start; shown in each viewer's own time. */
+  eventStartsAt?: string;
   eventLocation?: string;
   attendeeCount?: number;
   rsvpd?: boolean;
@@ -124,7 +126,7 @@ export type CreateWorldPostInput =
   | { type: "text" | "announcement"; text: string; imageUrl?: string; videoUrl?: string; tag?: string; scheduledFor?: string }
   | { type: "poll"; question: string; options: string[]; scheduledFor?: string }
   | { type: "achievement"; subject: string; achievement: string; scheduledFor?: string }
-  | { type: "event"; eventTitle: string; eventDate: string; eventTime?: string; eventLocation?: string; scheduledFor?: string };
+  | { type: "event"; eventTitle: string; eventDate: string; eventTime?: string; eventStartsAt?: string; eventLocation?: string; scheduledFor?: string };
 
 /**
  * POST /worlds/:worldId/posts. In an 'announcement'-mode world, a 403

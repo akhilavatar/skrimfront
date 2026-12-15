@@ -38,26 +38,31 @@ export function WorldActivityScreen() {
   const [swipedItem, setSwipedItem] = useState<string | null>(null);
 
   const refreshSignals = useWorldSignalStore((st) => st.refresh);
+  const loadError = useWorldSignalStore((st) => st.loadError);
   React.useEffect(() => {
     refreshSignals().then(() => clearUnseen());
   }, [clearUnseen, refreshSignals]);
 
-  // Grouping signals by date
-  // For mock purpose we simplify date handling
-  const todayNotifs = signals.filter(
-    (n) => n.timestamp >= Date.now() - 24 * 60 * 60000,
-  );
-  const olderNotifs = signals.filter(
-    (n) => n.timestamp < Date.now() - 24 * 60 * 60000,
-  );
+  // Medium round 7 (WLD-B35): group by calendar day on this phone —
+  // Today, Yesterday, then Earlier — instead of "the last 24 hours" being
+  // called Today and everything older Yesterday.
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const todayStart = startOfToday.getTime();
+  const yesterdayStart = todayStart - 24 * 60 * 60000;
+  const todayNotifs = signals.filter((n) => n.timestamp >= todayStart);
+  const yesterdayNotifs = signals.filter((n) => n.timestamp >= yesterdayStart && n.timestamp < todayStart);
+  const earlierNotifs = signals.filter((n) => n.timestamp < yesterdayStart);
 
+  // Tabs match the World by id (two Worlds can share a name).
   const filterNotifs = (list: WorldSignal[]) => {
     if (activeTab === "All") return list;
-    return list.filter((n) => n.communityName === activeTab);
+    return list.filter((n) => n.communityId === activeTab);
   };
 
   const filteredToday = filterNotifs(todayNotifs);
-  const filteredOlder = filterNotifs(olderNotifs);
+  const filteredYesterday = filterNotifs(yesterdayNotifs);
+  const filteredOlder = filterNotifs(earlierNotifs);
 
   // Unique joined communities for tabs
   const joinedWorlds = worlds.filter((w) => w.joined);
@@ -257,6 +262,25 @@ export function WorldActivityScreen() {
               </button>
             )}
           </div>
+
+          {/* Medium round 7 (WLD-B35): with a mouse, swiping is awkward —
+              show Read/Delete on hover instead. */}
+          <div className="hidden md:group-hover:flex flex-col gap-1 shrink-0 self-center">
+            {!n.read && (
+              <button
+                onClick={(e) => { e.stopPropagation(); markAsRead(n.id); }}
+                className="text-[11px] font-bold px-2.5 py-1 rounded bg-blue-600 text-white"
+              >
+                Read
+              </button>
+            )}
+            <button
+              onClick={(e) => { e.stopPropagation(); deleteSignal(n.id); }}
+              className="text-[11px] font-bold px-2.5 py-1 rounded bg-red-600 text-white"
+            >
+              Delete
+            </button>
+          </div>
         </motion.div>
       </div>
     );
@@ -327,12 +351,12 @@ export function WorldActivityScreen() {
           </button>
 
           {joinedWorlds.map((w) => {
-            const isActive = activeTab === w.name;
+            const isActive = activeTab === w.id;
             const color = getAtmColor(w.atmosphere);
             return (
               <button
                 key={w.id}
-                onClick={() => setActiveTab(w.name)}
+                onClick={() => setActiveTab(w.id)}
                 className="flex flex-col items-center gap-1.5 px-2 min-w-[60px] group"
               >
                 <div
@@ -362,7 +386,15 @@ export function WorldActivityScreen() {
 
       {/* Feed Content */}
       <div className="flex-1 overflow-y-auto pb-safe-bottom">
-        {filteredToday.length === 0 && filteredOlder.length === 0 ? (
+        {loadError && (
+          <div className="mx-4 mt-3 px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/20 flex items-center justify-between gap-3">
+            <p className="text-[12px] text-red-300">{loadError}</p>
+            <button onClick={() => refreshSignals()} className="text-[12px] font-bold text-white bg-white/10 rounded-full px-3 py-1 shrink-0">
+              Try again
+            </button>
+          </div>
+        )}
+        {filteredToday.length === 0 && filteredYesterday.length === 0 && filteredOlder.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-skrim-muted px-6 text-center">
             <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mb-4">
               <Settings className="w-8 h-8 opacity-50" />
@@ -372,7 +404,7 @@ export function WorldActivityScreen() {
             </p>
             <p className="text-xs">
               When things happen in{" "}
-              {activeTab === "All" ? "your worlds" : activeTab}, they'll appear
+              {activeTab === "All" ? "your worlds" : joinedWorlds.find((w) => w.id === activeTab)?.name ?? "this World"}, they'll appear
               here.
             </p>
           </div>
@@ -389,15 +421,17 @@ export function WorldActivityScreen() {
               </>
             )}
 
-            {filteredOlder.length > 0 && (
-              <>
-                <div className="px-4 py-3 bg-[#0A0A14] sticky top-[-1px] z-20 border-y border-white/5">
-                  <div className="bg-skrim-surface-2 text-white/50 text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-widest w-max mx-auto shadow-inner border border-white/5">
-                    Yesterday
+            {([["Yesterday", filteredYesterday], ["Earlier", filteredOlder]] as const).map(([label, list]) =>
+              list.length > 0 ? (
+                <React.Fragment key={label}>
+                  <div className="px-4 py-3 bg-[#0A0A14] sticky top-[-1px] z-20 border-y border-white/5">
+                    <div className="bg-skrim-surface-2 text-white/50 text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-widest w-max mx-auto shadow-inner border border-white/5">
+                      {label}
+                    </div>
                   </div>
-                </div>
-                {filteredOlder.map(renderNotifRow)}
-              </>
+                  {list.map(renderNotifRow)}
+                </React.Fragment>
+              ) : null,
             )}
 
             <div className="py-8 text-center">

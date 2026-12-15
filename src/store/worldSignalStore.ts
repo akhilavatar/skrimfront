@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { listNotifications, markNotificationRead, REAL_NOTIFICATION_ID_RE } from "../lib/notificationsApi";
+import { listNotifications, markNotificationRead, deleteNotificationRemote, REAL_NOTIFICATION_ID_RE } from "../lib/notificationsApi";
 import { warmAuthorDirectory, getCachedAuthor } from "../lib/pulseContentApi";
 
 export type SignalType =
@@ -43,6 +43,8 @@ interface WorldSignalState {
   hiddenIds: string[];
   activeBanner: BannerInfo | null;
   hasUnseen: boolean;
+  /** Set when the last load failed, so the screen can say so. */
+  loadError: string | null;
   addSignal: (
     n: Omit<WorldSignal, "id" | "read" | "timestamp"> & {
       duration?: number;
@@ -55,6 +57,24 @@ interface WorldSignalState {
   clearUnseen: () => void;
   /** Loads real World activity from the server. */
   refresh: () => Promise<void>;
+}
+
+// Medium round 7 (WLD-B35): removed items stay removed after a restart.
+const HIDDEN_KEY = "world_activity_hidden_ids";
+function loadHidden(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HIDDEN_KEY) || "[]");
+    return Array.isArray(raw) ? raw.filter((x) => typeof x === "string").slice(-500) : [];
+  } catch {
+    return [];
+  }
+}
+function saveHidden(ids: string[]): void {
+  try {
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify(ids.slice(-500)));
+  } catch {
+    /* storage full or blocked */
+  }
 }
 
 // Real World activity comes from your notifications on the server (it used
@@ -111,9 +131,10 @@ async function loadWorldSignals(): Promise<WorldSignal[]> {
 export const useWorldSignalStore = create<WorldSignalState>(
   (set, get) => ({
     signals: [],
-    hiddenIds: [],
+    hiddenIds: loadHidden(),
     activeBanner: null,
     hasUnseen: false,
+    loadError: null,
     refresh: async () => {
       try {
         const server = await loadWorldSignals();
@@ -121,10 +142,11 @@ export const useWorldSignalStore = create<WorldSignalState>(
           const hidden = new Set(state.hiddenIds);
           const local = state.signals.filter((n) => n.id.startsWith("wn_"));
           const list = [...local, ...server.filter((n) => !hidden.has(n.id))].sort((a, b) => b.timestamp - a.timestamp);
-          return { signals: list, hasUnseen: list.some((n) => !n.read) };
+          return { signals: list, hasUnseen: list.some((n) => !n.read), loadError: null };
         });
       } catch {
-        // Offline / not signed in — keep what we have.
+        // Offline / not signed in — keep what we have, and say so.
+        set({ loadError: "Couldn't load World activity. Check your connection and try again." });
       }
     },
     addSignal: (n) => {
@@ -161,11 +183,14 @@ export const useWorldSignalStore = create<WorldSignalState>(
       }));
     },
     deleteSignal: (id) => {
-      if (REAL_NOTIFICATION_ID_RE.test(id)) markNotificationRead(id).catch(() => {});
-      set((state) => ({
-        signals: state.signals.filter((n) => n.id !== id),
-        hiddenIds: [...state.hiddenIds, id],
-      }));
+      // Removes it from your notifications on the server too, so it doesn't
+      // come back on another device.
+      if (REAL_NOTIFICATION_ID_RE.test(id)) deleteNotificationRemote(id).catch(() => {});
+      set((state) => {
+        const hiddenIds = state.hiddenIds.includes(id) ? state.hiddenIds : [...state.hiddenIds, id];
+        saveHidden(hiddenIds);
+        return { signals: state.signals.filter((n) => n.id !== id), hiddenIds };
+      });
     },
     clearBanner: () => set({ activeBanner: null }),
     clearUnseen: () => set({ hasUnseen: false }),
