@@ -39,7 +39,7 @@ export function IcebreakerSheet({ user, onClose, onSend, requestsRemaining }: Pr
   return (
     <AnimatePresence>
       <motion.div
-        className="fixed inset-0 bg-black/60 z-[200] flex items-end justify-center"
+        role="dialog" aria-modal="true" className="fixed inset-0 bg-black/60 z-[200] flex items-end justify-center"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -55,7 +55,7 @@ export function IcebreakerSheet({ user, onClose, onSend, requestsRemaining }: Pr
         >
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-bold text-white">Send an icebreaker</h3>
-            <button aria-label="Close" onClick={onClose} className="p-1 text-white/50">
+            <button aria-label="Close" onClick={onClose} className="min-h-11 p-1 text-white/50 min-w-11 inline-flex items-center justify-center">
               <X className="w-5 h-5" />
             </button>
           </div>
@@ -69,7 +69,7 @@ export function IcebreakerSheet({ user, onClose, onSend, requestsRemaining }: Pr
               </p>
               <button
                 onClick={onClose}
-                className="mt-5 px-5 py-2 rounded-full bg-white/10 text-white text-sm font-bold"
+                className="min-h-11 mt-5 px-5 py-2 rounded-full bg-white/10 text-white text-sm font-bold"
               >
                 Done
               </button>
@@ -90,14 +90,14 @@ export function IcebreakerSheet({ user, onClose, onSend, requestsRemaining }: Pr
                     key={type}
                     onClick={() => handleSend(type)}
                     disabled={requestsRemaining <= 0 || isSending}
-                    className="glass-panel rounded-xl p-3 flex items-center gap-2 active:scale-95 transition disabled:opacity-30"
+                    className="min-h-11 glass-panel rounded-xl p-3 flex items-center gap-2 active:scale-95 transition disabled:opacity-30 min-w-11"
                   >
                     <span className="text-xl">{ICEBREAKER_META[type].emoji}</span>
                     <span className="text-sm font-bold text-white">{ICEBREAKER_META[type].label}</span>
                   </button>
                 ))}
               </div>
-              <p className="text-[11px] text-white/30 mt-4 text-center">
+              <p className="text-[11px] text-white/55 mt-4 text-center">
                 {requestsRemaining > 0
                   ? (isFinite(requestsRemaining) ? `${requestsRemaining} icebreakers left today` : 'Unlimited icebreakers')
                   : 'Daily limit reached — verify your account for more'}

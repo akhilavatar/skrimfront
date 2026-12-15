@@ -60,7 +60,7 @@ function ReportSheet({ card, onClose, onDone }: { card: LoveCard; onClose: () =>
     }
   };
   return (
-    <div className="fixed inset-0 z-[80] bg-black/70 flex items-end sm:items-center justify-center" onClick={onClose}>
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[80] bg-black/70 flex items-end sm:items-center justify-center" onClick={onClose}>
       <div className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-[#0f0f12] border border-white/10 p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
         <h2 className="font-black">Report {card.firstName}</h2>
         <p className="text-xs text-white/50">Our team reviews every report. They won't know you reported them.</p>
@@ -75,8 +75,8 @@ function ReportSheet({ card, onClose, onDone }: { card: LoveCard; onClose: () =>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={block} onChange={(e) => setBlock(e.target.checked)} className="accent-neon-purple" /> Also block them everywhere</label>
         {error && <p className="text-xs text-red-400">{error}</p>}
         <div className="flex gap-2">
-          <button onClick={onClose} className="flex-1 py-2.5 rounded-xl bg-white/10 font-bold text-sm">Cancel</button>
-          <button onClick={send} disabled={busy} className="flex-1 py-2.5 rounded-xl bg-orange-500 font-black text-sm">{busy ? 'Sending…' : 'Report'}</button>
+          <button onClick={onClose} className="min-h-11 flex-1 py-2.5 rounded-xl bg-white/10 font-bold text-sm">Cancel</button>
+          <button onClick={send} disabled={busy} className="min-h-11 flex-1 py-2.5 rounded-xl bg-orange-500 font-black text-sm">{busy ? 'Sending…' : 'Report'}</button>
         </div>
       </div>
     </div>
@@ -214,7 +214,7 @@ export default function LoveScreen() {
   const header = (
     <div className="px-4 pt-4 pb-3 border-b border-white/5 shrink-0 space-y-3">
       <div className="flex items-center gap-3">
-        <button onClick={() => navigate('/orbit')} className="p-2 rounded-full glass-panel" aria-label="Back to Orbit"><ArrowLeft className="w-4 h-4" /></button>
+        <button onClick={() => navigate('/orbit')} className="min-h-11 p-2 rounded-full glass-panel min-w-11 inline-flex items-center justify-center" aria-label="Back to Orbit"><ArrowLeft className="w-4 h-4" /></button>
         <div>
           <h1 className="text-xl font-black">💜 Love</h1>
           <p className="text-[11px] text-white/40">Compatibility meets Vibe Check — inside Orbit</p>
@@ -240,7 +240,7 @@ export default function LoveScreen() {
   const content = () => {
     if (loading) return <Loader2 className="w-6 h-6 animate-spin mx-auto my-20 text-neon-purple" />;
     if (error) {
-      return <Empty emoji="⚠️" title="Couldn't load Love mode" text={error} action={<button onClick={() => { setLoading(true); void loadMe(); }} className="px-4 py-2 rounded-full bg-white/10 text-sm font-bold">Try again</button>} />;
+      return <Empty emoji="⚠️" title="Couldn't load Love mode" text={error} action={<button onClick={() => { setLoading(true); void loadMe(); }} className="min-h-11 px-4 py-2 rounded-full bg-white/10 text-sm font-bold">Try again</button>} />;
     }
     if (eligibility && !eligibility.eligible) {
       return eligibility.hasDateOfBirth ? (
@@ -250,7 +250,7 @@ export default function LoveScreen() {
           emoji="🎂"
           title="Add your date of birth"
           text="Love mode is only for people 18 and older. Add your date of birth in Identity → Settings → Personal details. It's never shown to anyone — only your age."
-          action={<button onClick={() => navigate('/identity')} className="px-4 py-2 rounded-full bg-neon-purple text-black text-sm font-black">Go to my profile</button>}
+          action={<button onClick={() => navigate('/identity')} className="min-h-11 px-4 py-2 rounded-full bg-neon-purple text-black text-sm font-black">Go to my profile</button>}
         />
       );
     }
@@ -305,7 +305,7 @@ export default function LoveScreen() {
               emoji="📝"
               title="Finish your dating profile"
               text={`Still needed: ${missing.map(missingLabel).join(' · ')}`}
-              action={<button onClick={() => setTab('profile')} className="px-4 py-2 rounded-full bg-neon-purple text-black text-sm font-black">Finish profile</button>}
+              action={<button onClick={() => setTab('profile')} className="min-h-11 px-4 py-2 rounded-full bg-neon-purple text-black text-sm font-black">Finish profile</button>}
             />
           );
         }
@@ -313,7 +313,7 @@ export default function LoveScreen() {
           return <Empty emoji="⏸️" title="Love mode is paused" text="Others can't see you right now. Unpause in My profile to start discovering again." />;
         }
         if (discoverError) {
-          return <Empty emoji="⚠️" title="Couldn't load people" text={discoverError} action={<button onClick={() => { void loadTab(); }} className="px-4 py-2 rounded-full bg-white/10 text-sm font-bold">Try again</button>} />;
+          return <Empty emoji="⚠️" title="Couldn't load people" text={discoverError} action={<button onClick={() => { void loadTab(); }} className="min-h-11 px-4 py-2 rounded-full bg-white/10 text-sm font-bold">Try again</button>} />;
         }
         if (!cards.length) {
           return (
@@ -393,24 +393,24 @@ export default function LoveScreen() {
               </div>
               <p className="text-xs text-white/60">{m.card.soulSync.summary}</p>
               <div className="flex gap-2">
-                <button onClick={() => navigate(`/chat/${m.conversationId}`)} className="flex-1 py-2 rounded-xl bg-neon-purple text-black font-black text-sm flex items-center justify-center gap-1.5">
+                <button onClick={() => navigate(`/chat/${m.conversationId}`)} className="min-h-11 flex-1 py-2 rounded-xl bg-neon-purple text-black font-black text-sm flex items-center justify-center gap-1.5">
                   <MessageCircle className="w-4 h-4" /> Chat
                 </button>
-                <button onClick={() => setExperimentFor(m)} className="flex-1 py-2 rounded-xl bg-white/10 font-bold text-sm flex items-center justify-center gap-1.5">
+                <button onClick={() => setExperimentFor(m)} className="min-h-11 flex-1 py-2 rounded-xl bg-white/10 font-bold text-sm flex items-center justify-center gap-1.5">
                   <FlaskConical className="w-4 h-4" />
                   {m.experiment && ['invited', 'active', 'revealed'].includes(m.experiment.status) ? (m.experiment.status === 'invited' && !m.experiment.invitedByMe ? 'Invite waiting!' : 'Experiment') : 'The Experiment'}
                 </button>
               </div>
               {confirmUnmatch === m.matchId ? (
                 <div className="flex gap-2 text-xs">
-                  <button onClick={() => setConfirmUnmatch(null)} className="flex-1 py-1.5 rounded-lg bg-white/10">Keep</button>
-                  <button onClick={() => { void doUnmatch(m); }} className="flex-1 py-1.5 rounded-lg bg-red-500/80 font-bold">Unmatch</button>
+                  <button onClick={() => setConfirmUnmatch(null)} className="min-h-11 flex-1 py-1.5 rounded-lg bg-white/10">Keep</button>
+                  <button onClick={() => { void doUnmatch(m); }} className="min-h-11 flex-1 py-1.5 rounded-lg bg-red-500/80 font-bold">Unmatch</button>
                 </div>
               ) : (
                 <div className="flex justify-between text-[11px] text-white/40">
                   <button onClick={() => setConfirmUnmatch(m.matchId)}>Unmatch</button>
                   <button onClick={() => setReporting(m.card)}>Report</button>
-                  <button onClick={() => doBlock(m.card)} className="text-red-400/70">Block</button>
+                  <button onClick={() => doBlock(m.card)} className="min-h-11 text-red-400/70">Block</button>
                 </div>
               )}
             </div>
@@ -432,7 +432,7 @@ export default function LoveScreen() {
         )}
         {notice && <p className="text-xs rounded-xl bg-white/5 border border-white/10 px-3 py-2">{notice}</p>}
         {body()}
-        <p className="text-[10px] text-white/30 text-center flex items-center justify-center gap-1 pt-2">
+        <p className="text-[10px] text-white/55 text-center flex items-center justify-center gap-1 pt-2">
           <ShieldCheck className="w-3 h-3" /> Scores are a guide from what you both shared — not a promise. <Heart className="w-3 h-3" />
         </p>
       </div>
@@ -442,7 +442,7 @@ export default function LoveScreen() {
   return (
     <div className="w-full h-full flex flex-col bg-skrim-bg text-white overflow-hidden">
       {header}
-      <div className="flex-1 overflow-y-auto no-scrollbar pb-24">{content()}</div>
+      <div className="flex-1 overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h)+3rem)]">{content()}</div>
       {reporting && (
         <ReportSheet
           card={reporting}

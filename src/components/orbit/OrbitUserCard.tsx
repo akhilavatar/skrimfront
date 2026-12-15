@@ -116,7 +116,7 @@ export function OrbitUserCard({ user, status, incomingType, onOpenIcebreaker, on
         <button
           onClick={() => (status === 'accepted' ? handleStartChat() : onOpenProfile(user))}
           disabled={status === 'accepted' && isStartingChat}
-          className="relative shrink-0 disabled:opacity-60"
+          className="min-h-11 relative shrink-0 disabled:opacity-60"
           aria-label={`View ${user.nickname} profile`}
         >
           <OrbitAvatar
@@ -146,7 +146,7 @@ export function OrbitUserCard({ user, status, incomingType, onOpenIcebreaker, on
           <div className="flex items-center gap-1 text-[11px] text-white/50">
             <MapPin className="w-3 h-3" />
             <span>{user.proximity === 'same_area' ? 'Same area' : 'Nearby'}</span>
-            <span className="text-white/30">•</span>
+            <span className="text-white/55">•</span>
             <span style={{ color: mood.color }}>{mood.label}</span>
           </div>
           {user.bio && (
@@ -176,7 +176,7 @@ export function OrbitUserCard({ user, status, incomingType, onOpenIcebreaker, on
         <div className="relative shrink-0" ref={menuRef}>
           <button
             onClick={() => setMenuOpen((v) => !v)}
-            className="p-1.5 rounded-full text-white/40 hover:text-white/70"
+            className="min-h-11 p-1.5 rounded-full text-white/40 hover:text-white/70 min-w-11 inline-flex items-center justify-center"
             aria-label={`More options for ${user.nickname}`}
           >
             <MoreVertical className="w-4 h-4" />
@@ -211,13 +211,13 @@ export function OrbitUserCard({ user, status, incomingType, onOpenIcebreaker, on
                     <button
                       onClick={handleBlock}
                       disabled={isBlocking}
-                      className="flex-1 py-1.5 rounded-lg bg-red-500 text-white text-[11px] font-bold disabled:opacity-50"
+                      className="min-h-11 flex-1 py-1.5 rounded-lg bg-red-500 text-white text-[11px] font-bold disabled:opacity-50"
                     >
                       {isBlocking ? '...' : 'Block'}
                     </button>
                     <button
                       onClick={() => setConfirmBlock(false)}
-                      className="flex-1 py-1.5 rounded-lg bg-white/10 text-white/60 text-[11px] font-bold"
+                      className="min-h-11 flex-1 py-1.5 rounded-lg bg-white/10 text-white/60 text-[11px] font-bold"
                     >
                       Cancel
                     </button>
@@ -237,7 +237,7 @@ export function OrbitUserCard({ user, status, incomingType, onOpenIcebreaker, on
             <button
               onClick={handleStartChat}
               disabled={isStartingChat}
-              className="text-[11px] font-bold text-black px-3 py-1.5 rounded-full bg-gradient-to-r from-neon-purple to-neon-blue shadow-neon-purple active:scale-95 transition disabled:opacity-50"
+              className="min-h-11 text-[11px] font-bold text-black px-3 py-1.5 rounded-full bg-gradient-to-r from-neon-purple to-neon-blue shadow-neon-purple active:scale-95 transition disabled:opacity-50"
             >
               {isStartingChat ? 'Connecting…' : 'Message'}
             </button>
@@ -250,14 +250,14 @@ export function OrbitUserCard({ user, status, incomingType, onOpenIcebreaker, on
             <button
               onClick={handleDecline}
               disabled={isResponding}
-              className="text-[11px] font-bold text-white/60 px-3 py-1.5 rounded-full bg-white/5 border border-white/10 disabled:opacity-50"
+              className="min-h-11 text-[11px] font-bold text-white/60 px-3 py-1.5 rounded-full bg-white/5 border border-white/10 disabled:opacity-50"
             >
               {isResponding ? '...' : 'Decline'}
             </button>
             <button
               onClick={handleAccept}
               disabled={isResponding}
-              className="text-[11px] font-bold text-black px-3 py-1.5 rounded-full bg-gradient-to-r from-neon-purple to-neon-blue disabled:opacity-50"
+              className="min-h-11 text-[11px] font-bold text-black px-3 py-1.5 rounded-full bg-gradient-to-r from-neon-purple to-neon-blue disabled:opacity-50"
             >
               {isResponding ? '...' : 'Accept'}
             </button>
@@ -267,7 +267,7 @@ export function OrbitUserCard({ user, status, incomingType, onOpenIcebreaker, on
             Request Sent…
           </span>
         ) : status === 'declined' ? (
-          <span className="text-[11px] font-bold text-white/30 px-3 py-1.5 rounded-full bg-white/5 border border-white/5">
+          <span className="text-[11px] font-bold text-white/55 px-3 py-1.5 rounded-full bg-white/5 border border-white/5">
             Not Accepted
           </span>
         ) : status === 'nobody_first_blocked' ? (
@@ -280,7 +280,7 @@ export function OrbitUserCard({ user, status, incomingType, onOpenIcebreaker, on
         ) : (
           <button
             onClick={() => onOpenIcebreaker(user)}
-            className="text-[11px] font-bold text-black px-3 py-1.5 rounded-full bg-gradient-to-r from-neon-purple to-neon-blue shadow-neon-purple active:scale-95 transition"
+            className="min-h-11 text-[11px] font-bold text-black px-3 py-1.5 rounded-full bg-gradient-to-r from-neon-purple to-neon-blue shadow-neon-purple active:scale-95 transition"
           >
             Say Hi 👋
           </button>

@@ -67,7 +67,7 @@ export function IcebreakerRequestsSheet({ open, incoming, users, onAccept, onDec
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 bg-black/60 z-[200] flex items-end justify-center"
+          role="dialog" aria-modal="true" className="fixed inset-0 bg-black/60 z-[200] flex items-end justify-center"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -83,7 +83,7 @@ export function IcebreakerRequestsSheet({ open, incoming, users, onAccept, onDec
           >
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-bold text-white">Icebreaker requests</h3>
-              <button aria-label="Close" onClick={onClose} className="p-1 text-white/50">
+              <button aria-label="Close" onClick={onClose} className="min-h-11 p-1 text-white/50 min-w-11 inline-flex items-center justify-center">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -110,14 +110,14 @@ export function IcebreakerRequestsSheet({ open, incoming, users, onAccept, onDec
                         <button
                           onClick={() => handleDecline(req.id)}
                           disabled={isBusy}
-                          className="flex-1 py-1.5 rounded-lg bg-white/10 text-white/60 text-[11px] font-bold disabled:opacity-50"
+                          className="min-h-11 flex-1 py-1.5 rounded-lg bg-white/10 text-white/60 text-[11px] font-bold disabled:opacity-50"
                         >
                           {isBusy ? '...' : 'Decline'}
                         </button>
                         <button
                           onClick={() => handleAccept(req.id)}
                           disabled={isBusy}
-                          className="flex-1 py-1.5 rounded-lg bg-gradient-to-r from-neon-purple to-neon-blue text-black text-[11px] font-bold disabled:opacity-50"
+                          className="min-h-11 flex-1 py-1.5 rounded-lg bg-gradient-to-r from-neon-purple to-neon-blue text-black text-[11px] font-bold disabled:opacity-50"
                         >
                           {isBusy ? '...' : 'Accept'}
                         </button>

@@ -1500,13 +1500,13 @@ export function SparkViewer({
         </button>
 
         {/* Desktop Navigation Hints */}
-        <div
+        <div role="button" tabIndex={0}
           className="hidden sm:flex absolute left-8 top-1/2 -translate-y-1/2 w-16 h-16 rounded-full bg-white/5 hover:bg-white/10 items-center justify-center transition-colors z-[210] border border-white/10 backdrop-blur-md cursor-pointer"
           onClick={handlePrev}
         >
           <ArrowLeft className="w-8 h-8 text-white" />
         </div>
-        <div
+        <div role="button" tabIndex={0}
           className="hidden sm:flex absolute right-8 top-1/2 -translate-y-1/2 w-16 h-16 rounded-full bg-white/5 hover:bg-white/10 items-center justify-center transition-colors z-[210] border border-white/10 backdrop-blur-md cursor-pointer"
           onClick={handleNext}
         >
@@ -1546,7 +1546,7 @@ export function SparkViewer({
               <div className="flex-1 flex flex-col pt-safe-top pb-safe-bottom relative bg-[#121212] items-center justify-center p-8 text-center h-full">
                 <button aria-label="Back"
                   onClick={onClose}
-                  className="absolute top-6 left-6 p-2 rounded-full bg-white/10 text-white z-[100]"
+                  className="min-h-11 absolute top-6 left-6 p-2 rounded-full bg-white/10 text-white z-[100] min-w-11 inline-flex items-center justify-center"
                 >
                   <ArrowLeft className="w-6 h-6" />
                 </button>
@@ -1564,7 +1564,7 @@ export function SparkViewer({
               <div className="flex-1 flex items-center justify-center bg-black/90 p-8 text-center flex-col z-[100] h-full relative">
                 <button aria-label="Back"
                   onClick={onClose}
-                  className="absolute top-6 left-6 p-2 rounded-full bg-white/10 text-white"
+                  className="min-h-11 absolute top-6 left-6 p-2 rounded-full bg-white/10 text-white min-w-11 inline-flex items-center justify-center"
                 >
                   <ArrowLeft className="w-6 h-6" />
                 </button>
@@ -1691,7 +1691,7 @@ export function SparkViewer({
                                 {/* Dots */}
                                 <div className="absolute bottom-16 left-1/2 -translate-x-1/2 flex gap-1.5 z-10 bg-black/40 px-2.5 py-1.5 rounded-full backdrop-blur-sm">
                                   {images.map((_: any, i: number) => (
-                                    <div
+                                    <div role="button" tabIndex={0}
                                       key={i}
                                       onClick={(e) => { e.stopPropagation(); setGalleryIdx(i); }}
                                       className={`w-1.5 h-1.5 rounded-full cursor-pointer transition-all ${i === galleryIdx ? 'bg-white w-3' : 'bg-white/40'}`}
@@ -1703,7 +1703,7 @@ export function SparkViewer({
                                 {galleryIdx > 0 && (
                                   <button aria-label="Back"
                                     onClick={(e) => { e.stopPropagation(); setGalleryIdx(i => i - 1); }}
-                                    className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 bg-black/60 rounded-full flex items-center justify-center z-10 hover:bg-black/80 transition-colors"
+                                    className="hit-44 absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 bg-black/60 rounded-full flex items-center justify-center z-10 hover:bg-black/80 transition-colors"
                                   >
                                     <ChevronLeft className="w-5 h-5 text-white" />
                                   </button>
@@ -1711,7 +1711,7 @@ export function SparkViewer({
                                 {galleryIdx < images.length - 1 && (
                                   <button aria-label="Next"
                                     onClick={(e) => { e.stopPropagation(); setGalleryIdx(i => i + 1); }}
-                                    className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 bg-black/60 rounded-full flex items-center justify-center z-10 hover:bg-black/80 transition-colors"
+                                    className="hit-44 absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 bg-black/60 rounded-full flex items-center justify-center z-10 hover:bg-black/80 transition-colors"
                                   >
                                     <ChevronRight className="w-5 h-5 text-white" />
                                   </button>
@@ -1737,7 +1737,7 @@ export function SparkViewer({
                             </div>
                           )}
                           {spark.taggedUsersPositions?.map((u: any, i: number) => (
-                            <div 
+                            <div role="button" tabIndex={0} 
                               key={i}
                               className="absolute bg-white/20 backdrop-blur-md px-2 py-1 flex items-center gap-1 rounded-full text-xs font-bold shadow-lg cursor-pointer hover:scale-105 transition-transform drop-shadow"
                               style={{ left: u.position.x + '%', top: u.position.y + '%' }}
@@ -1835,7 +1835,7 @@ export function SparkViewer({
                     <div className="flex items-center gap-3">
                       <button aria-label="Back"
                         onClick={onClose}
-                        className="p-1 rounded-full hover:bg-white/10 transition-colors sm:hidden"
+                        className="min-h-11 p-1 rounded-full hover:bg-white/10 transition-colors sm:hidden min-w-11 inline-flex items-center justify-center"
                       >
                         <ArrowLeft className="w-6 h-6 text-white" />
                       </button>
@@ -1894,7 +1894,7 @@ export function SparkViewer({
                                 <span className="text-[8px] font-bold text-white tracking-wider">COLLAB</span>
                               </div>
                               {getMoodInfo(spark.mood) && (
-                                <div className={`px-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border flex items-center gap-1 shrink-0 animate-pulse shadow-sm ${getMoodInfo(spark.mood)?.bg}`}>
+                                <div className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider border flex items-center gap-1 shrink-0 animate-pulse shadow-sm ${getMoodInfo(spark.mood)?.bg}`}>
                                   <span>{getMoodInfo(spark.mood)?.emoji}</span>
                                   <span>{getMoodInfo(spark.mood)?.label}</span>
                                 </div>
@@ -1921,7 +1921,7 @@ export function SparkViewer({
                                   group?.user?.username}
                               </motion.span>
                               {getMoodInfo(spark.mood) && (
-                                <div className={`px-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border flex items-center gap-1 shrink-0 animate-pulse shadow-sm ${getMoodInfo(spark.mood)?.bg}`}>
+                                <div className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider border flex items-center gap-1 shrink-0 animate-pulse shadow-sm ${getMoodInfo(spark.mood)?.bg}`}>
                                   <span>{getMoodInfo(spark.mood)?.emoji}</span>
                                   <span>{getMoodInfo(spark.mood)?.label}</span>
                                 </div>
@@ -1956,7 +1956,7 @@ export function SparkViewer({
                             setActiveSheet(isHighlightMode ? "highlight-options" : "options");
                           }
                         }}
-                        className="p-1.5 rounded-full hover:bg-white/10 transition-colors drop-shadow-md"
+                        className="min-h-11 p-1.5 rounded-full hover:bg-white/10 transition-colors drop-shadow-md min-w-11 inline-flex items-center justify-center"
                       >
                         <MoreVertical className="w-5 h-5 text-white" />
                       </button>
@@ -2111,7 +2111,7 @@ export function SparkViewer({
                         <div className="pointer-events-auto bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-3.5 flex items-center gap-3 w-max max-w-full shadow-lg">
                           <button
                             onClick={(e) => { e.stopPropagation(); window.open(spark.linkSticker.url, '_blank', 'noopener,noreferrer'); }}
-                            className="flex items-center gap-3 flex-1 min-w-0 text-left"
+                            className="min-h-11 flex items-center gap-3 flex-1 min-w-0 text-left"
                           >
                             <div className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center shrink-0">
                               <Link2 className="w-4.5 h-4.5 text-white" />
@@ -2123,7 +2123,7 @@ export function SparkViewer({
                           </button>
                           <button aria-label="Show QR code"
                             onClick={(e) => { e.stopPropagation(); setActiveSheet('link-qr'); }}
-                            className="w-9 h-9 rounded-lg bg-white p-1 shrink-0"
+                            className="hit-44 w-9 h-9 rounded-lg bg-white p-1 shrink-0"
                             title="Show QR code"
                           >
                             <QRCodeSVG value={spark.linkSticker.url} size={28} />
@@ -2193,7 +2193,7 @@ export function SparkViewer({
                             <button 
                               key={`${u}_${idx}`}
                               onClick={(e) => { e.stopPropagation(); navigate(`/profile/${u.replace('@', '')}`); }}
-                              className="px-2 py-1 rounded-full bg-white/20 backdrop-blur-md text-white text-xs font-bold shadow-sm"
+                              className="min-h-11 px-2 py-1 rounded-full bg-white/20 backdrop-blur-md text-white text-xs font-bold shadow-sm"
                             >
                               👤 {u}
                             </button>
@@ -2322,7 +2322,7 @@ export function SparkViewer({
                                 <button
                                   key={`${spark.id}_reaction_${r.id}`}
                                   onClick={() => handleReaction(r.emoji, r.id)}
-                                  className="text-3xl hover:scale-125 transition-transform active:scale-95 drop-shadow-xl filter"
+                                  className="min-h-11 text-3xl hover:scale-125 transition-transform active:scale-95 drop-shadow-xl filter"
                                 >
                                   {r.emoji}
                                 </button>
@@ -2401,7 +2401,7 @@ export function SparkViewer({
                                           // No photo: an initial, not a broken-image icon.
                                           <div
                                             key={`${spark.id}_viewer_${v.id}_${i}`}
-                                            className="w-6 h-6 rounded-full border-2 border-black/60 bg-gradient-to-br from-neon-purple to-neon-blue flex items-center justify-center text-[9px] font-bold text-white"
+                                            className="w-6 h-6 rounded-full border-2 border-black/60 bg-gradient-to-br from-neon-purple to-neon-blue flex items-center justify-center text-[10px] font-bold text-white"
                                             style={{ zIndex: realViewers.length - i }}
                                           >
                                             {String(v.name || v.username || v.handle || '?').replace('@', '').slice(0, 1).toUpperCase()}
@@ -2433,7 +2433,7 @@ export function SparkViewer({
                                     setShowRadialHint(false);
                                     try { localStorage.setItem("skrimchat_radial_hint_seen", "true"); } catch (err) {}
                                   }}
-                                  className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-neon-purple/25 border border-neon-purple/40 text-[11px] font-bold text-white hover:bg-neon-purple/40"
+                                  className="min-h-11 flex items-center gap-1 px-2.5 py-1 rounded-full bg-neon-purple/25 border border-neon-purple/40 text-[11px] font-bold text-white hover:bg-neon-purple/40"
                                 >
                                   ✦ Actions
                                 </button>
@@ -2715,7 +2715,7 @@ export function SparkViewer({
                       </h3>
                       <button aria-label="Close"
                         onClick={() => setActiveSheet(null)}
-                        className="p-1.5 bg-white/10 rounded-full"
+                        className="min-h-11 p-1.5 bg-white/10 rounded-full min-w-11 inline-flex items-center justify-center"
                       >
                         <X className="w-5 h-5 text-white" />
                       </button>
@@ -2760,7 +2760,7 @@ export function SparkViewer({
                                   <span className="text-[11px] text-white/70 font-bold">
                                     {reply.user?.displayName || 'Someone'}
                                   </span>
-                                  <span className="text-[9px] text-white/40">
+                                  <span className="text-[10px] text-white/40">
                                     {getReplyTimeAgo(reply.timestamp)}
                                   </span>
                                 </div>
@@ -2790,7 +2790,7 @@ export function SparkViewer({
                           <button
                             key={`${spark.id}_quick_reply_${qr}`}
                             onClick={() => setReplyText(qr)}
-                            className="bg-white/10 hover:bg-white/20 transition-colors px-3 py-1.5 rounded-full text-sm text-white border border-white/5"
+                            className="min-h-11 bg-white/10 hover:bg-white/20 transition-colors px-3 py-1.5 rounded-full text-sm text-white border border-white/5"
                           >
                             {qr}
                           </button>
@@ -2844,7 +2844,7 @@ export function SparkViewer({
                       </h3>
                       <button aria-label="Close"
                         onClick={() => setActiveSheet(null)}
-                        className="p-1.5 bg-white/10 rounded-full"
+                        className="min-h-11 p-1.5 bg-white/10 rounded-full min-w-11 inline-flex items-center justify-center"
                       >
                         <X className="w-5 h-5 text-white" />
                       </button>
@@ -2908,7 +2908,7 @@ export function SparkViewer({
                       </h3>
                       <button aria-label="Close"
                         onClick={() => setActiveSheet(null)}
-                        className="p-1.5 bg-white/10 rounded-full"
+                        className="min-h-11 p-1.5 bg-white/10 rounded-full min-w-11 inline-flex items-center justify-center"
                       >
                         <X className="w-5 h-5 text-white" />
                       </button>
@@ -2937,7 +2937,7 @@ export function SparkViewer({
                       </h3>
                       <button aria-label="Close"
                         onClick={() => setActiveSheet(null)}
-                        className="p-1.5 bg-white/10 rounded-full"
+                        className="min-h-11 p-1.5 bg-white/10 rounded-full min-w-11 inline-flex items-center justify-center"
                       >
                         <X className="w-5 h-5 text-white" />
                       </button>
@@ -3035,7 +3035,7 @@ export function SparkViewer({
                       <h3 className="font-bold text-white text-lg">Spark Options</h3>
                       <button aria-label="Close"
                         onClick={() => setActiveSheet(null)}
-                        className="p-1.5 bg-white/10 rounded-full"
+                        className="min-h-11 p-1.5 bg-white/10 rounded-full min-w-11 inline-flex items-center justify-center"
                       >
                         <X className="w-5 h-5 text-white" />
                       </button>
@@ -3150,7 +3150,7 @@ export function SparkViewer({
                       </h3>
                       <button aria-label="Close"
                         onClick={() => setActiveSheet(group?.userId === "archive" ? "highlight-options" : "options")}
-                        className="p-1.5 bg-white/10 rounded-full hover:bg-white/20 transition-colors"
+                        className="min-h-11 p-1.5 bg-white/10 rounded-full hover:bg-white/20 transition-colors min-w-11 inline-flex items-center justify-center"
                       >
                         <X className="w-5 h-5 text-white" />
                       </button>
@@ -3219,7 +3219,7 @@ export function SparkViewer({
                       </h3>
                       <button aria-label="Back"
                         onClick={() => setActiveSheet("highlight")}
-                        className="p-1.5 bg-white/10 rounded-full hover:bg-white/20 transition-colors"
+                        className="min-h-11 p-1.5 bg-white/10 rounded-full hover:bg-white/20 transition-colors min-w-11 inline-flex items-center justify-center"
                       >
                         <ArrowLeft className="w-5 h-5 text-white" />
                       </button>
@@ -3306,7 +3306,7 @@ export function SparkViewer({
                       </h3>
                       <button aria-label="Close"
                         onClick={() => setActiveSheet(null)}
-                        className="p-1.5 bg-white/10 rounded-full hover:bg-white/20 transition-colors"
+                        className="min-h-11 p-1.5 bg-white/10 rounded-full hover:bg-white/20 transition-colors min-w-11 inline-flex items-center justify-center"
                       >
                         <X className="w-5 h-5 text-white" />
                       </button>
@@ -3389,7 +3389,7 @@ export function SparkViewer({
                       </h3>
                       <button aria-label="Close"
                         onClick={() => setActiveSheet(null)}
-                        className="p-1.5 bg-white/10 rounded-full hover:bg-white/20 transition-colors"
+                        className="min-h-11 p-1.5 bg-white/10 rounded-full hover:bg-white/20 transition-colors min-w-11 inline-flex items-center justify-center"
                       >
                         <X className="w-5 h-5 text-white" />
                       </button>
@@ -3542,7 +3542,7 @@ export function SparkViewer({
                                   <span className="text-[11px] text-white/70 font-bold">
                                     {reply.user?.displayName || 'Someone'}
                                   </span>
-                                  <span className="text-[9px] text-white/40">
+                                  <span className="text-[10px] text-white/40">
                                     {getReplyTimeAgo(reply.timestamp)}
                                   </span>
                                 </div>

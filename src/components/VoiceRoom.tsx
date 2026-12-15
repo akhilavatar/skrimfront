@@ -415,7 +415,7 @@ function SpeakerAvatar({
            {speaker.name}
          </span>
          {speaker.isPaid && (
-           <span className="text-[9px] bg-gradient-to-r from-premium-gold/20 to-premium-gold-light/20 border border-premium-gold/50 rounded text-black px-1 py-0.5 shadow-[0_0_5px_rgba(212,175,55,0.2)]">
+           <span className="text-[10px] bg-gradient-to-r from-premium-gold/20 to-premium-gold-light/20 border border-premium-gold/50 rounded text-black px-1 py-0.5 shadow-[0_0_5px_rgba(212,175,55,0.2)]">
              💎
            </span>
          )}
@@ -611,12 +611,12 @@ function VoiceRoomControls({
               <button
                 key={r.name}
                 onClick={() => handleReaction(r.emoji)}
-                className="flex flex-col items-center justify-center p-2 rounded-full hover:bg-white/10 transition group"
+                className="min-h-11 flex flex-col items-center justify-center p-2 rounded-full hover:bg-white/10 transition group min-w-11"
               >
                 <span className="text-2xl group-hover:scale-125 transition-transform">
                   {r.emoji}
                 </span>
-                <span className="text-[9px] text-white/50 mt-1 uppercase font-bold">
+                <span className="text-[10px] text-white/50 mt-1 uppercase font-bold">
                   {r.name}
                 </span>
               </button>
@@ -697,7 +697,7 @@ function VoiceRoomControls({
               </h3>
               <button
                 onClick={() => setActivePopover(null)}
-                className="w-8 h-8 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-white/50"
+                className="hit-44 w-8 h-8 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-white/50"
               >
                 ✕
               </button>
@@ -749,7 +749,7 @@ function VoiceRoomControls({
               </h3>
               <button
                 onClick={() => setActivePopover(null)}
-                className="w-8 h-8 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-white/50"
+                className="hit-44 w-8 h-8 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-white/50"
               >
                 ✕
               </button>
@@ -791,7 +791,7 @@ function VoiceRoomControls({
                           </div>
                           <button aria-label="Done"
                             onClick={() => (isWorldRoom ? approveSpeakerReal(l.id) : approveHand(l.id))}
-                            className="w-8 h-8 rounded-full bg-green-500/20 text-green-400 hover:bg-green-500/40 flex items-center justify-center transition"
+                            className="hit-44 w-8 h-8 rounded-full bg-green-500/20 text-green-400 hover:bg-green-500/40 flex items-center justify-center transition"
                           >
                             <Check className="w-4 h-4" />
                           </button>
@@ -834,14 +834,14 @@ function VoiceRoomControls({
                         <div className="flex items-center gap-2">
                           <button aria-label="Unmute microphone"
                             onClick={() => (isWorldRoom ? muteParticipantReal(s.id, !s.muted) : updateSpeaker(s.id, { muted: true }))}
-                            className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-white/50 hover:text-white flex items-center justify-center transition"
+                            className="hit-44 w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-white/50 hover:text-white flex items-center justify-center transition"
                           >
                             <MicOff className="w-4 h-4" />
                           </button>
                           {(!isWorldRoom || s.role !== "host") && (
                             <button aria-label="Back"
                               onClick={() => (isWorldRoom ? demoteSpeakerReal(s.id) : demoteSpeaker(s.id))}
-                              className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-white/50 hover:text-white flex items-center justify-center transition"
+                              className="hit-44 w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-white/50 hover:text-white flex items-center justify-center transition"
                             >
                               <ArrowLeft className="w-4 h-4 -rotate-90" />
                             </button>
@@ -849,7 +849,7 @@ function VoiceRoomControls({
                           {isWorldRoom ? (
                             <button aria-label="Remove from room"
                               onClick={() => removeParticipantReal(s.id)}
-                              className="w-8 h-8 rounded-full bg-red-500/10 hover:bg-red-500/20 text-red-400 flex items-center justify-center transition"
+                              className="hit-44 w-8 h-8 rounded-full bg-red-500/10 hover:bg-red-500/20 text-red-400 flex items-center justify-center transition"
                               title="Remove from room"
                             >
                               <LogOut className="w-4 h-4" />
@@ -980,7 +980,7 @@ function VoiceRoomControls({
               <h3 className="text-white text-lg font-bold">Transfer Host</h3>
               <button
                 onClick={() => setActivePopover("manage")}
-                className="w-8 h-8 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-white/50"
+                className="hit-44 w-8 h-8 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-white/50"
               >
                 ✕
               </button>
@@ -1021,7 +1021,7 @@ function VoiceRoomControls({
                         setUserState({ role: "speaker" });
                         setActivePopover(null);
                       }}
-                      className="px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-white/10 hover:bg-white/20 transition flex items-center gap-1"
+                      className="min-h-11 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-white/10 hover:bg-white/20 transition flex items-center gap-1"
                     >
                       Pass 👑
                     </button>
@@ -1061,7 +1061,7 @@ function VoiceRoomControls({
               onClick={handleMicToggle}
               className={`w-[60px] h-[60px] rounded-full flex items-center justify-center transition-all duration-200 ${
                 userState.role === "listener"
-                  ? "bg-white/5 text-white/30 cursor-not-allowed"
+                  ? "bg-white/5 text-white/55 cursor-not-allowed"
                   : userState.micEnabled
                     ? "text-white"
                     : "bg-red-500/20 text-red-500"
@@ -1352,7 +1352,7 @@ function RoomCreationSheet() {
                 // Medium round 12 (JRN-B28): a cancelled start leaves no room behind.
                 onClick={() => useVoiceRoomStore.setState({ status: "idle", activeRoom: null })}
                 aria-label="Cancel"
-                className="w-8 h-8 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-white/50"
+                className="hit-44 w-8 h-8 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-white/50"
               >
                 ✕
               </button>
@@ -1386,7 +1386,7 @@ function RoomCreationSheet() {
             <div className="flex items-center justify-between mb-6">
               <button aria-label="Back"
                 onClick={() => setStep("type")}
-                className="w-8 h-8 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-white/50"
+                className="hit-44 w-8 h-8 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-white/50"
               >
                 <ArrowLeft className="w-4 h-4" />
               </button>
@@ -1412,7 +1412,7 @@ function RoomCreationSheet() {
                   style={{ borderColor: undefined }}
                   autoFocus
                 />
-                <div className="text-[10px] text-white/30 text-right mt-1">
+                <div className="text-[10px] text-white/55 text-right mt-1">
                   {title.length}/50 characters
                 </div>
               </div>
@@ -1738,7 +1738,7 @@ function MainRoom({ room }: { room: VoiceRoomData }) {
       >
         <button aria-label="Back"
           onClick={handleMinimize}
-          className="p-2 -ml-2 rounded-full hover:bg-white/10 transition text-white"
+          className="min-h-11 p-2 -ml-2 rounded-full hover:bg-white/10 transition text-white min-w-11 inline-flex items-center justify-center"
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
@@ -1754,11 +1754,11 @@ function MainRoom({ room }: { room: VoiceRoomData }) {
           <p className="text-[11px] text-white/50">{room.community}</p>
         </div>
         <div className="flex items-center space-x-1">
-          <button className="flex items-center space-x-1 text-white/80 bg-white/5 px-2 py-1 rounded-full text-xs font-bold hover:bg-white/10 transition">
+          <button className="min-h-11 flex items-center space-x-1 text-white/80 bg-white/5 px-2 py-1 rounded-full text-xs font-bold hover:bg-white/10 transition">
             <UsersIcon className="w-3 h-3" />
             <span>{room.speakers.length + room.totalListeners}</span>
           </button>
-          <button aria-label="More options" className="p-2 -mr-2 rounded-full hover:bg-white/10 transition text-white">
+          <button aria-label="More options" className="min-h-11 p-2 -mr-2 rounded-full hover:bg-white/10 transition text-white min-w-11 inline-flex items-center justify-center">
             <MoreVertical className="w-5 h-5" />
           </button>
         </div>
@@ -1902,7 +1902,7 @@ function MainRoom({ room }: { room: VoiceRoomData }) {
                 </h3>
                 <button aria-label="Back"
                   onClick={() => setShowAllListeners(false)}
-                  className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-white/50 hover:bg-white/10 hover:text-white transition"
+                  className="hit-44 w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-white/50 hover:bg-white/10 hover:text-white transition"
                 >
                   <ArrowLeft className="w-4 h-4 rotate-[-90deg]" />
                 </button>

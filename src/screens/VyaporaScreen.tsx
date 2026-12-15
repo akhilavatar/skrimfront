@@ -141,13 +141,14 @@ export default function VyaporaScreen() {
       <div className="flex items-center gap-3">
         <div className="flex-1 min-w-0">
           <h1 className="text-xl font-black">🛍️ Vyapora</h1>
-          <p className="text-[11px] text-white/40 truncate">Buy & sell with farmers, makers and shops across India</p>
+          <p className="text-xs text-white/60 truncate">Buy & sell with farmers, makers and shops across India</p>
         </div>
-        <button onClick={() => setEditingArea(true)} className="text-[11px] font-bold px-2.5 py-1.5 rounded-full glass-panel flex items-center gap-1 max-w-[40%]">
+        <button onClick={() => setEditingArea(true)} aria-label="Change your area" className="min-h-11 text-xs font-bold px-3 rounded-full glass-panel flex items-center gap-1 max-w-[40%]">
           <MapPin className="w-3 h-3 text-amber-300 shrink-0" /><span className="truncate">{area.district || area.state || 'Set area'}</span>
         </button>
       </div>
-      <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+      {/* Round 15 (VYA-B10): tabs wrap onto a second line so "My shop" is never off screen. */}
+      <div className="flex flex-wrap gap-2">
         {TABS.map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)} aria-pressed={tab === t.id} className={`chip text-xs font-bold whitespace-nowrap ${tab === t.id ? 'chip-selected' : ''}`}>
             {t.label}{t.id === 'shop' && stats?.newLeads ? ` (${stats.newLeads})` : ''}
@@ -171,19 +172,19 @@ export default function VyaporaScreen() {
         {!query && !category && !savedOnly && (
           <>
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              <button onClick={() => setPanel('mine')} className="px-3 py-1.5 rounded-full text-xs font-bold bg-white/5 border border-white/10 flex items-center gap-1 whitespace-nowrap"><SlidersHorizontal className="w-3 h-3" /> My categories</button>
-              <button onClick={() => setPanel('folders')} className="px-3 py-1.5 rounded-full text-xs font-bold bg-white/5 border border-white/10 flex items-center gap-1 whitespace-nowrap"><FolderOpen className="w-3 h-3" /> Folders</button>
+              <button onClick={() => setPanel('mine')} className="min-h-11 px-3 py-1.5 rounded-full text-xs font-bold bg-white/5 border border-white/10 flex items-center gap-1 whitespace-nowrap"><SlidersHorizontal className="w-3 h-3" /> My categories</button>
+              <button onClick={() => setPanel('folders')} className="min-h-11 px-3 py-1.5 rounded-full text-xs font-bold bg-white/5 border border-white/10 flex items-center gap-1 whitespace-nowrap"><FolderOpen className="w-3 h-3" /> Folders</button>
               <LanguageSelect catalog={catalog} value={lang} onChange={(l) => void changeLanguage(l)} />
             </div>
             {/* My categories first (pinned first), then "All" — never all 61 at once on a phone. */}
             <div className="grid grid-cols-4 md:grid-cols-6 gap-2">
               {myBuyCats.slice(0, 11).map((c) => (
-                <button key={c.id} onClick={() => pickCategory(c.id)} className="rounded-2xl bg-white/5 border border-white/10 py-2.5 px-1 flex flex-col items-center gap-1 active:scale-95 transition">
+                <button key={c.id} onClick={() => pickCategory(c.id)} className="min-h-11 rounded-2xl bg-white/5 border border-white/10 py-2.5 px-1 flex flex-col items-center gap-1 active:scale-95 transition">
                   <span className="text-2xl">{c.emoji}</span>
                   <span className="text-[10px] text-center leading-tight text-white/80">{c.label}</span>
                 </button>
               ))}
-              <button onClick={() => setPanel('all')} className="rounded-2xl bg-amber-400/10 border border-amber-400/40 py-2.5 px-1 flex flex-col items-center gap-1 active:scale-95 transition">
+              <button onClick={() => setPanel('all')} className="min-h-11 rounded-2xl bg-amber-400/10 border border-amber-400/40 py-2.5 px-1 flex flex-col items-center gap-1 active:scale-95 transition">
                 <LayoutGrid className="w-6 h-6 text-amber-300" />
                 <span className="text-[10px] text-center leading-tight text-amber-200 font-bold">All {catalog.categories.length}</span>
               </button>
@@ -210,11 +211,11 @@ export default function VyaporaScreen() {
         )}
         {!items ? <Loader2 className="w-6 h-6 animate-spin mx-auto my-12 text-amber-300" /> : browseError ? (
           <Empty emoji="📶" title="Couldn't load listings" text="Check your internet and try again."
-            action={<button onClick={() => runSearch(0)} className="px-4 py-2 rounded-full bg-amber-400 text-black text-sm font-black">Try again</button>} />
+            action={<button onClick={() => runSearch(0)} className="min-h-11 px-4 py-2 rounded-full bg-amber-400 text-black text-sm font-black">Try again</button>} />
         ) : items.length === 0 ? (
           savedOnly ? <Empty emoji="🔖" title="Nothing saved yet" text="Tap Save on any listing to find it here later." />
             : <Empty emoji="🌾" title="Nothing here yet" text={query ? `No listings for "${query}". Post it as a buyer request and sellers will come to you.` : 'Be the first to sell in this category!'}
-                action={<button onClick={() => setTab(query ? 'requirements' : 'shop')} className="px-4 py-2 rounded-full bg-amber-400 text-black text-sm font-black">{query ? 'Post what I need' : 'Sell something'}</button>} />
+                action={<button onClick={() => setTab(query ? 'requirements' : 'shop')} className="min-h-11 px-4 py-2 rounded-full bg-amber-400 text-black text-sm font-black">{query ? 'Post what I need' : 'Sell something'}</button>} />
         ) : (
           <>
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
@@ -231,10 +232,10 @@ export default function VyaporaScreen() {
   return (
     <div className="w-full h-full flex flex-col bg-skrim-bg text-white overflow-hidden">
       {header}
-      <div className="flex-1 overflow-y-auto no-scrollbar pb-24">
+      <div className="flex-1 overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h)+3rem)]">
         <div className="p-4 max-w-4xl mx-auto">
           {error && !catalog ? (
-            <Empty emoji="⚠️" title="Couldn't load Vyapora" text={error} action={<button onClick={() => { setError(null); getCatalog().then(setCatalog).catch((e) => setError(e.message)); }} className="px-4 py-2 rounded-full bg-white/10 text-sm font-bold">Try again</button>} />
+            <Empty emoji="⚠️" title="Couldn't load Vyapora" text={error} action={<button onClick={() => { setError(null); getCatalog().then(setCatalog).catch((e) => setError(e.message)); }} className="min-h-11 px-4 py-2 rounded-full bg-white/10 text-sm font-bold">Try again</button>} />
           ) : !catalog ? <Loader2 className="w-6 h-6 animate-spin mx-auto my-20 text-amber-300" /> : (
             <>
               {tab === 'browse' && browse()}

@@ -118,6 +118,7 @@ import { CallErrorBanner } from "./components/CallErrorBanner";
 import { IncomingGroupCallBanner } from "./components/IncomingGroupCallBanner";
 import { ScreenTimerGuard } from "./components/ScreenTimerGuard";
 import { installSkrimToastListener } from "./lib/flashToast";
+import { installKeyboardActivate } from "./lib/keyboardActivate";
 
 // Screens load only when first opened (keeps the first download small on
 // mobile data). The home feed and sign-in stay in the main bundle.
@@ -199,6 +200,7 @@ function AppContent() {
   const navigate = useNavigate();
   // Show messages screens announce with the skrimchat_toast event.
   React.useEffect(() => installSkrimToastListener(), []);
+  React.useEffect(() => installKeyboardActivate(), []);
   React.useEffect(() => {
     (window as any).__skrimNavigate = navigate;
     return () => { delete (window as any).__skrimNavigate; };

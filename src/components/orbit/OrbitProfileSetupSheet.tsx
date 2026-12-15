@@ -121,7 +121,7 @@ export function OrbitProfileSetupSheet({ onCreate, existing, onCancel }: Props) 
       </div>
 
       <label className="text-[11px] font-bold text-white/50 mb-1">
-        Interests <span className="text-white/30 font-normal">(optional, up to {MAX_INTERESTS})</span>
+        Interests <span className="text-white/55 font-normal">(optional, up to {MAX_INTERESTS})</span>
       </label>
       <div className="flex flex-wrap gap-1.5 mb-4">
         {ORBIT_INTEREST_OPTIONS.map((interest) => (
@@ -140,7 +140,7 @@ export function OrbitProfileSetupSheet({ onCreate, existing, onCancel }: Props) 
       </div>
 
       <label className="text-[11px] font-bold text-white/50 mb-1">
-        Bio <span className="text-white/30 font-normal">(optional)</span>
+        Bio <span className="text-white/55 font-normal">(optional)</span>
       </label>
       <textarea
         value={bio}

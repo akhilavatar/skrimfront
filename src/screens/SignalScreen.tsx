@@ -208,7 +208,7 @@ export default function SignalScreen() {
 
   return (
     <div ref={scrollRef} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}
-      className="w-full h-full flex flex-col pt-6 pb-24 overflow-y-auto no-scrollbar bg-black">
+      className="w-full h-full flex flex-col pt-6 pb-[calc(var(--bottom-nav-h)+3rem)] overflow-y-auto no-scrollbar bg-black">
       {(pullY > 10 || refreshing) && (
         <div className="flex justify-center py-2 text-white/60 text-xs gap-2 items-center">
           <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} style={{ transform: refreshing ? undefined : `rotate(${pullY * 3}deg)` }} />
@@ -219,18 +219,18 @@ export default function SignalScreen() {
         <div className="flex items-center justify-between mb-4">
           <h1 className="text-2xl font-bold tracking-tight">Signal</h1>
           <div className="flex items-center gap-3">
-            <button onClick={refresh} aria-label="Refresh" className="p-1.5 rounded-full hover:bg-white/10 text-white/60 hover:text-white">
+            <button onClick={refresh} aria-label="Refresh" className="min-h-11 p-1.5 rounded-full hover:bg-white/10 text-white/60 hover:text-white min-w-11 inline-flex items-center justify-center">
               <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
             </button>
-            <button onClick={() => markAllAsRead()} className="text-xs text-neon-purple font-medium flex items-center gap-1">
+            <button onClick={() => markAllAsRead()} className="min-h-11 text-xs text-neon-purple font-medium flex items-center gap-1">
               <CheckCircle className="w-3 h-3" /> Mark all read
             </button>
             {signals.length > 0 && (
-              <button onClick={() => setConfirmClear(true)} className="text-xs text-red-400/80 font-medium flex items-center gap-1">
+              <button onClick={() => setConfirmClear(true)} className="min-h-11 text-xs text-red-400/80 font-medium flex items-center gap-1">
                 <Trash2 className="w-3 h-3" /> Clear
               </button>
             )}
-            <button onClick={() => setShowNotifSettings(true)} aria-label="Signal settings" className="p-1.5 rounded-full hover:bg-white/10 transition-colors text-white/60 hover:text-white">
+            <button onClick={() => setShowNotifSettings(true)} aria-label="Signal settings" className="min-h-11 p-1.5 rounded-full hover:bg-white/10 transition-colors text-white/60 hover:text-white min-w-11 inline-flex items-center justify-center">
               <SettingsIcon className="w-4 h-4" />
             </button>
           </div>
@@ -256,7 +256,7 @@ export default function SignalScreen() {
               const done = requestDone[notif.id] ?? notif.requestStatus;
               return (
                 <div key={notif.id} className={`flex items-center gap-3 py-4 border-b border-white/5 ${!notif.isRead ? 'bg-neon-purple/5 -mx-4 px-4' : ''}`}>
-                  <div
+                  <div role="button" tabIndex={0}
                     className={`relative ${notif.profileUsername ? 'cursor-pointer hover:opacity-80' : ''} transition shrink-0`}
                     onClick={() => openProfile(notif)}
                   >
@@ -267,9 +267,9 @@ export default function SignalScreen() {
                       <TypeBadge type={notif.type} />
                     </div>
                   </div>
-                  <div className="flex-1 min-w-0 cursor-pointer" onClick={() => openSignal(notif)}>
+                  <div role="button" tabIndex={0} className="flex-1 min-w-0 cursor-pointer" onClick={() => openSignal(notif)}>
                     <p className="text-sm">
-                      <span
+                      <span role="button" tabIndex={0}
                         className={`font-semibold text-white ${notif.profileUsername ? 'cursor-pointer hover:underline' : ''}`}
                         onClick={(e) => { if (notif.profileUsername) { e.stopPropagation(); openProfile(notif); } }}
                       >{notif.user}</span>{' '}
@@ -281,8 +281,8 @@ export default function SignalScreen() {
                         <p className="text-xs text-white/50 mt-2">{done === 'approved' ? 'Request approved ✓' : done === 'denied' ? 'Request declined' : 'Already answered'}</p>
                       ) : (
                         <div className="flex gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
-                          <button onClick={() => respondToFollow(notif, true)} className="px-3 py-1.5 rounded-lg bg-neon-purple text-white text-xs font-bold">Approve</button>
-                          <button onClick={() => respondToFollow(notif, false)} className="px-3 py-1.5 rounded-lg bg-white/10 text-white/80 text-xs font-bold">Decline</button>
+                          <button onClick={() => respondToFollow(notif, true)} className="min-h-11 px-3 py-1.5 rounded-lg bg-neon-purple text-white text-xs font-bold">Approve</button>
+                          <button onClick={() => respondToFollow(notif, false)} className="min-h-11 px-3 py-1.5 rounded-lg bg-white/10 text-white/80 text-xs font-bold">Decline</button>
                         </div>
                       )
                     )}
@@ -290,7 +290,7 @@ export default function SignalScreen() {
                   {notif.thumbnail && (
                     <img src={notif.thumbnail} alt="" className="w-12 h-16 rounded-md object-cover shadow-md border border-white/10 shrink-0" />
                   )}
-                  <button onClick={() => onRemove(notif.id)} aria-label="Delete notification" className="p-1.5 rounded-full text-white/30 hover:text-white hover:bg-white/10 shrink-0">
+                  <button onClick={() => onRemove(notif.id)} aria-label="Delete notification" className="min-h-11 p-1.5 rounded-full text-white/55 hover:text-white hover:bg-white/10 shrink-0 min-w-11 inline-flex items-center justify-center">
                     <X className="w-4 h-4" />
                   </button>
                 </div>
@@ -302,7 +302,7 @@ export default function SignalScreen() {
           <button
             onClick={async () => { setLoadingMore(true); try { await loadMoreSignals(); } finally { setLoadingMore(false); } }}
             disabled={loadingMore}
-            className="mt-4 mx-auto px-5 py-2 rounded-full bg-white/10 text-white/80 text-xs font-bold disabled:opacity-50"
+            className="min-h-11 mt-4 mx-auto px-5 py-2 rounded-full bg-white/10 text-white/80 text-xs font-bold disabled:opacity-50"
           >
             {loadingMore ? 'Loading…' : 'Load older'}
           </button>
@@ -313,13 +313,13 @@ export default function SignalScreen() {
       <AnimatePresence>
         {confirmClear && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[300] bg-black/60 backdrop-blur-sm flex items-center justify-center px-6" onClick={() => setConfirmClear(false)}>
+            role="dialog" aria-modal="true" className="fixed inset-0 z-[300] bg-black/60 backdrop-blur-sm flex items-center justify-center px-6" onClick={() => setConfirmClear(false)}>
             <div className="bg-skrim-surface border border-white/10 rounded-2xl p-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
               <p className="text-white font-bold mb-1">Clear all notifications?</p>
               <p className="text-white/50 text-sm mb-5">This removes them for good.</p>
               <div className="flex gap-3">
-                <button onClick={() => setConfirmClear(false)} className="flex-1 py-2.5 rounded-xl border border-white/10 text-white/70 text-sm">Cancel</button>
-                <button onClick={onClearAll} className="flex-1 py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-400 text-sm font-semibold">Clear all</button>
+                <button onClick={() => setConfirmClear(false)} className="min-h-11 flex-1 py-2.5 rounded-xl border border-white/10 text-white/70 text-sm">Cancel</button>
+                <button onClick={onClearAll} className="min-h-11 flex-1 py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-400 text-sm font-semibold">Clear all</button>
               </div>
             </div>
           </motion.div>
@@ -343,7 +343,7 @@ export default function SignalScreen() {
             >
               <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
               <div className="px-6 flex items-center gap-3 pb-4 shrink-0 border-b border-white/5">
-                <button onClick={() => setShowNotifSettings(false)} aria-label="Close settings" className="p-2 -ml-2 hover:bg-white/10 rounded-full transition-colors text-white/70">
+                <button onClick={() => setShowNotifSettings(false)} aria-label="Close settings" className="min-h-11 p-2 -ml-2 hover:bg-white/10 rounded-full transition-colors text-white/70 min-w-11 inline-flex items-center justify-center">
                   <X className="w-5 h-5" />
                 </button>
                 <h2 className="text-xl font-bold text-white flex items-center gap-2"><Bell className="w-5 h-5 text-neon-blue" /> Signals</h2>
@@ -374,7 +374,7 @@ export default function SignalScreen() {
                     ) : pushPermission === 'denied' ? (
                       <span className="px-3 py-1.5 rounded-full bg-red-500/20 text-red-400 text-xs font-bold mt-1 whitespace-nowrap">Blocked</span>
                     ) : pushPermission === 'unsupported' ? null : (
-                      <button onClick={() => requestPushPermission()} disabled={pushBusy} className="px-4 py-2 rounded-xl bg-neon-blue text-black text-xs font-bold disabled:opacity-50 mt-1 whitespace-nowrap">
+                      <button onClick={() => requestPushPermission()} disabled={pushBusy} className="min-h-11 px-4 py-2 rounded-xl bg-neon-blue text-black text-xs font-bold disabled:opacity-50 mt-1 whitespace-nowrap">
                         {pushBusy ? 'Enabling…' : 'Enable'}
                       </button>
                     )}
@@ -398,7 +398,7 @@ export default function SignalScreen() {
                                 useSignalStore.setState({ pushError: err instanceof Error ? err.message : 'Failed to remove this device.' });
                               });
                             }}
-                            className="text-[11px] text-red-400 font-bold hover:text-red-300 shrink-0 px-2 py-1"
+                            className="min-h-11 text-[11px] text-red-400 font-bold hover:text-red-300 shrink-0 px-2 py-1"
                           >
                             Remove
                           </button>

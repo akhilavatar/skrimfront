@@ -27,7 +27,7 @@ function SidebarNavItem({ icon: Icon, label, path, badge, isVeil = false, chip, 
             <span className={`text-[14px] ${isActive ? 'text-white font-bold' : 'text-white group-hover:text-white'}`}>{label}</span>
           </div>
           {chip && (
-            <div className="bg-veil-green px-1.5 py-0.5 rounded text-[9px] font-black text-black">
+            <div className="bg-veil-green px-1.5 py-0.5 rounded text-[10px] font-black text-black">
               {chip}
             </div>
           )}
@@ -49,7 +49,7 @@ function SidebarNavItem({ icon: Icon, label, path, badge, isVeil = false, chip, 
            </div>
          )}
          {chip && (
-            <div className="bg-[#FF6B00] px-1.5 py-0.5 rounded text-[9px] font-black text-white uppercase flex items-center justify-center">
+            <div className="bg-neon-purple-text px-1.5 py-0.5 rounded text-[10px] font-black text-black uppercase flex items-center justify-center">
               {chip}
             </div>
          )}
@@ -176,7 +176,7 @@ export function DashboardSidebar() {
        <div className="h-[1px] w-full bg-white/5 mt-1 mb-3" />
 
        {/* SECTION 2: USER IDENTITY STRIP */}
-       <div 
+       <div role="button" tabIndex={0} 
          onClick={() => navigate('/identity')}
          className="flex items-center gap-3 p-2 hover:bg-white/5 rounded-xl cursor-pointer transition active:scale-95 group mb-1"
        >
@@ -197,7 +197,7 @@ export function DashboardSidebar() {
        {/* SECTION 3: LIVE STATS ROW */}
        <div className="flex gap-2 mb-1 justify-between">
           {/* Pulse */}
-          <div className="flex-1 bg-white/5 backdrop-blur-md rounded-xl p-2 flex flex-col items-center justify-center border border-white/5 hover:bg-white/10 cursor-pointer active:scale-95 transition group" onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_stat', { detail: 'pulse' }))}>
+          <div role="button" tabIndex={0} className="flex-1 bg-white/5 backdrop-blur-md rounded-xl p-2 flex flex-col items-center justify-center border border-white/5 hover:bg-white/10 cursor-pointer active:scale-95 transition group" onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_stat', { detail: 'pulse' }))}>
              <div className="flex items-center gap-1 mb-0.5">
                 <Zap className="w-3.5 h-3.5 text-neon-purple group-hover:scale-110 transition-transform" />
                 <span className="text-[13px] font-black text-white">{realStats ? pulseScore.toLocaleString() : '—'}</span>
@@ -206,7 +206,7 @@ export function DashboardSidebar() {
           </div>
 
           {/* Rank */}
-          <div className="flex-1 bg-white/5 backdrop-blur-md rounded-xl p-2 flex flex-col items-center justify-center border border-white/5 hover:bg-white/10 cursor-pointer active:scale-95 transition group" onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_stat', { detail: 'rank' }))}>
+          <div role="button" tabIndex={0} className="flex-1 bg-white/5 backdrop-blur-md rounded-xl p-2 flex flex-col items-center justify-center border border-white/5 hover:bg-white/10 cursor-pointer active:scale-95 transition group" onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_stat', { detail: 'rank' }))}>
              <div className="flex items-center gap-1 mb-0.5">
                 <Crown className={`w-3.5 h-3.5 group-hover:scale-110 transition-transform ${parseInt(rank) <= 10 ? 'text-gold' : parseInt(rank) <= 100 ? 'text-neon-blue' : 'text-gray-400'}`} />
                 <span className="text-[13px] font-black text-white">#{rank}</span>
@@ -215,7 +215,7 @@ export function DashboardSidebar() {
           </div>
 
           {/* Blaze Run */}
-          <div className={`flex-1 backdrop-blur-md rounded-xl p-2 flex flex-col items-center justify-center border hover:bg-white/10 cursor-pointer active:scale-95 transition group ${blazeWarning ? 'bg-red-500/10 border-red-500/30' : 'bg-white/5 border-white/5'}`} onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_stat', { detail: 'blaze' }))}>
+          <div role="button" tabIndex={0} className={`flex-1 backdrop-blur-md rounded-xl p-2 flex flex-col items-center justify-center border hover:bg-white/10 cursor-pointer active:scale-95 transition group ${blazeWarning ? 'bg-red-500/10 border-red-500/30' : 'bg-white/5 border-white/5'}`} onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_stat', { detail: 'blaze' }))}>
              <div className="flex items-center gap-1 mb-0.5 relative">
                 <Flame className={`w-3.5 h-3.5 group-hover:scale-110 transition-transform ${blazeWarning ? 'text-red-500 animate-pulse' : 'text-[#FF6B00]'}`} />
                 <span className={`text-[13px] font-black text-white ${blazeWarning ? 'text-red-400 animate-pulse' : ''}`}>{realStats ? `${blazeRun}d` : '—'}</span>
@@ -228,7 +228,7 @@ export function DashboardSidebar() {
        <div className="h-[1px] w-full bg-white/5 mt-3 mb-3" />
 
        {/* SECTION 4: DAILY MISSIONS STRIP */}
-       <div className="bg-white/5 hover:bg-white/10 border border-white/5 rounded-xl p-3 cursor-pointer transition active:scale-95 mb-1" onClick={(e) => {
+       <div role="button" tabIndex={0} className="bg-white/5 hover:bg-white/10 border border-white/5 rounded-xl p-3 cursor-pointer transition active:scale-95 mb-1" onClick={(e) => {
          if (completedMissions === totalMissions) fireConfetti(e);
          window.dispatchEvent(new CustomEvent('skrimchat_show_missions'));
        }}>
@@ -255,7 +255,7 @@ export function DashboardSidebar() {
        {activeChallenge && (
          <>
            <div className="h-[1px] w-full bg-white/5 mt-2 mb-3" />
-           <div className="bg-gradient-to-br from-[#1A0B2E] to-[#140024] hover:brightness-110 border border-neon-purple/30 rounded-xl p-3 cursor-pointer transition active:scale-95 shadow-[0_0_15px_rgba(176,38,255,0.1)] mb-1" onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_challenge'))}>
+           <div role="button" tabIndex={0} className="bg-gradient-to-br from-[#1A0B2E] to-[#140024] hover:brightness-110 border border-neon-purple/30 rounded-xl p-3 cursor-pointer transition active:scale-95 shadow-[0_0_15px_rgba(176,38,255,0.1)] mb-1" onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_challenge'))}>
               <div className="flex justify-between items-end mb-1">
                  <div className="flex items-center gap-1">
                     <Flame className="w-3.5 h-3.5 text-neon-blue" />
@@ -290,7 +290,7 @@ export function DashboardSidebar() {
            <SidebarNavItem icon={Store} label="Vyapora" path="/vyapora" chip="NEW" delay={0.32} />
            
            <div className="pt-3 pb-1 px-3">
-             <span className="text-[10px] uppercase text-[#444] tracking-[1.5px]">PRIVATE</span>
+             <span className="text-xs uppercase text-gray-400 tracking-[1.5px]">Private</span>
            </div>
            
            <SidebarNavItem icon={Bell} label="Signal" path="/signal" badge={signalUnread > 0 ? signalUnread : undefined} delay={0.35} />

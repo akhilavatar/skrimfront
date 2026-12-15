@@ -34,7 +34,7 @@ export function ListingCard({ listing, catalog, onOpen }: { listing: Listing; ca
   const photo = listing.photos.find((p) => p.status === 'approved');
   const cat = catalog.categories.find((c) => c.id === listing.category);
   return (
-    <button onClick={onOpen} className="text-left rounded-2xl glass-panel border border-white/10 overflow-hidden active:scale-[0.98] transition flex flex-col">
+    <button onClick={onOpen} className="min-h-11 text-left rounded-2xl glass-panel border border-white/10 overflow-hidden active:scale-[0.98] transition flex flex-col">
       <div className="aspect-square bg-white/5 relative">
         {photo ? <img src={photo.url} alt="" loading="lazy" className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-4xl">{cat?.emoji || '📦'}</div>}
         {listing.listingType && listing.listingType !== 'b2c' && (
@@ -217,15 +217,15 @@ export function ListingSheet({ listingId, catalog, onClose, onOpenShop, onChange
             // VYA-B06: the heart only changes once the server has saved it.
             try { await setSaved(l.id, !l.saved); setL({ ...l, saved: !l.saved }); onChanged?.(); }
             catch (e: any) { setNotice(e instanceof VyaporaApiError ? e.message : "Couldn't save. Try again."); }
-          }} className="flex items-center gap-1">
+          }} className="min-h-11 flex items-center gap-1">
             {l.saved ? <BookmarkCheck className="w-4 h-4 text-amber-300" /> : <Bookmark className="w-4 h-4" />} {l.saved ? 'Saved' : 'Save'}
           </button>
         ) : <span>{l.views ?? 0} views · {l.enquiries ?? 0} enquiries</span>}
         {onSaveToFolder && (
-          <button onClick={() => onSaveToFolder(l.id)} className="flex items-center gap-1"><FolderPlus className="w-4 h-4" /> Folder</button>
+          <button onClick={() => onSaveToFolder(l.id)} className="min-h-11 flex items-center gap-1"><FolderPlus className="w-4 h-4" /> Folder</button>
         )}
-        <button onClick={share} className="flex items-center gap-1"><Share2 className="w-4 h-4" /> Share</button>
-        {!l.isMine && <button onClick={() => setReporting(true)} className="flex items-center gap-1 text-orange-300/80"><Flag className="w-4 h-4" /> Report</button>}
+        <button onClick={share} className="min-h-11 flex items-center gap-1"><Share2 className="w-4 h-4" /> Share</button>
+        {!l.isMine && <button onClick={() => setReporting(true)} className="min-h-11 flex items-center gap-1 text-orange-300/80"><Flag className="w-4 h-4" /> Report</button>}
       </div>
       {notice && !(!l.isMine && l.status === 'active') && <p className="text-xs text-amber-300 text-center">{notice}</p>}
 
@@ -286,7 +286,7 @@ export function ShopSheet({ shopId, catalog, onClose, onOpenListing }: { shopId:
           <div className="rounded-2xl bg-white/5 p-3 space-y-2">
             <p className="text-xs text-white/60">You've contacted this seller — how was it?</p>
             <div className="flex gap-1">
-              {[1, 2, 3, 4, 5].map((n) => <button key={n} onClick={() => setRating(n)} className={`text-2xl ${n <= rating ? 'text-amber-300' : 'text-white/20'}`} aria-label={`${n} stars`}>★</button>)}
+              {[1, 2, 3, 4, 5].map((n) => <button key={n} onClick={() => setRating(n)} className={`text-2xl ${n <= rating ? 'text-amber-300' : 'text-white/45'}`} aria-label={`${n} stars`}>★</button>)}
             </div>
             <textarea value={text} onChange={(e) => setText(e.target.value.slice(0, 500))} rows={2} placeholder="Quality, price, delivery… (optional)" className={`${inputCls} resize-none`} />
             <Btn disabled={!rating || busy} onClick={async () => {
@@ -314,15 +314,15 @@ export function ShopSheet({ shopId, catalog, onClose, onOpenListing }: { shopId:
               </div>
             ) : (
               <div className="flex gap-3 pt-0.5 text-white/50">
-                {isOwner && <button onClick={() => { setReplyFor(r.id); setReplyText(r.sellerReply || ''); }} className="font-bold text-amber-300/90">{r.sellerReply ? 'Edit answer' : 'Answer'}</button>}
-                {!r.isMine && <button onClick={() => setReportingReview(r)} className="flex items-center gap-0.5 text-orange-300/80"><Flag className="w-3 h-3" /> Report</button>}
+                {isOwner && <button onClick={() => { setReplyFor(r.id); setReplyText(r.sellerReply || ''); }} className="min-h-11 font-bold text-amber-300/90">{r.sellerReply ? 'Edit answer' : 'Answer'}</button>}
+                {!r.isMine && <button onClick={() => setReportingReview(r)} className="min-h-11 flex items-center gap-0.5 text-orange-300/80"><Flag className="w-3 h-3" /> Report</button>}
               </div>
             )}
           </div>
         ))}
       </div>
       {!isOwner && (
-        <button onClick={() => setReporting(true)} className="text-xs text-orange-300/80 flex items-center gap-1"><Flag className="w-4 h-4" /> Report this seller</button>
+        <button onClick={() => setReporting(true)} className="min-h-11 text-xs text-orange-300/80 flex items-center gap-1"><Flag className="w-4 h-4" /> Report this seller</button>
       )}
       {reporting && <ReportSheet catalog={catalog} target={{ shopId: shop.shopId }} name={shop.name} onClose={() => setReporting(false)} onDone={(blocked, already) => { setReporting(false); if (blocked) onClose(); else setNotice(already ? 'You already reported this seller. Our team will check it.' : 'Thanks — our team will check it.'); }} />}
       {reportingReview && (

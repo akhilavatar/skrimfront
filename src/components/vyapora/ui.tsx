@@ -1,15 +1,18 @@
 /** Small shared pieces for Orbit → Vyapora. Big touch targets, plain words. */
 import { useState } from 'react';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { X, ShieldAlert } from 'lucide-react';
 import { report, type Catalog } from '../../lib/vyaporaApi';
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  useEscapeKey(true, onClose);
   return (
-    <div className="fixed inset-0 z-[80] bg-black/70 flex items-end sm:items-center justify-center" onClick={onClose}>
-      <div className="w-full max-w-md max-h-[92vh] overflow-y-auto no-scrollbar rounded-t-3xl sm:rounded-3xl bg-[#0f0f12] border border-white/10 p-5 pb-8 space-y-4" onClick={(e) => e.stopPropagation()}>
+    // Round 15 (VYA-B10/B23): sits above the bottom bar, is a named dialog, and Esc closes it.
+    <div className="fixed inset-0 z-[220] bg-black/70 flex items-end sm:items-center justify-center" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-md max-h-[92vh] overflow-y-auto no-scrollbar rounded-t-3xl sm:rounded-3xl bg-[#0f0f12] border border-white/10 p-5 pb-8 space-y-4" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between gap-3 sticky -top-5 -mt-5 -mx-5 px-5 pt-5 pb-2 bg-[#0f0f12] z-10">
-          <h2 className="font-black text-lg truncate">{title}</h2>
-          <button onClick={onClose} aria-label="Close" className="p-1.5 rounded-full bg-white/5"><X className="w-5 h-5" /></button>
+          <h2 className="font-black text-lg leading-snug line-clamp-2 break-words">{title}</h2>
+          <button onClick={onClose} aria-label="Close" className="w-11 h-11 shrink-0 flex items-center justify-center rounded-full bg-white/5"><X className="w-5 h-5" /></button>
         </div>
         {children}
       </div>
@@ -19,19 +22,19 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
-    <label className="block text-xs text-white/60 font-bold">
+    <label className="block text-sm text-white/75 font-bold">
       {label}
       <div className="mt-1 font-normal">{children}</div>
-      {hint && <p className="text-[11px] text-white/40 mt-1 font-normal">{hint}</p>}
+      {hint && <p className="text-xs text-white/60 mt-1 font-normal">{hint}</p>}
     </label>
   );
 }
 
-export const inputCls = 'w-full bg-black/40 rounded-xl px-3 py-2.5 text-sm text-white border border-white/10 outline-none focus:border-amber-400/60';
+export const inputCls = 'w-full min-h-11 bg-black/40 rounded-xl px-3 py-2.5 text-base sm:text-sm text-white border border-white/10 outline-none focus:border-amber-400/60';
 
 export function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button onClick={onClick} className={`px-3 py-2 rounded-full text-xs font-bold border whitespace-nowrap transition ${active ? 'bg-amber-400 text-black border-amber-400' : 'bg-white/5 border-white/10 text-white/80'}`}>
+    <button onClick={onClick} aria-pressed={active} className={`min-h-11 px-4 rounded-full text-sm font-bold border whitespace-nowrap transition ${active ? 'bg-amber-400 text-black border-amber-400' : 'bg-white/5 border-white/10 text-white/80'}`}>
       {children}
     </button>
   );
@@ -51,7 +54,7 @@ export function Empty({ emoji, title, text, action }: { emoji: string; title: st
     <div className="text-center py-14 px-6 space-y-2">
       <p className="text-4xl">{emoji}</p>
       <p className="font-black">{title}</p>
-      <p className="text-sm text-white/50">{text}</p>
+      <p className="text-sm text-white/70">{text}</p>
       {action && <div className="pt-3">{action}</div>}
     </div>
   );
@@ -61,7 +64,7 @@ export function SafetyTips({ tips, compact = false }: { tips: string[]; compact?
   const [open, setOpen] = useState(!compact);
   return (
     <div className="rounded-2xl border border-amber-400/25 bg-amber-400/5 p-3 text-xs">
-      <button onClick={() => setOpen((v) => !v)} className="flex items-center gap-1.5 font-bold text-amber-300 w-full text-left">
+      <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="min-h-11 flex items-center gap-1.5 font-bold text-amber-300 w-full text-left">
         <ShieldAlert className="w-4 h-4" /> Trade safely — Vyapora doesn't handle payments
       </button>
       {open && (

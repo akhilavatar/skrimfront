@@ -126,7 +126,7 @@ export function OrbitSettingsSheet({ open, settings, hasDateOfBirth, blockedUser
   return (
     <AnimatePresence>
       {open && <motion.div
-        className="fixed inset-0 bg-black/60 z-[200] flex items-end justify-center"
+        role="dialog" aria-modal="true" className="fixed inset-0 bg-black/60 z-[200] flex items-end justify-center"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -147,7 +147,7 @@ export function OrbitSettingsSheet({ open, settings, hasDateOfBirth, blockedUser
                 <div className="w-3.5 h-3.5 rounded-full border border-t-transparent border-neon-blue animate-spin" />
               )}
             </div>
-            <button aria-label="Close" onClick={onClose} className="p-1 text-white/50">
+            <button aria-label="Close" onClick={onClose} className="min-h-11 p-1 text-white/50 min-w-11 inline-flex items-center justify-center">
               <X className="w-5 h-5" />
             </button>
           </div>
@@ -174,7 +174,7 @@ export function OrbitSettingsSheet({ open, settings, hasDateOfBirth, blockedUser
                 />
               ))}
             </div>
-            <p className="text-[11px] text-white/30 mt-2">
+            <p className="text-[11px] text-white/55 mt-2">
               Only people within this distance can see you and appear for you (up to about 18 km).
             </p>
           </Section>
@@ -209,7 +209,7 @@ export function OrbitSettingsSheet({ open, settings, hasDateOfBirth, blockedUser
                 />
               ))}
             </div>
-            <p className="text-[11px] text-white/30 mt-2">
+            <p className="text-[11px] text-white/55 mt-2">
               You disappear from Orbit automatically after this time.
             </p>
           </Section>
@@ -225,7 +225,7 @@ export function OrbitSettingsSheet({ open, settings, hasDateOfBirth, blockedUser
                 />
               ))}
             </div>
-            <p className="text-[11px] text-white/30 mt-2">
+            <p className="text-[11px] text-white/55 mt-2">
               Uses the date of birth people saved in their account, so nobody can fake their age here.
             </p>
           </Section>
@@ -247,7 +247,7 @@ export function OrbitSettingsSheet({ open, settings, hasDateOfBirth, blockedUser
                 </button>
               ))}
             </div>
-            <p className="text-[11px] text-white/30 mt-2">
+            <p className="text-[11px] text-white/55 mt-2">
               These are enforced for everyone — hidden people can't find you or send you icebreakers.
             </p>
           </Section>
@@ -257,7 +257,7 @@ export function OrbitSettingsSheet({ open, settings, hasDateOfBirth, blockedUser
               {verificationLoading ? (
                 <Loader2 className="w-4 h-4 text-white/40 animate-spin" />
               ) : (
-                <ShieldCheck className={`w-4 h-4 ${verification?.isVerified ? 'text-neon-blue' : 'text-white/30'}`} />
+                <ShieldCheck className={`w-4 h-4 ${verification?.isVerified ? 'text-neon-blue' : 'text-white/55'}`} />
               )}
               <span className="text-sm text-white flex-1">
                 {verificationLoading ? 'Checking verification status…' : verification?.isVerified ? 'Verified account' : 'Not verified'}
@@ -267,12 +267,12 @@ export function OrbitSettingsSheet({ open, settings, hasDateOfBirth, blockedUser
               <p className="text-[11px] text-red-400 mt-2">{verificationError}</p>
             )}
             {!verificationLoading && !verificationError && !verification?.isVerified && (
-              <p className="text-[11px] text-white/30 mt-2">
+              <p className="text-[11px] text-white/55 mt-2">
                 Verify your email or phone number in Account Settings to get the Verified badge. Verified accounts pass "verified only" filters.
               </p>
             )}
             {!verificationLoading && !verificationError && verification?.isVerified && (
-              <p className="text-[11px] text-white/30 mt-2">
+              <p className="text-[11px] text-white/55 mt-2">
                 Confirmed via your account's {verification.emailVerified && verification.phoneVerified ? 'verified email and phone number' : verification.emailVerified ? 'verified email' : 'verified phone number'}. Passes "verified only" filters.
               </p>
             )}
@@ -297,7 +297,7 @@ export function OrbitSettingsSheet({ open, settings, hasDateOfBirth, blockedUser
                     <button
                       onClick={() => handleUnblock(b.publicId)}
                       disabled={unblockingId === b.publicId}
-                      className="text-[11px] font-bold text-neon-blue disabled:opacity-50"
+                      className="min-h-11 text-[11px] font-bold text-neon-blue disabled:opacity-50"
                     >
                       {unblockingId === b.publicId ? '...' : 'Unblock'}
                     </button>
@@ -366,7 +366,7 @@ function DateOfBirthPrompt({
 
   return (
     <motion.div
-      className="fixed inset-0 bg-black/70 z-[210] flex items-center justify-center px-6"
+      role="dialog" aria-modal="true" className="fixed inset-0 bg-black/70 z-[210] flex items-center justify-center px-6"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -403,14 +403,14 @@ function DateOfBirthPrompt({
           <button
             onClick={onCancel}
             disabled={isSaving}
-            className="flex-1 py-2.5 rounded-xl text-xs font-bold text-white/60 bg-white/5 border border-white/10 disabled:opacity-50"
+            className="min-h-11 flex-1 py-2.5 rounded-xl text-xs font-bold text-white/60 bg-white/5 border border-white/10 disabled:opacity-50"
           >
             Cancel
           </button>
           <button
             onClick={handleSave}
             disabled={isSaving || !dob}
-            className="flex-1 py-2.5 rounded-xl text-xs font-bold text-black bg-gradient-to-r from-neon-purple to-neon-blue disabled:opacity-40 flex items-center justify-center gap-2"
+            className="min-h-11 flex-1 py-2.5 rounded-xl text-xs font-bold text-black bg-gradient-to-r from-neon-purple to-neon-blue disabled:opacity-40 flex items-center justify-center gap-2"
           >
             {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             Save
@@ -424,7 +424,7 @@ function DateOfBirthPrompt({
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="mb-5">
-      <p className="text-[10px] font-black uppercase tracking-[0.15em] text-white/30 mb-2">{title}</p>
+      <p className="text-[10px] font-black uppercase tracking-[0.15em] text-white/55 mb-2">{title}</p>
       {children}
     </div>
   );

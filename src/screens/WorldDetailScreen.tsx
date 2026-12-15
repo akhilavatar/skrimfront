@@ -298,7 +298,7 @@ export default function WorldDetailScreen() {
         <div className="text-4xl mb-3">🌫️</div>
         <p className="text-white font-bold mb-1">This World doesn't exist</p>
         <p className="text-white/50 text-sm mb-5">It may have been deleted by its owner, or the link is wrong.</p>
-        <button onClick={() => navigate("/worlds", { replace: true })} className="px-5 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Browse Worlds</button>
+        <button onClick={() => navigate("/worlds", { replace: true })} className="min-h-11 px-5 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Browse Worlds</button>
       </div>
     );
   }
@@ -307,7 +307,7 @@ export default function WorldDetailScreen() {
     return (
       <div className="w-full h-full bg-[#0A0A12] flex flex-col items-center justify-center py-20 text-center px-8">
         <p className="text-red-400 font-medium mb-3">{singleError || error}</p>
-        <button onClick={() => { refreshList(); loadSingle(); }} className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Try Again</button>
+        <button onClick={() => { refreshList(); loadSingle(); }} className="min-h-11 px-4 py-2 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Try Again</button>
       </div>
     );
   }
@@ -342,7 +342,7 @@ export default function WorldDetailScreen() {
 
   return (
     <div
-      className="w-full h-full bg-[#0A0A14] overflow-y-auto text-white relative pb-[calc(var(--bottom-nav-h)+2rem)]"
+      className="w-full h-full bg-[#0A0A14] overflow-y-auto text-white relative pb-[calc(var(--bottom-nav-h)+3rem)]"
       onScroll={handleScroll}
       ref={scrollRef}
     >
@@ -1081,7 +1081,7 @@ export default function WorldDetailScreen() {
                   {WORLD_ATMOSPHERES.map((atm) => {
                     const isSelected = previewAtmosphere === atm.id;
                     return (
-                      <div
+                      <div role="button" tabIndex={0}
                         key={atm.id}
                         onClick={() => setPreviewAtmosphere(atm.id)}
                         className="flex flex-col items-center gap-2 cursor-pointer relative group"
@@ -1685,7 +1685,7 @@ function WorldTab({
                 isPaidWorld: world.paid,
               });
             }}
-            className="text-xs font-bold text-white bg-white/5 py-2 px-4 rounded-lg border border-white/10 hover:bg-white/10 transition-colors"
+            className="min-h-11 text-xs font-bold text-white bg-white/5 py-2 px-4 rounded-lg border border-white/10 hover:bg-white/10 transition-colors"
           >
             + Start a Room
           </button>
@@ -1796,7 +1796,7 @@ function MembersTab({
       ) : loadError ? (
         <div className="text-center">
           <p className="text-sm text-red-400 mb-2">{loadError}</p>
-          <button onClick={load} className="text-xs font-bold px-4 py-2 rounded-full bg-white/10 text-white">Try again</button>
+          <button onClick={load} className="min-h-11 text-xs font-bold px-4 py-2 rounded-full bg-white/10 text-white">Try again</button>
         </div>
       ) : !members ? (
         <p className="text-center text-sm text-white/50">Loading members…</p>
@@ -1822,7 +1822,7 @@ function MembersTab({
                 <div key={key} className="flex items-center gap-3 bg-skrim-surface-4 border border-white/5 rounded-xl p-3" data-testid="world-member-row">
                   <button
                     onClick={() => m.username && !m.isMe && navigate(`/profile/${m.username}`)}
-                    className="flex items-center gap-3 flex-1 min-w-0 text-left"
+                    className="min-h-11 flex items-center gap-3 flex-1 min-w-0 text-left"
                   >
                     {m.avatar ? (
                       <img src={m.avatar} alt="" className="w-10 h-10 rounded-full object-cover shrink-0" />
@@ -2080,7 +2080,7 @@ function AboutTab({
               <button
                 type="button"
                 onClick={handleStartEditWiki}
-                className="text-[11px] font-bold px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors"
+                className="min-h-11 text-[11px] font-bold px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors"
               >
                 Edit
               </button>
@@ -2118,7 +2118,7 @@ function AboutTab({
                     type="button"
                     onClick={handleCancelEditWiki}
                     disabled={wikiSaving}
-                    className="px-3 py-1.5 rounded-lg bg-white/5 text-white text-xs hover:bg-white/10 font-bold transition-all disabled:opacity-50"
+                    className="min-h-11 px-3 py-1.5 rounded-lg bg-white/5 text-white text-xs hover:bg-white/10 font-bold transition-all disabled:opacity-50"
                   >
                     Cancel
                   </button>
@@ -2126,7 +2126,7 @@ function AboutTab({
                     type="button"
                     onClick={handleSaveWiki}
                     disabled={wikiSaving}
-                    className="px-3 py-1.5 rounded-lg text-black text-xs font-bold transition-all disabled:opacity-50"
+                    className="min-h-11 px-3 py-1.5 rounded-lg text-black text-xs font-bold transition-all disabled:opacity-50"
                     style={{ background: `linear-gradient(to right, ${colors[0]}, ${colors[1]})` }}
                   >
                     {wikiSaving ? "Saving…" : "Save"}
@@ -2207,7 +2207,7 @@ function AboutTab({
                             setRequestActionError(err?.message || "Failed to approve this request.");
                           }
                         }}
-                        className="text-[11px] font-bold px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors"
+                        className="min-h-11 text-[11px] font-bold px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors"
                       >
                         Approve
                       </button>
@@ -2222,7 +2222,7 @@ function AboutTab({
                             setRequestActionError(err?.message || "Failed to deny this request.");
                           }
                         }}
-                        className="text-[11px] font-bold px-3 py-1.5 rounded-full bg-red-500/10 hover:bg-red-500/20 text-red-400 transition-colors"
+                        className="min-h-11 text-[11px] font-bold px-3 py-1.5 rounded-full bg-red-500/10 hover:bg-red-500/20 text-red-400 transition-colors"
                       >
                         Deny
                       </button>
@@ -2298,7 +2298,7 @@ function AboutTab({
                     <button
                       type="button"
                       onClick={() => saveRules(memberRules, DEFAULT_ADMIN_RULES)}
-                      className="text-[12px] font-bold text-white bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 hover:bg-white/10"
+                      className="min-h-11 text-[12px] font-bold text-white bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 hover:bg-white/10"
                     >
                       Use suggested admin rules
                     </button>
@@ -2325,7 +2325,7 @@ function AboutTab({
                           saveRules(memberRules, updated);
                         }
                       }}
-                      className="text-skrim-muted hover:text-red-400 transition-colors p-1"
+                      className="min-h-11 text-skrim-muted hover:text-red-400 transition-colors p-1 min-w-11 inline-flex items-center justify-center"
                       title="Remove Rule"
                       aria-label="Remove rule"
                     >
@@ -2368,7 +2368,7 @@ function AboutTab({
                           setShowAddRuleInput(false);
                           setNewRuleText("");
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-white/5 text-white text-xs hover:bg-white/10 font-bold transition-all"
+                        className="min-h-11 px-3 py-1.5 rounded-lg bg-white/5 text-white text-xs hover:bg-white/10 font-bold transition-all"
                       >
                         Cancel
                       </button>
@@ -2386,7 +2386,7 @@ function AboutTab({
                           setNewRuleText("");
                           setShowAddRuleInput(false);
                         }}
-                        className="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all shadow-md text-white"
+                        className="min-h-11 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all shadow-md text-white"
                         style={{
                           background: `linear-gradient(to right, ${colors[0]}, ${colors[1] || colors[0]})`,
                         }}
@@ -2399,7 +2399,7 @@ function AboutTab({
                   <button
                     type="button"
                     onClick={() => setShowAddRuleInput(true)}
-                    className="flex items-center gap-1.5 text-xs font-bold text-skrim-muted hover:text-white transition-all"
+                    className="min-h-11 flex items-center gap-1.5 text-xs font-bold text-skrim-muted hover:text-white transition-all"
                   >
                     <Plus className="w-4 h-4" /> Add custom {activeRulesSubTab === "member" ? "member" : "admin"} rule
                   </button>
@@ -2451,7 +2451,7 @@ function AboutTab({
                 key={w.id}
                 type="button"
                 onClick={() => navigate(`/world/${w.id}`)}
-                className="w-[200px] h-[100px] shrink-0 text-left bg-skrim-surface-4 rounded-xl border border-white/5 snap-start p-3 relative overflow-hidden"
+                className="min-h-11 w-[200px] h-[100px] shrink-0 text-left bg-skrim-surface-4 rounded-xl border border-white/5 snap-start p-3 relative overflow-hidden min-w-11 inline-flex items-center justify-center"
               >
                 <h4 className="text-[14px] font-bold text-white mb-1 truncate">{w.name}</h4>
                 <p className="text-[11px] text-skrim-muted mb-3 line-clamp-1">{w.description || worldCategoryMeta(w.category)?.label}</p>
@@ -2507,7 +2507,7 @@ function ReportWorldSheet({ worldId, worldName, onClose }: { worldId: string; wo
             <div className="text-3xl mb-2">✅</div>
             <p className="text-white font-bold mb-1">Thanks for telling us</p>
             <p className="text-white/50 text-sm mb-5">We'll review {worldName}. The owner won't know who reported it.</p>
-            <button onClick={onClose} className="px-6 py-2.5 rounded-full bg-white/10 text-white text-sm font-bold">Done</button>
+            <button onClick={onClose} className="min-h-11 px-6 py-2.5 rounded-full bg-white/10 text-white text-sm font-bold">Done</button>
           </div>
         ) : (
           <>
@@ -2566,7 +2566,7 @@ function WorldEarningsWidget({ worldId }: { worldId: string }) {
     <button
       type="button"
       onClick={() => navigate(`/world/${worldId}/earnings`)}
-      className="text-left bg-gradient-to-r from-skrim-surface-7 to-skrim-bg rounded-2xl p-5 border border-premium-gold/30 relative overflow-hidden"
+      className="min-h-11 text-left bg-gradient-to-r from-skrim-surface-7 to-skrim-bg rounded-2xl p-5 border border-premium-gold/30 relative overflow-hidden min-w-11 inline-flex items-center justify-center"
       data-testid="world-earnings-widget"
     >
       <div className="flex justify-between items-center mb-3">
