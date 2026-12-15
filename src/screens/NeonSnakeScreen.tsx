@@ -466,7 +466,7 @@ function Game({ level, progress, skin, onProgress, onMap, onNext, challenge }: {
                   <p className="text-sm font-bold text-white/50 uppercase tracking-widest">Level {level.toLocaleString('en-IN')}</p>
                   <h3 className="text-2xl font-black text-white mb-1">LEVEL UP! 🎉</h3>
                   {level < MAX_LEVEL && <p className="text-[#00FF66] text-sm font-bold mb-1">You're now on Level {(level + 1).toLocaleString('en-IN')}</p>}
-                  <p className="text-3xl tracking-widest text-yellow-300 mb-2">{'★'.repeat(result.stars)}<span className="text-white/20">{'★'.repeat(3 - result.stars)}</span></p>
+                  <p className="text-3xl tracking-widest text-yellow-300 mb-2"><span className="sr-only">{result.stars} of 3 stars</span><span aria-hidden="true">{'★'.repeat(result.stars)}</span><span aria-hidden="true" className="text-white/20">{'☆'.repeat(3 - result.stars)}</span></p>
                   {result.unlockedSkin && <p className="text-xs font-bold text-[#00FF66] bg-[#00FF66]/10 rounded-xl px-3 py-2 mb-2">🐍 New snake unlocked: {result.unlockedSkin}!</p>}
                 </>
               ) : (

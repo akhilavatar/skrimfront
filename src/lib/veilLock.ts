@@ -195,6 +195,36 @@ export function lockVeilForSession(): void {
   window.dispatchEvent(new Event('skrimchat_veil_locked'));
 }
 
+// A panic lock in one tab locks Veil in every other open tab of this app too.
+const VEIL_TAB_CHANNEL = 'skrimchat_veil';
+let veilTabChannel: BroadcastChannel | null = null;
+
+function getVeilTabChannel(): BroadcastChannel | null {
+  if (veilTabChannel) return veilTabChannel;
+  try {
+    if (typeof BroadcastChannel === 'undefined') return null;
+    veilTabChannel = new BroadcastChannel(VEIL_TAB_CHANNEL);
+    veilTabChannel.onmessage = (e: MessageEvent) => {
+      if (e.data?.type !== 'panic-lock') return;
+      lockVeilForSession();
+      window.dispatchEvent(new CustomEvent('veil_lock', { detail: { type: 'panic' } }));
+    };
+    return veilTabChannel;
+  } catch {
+    return null;
+  }
+}
+
+/** Tells every other open tab to lock Veil now (this tab locks itself). */
+export function broadcastVeilPanicLock(): void {
+  try { getVeilTabChannel()?.postMessage({ type: 'panic-lock' }); } catch { /* ignore */ }
+}
+
+/** Starts listening for panic locks from other tabs (call once at app start). */
+export function listenForVeilPanicLockFromOtherTabs(): void {
+  getVeilTabChannel();
+}
+
 // Round 13 (VEL-B01): wrong-PIN tries and the lockout used to live only in
 // the PIN screen's own state, so closing the screen or reloading the page
 // gave unlimited tries. They are now kept on this device. Each lockout in

@@ -4,7 +4,7 @@ import { ArrowLeft, Eye, EyeOff, MoreVertical, Flame, Trash2, Copy, Send, Check,
 import { VeilMessageBubble } from './VeilMessageBubble';
 import { useVeilChatConnection } from '../lib/veilChatConnection';
 import { useCurrentUser } from '../hooks/useCurrentUser';
-import { readVeilSettings } from '../lib/veilSettings';
+import { readVeilSettings, saveVeilSettings } from '../lib/veilSettings';
 
 interface VeilChatThreadProps {
   key?: React.Key;
@@ -59,6 +59,21 @@ export function VeilChatThread({ conversation, onBack, onRemoveContact, onDestro
   );
   const [autoCloakOnEntry, setAutoCloakOnEntry] = useState(veilPrefs.autoCloakOnEntry);
   const [cloakNewMessages, setCloakNewMessages] = useState(veilPrefs.cloakNewMessages);
+  // Cloak settings are saved (for all Veil chats), not just for this visit.
+  const chooseAutoRecloak = (opt: string) => {
+    setAutoRecloakSettings(opt);
+    saveVeilSettings({ messages: { ...readVeilSettings().messages, autoRecloakSeconds: opt === 'Never' ? null : parseInt(opt, 10) } });
+  };
+  const toggleAutoCloakOnEntry = () => {
+    const next = !autoCloakOnEntry;
+    setAutoCloakOnEntry(next);
+    saveVeilSettings({ messages: { ...readVeilSettings().messages, autoCloakOnEntry: next } });
+  };
+  const toggleCloakNewMessages = () => {
+    const next = !cloakNewMessages;
+    setCloakNewMessages(next);
+    saveVeilSettings({ messages: { ...readVeilSettings().messages, cloakNewMessages: next } });
+  };
 
 
   const [contextMenu, setContextMenu] = useState<{ isOpen: boolean; messageId: string | null; y: number; x: number }>({
@@ -193,10 +208,8 @@ export function VeilChatThread({ conversation, onBack, onRemoveContact, onDestro
 
   const confirmManualDestruct = () => {
     if (!manualDestructId) return;
-    setMessages(prev => prev.map(m => m.id === manualDestructId ? {
-      ...m,
-      destruct: { type: 'timed', duration: 0, startedAt: Date.now(), expiresAt: Date.now() - 1000 }
-    } : m));
+    // Removes it from this phone right away (the other person's copy follows its own timer).
+    removeMessage(manualDestructId);
     setManualDestructId(null);
   };
 
@@ -622,7 +635,7 @@ let cloakPressTimer: NodeJS.Timeout | null = null;
                 <h3 className="text-lg font-medium text-white">Destroy Message</h3>
               </div>
               <p className="text-skrim-muted text-[15px] mb-6 leading-relaxed">
-                Destroy this message now? Cannot be undone.
+                Remove this message from this phone now? The other person's copy is not removed. Cannot be undone.
               </p>
               <div className="flex gap-3">
                 <button 
@@ -674,7 +687,7 @@ let cloakPressTimer: NodeJS.Timeout | null = null;
                    onClick={() => {
                      setShowContactSheet(false);
                      setTimeout(() => {
-                       if (!window.confirm('Destroy all messages in this Veil chat? This cannot be undone.')) return;
+                       if (!window.confirm('Remove all messages in this Veil chat from this phone? The other person keeps their copy. This cannot be undone.')) return;
                        setMessages([]);
                        onDestroyAll(conversation.id);
                      }, 300);
@@ -848,7 +861,7 @@ let cloakPressTimer: NodeJS.Timeout | null = null;
                   {['5s', '10s', '30s', 'Never'].map(opt => (
                     <button
                       key={opt}
-                      onClick={() => setAutoRecloakSettings(opt)}
+                      onClick={() => chooseAutoRecloak(opt)}
                       className="flex items-center gap-3 px-3 py-2 text-left"
                     >
                       <div className={`w-5 flex justify-center text-lg ${autoRecloakSettings === opt ? 'text-neon-purple-2' : 'text-skrim-muted'}`}>
@@ -868,11 +881,11 @@ let cloakPressTimer: NodeJS.Timeout | null = null;
                 <div className="flex flex-col pr-4">
                   <span className="text-white text-[15px] font-medium mb-1">Auto-cloak on entry</span>
                   <span className="text-skrim-muted text-[13px] leading-relaxed">
-                    Cloak mode activates automatically each time you open this chat
+                    Cloak mode turns on each time you open a Veil chat (all Veil chats)
                   </span>
                 </div>
                 <button
-                  onClick={() => setAutoCloakOnEntry(!autoCloakOnEntry)}
+                  onClick={toggleAutoCloakOnEntry}
                   className={`w-12 h-6 rounded-full relative shrink-0 transition-colors ${autoCloakOnEntry ? 'bg-neon-purple-2' : 'bg-[rgba(255,255,255,0.1)]'}`}
                 >
                   <motion.div 
@@ -888,11 +901,11 @@ let cloakPressTimer: NodeJS.Timeout | null = null;
                 <div className="flex flex-col pr-4">
                   <span className="text-white text-[15px] font-medium mb-1">Cloak new messages</span>
                   <span className="text-skrim-muted text-[13px] leading-relaxed">
-                    Incoming messages arrive cloaked even when cloak mode is off
+                    Incoming messages arrive cloaked even when cloak mode is off (all Veil chats)
                   </span>
                 </div>
                 <button
-                  onClick={() => setCloakNewMessages(!cloakNewMessages)}
+                  onClick={toggleCloakNewMessages}
                   className={`w-12 h-6 rounded-full relative shrink-0 transition-colors ${cloakNewMessages ? 'bg-neon-purple-2' : 'bg-[rgba(255,255,255,0.1)]'}`}
                 >
                   <motion.div 

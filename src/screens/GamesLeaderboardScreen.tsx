@@ -171,8 +171,11 @@ export default function GamesLeaderboardScreen() {
         };
     };
 
-    const topThree = filteredScores.slice(0, 3);
-    const restOfList = filteredScores.slice(3, 10);
+    // The podium needs 3 players; with fewer, everyone goes in the list instead.
+    const hasPodium = filteredScores.length >= 3;
+    const topThree = hasPodium ? filteredScores.slice(0, 3) : [];
+    const listStart = hasPodium ? 3 : 0;
+    const restOfList = filteredScores.slice(listStart, 10);
 
     const currentUserRank = useMemo(() => {
          if (realGameType) {
@@ -311,10 +314,10 @@ export default function GamesLeaderboardScreen() {
                 <div className="space-y-2">
                     {restOfList.map((score, idx) => (
                         <div key={idx} {...tapPlayer(score)} className="flex items-center gap-4 bg-white/5 hover:bg-white/10 p-3 rounded-2xl border border-white/5 transition-colors">
-                            <div className="w-8 text-center text-white/40 font-black text-lg">#{idx + 4}</div>
+                            <div className="w-8 text-center text-white/40 font-black text-lg">#{idx + listStart + 1}</div>
                             <img src={score.avatar || null} alt="" className="w-10 h-10 rounded-full border border-white/10" />
                             <div className="flex-1 min-w-0">
-                                <h4 className="font-bold text-white truncate">{score.playerName}</h4>
+                                <h4 className="font-bold text-white truncate">{score.playerName}{score.isMe ? ' (you)' : ''}</h4>
                             </div>
                             <div className="text-right">
                                 <span className="block font-mono font-black text-[#00F0FF]">{score.score.toLocaleString()}</span>
@@ -323,7 +326,7 @@ export default function GamesLeaderboardScreen() {
                     ))}
                     {filteredScores.length === 0 && (
                         <div className="text-center text-white/40 font-medium py-10">
-                            No scores found for this filter.
+                            {realGameType ? 'No scores yet. Play a round to be first on this board.' : 'No scores found for this filter.'}
                         </div>
                     )}
                 </div>
@@ -341,7 +344,7 @@ export default function GamesLeaderboardScreen() {
                             </div>
                             <div>
                                 <h4 className="text-white/60 text-xs font-bold uppercase tracking-wider mb-0.5 flex items-center gap-1">
-                                    <Clock className="w-3 h-3" /> Your Rank
+                                    <Clock className="w-3 h-3" /> Your rank in {GAMES_INFO[activeTab as keyof typeof GAMES_INFO]?.title ?? 'this game'}
                                 </h4>
                                 <div className="flex items-center gap-2">
                                      <span className="font-bold text-lg">{currentUser?.name || "You"}</span>

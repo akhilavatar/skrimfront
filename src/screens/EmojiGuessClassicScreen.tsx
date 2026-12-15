@@ -3,6 +3,7 @@
  * chat challenges and "Classic mode" (?classic=1); the main screen is the
  * level game (EmojiGuessScreen.tsx).
  */
+import { perUserKey } from '../lib/perUserKey';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Share2, Heart, Lightbulb, SkipForward, Play, Trophy, Flame, Shuffle, History, RotateCcw } from 'lucide-react';
@@ -87,7 +88,7 @@ export default function EmojiGuessClassicScreen() {
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem('emoji_guess_scores');
+      const saved = localStorage.getItem(perUserKey('emoji_guess_scores'));
       if (saved) setHighScores(JSON.parse(saved));
     } catch(e) {}
 
@@ -110,7 +111,7 @@ export default function EmojiGuessClassicScreen() {
       updated[catId] = newScore;
       setHighScores(updated);
       try {
-        localStorage.setItem('emoji_guess_scores', JSON.stringify(updated));
+        localStorage.setItem(perUserKey('emoji_guess_scores'), JSON.stringify(updated));
       } catch(e) {}
     }
   };

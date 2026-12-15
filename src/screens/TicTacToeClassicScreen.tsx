@@ -4,6 +4,7 @@
  * Opened from the Friends menu (`?friends=classic`) or a chat challenge;
  * the level game lives in TicTacToeScreen.tsx.
  */
+import { perUserKey } from '../lib/perUserKey';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Share2, Home, RotateCcw, Zap, Heart, Bot, Users, Trophy, Wifi, X as XCircle, Flag } from 'lucide-react';
@@ -52,7 +53,7 @@ export default function TicTacToeClassicScreen() {
   const [matchWinner, setMatchWinner] = useState<Player | 'DRAW' | null>(null);
   const [round, setRound] = useState(1);
   const [bestScore, setBestScore] = useState(() => {
-    return parseInt(localStorage.getItem('tictactoe_best') || '0', 10);
+    return parseInt(localStorage.getItem(perUserKey('tictactoe_best')) || '0', 10);
   });
   const [isInviteOpen, setIsInviteOpen] = useState(false);
 
@@ -281,9 +282,9 @@ export default function TicTacToeClassicScreen() {
       const finalScore = currentScores.p1 * 100 + (finalWinner === 'P1' ? 200 : 0);
       saveGameScore('tictactoe', finalScore, currentUser?.name || currentUser?.username || 'You', currentUser?.avatar);
 
-      const savedBest = parseInt(localStorage.getItem('tictactoe_best') || '0', 10);
+      const savedBest = parseInt(localStorage.getItem(perUserKey('tictactoe_best')) || '0', 10);
       if (finalScore > savedBest) {
-        localStorage.setItem('tictactoe_best', finalScore.toString());
+        localStorage.setItem(perUserKey('tictactoe_best'), finalScore.toString());
         setBestScore(finalScore);
       }
     } else {
@@ -511,7 +512,7 @@ export default function TicTacToeClassicScreen() {
 
                 {onlineRoom.status === 'active' && (
                   <button
-                    onClick={() => online.giveUp()}
+                    onClick={() => { if (window.confirm('Give up this match? Your opponent wins.')) void online.giveUp(); }}
                     className="text-white/40 hover:text-red-400 text-xs font-bold flex items-center gap-1.5 transition"
                   >
                     <Flag className="w-3.5 h-3.5" /> Forfeit Match
@@ -533,11 +534,13 @@ export default function TicTacToeClassicScreen() {
                   >
                     <Trophy className="w-16 h-16 mx-auto text-yellow-400 mb-3 drop-shadow-[0_0_15px_rgba(250,204,21,0.4)]" />
                     <h2 className="text-sm font-bold text-white/50 uppercase tracking-widest mb-1">
-                      {online.phase.opponentLeft ? 'Opponent Disconnected' : 'Match Finished'}
+                      {online.phase.opponentLeft ? 'Opponent Gave Up' : online.phase.room.status === 'abandoned' ? 'Match Ended' : 'Match Finished'}
                     </h2>
                     <div className="text-2xl font-black mb-4">
                       {online.phase.opponentLeft ? (
-                        <span className="text-emerald-400 drop-shadow-[0_0_15px_rgba(52,211,153,0.5)]">Your opponent left — you win! 🏆</span>
+                        <span className="text-emerald-400 drop-shadow-[0_0_15px_rgba(52,211,153,0.5)]">Your opponent gave up. You win! 🏆</span>
+                      ) : online.phase.room.status === 'abandoned' ? (
+                        <span className="text-white/70 text-lg">No moves for 15 minutes, so the match ended. No coins.</span>
                       ) : onlineResultKind === 'won' ? (
                         <span className="text-[#EBFF00] drop-shadow-[0_0_15px_rgba(235,255,0,0.5)]">YOU WIN! 🏆</span>
                       ) : onlineResultKind === 'lost' ? (

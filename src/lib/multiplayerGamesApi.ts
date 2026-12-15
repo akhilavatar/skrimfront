@@ -131,6 +131,29 @@ export async function leaveQueue(gameType: MultiplayerGameType): Promise<void> {
   }
 }
 
+/**
+ * Fire-and-forget versions for when the page is closing or the screen is
+ * left: `keepalive` lets the request finish after the page is gone, so the
+ * player isn't left waiting in the queue (or seated in a match) as a ghost.
+ */
+export function leaveQueueOnExit(gameType: MultiplayerGameType): void {
+  try {
+    const baseUrl = requireBaseUrl();
+    void fetch(`${baseUrl}/multiplayer/${encodeURIComponent(gameType)}/queue`, { method: "DELETE", headers: { ...authHeaders() }, keepalive: true }).catch(() => {});
+  } catch {
+    // no server configured — nothing to leave
+  }
+}
+
+export function forfeitOnExit(roomId: string): void {
+  try {
+    const baseUrl = requireBaseUrl();
+    void fetch(`${baseUrl}/multiplayer/rooms/${encodeURIComponent(roomId)}/forfeit`, { method: "POST", headers: { ...authHeaders() }, keepalive: true }).catch(() => {});
+  } catch {
+    // no server configured
+  }
+}
+
 export interface MultiplayerQueueStatus {
   queuedGameTypes: MultiplayerGameType[];
   activeRooms: { roomId: string; gameType: MultiplayerGameType; opponentUserId: string; moveVersion: number }[];

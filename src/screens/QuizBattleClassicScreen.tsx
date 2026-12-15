@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { perUserKey } from '../lib/perUserKey';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Share2, Trophy, Play, Users, User, Zap, Sparkles, AlertCircle, Wifi, X as XCircle, Flag } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -47,7 +48,7 @@ export default function QuizBattleClassicScreen() {
   const [searchParams] = useSearchParams();
   const challengeCtx = readChallengeContext(searchParams);
   const [bestScore, setBestScore] = useState(() => {
-    return parseInt(localStorage.getItem('quiz_best') || '0', 10);
+    return parseInt(localStorage.getItem(perUserKey('quiz_best')) || '0', 10);
   });
 
   const [gameState, setGameState] = useState<GameState>('MENU');
@@ -278,9 +279,9 @@ export default function QuizBattleClassicScreen() {
       });
 
       saveGameScore('quiz', scores.p1, currentUser?.name || currentUser?.username || 'You', currentUser?.avatar);
-      const savedBest = parseInt(localStorage.getItem('quiz_best') || '0', 10);
+      const savedBest = parseInt(localStorage.getItem(perUserKey('quiz_best')) || '0', 10);
       if (scores.p1 > savedBest) {
-        localStorage.setItem('quiz_best', scores.p1.toString());
+        localStorage.setItem(perUserKey('quiz_best'), scores.p1.toString());
         setBestScore(scores.p1);
       }
     }
@@ -437,7 +438,7 @@ export default function QuizBattleClassicScreen() {
                     <Wifi className="w-5 h-5 text-emerald-400" /> Live Match
                   </div>
                   {onlineRoom.status === 'active' && (
-                    <button onClick={() => online.giveUp()} className="text-white/40 hover:text-red-400 flex items-center gap-1.5 text-xs font-bold">
+                    <button onClick={() => { if (window.confirm('Give up this match? Your opponent wins.')) void online.giveUp(); }} className="text-white/40 hover:text-red-400 flex items-center gap-1.5 text-xs font-bold">
                       <Flag className="w-3.5 h-3.5" /> Forfeit
                     </button>
                   )}
@@ -536,7 +537,7 @@ export default function QuizBattleClassicScreen() {
                 >
                   <div className="text-7xl mb-4 drop-shadow-[0_0_20px_rgba(255,215,0,0.5)]">🏆</div>
                   <h2 className="text-3xl font-black text-white mb-6 text-center">
-                    {online.phase.opponentLeft ? 'Your opponent left — you win!' : onlineResultKind === 'won' ? 'You Win!' : onlineResultKind === 'lost' ? 'You Lose' : "It's a Tie!"}
+                    {online.phase.opponentLeft ? 'Your opponent gave up. You win!' : online.phase.room.status === 'abandoned' ? 'Match ended: no moves for 15 minutes' : onlineResultKind === 'won' ? 'You Win!' : onlineResultKind === 'lost' ? 'You Lose' : "It's a Tie!"}
                   </h2>
 
                   <div className="w-full max-w-sm bg-white/5 border border-white/10 rounded-3xl p-6 mb-8 backdrop-blur-sm shadow-2xl space-y-4">

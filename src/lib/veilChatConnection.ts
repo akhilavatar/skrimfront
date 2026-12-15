@@ -54,6 +54,7 @@ import { getMyDeviceId } from './e2e/deviceDirectory';
 import type { VeilMessage, DestructConfig } from '../components/VeilMessageBubble';
 import { fetchInbox, isInboxSeen, markInboxDone } from './inboxApi';
 import { loadVeilMessages, saveVeilMessages } from './veilMessageStore';
+import { onVeilServerEvent } from './veilInvitesApi';
 
 const CONNECT_TIMEOUT_MS = 5000;
 
@@ -68,6 +69,12 @@ export function deriveVeilPairRoomId(userIdA: string, userIdB: string): string {
 }
 
 export type VeilConnectionState = 'idle' | 'connecting' | 'open' | 'error';
+
+/** The Veil chat open on this screen right now (so its own "new message" signal can be skipped). */
+let openVeilRoomId: string | null = null;
+export function getOpenVeilRoomId(): string | null {
+  return openVeilRoomId;
+}
 
 interface IncomingVeilPayload {
   text: string;
@@ -116,6 +123,7 @@ export function useVeilChatConnection(myUserId: string, peerSignalingUserId: str
   const socketRef = useRef<WebSocket | null>(null);
   const roomIdRef = useRef<string | null>(null);
   const loadedRoomRef = useRef<string | null>(null);
+  const reviveRef = useRef<(() => void) | null>(null);
 
   // Saved on this phone (encrypted) whenever the list changes — only after
   // the saved list for this chat has been loaded, so it's never overwritten
@@ -136,14 +144,16 @@ export function useVeilChatConnection(myUserId: string, peerSignalingUserId: str
     }
 
     let cancelled = false;
-    const accessToken = useAuthStore.getState().accessToken || '';
-    if (!accessToken) {
+    /** Set once this chat has ended, so it stops trying to reconnect. */
+    let endedHere = false;
+    if (!useAuthStore.getState().accessToken) {
       setConnectionState('error');
       return;
     }
 
     const roomId = deriveVeilPairRoomId(myUserId, peerSignalingUserId);
     roomIdRef.current = roomId;
+    openVeilRoomId = roomId;
     setConnectionState('connecting');
 
     // Messages saved on this phone come first.
@@ -160,27 +170,6 @@ export function useVeilChatConnection(myUserId: string, peerSignalingUserId: str
       if ((e as CustomEvent).detail?.roomId === roomId) setMessages([]);
     };
     window.addEventListener('veil_messages_cleared', onCleared);
-
-    let ws: WebSocket;
-    try {
-      ws = new WebSocket(getSignalingUrl(accessToken));
-    } catch {
-      setConnectionState('error');
-      return () => window.removeEventListener('veil_messages_cleared', onCleared);
-    }
-    socketRef.current = ws;
-
-    const openTimeout = setTimeout(() => {
-      if (!cancelled && ws.readyState !== WebSocket.OPEN) setConnectionState('error');
-    }, CONNECT_TIMEOUT_MS);
-
-    ws.onopen = () => {
-      clearTimeout(openTimeout);
-      if (cancelled) return;
-      // Same P1.1e invite-boundary fix chatSend.ts/ChatThreadScreen.tsx
-      // already need for their own ad hoc pair rooms.
-      ws.send(JSON.stringify({ type: 'join', roomId, userId: myUserId, token: accessToken, inviteeIds: [peerSignalingUserId] }));
-    };
 
     // One frame at a time, in order (each decrypt advances the ratchet).
     let queue: Promise<void> = Promise.resolve();
@@ -263,41 +252,120 @@ export function useVeilChatConnection(myUserId: string, peerSignalingUserId: str
       }
     };
 
-    ws.onmessage = async (event: MessageEvent) => {
-      if (cancelled) return;
-      let data: any;
+    // The connection reconnects by itself (1 s, 2 s, 4 s … up to 30 s),
+    // and right away when the tab comes back or the phone is online again,
+    // so a chat left open in the background can still send and receive.
+    let ws: WebSocket | null = null;
+    let attempt = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleReconnect = () => {
+      if (cancelled || endedHere || retryTimer) return;
+      const delay = Math.min(30_000, 1000 * 2 ** attempt);
+      attempt += 1;
+      retryTimer = setTimeout(() => { retryTimer = null; connect(); }, delay);
+    };
+
+    const connect = () => {
+      if (cancelled || endedHere) return;
+      const token = useAuthStore.getState().accessToken || '';
+      if (!token) { setConnectionState('error'); return; }
+      let sock: WebSocket;
       try {
-        data = JSON.parse(event.data);
+        sock = new WebSocket(getSignalingUrl(token));
       } catch {
+        setConnectionState('error');
+        scheduleReconnect();
         return;
       }
+      ws = sock;
+      socketRef.current = sock;
+      setConnectionState('connecting');
 
-      if (data.type === 'joined' && data.roomId === roomId) {
-        setConnectionState('open');
-        void drainInbox();
-        return;
-      }
-      if (data.type === 'error' && (data.code === 'VEIL_ENDED' || /Veil chat has ended/i.test(String(data.message || data.error || '')))) {
-        setEnded(true);
-        return;
-      }
-      void enqueue(data);
+      const openTimeout = setTimeout(() => {
+        if (!cancelled && ws === sock && sock.readyState !== WebSocket.OPEN) {
+          setConnectionState('error');
+          try { sock.close(); } catch { /* ignore */ }
+        }
+      }, CONNECT_TIMEOUT_MS);
+
+      sock.onopen = () => {
+        clearTimeout(openTimeout);
+        if (cancelled || ws !== sock) return;
+        // Same P1.1e invite-boundary fix chatSend.ts/ChatThreadScreen.tsx
+        // already need for their own ad hoc pair rooms.
+        sock.send(JSON.stringify({ type: 'join', roomId, userId: myUserId, token, inviteeIds: [peerSignalingUserId] }));
+      };
+
+      sock.onmessage = async (event: MessageEvent) => {
+        if (cancelled || ws !== sock) return;
+        let data: any;
+        try {
+          data = JSON.parse(event.data);
+        } catch {
+          return;
+        }
+
+        if (data.type === 'joined' && data.roomId === roomId) {
+          attempt = 0;
+          setConnectionState('open');
+          void drainInbox();
+          return;
+        }
+        if (data.type === 'error' && (data.code === 'VEIL_ENDED' || /Veil chat has ended/i.test(String(data.message || data.error || '')))) {
+          endedHere = true;
+          setEnded(true);
+          return;
+        }
+        void enqueue(data);
+      };
+
+      sock.onerror = () => {
+        if (!cancelled && ws === sock) setConnectionState('error');
+      };
+      sock.onclose = (ev: CloseEvent) => {
+        clearTimeout(openTimeout);
+        if (cancelled || ws !== sock) return;
+        if (ev.code === 4003) { endedHere = true; setEnded(true); }
+        setConnectionState('idle');
+        scheduleReconnect();
+      };
     };
 
-    ws.onerror = () => {
-      if (!cancelled) setConnectionState('error');
+    /** Reconnects now if the connection is down; otherwise picks up anything missed. */
+    const revive = () => {
+      if (cancelled || endedHere) return;
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+        if (ws.readyState === WebSocket.OPEN) void drainInbox();
+        return;
+      }
+      if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+      attempt = 0;
+      connect();
     };
-    ws.onclose = (ev: CloseEvent) => {
-      if (cancelled) return;
-      if (ev.code === 4003) setEnded(true);
-      setConnectionState('idle');
-    };
+    reviveRef.current = revive;
+
+    const onVisible = () => { if (document.visibilityState === 'visible') revive(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', revive);
+    // The server says a message is waiting for this chat (it only says so
+    // when it thinks this chat isn't connected), so fetch it now.
+    const offServerEvent = onVeilServerEvent((event) => {
+      if (event.type === 'veil-message-waiting' && event.roomId === roomId) revive();
+    });
+
+    connect();
 
     return () => {
       cancelled = true;
-      clearTimeout(openTimeout);
+      if (retryTimer) clearTimeout(retryTimer);
+      if (openVeilRoomId === roomId) openVeilRoomId = null;
+      reviveRef.current = null;
       window.removeEventListener('veil_messages_cleared', onCleared);
-      try { ws.close(); } catch {}
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', revive);
+      offServerEvent();
+      try { ws?.close(); } catch { /* ignore */ }
       socketRef.current = null;
     };
   }, [myUserId, peerSignalingUserId]);
@@ -312,7 +380,10 @@ export function useVeilChatConnection(myUserId: string, peerSignalingUserId: str
     opts: { expiresInSeconds?: number; clockModeActive?: boolean; afterRead?: boolean } = {}
   ): Promise<boolean> => {
     const ws = socketRef.current;
-    if (!ws || ws.readyState !== WebSocket.OPEN || !peerSignalingUserId) return false;
+    if (!ws || ws.readyState !== WebSocket.OPEN || !peerSignalingUserId) {
+      reviveRef.current?.();
+      return false;
+    }
 
     const sentAt = Date.now();
     const localId = `veil_${sentAt}_${Math.random().toString(36).slice(2)}`;

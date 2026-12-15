@@ -9,7 +9,12 @@ import {
   submitMove as apiSubmitMove,
   forfeit as apiForfeit,
   onMultiplayerGameEvent,
+  leaveQueueOnExit,
+  forfeitOnExit,
 } from "../lib/multiplayerGamesApi";
+
+/** How often the phone renews its place in the queue while waiting (the server drops entries after 2 minutes). */
+const QUEUE_RENEW_MS = 45_000;
 import { resolveMyUserId } from "../lib/mock/skrimAlgorithm";
 
 export type MultiplayerRoomPhase =
@@ -142,19 +147,37 @@ export function useMultiplayerRoom(gameType: MultiplayerGameType): UseMultiplaye
     });
   }, [gameType, applyFullRoom]);
 
-  // If the player navigates away mid-active-match, forfeit rather than
-  // leave the opponent waiting on a turn that will never come. Best-effort
-  // — an outright browser close/refresh won't fire this (no sendBeacon),
-  // same honest limitation this app already accepts elsewhere for
-  // unmount-time cleanup.
+  // Leaving the screen (Back, browser back) or closing the page: leave the
+  // queue if still waiting, or give up an active match, so nobody is
+  // matched with (or left waiting on) a player who is gone. Sent with
+  // keepalive so it still goes out while the page closes.
   useEffect(() => {
-    return () => {
+    const leave = () => {
       const current = phaseRef.current;
-      if (current.kind === "in_room" && current.room.status === "active") {
-        apiForfeit(current.room.roomId).catch(() => {});
-      }
+      if (current.kind === "queueing") leaveQueueOnExit(gameType);
+      else if (current.kind === "in_room" && current.room.status === "active") forfeitOnExit(current.room.roomId);
     };
-  }, []);
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      leave();
+    };
+  }, [gameType]);
+
+  // While waiting for an opponent, renew the place in the queue (the
+  // server forgets a waiting player after 2 minutes without a renewal).
+  useEffect(() => {
+    if (phase.kind !== "queueing") return;
+    const timer = setInterval(() => {
+      joinQueue(gameType)
+        .then((outcome) => {
+          if (phaseRef.current.kind !== "queueing") return;
+          if (outcome.outcome === "matched" || outcome.outcome === "already_in_room") applyFullRoom(outcome.room);
+        })
+        .catch(() => {});
+    }, QUEUE_RENEW_MS);
+    return () => clearInterval(timer);
+  }, [phase.kind, gameType, applyFullRoom]);
 
   const startQueue = useCallback(async () => {
     setPhase({ kind: "queueing" });

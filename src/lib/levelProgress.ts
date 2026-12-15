@@ -7,6 +7,10 @@
 import { getSignalingHttpUrl } from './getSignalingUrl';
 import { useAuthStore } from '../store/authStore';
 
+function notifySaveFailed(kind: 'offline' | 'not_saved') {
+  try { window.dispatchEvent(new CustomEvent('skrimchat_game_save_failed', { detail: { kind } })); } catch { /* not in a browser */ }
+}
+
 export interface Progress { highestLevel: number; stars: string; totalStars: number; bestScore: number }
 
 /** `game` = the server's game id, `KEY` = this device's cache key. */
@@ -55,6 +59,7 @@ export function levelProgress(GAME: string, KEY: string) {
       if (local.highestLevel > server.highestLevel) void syncUp(merged, server.highestLevel);
       return merged;
     } catch {
+      notifySaveFailed('offline');
       return local;
     }
   }
@@ -78,6 +83,7 @@ export function levelProgress(GAME: string, KEY: string) {
     } catch (e: any) {
       // server is behind (e.g. levels finished offline): catch it up, then retry once
       if (e?.status === 409) { await loadProgress(); }
+      else notifySaveFailed('not_saved');
     }
     return updated;
   }

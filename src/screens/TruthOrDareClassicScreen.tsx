@@ -3,6 +3,7 @@
  * "Classic mode" (?classic=1). The main screen is the level game
  * (TruthOrDareScreen.tsx); friends rooms are TodFriends.tsx.
  */
+import { perUserKey } from '../lib/perUserKey';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -37,7 +38,7 @@ export default function TruthOrDareClassicScreen() {
   const currentUser = useCurrentUser();
   const [score, setScore] = useState(0);
   const [bestScore, setBestScore] = useState(() => {
-    return parseInt(localStorage.getItem('truthdare_best') || '0', 10);
+    return parseInt(localStorage.getItem(perUserKey('truthdare_best')) || '0', 10);
   });
 
   const [gameState, setGameState] = useState<GameState>('SETUP');
@@ -189,9 +190,9 @@ export default function TruthOrDareClassicScreen() {
     const newScore = score + 1;
     saveGameScore('truthdare', newScore, currentUser?.name || currentUser?.username || 'You', currentUser?.avatar);
     
-    const savedBest = parseInt(localStorage.getItem('truthdare_best') || '0', 10);
+    const savedBest = parseInt(localStorage.getItem(perUserKey('truthdare_best')) || '0', 10);
     if (newScore > savedBest) {
-      localStorage.setItem('truthdare_best', newScore.toString());
+      localStorage.setItem(perUserKey('truthdare_best'), newScore.toString());
       setBestScore(newScore);
     }
 
