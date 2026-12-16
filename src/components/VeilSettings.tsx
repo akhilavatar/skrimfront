@@ -248,7 +248,7 @@ function MainSettingsScreen({ settings, updateSetting, onClose, openScreen, open
   return (
     <div className="flex flex-col h-full bg-[#0A0A10]">
       <div className="flex items-center gap-3 px-4 pt-safe-top h-14 border-b border-[rgba(255,255,255,0.06)] shrink-0">
-        <button onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white transition-colors">
+        <button aria-label="Back" onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white transition-colors">
           <ArrowLeft size={20} />
         </button>
         <h1 className="text-white text-[15px] font-medium tracking-wide">VEIL SETTINGS</h1>
@@ -418,7 +418,7 @@ function ChangePinScreen({ settings, updateSetting, onClose }: any) {
   return (
     <div className="flex flex-col h-full bg-[#0A0A10]">
       <div className="flex items-center gap-3 px-4 pt-safe-top h-14 shrink-0">
-        <button onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white transition-colors">
+        <button aria-label="Back" onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white transition-colors">
           <ArrowLeft size={20} />
         </button>
         <h1 className="text-white text-[15px] font-medium tracking-wide border-b border-transparent">CHANGE PIN</h1>
@@ -515,7 +515,7 @@ function DecoyPinScreen({ settings, updateSetting, onClose }: any) {
   return (
     <div className="flex flex-col h-full bg-[#0A0A10]">
       <div className="flex items-center gap-3 px-4 pt-safe-top h-14 border-b border-[rgba(255,255,255,0.06)] shrink-0">
-        <button onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white transition-colors">
+        <button aria-label="Back" onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white transition-colors">
           <ArrowLeft size={20} />
         </button>
         <h1 className="text-white text-[15px] font-medium tracking-wide">DECOY PIN</h1>
@@ -602,12 +602,12 @@ function SignalHistoryScreen({ onClose }: any) {
     <div className="flex flex-col h-full bg-[#0A0A10]">
       <div className="flex items-center justify-between px-4 pt-safe-top h-14 border-b border-[rgba(255,255,255,0.06)] shrink-0">
         <div className="flex items-center gap-3">
-          <button onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white transition-colors">
+          <button aria-label="Back" onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white transition-colors">
             <ArrowLeft size={20} />
           </button>
           <h1 className="text-white text-[15px] font-medium tracking-wide uppercase">Signal History</h1>
         </div>
-        <button onClick={() => {
+        <button aria-label="Delete" onClick={() => {
           setHistory([]);
           localStorage.removeItem('veil_signals_history');
         }} className="p-2 -mr-2 text-skrim-muted hover:text-[#FF3B3B] transition-colors">
@@ -736,7 +736,7 @@ function ClearDataScreen({ onClose }: any) {
   return (
     <div className="flex flex-col h-full bg-[#0A0A10]">
       <div className="flex items-center gap-3 px-4 pt-safe-top h-14 border-b border-[rgba(255,255,255,0.06)] shrink-0">
-        <button onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white transition-colors">
+        <button aria-label="Back" onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white transition-colors">
           <ArrowLeft size={20} />
         </button>
         <h1 className="text-[#FF3B3B] text-[15px] font-medium tracking-wide uppercase">Clear Veil Data</h1>
@@ -890,7 +890,7 @@ function BiometricSettingsScreen({ onClose, onCredentialsChanged }: { onClose: (
   return (
     <div className="flex flex-col h-full bg-[#0A0A10]">
       <div className="flex items-center gap-3 px-4 pt-safe-top h-14 border-b border-[rgba(255,255,255,0.06)] shrink-0">
-        <button onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white transition-colors">
+        <button aria-label="Back" onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white transition-colors">
           <ArrowLeft size={20} />
         </button>
         <h1 className="text-white text-[15px] font-medium tracking-wide">BIOMETRIC UNLOCK</h1>
@@ -1079,7 +1079,7 @@ function SelectionSheet({ title, options, currentValue, onSelect, onClose }: any
       >
         <div className="flex items-center justify-between px-5 mb-4 border-b border-[rgba(255,255,255,0.05)] pb-4">
           <span className="text-skrim-muted font-mono text-[11px] tracking-widest uppercase">{title}</span>
-          <button onClick={onClose} className="p-1 -mr-2 text-skrim-muted hover:text-white bg-[rgba(255,255,255,0.05)] rounded-full shrink-0">
+          <button aria-label="Close" onClick={onClose} className="p-1 -mr-2 text-skrim-muted hover:text-white bg-[rgba(255,255,255,0.05)] rounded-full shrink-0">
             <X size={16} />
           </button>
         </div>
@@ -1160,7 +1160,7 @@ function StealthModeScreen({ onClose }: { onClose: () => void }) {
   return (
     <div className="flex flex-col h-full bg-[#0A0A10] z-[60]">
       <div className="flex items-center gap-3 px-4 pt-safe-top h-14 border-b border-[rgba(255,255,255,0.06)] shrink-0">
-        <button onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white transition-colors">
+        <button aria-label="Back" onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white transition-colors">
           <ArrowLeft size={20} />
         </button>
         <h1 className="text-white text-[15px] font-medium tracking-wide">STEALTH MODE</h1>

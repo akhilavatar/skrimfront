@@ -162,9 +162,9 @@ export default function ImageEditor({ imageSrc, mode, onSave, onClose }: Props) 
       className="fixed inset-0 z-[9999] bg-black flex flex-col">
       {/* Header */}
       <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
-        <button aria-label="Close" onClick={onClose} className="hit-44 w-10 h-10 rounded-full bg-white/10 flex items-center justify-center"><X className="w-5 h-5 text-white"/></button>
+        <button aria-label="Close" onClick={onClose} className="hit-44 w-11 h-11 rounded-full bg-white/10 flex items-center justify-center"><X className="w-5 h-5 text-white"/></button>
         <h2 className="text-white font-black">{mode === 'avatar' ? 'Edit Profile Photo' : 'Edit Cover Photo'}</h2>
-        <button onClick={reset} className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center"><RotateCcw className="w-4 h-4 text-white"/></button>
+        <button aria-label="Rotate" onClick={reset} className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center"><RotateCcw className="w-4 h-4 text-white"/></button>
       </div>
 
       {/* Canvas preview */}

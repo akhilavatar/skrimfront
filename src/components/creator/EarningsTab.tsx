@@ -263,7 +263,7 @@ function PayoutSheet({ initialUpi, onClose, onSaved }: { initialUpi: string; onC
       >
         <div className="flex items-center justify-between mb-5">
           <h3 className="text-lg font-bold text-white">Payout Method</h3>
-          <button onClick={onClose} aria-label="Close" className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-white/40">
+          <button onClick={onClose} aria-label="Close" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center text-white/40">
             <X className="w-4 h-4" />
           </button>
         </div>

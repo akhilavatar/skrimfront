@@ -305,11 +305,11 @@ export function CommunityCreateFlow({ onClose }: CreateFlowProps) {
           <div className="flex flex-col border-b border-white/5 shrink-0 px-4 pt-4 pb-2">
              <div className="flex items-center justify-between mb-3">
                {step > 1 ? (
-                 <button onClick={prevStep} className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors">
+                 <button aria-label="Back" onClick={prevStep} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors">
                    <ArrowLeft className="w-4 h-4 text-white" />
                  </button>
                ) : (
-                 <button onClick={handleClose} className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition-colors">
+                 <button aria-label="Close" onClick={handleClose} className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/10 transition-colors">
                    <X className="w-5 h-5 text-white/50 hover:text-white" />
                  </button>
                )}
@@ -523,7 +523,7 @@ function Step2Atmosphere({ data, onChange, onNext, activeColors }: any) {
               <div className="absolute inset-0 bg-black/40 group-hover:bg-black/55 transition-colors flex items-center justify-center gap-2">
                 <span className="text-white text-[12px] font-bold flex items-center gap-1.5"><Camera className="w-3.5 h-3.5" /> Change cover</span>
               </div>
-              <button
+              <button aria-label="Close"
                 onClick={(e) => { e.stopPropagation(); onChange({ cover: "", coverFile: null }); }}
                 className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 flex items-center justify-center text-white/80 hover:text-white hover:bg-black/80 transition-colors z-10"
               >
@@ -741,7 +741,7 @@ function Step4Rules({ data, onChange, onNext, activeColors }: any) {
                    >
                      <span className="text-skrim-muted font-bold text-[12px] w-4 text-center">{i+1}.</span>
                      <span className="flex-1 text-[14px] text-white/90">{rule}</span>
-                     <button type="button" onClick={() => removeRule(i)} className="text-skrim-muted hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all p-1">
+                     <button aria-label="Close" type="button" onClick={() => removeRule(i)} className="text-skrim-muted hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all p-1">
                        <X className="w-4 h-4" />
                      </button>
                    </motion.div>
@@ -769,7 +769,7 @@ function Step4Rules({ data, onChange, onNext, activeColors }: any) {
                        }
                      }}
                    />
-                   <button type="button" onClick={() => { if(customRule.trim()) addRule(customRule.trim()); setCustomRule(""); setShowInput(false); }} className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center hover:bg-white/20"><Check className="w-4 h-4 text-white" /></button>
+                   <button aria-label="Done" type="button" onClick={() => { if(customRule.trim()) addRule(customRule.trim()); setCustomRule(""); setShowInput(false); }} className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center hover:bg-white/20"><Check className="w-4 h-4 text-white" /></button>
                  </div>
                ) : (
                  <button type="button" onClick={() => setShowInput(true)} className="flex items-center gap-2 text-[13px] font-bold text-skrim-muted hover:text-white p-2">

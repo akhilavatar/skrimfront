@@ -89,7 +89,7 @@ export function CampaignDashboard({ onBack, onCreateAd, onEditResubmit, onFinish
     <div className="w-full h-full flex flex-col bg-black text-white">
       <header className="px-4 pt-6 pb-4 sticky top-0 bg-skrim-surface-6/95 backdrop-blur-md z-40 border-b border-white/5">
         <div className="flex items-center justify-between mb-4">
-          <button onClick={onBack} className="w-9 h-9 flex items-center justify-center rounded-full bg-white/5 text-white/60">
+          <button aria-label="Back" onClick={onBack} className="w-11 h-11 flex items-center justify-center rounded-full bg-white/5 text-white/60">
             <ChevronLeft className="w-5 h-5" />
           </button>
           <h1 className="text-sm font-bold tracking-widest uppercase">Campaign Dashboard</h1>

@@ -305,7 +305,7 @@ export function QrLoginShowSheet({ isOpen, onClose }: Props) {
               <h2 className="text-xl font-bold text-white flex items-center gap-2">
                 <QrCode className="w-5 h-5 text-neon-purple" /> Log In a New Device
               </h2>
-              <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-full transition-colors text-white/70">
+              <button aria-label="Close" onClick={onClose} className="p-2 hover:bg-white/10 rounded-full transition-colors text-white/70">
                 <X className="w-5 h-5" />
               </button>
             </div>

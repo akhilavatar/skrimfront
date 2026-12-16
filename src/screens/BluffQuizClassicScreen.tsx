@@ -97,7 +97,7 @@ export default function BluffQuizClassicScreen() {
 
   if(phase==='menu') return (
     <div className="min-h-screen bg-[#080810] flex flex-col items-center justify-center p-6">
-      <button onClick={()=>{ if (new URLSearchParams(window.location.search).get('classic') === '1') navigate('/games/bluffquiz', { replace: true }); else navigate(-1); }} className="absolute top-4 left-4 w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white"/></button>
+      <button aria-label="Back" onClick={()=>{ if (new URLSearchParams(window.location.search).get('classic') === '1') navigate('/games/bluffquiz', { replace: true }); else navigate(-1); }} className="absolute top-4 left-4 w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white"/></button>
       <div className="text-6xl mb-4">🃏</div>
       <h1 className="text-3xl font-black text-white mb-1">Bluff Quiz</h1>
       <p className="text-white/50 text-sm mb-2">One correct, three bluffs. Choose wisely!</p>
@@ -136,7 +136,7 @@ export default function BluffQuizClassicScreen() {
   return (
     <div className="min-h-screen bg-[#080810] flex flex-col">
       <div className="flex items-center justify-between px-4 pt-4 pb-2">
-        <button onClick={()=>setPhase('menu')} className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white"/></button>
+        <button aria-label="Back" onClick={()=>setPhase('menu')} className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white"/></button>
         <div className="text-center"><p className="text-white font-black">Bluff Quiz</p><p className="text-white/40 text-xs">Q {qIndex+1}/10 · {currentPlayer}'s turn</p></div>
         <div className={`w-10 h-10 rounded-full flex items-center justify-center font-black text-sm ${timer<=5?'bg-red-500 text-white':'bg-white/5 text-white'}`}>{timer}</div>
       </div>

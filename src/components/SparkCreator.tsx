@@ -970,7 +970,7 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
                    <div className="flex items-center gap-2 px-3 py-2 bg-neon-purple/10 border border-neon-purple/30 rounded-xl">
                      <Music className="w-3 h-3 text-neon-purple shrink-0" />
                      <span className="text-white text-[11px] font-bold flex-1 truncate">{selectedMusic.title}</span>
-                     <button onClick={() => setSelectedMusic(null)} className="p-0.5 hover:bg-white/10 rounded-full">
+                     <button aria-label="Close" onClick={() => setSelectedMusic(null)} className="p-0.5 hover:bg-white/10 rounded-full">
                        <X className="w-3 h-3 text-white/50" />
                      </button>
                    </div>
@@ -1044,7 +1044,7 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
       <div className="flex-1 flex flex-col bg-skrim-bg w-full relative overflow-hidden">
         {/* Media Preview Header */}
         <div className="flex justify-between items-center p-4 absolute top-0 w-full z-50 bg-gradient-to-b from-black/80 to-transparent">
-          <button onClick={() => setMode('select')} className="w-10 h-10 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center text-white border border-white/10 hover:bg-white/10">
+          <button aria-label="Close" onClick={() => setMode('select')} className="w-10 h-10 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center text-white border border-white/10 hover:bg-white/10">
             <X className="w-5 h-5"/>
           </button>
           <span className="font-bold text-white tracking-widest text-sm shadow-sm drop-shadow-md">NEW SPARK</span>
@@ -1495,7 +1495,7 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
               <div className="flex items-center gap-3 px-4 py-3 bg-neon-purple/10 border border-neon-purple/30 rounded-2xl">
                 <Music className="w-4 h-4 text-neon-purple shrink-0" />
                 <span className="text-white text-xs font-bold flex-1 truncate">{selectedMusic.title}</span>
-                <button onClick={() => setSelectedMusic(null)} className="p-1 hover:bg-white/10 rounded-full transition-colors">
+                <button aria-label="Close" onClick={() => setSelectedMusic(null)} className="p-1 hover:bg-white/10 rounded-full transition-colors">
                   <X className="w-3 h-3 text-white/50" />
                 </button>
               </div>
@@ -1515,7 +1515,7 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
           <div className="absolute inset-0 bg-skrim-bg/95 backdrop-blur-xl z-[100] flex flex-col p-5 pb-safe-bottom">
             <div className="flex justify-between items-center mb-6 pt-10 sm:pt-4 border-b border-[#333] pb-4">
               <span className="font-bold text-lg text-white tracking-wide">Tag People in Media</span>
-              <button onClick={() => setShowUserSearch(false)} className="p-2 bg-[#222] hover:bg-[#333] rounded-full transition-colors border border-[#333]">
+              <button aria-label="Close" onClick={() => setShowUserSearch(false)} className="p-2 bg-[#222] hover:bg-[#333] rounded-full transition-colors border border-[#333]">
                 <X className="w-5 h-5 text-white"/>
               </button>
             </div>
@@ -1550,7 +1550,7 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
            className="w-full h-full sm:w-[420px] sm:h-[90vh] sm:max-h-[900px] sm:rounded-[40px] bg-black text-white flex flex-col overflow-hidden sm:border sm:border-white/10 shadow-[0_0_50px_rgba(0,0,0,0.5)] relative z-10"
         >
           <div className="flex items-center justify-between p-4 bg-black/40 backdrop-blur-xl absolute top-0 left-0 right-0 z-50 border-b border-white/5">
-            <button onClick={() => mode === 'select' ? onClose() : setMode('select')} className="p-2 hover:bg-white/10 transition-colors rounded-full text-white backdrop-blur-md cursor-pointer">
+            <button aria-label="Close" onClick={() => mode === 'select' ? onClose() : setMode('select')} className="p-2 hover:bg-white/10 transition-colors rounded-full text-white backdrop-blur-md cursor-pointer">
               <X className="w-6 h-6" />
             </button>
             <h2 className="font-bold text-[15px] tracking-wide">CREATE SPARK</h2>

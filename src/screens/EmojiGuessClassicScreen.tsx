@@ -348,7 +348,7 @@ export default function EmojiGuessClassicScreen() {
 
       {/* Header */}
       <div className="flex items-center justify-between p-4 bg-black/20 backdrop-blur-md relative z-20 shrink-0">
-        <button onClick={() => {
+        <button aria-label="Back" onClick={() => {
           if (gameState === 'SUBCATEGORIES') setGameState('MENU');
           else if (gameState === 'PLAYING') setGameState('MENU');
           else if (new URLSearchParams(window.location.search).get('classic') === '1') navigate('/games/emoji', { replace: true });
@@ -359,7 +359,7 @@ export default function EmojiGuessClassicScreen() {
         <span className="font-black text-xl tracking-wide flex items-center gap-2">
           🤔 EMOJI GUESS
         </span>
-        <button className="p-2 -mr-2 text-white/70 hover:text-white transition">
+        <button aria-label="Share" className="p-2 -mr-2 text-white/70 hover:text-white transition">
           <Share2 className="w-5 h-5" />
         </button>
       </div>

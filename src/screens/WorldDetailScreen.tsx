@@ -2513,7 +2513,7 @@ function ReportWorldSheet({ worldId, worldName, onClose }: { worldId: string; wo
           <>
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-white font-bold">Report {worldName}</h3>
-              <button onClick={onClose} aria-label="Close" className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center"><X className="w-4 h-4 text-white" /></button>
+              <button onClick={onClose} aria-label="Close" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><X className="w-4 h-4 text-white" /></button>
             </div>
             <div className="flex flex-col gap-2 mb-4">
               {WORLD_REPORT_REASONS.map((r) => (

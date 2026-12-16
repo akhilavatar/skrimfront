@@ -594,7 +594,7 @@ let cloakPressTimer: NodeJS.Timeout | null = null;
                 ))}
               </div>
               <div className="flex">
-              <button onClick={copyMessage} className="px-5 py-3 text-white flex items-center justify-center hover:bg-[rgba(255,255,255,0.05)] border-r border-[rgba(255,255,255,0.05)]">
+              <button aria-label="Copy" onClick={copyMessage} className="px-5 py-3 text-white flex items-center justify-center hover:bg-[rgba(255,255,255,0.05)] border-r border-[rgba(255,255,255,0.05)]">
                 <Copy size={16} />
               </button>
               <button 
@@ -606,7 +606,7 @@ let cloakPressTimer: NodeJS.Timeout | null = null;
               >
                 <Flame size={16} />
               </button>
-              <button onClick={deleteMessage} className="px-5 py-3 text-[#FF3B3B] flex items-center justify-center hover:bg-[rgba(255,59,59,0.1)]">
+              <button aria-label="Delete" onClick={deleteMessage} className="px-5 py-3 text-[#FF3B3B] flex items-center justify-center hover:bg-[rgba(255,59,59,0.1)]">
                 <Trash2 size={16} />
               </button>
               </div>

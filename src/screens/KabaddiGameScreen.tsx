@@ -701,7 +701,7 @@ export default function KabaddiGameScreen() {
   return (
     <div className="flex flex-col h-full bg-[#111827] text-white font-sans overflow-hidden select-none">
       <div className="flex items-center justify-between p-4 bg-black/30 relative z-20 shrink-0">
-        <button onClick={() => {
+        <button aria-label="Back" onClick={() => {
           if (appPhase === 'PLAYING') {
             engineRef.current.appPhase = 'MENU';
             setAppPhase('MENU');
@@ -712,7 +712,7 @@ export default function KabaddiGameScreen() {
         <div className="font-black text-xl tracking-widest text-[#4ade80] drop-shadow-[0_0_8px_rgba(74,222,128,0.5)]">
           KABADDI
         </div>
-        <button className="p-2 -mr-2 text-white/70 hover:text-white transition">
+        <button aria-label="Share" className="p-2 -mr-2 text-white/70 hover:text-white transition">
           <Share2 className="w-5 h-5" />
         </button>
       </div>

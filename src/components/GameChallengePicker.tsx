@@ -78,7 +78,7 @@ export function GameChallengePicker({ onClose, onSendChallenge, opponentName }: 
                   <Gamepad2 className="text-neon-purple" size={24} />
                   Challenge {opponentName}
                 </h2>
-                <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-white/50 hover:bg-white/10 hover:text-white transition-colors">
+                <button aria-label="Close" onClick={onClose} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center text-white/50 hover:bg-white/10 hover:text-white transition-colors">
                   <X size={18} />
                 </button>
               </div>

@@ -228,7 +228,7 @@ function EditModal({ event, onSave, onClose }: EditModalProps) {
       >
         <div className="flex items-center justify-between mb-5">
           <h2 className="text-white font-bold text-lg">{event ? 'Edit Reminder' : 'Add Reminder'}</h2>
-          <button onClick={onClose} aria-label="Close" className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/60 hover:text-white">
+          <button onClick={onClose} aria-label="Close" className="w-11 h-11 rounded-full bg-white/10 flex items-center justify-center text-white/60 hover:text-white">
             <X size={16} />
           </button>
         </div>

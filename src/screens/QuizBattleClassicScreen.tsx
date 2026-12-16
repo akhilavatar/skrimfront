@@ -296,7 +296,7 @@ export default function QuizBattleClassicScreen() {
 
       {/* Header */}
       <div className="flex items-center justify-between p-4 bg-black/20 backdrop-blur-md relative z-20 shrink-0">
-        <button onClick={() => {
+        <button aria-label="Back" onClick={() => {
           if (gameState === 'PLAYING') setGameState('MENU');
           else if (new URLSearchParams(window.location.search).get('friends') === 'classic') navigate('/games/quiz?friends=1');
           else navigate(-1);
@@ -306,7 +306,7 @@ export default function QuizBattleClassicScreen() {
         <span className="font-black text-xl tracking-wide flex items-center gap-2">
           ⚔️ QUIZ BATTLE
         </span>
-        <button className="p-2 -mr-2 text-white/70 hover:text-white transition">
+        <button aria-label="Share" className="p-2 -mr-2 text-white/70 hover:text-white transition">
           <Share2 className="w-5 h-5" />
         </button>
       </div>

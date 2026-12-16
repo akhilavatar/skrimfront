@@ -586,7 +586,7 @@ export function SkrimGamesSection() {
                   Score points in any game to earn <span className="font-bold text-yellow-300">Skrim Coins</span> — redeem them as ad budget to promote your posts in <span className="font-bold">Promote</span>. 100,000 coins = ₹1.
                 </p>
               </div>
-              <button onClick={dismissCoinsInfo} className="shrink-0 text-yellow-200/50 hover:text-yellow-200">
+              <button aria-label="Close" onClick={dismissCoinsInfo} className="shrink-0 text-yellow-200/50 hover:text-yellow-200">
                 <X className="w-4 h-4" />
               </button>
             </motion.div>

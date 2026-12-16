@@ -201,7 +201,7 @@ export function ChatCustomizationSheet({
     return (
       <div className="fixed inset-0 z-[100] bg-[#0A0A0F] flex flex-col pt-safe">
         <div className="flex items-center gap-3 p-4 border-b border-white/5">
-          <button
+          <button aria-label="Back"
             onClick={() => setShowWallpaperPicker(false)}
             className="text-white hover:text-white/70"
           >
@@ -283,7 +283,7 @@ export function ChatCustomizationSheet({
     <div className="fixed inset-0 z-[100] bg-[#0A0A0F] flex flex-col pt-safe">
       <div className="flex items-center justify-between p-4 border-b border-white/5 bg-[#0A0A0F]/80 backdrop-blur-md z-10">
         <div className="flex items-center gap-3">
-          <button onClick={onClose} className="text-white hover:text-white/70">
+          <button aria-label="Back" onClick={onClose} className="text-white hover:text-white/70">
             <ArrowLeft size={24} />
           </button>
           <h2 className="text-lg font-bold text-white">Customize Chat</h2>
@@ -317,7 +317,7 @@ export function ChatCustomizationSheet({
                   className="flex-1 bg-transparent text-white font-medium outline-none"
                   placeholder={originalName}
                 />
-                <button
+                <button aria-label="Done"
                   onClick={() => {
                     setSettings({
                       ...settings,
@@ -367,7 +367,7 @@ export function ChatCustomizationSheet({
                   Only you see this name
                 </div>
               </div>
-              <button
+              <button aria-label="Edit"
                 onClick={() => setEditingNickname(true)}
                 className="p-2 text-white/60 hover:text-white bg-white/5 rounded-full"
               >

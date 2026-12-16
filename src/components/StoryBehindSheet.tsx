@@ -35,7 +35,7 @@ export function StoryBehindSheet({
             <h3 className="font-bold text-white text-lg flex items-center gap-2">
               <span>📖</span> The Story Behind This
             </h3>
-            <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-full transition-colors group">
+            <button aria-label="Close" onClick={onClose} className="p-2 hover:bg-white/10 rounded-full transition-colors group">
               <X className="w-5 h-5 text-gray-400 group-hover:text-white" />
             </button>
           </div>

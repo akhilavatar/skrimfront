@@ -2322,7 +2322,7 @@ function StoryViewerOverlay({ story, onClose, onDelete, onReply, onReact }: Stor
             />
           ) : (
             <>
-              <button
+              <button aria-label="React"
                 onClick={(e) => {
                   e.stopPropagation();
                   triggerSynth();

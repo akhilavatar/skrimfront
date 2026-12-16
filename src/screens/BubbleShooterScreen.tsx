@@ -128,7 +128,7 @@ export default function BubbleShooterScreen() {
       ) : (
         <>
           <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
-            <button onClick={nav.exit} aria-label="Back" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
+            <button onClick={nav.exit} aria-label="Back" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
             <p className="text-white font-black text-lg">Bubble Shooter 🫧</p>
             <div className="w-10" />
           </div>

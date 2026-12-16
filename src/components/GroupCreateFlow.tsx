@@ -230,7 +230,7 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
         {step === 1 && (
           <div className="flex flex-col h-full">
             <div className="p-4 border-b border-white/5 flex items-center justify-between">
-              <button onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white">
+              <button aria-label="Close" onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white">
                 <X size={24} />
               </button>
               <div className="text-center">
@@ -280,7 +280,7 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
                           >
                              <UserAvatar src={contact.avatar} name={contact.name} size={24} />
                              <span className="text-sm font-medium text-white">{contact.name.split(' ')[0]}</span>
-                             <button onClick={() => toggleMember(id)} className="w-4 h-4 bg-white/10 rounded-full flex items-center justify-center text-white/70 hover:bg-white/20 hover:text-white ml-1">
+                             <button aria-label="Close" onClick={() => toggleMember(id)} className="w-4 h-4 bg-white/10 rounded-full flex items-center justify-center text-white/70 hover:bg-white/20 hover:text-white ml-1">
                                 <X size={10} />
                              </button>
                           </motion.div>
@@ -520,7 +520,7 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
                                <span className="text-neon-purple font-bold">{idx + 1}.</span>
                                {rule}
                              </span>
-                             <button
+                             <button aria-label="Remove Rule"
                                type="button"
                                onClick={() => setAdminRules(adminRules.filter((_, i) => i !== idx))}
                                className="p-1 text-white/30 hover:text-red-400 hover:bg-white/5 rounded transition-colors shrink-0"
@@ -620,7 +620,7 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
                      >
                         <div className="flex justify-between items-center mb-4">
                            <h3 className="font-bold text-white text-lg">Set Group Photo</h3>
-                           <button onClick={() => setShowAvatarPicker(false)} className="text-white/50 hover:text-white p-1">
+                           <button aria-label="Close" onClick={() => setShowAvatarPicker(false)} className="text-white/50 hover:text-white p-1">
                               <X size={20} />
                            </button>
                         </div>

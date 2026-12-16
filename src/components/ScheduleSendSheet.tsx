@@ -71,7 +71,7 @@ export function ScheduleSendSheet({ initialText, initialScheduledFor, onConfirm,
           <h2 className="text-white font-bold text-lg flex items-center gap-2">
             <Clock className="w-4 h-4 text-neon-purple" /> {isEditing ? 'Edit Scheduled Message' : 'Schedule Message'}
           </h2>
-          <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center">
+          <button aria-label="Close" onClick={onClose} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center">
             <X className="w-4 h-4 text-white/70" />
           </button>
         </div>
@@ -108,7 +108,7 @@ export function ScheduleSendSheet({ initialText, initialScheduledFor, onConfirm,
 
         <div className="flex gap-2 mt-2">
           {isEditing && onDelete && (
-            <button
+            <button aria-label="Delete"
               onClick={onDelete}
               className="w-11 h-11 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 flex items-center justify-center shrink-0"
             >

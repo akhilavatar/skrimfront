@@ -205,7 +205,7 @@ export function WorldSearch({ isOpen, onClose }: { isOpen: boolean; onClose: () 
                   className="bg-transparent flex-1 text-white text-[15px] outline-none px-3 placeholder:text-skrim-muted"
                 />
                 {query && (
-                  <button onClick={() => setQuery("")} className="text-skrim-muted hover:text-white p-1">
+                  <button aria-label="Close" onClick={() => setQuery("")} className="text-skrim-muted hover:text-white p-1">
                     <X size={16} />
                   </button>
                 )}
@@ -281,7 +281,7 @@ export function WorldSearch({ isOpen, onClose }: { isOpen: boolean; onClose: () 
                             <Clock size={16} className="text-skrim-muted" />
                             <span className="text-[15px]">{r}</span>
                           </div>
-                          <button
+                          <button aria-label="Close"
                             onClick={e => { e.stopPropagation(); removeSearch(r); }}
                             className="text-skrim-muted hover:text-white p-1"
                           >
@@ -440,7 +440,7 @@ export function WorldSearch({ isOpen, onClose }: { isOpen: boolean; onClose: () 
             >
               <div className="flex items-center justify-between p-4 border-b border-white/5">
                 <h3 className="text-white font-bold tracking-wider">FILTERS</h3>
-                <button onClick={() => setShowMoreFilters(false)} className="text-skrim-muted hover:text-white p-2 bg-white/5 rounded-full">
+                <button aria-label="Close" onClick={() => setShowMoreFilters(false)} className="text-skrim-muted hover:text-white p-2 bg-white/5 rounded-full">
                   <X size={18} />
                 </button>
               </div>

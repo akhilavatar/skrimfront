@@ -587,9 +587,10 @@ export default function OtherUserProfileScreen() {
             </div>
 
             {user.statusMessage && (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 mb-3 rounded-full bg-white/5 border border-white/10 text-xs text-gray-300 max-w-[90%]">
-                <span className="w-1.5 h-1.5 rounded-full bg-neon-blue shrink-0" />
-                <span className="truncate">{user.statusMessage}</span>
+              <div className="inline-flex items-start gap-1.5 px-3 py-1.5 mb-3 rounded-2xl bg-white/5 border border-white/10 text-sm text-gray-200 max-w-[90%]">
+                <span className="w-1.5 h-1.5 mt-2 rounded-full bg-neon-blue shrink-0" />
+                {/* Round 14 (IDN-B31): wraps like on your own profile instead of cutting the text. */}
+                <span className="line-clamp-2 break-words leading-relaxed">{user.statusMessage}</span>
               </div>
             )}
             {user.bio && <p className="text-sm text-gray-300 leading-relaxed max-w-[90%] mb-3">{user.bio}</p>}

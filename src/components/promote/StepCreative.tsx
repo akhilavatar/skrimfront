@@ -163,7 +163,7 @@ export function StepCreative({
               {uploadedMedia.map((src, idx) => (
                 <div key={idx} className="relative aspect-square rounded-xl overflow-hidden border-2 border-neon-purple">
                   <img src={src} alt="" className="w-full h-full object-cover" />
-                  <button
+                  <button aria-label="Remove"
                     onClick={() => removeUploadedImage(idx)}
                     className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 flex items-center justify-center"
                   >
@@ -181,7 +181,7 @@ export function StepCreative({
               ) : (
                 <img src={uploadedMedia[0]} alt="" className="w-full h-full object-cover" />
               )}
-              <button
+              <button aria-label="Remove"
                 onClick={() => removeUploadedImage(0)}
                 className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/70 flex items-center justify-center"
               >

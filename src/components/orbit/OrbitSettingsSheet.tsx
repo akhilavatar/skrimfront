@@ -147,7 +147,7 @@ export function OrbitSettingsSheet({ open, settings, hasDateOfBirth, blockedUser
                 <div className="w-3.5 h-3.5 rounded-full border border-t-transparent border-neon-blue animate-spin" />
               )}
             </div>
-            <button onClick={onClose} className="p-1 text-white/50">
+            <button aria-label="Close" onClick={onClose} className="p-1 text-white/50">
               <X className="w-5 h-5" />
             </button>
           </div>

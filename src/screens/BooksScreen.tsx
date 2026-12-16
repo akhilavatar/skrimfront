@@ -411,7 +411,7 @@ export default function BooksScreen() {
       {/* ────────────────── HEADER ────────────────── */}
       <div className="sticky top-0 z-40 bg-black/85 backdrop-blur-xl border-b border-white/10 py-5 px-6 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <button
+          <button aria-label="Back"
             onClick={() => navigate(-1)}
             className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-white/10 active:scale-95 transition-all border border-white/5"
           >
@@ -611,7 +611,7 @@ export default function BooksScreen() {
                         <span className="font-mono">{dateString}</span>
                         <div className="flex items-center gap-1.5">
                           {isOwnBook && (
-                            <button
+                            <button aria-label="Delete Publication"
                               onClick={(e) => handleDelete(e, book)}
                               className="w-8 h-8 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center hover:bg-red-500 hover:text-white transition-all duration-200"
                               title="Delete Publication"
@@ -648,9 +648,9 @@ export default function BooksScreen() {
             {/* Top Toolbar */}
             <div className="bg-[#0A0A0F] border-b border-white/10 py-4 px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="flex items-center gap-3">
-                <button
+                <button aria-label="Back"
                   onClick={closeReader}
-                  className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-white/10 transition-all border border-white/5"
+                  className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/10 transition-all border border-white/5"
                 >
                   <ArrowLeft className="w-5 h-5 text-white" />
                 </button>
@@ -721,9 +721,9 @@ export default function BooksScreen() {
                   <span>Bookmarks ({activeBookmarks.length})</span>
                 </button>
 
-                <button
+                <button aria-label="Close"
                   onClick={closeReader}
-                  className="w-10 h-10 rounded-full bg-red-500/15 border border-red-500/30 text-red-500 flex items-center justify-center hover:bg-red-500 hover:text-white transition-all active:scale-95"
+                  className="w-11 h-11 rounded-full bg-red-500/15 border border-red-500/30 text-red-500 flex items-center justify-center hover:bg-red-500 hover:text-white transition-all active:scale-95"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -848,7 +848,7 @@ export default function BooksScreen() {
                           Saved Positions
                         </h3>
                       </div>
-                      <button
+                      <button aria-label="Close"
                         onClick={() => setShowBookmarksSidebar(false)}
                         className="w-7 h-7 rounded-full bg-white/5 border border-white/5 flex items-center justify-center text-gray-400 hover:text-white transition-colors"
                       >
@@ -928,7 +928,7 @@ export default function BooksScreen() {
                                   <span className="text-[10px] font-mono font-bold text-neon-blue bg-neon-blue/10 px-2 py-0.5 rounded">
                                     Page {bm.pageIndex + 1}
                                   </span>
-                                  <button
+                                  <button aria-label="Delete bookmark"
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       deleteBookmark(bm.id).then(() => { setReaderNotice(null); loadActiveBookmarks(); }).catch((err: any) => setReaderNotice(err?.message || "Couldn't remove the bookmark. Try again."));
@@ -996,7 +996,7 @@ export default function BooksScreen() {
                     This action is irreversible
                   </p>
                 </div>
-                <button
+                <button aria-label="Close"
                   onClick={() => setDeleteTarget(null)}
                   className="ml-auto w-8 h-8 rounded-full bg-white/5 border border-white/5 flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
                 >

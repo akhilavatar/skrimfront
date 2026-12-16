@@ -3700,7 +3700,7 @@ export default function ChatThreadScreen() {
         <div className="absolute top-[60px] inset-x-0 z-40 px-4 pt-2">
            <div className="bg-gradient-to-r from-orange-500 to-red-500 rounded-xl p-3 flex justify-between items-center shadow-lg">
               <span className="text-white font-medium text-sm">⚠️ Your {bond.count}-day flow ends at midnight! Message now 🔥</span>
-              <button className="text-white/70 hover:text-white"><Zap size={16}/></button>
+              <button aria-label="React" className="text-white/70 hover:text-white"><Zap size={16}/></button>
            </div>
         </div>
       )}

@@ -417,7 +417,7 @@ export function MusicPicker({ isOpen, onClose, onSelect, currentMusic, context =
         >
           {/* Header */}
           <div className="flex items-center justify-between p-5 border-b border-white/10 shrink-0">
-            <button onClick={() => { stopAll(); onClose(); }} className="p-2 hover:bg-white/10 rounded-full transition-colors">
+            <button aria-label="Close" onClick={() => { stopAll(); onClose(); }} className="p-2 hover:bg-white/10 rounded-full transition-colors">
               <X className="w-5 h-5 text-white" />
             </button>
             <h2 className="font-bold text-white text-base tracking-wide">🎵 Add Music</h2>
@@ -588,7 +588,7 @@ export function MusicPicker({ isOpen, onClose, onSelect, currentMusic, context =
                         <p className="text-white font-bold text-sm truncate">{uploadedFile.name}</p>
                         <p className="text-white/50 text-xs">Your audio</p>
                       </div>
-                      <button
+                      <button aria-label="Close"
                         onClick={() => { setUploadedFile(null); stopAll(); }}
                         className="p-1.5 hover:bg-white/10 rounded-full transition-colors"
                       >

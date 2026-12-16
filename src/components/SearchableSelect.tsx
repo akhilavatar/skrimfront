@@ -103,7 +103,7 @@ export default function SearchableSelect({
               className="flex-1 bg-transparent text-white text-sm focus:outline-none placeholder:text-gray-500"
             />
             {query && (
-              <button type="button" onClick={() => setQuery('')} className="text-gray-500 hover:text-white">
+              <button aria-label="Close" type="button" onClick={() => setQuery('')} className="text-gray-500 hover:text-white">
                 <X className="w-4 h-4" />
               </button>
             )}

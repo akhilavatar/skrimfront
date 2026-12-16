@@ -1,6 +1,6 @@
 /**
  * The "..." menu on Pulse feed cards.
- *   Your own post:  Edit text, Comment settings, Delete (with confirmation)
+ *   Your own post:  Edit text, Pin, Comment settings, Delete (with confirmation)
  *   Someone else's: Report
  * Cards render <PostMoreButton post={post} />; the screen provides what the
  * button opens through <PostMoreContext.Provider>.
@@ -8,7 +8,9 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { MoreHorizontal, Pencil, Trash2, MessageSquareOff, Flag, ChevronLeft, Loader2, BookOpen, Link2, UserPlus, UserMinus, EyeOff, VolumeX, Ban, Megaphone } from 'lucide-react';
+import { MoreHorizontal, Pencil, Trash2, MessageSquareOff, Flag, ChevronLeft, Loader2, BookOpen, Link2, UserPlus, UserMinus, EyeOff, VolumeX, Ban, Megaphone, Pin, PinOff } from 'lucide-react';
+import { isPostPinned, togglePinPost } from '../lib/mock/mockSocialGraph';
+import { useCurrentUser } from '../hooks/useCurrentUser';
 import { getFollowStatus, followUser, unfollowUser } from '../lib/userProfileApi';
 import { shareLinkFor } from '../lib/shareLinks';
 
@@ -72,6 +74,18 @@ export function PostOptionsSheet({ post, isOwn, onClose, onSaveEdit, onDelete, o
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const textRef = useRef<HTMLTextAreaElement>(null);
+  // IDN-B18: pin/unpin your own post from its ⋯ menu.
+  const me = useCurrentUser();
+  const myUsername: string = (me as { username?: string } | null)?.username || '';
+  const pinId: string = String(post?.serverPostId || '');
+  const [pinned, setPinned] = useState<boolean | null>(null);
+  useEffect(() => {
+    setPinned(null);
+    if (!post || !isOwn || !pinId || !myUsername) return;
+    let alive = true;
+    isPostPinned(myUsername, pinId).then(v => { if (alive) setPinned(v); }).catch(() => {});
+    return () => { alive = false; };
+  }, [post, isOwn, pinId, myUsername]);
 
   useEffect(() => {
     if (post) {
@@ -176,6 +190,7 @@ export function PostOptionsSheet({ post, isOwn, onClose, onSaveEdit, onDelete, o
                   <>
                     {row(<Pencil className="h-5 w-5 text-neon-purple" />, hasMedia ? 'Edit caption' : 'Edit text', () => setMode('edit'))}
                     {onBookAction && post?.type === 'longform' && row(<BookOpen className="h-5 w-5 text-neon-purple" />, post.book ? `Remove from "${post.book.title || 'book'}"` : 'Add to a book', () => { onBookAction(post); onClose(); })}
+                    {pinId && pinned !== null && row(pinned ? <PinOff className="h-5 w-5 text-neon-purple" /> : <Pin className="h-5 w-5 text-neon-purple" />, pinned ? 'Unpin from profile' : 'Pin to profile', () => run(async () => { await togglePinPost(myUsername, pinId); }))}
                     {onCommentSettings && row(<MessageSquareOff className="h-5 w-5 text-neon-purple" />, 'Comment settings', () => { onCommentSettings(post); onClose(); })}
                     {onPromote && post?.serverPostId && (hasMedia ? row(<Megaphone className="h-5 w-5 text-neon-purple" />, 'Promote', () => { onClose(); onPromote(post); })
                       : <p className="px-4 py-2 text-xs text-white/40">Only posts with a photo or video can be promoted.</p>)}

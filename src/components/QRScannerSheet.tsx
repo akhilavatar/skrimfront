@@ -1,7 +1,8 @@
 import { COLORS } from '../constants/colors';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, QrCode, Camera, AlertCircle } from 'lucide-react';
+import { X, QrCode, Camera, AlertCircle, ChevronLeft } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useNavigate } from 'react-router-dom';
 import { profileLink, profileLinkLabel, usernameFromProfileValue } from '../lib/profileLink';
@@ -15,6 +16,8 @@ interface Props {
 }
 
 export function QRScannerSheet({ isOpen, onClose, myUsername }: Props) {
+  // Round 14 (IDN-B23): Esc goes back, the same as the header button.
+  useEscapeKey(isOpen, () => (onClose)());
   const navigate = useNavigate();
   const [tab, setTab] = useState<'scan' | 'myqr'>('scan');
   const [manualInput, setManualInput] = useState('');
@@ -133,6 +136,7 @@ export function QRScannerSheet({ isOpen, onClose, myUsername }: Props) {
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: '100%', opacity: 0 }}
             transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+            role="dialog" aria-modal="true" aria-label="QR code"
             className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[90vh] bg-skrim-surface rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
           >
             <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
@@ -140,7 +144,7 @@ export function QRScannerSheet({ isOpen, onClose, myUsername }: Props) {
               <h2 className="text-xl font-bold text-white flex items-center gap-2">
                 <QrCode className="w-5 h-5 text-neon-purple" /> QR Code
               </h2>
-              <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-full transition-colors text-white/70">
+              <button onClick={onClose} aria-label="Close" className="w-11 h-11 flex items-center justify-center hover:bg-white/10 rounded-full transition-colors text-white/70">
                 <X className="w-5 h-5" />
               </button>
             </div>

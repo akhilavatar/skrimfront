@@ -789,7 +789,7 @@ function VoiceRoomControls({
                               )}
                             </span>
                           </div>
-                          <button
+                          <button aria-label="Done"
                             onClick={() => (isWorldRoom ? approveSpeakerReal(l.id) : approveHand(l.id))}
                             className="w-8 h-8 rounded-full bg-green-500/20 text-green-400 hover:bg-green-500/40 flex items-center justify-center transition"
                           >
@@ -832,14 +832,14 @@ function VoiceRoomControls({
                       {/* Orbit: hidden for the host row (unchanged). World rooms: shown for anyone but yourself — a world owner/admin may moderate ANY session participant, including its current host (authorizationService.ts's isHostOrModerator override, decision #1). */}
                       {(isWorldRoom ? s.id !== myRealUserId() : s.role !== "host") && (
                         <div className="flex items-center gap-2">
-                          <button
+                          <button aria-label="Unmute microphone"
                             onClick={() => (isWorldRoom ? muteParticipantReal(s.id, !s.muted) : updateSpeaker(s.id, { muted: true }))}
                             className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-white/50 hover:text-white flex items-center justify-center transition"
                           >
                             <MicOff className="w-4 h-4" />
                           </button>
                           {(!isWorldRoom || s.role !== "host") && (
-                            <button
+                            <button aria-label="Back"
                               onClick={() => (isWorldRoom ? demoteSpeakerReal(s.id) : demoteSpeaker(s.id))}
                               className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-white/50 hover:text-white flex items-center justify-center transition"
                             >
@@ -847,7 +847,7 @@ function VoiceRoomControls({
                             </button>
                           )}
                           {isWorldRoom ? (
-                            <button
+                            <button aria-label="Remove from room"
                               onClick={() => removeParticipantReal(s.id)}
                               className="w-8 h-8 rounded-full bg-red-500/10 hover:bg-red-500/20 text-red-400 flex items-center justify-center transition"
                               title="Remove from room"
@@ -855,7 +855,7 @@ function VoiceRoomControls({
                               <LogOut className="w-4 h-4" />
                             </button>
                           ) : (
-                            <button
+                            <button aria-label="More options"
                               onClick={() =>
                                 updateSpeaker(s.id, {
                                   isSpotlight: !s.isSpotlight,
@@ -1092,7 +1092,7 @@ function VoiceRoomControls({
 
           {/* Hand */}
           <div className="flex flex-col items-center">
-            <button
+            <button aria-label="Raise hand"
               onClick={handleHandToggle}
               className={`w-[60px] h-[60px] rounded-full flex items-center justify-center transition-all duration-200 ${
                 userState.handRaised
@@ -1114,7 +1114,7 @@ function VoiceRoomControls({
 
           {/* React */}
           <div className="flex flex-col items-center relative">
-            <button
+            <button aria-label="Emoji"
               onClick={() =>
                 setActivePopover(
                   activePopover === "reactions" ? null : "reactions",
@@ -1135,7 +1135,7 @@ function VoiceRoomControls({
 
           {/* Volume */}
           <div className="flex flex-col items-center">
-            <button
+            <button aria-label="Mute sound"
               onClick={() =>
                 setActivePopover(activePopover === "volume" ? null : "volume")
               }
@@ -1155,7 +1155,7 @@ function VoiceRoomControls({
           {/* Manage (Host, or a world owner/admin override — item 6) */}
           {canModerate && (
             <div className="flex flex-col items-center">
-              <button
+              <button aria-label="Settings"
                 onClick={() =>
                   setActivePopover(activePopover === "manage" ? null : "manage")
                 }
@@ -1175,7 +1175,7 @@ function VoiceRoomControls({
 
           {/* Leave */}
           <div className="flex flex-col items-center">
-            <button
+            <button aria-label="Leave room"
               onClick={() =>
                 setActivePopover(activePopover === "leave" ? null : "leave")
               }
@@ -1384,7 +1384,7 @@ function RoomCreationSheet() {
         ) : (
           <>
             <div className="flex items-center justify-between mb-6">
-              <button
+              <button aria-label="Back"
                 onClick={() => setStep("type")}
                 className="w-8 h-8 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-white/50"
               >
@@ -1736,7 +1736,7 @@ function MainRoom({ room }: { room: VoiceRoomData }) {
         transition={{ duration: 1 }}
         className="relative z-50 flex items-center justify-between px-4 py-4 w-full pt-safe-top"
       >
-        <button
+        <button aria-label="Back"
           onClick={handleMinimize}
           className="p-2 -ml-2 rounded-full hover:bg-white/10 transition text-white"
         >
@@ -1758,7 +1758,7 @@ function MainRoom({ room }: { room: VoiceRoomData }) {
             <UsersIcon className="w-3 h-3" />
             <span>{room.speakers.length + room.totalListeners}</span>
           </button>
-          <button className="p-2 -mr-2 rounded-full hover:bg-white/10 transition text-white">
+          <button aria-label="More options" className="p-2 -mr-2 rounded-full hover:bg-white/10 transition text-white">
             <MoreVertical className="w-5 h-5" />
           </button>
         </div>
@@ -1900,7 +1900,7 @@ function MainRoom({ room }: { room: VoiceRoomData }) {
                 <h3 className="font-bold text-lg text-white">
                   Listeners ({room.totalListeners})
                 </h3>
-                <button
+                <button aria-label="Back"
                   onClick={() => setShowAllListeners(false)}
                   className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-white/50 hover:bg-white/10 hover:text-white transition"
                 >

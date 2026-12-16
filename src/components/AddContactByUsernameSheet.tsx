@@ -60,7 +60,7 @@ export function AddContactByUsernameSheet({ onClose, onResolved }: Props) {
           <h2 className="text-white font-bold text-lg flex items-center gap-2">
             <UserPlus className="w-5 h-5 text-neon-blue" /> Add Contact by Username
           </h2>
-          <button onClick={onClose} aria-label="Close" className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center">
+          <button onClick={onClose} aria-label="Close" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center">
             <X className="w-4 h-4 text-white/70" />
           </button>
         </div>

@@ -340,7 +340,7 @@ export default function PromoteScreen() {
       <div className="w-full h-full flex flex-col bg-black text-white overflow-hidden">
         <header className="shrink-0 px-4 pt-6 pb-4 sticky top-0 bg-skrim-surface-6/95 backdrop-blur-md z-40 border-b border-white/5">
           <div className="flex items-center justify-between">
-            <button onClick={() => navigate('/identity')} className="w-9 h-9 flex items-center justify-center rounded-full bg-white/5 text-white/60">
+            <button aria-label="Close" onClick={() => navigate('/identity')} className="w-9 h-9 flex items-center justify-center rounded-full bg-white/5 text-white/60">
               <X className="w-5 h-5" />
             </button>
             <h1 className="text-sm font-bold tracking-widest uppercase">🎯 Promote</h1>
@@ -364,7 +364,7 @@ export default function PromoteScreen() {
       <div className="w-full h-full flex flex-col bg-black text-white overflow-hidden">
         <header className="px-4 pt-6 pb-4 sticky top-0 bg-skrim-surface-6/95 backdrop-blur-md z-40 border-b border-white/5">
           <div className="flex items-center justify-between">
-            <button onClick={() => navigate('/identity')} className="w-9 h-9 flex items-center justify-center rounded-full bg-white/5 text-white/60">
+            <button aria-label="Close" onClick={() => navigate('/identity')} className="w-9 h-9 flex items-center justify-center rounded-full bg-white/5 text-white/60">
               <X className="w-5 h-5" />
             </button>
             <h1 className="text-sm font-bold tracking-widest uppercase">🎯 Promote</h1>
@@ -452,11 +452,11 @@ export default function PromoteScreen() {
       <header className="px-4 pt-6 pb-4 sticky top-0 bg-skrim-surface-6/95 backdrop-blur-md z-40 border-b border-white/5">
         <div className="flex items-center justify-between mb-1">
           {view === 'create' && step > 0 ? (
-            <button onClick={() => setStep(step - 1)} className="w-9 h-9 flex items-center justify-center rounded-full bg-white/5 text-white/60">
+            <button aria-label="Back" onClick={() => setStep(step - 1)} className="w-9 h-9 flex items-center justify-center rounded-full bg-white/5 text-white/60">
               <ChevronLeft className="w-5 h-5" />
             </button>
           ) : (
-            <button onClick={handleClose} className="w-9 h-9 flex items-center justify-center rounded-full bg-white/5 text-white/60">
+            <button aria-label="Close" onClick={handleClose} className="w-11 h-11 flex items-center justify-center rounded-full bg-white/5 text-white/60">
               <X className="w-5 h-5" />
             </button>
           )}

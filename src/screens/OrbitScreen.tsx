@@ -533,7 +533,7 @@ export default function OrbitScreen() {
                   <p className="text-[11px] text-white/40">{activeRoomModal.orbitCount} people orbit in this room</p>
                 </div>
               </div>
-              <button onClick={() => setActiveRoomModal(null)} className="p-2 rounded-full glass-panel">
+              <button aria-label="Close" onClick={() => setActiveRoomModal(null)} className="p-2 rounded-full glass-panel">
                 <X className="w-4 h-4 text-white/60" />
               </button>
             </div>

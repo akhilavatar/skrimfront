@@ -88,7 +88,7 @@ export function ReportContentSheet({ isOpen, onClose, contentType, contentId, co
                 <Flag className="w-5 h-5 text-red-400" />
                 {phase === 'done' ? 'Report Submitted' : `Report ${contentLabel}`}
               </h2>
-              <button onClick={handleClose} className="p-2 bg-white/5 hover:bg-white/10 rounded-full transition text-white/60 hover:text-white">
+              <button aria-label="Close" onClick={handleClose} className="p-2 bg-white/5 hover:bg-white/10 rounded-full transition text-white/60 hover:text-white">
                 <X className="w-4 h-4" />
               </button>
             </div>

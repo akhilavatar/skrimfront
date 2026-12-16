@@ -789,7 +789,7 @@ export default function GroupInfoScreen() {
 
             {/* Mute/Unmute: hidden, see SHOW_MEMBER_MUTE */}
             {SHOW_MEMBER_MUTE && (
-            <button
+            <button aria-label="Notifications"
               onClick={() => {
                 setShowConfirmAction({
                   type: m.isMuted ? "unmute" : "mute",
@@ -929,7 +929,7 @@ export default function GroupInfoScreen() {
                   className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:border-neon-blue placeholder:text-white/30"
                 />
                 {newPollOptions.length > 2 && (
-                  <button onClick={() => setNewPollOptions(newPollOptions.filter((_, i) => i !== idx))} className="text-white/30 hover:text-red-400 p-1.5" title="Remove option">
+                  <button aria-label="Remove option" onClick={() => setNewPollOptions(newPollOptions.filter((_, i) => i !== idx))} className="text-white/30 hover:text-red-400 p-1.5" title="Remove option">
                     <Trash2 size={14} />
                   </button>
                 )}
@@ -1143,7 +1143,7 @@ export default function GroupInfoScreen() {
       {/* Header */}
       <header className="flex items-center justify-between px-4 py-3 bg-[rgba(10,10,18,0.95)] backdrop-blur-md border-b border-white/5">
         <div className="flex items-center gap-3">
-          <button
+          <button aria-label="Back"
             onClick={() => navigate(-1)}
             className="p-2 -ml-2 rounded-full text-white/80 hover:text-white hover:bg-white/10 transition-colors"
           >
@@ -1642,7 +1642,7 @@ export default function GroupInfoScreen() {
                 <h3 className="text-white font-bold text-lg">
                   Mute signals
                 </h3>
-                <button
+                <button aria-label="Close"
                   onClick={() => setShowMuteSheet(false)}
                   className="text-white/50 bg-white/10 rounded-full p-1"
                 >
@@ -1699,7 +1699,7 @@ export default function GroupInfoScreen() {
             >
               <div className="flex justify-between items-center mb-6">
                 <h3 className="text-white font-bold text-lg">Edit Group Info</h3>
-                <button
+                <button aria-label="Close"
                   onClick={() => setShowEditGroup(false)}
                   className="text-white/50 hover:text-white bg-white/10 hover:bg-white/20 rounded-full p-1 transition-colors"
                 >
@@ -1913,7 +1913,7 @@ export default function GroupInfoScreen() {
             >
               <div className="flex justify-between items-center mb-4">
                 <h3 className="text-white font-bold text-lg">Add Members</h3>
-                <button
+                <button aria-label="Close"
                   onClick={() => setShowAddMember(false)}
                   className="text-white/50 hover:text-white bg-white/10 hover:bg-white/20 rounded-full p-1 transition-colors"
                 >

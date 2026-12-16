@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { motion } from 'framer-motion';
-import { X, Timer, Info } from 'lucide-react';
+import { X, Timer, Info, ChevronLeft } from 'lucide-react';
 import { useRetentionStore } from '../store/retentionStore';
 import { RetentionSettingsPanel } from './RetentionSettingsPanel';
 
 interface Props {
   onClose: () => void;
+  /** Round 14 (SET-B28): go back to the settings menu. */
+  onBack?: () => void;
 }
 
-export const DataRetentionSettingsSheet = ({ onClose }: Props) => {
+export const DataRetentionSettingsSheet = ({ onClose, onBack }: Props) => {
+  // Round 14 (IDN-B23): Esc goes back, the same as the header button.
+  useEscapeKey(true, () => (onBack ?? onClose)());
   const { settings, setCategoryDuration, hydrate, isHydrating } = useRetentionStore();
   const [saveError, setSaveError] = useState<string | null>(null);
   // Medium round 11 (SET-B11): say so when a change didn't reach the server.
@@ -41,16 +46,22 @@ export const DataRetentionSettingsSheet = ({ onClose }: Props) => {
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: '100%', opacity: 0 }}
         transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-        className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[90vh] bg-skrim-surface rounded-t-3xl z-[301] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
+        role="dialog" aria-modal="true" aria-label="Data retention"
+            className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[90vh] bg-skrim-surface rounded-t-3xl z-[301] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
       >
         <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
 
-        <div className="px-6 flex justify-between items-center pb-4 shrink-0 border-b border-white/5">
-          <h2 className="text-xl font-bold text-white flex items-center gap-2">
+        <div className="px-6 flex items-center gap-3 pb-4 shrink-0 border-b border-white/5">
+          {onBack && (
+            <button onClick={onBack} aria-label="Back to settings" className="w-11 h-11 -ml-2 flex items-center justify-center hover:bg-white/10 rounded-full transition-colors text-white/70">
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+          )}
+          <h2 className="text-xl font-bold text-white flex items-center gap-2 flex-1 min-w-0">
             <Timer className="w-5 h-5 text-neon-purple" /> Data Retention
             {isHydrating && <span className="text-white/30 text-xs font-normal">Syncing…</span>}
           </h2>
-          <button onClick={onClose} className="p-2 bg-white/5 hover:bg-white/10 rounded-full transition-colors text-white/70 hover:text-white">
+          <button onClick={onClose} aria-label="Close" className="w-11 h-11 flex items-center justify-center bg-white/5 hover:bg-white/10 rounded-full transition-colors text-white/70 hover:text-white">
             <X className="w-5 h-5" />
           </button>
         </div>

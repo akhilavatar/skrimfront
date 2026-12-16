@@ -71,13 +71,13 @@ export function MinimizedRoomBar() {
           </div>
 
           <div className="flex items-center space-x-2 z-10 shrink-0">
-             <button 
+             <button aria-label="Open room" 
                onClick={() => setStatus('active')}
                className="w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center transition"
              >
                <ArrowRight className="w-4 h-4 text-white/80" />
              </button>
-             <button
+             <button aria-label="Leave room"
                onClick={() => leaveRoom()}
                className="w-10 h-10 rounded-full bg-red-500/10 hover:bg-red-500/20 flex items-center justify-center transition border border-red-500/10"
              >
