@@ -8,6 +8,7 @@ import { useNavigate } from "react-router-dom";
 import { useWorlds, useWorldMembership } from "../hooks/useWorldMembership";
 import { CommunityCreateFlow } from "../components/CommunityCreateFlow";
 import { WorldSearch } from "../components/WorldSearch";
+import { friendlyError } from "../lib/friendlyError";
 import { useWorldSignalStore } from "../store/worldSignalStore";
 import { formatCount, worldInCategory, formatRupees, WORLD_CATEGORIES } from "../constants/worldCategories";
 
@@ -81,15 +82,22 @@ export default function WorldsScreen() {
 
   // Real "Trending": the most-joined real Worlds (by member count). No
   // up/down "momentum" arrows — there is no real trend data behind them.
-  const trendingWorlds: any[] = [...ALL_COMMUNITIES]
-    .sort((x: any, y: any) => (Number(y.members) || 0) - (Number(x.members) || 0))
+  // Low round 5 (WLD-B10, WLD-B21): Worlds you're already in stay in My
+  // Worlds only, and the interests you picked come first among equals.
+  const myInterests: string[] = (() => {
+    try { const v = JSON.parse(localStorage.getItem("skrimchat_worlds_interests") || "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
+  })();
+  const interestScore = (w: any) => (myInterests.some((id) => worldInCategory(w.category, { id, label: id })) ? 1 : 0);
+  const trendingWorlds: any[] = ALL_COMMUNITIES
+    .filter((c: any) => !c.joined)
+    .sort((x: any, y: any) => interestScore(y) - interestScore(x) || (Number(y.members) || 0) - (Number(x.members) || 0))
     .slice(0, 4);
 
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    // Basic pull to refresh simulation
+    // Pull down past the top to load the list again for real.
     if (e.currentTarget.scrollTop < -40 && !isRefreshing) {
       setIsRefreshing(true);
-      setTimeout(() => setIsRefreshing(false), 2000);
+      Promise.resolve(refresh()).finally(() => setIsRefreshing(false));
     }
   };
 
@@ -281,8 +289,7 @@ export default function WorldsScreen() {
         <section className="px-4">
           <div className="flex items-center mb-4">
             <h2 className="text-[12px] font-bold text-skrim-grey uppercase tracking-[0.15em] flex items-center gap-1.5">
-              🔥 Trending ·{" "}
-              
+              🔥 Trending
             </h2>
           </div>
           <div className="flex flex-col gap-4">
@@ -404,7 +411,7 @@ function WorldCard({
   );
   const [displayMembers, setDisplayMembers] = useState(0);
   const navigate = useNavigate();
-  const { joined, join, pending, requestJoin } = useWorldMembership(world.id);
+  const { joined, join, pending, requestJoin } = useWorldMembership(world.id, { joined: !!world.joined, pending: !!world.pending, role: world.myRole ?? null });
 
   const [isJoining, setIsJoining] = useState(false);
   const [showPlusOne, setShowPlusOne] = useState(false);
@@ -443,7 +450,7 @@ function WorldCard({
       // request and let the small ripple confirm it went through.
       setRipples([1]);
       requestJoin().catch((err: any) => {
-        setJoinError(err?.message || "Failed to send join request.");
+        setJoinError(friendlyError(err, "Could not send the join request. Check your connection."));
       });
       setTimeout(() => setRipples([]), 700);
       return;
@@ -477,7 +484,7 @@ function WorldCard({
         setShowPlusOne(true);
         setTimeout(() => setShowPlusOne(false), 1000);
       } catch (err: any) {
-        setJoinError(err?.message || "Failed to join this world.");
+        setJoinError(friendlyError(err, "Could not join. Check your connection."));
       }
     }, 600);
 
@@ -745,7 +752,10 @@ function WorldCard({
                 </AnimatePresence>
               </div>
             ) : isWide && world.active ? (
-              <button className="min-h-11 bg-skrim-error/20 hover:bg-skrim-error/30 text-skrim-error text-[12px] font-bold px-4 py-1.5 rounded-full border border-skrim-error/30 active:scale-95 transition-all shrink-0">
+              <button
+                onClick={(e) => { e.stopPropagation(); navigate(`/world/${world.id}`); }}
+                className="min-h-11 bg-skrim-error/20 hover:bg-skrim-error/30 text-skrim-error text-[12px] font-bold px-4 py-1.5 rounded-full border border-skrim-error/30 active:scale-95 transition-all shrink-0"
+              >
                 Enter
               </button>
             ) : joined ? (

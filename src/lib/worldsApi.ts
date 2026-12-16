@@ -72,6 +72,9 @@ export interface CommunityListItem {
   adminRules: string[];
   members: number;
   joined: boolean;
+  /** Low round 5 (WLD-B09): waiting on a join request. */
+  pending?: boolean;
+  myRole?: string | null;
   /** Whether you created this World. The server never sends the owner's account id. */
   isOwner?: boolean;
   /** The creator's public profile, for the About card. */
@@ -486,7 +489,14 @@ export interface WorldMemberItem {
 }
 
 export async function listWorldMembers(worldId: string): Promise<WorldMemberItem[]> {
-  return (await worldCall("GET", `${w(worldId)}/members`)).members ?? [];
+  return (await listWorldMembersPage(worldId)).members;
+}
+
+/** Low round 5 (WLD-B34): one page of members with the real total. */
+export async function listWorldMembersPage(worldId: string, offset = 0): Promise<{ members: WorldMemberItem[]; total: number; nextOffset: number | null }> {
+  const d = await worldCall("GET", `${w(worldId)}/members?offset=${Math.max(0, Math.floor(offset))}`);
+  const members: WorldMemberItem[] = d.members ?? [];
+  return { members, total: typeof d.total === "number" ? d.total : members.length, nextOffset: typeof d.nextOffset === "number" ? d.nextOffset : null };
 }
 
 export async function saveWorldRules(worldId: string, input: { rules?: string[]; adminRules?: string[] }): Promise<{ rules: string[]; adminRules: string[] }> {

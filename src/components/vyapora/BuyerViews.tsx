@@ -6,7 +6,7 @@ import {
   listGroupBuys, createGroupBuy, joinGroupBuy, setGroupBuyStatus, toPaise, rupees, qtyText, numInput, VyaporaApiError,
   type Catalog, type Requirement, type Quote, type GroupBuy, type Shop,
 } from '../../lib/vyaporaApi';
-import { Sheet, Field, inputCls, Chip, Btn, Empty, SafetyTips, ReportSheet, Stars } from './ui';
+import { Sheet, Field, inputCls, Chip, Btn, Empty, SafetyTips, ReportSheet, Stars, useAsk } from './ui';
 import { catLabel } from './ListingViews';
 import { CategorySelect } from './CategoryViews';
 import { LocationFields } from '../location/LocationFields';
@@ -124,9 +124,10 @@ function QuotesSheet({ req, catalog, onClose, onOpenShop }: { req: Requirement; 
   const [quotes, setQuotes] = useState<Quote[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const asker = useAsk();
   // VYA-B06/B20: answering a quote can fail; say so. Accepting closes the request.
   const answer = async (q: Quote, action: 'accepted' | 'declined') => {
-    if (action === 'accepted' && !window.confirm(`Accept ${q.shop?.name || 'this seller'}'s quote? This closes your request and politely declines the other quotes.`)) return;
+    if (action === 'accepted' && !(await asker.ask('This closes your request and politely declines the other quotes.', 'Accept quote', 'primary', `Accept ${q.shop?.name || 'this seller'}'s quote?`))) return;
     setBusy(true);
     setError(null);
     try { await respondQuote(q.id, action); await load(); }
@@ -137,6 +138,7 @@ function QuotesSheet({ req, catalog, onClose, onOpenShop }: { req: Requirement; 
   useEffect(() => { void load(); }, [req.id]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Sheet title={`Quotes · ${req.title}`} onClose={onClose}>
+      {asker.node}
       <SafetyTips tips={catalog.safetyTips} compact />
       {error && <p className="text-xs text-red-400">{error}</p>}
       {!quotes ? <Loader2 className="w-6 h-6 animate-spin mx-auto my-8 text-amber-300" /> : quotes.length === 0 ? (
@@ -170,6 +172,7 @@ function QuotesSheet({ req, catalog, onClose, onOpenShop }: { req: Requirement; 
 
 export function RequirementsTab({ catalog, area, shop, onOpenShop }: { catalog: Catalog; area: { state: string; district: string }; shop: Shop | null; onOpenShop: (shopId: string) => void }) {
   const navigate = useNavigate();
+  const asker = useAsk();
   const [mine, setMine] = useState(false);
   const [category, setCategory] = useState('');
   const [nearOnly, setNearOnly] = useState(!!area.district);
@@ -194,6 +197,7 @@ export function RequirementsTab({ catalog, area, shop, onOpenShop }: { catalog: 
 
   return (
     <div className="space-y-3">
+      {asker.node}
       <div className="rounded-2xl bg-gradient-to-r from-amber-400/15 to-orange-500/10 border border-amber-400/20 p-3 flex items-center gap-3">
         <p className="text-xs text-white/80 flex-1">Need something in bulk? Post it once — sellers near you send quotes.</p>
         <button onClick={() => setPosting(true)} className="min-h-11 px-3 py-2 rounded-xl bg-amber-400 text-black text-xs font-black shrink-0">Post a need</button>
@@ -230,7 +234,8 @@ export function RequirementsTab({ catalog, area, shop, onOpenShop }: { catalog: 
               <>
                 <button onClick={() => setViewing(r)} className="min-h-11 px-3 py-2 rounded-lg bg-amber-400 text-black font-bold">See quotes ({r.quoteCount})</button>
                 {r.status === 'open' && <button onClick={async () => {
-                  if (!window.confirm('Close this request? Sellers can no longer send quotes for it.')) return;
+                  const warn = r.quoteCount > 0 ? `Sellers can no longer send quotes, and the ${r.quoteCount === 1 ? 'quote you have' : `${r.quoteCount} quotes you have`} will be closed.` : 'Sellers can no longer send quotes for it.';
+                  if (!(await asker.ask(warn, 'Close request', 'danger', 'Close this request?'))) return;
                   try { await closeRequirement(r.id); setNotice('Request closed.'); void load(); }
                   catch (e: any) { setNotice(e instanceof VyaporaApiError ? e.message : "Couldn't close it. Try again."); }
                 }} className="min-h-11 px-3 py-2 rounded-lg bg-white/10 font-bold">Close</button>}
@@ -305,8 +310,9 @@ function GroupCard({ g, catalog, onChanged }: { g: GroupBuy; catalog: Catalog; o
   const pct = Math.min(100, Math.round((g.totalQty / g.targetQty) * 100));
   // VYA-B26: ask before closing, cancelling or leaving; on an error (like the
   // group being full) show why and put the box back to what was saved.
+  const asker = useAsk();
   const act = async (fn: () => Promise<GroupBuy>, confirmText?: string) => {
-    if (confirmText && !window.confirm(confirmText)) return;
+    if (confirmText && !(await asker.ask(confirmText, 'Yes', 'danger', 'Please confirm'))) return;
     setBusy(true);
     setError(null);
     try { const n = await fn(); onChanged(n); setQty(n.myQty != null ? String(n.myQty) : ''); }
@@ -316,6 +322,7 @@ function GroupCard({ g, catalog, onChanged }: { g: GroupBuy; catalog: Catalog; o
   const statusLabel = g.status === 'cancelled' ? 'Cancelled' : g.status === 'expired' ? 'Join date passed' : 'Closed';
   return (
     <div className="rounded-2xl glass-panel border border-white/10 p-3 space-y-2">
+      {asker.node}
       <div className="flex justify-between gap-2">
         <div className="min-w-0">
           <p className="font-black text-sm">{g.title}</p>
@@ -368,11 +375,16 @@ export function GroupBuysTab({ catalog, area }: { catalog: Catalog; area: { stat
   const [items, setItems] = useState<GroupBuy[] | null>(null);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // VYA-B15: open group buys follow the chosen area, like requirements do.
+  const [nearOnly, setNearOnly] = useState(!!area.district);
+  useEffect(() => { if (area.district) setNearOnly(true); }, [area.district]);
   const load = async () => {
     setItems(null);
-    try { setItems(await listGroupBuys({ mine })); } catch (e: any) { setError(e.message); setItems([]); }
+    setError(null);
+    const near = !mine && nearOnly && area.district;
+    try { setItems(await listGroupBuys({ mine, district: near ? area.district : undefined, state: near ? area.state || undefined : undefined })); } catch (e: any) { setError(e.message); setItems([]); }
   };
-  useEffect(() => { void load(); }, [mine]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void load(); }, [mine, nearOnly, area.district, area.state]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="space-y-3">
       <div className="rounded-2xl bg-gradient-to-r from-green-500/15 to-amber-400/10 border border-green-400/20 p-3 flex items-center gap-3">
@@ -382,6 +394,7 @@ export function GroupBuysTab({ catalog, area }: { catalog: Catalog; area: { stat
       <div className="flex gap-1.5">
         <Chip active={!mine} onClick={() => setMine(false)}>Open group buys</Chip>
         <Chip active={mine} onClick={() => setMine(true)}>Mine</Chip>
+        {!mine && area.district && <Chip active={nearOnly} onClick={() => setNearOnly(!nearOnly)}>📍 {area.district} only</Chip>}
       </div>
       {error && <p className="text-xs text-red-400">{error}</p>}
       {!items ? <Loader2 className="w-6 h-6 animate-spin mx-auto my-10 text-amber-300" /> : items.length === 0 ? (

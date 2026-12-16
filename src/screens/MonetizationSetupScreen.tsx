@@ -4,6 +4,7 @@ import { ArrowLeft, Lock } from 'lucide-react';
 import { useWorlds, useWorldMembership } from '../hooks/useWorldMembership';
 import * as worldsApi from '../lib/worldsApi';
 import { formatRupees } from '../constants/worldCategories';
+import { Switch } from '../components/ui/Switch';
 
 /**
  * "Paid Access" — the owner sets a one-time joining price for their World.
@@ -54,7 +55,7 @@ export default function MonetizationSetupScreen() {
   return (
     <div className="h-full flex flex-col bg-[#0A0A14] text-white" data-testid="paid-access-screen">
       <div className="flex items-center gap-3 px-4 h-14 border-b border-white/5">
-        <button onClick={() => navigate(-1)} aria-label="Back" className="w-10 h-10 -ml-2 rounded-full flex items-center justify-center hover:bg-white/10">
+        <button onClick={() => navigate(-1)} aria-label="Back" className="w-11 h-11 -ml-2 rounded-full flex items-center justify-center hover:bg-white/10">
           <ArrowLeft className="w-5 h-5" />
         </button>
         <h1 className="font-bold">Paid Access{world ? ` · ${world.name}` : ''}</h1>
@@ -76,15 +77,14 @@ export default function MonetizationSetupScreen() {
                 <p className="font-bold">Charge to join</p>
                 <p className="text-[12px] text-white/50">New members pay once to get in. People already inside stay in.</p>
               </div>
-              <button
-                role="switch"
-                aria-checked={paid}
-                aria-label="Charge to join"
-                onClick={() => setPaid(!paid)}
-                className={`w-12 h-6 rounded-full p-1 transition-colors shrink-0 ${paid ? 'bg-premium-gold' : 'bg-[#333]'}`}
-              >
-                <div className={`w-4 h-4 bg-white rounded-full transition-transform ${paid ? 'translate-x-6' : ''}`} />
-              </button>
+              {/* Low round 5 (WLD-D03, WLD-B39): the shared 44px switch, and an
+                  old "Saved" line goes away when the setting changes. */}
+              <Switch
+                checked={paid}
+                label="Charge to join"
+                onClassName="bg-premium-gold"
+                onChange={(v) => { setPaid(v); setSavedNote(null); }}
+              />
             </div>
 
             {paid && (

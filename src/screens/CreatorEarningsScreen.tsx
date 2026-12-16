@@ -185,7 +185,7 @@ export default function CreatorEarningsScreen() {
             <div className="bg-skrim-surface-3 rounded-2xl border border-white/5 p-6 relative overflow-hidden flex flex-col items-center justify-center text-center">
                <div className="absolute inset-0 bg-gradient-to-b from-premium-gold/10 to-transparent opacity-50 pointer-events-none" />
                <div className="absolute top-0 right-0 p-4 opacity-5 pointer-events-none">
-                 <span className="text-8xl">💎</span>
+                 <span className="text-8xl" aria-hidden="true">💎</span>
                </div>
 
                <motion.div

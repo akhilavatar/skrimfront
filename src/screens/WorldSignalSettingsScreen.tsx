@@ -6,6 +6,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useWorlds, useWorldMembership } from "../hooks/useWorldMembership";
 import * as worldsApi from "../lib/worldsApi";
 import type { WorldNotificationSettings } from "../lib/worldsApi";
+import { friendlyError } from "../lib/friendlyError";
+import { Switch } from "../components/ui/Switch";
 
 /**
  * Per-World notification settings — saved on the server and actually used
@@ -21,6 +23,7 @@ export function WorldSignalSettingsScreen() {
 
   const [settings, setSettings] = useState<WorldNotificationSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [blocked, setBlocked] = useState<null | "forbidden" | "not_found">(null);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
@@ -28,7 +31,12 @@ export function WorldSignalSettingsScreen() {
     worldsApi
       .getWorldNotificationSettings(id)
       .then(setSettings)
-      .catch((err: any) => setError(err?.message || "Couldn't load your settings."));
+      .catch((err: any) => {
+        // Low round 5 (WLD-B42): plain words for "not a member" and "gone".
+        if (err?.code === "forbidden") setBlocked("forbidden");
+        else if (err?.code === "not_found") setBlocked("not_found");
+        else setError(friendlyError(err, "Couldn't load your settings."));
+      });
   }, [id]);
 
   const update = async (patch: Partial<WorldNotificationSettings>) => {
@@ -42,7 +50,7 @@ export function WorldSignalSettingsScreen() {
       setTimeout(() => setSaved(false), 1500);
     } catch (err: any) {
       setSettings(before);
-      setError(err?.message || "Couldn't save. Please try again.");
+      setError(friendlyError(err, "Couldn't save. Please try again."));
     }
   };
 
@@ -55,21 +63,9 @@ export function WorldSignalSettingsScreen() {
           ? COLORS.semantic.error
           : COLORS.primary.neonPurple;
 
+  // Low round 5 (WLD-D03): the shared switch, 44px tap area.
   const ToggleSwitch = ({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) => (
-    <button
-      onClick={() => onChange(!checked)}
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      className="w-12 h-6 rounded-full p-1 transition-colors relative flex items-center shrink-0"
-      style={{ backgroundColor: checked ? atmColor : "#333" }}
-    >
-      <motion.div
-        animate={{ x: checked ? 24 : 0 }}
-        transition={{ type: "spring", stiffness: 500, damping: 30 }}
-        className="w-4 h-4 bg-white rounded-full shadow-sm"
-      />
-    </button>
+    <Switch checked={checked} onChange={onChange} label={label} />
   );
 
   const rows: { key: keyof WorldNotificationSettings; title: string; desc: string; show: boolean }[] = [
@@ -98,7 +94,15 @@ export function WorldSignalSettingsScreen() {
       <div className="flex-1 overflow-y-auto pb-safe-bottom">
         <div className="p-4 space-y-6">
           {error && <p className="text-[12px] text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg p-2.5">{error}</p>}
-          {!settings ? (
+          {blocked ? (
+            <div className="text-center py-12 px-6 flex flex-col items-center gap-3">
+              <p className="text-white font-bold">{blocked === "forbidden" ? "Join this World to set its notifications" : "This World isn't available"}</p>
+              <p className="text-white/60 text-sm">{blocked === "forbidden" ? "Only members can choose what they hear about." : "It may have been deleted."}</p>
+              <button onClick={() => navigate(blocked === "forbidden" ? `/world/${id}` : "/worlds")} className="min-h-11 px-5 rounded-full bg-gradient-to-r from-[#B026FF] to-[#00F0FF] text-white text-sm font-bold">
+                {blocked === "forbidden" ? "Go to World" : "Back to Worlds"}
+              </button>
+            </div>
+          ) : !settings ? (
             !error && <p className="text-sm text-white/50 text-center py-8">Loading…</p>
           ) : (
             <>

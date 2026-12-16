@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useVoiceRoomStore } from '../store/voiceRoomStore';
 import * as worldsApi from '../lib/worldsApi';
 import { WorldsApiError } from '../lib/worldsApi';
+import { friendlyError } from '../lib/friendlyError';
 
 /**
  * Phase 14 wiring pass — every function below used to try apiClient
@@ -96,9 +97,20 @@ export function useWorlds() {
   return { communities, loading, error, refresh: handleUpdate };
 }
 
-export function useWorldMembership(worldId: string) {
-  const [joined, setJoined] = useState(false);
-  const [pending, setPending] = useState(false);
+/**
+ * Low round 5 (WLD-B09): a World card already has its status from the list,
+ * so it passes `seed` and no separate /status call is made for it. The
+ * list refreshes after every join or leave, which updates the seed.
+ */
+export interface MembershipSeed {
+  joined: boolean;
+  pending?: boolean;
+  role?: worldsApi.MembershipStatus["role"] | string | null;
+}
+
+export function useWorldMembership(worldId: string, seed?: MembershipSeed) {
+  const [joined, setJoined] = useState(seed?.joined ?? false);
+  const [pending, setPending] = useState(seed?.pending ?? false);
   const [level, setLevel] = useState<string>('explorer');
   // Raw server role — `level` collapses 'owner' and 'admin' into the same
   // "admin" tier (mapRoleToLevel's own doc comment: main-app's UI has no
@@ -133,12 +145,25 @@ export function useWorldMembership(worldId: string) {
     }
   };
 
+  const seeded = !!seed;
+  const seedJoined = seed?.joined;
+  const seedPending = seed?.pending;
+  const seedRole = seed?.role;
   useEffect(() => {
+    if (seeded) {
+      setJoined(!!seedJoined);
+      setPending(!!seedPending && !seedJoined);
+      const r = (seedRole ?? null) as worldsApi.MembershipStatus["role"];
+      setRole(r);
+      setLevel(r === 'owner' || r === 'admin' ? 'admin' : r === 'moderator' ? 'moderator' : seedJoined ? 'member' : 'explorer');
+      setLoading(false);
+      return;
+    }
     fetchStatus();
     window.addEventListener('worlds_updated', fetchStatus);
     return () => window.removeEventListener('worlds_updated', fetchStatus);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [worldId]);
+  }, [worldId, seeded, seedJoined, seedPending, seedRole]);
 
   const requestJoin = async () => {
     setError(null);
@@ -152,7 +177,7 @@ export function useWorldMembership(worldId: string) {
       }
       window.dispatchEvent(new Event('worlds_updated'));
     } catch (err: any) {
-      setError(err.message || "Failed to send join request");
+      setError(friendlyError(err, "Could not send the join request. Check your connection."));
       throw err;
     }
   };
@@ -191,7 +216,7 @@ export function useWorldMembership(worldId: string) {
         await requestJoin();
         return false;
       }
-      setError(err.message || "Failed to join world");
+      setError(friendlyError(err, "Could not join. Check your connection."));
       throw err;
     }
   };

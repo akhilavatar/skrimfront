@@ -84,6 +84,7 @@ const WORLD_TYPES: Record<string, SignalType> = {
   world_event: "world_event",
   world_join_request: "new_members",
   world_join_approved: "new_members",
+  world_join_denied: "new_members",
   world_post_comment: "comment_reply",
 };
 
@@ -96,6 +97,8 @@ function relTime(ts: number): string {
   const d = Math.floor(h / 24);
   return `${d} day${d === 1 ? "" : "s"} ago`;
 }
+
+let refreshInFlight: Promise<void> | null = null;
 
 async function loadWorldSignals(): Promise<WorldSignal[]> {
   const rows = (await listNotifications({ limit: 100 })).filter((r) => r.type in WORLD_TYPES);
@@ -111,6 +114,7 @@ async function loadWorldSignals(): Promise<WorldSignal[]> {
       : r.type === "world_event" ? `New event in ${worldName}`
       : r.type === "world_join_request" ? `${who} asked to join ${worldName}`
       : r.type === "world_join_approved" ? `You're in! Your request to join ${worldName} was approved`
+      : r.type === "world_join_denied" ? `Your request to join ${worldName} wasn't accepted this time`
       : `${who} commented on your post in ${worldName}`;
     const ts = new Date(r.createdAt).getTime();
     return {
@@ -136,6 +140,9 @@ export const useWorldSignalStore = create<WorldSignalState>(
     hasUnseen: false,
     loadError: null,
     refresh: async () => {
+      // Low round 5 (WLD-B36): screens opened together share one load.
+      if (refreshInFlight) return refreshInFlight;
+      refreshInFlight = (async () => {
       try {
         const server = await loadWorldSignals();
         set((state) => {
@@ -148,6 +155,8 @@ export const useWorldSignalStore = create<WorldSignalState>(
         // Offline / not signed in — keep what we have, and say so.
         set({ loadError: "Couldn't load World activity. Check your connection and try again." });
       }
+      })().finally(() => { refreshInFlight = null; });
+      return refreshInFlight;
     },
     addSignal: (n) => {
       const newNotif: WorldSignal = {

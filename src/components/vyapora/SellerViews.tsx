@@ -6,7 +6,7 @@ import {
   searchListings, toPaise, rupees, qtyText, numInput, getMySettings, blockLead, VyaporaApiError,
   type Catalog, type Shop, type SellerStats, type Listing, type Enquiry, type Quote, type ListingType, type Category,
 } from '../../lib/vyaporaApi';
-import { Sheet, Field, inputCls, Chip, Btn, Empty } from './ui';
+import { Sheet, Field, inputCls, Chip, Btn, Empty, useAsk } from './ui';
 import { CategorySelect, catById, myCategories, TYPE_EMOJI } from './CategoryViews';
 
 const defaultType = (c: Category | undefined): ListingType => (c ? (c.listingTypes.includes('b2c') ? 'b2c' : c.listingTypes[0]) : 'b2c');
@@ -238,6 +238,7 @@ export function MyShopTab({ catalog, shop, stats, onShopChanged, onOpenListing }
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const asker = useAsk();
   // VYA-B06: every button that changes something says so when it fails.
   const safely = async (fn: () => Promise<unknown>, done?: string) => {
     setNotice(null);
@@ -296,7 +297,7 @@ export function MyShopTab({ catalog, shop, stats, onShopChanged, onOpenListing }
             <StatBox icon={<Package className="w-4 h-4" />} label="Listings" value={stats.listings} />
             <StatBox icon={<Eye className="w-4 h-4" />} label="Views" value={stats.views} />
             <StatBox icon={<Inbox className="w-4 h-4" />} label="Leads (30d)" value={stats.leads30} />
-            <StatBox icon={<Star className="w-4 h-4" />} label={`${stats.ratingCount} reviews`} value={stats.rating ?? '–'} />
+            <StatBox icon={<Star className="w-4 h-4" />} label={stats.ratingCount === 1 ? '1 review' : `${stats.ratingCount} reviews`} value={stats.rating ?? '–'} />
           </div>
         )}
         <Btn onClick={() => setForm({ listing: null })}><span className="inline-flex items-center gap-2"><Plus className="w-4 h-4" /> Sell something</span></Btn>
@@ -359,7 +360,7 @@ export function MyShopTab({ catalog, shop, stats, onShopChanged, onOpenListing }
                   </p>
                   <div className="flex gap-2 pt-1">
                     <button onClick={() => navigate(`/chat/${q.conversationId}`)} className="min-h-11 px-3 py-1.5 rounded-lg bg-amber-400 text-black font-bold flex items-center gap-1"><MessageCircle className="w-3.5 h-3.5" /> Chat</button>
-                    {q.status === 'sent' && <button onClick={() => { if (confirm('Withdraw this quote?')) void safely(async () => { await withdrawQuote(q.id); void load(); }); }} className="min-h-11 px-3 py-1.5 rounded-lg bg-white/10 font-bold">Withdraw</button>}
+                    {q.status === 'sent' && <button onClick={async () => { if (await asker.ask("The buyer won't see this quote any more.", 'Withdraw quote', 'danger', 'Withdraw this quote?')) void safely(async () => { await withdrawQuote(q.id); void load(); }); }} className="min-h-11 px-3 py-1.5 rounded-lg bg-white/10 font-bold">Withdraw</button>}
                   </div>
                 </div>
               ))}
@@ -368,10 +369,13 @@ export function MyShopTab({ catalog, shop, stats, onShopChanged, onOpenListing }
           {section === 'my_enquiries' && (sent.length ? <EnquiryList items={sent} role="buyer" onChat={(c) => navigate(`/chat/${c}`)} onBlocked={(id) => setSent((xs) => xs.filter((x) => x.id !== id))} onNotice={setNotice} /> : <Empty emoji="🛒" title="No enquiries yet" text="Enquiries you send to sellers show up here." />)}
         </>
       )}
+      {asker.node}
       {form && <ListingForm catalog={catalog} shop={shop} listing={form.listing} onClose={() => setForm(null)} onSaved={() => { void load(); onShopChanged(); }} />}
     </div>
   );
 }
+
+const LEAD_LABEL: Record<string, string> = { new: 'NEW', replied: 'REPLIED', closed: 'DONE' };
 
 function EnquiryList({ items, role, onChat, onStatus, onBlocked, onNotice }: {
   items: Enquiry[]; role: 'seller' | 'buyer'; onChat: (conversationId: string) => void; onStatus?: (id: string, s: 'new' | 'replied' | 'closed') => void;
@@ -391,9 +395,10 @@ function EnquiryList({ items, role, onChat, onStatus, onBlocked, onNotice }: {
             {e.photo && <img src={e.photo} alt="" className="w-10 h-10 rounded-lg object-cover shrink-0" />}
             <div className="min-w-0 flex-1">
               <p className="font-bold text-sm truncate">{e.listingTitle}</p>
-              <p className="text-white/60">{role === 'seller' ? 'From' : 'To'} <b>{e.person.name}</b> · {new Date(e.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</p>
+              <p className="text-white/60">{role === 'seller' ? 'From' : 'To'} <b>{e.person.name}</b> · {new Date(e.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</p>
             </div>
-            {role === 'seller' && e.status === 'new' && <span className="text-[10px] font-black text-amber-300 shrink-0">NEW</span>}
+            {/* VYA-B28: every lead shows where it stands. */}
+            {role === 'seller' && <span className={`text-[10px] font-black shrink-0 ${e.status === 'new' ? 'text-amber-300' : e.status === 'replied' ? 'text-emerald-300' : 'text-white/40'}`}>{LEAD_LABEL[e.status] || e.status}</span>}
           </div>
           {e.quantity != null && <p>Wants <b>{qtyText(e.quantity, e.unit)}</b></p>}
           {e.message && <p className="text-white/70">“{e.message}”</p>}
@@ -402,6 +407,7 @@ function EnquiryList({ items, role, onChat, onStatus, onBlocked, onNotice }: {
               <MessageCircle className="w-3.5 h-3.5" /> {role === 'seller' ? 'Reply' : 'Open chat'}
             </button>
             {role === 'seller' && e.status !== 'closed' && <button onClick={() => onStatus?.(e.id, 'closed')} className="min-h-11 px-3 py-1.5 rounded-lg bg-white/10 font-bold">Mark done</button>}
+            {role === 'seller' && e.status === 'closed' && <button onClick={() => onStatus?.(e.id, 'replied')} className="min-h-11 px-3 py-1.5 rounded-lg bg-white/10 font-bold">Reopen</button>}
             {onBlocked && <button onClick={() => block(e)} className="min-h-11 ml-auto px-2 py-1.5 text-orange-300/80 font-bold">Block</button>}
           </div>
         </div>

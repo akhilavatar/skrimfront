@@ -293,7 +293,7 @@ export function WorldActivityScreen() {
         <div className="flex items-center justify-between px-4 h-14">
           <button aria-label="Back"
             onClick={() => navigate(-1)}
-            className="w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-white hover:bg-white/10 transition-colors"
+            className="w-11 h-11 -ml-2 rounded-full flex items-center justify-center text-white hover:bg-white/10 transition-colors"
           >
             <ChevronLeft size={24} />
           </button>
@@ -308,7 +308,7 @@ export function WorldActivityScreen() {
           <div className="relative">
             <button aria-label="More options"
               onClick={() => setShowMenu(!showMenu)}
-              className="w-10 h-10 -mr-2 rounded-full flex items-center justify-center text-white hover:bg-white/10 transition-colors"
+              className="w-11 h-11 -mr-2 rounded-full flex items-center justify-center text-white hover:bg-white/10 transition-colors"
             >
               <MoreVertical size={20} />
             </button>
