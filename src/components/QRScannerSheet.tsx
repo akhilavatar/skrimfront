@@ -31,12 +31,15 @@ export function QRScannerSheet({ isOpen, onClose, myUsername }: Props) {
   const rafRef = useRef<number | null>(null);
 
   const profileUrl = profileLinkLabel(myUsername || 'me');
+  const [manualError, setManualError] = useState<string | null>(null);
 
   const navigateToScannedValue = useCallback((value: string) => {
     const raw = usernameFromProfileValue(value);
-    if (!raw) return;
+    if (!raw) { setManualError("That isn't a SkrimChat username or profile link."); return false; }
+    setManualError(null);
     navigate(`/profile/${raw}`);
     onClose();
+    return true;
   }, [navigate, onClose]);
 
   const stopCamera = useCallback(() => {
@@ -137,7 +140,7 @@ export function QRScannerSheet({ isOpen, onClose, myUsername }: Props) {
             exit={{ y: '100%', opacity: 0 }}
             transition={{ type: 'spring', damping: 25, stiffness: 300 }}
             role="dialog" aria-modal="true" aria-label="QR code"
-            className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[90vh] bg-skrim-surface rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
+            className="sheet-panel w-full fixed bottom-0 left-0 right-0 h-[min(640px,90vh)] bg-[#0A0A0A]/95 backdrop-blur-xl rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
           >
             <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
             <div className="px-6 flex items-center justify-between pb-4 shrink-0 border-b border-white/5">
@@ -237,7 +240,7 @@ export function QRScannerSheet({ isOpen, onClose, myUsername }: Props) {
                         <input
                           type="text"
                           value={manualInput}
-                          onChange={(e) => setManualInput(e.target.value)}
+                          onChange={(e) => { setManualInput(e.target.value); setManualError(null); }}
                           onKeyDown={(e) => e.key === 'Enter' && handleManualSearch()}
                           placeholder="@username or a profile link"
                           className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-neon-purple/50 transition"
@@ -249,6 +252,7 @@ export function QRScannerSheet({ isOpen, onClose, myUsername }: Props) {
                           Go
                         </button>
                       </div>
+                      {manualError && <p role="alert" className="text-xs text-red-300">{manualError}</p>}
                     </div>
                   </motion.div>
                 ) : (

@@ -104,6 +104,7 @@ import { startFromChallenge, isMultiplayerGameType } from '../lib/multiplayerGam
 import { getTrendingSongs } from '../lib/mediaApi';
 import { readReceiptIds } from '../lib/readReceiptIds';
 import { groupRejoinedAt } from '../lib/groupRejoin';
+import { loadSentReadIds, saveSentReadIds } from '../lib/readReceiptMemory';
 
 // Group messages Part 2: marks a frame whose content was already decrypted
 // from a "group-envelopes" copy, so the normal receive branches below can
@@ -1728,6 +1729,12 @@ export default function ChatThreadScreen() {
   // and are left untouched (existing UX). This only fires while the tab
   // is actually visible, mirroring real "seen" semantics.
   const notifiedReadIdsRef = React.useRef<Set<string>>(new Set());
+  // SET-B16: start from what this device already sent for this chat.
+  const notifiedReadChatRef = React.useRef<string | null>(null);
+  if (chatId && notifiedReadChatRef.current !== chatId) {
+    notifiedReadChatRef.current = chatId;
+    notifiedReadIdsRef.current = loadSentReadIds(chatId);
+  }
 
   // A tab that was hidden when messages arrived gets no chance to notify
   // via the effect below (it bails out while document.hidden) — this tick
@@ -1775,7 +1782,9 @@ export default function ChatThreadScreen() {
       if (!ok) {
         console.error('[E2E] Failed to send read receipt for', ids.length, 'messages');
         for (const m of toNotify) notifiedReadIdsRef.current.delete(m.id); // allow retry next trigger
+        return;
       }
+      saveSentReadIds(chatId, notifiedReadIdsRef.current);
     });
   }, [chatId, isGroupChat, readReceiptsEnabledForThisChat, messages, socket, peerUserId, visibilityTick, lockedUntilPin]);
 

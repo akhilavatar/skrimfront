@@ -22,6 +22,7 @@ import {
   bufferToBase64Url,
 } from "./webauthnClient";
 import { useAuthStore } from "../../store/authStore";
+import { shareRecent } from "../shareRecent";
 
 export interface PasskeyDescriptor {
   credentialId: string;
@@ -112,11 +113,18 @@ export async function enrollPasskey(): Promise<void> {
       AccessToken: accessToken,
       Credential: registrationResponseJson,
     })
-  );
+  );  sharedPasskeyList.clear();
 }
 
 /** Each user can register up to 20 passkeys (Cognito's own hard limit) — one page is always enough, no pagination loop needed. */
-export async function listPasskeys(): Promise<PasskeyDescriptor[]> {
+const sharedPasskeyList = shareRecent(fetchPasskeys);
+
+/** Calls close together share one request (SET-B17). */
+export function listPasskeys(): Promise<PasskeyDescriptor[]> {
+  return sharedPasskeyList.get();
+}
+
+async function fetchPasskeys(): Promise<PasskeyDescriptor[]> {
   const accessToken = requireAccessToken();
   const client = await getCognitoIdpClient();
   const result = await client.send(
@@ -137,5 +145,5 @@ export async function deletePasskey(credentialId: string): Promise<void> {
   const client = await getCognitoIdpClient();
   await client.send(
     new DeleteWebAuthnCredentialCommand({ AccessToken: accessToken, CredentialId: credentialId })
-  );
+  );  sharedPasskeyList.clear();
 }

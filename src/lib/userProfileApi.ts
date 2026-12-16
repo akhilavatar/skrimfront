@@ -429,6 +429,19 @@ export async function getFollowers(userId: string, opts?: FollowListOptions): Pr
   return Array.isArray(data.followers) ? data.followers : [];
 }
 
+export interface AlsoFollowPerson { userId: string; username: string; displayName: string | null; avatarUrl: string | null; mutualCount: number }
+
+/** Low round 4 (IDN-B17): GET /users/:userId/also-follow — accounts this person's followers also follow. */
+export async function getPeopleAlsoFollow(userId: string): Promise<AlsoFollowPerson[]> {
+  const baseUrl = requireBaseUrl();
+  const res = await fetch(`${baseUrl}/users/${encodeURIComponent(userId)}/also-follow`, { headers: { ...authHeaders() } });
+  const data = await parseJson(res);
+  if (!res.ok || !data?.success) {
+    throw new UserProfileApiError(data?.error || "Couldn't load suggestions.", codeForStatus(res.status));
+  }
+  return Array.isArray(data.people) ? data.people : [];
+}
+
 /** GET /users/:userId/following — same shape as getFollowers, other direction. */
 export async function getFollowing(userId: string, opts?: FollowListOptions): Promise<UserProfile[]> {
   const baseUrl = requireBaseUrl();

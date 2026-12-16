@@ -38,13 +38,18 @@ export const RetentionSettingsPanel = ({ settings, onChange }: Props) => {
                   role="radio"
                   aria-checked={active}
                   onClick={() => onChange(cat.id, d)}
-                  className={`${d === 0 ? 'col-span-4 ' : ''}min-h-11 py-2 rounded-xl border text-sm font-bold transition-all active:scale-95 ${
+                  aria-label={d === 1 ? '1 day, deletes quickly' : RETENTION_DURATION_LABELS[d]}
+                  className={`${d === 0 ? 'col-span-4 ' : ''}min-h-12 py-2 rounded-xl border text-sm font-bold transition-all active:scale-95 flex flex-col items-center justify-center leading-tight ${
                     active
-                      ? 'bg-neon-purple/25 border-neon-purple-text/70 text-white'
+                      ? 'bg-gradient-to-br from-[#B026FF]/40 to-[#00F0FF]/25 border-[#00F0FF]/70 text-white shadow-[0_0_12px_rgba(0,240,255,0.25)]'
+                      : d === 1
+                      ? 'bg-red-500/5 border-red-500/30 text-white/80 hover:bg-red-500/10'
                       : 'bg-white/5 border-white/10 text-white/70 hover:bg-white/10'
                   }`}
                 >
                   {RETENTION_DURATION_LABELS[d]}
+                  {/* SET-B31: the shortest choice deletes fast, so it says so. */}
+                  {d === 1 && <span className="text-[11px] font-semibold text-red-300">Fast</span>}
                 </button>
               );
             })}

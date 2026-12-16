@@ -10,7 +10,7 @@ import {
 } from '../privacyApi';
 
 // ── Real server connections (replacing the old device-only social graph) ──
-import { getProfileByUsername, getFollowStatus as getFollowStatusReal, followUser as followUserReal, unfollowUser as unfollowUserReal, getFollowers as getFollowersReal, getFollowing as getFollowingReal } from '../userProfileApi';
+import { getProfileByUsername, getFollowStatus as getFollowStatusReal, followUser as followUserReal, unfollowUser as unfollowUserReal, getFollowers as getFollowersReal, getFollowing as getFollowingReal, getPeopleAlsoFollow as getPeopleAlsoFollowReal } from '../userProfileApi';
 import { sendMessageRequest as sendMessageRequestReal } from '../conversationsApi';
 import { getKeywordFilters as getKeywordFiltersReal } from '../privacyApi';
 import { useAuthStore } from '../../store/authStore';
@@ -689,9 +689,18 @@ export async function getPeopleAlsoFollow(
   targetUsername: string,
   currentUsername?: string
 ): Promise<SocialRecommendation[]> {
-  // No server suggestions yet — show none rather than made-up people.
-  void targetUsername; void currentUsername;
-  return [];
+  // Low round 4 (IDN-B17): real suggestions from the server.
+  void currentUsername;
+  const id = await resolveUserId(targetUsername);
+  if (!id) return [];
+  try {
+    return (await getPeopleAlsoFollowReal(id)).map(p => ({
+      username: p.username,
+      displayName: p.displayName || p.username,
+      avatar: p.avatarUrl || DEFAULT_AVATAR,
+      mutualCount: p.mutualCount,
+    }));
+  } catch { return []; }
 }
 
 // ─── KEYWORD FILTERS (comments & DMs) ────────────────────────────────────────

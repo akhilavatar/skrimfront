@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, MoreVertical, MapPin, Link as LinkIcon, Zap, PlaySquare, Bookmark, Repeat, MessageCircle, Eye, Calendar, Sparkles, Bell, BellOff, VolumeX, Volume2, UserX, Flag, Pin, QrCode, Star, Users, BookOpen, Briefcase, ExternalLink, Lock, Ban, Send, Flame, Heart } from 'lucide-react';
+import { ArrowLeft, MoreVertical, MapPin, Link as LinkIcon, Zap, PlaySquare, Bookmark, Repeat, MessageCircle, Eye, Calendar, Sparkles, Bell, BellOff, VolumeX, Volume2, UserX, Flag, Pin, QrCode, Star, Users, BookOpen, Briefcase, ExternalLink, Lock, Ban, Send, Flame, Heart, WifiOff, LayoutGrid, User as UserIcon } from 'lucide-react';
 import { ReportUserSheet } from '../components/ReportUserSheet';
 import { motion, AnimatePresence } from 'motion/react';
 import { mockPosts } from '../lib/mock/mockData';
@@ -35,17 +35,9 @@ import { resolveMyUserId } from '../lib/mock/skrimAlgorithm';
 import { useAuthStore } from '../store/authStore';
 import { openOrRequestDirectChat } from '../lib/directChat';
 
-// Helper to calculate score/grinds based on mock user likes/followers
-const getStats = (user: any) => {
-  const followScore = Math.floor(user.followers * 1.5 + user.following * 0.5);
-  return {
-    pulseScore: Math.floor(followScore * 3 + Math.random() * 500 + 200),
-    blazeRun: Math.floor(Math.random() * 30) + 1,
-    vibeRating: parseFloat((Math.random() * 2 + 8).toFixed(1)),
-    profileViews: Math.floor(Math.random() * 100000) + 500,
-    followers: user.followers
-  };
-};
+// Low round 4 (IDN-B47): no made-up numbers. Until the real creator stats
+// load, every figure is 0.
+const emptyStats = (user: any) => ({ pulseScore: 0, blazeRun: 0, vibeRating: 0, profileViews: 0, followers: user.followers });
 
 export default function OtherUserProfileScreen() {
   const { username } = useParams<{ username: string }>();
@@ -59,6 +51,8 @@ export default function OtherUserProfileScreen() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileErrorKind, setProfileErrorKind] = useState<'not_found' | 'failed' | null>(null);
+  const [profileReloadTick, setProfileReloadTick] = useState(0);
   const [followCounts, setFollowCounts] = useState({ followers: 0, following: 0 });
   const [followStatus, setFollowStatus] = useState({ following: false, followedBy: false });
   // Their Highlight collections (saved on the server, so everyone allowed to
@@ -88,10 +82,13 @@ export default function OtherUserProfileScreen() {
       })
       .catch((err) => {
         if (!active) return;
+        // Low round 4 (IDN-B20): "doesn't exist" and "couldn't load" are different screens.
         if (err instanceof UserProfileApiError && err.code === 'not_found') {
-          setProfileError(`@${username} hasn't set up a profile yet.`);
+          setProfileErrorKind('not_found');
+          setProfileError(`There's no profile at @${username}.`);
         } else {
-          setProfileError(err instanceof UserProfileApiError ? err.message : 'Failed to load this profile.');
+          setProfileErrorKind('failed');
+          setProfileError("We couldn't load this profile. Check your connection and try again.");
         }
       })
       .finally(() => {
@@ -100,7 +97,7 @@ export default function OtherUserProfileScreen() {
     return () => {
       active = false;
     };
-  }, [username]);
+  }, [username, profileReloadTick]);
 
   // Best-effort follower/following counts — the real backend has no
   // dedicated count endpoint, only paginated lists (userProfileService.ts's
@@ -218,7 +215,7 @@ export default function OtherUserProfileScreen() {
   const [selectedMedia, setSelectedMedia] = useState<{index: number, type: 'post'|'vibe'|'saved'|'repost'|'tagged'|string, urls: string[], users?: any[]} | null>(null);
 
   const updatedUserWithCounts = user;
-  const mockStats = React.useMemo(() => getStats(updatedUserWithCounts), [updatedUserWithCounts.followers]);
+  const mockStats = React.useMemo(() => emptyStats(updatedUserWithCounts), [updatedUserWithCounts.followers]);
   const [creatorStats, setCreatorStats] = useState<any>(null);
   const [isStatsUnavailable, setIsStatsUnavailable] = useState(false);
   const stats = creatorStats || mockStats;
@@ -445,11 +442,28 @@ export default function OtherUserProfileScreen() {
   }
 
   if (profileError) {
+    // Low round 4 (IDN-B20, IDN-B35): a top bar with Back, an icon, palette
+    // colours, and Retry when it was only a loading failure.
+    const notFound = profileErrorKind === 'not_found';
     return (
-      <div className="w-full h-full bg-skrim-bg flex flex-col items-center justify-center p-6 text-center">
-        <p className="text-red-400 font-bold mb-2">Profile Unavailable</p>
-        <p className="text-white/60 text-xs mb-4">{profileError}</p>
-        <button onClick={() => navigate(-1)} className="px-4 py-2 bg-neon-purple hover:bg-neon-purple/80 text-white font-bold rounded-xl text-xs">Go Back</button>
+      <div className="w-full h-full bg-skrim-bg flex flex-col">
+        <div className="flex items-center px-3 pt-3">
+          <button onClick={() => navigate(-1)} aria-label="Back" className="w-11 h-11 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-white/80 hover:bg-white/10">
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+        </div>
+        <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
+          <div className="w-16 h-16 rounded-full bg-white/5 border border-[#00F0FF]/30 flex items-center justify-center mb-4">
+            {notFound ? <UserX className="w-7 h-7 text-[#00F0FF]" /> : <WifiOff className="w-7 h-7 text-[#00F0FF]" />}
+          </div>
+          <p className="text-white font-bold text-lg mb-1">{notFound ? 'Profile not found' : "Couldn't load profile"}</p>
+          <p className="text-white/60 text-sm mb-5 max-w-xs">{profileError}</p>
+          {notFound ? (
+            <button onClick={() => navigate(-1)} className="min-h-11 px-6 rounded-xl bg-white/10 text-white font-bold text-sm">Go back</button>
+          ) : (
+            <button onClick={() => setProfileReloadTick(t => t + 1)} className="min-h-11 px-6 rounded-xl bg-gradient-to-r from-[#B026FF] to-[#00F0FF] text-white font-bold text-sm">Try again</button>
+          )}
+        </div>
       </div>
     );
   }
@@ -540,7 +554,11 @@ export default function OtherUserProfileScreen() {
             
             <div className="flex flex-col items-end gap-2 flex-1 min-w-0 ml-3">
                <div className="flex flex-wrap justify-end gap-2">
-                  <FollowButton userId={user.id} variant="profile" onFollowChange={(isFollowing) => setFollowStatus(prev => ({ ...prev, following: isFollowing }))} />
+                  <FollowButton userId={user.id} variant="profile" onFollowChange={(isFollowing) => {
+                    // Low round 4 (IDN-B05): the follower count moves straight away.
+                    if (followStatus.following !== isFollowing) setFollowCounts(c => ({ ...c, followers: Math.max(0, c.followers + (isFollowing ? 1 : -1)) }));
+                    setFollowStatus(prev => ({ ...prev, following: isFollowing }));
+                  }} />
                   <button 
                     onClick={() => navigate(`/books/${user.username.replace('@', '')}`)}
                     aria-label="Books"
@@ -660,7 +678,7 @@ export default function OtherUserProfileScreen() {
                   <p className="text-[11px] text-gray-500 mt-1">Real-time creator milestone ledger is currently offline</p>
                </div>
             ) : (
-               <div className="grid grid-cols-4 gap-2 mb-6">
+               <div className="grid grid-cols-3 gap-2 mb-6">
                   <button onClick={() => setActiveStatType('pulse')} className="bg-skrim-surface border border-white/5 rounded-xl p-3 flex flex-col items-center justify-center gap-1 group w-full">
                     <Zap className="w-5 h-5 text-yellow-400 group-hover:drop-shadow-[0_0_8px_rgba(250,204,21,0.8)] transition-all" />
                     <span className="text-[11px] text-gray-300">Score</span>
@@ -676,11 +694,7 @@ export default function OtherUserProfileScreen() {
                     <span className="text-[11px] text-gray-300">Views</span>
                     <span className="text-xs font-bold text-white">{(stats.profileViews >= 1000 ? (stats.profileViews / 1000).toFixed(1) + 'K' : stats.profileViews)}</span>
                   </button>
-                  <button onClick={() => setActiveStatType('vibe')} className="bg-skrim-surface border border-white/5 rounded-xl p-3 flex flex-col items-center justify-center gap-1 group w-full">
-                    <Heart className="w-5 h-5 text-neon-purple-text group-hover:drop-shadow-[0_0_8px_rgba(199,125,255,0.8)] transition-all" />
-                    <span className="text-[11px] text-gray-300">Rating</span>
-                    <span className="text-xs font-bold text-white">{stats.vibeRating}</span>
-                  </button>
+                  {/* Low round 4 (IDN-B10): the old 0-10 "Rating" tile is gone; the real 1-5 creator rating is just below. */}
                </div>
             )}
 
@@ -774,9 +788,10 @@ export default function OtherUserProfileScreen() {
       {/* Tabs */}
       <div className="flex px-4 border-b border-white/10 mb-4 bg-skrim-bg sticky top-[72px] z-30">
         {[
-          { id: 'posts', label: 'Posts', icon: Zap },
+          // Low round 4 (IDN-B33): same icons and names as on your own profile.
+          { id: 'posts', label: 'Posts', icon: LayoutGrid },
           { id: 'vibes', label: 'Vibes', icon: PlaySquare },
-          { id: 'tagged', label: 'Tagged', icon: Sparkles },
+          { id: 'tagged', label: 'Tagged', icon: UserIcon },
           { id: 'portfolio', label: 'Portfolio', icon: Briefcase }
         ].map(tab => (
           <button
@@ -785,6 +800,7 @@ export default function OtherUserProfileScreen() {
             className={`flex-1 py-4 flex flex-col items-center gap-1.5 transition relative ${activeTab === tab.id ? 'text-white' : 'text-gray-500 hover:text-gray-300'}`}
           >
             <tab.icon className={`w-5 h-5 ${activeTab === tab.id ? 'text-neon-purple drop-shadow-[0_0_8px_rgba(176,38,255,0.8)]' : ''}`} />
+            <span className="text-[11px] font-semibold leading-none">{tab.label}</span>
             {activeTab === tab.id && (
               <motion.div layoutId="activeProfileTab" className="absolute bottom-0 left-0 right-0 h-0.5 bg-neon-purple shadow-[0_0_8px_rgba(176,38,255,0.8)]" />
             )}

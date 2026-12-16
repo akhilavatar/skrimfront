@@ -185,7 +185,7 @@ export function PortfolioEntryComposer({ isOpen, onClose, username, editingEntry
               <button
                 onClick={handleSave}
                 disabled={!canSave}
-                className="w-full mt-2 py-3.5 rounded-xl bg-gradient-to-r from-neon-purple to-neon-blue text-black font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98] transition"
+                className="w-full mt-2 min-h-12 py-3 rounded-xl bg-gradient-to-r from-[#B026FF] to-[#00F0FF] text-white font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98] transition"
               >
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                 {saving ? 'Saving…' : editingEntry ? 'Save Changes' : 'Add to Portfolio'}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Flag, Check } from 'lucide-react';
+import { X, Flag, Check, Bot, Frown, AlertTriangle, HelpCircle, type LucideIcon } from 'lucide-react';
 import { reportContent, PulseContentApiError, type ReactionContentType, type ContentReportReason } from '../lib/pulseContentApi';
 
 /**
@@ -13,11 +13,11 @@ import { reportContent, PulseContentApiError, type ReactionContentType, type Con
  * other) — no client-side reason-mapping layer needed, unlike
  * ReportUserSheet's 8-reason UI mapped down onto Orbit's own set.
  */
-const REPORT_REASONS: { id: ContentReportReason; label: string; icon: string }[] = [
-  { id: 'spam', label: 'Spam', icon: '🤖' },
-  { id: 'harassment', label: 'Harassment', icon: '😡' },
-  { id: 'inappropriate', label: 'Inappropriate content', icon: '⚠️' },
-  { id: 'other', label: 'Something else', icon: '❓' },
+const REPORT_REASONS: { id: ContentReportReason; label: string; icon: LucideIcon }[] = [
+  { id: 'spam', label: 'Spam', icon: Bot },
+  { id: 'harassment', label: 'Harassment', icon: Frown },
+  { id: 'inappropriate', label: 'Inappropriate content', icon: AlertTriangle },
+  { id: 'other', label: 'Something else', icon: HelpCircle },
 ];
 
 interface Props {
@@ -79,7 +79,7 @@ export function ReportContentSheet({ isOpen, onClose, contentType, contentId, co
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className="sheet-panel w-full fixed bottom-0 inset-x-0 bg-skrim-surface border-t border-white/10 rounded-t-3xl z-[401] max-h-[90vh] flex flex-col overflow-hidden"
+            className="sheet-panel w-full fixed bottom-0 inset-x-0 bg-[#0A0A0A]/95 backdrop-blur-xl border-t border-white/10 rounded-t-3xl z-[401] max-h-[90vh] flex flex-col overflow-hidden"
           >
             <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
 
@@ -120,7 +120,7 @@ export function ReportContentSheet({ isOpen, onClose, contentType, contentId, co
                       }`}
                     >
                       <div className="flex items-center gap-3">
-                        <span className="text-xl">{reason.icon}</span>
+                        <reason.icon className="w-5 h-5 text-[#00F0FF]" aria-hidden />
                         <span className={`font-medium text-sm ${selected === reason.id ? 'text-white' : 'text-white/70'}`}>
                           {reason.label}
                         </span>

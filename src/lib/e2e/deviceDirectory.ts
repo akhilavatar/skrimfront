@@ -21,6 +21,7 @@
 import { getSignalingHttpUrl } from "../getSignalingUrl";
 import { useAuthStore } from "../../store/authStore";
 import { webKeyStorage } from "./keyStorage";
+import { shareRecent } from "../shareRecent";
 
 /**
  * FIX (Phase 8 part 2 prep): this used to send `idToken`. skrimchat-signaling's
@@ -122,7 +123,14 @@ export interface DeviceRecord {
   status: "active" | "revoked" | "deactivated" | string;
 }
 
-export async function listMyDevices(): Promise<DeviceRecord[]> {
+const sharedDeviceList = shareRecent(fetchMyDevices);
+
+/** All of this account's devices. Calls close together share one request (SET-B17). */
+export function listMyDevices(): Promise<DeviceRecord[]> {
+  return sharedDeviceList.get();
+}
+
+async function fetchMyDevices(): Promise<DeviceRecord[]> {
   const all: DeviceRecord[] = [];
   let page = 1;
   const pageSize = 100;
@@ -169,7 +177,7 @@ export async function revokeDevice(deviceId: string, reason?: string): Promise<v
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     throw new Error(data?.error || `POST /devices/revoke failed: HTTP ${res.status}`);
-  }
+  }  sharedDeviceList.clear();
 }
 
 // -----------------------------------------------------------------------------
