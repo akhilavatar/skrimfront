@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Settings2, Users, Sparkles, X, Mic, LogIn, MapPin, MapPinOff, FlaskConical, Inbox } from 'lucide-react';
+import { Settings2, MapPin, MapPinOff, Inbox } from 'lucide-react';
 import { useOrbit, OrbitUser } from '../hooks/useOrbit';
 import { OrbitUserCard } from '../components/orbit/OrbitUserCard';
 import { IcebreakerSheet } from '../components/orbit/IcebreakerSheet';
@@ -9,8 +9,7 @@ import { OrbitSettingsSheet } from '../components/orbit/OrbitSettingsSheet';
 import { getLoveMe } from '../lib/loveApi';
 import { OrbitProfileSetupSheet } from '../components/orbit/OrbitProfileSetupSheet';
 import { OrbitAvatar } from '../components/orbit/OrbitAvatar';
-import { MOOD_META, mockActivityRooms, mockOrbitEvents, IcebreakerType, ActivityRoom } from '../lib/mock/mockOrbit';
-import { useVoiceRoomStore, VoiceRoomData } from '../store/voiceRoomStore';
+import { MOOD_META, IcebreakerType } from '../lib/mock/mockOrbit';
 import { ReportUserSheet } from '../components/ReportUserSheet';
 import { FollowButton } from '../components/ui';
 import { getRevealedUserIdForPublicId } from '../lib/orbitReveal';
@@ -43,6 +42,11 @@ export default function OrbitScreen() {
     revealMatch,
     requestsRemaining,
     dailyLimit,
+    limitKnown,
+    requestsError,
+    refreshRequests,
+    retryProfile,
+    retryUsers,
     locationStatus,
     requestLocation,
     isLoading,
@@ -55,7 +59,6 @@ export default function OrbitScreen() {
   const [icebreakerUser, setIcebreakerUser] = useState<OrbitUser | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [requestsSheetOpen, setRequestsSheetOpen] = useState(false);
-  const [activeRoomModal, setActiveRoomModal] = useState<ActivityRoom | null>(null);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [matchBusy, setMatchBusy] = useState<string | null>(null);
   const [matchError, setMatchError] = useState<string | null>(null);
@@ -99,7 +102,6 @@ export default function OrbitScreen() {
     }
     navigate(`/chat/${result.chatId}`);
   };
-  const { setActiveRoom } = useVoiceRoomStore();
   const pendingIncomingCount = incomingRequests.filter((r) => r.status === 'sent').length;
 
   const myMood = MOOD_META[settings.mood];
@@ -129,28 +131,6 @@ export default function OrbitScreen() {
       throw new Error(result.message);
     }
     navigate(`/chat/${result.chatId}`);
-  };
-
-  const handleJoinRoom = (room: ActivityRoom) => {
-    const roomData: VoiceRoomData = {
-      id: `room_${room.id}`,
-      title: room.name,
-      community: 'Orbit',
-      atmosphere: 'nebula',
-      startedAt: Date.now() - 5 * 60 * 1000,
-      isLive: true,
-      isLocked: false,
-      speakers: [
-        { id: 's1', name: 'Host', initial: room.emoji, role: 'host', muted: false, speaking: false },
-      ],
-      listeners: Array.from({ length: Math.min(room.orbitCount - 1, 8) }, (_, i) => ({
-        id: `l${i + 1}`,
-        initial: String.fromCharCode(65 + i),
-      })),
-      totalListeners: room.orbitCount,
-    };
-    setActiveRoom(roomData, 'pre-entry');
-    setActiveRoomModal(null);
   };
 
   const handleSend = (type: IcebreakerType) => {
@@ -230,7 +210,7 @@ export default function OrbitScreen() {
         ) : profileStatus === 'error' ? (
           <div className="flex flex-col items-center justify-center py-20 text-center px-6">
             <p className="text-red-400 font-medium mb-3">{profileError}</p>
-            <button onClick={() => window.location.reload()} className="min-h-11 px-4 py-2 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Try Again</button>
+            <button onClick={retryProfile} className="min-h-11 px-4 py-2 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Try Again</button>
           </div>
         ) : profileStatus === 'missing' ? (
           <OrbitProfileSetupSheet onCreate={createProfile} />
@@ -306,74 +286,23 @@ export default function OrbitScreen() {
         ) : error ? (
           <div className="flex flex-col items-center justify-center py-20 text-center px-6">
             <p className="text-red-400 font-medium mb-3">{error}</p>
-            <button onClick={() => window.location.reload()} className="min-h-11 px-4 py-2 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Try Again</button>
+            <button onClick={() => retryUsers()} className="min-h-11 px-4 py-2 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Try Again</button>
           </div>
         ) : (
           <>
             {/* Radius / count bar */}
         <div className="px-4 py-3 flex items-center justify-between">
           <p className="text-xs text-white/50">
-            <span className="text-white font-bold">{visibleUsers.length}</span> people within{' '}
+            <span className="text-white font-bold">{visibleUsers.length}</span> {visibleUsers.length === 1 ? 'person' : 'people'} within{' '}
             <span className="text-neon-blue font-bold">{settings.radiusKm} km</span>
           </p>
           <p className="text-[11px] text-white/55">
-            {dailyLimit === null || !isFinite(requestsRemaining) ? 'Unlimited icebreakers' : `${requestsRemaining}/${dailyLimit} icebreakers left today`}
+            {!limitKnown ? 'Checking icebreakers left…' : dailyLimit === null || !isFinite(requestsRemaining) ? 'Unlimited icebreakers' : `${requestsRemaining}/${dailyLimit} icebreakers left today`}
           </p>
         </div>
 
-        {/* Orbit events */}
-        {mockOrbitEvents.length > 0 && (
-          <div className="px-4 mb-4">
-            <div className="flex gap-2 overflow-x-auto no-scrollbar">
-              {mockOrbitEvents.map((evt) => (
-                <div
-                  key={evt.id}
-                  className="glass-panel rounded-2xl p-3 min-w-[200px] shrink-0 flex flex-col gap-1.5"
-                >
-                  <div className="flex items-center gap-1.5 text-xs text-white/60">
-                    <Sparkles className="w-3.5 h-3.5 text-neon-purple" />
-                    {evt.text}
-                  </div>
-                  <p className="text-sm font-bold">{evt.cta}</p>
-                  <button
-                    onClick={() => {
-                      const matchedRoom = mockActivityRooms.find((r) =>
-                        evt.text.toLowerCase().includes(r.name.split(' ')[0].toLowerCase())
-                      ) || mockActivityRooms[0];
-                      setActiveRoomModal(matchedRoom);
-                    }}
-                    className="min-h-11 self-start text-[11px] font-bold text-neon-blue mt-1"
-                  >
-                    Join →
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Activity rooms (hidden until real rooms exist) */}
-        {mockActivityRooms.length > 0 && (
-        <div className="px-4 mb-4">
-          <p className="text-[10px] font-black uppercase tracking-[0.15em] text-white/55 mb-2 flex items-center gap-1.5">
-            <Users className="w-3 h-3" /> Activity Rooms
-            <span className="normal-case tracking-normal text-amber-300/80 font-bold">· demo</span>
-          </p>
-          <div className="flex gap-2 overflow-x-auto no-scrollbar">
-            {mockActivityRooms.map((room) => (
-              <button
-                key={room.id}
-                onClick={() => setActiveRoomModal(room)}
-                className="min-h-11 glass-panel rounded-xl px-3 py-2 min-w-[110px] shrink-0 text-left active:scale-95 transition"
-              >
-                <p className="text-lg">{room.emoji}</p>
-                <p className="text-xs font-bold truncate">{room.name}</p>
-                <p className="text-[10px] text-white/40">{room.orbitCount} orbit</p>
-              </button>
-            ))}
-          </div>
-        </div>
-        )}
+        {/* Low round 7 (ORB-B17): the sample events and activity rooms are gone
+            until Orbit has real ones; no made-up speakers or counts. */}
 
         {/* Your matches — always reachable, even when they aren't nearby */}
         {matches.length > 0 && (
@@ -487,6 +416,7 @@ export default function OrbitScreen() {
         onClose={() => setIcebreakerUser(null)}
         onSend={handleSend}
         requestsRemaining={requestsRemaining}
+        limitKnown={limitKnown}
       />
 
       <IcebreakerRequestsSheet
@@ -496,6 +426,8 @@ export default function OrbitScreen() {
         onAccept={acceptIncomingRequest}
         onDecline={declineIncomingRequest}
         onClose={() => setRequestsSheetOpen(false)}
+        loadError={requestsError}
+        onRetry={() => { void refreshRequests(); }}
       />
 
       <OrbitSettingsSheet
@@ -518,46 +450,6 @@ export default function OrbitScreen() {
         </div>
       )}
 
-      {/* Activity Room Modal */}
-      {activeRoomModal && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm" onClick={() => setActiveRoomModal(null)}>
-          <div
-            className="w-full max-w-lg glass-panel rounded-t-3xl p-6 pb-10 flex flex-col gap-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="text-3xl">{activeRoomModal.emoji}</span>
-                <div>
-                  <p className="font-black text-lg text-white">{activeRoomModal.name}</p>
-                  <p className="text-[11px] text-white/40">{activeRoomModal.orbitCount} people orbit in this room</p>
-                </div>
-              </div>
-              <button aria-label="Close" onClick={() => setActiveRoomModal(null)} className="min-h-11 p-2 rounded-full glass-panel min-w-11 inline-flex items-center justify-center">
-                <X className="w-4 h-4 text-white/60" />
-              </button>
-            </div>
-            <div className="flex items-center gap-2 text-xs text-amber-300 bg-amber-500/10 rounded-xl px-3 py-2">
-              <FlaskConical className="w-3.5 h-3.5 shrink-0" />
-              Demo room — preview only, not a real live voice room yet
-            </div>
-            <div className="flex gap-3">
-              <button
-                onClick={() => handleJoinRoom(activeRoomModal)}
-                className="flex-1 flex items-center justify-center gap-2 py-3 rounded-2xl font-bold text-sm text-black bg-gradient-to-r from-neon-purple to-neon-blue shadow-neon-purple active:scale-95 transition"
-              >
-                <Mic className="w-4 h-4" /> Join as Speaker
-              </button>
-              <button
-                onClick={() => handleJoinRoom(activeRoomModal)}
-                className="flex-1 flex items-center justify-center gap-2 py-3 rounded-2xl font-bold text-sm text-white glass-panel active:scale-95 transition"
-              >
-                <LogIn className="w-4 h-4" /> Join as Listener
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

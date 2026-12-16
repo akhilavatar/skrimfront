@@ -205,7 +205,7 @@ function CreatorFollowRow({ creator, onClick }: { creator: any, onClick: () => v
         case it's in.
       */}
       <div onClick={(e) => e.stopPropagation()} className="shrink-0">
-        <FollowButton userId={creator.id} />
+        <FollowButton userId={creator.id} name={creator.name} />
       </div>
     </div>
   );
@@ -250,10 +250,20 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
   const navigate = useNavigate();
   const myUserId = resolveMyUserId();
 
+  // Low round 7 (DIS-B11): recent searches belong to this account only.
+  const recentKey = `recentSearches:${myUserId || 'signed-out'}`;
   const [recentSearches, setRecentSearches] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem('recentSearches') || '[]'); } 
+    try {
+      localStorage.removeItem('recentSearches');
+      const list = JSON.parse(localStorage.getItem(recentKey) || '[]');
+      return Array.isArray(list) ? list : [];
+    }
     catch { return []; }
   });
+  const clearAllRecent = () => {
+    setRecentSearches([]);
+    try { localStorage.removeItem(recentKey); } catch {}
+  };
 
   // Recent real Vibes — only used for word/#tag suggestions while typing.
   useEffect(() => {
@@ -324,7 +334,7 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
       setRecentSearches(prev => {
         if (prev.includes(q)) return prev;
         const next = [q, ...prev].slice(0, 5);
-        try { localStorage.setItem('recentSearches', JSON.stringify(next)); } catch {}
+        try { localStorage.setItem(recentKey, JSON.stringify(next)); } catch {}
         return next;
       });
     }, 2000);
@@ -372,7 +382,7 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
     e.stopPropagation();
     const newRecent = recentSearches.filter(s => s !== search);
     setRecentSearches(newRecent);
-    localStorage.setItem('recentSearches', JSON.stringify(newRecent));
+    try { localStorage.setItem(recentKey, JSON.stringify(newRecent)); } catch {}
   };
 
   const hasResults = creatorResults.length > 0 || vibeResults.length > 0 || worldResults.length > 0 || realContentResults.length > 0;
@@ -446,7 +456,10 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
           <div className="flex flex-col gap-6">
             {recentSearches.length > 0 && (
               <div>
-                <h3 className="text-white/60 text-xs font-bold uppercase tracking-wider mb-3 px-1">Recent Searches</h3>
+                <div className="flex items-center justify-between mb-3 px-1">
+                  <h3 className="text-white/60 text-xs font-bold uppercase tracking-wider">Recent Searches</h3>
+                  <button type="button" onClick={clearAllRecent} className="min-h-11 px-2 text-xs font-semibold text-neon-blue hover:underline">Clear all</button>
+                </div>
                 <div className="flex flex-col gap-1">
                   {recentSearches.map(term => (
                     <div role="button" tabIndex={0} 

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { friendlyError } from '../lib/friendlyError';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Flag, ChevronRight, Check, Bot, Frown, AlertTriangle, VenetianMask, EyeOff, Siren, BadgeDollarSign, HelpCircle, type LucideIcon } from 'lucide-react';
@@ -110,7 +111,7 @@ export const ReportUserSheet = ({ isOpen, onClose, reportedUserId, displayName, 
         setDetails('');
       }, 2500);
     } catch (err: any) {
-      setSubmitError(err.message || 'Failed to submit report. Please try again.');
+      setSubmitError(friendlyError(err, "Couldn't send the report. Try again."));
     } finally {
       setIsSubmitting(false);
     }

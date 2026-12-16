@@ -15,5 +15,7 @@ export function friendlyError(err: unknown, fallback: string): string {
   if (isNetworkError(err)) return "You're offline or the server can't be reached.";
   const msg = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
   if (!msg || /HTTP \d{3}|^[A-Z]+ \/[a-z]/.test(msg)) return fallback;
+  // Low round 7 (DIS-B12): rate-limit replies read as a gentle pause, not an error.
+  if (/too many requests|rate.?limit/i.test(msg)) return 'Lots of activity right now. Try again in a moment.';
   return msg;
 }

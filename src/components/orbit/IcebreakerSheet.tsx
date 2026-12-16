@@ -9,9 +9,11 @@ interface Props {
   onClose: () => void;
   onSend: (type: IcebreakerType) => Promise<SendIcebreakerResult>;
   requestsRemaining: number;
+  /** Low round 7 (ORB-B13): false until the server has said how many are left. */
+  limitKnown?: boolean;
 }
 
-export function IcebreakerSheet({ user, onClose, onSend, requestsRemaining }: Props) {
+export function IcebreakerSheet({ user, onClose, onSend, requestsRemaining, limitKnown = true }: Props) {
   const [sentType, setSentType] = useState<IcebreakerType | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -99,7 +101,7 @@ export function IcebreakerSheet({ user, onClose, onSend, requestsRemaining }: Pr
               </div>
               <p className="text-[11px] text-white/55 mt-4 text-center">
                 {requestsRemaining > 0
-                  ? (isFinite(requestsRemaining) ? `${requestsRemaining} icebreakers left today` : 'Unlimited icebreakers')
+                  ? (!limitKnown ? 'Checking icebreakers left…' : isFinite(requestsRemaining) ? `${requestsRemaining} ${requestsRemaining === 1 ? 'icebreaker' : 'icebreakers'} left today` : 'Unlimited icebreakers')
                   : 'Daily limit reached — verify your account for more'}
               </p>
             </>

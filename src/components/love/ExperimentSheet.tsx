@@ -4,6 +4,7 @@ import {
   getExperiment, inviteExperiment, respondExperiment, submitExperimentStep, chooseExperiment,
   type ExperimentView, type LoveCatalog, type MatchView,
 } from '../../lib/loveApi';
+import { friendlyError } from '../../lib/friendlyError';
 
 /**
  * The Experiment — an opt-in game for two matched people:
@@ -23,8 +24,15 @@ export function ExperimentSheet({ match, catalog, onClose, onChanged }: { match:
 
   useEffect(() => {
     if (!match.experiment) return;
-    getExperiment(match.experiment.id).then(setExp).catch((e) => setError(e.message)).finally(() => setLoading(false));
+    getExperiment(match.experiment.id).then(setExp).catch((e) => setError(friendlyError(e, "Couldn't load the Experiment. Try again."))).finally(() => setLoading(false));
   }, [match.experiment]);
+
+  // Low round 7 (ORB-B31): Esc closes the sheet.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   // While waiting on the other person, check back every 15s.
   useEffect(() => {
@@ -40,7 +48,7 @@ export function ExperimentSheet({ match, catalog, onClose, onChanged }: { match:
       setExp(await fn());
       onChanged();
     } catch (e: any) {
-      setError(e?.message || 'Something went wrong.');
+      setError(friendlyError(e, 'Something went wrong. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -139,7 +147,7 @@ export function ExperimentSheet({ match, catalog, onClose, onChanged }: { match:
               <div key={p.id} className="rounded-xl bg-white/5 p-2 space-y-1.5">
                 {(['mine', 'guess'] as const).map((row) => (
                   <div key={row} className="flex items-center gap-2">
-                    <span className="w-14 text-[10px] text-white/40 font-bold uppercase">{row === 'mine' ? 'Me' : `${name.slice(0, 8)}?`}</span>
+                    <span className="w-16 shrink-0 text-[10px] leading-tight text-white/40 font-bold break-words">{row === 'mine' ? 'Me' : `${name}'s pick?`}</span>
                     {(['a', 'b'] as const).map((side) => {
                       const val = row === 'mine' ? mine[p.id] : guess[p.id];
                       return (
@@ -204,11 +212,11 @@ export function ExperimentSheet({ match, catalog, onClose, onChanged }: { match:
   };
 
   return (
-    <div className="fixed inset-0 z-[80] bg-black/70 flex items-end sm:items-center justify-center" onClick={onClose}>
+    <div role="dialog" aria-modal="true" aria-labelledby="experiment-title" className="fixed inset-0 z-[80] bg-black/70 flex items-end sm:items-center justify-center" onClick={onClose}>
       <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#0f0f12] border border-white/10 p-5 pb-8 space-y-4" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
-          <h2 className="font-black text-lg flex items-center gap-2"><FlaskConical className="w-5 h-5 text-neon-purple" /> The Experiment</h2>
-          <button onClick={onClose} aria-label="Close"><X className="w-5 h-5" /></button>
+          <h2 id="experiment-title" className="font-black text-lg flex items-center gap-2"><FlaskConical className="w-5 h-5 text-neon-purple" /> The Experiment</h2>
+          <button onClick={onClose} aria-label="Close" className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-full hover:bg-white/10"><X className="w-5 h-5" /></button>
         </div>
         {error && <p className="text-xs text-red-400">{error}</p>}
         {body()}

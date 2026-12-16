@@ -108,6 +108,9 @@ async function performSignOut(set: AuthSet, get: AuthGet, opts?: { stay?: boolea
       try {
         localStorage.removeItem('skrimchat_user');
         localStorage.removeItem('skrimchat_mock_user');
+        // Low round 7 (DIS-B11): recent searches go with the account.
+        localStorage.removeItem('recentSearches');
+        if (user?.id) localStorage.removeItem(`recentSearches:${user.id}`);
       } catch {}
       // This account's drafts, notifications, game levels and other
       // per-account keys are put away for its next sign-in, so the next

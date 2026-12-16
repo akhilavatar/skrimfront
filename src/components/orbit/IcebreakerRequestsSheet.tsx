@@ -14,6 +14,9 @@ interface Props {
   onAccept: (requestId: string) => Promise<RespondToIcebreakerResult>;
   onDecline: (requestId: string) => Promise<RespondToIcebreakerResult>;
   onClose: () => void;
+  /** Low round 7 (ORB-B14): set when the last check for requests failed. */
+  loadError?: string | null;
+  onRetry?: () => void;
 }
 
 /**
@@ -35,7 +38,7 @@ function resolveSender(req: OrbitRequestRow, users: OrbitUser[]): { nickname: st
   return { nickname: req.counterpartNickname || 'Someone nearby', avatar: req.counterpartAvatar || '' };
 }
 
-export function IcebreakerRequestsSheet({ open, incoming, users, onAccept, onDecline, onClose }: Props) {
+export function IcebreakerRequestsSheet({ open, incoming, users, onAccept, onDecline, onClose, loadError, onRetry }: Props) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorFor, setErrorFor] = useState<Record<string, string>>({});
 
@@ -88,8 +91,16 @@ export function IcebreakerRequestsSheet({ open, incoming, users, onAccept, onDec
               </button>
             </div>
 
+            {loadError && (
+              <div role="alert" className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-red-500/10 border border-red-500/20 px-3 py-2">
+                <p className="text-xs text-red-300">{loadError}</p>
+                {onRetry && (
+                  <button onClick={onRetry} className="min-h-11 px-3 text-xs font-bold text-white rounded-full bg-white/10 hover:bg-white/20 shrink-0">Try again</button>
+                )}
+              </div>
+            )}
             {pending.length === 0 ? (
-              <p className="text-white/40 text-sm text-center py-8">No pending requests right now.</p>
+              <p className="text-white/40 text-sm text-center py-8">{loadError ? 'Your requests will show here once they load.' : 'No pending requests right now.'}</p>
             ) : (
               <div className="flex flex-col gap-2">
                 {pending.map((req) => {

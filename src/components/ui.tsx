@@ -6,6 +6,7 @@ import { twMerge } from 'tailwind-merge';
 import { getFollowStatus, followUser as followUserReal, unfollowUser as unfollowUserReal, UserProfileApiError } from '../lib/userProfileApi';
 import { getPendingFollowRequest, markFollowRequestPending, clearPendingFollowRequest } from '../lib/pendingFollowRequests';
 import { useSignalStore } from '../store/signalStore';
+import { friendlyError } from '../lib/friendlyError';
 
 export function cn(...inputs: ClassValue[]) {
 
@@ -80,7 +81,7 @@ export function AvatarWithRing({ src, size = "md", isStory = false, className, s
  * until the real response arrives is deliberately NOT optimistic, to
  * avoid a false "Following ✓" flash for a private target.
  */
-export function FollowButton({ userId, variant = 'default', className, onFollowChange }: { userId: string, variant?: 'default'|'profile', className?: string, onFollowChange?: (isFollowing: boolean) => void }) {
+export function FollowButton({ userId, variant = 'default', className, onFollowChange, name }: { userId: string, variant?: 'default'|'profile', className?: string, onFollowChange?: (isFollowing: boolean) => void, name?: string }) {
   const [following, setFollowing] = useState(false);
   const [requested, setRequested] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -105,7 +106,7 @@ export function FollowButton({ userId, variant = 'default', className, onFollowC
         }
       })
       .catch((err) => {
-        if (active) setError(err instanceof UserProfileApiError ? err.message : 'Failed to load follow status.');
+        if (active) setError(friendlyError(err, "Couldn't check follow status."));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -141,7 +142,7 @@ export function FollowButton({ userId, variant = 'default', className, onFollowC
         onFollowChange?.(false);
       } catch (err) {
         setFollowing(true); // rollback
-        setError(err instanceof UserProfileApiError ? err.message : 'Something went wrong.');
+        setError(friendlyError(err, 'Something went wrong.'));
       } finally {
         setBusy(false);
       }
@@ -173,7 +174,7 @@ export function FollowButton({ userId, variant = 'default', className, onFollowC
       if (err instanceof UserProfileApiError && err.code === 'forbidden') {
         setError('Unable to follow this account.');
       } else {
-        setError(err instanceof UserProfileApiError ? err.message : 'Something went wrong.');
+        setError(friendlyError(err, 'Something went wrong.'));
       }
     } finally {
       setBusy(false);
@@ -208,7 +209,8 @@ export function FollowButton({ userId, variant = 'default', className, onFollowC
         onClick={handleToggle}
         disabled={busy || loading}
         aria-pressed={following}
-        className={cn(`inline-flex items-center gap-1 whitespace-nowrap min-h-8 px-3 py-1.5 text-xs font-semibold rounded-full transition-colors active:scale-95 disabled:opacity-60 ${
+        aria-label={name ? (following ? `Following ${name}. Tap to unfollow` : requested ? `Follow request sent to ${name}` : `Follow ${name}`) : undefined}
+        className={cn(`inline-flex items-center justify-center gap-1 whitespace-nowrap min-h-11 min-w-11 px-3 py-1.5 text-xs font-semibold rounded-full transition-colors active:scale-95 disabled:opacity-60 ${
           following
             ? 'bg-white/10 text-white hover:bg-white/20'
             : requested
