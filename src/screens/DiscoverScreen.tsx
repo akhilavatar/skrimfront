@@ -15,7 +15,7 @@ import { CaptionWithHashtags } from '../components/CaptionWithHashtags';
 import { useWorlds } from '../hooks/useWorldMembership';
 import { PreSearchBentoGrid } from '../components/PreSearchBentoGrid';
 import { FollowButton } from '../components/ui';
-import { searchDiscover, getSuggestedCreators as getSuggestedCreatorsReal, type DiscoverContentResult, type SuggestedCreator } from '../lib/discoverApi';
+import { searchDiscover, getSuggestedCreators as getSuggestedCreatorsReal, suggestionReasonText, type DiscoverContentResult, type SuggestedCreator } from '../lib/discoverApi';
 import { resolvePulseAuthorDisplay, listPosts, listVibes, vibeViewToLegacyShape, getVibe } from '../lib/pulseContentApi';
 import { resolveMyUserId } from '../lib/mock/skrimAlgorithm';
 import type { UserProfile } from '../lib/userProfileApi';
@@ -489,12 +489,16 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
                   <div className="flex flex-col gap-3">
                     {suggestedCreators.map(creator => {
                       const row = userProfileToCreatorRow(creator, creator.followerCount);
+                      const why = suggestionReasonText(creator);
                       return (
-                        <CreatorFollowRow
-                          key={row.id}
-                          creator={row}
-                          onClick={() => { if (row.username) { onClose(); navigate(`/profile/${row.username}`); } }}
-                        />
+                        <div key={row.id}>
+                          <CreatorFollowRow
+                            creator={row}
+                            onClick={() => { if (row.username) { onClose(); navigate(`/profile/${row.username}`); } }}
+                          />
+                          {/* Improvements round 2 (IDN-I14): why this account is suggested. */}
+                          {why && <p className="text-[11px] text-white/50 px-1 mt-1" data-testid="suggestion-reason">{why}</p>}
+                        </div>
                       );
                     })}
                   </div>

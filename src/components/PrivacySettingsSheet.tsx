@@ -25,7 +25,8 @@ import {
 } from '../lib/userProfileApi';
 import { searchDiscover } from '../lib/discoverApi';
 import { useSettingsStore } from '../store/settingsStore';
-import { Switch } from './ui/Switch';
+import { SettingSwitch } from './ui/SettingSwitch';
+import { privacyCheckupItems, checkupScore, type CheckupId, type CheckupItem } from '../lib/settings/privacyCheckup';
 
 /** Same limit the server applies to keywords and hidden words. */
 const HIDDEN_WORD_MAX = 100;
@@ -142,17 +143,45 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
     }
   };
 
-  const handlePrivateToggle = async () => {
-    if (isPrivate === null) return;
-    const next = !isPrivate;
+  // Improvements round 2 (SET-I23): save functions the shared switch row
+  // can wait on, so it shows "Saved ✓" or puts itself back on failure.
+  const savePrivate = async (next: boolean) => {
     try {
       const saved = await updatePrivacy(next);
       setIsPrivate(saved);
-      showToast(saved ? '🔒 Account set to Private' : '🌐 Account set to Public');
     } catch (e) {
-      console.error(e);
       showToast(e instanceof PrivacyApiError ? e.message : friendlyError(e, 'Could not update privacy setting'));
+      throw e;
     }
+  };
+
+  const saveOnlineStatus = async (next: boolean) => {
+    setOnlineStatusVisible(next);
+    // Saved on the server: this is what actually hides you (and, in
+    // return, hides others' status from you).
+    try {
+      await setMyOnlineStatusVisible(next);
+    } catch (e) {
+      setOnlineStatusVisible(!next);
+      showToast(friendlyError(e, "Couldn't save that. Please try again."));
+      throw e;
+    }
+  };
+
+  const checkupItems = privacyCheckupItems({
+    isPrivate,
+    onlineStatusVisible,
+    typingIndicatorsEnabled,
+    readReceiptsEnabled,
+    hiddenWordCount: hiddenWords.length,
+  });
+
+  const handleCheckupFix = (id: CheckupId) => {
+    if (id === 'private_account') void savePrivate(true).then(() => showToast('🔒 Account set to Private'), () => undefined);
+    else if (id === 'online_status') void saveOnlineStatus(false).catch(() => undefined);
+    else if (id === 'typing') setTypingIndicatorsEnabled(false);
+    else if (id === 'read_receipts') setReadReceiptsEnabled(false);
+    else if (id === 'hidden_words') setSubView('hidden_words');
   };
 
   const handleUnblock = async (row: PrivacyRelationView) => {
@@ -318,237 +347,29 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
         <div className="overflow-y-auto flex-1 p-5 pb-10 flex flex-col gap-3">
 
           {/* ── MAIN VIEW ── */}
+          {/* Improvements round 2: a privacy check-up first (SET-I14), then the
+              rows in three groups (Visibility, Interactions, Lists). Every
+              on/off row is one big switch you can tap anywhere (IDN-I02,
+              SET-I23). */}
           {!subView && (
             <>
-              {/* Private / Public Account */}
-              <div className="bg-white/5 rounded-2xl p-4 border border-white/10">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-neon-purple/20 flex items-center justify-center shrink-0">
-                      {isPrivate ? <Lock className="w-5 h-5 text-neon-purple" /> : <Globe className="w-5 h-5 text-neon-purple" />}
-                    </div>
-                    <div>
-                      <p className="font-bold text-white">Private Account</p>
-                      <p className="text-white/40 text-xs mt-0.5">
-                        {isPrivate === null
-                          ? (loadFailed ? "Couldn't load this setting. Pull down or reopen to try again." : 'Loading…')
-                          : isPrivate ? 'Only approved followers can see your posts' : 'Anyone can see your posts and follow you'}
-                      </p>
-                    </div>
-                  </div>
-                  <Switch checked={isPrivate} onChange={() => handlePrivateToggle()} label="Private account" />
-                </div>
-              </div>
+              <PrivacyCheckupCard
+                items={checkupItems}
+                onFix={handleCheckupFix}
+              />
 
-              {/* Presence & Activity (Phase 9 adds Online Status + Typing
-                  Indicators; Read Receipts is Phase 4e, grouped here for a
-                  unified privacy UX rather than living elsewhere). */}
-              <p className="text-white/40 text-xs font-semibold uppercase tracking-widest px-1 pt-1">Presence & Activity</p>
+              <p className="text-white/40 text-xs font-semibold uppercase tracking-widest px-1 pt-1">Visibility</p>
 
-              {/* Online Status */}
-              <div className="bg-white/5 rounded-2xl p-4 border border-white/10">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-neon-purple/20 flex items-center justify-center shrink-0">
-                      <Circle className={`w-4 h-4 ${onlineStatusVisible ? 'text-green-400 fill-green-400' : 'text-neon-purple'}`} />
-                    </div>
-                    <div>
-                      <p className="font-bold text-white">Online Status</p>
-                      <p className="text-white/40 text-xs mt-0.5">
-                        {onlineStatusVisible ? "People you chat with can see when you're online" : "Hidden — and you won't see others' online status either"}
-                      </p>
-                      {onlineStatusLoadFailed && (
-                        <p className="text-red-400 text-xs mt-1 flex items-center gap-2" role="alert">
-                          Couldn't load this setting.
-                          <button type="button" onClick={loadOnlineStatus} className="underline font-semibold text-[#00F0FF] min-h-8">Retry</button>
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  <Switch
-                    checked={onlineStatusVisible}
-                    label="Show my online status"
-                    onChange={(next) => {
-                      setOnlineStatusVisible(next);
-                      // Saved on the server — this is what actually hides you
-                      // (and, in return, hides others' status from you).
-                      setMyOnlineStatusVisible(next).catch((e) => {
-                        setOnlineStatusVisible(!next);
-                        showToast(friendlyError(e, "Couldn't save that. Please try again."));
-                      });
-                    }}
-                  />
-                </div>
-              </div>
-
-              {/* Typing Indicators */}
-              <div className="bg-white/5 rounded-2xl p-4 border border-white/10">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-neon-purple/20 flex items-center justify-center shrink-0">
-                      <Keyboard className="w-5 h-5 text-neon-purple" />
-                    </div>
-                    <div>
-                      <p className="font-bold text-white">Typing Indicators</p>
-                      <p className="text-white/40 text-xs mt-0.5">
-                        {typingIndicatorsEnabled ? 'Others see "typing…" while you compose' : "Your typing activity stays private"}
-                      </p>
-                    </div>
-                  </div>
-                  <Switch checked={typingIndicatorsEnabled} onChange={setTypingIndicatorsEnabled} label="Typing indicators" />
-                </div>
-              </div>
-
-              {/* Read Receipts (Phase 4e) — global default; per-chat
-                  overrides live in that chat's own header menu. */}
-              <div className="bg-white/5 rounded-2xl p-4 border border-white/10">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-neon-purple/20 flex items-center justify-center shrink-0">
-                      {readReceiptsEnabled ? <Eye className="w-5 h-5 text-neon-purple" /> : <EyeOff className="w-5 h-5 text-neon-purple" />}
-                    </div>
-                    <div>
-                      <p className="font-bold text-white">Read Receipts</p>
-                      <p className="text-white/40 text-xs mt-0.5">
-                        {readReceiptsEnabled ? "Others see when you've read their messages" : "You won't send or see read receipts"}
-                      </p>
-                    </div>
-                  </div>
-                  <Switch checked={readReceiptsEnabled} onChange={setReadReceiptsEnabled} label="Read receipts" />
-                </div>
-                <p className="text-white/30 text-[11px] mt-2">This chat's menu can override this default per-conversation.</p>
-              </div>
-
-              {/* Privacy Center Button */}
-              <button
-                onClick={() => setSubView('privacy_center')}
-                className="flex items-center justify-between p-4 bg-gradient-to-r from-neon-purple/10 to-pink-500/5 hover:from-neon-purple/20 hover:to-pink-500/10 rounded-2xl border border-neon-purple/25 transition group text-left shadow-[0_0_15px_rgba(176,38,255,0.05)]"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-neon-purple/20 flex items-center justify-center shrink-0">
-                    <Shield className="w-5 h-5 text-neon-purple" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-white flex items-center gap-1.5">
-                      Privacy Center 
-                      <span className="text-[10px] bg-neon-purple/35 text-white px-1.5 py-0.5 rounded-full font-medium tracking-wide">JIT</span>
-                    </p>
-                    <p className="text-white/40 text-xs mt-0.5">
-                      See how we protect your microphone, camera, and location
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
-              </button>
-
-              {/* Sub-menu triggers */}
-              <button
-                onClick={() => setSubView('follow_requests')}
-                className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-[#00F0FF]/10 flex items-center justify-center shrink-0">
-                    <Users className="w-5 h-5 text-[#00F0FF]" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-white">Follow Requests</p>
-                    <p className="text-white/40 text-xs mt-0.5">
-                      {followRequests.length > 0 ? `${followRequests.length} pending requests` : 'Manage who can follow you'}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
-              </button>
-
-              <button
-                onClick={() => setSubView('blocked')}
-                className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-[#00F0FF]/10 flex items-center justify-center shrink-0">
-                    <UserX className="w-5 h-5 text-[#00F0FF]" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-white">Blocked Users</p>
-                    <p className="text-white/40 text-xs mt-0.5">
-                      {blockedUsers.length > 0 ? `${blockedUsers.length} users blocked` : 'Manage blocked profiles'}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
-              </button>
-
-              <button
-                onClick={() => setSubView('muted')}
-                className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-[#00F0FF]/10 flex items-center justify-center shrink-0">
-                    <VolumeX className="w-5 h-5 text-[#00F0FF]" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-white">Muted Users</p>
-                    <p className="text-white/40 text-xs mt-0.5">
-                      {mutedUsers.length > 0 ? `${mutedUsers.length} users muted` : 'Mute posts/stories from accounts'}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
-              </button>
-
-              <button
-                onClick={() => setSubView('restricted')}
-                className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-[#00F0FF]/10 flex items-center justify-center shrink-0">
-                    <EyeOff className="w-5 h-5 text-[#00F0FF]" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-white">Restricted Users</p>
-                    <p className="text-white/40 text-xs mt-0.5">
-                      {restrictedUsers.length > 0 ? `${restrictedUsers.length} users restricted` : 'Restrict accounts quietly'}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
-              </button>
-
-              <button
-                onClick={() => setSubView('keyword_filters')}
-                className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-[#00F0FF]/10 flex items-center justify-center shrink-0">
-                    <Filter className="w-5 h-5 text-[#00F0FF]" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-white">Keyword Filters</p>
-                    <p className="text-white/40 text-xs mt-0.5">
-                      {keywordFilters.length > 0 ? `${keywordFilters.length} filter keywords` : 'Block comments with custom words'}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
-              </button>
-
-              <button
-                onClick={() => setSubView('hidden_words')}
-                className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-purple-500/10 flex items-center justify-center shrink-0">
-                    <EyeOff className="w-5 h-5 text-purple-400" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-white">Hidden Words</p>
-                    <p className="text-white/40 text-xs mt-0.5">
-                      Custom post-hiding words
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
-              </button>
+              <SettingSwitch
+                testId="privacy-private-account"
+                title="Private Account"
+                icon={isPrivate ? <Lock className="w-5 h-5 text-neon-purple" /> : <Globe className="w-5 h-5 text-neon-purple" />}
+                description={isPrivate === null
+                  ? (loadFailed ? "Couldn't load this setting. Reopen to try again." : 'Loading…')
+                  : isPrivate ? 'Only followers you approve can see your posts' : 'Anyone can see your posts and follow you'}
+                checked={isPrivate}
+                onChange={(next) => savePrivate(next)}
+              />
 
               <button
                 onClick={() => setSubView('close_friends')}
@@ -562,6 +383,166 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
                     <p className="font-bold text-white">Close Friends</p>
                     <p className="text-white/40 text-xs mt-0.5">
                       {closeFriends.length > 0 ? `${closeFriends.length} close friend${closeFriends.length === 1 ? '' : 's'}` : 'Who sees your Close Friends-only Sparks'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
+              </button>
+
+              <p className="text-white/40 text-xs font-semibold uppercase tracking-widest px-1 pt-2">Interactions</p>
+
+              <SettingSwitch
+                testId="privacy-online-status"
+                title="Online Status"
+                icon={<Circle className={`w-4 h-4 ${onlineStatusVisible ? 'text-green-400 fill-green-400' : 'text-neon-purple'}`} />}
+                description={onlineStatusVisible ? "People you chat with can see when you're online" : "Hidden, and you won't see others' online status either"}
+                checked={onlineStatusVisible}
+                onChange={(next) => saveOnlineStatus(next)}
+              />
+              {onlineStatusLoadFailed && (
+                <p className="text-red-400 text-xs -mt-1 px-1 flex items-center gap-2" role="alert">
+                  Couldn't load your online status setting.
+                  <button type="button" onClick={loadOnlineStatus} className="underline font-semibold text-[#00F0FF] min-h-8">Retry</button>
+                </p>
+              )}
+
+              <SettingSwitch
+                testId="privacy-typing"
+                title="Typing Indicators"
+                icon={<Keyboard className="w-5 h-5 text-neon-purple" />}
+                description={typingIndicatorsEnabled ? 'Others see "typing…" while you write' : 'Your typing stays private'}
+                checked={typingIndicatorsEnabled}
+                onChange={setTypingIndicatorsEnabled}
+              />
+
+              <SettingSwitch
+                testId="privacy-read-receipts"
+                title="Read Receipts"
+                icon={readReceiptsEnabled ? <Eye className="w-5 h-5 text-neon-purple" /> : <EyeOff className="w-5 h-5 text-neon-purple" />}
+                description={<>{readReceiptsEnabled ? "Others see when you've read their messages" : "You won't send or see read receipts"}. Each chat's menu can change this for that chat.</>}
+                checked={readReceiptsEnabled}
+                onChange={setReadReceiptsEnabled}
+              />
+
+              <button
+                onClick={() => setSubView('follow_requests')}
+                className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-[#00F0FF]/10 flex items-center justify-center shrink-0">
+                    <Users className="w-5 h-5 text-[#00F0FF]" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-white">Follow Requests</p>
+                    <p className="text-white/40 text-xs mt-0.5">
+                      {followRequests.length > 0 ? `${followRequests.length} waiting for you` : 'Approve who can follow you'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
+              </button>
+
+              <p className="text-white/40 text-xs font-semibold uppercase tracking-widest px-1 pt-2">Lists</p>
+
+              <button
+                onClick={() => setSubView('blocked')}
+                className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-[#00F0FF]/10 flex items-center justify-center shrink-0">
+                    <UserX className="w-5 h-5 text-[#00F0FF]" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-white">Blocked Users</p>
+                    <p className="text-white/40 text-xs mt-0.5">
+                      {blockedUsers.length > 0 ? `${blockedUsers.length} blocked` : 'People who can no longer see you or message you'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
+              </button>
+              <button
+                onClick={() => setSubView('muted')}
+                className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-[#00F0FF]/10 flex items-center justify-center shrink-0">
+                    <VolumeX className="w-5 h-5 text-[#00F0FF]" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-white">Muted Users</p>
+                    <p className="text-white/40 text-xs mt-0.5">
+                      {mutedUsers.length > 0 ? `${mutedUsers.length} muted` : 'Hide their posts and Sparks without unfollowing'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
+              </button>
+              <button
+                onClick={() => setSubView('restricted')}
+                className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-[#00F0FF]/10 flex items-center justify-center shrink-0">
+                    <EyeOff className="w-5 h-5 text-[#00F0FF]" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-white">Restricted Users</p>
+                    <p className="text-white/40 text-xs mt-0.5">
+                      {restrictedUsers.length > 0 ? `${restrictedUsers.length} restricted` : 'Their comments on your posts only show to them'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
+              </button>
+              <button
+                onClick={() => setSubView('keyword_filters')}
+                className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-[#00F0FF]/10 flex items-center justify-center shrink-0">
+                    <Filter className="w-5 h-5 text-[#00F0FF]" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-white">Keyword Filters</p>
+                    <p className="text-white/40 text-xs mt-0.5">
+                      {keywordFilters.length > 0 ? `${keywordFilters.length} word${keywordFilters.length === 1 ? '' : 's'}: matching comments hidden for you` : 'Hide comments with these words, for you only'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
+              </button>
+              <button
+                onClick={() => setSubView('hidden_words')}
+                className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-purple-500/10 flex items-center justify-center shrink-0">
+                    <EyeOff className="w-5 h-5 text-purple-400" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-white">Hidden Words</p>
+                    <p className="text-white/40 text-xs mt-0.5">
+                      {hiddenWords.length > 0 ? `${hiddenWords.length} word${hiddenWords.length === 1 ? '' : 's'}: matching posts hidden from your feeds` : 'Hide posts, Sparks and Vibes with these words from your feeds'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
+              </button>
+
+              {/* Privacy Center Button */}
+              <button
+                onClick={() => setSubView('privacy_center')}
+                className="flex items-center justify-between p-4 bg-gradient-to-r from-neon-purple/10 to-pink-500/5 hover:from-neon-purple/20 hover:to-pink-500/10 rounded-2xl border border-neon-purple/25 transition group text-left shadow-[0_0_15px_rgba(176,38,255,0.05)]"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-neon-purple/20 flex items-center justify-center shrink-0">
+                    <Shield className="w-5 h-5 text-neon-purple" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-white">Privacy Center</p>
+                    <p className="text-white/40 text-xs mt-0.5">
+                      How we protect your microphone, camera and location
                     </p>
                   </div>
                 </div>
@@ -638,7 +619,7 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
               <div className="flex gap-2 bg-blue-500/10 rounded-2xl p-4 border border-blue-500/20 mb-1">
                 <AlertTriangle className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
                 <p className="text-white/60 text-xs leading-relaxed">
-                  Comments containing these words will be automatically hidden from your posts. Other users won't see them.
+                  Comments that contain any of these words are hidden for you, on every post you open. Other people still see them. Matching ignores capital letters, and a word also matches inside longer words (“cat” also hides “category”).
                 </p>
               </div>
 
@@ -758,7 +739,13 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
               {/* The "Sensitive Content Filter" toggle was removed: posts have no
                   sensitive flag anywhere, so it never blurred anything. Hidden
                   Words below is real (enforced by the server). */}
-              <p className="text-white/40 text-xs font-semibold uppercase tracking-widest px-1 pt-2">Custom Hidden Words</p>
+              <div className="flex gap-2 bg-purple-500/10 rounded-2xl p-4 border border-purple-500/20">
+                <EyeOff className="w-4 h-4 text-purple-400 shrink-0 mt-0.5" />
+                <p className="text-white/60 text-xs leading-relaxed">
+                  Posts, Sparks and Vibes that contain any of these words are hidden from your feeds, hashtag pages and profile lists. Only you are affected. Matching ignores capital letters, and a word also matches inside longer words.
+                </p>
+              </div>
+              <p className="text-white/40 text-xs font-semibold uppercase tracking-widest px-1 pt-2">Your Hidden Words</p>
 
               {/* Add word input (SET-B24: same 100-character limit as the
                   server, with a counter and a plain message for repeats). */}
@@ -926,20 +913,21 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
                       <p className="text-white font-semibold truncate">{name}</p>
                       <p className="text-white/40 text-xs">wants to follow you</p>
                     </div>
+                    {/* Improvements round 2 (IDN-I02): words, not just icons, and 44 px tall. */}
                     <div className="flex gap-2">
-                      <button aria-label="Accept follow request"
+                      <button aria-label={`Accept follow request from ${name}`}
                         onClick={() => handleAccept(req.id)}
                         disabled={busy}
-                        className="w-11 h-11 rounded-full bg-neon-purple/20 border border-neon-purple/40 flex items-center justify-center hover:bg-neon-purple/40 transition active:scale-95 disabled:opacity-40"
+                        className="min-h-11 px-4 rounded-full bg-neon-purple/25 border border-neon-purple/50 flex items-center gap-1.5 text-sm font-bold text-white hover:bg-neon-purple/40 transition active:scale-95 disabled:opacity-40"
                       >
-                        <Check className="w-4 h-4 text-neon-purple" />
+                        <Check className="w-4 h-4" aria-hidden="true" /> Accept
                       </button>
-                      <button aria-label="Decline follow request"
+                      <button aria-label={`Decline follow request from ${name}`}
                         onClick={() => handleDecline(req.id)}
                         disabled={busy}
-                        className="w-11 h-11 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition active:scale-95 disabled:opacity-40"
+                        className="min-h-11 px-4 rounded-full bg-white/5 border border-white/15 flex items-center text-sm font-semibold text-white/80 hover:bg-white/10 transition active:scale-95 disabled:opacity-40"
                       >
-                        <X className="w-4 h-4 text-white/60" />
+                        Decline
                       </button>
                     </div>
                   </div>
@@ -1034,3 +1022,53 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
     </>
   );
 };
+
+/**
+ * Improvements round 2 (SET-I14): five quick questions about settings that
+ * already exist, each with its current answer and a one-tap change to the
+ * more private choice. Folds away once opened and closed.
+ */
+function PrivacyCheckupCard({ items, onFix }: { items: CheckupItem[]; onFix: (id: CheckupId) => void }) {
+  const [open, setOpen] = useState(false);
+  const { done, total } = checkupScore(items);
+  return (
+    <div className="rounded-2xl border border-neon-purple/30 bg-gradient-to-br from-neon-purple/15 to-transparent" data-testid="privacy-checkup">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(o => !o)}
+        className="w-full min-h-[64px] flex items-center gap-3 p-4 text-left"
+      >
+        <span className="w-10 h-10 rounded-full bg-neon-purple/25 flex items-center justify-center shrink-0">
+          <Shield className="w-5 h-5 text-neon-purple" />
+        </span>
+        <span className="flex-1">
+          <span className="block font-bold text-white">Privacy check-up</span>
+          <span className="block text-white/60 text-xs mt-0.5">{done} of {total} set to the more private choice · 1 minute</span>
+        </span>
+        <ChevronRight className={`w-5 h-5 text-white/50 transition-transform ${open ? 'rotate-90' : ''}`} />
+      </button>
+      {open && (
+        <ol className="px-4 pb-4 flex flex-col gap-2">
+          {items.map((item, i) => (
+            <li key={item.id} className="rounded-xl bg-black/30 border border-white/5 p-3">
+              <p className="text-white text-sm font-semibold">{i + 1}. {item.question}</p>
+              <p className="text-white/60 text-xs mt-0.5">Now: {item.answer}</p>
+              {item.fixLabel ? (
+                <button
+                  type="button"
+                  onClick={() => onFix(item.id)}
+                  className="mt-2 min-h-11 px-4 rounded-full bg-neon-purple/25 border border-neon-purple/40 text-sm font-bold text-white hover:bg-neon-purple/40 transition"
+                >
+                  {item.fixLabel}
+                </button>
+              ) : (
+                <p className="mt-1 text-green-400 text-xs font-semibold flex items-center gap-1"><Check className="w-3.5 h-3.5" /> Private choice</p>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}

@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { WelcomeCard } from '../components/WelcomeCard';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Bell, MessageCircle, UserPlus, CheckCircle, Zap, Settings as SettingsIcon, X, Megaphone, Calendar, RefreshCw, Trash2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AvatarWithRing } from '../components/ui';
 import { useSignalStore, type Signal } from '../store/signalStore';
 import { TimePicker } from '../components/ui/SkrimDatePicker';
+import { SettingsHeader } from '../components/settings/SettingsHeader';
 import { approveFollowRequest, denyFollowRequest } from '../lib/userProfileApi';
+import { loadQuiet, saveQuiet, nextMorning, isQuiet, type QuietSettings } from '../lib/settings/quietHours';
 
 /** "5m ago" from the real time, refreshed every minute. */
 // Low round 8 (SIG-B06): times read in the phone's own language
@@ -93,7 +95,27 @@ function TypeBadge({ type }: { type: Signal['type'] }) {
 export default function SignalScreen() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'all' | 'unread' | 'mentions'>('all');
-  const [showNotifSettings, setShowNotifSettings] = useState(false);
+  // Improvements round 2 (SET-I13): Settings → Notifications opens this
+  // screen with ?settings=1, straight onto the notification settings.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [showNotifSettings, setShowNotifSettingsState] = useState(() => searchParams.get('settings') === '1');
+  const setShowNotifSettings = (open: boolean) => {
+    setShowNotifSettingsState(open);
+    if (!open && searchParams.get('settings')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('settings');
+      setSearchParams(next, { replace: true });
+    }
+  };
+  const [quiet, setQuietState] = useState<QuietSettings>(() => loadQuiet());
+  const setQuiet = (patch: Partial<QuietSettings>) => {
+    setQuietState((prev) => {
+      const next = { ...prev, ...patch };
+      saveQuiet(next);
+      return next;
+    });
+  };
+  const snoozing = !!quiet.snoozeUntil && quiet.snoozeUntil > Date.now();
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -377,17 +399,53 @@ export default function SignalScreen() {
               className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-skrim-surface rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10"
             >
               <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
-              <div className="px-6 flex items-center gap-3 pb-4 shrink-0 border-b border-white/5">
-                <button onClick={() => setShowNotifSettings(false)} aria-label="Close settings" className="min-h-11 p-2 -ml-2 hover:bg-white/10 rounded-full transition-colors text-white/70 min-w-11 inline-flex items-center justify-center">
-                  <X className="w-5 h-5" />
-                </button>
-                <h2 className="text-xl font-bold text-white flex items-center gap-2"><Bell className="w-5 h-5 text-neon-blue" /> Signals</h2>
-              </div>
+              <SettingsHeader
+                title="Notifications"
+                icon={<Bell className="w-5 h-5 text-neon-blue" />}
+                onBack={searchParams.get('settings') === '1' ? () => { setShowNotifSettings(false); navigate('/identity?openSettings=1'); } : undefined}
+                onDone={() => setShowNotifSettings(false)}
+              />
 
               <div className="p-4 flex flex-col gap-3 overflow-y-auto pb-8">
                 <Row title="🔊 Sound Effects" desc="Play a chime for new Signals while the app is open.">
                   <Switch on={store.soundEffectsEnabled} onToggle={() => store.toggleSoundEffects()} label="Sound effects" />
                 </Row>
+
+                {/* Improvements round 2 (SET-I13): quiet times. New notifications
+                    still come in and show in the list; they just make no
+                    sound on this device. */}
+                <SectionTitle>Quiet times</SectionTitle>
+                <Group>
+                  <div className="p-5 border-b border-white/5" data-testid="notif-snooze">
+                    <p className="font-bold text-lg text-white leading-snug">Snooze sounds</p>
+                    <p className="text-white/60 text-sm mt-1.5 leading-relaxed">
+                      {snoozing
+                        ? `Snoozed until ${new Date(quiet.snoozeUntil!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`
+                        : 'Silence notification sounds on this device for a while.'}
+                    </p>
+                    <div className="flex flex-wrap gap-2 mt-3">
+                      {snoozing ? (
+                        <button type="button" onClick={() => setQuiet({ snoozeUntil: null })} className="min-h-11 px-4 rounded-full bg-white/10 text-white text-sm font-semibold">Turn sounds back on</button>
+                      ) : (
+                        <>
+                          <button type="button" onClick={() => { setQuiet({ snoozeUntil: Date.now() + 60 * 60 * 1000 }); showToast('Snoozed for 1 hour'); }} className="min-h-11 px-4 rounded-full bg-neon-blue/20 border border-neon-blue/40 text-white text-sm font-semibold">1 hour</button>
+                          <button type="button" onClick={() => { setQuiet({ snoozeUntil: nextMorning(new Date()) }); showToast('Snoozed until 7 am'); }} className="min-h-11 px-4 rounded-full bg-neon-blue/20 border border-neon-blue/40 text-white text-sm font-semibold">Until 7 am</button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <Row title="Quiet hours every night" desc={`No notification sounds from ${quiet.quietStart} to ${quiet.quietEnd}${quiet.quietHoursEnabled && isQuiet(new Date(), { ...quiet, snoozeUntil: null }) ? ' (quiet now)' : ''}.`} inner>
+                    <Switch on={quiet.quietHoursEnabled} onToggle={() => setQuiet({ quietHoursEnabled: !quiet.quietHoursEnabled })} label="Quiet hours every night" />
+                  </Row>
+                  {quiet.quietHoursEnabled && (
+                    <div className="flex flex-wrap items-center gap-3 p-5 pl-8 bg-black/20">
+                      <p className="font-medium text-white text-base">From</p>
+                      <TimePicker label="Quiet hours start" className="bg-white/10 border border-white/20 text-white rounded-lg px-3 py-1 outline-none text-sm min-w-[112px]" value={quiet.quietStart} onChange={(v) => setQuiet({ quietStart: v.slice(0, 5) })} />
+                      <p className="font-medium text-white text-base">to</p>
+                      <TimePicker label="Quiet hours end" className="bg-white/10 border border-white/20 text-white rounded-lg px-3 py-1 outline-none text-sm min-w-[112px]" value={quiet.quietEnd} onChange={(v) => setQuiet({ quietEnd: v.slice(0, 5) })} />
+                    </div>
+                  )}
+                </Group>
 
                 {/* Phone push (real) */}
                 <div className="flex flex-col gap-0 bg-skrim-bg rounded-2xl border border-neon-purple/30 p-5 text-left">
@@ -443,6 +501,14 @@ export default function SignalScreen() {
                   )}
                 </div>
 
+                <SectionTitle>Messages</SectionTitle>
+                <Group>
+                  <Row title="New messages" desc="When someone sends you a message." inner>
+                    <Switch on={store.newMessagesSignalsEnabled} onToggle={() => store.toggleNewMessagesSignals(!store.newMessagesSignalsEnabled)} label="New messages" />
+                  </Row>
+                </Group>
+
+                <SectionTitle>Social</SectionTitle>
                 <Row title="New Vibes from people you follow" desc="When someone you follow posts a new Vibe (at most one alert per person every few hours).">
                   <Switch on={store.globalVibeSignalsEnabled} onToggle={() => store.toggleGlobalVibeSignals()} label="New Vibes from people you follow" />
                 </Row>
@@ -471,14 +537,16 @@ export default function SignalScreen() {
                   <Row title="New followers" desc="When someone follows you." inner>
                     <Switch on={store.newFollowersSignalsEnabled} onToggle={() => store.toggleNewFollowersSignals(!store.newFollowersSignalsEnabled)} label="New followers" />
                   </Row>
-                  <Row title="New messages" desc="When someone sends you a message." inner>
-                    <Switch on={store.newMessagesSignalsEnabled} onToggle={() => store.toggleNewMessagesSignals(!store.newMessagesSignalsEnabled)} label="New messages" />
-                  </Row>
+                </Group>
+
+                <SectionTitle>Worlds</SectionTitle>
+                <Group>
                   <Row title="World events" desc="New events and announcements in Worlds you've joined." inner>
                     <Switch on={store.worldEventsSignalsEnabled} onToggle={() => store.toggleWorldEventsSignals(!store.worldEventsSignalsEnabled)} label="World events" />
                   </Row>
                 </Group>
 
+                <SectionTitle>Reminders</SectionTitle>
                 <Group>
                   <Row title="Blaze Run reminders" desc="If you haven't opened SkrimChat today, a reminder before your Blaze Run ends." inner>
                     <Switch on={store.blazeRunRemindersEnabled} onToggle={() => store.toggleBlazeRunReminders(!store.blazeRunRemindersEnabled)} label="Blaze Run reminders" />
@@ -502,6 +570,10 @@ export default function SignalScreen() {
       </AnimatePresence>
     </div>
   );
+}
+
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return <p className="text-white/40 text-xs font-semibold uppercase tracking-widest px-1 pt-2">{children}</p>;
 }
 
 function Group({ children }: { children: React.ReactNode }) {

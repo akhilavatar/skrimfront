@@ -34,12 +34,58 @@ const saveToStorage = (data: Partial<{ mode: ScreenTimerMode; duration: ScreenTi
   } catch {}
 };
 
-const saveAccessibility = (data: Partial<{ fontScale: FontScale; reduceMotion: boolean; highContrast: boolean }>) => {
+const saveAccessibility = (data: Partial<{ fontScale: FontScale; reduceMotion: boolean; highContrast: boolean } & ExtraA11y>) => {
   try {
     const existing = loadAccessibility();
     localStorage.setItem(ACCESSIBILITY_KEY, JSON.stringify({ ...existing, ...data }));
   } catch {}
 };
+
+/**
+ * Improvements round 2 (SET-I21): more comfort settings.
+ *  - liteMode: no blur or glow, fewer moving parts (kinder to older phones)
+ *  - boldText: heavier body text
+ *  - colorBlindAccents: good/bad colours become blue/orange instead of green/red
+ *  - hapticsEnabled: buzz on taps and game moments (on by default)
+ */
+export interface ExtraA11y {
+  liteMode: boolean;
+  boldText: boolean;
+  colorBlindAccents: boolean;
+  hapticsEnabled: boolean;
+}
+
+export const DEFAULT_EXTRA_A11Y: ExtraA11y = { liteMode: false, boldText: false, colorBlindAccents: false, hapticsEnabled: true };
+
+export function readExtraA11y(raw: Record<string, unknown>): ExtraA11y {
+  return {
+    liteMode: raw.liteMode === true,
+    boldText: raw.boldText === true,
+    colorBlindAccents: raw.colorBlindAccents === true,
+    hapticsEnabled: raw.hapticsEnabled !== false,
+  };
+}
+
+let originalVibrate: Navigator['vibrate'] | null = null;
+
+/** Puts the extra comfort settings on the page (classes on <html>, buzz on or off). */
+export function applyExtraA11y(extra: ExtraA11y) {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  root.classList.toggle('lite-mode', extra.liteMode);
+  root.classList.toggle('bold-text', extra.boldText);
+  root.classList.toggle('cb-accents', extra.colorBlindAccents);
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    // Every buzz in the app goes through navigator.vibrate, so one switch
+    // here turns them all off without touching each screen.
+    if (!originalVibrate) originalVibrate = navigator.vibrate.bind(navigator);
+    try {
+      (navigator as Navigator & { vibrate: Navigator['vibrate'] }).vibrate = extra.hapticsEnabled
+        ? originalVibrate
+        : (() => false) as Navigator['vibrate'];
+    } catch { /* read-only on some browsers: nothing more we can do */ }
+  }
+}
 
 const stored = loadFromStorage();
 const storedA11y = loadAccessibility();
@@ -69,6 +115,7 @@ if (typeof window !== 'undefined') {
   const rm = storedA11y.reduceMotion || false;
   const hc = storedA11y.highContrast || false;
   applyA11y(fs, rm, hc);
+  applyExtraA11y(readExtraA11y(storedA11y));
 }
 
 interface SettingsState {
@@ -91,6 +138,11 @@ interface SettingsState {
   setFontScale: (scale: FontScale) => void;
   setReduceMotion: (val: boolean) => void;
   setHighContrast: (val: boolean) => void;
+  liteMode: boolean;
+  boldText: boolean;
+  colorBlindAccents: boolean;
+  hapticsEnabled: boolean;
+  setExtraA11y: (patch: Partial<ExtraA11y>) => void;
 
   // Status / Away message
   statusMessage: string;
@@ -158,6 +210,19 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     saveAccessibility({ highContrast: val });
     applyA11y(get().fontScale, get().reduceMotion, val);
     set({ highContrast: val });
+  },
+  ...readExtraA11y(storedA11y),
+  setExtraA11y: (patch) => {
+    const s = get();
+    const next: ExtraA11y = {
+      liteMode: patch.liteMode ?? s.liteMode,
+      boldText: patch.boldText ?? s.boldText,
+      colorBlindAccents: patch.colorBlindAccents ?? s.colorBlindAccents,
+      hapticsEnabled: patch.hapticsEnabled ?? s.hapticsEnabled,
+    };
+    saveAccessibility(next);
+    applyExtraA11y(next);
+    set(next);
   },
 
   // Status message

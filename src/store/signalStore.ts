@@ -1,4 +1,5 @@
 import { isNetworkError } from '../lib/friendlyError';
+import { isQuietNow } from '../lib/settings/quietHours';
 import { create } from 'zustand';
 import { apiClient } from '../lib/apiClient';
 import {
@@ -160,6 +161,8 @@ function pushSupported(): boolean {
 }
 
 const playChime = () => {
+  // Improvements round 2 (SET-I13): no sound during a snooze or quiet hours.
+  if (isQuietNow()) return;
   try {
     const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
     

@@ -37,7 +37,7 @@ import { getVibeComments, addVibeComment, type VibeComment } from '../lib/mock/v
 import { uploadToS3 } from '../lib/services/s3Upload';
 import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
 import { ensureUploadedMusic } from '../lib/musicUpload';
-import { useDataSaver } from '../store/dataModeStore';
+import { useDataSaver, useDataModeStore } from '../store/dataModeStore';
 
 // ─── helpers ─────────────────────────────────────────────────
 function fmt(n: number) {
@@ -390,6 +390,15 @@ function useIsDesktopLayout(): boolean {
   return matches;
 }
 
+/** Improvements round 2 (SET-I01): shown on a Vibe waiting for a tap because Data Saver is on. */
+function DataSaverBadge() {
+  return (
+    <div className="absolute left-1/2 -translate-x-1/2 top-[calc(50%+40px)] z-20 pointer-events-none px-3 py-1 rounded-full bg-black/70 border border-white/15 text-white text-xs font-semibold whitespace-nowrap" data-testid="data-saver-badge">
+      🌱 Data Saver on · tap to play
+    </div>
+  );
+}
+
 function VibeCard({
   vibe,
   isActive,
@@ -400,9 +409,12 @@ function VibeCard({
   total,
   current,
   onDelete,
+  isNext = false,
 }: {
   vibe: VibePost;
   isActive: boolean;
+  /** The Vibe right after the one playing (pre-loaded when that setting is on). */
+  isNext?: boolean;
   muted: boolean;
   onToggleMute: () => void;
   onNext: () => void;
@@ -745,6 +757,10 @@ function VibeCard({
   const lastTap = useRef(0);
 
   const dataSaver = useDataSaver();
+  // Improvements round 2 (SET-I17): the playing Vibe loads fully; the next
+  // one too when "Pre-load next Vibe" is on; the rest only load their size.
+  const preloadNext = useDataModeStore((s) => s.preloadNextVibe);
+  const videoPreload: 'none' | 'metadata' | 'auto' = dataSaver ? 'none' : isActive || (isNext && preloadNext) ? 'auto' : 'metadata';
   const [isPlaying, setIsPlaying] = useState(!dataSaver);
   const [showPlayOverlay, setShowPlayOverlay] = useState<'play' | 'pause' | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -1232,7 +1248,8 @@ function VibeCard({
                 ref={videoRef}
                 src={vibe.videoSrc || undefined}
                 autoPlay={isActive && !dataSaver}
-                preload={dataSaver ? 'none' : undefined}
+                preload={videoPreload}
+                poster={vibe.thumbnail || undefined}
                 muted={muted || !!vibe.audioUrl}
                 playsInline
                 className="absolute inset-0 w-full h-full object-contain"
@@ -1308,6 +1325,8 @@ function VibeCard({
                 </motion.div>
               )}
             </AnimatePresence>
+            {/* Improvements round 2 (SET-I01): say why the video is waiting. */}
+            {dataSaver && !isPlaying && vibe.videoSrc && <DataSaverBadge />}
 
             {/* Double-tap burst */}
             {burst && (
@@ -1661,12 +1680,21 @@ function VibeCard({
           onClick={handleTapMedia}
           className="absolute inset-0 w-full h-full bg-black z-0 cursor-pointer"
         >
+          {dataSaver && !isPlaying && vibe.videoSrc && (
+            <>
+              <div className="absolute inset-0 m-auto w-16 h-16 rounded-full bg-black/60 border border-white/15 flex items-center justify-center z-20 pointer-events-none">
+                <Play className="w-7 h-7 text-white fill-white ml-0.5" />
+              </div>
+              <DataSaverBadge />
+            </>
+          )}
           {vibe.videoSrc ? (
             <motion.video
               ref={videoRef}
               src={vibe.videoSrc || undefined}
               autoPlay={isActive && !dataSaver}
-              preload={dataSaver ? 'none' : undefined}
+              preload={videoPreload}
+              poster={vibe.thumbnail || undefined}
               muted={muted || !!vibe.audioUrl}
               playsInline
               className="w-full h-full object-cover"
@@ -3628,6 +3656,7 @@ export default function VibesScreen() {
               <VibeCard
                 vibe={vibe}
                 isActive={i === currentIdx && !isCreateOpen}
+                isNext={i === currentIdx + 1}
                 muted={muted}
                 onToggleMute={() => setMuted(m => !m)}
                 onNext={goNext}

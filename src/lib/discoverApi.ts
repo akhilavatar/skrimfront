@@ -93,6 +93,25 @@ export async function searchDiscover(query: string, options: DiscoverSearchOptio
 /** Matches discoverService.ts's SuggestedCreator — a UserProfile plus a real followerCount. */
 export interface SuggestedCreator extends UserProfile {
   followerCount: number;
+  /** Improvements round 2 (IDN-I14): why we suggest this account. */
+  reason?: 'followed_by' | 'same_city' | 'popular';
+  /** For "followed_by": the name of one person you follow who follows them. */
+  reasonName?: string | null;
+  /** How many people you follow also follow them. */
+  mutualCount?: number;
+}
+
+/** The short line under a suggestion: "Followed by Asha and 2 others", "Same city" or "Popular on SkrimChat". */
+export function suggestionReasonText(c: Pick<SuggestedCreator, 'reason' | 'reasonName' | 'mutualCount'>): string {
+  if (c.reason === 'followed_by') {
+    const others = Math.max(0, (c.mutualCount ?? 1) - 1);
+    const who = (c.reasonName || '').trim() || 'people you follow';
+    if (!c.reasonName) return 'Followed by people you follow';
+    return others > 0 ? `Followed by ${who} and ${others} ${others === 1 ? 'other' : 'others'}` : `Followed by ${who}`;
+  }
+  if (c.reason === 'same_city') return 'Same city';
+  if (c.reason === 'popular') return 'Popular on SkrimChat';
+  return '';
 }
 
 /** GET /discover/suggested-creators — "popular accounts you don't follow yet", capped at ~20. Excludes the caller and anyone already followed (server-side). Not a paginated feed — no offset param. */
