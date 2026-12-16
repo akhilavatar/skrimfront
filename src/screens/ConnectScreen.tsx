@@ -52,6 +52,7 @@ import { listVibeStories, postVibeStory, deleteMyVibeStory, type VibeStory } fro
 import { sendChatMessageHeadless } from '../lib/e2e/chatSend';
 import { getBlockedUsers, getRestrictedUsers } from '../lib/privacyApi';
 import { friendlyError } from '../lib/friendlyError';
+import { groupAvatar } from '../lib/groupAvatar';
 
 
 function SwipeableChatRow({ chat, onClick, folderId, onOpenFolderPicker, onMute, onPin, onDelete }: { chat: any, onClick: any, folderId?: string | null, onOpenFolderPicker?: () => void, onMute?: () => void, onPin?: () => void, onDelete?: () => void, key?: React.Key }) {
@@ -317,9 +318,12 @@ function conversationToChatRow(conversation: ConversationSummary) {
     ? (conversation.name || 'Group Chat')
     : (other?.displayName || (other?.username ? `@${other.username}` : null) || 'Chat');
   const avatar = isGroup
-    ? `https://api.dicebear.com/7.x/shapes/svg?seed=${encodeURIComponent(conversation.conversationId)}`
+    ? groupAvatar(conversation.conversationId)
     : (other?.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(other?.userId || conversation.conversationId)}`);
-  const isUnread = !conversation.lastReadAt || new Date(conversation.lastReadAt).getTime() < new Date(conversation.lastMessageAt).getTime();
+  // Low round 3 (CON-B122): a chat with no message yet (e.g. the group you just
+  // made, showing only "Group created") isn't unread.
+  const isUnread = !!conversation.lastMessagePreview
+    && (!conversation.lastReadAt || new Date(conversation.lastReadAt).getTime() < new Date(conversation.lastMessageAt).getTime());
   return {
     id: conversation.conversationId,
     name,
@@ -353,7 +357,7 @@ function localLastMessage(chatId: string): { text: string; at: number } | null {
         : m.type === 'poll' ? '📊 Poll' : m.type === 'gif' ? 'GIF' : m.type === 'sticker' ? 'Sticker' : m.type === 'song' ? '🎵 Song'
         : (m.text || '').trim();
       if (!label) continue;
-      const who = m.sender === 'me' ? 'You: ' : (m.senderName && String(chatId).startsWith('gconv-') ? `${String(m.senderName).split(' ')[0]}: ` : '');
+      const who = m.sender === 'me' ? 'You: ' : (m.senderName && String(chatId).startsWith('gconv-') ? `${String(m.senderName)}: ` : '');
       return { text: `${who}${m.viewOnce ? '👁 View once' : label}`, at: Number(m.createdAt) || 0 };
     }
   } catch { /* ignore */ }

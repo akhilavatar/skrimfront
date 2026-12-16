@@ -225,7 +225,7 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
         animate={{ y: 0 }} 
         exit={{ y: '100%' }}
         transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-        className="sheet-panel w-full relative z-10 bg-skrim-surface-2 rounded-t-3xl border-t border-white/10 flex flex-col h-[90vh] shadow-2xl overflow-hidden"
+        className="sheet-panel w-full relative z-10 bg-[#0A0A0A]/95 backdrop-blur-xl rounded-t-3xl border-t border-white/10 flex flex-col h-[90vh] shadow-2xl overflow-hidden"
       >
         {step === 1 && (
           <div className="flex flex-col h-full">
@@ -240,7 +240,7 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
               <button 
                  onClick={() => setStep(2)}
                  disabled={selectedIds.length === 0}
-                 className={`min-h-[44px] px-4 py-2 rounded-full font-bold text-sm transition-all flex items-center gap-1 ${selectedIds.length > 0 ? 'bg-gradient-to-r from-neon-purple to-neon-pink text-white opacity-100' : 'bg-white/5 text-white/30 opacity-50'}`}
+                 className={`min-h-[44px] px-4 py-2 rounded-full font-bold text-sm transition-all flex items-center gap-1 ${selectedIds.length > 0 ? 'bg-gradient-to-r from-[#B026FF] to-[#00F0FF] text-white opacity-100' : 'bg-white/10 text-white/55 border border-white/15'}`}
               >
                  Next {selectedIds.length > 0 && `(${selectedIds.length})`}
                  <ArrowRight size={16} />
@@ -350,7 +350,7 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
               <button 
                  onClick={handleCreate}
                  disabled={!groupName.trim() || isCreating}
-                 className={`min-h-[44px] px-4 py-2 rounded-full font-bold text-sm transition-all flex items-center gap-1 ${groupName.trim() && !isCreating ? 'bg-gradient-to-r from-neon-purple to-neon-pink text-white opacity-100' : 'bg-white/5 text-white/30 opacity-50'}`}
+                 className={`min-h-[44px] px-4 py-2 rounded-full font-bold text-sm transition-all flex items-center gap-1 ${groupName.trim() && !isCreating ? 'bg-gradient-to-r from-[#B026FF] to-[#00F0FF] text-white opacity-100' : 'bg-white/10 text-white/55 border border-white/15'}`}
               >
                  {isCreating ? (
                     <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -383,7 +383,7 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
                               <Users size={18} />
                               <Camera size={18} />
                            </div>
-                           <span className="text-[10px] font-bold">GROUP</span>
+                           <span className="text-xs font-bold">GROUP</span>
                         </>
                      )}
                   </button>
@@ -400,7 +400,7 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
                    placeholder="E.g. Telugu Squad 🔥" 
                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:border-neon-purple outline-none transition-colors"
                  />
-                 <div className="text-[10px] text-white/30 mt-1 text-right">{groupName.length}/50 characters</div>
+                 <div className="text-xs text-white/30 mt-1 text-right">{groupName.length}/50 characters</div>
                </div>
 
                <div>
@@ -412,7 +412,7 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
                    placeholder="Add a description..." 
                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:border-neon-purple outline-none transition-colors resize-none h-20"
                  />
-                 <div className="text-[10px] text-white/30 mt-1 text-right">{groupDescription.length}/200 characters</div>
+                 <div className="text-xs text-white/30 mt-1 text-right">{groupDescription.length}/200 characters</div>
                </div>
 
                <div>
@@ -420,7 +420,7 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
                    <label className="text-xs text-white/50 font-bold tracking-wider uppercase block">
                      Squad Members & Roles ({selectedIds.length + 1})
                    </label>
-                   <span className="text-[10px] text-neon-purple font-semibold uppercase">
+                   <span className="text-xs text-neon-purple font-semibold uppercase">
                      Tap crown to assign Admin role
                    </span>
                  </div>
@@ -436,7 +436,7 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
                           </div>
                           <div>
                              <span className="text-sm font-semibold text-white">You</span>
-                             <span className="text-[10px] text-white/40 block">Group Owner</span>
+                             <span className="text-xs text-white/40 block">Group Owner</span>
                           </div>
                        </div>
                        <span className="px-2 py-0.5 rounded-full bg-neon-purple/20 border border-neon-purple/40 text-[9px] font-bold text-neon-purple flex items-center gap-1 shrink-0">
@@ -464,7 +464,7 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
                              <button
                                 type="button"
                                 onClick={() => toggleInitialAdmin(id)}
-                                className={`px-2.5 py-1 rounded-xl text-[10px] font-bold transition-all flex items-center gap-1 shrink-0 ${
+                                className={`px-2.5 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1 shrink-0 ${
                                    isAdmin 
                                       ? 'bg-yellow-500/15 border border-yellow-500/40 text-yellow-500 hover:bg-yellow-500/25' 
                                       : 'bg-white/5 border border-white/10 text-white/60 hover:bg-white/10 hover:text-white'
@@ -539,7 +539,7 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
 
                      {/* Quick Add Presets */}
                      <div>
-                       <span className="text-[10px] text-white/50 font-bold tracking-wider uppercase block mb-2">QUICK ADD PRESETS</span>
+                       <span className="text-xs text-white/50 font-bold tracking-wider uppercase block mb-2">QUICK ADD PRESETS</span>
                        <div className="flex flex-wrap gap-1.5">
                          {PRESET_RULES.map((preset) => {
                            const exists = adminRules.includes(preset);
@@ -616,7 +616,7 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
                      />
                      <motion.div 
                         initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
-                        className="sheet-panel w-full absolute bottom-0 inset-x-0 bg-skrim-surface-2 z-20 rounded-t-3xl border-t border-white/10 flex flex-col p-4 max-h-[80vh]"
+                        className="sheet-panel w-full absolute bottom-0 inset-x-0 bg-[#0A0A0A]/95 backdrop-blur-xl z-20 rounded-t-3xl border-t border-white/10 flex flex-col p-4 max-h-[80vh]"
                      >
                         <div className="flex justify-between items-center mb-4">
                            <h3 className="font-bold text-white text-lg">Set Group Photo</h3>

@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Users } from 'lucide-react';
+import { ArrowLeft, Users } from 'lucide-react';
 import { previewGroupInvite, joinGroupInvite, type GroupInvitePreview } from '../lib/conversationsApi';
 import { GROUPS_CHANGED_EVENT } from '../lib/groupsApi';
 import { UserAvatar } from '../components/ui/UserAvatar';
+import { groupAvatar } from '../lib/groupAvatar';
 
 /** Opens a group invite link (/join/:token): shows the group and a Join button. */
 export default function JoinGroupScreen() {
@@ -33,8 +34,14 @@ export default function JoinGroupScreen() {
     }
   };
 
+  // Low round 3 (CON-B121): a way back, the group's photo and description, palette colours.
+  const leave = () => { if (window.history.length > 1) navigate(-1); else navigate('/connect', { replace: true }); };
+
   return (
-    <div className="w-full h-full bg-[#0A0A12] flex flex-col items-center justify-center px-8 text-center" data-testid="join-group-screen">
+    <div className="relative w-full h-full bg-[#0A0A0A] flex flex-col items-center justify-center px-8 text-center" data-testid="join-group-screen">
+      <button onClick={leave} aria-label="Back" className="absolute top-4 left-4 w-11 h-11 flex items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/80 hover:bg-white/10">
+        <ArrowLeft size={20} />
+      </button>
       {error && !group ? (
         <>
           <div className="text-4xl mb-3">🔗</div>
@@ -46,19 +53,21 @@ export default function JoinGroupScreen() {
         <p className="text-white/50 text-sm">Loading…</p>
       ) : (
         <>
-          <UserAvatar src={group.avatarUrl} name={group.name} size={80} className="mb-4" />
+          <UserAvatar src={groupAvatar(group.conversationId, group.avatarUrl)} name={group.name} size={80} className="mb-4 ring-2 ring-[#00F0FF]/40" />
           <p className="text-white text-xl font-black mb-1">{group.name}</p>
-          <p className="text-white/50 text-sm mb-6 flex items-center gap-1"><Users size={14} /> {group.memberCount} {group.memberCount === 1 ? 'member' : 'members'}</p>
+          <p className={`text-white/60 text-sm flex items-center gap-1 ${group.description ? 'mb-3' : 'mb-6'}`}><Users size={14} className="text-[#00F0FF]" /> {group.memberCount} {group.memberCount === 1 ? 'member' : 'members'}</p>
+          {group.description && <p className="text-white/70 text-sm mb-6 max-w-xs whitespace-pre-line break-words line-clamp-4">{group.description}</p>}
           {error && <p className="text-red-400 text-xs mb-3">{error}</p>}
           {group.alreadyMember ? (
             <button onClick={() => navigate(`/chat/${group.conversationId}`, { replace: true })} className="w-full max-w-xs py-3 rounded-2xl font-bold text-sm text-white bg-white/10">
               You're already in — open chat
             </button>
           ) : (
-            <button onClick={join} disabled={joining} className="w-full max-w-xs py-3 rounded-2xl font-bold text-sm text-black bg-gradient-to-r from-neon-purple to-neon-blue disabled:opacity-50">
+            <button onClick={join} disabled={joining} className="w-full max-w-xs py-3 rounded-2xl font-bold text-sm text-white bg-gradient-to-r from-[#B026FF] to-[#00F0FF] disabled:opacity-50">
               {joining ? 'Joining…' : 'Join group'}
             </button>
           )}
+          <button onClick={leave} className="mt-3 w-full max-w-xs py-3 rounded-2xl font-bold text-sm text-white/70 hover:text-white">Cancel</button>
         </>
       )}
     </div>

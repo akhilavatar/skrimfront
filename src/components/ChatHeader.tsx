@@ -22,6 +22,8 @@ interface Props {
   onBondClick?: () => void;
   onReactToMood?: (emoji: string) => void;
   isGroup?: boolean;
+  /** Low round 3 (CON-B122): e.g. "5 members" under a group's name. */
+  subtitle?: string;
   pinnedText?: string;
   pinnedCount?: number;
   onPinnedBannerClick?: () => void;
@@ -47,6 +49,7 @@ export function ChatHeader({
   onBondClick,
   onReactToMood,
   isGroup,
+  subtitle,
   pinnedText,
   pinnedCount,
   onPinnedBannerClick,
@@ -109,7 +112,7 @@ export function ChatHeader({
             className={`flex items-center gap-3 min-w-0 rounded-xl ${onProfileClick ? 'cursor-pointer hover:opacity-85 transition-opacity focus-visible:outline focus-visible:outline-2 focus-visible:outline-neon-purple' : ''}`}
             // Medium round 13 (SYS-B12): the name works as a real button for
             // keyboards and screen readers, not just a tappable box.
-            {...(onProfileClick ? { role: 'button', tabIndex: 0, 'aria-label': `Open ${name}'s profile`, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onProfileClick(); } } } : {})}
+            {...(onProfileClick ? { role: 'button', tabIndex: 0, 'aria-label': isGroup ? `Open group info for ${name}` : `Open ${name}'s profile`, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onProfileClick(); } } } : {})}
             onClick={() => {
               if (onProfileClick) {
                 onProfileClick();
@@ -191,6 +194,8 @@ export function ChatHeader({
                   </span>
                 ) : isOnline ? (
                   <span className="text-green-400" data-testid="chat-online">Online now</span>
+                ) : subtitle ? (
+                  <span className="text-white/55" data-testid="chat-subtitle">{subtitle}</span>
                 ) : null}
               </div>
             </div>
@@ -200,7 +205,7 @@ export function ChatHeader({
         {/* Medium round 13 (CON-B68): 44 px buttons, spaced so video and voice aren't mis-tapped. */}
         <div className="flex items-center gap-1.5 shrink-0">
           {bond && bond.count > 0 && (
-            <button onClick={onBondClick} aria-label="Chat streak" className="min-h-[44px] flex items-center bg-white/5 px-2.5 rounded-full border border-orange-500/30 hover:bg-white/10 transition-colors">
+            <button onClick={onBondClick} aria-label={`Chat streak: ${bond.count} ${bond.count === 1 ? 'day' : 'days'}`} title="Chat streak" className="min-h-[44px] flex items-center bg-white/5 px-2.5 rounded-full border border-orange-500/30 hover:bg-white/10 transition-colors">
               <BondIcon flow={bond} />
             </button>
           )}

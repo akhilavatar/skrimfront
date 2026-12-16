@@ -29,28 +29,29 @@ export interface CallBookmark {
 interface CallBookmarksState {
   bookmarks: CallBookmark[];
   hydrate: () => Promise<void>;
-  addBookmark: (bookmark: Omit<CallBookmark, "id" | "bookmarkedAt">) => Promise<void>;
-  removeBookmark: (id: string) => Promise<void>;
+  /** Resolves true once the server saved it (CALL-B15: no silent phone-only copy). */
+  addBookmark: (bookmark: Omit<CallBookmark, "id" | "bookmarkedAt">) => Promise<boolean>;
+  removeBookmark: (id: string) => Promise<boolean>;
+  /** Set when the list could only be shown from this phone's copy, or a save failed. */
+  error: string | null;
 }
 
 const STORAGE_KEY = "skrimchat_call_bookmarks";
 
 export const useCallBookmarksStore = create<CallBookmarksState>((set, get) => ({
   bookmarks: [],
+  error: null,
 
   hydrate: async () => {
     try {
       const list = await listCallBookmarksApi<CallBookmark>();
-      set({ bookmarks: list });
+      set({ bookmarks: list, error: null });
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch { /* ignore */ }
     } catch (e) {
-      // Offline: show the copy saved on this phone.
-      try {
-        const stored: CallBookmark[] = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-        set({ bookmarks: stored });
-      } catch {
-        set({ bookmarks: [] });
-      }
+      // Offline: show the last list the server gave this phone, and say so.
+      let stored: CallBookmark[] = [];
+      try { stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); } catch { stored = []; }
+      set({ bookmarks: Array.isArray(stored) ? stored : [], error: "Couldn't load your saved calls. Showing the last copy on this phone." });
     }
   },
 
@@ -63,29 +64,26 @@ export const useCallBookmarksStore = create<CallBookmarksState>((set, get) => ({
     try {
       await saveCallBookmarkApi(full as unknown as Record<string, unknown>);
     } catch (e) {
-      console.warn("Couldn't save call bookmark to the server; kept on this phone", e);
+      console.warn("Couldn't save call bookmark", e);
+      set({ error: "Couldn't save this call. Check your connection and try again." });
+      return false;
     }
-    try {
-      const existing: CallBookmark[] = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-      const updated = [full, ...existing];
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    } catch (e) {}
     await get().hydrate();
     window.dispatchEvent(new CustomEvent("skrimchat_call_bookmarked", { detail: { id: full.id, isSaving: true } }));
+    return true;
   },
 
   removeBookmark: async (id) => {
     try {
       await deleteCallBookmarkApi(id);
     } catch (e) {
-      console.warn("Couldn't remove call bookmark on the server", e);
+      console.warn("Couldn't remove call bookmark", e);
+      set({ error: "Couldn't remove this saved call. Check your connection and try again." });
+      return false;
     }
-    try {
-      const existing: CallBookmark[] = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(existing.filter((b) => b.id !== id)));
-    } catch (e) {}
     await get().hydrate();
     window.dispatchEvent(new CustomEvent("skrimchat_call_bookmarked", { detail: { id, isSaving: false } }));
+    return true;
   },
 }));
 

@@ -249,6 +249,7 @@ export default function VideoCallScreen() {
 
   const handleBookmarkCall = () => {
     if (!store.contact) return;
+    // CALL-B15: say "bookmarked" only once the server saved it.
     void useCallBookmarksStore.getState().addBookmark({
       // CALL-B22: the real user id, so "Saved calls" can open the chat.
       contactId: store.contact.signalingUserId || store.contact.id,
@@ -257,9 +258,10 @@ export default function VideoCallScreen() {
       type: store.type,
       isGroupCall: store.isGroupCall,
       durationAtBookmark: store.duration,
+    }).then(ok => {
+      setBookmarkToast(ok ? "Call bookmarked 🔖" : "Couldn't save this call. Try again.");
+      setTimeout(() => setBookmarkToast(null), 2500);
     });
-    setBookmarkToast("Call bookmarked 🔖");
-    setTimeout(() => setBookmarkToast(null), 2500);
   };
 
   useEffect(() => {
@@ -639,17 +641,13 @@ export default function VideoCallScreen() {
           <div className="relative mb-8">
             <div className="absolute inset-0 bg-white/20 rounded-2xl blur-xl animate-pulse" />
             <div className="bg-white/10 backdrop-blur-xl border border-white/20 p-6 rounded-2xl flex flex-col items-center shadow-2xl relative z-10 w-64">
-              {store.contact?.avatar ? (
-                <img
-                  src={store.contact.avatar || null}
-                  className="w-20 h-20 rounded-full shadow-lg border-2 border-white/50 mb-4"
-                />
-              ) : (
-                <div className="w-20 h-20 rounded-full bg-gradient-to-br from-gray-700 to-gray-900 border-2 border-white/50 flex items-center justify-center text-white text-3xl font-bold mb-4">
-                  {store.contact?.name.charAt(0)}
-                </div>
-              )}
-              <h2 className="text-white text-xl font-bold text-center mb-1 drop-shadow-md">
+              {/* CALL-B10: a real picture (theirs, or the default one) instead of a big letter. */}
+              <img
+                src={store.contact?.avatar || DEFAULT_AVATAR}
+                alt=""
+                className="w-20 h-20 rounded-full object-cover shadow-lg border-2 border-white/50 mb-4"
+              />
+              <h2 className="text-white text-xl font-bold text-center mb-1 drop-shadow-md break-words max-w-full">
                 {store.contact?.name}
               </h2>
               <p className="text-white/80 animate-pulse">Ringing...</p>
@@ -695,24 +693,19 @@ export default function VideoCallScreen() {
         =============================================
       */}
       {store.state === "incoming" && (
-        <div className="absolute inset-0 z-30 flex flex-col justify-between p-8 bg-gradient-to-b from-[#1a0b2e]/90 via-[#12081f]/90 to-black/90 backdrop-blur-xl">
+        <div className="absolute inset-0 z-30 flex flex-col justify-between p-6 sm:p-8 overflow-y-auto bg-gradient-to-b from-[#1a0b2e]/90 via-[#12081f]/90 to-black/90 backdrop-blur-xl">
           <div className="flex-1 flex flex-col items-center justify-center">
             <motion.div
               initial={{ scale: 0.5, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              className="bg-black/20 backdrop-blur-md p-8 rounded-3xl border border-white/20 flex flex-col items-center mb-12 shadow-2xl"
+              className="bg-black/20 backdrop-blur-md p-6 sm:p-8 rounded-3xl border border-white/20 flex flex-col items-center mb-8 sm:mb-12 shadow-2xl"
             >
-              {store.contact?.avatar ? (
-                <img
-                  src={store.contact.avatar || null}
-                  className="w-24 h-24 rounded-full shadow-lg border-2 border-white/50 mb-6"
-                />
-              ) : (
-                <div className="w-24 h-24 rounded-full bg-gradient-to-br from-gray-700 to-gray-900 border-2 border-white/50 flex items-center justify-center text-white text-4xl font-bold mb-6">
-                  {store.contact?.name.charAt(0)}
-                </div>
-              )}
-              <h1 className="text-white text-2xl font-bold mb-2">
+              <img
+                src={store.contact?.avatar || DEFAULT_AVATAR}
+                alt=""
+                className="w-24 h-24 rounded-full object-cover shadow-lg border-2 border-white/50 mb-6"
+              />
+              <h1 className="text-white text-2xl font-bold mb-2 text-center break-words max-w-[16rem]">
                 {store.contact?.name}
               </h1>
               <div className="text-white/80 text-sm flex items-center gap-2">

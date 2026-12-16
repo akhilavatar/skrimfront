@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 import { createStream, listStreams, startStream } from "./streamApi.js";
 import type { CreateStreamInput, StreamSummary, StreamVisibility } from "./types.js";
 import { DateTimePicker, isoToLocalInput } from '../../components/ui/SkrimDatePicker';
+import { friendlyError } from '../friendlyError';
 
 export interface StreamDiscoveryProps {
   authorizedCreatorIds?: string[];
@@ -50,7 +51,7 @@ export function StreamDiscovery({ authorizedCreatorIds, onSelectStream }: Stream
       });
       setStreams(result.streams);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(friendlyError(err, "Couldn't load live streams. Pull down or try again."));
     } finally {
       setLoading(false);
     }
@@ -81,7 +82,7 @@ export function StreamDiscovery({ authorizedCreatorIds, onSelectStream }: Stream
       setScheduledAt("");
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(friendlyError(err, "Couldn't start your stream. Try again."));
     } finally {
       setCreating(false);
     }
@@ -93,17 +94,18 @@ export function StreamDiscovery({ authorizedCreatorIds, onSelectStream }: Stream
       onSelectStream?.(updated);
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(friendlyError(err, "Couldn't go live. Try again."));
     }
   }
 
   return (
     <div className="flex flex-col gap-4 p-4" data-testid="stream-discovery">
-      <div className="rounded-lg bg-neutral-900 p-3">
-        <h3 className="mb-2 text-sm font-medium text-neutral-300">Go live</h3>
+      {/* CALL-B28: glass panels, friendly errors, and one clear start button. */}
+      <div className="rounded-2xl bg-white/5 backdrop-blur-xl border border-white/10 p-4">
+        <h3 className="mb-2 text-sm font-semibold text-white/80">Go live</h3>
         <div className="flex flex-col gap-2">
           <input
-            className="rounded-md bg-neutral-800 px-3 py-2 text-sm text-neutral-100"
+            className="rounded-md bg-white/5 border border-white/10 px-3 py-2 text-sm text-white"
             placeholder="Stream title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -111,7 +113,7 @@ export function StreamDiscovery({ authorizedCreatorIds, onSelectStream }: Stream
           />
           <div className="flex gap-2">
             <select
-              className="flex-1 rounded-md bg-neutral-800 px-3 py-2 text-sm text-neutral-100"
+              className="flex-1 rounded-md bg-white/5 border border-white/10 px-3 py-2 text-sm text-white"
               value={visibility}
               onChange={(e) => setVisibility(e.target.value as StreamVisibility)}
             >
@@ -122,10 +124,10 @@ export function StreamDiscovery({ authorizedCreatorIds, onSelectStream }: Stream
               ))}
             </select>
             <DateTimePicker
-              label="Go live at"
-              placeholder="Go live now"
+              label="Schedule for later"
+              placeholder="Schedule (optional)"
               clearable
-              className="rounded-md bg-neutral-800 px-3 py-2 text-sm text-neutral-100"
+              className="rounded-md bg-white/5 border border-white/10 px-3 py-2 text-sm text-white"
               value={scheduledAt ? isoToLocalInput(scheduledAt) : ""}
               onChange={(v) => setScheduledAt(v ? new Date(v).toISOString() : "")}
               title="Leave blank to go live immediately"
@@ -133,7 +135,7 @@ export function StreamDiscovery({ authorizedCreatorIds, onSelectStream }: Stream
           </div>
           <button
             type="button"
-            className="rounded-md bg-neon-purple px-3 py-2 text-sm font-medium text-white disabled:opacity-40"
+            className="min-h-11 rounded-xl bg-gradient-to-r from-[#B026FF] to-[#00F0FF] px-3 py-2 text-sm font-bold text-white disabled:opacity-40"
             onClick={handleCreate}
             disabled={creating}
           >
@@ -143,16 +145,16 @@ export function StreamDiscovery({ authorizedCreatorIds, onSelectStream }: Stream
       </div>
 
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium text-neutral-300">Live now</h3>
+        <h3 className="text-sm font-semibold text-white/80">Live now</h3>
         <input
-          className="rounded-md bg-neutral-800 px-2 py-1 text-xs text-neutral-100"
+          className="rounded-lg bg-white/5 border border-white/10 px-2 py-1 text-xs text-white"
           placeholder="Filter by category"
           value={category}
           onChange={(e) => setCategory(e.target.value)}
         />
       </div>
 
-      {error && <div className="rounded bg-red-900/40 px-3 py-2 text-xs text-red-200">{error}</div>}
+      {error && <div role="alert" className="rounded-xl bg-red-500/10 border border-red-500/20 px-3 py-2 text-xs text-red-200">{error}</div>}
       {loading && <div className="text-xs text-neutral-500">Loading…</div>}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -160,7 +162,7 @@ export function StreamDiscovery({ authorizedCreatorIds, onSelectStream }: Stream
           <button
             key={stream.room_id}
             type="button"
-            className="flex flex-col gap-1 rounded-lg bg-neutral-900 p-3 text-left hover:bg-neutral-800"
+            className="flex flex-col gap-1 rounded-2xl bg-white/5 backdrop-blur-xl border border-white/10 p-3 text-left hover:bg-white/10"
             onClick={() => (stream.status === "scheduled" ? handleGoLive(stream) : onSelectStream?.(stream))}
             data-testid={`stream-card-${stream.room_id}`}
           >

@@ -13,7 +13,7 @@ export interface SkippedMember { userId: string; reason: 'not_found' | 'blocked'
 export interface Group {
   conversationId: string; name: string; avatarUrl: string | null;
   description?: string | null; rules?: string | null; visibility?: GroupVisibility;
-  createdBy: string | null; createdAt: string; memberCount: number; myRole: GroupRole; members?: GroupMember[];
+  createdBy: string | null; createdByName?: string | null; createdAt: string; memberCount: number; myRole: GroupRole; members?: GroupMember[];
   skipped?: SkippedMember[];
 }
 export interface GroupDetails { description?: string | null; rules?: string | null; visibility?: GroupVisibility }

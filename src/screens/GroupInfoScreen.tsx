@@ -10,9 +10,11 @@ import { blockUser } from '../lib/privacyApi';
 import { listConversations } from '../lib/conversationsApi';
 import { isTrustedMediaUrl } from '../lib/mediaHosts';
 import { uploadToS3 } from '../lib/services/s3Upload';
-import { getChatPrefs, setChatPrefs } from '../lib/conversationsApi';
+import { getChatPrefs, setChatPrefs, getPresenceMany } from '../lib/conversationsApi';
+import { formatAgo } from '../lib/timeFormat';
 import { getFollowers, getFollowing } from '../lib/userProfileApi';
 import { useAuthStore } from '../store/authStore';
+import { groupAvatar } from '../lib/groupAvatar';
 
 /** Your own name for older device-only groups (they never stored one). */
 function myDisplayName(): string {
@@ -42,7 +44,7 @@ export default function GroupInfoScreen() {
     if (isReal) {
       let cached: any = null;
       try { cached = JSON.parse(localStorage.getItem('skrimchat_server_groups') || '[]').find((g: any) => g.conversationId === groupId); } catch { /* ignore */ }
-      return { id: groupId, name: cached?.name || 'Group', avatar: cached?.avatarUrl || '💬', description: '', createdBy: '', memberCount: cached?.memberCount || 0, members: [], isAdmin: false, adminRules: [], real: true };
+      return { id: groupId, name: cached?.name || 'Group', avatar: groupAvatar(groupId, cached?.avatarUrl), description: '', createdBy: '', memberCount: cached?.memberCount || 0, members: [], isAdmin: false, adminRules: [], real: true };
     }
     // 1. Try custom groups from localStorage
     if (groupId && groupId.startsWith('group_')) {
@@ -105,19 +107,29 @@ export default function GroupInfoScreen() {
       name: m.userId === meId ? `${m.displayName || m.username || 'You'} (You)` : (m.displayName || (m.username ? `@${m.username}` : 'Member')),
       username: m.username,
       avatar: isTrustedMediaUrl(m.avatarUrl) ? m.avatarUrl : undefined,
-      role: m.role === 'member' ? 'Member' : 'Admin',
+      role: m.role === 'owner' ? 'Owner' : m.role === 'member' ? 'Member' : 'Admin',
       isOwner: m.role === 'owner',
       isMe: m.userId === meId,
       isOnline: false,
     }));
     const rulesText = g.rules || '';
     setGroup((prev: any) => ({
-      ...prev, id: g.conversationId, name: g.name, avatar: g.avatarUrl || prev.avatar || '💬', memberCount: g.memberCount, members: mapped,
-      isAdmin: g.myRole !== 'member', myRole: g.myRole, createdBy: g.members?.find(m => m.role === 'owner')?.displayName || '', real: true, notFound: false,
+      ...prev, id: g.conversationId, name: g.name, avatar: groupAvatar(g.conversationId, g.avatarUrl), memberCount: g.memberCount, members: mapped,
+      isAdmin: g.myRole !== 'member', myRole: g.myRole, createdBy: g.createdByName || (g.createdBy && g.members?.find(m => m.userId === g.createdBy)?.displayName) || '', real: true, notFound: false,
       // CON-B02: description, rules and type now come from the server.
       description: g.description || '', rulesText, adminRules: rulesText.split('\n').map(r => r.trim()).filter(Boolean), visibility: g.visibility || 'private',
     }));
     setMembers(mapped);
+    // Low round 3 (CON-B90): real online status and "last active" for the members list.
+    getPresenceMany(mapped.filter(m => !m.isMe).map(m => m.id)).then((statuses) => {
+      const apply = (list: any[]) => list.map((m: any) => {
+        const st = statuses[m.id];
+        if (!st) return m;
+        return { ...m, isOnline: ['online', 'busy', 'in_call', 'away'].includes(st.status), presenceHidden: st.status === 'hidden', lastActiveAt: st.lastActiveAt };
+      });
+      setMembers(prev => apply(prev));
+      setGroup((prev: any) => (prev?.members ? { ...prev, members: apply(prev.members) } : prev));
+    }).catch(() => { /* leave the status out */ });
     setRealLoaded(true);
   };
   const [realError, setRealError] = useState<string | null>(null);
@@ -320,7 +332,11 @@ export default function GroupInfoScreen() {
   };
   const copyInvite = async () => {
     if (!inviteLinkCode) return;
-    try { await navigator.clipboard.writeText(inviteLinkCode); } catch { /* clipboard blocked */ }
+    // Low round 3 (CON-B95): only say "Copied" when it really was.
+    try { await navigator.clipboard.writeText(inviteLinkCode); } catch {
+      window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: "Couldn't copy the link. Press and hold it to copy." }));
+      return;
+    }
     setInviteLinkCopied(true);
     setTimeout(() => setInviteLinkCopied(false), 2000);
   };
@@ -576,7 +592,7 @@ export default function GroupInfoScreen() {
               <div className="flex flex-col flex-1">
                 <span className="text-white text-sm font-medium flex items-center gap-1">
                   {m.name}{" "}
-                  {m.role === "Admin" && (
+                  {(m.role === "Admin" || m.role === "Owner") && (
                     <Shield size={12} className="text-yellow-500 ml-1" />
                   )}
                 </span>
@@ -707,6 +723,8 @@ export default function GroupInfoScreen() {
             </span>
           )}
         </button>
+        {/* CON-B120: the leave and delete rows sit apart from the rest. */}
+        <div className="h-px bg-white/10 my-2 mx-4" />
         <button
           onClick={() => setShowExitConfirm(true)}
           className="w-full flex items-center px-4 py-3 text-red-400 hover:bg-white/5 transition-colors"
@@ -725,8 +743,9 @@ export default function GroupInfoScreen() {
   );
 
   const renderMembersTab = () => {
-    const adminMembers = members.filter((m: any) => m.role === "Admin");
-    const regularMembers = members.filter((m: any) => m.role !== "Admin");
+    // Low round 3 (CON-B84): the owner is listed with the admins, labelled Owner.
+    const adminMembers = members.filter((m: any) => m.role === "Admin" || m.role === "Owner");
+    const regularMembers = members.filter((m: any) => m.role !== "Admin" && m.role !== "Owner");
 
     const renderMemberRow = (m: any) => (
       <div
@@ -748,9 +767,9 @@ export default function GroupInfoScreen() {
                   You
                 </span>
               )}
-              {m.role === "Admin" && (
+              {(m.role === "Admin" || m.role === "Owner") && (
                 <span className="bg-yellow-500/10 text-yellow-500 border border-yellow-500/20 text-[9px] px-1.5 py-0.5 rounded uppercase font-bold tracking-wider shrink-0">
-                  Admin
+                  {m.role}
                 </span>
               )}
               {m.isMuted && (
@@ -759,14 +778,14 @@ export default function GroupInfoScreen() {
                 </span>
               )}
             </span>
-            <span className={`text-[12px] ${m.isOnline ? "text-green-400" : "text-white/40"}`}>
-              {m.isOnline ? "Online now" : "Offline"}
+            <span className={`text-[12px] ${m.isOnline ? "text-green-400" : "text-white/50"}`}>
+              {m.isMe ? "You" : m.isOnline ? "Online now" : m.presenceHidden ? "" : m.lastActiveAt ? `Active ${formatAgo(m.lastActiveAt)}` : "Offline"}
             </span>
           </div>
         </div>
         
-        {/* Actions Row */}
-        {!m.isMe && group.isAdmin && (
+        {/* Actions Row (never on the owner, whose role can't change) */}
+        {!m.isMe && !m.isOwner && group.isAdmin && (
           <div className="flex items-center gap-3 shrink-0">
             {/* Promote/Demote */}
             <button
@@ -1179,10 +1198,10 @@ export default function GroupInfoScreen() {
             {group.name}
           </h2>
           <div className="text-white/50 text-sm mb-2">
-            Group · {group.memberCount} members
+            Group · {group.memberCount} {group.memberCount === 1 ? 'member' : 'members'}
           </div>
           <div className="text-white/40 text-xs mb-4">
-            Created by {group.createdBy}
+            {group.createdBy ? `Created by ${group.createdBy}` : ''}
           </div>
           {group.description ? (
             <p className="text-white/90 text-sm px-8 text-center italic whitespace-pre-wrap" data-testid="group-description">
@@ -1222,7 +1241,7 @@ export default function GroupInfoScreen() {
         </div>
 
         {/* Tabs */}
-        <div role="tablist" aria-label="Group sections" className="flex border-y border-white/5 bg-[#0A0A0C] sticky top-0 z-10">
+        <div role="tablist" aria-label="Group sections" className="flex overflow-x-auto no-scrollbar border-y border-white/5 bg-[#0A0A0C]/95 backdrop-blur-md sticky top-0 z-10">
           {[
             // Medium round 13 (CON-B110): line icons like the rest of the app,
             // full names, and inactive tabs you can read.
@@ -1237,10 +1256,10 @@ export default function GroupInfoScreen() {
               role="tab"
               aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id as any)}
-              className={`flex-1 min-w-0 min-h-[48px] py-2 text-[11px] font-semibold relative flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 transition-colors ${activeTab === tab.id ? "text-white" : "text-white/60 hover:text-white/80"}`}
+              className={`flex-1 shrink-0 min-w-[68px] min-h-[48px] py-2 text-[11px] font-semibold relative flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 transition-colors ${activeTab === tab.id ? "text-white" : "text-white/60 hover:text-white/80"}`}
             >
               <tab.icon size={16} aria-hidden className={activeTab === tab.id ? "text-neon-blue" : ""} />
-              <span className="truncate max-w-full">{tab.label}</span>
+              <span className="whitespace-nowrap">{tab.label}</span>
               {activeTab === tab.id && (
                 <div className="absolute bottom-0 inset-x-0 mx-auto w-1/2 h-0.5 bg-neon-blue rounded-t-full shadow-[0_-2px_10px_rgba(0,240,255,0.5)]" />
               )}
@@ -1271,7 +1290,7 @@ export default function GroupInfoScreen() {
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="sheet-panel w-full relative z-50 bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl pt-2 pb-[calc(6rem+env(safe-area-inset-bottom))] max-h-[85vh] overflow-y-auto flex flex-col items-center"
+              className="sheet-panel w-full relative z-50 bg-[#0A0A0A]/95 backdrop-blur-xl border-t border-white/10 rounded-t-3xl pt-2 pb-[calc(6rem+env(safe-area-inset-bottom))] max-h-[85vh] overflow-y-auto flex flex-col items-center"
             >
               <div className="w-12 h-1.5 bg-white/20 rounded-full mb-6" />
               <div className="flex flex-col items-center mb-6">
@@ -1389,7 +1408,7 @@ export default function GroupInfoScreen() {
                     <Shield size={24} />
                   </div>
                   <h3 className="text-white font-bold text-lg mb-2">
-                    Make {showConfirmAction.member.name.split(" ")[0]} an admin?
+                    Make {showConfirmAction.member.name} an admin?
                   </h3>
                   <p className="text-white/60 text-sm mb-6">
                     Admins can manage members and settings.
@@ -1427,7 +1446,7 @@ export default function GroupInfoScreen() {
                     <Shield size={24} />
                   </div>
                   <h3 className="text-white font-bold text-lg mb-2">
-                    Dismiss {showConfirmAction.member.name.split(" ")[0]} as admin?
+                    Dismiss {showConfirmAction.member.name} as admin?
                   </h3>
                   <p className="text-white/60 text-sm mb-6">
                     They will lose admin privileges and become a regular member.
@@ -1465,7 +1484,7 @@ export default function GroupInfoScreen() {
                     <Bell size={24} />
                   </div>
                   <h3 className="text-white font-bold text-lg mb-2">
-                    Mute {showConfirmAction.member.name.split(" ")[0]}?
+                    Mute {showConfirmAction.member.name}?
                   </h3>
                   <p className="text-white/60 text-sm mb-6">
                     They will be muted from sending messages in the group chat.
@@ -1502,7 +1521,7 @@ export default function GroupInfoScreen() {
                     <Bell size={24} />
                   </div>
                   <h3 className="text-white font-bold text-lg mb-2">
-                    Unmute {showConfirmAction.member.name.split(" ")[0]}?
+                    Unmute {showConfirmAction.member.name}?
                   </h3>
                   <p className="text-white/60 text-sm mb-6">
                     They will be allowed to send messages in the group chat again.
@@ -1539,7 +1558,7 @@ export default function GroupInfoScreen() {
                     <LogOut size={24} />
                   </div>
                   <h3 className="text-white font-bold text-lg mb-2">
-                    Remove {showConfirmAction.member.name.split(" ")[0]} from{" "}
+                    Remove {showConfirmAction.member.name} from{" "}
                     {group.name}?
                   </h3>
                   <p className="text-white/60 text-sm mb-6">
@@ -1596,6 +1615,8 @@ export default function GroupInfoScreen() {
               </h3>
               <p className="text-white/60 text-sm mb-6">
                 You won't receive messages anymore.
+                {/* Low round 3 (CON-B94/B118): say who takes over when the owner leaves. */}
+                {group.myRole === 'owner' && (group.memberCount || 0) > 1 && ' You own this group, so the longest-standing admin (or member, if there are no admins) becomes the owner.'}
               </p>
               <div className="flex w-full gap-3">
                 <button
@@ -1611,7 +1632,7 @@ export default function GroupInfoScreen() {
                       const ok = await runReal(() => leaveRealGroup(groupId!), 'You left the group');
                       if (!ok) return;
                     }
-                    navigate("/");
+                    navigate("/connect", { replace: true });
                   }}
                   className="flex-1 bg-red-500 hover:bg-red-400 text-white font-bold py-3 rounded-xl transition"
                 >
@@ -1636,7 +1657,7 @@ export default function GroupInfoScreen() {
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="sheet-panel w-full relative z-50 bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl pt-6 pb-8 px-6 flex flex-col rounded-2xl shadow-2xl pb-10"
+              className="sheet-panel w-full relative z-50 bg-[#0A0A0A]/95 backdrop-blur-xl border-t border-white/10 rounded-t-3xl pt-6 pb-8 px-6 flex flex-col rounded-2xl shadow-2xl pb-10"
             >
               <div className="flex justify-between items-center mb-6">
                 <h3 className="text-white font-bold text-lg">

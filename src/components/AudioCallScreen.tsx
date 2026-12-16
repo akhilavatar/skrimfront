@@ -392,6 +392,7 @@ const AudioCallScreen = () => {
 
   const handleBookmarkCall = () => {
     if (!store.contact) return;
+    // CALL-B15: say "bookmarked" only once the server saved it.
     void useCallBookmarksStore.getState().addBookmark({
       // CALL-B22: the real user id, so "Saved calls" can open the chat.
       contactId: store.contact.signalingUserId || store.contact.id,
@@ -400,9 +401,10 @@ const AudioCallScreen = () => {
       type: store.type,
       isGroupCall: store.isGroupCall,
       durationAtBookmark: store.duration,
+    }).then(ok => {
+      setBookmarkToast(ok ? "Call bookmarked 🔖" : "Couldn't save this call. Try again.");
+      setTimeout(() => setBookmarkToast(null), 2500);
     });
-    setBookmarkToast("Call bookmarked 🔖");
-    setTimeout(() => setBookmarkToast(null), 2500);
   };
 
   useEffect(() => {
@@ -536,7 +538,7 @@ const AudioCallScreen = () => {
       animate={{ y: 0 }}
       exit={{ y: "100%", opacity: 0 }}
       transition={{ type: "spring", damping: 25, stiffness: 200 }}
-      className="fixed inset-0 z-[9999] bg-[#0A0A16] flex flex-col justify-between overflow-hidden font-sans"
+      className={`fixed inset-0 z-[9999] bg-[#0A0A16] flex flex-col justify-between font-sans ${store.state === "incoming" ? "overflow-y-auto overflow-x-hidden" : "overflow-hidden"}`}
     >
       <RemoteAudio stream={spatializedRemoteStream ?? store.remoteStream} />
       <DriftingStars />
@@ -576,7 +578,8 @@ const AudioCallScreen = () => {
         </div>
       )}
 
-      <div className="flex-1 flex flex-col items-center justify-center relative z-10 w-full h-full pb-32">
+      {/* CALL-B10: while ringing, the page scrolls on short screens instead of the name and buttons overlapping. */}
+      <div className={`flex-1 flex flex-col items-center justify-center relative z-10 w-full ${store.state === "incoming" ? "pt-24 pb-6 min-h-0" : "h-full pb-32"}`}>
         {/* OUTGOING / CONNECTING STATE */}
         {(store.state === "outgoing" || store.state === "connecting") && (
           <motion.div
@@ -651,7 +654,7 @@ const AudioCallScreen = () => {
                 repeat: Infinity,
                 ease: "easeInOut",
               }}
-              className="relative w-[140px] h-[140px] rounded-full overflow-hidden shadow-[0_0_40px_rgba(176,38,255,0.8)] border-4 border-white/20 z-10 bg-[#111]"
+              className="relative w-[120px] h-[120px] sm:w-[140px] sm:h-[140px] rounded-full overflow-hidden shadow-[0_0_40px_rgba(176,38,255,0.8)] border-4 border-white/20 z-10 bg-[#111]"
             >
               {store.contact?.avatar ? (
                 <img
@@ -666,11 +669,11 @@ const AudioCallScreen = () => {
               )}
             </motion.div>
 
-            <div className="mt-12 text-center">
-              <h2 className="text-4xl font-bold text-white mb-3 tracking-tight">
+            <div className="mt-8 text-center">
+              <h2 className="text-3xl sm:text-4xl font-bold text-white mb-3 tracking-tight px-6 break-words">
                 {store.contact?.name}
               </h2>
-              <p className="text-white/70 text-xl font-light mb-8">
+              <p className="text-white/70 text-xl font-light mb-6">
                 is SkrimCalling you...
               </p>
               <motion.div
@@ -798,7 +801,7 @@ const AudioCallScreen = () => {
       </div>
 
       {/* BOTTOM CONTROLS */}
-      <div className="absolute bottom-0 left-0 right-0 p-8 pt-24 bg-gradient-to-t from-black via-black/80 to-transparent z-50">
+      <div className={`${store.state === "incoming" ? "relative pt-4" : "absolute bottom-0 left-0 right-0 pt-24"} p-8 bg-gradient-to-t from-black via-black/80 to-transparent z-50`}>
         {(store.state === "outgoing" || store.state === "connecting") && (
           <div className="flex justify-center">
             <button

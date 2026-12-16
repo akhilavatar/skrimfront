@@ -103,6 +103,7 @@ import {
 import { startFromChallenge, isMultiplayerGameType } from '../lib/multiplayerGamesApi';
 import { getTrendingSongs } from '../lib/mediaApi';
 import { readReceiptIds } from '../lib/readReceiptIds';
+import { groupRejoinedAt } from '../lib/groupRejoin';
 
 // Group messages Part 2: marks a frame whose content was already decrypted
 // from a "group-envelopes" copy, so the normal receive branches below can
@@ -606,11 +607,17 @@ export default function ChatThreadScreen() {
     return () => { cancelled = true; window.removeEventListener(GROUPS_CHANGED_EVENT, onLocalChange); };
   }, [chatId, isRealGroup]);
 
+  // Low round 3 (CON-B122): the header shows "N members" under a group's name.
+  const [groupMemberCount, setGroupMemberCount] = useState<number | null>(null);
   useEffect(() => {
     if (!chatId || !isGroupChat) return;
-    fetchGroupMembers(chatId).catch(err => {
-      console.warn(`[GroupChat] Roster prefetch failed for ${chatId} — messages will show placeholder sender info until resolved:`, err);
-    });
+    let cancelled = false;
+    fetchGroupMembers(chatId)
+      .then(rows => { if (!cancelled && Array.isArray(rows)) setGroupMemberCount(rows.length); })
+      .catch(err => {
+        console.warn(`[GroupChat] Roster prefetch failed for ${chatId} — messages will show placeholder sender info until resolved:`, err);
+      });
+    return () => { cancelled = true; };
   }, [chatId, isGroupChat]);
 
   // Once the roster finishes loading (GROUP_ROSTER_CHANGED_EVENT) or a
@@ -963,8 +970,13 @@ export default function ChatThreadScreen() {
             const resolved = await resolveIncomingEnvelope(data);
             if (resolved && !resolved.fromSelf && isRealGroup) {
               try {
-                const { upTo } = JSON.parse(await decryptIncoming(resolved.sessionId, data.envelope));
-                if (typeof upTo === 'number' && upTo > 0) {
+                const parsedRead = JSON.parse(await decryptIncoming(resolved.sessionId, data.envelope));
+                // Low round 3 (CON-B105): the read mark is end-to-end encrypted, so
+                // the server can't check it. Clamp it here: never later than now
+                // (plus a minute of clock skew), so a future value can't mark
+                // messages sent afterwards as seen.
+                const upTo = typeof parsedRead?.upTo === 'number' ? Math.min(parsedRead.upTo, Date.now() + 60_000) : NaN;
+                if (Number.isFinite(upTo) && upTo > 0) {
                   setGroupReads(prev => (prev[data.userId] && prev[data.userId] >= upTo) ? prev : { ...prev, [data.userId]: upTo });
                 }
               } catch (readErr) {
@@ -1796,7 +1808,12 @@ export default function ChatThreadScreen() {
   );
 
   const displayMessages = React.useMemo(() => {
-    const visible = deletedIds.size ? messages.filter(m => !deletedIds.has(String(m.id))) : messages;
+    let visible = deletedIds.size ? messages.filter(m => !deletedIds.has(String(m.id))) : messages;
+    // Low round 3 (CON-B97): after you leave or are removed and are added back,
+    // show only what happened since you came back. Older messages stay saved on
+    // this device; they're just not shown in the re-joined chat.
+    const rejoinAt = isRealGroup ? groupRejoinedAt(visible, myUserId) : 0;
+    if (rejoinAt) visible = visible.filter(m => typeof m.createdAt !== 'number' || m.createdAt >= rejoinAt);
     return withGroupSeenBy(visible);
   }, [messages, deletedIds, groupReads, isRealGroup, chatId, myUserId]);
 
@@ -2276,8 +2293,10 @@ export default function ChatThreadScreen() {
       const text = groupEventText(e);
       if (!text) continue;
       const at = new Date(e.createdAt);
-      notices.push({ id: `gevt_${e.id}`, sender: 'them', type: 'system', notice: e.kind, text, createdAt: at.getTime(), time: formatClock(at) } as Message);
+      notices.push({ id: `gevt_${e.id}`, sender: 'them', type: 'system', notice: e.kind, noticeActor: e.actorUserId, noticeTarget: e.targetUserId, text, createdAt: at.getTime(), time: formatClock(at) } as Message);
     }
+    // Low round 3 (CON-B97): place notices by the server's event time, oldest first.
+    notices.sort((a, b) => (a.createdAt as number) - (b.createdAt as number));
     try { localStorage.setItem(groupEventsCursorKey(chatId), String(maxId)); } catch { /* ignore */ }
     // Membership changed: refresh who we encrypt for and member names.
     invalidateGroupRoster(chatId);
@@ -3556,6 +3575,7 @@ export default function ChatThreadScreen() {
         bond={bond!}
         onBondClick={() => bond && setShowSparkDetail(true)}
         isGroup={isGroupChat}
+        subtitle={isGroupChat && groupMemberCount ? `${groupMemberCount} ${groupMemberCount === 1 ? 'member' : 'members'}` : undefined}
         // CON-B43 + DECISIONS.md #5: the Group Settings sheet only offered
         // slow mode and disappearing messages, and neither was ever saved
         // or sent to anyone. Hidden until they're real.
@@ -3940,7 +3960,7 @@ export default function ChatThreadScreen() {
             <motion.div 
                initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
                transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-               className="sheet-panel w-full relative z-10 bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl p-6 flex flex-col max-h-[85vh] shadow-[0_-20px_50px_rgba(0,0,0,0.5)]"
+               className="sheet-panel w-full relative z-10 bg-[#0A0A0A]/95 backdrop-blur-xl border-t border-white/10 rounded-t-3xl p-6 flex flex-col max-h-[85vh] shadow-[0_-20px_50px_rgba(0,0,0,0.5)]"
             >
                <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto mb-6" />
                <div className="flex justify-between items-center mb-6">
@@ -4270,7 +4290,7 @@ export default function ChatThreadScreen() {
       {reactionSheetMessage && (
         <div className="fixed inset-0 z-[9999] flex flex-col justify-end">
            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setReactionSheetMessage(null)} />
-           <div className="sheet-panel w-full relative bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl p-4 min-h-[50vh] max-h-[80vh] flex flex-col">
+           <div className="sheet-panel w-full relative bg-[#0A0A0A]/95 backdrop-blur-xl border-t border-white/10 rounded-t-3xl p-4 min-h-[50vh] max-h-[80vh] flex flex-col">
               <div className="flex justify-between items-center mb-6">
                  <h2 className="text-white text-lg font-bold">Reactions</h2>
                  <button aria-label="Close" onClick={() => setReactionSheetMessage(null)} className="hit-44 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
@@ -4314,7 +4334,7 @@ export default function ChatThreadScreen() {
       {showForwardSheet && forwardMessage && (
         <div className="fixed inset-0 z-[9999] flex flex-col justify-end">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowForwardSheet(false)} />
-          <div className="sheet-panel w-full relative bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl p-4 max-h-[75vh] flex flex-col">
+          <div className="sheet-panel w-full relative bg-[#0A0A0A]/95 backdrop-blur-xl border-t border-white/10 rounded-t-3xl p-4 max-h-[75vh] flex flex-col">
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-white text-lg font-bold">Forward to</h2>
               <button aria-label="Close" onClick={() => setShowForwardSheet(false)} className="hit-44 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
@@ -4354,7 +4374,7 @@ export default function ChatThreadScreen() {
       {SHOW_GROUP_SETTINGS && showGroupSettings && isGroupChat && (
         <div className="fixed inset-0 z-[9999] flex flex-col justify-end">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowGroupSettings(false)} />
-          <div className="sheet-panel w-full relative bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl p-5 max-h-[75vh] flex flex-col gap-5">
+          <div className="sheet-panel w-full relative bg-[#0A0A0A]/95 backdrop-blur-xl border-t border-white/10 rounded-t-3xl p-5 max-h-[75vh] flex flex-col gap-5">
             <div className="flex justify-between items-center">
               <h2 className="text-white text-lg font-bold">⚙️ Group Settings</h2>
               <button aria-label="Close" onClick={() => setShowGroupSettings(false)} className="hit-44 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
@@ -4388,7 +4408,7 @@ export default function ChatThreadScreen() {
       {showContactPicker && (
         <div className="fixed inset-0 z-[9999] flex flex-col justify-end">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowContactPicker(false)} />
-          <div className="sheet-panel w-full relative bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl p-4 max-h-[75vh] flex flex-col">
+          <div className="sheet-panel w-full relative bg-[#0A0A0A]/95 backdrop-blur-xl border-t border-white/10 rounded-t-3xl p-4 max-h-[75vh] flex flex-col">
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-white text-lg font-bold">Share Contact</h2>
               <button aria-label="Close" onClick={() => setShowContactPicker(false)} className="hit-44 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
@@ -4422,7 +4442,7 @@ export default function ChatThreadScreen() {
       {showPollCreator && (
         <div className="fixed inset-0 z-[10010] flex flex-col justify-end">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowPollCreator(false)} />
-          <div className="sheet-panel w-full relative bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl p-5 max-h-[85vh] flex flex-col gap-4">
+          <div className="sheet-panel w-full relative bg-[#0A0A0A]/95 backdrop-blur-xl border-t border-white/10 rounded-t-3xl p-5 max-h-[85vh] flex flex-col gap-4">
             <div className="flex justify-between items-center">
               <h2 className="text-white text-lg font-bold flex items-center gap-2"><BarChart3 size={20} className="text-[#00F0FF]" aria-hidden /> Create Poll</h2>
               <button aria-label="Close" onClick={() => setShowPollCreator(false)} className="hit-44 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
