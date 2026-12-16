@@ -455,7 +455,7 @@ export function MusicPicker({ isOpen, onClose, onSelect, currentMusic, context =
                   <span className="text-white/60 text-xs">Hand-picked free tracks</span>
                 </div>
                 <div className="flex flex-col gap-2">
-                  {TRENDING_TRACKS.map((track, rank) => {
+                  {TRENDING_TRACKS.map((track) => {
                     const isSelected = selectedTrack?.id === track.id;
                     const isPlaying = playingId === track.id;
                     const hasError = playError === track.id;
@@ -465,10 +465,8 @@ export function MusicPicker({ isOpen, onClose, onSelect, currentMusic, context =
                         onClick={() => handleSelectLibrary(track)}
                         className={`w-full flex items-center gap-3 p-3 rounded-2xl border transition-all text-left cursor-pointer ${isSelected ? 'bg-neon-purple/15 border-neon-purple/50' : 'bg-white/3 border-white/5 hover:bg-white/8 hover:border-white/10'}`}
                       >
-                        <span className={`text-[11px] font-black w-5 text-center shrink-0 ${rank === 0 ? 'text-skrim-warning' : rank === 1 ? 'text-skrim-grey' : rank === 2 ? 'text-[#CD7C3B]' : 'text-white/30'}`}>
-                          {rank + 1}
-                        </span>
                         <button
+                          aria-label={playingId === track.id ? `Pause ${track.title}` : `Play ${track.title}`}
                           onClick={e => { e.stopPropagation(); togglePlay(track); }}
                           className={`w-10 h-10 shrink-0 rounded-full flex items-center justify-center transition-all ${isPlaying ? 'bg-neon-purple shadow-[0_0_12px_rgba(176,38,255,0.5)]' : hasError ? 'bg-red-500/20' : 'bg-white/10 hover:bg-white/20'}`}
                         >
@@ -502,12 +500,13 @@ export function MusicPicker({ isOpen, onClose, onSelect, currentMusic, context =
                 </div>
 
                 {/* Category chips */}
-                <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                {/* Low round 6 (PUL-B11): a fixed height so the row can't be squashed. */}
+                <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 shrink-0 min-h-[40px] items-center">
                   {CATEGORIES.map(c => (
                     <button
                       key={c}
                       onClick={() => setCategory(c)}
-                      className={`shrink-0 px-4 py-1.5 rounded-full text-xs font-bold transition-all ${category === c ? 'bg-neon-purple text-white' : 'bg-white/5 text-white/60 border border-white/10 hover:bg-white/10'}`}
+                      className={`shrink-0 min-h-8 px-4 py-1.5 rounded-full text-xs font-bold transition-all ${category === c ? 'bg-neon-purple text-white' : 'bg-white/5 text-white/60 border border-white/10 hover:bg-white/10'}`}
                     >
                       {c}
                     </button>
@@ -527,6 +526,7 @@ export function MusicPicker({ isOpen, onClose, onSelect, currentMusic, context =
                         className={`w-full flex items-center gap-3 p-3 rounded-2xl border transition-all text-left cursor-pointer ${isSelected ? 'bg-neon-purple/15 border-neon-purple/50' : 'bg-white/3 border-white/5 hover:bg-white/8 hover:border-white/10'}`}
                       >
                         <button
+                          aria-label={playingId === track.id ? `Pause ${track.title}` : `Play ${track.title}`}
                           onClick={e => { e.stopPropagation(); togglePlay(track); }}
                           className={`w-10 h-10 shrink-0 rounded-full flex items-center justify-center transition-all ${isPlaying ? 'bg-neon-purple shadow-[0_0_12px_rgba(176,38,255,0.5)]' : hasError ? 'bg-red-500/20' : 'bg-white/10 hover:bg-white/20'}`}
                         >

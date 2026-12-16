@@ -83,6 +83,7 @@ import { getPostCommentCountLocal } from '../lib/mock/pulseComments';
 import { generateMockStatsForBadge } from '../lib/mock/mockBadges';
 import { incrementStat } from '../lib/mock/achievementEngine';
 import { getSparks } from '../lib/mock/mockServices';
+import { hideItem, listHiddenIds } from '../lib/repostsApi';
 import { assembleFeed, getDefaultMood, MOODS, SPARK_MOODS, ALL_MOODS, postMatchesMood, MOCK_USERS, VELOCITY_MAP, generateSinglePost, calculateSkrimScore, getVibeTemperature, resolveMyUserId } from '../lib/mock/skrimAlgorithm';
 import { SparkRow } from '../components/SparkRow';
 import { SparkViewer } from '../components/SparkViewer';
@@ -199,6 +200,44 @@ async function loadServerSavedIds(): Promise<Set<string>> {
     await useSavedStore.getState().hydrate();
   } catch { /* offline: fall back below */ }
   return new Set(useSavedStore.getState().savedPosts || []);
+}
+
+// Low round 6 (PUL-B31): posts this account hid, from the server, so a hidden
+// post (and any repost of it) stays hidden after a reload and on every device.
+let serverHiddenPostIds = new Set<string>();
+async function refreshServerHiddenIds(): Promise<void> {
+  try { serverHiddenPostIds = new Set(await listHiddenIds('pulse_post')); } catch { /* offline: keep the last list */ }
+}
+function isHiddenPost(p: any, deletedIds: string[]): boolean {
+  if (!p) return false;
+  const ids = [p.id, p.serverPostId, p.type === 'repost' ? p.originalPost?.id : null, p.type === 'repost' ? p.originalPost?.serverPostId : null].filter(Boolean);
+  return ids.some((id: string) => deletedIds.includes(id) || serverHiddenPostIds.has(id));
+}
+
+/** Low round 6 (PUL-B14): "with @a, @b" names open each person's profile. */
+function TaggedNames({ users }: { users: any[] }) {
+  const navigate = useNavigate();
+  return (
+    <>
+      {users.map((u: any, i: number) => {
+        const handle = String(u.handle || '').replace(/^@/, '');
+        const label = u.handle || u.user;
+        return (
+          <React.Fragment key={u.userId || handle || i}>
+            {i > 0 && ', '}
+            {handle ? (
+              <button type="button" onClick={(e) => { e.stopPropagation(); navigate(`/profile/${handle}`); }} className="hover:underline focus-visible:underline">{label}</button>
+            ) : label}
+          </React.Fragment>
+        );
+      })}
+    </>
+  );
+}
+
+/** Low round 6 (PUL-B36): the server's repost count when it sent one, else this device's share count. */
+function repostCountOf(post: any): number {
+  return typeof post?.reposts === 'number' ? post.reposts : (post?.shares || 0);
 }
 
 function withServerTruth(p: any, local: {
@@ -504,7 +543,7 @@ function TextPost({ post, onLike, onComment, onShare, onSave, onReact, navigate,
         )}
         {post.taggedUsers?.length > 0 && (
           <span className={`text-[10px] ${hasCustomColor ? 'text-black/40' : 'text-white/30'}`}>
-            with {post.taggedUsers.map((u: any) => u.handle).join(', ')}
+            with <TaggedNames users={post.taggedUsers} />
           </span>
         )}
       </div>
@@ -525,10 +564,10 @@ function TextPost({ post, onLike, onComment, onShare, onSave, onReact, navigate,
               <path d="M19.5 9.5v3a4 4 0 0 1-4 4h-7.5" />
               <path d="M11 19.5l-3.5-3 3.5-3" />
             </svg>
-            <span className={`text-xs ${hasCustomColor ? 'text-black/40' : 'text-white/50'}`}>{fmt(post.shares)}</span>
+            <span className={`text-xs ${post.isReposted ? 'text-green-500' : hasCustomColor ? 'text-black/40' : 'text-white/50'}`}>{fmt(repostCountOf(post))}</span>
           </button>
           <button aria-label="Send to a friend" onClick={() => onShare(post.id, 'send')} className="flex items-center gap-1.5 group min-h-11 min-w-11">
-            <svg viewBox="0 0 24 24" className="w-5 h-5 transition-colors ${hasCustomColor ? 'text-black/40 group-hover:text-neon-blue' : 'text-white/50 group-hover:text-neon-blue'}" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg viewBox="0 0 24 24" className={`w-5 h-5 transition-colors ${hasCustomColor ? 'text-black/40 group-hover:text-neon-blue' : 'text-white/50 group-hover:text-neon-blue'}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M2 12h3l3-5 5 10 3-5h5" />
             <path d="M17 8l4 4-4 4" />
           </svg>
@@ -619,7 +658,7 @@ function PollPost({ post, onLike, onComment, onShare, onSave, onReact, navigate,
               <span className="text-white font-bold text-sm">{safeUserString(post.user)}</span>
             </div>
             <span className="text-white/40 text-xs">{safeHandleString(post.handle, post.user)} · {postTimeLabel(post)}</span>
-            {post.taggedUsers?.length > 0 && <span className="block text-[10px] text-white/30">with {post.taggedUsers.map((u: any) => u.handle || u.user).join(', ')}</span>}
+            {post.taggedUsers?.length > 0 && <span className="block text-[10px] text-white/30">with <TaggedNames users={post.taggedUsers} /></span>}
           </div>
         </div>
         <PostMoreButton post={post} />
@@ -732,7 +771,7 @@ function RepostCard({ post, onLike, onComment, onShare, onSave, onReact, navigat
             <path d="M11 19.5l-3.5-3 3.5-3" />
           </svg>
         <span className="cursor-pointer hover:underline" onClick={() => navigate(`/profile/${(post.repostedBy?.handle || '').replace('@', '')}`)}>
-          {post.repostedBy.user}
+          {post.repostedBy.userId && post.repostedBy.userId === resolveMyUserId() ? 'You' : post.repostedBy.user}
         </span>
         <span>reposted</span>
         <span className="text-white/25">· {postTimeLabel(post)}</span>
@@ -870,7 +909,7 @@ function MultiImagePost({ post, onLike, onComment, onShare, onSave, onReact, nav
               <span className="text-white text-sm font-semibold">{safeUserString(post.user)}</span>
             </div>
             <span className="text-xs text-gray-500">{safeHandleString(post.handle, post.user)} · {postTimeLabel(post)}</span>
-            {post.taggedUsers?.length > 0 && <span className="block text-[10px] text-white/30">with {post.taggedUsers.map((u: any) => u.handle || u.user).join(', ')}</span>}
+            {post.taggedUsers?.length > 0 && <span className="block text-[10px] text-white/30">with <TaggedNames users={post.taggedUsers} /></span>}
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -1024,7 +1063,7 @@ function PostActions({ post, onLike, onComment, onShare, onSave, onReact, naviga
                 <path d="M19.5 9.5v3a4 4 0 0 1-4 4h-7.5" />
                 <path d="M11 19.5l-3.5-3 3.5-3" />
               </svg>
-              <span className="text-xs text-gray-300">{fmt(post.shares)}</span>
+              <span className={`text-xs ${post.isReposted ? 'text-green-400' : 'text-gray-300'}`}>{fmt(repostCountOf(post))}</span>
             </button>
             {/* Send */}
             <button aria-label="Send to a friend" onClick={() => onShare(post.id, 'send')} className="flex items-center gap-1.5 group min-h-11 min-w-11">
@@ -1178,7 +1217,7 @@ function VideoThumbPost({ post, onLike, onComment, onShare, onSave, onReact, nav
               <span className="text-white text-sm font-semibold">{safeUserString(post.user)}</span>
             </div>
             <span className="text-xs text-gray-500">{safeHandleString(post.handle, post.user)} · {postTimeLabel(post)}</span>
-            {post.taggedUsers?.length > 0 && <span className="block text-[10px] text-white/30">with {post.taggedUsers.map((u: any) => u.handle || u.user).join(', ')}</span>}
+            {post.taggedUsers?.length > 0 && <span className="block text-[10px] text-white/30">with <TaggedNames users={post.taggedUsers} /></span>}
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -1373,7 +1412,7 @@ function ImagePost({ post, onLike, onComment, onShare, onSave, onReact, navigate
               <span className="text-sm font-semibold group-hover:underline text-white">{safeUserString(post.user)}</span>
             </div>
             <span className="text-xs text-gray-500">{safeHandleString(post.handle, post.user)} · {postTimeLabel(post)}</span>
-            {post.taggedUsers?.length > 0 && <span className="block text-[10px] text-white/30">with {post.taggedUsers.map((u: any) => u.handle || u.user).join(', ')}</span>}
+            {post.taggedUsers?.length > 0 && <span className="block text-[10px] text-white/30">with <TaggedNames users={post.taggedUsers} /></span>}
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -1472,74 +1511,6 @@ function ImagePost({ post, onLike, onComment, onShare, onSave, onReact, navigate
       )}
 
       <PostActions post={post} onLike={onLike} onComment={onComment} onShare={onShare} onSave={onSave} onReact={onReact} navigate={navigate} />
-    </div>
-  );
-}
-
-// ─── Pulse Battle ─────────────────────────────────────────────
-function PulseBattleCard({ post, onVote }: any) {
-  const [voted, setVoted] = useState<string | null>(
-    () => localStorage.getItem(`vote_${post.id}`)
-  );
-  const [vA, setVA] = useState(post.votesA);
-  const [vB, setVB] = useState(post.votesB);
-  const [total, setTotal] = useState(post.totalVotes);
-
-  const vote = (side: 'A' | 'B') => {
-    if (voted) return;
-    setVoted(side);
-    localStorage.setItem(`vote_${post.id}`, side);
-    const inc = Math.floor(Math.random() * 50) + 10;
-    setTotal(t => t + inc);
-    if (side === 'A') setVA((v: number) => Math.min(99, v + 3));
-    else setVB((v: number) => Math.min(99, v + 3));
-  };
-
-  return (
-    <div className="mx-4 mb-6 border border-white/10 bg-[#0d0d0d] rounded-3xl overflow-hidden shadow-2xl shadow-black/50">
-      <div className="flex items-center gap-2 px-4 pt-4 pb-2">
-        <Flame className="w-4 h-4 text-neon-purple" />
-        <span className="text-xs font-black text-neon-purple uppercase tracking-widest">Pulse Battle</span>
-        {voted && <span className="ml-auto text-xs text-white/30">You voted ✓</span>}
-      </div>
-      <h4 className="px-4 text-white font-bold text-base pb-3">{post.title}</h4>
-      <div className="flex relative">
-        <div className="w-1/2 relative">
-          <img src={post.image1 || null} alt="A" className="w-full aspect-[4/5] object-cover" />
-          <div className="absolute bottom-2 left-2 bg-black/70 rounded px-2 py-1 text-xs text-white font-bold">{post.user1.handle}</div>
-        </div>
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-black/90 border border-white/20 rounded-full w-9 h-9 flex items-center justify-center text-white font-black text-xs z-10">VS</div>
-        <div className="w-1/2 relative">
-          <img src={post.image2 || null} alt="B" className="w-full aspect-[4/5] object-cover" />
-          <div className="absolute bottom-2 right-2 bg-black/70 rounded px-2 py-1 text-xs text-white font-bold">{post.user2.handle}</div>
-        </div>
-      </div>
-      {/* Vote bars */}
-      <div className="px-4 pt-3 pb-2">
-        <div className="flex justify-between text-sm font-bold mb-1.5">
-          <span className={voted === 'A' ? 'text-neon-purple' : 'text-white'}>{vA}%</span>
-          <span className={voted === 'B' ? 'text-neon-purple' : 'text-white'}>{vB}%</span>
-        </div>
-        <div className="h-2 w-full rounded-full bg-white/10 flex overflow-hidden">
-          <motion.div className="h-full bg-gradient-to-r from-neon-purple to-blue-500" animate={{ width: `${vA}%` }} transition={{ duration: 0.5 }} />
-          <motion.div className="h-full bg-gradient-to-r from-orange-500 to-neon-pink" animate={{ width: `${vB}%` }} transition={{ duration: 0.5 }} />
-        </div>
-      </div>
-      {/* Vote buttons */}
-      <div className="flex gap-2 px-4 pb-4">
-        <motion.button whileTap={{ scale: 0.95 }} onClick={() => vote('A')}
-          className={`flex-1 py-2.5 rounded-full font-bold text-sm transition-all ${voted === 'A' ? 'bg-neon-purple text-white shadow-lg shadow-neon-purple/30' : 'bg-white/8 text-white/80 hover:bg-white/15 border border-white/10'}`}>
-          ⚡ Vote A
-        </motion.button>
-        <motion.button whileTap={{ scale: 0.95 }} onClick={() => vote('B')}
-          className={`flex-1 py-2.5 rounded-full font-bold text-sm transition-all ${voted === 'B' ? 'bg-neon-pink text-white shadow-lg shadow-neon-pink/30' : 'bg-white/8 text-white/80 hover:bg-white/15 border border-white/10'}`}>
-          ⚡ Vote B
-        </motion.button>
-      </div>
-      <div className="flex justify-between text-xs text-gray-500 px-4 pb-3">
-        <span>⏱ Ends in 24h</span>
-        <span>{fmt(total)} votes</span>
-      </div>
     </div>
   );
 }
@@ -1681,7 +1652,8 @@ function SealedTimeCapsuleGate({ post, children }: { post: any; children: React.
   if (revealed) return <>{children}</>;
 
   return (
-    <div className="relative">
+    // Low round 6 (PUL-B10): tall enough that the badge never overflows a short sealed post.
+    <div className="relative min-h-[260px]">
       <div className="pointer-events-none select-none blur-lg saturate-50 opacity-50" aria-hidden="true">
         {children}
       </div>
@@ -1966,12 +1938,15 @@ function SchedulePicker({ isOpen, onClose, initialValue, onConfirm, onClear, tit
     return () => window.removeEventListener('keydown', onKey, true);
   }, [isOpen, onClose]);
   const minTs = Date.now() + MIN_SCHEDULE_LEAD_MS;
-  const [draft, setDraft] = useState<string>(tsToLocalInputValue(initialValue && initialValue > minTs ? initialValue : minTs));
+  // Low round 6 (PUL-B10): open on an hour from now (rounded to 5 minutes),
+  // not on the 5-minute minimum, which was already too soon when pressed.
+  const defaultTs = () => Math.ceil((Date.now() + 60 * 60000) / 300000) * 300000;
+  const [draft, setDraft] = useState<string>(tsToLocalInputValue(initialValue && initialValue > minTs ? initialValue : defaultTs()));
   const [error, setError] = useState<string>('');
 
   useEffect(() => {
     if (isOpen) {
-      setDraft(tsToLocalInputValue(initialValue && initialValue > Date.now() + MIN_SCHEDULE_LEAD_MS ? initialValue : Date.now() + MIN_SCHEDULE_LEAD_MS));
+      setDraft(tsToLocalInputValue(initialValue && initialValue > Date.now() + MIN_SCHEDULE_LEAD_MS ? initialValue : defaultTs()));
       setError('');
     }
   }, [isOpen, initialValue]);
@@ -2027,7 +2002,7 @@ function SchedulePicker({ isOpen, onClose, initialValue, onConfirm, onClear, tit
 
             <label className="block text-white/50 text-xs font-semibold mb-1.5">Or pick exact date & time</label>
             <DateTimePicker
-              label="Unlocks at"
+              label={confirmVerb === 'Seal until' ? 'Unlocks at' : 'Posts at'}
               value={draft}
               min={tsToLocalInputValue(minTs)}
               onChange={v => { setDraft(v); setError(''); }}
@@ -2274,8 +2249,9 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
       setMood(draft.mood || getDefaultMood());
       setMusic(draft.music || null);
       setTaggedUsers(draft.taggedUsers || []);
-      setScheduledFor(draft.scheduledFor || null);
-      setTimeCapsuleUnlockAt(draft.timeCapsuleUnlockAt || null);
+      setScheduledFor(draft.scheduledFor && draft.scheduledFor > Date.now() ? draft.scheduledFor : null);
+      setTimeCapsuleUnlockAt(draft.timeCapsuleUnlockAt && draft.timeCapsuleUnlockAt > Date.now() ? draft.timeCapsuleUnlockAt : null);
+      if (draft.collabPartner) { setIsCollabMode(true); setCollabPartner(draft.collabPartner); }
       setBgColor(draft.bgColor || null);
       setPollOptions(draft.pollOptions || ['', '']);
       setShowPollEditor(!!(draft.pollOptions && draft.pollOptions.length > 0));
@@ -2327,7 +2303,13 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
   const handleClose = () => {
     const draftHasContent = text.trim().length > 0 || media.length > 0 || validPollOptions.length > 0;
     if (draftHasContent && onSaveDraft) {
-      onSaveDraft({ text, media, mood, music, taggedUsers, bgColor, pollOptions: isPollMode ? pollOptions : undefined });
+      // Low round 6 (PUL-B13): the collab partner, schedule and capsule time are kept too.
+      onSaveDraft({
+        text, media, mood, music, taggedUsers, bgColor, pollOptions: isPollMode ? pollOptions : undefined,
+        collabPartner: isCollabMode ? collabPartner : undefined,
+        scheduledFor: scheduledFor && scheduledFor > Date.now() ? scheduledFor : undefined,
+        timeCapsuleUnlockAt: timeCapsuleUnlockAt && timeCapsuleUnlockAt > Date.now() ? timeCapsuleUnlockAt : undefined,
+      });
     } else if (!draftHasContent && draft && onDiscardDraft) {
       onDiscardDraft();
     }
@@ -2514,7 +2496,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
 
   const handlePost = async () => {
     if (isCollabMode) {
-      if (!collabPartner || media.filter(m => m.kind === 'image').length === 0) return;
+      if (!collabPartner || media.filter(m => m.kind === 'image').length !== 2 || media.length !== 2) return;
     } else if (isPollMode) {
       if (!text.trim() || validPollOptions.length < 2) return;
     } else if (!text.trim() && media.length === 0) {
@@ -2639,7 +2621,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
   };
 
   const canPost = isCollabMode
-    ? (!!collabPartner && media.some(m => m.kind === 'image'))
+    ? (!!collabPartner && media.length === 2 && media.every(m => m.kind === 'image'))
     : isPollMode
       ? (text.trim().length > 0 && validPollOptions.length >= 2)
       : (text.trim().length > 0 || media.length > 0);
@@ -2905,7 +2887,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
                       <Users className="w-3.5 h-3.5" /> Choose a collab partner
                     </button>
                   )}
-                  <span className="text-white/30 text-[11px]">Add 2 photos — yours, then theirs</span>
+                  <span className={`text-[11px] ${media.length > 2 || media.some(m => m.kind !== 'image') ? 'text-red-400' : 'text-white/30'}`}>{media.length > 2 ? `A collab post takes exactly 2 photos. Remove ${media.length - 2}.` : media.some(m => m.kind !== 'image') ? 'A collab post takes photos only.' : 'Add 2 photos: yours, then theirs'}</span>
                 </div>
               )}
 
@@ -2968,7 +2950,8 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
             </div>
 
             {/* Attach bar — always visible, like a tweet composer's toolbar */}
-            <div className="flex items-center gap-1 px-4 py-3 border-t border-white/8 overflow-x-auto no-scrollbar">
+            {/* Low round 6 (PUL-B15): wraps onto a second row on a phone instead of hiding tools off the edge. */}
+            <div className="flex flex-wrap items-center gap-1 px-4 py-3 border-t border-white/8">
               {media.length === 0 && !isPollMode && !bgColor && (
                 <>
                   <button
@@ -4265,8 +4248,15 @@ export default function PulseScreen() {
       }, 0);
     };
     window.addEventListener('skrimchat_spark_reposted', onReposted);
+    // Low round 6 (SPK-B08): an accepted collab shows as accepted right away.
+    const onCollabAccepted = (e: Event) => {
+      const id = (e as CustomEvent).detail?.id;
+      if (id) setSparks(prev => prev.map(sp => (sp.id === id ? { ...sp, status: 'accepted' } : sp)));
+    };
+    window.addEventListener('skrimchat_spark_collab_accepted', onCollabAccepted);
     return () => {
       window.removeEventListener('skrimchat_spark_reposted', onReposted);
+      window.removeEventListener('skrimchat_spark_collab_accepted', onCollabAccepted);
       clearTimeout(t);
     };
   }, []);
@@ -4380,7 +4370,11 @@ export default function PulseScreen() {
       const repost = (e as CustomEvent).detail;
       if (!repost?.id) return;
       t = setTimeout(() => {
-        setPosts(prev => (prev.some(p => p.id === repost.id) ? prev : [repost, ...prev]));
+        const origId = repost.originalPost?.serverPostId;
+        setPosts(prev => {
+          const bumped = origId ? prev.map(p => (p.serverPostId === origId && !p.isReposted ? { ...p, isReposted: true, reposts: repostCountOf(p) + 1 } : p)) : prev;
+          return bumped.some(p => p.id === repost.id) ? bumped : [repost, ...bumped];
+        });
       }, 0);
     };
     // The optimistic repost above is reverted if the real POST /reposts
@@ -4401,6 +4395,7 @@ export default function PulseScreen() {
     // Medium round 4 (PUL-B35): an undone repost leaves your feed too.
     const onUnreposted = (e: Event) => {
       const d = (e as CustomEvent).detail || {};
+      if (d.originalContentId) setPosts(prev => prev.map(p => (p.serverPostId === d.originalContentId && p.isReposted ? { ...p, isReposted: false, reposts: Math.max(0, repostCountOf(p) - 1) } : p)));
       setPosts(prev => prev.filter(p => !(p.type === 'repost' && p.repostedBy?.handle && (p.serverRepostId === d.repostId || (p.originalPost?.serverPostId === d.originalContentId && p.isMine !== false && p.repostedBy?.handle === `@${currentUserRef.current?.username || ''}`)))));
       try {
         const stored: any[] = JSON.parse(localStorage.getItem('skrimchat_reposts') || '[]');
@@ -4455,16 +4450,29 @@ export default function PulseScreen() {
 
   const groupedSparks = React.useMemo(() => {
     const groups: Record<string, any> = {};
+    // Low round 6 (SPK-B10): one ring per person, and each Spark once, even
+    // when the same Spark arrives twice (local copy and server copy) or the
+    // same person arrives once by id and once by handle.
+    const seenSparkIds = new Set<string>();
+    const groupKeyOf = (userObj: any) => {
+      const handle = String(userObj?.username || '').replace('@', '').toLowerCase();
+      return handle || userObj?.id || 'unknown';
+    };
     sparks.forEach(spark => {
       if (spark.expiresAt && spark.expiresAt <= Date.now()) return;
+      // Low round 6 (SPK-B18): the mood chip also limits what the viewer plays.
+      if (sparkMoodFilter && String(spark.mood || "").toLowerCase() !== sparkMoodFilter.toLowerCase()) return;
+      const sparkKey = String(spark.serverSparkId || spark.id);
+      if (seenSparkIds.has(sparkKey)) return;
+      seenSparkIds.add(sparkKey);
 
       const addToGroup = (userObj: any, isOwnGroup: boolean) => {
         if (!userObj) return;
-        const uId = userObj.id || userObj.username || 'unknown';
+        const uId = groupKeyOf(userObj);
         if (!groups[uId]) {
           groups[uId] = {
-            id: uId,
-            userId: uId,
+            id: userObj.id || uId,
+            userId: userObj.id || uId,
             user: userObj,
             isOwn: isOwnGroup,
             sparks: [],
@@ -4482,8 +4490,9 @@ export default function PulseScreen() {
       const isCreatorOwn = spark.isOwn || (spark.user?.username === currentUser?.username);
       addToGroup(spark.user, isCreatorOwn);
 
-      // Add to collab partner's group if collab is accepted
-      if (spark.isCollab && spark.status === 'accepted' && spark.collabPartner) {
+      // Add to collab partner's group if collab is accepted (not when the
+      // partner is the same person as the creator)
+      if (spark.isCollab && spark.status === 'accepted' && spark.collabPartner && groupKeyOf(spark.collabPartner) !== groupKeyOf(spark.user)) {
         const isPartnerOwn = spark.collabPartner.username === currentUser?.username;
         addToGroup(spark.collabPartner, isPartnerOwn);
       }
@@ -4502,7 +4511,7 @@ export default function PulseScreen() {
       const bNewest = Math.max(...b.sparks.map((s: any) => s.createdAt || 0), 0);
       return bNewest - aNewest;
     });
-  }, [sparks, viewedSparks]);
+  }, [sparks, viewedSparks, sparkMoodFilter]);
 
   const toast = useCallback((msg: string, ms = 2500) => {
     setToastMessage(msg);
@@ -4632,7 +4641,7 @@ export default function PulseScreen() {
             } catch (e) {}
 
             const filterPost = (p: any) => {
-              if (p && p.id && (deletedIds.includes(p.id) || (p.serverPostId && deletedIds.includes(p.serverPostId)))) return false;
+              if (isHiddenPost(p, deletedIds)) return false;
               const handle = (p.handle || p.user?.username || p.userName || '').replace('@', '');
               return !muted.has(handle) && !blocked.has(handle) && postMatchesMood(p, mood);
             };
@@ -4655,7 +4664,7 @@ export default function PulseScreen() {
           } catch (e) {}
           // Reposts come from the server (yours + people you follow), so your
           // followers see them too; this device's copies are only a fallback.
-          const serverReposts = await loadFeedReposts(resolveMyUserId());
+          const [serverReposts] = await Promise.all([loadFeedReposts(resolveMyUserId()), refreshServerHiddenIds()]);
           if (serverReposts) {
             const savedForReposts = await loadServerSavedIds();
             for (const r of serverReposts) r.originalPost.isSaved = savedForReposts.has(r.originalPost.serverPostId);
@@ -4670,7 +4679,7 @@ export default function PulseScreen() {
 
           // Filter out posts from muted or blocked users as well as deleted ones
           const filterPost = (p: any) => {
-            if (p && p.id && (deletedIds.includes(p.id) || (p.serverPostId && deletedIds.includes(p.serverPostId)))) return false;
+            if (isHiddenPost(p, deletedIds)) return false;
             const handle = (p.handle || p.user?.username || p.userName || '').replace('@', '');
             return !muted.has(handle) && !blocked.has(handle) && postMatchesMood(p, mood);
           };
@@ -4858,6 +4867,7 @@ export default function PulseScreen() {
     else { try { reposts = JSON.parse(localStorage.getItem('skrimchat_reposts') || '[]'); } catch (e) {} }
 
     // Filter out posts from muted or blocked users as well as deleted ones
+    await refreshServerHiddenIds();
     let deletedIds: string[] = [];
     try {
       deletedIds = JSON.parse(localStorage.getItem('skrimchat_deleted_post_ids') || '[]');
@@ -4865,7 +4875,7 @@ export default function PulseScreen() {
     const muted = await getMutedUsernames();
     const blocked = await getBlockedUsernames();
     const filterPost = (p: any) => {
-      if (p && p.id && (deletedIds.includes(p.id) || (p.serverPostId && deletedIds.includes(p.serverPostId)))) return false;
+      if (isHiddenPost(p, deletedIds)) return false;
       const handle = (p.handle || p.user?.username || p.userName || '').replace('@', '');
       return !muted.has(handle) && !blocked.has(handle) && postMatchesMood(p, selectedMood);
     };
@@ -5388,9 +5398,8 @@ export default function PulseScreen() {
             // This callback is reused by SparkViewer for three different
             // things: a real self-delete, declining someone else's collab
             // invite (calls onDelete with the OTHER person's real spark
-            // id, which must never trigger a real DELETE call), and a
-            // '__collab_accepted__'-prefixed sentinel used purely to force
-            // a re-render. Only the first case should hit the real API —
+            // id, which must never trigger a real DELETE call). Only the
+            // first case should hit the real API —
             // gated on the target spark actually being ours and having a
             // real server id.
             const target = sparks.find(s => s.id === id);
@@ -5547,7 +5556,6 @@ export default function PulseScreen() {
             // overlay below instead of rendering it directly.
             const card = (() => {
               if (post.type === 'suggested_user') return <SuggestedUserCard key={uniqueKey} post={post} />;
-              if (post.type === 'pulse_battle')   return <PulseBattleCard   key={uniqueKey} post={post} onVote={() => {}} />;
               if (post.type === 'collab_post')    return (
                 <CollabPost key={uniqueKey} post={post} onLike={handleLike}
                   onComment={setActiveCommentsPostId} onShare={(id: string, view?: string) => { if (view === 'send') setActiveSendPostId(id); else setActiveResharePostId(id); }}
@@ -5934,7 +5942,13 @@ export default function PulseScreen() {
         onReport={handleOptionsReport}
         onPromote={(p: any) => navigate('/promote', { state: { prefillContentId: p.serverPostId } })}
         onHide={(p: any) => {
-          // Just this post, on this device ("not interested").
+          // Low round 6 (PUL-B31): kept per account on the server (every
+          // device, and its reposts too); this device's list is the offline copy.
+          const sid = p.serverPostId || (p.type === 'repost' ? p.originalPost?.serverPostId : null);
+          if (sid) {
+            serverHiddenPostIds.add(sid);
+            hideItem('pulse_post', sid).catch(() => toast('Hidden on this device. It may show again on another device.'));
+          }
           try {
             const ids = JSON.parse(localStorage.getItem('skrimchat_deleted_post_ids') || '[]');
             ids.push(p.id); if (p.serverPostId) ids.push(p.serverPostId);

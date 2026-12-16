@@ -140,13 +140,23 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
   // below. Best-effort: an unconfigured/offline backend just shows no
   // warning rather than blocking the composer.
   const [closeFriendsCount, setCloseFriendsCount] = useState<number | null>(null);
+  // Low round 6 (SPK-B12): only ask while the composer is open.
   useEffect(() => {
+    if (!isOpen) return;
     let active = true;
     getCloseFriends()
       .then((rows) => { if (active) setCloseFriendsCount(rows.length); })
       .catch(() => { if (active) setCloseFriendsCount(null); });
     return () => { active = false; };
-  }, []);
+  }, [isOpen]);
+  // Low round 6 (SPK-B12): a short note at the top in place of a blocking notify().
+  const [notice, setNotice] = useState('');
+  const noticeTimer = useRef<number | null>(null);
+  const notify = (msg: string) => {
+    setNotice(msg);
+    if (noticeTimer.current) window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setNotice(''), 3000);
+  };
   const [selectedMedia, setSelectedMedia] = useState<{ type: string, url: string, file?: File } | null>(null);
 
   // ── New sticker state ──────────────────────────────────────────────────
@@ -300,7 +310,7 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
   const handlePost = async () => {
     if (isPosting) return;
     if (mode === 'text' && !text.trim()) {
-      alert("Type something first!");
+      notify("Type something first!");
       return;
     }
 
@@ -318,24 +328,24 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
           source: result.source,
           userHandle: currentUser?.username,
         });
-        alert('🚫 This Spark was removed automatically for violating our adult-content guidelines.');
+        notify("This Spark can't be posted because it breaks our adult-content rules.");
         return;
       }
     }
     if (quizEnabled && (!quizQuestion.trim() || quizOptions.filter(o => o.trim()).length < 2)) {
-      alert("Add a quiz question and at least 2 options first!");
+      notify("Add a quiz question and at least 2 options first!");
       return;
     }
     if (linkEnabled && !linkUrl.trim()) {
-      alert("Add a link URL first!");
+      notify("Add a link URL first!");
       return;
     }
     if (countdownEnabled && !countdownTarget) {
-      alert("Pick a countdown date/time first!");
+      notify("Pick a countdown date/time first!");
       return;
     }
     if (addYoursEnabled && !addYoursPrompt.trim()) {
-      alert("Add a prompt for people to add their own Spark to!");
+      notify("Add a prompt for people to add their own Spark to!");
       return;
     }
 
@@ -349,7 +359,7 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
       sparkMusic = await ensureUploadedMusic(selectedMusic, 'spark-media', newSparkId);
     } catch (err) {
       console.warn("Spark music upload failed", err);
-      alert("Your song couldn't be uploaded, please try again.");
+      notify("Your song couldn't be uploaded, please try again.");
       return;
     }
 
@@ -371,7 +381,7 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
         }
       } catch (err) {
         console.warn("Spark media upload failed", err);
-        alert('Upload failed, please try again.');
+        notify('Upload failed, please try again.');
         return;
       }
     }
@@ -520,12 +530,12 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
     const val = mode === 'text' ? text : caption;
     const currentMatches = prefix === '@' ? (val.match(/@[\w_]+/g) || []) : (val.match(/#[\w_]+/g) || []);
     if (prefix === '@' && currentMatches.length >= 3) {
-      alert("Maximum 3 mentions allowed per spark");
+      notify("You can mention up to 3 people in a Spark.");
       setSuggestionType(null);
       return;
     }
     if (prefix === '#' && currentMatches.length >= 5) {
-      alert("Maximum 5 hashtags allowed per spark");
+      notify("You can add up to 5 hashtags to a Spark.");
       setSuggestionType(null);
       return;
     }
@@ -1542,6 +1552,11 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
   return (
     <AnimatePresence>
       <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/95 backdrop-blur-md sm:p-4 perspective-[1000px]">
+        {notice && (
+          <div role="status" aria-live="polite" className="fixed top-6 left-1/2 -translate-x-1/2 z-[320] max-w-[90vw] px-4 py-2.5 rounded-2xl bg-black/85 border border-white/15 text-white text-sm font-medium text-center shadow-lg">
+            {notice}
+          </div>
+        )}
         <motion.div
            initial={{ opacity: 0, rotateX: 10, scale: 0.95 }}
            animate={{ opacity: 1, rotateX: 0, scale: 1 }}

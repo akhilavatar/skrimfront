@@ -344,30 +344,6 @@ export function generateCollab(idx: number): any {
   };
 }
 
-export function generateBattle(idx: number): any {
-  const u1 = MOCK_USERSSeed[idx % MOCK_USERSSeed.length];
-  const u2 = MOCK_USERSSeed[(idx + 4) % MOCK_USERSSeed.length];
-  const seed = idx * 53;
-  const vA = 40 + (seed % 20);
-  return {
-    id: `battle_${idx}`,
-    type: 'pulse_battle',
-    title: [
-      '"Who made better chai content?"',
-      '"Best desi travel creator?"',
-      '"Biryani vs Butter Chicken — settle it 🍛"',
-      '"Most underrated Indian city?"',
-      '"Early riser 🌅 vs Night owl 🌙 — who has better content?"',
-    ][idx % 5],
-    user1: u1, user2: u2,
-    image1: `https://picsum.photos/seed/ba1_${idx}/400/400`,
-    image2: `https://picsum.photos/seed/ba2_${idx}/400/400`,
-    votesA: vA, votesB: 100 - vA,
-    totalVotes: 1000 + (seed * 13) % 9000,
-    endTime: Date.now() + 86400000,
-    userVoted: null,
-  };
-}
 
 // ─── Real-content interleave (Pulse + Vibes) ──────────────────
 // Best-effort merge of real, persisted content (skrimchat-signaling's
@@ -460,76 +436,6 @@ export async function assembleFeed(
   return views.map(v => pulsePostViewToLegacyShape(v, myUserId));
 }
 
-export async function assembleFeedLocal(
-  mood: string,
-  startIndex: number,
-  pageSize: number = 10,
-  followedHandles: string[] = [],
-  tab: 'foryou' | 'following' | 'trending' = 'foryou',
-): Promise<any[]> {
-  const feed: any[] = [];
-
-  // Fetched once per call (its own try/catch, separate from assembleFeed's
-  // try/catch around the dead /skrimchat-tr/feed endpoint above) — a
-  // failure here degrades this page to synthetic-only, it never throws
-  // out of assembleFeedLocal.
-  const realPosts = await fetchRealPulsePostsForInterleave();
-  const page = Math.floor(startIndex / Math.max(pageSize, 1));
-
-  for (let i = 0; i < pageSize; i++) {
-    const globalIdx = startIndex + i;
-
-    // Insert special cards at deterministic positions
-    if (i > 0 && i % 6 === 0) {
-      feed.push(generateBattle(globalIdx));
-    }
-    if (i > 0 && i % 9 === 0) {
-      feed.push(generateCollab(globalIdx));
-    }
-    if (i > 0 && i % 7 === 0) {
-      feed.push({
-        id: `suggested_${globalIdx}`,
-        type: 'suggested_user',
-        user: MOCK_USERSSeed[(globalIdx + 2) % MOCK_USERSSeed.length],
-      });
-    }
-    // Real-content interleave: one real row per page (i=8 of a default
-    // 10-item page — doesn't collide with the 6/7/9 special-card slots
-    // above), rotated through the fetched batch by page number. Applies
-    // identically regardless of `tab` — following/follow-graph wiring is
-    // explicitly out of scope for this pass, so real content doesn't try
-    // to be following-tab-aware.
-    if (i > 0 && i % 8 === 0 && realPosts.length > 0) {
-      feed.push(realPosts[page % realPosts.length]);
-    }
-
-    const isFollowing = followedHandles.includes(MOCK_USERSSeed[globalIdx % MOCK_USERSSeed.length].handle);
-    if (tab === 'following' && !isFollowing && globalIdx % 3 !== 0) continue;
-
-    const post = generateSinglePost(mood, globalIdx, isFollowing);
-    const score = calculateSkrimScoreLocal(post, mood, followedHandles);
-    feed.push({ ...post, skrimScore: score, temperature: getVibeTemperature(score) });
-  }
-
-  // Sort only regular posts, keep special cards in-place
-  const regularPosts = feed.filter(p => p.type !== 'suggested_user' && p.type !== 'pulse_battle' && p.type !== 'collab_post');
-  const specialCards  = feed.filter(p => p.type === 'suggested_user' || p.type === 'pulse_battle' || p.type === 'collab_post');
-
-  regularPosts.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-
-  // Re-weave special cards back into their original positions
-  const sorted: any[] = [];
-  let ri = 0;
-  feed.forEach((item) => {
-    if (item.type === 'suggested_user' || item.type === 'pulse_battle' || item.type === 'collab_post') {
-      sorted.push(item);
-    } else {
-      if (ri < regularPosts.length) sorted.push(regularPosts[ri++]);
-    }
-  });
-
-  return sorted;
-}
 
 // ─── VIBES ALGORITHM ─────────────────────────────────────────
 export interface VibePost {

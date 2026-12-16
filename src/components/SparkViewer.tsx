@@ -640,14 +640,21 @@ export function SparkViewer({
   // to show two made-up replies when there were none, and real replies only
   // ever lived on the replier's own phone.)
   const replySparkId = (spark as any)?.serverSparkId as string | undefined;
-  const loadReplies = React.useCallback(async (id: string | undefined) => {
+  // Low round 6 (SPK-B18): replies are asked for once per Spark while the
+  // viewer is open; posting a reply refreshes them (force).
+  const repliesCache = useRef<Map<string, any[]>>(new Map());
+  const repliesLoading = useRef<Set<string>>(new Set());
+  const loadReplies = React.useCallback(async (id: string | undefined, force = false) => {
     if (!id) { setSparkReplies([]); return; }
+    const cached = repliesCache.current.get(id);
+    if (cached && !force) { setSparkReplies(cached); return; }
+    if (repliesLoading.current.has(id) && !force) return;
+    repliesLoading.current.add(id);
     try {
       const rows = await listCommentsReal("spark", id, { limit: 50 });
       await warmAuthorDirectory(rows.map((r) => r.authorUserId));
       const me = resolveMyUserId();
-      setSparkReplies(
-        rows
+      const mapped = rows
           .slice()
           .reverse()
           .map((r) => {
@@ -663,11 +670,14 @@ export function SparkViewer({
               text: r.text,
               timestamp: new Date(r.createdAt).getTime(),
             };
-          }),
-      );
+          });
+      repliesCache.current.set(id, mapped);
+      setSparkReplies(mapped);
     } catch (e) {
       console.warn("Couldn't load Spark replies", e);
       setSparkReplies([]);
+    } finally {
+      repliesLoading.current.delete(id);
     }
   }, []);
   useEffect(() => {
@@ -923,7 +933,14 @@ export function SparkViewer({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "ArrowRight") {
+      const typing = e.target instanceof HTMLElement && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.isContentEditable);
+      if (e.key === " " && !typing) {
+        // Low round 6 (SPK-B18): Space pauses and resumes.
+        e.preventDefault();
+        setIsPaused((p: boolean) => !p);
+      } else if (typing) {
+        return;
+      } else if (e.key === "ArrowRight") {
         handleNext();
       } else if (e.key === "ArrowLeft") {
         handlePrev();
@@ -1135,8 +1152,32 @@ export function SparkViewer({
       return true;
     } catch (e) {
       console.warn("Highlight failed", e);
-      showToast("⚠️ Couldn't save to your highlight — please try again.");
+      const msg = e instanceof Error ? e.message : "";
+      showToast(msg.startsWith("You can") ? msg : "Couldn't save to your Highlight. Please try again.");
       return false;
+    } finally {
+      setIsHighlightSaving(false);
+    }
+  };
+
+  // Low round 6 (SPK-B25): the picker shows which Highlight holds this
+  // Spark, and tapping that row takes it out again.
+  const isInHighlight = (hl: any) => {
+    const sid = (spark as any)?.serverSparkId;
+    return Array.isArray(hl?.sparks) && hl.sparks.some((s: any) => s && ((sid && (s.serverSparkId === sid || s.id === sid)) || s.id === spark?.id));
+  };
+  const handleRemoveFromThisHighlight = async () => {
+    const sid = (spark as any)?.serverSparkId as string | undefined;
+    if (!sid || isHighlightSaving) return;
+    setIsHighlightSaving(true);
+    try {
+      await unhighlightSparkReal(sid);
+      window.dispatchEvent(new Event("highlightSaved"));
+      showToast("Removed from Highlight");
+      setActiveSheet(null);
+    } catch (e) {
+      console.warn("Unhighlight failed", e);
+      showToast("Couldn't remove it from your Highlight. Please try again.");
     } finally {
       setIsHighlightSaving(false);
     }
@@ -1222,7 +1263,7 @@ export function SparkViewer({
       return;
     }
     setIsReplySending(false);
-    void loadReplies(sparkServerId);
+    void loadReplies(sparkServerId, true);
 
     // The creator gets one "replied to your Spark" notification from the server.
     showToast("Reply sent 💬⚡");
@@ -1403,6 +1444,21 @@ export function SparkViewer({
     navigator.clipboard?.writeText(sparkUrl).catch(() => {});
     showToast('🔗 Link copied: ' + displayLink(sparkUrl));
     setActiveSheet(null);
+  };
+
+  // Low round 6 (SPK-B08): collab invites answered in this viewer.
+  const [collabAnswered, setCollabAnswered] = useState<Record<string, 'accepted' | 'declined'>>({});
+
+  // Low round 6 (SPK-B26): every Copy Link uses the real share link, and says
+  // so when the copy didn't work.
+  const copySparkLink = async () => {
+    const url = shareLinkFor('spark', String((spark as any)?.serverSparkId || spark?.id || ''));
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast("🔗 Link copied!");
+    } catch {
+      showToast(`Couldn't copy. The link is ${displayLink(url)}`);
+    }
   };
 
   // Medium round 5 (SPK-B24): a re-shared Spark credits the original author.
@@ -1886,10 +1942,12 @@ export function SparkViewer({
                                 key={`span-collab-${group.userId || "group"}_${userIndex}`}
                                 initial={{ opacity: 0, y: 5 }}
                                 animate={{ opacity: 1, y: 0 }}
-                                className="font-semibold text-[15px] leading-tight text-white whitespace-nowrap overflow-hidden text-ellipsis max-w-[120px]"
+                                className="font-semibold text-[15px] leading-tight text-white whitespace-nowrap overflow-hidden text-ellipsis max-w-[200px]"
+                                title={`${spark.creator?.displayName || spark.creator?.username || group.user?.displayName || group.user?.username || ''} & ${spark.collabPartner?.displayName || spark.collabPartner?.username || ''}`}
                               >
-                                {(spark.creator?.displayName || spark.creator?.username || group.user?.displayName || group.user?.username)?.split(' ')[0]} 
-                                &amp; 
+                                {/* Low round 6 (SPK-B08): spaces around "&", and room for both names. */}
+                                {(spark.creator?.displayName || spark.creator?.username || group.user?.displayName || group.user?.username)?.split(' ')[0]}
+                                {' & '}
                                 {(spark.collabPartner?.displayName || spark.collabPartner?.username)?.split(' ')[0]}
                               </motion.span>
                               <div className="bg-white/20 rounded px-1 py-0.5 flex items-center justify-center shrink-0">
@@ -1935,7 +1993,25 @@ export function SparkViewer({
                                 group?.user?.handle?.replace("@", "")}
                             </span>
                             <span className="text-[11px] text-gray-400 font-medium leading-tight mt-0.5">
-                              {getSparkTimeAgo(spark)}{resharedFromLabel ? ` · ${resharedFromLabel}` : ''}
+                              {getSparkTimeAgo(spark)}
+                              {resharedFromLabel && (
+                                <>
+                                  {' · '}
+                                  {/* Low round 6 (PUL-B38): the credit opens the original. */}
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (!reshareId) return;
+                                      onClose?.();
+                                      navigate(reshareType === 'spark' ? `/spark/${encodeURIComponent(reshareId)}` : reshareType === 'vibe' ? `/vibes?id=${encodeURIComponent(reshareId)}` : `/post/${encodeURIComponent(reshareId)}`);
+                                    }}
+                                    className="underline-offset-2 hover:underline pointer-events-auto"
+                                  >
+                                    {resharedFromLabel}
+                                  </button>
+                                </>
+                              )}
                             </span>
                           </>
                         )}
@@ -2239,7 +2315,7 @@ export function SparkViewer({
                     >
                       <div className="px-4 pb-4 pointer-events-auto">
                         {/* Quick Reactions / Collab Actions */}
-                        {spark.isCollab && spark.status === 'pending' && !isOwnSpark && (!spark.collabPartnerUserId || spark.collabPartnerUserId === resolveMyUserId()) ? (
+                        {spark.isCollab && spark.status === 'pending' && !collabAnswered[spark.id] && !isOwnSpark && (!spark.collabPartnerUserId || spark.collabPartnerUserId === resolveMyUserId()) ? (
                           <div className="flex gap-2 w-full mt-4">
                              <button
                                onClick={async () => {
@@ -2277,17 +2353,18 @@ export function SparkViewer({
                                     else { sparks.push({...spark, status: 'accepted'}); }
                                     localStorage.setItem('skrimchat_sparks', JSON.stringify(sparks));
                                   } catch (e) {}
-                                  // Trigger re-render by navigating to next spark
-                                  showToast("Done Collab accepted! Now live on both profiles.");
-                                  // Force remount by closing and reopening
-                                  onDelete('__collab_accepted__' + spark.id);
+                                  // Low round 6 (SPK-B08): the buttons go away at once,
+                                  // and the feed hears that it was accepted.
+                                  setCollabAnswered(prev => ({ ...prev, [spark.id]: 'accepted' }));
+                                  window.dispatchEvent(new CustomEvent('skrimchat_spark_collab_accepted', { detail: { id: spark.id } }));
+                                  showToast("Collab accepted. It's now on both profiles.");
                                }}
                                className="flex-1 bg-gradient-to-r from-neon-purple to-neon-blue hover:opacity-90 transition-opacity rounded-full py-3.5 px-4 flex items-center justify-center gap-2 shadow-lg"
                              >
                                <CheckCircle className="w-5 h-5 text-white" />
                                <span className="text-white text-sm font-bold">Accept Collab</span>
                              </button>
-                             <button aria-label="Close"
+                             <button aria-label="Decline collab"
                                onClick={async () => {
                                   if (spark.serverSparkId) {
                                     try {
@@ -2536,10 +2613,7 @@ export function SparkViewer({
                             angle: -18,
                             action: () => {
                               setRadialMenuOpen(false);
-                              navigator.clipboard.writeText(
-                                shareLinkFor('spark', String((spark as any).serverSparkId || spark.id)),
-                              );
-                              showToast("🔗 Link copied!");
+                              void copySparkLink();
                             },
                           },
                           {
@@ -3058,10 +3132,7 @@ export function SparkViewer({
                         <button
                           onClick={() => {
                             setActiveSheet(null);
-                            navigator.clipboard.writeText(
-                              shareLinkFor('spark', String((spark as any).serverSparkId || spark.id)),
-                            );
-                            showToast("🔗 Link copied!");
+                            void copySparkLink();
                           }}
                           className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 active:scale-[0.98] transition-all font-semibold"
                         >
@@ -3093,10 +3164,7 @@ export function SparkViewer({
                         <button
                           onClick={() => {
                             setActiveSheet(null);
-                            navigator.clipboard.writeText(
-                              window.location.origin + "/spark/" + spark.id,
-                            );
-                            showToast("🔗 Link copied!");
+                            void copySparkLink();
                           }}
                           className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 active:scale-[0.98] transition-all font-semibold"
                         >
@@ -3193,18 +3261,20 @@ export function SparkViewer({
                           };
                           const bgStyle = isImg ? {} : { background: cover?.includes('gradient') || cover?.startsWith('#') ? cover : (bgs[cover] || bgs['purple']) };
 
+                          const added = isInHighlight(hl);
                           return (
                             <button
                               key={`${hl.id || ""}_${i}`}
-                              onClick={() => handleAddToHighlight(hl.id)}
-                              className="w-full flex items-center gap-3.5 px-4 py-3 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 active:scale-[0.98] transition-all text-left"
+                              onClick={() => (added ? handleRemoveFromThisHighlight() : handleAddToHighlight(hl.id))}
+                              aria-label={added ? `Remove from ${hl.title}` : `Add to ${hl.title}`}
+                              className={`w-full flex items-center gap-3.5 px-4 py-3 rounded-xl border hover:bg-white/10 active:scale-[0.98] transition-all text-left ${added ? 'bg-neon-purple/10 border-neon-purple/40' : 'bg-white/5 border-white/5'}`}
                             >
                               <HighlightAvatar emoji={hl.emoji || "✨"} theme={bgStyle.background as string} size={40} />
                               <div className="flex-1">
                                 <p className="font-semibold text-white text-sm">{hl.title}</p>
                                 <p className="text-xs text-gray-400">{hl.sparks?.length || 0} sparks</p>
                               </div>
-                              <span className="text-xs font-bold text-neon-purple">Add +</span>
+                              <span className="text-xs font-bold text-neon-purple">{added ? 'Added ✓ · Remove' : 'Add +'}</span>
                             </button>
                           );
                         })
@@ -3339,10 +3409,7 @@ export function SparkViewer({
                     <button
                       onClick={() => {
                         setActiveSheet(null);
-                        navigator.clipboard.writeText(
-                          window.location.origin + "/spark/" + spark.id,
-                        );
-                        showToast("🔗 Link copied!");
+                        void copySparkLink();
                       }}
                       className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 active:scale-[0.98] transition-all font-semibold"
                     >

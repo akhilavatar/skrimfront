@@ -16,7 +16,6 @@ import { PulseContentApiError, createSpark as createSparkReal } from '../lib/pul
 import { createRepost, listReposts, deleteRepost, RepostsApiError } from '../lib/repostsApi';
 import { containsFilteredKeywordSync, getPostModerationSettings } from '../lib/mock/mockSocialGraph';
 import { generateVideoThumbnail } from '../lib/services/thumbnailService';
-import { saveRecord, getAllRecords } from '../lib/services/mediaStorage';
 import { listResolvedContacts, RESOLVED_CONTACTS_CHANGED_EVENT, type ResolvedContact } from '../lib/contactResolution';
 import { sendChatMessageHeadless } from '../lib/e2e/chatSend';
 import { openOrRequestDirectChat } from '../lib/directChat';
@@ -228,7 +227,7 @@ export function PulseCommentsSheet({
                         autoFocus={!!replyingTo}
                         className="bg-transparent text-sm text-white outline-none w-full pr-10"
                       />
-                      <button onClick={handleSend} disabled={!commentInput.trim()} className="absolute right-2 top-1/2 -translate-y-1/2 p-2 disabled:opacity-50 text-neon-purple hover:scale-110 active:scale-95 transition-transform">
+                      <button aria-label="Send comment" onClick={handleSend} disabled={!commentInput.trim()} className="absolute right-2 top-1/2 -translate-y-1/2 p-2 disabled:opacity-50 text-neon-purple hover:scale-110 active:scale-95 transition-transform">
                         <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M2 12h3l3-5 5 10 3-5h5" />
             <path d="M17 8l4 4-4 4" />
@@ -286,7 +285,8 @@ export function PulseReshareSheet({
   isOpen, onClose, post, currentUser, onShareComplete
 }: {
   isOpen: boolean; onClose: () => void; post: any; currentUser: any;
-  onShareComplete: (type: string, message: string) => void;
+  /** ok is false when nothing was shared (the message says why). */
+  onShareComplete: (type: string, message: string, ok?: boolean) => void;
 }) {
   const [view, setView] = useState<'main' | 'quote'>('main');
   const [quoteText, setQuoteText] = useState('');
@@ -295,8 +295,8 @@ export function PulseReshareSheet({
     if (isOpen) { setView('main'); setQuoteText(''); }
   }, [isOpen]);
 
-  const close = (msg?: string) => {
-    if (msg) onShareComplete('reshare', msg);
+  const close = (msg?: string, ok = true) => {
+    if (msg) onShareComplete('reshare', msg, ok);
     setTimeout(onClose, 200);
     setTimeout(() => { setView('main'); setQuoteText(''); }, 500);
   };
@@ -334,6 +334,7 @@ export function PulseReshareSheet({
         // app look up a user literally called "you" and fail).
         handle: currentUser?.username ? `@${currentUser.username}` : '',
         avatar: currentUser?.avatar || '',
+        userId: resolveMyUserId() || undefined,
       },
       quoteText: quote.trim() || null,
       originalPost: post,
@@ -401,7 +402,7 @@ export function PulseReshareSheet({
       close('⚡ Added to your Spark — your followers can see it');
     } catch (e) {
       console.warn('Re-share as Spark failed', e);
-      close(reshareErrorMessage(e));
+      close(reshareErrorMessage(e), false);
     }
   };
 
@@ -423,7 +424,7 @@ export function PulseReshareSheet({
             <div className="p-4 border-b border-white/10 flex items-center justify-between rounded-t-3xl">
               <h3 className="text-lg font-bold text-white pl-2 flex items-center gap-2">
                 {view === 'quote' && (
-                  <button onClick={() => setView('main')} className="mr-1 p-1.5 hover:bg-white/10 rounded-full transition-colors text-white">←</button>
+                  <button aria-label="Back" onClick={() => setView('main')} className="mr-1 p-1.5 hover:bg-white/10 rounded-full transition-colors text-white">←</button>
                 )}
                 {view === 'main' ? (
                   <>
@@ -639,7 +640,8 @@ export function PulseSendSheet({
   isOpen, onClose, post, onShareComplete, currentUser, isSpark = false, isVibe = false, worldId
 }: {
   isOpen: boolean; onClose: () => void; post: any;
-  onShareComplete: (type: string, message: string) => void;
+  /** ok is false when nothing was shared (the message says why). */
+  onShareComplete: (type: string, message: string, ok?: boolean) => void;
   currentUser?: any;
   isSpark?: boolean;
   isVibe?: boolean;
@@ -656,75 +658,12 @@ export function PulseSendSheet({
       onClose();
     } catch (e) {
       console.warn('Re-share as Spark failed', e);
-      onShareComplete('spark', reshareErrorMessage(e));
+      onShareComplete('spark', reshareErrorMessage(e), false);
     }
   };
 
-  const handleShareAsVibe = async () => {
-    if (!post) return;
-    try {
-      const vibeId = `vibereshare_${post.id}_${Date.now()}`;
-      
-      let activeUser = currentUser;
-      if (!activeUser) {
-        const storedUser = localStorage.getItem('skrimchat_user') || localStorage.getItem('skrimchat_mock_user');
-        if (storedUser) {
-          try { activeUser = JSON.parse(storedUser); } catch (e) {}
-        }
-      }
-      if (!activeUser) {
-        activeUser = {
-          id: 'current_user_fallback',
-          username: 'You',
-          fullName: 'You',
-          avatar: DEFAULT_AVATAR,
-          handle: 'you'
-        };
-      }
-
-      const newVibe = {
-        id: vibeId,
-        type: post.type || 'text',
-        user: activeUser.username || 'You',
-        handle: activeUser.handle ? `@${activeUser.handle.replace('@', '')}` : '@you',
-        avatar: activeUser.avatar || '',
-        thumbnail: post.image || post.thumbnail || post.image1 || '',
-        videoSrc: post.video || post.videoSrc || undefined,
-        caption: post.caption || post.text || '',
-        audio: post.audio || post.music_title || 'Original Audio 🎤',
-        audioUrl: post.audioUrl || undefined,
-        duration: post.music_duration_s || post.duration || 15,
-        start_ms: post.music_start_ms || post.start_ms || undefined,
-        mood: post.mood || 'vibes',
-        createdAt: Date.now(),
-        likes: 0,
-        pulseCount: 0,
-        comments: 0,
-        shares: 0,
-        saves: 0,
-        reactions: { pulse: 0, blaze: 0, vibe: 0, dead: 0 },
-        creatorCountry: 'India',
-        creatorTier: 'RISING',
-        vibeScore: 100,
-        watchTimeScore: 0,
-        rewatchRatio: 0,
-        colorTag: post.backgroundTheme || post.bgColor || undefined,
-        bgColor: post.backgroundTheme || post.bgColor || undefined,
-        isLiked: false,
-        isSaved: false,
-        isReshare: true,
-        resharedFrom: post.handle || post.user || 'user'
-      };
-
-      await saveRecord('vibes', newVibe);
-      window.dispatchEvent(new Event('skrimchat_user_vibes_updated'));
-      onShareComplete('vibe', '⚡ Shared to your Vibes Feed!');
-      onClose();
-    } catch (e) {
-      console.error("Failed to share as vibe in PulseSendSheet:", e);
-      alert("Failed to share post as a vibe.");
-    }
-  };
+  // Low round 6 (VIB-B12): the old device-only "share as Vibe" (a fake
+  // reshare record) is gone; Vibes reshares go through the server.
 
   const [activeView, setActiveView] = useState<'share' | 'connect'>('share');
   
@@ -811,10 +750,10 @@ export function PulseSendSheet({
     }
   }, [isOpen]);
 
-  const close = (msg?: string) => {
+  const close = (msg?: string, ok = true) => {
     // Show the result here, so it shows wherever this sheet was opened
     // (several screens closed it without showing anything).
-    if (msg) { flashToast(msg); onShareComplete('send', msg); }
+    if (msg) { flashToast(msg); onShareComplete('send', msg, ok); }
     setTimeout(onClose, 200);
     setTimeout(() => { 
       setActiveView('share');
@@ -881,7 +820,7 @@ export function PulseSendSheet({
         const ok = await sendChatMessageHeadless(me, userId, 'live-chat-message', `Join me in ${post.caption || 'this World'} on SkrimChat 🌐 ${shareLink}`, { id: `worldshare_${worldId}_${Date.now()}_${username}` });
         (ok ? sent : failed).push(username);
       }));
-      close(failed.length === 0 ? `Sent to ${sent.join(', ')}` : sent.length ? `Sent to ${sent.join(', ')} — couldn't reach ${failed.join(', ')}` : `Couldn't send right now. Try again.`);
+      close(failed.length === 0 ? `Sent to ${sent.join(', ')}` : sent.length ? `Sent to ${sent.join(', ')} — couldn't reach ${failed.join(', ')}` : `Couldn't send right now. Try again.`, sent.length > 0);
       return;
     }
 
@@ -893,7 +832,7 @@ export function PulseSendSheet({
     const originalContentId = isSpark ? post.serverSparkId : isVibe ? post.serverVibeId : post.serverPostId;
     if (!originalContentId) {
       const contentLabel = isSpark ? 'spark' : isVibe ? 'vibe' : 'post';
-      close(`This ${contentLabel} can't be sent yet — try again once it's synced.`);
+      close(`This ${contentLabel} can't be sent yet — try again once it's synced.`, false);
       return;
     }
 
@@ -946,7 +885,7 @@ export function PulseSendSheet({
       ? ` Sent a message request to @${requestedNames.join(', @')}; share again once they accept.`
       : '';
     if (sentToNames.length === 0) {
-      close(requestedNames.length > 0 ? requestNote.trim() : `⚠️ Couldn't send — check your connection and try again.`);
+      close(requestedNames.length > 0 ? requestNote.trim() : `⚠️ Couldn't send — check your connection and try again.`, false);
       return;
     }
 
@@ -1031,6 +970,7 @@ export function PulseSendSheet({
 
                   {/* Copy link */}
                   <button
+                    aria-label={copiedLink ? "Link copied" : "Copy link"}
                     onClick={() => handleShareOption("Copy")}
                     className="w-full flex items-center gap-4 p-3.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 transition-colors"
                   >
@@ -1069,7 +1009,7 @@ export function PulseSendSheet({
               <div className="px-5 flex flex-col pt-4 h-[60vh] sm:h-[70vh]">
                 <div className="flex justify-between items-center mb-4 shrink-0">
                   <div className="flex items-center gap-3">
-                    <button onClick={() => setActiveView('share')} className="p-1.5 bg-white/5 hover:bg-white/10 rounded-full transition-colors text-white">
+                    <button aria-label="Back" onClick={() => setActiveView('share')} className="hit-44 p-1.5 bg-white/5 hover:bg-white/10 rounded-full transition-colors text-white">
                       <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
                     </button>
                     <h3 className="font-bold text-white text-lg">Send to...</h3>
