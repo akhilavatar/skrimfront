@@ -117,3 +117,45 @@ export async function deleteRepost(repostId: string): Promise<void> {
     throw new RepostsApiError(data?.error || `DELETE /reposts/:id failed: HTTP ${res.status}`, codeForStatus(res.status));
   }
 }
+
+/** Low round 6 (VIB-B04): DELETE /reposts/of/:type/:id — undo my plain reshare of an item, however old. */
+export async function deleteMyRepostOf(originalContentType: ReshareContentType, originalContentId: string): Promise<number> {
+  const baseUrl = requireBaseUrl();
+  const res = await fetch(`${baseUrl}/reposts/of/${encodeURIComponent(originalContentType)}/${encodeURIComponent(originalContentId)}`, { method: "DELETE", headers: { ...authHeaders() } });
+  const data = await parseJson(res);
+  if (!res.ok || !data?.success) {
+    throw new RepostsApiError(data?.error || `DELETE /reposts/of failed: HTTP ${res.status}`, codeForStatus(res.status));
+  }
+  return Number(data.removed) || 0;
+}
+
+// ── Low round 6 (PUL-B31): "Hide this post", kept per account on the server ──
+export type HideableType = "pulse_post" | "vibe";
+
+export function listHiddenIds(type: HideableType): Promise<string[]> {
+  return sharedRequest(`hidden-items:${type}`, 3000, async () => {
+    const baseUrl = requireBaseUrl();
+    const res = await fetch(`${baseUrl}/hidden-items?type=${type}`, { headers: { ...authHeaders() } });
+    const data = await parseJson(res);
+    if (!res.ok || !data?.success) throw new RepostsApiError(data?.error || `GET /hidden-items failed: HTTP ${res.status}`, codeForStatus(res.status));
+    return Array.isArray(data.ids) ? data.ids.map(String) : [];
+  });
+}
+
+export async function hideItem(type: HideableType, contentId: string): Promise<void> {
+  const baseUrl = requireBaseUrl();
+  const res = await fetch(`${baseUrl}/hidden-items`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ contentType: type, contentId }),
+  });
+  const data = await parseJson(res);
+  if (!res.ok || !data?.success) throw new RepostsApiError(data?.error || `POST /hidden-items failed: HTTP ${res.status}`, codeForStatus(res.status));
+}
+
+export async function unhideItem(type: HideableType, contentId: string): Promise<void> {
+  const baseUrl = requireBaseUrl();
+  const res = await fetch(`${baseUrl}/hidden-items/${type}/${encodeURIComponent(contentId)}`, { method: "DELETE", headers: { ...authHeaders() } });
+  const data = await parseJson(res);
+  if (!res.ok || !data?.success) throw new RepostsApiError(data?.error || `DELETE /hidden-items failed: HTTP ${res.status}`, codeForStatus(res.status));
+}

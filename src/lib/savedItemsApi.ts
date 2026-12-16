@@ -82,7 +82,7 @@ export interface ListSavedItemsResult {
 export async function listSavedItemsReal(): Promise<ListSavedItemsResult> {
   const baseUrl = requireBaseUrl();
   // TRM-B17: one request when several screens load the saved list at once.
-  const r = await sharedRequest("saved-items", 2000, async () => {
+  const r = await sharedRequest("saved-items", 15000, async () => {
     const res = await fetch(`${baseUrl}/skrimchat-saved-items`, { headers: { ...authHeaders() } });
     const data = await parseJson(res);
     if (!res.ok || !data?.success) {

@@ -4,7 +4,7 @@ import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { detectArea } from '../lib/geoApi';
 import { COLORS } from '../constants/colors';
-import { Edit3, Share, Camera, MapPin, Link as LinkIcon, Plus, X, Zap, Eye, Calendar, Smile, Bookmark, Repeat, User as UserIcon, LogOut, Settings, Bell, Users, BarChart3, DollarSign, Shield, ShieldCheck, PlaySquare, Heart, MessageCircle, Check, Download, Timer, Archive, Pin, PinOff, QrCode, BookOpen, Briefcase, GripVertical, Pencil, Trash2, ExternalLink, ArrowUpDown, Palette, ChevronLeft, FileText, LayoutGrid } from 'lucide-react';
+import { Edit3, Share, Camera, MapPin, Link as LinkIcon, Plus, X, Zap, Eye, Calendar, Smile, Bookmark, Repeat, User as UserIcon, LogOut, Settings, Bell, Users, BarChart3, DollarSign, Shield, ShieldCheck, PlaySquare, Heart, MessageCircle, Check, Download, Timer, Archive, Pin, PinOff, QrCode, BookOpen, Briefcase, GripVertical, Pencil, Trash2, ExternalLink, ArrowUpDown, Palette, ChevronLeft, FileText, LayoutGrid, Lock } from 'lucide-react';
 import { motion, AnimatePresence, Reorder } from 'motion/react';
 import { getAllRecords, deleteRecord, saveRecord } from '../lib/services/mediaStorage';
 import { uploadToS3 } from '../lib/services/s3Upload';
@@ -1903,7 +1903,15 @@ export default function IdentityScreen() {
                     users: sortedPosts
                   })}
                 >
-                  {isTextOnly ? (
+                  {(post as any).sealed ? (
+                    // Low round 6 (PUL-B42): a sealed Time Capsule shows a lock, not an empty picture.
+                    <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-[#1a0030] to-[#00101a] text-center p-2" aria-label="Sealed Time Capsule">
+                      <Lock className="w-6 h-6 text-neon-purple" />
+                      <span className="text-[10px] sm:text-xs font-semibold text-white/80 leading-tight">
+                        {(post as any).unlockAt ? `Opens ${new Date((post as any).unlockAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'Sealed'}
+                      </span>
+                    </div>
+                  ) : isTextOnly ? (
                     <div 
                       className="w-full h-full flex items-center justify-center p-3 text-center"
                       style={{ 
@@ -1946,7 +1954,11 @@ export default function IdentityScreen() {
                       </div>
                     </div>
                   ) : (
-                    <img src={url || null} alt="post" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                    url ? (
+                      <img src={url} alt="post" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                    ) : (
+                      <div className="w-full h-full bg-white/5" aria-hidden="true" />
+                    )
                   )}
                   {isPinned && (
                     <div className="absolute top-1.5 left-1.5 w-5 h-5 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center pointer-events-none">

@@ -63,8 +63,13 @@ export default function SparkDetailScreen() {
         // No sample Sparks any more — a gone Spark says so, and a network
         // problem says so (with Try again).
         if (!active) return;
-        if (err instanceof PulseContentApiError && err.code === 'not_found') {
+        // Low round 6 (SPK-B26): a bad link or one you can't see is "not
+        // available", and a signed-out session says so; only real network
+        // trouble asks you to check your connection.
+        if (!sparkId || (err instanceof PulseContentApiError && (err.code === 'not_found' || err.code === 'invalid' || err.code === 'forbidden'))) {
           setNotFound(true);
+        } else if (err instanceof PulseContentApiError && err.code === 'unknown' && /HTTP 401/.test(String(err.message))) {
+          setError("You're signed out. Sign in again to see this Spark.");
         } else {
           setError("We couldn't load this Spark. Check your connection and try again.");
         }

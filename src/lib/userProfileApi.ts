@@ -335,7 +335,7 @@ function syncPendingFromServer(userId: string, s: FollowStatus): FollowStatus {
  * the answer. Falls back to one call each if the server is older.
  */
 export function getFollowStatus(userId: string): Promise<FollowStatus> {
-  return sharedRequest(`follow-status:${userId}`, 2000, () => queueFollowStatus(userId));
+  return sharedRequest(`follow-status:${userId}`, 15000, () => queueFollowStatus(userId));
 }
 
 type FollowWaiter = { resolve: (s: FollowStatus) => void; reject: (e: unknown) => void };

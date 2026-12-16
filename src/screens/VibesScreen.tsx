@@ -1,4 +1,6 @@
-import { createRepost, listReposts, deleteRepost } from '../lib/repostsApi';
+import { createRepost, deleteMyRepostOf } from '../lib/repostsApi';
+import { friendlyError } from '../lib/friendlyError';
+import { oneCardPerOriginal } from '../lib/vibesFeed';
 import { COLORS } from '../constants/colors';
 import { LANGUAGE_ROOMS, getPreferredLanguage, setPreferredLanguage } from '../lib/languageRooms';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
@@ -142,11 +144,11 @@ function TaggedText({ text }: { text: string }) {
   return (
     <>
       {parts.map((w, i) => /^#[\p{L}\p{M}\p{N}_]+/u.test(w) ? (
-        <span role="button" tabIndex={0} key={i} className="cursor-pointer hover:underline pointer-events-auto"
-          onClick={(e) => { e.stopPropagation(); navigate(`/hashtag/${encodeURIComponent((w.match(/^#([\p{L}\p{M}\p{N}_]+)/u) || [])[1] || '')}`); }}>{w}</span>
+        <button type="button" key={i} className="cursor-pointer hover:underline pointer-events-auto"
+          onClick={(e) => { e.stopPropagation(); navigate(`/hashtag/${encodeURIComponent((w.match(/^#([\p{L}\p{M}\p{N}_]+)/u) || [])[1] || '')}`); }}>{w}</button>
       ) : /^@[A-Za-z0-9_.]{2,30}/.test(w) ? (
-        <span role="button" tabIndex={0} key={i} className="cursor-pointer hover:underline pointer-events-auto"
-          onClick={(e) => { e.stopPropagation(); navigate(`/profile/${(w.match(/^@([A-Za-z0-9_.]{2,30})/) || [])[1]?.replace(/\.+$/, '')}`); }}>{w}</span>
+        <button type="button" key={i} className="cursor-pointer hover:underline pointer-events-auto"
+          onClick={(e) => { e.stopPropagation(); navigate(`/profile/${(w.match(/^@([A-Za-z0-9_.]{2,30})/) || [])[1]?.replace(/\.+$/, '')}`); }}>{w}</button>
       ) : <React.Fragment key={i}>{w}</React.Fragment>)}
     </>
   );
@@ -165,16 +167,16 @@ function Caption({ text }: { text: string }) {
         <React.Fragment key={`word_${i}`}>
           {/^#[\p{L}\p{M}\p{N}_]+/u.test(w) ? (
             // Tap a #hashtag → that hashtag's page (it used to be just coloured).
-            <span role="button" tabIndex={0}
+            <button type="button"
               className="text-neon-blue font-semibold cursor-pointer hover:underline pointer-events-auto"
               onClick={(e) => { e.stopPropagation(); navigate(`/hashtag/${encodeURIComponent((w.match(/^#([\p{L}\p{M}\p{N}_]+)/u) || [])[1] || '')}`); }}
-            >{w}</span>
+            >{w}</button>
           ) : /^@[A-Za-z0-9_.]{2,30}/.test(w) ? (
             // Tap an @mention → that person's profile.
-            <span role="button" tabIndex={0}
+            <button type="button"
               className="text-neon-purple font-semibold cursor-pointer hover:underline pointer-events-auto"
               onClick={(e) => { e.stopPropagation(); navigate(`/profile/${(w.match(/^@([A-Za-z0-9_.]{2,30})/) || [])[1]?.replace(/\.+$/, '')}`); }}
-            >{w}</span>
+            >{w}</button>
           ) : (
             w
           )}
@@ -213,12 +215,16 @@ function VibeCommentsListAndInput({
   onNewCommentChange,
   onSubmit,
   variant,
+  loadFailed = false,
+  onRetry,
 }: {
   comments: VibeComment[];
   newComment: string;
   onNewCommentChange: (value: string) => void;
   onSubmit: (e: React.FormEvent) => void;
   variant: 'desktop' | 'mobile';
+  loadFailed?: boolean;
+  onRetry?: () => void;
 }) {
   const isMobile = variant === 'mobile';
   return (
@@ -240,7 +246,15 @@ function VibeCommentsListAndInput({
             </div>
           </div>
         ))}
-        {comments.length === 0 && (
+        {loadFailed && (
+          <div role="status" className={isMobile ? "text-center py-6 text-white/70 text-xs" : "text-center py-4 text-white/70 text-xs"}>
+            Couldn't load comments.{' '}
+            {onRetry && (
+              <button type="button" onClick={onRetry} className="underline text-neon-blue font-semibold min-h-8 px-1">Try again</button>
+            )}
+          </div>
+        )}
+        {comments.length === 0 && !loadFailed && (
           <div className={isMobile ? "text-center py-12 text-white/55 text-xs select-none" : "text-center py-8 text-white/55 text-xs select-none"}>
             No comments yet — be the first!
           </div>
@@ -261,7 +275,7 @@ function VibeCommentsListAndInput({
             ? "flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white transition-all duration-300 focus:outline-none focus:bg-white/10 focus:border-neon-purple placeholder-white/20 font-mono"
             : "flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white transition-all duration-300 focus:outline-none focus:bg-white/10 focus:border-neon-purple focus:shadow-[0_0_15px_rgba(176,38,255,0.25)] placeholder-white/20 font-mono"}
         />
-        <button aria-label="Send"
+        <button aria-label="Send comment"
           type="submit"
           className={isMobile
             ? "px-4.5 rounded-xl bg-gradient-to-r from-neon-purple to-[#7B2cFF] text-white flex items-center justify-center transition-all duration-300 active:scale-95"
@@ -468,21 +482,14 @@ function VibeCard({
     } catch { return vibe?.shares ?? 0; }
   });
 
-  const [reshared, setReshared] = useState(() => {
-    try {
-      if (!vibe?.id) return false;
-      const rList: string[] = JSON.parse(localStorage.getItem('skrimchat_reshared_vibe_ids') || '[]');
-      return Array.isArray(rList) && rList.includes(vibe.id);
-    } catch { return false; }
-  });
-
-  const [resharesCount, setResharesCount] = useState(() => {
-    try {
-      if (!vibe?.id) return vibe?.shares ?? 0;
-      const counts: Record<string, number> = JSON.parse(localStorage.getItem(accountScopedKey('skrimchat_vibe_reshares', myAccountId)) || '{}');
-      return counts[vibe.id] ?? (vibe?.isReshare ? 1 : 0);
-    } catch { return vibe?.isReshare ? 1 : 0; }
-  });
+  // Low round 6 (VIB-B04): "reshared by me" and the count come from the
+  // server with the Vibe, so they survive a reload and stay with the account.
+  const [reshared, setReshared] = useState<boolean>(() => !!(vibe as any)?.isReshared);
+  const [resharesCount, setResharesCount] = useState<number>(() => Number((vibe as any)?.reshares) || 0);
+  useEffect(() => {
+    setReshared(!!(vibe as any)?.isReshared);
+    setResharesCount(Number((vibe as any)?.reshares) || 0);
+  }, [vibe?.id, (vibe as any)?.isReshared, (vibe as any)?.reshares]);
 
   // Reshare (Nov 2026 fix): saved on the server as a repost of this Vibe —
   // any kind (video, photo, text) — so the people who follow you see it in
@@ -508,14 +515,10 @@ function VibeCard({
       // Tap again → offer to undo (it used to just say "already reshared").
       if (!window.confirm('Undo your reshare? Your followers will stop seeing it.')) return;
       try {
-        const mine = (await listReposts({ limit: 100 })).find(r => r.originalContentType === 'vibe' && r.originalContentId === originalId);
-        if (mine) await deleteRepost(mine.id);
+        // Low round 6 (VIB-B04): undo by the Vibe itself, not by searching recent reposts.
+        await deleteMyRepostOf('vibe', originalId);
         setReshared(false);
         setResharesCount((c: number) => Math.max(0, c - 1));
-        try {
-          const rList: string[] = JSON.parse(localStorage.getItem('skrimchat_reshared_vibe_ids') || '[]');
-          localStorage.setItem('skrimchat_reshared_vibe_ids', JSON.stringify(rList.filter(x => x !== vibe.id)));
-        } catch { /* ignore */ }
         setToastMessage('Reshare removed');
       } catch {
         setToastMessage("⚠️ Couldn't undo — try again");
@@ -529,10 +532,6 @@ function VibeCard({
       await createRepost('vibe', originalId);
       setReshared(true);
       setResharesCount((c: number) => c + 1);
-      try {
-        const rList: string[] = JSON.parse(localStorage.getItem('skrimchat_reshared_vibe_ids') || '[]');
-        localStorage.setItem('skrimchat_reshared_vibe_ids', JSON.stringify(Array.from(new Set([...rList, vibe.id]))));
-      } catch { /* ignore */ }
       setToastMessage('🔁 Reshared — your followers will see it');
     } catch (err: any) {
       if (err?.code === 'already_reposted' || /already/i.test(String(err?.message))) {
@@ -547,6 +546,8 @@ function VibeCard({
 
   const [newComment, setNewComment] = useState('');
   const [commentsList, setCommentsList] = useState<VibeComment[]>([]);
+  const [commentsLoadFailed, setCommentsLoadFailed] = useState(false);
+  const [commentsRetry, setCommentsRetry] = useState(0);
 
   // Interactive timeline seeker state
   const [duration, setDuration] = useState(15); // default duration
@@ -570,10 +571,13 @@ function VibeCard({
     let cancelled = false;
     (async () => {
       const loaded = await getVibeComments((vibe as any).serverVibeId || vibe.id, vibe?.comments);
-      if (!cancelled) setCommentsList(loaded);
+      if (!cancelled) {
+        setCommentsList(loaded);
+        setCommentsLoadFailed(!!(loaded as any).loadFailed);
+      }
     })();
     return () => { cancelled = true; };
-  }, [isActive, vibe?.id, myAccountId]);
+  }, [isActive, vibe?.id, myAccountId, commentsRetry]);
 
   const handleAddComment = async () => {
     if (!newComment.trim()) return;
@@ -725,8 +729,10 @@ function VibeCard({
     setShowShareSheet(true);
   };
 
-  const handleShareComplete = () => {
+  const handleShareComplete = (ok = true) => {
     setShowShareSheet(false);
+    // Low round 6 (VIB-B12): only a share that went through counts.
+    if (!ok) return;
     incrementStat('shares', 1);
     const newShares = sharesCount + 1;
     setSharesCount(newShares);
@@ -1419,23 +1425,23 @@ function VibeCard({
 
                 <div>
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span role="button" tabIndex={0} 
+                    <button type="button" 
                       onClick={handleProfileClick}
                       className="font-bold text-sm text-white hover:text-neon-blue cursor-pointer transition-colors leading-none"
                     >
                       {displayUser}
-                    </span>
+                    </button>
                     {vibe?.creatorTier && (<span className="text-[8px] text-neon-purple font-black border border-neon-purple/40 px-1.5 py-0.5 rounded-full uppercase tracking-widest bg-neon-purple/10 select-none">
                       {vibe?.creatorTier}
                     </span>)}
                   </div>
                   <div className="flex items-center gap-2 mt-0.5">
-                    <span role="button" tabIndex={0} 
+                    <button type="button" 
                       onClick={handleProfileClick}
                       className="text-[11px] text-white/40 hover:text-white cursor-pointer transition-colors leading-none"
                     >
                       {displayHandle}
-                    </span>
+                    </button>
 
                   </div>
                 </div>
@@ -1510,13 +1516,13 @@ function VibeCard({
                   </span>
                 )}
                 {(vibe.hashtags && vibe.hashtags.length ? vibe.hashtags : (String(vibe.caption || '').match(/#[\p{L}\p{M}\p{N}_]+/gu) || [])).slice(0, 3).map((tag, idx) => (
-                  <span role="button" tabIndex={0}
+                  <button type="button"
                     key={idx}
                     className="text-neon-blue font-bold text-[8px] hover:underline cursor-pointer"
                     onClick={(e) => { e.stopPropagation(); navigate(`/hashtag/${encodeURIComponent(String(tag).replace(/^#/, ''))}`); }}
                   >
                     {String(tag).startsWith('#') ? tag : `#${tag}`}
-                  </span>
+                  </button>
                 ))}
               </div>
 
@@ -1531,9 +1537,11 @@ function VibeCard({
           </div>
 
           {/* Unified Cyber Dock — Social buttons + reaction stream in a single high-density bar */}
-          <div className="flex items-center justify-between gap-2 bg-white/5 border border-white/10 rounded-2xl p-1.5 px-2.5 select-none shrink-0">
+          {/* Low round 6 (VIB-B17): when the panel is narrow the buttons move
+              to a second line instead of covering the reaction chips. */}
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 bg-white/5 border border-white/10 rounded-2xl p-1.5 px-2.5 select-none shrink-0">
             {/* Left: Interactive Reaction Sparks */}
-            <div className="relative flex-1 overflow-hidden min-w-0">
+            <div className="relative flex-1 overflow-hidden min-w-[200px]">
               <ReactionRow
                 initialReactions={reactions}
                 activeReactionId={activeReactionId}
@@ -1551,6 +1559,8 @@ function VibeCard({
             <div className="flex items-center gap-1 shrink-0">
               {/* Pulse Action button */}
               <button 
+                aria-label={activeReactionId ? 'Remove your reaction' : 'React'}
+                aria-pressed={!!activeReactionId}
                 onClick={toggleQuickPulse}
                 className={`p-1.5 rounded-lg border flex items-center gap-1 transition-all duration-300 ${
                   liked 
@@ -1564,7 +1574,8 @@ function VibeCard({
               </button>
 
               {/* Bookmark (Save) Action button */}
-              <button aria-label="Save to Identity" 
+              <button aria-label={saved ? 'Remove from Saved' : 'Save to Identity'}
+                aria-pressed={saved}
                 onClick={async () => {
                   if (saved) {
                     if (!(await unsavePost((vibe as any).serverVibeId || vibe.id))) return;
@@ -1580,7 +1591,7 @@ function VibeCard({
                     ? 'bg-neon-blue/15 border-neon-blue text-neon-blue hover:bg-neon-blue/25 shadow-lg shadow-neon-blue/10' 
                     : 'bg-white/5 border-white/5 text-white/60 hover:border-white/10 hover:text-white hover:bg-white/10'
                 }`}
-                title="Save to Identity"
+                title={saved ? 'Remove from Saved' : 'Save to Identity'}
               >
                 <Bookmark className={`w-3.5 h-3.5 ${saved ? 'fill-neon-blue' : ''}`} />
               </button>
@@ -1588,12 +1599,14 @@ function VibeCard({
               {/* Reshare Action button */}
               <button 
                 onClick={handleReshare}
+                aria-label={reshared ? 'Undo reshare' : 'Reshare'}
+                aria-pressed={reshared}
                 className={`p-1.5 rounded-lg border flex items-center gap-1 transition-all duration-300 ${
                   reshared 
                     ? 'bg-green-500/15 border-green-500/40 text-green-500' 
                     : 'bg-white/5 border-white/5 text-white/60 hover:border-white/10 hover:text-white hover:bg-white/10'
                 }`}
-                title="Reshare"
+                title={reshared ? 'Undo reshare' : 'Reshare'}
               >
                 <Repeat className="w-3.5 h-3.5" />
                 <span className="text-[10px] font-mono font-bold leading-none">{fmt(resharesCount)}</span>
@@ -1622,6 +1635,8 @@ function VibeCard({
 
             <VibeCommentsListAndInput
               comments={commentsList}
+              loadFailed={commentsLoadFailed}
+              onRetry={() => setCommentsRetry(r => r + 1)}
               newComment={newComment}
               onNewCommentChange={setNewComment}
               onSubmit={(e) => { e.preventDefault(); handleAddComment(); }}
@@ -1826,6 +1841,7 @@ function VibeCard({
           {/* Comments Button — Toggles comment drawer */}
           <button 
             onClick={() => setShowComments(true)}
+            aria-label={`Comments${commentCount > 0 ? `, ${commentCount}` : ''}`}
             className="flex flex-col items-center gap-1 active:scale-95"
           >
             <div className="w-11 h-11 rounded-full bg-black/40 backdrop-blur-md border border-white/10 flex items-center justify-center text-white/80">
@@ -1846,6 +1862,9 @@ function VibeCard({
               }
               setTimeout(() => setToastMessage(''), 2000);
             }}
+            aria-label={saved ? 'Remove from Saved' : 'Save to Identity'}
+            aria-pressed={saved}
+            title={saved ? 'Remove from Saved' : 'Save to Identity'}
             className="flex flex-col items-center gap-1 active:scale-95"
           >
             <div className={`w-11 h-11 rounded-full flex items-center justify-center border transition-all ${
@@ -1861,6 +1880,8 @@ function VibeCard({
           {/* Reshare / Repost Button */}
           <button 
             onClick={handleReshare}
+            aria-label={reshared ? 'Undo reshare' : 'Reshare'}
+            aria-pressed={reshared}
             className="flex flex-col items-center gap-1 active:scale-95"
           >
             <div className={`w-11 h-11 rounded-full flex items-center justify-center border transition-all ${
@@ -1876,8 +1897,9 @@ function VibeCard({
           {/* External Share Link Button */}
           <button 
             onClick={handleShare}
+            aria-label="Share"
             className="flex flex-col items-center gap-1 active:scale-95"
-            title="External Share"
+            title="Share"
           >
             <div className="w-11 h-11 rounded-full bg-black/40 backdrop-blur-md border border-white/10 flex items-center justify-center text-white/80">
               <Share2 className="w-5 h-5" />
@@ -1896,12 +1918,12 @@ function VibeCard({
           )}
           {/* User profile identifier row */}
           <div className="flex items-center gap-2 pointer-events-auto">
-            <span role="button" tabIndex={0} 
+            <button type="button" 
               onClick={handleProfileClick}
               className="font-black text-sm text-white hover:text-neon-blue cursor-pointer drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]"
             >
               {displayHandle}
-            </span>
+            </button>
             {vibe?.creatorTier && (<span className="text-[7.5px] text-neon-purple font-black border border-neon-purple/55 px-1.5 py-0.5 rounded-full uppercase tracking-wider bg-neon-purple/20 select-none">
               {vibe?.creatorTier}
             </span>)}
@@ -1920,9 +1942,11 @@ function VibeCard({
           {vibe.hashtags && vibe.hashtags.length > 0 && (
             <div className="flex flex-wrap gap-1.5 select-none pointer-events-auto">
               {vibe.hashtags.slice(0, 3).map((tag, idx) => (
-                <span key={idx} className="text-neon-blue font-mono font-extrabold text-[10px] bg-black/40 px-2 py-0.5 rounded-md border border-neon-blue/25 shadow-sm">
-                  {tag}
-                </span>
+                <button type="button" key={idx}
+                  onClick={(e) => { e.stopPropagation(); navigate(`/hashtag/${encodeURIComponent(String(tag).replace(/^#/, ''))}`); }}
+                  className="text-neon-blue font-mono font-extrabold text-[10px] bg-black/40 px-2 py-0.5 rounded-md border border-neon-blue/25 shadow-sm hover:underline">
+                  {String(tag).startsWith('#') ? tag : `#${tag}`}
+                </button>
               ))}
             </div>
           )}
@@ -1983,6 +2007,8 @@ function VibeCard({
 
                 <VibeCommentsListAndInput
                   comments={commentsList}
+                  loadFailed={commentsLoadFailed}
+                  onRetry={() => setCommentsRetry(r => r + 1)}
                   newComment={newComment}
                   onNewCommentChange={setNewComment}
                   onSubmit={(e) => { e.preventDefault(); handleAddComment(); }}
@@ -2024,9 +2050,9 @@ function VibeCard({
         }}
         currentUser={currentUser}
         isVibe={true}
-        onShareComplete={() => {
+        onShareComplete={(_type: string, _msg: string, ok?: boolean) => {
           // The sheet shows its own result message (sent, or couldn't send).
-          handleShareComplete();
+          handleShareComplete(ok !== false);
         }}
       />
     </>
@@ -2279,9 +2305,10 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
       shares: 0,
       saves: 0,
       reactions: { pulse: 0, blaze: 0, vibe: 0, dead: 0 },
-      creatorCountry: 'India',
+      // Low round 6 (VIB-B06): no made-up country or score.
+      creatorCountry: '',
       creatorTier: 'RISING',
-      vibeScore: 100,
+      vibeScore: 0,
       watchTimeScore: 0,
       rewatchRatio: 0,
       colorTag: postType === 'text' && bgColor ? bgColor : undefined,
@@ -2315,7 +2342,6 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
         audioContext: newVibe.audio || undefined,
         ...(musicForServer ? { music: musicForServer } : {}),
         mood: mood || undefined,
-        creatorCountry: 'India',
         creatorLanguage: vibeLanguage,
       };
       let created: { id: string } | null = null;
@@ -2344,12 +2370,14 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
       // Don't pretend it's posted: a Vibe only exists for others once the
       // server has it. Keep the composer open so nothing is lost.
       console.warn('Saving the Vibe to the server failed.', apiErr);
-      alert(`Couldn't post your Vibe${apiErr?.message ? ` (${String(apiErr.message).slice(0, 120)})` : ''}. Check your connection and try again — your Vibe is still here.`);
+      // Low round 6 (VIB-B09): a plain message, not the browser's raw error.
+      window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `⚠️ ${friendlyError(apiErr, "Couldn't post your Vibe.")} Your Vibe is still here, so try again.` }));
       return;
     }
 
     try {
-      await saveRecord('vibes', newVibe);
+      // Low round 6 (VIB-B06): the server has it now, so no extra copy is
+      // kept on this device (it used to be merged into the feeds too).
       onPost(newVibe);
       reset();
       onClose();
@@ -2493,6 +2521,8 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
                       <button
                         key={c}
                         type="button"
+                        aria-label={`Background colour ${c}`}
+                        aria-pressed={bgColor === c}
                         onClick={() => setBgColor(c)}
                         className={`w-9 h-9 aspect-square rounded-full border-2 shrink-0 transition-all ${
                           bgColor === c ? 'border-white scale-110 shadow-lg' : 'border-transparent hover:scale-105'
@@ -2795,6 +2825,9 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
                     {POST_BG_COLORS.map(c => (
                       <button
                         key={c}
+                        type="button"
+                        aria-label={`Background colour ${c}`}
+                        aria-pressed={bgColor === c}
                         onClick={() => { setBgColor(c); setShowColorPicker(false); }}
                         className={`aspect-square rounded-full border-2 transition-all ${bgColor === c ? 'border-white scale-110' : 'border-transparent'}`}
                         style={{ backgroundColor: c }}
@@ -3027,24 +3060,32 @@ export default function VibesScreen() {
   // Orbit: your city from your profile (null = not set yet).
   const [orbitCity, setOrbitCity] = useState<string | null | undefined>(undefined);
 
+  const followingCacheRef = useRef<{ userId: string; ids: string[]; at: number } | null>(null);
   const fetchRealFollowingVibes = useCallback(async (offset: number, count: number): Promise<VibePost[]> => {
     const myUserId = resolveMyUserId();
     let followingIds: string[] = [];
-    try {
-      const followingProfiles = await getFollowing(myUserId, { limit: 200 });
-      followingIds = followingProfiles.map(p => p.userId);
-    } catch (e) {
-      console.warn("Failed to fetch following list for Following tab:", e);
+    // Low round 6 (VIB-B11): the list of people you follow is asked for
+    // once a minute at most, and shared by the first page and the next ones.
+    const cached = followingCacheRef.current;
+    if (cached && cached.userId === myUserId && Date.now() - cached.at < 60_000) {
+      followingIds = cached.ids;
+    } else {
+      try {
+        const followingProfiles = await getFollowing(myUserId, { limit: 200 });
+        followingIds = followingProfiles.map(p => p.userId);
+        followingCacheRef.current = { userId: myUserId, ids: followingIds, at: Date.now() };
+      } catch (e) {
+        console.warn("Failed to fetch following list for Following tab:", e);
+        // Low round 6 (VIB-B09): say it failed, not "you follow nobody".
+        throw e;
+      }
     }
     setFollowsNobody(followingIds.length === 0);
     if (followingIds.length === 0) return [];
-    try {
-      const views = await listVibes({ authorIds: followingIds, limit: count, offset });
-      return views.map(v => vibeViewToLegacyShape(v, myUserId)) as VibePost[];
-    } catch (e) {
-      console.warn("Failed to fetch real vibes for Following tab:", e);
-      return [];
-    }
+    // Low round 6 (VIB-B09): a failure is shown as one (with Try Again),
+    // not as an empty Following tab.
+    const views = await listVibes({ authorIds: followingIds, limit: count, offset });
+    return views.map(v => vibeViewToLegacyShape(v, myUserId)) as VibePost[];
   }, []);
 
   const handlePosted = useCallback((vibe: VibePost) => {
@@ -3119,7 +3160,7 @@ export default function VibesScreen() {
           const me = resolveMyUserId();
           const merged = [...realFollowing, ...reshares.filter((r: any) => r.resharedByUserId !== me)]
             .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-          setVibes(dedupeVibes(merged));
+          setVibes(oneCardPerOriginal(dedupeVibes(merged)));
           if (shouldReset) {
             setLoading(false);
           }
@@ -3146,6 +3187,9 @@ export default function VibesScreen() {
           initial = myCity ? (await listVibes({ near: 'city', limit: 20 })).filter(v => !v.resharedFromContentId).map(v => vibeViewToLegacyShape(v, me) as VibePost) : [];
         } else {
           initial = await assembleVibesFeed(mood, offset, 12);
+          // Low round 6 (VIB-B11): a short first page means there is no next
+          // page, so don't ask for one straight away.
+          if (initial.length < 12) vibesHasMoreRef.current = false;
         }
 
         // Filter out reshared vibes from userVibes and sessionUserVibes unless we are in 'myvibes'
@@ -3159,7 +3203,7 @@ export default function VibesScreen() {
         } else if (activeFilter === 'foryou') {
           const customVibesNotSession = nonReshareUserVibes.filter(uv => !nonReshareSessionUserVibes.some(sv => sv.id === uv.id));
           const reshares = await loadVibeReshares();
-          initial = [...nonReshareSessionUserVibes, ...customVibesNotSession, ...initial, ...reshares].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          initial = oneCardPerOriginal([...nonReshareSessionUserVibes, ...customVibesNotSession, ...initial, ...reshares].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
         }
 
         let deletedVibeIds: string[] = [];
@@ -3185,7 +3229,7 @@ export default function VibesScreen() {
         }
       } catch (err: any) {
         console.error("Error loading vibes feed:", err);
-        setError(err.message || "Failed to load vibes");
+        setError(friendlyError(err, "Couldn't load Vibes."));
         setLoading(false);
       }
     }, shouldReset ? 150 : 0);
@@ -3211,9 +3255,16 @@ export default function VibesScreen() {
         const offset = activeFilter === 'following'
           ? rOffset + vibes.length
           : (filterSeedOffset[activeFilter] ?? 0) + rOffset + vibes.length;
-        const more = activeFilter === 'following'
-          ? await fetchRealFollowingVibes(offset, 8)
-          : await assembleVibesFeed(mood, offset, 8);
+        let more: VibePost[] = [];
+        try {
+          more = activeFilter === 'following'
+            ? await fetchRealFollowingVibes(offset, 8)
+            : await assembleVibesFeed(mood, offset, 8);
+        } catch (e) {
+          // Stop asking until the next refresh, and say why.
+          vibesHasMoreRef.current = false;
+          window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `⚠️ ${friendlyError(e, "Couldn't load more Vibes.")}` }));
+        }
         if (more.length < 8) vibesHasMoreRef.current = false;
 
         setVibes(prev => {
@@ -3222,7 +3273,7 @@ export default function VibesScreen() {
             deletedVibeIds = JSON.parse(localStorage.getItem('skrimchat_deleted_vibe_ids') || '[]');
           } catch (e) {}
 
-          return dedupeVibes([...prev, ...more]).filter(v => !deletedVibeIds.includes(v.id));
+          return oneCardPerOriginal(dedupeVibes([...prev, ...more])).filter(v => !deletedVibeIds.includes(v.id));
         });
         
         setLoadingMore(false);
@@ -3375,7 +3426,7 @@ export default function VibesScreen() {
               <RefreshCw className="w-4 h-4 animate-spin" />
             </button>
           )}
-          <button aria-label="Add"
+          <button aria-label="Create a Vibe"
             disabled
             className="w-10 h-10 rounded-full bg-gradient-to-br from-neon-purple/50 to-neon-blue/50 flex items-center justify-center shadow-lg border border-white/10 text-white/55"
           >
@@ -3538,6 +3589,7 @@ export default function VibesScreen() {
             onClick={handleRefresh}
             className="w-10 h-10 rounded-full bg-black/40 backdrop-blur flex items-center justify-center shadow-lg border border-white/10 text-white/80 hover:text-white"
             title="Refresh Vibes"
+            aria-label="Refresh Vibes"
           >
             <motion.div
               animate={isRefreshing ? { rotate: 360 } : {}}
@@ -3554,6 +3606,7 @@ export default function VibesScreen() {
           onClick={() => setIsCreateOpen(true)}
           className="w-10 h-10 rounded-full bg-gradient-to-br from-neon-purple to-neon-blue flex items-center justify-center shadow-lg shadow-neon-purple/40 border border-white/20"
           title="Create a Vibe"
+          aria-label="Create a Vibe"
         >
           <Plus className="w-5 h-5 text-white" />
         </motion.button>

@@ -158,7 +158,8 @@ export default function SignalScreen() {
     if (t === 'lang_match') return navigate(notif.languages?.length ? `/vibes?lang=${notif.languages[0]}` : '/vibes');
     if (notif.sparkId) return navigate(t === 'spark_reply' ? `/spark/${notif.sparkId}?insights=1` : `/spark/${notif.sparkId}`);
     if (notif.vibeId) return navigate(notif.commentId ? `/vibes?id=${notif.vibeId}&comment=${notif.commentId}` : `/vibes?id=${notif.vibeId}`);
-    if (notif.postId) return navigate(`/?id=${notif.postId}`);
+    // Low round 6 (PUL-B14): a post notification opens that post.
+    if (notif.postId) return navigate(`/post/${encodeURIComponent(notif.postId)}`);
     if ((t === 'world_join' || t === 'world_admin' || t === 'world_event' || t === 'world_announcement') && notif.worldId) return navigate(`/world/${notif.worldId}`);
     if (t === 'vyapora') return notif.chatId ? navigate(`/chat/${notif.chatId}`) : navigate(`/vyapora?tab=${notif.vyaporaTab || 'browse'}`);
     if (t === 'love_like') return navigate('/orbit/love?tab=likes');

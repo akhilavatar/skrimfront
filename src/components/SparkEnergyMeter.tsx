@@ -257,11 +257,7 @@ export function SparkEnergyMeter({ spark, currentUser, onShowToast }: SparkEnerg
 
   return (
     <div 
-      className="absolute right-[12px] top-1/2 -translate-y-1/2 flex flex-col items-center z-[150] pointer-events-auto select-none"
-      onPointerDown={handlePointerDown}
-      onPointerUp={() => endHold(false)}
-      onPointerLeave={() => endHold(false)}
-      onContextMenu={(e) => e.preventDefault()}
+      className="absolute right-[12px] top-1/2 -translate-y-1/2 flex flex-col items-center z-[150] pointer-events-none select-none"
     >
       <motion.div 
         animate={shake ? { x: [-4, 4, -4, 4, 0] } : {}}
@@ -283,11 +279,19 @@ export function SparkEnergyMeter({ spark, currentUser, onShowToast }: SparkEnerg
           )}
         </AnimatePresence>
 
-        {/* Above Top Icon */}
+        {/* Above Top Icon. Low round 6 (SPK-B18): only this button takes
+            presses, so the bar no longer covers the "next" tap zone or the
+            Insights rows behind it. */}
         <motion.div 
+          role="button"
+          aria-label="Hold to charge this Spark"
           animate={{ scale: [1, 1.2, 1] }} 
           transition={{ repeat: Infinity, duration: 2 }}
-          className="mb-2 text-xl drop-shadow-[0_0_8px_rgba(176,38,255,0.8)]"
+          className="mb-2 text-xl drop-shadow-[0_0_8px_rgba(176,38,255,0.8)] pointer-events-auto w-11 h-11 flex items-center justify-center"
+          onPointerDown={handlePointerDown}
+          onPointerUp={() => endHold(false)}
+          onPointerLeave={() => endHold(false)}
+          onContextMenu={(e) => e.preventDefault()}
         >
           ⚡
         </motion.div>

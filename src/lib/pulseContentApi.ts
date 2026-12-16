@@ -97,6 +97,9 @@ export interface PulseMusic {
 
 export interface PulsePostView {
   id: string;
+  /** Low round 6 (PUL-B36): real number of reposts, and whether I reposted it. */
+  repostCount?: number;
+  repostedByMe?: boolean;
   authorUserId: string;
   caption: string;
   mediaUrl: string | null;
@@ -595,6 +598,10 @@ export async function highlightSpark(id: string, collection: HighlightCollection
   });
   const data = await parseJson(res);
   if (!res.ok || !data?.success) {
+    // Low round 6 (SPK-B25): the server's limit message is shown as is.
+    if ((data?.error === "too_many" || data?.error === "too_many_collections") && typeof data?.message === "string") {
+      throw new PulseContentApiError(data.message, codeForStatus(res.status));
+    }
     throw new PulseContentApiError(data?.error || `POST /sparks/:id/highlight failed: HTTP ${res.status}`, codeForStatus(res.status));
   }
   return { isNew: !!data.isNew };
@@ -753,6 +760,9 @@ export type VibeType = "video" | "image" | "text";
 export interface VibeView {
   id: string;
   authorUserId: string;
+  /** Low round 6 (VIB-B04): real number of reshares, and whether I reshared it. */
+  repostCount?: number;
+  repostedByMe?: boolean;
   /** 'video' (legacy/default), 'image' or 'text'. */
   vibeType?: VibeType;
   /** Set for video Vibes; null for image/text Vibes. */
@@ -1266,6 +1276,9 @@ export function pulsePostViewToLegacyShape(view: PulsePostView, myUserId: string
     likes: (view.reactionCounts as any)?.pulse || 0,
     comments: view.commentCount || 0,
     shares: 0,
+    // Low round 6 (PUL-B36): the server's repost count, same on every device.
+    reposts: view.repostCount ?? 0,
+    isReposted: !!view.repostedByMe,
     reactions: view.reactionCounts || {},
     myReactionId: view.myReaction || null,
     mood: view.mood || undefined,
@@ -1371,6 +1384,9 @@ export function vibeViewToLegacyShape(view: VibeView, myUserId: string): any {
     comments: view.commentCount || 0,
     shares: 0,
     saves: 0,
+    // Low round 6 (VIB-B04): real reshare count and my reshare, from the server.
+    reshares: view.repostCount ?? 0,
+    isReshared: !!view.repostedByMe,
     reactions: view.reactionCounts || {},
     myReactionId: (view as any).myReaction ?? null,
     creatorCountry: view.creatorCountry || undefined,

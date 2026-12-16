@@ -130,7 +130,11 @@ export async function getVibeComments(vibeId: string, displayCount?: number): Pr
     return commentViewsToLegacyShape(views, myUserId);
   } catch (err) {
     console.warn(`Real GET /comments/vibe/${vibeId} failed. Returning local fallback.`, err);
-    return getVibeCommentsLocal(vibeId, displayCount);
+    // Low round 6 (VIB-B09): tell the screen the list didn't load, so it
+    // doesn't say "No comments yet".
+    const local = getVibeCommentsLocal(vibeId, displayCount);
+    Object.defineProperty(local, 'loadFailed', { value: true, enumerable: false });
+    return local;
   }
 }
 

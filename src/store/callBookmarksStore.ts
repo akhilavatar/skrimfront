@@ -11,6 +11,7 @@
  */
 
 import { create } from "zustand";
+import { useAuthStore } from "./authStore";
 import { listCallBookmarksApi, saveCallBookmarkApi, deleteCallBookmarkApi } from "../lib/conversationsApi";
 
 export interface CallBookmark {
@@ -43,6 +44,15 @@ export const useCallBookmarksStore = create<CallBookmarksState>((set, get) => ({
   error: null,
 
   hydrate: async () => {
+    // Low round 6 (VIB-B16): wait for the sign-in token instead of asking
+    // without it (that came back "not signed in").
+    if (!useAuthStore.getState().accessToken) {
+      await new Promise<void>((resolve) => {
+        const stop = useAuthStore.subscribe((st) => { if (st.accessToken) { stop(); resolve(); } });
+        setTimeout(() => { stop(); resolve(); }, 15000);
+      });
+      if (!useAuthStore.getState().accessToken) return;
+    }
     try {
       const list = await listCallBookmarksApi<CallBookmark>();
       set({ bookmarks: list, error: null });
