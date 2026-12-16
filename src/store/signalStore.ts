@@ -1,3 +1,4 @@
+import { isNetworkError } from '../lib/friendlyError';
 import { create } from 'zustand';
 import { apiClient } from '../lib/apiClient';
 import {
@@ -83,6 +84,19 @@ interface SignalState {
   /** Older notifications (next page); false when there are none left. */
   hasMoreSignals: boolean;
   loadMoreSignals: () => Promise<void>;
+  /** Low round 8 (SIG-B16): the three settings the server had with no switch. */
+  newFollowersSignalsEnabled: boolean;
+  toggleNewFollowersSignals: (val: boolean) => void;
+  newMessagesSignalsEnabled: boolean;
+  toggleNewMessagesSignals: (val: boolean) => void;
+  worldEventsSignalsEnabled: boolean;
+  toggleWorldEventsSignals: (val: boolean) => void;
+  /** Low round 8 (SIG-B03): false until the first load has finished. */
+  signalsLoaded: boolean;
+  /** Set when the last refresh failed; the list shows a Try again banner. */
+  signalsLoadError: string | null;
+  /** Low round 8 (SIG-B15): the server has no push set up, so Enable is hidden. */
+  pushUnavailable: boolean;
   deleteSignal: (id: string) => Promise<void>;
   clearAllSignals: () => Promise<void>;
   pulseRewardsEnabled: boolean;
@@ -185,6 +199,11 @@ const getInitialSignals = (): Signal[] => {
   return []; // Mock seed data removed
 };
 
+/** Low round 8 (SIG-B16): a setting that didn't save says so. */
+function prefToast(msg: string) {
+  try { window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: msg })); } catch { /* not in a browser */ }
+}
+
 export const useSignalStore = create<SignalState>((set, get) => ({
   globalVibeSignalsEnabled: true,
   toggleGlobalVibeSignals: () => {
@@ -208,13 +227,14 @@ export const useSignalStore = create<SignalState>((set, get) => ({
     updateNotificationPreferences({ reactionsEnabled: val }).catch((err) => {
       console.warn('Failed to persist reactionsEnabled preference, rolling back.', err);
       set({ likesSignalsEnabled: prev });
+      prefToast("Couldn't save that setting. Try again.");
     });
   },
   likesMilestonesOnly: false,
   toggleLikesMilestonesOnly: (val) => {
     const prev = get().likesMilestonesOnly;
     set({ likesMilestonesOnly: val });
-    updateNotificationPreferences({ reactionMilestonesOnly: val }).catch(() => set({ likesMilestonesOnly: prev }));
+    updateNotificationPreferences({ reactionMilestonesOnly: val }).catch(() => { set({ likesMilestonesOnly: prev }); prefToast("Couldn't save that setting. Try again."); });
   },
   commentsSignalsEnabled: true,
   toggleCommentsSignals: (val) => {
@@ -223,6 +243,7 @@ export const useSignalStore = create<SignalState>((set, get) => ({
     updateNotificationPreferences({ commentsEnabled: val }).catch((err) => {
       console.warn('Failed to persist commentsEnabled preference, rolling back.', err);
       set({ commentsSignalsEnabled: prev });
+      prefToast("Couldn't save that setting. Try again.");
     });
   },
   repliesSignalsEnabled: true,
@@ -232,6 +253,7 @@ export const useSignalStore = create<SignalState>((set, get) => ({
     updateNotificationPreferences({ repliesEnabled: val }).catch((err) => {
       console.warn('Failed to persist repliesEnabled preference, rolling back.', err);
       set({ repliesSignalsEnabled: prev });
+      prefToast("Couldn't save that setting. Try again.");
     });
   },
   blazeRunRemindersEnabled: true,
@@ -241,6 +263,7 @@ export const useSignalStore = create<SignalState>((set, get) => ({
     updateNotificationPreferences({ blazeRemindersEnabled: val }).catch((err) => {
       console.warn('Failed to persist blazeRemindersEnabled preference, rolling back.', err);
       set({ blazeRunRemindersEnabled: prev });
+      prefToast("Couldn't save that setting. Try again.");
     });
   },
   blazeRunReminderTime: '21:00',
@@ -248,9 +271,30 @@ export const useSignalStore = create<SignalState>((set, get) => ({
     const prev = get().blazeRunReminderTime;
     const hhmm = /^\d{1,2}:\d{2}/.test(val) ? val.slice(0, 5).padStart(5, '0') : val;
     set({ blazeRunReminderTime: hhmm });
-    updateNotificationPreferences({ blazeReminderTime: hhmm }).catch(() => set({ blazeRunReminderTime: prev }));
+    updateNotificationPreferences({ blazeReminderTime: hhmm }).catch(() => { set({ blazeRunReminderTime: prev }); prefToast("Couldn't save that setting. Try again."); });
+  },
+  newFollowersSignalsEnabled: true,
+  toggleNewFollowersSignals: (val) => {
+    const prev = get().newFollowersSignalsEnabled;
+    set({ newFollowersSignalsEnabled: val });
+    updateNotificationPreferences({ newFollowersEnabled: val }).catch(() => { set({ newFollowersSignalsEnabled: prev }); prefToast("Couldn't save that setting. Try again."); });
+  },
+  newMessagesSignalsEnabled: true,
+  toggleNewMessagesSignals: (val) => {
+    const prev = get().newMessagesSignalsEnabled;
+    set({ newMessagesSignalsEnabled: val });
+    updateNotificationPreferences({ newMessagesEnabled: val }).catch(() => { set({ newMessagesSignalsEnabled: prev }); prefToast("Couldn't save that setting. Try again."); });
+  },
+  worldEventsSignalsEnabled: true,
+  toggleWorldEventsSignals: (val) => {
+    const prev = get().worldEventsSignalsEnabled;
+    set({ worldEventsSignalsEnabled: val });
+    updateNotificationPreferences({ worldEventsEnabled: val }).catch(() => { set({ worldEventsSignalsEnabled: prev }); prefToast("Couldn't save that setting. Try again."); });
   },
   hasMoreSignals: true,
+  signalsLoaded: false,
+  signalsLoadError: null,
+  pushUnavailable: false,
   loadMoreSignals: async () => {
     try {
       const realCount = get().signals.filter((s) => REAL_NOTIFICATION_ID_RE.test(s.id)).length;
@@ -262,6 +306,8 @@ export const useSignalStore = create<SignalState>((set, get) => ({
       });
     } catch (err) {
       console.warn('Failed to load older notifications.', err);
+      // Low round 8 (SIG-B03): say so instead of a button that does nothing.
+      prefToast(isNetworkError(err) ? "Couldn't load older notifications. You're offline." : "Couldn't load older notifications. Try again.");
     }
   },
   deleteSignal: async (id) => {
@@ -363,7 +409,8 @@ export const useSignalStore = create<SignalState>((set, get) => ({
             : err instanceof Error
               ? err.message
               : 'Failed to enable push notifications.';
-        set({ pushBusy: false, pushError: message });
+        const unavailable = err instanceof PushNotificationsApiError && err.code === 'not_configured';
+        set({ pushBusy: false, pushError: message, pushUnavailable: unavailable });
       }
     })();
   },
@@ -419,6 +466,7 @@ export const useSignalStore = create<SignalState>((set, get) => ({
     updateNotificationPreferences({ soundEnabled: next }).catch((err) => {
       console.warn('Failed to persist soundEnabled preference, rolling back.', err);
       set({ soundEffectsEnabled: prev });
+      prefToast("Couldn't save that setting. Try again.");
     });
   },
   addToast: (points, message) => set((state) => {
@@ -478,11 +526,12 @@ export const useSignalStore = create<SignalState>((set, get) => ({
         localStorage.setItem('skrimchat_signal_unread', String(unread));
         window.dispatchEvent(new CustomEvent('skrimchat_signal_badge', { detail: unread }));
 
-        return { signals: merged };
+        return { signals: merged, signalsLoaded: true, signalsLoadError: null };
       });
       if (heardNew && get().soundEffectsEnabled) playChime();
     } catch (err) {
       console.warn("Failed to fetch real notifications from signaling server, keeping local state.", err);
+      set({ signalsLoaded: true, signalsLoadError: isNetworkError(err) ? "Couldn't refresh. You're offline or the server can't be reached." : "Couldn't refresh your notifications." });
     }
   },
   addSignal: async (signal) => {
@@ -587,6 +636,9 @@ export const useSignalStore = create<SignalState>((set, get) => ({
         repliesSignalsEnabled: prefs.repliesEnabled,
         blazeRunRemindersEnabled: prefs.blazeRemindersEnabled,
         soundEffectsEnabled: prefs.soundEnabled,
+        newFollowersSignalsEnabled: prefs.newFollowersEnabled !== false,
+        newMessagesSignalsEnabled: prefs.newMessagesEnabled !== false,
+        worldEventsSignalsEnabled: prefs.worldEventsEnabled !== false,
         ...(typeof prefs.newVibesEnabled === 'boolean' ? { globalVibeSignalsEnabled: prefs.newVibesEnabled } : {}),
         ...(typeof prefs.reactionMilestonesOnly === 'boolean' ? { likesMilestonesOnly: prefs.reactionMilestonesOnly } : {}),
         ...(prefs.blazeReminderTime ? { blazeRunReminderTime: prefs.blazeReminderTime } : {}),

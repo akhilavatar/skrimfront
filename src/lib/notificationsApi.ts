@@ -351,17 +351,18 @@ function adaptOne(row: NotificationRow, myUserId: string, worldNameMap: Record<s
     }
     case "comment": {
       const preview = (metadata as any).commentPreview;
+      const commentId = typeof (metadata as any).commentId === "string" ? (metadata as any).commentId : undefined;
       const noun = contentNoun(row.contentType);
       const text = typeof preview === "string" && preview ? `commented on your ${noun}: "${preview}"` : `commented on your ${noun}`;
       if (row.contentType === "vibe") {
-        return { ...base, type: "vibe_comment", text, vibeId: row.contentId || undefined };
+        return { ...base, type: "vibe_comment", text, vibeId: row.contentId || undefined, commentId };
       }
       if (row.contentType === "spark") {
         // Spark replies are private messages to the Spark's creator.
         const replyText = typeof preview === "string" && preview ? `replied to your Spark: "${preview}"` : "replied to your Spark";
         return { ...base, type: "spark_reply", text: replyText, sparkId: row.contentId || undefined };
       }
-      return { ...base, type: "comment", text, postId: row.contentId || undefined };
+      return { ...base, type: "comment", text, postId: row.contentId || undefined, commentId };
     }
     case "repost":
     case "quote_repost": {
@@ -499,9 +500,10 @@ function adaptOne(row: NotificationRow, myUserId: string, worldNameMap: Record<s
       const text = m.sealed ? `${what} 🔒 (a Time Capsule — it opens later)` : typeof m.preview === "string" && m.preview ? `${what}: "${m.preview}"` : what;
       // A mention in a Vibe opens that Vibe; in a Pulse post, the post.
       if (row.contentType === "spark") return { ...base, type: "mention", text: text.replace("in a post", "in a Spark"), sparkId: row.contentId || undefined };
+      const commentId = typeof m.commentId === "string" ? m.commentId : undefined;
       return row.contentType === "vibe"
-        ? { ...base, type: "mention", text: text.replace("in a post", "in a Vibe"), vibeId: row.contentId || undefined }
-        : { ...base, type: "mention", text, postId: row.contentId || undefined };
+        ? { ...base, type: "mention", text: text.replace("in a post", "in a Vibe"), vibeId: row.contentId || undefined, commentId }
+        : { ...base, type: "mention", text, postId: row.contentId || undefined, commentId };
     }
     case "new_follower": {
       return { ...base, type: "new_follower", text: "started following you" };
@@ -538,10 +540,11 @@ function adaptOne(row: NotificationRow, myUserId: string, worldNameMap: Record<s
     }
     case "comment_reply": {
       const preview = (metadata as any).commentPreview;
+      const commentId = typeof (metadata as any).commentId === "string" ? (metadata as any).commentId : undefined;
       const text = typeof preview === "string" && preview ? `replied to your comment: "${preview}"` : "replied to your comment";
-      if (row.contentType === "vibe") return { ...base, type: "vibe_reply", text, vibeId: row.contentId || undefined };
+      if (row.contentType === "vibe") return { ...base, type: "vibe_reply", text, vibeId: row.contentId || undefined, commentId };
       if (row.contentType === "spark") return { ...base, type: "spark_reply", text, sparkId: row.contentId || undefined };
-      return { ...base, type: "comment", text, postId: row.contentId || undefined };
+      return { ...base, type: "comment", text, postId: row.contentId || undefined, commentId };
     }
     case "new_vibe": {
       const preview = (metadata as any).preview;

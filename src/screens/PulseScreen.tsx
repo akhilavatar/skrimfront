@@ -4308,6 +4308,8 @@ export default function PulseScreen() {
         focusedPostRef.current = mapped;
         setPosts(prev => [mapped, ...prev.filter(p => p.id !== mapped.id)]);
         containerRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
+        // Low round 8 (SIG-B13): a comment notification opens the comments too.
+        if (searchParams.get('comment')) setActiveCommentsPostId(mapped.id);
       })
       // Medium round 4 (PUL-B30): say so instead of silently showing the feed.
       .catch((err) => {
@@ -4316,7 +4318,7 @@ export default function PulseScreen() {
       })
       .finally(() => {
         const next = new URLSearchParams(searchParams);
-        next.delete('article'); next.delete('id');
+        next.delete('article'); next.delete('id'); next.delete('comment');
         setSearchParams(next, { replace: true });
       });
     return () => { active = false; };

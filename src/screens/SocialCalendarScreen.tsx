@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { friendlyError } from '../lib/friendlyError';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Plus, Heart, Calendar, Bell, BellOff, Trash2, Edit2, X, Cake, Star, Search, Link2, Loader2 } from 'lucide-react';
@@ -178,7 +179,7 @@ function EditModal({ event, onSave, onClose }: EditModalProps) {
         );
       } catch (err: any) {
         setLinkResults([]);
-        setLinkError(err instanceof DiscoverApiError ? err.message : (err?.message || 'Search failed.'));
+        setLinkError(friendlyError(err, "Search didn't work. Try again."));
       } finally {
         setLinkSearching(false);
       }
@@ -209,7 +210,7 @@ function EditModal({ event, onSave, onClose }: EditModalProps) {
         pushEnabled,
       });
     } catch (err: any) {
-      setSaveError(err instanceof CalendarApiError ? err.message : (err?.message || 'Failed to save reminder.'));
+      setSaveError(friendlyError(err, "Couldn't save the reminder. Try again."));
     } finally {
       setSaving(false);
     }
@@ -261,8 +262,10 @@ function EditModal({ event, onSave, onClose }: EditModalProps) {
             className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm placeholder-white/30 outline-none focus:border-purple-500/60"
             placeholder={type === 'birthday' ? 'e.g. Priya Sharma' : 'e.g. Parents Anniversary'}
             value={name}
-            onChange={e => setName(e.target.value)}
+            maxLength={200}
+            onChange={e => setName(e.target.value.slice(0, 200))}
           />
+          {name.length > 150 && <p className="text-white/40 text-[10px] mt-1 text-right">{name.length}/200</p>}
         </div>
 
         {/* Date */}
@@ -349,7 +352,8 @@ function EditModal({ event, onSave, onClose }: EditModalProps) {
         <div className="mb-4">
           <label className="text-white/40 text-[11px] uppercase tracking-wide mb-1.5 block">Remind me</label>
           <div className="flex gap-2 flex-wrap">
-            {[1, 3, 5, 7, 14].map(d => (
+            {/* Low round 8 (CAL-B06): "On the day" too, and a saved value that isn't a preset still shows. */}
+            {Array.from(new Set([0, 1, 3, 5, 7, 14, reminderDays])).sort((a, b) => a - b).map(d => (
               <button
                 key={d}
                 onClick={() => setReminderDays(d)}
@@ -357,7 +361,7 @@ function EditModal({ event, onSave, onClose }: EditModalProps) {
                   reminderDays === d ? 'bg-purple-500/30 border-purple-500/60 text-purple-200' : 'bg-white/5 border-white/10 text-white/50'
                 }`}
               >
-                {d === 1 ? '1 day' : `${d} days`} before
+                {d === 0 ? 'On the day' : `${d === 1 ? '1 day' : `${d} days`} before`}
               </button>
             ))}
           </div>
@@ -370,8 +374,10 @@ function EditModal({ event, onSave, onClose }: EditModalProps) {
             className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm placeholder-white/30 outline-none focus:border-purple-500/60"
             placeholder="Gift idea, plan, anything..."
             value={note}
-            onChange={e => setNote(e.target.value)}
+            maxLength={2000}
+            onChange={e => setNote(e.target.value.slice(0, 2000))}
           />
+          {note.length > 1500 && <p className="text-white/40 text-[10px] mt-1 text-right">{note.length}/2000</p>}
         </div>
 
         {/* Push notification toggle — maps directly to pushEnabled sent to the server */}
@@ -416,6 +422,7 @@ export default function SocialCalendarScreen() {
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('upcoming');
   const [editTarget, setEditTarget] = useState<CalendarEventRow | null>(null);
+  const [expandedNoteId, setExpandedNoteId] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [wishBusyId, setWishBusyId] = useState<string | null>(null);
@@ -436,7 +443,7 @@ export default function SocialCalendarScreen() {
       const loaded = await listCalendarEvents();
       setEvents(sortEvents(loaded));
     } catch (err: any) {
-      setError(err instanceof CalendarApiError ? err.message : (err?.message || 'Failed to load events.'));
+      setError(friendlyError(err, "Couldn't load your reminders. Try again."));
     } finally {
       setLoading(false);
     }
@@ -452,7 +459,7 @@ export default function SocialCalendarScreen() {
         if (!active) return;
         setEvents(sortEvents(loaded));
       } catch (err: any) {
-        if (active) setError(err instanceof CalendarApiError ? err.message : (err?.message || 'Failed to load events.'));
+        if (active) setError(friendlyError(err, "Couldn't load your reminders. Try again."));
       } finally {
         if (active) setLoading(false);
       }
@@ -501,7 +508,7 @@ export default function SocialCalendarScreen() {
       await deleteCalendarEvent(id);
     } catch (err: any) {
       setEvents(prev);
-      showToast(err instanceof CalendarApiError ? err.message : (err?.message || 'Failed to delete reminder.'));
+      showToast(friendlyError(err, "Couldn't delete the reminder. Try again."));
     }
   };
 
@@ -513,7 +520,7 @@ export default function SocialCalendarScreen() {
       setEvents(prev => prev.map(e => (e.id === updated.id ? updated : e)));
     } catch (err: any) {
       setEvents(prev => prev.map(e => (e.id === event.id ? { ...e, reminderMuted: !nextMuted } : e)));
-      showToast(err instanceof CalendarApiError ? err.message : (err?.message || 'Failed to update reminder.'));
+      showToast(friendlyError(err, "Couldn't update the reminder. Try again."));
     }
   };
 
@@ -553,7 +560,7 @@ export default function SocialCalendarScreen() {
       // Opens the chat with the wish typed in — you press send.
       navigate(`/chat/${conversationId}`, { state: { prefillMessage: buildWishMessage(event) } });
     } catch (err: any) {
-      showToast(err instanceof ConversationsApiError ? err.message : (err?.message || 'Failed to open chat.'));
+      showToast(friendlyError(err, "Couldn't open the chat. Try again."));
     } finally {
       setWishBusyId(null);
     }
@@ -677,6 +684,18 @@ export default function SocialCalendarScreen() {
           </div>
         ) : (
           <div className="flex flex-col gap-3 pt-2">
+            {/* Low round 8 (CAL-B08): with no reminders yet, the Add button shows above the festivals. */}
+            {tab === 'all' && displayed.length === 0 && (
+              <div className="rounded-2xl border border-white/10 bg-white/5 p-4 flex items-center justify-between gap-3">
+                <p className="text-white/60 text-sm">No reminders yet</p>
+                <button
+                  onClick={() => { setEditTarget(null); setShowModal(true); }}
+                  className="min-h-11 px-4 py-2 rounded-2xl bg-gradient-to-r from-purple-600 to-pink-600 text-white text-sm font-semibold shrink-0"
+                >
+                  Add First Reminder
+                </button>
+              </div>
+            )}
             <AnimatePresence>
               {displayed.map((ev, i) => {
                 const days = ev.daysUntilNext;
@@ -704,7 +723,7 @@ export default function SocialCalendarScreen() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5 mb-0.5">
                           {typeIcon(ev.eventType)}
-                          <span className="text-white font-semibold text-sm truncate">{ev.personName}</span>
+                          <span className="text-white font-semibold text-sm truncate" title={ev.personName}>{ev.personName}</span>
                         </div>
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-white/40 text-[11px] flex items-center gap-1">
@@ -715,7 +734,11 @@ export default function SocialCalendarScreen() {
                           </span>
                         </div>
                         {ev.note && (
-                          <p className="text-white/40 text-[11px] mt-1 leading-snug">{ev.note}</p>
+                          // Low round 8 (CAL-B04): long notes stay three lines; tap to read all.
+                          <p
+                            className={`text-white/40 text-[11px] mt-1 leading-snug break-words ${expandedNoteId === ev.id ? '' : 'line-clamp-3'}`}
+                            onClick={() => setExpandedNoteId(id => (id === ev.id ? null : ev.id))}
+                          >{ev.note}</p>
                         )}
                         {(ev.eventType !== 'custom' || days === 0) && (
                           <button

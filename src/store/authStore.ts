@@ -76,6 +76,24 @@ let signOutInFlight: Promise<void> | null = null;
 async function performSignOut(set: AuthSet, get: AuthGet, opts?: { stay?: boolean }): Promise<void> {
   const { accessToken, user } = get();
     set({ isLoading: true });
+    // Low round 8 (SIG-B15): this phone stops getting this account's
+    // notifications once they sign out. Best effort, never blocks sign-out.
+    if (accessToken) {
+      try {
+        if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+          const reg = await Promise.race([
+            navigator.serviceWorker.ready,
+            new Promise<null>((r) => setTimeout(() => r(null), 1500)),
+          ]);
+          const sub = reg ? await reg.pushManager.getSubscription() : null;
+          if (sub) {
+            const { unsubscribeFromPush } = await import('../lib/pushNotificationsApi');
+            await unsubscribeFromPush(sub.endpoint).catch(() => {});
+            await sub.unsubscribe().catch(() => false);
+          }
+        }
+      } catch {}
+    }
     try {
       let deviceId: string | null = null;
       try {
