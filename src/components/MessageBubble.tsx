@@ -262,7 +262,7 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
       case 'text':
         if (message.announcement) {
           return (
-            <div className="px-4 py-3 break-words max-w-[300px]" role="note" aria-label="Announcement">
+            <div className="px-4 py-3 break-words max-w-[340px]" role="note" aria-label="Announcement">
               <div className="flex items-center gap-2 mb-2 pb-2 border-b border-white/10">
                 <span className="w-7 h-7 rounded-full bg-neon-blue/15 border border-neon-blue/40 flex items-center justify-center shrink-0">
                   <Megaphone size={14} className="text-neon-blue" />
@@ -270,17 +270,20 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
                 <span className="text-xs font-bold tracking-wide uppercase text-neon-blue">Announcement</span>
               </div>
               <div className="text-[15px] font-semibold leading-relaxed text-white whitespace-pre-wrap">
-                <TranslatableText text={message.text || ''} />
+                <TranslatableText text={message.text || ''} allowTranslate={!isMe} mentionNames={(message as any).mentionNames} />
               </div>
             </div>
           );
         }
         return (
           <div className="px-4 py-2.5 text-[15px] leading-relaxed text-white break-words">
+            {(message as any).mentionsMe && (
+              <div className="text-[11px] font-bold text-amber-300 mb-0.5" data-testid="mentioned-you">@ Mentioned you</div>
+            )}
             {isPulsed ? (
-              <div className="text-gold text-sm font-bold flex items-center gap-1 mb-1">⚡ <TranslatableText text={message.text || ''} /> ⚡</div>
+              <div className="text-gold text-sm font-bold flex items-center gap-1 mb-1">⚡ <TranslatableText text={message.text || ''} allowTranslate={!isMe} mentionNames={(message as any).mentionNames} /> ⚡</div>
             ) : (
-              <TranslatableText text={message.text || ''} />
+              <TranslatableText text={message.text || ''} allowTranslate={!isMe} mentionNames={(message as any).mentionNames} />
             )}
             {isPulsed && <div className="text-gold/80 text-[10px] mt-1">[Pulsed with energy! 🔥]</div>}
             {message.linkPreview && (
@@ -663,7 +666,7 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
              )}
              
              {message.photo.caption && !isPhotoUploading && (
-               <div className="px-2 pt-2 pb-1 text-sm text-white max-w-[220px] break-words">
+               <div className="px-2 pt-2 pb-1 text-sm text-white max-w-full break-words">
                  {message.photo.caption}
                </div>
              )}
@@ -962,7 +965,7 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
               {message.senderName}
            </span>
         )}
-        <div className="relative max-w-[75%]">
+        <div className="relative max-w-[82%] md:max-w-[70%]">
           <motion.div 
             onPointerDown={handlePointerDown}
             onPointerUp={clearTimer}

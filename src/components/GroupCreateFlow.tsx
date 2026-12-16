@@ -125,10 +125,12 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
     }
   };
 
+  const canCreate = !!groupName.trim() && selectedIds.length > 0 && !isCreating;
+
   const filteredContacts = contacts.filter(c => c.name.toLowerCase().includes(searchQuery.toLowerCase()));
 
   const handleCreate = async () => {
-    if (!groupName.trim() || isCreating) return;
+    if (!groupName.trim() || selectedIds.length === 0 || isCreating) return;
     setCreateError(null);
     setIsCreating(true);
 
@@ -208,7 +210,7 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
           description: groupDescription,
           adminRules: adminRules
        });
-    }, 1500);
+    }, 700);
   };
 
   return (
@@ -235,26 +237,69 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
               </button>
               <div className="text-center">
                  <h2 className="text-lg font-bold text-white">New Group</h2>
-                 <p className="text-xs text-white/50">Step 1 of 2</p>
+                 <p className="text-xs text-white/50">{canCreate ? 'Ready to create' : !groupName.trim() ? 'Name it and add people' : 'Add at least one person'}</p>
               </div>
               <button 
-                 onClick={() => setStep(2)}
-                 disabled={selectedIds.length === 0}
-                 className={`min-h-[44px] px-4 py-2 rounded-full font-bold text-sm transition-all flex items-center gap-1 ${selectedIds.length > 0 ? 'bg-gradient-to-r from-[#B026FF] to-[#00F0FF] text-white opacity-100' : 'bg-white/10 text-white/55 border border-white/15'}`}
+                 onClick={handleCreate}
+                 disabled={!canCreate}
+                 data-testid="group-create-submit"
+                 className={`min-h-[44px] px-4 py-2 rounded-full font-bold text-sm transition-all flex items-center gap-1 ${canCreate ? 'bg-gradient-to-r from-[#B026FF] to-[#00F0FF] text-white opacity-100' : 'bg-white/10 text-white/55 border border-white/15'}`}
               >
-                 Next {selectedIds.length > 0 && `(${selectedIds.length})`}
-                 <ArrowRight size={16} />
+                 {isCreating ? (
+                    <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                 ) : (
+                    <>Create {selectedIds.length > 0 && `(${selectedIds.length + 1})`} <Check size={16} /></>
+                 )}
               </button>
             </div>
 
-            <div className="p-4">
+            {createError && (
+               <div className="mx-4 mt-3 p-3 rounded-xl bg-red-500/10 border border-red-500/30 flex items-start gap-2" role="alert">
+                  <AlertTriangle size={16} className="text-red-400 shrink-0 mt-0.5" />
+                  <p className="text-xs text-red-300">{createError}</p>
+               </div>
+            )}
+
+            {/* Round 1 (CON-I04): name, photo and people on one screen; the rest is optional under More options. */}
+            <div className="px-4 pt-4 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setShowAvatarPicker(true)}
+                aria-label="Set group photo"
+                className="w-14 h-14 shrink-0 rounded-full bg-white/5 border-2 border-dashed border-white/20 flex items-center justify-center text-white/50 overflow-hidden relative"
+              >
+                {avatar ? (
+                  <span className={`absolute inset-0 bg-gradient-to-br ${avatar.bg} flex items-center justify-center text-2xl`}>{avatar.emoji}</span>
+                ) : <Camera size={20} />}
+              </button>
+              <div className="flex-1 min-w-0">
+                <input
+                  type="text"
+                  value={groupName}
+                  onChange={e => setGroupName(e.target.value)}
+                  maxLength={50}
+                  placeholder="Group name (e.g. Telugu Squad 🔥)"
+                  aria-label="Group name"
+                  data-testid="group-name-input"
+                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:border-neon-purple outline-none transition-colors"
+                />
+              </div>
+            </div>
+            <div className="px-4 pt-2 flex justify-end">
+              <button type="button" onClick={() => setStep(2)} className="min-h-[36px] text-xs font-semibold text-neon-purple flex items-center gap-1" data-testid="group-more-options">
+                More options (description, admins, type, rules) <ArrowRight size={14} />
+              </button>
+            </div>
+
+            <div className="px-4 pb-3 pt-1">
               <div className="bg-white/5 border border-white/10 rounded-2xl flex items-center px-4 py-3">
                  <Search className="w-5 h-5 text-white/40 mr-2" />
                  <input 
                    type="text" 
                    value={searchQuery}
                    onChange={e => setSearchQuery(e.target.value)}
-                   placeholder="Search contacts..." 
+                   placeholder="Add people: search your contacts" 
+                   aria-label="Search contacts"
                    className="bg-transparent border-none outline-none text-white text-[15px] flex-1"
                  />
               </div>
@@ -340,69 +385,22 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
         {step === 2 && (
           <div className="flex flex-col h-full">
             <div className="p-4 border-b border-white/5 flex items-center justify-between">
-              <button onClick={() => setStep(1)} className="p-2 -ml-2 text-white/70 hover:text-white">
+              <button onClick={() => setStep(1)} aria-label="Back" className="p-2 -ml-2 text-white/70 hover:text-white">
                 <ArrowRight className="rotate-180" size={24} />
               </button>
               <div className="text-center">
-                 <h2 className="text-lg font-bold text-white">Group Setup</h2>
-                 <p className="text-xs text-white/50">Step 2 of 2</p>
+                 <h2 className="text-lg font-bold text-white">More options</h2>
+                 <p className="text-xs text-white/50">All optional</p>
               </div>
               <button 
-                 onClick={handleCreate}
-                 disabled={!groupName.trim() || isCreating}
-                 className={`min-h-[44px] px-4 py-2 rounded-full font-bold text-sm transition-all flex items-center gap-1 ${groupName.trim() && !isCreating ? 'bg-gradient-to-r from-[#B026FF] to-[#00F0FF] text-white opacity-100' : 'bg-white/10 text-white/55 border border-white/15'}`}
+                 onClick={() => setStep(1)}
+                 className="min-h-[44px] px-4 py-2 rounded-full font-bold text-sm bg-white/10 text-white border border-white/15 flex items-center gap-1"
               >
-                 {isCreating ? (
-                    <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                 ) : (
-                    <>Create <Check size={16} /></>
-                 )}
+                 Done <Check size={16} />
               </button>
             </div>
 
-            {createError && (
-               <div className="mx-4 mt-3 p-3 rounded-xl bg-red-500/10 border border-red-500/30 flex items-start gap-2">
-                  <AlertTriangle size={16} className="text-red-400 shrink-0 mt-0.5" />
-                  <p className="text-xs text-red-300">{createError}</p>
-               </div>
-            )}
-
             <div className="flex-1 overflow-y-auto p-4 space-y-6">
-               <div className="flex flex-col items-center justify-center py-4">
-                  <button
-                    onClick={() => setShowAvatarPicker(true)}
-                    className="w-24 h-24 rounded-full bg-white/5 border-2 border-dashed border-white/20 flex flex-col items-center justify-center gap-1 text-white/50 hover:bg-white/10 transition-colors hover:border-white/40 overflow-hidden relative"
-                  >
-                     {avatar ? (
-                        <div className={`absolute inset-0 bg-gradient-to-br ${avatar.bg} flex items-center justify-center text-4xl`}>
-                           {avatar.emoji}
-                        </div>
-                     ) : (
-                        <>
-                           <div className="flex items-center gap-1">
-                              <Users size={18} />
-                              <Camera size={18} />
-                           </div>
-                           <span className="text-xs font-bold">GROUP</span>
-                        </>
-                     )}
-                  </button>
-                  <span className="text-xs text-white/50 mt-2">Tap to set photo</span>
-               </div>
-
-               <div>
-                 <label className="text-xs text-white/50 font-bold tracking-wider mb-2 block">GROUP NAME</label>
-                 <input 
-                   type="text" 
-                   value={groupName}
-                   onChange={e => setGroupName(e.target.value)}
-                   maxLength={50}
-                   placeholder="E.g. Telugu Squad 🔥" 
-                   className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:border-neon-purple outline-none transition-colors"
-                 />
-                 <div className="text-xs text-white/30 mt-1 text-right">{groupName.length}/50 characters</div>
-               </div>
-
                <div>
                  <label className="text-xs text-white/50 font-bold tracking-wider mb-2 block">GROUP DESCRIPTION (OPTIONAL)</label>
                  <textarea 
@@ -606,17 +604,20 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
                <div className="h-10" />
             </div>
             
+          </div>
+        )}
+
             <AnimatePresence>
                {showAvatarPicker && (
                   <>
                      <motion.div 
                         initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                        className="absolute inset-0 bg-black/60 z-10 backdrop-blur-sm"
+                        className="absolute inset-0 bg-black/60 z-30 backdrop-blur-sm"
                         onClick={() => setShowAvatarPicker(false)}
                      />
                      <motion.div 
                         initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
-                        className="sheet-panel w-full absolute bottom-0 inset-x-0 bg-[#0A0A0A]/95 backdrop-blur-xl z-20 rounded-t-3xl border-t border-white/10 flex flex-col p-4 max-h-[80vh]"
+                        className="sheet-panel w-full absolute bottom-0 inset-x-0 bg-[#0A0A0A]/95 backdrop-blur-xl z-40 rounded-t-3xl border-t border-white/10 flex flex-col p-4 max-h-[80vh]"
                      >
                         <div className="flex justify-between items-center mb-4">
                            <h3 className="font-bold text-white text-lg">Set Group Photo</h3>
@@ -650,8 +651,6 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
                   </>
                )}
             </AnimatePresence>
-          </div>
-        )}
 
         {step === 3 && (
            <motion.div 

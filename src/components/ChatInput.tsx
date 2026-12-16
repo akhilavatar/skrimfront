@@ -13,6 +13,8 @@ import { getAudioWaveformPeaks } from '../lib/services/mediaStorage';
 import { uploadToS3 } from '../lib/services/s3Upload';
 import { encryptFileBlob, MAX_ENCRYPTABLE_FILE_BYTES } from '../lib/e2e/fileEncryption';
 import { CLOSE_CHAT_MENUS_EVENT } from './ChatHeader';
+import { getChatDraft, setChatDraft, clearChatDraft } from '../lib/chat/chatDrafts';
+import { findMentionQuery, filterMentionCandidates, applyMention, type MentionCandidate } from '../lib/chat/mentions';
 
 interface Props {
   currentMood: Mood;
@@ -35,6 +37,10 @@ interface Props {
   onCancelEdit?: () => void;
   /** One-time composer pre-fill (e.g. SocialCalendarScreen's "Spark Wish" — see ChatThreadScreen.tsx's prefillMessage). Applied once on mount/first non-empty value, never re-applied after the user edits or clears it. */
   initialDraftText?: string;
+  /** CON-I09: local chat id; half-typed text is kept per chat on this device. */
+  draftKey?: string;
+  /** CON-I27: group members you can @mention (empty in 1:1 chats). */
+  mentionCandidates?: MentionCandidate[];
 }
 
 const generateWaveform = (barCount = 40) => {
@@ -47,9 +53,11 @@ const generateWaveform = (barCount = 40) => {
 
 const emojis = ['😀','😂','🔥','❤️','👍','🎉','🥰','😭','😤','🤔','🤝','🎭','🌍','🍕','☺️','😊','😇','🙂','🙃','😉','😌','😍','😘','😗','😙','😚','😋','😛','😝'];
 
-export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSend, onSendVoice, onSendGif, onSendSticker, onSendAttachment, onOpenGamePicker, onTyping, replyingTo, onCancelReply, slowModeCooldown = 0, onOpenContactPicker, onOpenPollCreator, editingMessage, onEditMessage, onCancelEdit, initialDraftText }: Props) {
-  const [text, setText] = useState('');
+export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSend, onSendVoice, onSendGif, onSendSticker, onSendAttachment, onOpenGamePicker, onTyping, replyingTo, onCancelReply, slowModeCooldown = 0, onOpenContactPicker, onOpenPollCreator, editingMessage, onEditMessage, onCancelEdit, initialDraftText, draftKey, mentionCandidates = [] }: Props) {
+  const [text, setText] = useState(() => (initialDraftText ? '' : getChatDraft(draftKey)));
   const appliedInitialDraftRef = useRef(false);
+  // CON-I27: the "@name" being typed, so we can offer group members.
+  const [mentionQuery, setMentionQuery] = useState<{ start: number; query: string } | null>(null);
   const [isViewOnceMode, setIsViewOnceMode] = useState(false);
   const [showMoodMenu, setShowMoodMenu] = useState(false);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
@@ -78,15 +86,21 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
   useEffect(() => {
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = Math.min(textareaRef.current.scrollHeight, 96) + 'px';
+      textareaRef.current.style.height = Math.min(textareaRef.current.scrollHeight, 132) + 'px';
     }
   }, [text]);
 
   // Pre-fill the composer with the message being edited, and focus it.
+  const wasEditingRef = useRef(false);
   useEffect(() => {
     if (editingMessage) {
+      wasEditingRef.current = true;
       setText(editingMessage.text);
       textareaRef.current?.focus();
+    } else if (wasEditingRef.current) {
+      // CON-I09: after an edit, bring back the draft that was waiting.
+      wasEditingRef.current = false;
+      setText(getChatDraft(draftKey));
     }
   }, [editingMessage?.id]);
 
@@ -102,6 +116,13 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
     }
   }, [initialDraftText]);
 
+  // CON-I09: keep the half-typed text for this chat. Edits of a sent
+  // message are not drafts.
+  useEffect(() => {
+    if (!draftKey || editingMessage) return;
+    setChatDraft(draftKey, text);
+  }, [text, draftKey, editingMessage]);
+
   const handleSend = (isPulsed = false) => {
     if (text.trim() && slowModeRemaining === 0) {
       // (Keyword Filters are for hiding OTHER people's comments — they used
@@ -114,6 +135,8 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
       }
       onSendMessage(text, isPulsed, isViewOnceMode);
       setText('');
+      setMentionQuery(null);
+      clearChatDraft(draftKey);
       setIsViewOnceMode(false);
       onTyping(false);
       if (slowModeCooldown > 0) {
@@ -295,8 +318,39 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
   const sendBtnGlow = currentMoodObj && text.trim() ? `0 0 15px ${currentMoodObj.glow}` : '';
 
   return (
-    <div className="relative px-4 pb-6 pt-2 bg-[rgba(10,10,18,0.98)] border-t border-white/5 z-40">
+    <div className="relative px-3 pb-5 pt-1.5 bg-[rgba(10,10,18,0.98)] border-t border-white/5 z-40">
+      {/* Round 1 (CON-I12): a roomier typing box. View once and Mood stay exactly where they were; only the spacing and icon sizes got tighter. */}
       
+      {/* CON-I27: pick who to @mention */}
+      {mentionQuery && (() => {
+        const list = filterMentionCandidates(mentionCandidates, mentionQuery.query);
+        if (!list.length) return null;
+        return (
+          <div className="absolute left-3 right-3 bottom-full mb-1 rounded-2xl bg-[#15151f] border border-white/10 shadow-xl overflow-hidden z-50" role="listbox" aria-label="Mention someone" data-testid="mention-picker">
+            {list.map(c => (
+              <button
+                key={c.id}
+                type="button"
+                role="option"
+                aria-selected={false}
+                className="w-full text-left px-4 py-2.5 text-[14px] text-white hover:bg-white/10 flex items-center gap-2"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  const el = textareaRef.current;
+                  const caret = el?.selectionStart ?? text.length;
+                  const next = applyMention(text, caret, mentionQuery.start, c.name);
+                  setText(next.text);
+                  setMentionQuery(null);
+                  requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(next.caret, next.caret); });
+                }}
+              >
+                <span className="text-amber-300 font-bold">@</span>{c.name}
+              </button>
+            ))}
+          </div>
+        );
+      })()}
+
       {/* Attachments Menu */}
       <AnimatePresence>
         {showAttachMenu && (
@@ -488,7 +542,7 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
           <div className="flex">
             <button 
               onClick={() => { setShowAttachMenu(false); setShowEmojiPicker(false); setShowMoodMenu(true); }}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-full transition-all duration-300 backdrop-blur-md"
+              className="flex items-center gap-1.5 px-3 py-1 min-h-[30px] rounded-full transition-all duration-300 backdrop-blur-md"
               style={{
                 background: currentMoodObj 
                   ? `linear-gradient(135deg, ${currentMoodObj.bubbleGradient[0]}, ${currentMoodObj.bubbleGradient[1]})` 
@@ -514,7 +568,7 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
           </div>
         )}
 
-        <div className="flex items-end gap-2 mt-1">
+        <div className="flex items-end gap-1.5 mt-1">
           {!isRecording && !showAttachMenu && (
             <button
               onClick={() => {
@@ -523,9 +577,9 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
                 setShowAttachMenu(!showAttachMenu);
               }}
               aria-label="Attach"
-              className="w-11 h-11 mb-0.5 rounded-full bg-white/10 flex items-center justify-center text-white/80 hover:text-white hover:bg-white/20 transition-colors shrink-0"
+              className="hit-44 w-10 h-10 mb-1 rounded-full bg-white/10 flex items-center justify-center text-white/80 hover:text-white hover:bg-white/20 transition-colors shrink-0"
             >
-              <Plus size={20} />
+              <Plus size={19} />
             </button>
           )}
           {!isRecording && !showAttachMenu && !editingMessage && (
@@ -534,10 +588,10 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
               aria-pressed={isViewOnceMode}
               aria-label="View once"
               title="View once — recipient can open this message only once"
-              className={`w-11 h-11 mb-0.5 rounded-full flex items-center justify-center transition-colors shrink-0 border ${isViewOnceMode ? 'bg-neon-purple/20 border-neon-purple/50 text-neon-purple' : 'bg-white/10 border-transparent text-white/80 hover:text-white hover:bg-white/20'}`}
+              className={`hit-44 w-10 h-10 mb-1 rounded-full flex items-center justify-center transition-colors shrink-0 border ${isViewOnceMode ? 'bg-neon-purple/20 border-neon-purple/50 text-neon-purple' : 'bg-white/10 border-transparent text-white/80 hover:text-white hover:bg-white/20'}`}
             >
               {/* CON-B79: a small "1" so it reads as "view once", not a password eye. */}
-              <span className="relative inline-flex"><Eye size={18} /><span className="absolute -top-1.5 -right-2 text-[9px] font-black leading-none">1</span></span>
+              <span className="relative inline-flex"><Eye size={17} /><span className="absolute -top-1.5 -right-2 text-[9px] font-black leading-none">1</span></span>
             </button>
           )}
           {showAttachMenu && (
@@ -629,6 +683,7 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
                   const cursorPos = e.target.selectionStart ?? newText.length;
                   const corrected = autocorrectAtCursor(newText, cursorPos);
                   setText(corrected.text);
+                  setMentionQuery(mentionCandidates.length ? findMentionQuery(corrected.text.slice(0, corrected.cursorPos)) : null);
                   onTyping(corrected.text.length > 0);
                   if (corrected.text !== newText) {
                     // Restore caret position after the correction reflows text
@@ -638,10 +693,11 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
                   }
                 }}
                 placeholder="Message..."
-                className="flex-1 min-w-0 w-full bg-transparent text-white placeholder-white/35 outline-none text-[15px] resize-none py-2 pl-3 pr-1 mr-1 self-center"
+                className="flex-1 min-w-0 w-full bg-transparent text-white placeholder-white/35 outline-none text-[15px] leading-[1.35] resize-none py-2 pl-3 pr-0.5 self-center"
                 aria-label="Message"
                 rows={1}
                 onKeyDown={(e) => {
+                  if (e.key === 'Escape' && mentionQuery) { setMentionQuery(null); return; }
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
                     handleSend();

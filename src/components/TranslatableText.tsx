@@ -1,25 +1,41 @@
 import React, { useState } from 'react';
 import { Languages } from 'lucide-react';
 import { detectLanguage, translateText } from '../lib/translationEngine';
+import { splitMentionParts } from '../lib/chat/mentions';
 
 interface Props {
   text: string;
+  /** CON-I11: false for your own messages — you wrote them, so no "Translate". */
+  allowTranslate?: boolean;
+  /** CON-I27: "@Name" parts for these names are shown in colour. */
+  mentionNames?: string[];
 }
 
-export function TranslatableText({ text }: Props) {
+function WithMentions({ text, names }: { text: string; names?: string[] }) {
+  if (!names || names.length === 0) return <>{text}</>;
+  return (
+    <>
+      {splitMentionParts(text, names).map((p, i) =>
+        p.mention ? <span key={i} className="font-semibold text-amber-300" data-testid="mention-text">{p.text}</span> : <React.Fragment key={i}>{p.text}</React.Fragment>
+      )}
+    </>
+  );
+}
+
+export function TranslatableText({ text, allowTranslate = true, mentionNames }: Props) {
   const [showTranslation, setShowTranslation] = useState(false);
-  const language = detectLanguage(text);
-  const isTranslatable = language !== 'English';
+  const language = allowTranslate ? detectLanguage(text) : 'English';
+  const isTranslatable = allowTranslate && language !== 'English';
 
   if (!isTranslatable) {
-    return <>{text}</>;
+    return <WithMentions text={text} names={mentionNames} />;
   }
 
   const result = translateText(text);
 
   return (
     <>
-      {text}
+      <WithMentions text={text} names={mentionNames} />
       <div className="mt-1.5">
         {!showTranslation ? (
           <button

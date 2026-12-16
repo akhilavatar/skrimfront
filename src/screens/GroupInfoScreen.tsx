@@ -98,10 +98,13 @@ export default function GroupInfoScreen() {
   });
 
   const [members, setMembers] = useState(group.members);
+  // Round 1 (CON-I28): which announcement admins pinned at the top of the chat.
+  const [pinnedAnnouncementId, setPinnedAnnouncementId] = useState<string | null>(null);
 
   // Real group from the server: members, roles and what you're allowed to do.
   const meId = (useAuthStore.getState().user as any)?.id || '';
   const applyRealGroup = (g: RealGroup) => {
+    setPinnedAnnouncementId(g.pinnedAnnouncement?.messageId ?? null);
     const mapped = (g.members || []).map(m => ({
       id: m.userId,
       name: m.userId === meId ? `${m.displayName || m.username || 'You'} (You)` : (m.displayName || (m.username ? `@${m.username}` : 'Member')),
@@ -767,11 +770,17 @@ export default function GroupInfoScreen() {
                   You
                 </span>
               )}
-              {(m.role === "Admin" || m.role === "Owner") && (
-                <span className="bg-yellow-500/10 text-yellow-500 border border-yellow-500/20 text-[9px] px-1.5 py-0.5 rounded uppercase font-bold tracking-wider shrink-0">
-                  {m.role}
-                </span>
-              )}
+              {/* Round 1 (CON-I33): everyone gets a clear role pill. */}
+              <span
+                data-testid="member-role-pill"
+                className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold shrink-0 border ${
+                  m.role === "Owner" ? "bg-amber-400/15 text-amber-300 border-amber-400/30"
+                  : m.role === "Admin" ? "bg-yellow-500/10 text-yellow-500 border-yellow-500/20"
+                  : "bg-white/5 text-white/55 border-white/10"
+                }`}
+              >
+                {m.role === "Owner" ? "Owner" : m.role === "Admin" ? "Admin" : "Member"}
+              </span>
               {m.isMuted && (
                 <span className="bg-orange-500/10 text-orange-500 border border-orange-500/20 text-[9px] px-1.5 py-0.5 rounded uppercase font-bold tracking-wider shrink-0">
                   Muted
@@ -787,25 +796,7 @@ export default function GroupInfoScreen() {
         {/* Actions Row (never on the owner, whose role can't change) */}
         {!m.isMe && !m.isOwner && group.isAdmin && (
           <div className="flex items-center gap-3 shrink-0">
-            {/* Promote/Demote */}
-            <button
-              onClick={() => {
-                setShowConfirmAction({
-                  type: m.role === "Admin" ? "demote" : "promote",
-                  member: m,
-                });
-              }}
-              title={m.role === "Admin" ? "Dismiss as Admin" : "Make Admin"}
-              aria-label={m.role === "Admin" ? `Dismiss ${m.name} as admin` : `Make ${m.name} an admin`}
-              className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border transition-all ${
-                m.role === "Admin"
-                  ? "bg-yellow-500/10 border-yellow-500/25 text-yellow-500 hover:bg-yellow-500/20"
-                  : "bg-white/5 border-white/10 text-white/50 hover:text-white hover:bg-white/10 hover:border-white/25"
-              }`}
-            >
-              <Shield size={18} className={m.role === "Admin" ? "fill-yellow-500/20" : ""} />
-            </button>
-
+            {/* Round 1 (CON-I33): Make admin / Dismiss / Remove all live in the one ⋮ sheet. */}
             {/* Mute/Unmute: hidden, see SHOW_MEMBER_MUTE */}
             {SHOW_MEMBER_MUTE && (
             <button aria-label="Notifications"
@@ -1090,7 +1081,7 @@ export default function GroupInfoScreen() {
         ) : (
           announcements.map((m: any, i: number) => (
             <div key={m.id} className={`bg-[#1A1A2A] border-t-[3px] rounded-xl shadow-lg p-4 ${i === 0 ? 'border-neon-purple' : 'border-white/20 opacity-90'}`}>
-              <div className={`text-[11px] font-black tracking-widest uppercase mb-3 ${i === 0 ? 'text-neon-purple' : 'text-white/50'}`}>📢 Announcement{i === 0 ? ' · Latest' : ''}</div>
+              <div className={`text-[11px] font-black tracking-widest uppercase mb-3 ${i === 0 ? 'text-neon-purple' : 'text-white/50'}`}>📢 Announcement{i === 0 ? ' · Latest' : ''}{pinnedAnnouncementId === String(m.id) ? <span className="ml-2 text-neon-blue" data-testid="news-pinned">· Pinned</span> : null}</div>
               <div className="text-white font-bold text-[15px] whitespace-pre-wrap leading-relaxed mb-4">{m.text}</div>
               <div className="w-full h-px bg-white/10 mb-3" />
               <div className="flex justify-between text-[11px] text-white/50">
@@ -1216,7 +1207,7 @@ export default function GroupInfoScreen() {
         </div>
 
         {/* Quick Actions */}
-        <div className="flex justify-center gap-8 py-5 bg-[#0A0A0C] border-t border-white/5">
+        <div className="flex justify-center gap-5 sm:gap-8 py-5 bg-[#0A0A0C] border-t border-white/5">
           <button
             onClick={() => groupId && navigate(`/chat/${groupId}`)}
             className="flex flex-col items-center gap-2 group"
@@ -1226,6 +1217,45 @@ export default function GroupInfoScreen() {
             </div>
             <span className="text-xs text-neon-blue font-medium">Message</span>
           </button>
+          {/* Round 1 (CON-I35): the common group jobs, one tap each. */}
+          <button
+            onClick={() => groupId && navigate(`/chat/${groupId}?search=1`)}
+            className="flex flex-col items-center gap-2 group"
+            data-testid="group-quick-search"
+          >
+            <div className="w-12 h-12 rounded-full bg-white/5 border border-white/10 flex items-center justify-center group-hover:bg-white/10 transition-colors">
+              <Search size={20} className="text-white" />
+            </div>
+            <span className="text-xs text-white/70 font-medium">Search</span>
+          </button>
+          {group.isAdmin && (
+          <button
+            onClick={() => { setSelectedContactIds([]); setAddMemberSearch(""); setShowAddMember(true); }}
+            className="flex flex-col items-center gap-2 group"
+            data-testid="group-quick-add"
+          >
+            <div className="w-12 h-12 rounded-full bg-white/5 border border-white/10 flex items-center justify-center group-hover:bg-white/10 transition-colors">
+              <UserPlus size={20} className="text-white" />
+            </div>
+            <span className="text-xs text-white/70 font-medium">Add</span>
+          </button>
+          )}
+          {group.isAdmin && isReal && (
+          <button
+            onClick={() => {
+              if (inviteLinkCode) { void shareInvite(); return; }
+              setActiveTab("info");
+              requestAnimationFrame(() => document.querySelector('[data-testid="group-invite-link"]')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }));
+            }}
+            className="flex flex-col items-center gap-2 group"
+            data-testid="group-quick-link"
+          >
+            <div className="w-12 h-12 rounded-full bg-white/5 border border-white/10 flex items-center justify-center group-hover:bg-white/10 transition-colors">
+              <Share2 size={20} className="text-white" />
+            </div>
+            <span className="text-xs text-white/70 font-medium">Link</span>
+          </button>
+          )}
           <button
             onClick={() => setShowMuteSheet(true)}
             className="flex flex-col items-center gap-2 group"
@@ -1245,11 +1275,12 @@ export default function GroupInfoScreen() {
           {[
             // Medium round 13 (CON-B110): line icons like the rest of the app,
             // full names, and inactive tabs you can read.
-            { id: "info", icon: Info, label: "Info" },
-            { id: "members", icon: Users, label: "Members" },
-            { id: "announcements", icon: Megaphone, label: "News" },
-            { id: "polls", icon: BarChart3, label: "Polls" },
-            { id: "vibes", icon: Flame, label: "Vibes" },
+            // Round 1 (CON-I29): each tab shows how many things are inside.
+            { id: "info", icon: Info, label: "Info", count: null as number | null },
+            { id: "members", icon: Users, label: "Members", count: members.length },
+            { id: "announcements", icon: Megaphone, label: "News", count: isRealGroupChat ? announcements.length : null },
+            { id: "polls", icon: BarChart3, label: "Polls", count: isRealGroupChat ? polls.length : null },
+            { id: "vibes", icon: Flame, label: "Vibes", count: sharedContent.length },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -1259,7 +1290,12 @@ export default function GroupInfoScreen() {
               className={`flex-1 shrink-0 min-w-[68px] min-h-[48px] py-2 text-[11px] font-semibold relative flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 transition-colors ${activeTab === tab.id ? "text-white" : "text-white/60 hover:text-white/80"}`}
             >
               <tab.icon size={16} aria-hidden className={activeTab === tab.id ? "text-neon-blue" : ""} />
-              <span className="whitespace-nowrap">{tab.label}</span>
+              <span className="whitespace-nowrap">
+                {tab.label}
+                {tab.count != null && tab.count > 0 && (
+                  <span className="ml-1 text-white/50 tabular-nums" data-testid={`tab-count-${tab.id}`}>{tab.count > 99 ? '99+' : tab.count}</span>
+                )}
+              </span>
               {activeTab === tab.id && (
                 <div className="absolute bottom-0 inset-x-0 mx-auto w-1/2 h-0.5 bg-neon-blue rounded-t-full shadow-[0_-2px_10px_rgba(0,240,255,0.5)]" />
               )}

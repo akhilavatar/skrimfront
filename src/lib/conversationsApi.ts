@@ -89,6 +89,8 @@ export interface ConversationSummary {
   pinned?: boolean;
   /** The note the other person wrote with their chat request (shown at the top of a 1:1 chat). */
   requestIntro?: { fromUserId: string; text: string } | null;
+  /** Someone @mentioned you in this group since you last opened it. */
+  hasUnreadMention?: boolean;
 }
 
 /** GET /conversations — the caller's own conversation list, ordered by last_message_at desc (see this file's module doc comment for that field's current limitation). */

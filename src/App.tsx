@@ -149,6 +149,8 @@ const CreatorEarningsScreen = React.lazy(() => import("./screens/CreatorEarnings
 const OtherUserProfileScreen = React.lazy(() => import("./screens/OtherUserProfileScreen"));
 const HashtagScreen = React.lazy(() => import("./screens/HashtagScreen"));
 const ChatThreadScreen = React.lazy(() => import("./screens/ChatThreadScreen"));
+// Round 1 (CON-I01): chat list + open chat side by side on wide screens.
+const ChatSplitScreen = React.lazy(() => import("./screens/ChatSplitScreen"));
 const GroupInfoScreen = React.lazy(() => import("./screens/GroupInfoScreen"));
 const JoinGroupScreen = React.lazy(() => import("./screens/JoinGroupScreen"));
 const LiveStreamScreen = React.lazy(() => import("./screens/LiveStreamScreen"));
@@ -348,9 +350,9 @@ function AppContent() {
         <Route path="/games/bluffquiz" element={<BluffQuizScreen />} />
         <Route path="/games/bubbleshooter" element={<BubbleShooterScreen />} />
         <Route path="/vibes" element={<VibesScreen />} />
-        <Route path="/connect" element={<ConnectScreen />} />
+        <Route path="/connect" element={<ChatSplitScreen mode="list" />} />
         <Route path="/veil" element={<VeilScreen />} />
-        <Route path="/chat/:id" element={<ChatThreadScreen />} />
+        <Route path="/chat/:id" element={<ChatSplitScreen mode="chat" />} />
         <Route path="/saved-calls" element={<SavedCallsScreen />} />
         <Route path="/group/info" element={<GroupInfoScreen />} />
         <Route path="/join/:token" element={<JoinGroupScreen />} />
