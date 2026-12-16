@@ -43,19 +43,44 @@ export interface VeilConversationItem {
   muted: boolean;
   signalingUserId?: string;
   connectedAt?: string;
+  /** Low round 9 (VEL-B19): when the row last changed, so its time label can keep counting. */
+  lastActivityAt?: string;
 }
 
 // Pin/mute are this device's own choices for a Veil chat (kept by the other
 // person's user id so they survive a reload).
+// Low round 9 (VEL-B20): kept under a scrambled form of the id, not the
+// plain account id, so this phone's storage doesn't list who you Veil-chat with.
 const VEIL_PREFS_KEY = 'veil_conversation_prefs';
+export function veilPrefKey(userId: string): string {
+  let h = 0x811c9dc5;
+  const s = `veil:${userId}`;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return `h${h.toString(36)}`;
+}
 function readVeilPrefs(): Record<string, { pinned?: boolean; muted?: boolean }> {
   try { return JSON.parse(localStorage.getItem(VEIL_PREFS_KEY) || '{}') || {}; } catch { return {}; }
+}
+function prefsFor(userId: string): { pinned?: boolean; muted?: boolean } {
+  const all = readVeilPrefs();
+  const hashed = all[veilPrefKey(userId)];
+  if (hashed) return hashed;
+  const legacy = all[userId];
+  if (legacy) {
+    // move an old plain-id entry over to the scrambled key
+    delete all[userId];
+    all[veilPrefKey(userId)] = legacy;
+    try { localStorage.setItem(VEIL_PREFS_KEY, JSON.stringify(all)); } catch { /* storage unavailable */ }
+  }
+  return legacy || {};
 }
 function writeVeilPref(userId: string | undefined, patch: { pinned?: boolean; muted?: boolean }) {
   if (!userId) return;
   try {
     const all = readVeilPrefs();
-    all[userId] = { ...all[userId], ...patch };
+    const k = veilPrefKey(userId);
+    all[k] = { ...all[k], ...all[userId], ...patch };
+    delete all[userId];
     localStorage.setItem(VEIL_PREFS_KEY, JSON.stringify(all));
   } catch { /* storage unavailable */ }
 }
@@ -74,7 +99,7 @@ function shortAgo(iso?: string): string {
 
 function connectionToConversation(c: VeilConnection): VeilConversationItem {
   const name = veilDisplayName(c.counterpart, c.counterpart.userId);
-  const prefs = readVeilPrefs()[c.counterpart.userId] || {};
+  const prefs = prefsFor(c.counterpart.userId);
   return {
     id: `vc_${c.counterpart.userId}`,
     contact: name,
@@ -212,6 +237,9 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
 
   // A Veil message waiting in a chat you don't have open -> unread dot;
   // a Veil chat ended by either person -> gone from the list.
+  // Re-draw once a minute so "5m" doesn't stay "5m" (VEL-B19).
+  const [, setMinuteTick] = useState(0);
+  useEffect(() => { const t = setInterval(() => setMinuteTick((n) => n + 1), 60_000); return () => clearInterval(t); }, []);
   const activeIdRef = React.useRef<string | null>(null);
   useEffect(() => { activeIdRef.current = activeConversationId; }, [activeConversationId]);
   useEffect(() => {
@@ -219,7 +247,7 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
     const roomOf = (c: VeilConversationItem) => (c.signalingUserId ? deriveVeilPairRoomId(myUserId, c.signalingUserId) : '');
     return onVeilServerEvent((event) => {
       if (event.type === 'veil-message-waiting') {
-        setConversations(prev => prev.map(c => (roomOf(c) === event.roomId && c.id !== activeIdRef.current ? { ...c, unread: true, lastMessageTime: 'NOW' } : c)));
+        setConversations(prev => prev.map(c => (roomOf(c) === event.roomId && c.id !== activeIdRef.current ? { ...c, unread: true, lastMessageTime: 'NOW', lastActivityAt: new Date().toISOString() } : c)));
       } else if (event.type === 'veil-connection-removed') {
         clearVeilMessages(event.roomId);
         setConversations(prev => {
@@ -441,7 +469,7 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
                         window.history.back();
                     }} 
                     aria-label="Lock Veil and leave"
-                    className="p-1 -ml-1 text-skrim-muted hover:text-white"
+                    className="min-h-11 min-w-11 flex items-center justify-center -ml-2 text-skrim-muted hover:text-white"
                   >
                     <X size={20} />
                   </button>
@@ -450,10 +478,10 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
                 <h2 className="text-lg font-mono font-normal uppercase tracking-[0.3em] text-white">Veil</h2>
               </div>
               <div className="flex items-center gap-2 text-skrim-muted">
-                <button onClick={() => setIsSearching(true)} aria-label="Search Veil chats" className="p-2 hover:text-white transition-colors">
+                <button onClick={() => setIsSearching(true)} aria-label="Search Veil chats" className="min-h-11 min-w-11 flex items-center justify-center hover:text-white transition-colors">
                   <Search size={18} />
                 </button>
-                <button onClick={() => setIsSettingsSheetOpen(true)} aria-label="Veil settings" className="p-2 hover:text-white transition-colors">
+                <button onClick={() => setIsSettingsSheetOpen(true)} aria-label="Veil settings" className="min-h-11 min-w-11 flex items-center justify-center hover:text-white transition-colors">
                   <Settings size={18} />
                 </button>
               </div>
@@ -592,7 +620,7 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
                 {sortedConversations.map(conv => (
                   <VeilConversationRow 
                     key={conv.id} 
-                    conversation={conv}
+                    conversation={{ ...conv, lastMessageTime: (conv.lastActivityAt || conv.connectedAt) ? shortAgo(conv.lastActivityAt || conv.connectedAt) : conv.lastMessageTime }}
                     onPin={handlePin}
                     onMute={handleMute}
                     onDestroy={handleDestroy}
@@ -646,11 +674,14 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
               className="w-full max-w-sm bg-[rgba(20,20,25,0.9)] border border-[rgba(255,255,255,0.05)] rounded-t-3xl p-4 m-2 mb-0"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Options for ${contextMenuState.conversation.contact}`}
               onClick={e => e.stopPropagation()}
             >
               <div className="flex justify-between items-center px-4 py-3 border-b border-[rgba(255,255,255,0.05)] mb-2">
                  <span className="font-mono text-sm text-white">{contextMenuState.conversation.contact}</span>
-                 <button aria-label="Close" onClick={() => setContextMenuState({ isOpen: false, conversation: null })} className="text-skrim-muted">
+                 <button aria-label="Close" onClick={() => setContextMenuState({ isOpen: false, conversation: null })} className="min-h-11 min-w-11 flex items-center justify-center text-skrim-muted">
                    <X size={18} />
                  </button>
               </div>

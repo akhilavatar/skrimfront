@@ -48,7 +48,17 @@ export function levelProgress(GAME: string, KEY: string) {
     return data.progress as Progress;
   }
 
-  async function loadProgress(): Promise<Progress> {
+  // Low round 9 (GAM-B13): the map and the level screen often ask at the
+  // same moment; they share one request, and a fresh answer is reused briefly.
+  let loading: Promise<Progress> | null = null;
+  let loadedAt = 0;
+  function loadProgress(): Promise<Progress> {
+    if (loading) return loading;
+    if (Date.now() - loadedAt < 2000) return Promise.resolve(cachedProgress());
+    loading = loadProgressOnce().finally(() => { loading = null; loadedAt = Date.now(); });
+    return loading;
+  }
+  async function loadProgressOnce(): Promise<Progress> {
     const local = cachedProgress();
     try {
       const server = await call('GET', `/games/${GAME}/levels`);
@@ -82,7 +92,7 @@ export function levelProgress(GAME: string, KEY: string) {
       if (server) { const m = merge(updated, server); cache(m); return m; }
     } catch (e: any) {
       // server is behind (e.g. levels finished offline): catch it up, then retry once
-      if (e?.status === 409) { await loadProgress(); }
+      if (e?.status === 409) { await loadProgressOnce(); }
       else notifySaveFailed('not_saved');
     }
     return updated;

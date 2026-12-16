@@ -109,11 +109,11 @@ export function GameInviteModal({ isOpen, onClose, gameId, gameLabel, gameEmoji,
               <div className="flex-1">
                 <p className="text-xs text-emerald-400 font-black uppercase tracking-wider">Game invite</p>
                 <p className="text-sm font-bold text-white">{showSignal}</p>
-                <p className="text-[10px] text-white/50">They'll find it in their chat with you.</p>
+                <p className="text-xs text-white/70">They'll find it in their chat with you.</p>
               </div>
               <button aria-label="Close" 
                 onClick={() => setShowSignal(null)}
-                className="text-white/40 hover:text-white"
+                className="w-11 h-11 shrink-0 flex items-center justify-center rounded-full text-white/70 hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -147,7 +147,7 @@ export function GameInviteModal({ isOpen, onClose, gameId, gameLabel, gameEmoji,
               </div>
               <div>
                 <h3 className="text-white font-black text-sm tracking-wide">Invite Friends</h3>
-                <p className="text-white/40 text-[10px] uppercase font-bold tracking-wider">Play {gameLabel} together</p>
+                <p className="text-white/70 text-xs uppercase font-bold tracking-wider">Play {gameLabel} together</p>
               </div>
             </div>
             <button aria-label="Close" 
@@ -173,7 +173,8 @@ export function GameInviteModal({ isOpen, onClose, gameId, gameLabel, gameEmoji,
                 />
                 <button
                   onClick={handleCopyLink}
-                  className={`px-3 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1.5 transition-all ${
+                  aria-label="Copy invite link"
+                  className={`px-3 min-h-11 rounded-lg font-bold text-xs flex items-center gap-1.5 transition-all ${
                     copied 
                       ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' 
                       : 'bg-white/5 text-white hover:bg-white/10 border border-white/10'
@@ -231,7 +232,8 @@ export function GameInviteModal({ isOpen, onClose, gameId, gameLabel, gameEmoji,
                       <button
                         onClick={() => handleInviteChat(chat)}
                         disabled={invitedChats[chat.id] || sendingChats[chat.id]}
-                        className={`px-3 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1.5 transition-all ${
+                        aria-label={`Invite ${chat.name ?? 'this chat'}`}
+                        className={`px-3 min-h-11 rounded-lg font-bold text-xs flex items-center gap-1.5 transition-all ${
                           invitedChats[chat.id]
                             ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 cursor-default'
                             : 'bg-gradient-to-r from-neon-blue/10 to-neon-purple/10 border border-white/10 text-white hover:border-white/20 active:scale-95'

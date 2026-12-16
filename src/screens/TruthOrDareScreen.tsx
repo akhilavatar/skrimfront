@@ -39,6 +39,7 @@ import { TodPanel } from '../components/truthdare/TodPanel';
 import { GameInviteModal } from '../components/GameInviteModal';
 import { useGameNav } from '../lib/gameNav';
 import { ViewWalletLink } from '../components/games/ViewWalletLink';
+import { LevelRewardNote } from '../components/games/LevelRewardNote';
 
 const PAGE = 100;
 const VIEW_KEY = 'truthdare_view';
@@ -96,10 +97,14 @@ function LevelMap({ progress, saved, pack, setPack, adult, onPlay, onFriends, on
   // Players never see a total: the map only goes as far as the page with their next level.
   const pages = Math.floor((next - 1) / PAGE) + 1;
   const first = page * PAGE + 1;
+  const [jumpMsg, setJumpMsg] = useState<string | null>(null);
   const go = () => {
     const n = Math.floor(Number(jump));
     if (!n || n < 1) return;
-    const lvl = Math.min(n, next);
+    // Low round 9 (GAM-B18): a locked level says so instead of quietly opening another one.
+    if (n > next) { setPage(Math.floor((next - 1) / PAGE)); setJumpMsg(`Level ${n.toLocaleString('en-IN')} is locked. Play level ${next.toLocaleString('en-IN')} to keep going.`); return; }
+    setJumpMsg(null);
+    const lvl = n;
     setPage(Math.floor((lvl - 1) / PAGE)); setJump(''); onPlay(lvl);
   };
   const c = levelConfig(next), gi = GOAL_INFO[c.goal];
@@ -122,7 +127,7 @@ function LevelMap({ progress, saved, pack, setPack, adult, onPlay, onFriends, on
             <p className="text-white/60 text-xs font-bold uppercase tracking-widest">{progress.highestLevel >= MAX_LEVEL ? 'All levels done!' : 'Next up'}</p>
             <p className="text-white text-2xl font-black">Level {next.toLocaleString('en-IN')}</p>
             <p className="text-white/60 text-xs font-bold truncate">{gi.icon} {gi.name} · {c.mine} turns · {c.bots} bots</p>
-            <p className="text-yellow-300 text-xs font-bold flex items-center gap-1 mt-0.5"><Star className="w-3 h-3 fill-yellow-300" /> {progress.totalStars.toLocaleString('en-IN')} stars · {progress.highestLevel.toLocaleString('en-IN')} {progress.highestLevel === 1 ? 'level' : 'levels'} cleared</p>
+            <p className="text-yellow-300 text-xs font-bold flex items-center gap-1 mt-0.5"><Star className="w-3 h-3 fill-yellow-300" /> {progress.totalStars.toLocaleString('en-IN')} {progress.totalStars === 1 ? 'star' : 'stars'} · {progress.highestLevel.toLocaleString('en-IN')} {progress.highestLevel === 1 ? 'level' : 'levels'} cleared</p>
           </div>
           <button onClick={() => onPlay(next)} className="btn-primary px-6">Play</button>
         </div>
@@ -140,9 +145,10 @@ function LevelMap({ progress, saved, pack, setPack, adult, onPlay, onFriends, on
         </div>
         <div className="flex gap-2 mb-3">
           <input value={jump} onChange={(e) => setJump(e.target.value.replace(/\D/g, '').slice(0, 5))} onKeyDown={(e) => e.key === 'Enter' && go()} inputMode="numeric" placeholder="Go to level…"
-            className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white outline-none" />
-          <button onClick={go} className="px-4 rounded-xl bg-white/10 text-white text-sm font-bold">Go</button>
+            className="flex-1 min-h-11 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white outline-none" aria-label="Level number" />
+          <button onClick={go} aria-label="Go to this level" className="px-4 min-h-11 min-w-11 rounded-xl bg-white/10 text-white text-sm font-bold">Go</button>
         </div>
+        {jumpMsg && <p role="status" className="text-amber-200 text-xs -mt-1 mb-3">{jumpMsg}</p>}
         <div className="grid grid-cols-5 gap-2">
           {Array.from({ length: Math.min(PAGE, MAX_LEVEL - first + 1) }, (_, i) => first + i).map((lvl) => {
             const locked = lvl > next, st = starsOf(progress, lvl);
@@ -295,7 +301,7 @@ function Game({ bank, level, pack, challenge, progress, saved, onProgress, onMap
     if (!challenge) {
       todSave.clear();
       nextAttempt(level); attemptRef.current = attemptOf(level);
-      if (score > 0) void scoreSaveRef.current.submitFinalScore(score);
+      if (score > 0) void scoreSaveRef.current.submitFinalScore(score, { level, won });
       if (won) void saveLevel(level, stars as 1 | 2 | 3, score).then(onProgress);
     }
     if (won) setTimeout(() => confetti({ particleCount: 170, spread: 100, origin: { y: 0.45 } }), 300);
@@ -410,19 +416,19 @@ function Game({ bank, level, pack, challenge, progress, saved, onProgress, onMap
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col pb-4">
       <div className="flex items-center justify-between px-3 pt-3 pb-2 shrink-0 gap-1">
-        <button onClick={onMap} aria-label="Back to levels" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center shrink-0"><ChevronLeft className="w-5 h-5 text-white" /></button>
+        <button onClick={onMap} aria-label="Back to levels" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center shrink-0"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="text-center min-w-0 flex-1">
           <p className="text-white font-black text-lg tracking-wide truncate">{challenge ? '⚔️ ' : cfg.superTough ? '😈 ' : cfg.tough ? '💪 ' : ''}Level {level.toLocaleString('en-IN')}</p>
           <p className="text-amber-300 text-[11px] font-bold truncate">{challenge ? `Beat ${challenge.by}'s ${challenge.score.toLocaleString('en-IN')} points` : `${gi.icon} ${gi.name} · ${cfg.bots} bots`}</p>
         </div>
         <div className="flex gap-1.5 shrink-0">
-          <button onClick={toggleMute} aria-label={muted ? 'Sound on' : 'Sound off'} className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center">{muted ? <VolumeX className="w-4 h-4 text-white/60" /> : <Volume2 className="w-4 h-4 text-white" />}</button>
-          <button onClick={() => setPause(!paused)} disabled={!started || !!result} aria-label={paused ? 'Resume' : 'Pause'} className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30">
+          <button onClick={toggleMute} aria-label={muted ? 'Sound on' : 'Sound off'} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center">{muted ? <VolumeX className="w-4 h-4 text-white/60" /> : <Volume2 className="w-4 h-4 text-white" />}</button>
+          <button onClick={() => setPause(!paused)} disabled={!started || !!result} aria-label={paused ? 'Resume' : 'Pause'} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30">
             {paused ? <Play className="w-4 h-4 text-white" /> : <Pause className="w-4 h-4 text-white" />}
           </button>
-          <button onClick={restart} aria-label="Restart level" className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center"><RotateCcw className="w-4 h-4 text-white" /></button>
+          <button onClick={restart} aria-label="Restart level" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><RotateCcw className="w-4 h-4 text-white" /></button>
           <button onClick={() => switchMode(mode === '3d' ? '2d' : '3d')} disabled={mode === '2d' && !hasWebGL()} aria-label={mode === '3d' ? 'Switch to 2D' : 'Switch to 3D'} title={mode === '3d' ? 'Switch to 2D' : 'Switch to 3D'}
-            className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center text-[11px] font-black text-white disabled:opacity-30">{mode === '3d' ? '2D' : '3D'}</button>
+            className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center text-[11px] font-black text-white disabled:opacity-30">{mode === '3d' ? '2D' : '3D'}</button>
         </div>
       </div>
 
@@ -482,6 +488,7 @@ function Game({ bank, level, pack, challenge, progress, saved, onProgress, onMap
         {started && !result && !paused && (
           <TodPanel s={s} me={0} avatars={avatars} onChoose={doChoose} onDone={doDone} onChicken={doChicken} onTap={doTap} onPick={doPick} onLetter={doLetter} />
         )}
+        {!started && !challenge && <LevelRewardNote level={level} />}
         {!started && <button onClick={begin} className="mt-3 px-8 py-4 rounded-2xl font-black text-black text-lg bg-gradient-to-r from-amber-300 to-orange-400 active:scale-95">{resumedRef.current ? '▶ CONTINUE' : "🍾 LET'S PLAY"}</button>}
         <p className="text-white/35 text-[10px] text-center hidden sm:block mt-2">⌨️ <b>T</b>/<b>D</b> choose · <b>Space</b> tap · <b>1–8</b> pick · <b>Enter</b> answered · <b>Esc</b> pause</p>
       </div>

@@ -17,6 +17,10 @@ export function uses12HourClock(): boolean {
   return cachedHour12;
 }
 
+function isEnglishDevice(): boolean {
+  try { return /^en\b/i.test(new Intl.DateTimeFormat().resolvedOptions().locale || 'en'); } catch { return true; }
+}
+
 /** "9:05 AM" on a 12-hour device, "21:05" on a 24-hour one. */
 export function formatClock(input: Date | number | string): string {
   const d = input instanceof Date ? input : new Date(input);
@@ -24,6 +28,11 @@ export function formatClock(input: Date | number | string): string {
   const h = d.getHours();
   const m = String(d.getMinutes()).padStart(2, '0');
   if (uses12HourClock()) {
+    // Low round 9 (VEL-B11): a phone set to another language gets its own
+    // morning/evening words (Hindi showed the date in Hindi but "PM" in English).
+    if (!isEnglishDevice()) {
+      try { return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: true }).format(d); } catch { /* fall through */ }
+    }
     const h12 = h % 12 === 0 ? 12 : h % 12;
     return `${h12}:${m} ${h < 12 ? 'AM' : 'PM'}`;
   }

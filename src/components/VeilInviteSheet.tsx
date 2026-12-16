@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, X, User, Check } from 'lucide-react';
-import { sendVeilInvite } from '../lib/veilInvitesApi';
+import { sendVeilInvite, onVeilInviteEvent } from '../lib/veilInvitesApi';
 import { getFollowers, getFollowing } from '../lib/userProfileApi';
 import { listConversations } from '../lib/conversationsApi';
 import { useAuthStore } from '../store/authStore';
@@ -43,6 +43,13 @@ export function VeilInviteSheet({ isOpen, onClose, onInviteSent }: VeilInviteShe
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [inviteStates, setInviteStates] = useState<Record<string, { status: InviteUiStatus; message?: string }>>({});
+
+  // Low round 9 (VEL-B19): once someone accepts while this sheet is open, the
+  // chat is ready in the inbox, so the sheet closes instead of still offering INVITE.
+  useEffect(() => {
+    if (!isOpen) return;
+    return onVeilInviteEvent((event) => { if (event.type === 'veil-invite-accepted') onClose(); });
+  }, [isOpen, onClose]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -159,11 +166,14 @@ export function VeilInviteSheet({ isOpen, onClose, onInviteSent }: VeilInviteShe
             exit={{ y: '100%' }}
             transition={{ type: 'spring', bounce: 0.15, duration: 0.5 }}
             className="sheet-panel w-full absolute bottom-0 left-0 right-0 z-50 bg-[#0c0c16] border-t border-[rgba(255,255,255,0.08)] rounded-t-3xl p-6 flex flex-col max-h-[85%]"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Start a Veil chat"
           >
             {/* Header */}
             <div className="flex items-center justify-between mb-4 flex-shrink-0">
               <h3 className="text-sm font-bold uppercase tracking-widest text-white">Start a Veil Chat</h3>
-              <button onClick={onClose} aria-label="Close" className="p-2 text-skrim-muted hover:text-white transition-colors bg-[rgba(255,255,255,0.05)] rounded-full">
+              <button onClick={onClose} aria-label="Close" className="min-h-11 min-w-11 flex items-center justify-center text-skrim-muted hover:text-white transition-colors bg-[rgba(255,255,255,0.05)] rounded-full">
                 <X size={16} />
               </button>
             </div>
@@ -190,7 +200,7 @@ export function VeilInviteSheet({ isOpen, onClose, onInviteSent }: VeilInviteShe
                 <button
                   key={tab}
                   onClick={() => setActiveTab(tab)}
-                  className={`flex-1 py-1.5 rounded-lg text-[11px] uppercase tracking-wider font-extrabold transition-all cursor-pointer ${
+                  className={`flex-1 py-1.5 min-h-11 rounded-lg text-xs uppercase tracking-wider font-extrabold transition-all cursor-pointer ${
                     activeTab === tab
                       ? 'bg-neon-purple-2 text-white shadow-md shadow-neon-purple-2/20'
                       : 'text-gray-400 hover:text-white hover:bg-white/5'
@@ -256,7 +266,8 @@ export function VeilInviteSheet({ isOpen, onClose, onInviteSent }: VeilInviteShe
                       <button
                         onClick={() => handleInvite(contact)}
                         disabled={inviteState?.status === 'sending'}
-                        className="px-3.5 py-1.5 bg-neon-purple-2 hover:bg-[#8d4bf9] text-white rounded-lg text-[10px] uppercase tracking-wider font-extrabold hover:scale-[1.03] active:scale-[0.97] transition-all cursor-pointer shadow-lg shadow-neon-purple-2/15 disabled:opacity-50 disabled:cursor-wait disabled:hover:scale-100"
+                        aria-label={`Invite ${contact.name || contact.username || 'this person'} to Veil`}
+                        className="px-3.5 py-1.5 min-h-11 bg-neon-purple-2 hover:bg-[#8d4bf9] text-white rounded-lg text-xs uppercase tracking-wider font-extrabold hover:scale-[1.03] active:scale-[0.97] transition-all cursor-pointer shadow-lg shadow-neon-purple-2/15 disabled:opacity-50 disabled:cursor-wait disabled:hover:scale-100"
                       >
                         {inviteState?.status === 'sending' ? 'Sending…' : inviteState?.status === 'error' ? 'Retry' : 'Invite'}
                       </button>

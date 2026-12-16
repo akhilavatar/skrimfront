@@ -26,8 +26,14 @@ export function levelSave<T>(GAME: string, KEY: string) {
     return data;
   }
 
-  /** The saved level (server or this phone, whichever is newer), or null. */
-  async function load(): Promise<LevelSave<T> | null> {
+  /** The saved level (server or this phone, whichever is newer), or null.
+   *  Low round 9 (GAM-B13): two screens asking at once share one request. */
+  let loading: Promise<LevelSave<T> | null> | null = null;
+  function load(): Promise<LevelSave<T> | null> {
+    if (!loading) loading = loadOnce().finally(() => { loading = null; });
+    return loading;
+  }
+  async function loadOnce(): Promise<LevelSave<T> | null> {
     const mine = local();
     try {
       const d = await call('GET');

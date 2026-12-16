@@ -7,7 +7,7 @@ import { VeilUnlockedInbox } from "../components/VeilUnlockedInbox";
 import { VeilPrivacyShield } from "../components/VeilPrivacyShield";
 import { hasVeilPin, setVeilPin, lockVeilForSession, broadcastVeilPanicLock } from "../lib/veilLock";
 import { watchForPanicGesture } from "../lib/veilPanicGesture";
-import { triggerPanicLock } from "../lib/veilPanicLockApi";
+import { triggerPanicLock, getPanicLockSettings } from "../lib/veilPanicLockApi";
 import { getVeilConnections } from "../lib/veilInvitesApi";
 import { readVeilSettings, applyServerVeilSettings } from "../lib/veilSettings";
 import { getVeilAccount } from "../lib/veilAccountApi";
@@ -126,8 +126,21 @@ export default function VeilScreen() {
   // unlock session) is fired in the background and never blocks the local
   // lock. Only wired up while genuinely unlocked — nothing to panic-lock
   // otherwise, and handleLock('panic') itself is a no-op while isLocked.
+  // Low round 9 (VEL-B17): the gesture only works while Panic lock is on in
+  // Veil settings. If the setting can't be read, the gesture stays on (it's
+  // the safe side: an extra lock, never a missed one).
+  const [panicLockOn, setPanicLockOn] = useState<boolean | null>(null);
   useEffect(() => {
-    if (!setupComplete || isLocked) return;
+    if (!setupComplete) return;
+    let alive = true;
+    getPanicLockSettings().then((s) => { if (alive) setPanicLockOn(s.enabled); }).catch(() => {});
+    const onChange = (e: Event) => setPanicLockOn(!!(e as CustomEvent).detail?.enabled);
+    window.addEventListener('skrimchat_veil_panic_setting', onChange);
+    return () => { alive = false; window.removeEventListener('skrimchat_veil_panic_setting', onChange); };
+  }, [setupComplete]);
+
+  useEffect(() => {
+    if (!setupComplete || isLocked || panicLockOn === false) return;
     return watchForPanicGesture(() => {
       lockVeilForSession();
       broadcastVeilPanicLock();
@@ -136,7 +149,7 @@ export default function VeilScreen() {
         console.error('[Veil] Panic lock server-side trigger failed (already locked locally)', err);
       });
     });
-  }, [setupComplete, isLocked]);
+  }, [setupComplete, isLocked, panicLockOn]);
 
   useEffect(() => {
     const handleVisibilityChange = () => {

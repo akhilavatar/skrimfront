@@ -332,7 +332,7 @@ export default function TicTacToeClassicScreen() {
       <div className="flex items-center justify-between p-4 bg-black/40 backdrop-blur border-b border-white/5 relative z-10 shrink-0">
         <button aria-label="Back"
           onClick={() => navigate('/games/tictactoe?friends=1')}
-          className="w-10 h-10 flex items-center justify-center rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition"
+          className="w-11 h-11 flex items-center justify-center rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition"
         >
           <ChevronLeft className="w-5 h-5" />
         </button>
@@ -347,7 +347,7 @@ export default function TicTacToeClassicScreen() {
 
         <button aria-label="Share"
           onClick={() => setIsInviteOpen(true)}
-          className="w-10 h-10 flex items-center justify-center rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition"
+          className="w-11 h-11 flex items-center justify-center rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition"
         >
           <Share2 className="w-5 h-5" />
         </button>
@@ -387,7 +387,7 @@ export default function TicTacToeClassicScreen() {
                 </div>
                 <button
                   onClick={() => setIsInviteOpen(true)}
-                  className="px-3 py-1.5 bg-gradient-to-r from-[#00F0FF]/20 to-[#B026FF]/20 border border-[#00F0FF]/30 hover:border-[#00F0FF]/50 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shrink-0 active:scale-95 transition"
+                  className="px-3 min-h-11 bg-gradient-to-r from-[#00F0FF]/20 to-[#B026FF]/20 border border-[#00F0FF]/30 hover:border-[#00F0FF]/50 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shrink-0 active:scale-95 transition"
                 >
                   <Users className="w-3.5 h-3.5" /> Invite
                 </button>
@@ -399,9 +399,9 @@ export default function TicTacToeClassicScreen() {
               <div className="mb-6 animate-in fade-in slide-in-from-top-2">
                 <label className="text-white/50 text-xs font-bold uppercase tracking-wider pl-1 mb-2 block">AI Difficulty</label>
                 <div className="flex bg-white/5 p-1 rounded-xl border border-white/10">
-                  <button onClick={() => setDifficulty('EASY')} className={`flex-1 py-2 text-sm font-bold rounded-lg transition-all ${difficulty === 'EASY' ? 'bg-white/10 text-white' : 'text-white/50 hover:text-white'}`}>Easy</button>
-                  <button onClick={() => setDifficulty('MEDIUM')} className={`flex-1 py-2 text-sm font-bold rounded-lg transition-all ${difficulty === 'MEDIUM' ? 'bg-white/10 text-[#00F0FF]' : 'text-white/50 hover:text-white'}`}>Med</button>
-                  <button onClick={() => setDifficulty('HARD')} className={`flex-1 py-2 text-sm font-bold rounded-lg transition-all ${difficulty === 'HARD' ? 'bg-[#B026FF]/30 text-[#B026FF] shadow-[0_0_10px_rgba(176,38,255,0.2)]' : 'text-white/50 hover:text-white'}`}>Hard</button>
+                  <button onClick={() => setDifficulty('EASY')} className={`flex-1 min-h-11 text-sm font-bold rounded-lg transition-all ${difficulty === 'EASY' ? 'bg-white/10 text-white' : 'text-white/70 hover:text-white'}`}>Easy</button>
+                  <button onClick={() => setDifficulty('MEDIUM')} className={`flex-1 min-h-11 text-sm font-bold rounded-lg transition-all ${difficulty === 'MEDIUM' ? 'bg-white/10 text-[#00F0FF]' : 'text-white/70 hover:text-white'}`}>Med</button>
+                  <button onClick={() => setDifficulty('HARD')} className={`flex-1 min-h-11 text-sm font-bold rounded-lg transition-all ${difficulty === 'HARD' ? 'bg-[#B026FF]/30 text-[#B026FF] shadow-[0_0_10px_rgba(176,38,255,0.2)]' : 'text-white/70 hover:text-white'}`}>Hard</button>
                 </div>
               </div>
             )}
@@ -411,8 +411,8 @@ export default function TicTacToeClassicScreen() {
               <div className="mb-8">
                 <label className="text-white/50 text-xs font-bold uppercase tracking-wider pl-1 mb-2 block">Match Length</label>
                 <div className="flex bg-white/5 p-1 rounded-xl border border-white/10">
-                    <button onClick={() => setMatchType('SINGLE')} className={`flex-1 py-2 text-sm font-bold rounded-lg transition-all ${matchType === 'SINGLE' ? 'bg-white/10 text-white' : 'text-white/50 hover:text-white'}`}>Single Match</button>
-                    <button onClick={() => setMatchType('BO5')} className={`flex-1 py-2 text-sm font-bold rounded-lg transition-all ${matchType === 'BO5' ? 'bg-gradient-to-r from-[#00F0FF]/30 to-[#B026FF]/30 text-white border-none shadow-[0_0_10px_rgba(0,240,255,0.2)]' : 'text-white/50 hover:text-white'}`}>Best of 5</button>
+                    <button onClick={() => setMatchType('SINGLE')} className={`flex-1 min-h-11 text-sm font-bold rounded-lg transition-all ${matchType === 'SINGLE' ? 'bg-white/10 text-white' : 'text-white/70 hover:text-white'}`}>Single Match</button>
+                    <button onClick={() => setMatchType('BO5')} className={`flex-1 min-h-11 text-sm font-bold rounded-lg transition-all ${matchType === 'BO5' ? 'bg-gradient-to-r from-[#00F0FF]/30 to-[#B026FF]/30 text-white border-none shadow-[0_0_10px_rgba(0,240,255,0.2)]' : 'text-white/70 hover:text-white'}`}>Best of 5</button>
                 </div>
               </div>
             )}
@@ -440,7 +440,7 @@ export default function TicTacToeClassicScreen() {
                 {online.phase.kind === 'queueing' && (
                   <button
                     onClick={() => { online.cancelQueue(); setGameState('MENU'); }}
-                    className="mt-2 px-4 py-2 bg-white/5 border border-white/10 text-white/70 rounded-xl text-xs font-bold hover:bg-white/10"
+                    className="mt-2 px-4 min-h-11 bg-white/5 border border-white/10 text-white/70 rounded-xl text-xs font-bold hover:bg-white/10"
                   >
                     Cancel
                   </button>
@@ -452,7 +452,7 @@ export default function TicTacToeClassicScreen() {
               <div className="w-full max-w-sm bg-black/60 backdrop-blur-md border border-red-500/30 rounded-3xl p-6 flex flex-col items-center gap-3 text-center">
                 <XCircle className="w-8 h-8 text-red-400" />
                 <p className="text-white/80 text-sm">{online.phase.message}</p>
-                <button onClick={() => setGameState('MENU')} className="px-4 py-2 bg-white/10 rounded-xl text-white text-xs font-bold">Back to Menu</button>
+                <button onClick={() => setGameState('MENU')} className="px-4 min-h-11 bg-white/10 rounded-xl text-white text-xs font-bold">Back to Menu</button>
               </div>
             )}
 

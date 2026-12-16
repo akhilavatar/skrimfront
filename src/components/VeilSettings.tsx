@@ -58,6 +58,8 @@ export function VeilSettings({ onClose, isDecoyMode = false }: VeilSettingsProps
     setPanicLockBusy(true);
     try {
       await updatePanicLockSettings({ enabled: next, gesture: PANIC_GESTURE_ID });
+      // Low round 9 (VEL-B17): the open Veil screen starts or stops listening for the gesture.
+      try { window.dispatchEvent(new CustomEvent('skrimchat_veil_panic_setting', { detail: { enabled: next } })); } catch { /* not in a browser */ }
     } catch (err) {
       console.error('[Veil] Failed to update panic lock settings', err);
       setPanicLockEnabledState(!next); // rollback on failure
@@ -313,7 +315,7 @@ function MainSettingsScreen({ settings, updateSetting, onClose, openScreen, open
           <ShieldRow active={settings.autoLock.onBackground} label="Auto-lock on background" />
           <ShieldRow active={settings.autoLock.onTabSwitch} label="App switcher protected" />
           {!isDecoyMode && <PanicLockShieldRow enabled={panicLockEnabled} onToggle={onTogglePanicLock} />}
-          <ShieldRow active={!!settings.autoLock.inactivityMinutes} label={`Inactivity lock: ${settings.autoLock.inactivityMinutes || 'disabled'}`} />
+          <ShieldRow active={!!settings.autoLock.inactivityMinutes} label={settings.autoLock.inactivityMinutes ? `Inactivity lock: ${settings.autoLock.inactivityMinutes}m` : 'Inactivity lock: off'} />
           <ShieldRow active={true} label="Drafts never saved" />
           
           <div className="mt-4 pt-3 border-t border-[rgba(255,255,255,0.06)]">
@@ -666,7 +668,7 @@ function ClearDataScreen({ onClose }: any) {
     await clearAllVeilMessages();
     clearVeilPins();
     try {
-      for (const k of ['veil_auth_temp', 'veil_settings', 'veil_settings_updated_at', 'veil_signals', 'veil_signals_history', 'veil_setup_complete', 'veil_conversation_prefs']) {
+      for (const k of ['veil_auth_temp', 'veil_settings', 'veil_settings_updated_at', 'veil_signals', 'veil_signals_history', 'veil_setup_complete', 'veil_conversation_prefs', 'veil_stealth_enabled']) {
         localStorage.removeItem(k);
       }
     } catch { /* ignore */ }
@@ -1001,7 +1003,7 @@ function ToggleRow({ label, value, onChange }: any) {
   return (
     <div className="w-full flex items-center justify-between px-4 py-3.5 border-b border-[rgba(255,255,255,0.06)]">
       <span className="text-white text-[15px]">{label}</span>
-      <Toggle isOn={value} onToggle={() => onChange(!value)} />
+      <Toggle isOn={value} label={label} onToggle={() => onChange(!value)} />
     </div>
   );
 }
@@ -1033,11 +1035,11 @@ function PanicLockShieldRow({ enabled, onToggle }: { enabled: boolean; onToggle:
           <span className="text-[#FF9900] text-sm shrink-0">⚠️</span>
         )}
         <div className="flex flex-col min-w-0">
-          <span className={`text-[14px] ${enabled ? 'text-white' : 'text-skrim-muted'}`}>Panic lock enabled</span>
-          <span className="text-skrim-muted/70 text-[11px] font-mono truncate">{PANIC_GESTURE_LABEL}</span>
+          <span className={`text-[14px] ${enabled ? 'text-white' : 'text-skrim-muted'}`}>Panic lock {enabled ? 'on' : 'off'}</span>
+          <span className="text-skrim-muted/70 text-xs font-mono truncate">{PANIC_GESTURE_LABEL}</span>
         </div>
       </div>
-      <Toggle isOn={enabled} onToggle={onToggle} />
+      <Toggle isOn={enabled} label="Panic lock" onToggle={onToggle} />
     </div>
   );
 }
@@ -1050,17 +1052,23 @@ function Value({ label, className = "text-skrim-muted" }: { label: string, class
   return <div className="flex items-center gap-2"><span className={`${className} text-[15px]`}>{label}</span><Chevron /></div>;
 }
 
-function Toggle({ isOn, onToggle }: { isOn: boolean; onToggle: () => void }) {
+// Low round 9 (VEL-B09): a real switch for screen readers, with a 44px tap area around the track.
+function Toggle({ isOn, onToggle, label }: { isOn: boolean; onToggle: () => void; label?: string }) {
   return (
     <button
+      role="switch"
+      aria-checked={isOn}
+      aria-label={label}
       onClick={onToggle}
-      className={`w-11 h-6 rounded-full relative shrink-0 transition-colors duration-200 ${isOn ? 'bg-neon-purple-2' : 'bg-[rgba(255,255,255,0.12)]'}`}
+      className="min-h-11 min-w-11 flex items-center justify-center shrink-0"
     >
-      <motion.div 
+     <span className={`w-11 h-6 rounded-full relative shrink-0 transition-colors duration-200 ${isOn ? 'bg-neon-purple-2' : 'bg-[rgba(255,255,255,0.12)]'}`}>
+      <motion.span 
         animate={{ x: isOn ? 22 : 2 }}
         transition={{ type: "spring", stiffness: 500, damping: 30 }}
-        className={`w-5 h-5 rounded-full absolute top-[2px] shadow-sm ${isOn ? 'bg-white' : 'bg-skrim-surface-2'}`}
+        className={`block w-5 h-5 rounded-full absolute top-[2px] shadow-sm ${isOn ? 'bg-white' : 'bg-skrim-surface-2'}`}
       />
+     </span>
     </button>
   );
 }
