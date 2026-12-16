@@ -52,7 +52,7 @@ export function StatBreakdownSheet({ isOpen, onClose, type, stats }: StatBreakdo
           animate={{ y: 0 }}
           exit={{ y: '100%' }}
           transition={{ type: "spring", bounce: 0, duration: 0.5 }}
-          className="relative w-full max-w-md mx-auto bg-skrim-surface/95 backdrop-blur-xl border border-white/10 rounded-t-[28px] pointer-events-auto flex flex-col max-h-[85vh] overflow-hidden"
+          className="relative w-full max-w-md mx-auto bg-[#0A0A0A]/90 backdrop-blur-xl border border-white/10 shadow-[0_-10px_40px_rgba(176,38,255,0.15)] rounded-t-[28px] pointer-events-auto flex flex-col max-h-[85vh] overflow-hidden"
         >
           {/* Header */}
           <div className="flex flex-col items-center pt-4 pb-2 relative shrink-0 z-20 bg-transparent">
@@ -145,7 +145,7 @@ export function StatBreakdownSheet({ isOpen, onClose, type, stats }: StatBreakdo
               <div className="space-y-6">
                 <div className="text-center mb-6">
                   <div className="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-orange-500 to-red-500 tracking-tighter drop-shadow-md">
-                    {stats.blaze} <span className="text-2xl text-gray-400 font-bold bg-none bg-clip-border text-white/50">days</span>
+                    {stats.blaze} <span className="text-2xl text-gray-400 font-bold bg-none bg-clip-border text-white/50">{stats.blaze === 1 ? 'day' : 'days'}</span>
                   </div>
                 </div>
 
@@ -216,7 +216,7 @@ export function StatBreakdownSheet({ isOpen, onClose, type, stats }: StatBreakdo
               <div className="space-y-6">
                 <div className="text-center mb-6">
                   <div className="text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-500 to-pink-500 drop-shadow-[0_0_15px_rgba(168,85,247,0.4)] tracking-tighter">
-                    {stats.vibe.toFixed(1)}
+                    {stats.vibe > 0 ? stats.vibe.toFixed(1) : <span className="text-3xl">Not yet rated</span>}
                   </div>
                 </div>
 

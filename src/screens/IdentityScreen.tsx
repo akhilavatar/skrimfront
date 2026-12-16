@@ -4,7 +4,7 @@ import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { detectArea } from '../lib/geoApi';
 import { COLORS } from '../constants/colors';
-import { Edit3, Share, Camera, MapPin, Link as LinkIcon, Plus, X, Zap, Eye, Calendar, Smile, Bookmark, Repeat, User as UserIcon, LogOut, Settings, Bell, Users, BarChart3, DollarSign, Shield, ShieldCheck, PlaySquare, Heart, MessageCircle, Check, Download, Timer, Archive, Pin, PinOff, QrCode, BookOpen, Briefcase, GripVertical, Pencil, Trash2, ExternalLink, ArrowUpDown, Palette, ChevronLeft, FileText } from 'lucide-react';
+import { Edit3, Share, Camera, MapPin, Link as LinkIcon, Plus, X, Zap, Eye, Calendar, Smile, Bookmark, Repeat, User as UserIcon, LogOut, Settings, Bell, Users, BarChart3, DollarSign, Shield, ShieldCheck, PlaySquare, Heart, MessageCircle, Check, Download, Timer, Archive, Pin, PinOff, QrCode, BookOpen, Briefcase, GripVertical, Pencil, Trash2, ExternalLink, ArrowUpDown, Palette, ChevronLeft, FileText, LayoutGrid } from 'lucide-react';
 import { motion, AnimatePresence, Reorder } from 'motion/react';
 import { getAllRecords, deleteRecord, saveRecord } from '../lib/services/mediaStorage';
 import { uploadToS3 } from '../lib/services/s3Upload';
@@ -57,6 +57,7 @@ import { CHAT_THEMES } from '../constants/themes';
 import { ChatBackground } from '../components/ChatBackground';
 import { getLocalAccountId, accountScopedKey } from '../lib/localAccountScope';
 import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
+import { UserAvatar } from '../components/ui/UserAvatar';
 import { deletePulsePostEverywhere, editPulsePostEverywhere, isPulsePostDeleted, readDeletedPostIds } from '../lib/pulsePostActions';
 
 const stripBase64FromSpark = (spark: any) => {
@@ -244,7 +245,7 @@ function DailyMissionsCard() {
                 <h3 className="text-sm font-bold text-white tracking-widest uppercase flex items-center gap-2">
                    🎯 Daily Missions
                 </h3>
-                <p className="text-[10px] text-gray-400 font-medium tracking-wide">Resets daily</p>
+                <p className="text-xs text-white/60 font-medium">Resets every day at midnight</p>
              </div>
              {allClaimed && (
                 <span className="text-xs font-bold text-yellow-400 bg-yellow-400/10 px-2 py-0.5 rounded uppercase tracking-wider">
@@ -264,17 +265,22 @@ function DailyMissionsCard() {
              {missions.map(m => (
                 <div key={m.missionKey} className="relative">
                    <div className="flex justify-between items-center mb-1">
-                      <p className={`text-xs font-bold ${m.claimed ? 'text-gray-400 line-through' : 'text-gray-200'}`}>{MISSION_LABELS[m.missionKey] || m.missionKey}</p>
+                      {/* Low round 4 (IDN-B37): progress as numbers, and a clear done state (no strike-through). */}
+                      <p className={`text-xs font-bold flex items-center gap-2 ${m.claimed ? 'text-white/60' : 'text-gray-200'}`}>
+                        {m.claimed && <Check className="w-3.5 h-3.5 text-[#00F0FF]" aria-hidden />}
+                        {MISSION_LABELS[m.missionKey] || m.missionKey}
+                        <span className="text-white/50 font-semibold">{Math.min(m.progress, m.target)}/{m.target}</span>
+                      </p>
                       {m.completed && !m.claimed ? (
                          <button
                             onClick={() => handleClaim(m.missionKey)}
                             disabled={claimingKey === m.missionKey}
-                            className="text-[10px] font-black text-black bg-yellow-400 hover:bg-yellow-300 px-2 py-0.5 rounded-full uppercase tracking-wider disabled:opacity-60 transition"
+                            className="min-h-8 text-xs font-black text-black bg-yellow-400 hover:bg-yellow-300 px-3 py-1 rounded-full uppercase tracking-wider disabled:opacity-60 transition"
                          >
                             {claimingKey === m.missionKey ? '...' : `Claim +${m.rewardCoins}`}
                          </button>
                       ) : (
-                         <p className={`text-[10px] font-black ${m.claimed ? 'text-neon-blue' : 'text-yellow-400'}`}>+{m.rewardCoins} 🪙</p>
+                         <p className={`text-xs font-black ${m.claimed ? 'text-[#00F0FF]' : 'text-yellow-400'}`}>{m.claimed ? `Claimed +${m.rewardCoins}` : `+${m.rewardCoins}`} 🪙</p>
                       )}
                    </div>
                    <div className="h-1.5 w-full bg-white/10 rounded-full overflow-hidden">
@@ -289,7 +295,7 @@ function DailyMissionsCard() {
           </div>
 
           {claimError && (
-             <p className="text-[10px] text-red-400 font-bold mt-3">{claimError}</p>
+             <p className="text-xs text-red-400 font-bold mt-3">{claimError}</p>
           )}
        </div>
        <MissionClaimReward coins={rewardCoins} onClose={() => setRewardCoins(null)} />
@@ -1205,6 +1211,12 @@ export default function IdentityScreen() {
 
   const handleQuickFileChange = (e: React.ChangeEvent<HTMLInputElement>, type: 'avatar' | 'cover') => {
     const file = e.target.files?.[0];
+    // Low round 4 (IDN-B08): only pictures open the photo editor.
+    if (file && !/^image\/(png|jpe?g|webp|gif|heic|heif|avif)$/i.test(file.type)) {
+      setToastMessage('Pick a photo (JPG, PNG, WebP or GIF).');
+      e.target.value = '';
+      return;
+    }
     if (file && user) {
       const reader = new FileReader();
       reader.onloadend = () => {
@@ -1252,6 +1264,11 @@ export default function IdentityScreen() {
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>, setter: (val: string) => void) => {
     const file = e.target.files?.[0];
+    if (file && !/^image\/(png|jpe?g|webp|gif|heic|heif|avif)$/i.test(file.type)) {
+      setToastMessage('Pick a photo (JPG, PNG, WebP or GIF).');
+      e.target.value = '';
+      return;
+    }
     if (file) {
       const reader = new FileReader();
       reader.onloadend = () => {
@@ -1424,11 +1441,8 @@ export default function IdentityScreen() {
             <div className="absolute inset-0 bg-gradient-to-r from-neon-purple to-neon-blue rounded-full blur-[20px] opacity-60 animate-pulse" />
             <div className="relative w-[90px] h-[90px] rounded-full p-[3px] bg-gradient-to-br from-neon-purple to-neon-blue">
               <button type="button" aria-label="Change profile photo" onClick={() => avatarInputRef.current?.click()} className="w-full h-full rounded-full">
-                <img 
-                  src={user.avatar || DEFAULT_AVATAR || null} 
-                  alt="" 
-                  className="w-full h-full rounded-full border-4 border-skrim-bg object-cover bg-black"
-                />
+                {/* Low round 4 (IDN-B01): no photo shows the first letter, like the rest of the app. */}
+                <UserAvatar src={user.avatar} name={user.displayName || user.username || '?'} size={84} className="w-full h-full border-4 border-skrim-bg" />
               </button>
               <div className="absolute top-1 right-1 w-4 h-4 bg-green-500 rounded-full border-2 border-skrim-bg shadow-[0_0_8px_rgba(34,197,94,0.6)] pointer-events-none" />
               <button type="button" aria-label="Change profile photo" className="hit-44 absolute bottom-1 right-1 w-7 h-7 bg-neon-purple rounded-full border-2 border-skrim-bg flex items-center justify-center shadow-[0_0_10px_var(--color-neon-purple)]" onClick={() => avatarInputRef.current?.click()}>
@@ -1708,7 +1722,7 @@ export default function IdentityScreen() {
       <div className="flex overflow-x-auto no-scrollbar gap-3 px-6 mb-8 snap-x md:grid md:grid-cols-4 md:overflow-visible">
         {[
           { icon: Zap, color: 'text-yellow-400', glow: 'group-hover:border-yellow-400/50 group-hover:shadow-[0_0_15px_rgba(250,204,21,0.2)]', label: 'Pulse Score', type: 'pulse', val: statsData.pulse, suffix: '', decimals: 0, atRisk: false, unrated: false },
-          { icon: Calendar, color: realStats?.isAtRisk ? 'text-red-500' : 'text-orange-500', glow: 'group-hover:border-orange-500/50 group-hover:shadow-[0_0_15px_rgba(249,115,22,0.2)]', label: realStats?.isAtRisk ? '⚠️ At Risk' : 'Blaze Run', type: 'blaze', val: statsData.blaze, suffix: ' days', decimals: 0, atRisk: !!realStats?.isAtRisk, unrated: false },
+          { icon: Calendar, color: realStats?.isAtRisk ? 'text-red-500' : 'text-orange-500', glow: 'group-hover:border-orange-500/50 group-hover:shadow-[0_0_15px_rgba(249,115,22,0.2)]', label: realStats?.isAtRisk ? '⚠️ At Risk' : 'Blaze Run', type: 'blaze', val: statsData.blaze, suffix: statsData.blaze === 1 ? ' day' : ' days', decimals: 0, atRisk: !!realStats?.isAtRisk, unrated: false },
           { icon: Eye, color: 'text-blue-400', glow: 'group-hover:border-blue-400/50 group-hover:shadow-[0_0_15px_rgba(96,165,250,0.2)]', label: 'Profile Views', type: 'views', val: statsData.views, suffix: '', decimals: 0, atRisk: false, unrated: false },
           { icon: Smile, color: 'text-pink-500', glow: 'group-hover:border-pink-500/50 group-hover:shadow-[0_0_15px_rgba(236,72,153,0.2)]', label: 'Vibe Rating', type: 'vibe', val: statsData.vibe, suffix: '', decimals: 1, atRisk: false, unrated: !hasRealRating },
         ].map((stat, i) => (
@@ -1794,10 +1808,11 @@ export default function IdentityScreen() {
               <div className="flex items-center gap-1 w-full justify-center">
                  <p className="text-sm font-bold text-white text-center truncate">{mu.displayName || mu.username}</p>
               </div>
-              <p className="text-[10px] text-gray-400 mb-1 truncate max-w-full">@{mu.username}</p>
-              <p className="text-[9px] text-gray-500 mb-3">{mu.followerCount.toLocaleString()} {mu.followerCount === 1 ? 'follower' : 'followers'}</p>
+              {/* Low round 4 (IDN-B34): 12 px, readable contrast. */}
+              <p className="text-xs text-white/70 mb-1 truncate max-w-full">@{mu.username}</p>
+              <p className="text-xs text-white/60 mb-3">{mu.followerCount.toLocaleString()} {mu.followerCount === 1 ? 'follower' : 'followers'}</p>
               <div onClick={(e) => e.stopPropagation()} className="w-full">
-                <FollowButton userId={mu.userId} className="w-full justify-center h-8 text-[11px]" />
+                <FollowButton userId={mu.userId} className="w-full justify-center min-h-11 text-xs" />
               </div>
             </motion.div>
           ))}
@@ -1809,7 +1824,8 @@ export default function IdentityScreen() {
       <div className="sticky top-0 z-30 bg-skrim-bg/90 backdrop-blur-xl border-b border-white/10">
         <div role="tablist" aria-label="Profile sections" className="flex overflow-x-auto no-scrollbar px-2">
           {[
-            { id: 'posts', icon: <div className="w-4 h-4 grid grid-cols-2 gap-0.5"><div className="border border-current rounded-[2px]" /><div className="border border-current rounded-[2px]" /><div className="border border-current rounded-[2px]" /><div className="border border-current rounded-[2px]" /></div>, label: 'Posts' },
+            // Low round 4 (IDN-B33): the same icons as on other people's profiles.
+            { id: 'posts', icon: <LayoutGrid className="w-4 h-4" />, label: 'Posts' },
             { id: 'vibes', icon: <PlaySquare className="w-4 h-4" />, label: 'Vibes' },
             { id: 'saved', icon: <Bookmark className="w-4 h-4" />, label: 'Saved' },
             { id: 'reposts', icon: <Repeat className="w-4 h-4" />, label: 'Reposts' },
@@ -1836,7 +1852,15 @@ export default function IdentityScreen() {
 
       {/* Tab Content */}
       <div className="min-h-[400px]">
-        {activeTab === 'posts' && (
+        {/* Low round 4 (IDN-B06): the Posts tab says when there's nothing yet, like the other tabs. */}
+        {activeTab === 'posts' && sortedPosts.length === 0 && (
+          <div className="text-center py-20 text-gray-500 text-sm flex flex-col items-center justify-center gap-3 px-4">
+            <LayoutGrid className="w-10 h-10 text-gray-600 mb-1 opacity-50" />
+            <p className="font-medium text-white/50 text-base">No posts yet</p>
+            <p className="text-xs text-gray-500 max-w-xs leading-relaxed">Posts you share on Pulse show up here.</p>
+          </div>
+        )}
+        {activeTab === 'posts' && sortedPosts.length > 0 && (
           <div className="grid grid-cols-3 gap-0.5 pt-0.5">
             {(() => {
               const sortedUrls = sortedPosts.map((post, idx) => {
@@ -2322,7 +2346,7 @@ export default function IdentityScreen() {
             role="dialog" aria-modal="true" aria-label="Banner theme"
             initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="sheet-panel w-full relative z-10 bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl p-6 flex flex-col max-h-[85vh] shadow-[0_-20px_50px_rgba(0,0,0,0.5)]"
+            className="sheet-panel w-full relative z-10 bg-[#0A0A0A]/95 backdrop-blur-xl border-t border-white/10 rounded-t-3xl p-6 flex flex-col max-h-[85vh] shadow-[0_-20px_50px_rgba(0,0,0,0.5)]"
           >
             <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto mb-6" />
             <div className="flex justify-between items-center mb-6">
@@ -2375,7 +2399,7 @@ export default function IdentityScreen() {
 
             <button
               onClick={() => { setBannerTheme(user?.username || '', previewBannerThemeId || null).then(() => setShowBannerThemePicker(false)).catch((err: any) => { setToastMessage(err?.message || "Couldn't save the theme. Please try again."); setTimeout(() => setToastMessage(''), 3500); }); }}
-              className="w-full mt-2 py-4 rounded-xl bg-white text-black font-bold flex items-center justify-center gap-2 hover:bg-white/90 active:scale-[0.98] transition-transform"
+              className="w-full mt-2 min-h-12 py-3 rounded-xl bg-gradient-to-r from-[#B026FF] to-[#00F0FF] text-white font-bold flex items-center justify-center gap-2 hover:brightness-110 active:scale-[0.98] transition"
             >
               ✓ Apply
             </button>
@@ -2477,7 +2501,7 @@ export default function IdentityScreen() {
                  <div className="flex flex-col items-center gap-3">
                    {/* Round 14 (IDN-B26): the photo and cover show a "Change" label all the time, not only on mouse hover. */}
                    <button type="button" aria-label="Change profile photo" className="relative group rounded-full" onClick={() => modalAvatarInputRef.current?.click()}>
-                      <img src={editAvatar || DEFAULT_AVATAR || null} alt="" className="w-24 h-24 rounded-full object-cover border-2 border-white/20 group-hover:opacity-70 transition bg-black" />
+                      <UserAvatar src={editAvatar} name={editName || user?.displayName || user?.username || '?'} size={96} className="border-2 border-white/20 group-hover:opacity-70 transition" />
                       <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/80 border border-white/20 text-[11px] font-semibold text-white whitespace-nowrap">
                          <Camera className="w-3.5 h-3.5" /> Change
                       </span>
@@ -2719,7 +2743,7 @@ export default function IdentityScreen() {
                   }}
                   className="w-full h-[52px] flex items-center px-4 bg-white/5 hover:bg-white/10 active:scale-95 transition-all rounded-2xl text-left"
                 >
-                  <span className="text-xl mr-3">🏷️</span>
+                  <Pencil className="w-5 h-5 mr-3 text-[#00F0FF]" aria-hidden />
                   <span className="font-semibold text-white">Rename Highlight</span>
                 </button>
 
@@ -2748,7 +2772,7 @@ export default function IdentityScreen() {
                   }}
                   className="w-full h-[52px] flex items-center px-4 bg-white/5 hover:bg-red-500/10 active:scale-95 transition-all rounded-2xl text-left"
                 >
-                  <span className="text-xl mr-3">🗑️</span>
+                  <Trash2 className="w-5 h-5 mr-3 text-red-400" aria-hidden />
                   <span className="font-semibold text-red-500">Delete Highlight</span>
                 </button>
               </div>
@@ -2875,7 +2899,7 @@ export default function IdentityScreen() {
                animate={{ y: 0, opacity: 1 }}
                exit={{ y: "100%", opacity: 0 }}
                transition={{ type: "spring", damping: 25, stiffness: 300 }}
-               className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-skrim-surface rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
+               className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-[#0A0A0A]/95 backdrop-blur-xl rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
              >
                <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
                <div className="px-6 flex justify-between items-center pb-4 shrink-0 border-b border-white/5">
@@ -3096,7 +3120,7 @@ export default function IdentityScreen() {
                exit={{ y: "100%", opacity: 0 }}
                transition={{ type: "spring", damping: 25, stiffness: 300 }}
                role="dialog" aria-modal="true" aria-label="Video playback"
-               className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-skrim-surface rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10"
+               className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-[#0A0A0A]/95 backdrop-blur-xl rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10"
              >
                <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
                <div className="px-6 flex items-center gap-3 pb-4 shrink-0 border-b border-white/5">
@@ -3150,7 +3174,7 @@ export default function IdentityScreen() {
                exit={{ y: "100%", opacity: 0 }}
                transition={{ type: "spring", damping: 25, stiffness: 300 }}
                role="dialog" aria-modal="true" aria-label="Feed preferences"
-               className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-skrim-surface rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10"
+               className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-[#0A0A0A]/95 backdrop-blur-xl rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10"
              >
                <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
                <div className="px-6 flex items-center gap-3 pb-4 shrink-0 border-b border-white/5">
@@ -3263,7 +3287,7 @@ function SparkArchiveSheet({ archivedByDay, onClose, onOpenDay }: {
       <motion.div
         initial={{ y: '100%', opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: '100%', opacity: 0 }}
         transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-        className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-skrim-surface rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
+        className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-[#0A0A0A]/95 backdrop-blur-xl rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
       >
         <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
         <div className="px-6 flex justify-between items-center pb-4 shrink-0 border-b border-white/5">
@@ -3282,6 +3306,9 @@ function SparkArchiveSheet({ archivedByDay, onClose, onOpenDay }: {
               <p className="text-white/40 text-sm text-center max-w-[220px]">Post some Sparks first, then come back here to turn them into a Highlight.</p>
             </div>
           ) : (
+            <>
+            <h3 className="text-white font-semibold text-sm mb-1">Choose Sparks</h3>
+            <p className="text-white/60 text-xs mb-3">Open a day to see its Sparks, then highlight the ones you want to keep.</p>
             <div className="grid grid-cols-3 gap-3">
               {archivedByDay.map(({ day, sparks }) => {
                 const cover = sparks[sparks.length - 1];
@@ -3310,6 +3337,7 @@ function SparkArchiveSheet({ archivedByDay, onClose, onOpenDay }: {
                 );
               })}
             </div>
+            </>
           )}
         </div>
       </motion.div>

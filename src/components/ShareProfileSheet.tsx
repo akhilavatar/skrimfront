@@ -527,7 +527,8 @@ export function ShareProfileSheet({ isOpen, onClose, user }: ShareProfileSheetPr
                           level="H"
                           includeMargin={true}
                           imageSettings={{
-                            src: 'https://api.iconify.design/lucide:zap.svg?color=white', // We'll just use a center logo
+                            // Low round 4 (IDN-B09): no outside icon request; the zap badge is drawn on top below.
+                            src: 'data:image/svg+xml;utf8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2232%22 height=%2232%22%3E%3Crect width=%2232%22 height=%2232%22 fill=%22white%22/%3E%3C/svg%3E',
                             x: undefined,
                             y: undefined,
                             height: 32,

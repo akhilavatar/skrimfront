@@ -1875,7 +1875,8 @@ export function SparkViewer({
                               ✨ {highlightName || group?.user?.displayName || "Highlight"}
                             </motion.span>
                             <span className="text-[11px] text-gray-400 font-medium leading-tight mt-0.5">
-                              Saved today
+                              {/* Low round 4 (IDN-B49): the real age, not always "today". */}
+                              {getSparkTimeAgo(spark)}
                             </span>
                           </>
                         ) : spark.isCollab ? (

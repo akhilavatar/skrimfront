@@ -1,19 +1,20 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Flag, ChevronRight, Check } from 'lucide-react';
+import { X, Flag, ChevronRight, Check, Bot, Frown, AlertTriangle, VenetianMask, EyeOff, Siren, BadgeDollarSign, HelpCircle, type LucideIcon } from 'lucide-react';
 import { reportOrbitUser } from '../lib/orbitApi';
 import { reportPerson, reportChatMessage, type ContentReportReason } from '../lib/pulseContentApi';
 
-const REPORT_REASONS = [
-  { id: 'spam', label: 'Spam or fake account', icon: '🤖' },
-  { id: 'harassment', label: 'Harassment or bullying', icon: '😡' },
-  { id: 'hate', label: 'Hate speech or discrimination', icon: '⚠️' },
-  { id: 'impersonation', label: 'Pretending to be someone else', icon: '🎭' },
-  { id: 'nudity', label: 'Nudity or sexual content', icon: '🔞' },
-  { id: 'violence', label: 'Violence or dangerous content', icon: '🚨' },
-  { id: 'scam', label: 'Scam or fraud', icon: '💸' },
-  { id: 'other', label: 'Something else', icon: '❓' },
+// Low round 4 (IDN-B36): line icons, matching the profile menu, not colour emoji.
+const REPORT_REASONS: { id: string; label: string; icon: LucideIcon }[] = [
+  { id: 'spam', label: 'Spam or fake account', icon: Bot },
+  { id: 'harassment', label: 'Harassment or bullying', icon: Frown },
+  { id: 'hate', label: 'Hate speech or discrimination', icon: AlertTriangle },
+  { id: 'impersonation', label: 'Pretending to be someone else', icon: VenetianMask },
+  { id: 'nudity', label: 'Nudity or sexual content', icon: EyeOff },
+  { id: 'violence', label: 'Violence or dangerous content', icon: Siren },
+  { id: 'scam', label: 'Scam or fraud', icon: BadgeDollarSign },
+  { id: 'other', label: 'Something else', icon: HelpCircle },
 ];
 
 // The server's `reason` field is an open, format-constrained string (not a
@@ -143,7 +144,7 @@ export const ReportUserSheet = ({ isOpen, onClose, reportedUserId, displayName, 
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className="sheet-panel w-full fixed bottom-0 inset-x-0 bg-skrim-surface border-t border-white/10 rounded-t-3xl z-[401] max-h-[90vh] flex flex-col overflow-hidden"
+            className="sheet-panel w-full fixed bottom-0 inset-x-0 bg-[#0A0A0A]/95 backdrop-blur-xl border-t border-white/10 rounded-t-3xl z-[401] max-h-[90vh] flex flex-col overflow-hidden"
           >
             <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
 
@@ -196,7 +197,7 @@ export const ReportUserSheet = ({ isOpen, onClose, reportedUserId, displayName, 
                       }`}
                     >
                       <div className="flex items-center gap-3">
-                        <span className="text-xl">{reason.icon}</span>
+                        <reason.icon className="w-5 h-5 text-[#00F0FF]" aria-hidden />
                         <span className={`font-medium text-sm ${selected === reason.id ? 'text-white' : 'text-white/70'}`}>
                           {reason.label}
                         </span>
@@ -240,7 +241,6 @@ export const ReportUserSheet = ({ isOpen, onClose, reportedUserId, displayName, 
                   <div className="bg-white/5 rounded-2xl p-4 border border-white/5">
                     <p className="text-white/40 text-xs uppercase tracking-wider font-bold mb-2">Reporting for</p>
                     <p className="text-white font-semibold">
-                      {REPORT_REASONS.find(r => r.id === selected)?.icon}{' '}
                       {REPORT_REASONS.find(r => r.id === selected)?.label}
                     </p>
                     {details && <p className="text-white/50 text-sm mt-2 italic">"{details}"</p>}

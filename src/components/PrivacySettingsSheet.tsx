@@ -44,9 +44,16 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
   const setReadReceiptsEnabled = useSettingsStore(s => s.setReadReceiptsEnabled);
   const onlineStatusVisible = useSettingsStore(s => s.onlineStatusVisible);
   const setOnlineStatusVisible = useSettingsStore(s => s.setOnlineStatusVisible);
-  useEffect(() => {
-    getMyOnlineStatusVisible().then((v) => { if (v !== useSettingsStore.getState().onlineStatusVisible) setOnlineStatusVisible(v); }).catch(() => {});
-  }, []);
+  // Low round 4 (SET-B22): a failed load says so, with Retry, instead of
+  // quietly showing an old value.
+  const [onlineStatusLoadFailed, setOnlineStatusLoadFailed] = useState(false);
+  const loadOnlineStatus = () => {
+    setOnlineStatusLoadFailed(false);
+    getMyOnlineStatusVisible()
+      .then((v) => { if (v !== useSettingsStore.getState().onlineStatusVisible) setOnlineStatusVisible(v); })
+      .catch(() => setOnlineStatusLoadFailed(true));
+  };
+  useEffect(() => { loadOnlineStatus(); }, []);
   const typingIndicatorsEnabled = useSettingsStore(s => s.typingIndicatorsEnabled);
   const setTypingIndicatorsEnabled = useSettingsStore(s => s.setTypingIndicatorsEnabled);
   const [isPrivate, setIsPrivate] = useState<boolean | null>(null);
@@ -274,7 +281,7 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
         exit={{ y: '100%', opacity: 0 }}
         transition={{ type: 'spring', damping: 25, stiffness: 300 }}
         role="dialog" aria-modal="true" aria-label="Privacy and safety"
-            className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[90vh] bg-skrim-surface rounded-t-3xl z-[301] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
+            className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[90vh] bg-[#0A0A0A]/95 backdrop-blur-xl rounded-t-3xl z-[301] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
       >
         <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
 
@@ -350,6 +357,12 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
                       <p className="text-white/40 text-xs mt-0.5">
                         {onlineStatusVisible ? "People you chat with can see when you're online" : "Hidden — and you won't see others' online status either"}
                       </p>
+                      {onlineStatusLoadFailed && (
+                        <p className="text-red-400 text-xs mt-1 flex items-center gap-2" role="alert">
+                          Couldn't load this setting.
+                          <button type="button" onClick={loadOnlineStatus} className="underline font-semibold text-[#00F0FF] min-h-8">Retry</button>
+                        </p>
+                      )}
                     </div>
                   </div>
                   <Switch
@@ -434,8 +447,8 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
                 className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-blue-500/10 flex items-center justify-center shrink-0">
-                    <Users className="w-5 h-5 text-blue-400" />
+                  <div className="w-10 h-10 rounded-full bg-[#00F0FF]/10 flex items-center justify-center shrink-0">
+                    <Users className="w-5 h-5 text-[#00F0FF]" />
                   </div>
                   <div>
                     <p className="font-bold text-white">Follow Requests</p>
@@ -452,8 +465,8 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
                 className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-red-500/10 flex items-center justify-center shrink-0">
-                    <UserX className="w-5 h-5 text-red-400" />
+                  <div className="w-10 h-10 rounded-full bg-[#00F0FF]/10 flex items-center justify-center shrink-0">
+                    <UserX className="w-5 h-5 text-[#00F0FF]" />
                   </div>
                   <div>
                     <p className="font-bold text-white">Blocked Users</p>
@@ -470,8 +483,8 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
                 className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-orange-500/10 flex items-center justify-center shrink-0">
-                    <VolumeX className="w-5 h-5 text-orange-400" />
+                  <div className="w-10 h-10 rounded-full bg-[#00F0FF]/10 flex items-center justify-center shrink-0">
+                    <VolumeX className="w-5 h-5 text-[#00F0FF]" />
                   </div>
                   <div>
                     <p className="font-bold text-white">Muted Users</p>
@@ -488,8 +501,8 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
                 className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-yellow-500/10 flex items-center justify-center shrink-0">
-                    <Ban className="w-5 h-5 text-yellow-400" />
+                  <div className="w-10 h-10 rounded-full bg-[#00F0FF]/10 flex items-center justify-center shrink-0">
+                    <EyeOff className="w-5 h-5 text-[#00F0FF]" />
                   </div>
                   <div>
                     <p className="font-bold text-white">Restricted Users</p>
@@ -506,8 +519,8 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
                 className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-blue-500/10 flex items-center justify-center shrink-0">
-                    <Filter className="w-5 h-5 text-blue-400" />
+                  <div className="w-10 h-10 rounded-full bg-[#00F0FF]/10 flex items-center justify-center shrink-0">
+                    <Filter className="w-5 h-5 text-[#00F0FF]" />
                   </div>
                   <div>
                     <p className="font-bold text-white">Keyword Filters</p>
@@ -542,8 +555,8 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
                 className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-green-500/10 flex items-center justify-center shrink-0">
-                    <Users className="w-5 h-5 text-green-400" />
+                  <div className="w-10 h-10 rounded-full bg-[#00F0FF]/10 flex items-center justify-center shrink-0">
+                    <Users className="w-5 h-5 text-[#00F0FF]" />
                   </div>
                   <div>
                     <p className="font-bold text-white">Close Friends</p>

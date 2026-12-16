@@ -221,7 +221,7 @@ export function DeviceSessionsSettingsSheet({ isOpen, onClose, onBack }: Props) 
             exit={{ y: '100%', opacity: 0 }}
             transition={{ type: 'spring', damping: 25, stiffness: 300 }}
             role="dialog" aria-modal="true" aria-label="Devices and sessions"
-            className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-skrim-surface rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
+            className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-[#0A0A0A]/95 backdrop-blur-xl rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
           >
             <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
             <div className="px-6 flex items-center gap-3 pb-4 shrink-0 border-b border-white/5">
@@ -343,7 +343,7 @@ export function DeviceSessionsSettingsSheet({ isOpen, onClose, onBack }: Props) 
                     <button
                       onClick={handleEnrollPasskey}
                       disabled={enrolling}
-                      className="flex items-center gap-1 px-3 py-1.5 bg-neon-blue/10 hover:bg-neon-blue/20 border border-neon-blue/30 rounded-xl text-xs font-bold text-neon-blue transition-colors disabled:opacity-50"
+                      className="flex items-center gap-1 min-h-11 px-4 bg-neon-blue/10 hover:bg-neon-blue/20 border border-neon-blue/30 rounded-xl text-xs font-bold text-neon-blue transition-colors disabled:opacity-50"
                     >
                       <Plus className="w-3.5 h-3.5" /> {enrolling ? 'Adding…' : 'Add Passkey'}
                     </button>
@@ -406,7 +406,7 @@ export function DeviceSessionsSettingsSheet({ isOpen, onClose, onBack }: Props) 
                         ) : (
                           <button
                             onClick={() => setConfirmingPasskeyId(pk.credentialId)}
-                            className="p-2 bg-white/5 hover:bg-red-500/10 border border-white/10 hover:border-red-500/30 rounded-xl text-gray-400 hover:text-red-300 transition-colors shrink-0"
+                            className="w-11 h-11 flex items-center justify-center bg-white/5 hover:bg-red-500/10 border border-white/10 hover:border-red-500/30 rounded-xl text-gray-400 hover:text-red-300 transition-colors shrink-0"
                             aria-label="Remove passkey"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -432,7 +432,7 @@ export function DeviceSessionsSettingsSheet({ isOpen, onClose, onBack }: Props) 
                       handleGenerateBackupCodes();
                     }}
                     disabled={generatingCodes}
-                    className="flex items-center gap-1 px-3 py-1.5 bg-neon-purple/10 hover:bg-neon-purple/20 border border-neon-purple/30 rounded-xl text-xs font-bold text-neon-purple transition-colors disabled:opacity-50"
+                    className="flex items-center gap-1 min-h-11 px-4 bg-neon-purple/10 hover:bg-neon-purple/20 border border-neon-purple/30 rounded-xl text-xs font-bold text-neon-purple transition-colors disabled:opacity-50"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     {generatingCodes
@@ -452,7 +452,7 @@ export function DeviceSessionsSettingsSheet({ isOpen, onClose, onBack }: Props) 
                       <button
                         onClick={handleGenerateBackupCodes}
                         disabled={generatingCodes}
-                        className="px-3 py-1.5 bg-orange-500/20 hover:bg-orange-500/30 border border-orange-500/40 rounded-xl text-xs font-bold text-orange-300 transition-colors disabled:opacity-50"
+                        className="min-h-11 px-4 bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 rounded-xl text-xs font-bold text-red-300 transition-colors disabled:opacity-50"
                       >
                         {generatingCodes ? 'Generating…' : 'Yes, regenerate'}
                       </button>
@@ -604,7 +604,7 @@ function DeviceRow({
             </span>
           )}
         </div>
-        <p className="text-white/50 text-xs mt-0.5 truncate">{device.platform} · {device.deviceType}</p>
+        <p className="text-white/50 text-xs mt-0.5 truncate">{device.platform} · {device.deviceType} · ID …{device.deviceId.slice(-6)}</p>
         <p className="text-white/40 text-xs mt-0.5">
           Registered {formatRelativeTime(device.registeredAt)} · Last seen {formatRelativeTime(device.lastSeenAt)}
         </p>
@@ -631,7 +631,8 @@ function DeviceRow({
         ) : (
           <button
             onClick={onRequestRevoke}
-            className="min-h-11 px-3 bg-white/5 hover:bg-red-500/10 border border-white/10 hover:border-red-500/30 rounded-xl text-xs font-semibold text-gray-400 hover:text-red-300 transition-colors shrink-0"
+            aria-label={`Revoke ${friendlyDeviceName(device.deviceName)}, registered ${formatRelativeTime(device.registeredAt)}`}
+            className="min-h-11 px-4 bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 rounded-xl text-xs font-bold text-red-300 transition-colors shrink-0"
           >
             Revoke
           </button>

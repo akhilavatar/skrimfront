@@ -91,12 +91,21 @@ export const ScreenTimerGuard = ({ onLogout }: ScreenTimerGuardProps) => {
         return true;
       });
     };
-    const onVisibility = () => { lastTick = Date.now(); };
+    // Low round 4 (SET-B07): check straight away on open and whenever the
+    // app comes back on screen, not only on the next 15-second tick, so a
+    // reload or tab switch can't hide a lock that is already due.
+    const onVisibility = () => {
+      lastTick = Date.now();
+      if (!document.hidden) tick();
+    };
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onVisibility);
+    tick();
     const interval = setInterval(tick, TICK_MS);
     return () => {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onVisibility);
     };
   }, [screenTimerMode, limitMs]);
 
@@ -127,13 +136,6 @@ export const ScreenTimerGuard = ({ onLogout }: ScreenTimerGuardProps) => {
     waitFor(limitMs);
   };
 
-  const handleCancelLogout = () => {
-    if (countdownRef.current) clearInterval(countdownRef.current);
-    countdownRef.current = null;
-    setShowHardLogout(false);
-    waitFor(limitMs);
-  };
-
   const formatDuration = (mins: number) => {
     if (mins < 60) return `${mins} min`;
     const h = Math.floor(mins / 60);
@@ -147,25 +149,25 @@ export const ScreenTimerGuard = ({ onLogout }: ScreenTimerGuardProps) => {
       {showReminder && (
         <motion.div
           key="reminder"
-          initial={{ opacity: 0, y: -80 }}
+          initial={{ opacity: 0, y: 80 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -80 }}
-          className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] w-[90vw] max-w-sm"
+          exit={{ opacity: 0, y: 80 }}
+          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[9999] w-[90vw] max-w-sm"
         >
-          <div className="bg-skrim-surface-7 border border-yellow-500/40 rounded-2xl p-4 shadow-[0_0_30px_rgba(234,179,8,0.2)]">
+          <div className="bg-skrim-surface-7 border border-[#00F0FF]/40 rounded-2xl p-4 shadow-[0_0_30px_rgba(0,240,255,0.2)]">
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-full bg-yellow-500/20 flex items-center justify-center shrink-0">
-                <Bell className="w-5 h-5 text-yellow-400" />
+              <div className="w-10 h-10 rounded-full bg-[#00F0FF]/20 flex items-center justify-center shrink-0">
+                <Bell className="w-5 h-5 text-[#00F0FF]" />
               </div>
               <div className="flex-1">
                 <p className="font-bold text-white text-sm">Time Check 🕐</p>
                 <p className="text-white/60 text-xs mt-0.5">
-                  You've been on Skrim for <span className="text-yellow-400 font-semibold">{formatDuration(screenTimerDuration)}</span>. Time for a break?
+                  You've been on Skrim for <span className="text-[#00F0FF] font-semibold">{formatDuration(screenTimerDuration)}</span>. Time for a break?
                 </p>
                 <div className="flex gap-2 mt-3">
                   <button
                     onClick={handleSnooze}
-                    className="flex-1 py-2 rounded-xl bg-yellow-500/20 text-yellow-400 text-xs font-bold border border-yellow-500/30 hover:bg-yellow-500/30 transition"
+                    className="flex-1 py-2 rounded-xl bg-[#00F0FF]/20 text-[#00F0FF] text-xs font-bold border border-[#00F0FF]/30 hover:bg-[#00F0FF]/30 transition"
                   >
                     Snooze 30 min
                   </button>
@@ -177,8 +179,8 @@ export const ScreenTimerGuard = ({ onLogout }: ScreenTimerGuardProps) => {
                   </button>
                 </div>
               </div>
-              <button onClick={handleDismiss} aria-label="Dismiss reminder" className="text-white/30 hover:text-white/60">
-                <X className="w-4 h-4" />
+              <button onClick={handleDismiss} aria-label="Dismiss reminder" className="w-11 h-11 -mt-2 -mr-2 flex items-center justify-center rounded-full text-white/60 hover:text-white hover:bg-white/10 shrink-0">
+                <X className="w-5 h-5" />
               </button>
             </div>
           </div>
@@ -200,16 +202,16 @@ export const ScreenTimerGuard = ({ onLogout }: ScreenTimerGuardProps) => {
             initial={{ scale: 0.9, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.9, opacity: 0 }}
-            className="relative bg-skrim-surface-7 border border-orange-500/30 rounded-3xl p-8 mx-6 max-w-sm w-full shadow-[0_0_60px_rgba(249,115,22,0.2)] text-center"
+            className="relative bg-skrim-surface-7 border border-[#B026FF]/30 rounded-3xl p-8 mx-6 max-w-sm w-full shadow-[0_0_60px_rgba(176,38,255,0.2)] text-center"
           >
-            <div className="w-16 h-16 rounded-full bg-orange-500/20 flex items-center justify-center mx-auto mb-4">
-              <Lock className="w-8 h-8 text-orange-400" />
+            <div className="w-16 h-16 rounded-full bg-[#B026FF]/20 flex items-center justify-center mx-auto mb-4">
+              <Lock className="w-8 h-8 text-[#B026FF]" />
             </div>
             <h2 className="text-xl font-black text-white mb-2">Take a Break 🧘</h2>
             <p className="text-white/50 text-sm mb-1">
               You've been scrolling for
             </p>
-            <p className="text-orange-400 font-black text-2xl mb-4">
+            <p className="text-[#B026FF] font-black text-2xl mb-4">
               {formatDuration(screenTimerDuration)}
             </p>
             <p className="text-white/40 text-xs mb-6">
@@ -218,7 +220,7 @@ export const ScreenTimerGuard = ({ onLogout }: ScreenTimerGuardProps) => {
             <div className="flex flex-col gap-3">
               <button
                 onClick={handleContinue}
-                className="w-full py-3 rounded-2xl bg-orange-500/20 text-orange-400 font-bold border border-orange-500/30 hover:bg-orange-500/30 transition active:scale-95"
+                className="w-full py-3 rounded-2xl bg-[#B026FF]/20 text-[#B026FF] font-bold border border-[#B026FF]/30 hover:bg-[#B026FF]/30 transition active:scale-95"
               >
                 I'm back, Continue →
               </button>
@@ -273,16 +275,12 @@ export const ScreenTimerGuard = ({ onLogout }: ScreenTimerGuardProps) => {
               Logging you out automatically in <span className="text-red-400 font-bold">{countdown}s</span>. Your data is safe.
             </p>
 
+            {/* SET-B07: Hard Logout is the limit you chose, so there's no
+                "stay" button here; Soft Lock is the mode that lets you go on. */}
             <div className="flex gap-3">
               <button
-                onClick={handleCancelLogout}
-                className="flex-1 py-3 rounded-2xl bg-white/5 text-white/60 font-bold border border-white/10 hover:bg-white/10 transition active:scale-95 text-sm"
-              >
-                Cancel & Stay
-              </button>
-              <button
                 onClick={onLogout}
-                className="flex-1 py-3 rounded-2xl bg-red-500/20 text-red-400 font-bold border border-red-500/30 hover:bg-red-500/30 transition active:scale-95 text-sm flex items-center justify-center gap-2"
+                className="flex-1 min-h-12 py-3 rounded-2xl bg-red-500/20 text-red-400 font-bold border border-red-500/30 hover:bg-red-500/30 transition active:scale-95 text-sm flex items-center justify-center gap-2"
               >
                 <LogOut className="w-4 h-4" /> Log Out Now
               </button>
