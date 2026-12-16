@@ -10,6 +10,7 @@ import { apiClient } from '../apiClient';
 import { getResolvedContact } from '../contactResolution';
 import { getRevealedOrbitContact } from '../orbitReveal';
 import { getCachedConversation, isRealConversationId } from '../conversationDirectory';
+import { groupAvatar } from '../groupAvatar';
 
 export interface MockChatEntry {
   id: string;
@@ -128,7 +129,7 @@ export function getChatById(chatId?: string | null): { displayName: string; avat
       if (conversation.isGroup) {
         return {
           displayName: conversation.name || 'Group Chat',
-          avatar: `https://api.dicebear.com/7.x/shapes/svg?seed=${encodeURIComponent(conversation.conversationId)}`,
+          avatar: groupAvatar(conversation.conversationId),
           isGroup: true,
         };
       }

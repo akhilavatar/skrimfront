@@ -339,7 +339,7 @@ export async function getGroupInviteToken(conversationId: string, reset = false)
   return (await call("POST", `/groups/${encodeURIComponent(conversationId)}/invite-link`, { reset })).token;
 }
 
-export interface GroupInvitePreview { conversationId: string; name: string; avatarUrl: string | null; memberCount: number; alreadyMember: boolean }
+export interface GroupInvitePreview { conversationId: string; name: string; avatarUrl: string | null; description?: string | null; memberCount: number; alreadyMember: boolean }
 
 export async function previewGroupInvite(token: string): Promise<GroupInvitePreview> {
   return (await call("GET", `/group-invites/${encodeURIComponent(token)}`)).group;
@@ -396,4 +396,15 @@ export async function listConversationStreaks(): Promise<Record<string, { curren
     throw new ConversationsApiError(data?.error || `GET /conversations/streaks failed: HTTP ${res.status}`, codeForStatus(res.status));
   }
   return data.streaks;
+}
+
+/**
+ * Low round 3 (CON-B90): online status for up to 50 people in one call.
+ * "hidden" means the person (or you) turned activity status off, or a block.
+ */
+export async function getPresenceMany(userIds: string[]): Promise<Record<string, { status: string; lastActiveAt: string | null }>> {
+  const ids = Array.from(new Set(userIds.filter(Boolean))).slice(0, 50);
+  if (!ids.length) return {};
+  const d = await call("GET", `/presence?userIds=${ids.map(encodeURIComponent).join(",")}`);
+  return d?.statuses && typeof d.statuses === "object" ? d.statuses : {};
 }

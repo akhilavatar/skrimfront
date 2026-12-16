@@ -28,6 +28,7 @@ function looksLikeUserId(id: string): boolean {
 export default function SavedCallsScreen() {
   const navigate = useNavigate();
   const bookmarks = useCallBookmarksStore((s) => s.bookmarks);
+  const loadError = useCallBookmarksStore((s) => s.error);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -53,7 +54,8 @@ export default function SavedCallsScreen() {
 
   const remove = async (b: CallBookmark) => {
     if (!window.confirm(`Remove the saved call with ${b.contactName}?`)) return;
-    await useCallBookmarksStore.getState().removeBookmark(b.id);
+    const ok = await useCallBookmarksStore.getState().removeBookmark(b.id);
+    if (!ok) flashToast("Couldn't remove it. Check your connection and try again.");
   };
 
   const sorted = [...bookmarks].sort((a, b) => b.bookmarkedAt - a.bookmarkedAt);
@@ -68,6 +70,8 @@ export default function SavedCallsScreen() {
           <Bookmark className="w-4 h-4 text-neon-purple" /> Saved calls
         </h1>
       </header>
+
+      {loadError && <p role="status" className="mx-4 mt-3 text-xs text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">{loadError}</p>}
 
       {loading && sorted.length === 0 ? (
         <p className="text-center text-white/40 text-sm mt-16">Loading…</p>

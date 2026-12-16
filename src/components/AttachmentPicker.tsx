@@ -331,7 +331,7 @@ export function AttachmentPicker({ onSendPhoto, onSendVideo, onSendFile, onSendS
                    <span className="text-lg">👁️</span>
                    <div>
                      <p className={`text-sm font-bold ${viewOnce ? 'text-white' : 'text-white/70'}`}>View once</p>
-                     <p className="text-[10px] text-white/40">Disappears after recipient views it</p>
+                     <p className="text-xs text-white/40">Disappears after recipient views it</p>
                    </div>
                  </div>
                  <div className={`w-10 h-6 rounded-full transition-all relative ${viewOnce ? 'bg-neon-purple' : 'bg-white/20'}`}>
@@ -469,7 +469,7 @@ export function AttachmentPicker({ onSendPhoto, onSendVideo, onSendFile, onSendS
                 <Music size={16}/> Upload Audio File
               </button>
             </div>
-            <div className="px-4 py-2 text-[10px] uppercase font-bold text-white/40 tracking-wider">Trending Songs</div>
+            <div className="px-4 py-2 text-xs uppercase font-bold text-white/40 tracking-wider">Trending Songs</div>
             <div className="flex-1 overflow-y-auto px-4 pb-32">
               {trendingSongsLoading ? (
                 <div className="flex items-center justify-center py-8 text-white/40 text-sm">Loading…</div>
@@ -613,7 +613,7 @@ export function AttachmentPicker({ onSendPhoto, onSendVideo, onSendFile, onSendS
       <motion.div
         initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
         transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-        className="sheet-panel w-full relative z-50 bg-skrim-surface-2 rounded-t-3xl border-t border-white/10 shadow-2xl overflow-hidden"
+        className="sheet-panel w-full relative z-50 bg-[#0A0A0A]/95 backdrop-blur-xl rounded-t-3xl border-t border-white/10 shadow-2xl overflow-hidden"
         style={{ height: step === 'menu' ? 'auto' : '450px' }}
       >
         {renderContent()}
