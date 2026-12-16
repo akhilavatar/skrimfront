@@ -9,17 +9,29 @@ import { TimePicker } from '../components/ui/SkrimDatePicker';
 import { approveFollowRequest, denyFollowRequest } from '../lib/userProfileApi';
 
 /** "5m ago" from the real time, refreshed every minute. */
-function timeAgo(createdAt?: number, fallback?: string): string {
+// Low round 8 (SIG-B06): times read in the phone's own language
+// ("5 मिनट पहले" on a Hindi phone); English stays as it was.
+const userLang = typeof navigator !== 'undefined' ? navigator.language || 'en' : 'en';
+const isEnglish = /^en\b/i.test(userLang);
+let rtf: Intl.RelativeTimeFormat | null = null;
+try { rtf = new Intl.RelativeTimeFormat(userLang, { numeric: 'auto', style: 'short' }); } catch { rtf = null; }
+export function timeAgo(createdAt?: number, fallback?: string): string {
   if (!createdAt) return fallback || '';
   const s = Math.max(0, Math.floor((Date.now() - createdAt) / 1000));
-  if (s < 60) return 'Just now';
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ago`;
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
   const d = Math.floor(h / 24);
+  if (!isEnglish && rtf && d < 7) {
+    if (s < 60) return rtf.format(0, 'second');
+    if (m < 60) return rtf.format(-m, 'minute');
+    if (h < 24) return rtf.format(-h, 'hour');
+    return rtf.format(-d, 'day');
+  }
+  if (s < 60) return 'Just now';
+  if (m < 60) return `${m}m ago`;
+  if (h < 24) return `${h}h ago`;
   if (d < 7) return `${d}d ago`;
-  return new Date(createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  return new Date(createdAt).toLocaleDateString(userLang, { day: 'numeric', month: 'short' });
 }
 
 function groupOf(createdAt?: number): 'Today' | 'This week' | 'Earlier' {
@@ -107,6 +119,9 @@ export default function SignalScreen() {
     pushBusy,
     pushError,
     pushSubscriptions,
+    pushUnavailable,
+    signalsLoaded,
+    signalsLoadError,
     requestPushPermission,
     hydratePushStatus,
     unsubscribePushDevice,
@@ -152,14 +167,14 @@ export default function SignalScreen() {
     const t = notif.type;
     if (t === 'calendar_reminder') return navigate('/calendar');
     if (t === 'grind_reminder') return navigate('/');
-    if (t === 'follow_request') return;
+    if (t === 'follow_request') { if (!notif.requestId) openProfile(notif); return; }
     if (t === 'message_request') return navigate('/connect?tab=requests');
     if ((t === 'game_challenge' || t === 'game_invite' || t === 'message' || t === 'new_message') && notif.chatId) return navigate(`/chat/${notif.chatId}`);
     if (t === 'lang_match') return navigate(notif.languages?.length ? `/vibes?lang=${notif.languages[0]}` : '/vibes');
     if (notif.sparkId) return navigate(t === 'spark_reply' ? `/spark/${notif.sparkId}?insights=1` : `/spark/${notif.sparkId}`);
     if (notif.vibeId) return navigate(notif.commentId ? `/vibes?id=${notif.vibeId}&comment=${notif.commentId}` : `/vibes?id=${notif.vibeId}`);
     // Low round 6 (PUL-B14): a post notification opens that post.
-    if (notif.postId) return navigate(`/post/${encodeURIComponent(notif.postId)}`);
+    if (notif.postId) return navigate(`/post/${encodeURIComponent(notif.postId)}${notif.commentId ? `?comment=${encodeURIComponent(notif.commentId)}` : ''}`);
     if ((t === 'world_join' || t === 'world_admin' || t === 'world_event' || t === 'world_announcement') && notif.worldId) return navigate(`/world/${notif.worldId}`);
     if (t === 'vyapora') return notif.chatId ? navigate(`/chat/${notif.chatId}`) : navigate(`/vyapora?tab=${notif.vyaporaTab || 'browse'}`);
     if (t === 'love_like') return navigate('/orbit/love?tab=likes');
@@ -167,6 +182,11 @@ export default function SignalScreen() {
     if (t === 'orbit_icebreaker') return navigate('/orbit?inbox=1');
     if (t === 'orbit_icebreaker_accepted') return navigate('/orbit?matches=1');
     if (t === 'new_follower' || t === 'follow' || t === 'fomo') return openProfile(notif);
+    // Low round 8 (SIG-B13): anything still without a place to go lands on
+    // the closest screen instead of doing nothing.
+    if (t === 'new_message' || t === 'message' || t === 'game_challenge' || t === 'game_invite') return navigate('/connect');
+    if (t === 'world_admin' || t === 'world_join' || t === 'world_event' || t === 'world_announcement') return navigate('/worlds');
+    if (t === 'mention' || t === 'comment' || t === 'repost') return openProfile(notif);
   };
 
   const respondToFollow = async (notif: Signal, approve: boolean) => {
@@ -246,7 +266,18 @@ export default function SignalScreen() {
       </header>
 
       <div className="flex flex-col flex-1 px-4 py-2">
-        {filtered.length === 0 ? (
+        {/* Low round 8 (SIG-B03): a failed refresh says so, with Try again. */}
+        {signalsLoadError && (
+          <div role="alert" className="mt-2 flex items-center justify-between gap-3 rounded-xl bg-red-500/10 border border-red-500/20 px-3 py-2">
+            <p className="text-xs text-red-300">{signalsLoadError}</p>
+            <button onClick={() => { void fetchSignals(); }} className="min-h-11 px-3 text-xs font-bold text-white rounded-full bg-white/10 hover:bg-white/20 shrink-0">Try again</button>
+          </div>
+        )}
+        {!signalsLoaded && filtered.length === 0 ? (
+          <div className="py-16 flex justify-center" aria-label="Loading notifications">
+            <div className="w-7 h-7 rounded-full border-2 border-white/20 border-t-neon-purple animate-spin" />
+          </div>
+        ) : filtered.length === 0 && signalsLoadError ? null : filtered.length === 0 ? (
           <div className="p-4">
             <WelcomeCard compact title="You're all caught up" message="Likes, comments, follows and messages will show up here." />
           </div>
@@ -374,7 +405,7 @@ export default function SignalScreen() {
                       <span className="px-3 py-1.5 rounded-full bg-[#1DB954]/20 text-[#1DB954] text-xs font-bold mt-1 whitespace-nowrap">Enabled</span>
                     ) : pushPermission === 'denied' ? (
                       <span className="px-3 py-1.5 rounded-full bg-red-500/20 text-red-400 text-xs font-bold mt-1 whitespace-nowrap">Blocked</span>
-                    ) : pushPermission === 'unsupported' ? null : (
+                    ) : pushPermission === 'unsupported' || pushUnavailable ? null : (
                       <button onClick={() => requestPushPermission()} disabled={pushBusy} className="min-h-11 px-4 py-2 rounded-xl bg-neon-blue text-black text-xs font-bold disabled:opacity-50 mt-1 whitespace-nowrap">
                         {pushBusy ? 'Enabling…' : 'Enable'}
                       </button>
@@ -430,6 +461,18 @@ export default function SignalScreen() {
                   </Row>
                   <Row title="Replies to your comments" desc="When someone replies to your comment." sub>
                     <Switch small on={store.repliesSignalsEnabled} onToggle={() => store.toggleRepliesSignals(!store.repliesSignalsEnabled)} label="Replies to your comments" />
+                  </Row>
+                </Group>
+
+                <Group>
+                  <Row title="New followers" desc="When someone follows you." inner>
+                    <Switch on={store.newFollowersSignalsEnabled} onToggle={() => store.toggleNewFollowersSignals(!store.newFollowersSignalsEnabled)} label="New followers" />
+                  </Row>
+                  <Row title="New messages" desc="When someone sends you a message." inner>
+                    <Switch on={store.newMessagesSignalsEnabled} onToggle={() => store.toggleNewMessagesSignals(!store.newMessagesSignalsEnabled)} label="New messages" />
+                  </Row>
+                  <Row title="World events" desc="New events and announcements in Worlds you've joined." inner>
+                    <Switch on={store.worldEventsSignalsEnabled} onToggle={() => store.toggleWorldEventsSignals(!store.worldEventsSignalsEnabled)} label="World events" />
                   </Row>
                 </Group>
 

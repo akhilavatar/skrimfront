@@ -34,7 +34,25 @@ const DATED: [string, Festival][] = [
   ['2027-10-09', { id: 'dussehra', name: 'Dussehra', emoji: '🏹' }],
   ['2027-10-29', { id: 'diwali', name: 'Diwali', emoji: '🪔' }],
   ['2027-11-13', { id: 'guru_nanak_jayanti', name: 'Guru Nanak Jayanti', emoji: '🙏' }],
+  // 2028 (Low round 8, CAL-B05). India dates from a published 2028 holiday
+  // list; the two Eids are tentative there, as they always are this early.
+  // Guru Nanak Jayanti 2028 wasn't listed, so it's left out for now.
+  ['2028-01-15', { id: 'makar_sankranti', name: 'Makar Sankranti / Pongal', emoji: '🪁' }],
+  ['2028-02-23', { id: 'maha_shivaratri', name: 'Maha Shivaratri', emoji: '🔱' }],
+  ['2028-02-27', { id: 'eid_al_fitr', name: 'Eid al-Fitr', emoji: '🌙' }],
+  ['2028-03-11', { id: 'holi', name: 'Holi', emoji: '🎨' }],
+  ['2028-05-06', { id: 'eid_al_adha', name: 'Eid al-Adha (Bakrid)', emoji: '🌙' }],
+  ['2028-08-05', { id: 'raksha_bandhan', name: 'Raksha Bandhan', emoji: '🧵' }],
+  ['2028-08-13', { id: 'janmashtami', name: 'Janmashtami', emoji: '🪈' }],
+  ['2028-08-23', { id: 'ganesh_chaturthi', name: 'Ganesh Chaturthi', emoji: '🐘' }],
+  ['2028-09-27', { id: 'dussehra', name: 'Dussehra', emoji: '🏹' }],
+  ['2028-10-17', { id: 'diwali', name: 'Diwali', emoji: '🪔' }],
 ];
+
+/** The last day this file has festival dates for (a test warns a year ahead). */
+export function lastDatedFestivalDay(): string {
+  return DATED.map(([iso]) => iso).sort().slice(-1)[0];
+}
 
 export interface UpcomingFestival extends Festival { date: Date; month: number; day: number; daysUntil: number }
 
