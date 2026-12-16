@@ -121,7 +121,7 @@ export default function WorldsScreen() {
 
   return (
     <div
-      className="w-full h-full bg-[#0A0A14] overflow-y-auto text-white flex flex-col pt-safe-top pb-[80px] relative scroll-smooth"
+      className="w-full h-full bg-[#0A0A14] overflow-y-auto text-white flex flex-col pt-safe-top pb-[calc(var(--bottom-nav-h)+3rem)] relative scroll-smooth"
       onScroll={handleScroll}
     >
       {/* Scroll parallax background blobs */}
@@ -162,7 +162,7 @@ export default function WorldsScreen() {
             <button
               onClick={() => navigate("/live")}
               aria-label="Live streams"
-              className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors"
+              className="hit-44 w-9 h-9 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors"
               title="Live streams"
             >
               <Radio className="w-4 h-4 text-neon-blue" />
@@ -170,11 +170,11 @@ export default function WorldsScreen() {
             <button
               onClick={() => navigate("/worlds/activity")}
               aria-label="World activity"
-              className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors relative"
+              className="hit-44 w-9 h-9 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors relative"
             >
               <Bell className="w-4 h-4 text-white" />
               {unreadNotifCount > 0 && (
-                <span className="absolute -top-1 -right-1 flex flex-col items-center justify-center min-w-[16px] h-4 bg-neon-purple text-white text-[9px] font-bold rounded-full px-1 shadow-[0_0_8px_rgba(176,38,255,0.6)]">
+                <span className="absolute -top-1 -right-1 flex flex-col items-center justify-center min-w-[16px] h-4 bg-neon-purple text-white text-[10px] font-bold rounded-full px-1 shadow-[0_0_8px_rgba(176,38,255,0.6)]">
                   {unreadNotifCount}
                 </span>
               )}
@@ -189,7 +189,7 @@ export default function WorldsScreen() {
             <button 
               onClick={() => setShowCreateFlow(true)}
               aria-label="Create a World"
-              className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors"
+              className="hit-44 w-9 h-9 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors"
             >
               <svg
                 width="20"
@@ -225,7 +225,7 @@ export default function WorldsScreen() {
         ) : error ? (
           <div className="flex flex-col items-center justify-center py-20 text-center px-8">
             <p className="text-red-400 font-medium mb-3">{error}</p>
-            <button onClick={() => refresh()} className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Try Again</button>
+            <button onClick={() => refresh()} className="min-h-11 px-4 py-2 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Try Again</button>
           </div>
         ) : (
           <>
@@ -367,7 +367,7 @@ function MemberConstellation({
     <div className="relative h-16 pointer-events-none flex items-center gap-1.5" data-testid="world-card-members">
       {joined && (
         <span
-          className="text-[9px] font-bold text-white bg-black/70 rounded-full h-6 px-2 flex items-center border"
+          className="text-[10px] font-bold text-white bg-black/70 rounded-full h-6 px-2 flex items-center border"
           style={{ borderColor: colors[0], boxShadow: `0 0 10px ${colors[0]}80` }}
         >
           You're in
@@ -555,7 +555,7 @@ function WorldCard({
           <div className="flex items-center gap-2">
             {world.paid && (
               <div className="bg-gradient-to-r from-skrim-warning to-[#D97706] px-2 py-0.5 rounded-full flex items-center relative overflow-hidden shadow-[0_0_10px_rgba(245,158,11,0.3)]">
-                <span className="text-[9px] font-black text-white uppercase tracking-wider relative z-10">
+                <span className="text-[10px] font-black text-white uppercase tracking-wider relative z-10">
                   💎 PAID
                 </span>
                 <motion.div
@@ -745,7 +745,7 @@ function WorldCard({
                 </AnimatePresence>
               </div>
             ) : isWide && world.active ? (
-              <button className="bg-skrim-error/20 hover:bg-skrim-error/30 text-skrim-error text-[12px] font-bold px-4 py-1.5 rounded-full border border-skrim-error/30 active:scale-95 transition-all shrink-0">
+              <button className="min-h-11 bg-skrim-error/20 hover:bg-skrim-error/30 text-skrim-error text-[12px] font-bold px-4 py-1.5 rounded-full border border-skrim-error/30 active:scale-95 transition-all shrink-0">
                 Enter
               </button>
             ) : joined ? (
@@ -804,7 +804,7 @@ function EntryAnimation({ stage, onSkip }: { stage: number; onSkip: () => void }
   // Stage 4: Finished
 
   return (
-    <div
+    <div role="button" tabIndex={0}
       onClick={onSkip}
       className="fixed inset-0 z-[100] bg-[#0A0A14] flex flex-col items-center justify-center overflow-hidden cursor-pointer"
     >

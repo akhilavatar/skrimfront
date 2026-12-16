@@ -72,7 +72,7 @@ function LevelMap({ progress, onPlay }: { progress: Progress; onPlay: (level: nu
   };
   const th = themeFor(next), gi = GOAL_INFO[levelConfig(next).goal];
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-28 w-full">
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--bottom-nav-h)+3rem)] w-full">
       <div className="max-w-xl mx-auto w-full">
         <div className="rounded-3xl bg-gradient-to-br from-orange-600/30 to-amber-400/10 border border-white/10 p-4 mb-4 flex items-center gap-3">
           <div className="flex-1 min-w-0">
@@ -84,9 +84,9 @@ function LevelMap({ progress, onPlay }: { progress: Progress; onPlay: (level: nu
           <button onClick={() => onPlay(next)} className="btn-primary px-6">Play</button>
         </div>
         <div className="flex items-center gap-2 mb-3">
-          <button onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0} aria-label="Previous levels" className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30"><ChevronLeft className="w-4 h-4 text-white" /></button>
+          <button onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0} aria-label="Previous levels" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30"><ChevronLeft className="w-4 h-4 text-white" /></button>
           <p className="flex-1 text-center text-white font-black text-sm">Levels {first.toLocaleString('en-IN')}–{Math.min(first + PAGE - 1, MAX_LEVEL).toLocaleString('en-IN')}</p>
-          <button onClick={() => setPage((p) => Math.min(pages - 1, p + 1))} disabled={page >= pages - 1} aria-label="Next levels" className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30"><ChevronRight className="w-4 h-4 text-white" /></button>
+          <button onClick={() => setPage((p) => Math.min(pages - 1, p + 1))} disabled={page >= pages - 1} aria-label="Next levels" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30"><ChevronRight className="w-4 h-4 text-white" /></button>
         </div>
         <div className="flex gap-2 mb-3">
           <input value={jump} onChange={(e) => setJump(e.target.value.replace(/\D/g, '').slice(0, 5))} onKeyDown={(e) => e.key === 'Enter' && go()} inputMode="numeric" placeholder="Go to level…"
@@ -98,16 +98,16 @@ function LevelMap({ progress, onPlay }: { progress: Progress; onPlay: (level: nu
             const locked = lvl > next, st = starsOf(progress, lvl);
             const mark = lvl % 50 === 0 ? '👑' : lvl % 10 === 0 ? '🔥' : '';
             return (
-              <button key={lvl} disabled={locked} onClick={() => onPlay(lvl)}
+              <button key={lvl} disabled={locked} onClick={() => onPlay(lvl)} aria-label={`Level ${lvl}${locked ? ', locked' : st ? `, ${st} of 3 stars` : lvl === next ? ', play next' : ''}`}
                 className={`aspect-square rounded-2xl border flex flex-col items-center justify-center gap-0.5 transition active:scale-95
                   ${locked ? 'bg-white/[0.02] border-white/5 text-white/20' : lvl === next ? 'bg-orange-500/15 border-orange-400 text-white' : 'bg-white/5 border-white/10 text-white'}`}>
                 {locked ? <Lock className="w-3.5 h-3.5" /> : <span className="text-sm font-black leading-none">{mark}{lvl}</span>}
-                {!locked && <span className="text-[9px] leading-none text-yellow-300">{st ? '★'.repeat(st) + '☆'.repeat(3 - st) : lvl === next ? 'play' : ''}</span>}
+                {!locked && <span className="text-[10px] leading-none text-yellow-300">{st ? '★'.repeat(st) + '☆'.repeat(3 - st) : lvl === next ? 'play' : ''}</span>}
               </button>
             );
           })}
         </div>
-        <p className="text-center text-white/30 text-[11px] mt-4">🔥 every 10th level is tough · 👑 every 50th is extra tough · a new place every 10 levels</p>
+        <p className="text-center text-white/60 text-xs mt-4">🔥 every 10th level is tough · 👑 every 50th is extra tough · a new place every 10 levels</p>
       </div>
     </div>
   );

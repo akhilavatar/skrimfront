@@ -93,6 +93,31 @@ export function TttBoard({ stateRef, clockRef, pausedRef, theme, mode, onFail3d,
         : <canvas key={`3d${rebuild}`} ref={canvasRef} onPointerDown={tap} className="w-full h-full block touch-manipulation" />}
       {loading3d && <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-white text-sm font-bold">Loading 3D…</div>}
       {children}
+      <CellButtons s={stateRef.current} onTap={(c) => cb.current.onTap(c)} />
+    </div>
+  );
+}
+
+/**
+ * Medium round 15 (GAM-B16): the board is drawn on a canvas, so screen-reader
+ * and keyboard players get a grid of real buttons too, one per square. It is
+ * hidden until it has keyboard focus, then shows over the board.
+ */
+const MARK = ['empty', 'yours', 'other player'];
+function CellButtons({ s, onTap }: { s: { cfg: { n: number; ultimate?: boolean }; board: number[] }; onTap: (cell: number) => void }) {
+  const n = s.cfg.ultimate ? 9 : s.cfg.n;
+  if (!n || s.board.length !== n * n) return null;
+  return (
+    <div role="grid" aria-label="Board squares"
+      className="sr-only focus-within:not-sr-only focus-within:absolute focus-within:inset-2 focus-within:grid focus-within:gap-1 focus-within:p-1 focus-within:bg-black/80 focus-within:rounded-2xl"
+      style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+      {s.board.map((v, i) => (
+        <button key={i} type="button" role="gridcell" onClick={() => onTap(i)}
+          aria-label={`Row ${Math.floor(i / n) + 1}, column ${(i % n) + 1}, ${MARK[v] ?? 'taken'}`}
+          className="min-h-6 rounded-md bg-white/10 text-white text-xs font-bold focus:outline focus:outline-2 focus:outline-cyan-300">
+          {v === 1 ? '⚡' : v === 2 ? '💜' : ''}
+        </button>
+      ))}
     </div>
   );
 }

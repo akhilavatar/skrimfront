@@ -171,7 +171,7 @@ export default function OrbitScreen() {
         <div className="flex items-center gap-2">
           <button
             onClick={() => setSettingsOpen(true)}
-            className="text-[11px] font-bold px-2.5 py-1 rounded-full glass-panel active:scale-95 transition whitespace-nowrap"
+            className="min-h-11 text-[11px] font-bold px-2.5 py-1 rounded-full glass-panel active:scale-95 transition whitespace-nowrap"
             style={{ color: myMood.color }}
             aria-label="Change your Orbit mood"
             title="Change your mood"
@@ -180,19 +180,19 @@ export default function OrbitScreen() {
           </button>
           <button
             onClick={() => setRequestsSheetOpen(true)}
-            className="relative p-2 rounded-full glass-panel"
+            className="min-h-11 relative p-2 rounded-full glass-panel min-w-11 inline-flex items-center justify-center"
             aria-label="Icebreaker requests"
           >
             <Inbox className="w-4 h-4 text-white/70" />
             {pendingIncomingCount > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-neon-purple text-black text-[9px] font-black flex items-center justify-center">
+              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-neon-purple text-black text-[10px] font-black flex items-center justify-center">
                 {pendingIncomingCount}
               </span>
             )}
           </button>
           <button
             onClick={() => setSettingsOpen(true)}
-            className="p-2 rounded-full glass-panel"
+            className="min-h-11 p-2 rounded-full glass-panel min-w-11 inline-flex items-center justify-center"
             aria-label="Orbit settings"
           >
             <Settings2 className="w-4 h-4 text-white/70" />
@@ -221,7 +221,7 @@ export default function OrbitScreen() {
           Finding people near your current location...
         </div>
       )}
-      <div className="flex-1 overflow-y-auto no-scrollbar pb-24">
+      <div className="flex-1 overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h)+3rem)]">
         {profileStatus === 'checking' ? (
           <div className="flex flex-col items-center justify-center py-20 text-center animate-pulse">
             <div className="w-8 h-8 rounded-full border-4 border-t-transparent border-neon-blue animate-spin mb-4" />
@@ -230,7 +230,7 @@ export default function OrbitScreen() {
         ) : profileStatus === 'error' ? (
           <div className="flex flex-col items-center justify-center py-20 text-center px-6">
             <p className="text-red-400 font-medium mb-3">{profileError}</p>
-            <button onClick={() => window.location.reload()} className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Try Again</button>
+            <button onClick={() => window.location.reload()} className="min-h-11 px-4 py-2 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Try Again</button>
           </div>
         ) : profileStatus === 'missing' ? (
           <OrbitProfileSetupSheet onCreate={createProfile} />
@@ -306,7 +306,7 @@ export default function OrbitScreen() {
         ) : error ? (
           <div className="flex flex-col items-center justify-center py-20 text-center px-6">
             <p className="text-red-400 font-medium mb-3">{error}</p>
-            <button onClick={() => window.location.reload()} className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Try Again</button>
+            <button onClick={() => window.location.reload()} className="min-h-11 px-4 py-2 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Try Again</button>
           </div>
         ) : (
           <>
@@ -316,7 +316,7 @@ export default function OrbitScreen() {
             <span className="text-white font-bold">{visibleUsers.length}</span> people within{' '}
             <span className="text-neon-blue font-bold">{settings.radiusKm} km</span>
           </p>
-          <p className="text-[11px] text-white/30">
+          <p className="text-[11px] text-white/55">
             {dailyLimit === null || !isFinite(requestsRemaining) ? 'Unlimited icebreakers' : `${requestsRemaining}/${dailyLimit} icebreakers left today`}
           </p>
         </div>
@@ -342,7 +342,7 @@ export default function OrbitScreen() {
                       ) || mockActivityRooms[0];
                       setActiveRoomModal(matchedRoom);
                     }}
-                    className="self-start text-[11px] font-bold text-neon-blue mt-1"
+                    className="min-h-11 self-start text-[11px] font-bold text-neon-blue mt-1"
                   >
                     Join →
                   </button>
@@ -355,7 +355,7 @@ export default function OrbitScreen() {
         {/* Activity rooms (hidden until real rooms exist) */}
         {mockActivityRooms.length > 0 && (
         <div className="px-4 mb-4">
-          <p className="text-[10px] font-black uppercase tracking-[0.15em] text-white/30 mb-2 flex items-center gap-1.5">
+          <p className="text-[10px] font-black uppercase tracking-[0.15em] text-white/55 mb-2 flex items-center gap-1.5">
             <Users className="w-3 h-3" /> Activity Rooms
             <span className="normal-case tracking-normal text-amber-300/80 font-bold">· demo</span>
           </p>
@@ -364,7 +364,7 @@ export default function OrbitScreen() {
               <button
                 key={room.id}
                 onClick={() => setActiveRoomModal(room)}
-                className="glass-panel rounded-xl px-3 py-2 min-w-[110px] shrink-0 text-left active:scale-95 transition"
+                className="min-h-11 glass-panel rounded-xl px-3 py-2 min-w-[110px] shrink-0 text-left active:scale-95 transition"
               >
                 <p className="text-lg">{room.emoji}</p>
                 <p className="text-xs font-bold truncate">{room.name}</p>
@@ -378,7 +378,7 @@ export default function OrbitScreen() {
         {/* Your matches — always reachable, even when they aren't nearby */}
         {matches.length > 0 && (
           <div className="px-4 mb-4" id="orbit-matches" data-testid="orbit-matches">
-            <p className="text-[10px] font-black uppercase tracking-[0.15em] text-white/30 mb-2">
+            <p className="text-[10px] font-black uppercase tracking-[0.15em] text-white/55 mb-2">
               Your matches
             </p>
             <div className="flex flex-col gap-2">
@@ -394,7 +394,7 @@ export default function OrbitScreen() {
                   <button
                     onClick={() => openMatchChat(m.publicId)}
                     disabled={matchBusy === m.publicId}
-                    className="text-[11px] font-bold text-black px-3 py-1.5 rounded-full bg-gradient-to-r from-neon-purple to-neon-blue shadow-neon-purple active:scale-95 transition disabled:opacity-50"
+                    className="min-h-11 text-[11px] font-bold text-black px-3 py-1.5 rounded-full bg-gradient-to-r from-neon-purple to-neon-blue shadow-neon-purple active:scale-95 transition disabled:opacity-50"
                   >
                     {matchBusy === m.publicId ? 'Connecting…' : 'Message'}
                   </button>
@@ -403,13 +403,13 @@ export default function OrbitScreen() {
                       <button
                         onClick={() => blockMatch(m)}
                         disabled={matchBusy === m.publicId}
-                        className="text-[11px] font-bold text-red-300 px-2 py-1.5 rounded-full bg-red-500/15 active:scale-95 transition disabled:opacity-50"
+                        className="min-h-11 text-[11px] font-bold text-red-300 px-2 py-1.5 rounded-full bg-red-500/15 active:scale-95 transition disabled:opacity-50"
                       >
                         Block
                       </button>
                       <button
                         onClick={() => setConfirmBlockId(null)}
-                        className="text-[11px] font-bold text-white/60 px-2 py-1.5 rounded-full glass-panel active:scale-95 transition"
+                        className="min-h-11 text-[11px] font-bold text-white/60 px-2 py-1.5 rounded-full glass-panel active:scale-95 transition"
                       >
                         Cancel
                       </button>
@@ -418,14 +418,14 @@ export default function OrbitScreen() {
                     <div className="flex items-center gap-1">
                       <button
                         onClick={() => setReportMatch({ publicId: m.publicId, nickname: m.nickname })}
-                        className="text-[11px] font-bold text-amber-300 px-2 py-1.5 rounded-full glass-panel active:scale-95 transition"
+                        className="min-h-11 text-[11px] font-bold text-amber-300 px-2 py-1.5 rounded-full glass-panel active:scale-95 transition"
                         aria-label={`Report ${m.nickname}`}
                       >
                         Report
                       </button>
                       <button
                         onClick={() => setConfirmBlockId(m.publicId)}
-                        className="text-[11px] font-bold text-white/60 px-2 py-1.5 rounded-full glass-panel active:scale-95 transition"
+                        className="min-h-11 text-[11px] font-bold text-white/60 px-2 py-1.5 rounded-full glass-panel active:scale-95 transition"
                         aria-label={`Block ${m.nickname}`}
                       >
                         Block
@@ -441,7 +441,7 @@ export default function OrbitScreen() {
 
         {/* Orbit people list */}
         <div className="px-4">
-          <p className="text-[10px] font-black uppercase tracking-[0.15em] text-white/30 mb-2">
+          <p className="text-[10px] font-black uppercase tracking-[0.15em] text-white/55 mb-2">
             Orbit People
           </p>
           <div className="flex flex-col gap-2">
@@ -511,7 +511,7 @@ export default function OrbitScreen() {
       />
 
       {editProfileOpen && profile && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 backdrop-blur-sm overflow-y-auto" onClick={() => setEditProfileOpen(false)}>
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 backdrop-blur-sm overflow-y-auto" onClick={() => setEditProfileOpen(false)}>
           <div className="w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
             <OrbitProfileSetupSheet existing={profile} onCreate={createProfile} onCancel={() => setEditProfileOpen(false)} />
           </div>
@@ -520,7 +520,7 @@ export default function OrbitScreen() {
 
       {/* Activity Room Modal */}
       {activeRoomModal && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm" onClick={() => setActiveRoomModal(null)}>
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm" onClick={() => setActiveRoomModal(null)}>
           <div
             className="w-full max-w-lg glass-panel rounded-t-3xl p-6 pb-10 flex flex-col gap-4"
             onClick={(e) => e.stopPropagation()}
@@ -533,7 +533,7 @@ export default function OrbitScreen() {
                   <p className="text-[11px] text-white/40">{activeRoomModal.orbitCount} people orbit in this room</p>
                 </div>
               </div>
-              <button aria-label="Close" onClick={() => setActiveRoomModal(null)} className="p-2 rounded-full glass-panel">
+              <button aria-label="Close" onClick={() => setActiveRoomModal(null)} className="min-h-11 p-2 rounded-full glass-panel min-w-11 inline-flex items-center justify-center">
                 <X className="w-4 h-4 text-white/60" />
               </button>
             </div>

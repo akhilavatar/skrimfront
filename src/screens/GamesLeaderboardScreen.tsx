@@ -259,7 +259,7 @@ export default function GamesLeaderboardScreen() {
                 </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto pb-24 p-4 no-scrollbar">
+            <div className="flex-1 overflow-y-auto pb-[calc(var(--bottom-nav-h)+3rem)] p-4 no-scrollbar">
                 {(realGameType ? realLoading : loading) ? (
                     <div className="flex flex-col items-center justify-center py-24 text-center">
                         <div className="w-8 h-8 rounded-full border-4 border-t-transparent border-amber-400 animate-spin mb-4" />

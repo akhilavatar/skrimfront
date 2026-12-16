@@ -100,7 +100,7 @@ function SectionError({ onRetry, what = 'this' }: { onRetry: () => void; what?: 
   return (
     <div role="alert" className="w-full flex flex-col items-center justify-center py-6 bg-white/5 rounded-2xl border border-white/10 shrink-0 gap-2">
       <p className="text-white/70 text-sm text-center">Couldn't load {what}. Check your connection.</p>
-      <button type="button" onClick={() => { clearDiscoverCache(); onRetry(); }} className="bg-white/10 text-white text-xs font-bold px-4 py-2 rounded-full border border-white/20 hover:bg-white/20">Try again</button>
+      <button type="button" onClick={() => { clearDiscoverCache(); onRetry(); }} className="min-h-11 bg-white/10 text-white text-xs font-bold px-4 py-2 rounded-full border border-white/20 hover:bg-white/20">Try again</button>
     </div>
   );
 }
@@ -171,7 +171,7 @@ const HighlightText = ({ text, highlight }: { text: string, highlight: string })
 
 function CreatorFollowRow({ creator, onClick }: { creator: any, onClick: () => void, key?: any }) {
   return (
-    <div
+    <div role="button" tabIndex={0}
       onClick={onClick}
       className="flex items-center justify-between p-3 rounded-2xl bg-white/5 border border-white/5 hover:border-white/20 hover:bg-white/10 transition-all cursor-pointer group"
     >
@@ -213,7 +213,7 @@ function CreatorFollowRow({ creator, onClick }: { creator: any, onClick: () => v
 
 function WorldResultRow({ world, onClick }: { world: any, onClick: () => void, key?: any }) {
   return (
-    <div
+    <div role="button" tabIndex={0}
       onClick={onClick}
       className="flex items-center justify-between p-3 rounded-2xl bg-white/5 border border-white/5 hover:border-white/20 hover:bg-white/10 transition-all cursor-pointer group"
     >
@@ -230,7 +230,7 @@ function WorldResultRow({ world, onClick }: { world: any, onClick: () => void, k
           </div>
         </div>
       </div>
-      <ChevronRight className="w-4 h-4 text-white/30 group-hover:text-white/60 transition-colors" />
+      <ChevronRight className="w-4 h-4 text-white/55 group-hover:text-white/60 transition-colors" />
     </div>
   );
 }
@@ -415,7 +415,7 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
         {activeTab === 'all' && query.trim() && autocompleteSuggestions.length > 0 && (
           <div className="flex flex-col mb-6 bg-white/5 rounded-xl overflow-hidden border border-white/5">
              {autocompleteSuggestions.map((s, i) => (
-                <div
+                <div role="button" tabIndex={0}
                   key={i}
                   className="flex items-center gap-3 p-3 border-b border-white/5 hover:bg-white/10 cursor-pointer"
                   onClick={() => {
@@ -449,7 +449,7 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
                 <h3 className="text-white/60 text-xs font-bold uppercase tracking-wider mb-3 px-1">Recent Searches</h3>
                 <div className="flex flex-col gap-1">
                   {recentSearches.map(term => (
-                    <div 
+                    <div role="button" tabIndex={0} 
                       key={term} 
                       onClick={() => onSearch(term)}
                       className="flex items-center justify-between p-3 rounded-xl hover:bg-white/5 transition-colors cursor-pointer group"
@@ -458,7 +458,7 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
                         <Clock className="w-4 h-4 text-white/40" />
                         <span className="text-white/90 font-medium">{term}</span>
                       </div>
-                      <button onClick={(e) => clearRecent(term, e)} aria-label={`Remove ${term} from recent searches`} className="p-1 rounded-full hover:bg-white/10 opacity-50 group-hover:opacity-100 transition-opacity">
+                      <button onClick={(e) => clearRecent(term, e)} aria-label={`Remove ${term} from recent searches`} className="min-h-11 p-1 rounded-full hover:bg-white/10 opacity-50 group-hover:opacity-100 transition-opacity min-w-11 inline-flex items-center justify-center">
                         <X className="w-4 h-4 text-white" />
                       </button>
                     </div>
@@ -509,7 +509,7 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
 
             {activeTab === 'vibes' && (
               <div className="py-10 flex flex-col items-center text-center px-4">
-                <Search className="w-8 h-8 text-white/20 mb-3" />
+                <Search className="w-8 h-8 text-white/45 mb-3" />
                 <p className="text-white/40 text-sm">Type a caption, creator, or mood to find vibes</p>
               </div>
             )}
@@ -522,7 +522,7 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
         ) : searchError && !hasResults ? (
           <div className="py-20 flex flex-col items-center justify-center text-center px-4">
             <p className="text-red-400 font-medium text-sm mb-3">{searchError}</p>
-            <button onClick={() => onSearch(query)} className="px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-bold transition-all">
+            <button onClick={() => onSearch(query)} className="min-h-11 px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-bold transition-all">
               Try Again
             </button>
           </div>
@@ -534,7 +534,7 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
                 <h3 className="text-white/60 text-xs font-bold uppercase tracking-wider mb-3 px-1">People</h3>
                 {creatorResults.length === 0 ? (
                   <div className="py-10 flex flex-col items-center text-center">
-                    <Users className="w-8 h-8 text-white/20 mb-3" />
+                    <Users className="w-8 h-8 text-white/45 mb-3" />
                     <p className="text-white/40 text-sm">No people found for "{query}"</p>
                   </div>
                 ) : (
@@ -577,7 +577,7 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
                       : `/vibes?id=${item.id}`;
                     const icon = item.contentType === 'vibe' ? '🎬' : item.contentType === 'spark' ? '⚡' : '💬';
                     return (
-                      <div
+                      <div role="button" tabIndex={0}
                         key={`${item.contentType}_${item.id}`}
                         onClick={() => { onClose(); navigate(href); }}
                         className="flex items-start gap-3 bg-white/5 hover:bg-white/10 transition-colors p-3 rounded-xl cursor-pointer border border-transparent hover:border-white/10"
@@ -622,7 +622,7 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
                   {vibeResults.map(vibe => {
                     const hashtags = (vibe.caption || '').match(/#[\p{L}\p{M}\p{N}_]+/gu) || [];
                     return (
-                      <div 
+                      <div role="button" tabIndex={0} 
                         key={vibe.id} 
                         onClick={() => { onClose(); navigate(`/vibes?id=${vibe.id}`); }}
                         className="flex gap-3 bg-white/5 hover:bg-white/10 transition-colors p-2 rounded-xl cursor-pointer border border-transparent hover:border-white/10"
@@ -644,7 +644,7 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
                            {hashtags.length > 0 && (
                              <div className="flex items-center gap-1 flex-wrap">
                                {hashtags.slice(0,3).map((h: string, idx: number) => (
-                                 <span key={idx} onClick={(e) => goToHashtag(h, e)} className="text-neon-blue text-[10px] font-bold hover:underline cursor-pointer relative z-10">{h}</span>
+                                 <span role="button" tabIndex={0} key={idx} onClick={(e) => goToHashtag(h, e)} className="text-neon-blue text-[10px] font-bold hover:underline cursor-pointer relative z-10">{h}</span>
                                ))}
                              </div>
                            )}
@@ -660,7 +660,7 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
             {activeTab === 'worlds' && worldResults.length === 0 && (
                <div className="py-20 flex flex-col items-center justify-center text-center px-4">
                   <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mb-4 border border-white/10">
-                     <Globe className="w-8 h-8 text-white/30" />
+                     <Globe className="w-8 h-8 text-white/55" />
                   </div>
                   <p className="text-white font-bold mb-1">No worlds or groups found for "{query}"</p>
                   <div className="text-white/50 text-sm mt-4 text-left w-full max-w-[200px]">
@@ -680,7 +680,7 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
             {activeTab === 'vibes' && vibeResults.length === 0 && (
                <div className="py-20 flex flex-col items-center justify-center text-center px-4">
                   <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mb-4 border border-white/10">
-                     <Search className="w-8 h-8 text-white/30" />
+                     <Search className="w-8 h-8 text-white/55" />
                   </div>
                   <p className="text-white font-bold mb-1">No vibes found for "{query}"</p>
                   <div className="text-white/50 text-sm mt-4 text-left w-full max-w-[200px]">
@@ -700,7 +700,7 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
         ) : (
           <div className="py-20 flex flex-col items-center justify-center text-center px-4">
              <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mb-4 border border-white/10">
-                <Search className="w-8 h-8 text-white/30" />
+                <Search className="w-8 h-8 text-white/55" />
              </div>
              <p className="text-white font-bold mb-1">No results found for "{query}"</p>
              <div className="text-white/50 text-sm mt-4 text-left w-full max-w-[200px]">
@@ -752,7 +752,7 @@ function TrendingSection({ loading, onSeeAll }: { loading: boolean, onSeeAll: ()
           <Flame className="w-5 h-5 text-orange-500" />
           Trending Now
         </h2>
-        <button onClick={onSeeAll} className="text-white/60 text-sm font-semibold hover:text-white transition-colors flex items-center">
+        <button onClick={onSeeAll} className="min-h-11 text-white/60 text-sm font-semibold hover:text-white transition-colors flex items-center">
           See All <ChevronRight className="w-4 h-4 ml-0.5" />
         </button>
       </div>
@@ -780,7 +780,7 @@ function TrendingSection({ loading, onSeeAll }: { loading: boolean, onSeeAll: ()
           </>
         ) : (
           trendingVibes.map((vibe, idx) => (
-            <div 
+            <div role="button" tabIndex={0} 
               key={vibe.id} 
               onClick={() => navigate(`/vibes?id=${vibe.id}`)}
               className="w-[140px] h-[200px] shrink-0 rounded-2xl bg-white/5 relative overflow-hidden group cursor-pointer snap-center"
@@ -892,7 +892,7 @@ function HashtagsSection({ loading }: { loading: boolean, key?: any }) {
       )}
       <div className="flex flex-col gap-2 px-4 pb-2">
         {trendingHashtags.map((ht, idx) => (
-          <div 
+          <div role="button" tabIndex={0} 
             key={ht.tag} 
             onClick={() => navigate(`/hashtag/${encodeURIComponent(ht.tag)}`)}
             className="flex items-center justify-between bg-white/5 hover:bg-white/10 active:scale-95 transition-all rounded-xl p-4 border border-white/5 cursor-pointer"
@@ -918,7 +918,7 @@ function HashtagsSection({ loading }: { loading: boolean, key?: any }) {
 function RisingCard({ vibe }: { vibe: any, key?: any }) {
   const navigate = useNavigate();
   return (
-    <div 
+    <div role="button" tabIndex={0} 
       onClick={() => navigate(`/vibes?id=${vibe.id}`)}
       className="w-[140px] h-[200px] shrink-0 rounded-2xl bg-white/5 relative overflow-hidden group cursor-pointer snap-center border border-transparent hover:border-[#FF6B35]/50 transition-colors"
     >
@@ -927,12 +927,12 @@ function RisingCard({ vibe }: { vibe: any, key?: any }) {
       <div className="absolute top-2 left-2 z-10 flex items-center justify-center pointer-events-none">
         <div className="bg-[#FF6B35]/20 backdrop-blur-md rounded-full px-2 py-0.5 border border-[#FF6B35]/50 flex items-center gap-1">
           <span>🚀</span>
-          <span className="text-[#FF6B35] text-[9px] font-black tracking-wider uppercase">Rising</span>
+          <span className="text-[#FF6B35] text-[10px] font-black tracking-wider uppercase">Rising</span>
         </div>
       </div>
       <div className="absolute bottom-2 left-2 right-2 flex flex-col gap-1 z-10 pointer-events-none">
         <CaptionWithHashtags caption={vibe.caption} className="text-white text-[10px] whitespace-nowrap overflow-hidden text-ellipsis drop-shadow-md" />
-        <p className="text-neon-blue text-[9px] font-bold">Posted {postedAgo(vibe.createdAt)}</p>
+        <p className="text-neon-blue text-[10px] font-bold">Posted {postedAgo(vibe.createdAt)}</p>
         <div className="flex items-center gap-2 mt-0.5 text-[10px] text-white font-bold drop-shadow-md">
           <span>⚡ {formatCount(vibeReactionTotal(vibe))}</span>
           <span>💬 {formatCount(Number(vibe.comments) || 0)}</span>
@@ -968,7 +968,7 @@ function RisingSection({ loading, onSeeAll }: { loading: boolean, onSeeAll: () =
           Rising Right Now
         </h2>
         {risingVibes.length > 0 && (
-          <button onClick={onSeeAll} className="text-white/60 text-sm font-semibold hover:text-white transition-colors flex items-center">
+          <button onClick={onSeeAll} className="min-h-11 text-white/60 text-sm font-semibold hover:text-white transition-colors flex items-center">
             See All <ChevronRight className="w-4 h-4 ml-0.5" />
           </button>
         )}
@@ -1022,7 +1022,7 @@ function TrendingAllScreen({ onClose, mode = 'trending' }: { onClose: () => void
   return (
     <div className="fixed inset-0 z-[100] bg-[#0A0A12] overflow-y-auto pb-24">
        <div className="sticky top-0 z-50 bg-[#0A0A12]/80 backdrop-blur-xl border-b border-white/5 p-4 flex items-center justify-between">
-          <button onClick={onClose} aria-label="Close" className="p-2 bg-white/5 hover:bg-white/10 rounded-full transition-colors flex shrink-0">
+          <button onClick={onClose} aria-label="Close" className="min-h-11 p-2 bg-white/5 hover:bg-white/10 rounded-full transition-colors flex shrink-0 min-w-11">
             <X className="w-5 h-5 text-white" />
           </button>
           <h1 className="text-lg font-bold text-white flex items-center gap-2">
@@ -1047,7 +1047,7 @@ function TrendingAllScreen({ onClose, mode = 'trending' }: { onClose: () => void
              ))
          ) : (
            trendingVibes.map((vibe, idx) => (
-             <div 
+             <div role="button" tabIndex={0} 
                key={vibe.id}
                onClick={() => navigate(`/vibes?id=${vibe.id}`)}
                className="aspect-[3/4] w-full rounded-2xl bg-white/5 relative overflow-hidden group cursor-pointer"
@@ -1137,7 +1137,7 @@ function LanguageRoomSection({ loading, onOpenRoom }: { loading: boolean, onOpen
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search languages (e.g. Telugu, Español)"
-            className="flex-1 bg-transparent text-sm text-white placeholder:text-white/30 focus:outline-none"
+            className="flex-1 bg-transparent text-sm text-white placeholder:text-white/55 focus:outline-none"
           />
         </div>
       </div>
@@ -1149,13 +1149,13 @@ function LanguageRoomSection({ loading, onOpenRoom }: { loading: boolean, onOpen
           {rooms.map((room) => {
             const count = todayCounts[room.code] || 0;
             return (
-              <div
+              <div role="button" tabIndex={0}
                 key={room.code}
                 onClick={() => onOpenRoom(room)}
                 className="relative bg-white/5 hover:bg-white/10 border border-white/5 hover:border-green-400/30 transition-all rounded-2xl p-4 flex flex-col gap-2 cursor-pointer overflow-hidden"
               >
                 {room.code === preferred && (
-                  <div className="absolute top-0 right-0 bg-green-500/20 text-green-400 text-[9px] font-bold px-2 py-1 rounded-bl-xl border-b border-l border-green-500/30">
+                  <div className="absolute top-0 right-0 bg-green-500/20 text-green-400 text-[10px] font-bold px-2 py-1 rounded-bl-xl border-b border-l border-green-500/30">
                     🏠 Your Language
                   </div>
                 )}
@@ -1216,7 +1216,7 @@ function RoomScreen({ room, onClose }: { room: any, onClose: () => void }) {
   };
 
   const VibeTile = ({ vibe, badge }: { vibe: any; badge?: string }) => (
-    <div
+    <div role="button" tabIndex={0}
       onClick={() => navigate(`/vibes?id=${vibe.id}`)}
       className="w-[140px] h-[200px] shrink-0 rounded-2xl bg-white/5 relative overflow-hidden group cursor-pointer snap-center"
     >
@@ -1240,7 +1240,7 @@ function RoomScreen({ room, onClose }: { room: any, onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-[100] bg-[#0A0A12] overflow-y-auto pb-24">
       <div className="sticky top-0 z-50 bg-[#0A0A12]/80 backdrop-blur-xl border-b border-white/5 p-4 flex items-center justify-between">
-        <button onClick={onClose} aria-label="Close" className="p-2 bg-white/5 hover:bg-white/10 rounded-full transition-colors flex shrink-0">
+        <button onClick={onClose} aria-label="Close" className="min-h-11 p-2 bg-white/5 hover:bg-white/10 rounded-full transition-colors flex shrink-0 min-w-11">
           <X className="w-5 h-5 text-white" />
         </button>
         <div className="flex flex-col items-center">
@@ -1354,7 +1354,7 @@ function LeaderboardSection({ loading }: { loading: boolean, key?: any }) {
           />
         ) : (
           creators.map((c, idx) => (
-            <div
+            <div role="button" tabIndex={0}
               key={c.userId}
               onClick={() => c.username && navigate(`/profile/${c.username}`)}
               className="flex items-center gap-3 bg-white/5 hover:bg-white/10 active:scale-[0.98] transition-all rounded-xl p-3 border border-white/5 cursor-pointer"
@@ -1390,7 +1390,7 @@ function SurpriseSection({ onStartSurprise }: { onStartSurprise: () => void, key
 
   return (
     <section className="mb-8 px-4">
-      <div 
+      <div role="button" tabIndex={0} 
         onClick={handleTap}
         className="w-full rounded-[32px] p-[2px] cursor-pointer relative overflow-hidden group active:scale-95 transition-transform"
       >
@@ -1425,7 +1425,7 @@ function SurprisePlayerOverlay({ vibe, onClose }: { vibe: any, onClose: () => vo
   }, []);
 
   return (
-    <div className="fixed inset-0 z-[200] bg-black">
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[200] bg-black">
       {/* The Vibe itself — video plays (with sound if you tap the video) */}
       {vibe.videoSrc ? (
         <video src={vibe.videoSrc} poster={vibe.thumbnail || undefined} className="w-full h-full object-contain bg-black" autoPlay loop playsInline controls />
@@ -1439,7 +1439,7 @@ function SurprisePlayerOverlay({ vibe, onClose }: { vibe: any, onClose: () => vo
         <button onClick={onClose} aria-label="Close" className="w-11 h-11 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center border border-white/10 active:scale-95 transition-transform">
           <X className="w-5 h-5 text-white" />
         </button>
-        <button onClick={() => navigate(`/vibes?id=${vibe.id}`)} className="px-3 py-2 rounded-full bg-black/40 backdrop-blur-md border border-white/10 text-white text-xs font-bold">
+        <button onClick={() => navigate(`/vibes?id=${vibe.id}`)} className="min-h-11 px-3 py-2 rounded-full bg-black/40 backdrop-blur-md border border-white/10 text-white text-xs font-bold">
           Open in Vibes
         </button>
       </div>
@@ -1472,7 +1472,7 @@ function SurprisePlayerOverlay({ vibe, onClose }: { vibe: any, onClose: () => vo
 
 function AnotherSurprisePrompt({ onHitMeAgain, onBackToDiscover }: { onHitMeAgain: () => void, onBackToDiscover: () => void }) {
   return (
-    <div className="fixed inset-0 z-[200] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[200] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="bg-skrim-surface-4 border border-white/10 rounded-3xl p-6 w-full max-w-[320px] flex flex-col items-center text-center animate-[scaleIn_0.2s_ease-out]">
          <div className="text-5xl mb-4">🎲</div>
          <h3 className="text-white font-bold text-xl tracking-wide mb-1">Another surprise? ⚡</h3>
@@ -1544,13 +1544,13 @@ function YourPeopleSection({ loading, onExplore }: { loading: boolean, onExplore
             <p className="text-white/80 text-sm font-medium text-center mb-4 leading-tight">
               {followsAnyone ? <>The people you follow haven't <br/>posted a Vibe yet.</> : <>Follow creators <br/>to see their newest Vibes here.</>}
             </p>
-            <button onClick={onExplore} className="bg-white/10 text-white text-xs font-bold px-4 py-2 rounded-full border border-white/20 hover:bg-white/20 transition-colors">
+            <button onClick={onExplore} className="min-h-11 bg-white/10 text-white text-xs font-bold px-4 py-2 rounded-full border border-white/20 hover:bg-white/20 transition-colors">
               Explore Creators →
             </button>
           </div>
         ) : (
           vibes.map((vibe) => (
-            <div 
+            <div role="button" tabIndex={0} 
               key={vibe.id}
               onClick={() => navigate(`/vibes?id=${vibe.id}`)}
               className="w-[160px] h-[240px] shrink-0 rounded-2xl bg-white/5 relative overflow-hidden group cursor-pointer snap-center border border-transparent hover:border-pink-500/50 transition-colors flex flex-col"
@@ -1729,7 +1729,7 @@ export default function DiscoverScreen() {
   return (
     <div 
       id="discover-scroll-container"
-      className="w-full h-full bg-[#0A0A12] relative overflow-y-auto overflow-x-hidden pt-4 pb-24"
+      className="w-full h-full bg-[#0A0A12] relative overflow-y-auto overflow-x-hidden pt-4 pb-[calc(var(--bottom-nav-h)+3rem)]"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -1773,7 +1773,7 @@ export default function DiscoverScreen() {
                 <button 
                   onClick={() => { setQuery(""); setSearchFocused(false); }}
                   aria-label="Clear search"
-                  className="absolute right-3 p-1 rounded-full bg-white/10 hover:bg-white/20 transition-colors"
+                  className="min-h-11 absolute right-3 p-1 rounded-full bg-white/10 hover:bg-white/20 transition-colors min-w-11 inline-flex items-center justify-center"
                 >
                   <X className="w-4 h-4 text-white" />
                 </button>

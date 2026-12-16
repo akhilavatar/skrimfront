@@ -141,13 +141,13 @@ export function ListingForm({ catalog, shop, listing, onClose, onSaved }: { cata
           {photos.map((p, i) => (
             <div key={p.url} className="relative aspect-square rounded-xl overflow-hidden bg-white/5">
               <img src={p.url} alt="" className={`w-full h-full object-cover ${p.status && p.status !== 'approved' ? 'opacity-40' : ''}`} />
-              {p.status === 'rejected' && <span className="absolute bottom-0 inset-x-0 text-[9px] bg-red-500/80 text-center font-bold">Not allowed</span>}
-              {p.status === 'pending' && <span className="absolute bottom-0 inset-x-0 text-[9px] bg-yellow-500/80 text-black text-center font-bold">Checking…</span>}
-              <button onClick={() => setPhotos(photos.filter((_, j) => j !== i))} className="absolute top-0.5 right-0.5 p-1 rounded-full bg-black/60" aria-label="Remove photo"><Trash2 className="w-3 h-3" /></button>
+              {p.status === 'rejected' && <span className="absolute bottom-0 inset-x-0 text-[10px] bg-red-500/80 text-center font-bold">Not allowed</span>}
+              {p.status === 'pending' && <span className="absolute bottom-0 inset-x-0 text-[10px] bg-yellow-500/80 text-black text-center font-bold">Checking…</span>}
+              <button onClick={() => setPhotos(photos.filter((_, j) => j !== i))} className="min-h-11 absolute top-0.5 right-0.5 p-1 rounded-full bg-black/60 min-w-11 inline-flex items-center justify-center" aria-label="Remove photo"><Trash2 className="w-3 h-3" /></button>
             </div>
           ))}
           {photos.length < catalog.limits.maxPhotos && (
-            <button onClick={() => input.current?.click()} disabled={uploading} className="aspect-square rounded-xl border-2 border-dashed border-white/15 flex flex-col items-center justify-center text-white/50 text-[10px]">
+            <button onClick={() => input.current?.click()} disabled={uploading} className="min-h-11 aspect-square rounded-xl border-2 border-dashed border-white/15 flex flex-col items-center justify-center text-white/50 text-[10px]">
               {uploading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Camera className="w-5 h-5" />}Add
             </button>
           )}
@@ -289,7 +289,7 @@ export function MyShopTab({ catalog, shop, stats, onShopChanged, onOpenListing }
             <p className="text-[11px] text-white/50 truncate">{[shop.village, shop.district, shop.state].filter(Boolean).join(', ') || 'Add your location'}</p>
             <p className="text-[11px]">{shop.verified ? <span className="text-neon-blue">✔ Verified</span> : <span className="text-white/40">Not verified — verify your email or phone in settings</span>}</p>
           </div>
-          <button onClick={() => setEditingShop(true)} className="text-xs font-bold text-amber-300 shrink-0">Edit shop</button>
+          <button onClick={() => setEditingShop(true)} className="min-h-11 text-xs font-bold text-amber-300 shrink-0">Edit shop</button>
         </div>
         {stats && (
           <div className="grid grid-cols-4 gap-2">
@@ -333,18 +333,18 @@ export function MyShopTab({ catalog, shop, stats, onShopChanged, onOpenListing }
                     {l.status === 'hidden' && <p className="text-orange-300">Hidden while our team checks reports.</p>}
                     {l.photos.some((p) => p.status === 'pending') && <p className="text-yellow-300">Photos still being checked.</p>}
                     <div className="flex flex-wrap gap-1.5">
-                      <button onClick={() => setForm({ listing: l })} className="px-2.5 py-1.5 rounded-lg bg-white/10 font-bold">Edit</button>
+                      <button onClick={() => setForm({ listing: l })} className="min-h-11 px-2.5 py-1.5 rounded-lg bg-white/10 font-bold">Edit</button>
                       {l.status !== 'hidden' && (l.status === 'active'
-                        ? <><button onClick={() => safely(async () => { await setListingStatus(l.id, 'sold_out'); void load(); })} className="px-2.5 py-1.5 rounded-lg bg-white/10 font-bold">Sold out</button>
-                            <button onClick={() => safely(async () => { await setListingStatus(l.id, 'paused'); void load(); })} className="px-2.5 py-1.5 rounded-lg bg-white/10 font-bold">Pause</button></>
-                        : <button onClick={() => safely(async () => { await setListingStatus(l.id, 'active'); void load(); })} className="px-2.5 py-1.5 rounded-lg bg-amber-400 text-black font-bold">Make live</button>)}
-                      <button onClick={() => { if (confirm('Delete this listing?')) void safely(async () => { await deleteListing(l.id); void load(); onShopChanged(); }, 'Listing deleted.'); }} className="px-2.5 py-1.5 rounded-lg bg-red-500/15 text-red-400 font-bold">Delete</button>
+                        ? <><button onClick={() => safely(async () => { await setListingStatus(l.id, 'sold_out'); void load(); })} className="min-h-11 px-2.5 py-1.5 rounded-lg bg-white/10 font-bold">Sold out</button>
+                            <button onClick={() => safely(async () => { await setListingStatus(l.id, 'paused'); void load(); })} className="min-h-11 px-2.5 py-1.5 rounded-lg bg-white/10 font-bold">Pause</button></>
+                        : <button onClick={() => safely(async () => { await setListingStatus(l.id, 'active'); void load(); })} className="min-h-11 px-2.5 py-1.5 rounded-lg bg-amber-400 text-black font-bold">Make live</button>)}
+                      <button onClick={() => { if (confirm('Delete this listing?')) void safely(async () => { await deleteListing(l.id); void load(); onShopChanged(); }, 'Listing deleted.'); }} className="min-h-11 px-2.5 py-1.5 rounded-lg bg-red-500/15 text-red-400 font-bold">Delete</button>
                     </div>
                   </div>
                 </div>
               ))}
             </div>
-          ) : <Empty emoji="📦" title="Nothing listed yet" text="Add your first product or service — it takes a minute." action={<button onClick={() => setForm({ listing: null })} className="px-4 py-2 rounded-full bg-amber-400 text-black text-sm font-black">Sell something</button>} />)}
+          ) : <Empty emoji="📦" title="Nothing listed yet" text="Add your first product or service — it takes a minute." action={<button onClick={() => setForm({ listing: null })} className="min-h-11 px-4 py-2 rounded-full bg-amber-400 text-black text-sm font-black">Sell something</button>} />)}
           {section === 'quotes' && (quotes.length ? (
             <div className="space-y-2">
               {quotes.map((q) => (
@@ -358,8 +358,8 @@ export function MyShopTab({ catalog, shop, stats, onShopChanged, onOpenListing }
                       : q.requirementStatus === 'closed' ? 'The buyer closed this request' : 'Waiting for the buyer'}
                   </p>
                   <div className="flex gap-2 pt-1">
-                    <button onClick={() => navigate(`/chat/${q.conversationId}`)} className="px-3 py-1.5 rounded-lg bg-amber-400 text-black font-bold flex items-center gap-1"><MessageCircle className="w-3.5 h-3.5" /> Chat</button>
-                    {q.status === 'sent' && <button onClick={() => { if (confirm('Withdraw this quote?')) void safely(async () => { await withdrawQuote(q.id); void load(); }); }} className="px-3 py-1.5 rounded-lg bg-white/10 font-bold">Withdraw</button>}
+                    <button onClick={() => navigate(`/chat/${q.conversationId}`)} className="min-h-11 px-3 py-1.5 rounded-lg bg-amber-400 text-black font-bold flex items-center gap-1"><MessageCircle className="w-3.5 h-3.5" /> Chat</button>
+                    {q.status === 'sent' && <button onClick={() => { if (confirm('Withdraw this quote?')) void safely(async () => { await withdrawQuote(q.id); void load(); }); }} className="min-h-11 px-3 py-1.5 rounded-lg bg-white/10 font-bold">Withdraw</button>}
                   </div>
                 </div>
               ))}
@@ -398,11 +398,11 @@ function EnquiryList({ items, role, onChat, onStatus, onBlocked, onNotice }: {
           {e.quantity != null && <p>Wants <b>{qtyText(e.quantity, e.unit)}</b></p>}
           {e.message && <p className="text-white/70">“{e.message}”</p>}
           <div className="flex gap-2 pt-1">
-            <button onClick={() => { onChat(e.conversationId); if (role === 'seller' && e.status === 'new') onStatus?.(e.id, 'replied'); }} className="px-3 py-1.5 rounded-lg bg-amber-400 text-black font-bold flex items-center gap-1">
+            <button onClick={() => { onChat(e.conversationId); if (role === 'seller' && e.status === 'new') onStatus?.(e.id, 'replied'); }} className="min-h-11 px-3 py-1.5 rounded-lg bg-amber-400 text-black font-bold flex items-center gap-1">
               <MessageCircle className="w-3.5 h-3.5" /> {role === 'seller' ? 'Reply' : 'Open chat'}
             </button>
-            {role === 'seller' && e.status !== 'closed' && <button onClick={() => onStatus?.(e.id, 'closed')} className="px-3 py-1.5 rounded-lg bg-white/10 font-bold">Mark done</button>}
-            {onBlocked && <button onClick={() => block(e)} className="ml-auto px-2 py-1.5 text-orange-300/80 font-bold">Block</button>}
+            {role === 'seller' && e.status !== 'closed' && <button onClick={() => onStatus?.(e.id, 'closed')} className="min-h-11 px-3 py-1.5 rounded-lg bg-white/10 font-bold">Mark done</button>}
+            {onBlocked && <button onClick={() => block(e)} className="min-h-11 ml-auto px-2 py-1.5 text-orange-300/80 font-bold">Block</button>}
           </div>
         </div>
       ))}

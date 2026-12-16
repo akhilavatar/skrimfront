@@ -122,7 +122,7 @@ export function WorldCategoryScreen() {
                 ? `Biggest: ${biggest.name}`
                 : "No Worlds here yet — create the first one"}
           {error && !loading && (
-            <button onClick={() => refresh()} className="ml-2 px-3 py-1 rounded-full bg-white/10 text-xs font-bold">
+            <button onClick={() => refresh()} className="min-h-11 ml-2 px-3 py-1 rounded-full bg-white/10 text-xs font-bold">
               Try again
             </button>
           )}
@@ -138,7 +138,7 @@ export function WorldCategoryScreen() {
             </span>
             <button
               onClick={() => setSortOpen(!sortOpen)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-white text-sm font-medium hover:bg-white/10 transition-colors"
+              className="min-h-11 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-white text-sm font-medium hover:bg-white/10 transition-colors"
             >
               {activeSort}{" "}
               <ChevronDown
@@ -232,7 +232,7 @@ export function WorldCategoryScreen() {
                   </div>
 
                   <button
-                    className="px-4 py-1.5 rounded-full text-[12px] font-bold text-white transition-all shadow-md group-hover:shadow-[0_0_15px_rgba(255,255,255,0.2)]"
+                    className="min-h-11 px-4 py-1.5 rounded-full text-[12px] font-bold text-white transition-all shadow-md group-hover:shadow-[0_0_15px_rgba(255,255,255,0.2)]"
                     style={{
                       background: `linear-gradient(to right, ${category.color[0]}, ${category.color[1]})`,
                     }}

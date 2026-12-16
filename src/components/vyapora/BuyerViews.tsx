@@ -144,7 +144,7 @@ function QuotesSheet({ req, catalog, onClose, onOpenShop }: { req: Requirement; 
       ) : quotes.map((q) => (
         <div key={q.id} className="rounded-2xl bg-white/5 border border-white/10 p-3 space-y-1.5 text-xs">
           <div className="flex items-start justify-between gap-2">
-            <button onClick={() => q.shop && onOpenShop(q.shop.shopId)} className="text-left min-w-0">
+            <button onClick={() => q.shop && onOpenShop(q.shop.shopId)} className="min-h-11 text-left min-w-0">
               <p className="font-black text-sm truncate flex items-center gap-1">{q.shop?.name}{q.shop?.verified && <BadgeCheck className="w-4 h-4 text-neon-blue" />}</p>
               <p className="text-white/50"><Stars value={q.shop?.rating ?? null} /> · {q.shop?.district || q.shop?.state}</p>
             </button>
@@ -153,11 +153,11 @@ function QuotesSheet({ req, catalog, onClose, onOpenShop }: { req: Requirement; 
           <p>Can supply {qtyText(q.quantity, q.unit)}{q.validUntil ? ` · price valid till ${dateText(q.validUntil)}` : ''}</p>
           {q.message && <p className="text-white/70">“{q.message}”</p>}
           <div className="flex gap-2 pt-1">
-            <button onClick={() => navigate(`/chat/${q.conversationId}`)} className="px-3 py-1.5 rounded-lg bg-amber-400 text-black font-bold flex items-center gap-1"><MessageCircle className="w-3.5 h-3.5" /> Chat</button>
+            <button onClick={() => navigate(`/chat/${q.conversationId}`)} className="min-h-11 px-3 py-1.5 rounded-lg bg-amber-400 text-black font-bold flex items-center gap-1"><MessageCircle className="w-3.5 h-3.5" /> Chat</button>
             {q.status === 'sent' ? (
               <>
-                <button disabled={busy || req.status !== 'open'} onClick={() => answer(q, 'accepted')} className="px-3 py-1.5 rounded-lg bg-green-500/20 text-green-300 font-bold disabled:opacity-40">Accept</button>
-                <button disabled={busy || req.status !== 'open'} onClick={() => answer(q, 'declined')} className="px-3 py-1.5 rounded-lg bg-white/10 font-bold disabled:opacity-40">Decline</button>
+                <button disabled={busy || req.status !== 'open'} onClick={() => answer(q, 'accepted')} className="min-h-11 px-3 py-1.5 rounded-lg bg-green-500/20 text-green-300 font-bold disabled:opacity-40">Accept</button>
+                <button disabled={busy || req.status !== 'open'} onClick={() => answer(q, 'declined')} className="min-h-11 px-3 py-1.5 rounded-lg bg-white/10 font-bold disabled:opacity-40">Decline</button>
               </>
             ) : <span className={`px-2 py-1.5 font-bold ${q.status === 'accepted' ? 'text-green-400' : 'text-white/40'}`}>{q.status === 'accepted' ? '✅ Accepted' : q.status === 'withdrawn' ? 'Withdrawn by seller' : 'Declined'}</span>}
           </div>
@@ -196,7 +196,7 @@ export function RequirementsTab({ catalog, area, shop, onOpenShop }: { catalog: 
     <div className="space-y-3">
       <div className="rounded-2xl bg-gradient-to-r from-amber-400/15 to-orange-500/10 border border-amber-400/20 p-3 flex items-center gap-3">
         <p className="text-xs text-white/80 flex-1">Need something in bulk? Post it once — sellers near you send quotes.</p>
-        <button onClick={() => setPosting(true)} className="px-3 py-2 rounded-xl bg-amber-400 text-black text-xs font-black shrink-0">Post a need</button>
+        <button onClick={() => setPosting(true)} className="min-h-11 px-3 py-2 rounded-xl bg-amber-400 text-black text-xs font-black shrink-0">Post a need</button>
       </div>
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
         <Chip active={!mine} onClick={() => setMine(false)}>Buyer requests</Chip>
@@ -228,18 +228,18 @@ export function RequirementsTab({ catalog, area, shop, onOpenShop }: { catalog: 
           <div className="flex gap-2 pt-1 text-xs">
             {r.isMine ? (
               <>
-                <button onClick={() => setViewing(r)} className="px-3 py-2 rounded-lg bg-amber-400 text-black font-bold">See quotes ({r.quoteCount})</button>
+                <button onClick={() => setViewing(r)} className="min-h-11 px-3 py-2 rounded-lg bg-amber-400 text-black font-bold">See quotes ({r.quoteCount})</button>
                 {r.status === 'open' && <button onClick={async () => {
                   if (!window.confirm('Close this request? Sellers can no longer send quotes for it.')) return;
                   try { await closeRequirement(r.id); setNotice('Request closed.'); void load(); }
                   catch (e: any) { setNotice(e instanceof VyaporaApiError ? e.message : "Couldn't close it. Try again."); }
-                }} className="px-3 py-2 rounded-lg bg-white/10 font-bold">Close</button>}
+                }} className="min-h-11 px-3 py-2 rounded-lg bg-white/10 font-bold">Close</button>}
               </>
             ) : (
               <>
-                <button onClick={() => setQuoting(r)} className="px-3 py-2 rounded-lg bg-amber-400 text-black font-bold">{r.myQuote ? `Your quote: ${rupees(r.myQuote.pricePaise)}` : 'Send quote'}</button>
+                <button onClick={() => setQuoting(r)} className="min-h-11 px-3 py-2 rounded-lg bg-amber-400 text-black font-bold">{r.myQuote ? `Your quote: ${rupees(r.myQuote.pricePaise)}` : 'Send quote'}</button>
                 <span className="px-1 py-2 text-white/40">{r.quoteCount} quote{r.quoteCount === 1 ? '' : 's'}</span>
-                <button onClick={() => setReporting(r)} className="ml-auto px-2 py-2 text-white/40" aria-label="Report"><Flag className="w-4 h-4" /></button>
+                <button onClick={() => setReporting(r)} className="min-h-11 ml-auto px-2 py-2 text-white/40" aria-label="Report"><Flag className="w-4 h-4" /></button>
               </>
             )}
           </div>
@@ -341,10 +341,10 @@ function GroupCard({ g, catalog, onChanged }: { g: GroupBuy; catalog: Catalog; o
       {g.status === 'open' && (
         <div className="flex gap-2 items-center">
           <input value={qty} onChange={(e) => setQty(numInput(e.target.value, qty))} inputMode="decimal" placeholder={`My ${g.unit}`} className={`${inputCls} flex-1 min-w-0 py-2`} />
-          <button disabled={busy || !(Number(qty) > 0)} onClick={() => act(() => joinGroupBuy(g.id, Number(qty)))} className="px-3 py-2 rounded-lg bg-amber-400 text-black text-xs font-black disabled:opacity-40">
+          <button disabled={busy || !(Number(qty) > 0)} onClick={() => act(() => joinGroupBuy(g.id, Number(qty)))} className="min-h-11 px-3 py-2 rounded-lg bg-amber-400 text-black text-xs font-black disabled:opacity-40">
             {g.myQty != null ? 'Update' : 'Join'}
           </button>
-          {g.myQty != null && !g.isOrganizer && <button disabled={busy} onClick={() => act(() => joinGroupBuy(g.id, 0), 'Leave this group buy?')} className="px-3 py-2 rounded-lg bg-white/10 text-xs font-bold">Leave</button>}
+          {g.myQty != null && !g.isOrganizer && <button disabled={busy} onClick={() => act(() => joinGroupBuy(g.id, 0), 'Leave this group buy?')} className="min-h-11 px-3 py-2 rounded-lg bg-white/10 text-xs font-bold">Leave</button>}
           {g.isOrganizer && <OrganizerButtons busy={busy} g={g} act={act} />}
         </div>
       )}
@@ -357,8 +357,8 @@ function GroupCard({ g, catalog, onChanged }: { g: GroupBuy; catalog: Catalog; o
 function OrganizerButtons({ busy, g, act }: { busy: boolean; g: GroupBuy; act: (fn: () => Promise<GroupBuy>, confirmText?: string) => void }) {
   return (
     <>
-      <button disabled={busy} onClick={() => act(() => setGroupBuyStatus(g.id, 'closed'), 'Close this group buy? No one else can join, and members are told.')} className="px-3 py-2 rounded-lg bg-white/10 text-xs font-bold">Close</button>
-      <button disabled={busy} onClick={() => act(() => setGroupBuyStatus(g.id, 'cancelled'), 'Cancel this group buy? Members are told it is off.')} className="px-3 py-2 rounded-lg bg-red-500/15 text-red-400 text-xs font-bold">Cancel</button>
+      <button disabled={busy} onClick={() => act(() => setGroupBuyStatus(g.id, 'closed'), 'Close this group buy? No one else can join, and members are told.')} className="min-h-11 px-3 py-2 rounded-lg bg-white/10 text-xs font-bold">Close</button>
+      <button disabled={busy} onClick={() => act(() => setGroupBuyStatus(g.id, 'cancelled'), 'Cancel this group buy? Members are told it is off.')} className="min-h-11 px-3 py-2 rounded-lg bg-red-500/15 text-red-400 text-xs font-bold">Cancel</button>
     </>
   );
 }
@@ -377,7 +377,7 @@ export function GroupBuysTab({ catalog, area }: { catalog: Catalog; area: { stat
     <div className="space-y-3">
       <div className="rounded-2xl bg-gradient-to-r from-green-500/15 to-amber-400/10 border border-green-400/20 p-3 flex items-center gap-3">
         <p className="text-xs text-white/80 flex-1">Buy together, pay less. 5 shops × 100 kg = one 500 kg bulk order.</p>
-        <button onClick={() => setCreating(true)} className="px-3 py-2 rounded-xl bg-amber-400 text-black text-xs font-black shrink-0">Start one</button>
+        <button onClick={() => setCreating(true)} className="min-h-11 px-3 py-2 rounded-xl bg-amber-400 text-black text-xs font-black shrink-0">Start one</button>
       </div>
       <div className="flex gap-1.5">
         <Chip active={!mine} onClick={() => setMine(false)}>Open group buys</Chip>

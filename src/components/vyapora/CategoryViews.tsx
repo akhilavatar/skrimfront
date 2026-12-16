@@ -69,7 +69,7 @@ export function CategoryBrowser({ catalog, mine, onPick, onClose, onSuggest, tit
   const [q, setQ] = useState('');
   const ok = (c: Category) => matches(c, q.trim()) && (!allowedTypes || c.listingTypes.some((t) => allowedTypes.includes(t)));
   const tile = (c: Category) => (
-    <button key={c.id} onClick={() => onPick(c.id)} className="rounded-2xl bg-white/5 border border-white/10 py-2.5 px-1 flex flex-col items-center gap-1 active:scale-95 transition">
+    <button key={c.id} onClick={() => onPick(c.id)} className="min-h-11 rounded-2xl bg-white/5 border border-white/10 py-2.5 px-1 flex flex-col items-center gap-1 active:scale-95 transition">
       <span className="text-2xl">{c.emoji}</span>
       <span className="text-[10px] text-center leading-tight text-white/80">{c.label}</span>
     </button>
@@ -119,7 +119,7 @@ export function CategorySelect({ catalog, value, onChange, mine, label = 'Catego
         {allowAll && <Chip active={!value} onClick={() => onChange('')}>All</Chip>}
         {quick.filter((q) => q.id !== value).slice(0, compact ? 4 : 6).map((q) => <Chip key={q.id} active={false} onClick={() => onChange(q.id)}>{q.emoji} {q.label}</Chip>)}
         {c && <Chip active onClick={() => setOpen(true)}>{c.emoji} {c.label}</Chip>}
-        <button type="button" onClick={() => setOpen(true)} className="px-3 py-1.5 rounded-full text-xs font-bold bg-white/10 text-amber-300 flex items-center gap-1">
+        <button type="button" onClick={() => setOpen(true)} className="min-h-11 px-3 py-1.5 rounded-full text-xs font-bold bg-white/10 text-amber-300 flex items-center gap-1">
           {c ? 'Change' : 'Choose category'} <ChevronRight className="w-3 h-3" />
         </button>
       </div>
@@ -268,14 +268,14 @@ export function MyCategoriesSheet({ catalog, settings, language, onLanguage, onS
             <div key={r.categoryId} className={`flex items-center gap-2 rounded-xl px-2 py-1.5 ${r.visible ? 'bg-white/5' : 'bg-white/[0.02] opacity-50'}`}>
               <span className="text-lg w-6 text-center">{c.emoji}</span>
               <span className="flex-1 min-w-0 text-sm truncate">{c.label}</span>
-              <button onClick={() => edit((x) => x.map((y, k) => (k === i ? { ...y, pinned: !y.pinned, visible: y.visible || !y.pinned } : y)))} aria-label={r.pinned ? 'Unpin' : 'Pin'} className="p-1.5 rounded-full">
-                {r.pinned ? <Pin className="w-4 h-4 text-amber-300" /> : <PinOff className="w-4 h-4 text-white/30" />}
+              <button onClick={() => edit((x) => x.map((y, k) => (k === i ? { ...y, pinned: !y.pinned, visible: y.visible || !y.pinned } : y)))} aria-label={r.pinned ? 'Unpin' : 'Pin'} className="min-h-11 p-1.5 rounded-full min-w-11 inline-flex items-center justify-center">
+                {r.pinned ? <Pin className="w-4 h-4 text-amber-300" /> : <PinOff className="w-4 h-4 text-white/55" />}
               </button>
-              <button onClick={() => edit((x) => x.map((y, k) => (k === i ? { ...y, visible: !y.visible, pinned: y.visible ? false : y.pinned } : y)))} aria-label={r.visible ? 'Hide' : 'Show'} className="p-1.5 rounded-full">
+              <button onClick={() => edit((x) => x.map((y, k) => (k === i ? { ...y, visible: !y.visible, pinned: y.visible ? false : y.pinned } : y)))} aria-label={r.visible ? 'Hide' : 'Show'} className="min-h-11 p-1.5 rounded-full min-w-11 inline-flex items-center justify-center">
                 {r.visible ? <Eye className="w-4 h-4 text-white/80" /> : <EyeOff className="w-4 h-4 text-white/40" />}
               </button>
-              <button onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className="p-1 rounded-full disabled:opacity-20"><ArrowUp className="w-4 h-4" /></button>
-              <button onClick={() => move(i, 1)} disabled={i === rows.length - 1} aria-label="Move down" className="p-1 rounded-full disabled:opacity-20"><ArrowDown className="w-4 h-4" /></button>
+              <button onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className="min-h-11 p-1 rounded-full disabled:opacity-20 min-w-11 inline-flex items-center justify-center"><ArrowUp className="w-4 h-4" /></button>
+              <button onClick={() => move(i, 1)} disabled={i === rows.length - 1} aria-label="Move down" className="min-h-11 p-1 rounded-full disabled:opacity-20 min-w-11 inline-flex items-center justify-center"><ArrowDown className="w-4 h-4" /></button>
             </div>
           );
         })}
@@ -316,8 +316,8 @@ export function FoldersSheet({ catalog, onClose, onOpenListing, onOpenCategory }
     <div key={f.id} className={`rounded-2xl border border-white/10 p-3 space-y-2 ${depth ? 'ml-4 bg-white/[0.02]' : 'bg-white/5'}`}>
       <div className="flex items-center gap-2">
         <span className="flex-1 font-bold text-sm truncate">📁 {f.name}</span>
-        <button onClick={() => { const n = window.prompt('Folder name', f.name); if (n && n.trim()) void run(() => renameFolder(f.id, n.trim())); }} aria-label="Rename" className="p-1"><Pencil className="w-3.5 h-3.5 text-white/50" /></button>
-        <button onClick={() => { if (window.confirm(`Delete "${f.name}"? Listings stay on Vyapora — only your folder goes.`)) void run(() => deleteFolder(f.id)); }} aria-label="Delete folder" className="p-1"><Trash2 className="w-3.5 h-3.5 text-red-300" /></button>
+        <button onClick={() => { const n = window.prompt('Folder name', f.name); if (n && n.trim()) void run(() => renameFolder(f.id, n.trim())); }} aria-label="Rename" className="min-h-11 p-1 min-w-11 inline-flex items-center justify-center"><Pencil className="w-3.5 h-3.5 text-white/50" /></button>
+        <button onClick={() => { if (window.confirm(`Delete "${f.name}"? Listings stay on Vyapora — only your folder goes.`)) void run(() => deleteFolder(f.id)); }} aria-label="Delete folder" className="min-h-11 p-1 min-w-11 inline-flex items-center justify-center"><Trash2 className="w-3.5 h-3.5 text-red-300" /></button>
       </div>
       {f.items.length === 0 && <p className="text-[11px] text-white/40">Empty. Add categories below, or save listings here from any listing page.</p>}
       <div className="flex flex-wrap gap-1.5">
@@ -326,21 +326,21 @@ export function FoldersSheet({ catalog, onClose, onOpenListing, onOpenCategory }
           return (
             <span key={i.id} className="flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-full bg-white/10 text-xs">
               <button onClick={() => onOpenCategory(i.id)}>{c?.emoji} {c?.label || i.id}</button>
-              <button onClick={() => void run(() => removeFromFolder(f.id, 'category', i.id))} aria-label="Remove" className="px-1 text-white/40">✕</button>
+              <button onClick={() => void run(() => removeFromFolder(f.id, 'category', i.id))} aria-label="Remove" className="min-h-11 px-1 text-white/40">✕</button>
             </span>
           );
         })}
       </div>
       {f.items.filter((i) => i.type === 'listing').map((i) => i.type === 'listing' && (
         <div key={i.id} className="flex items-center gap-2">
-          <button onClick={() => i.available && onOpenListing(i.id)} className="flex-1 min-w-0 flex items-center gap-2 text-left">
+          <button onClick={() => i.available && onOpenListing(i.id)} className="min-h-11 flex-1 min-w-0 flex items-center gap-2 text-left">
             {i.photo ? <img src={i.photo} alt="" className="w-9 h-9 rounded-lg object-cover" /> : <span className="w-9 h-9 rounded-lg bg-white/5 flex items-center justify-center">📦</span>}
             <span className={`text-xs truncate ${i.available ? '' : 'text-white/40 line-through'}`}>{i.title}</span>
           </button>
-          <button onClick={() => void run(() => removeFromFolder(f.id, 'listing', i.id))} aria-label="Remove" className="px-1 text-white/40 text-xs">✕</button>
+          <button onClick={() => void run(() => removeFromFolder(f.id, 'listing', i.id))} aria-label="Remove" className="min-h-11 px-1 text-white/40 text-xs">✕</button>
         </div>
       ))}
-      <button onClick={() => setAdding(f.id)} className="text-[11px] text-amber-300 font-bold">+ Add a category</button>
+      <button onClick={() => setAdding(f.id)} className="min-h-11 text-[11px] text-amber-300 font-bold">+ Add a category</button>
       {depth === 0 && (folders || []).filter((s) => s.parentId === f.id).map((s) => folderBox(s, 1))}
     </div>
   );
@@ -350,7 +350,7 @@ export function FoldersSheet({ catalog, onClose, onOpenListing, onOpenCategory }
       <div className="space-y-2">
         <div className="flex gap-2">
           <input value={name} onChange={(e) => setName(e.target.value.slice(0, 40))} placeholder={parent ? 'Sub-folder name' : 'New folder name'} className={inputCls} />
-          <button onClick={create} disabled={!name.trim()} className="px-3 rounded-xl bg-amber-400 text-black disabled:opacity-40" aria-label="Create folder"><FolderPlus className="w-4 h-4" /></button>
+          <button onClick={create} disabled={!name.trim()} className="min-h-11 px-3 rounded-xl bg-amber-400 text-black disabled:opacity-40" aria-label="Create folder"><FolderPlus className="w-4 h-4" /></button>
         </div>
         {tops.length > 0 && (
           <select value={parent || ''} onChange={(e) => setParent(e.target.value || null)} className={inputCls}>
@@ -403,7 +403,7 @@ export function SaveToFolderSheet({ listingId, onClose }: { listingId: string; o
       )}
       <div className="flex gap-2">
         <input value={name} onChange={(e) => setName(e.target.value.slice(0, 40))} placeholder="New folder, e.g. My Farm" className={inputCls} />
-        <button onClick={create} disabled={!name.trim()} className="px-3 rounded-xl bg-amber-400 text-black text-sm font-black disabled:opacity-40">Add</button>
+        <button onClick={create} disabled={!name.trim()} className="min-h-11 px-3 rounded-xl bg-amber-400 text-black text-sm font-black disabled:opacity-40">Add</button>
       </div>
       {msg && <p className="text-xs text-amber-300">{msg}</p>}
     </Sheet>

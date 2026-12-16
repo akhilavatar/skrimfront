@@ -218,7 +218,7 @@ function EditModal({ event, onSave, onClose }: EditModalProps) {
   return (
     <motion.div
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[200] flex items-end justify-center bg-black/60 backdrop-blur-sm"
+      role="dialog" aria-modal="true" className="fixed inset-0 z-[200] flex items-end justify-center bg-black/60 backdrop-blur-sm"
       onClick={onClose}
     >
       <motion.div
@@ -300,21 +300,21 @@ function EditModal({ event, onSave, onClose }: EditModalProps) {
                 <p className="text-white text-xs font-semibold truncate">{linkedProfile.displayName || linkedProfile.username || 'Linked SkrimChat account'}</p>
                 {linkedProfile.username && <p className="text-white/40 text-[10px] truncate">@{linkedProfile.username}</p>}
               </div>
-              <button onClick={() => setLinkedProfile(null)} aria-label="Unlink account" className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center text-white/50 hover:text-white shrink-0">
+              <button onClick={() => setLinkedProfile(null)} aria-label="Unlink account" className="hit-44 w-6 h-6 rounded-full bg-white/10 flex items-center justify-center text-white/50 hover:text-white shrink-0">
                 <X size={12} />
               </button>
             </div>
           ) : (
             <div className="relative">
               <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-xl px-3 py-2.5">
-                <Search size={14} className="text-white/30 shrink-0" />
+                <Search size={14} className="text-white/55 shrink-0" />
                 <input
                   className="flex-1 bg-transparent text-white text-sm placeholder-white/30 outline-none"
                   placeholder="Search a real SkrimChat account..."
                   value={linkQuery}
                   onChange={e => setLinkQuery(e.target.value)}
                 />
-                {linkSearching && <Loader2 size={14} className="text-white/30 animate-spin shrink-0" />}
+                {linkSearching && <Loader2 size={14} className="text-white/55 animate-spin shrink-0" />}
               </div>
               {(linkResults.length > 0 || linkError) && (
                 <div className="mt-1.5 bg-[#15151f] border border-white/10 rounded-xl overflow-hidden">
@@ -340,7 +340,7 @@ function EditModal({ event, onSave, onClose }: EditModalProps) {
                   )}
                 </div>
               )}
-              <p className="text-white/30 text-[10px] mt-1.5">Link a real account to send them a Spark Wish later. Skip this for someone not on SkrimChat.</p>
+              <p className="text-white/55 text-[10px] mt-1.5">Link a real account to send them a Spark Wish later. Skip this for someone not on SkrimChat.</p>
             </div>
           )}
         </div>
@@ -386,7 +386,7 @@ function EditModal({ event, onSave, onClose }: EditModalProps) {
           </button>
         </div>
 
-        <p className="text-white/30 text-[10px] mb-3">
+        <p className="text-white/55 text-[10px] mb-3">
           {pushEnabled ? 'You get a phone alert and a reminder in Signal.' : 'Reminder shows in Signal only — no phone alert.'} You're also reminded on the day itself. Use the bell on the reminder to turn it off completely.
         </p>
 
@@ -566,7 +566,7 @@ export default function SocialCalendarScreen() {
         <button
           onClick={() => ((window.history.state as any)?.idx > 0 ? navigate(-1) : navigate('/'))}
           aria-label="Back"
-          className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white shrink-0">
+          className="hit-44 w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white shrink-0">
           <ArrowLeft size={18} />
         </button>
         <div className="flex-1">
@@ -576,7 +576,7 @@ export default function SocialCalendarScreen() {
         <button
           onClick={() => { setEditTarget(null); setShowModal(true); }}
           aria-label="Add reminder"
-          className="w-9 h-9 rounded-full bg-gradient-to-br from-purple-600 to-pink-600 flex items-center justify-center text-white shadow-lg"
+          className="hit-44 w-9 h-9 rounded-full bg-gradient-to-br from-purple-600 to-pink-600 flex items-center justify-center text-white shadow-lg"
         >
           <Plus size={18} />
         </button>
@@ -591,7 +591,7 @@ export default function SocialCalendarScreen() {
         <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
           <p className="text-red-400 font-bold mb-2">Sync Error</p>
           <p className="text-white/60 text-xs mb-4">{error}</p>
-          <button onClick={fetchEvents} className="px-4 py-2 bg-gradient-to-r from-purple-600 to-pink-600 text-white font-bold rounded-xl text-xs">Retry</button>
+          <button onClick={fetchEvents} className="min-h-11 px-4 py-2 bg-gradient-to-r from-purple-600 to-pink-600 text-white font-bold rounded-xl text-xs">Retry</button>
         </div>
       ) : (
         <>
@@ -632,7 +632,7 @@ export default function SocialCalendarScreen() {
                   <button
                     onClick={() => handleWish(ev)}
                     disabled={wishBusyId === ev.id}
-                    className="px-3 py-1.5 rounded-xl bg-yellow-400/20 border border-yellow-400/40 text-yellow-300 text-[12px] font-semibold hover:bg-yellow-400/30 transition-colors disabled:opacity-50"
+                    className="min-h-11 px-3 py-1.5 rounded-xl bg-yellow-400/20 border border-yellow-400/40 text-yellow-300 text-[12px] font-semibold hover:bg-yellow-400/30 transition-colors disabled:opacity-50"
                   >
                     {wishBusyId === ev.id ? 'Opening…' : noContactId === ev.id ? 'No account linked' : '🎂 Wish'}
                   </button>
@@ -659,7 +659,7 @@ export default function SocialCalendarScreen() {
       </div>
 
       {/* List */}
-      <div className="flex-1 overflow-y-auto no-scrollbar px-4 pb-24">
+      <div className="flex-1 overflow-y-auto no-scrollbar px-4 pb-[calc(var(--bottom-nav-h)+3rem)]">
         {displayed.length === 0 && festivalsShown.length === 0 ? (
           <div className="flex flex-col items-center justify-center pt-20 gap-3 text-center">
             <span className="text-5xl">{tab === 'today' ? '📭' : '🗓️'}</span>
@@ -669,7 +669,7 @@ export default function SocialCalendarScreen() {
             {tab === 'all' && (
               <button
                 onClick={() => { setEditTarget(null); setShowModal(true); }}
-                className="mt-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-purple-600 to-pink-600 text-white text-sm font-semibold"
+                className="min-h-11 mt-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-purple-600 to-pink-600 text-white text-sm font-semibold"
               >
                 Add First Reminder
               </button>
@@ -721,7 +721,7 @@ export default function SocialCalendarScreen() {
                           <button
                             onClick={() => handleWish(ev)}
                             disabled={wishBusyId === ev.id}
-                            className="mt-3 py-1.5 px-3 rounded-xl bg-gradient-to-r from-neon-purple/20 to-neon-blue/20 hover:from-neon-purple/30 hover:to-neon-blue/30 border border-neon-blue/40 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-[0_0_10px_rgba(0,240,255,0.15)] active:scale-95 transition-all text-left w-[150px] disabled:opacity-50"
+                            className="min-h-11 mt-3 py-1.5 px-3 rounded-xl bg-gradient-to-r from-neon-purple/20 to-neon-blue/20 hover:from-neon-purple/30 hover:to-neon-blue/30 border border-neon-blue/40 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-[0_0_10px_rgba(0,240,255,0.15)] active:scale-95 transition-all text-left w-[150px] disabled:opacity-50"
                           >
                             <span>🎁</span>
                             <span className="truncate">
@@ -730,8 +730,8 @@ export default function SocialCalendarScreen() {
                           </button>
                         )}
                         <div className="flex items-center gap-1.5 mt-2">
-                          <Bell size={10} className={!ev.reminderMuted ? 'text-purple-400' : 'text-white/20'} />
-                          <span className="text-[10px] text-white/30">
+                          <Bell size={10} className={!ev.reminderMuted ? 'text-purple-400' : 'text-white/45'} />
+                          <span className="text-[10px] text-white/55">
                             {ev.reminderMuted ? 'Reminder off' : `${ev.remindDaysBefore === 0 ? 'On the day' : `${ev.remindDaysBefore}d before + on the day`}${ev.pushEnabled ? '' : ' · in-app only'}`}
                           </span>
                         </div>
@@ -742,23 +742,23 @@ export default function SocialCalendarScreen() {
                         <button
                           onClick={() => toggleNotify(ev)}
                           aria-label={ev.reminderMuted ? 'Turn reminder on' : 'Turn reminder off'}
-                          className="w-7 h-7 rounded-lg bg-white/5 flex items-center justify-center"
+                          className="hit-44 w-7 h-7 rounded-lg bg-white/5 flex items-center justify-center"
                         >
                           {!ev.reminderMuted
                             ? <Bell size={13} className="text-purple-400" />
-                            : <BellOff size={13} className="text-white/30" />}
+                            : <BellOff size={13} className="text-white/55" />}
                         </button>
                         <button
                           onClick={() => { setEditTarget(ev); setShowModal(true); }}
                           aria-label="Edit reminder"
-                          className="w-7 h-7 rounded-lg bg-white/5 flex items-center justify-center"
+                          className="hit-44 w-7 h-7 rounded-lg bg-white/5 flex items-center justify-center"
                         >
                           <Edit2 size={13} className="text-white/40" />
                         </button>
                         <button
                           onClick={() => setDeleteId(ev.id)}
                           aria-label="Delete reminder"
-                          className="w-7 h-7 rounded-lg bg-white/5 flex items-center justify-center"
+                          className="hit-44 w-7 h-7 rounded-lg bg-white/5 flex items-center justify-center"
                         >
                           <Trash2 size={13} className="text-red-400/60" />
                         </button>
@@ -807,7 +807,7 @@ export default function SocialCalendarScreen() {
         {deleteId && (
           <motion.div
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm px-6"
+            role="dialog" aria-modal="true" className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm px-6"
             onClick={() => setDeleteId(null)}
           >
             <motion.div
@@ -818,8 +818,8 @@ export default function SocialCalendarScreen() {
               <p className="text-white font-bold text-base mb-1">Delete reminder?</p>
               <p className="text-white/40 text-sm mb-5">This can't be undone.</p>
               <div className="flex gap-3">
-                <button onClick={() => setDeleteId(null)} className="flex-1 py-2.5 rounded-xl border border-white/10 text-white/70 text-sm font-medium">Cancel</button>
-                <button onClick={() => handleDelete(deleteId)} className="flex-1 py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-400 text-sm font-semibold">Delete</button>
+                <button onClick={() => setDeleteId(null)} className="min-h-11 flex-1 py-2.5 rounded-xl border border-white/10 text-white/70 text-sm font-medium">Cancel</button>
+                <button onClick={() => handleDelete(deleteId)} className="min-h-11 flex-1 py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-400 text-sm font-semibold">Delete</button>
               </div>
             </motion.div>
           </motion.div>
