@@ -33,6 +33,7 @@ import { getSignalingHttpUrl } from "./getSignalingUrl";
 import { useAuthStore } from "../store/authStore";
 import { callEngine } from "./e2e/calling/callEngine";
 import { sharedRequest, invalidateShared } from "./sharedRequest";
+import { getPendingFollowRequest, markFollowRequestPending, clearPendingFollowRequest } from "./pendingFollowRequests";
 
 function authHeaders(): Record<string, string> {
   const accessToken = useAuthStore.getState().accessToken;
@@ -305,6 +306,24 @@ export async function unfollowUser(userId: string): Promise<FollowResult> {
 export interface FollowStatus {
   isFollowing: boolean;
   isFollowedBy: boolean;
+  /** Medium round 11 (SET-B09): you have a follow request waiting with them. */
+  isRequested?: boolean;
+}
+
+/**
+ * SET-B09: the server now says whether your follow request is still
+ * waiting, so "Requested" shows on every phone and clears once the other
+ * person declines it. Older servers send no isRequested; then the local
+ * record is left as it is.
+ */
+function syncPendingFromServer(userId: string, s: FollowStatus): FollowStatus {
+  if (typeof s.isRequested !== "boolean") return s;
+  if (s.isRequested && !s.isFollowing) {
+    if (!getPendingFollowRequest(userId)) markFollowRequestPending(userId, "server");
+  } else if (getPendingFollowRequest(userId)) {
+    clearPendingFollowRequest(userId);
+  }
+  return s;
 }
 
 /**
@@ -358,7 +377,8 @@ async function flushFollowQueue(): Promise<void> {
     }
     for (const [id] of batch) {
       const s = data.statuses?.[id];
-      settle(id, (w) => w.resolve({ isFollowing: !!s?.isFollowing, isFollowedBy: !!s?.isFollowedBy }));
+      const status: FollowStatus = { isFollowing: !!s?.isFollowing, isFollowedBy: !!s?.isFollowedBy, ...(typeof s?.isRequested === "boolean" ? { isRequested: s.isRequested } : {}) };
+      settle(id, (w) => w.resolve(syncPendingFromServer(id, status)));
     }
   } catch (err) {
     for (const [id] of batch) settle(id, (w) => w.reject(err));
@@ -375,7 +395,11 @@ async function getFollowStatusSingle(userId: string): Promise<FollowStatus> {
   if (!res.ok || !data?.success) {
     throw new UserProfileApiError(data?.error || `GET /users/${userId}/follow-status failed: HTTP ${res.status}`, codeForStatus(res.status));
   }
-  return { isFollowing: !!data.isFollowing, isFollowedBy: !!data.isFollowedBy };
+  return syncPendingFromServer(userId, {
+    isFollowing: !!data.isFollowing,
+    isFollowedBy: !!data.isFollowedBy,
+    ...(typeof data.isRequested === "boolean" ? { isRequested: data.isRequested } : {}),
+  });
 }
 
 export interface FollowListOptions {

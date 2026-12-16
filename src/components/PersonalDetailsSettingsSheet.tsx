@@ -9,6 +9,7 @@ import { getAccountEmail, startEmailChange, confirmEmailChange } from '../lib/au
 import { DatePicker } from './ui/SkrimDatePicker';
 import { detectArea } from '../lib/geoApi';
 import { resetAdult } from '../lib/truthdare/partyApi';
+import { friendlyError } from '../lib/friendlyError';
 
 interface Props {
   isOpen: boolean;
@@ -71,7 +72,7 @@ export function PersonalDetailsSettingsSheet({ isOpen, onClose, onBack }: Props)
         // Nothing saved yet: pick it up automatically.
         if (!loc.trim()) void handleDetectLocation({ quiet: true });
       })
-      .catch((err: any) => setError(err?.message || "Couldn't load your details."))
+      .catch((err: any) => setError(friendlyError(err, "Couldn't load your details. Close this and try again.")))
       .finally(() => setLoading(false));
     getAccountEmail()
       .then(({ email: e, verified }) => { setAccountEmail(e); setEmail(e); setEmailVerified(verified); })
@@ -112,7 +113,7 @@ export function PersonalDetailsSettingsSheet({ isOpen, onClose, onBack }: Props)
       setEmailStep('awaiting-otp');
       setEmailOtp('');
     } catch (err: any) {
-      setError(err.message || 'Could not send verification code');
+      setError(friendlyError(err, 'Could not send the verification code. Please try again.'));
     } finally {
       setEmailBusy(false);
     }
@@ -131,7 +132,7 @@ export function PersonalDetailsSettingsSheet({ isOpen, onClose, onBack }: Props)
       setSuccess('Email changed and verified ✓');
       setTimeout(() => setSuccess(''), 3000);
     } catch (err: any) {
-      setError(err.message || 'Invalid code');
+      setError(friendlyError(err, "That code didn't work. Check it and try again."));
     } finally {
       setEmailBusy(false);
     }
@@ -201,10 +202,17 @@ export function PersonalDetailsSettingsSheet({ isOpen, onClose, onBack }: Props)
       window.dispatchEvent(new Event(PROFILE_CHANGED_EVENT));
       window.dispatchEvent(new Event('skrimchat_user_updated'));
       setUsernameStatus({ checking: false, available: null });
-      setSuccess('Personal details updated ✓');
-      setTimeout(() => setSuccess(''), 2500);
+      // SET-B03: "Save" never changes the email; say so if one is typed.
+      const typedEmail = email.trim();
+      if (typedEmail && accountEmail && typedEmail !== accountEmail) {
+        setSuccess('Details saved. Your email is unchanged until you tap Send code and confirm it.');
+        setTimeout(() => setSuccess(''), 4500);
+      } else {
+        setSuccess('Personal details updated ✓');
+      }
+      if (!(typedEmail && accountEmail && typedEmail !== accountEmail)) setTimeout(() => setSuccess(''), 2500);
     } catch (err: any) {
-      setError(err.message || 'Could not save changes');
+      setError(friendlyError(err, 'Could not save your changes. Please try again.'));
     } finally {
       setSaving(false);
     }

@@ -24,6 +24,11 @@ import {
 } from '../lib/userProfileApi';
 import { searchDiscover } from '../lib/discoverApi';
 import { useSettingsStore } from '../store/settingsStore';
+import { Switch } from './ui/Switch';
+
+/** Same limit the server applies to keywords and hidden words. */
+const HIDDEN_WORD_MAX = 100;
+import { friendlyError } from '../lib/friendlyError';
 
 interface Props {
   onClose: () => void;
@@ -41,7 +46,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
   }, []);
   const typingIndicatorsEnabled = useSettingsStore(s => s.typingIndicatorsEnabled);
   const setTypingIndicatorsEnabled = useSettingsStore(s => s.setTypingIndicatorsEnabled);
-  const [isPrivate, setIsPrivate] = useState<boolean>(false);
+  const [isPrivate, setIsPrivate] = useState<boolean | null>(null);
   const [blockedUsers, setBlockedUsers] = useState<PrivacyRelationView[]>([]);
   const [mutedUsers, setMutedUsers] = useState<PrivacyRelationView[]>([]);
   const [followRequests, setFollowRequests] = useState<IncomingFollowRequestView[]>([]);
@@ -55,6 +60,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
   const [closeFriendSearchLoading, setCloseFriendSearchLoading] = useState(false);
   const [subView, setSubView] = useState<SubView>(null);
   const [toast, setToast] = useState('');
+  const [loadFailed, setLoadFailed] = useState(false);
   const [newKeyword, setNewKeyword] = useState('');
   const [newHiddenWord, setNewHiddenWord] = useState('');
 
@@ -71,6 +77,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
         getCloseFriends(),
       ]);
 
+      setLoadFailed(false);
       setIsPrivate(profile.isPrivate);
       setBlockedUsers(blocked);
       setMutedUsers(muted);
@@ -81,7 +88,9 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
       setCloseFriends(closeFr);
     } catch (e) {
       console.error("Failed to load privacy settings", e);
-      showToast(e instanceof PrivacyApiError || e instanceof UserProfileApiError ? e.message : 'Failed to load privacy settings');
+      // SET-B11: leave switches that never loaded as "unknown", not OFF.
+      setLoadFailed(true);
+      showToast(friendlyError(e, "Couldn't load your privacy settings. Please try again."));
     }
   };
 
@@ -103,7 +112,26 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
     setTimeout(() => setToast(''), 2500);
   };
 
+  // SET-B24: one add path for the Enter key and the + button.
+  const addHiddenWordFromInput = async () => {
+    const trimmed = newHiddenWord.trim();
+    if (!trimmed) return;
+    if (trimmed.length > HIDDEN_WORD_MAX) { showToast(`Keep it to ${HIDDEN_WORD_MAX} characters or fewer`); return; }
+    if (hiddenWords.some((w) => w.toLowerCase() === trimmed.toLowerCase())) { showToast('That word is already hidden'); return; }
+    setNewHiddenWord('');
+    try {
+      await addHiddenWord(trimmed);
+      setHiddenWords(await getHiddenWords());
+      showToast('Hidden word added');
+    } catch (e) {
+      console.error(e);
+      setNewHiddenWord(trimmed);
+      showToast(e instanceof PrivacyApiError ? e.message : friendlyError(e, 'Could not add that word. Please try again.'));
+    }
+  };
+
   const handlePrivateToggle = async () => {
+    if (isPrivate === null) return;
     const next = !isPrivate;
     try {
       const saved = await updatePrivacy(next);
@@ -111,7 +139,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
       showToast(saved ? '🔒 Account set to Private' : '🌐 Account set to Public');
     } catch (e) {
       console.error(e);
-      showToast(e instanceof PrivacyApiError ? e.message : 'Failed to update privacy setting');
+      showToast(e instanceof PrivacyApiError ? e.message : friendlyError(e, 'Could not update privacy setting'));
     }
   };
 
@@ -122,7 +150,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
       showToast(`${row.username ? '@' + row.username : row.displayName || 'User'} unblocked`);
     } catch (e) {
       console.error(e);
-      showToast(e instanceof PrivacyApiError ? e.message : 'Failed to unblock');
+      showToast(e instanceof PrivacyApiError ? e.message : friendlyError(e, 'Could not unblock'));
     }
   };
 
@@ -133,7 +161,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
       showToast(`${row.username ? '@' + row.username : row.displayName || 'User'} unmuted`);
     } catch (e) {
       console.error(e);
-      showToast(e instanceof PrivacyApiError ? e.message : 'Failed to unmute');
+      showToast(e instanceof PrivacyApiError ? e.message : friendlyError(e, 'Could not unmute'));
     }
   };
 
@@ -144,7 +172,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
       showToast(`${row.username ? '@' + row.username : row.displayName || 'User'} unrestricted`);
     } catch (e) {
       console.error(e);
-      showToast(e instanceof PrivacyApiError ? e.message : 'Failed to unrestrict');
+      showToast(e instanceof PrivacyApiError ? e.message : friendlyError(e, 'Could not unrestrict'));
     }
   };
 
@@ -155,7 +183,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
       showToast(`${row.username ? '@' + row.username : row.displayName || 'User'} removed from Close Friends`);
     } catch (e) {
       console.error(e);
-      showToast(e instanceof PrivacyApiError ? e.message : 'Failed to remove close friend');
+      showToast(e instanceof PrivacyApiError ? e.message : friendlyError(e, 'Could not remove close friend'));
     }
   };
 
@@ -166,7 +194,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
       await refresh();
     } catch (e) {
       console.error(e);
-      showToast(e instanceof PrivacyApiError ? e.message : 'Failed to add close friend');
+      showToast(e instanceof PrivacyApiError ? e.message : friendlyError(e, 'Could not add close friend'));
     }
   };
 
@@ -206,7 +234,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
       showToast('Follow request accepted ✓');
     } catch (e) {
       console.error(e);
-      showToast(e instanceof UserProfileApiError ? e.message : 'Failed to accept request');
+      showToast(e instanceof UserProfileApiError ? e.message : friendlyError(e, 'Could not accept request'));
     } finally {
       setRespondingFollowRequestId(null);
     }
@@ -220,7 +248,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
       showToast('Follow request declined');
     } catch (e) {
       console.error(e);
-      showToast(e instanceof UserProfileApiError ? e.message : 'Failed to decline request');
+      showToast(e instanceof UserProfileApiError ? e.message : friendlyError(e, 'Could not decline request'));
     } finally {
       setRespondingFollowRequestId(null);
     }
@@ -285,16 +313,13 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
                     <div>
                       <p className="font-bold text-white">Private Account</p>
                       <p className="text-white/40 text-xs mt-0.5">
-                        {isPrivate ? 'Only approved followers can see your posts' : 'Anyone can see your posts and follow you'}
+                        {isPrivate === null
+                          ? (loadFailed ? "Couldn't load this setting. Pull down or reopen to try again." : 'Loading…')
+                          : isPrivate ? 'Only approved followers can see your posts' : 'Anyone can see your posts and follow you'}
                       </p>
                     </div>
                   </div>
-                  <button
-                    onClick={handlePrivateToggle}
-                    className={`relative w-12 h-6 rounded-full transition-colors ${isPrivate ? 'bg-neon-purple' : 'bg-white/20'}`}
-                  >
-                    <div className={`w-5 h-5 rounded-full bg-white absolute top-0.5 transition-all ${isPrivate ? 'left-6' : 'left-0.5'}`} />
-                  </button>
+                  <Switch checked={isPrivate} onChange={() => handlePrivateToggle()} label="Private account" />
                 </div>
               </div>
 
@@ -317,19 +342,19 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
                       </p>
                     </div>
                   </div>
-                  <button
-                    onClick={() => {
-                      const next = !onlineStatusVisible;
+                  <Switch
+                    checked={onlineStatusVisible}
+                    label="Show my online status"
+                    onChange={(next) => {
                       setOnlineStatusVisible(next);
                       // Saved on the server — this is what actually hides you
                       // (and, in return, hides others' status from you).
-                      setMyOnlineStatusVisible(next).catch(() => setOnlineStatusVisible(!next));
+                      setMyOnlineStatusVisible(next).catch((e) => {
+                        setOnlineStatusVisible(!next);
+                        showToast(friendlyError(e, "Couldn't save that. Please try again."));
+                      });
                     }}
-                    aria-label="Show my online status"
-                    className={`relative w-12 h-6 rounded-full transition-colors ${onlineStatusVisible ? 'bg-neon-purple' : 'bg-white/20'}`}
-                  >
-                    <div className={`w-5 h-5 rounded-full bg-white absolute top-0.5 transition-all ${onlineStatusVisible ? 'left-6' : 'left-0.5'}`} />
-                  </button>
+                  />
                 </div>
               </div>
 
@@ -347,12 +372,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
                       </p>
                     </div>
                   </div>
-                  <button
-                    onClick={() => setTypingIndicatorsEnabled(!typingIndicatorsEnabled)}
-                    className={`relative w-12 h-6 rounded-full transition-colors ${typingIndicatorsEnabled ? 'bg-neon-purple' : 'bg-white/20'}`}
-                  >
-                    <div className={`w-5 h-5 rounded-full bg-white absolute top-0.5 transition-all ${typingIndicatorsEnabled ? 'left-6' : 'left-0.5'}`} />
-                  </button>
+                  <Switch checked={typingIndicatorsEnabled} onChange={setTypingIndicatorsEnabled} label="Typing indicators" />
                 </div>
               </div>
 
@@ -371,12 +391,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
                       </p>
                     </div>
                   </div>
-                  <button
-                    onClick={() => setReadReceiptsEnabled(!readReceiptsEnabled)}
-                    className={`relative w-12 h-6 rounded-full transition-colors ${readReceiptsEnabled ? 'bg-neon-purple' : 'bg-white/20'}`}
-                  >
-                    <div className={`w-5 h-5 rounded-full bg-white absolute top-0.5 transition-all ${readReceiptsEnabled ? 'left-6' : 'left-0.5'}`} />
-                  </button>
+                  <Switch checked={readReceiptsEnabled} onChange={setReadReceiptsEnabled} label="Read receipts" />
                 </div>
                 <p className="text-white/30 text-[11px] mt-2">This chat's menu can override this default per-conversation.</p>
               </div>
@@ -608,6 +623,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
               <div className="flex gap-2">
                 <input
                   value={newKeyword}
+                  maxLength={HIDDEN_WORD_MAX}
                   onChange={e => setNewKeyword(e.target.value)}
                   onKeyDown={async e => {
                     if (e.key === 'Enter' && newKeyword.trim()) {
@@ -619,7 +635,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
                         showToast('Keyword added');
                       } catch (e) {
                         console.error(e);
-                        showToast(e instanceof PrivacyApiError ? e.message : 'Failed to add keyword');
+                        showToast(e instanceof PrivacyApiError ? e.message : friendlyError(e, 'Could not add keyword'));
                       }
                     }
                   }}
@@ -637,7 +653,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
                       showToast('Keyword added');
                     } catch (e) {
                       console.error(e);
-                      showToast(e instanceof PrivacyApiError ? e.message : 'Failed to add keyword');
+                      showToast(e instanceof PrivacyApiError ? e.message : friendlyError(e, 'Could not add keyword'));
                     }
                   }}
                   className="w-10 h-10 rounded-xl bg-blue-500/20 border border-blue-500/30 flex items-center justify-center hover:bg-blue-500/40 transition"
@@ -664,7 +680,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
                         showToast(`"${word}" removed`);
                       } catch (e) {
                         console.error(e);
-                        showToast(e instanceof PrivacyApiError ? e.message : 'Failed to remove keyword');
+                        showToast(e instanceof PrivacyApiError ? e.message : friendlyError(e, 'Could not remove keyword'));
                       }
                     }}
                     className="w-11 h-11 shrink-0 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center hover:bg-red-500/30 transition"
@@ -721,47 +737,31 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
                   Words below is real (enforced by the server). */}
               <p className="text-white/40 text-xs font-semibold uppercase tracking-widest px-1 pt-2">Custom Hidden Words</p>
 
-              {/* Add word input */}
+              {/* Add word input (SET-B24: same 100-character limit as the
+                  server, with a counter and a plain message for repeats). */}
               <div className="flex gap-2">
                 <input
                   value={newHiddenWord}
-                  onChange={e => setNewHiddenWord(e.target.value)}
-                  onKeyDown={async e => {
-                    if (e.key === 'Enter' && newHiddenWord.trim()) {
-                      const trimmed = newHiddenWord.trim();
-                      setNewHiddenWord('');
-                      try {
-                        await addHiddenWord(trimmed);
-                        setHiddenWords(await getHiddenWords());
-                        showToast('Hidden word added');
-                      } catch (e) {
-                        console.error(e);
-                        showToast(e instanceof PrivacyApiError ? e.message : 'Failed to add hidden word');
-                      }
-                    }
-                  }}
+                  maxLength={HIDDEN_WORD_MAX}
+                  aria-label="Word to hide"
+                  onChange={e => setNewHiddenWord(e.target.value.slice(0, HIDDEN_WORD_MAX))}
+                  onKeyDown={e => { if (e.key === 'Enter') void addHiddenWordFromInput(); }}
                   placeholder="Add a word to hide…"
                   className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-white/30 outline-none focus:border-purple-400/50"
                 />
                 <button
-                  onClick={async () => {
-                    if (!newHiddenWord.trim()) return;
-                    const trimmed = newHiddenWord.trim();
-                    setNewHiddenWord('');
-                    try {
-                      await addHiddenWord(trimmed);
-                      setHiddenWords(await getHiddenWords());
-                      showToast('Hidden word added');
-                    } catch (e) {
-                      console.error(e);
-                      showToast(e instanceof PrivacyApiError ? e.message : 'Failed to add hidden word');
-                    }
-                  }}
-                  className="w-10 h-10 rounded-xl bg-purple-500/20 border border-purple-500/30 flex items-center justify-center hover:bg-purple-500/40 transition"
+                  type="button"
+                  aria-label="Add hidden word"
+                  disabled={!newHiddenWord.trim()}
+                  onClick={() => void addHiddenWordFromInput()}
+                  className="w-11 h-11 rounded-xl bg-purple-500/20 border border-purple-500/30 flex items-center justify-center hover:bg-purple-500/40 transition disabled:opacity-40"
                 >
                   <Plus className="w-5 h-5 text-purple-400" />
                 </button>
               </div>
+              {newHiddenWord.length >= HIDDEN_WORD_MAX - 20 && (
+                <p className="text-white/40 text-[11px] px-1 -mt-1">{newHiddenWord.length} / {HIDDEN_WORD_MAX} characters</p>
+              )}
 
               {hiddenWords.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-10 text-center">
@@ -782,7 +782,7 @@ export const PrivacySettingsSheet = ({ onClose }: Props) => {
                         showToast(`"${word}" removed`);
                       } catch (e) {
                         console.error(e);
-                        showToast(e instanceof PrivacyApiError ? e.message : 'Failed to remove hidden word');
+                        showToast(e instanceof PrivacyApiError ? e.message : friendlyError(e, 'Could not remove hidden word'));
                       }
                     }}
                     className="w-11 h-11 shrink-0 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center hover:bg-red-500/30 transition"

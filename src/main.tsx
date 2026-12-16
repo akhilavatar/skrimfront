@@ -1,6 +1,7 @@
 import { COLORS } from './constants/colors';
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
+import { A11yMotionConfig } from './components/A11yMotionConfig';
 import App from './App.tsx';
 import './index.css';
 import { scheduleGrindReminder, showGrindSignal, checkGrindRisk, simulatePulseReward, simulateLanguageMatchSignal } from './store/signalStore';
@@ -104,7 +105,9 @@ loadConfig()
   .then(() => {
     root.render(
       <StrictMode>
-        <App />
+        <A11yMotionConfig>
+          <App />
+        </A11yMotionConfig>
       </StrictMode>,
     );
   })

@@ -413,7 +413,23 @@ function MainAppLayout() {
 export default function App() {
   const { isAuthenticated, checkSession } = useAuthStore();
   const retentionOnboarded = useRetentionStore((s) => s.onboarded);
+  const retentionKnown = useRetentionStore((s) => s.onboardingKnown);
   useRetentionSweep(isAuthenticated && retentionOnboarded);
+
+  // Medium round 11: once signed in, load what belongs to this ACCOUNT from
+  // the server: its settings (SET-B06), whether it did the data retention
+  // setup (TRM-B09) and whether it accepted the current Terms (TRM-B07).
+  const accountId = useAuthStore((s) => (s.user as { id?: string } | null)?.id || null);
+  React.useEffect(() => {
+    if (!isAuthenticated || !accountId) return;
+    void useRetentionStore.getState().resolveOnboarding(accountId);
+    void import('./lib/accountSettingsSync')
+      .then((m) => m.syncAccountSettings(accountId))
+      .catch((err) => console.warn('Could not load your account settings:', err));
+    void import('./lib/termsConsent')
+      .then((m) => m.checkTermsForAccount())
+      .catch((err) => console.warn('Could not check the Terms for this account:', err));
+  }, [isAuthenticated, accountId]);
 
   // Show the boot spinner ONLY while the initial session check runs.
   // It used to key off the auth store's shared `isLoading` flag, which
@@ -496,6 +512,10 @@ export default function App() {
           <div className="w-full h-full relative">
             <AuthScreen />
           </div>
+        </div>
+      ) : !retentionKnown ? (
+        <div className="w-full h-full min-h-screen bg-black flex items-center justify-center" role="status" aria-label="Loading your account">
+          <div className="w-8 h-8 rounded-full border-2 border-t-transparent border-neon-purple animate-spin" />
         </div>
       ) : !retentionOnboarded ? (
         <RetentionSetupScreen onComplete={() => {}} />

@@ -187,7 +187,7 @@ export const ScreenTimeSettingsSheet = ({ onClose }: Props) => {
                 {MODES.find(m => m.value === screenTimerMode)?.label} after{' '}
                 {DURATIONS.find(d => d.value === screenTimerDuration)?.label}
               </p>
-              <p className="text-white/30 text-xs mt-1">Timer resets each time you open the app</p>
+              <p className="text-white/30 text-xs mt-1">Counts the time the app is open. Starts again after a break of 30 minutes or more.</p>
             </motion.div>
           )}
         </div>

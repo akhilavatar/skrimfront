@@ -1472,6 +1472,7 @@ export default function ChatThreadScreen() {
         themeId: previewThemeId,
         energyOn: energyOn
      }));
+     window.dispatchEvent(new Event('skrimchat_chat_theme_changed'));
      setShowThemeSelector(false);
   };
   
@@ -1482,6 +1483,7 @@ export default function ChatThreadScreen() {
         themeId: themeId,
         energyOn: newVal
      }));
+      window.dispatchEvent(new Event('skrimchat_chat_theme_changed'));
   }
 
   const energyLevel = useChatEnergy(messages);
