@@ -16,14 +16,44 @@ export const MIN_AGE = 18;
 export const MINOR_UPPER_AGE = 18; // under this is a minor (DPDP Act, 2023)
 export const MAX_AGE = 120;
 
-export function calculateAge(dob: string | Date): number {
-  const birthDate = typeof dob === 'string' ? new Date(dob) : dob;
-  const today = new Date();
-  let age = today.getFullYear() - birthDate.getFullYear();
-  const m = today.getMonth() - birthDate.getMonth();
-  if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
-    age--;
+/**
+ * Low round 1 (TRM-B21): a date of birth is a plain calendar day. Reading
+ * "YYYY-MM-DD" with `new Date()` gives UTC midnight, which is the day before
+ * in the Americas, so ages were off by one around a birthday. Everything here
+ * works on year / month / day numbers in the phone's own calendar.
+ */
+type Ymd = { y: number; m: number; d: number }; // m is 1-12
+
+function parseYmd(dob: string | Date): Ymd | null {
+  if (dob instanceof Date) {
+    if (isNaN(dob.getTime())) return null;
+    return { y: dob.getFullYear(), m: dob.getMonth() + 1, d: dob.getDate() };
   }
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dob);
+  if (!match) {
+    const parsed = new Date(dob);
+    return isNaN(parsed.getTime()) ? null : { y: parsed.getFullYear(), m: parsed.getMonth() + 1, d: parsed.getDate() };
+  }
+  const y = +match[1], m = +match[2], d = +match[3];
+  const check = new Date(y, m - 1, d);
+  if (check.getFullYear() !== y || check.getMonth() !== m - 1 || check.getDate() !== d) return null;
+  return { y, m, d };
+}
+
+function todayYmd(): Ymd {
+  const t = new Date();
+  return { y: t.getFullYear(), m: t.getMonth() + 1, d: t.getDate() };
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const fmtYmd = (v: Ymd) => `${v.y}-${pad2(v.m)}-${pad2(v.d)}`;
+
+export function calculateAge(dob: string | Date): number {
+  const b = parseYmd(dob);
+  if (!b) return NaN;
+  const t = todayYmd();
+  let age = t.y - b.y;
+  if (t.m < b.m || (t.m === b.m && t.d < b.d)) age--;
   return age;
 }
 
@@ -32,17 +62,16 @@ export function validateDOB(dobString: string): DOBValidationResult {
     return { valid: false, error: 'Please enter your date of birth' };
   }
 
-  const dob = new Date(dobString);
-  if (isNaN(dob.getTime())) {
+  const dob = parseYmd(dobString);
+  if (!dob) {
     return { valid: false, error: 'Please enter a valid date' };
   }
 
-  const today = new Date();
-  if (dob > today) {
+  if (fmtYmd(dob) > fmtYmd(todayYmd())) {
     return { valid: false, error: 'Date of birth cannot be in the future' };
   }
 
-  const age = calculateAge(dob);
+  const age = calculateAge(dobString);
 
   if (age > MAX_AGE) {
     return { valid: false, error: 'Please enter a valid date of birth' };
@@ -57,10 +86,11 @@ export function validateDOB(dobString: string): DOBValidationResult {
 }
 
 // YYYY-MM-DD bounds to hand straight to a <input type="date" min={} max={}>
+// (local calendar days, not UTC).
 export function dobInputBounds() {
-  const today = new Date();
-  const max = new Date(today.getFullYear() - MIN_AGE, today.getMonth(), today.getDate());
-  const min = new Date(today.getFullYear() - MAX_AGE, today.getMonth(), today.getDate());
-  const fmt = (d: Date) => d.toISOString().split('T')[0];
-  return { min: fmt(min), max: fmt(max) };
+  const t = todayYmd();
+  const clampDay = (y: number) => Math.min(t.d, new Date(y, t.m, 0).getDate());
+  const maxY = t.y - MIN_AGE;
+  const minY = t.y - MAX_AGE;
+  return { min: fmtYmd({ y: minY, m: t.m, d: clampDay(minY) }), max: fmtYmd({ y: maxY, m: t.m, d: clampDay(maxY) }) };
 }

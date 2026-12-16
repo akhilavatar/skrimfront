@@ -1,3 +1,4 @@
+import { dropBrokenSavedMessages } from '../lib/savedMessageGuard';
 import { COLORS } from '../constants/colors';
 import { ReportUserSheet } from '../components/ReportUserSheet';
 import { TransformWrapper, TransformComponent } from "react-zoom-pan-pinch";
@@ -392,7 +393,7 @@ export default function ChatThreadScreen() {
           }
         }
       }
-      return clearStaleAttachmentUris(base);
+      return clearStaleAttachmentUris(dropBrokenSavedMessages(base));
     } catch (e) {}
     return MOCK_MESSAGES;
   });

@@ -3,7 +3,8 @@ import { passwordProblem, PASSWORD_HINT } from "../lib/passwordPolicy";
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuthStore } from '../store/authStore';
 import { NeonButton } from '../components/ui';
-import { Zap, Mail, AlertCircle, Phone, MessageCircle, Play, ChevronLeft, ChevronRight, ChevronDown, Camera, Image as ImageIcon, Pencil, Fingerprint, QrCode } from 'lucide-react';
+import { Zap, Mail, Phone, MessageCircle, Play, ChevronLeft, ChevronDown, Fingerprint, QrCode, Eye, EyeOff, Check, X } from 'lucide-react';
+import { isNetworkError } from '../lib/friendlyError';
 import { FEATURE_FLAGS } from '../lib/config/featureFlags';
 import CountryCodePicker from '../components/CountryCodePicker';
 import { validateDOB, dobInputBounds } from '../lib/utils/age';
@@ -22,6 +23,21 @@ import { LocalTestLogin, useLocalTestLogin } from '../components/LocalTestLogin'
  */
 const SHOW_PHONE_AND_GOOGLE_LOGIN = false;
 
+/**
+ * Low round 1 (TRM-B15, TRM-B19): one message for a wrong email or a wrong
+ * password, so the screen never says which accounts exist, and plain words
+ * when the server can't be reached instead of the browser's "Failed to fetch".
+ */
+function authErrorText(err: any, fallback: string): string {
+  const code = err?.code || err?.name;
+  const msg = String(err?.message || '');
+  if (isNetworkError(err)) return "Can't reach the server. Check your internet and try again.";
+  if ((code === 'NotAuthorizedException' || code === 'UserNotFoundException') && !/attempts exceeded|disabled/i.test(msg)) {
+    return 'Wrong email or password.';
+  }
+  return msg || fallback;
+}
+
 export default function AuthScreen() {
   // Running on your own computer with Docker and no AWS → the local test login instead of Cognito.
   const localTest = useLocalTestLogin();
@@ -32,7 +48,7 @@ export default function AuthScreen() {
 
 function CognitoAuthScreen() {
   const { setAuthenticated, signIn, signInWithTokens, signUp, confirmSignUp } = useAuthStore();
-  const [step, setStep] = useState<'splash' | 'onboarding' | 'login' | 'signup' | 'otp' | 'phone-login' | 'profile-setup' | 'forgot-password' | 'backup-code-recovery' | 'qr-login'>('splash');
+  const [step, setStep] = useState<'splash' | 'onboarding' | 'login' | 'signup' | 'otp' | 'phone-login' | 'forgot-password' | 'backup-code-recovery' | 'qr-login'>('splash');
   const [slideIndex, setSlideIndex] = useState(0);
   const [hasScrolled, setHasScrolled] = useState(false);
   const [email, setEmail] = useState('');
@@ -42,11 +58,6 @@ function CognitoAuthScreen() {
   const [fullName, setFullName] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [guardianConsent, setGuardianConsent] = useState(false);
-  const [bio, setBio] = useState('');
-  const [avatarBase64, setAvatarBase64] = useState<string | null>(null);
-  const [showAvatarSheet, setShowAvatarSheet] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const cameraInputRef = useRef<HTMLInputElement>(null);
   const [phone, setPhone] = useState('');
   const [countryCode, setCountryCode] = useState('+91');
   const [otpSource, setOtpSource] = useState<'signup' | 'phone-login'>('signup');
@@ -67,6 +78,16 @@ function CognitoAuthScreen() {
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+
+  // TRM-B19: Login and Sign up don't share a half-typed form or an old error.
+  const switchAuthStep = (next: 'login' | 'signup') => {
+    setError('');
+    setPassword('');
+    setConfirmPassword('');
+    setShowPassword(false);
+    setStep(next);
+  };
 
   useEffect(() => {
     let timer: any;
@@ -77,6 +98,14 @@ function CognitoAuthScreen() {
   }, [step, resendTimer]);
 
   const handleOtpChange = (index: number, val: string) => {
+    // TRM-B29: a phone's code auto-fill (or a paste) puts the whole code in the first box.
+    if (index === 0 && val.length === 6) {
+      const all = val.split('');
+      setOtpValues(all);
+      otpRefs.current[5]?.focus();
+      handleVerifyOTP(undefined, val);
+      return;
+    }
     if (val.length > 1) {
       val = val.slice(val.length - 1);
     }
@@ -109,8 +138,12 @@ function CognitoAuthScreen() {
 
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError('');
+    if (!email.trim() || !password) {
+      setError('Please enter your email and password.');
+      return;
+    }
+    setLoading(true);
     try {
       await signIn(email, password);
       setAuthenticated(true);
@@ -126,8 +159,7 @@ function CognitoAuthScreen() {
         setError('Your account is not verified yet. We sent a new 6-digit code to your email.');
         return;
       }
-      const msg = err?.message || "Something went wrong, please try again";
-      setError(msg);
+      setError(authErrorText(err, "Something went wrong, please try again"));
     } finally {
       setLoading(false);
     }
@@ -168,7 +200,7 @@ function CognitoAuthScreen() {
       });
       setAuthenticated(true);
     } catch (err: any) {
-      setError(err?.message || "Passkey sign-in failed");
+      setError(authErrorText(err, "Passkey sign-in failed"));
     } finally {
       setLoading(false);
     }
@@ -226,7 +258,7 @@ function CognitoAuthScreen() {
       } else if (err?.codeConsumed === false && /password/i.test(String(err?.message || ''))) {
         setError(`${err.message} Your backup code was not used, so you can try again with it.`);
       } else {
-        setError(err?.message || "Backup code recovery failed");
+        setError(authErrorText(err, "Backup code recovery failed"));
       }
     } finally {
       setLoading(false);
@@ -268,8 +300,7 @@ function CognitoAuthScreen() {
       setResendTimer(30);
       setStep('otp');
     } catch (err: any) {
-      const msg = err?.message || "Something went wrong, please try again";
-      setError(msg);
+      setError(isNetworkError(err) ? "Can't reach the server. Check your internet and try again." : (err?.message || "Something went wrong, please try again"));
     } finally {
       setLoading(false);
     }
@@ -307,7 +338,10 @@ function CognitoAuthScreen() {
         setError("Invalid OTP source or session expired");
       }
     } catch (err: any) {
-      setError(err.message || 'Verification failed');
+      // TRM-B29: a wrong code clears the boxes so the next try starts clean.
+      setOtpValues(Array(6).fill(''));
+      window.setTimeout(() => otpRefs.current[0]?.focus(), 0);
+      setError(isNetworkError(err) ? "Can't reach the server. Check your internet and try again." : (err.message || 'Verification failed'));
     } finally {
       if (!otpSuccess) setLoading(false);
     }
@@ -325,57 +359,6 @@ function CognitoAuthScreen() {
     }, 800);
   };
   
-  const handleAvatarClick = () => {
-    const isMobile = /Mobi|Android/i.test(navigator.userAgent);
-    if (isMobile) {
-      setShowAvatarSheet(true);
-    } else {
-      fileInputRef.current?.click();
-    }
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setAvatarBase64(reader.result as string);
-        setShowAvatarSheet(false);
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
-  const handleProfileSetupSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!fullName) { setError("Please enter your full name"); return; }
-    if (fullName.length < 2) { setError("Full Name must be at least 2 characters"); return; }
-    if (!username) { setError("Please choose a username"); return; }
-    if (username.length < 3) { setError("Username too short"); return; }
-    if (username.includes(' ')) { setError("Username cannot contain spaces"); return; }
-    if (!/^[a-zA-Z0-9_]+$/.test(username)) { setError("Only letters, numbers, and _ allowed"); return; }
-
-    const dobCheck = validateDOB(dateOfBirth);
-    if (!dobCheck.valid) { setError(dobCheck.error || "Please enter a valid date of birth"); return; }
-    if (dobCheck.isMinor && !guardianConsent) {
-      setError("Since you're under 18, please confirm parent/guardian consent to continue");
-      return;
-    }
-
-    const fullPhone = `${countryCode} ${phone}`;
-    const formattedUsername = '@' + username;
-    const finalAvatar = avatarBase64 || DEFAULT_AVATAR;
-    if (avatarBase64) {
-      localStorage.setItem('skrimchat_avatar', avatarBase64);
-    }
-    const newUser = { id: `user_${Date.now()}`, phone: fullPhone, fullName, username: formattedUsername, bio, avatar: finalAvatar, dateOfBirth, isMinor: dobCheck.isMinor };
-    const existingUsers = JSON.parse(localStorage.getItem('mock_db_users') || '[]');
-    existingUsers.push(newUser);
-    localStorage.setItem('mock_db_users', JSON.stringify(existingUsers));
-    localStorage.setItem("skrimchat_user", JSON.stringify(newUser));
-    setAuthenticated(true);
-  };
-
   useEffect(() => {
     if (step === 'splash') {
       const timer = setTimeout(() => setStep('onboarding'), 2000);
@@ -492,7 +475,7 @@ function CognitoAuthScreen() {
               {/* Skip Button */}
               {slideIndex < 2 && (
                 <div className="absolute top-6 right-6 z-50 pointer-events-auto">
-                  <button onClick={() => setStep('login')} className="text-gray-400 font-medium text-sm hover:text-white transition-colors">
+                  <button onClick={() => setStep('login')} className="min-h-11 min-w-11 px-3 rounded-full text-gray-300 font-semibold text-sm hover:text-white hover:bg-white/5 transition-colors">
                     Skip
                   </button>
                 </div>
@@ -552,13 +535,13 @@ function CognitoAuthScreen() {
 
                      {/* Floating stat chips */}
                      <motion.div animate={{ y: [-10, 10, -10] }} transition={{ duration: 4, repeat: Infinity }} className="absolute -top-3 -right-6 md:-top-4 md:-right-8 bg-white/10 backdrop-blur-md border border-white/20 px-2 py-1 md:px-3 md:py-1.5 lg:px-4 lg:py-2 rounded-xl z-30">
-                        <span className="text-[9px] md:text-[10px] lg:text-[11px] font-bold text-white">1.2M Views</span>
+                        <span className="text-[9px] md:text-[10px] lg:text-[11px] font-bold text-white">Share Vibes</span>
                      </motion.div>
                      <motion.div animate={{ y: [10, -10, 10] }} transition={{ duration: 5, repeat: Infinity }} className="absolute top-1/2 -left-10 md:-left-12 transform -translate-y-1/2 bg-white/10 backdrop-blur-md border border-white/20 px-2 py-1 md:px-3 md:py-1.5 lg:px-4 lg:py-2 rounded-xl z-30">
-                        <span className="text-[9px] md:text-[10px] lg:text-[11px] font-bold text-white">128K Followers</span>
+                        <span className="text-[9px] md:text-[10px] lg:text-[11px] font-bold text-white">Grow your circle</span>
                      </motion.div>
                      <motion.div animate={{ y: [-5, 5, -5] }} transition={{ duration: 3.5, repeat: Infinity }} className="absolute -bottom-5 -right-3 md:-bottom-6 md:-right-4 lg:-bottom-8 lg:-right-6 bg-neon-pink/20 backdrop-blur-md border border-neon-pink/30 px-2 py-1 md:px-3 md:py-1.5 lg:px-4 lg:py-2 rounded-xl z-30">
-                        <span className="text-[9px] md:text-[10px] lg:text-[11px] font-bold text-white">$4.2K Earned</span>
+                        <span className="text-[9px] md:text-[10px] lg:text-[11px] font-bold text-white">Earn Skrim Coins</span>
                      </motion.div>
                   </div>
                 )}
@@ -604,7 +587,7 @@ function CognitoAuthScreen() {
                  </NeonButton>
               )}
               {slideIndex === 2 && (
-                 <button onClick={() => setStep('login')} className="w-full h-[52px] bg-gradient-to-r from-neon-purple to-neon-pink text-white font-bold rounded-2xl shadow-[0_0_25px_rgba(255,45,135,0.6)] flex items-center justify-center gap-2 transition-transform active:scale-95 text-sm uppercase tracking-wider">
+                 <button onClick={() => setStep('login')} className="btn-primary w-full h-[52px] rounded-2xl text-sm uppercase tracking-wider">
                    Start Creating →
                  </button>
               )}
@@ -612,10 +595,24 @@ function CognitoAuthScreen() {
             
             <div className="h-[20px] lg:h-[16px] shrink-0" />
             
-            <div className="flex gap-2 shrink-0 z-20">
-              <div onClick={() => setSlideIndex(0)} className={`h-2 rounded-full cursor-pointer transition-all duration-300 ${slideIndex === 0 ? 'w-8 bg-neon-purple shadow-neon-purple' : 'w-2 bg-gray-700'}`} />
-              <div onClick={() => setSlideIndex(1)} className={`h-2 rounded-full cursor-pointer transition-all duration-300 ${slideIndex === 1 ? 'w-8 bg-neon-blue shadow-[0_0_10px_var(--color-neon-blue)]' : 'w-2 bg-gray-700'}`} />
-              <div onClick={() => setSlideIndex(2)} className={`h-2 rounded-full cursor-pointer transition-all duration-300 ${slideIndex === 2 ? 'w-8 bg-gradient-to-r from-neon-purple to-neon-pink shadow-[0_0_10px_var(--color-neon-pink)]' : 'w-2 bg-gray-700'}`} />
+            <div className="flex items-center gap-1 shrink-0 z-20 pb-[max(12px,env(safe-area-inset-bottom))]">
+              {slideIndex > 0 && (
+                <button type="button" onClick={prevSlide} aria-label="Previous slide" className="w-11 h-11 -ml-2 mr-1 rounded-full flex items-center justify-center text-gray-300 hover:text-white hover:bg-white/5">
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+              )}
+              {[0, 1, 2].map((i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => setSlideIndex(i)}
+                  aria-label={`Slide ${i + 1} of 3`}
+                  aria-current={slideIndex === i ? 'step' : undefined}
+                  className="h-11 min-w-11 px-1 flex items-center justify-center"
+                >
+                  <span className={`block h-2 rounded-full transition-all duration-300 ${slideIndex === i ? `w-8 ${i === 1 ? 'bg-neon-blue shadow-[0_0_10px_var(--color-neon-blue)]' : 'bg-neon-purple shadow-neon-purple'}` : 'w-2 bg-gray-600'}`} />
+                </button>
+              ))}
             </div>
             
             </div >
@@ -655,7 +652,7 @@ function CognitoAuthScreen() {
               )}
               {forgotEmailSent && (
                 <div className="bg-[rgba(0,240,255,0.1)] border border-[rgba(0,240,255,0.3)] rounded-[12px] py-[12px] px-[16px] mb-6 flex items-start gap-2">
-                  <span className="text-[14px] leading-none mt-0.5">Done</span>
+                  <Check className="w-4 h-4 text-neon-blue shrink-0" aria-hidden="true" />
                   <span className="text-[14px] text-neon-blue leading-tight">Password updated. Log in with your new password.</span>
                 </div>
               )}
@@ -663,11 +660,16 @@ function CognitoAuthScreen() {
               <form onSubmit={handleEmailLogin} className="space-y-4">
                 <div>
                   <label htmlFor="auth-email-1" className="text-sm font-medium text-gray-300 ml-2">Email</label>
-                  <input id="auth-email-1" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
+                  <input id="auth-email-1" type="email" autoComplete="username" inputMode="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
                 </div>
                 <div>
                   <label htmlFor="auth-password-2" className="text-sm font-medium text-gray-300 ml-2">Password</label>
-                  <input id="auth-password-2" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
+                  <div className="relative">
+                    <input id="auth-password-2" type={showPassword ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" className="w-full bg-skrim-surface border border-gray-800 rounded-xl pl-4 pr-12 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
+                    <button type="button" onClick={() => setShowPassword(v => !v)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} className="absolute right-1 top-1/2 -translate-y-1/2 mt-0.5 w-11 h-11 flex items-center justify-center text-gray-400 hover:text-white">
+                      {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    </button>
+                  </div>
                 </div>
                 <div className="flex justify-end">
                   <button type="button" onClick={() => { setError(''); setStep('forgot-password'); }} className="min-h-11 px-2 text-sm font-medium text-neon-blue hover:underline">Forgot password?</button>
@@ -688,7 +690,7 @@ function CognitoAuthScreen() {
                      {SHOW_PHONE_AND_GOOGLE_LOGIN && (
                        <>
                        <NeonButton type="button" variant="outline" onClick={handleGoogleLogin} disabled={loading} className="flex-1">
-                       <Mail className="w-5 h-5"/> Google Gmail
+                       <span aria-hidden="true" className="w-5 h-5 rounded-full bg-white text-[#4285F4] font-black text-sm flex items-center justify-center">G</span> Continue with Google
                        </NeonButton>
                        <NeonButton type="button" variant="outline" onClick={() => {
                         setError('');
@@ -719,7 +721,7 @@ function CognitoAuthScreen() {
               </form>
             <div className="pt-6 flex justify-center pb-6 lg:mt-8 lg:pt-0 lg:pb-0">
               <p className="text-gray-400 text-sm">
-                Don't have an account? <button type="button" className="min-h-11 px-1 text-neon-purple-text font-semibold hover:underline" onClick={() => setStep('signup')}>Sign up</button>
+                Don't have an account? <button type="button" className="min-h-11 px-1 text-neon-purple-text font-semibold hover:underline" onClick={() => switchAuthStep('signup')}>Sign up</button>
               </p>
             </div>
             </div>
@@ -761,7 +763,7 @@ function CognitoAuthScreen() {
                 </div>
                 <div>
                   <label htmlFor="auth-email-4" className="text-sm font-medium text-gray-300 ml-2">Email</label>
-                  <input id="auth-email-4" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
+                  <input id="auth-email-4" type="email" autoComplete="email" inputMode="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
                 </div>
                 <div>
                   <label className="text-xs font-medium text-gray-400 ml-2">Date of Birth</label>
@@ -792,14 +794,14 @@ function CognitoAuthScreen() {
                 <div className="relative">
                   <label className="text-xs font-medium text-gray-400 ml-2">Confirm Password</label>
                   <div className="relative">
-                    <input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="••••••••" className={`w-full bg-skrim-surface border rounded-xl px-4 py-3 mt-1 focus:outline-none transition-all text-white pr-10 hover:border-white/20 ${
+                    <input type="password" autoComplete="new-password" aria-label="Confirm password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="••••••••" className={`w-full bg-skrim-surface border rounded-xl px-4 py-3 mt-1 focus:outline-none transition-all text-white pr-10 hover:border-white/20 ${
                         confirmPassword 
                           ? (password === confirmPassword ? 'border-green-500/50 focus:border-green-500 focus:ring-1 focus:ring-green-500/50' : 'border-red-500/50 focus:border-red-500 focus:ring-1 focus:ring-red-500/50') 
                           : 'border-gray-800 focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50'
                     }`} />
                     {confirmPassword && (
-                       <span className="absolute right-3 top-[18px]">
-                          {password === confirmPassword ? 'Done' : 'Error'}
+                       <span className="absolute right-3 top-[18px]" role="img" aria-label={password === confirmPassword ? 'Passwords match' : 'Passwords do not match'}>
+                          {password === confirmPassword ? <Check className="w-5 h-5 text-green-400" aria-hidden="true" /> : <X className="w-5 h-5 text-red-400" aria-hidden="true" />}
                        </span>
                     )}
                   </div>
@@ -830,7 +832,7 @@ function CognitoAuthScreen() {
 
                   <div className="flex flex-col gap-4">
                      <NeonButton type="button" variant="outline" onClick={handleGoogleLogin} disabled={loading} className="flex-1">
-                       <Mail className="w-5 h-5"/> Continue with Google Gmail
+                       <span aria-hidden="true" className="w-5 h-5 rounded-full bg-white text-[#4285F4] font-black text-sm flex items-center justify-center">G</span> Continue with Google
                      </NeonButton>
                      <NeonButton type="button" variant="outline" onClick={() => {
                         setError('');
@@ -845,7 +847,7 @@ function CognitoAuthScreen() {
               </form>
             <div className="pt-6 flex justify-center pb-6 lg:mt-8 lg:pt-0 lg:pb-0">
               <p className="text-gray-400 text-sm">
-                Already have an account? <button type="button" className="min-h-11 px-1 text-neon-purple-text font-semibold hover:underline" onClick={() => setStep('login')}>Log in</button>
+                Already have an account? <button type="button" className="min-h-11 px-1 text-neon-purple-text font-semibold hover:underline" onClick={() => switchAuthStep('login')}>Log in</button>
               </p>
             </div>
             </div>
@@ -880,7 +882,7 @@ function CognitoAuthScreen() {
                 <>
                   <h2 className="text-3xl font-bold mb-3 tracking-tight">Check Your Email</h2>
                   <p className="text-gray-400 mb-4 text-[15px] leading-relaxed">
-                    We sent a 6-digit code to <span className="text-white font-medium break-all">{pendingUser?.email || email}</span>
+                    We sent a 6-digit code to <span className="text-white font-medium break-words [overflow-wrap:anywhere]">{pendingUser?.email || email}</span>
                   </p>
                   {/* Where to find the code — the email comes from Amazon's default sender, which often lands in spam. */}
                   <div className="bg-white/5 border border-white/10 rounded-[12px] p-3 mb-8 text-[13px] text-gray-300 space-y-1.5">
@@ -913,13 +915,15 @@ function CognitoAuthScreen() {
                           ref={(el) => { otpRefs.current[index] = el; }}
                           type="text"
                           inputMode="numeric"
+                          autoComplete={index === 0 ? 'one-time-code' : 'off'}
+                          aria-label={`Digit ${index + 1} of 6`}
                           pattern="[0-9]*"
-                          maxLength={1}
+                          maxLength={index === 0 ? 6 : 1}
                           value={otpValues[index]}
                           onChange={(e) => handleOtpChange(index, e.target.value.replace(/\D/g, ''))}
                           onKeyDown={(e) => handleOtpKeyDown(index, e)}
                           className={`w-[45px] h-[55px] sm:w-[50px] sm:h-[60px] bg-skrim-surface border ${
-                            otpValues[index] ? 'border-neon-purple/50 bg-neon-purple bg-opacity-20 text-white' : 'border-gray-800 text-transparent'
+                            otpValues[index] ? 'border-neon-purple/50 bg-neon-purple/20 text-white' : 'border-white/25 text-white'
                           } rounded-[12px] px-1 py-3 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 focus:shadow-[0_0_15px_rgba(176,38,255,0.4)] transition-all text-center text-[24px] font-bold font-mono shadow-inner`}
                         />
                       ))}
@@ -928,7 +932,7 @@ function CognitoAuthScreen() {
                     <button 
                       type="submit" 
                       disabled={loading || otpSuccess || otpValues.join('').length < 6}
-                      className="w-full h-[52px] bg-gradient-to-r from-neon-purple to-neon-pink text-white font-bold rounded-2xl shadow-[0_0_25px_rgba(255,45,135,0.4)] flex items-center justify-center gap-2 transition-transform active:scale-95 text-sm uppercase tracking-wider disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed"
+                      className="btn-primary w-full h-[52px] rounded-2xl text-sm uppercase tracking-wider"
                     >
                       {otpSuccess ? (
                          <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="flex items-center justify-center gap-2">
@@ -1011,133 +1015,10 @@ function CognitoAuthScreen() {
               <button 
                  onClick={handlePhoneSubmit}
                  disabled={loading}
-                 className="w-full h-[52px] bg-gradient-to-r from-neon-purple to-neon-pink text-white font-bold rounded-2xl shadow-[0_0_25px_rgba(255,45,135,0.4)] flex items-center justify-center gap-2 transition-transform active:scale-95 text-sm uppercase tracking-wider disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed"
+                 className="btn-primary w-full h-[52px] rounded-2xl text-sm uppercase tracking-wider"
               >
                   {loading ? 'Sending...' : 'Send OTP Code \u2192'}
               </button>
-            </div>
-          </motion.div>
-        )}
-
-        {step === 'profile-setup' && (
-          <motion.div
-            key="profile-setup"
-            initial={{ opacity: 0, x: 50 }}
-            animate={{ opacity: 1, x: 0 }}
-            className="w-full mx-auto h-full flex flex-col px-6 pt-6 pb-[env(safe-area-inset-bottom,24px)] z-10 lg:w-[480px] lg:h-max lg:shrink-0 lg:px-[40px] lg:pt-[48px] lg:pb-[48px] lg:my-[40px] lg:bg-[rgba(20,20,20,0.9)] lg:rounded-[24px] lg:border lg:border-white/10 lg:backdrop-blur-[20px]"
-          >
-            <div className="flex-1 lg:flex-none mt-10">
-              <h2 className="text-3xl font-bold mb-3 tracking-tight">Almost there! 🎉</h2>
-              <p className="text-gray-400 mb-8 text-[15px] leading-relaxed">
-                 Set up your profile
-              </p>
-
-              {error && (
-                <div className="bg-[rgba(255,39,39,0.1)] border border-[rgba(255,39,39,0.3)] rounded-[12px] py-[12px] px-[16px] mb-6 flex items-start gap-2">
-                  <span className="text-[14px] leading-none mt-0.5">⚠️</span>
-                  <span className="text-[14px] text-[#FF6B6B] leading-tight">{error}</span>
-                </div>
-              )}
-
-              <div className="flex flex-col items-center mb-8 relative">
-                 <div 
-                    onClick={handleAvatarClick}
-                    className={`w-[100px] h-[100px] rounded-full flex items-center justify-center mb-3 cursor-pointer transition-all relative ${
-                      avatarBase64 
-                        ? 'border-2 border-neon-purple shadow-[0_0_15px_rgba(176,38,255,0.4)]' 
-                        : 'bg-skrim-glass border-2 border-dashed border-neon-purple hover:border-white/40'
-                    }`}
-                 >
-                    {avatarBase64 ? (
-                      <img src={avatarBase64 || null} alt="Avatar Preview" className="w-full h-full object-cover rounded-full" />
-                    ) : (
-                      <span className="text-neon-purple text-sm font-medium">+ Add photo</span>
-                    )}
-                    {avatarBase64 && (
-                      <div className="absolute bottom-0 right-0 w-[28px] h-[28px] bg-neon-purple rounded-full flex items-center justify-center border-2 border-black/80">
-                         <Pencil className="w-[14px] h-[14px] text-white" />
-                      </div>
-                    )}
-                 </div>
-                 <input 
-                   type="file" 
-                   ref={fileInputRef} 
-                   onChange={handleFileChange} 
-                   className="hidden" 
-                   accept="image/*" 
-                 />
-                 <input 
-                   type="file" 
-                   ref={cameraInputRef} 
-                   onChange={handleFileChange} 
-                   className="hidden" 
-                   accept="image/*" 
-                   capture="environment" 
-                 />
-              </div>
-
-              <form onSubmit={handleProfileSetupSubmit} className="space-y-4">
-                  <div>
-                    <label htmlFor="auth-full-name-6" className="text-sm font-medium text-gray-300 ml-2">Full Name</label>
-                    <input id="auth-full-name-6" type="text" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Your full name" className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
-                  </div>
-                  <div>
-                    <label className="text-xs font-medium text-gray-400 ml-2">Username</label>
-                    <div className="relative mt-1">
-                      <span className="absolute inset-y-0 left-0 pl-4 flex items-center text-gray-500 font-medium select-none pointer-events-none">
-                        @
-                      </span>
-                      <input type="text" value={username} onChange={e => setUsername(e.target.value.replace(/@/g, ''))} placeholder="username" className="w-full bg-skrim-surface border border-gray-800 rounded-xl pl-9 pr-4 py-3 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white" />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-medium text-gray-400 ml-2">Bio</label>
-                    <div className="relative mt-1">
-                      <textarea
-                        value={bio}
-                        onChange={e => setBio(e.target.value.substring(0, 150))}
-                        placeholder="Tell the world about yourself... ✨"
-                        className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white min-h-[80px]"
-                      />
-                      <span className={`absolute bottom-3 right-3 text-xs font-medium ${bio.length >= 145 ? 'text-red-500' : bio.length >= 120 ? 'text-orange-500' : 'text-gray-500'}`}>
-                        {bio.length}/150
-                      </span>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-medium text-gray-400 ml-2">Date of Birth</label>
-                    <DatePicker
-                      label="Date of birth"
-                      variant="birthday"
-                      placeholder="Select your birthday"
-                      value={dateOfBirth}
-                      onChange={v => setDateOfBirth(v)}
-                      min={dobInputBounds().min}
-                      max={dobInputBounds().max}
-                      className="w-full bg-skrim-surface border border-gray-800 rounded-xl px-4 py-3 mt-1 focus:outline-none focus:border-neon-purple focus:ring-1 focus:ring-neon-purple/50 transition-all text-white"
-                    />
-                    {dateOfBirth && validateDOB(dateOfBirth).valid && validateDOB(dateOfBirth).isMinor && (
-                      <label className="flex items-start gap-3 mt-2 ml-1 min-h-11 py-1 cursor-pointer select-none">
-                        <input type="checkbox" checked={guardianConsent} onChange={e => setGuardianConsent(e.target.checked)} className="mt-0.5 w-6 h-6 shrink-0 rounded accent-neon-purple" />
-                        <span className="text-sm text-gray-300 leading-relaxed">
-                          I confirm a parent or guardian is aware and consents to this account, as required for users under 18.
-                        </span>
-                      </label>
-                    )}
-                  </div>
-
-                  <div className="pt-4">
-                    <button 
-                       type="submit" 
-                       disabled={loading}
-                       className="w-full h-[52px] bg-gradient-to-r from-neon-purple to-neon-pink text-white font-bold rounded-2xl shadow-[0_0_25px_rgba(255,45,135,0.4)] flex items-center justify-center gap-2 transition-transform active:scale-95 text-sm uppercase tracking-wider disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed"
-                    >
-                        {loading ? 'Saving...' : 'Get Started \u2192'}
-                    </button>
-                  </div>
-              </form>
             </div>
           </motion.div>
         )}
@@ -1230,7 +1111,7 @@ function CognitoAuthScreen() {
                     }
                  }}
                  disabled={loading}
-                 className="w-full h-[52px] bg-gradient-to-r from-neon-purple to-neon-pink text-white font-bold rounded-2xl shadow-[0_0_25px_rgba(255,45,135,0.4)] flex items-center justify-center gap-2 transition-transform active:scale-95 text-sm uppercase tracking-wider disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed"
+                 className="btn-primary w-full h-[52px] rounded-2xl text-sm uppercase tracking-wider"
               >
                   {loading ? 'Please wait...' : forgotCodeSent ? 'Reset Password' : 'Send Reset Code'}
               </button>
@@ -1312,53 +1193,6 @@ function CognitoAuthScreen() {
           </motion.div>
         )}
 
-        <AnimatePresence>
-          {showAvatarSheet && (
-            <>
-              <motion.div 
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                onClick={() => setShowAvatarSheet(false)}
-                className="fixed inset-0 bg-black/60 z-50 lg:hidden"
-              />
-              <motion.div
-                initial={{ y: '100%' }}
-                animate={{ y: 0 }}
-                exit={{ y: '100%' }}
-                transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-                className="sheet-panel w-full fixed bottom-0 left-0 right-0 bg-skrim-surface-7 rounded-t-3xl p-6 z-[60] border-t border-white/10 lg:hidden"
-              >
-                <div className="w-12 h-1 bg-white/20 rounded-full mx-auto mb-6" />
-                <h3 className="text-lg font-bold mb-4 px-2">Profile Photo</h3>
-                <div className="space-y-2">
-                  <button 
-                    onClick={() => {
-                      cameraInputRef.current?.click();
-                    }}
-                    className="w-full flex items-center gap-3 p-4 rounded-xl hover:bg-white/5 transition-colors"
-                  >
-                    <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center">
-                      <Camera className="w-5 h-5 text-white" />
-                    </div>
-                    <span className="font-medium">Take Photo</span>
-                  </button>
-                  <button 
-                    onClick={() => {
-                      fileInputRef.current?.click();
-                    }}
-                    className="w-full flex items-center gap-3 p-4 rounded-xl hover:bg-white/5 transition-colors"
-                  >
-                    <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center">
-                      <ImageIcon className="w-5 h-5 text-white" />
-                    </div>
-                    <span className="font-medium">Choose from Gallery</span>
-                  </button>
-                </div>
-              </motion.div>
-            </>
-          )}
-        </AnimatePresence>
       </AnimatePresence>
     </div>
   );

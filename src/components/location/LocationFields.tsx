@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { MapPin, Loader2, LocateFixed } from 'lucide-react';
-import { detectArea, getStates, lookupPincode, type Area, type StateInfo } from '../../lib/geoApi';
+import { detectArea, getStates, lookupPincode, stateLabel, type Area, type StateInfo } from '../../lib/geoApi';
 
 export interface PlaceValue { village?: string; district: string; state: string; pincode?: string }
 
@@ -121,7 +121,7 @@ export function LocationFields({
           <select value={value.state} onChange={(e) => onChange({ ...value, state: e.target.value, district: '' })} className={inputClassName}>
             <option value="">Select state</option>
             {value.state && !states.some((s) => s.name === value.state) && <option value={value.state}>{value.state}</option>}
-            {states.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
+            {states.map((s) => <option key={s.name} value={s.name}>{stateLabel(s)}</option>)}
           </select>
         </label>
         <label className="block">

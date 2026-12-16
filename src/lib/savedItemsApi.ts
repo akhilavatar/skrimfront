@@ -28,6 +28,7 @@
  */
 
 import { getSignalingHttpUrl } from "./getSignalingUrl";
+import { sharedRequest, invalidateShared } from "./sharedRequest";
 import { useAuthStore } from "../store/authStore";
 import type { ReactionContentType } from "./pulseContentApi";
 
@@ -80,21 +81,26 @@ export interface ListSavedItemsResult {
 /** GET /skrimchat-saved-items — the caller's full saved list in one call (no limit/offset — main-app never paginates this). */
 export async function listSavedItemsReal(): Promise<ListSavedItemsResult> {
   const baseUrl = requireBaseUrl();
-  const res = await fetch(`${baseUrl}/skrimchat-saved-items`, { headers: { ...authHeaders() } });
-  const data = await parseJson(res);
-  if (!res.ok || !data?.success) {
-    throw new SavedItemsApiError(data?.error || `GET /skrimchat-saved-items failed: HTTP ${res.status}`, codeForStatus(res.status));
-  }
-  return {
-    savedPosts: Array.isArray(data.savedPosts) ? data.savedPosts : [],
-    savedFullPosts: Array.isArray(data.savedFullPosts) ? data.savedFullPosts : [],
-    repostedPosts: Array.isArray(data.repostedPosts) ? data.repostedPosts : [],
-  };
+  // TRM-B17: one request when several screens load the saved list at once.
+  const r = await sharedRequest("saved-items", 2000, async () => {
+    const res = await fetch(`${baseUrl}/skrimchat-saved-items`, { headers: { ...authHeaders() } });
+    const data = await parseJson(res);
+    if (!res.ok || !data?.success) {
+      throw new SavedItemsApiError(data?.error || `GET /skrimchat-saved-items failed: HTTP ${res.status}`, codeForStatus(res.status));
+    }
+    return {
+      savedPosts: Array.isArray(data.savedPosts) ? data.savedPosts : [],
+      savedFullPosts: Array.isArray(data.savedFullPosts) ? data.savedFullPosts : [],
+      repostedPosts: Array.isArray(data.repostedPosts) ? data.repostedPosts : [],
+    };
+  });
+  return { savedPosts: r.savedPosts.slice(), savedFullPosts: r.savedFullPosts.slice(), repostedPosts: r.repostedPosts.slice() };
 }
 
 /** POST /skrimchat-saved-items/save — {postId}. Idempotent. `postId` must be a real uuid matching an existing pulse_post/spark/vibe row (contentType resolved server-side) — a mock/synthetic postId 404s here, same "gate on real content id" boundary every other real-content write in this app already has. */
 export async function saveItemReal(postId: string): Promise<{ isNew: boolean }> {
   const baseUrl = requireBaseUrl();
+  invalidateShared("saved-items");
   const res = await fetch(`${baseUrl}/skrimchat-saved-items/save`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
@@ -110,6 +116,7 @@ export async function saveItemReal(postId: string): Promise<{ isNew: boolean }> 
 /** POST /skrimchat-saved-items/unsave — {postId}. Idempotent. */
 export async function unsaveItemReal(postId: string): Promise<void> {
   const baseUrl = requireBaseUrl();
+  invalidateShared("saved-items");
   const res = await fetch(`${baseUrl}/skrimchat-saved-items/unsave`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },

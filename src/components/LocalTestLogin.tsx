@@ -64,7 +64,8 @@ export function LocalTestLogin() {
 
   const picks = [...QUICK, ...known.filter((k) => !QUICK.some((q) => q.username === k.username))];
   return (
-    <div className="w-full min-h-full bg-[#0A0A0A] flex items-center justify-center p-5">
+    // TRM-B34: the card scrolls, so LOG IN is always reachable on a phone.
+    <div className="w-full h-full min-h-full overflow-y-auto bg-[#0A0A0A] flex items-start sm:items-center justify-center p-5">
       <div className="w-full max-w-sm">
         <div className="text-center mb-6">
           <p className="text-4xl font-black bg-gradient-to-r from-[#B026FF] to-[#00F0FF] bg-clip-text text-transparent">SkrimChat</p>
@@ -72,10 +73,10 @@ export function LocalTestLogin() {
         </div>
         <div className="rounded-3xl bg-white/5 border border-white/10 p-5 flex flex-col gap-3">
           <p className="text-white/70 text-sm">Quick pick</p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto">
             {picks.map((p) => (
               <button key={p.username} disabled={busy} onClick={() => login(p.username, p.displayName)}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#B026FF]/30 to-[#00F0FF]/20 border border-white/15 text-white font-bold text-sm active:scale-95 disabled:opacity-50">
+                className="min-h-11 px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#B026FF]/30 to-[#00F0FF]/20 border border-white/15 text-white font-bold text-sm active:scale-95 disabled:opacity-50">
                 {p.displayName} <span className="text-white/50 font-normal">@{p.username}</span>
               </button>
             ))}
@@ -89,7 +90,7 @@ export function LocalTestLogin() {
             className="bg-black/40 border border-white/10 rounded-xl px-3 py-3 text-white outline-none focus:border-[#00F0FF]/60" />
           <button disabled={busy || !username} onClick={() => login(username, displayName)}
             className="py-3 rounded-xl font-black text-black bg-gradient-to-r from-[#B026FF] to-[#00F0FF] disabled:opacity-40 active:scale-95">
-            {busy ? 'Logging in…' : 'LOG IN'}
+            {busy ? 'Logging in… (the first sign-in can take a while)' : 'LOG IN'}
           </button>
           {error && <p className="text-red-300 text-sm text-center">{error}</p>}
         </div>

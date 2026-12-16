@@ -27,7 +27,7 @@ export function NeonButton({ className, children, variant = "purple", ...props }
   const base = "w-full py-3 px-6 rounded-full font-semibold transition-all duration-300 flex items-center justify-center gap-2";
   
   const variants = {
-    purple: "bg-gradient-to-r from-neon-purple to-[#8000FF] text-white shadow-neon-purple hover:opacity-90 active:scale-95",
+    purple: "bg-gradient-to-r from-neon-purple-2 to-neon-purple text-white shadow-neon-purple hover:opacity-90 active:scale-95 disabled:opacity-45",
     blue: "bg-gradient-to-r from-neon-blue to-[#00A0FF] text-black hover:opacity-90 active:scale-95",
     outline: "border border-[rgba(255,255,255,0.2)] text-white hover:bg-[rgba(255,255,255,0.05)] active:scale-95"
   };

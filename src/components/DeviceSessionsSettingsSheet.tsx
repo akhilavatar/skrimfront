@@ -1,3 +1,4 @@
+import { friendlyDeviceName } from '../lib/deviceName';
 import { useEffect, useState } from 'react';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { motion, AnimatePresence } from 'motion/react';
@@ -194,8 +195,13 @@ export function DeviceSessionsSettingsSheet({ isOpen, onClose, onBack }: Props) 
   };
 
   const thisDevice = devices.find(d => d.deviceId === myDeviceId);
+  const [showRevoked, setShowRevoked] = useState(false);
+  const revokedCount = devices.filter(d => d.deviceId !== myDeviceId && d.status !== 'active').length;
+  // TRM-B43: signed-out (revoked) devices are tucked away so the list shows
+  // the sessions that matter; one tap shows them again.
   const otherDevices = devices
     .filter(d => d.deviceId !== myDeviceId)
+    .filter(d => showRevoked || d.status === 'active')
     .sort((a, b) => new Date(b.lastSeenAt).getTime() - new Date(a.lastSeenAt).getTime());
 
   return (
@@ -295,6 +301,16 @@ export function DeviceSessionsSettingsSheet({ isOpen, onClose, onBack }: Props) 
                 </div>
               )}
 
+              {revokedCount > 0 && (
+                <button
+                  onClick={() => setShowRevoked(v => !v)}
+                  aria-expanded={showRevoked}
+                  className="min-h-11 px-4 self-start rounded-xl bg-white/5 border border-white/10 text-xs font-semibold text-white/70 hover:bg-white/10"
+                >
+                  {showRevoked ? 'Hide signed-out devices' : `Show ${revokedCount} signed-out device${revokedCount === 1 ? '' : 's'}`}
+                </button>
+              )}
+
               <div className="p-4 bg-neon-purple/10 border border-neon-purple/20 rounded-2xl">
                 <p className="text-xs text-purple-100 font-medium leading-relaxed">
                   💡 Revoking a device signs it out straight away and stops it from receiving new messages.
@@ -308,7 +324,7 @@ export function DeviceSessionsSettingsSheet({ isOpen, onClose, onBack }: Props) 
                   </p>
                   <button
                     onClick={() => setShowQrLoginSheet(true)}
-                    className="flex items-center gap-1 px-3 py-1.5 bg-neon-purple/10 hover:bg-neon-purple/20 border border-neon-purple/30 rounded-xl text-xs font-bold text-neon-purple transition-colors"
+                    className="flex items-center gap-1 min-h-11 px-4 bg-neon-purple/10 hover:bg-neon-purple/20 border border-neon-purple/30 rounded-xl text-xs font-bold text-neon-purple transition-colors"
                   >
                     <QrCode className="w-3.5 h-3.5" /> Show QR Code
                   </button>
@@ -375,14 +391,14 @@ export function DeviceSessionsSettingsSheet({ isOpen, onClose, onBack }: Props) 
                             <button
                               onClick={() => handleDeletePasskey(pk.credentialId)}
                               disabled={deletingPasskeyId === pk.credentialId}
-                              className="px-3 py-1.5 bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 rounded-xl text-xs font-bold text-red-300 transition-colors disabled:opacity-50"
+                              className="min-h-11 px-3 bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 rounded-xl text-xs font-bold text-red-300 transition-colors disabled:opacity-50"
                             >
                               {deletingPasskeyId === pk.credentialId ? 'Removing…' : 'Confirm'}
                             </button>
                             <button
                               onClick={() => setConfirmingPasskeyId(null)}
                               disabled={deletingPasskeyId === pk.credentialId}
-                              className="px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs text-gray-400 transition-colors"
+                              className="min-h-11 px-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs text-gray-300 transition-colors"
                             >
                               Cancel
                             </button>
@@ -443,7 +459,7 @@ export function DeviceSessionsSettingsSheet({ isOpen, onClose, onBack }: Props) 
                       <button
                         onClick={() => setConfirmingRegenerate(false)}
                         disabled={generatingCodes}
-                        className="px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs text-gray-400 transition-colors"
+                        className="min-h-11 px-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs text-gray-300 transition-colors"
                       >
                         Cancel
                       </button>
@@ -576,7 +592,7 @@ function DeviceRow({
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
-          <p className="font-bold text-white truncate">{device.deviceName || 'Unknown device'}</p>
+          <p className="font-bold text-white truncate">{friendlyDeviceName(device.deviceName)}</p>
           {isThisDevice && (
             <span className="text-[10px] font-bold uppercase tracking-wide text-neon-blue bg-neon-blue/10 px-2 py-0.5 rounded-full shrink-0">
               This device
@@ -600,14 +616,14 @@ function DeviceRow({
             <button
               onClick={onConfirmRevoke}
               disabled={isRevoking}
-              className="px-3 py-1.5 bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 rounded-xl text-xs font-bold text-red-300 transition-colors disabled:opacity-50"
+              className="min-h-11 px-3 bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 rounded-xl text-xs font-bold text-red-300 transition-colors disabled:opacity-50"
             >
               {isRevoking ? 'Revoking…' : 'Confirm'}
             </button>
             <button
               onClick={onCancelRevoke}
               disabled={isRevoking}
-              className="px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs text-gray-400 transition-colors"
+              className="min-h-11 px-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs text-gray-300 transition-colors"
             >
               Cancel
             </button>
@@ -615,7 +631,7 @@ function DeviceRow({
         ) : (
           <button
             onClick={onRequestRevoke}
-            className="px-3 py-2 bg-white/5 hover:bg-red-500/10 border border-white/10 hover:border-red-500/30 rounded-xl text-xs font-semibold text-gray-400 hover:text-red-300 transition-colors shrink-0"
+            className="min-h-11 px-3 bg-white/5 hover:bg-red-500/10 border border-white/10 hover:border-red-500/30 rounded-xl text-xs font-semibold text-gray-400 hover:text-red-300 transition-colors shrink-0"
           >
             Revoke
           </button>

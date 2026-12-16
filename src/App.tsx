@@ -35,6 +35,8 @@ import { SESSION_ENDED_EVENT } from "./lib/auth/serverSignOut";
 import { useUserStats } from "./hooks/useUserStats";
 import { BadgeCelebrationManager } from "./components/BadgeComponents";
 import { RouteErrorBoundary } from "./components/RouteErrorBoundary";
+import InvalidLinkScreen from "./components/InvalidLinkScreen";
+import { isValidAppPath } from "./lib/appPath";
 import AuthScreen from "./screens/AuthScreen";
 import PulseScreen from "./screens/PulseScreen";
 import SavedCallsScreen from "./screens/SavedCallsScreen";
@@ -287,9 +289,10 @@ function AppContent() {
       <IncomingGroupCallBanner />
       <PulseToastManager />
       <StealthManager />
-      <AudioCallScreen />
-      <VideoCallScreen />
-      <VoiceRoom />
+      {/* TRM-B24: a crash in a call overlay must not take the whole app down. */}
+      <RouteErrorBoundary compact><AudioCallScreen /></RouteErrorBoundary>
+      <RouteErrorBoundary compact><VideoCallScreen /></RouteErrorBoundary>
+      <RouteErrorBoundary compact><VoiceRoom /></RouteErrorBoundary>
       <MinimizedRoomBar />
       <VeilCurtain />
       <VeilSignalManager />
@@ -298,6 +301,7 @@ function AppContent() {
       <ScreenTimerGuard onLogout={screenTimerLogout} />
 
       <RouteErrorBoundary key={location.pathname}>
+        {!isValidAppPath(location.pathname) ? <InvalidLinkScreen /> : (
         <React.Suspense fallback={<ScreenLoading />}>
         <Routes>
         <Route path="/" element={<PulseScreen />} />
@@ -370,6 +374,7 @@ function AppContent() {
         <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </React.Suspense>
+        )}
       </RouteErrorBoundary>
       <BottomTabs />
 
@@ -461,6 +466,10 @@ export default function App() {
     void import('./lib/termsConsent')
       .then((m) => m.checkTermsForAccount())
       .catch((err) => console.warn('Could not check the Terms for this account:', err));
+    // TRM-B16: call bookmarks load once the account is signed in.
+    void import('./store/callBookmarksStore')
+      .then((m) => m.useCallBookmarksStore.getState().hydrate())
+      .catch(() => { /* kept on this phone */ });
   }, [isAuthenticated, accountId]);
 
   // Show the boot spinner ONLY while the initial session check runs.
@@ -528,7 +537,7 @@ export default function App() {
 
   return (
     <Router>
-      <TermsAgreementModal />
+      <RouteErrorBoundary compact><TermsAgreementModal /></RouteErrorBoundary>
       {!isAuthenticated ? (
         <div
           style={{
@@ -542,7 +551,7 @@ export default function App() {
           className="bg-black"
         >
           <div className="w-full h-full relative">
-            <AuthScreen />
+            <RouteErrorBoundary><AuthScreen /></RouteErrorBoundary>
           </div>
         </div>
       ) : !retentionKnown ? (
@@ -550,7 +559,7 @@ export default function App() {
           <div className="w-8 h-8 rounded-full border-2 border-t-transparent border-neon-purple animate-spin" />
         </div>
       ) : !retentionOnboarded ? (
-        <RetentionSetupScreen onComplete={() => {}} />
+        <RouteErrorBoundary><RetentionSetupScreen onComplete={() => {}} /></RouteErrorBoundary>
       ) : (
         <>
           <PendingLinkOpener />

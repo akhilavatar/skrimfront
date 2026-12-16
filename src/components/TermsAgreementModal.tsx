@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
   Shield,
@@ -67,6 +67,40 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
 
   // Scroll to bottom simulation check
   const [scrolledToBottom, setScrolledToBottom] = useState(false);
+
+  // TRM-B44: while the agreement is open, everything behind it is inert so
+  // keyboard and screen-reader users stay inside the popup.
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!isOpen || typeof document === "undefined") return;
+    const changed: Element[] = [];
+    let node: Element | null = rootRef.current;
+    while (node && node.parentElement && node !== document.body) {
+      const parent: Element = node.parentElement;
+      for (const sib of Array.from(parent.children)) {
+        if (sib !== node && !sib.hasAttribute("inert") && sib.tagName !== "SCRIPT") {
+          sib.setAttribute("inert", "");
+          sib.setAttribute("aria-hidden", "true");
+          changed.push(sib);
+        }
+      }
+      node = parent;
+    }
+    return () => {
+      for (const el of changed) {
+        el.removeAttribute("inert");
+        el.removeAttribute("aria-hidden");
+      }
+    };
+  }, [isOpen]);
+
+  // TRM-B22: once the current version is accepted, opening the Terms again is a
+  // read-only review. It shows Close, never Accept, so the saved time stays.
+  const reviewMode = canClose;
+  const closeReview = () => {
+    setIsOpen(false);
+    if (onClose) onClose();
+  };
 
   const fetchDynamicTerms = async () => {
     setLoading(true);
@@ -151,6 +185,7 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
   }, [forceShow]);
 
   const handleAccept = async () => {
+    if (reviewMode) { closeReview(); return; }
     if (agreedAge && agreedCopyright && agreedGlobalTerms && geoData && terms && !saving) {
       setSaving(true);
       setSaveError(null);
@@ -195,7 +230,7 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 overflow-y-auto">
+      <div ref={rootRef} role="dialog" aria-modal="true" aria-label="Terms and privacy agreement" className="fixed inset-0 z-[10000] flex items-center justify-center p-4 overflow-y-auto">
         {/* Dark Backdrop with heavy blur */}
         <motion.div
           initial={{ opacity: 0 }}
@@ -248,12 +283,12 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
                 </div>
               )}
               {canClose && (
-                <button aria-label="Close and Return"
-                  onClick={() => setIsOpen(false)}
-                  className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/5 hover:border-white/10 text-gray-400 hover:text-white transition-all active:scale-95 cursor-pointer"
-                  title="Close and Return"
+                <button aria-label="Close"
+                  onClick={closeReview}
+                  className="w-11 h-11 flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/10 border border-white/5 hover:border-white/10 text-gray-400 hover:text-white transition-all active:scale-95 cursor-pointer"
+                  title="Close"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-5 h-5" />
                 </button>
               )}
             </div>
@@ -369,7 +404,7 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
               {/* Interactive Consent Scrollable Area */}
               <div
                 onScroll={handleScroll}
-                className="flex-1 min-h-0 overflow-y-auto p-6 space-y-6 text-gray-300 text-xs leading-relaxed max-h-[45vh]"
+                className="flex-1 min-h-0 overflow-y-auto p-6 space-y-6 text-gray-300 text-xs leading-relaxed min-h-[40vh] sm:min-h-0 max-h-[60vh] sm:max-h-[45vh]"
               >
                 {activeTab === "global" && (
                   <div className="space-y-4">
@@ -646,7 +681,8 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
                   <label className="flex items-start gap-3 min-h-11 py-1 cursor-pointer group text-sm select-none text-gray-300 hover:text-white transition-colors">
                     <input
                       type="checkbox"
-                      checked={agreedAge}
+                      checked={reviewMode || agreedAge}
+                      disabled={reviewMode}
                       onChange={(e) => setAgreedAge(e.target.checked)}
                       className="mt-0.5 w-6 h-6 shrink-0 rounded border-white/20 bg-black accent-neon-purple focus:ring-neon-purple focus:ring-offset-black cursor-pointer"
                     />
@@ -658,7 +694,8 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
                   <label className="flex items-start gap-3 min-h-11 py-1 cursor-pointer group text-sm select-none text-gray-300 hover:text-white transition-colors">
                     <input
                       type="checkbox"
-                      checked={agreedCopyright}
+                      checked={reviewMode || agreedCopyright}
+                      disabled={reviewMode}
                       onChange={(e) => setAgreedCopyright(e.target.checked)}
                       className="mt-0.5 w-6 h-6 shrink-0 rounded border-white/20 bg-black accent-neon-purple focus:ring-neon-purple focus:ring-offset-black cursor-pointer"
                     />
@@ -670,7 +707,8 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
                   <label className="flex items-start gap-3 min-h-11 py-1 cursor-pointer group text-sm select-none text-gray-300 hover:text-white transition-colors">
                     <input
                       type="checkbox"
-                      checked={agreedGlobalTerms}
+                      checked={reviewMode || agreedGlobalTerms}
+                      disabled={reviewMode}
                       onChange={(e) => setAgreedGlobalTerms(e.target.checked)}
                       className="mt-0.5 w-6 h-6 shrink-0 rounded border-white/20 bg-black accent-neon-purple focus:ring-neon-purple focus:ring-offset-black cursor-pointer"
                     />
@@ -687,18 +725,27 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
                   </div>
 
                   {saveError && <p role="alert" className="text-[11px] text-red-300">{saveError}</p>}
+                  {reviewMode ? (
+                  <button
+                    onClick={closeReview}
+                    className="w-full sm:w-auto sm:ml-auto min-h-11 px-6 py-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 bg-white/10 border border-white/15 text-white hover:bg-white/15 active:scale-95 shrink-0"
+                  >
+                    <span>Close</span>
+                  </button>
+                  ) : (
                   <button
                     disabled={!(agreedAge && agreedCopyright && agreedGlobalTerms) || saving}
                     onClick={handleAccept}
                     className={`w-full sm:w-auto sm:ml-auto px-6 py-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 select-none shadow-lg shrink-0 ${
                       agreedAge && agreedCopyright && agreedGlobalTerms
                         ? "bg-gradient-to-r from-neon-purple to-neon-blue text-white cursor-pointer hover:opacity-90 active:scale-95 shadow-neon-purple/20"
-                        : "bg-white/5 border border-white/5 text-gray-500 cursor-not-allowed"
+                        : "bg-white/10 border border-white/20 text-gray-300 cursor-not-allowed"
                     }`}
                   >
                     <CheckCircle className="w-4 h-4" />
                     <span>{saving ? "Saving…" : "Accept & Continue"}</span>
                   </button>
+                  )}
                 </div>
               </div>
             </>

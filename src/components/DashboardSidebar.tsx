@@ -93,6 +93,8 @@ export function DashboardSidebar() {
   const pulseScore = realStats?.pulseScore ?? 0;
   const blazeRun = realStats?.blazeRunDays ?? 0;
   const rank = String(realStats?.rank ?? '—');
+  // TRM-B18: no rank until there is some Pulse, and never "#—".
+  const rankLabel = realStats && pulseScore > 0 && realStats.rank ? `#${realStats.rank}` : '—';
 
   // Mission Calculation — real (userStatsApi.ts's GET /daily-missions); a
   // mission is only "complete" here once actually claimed, matching the
@@ -209,7 +211,7 @@ export function DashboardSidebar() {
           <div role="button" tabIndex={0} className="flex-1 bg-white/5 backdrop-blur-md rounded-xl p-2 flex flex-col items-center justify-center border border-white/5 hover:bg-white/10 cursor-pointer active:scale-95 transition group" onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_stat', { detail: 'rank' }))}>
              <div className="flex items-center gap-1 mb-0.5">
                 <Crown className={`w-3.5 h-3.5 group-hover:scale-110 transition-transform ${parseInt(rank) <= 10 ? 'text-gold' : parseInt(rank) <= 100 ? 'text-neon-blue' : 'text-gray-400'}`} />
-                <span className="text-[13px] font-black text-white">#{rank}</span>
+                <span className="text-[13px] font-black text-white">{rankLabel}</span>
              </div>
              <span className="text-[9px] text-gray-400 font-bold uppercase tracking-wider">Rank</span>
           </div>
@@ -289,6 +291,14 @@ export function DashboardSidebar() {
            <SidebarNavItem icon={Users} label="Worlds" path="/worlds" delay={0.3} />
            <SidebarNavItem icon={Store} label="Vyapora" path="/vyapora" chip="NEW" delay={0.32} />
            
+           {/* TRM-B31: higher up, so it isn't cut off on short screens. */}
+           <button
+             onClick={() => window.dispatchEvent(new Event('skrimchat_show_legal'))}
+             className="w-full flex items-center gap-3 px-3 h-[44px] rounded-xl text-gray-400 hover:text-white hover:bg-neon-purple/[0.08] transition-all text-left text-[14px] cursor-pointer"
+           >
+             <Shield className="w-5 h-5 text-gray-500" />
+             <span>Terms & Privacy</span>
+           </button>
            <div className="pt-3 pb-1 px-3">
              <span className="text-xs uppercase text-gray-400 tracking-[1.5px]">Private</span>
            </div>
@@ -297,15 +307,6 @@ export function DashboardSidebar() {
            <SidebarNavItem icon={CalendarHeart} label="Calendar" path="/calendar" chip="NEW" delay={0.37} />
            <SidebarNavItem icon={Lock} label="Veil" path="/veil" isVeil={true} chip="E2E" delay={0.4} />
             
-            <div className="h-[1px] w-full bg-white/5 my-2" />
-
-            <button
-              onClick={() => window.dispatchEvent(new Event('skrimchat_show_legal'))}
-              className="w-full flex items-center gap-3 px-3 h-[44px] rounded-xl text-[#888] hover:text-white hover:bg-neon-purple/[0.08] hover:border-l-[2px] hover:border-neon-purple/50 border-l-[0px] border-transparent transition-all text-left text-[14px] cursor-pointer"
-            >
-              <Shield className="w-5 h-5 text-[#666]" />
-              <span>Terms & Privacy</span>
-            </button>
          </div>
        </div>
     </div>
@@ -333,6 +334,8 @@ export function MobileStatsDashboard() {
   const pulseScore = realStats?.pulseScore ?? 0;
   const blazeRun = realStats?.blazeRunDays ?? 0;
   const rank = String(realStats?.rank ?? '—');
+  // TRM-B18: no rank until there is some Pulse, and never "#—".
+  const rankLabel = realStats && pulseScore > 0 && realStats.rank ? `#${realStats.rank}` : '—';
 
   const totalMissions = missions.length;
   const completedMissions = missions.filter(m => m.completed || m.claimed).length;
@@ -372,7 +375,7 @@ export function MobileStatsDashboard() {
       {/* Rank */}
       <div className="bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5 whitespace-nowrap active:scale-95 transition shrink-0" onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_stat', { detail: 'rank' }))}>
          <Crown className={`w-3 h-3 ${parseInt(rank) <= 10 ? 'text-gold' : 'text-neon-blue'}`} />
-         <span className="text-[11px] font-black text-white">#{rank}</span>
+         <span className="text-[11px] font-black text-white">{rankLabel}</span>
       </div>
 
       {/* Blaze */}
