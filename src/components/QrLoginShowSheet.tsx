@@ -1,3 +1,4 @@
+import { friendlyDeviceName } from '../lib/deviceName';
 import { COLORS } from '../constants/colors';
 /**
  * src/components/QrLoginShowSheet.tsx
@@ -348,7 +349,10 @@ export function QrLoginShowSheet({ isOpen, onClose }: Props) {
                   <div className="text-center">
                     <p className="text-white font-bold">A device wants to sign in</p>
                     {scannedDeviceInfo && (
-                      <p className="text-white/40 text-xs mt-1 truncate max-w-xs">{scannedDeviceInfo}</p>
+                      <>
+                        <p className="text-white/80 text-sm mt-1 truncate max-w-xs">{friendlyDeviceName(scannedDeviceInfo)}</p>
+                        <p className="text-white/50 text-xs mt-1 max-w-xs">Only approve if this is a device you are holding right now.</p>
+                      </>
                     )}
                   </div>
                   <div className="flex gap-3 w-full max-w-xs">

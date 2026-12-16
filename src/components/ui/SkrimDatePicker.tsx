@@ -240,7 +240,7 @@ function CalendarBody({
     return (
       <div>
         {header}
-        <div ref={yearsRef} className="relative mx-3 grid max-h-[264px] grid-cols-4 gap-1.5 overflow-y-auto px-1 pb-2 [scrollbar-width:thin]">
+        <div ref={yearsRef} className="relative mx-3 grid max-h-[264px] grid-cols-4 gap-1.5 overflow-y-auto px-1 pb-2 [scrollbar-width:thin] [scrollbar-color:rgba(176,38,255,0.45)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-neon-purple/45 [&::-webkit-scrollbar-track]:bg-transparent">
           {years.map((y) => {
             const sel = y === viewY;
             return (
@@ -255,7 +255,7 @@ function CalendarBody({
                 }}
                 className={cx(
                   'h-11 rounded-2xl text-[15px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-neon-purple',
-                  sel ? 'bg-gradient-to-br from-neon-purple to-neon-pink text-white font-semibold' : y === today.y ? 'text-neon-blue hover:bg-white/5' : 'text-white/80 hover:bg-white/5',
+                  sel ? 'bg-gradient-to-br from-neon-purple-2 to-neon-purple text-white font-semibold' : y === today.y ? 'text-neon-blue hover:bg-white/5' : 'text-white/80 hover:bg-white/5',
                 )}
               >
                 {y}
@@ -288,7 +288,7 @@ function CalendarBody({
                 }}
                 className={cx(
                   'h-14 rounded-2xl text-[15px] font-medium transition-colors disabled:opacity-25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-neon-purple',
-                  sel ? 'bg-gradient-to-br from-neon-purple to-neon-pink text-white font-semibold' : 'bg-white/[0.03] text-white/85 hover:bg-white/10',
+                  sel ? 'bg-gradient-to-br from-neon-purple-2 to-neon-purple text-white font-semibold' : 'bg-white/[0.03] text-white/85 hover:bg-white/10',
                 )}
               >
                 {name}
@@ -310,7 +310,7 @@ function CalendarBody({
       {header}
       <div className="grid grid-cols-7 px-3">
         {WEEKDAYS.map((w, i) => (
-          <div key={w} className={cx('pb-1.5 text-center text-[11px] font-semibold', i === 0 || i === 6 ? 'text-neon-pink/70' : 'text-white/35')}>
+          <div key={w} className={cx('pb-1.5 text-center text-[11px] font-semibold', i === 0 || i === 6 ? 'text-neon-blue/70' : 'text-white/35')}>
             {w}
           </div>
         ))}
@@ -356,7 +356,7 @@ function CalendarBody({
                     <motion.span
                       layoutId={`${layoutGroup}-day`}
                       transition={{ type: 'spring', stiffness: 500, damping: 36 }}
-                      className="absolute inset-0 rounded-full bg-gradient-to-br from-neon-purple to-neon-pink shadow-[0_0_18px_rgba(176,38,255,0.65)]"
+                      className="absolute inset-0 rounded-full bg-gradient-to-br from-neon-purple-2 to-neon-purple shadow-[0_0_18px_rgba(176,38,255,0.65)]"
                     />
                   )}
                   <span className="relative">{d}</span>
@@ -463,7 +463,7 @@ function TimeBody({ value, onChange }: { value: HM; onChange: (v: HM) => void })
         {/* selection band */}
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 rounded-2xl border border-neon-purple/40 bg-gradient-to-r from-neon-purple/15 via-neon-pink/10 to-neon-purple/15" style={{ height: ITEM_H }} />
         <Wheel items={HOURS} index={hIdx} onChange={setHour} label="Hour" />
-        <span className="relative -mx-1 text-2xl font-semibold text-neon-pink">:</span>
+        <span className="relative -mx-1 text-2xl font-semibold text-neon-blue">:</span>
         <Wheel items={MINUTES} index={value.min} onChange={(i) => onChange({ ...value, min: i })} label="Minute" />
       </div>
       <div role="radiogroup" aria-label="AM or PM" className="flex flex-col gap-1.5 rounded-2xl bg-white/[0.04] p-1.5">
@@ -478,7 +478,7 @@ function TimeBody({ value, onChange }: { value: HM; onChange: (v: HM) => void })
               onClick={() => setPeriod(p === 'PM')}
               className={cx(
                 'h-11 w-14 rounded-xl text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-neon-purple',
-                on ? 'bg-gradient-to-br from-neon-purple to-neon-pink text-white shadow-[0_0_14px_rgba(176,38,255,0.5)]' : 'text-white/50 hover:text-white',
+                on ? 'bg-gradient-to-br from-neon-purple-2 to-neon-purple text-white shadow-[0_0_14px_rgba(176,38,255,0.5)]' : 'text-white/50 hover:text-white',
               )}
             >
               {p}
@@ -498,12 +498,12 @@ function Footer({ onCancel, onClear, onConfirm, confirmLabel, confirmDisabled, n
       {note && <p className="mb-2.5 px-1 text-xs text-neon-pink">{note}</p>}
       <div className="flex items-center gap-2">
         {onClear && (
-          <button type="button" onClick={onClear} className="rounded-full px-3 py-2.5 text-sm font-medium text-white/50 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-neon-purple">
+          <button type="button" onClick={onClear} className="min-h-11 rounded-full px-3 py-2.5 text-sm font-medium text-white/50 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-neon-purple">
             Clear
           </button>
         )}
         <div className="flex-1" />
-        <button type="button" onClick={onCancel} className="rounded-full px-4 py-2.5 text-sm font-semibold text-white/70 hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-neon-purple">
+        <button type="button" onClick={onCancel} className="min-h-11 min-w-11 rounded-full px-4 py-2.5 text-sm font-semibold text-white/70 hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-neon-purple">
           Cancel
         </button>
         {onConfirm && (
@@ -511,7 +511,7 @@ function Footer({ onCancel, onClear, onConfirm, confirmLabel, confirmDisabled, n
             type="button"
             onClick={onConfirm}
             disabled={confirmDisabled}
-            className="rounded-full bg-gradient-to-r from-neon-purple to-neon-pink px-5 py-2.5 text-sm font-semibold text-white shadow-[0_8px_24px_-8px_rgba(255,45,135,0.7)] transition-opacity disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neon-blue"
+            className="min-h-11 rounded-full bg-gradient-to-r from-neon-purple-2 to-neon-purple px-5 py-2.5 text-sm font-semibold text-white shadow-[0_8px_24px_-8px_rgba(176,38,255,0.7)] transition-opacity disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neon-blue"
           >
             {confirmLabel}
           </button>
@@ -576,7 +576,7 @@ export function DatePicker({ value, onChange, min, max, label = 'Date', clearabl
               {formatDate(v)}
             </p>
           ) : (
-            <p className="text-[30px] font-semibold leading-tight tracking-tight text-white/30">{variant === 'birthday' ? 'When were you born?' : 'Choose a day'}</p>
+            <p className="text-[30px] font-semibold leading-tight tracking-tight text-white/75">{variant === 'birthday' ? 'When were you born?' : 'Choose a day'}</p>
           )}
         </Hero>
         <CalendarBody
@@ -696,7 +696,7 @@ export function DateTimePicker({ value, onChange, min, max, label = 'Date and ti
     >
       <span className={cx('block text-xs font-medium', tab === which ? 'text-neon-blue/90' : '')}>{sub}</span>
       <span className="block text-[26px] font-semibold leading-tight tracking-tight tabular-nums">{text}</span>
-      {tab === which && <motion.span layoutId={`${gid}-tab`} className="absolute -bottom-1.5 left-0 h-[3px] w-full rounded-full bg-gradient-to-r from-neon-purple to-neon-pink" />}
+      {tab === which && <motion.span layoutId={`${gid}-tab`} className="absolute -bottom-1.5 left-0 h-[3px] w-full rounded-full bg-gradient-to-r from-neon-purple-2 to-neon-purple" />}
     </button>
   );
 

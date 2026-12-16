@@ -16,7 +16,15 @@ import { useAuthStore } from '../store/authStore';
 import type { LocationCoords } from './permissions/locationPermission';
 
 export interface Area { village: string; district: string; state: string; pincode: string; source?: string }
-export interface StateInfo { name: string; districts: string[] }
+/** nameHi / nameLocal (Low SYS-B06): the Hindi name and the name in the state's own language. */
+export interface StateInfo { name: string; nameHi?: string; nameLocal?: string; districts: string[] }
+
+/** Picker label: English name plus the local (or, for Hindi readers, the Hindi) name. */
+export function stateLabel(s: StateInfo): string {
+  const hindiReader = typeof navigator !== 'undefined' && /^hi\b/i.test(navigator.language || '');
+  const extra = hindiReader ? s.nameHi : s.nameLocal;
+  return extra && extra !== s.name ? `${s.name} · ${extra}` : s.name;
+}
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const base = getSignalingHttpUrl();

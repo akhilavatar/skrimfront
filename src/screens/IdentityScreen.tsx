@@ -4,7 +4,7 @@ import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { detectArea } from '../lib/geoApi';
 import { COLORS } from '../constants/colors';
-import { Edit3, Share, Camera, MapPin, Link as LinkIcon, Plus, X, Zap, Eye, Calendar, Smile, Bookmark, Repeat, User as UserIcon, LogOut, Settings, Bell, Users, BarChart3, DollarSign, Shield, ShieldCheck, PlaySquare, Heart, MessageCircle, Check, Download, Timer, Archive, Pin, PinOff, QrCode, BookOpen, Briefcase, GripVertical, Pencil, Trash2, ExternalLink, ArrowUpDown, Palette, ChevronLeft } from 'lucide-react';
+import { Edit3, Share, Camera, MapPin, Link as LinkIcon, Plus, X, Zap, Eye, Calendar, Smile, Bookmark, Repeat, User as UserIcon, LogOut, Settings, Bell, Users, BarChart3, DollarSign, Shield, ShieldCheck, PlaySquare, Heart, MessageCircle, Check, Download, Timer, Archive, Pin, PinOff, QrCode, BookOpen, Briefcase, GripVertical, Pencil, Trash2, ExternalLink, ArrowUpDown, Palette, ChevronLeft, FileText } from 'lucide-react';
 import { motion, AnimatePresence, Reorder } from 'motion/react';
 import { getAllRecords, deleteRecord, saveRecord } from '../lib/services/mediaStorage';
 import { uploadToS3 } from '../lib/services/s3Upload';
@@ -2880,7 +2880,7 @@ export default function IdentityScreen() {
                <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
                <div className="px-6 flex justify-between items-center pb-4 shrink-0 border-b border-white/5">
                  <h2 className="text-xl font-bold text-white flex items-center gap-2"><Settings className="w-5 h-5 text-gray-400" /> Settings</h2>
-                 <button onClick={() => setShowSettingsMenu(false)} aria-label="Close settings" className="p-2 bg-white/5 hover:bg-white/10 rounded-full transition-colors text-white/70 hover:text-white">
+                 <button onClick={() => setShowSettingsMenu(false)} aria-label="Close settings" className="w-11 h-11 flex items-center justify-center bg-white/5 hover:bg-white/10 rounded-full transition-colors text-white/70 hover:text-white">
                    <X className="w-5 h-5" />
                  </button>
                </div>
@@ -3000,6 +3000,20 @@ export default function IdentityScreen() {
                    <div className="flex-1 text-left">
                      <p className="font-bold text-white text-lg">Devices &amp; Sessions</p>
                      <p className="text-white/50 text-sm">Manage logged-in devices, revoke access</p>
+                   </div>
+                 </button>
+
+                 {/* TRM-B31: the Terms can be read again from here on any screen size. */}
+                 <button className="flex items-center gap-4 p-4 hover:bg-white/5 rounded-2xl transition" onClick={() => {
+                   setShowSettingsMenu(false);
+                   window.dispatchEvent(new Event('skrimchat_show_legal'));
+                 }}>
+                   <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center shrink-0">
+                     <FileText className="w-5 h-5 text-white/80" />
+                   </div>
+                   <div className="flex-1 text-left">
+                     <p className="font-bold text-white text-lg">Terms &amp; Privacy</p>
+                     <p className="text-white/50 text-sm">Read the terms you agreed to</p>
                    </div>
                  </button>
 

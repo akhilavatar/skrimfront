@@ -26,6 +26,7 @@ import { splitFeedAd } from "./feedAds";
 import { legacyFieldsFromDecorations, type SparkDecorations } from "./sparkDecorations";
 import { DEFAULT_AVATAR } from './defaultAvatar';
 import { getSignalingHttpUrl } from "./getSignalingUrl";
+import { sharedRequest, invalidateShared } from "./sharedRequest";
 import { useAuthStore } from "../store/authStore";
 import { listResolvedContacts } from "./contactResolution";
 // Type-only import — erased at compile time, so this does NOT create a
@@ -438,6 +439,7 @@ export interface CreateSparkInput {
 /** POST /sparks — always expires 24h from creation server-side. */
 export async function createSpark(input: CreateSparkInput): Promise<SparkView> {
   const baseUrl = requireBaseUrl();
+  invalidateShared("sparks:");
   const res = await fetch(`${baseUrl}/sparks`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
@@ -468,14 +470,19 @@ export async function listSparks(options: { limit?: number; offset?: number; moo
   // Medium round 10 (IDN-B45): the server already filters by author.
   if (options.authorIds?.length) params.set("authorIds", options.authorIds.join(","));
   const qs = params.toString();
-  const res = await fetch(`${baseUrl}/sparks${qs ? `?${qs}` : ""}`, { headers: { ...authHeaders() } });
-  const data = await parseJson(res);
-  if (!res.ok || !data?.success) {
-    throw new PulseContentApiError(data?.error || `GET /sparks failed: HTTP ${res.status}`, codeForStatus(res.status));
-  }
-  const sparks = splitFeedAd<SparkView>(Array.isArray(data.sparks) ? data.sparks : [], "spark_stories", !options.offset);
-  await warmAuthorDirectory(sparks.flatMap((x) => [x.authorUserId, x.collabPartnerUserId]));
-  return sparks;
+  // TRM-B17: several parts of the app ask for the same Sparks right after
+  // sign-in; they now share one request (each caller gets its own copy).
+  const sparks = await sharedRequest(`sparks:${qs}`, 2000, async () => {
+    const res = await fetch(`${baseUrl}/sparks${qs ? `?${qs}` : ""}`, { headers: { ...authHeaders() } });
+    const data = await parseJson(res);
+    if (!res.ok || !data?.success) {
+      throw new PulseContentApiError(data?.error || `GET /sparks failed: HTTP ${res.status}`, codeForStatus(res.status));
+    }
+    const list = splitFeedAd<SparkView>(Array.isArray(data.sparks) ? data.sparks : [], "spark_stories", !options.offset);
+    await warmAuthorDirectory(list.flatMap((x) => [x.authorUserId, x.collabPartnerUserId]));
+    return list;
+  });
+  return sparks.slice();
 }
 
 /** GET /sparks/archived — your OWN Sparks whose 24 hours are up (the Archive), newest first. */
@@ -521,6 +528,7 @@ export async function deleteSpark(id: string): Promise<void> {
  */
 export async function respondToSparkCollab(id: string, accept: boolean): Promise<SparkView> {
   const baseUrl = requireBaseUrl();
+  invalidateShared("sparks:");
   const res = await fetch(`${baseUrl}/sparks/${encodeURIComponent(id)}/collab-respond`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
@@ -579,6 +587,7 @@ export interface HighlightCollectionInfo {
 
 export async function highlightSpark(id: string, collection: HighlightCollectionInfo = {}): Promise<{ isNew: boolean }> {
   const baseUrl = requireBaseUrl();
+  invalidateShared("sparks:");
   const res = await fetch(`${baseUrl}/sparks/${encodeURIComponent(id)}/highlight`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },

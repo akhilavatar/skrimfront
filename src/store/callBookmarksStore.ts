@@ -89,6 +89,5 @@ export const useCallBookmarksStore = create<CallBookmarksState>((set, get) => ({
   },
 }));
 
-try {
-  useCallBookmarksStore.getState().hydrate();
-} catch (e) {}
+// TRM-B16: no load at import time. Before sign-in there is no token, so the
+// request only got a 401. The signed-in app shell calls hydrate() once.

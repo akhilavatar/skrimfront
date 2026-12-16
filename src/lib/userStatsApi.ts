@@ -71,7 +71,7 @@ export type BadgeKey = "week_warrior" | "loved" | "10k_squad" | "flame_creator" 
 
 export interface UserStatsSummary {
   pulseScore: number;
-  rank: number;
+  rank: number | null;
   blazeRunDays: number;
   isAtRisk: boolean;
   badges: BadgeKey[];
@@ -107,7 +107,7 @@ async function fetchMyStats(): Promise<UserStatsSummary> {
   }
   return {
     pulseScore: typeof data.pulseScore === "number" ? data.pulseScore : 0,
-    rank: typeof data.rank === "number" ? data.rank : 0,
+    rank: typeof data.rank === "number" && data.rank > 0 ? data.rank : null,
     blazeRunDays: typeof data.blazeRunDays === "number" ? data.blazeRunDays : 0,
     isAtRisk: !!data.isAtRisk,
     badges: Array.isArray(data.badges) ? data.badges : [],
