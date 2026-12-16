@@ -69,7 +69,7 @@ export default function TicTacToeFriends() {
   return (
     <div className="h-[100dvh] bg-[#070b14] flex flex-col overflow-hidden select-none">
       <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
-        <button onClick={view === 'setup' ? () => setView('menu') : back} aria-label="Back" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
+        <button onClick={view === 'setup' ? () => setView('menu') : back} aria-label="Back" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
         <p className="text-white font-black text-lg">Tic Tac Toe with friends ⚡</p>
         <div className="w-10" />
       </div>

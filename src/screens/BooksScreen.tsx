@@ -6,24 +6,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
-import {
-  ArrowLeft,
-  Book,
-  BookOpen,
-  Trash2,
-  Search,
-  UploadCloud,
-  X,
-  ChevronLeft,
-  ChevronRight,
-  Info,
-  Lock,
-  Eye,
-  Sparkles,
-  FileText,
-  Bookmark as BookmarkIcon,
-  Plus
-} from "lucide-react";
+import { Book, BookOpen, Trash2, Search, UploadCloud, X, ChevronLeft, ChevronRight, Info, Lock, Eye, Sparkles, FileText, Bookmark as BookmarkIcon, Plus } from 'lucide-react';
 import { useCurrentUser } from "../hooks/useCurrentUser";
 import {
   loadBooks as loadBooksRemote,
@@ -425,7 +408,7 @@ export default function BooksScreen() {
             onClick={() => navigate(-1)}
             className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/10 active:scale-95 transition-all border border-white/5"
           >
-            <ArrowLeft className="w-5 h-5 text-white" />
+            <ChevronLeft className="w-6 h-6 text-white" />
           </button>
           <div>
             <h1 className="text-lg font-bold tracking-tight text-white flex items-center gap-2">
@@ -683,7 +666,7 @@ export default function BooksScreen() {
                   onClick={closeReader}
                   className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/10 transition-all border border-white/5"
                 >
-                  <ArrowLeft className="w-5 h-5 text-white" />
+                  <ChevronLeft className="w-6 h-6 text-white" />
                 </button>
                 <div>
                   <h2 className="text-sm font-bold text-white leading-tight">

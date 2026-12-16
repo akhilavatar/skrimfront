@@ -159,7 +159,7 @@ export function PostOptionsSheet({ post, isOwn, onClose, onSaveEdit, onDelete, o
 
   const back = (title: string) => (
     <div className="mb-3 flex items-center gap-2">
-      <button type="button" onClick={() => setMode('menu')} disabled={busy} aria-label="Back" className="grid h-9 w-9 place-items-center rounded-full text-white/70 hover:bg-white/10 disabled:opacity-40">
+      <button type="button" onClick={() => setMode('menu')} disabled={busy} aria-label="Back" className="min-w-11 min-h-11 grid place-items-center rounded-full text-white/70 hover:bg-white/10 disabled:opacity-40">
         <ChevronLeft className="h-5 w-5" />
       </button>
       <h3 className="text-base font-bold text-white">{title}</h3>

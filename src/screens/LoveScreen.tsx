@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { friendlyError } from '../lib/friendlyError';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Heart, Loader2, MessageCircle, FlaskConical, ShieldCheck, Sparkles } from 'lucide-react';
+import { Heart, Loader2, MessageCircle, FlaskConical, ShieldCheck, Sparkles, ChevronLeft } from 'lucide-react';
 import {
   getLoveCatalog, getLoveMe, enableLove, discoverLove, likeLove, passLove, listLoveLikes, listLoveMatches,
   unmatchLove, reportLove, blockLove,
@@ -216,7 +216,7 @@ export default function LoveScreen() {
   const header = (
     <div className="px-4 pt-4 pb-3 border-b border-white/5 shrink-0 space-y-3">
       <div className="flex items-center gap-3">
-        <button onClick={() => navigate('/orbit')} className="min-h-11 p-2 rounded-full glass-panel min-w-11 inline-flex items-center justify-center" aria-label="Back to Orbit"><ArrowLeft className="w-4 h-4" /></button>
+        <button onClick={() => navigate('/orbit')} className="min-h-11 p-2 rounded-full glass-panel min-w-11 inline-flex items-center justify-center" aria-label="Back to Orbit"><ChevronLeft className="w-4 h-4" /></button>
         <div>
           <h1 className="text-xl font-black">💜 Love</h1>
           <p className="text-[11px] text-white/40">Compatibility meets Vibe Check — inside Orbit</p>

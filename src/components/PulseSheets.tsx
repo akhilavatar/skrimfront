@@ -424,7 +424,7 @@ export function PulseReshareSheet({
             <div className="p-4 border-b border-white/10 flex items-center justify-between rounded-t-3xl">
               <h3 className="text-lg font-bold text-white pl-2 flex items-center gap-2">
                 {view === 'quote' && (
-                  <button aria-label="Back" onClick={() => setView('main')} className="mr-1 p-1.5 hover:bg-white/10 rounded-full transition-colors text-white">←</button>
+                  <button aria-label="Back" onClick={() => setView('main')} className="min-w-11 min-h-11 inline-flex items-center justify-center mr-1 p-1.5 hover:bg-white/10 rounded-full transition-colors text-white">←</button>
                 )}
                 {view === 'main' ? (
                   <>
@@ -1009,7 +1009,7 @@ export function PulseSendSheet({
               <div className="px-5 flex flex-col pt-4 h-[60vh] sm:h-[70vh]">
                 <div className="flex justify-between items-center mb-4 shrink-0">
                   <div className="flex items-center gap-3">
-                    <button aria-label="Back" onClick={() => setActiveView('share')} className="hit-44 p-1.5 bg-white/5 hover:bg-white/10 rounded-full transition-colors text-white">
+                    <button aria-label="Back" onClick={() => setActiveView('share')} className="min-w-11 min-h-11 inline-flex items-center justify-center hit-44 p-1.5 bg-white/5 hover:bg-white/10 rounded-full transition-colors text-white">
                       <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
                     </button>
                     <h3 className="font-bold text-white text-lg">Send to...</h3>

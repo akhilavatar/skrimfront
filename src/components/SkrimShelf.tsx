@@ -5,7 +5,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookOpen, CheckCircle2, PenLine } from 'lucide-react';
+import { BookOpen, CheckCircle2, Pencil } from 'lucide-react';
 import { listShelf, listBooks, type Book } from '../lib/booksApi';
 import { coverBackground } from './ArticleKit';
 import { BookSheet } from './BookSheet';
@@ -35,7 +35,7 @@ export function SkrimShelf({ authorId }: { authorId?: string } = {}) {
     <section className="space-y-3" aria-label="Written on SkrimChat">
       <div className="flex items-center justify-between">
         <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-gray-400">
-          <PenLine className="h-4 w-4 text-neon-pink" /> Written on SkrimChat
+          <Pencil className="h-4 w-4 text-neon-pink" /> Written on SkrimChat
         </h2>
         {books && books.length > 0 && <span className="text-xs text-white/40">{books.length} {books.length === 1 ? 'book' : 'books'}</span>}
       </div>

@@ -706,7 +706,7 @@ export default function KabaddiGameScreen() {
             engineRef.current.appPhase = 'MENU';
             setAppPhase('MENU');
           } else navigate(-1);
-        }} className="p-2 -ml-2 text-white/70 hover:text-white transition">
+        }} className="min-w-11 min-h-11 inline-flex items-center justify-center p-2 -ml-2 text-white/70 hover:text-white transition">
           <ChevronLeft className="w-6 h-6" />
         </button>
         <div className="font-black text-xl tracking-widest text-[#4ade80] drop-shadow-[0_0_8px_rgba(74,222,128,0.5)]">

@@ -3,22 +3,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence, useScroll, useTransform } from "motion/react";
 import { PulseSendSheet } from "../components/PulseSheets";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
-import {
-  ArrowLeft,
-  MoreVertical,
-  Bell,
-  Share2,
-  Users,
-  MapPin,
-  Calendar,
-  Check,
-  Volume2,
-  X,
-  Lock,
-  ChevronRight,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { MoreVertical, Bell, Share2, Users, MapPin, Calendar, Check, Volume2, X, Lock, ChevronRight, Plus, Trash2, ChevronLeft } from 'lucide-react';
 import { useWorlds, useWorldMembership, getPendingRequests, approveJoinRequest, denyJoinRequest, updateWorldAtmosphere, changeRole } from "../hooks/useWorldMembership";
 import * as worldWikiApi from "../lib/worldWikiApi";
 import { WorldWikiApiError } from "../lib/worldWikiApi";
@@ -364,9 +349,9 @@ export default function WorldDetailScreen() {
           <button
             onClick={() => navigate(-1)}
             aria-label="Back"
-            className="w-10 h-10 -ml-2 rounded-full flex items-center justify-center bg-black/20 backdrop-blur-md hover:bg-black/40 transition-colors"
+            className="min-w-11 min-h-11 -ml-2 rounded-full flex items-center justify-center bg-black/20 backdrop-blur-md hover:bg-black/40 transition-colors"
           >
-            <ArrowLeft className="w-5 h-5 text-white" />
+            <ChevronLeft className="w-6 h-6 text-white" />
           </button>
 
           <AnimatePresence>

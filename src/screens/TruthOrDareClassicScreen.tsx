@@ -286,7 +286,7 @@ export default function TruthOrDareClassicScreen() {
           else if (gameState === 'CARD') { nextTurn(); }
           else if (new URLSearchParams(window.location.search).get('classic') === '1') navigate('/games/truthdare', { replace: true });
           else navigate(-1);
-        }} className="p-2 -ml-2 text-white/70 hover:text-white transition">
+        }} className="min-w-11 min-h-11 inline-flex items-center justify-center p-2 -ml-2 text-white/70 hover:text-white transition">
           <ChevronLeft className="w-6 h-6" />
         </button>
         <div className="font-black text-xl tracking-wide flex items-center gap-2">

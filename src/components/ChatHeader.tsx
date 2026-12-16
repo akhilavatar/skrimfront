@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { UserAvatar } from './ui/UserAvatar';
-import { ArrowLeft, Video, Phone, MoreVertical, Flame, Pin, Palette, Settings, Lock, Unlock, Eye, EyeOff } from 'lucide-react';
+import { Video, Phone, MoreVertical, Flame, Pin, Palette, Settings, Lock, Unlock, Eye, EyeOff, ChevronLeft } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Theme, Mood } from '../types';
 import { BondData } from '../lib/bondEngine';
@@ -105,7 +105,7 @@ export function ChatHeader({
       <header className="flex items-center justify-between px-4 py-3 bg-[rgba(10,10,18,0.95)] backdrop-blur-md border-b border-white/5 relative z-50">
         <div className="flex items-center gap-2 min-w-0">
           <button onClick={onBack} aria-label="Back" className="w-11 h-11 -ml-2 flex items-center justify-center rounded-full text-white/80 hover:text-white hover:bg-white/10 transition-colors">
-            <ArrowLeft size={24} />
+            <ChevronLeft size={24} />
           </button>
           
           <div 

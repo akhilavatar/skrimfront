@@ -966,8 +966,8 @@ function MultiImagePost({ post, onLike, onComment, onShare, onSave, onReact, nav
         {/* Nav arrows */}
         {imgIdx > 0 && (
           <button aria-label="Back" onClick={() => setImgIdx(i => i - 1)}
-            className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 bg-black/50 rounded-full flex items-center justify-center z-10">
-            <ChevronLeft className="w-4 h-4 text-white" />
+            className="min-w-11 min-h-11 absolute left-2 top-1/2 -translate-y-1/2 bg-black/50 rounded-full flex items-center justify-center z-10">
+            <ChevronLeft className="w-6 h-6 text-white" />
           </button>
         )}
         {imgIdx < images.length - 1 && (
@@ -2951,19 +2951,20 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
 
             {/* Attach bar — always visible, like a tweet composer's toolbar */}
             {/* Low round 6 (PUL-B15): wraps onto a second row on a phone instead of hiding tools off the edge. */}
+            {/* Low round 12 (VIS-B16): every tool shows in the same colour until it is turned on. */}
             <div className="flex flex-wrap items-center gap-1 px-4 py-3 border-t border-white/8">
               {media.length === 0 && !isPollMode && !bgColor && (
                 <>
                   <button
                     onClick={() => fileInputRef.current?.click()}
-                    className="flex items-center gap-1.5 px-2.5 py-2 rounded-full text-neon-purple hover:bg-neon-purple/10 transition-colors text-xs font-semibold shrink-0"
+                    className="min-h-11 flex items-center gap-1.5 px-2.5 py-2 rounded-full text-white/70 hover:bg-white/10 hover:text-white transition-colors text-xs font-semibold shrink-0"
                   >
                     <ImageIcon className="w-5 h-5" /> Photos
                   </button>
                   {!isCollabMode && (
                     <button
                       onClick={() => fileInputRef.current?.click()}
-                      className="flex items-center gap-1.5 px-2.5 py-2 rounded-full text-neon-blue hover:bg-neon-blue/10 transition-colors text-xs font-semibold shrink-0"
+                      className="min-h-11 flex items-center gap-1.5 px-2.5 py-2 rounded-full text-white/70 hover:bg-white/10 hover:text-white transition-colors text-xs font-semibold shrink-0"
                     >
                       <Video className="w-5 h-5" /> Video
                     </button>
@@ -2973,7 +2974,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
               {media.length === 0 && !isPollMode && !isCollabMode && (
                 <button
                   onClick={() => setShowColorPicker(true)}
-                  className={`flex items-center gap-1.5 px-2.5 py-2 rounded-full transition-colors text-xs font-semibold shrink-0 ${bgColor ? 'bg-white/10' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}
+                  className={`min-h-11 flex items-center gap-1.5 px-2.5 py-2 rounded-full transition-colors text-xs font-semibold shrink-0 ${bgColor ? 'bg-white/10' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}
                   style={bgColor ? { color: bgColor } : undefined}
                 >
                   <span className="w-5 h-5 rounded-full border border-white/30 shrink-0" style={{ backgroundColor: bgColor || 'transparent' }} />
@@ -2983,7 +2984,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
               {media.length === 0 && !bgColor && !isCollabMode && (
                 <button
                   onClick={() => setShowPollEditor(v => !v)}
-                  className={`flex items-center gap-1.5 px-2.5 py-2 rounded-full transition-colors text-xs font-semibold shrink-0 ${isPollMode ? 'text-neon-purple bg-neon-purple/10' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}
+                  className={`min-h-11 flex items-center gap-1.5 px-2.5 py-2 rounded-full transition-colors text-xs font-semibold shrink-0 ${isPollMode ? 'text-neon-purple bg-neon-purple/10' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}
                 >
                   <BarChart3 className="w-5 h-5" /> Poll
                 </button>
@@ -2994,7 +2995,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
               {media.length === 0 && !isPollMode && !isCollabMode && !bgColor && text.trim() === '' && onOpenLongform && (
                 <button
                   onClick={() => { reset(); onClose(); onOpenLongform(); }}
-                  className="flex items-center gap-1.5 px-2.5 py-2 rounded-full text-white/60 hover:bg-white/10 hover:text-white transition-colors text-xs font-semibold shrink-0"
+                  className="min-h-11 flex items-center gap-1.5 px-2.5 py-2 rounded-full text-white/70 hover:bg-white/10 hover:text-white transition-colors text-xs font-semibold shrink-0"
                 >
                   <BookOpen className="w-5 h-5" /> Write
                 </button>
@@ -3010,44 +3011,44 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
                       setShowCollabPicker(true);
                     }
                   }}
-                  className={`flex items-center gap-1.5 px-2.5 py-2 rounded-full transition-colors text-xs font-semibold shrink-0 ${isCollabMode ? 'text-neon-purple bg-neon-purple/10' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}
+                  className={`min-h-11 flex items-center gap-1.5 px-2.5 py-2 rounded-full transition-colors text-xs font-semibold shrink-0 ${isCollabMode ? 'text-neon-purple bg-neon-purple/10' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}
                 >
                   <Users className="w-5 h-5" /> Collab
                 </button>
               )}
               <button
                 onClick={() => setShowTagPicker(true)}
-                className={`flex items-center gap-1.5 px-2.5 py-2 rounded-full transition-colors text-xs font-semibold shrink-0 ${taggedUsers.length > 0 ? 'text-neon-purple bg-neon-purple/10' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}
+                className={`min-h-11 flex items-center gap-1.5 px-2.5 py-2 rounded-full transition-colors text-xs font-semibold shrink-0 ${taggedUsers.length > 0 ? 'text-neon-purple bg-neon-purple/10' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}
               >
                 <Tag className="w-5 h-5" /> Tag
               </button>
               <button
                 onClick={insertHashtag}
-                className="flex items-center gap-1.5 px-2.5 py-2 rounded-full text-white/60 hover:bg-white/10 hover:text-white transition-colors text-xs font-semibold shrink-0"
+                className="min-h-11 flex items-center gap-1.5 px-2.5 py-2 rounded-full text-white/70 hover:bg-white/10 hover:text-white transition-colors text-xs font-semibold shrink-0"
               >
                 <Hash className="w-5 h-5" /> #Tag
               </button>
               <button
                 onClick={() => setShowMoodPicker(true)}
-                className="flex items-center gap-1.5 px-2.5 py-2 rounded-full text-white/60 hover:bg-white/10 hover:text-white transition-colors text-xs font-semibold shrink-0"
+                className="min-h-11 flex items-center gap-1.5 px-2.5 py-2 rounded-full text-white/70 hover:bg-white/10 hover:text-white transition-colors text-xs font-semibold shrink-0"
               >
                 <span className="text-base leading-none">{moodInfo(mood)?.emoji || '🎭'}</span> {moodInfo(mood)?.label || 'Mood'}
               </button>
               <button
                 onClick={() => setShowMusicPicker(true)}
-                className={`flex items-center gap-1.5 px-2.5 py-2 rounded-full transition-colors text-xs font-semibold shrink-0 ${music ? 'text-neon-blue bg-neon-blue/10' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}
+                className={`min-h-11 flex items-center gap-1.5 px-2.5 py-2 rounded-full transition-colors text-xs font-semibold shrink-0 ${music ? 'text-neon-blue bg-neon-blue/10' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}
               >
                 <Music className="w-5 h-5" /> Music
               </button>
               <button
                 onClick={() => setShowSchedulePicker(true)}
-                className={`flex items-center gap-1.5 px-2.5 py-2 rounded-full transition-colors text-xs font-semibold shrink-0 ${scheduledFor ? 'text-gold bg-gold/10' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}
+                className={`min-h-11 flex items-center gap-1.5 px-2.5 py-2 rounded-full transition-colors text-xs font-semibold shrink-0 ${scheduledFor ? 'text-gold bg-gold/10' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}
               >
                 <Clock className="w-5 h-5" /> Schedule
               </button>
               <button
                 onClick={() => setShowTimeCapsulePicker(true)}
-                className={`flex items-center gap-1.5 px-2.5 py-2 rounded-full transition-colors text-xs font-semibold shrink-0 ${timeCapsuleUnlockAt ? 'text-neon-purple bg-neon-purple/10' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}
+                className={`min-h-11 flex items-center gap-1.5 px-2.5 py-2 rounded-full transition-colors text-xs font-semibold shrink-0 ${timeCapsuleUnlockAt ? 'text-neon-purple bg-neon-purple/10' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}
               >
                 <Lock className="w-5 h-5" /> Time Capsule
               </button>
@@ -4099,7 +4100,7 @@ function FullscreenMediaModal({ media, onClose }: { media: FullscreenMedia | nul
           {isMulti && index > 0 && (
             <button aria-label="Back"
               onClick={(e) => { e.stopPropagation(); setIndex(i => i - 1); }}
-              className="absolute left-4 top-1/2 -translate-y-1/2 p-3 bg-black/50 rounded-full text-white hover:bg-black/80 transition"
+              className="min-w-11 min-h-11 inline-flex items-center justify-center absolute left-4 top-1/2 -translate-y-1/2 p-3 bg-black/50 rounded-full text-white hover:bg-black/80 transition"
             >
               <ChevronLeft className="w-6 h-6" />
             </button>

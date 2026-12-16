@@ -7,7 +7,7 @@ import { TransformWrapper, TransformComponent } from "react-zoom-pan-pinch";
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Play, Heart, MessageCircle, Zap, Share2, ArrowLeft, Clock, Check, Reply, Copy, Forward, Pin, Pencil, Undo2, Trash2, BarChart3 } from 'lucide-react';
+import { Play, Heart, MessageCircle, Zap, Share2, Clock, Check, Reply, Copy, Forward, Pin, Pencil, Undo2, Trash2, BarChart3, ChevronLeft, Flame } from 'lucide-react';
 import { ChatBackground } from '../components/ChatBackground';
 import { ChatHeader } from '../components/ChatHeader';
 import { MessageList } from '../components/MessageList';
@@ -3773,9 +3773,10 @@ export default function ChatThreadScreen() {
 
       {bond?.atRisk && (
         <div className="absolute top-[60px] inset-x-0 z-40 px-4 pt-2">
-           <div className="bg-gradient-to-r from-orange-500 to-red-500 rounded-xl p-3 flex justify-between items-center shadow-lg">
-              <span className="text-white font-medium text-sm">⚠️ Your {bond.count}-day flow ends at midnight! Message now 🔥</span>
-              <button aria-label="React" className="text-white/70 hover:text-white"><Zap size={16}/></button>
+           {/* Low round 12 (VIS-B10/B15): app colours, and no button that does nothing. */}
+           <div className="bg-gradient-to-r from-neon-purple/90 to-neon-blue/80 rounded-xl p-3 flex items-center gap-2 shadow-lg">
+              <Flame className="w-5 h-5 text-white shrink-0" aria-hidden="true" />
+              <span className="text-white font-medium text-sm">Your {bond.count}-day flow ends at midnight. Send a message to keep it going.</span>
            </div>
         </div>
       )}
@@ -3979,8 +3980,8 @@ export default function ChatThreadScreen() {
             >
                <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto mb-6" />
                <div className="flex justify-between items-center mb-6">
-                  <button onClick={() => setShowThemeSelector(false)} aria-label="Back" className="min-h-[44px] text-white hover:text-white/70 flex items-center gap-2">
-                     <ArrowLeft size={24} /> 
+                  <button onClick={() => setShowThemeSelector(false)} aria-label="Back" className="min-w-11 min-h-11 justify-center min-h-[44px] text-white hover:text-white/70 flex items-center gap-2">
+                     <ChevronLeft size={24} /> 
                      <span className="font-bold text-lg">Chat Background</span>
                   </button>
                </div>

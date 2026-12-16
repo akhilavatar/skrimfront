@@ -403,6 +403,9 @@ function MainAppLayout() {
   const isDesktop = width >= 1024;
   const isTablet = width >= 768 && width < 1024;
   const currentUser = useCurrentUser();
+  // Low round 12 (VIS-B10): a chat has its own header, so the stats bar
+  // stays out of it on phones.
+  const inChatThread = /^\/chat\//.test(useLocation().pathname);
 
   if (isDesktop) {
     return (
@@ -435,7 +438,7 @@ function MainAppLayout() {
 
   return (
     <div className="w-full h-full overflow-hidden bg-black flex flex-col">
-      <MobileStatsDashboard />
+      {!inChatThread && <MobileStatsDashboard />}
       <div className="flex-1 w-full min-h-0 relative overflow-hidden bg-skrim-bg flex flex-col">
         <AppContent />
       </div>

@@ -1,21 +1,7 @@
 import { COLORS } from '../constants/colors';
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import {
-  Mic,
-  MicOff,
-  MoreVertical,
-  LogOut,
-  Hand,
-  Smile,
-  Volume2,
-  ArrowLeft,
-  Users as UsersIcon,
-  Settings,
-  Check,
-  Lock,
-  Play,
-} from "lucide-react";
+import { Mic, MicOff, MoreVertical, LogOut, Hand, Smile, Volume2, Users as UsersIcon, Settings, Check, Lock, Play, ChevronLeft } from 'lucide-react';
 import {
   useVoiceRoomStore,
   VoiceRoomData,
@@ -841,9 +827,9 @@ function VoiceRoomControls({
                           {(!isWorldRoom || s.role !== "host") && (
                             <button aria-label="Back"
                               onClick={() => (isWorldRoom ? demoteSpeakerReal(s.id) : demoteSpeaker(s.id))}
-                              className="hit-44 w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-white/50 hover:text-white flex items-center justify-center transition"
+                              className="min-w-11 min-h-11 hit-44 rounded-full bg-white/5 hover:bg-white/10 text-white/50 hover:text-white flex items-center justify-center transition"
                             >
-                              <ArrowLeft className="w-4 h-4 -rotate-90" />
+                              <ChevronLeft className="w-6 h-6 -rotate-90" />
                             </button>
                           )}
                           {isWorldRoom ? (
@@ -1386,9 +1372,9 @@ function RoomCreationSheet() {
             <div className="flex items-center justify-between mb-6">
               <button aria-label="Back"
                 onClick={() => setStep("type")}
-                className="hit-44 w-8 h-8 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-white/50"
+                className="min-w-11 min-h-11 hit-44 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-white/50"
               >
-                <ArrowLeft className="w-4 h-4" />
+                <ChevronLeft className="w-6 h-6" />
               </button>
               <h3 className="font-bold text-white tracking-wider text-sm flex items-center gap-2">
                 {roomType.name.toUpperCase()} SETUP
@@ -1740,7 +1726,7 @@ function MainRoom({ room }: { room: VoiceRoomData }) {
           onClick={handleMinimize}
           className="min-h-11 p-2 -ml-2 rounded-full hover:bg-white/10 transition text-white min-w-11 inline-flex items-center justify-center"
         >
-          <ArrowLeft className="w-5 h-5" />
+          <ChevronLeft className="w-6 h-6" />
         </button>
         <div className="flex-1 flex flex-col items-center">
           <h1 className="text-white font-bold text-base max-w-[200px] truncate">
@@ -1902,9 +1888,9 @@ function MainRoom({ room }: { room: VoiceRoomData }) {
                 </h3>
                 <button aria-label="Back"
                   onClick={() => setShowAllListeners(false)}
-                  className="hit-44 w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-white/50 hover:bg-white/10 hover:text-white transition"
+                  className="min-w-11 min-h-11 hit-44 rounded-full bg-white/5 flex items-center justify-center text-white/50 hover:bg-white/10 hover:text-white transition"
                 >
-                  <ArrowLeft className="w-4 h-4 rotate-[-90deg]" />
+                  <ChevronLeft className="w-6 h-6 rotate-[-90deg]" />
                 </button>
               </div>
               <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3">

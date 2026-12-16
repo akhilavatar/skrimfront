@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowLeft, Eye, EyeOff, MoreVertical, Flame, Trash2, Copy, Send, Check, Clock } from 'lucide-react';
+import { Eye, EyeOff, MoreVertical, Flame, Trash2, Copy, Send, Check, Clock, ChevronLeft } from 'lucide-react';
 import { VeilMessageBubble } from './VeilMessageBubble';
 import { useVeilChatConnection } from '../lib/veilChatConnection';
 import { useCurrentUser } from '../hooks/useCurrentUser';
@@ -243,8 +243,8 @@ let cloakPressTimer: NodeJS.Timeout | null = null;
       {/* Header */}
       <div className="h-16 border-b border-[rgba(255,255,255,0.05)] bg-skrim-surface-5/80 backdrop-blur-md flex items-center justify-between px-2 sticky top-0 z-30 pt-safe-top">
         <div className="flex items-center gap-3">
-          <button onClick={onBack} aria-label="Back" className="p-2 text-white hover:bg-[rgba(255,255,255,0.05)] rounded-full transition-colors">
-            <ArrowLeft size={20} />
+          <button onClick={onBack} aria-label="Back" className="min-w-11 min-h-11 inline-flex items-center justify-center p-2 text-white hover:bg-[rgba(255,255,255,0.05)] rounded-full transition-colors">
+            <ChevronLeft size={24} />
           </button>
           
           <button 

@@ -334,7 +334,7 @@ export default function TicTacToeClassicScreen() {
           onClick={() => navigate('/games/tictactoe?friends=1')}
           className="w-11 h-11 flex items-center justify-center rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition"
         >
-          <ChevronLeft className="w-5 h-5" />
+          <ChevronLeft className="w-6 h-6" />
         </button>
 
         <div className="flex flex-col items-center">

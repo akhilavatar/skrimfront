@@ -70,8 +70,8 @@ export default function HashtagScreen() {
   return (
     <div className="w-full h-full bg-[#0A0A12] flex flex-col overflow-y-auto pb-24">
       <div className="sticky top-0 z-50 bg-[#0A0A12]/80 backdrop-blur-xl border-b border-white/5 p-4 flex items-center gap-3">
-        <button onClick={() => navigate(-1)} className="p-2 bg-white/5 hover:bg-white/10 rounded-full transition-colors shrink-0" aria-label="Back">
-          <ChevronLeft className="w-5 h-5 text-white" />
+        <button onClick={() => navigate(-1)} className="min-w-11 min-h-11 inline-flex items-center justify-center p-2 bg-white/5 hover:bg-white/10 rounded-full transition-colors shrink-0" aria-label="Back">
+          <ChevronLeft className="w-6 h-6 text-white" />
         </button>
         <h1 className="text-lg font-bold text-white truncate">{hashtag}</h1>
       </div>

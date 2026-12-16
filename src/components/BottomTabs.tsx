@@ -92,7 +92,7 @@ export function BottomTabs() {
               }`} 
             />
             {/* Medium round 13 (VIS-B06): 10 px labels in colours that pass 4.5:1 on the bar. */}
-            <span className={`max-w-full truncate text-[10px] leading-none font-semibold transition-colors duration-300 ${
+            <span className={`max-w-full truncate text-[10px] leading-[1.2] pb-px font-semibold transition-colors duration-300 ${
               isActive && isVeil ? 'text-veil-green' :
               isActive ? 'text-neon-purple-text' : 
               isVeil ? 'text-green-400' : 'text-gray-400'

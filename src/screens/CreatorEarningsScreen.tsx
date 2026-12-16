@@ -130,7 +130,7 @@ export default function CreatorEarningsScreen() {
         <div className="flex justify-between items-center px-4 py-4 border-b border-white/5 relative z-10 bg-skrim-surface-6/80 backdrop-blur-md">
           <button aria-label="Back"
             onClick={() => navigate(-1)}
-            className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-white/10 transition-colors"
+            className="min-w-11 min-h-11 flex items-center justify-center rounded-full hover:bg-white/10 transition-colors"
           >
             <ChevronLeft className="w-6 h-6" />
           </button>
@@ -165,7 +165,7 @@ export default function CreatorEarningsScreen() {
       <div className="flex justify-between items-center px-4 py-4 border-b border-white/5 relative z-10 bg-skrim-surface-6/80 backdrop-blur-md">
         <button aria-label="Back"
           onClick={() => navigate(-1)}
-          className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-white/10 transition-colors"
+          className="min-w-11 min-h-11 flex items-center justify-center rounded-full hover:bg-white/10 transition-colors"
         >
           <ChevronLeft className="w-6 h-6" />
         </button>

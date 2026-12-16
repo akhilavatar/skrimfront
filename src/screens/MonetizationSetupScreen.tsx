@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Lock } from 'lucide-react';
+import { Lock, ChevronLeft } from 'lucide-react';
 import { useWorlds, useWorldMembership } from '../hooks/useWorldMembership';
 import * as worldsApi from '../lib/worldsApi';
 import { formatRupees } from '../constants/worldCategories';
@@ -56,7 +56,7 @@ export default function MonetizationSetupScreen() {
     <div className="h-full flex flex-col bg-[#0A0A14] text-white" data-testid="paid-access-screen">
       <div className="flex items-center gap-3 px-4 h-14 border-b border-white/5">
         <button onClick={() => navigate(-1)} aria-label="Back" className="w-11 h-11 -ml-2 rounded-full flex items-center justify-center hover:bg-white/10">
-          <ArrowLeft className="w-5 h-5" />
+          <ChevronLeft className="w-6 h-6" />
         </button>
         <h1 className="font-bold">Paid Access{world ? ` · ${world.name}` : ''}</h1>
       </div>

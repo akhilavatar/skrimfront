@@ -39,7 +39,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
-import { ArrowLeft, CameraOff, Mic, MicOff, Radio, Smile, Users, Video as VideoIcon, X } from "lucide-react";
+import { CameraOff, Mic, MicOff, Radio, Smile, Users, Video as VideoIcon, X, ChevronLeft } from 'lucide-react';
 import { useAuthStore } from "../store/authStore";
 import { callEngine } from "../lib/e2e/calling/callEngine";
 import { GroupCallGrid } from "../components/calling/GroupCallGrid";
@@ -104,7 +104,7 @@ export default function LiveStreamScreen() {
             aria-label="Back"
             className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors"
           >
-            <ArrowLeft className="w-4 h-4 text-white" />
+            <ChevronLeft className="w-6 h-6 text-white" />
           </button>
           <h1 className="text-lg font-bold text-white flex items-center gap-2">
             <Radio className="w-4 h-4 text-neon-blue" /> Live
