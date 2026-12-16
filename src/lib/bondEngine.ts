@@ -86,3 +86,29 @@ export function getTierInfo(count: number) {
   if (count >= 1) return { emojis: '🔥', name: 'New Spark', iconSize: 16, cssClass: 'text-[#FF6B35]', shadow: '' };
   return { emojis: '', name: 'None', iconSize: 16, cssClass: 'text-transparent', shadow: '' };
 }
+
+/**
+ * Low CON-B07: copy the server's streaks into the list cache, so the chat list
+ * shows the same flame as the chat header. Chats with no live streak on the
+ * server lose any old cached flame.
+ */
+export function applyServerStreaks(chatIds: string[], streaks: Record<string, { currentStreakDays: number; isAtRisk: boolean; doneToday: boolean }>): void {
+  for (const id of chatIds) {
+    const s = streaks[id];
+    if (!s || s.currentStreakDays <= 0) {
+      try { localStorage.removeItem(`skrimchat_bond_${id}`); } catch {}
+      continue;
+    }
+    const prev = getBond(id);
+    saveBond(id, {
+      count: s.currentStreakDays,
+      bestBond: Math.max(prev?.bestBond ?? 0, s.currentStreakDays),
+      lastDate: prev?.lastDate ?? '',
+      startDate: prev?.startDate ?? '',
+      freezesLeft: prev?.freezesLeft ?? 0,
+      isFrozen: false,
+      atRisk: s.isAtRisk,
+      doneToday: s.doneToday,
+    });
+  }
+}

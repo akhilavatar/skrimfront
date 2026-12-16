@@ -15,6 +15,11 @@ export function prepareHistory(messages: Message[], limit = 100): any[] {
     .filter(m => !String(m.id).startsWith('undecryptable_'))
     .slice(-limit)
     .map(m => {
+      // Low round 2 (CON-B61): an unopened view-once item is never copied with
+      // its content or keys, so it can't be opened once on every device.
+      if ((m as any).viewOnce && !(m as any).viewOnceOpened) {
+        return { id: m.id, sender: m.sender, type: 'text', createdAt: (m as any).createdAt, time: (m as any).time, text: 'View-once message. Open it on the device that received it.' };
+      }
       const copy: any = { ...m };
       delete copy.uri; delete copy.status; delete copy.uploadProgress; delete copy.seenBy;
       let hasEncryptedFile = !!copy.cdnUrl;
@@ -31,12 +36,33 @@ export function prepareHistory(messages: Message[], limit = 100): any[] {
     });
 }
 
-/** Splits into chunks of at most HISTORY_CHUNK_BYTES of JSON; a single oversized message is skipped. */
+/**
+ * CON-B61: a message too big for one chunk used to vanish. Now its long
+ * text is shortened and big inline extras dropped; if it still doesn't fit,
+ * a short note stands in its place so the gap is visible.
+ */
+export function shrinkForHistory(m: any, maxBytes = HISTORY_CHUNK_BYTES): any {
+  if (JSON.stringify(m).length <= maxBytes) return m;
+  const copy: any = { ...m };
+  for (const k of Object.keys(copy)) {
+    const v = copy[k];
+    if (typeof v === 'string' && v.length > 1000 && /^data:|thumbnail|waveform|preview/i.test(k + ':' + v.slice(0, 5))) delete copy[k];
+  }
+  if (typeof copy.text === 'string' && JSON.stringify(copy).length > maxBytes) {
+    const over = JSON.stringify(copy).length - maxBytes + 40;
+    copy.text = copy.text.slice(0, Math.max(0, copy.text.length - over)) + '… (shortened)';
+  }
+  if (JSON.stringify(copy).length <= maxBytes) return copy;
+  return { id: m.id, sender: m.sender, type: 'text', createdAt: m.createdAt, time: m.time, text: 'This message was too big to copy to this device.' };
+}
+
+/** Splits into chunks of at most HISTORY_CHUNK_BYTES of JSON; an oversized message is shortened first. */
 export function chunkHistory(items: any[], maxBytes = HISTORY_CHUNK_BYTES): any[][] {
   const chunks: any[][] = [];
   let cur: any[] = [];
   let size = 0;
-  for (const m of items) {
+  for (const raw of items) {
+    const m = shrinkForHistory(raw, maxBytes);
     const n = JSON.stringify(m).length;
     if (n > maxBytes) continue;
     if (cur.length && size + n > maxBytes) { chunks.push(cur); cur = []; size = 0; }

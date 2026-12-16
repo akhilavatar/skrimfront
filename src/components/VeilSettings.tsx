@@ -1,3 +1,4 @@
+import { formatClock } from '../lib/timeFormat';
 import React, { useState, useEffect, useRef } from 'react';
 import { saveVeilSettings } from '../lib/veilSettings';
 import { clearAllVeilDataOnServer } from '../lib/veilAccountApi';
@@ -593,7 +594,7 @@ function SignalHistoryScreen({ onClose }: any) {
 
   const formatTime = (ts: number) => {
     const date = new Date(ts);
-    const timeStr = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const timeStr = formatClock(date);
     const isToday = new Date().toDateString() === date.toDateString();
     return isToday ? timeStr : `${date.toLocaleDateString([], { weekday: 'short' })} · ${timeStr}`;
   };

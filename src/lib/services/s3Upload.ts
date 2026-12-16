@@ -38,6 +38,13 @@ export class S3UploadError extends Error {
  *    separate client-side config source, matching the server's documented
  *    expectation of what this client does).
  */
+/** CON-B63: "h" + the first 32 hex of sha256(account id); the server checks the same. */
+export async function mediaOwnerSegment(userId: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(userId));
+  const hex = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  return `h${hex.slice(0, 32)}`;
+}
+
 export async function uploadToS3(
   file: File | Blob,
   category: S3Category,
@@ -47,7 +54,13 @@ export async function uploadToS3(
   const config = await getConfig();
 
   // 1. Get S3 path using getS3UploadPath
-  const s3Key = getS3UploadPath(category, entityId, fileName || (file instanceof File ? file.name : undefined));
+  let s3Key = getS3UploadPath(category, entityId, fileName || (file instanceof File ? file.name : undefined));
+  // CON-B63: chat files and voice notes are seen by everyone in the chat, so
+  // their folder is a one-way hash of the account id, not the id itself.
+  if (category === 'chat-media' || category === 'voice-notes') {
+    const [cat, owner, ...rest] = s3Key.split('/');
+    s3Key = [cat, await mediaOwnerSegment(owner), ...rest].join('/');
+  }
 
   // 2. Fetch presigned URL from skrimchat-signaling's real media backend
   const baseUrl = getSignalingHttpUrl();

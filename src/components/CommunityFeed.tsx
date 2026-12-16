@@ -1,3 +1,4 @@
+import { formatClock } from '../lib/timeFormat';
 import { COLORS } from '../constants/colors';
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { motion, AnimatePresence } from "motion/react";
@@ -1307,7 +1308,7 @@ function EventCard({ post, colors, onRsvpChange }: { post: UIPost; colors: strin
     ? startsAt!.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" })
     : post.eventDate ? formatEventDateUTC(post.eventDate) : "";
   const formattedTime = hasExactStart
-    ? startsAt!.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+    ? formatClock(startsAt!)
     : post.eventTime || "";
 
   return (
@@ -1787,7 +1788,7 @@ function Composer({
               )}
               {scheduledFor && (
                 <div className="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all">
-                  <span>📅 {new Date(scheduledFor).toLocaleDateString()} at {new Date(scheduledFor).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                  <span>📅 {new Date(scheduledFor).toLocaleDateString()} at {formatClock(new Date(scheduledFor))}</span>
                   <button
                     type="button"
                     onClick={(e) => {

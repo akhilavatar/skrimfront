@@ -29,6 +29,7 @@
  * the real `GET`/`PATCH /notifications/preferences` routes.
  */
 
+import { sharedRequest, invalidateShared } from "./sharedRequest";
 import { warmAuthorDirectory } from "./pulseContentApi";
 import { getSignalingHttpUrl } from "./getSignalingUrl";
 import { useAuthStore } from "../store/authStore";
@@ -87,11 +88,16 @@ export interface NotificationRow {
 
 /** GET /notifications — the caller's own notifications, newest first, paginated. */
 export async function listNotifications(options: { limit?: number; offset?: number } = {}): Promise<NotificationRow[]> {
-  const baseUrl = requireBaseUrl();
   const params = new URLSearchParams();
   if (options.limit != null) params.set("limit", String(options.limit));
   if (options.offset != null) params.set("offset", String(options.offset));
   const qs = params.toString();
+  // Low round 2 (CON-B12): screens that open together share one request.
+  return sharedRequest(`notifications:${qs}`, 2000, () => fetchNotificationsPage(qs)).then((rows) => rows.slice());
+}
+
+async function fetchNotificationsPage(qs: string): Promise<NotificationRow[]> {
+  const baseUrl = requireBaseUrl();
   const res = await fetch(`${baseUrl}/notifications${qs ? `?${qs}` : ""}`, { headers: { ...authHeaders() } });
   const data = await parseJson(res);
   if (!res.ok || !data?.success) {
@@ -112,6 +118,7 @@ export async function getUnreadNotificationCount(): Promise<number> {
 
 /** DELETE /notifications/:id — delete one of your notifications. */
 export async function deleteNotificationRemote(notificationId: string): Promise<void> {
+  invalidateShared("notifications:");
   const res = await fetch(`${requireBaseUrl()}/notifications/${encodeURIComponent(notificationId)}`, { method: "DELETE", headers: { ...authHeaders() } });
   const data = await parseJson(res);
   if (!res.ok || !data?.success) throw new NotificationsApiError(data?.error || `Couldn't delete (HTTP ${res.status})`, codeForStatus(res.status));
@@ -119,6 +126,7 @@ export async function deleteNotificationRemote(notificationId: string): Promise<
 
 /** DELETE /notifications — clear all your notifications. */
 export async function clearNotificationsRemote(): Promise<void> {
+  invalidateShared("notifications:");
   const res = await fetch(`${requireBaseUrl()}/notifications`, { method: "DELETE", headers: { ...authHeaders() } });
   const data = await parseJson(res);
   if (!res.ok || !data?.success) throw new NotificationsApiError(data?.error || `Couldn't clear (HTTP ${res.status})`, codeForStatus(res.status));
@@ -126,6 +134,7 @@ export async function clearNotificationsRemote(): Promise<void> {
 
 /** PATCH /notifications/:notificationId/read */
 export async function markNotificationRead(notificationId: string): Promise<void> {
+  invalidateShared("notifications:");
   const baseUrl = requireBaseUrl();
   const res = await fetch(`${baseUrl}/notifications/${encodeURIComponent(notificationId)}/read`, {
     method: "PATCH",
@@ -139,6 +148,7 @@ export async function markNotificationRead(notificationId: string): Promise<void
 
 /** POST /notifications/read-all — returns the count of notifications actually flipped to read. */
 export async function markAllNotificationsRead(): Promise<number> {
+  invalidateShared("notifications:");
   const baseUrl = requireBaseUrl();
   const res = await fetch(`${baseUrl}/notifications/read-all`, { method: "POST", headers: { ...authHeaders() } });
   const data = await parseJson(res);
@@ -174,6 +184,10 @@ export type UpdateNotificationPreferencesInput = Partial<Omit<NotificationPrefer
 
 /** GET /notifications/preferences */
 export async function getNotificationPreferences(): Promise<NotificationPreferences> {
+  return sharedRequest("notification-prefs", 3000, fetchNotificationPreferences);
+}
+
+async function fetchNotificationPreferences(): Promise<NotificationPreferences> {
   const baseUrl = requireBaseUrl();
   const res = await fetch(`${baseUrl}/notifications/preferences`, { headers: { ...authHeaders() } });
   const data = await parseJson(res);
@@ -185,6 +199,7 @@ export async function getNotificationPreferences(): Promise<NotificationPreferen
 
 /** PATCH /notifications/preferences — partial update, only the fields actually passed are changed server-side. */
 export async function updateNotificationPreferences(input: UpdateNotificationPreferencesInput): Promise<NotificationPreferences> {
+  invalidateShared("notification-prefs");
   const baseUrl = requireBaseUrl();
   const res = await fetch(`${baseUrl}/notifications/preferences`, {
     method: "PATCH",

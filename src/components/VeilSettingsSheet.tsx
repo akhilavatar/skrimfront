@@ -1,3 +1,4 @@
+import { formatClock } from '../lib/timeFormat';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Shield, CheckCircle, BellOff, Trash2, Clock, Lock } from 'lucide-react';
@@ -81,7 +82,7 @@ export function VeilSettingsSheet({ onClose }: VeilSettingsSheetProps) {
     const isToday = date.getDate() === now.getDate() && date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
     const isYesterday = new Date(now.getTime() - 86400000).getDate() === date.getDate();
     
-    const timeStr = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const timeStr = formatClock(date);
     
     if (isToday) return timeStr;
     if (isYesterday) return `Yesterday`;

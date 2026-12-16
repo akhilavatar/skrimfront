@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { flashToast } from '../lib/flashToast';
 import { COLORS } from '../constants/colors';
 import { EmojiPicker } from './EmojiPicker';
@@ -53,6 +54,10 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
   const [showMoodMenu, setShowMoodMenu] = useState(false);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  // CON-B66: the mood, attach and emoji menus close with Escape.
+  useEscapeKey(showMoodMenu, () => setShowMoodMenu(false));
+  useEscapeKey(showAttachMenu, () => setShowAttachMenu(false));
+  useEscapeKey(showEmojiPicker, () => setShowEmojiPicker(false));
   const [slowModeRemaining, setSlowModeRemaining] = useState(0);
   const slowModeTimerRef = useRef<any>(null);
   
@@ -362,7 +367,8 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
                 <button aria-label="Close" onClick={() => setShowMoodMenu(false)} className="hit-44 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
               </div>
               
-              <div className="flex-1 overflow-y-auto px-6 pb-6">
+              {/* CON-B36: extra room at the bottom so the mood chip and the message box never cover "No Mood". */}
+              <div className="flex-1 overflow-y-auto px-6 pb-28">
                 <div className="grid grid-cols-3 gap-4">
                   {CHAT_MOODS.map(mood => {
                     const isActive = currentMood === mood.id;
@@ -374,15 +380,18 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
                           setShowMoodMenu(false);
                         }}
                         className="flex flex-col items-center justify-center rounded-2xl p-4 transition-all"
+                        aria-pressed={isActive}
                         style={{
-                           background: `linear-gradient(to bottom right, ${mood.bubbleGradient[0]}, ${mood.bubbleGradient[1]})`,
+                           // Low round 2 (CON-B77): darker tiles so the labels can be read.
+                           background: `linear-gradient(to bottom right, ${mood.bubbleGradient[0]}, ${mood.bubbleGradient[1]}), rgba(0,0,0,0.45)`,
+                           backgroundBlendMode: 'multiply',
                            boxShadow: isActive ? `0 0 15px ${mood.glow}, inset 0 0 0 2px white` : 'none',
                            transform: isActive ? 'scale(1.05)' : 'scale(1)',
                            opacity: isActive ? 1 : 0.8
                         }}
                       >
                         <span className="text-[32px] mb-2 leading-none drop-shadow-md">{mood.emoji}</span>
-                        <span className="text-[11px] font-bold text-white drop-shadow-md uppercase tracking-wider">{mood.label}</span>
+                        <span className="text-[12px] font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] uppercase tracking-wider">{mood.label}</span>
                       </button>
                     )
                   })}
@@ -522,11 +531,13 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
           {!isRecording && !showAttachMenu && !editingMessage && (
             <button
               onClick={() => setIsViewOnceMode(v => !v)}
+              aria-pressed={isViewOnceMode}
               aria-label="View once"
               title="View once — recipient can open this message only once"
               className={`w-11 h-11 mb-0.5 rounded-full flex items-center justify-center transition-colors shrink-0 border ${isViewOnceMode ? 'bg-neon-purple/20 border-neon-purple/50 text-neon-purple' : 'bg-white/10 border-transparent text-white/80 hover:text-white hover:bg-white/20'}`}
             >
-              <Eye size={18} />
+              {/* CON-B79: a small "1" so it reads as "view once", not a password eye. */}
+              <span className="relative inline-flex"><Eye size={18} /><span className="absolute -top-1.5 -right-2 text-[9px] font-black leading-none">1</span></span>
             </button>
           )}
           {showAttachMenu && (

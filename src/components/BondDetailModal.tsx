@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { motion } from 'motion/react';
 import { BondData, getTierInfo, saveBond } from '../lib/bondEngine';
-import { X, Share2, Snowflake } from 'lucide-react';
+import { X, Snowflake } from 'lucide-react';
 
 const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
 
@@ -36,17 +36,14 @@ interface Props {
 
 export function BondDetailModal({ chatId, contactName, flow, onClose, onUpdate }: Props) {
   const tier = getTierInfo(flow.count);
-  const [showShare, setShowShare] = useState(false);
-
+  // CON-B26: the old share card (never reachable, with a made-up name) is gone.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (showShare) setShowShare(false);
-      else onClose();
+      if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [showShare, onClose]);
+  }, [onClose]);
 
   const hasStreak = flow.count > 0;
   const doneToday = !!flow.doneToday;
@@ -59,33 +56,6 @@ export function BondDetailModal({ chatId, contactName, flow, onClose, onUpdate }
       onUpdate(newFlow);
     }
   };
-
-  if (showShare) {
-    return (
-      <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm" onClick={() => setShowShare(false)}>
-        <motion.div 
-          initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
-          className="w-full max-w-sm rounded-3xl overflow-hidden shadow-[0_0_40px_rgba(176,38,255,0.4)] relative bg-skrim-surface-2"
-          // onClick={(e) => e.stopPropagation()}
-        >
-           <div className="absolute inset-0 bg-gradient-to-br from-purple-900/40 to-indigo-900/40" />
-           <div className="p-8 relative z-10 text-center flex flex-col items-center">
-             <div className="text-neon-purple font-bold tracking-widest text-xs mb-6 uppercase flex items-center gap-1">SkrimChat <Zap size={12} fill="currentColor"/></div>
-             <div className="text-5xl mb-4 drop-shadow-[0_0_15px_rgba(255,100,50,0.8)]">{tier.emojis}</div>
-             <h2 className="text-xl text-white font-bold mb-1">Rajani & {contactName}</h2>
-             <div className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-orange-400 to-red-500 mb-6 drop-shadow-lg">
-                {flow.count} Day {tier.name} Flow 🔥
-             </div>
-             <p className="text-white/70 italic text-sm">"Blazing together since<br/>{startedLabel || flow.startDate}! 🔥"</p>
-           </div>
-           <div className="bg-white/10 backdrop-blur-md p-4 relative z-10 flex gap-2">
-              <button className="flex-1 bg-[#25D366] text-white py-2.5 rounded-xl font-bold flex items-center justify-center gap-2">WhatsApp</button>
-              <button className="flex-1 bg-gradient-to-r from-[#833AB4] via-[#FD1D1D] to-[#F56040] text-white py-2.5 rounded-xl font-bold flex items-center justify-center gap-2">Insta</button>
-           </div>
-        </motion.div>
-      </div>
-    );
-  }
 
   return (
     <div className="fixed inset-0 z-[9000] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={onClose}>
@@ -123,7 +93,7 @@ export function BondDetailModal({ chatId, contactName, flow, onClose, onUpdate }
                      : <span className="text-white/50">Not yet</span>}
                  </div>
                  <div className="h-2 w-full bg-white/10 rounded-full overflow-hidden mb-2">
-                    <div className={`h-full bg-gradient-to-r from-orange-500 to-red-500 ${doneToday ? 'w-full' : 'w-0'}`} />
+                    <div className={`h-full bg-gradient-to-r from-[#00F0FF] to-[#B026FF] ${doneToday ? 'w-full' : 'w-0'}`} />
                  </div>
                  <p className="text-white/60 text-xs">
                    {doneToday
