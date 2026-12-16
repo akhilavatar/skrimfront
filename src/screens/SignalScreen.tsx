@@ -160,6 +160,8 @@ export default function SignalScreen() {
 
   const openProfile = (n: Signal) => {
     if (n.profileUsername) navigate(`/profile/${n.profileUsername}`);
+    // Low round 11 (JRN-B07): say so instead of doing nothing.
+    else showToast("That profile isn't available any more.");
   };
 
   const openSignal = (notif: Signal) => {
@@ -187,6 +189,7 @@ export default function SignalScreen() {
     if (t === 'new_message' || t === 'message' || t === 'game_challenge' || t === 'game_invite') return navigate('/connect');
     if (t === 'world_admin' || t === 'world_join' || t === 'world_event' || t === 'world_announcement') return navigate('/worlds');
     if (t === 'mention' || t === 'comment' || t === 'repost') return openProfile(notif);
+    showToast("That item isn't available any more.");
   };
 
   const respondToFollow = async (notif: Signal, approve: boolean) => {

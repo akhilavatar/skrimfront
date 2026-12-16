@@ -71,6 +71,15 @@ export default function WorldDetailScreen() {
   const { joined, join, leave, deleteWorld, level, role, daysActive, pending, requestJoin, cancelRequest } = useWorldMembership(
     world?.id || "",
   );
+  // Low round 11 (JRN-B26): admins of a private World see how many join
+  // requests wait, on the About tab where they're answered.
+  const [joinRequestCount, setJoinRequestCount] = useState(0);
+  useEffect(() => {
+    if (!world?.id || !world.isPrivate || level !== "admin") { setJoinRequestCount(0); return; }
+    let alive = true;
+    getPendingRequests(world.id).then((r) => { if (alive) setJoinRequestCount(r.length); }).catch(() => {});
+    return () => { alive = false; };
+  }, [world?.id, world?.isPrivate, level]);
   const colors = world
     ? (PRESET_ATMOSPHERES[world.atmosphere] || PRESET_ATMOSPHERES.slate)
     : PRESET_ATMOSPHERES.slate;
@@ -643,9 +652,13 @@ export default function WorldDetailScreen() {
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
-            className={`pb-3 text-sm font-bold uppercase tracking-wider relative transition-colors ${activeTab === tab ? "text-white" : "text-skrim-muted"}`}
+            aria-pressed={activeTab === tab}
+            className={`min-h-11 pb-3 text-sm font-bold uppercase tracking-wider relative transition-colors ${activeTab === tab ? "text-white" : "text-skrim-muted"}`}
           >
             {tab}
+            {tab === "about" && joinRequestCount > 0 && (
+              <span className="ml-1.5 align-middle rounded-full bg-neon-purple px-1.5 py-0.5 text-xs normal-case tracking-normal text-black" aria-label={`${joinRequestCount} join ${joinRequestCount === 1 ? "request" : "requests"}`}>{joinRequestCount}</span>
+            )}
             {activeTab === tab && (
               <motion.div
                 layoutId="world-tab-indicator"

@@ -475,8 +475,11 @@ export default function IdentityScreen() {
   useFocusTrap(settingsSheetRef, showSettingsMenu, closeSettingsMenu);
   const [searchParams, setSearchParams] = useSearchParams();
   useEffect(() => {
-    if (searchParams.get('openSettings') === '1') {
-      setShowSettingsMenu(true);
+    const which = searchParams.get('openSettings');
+    if (which === '1' || which === 'personal') {
+      // Low round 11 (JRN-B26): Love mode's date-of-birth prompt opens
+      // Personal details straight away.
+      if (which === 'personal') setShowPersonalDetailsSettings(true); else setShowSettingsMenu(true);
       const next = new URLSearchParams(searchParams);
       next.delete('openSettings');
       setSearchParams(next, { replace: true });

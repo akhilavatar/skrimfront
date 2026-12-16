@@ -294,6 +294,7 @@ export function OrbitUserCard({ user, status, incomingType, onOpenIcebreaker, on
         onClose={() => setReportOpen(false)}
         reportedUserId={user.publicId}
         displayName={user.nickname}
+        onAlsoBlock={() => onBlock(user)}
       />
     </div>
   );

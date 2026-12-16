@@ -194,6 +194,7 @@ export function PostOptionsSheet({ post, isOwn, onClose, onSaveEdit, onDelete, o
                     {onCommentSettings && row(<MessageSquareOff className="h-5 w-5 text-neon-purple" />, 'Comment settings', () => { onCommentSettings(post); onClose(); })}
                     {onPromote && post?.serverPostId && (hasMedia ? row(<Megaphone className="h-5 w-5 text-neon-purple" />, 'Promote', () => { onClose(); onPromote(post); })
                       : <p className="px-4 py-2 text-xs text-white/40">Only posts with a photo or video can be promoted.</p>)}
+                    {row(<Link2 className="h-5 w-5 text-neon-blue" />, linkCopied ? 'Link copied ✓' : 'Copy link', copyLink)}
                     {row(<Trash2 className="h-5 w-5" />, 'Delete post', () => setMode('delete'), true)}
                   </>
                 ) : (
