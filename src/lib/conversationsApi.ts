@@ -383,3 +383,17 @@ export async function saveCallBookmarkApi(bookmark: Record<string, unknown>): Pr
 export async function deleteCallBookmarkApi(id: string): Promise<void> {
   await call("DELETE", `/call-bookmarks/${encodeURIComponent(id)}`);
 }
+
+/**
+ * Low CON-B07: the caller's live 1:1 streaks in one call (same numbers the
+ * chat header shows), keyed by conversation id.
+ */
+export async function listConversationStreaks(): Promise<Record<string, { currentStreakDays: number; isAtRisk: boolean; doneToday: boolean }>> {
+  const baseUrl = requireBaseUrl();
+  const res = await fetch(`${baseUrl}/conversations/streaks`, { headers: { ...authHeaders() } });
+  const data = await parseJson(res);
+  if (!res.ok || !data?.success || !data.streaks || typeof data.streaks !== 'object') {
+    throw new ConversationsApiError(data?.error || `GET /conversations/streaks failed: HTTP ${res.status}`, codeForStatus(res.status));
+  }
+  return data.streaks;
+}

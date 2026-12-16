@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { UserAvatar } from './ui/UserAvatar';
-import { ArrowLeft, Video, Phone, MoreVertical, Flame, Pin } from 'lucide-react';
+import { ArrowLeft, Video, Phone, MoreVertical, Flame, Pin, Palette, Settings, Lock, Unlock, Eye, EyeOff } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Theme, Mood } from '../types';
 import { BondData } from '../lib/bondEngine';
@@ -126,10 +126,11 @@ export function ChatHeader({
             >
               <UserAvatar src={avatar} name={name} size={36} className="border-2 border-[rgba(10,10,18,0.95)] block" />
             </div>
-            <div className="flex flex-col">
-              <div className="flex items-center gap-1.5 ">
-                <span className="font-bold text-white text-[16px] leading-tight flex items-center gap-1">
-                  {name}
+            <div className="flex flex-col min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                {/* Low round 2 (CON-B36): the name stays on one line and ends with … when long. */}
+                <span className="font-bold text-white text-[16px] leading-tight flex items-center gap-1 min-w-0">
+                  <span className="truncate max-w-[40vw] sm:max-w-[280px]" title={name}>{name}</span>
                   {moodObj && (
                     <div className="relative">
                       <button 
@@ -247,7 +248,7 @@ export function ChatHeader({
                         onThemeSelectClick();
                       }}
                     >
-                      <span className="text-lg">🎨</span>
+                      <Palette size={18} className="text-[#00F0FF]" aria-hidden />
                       <span className="font-medium">Chat Background</span>
                     </button>
                     {isGroup && onGroupSettingsClick && (
@@ -258,7 +259,7 @@ export function ChatHeader({
                           onGroupSettingsClick();
                         }}
                       >
-                        <span className="text-lg">⚙️</span>
+                        <Settings size={18} className="text-[#00F0FF]" aria-hidden />
                         <span className="font-medium">Group Settings</span>
                       </button>
                     )}
@@ -270,7 +271,7 @@ export function ChatHeader({
                           onToggleChatLock();
                         }}
                       >
-                        <span className="text-lg">{isChatLocked ? '🔓' : '🔒'}</span>
+                        {isChatLocked ? <Unlock size={18} className="text-[#00F0FF]" aria-hidden /> : <Lock size={18} className="text-[#00F0FF]" aria-hidden />}
                         <span className="font-medium">{isChatLocked ? 'Unlock Chat' : 'Lock Chat'}</span>
                       </button>
                     )}
@@ -282,8 +283,12 @@ export function ChatHeader({
                           onToggleReadReceipts();
                         }}
                       >
-                        <span className="text-lg">{readReceiptsEnabled ? '👁️' : '🙈'}</span>
-                        <span className="font-medium">{readReceiptsEnabled ? 'Read Receipts: On' : 'Read Receipts: Off'}</span>
+                        {readReceiptsEnabled ? <Eye size={18} className="text-[#00F0FF]" aria-hidden /> : <EyeOff size={18} className="text-white/50" aria-hidden />}
+                        <span className="font-medium flex-1 text-left">Read receipts</span>
+                        {/* CON-B71: shown as a real switch, not plain text. */}
+                        <span role="switch" aria-checked={readReceiptsEnabled} aria-label="Read receipts" className={`relative inline-flex w-9 h-5 rounded-full transition-colors ${readReceiptsEnabled ? 'bg-[#00F0FF]' : 'bg-white/20'}`}>
+                          <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${readReceiptsEnabled ? 'left-[18px]' : 'left-0.5'}`} />
+                        </span>
                       </button>
                     )}
                   </motion.div>

@@ -77,3 +77,31 @@ export function removeOutboxItem(id: string): void {
 export function updateScheduledItem(id: string, updates: { text?: string; scheduledFor?: number }): void {
   writeAll(readAll().map(i => (i.id === id ? { ...i, ...updates } : i)));
 }
+
+/**
+ * Low round 2 (CON-B60): when the same chat is open in two tabs, both used
+ * to send a due item. A tab now claims an item for a short time before it
+ * sends it; the other tab skips it while the claim lasts.
+ */
+const CLAIM_PREFIX = 'skrimchat_outbox_claim_';
+const TAB_ID = `tab_${Date.now()}_${Math.floor(Math.random() * 1e9)}`;
+
+export function claimOutboxItem(id: string, ttlMs = 30_000, now = Date.now()): boolean {
+  try {
+    const raw = localStorage.getItem(CLAIM_PREFIX + id);
+    if (raw) {
+      const claim = JSON.parse(raw) as { tab?: string; until?: number };
+      if (claim.tab !== TAB_ID && (claim.until || 0) > now) return false;
+    }
+    localStorage.setItem(CLAIM_PREFIX + id, JSON.stringify({ tab: TAB_ID, until: now + ttlMs }));
+    // Read back: if another tab wrote at the same moment, only one keeps it.
+    const check = JSON.parse(localStorage.getItem(CLAIM_PREFIX + id) || '{}') as { tab?: string };
+    return check.tab === TAB_ID;
+  } catch {
+    return true;
+  }
+}
+
+export function releaseOutboxClaim(id: string): void {
+  try { localStorage.removeItem(CLAIM_PREFIX + id); } catch { /* ignore */ }
+}

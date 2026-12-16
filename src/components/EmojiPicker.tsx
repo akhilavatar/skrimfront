@@ -100,9 +100,14 @@ const STICKER_PACKS = [
 let gifsNotConfigured = false;
 
 const emojisArray = ['😀','😂','🔥','❤️','👍','🎉','🥰','😭','😤','🤔','🤝','🎭','🌍','🍕','☺️','😊','😇','🙂','🙃','😉','😌','😍','😘','😗','😙','😚','😋','😛','😝', '🥶', '🤬', '🤯', '🤠', '😎', '🤓', '🥸', '🥳', '🥺', '🥱', '😴', '😷', '🤒', '🤕', '🤢', '🤮', '🤧', '🥵'];
+// CON-B29: words each emoji can be found by.
+const EMOJI_NAMES: Record<string, string> = {'😀':'grin smile happy','😂':'laugh joy tears lol haha','🔥':'fire hot lit','❤️':'heart love red','👍':'thumbs up yes ok like','🎉':'party celebrate tada','🥰':'love hearts adore','😭':'cry sob sad tears','😤':'angry huff steam','🤔':'think hmm','🤝':'handshake deal','🎭':'drama theatre masks','🌍':'earth world globe','🍕':'pizza food','☺️':'smile blush','😊':'smile blush happy','😇':'angel halo innocent','🙂':'smile slight','🙃':'upside down silly','😉':'wink','😌':'relieved calm','😍':'heart eyes love','😘':'kiss blow','😗':'kiss','😙':'kiss smile','😚':'kiss closed eyes','😋':'yum tasty food','😛':'tongue','😝':'tongue squint','🥶':'cold freezing','🤬':'swear angry curse','🤯':'mind blown shocked','🤠':'cowboy','😎':'cool sunglasses','🤓':'nerd geek','🥸':'disguise','🥳':'party birthday celebrate','🥺':'pleading puppy eyes','🥱':'yawn tired','😴':'sleep zzz tired','😷':'mask sick','🤒':'sick fever','🤕':'hurt bandage','🤢':'nausea sick','🤮':'vomit sick','🤧':'sneeze sick','🥵':'hot sweat'};
 
 export function EmojiPicker({ onSelectEmoji, onSelectGif, onSelectSticker }: Props) {
   const [tab, setTab] = useState<'emoji' | 'gif' | 'stickers'>('emoji');
+  const [emojiQuery, setEmojiQuery] = useState('');
+  const emojiNeedle = emojiQuery.trim().toLowerCase();
+  const emojisShown = emojiNeedle ? emojisArray.filter((e) => e === emojiNeedle || (EMOJI_NAMES[e] || '').includes(emojiNeedle)) : emojisArray;
   const [gifSearch, setGifSearch] = useState('');
   const [gifCategory, setGifCategory] = useState('trending');
   const [gifResults, setGifResults] = useState<GifSearchResult[]>([]);
@@ -183,9 +188,10 @@ export function EmojiPicker({ onSelectEmoji, onSelectGif, onSelectSticker }: Pro
       {tab === 'emoji' && (
         <div className="flex-1 bg-skrim-surface-2 overflow-y-auto p-4 flex flex-wrap content-start gap-1 justify-between max-w-md mx-auto">
           <div className="w-full relative mb-4">
-            <input type="text" placeholder="Search emoji..." className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-white/30" />
+            <input type="search" value={emojiQuery} onChange={(e) => setEmojiQuery(e.target.value)} aria-label="Search emoji" placeholder="Search emoji..." className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-white/30" />
           </div>
-          {emojisArray.map((e, i) => (
+          {emojisShown.length === 0 && <p className="w-full text-center text-sm text-white/50 py-6">No emoji match "{emojiQuery}".</p>}
+          {emojisShown.map((e, i) => (
             <button key={i} className="text-3xl w-[46px] h-[46px] hover:bg-white/10 rounded-xl flex items-center justify-center transition-colors hover:scale-110 active:scale-95"
               onClick={() => onSelectEmoji(e)}
             >

@@ -1,7 +1,8 @@
 import { COLORS } from '../constants/colors';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Camera, Image as ImageIcon, Video, Folder, Music, MapPin, X, File, Play, ChevronLeft, Gamepad2, Loader2, Check } from 'lucide-react';
+import { Camera, Image as ImageIcon, Video, Film, UserRound, BarChart3, Folder, Music, MapPin, X, File, Play, ChevronLeft, Gamepad2, Loader2, Check } from 'lucide-react';
 import { triggerGalleryPicker } from '../lib/permissions/galleryPermission';
 import { uploadToS3 } from '../lib/services/s3Upload';
 import { triggerNativeFilePicker } from '../lib/permissions/filePicker';
@@ -22,15 +23,17 @@ interface Props {
   onClose: () => void;
 }
 
+// Low round 2 (CON-B70): one line-icon set and one palette style for every
+// circle (the Video icon is a film clip so it doesn't look like a video call).
 const ATTACH_OPTIONS = [
-  { id: 'photo', icon: Camera, label: 'Photo', gradient: 'from-pink-500 to-purple-600' },
-  { id: 'video', icon: Video, label: 'Video', gradient: 'from-red-500 to-orange-500' },
-  { id: 'file', icon: Folder, label: 'File', gradient: 'from-blue-500 to-teal-500' },
-  { id: 'song', icon: Music, label: 'Song', gradient: 'from-purple-500 to-pink-500' },
-  { id: 'location', icon: MapPin, label: 'Location', gradient: 'from-green-500 to-teal-600' },
-  { id: 'game', icon: Gamepad2, label: 'Game', gradient: 'from-orange-500 to-yellow-500' },
-  { id: 'contact', icon: null, label: 'Contact', gradient: 'from-cyan-500 to-blue-500', emoji: '👤' },
-  { id: 'poll', icon: null, label: 'Poll', gradient: 'from-violet-500 to-purple-600', emoji: '📊' }
+  { id: 'photo', icon: Camera, label: 'Photo' },
+  { id: 'video', icon: Film, label: 'Video' },
+  { id: 'file', icon: Folder, label: 'File' },
+  { id: 'song', icon: Music, label: 'Song' },
+  { id: 'location', icon: MapPin, label: 'Location' },
+  { id: 'game', icon: Gamepad2, label: 'Game' },
+  { id: 'contact', icon: UserRound, label: 'Contact' },
+  { id: 'poll', icon: BarChart3, label: 'Poll' },
 ];
 
 
@@ -55,6 +58,8 @@ export function AttachmentPicker({ onSendPhoto, onSendVideo, onSendFile, onSendS
 
   const [trendingSongs, setTrendingSongs] = useState<TrendingSong[]>([]);
   const [trendingSongsLoading, setTrendingSongsLoading] = useState(false);
+  // CON-B41/B66: Escape goes back to the menu, or closes it from the menu.
+  useEscapeKey(true, () => { if (step === 'menu') onClose(); else setStep('menu'); });
   const [trendingSongsError, setTrendingSongsError] = useState<string | null>(null);
   const [previewPlayingId, setPreviewPlayingId] = useState<string | null>(null);
   const previewAudioRef = React.useRef<HTMLAudioElement | null>(null);
@@ -196,12 +201,8 @@ export function AttachmentPicker({ onSendPhoto, onSendVideo, onSendFile, onSendS
                   }
                 }}
               >
-                <div className={`w-14 h-14 rounded-full bg-gradient-to-br ${opt.gradient} flex items-center justify-center shadow-lg`}>
-                  {(opt as any).emoji ? (
-                    <span className="text-2xl">{(opt as any).emoji}</span>
-                  ) : (
-                    <opt.icon size={24} color="white" />
-                  )}
+                <div className="w-14 h-14 rounded-full bg-[#00F0FF]/10 border border-[#00F0FF]/30 flex items-center justify-center shadow-[0_0_14px_rgba(0,240,255,0.15)]">
+                  <opt.icon size={24} className="text-[#00F0FF]" aria-hidden />
                 </div>
                 <span className="text-[11px] text-white font-medium">{opt.label}</span>
               </motion.button>
@@ -474,9 +475,12 @@ export function AttachmentPicker({ onSendPhoto, onSendVideo, onSendFile, onSendS
                 <div className="flex items-center justify-center py-8 text-white/40 text-sm">Loading…</div>
               ) : trendingSongsError ? (
                 <div className="flex items-center justify-center py-8 text-white/40 text-sm text-center px-4">{trendingSongsError}</div>
+              ) : trendingSongs.filter(s => s.previewUrl).length === 0 ? (
+                // Low round 2 (CON-B41): songs that can't be played are hidden.
+                <div className="flex items-center justify-center py-8 text-white/60 text-sm text-center px-4">No songs with a preview yet. You can share your own audio file above.</div>
               ) : (
                 <div className="flex flex-col gap-3">
-                  {trendingSongs.map((s, i) => (
+                  {trendingSongs.filter(s => s.previewUrl).map((s, i) => (
                     <div key={s.id} className="flex gap-3 p-3 glass-panel rounded-2xl">
                        <div className="w-16 h-16 rounded-xl flex items-center justify-center shadow-lg" style={{ backgroundImage: `linear-gradient(135deg, ${TRENDING_SONG_COLORS[i % TRENDING_SONG_COLORS.length]}, rgba(0,0,0,0.35))` }}><Music size={24} className="text-white/80"/></div>
                        <div className="flex-1 flex flex-col justify-center">
@@ -485,6 +489,7 @@ export function AttachmentPicker({ onSendPhoto, onSendVideo, onSendFile, onSendS
                           <div className="flex gap-2 mt-2">
                              <button
                                disabled={!s.previewUrl}
+                               aria-label={previewPlayingId === s.id ? `Stop preview of ${s.title}` : `Play preview of ${s.title}`}
                                onClick={() => togglePreview(s.id, s.previewUrl)}
                                className="min-h-[36px] text-xs bg-white/10 px-3 rounded-full text-white disabled:opacity-40 disabled:cursor-not-allowed"
                              >

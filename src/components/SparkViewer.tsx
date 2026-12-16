@@ -1,3 +1,4 @@
+import { formatClock } from '../lib/timeFormat';
 import { shareLinkFor, displayLink } from '../lib/shareLinks';
 import { filterCss } from '../lib/sparkDecorations';
 import { COLORS } from '../constants/colors';
@@ -1263,7 +1264,7 @@ export function SparkViewer({
         type: 'text',
         text: `❓ (Answered "${spark.qnaSticker.prompt}") ${qnaAnswerText}`,
         sender: 'me',
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        time: formatClock(new Date()),
         status: 'sent',
         timestamp: Date.now(),
       });

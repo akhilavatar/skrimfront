@@ -1,3 +1,5 @@
+import { formatClock, formatAgo } from '../lib/timeFormat';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { WelcomeCard } from '../components/WelcomeCard';
 import { Lock, Search, Edit, MessageCircle, CheckCircle, XCircle, Play, Zap, Settings, Pin, Users, Megaphone, ArrowLeft, Mic, Volume2, VolumeX, Square, Trash2, Folder, UserPlus, Bookmark, Bell, BellOff, FolderInput, MoreVertical } from 'lucide-react';
@@ -7,6 +9,7 @@ import { listResolvedContacts, resolveAndSaveContact, type ResolvedContact } fro
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   listConversations,
+  listConversationStreaks,
   sendMessageRequest,
   listMessageRequests,
   acceptMessageRequest,
@@ -22,7 +25,14 @@ import { getFollowing, getFollowers, UserProfileApiError, type UserProfile } fro
 import { BadgeRow } from '../components/BadgeComponents';
 import { generateMockStatsForBadge } from '../lib/mock/mockBadges';
 import { useWindowDimensions } from '../hooks/useWindowDimensions';
-import { getBond } from '../lib/bondEngine';
+import { getBond, applyServerStreaks } from '../lib/bondEngine';
+
+const CHAT_LIST_CACHE_KEY = () => {
+  try {
+    const u = JSON.parse(localStorage.getItem('skrimchat_user') || 'null');
+    return `skrimchat_chat_list_${u?.id || 'me'}`;
+  } catch { return 'skrimchat_chat_list_me'; }
+};
 import { BondIcon } from '../components/BondIcon';
 import { GroupCreateFlow } from '../components/GroupCreateFlow';
 import { useCurrentUser } from '../hooks/useCurrentUser';
@@ -160,8 +170,10 @@ function SwipeableChatRow({ chat, onClick, folderId, onOpenFolderPicker, onMute,
                 style={{ touchAction: 'pan-y', x }}
             >
                 {/* Avatar Area */}
+                {/* CON-B27: the name opens the chat; the photo opens the profile. */}
                 <div 
                     className={`relative shrink-0 w-12 h-12 ${!chat.isGroup && chat.username ? 'cursor-pointer hover:opacity-80 transition-opacity' : ''}`}
+                    {...(!chat.isGroup && chat.username ? { role: 'button', tabIndex: 0, 'aria-label': `Open ${chat.name}'s profile`, title: 'Open profile', onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); navigate(`/profile/${chat.username}`); } } } : {})}
                     onClick={(e) => {
                         if (!chat.isGroup && chat.username) {
                             e.stopPropagation();
@@ -276,7 +288,7 @@ function formatConversationTime(iso: string): string {
     const date = new Date(iso);
     const now = new Date();
     if (date.toDateString() === now.toDateString()) {
-      return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      return formatClock(date);
     }
     const yesterday = new Date(now);
     yesterday.setDate(now.getDate() - 1);
@@ -368,6 +380,7 @@ export default function ConnectScreen() {
   const [showGroupCreate, setShowGroupCreate] = useState(false);
   const [showNewChatPicker, setShowNewChatPicker] = useState(false);
   const [showAddContactByUsername, setShowAddContactByUsername] = useState(false);
+  useEscapeKey(showNewChatPicker, () => setShowNewChatPicker(false));
   // Real, resolved contacts (see contactResolution.ts — "Add Contact by
   // Username", the only source of a real signalingUserId anywhere in this
   // screen). Shown as a distinct section in the New Chat picker, separate
@@ -384,7 +397,15 @@ export default function ConnectScreen() {
     setTimeout(() => setToastMsg(null), 2200);
   };
 
-  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  // CON-B11: the last list loaded on this device shows straight away, and
+  // stays on screen if a refresh fails.
+  const [conversations, setConversations] = useState<ConversationSummary[]>(() => {
+    try {
+      const raw = localStorage.getItem(CHAT_LIST_CACHE_KEY());
+      const parsed = raw ? JSON.parse(raw) : null;
+      return Array.isArray(parsed) ? parsed : [];
+    } catch { return []; }
+  });
   // Chats you deleted (hidden for you until a new message arrives).
   const [hiddenChatIds, setHiddenChatIds] = useState<Set<string>>(new Set());
   const [deleteChatTarget, setDeleteChatTarget] = useState<any | null>(null);
@@ -408,6 +429,7 @@ export default function ConnectScreen() {
   };
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [, setStreakTick] = useState(0);
   const [activeTab, setActiveTab] = useState<'all' | 'requests'>(() => (searchParams.get('tab') === 'requests' ? 'requests' : 'all'));
   const [messageRequests, setMessageRequests] = useState<IncomingMessageRequestView[]>([]);
   const [requestsLoading, setRequestsLoading] = useState(false);
@@ -427,6 +449,7 @@ export default function ConnectScreen() {
 
   // `silent`: background refresh — keeps the current list on screen (no
   // spinner, and a failure doesn't replace the list with an error).
+  const lastStreakFetchRef = useRef(0);
   const refreshConversations = useCallback(async (opts?: { silent?: boolean }) => {
     const silent = !!opts?.silent;
     if (!silent) {
@@ -437,9 +460,16 @@ export default function ConnectScreen() {
       const list = await listConversations();
       primeConversationCache(list);
       setConversations(list);
+      try { localStorage.setItem(CHAT_LIST_CACHE_KEY(), JSON.stringify(list)); } catch {}
+      // CON-B07: the list shows the same streaks as the chat header (checked at most every 2 minutes).
+      if (Date.now() - lastStreakFetchRef.current < 120_000) return;
+      lastStreakFetchRef.current = Date.now();
+      listConversationStreaks()
+        .then((streaks) => { applyServerStreaks(list.filter((c) => !c.isGroup).map((c) => c.conversationId), streaks); setStreakTick((t) => t + 1); })
+        .catch(() => { /* keep the cached flames */ });
     } catch (err: any) {
       console.error('Failed to fetch conversations:', err);
-      if (!silent) setError(friendlyError(err, 'Could not load your chats.'));
+      if (!silent) setError(friendlyError(err, "Couldn't load your chats. Check your internet and try again."));
     } finally {
       if (!silent) setLoading(false);
     }
@@ -447,6 +477,17 @@ export default function ConnectScreen() {
 
   useEffect(() => {
     refreshConversations();
+  }, [refreshConversations]);
+
+  // Low round 2 (CON-B35): an open list picks up new chats and unread
+  // badges without a reload: it checks again every 30 seconds while the page
+  // is on screen, and whenever you come back to it.
+  useEffect(() => {
+    const tick = () => { if (!document.hidden) void refreshConversations({ silent: true }); };
+    const timer = setInterval(tick, 30_000);
+    window.addEventListener('focus', tick);
+    document.addEventListener('visibilitychange', tick);
+    return () => { clearInterval(timer); window.removeEventListener('focus', tick); document.removeEventListener('visibilitychange', tick); };
   }, [refreshConversations]);
 
   const refreshMessageRequests = useCallback(async () => {
@@ -991,8 +1032,8 @@ export default function ConnectScreen() {
   };
 
   // Story replies/reactions are sent as real (encrypted) chat messages.
-  const sendStoryMessage = async (targetUserId: string | undefined, text: string, okToast: string) => {
-    setActiveStoryViewer(null);
+  const sendStoryMessage = async (targetUserId: string | undefined, text: string, okToast: string, opts?: { keepOpen?: boolean }) => {
+    if (!opts?.keepOpen) setActiveStoryViewer(null);
     if (!targetUserId) { showToast("Couldn't send — open a chat with them first."); return; }
     const ok = await sendChatMessageHeadless(myUserId, targetUserId, 'live-chat-message', text, { id: `story_${Date.now()}_${targetUserId}` }).catch(() => false);
     showToast(ok ? okToast : "Couldn't send right now. Try again.");
@@ -1001,8 +1042,9 @@ export default function ConnectScreen() {
     if (!replyText.trim()) return;
     void sendStoryMessage(targetUserId, `Replied to your vibe: "${replyText.trim()}"`, '💬 Reply sent');
   };
+  // CON-B14: a reaction keeps the story open, so you can still reply.
   const sendStoryReaction = (_username: string, emoji: string, targetUserId?: string) => {
-    void sendStoryMessage(targetUserId, `Reacted to your vibe: ${emoji}`, `Reacted with ${emoji}`);
+    void sendStoryMessage(targetUserId, `Reacted to your vibe: ${emoji}`, `Reacted with ${emoji}`, { keepOpen: true });
   };
   const [customGroups, setCustomGroups] = useState<any[]>([]);
 
@@ -1063,7 +1105,7 @@ export default function ConnectScreen() {
        avatar2: groupData.avatar, // for stacked layout if needed
        isGroup: true,
        lastMessage: `Group created · ${groupData.members.length + 1} members`,
-       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+       time: formatClock(new Date()),
        unread: 0,
        online: false,
        blazeGrind: 0,
@@ -1198,18 +1240,18 @@ export default function ConnectScreen() {
       <header className="flex justify-between items-center px-4 mb-4 z-10 relative mt-2">
         <div>
           <h1 className="text-2xl font-black tracking-tight bg-gradient-to-r from-neon-purple to-neon-blue bg-clip-text text-transparent">Connect</h1>
-          <p className="text-[10px] text-white/30 font-medium">
+          <p className="text-[11px] text-white/55 font-medium">
             {totalUnread > 0 ? `${totalUnread} unread chat${totalUnread === 1 ? '' : 's'} 💬` : 'All caught up 💬'}
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <button onClick={() => setShowCreateMenu(true)} aria-label="New chat or group" className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors">
+          <button onClick={() => setShowCreateMenu(true)} aria-label="New chat or group" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors">
             <Edit className="w-4 h-4 text-white" />
           </button>
-          <button onClick={() => navigate('/saved-calls')} aria-label="Saved calls" title="Saved calls" className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors">
+          <button onClick={() => navigate('/saved-calls')} aria-label="Saved calls" title="Saved calls" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors">
             <Bookmark className="w-4 h-4 text-white" />
           </button>
-          <button onClick={() => navigate('/identity?openSettings=1')} aria-label="Settings" className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors">
+          <button onClick={() => navigate('/identity?openSettings=1')} aria-label="App settings" title="App settings (opens in Identity)" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors">
             <Settings className="w-4 h-4 text-white" />
           </button>
         </div>
@@ -1356,6 +1398,7 @@ export default function ConnectScreen() {
                               text: activity.text,
                               caption: st.content.caption || '',
                               isMe: false,
+                              createdAt: st.createdAt,
                               audio: st.content.audioPreset ? { type: 'synth', preset: st.content.audioPreset } : undefined
                             });
                           }}
@@ -1430,13 +1473,15 @@ export default function ConnectScreen() {
           <div className="px-4 mt-6 mb-2 flex items-center gap-2">
               <button
                 onClick={() => setActiveTab('all')}
-                className={`px-3 py-1.5 rounded-full text-xs font-black tracking-widest uppercase transition-colors ${activeTab === 'all' ? 'bg-neon-purple/20 text-neon-purple border border-neon-purple/30' : 'bg-transparent text-gray-500 border border-transparent'}`}
+                aria-pressed={activeTab === 'all'}
+                className={`min-h-11 px-4 rounded-full text-xs font-black tracking-widest uppercase transition-colors ${activeTab === 'all' ? 'bg-neon-purple/20 text-neon-purple border border-neon-purple/30' : 'bg-transparent text-gray-400 border border-transparent'}`}
               >
                 Messages
               </button>
               <button
                 onClick={() => setActiveTab('requests')}
-                className={`relative px-3 py-1.5 rounded-full text-xs font-black tracking-widest uppercase transition-colors ${activeTab === 'requests' ? 'bg-neon-purple/20 text-neon-purple border border-neon-purple/30' : 'bg-transparent text-gray-500 border border-transparent'}`}
+                aria-pressed={activeTab === 'requests'}
+                className={`relative min-h-11 px-4 rounded-full text-xs font-black tracking-widest uppercase transition-colors ${activeTab === 'requests' ? 'bg-neon-purple/20 text-neon-purple border border-neon-purple/30' : 'bg-transparent text-gray-400 border border-transparent'}`}
               >
                 Requests
                 {messageRequests.length + restrictedChats.length > 0 && (
@@ -1479,10 +1524,10 @@ export default function ConnectScreen() {
                       </div>
                   ) : messageRequests.length === 0 ? (
                       restrictedChats.length > 0 || requestsError ? null :
-                      <div className="flex flex-col items-center justify-center py-20 text-center px-8 opacity-60">
-                         <MessageCircle className="w-12 h-12 text-gray-500 mb-4" />
+                      <div className="flex flex-col items-center justify-center py-20 text-center px-8">
+                         <MessageCircle className="w-12 h-12 text-[#00F0FF]/60 mb-4" />
                          <p className="text-white font-medium mb-1">No message requests</p>
-                         <p className="text-sm text-gray-500">Requests from people who don't follow you yet show up here.</p>
+                         <p className="text-sm text-white/65">Requests from people who don't follow you yet show up here.</p>
                       </div>
                   ) : (
                       messageRequests.map(req => {
@@ -1492,7 +1537,10 @@ export default function ConnectScreen() {
                           <div key={req.id} className="flex items-center gap-3 py-3 border-b border-white/[0.04]" data-testid="message-request-row">
                             <UserAvatar src={req.requester.avatarUrl} name={name} size={48} />
                             <div className="flex-1 min-w-0">
-                              <div className="text-white font-semibold text-sm truncate">{name}</div>
+                              <div className="flex items-baseline gap-2">
+                                <div className="text-white font-semibold text-sm truncate">{name}</div>
+                                <span className="text-white/45 text-[11px] shrink-0">{formatAgo(req.createdAt)}</span>
+                              </div>
                               {req.introText ? (
                                 <div className="text-white/80 text-xs line-clamp-2 break-words" data-testid="message-request-intro">“{req.introText}”</div>
                               ) : (
@@ -1504,7 +1552,7 @@ export default function ConnectScreen() {
                                 onClick={() => handleDeclineRequest(req.id)}
                                 aria-label={`Decline request from ${name}`}
                                 disabled={busy}
-                                className="h-8 px-3 rounded-full bg-white/5 hover:bg-white/10 flex items-center gap-1 text-[12px] font-bold text-white/70 hover:text-white disabled:opacity-40 transition-colors"
+                                className="min-h-11 px-4 rounded-full bg-white/5 hover:bg-white/10 flex items-center gap-1 text-[12px] font-bold text-white/70 hover:text-white disabled:opacity-40 transition-colors"
                               >
                                 <XCircle className="w-3.5 h-3.5" /> Decline
                               </button>
@@ -1512,7 +1560,7 @@ export default function ConnectScreen() {
                                 onClick={() => handleAcceptRequest(req.id)}
                                 aria-label={`Accept request from ${name}`}
                                 disabled={busy}
-                                className="h-8 px-3 rounded-full bg-neon-purple/20 hover:bg-neon-purple/30 border border-neon-purple/30 flex items-center gap-1 text-[12px] font-bold text-neon-purple disabled:opacity-40 transition-colors"
+                                className="min-h-11 px-4 rounded-full bg-neon-purple/20 hover:bg-neon-purple/30 border border-neon-purple/30 flex items-center gap-1 text-[12px] font-bold text-neon-purple disabled:opacity-40 transition-colors"
                               >
                                 <CheckCircle className="w-3.5 h-3.5" /> Accept
                               </button>
@@ -1522,15 +1570,15 @@ export default function ConnectScreen() {
                       })
                   )}
               </div>
-          ) : loading ? (
+          ) : loading && conversations.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-20 text-center px-8">
                  <div className="w-8 h-8 rounded-full border-4 border-t-transparent border-neon-purple animate-spin mb-4" />
                  <p className="text-white/60 text-sm">Loading chats...</p>
               </div>
-          ) : error ? (
+          ) : error && conversations.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-20 text-center px-8">
-                 <p className="text-red-400 font-medium mb-3">{error}</p>
-                 <button onClick={() => refreshConversations()} className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Try Again</button>
+                 <p className="text-red-300 font-medium mb-3">{error}</p>
+                 <button onClick={() => refreshConversations()} className="min-h-11 px-5 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Try again</button>
               </div>
           ) : filteredChats.length === 0 ? (
               <div className="px-4 py-8">
@@ -1543,6 +1591,12 @@ export default function ConnectScreen() {
               </div>
           ) : (
               <div className="flex flex-col">
+                  {error && (
+                    <div role="status" className="mx-4 mb-2 flex items-center justify-between gap-3 rounded-xl bg-white/5 border border-white/10 px-3 py-2">
+                      <p className="text-xs text-white/70">Showing your last saved chats. {error}</p>
+                      <button onClick={() => refreshConversations()} className="min-h-11 px-3 text-xs font-bold text-neon-purple shrink-0">Retry</button>
+                    </div>
+                  )}
                   {atRiskChat && (
                      <div className="px-4 mb-2">
                        <div onClick={() => navigate(`/chat/${atRiskChat.id}`)} className="bg-gradient-to-r from-orange-500/20 to-red-500/10 border border-orange-500/30 rounded-2xl p-3 flex items-center justify-between cursor-pointer shadow-[0_0_15px_rgba(255,165,0,0.1)]">
@@ -1576,14 +1630,7 @@ export default function ConnectScreen() {
           )}
       </div>
 
-      {/* FAB - Compose */}
-      <button 
-        onClick={() => setShowCreateMenu(true)}
-        className="absolute bottom-24 right-5 sm:bottom-6 sm:right-6 bg-gradient-to-tr from-neon-purple to-[#D869FF] text-white rounded-full px-5 py-3.5 shadow-[0_4px_25px_rgba(176,38,255,0.4)] flex items-center gap-2 hover:scale-105 active:scale-95 transition-all z-40"
-      >
-          <Edit className="w-5 h-5" />
-          <span className="font-bold text-sm">New Chat</span>
-      </button>
+      {/* Low round 2 (CON-B76): the floating New Chat button repeated the header's pencil and hid the last row's time, so it's gone. */}
 
       <AnimatePresence>
         {showCreateMenu && (
@@ -1596,15 +1643,16 @@ export default function ConnectScreen() {
             <motion.div 
               initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="sheet-panel w-full relative z-10 bg-skrim-surface-2 rounded-t-3xl p-4 pb-8 shadow-2xl border-t border-white/10"
+              className="sheet-panel w-full relative z-10 bg-[rgba(18,18,28,0.85)] backdrop-blur-xl rounded-t-3xl p-4 pb-8 shadow-[0_-8px_40px_rgba(0,240,255,0.08)] border-t border-white/10"
             >
               <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto mb-6" />
+              {/* CON-B75: palette colours and a glass sheet. */}
               <div className="space-y-3">
                  <button 
                    onClick={() => { setShowCreateMenu(false); setShowNewChatPicker(true); }}
                    className="w-full flex items-center gap-4 p-4 rounded-2xl bg-white/5 hover:bg-white/10 transition-colors"
                  >
-                    <div className="w-12 h-12 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center">
+                    <div className="w-12 h-12 rounded-full bg-[#00F0FF]/15 text-[#00F0FF] flex items-center justify-center">
                        <MessageCircle />
                     </div>
                     <div className="text-left flex-1">
@@ -1614,7 +1662,7 @@ export default function ConnectScreen() {
                  </button>
                  <button 
                    onClick={() => { setShowCreateMenu(false); setShowGroupCreate(true); }}
-                   className="w-full flex items-center gap-4 p-4 rounded-2xl bg-gradient-to-r from-neon-purple/20 to-neon-pink/20 border border-neon-purple/30 hover:border-neon-purple/60 transition-colors"
+                   className="w-full flex items-center gap-4 p-4 rounded-2xl bg-white/5 border border-neon-purple/30 hover:bg-white/10 hover:border-neon-purple/60 transition-colors"
                  >
                     <div className="w-12 h-12 rounded-full bg-neon-purple text-white flex items-center justify-center shadow-[0_0_15px_rgba(176,38,255,0.5)]">
                        <Users />
@@ -1850,7 +1898,8 @@ export default function ConnectScreen() {
                 <h3 className="text-xl font-black text-white bg-gradient-to-r from-neon-purple to-neon-blue bg-clip-text text-transparent">Share Your Vibe</h3>
                 <button
                   onClick={() => setShowCreateStoryModal(false)}
-                  className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center transition-colors text-white/70 hover:text-white"
+                  aria-label="Close"
+                  className="w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center transition-colors text-white/70 hover:text-white"
                 >
                   ✕
                 </button>
@@ -2113,6 +2162,8 @@ function StoryViewerOverlay({ story, onClose, onDelete, onReply, onReact }: Stor
   const [progress, setProgress] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [replyText, setReplyText] = useState('');
+  // CON-B14: the story waits while you type a reply.
+  const [typingReply, setTypingReply] = useState(false);
   
   // Audio playback states
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -2249,7 +2300,7 @@ function StoryViewerOverlay({ story, onClose, onDelete, onReply, onReact }: Stor
 
   // Handle progress timer
   useEffect(() => {
-    if (isPaused || isPlaying) return; // Pause story advancement while mic note is active
+    if (isPaused || isPlaying || typingReply || replyText) return; // Pause while a mic note plays or a reply is being typed
     const interval = setInterval(() => {
       setProgress((prev) => {
         if (prev >= 100) {
@@ -2260,7 +2311,7 @@ function StoryViewerOverlay({ story, onClose, onDelete, onReply, onReact }: Stor
     }, 50); // 100 * 50ms = 5000ms (5 seconds)
 
     return () => clearInterval(interval);
-  }, [isPaused, isPlaying]);
+  }, [isPaused, isPlaying, typingReply, replyText]);
 
   // Handle auto-close when progress reaches 100
   useEffect(() => {
@@ -2293,12 +2344,13 @@ function StoryViewerOverlay({ story, onClose, onDelete, onReply, onReact }: Stor
             <img src={story.avatar || null} className="w-10 h-10 rounded-full object-cover border border-white/20" alt={story.name} />
             <div>
               <div className="text-white font-extrabold text-sm">{story.name}</div>
-              <div className="text-white/50 text-[11px] font-mono">@{story.username}</div>
+              <div className="text-white/60 text-[11px] font-mono">@{story.username}{story.createdAt ? <span className="font-sans"> · {formatAgo(story.createdAt)}</span> : null}</div>
             </div>
           </div>
           <button 
             onClick={(e) => { e.stopPropagation(); onClose(); }}
-            className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-white/80 hover:text-white"
+            aria-label="Close story"
+            className="w-11 h-11 rounded-full bg-white/10 flex items-center justify-center text-white/80 hover:text-white"
           >
             ✕
           </button>
@@ -2409,6 +2461,9 @@ function StoryViewerOverlay({ story, onClose, onDelete, onReply, onReact }: Stor
                 type="text"
                 value={replyText}
                 onChange={(e) => setReplyText(e.target.value)}
+                onFocus={() => setTypingReply(true)}
+                onBlur={() => setTypingReply(false)}
+                aria-label={`Reply to @${story.username}`}
                 placeholder={`Send reply to @${story.username}...`}
                 className="bg-transparent flex-1 outline-none text-white text-sm placeholder-white/40"
               />

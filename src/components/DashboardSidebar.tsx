@@ -1,3 +1,4 @@
+import { formatClock } from '../lib/timeFormat';
 import { COLORS } from '../constants/colors';
 import React, { useEffect, useState, useRef } from 'react';
 import { Zap, Crown, Flame, Target, Home, Compass, PlaySquare, MessageCircle, User, Users, Bell, Lock, Settings, LogOut, Orbit, CalendarHeart, Shield, Store } from 'lucide-react';
@@ -320,7 +321,7 @@ function missionsResetLabel(): string {
   const DAY_MS = 24 * 60 * 60 * 1000;
   const istNow = Date.now() + IST_OFFSET_MS;
   const nextReset = new Date(Math.floor(istNow / DAY_MS) * DAY_MS + DAY_MS - IST_OFFSET_MS);
-  const local = nextReset.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const local = formatClock(nextReset);
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (zone === 'Asia/Kolkata' || zone === 'Asia/Calcutta') return 'Resets at midnight';
   return `Resets at midnight India time (${local} your time)`;

@@ -1,3 +1,4 @@
+import { formatClock } from '../lib/timeFormat';
 import { muteUser as muteUserReal, blockUser as blockUserReal } from '../lib/privacyApi';
 import { SponsoredCard } from '../components/ads/SponsoredCard';
 import { decorationsFromSpark } from '../lib/sparkDecorations';
@@ -1907,7 +1908,7 @@ function formatScheduleLabel(ts: number): string {
   const isToday = d.toDateString() === now.toDateString();
   const tomorrow = new Date(now); tomorrow.setDate(now.getDate() + 1);
   const isTomorrow = d.toDateString() === tomorrow.toDateString();
-  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const time = formatClock(d);
   if (isToday) return `Today, ${time}`;
   if (isTomorrow) return `Tomorrow, ${time}`;
   return `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${time}`;

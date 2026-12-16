@@ -1,3 +1,4 @@
+import { formatClock } from '../timeFormat';
 import { FEATURE_FLAGS } from '../config/featureFlags';
 import { 
   mockPosts, mockSparks, mockReels, mockChats, 
@@ -213,7 +214,7 @@ export const shareSpark = async (sparkId: string, targetUsername: string, sparkD
         sparkMood: sparkData?.mood,
         isRepost: false,
         sender: 'me',
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        time: formatClock(new Date()),
         status: 'sent',
         timestamp: Date.now(),
         createdAt: Date.now(),

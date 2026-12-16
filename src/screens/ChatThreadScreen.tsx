@@ -1,3 +1,5 @@
+import { formatClock } from '../lib/timeFormat';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { dropBrokenSavedMessages } from '../lib/savedMessageGuard';
 import { COLORS } from '../constants/colors';
 import { ReportUserSheet } from '../components/ReportUserSheet';
@@ -5,7 +7,7 @@ import { TransformWrapper, TransformComponent } from "react-zoom-pan-pinch";
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Play, Heart, MessageCircle, Zap, Share2, ArrowLeft, Clock, Check } from 'lucide-react';
+import { Play, Heart, MessageCircle, Zap, Share2, ArrowLeft, Clock, Check, Reply, Copy, Forward, Pin, Pencil, Undo2, Trash2, BarChart3 } from 'lucide-react';
 import { ChatBackground } from '../components/ChatBackground';
 import { ChatHeader } from '../components/ChatHeader';
 import { MessageList } from '../components/MessageList';
@@ -61,6 +63,8 @@ import {
   enqueueOffline,
   enqueueScheduled,
   removeOutboxItem,
+  claimOutboxItem,
+  releaseOutboxClaim,
   updateScheduledItem,
   MESSAGE_OUTBOX_CHANGED_EVENT
 } from '../lib/messageOutbox';
@@ -239,7 +243,17 @@ export default function ChatThreadScreen() {
   // convention PromoteScreen.tsx already established for prefillContentId.
   // Passed straight through to ChatInput below; the user still has to
   // review and tap Send themselves.
-  const prefillMessage = (location.state as any)?.prefillMessage as string | undefined;
+  // Low round 2 (CON-B50): read it once, then take it out of the page's
+  // saved state, so a reload doesn't bring the wish back after it was sent.
+  const [prefillMessage] = useState<string | undefined>(() => (location.state as any)?.prefillMessage as string | undefined);
+  useEffect(() => {
+    const st = location.state as any;
+    if (st && typeof st === 'object' && 'prefillMessage' in st) {
+      const { prefillMessage: _drop, ...rest } = st;
+      navigate(`${location.pathname}${location.search}`, { replace: true, state: Object.keys(rest).length ? rest : null });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const startCall = useCallStore(state => state.startCall);
   const startGroupCall = useCallStore(state => state.startGroupCall);
   // Phase 12: whether the inline collaboration room (GroupCollabCallPanel,
@@ -721,15 +735,21 @@ export default function ChatThreadScreen() {
             .sort((a, b) => a.createdAt - b.createdAt);
           for (const item of pending) {
             if (cancelled) return;
-            const ok = await flushOutboxItem(item, ws);
+            // CON-B60: another tab may already be sending this one.
+            if (!claimOutboxItem(item.id)) continue;
+            const ok = await flushOutboxItem(item, ws).catch(() => false);
             if (ok) {
               removeOutboxItem(item.id);
+              releaseOutboxClaim(item.id);
               if (item.localMessageId) {
                 setMessages(prev => prev.map(m => m.id === item.localMessageId ? { ...m, status: 'sent' } : m));
               }
-            } else if (item.localMessageId) {
+            } else {
+              releaseOutboxClaim(item.id);
               // Stays in the outbox for the next reconnect; show it plainly.
-              setMessages(prev => prev.map(m => m.id === item.localMessageId ? { ...m, status: 'failed' } as Message : m));
+              if (item.localMessageId) setMessages(prev => prev.map(m => m.id === item.localMessageId ? { ...m, status: 'failed' } as Message : m));
+              // CON-B60: stop here so later messages never arrive before this one.
+              break;
             }
           }
         })();
@@ -817,7 +837,7 @@ export default function ChatThreadScreen() {
                   text,
                   mood: otherMood,
                   createdAt: new Date(data.timestamp).getTime(),
-                  time: new Date(data.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                  time: formatClock(new Date(data.timestamp)),
                   ...(isRealGroup && !resolved.fromSelf ? groupSenderFields(data.userId) : {}),
                   ...(isAnnouncement ? { announcement: true } : {}),
                   ...(decoded.replyTo ? { replyTo: { id: decoded.replyTo.id, senderName: quotedIsMine ? 'You' : (isRealGroup ? 'Reply' : (recipientUser.displayName || 'Them')), text: decoded.replyTo.text } } : {}),
@@ -849,7 +869,7 @@ export default function ChatThreadScreen() {
                   text: data.text,
                   mood: otherMood,
                   createdAt: new Date(data.timestamp).getTime(),
-                  time: new Date(data.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                  time: formatClock(new Date(data.timestamp)),
                   senderId: remoteUserId,
                   senderName: senderDisplay.senderName,
                   senderAvatar: senderDisplay.senderAvatar,
@@ -1074,7 +1094,7 @@ export default function ChatThreadScreen() {
                   sender: fromSelf ? ('me' as const) : ('them' as const),
                   mood: otherMood,
                   createdAt: new Date(data.timestamp).getTime(),
-                  time: new Date(data.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                  time: formatClock(new Date(data.timestamp)),
                   ...(groupSenderDisplay ? {
                     senderId: data.userId,
                     senderName: groupSenderDisplay.senderName,
@@ -1174,7 +1194,7 @@ export default function ChatThreadScreen() {
                   sender: fromSelf ? ('me' as const) : ('them' as const),
                   mood: otherMood,
                   createdAt: new Date(data.timestamp).getTime(),
-                  time: new Date(data.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                  time: formatClock(new Date(data.timestamp)),
                   ...(groupSenderDisplay ? {
                     senderId: data.userId,
                     senderName: groupSenderDisplay.senderName,
@@ -1246,7 +1266,7 @@ export default function ChatThreadScreen() {
                 id: `poll_${data.pollId}`,
                 type: 'poll',
                 sender: isMine ? 'me' : 'them',
-                time: new Date(data.startedAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                time: formatClock(new Date(data.startedAt || Date.now())),
                 status: 'sent',
                 poll: {
                   question: data.question,
@@ -1532,6 +1552,8 @@ export default function ChatThreadScreen() {
   const [pinnedIndex, setPinnedIndex] = useState(0);
   const [actionMessage, setActionMessage] = useState<Message | null>(null);
   const [reactionSheetMessage, setReactionSheetMessage] = useState<Message | null>(null);
+  const [reactionFilter, setReactionFilter] = useState<string | null>(null);
+  useEffect(() => { setReactionFilter(null); }, [reactionSheetMessage]);
   const [mediaViewer, setMediaViewer] = useState<any>(null);
 
   const [bond, setBond] = useState<BondData | null>(null);
@@ -1563,6 +1585,7 @@ export default function ChatThreadScreen() {
   // Real people you chat with (it used to be three made-up contacts).
   const [shareableContacts, setShareableContacts] = useState<{ userId: string; displayName: string; handle: string; avatar: string }[] | null>(null);
   const [shareableContactsFailed, setShareableContactsFailed] = useState(false);
+  const [contactQuery, setContactQuery] = useState('');
   useEffect(() => {
     if (!showContactPicker) return;
     let alive = true;
@@ -1602,6 +1625,13 @@ export default function ChatThreadScreen() {
   const chatIsLocked = isChatLocked(chatId);
   const needsVaultUnlock = chatIsLocked && !isVaultUnlockedThisSession();
   const [showLockSetup, setShowLockSetup] = useState(false);
+  // Low round 2 (CON-B66): every chat sheet closes with Escape.
+  useEscapeKey(showGamePicker, () => setShowGamePicker(false));
+  useEscapeKey(!!reactionSheetMessage, () => setReactionSheetMessage(null));
+  useEscapeKey(showContactPicker, () => setShowContactPicker(false));
+  useEscapeKey(showPollCreator, () => setShowPollCreator(false));
+  useEscapeKey(showThemeSelector, () => setShowThemeSelector(false));
+  useEscapeKey(showForwardSheet, () => setShowForwardSheet(false));
 
   // Phase 4d: scheduled/delayed send + offline queue. Re-render whenever
   // the outbox changes (enqueue, cancel, edit, or a flush/fire removing an
@@ -1640,8 +1670,17 @@ export default function ChatThreadScreen() {
           // raced with this tick between reads.
           const stillThere = getOutboxForChat(chatId).find(i => i.id === item.id);
           if (!stillThere) continue;
-          removeOutboxItem(item.id);
-          await sendQueuedMessage(stillThere);
+          // CON-B60: claim it so a second tab doesn't send it too, and only
+          // take it off the list once it was sent or moved to the offline queue.
+          if (!claimOutboxItem(item.id)) continue;
+          try {
+            await sendQueuedMessage(stillThere);
+            removeOutboxItem(item.id);
+          } catch {
+            // Left in place; the next tick tries again.
+          } finally {
+            releaseOutboxClaim(item.id);
+          }
         }
       })();
     }, 1000);
@@ -1988,7 +2027,7 @@ export default function ChatThreadScreen() {
       id: Date.now().toString() + "_" + Math.floor(Math.random() * 1000000),
       sender: 'me',
       text,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      time: formatClock(new Date()),
       createdAt: Date.now(),
       type: 'text',
       mood: mood || undefined,
@@ -2181,7 +2220,7 @@ export default function ChatThreadScreen() {
         type: 'text',
         text: "🔒 This message couldn't be unlocked on this device",
         createdAt: at.getTime(),
-        time: at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        time: formatClock(at),
         ...(fromSelf ? {} : groupSenderFields(data.userId)),
       } as Message;
       setMessages(prev => (prev.some(m => m.id === notice.id) ? prev : [...prev, notice]));
@@ -2237,7 +2276,7 @@ export default function ChatThreadScreen() {
       const text = groupEventText(e);
       if (!text) continue;
       const at = new Date(e.createdAt);
-      notices.push({ id: `gevt_${e.id}`, sender: 'them', type: 'system', notice: e.kind, text, createdAt: at.getTime(), time: at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) } as Message);
+      notices.push({ id: `gevt_${e.id}`, sender: 'them', type: 'system', notice: e.kind, text, createdAt: at.getTime(), time: formatClock(at) } as Message);
     }
     try { localStorage.setItem(groupEventsCursorKey(chatId), String(maxId)); } catch { /* ignore */ }
     // Membership changed: refresh who we encrypt for and member names.
@@ -2322,7 +2361,7 @@ export default function ChatThreadScreen() {
       announcement: true,
       status: 'sending',
       createdAt: now.getTime(),
-      time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      time: formatClock(now),
     } as Message;
     setMessages(prev => [...prev, msg]);
     const ok = await broadcastEncryptedEnvelope(activeSocket, "live-chat-message", text, { id: msg.id, announcement: true });
@@ -2358,7 +2397,7 @@ export default function ChatThreadScreen() {
         type: 'poll',
         sender: actor === 'me' ? 'me' : 'them',
         createdAt: at.getTime(),
-        time: at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        time: formatClock(at),
         status: 'sent',
         poll,
         ...(isRealGroup && actor !== 'me' ? groupSenderFields(actor) : {}),
@@ -2568,17 +2607,17 @@ export default function ChatThreadScreen() {
       id: item.localMessageId || item.id,
       sender: 'me',
       text: item.text,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      time: formatClock(new Date()),
       createdAt: Date.now(),
       type: 'text',
       mood: mood || undefined,
       status: 'sending',
       ...(item.viewOnce ? { viewOnce: true, viewOnceOpened: false } : {})
     } as Message;
-    setMessages(prev => [...prev, newMessage]);
+    setMessages(prev => (prev.some(m => m.id === newMessage.id) ? prev : [...prev, newMessage]));
 
     if (socket && socket.readyState === WebSocket.OPEN) {
-      const ok = await flushOutboxItem(item, socket);
+      const ok = await flushOutboxItem(item, socket).catch(() => false);
       if (ok) {
         setMessages(prev => prev.map(m => m.id === newMessage.id ? { ...m, status: 'sent' } : m));
         return;
@@ -2708,7 +2747,7 @@ export default function ChatThreadScreen() {
       challengeMessage: c.challengeMessage || 'Challenge!',
       challengeStatus: challengeCardStatus(c),
       expiresAt: new Date(c.expiresAt).getTime(),
-      time: new Date(c.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      time: formatClock(new Date(c.createdAt)),
       challengeId: c.id,
       delivered: true,
     } as Message;
@@ -2738,7 +2777,7 @@ export default function ChatThreadScreen() {
       opponentScore: c.opponentScore ?? undefined,
       winnerId,
       resultMessage: forfeitNote ? `${forfeitNote} ${outcome}` : outcome,
-      time: new Date(c.completedAt || c.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      time: formatClock(new Date(c.completedAt || c.createdAt)),
       status: 'sent',
     } as Message;
   };
@@ -3010,7 +3049,7 @@ export default function ChatThreadScreen() {
       challengeMessage: challengeData.challengeMessage,
       challengeStatus: 'pending',
       expiresAt: challengeData.expiresAt,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      time: formatClock(new Date()),
       status: 'sending',
       delivered: false,
     };
@@ -3057,7 +3096,7 @@ export default function ChatThreadScreen() {
       uri,
       ...(attachmentMeta || {}),
       mood: mood || undefined,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      time: formatClock(new Date()),
       status: 'sending'
     };
     setMessages(prev => [...prev, newMessage]);
@@ -3074,7 +3113,7 @@ export default function ChatThreadScreen() {
       type: 'gif',
       gif,
       mood: mood || undefined,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      time: formatClock(new Date()),
       status: 'sending'
     };
     setMessages(prev => [...prev, newMessage]);
@@ -3095,7 +3134,7 @@ export default function ChatThreadScreen() {
       type: 'sticker',
       sticker,
       mood: mood || undefined,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      time: formatClock(new Date()),
       status: 'sending'
     };
     setMessages(prev => [...prev, newMessage]);
@@ -3111,7 +3150,7 @@ export default function ChatThreadScreen() {
       id: newMessageId,
       sender: 'me' as const,
       mood: mood || undefined,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      time: formatClock(new Date()),
       status: 'sending' as const,
       uploadProgress: 0
     };
@@ -3281,7 +3320,7 @@ export default function ChatThreadScreen() {
       id: Date.now().toString(),
       type: 'contact_share',
       sender: 'me',
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      time: formatClock(new Date()),
       status: 'sending',
       contact: { displayName: contact.displayName, handle: contact.handle, avatar: contact.avatar }
     };
@@ -3329,7 +3368,7 @@ export default function ChatThreadScreen() {
     if (isLegacyGroup) {
       // Old device-only groups: the server-counted poll, as before.
       const localId = now.toString();
-      setMessages(prev => [...prev, { id: localId, type: 'poll', sender: 'me', time: new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), status: 'sending', poll: { question, options: optionInputs.map(o => ({ ...o, votes: [] })), multiSelect: false } } as Message]);
+      setMessages(prev => [...prev, { id: localId, type: 'poll', sender: 'me', time: formatClock(new Date(now)), status: 'sending', poll: { question, options: optionInputs.map(o => ({ ...o, votes: [] })), multiSelect: false } } as Message]);
       pendingPollLocalIdRef.current = localId;
       sock.send(JSON.stringify({ type: 'poll-start', question, options: optionInputs, multiSelect: false }));
       return;
@@ -3341,7 +3380,7 @@ export default function ChatThreadScreen() {
       type: 'poll',
       sender: 'me',
       createdAt: now,
-      time: new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      time: formatClock(new Date(now)),
       status: 'sending',
       poll: { question: question.trim().slice(0, 300), options: optionInputs.map(o => ({ ...o, votes: [] })), multiSelect: false, pollId, e2e: true, creatorId: 'me' } as any,
     } as Message;
@@ -3726,6 +3765,13 @@ export default function ChatThreadScreen() {
         );
       })()}
 
+      {/* Low round 2 (CON-B79): an empty chat says what to do and that it is private. */}
+      {displayMessages.length === 0 && !wsLoading && (
+        <div className="mx-auto mt-10 max-w-xs text-center px-6" data-testid="empty-chat-hint">
+          <p className="text-white font-semibold">Say hi to {(recipientUser.displayName || 'them').split(' ')[0]}</p>
+          {!isLegacyGroup && <p className="text-white/60 text-xs mt-1">Messages here are end-to-end encrypted. Only the people in this chat can read them.</p>}
+        </div>
+      )}
       <MessageList 
         messages={displayMessages}
         myMood={mood}
@@ -4120,10 +4166,11 @@ export default function ChatThreadScreen() {
            
            {/* Floating Reaction Bar */}
            <div className="relative bottom-8 bg-white/10 backdrop-blur-xl border border-white/20 p-2 rounded-full flex gap-1 shadow-2xl">
-             {['❤️', '😂', '😮', '😢', '😤', '👑', '⚡'].map(emoji => (
+             {([['❤️', 'Love'], ['😂', 'Laugh'], ['😮', 'Wow'], ['😢', 'Sad'], ['😤', 'Angry'], ['👑', 'Crown'], ['⚡', 'Zap']] as const).map(([emoji, label]) => (
                <button 
                  key={emoji}
-                 className={`w-10 h-10 flex items-center justify-center text-2xl hover:scale-125 transition-transform origin-bottom ${emoji === '⚡' ? 'text-yellow-400 drop-shadow-[0_0_8px_rgba(255,215,0,0.8)]' : ''}`}
+                 aria-label={`React with ${label}`}
+                 className={`w-11 h-11 flex items-center justify-center text-2xl hover:scale-125 transition-transform origin-bottom ${emoji === '⚡' ? 'text-yellow-400 drop-shadow-[0_0_8px_rgba(255,215,0,0.8)]' : ''}`}
                  onClick={() => handleReact(actionMessage.id, emoji)}
                >
                  {emoji}
@@ -4134,7 +4181,7 @@ export default function ChatThreadScreen() {
            {/* Action Menu */}
            <div className="relative top-4 w-64 bg-skrim-surface-2/90 backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden shadow-2xl">
              <button className="w-full flex items-center gap-3 px-4 py-3 text-white/90 hover:bg-white/10 transition-colors border-b border-white/5" onClick={() => { setEditingMessage(null); setReplyingTo(actionMessage); setActionMessage(null); }}>
-               <span>↩️</span> Reply
+               <Reply size={18} aria-hidden /> Reply
              </button>
              {actionMessage.type === 'text' && !actionMessage.viewOnce && !actionMessage.recalled && (
              <button className="w-full flex items-center gap-3 px-4 py-3 text-white/90 hover:bg-white/10 transition-colors border-b border-white/5" onClick={() => {
@@ -4146,19 +4193,19 @@ export default function ChatThreadScreen() {
                   : Promise.reject(new Error('clipboard unavailable'));
                 copied.then(() => flashToast('Copied')).catch(() => flashToast("Couldn't copy this message."));
              }}>
-               <span>📋</span> Copy
+               <Copy size={18} aria-hidden /> Copy
              </button>
              )}
              {canForward(actionMessage) && (
              <button className="w-full flex items-center gap-3 px-4 py-3 text-white/90 hover:bg-white/10 transition-colors border-b border-white/5" onClick={() => { handleForwardMessage(actionMessage); setActionMessage(null); }}>
-               <span>↪️</span> Forward
+               <Forward size={18} aria-hidden /> Forward
              </button>
              )}
              <button className="w-full flex items-center gap-3 px-4 py-3 text-white/90 hover:bg-white/10 transition-colors border-b border-white/5" onClick={() => {
                togglePinned(String(actionMessage.id));
                setActionMessage(null);
              }}>
-               <span>📌</span>
+               <Pin size={18} aria-hidden />
                {pinnedIds.includes(String(actionMessage.id)) ? 'Unpin Message' : 'Pin Message'}
              </button>
              {actionMessage.sender === 'me' ? (
@@ -4182,22 +4229,22 @@ export default function ChatThreadScreen() {
                    setEditingMessage({ id: actionMessage!.id, text: actionMessage!.text || '' });
                    setActionMessage(null);
                  }}>
-                   <span>✏️</span> Edit
+                   <Pencil size={18} aria-hidden /> Edit
                  </button>
                  )}
                  {!isLegacyGroup && !(actionMessage.type === 'text' && actionMessage.viewOnce) && canRecallMessage(actionMessage) && (
-                 <button className="w-full flex items-center gap-3 px-4 py-3 text-orange-400 hover:bg-white/10 transition-colors border-b border-white/5" onClick={() => handleRecallMessage(actionMessage!)}>
-                   <span>🚫</span> Recall message
+                 <button className="w-full flex items-center gap-3 px-4 py-3 text-[#00F0FF] hover:bg-white/10 transition-colors border-b border-white/5" onClick={() => handleRecallMessage(actionMessage!)}>
+                   <Undo2 size={18} aria-hidden /> Recall for everyone
                  </button>
                  )}
                  <button className="w-full flex items-center gap-3 px-4 py-3 text-red-500 hover:bg-white/10 transition-colors" onClick={() => { deleteForMe(String(actionMessage!.id)); setActionMessage(null); }}>
-                   <span>🗑️</span> Delete for me
+                   <Trash2 size={18} aria-hidden /> Delete for me
                  </button>
                </>
              ) : (
                <>
                 <button className="w-full flex items-center gap-3 px-4 py-3 text-red-500 hover:bg-white/10 transition-colors border-b border-white/5" onClick={() => { deleteForMe(String(actionMessage!.id)); setActionMessage(null); }}>
-                  <span>🗑️</span> Delete for me
+                  <Trash2 size={18} aria-hidden /> Delete for me
                 </button>
                 <button className="w-full flex items-center gap-3 px-4 py-3 text-orange-500 hover:bg-white/10 transition-colors" onClick={() => {
                   // CON-B18: this used to only close the menu.
@@ -4229,28 +4276,34 @@ export default function ChatThreadScreen() {
                  <button aria-label="Close" onClick={() => setReactionSheetMessage(null)} className="hit-44 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
               </div>
               <div className="flex gap-2 mb-6 overflow-x-auto no-scrollbar">
-                 <button className="px-4 py-1.5 rounded-full bg-white/10 text-white text-sm font-medium whitespace-nowrap border border-white/5">
+                 <button onClick={() => setReactionFilter(null)} aria-pressed={reactionFilter === null} className={`min-h-11 px-4 rounded-full text-white text-sm font-medium whitespace-nowrap border ${reactionFilter === null ? 'bg-white/15 border-[#00F0FF]/50' : 'bg-white/5 border-white/5'}`}>
                    All {Object.values(reactionSheetMessage.reactions || {}).reduce((acc: number, arr) => acc + (arr as string[]).length, 0)}
                  </button>
                  {Object.entries(reactionSheetMessage.reactions || {}).map(([emoji, users]) => (
-                   <button key={emoji} className={`px-4 py-1.5 rounded-full bg-white/5 hover:bg-white/10 text-white text-sm font-medium whitespace-nowrap border border-white/5 flex items-center gap-1.5 ${emoji === '⚡' ? 'text-yellow-400' : ''}`}>
+                   <button key={emoji} onClick={() => setReactionFilter(emoji)} aria-pressed={reactionFilter === emoji} className={`min-h-11 px-4 rounded-full hover:bg-white/10 text-white text-sm font-medium whitespace-nowrap border flex items-center gap-1.5 ${reactionFilter === emoji ? 'bg-white/15 border-[#00F0FF]/50' : 'bg-white/5 border-white/5'} ${emoji === '⚡' ? 'text-yellow-400' : ''}`}>
                      {emoji} <span>{(users as string[]).length}</span>
                    </button>
                  ))}
               </div>
               <div className="flex flex-col gap-4 overflow-y-auto">
-                 {Object.entries(reactionSheetMessage.reactions || {}).flatMap(([emoji, users]) => 
-                    (users as string[]).map((userId, idx) => (
+                 {/* Low round 2 (CON-B65): real names and pictures, and the tabs filter the list. */}
+                 {Object.entries(reactionSheetMessage.reactions || {}).filter(([emoji]) => reactionFilter === null || emoji === reactionFilter).flatMap(([emoji, users]) => 
+                    (users as string[]).map((userId, idx) => {
+                      const who = userId === 'me'
+                        ? { name: 'You', avatar: currentUser?.avatar as string | undefined }
+                        : isRealGroup
+                          ? (() => { const d = resolveGroupSenderDisplay(chatId || 'unknown', userId); return { name: d.senderName, avatar: d.senderAvatar }; })()
+                          : { name: recipientUser.displayName, avatar: recipientUser.avatar };
+                      return (
                       <div key={`${emoji}-${idx}`} className="flex items-center justify-between">
-                         <div className="flex items-center gap-3">
-                           <div className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-blue-500 flex items-center justify-center text-white font-bold">
-                             {userId === 'me' ? 'Y' : 'U'}
-                           </div>
-                           <span className="text-white font-medium">{userId === 'me' ? 'You' : recipientUser.displayName}</span>
+                         <div className="flex items-center gap-3 min-w-0">
+                           <UserAvatar src={who.avatar} name={who.name} size={40} />
+                           <span className="text-white font-medium truncate">{who.name}</span>
                          </div>
                          <span className="text-2xl">{emoji}</span>
                       </div>
-                    ))
+                      );
+                    })
                  )}
               </div>
            </div>
@@ -4340,14 +4393,18 @@ export default function ChatThreadScreen() {
               <h2 className="text-white text-lg font-bold">Share Contact</h2>
               <button aria-label="Close" onClick={() => setShowContactPicker(false)} className="hit-44 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
             </div>
-            <div className="flex flex-col gap-2 overflow-y-auto">
+            {/* Low round 2 (CON-B78): search and room at the bottom. */}
+            {shareableContacts && shareableContacts.length > 6 && (
+              <input type="search" value={contactQuery} onChange={(e) => setContactQuery(e.target.value)} aria-label="Search contacts" placeholder="Search contacts" className="mb-3 w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-white/40 outline-none focus:border-[#00F0FF]/50" />
+            )}
+            <div className="flex flex-col gap-2 overflow-y-auto pb-[calc(env(safe-area-inset-bottom)+24px)]">
               {shareableContacts === null ? (
                 <p className="text-white/50 text-sm text-center py-6">Loading…</p>
               ) : shareableContactsFailed ? (
                 <p className="text-white/50 text-sm text-center py-6">Couldn't load your contacts. Check your connection and try again.</p>
               ) : shareableContacts.length === 0 ? (
                 <p className="text-white/50 text-sm text-center py-6">No contacts yet — people you chat with show up here.</p>
-              ) : shareableContacts.map(contact => (
+              ) : shareableContacts.filter(c => !contactQuery.trim() || `${c.displayName} ${c.handle}`.toLowerCase().includes(contactQuery.trim().toLowerCase())).map(contact => (
                 <button key={contact.userId} onClick={() => { handleSendContact(contact); setShowContactPicker(false); }} className="flex items-center gap-3 p-3 rounded-xl hover:bg-white/10 transition-colors text-left" data-testid="share-contact-row">
                   <UserAvatar src={contact.avatar} name={contact.displayName} size={40} />
                   <div>
@@ -4367,7 +4424,7 @@ export default function ChatThreadScreen() {
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowPollCreator(false)} />
           <div className="sheet-panel w-full relative bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl p-5 max-h-[85vh] flex flex-col gap-4">
             <div className="flex justify-between items-center">
-              <h2 className="text-white text-lg font-bold">📊 Create Poll</h2>
+              <h2 className="text-white text-lg font-bold flex items-center gap-2"><BarChart3 size={20} className="text-[#00F0FF]" aria-hidden /> Create Poll</h2>
               <button aria-label="Close" onClick={() => setShowPollCreator(false)} className="hit-44 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
             </div>
             <input

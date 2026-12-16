@@ -44,6 +44,7 @@
  * model view-once already has.
  */
 
+import { formatClock } from './timeFormat';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { getSignalingUrl } from './getSignalingUrl';
 import { useAuthStore } from '../store/authStore';
@@ -221,7 +222,7 @@ export function useVeilChatConnection(myUserId: string, peerSignalingUserId: str
           id: data.id || `veil_${receivedAt}_${Math.random().toString(36).slice(2)}`,
           text: payload.text,
           sender: fromSelf ? 'me' : 'them',
-          time: new Date(sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          time: formatClock(new Date(sentAt)),
           encrypted: true,
           // A timed message counts from when it was sent, even if it was waiting offline.
           destruct: buildDestructConfig(payload.expiresInSeconds, sentAt, payload.afterRead),
@@ -391,7 +392,7 @@ export function useVeilChatConnection(myUserId: string, peerSignalingUserId: str
       id: localId,
       text,
       sender: 'me',
-      time: new Date(sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      time: formatClock(new Date(sentAt)),
       encrypted: true,
       destruct: buildDestructConfig(opts.expiresInSeconds, sentAt, opts.afterRead),
     };
