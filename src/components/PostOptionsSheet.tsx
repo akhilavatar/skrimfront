@@ -8,7 +8,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { MoreHorizontal, Pencil, Trash2, MessageSquareOff, Flag, ChevronLeft, Loader2, BookOpen, Link2, UserPlus, UserMinus, EyeOff, VolumeX, Ban } from 'lucide-react';
+import { MoreHorizontal, Pencil, Trash2, MessageSquareOff, Flag, ChevronLeft, Loader2, BookOpen, Link2, UserPlus, UserMinus, EyeOff, VolumeX, Ban, Megaphone } from 'lucide-react';
 import { getFollowStatus, followUser, unfollowUser } from '../lib/userProfileApi';
 import { shareLinkFor } from '../lib/shareLinks';
 
@@ -55,6 +55,8 @@ export interface PostOptionsSheetProps {
   onCommentSettings?: (post: any) => void;
   /** Own articles: add to / remove from a book. */
   onBookAction?: (post: any) => void;
+  /** Own posts: start an ad for this post (Medium round 12, JRN-B05). */
+  onPromote?: (post: any) => void;
 }
 
 function postText(post: any): string {
@@ -63,7 +65,7 @@ function postText(post: any): string {
   return String(post?.text ?? post?.caption ?? '');
 }
 
-export function PostOptionsSheet({ post, isOwn, onClose, onSaveEdit, onDelete, onReport, onCommentSettings, onBookAction, onHide, onMute, onBlock }: PostOptionsSheetProps) {
+export function PostOptionsSheet({ post, isOwn, onClose, onSaveEdit, onDelete, onReport, onCommentSettings, onBookAction, onHide, onMute, onBlock, onPromote }: PostOptionsSheetProps) {
   const reduce = useReducedMotion();
   const [mode, setMode] = useState<Mode>('menu');
   const [draft, setDraft] = useState('');
@@ -175,6 +177,8 @@ export function PostOptionsSheet({ post, isOwn, onClose, onSaveEdit, onDelete, o
                     {row(<Pencil className="h-5 w-5 text-neon-purple" />, hasMedia ? 'Edit caption' : 'Edit text', () => setMode('edit'))}
                     {onBookAction && post?.type === 'longform' && row(<BookOpen className="h-5 w-5 text-neon-purple" />, post.book ? `Remove from "${post.book.title || 'book'}"` : 'Add to a book', () => { onBookAction(post); onClose(); })}
                     {onCommentSettings && row(<MessageSquareOff className="h-5 w-5 text-neon-purple" />, 'Comment settings', () => { onCommentSettings(post); onClose(); })}
+                    {onPromote && post?.serverPostId && (hasMedia ? row(<Megaphone className="h-5 w-5 text-neon-purple" />, 'Promote', () => { onClose(); onPromote(post); })
+                      : <p className="px-4 py-2 text-xs text-white/40">Only posts with a photo or video can be promoted.</p>)}
                     {row(<Trash2 className="h-5 w-5" />, 'Delete post', () => setMode('delete'), true)}
                   </>
                 ) : (

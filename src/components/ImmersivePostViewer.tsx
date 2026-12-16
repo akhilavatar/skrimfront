@@ -1036,14 +1036,14 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
                         >
                           {comment.username}
                         </span> 
-                        <span className="font-normal text-white/30 ml-1 flex-1 text-right">2h</span>
+                        <span className="font-normal text-white/30 ml-1 flex-1 text-right">{comment.time || ''}</span>
                       </p>
                       <p className="text-sm text-white/90 leading-snug">{comment.text}</p>
                       <div className="flex items-center gap-4 mt-2">
                         <span className="text-xs text-white/40 font-medium cursor-pointer hover:text-white transition">Reply</span>
                         <div className="flex items-center gap-1 cursor-pointer group">
                            <Zap className="w-3.5 h-3.5 text-white/40 group-hover:text-neon-purple" />
-                           <span className="text-xs text-white/40">12</span>
+                           <span className="text-xs text-white/40">{comment.pulses ?? 0}</span>
                         </div>
                       </div>
                     </div>

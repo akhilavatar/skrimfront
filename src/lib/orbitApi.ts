@@ -505,6 +505,8 @@ export async function declineOrbitRequest(requestId: string): Promise<OrbitReque
 export interface OrbitRevealResult {
   /** The real signalingUserId (Cognito sub) behind this accepted request's counterpart — the one and only place any Orbit function in this app ever returns one. */
   revealedUserId: string;
+  /** Their username, when they have one (Medium round 12, JRN-B25). */
+  revealedUsername?: string | null;
   request: OrbitRequestRow;
 }
 
@@ -541,5 +543,5 @@ export async function revealOrbitRequest(requestId: string): Promise<OrbitReveal
   if (!res.ok || !data?.success || typeof data.revealedUserId !== "string") {
     throw new Error(data?.error || `Failed to reveal identity (HTTP ${res.status}).`);
   }
-  return { revealedUserId: data.revealedUserId, request: data.request };
+  return { revealedUserId: data.revealedUserId, revealedUsername: typeof data.revealedUsername === "string" ? data.revealedUsername : null, request: data.request };
 }

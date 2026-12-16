@@ -158,6 +158,7 @@ export function getChatById(chatId?: string | null): { displayName: string; avat
       displayName: revealed?.displayName || 'Orbit Match',
       avatar: revealed?.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(revealedUserId)}`,
       isGroup: false,
+      username: revealed?.username,
       signalingUserId: revealedUserId,
     };
   }

@@ -130,7 +130,10 @@ export function ListingSheet({ listingId, catalog, onClose, onOpenShop, onChange
         window.setTimeout(() => navigate(`/chat/${r.conversationId}`, { state: { prefillMessage: msg.trim() } }), 1200);
         return;
       }
-      navigate(`/chat/${r.conversationId}`);
+      // Medium round 12 (JRN-B35): your enquiry goes into the chat as your
+      // first message, so the seller sees what you asked.
+      const lines = [`About: ${l.title}`, ...(q !== null ? [`Quantity: ${qtyText(q, l.unit)}`] : []), msg.trim()];
+      navigate(`/chat/${r.conversationId}`, { state: { autoSendMessage: lines.join('\n') } });
     } catch (e: any) {
       setNotice(e instanceof VyaporaApiError ? e.message : "Couldn't send. Try again.");
       setBusy(false);

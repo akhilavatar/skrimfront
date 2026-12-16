@@ -933,6 +933,9 @@ function VoiceRoomControls({
 
                   <button
                     onClick={() => {
+                      // Medium round 12 (JRN-B28): ending the room ends it for
+                      // everyone in it, so ask first.
+                      if (!window.confirm(`End this ${roomMeta.name} for everyone? Everyone in the room will be disconnected.`)) return;
                       setActivePopover(null);
                       // Real teardown: fires the actual end immediately in
                       // the background; the 'ending' fire-dying animation
@@ -1346,7 +1349,9 @@ function RoomCreationSheet() {
           <>
             <div className="flex items-center justify-between mb-6">
               <button
-                onClick={() => setStatus("idle")}
+                // Medium round 12 (JRN-B28): a cancelled start leaves no room behind.
+                onClick={() => useVoiceRoomStore.setState({ status: "idle", activeRoom: null })}
+                aria-label="Cancel"
                 className="w-8 h-8 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-white/50"
               >
                 ✕
@@ -1548,7 +1553,7 @@ function RoomSummary() {
 
         {!isWorldRoom && (
           <p className="text-white/80 font-medium mb-8">
-            Great session, Rahul! 🌟
+            Great session! 🌟
           </p>
         )}
 
@@ -1970,7 +1975,7 @@ export function VoiceRoom() {
             onJoin={handlePreEntryJoin}
             onCancel={() => {
               clearConnectError();
-              setStatus("idle");
+              useVoiceRoomStore.setState({ status: "idle", activeRoom: null });
             }}
             isConnecting={isWorldRoom ? isConnecting : undefined}
             connectError={isWorldRoom ? connectError : undefined}

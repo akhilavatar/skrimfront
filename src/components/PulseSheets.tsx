@@ -21,6 +21,7 @@ import { listResolvedContacts, RESOLVED_CONTACTS_CHANGED_EVENT, type ResolvedCon
 import { sendChatMessageHeadless } from '../lib/e2e/chatSend';
 import { openOrRequestDirectChat } from '../lib/directChat';
 import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
+import { useHideBottomTabs } from '../store/bottomTabsStore';
 
 // ─── Comments Sheet ─────────────────────────────────────────────────────────
 
@@ -645,6 +646,8 @@ export function PulseSendSheet({
   /** Sharing a World (link to /world/:id) rather than a post. */
   worldId?: string;
 }) {
+  // Medium round 12 (JRN-B09): the tab bar covered "Send to N" on phones.
+  useHideBottomTabs(isOpen);
   const handleShareAsSpark = async () => {
     if (!post) return;
     try {
