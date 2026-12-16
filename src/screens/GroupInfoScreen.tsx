@@ -1,26 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
-import {
-  ArrowLeft,
-  Edit2,
-  MessageCircle,
-  Bell,
-  Search,
-  ChevronRight,
-  UserPlus,
-  Shield,
-  User,
-  MoreVertical,
-  LogOut,
-  Trash2,
-  Heart,
-  Play,
-  Share2,
-  X,
-  Image,
-  Plus,
-} from "lucide-react";
+import { ArrowLeft, Edit2, MessageCircle, Bell, Search, ChevronRight, UserPlus, Shield, User, MoreVertical, LogOut, Trash2, Heart, Play, Share2, X, Image, Plus, Settings, Info, Users, Megaphone, BarChart3, Flame } from 'lucide-react';
 import { CHAT_THEMES } from "../constants/themes";
 import { queueGroupAction, listAnnouncements, listPolls, readChatHistory, type PendingGroupAction } from "../lib/groupChatActions";
 import { isRealGroupId, getGroup as getRealGroup, setGroupRole, removeGroupMember, addGroupMembers, leaveGroup as leaveRealGroup, updateGroup as updateRealGroup, deleteGroup as deleteRealGroup, getInviteLink, createInviteLink, updateInviteLink, skippedSummary, type Group as RealGroup, type InviteLink, type GroupVisibility } from '../lib/groupsApi';
@@ -541,7 +522,7 @@ export default function GroupInfoScreen() {
           <span className="text-white/60 text-xs font-bold uppercase tracking-wider">
             Media & Files
           </span>
-          <button onClick={() => groupId && navigate(`/chat/${groupId}`)} className="text-neon-blue text-xs font-medium flex items-center">
+          <button onClick={() => groupId && navigate(`/chat/${groupId}`)} className="hit-44 min-h-[32px] px-2 -mr-2 text-neon-blue text-sm font-medium flex items-center">
             Open chat <ChevronRight size={14} className="ml-1" />
           </button>
         </div>
@@ -652,13 +633,13 @@ export default function GroupInfoScreen() {
                   {inviteLinkCode ? inviteLinkCode.replace(/^https?:\/\//, '') : ''}
                 </span>
                 <div className="flex items-center gap-2">
-                  <button onClick={shareInvite} aria-label="Share invite link" className="p-1.5 bg-white/5 rounded-md text-white/80 hover:bg-white/10 transition-colors">
+                  <button onClick={shareInvite} aria-label="Share invite link" className="hit-44 p-2 bg-white/5 rounded-md text-white/80 hover:bg-white/10 transition-colors">
                     <Share2 size={16} />
                   </button>
-                  <button onClick={copyInvite} className="px-3 py-1.5 bg-white/10 rounded-md text-xs font-bold text-white hover:bg-white/20 transition-colors">
+                  <button onClick={copyInvite} className="hit-44 px-3 py-2 bg-white/10 rounded-md text-xs font-bold text-white hover:bg-white/20 transition-colors">
                     {inviteLinkCopied ? "Copied!" : "Copy"}
                   </button>
-                  <button onClick={resetInvite} className="px-3 py-1.5 bg-white/5 rounded-md text-xs font-medium text-white/60 hover:bg-white/10 transition-colors">
+                  <button onClick={resetInvite} className="hit-44 px-3 py-2 bg-white/5 rounded-md text-xs font-medium text-white/60 hover:bg-white/10 transition-colors">
                     Reset
                   </button>
                 </div>
@@ -708,7 +689,7 @@ export default function GroupInfoScreen() {
       <div className="bg-skrim-surface border-y border-white/5 py-2 mb-8">
         {group.isAdmin && (
           <button onClick={openEditGroup} data-testid="group-settings" className="w-full flex items-center px-4 py-3 text-white hover:bg-white/5 transition-colors">
-            <span className="w-6 opacity-60">⚙️</span>
+            <Settings size={18} className="w-6 mr-1 text-white/60" aria-hidden />
             <span className="text-sm font-medium">Group Settings</span>
           </button>
         )}
@@ -717,7 +698,7 @@ export default function GroupInfoScreen() {
           className="w-full flex justify-between items-center px-4 py-3 text-white hover:bg-white/5 transition-colors"
         >
           <div className="flex items-center">
-            <span className="w-6 opacity-60">🔔</span>
+            <Bell size={18} className="w-6 mr-1 text-white/60" aria-hidden />
             <span className="text-sm font-medium">Signals</span>
           </div>
           {isMuted && (
@@ -730,12 +711,12 @@ export default function GroupInfoScreen() {
           onClick={() => setShowExitConfirm(true)}
           className="w-full flex items-center px-4 py-3 text-red-400 hover:bg-white/5 transition-colors"
         >
-          <span className="w-6 opacity-60">🚪</span>
+          <LogOut size={18} className="w-6 mr-1" aria-hidden />
           <span className="text-sm font-medium">Exit Group</span>
         </button>
         {isRealGroup && group.myRole === 'owner' && (
           <button onClick={handleDeleteGroup} disabled={deletingGroup} data-testid="group-delete" className="w-full flex items-center px-4 py-3 text-red-500 hover:bg-white/5 transition-colors mt-2 disabled:opacity-50">
-            <span className="w-6 opacity-60">🗑️</span>
+            <Trash2 size={18} className="w-6 mr-1" aria-hidden />
             <span className="text-sm font-medium">{deletingGroup ? 'Deleting…' : 'Delete Group'}</span>
           </button>
         )}
@@ -955,7 +936,7 @@ export default function GroupInfoScreen() {
               </div>
             ))}
             {newPollOptions.length < 5 && (
-              <button onClick={() => setNewPollOptions([...newPollOptions, ""])} className="self-start text-neon-blue text-xs font-bold px-1 py-1">+ Add option</button>
+              <button onClick={() => setNewPollOptions([...newPollOptions, ""])} className="self-start min-h-[44px] text-neon-blue text-sm font-bold px-2">+ Add option</button>
             )}
           </div>
           <div className="flex justify-between items-center">
@@ -1173,14 +1154,18 @@ export default function GroupInfoScreen() {
         {group.isAdmin && (
           <button 
             onClick={openEditGroup}
-            className="text-neon-blue text-sm font-bold flex items-center gap-1 hover:opacity-80 active:scale-95 transition-all"
+            className="min-h-[44px] px-2 -mr-2 text-neon-blue text-sm font-bold flex items-center gap-1 hover:opacity-80 active:scale-95 transition-all"
           >
             <Edit2 size={14} /> Edit
           </button>
         )}
       </header>
 
-      <div className="flex-1 overflow-y-auto no-scrollbar pb-10">
+      {/* Medium round 13 (CON-B107, CON-B117): room at the bottom so the last
+          row (Delete Group) isn't under the tab bar, and a readable width on
+          a wide screen. */}
+      <div className="flex-1 overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h)+48px)]">
+        <div className="content-width">
         {/* Identity Section */}
         <div className="flex flex-col items-center pt-8 pb-6 bg-[#0A0A0C]">
           <div className="w-24 h-24 rounded-full bg-gradient-to-br from-orange-500 to-red-500 border border-white/10 flex items-center justify-center text-5xl mb-4 shadow-lg shadow-orange-500/20 overflow-hidden">
@@ -1237,23 +1222,25 @@ export default function GroupInfoScreen() {
         </div>
 
         {/* Tabs */}
-        <div className="flex border-y border-white/5 bg-[#0A0A0C] sticky top-0 z-10">
+        <div role="tablist" aria-label="Group sections" className="flex border-y border-white/5 bg-[#0A0A0C] sticky top-0 z-10">
           {[
-            { id: "info", icon: "ℹ️", label: "Info" },
-            { id: "members", icon: "👥", label: "Members" },
-            { id: "announcements", icon: "📢", label: "News" },
-            { id: "polls", icon: "📊", label: "Polls" },
-            { id: "vibes", icon: "🔥", label: "Vibes" },
+            // Medium round 13 (CON-B110): line icons like the rest of the app,
+            // full names, and inactive tabs you can read.
+            { id: "info", icon: Info, label: "Info" },
+            { id: "members", icon: Users, label: "Members" },
+            { id: "announcements", icon: Megaphone, label: "News" },
+            { id: "polls", icon: BarChart3, label: "Polls" },
+            { id: "vibes", icon: Flame, label: "Vibes" },
           ].map((tab) => (
             <button
               key={tab.id}
+              role="tab"
+              aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id as any)}
-              className={`flex-1 py-3 text-xs font-bold uppercase tracking-wider relative flex items-center justify-center gap-1.5 transition-colors ${activeTab === tab.id ? "text-white" : "text-white/40 hover:text-white/70"}`}
+              className={`flex-1 min-w-0 min-h-[48px] py-2 text-[11px] font-semibold relative flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 transition-colors ${activeTab === tab.id ? "text-white" : "text-white/60 hover:text-white/80"}`}
             >
-              <span className="text-[14px] leading-none mb-[1px]">
-                {tab.icon}
-              </span>{" "}
-              {tab.label.substring(0, 4)}
+              <tab.icon size={16} aria-hidden className={activeTab === tab.id ? "text-neon-blue" : ""} />
+              <span className="truncate max-w-full">{tab.label}</span>
               {activeTab === tab.id && (
                 <div className="absolute bottom-0 inset-x-0 mx-auto w-1/2 h-0.5 bg-neon-blue rounded-t-full shadow-[0_-2px_10px_rgba(0,240,255,0.5)]" />
               )}
@@ -1267,6 +1254,7 @@ export default function GroupInfoScreen() {
           {activeTab === "announcements" && renderAnnouncementsTab()}
           {activeTab === "polls" && renderPollsTab()}
           {activeTab === "vibes" && renderVibesTab()}
+        </div>
         </div>
       </div>
 
@@ -1283,7 +1271,7 @@ export default function GroupInfoScreen() {
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="relative z-50 bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl pt-2 pb-[calc(6rem+env(safe-area-inset-bottom))] max-h-[85vh] overflow-y-auto flex flex-col items-center"
+              className="sheet-panel w-full relative z-50 bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl pt-2 pb-[calc(6rem+env(safe-area-inset-bottom))] max-h-[85vh] overflow-y-auto flex flex-col items-center"
             >
               <div className="w-12 h-1.5 bg-white/20 rounded-full mb-6" />
               <div className="flex flex-col items-center mb-6">
@@ -1648,7 +1636,7 @@ export default function GroupInfoScreen() {
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="relative z-50 bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl pt-6 pb-8 px-6 flex flex-col rounded-2xl shadow-2xl pb-10"
+              className="sheet-panel w-full relative z-50 bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl pt-6 pb-8 px-6 flex flex-col rounded-2xl shadow-2xl pb-10"
             >
               <div className="flex justify-between items-center mb-6">
                 <h3 className="text-white font-bold text-lg">

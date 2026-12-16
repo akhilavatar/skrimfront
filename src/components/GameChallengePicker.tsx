@@ -67,7 +67,7 @@ export function GameChallengePicker({ onClose, onSendChallenge, opponentName }: 
         animate={{ y: 0 }} 
         exit={{ y: '100%' }}
         transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-        className="relative z-10 bg-skrim-surface-2 border-t border-neon-purple/30 rounded-t-3xl flex flex-col max-h-[85vh] shadow-[0_-20px_50px_rgba(176,38,255,0.15)] overflow-hidden"
+        className="sheet-panel w-full relative z-10 bg-skrim-surface-2 border-t border-neon-purple/30 rounded-t-3xl flex flex-col max-h-[85vh] shadow-[0_-20px_50px_rgba(176,38,255,0.15)] overflow-hidden"
       >
         {!selectedGame ? (
           <>

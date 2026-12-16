@@ -101,7 +101,8 @@ export default function LiveStreamScreen() {
         <header className="sticky top-0 z-20 bg-[#0A0A14]/80 backdrop-blur-xl flex items-center gap-3 px-4 py-3 border-b border-white/5">
           <button
             onClick={() => navigate(-1)}
-            className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors"
+            aria-label="Back"
+            className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors"
           >
             <ArrowLeft className="w-4 h-4 text-white" />
           </button>
@@ -317,7 +318,7 @@ function StreamWatchView({
           <button
             onClick={() => void handleEndOrLeave()}
             disabled={ending}
-            className="bg-black/50 backdrop-blur-md hover:bg-black/70 text-white text-xs font-semibold px-3 py-1.5 rounded-full flex items-center gap-1.5 disabled:opacity-50"
+            className="bg-black/50 backdrop-blur-md hover:bg-black/70 text-white text-sm font-semibold min-h-11 px-4 py-2 rounded-full flex items-center gap-1.5 disabled:opacity-50"
           >
             <X className="w-3.5 h-3.5" /> {isHost ? (ending ? "Ending…" : "End stream") : "Leave"}
           </button>
@@ -332,8 +333,9 @@ function StreamWatchView({
                   callEngine.groupMuteMic(next);
                   setIsMuted(next);
                 }}
-                className={`w-10 h-10 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${isMuted ? "bg-white text-black" : "bg-black/50 text-white hover:bg-black/70"}`}
+                className={`w-11 h-11 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${isMuted ? "bg-white text-black" : "bg-black/50 text-white hover:bg-black/70"}`}
                 title={isMuted ? "Unmute" : "Mute"}
+                aria-label={isMuted ? "Unmute" : "Mute"}
               >
                 {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
               </button>
@@ -343,8 +345,9 @@ function StreamWatchView({
                   callEngine.groupToggleCamera(!next);
                   setIsCameraOff(next);
                 }}
-                className={`w-10 h-10 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${isCameraOff ? "bg-white text-black" : "bg-black/50 text-white hover:bg-black/70"}`}
+                className={`w-11 h-11 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${isCameraOff ? "bg-white text-black" : "bg-black/50 text-white hover:bg-black/70"}`}
                 title={isCameraOff ? "Turn camera on" : "Turn camera off"}
+                aria-label={isCameraOff ? "Turn camera on" : "Turn camera off"}
               >
                 {isCameraOff ? <CameraOff className="w-4 h-4" /> : <VideoIcon className="w-4 h-4" />}
               </button>
@@ -353,7 +356,8 @@ function StreamWatchView({
           <div className="relative">
             <button
               onClick={() => setShowReactionPicker((v) => !v)}
-              className="w-10 h-10 rounded-full bg-black/50 backdrop-blur-md flex items-center justify-center text-white hover:bg-black/70 transition-colors"
+              aria-label="Send a reaction"
+              className="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md flex items-center justify-center text-white hover:bg-black/70 transition-colors"
             >
               <Smile className="w-4 h-4" />
             </button>
@@ -366,7 +370,7 @@ function StreamWatchView({
                   className="absolute bottom-full mb-2 left-0 bg-black/80 backdrop-blur-xl rounded-full border border-white/10 px-3 py-2 flex items-center gap-2"
                 >
                   {REACTION_EMOJIS.map((emoji) => (
-                    <button key={emoji} onClick={() => handleSendReaction(emoji)} className="text-2xl hover:scale-125 transition-transform">
+                    <button key={emoji} onClick={() => handleSendReaction(emoji)} aria-label={`React ${emoji}`} className="text-2xl min-w-11 min-h-11 hover:scale-125 transition-transform">
                       {emoji}
                     </button>
                   ))}

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, MoreVertical, MapPin, Link as LinkIcon, Zap, PlaySquare, Bookmark, Repeat, MessageCircle, Eye, Calendar, Sparkles, Bell, BellOff, VolumeX, Volume2, UserX, Flag, Pin, QrCode, Star, Users, BookOpen, Briefcase, ExternalLink, Lock, Ban } from 'lucide-react';
+import { ArrowLeft, MoreVertical, MapPin, Link as LinkIcon, Zap, PlaySquare, Bookmark, Repeat, MessageCircle, Eye, Calendar, Sparkles, Bell, BellOff, VolumeX, Volume2, UserX, Flag, Pin, QrCode, Star, Users, BookOpen, Briefcase, ExternalLink, Lock, Ban, Send, Flame, Heart } from 'lucide-react';
 import { ReportUserSheet } from '../components/ReportUserSheet';
 import { motion, AnimatePresence } from 'motion/react';
 import { mockPosts } from '../lib/mock/mockData';
@@ -489,7 +489,7 @@ export default function OtherUserProfileScreen() {
       )}
       {/* Header */}
       <div className="sticky top-0 z-40 bg-skrim-bg/80 backdrop-blur-xl border-b border-white/5 py-4 px-4 flex items-center justify-between">
-        <button onClick={() => navigate(-1)} className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-white/10 transition active:scale-95">
+        <button aria-label="Back" onClick={() => navigate(-1)} className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/10 transition active:scale-95">
           <ArrowLeft className="w-6 h-6 text-white" />
         </button>
         <div className="flex items-center gap-1">
@@ -502,15 +502,17 @@ export default function OtherUserProfileScreen() {
                  toggleCreatorSignals(user.username);
                  handleShowToast(isCreatorNotifEnabled ? `Signals muted for ${user.displayName}` : `Signals enabled for ${user.displayName}`);
               }} 
-              className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-white/10 transition active:scale-95"
+              aria-label={isCreatorNotifEnabled ? "Turn off post alerts" : "Turn on post alerts"}
+              aria-pressed={isCreatorNotifEnabled}
+              className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/10 transition active:scale-95"
             >
               {isCreatorNotifEnabled ? <Bell className="w-5 h-5 text-neon-purple shadow-neon-purple drop-shadow" /> : <BellOff className="w-5 h-5 text-gray-500" />}
             </button>
           )}
-          <button onClick={() => setShowQRScanner(true)} className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-white/10 transition active:scale-95">
+          <button aria-label="Show QR code" onClick={() => setShowQRScanner(true)} className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/10 transition active:scale-95">
             <QrCode className="w-5 h-5 text-white" />
           </button>
-          <button onClick={() => setShowMoreMenu(true)} className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-white/10 transition active:scale-95">
+          <button aria-label="More options" onClick={() => setShowMoreMenu(true)} className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/10 transition active:scale-95">
             <MoreVertical className="w-6 h-6 text-white" />
           </button>
         </div>
@@ -536,26 +538,27 @@ export default function OtherUserProfileScreen() {
                <AvatarWithRing src={user.avatar} size="xl" className="border-4 border-skrim-bg shrink-0 bg-skrim-surface shadow-[0_0_15px_rgba(0,0,0,0.5)]" showOnlineDot username={user.username} />
             </div>
             
-            <div className="flex flex-col items-end gap-2">
-               <div className="flex gap-2">
+            <div className="flex flex-col items-end gap-2 flex-1 min-w-0 ml-3">
+               <div className="flex flex-wrap justify-end gap-2">
                   <FollowButton userId={user.id} variant="profile" onFollowChange={(isFollowing) => setFollowStatus(prev => ({ ...prev, following: isFollowing }))} />
                   <button 
                     onClick={() => navigate(`/books/${user.username.replace('@', '')}`)}
-                    className="px-4 h-10 rounded-xl bg-neon-purple/10 border border-neon-purple/30 text-neon-blue flex items-center justify-center hover:bg-neon-purple/20 transition active:scale-95 gap-2 font-bold text-sm shadow-[0_0_15px_rgba(176,38,255,0.1)]"
+                    aria-label="Books"
+                    className="min-w-11 px-3 sm:px-4 h-11 rounded-xl bg-neon-purple/10 border border-neon-purple/30 text-neon-blue flex items-center justify-center hover:bg-neon-purple/20 transition active:scale-95 gap-2 font-bold text-sm whitespace-nowrap shadow-[0_0_15px_rgba(176,38,255,0.1)]"
                   >
-                    <BookOpen className="w-4 h-4" /> Books
+                    <BookOpen className="w-4 h-4" /> <span className="hidden sm:inline">Books</span>
                   </button>
                   {(followStatus.following || followStatus.followedBy) && (
                     <button
                       onClick={handleMessageClick}
                       disabled={openingChat}
                       aria-busy={openingChat}
-                      className="px-4 h-10 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center hover:bg-white/20 transition active:scale-95 gap-2 font-bold text-sm disabled:opacity-60 disabled:cursor-wait"
+                      className="px-4 h-11 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center hover:bg-white/20 transition active:scale-95 gap-2 font-bold text-sm whitespace-nowrap disabled:opacity-60 disabled:cursor-wait"
                     >
                       {followStatus.following && followStatus.followedBy ? (
                          <><MessageCircle className="w-5 h-5 text-white" /> {openingChat ? 'Opening…' : 'Message'}</>
                       ) : (
-                         requestSent ? "Request Sent" : "📨 Send Request"
+                         requestSent ? "Request sent" : <><Send className="w-4 h-4" aria-hidden="true" /> Send request</>
                       )}
                     </button>
                   )}
@@ -659,22 +662,22 @@ export default function OtherUserProfileScreen() {
                <div className="grid grid-cols-4 gap-2 mb-6">
                   <button onClick={() => setActiveStatType('pulse')} className="bg-skrim-surface border border-white/5 rounded-xl p-3 flex flex-col items-center justify-center gap-1 group w-full">
                     <Zap className="w-5 h-5 text-yellow-400 group-hover:drop-shadow-[0_0_8px_rgba(250,204,21,0.8)] transition-all" />
-                    <span className="text-[10px] text-gray-400">Score</span>
+                    <span className="text-[11px] text-gray-300">Score</span>
                     <span className="text-xs font-bold text-white">{(stats.pulseScore >= 1000 ? (stats.pulseScore / 1000).toFixed(1) + 'K' : stats.pulseScore)}</span>
                   </button>
                   <button onClick={() => setActiveStatType('blaze')} className="bg-skrim-surface border border-white/5 rounded-xl p-3 flex flex-col items-center justify-center gap-1 group w-full">
-                    <span className="text-xl group-hover:scale-110 transition-transform">🔥</span>
-                    <span className="text-[10px] text-gray-400">Blaze Run</span>
+                    <Flame className="w-5 h-5 text-orange-400 group-hover:drop-shadow-[0_0_8px_rgba(251,146,60,0.8)] transition-all" />
+                    <span className="text-[11px] text-gray-300">Blaze Run</span>
                     <span className="text-xs font-bold text-white">{stats.blazeRun}</span>
                   </button>
                   <button onClick={() => setActiveStatType('views')} className="bg-skrim-surface border border-white/5 rounded-xl p-3 flex flex-col items-center justify-center gap-1 group w-full">
                     <Eye className="w-5 h-5 text-blue-400 group-hover:drop-shadow-[0_0_8px_rgba(96,165,250,0.8)] transition-all" />
-                    <span className="text-[10px] text-gray-400">Views</span>
+                    <span className="text-[11px] text-gray-300">Views</span>
                     <span className="text-xs font-bold text-white">{(stats.profileViews >= 1000 ? (stats.profileViews / 1000).toFixed(1) + 'K' : stats.profileViews)}</span>
                   </button>
                   <button onClick={() => setActiveStatType('vibe')} className="bg-skrim-surface border border-white/5 rounded-xl p-3 flex flex-col items-center justify-center gap-1 group w-full">
-                    <span className="text-xl group-hover:scale-110 transition-transform">💜</span>
-                    <span className="text-[10px] text-gray-400">Rating</span>
+                    <Heart className="w-5 h-5 text-neon-purple-text group-hover:drop-shadow-[0_0_8px_rgba(199,125,255,0.8)] transition-all" />
+                    <span className="text-[11px] text-gray-300">Rating</span>
                     <span className="text-xs font-bold text-white">{stats.vibeRating}</span>
                   </button>
                </div>
@@ -946,7 +949,7 @@ export default function OtherUserProfileScreen() {
             <motion.div 
                initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
                transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-               className="fixed bottom-0 inset-x-0 bg-skrim-surface border-t border-white/10 rounded-t-3xl z-[120] pb-10 px-4 pt-4"
+               className="sheet-panel w-full fixed bottom-0 inset-x-0 bg-skrim-surface border-t border-white/10 rounded-t-3xl z-[120] pb-10 px-4 pt-4"
             >
                <div className="w-12 h-1 bg-white/20 rounded-full mx-auto mb-6" />
                <div className="flex flex-col gap-2">

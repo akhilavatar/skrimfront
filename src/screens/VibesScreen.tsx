@@ -8,6 +8,7 @@ import {
   Music, Heart, Play, Pause, ChevronUp, ChevronDown, Search, X,
   MoreHorizontal, Plus, Image as ImageIcon, Video, RefreshCw, Send,
   Hash, Tag, Repeat, Maximize, Minimize, Trash2,
+  Flame, Sparkles, MapPin, User,
 } from 'lucide-react';
 import { saveRecord, getAllRecords, deleteRecord, compressImage } from '../lib/services/mediaStorage';
 import { scanMedia } from '../lib/services/contentModeration';
@@ -260,7 +261,7 @@ function VibeCommentsListAndInput({
             ? "flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white transition-all duration-300 focus:outline-none focus:bg-white/10 focus:border-neon-purple placeholder-white/20 font-mono"
             : "flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white transition-all duration-300 focus:outline-none focus:bg-white/10 focus:border-neon-purple focus:shadow-[0_0_15px_rgba(176,38,255,0.25)] placeholder-white/20 font-mono"}
         />
-        <button
+        <button aria-label="Send"
           type="submit"
           className={isMobile
             ? "px-4.5 rounded-xl bg-gradient-to-r from-neon-purple to-[#7B2cFF] text-white flex items-center justify-center transition-all duration-300 active:scale-95"
@@ -1563,7 +1564,7 @@ function VibeCard({
               </button>
 
               {/* Bookmark (Save) Action button */}
-              <button 
+              <button aria-label="Save to Identity" 
                 onClick={async () => {
                   if (saved) {
                     if (!(await unsavePost((vibe as any).serverVibeId || vibe.id))) return;
@@ -1599,7 +1600,7 @@ function VibeCard({
               </button>
 
               {/* External Share button */}
-              <button 
+              <button aria-label="Share" 
                 onClick={handleShare}
                 className="p-1.5 rounded-lg bg-white/5 border border-white/5 text-white/60 hover:border-white/10 hover:text-white flex items-center transition-all duration-300"
                 title="Share"
@@ -1725,7 +1726,7 @@ function VibeCard({
             </button>
             )}
             {/* Fullscreen switch */}
-            <button
+            <button aria-label="Fullscreen"
               onClick={handleToggleFullscreen}
               className="w-8 h-8 rounded-full bg-black/40 backdrop-blur-md border border-white/10 flex items-center justify-center text-white active:scale-90"
               title="Fullscreen"
@@ -1736,7 +1737,7 @@ function VibeCard({
         </div>
 
         {/* HUD Right Actions Column Overlay */}
-        <div className="absolute right-3.5 bottom-24 flex flex-col items-center gap-4.5 z-10 select-none pointer-events-auto">
+        <div className="absolute right-3.5 bottom-[calc(var(--bottom-nav-h)+5rem)] flex flex-col items-center gap-4.5 z-10 select-none pointer-events-auto">
           {/* Creator Profile Avatar with Live telemetry ring */}
           <div className="relative w-12 h-12 flex items-center justify-center">
             {/* SVG circle progress around avatar */}
@@ -1803,7 +1804,7 @@ function VibeCard({
             }`}>
               <Zap className={`w-5 h-5 ${liked ? 'fill-neon-purple' : ''}`} />
             </div>
-            <span className="text-[10px] font-mono font-bold text-white drop-shadow-md">{fmt(totalReactions)}</span>
+            <span className="text-[11px] font-semibold text-white drop-shadow-md">{totalReactions > 0 ? fmt(totalReactions) : 'React'}</span>
           </button>
           {/* Press-and-hold reaction picker (phones have no reaction row). */}
           {showHoldReactions && (
@@ -1830,7 +1831,7 @@ function VibeCard({
             <div className="w-11 h-11 rounded-full bg-black/40 backdrop-blur-md border border-white/10 flex items-center justify-center text-white/80">
               <MessageCircle className="w-5 h-5" />
             </div>
-            <span className="text-[10px] font-mono font-bold text-white drop-shadow-md">{fmt(commentCount)}</span>
+            <span className="text-[11px] font-semibold text-white drop-shadow-md">{commentCount > 0 ? fmt(commentCount) : 'Comment'}</span>
           </button>
 
           {/* Save / Bookmark Button */}
@@ -1854,7 +1855,7 @@ function VibeCard({
             }`}>
               <Bookmark className={`w-5 h-5 ${saved ? 'fill-neon-blue' : ''}`} />
             </div>
-            <span className="text-[10px] font-mono font-bold text-white drop-shadow-md">{saved ? 'SAVED' : 'SAVE'}</span>
+            <span className="text-[11px] font-semibold text-white drop-shadow-md">{saved ? 'Saved' : 'Save'}</span>
           </button>
 
           {/* Reshare / Repost Button */}
@@ -1869,7 +1870,7 @@ function VibeCard({
             }`}>
               <Repeat className="w-5 h-5" />
             </div>
-            <span className="text-[10px] font-mono font-bold text-white drop-shadow-md">{fmt(resharesCount)}</span>
+            <span className="text-[11px] font-semibold text-white drop-shadow-md">{resharesCount > 0 ? fmt(resharesCount) : 'Repost'}</span>
           </button>
 
           {/* External Share Link Button */}
@@ -1881,12 +1882,12 @@ function VibeCard({
             <div className="w-11 h-11 rounded-full bg-black/40 backdrop-blur-md border border-white/10 flex items-center justify-center text-white/80">
               <Share2 className="w-5 h-5" />
             </div>
-            <span className="text-[10px] font-mono font-bold text-white drop-shadow-md">SHARE</span>
+            <span className="text-[11px] font-semibold text-white drop-shadow-md">Share</span>
           </button>
         </div>
 
         {/* HUD Bottom Content Overlays (Metadata, Captions, Music Ticker) */}
-        <div className="absolute left-4 right-18 bottom-6 flex flex-col gap-2.5 z-10 pointer-events-none select-text">
+        <div className="absolute left-4 right-18 bottom-[calc(var(--bottom-nav-h)+1.5rem)] flex flex-col gap-2.5 z-10 pointer-events-none select-text">
           
           {(vibe as any).resharedBy && (
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-neon-blue drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
@@ -1929,7 +1930,7 @@ function VibeCard({
           {/* Curated looping Music capsule */}
           <div className="flex items-center gap-1.5 text-neon-purple bg-neon-purple/15 border border-neon-purple/35 rounded-full px-3 py-1 w-fit select-none pointer-events-auto max-w-[200px] truncate">
             <Music className="w-3.5 h-3.5 animate-pulse shrink-0 text-neon-purple" />
-            <span className="text-[9px] font-mono font-black tracking-tight truncate leading-none uppercase">
+            <span className="text-[11px] font-semibold tracking-tight truncate leading-none">
               {vibe.audio?.split('·')[0] || 'Original Audio'}
             </span>
           </div>
@@ -1961,7 +1962,7 @@ function VibeCard({
                 animate={{ y: 0 }}
                 exit={{ y: '100%' }}
                 transition={{ type: 'spring', damping: 26, stiffness: 220 }}
-                className="absolute bottom-0 left-0 right-0 h-[65%] bg-[#0A0A0F]/95 backdrop-blur-xl border-t border-white/10 rounded-t-3xl p-4 flex flex-col z-40 pointer-events-auto shadow-[0_-15px_30px_rgba(0,0,0,0.8)]"
+                className="sheet-panel w-full absolute bottom-0 left-0 right-0 h-[65%] bg-[#0A0A0F]/95 backdrop-blur-xl border-t border-white/10 rounded-t-3xl p-4 flex flex-col z-40 pointer-events-auto shadow-[0_-15px_30px_rgba(0,0,0,0.8)]"
               >
                 {/* Grab handle */}
                 <div className="flex justify-center mb-1.5 shrink-0"><div className="w-10 h-1 rounded-full bg-white/20" /></div>
@@ -2370,7 +2371,7 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
           <motion.div
             initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
             transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-            className="fixed bottom-0 left-0 right-0 z-[90] bg-[#0d0010] rounded-t-3xl border-t border-white/10 max-h-[90vh] flex flex-col"
+            className="sheet-panel w-full fixed bottom-0 left-0 right-0 z-[90] bg-[#0d0010] rounded-t-3xl border-t border-white/10 max-h-[90vh] flex flex-col"
           >
             <div className="flex justify-center pt-3 pb-1">
               <div className="w-10 h-1 rounded-full bg-white/20" />
@@ -2479,7 +2480,7 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
                     )}
                   </div>
                   <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar py-1.5">
-                    <button
+                    <button aria-label="Close"
                       type="button"
                       onClick={() => setBgColor(null)}
                       className={`w-9 h-9 aspect-square rounded-full border-2 shrink-0 flex items-center justify-center transition-all ${
@@ -2513,7 +2514,7 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
                         ) : (
                           <img src={mediaUrl || null} alt="" className="w-full h-full object-cover" />
                         )}
-                        <button
+                        <button aria-label="Close"
                           type="button"
                           onClick={() => { setMediaUrl(null); setMediaKind(null); setMediaLimitWarning(null); }}
                           className="absolute top-2.5 right-2.5 w-7 h-7 bg-black/70 hover:bg-red-600/90 rounded-full flex items-center justify-center transition-colors"
@@ -2719,7 +2720,7 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
                         <p className="text-white/40 text-[10px] truncate">Loop starting from {(music.start_ms / 1000).toFixed(0)}s</p>
                       </div>
                     </div>
-                    <button
+                    <button aria-label="Close"
                       type="button"
                       onClick={() => { setMusic(null); setUseOriginalAudio(true); }}
                       className="p-1 text-white/40 hover:text-red-400 transition-colors"
@@ -2786,7 +2787,7 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
                 <motion.div
                   initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
                   transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-                  className="fixed bottom-0 left-0 right-0 z-[96] bg-[#0d0010] rounded-t-3xl border-t border-white/10 px-5 pb-8 pt-3"
+                  className="sheet-panel w-full fixed bottom-0 left-0 right-0 z-[96] bg-[#0d0010] rounded-t-3xl border-t border-white/10 px-5 pb-8 pt-3"
                 >
                   <div className="flex justify-center pb-3"><div className="w-10 h-1 rounded-full bg-white/20" /></div>
                   <h3 className="text-white font-bold text-base mb-4">Pick a background color</h3>
@@ -2825,7 +2826,7 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
                 <motion.div
                   initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
                   transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-                  className="fixed bottom-0 left-0 right-0 z-[96] bg-[#0d0010] rounded-t-3xl border-t border-white/10 px-5 pb-8 pt-3"
+                  className="sheet-panel w-full fixed bottom-0 left-0 right-0 z-[96] bg-[#0d0010] rounded-t-3xl border-t border-white/10 px-5 pb-8 pt-3"
                 >
                   <div className="flex justify-center pb-3"><div className="w-10 h-1 rounded-full bg-white/20" /></div>
                   <h3 className="text-white font-bold text-base mb-4">Pick a mood</h3>
@@ -3306,12 +3307,12 @@ export default function VibesScreen() {
   }, [currentIdx]);
 
   const FILTERS = [
-    { id: 'foryou',   label: '⚡ For You' },
-    { id: 'following',label: '💜 Following' },
-    { id: 'trending', label: '🔥 Trending' },
-    { id: 'new',      label: '✨ Fresh' },
-    { id: 'orbit',   label: '📍 Orbit' },
-    { id: 'myvibes',  label: '👤 My Vibes' },
+    { id: 'foryou',   label: 'For You',   icon: Zap },
+    { id: 'following',label: 'Following', icon: Heart },
+    { id: 'trending', label: 'Trending',  icon: Flame },
+    { id: 'new',      label: 'Fresh',     icon: Sparkles },
+    { id: 'orbit',    label: 'Orbit',     icon: MapPin },
+    { id: 'myvibes',  label: 'My Vibes',  icon: User },
   ];
 
   if (error) {
@@ -3351,13 +3352,14 @@ export default function VibesScreen() {
                 key={f.id}
                 ref={activeFilter === f.id ? (el: HTMLButtonElement | null) => { el?.scrollIntoView({ inline: 'center', block: 'nearest' }); } : undefined}
                 onClick={() => { setActiveFilter(f.id); setVibes([]); setLoading(true); }}
-                className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-200 ${
+                className={`shrink-0 inline-flex items-center gap-1 min-h-9 px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-200 ${
                   activeFilter === f.id
                     ? 'bg-neon-purple text-white shadow-lg shadow-neon-purple/40'
                     : 'bg-black/40 backdrop-blur text-white/60 border border-white/10'
                 }`}
               >
-                {f.label}
+                <f.icon className="w-3.5 h-3.5" aria-hidden="true" />
+              {f.label}
               </button>
             ))}
           </div>
@@ -3366,14 +3368,14 @@ export default function VibesScreen() {
         {/* Header action buttons on Top Right */}
         <div className="absolute top-7 right-4 z-30 flex items-center gap-2">
           {activeFilter !== 'myvibes' && (
-            <button
+            <button aria-label="Refresh"
               disabled
               className="w-10 h-10 rounded-full bg-black/40 backdrop-blur flex items-center justify-center shadow-lg border border-white/10 text-white/30"
             >
               <RefreshCw className="w-4 h-4 animate-spin" />
             </button>
           )}
-          <button
+          <button aria-label="Add"
             disabled
             className="w-10 h-10 rounded-full bg-gradient-to-br from-neon-purple/50 to-neon-blue/50 flex items-center justify-center shadow-lg border border-white/10 text-white/30"
           >
@@ -3408,13 +3410,14 @@ export default function VibesScreen() {
                 key={f.id}
                 ref={activeFilter === f.id ? (el: HTMLButtonElement | null) => { el?.scrollIntoView({ inline: 'center', block: 'nearest' }); } : undefined}
                 onClick={() => { setActiveFilter(f.id); setVibes([]); setLoading(true); }}
-                className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-200 ${
+                className={`shrink-0 inline-flex items-center gap-1 min-h-9 px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-200 ${
                   activeFilter === f.id
                     ? 'bg-neon-purple text-white shadow-lg shadow-neon-purple/40'
                     : 'bg-black/40 backdrop-blur text-white/60 border border-white/10'
                 }`}
               >
-                {f.label}
+                <f.icon className="w-3.5 h-3.5" aria-hidden="true" />
+              {f.label}
               </button>
             ))}
           </div>
@@ -3511,12 +3514,13 @@ export default function VibesScreen() {
               key={f.id}
               ref={activeFilter === f.id ? (el: HTMLButtonElement | null) => { el?.scrollIntoView({ inline: 'center', block: 'nearest' }); } : undefined}
                 onClick={() => { setActiveFilter(f.id); setVibes([]); setLoading(true); }}
-              className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-200 ${
+              className={`shrink-0 inline-flex items-center gap-1 min-h-9 px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-200 ${
                 activeFilter === f.id
                   ? 'bg-neon-purple text-white shadow-lg shadow-neon-purple/40'
                   : 'bg-black/40 backdrop-blur text-white/60 border border-white/10'
               }`}
             >
+              <f.icon className="w-3.5 h-3.5" aria-hidden="true" />
               {f.label}
             </button>
           ))}

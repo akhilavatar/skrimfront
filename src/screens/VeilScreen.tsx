@@ -238,8 +238,8 @@ export default function VeilScreen() {
                      <p className="text-skrim-muted mb-8 font-mono text-sm leading-relaxed">
                        "Private conversations protected by biometric security and message cloaking."
                      </p>
-                     <button onClick={() => setSetupStep(2)} className="w-full py-3 bg-[rgba(255,255,255,0.1)] hover:bg-[rgba(255,255,255,0.15)] rounded-xl uppercase font-bold tracking-widest text-sm transition-colors duration-400 border border-[rgba(255,255,255,0.05)]">
-                        Continue →
+                     <button onClick={() => setSetupStep(2)} className="btn-primary w-full text-sm">
+                        Continue
                      </button>
                    </motion.div>
                  )}
@@ -251,8 +251,8 @@ export default function VeilScreen() {
                      <p className="text-skrim-muted mb-8 font-mono text-sm leading-relaxed">
                        "Nobody can see your Veil conversations. Not even SkrimChat."
                      </p>
-                     <button onClick={() => setSetupStep(3)} className="w-full py-3 bg-[rgba(255,255,255,0.1)] hover:bg-[rgba(255,255,255,0.15)] rounded-xl uppercase font-bold tracking-widest text-sm transition-colors duration-400 border border-[rgba(255,255,255,0.05)]">
-                        Continue →
+                     <button onClick={() => setSetupStep(3)} className="btn-primary w-full text-sm">
+                        Continue
                      </button>
                    </motion.div>
                  )}

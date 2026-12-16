@@ -401,10 +401,9 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
-            className={`whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold capitalize transition-all ${
-              activeTab === tab 
-                ? 'bg-white text-black' 
-                : 'bg-white/5 text-white/60 hover:bg-white/10'
+            aria-pressed={activeTab === tab}
+            className={`chip whitespace-nowrap text-sm font-bold capitalize transition-all ${
+              activeTab === tab ? 'chip-selected' : 'hover:bg-white/10'
             }`}
           >
             {tab}

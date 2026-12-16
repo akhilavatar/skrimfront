@@ -120,7 +120,7 @@ export default function PremiumManageScreen() {
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setPickerOpen(false)} className="fixed inset-0 z-[200] bg-black/70" />
             <motion.div
               initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="fixed bottom-0 inset-x-0 z-[210] bg-skrim-surface-3 rounded-t-3xl border-t border-white/10 p-6 pb-safe-bottom max-h-[85vh] overflow-y-auto no-scrollbar"
+              className="sheet-panel w-full fixed bottom-0 inset-x-0 z-[210] bg-skrim-surface-3 rounded-t-3xl border-t border-white/10 p-6 pb-safe-bottom max-h-[85vh] overflow-y-auto no-scrollbar"
             >
               <h3 className="text-lg font-bold text-white mb-4">Mark Content Premium</h3>
               <div className="grid grid-cols-3 gap-2 mb-5">

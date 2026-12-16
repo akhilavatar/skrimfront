@@ -502,7 +502,7 @@ let cloakPressTimer: NodeJS.Timeout | null = null;
             <motion.div 
               initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="absolute bottom-0 left-0 right-0 z-[70] bg-[#0A0A10] border-t border-[rgba(255,255,255,0.08)] rounded-t-3xl p-5 pb-auto pt-5"
+              className="sheet-panel w-full absolute bottom-0 left-0 right-0 z-[70] bg-[#0A0A10] border-t border-[rgba(255,255,255,0.08)] rounded-t-3xl p-5 pb-auto pt-5"
             >
               <div className="flex items-center justify-between mb-4">
                 <span className="text-white font-mono text-[11px] tracking-widest uppercase">Set self-destruct timer</span>
@@ -668,7 +668,7 @@ let cloakPressTimer: NodeJS.Timeout | null = null;
             <motion.div 
               initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="absolute bottom-0 left-0 right-0 z-[70] bg-[#0c0c16] border-t border-[rgba(255,255,255,0.08)] rounded-t-3xl p-6 pb-auto pt-6"
+              className="sheet-panel w-full absolute bottom-0 left-0 right-0 z-[70] bg-[#0c0c16] border-t border-[rgba(255,255,255,0.08)] rounded-t-3xl p-6 pb-auto pt-6"
             >
               <div className="flex flex-col items-center mb-8">
                 <div className="w-20 h-20 rounded-full bg-[rgba(255,255,255,0.05)] flex items-center justify-center text-white text-3xl mb-4 font-light">
@@ -726,7 +726,7 @@ let cloakPressTimer: NodeJS.Timeout | null = null;
             <motion.div 
               initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="absolute bottom-0 left-0 right-0 z-[70] bg-[#0A0A10] border-t border-[rgba(255,255,255,0.08)] rounded-t-3xl p-5 pb-auto pt-5"
+              className="sheet-panel w-full absolute bottom-0 left-0 right-0 z-[70] bg-[#0A0A10] border-t border-[rgba(255,255,255,0.08)] rounded-t-3xl p-5 pb-auto pt-5"
             >
               <div className="flex items-center justify-between mb-4">
                 <span className="text-white font-mono text-[11px] tracking-widest uppercase flex items-center gap-2"><Flame size={14} className="text-[#FF9900]" /> Default timer for this chat</span>
@@ -796,7 +796,7 @@ let cloakPressTimer: NodeJS.Timeout | null = null;
             <motion.div 
               initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="absolute bottom-0 left-0 right-0 z-[70] bg-[#0A0A10] border-t border-[rgba(255,255,255,0.08)] rounded-t-3xl p-5 pb-auto pt-5"
+              className="sheet-panel w-full absolute bottom-0 left-0 right-0 z-[70] bg-[#0A0A10] border-t border-[rgba(255,255,255,0.08)] rounded-t-3xl p-5 pb-auto pt-5"
             >
               <div className="flex flex-col gap-2 pb-safe-bottom">
                  <button 
@@ -846,7 +846,7 @@ let cloakPressTimer: NodeJS.Timeout | null = null;
             <motion.div 
               initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="absolute bottom-0 left-0 right-0 z-[70] bg-[#0A0A10] border-t border-[rgba(255,255,255,0.08)] rounded-t-3xl p-5 pb-auto pt-5 max-h-[85vh] overflow-y-auto"
+              className="sheet-panel w-full absolute bottom-0 left-0 right-0 z-[70] bg-[#0A0A10] border-t border-[rgba(255,255,255,0.08)] rounded-t-3xl p-5 pb-auto pt-5 max-h-[85vh] overflow-y-auto"
             >
               <div className="flex items-center justify-between mb-6">
                 <span className="text-white font-mono text-[11px] tracking-widest uppercase">Cloak Mode Settings</span>

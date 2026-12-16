@@ -1323,7 +1323,7 @@ function CognitoAuthScreen() {
                 animate={{ y: 0 }}
                 exit={{ y: '100%' }}
                 transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-                className="fixed bottom-0 left-0 right-0 bg-skrim-surface-7 rounded-t-3xl p-6 z-[60] border-t border-white/10 lg:hidden"
+                className="sheet-panel w-full fixed bottom-0 left-0 right-0 bg-skrim-surface-7 rounded-t-3xl p-6 z-[60] border-t border-white/10 lg:hidden"
               >
                 <div className="w-12 h-1 bg-white/20 rounded-full mx-auto mb-6" />
                 <h3 className="text-lg font-bold mb-4 px-2">Profile Photo</h3>

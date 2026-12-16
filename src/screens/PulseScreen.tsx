@@ -534,7 +534,7 @@ function TextPost({ post, onLike, onComment, onShare, onSave, onReact, navigate,
           </button>
 
 
-          <button onClick={() => onSave(post.id)} className="ml-auto">
+          <button aria-label="Save" onClick={() => onSave(post.id)} className="ml-auto">
             <Bookmark className={`w-5 h-5 ${post.isSaved ? 'text-neon-purple fill-neon-purple' : hasCustomColor ? 'text-black/30' : 'text-white/30'}`} />
           </button>
         </div>
@@ -695,7 +695,7 @@ function PollPost({ post, onLike, onComment, onShare, onSave, onReact, navigate,
           </svg>
         </button>
 
-        <button onClick={() => onSave(post.id)} className="ml-auto">
+        <button aria-label="Save" onClick={() => onSave(post.id)} className="ml-auto">
           <Bookmark className={`w-5 h-5 ${post.isSaved ? 'text-neon-purple fill-neon-purple' : 'text-white/30'}`} />
         </button>
       </div>
@@ -925,13 +925,13 @@ function MultiImagePost({ post, onLike, onComment, onShare, onSave, onReact, nav
 
         {/* Nav arrows */}
         {imgIdx > 0 && (
-          <button onClick={() => setImgIdx(i => i - 1)}
+          <button aria-label="Back" onClick={() => setImgIdx(i => i - 1)}
             className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 bg-black/50 rounded-full flex items-center justify-center z-10">
             <ChevronLeft className="w-4 h-4 text-white" />
           </button>
         )}
         {imgIdx < images.length - 1 && (
-          <button onClick={() => setImgIdx(i => i + 1)}
+          <button aria-label="Next" onClick={() => setImgIdx(i => i + 1)}
             className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 bg-black/50 rounded-full flex items-center justify-center z-10">
             <ChevronRight className="w-4 h-4 text-white" />
           </button>
@@ -1035,7 +1035,7 @@ function PostActions({ post, onLike, onComment, onShare, onSave, onReact, naviga
           </>
         )}
 
-        <button onClick={() => onSave(post.id)} className="ml-auto">
+        <button aria-label="Save" onClick={() => onSave(post.id)} className="ml-auto">
           <Bookmark className={`w-6 h-6 transition-all ${post.isSaved ? 'text-neon-purple fill-neon-purple' : 'text-white'}`} />
         </button>
       </div>
@@ -1753,7 +1753,7 @@ function TagPeopleSheet({ selected, onToggle, onClose }: {
       <motion.div
         initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
         transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-        className="fixed bottom-0 left-0 right-0 z-[96] bg-[#0d0010] rounded-t-3xl border-t border-white/10 max-h-[80vh] flex flex-col"
+        className="sheet-panel w-full fixed bottom-0 left-0 right-0 z-[96] bg-[#0d0010] rounded-t-3xl border-t border-white/10 max-h-[80vh] flex flex-col"
       >
         <div className="flex justify-center pt-3 pb-1"><div className="w-10 h-1 rounded-full bg-white/20" /></div>
         <div className="flex items-center justify-between px-5 py-3 border-b border-white/8">
@@ -1832,7 +1832,7 @@ function CollabPartnerSheet({ onPick, onClose }: {
       <motion.div
         initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
         transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-        className="fixed bottom-0 left-0 right-0 z-[96] bg-[#0d0010] rounded-t-3xl border-t border-white/10 max-h-[80vh] flex flex-col"
+        className="sheet-panel w-full fixed bottom-0 left-0 right-0 z-[96] bg-[#0d0010] rounded-t-3xl border-t border-white/10 max-h-[80vh] flex flex-col"
       >
         <div className="flex justify-center pt-3 pb-1"><div className="w-10 h-1 rounded-full bg-white/20" /></div>
         <div className="flex items-center justify-between px-5 py-3 border-b border-white/8">
@@ -1999,7 +1999,7 @@ function SchedulePicker({ isOpen, onClose, initialValue, onConfirm, onClear, tit
           <motion.div
             initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
             transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-            className="fixed bottom-0 left-0 right-0 z-[96] bg-[#0d0010] rounded-t-3xl border-t border-white/10 px-5 pb-8 pt-3"
+            className="sheet-panel w-full fixed bottom-0 left-0 right-0 z-[96] bg-[#0d0010] rounded-t-3xl border-t border-white/10 px-5 pb-8 pt-3"
           >
             <div className="flex justify-center pb-3"><div className="w-10 h-1 rounded-full bg-white/20" /></div>
             <h3 className="text-white font-bold text-base mb-1">{title || 'Schedule Pulse'}</h3>
@@ -2660,7 +2660,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
           <motion.div
             initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
             transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-            className="fixed bottom-0 left-0 right-0 z-[90] bg-[#0d0010] rounded-t-3xl border-t border-white/10 max-h-[90vh] flex flex-col"
+            className="sheet-panel w-full fixed bottom-0 left-0 right-0 z-[90] bg-[#0d0010] rounded-t-3xl border-t border-white/10 max-h-[90vh] flex flex-col"
           >
             {/* Handle */}
             <div className="flex justify-center pt-3 pb-1">
@@ -2732,9 +2732,9 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
                         className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white text-sm outline-none focus:border-neon-purple/50"
                       />
                       {pollOptions.length > 2 && (
-                        <button
+                        <button aria-label="Close"
                           onClick={() => setPollOptions(prev => prev.filter((_, idx) => idx !== i))}
-                          className="w-8 h-8 shrink-0 rounded-full bg-white/5 flex items-center justify-center text-white/40 hover:text-red-400"
+                          className="hit-44 w-8 h-8 shrink-0 rounded-full bg-white/5 flex items-center justify-center text-white/40 hover:text-red-400"
                         >
                           <X className="w-4 h-4" />
                         </button>
@@ -2769,16 +2769,16 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
                         ) : (
                           <img src={item.url || null} alt="" className="w-full h-full object-cover" />
                         )}
-                        <button
+                        <button aria-label="Close"
                           onClick={() => removeMedia(item.id)}
-                          className="absolute top-1.5 right-1.5 w-6 h-6 bg-black/60 rounded-full flex items-center justify-center"
+                          className="hit-44 absolute top-1.5 right-1.5 w-6 h-6 bg-black/60 rounded-full flex items-center justify-center"
                         >
                           <X className="w-3.5 h-3.5 text-white" />
                         </button>
                       </div>
                     ))}
                     {!hasVideo && media.length < MAX_MEDIA && (
-                      <button
+                      <button aria-label="Add"
                         onClick={() => fileInputRef.current?.click()}
                         className="aspect-square rounded-xl border-2 border-dashed border-white/20 flex items-center justify-center hover:border-neon-purple/50 hover:bg-neon-purple/5 transition-colors"
                       >
@@ -3100,7 +3100,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
                 <motion.div
                   initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
                   transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-                  className="fixed bottom-0 left-0 right-0 z-[96] bg-[#0d0010] rounded-t-3xl border-t border-white/10 px-5 pb-8 pt-3"
+                  className="sheet-panel w-full fixed bottom-0 left-0 right-0 z-[96] bg-[#0d0010] rounded-t-3xl border-t border-white/10 px-5 pb-8 pt-3"
                 >
                   <div className="flex justify-center pb-3"><div className="w-10 h-1 rounded-full bg-white/20" /></div>
                   <h3 className="text-white font-bold text-base">Pick a mood <span className="text-white/40 font-medium">(optional)</span></h3>
@@ -3142,7 +3142,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
                 <motion.div
                   initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
                   transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-                  className="fixed bottom-0 left-0 right-0 z-[96] bg-[#0d0010] rounded-t-3xl border-t border-white/10 px-5 pb-8 pt-3"
+                  className="sheet-panel w-full fixed bottom-0 left-0 right-0 z-[96] bg-[#0d0010] rounded-t-3xl border-t border-white/10 px-5 pb-8 pt-3"
                 >
                   <div className="flex justify-center pb-3"><div className="w-10 h-1 rounded-full bg-white/20" /></div>
                   <h3 className="text-white font-bold text-base mb-4">Pick a background color</h3>
@@ -3483,19 +3483,19 @@ function LongformComposerSheet({ isOpen, onClose, currentUser, onPost, onSchedul
 
             {/* Formatting toolbar + schedule/time-capsule bar */}
             <div className="flex items-center gap-1 px-4 py-3 border-t border-white/8 overflow-x-auto no-scrollbar shrink-0">
-              <button onMouseDown={e => e.preventDefault()} onClick={() => editorRef.current?.bold()} title="Bold (Ctrl+B)" aria-pressed={fmt.bold} className={`p-2 rounded-full transition-colors shrink-0 ${fmt.bold ? 'bg-neon-purple/20 text-neon-purple' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}>
+              <button aria-label="Bold (Ctrl+B)" onMouseDown={e => e.preventDefault()} onClick={() => editorRef.current?.bold()} title="Bold (Ctrl+B)" aria-pressed={fmt.bold} className={`p-2 rounded-full transition-colors shrink-0 ${fmt.bold ? 'bg-neon-purple/20 text-neon-purple' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}>
                 <Bold className="w-5 h-5" />
               </button>
-              <button onMouseDown={e => e.preventDefault()} onClick={() => editorRef.current?.italic()} title="Italic (Ctrl+I)" aria-pressed={fmt.italic} className={`p-2 rounded-full transition-colors shrink-0 ${fmt.italic ? 'bg-neon-purple/20 text-neon-purple' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}>
+              <button aria-label="Italic (Ctrl+I)" onMouseDown={e => e.preventDefault()} onClick={() => editorRef.current?.italic()} title="Italic (Ctrl+I)" aria-pressed={fmt.italic} className={`p-2 rounded-full transition-colors shrink-0 ${fmt.italic ? 'bg-neon-purple/20 text-neon-purple' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}>
                 <Italic className="w-5 h-5" />
               </button>
-              <button onMouseDown={e => e.preventDefault()} onClick={() => editorRef.current?.heading(1)} title="Heading (Ctrl+1)" aria-pressed={fmt.h1} className={`p-2 rounded-full transition-colors shrink-0 ${fmt.h1 ? 'bg-neon-purple/20 text-neon-purple' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}>
+              <button aria-label="Heading (Ctrl+1)" onMouseDown={e => e.preventDefault()} onClick={() => editorRef.current?.heading(1)} title="Heading (Ctrl+1)" aria-pressed={fmt.h1} className={`p-2 rounded-full transition-colors shrink-0 ${fmt.h1 ? 'bg-neon-purple/20 text-neon-purple' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}>
                 <Heading1 className="w-5 h-5" />
               </button>
-              <button onMouseDown={e => e.preventDefault()} onClick={() => editorRef.current?.heading(2)} title="Subheading (Ctrl+2)" aria-pressed={fmt.h2} className={`p-2 rounded-full transition-colors shrink-0 ${fmt.h2 ? 'bg-neon-purple/20 text-neon-purple' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}>
+              <button aria-label="Subheading (Ctrl+2)" onMouseDown={e => e.preventDefault()} onClick={() => editorRef.current?.heading(2)} title="Subheading (Ctrl+2)" aria-pressed={fmt.h2} className={`p-2 rounded-full transition-colors shrink-0 ${fmt.h2 ? 'bg-neon-purple/20 text-neon-purple' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}>
                 <Heading2 className="w-5 h-5" />
               </button>
-              <button onMouseDown={e => e.preventDefault()} onClick={() => editorRef.current?.list()} title="Bullet list (Ctrl+Shift+8)" aria-pressed={fmt.list} className={`p-2 rounded-full transition-colors shrink-0 ${fmt.list ? 'bg-neon-purple/20 text-neon-purple' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}>
+              <button aria-label="Bullet list (Ctrl+Shift+8)" onMouseDown={e => e.preventDefault()} onClick={() => editorRef.current?.list()} title="Bullet list (Ctrl+Shift+8)" aria-pressed={fmt.list} className={`p-2 rounded-full transition-colors shrink-0 ${fmt.list ? 'bg-neon-purple/20 text-neon-purple' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}>
                 <List className="w-5 h-5" />
               </button>
               <div className="w-px h-5 bg-white/10 mx-1 shrink-0" />
@@ -3768,7 +3768,7 @@ function ScheduledPulsesSheet({ isOpen, onClose, scheduled, onCancel, onPostNow,
           <motion.div
             initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
             transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-            className="fixed bottom-0 left-0 right-0 z-[90] bg-[#0d0010] rounded-t-3xl border-t border-white/10 max-h-[80vh] flex flex-col"
+            className="sheet-panel w-full fixed bottom-0 left-0 right-0 z-[90] bg-[#0d0010] rounded-t-3xl border-t border-white/10 max-h-[80vh] flex flex-col"
           >
             <div className="flex justify-center pt-3 pb-1"><div className="w-10 h-1 rounded-full bg-white/20" /></div>
             <div className="flex items-center justify-between px-5 py-3 border-b border-white/8">
@@ -3888,7 +3888,7 @@ function DraftsSheet({ isOpen, onClose, drafts, onResume, onDelete }: {
           <motion.div
             initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
             transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-            className="fixed bottom-0 left-0 right-0 z-[90] bg-[#0d0010] rounded-t-3xl border-t border-white/10 max-h-[80vh] flex flex-col"
+            className="sheet-panel w-full fixed bottom-0 left-0 right-0 z-[90] bg-[#0d0010] rounded-t-3xl border-t border-white/10 max-h-[80vh] flex flex-col"
           >
             <div className="flex justify-center pt-3 pb-1"><div className="w-10 h-1 rounded-full bg-white/20" /></div>
             <div className="flex items-center justify-between px-5 py-3 border-b border-white/8">
@@ -3923,7 +3923,7 @@ function DraftsSheet({ isOpen, onClose, drafts, onResume, onDelete }: {
                       <p className="text-white text-sm truncate">{d.text || (d.media?.length ? `${d.media.length} attachment${d.media.length !== 1 ? 's' : ''}` : 'Empty draft')}</p>
                       <p className="text-white/40 text-xs mt-0.5">{timeAgoLabel(d.updatedAt || Date.now())}</p>
                     </div>
-                    <button
+                    <button aria-label="Delete"
                       onClick={(e) => { e.stopPropagation(); onDelete(d.id); }}
                       className="w-8 h-8 rounded-full bg-white/5 hover:bg-red-500/20 flex items-center justify-center shrink-0"
                     >
@@ -3965,7 +3965,7 @@ function CommentWordFilter({ postId, initialWords, onSave }: { postId: string; i
           {words.map(w => (
             <div key={w} className="flex items-center gap-1.5 px-3 py-1 bg-white/10 rounded-full border border-white/10">
               <span className="text-white text-xs font-semibold">{w}</span>
-              <button onClick={() => remove(w)} className="text-white/40 hover:text-red-400 transition"><X className="w-3 h-3" /></button>
+              <button aria-label="Close" onClick={() => remove(w)} className="hit-44 text-white/40 hover:text-red-400 transition"><X className="w-3 h-3" /></button>
             </div>
           ))}
         </div>
@@ -4088,7 +4088,7 @@ function FullscreenMediaModal({ media, onClose }: { media: FullscreenMedia | nul
         className="fixed inset-0 z-[99999] bg-black/95 backdrop-blur-md flex items-center justify-center"
         onClick={onClose}
       >
-        <button onClick={onClose} className="absolute top-6 right-6 p-2 bg-white/10 rounded-full hover:bg-white/20 transition z-50">
+        <button aria-label="Close" onClick={onClose} className="hit-44 absolute top-6 right-6 p-2 bg-white/10 rounded-full hover:bg-white/20 transition z-50">
           <X className="w-6 h-6 text-white" />
         </button>
 
@@ -4110,7 +4110,7 @@ function FullscreenMediaModal({ media, onClose }: { media: FullscreenMedia | nul
           )}
 
           {isMulti && index > 0 && (
-            <button
+            <button aria-label="Back"
               onClick={(e) => { e.stopPropagation(); setIndex(i => i - 1); }}
               className="absolute left-4 top-1/2 -translate-y-1/2 p-3 bg-black/50 rounded-full text-white hover:bg-black/80 transition"
             >
@@ -4119,7 +4119,7 @@ function FullscreenMediaModal({ media, onClose }: { media: FullscreenMedia | nul
           )}
 
           {isMulti && index < (media.images!.length - 1) && (
-            <button
+            <button aria-label="Next"
               onClick={(e) => { e.stopPropagation(); setIndex(i => i + 1); }}
               className="absolute right-4 top-1/2 -translate-y-1/2 p-3 bg-black/50 rounded-full text-white hover:bg-black/80 transition"
             >
@@ -5230,7 +5230,7 @@ export default function PulseScreen() {
 
   return (
     <PostMoreContext.Provider value={setOptionsPost}>
-    <div className="w-full h-full overflow-y-auto no-scrollbar pb-24 relative bg-skrim-bg"
+    <div className="w-full h-full overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h)+2rem)] relative bg-skrim-bg"
       ref={containerRef}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
@@ -5285,17 +5285,21 @@ export default function PulseScreen() {
         </div>
 
         {/* For You / Following tabs */}
-        <div className="flex px-4 pb-1 gap-1">
-          {(['foryou', 'following', 'trending'] as const).map(tab => (
-            <button key={tab} onClick={() => { setActiveTab(tab); setLoading(true); pageRef.current = 0; hasMoreRef.current = true; }}
-              className={`flex-1 py-2 rounded-xl text-sm font-bold transition-all duration-200 ${
+        <div className="flex px-4 pb-1 gap-2" role="tablist" aria-label="Feed">
+          {(['foryou', 'following', 'trending'] as const).map(tab => {
+            const TabIcon = tab === 'foryou' ? Zap : tab === 'following' ? Heart : Flame;
+            return (
+            <button key={tab} role="tab" aria-selected={activeTab === tab} onClick={() => { setActiveTab(tab); setLoading(true); pageRef.current = 0; hasMoreRef.current = true; }}
+              className={`flex-1 min-h-11 py-2 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-all duration-200 ${
                 activeTab === tab
-                  ? 'bg-neon-purple/15 text-neon-purple border border-neon-purple/30'
-                  : 'text-white/40 hover:text-white/60'
+                  ? 'bg-neon-purple/15 text-neon-purple-text border border-neon-purple/30'
+                  : 'text-white/60 hover:text-white/80 border border-transparent'
               }`}>
-              {tab === 'foryou' ? '⚡ For You' : tab === 'following' ? '💜 Following' : '🌠 Trending'}
+              <TabIcon className="w-4 h-4" aria-hidden="true" />
+              {tab === 'foryou' ? 'For You' : tab === 'following' ? 'Following' : 'Trending'}
             </button>
-          ))}
+            );
+          })}
         </div>
 
         {/* Moods + Mood Weather */}
@@ -5720,7 +5724,7 @@ export default function PulseScreen() {
               <motion.div initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
                 transition={{ type: 'spring', damping: 25, stiffness: 300 }}
                 onClick={e => e.stopPropagation()}
-                className="fixed bottom-0 left-0 right-0 bg-skrim-surface rounded-t-3xl z-[301] p-6 pb-10 border-t border-white/10 shadow-2xl">
+                className="sheet-panel w-full fixed bottom-0 left-0 right-0 bg-skrim-surface rounded-t-3xl z-[301] p-6 pb-10 border-t border-white/10 shadow-2xl">
                 <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto mb-5" />
                 <h3 className="text-lg font-bold text-white mb-1">Comment Controls</h3>
                 <p className="text-white/40 text-xs mb-5">Manage who can comment on this post</p>

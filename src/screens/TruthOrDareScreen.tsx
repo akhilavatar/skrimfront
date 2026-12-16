@@ -124,7 +124,7 @@ function LevelMap({ progress, saved, pack, setPack, adult, onPlay, onFriends, on
             <p className="text-white/60 text-xs font-bold truncate">{gi.icon} {gi.name} · {c.mine} turns · {c.bots} bots</p>
             <p className="text-yellow-300 text-xs font-bold flex items-center gap-1 mt-0.5"><Star className="w-3 h-3 fill-yellow-300" /> {progress.totalStars.toLocaleString('en-IN')} stars · {progress.highestLevel.toLocaleString('en-IN')} {progress.highestLevel === 1 ? 'level' : 'levels'} cleared</p>
           </div>
-          <button onClick={() => onPlay(next)} className="px-5 py-3 rounded-2xl font-black text-black bg-gradient-to-r from-amber-300 to-pink-400 active:scale-95">PLAY</button>
+          <button onClick={() => onPlay(next)} className="btn-primary px-6">Play</button>
         </div>
         <PackPicker pack={pack} setPack={setPack} adult={adult} />
         <button onClick={onFriends} className="w-full mb-4 py-3 rounded-2xl bg-white/5 border border-white/10 text-white font-bold text-sm flex items-center justify-center gap-2 active:scale-[0.98]">

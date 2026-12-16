@@ -1,7 +1,7 @@
 import { COLORS } from '../constants/colors';
 import React, { useState, useRef, useEffect } from 'react';
 import { UserAvatar } from './ui/UserAvatar';
-import { Check, CheckCheck, Clock, WifiOff, Play, Pause, File, Download, MapPin, Copy, Music, Crown, Loader2 } from 'lucide-react';
+import { Check, CheckCheck, Clock, WifiOff, Play, Pause, File, Download, MapPin, Copy, Music, Crown, Loader2, Megaphone, BarChart3 } from 'lucide-react';
 import { flashToast } from '../lib/flashToast';
 import { motion, useAnimation, AnimatePresence } from 'motion/react';
 import { Message, Mood, Theme } from '../types';
@@ -52,6 +52,16 @@ const VoiceContent = ({ message, isMe }: { message: any, isMe: boolean }) => {
   );
 };
 const defaultSentGradient = `linear-gradient(135deg, ${COLORS.primary.neonPurpleGradient}, ${COLORS.primary.neonPurple})`;
+
+// Medium round 13 (CON-B112): group sender names use colours from the app's
+// palette that read well on the dark chat (all 7:1 or better).
+const SENDER_NAME_COLORS = ['#C77DFF', '#00F0FF', '#FF8AC4', '#FCD34D', '#93C5FD', '#D8B4FE', '#5EEAD4'];
+function senderNameColor(key: string | undefined): string {
+  const k = key || '';
+  let h = 0;
+  for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0;
+  return SENDER_NAME_COLORS[h % SENDER_NAME_COLORS.length];
+}
 
 export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, mood, theme, isPinned, onLongPress, onReactionClick, onAcceptChallenge, onDeclineChallenge, onRematchChallenge, onVotePoll, onEndPoll }: Props) {
   const isMe = message.sender === 'me';
@@ -140,10 +150,12 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
       bubbleStyle.background = currentMoodObj ? `linear-gradient(135deg, ${currentMoodObj.bubbleGradient[0]}, ${currentMoodObj.bubbleGradient[1]})` : defaultSentGradient;
       bubbleStyle.boxShadow = `0 2px 12px ${currentMoodObj ? currentMoodObj.glow : 'rgba(176,38,255,0.3)'}`;
     } else {
-      if (message.senderName === "📢 ANNOUNCEMENT") {
-        bubbleStyle.background = 'rgba(176, 38, 255, 0.12)';
-        bubbleStyle.border = '1.5px solid rgba(176, 38, 255, 0.5)';
-        bubbleStyle.boxShadow = '0 0 15px rgba(176, 38, 255, 0.25)';
+      if (message.senderName === "📢 ANNOUNCEMENT" || (message as { announcement?: boolean }).announcement) {
+        // Medium round 13 (CON-B113): an announcement looks like a notice,
+        // not like an ordinary message.
+        bubbleStyle.background = 'linear-gradient(135deg, rgba(0, 240, 255, 0.12), rgba(176, 38, 255, 0.18))';
+        bubbleStyle.border = '1.5px solid rgba(0, 240, 255, 0.45)';
+        bubbleStyle.boxShadow = '0 0 18px rgba(0, 240, 255, 0.18)';
         bubbleStyle.backdropFilter = 'blur(10px)';
       } else {
         bubbleStyle.background = 'rgba(255,255,255,0.08)';
@@ -250,9 +262,12 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
       case 'text':
         if (message.announcement) {
           return (
-            <div className="px-4 py-3 break-words max-w-[300px]">
-              <div className="flex items-center gap-1.5 mb-1.5 text-[10px] font-black tracking-[0.18em] uppercase bg-gradient-to-r from-neon-purple to-neon-blue bg-clip-text text-transparent">
-                <span className="text-[13px] not-italic" style={{ WebkitTextFillColor: 'initial' }}>📢</span> Announcement
+            <div className="px-4 py-3 break-words max-w-[300px]" role="note" aria-label="Announcement">
+              <div className="flex items-center gap-2 mb-2 pb-2 border-b border-white/10">
+                <span className="w-7 h-7 rounded-full bg-neon-blue/15 border border-neon-blue/40 flex items-center justify-center shrink-0">
+                  <Megaphone size={14} className="text-neon-blue" />
+                </span>
+                <span className="text-xs font-bold tracking-wide uppercase text-neon-blue">Announcement</span>
               </div>
               <div className="text-[15px] font-semibold leading-relaxed text-white whitespace-pre-wrap">
                 <TranslatableText text={message.text || ''} />
@@ -866,44 +881,50 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
         const hasVoted = userVotes.length > 0;
         const ended = !!message.poll.ended;
         return (
-          <div className="p-3 rounded-2xl bg-white/[0.06] border border-white/10 w-[260px]">
-            <div className="flex items-center gap-2 mb-3">
-              <span className="text-lg">📊</span>
+          // Medium round 13 (CON-B114): options show a choice circle, and once
+          // anyone can see results, a bar with the percentage.
+          <div className="p-3 w-[min(300px,72vw)] rounded-2xl bg-white/[0.06] border border-white/10 backdrop-blur-md">
+            <div className="flex items-start gap-2 mb-3">
+              <BarChart3 size={18} className="text-neon-purple-text shrink-0 mt-0.5" />
               <span className="text-white font-bold text-sm leading-snug flex-1">{message.poll.question}</span>
             </div>
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-2" role="radiogroup" aria-label={message.poll.question}>
               {message.poll.options.map(opt => {
                 const pct = totalVotes > 0 ? Math.round((opt.votes.length / totalVotes) * 100) : 0;
                 const voted = opt.votes.includes('me');
                 return (
-                  <div
+                  <button
+                    type="button"
                     key={opt.id}
+                    role="radio"
+                    aria-checked={voted}
+                    disabled={ended}
                     onClick={(e) => {
                       e.stopPropagation();
                       if (!ended) onVotePoll?.(message.id, opt.id);
                     }}
-                    className={`relative rounded-lg overflow-hidden group hover:bg-white/5 transition-colors ${ended ? 'cursor-default' : 'cursor-pointer'}`}
+                    className={`relative w-full min-h-[40px] text-left rounded-xl overflow-hidden border transition-colors ${voted ? 'border-neon-purple/60' : 'border-white/10 hover:bg-white/5'} ${ended ? 'cursor-default' : 'cursor-pointer'}`}
                   >
-                    <div className="absolute inset-0 rounded-lg" style={{ width: hasVoted ? `${pct}%` : '0%', background: voted ? 'rgba(176,38,255,0.25)' : 'rgba(255,255,255,0.08)', transition: 'width 0.4s ease' }} />
-                    <div className="relative flex items-center justify-between px-3 py-2">
-                      <span className="text-white text-xs font-medium flex items-center gap-1.5">
-                        {voted && <span className="text-purple-400">✓</span>}
-                        {opt.text}
+                    <div className="absolute inset-y-0 left-0" style={{ width: (hasVoted || ended) ? `${pct}%` : '0%', background: voted ? 'rgba(176,38,255,0.3)' : 'rgba(255,255,255,0.1)', transition: 'width 0.4s ease' }} />
+                    <div className="relative flex items-center gap-2 px-3 py-2">
+                      <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${voted ? 'border-neon-purple-text bg-neon-purple' : 'border-white/40'}`}>
+                        {voted && <Check size={10} className="text-white" strokeWidth={3} />}
                       </span>
-                      {hasVoted && <span className="text-white/50 text-[11px] font-bold">{pct}%</span>}
+                      <span className="text-white text-sm font-medium flex-1">{opt.text}</span>
+                      {(hasVoted || ended) && <span className="text-white/80 text-xs font-bold tabular-nums">{pct}%</span>}
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
             <div className="flex items-center justify-between mt-2">
-              <span className="text-white/30 text-[10px]">
+              <span className="text-white/60 text-xs">
                 {totalVotes} vote{totalVotes !== 1 ? 's' : ''}{ended ? ' · Poll ended' : ''}
               </span>
               {isMe && !ended && message.poll.pollId && (
                 <button
                   onClick={(e) => { e.stopPropagation(); onEndPoll?.(message.id); }}
-                  className="text-[10px] font-bold text-red-400 hover:text-red-300"
+                  className="hit-44 text-xs font-semibold text-white/80 border border-white/20 rounded-full px-3 py-1 hover:bg-white/10"
                 >
                   End Poll
                 </button>
@@ -935,7 +956,9 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
        )}
       <div className="flex flex-col relative w-full items-[inherit]" style={{ alignItems: isMe ? 'flex-end' : 'flex-start' }}>
         {!isMe && message.senderName && !isConsecutiveTop && (
-           <span className="text-[11px] font-bold mb-1 ml-1" style={{ color: message.senderColor || COLORS.primary.neonPurple }}>
+           // Medium round 13 (CON-B112): readable 12 px names in the app's own
+           // colours (red read like an error), the same colour for a person every time.
+           <span className="text-xs font-bold mb-1 ml-1" style={{ color: senderNameColor(message.senderId || message.senderName) }}>
               {message.senderName}
            </span>
         )}

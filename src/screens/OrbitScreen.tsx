@@ -250,7 +250,7 @@ export default function OrbitScreen() {
             </p>
             <button
               onClick={() => setSettingsOpen(true)}
-              className="w-full py-3 rounded-2xl font-bold text-sm text-black bg-gradient-to-r from-neon-purple to-neon-blue shadow-neon-purple transition active:scale-95"
+              className="btn-primary w-full text-sm"
             >
               Add date of birth
             </button>
@@ -266,11 +266,11 @@ export default function OrbitScreen() {
             </p>
             <button
               onClick={requestLocation}
-              className="w-full py-3 rounded-2xl font-bold text-sm text-black bg-gradient-to-r from-neon-purple to-neon-blue shadow-neon-purple transition active:scale-95"
+              className="btn-primary w-full text-sm"
             >
               Enable Nearby Discovery
             </button>
-            <p className="text-[10px] text-white/30 mt-3">
+            <p className="text-xs text-white/60 mt-3">
               You can withdraw consent or turn location off at any time.
             </p>
           </div>
@@ -292,7 +292,7 @@ export default function OrbitScreen() {
             {locationStatus === 'denied' && (
               <button
                 onClick={requestLocation}
-                className="w-full py-3 rounded-2xl font-bold text-sm text-black bg-gradient-to-r from-neon-purple to-neon-blue shadow-neon-purple transition active:scale-95"
+                className="btn-primary w-full text-sm"
               >
                 Enable
               </button>

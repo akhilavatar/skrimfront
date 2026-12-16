@@ -623,7 +623,7 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
 
         <div className="flex items-center gap-2">
           {onEditPost && currentPost && isTextOnly && (
-            <button
+            <button aria-label="Edit post text"
               onClick={(e) => {
                 e.stopPropagation();
                 setEditText(currentPost?.text || currentPost?.caption || '');
@@ -663,9 +663,9 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
               )}
             </button>
           )}
-          <button
+          <button aria-label="Close"
             onClick={onClose}
-            className="w-10 h-10 bg-black/40 rounded-full flex items-center justify-center text-white hover:bg-white/20 transition backdrop-blur-md border border-white/10 z-[60]"
+            className="hit-44 w-10 h-10 bg-black/40 rounded-full flex items-center justify-center text-white hover:bg-white/20 transition backdrop-blur-md border border-white/10 z-[60]"
           >
             <X className="w-5 h-5" />
           </button>
@@ -998,13 +998,13 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
               exit={{ y: "100%" }}
               transition={{ type: "spring", bounce: 0, duration: 0.4 }}
               onClick={(e) => e.stopPropagation()}
-              className="bg-[#111] rounded-t-3xl border-t border-white/10 shadow-[0_-10px_40px_rgba(0,0,0,0.5)] flex flex-col h-[60vh] max-h-[600px]"
+              className="sheet-panel w-full bg-[#111] rounded-t-3xl border-t border-white/10 shadow-[0_-10px_40px_rgba(0,0,0,0.5)] flex flex-col h-[60vh] max-h-[600px]"
             >
               <div className="p-6 pb-2 border-b border-white/10 shrink-0">
                 <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto mb-6" />
                 <div className="flex justify-between items-center bg-[#111]">
                   <h3 className="text-lg font-bold text-white">Comments <span className="text-gray-500 text-sm">{comments.length}</span></h3>
-                  <button onClick={() => setShowCommentsSheet(false)} className="bg-white/10 p-2 rounded-full hover:bg-white/20 transition"><X className="w-4 h-4 text-white" /></button>
+                  <button aria-label="Close" onClick={() => setShowCommentsSheet(false)} className="hit-44 bg-white/10 p-2 rounded-full hover:bg-white/20 transition"><X className="w-4 h-4 text-white" /></button>
                 </div>
               </div>
 
@@ -1065,7 +1065,7 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
                       }
                     }}
                  />
-                 <button 
+                 <button aria-label="Send" 
                   onClick={handleSubmitComment}
                   className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${commentInput.trim() ? 'bg-neon-purple text-white' : 'bg-white/10 text-white/30'}`}>
                     <Send className="w-4 h-4 ml-0.5" />

@@ -299,7 +299,7 @@ export function CommunityCreateFlow({ onClose }: CreateFlowProps) {
        <motion.div 
          initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }}
          transition={{ type: "spring", damping: 25, stiffness: 200 }}
-         className="fixed inset-x-0 bottom-0 z-[210] bg-skrim-surface-3 h-[95dvh] rounded-t-3xl border-t border-white/10 flex flex-col"
+         className="sheet-panel w-full fixed inset-x-0 bottom-0 z-[210] bg-skrim-surface-3 h-[95dvh] rounded-t-3xl border-t border-white/10 flex flex-col"
        >
           {/* Header & Progress */}
           <div className="flex flex-col border-b border-white/5 shrink-0 px-4 pt-4 pb-2">

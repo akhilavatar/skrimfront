@@ -60,7 +60,7 @@ export default function RetentionSetupScreen({ onComplete }: Props) {
         <button
           onClick={handleContinue}
           disabled={saving}
-          className="w-full py-4 rounded-2xl bg-gradient-to-r from-neon-purple to-neon-blue text-white font-black text-base flex items-center justify-center gap-2 active:scale-95 transition-transform shadow-[0_0_25px_rgba(176,38,255,0.35)]"
+          className="btn-primary w-full text-base py-4"
         >
           {saving ? 'Saving…' : <>Continue <ArrowRight className="w-5 h-5" /></>}
         </button>

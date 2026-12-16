@@ -81,7 +81,7 @@ function LevelMap({ progress, onPlay }: { progress: Progress; onPlay: (level: nu
             <p className="text-white/60 text-xs font-bold truncate">{gi.icon} {gi.name} · {th.info.icon} {th.info.name}</p>
             <p className="text-yellow-300 text-xs font-bold flex items-center gap-1 mt-0.5"><Star className="w-3 h-3 fill-yellow-300" /> {progress.totalStars.toLocaleString('en-IN')} stars · {progress.highestLevel.toLocaleString('en-IN')} {progress.highestLevel === 1 ? 'level' : 'levels'} cleared</p>
           </div>
-          <button onClick={() => onPlay(next)} className="px-5 py-3 rounded-2xl font-black text-black bg-gradient-to-r from-amber-400 to-orange-500 active:scale-95">PLAY</button>
+          <button onClick={() => onPlay(next)} className="btn-primary px-6">Play</button>
         </div>
         <div className="flex items-center gap-2 mb-3">
           <button onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0} aria-label="Previous levels" className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30"><ChevronLeft className="w-4 h-4 text-white" /></button>

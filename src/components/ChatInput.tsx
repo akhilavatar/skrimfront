@@ -354,12 +354,12 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
             <motion.div
               initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="fixed left-0 right-0 bottom-0 z-50 bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl pt-2 pb-8 flex flex-col max-h-[70vh]"
+              className="sheet-panel w-full fixed left-0 right-0 bottom-0 z-50 bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl pt-2 pb-8 flex flex-col max-h-[70vh]"
             >
               <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto mb-4" />
               <div className="flex justify-between items-center px-6 mb-6">
                 <h2 className="text-white text-lg font-bold">How are you feeling?</h2>
-                <button onClick={() => setShowMoodMenu(false)} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
+                <button aria-label="Close" onClick={() => setShowMoodMenu(false)} className="hit-44 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
               </div>
               
               <div className="flex-1 overflow-y-auto px-6 pb-6">
@@ -413,9 +413,9 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
                   Mic Permission Denied. Please enable microphone access to record voice notes.
                 </span>
               </div>
-              <button
+              <button aria-label="Close"
                 onClick={() => setPermissionDenied(false)}
-                className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/70 hover:text-white transition-colors shrink-0"
+                className="hit-44 w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/70 hover:text-white transition-colors shrink-0"
               >
                 <X size={14} />
               </button>
@@ -432,9 +432,9 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
                   ⚠️ {voiceUploadError}
                 </span>
               </div>
-              <button
+              <button aria-label="Close"
                 onClick={() => setVoiceUploadError(null)}
-                className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/70 hover:text-white transition-colors shrink-0"
+                className="hit-44 w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/70 hover:text-white transition-colors shrink-0"
               >
                 <X size={14} />
               </button>
@@ -446,9 +446,9 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
               initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }}
               className="bg-white/10 backdrop-blur-md rounded-xl p-3 border-l-4 border-l-neon-blue flex flex-col relative"
             >
-              <button
+              <button aria-label="Close"
                 onClick={onCancelEdit}
-                className="absolute top-2 right-2 w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/70 hover:text-white transition-colors"
+                className="hit-44 absolute top-2 right-2 w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/70 hover:text-white transition-colors"
                >
                  <X size={14} />
                </button>
@@ -461,9 +461,9 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
               initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }}
               className="bg-white/10 backdrop-blur-md rounded-xl p-3 border-l-4 border-l-neon-purple flex flex-col relative"
             >
-              <button
+              <button aria-label="Close"
                 onClick={onCancelReply}
-                className="absolute top-2 right-2 w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/70 hover:text-white transition-colors"
+                className="hit-44 absolute top-2 right-2 w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/70 hover:text-white transition-colors"
                >
                  <X size={14} />
                </button>
@@ -514,7 +514,7 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
                 setShowAttachMenu(!showAttachMenu);
               }}
               aria-label="Attach"
-              className="w-10 h-10 mb-0.5 rounded-full bg-white/10 flex items-center justify-center text-white/80 hover:text-white hover:bg-white/20 transition-colors shrink-0"
+              className="w-11 h-11 mb-0.5 rounded-full bg-white/10 flex items-center justify-center text-white/80 hover:text-white hover:bg-white/20 transition-colors shrink-0"
             >
               <Plus size={20} />
             </button>
@@ -524,7 +524,7 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
               onClick={() => setIsViewOnceMode(v => !v)}
               aria-label="View once"
               title="View once — recipient can open this message only once"
-              className={`w-10 h-10 mb-0.5 rounded-full flex items-center justify-center transition-colors shrink-0 border ${isViewOnceMode ? 'bg-neon-purple/20 border-neon-purple/50 text-neon-purple' : 'bg-white/10 border-transparent text-white/80 hover:text-white hover:bg-white/20'}`}
+              className={`w-11 h-11 mb-0.5 rounded-full flex items-center justify-center transition-colors shrink-0 border ${isViewOnceMode ? 'bg-neon-purple/20 border-neon-purple/50 text-neon-purple' : 'bg-white/10 border-transparent text-white/80 hover:text-white hover:bg-white/20'}`}
             >
               <Eye size={18} />
             </button>
@@ -533,7 +533,7 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
             <button 
               onClick={() => setShowAttachMenu(false)}
               aria-label="Close attach menu"
-              className="w-10 h-10 mb-0.5 rounded-full bg-white/10 flex items-center justify-center text-white/80 hover:text-white hover:bg-white/20 transition-colors shrink-0"
+              className="w-11 h-11 mb-0.5 rounded-full bg-white/10 flex items-center justify-center text-white/80 hover:text-white hover:bg-white/20 transition-colors shrink-0"
             >
               <X size={20} />
             </button>
@@ -566,16 +566,17 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
               
               {!isRecordingLocked ? (
                 <div className="flex items-center gap-2 shrink-0">
-                  <button
+                  <button aria-label="Discard voice note"
                     data-voice-action="cancel"
                     onClick={() => stopRecording(true)}
-                    className="w-8 h-8 rounded-full bg-red-500/20 border border-red-500/30 flex items-center justify-center text-red-400 hover:bg-red-500/30 transition active:scale-95"
+                    className="hit-44 w-8 h-8 rounded-full bg-red-500/20 border border-red-500/30 flex items-center justify-center text-red-400 hover:bg-red-500/30 transition active:scale-95"
                   >
                     <Trash2 size={15} />
                   </button>
                   <button
+                    aria-label="Send voice note"
                     onClick={() => stopRecording(false)}
-                    className="w-8 h-8 bg-neon-purple rounded-full text-white shadow-[0_0_10px_rgba(176,38,255,0.6)] flex items-center justify-center hover:bg-[#9a1fe0] transition active:scale-95"
+                    className="hit-44 w-8 h-8 bg-neon-purple rounded-full text-white shadow-[0_0_10px_rgba(176,38,255,0.6)] flex items-center justify-center hover:bg-[#9a1fe0] transition active:scale-95"
                   >
                     <ArrowUp size={15} className="stroke-[3px]" />
                   </button>
@@ -583,10 +584,10 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
               ) : (
                 <div className="flex items-center gap-2 shrink-0">
                   <Lock size={12} className="text-white/50 mr-1" />
-                  <button data-voice-action="cancel" onClick={() => stopRecording(true)} className="w-8 h-8 rounded-full bg-red-500/20 border border-red-500/30 flex items-center justify-center text-red-400 hover:bg-red-500/30 transition active:scale-95">
+                  <button aria-label="Discard voice note" data-voice-action="cancel" onClick={() => stopRecording(true)} className="hit-44 w-8 h-8 rounded-full bg-red-500/20 border border-red-500/30 flex items-center justify-center text-red-400 hover:bg-red-500/30 transition active:scale-95">
                     <Trash2 size={15} />
                   </button>
-                  <button onClick={() => stopRecording(false)} className="w-8 h-8 bg-neon-purple rounded-full text-white shadow-[0_0_10px_rgba(176,38,255,0.6)] flex items-center justify-center hover:bg-[#9a1fe0] transition active:scale-95">
+                  <button aria-label="Send voice note" onClick={() => stopRecording(false)} className="hit-44 w-8 h-8 bg-neon-purple rounded-full text-white shadow-[0_0_10px_rgba(176,38,255,0.6)] flex items-center justify-center hover:bg-[#9a1fe0] transition active:scale-95">
                     <ArrowUp size={14} className="stroke-[3px]" />
                   </button>
                 </div>
@@ -626,7 +627,7 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
                   }
                 }}
                 placeholder="Message..."
-                className="flex-1 min-w-0 w-full bg-transparent text-white placeholder-white/35 outline-none text-[15px] resize-none py-2 px-3 self-center"
+                className="flex-1 min-w-0 w-full bg-transparent text-white placeholder-white/35 outline-none text-[15px] resize-none py-2 pl-3 pr-1 mr-1 self-center"
                 aria-label="Message"
                 rows={1}
                 onKeyDown={(e) => {
@@ -637,7 +638,7 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
                 }}
               />
               <button 
-                className="p-2 mb-0.5 text-white/60 hover:text-white rounded-full hover:bg-white/10 transition-colors shrink-0"
+                className="hit-44 p-2 mb-0.5 text-white/60 hover:text-white rounded-full hover:bg-white/10 transition-colors shrink-0"
                 onClick={() => {
                   if (!showEmojiPicker) { setShowAttachMenu(false); setShowMoodMenu(false); }
                   setShowEmojiPicker(!showEmojiPicker);
@@ -659,7 +660,7 @@ export function ChatInput({ currentMood, onSetMood, onSendMessage, onScheduleSen
               }}
               title="Schedule this message for later"
               aria-label="Schedule message"
-              className="w-10 h-10 mb-0.5 rounded-full bg-white/10 flex items-center justify-center text-white/80 hover:text-white hover:bg-white/20 transition-colors shrink-0"
+              className="w-11 h-11 mb-0.5 rounded-full bg-white/10 flex items-center justify-center text-white/80 hover:text-white hover:bg-white/20 transition-colors shrink-0"
             >
               <Clock size={18} />
             </button>

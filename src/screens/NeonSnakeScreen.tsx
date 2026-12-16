@@ -99,7 +99,7 @@ function LevelMap({ progress, skin, onSkin, onPlay }: { progress: Progress; skin
             <p className="text-white text-2xl font-black">Level {next.toLocaleString('en-IN')}</p>
             <p className="text-yellow-300 text-xs font-bold flex items-center gap-1 mt-0.5"><Star className="w-3 h-3 fill-yellow-300" /> {progress.totalStars.toLocaleString('en-IN')} stars · {progress.highestLevel.toLocaleString('en-IN')} {progress.highestLevel === 1 ? 'level' : 'levels'} cleared</p>
           </div>
-          <button onClick={() => onPlay(next)} className="px-5 py-3 rounded-2xl font-black text-black bg-gradient-to-r from-[#00FF66] to-[#00F0FF] active:scale-95">PLAY</button>
+          <button onClick={() => onPlay(next)} className="btn-primary px-6">Play</button>
         </div>
 
         <p className="text-white/60 text-xs font-bold uppercase tracking-widest mb-2">Your snake</p>

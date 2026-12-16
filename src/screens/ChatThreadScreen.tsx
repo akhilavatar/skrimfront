@@ -4,7 +4,7 @@ import { TransformWrapper, TransformComponent } from "react-zoom-pan-pinch";
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Play, Heart, MessageCircle, Zap, Share2, ArrowLeft, Clock } from 'lucide-react';
+import { Play, Heart, MessageCircle, Zap, Share2, ArrowLeft, Clock, Check } from 'lucide-react';
 import { ChatBackground } from '../components/ChatBackground';
 import { ChatHeader } from '../components/ChatHeader';
 import { MessageList } from '../components/MessageList';
@@ -3893,17 +3893,19 @@ export default function ChatThreadScreen() {
             <motion.div 
                initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
                transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-               className="relative z-10 bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl p-6 flex flex-col max-h-[85vh] shadow-[0_-20px_50px_rgba(0,0,0,0.5)]"
+               className="sheet-panel w-full relative z-10 bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl p-6 flex flex-col max-h-[85vh] shadow-[0_-20px_50px_rgba(0,0,0,0.5)]"
             >
                <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto mb-6" />
                <div className="flex justify-between items-center mb-6">
-                  <button onClick={() => setShowThemeSelector(false)} className="text-white hover:text-white/70 flex items-center gap-2">
+                  <button onClick={() => setShowThemeSelector(false)} aria-label="Back" className="min-h-[44px] text-white hover:text-white/70 flex items-center gap-2">
                      <ArrowLeft size={24} /> 
                      <span className="font-bold text-lg">Chat Background</span>
                   </button>
                </div>
                
-               <div className="flex-1 overflow-y-auto pr-2 no-scrollbar">
+               {/* Medium round 13 (CON-B72): the list scrolls above the button, so
+                   the button never covers the Energy Animation switch. */}
+               <div className="flex-1 min-h-0 overflow-y-auto pr-2 no-scrollbar">
                   <div className="text-white/50 text-xs font-bold uppercase tracking-wider mb-3">Live Preview</div>
                   
                   <div 
@@ -3911,12 +3913,12 @@ export default function ChatThreadScreen() {
                      style={{ backgroundColor: CHAT_THEMES.find(t => t.id === previewThemeId)?.preview }}
                   >
                      <div className="absolute inset-0 bg-black/20" />
-                     <div className="absolute inset-0 p-3 flex flex-col justify-end gap-2 text-[10px]">
+                     <div className="absolute inset-0 p-3 flex flex-col justify-end gap-2 text-xs">
                         <div className="bg-white/10 backdrop-blur-md px-3 py-2 rounded-2xl rounded-tl-sm self-start text-white/90">
                            How do you like this theme?
                         </div>
                         <div 
-                           className="bg-white px-3 py-2 rounded-2xl rounded-tr-sm self-end text-black font-medium"
+                           className="px-3 py-2 rounded-2xl rounded-tr-sm self-end text-white font-semibold [text-shadow:0_1px_2px_rgba(0,0,0,0.45)]"
                            style={{ background: `linear-gradient(to right, ${CHAT_THEMES.find(t => t.id === previewThemeId)?.orbs[0] || '#fff'}, ${CHAT_THEMES.find(t => t.id === previewThemeId)?.orbs[1] || '#ccc'})` }}
                         >
                            It looks beautiful! ✨
@@ -3949,7 +3951,10 @@ export default function ChatThreadScreen() {
                      </div>
                      <button 
                         onClick={handleEnergyToggle}
-                        className={`w-12 h-6 rounded-full relative transition-colors ${energyOn ? 'bg-neon-purple' : 'bg-white/20'}`}
+                        role="switch"
+                        aria-checked={energyOn}
+                        aria-label="Energy Animation"
+                        className={`hit-44 w-12 h-6 rounded-full relative transition-colors shrink-0 ${energyOn ? 'bg-neon-purple' : 'bg-white/20'}`}
                      >
                         <motion.div 
                            className="w-5 h-5 bg-white rounded-full absolute top-0.5 shadow-md"
@@ -3961,9 +3966,9 @@ export default function ChatThreadScreen() {
 
                <button 
                   onClick={handleApplyTheme}
-                  className="w-full mt-2 py-4 rounded-xl bg-white text-black font-bold flex items-center justify-center gap-2 hover:bg-white/90 active:scale-[0.98] transition-transform"
+                  className="btn-primary w-full mt-4 shrink-0 !rounded-xl !py-3.5"
                >
-                  ✓ Apply Theme
+                  <Check size={18} /> Apply Theme
                </button>
             </motion.div>
          </div>
@@ -4217,10 +4222,10 @@ export default function ChatThreadScreen() {
       {reactionSheetMessage && (
         <div className="fixed inset-0 z-[9999] flex flex-col justify-end">
            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setReactionSheetMessage(null)} />
-           <div className="relative bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl p-4 min-h-[50vh] max-h-[80vh] flex flex-col">
+           <div className="sheet-panel w-full relative bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl p-4 min-h-[50vh] max-h-[80vh] flex flex-col">
               <div className="flex justify-between items-center mb-6">
                  <h2 className="text-white text-lg font-bold">Reactions</h2>
-                 <button onClick={() => setReactionSheetMessage(null)} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
+                 <button aria-label="Close" onClick={() => setReactionSheetMessage(null)} className="hit-44 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
               </div>
               <div className="flex gap-2 mb-6 overflow-x-auto no-scrollbar">
                  <button className="px-4 py-1.5 rounded-full bg-white/10 text-white text-sm font-medium whitespace-nowrap border border-white/5">
@@ -4255,10 +4260,10 @@ export default function ChatThreadScreen() {
       {showForwardSheet && forwardMessage && (
         <div className="fixed inset-0 z-[9999] flex flex-col justify-end">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowForwardSheet(false)} />
-          <div className="relative bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl p-4 max-h-[75vh] flex flex-col">
+          <div className="sheet-panel w-full relative bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl p-4 max-h-[75vh] flex flex-col">
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-white text-lg font-bold">Forward to</h2>
-              <button onClick={() => setShowForwardSheet(false)} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
+              <button aria-label="Close" onClick={() => setShowForwardSheet(false)} className="hit-44 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
             </div>
             <div className="flex flex-col gap-3 overflow-y-auto">
               {forwardTargets === null && <p className="text-white/50 text-sm p-3">Loading your chats…</p>}
@@ -4295,10 +4300,10 @@ export default function ChatThreadScreen() {
       {SHOW_GROUP_SETTINGS && showGroupSettings && isGroupChat && (
         <div className="fixed inset-0 z-[9999] flex flex-col justify-end">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowGroupSettings(false)} />
-          <div className="relative bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl p-5 max-h-[75vh] flex flex-col gap-5">
+          <div className="sheet-panel w-full relative bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl p-5 max-h-[75vh] flex flex-col gap-5">
             <div className="flex justify-between items-center">
               <h2 className="text-white text-lg font-bold">⚙️ Group Settings</h2>
-              <button onClick={() => setShowGroupSettings(false)} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
+              <button aria-label="Close" onClick={() => setShowGroupSettings(false)} className="hit-44 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
             </div>
             <div>
               <div className="text-white/70 text-xs font-semibold uppercase tracking-widest mb-2">🐢 Slow Mode</div>
@@ -4329,10 +4334,10 @@ export default function ChatThreadScreen() {
       {showContactPicker && (
         <div className="fixed inset-0 z-[9999] flex flex-col justify-end">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowContactPicker(false)} />
-          <div className="relative bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl p-4 max-h-[75vh] flex flex-col">
+          <div className="sheet-panel w-full relative bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl p-4 max-h-[75vh] flex flex-col">
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-white text-lg font-bold">Share Contact</h2>
-              <button onClick={() => setShowContactPicker(false)} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
+              <button aria-label="Close" onClick={() => setShowContactPicker(false)} className="hit-44 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
             </div>
             <div className="flex flex-col gap-2 overflow-y-auto">
               {shareableContacts === null ? (
@@ -4359,10 +4364,10 @@ export default function ChatThreadScreen() {
       {showPollCreator && (
         <div className="fixed inset-0 z-[10010] flex flex-col justify-end">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowPollCreator(false)} />
-          <div className="relative bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl p-5 max-h-[85vh] flex flex-col gap-4">
+          <div className="sheet-panel w-full relative bg-skrim-surface-2 border-t border-white/10 rounded-t-3xl p-5 max-h-[85vh] flex flex-col gap-4">
             <div className="flex justify-between items-center">
               <h2 className="text-white text-lg font-bold">📊 Create Poll</h2>
-              <button onClick={() => setShowPollCreator(false)} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
+              <button aria-label="Close" onClick={() => setShowPollCreator(false)} className="hit-44 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
             </div>
             <input
               className="bg-white/10 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/30 text-sm outline-none focus:border-purple-500/50"
@@ -4380,7 +4385,7 @@ export default function ChatThreadScreen() {
                     onChange={e => { const o = [...pollOptions]; o[i] = e.target.value; setPollOptions(o); }}
                   />
                   {pollOptions.length > 2 && (
-                    <button onClick={() => setPollOptions(pollOptions.filter((_, j) => j !== i))} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/50 hover:text-white">✕</button>
+                    <button aria-label="Close" onClick={() => setPollOptions(pollOptions.filter((_, j) => j !== i))} className="hit-44 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/50 hover:text-white">✕</button>
                   )}
                 </div>
               ))}

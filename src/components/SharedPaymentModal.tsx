@@ -270,7 +270,7 @@ export function SharedPaymentModal({
         animate={{ y: 0 }}
         exit={{ y: '100%' }}
         transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-        className="fixed bottom-0 inset-x-0 z-[210] bg-skrim-bg/95 backdrop-blur-2xl rounded-t-3xl border-t border-white/10 max-h-[90vh] flex flex-col overflow-hidden"
+        className="sheet-panel w-full fixed bottom-0 inset-x-0 z-[210] bg-skrim-bg/95 backdrop-blur-2xl rounded-t-3xl border-t border-white/10 max-h-[90vh] flex flex-col overflow-hidden"
       >
         <div className="flex-1 overflow-y-auto no-scrollbar relative pb-safe-bottom">
           <AnimatePresence mode="wait">

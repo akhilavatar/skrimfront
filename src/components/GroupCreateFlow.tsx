@@ -225,7 +225,7 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
         animate={{ y: 0 }} 
         exit={{ y: '100%' }}
         transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-        className="relative z-10 bg-skrim-surface-2 rounded-t-3xl border-t border-white/10 flex flex-col h-[90vh] shadow-2xl overflow-hidden"
+        className="sheet-panel w-full relative z-10 bg-skrim-surface-2 rounded-t-3xl border-t border-white/10 flex flex-col h-[90vh] shadow-2xl overflow-hidden"
       >
         {step === 1 && (
           <div className="flex flex-col h-full">
@@ -240,7 +240,7 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
               <button 
                  onClick={() => setStep(2)}
                  disabled={selectedIds.length === 0}
-                 className={`px-4 py-1.5 rounded-full font-bold text-sm transition-all flex items-center gap-1 ${selectedIds.length > 0 ? 'bg-gradient-to-r from-neon-purple to-neon-pink text-white opacity-100' : 'bg-white/5 text-white/30 opacity-50'}`}
+                 className={`min-h-[44px] px-4 py-2 rounded-full font-bold text-sm transition-all flex items-center gap-1 ${selectedIds.length > 0 ? 'bg-gradient-to-r from-neon-purple to-neon-pink text-white opacity-100' : 'bg-white/5 text-white/30 opacity-50'}`}
               >
                  Next {selectedIds.length > 0 && `(${selectedIds.length})`}
                  <ArrowRight size={16} />
@@ -323,7 +323,7 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
                                      <Check size={16} /> Selected
                                   </div>
                                ) : (
-                                  <button className="flex items-center gap-1 text-white/70 border border-white/20 px-3 py-1.5 rounded-full text-xs font-bold hover:bg-white/10">
+                                  <button className="hit-44 flex items-center gap-1 text-white/80 border border-white/20 px-3 py-2 rounded-full text-xs font-bold hover:bg-white/10">
                                      + Add
                                   </button>
                                )}
@@ -350,7 +350,7 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
               <button 
                  onClick={handleCreate}
                  disabled={!groupName.trim() || isCreating}
-                 className={`px-4 py-1.5 rounded-full font-bold text-sm transition-all flex items-center gap-1 ${groupName.trim() && !isCreating ? 'bg-gradient-to-r from-neon-purple to-neon-pink text-white opacity-100' : 'bg-white/5 text-white/30 opacity-50'}`}
+                 className={`min-h-[44px] px-4 py-2 rounded-full font-bold text-sm transition-all flex items-center gap-1 ${groupName.trim() && !isCreating ? 'bg-gradient-to-r from-neon-purple to-neon-pink text-white opacity-100' : 'bg-white/5 text-white/30 opacity-50'}`}
               >
                  {isCreating ? (
                     <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -616,7 +616,7 @@ export function GroupCreateFlow({ onClose, onGroupCreated }: Props) {
                      />
                      <motion.div 
                         initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
-                        className="absolute bottom-0 inset-x-0 bg-skrim-surface-2 z-20 rounded-t-3xl border-t border-white/10 flex flex-col p-4 max-h-[80vh]"
+                        className="sheet-panel w-full absolute bottom-0 inset-x-0 bg-skrim-surface-2 z-20 rounded-t-3xl border-t border-white/10 flex flex-col p-4 max-h-[80vh]"
                      >
                         <div className="flex justify-between items-center mb-4">
                            <h3 className="font-bold text-white text-lg">Set Group Photo</h3>

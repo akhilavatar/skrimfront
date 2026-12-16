@@ -93,7 +93,7 @@ function LevelMap({ progress, saved, onPlay, onFriend, onOnline }: { progress: P
             <p className="text-white/60 text-xs font-bold truncate">{gi.icon} {gi.name}{c.category ? ` · ${CATEGORY_INFO[c.category].icon} ${CATEGORY_INFO[c.category].label}` : ''} · {th.icon} {th.name}</p>
             <p className="text-yellow-300 text-xs font-bold flex items-center gap-1 mt-0.5"><Star className="w-3 h-3 fill-yellow-300" /> {progress.totalStars.toLocaleString('en-IN')} stars · {progress.highestLevel.toLocaleString('en-IN')} {progress.highestLevel === 1 ? 'level' : 'levels'} cleared</p>
           </div>
-          <button onClick={() => onPlay(next)} className="px-5 py-3 rounded-2xl font-black text-black bg-gradient-to-r from-teal-300 to-cyan-400 active:scale-95">PLAY</button>
+          <button onClick={() => onPlay(next)} className="btn-primary px-6">Play</button>
         </div>
         {canResume && (
           <button onClick={() => onPlay(saved!.level)} className="w-full mb-3 rounded-2xl bg-gradient-to-r from-emerald-500/25 to-lime-400/10 border border-emerald-300/40 p-3 flex items-center gap-3 text-left active:scale-[0.98]">

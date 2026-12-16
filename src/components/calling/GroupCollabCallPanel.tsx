@@ -58,7 +58,7 @@
 // avoid stacking two scrollable panels in the same limited space.
 import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Camera, CameraOff, Hand, ListChecks, Mic, MicOff, PhoneOff, ScreenShare, Smile, Vote, Minimize2, Users } from "lucide-react";
+import { Camera, CameraOff, Hand, ListChecks, Mic, MicOff, PhoneOff, ScreenShare, Smile, BarChart3, Minimize2, Users } from "lucide-react";
 import { useCallStore } from "../../store/callStore";
 import { callEngine } from "../../lib/e2e/calling/callEngine";
 import { GroupCallGrid } from "./GroupCallGrid";
@@ -112,7 +112,7 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
 
   return (
     <div className="relative z-30 shrink-0 border-b border-white/10 bg-skrim-surface-6 flex flex-col">
-      <div className="relative h-[240px] lg:h-[320px] bg-black">
+      <div className="relative h-[200px] sm:h-[240px] lg:h-[360px] bg-black">
         <GroupCallGrid
           mode={store.type}
           myUserId={myUserId}
@@ -131,6 +131,7 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
           remoteScreenShareStream={store.remoteScreenShareStream}
           remoteScreenShareUserId={store.remoteScreenShareUserId}
           spatialAudioEnabled={store.spatialAudioEnabled}
+          compact
         />
 
         <div className="absolute top-2 right-2 z-10 flex items-center gap-2">
@@ -138,14 +139,17 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
             type="button"
             onClick={() => useCallStore.getState().setCollabRoomActive(false)}
             title="Switch to full-screen call"
-            className="w-8 h-8 rounded-full bg-black/50 backdrop-blur-md flex items-center justify-center text-white/70 hover:text-white hover:bg-black/70 transition-colors"
+            aria-label="Switch to full-screen call"
+            className="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md flex items-center justify-center text-white/70 hover:text-white hover:bg-black/70 transition-colors"
           >
-            <Minimize2 className="w-3.5 h-3.5" />
+            <Minimize2 className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="absolute bottom-2 left-2 right-2 z-10 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+      </div>
+
+      <div className="flex items-center justify-center gap-2 px-2 py-2 border-t border-white/10 bg-skrim-surface-6 lg:py-3">
+          <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 min-w-0">
             <button
               type="button"
               onClick={() => {
@@ -155,9 +159,10 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
                 callEngine.announceMediaState(next, isCameraOff);
               }}
               title={isMuted ? "Unmute" : "Mute"}
-              className={`w-9 h-9 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${isMuted ? "bg-white text-black" : "bg-black/50 text-white hover:bg-black/70"}`}
+              aria-label={isMuted ? "Unmute" : "Mute"}
+              className={`w-11 h-11 shrink-0 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${isMuted ? "bg-white text-black" : "bg-black/50 text-white hover:bg-black/70"}`}
             >
-              {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
             </button>
 
             {store.type === "video" && (
@@ -170,9 +175,10 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
                   callEngine.announceMediaState(isMuted, next);
                 }}
                 title={isCameraOff ? "Turn camera on" : "Turn camera off"}
-                className={`w-9 h-9 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${isCameraOff ? "bg-white text-black" : "bg-black/50 text-white hover:bg-black/70"}`}
+                aria-label={isCameraOff ? "Turn camera on" : "Turn camera off"}
+                className={`w-11 h-11 shrink-0 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${isCameraOff ? "bg-white text-black" : "bg-black/50 text-white hover:bg-black/70"}`}
               >
-                {isCameraOff ? <CameraOff className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
+                {isCameraOff ? <CameraOff className="w-5 h-5" /> : <Camera className="w-5 h-5" />}
               </button>
             )}
 
@@ -180,9 +186,10 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
               type="button"
               onClick={() => store.toggleRaiseHand()}
               title={store.myHandRaised ? "Lower hand" : "Raise hand"}
-              className={`w-9 h-9 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${store.myHandRaised ? "bg-yellow-400 text-black" : "bg-black/50 text-white hover:bg-black/70"}`}
+              aria-label={store.myHandRaised ? "Lower hand" : "Raise hand"}
+              className={`w-11 h-11 shrink-0 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${store.myHandRaised ? "bg-yellow-400 text-black" : "bg-black/50 text-white hover:bg-black/70"}`}
             >
-              <Hand className="w-4 h-4" />
+              <Hand className="w-5 h-5" />
             </button>
 
             {store.type === "video" && (
@@ -190,9 +197,10 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
                 type="button"
                 onClick={() => void store.toggleScreenShare()}
                 title={store.isScreenSharing ? "Stop sharing" : "Share screen"}
-                className={`w-9 h-9 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${store.isScreenSharing ? "bg-neon-blue text-black" : "bg-black/50 text-white hover:bg-black/70"}`}
+                aria-label={store.isScreenSharing ? "Stop sharing" : "Share screen"}
+                className={`w-11 h-11 shrink-0 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${store.isScreenSharing ? "bg-neon-blue text-black" : "bg-black/50 text-white hover:bg-black/70"}`}
               >
-                <ScreenShare className="w-4 h-4" />
+                <ScreenShare className="w-5 h-5" />
               </button>
             )}
 
@@ -201,9 +209,10 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
                 type="button"
                 onClick={() => setShowReactionPicker((v) => !v)}
                 title="Send a reaction"
-                className="w-9 h-9 rounded-full bg-black/50 backdrop-blur-md flex items-center justify-center text-white hover:bg-black/70 transition-colors"
+                aria-label="Send a reaction"
+                className="w-11 h-11 shrink-0 rounded-full bg-black/50 backdrop-blur-md flex items-center justify-center text-white hover:bg-black/70 transition-colors"
               >
-                <Smile className="w-4 h-4" />
+                <Smile className="w-5 h-5" />
               </button>
               <AnimatePresence>
                 {showReactionPicker && (
@@ -214,7 +223,7 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
                     className="absolute bottom-full mb-2 left-0 bg-black/80 backdrop-blur-xl rounded-full border border-white/10 px-3 py-2 flex items-center gap-2 z-20"
                   >
                     {REACTION_EMOJIS.map((emoji) => (
-                      <button key={emoji} type="button" onClick={() => handleReaction(emoji)} className="text-xl hover:scale-125 transition-transform">
+                      <button key={emoji} type="button" onClick={() => handleReaction(emoji)} aria-label={`React ${emoji}`} className="text-xl min-w-11 min-h-11 hover:scale-125 transition-transform">
                         {emoji}
                       </button>
                     ))}
@@ -231,9 +240,10 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
                 setShowPeople(false);
               }}
               title="Polls"
-              className={`w-9 h-9 rounded-full backdrop-blur-md flex items-center justify-center transition-colors relative ${showPolls ? "bg-neon-purple text-white" : "bg-black/50 text-white hover:bg-black/70"}`}
+              aria-label="Polls"
+              className={`w-11 h-11 shrink-0 rounded-full backdrop-blur-md flex items-center justify-center transition-colors relative ${showPolls ? "bg-neon-purple text-white" : "bg-black/50 text-white hover:bg-black/70"}`}
             >
-              <Vote className="w-4 h-4" />
+              <BarChart3 className="w-5 h-5" />
               {activePoll && !showPolls && (
                 <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-skrim-success border border-black" />
               )}
@@ -247,9 +257,10 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
                 setShowPeople(false);
               }}
               title="Tasks"
-              className={`w-9 h-9 rounded-full backdrop-blur-md flex items-center justify-center transition-colors relative ${showTasks ? "bg-neon-purple text-white" : "bg-black/50 text-white hover:bg-black/70"}`}
+              aria-label="Tasks"
+              className={`w-11 h-11 shrink-0 rounded-full backdrop-blur-md flex items-center justify-center transition-colors relative ${showTasks ? "bg-neon-purple text-white" : "bg-black/50 text-white hover:bg-black/70"}`}
             >
-              <ListChecks className="w-4 h-4" />
+              <ListChecks className="w-5 h-5" />
               {tasks.some((t) => !t.completed) && !showTasks && (
                 <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-skrim-success border border-black" />
               )}
@@ -262,9 +273,10 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
                 setShowTasks(false);
               }}
               title="People in the call"
-              className={`w-9 h-9 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${showPeople ? "bg-neon-purple text-white" : "bg-black/50 text-white hover:bg-black/70"}`}
+              aria-label="People in the call"
+              className={`w-11 h-11 shrink-0 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${showPeople ? "bg-neon-purple text-white" : "bg-black/50 text-white hover:bg-black/70"}`}
             >
-              <Users className="w-4 h-4" />
+              <Users className="w-5 h-5" />
             </button>
           </div>
 
@@ -272,11 +284,11 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
             type="button"
             onClick={() => useCallStore.getState().endGroupCall()}
             title="Leave call"
-            className="w-9 h-9 rounded-full bg-red-500 hover:bg-red-600 flex items-center justify-center text-white transition-colors"
+            aria-label="Leave call"
+            className="w-11 h-11 shrink-0 rounded-full bg-red-500 hover:bg-red-600 flex items-center justify-center text-white transition-colors"
           >
-            <PhoneOff className="w-4 h-4" />
+            <PhoneOff className="w-5 h-5" />
           </button>
-        </div>
       </div>
 
       {showPolls && signaling && (

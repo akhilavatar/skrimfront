@@ -59,7 +59,7 @@ export function MoodBar({ selectedMood, onSelect }: { selectedMood: string; onSe
 
   return (
     <div>
-      <div className="flex gap-2 px-4 py-2 overflow-x-auto no-scrollbar">
+      <div className="flex gap-2 px-4 pr-10 py-2 overflow-x-auto no-scrollbar" style={{ maskImage: 'linear-gradient(to right, black 85%, transparent)', WebkitMaskImage: 'linear-gradient(to right, black 85%, transparent)' }}>
         {[{ id: ALL, label: 'All', emoji: '✨', color: '#B026FF' }, ...MOODS].map(m => {
           const active = selectedMood === m.id;
           const fresh = m.id !== ALL && isFresh(m.id);
@@ -71,8 +71,8 @@ export function MoodBar({ selectedMood, onSelect }: { selectedMood: string; onSe
               aria-label={fresh ? `${m.label} — new posts` : m.label}
               title={'hint' in m ? (m as any).hint : 'Every mood'}
               onClick={() => { if (!active) onSelect(m.id); }}
-              className={`relative shrink-0 flex items-center gap-1 px-3 py-1.5 rounded-full border text-xs font-bold transition-all duration-200 ${
-                active ? 'text-white scale-105' : 'border-white/10 bg-white/5 text-gray-400 hover:bg-white/10'
+              className={`relative shrink-0 flex items-center gap-1 min-h-9 px-3 py-1.5 rounded-full border text-xs font-bold transition-all duration-200 ${
+                active ? 'text-white scale-105' : 'border-white/10 bg-white/5 text-gray-300 hover:bg-white/10'
               }`}
               style={active ? { borderColor: m.color, backgroundColor: `${m.color}26`, color: m.color, boxShadow: `0 0 12px ${m.color}40` } : undefined}
             >

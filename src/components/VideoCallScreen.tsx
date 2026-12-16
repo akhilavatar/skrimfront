@@ -492,7 +492,7 @@ export default function VideoCallScreen() {
         <div className="absolute inset-0 flex flex-col lg:flex-row lg:p-6 lg:pb-32 gap-4 lg:gap-6 bg-black">
           {/* Their Video — or their screen share, when active (Phase 11: takes over the main viewport, matching typical screen-share UX; their camera is de-emphasized while a share is live). */}
           <div
-            className={`relative flex-1 rounded-none lg:rounded-3xl overflow-hidden transition-all duration-1000 bg-gradient-to-br from-[#0D9488] via-[#065F46] to-[#0891B2] ${store.networkQuality === "poor" ? "blur-md opacity-50" : ""}`}
+            className={`relative flex-1 rounded-none lg:rounded-3xl overflow-hidden transition-all duration-1000 bg-gradient-to-br from-[#2a1040] via-[#140a24] to-[#0b1a3a] ${store.networkQuality === "poor" ? "blur-md opacity-50" : ""}`}
           >
             <Particles />
             {store.remoteScreenShareStream ? (
@@ -608,13 +608,15 @@ export default function VideoCallScreen() {
           )}
           <button
             onClick={() => setShowEncryptTooltip(true)}
-            className="w-10 h-10 rounded-full bg-black/20 backdrop-blur-md flex items-center justify-center text-white/90 hover:bg-black/40 transition-colors border border-white/10"
+            aria-label="Encryption info"
+            className="w-11 h-11 rounded-full bg-black/20 backdrop-blur-md flex items-center justify-center text-white/90 hover:bg-black/40 transition-colors border border-white/10"
           >
             <Lock className="w-5 h-5" />
           </button>
           <button
             onClick={() => store.setMinimized(true)}
-            className="w-10 h-10 rounded-full bg-black/20 backdrop-blur-md flex items-center justify-center text-white/90 hover:bg-black/40 transition-colors border border-white/10"
+            aria-label="Minimise call"
+            className="w-11 h-11 rounded-full bg-black/20 backdrop-blur-md flex items-center justify-center text-white/90 hover:bg-black/40 transition-colors border border-white/10"
           >
             <VideoIcon className="w-5 h-5" />
           </button>
@@ -679,6 +681,7 @@ export default function VideoCallScreen() {
 
           <button
             onClick={handleEndCall}
+            aria-label="Cancel call"
             className="w-16 h-16 rounded-full bg-red-500 hover:bg-red-600 flex items-center justify-center shadow-lg pointer-events-auto transition-transform hover:scale-105 active:scale-95"
           >
             <PhoneOff className="w-6 h-6 text-white" />
@@ -692,7 +695,7 @@ export default function VideoCallScreen() {
         =============================================
       */}
       {store.state === "incoming" && (
-        <div className="absolute inset-0 z-30 flex flex-col justify-between p-8 bg-[#0D9488]/80 backdrop-blur-xl">
+        <div className="absolute inset-0 z-30 flex flex-col justify-between p-8 bg-gradient-to-b from-[#1a0b2e]/90 via-[#12081f]/90 to-black/90 backdrop-blur-xl">
           <div className="flex-1 flex flex-col items-center justify-center">
             <motion.div
               initial={{ scale: 0.5, opacity: 0 }}
@@ -712,8 +715,8 @@ export default function VideoCallScreen() {
               <h1 className="text-white text-2xl font-bold mb-2">
                 {store.contact?.name}
               </h1>
-              <div className="text-white/80 flex items-center gap-2">
-                <Lock className="w-3 h-3" /> SkrimVision Video Calling
+              <div className="text-white/80 text-sm flex items-center gap-2">
+                <Lock className="w-3.5 h-3.5" /> Video call · end-to-end encrypted
               </div>
             </motion.div>
 
@@ -721,6 +724,7 @@ export default function VideoCallScreen() {
               <div className="flex flex-col items-center gap-2">
                 <button
                   onClick={store.declineCall}
+                  aria-label="Decline call"
                   className="w-20 h-20 rounded-full bg-red-500 hover:bg-red-600 flex items-center justify-center shadow-[0_0_30px_rgba(239,68,68,0.4)] transition-transform hover:scale-105"
                 >
                   <PhoneOff className="w-8 h-8 text-white" />
@@ -730,7 +734,8 @@ export default function VideoCallScreen() {
               <div className="flex flex-col items-center gap-2">
                 <button
                   onClick={() => store.acceptCall("video")}
-                  className="w-20 h-20 rounded-full bg-green-500 hover:bg-green-600 flex items-center justify-center shadow-[0_0_30px_rgba(34,197,94,0.4)] transition-transform hover:scale-105"
+                  aria-label="Answer with video"
+                  className="w-20 h-20 rounded-full bg-gradient-to-br from-neon-purple to-neon-blue flex items-center justify-center shadow-[0_0_30px_rgba(157,78,221,0.45)] transition-transform hover:scale-105"
                 >
                   <VideoIcon className="w-8 h-8 text-white" />
                 </button>
@@ -740,9 +745,9 @@ export default function VideoCallScreen() {
 
             <button
               onClick={() => store.acceptCall("audio")}
-              className="mt-12 px-6 py-3 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md text-white font-medium transition-colors border border-white/10"
+              className="mt-12 min-h-11 px-6 py-3 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md text-white font-medium whitespace-nowrap inline-flex items-center gap-2 transition-colors border border-white/15"
             >
-              🎥 Answer without video (Audio only)
+              <Mic className="w-4 h-4" /> Answer with audio only
             </button>
           </div>
         </div>
@@ -852,6 +857,8 @@ export default function VideoCallScreen() {
                 store.toggleMute();
                 resetControlsTimeout();
               }}
+              aria-label={store.isMuted ? "Unmute" : "Mute"}
+              aria-pressed={store.isMuted}
               className={`p-3 rounded-full flex flex-col items-center gap-1 transition-colors ${store.isMuted ? "bg-white text-black" : "text-white hover:bg-white/10"}`}
             >
               {store.isMuted ? (
@@ -866,6 +873,8 @@ export default function VideoCallScreen() {
                 store.toggleCamera();
                 resetControlsTimeout();
               }}
+              aria-label={store.isCameraOff ? "Turn camera on" : "Turn camera off"}
+              aria-pressed={store.isCameraOff}
               className={`p-3 rounded-full flex flex-col items-center gap-1 transition-colors ${store.isCameraOff ? "bg-white text-black" : "text-white hover:bg-white/10"}`}
             >
               {store.isCameraOff ? (
@@ -880,6 +889,7 @@ export default function VideoCallScreen() {
                 store.toggleCameraFacing();
                 resetControlsTimeout();
               }}
+              aria-label="Switch camera"
               className="p-3 rounded-full text-white hover:bg-white/10 transition-colors"
             >
               <RefreshCw className="w-6 h-6" />
@@ -891,6 +901,8 @@ export default function VideoCallScreen() {
                   setShowFilters(!showFilters);
                   resetControlsTimeout();
                 }}
+                aria-label="Visual effects"
+                aria-expanded={showFilters}
                 className={`p-3 rounded-full transition-colors ${store.isBlurEnabled || store.activeFilter !== "normal" ? "bg-neon-purple/20 text-neon-purple" : "text-white hover:bg-white/10"}`}
               >
                 <Sparkles className="w-6 h-6" />
@@ -911,7 +923,8 @@ export default function VideoCallScreen() {
                       </span>
                       <button
                         onClick={() => setShowFilters(false)}
-                        className="text-white/60 hover:text-white"
+                        aria-label="Close"
+                        className="text-white/60 hover:text-white hit-44 relative"
                       >
                         <X size={16} />
                       </button>
@@ -954,6 +967,8 @@ export default function VideoCallScreen() {
                   setShowPinInput(!showPinInput);
                   resetControlsTimeout();
                 }}
+                aria-label="Post a note"
+                aria-expanded={showPinInput}
                 className="p-3 rounded-full text-white hover:bg-white/10 transition-colors"
               >
                 <Pin className="w-6 h-6" />
@@ -986,6 +1001,7 @@ export default function VideoCallScreen() {
               }}
               className={`p-3 rounded-full transition-colors ${store.isScreenSharing ? "bg-neon-blue/20 text-neon-blue" : "text-white hover:bg-white/10"}`}
               title={store.isScreenSharing ? "Stop sharing screen" : "Share screen"}
+              aria-label={store.isScreenSharing ? "Stop sharing screen" : "Share screen"}
             >
               {store.isScreenSharing ? <ScreenShareOff className="w-6 h-6" /> : <ScreenShare className="w-6 h-6" />}
             </button>
@@ -997,6 +1013,7 @@ export default function VideoCallScreen() {
               }}
               className={`p-3 rounded-full transition-colors ${store.myHandRaised ? "bg-yellow-400/20 text-yellow-400" : "text-white hover:bg-white/10"}`}
               title={store.myHandRaised ? "Lower hand" : "Raise hand"}
+              aria-label={store.myHandRaised ? "Lower hand" : "Raise hand"}
             >
               <Hand className="w-6 h-6" />
             </button>
@@ -1009,6 +1026,7 @@ export default function VideoCallScreen() {
                 }}
                 className="p-3 rounded-full text-white hover:bg-white/10 transition-colors"
                 title="Picture-in-Picture"
+                aria-label="Picture-in-picture"
               >
                 <PictureInPicture2 className="w-6 h-6" />
               </button>
@@ -1021,6 +1039,7 @@ export default function VideoCallScreen() {
               }}
               className={`p-3 rounded-full transition-colors ${store.spatialAudioEnabled ? "bg-neon-purple/20 text-neon-purple" : "text-white hover:bg-white/10"}`}
               title={store.spatialAudioEnabled ? "Spatial audio on" : "Spatial audio off"}
+              aria-label={store.spatialAudioEnabled ? "Turn spatial audio off" : "Turn spatial audio on"}
             >
               <AudioLines className="w-6 h-6" />
             </button>
@@ -1032,6 +1051,7 @@ export default function VideoCallScreen() {
               }}
               className="p-3 rounded-full text-white hover:bg-white/10 transition-colors"
               title="Bookmark this call"
+              aria-label="Bookmark this call"
             >
               <Bookmark className="w-6 h-6" />
             </button>
@@ -1043,12 +1063,14 @@ export default function VideoCallScreen() {
               }}
               className="p-3 rounded-full text-white hover:bg-white/10 transition-colors"
               title="Add user to call"
+              aria-label="Add someone to the call"
             >
               <UserPlus className="w-6 h-6" />
             </button>
 
             <button
               onClick={handleEndCall}
+              aria-label="End call"
               className="p-4 rounded-full bg-red-500 hover:bg-red-600 shadow-[0_0_20px_rgba(239,68,68,0.4)] transition-all hover:scale-105 ml-2"
             >
               <PhoneOff className="w-6 h-6 text-white" />
