@@ -3,7 +3,7 @@
  * answers) vs Vibe Check (chemistry from picks, likes and chatting).
  * 18+ only and opt-in; every safety rule is enforced by the server.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { friendlyError } from '../lib/friendlyError';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Heart, Loader2, MessageCircle, FlaskConical, ShieldCheck, Sparkles, ChevronLeft } from 'lucide-react';
@@ -142,8 +142,12 @@ export default function LoveScreen() {
 
   const ready = !!profile?.enabled && !!profile?.consentedAt;
 
+  // Low round 12 (ORB-S02): when the first Discover load tells us the saved
+  // mode, setting it must not load Discover a second time.
+  const modeFromServerRef = useRef(false);
   const loadTab = useCallback(async () => {
     if (!ready) return;
+    if (tab === 'discover' && modeFromServerRef.current) { modeFromServerRef.current = false; return; }
     setListLoading(true);
     setNotice(null);
     setDiscoverError(null);
@@ -152,7 +156,7 @@ export default function LoveScreen() {
         const r = await discoverLove(mode ?? undefined);
         setCards(r.cards);
         setMissing(r.missing);
-        if (!mode && r.mode) setModeState(r.mode);
+        if (!mode && r.mode) { modeFromServerRef.current = true; setModeState(r.mode); }
       } else if (tab === 'likes') {
         setLikes(await listLoveLikes());
       } else if (tab === 'matches') {
