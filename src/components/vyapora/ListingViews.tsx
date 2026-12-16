@@ -38,10 +38,10 @@ export function ListingCard({ listing, catalog, onOpen }: { listing: Listing; ca
       <div className="aspect-square bg-white/5 relative">
         {photo ? <img src={photo.url} alt="" loading="lazy" className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-4xl">{cat?.emoji || '📦'}</div>}
         {listing.listingType && listing.listingType !== 'b2c' && (
-          <span className="absolute top-1.5 right-1.5 text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-400 text-black">{TYPE_EMOJI[listing.listingType]} {typeLabel(catalog, listing.listingType)}</span>
+          <span className="absolute top-1.5 right-1.5 text-xs font-black px-2 py-0.5 rounded-full bg-amber-400 text-black">{TYPE_EMOJI[listing.listingType]} {typeLabel(catalog, listing.listingType)}</span>
         )}
         {listing.status !== 'active' && (
-          <span className="absolute top-1.5 left-1.5 text-[10px] font-black px-2 py-0.5 rounded-full bg-black/70">
+          <span className="absolute top-1.5 left-1.5 text-xs font-black px-2 py-0.5 rounded-full bg-black/70">
             {listing.status === 'sold_out' ? 'Sold out' : listing.status === 'paused' ? 'Paused' : listing.status === 'hidden' ? 'Under review' : listing.status}
           </span>
         )}
@@ -50,11 +50,11 @@ export function ListingCard({ listing, catalog, onOpen }: { listing: Listing; ca
         <p className="text-sm font-bold line-clamp-2 leading-tight">{listing.title}</p>
         <p className="text-sm font-black text-amber-300">{priceLine(listing)}</p>
         {listing.bulkPricePaise != null && listing.retailPricePaise != null && (
-          <p className="text-[10px] text-white/50">Bulk {rupees(listing.bulkPricePaise)}{listing.bulkMinQty ? ` from ${qtyText(listing.bulkMinQty, listing.unit)}` : ''}</p>
+          <p className="text-xs text-white/50">Bulk {rupees(listing.bulkPricePaise)}{listing.bulkMinQty ? ` from ${qtyText(listing.bulkMinQty, listing.unit)}` : ''}</p>
         )}
-        <p className="text-[10px] text-white/50 flex items-center gap-0.5 truncate"><MapPin className="w-2.5 h-2.5 shrink-0" />{listing.village || listing.district || listing.state || 'India'}</p>
+        <p className="text-xs text-white/50 flex items-center gap-0.5 truncate"><MapPin className="w-2.5 h-2.5 shrink-0" />{listing.village || listing.district || listing.state || 'India'}</p>
         {listing.shop && (
-          <p className="text-[10px] text-white/60 truncate flex items-center gap-1">
+          <p className="text-xs text-white/60 truncate flex items-center gap-1">
             {listing.shop.verified && <BadgeCheck className="w-3 h-3 text-neon-blue shrink-0" />}
             {listing.shop.name}
             {listing.shop.rating != null && <span className="text-amber-300">★{listing.shop.rating}</span>}
@@ -73,10 +73,10 @@ function ShopRow({ shop, onOpen }: { shop: Shop; onOpen?: () => void }) {
       </div>
       <div className="flex-1 min-w-0">
         <p className="font-black truncate flex items-center gap-1">{shop.name}{shop.verified && <BadgeCheck className="w-4 h-4 text-neon-blue shrink-0" />}</p>
-        <p className="text-[11px] text-white/50 truncate">{[shop.village, shop.district, shop.state].filter(Boolean).join(', ') || 'India'}</p>
-        <p className="text-[11px]"><Stars value={shop.rating} /> {shop.ratingCount > 0 && <span className="text-white/40">({shop.ratingCount})</span>}</p>
+        <p className="text-xs text-white/50 truncate">{[shop.village, shop.district, shop.state].filter(Boolean).join(', ') || 'India'}</p>
+        <p className="text-xs"><Stars value={shop.rating} /> {shop.ratingCount > 0 && <span className="text-white/40">({shop.ratingCount})</span>}</p>
       </div>
-      {onOpen && <span className="text-[11px] text-amber-300 font-bold shrink-0">View shop</span>}
+      {onOpen && <span className="text-xs text-amber-300 font-bold shrink-0">View shop</span>}
     </button>
   );
 }
@@ -168,7 +168,7 @@ export function ListingSheet({ listingId, catalog, onClose, onOpenShop, onChange
         </div>
       )}
       <div className="space-y-1">
-        <p className="text-[11px] text-white/50">
+        <p className="text-xs text-white/50">
           {catLabel(catalog, l.category)}{l.subcategory ? ` › ${subLabel(catalog, l.subcategory)}` : ''}
           {l.listingType && <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-amber-400/15 text-amber-200 font-bold">{TYPE_EMOJI[l.listingType]} {typeLabel(catalog, l.listingType)}</span>}
         </p>
@@ -302,7 +302,7 @@ export function ShopSheet({ shopId, catalog, onClose, onOpenListing, onChanged }
           <div className="rounded-2xl bg-white/5 p-3 space-y-2">
             <p className="text-xs text-white/60">You've contacted this seller — how was it?</p>
             <div className="flex gap-1">
-              {[1, 2, 3, 4, 5].map((n) => <button key={n} onClick={() => setRating(n)} className={`text-2xl ${n <= rating ? 'text-amber-300' : 'text-white/45'}`} aria-label={`${n} stars`}>★</button>)}
+              {[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" onClick={() => setRating(n)} aria-pressed={n <= rating} className={`w-11 h-11 inline-flex items-center justify-center text-2xl ${n <= rating ? 'text-amber-300' : 'text-white/45'}`} aria-label={`${n} ${n === 1 ? 'star' : 'stars'}`}>★</button>)}
             </div>
             <textarea value={text} onChange={(e) => setText(e.target.value.slice(0, 500))} rows={2} placeholder="Quality, price, delivery… (optional)" className={`${inputCls} resize-none`} />
             <Btn disabled={!rating || busy} onClick={async () => {

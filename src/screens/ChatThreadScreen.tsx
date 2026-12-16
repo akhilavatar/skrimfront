@@ -2278,7 +2278,13 @@ export default function ChatThreadScreen() {
     const groupName = typeof e.detail?.name === 'string' ? e.detail.name : '';
     switch (e.kind) {
       case 'created': return groupName ? `${actor} created “${groupName}”` : `${actor} created this group`;
-      case 'added': return `${actor} added ${target}`;
+      // Low round 11 (JRN-B33): joining by invite link records the joiner
+      // as both actor and target, so it reads "joined" instead of "added".
+      case 'added':
+        if (e.actorUserId && e.actorUserId === e.targetUserId) {
+          return `${actor} joined${e.detail?.via === 'link' || e.detail?.viaLink ? ' using the invite link' : ''}`;
+        }
+        return `${actor} added ${target}`;
       case 'removed': return `${actor} removed ${target}`;
       case 'left': return `${actor} left`;
       case 'role': return e.detail?.role === 'admin' ? `${actor} made ${target} an admin` : `${actor} removed ${target} as admin`;

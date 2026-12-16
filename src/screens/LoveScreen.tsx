@@ -252,7 +252,7 @@ export default function LoveScreen() {
           emoji="🎂"
           title="Add your date of birth"
           text="Love mode is only for people 18 and older. Add your date of birth in Identity → Settings → Personal details. It's never shown to anyone — only your age."
-          action={<button onClick={() => navigate('/identity')} className="min-h-11 px-4 py-2 rounded-full bg-neon-purple text-black text-sm font-black">Go to my profile</button>}
+          action={<button onClick={() => navigate('/identity?openSettings=personal')} className="min-h-11 px-4 py-2 rounded-full bg-neon-purple text-black text-sm font-black">Add date of birth</button>}
         />
       );
     }

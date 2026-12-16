@@ -930,14 +930,14 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
                       <button aria-label="Accept follow request"
                         onClick={() => handleAccept(req.id)}
                         disabled={busy}
-                        className="w-8 h-8 rounded-full bg-neon-purple/20 border border-neon-purple/40 flex items-center justify-center hover:bg-neon-purple/40 transition active:scale-95 disabled:opacity-40"
+                        className="w-11 h-11 rounded-full bg-neon-purple/20 border border-neon-purple/40 flex items-center justify-center hover:bg-neon-purple/40 transition active:scale-95 disabled:opacity-40"
                       >
                         <Check className="w-4 h-4 text-neon-purple" />
                       </button>
                       <button aria-label="Decline follow request"
                         onClick={() => handleDecline(req.id)}
                         disabled={busy}
-                        className="w-8 h-8 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition active:scale-95 disabled:opacity-40"
+                        className="w-11 h-11 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition active:scale-95 disabled:opacity-40"
                       >
                         <X className="w-4 h-4 text-white/60" />
                       </button>

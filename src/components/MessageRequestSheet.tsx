@@ -128,7 +128,7 @@ export function MessageRequestSheet({ isOpen, onClose, targetUser, currentUser, 
                       setMessage(e.target.value);
                     }
                   }}
-                  placeholder="Hey Raju bhai! 👋 Your posts are fire 🔥 Would love to connect!"
+                  placeholder="Say hi and tell them why you'd like to connect"
                   className="w-full bg-skrim-glass border border-[#333] focus:border-neon-purple text-white text-[15px] p-4 rounded-2xl outline-none resize-none transition-colors"
                   style={{ minHeight: '100px', maxHeight: '160px' }}
                 />

@@ -68,9 +68,12 @@ interface Props {
    */
   mode?: 'orbit' | 'profile' | 'message';
   message?: { id: string; text?: string; conversationId?: string };
+  /** Low round 11 (JRN-B26): when given, the sheet offers "Also block". */
+  onAlsoBlock?: () => Promise<void>;
 }
 
-export const ReportUserSheet = ({ isOpen, onClose, reportedUserId, displayName, mode = 'orbit', message }: Props) => {
+export const ReportUserSheet = ({ isOpen, onClose, reportedUserId, displayName, mode = 'orbit', message, onAlsoBlock }: Props) => {
+  const [alsoBlock, setAlsoBlock] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [phase, setPhase] = useState<'select' | 'confirm' | 'done'>('select');
   const [details, setDetails] = useState('');
@@ -104,11 +107,15 @@ export const ReportUserSheet = ({ isOpen, onClose, reportedUserId, displayName, 
         await reportOrbitUser(reportedUserId, REASON_TO_SERVER[selected] || selected, details || undefined);
       }
       setPhase('done');
+      const blockAfter = !!(alsoBlock && onAlsoBlock);
       setTimeout(() => {
         onClose();
         setPhase('select');
         setSelected(null);
         setDetails('');
+        setAlsoBlock(false);
+        // Blocking removes this person's card, so it runs once the sheet closes.
+        if (blockAfter) void onAlsoBlock!().catch(() => {});
       }, 2500);
     } catch (err: any) {
       setSubmitError(friendlyError(err, "Couldn't send the report. Try again."));
@@ -155,7 +162,7 @@ export const ReportUserSheet = ({ isOpen, onClose, reportedUserId, displayName, 
                 <Flag className="w-5 h-5 text-red-400" />
                 {phase === 'done' ? 'Report Submitted' : `Report ${displayName}`}
               </h2>
-              <button aria-label="Close" onClick={handleClose} className="p-2 bg-white/5 hover:bg-white/10 rounded-full transition text-white/60 hover:text-white">
+              <button aria-label="Close" onClick={handleClose} className="w-11 h-11 flex items-center justify-center bg-white/5 hover:bg-white/10 rounded-full transition text-white/60 hover:text-white">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -174,7 +181,7 @@ export const ReportUserSheet = ({ isOpen, onClose, reportedUserId, displayName, 
                   </div>
                   <div>
                     <p className="text-white font-bold text-lg mb-1">Thank you for reporting</p>
-                    <p className="text-white/50 text-sm">Your report on <span className="text-white font-semibold">{displayName}</span> was sent to SkrimChat.</p>
+                    <p className="text-white/50 text-sm">Your report on <span className="text-white font-semibold">{displayName}</span> was sent to SkrimChat.{alsoBlock && onAlsoBlock ? " We'll block them too." : ''}</p>
                   </div>
                   <div className="bg-white/5 rounded-2xl p-4 w-full text-left border border-white/5 mt-2">
                     <p className="text-white/40 text-xs uppercase tracking-wider font-bold mb-2">What happens next</p>
@@ -253,6 +260,12 @@ export const ReportUserSheet = ({ isOpen, onClose, reportedUserId, displayName, 
                     <p className="text-white/50 text-xs text-center">
                       Chats are end-to-end encrypted, so SkrimChat can't read them. Sending this report shares this one message with SkrimChat.
                     </p>
+                  )}
+                  {onAlsoBlock && (
+                    <label className="flex items-center gap-3 min-h-11 px-4 rounded-2xl bg-white/5 border border-white/5 text-sm text-white cursor-pointer">
+                      <input type="checkbox" checked={alsoBlock} onChange={(e) => setAlsoBlock(e.target.checked)} className="w-5 h-5 accent-red-500" />
+                      Also block {displayName}
+                    </label>
                   )}
                   {submitError && <p className="text-red-400 text-sm text-center">{submitError}</p>}
                   <button

@@ -115,6 +115,16 @@ function getLinkedProfileDisplay(userId: string, fromServer?: CalendarEventRow['
   return { userId, displayName: null, username: null, avatarUrl: null };
 }
 
+/** "Test User 12 · @testuser12" for a linked account, skipping a name the card already shows. */
+function linkedLabel(linked: LinkedProfileSnapshot | null, shownName: string): string {
+  if (!linked) return '';
+  const parts: string[] = [];
+  const shown = (shownName || '').trim().toLowerCase();
+  if (linked.displayName && linked.displayName.trim().toLowerCase() !== shown) parts.push(linked.displayName.trim());
+  if (linked.username) parts.push(`@${linked.username.replace(/^@/, '')}`);
+  return parts.join(' · ');
+}
+
 function initialOf(name: string | null | undefined): string {
   return (name || '?').replace(/^@/, '').trim().charAt(0).toUpperCase() || '?';
 }
@@ -634,7 +644,7 @@ export default function SocialCalendarScreen() {
                   }
                   <div className="flex-1 min-w-0">
                     <p className="text-white text-sm font-semibold truncate">{ev.personName}</p>
-                    <p className="text-white/50 text-[11px] capitalize">{ev.eventType}</p>
+                    <p className="text-white/60 text-xs capitalize truncate">{ev.eventType}{linkedLabel(linked, ev.personName) ? ` · ${linkedLabel(linked, ev.personName)}` : ''}</p>
                   </div>
                   <button
                     onClick={() => handleWish(ev)}
@@ -725,6 +735,10 @@ export default function SocialCalendarScreen() {
                           {typeIcon(ev.eventType)}
                           <span className="text-white font-semibold text-sm truncate" title={ev.personName}>{ev.personName}</span>
                         </div>
+                        {/* Low round 11 (JRN-B42): show who the reminder is linked to. */}
+                        {linkedLabel(linked, ev.personName) && (
+                          <p className="text-white/60 text-xs truncate mb-0.5">{linkedLabel(linked, ev.personName)}</p>
+                        )}
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-white/40 text-[11px] flex items-center gap-1">
                             <Calendar size={10} /> {formatDateLabel(ev.eventMonth, ev.eventDay)}

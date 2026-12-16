@@ -147,7 +147,7 @@ export function ExperimentSheet({ match, catalog, onClose, onChanged }: { match:
               <div key={p.id} className="rounded-xl bg-white/5 p-2 space-y-1.5">
                 {(['mine', 'guess'] as const).map((row) => (
                   <div key={row} className="flex items-center gap-2">
-                    <span className="w-16 shrink-0 text-[10px] leading-tight text-white/40 font-bold break-words">{row === 'mine' ? 'Me' : `${name}'s pick?`}</span>
+                    <span className="w-24 shrink-0 text-xs leading-tight text-white/60 font-bold break-words">{row === 'mine' ? 'Me' : `${name}'s pick?`}</span>
                     {(['a', 'b'] as const).map((side) => {
                       const val = row === 'mine' ? mine[p.id] : guess[p.id];
                       return (

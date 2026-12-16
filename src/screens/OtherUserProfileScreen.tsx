@@ -489,7 +489,7 @@ export default function OtherUserProfileScreen() {
   }
 
   return (
-    <div className="w-full h-full bg-skrim-bg overflow-y-auto no-scrollbar pb-20 relative">
+    <div className="w-full h-full bg-skrim-bg overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h)+5rem)] relative">
       {isUserBlocked && (
         <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2" role="status">
           <span className="text-xs text-red-200">You blocked {user.username}. They can't see your profile or message you.</span>

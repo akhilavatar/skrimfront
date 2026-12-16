@@ -409,6 +409,7 @@ export default function OrbitScreen() {
         onClose={() => setReportMatch(null)}
         reportedUserId={reportMatch?.publicId ?? ''}
         displayName={reportMatch?.nickname ?? ''}
+        onAlsoBlock={reportMatch ? (() => { const m = reportMatch; return blockUser({ publicId: m.publicId, nickname: m.nickname, avatar: '' }); }) : undefined}
       />
 
       <IcebreakerSheet
