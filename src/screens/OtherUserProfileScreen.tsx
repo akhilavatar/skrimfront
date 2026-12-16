@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, MoreVertical, MapPin, Link as LinkIcon, Zap, PlaySquare, Bookmark, Repeat, MessageCircle, Eye, Calendar, Sparkles, Bell, BellOff, VolumeX, Volume2, UserX, Flag, Pin, QrCode, Star, Users, BookOpen, Briefcase, ExternalLink, Lock, Ban, Send, Flame, Heart, WifiOff, LayoutGrid, User as UserIcon } from 'lucide-react';
+import { MoreVertical, MapPin, Link as LinkIcon, Zap, PlaySquare, Bookmark, Repeat, MessageCircle, Eye, Calendar, Sparkles, Bell, BellOff, VolumeX, Volume2, UserX, Flag, Pin, QrCode, Star, Users, BookOpen, Briefcase, ExternalLink, Lock, Ban, Send, Flame, Heart, WifiOff, LayoutGrid, User as UserIcon, ChevronLeft } from 'lucide-react';
 import { ReportUserSheet } from '../components/ReportUserSheet';
 import { motion, AnimatePresence } from 'motion/react';
 import { mockPosts } from '../lib/mock/mockData';
@@ -459,7 +459,7 @@ export default function OtherUserProfileScreen() {
       <div className="w-full h-full bg-skrim-bg flex flex-col">
         <div className="flex items-center px-3 pt-3">
           <button onClick={() => navigate(-1)} aria-label="Back" className="w-11 h-11 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-white/80 hover:bg-white/10">
-            <ArrowLeft className="w-5 h-5" />
+            <ChevronLeft className="w-6 h-6" />
           </button>
         </div>
         <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
@@ -514,7 +514,7 @@ export default function OtherUserProfileScreen() {
       {/* Header */}
       <div className="sticky top-0 z-40 bg-skrim-bg/80 backdrop-blur-xl border-b border-white/5 py-4 px-4 flex items-center justify-between">
         <button aria-label="Back" onClick={() => navigate(-1)} className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/10 transition active:scale-95">
-          <ArrowLeft className="w-6 h-6 text-white" />
+          <ChevronLeft className="w-6 h-6 text-white" />
         </button>
         <div className="flex items-center gap-1">
           <span className="font-bold text-white text-lg tracking-tight">{user.username.startsWith('@') ? user.username : `@${user.username}`}</span>

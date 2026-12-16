@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, ArrowLeft, Gamepad2, Users, Zap, Clock, Trophy } from 'lucide-react';
+import { X, Gamepad2, Users, Zap, Clock, Trophy, ChevronLeft } from 'lucide-react';
 import { AVAILABLE_GAMES, CHALLENGE_MESSAGES } from '../constants/games';
 import { getMyBests, hasRealScoreBacking, CLIENT_GAME_ID_TO_REAL_TYPE, RealScoreGameType } from '../lib/gamesApi';
 
@@ -120,7 +120,7 @@ export function GameChallengePicker({ onClose, onSendChallenge, opponentName }: 
           <div className="flex flex-col h-full relative">
             <div className="p-6 pb-4 border-b border-white/5 bg-gradient-to-b from-neon-purple/10 to-transparent">
                <button onClick={() => setSelectedGame(null)} className="text-white hover:text-white/70 flex items-center gap-2 mb-4">
-                 <ArrowLeft size={20} /> 
+                 <ChevronLeft size={20} /> 
                  <span className="font-bold">{selectedGame.label} Challenge</span>
                </button>
                

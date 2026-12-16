@@ -4,7 +4,7 @@ import { saveVeilSettings } from '../lib/veilSettings';
 import { clearAllVeilDataOnServer } from '../lib/veilAccountApi';
 import { clearAllVeilMessages } from '../lib/veilMessageStore';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowLeft, Shield, Trash2, CheckCircle, Clock, Lock, X, Fingerprint, Plus, AlertTriangle } from 'lucide-react';
+import { Shield, Trash2, CheckCircle, Clock, Lock, X, Fingerprint, Plus, AlertTriangle, ChevronLeft } from 'lucide-react';
 import { VeilSignal } from './VeilSignalManager';
 import { hasVeilDecoyPin, verifyVeilPin, setVeilPin, setVeilDecoyPin, clearVeilPins } from '../lib/veilLock';
 import {
@@ -251,8 +251,8 @@ function MainSettingsScreen({ settings, updateSetting, onClose, openScreen, open
   return (
     <div className="flex flex-col h-full bg-[#0A0A10]">
       <div className="flex items-center gap-3 px-4 pt-safe-top h-14 border-b border-[rgba(255,255,255,0.06)] shrink-0">
-        <button aria-label="Back" onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white transition-colors">
-          <ArrowLeft size={20} />
+        <button aria-label="Back" onClick={onClose} className="min-w-11 min-h-11 inline-flex items-center justify-center p-2 -ml-2 text-white/70 hover:text-white transition-colors">
+          <ChevronLeft size={24} />
         </button>
         <h1 className="text-white text-[15px] font-medium tracking-wide">VEIL SETTINGS</h1>
       </div>
@@ -421,8 +421,8 @@ function ChangePinScreen({ settings, updateSetting, onClose }: any) {
   return (
     <div className="flex flex-col h-full bg-[#0A0A10]">
       <div className="flex items-center gap-3 px-4 pt-safe-top h-14 shrink-0">
-        <button aria-label="Back" onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white transition-colors">
-          <ArrowLeft size={20} />
+        <button aria-label="Back" onClick={onClose} className="min-w-11 min-h-11 inline-flex items-center justify-center p-2 -ml-2 text-white/70 hover:text-white transition-colors">
+          <ChevronLeft size={24} />
         </button>
         <h1 className="text-white text-[15px] font-medium tracking-wide border-b border-transparent">CHANGE PIN</h1>
       </div>
@@ -518,8 +518,8 @@ function DecoyPinScreen({ settings, updateSetting, onClose }: any) {
   return (
     <div className="flex flex-col h-full bg-[#0A0A10]">
       <div className="flex items-center gap-3 px-4 pt-safe-top h-14 border-b border-[rgba(255,255,255,0.06)] shrink-0">
-        <button aria-label="Back" onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white transition-colors">
-          <ArrowLeft size={20} />
+        <button aria-label="Back" onClick={onClose} className="min-w-11 min-h-11 inline-flex items-center justify-center p-2 -ml-2 text-white/70 hover:text-white transition-colors">
+          <ChevronLeft size={24} />
         </button>
         <h1 className="text-white text-[15px] font-medium tracking-wide">DECOY PIN</h1>
       </div>
@@ -605,8 +605,8 @@ function SignalHistoryScreen({ onClose }: any) {
     <div className="flex flex-col h-full bg-[#0A0A10]">
       <div className="flex items-center justify-between px-4 pt-safe-top h-14 border-b border-[rgba(255,255,255,0.06)] shrink-0">
         <div className="flex items-center gap-3">
-          <button aria-label="Back" onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white transition-colors">
-            <ArrowLeft size={20} />
+          <button aria-label="Back" onClick={onClose} className="min-w-11 min-h-11 inline-flex items-center justify-center p-2 -ml-2 text-white/70 hover:text-white transition-colors">
+            <ChevronLeft size={24} />
           </button>
           <h1 className="text-white text-[15px] font-medium tracking-wide uppercase">Signal History</h1>
         </div>
@@ -739,8 +739,8 @@ function ClearDataScreen({ onClose }: any) {
   return (
     <div className="flex flex-col h-full bg-[#0A0A10]">
       <div className="flex items-center gap-3 px-4 pt-safe-top h-14 border-b border-[rgba(255,255,255,0.06)] shrink-0">
-        <button aria-label="Back" onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white transition-colors">
-          <ArrowLeft size={20} />
+        <button aria-label="Back" onClick={onClose} className="min-w-11 min-h-11 inline-flex items-center justify-center p-2 -ml-2 text-white/70 hover:text-white transition-colors">
+          <ChevronLeft size={24} />
         </button>
         <h1 className="text-[#FF3B3B] text-[15px] font-medium tracking-wide uppercase">Clear Veil Data</h1>
       </div>
@@ -893,8 +893,8 @@ function BiometricSettingsScreen({ onClose, onCredentialsChanged }: { onClose: (
   return (
     <div className="flex flex-col h-full bg-[#0A0A10]">
       <div className="flex items-center gap-3 px-4 pt-safe-top h-14 border-b border-[rgba(255,255,255,0.06)] shrink-0">
-        <button aria-label="Back" onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white transition-colors">
-          <ArrowLeft size={20} />
+        <button aria-label="Back" onClick={onClose} className="min-w-11 min-h-11 inline-flex items-center justify-center p-2 -ml-2 text-white/70 hover:text-white transition-colors">
+          <ChevronLeft size={24} />
         </button>
         <h1 className="text-white text-[15px] font-medium tracking-wide">BIOMETRIC UNLOCK</h1>
       </div>
@@ -1169,8 +1169,8 @@ function StealthModeScreen({ onClose }: { onClose: () => void }) {
   return (
     <div className="flex flex-col h-full bg-[#0A0A10] z-[60]">
       <div className="flex items-center gap-3 px-4 pt-safe-top h-14 border-b border-[rgba(255,255,255,0.06)] shrink-0">
-        <button aria-label="Back" onClick={onClose} className="p-2 -ml-2 text-white/70 hover:text-white transition-colors">
-          <ArrowLeft size={20} />
+        <button aria-label="Back" onClick={onClose} className="min-w-11 min-h-11 inline-flex items-center justify-center p-2 -ml-2 text-white/70 hover:text-white transition-colors">
+          <ChevronLeft size={24} />
         </button>
         <h1 className="text-white text-[15px] font-medium tracking-wide">STEALTH MODE</h1>
       </div>

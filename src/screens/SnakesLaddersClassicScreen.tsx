@@ -539,7 +539,7 @@ export default function SnakesLaddersClassicScreen() {
           onClick={() => navigate('/games/snakesladders?friends=1')}
           className="w-11 h-11 flex items-center justify-center rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition"
         >
-          <ChevronLeft className="w-5 h-5" />
+          <ChevronLeft className="w-6 h-6" />
         </button>
 
         <h1 className="text-xl font-black italic tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-[#FFD700] to-[#FF9933] drop-shadow-[0_0_10px_rgba(255,215,0,0.4)]">

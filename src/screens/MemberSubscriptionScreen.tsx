@@ -37,7 +37,7 @@ export default function MemberSubscriptionScreen() {
   return (
     <div className="h-full flex flex-col bg-[#0A0A14] text-white" data-testid="my-membership-screen">
       <div className="flex items-center gap-3 px-4 h-14 border-b border-white/5">
-        <button onClick={() => navigate(-1)} aria-label="Back" className="w-10 h-10 -ml-2 rounded-full flex items-center justify-center hover:bg-white/10">
+        <button onClick={() => navigate(-1)} aria-label="Back" className="min-w-11 min-h-11 -ml-2 rounded-full flex items-center justify-center hover:bg-white/10">
           <ChevronLeft className="w-6 h-6" />
         </button>
         <h1 className="font-bold">My Membership</h1>

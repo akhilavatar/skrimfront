@@ -1,7 +1,7 @@
 import { coinReasonLabel, coinEntryDate } from '../lib/coinReasons';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowLeft, TrendingUp, TrendingDown, Coins, Gamepad2, Megaphone, Info } from 'lucide-react';
+import { TrendingUp, TrendingDown, Coins, Gamepad2, Megaphone, Info, ChevronLeft } from 'lucide-react';
 import { getCoinsSummary, getCoinsLog, CoinsApiError, CoinsLogEntry, COINS_PER_RUPEE } from '../lib/coinsWallet';
 import { useNavigate } from 'react-router-dom';
 import { SharedPaymentModal } from '../components/SharedPaymentModal';
@@ -108,7 +108,7 @@ export default function CoinWalletScreen() {
         {/* Header */}
         <div className="flex items-center gap-3 px-4 pt-safe-top py-3 border-b border-white/5 shrink-0">
           <button aria-label="Back" onClick={() => navigate(-1)} className="w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center transition">
-            <ArrowLeft className="w-5 h-5 text-white" />
+            <ChevronLeft className="w-6 h-6 text-white" />
           </button>
           <h1 className="text-lg font-bold text-white">Coin Wallet</h1>
         </div>
@@ -130,7 +130,7 @@ export default function CoinWalletScreen() {
       {/* Header */}
       <div className="flex items-center gap-3 px-4 pt-safe-top py-3 border-b border-white/5 shrink-0">
         <button aria-label="Back" onClick={() => navigate(-1)} className="w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center transition">
-          <ArrowLeft className="w-5 h-5 text-white" />
+          <ChevronLeft className="w-6 h-6 text-white" />
         </button>
         <h1 className="text-lg font-bold text-white">Coin Wallet</h1>
       </div>

@@ -23,41 +23,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { useNavigate } from "react-router-dom";
 import { PulseSendSheet } from './PulseSheets';
 import { useSavedStore } from "../store/savedStore";
-import {
-  ArrowLeft,
-  MoreVertical,
-  MessageCircle,
-  Share2,
-  Bookmark,
-  Target,
-  X,
-  Send,
-  Copy,
-  ExternalLink,
-  MessageSquare,
-  Twitter,
-  Facebook,
-  Camera,
-  Video,
-  Sparkles,
-  Search,
-  Check,
-  CheckCircle,
-  Repeat,
-  Trash2,
-  Edit2,
-  AlertTriangle,
-  Ban,
-  BarChart2,
-  Plus,
-  HelpCircle,
-  BarChart3,
-  Link2,
-  Timer,
-  Bell,
-  ChevronLeft,
-  ChevronRight,
-} from "lucide-react";
+import { MoreVertical, MessageCircle, Share2, Bookmark, Target, X, Send, Copy, ExternalLink, MessageSquare, Twitter, Facebook, Camera, Video, Sparkles, Search, Check, CheckCircle, Repeat, Trash2, AlertTriangle, Ban, BarChart2, Plus, HelpCircle, BarChart3, Link2, Timer, Bell, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
 import { SKRIM_REACTIONS } from "../lib/mock/mockData";
 import { useSignalStore } from "../store/signalStore";
 import { QRCodeSVG } from "qrcode.react";
@@ -1561,13 +1527,13 @@ export function SparkViewer({
           className="hidden sm:flex absolute left-8 top-1/2 -translate-y-1/2 w-16 h-16 rounded-full bg-white/5 hover:bg-white/10 items-center justify-center transition-colors z-[210] border border-white/10 backdrop-blur-md cursor-pointer"
           onClick={handlePrev}
         >
-          <ArrowLeft className="w-8 h-8 text-white" />
+          <ChevronLeft className="w-8 h-8 text-white" />
         </div>
         <div role="button" tabIndex={0}
           className="hidden sm:flex absolute right-8 top-1/2 -translate-y-1/2 w-16 h-16 rounded-full bg-white/5 hover:bg-white/10 items-center justify-center transition-colors z-[210] border border-white/10 backdrop-blur-md cursor-pointer"
           onClick={handleNext}
         >
-          <ArrowLeft className="w-8 h-8 text-white rotate-180" />
+          <ChevronLeft className="w-8 h-8 text-white rotate-180" />
         </div>
 
         <AnimatePresence mode="wait">
@@ -1605,7 +1571,7 @@ export function SparkViewer({
                   onClick={onClose}
                   className="min-h-11 absolute top-6 left-6 p-2 rounded-full bg-white/10 text-white z-[100] min-w-11 inline-flex items-center justify-center"
                 >
-                  <ArrowLeft className="w-6 h-6" />
+                  <ChevronLeft className="w-6 h-6" />
                 </button>
                 <div className="flex flex-col items-center justify-center">
                   <HighlightAvatar emoji={group.emoji || "✨"} theme={group.user?.avatar?.includes('gradient') || group.user?.avatar?.startsWith('#') ? group?.user?.avatar : `linear-gradient(135deg, #8B5CF6, ${COLORS.semantic.info})`} size={80} />
@@ -1623,7 +1589,7 @@ export function SparkViewer({
                   onClick={onClose}
                   className="min-h-11 absolute top-6 left-6 p-2 rounded-full bg-white/10 text-white min-w-11 inline-flex items-center justify-center"
                 >
-                  <ArrowLeft className="w-6 h-6" />
+                  <ChevronLeft className="w-6 h-6" />
                 </button>
                 <div className="w-16 h-16 bg-white/10 rounded-full flex items-center justify-center mb-6 border border-white/20">
                   <span className="text-3xl">⏰</span>
@@ -1760,9 +1726,9 @@ export function SparkViewer({
                                 {galleryIdx > 0 && (
                                   <button aria-label="Back"
                                     onClick={(e) => { e.stopPropagation(); setGalleryIdx(i => i - 1); }}
-                                    className="hit-44 absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 bg-black/60 rounded-full flex items-center justify-center z-10 hover:bg-black/80 transition-colors"
+                                    className="min-w-11 min-h-11 hit-44 absolute left-3 top-1/2 -translate-y-1/2 bg-black/60 rounded-full flex items-center justify-center z-10 hover:bg-black/80 transition-colors"
                                   >
-                                    <ChevronLeft className="w-5 h-5 text-white" />
+                                    <ChevronLeft className="w-6 h-6 text-white" />
                                   </button>
                                 )}
                                 {galleryIdx < images.length - 1 && (
@@ -1894,7 +1860,7 @@ export function SparkViewer({
                         onClick={onClose}
                         className="min-h-11 p-1 rounded-full hover:bg-white/10 transition-colors sm:hidden min-w-11 inline-flex items-center justify-center"
                       >
-                        <ArrowLeft className="w-6 h-6 text-white" />
+                        <ChevronLeft className="w-6 h-6 text-white" />
                       </button>
                       {isHighlightMode ? (
                         <HighlightAvatar 
@@ -2019,10 +1985,12 @@ export function SparkViewer({
                     </div>
 
                     <div className="flex items-center gap-2">
-                      {(!isHighlightMode && !group.isExpired) && (
+                      {/* Low round 12 (VIS-B16): a Spark that hasn't picked up buzz shows no badge
+                          (it said "Just posted" even when it was 17 hours old); its age is shown by the name. */}
+                      {(!isHighlightMode && !group.isExpired && ({ WARMING: 1, HOT: 1, NOVA: 1, DEAD: 1 } as Record<string, number>)[String(spark.energy)]) && (
                         <div className="bg-black/40 backdrop-blur-md px-2.5 py-1 rounded-full border border-white/10 flex items-center gap-1.5">
-                          <span className="text-[10px] font-bold text-neon-purple" title="How much buzz this Spark is getting">
-                            {({ COLD: '✨ Just posted', WARMING: '⚡ Warming up', HOT: '🔥 Hot', NOVA: '💥 Nova', DEAD: '💤 Quiet' } as Record<string, string>)[String(spark.energy)] || '✨ Just posted'}
+                          <span className="text-xs font-bold text-neon-purple-text" title="How much buzz this Spark is getting">
+                            {({ WARMING: '⚡ Warming up', HOT: '🔥 Hot', NOVA: '💥 Nova', DEAD: '💤 Quiet' } as Record<string, string>)[String(spark.energy)]}
                           </span>
                         </div>
                       )}
@@ -3293,7 +3261,7 @@ export function SparkViewer({
                         onClick={() => setActiveSheet("highlight")}
                         className="min-h-11 p-1.5 bg-white/10 rounded-full hover:bg-white/20 transition-colors min-w-11 inline-flex items-center justify-center"
                       >
-                        <ArrowLeft className="w-5 h-5 text-white" />
+                        <ChevronLeft className="w-6 h-6 text-white" />
                       </button>
                     </div>
 

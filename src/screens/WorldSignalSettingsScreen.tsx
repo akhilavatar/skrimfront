@@ -81,7 +81,7 @@ export function WorldSignalSettingsScreen() {
         <button
           onClick={() => navigate(-1)}
           aria-label="Back"
-          className="w-10 h-10 -ml-2 flex items-center justify-center rounded-full hover:bg-white/10 transition-colors"
+          className="min-w-11 min-h-11 -ml-2 flex items-center justify-center rounded-full hover:bg-white/10 transition-colors"
         >
           <ChevronLeft className="w-6 h-6" />
         </button>

@@ -300,7 +300,7 @@ export default function QuizBattleClassicScreen() {
           if (gameState === 'PLAYING') setGameState('MENU');
           else if (new URLSearchParams(window.location.search).get('friends') === 'classic') navigate('/games/quiz?friends=1');
           else navigate(-1);
-        }} className="p-2 -ml-2 text-white/70 hover:text-white transition">
+        }} className="min-w-11 min-h-11 inline-flex items-center justify-center p-2 -ml-2 text-white/70 hover:text-white transition">
           <ChevronLeft className="w-6 h-6" />
         </button>
         <span className="font-black text-xl tracking-wide flex items-center gap-2">

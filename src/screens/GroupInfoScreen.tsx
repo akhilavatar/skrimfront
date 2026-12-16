@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
-import { ArrowLeft, Edit2, MessageCircle, Bell, Search, ChevronRight, UserPlus, Shield, User, MoreVertical, LogOut, Trash2, Heart, Play, Share2, X, Image, Plus, Settings, Info, Users, Megaphone, BarChart3, Flame } from 'lucide-react';
+import { MessageCircle, Bell, Search, ChevronRight, UserPlus, Shield, User, MoreVertical, LogOut, Trash2, Heart, Play, Share2, X, Image, Plus, Settings, Info, Users, Megaphone, BarChart3, Flame, ChevronLeft, Pencil } from 'lucide-react';
 import { CHAT_THEMES } from "../constants/themes";
 import { queueGroupAction, listAnnouncements, listPolls, readChatHistory, type PendingGroupAction } from "../lib/groupChatActions";
 import { isRealGroupId, getGroup as getRealGroup, setGroupRole, removeGroupMember, addGroupMembers, leaveGroup as leaveRealGroup, updateGroup as updateRealGroup, deleteGroup as deleteRealGroup, getInviteLink, createInviteLink, updateInviteLink, skippedSummary, type Group as RealGroup, type InviteLink, type GroupVisibility } from '../lib/groupsApi';
@@ -1164,9 +1164,9 @@ export default function GroupInfoScreen() {
         <div className="flex items-center gap-3">
           <button aria-label="Back"
             onClick={() => navigate(-1)}
-            className="p-2 -ml-2 rounded-full text-white/80 hover:text-white hover:bg-white/10 transition-colors"
+            className="min-w-11 min-h-11 inline-flex items-center justify-center p-2 -ml-2 rounded-full text-white/80 hover:text-white hover:bg-white/10 transition-colors"
           >
-            <ArrowLeft size={24} />
+            <ChevronLeft size={24} />
           </button>
           <h1 className="text-white font-bold text-lg">Group Info</h1>
         </div>
@@ -1175,7 +1175,7 @@ export default function GroupInfoScreen() {
             onClick={openEditGroup}
             className="min-h-[44px] px-2 -mr-2 text-neon-blue text-sm font-bold flex items-center gap-1 hover:opacity-80 active:scale-95 transition-all"
           >
-            <Edit2 size={14} /> Edit
+            <Pencil size={14} /> Edit
           </button>
         )}
       </header>

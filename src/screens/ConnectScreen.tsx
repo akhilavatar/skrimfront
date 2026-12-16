@@ -2,7 +2,7 @@ import { formatClock, formatAgo } from '../lib/timeFormat';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { WelcomeCard } from '../components/WelcomeCard';
-import { Lock, Search, Edit, MessageCircle, CheckCircle, XCircle, Play, Zap, Settings, Pin, Users, Megaphone, ArrowLeft, Mic, Volume2, VolumeX, Square, Trash2, Folder, UserPlus, Bookmark, Bell, BellOff, FolderInput, MoreVertical } from 'lucide-react';
+import { Lock, Search, MessageCircle, CheckCircle, XCircle, Play, Zap, Settings, Pin, Users, Megaphone, Mic, Volume2, VolumeX, Square, Trash2, Folder, UserPlus, Bookmark, Bell, BellOff, FolderInput, MoreVertical, ChevronLeft, SquarePen } from 'lucide-react';
 import { motion, AnimatePresence, useMotionValue, animate as animateValue } from 'motion/react';
 import { GlassCard, FollowButton } from '../components/ui';
 import { listResolvedContacts, resolveAndSaveContact, type ResolvedContact } from '../lib/contactResolution';
@@ -1250,7 +1250,7 @@ export default function ConnectScreen() {
         </div>
         <div className="flex items-center gap-3">
           <button onClick={() => setShowCreateMenu(true)} aria-label="New chat or group" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors">
-            <Edit className="w-4 h-4 text-white" />
+            <SquarePen className="w-4 h-4 text-white" />
           </button>
           <button onClick={() => navigate('/saved-calls')} aria-label="Saved calls" title="Saved calls" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors">
             <Bookmark className="w-4 h-4 text-white" />
@@ -1720,8 +1720,8 @@ export default function ConnectScreen() {
         {showNewChatPicker && (
           <div className="fixed inset-0 z-[9999] flex flex-col bg-skrim-bg">
             <div className="flex items-center justify-between p-4 border-b border-white/10 shrink-0">
-              <button onClick={() => setShowNewChatPicker(false)} aria-label="Back" className="text-white/70 hover:text-white">
-                <ArrowLeft />
+              <button onClick={() => setShowNewChatPicker(false)} aria-label="Back" className="min-w-11 min-h-11 inline-flex items-center justify-center text-white/70 hover:text-white">
+                <ChevronLeft />
               </button>
               <h2 className="text-white font-bold text-lg">New Chat</h2>
               <button

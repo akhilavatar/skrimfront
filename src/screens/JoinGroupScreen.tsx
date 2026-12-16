@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Users } from 'lucide-react';
+import { Users, ChevronLeft } from 'lucide-react';
 import { previewGroupInvite, joinGroupInvite, type GroupInvitePreview } from '../lib/conversationsApi';
 import { GROUPS_CHANGED_EVENT } from '../lib/groupsApi';
 import { UserAvatar } from '../components/ui/UserAvatar';
@@ -40,7 +40,7 @@ export default function JoinGroupScreen() {
   return (
     <div className="relative w-full h-full bg-[#0A0A0A] flex flex-col items-center justify-center px-8 text-center" data-testid="join-group-screen">
       <button onClick={leave} aria-label="Back" className="absolute top-4 left-4 w-11 h-11 flex items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/80 hover:bg-white/10">
-        <ArrowLeft size={20} />
+        <ChevronLeft size={24} />
       </button>
       {error && !group ? (
         <>

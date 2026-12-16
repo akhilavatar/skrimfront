@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { friendlyError } from '../lib/friendlyError';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Plus, Heart, Calendar, Bell, BellOff, Trash2, Edit2, X, Cake, Star, Search, Link2, Loader2 } from 'lucide-react';
+import { Plus, Heart, Calendar, Bell, BellOff, Trash2, X, Cake, Star, Search, Link2, Loader2, Pencil } from 'lucide-react';
 import {
   listCalendarEvents,
   createCalendarEvent,
@@ -580,12 +580,7 @@ export default function SocialCalendarScreen() {
     <div className="w-full h-full flex flex-col bg-black overflow-hidden">
       {/* Header */}
       <div className="flex items-center gap-3 px-4 pt-4 pb-4 bg-black/80 backdrop-blur border-b border-white/5">
-        <button
-          onClick={() => ((window.history.state as any)?.idx > 0 ? navigate(-1) : navigate('/'))}
-          aria-label="Back"
-          className="hit-44 w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white shrink-0">
-          <ArrowLeft size={18} />
-        </button>
+        {/* Low round 12 (VIS-B12): Calendar is a main tab, so it has no Back button. */}
         <div className="flex-1">
           <h1 className="text-white font-bold text-lg leading-tight">Social Calendar</h1>
           <p className="text-white/40 text-xs">Birthdays & anniversaries</p>
@@ -662,7 +657,7 @@ export default function SocialCalendarScreen() {
 
       {/* Tabs */}
       <div className="flex gap-1 px-4 mt-4 mb-2">
-        {([['upcoming', `Upcoming (${upcomingEvents.length})`], ['today', `Today (${todayEvents.length})`], ['all', `All (${allEvents.length})`]] as [Tab, string][]).map(([t, label]) => (
+        {([['upcoming', `Upcoming (${upcomingEvents.length + festivalsUpcoming.length})`], ['today', `Today (${todayEvents.length + festivalsToday.length})`], ['all', `All (${allEvents.length + festivalsYear.length})`]] as [Tab, string][]).map(([t, label]) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -790,7 +785,7 @@ export default function SocialCalendarScreen() {
                           aria-label="Edit reminder"
                           className="hit-44 w-7 h-7 rounded-lg bg-white/5 flex items-center justify-center"
                         >
-                          <Edit2 size={13} className="text-white/40" />
+                          <Pencil size={13} className="text-white/40" />
                         </button>
                         <button
                           onClick={() => setDeleteId(ev.id)}

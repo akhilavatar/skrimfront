@@ -4,7 +4,7 @@ import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { detectArea } from '../lib/geoApi';
 import { COLORS } from '../constants/colors';
-import { Edit3, Share, Camera, MapPin, Link as LinkIcon, Plus, X, Zap, Eye, Calendar, Smile, Bookmark, Repeat, User as UserIcon, LogOut, Settings, Bell, Users, BarChart3, DollarSign, Shield, ShieldCheck, PlaySquare, Heart, MessageCircle, Check, Download, Timer, Archive, Pin, PinOff, QrCode, BookOpen, Briefcase, GripVertical, Pencil, Trash2, ExternalLink, ArrowUpDown, Palette, ChevronLeft, FileText, LayoutGrid, Lock } from 'lucide-react';
+import { Share, Camera, MapPin, Link as LinkIcon, Plus, X, Zap, Eye, Calendar, Smile, Bookmark, Repeat, User as UserIcon, LogOut, Settings, Bell, Users, BarChart3, DollarSign, Shield, ShieldCheck, PlaySquare, Heart, MessageCircle, Check, Download, Timer, Archive, Pin, PinOff, QrCode, BookOpen, Briefcase, GripVertical, Pencil, Trash2, ExternalLink, ArrowUpDown, Palette, ChevronLeft, FileText, LayoutGrid, Lock, HardDrive, SlidersHorizontal } from 'lucide-react';
 import { motion, AnimatePresence, Reorder } from 'motion/react';
 import { getAllRecords, deleteRecord, saveRecord } from '../lib/services/mediaStorage';
 import { uploadToS3 } from '../lib/services/s3Upload';
@@ -1546,7 +1546,7 @@ export default function IdentityScreen() {
             className="flex-1 min-w-0 py-2.5 bg-white/5 border border-white/10 hover:bg-white/10 transition-colors rounded-xl text-sm font-semibold text-white backdrop-blur-md flex items-center justify-center gap-2 whitespace-nowrap"
             onClick={() => setIsEditing(true)}
           >
-            <Edit3 className="w-4 h-4" /> Edit Profile
+            <Pencil className="w-4 h-4" /> Edit Profile
           </button>
           <button 
             className="flex-1 py-2.5 bg-white/5 border border-white/10 hover:bg-white/10 transition-colors rounded-xl text-sm font-semibold text-white backdrop-blur-md flex items-center justify-center gap-2"
@@ -2943,7 +2943,7 @@ export default function IdentityScreen() {
                    setShowDataSettings(true);
                  }}>
                    <div className="w-10 h-10 rounded-full bg-[#1DB954]/20 flex items-center justify-center shrink-0">
-                     <Zap className="w-5 h-5 text-[#1DB954]" />
+                     <HardDrive className="w-5 h-5 text-[#1DB954]" />
                    </div>
                    <div className="flex-1 text-left">
                      <p className="font-bold text-white text-lg">Data & Storage</p>
@@ -2956,7 +2956,7 @@ export default function IdentityScreen() {
                    setShowFeedSettings(true);
                  }}>
                    <div className="w-10 h-10 rounded-full bg-neon-purple/20 flex items-center justify-center shrink-0">
-                     <Repeat className="w-5 h-5 text-neon-purple" />
+                     <SlidersHorizontal className="w-5 h-5 text-neon-purple" />
                    </div>
                    <div className="flex-1 text-left">
                      <p className="font-bold text-white text-lg">Feed Preferences</p>
@@ -3196,7 +3196,7 @@ export default function IdentityScreen() {
                  <button onClick={() => { setShowFeedSettings(false); setShowSettingsMenu(true); }} aria-label="Back to settings" className="w-11 h-11 -ml-2 flex items-center justify-center hover:bg-white/10 rounded-full transition-colors text-white/70">
                    <ChevronLeft className="w-5 h-5" />
                  </button>
-                 <h2 className="text-xl font-bold text-white flex items-center gap-2"><Repeat className="w-5 h-5 text-neon-purple" /> Feed Preferences</h2>
+                 <h2 className="text-xl font-bold text-white flex items-center gap-2"><SlidersHorizontal className="w-5 h-5 text-neon-purple" /> Feed Preferences</h2>
                </div>
                
                <div className="p-4 flex flex-col gap-3 overflow-y-auto pb-8">

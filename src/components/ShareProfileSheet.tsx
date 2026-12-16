@@ -2,7 +2,7 @@ import { COLORS } from '../constants/colors';
 import { profileLink, profileLinkLabel } from '../lib/profileLink';
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Share, X, Download, Copy, MessageCircle, Twitter, Facebook, Send, Linkedin, Mail, MoreHorizontal, Zap, ArrowLeft } from 'lucide-react';
+import { Share, X, Download, Copy, MessageCircle, Twitter, Facebook, Send, Linkedin, Mail, MoreHorizontal, Zap, ChevronLeft } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { AvatarWithRing } from './ui';
 
@@ -328,8 +328,8 @@ export function ShareProfileSheet({ isOpen, onClose, user }: ShareProfileSheetPr
             <div className="w-12 h-1.5 bg-white/20 rounded-full mb-4 cursor-grab active:cursor-grabbing" />
             
             {view === 'more' && (
-              <button aria-label="Back" onClick={() => setView('main')} className="absolute left-4 top-4 p-2 rounded-full bg-white/5 hover:bg-white/10 transition">
-                <ArrowLeft className="w-5 h-5 text-gray-400" />
+              <button aria-label="Back" onClick={() => setView('main')} className="min-w-11 min-h-11 inline-flex items-center justify-center absolute left-4 top-4 p-2 rounded-full bg-white/5 hover:bg-white/10 transition">
+                <ChevronLeft className="w-6 h-6 text-gray-400" />
               </button>
             )}
 

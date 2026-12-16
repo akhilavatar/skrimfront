@@ -1,27 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
-import {
-  Music,
-  Play,
-  Pause,
-  Disc,
-  Volume2,
-  Heart,
-  Flame,
-  Globe,
-  Users,
-  Rocket,
-  Sparkles,
-  Check,
-  ChevronRight,
-  UserPlus,
-  UserCheck,
-  Trophy,
-  Dices,
-  Gamepad2,
-  TrendingUp,
-} from "lucide-react";
+import { Music, Play, Pause, Disc, Volume2, Heart, Flame, Globe, Users, Rocket, Sparkles, Check, ChevronRight, UserPlus, UserCheck, Trophy, Dices, Gamepad2, TrendingUp, ShoppingBag } from 'lucide-react';
 import { getFollowStatus, followUser as followUserById, unfollowUser as unfollowUserById } from "../lib/userProfileApi";
 import { flashToast } from "../lib/flashToast";
 import { isNetworkError } from "../lib/friendlyError";
@@ -451,13 +431,13 @@ export function PreSearchBentoGrid({
         {/* VYAPORA: marketplace entry (phones reach it here, like Worlds) */}
         <button
           onClick={() => navigate("/vyapora")}
-          className="col-span-2 rounded-3xl bg-gradient-to-r from-amber-400 to-orange-500 text-black p-4 flex items-center gap-3 text-left shadow-[0_0_20px_rgba(0,0,0,0.4)] active:scale-[0.99] transition"
+          className="col-span-2 min-h-11 rounded-3xl bg-gradient-to-r from-neon-purple/25 to-premium-gold/25 border border-premium-gold/40 text-white p-4 flex items-center gap-3 text-left shadow-[0_0_20px_rgba(0,0,0,0.4)] active:scale-[0.99] transition"
           id="vyapora-card"
         >
-          <span className="text-3xl">🛍️</span>
+          <ShoppingBag className="w-7 h-7 text-premium-gold shrink-0" aria-hidden="true" />
           <span className="flex-1 min-w-0">
             <span className="block text-base font-black">Vyapora</span>
-            <span className="block text-[11px] font-bold opacity-80 leading-tight">Buy & sell with farmers, makers and shops across India</span>
+            <span className="block text-xs font-bold text-white/70 leading-tight">Buy & sell with farmers, makers and shops across India</span>
           </span>
           <ChevronRight className="w-5 h-5 shrink-0" />
         </button>

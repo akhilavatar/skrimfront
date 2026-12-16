@@ -1,25 +1,7 @@
 import { COLORS } from '../constants/colors';
 import React, { useEffect, useState, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import {
-  Phone,
-  PhoneOff,
-  Mic,
-  MicOff,
-  Volume2,
-  LayoutGrid,
-  UserPlus,
-  X,
-  Lock,
-  MessageSquare,
-  Search,
-  Check,
-  Hand,
-  Bookmark,
-  AudioLines,
-  Smile,
-  PenLine,
-} from "lucide-react";
+import { Phone, PhoneOff, Mic, MicOff, Volume2, LayoutGrid, UserPlus, X, Lock, MessageSquare, Search, Check, Hand, Bookmark, AudioLines, Smile, Pencil } from 'lucide-react';
 import { useCallStore, CallContact } from "../store/callStore";
 import { useCallBookmarksStore } from "../store/callBookmarksStore";
 import { applySpatialAudio, type SpatialAudioHandle } from "../lib/e2e/calling/spatialAudio";
@@ -870,7 +852,7 @@ const AudioCallScreen = () => {
                     onClick={() => setCustomReply("")}
                     className="bg-white/10 hover:bg-white/20 text-white/90 text-sm min-h-11 py-2 px-4 rounded-full transition-colors whitespace-nowrap inline-flex items-center gap-1.5"
                   >
-                    <PenLine className="w-4 h-4" /> Custom message
+                    <Pencil className="w-4 h-4" /> Custom message
                   </button>
                 </>
               ) : (

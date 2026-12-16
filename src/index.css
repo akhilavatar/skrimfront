@@ -5,6 +5,9 @@
   --color-skrim-surface: #141414;
   --color-skrim-glass: #1F1F1F;
   --color-skrim-glass-light: rgba(31, 31, 31, 0.8);
+  /* Low round 12 (VIS-B15): the accent list. Purple and cyan are the brand;
+     gold is for money (coins, Vyapora, paid things); green is for private
+     spaces (Veil). Other colours are for status only (red = danger). */
   --color-neon-purple: #B026FF;
   /* Medium round 13 (VIS-B06): the brand purple for TEXT on dark surfaces.
      #B026FF is 3.8:1 on the tab bar; this lighter tint is 6.4:1. */

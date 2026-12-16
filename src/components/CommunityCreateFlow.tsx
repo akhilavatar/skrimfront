@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { COLORS } from "../constants/colors";
-import { X, ArrowRight, ArrowLeft, Gamepad2, Music, Palette, Monitor, Dumbbell, BookOpen, Pizza, Plane, Briefcase, Coffee, Film, Leaf, FlaskConical, Check, Image as ImageIcon, Camera } from "lucide-react";
+import { X, ArrowRight, Gamepad2, Music, Palette, Monitor, Dumbbell, BookOpen, Pizza, Plane, Briefcase, Coffee, Film, Leaf, FlaskConical, Check, Image as ImageIcon, Camera, ChevronLeft } from 'lucide-react';
 import { useNavigate } from "react-router-dom";
 import { createWorld, getMembershipStatus } from "../lib/worldsApi";
 import { uploadToS3 } from "../lib/services/s3Upload";
@@ -306,7 +306,7 @@ export function CommunityCreateFlow({ onClose }: CreateFlowProps) {
              <div className="flex items-center justify-between mb-3">
                {step > 1 ? (
                  <button aria-label="Back" onClick={prevStep} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors">
-                   <ArrowLeft className="w-4 h-4 text-white" />
+                   <ChevronLeft className="w-6 h-6 text-white" />
                  </button>
                ) : (
                  <button aria-label="Close" onClick={handleClose} className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/10 transition-colors">

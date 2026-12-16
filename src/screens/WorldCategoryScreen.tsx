@@ -80,7 +80,7 @@ export function WorldCategoryScreen() {
         <div className="flex items-center justify-between px-4 h-14">
           <button aria-label="Back"
             onClick={() => navigate(-1)}
-            className="w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-white hover:bg-white/10 transition-colors"
+            className="min-w-11 min-h-11 -ml-2 rounded-full flex items-center justify-center text-white hover:bg-white/10 transition-colors"
           >
             <ChevronLeft size={24} />
           </button>

@@ -5,7 +5,7 @@
 // -----------------------------------------------------------------------------
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Bookmark, Phone, Video, Trash2, Users } from 'lucide-react';
+import { Bookmark, Phone, Video, Trash2, Users, ChevronLeft } from 'lucide-react';
 import { useCallBookmarksStore, type CallBookmark } from '../store/callBookmarksStore';
 import { openOrRequestDirectChat } from '../lib/directChat';
 import { flashToast } from '../lib/flashToast';
@@ -63,8 +63,8 @@ export default function SavedCallsScreen() {
   return (
     <div className="min-h-screen bg-[#0A0A14] pb-24">
       <header className="sticky top-0 z-20 bg-[#0A0A14]/80 backdrop-blur-xl flex items-center gap-3 px-4 py-3 border-b border-white/5">
-        <button onClick={() => navigate(-1)} aria-label="Back" className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors">
-          <ArrowLeft className="w-4 h-4 text-white" />
+        <button onClick={() => navigate(-1)} aria-label="Back" className="min-w-11 min-h-11 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors">
+          <ChevronLeft className="w-6 h-6 text-white" />
         </button>
         <h1 className="text-lg font-bold text-white flex items-center gap-2">
           <Bookmark className="w-4 h-4 text-neon-purple" /> Saved calls

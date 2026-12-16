@@ -3,10 +3,10 @@
  * answers) vs Vibe Check (chemistry from picks, likes and chatting).
  * 18+ only and opt-in; every safety rule is enforced by the server.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { friendlyError } from '../lib/friendlyError';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Heart, Loader2, MessageCircle, FlaskConical, ShieldCheck, Sparkles } from 'lucide-react';
+import { Heart, Loader2, MessageCircle, FlaskConical, ShieldCheck, Sparkles, ChevronLeft } from 'lucide-react';
 import {
   getLoveCatalog, getLoveMe, enableLove, discoverLove, likeLove, passLove, listLoveLikes, listLoveMatches,
   unmatchLove, reportLove, blockLove,
@@ -142,8 +142,12 @@ export default function LoveScreen() {
 
   const ready = !!profile?.enabled && !!profile?.consentedAt;
 
+  // Low round 12 (ORB-S02): when the first Discover load tells us the saved
+  // mode, setting it must not load Discover a second time.
+  const modeFromServerRef = useRef(false);
   const loadTab = useCallback(async () => {
     if (!ready) return;
+    if (tab === 'discover' && modeFromServerRef.current) { modeFromServerRef.current = false; return; }
     setListLoading(true);
     setNotice(null);
     setDiscoverError(null);
@@ -152,7 +156,7 @@ export default function LoveScreen() {
         const r = await discoverLove(mode ?? undefined);
         setCards(r.cards);
         setMissing(r.missing);
-        if (!mode && r.mode) setModeState(r.mode);
+        if (!mode && r.mode) { modeFromServerRef.current = true; setModeState(r.mode); }
       } else if (tab === 'likes') {
         setLikes(await listLoveLikes());
       } else if (tab === 'matches') {
@@ -216,7 +220,7 @@ export default function LoveScreen() {
   const header = (
     <div className="px-4 pt-4 pb-3 border-b border-white/5 shrink-0 space-y-3">
       <div className="flex items-center gap-3">
-        <button onClick={() => navigate('/orbit')} className="min-h-11 p-2 rounded-full glass-panel min-w-11 inline-flex items-center justify-center" aria-label="Back to Orbit"><ArrowLeft className="w-4 h-4" /></button>
+        <button onClick={() => navigate('/orbit')} className="min-h-11 p-2 rounded-full glass-panel min-w-11 inline-flex items-center justify-center" aria-label="Back to Orbit"><ChevronLeft className="w-4 h-4" /></button>
         <div>
           <h1 className="text-xl font-black">💜 Love</h1>
           <p className="text-[11px] text-white/40">Compatibility meets Vibe Check — inside Orbit</p>

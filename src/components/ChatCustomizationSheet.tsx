@@ -1,7 +1,7 @@
 import { COLORS } from '../constants/colors';
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { ArrowLeft, Check, Edit2, X, Image as ImageIcon } from "lucide-react";
+import { Check, X, Image as ImageIcon, ChevronLeft, Pencil } from 'lucide-react';
 import { CHAT_THEMES } from "../constants/themes";
 import { MessageBubble } from "./MessageBubble";
 
@@ -203,9 +203,9 @@ export function ChatCustomizationSheet({
         <div className="flex items-center gap-3 p-4 border-b border-white/5">
           <button aria-label="Back"
             onClick={() => setShowWallpaperPicker(false)}
-            className="text-white hover:text-white/70"
+            className="min-w-11 min-h-11 inline-flex items-center justify-center text-white hover:text-white/70"
           >
-            <ArrowLeft size={24} />
+            <ChevronLeft size={24} />
           </button>
           <h2 className="text-lg font-bold text-white">Choose Wallpaper</h2>
         </div>
@@ -283,8 +283,8 @@ export function ChatCustomizationSheet({
     <div className="fixed inset-0 z-[100] bg-[#0A0A0F] flex flex-col pt-safe">
       <div className="flex items-center justify-between p-4 border-b border-white/5 bg-[#0A0A0F]/80 backdrop-blur-md z-10">
         <div className="flex items-center gap-3">
-          <button aria-label="Back" onClick={onClose} className="text-white hover:text-white/70">
-            <ArrowLeft size={24} />
+          <button aria-label="Back" onClick={onClose} className="min-w-11 min-h-11 inline-flex items-center justify-center text-white hover:text-white/70">
+            <ChevronLeft size={24} />
           </button>
           <h2 className="text-lg font-bold text-white">Customize Chat</h2>
         </div>
@@ -371,7 +371,7 @@ export function ChatCustomizationSheet({
                 onClick={() => setEditingNickname(true)}
                 className="p-2 text-white/60 hover:text-white bg-white/5 rounded-full"
               >
-                <Edit2 size={16} />
+                <Pencil size={16} />
               </button>
             </div>
           )}
