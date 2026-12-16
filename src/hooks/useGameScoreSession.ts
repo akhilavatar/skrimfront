@@ -42,8 +42,10 @@ export function useGameScoreSession(gameType: RealScoreGameType) {
       });
   }, [gameType]);
 
+  const levelInfoRef = useRef<{ level: number; won: boolean } | undefined>(undefined);
   const submitFinalScore = useCallback(
-    async (score: number) => {
+    async (score: number, levelInfo?: { level: number; won: boolean }) => {
+      levelInfoRef.current = levelInfo;
       setSaveState("saving");
       setSaveMessage(null);
       setCanRetry(false);
@@ -54,7 +56,7 @@ export function useGameScoreSession(gameType: RealScoreGameType) {
         return;
       }
       try {
-        const result = await submitScore(gameType, token, score);
+        const result = await submitScore(gameType, token, score, levelInfo);
         if (result.ok === false) {
           tokenConsumedRef.current = true;
           setSaveState("failed");
@@ -77,7 +79,7 @@ export function useGameScoreSession(gameType: RealScoreGameType) {
   const retry = useCallback(
     (score: number) => {
       if (!canRetry) return;
-      submitFinalScore(score);
+      submitFinalScore(score, levelInfoRef.current);
     },
     [canRetry, submitFinalScore],
   );

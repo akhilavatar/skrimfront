@@ -150,12 +150,19 @@ function notifyScoreSubmitted(gameType: RealScoreGameType, coinsAwarded: number)
  * that clearly rather than treating it as an unexpected crash. A genuine
  * network/server failure still throws GamesApiError.
  */
-export async function submitScore(gameType: RealScoreGameType, sessionToken: string, score: number): Promise<SubmitScoreResult> {
+export async function submitScore(
+  gameType: RealScoreGameType,
+  sessionToken: string,
+  score: number,
+  levelInfo?: { level: number; won: boolean },
+): Promise<SubmitScoreResult> {
   const baseUrl = requireBaseUrl();
   const res = await fetch(`${baseUrl}/games/${encodeURIComponent(gameType)}/submit-score`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
-    body: JSON.stringify({ sessionToken, score }),
+    // Low round 9 (GAM-D01): a level game sends its level and result, and the
+    // server pays that level's fixed reward for a win.
+    body: JSON.stringify({ sessionToken, score, ...(levelInfo ? { level: levelInfo.level, won: levelInfo.won } : {}) }),
   });
   const data = await parseJson(res);
   if (res.status === 404) {
@@ -222,6 +229,17 @@ export async function getLeaderboard(gameType: RealScoreGameType, opts?: { limit
   const data = await parseJson(res);
   if (!res.ok || !data?.success) {
     throw new GamesApiError(data?.error || `GET /games/${gameType}/leaderboard failed: HTTP ${res.status}`, "unknown");
+  }
+  return data.leaderboard || [];
+}
+
+/** Low round 9 (GAM-B25): the Overall board (every game added up) in one request. */
+export async function getOverallLeaderboard(window: "today" | "week" | "all" = "all"): Promise<LeaderboardEntry[]> {
+  const baseUrl = requireBaseUrl();
+  const res = await fetch(`${baseUrl}/games/overall/leaderboard?limit=50&window=${window}`, { headers: { ...authHeaders() } });
+  const data = await parseJson(res);
+  if (!res.ok || !data?.success) {
+    throw new GamesApiError(data?.error || "Couldn't load the leaderboard.", "unknown");
   }
   return data.leaderboard || [];
 }

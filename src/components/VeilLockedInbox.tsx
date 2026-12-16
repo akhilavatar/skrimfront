@@ -9,15 +9,12 @@ interface VeilLockedInboxProps {
 }
 
 export function VeilLockedInbox({ onUnlockClick, conversationCount }: VeilLockedInboxProps) {
-  const getCountText = () => {
-    if (conversationCount === 0) return "No Veil activity";
-    if (conversationCount === 1) return "🔒 1 Secure Conversation";
-    if (conversationCount >= 2 && conversationCount <= 5) return `🔒 ${conversationCount} Secure Conversations`;
-    return "🔒 Multiple Secure Conversations";
-  };
-
-  const ghostCount = Math.min(conversationCount, 3);
-  const showMore = conversationCount > 3 ? conversationCount - 3 : 0;
+  // Low round 9 (VEL-B08 / VEL-B19): the locked screen never shows how many
+  // chats there are. With a decoy PIN set, a count would give the real vault
+  // away. The same three placeholder rows show whatever is inside.
+  void conversationCount;
+  const getCountText = () => "🔒 Your conversations stay hidden";
+  const ghostCount = 3;
 
   return (
     <motion.div 
@@ -34,7 +31,7 @@ export function VeilLockedInbox({ onUnlockClick, conversationCount }: VeilLocked
            <span className="text-2xl opacity-80">🕶️</span>
            <h2 className="text-lg font-bold uppercase tracking-widest text-white">Veil</h2>
         </div>
-        <button aria-label="Settings" className="w-10 h-10 flex items-center justify-center text-skrim-muted">
+        <button aria-label="Settings" className="w-11 h-11 flex items-center justify-center text-skrim-muted">
           <Settings size={20} />
         </button>
       </div>
@@ -67,12 +64,12 @@ export function VeilLockedInbox({ onUnlockClick, conversationCount }: VeilLocked
            initial={{ opacity: 0 }}
            animate={{ opacity: 1 }}
            transition={{ delay: 0.5 }}
-           className="text-skrim-muted font-mono text-[10px] uppercase tracking-wider mb-12"
+           className="text-skrim-muted font-mono text-xs uppercase tracking-wider mb-12"
          >
            {getCountText()}
          </motion.p>
          
-         {conversationCount > 0 && (
+         {(
            <div className="w-full flex flex-col gap-3 max-w-sm" onClick={(e) => e.stopPropagation()}>
              {Array.from({ length: ghostCount }).map((_, i) => (
                <motion.div 
@@ -96,16 +93,6 @@ export function VeilLockedInbox({ onUnlockClick, conversationCount }: VeilLocked
                   </div>
                </motion.div>
              ))}
-             {showMore > 0 && (
-               <motion.p 
-                 initial={{ opacity: 0 }}
-                 animate={{ opacity: 1 }}
-                 transition={{ delay: 1 }}
-                 className="text-center text-skrim-muted font-mono text-[10px] uppercase tracking-widest mt-2"
-               >
-                 + {showMore} more secured
-               </motion.p>
-             )}
            </div>
          )}
       </div>
@@ -116,7 +103,7 @@ export function VeilLockedInbox({ onUnlockClick, conversationCount }: VeilLocked
              e.stopPropagation();
              onUnlockClick();
           }}
-          className="px-6 py-3 border border-neon-purple-2 rounded-full text-white uppercase tracking-widest text-[10px] font-bold bg-[rgba(123,47,247,0.1)] hover:bg-[rgba(123,47,247,0.2)] transition-colors"
+          className="px-6 py-3 min-h-11 border border-neon-purple-2 rounded-full text-white uppercase tracking-widest text-xs font-bold bg-[rgba(123,47,247,0.1)] hover:bg-[rgba(123,47,247,0.2)] transition-colors"
         >
           🔓 Unlock Veil
         </button>

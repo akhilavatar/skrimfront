@@ -51,10 +51,14 @@ function LevelMap({ progress, onPlay }: { progress: Progress; onPlay: (level: nu
   // Players never see a total: the map only goes as far as the page with their next level.
   const pages = Math.floor((next - 1) / PAGE) + 1;
   const first = page * PAGE + 1;
+  const [jumpMsg, setJumpMsg] = useState<string | null>(null);
   const go = () => {
     const n = Math.floor(Number(jump));
     if (!n || n < 1) return;
-    const lvl = Math.min(n, next);
+    // Low round 9 (GAM-B18): a locked level says so instead of quietly opening another one.
+    if (n > next) { setPage(Math.floor((next - 1) / PAGE)); setJumpMsg(`Level ${n.toLocaleString('en-IN')} is locked. Play level ${next.toLocaleString('en-IN')} to keep going.`); return; }
+    setJumpMsg(null);
+    const lvl = n;
     setPage(Math.floor((lvl - 1) / PAGE));
     setJump('');
     if (lvl <= next) onPlay(lvl);
@@ -66,7 +70,7 @@ function LevelMap({ progress, onPlay }: { progress: Progress; onPlay: (level: nu
         <div className="flex-1">
           <p className="text-white/60 text-xs font-bold uppercase tracking-widest">{progress.highestLevel >= MAX_LEVEL ? 'All levels done!' : 'Next up'}</p>
           <p className="text-white text-2xl font-black">Level {next.toLocaleString('en-IN')}</p>
-          <p className="text-yellow-300 text-xs font-bold flex items-center gap-1 mt-0.5"><Star className="w-3 h-3 fill-yellow-300" /> {progress.totalStars.toLocaleString('en-IN')} stars · {progress.highestLevel.toLocaleString('en-IN')} {progress.highestLevel === 1 ? 'level' : 'levels'} cleared</p>
+          <p className="text-yellow-300 text-xs font-bold flex items-center gap-1 mt-0.5"><Star className="w-3 h-3 fill-yellow-300" /> {progress.totalStars.toLocaleString('en-IN')} {progress.totalStars === 1 ? 'star' : 'stars'} · {progress.highestLevel.toLocaleString('en-IN')} {progress.highestLevel === 1 ? 'level' : 'levels'} cleared</p>
         </div>
         <button onClick={() => onPlay(next)} className="btn-primary px-6">Play</button>
       </div>
@@ -78,9 +82,10 @@ function LevelMap({ progress, onPlay }: { progress: Progress; onPlay: (level: nu
       </div>
       <div className="flex gap-2 mb-3">
         <input value={jump} onChange={(e) => setJump(e.target.value.replace(/\D/g, '').slice(0, 5))} onKeyDown={(e) => e.key === 'Enter' && go()} inputMode="numeric" placeholder="Go to level…"
-          className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white outline-none" />
-        <button onClick={go} className="px-4 rounded-xl bg-white/10 text-white text-sm font-bold">Go</button>
+          className="flex-1 min-h-11 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white outline-none" aria-label="Level number" />
+        <button onClick={go} aria-label="Go to this level" className="px-4 min-h-11 min-w-11 rounded-xl bg-white/10 text-white text-sm font-bold">Go</button>
       </div>
+      {jumpMsg && <p role="status" className="text-amber-200 text-xs -mt-1 mb-3">{jumpMsg}</p>}
 
       <div className="grid grid-cols-5 gap-2">
         {Array.from({ length: Math.min(PAGE, MAX_LEVEL - first + 1) }, (_, i) => first + i).map((lvl) => {
@@ -430,15 +435,15 @@ function Game({ level, progress, onProgress, onMap, onNext, userName, avatar }: 
   return (
     <>
       <div className="flex items-center justify-between px-4 pt-4 pb-2 z-10">
-        <button onClick={onMap} aria-label="Back to levels" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
+        <button onClick={onMap} aria-label="Back to levels" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="text-center">
           <p className="text-white font-black text-lg tracking-wide">{cfg.superBoss ? '👑 ' : cfg.boss ? '🔥 ' : ''}Level {level.toLocaleString('en-IN')}</p>
           <p className="text-[#00F0FF] text-xs font-bold uppercase tracking-widest">Score {s.score.toLocaleString('en-IN')} · Shots {s.shots}</p>
         </div>
         <div className="flex gap-2">
-          <button onClick={restart} aria-label="Restart level" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><RotateCcw className="w-4 h-4 text-white" /></button>
+          <button onClick={restart} aria-label="Restart level" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><RotateCcw className="w-4 h-4 text-white" /></button>
           <button onClick={() => switchMode(mode === '3d' ? '2d' : '3d')} disabled={mode === '2d' && !hasWebGL()} aria-label={mode === '3d' ? 'Switch to 2D' : 'Switch to 3D'} title={mode === '3d' ? 'Switch to 2D' : 'Switch to 3D'}
-            className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center text-[11px] font-black text-white disabled:opacity-30">{mode === '3d' ? '2D' : '3D'}</button>
+            className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center text-[11px] font-black text-white disabled:opacity-30">{mode === '3d' ? '2D' : '3D'}</button>
         </div>
       </div>
       <div className="flex flex-wrap justify-center gap-2 px-4 pb-2 text-[11px] font-bold">

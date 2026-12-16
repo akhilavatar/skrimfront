@@ -537,7 +537,7 @@ export default function SnakesLaddersClassicScreen() {
       <div className="flex items-center justify-between p-4 relative z-10 shrink-0">
         <button aria-label="Back"
           onClick={() => navigate('/games/snakesladders?friends=1')}
-          className="w-10 h-10 flex items-center justify-center rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition"
+          className="w-11 h-11 flex items-center justify-center rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition"
         >
           <ChevronLeft className="w-5 h-5" />
         </button>
@@ -548,7 +548,7 @@ export default function SnakesLaddersClassicScreen() {
 
         <button aria-label="Share"
           onClick={() => setIsInviteOpen(true)}
-          className="w-10 h-10 flex items-center justify-center rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition"
+          className="w-11 h-11 flex items-center justify-center rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition"
         >
           <Share2 className="w-5 h-5" />
         </button>
@@ -594,19 +594,19 @@ export default function SnakesLaddersClassicScreen() {
               <div className="flex bg-white/5 p-1 rounded-xl border border-white/10 mb-4">
                 <button
                   onClick={() => { setIsAiMode(false); setOnlineMode(false); }}
-                  className={`flex-1 py-2 text-sm font-bold rounded-lg transition-all ${!isAiMode && !onlineMode ? 'bg-[#FFD700] text-black shadow-md' : 'text-white/50 hover:text-white'}`}
+                  className={`flex-1 min-h-11 text-sm font-bold rounded-lg transition-all ${!isAiMode && !onlineMode ? 'bg-[#FFD700] text-black shadow-md' : 'text-white/70 hover:text-white'}`}
                 >
                   Local
                 </button>
                 <button
                   onClick={() => { setIsAiMode(true); setOnlineMode(false); adjustPlayerCount(2); }}
-                  className={`flex-1 py-2 text-sm font-bold rounded-lg transition-all ${isAiMode ? 'bg-[#FFD700] text-black shadow-md' : 'text-white/50 hover:text-white'}`}
+                  className={`flex-1 min-h-11 text-sm font-bold rounded-lg transition-all ${isAiMode ? 'bg-[#FFD700] text-black shadow-md' : 'text-white/70 hover:text-white'}`}
                 >
                   VS AI
                 </button>
                 <button
                   onClick={() => { setOnlineMode(true); setIsAiMode(false); }}
-                  className={`flex-1 py-2 text-sm font-bold rounded-lg transition-all flex items-center justify-center gap-1 ${onlineMode ? 'bg-[#FFD700] text-black shadow-md' : 'text-white/50 hover:text-white'}`}
+                  className={`flex-1 min-h-11 text-sm font-bold rounded-lg transition-all flex items-center justify-center gap-1 ${onlineMode ? 'bg-[#FFD700] text-black shadow-md' : 'text-white/70 hover:text-white'}`}
                 >
                   <Wifi className="w-3.5 h-3.5" /> Online 1v1
                 </button>
@@ -625,7 +625,7 @@ export default function SnakesLaddersClassicScreen() {
                       <button
                         key={n}
                         onClick={() => adjustPlayerCount(n)}
-                        className={`flex-1 py-2 text-sm font-bold rounded-lg transition-all ${numPlayers === n ? 'bg-[#FFD700] text-black shadow-md' : 'text-white/50 hover:text-white'}`}
+                        className={`flex-1 min-h-11 text-sm font-bold rounded-lg transition-all ${numPlayers === n ? 'bg-[#FFD700] text-black shadow-md' : 'text-white/70 hover:text-white'}`}
                       >
                         {n}
                       </button>
@@ -651,16 +651,19 @@ export default function SnakesLaddersClassicScreen() {
                            value={isAiMode && idx === 1 ? 'AI Bot' : p.name}
                            disabled={isAiMode && idx === 1}
                            onChange={(e) => handleSetupChange(idx, 'name', e.target.value)}
-                           className={`flex-1 bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-white font-bold text-sm outline-none focus:border-[#FFD700]/50 transition-colors ${isAiMode && idx === 1 ? 'opacity-50 cursor-not-allowed' : ''}`}
+                           className={`flex-1 bg-black/40 border border-white/10 rounded-lg px-3 min-h-11 text-white font-bold text-sm outline-none focus:border-[#FFD700]/50 transition-colors ${isAiMode && idx === 1 ? 'opacity-50 cursor-not-allowed' : ''}`}
                            placeholder={`Player ${idx+1}`}
+                           aria-label={`Name for player ${idx + 1}`}
                          />
                       </div>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         {GEM_COLORS.map(c => (
                           <button
                             key={c.id}
                             onClick={() => handleSetupChange(idx, 'color', c.hex)}
-                            className={`w-8 h-8 rounded-full border-2 transition-all ${p.color === c.hex ? 'border-white scale-110 shadow-[0_0_10px_rgba(255,255,255,0.4)]' : 'border-transparent opacity-50 scale-90 hover:opacity-80'}`}
+                            aria-label={`${c.id.charAt(0).toUpperCase() + c.id.slice(1)} for ${p.name || `Player ${idx + 1}`}`}
+                            aria-pressed={p.color === c.hex}
+                            className={`w-11 h-11 rounded-full border-2 transition-all ${p.color === c.hex ? 'border-white scale-110 shadow-[0_0_10px_rgba(255,255,255,0.4)]' : 'border-transparent opacity-50 scale-90 hover:opacity-80'}`}
                             style={{ backgroundColor: c.hex }}
                           />
                         ))}
@@ -679,7 +682,7 @@ export default function SnakesLaddersClassicScreen() {
                 </div>
                 <button
                   onClick={() => setIsInviteOpen(true)}
-                  className="px-3 py-1.5 bg-gradient-to-r from-[#FFD700] to-[#FF9933] text-black hover:brightness-110 rounded-xl text-xs font-black flex items-center gap-1.5 shrink-0 active:scale-95 transition"
+                  className="px-3 min-h-11 bg-gradient-to-r from-[#FFD700] to-[#FF9933] text-black hover:brightness-110 rounded-xl text-xs font-black flex items-center gap-1.5 shrink-0 active:scale-95 transition"
                 >
                   <Users className="w-3.5 h-3.5" /> Invite
                 </button>
@@ -704,7 +707,7 @@ export default function SnakesLaddersClassicScreen() {
                 {online.phase.kind === 'queueing' && (
                   <button
                     onClick={() => { online.cancelQueue(); setGameState('SETUP'); }}
-                    className="mt-2 px-4 py-2 bg-white/5 border border-white/10 text-white/70 rounded-xl text-xs font-bold hover:bg-white/10"
+                    className="mt-2 px-4 min-h-11 bg-white/5 border border-white/10 text-white/70 rounded-xl text-xs font-bold hover:bg-white/10"
                   >
                     Cancel
                   </button>
@@ -716,7 +719,7 @@ export default function SnakesLaddersClassicScreen() {
               <div className="w-full max-w-sm bg-black/60 backdrop-blur-md border border-red-500/30 rounded-3xl p-6 flex flex-col items-center gap-3 text-center">
                 <XCircle className="w-8 h-8 text-red-400" />
                 <p className="text-white/80 text-sm">{online.phase.message}</p>
-                <button onClick={() => setGameState('SETUP')} className="px-4 py-2 bg-white/10 rounded-xl text-white text-xs font-bold">Back to Setup</button>
+                <button onClick={() => setGameState('SETUP')} className="px-4 min-h-11 bg-white/10 rounded-xl text-white text-xs font-bold">Back to Setup</button>
               </div>
             )}
 
@@ -774,6 +777,7 @@ export default function SnakesLaddersClassicScreen() {
                       <button
                         disabled={onlineRoom.status !== 'active' || !online.isMyTurn || onlineRolling}
                         onClick={handleOnlineRoll}
+                        aria-label="Roll the dice"
                         className={`relative w-20 h-20 bg-[#F5F5F7] rounded-3xl flex items-center justify-center shadow-[inset_0_-4px_10px_rgba(0,0,0,0.1),0_10px_20px_rgba(0,0,0,0.3)] transition-transform duration-300
                           ${(onlineRoom.status !== 'active' || !online.isMyTurn || onlineRolling) ? 'cursor-not-allowed opacity-90' : 'cursor-pointer hover:scale-105 active:scale-95'}
                           ${onlineRolling ? 'animate-[spin_0.3s_linear_infinite] scale-110' : ''}
@@ -854,7 +858,7 @@ export default function SnakesLaddersClassicScreen() {
               </div>
               <button aria-label="Close"
                 onClick={() => setGameState('MENU')}
-                className="w-8 h-8 flex items-center justify-center rounded-lg bg-white/5 text-white/50 hover:bg-white/10 hover:text-white transition"
+                className="w-11 h-11 flex items-center justify-center rounded-lg bg-white/5 text-white/50 hover:bg-white/10 hover:text-white transition"
               >
                 <XIcon className="w-4 h-4" />
               </button>
@@ -906,6 +910,7 @@ export default function SnakesLaddersClassicScreen() {
                   <button
                     disabled={isMoving || isRolling || (isAiMode && currentPlayerIndex === 1)}
                     onClick={rollDice}
+                    aria-label="Roll the dice"
                     className={`relative w-20 h-20 bg-[#F5F5F7] rounded-3xl flex items-center justify-center shadow-[inset_0_-4px_10px_rgba(0,0,0,0.1),0_10px_20px_rgba(0,0,0,0.3)] transition-transform duration-300
                       ${(isMoving || isRolling || (isAiMode && currentPlayerIndex === 1)) ? 'cursor-not-allowed opacity-90' : 'cursor-pointer hover:scale-105 active:scale-95'}
                       ${isRolling ? 'animate-[spin_0.3s_linear_infinite] scale-110' : ''}

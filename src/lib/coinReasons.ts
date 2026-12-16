@@ -1,0 +1,58 @@
+/**
+ * Low round 9 (COI-B04): coin history rows used to show the server's raw
+ * reason key ("daily_mission_post_content"). This turns each known key into
+ * a short, readable name. Unknown keys fall back to a tidied version of the
+ * key itself, never an empty row.
+ */
+
+const GAME_NAMES: Record<string, string> = {
+  snake: 'Neon Snake', neonsnake: 'Neon Snake', emoji: 'Emoji Guess', emojiguess: 'Emoji Guess',
+  ludo: 'Ludo', quiz: 'Quiz Battle', quizbattle: 'Quiz Battle', bluff: 'Bluff Quiz', bluffquiz: 'Bluff Quiz',
+  snl: 'Snakes & Ladders', snakesladders: 'Snakes & Ladders', tictactoe: 'Tic Tac Toe', ttt: 'Tic Tac Toe',
+  truthordare: 'Truth or Dare', wordchain: 'Word Chain', kancha: 'Kancha', gillidanda: 'Gilli Danda',
+  lagori: 'Lagori', bubble: 'Bubble Shooter', bubbleshooter: 'Bubble Shooter', kabaddi: 'Kabaddi', mafia: 'Mafia',
+};
+
+const MISSION_NAMES: Record<string, string> = {
+  post_content: 'Daily mission: post something',
+  get_10_reactions: 'Daily mission: get 10 reactions',
+  comment_5_times: 'Daily mission: comment 5 times',
+  share_a_vibe: 'Daily mission: share a Vibe',
+};
+
+function tidy(key: string): string {
+  const s = key.replace(/[_:]+/g, ' ').trim();
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Coins';
+}
+
+function gameName(id: string): string {
+  return GAME_NAMES[id.toLowerCase().replace(/[^a-z]/g, '')] ?? tidy(id);
+}
+
+export function coinReasonLabel(reason: string | null | undefined): string {
+  const r = (reason ?? '').trim();
+  if (!r) return 'Coins';
+  let m: RegExpMatchArray | null;
+  if ((m = r.match(/^daily_mission_(.+)$/))) return MISSION_NAMES[m[1]] ?? `Daily mission: ${tidy(m[1]).toLowerCase()}`;
+  if ((m = r.match(/^game_score_reward_(.+)$/))) return `Played ${gameName(m[1])}`;
+  if ((m = r.match(/^multiplayer_win_(.+)$/))) return `Won a ${gameName(m[1])} match`;
+  if ((m = r.match(/^multiplayer_draw_(.+)$/))) return `Draw in ${gameName(m[1])}`;
+  if ((m = r.match(/^purchased_coin_pack_(\d+)$/))) return `Bought ${Number(m[1]).toLocaleString()} coins`;
+  if (/^ad_campaign_/.test(r)) return 'Promote campaign';
+  if (/^world_subscription:/.test(r)) return 'Joined a paid World';
+  if ((m = r.match(/^client_earn:(.*)$/))) return m[1] ? tidy(m[1]) : 'Coins earned';
+  return tidy(r);
+}
+
+/** "Today, 3:05 PM" / "12 Dec, 9:10 AM" in the device's own time zone. */
+export function coinEntryDate(ts: number, now: number = Date.now()): string {
+  const d = new Date(ts);
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const sameDay = new Date(now).toDateString() === d.toDateString();
+  if (sameDay) return `Today, ${time}`;
+  const y = new Date(now - 86400000).toDateString() === d.toDateString();
+  if (y) return `Yesterday, ${time}`;
+  const sameYear = new Date(now).getFullYear() === d.getFullYear();
+  const date = d.toLocaleDateString(undefined, sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
+  return `${date}, ${time}`;
+}

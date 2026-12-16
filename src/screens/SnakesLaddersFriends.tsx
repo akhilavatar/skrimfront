@@ -68,7 +68,7 @@ export default function SnakesLaddersFriends() {
   return (
     <div className="h-[100dvh] bg-[#07110a] flex flex-col overflow-hidden select-none">
       <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
-        <button onClick={view === 'setup' ? () => setView('menu') : back} aria-label="Back" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
+        <button onClick={view === 'setup' ? () => setView('menu') : back} aria-label="Back" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <p className="text-white font-black text-lg">Play with friends 🐍</p>
         <div className="w-10" />
       </div>
@@ -204,7 +204,9 @@ function FriendsGame({ mode, onExit }: { mode: Mode; onExit: () => void }) {
     return () => { alive = false; clearInterval(t); };
   }, [online, applyRoom]);
   const act = async (fn: () => Promise<PartyRoom>) => { try { applyRoom(await fn()); } catch (e) { setErr((e as Error).message); } };
-  const leave = async () => { if (online && roomRef.current) await party.leave(roomRef.current.roomId).catch(() => {}); onExit(); };
+  const leaveNow = async () => { if (online && roomRef.current) await party.leave(roomRef.current.roomId).catch(() => {}); onExit(); };
+  // Low round 9 (GAM-B20): leaving a room with friends asks first.
+  const leave = () => { if (online && !window.confirm('Leave this room? The game ends for you.')) return; void leaveNow(); };
 
   // ---- moves
   const s = stateRef.current;
@@ -282,7 +284,7 @@ function FriendsGame({ mode, onExit }: { mode: Mode; onExit: () => void }) {
     return (
       <div className="h-[100dvh] bg-[#07110a] flex flex-col overflow-hidden select-none">
         <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
-          <button onClick={leave} aria-label="Leave" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
+          <button onClick={leave} aria-label="Leave" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
           <p className="text-white font-black text-lg">Party room</p>
           <div className="w-10" />
         </div>
@@ -334,14 +336,14 @@ function FriendsGame({ mode, onExit }: { mode: Mode; onExit: () => void }) {
     <div className="h-[100dvh] bg-[#07110a] flex flex-col overflow-hidden select-none">
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col pb-4">
         <div className="flex items-center justify-between px-3 pt-3 pb-2 shrink-0 gap-1">
-          <button onClick={leave} aria-label="Leave game" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center shrink-0"><ChevronLeft className="w-5 h-5 text-white" /></button>
+          <button onClick={leave} aria-label="Leave game" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center shrink-0"><ChevronLeft className="w-5 h-5 text-white" /></button>
           <div className="text-center min-w-0 flex-1">
             <p className="text-white font-black text-lg truncate">{online ? `🌐 Room ${room?.code ?? ''}` : '📱 Friends game'}</p>
             <p className="text-lime-300 text-[11px] font-bold truncate">{theme.icon} {theme.name} · first to 100 wins</p>
           </div>
           <div className="flex gap-1.5 shrink-0">
-            <button onClick={() => { const m = !sfx.muted; sfx.setMuted(m); setMuted(m); }} aria-label={muted ? 'Sound on' : 'Sound off'} className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center">{muted ? <VolumeX className="w-4 h-4 text-white/60" /> : <Volume2 className="w-4 h-4 text-white" />}</button>
-            <button onClick={() => switchMode(viewMode === '3d' ? '2d' : '3d')} disabled={viewMode === '2d' && !hasWebGL()} aria-label={viewMode === '3d' ? 'Switch to 2D' : 'Switch to 3D'} className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center text-[11px] font-black text-white disabled:opacity-30">{viewMode === '3d' ? '2D' : '3D'}</button>
+            <button onClick={() => { const m = !sfx.muted; sfx.setMuted(m); setMuted(m); }} aria-label={muted ? 'Sound on' : 'Sound off'} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center">{muted ? <VolumeX className="w-4 h-4 text-white/60" /> : <Volume2 className="w-4 h-4 text-white" />}</button>
+            <button onClick={() => switchMode(viewMode === '3d' ? '2d' : '3d')} disabled={viewMode === '2d' && !hasWebGL()} aria-label={viewMode === '3d' ? 'Switch to 2D' : 'Switch to 3D'} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center text-[11px] font-black text-white disabled:opacity-30">{viewMode === '3d' ? '2D' : '3D'}</button>
           </div>
         </div>
         <div className="flex flex-wrap justify-center gap-1.5 px-3 pb-2 text-[11px] font-bold shrink-0">

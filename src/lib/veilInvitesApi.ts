@@ -57,6 +57,16 @@ export class VeilInvitesApiError extends Error {
   }
 }
 
+// Low round 9 (VEL-B11): when the phone can't reach the server, fetch throws
+// the browser's own "Failed to fetch". Say it in plain words instead.
+async function veilFetch(input: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init);
+  } catch {
+    throw new VeilInvitesApiError("Can't reach Veil right now. Check your internet and try again.", "network");
+  }
+}
+
 function requireBaseUrl(): string {
   const baseUrl = getSignalingHttpUrl();
   if (!baseUrl) {
@@ -98,7 +108,7 @@ export interface VeilConnection { inviteId: string; roomId: string; connectedAt:
 /** GET /veil-invites/connections — your real Veil chats. */
 export async function getVeilConnections(): Promise<VeilConnection[]> {
   const baseUrl = requireBaseUrl();
-  const res = await fetch(`${baseUrl}/veil-invites/connections`, { headers: { ...authHeaders() } });
+  const res = await veilFetch(`${baseUrl}/veil-invites/connections`, { headers: { ...authHeaders() } });
   const data = await parseJson(res);
   if (!res.ok || !data?.success) {
     throw new VeilInvitesApiError(data?.error || `GET /veil-invites/connections failed: HTTP ${res.status}`, codeForStatus(res.status));
@@ -109,7 +119,7 @@ export async function getVeilConnections(): Promise<VeilConnection[]> {
 /** DELETE /veil-invites/connections/:userId — leave a Veil chat (for both people). */
 export async function removeVeilConnection(otherUserId: string): Promise<void> {
   const baseUrl = requireBaseUrl();
-  const res = await fetch(`${baseUrl}/veil-invites/connections/${encodeURIComponent(otherUserId)}`, { method: "DELETE", headers: { ...authHeaders() } });
+  const res = await veilFetch(`${baseUrl}/veil-invites/connections/${encodeURIComponent(otherUserId)}`, { method: "DELETE", headers: { ...authHeaders() } });
   const data = await parseJson(res);
   if (!res.ok || !data?.success) {
     throw new VeilInvitesApiError(data?.error || `Couldn't leave this Veil chat (HTTP ${res.status})`, codeForStatus(res.status));
@@ -137,7 +147,7 @@ export type SendVeilInviteResult =
  */
 export async function sendVeilInvite(recipientUserId: string): Promise<SendVeilInviteResult> {
   const baseUrl = requireBaseUrl();
-  const res = await fetch(`${baseUrl}/veil-invites`, {
+  const res = await veilFetch(`${baseUrl}/veil-invites`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
     body: JSON.stringify({ recipientUserId }),
@@ -159,7 +169,7 @@ export async function sendVeilInvite(recipientUserId: string): Promise<SendVeilI
 /** GET /veil-invites/pending — the caller's own INCOMING pending invites ("Someone sent a Veil invitation"). */
 export async function getPendingVeilInvites(): Promise<VeilInviteRow[]> {
   const baseUrl = requireBaseUrl();
-  const res = await fetch(`${baseUrl}/veil-invites/pending`, { headers: { ...authHeaders() } });
+  const res = await veilFetch(`${baseUrl}/veil-invites/pending`, { headers: { ...authHeaders() } });
   const data = await parseJson(res);
   if (!res.ok || !data?.success) {
     throw new VeilInvitesApiError(data?.error || `GET /veil-invites/pending failed: HTTP ${res.status}`, codeForStatus(res.status));
@@ -170,7 +180,7 @@ export async function getPendingVeilInvites(): Promise<VeilInviteRow[]> {
 /** GET /veil-invites/sent — the caller's own OUTGOING pending invites. */
 export async function getSentVeilInvites(): Promise<VeilInviteRow[]> {
   const baseUrl = requireBaseUrl();
-  const res = await fetch(`${baseUrl}/veil-invites/sent`, { headers: { ...authHeaders() } });
+  const res = await veilFetch(`${baseUrl}/veil-invites/sent`, { headers: { ...authHeaders() } });
   const data = await parseJson(res);
   if (!res.ok || !data?.success) {
     throw new VeilInvitesApiError(data?.error || `GET /veil-invites/sent failed: HTTP ${res.status}`, codeForStatus(res.status));
@@ -192,7 +202,7 @@ export type RespondVeilInviteResult =
  */
 export async function acceptVeilInvite(id: string): Promise<RespondVeilInviteResult> {
   const baseUrl = requireBaseUrl();
-  const res = await fetch(`${baseUrl}/veil-invites/${encodeURIComponent(id)}/accept`, {
+  const res = await veilFetch(`${baseUrl}/veil-invites/${encodeURIComponent(id)}/accept`, {
     method: "POST",
     headers: { ...authHeaders() },
   });
@@ -213,7 +223,7 @@ export type DeclineVeilInviteResult =
 /** POST /veil-invites/:id/decline — recipient-only. No room/connection of any kind is created; the sender is pushed a "veil-invite-declined" live event (see onVeilInviteEvent) but is never told WHY. */
 export async function declineVeilInvite(id: string): Promise<DeclineVeilInviteResult> {
   const baseUrl = requireBaseUrl();
-  const res = await fetch(`${baseUrl}/veil-invites/${encodeURIComponent(id)}/decline`, {
+  const res = await veilFetch(`${baseUrl}/veil-invites/${encodeURIComponent(id)}/decline`, {
     method: "POST",
     headers: { ...authHeaders() },
   });

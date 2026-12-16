@@ -46,6 +46,7 @@ import { GameInviteModal } from '../components/GameInviteModal';
 import WordChainFriends from './WordChainFriends';
 import { useGameNav } from '../lib/gameNav';
 import { ViewWalletLink } from '../components/games/ViewWalletLink';
+import { LevelRewardNote } from '../components/games/LevelRewardNote';
 
 const PAGE = 100;
 const VIEW_KEY = 'wordchain_view';
@@ -75,10 +76,14 @@ function LevelMap({ progress, saved, onPlay, onFriend, onOnline }: { progress: P
   // Players never see a total: the map only goes as far as the page with their next level.
   const pages = Math.floor((next - 1) / PAGE) + 1;
   const first = page * PAGE + 1;
+  const [jumpMsg, setJumpMsg] = useState<string | null>(null);
   const go = () => {
     const n = Math.floor(Number(jump));
     if (!n || n < 1) return;
-    const lvl = Math.min(n, next);
+    // Low round 9 (GAM-B18): a locked level says so instead of quietly opening another one.
+    if (n > next) { setPage(Math.floor((next - 1) / PAGE)); setJumpMsg(`Level ${n.toLocaleString('en-IN')} is locked. Play level ${next.toLocaleString('en-IN')} to keep going.`); return; }
+    setJumpMsg(null);
+    const lvl = n;
     setPage(Math.floor((lvl - 1) / PAGE)); setJump(''); onPlay(lvl);
   };
   const th = themeFor(next), c = levelConfig(next), gi = GOAL_INFO[c.goal];
@@ -91,7 +96,7 @@ function LevelMap({ progress, saved, onPlay, onFriend, onOnline }: { progress: P
             <p className="text-white/60 text-xs font-bold uppercase tracking-widest">{progress.highestLevel >= MAX_LEVEL ? 'All levels done!' : 'Next up'}</p>
             <p className="text-white text-2xl font-black">Level {next.toLocaleString('en-IN')}</p>
             <p className="text-white/60 text-xs font-bold truncate">{gi.icon} {gi.name}{c.category ? ` · ${CATEGORY_INFO[c.category].icon} ${CATEGORY_INFO[c.category].label}` : ''} · {th.icon} {th.name}</p>
-            <p className="text-yellow-300 text-xs font-bold flex items-center gap-1 mt-0.5"><Star className="w-3 h-3 fill-yellow-300" /> {progress.totalStars.toLocaleString('en-IN')} stars · {progress.highestLevel.toLocaleString('en-IN')} {progress.highestLevel === 1 ? 'level' : 'levels'} cleared</p>
+            <p className="text-yellow-300 text-xs font-bold flex items-center gap-1 mt-0.5"><Star className="w-3 h-3 fill-yellow-300" /> {progress.totalStars.toLocaleString('en-IN')} {progress.totalStars === 1 ? 'star' : 'stars'} · {progress.highestLevel.toLocaleString('en-IN')} {progress.highestLevel === 1 ? 'level' : 'levels'} cleared</p>
           </div>
           <button onClick={() => onPlay(next)} className="btn-primary px-6">Play</button>
         </div>
@@ -117,9 +122,10 @@ function LevelMap({ progress, saved, onPlay, onFriend, onOnline }: { progress: P
         </div>
         <div className="flex gap-2 mb-3">
           <input value={jump} onChange={(e) => setJump(e.target.value.replace(/\D/g, '').slice(0, 5))} onKeyDown={(e) => e.key === 'Enter' && go()} inputMode="numeric" placeholder="Go to level…"
-            className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white outline-none" />
-          <button onClick={go} className="px-4 rounded-xl bg-white/10 text-white text-sm font-bold">Go</button>
+            className="flex-1 min-h-11 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white outline-none" aria-label="Level number" />
+          <button onClick={go} aria-label="Go to this level" className="px-4 min-h-11 min-w-11 rounded-xl bg-white/10 text-white text-sm font-bold">Go</button>
         </div>
+        {jumpMsg && <p role="status" className="text-amber-200 text-xs -mt-1 mb-3">{jumpMsg}</p>}
         <div className="grid grid-cols-5 gap-2">
           {Array.from({ length: Math.min(PAGE, MAX_LEVEL - first + 1) }, (_, i) => first + i).map((lvl) => {
             const locked = lvl > next, st = starsOf(progress, lvl);
@@ -270,7 +276,7 @@ function Game({ level, friend, challenge, saved, progress, onProgress, onMap, on
     const stars = starsFor(s);
     if (counts) {
       wcSave.clear();
-      if (s.score > 0) void scoreSaveRef.current.submitFinalScore(s.score);
+      if (s.score > 0) void scoreSaveRef.current.submitFinalScore(s.score, { level, won });
       if (won) void saveLevel(level, stars as 1 | 2 | 3, s.score).then(onProgress);
     }
     if (won) setTimeout(() => confetti({ particleCount: 160, spread: 90, origin: { y: 0.5 } }), 250);
@@ -285,10 +291,17 @@ function Game({ level, friend, challenge, saved, progress, onProgress, onMap, on
     const s = stateRef.current, d = dictRef.current;
     if (!d || !startedRef.current || pausedRef.current || finishedRef.current) return;
     if (s.phase !== 'you' && s.phase !== 'p2') return;
-    const word = s.letter + typedRef.current;
+    // Low round 9 (GAM-B15): someone typing the whole word on a keyboard
+    // ("apple" for A) gets "apple", not "aapple".
+    const t = typedRef.current;
+    const word = t.startsWith(s.letter) && !d.has(s.letter + t) && d.has(t) ? t : s.letter + t;
     const r = submit(s, d, word);
     if (r.ok) { setTyped(''); try { navigator.vibrate?.(15); } catch { /* ignore */ } }
-    else { setShakeId((n) => n + 1); try { navigator.vibrate?.([30, 30, 30]); } catch { /* ignore */ } }
+    else {
+      // a refused word is cleared, so the next try starts from the letter again
+      setTyped('');
+      setShakeId((n) => n + 1); try { navigator.vibrate?.([30, 30, 30]); } catch { /* ignore */ }
+    }
   }, []);
   const press = useCallback((ch: string) => {
     if (!startedRef.current) { begin(); return; }
@@ -429,18 +442,18 @@ function Game({ level, friend, challenge, saved, progress, onProgress, onMap, on
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col pb-3">
       <div className="flex items-center justify-between px-4 pt-3 pb-2 shrink-0">
-        <button onClick={onMap} aria-label="Back to levels" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
+        <button onClick={onMap} aria-label="Back to levels" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="text-center min-w-0">
           <p className="text-white font-black text-lg tracking-wide">{friend ? '👥 Friend match' : `${challenge ? '⚔️ ' : cfg.superTough ? '👑 ' : cfg.tough ? '🔥 ' : ''}Level ${level.toLocaleString('en-IN')}`}</p>
           <p className="text-teal-300 text-[11px] font-bold truncate">{friend ? 'Pass the phone after each word' : `${gi.icon} ${gi.name}${cfg.category ? ` · ${CATEGORY_INFO[cfg.category].icon} ${CATEGORY_INFO[cfg.category].label}` : ''} · ${theme.icon} ${theme.name}`}</p>
         </div>
         <div className="flex gap-2">
-          <button onClick={() => setPause(!paused)} disabled={!started || !!result} aria-label={paused ? 'Resume' : 'Pause'} className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30">
+          <button onClick={() => setPause(!paused)} disabled={!started || !!result} aria-label={paused ? 'Resume' : 'Pause'} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30">
             {paused ? <Play className="w-4 h-4 text-white" /> : <Pause className="w-4 h-4 text-white" />}
           </button>
-          <button onClick={restart} aria-label="Restart level" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><RotateCcw className="w-4 h-4 text-white" /></button>
+          <button onClick={restart} aria-label="Restart level" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><RotateCcw className="w-4 h-4 text-white" /></button>
           <button onClick={() => switchMode(mode === '3d' ? '2d' : '3d')} disabled={mode === '2d' && !hasWebGL()} aria-label={mode === '3d' ? 'Switch to 2D' : 'Switch to 3D'} title={mode === '3d' ? 'Switch to 2D' : 'Switch to 3D'}
-            className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center text-[11px] font-black text-white disabled:opacity-30">{mode === '3d' ? '2D' : '3D'}</button>
+            className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center text-[11px] font-black text-white disabled:opacity-30">{mode === '3d' ? '2D' : '3D'}</button>
         </div>
       </div>
 
@@ -497,6 +510,7 @@ function Game({ level, friend, challenge, saved, progress, onProgress, onMap, on
                   </motion.div>
                 ))}
                 {newFeatures.length > 2 && <p className="text-teal-200/90 text-[11px] font-bold">Also new: {newFeatures.slice(2).map((f) => `${f.icon} ${f.title}`).join(' · ')}</p>}
+                {!challenge && <LevelRewardNote level={level} />}
                 <motion.button initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.45, type: 'spring' }}
                   onClick={begin} disabled={!dict} className="mt-2 px-7 py-3 rounded-2xl font-black text-black bg-gradient-to-r from-teal-300 to-cyan-400 active:scale-95 disabled:opacity-50">
                   {dict ? (resumedRef.current ? '▶ CONTINUE' : "LET'S PLAY") : dictError ? 'Could not load words' : 'Loading words…'}

@@ -1,3 +1,4 @@
+import { coinReasonLabel, coinEntryDate } from '../lib/coinReasons';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ArrowLeft, TrendingUp, TrendingDown, Coins, Gamepad2, Megaphone, Info } from 'lucide-react';
@@ -106,7 +107,7 @@ export default function CoinWalletScreen() {
       <div className="h-screen bg-skrim-surface-5 text-white flex flex-col overflow-hidden">
         {/* Header */}
         <div className="flex items-center gap-3 px-4 pt-safe-top py-3 border-b border-white/5 shrink-0">
-          <button aria-label="Back" onClick={() => navigate(-1)} className="w-9 h-9 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center transition">
+          <button aria-label="Back" onClick={() => navigate(-1)} className="w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center transition">
             <ArrowLeft className="w-5 h-5 text-white" />
           </button>
           <h1 className="text-lg font-bold text-white">Coin Wallet</h1>
@@ -128,7 +129,7 @@ export default function CoinWalletScreen() {
     <div className="h-screen bg-skrim-surface-5 text-white flex flex-col overflow-hidden">
       {/* Header */}
       <div className="flex items-center gap-3 px-4 pt-safe-top py-3 border-b border-white/5 shrink-0">
-        <button aria-label="Back" onClick={() => navigate(-1)} className="w-9 h-9 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center transition">
+        <button aria-label="Back" onClick={() => navigate(-1)} className="w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center transition">
           <ArrowLeft className="w-5 h-5 text-white" />
         </button>
         <h1 className="text-lg font-bold text-white">Coin Wallet</h1>
@@ -137,7 +138,7 @@ export default function CoinWalletScreen() {
       {/* Balance card */}
       <div className="mx-4 mt-3 rounded-3xl p-4 bg-gradient-to-br from-neon-purple/20 via-[#7C3AED]/10 to-transparent border border-neon-purple/20 relative overflow-hidden shrink-0">
         <div className="absolute top-0 right-0 w-40 h-40 rounded-full bg-neon-purple/10 blur-3xl pointer-events-none" />
-        <p className="text-white/50 text-sm font-medium mb-1">Your Balance</p>
+        <p className="text-white/70 text-sm font-medium mb-1">Your Balance</p>
         <div className="flex items-end gap-2 mb-3">
           <span className="text-4xl font-black text-white">{balance == null ? '—' : formatCoins(balance)}</span>
           <span className="text-premium-gold text-lg font-bold mb-1">coins</span>
@@ -153,8 +154,8 @@ export default function CoinWalletScreen() {
           </div>
         </div>
         <div className="mt-3 pt-3 border-t border-white/10 flex items-center gap-2">
-          <Info className="w-3.5 h-3.5 text-white/30 shrink-0" />
-          <p className="text-white/30 text-xs">
+          <Info className="w-4 h-4 text-white/60 shrink-0" />
+          <p className="text-white/60 text-xs">
             {COINS_PER_RUPEE.toLocaleString()} coins = ₹1 in ad budget via Promote
           </p>
         </div>
@@ -166,10 +167,11 @@ export default function CoinWalletScreen() {
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
-            className={`px-4 py-2 text-sm font-bold capitalize rounded-t-xl transition-all border-b-2 ${
+            aria-pressed={activeTab === tab}
+            className={`px-4 min-h-11 text-sm font-bold capitalize rounded-t-xl transition-all border-b-2 ${
               activeTab === tab
                 ? 'text-neon-purple border-neon-purple'
-                : 'text-white/40 border-transparent hover:text-white/70'
+                : 'text-white/70 border-transparent hover:text-white'
             }`}
           >
             {tab === 'history' ? 'History' : tab === 'earn' ? 'How to Earn' : 'Buy Coins'}
@@ -186,7 +188,7 @@ export default function CoinWalletScreen() {
         ) : error && activeTab === 'history' ? (
           <div className="flex flex-col items-center justify-center h-full text-center py-20">
             <p className="text-red-400 font-medium mb-3">{error}</p>
-            <button onClick={() => refresh()} className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Try Again</button>
+            <button onClick={() => refresh()} className="px-4 min-h-11 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Try Again</button>
           </div>
         ) : (
           <>
@@ -224,8 +226,8 @@ export default function CoinWalletScreen() {
                   }
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-white text-sm font-semibold truncate">{entry.reason}</p>
-                  <p className="text-white/40 text-xs mt-0.5">{timeAgo(entry.timestamp)}</p>
+                  <p className="text-white text-sm font-semibold truncate">{coinReasonLabel(entry.reason)}</p>
+                  <p className="text-white/60 text-xs mt-0.5" title={new Date(entry.timestamp).toLocaleString()}>{timeAgo(entry.timestamp)} · {coinEntryDate(entry.timestamp)}</p>
                 </div>
                 <span className={`text-sm font-black shrink-0 ${entry.type === 'earn' ? 'text-green-400' : 'text-red-400'}`}>
                   {entry.type === 'earn' ? '+' : '-'}{formatCoins(entry.amount)}
@@ -292,7 +294,7 @@ export default function CoinWalletScreen() {
                     <div className="flex items-center gap-2">
                       <p className="text-white font-bold text-sm">{formatCoins(pack.coins)} coins</p>
                       {pack.tag && (
-                        <span className="text-[10px] font-black bg-premium-gold text-black px-2 py-0.5 rounded-full">
+                        <span className="text-xs font-black bg-premium-gold text-black px-2 py-0.5 rounded-full">
                           {pack.tag}
                         </span>
                       )}
@@ -302,7 +304,8 @@ export default function CoinWalletScreen() {
                 </div>
                 <button
                   onClick={() => setBuyingPack(pack)}
-                  className={`px-3.5 py-1.5 rounded-xl font-bold text-sm transition active:scale-95 ${
+                  aria-label={`Buy ${formatCoins(pack.coins)} coins for ${pack.price}`}
+                  className={`px-3.5 min-h-11 rounded-xl font-bold text-sm transition active:scale-95 ${
                     pack.highlight
                       ? 'bg-premium-gold text-black hover:bg-yellow-400'
                       : 'bg-white/10 text-white hover:bg-white/20'
@@ -314,7 +317,7 @@ export default function CoinWalletScreen() {
             ))}
             <div className="mt-1 bg-white/5 rounded-2xl p-2.5 border border-white/5">
               <p className="text-white/40 text-xs leading-relaxed text-center">
-                Coins are used for Promote campaigns only. They cannot be withdrawn as cash.
+                Coins pay for Promote campaigns and paid Worlds. They can't be withdrawn as cash.
               </p>
             </div>
           </div>

@@ -2,11 +2,12 @@ import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Trophy, ChevronLeft, ArrowUp, Crown, Zap, Flame, Clock } from 'lucide-react';
-import { getAllScores, GameScore, initializeDummyScores } from '../lib/gamesStorage';
+import { GameScore, initializeDummyScores } from '../lib/gamesStorage';
 import { getCoins } from '../lib/coinsWallet';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { motion, AnimatePresence } from 'motion/react';
-import { getLeaderboard, getMyBest, CLIENT_GAME_ID_TO_REAL_TYPE, LeaderboardEntry } from '../lib/gamesApi';
+import { getLeaderboard, getOverallLeaderboard, getMyBest, CLIENT_GAME_ID_TO_REAL_TYPE, LeaderboardEntry } from '../lib/gamesApi';
+import { friendlyError } from '../lib/friendlyError';
 
 /** Adapts a real LeaderboardEntry into the same shape the (mock) GameScore rows already render against, so the podium/list JSX below doesn't need two parallel renderers. No `userId -> display name` resolution exists for a stranger's real account anywhere in this app (same honest gap groupChatMembership.ts/orbitReveal.ts already document elsewhere) — falls back to a deterministic placeholder, never an invented name. */
 function realEntryToDisplayRow(entry: LeaderboardEntry): GameScore {
@@ -45,7 +46,6 @@ export default function GamesLeaderboardScreen() {
     const currentUser = useCurrentUser();
     const [activeTab, setActiveTab] = useState("overall");
     const [timeFilter, setTimeFilter] = useState<TimeFilter>("all");
-    const [scores, setScores] = useState<Record<string, GameScore[]>>({});
     const [coins, setCoins] = useState(0);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -69,7 +69,7 @@ export default function GamesLeaderboardScreen() {
             setRealEntries(entries);
             setRealMyBest(best);
         } catch (err: any) {
-            setRealError(err?.message || 'Failed to load the real leaderboard');
+            setRealError(friendlyError(err, "Couldn't load this leaderboard."));
         } finally {
             setRealLoading(false);
         }
@@ -81,16 +81,17 @@ export default function GamesLeaderboardScreen() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [realGameType]);
 
+    // Low round 9 (GAM-B25): the Overall board is one request now, and only
+    // when the Overall tab is open (it used to load all 13 game boards).
+    const [overallEntries, setOverallEntries] = useState<LeaderboardEntry[]>([]);
     const fetchScores = async () => {
         setLoading(true);
         setError(null);
         try {
             initializeDummyScores();
-            const res = await getAllScores();
-            setScores(res);
+            setOverallEntries(await getOverallLeaderboard(timeFilter));
         } catch (err: any) {
-            console.error(err);
-            setError(err.message || "Failed to load leaderboard scores");
+            setError(friendlyError(err, "Couldn't load the leaderboard."));
         } finally {
             setLoading(false);
         }
@@ -107,8 +108,9 @@ export default function GamesLeaderboardScreen() {
     }, []);
 
     useEffect(() => {
+        if (activeTab !== 'overall') return;
         fetchScores();
-    }, []);
+    }, [activeTab, timeFilter]);
 
     const filteredScores = useMemo(() => {
         // Real games: the server's leaderboard is always each player's
@@ -119,42 +121,8 @@ export default function GamesLeaderboardScreen() {
             return realEntries.map(realEntryToDisplayRow);
         }
 
-        const now = Date.now();
-        const startOfToday = new Date().setHours(0, 0, 0, 0);
-        const startOfWeek = now - 7 * 24 * 60 * 60 * 1000;
-
-        let filteredByTime: Record<string, GameScore[]> = {};
-        for (const [gameId, gameScores] of Object.entries(scores) as [string, GameScore[]][]) {
-             filteredByTime[gameId] = gameScores.filter(s => {
-                 if (timeFilter === 'today') return s.timestamp >= startOfToday;
-                 if (timeFilter === 'week') return s.timestamp >= startOfWeek;
-                 return true;
-             });
-        }
-
-        if (activeTab !== 'overall') {
-            return (filteredByTime[activeTab] || []).sort((a,b) => b.score - a.score);
-        } else {
-            // Overall: combined score logic. 
-            // Normalize scores? Or just sum them up directly for simplicity.
-            const userTotals: Record<string, { score: number, avatar: string, name: string }> = {};
-            for (const [gameId, gameScores] of Object.entries(filteredByTime)) {
-                for (const s of gameScores) {
-                    if (!userTotals[s.playerName]) {
-                        userTotals[s.playerName] = { score: 0, avatar: s.avatar || '', name: s.playerName };
-                    }
-                    userTotals[s.playerName].score += s.score;
-                }
-            }
-            return Object.values(userTotals).sort((a, b) => b.score - a.score).map((u, i) => ({
-                playerName: u.name,
-                avatar: u.avatar,
-                score: u.score,
-                timestamp: Date.now()
-            }));
-        }
-
-    }, [scores, activeTab, timeFilter, realGameType, realEntries]);
+        return overallEntries.map(realEntryToDisplayRow);
+    }, [overallEntries, realGameType, realEntries]);
 
     // Tapping a real player opens their profile (not your own row, and not
     // players who haven't set up a profile yet).
@@ -191,8 +159,7 @@ export default function GamesLeaderboardScreen() {
              const ptsAway = index > 0 ? realEntries[index - 1].score - realEntries[index].score : 0;
              return { rank: index + 1, score: realEntries[index].score, ptsAway, avatar: realEntries[index].avatarUrl || undefined };
          }
-         const name = currentUser?.name || "You";
-         const index = filteredScores.findIndex(s => s.playerName === name || s.playerName === "You");
+         const index = filteredScores.findIndex(s => s.isMe);
          if (index === -1) {
              return { rank: -1, score: 0, ptsAway: 0 };
          }
@@ -204,7 +171,7 @@ export default function GamesLeaderboardScreen() {
         <div className="flex flex-col h-full bg-[#080810] text-white">
             <div className="sticky top-0 z-50 bg-[#080810]/80 backdrop-blur-xl border-b border-white/10 p-4">
                 <div className="flex items-center gap-4 mb-4">
-                    <button onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/discover'))} aria-label="Back" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors">
+                    <button onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/discover'))} aria-label="Back" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors">
                         <ChevronLeft className="w-6 h-6" />
                     </button>
                     <div className="flex-1">
@@ -214,7 +181,8 @@ export default function GamesLeaderboardScreen() {
                     </div>
                     <button
                         onClick={() => navigate('/wallet')}
-                        className="flex items-center gap-1.5 bg-gradient-to-r from-yellow-500/20 to-orange-500/20 border border-yellow-500/30 px-3 py-1.5 rounded-xl hover:border-yellow-500/50 transition-colors shrink-0"
+                        aria-label={`Coin wallet, ${coins.toLocaleString()} coins`}
+                        className="flex items-center gap-1.5 min-h-11 bg-gradient-to-r from-yellow-500/20 to-orange-500/20 border border-yellow-500/30 px-3 py-1.5 rounded-xl hover:border-yellow-500/50 transition-colors shrink-0"
                         title="Open your coin wallet"
                     >
                         <span className="text-sm leading-none">🪙</span>
@@ -227,7 +195,8 @@ export default function GamesLeaderboardScreen() {
                         <button
                             key={id}
                             onClick={() => setActiveTab(id)}
-                            className={`flex-shrink-0 px-4 py-2 rounded-full font-bold text-sm transition-all flex items-center gap-1.5 ${
+                            aria-pressed={activeTab === id}
+                            className={`flex-shrink-0 px-4 py-2 min-h-11 rounded-full font-bold text-sm transition-all flex items-center gap-1.5 ${
                                 activeTab === id
                                   ? 'bg-gradient-to-r from-amber-500 to-orange-600 text-white shadow-[0_0_15px_rgba(245,158,11,0.4)] scale-105'
                                   : 'bg-white/5 text-white/50 hover:bg-white/10'
@@ -248,8 +217,9 @@ export default function GamesLeaderboardScreen() {
                              <button
                                 key={tf}
                                 onClick={() => setTimeFilter(tf)}
-                                className={`text-[11px] uppercase font-bold tracking-widest px-3 py-1.5 rounded-lg transition-colors ${
-                                    timeFilter === tf ? 'bg-white/20 text-white' : 'text-white/30 hover:text-white/60'
+                                aria-pressed={timeFilter === tf}
+                                className={`text-xs uppercase font-bold tracking-widest px-3 py-1.5 min-h-11 rounded-lg transition-colors ${
+                                    timeFilter === tf ? 'bg-white/20 text-white' : 'text-white/60 hover:text-white/80'
                                 }`}
                              >
                                  {tf === 'today' ? 'Today' : tf === 'week' ? 'This Week' : 'All Time'}

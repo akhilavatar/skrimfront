@@ -249,6 +249,9 @@ export async function claimMission(missionKey: string): Promise<ClaimMissionResu
     });
     const data = await parseJson(res);
     invalidateShared("daily-missions");
+    // Low round 9 (COI-B09): the refresh after a claim must not reuse a
+    // stats answer from before the claim.
+    myStatsInFlight = null;
     if (res.ok && data?.success) {
       return { ok: true, missionKey: data.missionKey, coinsCredited: data.coinsCredited, balance: data.balance };
     }

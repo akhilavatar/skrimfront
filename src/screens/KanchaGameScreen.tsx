@@ -33,6 +33,7 @@ import { addEffects, drawFrame, freshView, renderBackground, stepEffects, type V
 import { cachedProgress, loadProgress, saveLevel, starsOf, type Progress } from '../lib/kancha/progress';
 import { useGameNav } from '../lib/gameNav';
 import { ViewWalletLink } from '../components/games/ViewWalletLink';
+import { LevelRewardNote } from '../components/games/LevelRewardNote';
 
 const PAGE = 100;
 const VIEW_KEY = 'kancha_view';
@@ -61,10 +62,14 @@ function LevelMap({ progress, onPlay }: { progress: Progress; onPlay: (level: nu
   // Players never see a total: the map only goes as far as the page with their next level.
   const pages = Math.floor((next - 1) / PAGE) + 1;
   const first = page * PAGE + 1;
+  const [jumpMsg, setJumpMsg] = useState<string | null>(null);
   const go = () => {
     const n = Math.floor(Number(jump));
     if (!n || n < 1) return;
-    const lvl = Math.min(n, next);
+    // Low round 9 (GAM-B18): a locked level says so instead of quietly opening another one.
+    if (n > next) { setPage(Math.floor((next - 1) / PAGE)); setJumpMsg(`Level ${n.toLocaleString('en-IN')} is locked. Play level ${next.toLocaleString('en-IN')} to keep going.`); return; }
+    setJumpMsg(null);
+    const lvl = n;
     setPage(Math.floor((lvl - 1) / PAGE)); setJump(''); onPlay(lvl);
   };
   const th = themeFor(next), mi = MODE_INFO[levelConfig(next).mode];
@@ -76,7 +81,7 @@ function LevelMap({ progress, onPlay }: { progress: Progress; onPlay: (level: nu
             <p className="text-white/60 text-xs font-bold uppercase tracking-widest">{progress.highestLevel >= MAX_LEVEL ? 'All levels done!' : 'Next up'}</p>
             <p className="text-white text-2xl font-black">Level {next.toLocaleString('en-IN')}</p>
             <p className="text-white/60 text-xs font-bold truncate">{mi.icon} {mi.name} · {th.info.icon} {th.info.name}</p>
-            <p className="text-yellow-300 text-xs font-bold flex items-center gap-1 mt-0.5"><Star className="w-3 h-3 fill-yellow-300" /> {progress.totalStars.toLocaleString('en-IN')} stars · {progress.highestLevel.toLocaleString('en-IN')} {progress.highestLevel === 1 ? 'level' : 'levels'} cleared</p>
+            <p className="text-yellow-300 text-xs font-bold flex items-center gap-1 mt-0.5"><Star className="w-3 h-3 fill-yellow-300" /> {progress.totalStars.toLocaleString('en-IN')} {progress.totalStars === 1 ? 'star' : 'stars'} · {progress.highestLevel.toLocaleString('en-IN')} {progress.highestLevel === 1 ? 'level' : 'levels'} cleared</p>
           </div>
           <button onClick={() => onPlay(next)} className="btn-primary px-6">Play</button>
         </div>
@@ -87,9 +92,10 @@ function LevelMap({ progress, onPlay }: { progress: Progress; onPlay: (level: nu
         </div>
         <div className="flex gap-2 mb-3">
           <input value={jump} onChange={(e) => setJump(e.target.value.replace(/\D/g, '').slice(0, 5))} onKeyDown={(e) => e.key === 'Enter' && go()} inputMode="numeric" placeholder="Go to level…"
-            className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white outline-none" />
-          <button onClick={go} className="px-4 rounded-xl bg-white/10 text-white text-sm font-bold">Go</button>
+            className="flex-1 min-h-11 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white outline-none" aria-label="Level number" />
+          <button onClick={go} aria-label="Go to this level" className="px-4 min-h-11 min-w-11 rounded-xl bg-white/10 text-white text-sm font-bold">Go</button>
         </div>
+        {jumpMsg && <p role="status" className="text-amber-200 text-xs -mt-1 mb-3">{jumpMsg}</p>}
         <div className="grid grid-cols-5 gap-2">
           {Array.from({ length: Math.min(PAGE, MAX_LEVEL - first + 1) }, (_, i) => first + i).map((lvl) => {
             const locked = lvl > next, st = starsOf(progress, lvl);
@@ -214,7 +220,7 @@ function Game({ level, progress, onProgress, onMap, onNext }: {
     if (finishedRef.current) return;
     finishedRef.current = true;
     const won = s.phase === 'won', stars = starsFor(s);
-    if (s.score > 0) void scoreSaveRef.current.submitFinalScore(s.score);
+    if (s.score > 0) void scoreSaveRef.current.submitFinalScore(s.score, { level, won });
     if (won) {
       confetti({ particleCount: 150, spread: 85, origin: { y: 0.55 } });
       void saveLevel(level, stars as 1 | 2 | 3, s.score).then(onProgress);
@@ -368,18 +374,18 @@ function Game({ level, progress, onProgress, onMap, onNext }: {
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col pb-6">
       <div className="flex items-center justify-between px-4 pt-3 pb-2 shrink-0">
-        <button onClick={onMap} aria-label="Back to levels" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
+        <button onClick={onMap} aria-label="Back to levels" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="text-center min-w-0">
           <p className="text-white font-black text-lg tracking-wide">{cfg.superTough ? '👑 ' : cfg.tough ? '🔥 ' : ''}Level {level.toLocaleString('en-IN')}</p>
           <p className="text-amber-300 text-[11px] font-bold truncate">{mi.icon} {mi.name} · {theme.info.icon} {theme.info.name}</p>
         </div>
         <div className="flex gap-2">
-          <button onClick={() => setPause(!paused)} disabled={!started || !!result} aria-label={paused ? 'Resume' : 'Pause'} className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30">
+          <button onClick={() => setPause(!paused)} disabled={!started || !!result} aria-label={paused ? 'Resume' : 'Pause'} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30">
             {paused ? <Play className="w-4 h-4 text-white" /> : <Pause className="w-4 h-4 text-white" />}
           </button>
-          <button onClick={restart} aria-label="Restart level" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><RotateCcw className="w-4 h-4 text-white" /></button>
+          <button onClick={restart} aria-label="Restart level" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><RotateCcw className="w-4 h-4 text-white" /></button>
           <button onClick={() => switchMode(mode === '3d' ? '2d' : '3d')} disabled={mode === '2d' && !hasWebGL()} aria-label={mode === '3d' ? 'Switch to 2D' : 'Switch to 3D'} title={mode === '3d' ? 'Switch to 2D' : 'Switch to 3D'}
-            className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center text-[11px] font-black text-white disabled:opacity-30">{mode === '3d' ? '2D' : '3D'}</button>
+            className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center text-[11px] font-black text-white disabled:opacity-30">{mode === '3d' ? '2D' : '3D'}</button>
         </div>
       </div>
 
@@ -412,6 +418,7 @@ function Game({ level, progress, onProgress, onMap, onNext }: {
               <p className="text-white/85 text-[13px]">{goalText}, in <b>{cfg.shots}</b> shots.</p>
               <p className="text-white/60 text-[11px] leading-snug">Shoot from wherever your goli stops.{cfg.mode === 'king' ? ' Touching another goli first is a foul (−1 shot).' : ''}{cfg.mode === 'pit' ? ' Too fast and the goli rolls over the hole.' : ''}
                 {[cfg.stones ? ' 🪨 Stones in the way.' : '', cfg.blocks ? ' 🪵 Wooden planks.' : '', cfg.puddles ? ' 💧 Puddles slow golis.' : '', cfg.dangers ? ' ⚠️ Something crosses the red lane!' : ''].join('')}</p>
+              <LevelRewardNote level={level} />
               <button onClick={begin} className="mt-2 px-7 py-3 rounded-2xl font-black text-black bg-gradient-to-r from-amber-400 to-orange-500 active:scale-95">LET'S PLAY</button>
               {!touch && <p className="text-white/45 text-[11px]">or press Enter · {mode === '3d' ? '3D view' : '2D view'}</p>}
             </div>

@@ -69,7 +69,7 @@ export default function TicTacToeFriends() {
   return (
     <div className="h-[100dvh] bg-[#070b14] flex flex-col overflow-hidden select-none">
       <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
-        <button onClick={view === 'setup' ? () => setView('menu') : back} aria-label="Back" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
+        <button onClick={view === 'setup' ? () => setView('menu') : back} aria-label="Back" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <p className="text-white font-black text-lg">Tic Tac Toe with friends ⚡</p>
         <div className="w-10" />
       </div>
@@ -203,7 +203,9 @@ function FriendsGame({ mode, onExit }: { mode: Mode; onExit: () => void }) {
     return () => { alive = false; clearInterval(t); };
   }, [online, applyRoom]);
   const act = async (fn: () => Promise<PartyRoom>) => { try { applyRoom(await fn()); } catch (e) { setErr((e as Error).message); } };
-  const leave = async () => { if (online && roomRef.current) await party.leave(roomRef.current.roomId).catch(() => {}); onExit(); };
+  const leaveNow = async () => { if (online && roomRef.current) await party.leave(roomRef.current.roomId).catch(() => {}); onExit(); };
+  // Low round 9 (GAM-B20): leaving a room with friends asks first.
+  const leave = () => { if (online && !window.confirm('Leave this room? The game ends for you.')) return; void leaveNow(); };
 
   const myTurnNow = () => { const st = stateRef.current; return st.phase === 'play' && (online ? st.turn === meRef.current + 1 : true); };
   const play = (c: number) => {
@@ -253,7 +255,7 @@ function FriendsGame({ mode, onExit }: { mode: Mode; onExit: () => void }) {
     return (
       <div className="h-[100dvh] bg-[#070b14] flex flex-col overflow-hidden select-none">
         <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
-          <button onClick={leave} aria-label="Leave" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
+          <button onClick={leave} aria-label="Leave" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
           <p className="text-white font-black text-lg">Tic Tac Toe room</p>
           <div className="w-10" />
         </div>
@@ -304,14 +306,14 @@ function FriendsGame({ mode, onExit }: { mode: Mode; onExit: () => void }) {
     <div className="h-[100dvh] bg-[#070b14] flex flex-col overflow-hidden select-none">
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col pb-4">
         <div className="flex items-center justify-between px-3 pt-3 pb-2 shrink-0 gap-1">
-          <button onClick={leave} aria-label="Leave game" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center shrink-0"><ChevronLeft className="w-5 h-5 text-white" /></button>
+          <button onClick={leave} aria-label="Leave game" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center shrink-0"><ChevronLeft className="w-5 h-5 text-white" /></button>
           <div className="text-center min-w-0 flex-1">
             <p className="text-white font-black text-lg truncate">{online ? `🌐 Room ${room?.code ?? ''}` : '📱 Friends game'}</p>
             <p className="text-cyan-300 text-[11px] font-bold truncate">{BOARD_NAME[st.cfg.variant]} · {st.cfg.ultimate ? '3 small boards in a row' : `${st.cfg.k} in a row`} · {theme.icon} {theme.name}</p>
           </div>
           <div className="flex gap-1.5 shrink-0">
-            <button onClick={() => { const m = !sfx.muted; sfx.setMuted(m); setMuted(m); }} aria-label={muted ? 'Sound on' : 'Sound off'} className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center">{muted ? <VolumeX className="w-4 h-4 text-white/60" /> : <Volume2 className="w-4 h-4 text-white" />}</button>
-            <button onClick={() => switchMode(viewMode === '3d' ? '2d' : '3d')} disabled={viewMode === '2d' && !hasWebGL()} aria-label={viewMode === '3d' ? 'Switch to 2D' : 'Switch to 3D'} className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center text-[11px] font-black text-white disabled:opacity-30">{viewMode === '3d' ? '2D' : '3D'}</button>
+            <button onClick={() => { const m = !sfx.muted; sfx.setMuted(m); setMuted(m); }} aria-label={muted ? 'Sound on' : 'Sound off'} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center">{muted ? <VolumeX className="w-4 h-4 text-white/60" /> : <Volume2 className="w-4 h-4 text-white" />}</button>
+            <button onClick={() => switchMode(viewMode === '3d' ? '2d' : '3d')} disabled={viewMode === '2d' && !hasWebGL()} aria-label={viewMode === '3d' ? 'Switch to 2D' : 'Switch to 3D'} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center text-[11px] font-black text-white disabled:opacity-30">{viewMode === '3d' ? '2D' : '3D'}</button>
           </div>
         </div>
         <div className="flex flex-wrap justify-center gap-1.5 px-3 pb-2 text-[11px] font-bold shrink-0">
@@ -346,10 +348,12 @@ function FriendsGame({ mode, onExit }: { mode: Mode; onExit: () => void }) {
             <motion.div initial={{ scale: 0.85, y: 30 }} animate={{ scale: 1, y: 0 }} className="bg-gradient-to-b from-[#10233a] to-[#070b14] border border-cyan-400/30 p-6 rounded-3xl max-w-xs w-full text-center">
               <div className="text-5xl mb-2">{over.winner ? '🏆' : '🤝'}</div>
               <h3 className="text-2xl font-black text-white mb-1">{!over.winner ? 'A draw!' : online && over.winner === me + 1 ? 'You win! 🎉' : `${names[over.winner - 1] ?? `Player ${over.winner}`} wins! 🎉`}</h3>
+              {/* Low round 9 (GAM-B20): say why the game ended when the other player left. */}
+              {online && room && room.players.some((p) => p.left) && <p className="text-amber-200 text-sm font-bold mb-1">Your opponent left the room.</p>}
               <p className="text-white/60 text-sm mb-4">⚡ {names[0] ?? 'Player 1'} {wins[0] ?? 0} — {wins[1] ?? 0} {names[1] ?? 'Player 2'} 💜</p>
               <div className="flex flex-col gap-2">
                 {!online && <button onClick={playAgainLocal} className="py-3 rounded-xl font-black text-black bg-gradient-to-r from-cyan-300 to-sky-400 flex items-center justify-center gap-2"><Play className="w-4 h-4" /> PLAY AGAIN</button>}
-                {online && room && (
+                {online && room && room.players.filter((p) => !p.left).length >= 2 && (
                   <HostOnly room={room} waiting={<p className="text-white/60 text-xs">Waiting for the host to start the next game…</p>}>
                     <button onClick={() => act(() => party.start(room.roomId, st.cfg.variant))} className="py-3 rounded-xl font-black text-black bg-gradient-to-r from-cyan-300 to-sky-400 flex items-center justify-center gap-2 w-full"><Play className="w-4 h-4" /> PLAY AGAIN</button>
                   </HostOnly>

@@ -32,6 +32,7 @@ export default function VeilAuthScreen({ onSuccess, onCancel }: VeilAuthScreenPr
   // WebAuthn support, or no registered credential), hide the manual "Use
   // Biometric" button entirely — a real fallback, not a broken prompt.
   const [biometricUnavailable, setBiometricUnavailable] = useState(false);
+  const [showForgot, setShowForgot] = useState(false);
 
   const biometricBusyRef = useRef(false);
   const hasAutoTriedRef = useRef(false);
@@ -302,7 +303,7 @@ export default function VeilAuthScreen({ onSuccess, onCancel }: VeilAuthScreenPr
             {biometricPhase === 'error' && (
               <button
                 onClick={() => setShowBiometric(false)}
-                className="absolute bottom-20 px-6 py-2 text-xs uppercase tracking-widest text-skrim-muted hover:text-white"
+                className="absolute bottom-20 px-6 py-2 min-h-11 text-xs uppercase tracking-widest text-skrim-muted hover:text-white"
               >
                 Use PIN Instead
               </button>
@@ -400,6 +401,7 @@ export default function VeilAuthScreen({ onSuccess, onCancel }: VeilAuthScreenPr
               ) : (
                 <motion.button
                   whileTap={{ scale: 0.95 }}
+                  aria-label={btn === 'del' ? 'Delete last digit' : `Digit ${btn}`}
                   onClick={() => handlePinInput(btn)}
                   disabled={successState || errorState || lockoutTime > 0}
                   className="w-[72px] h-[72px] rounded-full bg-[rgba(255,255,255,0.06)] border border-[rgba(255,255,255,0.1)] flex items-center justify-center font-mono text-2xl text-white transition-all active:bg-[rgba(255,255,255,0.15)] active:border-neon-purple-2 active:shadow-[0_0_15px_rgba(123,47,247,0.3)] disabled:opacity-50"
@@ -415,15 +417,27 @@ export default function VeilAuthScreen({ onSuccess, onCancel }: VeilAuthScreenPr
           {!biometricUnavailable && (
             <button
               onClick={startBiometric}
-              className="flex items-center gap-2 text-skrim-muted hover:text-white transition-colors text-xs uppercase tracking-widest font-mono"
+              className="flex items-center gap-2 min-h-11 px-3 text-skrim-muted hover:text-white transition-colors text-xs uppercase tracking-widest font-mono"
             >
-              <span>👁</span> Use Biometric
+              <span aria-hidden="true">👁</span> Use Biometric
             </button>
           )}
 
-          <button className="text-skrim-muted/60 hover:text-white/80 transition-colors text-[10px] uppercase tracking-widest font-mono">
+          {/* Low round 9 (VEL-B10): Forgot PIN used to do nothing. A Veil PIN
+              is never sent anywhere it could be recovered from, so the button
+              now says that plainly instead of pretending there's a reset. */}
+          <button
+            onClick={() => setShowForgot((v) => !v)}
+            aria-expanded={showForgot}
+            className="min-h-11 px-3 text-skrim-muted hover:text-white/80 transition-colors text-xs uppercase tracking-widest font-mono"
+          >
             Forgot PIN?
           </button>
+          {showForgot && (
+            <p role="status" className="max-w-[280px] text-center text-xs leading-relaxed text-white/70">
+              Your Veil PIN can't be recovered or reset here, because no one else has a copy of it. If you added a passkey, you can still open Veil with it.
+            </p>
+          )}
         </div>
 
       </div>

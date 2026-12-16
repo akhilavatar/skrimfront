@@ -738,7 +738,7 @@ export function SkrimGamesSection() {
                 <div className="p-3.5 flex-1 flex flex-col">
                   <h3 className="text-white font-bold text-sm tracking-tight mb-1.5">{game.title}</h3>
                   <div className="flex flex-col gap-1 mb-3">
-                    <span className="text-[10px] font-extrabold text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-1.5 py-0.5 rounded-md w-fit">
+                    <span className="text-xs font-extrabold text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-1.5 py-0.5 rounded-md w-fit">
                       {game.mode}
                     </span>
                   </div>
@@ -748,18 +748,18 @@ export function SkrimGamesSection() {
                         (never a made-up number) until you've really scored. */}
                     {LEVEL_GAMES[game.id] ? (
                       levelLine(game.id) !== null && (
-                        <div className="text-yellow-300/80 text-[10px] font-bold uppercase tracking-wider mb-2">
+                        <div className="text-yellow-300 text-xs font-bold uppercase tracking-wider mb-2">
                           🏆 {levelLine(game.id)}
                         </div>
                       )
                     ) : bestFor(CLIENT_ID_TO_REAL_GAME_TYPE[game.id]) !== null && (
-                      <div className="text-white/40 text-[10px] font-medium uppercase tracking-wider mb-2">
+                      <div className="text-white/70 text-xs font-medium uppercase tracking-wider mb-2">
                         🏆 Your Best: {bestFor(CLIENT_ID_TO_REAL_GAME_TYPE[game.id])!.toLocaleString()}
                       </div>
                     )}
                     <button
                       onClick={() => navigate(`/games/${game.id}`)}
-                      className="w-full bg-white/5 group-hover:bg-neon-blue text-white group-hover:text-black border border-white/10 group-hover:border-neon-blue py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all"
+                      className="w-full bg-white/5 group-hover:bg-neon-blue text-white group-hover:text-black border border-white/10 group-hover:border-neon-blue min-h-11 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all"
                     >
                       <Play className="w-3.5 h-3.5 fill-current" /> Play Now
                     </button>

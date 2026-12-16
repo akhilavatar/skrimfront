@@ -28,7 +28,7 @@ function SidebarNavItem({ icon: Icon, label, path, badge, isVeil = false, chip, 
             <span className={`text-[14px] ${isActive ? 'text-white font-bold' : 'text-white group-hover:text-white'}`}>{label}</span>
           </div>
           {chip && (
-            <div className="bg-veil-green px-1.5 py-0.5 rounded text-[10px] font-black text-black">
+            <div className="bg-veil-green px-1.5 py-0.5 rounded text-xs font-black text-black">
               {chip}
             </div>
           )}
@@ -45,12 +45,12 @@ function SidebarNavItem({ icon: Icon, label, path, badge, isVeil = false, chip, 
            <span className={`text-[14px] ${isActive ? 'text-white font-bold' : 'text-[#888] group-hover:text-white'}`}>{label}</span>
          </div>
          {badge && (
-           <div className="bg-neon-purple px-1.5 py-0.5 rounded-full text-[10px] font-bold text-white min-w-[20px] text-center animate-[pulse_3s_infinite]">
+           <div className="bg-neon-purple px-1.5 py-0.5 rounded-full text-xs font-bold text-white min-w-[20px] text-center animate-[pulse_3s_infinite]">
              {badge}
            </div>
          )}
          {chip && (
-            <div className="bg-neon-purple-text px-1.5 py-0.5 rounded text-[10px] font-black text-black uppercase flex items-center justify-center">
+            <div className="bg-neon-purple-text px-1.5 py-0.5 rounded text-xs font-black text-black uppercase flex items-center justify-center">
               {chip}
             </div>
          )}
