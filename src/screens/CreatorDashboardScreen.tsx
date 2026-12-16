@@ -47,21 +47,21 @@ export default function CreatorDashboardScreen() {
     <div className="w-full h-full flex flex-col bg-black text-white overflow-hidden">
       <header className="px-4 pt-6 pb-0 sticky top-0 bg-skrim-surface-6/95 backdrop-blur-md z-40 border-b border-white/5">
         <div className="flex items-center justify-between mb-4">
-          <button aria-label="Close" onClick={() => navigate('/identity')} className="w-9 h-9 flex items-center justify-center rounded-full bg-white/5 text-white/60">
+          <button aria-label="Close" onClick={() => navigate('/identity')} className="w-11 h-11 flex items-center justify-center rounded-full bg-white/5 text-white/80">
             <X className="w-5 h-5" />
           </button>
           <h1 className="text-base font-bold tracking-widest uppercase">Creator Dashboard</h1>
-          <div className="w-9" />
+          <div className="w-11" />
         </div>
 
         <div className="flex items-center gap-3 mb-4">
           <img src={user?.avatar || DEFAULT_AVATAR || null} alt="" className="w-10 h-10 rounded-full object-cover" />
           <div>
-            <p className="text-sm font-bold text-white">{user?.fullName || user?.displayName || 'Rahul Mehta'}</p>
-            <p className="text-[11px] text-gray-500">{user?.username || '@rahul_yt'}</p>
+            <p className="text-sm font-bold text-white">{user?.fullName || user?.displayName || 'You'}</p>
+            {user?.username && <p className="text-xs text-gray-400">{user.username}</p>}
           </div>
           <div className="relative ml-auto">
-            <button onClick={() => setRangeOpen(!rangeOpen)} className="flex items-center gap-1.5 text-xs font-semibold text-gray-300 bg-white/5 px-3 py-1.5 rounded-lg border border-white/10">
+            <button onClick={() => setRangeOpen(!rangeOpen)} aria-label={`Date range: ${RANGE_LABELS[range]}`} aria-expanded={rangeOpen} className="flex items-center gap-1.5 text-xs font-semibold text-gray-300 bg-white/5 px-3 min-h-11 rounded-lg border border-white/10">
               📅 {RANGE_LABELS[range]} <ChevronDown className="w-3.5 h-3.5" />
             </button>
             {rangeOpen && (
@@ -70,7 +70,7 @@ export default function CreatorDashboardScreen() {
                   <button
                     key={r}
                     onClick={() => { setRange(r); setRangeOpen(false); }}
-                    className="flex items-center justify-between w-full text-left px-4 py-2.5 text-xs font-medium text-gray-300 hover:bg-white/5"
+                    className="flex items-center justify-between w-full text-left px-4 min-h-11 text-xs font-medium text-gray-300 hover:bg-white/5"
                   >
                     {RANGE_LABELS[r]} {range === r && <Check className="w-3.5 h-3.5 text-neon-purple" />}
                   </button>
@@ -86,7 +86,8 @@ export default function CreatorDashboardScreen() {
               key={tab}
               ref={(el) => { tabRefs.current[tab] = el; }}
               onClick={() => { setActiveTab(tab); setContentSeed(null); }}
-              className={`text-sm pb-2.5 whitespace-nowrap transition-colors ${activeTab === tab ? 'font-bold text-white' : 'font-medium text-gray-500'}`}
+              aria-pressed={activeTab === tab}
+              className={`text-sm min-h-11 px-1 whitespace-nowrap transition-colors ${activeTab === tab ? 'font-bold text-white' : 'font-medium text-gray-400'}`}
             >
               {tab}
             </button>
@@ -99,7 +100,7 @@ export default function CreatorDashboardScreen() {
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto no-scrollbar pb-24">
+      <div className="flex-1 overflow-y-auto no-scrollbar pb-32">
         <AnimatePresence mode="wait">
           {activeTab === 'Overview' && (
             <OverviewTab

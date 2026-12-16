@@ -443,6 +443,7 @@ export interface CreateSparkInput {
 export async function createSpark(input: CreateSparkInput): Promise<SparkView> {
   const baseUrl = requireBaseUrl();
   invalidateShared("sparks:");
+  invalidateShared("sparks-list:");
   const res = await fetch(`${baseUrl}/sparks`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
@@ -464,7 +465,13 @@ export async function createSpark(input: CreateSparkInput): Promise<SparkView> {
  * this file (confirmed by reading `sparksService.ts`'s `mood = $N`
  * condition directly).
  */
-export async function listSparks(options: { limit?: number; offset?: number; mood?: string; authorIds?: string[] } = {}): Promise<SparkView[]> {
+type ListSparksOptions = { limit?: number; offset?: number; mood?: string; authorIds?: string[] };
+/** Low round 10 (BOK-B08): two parts of a screen asking for the same Sparks at once share one request. */
+export function listSparks(options: ListSparksOptions = {}): Promise<SparkView[]> {
+  return sharedRequest(`sparks-list:${JSON.stringify(options)}`, 1500, () => fetchSparksList(options));
+}
+
+async function fetchSparksList(options: ListSparksOptions): Promise<SparkView[]> {
   const baseUrl = requireBaseUrl();
   const params = new URLSearchParams();
   if (options.limit != null) params.set("limit", String(options.limit));
@@ -514,6 +521,7 @@ export async function getSpark(id: string): Promise<SparkView> {
 /** DELETE /sparks/:id — author-only, allowed on an already-expired spark too. */
 export async function deleteSpark(id: string): Promise<void> {
   const baseUrl = requireBaseUrl();
+  invalidateShared("sparks-list:");
   const res = await fetch(`${baseUrl}/sparks/${encodeURIComponent(id)}`, { method: "DELETE", headers: { ...authHeaders() } });
   const data = await parseJson(res);
   if (!res.ok || !data?.success) {

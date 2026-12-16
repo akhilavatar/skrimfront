@@ -31,6 +31,11 @@ export interface ResolvedCreatorContentItem extends CreatorContentItem {
 export async function resolveCreatorContentItems(items: CreatorContentItem[]): Promise<ResolvedCreatorContentItem[]> {
   const settled = await Promise.allSettled(
     items.map(async (item): Promise<ResolvedCreatorContentItem> => {
+      // Low round 10 (CRT-B09): the list already carries the card details,
+      // so no extra request per item.
+      if (item.caption !== undefined && item.reactionCounts !== undefined) {
+        return { ...item, thumbnail: item.thumbnail ?? null, caption: item.caption, reactionCounts: item.reactionCounts };
+      }
       if (item.contentType === "pulse_post") {
         const view = await getPost(item.id);
         return { ...item, thumbnail: view.mediaUrl, caption: view.caption || "", reactionCounts: view.reactionCounts };

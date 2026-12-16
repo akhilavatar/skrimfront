@@ -30,9 +30,9 @@ function MetricCard({ id, label, value, isPercent, trendPct, empty }: { id: keyo
       </div>
       <div className="text-2xl font-bold text-white">{display}</div>
       {trendPct === null ? (
-        <div className="text-[10px] mt-1 text-gray-600">No trend data yet</div>
+        <div className="text-xs mt-1 text-gray-400">No trend data yet</div>
       ) : (
-        <div className={`text-[10px] mt-1 flex items-center gap-1 font-bold ${trendPct >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+        <div className={`text-xs mt-1 flex items-center gap-1 font-bold ${trendPct >= 0 ? 'text-green-400' : 'text-red-400'}`}>
           {trendPct >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
           {Math.abs(trendPct)}%
         </div>
@@ -82,7 +82,7 @@ export function OverviewTab({ rangeLabel, onViewAllContent, onSelectContent, has
     return (
       <div className="flex flex-col items-center justify-center text-center py-24 px-6">
         <div className="w-8 h-8 rounded-full border-2 border-white/20 border-t-neon-blue animate-spin mb-4" />
-        <p className="text-sm text-gray-500 font-mono tracking-wider">LOADING OVERVIEW...</p>
+        <p className="text-sm text-gray-400 font-mono tracking-wider">LOADING OVERVIEW...</p>
       </div>
     );
   }
@@ -91,7 +91,7 @@ export function OverviewTab({ rangeLabel, onViewAllContent, onSelectContent, has
     return (
       <div className="flex flex-col items-center justify-center text-center py-20 px-6">
         <span className="text-4xl mb-3">⚠️</span>
-        <p className="text-sm text-gray-500">{error || "Couldn't load your overview."}</p>
+        <p className="text-sm text-gray-400">{error || "Couldn't load your overview."}</p>
       </div>
     );
   }
@@ -101,7 +101,7 @@ export function OverviewTab({ rangeLabel, onViewAllContent, onSelectContent, has
       <div className="flex flex-col items-center justify-center text-center py-20 px-6">
         <span className="text-5xl mb-4">📊</span>
         <h3 className="text-lg font-bold text-white mb-1">Your dashboard is warming up</h3>
-        <p className="text-sm text-gray-500 mb-6">Post content to start seeing your stats here</p>
+        <p className="text-sm text-gray-400 mb-6">Post content to start seeing your stats here</p>
         <button onClick={onCreatePost} className="px-6 py-3 bg-neon-purple text-white font-bold rounded-xl shadow-neon-purple text-sm">
           Create your first post
         </button>
@@ -138,12 +138,12 @@ export function OverviewTab({ rangeLabel, onViewAllContent, onSelectContent, has
       <div>
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-xs font-bold uppercase text-gray-400">Top Performing Content</h3>
-          <button onClick={onViewAllContent} className="text-[11px] font-bold text-neon-blue flex items-center gap-0.5">
+          <button onClick={onViewAllContent} className="min-h-11 px-2 -mr-2 text-xs font-bold text-neon-blue flex items-center gap-0.5">
             View all content <ChevronRight className="w-3 h-3" />
           </button>
         </div>
         {topContent.length === 0 ? (
-          <p className="text-xs text-gray-500 py-4 text-center">No content with views yet.</p>
+          <p className="text-xs text-gray-400 py-4 text-center">No content with views yet.</p>
         ) : (
           <div className="flex flex-col gap-2">
             {topContent.map((c, i) => (
@@ -159,12 +159,12 @@ export function OverviewTab({ rangeLabel, onViewAllContent, onSelectContent, has
                 )}
                 <div className="flex-1 min-w-0">
                   {i === 0 && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-orange-400 mb-1">
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-orange-400 mb-1">
                       <Flame className="w-3 h-3" /> Top performer
                     </span>
                   )}
                   <p className="text-sm font-semibold text-white truncate">{c.caption || '(no caption)'}</p>
-                  <div className="flex gap-3 mt-1 text-[11px] text-gray-500">
+                  <div className="flex gap-3 mt-1 text-xs text-gray-400">
                     <span>{formatCompact(c.views)} views</span>
                     <span>{c.sparks} reactions</span>
                     <span>{c.comments} comments</span>

@@ -3,8 +3,10 @@ import { Shield, AlertTriangle, Users, Lock } from 'lucide-react';
 import { getAdminData } from '../lib/mock/mockServices';
 import { FEATURE_FLAGS } from '../lib/config/featureFlags';
 import { useCurrentUser } from '../hooks/useCurrentUser';
+import { useNavigate } from 'react-router-dom';
 
 export default function AdminDashboardScreen() {
+  const navigate = useNavigate();
   const currentUser = useCurrentUser();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -51,9 +53,10 @@ export default function AdminDashboardScreen() {
           <Lock className="w-8 h-8" />
         </div>
         <h2 className="text-xl font-bold text-white">Access Denied</h2>
-        <p className="text-xs text-gray-400 max-w-xs leading-relaxed">
-          You do not have administrative privileges to access this console. This event has been logged for security audit.
+        <p className="text-sm text-gray-300 max-w-xs leading-relaxed">
+          This page is only for SkrimChat admins.
         </p>
+        <button onClick={() => navigate(-1)} className="min-h-11 px-5 rounded-full bg-white/10 hover:bg-white/20 text-white text-sm font-bold">Go back</button>
       </div>
     );
   }
@@ -62,7 +65,7 @@ export default function AdminDashboardScreen() {
     <div className="w-full h-full flex flex-col pt-6 pb-24 overflow-y-auto no-scrollbar bg-skrim-bg">
       <header className="px-4 pb-4 border-b border-white/5 sticky top-0 bg-skrim-bg z-40">
         <h1 className="text-2xl font-bold tracking-tight text-red-500 mb-1 flex items-center gap-2"><Shield className="w-6 h-6"/> Admin Ops</h1>
-        <p className="text-xs text-gray-500">System overview & moderation</p>
+        <p className="text-xs text-gray-400">System overview & moderation</p>
       </header>
 
       <div className="p-4 flex flex-col gap-4">
@@ -75,7 +78,7 @@ export default function AdminDashboardScreen() {
                <button onClick={() => window.location.reload()} className="px-4 py-2 bg-red-600 rounded-lg text-xs font-bold text-white">Retry Connection</button>
              </div>
         ) : !data ? (
-             <p className="text-gray-500 text-sm text-center">No administration data available.</p>
+             <p className="text-gray-400 text-sm text-center">No administration data available.</p>
         ) : (
           <>
             <div className="bg-red-500/10 border border-red-500/30 p-4 rounded-xl flex items-center gap-4">
@@ -89,19 +92,19 @@ export default function AdminDashboardScreen() {
 
             <div className="grid grid-cols-2 gap-3 mt-2">
               <div className="bg-skrim-surface p-4 rounded-xl border border-white/5">
-                 <h4 className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-2">Content Flags</h4>
+                 <h4 className="text-xs text-gray-400 font-bold uppercase tracking-wider mb-2">Content Flags</h4>
                  <p className="text-xl font-bold">{data.contentModeration}</p>
-                 <p className="text-[10px] text-red-400 mt-1">Action required</p>
+                 <p className="text-xs text-red-400 mt-1">Action required</p>
               </div>
               <div className="bg-skrim-surface p-4 rounded-xl border border-white/5">
-                 <h4 className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-2">Active Users</h4>
+                 <h4 className="text-xs text-gray-400 font-bold uppercase tracking-wider mb-2">Active Users</h4>
                  <p className="text-xl font-bold">{data.userManagement}</p>
-                 <p className="text-[10px] text-green-400 mt-1">Live right now</p>
+                 <p className="text-xs text-green-400 mt-1">Live right now</p>
               </div>
             </div>
 
             <div className="bg-skrim-surface p-4 rounded-xl border border-white/5 h-48 mt-2 flex flex-col justify-end">
-               <h4 className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-4">Traffic Load</h4>
+               <h4 className="text-xs text-gray-400 font-bold uppercase tracking-wider mb-4">Traffic Load</h4>
                <div className="flex items-end gap-1 w-full h-24 justify-between">
                  {data.chartData.map((val: number, i: number) => (
                    <div key={i} className="flex-1 bg-white/10 rounded-t-sm" style={{ height: `${(val/300)*100}%` }} />

@@ -1,7 +1,7 @@
 import { formatClock } from '../lib/timeFormat';
 import { COLORS } from '../constants/colors';
 import React, { useEffect, useState, useRef } from 'react';
-import { Zap, Crown, Flame, Target, Home, Compass, PlaySquare, MessageCircle, User, Users, Bell, Lock, Settings, LogOut, Orbit, CalendarHeart, Shield, Store } from 'lucide-react';
+import { X, Zap, Crown, Flame, Target, Home, Compass, PlaySquare, MessageCircle, User, Users, Bell, Lock, Settings, LogOut, Orbit, CalendarHeart, Shield, Store } from 'lucide-react';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { useAchievements } from '../lib/mock/achievementEngine';
 import { useUserStats, useDailyMissionsReal, claimDailyMission } from '../hooks/useUserStats';
@@ -357,43 +357,43 @@ export function MobileStatsDashboard() {
       <button
         onClick={() => navigateTo('/signal')}
         aria-label={signalUnread > 0 ? `Signal, ${signalUnread} unread` : 'Signal'}
-        className="relative bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 flex items-center whitespace-nowrap active:scale-95 transition shrink-0"
+        className="relative bg-white/5 border border-white/10 rounded-lg px-3 min-h-11 flex items-center whitespace-nowrap active:scale-95 transition shrink-0"
       >
         <Bell className="w-4 h-4 text-white/80" />
         {signalUnread > 0 && (
-          <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-neon-purple text-white text-[9px] font-bold flex items-center justify-center">
+          <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-neon-purple text-white text-xs font-bold flex items-center justify-center">
             {signalUnread > 99 ? '99+' : signalUnread}
           </span>
         )}
       </button>
       
       {/* Pulse */}
-      <div className="bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5 whitespace-nowrap active:scale-95 transition shrink-0" onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_stat', { detail: 'pulse' }))}>
-         <Zap className="w-3 h-3 text-neon-purple" />
-         <span className="text-[11px] font-black text-white">{!realStats ? '—' : pulseScore >= 1000 ? (pulseScore/1000).toFixed(1) + 'K' : pulseScore}</span>
-      </div>
+      <button type="button" aria-label="Pulse Score" className="bg-white/5 border border-white/10 rounded-lg px-3 min-h-11 flex items-center gap-1.5 whitespace-nowrap active:scale-95 transition shrink-0" onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_stat', { detail: 'pulse' }))}>
+         <Zap className="w-4 h-4 text-neon-purple" />
+         <span className="text-xs font-black text-white">{!realStats ? '—' : pulseScore >= 1000 ? (pulseScore/1000).toFixed(1) + 'K' : pulseScore}</span>
+      </button>
 
       {/* Rank */}
-      <div className="bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5 whitespace-nowrap active:scale-95 transition shrink-0" onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_stat', { detail: 'rank' }))}>
-         <Crown className={`w-3 h-3 ${parseInt(rank) <= 10 ? 'text-gold' : 'text-neon-blue'}`} />
-         <span className="text-[11px] font-black text-white">{rankLabel}</span>
-      </div>
+      <button type="button" aria-label="Your rank" className="bg-white/5 border border-white/10 rounded-lg px-3 min-h-11 flex items-center gap-1.5 whitespace-nowrap active:scale-95 transition shrink-0" onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_stat', { detail: 'rank' }))}>
+         <Crown className={`w-4 h-4 ${parseInt(rank) <= 10 ? 'text-gold' : 'text-neon-blue'}`} />
+         <span className="text-xs font-black text-white">{rankLabel}</span>
+      </button>
 
       {/* Blaze */}
-      <div className="bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5 whitespace-nowrap active:scale-95 transition shrink-0" onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_stat', { detail: 'blaze' }))}>
-         <Flame className="w-3 h-3 text-[#FF6B00]" />
-         <span className="text-[11px] font-black text-white">{realStats ? `${blazeRun}d` : '—'}</span>
-      </div>
+      <button type="button" aria-label="Blaze Run" className="bg-white/5 border border-white/10 rounded-lg px-3 min-h-11 flex items-center gap-1.5 whitespace-nowrap active:scale-95 transition shrink-0" onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_stat', { detail: 'blaze' }))}>
+         <Flame className="w-4 h-4 text-[#FF6B00]" />
+         <span className="text-xs font-black text-white">{realStats ? `${blazeRun}d` : '—'}</span>
+      </button>
 
       {/* Missions */}
-      <div className="bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 flex items-center gap-2 whitespace-nowrap active:scale-95 transition shrink-0" onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_missions'))}>
+      <button type="button" aria-label="Today's missions" className="bg-white/5 border border-white/10 rounded-lg px-3 min-h-11 flex items-center gap-2 whitespace-nowrap active:scale-95 transition shrink-0" onClick={() => window.dispatchEvent(new CustomEvent('skrimchat_show_missions'))}>
          <div className="flex items-center gap-1">
-            <span className="text-[11px] font-black text-white">{totalMissions > 0 ? `${completedMissions}/${totalMissions}` : '—'}</span>
+            <span className="text-xs font-black text-white">{totalMissions > 0 ? `${completedMissions}/${totalMissions}` : '—'}</span>
          </div>
          <div className="h-1 w-12 bg-black/50 rounded-full overflow-hidden">
              <div className="h-full bg-gradient-to-r from-neon-purple to-neon-blue" style={{ width: `${missionProgress}%` }} />
          </div>
-      </div>
+      </button>
 
     </div>
   );
@@ -431,13 +431,27 @@ export function DashboardSheets() {
     };
   }, []);
 
+  // Low round 10 (MIS-B02): Escape closes the open sheet.
+  useEffect(() => {
+    if (!activeSheet) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setActiveSheet(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeSheet]);
+
   return (
     <AnimatePresence>
       {activeSheet && (
-        <div className="fixed inset-0 z-[9999] flex flex-col justify-end pointer-events-auto">
+        <div className="fixed inset-0 z-[9999] flex flex-col justify-end pointer-events-auto" role="dialog" aria-modal="true">
           <motion.div initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setActiveSheet(null)} />
           <motion.div initial={{y:'100%'}} animate={{y:0}} exit={{y:'100%'}} transition={{type: 'spring', bounce: 0, duration: 0.4}} className="relative z-10 w-full max-w-md mx-auto bg-skrim-surface border border-white/10 rounded-t-3xl pt-2 pb-8 px-6 max-h-[85vh] overflow-y-auto hidden-scrollbar shadow-[0_-10px_40px_rgba(0,0,0,0.5)]">
-             <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto mb-6" />
+             <div className="flex items-center justify-between mb-2">
+               <div className="w-11" />
+               <div className="w-12 h-1.5 bg-white/20 rounded-full" />
+               <button aria-label="Close" onClick={() => setActiveSheet(null)} className="w-11 h-11 -mr-2 rounded-full flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10 transition">
+                 <X className="w-5 h-5" />
+               </button>
+             </div>
              
              {activeSheet === 'pulse' && <StatDetailSheet title="Pulse Score" icon={<Zap className="w-6 h-6 text-neon-purple" />} color={COLORS.primary.neonPurple} desc="Your overall prestige within the app based on engagement." />}
              {activeSheet === 'rank' && <StatDetailSheet title="Your Rank" icon={<Crown className="w-6 h-6 text-neon-blue" />} color={COLORS.primary.neonBlue} desc="Your place among everyone on SkrimChat by total Pulse Score (all time). #1 is the highest score." />}
@@ -477,15 +491,20 @@ function StatDetailSheet({ title, icon, color, desc }: any) {
 }
 
 function MissionsSheet() {
-  const { missions, refresh } = useDailyMissionsReal();
+  const { missions, loading, error, refresh } = useDailyMissionsReal();
   const [claimingKey, setClaimingKey] = useState<string | null>(null);
+  // Low round 10 (MIS-B01): a second tap before the button re-renders as
+  // disabled must not send a second claim.
+  const claimingRef = useRef(false);
   const [claimError, setClaimError] = useState<string | null>(null);
   const [rewardCoins, setRewardCoins] = useState<number | null>(null);
 
   const handleClaim = async (missionKey: string) => {
+    if (claimingRef.current) return;
+    claimingRef.current = true;
     setClaimingKey(missionKey);
     setClaimError(null);
-    const result = await claimDailyMission(missionKey);
+    const result = await claimDailyMission(missionKey).finally(() => { claimingRef.current = false; });
     setClaimingKey(null);
     if (result.ok === false) {
       setClaimError(result.message);
@@ -506,10 +525,19 @@ function MissionsSheet() {
          </div>
          <div>
             <h2 className="text-2xl font-black text-white">Today's Missions</h2>
-            <p className="text-[10px] text-gray-400 font-bold">{missionsResetLabel()}</p>
+            <p className="text-xs text-gray-300 font-bold">{missionsResetLabel()}</p>
          </div>
       </div>
 
+      {loading && missions.length === 0 && (
+         <p className="text-sm text-white/70 mb-4">Loading today's missions…</p>
+      )}
+      {!loading && error && missions.length === 0 && (
+         <div className="mb-4 flex items-center justify-between gap-3">
+            <p className="text-sm text-red-400">Couldn't load today's missions.</p>
+            <button onClick={() => refresh()} className="min-h-11 px-4 rounded-full bg-white/10 text-white text-xs font-bold">Try again</button>
+         </div>
+      )}
       <div className="space-y-3 mb-6">
          {missions.map(m => (
            <div key={m.missionKey} className={`flex items-center justify-between p-3 rounded-xl border ${m.claimed ? 'bg-white/5 border-green-500/30' : 'bg-black/40 border-white/5'}`}>
@@ -517,13 +545,16 @@ function MissionsSheet() {
                  <div className={`w-5 h-5 rounded-full flex items-center justify-center border-2 ${m.claimed ? 'border-green-500 bg-green-500/20' : 'border-gray-600'}`}>
                     {m.claimed && <span className="text-green-500 text-xs">✓</span>}
                  </div>
-                 <span className={`text-sm font-semibold ${m.claimed ? 'text-gray-400 line-through' : 'text-white'}`}>{MISSION_LABELS[m.missionKey] || m.missionKey}</span>
+                 <div className="flex flex-col">
+                   <span className={`text-sm font-semibold ${m.claimed ? 'text-gray-400 line-through' : 'text-white'}`}>{MISSION_LABELS[m.missionKey] || m.missionKey}</span>
+                   {!m.claimed && <span className="text-xs text-white/60">{Math.min(m.progress, m.target)}/{m.target}</span>}
+                 </div>
               </div>
               {m.completed && !m.claimed ? (
                  <button
                     onClick={() => handleClaim(m.missionKey)}
-                    disabled={claimingKey === m.missionKey}
-                    className="text-xs font-black text-black bg-yellow-500 hover:bg-yellow-400 px-3 py-1 rounded-full disabled:opacity-60 transition"
+                    disabled={claimingKey !== null}
+                    className="text-xs font-black text-black bg-yellow-500 hover:bg-yellow-400 px-4 min-h-11 rounded-full disabled:opacity-60 transition"
                  >
                     {claimingKey === m.missionKey ? '...' : `Claim +${m.rewardCoins}`}
                  </button>

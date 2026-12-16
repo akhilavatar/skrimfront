@@ -3432,11 +3432,14 @@ function LongformComposerSheet({ isOpen, onClose, currentUser, onPost, onSchedul
                 onFormatChange={setFmt}
               />
 
-              <div className="flex items-center justify-between text-[11px] pb-2">
-                <span className={meetsMinLength ? 'text-neon-blue font-semibold' : 'text-white/30'}>
-                  {bodyLength} / {LONGFORM_MIN_BODY_LENGTH} min characters{meetsMinLength ? ' ✓' : ''}
+              <div className="flex items-center justify-between text-xs pb-2" aria-live="polite">
+                {/* Low round 10 (BOK-B07): say plainly how much more is needed before you can post. */}
+                <span className={meetsMinLength ? 'text-neon-blue font-semibold' : 'text-white/70'}>
+                  {meetsMinLength
+                    ? `${bodyLength} characters ✓`
+                    : `${bodyLength} / ${LONGFORM_MIN_BODY_LENGTH} characters · write ${LONGFORM_MIN_BODY_LENGTH - bodyLength} more to post`}
                 </span>
-                <span className="text-white/30">{estimateReadTimeMinutes(body)} min read</span>
+                <span className="text-white/60">{estimateReadTimeMinutes(body)} min read</span>
               </div>
 
               {/* Selected schedule/time-capsule chips — same convention as

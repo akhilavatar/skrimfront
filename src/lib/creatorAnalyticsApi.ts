@@ -1,3 +1,4 @@
+import { sharedRequest } from './sharedRequest';
 /**
  * src/lib/creatorAnalyticsApi.ts
  *
@@ -105,14 +106,20 @@ export interface CreatorContentItem {
   comments: number;
   /** Repost pointers + reshare-as-new-content, combined. */
   reshares: number;
+  /** Low round 10 (CRT-B09): card details sent with the list (newer servers). */
+  thumbnail?: string | null;
+  caption?: string;
+  reactionCounts?: Record<string, number>;
 }
 
-export async function getContent(options: {
-  type?: CreatorContentSubTab;
-  sort?: CreatorContentSort;
-  limit?: number;
-  offset?: number;
-}): Promise<CreatorContentItem[]> {
+type ContentOptions = { type?: CreatorContentSubTab; sort?: CreatorContentSort; limit?: number; offset?: number };
+
+/** Low round 10 (CRT-B09): the same list asked for twice at once is one request. */
+export function getContent(options: ContentOptions): Promise<CreatorContentItem[]> {
+  return sharedRequest(`creator-content:${JSON.stringify(options)}`, 2000, () => fetchContent(options));
+}
+
+async function fetchContent(options: ContentOptions): Promise<CreatorContentItem[]> {
   const baseUrl = requireBaseUrl();
   const params = new URLSearchParams();
   if (options.type) params.set("type", options.type);
@@ -172,7 +179,11 @@ export async function getAudience(): Promise<CreatorAudience> {
 /** Always `{available: false}` today — no past-livestream-session table exists anywhere in skrimchat-signaling. Typed as a discriminated union (rather than just `{available: false}`) so a future real implementation can add an `available: true` variant without breaking this type. */
 export type CreatorLiveStats = { available: false; reason: "live_stats_not_yet_tracked" };
 
-export async function getLive(): Promise<CreatorLiveStats> {
+export function getLive(): Promise<CreatorLiveStats> {
+  return sharedRequest("creator-live", 5000, fetchLive);
+}
+
+async function fetchLive(): Promise<CreatorLiveStats> {
   const baseUrl = requireBaseUrl();
   const res = await fetch(`${baseUrl}/creator/live`, { headers: { ...authHeaders() } });
   const data = await parseJson(res);
