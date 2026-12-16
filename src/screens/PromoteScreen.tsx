@@ -1,3 +1,4 @@
+import { localIso, localIsoPlusDays, rupeesFromPaise, daysLabel } from '../lib/promoteFormat';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -30,15 +31,8 @@ type View = 'home' | 'create' | 'launched' | 'campaigns';
 const STEP_LABELS = ['Format', 'Creative', 'Targeting', 'Budget & Pay'];
 const COST_DEBOUNCE_MS = 350;
 
-function todayIso() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function isoPlusDays(iso: string, days: number) {
-  const d = new Date(iso);
-  d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
-}
+const todayIso = () => localIso();
+const isoPlusDays = localIsoPlusDays;
 
 async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
   const res = await fetch(dataUrl);
@@ -113,13 +107,19 @@ export default function PromoteScreen() {
   const [createCampaignError, setCreateCampaignError] = useState<string | null>(null);
   const [pendingCampaign, setPendingCampaign] = useState<AdCampaignRow | null>(null);
 
+  // Low round 10 (PRO-B07): Retry asks again without reloading the page,
+  // and a check that takes more than 8 seconds counts as failed.
+  const [eligibilityAttempt, setEligibilityAttempt] = useState(0);
   useEffect(() => {
     let active = true;
     const init = async () => {
       setLoading(true);
       setEligibilityCheckError(null);
       try {
-        const result = await checkEligibility();
+        const result = await Promise.race([
+          checkEligibility(),
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 8000)),
+        ]);
         if (!active) return;
         setEligible(result.eligible);
         setIneligibleReason(result.reason || null);
@@ -136,7 +136,7 @@ export default function PromoteScreen() {
     };
     init();
     return () => { active = false; };
-  }, []);
+  }, [eligibilityAttempt]);
 
   // Arrive pre-filled from "Boost this content" or "Edit & Resubmit"
   useEffect(() => {
@@ -340,7 +340,7 @@ export default function PromoteScreen() {
       <div className="w-full h-full flex flex-col bg-black text-white overflow-hidden">
         <header className="shrink-0 px-4 pt-6 pb-4 sticky top-0 bg-skrim-surface-6/95 backdrop-blur-md z-40 border-b border-white/5">
           <div className="flex items-center justify-between">
-            <button aria-label="Close" onClick={() => navigate('/identity')} className="w-9 h-9 flex items-center justify-center rounded-full bg-white/5 text-white/60">
+            <button aria-label="Close" onClick={() => navigate('/identity')} className="w-11 h-11 flex items-center justify-center rounded-full bg-white/5 text-white/80">
               <X className="w-5 h-5" />
             </button>
             <h1 className="text-sm font-bold tracking-widest uppercase">🎯 Promote</h1>
@@ -352,7 +352,7 @@ export default function PromoteScreen() {
             <span className="text-4xl mb-3 block">⚠️</span>
             <h3 className="text-lg font-bold text-white mb-2">Couldn't reach Promote</h3>
             <p className="text-xs text-gray-400 leading-relaxed mb-4">{eligibilityCheckError}</p>
-            <button onClick={() => window.location.reload()} className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Retry</button>
+            <button onClick={() => setEligibilityAttempt((n) => n + 1)} className="px-4 min-h-11 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Retry</button>
           </div>
         </div>
       </div>
@@ -364,7 +364,7 @@ export default function PromoteScreen() {
       <div className="w-full h-full flex flex-col bg-black text-white overflow-hidden">
         <header className="px-4 pt-6 pb-4 sticky top-0 bg-skrim-surface-6/95 backdrop-blur-md z-40 border-b border-white/5">
           <div className="flex items-center justify-between">
-            <button aria-label="Close" onClick={() => navigate('/identity')} className="w-9 h-9 flex items-center justify-center rounded-full bg-white/5 text-white/60">
+            <button aria-label="Close" onClick={() => navigate('/identity')} className="w-11 h-11 flex items-center justify-center rounded-full bg-white/5 text-white/80">
               <X className="w-5 h-5" />
             </button>
             <h1 className="text-sm font-bold tracking-widest uppercase">🎯 Promote</h1>
@@ -397,14 +397,14 @@ export default function PromoteScreen() {
                 thumbnail: previewThumbnail,
                 title: selectedContent?.title || draft.headline || pendingCampaign.headline || 'Your ad',
                 subtitle: `${pendingCampaign.format.charAt(0).toUpperCase() + pendingCampaign.format.slice(1)} Ad`,
-                detailLines: [`${pendingCampaign.durationDays} days`, `${SCOPE_LABELS[pendingCampaign.reachScope]} · ₹${Math.round(pendingCampaign.basCostPaise / 100 / pendingCampaign.durationDays)}/day`],
+                detailLines: [daysLabel(pendingCampaign.durationDays), `${SCOPE_LABELS[pendingCampaign.reachScope]} · ${rupeesFromPaise(Math.round(pendingCampaign.basCostPaise / pendingCampaign.durationDays))}/day`],
               }}
               costLines={[
-                { label: `${SCOPE_LABELS[pendingCampaign.reachScope]} · ${pendingCampaign.durationDays} days`, value: `₹${Math.round(pendingCampaign.basCostPaise / 100).toLocaleString()}` },
-                { label: 'GST', value: `₹${Math.round(pendingCampaign.gstPaise / 100).toLocaleString()}` },
-                { label: 'Grand total', value: `₹${Math.round(pendingCampaign.totalPaise / 100).toLocaleString()}`, emphasis: true },
+                { label: `${SCOPE_LABELS[pendingCampaign.reachScope]} · ${daysLabel(pendingCampaign.durationDays)}`, value: rupeesFromPaise(pendingCampaign.basCostPaise) },
+                { label: 'GST', value: rupeesFromPaise(pendingCampaign.gstPaise) },
+                { label: 'Grand total', value: rupeesFromPaise(pendingCampaign.totalPaise), emphasis: true },
               ]}
-              grandTotal={`₹${Math.round(pendingCampaign.totalPaise / 100).toLocaleString()}`}
+              grandTotal={rupeesFromPaise(pendingCampaign.totalPaise)}
               amount={pendingCampaign.totalPaise / 100}
               purchaseType="ad_campaign"
               createOrder={payAdCampaignRazorpay}
@@ -452,7 +452,7 @@ export default function PromoteScreen() {
       <header className="px-4 pt-6 pb-4 sticky top-0 bg-skrim-surface-6/95 backdrop-blur-md z-40 border-b border-white/5">
         <div className="flex items-center justify-between mb-1">
           {view === 'create' && step > 0 ? (
-            <button aria-label="Back" onClick={() => setStep(step - 1)} className="w-9 h-9 flex items-center justify-center rounded-full bg-white/5 text-white/60">
+            <button aria-label="Back" onClick={() => setStep(step - 1)} className="w-11 h-11 flex items-center justify-center rounded-full bg-white/5 text-white/80">
               <ChevronLeft className="w-5 h-5" />
             </button>
           ) : (

@@ -53,7 +53,7 @@ export function CreatorBarChart({ data, height = 140, color = COLORS.primary.neo
                 />
               )}
               {activeIdx === i && (
-                <div className="absolute -top-9 bg-skrim-surface-2 border border-white/10 rounded-lg px-2 py-1 text-[10px] font-bold text-white whitespace-nowrap shadow-xl z-10">
+                <div className="absolute -top-9 bg-skrim-surface-2 border border-white/10 rounded-lg px-2 py-1 text-xs font-bold text-white whitespace-nowrap shadow-xl z-10">
                   {formatTooltip ? formatTooltip(d.label, d.value) : `${d.label}: ${d.value > 0 ? '+' : ''}${d.value}`}
                 </div>
               )}
@@ -66,7 +66,7 @@ export function CreatorBarChart({ data, height = 140, color = COLORS.primary.neo
       )}
       <div className="absolute -bottom-5 left-0 right-0 flex gap-2 px-1">
         {data.map((d, i) => (
-          <span key={i} className="flex-1 text-center text-[9px] font-bold text-white/30 uppercase">{d.label}</span>
+          <span key={i} className="flex-1 text-center text-xs font-bold text-white/60 uppercase">{d.label}</span>
         ))}
       </div>
     </div>

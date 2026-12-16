@@ -55,7 +55,7 @@ export function EarningsTab({ onExploreMonetization, hasEarnings, rangeLabel }: 
     return (
       <div className="flex flex-col items-center justify-center text-center py-24 px-6">
         <div className="w-8 h-8 rounded-full border-2 border-white/20 border-t-premium-gold animate-spin mb-4" />
-        <p className="text-sm text-gray-500 font-mono tracking-wider">RETRIEVING EARNINGS & PAYOUTS...</p>
+        <p className="text-sm text-gray-400 font-mono tracking-wider">Loading your earnings…</p>
       </div>
     );
   }
@@ -66,7 +66,7 @@ export function EarningsTab({ onExploreMonetization, hasEarnings, rangeLabel }: 
         <div className="bg-skrim-surface-2/40 border border-premium-gold/15 rounded-2xl p-8 max-w-sm mx-auto">
           <span className="text-4xl mb-3 block">💎</span>
           <h3 className="text-lg font-bold text-white mb-2">Creator Earnings</h3>
-          <p className="text-xs text-gray-500 leading-relaxed">{error || "Couldn't load your earnings right now."}</p>
+          <p className="text-xs text-gray-400 leading-relaxed">{error || "Couldn't load your earnings right now."}</p>
         </div>
       </div>
     );
@@ -78,7 +78,7 @@ export function EarningsTab({ onExploreMonetization, hasEarnings, rangeLabel }: 
         <div className="flex flex-col items-center justify-center text-center py-16 px-6">
           <span className="text-5xl mb-4">💰</span>
           <h3 className="text-lg font-bold text-white mb-1">No earnings yet</h3>
-          <p className="text-sm text-gray-500 mb-6">Start monetizing your content to earn</p>
+          <p className="text-sm text-gray-400 mb-6">Start monetizing your content to earn</p>
           <button onClick={onExploreMonetization} className="px-6 py-3 bg-gradient-to-r from-premium-gold to-premium-gold-light text-black font-bold rounded-xl text-sm">
             Explore Monetization →
           </button>
@@ -134,7 +134,7 @@ export function EarningsTab({ onExploreMonetization, hasEarnings, rangeLabel }: 
         <h2 className="text-4xl font-black bg-gradient-to-r from-premium-gold to-premium-gold-light bg-clip-text text-transparent mb-1">
           ₹{counter.toLocaleString()}
         </h2>
-        <p className="text-xs text-gray-500 mb-3">{rangeText}</p>
+        <p className="text-xs text-gray-400 mb-3">{rangeText}</p>
       </div>
 
       {/* Donut breakdown */}
@@ -163,8 +163,8 @@ export function EarningsTab({ onExploreMonetization, hasEarnings, rangeLabel }: 
               <span className="text-xl">{b.emoji}</span>
               <div className="flex-1 text-left">
                 <p className="text-sm font-semibold text-white">{b.source}</p>
-                <p className="text-[11px] text-gray-500">{b.note ? 'Coming soon' : rangeText}</p>
-                {b.note && <p className="text-[11px] text-gray-600 mt-1 leading-snug">{b.note}</p>}
+                <p className="text-xs text-gray-400">{b.note ? 'Coming soon' : rangeText}</p>
+                {b.note && <p className="text-xs text-gray-400 mt-1 leading-snug">{b.note}</p>}
               </div>
               <span className="font-bold text-premium-gold shrink-0">₹{b.amount.toLocaleString()}</span>
             </div>
@@ -177,7 +177,7 @@ export function EarningsTab({ onExploreMonetization, hasEarnings, rangeLabel }: 
         <div className="space-y-2.5 mb-4">
           {payoutUpi ? (
             <div className="flex justify-between text-sm">
-              <span className="text-gray-500">Payouts go to:</span>
+              <span className="text-gray-400">Payouts go to:</span>
               {/* Medium round 10 (CRT-B08): the server sends the id already masked. */}
               <span className="text-white bg-skrim-bg px-2 py-0.5 rounded border border-white/10 text-[12px] font-mono">UPI {payoutUpi}</span>
             </div>
@@ -193,7 +193,7 @@ export function EarningsTab({ onExploreMonetization, hasEarnings, rangeLabel }: 
       {/* Payout history — no payouts have been made yet. */}
       <div>
         <h3 className="text-xs font-bold uppercase text-gray-400 mb-3">Payout History</h3>
-        <p className="text-sm text-gray-500">No payouts yet.</p>
+        <p className="text-sm text-gray-400">No payouts yet.</p>
       </div>
 
       {/* Earnings statement — a real CSV of the numbers above. */}
@@ -212,7 +212,7 @@ export function EarningsTab({ onExploreMonetization, hasEarnings, rangeLabel }: 
         <span className="text-2xl">💰</span>
         <div className="flex-1">
           <p className="font-bold text-white text-sm">Explore Monetization</p>
-          <p className="text-[11px] text-gray-400">Set up more ways to earn</p>
+          <p className="text-xs text-gray-400">Set up more ways to earn</p>
         </div>
         <ChevronRight className="w-5 h-5 text-white/40" />
       </button>
@@ -275,7 +275,7 @@ function PayoutSheet({ initialUpi, onClose, onSaved }: { initialUpi: string; onC
             autoCapitalize="none" autoCorrect="off"
             className="w-full bg-skrim-bg border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-premium-gold"
           />
-          <p className="text-[11px] text-gray-500">Payouts are sent by UPI only.</p>
+          <p className="text-xs text-gray-400">Payouts are sent by UPI only.</p>
           {err && <p className="text-xs text-red-400">{err}</p>}
         </div>
 

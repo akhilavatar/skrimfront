@@ -124,7 +124,7 @@ export function StepCreative({
         loading ? (
           <div className="flex flex-col items-center justify-center py-12 text-center col-span-3">
             <div className="w-6 h-6 rounded-full border-2 border-white/20 border-t-neon-purple animate-spin mb-3" />
-            <p className="text-[11px] text-gray-500 font-mono tracking-wider">RETRIEVING YOUR POSTS...</p>
+            <p className="text-xs text-gray-500 font-mono tracking-wider">RETRIEVING YOUR POSTS...</p>
           </div>
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-10 text-center">
@@ -141,7 +141,7 @@ export function StepCreative({
                 onClick={() => { onSelectCreative(c.id); onUploadedMediaChange([]); }}
                 className={`relative aspect-square rounded-xl overflow-hidden border-2 ${creativeId === c.id && !hasUpload ? 'border-neon-purple' : 'border-transparent'}`}
               >
-                <img src={c.thumbnail || null} alt="" className="w-full h-full object-cover" />
+                <img src={c.thumbnail || null} alt={(c as any).title || 'Your post'} className="w-full h-full object-cover" />
                 {creativeId === c.id && !hasUpload && <div className="absolute inset-0 bg-neon-purple/20" />}
               </button>
             ))}
@@ -162,7 +162,7 @@ export function StepCreative({
             <div className="grid grid-cols-3 gap-2">
               {uploadedMedia.map((src, idx) => (
                 <div key={idx} className="relative aspect-square rounded-xl overflow-hidden border-2 border-neon-purple">
-                  <img src={src} alt="" className="w-full h-full object-cover" />
+                  <img src={src} alt={`Uploaded image ${idx + 1}`} className="w-full h-full object-cover" />
                   <button aria-label="Remove"
                     onClick={() => removeUploadedImage(idx)}
                     className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 flex items-center justify-center"
@@ -211,13 +211,13 @@ export function StepCreative({
               <img src={existingSelected.thumbnail || null} alt="" className="w-12 h-12 rounded-xl object-cover" />
               <div>
                 <p className="text-sm font-semibold text-white">{existingSelected.title}</p>
-                <p className="text-[11px] text-gray-500">{formatCompact(existingSelected.views)} existing views</p>
+                <p className="text-xs text-gray-500">{formatCompact(existingSelected.views)} existing views</p>
               </div>
             </div>
           )}
 
           <div>
-            <label className="text-[11px] font-bold text-gray-400 uppercase mb-2 block">Headline (optional)</label>
+            <label className="text-xs font-bold text-gray-400 uppercase mb-2 block">Headline (optional)</label>
             <input
               value={headline}
               onChange={(e) => onHeadlineChange(e.target.value)}
@@ -229,13 +229,14 @@ export function StepCreative({
 
           {/* Ad goal — determines the CTA button + destination field */}
           <div>
-            <label className="text-[11px] font-bold text-gray-400 uppercase mb-2 block">What's the goal of this ad?</label>
+            <label className="text-xs font-bold text-gray-400 uppercase mb-2 block">What's the goal of this ad?</label>
             <div className="flex flex-wrap gap-2">
               {AD_GOALS.map((g) => (
                 <button
                   key={g.id}
                   onClick={() => handleGoalSelect(g.id)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold ${goal === g.id ? 'bg-neon-purple/20 border border-neon-purple text-neon-purple' : 'bg-skrim-surface border border-white/10 text-gray-400'}`}
+                  aria-pressed={goal === g.id}
+                  className={`px-3 min-h-11 rounded-full text-xs font-semibold ${goal === g.id ? 'bg-neon-purple/20 border border-neon-purple text-neon-purple' : 'bg-skrim-surface border border-white/10 text-gray-400'}`}
                 >
                   {g.label}
                 </button>
@@ -245,7 +246,7 @@ export function StepCreative({
 
           {goalMeta.destinationType !== 'none' && (
             <div>
-              <label className="text-[11px] font-bold text-gray-400 uppercase mb-2 block">{goalMeta.destinationLabel}</label>
+              <label className="text-xs font-bold text-gray-400 uppercase mb-2 block">{goalMeta.destinationLabel}</label>
               <input
                 value={destinationValue}
                 onChange={(e) => onDestinationChange(e.target.value)}
@@ -253,7 +254,7 @@ export function StepCreative({
                 type={goalMeta.destinationType === 'phone' ? 'tel' : 'url'}
                 className="w-full bg-skrim-surface border border-white/10 rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-neon-purple/50"
               />
-              <p className="text-[10px] text-gray-500 mt-1.5">
+              <p className="text-xs text-gray-500 mt-1.5">
                 Tapping "{ctaText}" on your ad will {goalMeta.destinationType === 'url' ? 'open this link' : 'call/message this number'}.
               </p>
             </div>
@@ -261,19 +262,19 @@ export function StepCreative({
 
           {/* Ad preview */}
           <div>
-            <h4 className="text-[11px] font-bold text-gray-400 uppercase mb-2">Ad Preview</h4>
+            <h4 className="text-xs font-bold text-gray-400 uppercase mb-2">Ad Preview</h4>
             <div className="bg-skrim-surface rounded-2xl border border-white/10 overflow-hidden">
               <div className="px-3 py-2 flex items-center gap-2 border-b border-white/5">
                 <div className="w-7 h-7 rounded-full bg-gradient-to-br from-neon-purple to-neon-blue" />
                 <div className="flex-1">
                   <p className="text-[12px] font-bold text-white">@{myHandle}</p>
-                  <p className="text-[9px] text-gray-500 uppercase">Sponsored</p>
+                  <p className="text-xs text-gray-500 uppercase">Sponsored</p>
                 </div>
               </div>
               {previewThumbnail && <img src={previewThumbnail} alt="" className="w-full aspect-video object-cover" />}
               <div className="p-3 flex items-center justify-between">
                 <p className="text-[13px] font-semibold text-white truncate flex-1">{headline || previewTitle}</p>
-                <button className="ml-2 px-3 py-1.5 bg-white/10 text-white text-[11px] font-bold rounded-lg shrink-0">{ctaText}</button>
+                <button className="ml-2 px-3 py-1.5 bg-white/10 text-white text-xs font-bold rounded-lg shrink-0">{ctaText}</button>
               </div>
             </div>
           </div>

@@ -209,15 +209,31 @@ export default function BooksScreen() {
     setIsDragging(false);
     const files = e.dataTransfer.files;
     if (files && files.length > 0) {
-      processFile(files[0]);
+      chooseFile(files[0]);
     }
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (files && files.length > 0) {
-      processFile(files[0]);
+      chooseFile(files[0]);
     }
+    e.target.value = '';
+  };
+
+  // Low round 10 (BOK-B05): after picking a PDF you can set its title and
+  // author before it uploads.
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [pendingTitle, setPendingTitle] = useState('');
+  const [pendingAuthor, setPendingAuthor] = useState('');
+  const isPdf = (file: File) => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+  const chooseFile = (file: File) => {
+    setUploadError(null);
+    if (!isPdf(file)) { setUploadError("Only PDF files can be uploaded."); return; }
+    if (file.size > BOOK_PDF_MAX_BYTES) { setUploadError("This PDF is over 50 MB. Please upload a smaller file."); return; }
+    setPendingFile(file);
+    setPendingTitle(file.name.replace(/\.pdf$/i, "").replace(/[-_]/g, " ").trim());
+    setPendingAuthor(currentUser?.fullName || currentUser?.displayName || currentUser?.name || "");
   };
 
   // Helper to dynamically load PDF.js and extract text page-by-page
@@ -267,11 +283,11 @@ export default function BooksScreen() {
   };
 
   // Check file type and size before uploading
-  const processFile = async (file: File) => {
+  const processFile = async (file: File, meta?: { title: string; author: string }) => {
     setUploadError(null);
     setUploadingStatus("Uploading publication...");
-    if (file.type !== "application/pdf" && !file.name.endsWith(".pdf")) {
-      setUploadError("Only standard PDF publications are allowed.");
+    if (!isPdf(file)) {
+      setUploadError("Only PDF files can be uploaded.");
       return;
     }
 
@@ -281,26 +297,14 @@ export default function BooksScreen() {
       return;
     }
 
-    // Start simulated progress indicator
+    // Low round 10 (BOK-B05): no made-up percentage. The bar just shows
+    // that the upload is running until it finishes.
     setUploadProgress(0);
-    const interval = setInterval(() => {
-      setUploadProgress((prev) => {
-        if (prev === null) {
-          clearInterval(interval);
-          return null;
-        }
-        if (prev >= 90) {
-          clearInterval(interval);
-          return 90;
-        }
-        return prev + 15;
-      });
-    }, 80);
 
     try {
       
       setUploadingStatus("Uploading your publication…");
-      // Random premium book cover gradient
+      // The same title always gets the same cover colour.
       const gradients = [
         "from-emerald-950 via-teal-950 to-black text-emerald-100 border-emerald-900/30",
         "from-purple-950 via-violet-950 to-black text-purple-100 border-violet-900/30",
@@ -308,15 +312,19 @@ export default function BooksScreen() {
         "from-sky-950 via-blue-950 to-black text-sky-100 border-blue-900/30",
         "from-amber-950 via-yellow-950 to-black text-amber-100 border-amber-900/30"
       ];
-      const randomCover = gradients[Math.floor(Math.random() * gradients.length)];
+      const title = (meta?.title || file.name.replace(/\.pdf$/i, "").replace(/[-_]/g, " ")).trim() || "Untitled";
+      let h = 0;
+      for (const ch of title) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+      const coverColor = gradients[h % gradients.length];
 
       // Saved on the server (the PDF goes to the media store), so it's on
       // every phone and others can see your shelf.
       await uploadBook(file, {
-        title: file.name.replace(/\.pdf$/i, "").replace(/[-_]/g, " "),
-        author: currentUser?.fullName || currentUser?.displayName || currentUser?.name || "",
-        coverColor: randomCover,
+        title,
+        author: (meta?.author ?? (currentUser?.fullName || currentUser?.displayName || currentUser?.name || "")).trim(),
+        coverColor,
       });
+      setPendingFile(null);
 
       setUploadProgress(100);
       setTimeout(() => {
@@ -326,10 +334,12 @@ export default function BooksScreen() {
 
     } catch (err) {
       console.error("Book upload failed:", err);
-      setUploadError((err as any)?.message ? `Upload failed: ${(err as any).message}` : "Upload failed. Please try again.");
+      const msg = String((err as any)?.message || "");
+      // Never show setup names like S3_BUCKET_NAME to people.
+      setUploadError(/S3_|BUCKET|REGION|not set|config/i.test(msg) || !msg
+        ? "Uploads aren't available right now. Please try again later."
+        : /over 50 MB/i.test(msg) ? msg : "Upload failed. Check your internet and try again.");
       setUploadProgress(null);
-    } finally {
-      clearInterval(interval);
     }
   };
 
@@ -406,14 +416,14 @@ export default function BooksScreen() {
   };
 
   return (
-    <div id="books-screen" className="w-full h-full min-h-screen bg-black text-white overflow-y-auto no-scrollbar pb-24 relative select-none">
+    <div id="books-screen" className="w-full h-full min-h-screen bg-black text-white overflow-y-auto no-scrollbar pb-32 relative select-none">
       
       {/* ────────────────── HEADER ────────────────── */}
       <div className="sticky top-0 z-40 bg-black/85 backdrop-blur-xl border-b border-white/10 py-5 px-6 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button aria-label="Back"
             onClick={() => navigate(-1)}
-            className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-white/10 active:scale-95 transition-all border border-white/5"
+            className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/10 active:scale-95 transition-all border border-white/5"
           >
             <ArrowLeft className="w-5 h-5 text-white" />
           </button>
@@ -422,7 +432,7 @@ export default function BooksScreen() {
               <BookOpen className="w-5 h-5 text-neon-purple" />
               {isOwnLibrary ? "Publications & Library" : `${targetUsername}'s Publications`}
             </h1>
-            <p className="text-[10px] text-gray-400 font-medium tracking-wide flex items-center gap-1">
+            <p className="text-xs text-gray-400 font-medium tracking-wide flex items-center gap-1">
               <BookOpen className="w-3 h-3 text-neon-blue" /> {isOwnLibrary ? "Your PDFs, on every device" : "PDFs and books they've shared"}
             </p>
           </div>
@@ -434,6 +444,10 @@ export default function BooksScreen() {
         {/* ────────────────── UPLOAD ZONE (Only for Own Library) ────────────────── */}
         {isOwnLibrary && (
           <div
+            role="button"
+            tabIndex={0}
+            aria-label="Upload a PDF"
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleContainerClick(); } }}
             onClick={handleContainerClick}
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
@@ -458,7 +472,7 @@ export default function BooksScreen() {
               onChange={handleFileSelect}
               className="hidden"
             />
-            <div className="flex items-center gap-2 text-[10px] text-gray-500 bg-white/5 px-3 py-1.5 rounded-full border border-white/5">
+            <div className="flex items-center gap-2 text-xs text-gray-500 bg-white/5 px-3 py-1.5 rounded-full border border-white/5">
               <Info className="w-3 h-3 text-neon-purple" />
               <span>Max size: 50 MB • Only PDF publications allowed</span>
             </div>
@@ -466,14 +480,12 @@ export default function BooksScreen() {
             {/* Upload Progress */}
             {uploadProgress !== null && (
               <div className="w-full max-w-xs mt-4 space-y-1.5 animate-in fade-in duration-200">
-                <div className="flex justify-between text-[11px] font-bold text-gray-400">
-                  <span>{uploadingStatus}</span>
-                  <span className="text-neon-purple">{uploadProgress}%</span>
+                <div className="flex justify-between text-xs font-bold text-gray-300">
+                  <span>{uploadProgress >= 100 ? "Uploaded" : uploadingStatus}</span>
                 </div>
                 <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-gradient-to-r from-neon-purple to-neon-blue rounded-full transition-all duration-150"
-                    style={{ width: `${uploadProgress}%` }}
+                    className={`h-full bg-gradient-to-r from-neon-purple to-neon-blue rounded-full ${uploadProgress >= 100 ? 'w-full' : 'w-1/3 animate-pulse'}`}
                   />
                 </div>
               </div>
@@ -488,11 +500,30 @@ export default function BooksScreen() {
           </div>
         )}
 
+        {isOwnLibrary && pendingFile && uploadProgress === null && (
+          <form
+            onSubmit={(e) => { e.preventDefault(); const f = pendingFile; void processFile(f, { title: pendingTitle, author: pendingAuthor }); }}
+            className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 space-y-3"
+          >
+            <p className="text-sm font-bold text-white">{pendingFile.name}</p>
+            <label className="block text-xs text-gray-300">Title
+              <input value={pendingTitle} maxLength={200} required onChange={(e) => setPendingTitle(e.target.value)} className="mt-1 w-full min-h-11 bg-black/40 border border-white/10 rounded-lg px-3 text-sm text-white outline-none focus:border-neon-purple/50" />
+            </label>
+            <label className="block text-xs text-gray-300">Author
+              <input value={pendingAuthor} maxLength={200} onChange={(e) => setPendingAuthor(e.target.value)} className="mt-1 w-full min-h-11 bg-black/40 border border-white/10 rounded-lg px-3 text-sm text-white outline-none focus:border-neon-purple/50" />
+            </label>
+            <div className="flex gap-2 justify-end">
+              <button type="button" onClick={() => setPendingFile(null)} className="min-h-11 px-4 rounded-full bg-white/10 text-white text-xs font-bold">Cancel</button>
+              <button type="submit" disabled={!pendingTitle.trim()} className="min-h-11 px-4 rounded-full bg-neon-purple text-white text-xs font-bold disabled:opacity-50">Upload</button>
+            </div>
+          </form>
+        )}
+
         {/* ────────────────── UPLOAD RESPONSIBILITY DISCLAIMER ────────────────── */}
         {isOwnLibrary && (
           <div className="flex items-start gap-2 px-4 py-3 rounded-xl bg-white/[0.03] border border-white/5">
             <Info className="w-3.5 h-3.5 text-gray-500 mt-0.5 shrink-0" />
-            <p className="text-[11px] text-gray-500 leading-relaxed">
+            <p className="text-xs text-gray-500 leading-relaxed">
               By uploading a book or PDF, you confirm you own the rights to this content or have permission to share it, and you are solely responsible for ensuring it does not infringe on any copyright or third-party rights.
             </p>
           </div>
@@ -580,7 +611,7 @@ export default function BooksScreen() {
                       <div className="absolute left-0 top-0 bottom-0 w-[6px] bg-black/40 border-r border-white/10" />
                       
                       <div className="flex justify-between items-start pl-2">
-                        <span className="text-[9px] uppercase tracking-widest font-black bg-black/40 px-2 py-0.5 rounded border border-white/10">
+                        <span className="text-xs uppercase tracking-widest font-black bg-black/40 px-2 py-0.5 rounded border border-white/10">
                           PROTECTED
                         </span>
                         <BookOpen className="w-4 h-4 text-white/70" />
@@ -595,7 +626,7 @@ export default function BooksScreen() {
                         </p>
                       </div>
 
-                      <div className="flex justify-between items-end pl-2 z-10 text-[9px] text-white/50 border-t border-white/10 pt-2">
+                      <div className="flex justify-between items-end pl-2 z-10 text-xs text-white/70 border-t border-white/10 pt-2">
                         <span>{book.ownerDisplayName}</span>
                         <span className="font-mono">{sizeMB} MB</span>
                       </div>
@@ -607,13 +638,13 @@ export default function BooksScreen() {
                         {book.description || `${(book.sizeBytes / (1024 * 1024)).toFixed(1)} MB · PDF`}
                       </p>
                       
-                      <div className="flex justify-between items-center text-[11px] text-gray-500 border-t border-white/5 pt-3">
+                      <div className="flex justify-between items-center text-xs text-gray-500 border-t border-white/5 pt-3">
                         <span className="font-mono">{dateString}</span>
                         <div className="flex items-center gap-1.5">
                           {isOwnBook && (
                             <button aria-label="Delete Publication"
                               onClick={(e) => handleDelete(e, book)}
-                              className="w-8 h-8 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center hover:bg-red-500 hover:text-white transition-all duration-200"
+                              className="w-11 h-11 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center hover:bg-red-500 hover:text-white transition-all duration-200"
                               title="Delete Publication"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -661,7 +692,7 @@ export default function BooksScreen() {
                   <p className="text-xs text-neon-blue font-medium tracking-wide flex items-center gap-1.5 mt-0.5 flex-wrap">
                     <span className="text-gray-400">{activeBook.author || activeBook.ownerDisplayName}</span>
                     <span className="text-gray-600">•</span>
-                    <span className="bg-gradient-to-r from-neon-purple to-neon-blue text-transparent bg-clip-text font-mono font-bold text-[11px] px-1.5 py-0.5 rounded border border-neon-purple/30">
+                    <span className="bg-gradient-to-r from-neon-purple to-neon-blue text-transparent bg-clip-text font-mono font-bold text-xs px-1.5 py-0.5 rounded border border-neon-purple/30">
                       {scrollProgress}% Read
                     </span>
                   </p>
@@ -694,20 +725,20 @@ export default function BooksScreen() {
                   <div className="flex items-center bg-white/5 rounded-xl border border-white/5 divide-x divide-white/5">
                     <button
                       onClick={() => setReaderFontSize((f) => Math.max(12, f - 2))}
-                      className="w-8 h-8 flex items-center justify-center hover:bg-white/10 font-bold"
+                      className="w-11 h-11 flex items-center justify-center hover:bg-white/10 font-bold"
                     >
                       A-
                     </button>
                     <button
                       onClick={() => setReaderFontSize((f) => Math.min(28, f + 2))}
-                      className="w-8 h-8 flex items-center justify-center hover:bg-white/10 font-bold"
+                      className="w-11 h-11 flex items-center justify-center hover:bg-white/10 font-bold"
                     >
                       A+
                     </button>
                   </div>
                 )}
 
-                {extracting && <span className="text-[11px] text-gray-400 flex items-center gap-1.5"><span className="w-3 h-3 rounded-full border-2 border-t-transparent border-neon-purple animate-spin" /> Preparing text mode…</span>}
+                {extracting && <span className="text-xs text-gray-400 flex items-center gap-1.5"><span className="w-3 h-3 rounded-full border-2 border-t-transparent border-neon-purple animate-spin" /> Preparing text mode…</span>}
                 {/* Bookmarks Toggle */}
                 <button
                   onClick={() => setShowBookmarksSidebar((prev) => !prev)}
@@ -844,7 +875,7 @@ export default function BooksScreen() {
                     <div className="p-4 border-b border-white/10 flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <BookmarkIcon className="w-4 h-4 text-neon-purple fill-neon-purple/20" />
-                        <h3 className="text-[11px] font-bold uppercase tracking-wider text-white">
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-white">
                           Saved Positions
                         </h3>
                       </div>
@@ -858,7 +889,7 @@ export default function BooksScreen() {
 
                     {/* Quick Add Form */}
                     <div className="p-4 border-b border-white/10 space-y-3 bg-white/[0.01]">
-                      <div className="flex justify-between items-center text-[10px] text-gray-400 font-mono">
+                      <div className="flex justify-between items-center text-xs text-gray-400 font-mono">
                         <span>Current Location:</span>
                         <span className="text-neon-blue font-bold bg-neon-blue/10 px-2 py-0.5 rounded">
                           Page {readerPage + 1}
@@ -905,7 +936,7 @@ export default function BooksScreen() {
                         <div className="h-full flex flex-col items-center justify-center text-center text-gray-500 py-12 space-y-2">
                           <BookmarkIcon className="w-8 h-8 opacity-20 text-neon-purple" />
                           <p className="text-xs font-medium text-gray-400">No saved positions yet</p>
-                          <p className="text-[10px] opacity-60 leading-normal max-w-[180px]">
+                          <p className="text-xs opacity-60 leading-normal max-w-[180px]">
                             Bookmark pages to easily save and jump back to key sections.
                           </p>
                         </div>
@@ -925,7 +956,7 @@ export default function BooksScreen() {
                                 }`}
                               >
                                 <div className="flex justify-between items-center">
-                                  <span className="text-[10px] font-mono font-bold text-neon-blue bg-neon-blue/10 px-2 py-0.5 rounded">
+                                  <span className="text-xs font-mono font-bold text-neon-blue bg-neon-blue/10 px-2 py-0.5 rounded">
                                     Page {bm.pageIndex + 1}
                                   </span>
                                   <button aria-label="Delete bookmark"
@@ -942,7 +973,7 @@ export default function BooksScreen() {
                                 <p className={`text-xs ${isCurrent ? "text-white font-semibold" : "text-gray-300"}`}>
                                   {bm.label}
                                 </p>
-                                <span className="text-[9px] text-gray-500 font-mono">
+                                <span className="text-xs text-gray-500 font-mono">
                                   {new Date(bm.createdAt).toLocaleDateString(undefined, {
                                     month: 'short',
                                     day: 'numeric',
@@ -992,13 +1023,13 @@ export default function BooksScreen() {
                   <h3 className="text-sm font-bold text-white uppercase tracking-wider">
                     Delete Publication
                   </h3>
-                  <p className="text-[10px] text-gray-500 font-mono">
+                  <p className="text-xs text-gray-500 font-mono">
                     This action is irreversible
                   </p>
                 </div>
                 <button aria-label="Close"
                   onClick={() => setDeleteTarget(null)}
-                  className="ml-auto w-8 h-8 rounded-full bg-white/5 border border-white/5 flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
+                  className="ml-auto w-11 h-11 rounded-full bg-white/5 border border-white/5 flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1008,7 +1039,7 @@ export default function BooksScreen() {
                 <p className="text-xs text-gray-300 leading-relaxed">
                   Are you sure you want to remove the publication <span className="font-bold text-white italic">"{deleteTarget.title}"</span> from your catalog?
                 </p>
-                <p className="text-[11px] text-gray-500 leading-normal bg-red-500/5 border border-red-500/10 rounded-xl p-3">
+                <p className="text-xs text-gray-500 leading-normal bg-red-500/5 border border-red-500/10 rounded-xl p-3">
                   This permanently removes the publication and its bookmarks from your shelf on every device.
                 </p>
               </div>

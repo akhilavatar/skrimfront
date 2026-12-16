@@ -98,15 +98,15 @@ export function ContentTab({ initialSelectedId, onBoost }: ContentTabProps) {
       {loading ? (
         <div className="flex flex-col items-center justify-center py-20 text-center">
           <div className="w-8 h-8 rounded-full border-2 border-white/20 border-t-neon-purple animate-spin mb-4" />
-          <p className="text-xs text-gray-500 font-mono tracking-wider">RETRIEVING POST INSIGHTS...</p>
+          <p className="text-xs text-gray-400 font-mono tracking-wider">RETRIEVING POST INSIGHTS...</p>
         </div>
       ) : error ? (
         <div className="flex flex-col items-center justify-center text-center py-16">
-          <p className="text-sm text-gray-500">{error}</p>
+          <p className="text-sm text-gray-400">{error}</p>
         </div>
       ) : items.length === 0 ? (
         <div className="flex flex-col items-center justify-center text-center py-16">
-          <p className="text-sm text-gray-500 mb-4">{EMPTY_LABELS[subTab]}</p>
+          <p className="text-sm text-gray-400 mb-4">{EMPTY_LABELS[subTab]}</p>
         </div>
       ) : (
         <div className="flex flex-col gap-3">
@@ -140,7 +140,7 @@ function ContentCard({ item, expanded, onToggle, onBoost }: { item: ResolvedCrea
         )}
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold text-white truncate">{item.caption || '(no caption)'}</p>
-          <p className="text-[11px] text-gray-500 mb-1.5">{new Date(item.createdAt).toLocaleDateString()}</p>
+          <p className="text-xs text-gray-400 mb-1.5">{new Date(item.createdAt).toLocaleDateString()}</p>
           <div className="grid grid-cols-4 gap-1 text-center">
             <Stat label="Views" value={formatCompact(item.views)} />
             <Stat label="Sparks" value={formatCompact(item.sparks)} />
@@ -151,7 +151,7 @@ function ContentCard({ item, expanded, onToggle, onBoost }: { item: ResolvedCrea
       </div>
       <button
         onClick={onToggle}
-        className="w-full py-2 text-[11px] font-bold text-neon-blue border-t border-white/5 flex items-center justify-center gap-1"
+        className="w-full min-h-11 text-xs font-bold text-neon-blue border-t border-white/5 flex items-center justify-center gap-1"
       >
         View Detailed <ChevronDown className={`w-3 h-3 transition-transform ${expanded ? 'rotate-180' : ''}`} />
       </button>
@@ -162,7 +162,7 @@ function ContentCard({ item, expanded, onToggle, onBoost }: { item: ResolvedCrea
             <div className="p-4 flex flex-col gap-4">
               {reactionEntries.length > 0 && (
                 <div>
-                  <h4 className="text-[11px] font-bold text-gray-400 uppercase mb-2">Reactions Breakdown</h4>
+                  <h4 className="text-xs font-bold text-gray-400 uppercase mb-2">Reactions Breakdown</h4>
                   <div className="flex gap-4 flex-wrap">
                     {reactionEntries.map(([reactionId, count], i) => (
                       <span key={reactionId} className={`flex items-center gap-1.5 ${i === 0 ? 'text-base font-bold text-white' : 'text-sm text-gray-400'}`}>
@@ -191,7 +191,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col">
       <span className="text-[12px] font-bold text-white">{value}</span>
-      <span className="text-[9px] text-gray-500 uppercase">{label}</span>
+      <span className="text-xs text-gray-400 uppercase">{label}</span>
     </div>
   );
 }

@@ -34,6 +34,17 @@ export function StepTargeting({ targeting, onChange }: StepTargetingProps) {
   // don't fire a request per tick.
   useEffect(() => {
     let cancelled = false;
+    // Low round 10 (PRO-B06): don't ask for an estimate until the place the
+    // chosen reach needs is filled in (the server would only refuse it).
+    const t = targeting as any;
+    const needsCity = t.scope === 'city' || t.scope === 'radius';
+    const missingPlace = t.scope !== 'worldwide' && (!t.country || (needsCity && (!t.state || !t.city)) || (t.scope === 'state' && !t.state));
+    if (missingPlace) {
+      setReach(null);
+      setReachError(needsCity ? 'Pick a state and city to see an estimate.' : t.scope === 'state' ? 'Pick a state to see an estimate.' : 'Pick a country to see an estimate.');
+      setReachLoading(false);
+      return;
+    }
     setReachLoading(true);
     const timer = setTimeout(async () => {
       try {
@@ -182,7 +193,7 @@ export function StepTargeting({ targeting, onChange }: StepTargetingProps) {
 
       {/* Reach scope — flat price per day, no auction */}
       <div>
-        <label className="text-[11px] font-bold text-gray-400 uppercase mb-2 block">Ad reach</label>
+        <label className="text-xs font-bold text-gray-400 uppercase mb-2 block">Ad reach</label>
         <div className="grid grid-cols-2 gap-2">
           {(['radius', 'city', 'state', 'country'] as const).map((s) => (
             <button
@@ -193,7 +204,7 @@ export function StepTargeting({ targeting, onChange }: StepTargetingProps) {
               }`}
             >
               <span className="text-xs font-bold">{SCOPE_LABELS[s]}</span>
-              <span className={`text-[11px] ${targeting.scope === s ? 'text-white/80' : 'text-gray-500'}`}>₹{SCOPE_PRICE_PER_DAY[s]}/day</span>
+              <span className={`text-xs ${targeting.scope === s ? 'text-white/80' : 'text-gray-500'}`}>₹{SCOPE_PRICE_PER_DAY[s]}/day</span>
             </button>
           ))}
         </div>
@@ -204,7 +215,7 @@ export function StepTargeting({ targeting, onChange }: StepTargetingProps) {
           }`}
         >
           <span className="text-xs font-bold">🌍 {SCOPE_LABELS.worldwide} — show my ad in every country</span>
-          <span className={`text-[11px] shrink-0 ${targeting.scope === 'worldwide' ? 'text-white/80' : 'text-gray-500'}`}>₹{SCOPE_PRICE_PER_DAY.worldwide}/day</span>
+          <span className={`text-xs shrink-0 ${targeting.scope === 'worldwide' ? 'text-white/80' : 'text-gray-500'}`}>₹{SCOPE_PRICE_PER_DAY.worldwide}/day</span>
         </button>
         <button
           onClick={() => onChange({ ...targeting, scope: 'radius', radiusKm: 5 })}
@@ -216,7 +227,7 @@ export function StepTargeting({ targeting, onChange }: StepTargetingProps) {
 
       {/* Location cascade — only needed when scope requires it; worldwide skips location entirely */}
       {targeting.scope === 'worldwide' ? (
-        <p className="text-[11px] text-gray-500 -mt-2">No location needed — your ad will be shown to people in every country.</p>
+        <p className="text-xs text-gray-500 -mt-2">No location needed — your ad will be shown to people in every country.</p>
       ) : (
         <div className="flex flex-col gap-3">
           <SearchableSelect
@@ -248,23 +259,23 @@ export function StepTargeting({ targeting, onChange }: StepTargetingProps) {
             />
           )}
           {countriesError && (
-            <div className="flex items-center justify-between gap-2 text-[11px] text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2" role="alert">
+            <div className="flex items-center justify-between gap-2 text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2" role="alert">
               <span>Couldn't load the list of places. Check your connection.</span>
               <button type="button" onClick={() => setCountriesTry((n) => n + 1)} className="font-bold text-white/80 underline">Try again</button>
             </div>
           )}
           {targeting.scope === 'radius' && (
-            <p className="text-[11px] text-gray-500">Your ad will show to people within {targeting.radiusKm} km of the selected city.</p>
+            <p className="text-xs text-gray-500">Your ad will show to people within {targeting.radiusKm} km of the selected city.</p>
           )}
           {missingLocation && !countriesLoading && !countriesError && (
-            <p className="text-[11px] font-semibold text-amber-400" data-testid="targeting-missing">{missingLocation}</p>
+            <p className="text-xs font-semibold text-amber-400" data-testid="targeting-missing">{missingLocation}</p>
           )}
         </div>
       )}
 
       {/* Age range */}
       <div>
-        <label className="text-[11px] font-bold text-gray-400 uppercase mb-2 block">
+        <label className="text-xs font-bold text-gray-400 uppercase mb-2 block">
           Age range: {targeting.ageMin} – {targeting.ageMax}
         </label>
         <div className="flex gap-3">
@@ -287,13 +298,14 @@ export function StepTargeting({ targeting, onChange }: StepTargetingProps) {
 
       {/* Device */}
       <div>
-        <label className="text-[11px] font-bold text-gray-400 uppercase mb-2 block">Device</label>
+        <label className="text-xs font-bold text-gray-400 uppercase mb-2 block">Device</label>
         <div className="flex gap-2">
           {(['all', 'android', 'ios'] as const).map((d) => (
             <button
               key={d}
               onClick={() => onChange({ ...targeting, device: d })}
-              className={`flex-1 py-2 rounded-xl text-xs font-bold capitalize ${
+              aria-pressed={targeting.device === d}
+              className={`flex-1 min-h-11 rounded-xl text-xs font-bold capitalize ${
                 targeting.device === d ? 'bg-neon-purple text-white' : 'bg-skrim-surface text-gray-400'
               }`}
             >
@@ -305,7 +317,7 @@ export function StepTargeting({ targeting, onChange }: StepTargetingProps) {
 
       {/* Frequency cap */}
       <div>
-        <label className="text-[11px] font-bold text-gray-400 uppercase mb-2 block">
+        <label className="text-xs font-bold text-gray-400 uppercase mb-2 block">
           Frequency cap: max {targeting.frequencyCap}x per person / day
         </label>
         <input
@@ -313,7 +325,7 @@ export function StepTargeting({ targeting, onChange }: StepTargetingProps) {
           onChange={(e) => onChange({ ...targeting, frequencyCap: Number(e.target.value) })}
           className="w-full accent-neon-purple"
         />
-        <p className="text-[10px] text-gray-500 mt-1">Lower caps reduce ad fatigue; higher caps increase repeat impressions.</p>
+        <p className="text-xs text-gray-500 mt-1">Lower caps reduce ad fatigue; higher caps increase repeat impressions.</p>
       </div>
 
       {/* Estimated reach — real, from POST /promote/estimate-reach */}
@@ -321,9 +333,9 @@ export function StepTargeting({ targeting, onChange }: StepTargetingProps) {
         <div className="flex justify-between items-center mb-1">
           <h3 className="font-bold text-white text-sm">Estimated Reach</h3>
           {reachError ? (
-            <span className="text-red-400 text-[11px] font-semibold">Unavailable</span>
+            <span className="text-red-400 text-xs font-semibold">Unavailable</span>
           ) : reachLoading && !reach ? (
-            <span className="flex items-center gap-1.5 text-white/40 text-[11px] font-semibold">
+            <span className="flex items-center gap-1.5 text-white/40 text-xs font-semibold">
               <span className="w-3 h-3 rounded-full border-2 border-white/20 border-t-neon-blue animate-spin" />
               Estimating…
             </span>
@@ -333,7 +345,7 @@ export function StepTargeting({ targeting, onChange }: StepTargetingProps) {
             </span>
           )}
         </div>
-        <p className="text-[10px] text-gray-500">{reachError || 'People who may see your ad'}</p>
+        <p className="text-xs text-gray-500">{reachError || 'People who may see your ad'}</p>
       </div>
     </div>
   );

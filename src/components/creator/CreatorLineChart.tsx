@@ -77,7 +77,7 @@ export function CreatorLineChart({ data, height = 160, color = COLORS.primary.ne
       </svg>
       {activeIdx !== null && (
         <div
-          className="absolute -translate-x-1/2 bg-skrim-surface-2 border border-white/10 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-white whitespace-nowrap shadow-xl pointer-events-none"
+          className="absolute -translate-x-1/2 bg-skrim-surface-2 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white whitespace-nowrap shadow-xl pointer-events-none"
           style={{
             left: `${(points[activeIdx].x / width) * 100}%`,
             top: `${Math.max(0, (points[activeIdx].y / height) * 100 - 18)}%`,
@@ -90,7 +90,7 @@ export function CreatorLineChart({ data, height = 160, color = COLORS.primary.ne
       )}
       <div className="flex justify-between mt-1 px-1">
         {data.map((d, i) => (
-          <span key={i} className="text-[9px] font-bold text-white/30 uppercase">{d.label}</span>
+          <span key={i} className="text-xs font-bold text-white/60 uppercase">{d.label}</span>
         ))}
       </div>
     </div>

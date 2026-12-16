@@ -42,7 +42,7 @@ export function AudienceHeatmap({ data }: HeatmapProps) {
         </div>
       </div>
       {active && (
-        <div className="mt-2 inline-block bg-skrim-surface-2 border border-white/10 rounded-lg px-3 py-1.5 text-[11px] font-bold text-white">
+        <div className="mt-2 inline-block bg-skrim-surface-2 border border-white/10 rounded-lg px-3 py-1.5 text-xs font-bold text-white">
           {DAYS[active.day]} {active.hour % 12 === 0 ? 12 : active.hour % 12}{active.hour < 12 ? 'AM' : 'PM'}: {Math.round(data[active.day][active.hour] * 15)} active
         </div>
       )}

@@ -38,7 +38,7 @@ export function LiveTab({ onBoostNextStream }: LiveTabProps) {
     return (
       <div className="flex flex-col items-center justify-center text-center py-24 px-6">
         <div className="w-8 h-8 rounded-full border-2 border-white/20 border-t-neon-pink animate-spin mb-4" />
-        <p className="text-sm text-gray-500 font-mono tracking-wider">RETRIEVING LIVE STREAM STATS...</p>
+        <p className="text-sm text-gray-400 font-mono tracking-wider">RETRIEVING LIVE STREAM STATS...</p>
       </div>
     );
   }
@@ -48,7 +48,7 @@ export function LiveTab({ onBoostNextStream }: LiveTabProps) {
       <div className="flex flex-col items-center justify-center text-center py-16 px-6 bg-skrim-surface rounded-2xl border border-white/5">
         <span className="text-5xl mb-4">📡</span>
         <h3 className="text-lg font-bold text-white mb-1">Live analytics aren't tracked yet</h3>
-        <p className="text-sm text-gray-500 max-w-xs">
+        <p className="text-sm text-gray-400 max-w-xs">
           Skrim doesn't yet record past-stream stats (viewers, gifts, duration) anywhere — so there's nothing real to show here. This will fill in once that's built.
         </p>
       </div>
