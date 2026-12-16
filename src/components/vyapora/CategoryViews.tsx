@@ -15,10 +15,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Eye, EyeOff, FolderPlus, Loader2, Pin, PinOff, Search, Trash2, Pencil, ChevronRight } from 'lucide-react';
 import {
   addToFolder, createFolder, deleteFolder, listFolders, mySuggestions, removeFromFolder, renameFolder, resetCategoryPrefs,
-  saveCategoryPrefs, skipCategorySetup, suggestCategory,
+  saveCategoryPrefs, skipCategorySetup, suggestCategory, deleteSuggestion, normSearch,
   type Catalog, type Category, type Folder, type ListingType, type MySettings, type Role, type RolePrefs, type Suggestion,
 } from '../../lib/vyaporaApi';
-import { Btn, Chip, Empty, Field, Sheet, inputCls } from './ui';
+import { Btn, Chip, Empty, Field, Sheet, inputCls, useAsk } from './ui';
 
 // ---------------------------------------------------------------- helpers
 
@@ -54,9 +54,9 @@ export function LanguageSelect({ catalog, value, onChange }: { catalog: Catalog;
 
 function matches(c: Category, needle: string) {
   if (!needle) return true;
-  const n = needle.toLowerCase();
-  return c.label.toLowerCase().includes(n) || c.labelEn.toLowerCase().includes(n)
-    || c.subcategories.some((s) => s.label.toLowerCase().includes(n) || s.labelEn.toLowerCase().includes(n));
+  const n = normSearch(needle);
+  const has = (v: string) => normSearch(v).includes(n);
+  return has(c.label) || has(c.labelEn) || c.subcategories.some((s) => has(s.label) || has(s.labelEn));
 }
 
 // ---------------------------------------------------------------- browse all
@@ -186,13 +186,13 @@ export function CategorySetupSheet({ catalog, language, onLanguage, onDone, onCl
       </div>
       <p className="text-xs text-white/60">Tap the categories you deal in ({picked.length} picked). You can change this any time in <b>My categories</b>.</p>
       {catalog.groups.map((g) => (
-        <div key={g.id}>
+        <div key={g.id} className="pb-2">
           <p className="text-xs font-black text-white/60 mb-1.5">{g.label}</p>
           <div className="grid grid-cols-4 gap-2">
             {catalog.categories.filter((c) => c.group === g.id).map((c) => {
               const on = picked.includes(c.id);
               return (
-                <button key={c.id} onClick={() => toggle(c.id)} className={`relative rounded-2xl border py-2.5 px-1 flex flex-col items-center gap-1 transition ${on ? 'bg-amber-400/15 border-amber-400' : 'bg-white/5 border-white/10'}`}>
+                <button key={c.id} onClick={() => toggle(c.id)} className={`relative min-h-11 rounded-2xl border py-2.5 px-1 flex flex-col items-center gap-1 transition ${on ? 'bg-amber-400/15 border-amber-400' : 'bg-white/5 border-white/10'}`}>
                   {on && <span className="absolute top-1 right-1.5 text-[10px] text-amber-300 font-black">✓</span>}
                   <span className="text-2xl">{c.emoji}</span>
                   <span className="text-[10px] text-center leading-tight text-white/80">{c.label}</span>
@@ -246,8 +246,16 @@ export function MyCategoriesSheet({ catalog, settings, language, onLanguage, onS
     try { onSaved(await resetCategoryPrefs(role)); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
   const shown = rows.filter((r) => r.visible).length;
+  const asker = useAsk();
+  // VYA-B08: closing with unsaved pin / hide / move changes asks first.
+  const leave = async (then: () => void) => {
+    if (dirty && !(await asker.ask('Your pin, hide and order changes are not saved yet.', 'Leave without saving', 'danger', 'Leave without saving?'))) return;
+    then();
+  };
+  const closeSafe = () => leave(onClose);
   return (
-    <Sheet title="My categories" onClose={onClose}>
+    <Sheet title="My categories" onClose={() => void closeSafe()}>
+      {asker.node}
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs text-white/60">Only changes what <b>you</b> see.</p>
         <LanguageSelect catalog={catalog} value={language} onChange={onLanguage} />
@@ -260,7 +268,7 @@ export function MyCategoriesSheet({ catalog, settings, language, onLanguage, onS
         {role === 'buyer' ? 'Shown on your Vyapora home and in your feed. Hidden ones still turn up when you search.' : 'Shown first when you add a listing. Buyers can always find every seller.'}
         {' '}{shown} shown.
       </p>
-      <div className="space-y-1">
+      <div className="space-y-1 pb-6">
         {rows.map((r, i) => {
           const c = catById(catalog, r.categoryId);
           if (!c) return null;
@@ -285,8 +293,8 @@ export function MyCategoriesSheet({ catalog, settings, language, onLanguage, onS
         <Btn onClick={save} disabled={busy || !dirty || shown === 0}>{busy ? 'Saving…' : dirty ? 'Save my categories' : 'Saved'}</Btn>
         <div className="grid grid-cols-3 gap-2">
           <Btn tone="ghost" onClick={reset} disabled={busy}>Reset</Btn>
-          <Btn tone="ghost" onClick={onOpenFolders}>📁 Folders</Btn>
-          <Btn tone="ghost" onClick={onSuggest}>💡 Suggest</Btn>
+          <Btn tone="ghost" onClick={() => void leave(onOpenFolders)}>📁 Folders</Btn>
+          <Btn tone="ghost" onClick={() => void leave(onSuggest)}>💡 Suggest</Btn>
         </div>
       </div>
     </Sheet>
@@ -312,12 +320,13 @@ export function FoldersSheet({ catalog, onClose, onOpenListing, onOpenCategory }
     setParent(null);
   };
   const tops = (folders || []).filter((f) => !f.parentId);
+  const asker = useAsk();
   const folderBox = (f: Folder, depth: number) => (
     <div key={f.id} className={`rounded-2xl border border-white/10 p-3 space-y-2 ${depth ? 'ml-4 bg-white/[0.02]' : 'bg-white/5'}`}>
       <div className="flex items-center gap-2">
         <span className="flex-1 font-bold text-sm truncate">📁 {f.name}</span>
-        <button onClick={() => { const n = window.prompt('Folder name', f.name); if (n && n.trim()) void run(() => renameFolder(f.id, n.trim())); }} aria-label="Rename" className="min-h-11 p-1 min-w-11 inline-flex items-center justify-center"><Pencil className="w-3.5 h-3.5 text-white/50" /></button>
-        <button onClick={() => { if (window.confirm(`Delete "${f.name}"? Listings stay on Vyapora — only your folder goes.`)) void run(() => deleteFolder(f.id)); }} aria-label="Delete folder" className="min-h-11 p-1 min-w-11 inline-flex items-center justify-center"><Trash2 className="w-3.5 h-3.5 text-red-300" /></button>
+        <button onClick={async () => { const n = await asker.askText('Rename folder', f.name); if (n && n !== f.name) void run(() => renameFolder(f.id, n)); }} aria-label="Rename" className="min-h-11 p-1 min-w-11 inline-flex items-center justify-center"><Pencil className="w-3.5 h-3.5 text-white/50" /></button>
+        <button onClick={async () => { if (await asker.ask(`Listings stay on Vyapora. Only your folder "${f.name}" goes.`, 'Delete folder', 'danger', 'Delete this folder?')) void run(() => deleteFolder(f.id)); }} aria-label="Delete folder" className="min-h-11 p-1 min-w-11 inline-flex items-center justify-center"><Trash2 className="w-3.5 h-3.5 text-red-300" /></button>
       </div>
       {f.items.length === 0 && <p className="text-[11px] text-white/40">Empty. Add categories below, or save listings here from any listing page.</p>}
       <div className="flex flex-wrap gap-1.5">
@@ -346,6 +355,7 @@ export function FoldersSheet({ catalog, onClose, onOpenListing, onOpenCategory }
   );
   return (
     <Sheet title="My folders" onClose={onClose}>
+      {asker.node}
       <p className="text-xs text-white/60">Private folders like “My Farm” or “Shop supplies”. Only you can see them.</p>
       <div className="space-y-2">
         <div className="flex gap-2">
@@ -381,12 +391,28 @@ export function SaveToFolderSheet({ listingId, onClose }: { listingId: string; o
     try { setFolders(inFolder(f) ? await removeFromFolder(f.id, 'listing', listingId) : await addToFolder(f.id, 'listing', listingId)); setMsg(null); }
     catch (e: any) { setMsg(e.message); }
   };
+  // VYA-B24: an existing folder with the same name is reused, and if saving
+  // into a new folder fails the folder still shows, so a retry doesn't make a
+  // second one.
+  const [busy, setBusy] = useState(false);
   const create = async () => {
+    const n = name.trim();
+    if (!n || busy) return;
+    setBusy(true);
+    setMsg(null);
+    let fid = (folders || []).find((f) => f.name.toLowerCase() === n.toLowerCase())?.id ?? null;
     try {
-      const r = await createFolder(name.trim());
-      setFolders(await addToFolder(r.id, 'listing', listingId));
+      if (!fid) {
+        const r = await createFolder(n);
+        fid = r.id;
+        setFolders(r.folders);
+      }
       setName('');
-    } catch (e: any) { setMsg(e.message); }
+      setFolders(await addToFolder(fid, 'listing', listingId));
+    } catch (e: any) {
+      setMsg(fid ? `Folder "${n}" is ready, but saving into it failed: ${e.message} Tap the folder to try again.` : e.message);
+      listFolders().then(setFolders).catch(() => {});
+    } finally { setBusy(false); }
   };
   return (
     <Sheet title="Save to folder" onClose={onClose}>
@@ -403,7 +429,7 @@ export function SaveToFolderSheet({ listingId, onClose }: { listingId: string; o
       )}
       <div className="flex gap-2">
         <input value={name} onChange={(e) => setName(e.target.value.slice(0, 40))} placeholder="New folder, e.g. My Farm" className={inputCls} />
-        <button onClick={create} disabled={!name.trim()} className="min-h-11 px-3 rounded-xl bg-amber-400 text-black text-sm font-black disabled:opacity-40">Add</button>
+        <button onClick={create} disabled={!name.trim() || busy} className="min-h-11 px-3 rounded-xl bg-amber-400 text-black text-sm font-black disabled:opacity-40">{busy ? '…' : 'Add'}</button>
       </div>
       {msg && <p className="text-xs text-amber-300">{msg}</p>}
     </Sheet>
@@ -440,7 +466,15 @@ export function SuggestCategorySheet({ onClose }: { onClose: () => void }) {
       {list.length > 0 && (
         <div className="space-y-1">
           <p className="text-xs font-bold text-white/60">Your suggestions</p>
-          {list.map((s) => <p key={s.id} className="text-xs text-white/70 flex justify-between gap-2"><span className="truncate">{s.name}</span><span className="shrink-0 text-white/40">{statusText[s.status]}</span></p>)}
+          {list.map((s) => (
+            <div key={s.id} className="text-xs text-white/70 flex items-center justify-between gap-2">
+              <span className="truncate flex-1">{s.name}</span>
+              <span className="shrink-0 text-white/40">{statusText[s.status]}</span>
+              {s.status === 'pending' && (
+                <button onClick={() => { deleteSuggestion(s.id).then(setList).catch((e) => setMsg(e.message)); }} aria-label={`Take back suggestion ${s.name}`} className="min-h-11 min-w-11 inline-flex items-center justify-center text-white/40"><Trash2 className="w-3.5 h-3.5" /></button>
+              )}
+            </div>
+          ))}
         </div>
       )}
     </Sheet>

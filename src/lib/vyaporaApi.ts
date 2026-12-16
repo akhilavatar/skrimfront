@@ -17,14 +17,25 @@ async function call<T = any>(method: string, path: string, body?: unknown): Prom
   const base = getSignalingHttpUrl();
   if (!base) throw new VyaporaApiError('Not connected to the server.', 0);
   const t = useAuthStore.getState().accessToken;
-  const res = await fetch(`${base}${path}`, {
-    method,
-    headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${base}${path}`, {
+      method,
+      headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    // VYA-B07: no raw "Failed to fetch" on screen.
+    throw new VyaporaApiError("You're offline or the connection dropped. Check your internet and try again.", 0, 'network');
+  }
   const data: any = await res.json().catch(() => ({}));
   if (!res.ok || !data?.success) throw new VyaporaApiError(data?.error || `Something went wrong (HTTP ${res.status})`, res.status, data?.code);
   return data as T;
+}
+
+/** VYA-B11: compare search text without the Hindi nukta and in one Unicode form ("सब्जि" finds "सब्ज़ियाँ"). */
+export function normSearch(s: string): string {
+  return String(s || '').normalize('NFD').replace(/[\u093C\u09BC\u0A3C\u0ABC\u0B3C]/g, '').normalize('NFC').toLowerCase().trim();
 }
 
 export type ListingType = 'b2b' | 'b2c' | 'rental' | 'service';
@@ -70,6 +81,8 @@ export interface Shop {
   avatarUrl: string | null;
   rating: number | null;
   ratingCount: number;
+  /** VYA-B15: true when you own this shop. */
+  isMine?: boolean;
 }
 
 export interface Photo { id: string; url: string; status: 'pending' | 'approved' | 'rejected'; reason?: string }
@@ -217,6 +230,8 @@ export const removeFromFolder = async (id: string, type: 'category' | 'listing',
 export interface Suggestion { id: string; name: string; note: string; status: 'pending' | 'accepted' | 'declined'; createdAt: string }
 export const suggestCategory = async (name: string, note: string) => (await call<{ suggestions: Suggestion[] }>('POST', '/vyapora/category-suggestions', { name, note })).suggestions;
 export const mySuggestions = async () => (await call<{ suggestions: Suggestion[] }>('GET', '/vyapora/category-suggestions')).suggestions;
+/** VYA-B29: take back a suggestion the team hasn't looked at yet. */
+export const deleteSuggestion = async (id: string) => (await call<{ suggestions: Suggestion[] }>('DELETE', `/vyapora/category-suggestions/${id}`)).suggestions;
 
 // ---- shop ----
 export const getMyShop = () => call<{ shop: Shop | null; stats: SellerStats | null }>('GET', '/vyapora/shop/me');
@@ -304,11 +319,12 @@ export const blockShop = async (shopId: string) => { await call('POST', '/vyapor
 export const blockLead = async (enquiryId: string) => { await call('POST', '/vyapora/block', { enquiryId }); };
 
 // ---- group buying ----
-export async function listGroupBuys(p: { mine?: boolean; category?: string; district?: string }) {
+export async function listGroupBuys(p: { mine?: boolean; category?: string; district?: string; state?: string }) {
   const qs = new URLSearchParams();
   if (p.mine) qs.set('mine', '1');
   if (p.category) qs.set('category', p.category);
   if (p.district) qs.set('district', p.district);
+  if (p.state) qs.set('state', p.state);
   return (await call<{ groupBuys: GroupBuy[] }>('GET', `/vyapora/group-buys?${qs.toString()}`)).groupBuys;
 }
 export const createGroupBuy = async (input: { category: string; title: string; details?: string; unit: string; targetQty: number; myQty: number; deadline: string; state?: string; district?: string }) =>

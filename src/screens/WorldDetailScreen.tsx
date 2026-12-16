@@ -34,6 +34,7 @@ import { worldCategoryMeta, formatRupees, formatCount } from "../constants/world
 import { warmAuthorDirectory, getCachedAuthor } from "../lib/pulseContentApi";
 import { createPortal } from "react-dom";
 import { useAuthStore } from "../store/authStore";
+import { friendlyError } from "../lib/friendlyError";
 
 export default function WorldDetailScreen() {
   const { id } = useParams();
@@ -659,7 +660,7 @@ export default function WorldDetailScreen() {
       <div className="px-4 py-6">
         <AnimatePresence mode="wait">
           {activeTab === "world" && (
-            <WorldTab key="world" world={world} colors={colors} joined={joined} level={level} />
+            <WorldTab key="world" world={world} colors={colors} joined={joined} level={level} role={role} />
           )}
           {activeTab === "members" && (
             <MembersTab key="members" world={world} colors={colors} joined={joined} role={role} />
@@ -1211,7 +1212,11 @@ export default function WorldDetailScreen() {
         onClose={() => setShowShareSheet(false)}
         post={{ id: `world_${world.id}`, caption: world.name, handle: world.name, user: world.name, image: (world as any).cover }}
         worldId={world.id}
-        onShareComplete={() => setShowShareSheet(false)}
+        onShareComplete={(_type, message) => {
+          // Low round 5 (WLD-B42): say what happened, e.g. "Link copied".
+          setShowShareSheet(false);
+          if (message) { setShareToast(message); setTimeout(() => setShareToast(null), 2500); }
+        }}
       />
     </div>
   );
@@ -1477,11 +1482,13 @@ function WorldTab({
   colors,
   joined,
   level,
+  role,
 }: {
   world: any;
   colors: string[];
   joined?: boolean;
   level?: string;
+  role?: string | null;
   key?: React.Key;
 }) {
   const { activeRoom, status: voiceStatus, previewJoinWorldRoom, previewStartWorldRoom, setIsWorldAdmin, remoteSession, refreshActiveVoiceRoom } = useVoiceRoomStore();
@@ -1696,7 +1703,7 @@ function WorldTab({
       )}
 
       {/* Community Feed takes over the rest of the tab */}
-      <CommunityFeed world={world} colors={colors} joined={joined} isAdmin={level === "admin"} userRole={level as any} />
+      <CommunityFeed world={world} colors={colors} joined={joined} isAdmin={level === "admin"} userRole={level as any} myRole={role ?? null} />
     </motion.div>
   );
 }
@@ -1746,13 +1753,25 @@ function MembersTab({
   const [savingId, setSavingId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
 
+  const [memberTotal, setMemberTotal] = useState<number | null>(null);
+  const [nextOffset, setNextOffset] = useState<number | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const load = React.useCallback(() => {
     setLoadError(null);
     worldsApi
-      .listWorldMembers(world.id)
-      .then(setMembers)
-      .catch((err: any) => setLoadError(err?.message || "Couldn't load members."));
+      .listWorldMembersPage(world.id)
+      .then((page) => { setMembers(page.members); setMemberTotal(page.total); setNextOffset(page.nextOffset); })
+      .catch((err: any) => setLoadError(friendlyError(err, "Couldn't load members.")));
   }, [world.id]);
+  const loadMore = () => {
+    if (nextOffset == null || loadingMore) return;
+    setLoadingMore(true);
+    worldsApi
+      .listWorldMembersPage(world.id, nextOffset)
+      .then((page) => { setMembers((list) => [...(list ?? []), ...page.members]); setMemberTotal(page.total); setNextOffset(page.nextOffset); })
+      .catch((err: any) => setLoadError(friendlyError(err, "Couldn't load more members.")))
+      .finally(() => setLoadingMore(false));
+  };
   useEffect(() => { if (joined) load(); }, [joined, load]);
 
   const handleRole = async (userId: string, next: string) => {
@@ -1784,10 +1803,10 @@ function MembersTab({
           className="text-4xl font-black tracking-tight"
           style={{ background: `linear-gradient(to right, white, ${colors[1]})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}
         >
-          {(members?.length ?? world.members).toLocaleString("en-IN")}
+          {(memberTotal ?? members?.length ?? world.members).toLocaleString("en-IN")}
         </h2>
         <p className="text-[13px] text-skrim-grey font-bold uppercase tracking-[0.1em] mt-1">
-          {(members?.length ?? world.members) === 1 ? "Member" : "Members"} in this World
+          {(memberTotal ?? members?.length ?? world.members) === 1 ? "Member" : "Members"} in this World
         </p>
       </div>
 
@@ -1857,6 +1876,11 @@ function MembersTab({
               );
             })}
             {shown.length === 0 && <p className="text-center text-sm text-white/50 py-4">No members match.</p>}
+            {nextOffset != null && (
+              <button onClick={loadMore} disabled={loadingMore} className="min-h-11 mt-2 self-center px-5 rounded-full bg-white/10 text-white text-xs font-bold disabled:opacity-50">
+                {loadingMore ? "Loading…" : "Show more members"}
+              </button>
+            )}
           </div>
         </>
       )}

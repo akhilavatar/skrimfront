@@ -27,6 +27,7 @@ import { uploadToS3 } from "../lib/services/s3Upload";
 import * as worldPostsApi from "../lib/worldPostsApi";
 import { WorldPostsApiError, resolveWorldAuthorDisplay, type WorldPostView, type CreateWorldPostInput } from "../lib/worldPostsApi";
 import { DatePicker, TimePicker } from './ui/SkrimDatePicker';
+import { friendlyError } from '../lib/friendlyError';
 
 const FILTER_TABS = [
   { id: "all", label: "All", icon: null },
@@ -125,10 +126,13 @@ interface UIPost extends WorldPostView {
  *     non-persisted engagement state (comments were already hardcoded
  *     mock seed data reset on every mount, even before this wiring pass).
  */
-function decoratePost(raw: WorldPostView, myUserId: string, isAdmin?: boolean, userRole?: string, worldPaid?: boolean): UIPost {
+function decoratePost(raw: WorldPostView, myUserId: string, isAdmin?: boolean, userRole?: string, worldPaid?: boolean, myRole?: string | null): UIPost {
   const display = resolveWorldAuthorDisplay(raw.authorUserId, myUserId);
   // The author's real role in this World (from the server).
-  const authorLevel: UIPost["authorLevel"] = raw.authorRole ?? (raw.authorUserId === myUserId && isAdmin ? "admin" : "member");
+  // Low round 5 (WLD-B05): a post you just made uses your own real role
+  // (owner stays owner), the same as after a reload.
+  const myLevel = (myRole === "owner" ? "owner" : userRole === "admin" || userRole === "moderator" || userRole === "member" ? userRole : isAdmin ? "admin" : "member") as UIPost["authorLevel"];
+  const authorLevel: UIPost["authorLevel"] = raw.authorRole ?? (raw.authorUserId === myUserId ? myLevel : "member");
   return {
     ...raw,
     author: display.displayName,
@@ -161,12 +165,14 @@ export function CommunityFeed({
   joined,
   isAdmin,
   userRole,
+  myRole,
 }: {
   world: any;
   colors: string[];
   joined?: boolean;
   isAdmin?: boolean;
   userRole?: "admin" | "moderator" | "member" | "explorer";
+  myRole?: string | null;
 }) {
   const currentUser = useAuthStore((s) => s.user);
   const myUserId = currentUser?.id || currentUser?.username || "me";
@@ -199,7 +205,8 @@ export function CommunityFeed({
     setTimeout(() => setShowToast(false), 3000);
   };
   const showErrorToast = (err: unknown, fallback: string) => {
-    const msg = err instanceof WorldPostsApiError ? err.message : err instanceof Error ? err.message : fallback;
+    // WLD-B29: no raw "Failed to fetch" when the connection drops.
+    const msg = friendlyError(err, fallback);
     setErrorToast(msg);
     setTimeout(() => setErrorToast(null), 4000);
   };
@@ -219,9 +226,9 @@ export function CommunityFeed({
     setLoadError(null);
     try {
       const raw = await worldPostsApi.listWorldPosts(world.id);
-      setAllPosts(raw.map((p) => decoratePost(p, myUserId, isAdmin, userRole, world.paid)));
+      setAllPosts(raw.map((p) => decoratePost(p, myUserId, isAdmin, userRole, world.paid, myRole)));
     } catch (err) {
-      setLoadError(err instanceof WorldPostsApiError ? err.message : "Failed to load posts");
+      setLoadError(friendlyError(err, "Couldn't load posts. Check your connection."));
     } finally {
       setLoading(false);
     }
@@ -264,17 +271,21 @@ export function CommunityFeed({
   );
 
   // Toast once when a scheduled post crosses into "live" on this device.
+  // Low round 5 (WLD-B05): only a post that was waiting as scheduled counts,
+  // not one you just published.
+  const prevScheduledIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     const dueIds = new Set(posts.map((p) => p.id));
     if (prevDueIdsRef.current) {
-      const newlyDue = [...dueIds].filter((id) => !prevDueIdsRef.current!.has(id));
+      const newlyDue = [...dueIds].filter((id) => !prevDueIdsRef.current!.has(id) && prevScheduledIdsRef.current.has(id));
       if (newlyDue.length > 0) {
         showSuccessToast("A scheduled post is now live!");
       }
     }
     prevDueIdsRef.current = dueIds;
+    prevScheduledIdsRef.current = new Set(scheduledPosts.map((p) => p.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [posts.length]);
+  }, [posts.length, scheduledPosts.length]);
 
   // Notifications completeness pass (2026-07-19): the local "world admin
   // action -> Signal signal" synthesis that used to live here (client-side,
@@ -310,7 +321,7 @@ export function CommunityFeed({
   const handlePost = async (input: CreateWorldPostInput) => {
     try {
       const created = await worldPostsApi.createWorldPost(world.id, input);
-      const decorated = decoratePost(created, myUserId, isAdmin, userRole, world.paid);
+      const decorated = decoratePost(created, myUserId, isAdmin, userRole, world.paid, myRole);
       setAllPosts((prev) => [decorated, ...prev]);
       setIsComposing(false);
       showSuccessToast(created.scheduledFor ? "Post scheduled successfully! 📅" : "Post published successfully! ✨");
@@ -323,7 +334,7 @@ export function CommunityFeed({
     try {
       await worldPostsApi.deleteWorldPost(world.id, sp.id);
       const created = await worldPostsApi.createWorldPost(world.id, buildCreateInputFromPost(sp));
-      const decorated = decoratePost(created, myUserId, isAdmin, userRole, world.paid);
+      const decorated = decoratePost(created, myUserId, isAdmin, userRole, world.paid, myRole);
       setAllPosts((prev) => [decorated, ...prev.filter((p) => p.id !== sp.id)]);
       showSuccessToast("Post published successfully! ✨");
     } catch (err) {
@@ -1397,6 +1408,7 @@ function Composer({
   const [scheduledFor, setScheduledFor] = useState<string | null>(null);
   const [showSchedulePicker, setShowSchedulePicker] = useState(false);
   const [scheduleDate, setScheduleDate] = useState("");
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [scheduleTime, setScheduleTime] = useState("");
 
   // Media State
@@ -1885,6 +1897,7 @@ function Composer({
                   <div className="flex items-center gap-2">
                     <DatePicker
                       label="Post date"
+                      min={(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })()}
                       value={scheduleDate}
                       onChange={(v) => setScheduleDate(v)}
                       className="bg-skrim-surface-2 text-white text-xs font-bold border border-white/10 rounded-xl px-3 py-2 outline-none focus:border-white/20 transition-all flex-1"
@@ -1901,8 +1914,16 @@ function Composer({
                       onClick={(e) => {
                         e.preventDefault();
                         if (scheduleDate) {
-                          setScheduledFor(`${scheduleDate}T${scheduleTime || "00:00"}`);
+                          const when = `${scheduleDate}T${scheduleTime || "00:00"}`;
+                          // Low round 5 (WLD-B04): a time that has already
+                          // passed would post straight away, so say so.
+                          if (new Date(when).getTime() <= Date.now()) {
+                            setScheduleError("That time is in the past. Pick a later time.");
+                            return;
+                          }
+                          setScheduledFor(when);
                         }
+                        setScheduleError(null);
                         setShowSchedulePicker(false);
                       }}
                       className="min-h-11 px-3 py-2 rounded-xl bg-white/5 text-white text-xs hover:bg-white/10 font-bold transition-all"
@@ -1910,6 +1931,7 @@ function Composer({
                       Done
                     </button>
                   </div>
+                  {scheduleError && <p role="alert" className="text-xs text-red-400">{scheduleError}</p>}
                 </div>
               )}
 

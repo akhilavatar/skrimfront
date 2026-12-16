@@ -46,6 +46,9 @@ export default function VyaporaScreen() {
   const [error, setError] = useState<string | null>(null);
   const [area, setArea] = useState(loadArea());
   const [editingArea, setEditingArea] = useState(false);
+  // VYA-B12: with no saved area, the first listings search waits until the
+  // phone's location (or the shop's area) has been tried, so it runs once.
+  const [areaReady, setAreaReady] = useState(() => !!(loadArea().district || loadArea().state));
 
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
@@ -82,13 +85,15 @@ export default function VyaporaScreen() {
   // First visit with no saved area: pick it up from the phone's location.
   useEffect(() => {
     if (loadArea().district || loadArea().state) return;
+    const giveUp = window.setTimeout(() => setAreaReady(true), 4000);
     detectArea().then((r) => {
       if (r.ok === true && !loadArea().district && (r.area.district || r.area.state)) {
         const a = { state: r.area.state, district: r.area.district };
         saveArea(a);
         setArea(a);
       }
-    });
+    }).catch(() => {}).finally(() => { window.clearTimeout(giveUp); setAreaReady(true); });
+    return () => window.clearTimeout(giveUp);
   }, []);
 
   useEffect(() => {
@@ -121,7 +126,7 @@ export default function VyaporaScreen() {
       const r = await searchListings({
         q: query || undefined, category: category || undefined, subcategory: subcategory || undefined, listingType: listingType || undefined,
         personal: true, sort, saved: savedOnly,
-        nearState: area.state || undefined, nearDistrict: area.district || undefined, offset,
+        nearState: area.state || undefined, nearDistrict: area.district || undefined, nearPincode: area.pincode || undefined, offset,
       });
       if (seq !== searchSeq.current) return;
       setItems((prev) => (offset === 0 ? r.items : [...(prev || []), ...r.items]));
@@ -134,7 +139,7 @@ export default function VyaporaScreen() {
       if (seq === searchSeq.current) setLoadingMore(false);
     }
   }, [query, category, subcategory, listingType, sort, savedOnly, area]);
-  useEffect(() => { if (tab === 'browse') void runSearch(0); }, [tab, runSearch]);
+  useEffect(() => { if (tab === 'browse' && areaReady) void runSearch(0); }, [tab, runSearch, areaReady]);
 
   const header = (
     <div className="px-4 pt-4 pb-3 border-b border-white/5 shrink-0 space-y-3">
@@ -144,13 +149,13 @@ export default function VyaporaScreen() {
           <p className="text-xs text-white/60 truncate">Buy & sell with farmers, makers and shops across India</p>
         </div>
         <button onClick={() => setEditingArea(true)} aria-label="Change your area" className="min-h-11 text-xs font-bold px-3 rounded-full glass-panel flex items-center gap-1 max-w-[40%]">
-          <MapPin className="w-3 h-3 text-amber-300 shrink-0" /><span className="truncate">{area.district || area.state || 'Set area'}</span>
+          <MapPin className="w-4 h-4 text-amber-300 shrink-0" /><span className="truncate text-sm">{area.district || area.state || 'Set area'}</span>
         </button>
       </div>
       {/* Round 15 (VYA-B10): tabs wrap onto a second line so "My shop" is never off screen. */}
       <div className="flex flex-wrap gap-2">
         {TABS.map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id)} aria-pressed={tab === t.id} className={`chip text-xs font-bold whitespace-nowrap ${tab === t.id ? 'chip-selected' : ''}`}>
+          <button key={t.id} onClick={() => setTab(t.id)} aria-pressed={tab === t.id} className={`chip min-h-11 text-sm font-bold whitespace-nowrap ${tab === t.id ? 'chip-selected' : ''}`}>
             {t.label}{t.id === 'shop' && stats?.newLeads ? ` (${stats.newLeads})` : ''}
           </button>
         ))}
@@ -230,7 +235,8 @@ export default function VyaporaScreen() {
   };
 
   return (
-    <div className="w-full h-full flex flex-col bg-skrim-bg text-white overflow-hidden">
+    // VYA-B31: Urdu reads right to left.
+    <div dir={lang === 'ur' ? 'rtl' : 'ltr'} className="w-full h-full flex flex-col bg-skrim-bg text-white overflow-hidden">
       {header}
       <div className="flex-1 overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h)+3rem)]">
         <div className="p-4 max-w-4xl mx-auto">
@@ -268,7 +274,7 @@ export default function VyaporaScreen() {
       )}
       {panel === 'suggest' && <SuggestCategorySheet onClose={() => setPanel(null)} />}
       {folderFor && <SaveToFolderSheet listingId={folderFor} onClose={() => setFolderFor(null)} />}
-      {catalog && openShop && <ShopSheet shopId={openShop} catalog={catalog} onClose={() => setOverlay('shop', null)} onOpenListing={(id) => setOverlay('listing', id)} />}
+      {catalog && openShop && <ShopSheet shopId={openShop} catalog={catalog} onClose={() => setOverlay('shop', null)} onOpenListing={(id) => setOverlay('listing', id)} onChanged={() => { if (tab === 'browse') void runSearch(0); }} />}
       {editingArea && (
         <AreaSheet area={area} onClose={() => setEditingArea(false)} onSave={(a) => { saveArea(a); setArea(a); setEditingArea(false); }} />
       )}
@@ -276,13 +282,16 @@ export default function VyaporaScreen() {
   );
 }
 
-function AreaSheet({ area, onClose, onSave }: { area: { state: string; district: string }; onClose: () => void; onSave: (a: { state: string; district: string }) => void }) {
-  const [v, setV] = useState<{ district: string; state: string; pincode?: string }>({ district: area.district, state: area.state });
+function AreaSheet({ area, onClose, onSave }: { area: { state: string; district: string; pincode?: string }; onClose: () => void; onSave: (a: { state: string; district: string; pincode?: string }) => void }) {
+  const [v, setV] = useState<{ district: string; state: string; pincode?: string }>({ district: area.district, state: area.state, pincode: area.pincode });
+  const pin = (v.pincode || '').trim();
+  const pinBad = pin !== '' && !/^[1-9]\d{5}$/.test(pin);
   return (
     <Sheet title="Your area" onClose={onClose}>
       <p className="text-xs text-white/60">We show sellers and requests near you first. Saved on this phone only.</p>
       <LocationFields inputClassName={inputCls} showVillage={false} value={v} onChange={setV} />
-      <Btn onClick={() => onSave({ district: v.district.trim(), state: v.state.trim() })}>Save</Btn>
+      {pinBad && <p className="text-xs text-red-400">A PIN code has 6 digits and doesn't start with 0.</p>}
+      <Btn disabled={pinBad} onClick={() => onSave({ district: v.district.trim(), state: v.state.trim(), ...(pin ? { pincode: pin } : {}) })}>Save</Btn>
     </Sheet>
   );
 }

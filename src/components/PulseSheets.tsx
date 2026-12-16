@@ -828,18 +828,24 @@ export function PulseSendSheet({
       prev.includes(id) ? prev.filter(u => u !== id) : [...prev, id]
     );
 
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(shareLink).catch(() => {});
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(shareLink);
+    } catch {
+      // Copying can be blocked by the browser; say so instead of a false "copied".
+      flashToast("Couldn't copy the link. Try again.");
+      return;
+    }
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
-    close('🔗 Link copied!');
+    close('Link copied');
   };
 
   const handleShareOption = (option: string) => {
     if (option === 'Connect') {
       setActiveView('connect');
     } else if (option === 'Copy') {
-      handleCopyLink();
+      void handleCopyLink();
     } else {
       // Social options
       const platform = SOCIAL_PLATFORMS.find(p => p.label === option);

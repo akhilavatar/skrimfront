@@ -230,6 +230,7 @@ const KNOWN_NOTIFICATION_TYPES = new Set([
   "orbit_icebreaker",
   "orbit_icebreaker_accepted",
   "world_join_approved",
+  "world_join_denied",
   "world_join_request",
   "world_post_comment",
   "new_follower",
@@ -470,6 +471,17 @@ function adaptOne(row: NotificationRow, myUserId: string, worldNameMap: Record<s
         type: "world_join",
         user: "SkrimChat",
         text: `Your request to join ${worldName} was approved`,
+        worldId: row.contentId || undefined,
+      };
+    }
+    case "world_join_denied": {
+      // Low round 5 (WLD-B07): the owner declined the request.
+      const worldName = typeof (metadata as any).worldName === "string" ? (metadata as any).worldName : "the World";
+      return {
+        ...base,
+        type: "world_join",
+        user: "SkrimChat",
+        text: `Your request to join ${worldName} wasn't accepted this time`,
         worldId: row.contentId || undefined,
       };
     }

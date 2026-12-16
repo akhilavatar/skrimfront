@@ -1,5 +1,5 @@
 /** Small shared pieces for Orbit → Vyapora. Big touch targets, plain words. */
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { X, ShieldAlert } from 'lucide-react';
 import { report, type Catalog } from '../../lib/vyaporaApi';
@@ -130,6 +130,41 @@ export function ReportSheet({ catalog, target, name, onClose, onDone }: {
 }
 
 
+/**
+ * VYA-B22: in-app "are you sure?" and "type a name" steps instead of the
+ * browser's own pop-ups. `ask` resolves true/false; `askText` resolves the
+ * typed text or null.
+ */
+type AskState = { title: string; text: string; okLabel: string; tone: 'primary' | 'danger'; input?: string; resolve: (v: any) => void };
+export function useAsk() {
+  const [st, setSt] = useState<AskState | null>(null);
+  const [val, setVal] = useState('');
+  const stRef = useRef<AskState | null>(null);
+  stRef.current = st;
+  const finish = (v: any) => { const cur = stRef.current; setSt(null); cur?.resolve(v); };
+  const ask = (text: string, okLabel = 'Yes', tone: 'primary' | 'danger' = 'danger', title = 'Are you sure?') =>
+    new Promise<boolean>((resolve) => setSt({ title, text, okLabel, tone, resolve }));
+  const askText = (title: string, initial: string, okLabel = 'Save') =>
+    new Promise<string | null>((resolve) => { setVal(initial); setSt({ title, text: '', okLabel, tone: 'primary', input: initial, resolve }); });
+  useEscapeKey(!!st, () => finish(st?.input !== undefined ? null : false));
+  const node = st ? (
+    <div className="fixed inset-0 z-[240] bg-black/70 flex items-end sm:items-center justify-center" onClick={() => finish(st.input !== undefined ? null : false)}>
+      <div role="alertdialog" aria-modal="true" aria-label={st.title} className="w-full max-w-sm rounded-t-3xl sm:rounded-3xl bg-[#0f0f12] border border-white/10 p-5 pb-8 space-y-4" onClick={(e) => e.stopPropagation()}>
+        <h2 className="font-black text-lg">{st.title}</h2>
+        {st.text && <p className="text-sm text-white/70">{st.text}</p>}
+        {st.input !== undefined && (
+          <input autoFocus value={val} maxLength={40} onChange={(e) => setVal(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && val.trim()) finish(val.trim()); }} className={inputCls} aria-label={st.title} />
+        )}
+        <div className="flex gap-2">
+          <Btn tone="ghost" onClick={() => finish(st.input !== undefined ? null : false)}>Cancel</Btn>
+          <Btn tone={st.tone} disabled={st.input !== undefined && !val.trim()} onClick={() => finish(st.input !== undefined ? val.trim() : true)}>{st.okLabel}</Btn>
+        </div>
+      </div>
+    </div>
+  ) : null;
+  return { ask, askText, node };
+}
+
 export function Stars({ value, size = 'text-xs' }: { value: number | null; size?: string }) {
   if (value == null) return <span className={`${size} text-white/40`}>No ratings yet</span>;
   return <span className={`${size} text-amber-300 font-bold`}>★ {value.toFixed(1)}</span>;
@@ -137,14 +172,16 @@ export function Stars({ value, size = 'text-xs' }: { value: number | null; size?
 
 /** The user's area, remembered on this device only (for "nearby first"). */
 const AREA_KEY = 'vyapora_area';
-export function loadArea(): { state: string; district: string } {
+/** VYA-B05: the PIN code is kept too, so "Nearby first" can use it. */
+export function loadArea(): { state: string; district: string; pincode?: string } {
   try {
     const v = JSON.parse(localStorage.getItem(AREA_KEY) || '{}');
-    return { state: String(v.state || ''), district: String(v.district || '') };
+    const pin = /^[1-9]\d{5}$/.test(String(v.pincode || '')) ? String(v.pincode) : undefined;
+    return { state: String(v.state || ''), district: String(v.district || ''), ...(pin ? { pincode: pin } : {}) };
   } catch {
     return { state: '', district: '' };
   }
 }
-export function saveArea(a: { state: string; district: string }) {
+export function saveArea(a: { state: string; district: string; pincode?: string }) {
   try { localStorage.setItem(AREA_KEY, JSON.stringify(a)); } catch { /* ignore */ }
 }
