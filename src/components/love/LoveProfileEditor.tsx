@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { friendlyError } from '../../lib/friendlyError';
 import { Camera, Trash2, Video, Loader2, Lock } from 'lucide-react';
 import {
   addLovePhoto, removeLovePhoto, setLoveVideo, removeLoveVideo, updateLoveProfile, saveLoveAnswers, saveVibePicks, deleteLoveData,
@@ -65,16 +66,21 @@ export function LoveProfileEditor({
   const videoInput = useRef<HTMLInputElement>(null);
   const answers = new Map(profile.answers.map((a) => [a.questionId, a]));
 
+  // Low round 7 (ORB-B30): remember which button failed, so the message can
+  // sit right next to it instead of only at the top of a long page.
+  const [errorKey, setErrorKey] = useState<string | null>(null);
   const run = async (key: string, fn: () => Promise<MyLoveProfile | void>, okText?: string) => {
     setBusy(key);
     setError(null);
+    setErrorKey(null);
     setSaved(null);
     try {
       const p = await fn();
       if (p) onChange(p);
       if (okText) setSaved(okText);
     } catch (e: any) {
-      setError(e?.message || 'Something went wrong. Please try again.');
+      setErrorKey(key);
+      setError(friendlyError(e, 'Something went wrong. Please try again.'));
     } finally {
       setBusy(null);
     }
@@ -119,7 +125,7 @@ export function LoveProfileEditor({
           </ul>
         </div>
       )}
-      {error && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-2">{error}</p>}
+      {error && errorKey !== 'delete' && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-2">{error}</p>}
       {saved && <p className="text-xs text-green-400">{saved}</p>}
 
       <Section title="Photos" help={`Up to ${catalog.limits.maxPhotos}. Every photo is checked before anyone else can see it.`}>
@@ -348,6 +354,7 @@ export function LoveProfileEditor({
                 {busy === 'delete' ? 'Deleting…' : 'Delete everything'}
               </button>
             </div>
+            {errorKey === 'delete' && error && <p role="alert" className="text-xs text-red-400">{error}</p>}
           </div>
         )}
       </Section>

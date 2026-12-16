@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, MoreVertical, MapPin, Link as LinkIcon, Zap, PlaySquare, Bookmark, Repeat, MessageCircle, Eye, Calendar, Sparkles, Bell, BellOff, VolumeX, Volume2, UserX, Flag, Pin, QrCode, Star, Users, BookOpen, Briefcase, ExternalLink, Lock, Ban, Send, Flame, Heart, WifiOff, LayoutGrid, User as UserIcon } from 'lucide-react';
 import { ReportUserSheet } from '../components/ReportUserSheet';
@@ -256,6 +256,16 @@ export default function OtherUserProfileScreen() {
   const [taggedGrid, setTaggedGrid] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Low round 7 (DIS-B14): open on Vibes when they have Vibes but no posts.
+  const switchedToVibesRef = useRef(false);
+  useEffect(() => {
+    if (loading || switchedToVibesRef.current) return;
+    if (activeTab === 'posts' && postsGrid.length === 0 && vibesGrid.length > 0) {
+      switchedToVibesRef.current = true;
+      setActiveTab('vibes');
+    }
+  }, [loading, postsGrid.length, vibesGrid.length, activeTab]);
 
   useEffect(() => {
     let active = true;
@@ -658,7 +668,8 @@ export default function OtherUserProfileScreen() {
             {/* Extended stats container */}
             <div className="flex items-center gap-6 mt-2 mb-6">
                <div className="flex flex-col">
-                  <span className="text-white font-bold text-sm">{postsGrid.length}</span>
+                  {/* Low round 7 (DIS-B14): Vibes count too, so someone with only Vibes doesn't read as "0 posts". */}
+                  <span className="text-white font-bold text-sm">{loading ? '–' : postsGrid.length + vibesGrid.length}</span>
                   <span className="text-[10px] text-gray-400 font-medium uppercase tracking-wider">Posts</span>
                </div>
                <button type="button" disabled={!profile?.userId || !!profile?.isPrivateAndLocked} onClick={() => setFollowListKind('followers')} className="flex flex-col text-left min-h-[44px] justify-center disabled:cursor-default" aria-label="See followers">

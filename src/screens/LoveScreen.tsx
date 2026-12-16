@@ -4,6 +4,7 @@
  * 18+ only and opt-in; every safety rule is enforced by the server.
  */
 import { useCallback, useEffect, useState } from 'react';
+import { friendlyError } from '../lib/friendlyError';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Heart, Loader2, MessageCircle, FlaskConical, ShieldCheck, Sparkles } from 'lucide-react';
 import {
@@ -55,7 +56,7 @@ function ReportSheet({ card, onClose, onDone }: { card: LoveCard; onClose: () =>
       await reportLove(card.publicId, reason, details, block);
       onDone();
     } catch (e: any) {
-      setError(e.message);
+      setError(friendlyError(e, "Couldn't send the report. Try again."));
       setBusy(false);
     }
   };
@@ -95,6 +96,7 @@ export default function LoveScreen() {
   const [eligibility, setEligibility] = useState<Eligibility | null>(null);
   const [profile, setProfile] = useState<MyLoveProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [enableError, setEnableError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [agree, setAgree] = useState(false);
   const [enabling, setEnabling] = useState(false);
@@ -131,7 +133,7 @@ export default function LoveScreen() {
       setEligibility(me.eligibility);
       setProfile(me.profile);
     } catch (e: any) {
-      setError(e?.message || "Couldn't load Love mode.");
+      setError(friendlyError(e, "Couldn't load Love mode."));
     } finally {
       setLoading(false);
     }
@@ -157,7 +159,7 @@ export default function LoveScreen() {
         setMatches(await listLoveMatches());
       }
     } catch (e: any) {
-      const msg = e?.message || 'Something went wrong.';
+      const msg = friendlyError(e, 'Something went wrong. Try again.');
       if (tab === 'discover') setDiscoverError(msg);
       else setNotice(msg);
     } finally {
@@ -173,7 +175,7 @@ export default function LoveScreen() {
       setLikes((l) => ({ ...l, incoming: l.incoming.filter((x) => x.card.publicId !== card.publicId) }));
       setNotice(r.matched ? `💜 It's a match with ${card.firstName}! Find them in Matches.` : `Like sent to ${card.firstName}.`);
     } catch (e: any) {
-      setNotice(e?.message || "Couldn't send the like.");
+      setNotice(friendlyError(e, "Couldn't send the like."));
     }
   };
   const doPass = async (card: LoveCard) => {
@@ -187,7 +189,7 @@ export default function LoveScreen() {
     } catch (e: any) {
       setCards(prevCards);
       setLikes(prevLikes);
-      setNotice(e?.message || `Couldn't pass on ${card.firstName}. Please try again.`);
+      setNotice(friendlyError(e, `Couldn't pass on ${card.firstName}. Please try again.`));
     }
   };
   const doUnmatch = async (m: MatchView) => {
@@ -196,7 +198,7 @@ export default function LoveScreen() {
       setConfirmUnmatch(null);
       setMatches((ms) => ms.filter((x) => x.matchId !== m.matchId));
     } catch (e: any) {
-      setNotice(e?.message || `Couldn't unmatch ${m.card.firstName}. Please try again.`);
+      setNotice(friendlyError(e, `Couldn't unmatch ${m.card.firstName}. Please try again.`));
     }
   };
   const doBlock = async (card: LoveCard) => {
@@ -207,7 +209,7 @@ export default function LoveScreen() {
       setMatches((ms) => ms.filter((m) => m.card.publicId !== card.publicId));
       setNotice(`${card.firstName} is blocked. They can't see you anywhere on SkrimChat.`);
     } catch (e: any) {
-      setNotice(e?.message);
+      setNotice(friendlyError(e, `Couldn't block ${card.firstName}. Try again.`));
     }
   };
 
@@ -277,12 +279,15 @@ export default function LoveScreen() {
               disabled={!agree || enabling}
               onClick={async () => {
                 setEnabling(true);
-                try { setProfile(await enableLove()); setTab('profile'); } catch (e: any) { setError(e.message); } finally { setEnabling(false); }
+                setEnableError(null);
+                try { setProfile(await enableLove()); setTab('profile'); } catch (e: any) { setEnableError(friendlyError(e, "Couldn't turn on Love mode. Try again.")); } finally { setEnabling(false); }
               }}
               className="w-full py-3 rounded-2xl bg-gradient-to-r from-pink-500 to-neon-purple font-black text-sm disabled:opacity-40"
             >
               {enabling ? 'Turning on…' : 'Turn on Love mode'}
             </button>
+            {/* Low round 7 (ORB-B28): a failed turn-on stays on this screen, in plain words. */}
+            {enableError && <p role="alert" className="text-xs text-red-400">{enableError}</p>}
           </div>
         </div>
       );

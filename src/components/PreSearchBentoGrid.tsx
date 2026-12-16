@@ -205,7 +205,7 @@ export function PreSearchBentoGrid({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asyncCreators]);
 
-  const handleFollowClick = async (e: React.MouseEvent, userId: string) => {
+  const handleFollowClick = async (e: React.MouseEvent, userId: string, name?: string) => {
     e.stopPropagation();
     if (!userId) return;
     const before = followToggleState[userId] ?? false;
@@ -214,11 +214,15 @@ export function PreSearchBentoGrid({
     try {
       if (before) {
         await unfollowUserById(userId);
+        flashToast(`Unfollowed ${name || 'them'}.`);
       } else {
         const r = await followUserById(userId);
         if (r.status === 'pending') {
           setFollowToggleState((prev) => ({ ...prev, [userId]: 'requested' }));
           flashToast('Follow request sent. They need to accept it.');
+        } else {
+          // Low round 7 (DIS-B12): say what happened and how to undo it.
+          flashToast(`Following ${name || 'them'}. Tap Following to undo.`);
         }
       }
       window.dispatchEvent(new Event('skrimchat_social_graph_updated'));
@@ -663,9 +667,9 @@ export function PreSearchBentoGrid({
 
                     {/* Follow button */}
                     <button
-                      onClick={(e) => handleFollowClick(e, (creator as any).userId)}
+                      onClick={(e) => handleFollowClick(e, (creator as any).userId, creator.displayName)}
                       aria-label={isUserFollowing ? `Unfollow ${creator.displayName}` : isRequested ? `Follow request sent to ${creator.displayName}` : `Follow ${creator.displayName}`}
-                      className={`mt-2 w-full py-1 rounded-full text-[8px] font-black transition-all flex items-center justify-center gap-0.5 ${
+                      className={`mt-2 w-full min-h-11 py-1 rounded-full text-[10px] font-black transition-all flex items-center justify-center gap-0.5 ${
                         isUserFollowing || isRequested
                           ? "bg-white/10 text-white/50 border border-white/10"
                           : "bg-neon-blue hover:bg-neon-blue/90 text-black shadow-[0_0_8px_rgba(0,240,255,0.3)]"
@@ -675,13 +679,13 @@ export function PreSearchBentoGrid({
                         <span>Requested</span>
                       ) : isUserFollowing ? (
                         <>
-                          <UserCheck className="w-2 h-2" />
-                          <span>Joined</span>
+                          <UserCheck className="w-3 h-3" />
+                          <span>Following</span>
                         </>
                       ) : (
                         <>
-                          <UserPlus className="w-2.5 h-2.5" />
-                          <span>Hype</span>
+                          <UserPlus className="w-3 h-3" />
+                          <span>Follow</span>
                         </>
                       )}
                     </button>

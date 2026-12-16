@@ -34,7 +34,7 @@ import {
   listOrbitBlocks,
 } from '../lib/orbitApi';
 import { getLoveMe } from '../lib/loveApi';
-import { friendlyError } from '../lib/friendlyError';
+import { friendlyError, isNetworkError } from '../lib/friendlyError';
 import { saveRevealedOrbitContact, chatIdForRevealedOrbitUser, saveRevealedPublicIdMapping } from '../lib/orbitReveal';
 import { updateMyProfile } from '../lib/userProfileApi';
 
@@ -118,7 +118,6 @@ export interface BlockedOrbitUser {
   avatar: string;
 }
 
-const DAILY_REQUEST_LIMIT_FREE = 10;
 
 function safeGet(key: string): string | null {
   try {
@@ -147,18 +146,6 @@ function safeParse<T>(str: string | null, fallback: T): T {
 
 function todayKey() {
   return new Date().toISOString().slice(0, 10);
-}
-
-function getDailyCount(): number {
-  const key = safeGet('orbit_request_count_date');
-  const count = parseInt(safeGet('orbit_request_count') || '0', 10);
-  if (key !== todayKey()) return 0;
-  return isNaN(count) ? 0 : count;
-}
-
-function incrementDailyCount() {
-  safeSet('orbit_request_count_date', todayKey());
-  safeSet('orbit_request_count', String(getDailyCount() + 1));
 }
 
 /**
@@ -285,7 +272,6 @@ export function useOrbit() {
   const [outgoingRequests, setOutgoingRequests] = useState<OrbitRequestRow[]>([]);
   // Reactive-only nobody_first tracking — see RequestStatus's doc comment above for why this can't be proactive.
   const [nobodyFirstBlockedIds, setNobodyFirstBlockedIds] = useState<Set<string>>(new Set());
-  const [dailyCount, setDailyCount] = useState<number>(() => getDailyCount());
   // The real allowance, counted on the server (undefined until first load;
   // null = no limit, e.g. a verified account).
   const [serverDailyLimit, setServerDailyLimit] = useState<number | null | undefined>(undefined);
@@ -329,7 +315,13 @@ export function useOrbit() {
   }, []);
   const hasDateOfBirth = serverHasDob ?? dateOfBirth.trim().length > 0;
 
-  // Check for an existing Orbit profile once on mount.
+  // Check for an existing Orbit profile once on mount (and again on retry).
+  const [profileLoadNonce, setProfileLoadNonce] = useState(0);
+  const retryProfile = useCallback(() => {
+    setProfileError(null);
+    setProfileStatus('checking');
+    setProfileLoadNonce((n) => n + 1);
+  }, []);
   useEffect(() => {
     let active = true;
     (async () => {
@@ -345,7 +337,8 @@ export function useOrbit() {
         }
       } catch (e: any) {
         if (!active) return;
-        setProfileError(e.message || 'Failed to load Orbit profile');
+        // Low round 7 (ORB-B15): plain words, never the browser's "Failed to fetch".
+        setProfileError(isNetworkError(e) ? "Can't reach Orbit. Check your internet." : friendlyError(e, "Couldn't load your Orbit profile. Try again."));
         setIsLoading(false);
         setProfileStatus('error');
       }
@@ -353,7 +346,7 @@ export function useOrbit() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [profileLoadNonce]);
 
   const createProfile = useCallback(async (input: UpsertOrbitProfileInput) => {
     const p = await upsertOrbitProfile(input);
@@ -422,7 +415,7 @@ export function useOrbit() {
       setUsers(candidates.map(mapCandidate));
     } catch (e: any) {
       console.error('Failed to fetch orbit users', e);
-      setError(friendlyError(e, "Couldn't load people nearby. Try again."));
+      setError(isNetworkError(e) ? "Can't reach Orbit. Check your internet." : friendlyError(e, "Couldn't load people nearby. Try again."));
     } finally {
       setIsLoading(false);
     }
@@ -517,13 +510,13 @@ export function useOrbit() {
   useEffect(() => {
     const handle = () => {
       setSettingsState(getSettings());
-      setDailyCount(getDailyCount());
       setBlockedUsersState(getBlockedCache());
     };
     window.addEventListener('orbit_updated', handle);
     return () => window.removeEventListener('orbit_updated', handle);
   }, []);
 
+  const [requestsError, setRequestsError] = useState<string | null>(null);
   const refreshRequests = useCallback(async () => {
     try {
       const { incoming, outgoing, dailyLimit, remainingToday } = await listOrbitRequests();
@@ -531,8 +524,11 @@ export function useOrbit() {
       setOutgoingRequests(outgoing);
       if (dailyLimit !== undefined) setServerDailyLimit(dailyLimit);
       if (remainingToday !== undefined) setServerRemaining(remainingToday);
+      setRequestsError(null);
     } catch (e) {
       console.error('Failed to load Orbit requests', e);
+      // Low round 7 (ORB-B14): say so, instead of an inbox that just looks empty.
+      setRequestsError(isNetworkError(e) ? "Couldn't load requests. Check your internet." : "Couldn't load requests. Try again.");
     }
   }, []);
 
@@ -700,9 +696,13 @@ export function useOrbit() {
   // The server's own count wins (it used to be counted only on this phone,
   // so a new phone or browser reset it). Falls back to the local count only
   // until the first server answer arrives.
-  const effectiveLimit = serverDailyLimit === undefined ? DAILY_REQUEST_LIMIT_FREE : serverDailyLimit;
+  // Low round 7 (ORB-B13): no counter on this phone at all. Until the
+  // server answers, sending stays open (the server enforces the limit) and
+  // the screen says it is still checking.
+  const limitKnown = serverDailyLimit !== undefined;
+  const effectiveLimit = serverDailyLimit;
   const requestsRemaining =
-    serverRemaining === undefined ? Math.max(0, DAILY_REQUEST_LIMIT_FREE - dailyCount) : serverRemaining === null ? Infinity : serverRemaining;
+    serverRemaining === undefined || serverRemaining === null ? Infinity : serverRemaining;
   const matches: OrbitMatch[] = (() => {
     const seen = new Set<string>();
     const out: OrbitMatch[] = [];
@@ -736,8 +736,6 @@ export function useOrbit() {
     }
     try {
       const request = await createOrbitRequest(publicId, type);
-      incrementDailyCount();
-      setDailyCount(getDailyCount());
       setNobodyFirstBlockedIds((prev) => {
         if (!prev.has(publicId)) return prev;
         const next = new Set(prev);
@@ -889,6 +887,11 @@ export function useOrbit() {
     canSendRequest,
     requestsRemaining,
     dailyLimit: effectiveLimit,
+    limitKnown,
+    requestsError,
+    refreshRequests,
+    retryProfile,
+    retryUsers: fetchUsers,
     locationStatus,
     requestLocation,
     isLoading,
