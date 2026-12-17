@@ -116,10 +116,13 @@ export function suggestionReasonText(c: Pick<SuggestedCreator, 'reason' | 'reaso
 }
 
 /** GET /discover/suggested-creators — "popular accounts you don't follow yet", capped at ~20. Excludes the caller and anyone already followed (server-side). Not a paginated feed — no offset param. */
-export async function getSuggestedCreators(options: { limit?: number } = {}): Promise<SuggestedCreator[]> {
+export async function getSuggestedCreators(options: { limit?: number; filter?: "near" | "language" | "new"; lang?: string } = {}): Promise<SuggestedCreator[]> {
   const baseUrl = requireBaseUrl();
   const params = new URLSearchParams();
   if (options.limit != null) params.set("limit", String(options.limit));
+  // Improvements round 7 (DIS-I08): Top Creators chips.
+  if (options.filter) params.set("filter", options.filter);
+  if (options.lang) params.set("lang", options.lang);
   const qs = params.toString();
   const res = await fetch(`${baseUrl}/discover/suggested-creators${qs ? `?${qs}` : ""}`, { headers: { ...authHeaders() } });
   const data = await parseJson(res);
@@ -185,4 +188,40 @@ export function getDiscoverHome(): Promise<DiscoverHome> {
 /** Forget the cached home page (Try again, pull to refresh). */
 export function clearDiscoverHome(): void {
   homeCache = null;
+}
+
+// -----------------------------------------------------------------------------
+// Improvements round 7 (DIS-I09): trending hashtags counted by the server
+// from the last 24 hours (it refreshes them every 5 minutes, so the app keeps
+// its copy for 5 minutes too).
+// -----------------------------------------------------------------------------
+export interface TrendingHashtag {
+  tag: string;
+  posts: number;
+}
+
+const HASHTAGS_FRESH_MS = 5 * 60_000;
+let hashtagsCache: { at: number; data: TrendingHashtag[] } | null = null;
+let hashtagsInFlight: Promise<TrendingHashtag[]> | null = null;
+
+export function getTrendingHashtags(options: { limit?: number; force?: boolean } = {}): Promise<TrendingHashtag[]> {
+  if (!options.force && hashtagsCache && Date.now() - hashtagsCache.at < HASHTAGS_FRESH_MS) {
+    return Promise.resolve(hashtagsCache.data);
+  }
+  if (!hashtagsInFlight) {
+    hashtagsInFlight = (async () => {
+      const baseUrl = requireBaseUrl();
+      const res = await fetch(`${baseUrl}/discover/hashtags?limit=${options.limit ?? 20}`, { headers: { ...authHeaders() } });
+      const data = await parseJson(res);
+      if (!res.ok || !data?.success) {
+        throw new DiscoverApiError(data?.error || `GET /discover/hashtags failed: HTTP ${res.status}`, codeForStatus(res.status));
+      }
+      const list: TrendingHashtag[] = Array.isArray(data.hashtags)
+        ? data.hashtags.filter((h: any) => h && typeof h.tag === "string").map((h: any) => ({ tag: String(h.tag), posts: Number(h.posts) || 0 }))
+        : [];
+      hashtagsCache = { at: Date.now(), data: list };
+      return list;
+    })().finally(() => { hashtagsInFlight = null; });
+  }
+  return hashtagsInFlight;
 }

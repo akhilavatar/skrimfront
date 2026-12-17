@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { friendlyError, isNetworkError } from '../lib/friendlyError';
 import { flashToast } from '../lib/flashToast';
 import { useAuthStore } from '../store/authStore';
-import { LANGUAGE_ROOMS, orderedLanguageRooms, getPreferredLanguage, setPreferredLanguage } from '../lib/languageRooms';
+import { LANGUAGE_ROOMS, orderedLanguageRooms, getPreferredLanguage, setPreferredLanguage, getLanguageRoom } from '../lib/languageRooms';
 import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
 import { WelcomeCard } from '../components/WelcomeCard';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -15,9 +15,11 @@ import { CaptionWithHashtags } from '../components/CaptionWithHashtags';
 import { useWorlds } from '../hooks/useWorldMembership';
 import { PreSearchBentoGrid } from '../components/PreSearchBentoGrid';
 import { FollowButton } from '../components/ui';
+import { LatestVibesRow, CreatorChipBar } from '../components/discover/DiscoverRound7';
+import { addRecentSearch, RECENT_SEARCH_MAX, tabWithCount, emptyChipText, postsLabel, type CreatorChip } from '../lib/discover/round7';
 import { fillWithFresh } from '../lib/discoverFill';
 import { PILL_BAR_FADE_STYLE, useActivePillInView } from '../lib/pillBar';
-import { searchDiscover, suggestionReasonText, getDiscoverHome, clearDiscoverHome, type DiscoverContentResult, type SuggestedCreator } from '../lib/discoverApi';
+import { searchDiscover, suggestionReasonText, getDiscoverHome, clearDiscoverHome, getTrendingHashtags, getSuggestedCreators, type DiscoverContentResult, type SuggestedCreator } from '../lib/discoverApi';
 import { resolvePulseAuthorDisplay, listPosts, listVibes, vibeViewToLegacyShape, getVibe } from '../lib/pulseContentApi';
 import { resolveMyUserId } from '../lib/mock/skrimAlgorithm';
 import type { UserProfile } from '../lib/userProfileApi';
@@ -185,10 +187,16 @@ const HighlightText = ({ text, highlight }: { text: string, highlight: string })
 // CaptionWithHashtags moved to ../components/CaptionWithHashtags for reuse across screens.
 
 function CreatorFollowRow({ creator, onClick }: { creator: any, onClick: () => void, key?: any }) {
+  // Improvements round 7 (DIS-I06): once you follow from here, their 3
+  // newest Vibes show right under the row.
+  const [justFollowed, setJustFollowed] = useState(false);
   return (
+    <div>
     <div role="button" tabIndex={0}
       onClick={onClick}
-      className="flex items-center justify-between p-3 rounded-2xl bg-white/5 border border-white/5 hover:border-white/20 hover:bg-white/10 transition-all cursor-pointer group"
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick(); } }}
+      aria-label={`Open ${creator.name}'s profile`}
+      className="flex items-center justify-between p-3 rounded-2xl bg-white/5 border border-white/5 hover:border-white/20 hover:bg-white/10 transition-all cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon-blue focus-visible:shadow-[0_0_14px_rgba(0,240,255,0.45)]"
     >
       <div className="flex items-center gap-3">
          <img src={creator.avatar || DEFAULT_AVATAR} alt="" className="w-10 h-10 rounded-full border border-white/10 bg-skrim-surface-4 object-cover" />
@@ -197,7 +205,7 @@ function CreatorFollowRow({ creator, onClick }: { creator: any, onClick: () => v
               <span className="text-white font-bold text-sm tracking-tight leading-none group-hover:text-neon-blue transition-colors">{creator.name}</span>
               {creator.isVerified && <Check className="w-3.5 h-3.5 text-neon-blue" />}
             </div>
-            <span className="text-white/50 text-[11px] leading-tight mt-0.5">{creator.handle}</span>
+            <span className="text-white/60 text-xs leading-tight mt-0.5">{creator.handle}</span>
             <div className="flex items-center gap-2 mt-1">
               {typeof creator.followers === 'number' && (
                 <span className="text-white/40 text-[10px] font-medium">{formatCount(creator.followers)} {creator.followers === 1 ? 'follower' : 'followers'}</span>
@@ -219,9 +227,11 @@ function CreatorFollowRow({ creator, onClick }: { creator: any, onClick: () => v
         own real backend — this component itself doesn't know or care which
         case it's in.
       */}
-      <div onClick={(e) => e.stopPropagation()} className="shrink-0">
-        <FollowButton userId={creator.id} name={creator.name} />
+      <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} className="shrink-0">
+        <FollowButton userId={creator.id} name={creator.name} onFollowChange={(f: boolean) => setJustFollowed(f)} />
       </div>
+    </div>
+    {justFollowed && <div className="px-3 pb-1"><LatestVibesRow userId={creator.id} name={creator.name} /></div>}
     </div>
   );
 }
@@ -271,7 +281,7 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
     try {
       localStorage.removeItem('recentSearches');
       const list = JSON.parse(localStorage.getItem(recentKey) || '[]');
-      return Array.isArray(list) ? list : [];
+      return Array.isArray(list) ? list.slice(0, RECENT_SEARCH_MAX) : [];
     }
     catch { return []; }
   });
@@ -347,8 +357,9 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
       const q = query.trim().toLowerCase();
       if (!q || q.length < 2) return;
       setRecentSearches(prev => {
-        if (prev.includes(q)) return prev;
-        const next = [q, ...prev].slice(0, 5);
+        // Improvements round 7 (DIS-I04): keep up to 8, newest first.
+        if (prev[0] === q) return prev;
+        const next = addRecentSearch(prev, q);
         try { localStorage.setItem(recentKey, JSON.stringify(next)); } catch {}
         return next;
       });
@@ -427,11 +438,14 @@ function SearchResultsSection({ query, onClose, onSearch }: { query: string, onC
             key={tab}
             onClick={() => setActiveTab(tab)}
             aria-pressed={activeTab === tab}
-            className={`chip whitespace-nowrap text-sm font-bold capitalize transition-all ${
+            className={`chip whitespace-nowrap min-h-11 text-sm font-bold capitalize transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon-blue ${
               activeTab === tab ? 'chip-selected' : 'hover:bg-white/10'
             }`}
           >
-            {tab}
+            {/* Improvements round 7 (DIS-I04): how many results each tab holds. */}
+            {tab === 'all' || !query.trim() || isSearching
+              ? tab
+              : tabWithCount(tab, tab === 'people' ? creatorResults.length : tab === 'vibes' ? vibeResults.length : worldResults.length)}
           </button>
         ))}
       </div>
@@ -875,6 +889,19 @@ function HashtagsSection({ loading }: { loading: boolean, key?: any }) {
     let active = true;
     (async () => {
       try {
+        // Improvements round 7 (DIS-I09): the server counts #tags across
+        // every public Pulse and Vibe from the last 24 hours, so this is
+        // the same list for everyone (and the true count, not just the few
+        // newest posts this phone happened to load).
+        try {
+          const list = await getTrendingHashtags({ limit: 10, force: hashtagsReload > 0 });
+          if (!active) return;
+          setHashtagsFailed(false);
+          setTrendingHashtags(list.map(({ tag, posts }) => ({ tag, views: `${postsLabel(posts)} today` })));
+          return;
+        } catch {
+          // Older server without the hashtags list: count from the newest posts below.
+        }
         // Improvements round 3 (DIS-I01): the newest Pulses and Vibes come
         // with the one home request.
         const [postsR, vibesR] = await Promise.allSettled([
@@ -901,7 +928,7 @@ function HashtagsSection({ loading }: { loading: boolean, key?: any }) {
           }
         }
         const top = [...counts.values()].sort((a, b) => b.n - a.n).slice(0, 10)
-          .map(({ tag, n }) => ({ tag, views: `${n} ${n === 1 ? 'post' : 'posts'}` }));
+          .map(({ tag, n }) => ({ tag, views: postsLabel(n) }));
         if (active) setTrendingHashtags(top);
       } finally {
         if (active) setHashtagsLoaded(true);
@@ -934,10 +961,11 @@ function HashtagsSection({ loading }: { loading: boolean, key?: any }) {
       )}
       <div className="flex flex-col gap-2 px-4 pb-2">
         {trendingHashtags.map((ht, idx) => (
-          <div role="button" tabIndex={0} 
-            key={ht.tag} 
+          <button type="button"
+            key={ht.tag}
             onClick={() => navigate(`/hashtag/${encodeURIComponent(ht.tag)}`)}
-            className="flex items-center justify-between bg-white/5 hover:bg-white/10 active:scale-95 transition-all rounded-xl p-4 border border-white/5 cursor-pointer"
+            aria-label={`${ht.tag}, ${ht.views}`}
+            className="w-full text-left flex items-center justify-between bg-white/5 hover:bg-white/10 active:scale-95 transition-all rounded-xl p-4 border border-white/5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon-blue focus-visible:shadow-[0_0_14px_rgba(0,240,255,0.45)]"
           >
             <div className="flex items-center gap-3">
               <span className="text-white/40 font-bold text-sm w-4">{idx + 1}</span>
@@ -949,7 +977,7 @@ function HashtagsSection({ loading }: { loading: boolean, key?: any }) {
             <span className="bg-white/10 rounded-full p-2" aria-hidden="true">
               <ChevronRight className="w-4 h-4 text-white/50" />
             </span>
-          </div>
+          </button>
         ))}
       </div>
       <div className="h-px bg-white/5 mt-6 mx-4" />
@@ -1363,19 +1391,37 @@ function LeaderboardSection({ loading }: { loading: boolean, key?: any }) {
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
+  // Improvements round 7 (DIS-I08): Top, Near me, My language, New this
+  // week, Following.
+  const [chip, setChip] = useState<CreatorChip>('top');
+  const langCode = getPreferredLanguage();
+  const langName = getLanguageRoom(langCode)?.name || 'your language';
 
   useEffect(() => {
     if (loading) return;
     let active = true;
-    getSuggestedCreatorsReal({ limit: 20 })
-      .then((list) => {
+    setLoaded(false);
+    const load = async (): Promise<SuggestedCreator[]> => {
+      if (chip === 'top') {
+        const list = await getSuggestedCreatorsReal({ limit: 20 });
         // Only people who actually have followers count as "top".
-        if (active) { setCreators([...list].filter(c => c.followerCount > 0).sort((x, y) => y.followerCount - x.followerCount)); setFailed(false); }
-      })
+        return [...list].filter(c => c.followerCount > 0).sort((x, y) => y.followerCount - x.followerCount);
+      }
+      if (chip === 'following') {
+        const me = myViewerId();
+        if (!me) return [];
+        const people = await getFollowing(me, { limit: 50 });
+        return people.map((u: any) => ({ ...u, followerCount: Number(u.followerCount) || 0 })) as SuggestedCreator[];
+      }
+      return getSuggestedCreators({ limit: 20, filter: chip, lang: chip === 'language' ? langCode : undefined });
+    };
+    load()
+      .then((list) => { if (active) { setCreators(list); setFailed(false); } })
       .catch((err) => { console.warn('Could not load top creators:', err); if (active) setFailed(true); })
       .finally(() => { if (active) setLoaded(true); });
     return () => { active = false; };
-  }, [loading, reload]);
+  }, [loading, reload, chip, langCode]);
+  const empty = emptyChipText(chip, langName);
 
   return (
     <section className="mb-8">
@@ -1385,6 +1431,7 @@ function LeaderboardSection({ loading }: { loading: boolean, key?: any }) {
           Top Creators
         </h2>
       </div>
+      <CreatorChipBar value={chip} onChange={setChip} />
       <div className="flex flex-col gap-2 px-4 pb-2">
         {!loaded ? (
           Array.from({ length: 3 }).map((_, i) => (
@@ -1395,17 +1442,18 @@ function LeaderboardSection({ loading }: { loading: boolean, key?: any }) {
         ) : creators.length === 0 ? (
           <WelcomeCard
             compact
-            title="Creators will appear here"
-            message="As people post and gain followers, the most-followed creators show up here. Start posting to be one of them!"
-            actionLabel="Create a Pulse"
-            onAction={() => navigate('/')}
+            title={empty.title}
+            message={empty.message}
+            actionLabel={chip === 'near' ? 'Add my city' : chip === 'top' ? 'Create a Pulse' : undefined}
+            onAction={chip === 'near' ? () => navigate('/identity') : chip === 'top' ? () => navigate('/') : undefined}
           />
         ) : (
           creators.map((c, idx) => (
-            <div role="button" tabIndex={0}
+            <button type="button"
               key={c.userId}
               onClick={() => c.username && navigate(`/profile/${c.username}`)}
-              className="flex items-center gap-3 bg-white/5 hover:bg-white/10 active:scale-[0.98] transition-all rounded-xl p-3 border border-white/5 cursor-pointer"
+              aria-label={`${idx + 1}. ${c.displayName || c.username}, ${c.followerCount} ${c.followerCount === 1 ? 'follower' : 'followers'}`}
+              className="w-full text-left flex items-center gap-3 bg-white/5 hover:bg-white/10 active:scale-[0.98] transition-all rounded-xl p-3 border border-white/5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon-blue focus-visible:shadow-[0_0_14px_rgba(0,240,255,0.45)]"
             >
               <span className="text-white/40 font-bold text-sm w-5 text-center">{idx + 1}</span>
               <img src={c.avatarUrl || DEFAULT_AVATAR} alt="" className="w-10 h-10 rounded-full object-cover" />
@@ -1416,7 +1464,7 @@ function LeaderboardSection({ loading }: { loading: boolean, key?: any }) {
               <span className="text-white/70 text-xs font-semibold whitespace-nowrap">
                 {c.followerCount} {c.followerCount === 1 ? 'follower' : 'followers'}
               </span>
-            </div>
+            </button>
           ))
         )}
       </div>

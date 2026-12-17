@@ -11,6 +11,7 @@ import { WelcomeCard } from "./WelcomeCard";
 import { LANGUAGE_ROOMS, getLanguageRoom, getPreferredLanguage } from "../lib/languageRooms";
 import { CaptionWithHashtags } from "./CaptionWithHashtags";
 import { VibeCover, vibeReactionTotal } from "./VibeCover";
+import { LatestVibesRow } from "./discover/DiscoverRound7";
 
 interface PreSearchBentoGridProps {
   allVibes: any[];
@@ -60,6 +61,9 @@ export function PreSearchBentoGrid({
   // Medium round 5 (DIS-B06): keyed by userId; "requested" for a private
   // account that only got a follow request.
   const [followToggleState, setFollowToggleState] = useState<Record<string, boolean | 'requested'>>({});
+  // Improvements round 7 (DIS-I06): the creator you just followed, so their
+  // 3 newest Vibes can show under the row.
+  const [justFollowed, setJustFollowed] = useState<{ userId: string; name?: string } | null>(null);
 
   // The viewer's own Language Room (language last used in the Vibe composer).
   const myRoom = getLanguageRoom(getPreferredLanguage()) || LANGUAGE_ROOMS[0];
@@ -195,6 +199,7 @@ export function PreSearchBentoGrid({
     try {
       if (before) {
         await unfollowUserById(userId);
+        setJustFollowed((cur) => (cur?.userId === userId ? null : cur));
         flashToast(`Unfollowed ${name || 'them'}.`);
       } else {
         const r = await followUserById(userId);
@@ -204,6 +209,7 @@ export function PreSearchBentoGrid({
         } else {
           // Low round 7 (DIS-B12): say what happened and how to undo it.
           flashToast(`Following ${name || 'them'}. Tap Following to undo.`);
+          setJustFollowed({ userId, name });
         }
       }
       window.dispatchEvent(new Event('skrimchat_social_graph_updated'));
@@ -215,32 +221,11 @@ export function PreSearchBentoGrid({
     }
   };
 
-  if (!loading && !featuredVibe) {
-    return (
-      <div className="px-4 pb-12">
-        <WelcomeCard
-          message="Discover is where the best Vibes, creators and Worlds show up. Share a Vibe to get things started!"
-          actionLabel="Create a Vibe"
-          onAction={() => navigate('/vibes')}
-        />
-      </div>
-    );
-  }
-
-  if (loading || !featuredVibe) {
-    return (
-      <div className="px-4 pb-12 grid grid-cols-2 gap-4">
-        <ShimmerCard className="col-span-2 h-[340px]" />
-        <ShimmerCard className="col-span-2 h-[180px]" />
-        <ShimmerCard className="col-span-1 h-[260px]" />
-        <ShimmerCard className="col-span-1 h-[120px]" />
-        <ShimmerCard className="col-span-1 h-[120px]" />
-        <ShimmerCard className="col-span-2 h-[150px]" />
-        <ShimmerCard className="col-span-1 h-[140px]" />
-        <ShimmerCard className="col-span-1 h-[140px]" />
-      </div>
-    );
-  }
+  // Improvements round 7 (DIS-I02): each part of the grid loads on its own.
+  // Only the Vibe cards wait for Vibes; Worlds, creators, Vyapora, Surprise
+  // and your Language Room show at once.
+  const vibesLoading = loading && !featuredVibe;
+  const noVibes = !loading && !featuredVibe;
 
   const currentTrack = tracks[activeTrackIndex];
 
@@ -250,11 +235,25 @@ export function PreSearchBentoGrid({
       <div className="grid grid-cols-2 gap-4">
         
         {/* CARD 1: FEATURED HOT VIBE (2x2) */}
+        {vibesLoading ? (
+          <ShimmerCard className="col-span-2 h-[340px]" />
+        ) : noVibes ? (
+          <div className="col-span-2">
+            <WelcomeCard
+              message="Discover is where the best Vibes, creators and Worlds show up. Share a Vibe to get things started!"
+              actionLabel="Create a Vibe"
+              onAction={() => navigate('/vibes')}
+            />
+          </div>
+        ) : (
         <motion.div
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); navigate(`/vibes?id=${featuredVibe.id}`); } }}
           whileHover={{ scale: 1.01 }}
           transition={{ duration: 0.2 }}
           onClick={() => navigate(`/vibes?id=${featuredVibe.id}`)}
-          className="col-span-2 row-span-2 aspect-square md:aspect-video rounded-3xl overflow-hidden bg-neutral-900/60 border border-white/5 hover:border-neon-blue/30 relative group cursor-pointer shadow-[0_0_20px_rgba(0,0,0,0.5)] flex flex-col"
+          className="col-span-2 row-span-2 aspect-square md:aspect-video rounded-3xl overflow-hidden bg-neutral-900/60 border border-white/5 hover:border-neon-blue/30 relative group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon-blue focus-visible:shadow-[0_0_16px_rgba(0,240,255,0.5)] shadow-[0_0_20px_rgba(0,0,0,0.5)] flex flex-col"
           id="featured-vibe-card"
         >
           {/* Background/Thumbnail */}
@@ -268,14 +267,14 @@ export function PreSearchBentoGrid({
           {/* Top Row - Status Badges */}
           <div className="absolute top-4 left-4 right-4 flex justify-between items-center z-10 pointer-events-none">
             <div className="flex items-center gap-1.5 bg-black/40 backdrop-blur-md border border-neon-blue/30 px-3 py-1 rounded-full shadow-[0_0_12px_rgba(0,240,255,0.2)]">
-              <span className="text-[10px] animate-pulse">🔥</span>
-              <span className="text-neon-blue text-[9px] font-black uppercase tracking-widest">
+              <span className="text-xs animate-pulse">🔥</span>
+              <span className="text-neon-blue text-xs font-black uppercase tracking-widest">
                 {vibeReactionTotal(featuredVibe) > 0 ? 'HOT VIBE' : 'NEW VIBE'}
               </span>
             </div>
             <div className="flex items-center gap-1 bg-black/55 backdrop-blur-md border border-white/10 px-2.5 py-1 rounded-full">
-              <span className="text-[10px] text-pink-500 animate-bounce">⚡</span>
-              <span className="text-white text-[10px] font-bold">
+              <span className="text-xs text-pink-500 animate-bounce">⚡</span>
+              <span className="text-white text-xs font-bold">
                 {formatCount(vibeReactionTotal(featuredVibe))}
               </span>
             </div>
@@ -293,7 +292,7 @@ export function PreSearchBentoGrid({
                 <span className="text-white font-bold text-xs tracking-tight">
                   {featuredVibe.user}
                 </span>
-                <span className="text-white/50 text-[9px]">{featuredVibe.handle}</span>
+                <span className="text-white/50 text-xs">{featuredVibe.handle}</span>
               </div>
             </div>
 
@@ -303,7 +302,7 @@ export function PreSearchBentoGrid({
             />
 
             {/* Play Overlay Signal */}
-            <div className="flex items-center gap-1.5 text-neon-blue text-[10px] font-bold mt-1 uppercase tracking-wider">
+            <div className="flex items-center gap-1.5 text-neon-blue text-xs font-bold mt-1 uppercase tracking-wider">
               <span>View Original Vibe</span>
               <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
             </div>
@@ -312,6 +311,7 @@ export function PreSearchBentoGrid({
           {/* Subtle bottom glass glow */}
           <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-neon-purple via-neon-blue to-transparent opacity-40" />
         </motion.div>
+        )}
 
         {tracks.length > 0 && (<>
         {/* CARD 2: TRENDING AUDIO TRACKS (2x1) - FUTURISTIC MUSIC PLAYER */}
@@ -330,7 +330,7 @@ export function PreSearchBentoGrid({
                 Songs in Vibes
               </h3>
             </div>
-            <span className="text-[9px] font-bold text-neon-purple bg-neon-purple/10 px-2 py-0.5 rounded-full">
+            <span className="text-xs font-bold text-neon-purple bg-neon-purple/10 px-2 py-0.5 rounded-full">
               {tracks.length} {tracks.length === 1 ? 'Track' : 'Tracks'}
             </span>
           </div>
@@ -367,7 +367,7 @@ export function PreSearchBentoGrid({
               <span className="text-white text-xs font-black truncate">
                 {currentTrack?.title}
               </span>
-              <span className="text-white/40 text-[10px] truncate">
+              <span className="text-white/40 text-xs truncate">
                 by {currentTrack?.artist}
               </span>
 
@@ -396,25 +396,29 @@ export function PreSearchBentoGrid({
               const isActive = idx === activeTrackIndex;
               return (
                 <div
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setActiveTrackIndex(idx); setIsPlayingTrack(true); } }}
+                  aria-label={`Play ${track.title}`}
                   key={track.id}
                   onClick={() => {
                     setActiveTrackIndex(idx);
                     setIsPlayingTrack(true);
                   }}
-                  className={`flex items-center gap-2 p-2 rounded-xl border cursor-pointer transition-all ${
+                  className={`flex items-center gap-2 p-2 rounded-xl border cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon-blue ${
                     isActive
                       ? "bg-neon-purple/10 border-neon-purple/40 shadow-[0_0_10px_rgba(176,38,255,0.1)]"
                       : "bg-white/5 border-transparent hover:bg-white/10"
                   }`}
                 >
-                  <span className="text-[10px] font-mono font-bold text-white/30">
+                  <span className="text-xs font-mono font-bold text-white/30">
                     0{idx + 1}
                   </span>
                   <div className="flex flex-col min-w-0 flex-1">
-                    <span className="text-white text-[10px] font-bold truncate leading-tight">
+                    <span className="text-white text-xs font-bold truncate leading-tight">
                       {track.title}
                     </span>
-                    <span className="text-white/40 text-[8px] truncate leading-none mt-0.5">
+                    <span className="text-white/40 text-xs truncate leading-none mt-0.5">
                       {track.artist}
                     </span>
                   </div>
@@ -458,37 +462,38 @@ export function PreSearchBentoGrid({
                 Hot Worlds
               </h3>
             </div>
-            <span className="text-white/40 text-[9px]">Top community hubs</span>
+            <button type="button" onClick={() => navigate("/worlds")} className="self-start min-h-8 text-left text-white/60 text-xs hover:text-neon-blue hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon-blue rounded">Top community hubs</button>
           </div>
 
           {/* Worlds list */}
           <div className="flex flex-col gap-2.5 flex-1 justify-center">
             {popularWorlds.map((world, idx) => (
-              <div
+              <button type="button"
                 key={world.id}
                 onClick={() => navigate(`/world/${world.id}`)}
-                className="flex items-center gap-2 p-2 rounded-xl bg-white/5 border border-white/5 hover:border-neon-blue/20 hover:bg-white/10 cursor-pointer transition-all group/worldItem"
+                aria-label={`Open ${world.name}, ${world.members || 0} members`}
+                className="w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon-blue focus-visible:shadow-[0_0_14px_rgba(0,240,255,0.45)] flex items-center gap-2 p-2 rounded-xl bg-white/5 border border-white/5 hover:border-neon-blue/20 hover:bg-white/10 cursor-pointer transition-all group/worldItem"
               >
                 {/* World Initials Sphere */}
-                <div className="w-7 h-7 rounded-lg flex items-center justify-center text-white font-black text-[10px] border border-white/10 bg-gradient-to-br from-neon-purple/30 to-transparent shrink-0">
+                <div className="w-7 h-7 rounded-lg flex items-center justify-center text-white font-black text-xs border border-white/10 bg-gradient-to-br from-neon-purple/30 to-transparent shrink-0">
                   {world.initials || world.name?.slice(0, 2)}
                 </div>
                 <div className="flex flex-col min-w-0 flex-1">
-                  <span className="text-white font-bold text-[10px] truncate leading-tight group-hover/worldItem:text-neon-blue transition-colors">
+                  <span className="text-white font-bold text-xs truncate leading-tight group-hover/worldItem:text-neon-blue transition-colors">
                     {world.name}
                   </span>
-                  <span className="text-white/40 text-[8px] truncate mt-0.5">
+                  <span className="text-white/40 text-xs truncate mt-0.5">
                     {formatCount(world.members || 0)} members
                   </span>
                 </div>
-              </div>
+              </button>
             ))}
           </div>
 
           {/* Call to action */}
           <button
             onClick={() => navigate("/worlds")}
-            className="w-full py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/80 hover:text-white text-[9px] font-bold uppercase tracking-widest transition-all mt-auto flex items-center justify-center gap-1"
+            className="w-full py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/80 hover:text-white text-xs font-bold uppercase tracking-widest transition-all mt-auto flex items-center justify-center gap-1"
           >
             Explore All <ChevronRight className="w-3 h-3" />
           </button>
@@ -509,16 +514,19 @@ export function PreSearchBentoGrid({
           </div>
         ) : (
           <motion.div
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); navigate(`/profile/${asyncCreators[0].username}`); } }}
             whileHover={{ scale: 1.02 }}
             onClick={() => navigate(`/profile/${asyncCreators[0].username}`)}
-            className="col-span-1 aspect-square rounded-3xl bg-neutral-900/60 border border-white/5 hover:border-neon-blue/30 p-3.5 flex flex-col justify-between shadow-[0_0_20px_rgba(0,0,0,0.4)] cursor-pointer relative overflow-hidden"
+            className="col-span-1 aspect-square rounded-3xl bg-neutral-900/60 border border-white/5 hover:border-neon-blue/30 p-3.5 flex flex-col justify-between shadow-[0_0_20px_rgba(0,0,0,0.4)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon-blue focus-visible:shadow-[0_0_16px_rgba(0,240,255,0.5)] relative overflow-hidden"
             id="creator-spotlight-card"
           >
             {/* Neon Ring Background Glow */}
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_rgba(176,38,255,0.08)_0%,_transparent_70%)]" />
 
             <div className="flex items-center justify-between">
-              <span className="text-[8px] font-black tracking-wider text-neon-blue bg-neon-blue/10 px-2 py-0.5 rounded-full uppercase">
+              <span className="text-xs font-black tracking-wider text-neon-blue bg-neon-blue/10 px-2 py-0.5 rounded-full uppercase">
                 Spotlight
               </span>
               <Trophy className="w-3.5 h-3.5 text-yellow-500" />
@@ -533,13 +541,13 @@ export function PreSearchBentoGrid({
                   className="w-10 h-10 rounded-full border-2 border-skrim-bg relative z-10 object-cover"
                 />
               </div>
-              <span className="text-white font-bold text-[11px] mt-1.5 truncate max-w-full">
+              <span className="text-white font-bold text-xs mt-1.5 truncate max-w-full">
                 {asyncCreators[0].displayName}
               </span>
-              <span className="text-white/40 text-[9px]">@{asyncCreators[0].username}</span>
+              <span className="text-white/40 text-xs">@{asyncCreators[0].username}</span>
             </div>
 
-            <div className="text-center text-[8px] font-bold text-neon-blue tracking-wider uppercase">
+            <div className="text-center text-xs font-bold text-neon-blue tracking-wider uppercase">
               {asyncCreators[0].followers >= 1000 ? `${(asyncCreators[0].followers / 1000).toFixed(1)}K` : asyncCreators[0].followers} {asyncCreators[0].followers === 1 ? 'Fan' : 'Fans'}
             </div>
           </motion.div>
@@ -547,11 +555,16 @@ export function PreSearchBentoGrid({
 
         </>)}
 
+        {vibesLoading && <ShimmerCard className="col-span-1 aspect-square" />}
+        {featuredVibe && (<>
         {/* CARD 5: SECONDARY HOT VIBE (1x1) */}
         <motion.div
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); navigate(`/vibes?id=${secondaryVibe?.id}`); } }}
           whileHover={{ scale: 1.02 }}
           onClick={() => navigate(`/vibes?id=${secondaryVibe?.id}`)}
-          className="col-span-1 aspect-square rounded-3xl bg-neutral-900/60 border border-white/5 hover:border-neon-blue/30 overflow-hidden relative shadow-[0_0_20px_rgba(0,0,0,0.4)] cursor-pointer"
+          className="col-span-1 aspect-square rounded-3xl bg-neutral-900/60 border border-white/5 hover:border-neon-blue/30 overflow-hidden relative shadow-[0_0_20px_rgba(0,0,0,0.4)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon-blue focus-visible:shadow-[0_0_16px_rgba(0,240,255,0.5)]"
           id="secondary-vibe-card"
         >
           {secondaryVibe ? (
@@ -560,16 +573,16 @@ export function PreSearchBentoGrid({
               <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
               {/* Badge */}
               <div className="absolute top-2.5 left-2.5">
-                <span className="text-[7px] font-bold text-pink-400 bg-pink-500/10 border border-pink-500/20 px-1.5 py-0.5 rounded-full uppercase tracking-wider">
+                <span className="text-xs font-bold text-pink-400 bg-pink-500/10 border border-pink-500/20 px-1.5 py-0.5 rounded-full uppercase tracking-wider">
                   {vibeReactionTotal(secondaryVibe) > 0 ? '🔥 Trending' : '✨ New'}
                 </span>
               </div>
               {/* Stats & User bottom overlay */}
               <div className="absolute bottom-2.5 left-2.5 right-2.5 flex flex-col">
-                <span className="text-white font-black text-[9px] truncate">
+                <span className="text-white font-black text-xs truncate">
                   {secondaryVibe.handle || secondaryVibe.user}
                 </span>
-                <span className="text-white/60 text-[8px] truncate leading-tight">
+                <span className="text-white/60 text-xs truncate leading-tight">
                   ⚡ {formatCount(vibeReactionTotal(secondaryVibe))} {vibeReactionTotal(secondaryVibe) === 1 ? 'reaction' : 'reactions'}
                 </span>
               </div>
@@ -580,6 +593,7 @@ export function PreSearchBentoGrid({
             </div>
           )}
         </motion.div>
+        </>)}
 
         {(loadingCreators || asyncCreators.length > 1) && (<>
         {/* CARD 6: RISING CREATORS ROW (2x1) */}
@@ -596,7 +610,7 @@ export function PreSearchBentoGrid({
             </div>
             <button
               onClick={() => navigate("/connect")}
-              className="text-neon-blue text-[9px] font-bold flex items-center gap-0.5 hover:underline"
+              className="text-neon-blue text-xs font-bold flex items-center gap-0.5 hover:underline"
             >
               Connect <ChevronRight className="w-2.5 h-2.5" />
             </button>
@@ -623,9 +637,12 @@ export function PreSearchBentoGrid({
 
                 return (
                   <div
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); navigate(`/profile/${username}`); } }}
                     key={creator.id}
                     onClick={() => navigate(`/profile/${username}`)}
-                    className="flex flex-col items-center text-center bg-white/5 hover:bg-white/10 border border-white/5 rounded-2xl p-2.5 shrink-0 w-24 cursor-pointer transition-all relative group"
+                    className="flex flex-col items-center text-center bg-white/5 hover:bg-white/10 border border-white/5 rounded-2xl p-2.5 shrink-0 w-24 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon-blue focus-visible:shadow-[0_0_16px_rgba(0,240,255,0.5)] transition-all relative group"
                   >
                     <div className="relative">
                       {/* Glowing ring */}
@@ -639,10 +656,10 @@ export function PreSearchBentoGrid({
                       />
                     </div>
 
-                    <span className="text-white text-[9px] font-bold mt-2 truncate w-full">
+                    <span className="text-white text-xs font-bold mt-2 truncate w-full">
                       {creator.displayName}
                     </span>
-                    <span className="text-white/40 text-[7px] truncate w-full">
+                    <span className="text-white/40 text-xs truncate w-full">
                       {creator.handle}
                     </span>
 
@@ -650,7 +667,7 @@ export function PreSearchBentoGrid({
                     <button
                       onClick={(e) => handleFollowClick(e, (creator as any).userId, creator.displayName)}
                       aria-label={isUserFollowing ? `Unfollow ${creator.displayName}` : isRequested ? `Follow request sent to ${creator.displayName}` : `Follow ${creator.displayName}`}
-                      className={`mt-2 w-full min-h-11 py-1 rounded-full text-[10px] font-black transition-all flex items-center justify-center gap-0.5 ${
+                      className={`mt-2 w-full min-h-11 py-1 rounded-full text-xs font-black transition-all flex items-center justify-center gap-0.5 ${
                         isUserFollowing || isRequested
                           ? "bg-white/10 text-white/50 border border-white/10"
                           : "bg-neon-blue hover:bg-neon-blue/90 text-black shadow-[0_0_8px_rgba(0,240,255,0.3)]"
@@ -675,22 +692,26 @@ export function PreSearchBentoGrid({
               })
             )}
           </div>
+          {justFollowed && <LatestVibesRow userId={justFollowed.userId} name={justFollowed.name} />}
         </div>
 
         </>)}
 
         {/* CARD 7: SURPRISE ME DICE ACTION (1x1) */}
         <motion.div
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); handleRollDice(); } }}
           whileHover={{ scale: 1.02 }}
           onClick={handleRollDice}
-          className="col-span-1 aspect-square rounded-3xl bg-gradient-to-br from-neon-purple/20 to-neutral-900/60 border border-neon-purple/30 p-4 flex flex-col justify-between shadow-[0_0_20px_rgba(176,38,255,0.15)] cursor-pointer relative overflow-hidden group"
+          className="col-span-1 aspect-square rounded-3xl bg-gradient-to-br from-neon-purple/20 to-neutral-900/60 border border-neon-purple/30 p-4 flex flex-col justify-between shadow-[0_0_20px_rgba(176,38,255,0.15)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon-blue focus-visible:shadow-[0_0_16px_rgba(0,240,255,0.5)] relative overflow-hidden group"
           id="surprise-dice-card"
         >
           {/* Animated colorful backing */}
           <div className="absolute inset-0 bg-gradient-to-br from-neon-purple/20 via-transparent to-pink-500/10 opacity-60 group-hover:opacity-100 transition-opacity" />
 
           <div className="flex items-center justify-between relative z-10">
-            <span className="text-[8px] font-black text-neon-purple tracking-wider uppercase bg-neon-purple/10 px-2 py-0.5 rounded-full">
+            <span className="text-xs font-black text-neon-purple tracking-wider uppercase bg-neon-purple/10 px-2 py-0.5 rounded-full">
               Surprise
             </span>
             <Sparkles className="w-3.5 h-3.5 text-neon-purple animate-pulse" />
@@ -707,10 +728,10 @@ export function PreSearchBentoGrid({
           </div>
 
           <div className="text-center relative z-10 flex flex-col">
-            <span className="text-white font-black text-[10px] tracking-wide uppercase">
+            <span className="text-white font-black text-xs tracking-wide uppercase">
               ROLL DICE
             </span>
-            <span className="text-white/40 text-[7px] leading-none mt-0.5">
+            <span className="text-white/40 text-xs leading-none mt-0.5">
               Random Vibe Roll
             </span>
           </div>
@@ -718,16 +739,19 @@ export function PreSearchBentoGrid({
 
         {/* CARD 8: QUICK LANGUAGE ROOM ENTER (1x1) */}
         <motion.div
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onOpenRoom(myRoom); } }}
           whileHover={{ scale: 1.02 }}
           onClick={() => onOpenRoom(myRoom)}
-          className="col-span-1 aspect-square rounded-3xl bg-neutral-900/60 border border-white/5 hover:border-neon-blue/30 p-4 flex flex-col justify-between shadow-[0_0_20px_rgba(0,0,0,0.4)] cursor-pointer relative overflow-hidden"
+          className="col-span-1 aspect-square rounded-3xl bg-neutral-900/60 border border-white/5 hover:border-neon-blue/30 p-4 flex flex-col justify-between shadow-[0_0_20px_rgba(0,0,0,0.4)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon-blue focus-visible:shadow-[0_0_16px_rgba(0,240,255,0.5)] relative overflow-hidden"
           id="quick-language-card"
         >
           {/* Subtle Ambient Glow */}
           <div className="absolute -bottom-10 -right-10 w-20 h-20 bg-neon-blue/5 rounded-full blur-xl" />
 
           <div className="flex items-center justify-between">
-            <span className="text-[8px] font-black text-neon-blue tracking-wider uppercase bg-neon-blue/10 px-2 py-0.5 rounded-full">
+            <span className="text-xs font-black text-neon-blue tracking-wider uppercase bg-neon-blue/10 px-2 py-0.5 rounded-full">
               Your Room
             </span>
             <Globe className="w-3.5 h-3.5 text-neon-blue animate-spin-slow" />
@@ -735,11 +759,11 @@ export function PreSearchBentoGrid({
 
           <div className="flex flex-col items-center py-1">
             <span className="text-2xl">{myRoom.flag}</span>
-            <span className="text-white font-black text-[11px] mt-1.5">{myRoom.name} Room</span>
-            <span className="text-white/40 text-[8px] mt-0.5">{myRoom.nativeName}</span>
+            <span className="text-white font-black text-xs mt-1.5">{myRoom.name} Room</span>
+            <span className="text-white/40 text-xs mt-0.5">{myRoom.nativeName}</span>
           </div>
 
-          <div className="text-center text-[8px] text-neon-blue font-black uppercase tracking-wider flex items-center justify-center gap-0.5 group">
+          <div className="text-center text-xs text-neon-blue font-black uppercase tracking-wider flex items-center justify-center gap-0.5 group">
             <span>Enter Now</span>
             <ChevronRight className="w-2.5 h-2.5 group-hover:translate-x-0.5 transition-transform" />
           </div>

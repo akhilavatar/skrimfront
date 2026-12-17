@@ -30,8 +30,14 @@ import { SKRIM_REACTIONS, reactionInfo } from '../lib/mock/mockData';
 import { triggerReactionAnimation } from '../lib/animations/reactionAnimations';
 import { ContentViewTracker } from '../components/ContentViewTracker';
 import { createVibe as createVibeReal, deleteVibe as deleteVibeReal, setReaction, removeReaction, listVibes, vibeViewToLegacyShape, getVibe as getVibeReal, listFeedVibeReshares, resolvePulseAuthorDisplay, PulseContentApiError, type ReactionType } from '../lib/pulseContentApi';
-import { getFollowing, getMyProfile, getFollowStatus as getFollowStatusReal, followUser as followUserReal, unfollowUser as unfollowUserReal } from '../lib/userProfileApi';
+import { getFollowing, getMyProfile, updateMyProfile, getFollowStatus as getFollowStatusReal, followUser as followUserReal, unfollowUser as unfollowUserReal } from '../lib/userProfileApi';
+import { detectArea } from '../lib/geoApi';
+import { newestWithinDays, locationFromArea, NEON_SWATCHES, neonGradient, textOnColor, readTextVibeDraft, saveTextVibeDraft, clearTextVibeDraft, hashtagPath, mentionPath, serverVibeIdOf, vibeShareLink } from '../lib/vibes/round7';
 import { flashToast } from '../lib/flashToast';
+import { useAuthStore } from '../store/authStore';
+import { VibeLongPressMenu, useVibeGestures } from '../components/vibes/VibeLongPressMenu';
+import { ReportContentSheet } from '../components/ReportContentSheet';
+import { hideItem, unhideItem } from '../lib/repostsApi';
 import { isNetworkError } from '../lib/friendlyError';
 import { getVibeComments, addVibeComment, type VibeComment } from '../lib/mock/vibeComments';
 import { uploadToS3 } from '../lib/services/s3Upload';
@@ -147,10 +153,10 @@ function TaggedText({ text }: { text: string }) {
     <>
       {parts.map((w, i) => /^#[\p{L}\p{M}\p{N}_]+/u.test(w) ? (
         <button type="button" key={i} className="cursor-pointer hover:underline pointer-events-auto"
-          onClick={(e) => { e.stopPropagation(); navigate(`/hashtag/${encodeURIComponent((w.match(/^#([\p{L}\p{M}\p{N}_]+)/u) || [])[1] || '')}`); }}>{w}</button>
+          onClick={(e) => { e.stopPropagation(); { const to = hashtagPath(w); if (to) navigate(to); } }}>{w}</button>
       ) : /^@[A-Za-z0-9_.]{2,30}/.test(w) ? (
         <button type="button" key={i} className="cursor-pointer hover:underline pointer-events-auto"
-          onClick={(e) => { e.stopPropagation(); navigate(`/profile/${(w.match(/^@([A-Za-z0-9_.]{2,30})/) || [])[1]?.replace(/\.+$/, '')}`); }}>{w}</button>
+          onClick={(e) => { e.stopPropagation(); { const to = mentionPath(w); if (to) navigate(to); } }}>{w}</button>
       ) : <React.Fragment key={i}>{w}</React.Fragment>)}
     </>
   );
@@ -171,13 +177,13 @@ function Caption({ text }: { text: string }) {
             // Tap a #hashtag → that hashtag's page (it used to be just coloured).
             <button type="button"
               className="text-neon-blue font-semibold cursor-pointer hover:underline pointer-events-auto"
-              onClick={(e) => { e.stopPropagation(); navigate(`/hashtag/${encodeURIComponent((w.match(/^#([\p{L}\p{M}\p{N}_]+)/u) || [])[1] || '')}`); }}
+              onClick={(e) => { e.stopPropagation(); { const to = hashtagPath(w); if (to) navigate(to); } }}
             >{w}</button>
           ) : /^@[A-Za-z0-9_.]{2,30}/.test(w) ? (
             // Tap an @mention → that person's profile.
             <button type="button"
               className="text-neon-purple font-semibold cursor-pointer hover:underline pointer-events-auto"
-              onClick={(e) => { e.stopPropagation(); navigate(`/profile/${(w.match(/^@([A-Za-z0-9_.]{2,30})/) || [])[1]?.replace(/\.+$/, '')}`); }}
+              onClick={(e) => { e.stopPropagation(); { const to = mentionPath(w); if (to) navigate(to); } }}
             >{w}</button>
           ) : (
             w
@@ -524,6 +530,63 @@ function VibeCard({
   const myAccountId = getLocalAccountId(currentUser);
 
   const saved = savedPosts.includes((vibe as any)?.serverVibeId || vibe?.id);
+
+  // Improvements round 7 (VIB-I10): hold for the menu, swipe sideways to
+  // move, right-click on a computer.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [hiddenPending, setHiddenPending] = useState(false);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (hideTimer.current) clearTimeout(hideTimer.current); }, []);
+  const gestures = useVibeGestures({ onLongPress: () => setMenuOpen(true), onNext, onPrev });
+  const isOwnVibeCard = !!vibe && ((vibe as any).authorUserId
+    ? (vibe as any).authorUserId === resolveMyUserId()
+    : vibe.handle === `@${(currentUser?.username || '').replace('@', '')}`);
+  const menuServerId = serverVibeIdOf(vibe as any);
+  const toggleSaveFromMenu = async () => {
+    const key = (vibe as any).serverVibeId || vibe.id;
+    if (saved) {
+      if (!(await unsavePost(key))) return;
+      setToastMessage('Removed from saved vibes');
+    } else {
+      if (!(await savePost(key, vibe))) return;
+      setToastMessage('Saved vibe to Identity');
+    }
+    setTimeout(() => setToastMessage(''), 2000);
+  };
+  const copyLinkFromMenu = async () => {
+    const link = vibeShareLink(window.location.origin, vibe as any);
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      setToastMessage('Link copied');
+    } catch {
+      setToastMessage("Couldn't copy the link");
+    }
+    setTimeout(() => setToastMessage(''), 2000);
+  };
+  const notInterested = async () => {
+    if (!menuServerId) return;
+    try {
+      await hideItem('vibe', menuServerId);
+    } catch (err) {
+      setToastMessage(friendlyError(err, "Couldn't hide this Vibe. Try again."));
+      setTimeout(() => setToastMessage(''), 2500);
+      return;
+    }
+    setHiddenPending(true);
+    // Gone from the feed after a few seconds, unless you tap Undo.
+    hideTimer.current = setTimeout(() => {
+      window.dispatchEvent(new CustomEvent('skrim_vibe_not_interested', { detail: vibe.id }));
+    }, 5000);
+  };
+  const undoNotInterested = async () => {
+    if (hideTimer.current) { clearTimeout(hideTimer.current); hideTimer.current = null; }
+    setHiddenPending(false);
+    if (menuServerId) {
+      try { await unhideItem('vibe', menuServerId); } catch { /* the card stays; it may come back hidden after a reload */ }
+    }
+  };
 
   const [commentCount, setCommentCount] = useState(() => vibe?.comments ?? 0);
   const [burst, setBurst]   = useState<{ x: number; y: number } | null>(null);
@@ -1329,7 +1392,7 @@ function VibeCard({
           {/* Holographic Media Frame */}
           <div role="button" tabIndex={0} 
             id={`vibe-container-${vibe.id}`}
-            onClick={handleTapMedia}
+            onClick={handleTapMedia} {...gestures}
             className="relative flex-1 w-full bg-black/60 rounded-3xl border border-neon-purple/20 shadow-2xl shadow-neon-purple/10 overflow-hidden group cursor-pointer"
           >
             {vibe.videoSrc ? (
@@ -1370,11 +1433,11 @@ function VibeCard({
                 className={`absolute inset-0 w-full h-full flex flex-col items-center justify-center p-8 select-text ${
                   !(vibe.bgColor || vibe.colorTag) ? 'bg-gradient-to-br from-[#1b0a2a] via-[#0D0D14] to-[#0d0010]' : ''
                 }`}
-                style={(vibe.bgColor || vibe.colorTag) ? { backgroundColor: vibe.bgColor || vibe.colorTag } : undefined}
+                style={(vibe.bgColor || vibe.colorTag) ? { background: neonGradient(vibe.bgColor || vibe.colorTag) } : undefined}
               >
                 <p className={`text-2xl md:text-4xl font-black text-center leading-relaxed max-w-xl font-sans tracking-tight ${
-                  (vibe.bgColor || vibe.colorTag) ? 'text-[#0D0010]' : 'text-white'
-                }`}>
+                  (vibe.bgColor || vibe.colorTag) ? '' : 'text-white'
+                }`} style={(vibe.bgColor || vibe.colorTag) ? { color: textOnColor(vibe.bgColor || vibe.colorTag) } : undefined}>
                   <TaggedText text={vibe.caption} />
                 </p>
               </div>
@@ -1625,7 +1688,7 @@ function VibeCard({
                   <button type="button"
                     key={idx}
                     className="text-neon-blue font-bold text-[8px] hover:underline cursor-pointer"
-                    onClick={(e) => { e.stopPropagation(); navigate(`/hashtag/${encodeURIComponent(String(tag).replace(/^#/, ''))}`); }}
+                    onClick={(e) => { e.stopPropagation(); { const to = hashtagPath(String(tag)); if (to) navigate(to); } }}
                   >
                     {String(tag).startsWith('#') ? tag : `#${tag}`}
                   </button>
@@ -1764,7 +1827,7 @@ function VibeCard({
         {/* Full-Screen Immersive Portrait Media Viewport */}
         <div role="button" tabIndex={0} 
           id={`vibe-container-mobile-${vibe.id}`}
-          onClick={handleTapMedia}
+          onClick={handleTapMedia} {...gestures}
           className="absolute inset-0 w-full h-full bg-black z-0 cursor-pointer"
         >
           {dataSaver && !isPlaying && vibe.videoSrc && (
@@ -1813,11 +1876,11 @@ function VibeCard({
               className={`w-full h-full flex flex-col items-center justify-center p-6 select-text ${
                 !(vibe.bgColor || vibe.colorTag) ? 'bg-gradient-to-br from-[#1b0a2a] via-[#0D0D14] to-[#0d0010]' : ''
               }`}
-              style={(vibe.bgColor || vibe.colorTag) ? { backgroundColor: vibe.bgColor || vibe.colorTag } : undefined}
+              style={(vibe.bgColor || vibe.colorTag) ? { background: neonGradient(vibe.bgColor || vibe.colorTag) } : undefined}
             >
               <p className={`text-xl font-black text-center leading-relaxed max-w-md font-sans tracking-tight ${
-                (vibe.bgColor || vibe.colorTag) ? 'text-[#0D0010]' : 'text-white'
-              }`}>
+                (vibe.bgColor || vibe.colorTag) ? '' : 'text-white'
+              }`} style={(vibe.bgColor || vibe.colorTag) ? { color: textOnColor(vibe.bgColor || vibe.colorTag) } : undefined}>
                 <TaggedText text={vibe.caption} />
               </p>
             </div>
@@ -2059,7 +2122,7 @@ function VibeCard({
             <div className="flex flex-wrap gap-1.5 select-none pointer-events-auto">
               {vibe.hashtags.slice(0, 3).map((tag, idx) => (
                 <button type="button" key={idx}
-                  onClick={(e) => { e.stopPropagation(); navigate(`/hashtag/${encodeURIComponent(String(tag).replace(/^#/, ''))}`); }}
+                  onClick={(e) => { e.stopPropagation(); { const to = hashtagPath(String(tag)); if (to) navigate(to); } }}
                   className="text-neon-blue font-mono font-extrabold text-[10px] bg-black/40 px-2 py-0.5 rounded-md border border-neon-blue/25 shadow-sm hover:underline">
                   {String(tag).startsWith('#') ? tag : `#${tag}`}
                 </button>
@@ -2171,11 +2234,34 @@ function VibeCard({
           handleShareComplete(ok !== false);
         }}
       />
+      <VibeLongPressMenu
+        isOpen={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        saved={saved}
+        isOwn={isOwnVibeCard}
+        canLink={!!menuServerId}
+        onToggleSave={() => { void toggleSaveFromMenu(); }}
+        onReshare={() => { void handleReshare({ stopPropagation() {}, preventDefault() {} } as any); }}
+        onCopyLink={() => { void copyLinkFromMenu(); }}
+        onReport={() => setReportOpen(true)}
+        onNotInterested={() => { void notInterested(); }}
+      />
+      {menuServerId && (
+        <ReportContentSheet isOpen={reportOpen} onClose={() => setReportOpen(false)} contentType="vibe" contentId={menuServerId} contentLabel="this Vibe" />
+      )}
+      {hiddenPending && (
+        <div className="absolute inset-0 z-[60] bg-black/90 flex flex-col items-center justify-center gap-3 text-center px-6" data-testid="vibe-hidden-notice">
+          <p className="text-white font-bold text-base">Got it. You'll see fewer Vibes like this.</p>
+          <button type="button" onClick={() => { void undoNotInterested(); }} className="min-h-11 px-6 rounded-full bg-white/10 border border-white/20 text-white font-bold text-sm hover:bg-white/20">Undo</button>
+        </div>
+      )}
     </>
   );
 }
 
+// Improvements round 7 (VIB-I09): neon colours first, each shown as a gradient.
 const POST_BG_COLORS = [
+  ...NEON_SWATCHES,
   '#FFD166', '#FF6B6B', '#4ECDC4', '#A78BFA', '#F472B6',
   '#34D399', '#60A5FA', '#FBBF24', '#FB7185', '#5EEAD4',
 ];
@@ -2213,6 +2299,39 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const previewVideoRef = useRef<HTMLVideoElement>(null);
+
+  // Improvements round 7 (VIB-I09): a text Vibe you didn't post is kept on
+  // this phone and comes back next time you open New Vibe.
+  const draftOwner = String(useAuthStore.getState().user?.sub || currentUser?.username || '');
+  const [draftRestored, setDraftRestored] = useState(false);
+  useEffect(() => {
+    if (!isOpen) return;
+    const d = readTextVibeDraft(draftOwner);
+    if (d) {
+      setPostType('text');
+      setCaption(d.text);
+      setBgColor(d.bgColor && /^#[0-9A-Fa-f]{6}$/.test(d.bgColor) ? d.bgColor : null);
+      setDraftRestored(true);
+    } else {
+      setDraftRestored(false);
+    }
+    // Start typing straight away.
+    const t = setTimeout(() => textareaRef.current?.focus(), 250);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+  useEffect(() => {
+    if (!isOpen || postType !== 'text') return;
+    const t = setTimeout(() => saveTextVibeDraft(draftOwner, { text: caption, bgColor }), 400);
+    return () => clearTimeout(t);
+  }, [isOpen, postType, caption, bgColor, draftOwner]);
+  const discardDraft = () => {
+    clearTextVibeDraft(draftOwner);
+    setCaption('');
+    setBgColor(null);
+    setDraftRestored(false);
+    textareaRef.current?.focus();
+  };
 
   const reset = () => {
     setCaption('');
@@ -2495,6 +2614,7 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
       // Low round 6 (VIB-B06): the server has it now, so no extra copy is
       // kept on this device (it used to be merged into the feeds too).
       onPost(newVibe);
+      clearTextVibeDraft(draftOwner);
       reset();
       onClose();
     } catch (e) {
@@ -2581,8 +2701,14 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
                 <label className="text-white/40 text-[10px] uppercase tracking-wider font-bold">
                   {postType === 'text' ? 'Vibe Text' : 'Caption'}
                 </label>
+                {draftRestored && postType === 'text' && caption.trim() && (
+                  <div className="flex items-center justify-between text-xs text-white/60" data-testid="vibe-draft-restored">
+                    <span>Your unposted text is back.</span>
+                    <button type="button" onClick={discardDraft} className="min-h-11 px-2 font-semibold text-red-400 hover:underline">Discard</button>
+                  </div>
+                )}
                 {postType === 'text' && bgColor ? (
-                  <div className="rounded-2xl p-5 min-h-[120px] flex items-center justify-center transition-all" style={{ backgroundColor: bgColor }}>
+                  <div className="rounded-2xl p-5 min-h-[120px] flex items-center justify-center transition-all" style={{ background: neonGradient(bgColor) }}>
                     <textarea
                       ref={textareaRef}
                       autoFocus
@@ -2590,13 +2716,15 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
                       onChange={e => setCaption(e.target.value)}
                       placeholder="Type your vibe text..."
                       rows={3}
-                      className="w-full bg-transparent text-black text-xl font-black text-center leading-relaxed placeholder-black/40 resize-none outline-none min-h-[60px]"
+                      style={{ color: textOnColor(bgColor) }}
+                      className={`w-full bg-transparent text-xl font-black text-center leading-relaxed resize-none outline-none min-h-[60px] ${textOnColor(bgColor) === '#FFFFFF' ? 'placeholder-white/50' : 'placeholder-black/40'}`}
                     />
                   </div>
                 ) : (
                   <div className="rounded-2xl bg-white/5 border border-white/10 p-4">
                     <textarea
                       ref={textareaRef}
+                      autoFocus={postType === 'text'}
                       value={caption}
                       onChange={e => setCaption(e.target.value)}
                       placeholder={postType === 'text' ? "What's on your mind?" : "Write a caption for your Vibe..."}
@@ -2640,10 +2768,10 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
                         aria-label={`Background colour ${c}`}
                         aria-pressed={bgColor === c}
                         onClick={() => setBgColor(c)}
-                        className={`w-9 h-9 aspect-square rounded-full border-2 shrink-0 transition-all ${
-                          bgColor === c ? 'border-white scale-110 shadow-lg' : 'border-transparent hover:scale-105'
+                        className={`w-11 h-11 aspect-square rounded-full border-2 shrink-0 transition-all ${
+                          bgColor === c ? 'border-white scale-110 shadow-[0_0_14px_rgba(255,255,255,0.35)]' : 'border-transparent hover:scale-105'
                         }`}
-                        style={{ backgroundColor: c }}
+                        style={{ background: neonGradient(c) }}
                       />
                     ))}
                   </div>
@@ -2911,6 +3039,18 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
                 <Music className="w-4 h-4" /> Pick Music
               </button>
             </div>
+            {/* Improvements round 7 (VIB-I09): Post where your thumb is on a phone. */}
+            <div className="md:hidden px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-white/8 bg-[#0d0010]">
+              <button
+                type="button"
+                onClick={handlePost}
+                disabled={!canPost}
+                data-testid="vibe-post-bottom"
+                className={`w-full min-h-12 rounded-full text-base font-bold transition-all ${canPost ? 'bg-gradient-to-r from-neon-purple to-neon-blue text-white shadow-[0_0_18px_rgba(176,38,255,0.45)] active:scale-[0.98]' : 'bg-white/10 text-white/55'}`}
+              >
+                Post Vibe
+              </button>
+            </div>
           </motion.div>
 
           <input
@@ -2946,7 +3086,7 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
                         aria-pressed={bgColor === c}
                         onClick={() => { setBgColor(c); setShowColorPicker(false); }}
                         className={`aspect-square rounded-full border-2 transition-all ${bgColor === c ? 'border-white scale-110' : 'border-transparent'}`}
-                        style={{ backgroundColor: c }}
+                        style={{ background: neonGradient(c) }}
                       />
                     ))}
                   </div>
@@ -3046,6 +3186,15 @@ export default function VibesScreen() {
   ) : null;
   const currentUser = useCurrentUser();
   const [vibes, setVibes]           = useState<VibePost[]>([]);
+  // Improvements round 7 (VIB-I10): "Not interested" takes the Vibe out of the feed.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const id = String((e as CustomEvent).detail || '');
+      if (id) setVibes(prev => prev.filter(v => v.id !== id));
+    };
+    window.addEventListener('skrim_vibe_not_interested', on);
+    return () => window.removeEventListener('skrim_vibe_not_interested', on);
+  }, []);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [muted, setMuted]           = useState(false);
   const [loading, setLoading]       = useState(true);
@@ -3203,6 +3352,36 @@ export default function VibesScreen() {
   // not just "zero results this offset".
   // Orbit: your city from your profile (null = not set yet).
   const [orbitCity, setOrbitCity] = useState<string | null | undefined>(undefined);
+  // Improvements round 7 (VIB-I06): Trending had nothing, so the newest
+  // Vibes from the last 7 days are showing instead.
+  const [trendingFallback, setTrendingFallback] = useState(false);
+  const [locating, setLocating] = useState(false);
+  // Improvements round 7 (VIB-I06): one tap fills in your city for Orbit.
+  const useMyLocationForOrbit = async () => {
+    if (locating) return;
+    setLocating(true);
+    try {
+      const r = await detectArea({ force: true });
+      if (r.ok === false) { flashToast(r.message || "Couldn't find your location."); return; }
+      const loc = locationFromArea(r.area);
+      if (!loc) { flashToast("Couldn't work out your city from your location."); return; }
+      // Only fill an empty city, never overwrite one you typed.
+      const me = await getMyProfile().catch(() => null);
+      if (me && (me.location || '').trim()) {
+        flashToast(`Your city is already set to ${(me.location || '').split(',')[0].trim()}.`);
+      } else {
+        await updateMyProfile({ location: loc });
+        flashToast(`City set to ${loc.split(',')[0]}. You can change it in Edit profile.`);
+      }
+      setVibes([]);
+      setLoading(true);
+      setRefreshOffsets(prev => ({ ...prev, orbit: (prev.orbit || 0) + 1 }));
+    } catch (err) {
+      flashToast(friendlyError(err, "Couldn't save your city. Try again."));
+    } finally {
+      setLocating(false);
+    }
+  };
 
   const followingCacheRef = useRef<{ userId: string; ids: string[]; at: number } | null>(null);
   const fetchRealFollowingVibes = useCallback(async (offset: number, count: number): Promise<VibePost[]> => {
@@ -3323,8 +3502,19 @@ export default function VibesScreen() {
         //   Orbit    = creators in your city (from your profile)
         const me = resolveMyUserId();
         let initial: VibePost[];
+        setTrendingFallback(false);
         if (activeFilter === 'trending') {
           initial = (await listVibes({ sort: 'trending', limit: 20 })).filter(v => !v.resharedFromContentId).map(v => vibeViewToLegacyShape(v, me) as VibePost);
+          // Improvements round 7 (VIB-I06): nothing trending this week, so
+          // show the newest Vibes from the last 7 days with a small note.
+          if (initial.length === 0) {
+            const newest = newestWithinDays(
+              (await listVibes({ limit: 50 })).filter(v => !v.resharedFromContentId).map(v => vibeViewToLegacyShape(v, me) as VibePost),
+              Date.now(),
+              7,
+            );
+            if (newest.length > 0) { initial = newest; setTrendingFallback(true); }
+          }
         } else if (activeFilter === 'orbit') {
           const myCity = await getMyCity();
           setOrbitCity(myCity);
@@ -3540,6 +3730,12 @@ export default function VibesScreen() {
     return (
       <div ref={containerRef} className="relative w-full h-full min-h-[500px] bg-black overflow-hidden flex flex-col">
         {unavailableCard}
+      {/* Improvements round 7 (VIB-I06): say why Trending shows the newest Vibes. */}
+      {activeFilter === 'trending' && trendingFallback && (
+        <div role="status" className="absolute top-28 left-1/2 -translate-x-1/2 z-40 px-3 py-1.5 rounded-full bg-black/70 border border-neon-purple/40 text-white/80 text-xs font-semibold backdrop-blur-md pointer-events-none text-center max-w-[90%]">
+          Nothing trending this week yet, so here are the newest Vibes
+        </div>
+      )}
         {/* Filter tabs — top overlay */}
         <VibeFilterBar filters={FILTERS} active={activeFilter} onPick={(id) => { if (id === activeFilter) return; setActiveFilter(id); setVibes([]); setLoading(true); }} onSaved={() => navigate('/identity?tab=saved')} />
 
@@ -3581,6 +3777,12 @@ export default function VibesScreen() {
     return (
       <div ref={containerRef} className="relative w-full h-full min-h-[500px] bg-black overflow-hidden flex flex-col">
         {unavailableCard}
+      {/* Improvements round 7 (VIB-I06): say why Trending shows the newest Vibes. */}
+      {activeFilter === 'trending' && trendingFallback && (
+        <div role="status" className="absolute top-28 left-1/2 -translate-x-1/2 z-40 px-3 py-1.5 rounded-full bg-black/70 border border-neon-purple/40 text-white/80 text-xs font-semibold backdrop-blur-md pointer-events-none text-center max-w-[90%]">
+          Nothing trending this week yet, so here are the newest Vibes
+        </div>
+      )}
         {/* Filter tabs — top overlay */}
         <VibeFilterBar filters={FILTERS} active={activeFilter} onPick={(id) => { if (id === activeFilter) return; setActiveFilter(id); setVibes([]); setLoading(true); }} onSaved={() => navigate('/identity?tab=saved')} />
 
@@ -3624,7 +3826,7 @@ export default function VibesScreen() {
             {activeFilter === 'orbit'
               ? (orbitCity
                 ? `Orbit shows Vibes from people in ${orbitCity}. Be the first to post one!`
-                : "Orbit shows Vibes from people in your city. Add your city to your profile (Identity → Edit profile → Location).")
+                : "Orbit shows Vibes from people in your city. Use your location once, or add your city in Edit profile.")
               : activeFilter === 'trending'
               ? "Trending shows Vibes getting real reactions and comments this week. React to Vibes you love to lift them up."
               : activeFilter === 'following' && followsNobody
@@ -3635,12 +3837,27 @@ export default function VibesScreen() {
               ? "The people you follow haven't posted any vibes yet."
               : "There are no vibes posted in this category yet. Be the first to share one!"}
           </p>
+          {activeFilter === 'orbit' && orbitCity === null ? (
+            <div className="flex flex-col items-center gap-3" data-testid="orbit-use-location">
+              <button
+                onClick={useMyLocationForOrbit}
+                disabled={locating}
+                className="min-h-11 px-6 py-2.5 rounded-full bg-gradient-to-r from-neon-purple to-neon-blue text-white font-bold text-sm shadow-lg shadow-neon-purple/30 active:scale-95 transition-transform disabled:opacity-60 inline-flex items-center gap-2"
+              >
+                <MapPin className="w-4 h-4" aria-hidden="true" />
+                {locating ? 'Finding your city…' : 'Use my location'}
+              </button>
+              <p className="text-white/40 text-xs max-w-xs">Only your city is saved on your profile, never your exact spot.</p>
+              <button onClick={() => navigate('/identity')} className="min-h-11 px-4 text-white/60 text-sm font-semibold hover:text-white">Type my city instead</button>
+            </div>
+          ) : (
           <button
             onClick={() => setIsCreateOpen(true)}
             className="px-6 py-2.5 rounded-full bg-gradient-to-r from-neon-purple to-neon-blue text-white font-bold text-sm shadow-lg shadow-neon-purple/30 active:scale-95 transition-transform"
           >
             Create a Vibe
           </button>
+          )}
         </div>
         <VibeCreateSheet
           isOpen={isCreateOpen}
@@ -3655,6 +3872,12 @@ export default function VibesScreen() {
   return (
     <div ref={containerRef} className="relative w-full h-full min-h-[500px] bg-black overflow-hidden flex flex-col">
         {unavailableCard}
+      {/* Improvements round 7 (VIB-I06): say why Trending shows the newest Vibes. */}
+      {activeFilter === 'trending' && trendingFallback && (
+        <div role="status" className="absolute top-28 left-1/2 -translate-x-1/2 z-40 px-3 py-1.5 rounded-full bg-black/70 border border-neon-purple/40 text-white/80 text-xs font-semibold backdrop-blur-md pointer-events-none text-center max-w-[90%]">
+          Nothing trending this week yet, so here are the newest Vibes
+        </div>
+      )}
       {/* Toast Signal Container inside Frame */}
       <AnimatePresence>
         {toastMessage && (
