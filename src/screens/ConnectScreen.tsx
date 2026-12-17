@@ -59,9 +59,10 @@ import { chipUnreadCounts, chipBadge } from '../lib/chat/chatFilters';
 import { isStreakAtRisk, streakLeftLabel } from '../lib/chat/streakRisk';
 import { searchSavedChat } from '../lib/chat/chatSearch';
 import { profileLink } from '../lib/profileLink';
+import { moodEmoji, pinLimitReached, PIN_LIMIT, useInboxTyping, usePeerMoods } from '../lib/chat/chatListLive';
 
 
-function SwipeableChatRow({ chat, onClick, folderId, onOpenFolderPicker, onMute, onPin, onDelete, selected }: { chat: any, onClick: any, folderId?: string | null, onOpenFolderPicker?: () => void, onMute?: () => void, onPin?: () => void, onDelete?: () => void, selected?: boolean, key?: React.Key }) {
+function SwipeableChatRow({ chat, onClick, folderId, onOpenFolderPicker, onMute, onPin, onDelete, selected, typing, mood }: { chat: any, onClick: any, folderId?: string | null, onOpenFolderPicker?: () => void, onMute?: () => void, onPin?: () => void, onDelete?: () => void, selected?: boolean, typing?: boolean, mood?: string | null, key?: React.Key }) {
     const navigate = useNavigate();
     const { width } = useWindowDimensions();
     const isMobile = width < 768;
@@ -179,6 +180,8 @@ function SwipeableChatRow({ chat, onClick, folderId, onOpenFolderPicker, onMute,
                 }}
                 style={{ touchAction: 'pan-y', x }}
             >
+                {/* CON-I25: pinned chats get a purple edge on the left. */}
+                {chat.pinned && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-neon-purple shadow-[0_0_8px_rgba(176,38,255,0.7)]" aria-hidden data-testid="row-pinned-edge" />}
                 {/* Avatar Area */}
                 {/* CON-B27: the name opens the chat; the photo opens the profile. */}
                 <div 
@@ -201,6 +204,10 @@ function SwipeableChatRow({ chat, onClick, folderId, onOpenFolderPicker, onMute,
                             <UserAvatar src={chat.avatar} name={chat.name} size={48} />
                             {chat.online && (
                                 <div className="absolute right-0 bottom-0 w-3.5 h-3.5 bg-emerald-500 rounded-full border-[2.5px] border-[#0A0A12]" />
+                            )}
+                            {/* CON-I19: their mood, on the photo's top corner. */}
+                            {mood && (
+                                <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#0A0A12] flex items-center justify-center text-[12px] leading-none" aria-label="Their mood" data-testid="row-mood">{mood}</span>
                             )}
                         </>
                     )}
@@ -229,12 +236,14 @@ function SwipeableChatRow({ chat, onClick, folderId, onOpenFolderPicker, onMute,
                           })()}
                         </div>
                         {chat.pinned && <Pin className="w-3 h-3 text-[10px] fill-gray-500 text-gray-500 ml-1.5 shrink-0" />}
-                        {chat.muted && <VolumeX className="w-3 h-3 text-gray-500 ml-1.5 shrink-0" aria-label="Muted" />}
+                        {chat.muted && <span className="text-[11px] ml-1.5 shrink-0 opacity-70" role="img" aria-label="Muted" data-testid="row-muted">🔕</span>}
                         {isChatLocked(chat.id) && <Lock className="w-3 h-3 text-neon-purple ml-1.5 shrink-0" />}
                         {folderId && <Folder className="w-3 h-3 text-gray-500 ml-1.5 shrink-0" />}
                     </div>
                     <div className="flex items-center">
-                        {draft && !(chat.unread > 0) ? (
+                        {typing ? (
+                        <p className="text-[13px] truncate leading-tight mt-1 text-neon-blue font-semibold" data-testid="row-typing">typing…</p>
+                        ) : draft && !(chat.unread > 0) ? (
                         <p className="text-[13px] truncate leading-tight mt-1 text-gray-400" data-testid="chat-row-draft">
                             <span className="text-[#FF2E9F] font-semibold mr-1">Draft:</span>
                             {draftPreview(draft)}
@@ -1168,6 +1177,10 @@ export default function ConnectScreen() {
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
 
+  // CON-I19: live "typing…" and moods for the chat list (before any early return).
+  const typingRooms = useInboxTyping();
+  const peerMoods = usePeerMoods(conversations.map((c) => conversationToChatRow(c)).filter((r: any) => !r.isGroup && r.peerUserId).map((r: any) => String(r.peerUserId)));
+
   if (targetUserParam) {
     // Legacy entry point (?user=username) — redirect to the canonical chat
     // thread screen so messages (including shared Sparks) render correctly
@@ -1613,9 +1626,18 @@ export default function ConnectScreen() {
                        folderId={getFolderForChat(chat.id)}
                        onOpenFolderPicker={() => setFolderPickerChatId(chat.id)}
                        onMute={() => updateChatPrefs(chat.id, { muted: !chat.muted })}
-                       onPin={() => updateChatPrefs(chat.id, { pinned: !chat.pinned })}
+                       onPin={() => {
+                         // CON-I25: at most 3 pinned chats.
+                         if (!chat.pinned && pinLimitReached(ALL_CHATS.filter((c: any) => c.pinned).length)) {
+                           showToast(`You can pin up to ${PIN_LIMIT} chats. Unpin one first.`);
+                           return;
+                         }
+                         updateChatPrefs(chat.id, { pinned: !chat.pinned });
+                       }}
                        onDelete={() => setDeleteChatTarget(chat)}
                        selected={openChatId === chat.id}
+                       typing={!chat.isGroup && !!chat.peerUserId && !!currentUser?.id && typingRooms.has(deriveChatPairRoomId(currentUser.id, chat.peerUserId))}
+                       mood={!chat.isGroup && chat.peerUserId ? moodEmoji(peerMoods[chat.peerUserId]) : null}
                      />
                   ))}
                   {messageHits.length > 0 && (

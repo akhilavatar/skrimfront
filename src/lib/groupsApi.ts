@@ -17,11 +17,23 @@ export interface Group {
   skipped?: SkippedMember[];
   /** CON-I28: the one announcement pinned at the top of the chat (message id only; text stays encrypted). */
   pinnedAnnouncement?: PinnedAnnouncement | null;
+  /** CON-I34: only owners and admins can send messages. */
+  onlyAdminsSend?: boolean;
+  /** CON-I34: seconds a member waits between messages (0 = off). */
+  slowModeSeconds?: number;
 }
 export interface PinnedAnnouncement { messageId: string; pinnedBy: string | null; pinnedByName: string | null; pinnedAt: string }
 /** Live event other members get when an admin pins or unpins an announcement. */
 export const GROUP_ANNOUNCEMENT_PINNED_TYPE = 'group-announcement-pinned';
-export interface GroupDetails { description?: string | null; rules?: string | null; visibility?: GroupVisibility }
+export interface GroupDetails { description?: string | null; rules?: string | null; visibility?: GroupVisibility; onlyAdminsSend?: boolean; slowModeSeconds?: number }
+/** CON-I34: the slow-mode choices the server accepts, in seconds. */
+export const SLOW_MODE_CHOICES = [0, 10, 30, 60, 300, 900, 3600] as const;
+export function slowModeLabel(seconds: number): string {
+  if (!seconds) return 'Off';
+  if (seconds < 60) return `${seconds} seconds`;
+  if (seconds < 3600) return `${seconds / 60} minute${seconds === 60 ? '' : 's'}`;
+  return '1 hour';
+}
 
 /** "Added 3 · 1 couldn't be added (blocked)" style summary for toasts. */
 export function skippedSummary(skipped?: SkippedMember[]): string {
@@ -89,10 +101,10 @@ export async function deleteGroup(id: string) {
 }
 
 /** Invite link settings. A link exists only once an admin creates one. */
-export interface InviteLink { token: string | null; enabled: boolean; expiresAt: string | null; maxUses: number | null; uses: number }
+export interface InviteLink { token: string | null; enabled: boolean; expiresAt: string | null; maxUses: number | null; uses: number; requireApproval?: boolean; pendingRequests?: number }
 export const getInviteLink = async (id: string) => (await call<{ link: InviteLink }>('GET', `/groups/${encodeURIComponent(id)}/invite-link`)).link;
 export const createInviteLink = async (id: string, reset = false) => (await call<{ link: InviteLink }>('POST', `/groups/${encodeURIComponent(id)}/invite-link`, { reset })).link;
-export const updateInviteLink = async (id: string, patch: { enabled?: boolean; reset?: boolean; expiresInHours?: number | null; maxUses?: number | null }) =>
+export const updateInviteLink = async (id: string, patch: { enabled?: boolean; reset?: boolean; expiresInHours?: number | null; maxUses?: number | null; requireApproval?: boolean }) =>
   (await call<{ link: InviteLink }>('PATCH', `/groups/${encodeURIComponent(id)}/invite-link`, patch)).link;
 
 /** Group messages Part 2 — membership notices ("Priya added Ravi"), since you joined. */
@@ -112,3 +124,10 @@ export async function listGroupEvents(id: string, afterId?: string): Promise<Gro
   const q = afterId ? `?after=${encodeURIComponent(afterId)}` : '';
   return (await call<{ events: GroupEvent[] }>('GET', `/groups/${encodeURIComponent(id)}/events${q}`)).events;
 }
+
+/** Round 4 (CON-I32): people waiting for an admin to let them in through the link. */
+export interface JoinRequest { userId: string; displayName: string | null; username: string | null; avatarUrl: string | null; requestedAt: string }
+export const listJoinRequests = async (id: string) =>
+  (await call<{ requests: JoinRequest[] }>('GET', `/groups/${encodeURIComponent(id)}/join-requests`)).requests;
+export const answerJoinRequest = async (id: string, userId: string, approve: boolean) =>
+  (await call<{ outcome: 'approved' | 'declined' }>('POST', `/groups/${encodeURIComponent(id)}/join-requests/${encodeURIComponent(userId)}`, { approve })).outcome;

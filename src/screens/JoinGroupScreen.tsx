@@ -13,10 +13,12 @@ export default function JoinGroupScreen() {
   const [group, setGroup] = useState<GroupInvitePreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
+  // CON-I32: this group's link needs an admin's yes; the request is waiting.
+  const [requested, setRequested] = useState(false);
 
   useEffect(() => {
     previewGroupInvite(token)
-      .then(setGroup)
+      .then((g) => { setGroup(g); if (g.requested) setRequested(true); })
       .catch((e: any) => setError(e?.message || "This invite link doesn't work any more."));
   }, [token]);
 
@@ -26,6 +28,7 @@ export default function JoinGroupScreen() {
     setError(null);
     try {
       const r = await joinGroupInvite(token);
+      if (r.requested) { setRequested(true); setJoining(false); return; }
       window.dispatchEvent(new Event(GROUPS_CHANGED_EVENT));
       navigate(`/chat/${r.conversationId}`, { replace: true });
     } catch (e: any) {
@@ -62,9 +65,13 @@ export default function JoinGroupScreen() {
             <button onClick={() => navigate(`/chat/${group.conversationId}`, { replace: true })} className="w-full max-w-xs py-3 rounded-2xl font-bold text-sm text-white bg-white/10">
               You're already in — open chat
             </button>
+          ) : requested ? (
+            <p className="w-full max-w-xs py-3 rounded-2xl text-sm text-white/80 bg-white/5 border border-white/10" role="status" data-testid="join-requested">
+              Request sent. An admin will let you in.
+            </p>
           ) : (
             <button onClick={join} disabled={joining} className="w-full max-w-xs py-3 rounded-2xl font-bold text-sm text-white bg-gradient-to-r from-[#B026FF] to-[#00F0FF] disabled:opacity-50">
-              {joining ? 'Joining…' : 'Join group'}
+              {joining ? 'Joining…' : group.requiresApproval ? 'Ask to join' : 'Join group'}
             </button>
           )}
           <button onClick={leave} className="mt-3 w-full max-w-xs py-3 rounded-2xl font-bold text-sm text-white/70 hover:text-white">Cancel</button>

@@ -1,7 +1,9 @@
 import { COLORS } from '../constants/colors';
 import React, { useState, useRef, useEffect } from 'react';
 import { UserAvatar } from './ui/UserAvatar';
-import { Check, CheckCheck, Clock, WifiOff, Play, Pause, File, Download, MapPin, Copy, Music, Crown, Loader2, Megaphone, BarChart3 } from 'lucide-react';
+import { Check, CheckCheck, Clock, WifiOff, Play, Pause, File, Download, MapPin, Copy, Music, Crown, Loader2, Megaphone, BarChart3, Reply, SmilePlus, MoreHorizontal, Star, Trophy } from 'lucide-react';
+import { isSwipeReply, swipeOffset, movedTooFar, isDoubleTap } from '../lib/chat/bubbleGestures';
+import { winnerLine } from '../lib/chat/pollTemplates';
 import { flashToast } from '../lib/flashToast';
 import { motion, useAnimation, AnimatePresence } from 'motion/react';
 import { Message, Mood, Theme } from '../types';
@@ -23,6 +25,14 @@ interface Props {
   onRematchChallenge?: () => void;
   onVotePoll?: (messageId: string, optionId: string) => void;
   onEndPoll?: (messageId: string) => void;
+  /** Round 4 (CON-I07): swipe right on a message to reply to it. */
+  onSwipeReply?: () => void;
+  /** Round 4 (CON-I07): double-tap a message to react with ❤️. */
+  onDoubleTap?: () => void;
+  /** Round 4 (CON-I21): running score with this friend, shown on game results. */
+  tallyText?: string;
+  /** Round 4 (CON-I23): this message is starred. */
+  isStarred?: boolean;
 }
 
 const VoiceContent = ({ message, isMe }: { message: any, isMe: boolean }) => {
@@ -63,7 +73,7 @@ function senderNameColor(key: string | undefined): string {
   return SENDER_NAME_COLORS[h % SENDER_NAME_COLORS.length];
 }
 
-export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, mood, theme, isPinned, onLongPress, onReactionClick, onAcceptChallenge, onDeclineChallenge, onRematchChallenge, onVotePoll, onEndPoll }: Props) {
+export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, mood, theme, isPinned, onLongPress, onReactionClick, onAcceptChallenge, onDeclineChallenge, onRematchChallenge, onVotePoll, onEndPoll, onSwipeReply, onDoubleTap, tallyText, isStarred }: Props) {
   const isMe = message.sender === 'me';
   
   const [isActive, setIsActive] = useState(false);
@@ -96,12 +106,23 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
     }
   };
 
-  const handlePointerDown = () => {
+  // Round 4 (CON-I07): hold for the menu, swipe right to reply, double-tap
+  // to react. Moving the finger (scrolling) cancels the hold.
+  const pressStart = useRef<{ x: number; y: number; id: number; touch: boolean; onControl: boolean } | null>(null);
+  const longPressed = useRef(false);
+  const lastTapAt = useRef(0);
+  const [dragX, setDragX] = useState(0);
+
+  const handlePointerDown = (e: React.PointerEvent) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    const onControl = !!(e.target as HTMLElement | null)?.closest?.('button, a, input, audio, video, [role="radio"]');
+    pressStart.current = { x: e.clientX, y: e.clientY, id: e.pointerId, touch: e.pointerType !== 'mouse', onControl };
+    longPressed.current = false;
     pressTimer.current = setTimeout(() => {
+      longPressed.current = true;
       setIsActive(true);
       if (navigator.vibrate) navigator.vibrate(50);
       onLongPress?.(message);
-      // Remove active state after a bit or let parent handle, but for scale we can just revert
       setTimeout(() => setIsActive(false), 200);
     }, 350);
   };
@@ -109,6 +130,38 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
   const clearTimer = () => {
     if (pressTimer.current) clearTimeout(pressTimer.current);
     setIsActive(false);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    const s = pressStart.current;
+    if (!s || s.id !== e.pointerId) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (movedTooFar(dx, dy)) clearTimer();
+    if (s.touch && onSwipeReply && !s.onControl) setDragX(swipeOffset(dx, dy));
+  };
+
+  const endPress = (e: React.PointerEvent, cancelled: boolean) => {
+    clearTimer();
+    const s = pressStart.current;
+    pressStart.current = null;
+    setDragX(0);
+    if (!s || cancelled || longPressed.current) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (s.touch && onSwipeReply && !s.onControl && isSwipeReply(dx, dy)) {
+      if (navigator.vibrate) navigator.vibrate(10);
+      onSwipeReply();
+      return;
+    }
+    if (movedTooFar(dx, dy) || s.onControl) return;
+    const now = Date.now();
+    if (onDoubleTap && isDoubleTap(lastTapAt.current, now)) {
+      lastTapAt.current = 0;
+      onDoubleTap();
+      return;
+    }
+    lastTapAt.current = now;
   };
 
   // Border radius logic based on consecutive messages
@@ -479,9 +532,15 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
               <p className="text-white/80 text-xs italic">"{message.resultMessage}"</p>
             </div>
 
+            {tallyText && (
+              <div className="mb-3 flex items-center justify-center gap-1.5 text-[13px] font-bold text-white" data-testid="challenge-tally">
+                <Trophy size={14} className="text-yellow-400" aria-hidden /> {tallyText}
+              </div>
+            )}
+
             <div className="flex gap-2">
-               <button onClick={onRematchChallenge} className="flex-1 bg-white/10 hover:bg-white/20 text-white text-xs font-bold py-2 rounded transition-colors flex items-center justify-center gap-1">
-                  🔄 Rematch!
+               <button type="button" onClick={(e) => { e.stopPropagation(); onRematchChallenge?.(); }} className="flex-1 min-h-11 bg-white/10 hover:bg-white/20 text-white text-sm font-bold rounded-lg transition-colors flex items-center justify-center gap-1">
+                  🔄 Rematch
                </button>
             </div>
           </div>
@@ -920,6 +979,12 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
                 );
               })}
             </div>
+            {ended && (
+              <div className="mt-2 flex items-center gap-2 rounded-xl px-3 py-2 bg-gradient-to-r from-yellow-500/20 to-neon-purple/20 border border-yellow-400/40" data-testid="poll-winner">
+                <Trophy size={16} className="text-yellow-400 shrink-0" aria-hidden />
+                <span className="text-white text-sm font-bold">{winnerLine(message.poll.options)}</span>
+              </div>
+            )}
             <div className="flex items-center justify-between mt-2">
               <span className="text-white/60 text-xs">
                 {totalVotes} vote{totalVotes !== 1 ? 's' : ''}{ended ? ' · Poll ended' : ''}
@@ -965,15 +1030,31 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
               {message.senderName}
            </span>
         )}
-        <div className="relative max-w-[82%] md:max-w-[70%]">
+        <div className="relative max-w-[82%] md:max-w-[70%] group/bubble">
+          {/* Round 4 (CON-I07): the reply arrow that shows while you swipe. */}
+          {dragX > 0 && (
+            <div className="absolute top-1/2 -translate-y-1/2 -left-9 w-7 h-7 rounded-full bg-white/10 flex items-center justify-center" style={{ opacity: Math.min(1, dragX / 60) }} aria-hidden>
+              <Reply size={14} className="text-[#00F0FF]" />
+            </div>
+          )}
+          {/* Round 4 (CON-I07): on a computer, a small bar on hover. */}
+          {onLongPress && message.type !== 'system' && (
+            <div className={`hidden [@media(hover:hover)]:group-hover/bubble:flex absolute -top-4 ${isMe ? 'right-1' : 'left-1'} z-20 items-center gap-0.5 rounded-full bg-[#0A0A12]/90 border border-white/15 backdrop-blur-md px-1 py-0.5 shadow-lg`}>
+              <button type="button" aria-label="React" title="React" onClick={(e) => { e.stopPropagation(); onLongPress(message); }} className="w-8 h-8 rounded-full flex items-center justify-center text-white/80 hover:bg-white/10"><SmilePlus size={15} /></button>
+              {onSwipeReply && <button type="button" aria-label="Reply" title="Reply" onClick={(e) => { e.stopPropagation(); onSwipeReply(); }} className="w-8 h-8 rounded-full flex items-center justify-center text-white/80 hover:bg-white/10"><Reply size={15} /></button>}
+              <button type="button" aria-label="More options" title="More" onClick={(e) => { e.stopPropagation(); onLongPress(message); }} className="w-8 h-8 rounded-full flex items-center justify-center text-white/80 hover:bg-white/10"><MoreHorizontal size={15} /></button>
+            </div>
+          )}
           <motion.div 
             onPointerDown={handlePointerDown}
-            onPointerUp={clearTimer}
-            onPointerCancel={clearTimer}
-            onPointerLeave={clearTimer}
-            animate={{ scale: isActive ? 1.05 : 1 }}
-            transition={{ type: 'spring', damping: 20 }}
-            style={bubbleStyle}
+            onPointerMove={handlePointerMove}
+            onPointerUp={(e) => endPress(e, false)}
+            onPointerCancel={(e) => endPress(e, true)}
+            onPointerLeave={(e) => { if (e.pointerType === 'mouse') endPress(e, true); }}
+            onContextMenu={(e) => { if (!onLongPress) return; e.preventDefault(); clearTimer(); longPressed.current = true; onLongPress(message); }}
+            animate={{ scale: isActive ? 1.05 : 1, x: dragX }}
+            transition={dragX ? { duration: 0 } : { type: 'spring', damping: 20 }}
+            style={{ ...bubbleStyle, touchAction: 'pan-y' }}
             className="select-none cursor-pointer"
           >
             {message.replyTo && (
@@ -1013,10 +1094,10 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
         </div>
         
         {/* Pin indicator */}
-        {isPinned && (
-          <div className={`flex items-center gap-1 mt-0.5 ${isMe ? 'justify-end pr-1' : 'justify-start pl-1'}`}>
-            <span className="text-[10px]">📌</span>
-            <span className="text-[10px] text-purple-400 font-medium">Pinned</span>
+        {(isPinned || isStarred) && (
+          <div className={`flex items-center gap-2 mt-0.5 ${isMe ? 'justify-end pr-1' : 'justify-start pl-1'}`}>
+            {isPinned && <span className="flex items-center gap-1"><span className="text-[10px]">📌</span><span className="text-[10px] text-purple-400 font-medium">Pinned</span></span>}
+            {isStarred && <span className="flex items-center gap-1 text-[10px] text-yellow-300 font-medium"><Star size={10} className="fill-yellow-300" aria-hidden /> Starred</span>}
           </div>
         )}
 
