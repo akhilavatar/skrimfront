@@ -243,7 +243,7 @@ export type Message = SystemMessage | TextMessage | VoiceMessage | ImageMessage 
 export interface SystemMessage extends BaseMessage {
   type: 'system';
   text: string;
-  notice: 'created' | 'added' | 'removed' | 'left' | 'role' | 'owner' | 'renamed' | 'photo' | 'info';
+  notice: 'created' | 'added' | 'removed' | 'left' | 'role' | 'owner' | 'renamed' | 'photo' | 'info' | 'call';
 }
 
 export interface ContactShareMessage extends BaseMessage {

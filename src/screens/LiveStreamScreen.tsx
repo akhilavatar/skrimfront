@@ -37,9 +37,9 @@
 // relay (via joinRoomOnly), but no live video — flagged clearly in the
 // UI below rather than silently showing nothing or faking a feed.
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
-import { CameraOff, Mic, MicOff, Radio, Smile, Users, Video as VideoIcon, X, ChevronLeft } from 'lucide-react';
+import { CameraOff, Mic, MicOff, Radio, Smile, Users, Video as VideoIcon, X } from 'lucide-react';
 import { useAuthStore } from "../store/authStore";
 import { callEngine } from "../lib/e2e/calling/callEngine";
 import { GroupCallGrid } from "../components/calling/GroupCallGrid";
@@ -54,6 +54,10 @@ import { configureStreamApiAuthHeader, configureStreamApiBaseUrl, endStream } fr
 import { getSignalingHttpUrl } from "../lib/getSignalingUrl";
 import { flashToast } from "../lib/flashToast";
 import type { StreamSummary } from "../lib/streaming/types";
+import type { GoLiveChoice } from "../lib/streaming/GoLiveCheck";
+import { liveShareLink, liveTitle } from "../lib/streaming/liveCards";
+import { IconButton } from "../components/ui/IconButton";
+import { BackIcon, Share2 } from "../components/ui/icons";
 
 const REACTION_EMOJIS = ["❤️", "🔥", "😂", "😮", "👏"];
 
@@ -94,23 +98,27 @@ export default function LiveStreamScreen() {
   }, []);
 
   const [activeStream, setActiveStream] = useState<StreamSummary | null>(null);
+  const [goLiveChoice, setGoLiveChoice] = useState<GoLiveChoice | undefined>(undefined);
+  const [searchParams] = useSearchParams();
+  const sharedRoomId = searchParams.get("room");
 
   if (!activeStream) {
     return (
       <div className="min-h-screen bg-[#0A0A14] pb-24">
         <header className="sticky top-0 z-20 bg-[#0A0A14]/80 backdrop-blur-xl flex items-center gap-3 px-4 py-3 border-b border-white/5">
-          <button
-            onClick={() => navigate(-1)}
-            aria-label="Back"
-            className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors"
-          >
-            <ChevronLeft className="w-6 h-6 text-white" />
-          </button>
+          <IconButton icon={BackIcon} label="Back" onClick={() => navigate(-1)} iconClassName="w-6 h-6" />
           <h1 className="text-lg font-bold text-white flex items-center gap-2">
             <Radio className="w-4 h-4 text-neon-blue" /> Live
           </h1>
         </header>
-        <StreamDiscovery onSelectStream={setActiveStream} />
+        <StreamDiscovery
+          myUserId={myUserId}
+          initialRoomId={sharedRoomId}
+          onSelectStream={(stream, choice) => {
+            setGoLiveChoice(choice);
+            setActiveStream(stream);
+          }}
+        />
       </div>
     );
   }
@@ -121,7 +129,11 @@ export default function LiveStreamScreen() {
       myUserId={myUserId}
       myDisplayName={myDisplayName}
       myAvatar={myAvatar}
-      onLeave={() => setActiveStream(null)}
+      startChoice={goLiveChoice}
+      onLeave={() => {
+        setGoLiveChoice(undefined);
+        setActiveStream(null);
+      }}
     />
   );
 }
@@ -131,12 +143,15 @@ function StreamWatchView({
   myUserId,
   myDisplayName,
   myAvatar,
+  startChoice,
   onLeave,
 }: {
   stream: StreamSummary;
   myUserId: string;
   myDisplayName: string;
   myAvatar?: string;
+  /** Improvement round 5: the host's mic/camera choice from the "Ready?" check. */
+  startChoice?: GoLiveChoice;
   onLeave: () => void;
 }) {
   const isHost = stream.created_by === myUserId;
@@ -234,6 +249,38 @@ function StreamWatchView({
     if (localStream) setInCall(true);
   }, [localStream]);
 
+  // Improvement round 5 (CALL-I06): honour the mic/camera choice made on
+  // the "Ready?" check once the host's media is up.
+  const [appliedChoice, setAppliedChoice] = useState(false);
+  useEffect(() => {
+    if (!isHost || !inCall || appliedChoice || !startChoice) return;
+    setAppliedChoice(true);
+    if (!startChoice.micOn) {
+      callEngine.groupMuteMic(true);
+      setIsMuted(true);
+    }
+    if (!startChoice.cameraOn) {
+      callEngine.groupToggleCamera(false);
+      setIsCameraOff(true);
+    }
+  }, [isHost, inCall, appliedChoice, startChoice]);
+
+  const handleShare = async () => {
+    const link = liveShareLink(window.location.origin, roomId);
+    const title = liveTitle(stream);
+    try {
+      if (navigator.share) {
+        await navigator.share({ title, text: `Watch ${title} on Skrim`, url: link });
+        return;
+      }
+      await navigator.clipboard.writeText(link);
+      flashToast("Link copied");
+    } catch (err) {
+      if ((err as { name?: string })?.name === "AbortError") return;
+      flashToast("Couldn't copy the link");
+    }
+  };
+
   const viewerCount = useStreamStore((s) => s.viewerCount);
   const streamEnded = useStreamStore((s) => s.ended);
 
@@ -299,7 +346,7 @@ function StreamWatchView({
             <p className="text-white/50 text-sm max-w-xs">
               {joinError
                 ? joinError
-                : "Live video preview isn't available for viewers yet — request to join the stage to be seen and heard. Chat, reactions, and polls work fully while you wait."}
+                : "You're in. Video shows here for people on stage. Watching viewers can chat, react and vote now, and can ask to join the stage to be seen and heard."}
             </p>
           </div>
         )}
@@ -315,6 +362,8 @@ function StreamWatchView({
               <Users className="w-3 h-3" /> {viewerCount}
             </span>
           </div>
+          <div className="flex items-center gap-2">
+          <IconButton icon={Share2} label="Share this live" variant="glass" onClick={() => void handleShare()} className="!bg-black/50" iconClassName="w-4 h-4" />
           <button
             onClick={() => void handleEndOrLeave()}
             disabled={ending}
@@ -322,6 +371,7 @@ function StreamWatchView({
           >
             <X className="w-3.5 h-3.5" /> {isHost ? (ending ? "Ending…" : "End stream") : "Leave"}
           </button>
+          </div>
         </div>
 
         <div className="absolute bottom-4 left-4 z-20 flex items-end gap-2">
@@ -384,7 +434,7 @@ function StreamWatchView({
       {/* Sidebar: chat, polls, guest requests */}
       <div className="w-full lg:w-[360px] shrink-0 flex flex-col border-t lg:border-t-0 lg:border-l border-white/10 bg-[#0A0A14] min-h-0">
         <div className="p-3 border-b border-white/5 shrink-0">
-          <h2 className="text-white font-bold text-sm truncate">{stream.metadata.title?.trim() || (stream.host_name ? `${stream.host_name}'s live` : "Live stream")}</h2>
+          <h2 className="text-white font-bold text-sm truncate">{liveTitle(stream)}</h2>
           {onStageUserIds.size > 0 && (
             <p className="text-white/40 text-[11px] mt-0.5">{onStageUserIds.size} on stage</p>
           )}

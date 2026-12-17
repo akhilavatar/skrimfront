@@ -14,16 +14,22 @@ import { sendChatMessageHeadless } from '../lib/e2e/chatSend';
 import { resolveMyUserId } from '../lib/notificationsApi';
 import { flashToast } from '../lib/flashToast';
 import { useRemoteSpeaking } from '../lib/e2e/calling/useRemoteSpeaking';
+import { applyAudioOutput } from '../lib/calling/audioDevices';
+import { useWakeLock } from '../lib/calling/useWakeLock';
+import { CALL_THEME } from '../lib/calling/callTheme';
+import { CallSoundSheet } from './calling/CallSoundSheet';
 
 // Plays the remote peer's live audio track from the real WebRTC call engine.
 // Renders no visible UI.
-const RemoteAudio: React.FC<{ stream: MediaStream | null }> = ({ stream }) => {
+const RemoteAudio: React.FC<{ stream: MediaStream | null; outputId?: string }> = ({ stream, outputId = "" }) => {
   const ref = useRef<HTMLAudioElement | null>(null);
   useEffect(() => {
     if (ref.current) {
       ref.current.srcObject = stream || null;
     }
   }, [stream]);
+  // Round 5 (CALL-I03): play through the speaker / Bluetooth picked in the Sound sheet.
+  useEffect(() => { applyAudioOutput(ref.current, outputId); }, [outputId, stream]);
   return <audio ref={ref} autoPlay className="hidden" />;
 };
 
@@ -445,6 +451,10 @@ const AudioCallScreen = () => {
   // don't also pop open this full-screen overlay on top of it. Never true
   // for a 1:1 call (nothing sets collabRoomActive in that path), so this
   // has no effect there.
+  // Round 5 (CALL-I07): keep the screen on while talking.
+  useWakeLock(store.isActive && store.type === "audio" && store.state === "active");
+  const [showSound, setShowSound] = useState(false);
+
   if (!store.isActive || store.type === "video" || (store.isGroupCall && store.collabRoomActive)) return null;
 
   if (store.isMinimized) {
@@ -455,6 +465,8 @@ const AudioCallScreen = () => {
         exit={{ y: -100, opacity: 0 }}
         className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] bg-[#111]/90 backdrop-blur-md border-l-4 border-l-skrim-success border border-white/10 rounded-full px-5 py-2.5 flex items-center gap-4 shadow-[0_4px_20px_rgba(34,197,94,0.2)]"
       >
+        {/* Keep hearing the other person while the call is minimized. */}
+        <RemoteAudio stream={spatializedRemoteStream ?? store.remoteStream} outputId={store.audioOutputId} />
         <span className="text-white text-sm font-medium flex items-center gap-2">
           <Phone className="w-4 h-4 text-skrim-success" />
           {store.contact?.name} · {formatTime(store.duration)}
@@ -520,9 +532,10 @@ const AudioCallScreen = () => {
       animate={{ y: 0 }}
       exit={{ y: "100%", opacity: 0 }}
       transition={{ type: "spring", damping: 25, stiffness: 200 }}
-      className={`fixed inset-0 z-[9999] bg-[#0A0A16] flex flex-col justify-between font-sans ${store.state === "incoming" ? "overflow-y-auto overflow-x-hidden" : "overflow-hidden"}`}
+      className={`fixed inset-0 z-[9999] ${CALL_THEME.screen} flex flex-col justify-between font-sans ${store.state === "incoming" ? "overflow-y-auto overflow-x-hidden" : "overflow-hidden"}`}
     >
-      <RemoteAudio stream={spatializedRemoteStream ?? store.remoteStream} />
+      <RemoteAudio stream={spatializedRemoteStream ?? store.remoteStream} outputId={store.audioOutputId} />
+      <CallSoundSheet open={showSound} onClose={() => setShowSound(false)} video={false} />
       <DriftingStars />
 
       {/* BACKGROUND EFFECTS */}
@@ -967,8 +980,9 @@ const AudioCallScreen = () => {
             </button>
 
             <button
-              onClick={store.toggleSpeaker}
-              aria-label={store.isSpeaker ? "Turn speaker off" : "Turn speaker on"}
+              onClick={() => setShowSound(true)}
+              aria-label="Sound: speaker, Bluetooth or microphone"
+              aria-haspopup="dialog"
               aria-pressed={store.isSpeaker}
               className={`p-4 rounded-full transition-all flex flex-col items-center gap-1 ${store.isSpeaker ? "text-neon-blue shadow-[0_0_20px_rgba(0,212,255,0.3)] bg-neon-blue/10" : "text-white/70 hover:bg-white/10 hover:text-white"}`}
             >

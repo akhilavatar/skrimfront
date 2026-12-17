@@ -125,6 +125,9 @@ export interface StreamSummary {
   metadata: { title?: string } & Record<string, unknown>;
   /** The host's public name, from the server's stream list (round 12). */
   host_name?: string | null;
+  /** Improvement round 5: the host's photo and how many are watching now. */
+  host_avatar?: string | null;
+  viewer_count?: number;
 }
 
 export interface CreateStreamInput {

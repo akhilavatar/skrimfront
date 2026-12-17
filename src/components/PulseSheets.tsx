@@ -1,3 +1,5 @@
+import { IconButton } from "./ui/IconButton";
+import { BackIcon, CloseIcon } from "./ui/icons";
 import { getFollowing, getFollowers } from '../lib/userProfileApi';
 import { resolveMyUserId } from '../lib/mock/skrimAlgorithm';
 import { flashToast } from '../lib/flashToast';
@@ -154,9 +156,7 @@ export function PulseCommentsSheet({
               <h3 className="text-lg font-bold text-white pl-4">
                 Comments <span className="text-gray-500 font-normal text-sm ml-1">({comments.length})</span>
               </h3>
-              <button aria-label="Close" onClick={onClose} className="hit-44 p-2 rounded-full bg-white/5 hover:bg-white/10 transition-colors">
-                <X className="w-5 h-5 text-gray-400" />
-              </button>
+              <IconButton icon={CloseIcon} label="Close" onClick={onClose} />
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-6">
@@ -426,7 +426,7 @@ export function PulseReshareSheet({
             <div className="p-4 border-b border-white/10 flex items-center justify-between rounded-t-3xl">
               <h3 className="text-lg font-bold text-white pl-2 flex items-center gap-2">
                 {view === 'quote' && (
-                  <button aria-label="Back" onClick={() => setView('main')} className="min-w-11 min-h-11 inline-flex items-center justify-center mr-1 p-1.5 hover:bg-white/10 rounded-full transition-colors text-white">←</button>
+                  <IconButton icon={BackIcon} label="Back" variant="plain" onClick={() => setView('main')} className="mr-1" />
                 )}
                 {view === 'main' ? (
                   <>
@@ -440,9 +440,7 @@ export function PulseReshareSheet({
                   </>
                 ) : '💬 Quote Repost'}
               </h3>
-              <button aria-label="Close" onClick={onClose} className="hit-44 p-2 rounded-full bg-white/5 hover:bg-white/10 transition-colors">
-                <X className="w-5 h-5 text-gray-400" />
-              </button>
+              <IconButton icon={CloseIcon} label="Close" onClick={onClose} />
             </div>
 
             <div className="p-4 flex flex-col gap-3 overflow-y-auto max-h-[60vh] no-scrollbar">
@@ -964,9 +962,7 @@ export function PulseSendSheet({
                       </>
                     )}
                   </h3>
-                  <button aria-label="Close" onClick={onClose} className="hit-44 p-1.5 bg-white/10 rounded-full hover:bg-white/20 transition-colors">
-                    <X className="w-5 h-5 text-white" />
-                  </button>
+                  <IconButton icon={CloseIcon} label="Close" onClick={onClose} />
                 </div>
 
                 {recentChats.length > 0 && (
@@ -1065,14 +1061,10 @@ export function PulseSendSheet({
               <div className="px-5 flex flex-col pt-4 h-[60vh] sm:h-[70vh]">
                 <div className="flex justify-between items-center mb-4 shrink-0">
                   <div className="flex items-center gap-3">
-                    <button aria-label="Back" onClick={() => setActiveView('share')} className="min-w-11 min-h-11 inline-flex items-center justify-center hit-44 p-1.5 bg-white/5 hover:bg-white/10 rounded-full transition-colors text-white">
-                      <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
-                    </button>
+                    <IconButton icon={BackIcon} label="Back" onClick={() => setActiveView('share')} />
                     <h3 className="font-bold text-white text-lg">Send to...</h3>
                   </div>
-                  <button aria-label="Close" onClick={onClose} className="hit-44 p-1.5 bg-white/10 rounded-full hover:bg-white/20 transition-colors">
-                    <X className="w-5 h-5 text-white" />
-                  </button>
+                  <IconButton icon={CloseIcon} label="Close" onClick={onClose} />
                 </div>
                 
                 <div className="relative mb-4 shrink-0">

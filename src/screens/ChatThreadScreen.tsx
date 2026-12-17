@@ -122,6 +122,8 @@ import { getTrendingSongs } from '../lib/mediaApi';
 import { readReceiptIds } from '../lib/readReceiptIds';
 import { groupRejoinedAt } from '../lib/groupRejoin';
 import { loadSentReadIds, saveSentReadIds } from '../lib/readReceiptMemory';
+import { preloadCallScreens } from '../lib/calling/callScreensLoader';
+import { callsWith, callLogNotices, mergeByTime } from '../lib/calling/callLog';
 
 // Group messages Part 2: marks a frame whose content was already decrypted
 // from a "group-envelopes" copy, so the normal receive branches below can
@@ -1906,15 +1908,31 @@ export default function ChatThreadScreen() {
     [pinnedIds, messages, deletedIds],
   );
 
+  // Round 5 (CALL-I09): warm up the call screens so a call from this chat opens at once.
+  useEffect(() => { preloadCallScreens(); }, []);
+  // Round 5 (CALL-I05): this chat's calls, kept on this phone, shown among the messages.
+  const [callLogTick, setCallLogTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setCallLogTick(t => t + 1);
+    window.addEventListener('skrim-call-log', bump);
+    return () => window.removeEventListener('skrim-call-log', bump);
+  }, []);
+  const callRows = React.useMemo(
+    () => (isGroupChat ? [] : callLogNotices(callsWith([chatId, resolvedChat.signalingUserId]))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isGroupChat, chatId, resolvedChat.signalingUserId, callLogTick],
+  );
+
   const displayMessages = React.useMemo(() => {
     let visible = deletedIds.size ? messages.filter(m => !deletedIds.has(String(m.id))) : messages;
+    if (callRows.length) visible = mergeByTime(visible as any[], callRows as any[]) as typeof visible;
     // Low round 3 (CON-B97): after you leave or are removed and are added back,
     // show only what happened since you came back. Older messages stay saved on
     // this device; they're just not shown in the re-joined chat.
     const rejoinAt = isRealGroup ? groupRejoinedAt(visible, myUserId) : 0;
     if (rejoinAt) visible = visible.filter(m => typeof m.createdAt !== 'number' || m.createdAt >= rejoinAt);
     return withGroupSeenBy(visible);
-  }, [messages, deletedIds, groupReads, isRealGroup, chatId, myUserId]);
+  }, [messages, deletedIds, groupReads, isRealGroup, chatId, myUserId, callRows]);
 
   // CON-I02: matches for the in-chat search, oldest first.
   const chatSearchMatches = React.useMemo(

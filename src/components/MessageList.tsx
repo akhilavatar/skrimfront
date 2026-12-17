@@ -43,6 +43,7 @@ const NOTICE_STYLE: Record<string, { glyph: string; color: string }> = {
   renamed: { glyph: '✎', color: '#00F0FF' },
   photo: { glyph: '◐', color: '#00F0FF' },
   info: { glyph: 'ⓘ', color: 'rgba(255,255,255,0.55)' },
+  call: { glyph: '☎', color: '#2EE59D' },
 };
 
 function DaySeparator({ label, first }: { label: string; first: boolean }) {

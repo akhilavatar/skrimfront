@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { UserAvatar } from './ui/UserAvatar';
 import { Video, Phone, MoreVertical, Flame, Pin, Palette, Settings, Lock, Unlock, Eye, EyeOff, ChevronLeft } from 'lucide-react';
+import { IconButton } from "./ui/IconButton";
+import { BackIcon, CloseIcon } from "./ui/icons";
 import { motion, AnimatePresence } from 'motion/react';
 import { Theme, Mood } from '../types';
 import { BondData } from '../lib/bondEngine';
@@ -118,9 +120,8 @@ export function ChatHeader({
       </AnimatePresence>
       <header className="flex items-center justify-between px-4 py-3 bg-[rgba(10,10,18,0.95)] backdrop-blur-md border-b border-white/5 relative z-50">
         <div className="flex items-center gap-2 min-w-0">
-          <button onClick={onBack} aria-label="Back" className="w-11 h-11 -ml-2 flex items-center justify-center rounded-full text-white/80 hover:text-white hover:bg-white/10 transition-colors">
-            <ChevronLeft size={24} />
-          </button>
+          {/* Improvement round 5 (VIS-I01): the shared icon button. */}
+          <IconButton icon={BackIcon} label="Back" variant="plain" onClick={onBack} className="-ml-2" iconClassName="w-6 h-6" />
           
           <div 
             className={`flex items-center gap-3 min-w-0 rounded-xl ${onProfileClick ? 'cursor-pointer hover:opacity-85 transition-opacity focus-visible:outline focus-visible:outline-2 focus-visible:outline-neon-purple' : ''}`}

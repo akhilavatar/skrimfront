@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Home, Compass, PlaySquare, MessageCircle, User, Lock, Orbit, CalendarHeart } from 'lucide-react';
+import { Home, Compass, PlaySquare, MessageCircle, User, Lock, Orbit, CalendarHeart } from './ui/icons';
 import { Link, useLocation } from 'react-router-dom';
 import { useBottomTabsStore } from '../store/bottomTabsStore';
 
@@ -83,22 +83,34 @@ export function BottomTabs() {
         const isVeil = tab.name === 'Veil';
         
         return (
-          <Link key={tab.name} to={tab.path} aria-label={tab.name} aria-current={isActive ? 'page' : undefined} className="flex-1 min-w-0 min-h-[48px] flex flex-col items-center justify-center gap-1 px-0.5 py-1.5">
-            <Icon 
-              className={`w-[22px] h-[22px] transition-all duration-300 ${
-                isActive && isVeil ? 'text-veil-green drop-shadow-[0_0_8px_currentColor] scale-110' :
-                isActive ? 'text-neon-purple text-glow-purple drop-shadow-[0_0_8px_currentColor] scale-110' : 
-                isVeil ? 'text-green-500/80' : 'text-gray-400'
-              }`} 
-            />
-            {/* Medium round 13 (VIS-B06): 10 px labels in colours that pass 4.5:1 on the bar. */}
-            <span className={`max-w-full truncate text-[10px] leading-[1.2] pb-px font-semibold transition-colors duration-300 ${
+          <Link key={tab.name} to={tab.path} aria-label={tab.name} aria-current={isActive ? 'page' : undefined} className="relative flex-1 min-w-0 min-h-[48px] flex flex-col items-center justify-center gap-1 px-0.5 py-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-neon-blue rounded-2xl">
+            {/* Improvement round 5 (VIS-I05): the open tab sits in a glass pill with a cyan-to-purple line under it. */}
+            <span className={`flex items-center justify-center h-8 rounded-full transition-all duration-300 ${
+              isActive ? (isVeil ? 'w-12 bg-veil-green/15 border border-veil-green/30' : 'w-12 bg-white/10 border border-white/15 backdrop-blur-md') : 'w-8'
+            }`}>
+              <Icon
+                className={`w-[22px] h-[22px] transition-all duration-300 ${
+                  isActive && isVeil ? 'text-veil-green drop-shadow-[0_0_8px_currentColor]' :
+                  isActive ? 'text-neon-purple text-glow-purple drop-shadow-[0_0_8px_currentColor]' :
+                  isVeil ? 'text-green-500/80' : 'text-gray-400'
+                }`}
+              />
+            </span>
+            {/* Medium round 13 (VIS-B06): label colours pass 4.5:1 on the bar; round 5 makes them 11 px. */}
+            <span className={`max-w-full truncate text-[11px] leading-[1.2] pb-px font-semibold transition-colors duration-300 ${
               isActive && isVeil ? 'text-veil-green' :
-              isActive ? 'text-neon-purple-text' : 
+              isActive ? 'text-neon-purple-text' :
               isVeil ? 'text-green-400' : 'text-gray-400'
             }`}>
               {tab.name}
             </span>
+            {isActive && (
+              <span
+                aria-hidden="true"
+                data-testid="tab-active-line"
+                className={`absolute bottom-0 left-1/2 -translate-x-1/2 h-[3px] w-6 rounded-full ${isVeil ? 'bg-veil-green' : 'bg-gradient-to-r from-[#00F0FF] to-[#B026FF]'}`}
+              />
+            )}
           </Link>
         )
       })}
