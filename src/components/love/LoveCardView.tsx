@@ -13,7 +13,7 @@ const INTENT_LABEL: Record<string, string> = { marriage: 'Marriage', long_term: 
 
 function ScorePill({ label, score, help }: { label: string; score: number | null; help: string }) {
   return (
-    <div className="flex-1 rounded-2xl bg-white/5 border border-white/10 px-3 py-2" title={help}>
+    <div className="tap-targets-44 flex-1 rounded-2xl bg-white/5 border border-white/10 px-3 py-2" title={help}>
       <p className="text-[10px] uppercase tracking-wide text-white/40 font-bold">{label}</p>
       {score === null ? (
         <p className="text-sm font-bold text-white/50">Not enough info</p>
@@ -61,7 +61,7 @@ export function LoveCardView({
   };
 
   return (
-    <div className="rounded-3xl glass-panel border border-white/10 overflow-hidden">
+    <div className="tap-targets-44 rounded-3xl glass-panel border border-white/10 overflow-hidden">
       {/* Photo */}
       <div className="relative aspect-[4/5] bg-white/5">
         {photo ? (

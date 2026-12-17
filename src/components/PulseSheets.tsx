@@ -5,6 +5,8 @@ import { reshareAsSpark, reshareErrorMessage } from '../lib/sparkReshare';
 import { shareLinkFor, displayLink } from '../lib/shareLinks';
 import { COLORS } from '../constants/colors';
 import React, { useState, useEffect } from 'react';
+import { TimeAgo } from './TimeAgo';
+import { listConversations } from '../lib/conversationsApi';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   X, Send, Zap, MessageCircle, Link as LinkIcon,
@@ -252,7 +254,7 @@ function CommentRow({ comment, onPulse, onReply, onDelete }: { comment: PulseCom
       <div className="flex-1">
         <div className="flex items-center gap-2">
           <span className="font-semibold text-sm text-white">@{comment.handle}</span>
-          <span className="text-xs text-gray-500">{comment.time}</span>
+          {(comment as any).createdAt ? <TimeAgo ms={(comment as any).createdAt} className="text-xs text-gray-500" /> : <span className="text-xs text-gray-500">{comment.time}</span>}
         </div>
         {comment.replyToHandle && (
           <div className="flex items-center gap-1 mt-1 mb-1">
@@ -806,16 +808,47 @@ export function PulseSendSheet({
   // selected contact is a genuinely separate real send (its own signaling
   // connection, its own per-device fan-out underneath) — there's no
   // batched multi-recipient primitive anywhere in this app.
-  const handleSendInApp = async () => {
-    if (!post || selectedContacts.length === 0) return;
+  // Improvement round 3 (VIB-I04): the five people you chatted with last, one tap to send.
+  const [recentChats, setRecentChats] = useState<{ id: string; username: string; displayName: string; avatar: string; isVerified: boolean }[]>([]);
+  const [recentSendingId, setRecentSendingId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    let alive = true;
+    listConversations()
+      .then((list) => {
+        if (!alive) return;
+        const me = resolveMyUserId();
+        const people = list
+          .filter(c => !c.isGroup && c.participants.length === 1)
+          .sort((a, b) => (b.lastMessageAt || '').localeCompare(a.lastMessageAt || ''))
+          .map(c => c.participants[0])
+          .filter(p => p && p.userId && p.userId !== me && p.username)
+          .slice(0, 5)
+          .map(p => ({ id: p.userId, username: p.username as string, displayName: p.displayName || (p.username as string), avatar: p.avatarUrl || '', isVerified: false }));
+        setRecentChats(people);
+      })
+      .catch(() => { if (alive) setRecentChats([]); });
+    return () => { alive = false; };
+  }, [isOpen]);
+  const findContact = (id: string) => allContacts.find(u => u.id === id) || recentChats.find(u => u.id === id);
+  const sendToRecent = async (id: string) => {
+    if (recentSendingId) return;
+    setRecentSendingId(id);
+    try { await sendToRecipients([id]); } finally { setRecentSendingId(null); }
+  };
+
+  const handleSendInApp = () => sendToRecipients(selectedContacts);
+
+  const sendToRecipients = async (recipientIds: string[]) => {
+    if (!post || recipientIds.length === 0) return;
 
     // A World is shared as a normal chat message with its link.
     if (worldId) {
       const me = resolveMyUserId();
       const sent: string[] = [];
       const failed: string[] = [];
-      await Promise.all(selectedContacts.map(async (userId) => {
-        const contact = allContacts.find(u => u.id === userId);
+      await Promise.all(recipientIds.map(async (userId) => {
+        const contact = findContact(userId);
         const username = contact?.username || userId;
         const ok = await sendChatMessageHeadless(me, userId, 'live-chat-message', `Join me in ${post.caption || 'this World'} on SkrimChat 🌐 ${shareLink}`, { id: `worldshare_${worldId}_${Date.now()}_${username}` });
         (ok ? sent : failed).push(username);
@@ -855,8 +888,8 @@ export function PulseSendSheet({
     const failedNames: string[] = [];
     const requestedNames: string[] = [];
 
-    await Promise.all(selectedContacts.map(async (userId) => {
-      const contact = allContacts.find(u => u.id === userId);
+    await Promise.all(recipientIds.map(async (userId) => {
+      const contact = findContact(userId);
       const username = contact?.username || userId;
       // PUL-B37: make sure a real conversation exists first, so the share
       // shows up in the recipient's Connect list. If the pair needs a
@@ -935,6 +968,29 @@ export function PulseSendSheet({
                     <X className="w-5 h-5 text-white" />
                   </button>
                 </div>
+
+                {recentChats.length > 0 && (
+                  <div className="mb-5">
+                    <p className="text-white/55 text-[12px] font-semibold mb-2">Send to a recent chat</p>
+                    <div className="flex gap-3 overflow-x-auto no-scrollbar">
+                      {recentChats.map(c => (
+                        <button
+                          key={c.id}
+                          onClick={() => void sendToRecent(c.id)}
+                          disabled={!!recentSendingId}
+                          aria-label={`Send to ${c.displayName}`}
+                          className="flex flex-col items-center gap-1 w-16 shrink-0 disabled:opacity-60"
+                        >
+                          <span className="relative w-12 h-12 rounded-full overflow-hidden bg-white/10 flex items-center justify-center text-white font-bold">
+                            {c.avatar ? <img src={c.avatar} alt="" className="w-full h-full object-cover" /> : (c.displayName || '?').slice(0, 1).toUpperCase()}
+                            {recentSendingId === c.id && <span className="absolute inset-0 bg-black/60 flex items-center justify-center text-[11px]">…</span>}
+                          </span>
+                          <span className="text-white/80 text-[11px] truncate w-full text-center">{c.displayName}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Primary actions */}
                 <div className="flex flex-col gap-2 mb-5">

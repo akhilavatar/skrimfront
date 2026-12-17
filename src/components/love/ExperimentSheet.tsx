@@ -83,7 +83,7 @@ export function ExperimentSheet({ match, catalog, onClose, onChanged }: { match:
         );
       }
       return (
-        <div className="space-y-4">
+        <div className="tap-targets-44 space-y-4">
           {exp && <p className="text-xs text-white/50 text-center">Your last Experiment {exp.status === 'declined' ? 'was declined' : 'ended'}.</p>}
           <p className="text-sm text-white/80">
             Play a short game with {name}: answer 3 deep questions, 3 fun ones, and guess each other's picks. You'll see each other's answers only when you've both finished. Then you each choose privately whether to keep going.

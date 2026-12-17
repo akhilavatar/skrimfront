@@ -18,6 +18,7 @@ import {
   getCloseFriends, addCloseFriend, removeCloseFriend,
   PrivacyApiError, type PrivacyRelationView,
 } from '../lib/privacyApi';
+import { setHiddenWordsLocal } from '../lib/hiddenWordsLocal';
 import {
   getMyProfile, UserProfileApiError,
   getPendingFollowRequests, approveFollowRequest, denyFollowRequest,
@@ -134,7 +135,7 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
     setNewHiddenWord('');
     try {
       await addHiddenWord(trimmed);
-      setHiddenWords(await getHiddenWords());
+      { const fresh = await getHiddenWords(); setHiddenWords(fresh); setHiddenWordsLocal(fresh); }
       showToast('Hidden word added');
     } catch (e) {
       console.error(e);
@@ -788,7 +789,7 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
                     onClick={async () => {
                       try {
                         await removeHiddenWord(word);
-                        setHiddenWords(await getHiddenWords());
+                        { const fresh = await getHiddenWords(); setHiddenWords(fresh); setHiddenWordsLocal(fresh); }
                         showToast(`"${word}" removed`);
                       } catch (e) {
                         console.error(e);

@@ -594,6 +594,12 @@ html, body, #root {
     min-width: 44px;
     min-height: 44px;
   }
+  /* Improvements round 3 (ORB-I04): every button, link and chip inside gets
+     a 44 x 44 tap area (Orbit and Love had 17-34 px targets). */
+  .tap-targets-44 :is(button, [role="button"], a[href]) {
+    min-width: 44px;
+    min-height: 44px;
+  }
   /* One primary button style for the whole app (VIS-B11). */
   .btn-primary {
     display: inline-flex;

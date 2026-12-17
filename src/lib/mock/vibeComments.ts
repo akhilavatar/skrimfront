@@ -44,6 +44,8 @@ export interface VibeComment {
   user: string;
   text: string;
   time: string;
+  /** Improvement round 3 (VIB-I03): when it was written (ms), for the tap-for-full-date time. */
+  createdAt?: number;
   likes: number;
   avatar?: string;
   /** The real backend comment id, once a locally-optimistic comment is confirmed persisted — mirrors PulseComment.serverCommentId's naming convention. */
@@ -61,6 +63,7 @@ function commentViewsToLegacyShape(views: CommentView[], myUserId: string): Vibe
       text: view.text,
       likes: 0,
       time: formatCommentRelativeTime(view.createdAt),
+      createdAt: new Date(view.createdAt).getTime() || undefined,
       avatar: display.avatar,
     };
   });

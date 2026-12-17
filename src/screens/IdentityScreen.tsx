@@ -482,6 +482,12 @@ export default function IdentityScreen() {
   const closeSettingsMenu = React.useCallback(() => setShowSettingsMenu(false), []);
   useFocusTrap(settingsSheetRef, showSettingsMenu, closeSettingsMenu);
   const [searchParams, setSearchParams] = useSearchParams();
+  // Improvement round 3 (VIB-I05): /identity?tab=saved opens Saved (from Vibes' More menu).
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    if (tab && ['posts', 'vibes', 'saved', 'reposts', 'tagged', 'portfolio'].includes(tab)) setActiveTab(tab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
   useEffect(() => {
     const which = searchParams.get('openSettings');
     if (which === '1' || which === 'personal') {

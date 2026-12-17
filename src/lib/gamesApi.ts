@@ -125,12 +125,19 @@ export interface CoinBalance {
 }
 
 export type SubmitScoreResult =
-  | { ok: true; score: SubmitScoreRecord; coinsAwarded: number; balance: CoinBalance; pulseScore: number; challengesWon: string[] }
+  | { ok: true; score: SubmitScoreRecord; coinsAwarded: number; balance: CoinBalance; pulseScore: number; challengesWon: string[]; rewardRule: string | null; limitReached: boolean }
   | {
       ok: false;
       reason: "not_found" | "forbidden" | "invalid" | "session_expired" | "session_already_used";
       message: string;
     };
+
+/** Improvement round 3 (GAM-I03): the server's coin rule for the last saved game, for the result screen. */
+export interface LastGameReward { gameType: RealScoreGameType; coinsAwarded: number; rule: string | null; limitReached: boolean; at: number }
+let lastGameReward: LastGameReward | null = null;
+export function getLastGameReward(maxAgeMs = 5 * 60 * 1000): LastGameReward | null {
+  return lastGameReward && Date.now() - lastGameReward.at <= maxAgeMs ? lastGameReward : null;
+}
 
 function notifyScoreSubmitted(gameType: RealScoreGameType, coinsAwarded: number) {
   try {
@@ -193,6 +200,9 @@ export async function submitScore(
     throw new GamesApiError(data?.error || `POST /games/${gameType}/submit-score failed: HTTP ${res.status}`, "unknown");
   }
   const coinsAwarded = typeof data.coinsAwarded === "number" ? data.coinsAwarded : 0;
+  const rewardRule = typeof data.rewardRule === "string" && data.rewardRule.trim() ? data.rewardRule.trim().slice(0, 200) : null;
+  const limitReached = data.limitReached === true;
+  lastGameReward = { gameType, coinsAwarded, rule: rewardRule, limitReached, at: Date.now() };
   notifyScoreSubmitted(gameType, coinsAwarded);
   return {
     ok: true,
@@ -201,6 +211,8 @@ export async function submitScore(
     balance: data.balance,
     pulseScore: data.pulseScore,
     challengesWon: data.challengesWon || [],
+    rewardRule,
+    limitReached,
   };
 }
 

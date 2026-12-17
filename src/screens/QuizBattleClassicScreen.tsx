@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { perUserKey } from '../lib/perUserKey';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Share2, Trophy, Play, Users, User, Zap, Sparkles, AlertCircle, Wifi, X as XCircle, Flag } from 'lucide-react';
+import { GamePauseSheet } from '../components/games/GamePauseSheet';
 import { motion, AnimatePresence } from 'motion/react';
 import confetti from 'canvas-confetti';
 import { QUIZ_CATEGORIES, QuizCategory, QuizQuestion } from '../constants/quizQuestions';
@@ -83,6 +84,21 @@ export default function QuizBattleClassicScreen() {
   const prevQuestionIndexRef = useRef<number | null>(null);
 
   const onlineRoom = online.phase.kind === 'in_room' || online.phase.kind === 'ended' ? online.phase.room : null;
+  // Improvement round 3 (GAM-I04): leaving a live match says you forfeit first.
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const leaveBack = () => {
+          if (gameState === 'PLAYING') setGameState('MENU');
+          else if (new URLSearchParams(window.location.search).get('friends') === 'classic') navigate('/games/quiz?friends=1');
+          else navigate(-1);
+        };
+  const leaveAndForfeit = async () => {
+    setLeaving(true);
+    try { await online.giveUp(); } catch { /* the match ends for you either way */ }
+    setLeaving(false);
+    setLeaveOpen(false);
+    leaveBack();
+  };
   const onlineState = onlineRoom?.state as unknown as OnlineQuizState | undefined;
   const onlineCurrentQ = onlineState ? onlineState.questions[onlineState.currentQuestionIndex] : undefined;
   const myOnlineScore = online.mySeat !== null ? onlineState?.scores[online.mySeat] ?? 0 : 0;
@@ -294,13 +310,10 @@ export default function QuizBattleClassicScreen() {
         <div className="absolute bottom-[-20%] right-[-10%] w-[50%] h-[50%] rounded-full bg-gradient-to-tl from-purple-600 to-transparent blur-[100px]" />
       </div>
 
+      <GamePauseSheet open={leaveOpen} mode="leave" busy={leaving} onResume={() => setLeaveOpen(false)} onQuit={() => void leaveAndForfeit()} />
       {/* Header */}
       <div className="flex items-center justify-between p-4 bg-black/20 backdrop-blur-md relative z-20 shrink-0">
-        <button aria-label="Back" onClick={() => {
-          if (gameState === 'PLAYING') setGameState('MENU');
-          else if (new URLSearchParams(window.location.search).get('friends') === 'classic') navigate('/games/quiz?friends=1');
-          else navigate(-1);
-        }} className="min-w-11 min-h-11 inline-flex items-center justify-center p-2 -ml-2 text-white/70 hover:text-white transition">
+        <button aria-label="Back" onClick={() => { if (onlineRoom?.status === 'active') { setLeaveOpen(true); return; } leaveBack(); }} className="min-w-11 min-h-11 inline-flex items-center justify-center p-2 -ml-2 text-white/70 hover:text-white transition">
           <ChevronLeft className="w-6 h-6" />
         </button>
         <span className="font-black text-xl tracking-wide flex items-center gap-2">
@@ -438,7 +451,7 @@ export default function QuizBattleClassicScreen() {
                     <Wifi className="w-5 h-5 text-emerald-400" /> Live Match
                   </div>
                   {onlineRoom.status === 'active' && (
-                    <button onClick={() => { if (window.confirm('Give up this match? Your opponent wins.')) void online.giveUp(); }} className="text-white/40 hover:text-red-400 flex items-center gap-1.5 text-xs font-bold">
+                    <button onClick={() => setLeaveOpen(true)} className="text-white/40 hover:text-red-400 flex items-center gap-1.5 text-xs font-bold">
                       <Flag className="w-3.5 h-3.5" /> Forfeit
                     </button>
                   )}

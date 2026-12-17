@@ -20,6 +20,9 @@ import {
   WorldSignal,
 } from "../store/worldSignalStore";
 import { useWorldMembership, useWorlds } from "../hooks/useWorldMembership";
+import * as worldsApi from "../lib/worldsApi";
+import { actionToast } from "../lib/actionToast";
+import { flashToast } from "../lib/flashToast";
 
 export function WorldActivityScreen() {
   const navigate = useNavigate();
@@ -36,6 +39,22 @@ export function WorldActivityScreen() {
   const [activeTab, setActiveTab] = useState<string>("All");
   const [showMenu, setShowMenu] = useState(false);
   const [swipedItem, setSwipedItem] = useState<string | null>(null);
+  // Improvements round 3 (WLD-I09): a visible "⋯" on each row, so Mark read
+  // and Mute World don't need a swipe.
+  const [rowMenu, setRowMenu] = useState<string | null>(null);
+  const muteWorld = async (worldId: string, worldName: string) => {
+    setRowMenu(null);
+    try {
+      await worldsApi.saveWorldNotificationSettings(worldId, { enabled: false });
+      actionToast({
+        message: `Muted ${worldName}`,
+        actionLabel: "Undo",
+        onAction: () => { worldsApi.saveWorldNotificationSettings(worldId, { enabled: true }).catch(() => flashToast("Couldn't unmute. Try in the World's notification settings.")); },
+      });
+    } catch {
+      flashToast("Couldn't mute this World. Check your connection.");
+    }
+  };
 
   const refreshSignals = useWorldSignalStore((st) => st.refresh);
   const loadError = useWorldSignalStore((st) => st.loadError);
@@ -263,6 +282,30 @@ export function WorldActivityScreen() {
             )}
           </div>
 
+          {/* Improvements round 3 (WLD-I09): row menu, works on phones and with a mouse. */}
+          <div className="relative shrink-0 self-start -mr-2 -mt-2">
+            <button
+              type="button"
+              aria-label={`Options for ${n.communityName} activity`}
+              aria-expanded={rowMenu === n.id}
+              onClick={(e) => { e.stopPropagation(); setRowMenu(rowMenu === n.id ? null : n.id); }}
+              className="w-11 h-11 rounded-full flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10"
+            >
+              <MoreVertical size={18} />
+            </button>
+            {rowMenu === n.id && (
+              <div role="menu" className="absolute right-0 top-11 w-48 bg-skrim-surface-2 border border-white/10 rounded-2xl shadow-xl py-1 z-50" onClick={(e) => e.stopPropagation()}>
+                {!n.read && (
+                  <button role="menuitem" type="button" onClick={() => { markAsRead(n.id); setRowMenu(null); }} className="w-full text-left px-4 min-h-11 text-sm text-white hover:bg-white/5">Mark read</button>
+                )}
+                {n.communityId && n.type !== "spark_milestone" && (
+                  <button role="menuitem" type="button" onClick={() => muteWorld(n.communityId, n.communityName)} className="w-full text-left px-4 min-h-11 text-sm text-white hover:bg-white/5">Mute {n.communityName}</button>
+                )}
+                <button role="menuitem" type="button" onClick={() => { deleteSignal(n.id); setRowMenu(null); }} className="w-full text-left px-4 min-h-11 text-sm text-red-400 hover:bg-white/5">Remove from list</button>
+              </div>
+            )}
+          </div>
+
           {/* Medium round 7 (WLD-B35): with a mouse, swiping is awkward —
               show Read/Delete on hover instead. */}
           <div className="hidden md:group-hover:flex flex-col gap-1 shrink-0 self-center">
@@ -385,7 +428,15 @@ export function WorldActivityScreen() {
       </header>
 
       {/* Feed Content */}
-      <div className="flex-1 overflow-y-auto pb-safe-bottom">
+      <div className="flex-1 overflow-y-auto pb-safe-bottom" onClick={() => rowMenu && setRowMenu(null)}>
+        {/* Improvements round 3 (WLD-I09): Mark all read in plain sight. */}
+        {signals.some((x) => !x.read) && (
+          <div className="flex justify-end px-4 pt-3">
+            <button type="button" onClick={() => markAllAsRead()} className="min-h-11 px-4 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center gap-1.5">
+              <Check className="w-4 h-4" /> Mark all read
+            </button>
+          </div>
+        )}
         {loadError && (
           <div className="mx-4 mt-3 px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/20 flex items-center justify-between gap-3">
             <p className="text-[12px] text-red-300">{loadError}</p>

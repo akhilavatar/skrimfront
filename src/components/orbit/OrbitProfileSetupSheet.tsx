@@ -74,7 +74,7 @@ export function OrbitProfileSetupSheet({ onCreate, existing, onCancel }: Props) 
   };
 
   return (
-    <div className="p-6 flex flex-col max-w-sm mx-auto my-6 glass-panel rounded-3xl border border-white/10 shadow-xl" data-testid="orbit-profile-form">
+    <div className="tap-targets-44 p-6 flex flex-col max-w-sm mx-auto my-6 glass-panel rounded-3xl border border-white/10 shadow-xl" data-testid="orbit-profile-form">
       <div className="flex items-center gap-3 mb-1">
         <OrbitAvatar name={nickname || '?'} size={40} />
         <h3 className="text-lg font-black text-white">{editing ? 'Edit your Orbit profile' : 'Set up your Orbit profile'}</h3>

@@ -103,6 +103,9 @@ export default function OrbitScreen() {
     navigate(`/chat/${result.chatId}`);
   };
   const pendingIncomingCount = incomingRequests.filter((r) => r.status === 'sent').length;
+  // Improvements round 3 (ORB-I01): a match shows once, in Your matches.
+  const matchedIds = new Set(matches.map((m) => m.publicId));
+  const peopleNotMatched = visibleUsers.filter((u) => !matchedIds.has(u.publicId));
 
   const myMood = MOOD_META[settings.mood];
 
@@ -141,7 +144,7 @@ export default function OrbitScreen() {
   };
 
   return (
-    <div className="w-full h-full flex flex-col bg-skrim-bg text-white overflow-hidden relative">
+    <div className="tap-targets-44 w-full h-full flex flex-col bg-skrim-bg text-white overflow-hidden relative">
       {/* Header */}
       <div className="px-4 pt-4 pb-3 flex items-center justify-between border-b border-white/5 shrink-0">
         <div>
@@ -158,14 +161,16 @@ export default function OrbitScreen() {
           >
             {myMood.emoji} {myMood.label} ▾
           </button>
+          {/* Improvements round 3 (ORB-I01): one Requests chip with its count. */}
           <button
             onClick={() => setRequestsSheetOpen(true)}
-            className="min-h-11 relative p-2 rounded-full glass-panel min-w-11 inline-flex items-center justify-center"
-            aria-label="Icebreaker requests"
+            className={`min-h-11 px-3 rounded-full glass-panel inline-flex items-center gap-1.5 text-[11px] font-bold ${pendingIncomingCount > 0 ? 'text-white' : 'text-white/70'}`}
+            aria-label={pendingIncomingCount > 0 ? `Requests, ${pendingIncomingCount} waiting` : 'Requests'}
           >
-            <Inbox className="w-4 h-4 text-white/70" />
+            <Inbox className="w-4 h-4" />
+            Requests
             {pendingIncomingCount > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-neon-purple text-black text-[10px] font-black flex items-center justify-center">
+              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-neon-purple text-black text-[10px] font-black flex items-center justify-center">
                 {pendingIncomingCount}
               </span>
             )}
@@ -374,12 +379,12 @@ export default function OrbitScreen() {
             Orbit People
           </p>
           <div className="flex flex-col gap-2">
-            {visibleUsers.length === 0 ? (
+            {peopleNotMatched.length === 0 ? (
               <div className="glass-panel rounded-2xl p-6 text-center text-white/40 text-sm">
-                No one matches your filters right now. Try widening your radius.
+                {visibleUsers.length > 0 ? 'Everyone nearby is already in Your matches above.' : 'No one matches your filters right now. Try widening your radius.'}
               </div>
             ) : (
-              visibleUsers.map((user) => {
+              peopleNotMatched.map((user) => {
                 const status = requestStatusFor(user.publicId);
                 const incomingReq = status === 'received' ? incomingRequestFor(user.publicId) : undefined;
                 return (
@@ -394,6 +399,7 @@ export default function OrbitScreen() {
                     onBlock={blockUser}
                     onAccept={incomingReq ? () => acceptIncomingRequest(incomingReq.id) : undefined}
                     onDecline={incomingReq ? () => declineIncomingRequest(incomingReq.id) : undefined}
+                    onOpenRequests={() => setRequestsSheetOpen(true)}
                   />
                 );
               })
