@@ -134,7 +134,15 @@ export interface PulsePostView {
   poll?: PulsePollView | null;
   /** People tagged "with" in the post (account ids). */
   taggedUserIds?: string[];
+  /** Improvements round 6 (PUL-I06): when the author changed the text after posting. */
+  editedAt?: string | null;
+  /** PUL-P-I06: the author's description of the photo. */
+  mediaAlt?: string | null;
+  /** PUL-P-I05: link card kept on the post. */
+  linkPreview?: PulseLinkPreview | null;
 }
+
+export interface PulseLinkPreview { url: string; title: string; description?: string; siteName?: string; imageUrl?: string }
 
 export interface PulsePollView {
   options: { id: string; text: string; votes: number }[];
@@ -166,6 +174,8 @@ export interface CreatePulsePostInput {
   pollOptions?: string[];
   /** People tagged "with" in the post (account ids). */
   taggedUserIds?: string[];
+  mediaAlt?: string;
+  linkPreview?: PulseLinkPreview;
 }
 
 /** POST /posts */
@@ -958,7 +968,7 @@ export async function createComment(contentType: CommentContentType, contentId: 
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
     body: JSON.stringify({ text, replyToId }),
-  });
+  }).finally(() => invalidateShared(`comments:${contentType}:${contentId}:`));
   const data = await parseJson(res);
   if (!res.ok || !data?.success) {
     throw new PulseContentApiError(data?.error || `POST /comments/${contentType}/:id failed: HTTP ${res.status}`, codeForStatus(res.status));
@@ -967,7 +977,12 @@ export async function createComment(contentType: CommentContentType, contentId: 
 }
 
 /** GET /comments/:contentType/:contentId — paginated, newest-first, a flat list of both root comments and replies (client groups by replyToId). */
-export async function listComments(contentType: CommentContentType, contentId: string, options: { limit?: number; offset?: number } = {}): Promise<CommentView[]> {
+export function listComments(contentType: CommentContentType, contentId: string, options: { limit?: number; offset?: number } = {}): Promise<CommentView[]> {
+  // Improvements round 6 (SPK-I10): two parts of a screen asking at once share one request.
+  return sharedRequest(`comments:${contentType}:${contentId}:${JSON.stringify(options)}`, 1500, () => fetchComments(contentType, contentId, options));
+}
+
+async function fetchComments(contentType: CommentContentType, contentId: string, options: { limit?: number; offset?: number }): Promise<CommentView[]> {
   const baseUrl = requireBaseUrl();
   const params = new URLSearchParams();
   if (options.limit != null) params.set("limit", String(options.limit));
@@ -1000,7 +1015,7 @@ export async function deleteComment(contentType: CommentContentType, contentId: 
   const res = await fetch(`${baseUrl}/comments/${contentType}/${encodeURIComponent(contentId)}/${encodeURIComponent(commentId)}`, {
     method: "DELETE",
     headers: { ...authHeaders() },
-  });
+  }).finally(() => invalidateShared(`comments:${contentType}:${contentId}:`));
   const data = await parseJson(res);
   if (!res.ok || !data?.success) {
     throw new PulseContentApiError(data?.error || `DELETE /comments/${contentType}/:id/:commentId failed: HTTP ${res.status}`, codeForStatus(res.status));
@@ -1306,6 +1321,10 @@ export function pulsePostViewToLegacyShape(view: PulsePostView, myUserId: string
       const d = resolvePulseAuthorDisplay(uid, myUserId);
       return { userId: uid, user: d.displayName, handle: d.handle, avatar: d.avatar };
     }),
+    // Improvements round 6: edited mark, photo description, link card.
+    editedAt: view.editedAt ? new Date(view.editedAt).getTime() : undefined,
+    imageAlt: view.mediaAlt || undefined,
+    linkPreview: view.linkPreview || undefined,
   };
 
   if (view.kind === "article") {

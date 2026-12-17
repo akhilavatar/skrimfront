@@ -17,6 +17,7 @@ import { PulseContentApiError } from '../lib/pulseContentApi';
 import { accountScopedKey, getCurrentLocalAccountId } from '../lib/localAccountScope';
 import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
 import { setReaction, removeReaction, getPost, getVibe } from '../lib/pulseContentApi';
+import { isDoubleTap, prefersReducedMotion } from '../lib/pulse/round6';
 
 interface ImmersivePostViewerProps {
   initialIndex: number;
@@ -394,6 +395,8 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
     }
   };
 
+  const lastTapRef = useRef(0);
+  const reduceMotion = prefersReducedMotion();
   const handleDoubleTap = (e: React.MouseEvent<HTMLDivElement>) => {
     e.preventDefault();
     if (!pulsed) {
@@ -588,8 +591,11 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <p className="text-sm font-bold text-white drop-shadow-md group-hover:underline">{author?.username || 'user'}</p>
+              <p className="text-sm font-bold text-white drop-shadow-md group-hover:underline">{author?.displayName || author?.username || 'user'}</p>
             </div>
+            {author?.displayName && author?.username && author.displayName !== author.username && (
+              <p className="text-[11px] text-white/60 drop-shadow-md">@{String(author.username).replace(/^@/, '')}</p>
+            )}
             <p className="text-xs text-white/70 drop-shadow-md">{viewerTimeLabel(currentPost)}</p>
             {currentPost?.isReshare && (
               <div className="flex items-center gap-1 text-[9px] text-neon-blue font-mono font-bold mt-1 bg-neon-blue/15 border border-neon-blue/30 px-2 py-0.5 rounded-md w-fit">
@@ -678,7 +684,7 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
             initial={{ opacity: 0, scale: 0.8, x: 200 }}
             animate={{ opacity: 1, scale: 1, x: 0 }}
             exit={{ opacity: 0, scale: 0.8, x: -200 }}
-            transition={{ type: "spring", bounce: 0.4, duration: 0.8 }}
+            transition={reduceMotion ? { duration: 0 } : { type: "spring", bounce: 0.4, duration: 0.8 }}
             drag={true}
             dragDirectionLock
             dragConstraints={{ top: 0, bottom: 0, left: 0, right: 0 }}
@@ -688,6 +694,17 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
             onPointerLeave={handlePointerUp}
             className={`relative w-[90%] max-w-[450px] shadow-[0_20px_60px_rgba(176,38,255,0.4)] cursor-pointer touch-none ${(type === 'vibe' || isVibePost || isVideoItem || currentUrl?.includes('400/700')) ? 'aspect-[9/16]' : 'aspect-square'} rounded-[24px] overflow-hidden`}
             onDoubleClick={handleDoubleTap}
+            onTouchEnd={(e) => {
+              // Round 6 (PUL-P-I09): double-tap on phones reacts, same as double-click.
+              const now = Date.now();
+              if (isDoubleTap(lastTapRef.current, now)) {
+                lastTapRef.current = 0;
+                const t = e.changedTouches[0];
+                handleDoubleTap({ preventDefault: () => e.preventDefault(), clientX: t?.clientX ?? 0, clientY: t?.clientY ?? 0, currentTarget: e.currentTarget } as any);
+              } else {
+                lastTapRef.current = now;
+              }
+            }}
           >
             {(isVideoItem && !isTextOnly) ? (
               <video
@@ -1213,8 +1230,9 @@ function viewerTimeLabel(post: any): string {
   if (!Number.isFinite(ts)) return typeof post?.time === 'string' ? post.time : '';
   const mins = Math.floor((Date.now() - ts) / 60000);
   if (mins < 1) return 'Just now';
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 60) return `${mins}m ago${post?.editedAt ? ' · edited' : ''}`;
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.floor(hrs / 24)}d ago`;
+  const edited = post?.editedAt ? ' · edited' : '';
+  if (hrs < 24) return `${hrs}h ago${edited}`;
+  return `${Math.floor(hrs / 24)}d ago${edited}`;
 }

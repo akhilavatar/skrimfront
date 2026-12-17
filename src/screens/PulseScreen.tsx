@@ -1,10 +1,14 @@
 import { formatClock } from '../lib/timeFormat';
+import { ComposerEmojiButton, LinkCard, PostingBar, PostInsightsSheet, SaveFolderSheet, PulseSearchSheet } from '../components/pulse/PulseRound6';
+import { charCounter, PULSE_MAX_CHARS, firstHttpsUrl, insertAt, uploadErrorMessage, createUndoWindow, type UndoWindow, lastSaveFolder, rememberSaveFolder, folderList } from '../lib/pulse/round6';
+import { getLinkPreview, listPulseDrafts, savePulseDraft, deletePulseDraft, draftExtras, mergeServerDrafts } from '../lib/pulse/pulseExtrasApi';
+import type { PulseLinkPreview } from '../lib/pulseContentApi';
 import { muteUser as muteUserReal, blockUser as blockUserReal } from '../lib/privacyApi';
 import { SponsoredCard } from '../components/ads/SponsoredCard';
 import { decorationsFromSpark } from '../lib/sparkDecorations';
 import { COLORS } from '../constants/colors';
 import { WelcomeCard } from '../components/WelcomeCard';
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { useSettingsStore } from '../store/settingsStore';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AvatarWithRing } from '../components/ui';
@@ -512,6 +516,7 @@ function TextPost({ post, onLike, onComment, onShare, onSave, onReact, navigate,
             </React.Fragment>
           )) : null}
         </p>
+        {post.linkPreview && <div className="mt-3" onClick={(e) => e.stopPropagation()}><LinkCard preview={post.linkPreview} /></div>}
       </div>
 
       {/* Mood / music / tagged-people row */}
@@ -576,7 +581,7 @@ function TextPost({ post, onLike, onComment, onShare, onSave, onReact, navigate,
           </button>
 
 
-          <button aria-label={post.isSaved ? "Remove from saved" : "Save"} aria-pressed={!!post.isSaved} onClick={() => onSave(post.id)} className="ml-auto min-h-11 min-w-11 flex items-center justify-center">
+          <button aria-label={post.isSaved ? "Remove from saved" : "Save"} aria-pressed={!!post.isSaved} {...saveHoldProps(post.id)} onClick={() => { if (consumeSaveHold()) return; onSave(post.id); }} className="ml-auto min-h-11 min-w-11 flex items-center justify-center">
             <Bookmark className={`w-5 h-5 ${post.isSaved ? 'text-neon-purple fill-neon-purple' : hasCustomColor ? 'text-black/30' : 'text-white/30'}`} />
           </button>
         </div>
@@ -737,7 +742,7 @@ function PollPost({ post, onLike, onComment, onShare, onSave, onReact, navigate,
           </svg>
         </button>
 
-        <button aria-label={post.isSaved ? "Remove from saved" : "Save"} aria-pressed={!!post.isSaved} onClick={() => onSave(post.id)} className="ml-auto min-h-11 min-w-11 flex items-center justify-center">
+        <button aria-label={post.isSaved ? "Remove from saved" : "Save"} aria-pressed={!!post.isSaved} {...saveHoldProps(post.id)} onClick={() => { if (consumeSaveHold()) return; onSave(post.id); }} className="ml-auto min-h-11 min-w-11 flex items-center justify-center">
           <Bookmark className={`w-5 h-5 ${post.isSaved ? 'text-neon-purple fill-neon-purple' : 'text-white/30'}`} />
         </button>
       </div>
@@ -947,7 +952,7 @@ function MultiImagePost({ post, onLike, onComment, onShare, onSave, onReact, nav
           <motion.img
             key={imgIdx}
             src={images[imgIdx]}
-            alt=""
+            alt={imgIdx === 0 && typeof post.imageAlt === 'string' ? post.imageAlt : ''}
             loading="lazy"
             onLoad={imgIdx === 0 ? shape.onImgLoad : undefined}
             className="w-full h-full object-cover"
@@ -1045,6 +1050,25 @@ function MultiImagePost({ post, onLike, onComment, onShare, onSave, onReact, nav
 }
 
 // ─── Shared post actions row ──────────────────────────────────
+// Round 6 (PUL-I09): hold the save button to pick a folder; a tap saves to the last one used.
+let saveHoldTimer: ReturnType<typeof setTimeout> | null = null;
+let saveHoldFired = false;
+function consumeSaveHold(): boolean {
+  if (!saveHoldFired) return false;
+  saveHoldFired = false;
+  return true;
+}
+function saveHoldProps(postId: string) {
+  const clear = () => { if (saveHoldTimer) { clearTimeout(saveHoldTimer); saveHoldTimer = null; } };
+  const open = () => { saveHoldFired = true; window.dispatchEvent(new CustomEvent('skrimchat_save_folder_pick', { detail: { postId } })); };
+  return {
+    onPointerDown: () => { clear(); saveHoldFired = false; saveHoldTimer = setTimeout(() => { saveHoldTimer = null; open(); }, 500); },
+    onPointerUp: clear,
+    onPointerLeave: clear,
+    onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); clear(); open(); },
+  };
+}
+
 function PostActions({ post, onLike, onComment, onShare, onSave, onReact, navigate, hideReshareAndSend }: any) {
   return (
     <div className="flex flex-col gap-2 px-4">
@@ -1077,7 +1101,7 @@ function PostActions({ post, onLike, onComment, onShare, onSave, onReact, naviga
           </>
         )}
 
-        <button aria-label={post.isSaved ? "Remove from saved" : "Save"} aria-pressed={!!post.isSaved} onClick={() => onSave(post.id)} className="ml-auto min-h-11 min-w-11 flex items-center justify-center">
+        <button aria-label={post.isSaved ? "Remove from saved" : "Save"} aria-pressed={!!post.isSaved} {...saveHoldProps(post.id)} onClick={() => { if (consumeSaveHold()) return; onSave(post.id); }} className="ml-auto min-h-11 min-w-11 flex items-center justify-center">
           <Bookmark className={`w-6 h-6 transition-all ${post.isSaved ? 'text-neon-purple fill-neon-purple' : 'text-white'}`} />
         </button>
       </div>
@@ -1106,6 +1130,7 @@ function PostActions({ post, onLike, onComment, onShare, onSave, onReact, naviga
           ))}
         </p>
       )}
+      {post.linkPreview && <LinkCard preview={post.linkPreview} />}
     </div>
   );
 }
@@ -1451,7 +1476,7 @@ function ImagePost({ post, onLike, onComment, onShare, onSave, onReact, navigate
           />
         )}
         {!shape.fitsExactly && <FrameBackdrop src={post.image} />}
-        <img src={post.image || null} alt="" loading="lazy" onLoad={shape.onImgLoad}
+        <img src={post.image || null} alt={typeof post.imageAlt === 'string' ? post.imageAlt : ''} loading="lazy" onLoad={shape.onImgLoad}
           className={`relative w-full h-full ${shape.fitsExactly ? 'object-cover' : 'object-contain'} transition-transform duration-500 group-hover:scale-105 pointer-events-none`} />
         
         {/* Music Badge with Play/Mute controls */}
@@ -2140,7 +2165,11 @@ function generateVideoThumbnail(videoUrl: string): Promise<string> {
   });
 }
 
-function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, draft, onSaveDraft, onDiscardDraft, onOpenLongform, initialMood }: {
+function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, draft, onSaveDraft, onDiscardDraft, onOpenLongform, initialMood, onPostingStart, onPostingFailed }: {
+  /** Improvements round 6 (PUL-P-I10): close on Post and give 5 s to Undo. Resolves false when undone. */
+  onPostingStart?: () => Promise<boolean>;
+  /** The post couldn't go (upload failed): open the composer again with everything still in it. */
+  onPostingFailed?: () => void;
   /** Open with this mood already chosen (e.g. from an empty mood's "be the first" button). */
   initialMood?: string | null;
   isOpen: boolean;
@@ -2193,11 +2222,45 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const previewVideoRef = useRef<HTMLVideoElement>(null);
+  // Improvements round 6: link card (PUL-P-I05), photo descriptions (PUL-P-I06),
+  // and keeping everything when a post is undone (PUL-P-I10).
+  const [linkPreview, setLinkPreview] = useState<PulseLinkPreview | null>(null);
+  const [linkLoading, setLinkLoading] = useState(false);
+  const [dismissedLinks, setDismissedLinks] = useState<string[]>([]);
+  const [altById, setAltById] = useState<Record<string, string>>({});
+  const [altEditingId, setAltEditingId] = useState<string | null>(null);
+  const resumeAfterUndoRef = useRef(false);
+  const counter = charCounter(text.length);
+  const linkUrl = useMemo(() => firstHttpsUrl(text), [text]);
+  useEffect(() => {
+    if (!isOpen || !linkUrl || dismissedLinks.includes(linkUrl)) { setLinkPreview(null); setLinkLoading(false); return; }
+    if (linkPreview?.url === linkUrl) return;
+    let alive = true;
+    setLinkLoading(true);
+    const t = setTimeout(() => {
+      getLinkPreview(linkUrl)
+        .then((p) => { if (alive) setLinkPreview(p); })
+        .catch(() => { if (alive) setLinkPreview(null); })
+        .finally(() => { if (alive) setLinkLoading(false); });
+    }, 600);
+    return () => { alive = false; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkUrl, isOpen, dismissedLinks]);
+  const insertEmoji = (emoji: string) => {
+    const el = textareaRef.current;
+    const { value, cursor } = insertAt(text, emoji, el?.selectionStart, el?.selectionEnd);
+    setText(value);
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(cursor, cursor); });
+  };
 
   const reset = () => {
     setText('');
     setMedia([]);
     setMediaLimitWarning(null);
+    setLinkPreview(null);
+    setDismissedLinks([]);
+    setAltById({});
+    setAltEditingId(null);
     setVideoDuration(0);
     setVideoTrimStart(0);
     setVideoTrimDuration(30);
@@ -2257,6 +2320,9 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
       setBgColor(draft.bgColor || null);
       setPollOptions(draft.pollOptions || ['', '']);
       setShowPollEditor(!!(draft.pollOptions && draft.pollOptions.length > 0));
+    } else if (isOpen && resumeAfterUndoRef.current) {
+      // Undo after Post (PUL-P-I10): everything the person wrote is still here.
+      resumeAfterUndoRef.current = false;
     } else if (isOpen && !draft) {
       reset();
       if (initialMood) setMood(initialMood);
@@ -2506,6 +2572,15 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
     }
     const id = `pulse_${Date.now()}`;
 
+    // PUL-P-I10: the sheet closes now and a "Posting…" bar gives 5 seconds to Undo.
+    const goingLiveNow = !(scheduledFor && scheduledFor > Date.now());
+    if (goingLiveNow && onPostingStart) {
+      resumeAfterUndoRef.current = true;
+      const go = await onPostingStart();
+      if (!go) return; // undone: the composer opens again as it was
+      resumeAfterUndoRef.current = false;
+    }
+
     // Upload all attached files in parallel to S3. A failed upload here
     // must not silently continue — `item.url` would still be the local
     // blob: URL created when the file was picked, and that value is what
@@ -2513,6 +2588,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
     // publishPulse below) if we let it through: a blob: URL is meaningless
     // to any other viewer, and even breaks on THIS device after reload.
     let uploadFailed = false;
+    let uploadError: unknown = null;
     setMediaLimitWarning(null);
     const uploadedMediaItems = await Promise.all(
       media.map(async (item) => {
@@ -2526,6 +2602,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
           } catch (err) {
             console.warn(`Upload failed for ${item.id}`, err);
             uploadFailed = true;
+            uploadError = err;
           }
         }
         return item;
@@ -2533,7 +2610,9 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
     );
 
     if (uploadFailed) {
-      setMediaLimitWarning('⚠️ Upload failed, please try again.');
+      // PUL-I04: say why (uploads not set up on this server, no connection…).
+      setMediaLimitWarning(`⚠️ ${uploadErrorMessage(uploadError)}`);
+      if (goingLiveNow && onPostingStart) { resumeAfterUndoRef.current = true; onPostingFailed?.(); }
       return;
     }
 
@@ -2545,6 +2624,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
     } catch (err) {
       console.warn('Music upload failed', err);
       setMediaLimitWarning('⚠️ Your song couldn’t be uploaded, please try again.');
+      if (goingLiveNow && onPostingStart) { resumeAfterUndoRef.current = true; onPostingFailed?.(); }
       return;
     }
 
@@ -2565,10 +2645,14 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
       music: postMusic,
       audioUrl: postMusic?.url || undefined,
       taggedUsers,
+      // PUL-P-I05 / PUL-P-I06
+      ...(linkPreview && !dismissedLinks.includes(linkPreview.url) ? { linkPreview } : {}),
     };
 
     const video = uploadedMediaItems.find(m => m.kind === 'video');
     const images = uploadedMediaItems.filter(m => m.kind === 'image').map(m => m.url);
+    const firstImage = uploadedMediaItems.find(m => m.kind === 'image');
+    const firstImageAlt = firstImage ? (altById[firstImage.id] || '').trim() || undefined : undefined;
 
     let newPost: any;
     if (isCollabMode && collabPartner) {
@@ -2598,9 +2682,9 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
         muteOriginal,
       };
     } else if (images.length > 1) {
-      newPost = { ...base, type: 'multi_image', images, image: images[0], caption: text };
+      newPost = { ...base, type: 'multi_image', images, image: images[0], caption: text, imageAlt: firstImageAlt };
     } else if (images.length === 1) {
-      newPost = { ...base, type: 'image', image: images[0], caption: text };
+      newPost = { ...base, type: 'image', image: images[0], caption: text, imageAlt: firstImageAlt };
     } else {
       newPost = { ...base, type: 'text', text, bgColor: bgColor || undefined };
     }
@@ -2627,6 +2711,8 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
     : isPollMode
       ? (text.trim().length > 0 && validPollOptions.length >= 2)
       : (text.trim().length > 0 || media.length > 0);
+  // PUL-I01: over 4000 characters can't be posted (the counter shows red).
+  const canPostNow = canPost && text.length <= PULSE_MAX_CHARS;
   const isScheduling = !!scheduledFor && scheduledFor > Date.now();
   const isSealingCapsule = !!timeCapsuleUnlockAt && timeCapsuleUnlockAt > Date.now();
   const hasVideo = media.some(m => m.kind === 'video');
@@ -2645,7 +2731,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
           <motion.div
             initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
             transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-            className="sheet-panel w-full fixed bottom-0 left-0 right-0 z-[90] bg-[#0d0010] rounded-t-3xl border-t border-white/10 max-h-[90vh] flex flex-col"
+            className="sheet-panel w-full fixed bottom-0 left-0 right-0 sm:mx-auto sm:max-w-[560px] z-[90] bg-[#0d0010] rounded-t-3xl border-t border-white/10 max-h-[90vh] flex flex-col"
           >
             {/* Handle */}
             <div className="flex justify-center pt-3 pb-1">
@@ -2658,8 +2744,8 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
               <span className="text-white font-bold text-base">{isScheduling ? 'Schedule Pulse' : isSealingCapsule ? 'Time Capsule Pulse' : 'New Pulse'}</span>
               <button
                 onClick={handlePost}
-                disabled={!canPost}
-                className={`text-sm font-bold px-4 py-1.5 rounded-full transition-all ${canPost ? 'bg-neon-purple text-white' : 'bg-white/10 text-white/30'}`}
+                disabled={!canPostNow}
+                className={`text-sm font-bold px-4 py-1.5 rounded-full transition-all ${canPostNow ? 'bg-neon-purple text-white' : 'bg-white/10 text-white/30'}`}
               >
                 {isScheduling ? 'Schedule' : isSealingCapsule ? 'Seal' : 'Post'}
               </button>
@@ -2697,6 +2783,21 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
                   placeholder={isPollMode ? 'Ask a question…' : "What's happening?"}
                   rows={3}
                   className="w-full bg-transparent text-white text-[17px] leading-relaxed placeholder-white/25 resize-none outline-none min-h-[60px]"
+                />
+              )}
+              {/* PUL-I01: character counter, red at 3980 and over 4000 */}
+              {counter.show && (
+                <p data-testid="composer-char-counter" aria-live="polite"
+                  className={`self-end text-xs font-semibold tabular-nums ${counter.tone === 'over' ? 'text-red-400' : counter.tone === 'warn' ? 'text-amber-300' : 'text-white/40'}`}>
+                  {counter.label}{text.length > PULSE_MAX_CHARS ? ` · ${text.length - PULSE_MAX_CHARS} over the limit` : ''}
+                </p>
+              )}
+              {/* PUL-P-I05: link card for the first https link, with Remove */}
+              {!isPollMode && (linkLoading || linkPreview) && (
+                <LinkCard
+                  preview={linkPreview}
+                  loading={linkLoading && !linkPreview}
+                  onRemove={() => { if (linkUrl) setDismissedLinks(prev => [...prev, linkUrl]); setLinkPreview(null); }}
                 />
               )}
 
@@ -2752,9 +2853,16 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
                         {item.kind === 'video' ? (
                           <video ref={previewVideoRef} src={item.url || null} className="w-full h-full object-cover" controls />
                         ) : (
-                          <img loading="lazy" decoding="async" src={item.url || null} alt="" className="w-full h-full object-cover" />
+                          <img loading="lazy" decoding="async" src={item.url || null} alt={altById[item.id] || ''} className="w-full h-full object-cover" />
                         )}
-                        <button aria-label="Close"
+                        {/* PUL-P-I06: describe the photo for people using screen readers */}
+                        {item.kind === 'image' && (
+                          <button type="button" onClick={() => setAltEditingId(item.id)} data-testid="alt-text-button"
+                            className="absolute bottom-1.5 left-1.5 min-h-8 px-2 rounded-full bg-black/60 backdrop-blur text-white text-[11px] font-bold">
+                            {altById[item.id] ? 'ALT ✓' : '+ ALT'}
+                          </button>
+                        )}
+                        <button aria-label="Remove"
                           onClick={() => removeMedia(item.id)}
                           className="hit-44 absolute top-1.5 right-1.5 w-6 h-6 bg-black/60 rounded-full flex items-center justify-center"
                         >
@@ -2771,6 +2879,20 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
                       </button>
                     )}
                   </div>
+                  {altEditingId && media.some(m => m.id === altEditingId) && (
+                    <div className="rounded-xl border border-white/10 bg-white/5 p-3 flex flex-col gap-2" data-testid="alt-text-editor">
+                      <label htmlFor="pulse-alt-text" className="text-white/80 text-xs font-semibold">Describe this photo</label>
+                      <textarea id="pulse-alt-text" rows={2} maxLength={500}
+                        value={altById[altEditingId] || ''}
+                        onChange={e => setAltById(prev => ({ ...prev, [altEditingId]: e.target.value }))}
+                        placeholder="For example: My sister laughing on a beach at sunset"
+                        className="w-full bg-transparent text-white text-sm outline-none resize-none placeholder-white/30" />
+                      <div className="flex items-center justify-between">
+                        <span className="text-white/40 text-[11px]">Read out by screen readers, and shown if the photo can't load.</span>
+                        <button type="button" onClick={() => setAltEditingId(null)} className="min-h-9 px-3 rounded-full bg-neon-purple text-white text-xs font-bold">Done</button>
+                      </div>
+                    </div>
+                  )}
                   {mediaLimitWarning && (
                     <div className="p-2.5 rounded-xl bg-neon-purple/10 border border-neon-purple/25 flex items-center gap-2 text-xs text-white/90">
                       <span className="text-sm">⚡</span>
@@ -2954,7 +3076,9 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
             {/* Attach bar — always visible, like a tweet composer's toolbar */}
             {/* Low round 6 (PUL-B15): wraps onto a second row on a phone instead of hiding tools off the edge. */}
             {/* Low round 12 (VIS-B16): every tool shows in the same colour until it is turned on. */}
-            <div className="flex flex-wrap items-center gap-1 px-4 py-3 border-t border-white/8">
+            {/* Improvements round 6 (PUL-P-I10): the tools sit in a tidy grid (two rows on a wide screen), never off the edge. */}
+            <div data-testid="composer-tools" className="grid grid-cols-[repeat(auto-fill,minmax(5.75rem,1fr))] items-center gap-1 px-4 py-3 border-t border-white/8 [&>button]:justify-center [&>button]:min-w-0 [&>button]:whitespace-nowrap [&>button]:overflow-hidden">
+              <ComposerEmojiButton onPick={insertEmoji} />
               {media.length === 0 && !isPollMode && !bgColor && (
                 <>
                   <button
@@ -3306,7 +3430,7 @@ function LongformComposerSheet({ isOpen, onClose, currentUser, onPost, onSchedul
       } catch (err) {
         console.warn('Cover upload failed', err);
         setPosting(false);
-        window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: "⚠️ Your cover photo couldn't be uploaded — try again or pick a colour." }));
+        window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `⚠️ Your cover photo couldn't be uploaded. ${uploadErrorMessage(err)} You can pick a colour instead.` }));
         return;
       }
     } else if (cover?.theme) {
@@ -3399,9 +3523,13 @@ function LongformComposerSheet({ isOpen, onClose, currentUser, onPost, onSchedul
                       onClick={() => { setCover({ theme: t.id }); setShowCoverPicker(false); }}
                       title={t.label}
                       aria-label={`${t.label} cover`}
-                      className={`h-10 w-14 rounded-xl ring-2 transition ${cover?.theme === t.id ? 'ring-white' : 'ring-transparent hover:ring-white/40'}`}
-                      style={{ backgroundImage: t.bg }}
-                    />
+                      aria-pressed={cover?.theme === t.id}
+                      className="flex flex-col items-center gap-1"
+                    >
+                      <span className={`block h-10 w-14 rounded-xl ring-2 transition ${cover?.theme === t.id ? 'ring-white' : 'ring-transparent hover:ring-white/40'}`} style={{ backgroundImage: t.bg }} />
+                      {/* Improvements round 6 (PUL-I04): each colour has its name */}
+                      <span className={`text-[11px] ${cover?.theme === t.id ? 'text-white font-semibold' : 'text-white/60'}`}>{t.label}</span>
+                    </button>
                   ))}
                   <button onClick={() => coverInputRef.current?.click()} className="flex h-10 items-center gap-1.5 rounded-xl bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/15">
                     <ImageIcon className="w-4 h-4" /> Photo
@@ -3820,11 +3948,13 @@ function ScheduledPulsesSheet({ isOpen, onClose, scheduled, onCancel, onPostNow,
 function postTimeLabel(post: any): string {
   const raw = post?.createdAt ?? post?.timestamp;
   const ts = typeof raw === 'number' ? raw : typeof raw === 'string' ? Date.parse(raw) : NaN;
-  if (!Number.isFinite(ts)) return post?.time || '';
+  // Improvements round 6 (PUL-I06): an edited post says so next to its time.
+  const edited = post?.editedAt ? ' · edited' : '';
+  if (!Number.isFinite(ts)) return (post?.time || '') + edited;
   if (ts > Date.now() + 60_000) return `goes live ${formatScheduleLabel(ts)}`;
   const mins = Math.floor((Date.now() - ts) / 60000);
-  if (mins < 1) return 'now';
-  return timeAgoLabel(ts);
+  if (mins < 1) return 'now' + edited;
+  return timeAgoLabel(ts) + edited;
 }
 
 function timeAgoLabel(ts: number): string {
@@ -3911,7 +4041,7 @@ function DraftsSheet({ isOpen, onClose, drafts, onResume, onDelete }: {
                     )}
                     <div className="flex-1 min-w-0">
                       <p className="text-white text-sm truncate">{d.text || (d.media?.length ? `${d.media.length} attachment${d.media.length !== 1 ? 's' : ''}` : 'Empty draft')}</p>
-                      <p className="text-white/40 text-xs mt-0.5">{timeAgoLabel(d.updatedAt || Date.now())}</p>
+                      <p className="text-white/40 text-xs mt-0.5">{timeAgoLabel(d.updatedAt || Date.now())}{d.mediaLeftOnOtherDevice ? ' · photos are on your other device' : d.serverDraftId ? ' · on all your devices' : ''}</p>
                     </div>
                     <button aria-label="Delete"
                       onClick={(e) => { e.stopPropagation(); onDelete(d.id); }}
@@ -4159,6 +4289,59 @@ export default function PulseScreen() {
     try { return JSON.parse(localStorage.getItem('skrimchat_pulse_drafts') || '[]'); } catch { return []; }
   });
   const [showDraftsSheet, setShowDraftsSheet] = useState(false);
+  // Improvements round 6 (PUL-I03): drafts are kept on the server too, so they
+  // show on every device (photos stay on the device they were added on).
+  const syncDraftToServer = useCallback(async (entry: any) => {
+    try {
+      const saved = await savePulseDraft(entry.serverDraftId, String(entry.text || ''), draftExtras(entry));
+      if (!entry.serverDraftId) {
+        setDrafts(prev => {
+          const next = prev.map(d => d.id === entry.id ? { ...d, serverDraftId: saved.id } : d);
+          persistPulseDrafts(next);
+          return next;
+        });
+      }
+    } catch { /* stays on this device; tried again next time it's saved */ }
+  }, []);
+  const removeServerDraft = (d: any) => { if (d?.serverDraftId) void deletePulseDraft(d.serverDraftId).catch(() => undefined); };
+  useEffect(() => {
+    let alive = true;
+    listPulseDrafts()
+      .then(server => {
+        if (!alive || server.length === 0) return;
+        setDrafts(prev => {
+          const next = mergeServerDrafts(prev, server);
+          persistPulseDrafts(next);
+          return next;
+        });
+      })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
+  // PUL-P-I10: "Posting…" bar with a 5 second Undo.
+  const [postingPhase, setPostingPhase] = useState<'waiting' | 'posting' | null>(null);
+  const [insightsPostId, setInsightsPostId] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const undoWindowRef = useRef<UndoWindow | null>(null);
+  const startPosting = useCallback(async (): Promise<boolean> => {
+    setIsPulseCreateOpen(false);
+    const w = createUndoWindow(5000);
+    undoWindowRef.current = w;
+    setPostingPhase('waiting');
+    const go = await w.done;
+    undoWindowRef.current = null;
+    if (!go) {
+      setPostingPhase(null);
+      setIsPulseCreateOpen(true);
+      return false;
+    }
+    setPostingPhase('posting');
+    return true;
+  }, []);
+  const postingFailed = useCallback(() => {
+    setPostingPhase(null);
+    setIsPulseCreateOpen(true);
+  }, []);
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -4264,7 +4447,14 @@ export default function PulseScreen() {
       if (id) setSparks(prev => prev.map(sp => (sp.id === id ? { ...sp, status: 'accepted' } : sp)));
     };
     window.addEventListener('skrimchat_spark_collab_accepted', onCollabAccepted);
+    // Round 6 (SPK-I07): Undo right after a re-share takes it back off the row.
+    const onReshareUndone = (e: Event) => {
+      const id = (e as CustomEvent).detail?.id;
+      if (id) setSparks(prev => prev.filter(sp => sp.id !== id && sp.serverSparkId !== id));
+    };
+    window.addEventListener('skrimchat_spark_reshare_undone', onReshareUndone);
     return () => {
+      window.removeEventListener('skrimchat_spark_reshare_undone', onReshareUndone);
       window.removeEventListener('skrimchat_spark_reposted', onReposted);
       window.removeEventListener('skrimchat_spark_collab_accepted', onCollabAccepted);
       clearTimeout(t);
@@ -5114,12 +5304,35 @@ export default function PulseScreen() {
     const isSaving = !useSavedStore.getState().savedPosts.includes(postId);
     const postObj = posts.find(p => p.id === postId) || posts.find(p => p.originalPost?.id === postId)?.originalPost;
     updatePostById(postId, (p) => ({ ...p, isSaved: isSaving }));
-    const ok = isSaving ? await savePost(postId, postObj) : await unsavePost(postId);
+    const folder = isSaving ? lastSaveFolder() : '';
+    const ok = isSaving ? await savePost(postId, postObj, folder || undefined) : await unsavePost(postId);
     if (!ok) {
       updatePostById(postId, (p) => ({ ...p, isSaved: !isSaving }));
       return;
     }
-    toast(isSaving ? 'Saved!' : 'Removed from saved');
+    toast(isSaving ? (folder ? `Saved to ${folder}` : 'Saved! Hold the save button to pick a folder.') : 'Removed from saved');
+  };
+
+  // Round 6 (PUL-I09): folder picker opened by holding a save button.
+  const [saveFolderPostId, setSaveFolderPostId] = useState<string | null>(null);
+  const saveCollections = useSavedStore((st) => st.collections);
+  useEffect(() => {
+    const onPick = (e: Event) => setSaveFolderPostId((e as CustomEvent).detail?.postId ?? null);
+    window.addEventListener('skrimchat_save_folder_pick', onPick);
+    return () => window.removeEventListener('skrimchat_save_folder_pick', onPick);
+  }, []);
+  const pickSaveFolder = async (folder: string) => {
+    const postId = saveFolderPostId;
+    setSaveFolderPostId(null);
+    if (!postId) return;
+    rememberSaveFolder(folder);
+    const store = useSavedStore.getState();
+    const already = store.savedPosts.includes(postId);
+    const postObj = posts.find(p => p.id === postId) || posts.find(p => p.originalPost?.id === postId)?.originalPost;
+    if (!already) updatePostById(postId, (p) => ({ ...p, isSaved: true }));
+    const ok = already ? await store.moveToFolder(postId, folder) : await store.savePost(postId, postObj, folder);
+    if (!ok) { if (!already) updatePostById(postId, (p) => ({ ...p, isSaved: false })); return; }
+    toast(`Saved to ${folder}`);
   };
 
   const triggerReaction = (postId: string, r: any) => {
@@ -5201,8 +5414,16 @@ export default function PulseScreen() {
       ...((newPost.taggedUsers || []) as any[]).map(u => u?.userId).filter(Boolean),
       ...(newPost.type === 'collab_post' && newPost.user2?.userId ? [newPost.user2.userId] : []),
     ])) as string[];
+    // Improvements round 6: photo description (PUL-P-I06) and link card (PUL-P-I05).
+    const mediaAlt = mediaKind === 'image' && typeof newPost.imageAlt === 'string' && newPost.imageAlt.trim() ? newPost.imageAlt.trim().slice(0, 500) : undefined;
+    const lp = newPost.linkPreview;
+    const linkPreview = lp && typeof lp.url === 'string' && lp.url.startsWith('https://') && lp.title
+      ? { url: lp.url, title: String(lp.title).slice(0, 200), ...(lp.description ? { description: String(lp.description).slice(0, 400) } : {}), ...(lp.siteName ? { siteName: String(lp.siteName).slice(0, 100) } : {}), ...(typeof lp.imageUrl === 'string' && lp.imageUrl.startsWith('https://') ? { imageUrl: lp.imageUrl } : {}) }
+      : undefined;
     return {
       caption, mediaUrl, mediaKind, audioContext, mood, bgColor, music, muteOriginal,
+      ...(mediaAlt ? { mediaAlt } : {}),
+      ...(linkPreview ? { linkPreview } : {}),
       ...(pollOptions && pollOptions.length >= 2 ? { pollOptions } : {}),
       ...(unlockAt ? { unlockAt } : {}),
       ...(scheduledFor ? { scheduledFor } : {}),
@@ -5225,9 +5446,11 @@ export default function PulseScreen() {
       created = await createPostReal(buildPulseCreateInput(newPost));
     } catch (apiErr: any) {
       console.warn('Pulse post create failed', apiErr);
+      setPostingPhase(null);
       const draftEntry = { id: `draft_${Date.now()}`, text: newPost.text || newPost.caption || '', mood: newPost.mood, music: newPost.music, taggedUsers: newPost.taggedUsers, bgColor: newPost.bgColor, pollOptions: newPost.pollOptions, updatedAt: Date.now() };
       const next = [draftEntry, ...drafts];
       const saved = persistPulseDrafts(next);
+      if (saved.ok) void syncDraftToServer(draftEntry);
       if (!saved.ok) {
         // Keep the composer open so the words aren't lost.
         toast(`⚠️ Couldn't post: ${friendlyError(apiErr, 'something went wrong').slice(0, 80)} Your post is still open, try again.`, 5000);
@@ -5240,6 +5463,7 @@ export default function PulseScreen() {
       toast(`⚠️ Couldn't post: ${friendlyError(apiErr, 'something went wrong').slice(0, 80)} It's saved in Drafts, try again.`, 5000);
       return;
     }
+    setPostingPhase(null);
     // Show exactly what the server stored (sealed / scheduled / poll …).
     const serverShaped = { ...pulsePostViewToLegacyShape(created, resolveMyUserId()), ...(newPost.type === 'longform' ? {} : {}) };
     newPost.serverPostId = created.id;
@@ -5315,6 +5539,10 @@ export default function PulseScreen() {
             <p className="text-[10px] text-white/30 font-medium">What's happening right now ⚡</p>
           </div>
           <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setSearchOpen(true)} aria-label="Search Pulse" data-testid="pulse-search-button"
+              className="w-11 h-11 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/70 hover:text-white">
+              <Search className="w-5 h-5" />
+            </button>
             <PulseGrindBadge />
             {refreshing && <RefreshCw className="w-5 h-5 text-neon-purple animate-spin" />}
             {/* VEL-B18: your profile picture. With Veil's Stealth mode on, a triple tap opens Veil. */}
@@ -5851,13 +6079,16 @@ export default function PulseScreen() {
         draft={activeDraftId ? drafts.find(d => d.id === activeDraftId) : null}
         onPost={publishPulse}
         onSchedule={scheduleNewPulse}
+        onPostingStart={startPosting}
+        onPostingFailed={postingFailed}
         onOpenLongform={() => setIsLongformComposerOpen(true)}
         onSaveDraft={(draftData: any) => {
           // Editing an existing draft updates it in place; starting fresh
           // creates a new one — both land in the same skrimchat_pulse_drafts
           // list so the Drafts sheet always reflects what's actually saved.
           const id = activeDraftId || `draft_${Date.now()}`;
-          const entry = { id, ...draftData, updatedAt: Date.now() };
+          const serverDraftId = activeDraftId ? drafts.find(d => d.id === activeDraftId)?.serverDraftId : undefined;
+          const entry = { id, ...draftData, ...(serverDraftId ? { serverDraftId } : {}), updatedAt: Date.now() };
           const next = activeDraftId
             ? drafts.map(d => d.id === activeDraftId ? entry : d)
             : [entry, ...drafts];
@@ -5867,12 +6098,14 @@ export default function PulseScreen() {
             return;
           }
           setDrafts(saved.list);
+          void syncDraftToServer(saved.list.find((d: any) => d.id === id) || entry);
           setIsPulseCreateOpen(false);
           setActiveDraftId(null);
           toast(saved.mediaDropped ? '📝 Saved to Drafts without the photo or video (too large to keep on this device)' : '📝 Saved to Drafts', saved.mediaDropped ? 5000 : undefined);
         }}
         onDiscardDraft={() => {
           if (!activeDraftId) return;
+          removeServerDraft(drafts.find(d => d.id === activeDraftId));
           const next = drafts.filter(d => d.id !== activeDraftId);
           setDrafts(next);
           try { localStorage.setItem('skrimchat_pulse_drafts', JSON.stringify(next)); } catch {}
@@ -5966,6 +6199,7 @@ export default function PulseScreen() {
           setIsPulseCreateOpen(true);
         }}
         onDelete={(id: string) => {
+          removeServerDraft(drafts.find(d => d.id === id));
           const next = drafts.filter(d => d.id !== id);
           setDrafts(next);
           try { localStorage.setItem('skrimchat_pulse_drafts', JSON.stringify(next)); } catch {}
@@ -5974,6 +6208,23 @@ export default function PulseScreen() {
       />
 
       <FullscreenMediaModal media={fullscreenMedia} onClose={() => setFullscreenMedia(null)} />
+      <PostingBar phase={postingPhase} onUndo={() => undoWindowRef.current?.undo()} />
+      <PulseSearchSheet
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        toLegacy={(v: any) => pulsePostViewToLegacyShape(v, resolveMyUserId())}
+        onOpenPost={(p: any) => { setSearchOpen(false); const id = p?.serverPostId || p?.id; if (id) navigate(`/post/${encodeURIComponent(id)}`); }}
+        onOpenPerson={(u) => { setSearchOpen(false); if (u.username) navigate(`/profile/${String(u.username).replace(/^@/, '')}`); }}
+        onOpenTag={(tag) => { setSearchOpen(false); navigate(`/hashtag/${encodeURIComponent('#' + String(tag).replace(/^#/, ''))}`); }}
+      />
+      <SaveFolderSheet
+        open={!!saveFolderPostId}
+        folders={folderList(saveCollections)}
+        current={saveFolderPostId ? saveCollections[saveFolderPostId] : undefined}
+        onPick={pickSaveFolder}
+        onClose={() => setSaveFolderPostId(null)}
+      />
+      {insightsPostId && <PostInsightsSheet postId={insightsPostId} onClose={() => setInsightsPostId(null)} />}
       <PostOptionsSheet
         post={optionsPost}
         isOwn={isOwnPost(optionsPost)}
@@ -5982,6 +6233,7 @@ export default function PulseScreen() {
         onDelete={handleOptionsDelete}
         onReport={handleOptionsReport}
         onPromote={(p: any) => navigate('/promote', { state: { prefillContentId: p.serverPostId } })}
+        onInsights={(p: any) => setInsightsPostId(p.serverPostId)}
         onHide={(p: any) => {
           // Low round 6 (PUL-B31): kept per account on the server (every
           // device, and its reposts too); this device's list is the offline copy.

@@ -329,7 +329,10 @@ export default function IdentityScreen() {
   // persists (and stays visible) past a spark's normal 24h expiry, unlike
   // any other spark.
   const [realHighlightSparks, setRealHighlightSparks] = useState<any[]>([]);
-  const { savedPosts, repostedPosts, savedFullPosts, hydrate, unsavePost } = useSavedStore();
+  const { savedPosts, repostedPosts, savedFullPosts, hydrate, unsavePost, collections: savedCollections } = useSavedStore();
+  // Round 6 (PUL-I09): saved posts can sit in folders; '' shows every saved post.
+  const [savedFolder, setSavedFolder] = useState('');
+  const shownSaved = savedFolder ? savedItems.filter((it: any) => savedCollections?.[it.id] === savedFolder) : savedItems;
   const [isEditing, setIsEditing] = useState(false);
   const [activeTab, setActiveTab] = useState('posts');
   const [activeSavedTab, setActiveSavedTab] = useState<'bookmarks' | 'offline'>('bookmarks');
@@ -2222,10 +2225,24 @@ export default function IdentityScreen() {
               </span>
             </div>
 
+            {(() => {
+              const folders = Array.from(new Set(Object.values(savedCollections || {}).filter(Boolean))).sort();
+              if (folders.length === 0) return null;
+              return (
+                <div className="flex gap-2 overflow-x-auto px-4 py-2" data-testid="saved-folder-chips">
+                  {['', ...folders].map((f) => (
+                    <button key={f || 'all'} type="button" onClick={() => setSavedFolder(f)} aria-pressed={savedFolder === f}
+                      className={`shrink-0 min-h-11 px-3 rounded-full text-xs font-semibold border ${savedFolder === f ? 'bg-neon-purple/20 border-neon-purple/40 text-white' : 'border-white/10 text-white/60'}`}>
+                      {f || 'All'}
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
             <div className="grid grid-cols-3 gap-0.5 pt-0.5">
-              {savedItems.length === 0 ? (
-                 <div className="col-span-3 text-center py-20 text-gray-500 text-sm">No saved posts yet.</div>
-              ) : savedItems.map((item, i) => {
+              {shownSaved.length === 0 ? (
+                 <div className="col-span-3 text-center py-20 text-gray-500 text-sm">{savedFolder ? 'Nothing in this folder yet.' : 'No saved posts yet.'}</div>
+              ) : shownSaved.map((item, i) => {
                 const isVideo = !!(item.videoSrc || item.type === 'video' || (item.id?.startsWith('reel') || (item.id?.startsWith('vibe') && item.type !== 'image' && item.type !== 'text' && !item.bgColor)));
                 const url = item.image || item.videoImageHover || item.videoImage || item.thumbnail;
                 return (
@@ -2238,8 +2255,8 @@ export default function IdentityScreen() {
                     index: i, 
                     type: (item.id?.startsWith('vibe') || item.id?.startsWith('reel') || isVideo) ? 'vibe' : 'saved', 
                     isSavedTab: true,
-                    urls: savedItems.map(it => it.videoSrc || it.image || it.videoImageHover || it.videoImage || it.thumbnail || ''),
-                    users: savedItems.map((it: any) => ({ ...it, username: it.handle || it.userName || it.user?.username || '@someone', avatar: it.avatar || it.userAvatar || it.user?.avatar || DEFAULT_AVATAR }))
+                    urls: shownSaved.map(it => it.videoSrc || it.image || it.videoImageHover || it.videoImage || it.thumbnail || ''),
+                    users: shownSaved.map((it: any) => ({ ...it, username: it.handle || it.userName || it.user?.username || '@someone', avatar: it.avatar || it.userAvatar || it.user?.avatar || DEFAULT_AVATAR }))
                   })}
                 >
                   {url ? (

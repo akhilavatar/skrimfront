@@ -20,6 +20,10 @@ export interface SparkDecorations {
   addYoursChainId?: string;
   link?: { url: string; label: string };
   countdown?: { label: string; targetMs: number };
+  /** Round 6 (SPK-I03): a question viewers answer (only the poster sees answers). */
+  question?: { prompt: string; x?: number; y?: number };
+  /** Round 6 (SPK-I03): a poll with 2 to 4 choices. */
+  poll?: { question: string; options: string[]; x?: number; y?: number };
 }
 
 const PRESETS: FilterPreset[] = ["none", "vivid", "fade", "noir", "warm", "cool", "glow"];
@@ -86,6 +90,13 @@ export function decorationsFromSpark(spark: any): SparkDecorations | undefined {
   if (link?.url && /^https:\/\//i.test(String(link.url).trim())) d.link = { url: String(link.url).trim().slice(0, 2048), label: String(link.label || "").trim().slice(0, 60) };
   const cd = spark?.countdownSticker;
   if (cd && Number.isFinite(Number(cd.targetMs)) && Number(cd.targetMs) > 0) d.countdown = { label: String(cd.label || "").trim().slice(0, 60), targetMs: Math.round(Number(cd.targetMs)) };
+  const q = spark?.questionSticker;
+  if (q && String(q.prompt || "").trim()) d.question = { prompt: String(q.prompt).trim().slice(0, 120) };
+  const poll = spark?.pollSticker;
+  if (poll && String(poll.question || "").trim() && Array.isArray(poll.options)) {
+    const options = poll.options.map((o: unknown) => String(o ?? "").trim().slice(0, 40)).filter(Boolean).slice(0, 4);
+    if (options.length >= 2) d.poll = { question: String(poll.question).trim().slice(0, 120), options };
+  }
   return Object.keys(d).length ? d : undefined;
 }
 
@@ -102,5 +113,7 @@ export function legacyFieldsFromDecorations(d: SparkDecorations | null | undefin
     ...(d.addYoursChainId ? { addYoursChainId: d.addYoursChainId } : {}),
     ...(d.link ? { linkSticker: { url: d.link.url, label: d.link.label || "Tap to view" } } : {}),
     ...(d.countdown ? { countdownSticker: { label: d.countdown.label || "Countdown", targetMs: d.countdown.targetMs } } : {}),
+    ...(d.question ? { questionSticker: { prompt: d.question.prompt } } : {}),
+    ...(d.poll ? { pollSticker: { question: d.poll.question, options: d.poll.options } } : {}),
   };
 }
