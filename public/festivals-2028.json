@@ -1,0 +1,97 @@
+{
+  "year": 2028,
+  "note": "Festival dates for India. Lunar festivals move every year and some states mark them a day apart: check each date before relying on it. Regions: all, north, south, east, west.",
+  "festivals": [
+    {
+      "date": "2028-01-15",
+      "id": "makar_sankranti",
+      "name": "Makar Sankranti / Pongal",
+      "emoji": "🪁",
+      "regions": [
+        "all"
+      ]
+    },
+    {
+      "date": "2028-02-23",
+      "id": "maha_shivaratri",
+      "name": "Maha Shivaratri",
+      "emoji": "🔱",
+      "regions": [
+        "all"
+      ]
+    },
+    {
+      "date": "2028-02-27",
+      "id": "eid_al_fitr",
+      "name": "Eid al-Fitr",
+      "emoji": "🌙",
+      "regions": [
+        "all"
+      ]
+    },
+    {
+      "date": "2028-03-11",
+      "id": "holi",
+      "name": "Holi",
+      "emoji": "🎨",
+      "regions": [
+        "all"
+      ]
+    },
+    {
+      "date": "2028-05-06",
+      "id": "eid_al_adha",
+      "name": "Eid al-Adha (Bakrid)",
+      "emoji": "🌙",
+      "regions": [
+        "all"
+      ]
+    },
+    {
+      "date": "2028-08-05",
+      "id": "raksha_bandhan",
+      "name": "Raksha Bandhan",
+      "emoji": "🧵",
+      "regions": [
+        "all"
+      ]
+    },
+    {
+      "date": "2028-08-13",
+      "id": "janmashtami",
+      "name": "Janmashtami",
+      "emoji": "🪈",
+      "regions": [
+        "all"
+      ]
+    },
+    {
+      "date": "2028-08-23",
+      "id": "ganesh_chaturthi",
+      "name": "Ganesh Chaturthi",
+      "emoji": "🐘",
+      "regions": [
+        "west",
+        "south"
+      ]
+    },
+    {
+      "date": "2028-09-27",
+      "id": "dussehra",
+      "name": "Dussehra",
+      "emoji": "🏹",
+      "regions": [
+        "all"
+      ]
+    },
+    {
+      "date": "2028-10-17",
+      "id": "diwali",
+      "name": "Diwali",
+      "emoji": "🪔",
+      "regions": [
+        "all"
+      ]
+    }
+  ]
+}

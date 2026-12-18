@@ -17,6 +17,7 @@ import { LocationFields } from '../components/location/LocationFields';
 import { detectArea } from '../lib/geoApi';
 import { ListingCard, ListingSheet, ShopSheet } from '../components/vyapora/ListingViews';
 import { MyShopTab } from '../components/vyapora/SellerViews';
+import { cacheKey, readListCache, writeListCache, clearListCache } from '../lib/vyapora/round10';
 import { RequirementsTab, GroupBuysTab } from '../components/vyapora/BuyerViews';
 
 type Tab = 'browse' | 'requirements' | 'groups' | 'shop';
@@ -119,16 +120,26 @@ export default function VyaporaScreen() {
   // instead of looking like "nothing here".
   const searchSeq = useRef(0);
   const [browseError, setBrowseError] = useState<string | null>(null);
-  const runSearch = useCallback(async (offset = 0) => {
+  // Improvements round 10 (VYA-I11): the first page of each list is kept for
+  // 60 seconds, so going back to a tab shows it at once. `fresh` skips it
+  // (after a save or a pull to refresh).
+  const runSearch = useCallback(async (offset = 0, fresh = false) => {
     const seq = ++searchSeq.current;
+    const params = {
+      q: query || undefined, category: category || undefined, subcategory: subcategory || undefined, listingType: listingType || undefined,
+      personal: true, sort, saved: savedOnly,
+      nearState: area.state || undefined, nearDistrict: area.district || undefined, nearPincode: area.pincode || undefined,
+    };
+    const key = cacheKey(params);
+    if (offset === 0 && !fresh) {
+      const hit = readListCache<{ items: Listing[]; more: boolean }>(key);
+      if (hit) { setItems(hit.items); setMore(hit.more); setBrowseError(null); return; }
+    }
     if (offset === 0) { setItems(null); setBrowseError(null); } else setLoadingMore(true);
     try {
-      const r = await searchListings({
-        q: query || undefined, category: category || undefined, subcategory: subcategory || undefined, listingType: listingType || undefined,
-        personal: true, sort, saved: savedOnly,
-        nearState: area.state || undefined, nearDistrict: area.district || undefined, nearPincode: area.pincode || undefined, offset,
-      });
+      const r = await searchListings({ ...params, offset });
       if (seq !== searchSeq.current) return;
+      if (offset === 0) writeListCache(key, { items: r.items, more: r.more });
       setItems((prev) => (offset === 0 ? r.items : [...(prev || []), ...r.items]));
       setMore(r.more);
     } catch (e: any) {
@@ -140,6 +151,9 @@ export default function VyaporaScreen() {
     }
   }, [query, category, subcategory, listingType, sort, savedOnly, area]);
   useEffect(() => { if (tab === 'browse' && areaReady) void runSearch(0); }, [tab, runSearch, areaReady]);
+
+  const activeTabRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => { activeTabRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); }, [tab]);
 
   const header = (
     <div className="px-4 pt-4 pb-3 border-b border-white/5 shrink-0 space-y-3">
@@ -155,8 +169,14 @@ export default function VyaporaScreen() {
       {/* Round 15 (VYA-B10): tabs wrap onto a second line so "My shop" is never off screen. */}
       <div className="flex flex-wrap gap-2">
         {TABS.map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id)} aria-pressed={tab === t.id} className={`chip min-h-11 text-sm font-bold whitespace-nowrap ${tab === t.id ? 'chip-selected' : ''}`}>
+          <button key={t.id} ref={t.id === tab ? activeTabRef : undefined} onClick={() => setTab(t.id)} aria-pressed={tab === t.id}
+            aria-label={t.id === 'shop' && stats?.newLeads ? `My shop, ${stats.newLeads} new leads` : undefined}
+            className={`chip min-h-11 text-sm font-bold whitespace-nowrap relative ${tab === t.id ? 'chip-selected' : ''}`}>
             {t.label}{t.id === 'shop' && stats?.newLeads ? ` (${stats.newLeads})` : ''}
+            {/* Improvements round 10 (VYA-I06): a dot for new leads. */}
+            {t.id === 'shop' && !!stats?.newLeads && (
+              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-skrim-bg" aria-hidden />
+            )}
           </button>
         ))}
       </div>
@@ -214,9 +234,9 @@ export default function VyaporaScreen() {
             ))}
           </div>
         )}
-        {!items ? <Loader2 className="w-6 h-6 animate-spin mx-auto my-12 text-amber-300" /> : browseError ? (
+        {!items ? <ListingSkeletons /> : browseError ? (
           <Empty emoji="📶" title="Couldn't load listings" text="Check your internet and try again."
-            action={<button onClick={() => runSearch(0)} className="min-h-11 px-4 py-2 rounded-full bg-amber-400 text-black text-sm font-black">Try again</button>} />
+            action={<button onClick={() => runSearch(0, true)} className="min-h-11 px-4 py-2 rounded-full bg-amber-400 text-black text-sm font-black">Try again</button>} />
         ) : items.length === 0 ? (
           savedOnly ? <Empty emoji="🔖" title="Nothing saved yet" text="Tap Save on any listing to find it here later." />
             : <Empty emoji="🌾" title="Nothing here yet" text={query ? `No listings for "${query}". Post it as a buyer request and sellers will come to you.` : 'Be the first to sell in this category!'}
@@ -254,7 +274,7 @@ export default function VyaporaScreen() {
       </div>
 
       {catalog && openListing && (
-        <ListingSheet listingId={openListing} catalog={catalog} onClose={() => setOverlay('listing', null)} onOpenShop={(id) => setOverlay('shop', id)} onChanged={() => { if (tab === 'browse') void runSearch(0); }}
+        <ListingSheet listingId={openListing} catalog={catalog} onClose={() => setOverlay('listing', null)} onOpenShop={(id) => setOverlay('shop', id)} onChanged={() => { clearListCache(); if (tab === 'browse') void runSearch(0, true); }}
           onSaveToFolder={(id) => setFolderFor(id)} />
       )}
       {catalog && panel === 'setup' && (
@@ -263,7 +283,7 @@ export default function VyaporaScreen() {
       )}
       {catalog && settings && panel === 'mine' && (
         <MyCategoriesSheet catalog={catalog} settings={settings} language={lang} onLanguage={(l) => void changeLanguage(l)}
-          onSaved={(s) => { setSettings(s); void runSearch(0); }} onClose={() => setPanel(null)} onOpenFolders={() => setPanel('folders')} onSuggest={() => setPanel('suggest')} />
+          onSaved={(s) => { setSettings(s); clearListCache(); void runSearch(0, true); }} onClose={() => setPanel(null)} onOpenFolders={() => setPanel('folders')} onSuggest={() => setPanel('suggest')} />
       )}
       {catalog && panel === 'all' && (
         <CategoryBrowser catalog={catalog} mine={myBuyCats} onPick={(id) => { setTab('browse'); pickCategory(id); }} onClose={() => setPanel(null)} onSuggest={() => setPanel('suggest')} />
@@ -274,10 +294,28 @@ export default function VyaporaScreen() {
       )}
       {panel === 'suggest' && <SuggestCategorySheet onClose={() => setPanel(null)} />}
       {folderFor && <SaveToFolderSheet listingId={folderFor} onClose={() => setFolderFor(null)} />}
-      {catalog && openShop && <ShopSheet shopId={openShop} catalog={catalog} onClose={() => setOverlay('shop', null)} onOpenListing={(id) => setOverlay('listing', id)} onChanged={() => { if (tab === 'browse') void runSearch(0); }} />}
+      {catalog && openShop && <ShopSheet shopId={openShop} catalog={catalog} onClose={() => setOverlay('shop', null)} onOpenListing={(id) => setOverlay('listing', id)} onChanged={() => { clearListCache(); if (tab === 'browse') void runSearch(0, true); }} />}
       {editingArea && (
         <AreaSheet area={area} onClose={() => setEditingArea(false)} onSave={(a) => { saveArea(a); setArea(a); setEditingArea(false); }} />
       )}
+    </div>
+  );
+}
+
+/** Improvements round 10 (VYA-I11): grey shimmer cards while listings load. */
+function ListingSkeletons() {
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5" aria-busy="true" aria-label="Loading listings">
+      {Array.from({ length: 6 }).map((_, i) => (
+        <div key={i} className="rounded-2xl border border-white/10 overflow-hidden animate-pulse">
+          <div className="aspect-square bg-white/10" />
+          <div className="p-2.5 space-y-1.5">
+            <div className="h-3 rounded bg-white/10 w-4/5" />
+            <div className="h-3 rounded bg-white/10 w-1/2" />
+            <div className="h-2.5 rounded bg-white/5 w-2/3" />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

@@ -71,6 +71,11 @@ export interface CalendarEventRow {
   eventDay: number;
   note: string | null;
   remindDaysBefore: number;
+  /** Improvements round 10 (CAL-I05): extra "days before" reminders. */
+  remindOffsets?: number[];
+  /** "HH:MM" in timeZone; null = the usual morning time. */
+  remindTime?: string | null;
+  timeZone?: string | null;
   reminderMuted: boolean;
   pushEnabled: boolean;
   createdAt: string;
@@ -127,6 +132,9 @@ export interface CreateCalendarEventInput {
   eventDay: number;
   note?: string;
   remindDaysBefore?: number;
+  remindOffsets?: number[];
+  remindTime?: string | null;
+  timeZone?: string | null;
   pushEnabled?: boolean;
 }
 
@@ -143,6 +151,9 @@ export async function createCalendarEvent(input: CreateCalendarEventInput): Prom
   if (input.note) body.note = input.note;
   if (input.remindDaysBefore !== undefined) body.remindDaysBefore = input.remindDaysBefore;
   if (input.pushEnabled !== undefined) body.pushEnabled = input.pushEnabled;
+  if (input.remindOffsets?.length) body.remindOffsets = input.remindOffsets;
+  if (input.remindTime) body.remindTime = input.remindTime;
+  if (input.timeZone) body.timeZone = input.timeZone;
 
   const res = await fetch(`${baseUrl}/calendar-events`, {
     method: "POST",
@@ -165,6 +176,9 @@ export interface UpdateCalendarEventInput {
   eventDay?: number;
   note?: string | null;
   remindDaysBefore?: number;
+  remindOffsets?: number[];
+  remindTime?: string | null;
+  timeZone?: string | null;
   reminderMuted?: boolean;
   pushEnabled?: boolean;
 }
@@ -200,4 +214,35 @@ export async function deleteCalendarEvent(id: string): Promise<void> {
 /** Convenience wrapper — reminderMuted lives on the same PATCH body as every other field, see this module's own doc comment for why there's no dedicated mute route. */
 export async function muteCalendarEvent(id: string, muted: boolean): Promise<CalendarEventRow> {
   return updateCalendarEvent(id, { reminderMuted: muted });
+}
+
+// -----------------------------------------------------------------------------
+// Improvements round 10 (CAL-I07): "Show my birthday" and birthdays of people
+// you chat with who turned it on (day and month only).
+// -----------------------------------------------------------------------------
+
+export interface BirthdaySharing { showBirthday: boolean; hasDateOfBirth: boolean }
+export interface BirthdaySuggestion { userId: string; displayName: string | null; username: string | null; avatarUrl: string | null; month: number; day: number }
+
+async function calendarJson(path: string, init?: RequestInit): Promise<any> {
+  const baseUrl = requireBaseUrl();
+  const res = await fetch(`${baseUrl}${path}`, { ...init, headers: { "Content-Type": "application/json", ...authHeaders(), ...(init?.headers || {}) } });
+  const data = await parseJson(res);
+  if (!res.ok || !data?.success) throw new CalendarApiError(data?.error || `${path} failed: HTTP ${res.status}`, codeForStatus(res.status));
+  return data;
+}
+
+export async function getBirthdaySharing(): Promise<BirthdaySharing> {
+  const d = await calendarJson("/calendar/birthday-sharing");
+  return { showBirthday: !!d.showBirthday, hasDateOfBirth: !!d.hasDateOfBirth };
+}
+
+export async function setBirthdaySharing(showBirthday: boolean): Promise<BirthdaySharing> {
+  const d = await calendarJson("/calendar/birthday-sharing", { method: "PUT", body: JSON.stringify({ showBirthday }) });
+  return { showBirthday: !!d.showBirthday, hasDateOfBirth: !!d.hasDateOfBirth };
+}
+
+export async function listBirthdaySuggestions(): Promise<BirthdaySuggestion[]> {
+  const d = await calendarJson("/calendar/birthday-suggestions");
+  return Array.isArray(d.people) ? d.people : [];
 }

@@ -6,6 +6,8 @@ import {
   searchListings, toPaise, rupees, qtyText, numInput, getMySettings, blockLead, VyaporaApiError,
   type Catalog, type Shop, type SellerStats, type Listing, type Enquiry, type Quote, type ListingType, type Category,
 } from '../../lib/vyaporaApi';
+import { loadVyaporaDraft, saveVyaporaDraft, clearVyaporaDraft, draftHasContent, clearListCache } from '../../lib/vyapora/round10';
+import { ResumeDraftBanner } from './BuyerViews';
 import { Sheet, Field, inputCls, Chip, Btn, Empty, useAsk } from './ui';
 import { CategorySelect, catById, myCategories, TYPE_EMOJI } from './CategoryViews';
 
@@ -82,6 +84,15 @@ export function ListingForm({ catalog, shop, listing, onClose, onSaved }: { cata
     setF((p) => ({ ...p, category: id, subcategory: '', attrs: {}, listingType: c?.listingTypes.includes(p.listingType) ? p.listingType : defaultType(c) }));
   };
   const [photos, setPhotos] = useState<{ url: string; status?: string }[]>(listing?.photos.map((p) => ({ url: p.url, status: p.status })) || []);
+  // Improvements round 10 (VYA-I12): a new listing saves itself as you type,
+  // with a Resume banner next time. Editing a listing doesn't.
+  const [draft, setDraft] = useState(() => (listing ? null : loadVyaporaDraft<typeof f>('sell')));
+  useEffect(() => {
+    if (listing || draft) return;
+    if (draftHasContent(f, ['title', 'description', 'retail', 'bulk', 'available']) || photos.length > 0) {
+      saveVyaporaDraft('sell', f, photos.map((p) => p.url));
+    }
+  }, [f, photos, listing, draft]);
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -115,6 +126,8 @@ export function ListingForm({ catalog, shop, listing, onClose, onSaved }: { cata
         village: f.village.trim(), district: f.district.trim(), state: f.state.trim(),
       };
       const saved = listing ? await updateListing(listing.id, input) : await createListing(input);
+      if (!listing) clearVyaporaDraft('sell');
+      clearListCache();
       const rejected = saved.photos.filter((p) => p.status === 'rejected').length;
       const pending = saved.photos.filter((p) => p.status === 'pending').length;
       if (rejected || pending) {
@@ -135,6 +148,15 @@ export function ListingForm({ catalog, shop, listing, onClose, onSaved }: { cata
   const priceLabel = { b2b: 'Wholesale price', b2c: 'Price', rental: 'Rent', service: 'Charge' }[f.listingType];
   return (
     <Sheet title={listing ? 'Edit listing' : 'Sell something'} onClose={onClose}>
+      {draft && (
+        <ResumeDraftBanner draft={draft}
+          onResume={() => {
+            setF((p) => ({ ...p, ...draft.form, attrs: { ...(draft.form.attrs || {}) } }));
+            if (draft.photos?.length) setPhotos(draft.photos.map((url) => ({ url })));
+            setDraft(null);
+          }}
+          onDiscard={() => { clearVyaporaDraft('sell'); setDraft(null); }} />
+      )}
       <div>
         <p className="text-xs text-white/60 font-bold mb-1.5">Photos (up to {catalog.limits.maxPhotos})</p>
         <div className="grid grid-cols-4 gap-2">

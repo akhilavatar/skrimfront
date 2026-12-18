@@ -9,6 +9,7 @@ import { motion, useAnimation, AnimatePresence } from 'motion/react';
 import { Message, Mood, Theme } from '../types';
 import { CHAT_MOODS } from '../constants/moods';
 import { TranslatableText } from './TranslatableText';
+import { vyaporaCardFromText } from '../lib/vyapora/round10';
 import { AudioWaveformPlayer } from './AudioWaveformPlayer';
 
 interface Props {
@@ -191,6 +192,9 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
   };
 
   const isPulsed = message.type === 'text' && message.isPulsed;
+  // Improvements round 10 (VYA-I01): a Vyapora listing link shows as a listing card on both sides.
+  const vyaporaCard = message.type === 'text' ? vyaporaCardFromText(message.text) : null;
+  const shownPreview = vyaporaCard || (message as any).linkPreview as import('../types').LinkPreview | undefined;
 
   if (message.type === 'gif' || message.type === 'sticker' || message.type === 'photo' || message.type === 'video' || message.type === 'file' || message.type === 'song' || message.type === 'location' || message.type === 'challenge' || message.type === 'challenge_result' || message.type === 'spark_share' || message.type === 'post_share' || message.type === 'contact_share' || message.type === 'poll') {
     bubbleStyle.background = 'transparent';
@@ -339,34 +343,34 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
               <TranslatableText text={message.text || ''} allowTranslate={!isMe} mentionNames={(message as any).mentionNames} />
             )}
             {isPulsed && <div className="text-gold/80 text-[10px] mt-1">[Pulsed with energy! 🔥]</div>}
-            {message.linkPreview && (
+            {shownPreview && (
               <a
-                href={message.linkPreview.url}
-                target="_blank"
+                href={shownPreview.url}
+                target={vyaporaCard ? undefined : "_blank"}
                 rel="noopener noreferrer"
                 className="block mt-2 rounded-xl overflow-hidden border border-white/10 bg-white/5 hover:bg-white/10 transition-colors no-underline"
                 onClick={e => e.stopPropagation()}
               >
-                {message.linkPreview.image && (
+                {shownPreview.image && (
                   <div className="w-full h-32 overflow-hidden bg-white/5">
                     <img
-                      src={message.linkPreview.image || null}
-                      alt={message.linkPreview.title}
+                      src={shownPreview.image || null}
+                      alt={shownPreview.title}
                       className="w-full h-full object-cover"
                       onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }}
                     />
                   </div>
                 )}
                 <div className="px-3 py-2.5">
-                  {message.linkPreview.siteName && (
+                  {shownPreview.siteName && (
                     <div className="flex items-center gap-1.5 mb-1">
-                      {message.linkPreview.favicon && <span className="text-sm">{message.linkPreview.favicon}</span>}
-                      <span className="text-[11px] text-white/50 uppercase tracking-wide font-medium">{message.linkPreview.siteName}</span>
+                      {shownPreview.favicon && <span className="text-sm">{shownPreview.favicon}</span>}
+                      <span className="text-[11px] text-white/50 uppercase tracking-wide font-medium">{shownPreview.siteName}</span>
                     </div>
                   )}
-                  <div className="text-[13px] font-semibold text-white leading-snug line-clamp-2">{message.linkPreview.title}</div>
-                  {message.linkPreview.description && (
-                    <div className="text-[11px] text-white/50 mt-0.5 line-clamp-2">{message.linkPreview.description}</div>
+                  <div className="text-[13px] font-semibold text-white leading-snug line-clamp-2">{shownPreview.title}</div>
+                  {shownPreview.description && (
+                    <div className="text-[11px] text-white/50 mt-0.5 line-clamp-2">{shownPreview.description}</div>
                   )}
                 </div>
               </a>

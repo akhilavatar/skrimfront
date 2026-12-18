@@ -637,7 +637,7 @@ const SOCIAL_PLATFORMS = [
 ];
 
 export function PulseSendSheet({
-  isOpen, onClose, post, onShareComplete, currentUser, isSpark = false, isVibe = false, worldId
+  isOpen, onClose, post, onShareComplete, currentUser, isSpark = false, isVibe = false, worldId, linkShare
 }: {
   isOpen: boolean; onClose: () => void; post: any;
   /** ok is false when nothing was shared (the message says why). */
@@ -647,6 +647,8 @@ export function PulseSendSheet({
   isVibe?: boolean;
   /** Sharing a World (link to /world/:id) rather than a post. */
   worldId?: string;
+  /** Improvements round 10 (VYA-I10): share any in-app link as a chat message (e.g. a Vyapora listing). */
+  linkShare?: { url: string; message: string; title: string };
 }) {
   // Medium round 12 (JRN-B09): the tab bar covered "Send to N" on phones.
   useHideBottomTabs(isOpen);
@@ -674,7 +676,9 @@ export function PulseSendSheet({
   const [showAllPlatforms, setShowAllPlatforms] = useState(false);
 
   // A real, openable link to this content (see lib/shareLinks.ts).
-  const shareLink = worldId
+  const shareLink = linkShare
+    ? linkShare.url
+    : worldId
     ? shareLinkFor('world', worldId)
     : shareLinkFor(isSpark ? 'spark' : isVibe ? 'vibe' : 'post',
         String((isVibe ? post?.serverVibeId : post?.serverPostId) || post?.serverSparkId || post?.id || ''));
@@ -840,6 +844,20 @@ export function PulseSendSheet({
   const sendToRecipients = async (recipientIds: string[]) => {
     if (!post || recipientIds.length === 0) return;
 
+    // A plain link (e.g. a Vyapora listing) goes as a normal chat message.
+    if (linkShare) {
+      const me = resolveMyUserId();
+      const sent: string[] = [];
+      const failed: string[] = [];
+      await Promise.all(recipientIds.map(async (userId) => {
+        const contact = findContact(userId);
+        const username = contact?.username || userId;
+        const ok = await sendChatMessageHeadless(me, userId, 'live-chat-message', linkShare.message, { id: `linkshare_${Date.now()}_${username}` });
+        (ok ? sent : failed).push(username);
+      }));
+      close(failed.length === 0 ? `Sent to ${sent.join(', ')}` : sent.length ? `Sent to ${sent.join(', ')} — couldn't reach ${failed.join(', ')}` : `Couldn't send right now. Try again.`, sent.length > 0);
+      return;
+    }
     // A World is shared as a normal chat message with its link.
     if (worldId) {
       const me = resolveMyUserId();
@@ -944,7 +962,11 @@ export function PulseSendSheet({
               <div className="px-5 flex flex-col flex-1 min-h-0 pt-4 overflow-y-auto overflow-x-hidden no-scrollbar" style={{ paddingBottom: 'env(safe-area-inset-bottom, 20px)' }}>
                 <div className="flex justify-between items-center mb-5 sticky top-0 bg-skrim-surface py-2 z-10 border-b border-white/5 pb-4 -mx-5 px-5">
                   <h3 className="font-bold text-white text-lg flex items-center gap-2">
-                    {worldId ? (
+                    {linkShare ? (
+                      <>
+                        <Share2 className="w-5 h-5 text-neon-purple" /> {linkShare.title}
+                      </>
+                    ) : worldId ? (
                       <>
                         <Share2 className="w-5 h-5 text-neon-purple" /> Share World 🌐
                       </>
@@ -991,7 +1013,7 @@ export function PulseSendSheet({
                 {/* Primary actions */}
                 <div className="flex flex-col gap-2 mb-5">
                   {/* Share as Spark */}
-                  {!worldId && (!isSpark || (post && post.user?.username !== currentUser?.username && !post.isOwn)) && (
+                  {!worldId && !linkShare && (!isSpark || (post && post.user?.username !== currentUser?.username && !post.isOwn)) && (
                     <button
                       onClick={handleShareAsSpark}
                       className="w-full flex items-center gap-4 p-3.5 rounded-xl bg-yellow-500/10 border border-yellow-500/30 hover:bg-yellow-500/20 transition-colors"
