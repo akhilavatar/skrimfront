@@ -5,6 +5,8 @@
 export interface MediaItem { messageId: string; kind: 'photo' | 'video'; uri?: string; color?: string; emoji?: string; createdAt?: number }
 export interface LinkItem { messageId: string; url: string; host: string; createdAt?: number }
 export interface DocItem { messageId: string; name: string; size?: string; createdAt?: number }
+/** Round 4 (CON-I30): voice notes for the group gallery. */
+export interface VoiceItem { messageId: string; duration: number; mine: boolean; createdAt?: number }
 
 const URL_RE = /\bhttps?:\/\/[^\s<>"')]+/gi;
 
@@ -18,7 +20,8 @@ function hostOf(url: string): string {
   try { return new URL(url).host.replace(/^www\./, ''); } catch { return url; }
 }
 
-export function collectChatMedia(messages: any[]): { media: MediaItem[]; links: LinkItem[]; docs: DocItem[] } {
+export function collectChatMedia(messages: any[]): { media: MediaItem[]; links: LinkItem[]; docs: DocItem[]; voice: VoiceItem[] } {
+  const voice: VoiceItem[] = [];
   const media: MediaItem[] = [];
   const links: LinkItem[] = [];
   const docs: DocItem[] = [];
@@ -29,6 +32,8 @@ export function collectChatMedia(messages: any[]): { media: MediaItem[]; links: 
       media.push({ messageId: m.id, kind: m.type, uri: a?.uri, color: a?.color, emoji: a?.emoji, createdAt: m.createdAt });
     } else if (m.type === 'image' && m.imageUrl) {
       media.push({ messageId: m.id, kind: 'photo', uri: m.imageUrl, createdAt: m.createdAt });
+    } else if (m.type === 'voice' && !m.viewOnce) {
+      voice.push({ messageId: m.id, duration: Number(m.duration) || 0, mine: m.sender === 'me', createdAt: m.createdAt });
     } else if (m.type === 'file' && m.file?.name) {
       docs.push({ messageId: m.id, name: m.file.name, size: m.file.size, createdAt: m.createdAt });
     }
@@ -37,5 +42,5 @@ export function collectChatMedia(messages: any[]): { media: MediaItem[]; links: 
     }
   }
   // Newest first, like other apps' media pages.
-  return { media: media.reverse(), links: links.reverse(), docs: docs.reverse() };
+  return { media: media.reverse(), links: links.reverse(), docs: docs.reverse(), voice: voice.reverse() };
 }

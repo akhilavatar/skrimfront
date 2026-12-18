@@ -6,6 +6,7 @@ import { CHAT_MOODS } from '../constants/moods';
 import { chatDaySeparators } from '../lib/chatDayLabel';
 import { decideFollow, isNearBottom } from '../lib/chat/scrollFollow';
 import { ChevronDown } from 'lucide-react';
+import { windowStart, growWindow, WINDOW_SIZE } from '../lib/chat/messageWindow';
 
 interface Props {
   messages: Message[];
@@ -22,6 +23,14 @@ interface Props {
   onEndPoll?: (messageId: string) => void;
   /** Round 1 (CON-I02): the search match to scroll to and outline. */
   highlightMessageId?: string | null;
+  /** Round 4 (CON-I07): swipe right / hover Reply. */
+  onReply?: (msg: Message) => void;
+  /** Round 4 (CON-I07): double-tap to react. */
+  onDoubleTap?: (msg: Message) => void;
+  /** Round 4 (CON-I21): "You 3 – 2 Ravi" on game results. */
+  tallyText?: string;
+  /** Round 4 (CON-I23): starred message ids in this chat. */
+  starredIds?: string[];
 }
 
 const NOTICE_STYLE: Record<string, { glyph: string; color: string }> = {
@@ -66,8 +75,31 @@ function SystemNotice({ notice, text, time }: { notice: string; text: string; ti
   );
 }
 
-export function MessageList({ messages, myMood, theme, isOtherTyping, pinnedMessageIds = [], onLongPress, onReactionClick, onAcceptChallenge, onDeclineChallenge, onRematchChallenge, onVotePoll, onEndPoll, highlightMessageId }: Props) {
+export function MessageList({ messages: allMessages, myMood, theme, isOtherTyping, pinnedMessageIds = [], onLongPress, onReactionClick, onAcceptChallenge, onDeclineChallenge, onRematchChallenge, onVotePoll, onEndPoll, highlightMessageId, onReply, onDoubleTap, tallyText, starredIds = [] }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  // Round 4 (CON-I15): draw only the newest messages; older ones are added
+  // when you scroll near the top. A search hit or jump target is always drawn.
+  const [shownCount, setShownCount] = useState(WINDOW_SIZE);
+  const mustShow = highlightMessageId ? allMessages.findIndex(m => String(m.id) === String(highlightMessageId)) : -1;
+  const start = windowStart(allMessages.length, shownCount, mustShow);
+  const messages = start > 0 ? allMessages.slice(start) : allMessages;
+  const hiddenOlder = start;
+  const growAnchorRef = useRef<{ height: number; top: number } | null>(null);
+  // Messages that were already there when the chat opened don't animate in.
+  const seenIdsRef = useRef<Set<string> | null>(null);
+  if (seenIdsRef.current === null) seenIdsRef.current = new Set(allMessages.map(m => String(m.id)));
+  else {
+    // History that arrives in one batch (opening the chat, loading older) is old too.
+    const fresh = allMessages.filter(m => !seenIdsRef.current!.has(String(m.id)));
+    if (fresh.length > 5) fresh.forEach(m => seenIdsRef.current!.add(String(m.id)));
+  }
+  React.useLayoutEffect(() => {
+    const a = growAnchorRef.current;
+    const el = scrollRef.current;
+    if (!a || !el) return;
+    growAnchorRef.current = null;
+    el.scrollTop = el.scrollHeight - a.height + a.top;
+  }, [start]);
   // CON-I02: bring the current search match into the middle of the screen.
   useEffect(() => {
     if (!highlightMessageId) return;
@@ -97,6 +129,10 @@ export function MessageList({ messages, myMood, theme, isOtherTyping, pinnedMess
   const handleScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
+    if (hiddenOlder > 0 && el.scrollTop < 120 && !growAnchorRef.current) {
+      growAnchorRef.current = { height: el.scrollHeight, top: el.scrollTop };
+      setShownCount(n => growWindow(Math.max(n, allMessages.length - start), allMessages.length));
+    }
     const near = isNearBottom(el);
     nearBottomRef.current = near;
     if (near) {
@@ -134,7 +170,8 @@ export function MessageList({ messages, myMood, theme, isOtherTyping, pinnedMess
       setUnseenBelow(n => n + 1);
       setShowJump(true);
     }
-  }, [messages]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allMessages]);
 
   useEffect(() => {
     if (isOtherTyping && nearBottomRef.current) scrollToBottom('smooth');
@@ -161,6 +198,20 @@ export function MessageList({ messages, myMood, theme, isOtherTyping, pinnedMess
       onScroll={handleScroll}
     >
       <div className="flex flex-col">
+        {hiddenOlder > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              const el = scrollRef.current;
+              if (el) growAnchorRef.current = { height: el.scrollHeight, top: el.scrollTop };
+              setShownCount(n => growWindow(Math.max(n, allMessages.length - start), allMessages.length));
+            }}
+            className="self-center mb-3 min-h-11 px-4 rounded-full bg-white/[0.06] border border-white/10 text-xs font-semibold text-white/70"
+            data-testid="load-older"
+          >
+            Show older messages
+          </button>
+        )}
         <AnimatePresence initial={false}>
           {messages.map((message, index) => {
             const prevMessage = messages[index - 1];
@@ -244,9 +295,10 @@ export function MessageList({ messages, myMood, theme, isOtherTyping, pinnedMess
                     }
                   }
 
+                  const isOld = seenIdsRef.current!.has(String(message.id));
                   return (
                     <motion.div
-                      initial={initialAnim}
+                      initial={isOld ? false : initialAnim}
                       animate={animateAnim}
                       transition={transition}
                       layout="position"
@@ -292,6 +344,10 @@ export function MessageList({ messages, myMood, theme, isOtherTyping, pinnedMess
                         onRematchChallenge={() => onRematchChallenge?.(message)}
                         onVotePoll={onVotePoll}
                         onEndPoll={onEndPoll}
+                        onSwipeReply={onReply ? () => onReply(message) : undefined}
+                        onDoubleTap={onDoubleTap ? () => onDoubleTap(message) : undefined}
+                        tallyText={message.type === 'challenge_result' ? tallyText : undefined}
+                        isStarred={starredIds.includes(String(message.id))}
                       />
                     </motion.div>
                   );

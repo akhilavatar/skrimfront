@@ -341,15 +341,15 @@ export async function getGroupInviteToken(conversationId: string, reset = false)
   return (await call("POST", `/groups/${encodeURIComponent(conversationId)}/invite-link`, { reset })).token;
 }
 
-export interface GroupInvitePreview { conversationId: string; name: string; avatarUrl: string | null; description?: string | null; memberCount: number; alreadyMember: boolean }
+export interface GroupInvitePreview { conversationId: string; name: string; avatarUrl: string | null; description?: string | null; memberCount: number; alreadyMember: boolean; requiresApproval?: boolean; requested?: boolean }
 
 export async function previewGroupInvite(token: string): Promise<GroupInvitePreview> {
   return (await call("GET", `/group-invites/${encodeURIComponent(token)}`)).group;
 }
 
-export async function joinGroupInvite(token: string): Promise<{ conversationId: string; alreadyMember: boolean }> {
+export async function joinGroupInvite(token: string): Promise<{ conversationId: string; alreadyMember: boolean; requested: boolean }> {
   const d = await call("POST", `/group-invites/${encodeURIComponent(token)}/join`);
-  return { conversationId: d.conversationId, alreadyMember: !!d.alreadyMember };
+  return { conversationId: d.conversationId, alreadyMember: !!d.alreadyMember, requested: !!d.requested };
 }
 
 export interface VibeStory {

@@ -4,7 +4,11 @@ import { motion, AnimatePresence } from "motion/react";
 import { MessageCircle, Bell, Search, ChevronRight, UserPlus, Shield, User, MoreVertical, LogOut, Trash2, Heart, Play, Share2, X, Image, Plus, Settings, Info, Users, Megaphone, BarChart3, Flame, ChevronLeft, Pencil } from 'lucide-react';
 import { CHAT_THEMES } from "../constants/themes";
 import { queueGroupAction, listAnnouncements, listPolls, readChatHistory, type PendingGroupAction } from "../lib/groupChatActions";
-import { isRealGroupId, getGroup as getRealGroup, setGroupRole, removeGroupMember, addGroupMembers, leaveGroup as leaveRealGroup, updateGroup as updateRealGroup, deleteGroup as deleteRealGroup, getInviteLink, createInviteLink, updateInviteLink, skippedSummary, type Group as RealGroup, type InviteLink, type GroupVisibility } from '../lib/groupsApi';
+import { isRealGroupId, getGroup as getRealGroup, setGroupRole, removeGroupMember, addGroupMembers, leaveGroup as leaveRealGroup, updateGroup as updateRealGroup, deleteGroup as deleteRealGroup, getInviteLink, createInviteLink, updateInviteLink, skippedSummary, listJoinRequests, answerJoinRequest, SLOW_MODE_CHOICES, slowModeLabel, type Group as RealGroup, type InviteLink, type GroupVisibility, type JoinRequest } from '../lib/groupsApi';
+import { QRCodeSVG } from 'qrcode.react';
+import { ChatMediaSheet, type Tab as MediaTab } from '../components/chat/ChatMediaSheet';
+import { collectChatMedia } from '../lib/chat/chatMedia';
+import { POLL_TEMPLATES } from '../lib/chat/pollTemplates';
 import { openOrRequestDirectChat } from '../lib/directChat';
 import { blockUser } from '../lib/privacyApi';
 import { listConversations } from '../lib/conversationsApi';
@@ -29,10 +33,25 @@ function myDisplayName(): string {
  */
 const SHOW_MEMBER_MUTE = false;
 
-export default function GroupInfoScreen() {
+/** Round 4 (CON-I38): on a wide screen the chat opens this as a side panel. */
+export default function GroupInfoScreen({ embeddedId, onClose, onJumpToMessage }: { embeddedId?: string; onClose?: () => void; onJumpToMessage?: (messageId: string) => void } = {}) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const groupId = searchParams.get('id');
+  const groupId = embeddedId || searchParams.get('id');
+  const goBack = () => { if (onClose) onClose(); else navigate(-1); };
+  // CON-I31: member search once the group is bigger than 8.
+  const [memberQuery, setMemberQuery] = useState('');
+  // CON-I30: the Photos/Links/Files/Voice gallery.
+  const [galleryTab, setGalleryTab] = useState<MediaTab | null>(null);
+  // CON-I32: QR code for the invite link, and people waiting to be let in.
+  const [showInviteQr, setShowInviteQr] = useState(false);
+  const [joinRequests, setJoinRequests] = useState<JoinRequest[]>([]);
+  const [joinBusy, setJoinBusy] = useState<string | null>(null);
+  // CON-I34: send rules (owner and admins only).
+  const [onlyAdminsSend, setOnlyAdminsSend] = useState(false);
+  const [slowModeSeconds, setSlowModeSeconds] = useState(0);
+  // CON-I37: starter ideas for a first announcement.
+  const NEWS_STARTERS = ['Welcome to the group! 👋', 'Meeting moved to tomorrow, same time.', 'Reminder: please read the group rules.'];
 
   const [activeTab, setActiveTab] = useState<
     "info" | "members" | "polls" | "vibes" | "announcements"
@@ -105,6 +124,8 @@ export default function GroupInfoScreen() {
   const meId = (useAuthStore.getState().user as any)?.id || '';
   const applyRealGroup = (g: RealGroup) => {
     setPinnedAnnouncementId(g.pinnedAnnouncement?.messageId ?? null);
+    setOnlyAdminsSend(!!g.onlyAdminsSend);
+    setSlowModeSeconds(Number(g.slowModeSeconds) || 0);
     const mapped = (g.members || []).map(m => ({
       id: m.userId,
       name: m.userId === meId ? `${m.displayName || m.username || 'You'} (You)` : (m.displayName || (m.username ? `@${m.username}` : 'Member')),
@@ -333,6 +354,35 @@ export default function GroupInfoScreen() {
     catch (e: any) { setInviteError(e?.message || "Couldn't change the invite link."); }
     finally { setInviteBusy(false); }
   };
+  useEffect(() => {
+    if (!isRealGroup || !group.isAdmin || !inviteLink?.requireApproval) { setJoinRequests([]); return; }
+    let alive = true;
+    listJoinRequests(group.id).then((r) => alive && setJoinRequests(r)).catch(() => { /* strip stays hidden */ });
+    return () => { alive = false; };
+  }, [isRealGroup, group?.isAdmin, group?.id, inviteLink?.requireApproval, inviteLink?.pendingRequests]);
+  const decideJoin = async (r: JoinRequest, approve: boolean) => {
+    if (joinBusy) return;
+    setJoinBusy(r.userId);
+    try {
+      await answerJoinRequest(group.id, r.userId, approve);
+      setJoinRequests((list) => list.filter((x) => x.userId !== r.userId));
+      window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: approve ? `✅ ${r.displayName || r.username || 'They'} joined` : 'Request declined' }));
+      if (approve) setReloadTick((t) => t + 1);
+    } catch (e: any) {
+      window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `⚠️ ${e?.message || "That didn't work"}` }));
+      listJoinRequests(group.id).then(setJoinRequests).catch(() => {});
+    } finally { setJoinBusy(null); }
+  };
+  const setSendRule = async (patch: { onlyAdminsSend?: boolean; slowModeSeconds?: number }) => {
+    const before = { onlyAdminsSend, slowModeSeconds };
+    if (patch.onlyAdminsSend !== undefined) setOnlyAdminsSend(patch.onlyAdminsSend);
+    if (patch.slowModeSeconds !== undefined) setSlowModeSeconds(patch.slowModeSeconds);
+    const msg = patch.onlyAdminsSend !== undefined
+      ? (patch.onlyAdminsSend ? 'Only admins can send now' : 'Everyone can send again')
+      : (patch.slowModeSeconds ? `Slow mode: ${slowModeLabel(patch.slowModeSeconds)}` : 'Slow mode off');
+    const ok = await runReal(() => updateRealGroup(group.id, patch), msg);
+    if (!ok) { setOnlyAdminsSend(before.onlyAdminsSend); setSlowModeSeconds(before.slowModeSeconds); }
+  };
   const copyInvite = async () => {
     if (!inviteLinkCode) return;
     // Low round 3 (CON-B95): only say "Copied" when it really was.
@@ -478,6 +528,10 @@ export default function GroupInfoScreen() {
     const counts = { photos: n('photo'), videos: n('video'), voice: n('voice'), files: n('file') };
     return { ...counts, total: counts.photos + counts.videos + counts.voice + counts.files };
   }, [chatHistory]);
+  const galleryCounts = React.useMemo(() => {
+    const c = collectChatMedia(chatHistory);
+    return { media: c.media.length, links: c.links.length, docs: c.docs.length, voice: c.voice.length };
+  }, [chatHistory]);
   const sharedContent = React.useMemo(() => chatHistory.filter((m: any) => (m.type === 'post_share' || m.type === 'spark_share') && !m.recalled).reverse(), [chatHistory]);
 
   const [newPollQuestion, setNewPollQuestion] = useState("");
@@ -545,22 +599,22 @@ export default function GroupInfoScreen() {
             Open chat <ChevronRight size={14} className="ml-1" />
           </button>
         </div>
-        {mediaCounts.total === 0 ? (
-          <p className="text-white/40 text-xs">Nothing shared yet — photos, videos, voice notes and files sent in this chat show up here.</p>
-        ) : (
-          <div className="flex gap-3">
-            {([
-              ['🖼️', 'Photos', mediaCounts.photos, '#7c3aed'],
-              ['🎬', 'Videos', mediaCounts.videos, '#0e7490'],
-              ['🎙️', 'Voice', mediaCounts.voice, '#be185d'],
-              ['📄', 'Files', mediaCounts.files, '#334155'],
-            ] as const).filter(([, , n]) => n > 0).map(([icon, label, n, color]) => (
-              <div key={label} className="w-16 h-16 rounded-xl flex flex-col items-center justify-center" style={{ background: `${color}55`, boxShadow: `inset 0 0 0 1px ${color}` }}>
-                <span className="text-xl leading-none">{icon}</span>
-                <span className="text-white text-[10px] font-bold mt-1">{n} {label}</span>
-              </div>
-            ))}
-          </div>
+        {/* CON-I30: tap a tile to open the gallery on that tab. */}
+        <div className="grid grid-cols-4 gap-2" data-testid="group-media-tabs">
+          {([
+            ['🖼️', 'Photos', galleryCounts.media, '#7c3aed', 'media'],
+            ['🔗', 'Links', galleryCounts.links, '#0e7490', 'links'],
+            ['📄', 'Files', galleryCounts.docs, '#334155', 'docs'],
+            ['🎙️', 'Voice', galleryCounts.voice, '#be185d', 'voice'],
+          ] as const).map(([icon, label, n, color, tab]) => (
+            <button key={label} type="button" onClick={() => setGalleryTab(tab)} className="min-h-16 rounded-xl flex flex-col items-center justify-center py-2" style={{ background: `${color}40`, boxShadow: `inset 0 0 0 1px ${color}` }}>
+              <span className="text-xl leading-none">{icon}</span>
+              <span className="text-white text-[10px] font-bold mt-1">{n} {label}</span>
+            </button>
+          ))}
+        </div>
+        {mediaCounts.total === 0 && galleryCounts.links === 0 && (
+          <p className="text-white/40 text-xs mt-2">Nothing shared yet. Photos, links, files and voice notes sent in this chat show up here.</p>
         )}
       </div>
 
@@ -697,10 +751,79 @@ export default function GroupInfoScreen() {
                   </select>
                 </label>
               </div>
+              {/* CON-I32: approve each new member, and a QR code to show in person. */}
+              <div className="mt-3 flex items-center justify-between gap-3">
+                <span className="text-xs text-white/80">Approve new members<span className="block text-[11px] text-white/45">People ask to join and an admin lets them in</span></span>
+                <button
+                  role="switch"
+                  aria-checked={!!inviteLink.requireApproval}
+                  aria-label="Approve new members"
+                  disabled={inviteBusy}
+                  onClick={() => changeInvite(() => updateInviteLink(group.id, { requireApproval: !inviteLink.requireApproval }))}
+                  className={`w-11 h-6 rounded-full relative transition-colors shrink-0 ${inviteLink.requireApproval ? 'bg-neon-purple' : 'bg-white/15'} disabled:opacity-50`}
+                  data-testid="group-invite-approval"
+                >
+                  <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all ${inviteLink.requireApproval ? 'left-[22px]' : 'left-0.5'}`} />
+                </button>
+              </div>
+              <button onClick={() => setShowInviteQr((v) => !v)} className="mt-3 text-xs font-bold text-neon-blue min-h-11" data-testid="group-invite-qr-toggle">
+                {showInviteQr ? 'Hide QR code' : 'Show QR code'}
+              </button>
+              {showInviteQr && inviteLinkCode && (
+                <div className="mt-2 flex justify-center" data-testid="group-invite-qr">
+                  <div className="bg-white p-3 rounded-xl"><QRCodeSVG value={inviteLinkCode} size={168} /></div>
+                </div>
+              )}
             </>
           )}
+          {joinRequests.length > 0 && (
+            <div className="mt-3 border-t border-white/10 pt-3" data-testid="group-join-requests">
+              <p className="text-white/60 text-xs font-bold uppercase tracking-wider mb-2">Join requests ({joinRequests.length})</p>
+              <div className="flex flex-col gap-2">
+                {joinRequests.map((r) => (
+                  <div key={r.userId} className="flex items-center gap-2">
+                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-neon-purple/40 to-neon-blue/30 flex items-center justify-center text-white text-sm font-bold shrink-0">{(r.displayName || r.username || '?').charAt(0)}</div>
+                    <span className="flex-1 min-w-0 text-sm text-white truncate">{r.displayName || (r.username ? `@${r.username}` : 'Someone')}</span>
+                    <button disabled={joinBusy === r.userId} onClick={() => decideJoin(r, true)} className="min-h-11 px-3 rounded-lg bg-neon-purple text-white text-xs font-bold disabled:opacity-50">Let in</button>
+                    <button disabled={joinBusy === r.userId} onClick={() => decideJoin(r, false)} className="min-h-11 px-3 rounded-lg bg-white/10 text-white/80 text-xs font-bold disabled:opacity-50">Decline</button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {inviteError && <p className="text-red-400 text-xs mt-2">{inviteError}</p>}
-          <p className="text-white/40 text-[11px] mt-2">Anyone with an active link can join. People you remove can't rejoin with it. Reset it to stop the old one working.</p>
+          <p className="text-white/40 text-[11px] mt-2">{inviteLink?.requireApproval ? 'People with the link ask to join, and an admin lets them in.' : 'Anyone with an active link can join.'} People you remove can't rejoin with it. Reset it to stop the old one working.</p>
+        </div>
+      )}
+
+      {/* CON-I34: who can send, and slow mode (owner and admins). */}
+      {group.isAdmin && isRealGroup && (
+        <div className="bg-skrim-surface border-y border-white/5 py-4 px-4 mb-4" data-testid="group-send-rules">
+          <span className="text-white/60 text-xs font-bold uppercase tracking-wider">Who can send</span>
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <span className="text-sm text-white">Only admins can send<span className="block text-[11px] text-white/45">Members can still read, react and vote</span></span>
+            <button
+              role="switch"
+              aria-checked={onlyAdminsSend}
+              aria-label="Only admins can send"
+              onClick={() => setSendRule({ onlyAdminsSend: !onlyAdminsSend })}
+              className={`w-11 h-6 rounded-full relative transition-colors shrink-0 ${onlyAdminsSend ? 'bg-neon-purple' : 'bg-white/15'}`}
+              data-testid="group-only-admins"
+            >
+              <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all ${onlyAdminsSend ? 'left-[22px]' : 'left-0.5'}`} />
+            </button>
+          </div>
+          <label className="mt-3 flex items-center justify-between gap-3 text-sm text-white">
+            <span>Slow mode<span className="block text-[11px] text-white/45">How long members wait between messages</span></span>
+            <select
+              value={slowModeSeconds}
+              onChange={(e) => setSendRule({ slowModeSeconds: Number(e.target.value) })}
+              className="rounded-md bg-white/5 border border-white/10 px-2 py-1.5 text-xs text-white"
+              data-testid="group-slow-mode"
+            >
+              {SLOW_MODE_CHOICES.map((sec) => <option key={sec} value={sec}>{slowModeLabel(sec)}</option>)}
+            </select>
+          </label>
         </div>
       )}
 
@@ -747,8 +870,10 @@ export default function GroupInfoScreen() {
 
   const renderMembersTab = () => {
     // Low round 3 (CON-B84): the owner is listed with the admins, labelled Owner.
-    const adminMembers = members.filter((m: any) => m.role === "Admin" || m.role === "Owner");
-    const regularMembers = members.filter((m: any) => m.role !== "Admin" && m.role !== "Owner");
+    const needle = memberQuery.trim().toLowerCase();
+    const shown = needle ? members.filter((m: any) => `${m.name} ${m.username || ''}`.toLowerCase().includes(needle)) : members;
+    const adminMembers = shown.filter((m: any) => m.role === "Admin" || m.role === "Owner");
+    const regularMembers = shown.filter((m: any) => m.role !== "Admin" && m.role !== "Owner");
 
     const renderMemberRow = (m: any) => (
       <div
@@ -868,7 +993,25 @@ export default function GroupInfoScreen() {
           )}
         </div>
 
-        <div className="flex-1 overflow-y-auto pb-24">
+        <div className="flex-1 overflow-y-auto pb-[calc(env(safe-area-inset-bottom)+7rem)]">
+          {members.length > 8 && (
+            <div className="px-4 pb-3">
+              <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-xl px-3">
+                <Search size={14} className="text-white/40 shrink-0" aria-hidden />
+                <input
+                  value={memberQuery}
+                  onChange={(e) => setMemberQuery(e.target.value)}
+                  placeholder="Search members"
+                  aria-label="Search members"
+                  className="flex-1 bg-transparent py-2.5 text-sm text-white placeholder:text-white/35 outline-none"
+                  data-testid="member-search"
+                />
+              </div>
+            </div>
+          )}
+          {memberQuery.trim() && adminMembers.length + regularMembers.length === 0 && (
+            <p className="text-white/50 text-sm text-center py-6">No member matches “{memberQuery.trim()}”.</p>
+          )}
           {/* Admins Section */}
           {adminMembers.length > 0 && (
             <div className="mb-6">
@@ -914,7 +1057,7 @@ export default function GroupInfoScreen() {
   const renderPollsTab = () => {
     if (!isRealGroupChat) return notAvailable('📊', 'Polls');
     return (
-      <div className="flex flex-col p-4 gap-4 pb-24">
+      <div className="flex flex-col p-4 gap-4 pb-[calc(env(safe-area-inset-bottom)+7rem)]">
         <div className="bg-[#141420] border border-dashed border-neon-purple/40 rounded-xl p-4 flex flex-col gap-3 shadow-lg">
           <div className="flex items-center gap-2 text-white font-bold text-sm">
             <span className="text-base">📊</span> Start a poll
@@ -965,7 +1108,15 @@ export default function GroupInfoScreen() {
           <div className="flex flex-col items-center justify-center py-12 text-center bg-[#101018] rounded-xl border border-white/5">
             <span className="text-4xl mb-3">📊</span>
             <p className="text-white/60 font-bold text-sm">No polls yet</p>
-            <p className="text-white/40 text-xs mt-1 px-6">Polls started in this chat show up here.</p>
+            <p className="text-white/40 text-xs mt-1 px-6">Polls started in this chat show up here. Try one:</p>
+            {/* CON-I37: starter ideas fill the form above. */}
+            <div className="flex flex-wrap justify-center gap-2 mt-3 px-4" data-testid="poll-starters">
+              {POLL_TEMPLATES.map((t) => (
+                <button key={t.label} onClick={() => { setNewPollQuestion(t.question); setNewPollOptions(t.options.slice(0, 5)); }} className="min-h-11 px-3 rounded-full bg-white/10 border border-white/10 text-white/85 text-xs font-semibold hover:bg-white/20">
+                  {t.label}
+                </button>
+              ))}
+            </div>
           </div>
         ) : (
           polls.map((m: any) => {
@@ -1009,7 +1160,7 @@ export default function GroupInfoScreen() {
 
   /** Posts, Sparks and Vibes members actually shared in this chat (from this device's chat history). */
   const renderVibesTab = () => (
-    <div className="flex flex-col p-4 gap-4 pb-24">
+    <div className="flex flex-col p-4 gap-4 pb-[calc(env(safe-area-inset-bottom)+7rem)]">
       <h3 className="text-white font-bold ml-1">🔥 Shared in this group</h3>
       {sharedContent.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-12 text-center bg-[#101018] rounded-xl border border-white/5">
@@ -1045,7 +1196,7 @@ export default function GroupInfoScreen() {
   const renderAnnouncementsTab = () => {
     if (!isRealGroupChat) return notAvailable('📢', 'Announcements');
     return (
-      <div className="flex flex-col p-4 gap-4 pb-24">
+      <div className="flex flex-col p-4 gap-4 pb-[calc(env(safe-area-inset-bottom)+7rem)]">
         {group.isAdmin && (
           <div className="bg-[#141420] border border-dashed border-neon-purple/40 rounded-xl p-4 flex flex-col gap-3 shadow-lg">
             <div className="flex items-center gap-2 text-white font-bold text-sm">
@@ -1077,6 +1228,15 @@ export default function GroupInfoScreen() {
             <span className="text-4xl mb-3">📢</span>
             <p className="text-white/60 font-bold text-sm">No announcements yet</p>
             <p className="text-white/40 text-xs mt-1 px-6">{chatHistory.length === 0 ? "Announcements are end-to-end encrypted, so they're read from the messages on this device. Open the chat to load them." : group.isAdmin ? 'Post one above — it appears in the chat for everyone.' : "Admins haven't posted any announcements yet."}</p>
+            {group.isAdmin && (
+              <div className="flex flex-wrap justify-center gap-2 mt-3 px-4" data-testid="news-starters">
+                {NEWS_STARTERS.map((t) => (
+                  <button key={t} onClick={() => setNewAnnouncementText(t)} className="min-h-11 px-3 rounded-full bg-white/10 border border-white/10 text-white/85 text-xs font-semibold hover:bg-white/20">
+                    {t}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         ) : (
           announcements.map((m: any, i: number) => (
@@ -1149,12 +1309,12 @@ export default function GroupInfoScreen() {
   }
 
   return (
-    <div className="flex flex-col w-full h-[100dvh] bg-black relative">
+    <div className={`flex flex-col w-full ${embeddedId ? 'h-full bg-transparent' : 'h-[100dvh] bg-black'} relative`}>
       {/* Header */}
       <header className="flex items-center justify-between px-4 py-3 bg-[rgba(10,10,18,0.95)] backdrop-blur-md border-b border-white/5">
         <div className="flex items-center gap-3">
-          <button aria-label="Back"
-            onClick={() => navigate(-1)}
+          <button aria-label={embeddedId ? 'Close group info' : 'Back'}
+            onClick={goBack}
             className="min-w-11 min-h-11 inline-flex items-center justify-center p-2 -ml-2 rounded-full text-white/80 hover:text-white hover:bg-white/10 transition-colors"
           >
             <ChevronLeft size={24} />
@@ -1170,11 +1330,21 @@ export default function GroupInfoScreen() {
           </button>
         )}
       </header>
+      {galleryTab && (
+        <ChatMediaSheet
+          messages={chatHistory}
+          withVoice
+          initialTab={galleryTab}
+          title="Media, links, files & voice"
+          onClose={() => setGalleryTab(null)}
+          onShowMessage={(id) => { setGalleryTab(null); if (onJumpToMessage) onJumpToMessage(id); else if (groupId) navigate(`/chat/${groupId}?jump=${encodeURIComponent(id)}`); }}
+        />
+      )}
 
       {/* Medium round 13 (CON-B107, CON-B117): room at the bottom so the last
           row (Delete Group) isn't under the tab bar, and a readable width on
           a wide screen. */}
-      <div className="flex-1 overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h)+48px)]">
+      <div className={`flex-1 overflow-y-auto no-scrollbar ${embeddedId ? 'pb-10' : 'pb-[calc(var(--bottom-nav-h)+48px)]'}`}>
         <div className="content-width">
         {/* Identity Section */}
         <div className="flex flex-col items-center pt-8 pb-6 bg-[#0A0A0C]">

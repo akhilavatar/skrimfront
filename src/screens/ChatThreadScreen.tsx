@@ -7,7 +7,13 @@ import { TransformWrapper, TransformComponent } from "react-zoom-pan-pinch";
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Play, Heart, MessageCircle, Zap, Share2, Clock, Check, Reply, Copy, Forward, Pin, Pencil, Undo2, Trash2, BarChart3, ChevronLeft, Flame } from 'lucide-react';
+import { Play, Heart, MessageCircle, Zap, Share2, Clock, Check, Reply, Copy, Forward, Pin, Pencil, Undo2, Trash2, BarChart3, ChevronLeft, Flame, Star, Info, Plus, Lock } from 'lucide-react';
+import { readStarred, toggleStarred, removeStarred, starredForChat, starPreview, STARRED_EVENT, type StarredMessage } from '../lib/chat/starredMessages';
+import { recordMessageTimes, getMessageTimes } from '../lib/chat/messageInfo';
+import { QUICK_REACTIONS, readRecentReactions, noteRecentReaction, reactionPickerOrder } from '../lib/chat/recentReactions';
+import { challengeTally, tallyText } from '../lib/chat/challengeTally';
+import { POLL_TEMPLATES } from '../lib/chat/pollTemplates';
+import { EMOJI_LIST } from '../components/EmojiPicker';
 import { ChatBackground } from '../components/ChatBackground';
 import { ChatHeader, type ChatMenuItem } from '../components/ChatHeader';
 import { ChatSearchBar } from '../components/chat/ChatSearchBar';
@@ -19,6 +25,7 @@ import { getChatPrefs, setChatPrefs } from '../lib/conversationsApi';
 import { blockUser } from '../lib/privacyApi';
 import { User as UserIcon, Users as UsersIcon, Search as SearchIcon, BellOff, Image as ImageIcon, Ban, Flag, Megaphone, X as XIcon } from 'lucide-react';
 import { MessageList } from '../components/MessageList';
+const GroupInfoPanel = React.lazy(() => import('./GroupInfoScreen'));
 import { ChatInput } from '../components/ChatInput';
 import { GroupCollabCallPanel } from '../components/calling/GroupCollabCallPanel';
 import { GameChallengePicker } from '../components/GameChallengePicker';
@@ -644,12 +651,14 @@ export default function ChatThreadScreen() {
   // CON-I28: the group's pinned announcement (one per group, set by owner/admins).
   const [groupPinned, setGroupPinned] = useState<PinnedAnnouncement | null>(null);
   const [amGroupAdmin, setAmGroupAdmin] = useState(false);
+  // CON-I34: the group's send rules, so members see why they can't type.
+  const [groupOnlyAdminsSend, setGroupOnlyAdminsSend] = useState(false);
   useEffect(() => {
     if (!chatId || !isRealGroup) return;
     let cancelled = false;
     const load = () => {
       getGroup(chatId)
-        .then(g => { if (cancelled) return; setGroupPinned(g.pinnedAnnouncement ?? null); setAmGroupAdmin(g.myRole === 'owner' || g.myRole === 'admin'); })
+        .then(g => { if (cancelled) return; setGroupPinned(g.pinnedAnnouncement ?? null); setAmGroupAdmin(g.myRole === 'owner' || g.myRole === 'admin'); setGroupOnlyAdminsSend(!!g.onlyAdminsSend); })
         .catch(() => { /* bar just stays hidden */ });
     };
     load();
@@ -1359,7 +1368,17 @@ export default function ChatThreadScreen() {
               : m)));
           } else if (data.type === "error") {
             console.error("[WebSocket] error payload:", data.message);
-            if (data.code === "USER_BLOCKED") {
+            if (data.code === "GROUP_ADMINS_ONLY" || data.code === "GROUP_SLOW_MODE") {
+              // CON-I34: the message didn't go; say why and mark it.
+              flashToast(String(data.message || "Your message wasn't sent."));
+              if (data.code === "GROUP_ADMINS_ONLY") setGroupOnlyAdminsSend(true);
+              setMessages(prev => {
+                const idx = [...prev].reverse().findIndex(m => m.sender === 'me' && m.status === 'sending');
+                if (idx < 0) return prev;
+                const at = prev.length - 1 - idx;
+                return prev.map((m, i) => i === at ? ({ ...m, status: 'failed' } as Message) : m);
+              });
+            } else if (data.code === "USER_BLOCKED") {
               setWsErrorIsBlocked(true);
               setWsError("You can't send messages to this user.");
             } else if (isGroupChat && typeof data.message === 'string' && /not authorized to join room|don't have access to this chat/i.test(data.message)) {
@@ -1922,6 +1941,9 @@ export default function ChatThreadScreen() {
     const q = params.get('q');
     if (q && q.trim().length >= 2) { setChatSearchQuery(q.slice(0, 100)); setChatSearchOpen(true); }
     else if (params.get('search') === '1') setChatSearchOpen(true); // Group Info's Search button
+    // CON-I30: Group Info's gallery opens the chat at the message.
+    const jump = params.get('jump');
+    if (jump) setJumpMessageId(jump.slice(0, 120));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatId]);
   // Your own mute for this chat (saved on the server).
@@ -1944,7 +1966,59 @@ export default function ChatThreadScreen() {
       window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `⚠️ ${e?.message || "Couldn't change the mute"}` }));
     }
   };
+  // CON-I23: starred messages (kept on this phone).
+  const [starredList, setStarredList] = useState<StarredMessage[]>(() => readStarred());
+  useEffect(() => {
+    const sync = () => setStarredList(readStarred());
+    window.addEventListener(STARRED_EVENT, sync);
+    return () => window.removeEventListener(STARRED_EVENT, sync);
+  }, []);
+  const chatStarred = React.useMemo(() => (chatId ? starredForChat(chatId, starredList) : []), [chatId, starredList]);
+  const starredIds = React.useMemo(() => chatStarred.map(s => s.messageId), [chatStarred]);
+  const [showStarredSheet, setShowStarredSheet] = useState(false);
+  // CON-I21: running score with this friend, shown on game results (1:1 only).
+  const challengeTallyLine = React.useMemo(() => {
+    if (isGroupChat) return undefined;
+    const t = challengeTally(messages as any);
+    return t.me + t.them + t.ties > 0 ? tallyText(t, recipientUser.displayName || 'Friend') : undefined;
+  }, [messages, isGroupChat, recipientUser.displayName]);
+  // CON-I22: note when each of my messages was sent, delivered and read.
+  useEffect(() => { recordMessageTimes(messages as any); }, [messages]);
+  // CON-I22: Message info sheet.
+  const [infoMessage, setInfoMessage] = useState<Message | null>(null);
+  // CON-I10: the full reaction picker behind "+".
+  const [showFullReactions, setShowFullReactions] = useState(false);
+  const fullReactionList = React.useMemo(
+    () => (showFullReactions ? reactionPickerOrder([...QUICK_REACTIONS, ...EMOJI_LIST], readRecentReactions()) : []),
+    [showFullReactions],
+  );
+  const reactFromMenu = (messageId: string, emoji: string) => {
+    noteRecentReaction(emoji);
+    setShowFullReactions(false);
+    handleReact(messageId, emoji);
+  };
+  const handleToggleStar = (m: Message) => {
+    if (!chatId) return;
+    const senderName = m.sender === 'me'
+      ? 'You'
+      : isRealGroup
+        ? resolveGroupSenderDisplay(chatId, String((m as any).senderId || '')).senderName
+        : (recipientUser.displayName || recipientUser.username || 'Friend');
+    const nowStarred = toggleStarred({
+      chatId,
+      messageId: String(m.id),
+      chatName: recipientUser.displayName || 'Chat',
+      senderName,
+      preview: starPreview(m),
+      sentAt: typeof m.createdAt === 'number' ? m.createdAt : undefined,
+    });
+    flashToast(nowStarred ? '⭐ Starred' : 'Removed from starred');
+  };
+
+  // CON-I38: on a wide screen, Group info opens as a glass panel beside the chat.
+  const [showGroupPanel, setShowGroupPanel] = useState(false);
   const openProfileOrInfo = () => {
+    if (isGroupChat && isRealGroup && chatId && typeof window !== 'undefined' && window.matchMedia?.('(min-width: 1024px)').matches) { setShowGroupPanel(true); return; }
     if (isGroupChat) navigate(`/group/info?id=${chatId}`);
     else if (recipientUser.username) navigate(`/profile/${recipientUser.username}`);
   };
@@ -1953,6 +2027,7 @@ export default function ChatThreadScreen() {
     { id: 'search', label: 'Search in chat', icon: <SearchIcon size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setChatSearchOpen(true) },
     { id: 'mute', label: chatMuted ? 'Muted' : 'Mute notifications', hint: chatMuted ? 'Change' : undefined, icon: <BellOff size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setShowMuteSheet(true) },
     { id: 'media', label: 'Media, links & docs', icon: <ImageIcon size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setShowMediaSheet(true) },
+    { id: 'starred', label: 'Starred messages', hint: chatStarred.length ? String(chatStarred.length) : undefined, icon: <Star size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setShowStarredSheet(true) },
     ...(!isGroupChat && resolvedChat.signalingUserId ? [
       { id: 'block', label: 'Block', danger: true, icon: <Ban size={18} aria-hidden />, onClick: () => setShowBlockConfirm(true) },
       { id: 'report', label: 'Report', danger: true, icon: <Flag size={18} aria-hidden />, onClick: () => setReportPersonOpen(true) },
@@ -3036,9 +3111,18 @@ export default function ChatThreadScreen() {
     }).catch(() => flashToast("Couldn't decline the challenge. Check your connection and try again."));
   };
 
-  /** Rematch starts a new challenge: open the game picker. */
-  const handleRematchChallenge = (_message: Message) => {
-    setShowGamePicker(true);
+  /** CON-I21: Rematch sends the same game straight back, no picker. */
+  const handleRematchChallenge = (message: Message) => {
+    const m = message as any;
+    if (!m.game) { setShowGamePicker(true); return; }
+    handleSendChallenge({
+      game: m.game,
+      gameLabel: m.gameLabel,
+      gameEmoji: m.gameEmoji,
+      challengeMessage: 'Rematch?',
+      expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+    });
+    flashToast(`🔄 Rematch sent: ${m.gameLabel || 'game'}`);
   };
 
   // Load this chat's challenges from the server when it opens, so a
@@ -3991,6 +4075,10 @@ export default function ChatThreadScreen() {
         onAcceptChallenge={handleAcceptChallenge}
         onDeclineChallenge={handleDeclineChallenge}
         onRematchChallenge={handleRematchChallenge}
+        onReply={(msg) => { setEditingMessage(null); setReplyingTo(msg); }}
+        onDoubleTap={(msg) => { if (!msg.recalled) handleReact(String(msg.id), '❤️'); }}
+        tallyText={challengeTallyLine}
+        starredIds={starredIds}
         onVotePoll={handleVotePoll}
         onEndPoll={handleEndPoll}
         highlightMessageId={highlightMessageId}
@@ -4061,6 +4149,10 @@ export default function ChatThreadScreen() {
               {groupAccessRevoked === 'left' ? 'You left this group, so you can\'t send messages here.' : 'You were removed from this group, so you can\'t send messages here.'}
             </span>
             <button onClick={() => navigate(-1)} className="shrink-0 text-xs font-bold px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white">Back</button>
+         </div>
+         ) : isRealGroup && groupOnlyAdminsSend && !amGroupAdmin ? (
+         <div className="px-4 py-4 border-t border-white/10 bg-skrim-surface-2 flex items-center justify-center gap-2 text-white/70 text-sm" role="status" data-testid="admins-only-bar">
+            <Lock size={16} aria-hidden /> Only admins can send messages in this group.
          </div>
          ) : (
          <ChatInput
@@ -4380,29 +4472,51 @@ export default function ChatThreadScreen() {
       )}
 
       {actionMessage && (
-        <div className="fixed inset-0 z-[9999] flex flex-col items-center justify-center p-4">
-           {/* Backdrop */}
+        <div className="fixed inset-0 z-[9999] flex flex-col items-center justify-center p-4 gap-3">
+           {/* Backdrop: dimmed but not blurred, so the held message stays sharp (CON-I10). */}
            <div 
-             className="absolute inset-0 bg-black/40 backdrop-blur-sm" 
-             onClick={() => setActionMessage(null)} 
+             className="absolute inset-0 bg-black/55" 
+             onClick={() => { setActionMessage(null); setShowFullReactions(false); }} 
            />
+
+           {/* The message you're holding, shown clearly. */}
+           <div className={`relative max-w-[80%] ${actionMessage.sender === 'me' ? 'self-end mr-4' : 'self-start ml-4'} bg-white/10 border border-white/15 rounded-2xl px-4 py-2.5 text-white text-sm shadow-2xl line-clamp-4`} data-testid="held-message">
+             {starPreview(actionMessage)}
+           </div>
            
            {/* Floating Reaction Bar */}
-           <div className="relative bottom-8 bg-white/10 backdrop-blur-xl border border-white/20 p-2 rounded-full flex gap-1 shadow-2xl">
+           <div className="relative bg-white/10 backdrop-blur-xl border border-white/20 p-2 rounded-full flex gap-1 shadow-2xl">
              {([['❤️', 'Love'], ['😂', 'Laugh'], ['😮', 'Wow'], ['😢', 'Sad'], ['😤', 'Angry'], ['👑', 'Crown'], ['⚡', 'Zap']] as const).map(([emoji, label]) => (
                <button 
                  key={emoji}
                  aria-label={`React with ${label}`}
                  className={`w-11 h-11 flex items-center justify-center text-2xl hover:scale-125 transition-transform origin-bottom ${emoji === '⚡' ? 'text-yellow-400 drop-shadow-[0_0_8px_rgba(255,215,0,0.8)]' : ''}`}
-                 onClick={() => handleReact(actionMessage.id, emoji)}
+                 onClick={() => reactFromMenu(String(actionMessage.id), emoji)}
                >
                  {emoji}
                </button>
              ))}
+             <button
+               aria-label="More reactions"
+               data-testid="more-reactions"
+               className="w-11 h-11 flex items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/20"
+               onClick={() => setShowFullReactions(v => !v)}
+             >
+               <Plus size={20} aria-hidden />
+             </button>
            </div>
-           
-           {/* Action Menu */}
-           <div className="relative top-4 w-64 bg-skrim-surface-2/90 backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden shadow-2xl">
+
+           {showFullReactions ? (
+           <div className="relative w-72 max-h-64 overflow-y-auto bg-skrim-surface-2/95 border border-white/10 rounded-2xl p-2 grid grid-cols-7 gap-1 shadow-2xl" data-testid="full-reactions">
+             {fullReactionList.map(emoji => (
+               <button key={emoji} aria-label={`React with ${emoji}`} className="w-9 h-9 flex items-center justify-center text-xl rounded-lg hover:bg-white/10" onClick={() => reactFromMenu(String(actionMessage.id), emoji)}>
+                 {emoji}
+               </button>
+             ))}
+           </div>
+           ) : (
+           /* Action Menu */
+           <div className="relative w-64 bg-skrim-surface-2/90 backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden shadow-2xl">
              <button className="w-full flex items-center gap-3 px-4 py-3 text-white/90 hover:bg-white/10 transition-colors border-b border-white/5" onClick={() => { setEditingMessage(null); setReplyingTo(actionMessage); setActionMessage(null); }}>
                <Reply size={18} aria-hidden /> Reply
              </button>
@@ -4431,6 +4545,17 @@ export default function ChatThreadScreen() {
                <Pin size={18} aria-hidden />
                {pinnedIds.includes(String(actionMessage.id)) ? 'Unpin Message' : 'Pin Message'}
              </button>
+             {!actionMessage.recalled && (
+             <button className="w-full flex items-center gap-3 px-4 py-3 text-white/90 hover:bg-white/10 transition-colors border-b border-white/5" data-testid="star-message" onClick={() => { handleToggleStar(actionMessage!); setActionMessage(null); }}>
+               <Star size={18} aria-hidden />
+               {starredIds.includes(String(actionMessage.id)) ? 'Unstar' : 'Star'}
+             </button>
+             )}
+             {actionMessage.sender === 'me' && (
+             <button className="w-full flex items-center gap-3 px-4 py-3 text-white/90 hover:bg-white/10 transition-colors border-b border-white/5" data-testid="message-info" onClick={() => { setInfoMessage(actionMessage); setActionMessage(null); }}>
+               <Info size={18} aria-hidden /> Message info
+             </button>
+             )}
              {isRealGroup && amGroupAdmin && actionMessage.type === 'text' && (actionMessage as any).announcement && !actionMessage.recalled && (
              <button className="w-full flex items-center gap-3 px-4 py-3 text-white/90 hover:bg-white/10 transition-colors border-b border-white/5" data-testid="pin-announcement-all" onClick={() => {
                const isPinned = groupPinned?.messageId === String(actionMessage.id);
@@ -4496,6 +4621,82 @@ export default function ChatThreadScreen() {
                </>
              )}
            </div>
+           )}
+        </div>
+      )}
+
+      {/* CON-I22: Message info — when your message was sent, delivered and read. */}
+      {infoMessage && (() => {
+        const t = getMessageTimes(String(infoMessage.id));
+        const fmt = (ms?: number) => ms ? new Date(ms).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—';
+        const live = displayMessages.find(m => m.id === infoMessage.id) || infoMessage;
+        const roster = isRealGroup && chatId ? (getCachedGroupMembers(chatId) || []).filter(r => r.userId !== myUserId) : [];
+        const readers = new Set((live.seenBy || []).map(String));
+        const nameOf = (u: string) => resolveGroupSenderDisplay(chatId || 'unknown', u).senderName;
+        return (
+        <div className="fixed inset-0 z-[10010] flex flex-col justify-end" data-testid="message-info-sheet">
+          <div className="absolute inset-0 bg-black/60" onClick={() => setInfoMessage(null)} />
+          <div className="sheet-panel w-full relative bg-[#0A0A0A]/95 backdrop-blur-xl border-t border-white/10 rounded-t-3xl p-5 max-h-[75vh] overflow-y-auto flex flex-col gap-3">
+            <div className="flex justify-between items-center">
+              <h2 className="text-white text-lg font-bold flex items-center gap-2"><Info size={20} className="text-[#00F0FF]" aria-hidden /> Message info</h2>
+              <button aria-label="Close" onClick={() => setInfoMessage(null)} className="hit-44 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
+            </div>
+            <div className="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white/85 text-sm line-clamp-3">{starPreview(live)}</div>
+            <div className="flex flex-col divide-y divide-white/5 bg-white/5 rounded-xl border border-white/10">
+              <div className="flex justify-between px-4 py-3 text-sm"><span className="text-white/70">Sent</span><span className="text-white">{fmt(t.sentAt)}</span></div>
+              {!isRealGroup && <div className="flex justify-between px-4 py-3 text-sm"><span className="text-white/70">Delivered</span><span className="text-white">{fmt(t.deliveredAt)}</span></div>}
+              {!isRealGroup && <div className="flex justify-between px-4 py-3 text-sm"><span className="text-white/70">Read</span><span className="text-white">{fmt(t.readAt)}</span></div>}
+            </div>
+            {isRealGroup && (
+              <div className="flex flex-col gap-2">
+                <p className="text-xs font-bold text-white/60 uppercase tracking-wide">Read by ({readers.size})</p>
+                <p className="text-sm text-white/85">{readers.size ? [...readers].map(nameOf).join(', ') : 'No one yet'}</p>
+                {roster.length > readers.size && (
+                  <>
+                    <p className="text-xs font-bold text-white/60 uppercase tracking-wide mt-1">Not read yet ({roster.length - readers.size})</p>
+                    <p className="text-sm text-white/60">{roster.filter(r => !readers.has(String(r.userId))).map(r => nameOf(String(r.userId))).join(', ')}</p>
+                  </>
+                )}
+              </div>
+            )}
+            <p className="text-[11px] text-white/45">Times are when this phone first saw each step.</p>
+          </div>
+        </div>
+        );
+      })()}
+
+      {showGroupPanel && chatId && (
+        <div className="fixed inset-0 z-[9500]" data-testid="group-info-panel">
+          <div className="absolute inset-0 bg-black/30" onClick={() => setShowGroupPanel(false)} />
+          <aside className="absolute right-0 top-0 bottom-0 w-[420px] max-w-full bg-[rgba(16,16,28,0.78)] backdrop-blur-2xl border-l border-white/10 shadow-[-20px_0_60px_rgba(0,0,0,0.5)] overflow-hidden" aria-label="Group info">
+            <React.Suspense fallback={<div className="p-6 text-white/60 text-sm">Loading…</div>}>
+              <GroupInfoPanel embeddedId={chatId} onClose={() => setShowGroupPanel(false)} onJumpToMessage={(id) => { setShowGroupPanel(false); setJumpMessageId(id); }} />
+            </React.Suspense>
+          </aside>
+        </div>
+      )}
+
+      {/* CON-I23: this chat's starred messages; tap one to jump to it. */}
+      {showStarredSheet && (
+        <div className="fixed inset-0 z-[10010] flex flex-col justify-end" data-testid="starred-sheet">
+          <div className="absolute inset-0 bg-black/60" onClick={() => setShowStarredSheet(false)} />
+          <div className="sheet-panel w-full relative bg-[#0A0A0A]/95 backdrop-blur-xl border-t border-white/10 rounded-t-3xl p-5 max-h-[75vh] overflow-y-auto flex flex-col gap-3">
+            <div className="flex justify-between items-center">
+              <h2 className="text-white text-lg font-bold flex items-center gap-2"><Star size={20} className="text-yellow-300" aria-hidden /> Starred messages</h2>
+              <button aria-label="Close" onClick={() => setShowStarredSheet(false)} className="hit-44 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
+            </div>
+            {chatStarred.length === 0 ? (
+              <p className="text-sm text-white/60 py-6 text-center">Hold a message and tap Star to keep it here.</p>
+            ) : chatStarred.map(item => (
+              <div key={item.messageId} className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-xl px-3 py-2">
+                <button className="flex-1 min-w-0 text-left min-h-11" onClick={() => { setShowStarredSheet(false); setJumpMessageId(item.messageId); }}>
+                  <p className="text-xs text-neon-blue font-bold truncate">{item.senderName}</p>
+                  <p className="text-sm text-white/85 truncate">{item.preview}</p>
+                </button>
+                <button aria-label="Unstar" className="hit-44 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/60 hover:text-white shrink-0" onClick={() => removeStarred(item.chatId, item.messageId)}>✕</button>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -4720,6 +4921,14 @@ export default function ChatThreadScreen() {
               value={pollQuestion}
               onChange={e => setPollQuestion(e.target.value)}
             />
+            {/* CON-I24: ready-made polls, one tap to fill. */}
+            <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-1 px-1" data-testid="poll-templates">
+              {POLL_TEMPLATES.map(t => (
+                <button key={t.label} className="shrink-0 text-xs font-semibold px-3 py-2 rounded-full bg-white/10 border border-white/10 text-white/85 hover:bg-white/20" onClick={() => { setPollQuestion(t.question); setPollOptions(t.options.slice(0, 5)); }}>
+                  {t.label}
+                </button>
+              ))}
+            </div>
             <div className="flex flex-col gap-2">
               {pollOptions.map((opt, i) => (
                 <div key={i} className="flex items-center gap-2">

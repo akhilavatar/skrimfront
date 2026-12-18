@@ -103,6 +103,9 @@ const emojisArray = ['😀','😂','🔥','❤️','👍','🎉','🥰','😭','
 // CON-B29: words each emoji can be found by.
 const EMOJI_NAMES: Record<string, string> = {'😀':'grin smile happy','😂':'laugh joy tears lol haha','🔥':'fire hot lit','❤️':'heart love red','👍':'thumbs up yes ok like','🎉':'party celebrate tada','🥰':'love hearts adore','😭':'cry sob sad tears','😤':'angry huff steam','🤔':'think hmm','🤝':'handshake deal','🎭':'drama theatre masks','🌍':'earth world globe','🍕':'pizza food','☺️':'smile blush','😊':'smile blush happy','😇':'angel halo innocent','🙂':'smile slight','🙃':'upside down silly','😉':'wink','😌':'relieved calm','😍':'heart eyes love','😘':'kiss blow','😗':'kiss','😙':'kiss smile','😚':'kiss closed eyes','😋':'yum tasty food','😛':'tongue','😝':'tongue squint','🥶':'cold freezing','🤬':'swear angry curse','🤯':'mind blown shocked','🤠':'cowboy','😎':'cool sunglasses','🤓':'nerd geek','🥸':'disguise','🥳':'party birthday celebrate','🥺':'pleading puppy eyes','🥱':'yawn tired','😴':'sleep zzz tired','😷':'mask sick','🤒':'sick fever','🤕':'hurt bandage','🤢':'nausea sick','🤮':'vomit sick','🤧':'sneeze sick','🥵':'hot sweat'};
 
+/** The emoji list, shared with the full reaction picker (CON-I10). */
+export const EMOJI_LIST: readonly string[] = emojisArray;
+
 export function EmojiPicker({ onSelectEmoji, onSelectGif, onSelectSticker }: Props) {
   const [tab, setTab] = useState<'emoji' | 'gif' | 'stickers'>('emoji');
   const [emojiQuery, setEmojiQuery] = useState('');
