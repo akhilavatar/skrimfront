@@ -1,5 +1,5 @@
 import { OrbitAvatar } from './OrbitAvatar';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ICEBREAKER_META } from '../../lib/mock/mockOrbit';
@@ -42,7 +42,28 @@ export function IcebreakerRequestsSheet({ open, incoming, users, onAccept, onDec
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorFor, setErrorFor] = useState<Record<string, string>>({});
 
-  const pending = incoming.filter((r) => r.status === 'sent');
+  // Round 9 (ORB-I03): a left swipe or Decline waits 5 seconds with Undo
+  // before it is sent, so a slip of the thumb can be taken back.
+  const [undoIds, setUndoIds] = useState<string[]>([]);
+  const timers = useRef<Record<string, number>>({});
+  useEffect(() => () => { Object.values(timers.current).forEach((t) => window.clearTimeout(t)); }, []);
+
+  const pending = incoming.filter((r) => r.status === 'sent' && !undoIds.includes(r.id));
+  const waitingUndo = incoming.filter((r) => r.status === 'sent' && undoIds.includes(r.id));
+
+  const scheduleDecline = (id: string) => {
+    setUndoIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    timers.current[id] = window.setTimeout(() => {
+      delete timers.current[id];
+      setUndoIds((prev) => prev.filter((x) => x !== id));
+      void handleDecline(id);
+    }, 5000);
+  };
+  const undoDecline = (id: string) => {
+    if (timers.current[id]) window.clearTimeout(timers.current[id]);
+    delete timers.current[id];
+    setUndoIds((prev) => prev.filter((x) => x !== id));
+  };
 
   const handleAccept = async (id: string) => {
     setBusyId(id);
@@ -99,6 +120,15 @@ export function IcebreakerRequestsSheet({ open, incoming, users, onAccept, onDec
                 )}
               </div>
             )}
+            {waitingUndo.map((req) => (
+              <div key={`undo-${req.id}`} className="mb-2 flex items-center justify-between gap-3 rounded-xl bg-white/5 border border-white/10 px-3 py-2">
+                <p className="text-xs text-white/60">Declining {resolveSender(req, users).nickname}…</p>
+                <button onClick={() => undoDecline(req.id)} className="min-h-11 px-3 text-xs font-bold text-neon-blue">Undo</button>
+              </div>
+            ))}
+            {pending.length > 0 && (
+              <p className="text-[10px] text-white/35 mb-2">Swipe right to accept, left to decline.</p>
+            )}
             {pending.length === 0 ? (
               <p className="text-white/40 text-sm text-center py-8">{loadError ? 'Your requests will show here once they load.' : 'No pending requests right now.'}</p>
             ) : (
@@ -108,7 +138,17 @@ export function IcebreakerRequestsSheet({ open, incoming, users, onAccept, onDec
                   const meta = ICEBREAKER_META[req.type];
                   const isBusy = busyId === req.id;
                   return (
-                    <div key={req.id} className="glass-panel rounded-xl p-3 flex flex-col gap-2">
+                    <motion.div
+                      key={req.id}
+                      drag={isBusy ? false : 'x'}
+                      dragConstraints={{ left: 0, right: 0 }}
+                      dragElastic={0.6}
+                      onDragEnd={(_, info) => {
+                        if (info.offset.x > 110) void handleAccept(req.id);
+                        else if (info.offset.x < -110) scheduleDecline(req.id);
+                      }}
+                      className="glass-panel rounded-xl p-3 flex flex-col gap-2 touch-pan-y"
+                    >
                       <div className="flex items-center gap-2">
                         <OrbitAvatar src={sender.avatar} name={sender.nickname} size={40} className="shrink-0" />
                         <div className="flex-1 min-w-0">
@@ -119,7 +159,7 @@ export function IcebreakerRequestsSheet({ open, incoming, users, onAccept, onDec
                       {errorFor[req.id] && <p className="text-[11px] text-red-400">{errorFor[req.id]}</p>}
                       <div className="flex gap-2">
                         <button
-                          onClick={() => handleDecline(req.id)}
+                          onClick={() => scheduleDecline(req.id)}
                           disabled={isBusy}
                           className="min-h-11 flex-1 py-1.5 rounded-lg bg-white/10 text-white/60 text-[11px] font-bold disabled:opacity-50"
                         >
@@ -133,7 +173,7 @@ export function IcebreakerRequestsSheet({ open, incoming, users, onAccept, onDec
                           {isBusy ? '...' : 'Accept'}
                         </button>
                       </div>
-                    </div>
+                    </motion.div>
                   );
                 })}
               </div>

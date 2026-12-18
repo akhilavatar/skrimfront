@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Flag, Check, Bot, Frown, AlertTriangle, HelpCircle, type LucideIcon } from 'lucide-react';
-import { reportContent, PulseContentApiError, type ReactionContentType, type ContentReportReason } from '../lib/pulseContentApi';
+import { reportContent, PulseContentApiError, type ReportableContentType, type ContentReportReason } from '../lib/pulseContentApi';
 
 /**
  * Generic real content-report sheet — `POST /content-reports`
@@ -23,7 +23,7 @@ const REPORT_REASONS: { id: ContentReportReason; label: string; icon: LucideIcon
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  contentType: ReactionContentType;
+  contentType: ReportableContentType;
   contentId: string;
   /** e.g. "this Spark" — used in header/copy. */
   contentLabel?: string;

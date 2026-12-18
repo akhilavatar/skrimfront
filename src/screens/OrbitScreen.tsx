@@ -1,18 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Settings2, MapPin, MapPinOff, Inbox } from 'lucide-react';
+import { Settings2, MapPin, MapPinOff, Inbox, ChevronDown, Check } from 'lucide-react';
 import { useOrbit, OrbitUser } from '../hooks/useOrbit';
 import { OrbitUserCard } from '../components/orbit/OrbitUserCard';
 import { IcebreakerSheet } from '../components/orbit/IcebreakerSheet';
 import { IcebreakerRequestsSheet } from '../components/orbit/IcebreakerRequestsSheet';
-import { OrbitSettingsSheet } from '../components/orbit/OrbitSettingsSheet';
+import { OrbitSettingsSheet, DateOfBirthPrompt } from '../components/orbit/OrbitSettingsSheet';
+import { AnimatePresence, motion } from 'motion/react';
 import { getLoveMe } from '../lib/loveApi';
 import { OrbitProfileSetupSheet } from '../components/orbit/OrbitProfileSetupSheet';
 import { OrbitAvatar } from '../components/orbit/OrbitAvatar';
-import { MOOD_META, IcebreakerType } from '../lib/mock/mockOrbit';
+import { MOOD_META, IcebreakerType, MoodStatus } from '../lib/mock/mockOrbit';
 import { ReportUserSheet } from '../components/ReportUserSheet';
 import { FollowButton } from '../components/ui';
 import { getRevealedUserIdForPublicId } from '../lib/orbitReveal';
+import { followUser } from '../lib/userProfileApi';
 
 export default function OrbitScreen() {
   const navigate = useNavigate();
@@ -58,6 +60,10 @@ export default function OrbitScreen() {
 
   const [icebreakerUser, setIcebreakerUser] = useState<OrbitUser | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Round 9 (ORB-I05): the mood pill has its own quick picker, and the
+  // date-of-birth card opens the one date picker directly.
+  const [moodOpen, setMoodOpen] = useState(false);
+  const [dobOpen, setDobOpen] = useState(false);
   const [requestsSheetOpen, setRequestsSheetOpen] = useState(false);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [matchBusy, setMatchBusy] = useState<string | null>(null);
@@ -89,6 +95,30 @@ export default function OrbitScreen() {
       setSearchParams({}, { replace: true });
     }
   }, [profileStatus, searchParams, setSearchParams]);
+
+  // Round 9 (ORB-I07): Follow sits beside Message. Following shows your
+  // account to them, the same as Message does, so it reveals first.
+  const [followBusy, setFollowBusy] = useState<string | null>(null);
+  const [, setFollowTick] = useState(0);
+  const followMatch = async (publicId: string) => {
+    setFollowBusy(publicId);
+    setMatchError(null);
+    try {
+      let userId = getRevealedUserIdForPublicId(publicId);
+      if (!userId) {
+        const result = await revealMatch(publicId);
+        if (result.ok === false) { setMatchError(result.message); return; }
+        userId = getRevealedUserIdForPublicId(publicId);
+      }
+      if (!userId) { setMatchError("Couldn't follow right now. Try again."); return; }
+      await followUser(userId);
+      setFollowTick((n) => n + 1);
+    } catch (e: any) {
+      setMatchError(e?.message || "Couldn't follow right now. Try again.");
+    } finally {
+      setFollowBusy(null);
+    }
+  };
 
   // Message a match — works even when they aren't nearby any more.
   const openMatchChat = async (publicId: string) => {
@@ -153,13 +183,13 @@ export default function OrbitScreen() {
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setSettingsOpen(true)}
-            className="min-h-11 text-[11px] font-bold px-2.5 py-1 rounded-full glass-panel active:scale-95 transition whitespace-nowrap"
+            onClick={() => setMoodOpen(true)}
+            className="min-h-11 text-[11px] font-bold px-2.5 py-1 rounded-full glass-panel active:scale-95 transition whitespace-nowrap inline-flex items-center gap-1"
             style={{ color: myMood.color }}
             aria-label="Change your Orbit mood"
             title="Change your mood"
           >
-            {myMood.emoji} {myMood.label} ▾
+            {myMood.emoji} {myMood.label} <ChevronDown className="w-3.5 h-3.5" />
           </button>
           {/* Improvements round 3 (ORB-I01): one Requests chip with its count. */}
           <button
@@ -234,7 +264,7 @@ export default function OrbitScreen() {
               Orbit is only for people 18 and older, so we need your date of birth before showing you to people nearby. Only your age is shown, never the date.
             </p>
             <button
-              onClick={() => setSettingsOpen(true)}
+              onClick={() => setDobOpen(true)}
               className="btn-primary w-full text-sm"
             >
               Add date of birth
@@ -324,7 +354,18 @@ export default function OrbitScreen() {
                     <p className="text-[11px] text-white/40">Matched in Orbit</p>
                   </div>
                   {/* Medium round 12 (JRN-B25): follow a match once you've both revealed. */}
-                  {getRevealedUserIdForPublicId(m.publicId) && <FollowButton userId={getRevealedUserIdForPublicId(m.publicId)!} />}
+                  {getRevealedUserIdForPublicId(m.publicId) ? (
+                    <FollowButton userId={getRevealedUserIdForPublicId(m.publicId)!} />
+                  ) : (
+                    <button
+                      onClick={() => followMatch(m.publicId)}
+                      disabled={followBusy === m.publicId}
+                      title="Following shows them your account"
+                      className="min-h-11 text-[11px] font-bold text-white px-3 py-1.5 rounded-full bg-white/10 border border-white/15 active:scale-95 transition disabled:opacity-50"
+                    >
+                      {followBusy === m.publicId ? '…' : 'Follow'}
+                    </button>
+                  )}
                   <button
                     onClick={() => openMatchChat(m.publicId)}
                     disabled={matchBusy === m.publicId}
@@ -400,6 +441,7 @@ export default function OrbitScreen() {
                     onAccept={incomingReq ? () => acceptIncomingRequest(incomingReq.id) : undefined}
                     onDecline={incomingReq ? () => declineIncomingRequest(incomingReq.id) : undefined}
                     onOpenRequests={() => setRequestsSheetOpen(true)}
+                    onWave={(u) => sendRequest(u.publicId, 'sayhi')}
                   />
                 );
               })
@@ -436,6 +478,50 @@ export default function OrbitScreen() {
         loadError={requestsError}
         onRetry={() => { void refreshRequests(); }}
       />
+
+      <AnimatePresence>
+        {moodOpen && (
+          <motion.div
+            role="dialog" aria-modal="true" aria-label="Choose your mood"
+            className="tap-targets-44 fixed inset-0 bg-black/60 z-[200] flex items-end justify-center"
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            onClick={() => setMoodOpen(false)}
+          >
+            <motion.div
+              className="glass-panel w-full max-w-md rounded-t-3xl p-5 pb-8"
+              initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
+              transition={{ type: 'spring', damping: 28, stiffness: 300 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h3 className="font-bold text-white mb-3">Your mood</h3>
+              <div className="flex flex-col gap-2">
+                {(Object.keys(MOOD_META) as MoodStatus[]).map((mood) => (
+                  <button
+                    key={mood}
+                    onClick={() => { void updateSettings({ mood }); setMoodOpen(false); }}
+                    className={`min-h-11 flex items-center gap-2 p-2.5 rounded-xl border text-left transition ${settings.mood === mood ? 'border-neon-purple bg-neon-purple/10' : 'border-white/10 bg-white/[0.02]'}`}
+                  >
+                    <span>{MOOD_META[mood].emoji}</span>
+                    <span className="text-sm text-white flex-1">{MOOD_META[mood].label}</span>
+                    {settings.mood === mood && <Check className="w-4 h-4 text-neon-purple" />}
+                  </button>
+                ))}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {dobOpen && (
+          <DateOfBirthPrompt
+            reason="Orbit is only for people 18 and older, so it needs your date of birth before showing you to people nearby. Only your age is used, never the date."
+            onCancel={() => setDobOpen(false)}
+            onSaved={() => setDobOpen(false)}
+            onSubmit={submitDateOfBirth}
+          />
+        )}
+      </AnimatePresence>
 
       <OrbitSettingsSheet
         open={settingsOpen}

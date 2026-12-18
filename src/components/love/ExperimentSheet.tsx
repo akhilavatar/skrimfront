@@ -168,7 +168,17 @@ export function ExperimentSheet({ match, catalog, onClose, onChanged }: { match:
           </div>
         );
       }
-      return <p className="text-sm text-white/70 text-center py-6">You're done! Waiting for {name} to finish… Your results show when you both have.</p>;
+      {
+        // Round 9 (ORB-I11): a clear waiting state with their progress.
+        const theirDone = (['mind', 'spark', 'game'] as const).filter((k) => exp.steps[k].them).length;
+        return (
+          <div className="text-center py-6 space-y-3">
+            <div className="w-10 h-10 mx-auto rounded-full border-2 border-t-transparent border-neon-purple animate-spin" />
+            <p className="text-sm text-white/70">You're done! Waiting for {name} to finish.</p>
+            <p className="text-[11px] text-white/45">{name} has finished {theirDone} of 3 steps. Your results show when you both have.</p>
+          </div>
+        );
+      }
     }
     // revealed
     const r = exp.reveal!;

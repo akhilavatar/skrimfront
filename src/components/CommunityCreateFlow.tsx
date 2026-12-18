@@ -5,6 +5,7 @@ import { X, ArrowRight, Gamepad2, Music, Palette, Monitor, Dumbbell, BookOpen, P
 import { useNavigate } from "react-router-dom";
 import { createWorld, getMembershipStatus } from "../lib/worldsApi";
 import { uploadToS3 } from "../lib/services/s3Upload";
+import { COVER_PRESETS, makePresetCover, compressPhotoFile } from "../lib/worldCover";
 import { WORLD_ATMOSPHERES as ATMOSPHERES } from "../constants/worldAtmospheres";
 
 /**
@@ -89,6 +90,7 @@ export function CommunityCreateFlow({ onClose }: CreateFlowProps) {
     price: "",
     cover: "",
     coverFile: null as File | null,
+    coverPreset: null as string | null,
     isPrivate: false
   });
 
@@ -127,7 +129,9 @@ export function CommunityCreateFlow({ onClose }: CreateFlowProps) {
       let coverUrl: string | undefined;
       if (formData.coverFile) {
         try {
-          coverUrl = (await uploadToS3(formData.coverFile, "world-media", "cover", formData.coverFile.name)).url;
+          // Round 9 (WLD-I06): photos are made smaller before upload.
+          const toUpload = await compressPhotoFile(formData.coverFile);
+          coverUrl = (await uploadToS3(toUpload, "world-media", "cover", toUpload.name)).url;
         } catch {
           setCreateError("We couldn't upload your cover photo. Try again, or remove the photo to create your World without it.");
           setIsCreating(false);
@@ -481,6 +485,19 @@ function Step1Name({ data, onChange, onNext, activeColors }: any) {
 function Step2Atmosphere({ data, onChange, onNext, activeColors }: any) {
   const coverInputRef = useRef<HTMLInputElement>(null);
   const [coverError, setCoverError] = useState<string | null>(null);
+  const [presetBusy, setPresetBusy] = useState<string | null>(null);
+  const pickPreset = async (id: string) => {
+    const preset = COVER_PRESETS.find((p) => p.id === id);
+    if (!preset) return;
+    setPresetBusy(id);
+    const file = await makePresetCover(preset);
+    setPresetBusy(null);
+    if (!file) { setCoverError("This phone couldn't make that cover. Pick a photo instead."); return; }
+    setCoverError(null);
+    const reader = new FileReader();
+    reader.onloadend = () => onChange({ cover: reader.result as string, coverFile: file, coverPreset: id });
+    reader.readAsDataURL(file);
+  };
 
   const handleCoverChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -493,7 +510,7 @@ function Step2Atmosphere({ data, onChange, onNext, activeColors }: any) {
       setCoverError(null);
       const reader = new FileReader();
       reader.onloadend = () => {
-        onChange({ cover: reader.result as string, coverFile: file });
+        onChange({ cover: reader.result as string, coverFile: file, coverPreset: null });
       };
       reader.readAsDataURL(file);
     }
@@ -536,6 +553,23 @@ function Step2Atmosphere({ data, onChange, onNext, activeColors }: any) {
               <span className="text-[12px] font-bold">Choose from gallery</span>
             </div>
           )}
+        </div>
+        {/* Round 9 (WLD-I06): ready-made covers. */}
+        <p className="text-[11px] text-skrim-muted mt-3 mb-2">Or pick a ready-made cover</p>
+        <div className="flex gap-2 overflow-x-auto hide-scrollbar pb-1">
+          {COVER_PRESETS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => { void pickPreset(p.id); }}
+              aria-label={`${p.label} cover`}
+              aria-pressed={data.coverPreset === p.id}
+              className={`shrink-0 w-16 h-11 rounded-xl flex items-center justify-center text-xl border-2 ${data.coverPreset === p.id ? 'border-white' : 'border-transparent'}`}
+              style={{ background: `linear-gradient(135deg, ${p.colors[0]}, ${p.colors[1]})` }}
+            >
+              {presetBusy === p.id ? '…' : p.emoji}
+            </button>
+          ))}
         </div>
       </div>
 

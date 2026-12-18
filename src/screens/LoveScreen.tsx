@@ -10,10 +10,10 @@ import { Heart, Loader2, MessageCircle, FlaskConical, ShieldCheck, Sparkles, Che
 import { EmptyState } from '../components/ui/EmptyState';
 import {
   getLoveCatalog, getLoveMe, enableLove, discoverLove, likeLove, passLove, listLoveLikes, listLoveMatches,
-  unmatchLove, reportLove, blockLove,
+  unmatchLove, reportLove, blockLove, revealLoveMatch,
   type LoveCatalog, type MyLoveProfile, type Eligibility, type LoveCard, type LikeView, type MatchView, type DiscoveryMode,
 } from '../lib/loveApi';
-import { LoveCardView, type LikeTarget } from '../components/love/LoveCardView';
+import { LoveCardView, ScorePill, type LikeTarget } from '../components/love/LoveCardView';
 import { LoveProfileEditor, missingLabel } from '../components/love/LoveProfileEditor';
 import { ExperimentSheet } from '../components/love/ExperimentSheet';
 
@@ -83,6 +83,37 @@ function ReportSheet({ card, onClose, onDone }: { card: LoveCard; onClose: () =>
   );
 }
 
+
+/**
+ * Round 9 (ORB-I10): show what they liked — your photo, or your prompt
+ * and answer — instead of just "Liked your photo".
+ */
+function LikedWhat({ like, profile, catalog }: { like: LikeView; profile: MyLoveProfile | null; catalog: LoveCatalog }) {
+  if (like.comment) {
+    return <p className="text-xs bg-pink-500/15 border border-pink-400/30 rounded-xl px-3 py-2">💬 “{like.comment}”</p>;
+  }
+  if (like.kind === 'photo') {
+    const photo = profile?.photos.find((p) => p.id === like.targetRef);
+    return (
+      <div className="flex items-center gap-2 text-[11px] text-white/55">
+        {photo && <img src={photo.url} alt="" className="w-8 h-8 rounded-lg object-cover" />}
+        Liked your photo
+      </div>
+    );
+  }
+  if (like.kind === 'prompt') {
+    const mine = profile?.prompts.find((p) => p.promptId === like.targetRef);
+    const question = catalog.prompts.find((p) => p.id === like.targetRef)?.text;
+    return (
+      <div className="text-[11px] text-white/55 rounded-xl bg-white/5 px-3 py-2">
+        <p>Liked your answer{question ? ` to “${question}”` : ''}</p>
+        {mine?.answer && <p className="text-white/80 mt-0.5">“{mine.answer}”</p>}
+      </div>
+    );
+  }
+  if (like.kind === 'video') return <p className="text-[11px] text-white/50">Liked your video</p>;
+  return null;
+}
 
 const LOVE_MODE_KEY = 'orbit_love_discovery_mode';
 export default function LoveScreen() {
@@ -194,6 +225,23 @@ export default function LoveScreen() {
       setLikes(prevLikes);
       setNotice(friendlyError(e, `Couldn't pass on ${card.firstName}. Please try again.`));
     }
+  };
+  const [revealBusy, setRevealBusy] = useState<string | null>(null);
+  const doReveal = async (m: MatchView) => {
+    setRevealBusy(m.matchId);
+    try {
+      const updated = await revealLoveMatch(m.matchId);
+      if (updated) setMatches((ms) => ms.map((x) => (x.matchId === m.matchId ? updated : x)));
+    } catch (e: any) {
+      setNotice(friendlyError(e, "Couldn't show your account right now. Please try again."));
+    } finally {
+      setRevealBusy(null);
+    }
+  };
+  // Round 9 (ORB-I11): Answer now opens My profile at the questions.
+  const answerNow = () => {
+    setTab('profile');
+    setTimeout(() => document.getElementById('love-answers')?.scrollIntoView({ behavior: 'smooth' }), 300);
   };
   const doUnmatch = async (m: MatchView) => {
     try {
@@ -340,7 +388,7 @@ export default function LoveScreen() {
               </p>
             )}
             {cards.slice(0, 5).map((c) => (
-              <LoveCardView key={c.publicId} card={c} onLike={(t) => doLike(c, t)} onPass={() => doPass(c)} onReport={() => setReporting(c)} onBlock={() => doBlock(c)} />
+              <LoveCardView key={c.publicId} card={c} minSharedAnswers={catalog.limits.minSharedAnswers} onAnswerNow={answerNow} onLike={(t) => doLike(c, t)} onPass={() => doPass(c)} onReport={() => setReporting(c)} onBlock={() => doBlock(c)} />
             ))}
           </div>
         );
@@ -357,8 +405,8 @@ export default function LoveScreen() {
                 {likes.incoming.map((l) => (
                   <div key={l.card.publicId} className="space-y-1.5">
                     {l.comment && <p className="text-xs bg-pink-500/15 border border-pink-400/30 rounded-xl px-3 py-2">💬 “{l.comment}”</p>}
-                    {!l.comment && l.kind !== 'profile' && <p className="text-[11px] text-white/50">Liked your {l.kind}</p>}
-                    <LoveCardView card={l.card} likeLabel="Like back" onLike={(t) => doLike(l.card, t)} onPass={() => doPass(l.card)} onReport={() => setReporting(l.card)} onBlock={() => doBlock(l.card)} />
+                    <LikedWhat like={l} profile={profile} catalog={catalog} />
+                    <LoveCardView card={l.card} likeLabel="Like back" minSharedAnswers={catalog.limits.minSharedAnswers} onAnswerNow={answerNow} onLike={(t) => doLike(l.card, t)} onPass={() => doPass(l.card)} onReport={() => setReporting(l.card)} onBlock={() => doBlock(l.card)} />
                   </div>
                 ))}
               </div>
@@ -390,14 +438,27 @@ export default function LoveScreen() {
               <div className="flex items-center gap-3">
                 <img src={m.person.avatarUrl || m.card.photos[0]?.url || ''} alt="" className="w-14 h-14 rounded-full object-cover bg-white/10" />
                 <div className="flex-1 min-w-0">
+                  {/* Round 9 (ORB-I10): first name only until you both choose to show your accounts. */}
                   <p className="font-black truncate">{m.person.displayName || m.card.firstName}{m.card.age ? `, ${m.card.age}` : ''}</p>
                   {m.person.username && <p className="text-[11px] text-white/50 truncate">@{m.person.username}</p>}
                   <p className="text-[11px] text-neon-purple font-bold">{m.card.matrix.label}</p>
                 </div>
               </div>
+              {m.reveal && !(m.reveal.me && m.reveal.them) && (
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-2">
+                  <p className="text-[11px] text-white/55">
+                    {m.reveal.me ? `Waiting for ${m.card.firstName} to show their account too.` : m.reveal.them ? `${m.card.firstName} is ready to show their account.` : 'Your SkrimChat accounts stay hidden until you both choose to show them.'}
+                  </p>
+                  {!m.reveal.me && (
+                    <button onClick={() => { void doReveal(m); }} disabled={revealBusy === m.matchId} className="min-h-11 px-3 rounded-full bg-white/10 text-[11px] font-bold shrink-0 disabled:opacity-50">
+                      {revealBusy === m.matchId ? '…' : 'Show my account'}
+                    </button>
+                  )}
+                </div>
+              )}
               <div className="flex gap-2 text-[11px]">
-                <span className="px-2 py-1 rounded-full bg-white/5">Compatibility: {m.card.compatibility.score === null ? 'Not enough info' : `${m.card.compatibility.score}%`}</span>
-                <span className="px-2 py-1 rounded-full bg-white/5">Vibe Check: {m.card.vibe.score === null ? 'Not enough info' : `${m.card.vibe.score}%`}</span>
+                <ScorePill label="Compatibility" score={m.card.compatibility.score} help="Your score, from your answers." progress={{ have: m.card.compatibility.sharedCount, need: catalog.limits.minSharedAnswers, noun: 'answers' }} onAnswerNow={answerNow} />
+                <ScorePill label="Vibe Check" score={m.card.vibe.score} help="Your score, from your picks and chats." onAnswerNow={answerNow} />
               </div>
               <p className="text-xs text-white/60">{m.card.soulSync.summary}</p>
               <div className="flex gap-2">

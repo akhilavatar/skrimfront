@@ -2,7 +2,6 @@ import { OrbitAvatar } from './OrbitAvatar';
 import React from 'react';
 import { X, ShieldCheck, UserX, Loader2, Calendar } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { MOOD_META, MoodStatus } from '../../lib/mock/mockOrbit';
 import type { OrbitSettings, RadiusKm, AgeFilter, FemaleSafetyMode, BlockedOrbitUser } from '../../hooks/useOrbit';
 import { getMyVerificationStatus, VerificationStatus } from '../../lib/userProfileApi';
 import { validateDOB, dobInputBounds } from '../../lib/utils/age';
@@ -179,25 +178,6 @@ export function OrbitSettingsSheet({ open, settings, hasDateOfBirth, blockedUser
             </p>
           </Section>
 
-          <Section title="Mood status">
-            <div className="flex flex-col gap-2">
-              {(Object.keys(MOOD_META) as MoodStatus[]).map((mood) => (
-                <button
-                  key={mood}
-                  onClick={() => handleUpdate({ mood })}
-                  className={`flex items-center gap-2 p-2.5 rounded-xl border text-left transition ${
-                    settings.mood === mood
-                      ? 'border-neon-purple bg-neon-purple/10'
-                      : 'border-white/10 bg-white/[0.02]'
-                  }`}
-                >
-                  <span>{MOOD_META[mood].emoji}</span>
-                  <span className="text-sm text-white">{MOOD_META[mood].label}</span>
-                </button>
-              ))}
-            </div>
-          </Section>
-
           <Section title="Appear orbit for">
             <div className="flex gap-2 flex-wrap">
               {PRESENCE_OPTIONS.map((opt) => (
@@ -330,14 +310,17 @@ export function OrbitSettingsSheet({ open, settings, hasDateOfBirth, blockedUser
  * Explains why it's needed (age-range matching + Orbit's 18+ safety
  * requirement) rather than silently failing or applying the filter anyway.
  */
-function DateOfBirthPrompt({
+export function DateOfBirthPrompt({
   onCancel,
   onSaved,
   onSubmit,
+  reason,
 }: {
   onCancel: () => void;
   onSaved: () => void;
   onSubmit: (dob: string) => Promise<{ ok: true } | { ok: false; message: string }>;
+  /** Round 9 (ORB-I05): the same one picker is used wherever Orbit needs a date of birth. */
+  reason?: string;
 }) {
   const [dob, setDob] = React.useState('');
   const [isSaving, setIsSaving] = React.useState(false);
@@ -384,9 +367,7 @@ function DateOfBirthPrompt({
           <h4 className="font-bold text-white text-sm">Add your date of birth</h4>
         </div>
         <p className="text-xs text-white/60 leading-relaxed mb-4">
-          Age Filter needs your date of birth to match age ranges accurately, and it's part of Orbit's 18+ safety
-          requirement. It's private — never shown on your profile, and only ever used for age matching and this
-          safety check.
+          {reason ?? "Age Filter needs your date of birth to match age ranges accurately, and it's part of Orbit's 18+ safety requirement. It's private — never shown on your profile, and only ever used for age matching and this safety check."}
         </p>
         <DatePicker
           label="Date of birth"
