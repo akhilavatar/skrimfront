@@ -1,3 +1,4 @@
+import { forYouOptions, sortByLikedMoods } from '../settings/round8';
 import { useSettingsStore } from '../../store/settingsStore';
 // ============================================================
 //  SKRIM ALGORITHM v2 — Feed, Vibes & Discovery Engine
@@ -432,8 +433,13 @@ export async function assembleFeed(
   // For You + Feed Preferences → Regional Content Boost (on by default):
   // recent posts from creators in your city come first.
   const regionalBoost = tab === 'foryou' && useSettingsStore.getState().regionalBoostEnabled;
-  const views = await listPosts({ limit: pageSize, offset: startIndex, mood, ...(tab === 'trending' ? { sort: 'trending' as const } : {}), ...(regionalBoost ? { regionalBoost: true } : {}) });
-  return views.map(v => pulsePostViewToLegacyShape(v, myUserId));
+  // Improvements round 8 (SET-I18): For You follows your Feed Preferences —
+  // only people you follow, fewer of the moods you chose "see less", and
+  // the moods you like first within each page.
+  const feed = tab === 'foryou' ? forYouOptions() : null;
+  const views = await listPosts({ limit: pageSize, offset: startIndex, mood, ...(tab === 'trending' ? { sort: 'trending' as const } : {}), ...(regionalBoost ? { regionalBoost: true } : {}), ...(feed ? { followingOnly: feed.followingOnly, lessMoods: feed.lessMoods } : {}) });
+  const ordered = feed && !regionalBoost && (!mood || mood === 'all') ? sortByLikedMoods(views, feed.moreMoods) : views;
+  return ordered.map(v => pulsePostViewToLegacyShape(v, myUserId));
 }
 
 

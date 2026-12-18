@@ -7,6 +7,7 @@ import {
   SETTINGS_GROUPS, entriesInGroup, searchSettings,
   type SettingsEntry, type SettingsGroupId, type SettingsPageId,
 } from '../../lib/settings/settingsIndex';
+import { SetupStrip } from './Round8Panels';
 
 const ICONS: Record<SettingsPageId, ReactNode> = {
   personal: <UserIcon className="w-5 h-5 text-neon-blue" />,
@@ -98,6 +99,8 @@ export function SettingsHome({ onOpen, statusMessage }: {
 
   return (
     <div data-testid="settings-home">
+      {/* Improvements round 8 (SET-I25) */}
+      <SetupStrip onOpen={onOpen} />
       {/* Phones and narrow windows: one list with group headings. */}
       <div className="md:hidden flex flex-col gap-3">
         {searchBox}

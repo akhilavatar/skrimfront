@@ -3,6 +3,9 @@ import { useEffect, useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Clock, Bell, Lock, LogOut, X, Coffee, Timer } from 'lucide-react';
 import { useSettingsStore } from '../store/settingsStore';
+import { addUsageMs, isBedtimeNow, useRound8Prefs } from '../lib/settings/round8';
+
+const BEDTIME_SHOWN_KEY = 'skrimchat_bedtime_shown';
 
 interface ScreenTimerGuardProps {
   onLogout: () => void;
@@ -49,6 +52,39 @@ export const ScreenTimerGuard = ({ onLogout }: ScreenTimerGuardProps) => {
   onLogoutRef.current = onLogout;
 
   const limitMs = screenTimerDuration * 60_000;
+
+  // Improvements round 8 (SET-I19): Wellbeing's ring and 7-day bars count the
+  // time Skrim is on screen on this phone, whatever the timer mode.
+  useEffect(() => {
+    let last = Date.now();
+    const tick = () => {
+      const now = Date.now();
+      if (typeof document === 'undefined' || !document.hidden) addUsageMs(Math.min(now - last, TICK_MS * 2));
+      last = now;
+    };
+    const onVisibility = () => { last = Date.now(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    const id = setInterval(tick, TICK_MS);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVisibility); };
+  }, []);
+
+  // Bedtime: one gentle note a night when Skrim is open during your hours.
+  const r8 = useRound8Prefs();
+  const [showBedtime, setShowBedtime] = useState(false);
+  useEffect(() => {
+    const check = () => {
+      if (!isBedtimeNow(r8.bedtime)) return;
+      const night = new Date(Date.now() - 12 * 3_600_000).toDateString();
+      try {
+        if (localStorage.getItem(BEDTIME_SHOWN_KEY) === night) return;
+        localStorage.setItem(BEDTIME_SHOWN_KEY, night);
+      } catch { /* storage unavailable */ }
+      setShowBedtime(true);
+    };
+    check();
+    const id = setInterval(check, 60_000);
+    return () => clearInterval(id);
+  }, [r8.bedtime?.enabled, r8.bedtime?.start, r8.bedtime?.end]);
 
   // Counts on-screen time and shows the right step when the limit is reached.
   useEffect(() => {
@@ -286,6 +322,25 @@ export const ScreenTimerGuard = ({ onLogout }: ScreenTimerGuardProps) => {
               </button>
             </div>
           </motion.div>
+        </motion.div>
+      )}
+      {showBedtime && (
+        <motion.div
+          key="bedtime"
+          initial={{ opacity: 0, y: 80 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 80 }}
+          role="status"
+          className="fixed left-4 right-4 bottom-[calc(var(--bottom-nav-h,64px)+16px)] z-[9998] max-w-md mx-auto rounded-2xl border border-[#00F0FF]/30 bg-[#0A0A12]/95 backdrop-blur-xl p-4 flex items-start gap-3"
+        >
+          <Clock className="w-5 h-5 text-[#00F0FF] shrink-0 mt-0.5" />
+          <div className="flex-1">
+            <p className="text-white font-bold text-sm">It's your bedtime</p>
+            <p className="text-white/60 text-xs mt-0.5">You set Bedtime in Wellbeing. Skrim will still be here in the morning.</p>
+          </div>
+          <button type="button" aria-label="Close" onClick={() => setShowBedtime(false)} className="w-11 h-11 -mr-2 -mt-2 flex items-center justify-center text-white/60 hover:text-white">
+            <X className="w-4 h-4" />
+          </button>
         </motion.div>
       )}
     </AnimatePresence>

@@ -17,6 +17,7 @@ import { DataRetentionSettingsSheet } from '../components/DataRetentionSettingsS
 import { PrivacySettingsSheet } from '../components/PrivacySettingsSheet';
 import { useDataModeStore } from '../store/dataModeStore';
 import { SettingsHome } from '../components/settings/SettingsHome';
+import { FeedPreferencesExtra } from '../components/settings/Round8Panels';
 import { SettingsHeader } from '../components/settings/SettingsHeader';
 import { DataStoragePanel } from '../components/settings/DataStoragePanel';
 import { StatusEditor } from '../components/settings/StatusEditor';
@@ -53,6 +54,8 @@ import { listReposts, type RepostView } from '../lib/repostsApi';
 import { getSuggestedCreators, suggestionReasonText, type SuggestedCreator } from '../lib/discoverApi';
 import { resolveMyUserId } from '../lib/mock/skrimAlgorithm';
 import { getMyProfile, updateMyProfile, UserProfileApiError, checkUsernameAvailable, followUser } from '../lib/userProfileApi';
+import { QuickEditSheet, VisitorPreviewSheet, TextPostTile, FestivalHintCard, AccentFramePicker, type QuickEditField } from '../components/profile/ProfileRound8';
+import { accentColor, frameBackground } from '../lib/settings/round8';
 import { FollowListSheet } from '../components/FollowListSheet';
 import { AccessibilitySettingsSheet } from '../components/AccessibilitySettingsSheet';
 import { DeviceSessionsSettingsSheet } from '../components/DeviceSessionsSettingsSheet';
@@ -364,6 +367,24 @@ export default function IdentityScreen() {
   const bannerThemeId = themeByUser[(user?.username || '').replace(/^@/, '').toLowerCase()] || '';
   const [showBannerThemePicker, setShowBannerThemePicker] = useState(false);
   const [previewBannerThemeId, setPreviewBannerThemeId] = useState('');
+  // Improvements round 8 (IDN-I03, IDN-I08, IDN-I11).
+  const [quickEdit, setQuickEdit] = useState<{ field: QuickEditField; initial: string } | null>(null);
+  const [showVisitorPreview, setShowVisitorPreview] = useState(false);
+  const [profileAccent, setProfileAccent] = useState('');
+  const [avatarFrame, setAvatarFrame] = useState('');
+  const [previewAccent, setPreviewAccent] = useState('');
+  const [previewFrame, setPreviewFrame] = useState('');
+  useEffect(() => {
+    let alive = true;
+    getMyProfile().then((p) => { if (alive) { setProfileAccent(p.profileAccent || ''); setAvatarFrame(p.avatarFrame || ''); } }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  const openThemeSheet = (themeId: string) => {
+    setPreviewBannerThemeId(themeId);
+    setPreviewAccent(profileAccent);
+    setPreviewFrame(avatarFrame);
+    setShowBannerThemePicker(true);
+  };
 
   useEffect(() => {
     if (!user?.username) return;
@@ -1500,7 +1521,7 @@ export default function IdentityScreen() {
         <div className="absolute top-4 right-4 flex items-center gap-2 z-10">
           <button
             className="bg-black/60 backdrop-blur-md px-3 min-h-11 rounded-full text-xs font-semibold text-white border border-white/20 flex items-center gap-2 hover:bg-black/70 transition"
-            onClick={(e) => { e.stopPropagation(); setPreviewBannerThemeId(bannerThemeId); setShowBannerThemePicker(true); }}
+            onClick={(e) => { e.stopPropagation(); openThemeSheet(bannerThemeId); }}
           >
             <Palette className="w-3.5 h-3.5" /> Theme
           </button>
@@ -1516,7 +1537,7 @@ export default function IdentityScreen() {
         <div className="absolute -bottom-[45px] left-6 z-20" onClick={e => e.stopPropagation()}>
           <div className="relative">
             <div className="absolute inset-0 bg-gradient-to-r from-neon-purple to-neon-blue rounded-full blur-[20px] opacity-60 animate-pulse" />
-            <div className="relative w-[90px] h-[90px] rounded-full p-[3px] bg-gradient-to-br from-neon-purple to-neon-blue">
+            <div className="relative w-[90px] h-[90px] rounded-full p-[3px] bg-gradient-to-br from-neon-purple to-neon-blue" style={frameBackground(avatarFrame) ? { background: frameBackground(avatarFrame)! } : undefined}>
               <button type="button" aria-label="Change profile photo" onClick={() => avatarInputRef.current?.click()} className="w-full h-full rounded-full">
                 {/* Low round 4 (IDN-B01): no photo shows the first letter, like the rest of the app. */}
                 <UserAvatar src={user.avatar} name={user.displayName || user.username || '?'} size={84} className="w-full h-full border-4 border-skrim-bg" />
@@ -1535,9 +1556,14 @@ export default function IdentityScreen() {
         <div className="flex justify-between items-start">
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <h1 className="text-xl font-bold text-white">{user.fullName || user.displayName || user.username?.replace('@', '') || 'No Name'}</h1>
+              {/* Improvements round 8 (IDN-I08): tap your name, bio, city or link to change just that. */}
+              <button type="button" className="group flex items-center gap-1.5 text-left min-h-9" aria-label="Edit your name"
+                onClick={() => setQuickEdit({ field: 'name', initial: user.fullName || user.displayName || '' })}>
+                <h1 className="text-xl font-bold text-white">{user.fullName || user.displayName || user.username?.replace('@', '') || 'No Name'}</h1>
+                <Pencil className="w-3.5 h-3.5 text-white/30 group-hover:text-white/70" aria-hidden="true" />
+              </button>
             </div>
-            <p className="text-sm font-medium text-neon-purple mb-2.5">
+            <p className="text-sm font-medium text-neon-purple mb-2.5" style={accentColor(profileAccent) ? { color: accentColor(profileAccent)! } : undefined}>
               {user.username?.startsWith('@') ? user.username : `@${user.username}`}
             </p>
             <div className="mb-4">
@@ -1550,13 +1576,15 @@ export default function IdentityScreen() {
               }} realBadgeIds={realStats?.badges ?? []} />
             </div>
             {user.bio ? (
-              <p className="text-sm text-gray-300 leading-relaxed mb-3 max-w-[90%]">
+              <button type="button" className="group block text-left text-sm text-gray-300 leading-relaxed mb-3 max-w-[90%]" aria-label="Edit your bio"
+                onClick={() => setQuickEdit({ field: 'bio', initial: user.bio || '' })}>
                 {user.bio}
-              </p>
+                <Pencil className="inline w-3 h-3 ml-1.5 text-white/30 group-hover:text-white/70 align-baseline" aria-hidden="true" />
+              </button>
             ) : (
-              <p className="text-sm text-gray-500 mb-3 cursor-pointer hover:text-gray-400" onClick={() => setIsEditing(true)}>
+              <button type="button" className="block text-left text-sm text-gray-500 mb-3 min-h-11 hover:text-gray-400" onClick={() => setQuickEdit({ field: 'bio', initial: '' })}>
                 ✨ Add a bio to tell your story
-              </p>
+              </button>
             )}
 
             {/* Status. Improvements round 2 (IDN-I05): tap to pick a quick status or set when it clears. */}
@@ -1583,12 +1611,17 @@ export default function IdentityScreen() {
             )}
             
             <div className="flex flex-wrap gap-4 text-xs text-gray-400 mb-4">
-              {user.location && (
-                <div className="flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5" />
-                  <span>{user.location}</span>
-                </div>
-              )}
+              <button type="button" className="group flex items-center gap-1 min-h-9" aria-label={user.location ? 'Edit your city' : 'Add your city'}
+                onClick={() => setQuickEdit({ field: 'location', initial: user.location || '' })}>
+                <MapPin className="w-3.5 h-3.5" />
+                <span>{user.location || 'Add your city'}</span>
+                <Pencil className="w-3 h-3 text-white/30 group-hover:text-white/70" aria-hidden="true" />
+              </button>
+              <button type="button" className="group flex items-center gap-1 min-h-9" aria-label={getProfileLinks(user).length ? 'Edit your first link' : 'Add a link'}
+                onClick={() => setQuickEdit({ field: 'link', initial: getProfileLinks(user)[0]?.url || '' })}>
+                <LinkIcon className="w-3.5 h-3.5" />
+                <span>{getProfileLinks(user).length ? 'Edit link' : 'Add a link'}</span>
+              </button>
             </div>
             {getProfileLinks(user).length > 0 && (
               <div className="flex flex-col gap-1.5 mb-4">
@@ -1633,6 +1666,15 @@ export default function IdentityScreen() {
           >
             <Pencil className="w-4 h-4" /> Edit Profile
           </button>
+          {/* Improvements round 8 (IDN-I03): see your profile as someone new or a follower. */}
+          <button
+            className="w-11 h-11 bg-white/5 border border-white/10 hover:bg-white/10 transition-colors rounded-xl flex items-center justify-center shrink-0"
+            onClick={() => setShowVisitorPreview(true)}
+            title="View as visitor"
+            aria-label="View as visitor"
+          >
+            <Eye className="w-4 h-4 text-white" />
+          </button>
           <button 
             className="flex-1 py-2.5 bg-white/5 border border-white/10 hover:bg-white/10 transition-colors rounded-xl text-sm font-semibold text-white backdrop-blur-md flex items-center justify-center gap-2"
             onClick={() => setShowShareSheet(true)}
@@ -1661,6 +1703,8 @@ export default function IdentityScreen() {
       </div>
 
 
+
+      <FestivalHintCard onTry={(themeId) => openThemeSheet(themeId)} />
 
       {/* Improvements round 2 (IDN-I09): Profile | Dashboard on phones, so your posts are near the top. */}
       <div className="md:hidden px-6 mb-5">
@@ -2062,26 +2106,8 @@ export default function IdentityScreen() {
                       </span>
                     </div>
                   ) : isTextOnly ? (
-                    <div 
-                      className="w-full h-full flex items-center justify-center p-3 text-center"
-                      style={{ 
-                        backgroundColor: post.bgColor || undefined,
-                        backgroundImage: !post.bgColor ? (() => {
-                          const gradients = [
-                            'linear-gradient(to bottom right, #1a0030, #0d001a)',
-                            'linear-gradient(to bottom right, #001a30, #00060d)',
-                            'linear-gradient(to bottom right, #1a1a00, #0d0d00)',
-                            'linear-gradient(to bottom right, #001a0d, #000d06)',
-                            'linear-gradient(to bottom right, #1a000d, #0d0006)',
-                          ];
-                          return gradients[post.id.charCodeAt(post.id.length - 1) % gradients.length] || gradients[0];
-                        })() : undefined
-                      }}
-                    >
-                      <span className="text-white font-bold text-[10px] sm:text-xs md:text-sm line-clamp-4 break-words leading-tight">
-                        {post.text}
-                      </span>
-                    </div>
+                    // Improvements round 8 (IDN-I10): a mood colour, the post type and its reactions.
+                    <TextPostTile post={post} />
                   ) : (post.videoSrc || post.type === 'video_thumb' || post.type?.includes('video') || url?.startsWith('data:video/')) ? (
                     <div className="w-full h-full relative overflow-hidden group/vid">
                       {url?.startsWith('data:video/') || (!post.thumbnail && !post.image && post.videoSrc) ? (
@@ -2528,7 +2554,7 @@ export default function IdentityScreen() {
             <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto mb-6" />
             <div className="flex justify-between items-center mb-6">
               <span className="font-bold text-lg text-white flex items-center gap-2">
-                <Palette className="w-5 h-5 text-neon-blue" /> Banner Theme
+                <Palette className="w-5 h-5 text-neon-blue" /> Theme
               </span>
               <button onClick={() => setShowBannerThemePicker(false)} aria-label="Close" className="w-11 h-11 -mr-2 flex items-center justify-center text-white hover:text-white/70">
                 <X className="w-5 h-5" />
@@ -2545,6 +2571,8 @@ export default function IdentityScreen() {
                   </div>
                 )}
               </div>
+
+              <AccentFramePicker accent={previewAccent} frame={previewFrame} onAccent={setPreviewAccent} onFrame={setPreviewFrame} />
 
               <div className="text-white/50 text-xs font-bold uppercase tracking-wider mb-3">Choose Theme</div>
               <div className="grid grid-cols-4 gap-3 mb-6">
@@ -2575,7 +2603,16 @@ export default function IdentityScreen() {
             </div>
 
             <button
-              onClick={() => { setBannerTheme(user?.username || '', previewBannerThemeId || null).then(() => setShowBannerThemePicker(false)).catch((err: any) => { setToastMessage(err?.message || "Couldn't save the theme. Please try again."); setTimeout(() => setToastMessage(''), 3500); }); }}
+              onClick={() => {
+                const styleChanged = previewAccent !== profileAccent || previewFrame !== avatarFrame;
+                Promise.all([
+                  setBannerTheme(user?.username || '', previewBannerThemeId || null),
+                  styleChanged ? updateMyProfile({ profileAccent: previewAccent, avatarFrame: previewFrame }) : Promise.resolve(null),
+                ]).then(() => {
+                  if (styleChanged) { setProfileAccent(previewAccent); setAvatarFrame(previewFrame); }
+                  setShowBannerThemePicker(false);
+                }).catch((err: any) => { setToastMessage(err?.message || "Couldn't save the theme. Please try again."); setTimeout(() => setToastMessage(''), 3500); });
+              }}
               className="w-full mt-2 min-h-12 py-3 rounded-xl bg-gradient-to-r from-[#B026FF] to-[#00F0FF] text-white font-bold flex items-center justify-center gap-2 hover:brightness-110 active:scale-[0.98] transition"
             >
               ✓ Apply
@@ -2693,7 +2730,7 @@ export default function IdentityScreen() {
                 <div className="flex gap-2 px-4 pb-4">
                   <button
                     type="button"
-                    onClick={() => { setPreviewBannerThemeId(bannerThemeId); setShowBannerThemePicker(true); }}
+                    onClick={() => openThemeSheet(bannerThemeId)}
                     className="min-h-11 px-3 rounded-full bg-white/5 border border-white/10 text-sm font-semibold text-white flex items-center gap-1.5 hover:bg-white/10"
                   >
                     <Palette className="w-4 h-4" aria-hidden="true" /> Theme
@@ -2852,11 +2889,15 @@ export default function IdentityScreen() {
         />
       )}
 
+      {quickEdit && <QuickEditSheet field={quickEdit.field} initial={quickEdit.initial} onClose={() => setQuickEdit(null)} />}
+      {showVisitorPreview && user && <VisitorPreviewSheet user={user} postsCount={posts.length} onClose={() => setShowVisitorPreview(false)} />}
+
       <StatBreakdownSheet
         isOpen={activeStatType !== null}
         onClose={() => setActiveStatType(null)}
         type={activeStatType}
         stats={statsData}
+        showViewsChart
       />
 
       {activeHighlightGroup.length > 0 && (
@@ -3212,7 +3253,7 @@ export default function IdentityScreen() {
                exit={{ y: "100%", opacity: 0 }}
                transition={{ type: "spring", damping: 25, stiffness: 300 }}
                role="dialog" aria-modal="true" aria-label="Feed preferences"
-               className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-[#0A0A0A]/95 backdrop-blur-xl rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10"
+               className="sheet-panel sheet-panel-wide w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-[#0A0A0A]/95 backdrop-blur-xl rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10"
              >
                <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
                <SettingsHeader
@@ -3231,6 +3272,8 @@ export default function IdentityScreen() {
                    onChange={(v) => setRegionalBoost(v)}
                    testId="feed-regional-boost"
                  />
+                 {/* Improvements round 8 (SET-I18) */}
+                 <FeedPreferencesExtra />
                </div>
              </motion.div>
            </>

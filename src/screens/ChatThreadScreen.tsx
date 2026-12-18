@@ -1,3 +1,4 @@
+import { BLOCK_EXPLANATION } from '../lib/settings/round8';
 import { formatClock } from '../lib/timeFormat';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { dropBrokenSavedMessages } from '../lib/savedMessageGuard';
@@ -862,6 +863,8 @@ export default function ChatThreadScreen() {
           // Real "typing…" from the other person (only sent when they have Typing Indicators on).
           if (data.type === "typing-update") {
             if (data.userId && data.userId !== myUserId) {
+              // Improvements round 8 (SET-I09): with your Typing Indicators off you don't see theirs either.
+              if (!useSettingsStore.getState().typingIndicatorsEnabled) { setIsOtherTyping(false); return; }
               setIsOtherTyping(!!data.isTyping);
               if (otherTypingTimeoutRef.current) clearTimeout(otherTypingTimeoutRef.current);
               if (data.isTyping) otherTypingTimeoutRef.current = setTimeout(() => setIsOtherTyping(false), 6000);
@@ -4808,7 +4811,7 @@ export default function ChatThreadScreen() {
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => !blockBusy && setShowBlockConfirm(false)} />
           <div className="relative w-full max-w-sm bg-[#0A0A12] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5 flex flex-col gap-3">
             <h2 className="text-white text-base font-bold">Block {recipientUser.displayName}?</h2>
-            <p className="text-white/60 text-sm">They won't be able to message or call you. You can unblock them later from their profile or Settings.</p>
+            <p className="text-white/60 text-sm">{BLOCK_EXPLANATION} You can unblock them from their profile or Settings, People.</p>
             <div className="flex gap-2">
               <button type="button" disabled={blockBusy} onClick={() => setShowBlockConfirm(false)} className="flex-1 min-h-[44px] rounded-full bg-white/10 text-white text-sm font-semibold">Cancel</button>
               <button

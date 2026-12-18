@@ -16,6 +16,15 @@ export interface AccountPrefs {
   chatThemes?: Record<string, string>;
   readReceiptOverrides?: Record<string, boolean>;
   retentionSetupDone?: boolean;
+  // Improvements round 8 (see src/lib/settings/round8.ts).
+  feedLanguages?: string[];
+  feedMoreMoods?: string[];
+  feedLessMoods?: string[];
+  feedFollowingOnly?: boolean;
+  profileLanguages?: string[];
+  bedtime?: { enabled: boolean; start: string; end: string };
+  setupChecklistDismissed?: boolean;
+  festivalHintsSeen?: string[];
 }
 
 export interface AccountSettings {

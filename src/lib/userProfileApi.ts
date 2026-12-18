@@ -44,10 +44,13 @@ export class UserProfileApiError extends Error {
   code: "not_found" | "forbidden" | "conflict" | "network" | "rate_limited" | "unknown";
   /** Present only where the server distinguishes its rejection with a machine-readable code (e.g. USER_BLOCKED on POST /follows/:userId). */
   serverCode?: string;
-  constructor(message: string, code: UserProfileApiError["code"], serverCode?: string) {
+  /** Improvements round 8 (SET-I02): an old username's new name (code USERNAME_CHANGED). */
+  movedTo?: string;
+  constructor(message: string, code: UserProfileApiError["code"], serverCode?: string, movedTo?: string) {
     super(message);
     this.code = code;
     this.serverCode = serverCode;
+    this.movedTo = movedTo;
   }
 }
 
@@ -93,6 +96,9 @@ export interface UserProfile {
   isPrivate: boolean;
   /** Banner theme id behind the profile header (null = cover photo / default gradient). Saved on the server, so everyone sees it. */
   bannerTheme?: string | null;
+  /** Improvements round 8 (IDN-I11): accent colour id and avatar frame id (null = default). */
+  profileAccent?: string | null;
+  avatarFrame?: string | null;
   /** Short "away" status shown on the profile (null = none). */
   statusMessage?: string | null;
   /** Improvements round 2 (IDN-I05): when the status clears itself (null = never). */
@@ -110,6 +116,8 @@ export interface UserProfile {
    * `null`/`[]` on the reduced shape, not real absence).
    */
   isPrivateAndLocked?: boolean;
+  /** Improvements round 8 (SET-I03): you blocked this person; only their name is sent. */
+  blockedByMe?: boolean;
   /** Only present when `isPrivateAndLocked` is true — the server's own real counts, since the client's usual getFollowers/getFollowing-based estimate can't be computed for a locked profile. */
   lockedFollowerCount?: number;
   lockedFollowingCount?: number;
@@ -174,6 +182,10 @@ export interface UpdateProfileInput {
   statusMessage?: string;
   /** With statusMessage: when it clears itself (null = never). */
   statusExpiresAt?: string | null;
+  /** Round 8 (IDN-I11): "" clears it. */
+  profileAccent?: string;
+  /** Round 8 (IDN-I11): "" clears it. */
+  avatarFrame?: string;
 }
 
 /** PATCH /users/me — upsert, at least one field required. 409 (conflict) if `username` is already taken by someone else. */
@@ -242,10 +254,12 @@ async function fetchProfileByUsername(username: string, countView = false): Prom
   });
   const data = await parseJson(res);
   if (!res.ok || !data?.success) {
-    throw new UserProfileApiError(data?.error || `GET /users/${clean} failed: HTTP ${res.status}`, codeForStatus(res.status));
+    const movedTo = data?.code === "USERNAME_CHANGED" && typeof data?.movedTo === "string" ? data.movedTo : undefined;
+    throw new UserProfileApiError(data?.error || `GET /users/${clean} failed: HTTP ${res.status}`, codeForStatus(res.status), data?.code, movedTo);
   }
   return {
     ...data.profile,
+    blockedByMe: !!data.blockedByMe,
     isPrivateAndLocked: !!data.isPrivateAndLocked,
     lockedFollowerCount: data.followerCount,
     lockedFollowingCount: data.followingCount,
@@ -605,4 +619,40 @@ export function onUserMoodUpdated(handler: (userId: string, mood: string | null)
       handler(data.userId, data.mood ?? null);
     }
   });
+}
+
+
+// ─── Improvements round 8 ────────────────────────────────────────────────────
+
+export interface ProfileViewDay { day: string; views: number }
+
+/** IDN-I15: your own profile views for each of the last 7 days (UTC), oldest first. */
+export async function getMyProfileViewsByDay(days = 7): Promise<ProfileViewDay[]> {
+  const baseUrl = requireBaseUrl();
+  const res = await fetch(`${baseUrl}/users/me/profile-views?days=${days}`, { headers: { ...authHeaders() } });
+  const data = await parseJson(res);
+  if (!res.ok || !data?.success) throw new UserProfileApiError(data?.error || `GET /users/me/profile-views failed: HTTP ${res.status}`, codeForStatus(res.status));
+  return Array.isArray(data.days) ? data.days.map((d: any) => ({ day: String(d.day), views: Number(d.views) || 0 })) : [];
+}
+
+export interface ProfileIntro {
+  joinedAt: string | null;
+  city: string | null;
+  languages: string[];
+  worldsInCommon: number;
+}
+
+/** IDN-I13: the short line a visitor sees: joined, city, languages, Worlds in common. */
+export async function getProfileIntro(userId: string): Promise<ProfileIntro> {
+  const baseUrl = requireBaseUrl();
+  const res = await fetch(`${baseUrl}/users/${encodeURIComponent(userId)}/intro`, { headers: { ...authHeaders() } });
+  const data = await parseJson(res);
+  if (!res.ok || !data?.success) throw new UserProfileApiError(data?.error || `GET /users/${userId}/intro failed: HTTP ${res.status}`, codeForStatus(res.status));
+  const i = data.intro || {};
+  return {
+    joinedAt: typeof i.joinedAt === "string" ? i.joinedAt : null,
+    city: typeof i.city === "string" && i.city ? i.city : null,
+    languages: Array.isArray(i.languages) ? i.languages.filter((l: unknown) => typeof l === "string") : [],
+    worldsInCommon: Number(i.worldsInCommon) || 0,
+  };
 }

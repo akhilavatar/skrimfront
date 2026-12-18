@@ -34,6 +34,8 @@ import { HighlightAvatar } from '../components/HighlightAvatar';
 import { resolveMyUserId } from '../lib/mock/skrimAlgorithm';
 import { useAuthStore } from '../store/authStore';
 import { openOrRequestDirectChat } from '../lib/directChat';
+import { VisitorIntroStrip } from '../components/profile/ProfileRound8';
+import { accentColor, frameBackground, BLOCK_EXPLANATION } from '../lib/settings/round8';
 
 // Low round 4 (IDN-B47): no made-up numbers. Until the real creator stats
 // load, every figure is 0.
@@ -53,6 +55,8 @@ export default function OtherUserProfileScreen() {
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileErrorKind, setProfileErrorKind] = useState<'not_found' | 'failed' | null>(null);
   const [profileReloadTick, setProfileReloadTick] = useState(0);
+  // Improvements round 8 (SET-I02): the old username someone opened, shown once on the new profile.
+  const [movedFrom, setMovedFrom] = useState<string | null>(null);
   const [followCounts, setFollowCounts] = useState({ followers: 0, following: 0 });
   const [followStatus, setFollowStatus] = useState({ following: false, followedBy: false });
   // Their Highlight collections (saved on the server, so everyone allowed to
@@ -83,6 +87,12 @@ export default function OtherUserProfileScreen() {
       .catch((err) => {
         if (!active) return;
         // Low round 4 (IDN-B20): "doesn't exist" and "couldn't load" are different screens.
+        // Improvements round 8 (SET-I02): an old username sends you to the new one.
+        if (err instanceof UserProfileApiError && err.movedTo) {
+          setMovedFrom(username);
+          navigate(`/profile/${err.movedTo}`, { replace: true });
+          return;
+        }
         if (err instanceof UserProfileApiError && err.code === 'not_found') {
           setProfileErrorKind('not_found');
           setProfileError(`There's no profile at @${username}.`);
@@ -451,6 +461,39 @@ export default function OtherUserProfileScreen() {
     );
   }
 
+  if (profile?.blockedByMe) {
+    const blockedName = profile.displayName || profile.username || username || '';
+    return (
+      <div className="w-full h-full bg-skrim-bg flex flex-col">
+        <div className="flex items-center px-3 pt-3">
+          <button onClick={() => navigate(-1)} aria-label="Back" className="w-11 h-11 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-white/80 hover:bg-white/10">
+            <ChevronLeft className="w-6 h-6" />
+          </button>
+        </div>
+        <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
+          <div className="w-16 h-16 rounded-full bg-white/5 border border-red-400/30 flex items-center justify-center mb-4">
+            <UserX className="w-7 h-7 text-red-300" />
+          </div>
+          <p className="text-white font-bold text-lg mb-1">{blockedName}</p>
+          <p className="text-white/50 text-sm mb-1">@{profile.username || username}</p>
+          <p className="text-white/60 text-sm mb-5 max-w-xs">You blocked this person. Unblock them to see their profile again.</p>
+          <button
+            type="button"
+            className="min-h-[44px] px-6 rounded-xl bg-white/10 border border-white/15 text-white font-semibold"
+            onClick={() => {
+              unblockUser(profile.userId)
+                .then(() => setProfileReloadTick((t) => t + 1))
+                .catch((e) => handleShowToast(e instanceof PrivacyApiError ? e.message : "Couldn't unblock. Try again."));
+            }}
+          >
+            Unblock
+          </button>
+          {toastMessage && <p className="mt-4 text-xs text-red-200" role="status">{toastMessage}</p>}
+        </div>
+      </div>
+    );
+  }
+
   if (profileError) {
     // Low round 4 (IDN-B20, IDN-B35): a top bar with Back, an icon, palette
     // colours, and Retry when it was only a loading failure.
@@ -490,6 +533,12 @@ export default function OtherUserProfileScreen() {
 
   return (
     <div className="w-full h-full bg-skrim-bg overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h)+5rem)] relative">
+      {movedFrom && (
+        <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 px-4 py-2" role="status">
+          <span className="text-xs text-gray-200">@{movedFrom} changed their username to {user.username}.</span>
+          <button type="button" className="text-xs text-gray-400 min-h-[44px] px-2" onClick={() => setMovedFrom(null)}>OK</button>
+        </div>
+      )}
       {isUserBlocked && (
         <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2" role="status">
           <span className="text-xs text-red-200">You blocked {user.username}. They can't see your profile or message you.</span>
@@ -500,7 +549,7 @@ export default function OtherUserProfileScreen() {
         <div className="fixed inset-0 z-[120] bg-black/70 flex items-center justify-center p-6" role="dialog" aria-modal="true" aria-labelledby="block-confirm-title">
           <div className="w-full max-w-sm rounded-2xl bg-skrim-bg border border-white/10 p-5">
             <h2 id="block-confirm-title" className="text-white font-bold text-lg mb-2">Block {user.username}?</h2>
-            <p className="text-sm text-gray-300 mb-5">They won't be able to see your profile, find you, or message you. You'll stop following each other. You can unblock them later.</p>
+            <p className="text-sm text-gray-300 mb-5">{BLOCK_EXPLANATION} You can unblock them later.</p>
             <div className="flex gap-3">
               <button type="button" className="flex-1 min-h-[44px] rounded-xl bg-white/10 text-white font-semibold" onClick={() => setConfirmBlock(false)}>Cancel</button>
               <button type="button" className="flex-1 min-h-[44px] rounded-xl bg-red-500 text-white font-semibold" onClick={() => { setConfirmBlock(false); runBlockToggle(true); }}>Block</button>
@@ -559,7 +608,13 @@ export default function OtherUserProfileScreen() {
          {/* Avatar row */}
          <div className="flex justify-between items-end mb-4">
             <div className="relative">
-               <AvatarWithRing src={user.avatar} size="xl" className="border-4 border-skrim-bg shrink-0 bg-skrim-surface shadow-[0_0_15px_rgba(0,0,0,0.5)]" showOnlineDot username={user.username} />
+               {frameBackground(profile?.avatarFrame) ? (
+                 <div className="rounded-full p-[3px]" style={{ background: frameBackground(profile?.avatarFrame) || undefined }}>
+                   <AvatarWithRing src={user.avatar} size="xl" className="border-4 border-skrim-bg shrink-0 bg-skrim-surface shadow-[0_0_15px_rgba(0,0,0,0.5)]" showOnlineDot username={user.username} />
+                 </div>
+               ) : (
+                 <AvatarWithRing src={user.avatar} size="xl" className="border-4 border-skrim-bg shrink-0 bg-skrim-surface shadow-[0_0_15px_rgba(0,0,0,0.5)]" showOnlineDot username={user.username} />
+               )}
             </div>
             
             <div className="flex flex-col items-end gap-2 flex-1 min-w-0 ml-3">
@@ -602,7 +657,7 @@ export default function OtherUserProfileScreen() {
             <div className="flex items-center gap-2 mb-1">
                <h2 className="text-xl font-black text-white tracking-tight">{user.displayName || user.username?.replace('@','')}</h2>
             </div>
-            <p className="text-sm font-medium text-neon-purple/90 mb-3">{user.username.startsWith('@') ? user.username : `@${user.username}`}</p>
+            <p className="text-sm font-medium text-neon-purple/90 mb-3" style={accentColor(profile?.profileAccent) ? { color: accentColor(profile?.profileAccent) || undefined } : undefined}>{user.username.startsWith('@') ? user.username : `@${user.username}`}</p>
             
             <div className="mb-4">
                {isStatsUnavailable ? (
@@ -622,6 +677,7 @@ export default function OtherUserProfileScreen() {
               </div>
             )}
             {user.bio && <p className="text-sm text-gray-300 leading-relaxed max-w-[90%] mb-3">{user.bio}</p>}
+            {profile?.userId && profile.userId !== resolveMyUserId() && <VisitorIntroStrip userId={profile.userId} />}
 
             {getProfileLinks(user).length > 0 && (
               <div className="flex flex-col gap-1.5 mb-3">

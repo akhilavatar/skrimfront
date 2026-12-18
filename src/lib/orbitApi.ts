@@ -273,6 +273,19 @@ export async function getOrbitCandidates(): Promise<OrbitCandidate[]> {
   return Array.isArray(data) ? data : [];
 }
 
+/** Improvements round 8 (SET-I08): ends your Orbit presence now. True when something was live. */
+export async function stopOrbitPresence(): Promise<boolean> {
+  const res = await fetch(`${getSignalingHttpUrl()}/presence/orbit/stop`, {
+    method: "POST",
+    headers: { ...authHeaders() },
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.error || `Failed to stop sharing location (HTTP ${res.status}).`);
+  }
+  return !!data.stopped;
+}
+
 export async function getOrbitSafetyMode(): Promise<OrbitSafetyMode> {
   const res = await fetch(`${getSignalingHttpUrl()}/presence/orbit/safety-mode`, {
     headers: { ...authHeaders() },
