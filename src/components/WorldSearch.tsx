@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { Search, X, Flame, ChevronDown, Check, Clock, MapPin, Tag, Bookmark } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useWorlds } from "../hooks/useWorldMembership";
-import { useSearchStore } from "../store/searchStore";
+import { getRecentWorldSearches, addRecentWorldSearch, removeRecentWorldSearch, clearRecentWorldSearches } from "../lib/worldRound9";
 
 const TRENDING_SEARCHES = [
   "Gaming tournaments",
@@ -35,7 +35,16 @@ const inAnyCategory = (category: string | null | undefined, ids: string[]) =>
 export function WorldSearch({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const navigate = useNavigate();
   const { communities: allWorlds = [] } = useWorlds();
-  const { savedSearches, addSearch, removeSearch, clearAll, hydrate } = useSearchStore();
+  // Round 9 (WLD-I10): the last 5 searches, kept on this phone.
+  const [savedSearches, setSavedSearches] = useState<string[]>([]);
+  const hydrate = () => setSavedSearches(getRecentWorldSearches());
+  const addSearch = (q: string) => setSavedSearches(addRecentWorldSearch(q));
+  const removeSearch = (q: string) => setSavedSearches(removeRecentWorldSearch(q));
+  const clearAll = () => { clearRecentWorldSearches(); setSavedSearches([]); };
+  // Round 9 (WLD-I10): quick chips for Joined, Public and Voice live.
+  const [onlyJoined, setOnlyJoined] = useState(false);
+  const [onlyPublic, setOnlyPublic] = useState(false);
+  const [onlyLive, setOnlyLive] = useState(false);
 
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -88,6 +97,7 @@ export function WorldSearch({ isOpen, onClose }: { isOpen: boolean; onClose: () 
     selectedCategories.length > 0 ||
     selectedSize !== "Any size" ||
     selectedInterests.length > 0 ||
+    onlyJoined || onlyPublic || onlyLive ||
     selectedSort !== "Most members";
 
   const activeAdvancedFilterCount =
@@ -96,6 +106,9 @@ export function WorldSearch({ isOpen, onClose }: { isOpen: boolean; onClose: () 
     (selectedSort !== "Most members" ? 1 : 0);
 
   const clearAdvancedFilters = () => {
+    setOnlyJoined(false);
+    setOnlyPublic(false);
+    setOnlyLive(false);
     setSelectedCategories([]);
     setSelectedSize("Any size");
     setSelectedSort("Most members");
@@ -112,6 +125,9 @@ export function WorldSearch({ isOpen, onClose }: { isOpen: boolean; onClose: () 
     if (activeFilter === "Free") result = result.filter(w => !w.paid);
     if (activeFilter === "💎 Paid") result = result.filter(w => w.paid);
     if (selectedInterests.length > 0) result = result.filter(w => inAnyCategory(w.category, selectedInterests));
+    if (onlyJoined) result = result.filter(w => w.joined);
+    if (onlyPublic) result = result.filter(w => !w.isPrivate);
+    if (onlyLive) result = result.filter(w => !!w.voiceLive);
     if (selectedCategories.length > 0) result = result.filter(w => inAnyCategory(w.category, selectedCategories));
     if (selectedSize === "Small (< 1k members)") result = result.filter(w => w.members < 1000);
     if (selectedSize === "Medium (1k - 10k)") result = result.filter(w => w.members >= 1000 && w.members <= 10000);
@@ -129,7 +145,7 @@ export function WorldSearch({ isOpen, onClose }: { isOpen: boolean; onClose: () 
       result = [...result].sort((a, b) => score(a) - score(b) || b.members - a.members);
     }
     return result;
-  }, [allWorlds, debouncedQuery, activeFilter, selectedCategories, selectedSize, selectedInterests, selectedSort]);
+  }, [allWorlds, debouncedQuery, activeFilter, selectedCategories, selectedSize, selectedInterests, selectedSort, onlyJoined, onlyPublic, onlyLive]);
 
   // Real people search (it used to list three made-up accounts).
   const [filteredMembers, setFilteredMembers] = useState<{ id: string; username: string; displayName: string | null; avatarUrl: string | null }[]>([]);
@@ -227,6 +243,16 @@ export function WorldSearch({ isOpen, onClose }: { isOpen: boolean; onClose: () 
                 {f}
               </button>
             ))}
+            {([["Joined", onlyJoined, setOnlyJoined], ["Public", onlyPublic, setOnlyPublic], ["🎙️ Voice live", onlyLive, setOnlyLive]] as [string, boolean, (v: boolean) => void][]).map(([label, on, set]) => (
+              <button
+                key={label}
+                onClick={() => set(!on)}
+                aria-pressed={on}
+                className={`px-4 py-1.5 rounded-full text-[13px] font-bold transition-all border ${on ? "bg-neon-purple-2/20 border-neon-purple-2 text-white" : "bg-white/5 border-white/10 text-white/70 hover:bg-white/10 hover:text-white"}`}
+              >
+                {label}
+              </button>
+            ))}
             <button
               onClick={() => setShowMoreFilters(true)}
               className={`px-4 py-1.5 rounded-full text-[13px] font-bold transition-all border flex items-center gap-1 ${activeAdvancedFilterCount > 0 ? "bg-neon-purple-2/20 border-neon-purple-2 text-white" : "bg-white/5 border-white/10 text-white/70 hover:bg-white/10 hover:text-white"}`}
@@ -264,7 +290,7 @@ export function WorldSearch({ isOpen, onClose }: { isOpen: boolean; onClose: () 
                   <div>
                     <div className="flex items-center justify-between mb-2">
                       <h3 className="text-[12px] font-bold text-skrim-muted uppercase tracking-wider flex items-center gap-1.5">
-                        <Bookmark size={12} /> Saved Searches
+                        <Clock size={12} /> Recent searches
                       </h3>
                       <button onClick={clearAll} className="text-neon-purple-2 text-[12px] font-bold hover:text-neon-purple">
                         Clear all
@@ -327,7 +353,7 @@ export function WorldSearch({ isOpen, onClose }: { isOpen: boolean; onClose: () 
                     </p>
                     {debouncedQuery ? (
                       <button
-                        onClick={() => { setQuery(""); setActiveFilter("All"); }}
+                        onClick={() => { setQuery(""); setActiveFilter("All"); setOnlyJoined(false); setOnlyPublic(false); setOnlyLive(false); }}
                         className="px-6 py-2.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-white font-bold text-sm transition-all"
                       >
                         Explore All Worlds ↓
@@ -361,7 +387,7 @@ export function WorldSearch({ isOpen, onClose }: { isOpen: boolean; onClose: () 
                             <motion.div
                               initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }}
                               key={world.id}
-                              onClick={() => { onClose(); navigate(`/world/${world.id}`); }}
+                              onClick={() => { if (debouncedQuery.trim()) addSearch(debouncedQuery); onClose(); navigate(`/world/${world.id}`); }}
                               className="flex items-center p-3 rounded-2xl bg-white/5 border border-white/5 hover:bg-white/10 transition-colors cursor-pointer group"
                             >
                               <div

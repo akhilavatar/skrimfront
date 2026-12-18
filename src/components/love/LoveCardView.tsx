@@ -11,12 +11,36 @@ const MATRIX_STYLE: Record<string, string> = {
 
 const INTENT_LABEL: Record<string, string> = { marriage: 'Marriage', long_term: 'Long-term', see: 'Seeing where it goes', friends: 'Friends first' };
 
-function ScorePill({ label, score, help }: { label: string; score: number | null; help: string }) {
+/**
+ * Round 9 (ORB-I11): "Not enough info" says why — how many answers you
+ * share so far out of how many are needed — and offers Answer now.
+ * Scores are worked out for the person looking, from their own answers.
+ */
+export function ScorePill({ label, score, help, progress, onAnswerNow }: {
+  label: string;
+  score: number | null;
+  help: string;
+  progress?: { have: number; need: number; noun: string };
+  onAnswerNow?: () => void;
+}) {
   return (
     <div className="tap-targets-44 flex-1 rounded-2xl bg-white/5 border border-white/10 px-3 py-2" title={help}>
       <p className="text-[10px] uppercase tracking-wide text-white/40 font-bold">{label}</p>
       {score === null ? (
-        <p className="text-sm font-bold text-white/50">Not enough info</p>
+        <>
+          <p className="text-sm font-bold text-white/50">Not enough info</p>
+          {progress && (
+            <>
+              <p className="text-[10px] text-white/45">{Math.min(progress.have, progress.need)} of {progress.need} {progress.noun} shared</p>
+              <div className="h-1 rounded-full bg-white/10 mt-1 overflow-hidden">
+                <div className="h-full bg-neon-purple" style={{ width: `${Math.min(100, Math.round((progress.have / Math.max(1, progress.need)) * 100))}%` }} />
+              </div>
+            </>
+          )}
+          {onAnswerNow && (
+            <button onClick={onAnswerNow} className="text-[11px] font-bold text-neon-purple mt-1">Answer now</button>
+          )}
+        </>
       ) : (
         <p className="text-lg font-black text-white">{score}%</p>
       )}
@@ -34,6 +58,8 @@ export function LoveCardView({
   onBlock,
   likeLabel = 'Like',
   showActions = true,
+  minSharedAnswers,
+  onAnswerNow,
 }: {
   card: LoveCard;
   onLike?: (t: LikeTarget) => void;
@@ -42,6 +68,9 @@ export function LoveCardView({
   onBlock?: () => void;
   likeLabel?: string;
   showActions?: boolean;
+  /** Round 9 (ORB-I11): how many shared answers a Compatibility score needs. */
+  minSharedAnswers?: number;
+  onAnswerNow?: () => void;
 }) {
   const [photoIdx, setPhotoIdx] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -134,8 +163,19 @@ export function LoveCardView({
           <p className="text-sm font-black">{card.matrix.label}</p>
           <p className="text-[11px] text-white/70">{card.matrix.description}</p>
           <div className="flex gap-2 mt-3">
-            <ScorePill label="Compatibility" score={card.compatibility.score} help="How your values, goals and lifestyle line up, from your private answers." />
-            <ScorePill label="Vibe Check" score={card.vibe.score} help="From your this-or-that picks, likes and reactions, and chatting after a match." />
+            <ScorePill
+              label="Compatibility"
+              score={card.compatibility.score}
+              help="Your score: how your values, goals and lifestyle line up, from your private answers."
+              progress={minSharedAnswers ? { have: card.compatibility.sharedCount, need: minSharedAnswers, noun: 'answers' } : undefined}
+              onAnswerNow={onAnswerNow}
+            />
+            <ScorePill
+              label="Vibe Check"
+              score={card.vibe.score}
+              help="Your score: from your this-or-that picks, likes and reactions, and chatting after a match."
+              onAnswerNow={onAnswerNow}
+            />
           </div>
         </div>
 

@@ -441,7 +441,7 @@ export const useVoiceRoomStore = create<VoiceRoomStore>((set, get) => ({
     if (!listener) return state;
     const newSpeaker: Speaker = {
       id: listener.id,
-      name: `User ${listener.initial}`,
+      name: listener.name || `User ${listener.initial}`,
       initial: listener.initial,
       role: 'speaker',
       muted: false,

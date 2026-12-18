@@ -27,9 +27,85 @@ interface Props {
   onDecline?: () => Promise<RespondToIcebreakerResult>;
   /** Improvements round 3 (ORB-I01): requests are answered in one place, the Requests sheet. */
   onOpenRequests?: () => void;
+  /** Round 9 (ORB-I02): one tap sends the default wave after a 5-second Undo window. */
+  onWave?: (user: OrbitUser) => Promise<{ ok: boolean; message?: string }>;
 }
 
-export function OrbitUserCard({ user, status, incomingType, onOpenIcebreaker, onOpenProfile, onStartChat, onBlock, onAccept, onDecline, onOpenRequests }: Props) {
+const WAVE_UNDO_SECONDS = 5;
+
+/**
+ * Round 9 (ORB-I02): Wave sends the default "Say hi" line after a short
+ * Undo window. Press and hold opens the other lines instead.
+ */
+function WaveButton({ onWave, onMore }: { onWave: () => Promise<{ ok: boolean; message?: string }>; onMore: () => void }) {
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const holdTimer = useRef<number | null>(null);
+  const held = useRef(false);
+  const waveRef = useRef(onWave);
+  waveRef.current = onWave;
+
+  useEffect(() => {
+    if (countdown === null) return;
+    if (countdown <= 0) {
+      setCountdown(null);
+      setSending(true);
+      waveRef.current()
+        .then((r) => { if (!r.ok) setError(r.message || "Couldn't send your wave. Try again."); })
+        .catch(() => setError("Couldn't send your wave. Try again."))
+        .finally(() => setSending(false));
+      return;
+    }
+    const t = window.setTimeout(() => setCountdown((c) => (c === null ? null : c - 1)), 1000);
+    return () => window.clearTimeout(t);
+  }, [countdown]);
+
+  const startHold = () => {
+    held.current = false;
+    holdTimer.current = window.setTimeout(() => { held.current = true; onMore(); }, 500);
+  };
+  const endHold = () => {
+    if (holdTimer.current) window.clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+  };
+
+  if (countdown !== null) {
+    return (
+      <button
+        onClick={() => setCountdown(null)}
+        className="min-h-11 text-[11px] font-bold text-white px-3 py-1.5 rounded-full bg-white/10 border border-white/20 active:scale-95 transition"
+        aria-label="Undo wave"
+      >
+        Waving… Undo ({countdown})
+      </button>
+    );
+  }
+  return (
+    <div className="flex flex-col items-end">
+      <button
+        onPointerDown={startHold}
+        onPointerUp={endHold}
+        onPointerLeave={endHold}
+        onContextMenu={(e) => e.preventDefault()}
+        onClick={() => {
+          if (held.current) { held.current = false; return; }
+          setError(null);
+          setCountdown(WAVE_UNDO_SECONDS);
+        }}
+        disabled={sending}
+        className="min-h-11 text-[11px] font-bold text-black px-3 py-1.5 rounded-full bg-gradient-to-r from-neon-purple to-neon-blue shadow-neon-purple active:scale-95 transition disabled:opacity-50 select-none"
+        title="Tap to wave. Press and hold for other lines."
+      >
+        {sending ? 'Sending…' : 'Wave 👋'}
+      </button>
+      <span className="text-[9px] text-white/35 mt-0.5">Hold for more</span>
+      {error && <span className="text-[10px] text-red-400 mt-0.5">{error}</span>}
+    </div>
+  );
+}
+
+export function OrbitUserCard({ user, status, incomingType, onOpenIcebreaker, onOpenProfile, onStartChat, onBlock, onAccept, onDecline, onOpenRequests, onWave }: Props) {
   const mood = MOOD_META[user.mood];
   const revealed = status === 'accepted';
   // Only set once this device has actually completed a real reveal for
@@ -287,6 +363,8 @@ export function OrbitUserCard({ user, status, incomingType, onOpenIcebreaker, on
           >
             They must message you first
           </span>
+        ) : onWave ? (
+          <WaveButton onWave={() => onWave(user)} onMore={() => onOpenIcebreaker(user)} />
         ) : (
           <button
             onClick={() => onOpenIcebreaker(user)}

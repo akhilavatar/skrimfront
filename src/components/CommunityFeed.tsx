@@ -3,6 +3,7 @@ import { COLORS } from '../constants/colors';
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { PulseSendSheet } from './PulseSheets';
+import { ReportContentSheet } from './ReportContentSheet';
 import {
   Zap,
   MessageSquare,
@@ -21,10 +22,15 @@ import {
   Flame,
   Sparkles,
   Pin,
+  Bookmark,
+  Flag,
+  Link2,
 } from "lucide-react";
 import { useAuthStore } from "../store/authStore";
 import { uploadToS3 } from "../lib/services/s3Upload";
 import * as worldPostsApi from "../lib/worldPostsApi";
+import { compressPhotoFile } from "../lib/worldCover";
+import { eventQuickPicks, timeZoneLabel, loadWorldDraft, saveWorldDraft, clearWorldDraft, getSavedWorldPosts, toggleSavedWorldPost } from "../lib/worldRound9";
 import { WorldPostsApiError, resolveWorldAuthorDisplay, type WorldPostView, type CreateWorldPostInput } from "../lib/worldPostsApi";
 import { DatePicker, TimePicker } from './ui/SkrimDatePicker';
 import { friendlyError } from '../lib/friendlyError';
@@ -34,6 +40,8 @@ const FILTER_TABS = [
   { id: "hot", label: "Hot", icon: Flame },
   { id: "new", label: "New", icon: Sparkles },
   { id: "pinned", label: "Pinned", icon: Pin },
+  // Round 9 (WLD-I08): posts you saved on this phone.
+  { id: "saved", label: "Saved", icon: Bookmark },
 ];
 
 const REACTIONS = [
@@ -166,6 +174,7 @@ export function CommunityFeed({
   isAdmin,
   userRole,
   myRole,
+  onPostCount,
 }: {
   world: any;
   colors: string[];
@@ -173,6 +182,8 @@ export function CommunityFeed({
   isAdmin?: boolean;
   userRole?: "admin" | "moderator" | "member" | "explorer";
   myRole?: string | null;
+  /** Improvements round 9 (WLD-I12): tells the owner checklist how many posts there are. */
+  onPostCount?: (n: number) => void;
 }) {
   const currentUser = useAuthStore((s) => s.user);
   const myUserId = currentUser?.id || currentUser?.username || "me";
@@ -190,6 +201,10 @@ export function CommunityFeed({
   const prevDueIdsRef = useRef<Set<string> | null>(null);
 
   const [isComposing, setIsComposing] = useState(false);
+  // Round 9 (WLD-I04): the bar's Photo, Poll and Event buttons open the composer on that type.
+  const [composeType, setComposeType] = useState<"text" | "poll" | "event" | "photo">("text");
+  const openComposer = (t: "text" | "poll" | "event" | "photo" = "text") => { setComposeType(t); setIsComposing(true); };
+  const hasDraft = useMemo(() => !!loadWorldDraft(world.id), [world.id, isComposing]);
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState("Post published successfully!");
   const [errorToast, setErrorToast] = useState<string | null>(null);
@@ -198,6 +213,23 @@ export function CommunityFeed({
   const handleSharePost = (post: any) => {
     setActiveSharePost(post);
   };
+
+  const [savedIds, setSavedIds] = useState<string[]>(() => getSavedWorldPosts(world.id));
+  const handleToggleSave = (postId: string) => {
+    const on = toggleSavedWorldPost(world.id, postId);
+    setSavedIds(getSavedWorldPosts(world.id));
+    showSuccessToast(on ? "Saved on this phone" : "Removed from Saved");
+  };
+  const handleCopyLink = async (postId: string) => {
+    const link = `${window.location.origin}/world/${encodeURIComponent(world.id)}?post=${encodeURIComponent(postId)}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      showSuccessToast("Link copied");
+    } catch {
+      showErrorToast(null, "Couldn't copy the link on this phone.");
+    }
+  };
+  const [reportPostId, setReportPostId] = useState<string | null>(null);
 
   const showSuccessToast = (msg: string) => {
     setToastMessage(msg);
@@ -286,6 +318,7 @@ export function CommunityFeed({
     prevScheduledIdsRef.current = new Set(scheduledPosts.map((p) => p.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [posts.length, scheduledPosts.length]);
+  useEffect(() => { onPostCount?.(posts.length); }, [posts.length, onPostCount]);
 
   // Notifications completeness pass (2026-07-19): the local "world admin
   // action -> Signal signal" synthesis that used to live here (client-side,
@@ -304,6 +337,7 @@ export function CommunityFeed({
     if (activeFilter === "hot") return p.hot;
     if (activeFilter === "new") return true; // mock sorting
     if (activeFilter === "pinned") return p.pinned;
+    if (activeFilter === "saved") return savedIds.includes(p.id);
     return true;
   });
 
@@ -323,6 +357,7 @@ export function CommunityFeed({
       const created = await worldPostsApi.createWorldPost(world.id, input);
       const decorated = decoratePost(created, myUserId, isAdmin, userRole, world.paid, myRole);
       setAllPosts((prev) => [decorated, ...prev]);
+      clearWorldDraft(world.id);
       setIsComposing(false);
       showSuccessToast(created.scheduledFor ? "Post scheduled successfully! 📅" : "Post published successfully! ✨");
     } catch (err) {
@@ -411,9 +446,11 @@ export function CommunityFeed({
           <Lock className="w-4 h-4 text-skrim-muted ml-auto shrink-0" />
         </div>
       ) : (
+        <div className="bg-skrim-surface-4 rounded-2xl border border-white/5">
         <div role="button" tabIndex={0}
-          onClick={() => setIsComposing(true)}
-          className="bg-skrim-surface-4 rounded-2xl p-3 flex items-center gap-3 border border-white/5 cursor-pointer hover:bg-skrim-surface-2 transition-colors"
+          onClick={() => openComposer("text")}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openComposer("text"); } }}
+          className="p-3 flex items-center gap-3 cursor-pointer hover:bg-skrim-surface-2 transition-colors rounded-t-2xl"
         >
           <div
             className="w-8 h-8 rounded-full bg-[#202030] flex items-center justify-center text-[11px] font-bold text-white shadow-sm border border-white/5"
@@ -424,7 +461,7 @@ export function CommunityFeed({
             ME
           </div>
           <div className="flex-1 text-[14px] text-skrim-muted">
-            What's happening in {world.name}?
+            {hasDraft ? "Finish your draft…" : "Write something"}
           </div>
           {world.channelMode === "announcement" && (
             <span className="text-[10px] font-bold text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded-sm border border-amber-400/20">
@@ -434,6 +471,24 @@ export function CommunityFeed({
           <div className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-white/70">
             <MessageSquareText className="w-4 h-4" />
           </div>
+        </div>
+        <div className="flex items-center gap-1 px-2 pb-2 border-t border-white/5 pt-1.5">
+          {isAdmin && (
+            <button onClick={() => openComposer("photo")} className="min-h-11 flex-1 flex items-center justify-center gap-1.5 rounded-xl text-[12px] font-bold text-white/70 hover:bg-white/5">
+              <ImageIcon className="w-4 h-4" /> Photo
+            </button>
+          )}
+          {world.channelMode !== "announcement" && (
+            <>
+              <button onClick={() => openComposer("poll")} className="min-h-11 flex-1 flex items-center justify-center gap-1.5 rounded-xl text-[12px] font-bold text-white/70 hover:bg-white/5">
+                <BarChart2 className="w-4 h-4" /> Poll
+              </button>
+              <button onClick={() => openComposer("event")} className="min-h-11 flex-1 flex items-center justify-center gap-1.5 rounded-xl text-[12px] font-bold text-white/70 hover:bg-white/5">
+                <Calendar className="w-4 h-4" /> Event
+              </button>
+            </>
+          )}
+        </div>
         </div>
       )}
 
@@ -535,6 +590,10 @@ export function CommunityFeed({
                   onDelete={handleDelete}
                   onVote={handleVote}
                   onRsvpChange={handleRsvpChange}
+                  saved={savedIds.includes(post.id)}
+                  onToggleSave={handleToggleSave}
+                  onCopyLink={handleCopyLink}
+                  onReport={setReportPostId}
                 />
               ))}
             </AnimatePresence>
@@ -554,6 +613,7 @@ export function CommunityFeed({
             channelMode={world.channelMode}
             onClose={() => setIsComposing(false)}
             onSubmit={handlePost}
+            initialType={composeType}
           />
         )}
       </AnimatePresence>
@@ -616,6 +676,13 @@ export function CommunityFeed({
           </motion.div>
         )}
       </AnimatePresence>
+      <ReportContentSheet
+        isOpen={!!reportPostId}
+        onClose={() => setReportPostId(null)}
+        contentType="world_post"
+        contentId={reportPostId ?? ""}
+        contentLabel="this post"
+      />
       <PulseSendSheet
         isOpen={!!activeSharePost}
         onClose={() => setActiveSharePost(null)}
@@ -636,7 +703,15 @@ function PostCard({
   onRsvpChange,
   isAdmin,
   userRole,
+  saved,
+  onToggleSave,
+  onCopyLink,
+  onReport,
 }: {
+  saved?: boolean;
+  onToggleSave?: (postId: string) => void;
+  onCopyLink?: (postId: string) => void;
+  onReport?: (postId: string) => void;
   post: UIPost;
   colors: string[];
   joined?: boolean;
@@ -665,6 +740,17 @@ function PostCard({
   const [commentCount, setCommentCount] = useState(post.commentCount ?? 0);
   const [sendingComment, setSendingComment] = useState(false);
   const canModerate = isAdmin || userRole === "moderator";
+  // Round 9 (WLD-I08): press and hold a post for Report, Share or Save.
+  const holdTimer = useRef<number | null>(null);
+  const startHold = (e: React.PointerEvent) => {
+    const t = e.target as HTMLElement;
+    if (t.closest("button, a, input, textarea, select")) return;
+    holdTimer.current = window.setTimeout(() => setShowDropdown(true), 550);
+  };
+  const cancelHold = () => {
+    if (holdTimer.current) window.clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+  };
 
   useEffect(() => {
     if (!showComments || comments) return;
@@ -790,6 +876,10 @@ function PostCard({
       initial={{ opacity: 0, y: 20 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-20px" }}
+      onPointerDown={startHold}
+      onPointerUp={cancelHold}
+      onPointerLeave={cancelHold}
+      onPointerCancel={cancelHold}
       className={`bg-[rgba(255,255,255,0.04)] rounded-2xl p-4 border border-[rgba(255,255,255,0.06)] relative flex flex-col gap-3 ${post.type === "achievement" ? "border-yellow-500/30" : ""}`}
       style={{
         borderLeft: `3px solid ${post.type === "achievement" ? COLORS.semantic.warning : colors[0]}`,
@@ -1124,7 +1214,33 @@ function PostCard({
                 className="fixed inset-0 z-30 bg-transparent"
                 onClick={() => setShowDropdown(false)}
               />
-              <div className="absolute right-0 bottom-full mb-2 bg-skrim-surface-2 border border-white/10 rounded-xl py-1.5 shadow-2xl z-40 min-w-[160px] flex flex-col">
+              <div className="absolute right-0 bottom-full mb-2 bg-skrim-surface-2 border border-white/10 rounded-xl py-1.5 shadow-2xl z-40 min-w-[180px] flex flex-col">
+                <button
+                  onClick={() => { onShare(post); setShowDropdown(false); }}
+                  className="min-h-11 px-3 py-2 text-left hover:bg-white/5 text-white font-bold text-xs flex items-center gap-2"
+                >
+                  <Share2 className="w-3.5 h-3.5" /> Share
+                </button>
+                <button
+                  onClick={() => { onCopyLink?.(post.id); setShowDropdown(false); }}
+                  className="min-h-11 px-3 py-2 text-left hover:bg-white/5 text-white font-bold text-xs flex items-center gap-2"
+                >
+                  <Link2 className="w-3.5 h-3.5" /> Copy link
+                </button>
+                <button
+                  onClick={() => { onToggleSave?.(post.id); setShowDropdown(false); }}
+                  className="min-h-11 px-3 py-2 text-left hover:bg-white/5 text-white font-bold text-xs flex items-center gap-2"
+                >
+                  <Bookmark className="w-3.5 h-3.5" /> {saved ? "Remove from Saved" : "Save on this phone"}
+                </button>
+                {post.author !== "You" && (
+                  <button
+                    onClick={() => { onReport?.(post.id); setShowDropdown(false); }}
+                    className="min-h-11 px-3 py-2 text-left hover:bg-white/5 text-amber-300 font-bold text-xs flex items-center gap-2"
+                  >
+                    <Flag className="w-3.5 h-3.5" /> Report
+                  </button>
+                )}
                 {(isAdmin || userRole === "moderator" || post.author === "You") && (
                   <button
                     onClick={() => {
@@ -1335,7 +1451,7 @@ function EventCard({ post, colors, onRsvpChange }: { post: UIPost; colors: strin
             {formattedDate && (
               <div className="flex items-center gap-2">
                 <Calendar className="w-3.5 h-3.5 shrink-0" />
-                <span>{formattedDate}{formattedTime ? ` · ${formattedTime}` : ""}</span>
+                <span>{formattedDate}{formattedTime ? ` · ${formattedTime}` : ""}{hasExactStart && formattedTime && timeZoneLabel(startsAt!) ? ` ${timeZoneLabel(startsAt!)}` : ""}</span>
               </div>
             )}
             {post.eventLocation && (
@@ -1376,6 +1492,7 @@ function Composer({
   channelMode,
   onClose,
   onSubmit,
+  initialType,
 }: {
   colors: string[];
   worldName: string;
@@ -1385,22 +1502,36 @@ function Composer({
   channelMode?: string;
   onClose: () => void;
   onSubmit: (input: CreateWorldPostInput) => void | Promise<void>;
+  initialType?: "text" | "poll" | "event" | "photo";
 }) {
-  const [content, setContent] = useState("");
-  const [postType, setPostType] = useState<"text" | "poll" | "announcement" | "event">(
-    channelMode === "announcement" ? "announcement" : "text",
-  );
+  // Round 9 (WLD-I04): pick up where you left off — one draft per World.
+  const savedDraft = React.useMemo(() => (worldId ? loadWorldDraft(worldId) : null), [worldId]);
+  const [content, setContent] = useState(savedDraft?.content ?? "");
+  const [postType, setPostType] = useState<"text" | "poll" | "announcement" | "event">(() => {
+    if (channelMode === "announcement") return "announcement";
+    if (initialType === "poll" || initialType === "event") return initialType;
+    if (initialType === "photo") return "text";
+    return savedDraft && savedDraft.type !== "announcement" ? savedDraft.type : "text";
+  });
   const [submitting, setSubmitting] = useState(false);
 
   // Poll State
-  const [pollQ, setPollQ] = useState("");
-  const [pollOpts, setPollOpts] = useState(["", ""]);
+  const [pollQ, setPollQ] = useState(savedDraft?.pollQ ?? "");
+  const [pollOpts, setPollOpts] = useState(savedDraft?.pollOpts ?? ["", ""]);
 
   // Event State
-  const [eventTitle, setEventTitle] = useState("");
-  const [eventDate, setEventDate] = useState("");
-  const [eventTime, setEventTime] = useState("");
-  const [eventLocation, setEventLocation] = useState("");
+  const [eventTitle, setEventTitle] = useState(savedDraft?.eventTitle ?? "");
+  const [eventDate, setEventDate] = useState(savedDraft?.eventDate ?? "");
+  const [eventTime, setEventTime] = useState(savedDraft?.eventTime ?? "");
+  const [eventLocation, setEventLocation] = useState(savedDraft?.eventLocation ?? "");
+
+  useEffect(() => {
+    if (!worldId) return;
+    saveWorldDraft(worldId, { type: postType, content, pollQ, pollOpts, eventTitle, eventDate, eventTime, eventLocation });
+  }, [worldId, postType, content, pollQ, pollOpts, eventTitle, eventDate, eventTime, eventLocation]);
+  // Round 9 (WLD-I05): quick time chips, in this phone's own time.
+  const quickPicks = React.useMemo(() => eventQuickPicks(), []);
+  const zoneLabel = React.useMemo(() => timeZoneLabel(), []);
 
   // Tag & Schedule State
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
@@ -1414,7 +1545,7 @@ function Composer({
   // Media State
   const [attachedImage, setAttachedImage] = useState<string | null>(null);
   const [attachedVideo, setAttachedVideo] = useState<string | null>(null);
-  const [showImageSelector, setShowImageSelector] = useState(false);
+  const [showImageSelector, setShowImageSelector] = useState(initialType === "photo" && !!isAdmin);
   const [showVideoSelector, setShowVideoSelector] = useState(false);
   const [imageUrlInput, setImageUrlInput] = useState("");
   const [videoUrlInput, setVideoUrlInput] = useState("");
@@ -1482,7 +1613,9 @@ function Composer({
       if (attachedFile) {
         try {
           setSubmitting(true);
-          const up = await uploadToS3(attachedFile, "world-media", worldId, attachedFile.name);
+          // Round 9 (WLD-I06): photos are made smaller before upload.
+          const toUpload = attachedVideo ? attachedFile : await compressPhotoFile(attachedFile);
+          const up = await uploadToS3(toUpload, "world-media", worldId, toUpload.name);
           if (attachedVideo) videoUrl = up.url; else imageUrl = up.url;
         } catch (err: any) {
           setSubmitting(false);
@@ -1713,6 +1846,19 @@ function Composer({
                   onChange={(v) => setEventTime(v)}
                   className="w-[124px] bg-skrim-surface-2 border border-white/10 rounded-xl px-3 py-2.5 text-[13px] text-white outline-none focus:border-white/20 transition-colors"
                 />
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {quickPicks.map((qp) => (
+                  <button
+                    key={qp.id}
+                    type="button"
+                    onClick={() => { setEventDate(qp.date); setEventTime(qp.time); }}
+                    className={`min-h-9 px-3 rounded-full border text-[12px] font-bold ${eventDate === qp.date && eventTime === qp.time ? "bg-white/15 border-white/30 text-white" : "bg-skrim-surface-2 border-white/10 text-white/70"}`}
+                  >
+                    {qp.label}
+                  </button>
+                ))}
+                {zoneLabel && <span className="text-[11px] text-skrim-muted">Times are in your time ({zoneLabel})</span>}
               </div>
               <input
                 type="text"

@@ -82,6 +82,8 @@ export type ReactionType = (typeof ALL_REACTION_IDS)[number];
 
 /** Matches skrimchat-signaling's `REACTION_CONTENT_TYPES` — the 3 content tables a reaction can target. */
 export type ReactionContentType = "pulse_post" | "spark" | "vibe";
+/** Round 9 (WLD-I08): World posts can be reported too. */
+export type ReportableContentType = ReactionContentType | "world_post";
 
 // -----------------------------------------------------------------------------
 // Pulse posts
@@ -714,7 +716,7 @@ export type ContentReportStatus = "pending" | "reviewed" | "actioned" | "dismiss
 export interface ContentReportView {
   id: string;
   reporterUserId: string;
-  contentType: ReactionContentType;
+  contentType: ReportableContentType;
   contentId: string;
   reason: ContentReportReason;
   details: string | null;
@@ -723,7 +725,7 @@ export interface ContentReportView {
 }
 
 /** POST /content-reports — body: {contentType, contentId, reason, details?}. */
-export async function reportContent(contentType: ReactionContentType, contentId: string, reason: ContentReportReason, details?: string): Promise<ContentReportView> {
+export async function reportContent(contentType: ReportableContentType, contentId: string, reason: ContentReportReason, details?: string): Promise<ContentReportView> {
   const baseUrl = requireBaseUrl();
   const res = await fetch(`${baseUrl}/content-reports`, {
     method: "POST",

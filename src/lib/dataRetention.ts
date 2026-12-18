@@ -449,3 +449,29 @@ export function clearSavedAt(postId: string) {
     writeJSON('skrimchat_saved_at', savedAt);
   }
 }
+
+// Round 9 (ORB-I12): the data-keeping setup can be skipped. Skipping saves
+// nothing to the server — everything keeps the default (kept forever) —
+// and this phone stops asking for that account. Settings still has it.
+const RETENTION_SKIPPED_KEY = 'skrim_retention_setup_skipped';
+
+export function isRetentionSetupSkipped(userId: string): boolean {
+  try {
+    const ids = JSON.parse(localStorage.getItem(RETENTION_SKIPPED_KEY) || '[]');
+    return Array.isArray(ids) && ids.includes(userId);
+  } catch {
+    return false;
+  }
+}
+
+export function markRetentionSetupSkipped(userId: string) {
+  try {
+    let ids: unknown = [];
+    try { ids = JSON.parse(localStorage.getItem(RETENTION_SKIPPED_KEY) || '[]'); } catch { ids = []; }
+    const list = Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : [];
+    if (!list.includes(userId)) list.push(userId);
+    localStorage.setItem(RETENTION_SKIPPED_KEY, JSON.stringify(list.slice(-20)));
+  } catch {
+    /* private mode: the sheet simply shows again next time */
+  }
+}

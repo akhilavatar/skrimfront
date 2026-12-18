@@ -80,6 +80,8 @@ export interface CommunityListItem {
   /** The creator's public profile, for the About card. */
   owner?: { username: string | null; displayName: string | null; avatar: string | null };
   createdAt?: string;
+  /** Round 9 (WLD-I10): a voice room is live in this World now. */
+  voiceLive?: boolean;
 }
 
 /** GET /skrimchat-world-members/communities — a bare array, no {success} envelope. */

@@ -103,6 +103,8 @@ export interface MatchView {
   card: LoveCard;
   person: { userId: string; username: string | null; displayName: string | null; avatarUrl: string | null };
   experiment: { id: string; status: string; invitedByMe: boolean } | null;
+  /** Round 9 (ORB-I10): the account shows only once both people choose to show it. */
+  reveal?: { me: boolean; them: boolean };
 }
 
 export type ProfilePatch = Partial<Pick<MyLoveProfile, 'firstName' | 'gender' | 'interestedIn' | 'intent' | 'bio' | 'interests' | 'prompts' | 'ageMin' | 'ageMax' | 'distance' | 'discoveryMode' | 'safetyMode' | 'paused'>>;
@@ -174,6 +176,7 @@ export const likeLove = (publicId: string, opts: { targetKind?: 'profile' | 'pho
 export const passLove = (publicId: string) => serverCall('POST', '/love/passes', { publicId });
 export const listLoveLikes = () => serverCall<{ incoming: LikeView[]; outgoing: LikeView[] }>('GET', '/love/likes');
 export const listLoveMatches = async () => (await serverCall<{ matches: MatchView[] }>('GET', '/love/matches')).matches;
+export const revealLoveMatch = async (matchId: string) => (await serverCall<{ match: MatchView | null }>('POST', `/love/matches/${matchId}/reveal`)).match;
 export const unmatchLove = (matchId: string) => serverCall('DELETE', `/love/matches/${matchId}`);
 export const reportLove = (publicId: string, reason: string, details: string, block: boolean) => serverCall('POST', '/love/report', { publicId, reason, details: details || null, block });
 export const blockLove = (publicId: string) => serverCall('POST', '/love/block', { publicId });

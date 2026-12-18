@@ -7,9 +7,12 @@ import { RetentionSettings, RetentionCategory, RetentionDurationDays } from '../
 
 interface Props {
   onComplete: () => void;
+  /** Round 9 (ORB-I12): shown as a sheet over the app, with Skip for now. */
+  asSheet?: boolean;
+  onSkip?: () => void;
 }
 
-export default function RetentionSetupScreen({ onComplete }: Props) {
+export default function RetentionSetupScreen({ onComplete, asSheet, onSkip }: Props) {
   const { completeOnboarding, settings } = useRetentionStore();
   // Medium round 11 (TRM-B09): start from what this account already saved
   // on the server (loaded before this screen shows), not fixed defaults.
@@ -36,8 +39,14 @@ export default function RetentionSetupScreen({ onComplete }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-[9998] bg-skrim-bg flex flex-col">
-      <div className="overflow-y-auto flex-1 px-5 pt-10 pb-8 flex flex-col gap-6">
+    <div
+      className={asSheet ? 'fixed inset-0 z-[9998] bg-black/60 flex items-end justify-center' : 'fixed inset-0 z-[9998] bg-skrim-bg flex flex-col'}
+      role={asSheet ? 'dialog' : undefined}
+      aria-modal={asSheet ? true : undefined}
+      aria-label={asSheet ? 'Set up data keeping' : undefined}
+    >
+      <div className={asSheet ? 'w-full max-w-[640px] max-h-[88vh] bg-skrim-bg rounded-t-3xl border-t border-white/10 flex flex-col overflow-hidden' : 'contents'}>
+      <div className={`overflow-y-auto flex-1 px-5 ${asSheet ? 'pt-6' : 'pt-10'} pb-8 flex flex-col gap-6`}>
         <motion.div
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -64,6 +73,15 @@ export default function RetentionSetupScreen({ onComplete }: Props) {
         >
           {saving ? 'Saving…' : <>Continue <ArrowRight className="w-5 h-5" /></>}
         </button>
+        {asSheet && onSkip && (
+          <>
+            <button onClick={onSkip} disabled={saving} className="min-h-11 w-full mt-2 text-sm font-bold text-white/60 hover:text-white">
+              Skip for now
+            </button>
+            <p className="text-[11px] text-white/40 text-center">Skipping keeps everything until you choose. You can set this later in Settings.</p>
+          </>
+        )}
+      </div>
       </div>
       </div>
     </div>

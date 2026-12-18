@@ -8,6 +8,8 @@ import {
   saveRetentionSettings,
   isRetentionOnboarded,
   markRetentionOnboarded,
+  isRetentionSetupSkipped,
+  markRetentionSetupSkipped,
   runRetentionSweep,
 } from '../lib/dataRetention';
 import { fetchAccountSettings, patchAccountSettings } from '../lib/accountSettingsApi';
@@ -60,6 +62,9 @@ interface RetentionState {
    * app shows a short loading screen instead of the setup or the app.
    */
   onboardingKnown: boolean;
+  /** Round 9 (ORB-I12): the setup sheet was skipped on this phone for this account. */
+  setupSkipped: boolean;
+  skipOnboarding: () => void;
   /** Asks the server whether this account did the setup, and loads its saved values. */
   resolveOnboarding: (userId: string) => Promise<void>;
   /** Fetches the caller's real, server-persisted settings and merges them in — call when the settings screen opens so it never shows a stale local default. */
@@ -74,6 +79,7 @@ export const useRetentionStore = create<RetentionState>((set, get) => ({
   settings: loadRetentionSettings(),
   onboarded: false,
   onboardingKnown: false,
+  setupSkipped: false,
   isSweeping: false,
   isHydrating: false,
   lastSweptAt: null,
@@ -91,11 +97,11 @@ export const useRetentionStore = create<RetentionState>((set, get) => ({
       const done = account.prefs.retentionSetupDone === true || rows.some((row) => !row.isDefault);
       saveRetentionSettings(next);
       if (done) markRetentionOnboarded(userId);
-      set({ settings: next, onboarded: done, onboardingKnown: true });
+      set({ settings: next, onboarded: done, onboardingKnown: true, setupSkipped: isRetentionSetupSkipped(userId) });
     } catch (err) {
       // Offline: fall back to what this phone remembers for this account.
       console.warn('Could not check data retention setup with the server', err);
-      set({ onboarded: isRetentionOnboarded(userId), onboardingKnown: true });
+      set({ onboarded: isRetentionOnboarded(userId), onboardingKnown: true, setupSkipped: isRetentionSetupSkipped(userId) });
     }
   },
 
@@ -139,6 +145,12 @@ export const useRetentionStore = create<RetentionState>((set, get) => ({
     saveRetentionSettings(settings);
     set({ settings });
     await persistAllCategories(settings);
+  },
+
+  skipOnboarding: () => {
+    const userId = useAuthStore.getState().user?.id;
+    if (userId) markRetentionSetupSkipped(userId);
+    set({ setupSkipped: true });
   },
 
   completeOnboarding: async (settings) => {

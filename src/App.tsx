@@ -466,6 +466,7 @@ export default function App() {
   const { isAuthenticated, checkSession } = useAuthStore();
   const retentionOnboarded = useRetentionStore((s) => s.onboarded);
   const retentionKnown = useRetentionStore((s) => s.onboardingKnown);
+  const retentionSkipped = useRetentionStore((s) => s.setupSkipped);
   useRetentionSweep(isAuthenticated && retentionOnboarded);
   React.useEffect(() => {
     if (!isAuthenticated) rememberPendingLink();
@@ -576,12 +577,16 @@ export default function App() {
         <div className="w-full h-full min-h-screen bg-black flex items-center justify-center" role="status" aria-label="Loading your account">
           <div className="w-8 h-8 rounded-full border-2 border-t-transparent border-neon-purple animate-spin" />
         </div>
-      ) : !retentionOnboarded ? (
-        <RouteErrorBoundary><RetentionSetupScreen onComplete={() => {}} /></RouteErrorBoundary>
       ) : (
         <>
           <PendingLinkOpener />
           <MainAppLayout />
+          {/* Round 9 (ORB-I12): data-keeping setup is a sheet over the app that can be skipped. */}
+          {!retentionOnboarded && !retentionSkipped && (
+            <RouteErrorBoundary>
+              <RetentionSetupScreen asSheet onComplete={() => {}} onSkip={() => useRetentionStore.getState().skipOnboarding()} />
+            </RouteErrorBoundary>
+          )}
         </>
       )}
     </Router>

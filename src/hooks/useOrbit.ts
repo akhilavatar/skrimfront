@@ -541,12 +541,19 @@ export function useOrbit() {
     if (profileStatus !== 'ready') return;
     let active = true;
     refreshRequests();
+    // Round 9 (ORB-I07): check about every 6 seconds while the screen is
+    // visible, pause while it is hidden, and check at once on return.
     const interval = setInterval(() => {
-      if (active) refreshRequests();
-    }, 20000);
+      if (active && (typeof document === 'undefined' || document.visibilityState === 'visible')) refreshRequests();
+    }, 6000);
+    const onVisible = () => {
+      if (active && document.visibilityState === 'visible') refreshRequests();
+    };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
     return () => {
       active = false;
       clearInterval(interval);
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible);
     };
   }, [profileStatus, refreshRequests]);
 

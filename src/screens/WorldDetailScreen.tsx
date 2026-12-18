@@ -3,7 +3,8 @@ import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence, useScroll, useTransform } from "motion/react";
 import { PulseSendSheet } from "../components/PulseSheets";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
-import { MoreVertical, Bell, Share2, Users, MapPin, Calendar, Check, Volume2, X, Lock, ChevronRight, Plus, Trash2, ChevronLeft } from 'lucide-react';
+import { MoreVertical, Bell, Share2, Users, MapPin, Calendar, Check, Volume2, X, Lock, ChevronRight, Plus, Trash2, ChevronLeft, Mic, Circle } from 'lucide-react';
+import { ownerChecklist, isOwnerChecklistHidden, hideOwnerChecklist, whatsAppInviteUrl } from "../lib/worldRound9";
 import { useWorlds, useWorldMembership, getPendingRequests, approveJoinRequest, denyJoinRequest, updateWorldAtmosphere, changeRole } from "../hooks/useWorldMembership";
 import * as worldWikiApi from "../lib/worldWikiApi";
 import { WorldWikiApiError } from "../lib/worldWikiApi";
@@ -110,6 +111,31 @@ export default function WorldDetailScreen() {
   const [showShareSheet, setShowShareSheet] = useState(false);
   const handleShareWorld = () => {
     setShowShareSheet(true);
+  };
+
+  // Improvements round 9 (WLD-I07): "Go live" sits in the header next to the
+  // bell, so starting (or joining) a voice room is one tap from the top.
+  const voiceRemote = useVoiceRoomStore((s) => s.remoteSession);
+  const voiceActiveRoom = useVoiceRoomStore((s) => s.activeRoom);
+  const headerRoomLive =
+    !!world && ((voiceActiveRoom?.worldId === world.id && !!voiceActiveRoom?.isLive) ||
+      (voiceRemote?.worldId === world.id && !!voiceRemote?.session));
+  const handleGoLive = () => {
+    if (!world) return;
+    const store = useVoiceRoomStore.getState();
+    const opts = {
+      title: (voiceRemote?.worldId === world.id && voiceRemote?.session?.title) || world.voiceRoomTitle || `${world.name} Voice Room`,
+      community: world.name,
+      atmosphere: world.atmosphere || "nebula",
+      isPaidWorld: world.paid,
+    };
+    if (voiceActiveRoom?.worldId === world.id && voiceActiveRoom.isLive) {
+      useVoiceRoomStore.setState({ status: "pre-entry" });
+    } else if (headerRoomLive) {
+      store.previewJoinWorldRoom(world.id, opts);
+    } else {
+      store.previewStartWorldRoom(world.id, opts);
+    }
   };
 
   useEffect(() => {
@@ -631,6 +657,21 @@ export default function WorldDetailScreen() {
             fill={bellActive || joined ? "currentColor" : "none"}
           />
         </button>}
+
+        {joined && (
+          <button
+            onClick={handleGoLive}
+            aria-label={headerRoomLive ? "Join the live voice room" : "Go live in a voice room"}
+            className={`h-12 px-3 rounded-full flex items-center justify-center gap-1.5 transition-all shrink-0 text-[12px] font-bold border ${
+              headerRoomLive
+                ? "bg-skrim-error/15 text-skrim-error border-skrim-error/40"
+                : "bg-skrim-surface-4 text-white/80 border-white/5 hover:bg-white/10"
+            }`}
+          >
+            {headerRoomLive ? <Circle className="w-2.5 h-2.5 fill-current animate-pulse" /> : <Mic className="w-4 h-4" />}
+            {headerRoomLive ? "Live" : "Go live"}
+          </button>
+        )}
 
         <button
           onClick={handleShareWorld}
@@ -1556,6 +1597,19 @@ function WorldTab({
   const remoteLive = remoteSession?.worldId === world.id ? remoteSession.session : null;
   const isLive = connectedHere || !!remoteLive;
 
+  // Improvements round 9 (WLD-I12): a short checklist for a new World's owner.
+  const [postCount, setPostCount] = useState<number | null>(null);
+  const [checklistHidden, setChecklistHidden] = useState(() => isOwnerChecklistHidden(world.id));
+  const checklist = ownerChecklist({
+    hasCover: !!(world.cover || world.coverUrl),
+    hasRules: Array.isArray(world.rules) && world.rules.length > 0,
+    memberCount: Number(world.members ?? world.memberCount ?? 1),
+    postCount: postCount ?? 0,
+  });
+  const checklistDone = checklist.filter((c) => c.done).length;
+  const showChecklist = role === "owner" && !checklistHidden && postCount !== null && checklistDone < checklist.length;
+  const inviteLink = `${window.location.origin}/world/${world.id}`;
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 10 }}
@@ -1563,6 +1617,45 @@ function WorldTab({
       exit={{ opacity: 0, y: -10 }}
       className="flex flex-col gap-6"
     >
+      {showChecklist && (
+        <div className="bg-skrim-surface-4 rounded-2xl p-5 border border-white/10" data-testid="owner-checklist">
+          <div className="flex items-center justify-between mb-1">
+            <h3 className="text-sm font-bold text-white">Get your World going</h3>
+            <button
+              onClick={() => { hideOwnerChecklist(world.id); setChecklistHidden(true); }}
+              aria-label="Hide this checklist"
+              className="w-8 h-8 rounded-full flex items-center justify-center text-white/50 hover:text-white hover:bg-white/5"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <p className="text-xs text-skrim-grey mb-3">{checklistDone} of {checklist.length} done</p>
+          <div className="h-1.5 rounded-full bg-white/10 mb-4 overflow-hidden">
+            <div className="h-full rounded-full" style={{ width: `${(checklistDone / checklist.length) * 100}%`, background: `linear-gradient(to right, ${colors[0]}, ${colors[1]})` }} />
+          </div>
+          <ul className="flex flex-col gap-2.5">
+            {checklist.map((item) => (
+              <li key={item.id} className="flex items-center gap-3 text-sm">
+                <span className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${item.done ? "bg-skrim-success/20 text-skrim-success" : "border border-white/20"}`}>
+                  {item.done && <Check className="w-3 h-3" />}
+                </span>
+                <span className={item.done ? "text-white/40 line-through" : "text-white"}>{item.label}</span>
+              </li>
+            ))}
+          </ul>
+          {!checklist.find((c) => c.id === "invite")?.done && (
+            <a
+              href={whatsAppInviteUrl(world.name, inviteLink)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-4 min-h-11 w-full rounded-xl flex items-center justify-center gap-2 text-sm font-bold text-white bg-[#25D366]/90 hover:bg-[#25D366]"
+            >
+              Invite on WhatsApp
+            </a>
+          )}
+        </div>
+      )}
+
       {/* Earnings — owners/admins of a paid World only, real numbers */}
       {world.paid && level === "admin" && <WorldEarningsWidget worldId={world.id} />}
 
@@ -1725,7 +1818,7 @@ function WorldTab({
       )}
 
       {/* Community Feed takes over the rest of the tab */}
-      <CommunityFeed world={world} colors={colors} joined={joined} isAdmin={level === "admin"} userRole={level as any} myRole={role ?? null} />
+      <CommunityFeed world={world} colors={colors} joined={joined} isAdmin={level === "admin"} userRole={level as any} myRole={role ?? null} onPostCount={setPostCount} />
     </motion.div>
   );
 }

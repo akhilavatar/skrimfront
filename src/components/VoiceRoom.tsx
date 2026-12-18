@@ -441,9 +441,11 @@ function VoiceRoomControls({
   // when they aren't this session's actual host (authorizationService.ts's
   // owner/admin override, decision #1) — real UI change, item 6.
   const canModerate = userState.role === "host" || (isWorldRoom && !!userState.isWorldAdmin);
+  const [confirmEnd, setConfirmEnd] = useState(false);
   const [activePopover, setActivePopover] = useState<
     "reactions" | "volume" | "leave" | "manage" | "transfer" | null
   >(null);
+  useEffect(() => { setConfirmEnd(false); }, [activePopover]);
   const [showTooltip, setShowTooltip] = useState("");
   const [floatingHands, setFloatingHands] = useState<number[]>([]);
   const [flyingReactions, setFlyingReactions] = useState<
@@ -775,11 +777,13 @@ function VoiceRoomControls({
                               )}
                             </span>
                           </div>
-                          <button aria-label="Done"
+                          {/* Improvements round 9 (WLD-I07): a clear "Let speak" chip in place of a bare tick. */}
+                          <button aria-label={`Let ${l.name || 'this listener'} speak`}
                             onClick={() => (isWorldRoom ? approveSpeakerReal(l.id) : approveHand(l.id))}
-                            className="hit-44 w-8 h-8 rounded-full bg-green-500/20 text-green-400 hover:bg-green-500/40 flex items-center justify-center transition"
+                            className="min-h-9 px-3 rounded-full bg-green-500/20 text-green-300 hover:bg-green-500/35 flex items-center gap-1.5 text-xs font-bold transition"
                           >
-                            <Check className="w-4 h-4" />
+                            <Check className="w-3.5 h-3.5" />
+                            Let speak
                           </button>
                         </div>
                       ))}
@@ -917,11 +921,24 @@ function VoiceRoomControls({
                     </span>
                   </button>
 
-                  <button
-                    onClick={() => {
+                  {confirmEnd ? (
+                    // Improvements round 9 (WLD-I07): a styled confirm in place
+                    // of the phone's plain pop-up before ending for everyone.
+                    <div className="mt-6 p-4 rounded-2xl bg-red-500/10 border border-red-500/30" role="alertdialog" aria-label={`End this ${roomMeta.name}?`}>
+                      <p className="text-white text-sm font-bold mb-1">End this {roomMeta.name} for everyone?</p>
+                      <p className="text-white/60 text-xs mb-4">Everyone in the room will be disconnected.</p>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => setConfirmEnd(false)}
+                          className="flex-1 min-h-11 rounded-xl bg-white/10 hover:bg-white/15 text-white text-sm font-bold transition"
+                        >
+                          Keep going
+                        </button>
+                        <button
+                          onClick={() => {
                       // Medium round 12 (JRN-B28): ending the room ends it for
                       // everyone in it, so ask first.
-                      if (!window.confirm(`End this ${roomMeta.name} for everyone? Everyone in the room will be disconnected.`)) return;
+                      setConfirmEnd(false);
                       setActivePopover(null);
                       // Real teardown: fires the actual end immediately in
                       // the background; the 'ending' fire-dying animation
@@ -939,7 +956,16 @@ function VoiceRoomControls({
                       // left" limitation.
                       if (isWorldRoom) void endRoomForEveryone();
                       setStatus("ending");
-                    }}
+                          }}
+                          className="flex-1 min-h-11 rounded-xl bg-red-500 hover:bg-red-600 text-white text-sm font-bold transition"
+                        >
+                          End for everyone
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                  <button
+                    onClick={() => setConfirmEnd(true)}
                     className="w-full flex items-center p-4 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/10 transition mt-6"
                   >
                     <div className="w-8 h-8 rounded-full bg-red-500/20 flex items-center justify-center mr-3">
@@ -949,6 +975,7 @@ function VoiceRoomControls({
                       End {roomMeta.name}
                     </span>
                   </button>
+                  )}
                 </div>
               </div>
             </div>
