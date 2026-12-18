@@ -26,6 +26,11 @@ import { getSignalingHttpUrl } from "./getSignalingUrl";
 import { useAuthStore } from "../store/authStore";
 import type { ReactionContentType } from "./pulseContentApi";
 
+/** Round 7 (VIB-I07): cached Vibes lists must not keep a hidden Vibe. Loaded lazily to avoid a circular import. */
+function clearCachedVibes(): void {
+  void import("./pulseContentApi").then((m) => m.clearVibesCache()).catch(() => undefined);
+}
+
 function authHeaders(): Record<string, string> {
   const accessToken = useAuthStore.getState().accessToken;
   return accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
@@ -143,6 +148,7 @@ export function listHiddenIds(type: HideableType): Promise<string[]> {
 }
 
 export async function hideItem(type: HideableType, contentId: string): Promise<void> {
+  if (type === "vibe") clearCachedVibes();
   const baseUrl = requireBaseUrl();
   const res = await fetch(`${baseUrl}/hidden-items`, {
     method: "POST",
@@ -154,6 +160,7 @@ export async function hideItem(type: HideableType, contentId: string): Promise<v
 }
 
 export async function unhideItem(type: HideableType, contentId: string): Promise<void> {
+  if (type === "vibe") clearCachedVibes();
   const baseUrl = requireBaseUrl();
   const res = await fetch(`${baseUrl}/hidden-items/${type}/${encodeURIComponent(contentId)}`, { method: "DELETE", headers: { ...authHeaders() } });
   const data = await parseJson(res);

@@ -28,6 +28,7 @@ import { DEFAULT_AVATAR } from './defaultAvatar';
 import { getSignalingHttpUrl } from "./getSignalingUrl";
 import { sharedRequest, invalidateShared } from "./sharedRequest";
 import { useAuthStore } from "../store/authStore";
+import { vibesCachePlan, vibesRequestKey } from "./vibes/round7";
 import { listResolvedContacts } from "./contactResolution";
 // Type-only import — erased at compile time, so this does NOT create a
 // runtime circular dependency with mockData.ts (which itself imports
@@ -839,12 +840,85 @@ export async function createVibe(input: CreateVibeInput): Promise<VibeView> {
   if (!res.ok || !data?.success) {
     throw new PulseContentApiError(data?.error || `POST /vibes failed: HTTP ${res.status}`, codeForStatus(res.status));
   }
+  clearVibesCache();
   await warmAuthorDirectory([data.vibe?.authorUserId]);
   return data.vibe;
 }
 
 /** GET /vibes — newest-first, paginated. */
-export async function listVibes(options: { limit?: number; offset?: number; authorIds?: string[]; hashtag?: string; sort?: "latest" | "trending"; near?: "city" } = {}): Promise<VibeView[]> {
+// Improvements round 7 (VIB-I07): opening Vibes used to send the same
+// request several times at once. Now the same request shares one answer,
+// an answer younger than 30 seconds is reused, and one up to a minute old
+// can be shown at once (peekVibes) while a fresh one loads. Kept in this
+// tab's sessionStorage too, so reopening the app is instant.
+type VibesListOptions = { limit?: number; offset?: number; authorIds?: string[]; hashtag?: string; sort?: "latest" | "trending"; near?: "city" };
+const vibesListCache = new Map<string, { at: number; vibes: VibeView[] }>();
+const vibesListInFlight = new Map<string, Promise<VibeView[]>>();
+const VIBES_SESSION_KEY = "skrim_vibes_lists_v1";
+function vibesCacheUser(): string {
+  const u = useAuthStore.getState().user as any;
+  return String(u?.sub || u?.username || "");
+}
+function readVibesSession(): Record<string, { at: number; vibes: VibeView[] }> {
+  try {
+    const raw = typeof sessionStorage !== "undefined" ? sessionStorage.getItem(VIBES_SESSION_KEY) : null;
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch { return {}; }
+}
+function writeVibesSession(key: string, entry: { at: number; vibes: VibeView[] } | null): void {
+  try {
+    if (typeof sessionStorage === "undefined") return;
+    const all = readVibesSession();
+    if (entry) all[key] = entry; else delete all[key];
+    // Keep only the newest 12 lists.
+    const keys = Object.keys(all).sort((a, b) => (all[b]?.at || 0) - (all[a]?.at || 0));
+    for (const k of keys.slice(12)) delete all[k];
+    sessionStorage.setItem(VIBES_SESSION_KEY, JSON.stringify(all));
+  } catch { /* storage full: just no instant reopen */ }
+}
+function cachedVibesEntry(key: string): { at: number; vibes: VibeView[] } | null {
+  const mem = vibesListCache.get(key);
+  if (mem) return mem;
+  const stored = readVibesSession()[key];
+  if (stored && Array.isArray(stored.vibes) && typeof stored.at === "number") {
+    vibesListCache.set(key, stored);
+    return stored;
+  }
+  return null;
+}
+/** A list from the last minute, to show at once while a fresh one loads; null if none. */
+export function peekVibes(options: VibesListOptions = {}): VibeView[] | null {
+  const key = vibesRequestKey(vibesCacheUser(), options as Record<string, unknown>);
+  const hit = cachedVibesEntry(key);
+  if (!hit) return null;
+  return vibesCachePlan(Date.now() - hit.at) === "load" ? null : hit.vibes;
+}
+/** Forget every cached Vibes list (after posting, deleting, hiding or reporting). */
+export function clearVibesCache(): void {
+  vibesListCache.clear();
+  try { if (typeof sessionStorage !== "undefined") sessionStorage.removeItem(VIBES_SESSION_KEY); } catch { /* ignore */ }
+}
+
+export function listVibes(options: VibesListOptions = {}): Promise<VibeView[]> {
+  const key = vibesRequestKey(vibesCacheUser(), options as Record<string, unknown>);
+  const hit = cachedVibesEntry(key);
+  if (hit && vibesCachePlan(Date.now() - hit.at) === "fresh") return Promise.resolve(hit.vibes);
+  const running = vibesListInFlight.get(key);
+  if (running) return running;
+  const p = listVibesFromServer(options)
+    .then((vibes) => {
+      const entry = { at: Date.now(), vibes };
+      vibesListCache.set(key, entry);
+      writeVibesSession(key, entry);
+      return vibes;
+    })
+    .finally(() => { vibesListInFlight.delete(key); });
+  vibesListInFlight.set(key, p);
+  return p;
+}
+
+async function listVibesFromServer(options: VibesListOptions = {}): Promise<VibeView[]> {
   const baseUrl = requireBaseUrl();
   const params = new URLSearchParams();
   if (options.limit != null) params.set("limit", String(options.limit));
@@ -884,6 +958,7 @@ export async function deleteVibe(id: string): Promise<void> {
   if (!res.ok || !data?.success) {
     throw new PulseContentApiError(data?.error || `DELETE /vibes/:id failed: HTTP ${res.status}`, codeForStatus(res.status));
   }
+  clearVibesCache();
 }
 
 // -----------------------------------------------------------------------------
@@ -908,6 +983,8 @@ interface ReactionResult {
 
 /** PUT /reactions/:contentType/:contentId — sets (or replaces) the caller's own reaction. */
 export async function setReaction(contentType: ReactionContentType, contentId: string, reactionType: ReactionType): Promise<ReactionResult> {
+  // Round 7 (VIB-I07): the cached lists hold counts, so they start fresh.
+  if (contentType === "vibe") clearVibesCache();
   const baseUrl = requireBaseUrl();
   const res = await fetch(`${baseUrl}/reactions/${contentType}/${encodeURIComponent(contentId)}`, {
     method: "PUT",
@@ -923,6 +1000,8 @@ export async function setReaction(contentType: ReactionContentType, contentId: s
 
 /** DELETE /reactions/:contentType/:contentId — removes the caller's own reaction (toggle-off). Idempotent. */
 export async function removeReaction(contentType: ReactionContentType, contentId: string): Promise<ReactionResult> {
+  // Round 7 (VIB-I07): the cached lists hold counts, so they start fresh.
+  if (contentType === "vibe") clearVibesCache();
   const baseUrl = requireBaseUrl();
   const res = await fetch(`${baseUrl}/reactions/${contentType}/${encodeURIComponent(contentId)}`, {
     method: "DELETE",
@@ -963,6 +1042,8 @@ export interface CommentView {
 
 /** POST /comments/:contentType/:contentId — body: {text, replyToId?}. A `replyToId` that isn't an existing ROOT comment on the same content item 400s as "invalid". */
 export async function createComment(contentType: CommentContentType, contentId: string, text: string, replyToId?: string): Promise<CommentView> {
+  // Round 7 (VIB-I07): the cached lists hold counts, so they start fresh.
+  if (contentType === "vibe") clearVibesCache();
   const baseUrl = requireBaseUrl();
   const res = await fetch(`${baseUrl}/comments/${contentType}/${encodeURIComponent(contentId)}`, {
     method: "POST",
