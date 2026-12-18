@@ -521,6 +521,16 @@ export default function ChatThreadScreen() {
   // Medium round 12 (JRN-B24): Retry reconnects this chat only, instead of
   // reloading the whole app (which opened every socket again).
   const [wsRetryKey, setWsRetryKey] = useState(0);
+  // Round 11 (ADM-I06): a dropped socket shows "Reconnecting…" and greys
+  // presence; a first connect that takes over 8 s offers Back / Retry.
+  const [wsReconnecting, setWsReconnecting] = useState(false);
+  const [wsSlow, setWsSlow] = useState(false);
+  useEffect(() => {
+    setWsSlow(false);
+    if (!wsLoading) return;
+    const t = setTimeout(() => setWsSlow(true), 8000);
+    return () => clearTimeout(t);
+  }, [wsLoading, wsRetryKey]);
   const [wsError, setWsError] = useState<string | null>(null);
   // Real Privacy & Safety backend — true only for a "error"/USER_BLOCKED
   // payload (server.ts's isMessageBlockedByRecipient). Distinct from every
@@ -753,6 +763,7 @@ export default function ChatThreadScreen() {
       ws.onopen = () => {
         if (cancelled) return;
         failedTries = 0;
+        setWsReconnecting(false);
         console.log("[WebSocket] Connected to signaling at", wsUrl);
         // A successful (re)connect clears an earlier connection error.
         setWsError((prev) => (prev === "Real-time connection error" || prev === "Failed to establish real-time connection" ? null : prev));
@@ -1434,6 +1445,7 @@ export default function ChatThreadScreen() {
         // would never get a chance to flush on its own.
         const delay = Math.min(30000, 2000 * 2 ** failedTries) + Math.floor(Math.random() * 500);
         failedTries += 1;
+        setWsReconnecting(true);
         reconnectTimer = setTimeout(connect, delay);
       };
     };
@@ -3825,7 +3837,7 @@ export default function ChatThreadScreen() {
         name={recipientUser.displayName}
         avatar={recipientUser.avatar}
         // SYS-B10: no "Online now" while our own live connection is down.
-        isOnline={!isGroupChat && peerOnline === true && !isBrowserOffline && !wsLoading && !wsError}
+        isOnline={!isGroupChat && peerOnline === true && !isBrowserOffline && !wsLoading && !wsError && !wsReconnecting}
         isTyping={isOtherTyping}
         currentMood={otherMood}
         onThemeSelectClick={() => setShowThemeSelector(true)}
@@ -4020,10 +4032,25 @@ export default function ChatThreadScreen() {
 
       {wsLoading && conversationLookup === 'ok' && (
         <div className="absolute top-[60px] inset-x-0 z-40 px-4 pt-2">
-           <div className="bg-white/5 backdrop-blur-md border border-white/10 rounded-xl p-3 flex justify-center items-center gap-2 shadow-lg">
+           <div className="bg-white/5 backdrop-blur-md border border-white/10 rounded-xl p-3 flex justify-center items-center gap-2 shadow-lg" role="status">
               <div className="w-3.5 h-3.5 rounded-full border-2 border-t-transparent border-neon-purple animate-spin" />
-              <span className="text-white/60 font-medium text-xs font-mono">ESTABLISHING REAL-TIME CONNECTION...</span>
+              <span className="text-white/60 font-medium text-xs">{wsSlow ? 'This is taking longer than usual.' : 'Connecting…'}</span>
+              {wsSlow && (
+                <span className="flex gap-3 ml-2" data-testid="chat-open-slow">
+                  <button onClick={() => setWsRetryKey(k => k + 1)} className="text-xs font-bold text-neon-purple">Retry</button>
+                  <button onClick={() => navigate(-1)} className="text-xs font-bold text-white/60">Back</button>
+                </span>
+              )}
            </div>
+        </div>
+      )}
+
+      {!wsLoading && wsReconnecting && !wsError && !isBrowserOffline && conversationLookup === 'ok' && (
+        <div className="absolute top-[60px] inset-x-0 z-40 px-4 pt-2" role="status" data-testid="reconnecting-banner">
+          <div className="bg-skrim-surface-2 border border-white/10 rounded-xl px-3 py-2 flex items-center gap-2 text-white/70 text-xs font-medium">
+            <div className="w-3 h-3 rounded-full border-2 border-t-transparent border-white/50 animate-spin" />
+            Reconnecting… messages you send will go out once you're back.
+          </div>
         </div>
       )}
 

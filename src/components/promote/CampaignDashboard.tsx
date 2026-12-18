@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ChevronLeft, ChevronDown } from 'lucide-react';
 import { listCampaigns, pauseCampaign, resumeCampaign, getCampaignStats, AdCampaignRow, AdCampaignStatus, CampaignStats, PromoteApiError } from '../../lib/promoteApi';
+import { last7Days, sparkPoints, undoAction, UNDO_MS } from '../../lib/promote/round11';
 import { STATUS_META, campaignLocationLabel, campaignTotalRupees, campaignDayProgress, campaignFormatLabel } from './campaignDisplay';
 
 type FilterTab = 'all' | AdCampaignStatus;
@@ -32,6 +33,15 @@ export function CampaignDashboard({ onBack, onCreateAd, onEditResubmit, onFinish
   const [filter, setFilter] = useState<FilterTab>('all');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  // Round 11 (COI-I06): a pause or resume can be undone for 5 seconds.
+  const [undoFor, setUndoFor] = useState<AdCampaignRow | null>(null);
+  const toastTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showToast = (text: string, ms: number, undo: AdCampaignRow | null = null) => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast(text);
+    setUndoFor(undo);
+    toastTimer.current = setTimeout(() => { setToast(null); setUndoFor(null); }, ms);
+  };
   const [busyId, setBusyId] = useState<string | null>(null);
 
   // Medium round 10 (PRO-B09): only ads that were actually paid for count.
@@ -70,16 +80,16 @@ export function CampaignDashboard({ onBack, onCreateAd, onEditResubmit, onFinish
 
   const filtered = campaigns.filter((c) => filter === 'all' || c.status === filter);
 
-  const togglePause = async (c: AdCampaignRow) => {
+  const togglePause = async (c: AdCampaignRow, isUndo = false) => {
     setBusyId(c.id);
     try {
       const updated = c.status === 'active' ? await pauseCampaign(c.id) : await resumeCampaign(c.id);
       setCampaigns((prev) => prev.map((camp) => (camp.id === c.id ? updated : camp)));
-      setToast(`Campaign ${updated.status === 'paused' ? 'paused' : 'resumed'}`);
-      setTimeout(() => setToast(null), 2000);
+      const words = `Campaign ${updated.status === 'paused' ? 'paused' : 'resumed'}`;
+      if (isUndo || !undoAction(updated.status)) showToast(words, 2000);
+      else showToast(words, UNDO_MS, updated);
     } catch (err: any) {
-      setToast(err instanceof PromoteApiError ? err.message : 'Could not update this campaign.');
-      setTimeout(() => setToast(null), 2500);
+      showToast(err instanceof PromoteApiError ? err.message : 'Could not update this campaign.', 2500);
     } finally {
       setBusyId(null);
     }
@@ -153,8 +163,13 @@ export function CampaignDashboard({ onBack, onCreateAd, onEditResubmit, onFinish
       </div>
 
       {toast && (
-        <div className="fixed bottom-24 inset-x-0 flex justify-center z-[300] pointer-events-none">
-          <div className="bg-skrim-surface-2 border border-white/10 rounded-full px-4 py-2 text-xs font-bold text-white shadow-xl">{toast}</div>
+        <div className="fixed bottom-24 inset-x-0 flex justify-center z-[300] pointer-events-none" role="status" aria-live="polite">
+          <div className="bg-skrim-surface-2 border border-white/10 rounded-full pl-4 pr-2 py-1 text-xs font-bold text-white shadow-xl flex items-center gap-2 pointer-events-auto">
+            {toast}
+            {undoFor && (
+              <button onClick={() => { const c = undoFor; setUndoFor(null); void togglePause(c, true); }} className="min-h-[36px] px-3 rounded-full bg-white/10 text-neon-blue" data-testid="promote-undo">Undo</button>
+            )}
+          </div>
         </div>
       )}
     </div>
@@ -261,10 +276,14 @@ function CampaignCard({
               {c.destinationValue && <Row label="Destination" value={c.destinationValue} />}
               {hasRun && (
                 stats ? (
-                  <div className="grid grid-cols-3 gap-2 text-center bg-white/5 rounded-xl px-3 py-2 mt-1">
-                    <MetricMini label="Seen" value={stats.totalImpressions.toLocaleString()} />
-                    <MetricMini label="Clicks" value={stats.totalClicks.toLocaleString()} />
-                    <MetricMini label="Click rate" value={`${stats.ctrPercent}%`} />
+                  <div className="bg-white/5 rounded-xl px-3 py-2 mt-1">
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      <MetricMini label="Seen" value={stats.totalImpressions.toLocaleString()} />
+                      <MetricMini label="Clicks" value={stats.totalClicks.toLocaleString()} />
+                      <MetricMini label="Click rate" value={`${stats.ctrPercent}%`} />
+                    </div>
+                    {/* Round 11 (COI-I04): views over the last 7 days. */}
+                    <SevenDaySpark perDay={stats.perDay} />
                   </div>
                 ) : (
                   <div className="bg-white/5 rounded-xl px-3 py-2 text-[11px] text-gray-500 mt-1">
@@ -283,6 +302,20 @@ function CampaignCard({
         )}
       </AnimatePresence>
     </motion.div>
+  );
+}
+
+function SevenDaySpark({ perDay }: { perDay: CampaignStats['perDay'] }) {
+  const days = last7Days(perDay || []);
+  const views = days.map((d) => d.impressions);
+  const total = views.reduce((a, b) => a + b, 0);
+  return (
+    <div className="mt-2" data-testid="promote-spark">
+      <div className="flex justify-between text-[9px] text-gray-500 uppercase mb-1"><span>Last 7 days</span><span>{total.toLocaleString()} views</span></div>
+      <svg viewBox="0 0 140 32" className="w-full h-8" role="img" aria-label={`Views each day for the last 7 days: ${views.join(', ')}`}>
+        <polyline points={sparkPoints(views, 140, 30)} fill="none" stroke="currentColor" strokeWidth="2" className="text-neon-purple" transform="translate(0,1)" />
+      </svg>
+    </div>
   );
 }
 

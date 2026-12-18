@@ -23,6 +23,7 @@ import {
 } from "../lib/booksLibrary";
 import { isTrustedMediaUrl } from "../lib/mediaHosts";
 import { SkrimShelf } from "../components/SkrimShelf";
+import { readerPosition, saveReaderPosition, uploadPercent } from "../lib/books/round11";
 
 export default function BooksScreen() {
   const { username } = useParams<{ username: string }>();
@@ -106,6 +107,11 @@ export default function BooksScreen() {
       setScrollProgress(computeReadProgress(readerPage, scrollPercent, totalPages));
     });
     return () => cancelAnimationFrame(raf);
+  }, [readerPage, activeBook]);
+
+  // Round 11 (COI-I09): remember the page so the book reopens there.
+  useEffect(() => {
+    if (activeBook) saveReaderPosition(activeBook.id, readerPage);
   }, [readerPage, activeBook]);
 
   const [loading, setLoading] = useState(true);
@@ -280,8 +286,8 @@ export default function BooksScreen() {
       return;
     }
 
-    // Low round 10 (BOK-B05): no made-up percentage. The bar just shows
-    // that the upload is running until it finishes.
+    // Low round 10 (BOK-B05): no made-up percentage. Round 11 (COI-I10): the
+    // bar fills with the real upload progress once the file starts moving.
     setUploadProgress(0);
 
     try {
@@ -306,7 +312,7 @@ export default function BooksScreen() {
         title,
         author: (meta?.author ?? (currentUser?.fullName || currentUser?.displayName || currentUser?.name || "")).trim(),
         coverColor,
-      });
+      }, (loaded, total) => setUploadProgress(uploadPercent(loaded, total)));
       setPendingFile(null);
 
       setUploadProgress(100);
@@ -354,7 +360,8 @@ export default function BooksScreen() {
   // Open the reader: download the real PDF, then read its text for text mode.
   const openReader = async (book: BookType) => {
     setActiveBook(book);
-    setReaderPage(0);
+    // Round 11 (COI-I09): pick up where you left off.
+    setReaderPage(readerPosition(book.id));
     setPdfBlobUrl(null);
     setReaderError(null);
     setReaderNotice(null);
@@ -465,10 +472,13 @@ export default function BooksScreen() {
               <div className="w-full max-w-xs mt-4 space-y-1.5 animate-in fade-in duration-200">
                 <div className="flex justify-between text-xs font-bold text-gray-300">
                   <span>{uploadProgress >= 100 ? "Uploaded" : uploadingStatus}</span>
+                  {/* Round 11 (COI-I10): the real percentage once bytes start moving. */}
+                  {uploadProgress > 0 && uploadProgress < 100 && <span>{uploadProgress}%</span>}
                 </div>
-                <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+                <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress > 0 ? uploadProgress : undefined}>
                   <div
-                    className={`h-full bg-gradient-to-r from-neon-purple to-neon-blue rounded-full ${uploadProgress >= 100 ? 'w-full' : 'w-1/3 animate-pulse'}`}
+                    className={`h-full bg-gradient-to-r from-neon-purple to-neon-blue rounded-full transition-[width] ${uploadProgress >= 100 ? 'w-full' : uploadProgress > 0 ? '' : 'w-1/3 animate-pulse'}`}
+                    style={uploadProgress > 0 && uploadProgress < 100 ? { width: `${uploadProgress}%` } : undefined}
                   />
                 </div>
               </div>
@@ -778,9 +788,11 @@ export default function BooksScreen() {
                         id="secure-pdf-iframe"
                       />
                     ) : (
-                      <div className="text-center p-8 flex flex-col items-center justify-center gap-4">
-                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-neon-purple"></div>
-                        <p className="text-xs text-gray-400">Loading…</p>
+                      /* Round 11 (COI-I09): a page-shaped skeleton while the book downloads. */
+                      <div className="w-full max-w-md p-8 flex flex-col gap-3 animate-pulse" role="status" aria-label="Loading the book" data-testid="book-skeleton">
+                        <div className="h-5 w-2/3 rounded bg-white/10" />
+                        {Array.from({ length: 9 }).map((_, i) => <div key={i} className={`h-3 rounded bg-white/5 ${i % 3 === 2 ? 'w-4/5' : 'w-full'}`} />)}
+                        <p className="text-xs text-gray-500 mt-2">Opening {activeBook.title}…</p>
                       </div>
                     )}
 

@@ -31,6 +31,7 @@ import type { Snake3D } from '../lib/snake/render3d';
 import { useGameNav } from '../lib/gameNav';
 import { ViewWalletLink } from '../components/games/ViewWalletLink';
 import { LevelRewardNote } from '../components/games/LevelRewardNote';
+import { currentLevelProps, useScrollToCurrentLevel } from '../lib/games/round11';
 
 const PAGE = 100;
 const SKIN_KEY = 'snake_skin';
@@ -75,6 +76,7 @@ function SkinCard({ id, name, note, locked, unlockAt, selected, onPick }: { id: 
 // ---------------------------------------------------------------- level map
 
 function LevelMap({ progress, skin, onSkin, onPlay }: { progress: Progress; skin: string; onSkin: (id: string) => void; onPlay: (level: number) => void }) {
+  useScrollToCurrentLevel(); // Improvements round 11 (GAM-I02)
   const next = Math.min(MAX_LEVEL, progress.highestLevel + 1);
   const [page, setPage] = useState(Math.floor((next - 1) / PAGE));
   // progress arrives from the server after the map opens: jump to the page with the next level
@@ -132,7 +134,7 @@ function LevelMap({ progress, skin, onSkin, onPlay }: { progress: Progress; skin
             const st = starsOf(progress, lvl);
             const mark = lvl % 50 === 0 ? '👑' : lvl % 10 === 0 ? '🔥' : '';
             return (
-              <button key={lvl} disabled={locked} onClick={() => onPlay(lvl)} aria-label={`Level ${lvl}${locked ? ', locked' : lvl === next ? ', play next' : ''}`}
+              <button key={lvl} {...currentLevelProps(lvl === next)} disabled={locked} onClick={() => onPlay(lvl)} aria-label={`Level ${lvl}${locked ? ', locked' : lvl === next ? ', play next' : ''}`}
                 className={`aspect-square rounded-2xl border flex flex-col items-center justify-center gap-0.5 transition active:scale-95
                   ${locked ? 'bg-white/[0.02] border-white/5 text-white/20' : lvl === next ? 'bg-[#00FF66]/15 border-[#00FF66] text-white' : 'bg-white/5 border-white/10 text-white'}`}>
                 {locked ? <Lock className="w-3.5 h-3.5" /> : <span className="text-sm font-black leading-none">{mark}{lvl}</span>}

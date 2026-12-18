@@ -33,6 +33,8 @@ export function ReportContentSheet({ isOpen, onClose, contentType, contentId, co
   const [selected, setSelected] = useState<ContentReportReason | null>(null);
   const [details, setDetails] = useState('');
   const [phase, setPhase] = useState<'select' | 'done'>('select');
+  // Round 11 (ADM-I02): the same item reported twice says so instead of a second "submitted".
+  const [already, setAlready] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -53,7 +55,8 @@ export function ReportContentSheet({ isOpen, onClose, contentType, contentId, co
     setIsSubmitting(true);
     setSubmitError(null);
     try {
-      await reportContent(contentType, contentId, selected, details.trim() || undefined);
+      const r = await reportContent(contentType, contentId, selected, details.trim() || undefined);
+      setAlready(r?.alreadyReported === true);
       setPhase('done');
       setTimeout(handleClose, 2200);
     } catch (err: any) {
@@ -86,7 +89,7 @@ export function ReportContentSheet({ isOpen, onClose, contentType, contentId, co
             <div className="px-6 flex justify-between items-center pb-4 shrink-0 border-b border-white/5">
               <h2 className="text-lg font-bold text-white flex items-center gap-2">
                 <Flag className="w-5 h-5 text-red-400" />
-                {phase === 'done' ? 'Report Submitted' : `Report ${contentLabel}`}
+                {phase === 'done' ? (already ? 'Already reported' : 'Report Submitted') : `Report ${contentLabel}`}
               </h2>
               <button aria-label="Close" onClick={handleClose} className="p-2 bg-white/5 hover:bg-white/10 rounded-full transition text-white/60 hover:text-white">
                 <X className="w-4 h-4" />
@@ -104,8 +107,8 @@ export function ReportContentSheet({ isOpen, onClose, contentType, contentId, co
                     <Check className="w-8 h-8 text-green-400" />
                   </div>
                   <div>
-                    <p className="text-white font-bold text-lg mb-1">Report submitted</p>
-                    <p className="text-white/50 text-sm">Thanks for letting us know. Our safety team will review {contentLabel}.</p>
+                    <p className="text-white font-bold text-lg mb-1">{already ? 'You already reported this' : 'Report submitted'}</p>
+                    <p className="text-white/50 text-sm">{already ? 'Your earlier report is still with our safety team.' : `Thanks for letting us know. Our safety team will review ${contentLabel}.`}</p>
                   </div>
                 </motion.div>
               ) : (

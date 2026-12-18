@@ -109,6 +109,8 @@ export interface Challenge {
   need?: number; taps?: number;
   // memory
   seq?: string[]; options?: string[]; showFor?: number; picks?: number[];
+  /** Round 11 (GAM-I10): the row stays on screen until the player taps "Got it". */
+  hold?: boolean;
   // quick
   qs?: QuickQ[]; qi?: number;
   // reaction
@@ -187,6 +189,21 @@ export function chTap(c: Challenge) {
   }
   return false;
 }
+/** Round 11 (GAM-I10): "Got it" — hide the memory row now and start the answer time. */
+export function memoryGotIt(c: Challenge): boolean {
+  if (c.type !== 'memory' || c.done || c.t < 0) return false;
+  c.hold = false;
+  if (c.t < c.showFor!) c.t = c.showFor!;
+  return true;
+}
+
+/** Round 11 (GAM-I10): skip the short pause after a turn's result. */
+export function skipResult(s: State): boolean {
+  if (s.phase !== 'result' || s.cfg.friends) return false;
+  s.t = s.limit;
+  return true;
+}
+
 /** Pick option `i` (memory / quick). */
 export function chPick(c: Challenge, i: number) {
   if (c.done || c.t < 0) return false;
@@ -224,6 +241,8 @@ export function chTick(c: Challenge, dt: number) {
   if (c.done) return;
   c.t += dt;
   if (c.t < 0) return;
+  // Round 11 (GAM-I10): a held memory row waits for "Got it"; the answer time starts after.
+  if (c.type === 'memory' && c.hold && c.t >= c.showFor!) { c.t = Math.max(0, c.showFor! - 0.001); return; }
   if (c.type === 'reaction' && c.t - c.greenAt! > c.maxMs! / 1000) { c.times!.push(Math.round((c.t - c.greenAt!) * 1000)); finishCh(c, false); return; }
   if (c.t >= c.limit) finishCh(c, c.type === 'taps' ? c.taps! >= c.need! : false);
 }

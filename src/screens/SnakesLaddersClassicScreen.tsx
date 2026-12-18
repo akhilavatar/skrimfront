@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { pushClassicBest, useCloudBest } from '../lib/games/round11';
 import { perUserKey } from '../lib/perUserKey';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Share2, Home, RotateCcw, Users, Trophy, Play, Wifi, X as XCircle, Flag } from 'lucide-react';
@@ -284,6 +285,8 @@ export default function SnakesLaddersClassicScreen() {
   const [bestScore, setBestScore] = useState(() => {
     return parseInt(localStorage.getItem(perUserKey('snakesladders_best')) || '0', 10);
   });
+  // Round 11 (GAM-I09): best scores follow the account to any phone.
+  useCloudBest('snakesladders', perUserKey('snakesladders_best'), setBestScore);
 
   const [gameState, setGameState] = useState<'MENU' | 'SETUP' | 'PLAYING' | 'ENDED'>('MENU');
 
@@ -472,6 +475,7 @@ export default function SnakesLaddersClassicScreen() {
         const savedBest = parseInt(localStorage.getItem(perUserKey('snakesladders_best')) || '0', 10);
         if (finalScore > savedBest) {
           localStorage.setItem(perUserKey('snakesladders_best'), finalScore.toString());
+        pushClassicBest('snakesladders', finalScore);
           setBestScore(finalScore);
         }
       } else {

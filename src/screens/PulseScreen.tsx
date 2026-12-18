@@ -118,6 +118,7 @@ import { moodInfo } from '../lib/moods';
 import { ArticleEditor, ArticleEditorStyles, ARTICLE_THEMES, coverBackground, readArticleProgress, saveArticleProgress, themeOf, type ArticleEditorHandle, type FormatState } from '../components/ArticleKit';
 import { BookSheet, BookPicker } from '../components/BookSheet';
 import { getBook as getBookApi, removeChapter as removeChapterApi, type Book } from '../lib/booksApi';
+import { NEXT_CHAPTER_EVENT, takeNextChapterRequest, loadArticleDraft, saveArticleDraft, clearArticleDraft, draftSavedWords } from '../lib/books/round11';
 
 function fmt(n: number) {
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M';
@@ -3358,12 +3359,14 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
 // short-post composer — none of those were asked for here, and an
 // article doesn't need them for a first cut; adding them would just be
 // unused-feature bloat on a composer this new.
-function LongformComposerSheet({ isOpen, onClose, currentUser, onPost, onSchedule }: {
+function LongformComposerSheet({ isOpen, onClose, currentUser, onPost, onSchedule, initialBookId }: {
   isOpen: boolean;
   onClose: () => void;
   currentUser: any;
   onPost: (post: any) => void;
   onSchedule?: (post: any, scheduledFor: number) => void;
+  /** Improve round 11 (COI-I08): open with this book picked as the next chapter. */
+  initialBookId?: string | null;
 }) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -3382,8 +3385,13 @@ function LongformComposerSheet({ isOpen, onClose, currentUser, onPost, onSchedul
   const [chosenBook, setChosenBook] = useState<Book | null>(null);
   const [showBookPicker, setShowBookPicker] = useState(false);
   const coverInputRef = useRef<HTMLInputElement>(null);
+  // Improve round 11 (COI-I08): the draft saves on this phone while you write.
+  const draftArmed = useRef(false);
+  const [draftNote, setDraftNote] = useState<string | null>(null);
 
   const reset = () => {
+    draftArmed.current = false;
+    setDraftNote(null);
     setTitle('');
     setBody('');
     setScheduledFor(null);
@@ -3403,6 +3411,47 @@ function LongformComposerSheet({ isOpen, onClose, currentUser, onPost, onSchedul
     if (!isOpen) reset();
   }, [isOpen]);
 
+  // Restore a saved draft (and the book picked for it) when the sheet opens.
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      const draft = loadArticleDraft();
+      if (draft && editorRef.current) {
+        setTitle(draft.title);
+        editorRef.current.setHtml(draft.html);
+        setDraftNote(draftSavedWords(draft.savedAt));
+      }
+      const bookId = initialBookId || draft?.bookId || null;
+      if (bookId) {
+        getBookApi(bookId).then(b => { if (active) setChosenBook(b); }).catch(() => { /* book gone */ });
+      }
+      draftArmed.current = true;
+    }, 60);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [isOpen, initialBookId]);
+
+  // Save while writing (a second after you stop typing).
+  useEffect(() => {
+    if (!isOpen || !draftArmed.current) return;
+    const timer = window.setTimeout(() => {
+      if (!draftArmed.current) return;
+      saveArticleDraft({ title, html: editorRef.current?.getHtml() || '', bookId: chosenBook?.id || null });
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, title, body, chosenBook]);
+
+  const discardDraft = () => {
+    clearArticleDraft();
+    draftArmed.current = false;
+    setTitle('');
+    editorRef.current?.clear();
+    setChosenBook(null);
+    setDraftNote(null);
+    draftArmed.current = true;
+  };
+
   const bodyLength = plainLength;
   // A minimum body length is what actually makes this a distinct mode from
   // the short-post composer — without it, "Write" would just be a second
@@ -3413,6 +3462,10 @@ function LongformComposerSheet({ isOpen, onClose, currentUser, onPost, onSchedul
   const isSealingCapsule = !!timeCapsuleUnlockAt && timeCapsuleUnlockAt > Date.now();
 
   const handleClose = () => {
+    // Keep what you wrote: save it once more before the editor is cleared.
+    if (draftArmed.current) {
+      saveArticleDraft({ title, html: editorRef.current?.getHtml() || '', bookId: chosenBook?.id || null });
+    }
     reset();
     onClose();
   };
@@ -3470,6 +3523,7 @@ function LongformComposerSheet({ isOpen, onClose, currentUser, onPost, onSchedul
     } else {
       onPost(newPost);
     }
+    clearArticleDraft();
     reset();
   };
 
@@ -3562,6 +3616,13 @@ function LongformComposerSheet({ isOpen, onClose, currentUser, onPost, onSchedul
                 onChange={(md, len) => { setBody(md); setPlainLength(len); }}
                 onFormatChange={setFmt}
               />
+
+              {draftNote && (
+                <div data-testid="article-draft-note" className="flex items-center justify-between rounded-xl bg-white/5 px-3 py-2 text-xs text-white/70">
+                  <span>{draftNote}</span>
+                  <button onClick={discardDraft} className="font-semibold text-white/80 hover:text-white">Discard</button>
+                </div>
+              )}
 
               <div className="flex items-center justify-between text-xs pb-2" aria-live="polite">
                 {/* Low round 10 (BOK-B07): say plainly how much more is needed before you can post. */}
@@ -4281,6 +4342,19 @@ export default function PulseScreen() {
   // Mood to pre-select when the composer opens from an empty mood's button.
   const [composerMood, setComposerMood] = useState<string | null>(null);
   const [isLongformComposerOpen, setIsLongformComposerOpen] = useState(false);
+  // Improve round 11 (COI-I08): "Write next chapter" from a book opens the composer with it picked.
+  const [nextChapterBookId, setNextChapterBookId] = useState<string | null>(null);
+  useEffect(() => {
+    const open = () => {
+      const id = takeNextChapterRequest();
+      if (!id) return;
+      setNextChapterBookId(id);
+      setIsLongformComposerOpen(true);
+    };
+    open();
+    window.addEventListener(NEXT_CHAPTER_EVENT, open);
+    return () => window.removeEventListener(NEXT_CHAPTER_EVENT, open);
+  }, []);
   const [openLongformPostId, setOpenLongformPostId] = useState<string | null>(null);
   // A chapter opened from a book may not be in the feed — keep it here.
   const [readerExtraPost, setReaderExtraPost] = useState<any | null>(null);
@@ -6130,8 +6204,9 @@ export default function PulseScreen() {
       {/* ── LONG-FORM ARTICLE COMPOSER + READER ─────── */}
       <LongformComposerSheet
         isOpen={isLongformComposerOpen}
-        onClose={() => setIsLongformComposerOpen(false)}
+        onClose={() => { setIsLongformComposerOpen(false); setNextChapterBookId(null); }}
         currentUser={currentUser}
+        initialBookId={nextChapterBookId}
         onPost={publishPulse}
         onSchedule={scheduleNewPulse}
       />

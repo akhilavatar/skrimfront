@@ -27,6 +27,7 @@ import { labelFor, themeFor } from '../lib/bubbleShooter/theme';
 import type { Bubble3D } from '../lib/bubbleShooter/render3d';
 import { cachedProgress, loadProgress, saveLevel, starsOf, type Progress } from '../lib/bubbleShooter/progress';
 import { useGameNav } from '../lib/gameNav';
+import { currentLevelProps, useScrollToCurrentLevel } from '../lib/games/round11';
 
 const PAGE = 100;
 const SPEED = 15; // px per frame
@@ -44,6 +45,7 @@ const ROW_KEY = (r: number, c: number, pushes: number) => (r - pushes) * 31 + c 
 // ---------------------------------------------------------------- level map
 
 function LevelMap({ progress, onPlay }: { progress: Progress; onPlay: (level: number) => void }) {
+  useScrollToCurrentLevel(); // Improvements round 11 (GAM-I02)
   const next = Math.min(MAX_LEVEL, progress.highestLevel + 1);
   const [page, setPage] = useState(Math.floor((next - 1) / PAGE));
   // progress arrives from the server after the map opens: jump to the page with the next level
@@ -95,7 +97,7 @@ function LevelMap({ progress, onPlay }: { progress: Progress; onPlay: (level: nu
           const tough = lvl % 10 === 0;
           const mark = lvl % 50 === 0 ? '👑' : tough ? '🔥' : '';
           return (
-            <button key={lvl} disabled={locked} onClick={() => onPlay(lvl)} aria-label={`Level ${lvl}${locked ? ', locked' : lvl === next ? ', play next' : ''}`}
+            <button key={lvl} {...currentLevelProps(lvl === next)} disabled={locked} onClick={() => onPlay(lvl)} aria-label={`Level ${lvl}${locked ? ', locked' : lvl === next ? ', play next' : ''}`}
               className={`aspect-square rounded-2xl border flex flex-col items-center justify-center gap-0.5 transition active:scale-95
                 ${locked ? 'bg-white/[0.02] border-white/5 text-white/20' : lvl === next ? 'bg-[#00F0FF]/15 border-[#00F0FF] text-white' : 'bg-white/5 border-white/10 text-white'}`}>
               {locked ? <Lock className="w-3.5 h-3.5" /> : <span className="text-sm font-black leading-none">{mark}{lvl}</span>}

@@ -3,6 +3,7 @@
  * "Classic mode" (?classic=1). The main screen is the level game
  * (TruthOrDareScreen.tsx); friends rooms are TodFriends.tsx.
  */
+import { pushClassicBest, useCloudBest } from '../lib/games/round11';
 import { perUserKey } from '../lib/perUserKey';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -40,6 +41,8 @@ export default function TruthOrDareClassicScreen() {
   const [bestScore, setBestScore] = useState(() => {
     return parseInt(localStorage.getItem(perUserKey('truthdare_best')) || '0', 10);
   });
+  // Round 11 (GAM-I09): best scores follow the account to any phone.
+  useCloudBest('truthdare', perUserKey('truthdare_best'), setBestScore);
 
   const [gameState, setGameState] = useState<GameState>('SETUP');
   
@@ -193,6 +196,7 @@ export default function TruthOrDareClassicScreen() {
     const savedBest = parseInt(localStorage.getItem(perUserKey('truthdare_best')) || '0', 10);
     if (newScore > savedBest) {
       localStorage.setItem(perUserKey('truthdare_best'), newScore.toString());
+        pushClassicBest('truthdare', newScore);
       setBestScore(newScore);
     }
 

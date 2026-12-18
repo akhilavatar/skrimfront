@@ -19,6 +19,7 @@ import * as emojiProgress from '../lib/emoji/progress';
 import * as bluffProgress from '../lib/bluff/progress';
 import * as todProgress from '../lib/truthdare/progress';
 import type { Progress } from '../lib/levelProgress';
+import { quickPlayPath, rememberLastGame, lastGame, pickQuickGame, FRIEND_GAMES } from '../lib/games/round11';
 
 /**
  * Level games show "Level N · ★ stars" instead of a best score (one level's
@@ -512,6 +513,15 @@ export function SkrimGamesSection() {
     }
     return () => { cancelled = true; };
   }, []);
+  // Improvements round 11 (GAM-I01): one tap into a game. Level games open
+  // their next level and start by themselves (no map, no second START).
+  const nextLevelOf = (id: string): number | null => (LEVEL_GAMES[id] ? (levels[id]?.highestLevel ?? 0) + 1 : null);
+  const playGame = (id: string) => { rememberLastGame(id); navigate(quickPlayPath(id, nextLevelOf(id))); };
+  const recentId = lastGame();
+  const quickId = pickQuickGame(recentId, GAMES.map(g => g.id));
+  const friendId = recentId && FRIEND_GAMES[recentId] ? recentId : 'tictactoe';
+  const titleOf = (id: string) => GAMES.find(g => g.id === id)?.title ?? 'Game';
+
   const levelLine = (id: string): string | null => {
     const p = levels[id];
     if (!LEVEL_GAMES[id] || !p || p.highestLevel <= 0) return null;
@@ -593,6 +603,31 @@ export function SkrimGamesSection() {
           )}
         </AnimatePresence>
 
+        {/* Improvements round 11 (GAM-I01): Play-now shelf */}
+        <div className="grid grid-cols-3 gap-2 mb-6" role="group" aria-label="Play now">
+          <button
+            onClick={() => recentId ? playGame(recentId) : playGame(quickId)}
+            className="min-h-14 rounded-2xl bg-neon-blue/15 border border-neon-blue/40 text-white text-xs font-bold flex flex-col items-center justify-center gap-0.5 px-2 active:scale-95"
+          >
+            <Play className="w-4 h-4 fill-current text-neon-blue" />
+            <span className="truncate max-w-full">{recentId ? `Continue ${titleOf(recentId)}` : 'Continue'}</span>
+          </button>
+          <button
+            onClick={() => playGame(quickId)}
+            className="min-h-14 rounded-2xl bg-white/5 border border-white/10 text-white text-xs font-bold flex flex-col items-center justify-center gap-0.5 px-2 active:scale-95"
+          >
+            <span aria-hidden="true">⚡</span>
+            <span>Quick play</span>
+          </button>
+          <button
+            onClick={() => { rememberLastGame(friendId); navigate(FRIEND_GAMES[friendId]); }}
+            className="min-h-14 rounded-2xl bg-white/5 border border-white/10 text-white text-xs font-bold flex flex-col items-center justify-center gap-0.5 px-2 active:scale-95"
+          >
+            <Users className="w-4 h-4" />
+            <span>Play with friend</span>
+          </button>
+        </div>
+
         {/* Continue Playing */}
         <div className="mb-8">
           <h3 className="text-white font-bold mb-4 flex items-center gap-2">
@@ -622,7 +657,7 @@ export function SkrimGamesSection() {
                     <h4 className="text-white font-bold text-sm tracking-tight mb-1 truncate">{game.title}</h4>
                     <div className="text-neon-blue text-xs font-mono font-medium mb-3">{level ?? `Best: ${(best ?? 0).toLocaleString()}`}</div>
                     <button
-                      onClick={() => navigate(`/games/${game.id}`)}
+                      onClick={() => playGame(game.id)}
                       className="w-full py-1.5 rounded-lg bg-white/10 group-hover:bg-neon-blue group-hover:text-black text-white font-bold text-xs transition-colors flex items-center justify-center gap-1"
                     >
                       Play again <ChevronRight className="w-3.5 h-3.5" />
@@ -758,7 +793,7 @@ export function SkrimGamesSection() {
                       </div>
                     )}
                     <button
-                      onClick={() => navigate(`/games/${game.id}`)}
+                      onClick={() => playGame(game.id)}
                       className="w-full bg-white/5 group-hover:bg-neon-blue text-white group-hover:text-black border border-white/10 group-hover:border-neon-blue min-h-11 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all"
                     >
                       <Play className="w-3.5 h-3.5 fill-current" /> Play Now

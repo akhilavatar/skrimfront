@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { MapPin, Loader2, LocateFixed } from 'lucide-react';
-import { detectArea, getStates, lookupPincode, stateLabel, type Area, type StateInfo } from '../../lib/geoApi';
+import { detectArea, getStates, lookupPincode, stateLabel, stateMatches, type Area, type StateInfo } from '../../lib/geoApi';
 
 export interface PlaceValue { village?: string; district: string; state: string; pincode?: string }
 
@@ -34,6 +34,7 @@ export function LocationFields({
   compact?: boolean;
 }) {
   const [states, setStates] = useState<StateInfo[]>([]);
+  const [stateQuery, setStateQuery] = useState('');
   const [status, setStatus] = useState<'idle' | 'detecting' | 'done' | 'failed'>('idle');
   const [message, setMessage] = useState<string | null>(null);
   const [villages, setVillages] = useState<string[]>([]);
@@ -118,10 +119,25 @@ export function LocationFields({
         )}
         <label className="block">
           {label('State')}
+          {/* Round 11 (ADM-I08): search states in English or the local language. */}
+          {states.length > 0 && (
+            <input
+              value={stateQuery}
+              onChange={(e) => {
+                const q = e.target.value;
+                setStateQuery(q);
+                const hits = states.filter((s) => stateMatches(s, q));
+                if (q.trim() && hits.length === 1 && hits[0].name !== value.state) onChange({ ...value, state: hits[0].name, district: '' });
+              }}
+              placeholder="Search state (English or local)"
+              aria-label="Search state in English or the local language"
+              className={`${inputClassName} mb-1`}
+            />
+          )}
           <select value={value.state} onChange={(e) => onChange({ ...value, state: e.target.value, district: '' })} className={inputClassName}>
             <option value="">Select state</option>
-            {value.state && !states.some((s) => s.name === value.state) && <option value={value.state}>{value.state}</option>}
-            {states.map((s) => <option key={s.name} value={s.name}>{stateLabel(s)}</option>)}
+            {value.state && !states.some((s) => s.name === value.state && stateMatches(s, stateQuery)) && <option value={value.state}>{states.find((s) => s.name === value.state) ? stateLabel(states.find((s) => s.name === value.state)!) : value.state}</option>}
+            {states.filter((s) => stateMatches(s, stateQuery)).map((s) => <option key={s.name} value={s.name}>{stateLabel(s)}</option>)}
           </select>
         </label>
         <label className="block">

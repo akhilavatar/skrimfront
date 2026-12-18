@@ -24,7 +24,7 @@ import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { readChallengeContext } from '../lib/challengeFlow';
 import TruthOrDareClassicScreen from './TruthOrDareClassicScreen';
 import TodFriends from './TodFriends';
-import { chicken, chLetter, chPick, chTap, choose, done, GOAL_TEXT, levelConfig, MAX_LEVEL, newGame, scoreOf, SOLO_PACKS, starsFor, tick, type Ev, type LevelConfig, type SoloPack, type State } from '../lib/truthdare/engine';
+import { chicken, chLetter, chPick, chTap, choose, done, memoryGotIt, skipResult, GOAL_TEXT, levelConfig, MAX_LEVEL, newGame, scoreOf, SOLO_PACKS, starsFor, tick, type Ev, type LevelConfig, type SoloPack, type State } from '../lib/truthdare/engine';
 import { MODES } from '../lib/truthdare/modes';
 import { amAdult } from '../lib/truthdare/partyApi';
 import { playChallenge } from '../lib/truthdare/autoPlayer';
@@ -40,6 +40,7 @@ import { GameInviteModal } from '../components/GameInviteModal';
 import { useGameNav } from '../lib/gameNav';
 import { ViewWalletLink } from '../components/games/ViewWalletLink';
 import { LevelRewardNote } from '../components/games/LevelRewardNote';
+import { currentLevelProps, useScrollToCurrentLevel, useQuickStart } from '../lib/games/round11';
 
 const PAGE = 100;
 const VIEW_KEY = 'truthdare_view';
@@ -90,6 +91,7 @@ const GOAL_INFO: Record<LevelConfig['goal'], { icon: string; name: string }> = {
 // ---------------------------------------------------------------- level map
 
 function LevelMap({ progress, saved, pack, setPack, adult, onPlay, onFriends, onClassic }: { progress: Progress; saved: LevelSave<SavedState> | null; pack: SoloPack; setPack: (p: SoloPack) => void; adult: boolean; onPlay: (level: number) => void; onFriends: () => void; onClassic: () => void }) {
+  useScrollToCurrentLevel(); // Improvements round 11 (GAM-I02)
   const next = Math.min(MAX_LEVEL, progress.highestLevel + 1);
   const [page, setPage] = useState(Math.floor((next - 1) / PAGE));
   useEffect(() => { setPage(Math.floor((next - 1) / PAGE)); }, [next]);
@@ -154,7 +156,7 @@ function LevelMap({ progress, saved, pack, setPack, adult, onPlay, onFriends, on
             const locked = lvl > next, st = starsOf(progress, lvl);
             const mark = lvl % 50 === 0 ? '👑' : lvl % 10 === 0 ? '🔥' : '';
             return (
-              <button key={lvl} disabled={locked} onClick={() => onPlay(lvl)} aria-label={`Level ${lvl}${locked ? ', locked' : st ? `, ${st} of 3 stars` : lvl === next ? ', play next' : ''}`}
+              <button key={lvl} {...currentLevelProps(lvl === next)} disabled={locked} onClick={() => onPlay(lvl)} aria-label={`Level ${lvl}${locked ? ', locked' : st ? `, ${st} of 3 stars` : lvl === next ? ', play next' : ''}`}
                 className={`aspect-square rounded-2xl border flex flex-col items-center justify-center gap-0.5 transition active:scale-95
                   ${locked ? 'bg-white/[0.02] border-white/5 text-white/20' : lvl === next ? 'bg-amber-500/15 border-amber-300 text-white' : 'bg-white/5 border-white/10 text-white'}`}>
                 {locked ? <Lock className="w-3.5 h-3.5" /> : <span className="text-sm font-black leading-none">{mark}{lvl}</span>}
@@ -282,6 +284,7 @@ function Game({ bank, level, pack, challenge, progress, saved, onProgress, onMap
     sfx.play('turn');
     say(resumedRef.current ? '▶️ Continuing your saved game' : '🍾 Spin the bottle!', 'text-amber-200');
   }, [challenge]);
+  useQuickStart(begin); // Improvements round 11 (GAM-I01)
   const restart = useCallback(() => {
     if (!challenge) todSave.clear();
     resumedRef.current = false;
@@ -321,6 +324,8 @@ function Game({ bank, level, pack, challenge, progress, saved, onProgress, onMap
   const doChicken = () => act((s) => chicken(s, 0));
   const doTap = () => act((s) => { if (!s.ch) return false; const ok = chTap(s.ch); if (ok) { vib(8); sfx.play('tap'); } return ok; });
   const doPick = (i: number) => act((s) => (s.ch ? chPick(s.ch, i) : false));
+  const doGotIt = () => act((s) => (s.ch ? memoryGotIt(s.ch) : false));
+  const doSkip = () => act((s) => skipResult(s));
   const doLetter = (i: number, undo?: boolean) => act((s) => (s.ch ? chLetter(s.ch, i, undo) : false));
   const toggleMute = () => { const m = !sfx.muted; sfx.setMuted(m); setMuted(m); };
 
@@ -365,6 +370,8 @@ function Game({ bank, level, pack, challenge, progress, saved, onProgress, onMap
       else if (s.phase === 'dare' && s.ch) playChallenge(s.ch, Math.random, autoPlan.current.plan);
     }
     // small steps so taps and reaction times are measured finely
+    // Round 11 (GAM-I10): in solo play the memory row waits for "Got it".
+    if (!s.cfg.friends && s.ch?.type === 'memory' && s.ch.hold === undefined) s.ch.hold = true;
     for (let left = dt; left > 0; left -= 0.02) tick(s, Math.min(0.02, left), bank);
     if (now - lastUi.current > 0.06) { lastUi.current = now; force((n) => (n + 1) % 1e6); }
   };
@@ -486,7 +493,7 @@ function Game({ bank, level, pack, challenge, progress, saved, onProgress, onMap
         </TodStage>
 
         {started && !result && !paused && (
-          <TodPanel s={s} me={0} avatars={avatars} onChoose={doChoose} onDone={doDone} onChicken={doChicken} onTap={doTap} onPick={doPick} onLetter={doLetter} />
+          <TodPanel s={s} me={0} avatars={avatars} onChoose={doChoose} onDone={doDone} onChicken={doChicken} onTap={doTap} onPick={doPick} onLetter={doLetter} onGotIt={doGotIt} onSkip={doSkip} />
         )}
         {!started && !challenge && <LevelRewardNote level={level} />}
         {!started && <button onClick={begin} className="mt-3 px-8 py-4 rounded-2xl font-black text-black text-lg bg-gradient-to-r from-amber-300 to-orange-400 active:scale-95">{resumedRef.current ? '▶ CONTINUE' : "🍾 LET'S PLAY"}</button>}

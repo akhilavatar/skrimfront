@@ -45,11 +45,29 @@ export async function mediaOwnerSegment(userId: string): Promise<string> {
   return `h${hex.slice(0, 32)}`;
 }
 
+/**
+ * Round 11 (COI-I10): PUT with real progress. fetch() can't report upload
+ * progress, so this one request uses XMLHttpRequest. Resolves to the status code.
+ */
+export function putWithProgress(url: string, file: File | Blob, contentType: string, onProgress: (loaded: number, total: number) => void): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url);
+    xhr.setRequestHeader('Content-Type', contentType);
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded, e.total); };
+    xhr.onload = () => resolve(xhr.status);
+    xhr.onerror = () => reject(new Error('network'));
+    xhr.onabort = () => reject(new Error('aborted'));
+    xhr.send(file);
+  });
+}
+
 export async function uploadToS3(
   file: File | Blob,
   category: S3Category,
   entityId?: string,
-  fileName?: string
+  fileName?: string,
+  onProgress?: (loaded: number, total: number) => void,
 ): Promise<S3UploadResult> {
   const config = await getConfig();
 
@@ -98,21 +116,28 @@ export async function uploadToS3(
   const { uploadUrl } = data;
 
   // 3. Upload raw binary data via PUT to presigned URL
-  let uploadResponse: Response;
+  let uploadStatus: number;
+  let uploadStatusText = '';
   try {
-    uploadResponse = await fetch(uploadUrl, {
-      method: 'PUT',
-      body: file,
-      headers: {
-        'Content-Type': file.type || 'application/octet-stream',
-      },
-    });
+    if (onProgress && typeof XMLHttpRequest !== 'undefined') {
+      uploadStatus = await putWithProgress(uploadUrl, file, file.type || 'application/octet-stream', onProgress);
+    } else {
+      const uploadResponse = await fetch(uploadUrl, {
+        method: 'PUT',
+        body: file,
+        headers: {
+          'Content-Type': file.type || 'application/octet-stream',
+        },
+      });
+      uploadStatus = uploadResponse.status;
+      uploadStatusText = uploadResponse.statusText;
+    }
   } catch (err) {
     throw new S3UploadError('Upload to storage failed. Check your connection and try again.', 'network');
   }
 
-  if (!uploadResponse.ok) {
-    throw new S3UploadError(`Failed to upload file bytes directly to S3 storage bucket. Status: ${uploadResponse.status} ${uploadResponse.statusText}`, 'unknown');
+  if (uploadStatus < 200 || uploadStatus >= 300) {
+    throw new S3UploadError(`Failed to upload file bytes directly to S3 storage bucket. Status: ${uploadStatus} ${uploadStatusText}`.trim(), 'unknown');
   }
 
   // 4. Construct the CDN distribution URL using non-hardcoded cloudfrontDomain

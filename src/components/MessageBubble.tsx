@@ -11,6 +11,7 @@ import { CHAT_MOODS } from '../constants/moods';
 import { TranslatableText } from './TranslatableText';
 import { vyaporaCardFromText } from '../lib/vyapora/round10';
 import { AudioWaveformPlayer } from './AudioWaveformPlayer';
+import { inviteStateLabel } from '../lib/games/round11';
 
 interface Props {
   message: Message;
@@ -463,10 +464,18 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
               <span>{Math.max(1, Math.floor((message.expiresAt - Date.now()) / 3600000))}h</span>
             </div>
 
-            {message.challengeStatus === 'pending' ? (
+            {message.challengeStatus === 'pending' && typeof message.expiresAt === 'number' && message.expiresAt < Date.now() ? (
+              // Improvements round 11 (GAM-I07): a challenge nobody answered in time says so.
+              <div className="w-full text-center text-xs text-white/40 bg-black/20 py-2.5 rounded-lg">
+                {inviteStateLabel('expired')} ⏰
+              </div>
+            ) : message.challengeStatus === 'pending' ? (
               isMe ? (
-                <div className="w-full text-center text-xs text-white/50 bg-black/20 py-2 rounded-lg py-2.5">
-                  [Waiting for response... ⏳]
+                // GAM-I07: "Sent" only once the server has the challenge.
+                <div className="w-full text-center text-xs text-white/60 bg-black/20 py-2.5 rounded-lg" role="status">
+                  {message.status === 'sending' ? inviteStateLabel('sending')
+                    : message.status === 'failed' || message.delivered === false ? inviteStateLabel('failed')
+                    : `${inviteStateLabel('delivered')} · waiting for them ⏳`}
                 </div>
               ) : (
                 <div className="flex gap-2">
@@ -479,16 +488,26 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
                 </div>
               )
             ) : message.challengeStatus === 'accepted' ? (
+              <>
+              {isMe && <p className="text-center text-emerald-300 text-[11px] font-bold mb-2">{inviteStateLabel('accepted')} ✓</p>}
               <button onClick={onAcceptChallenge} className="w-full min-h-[44px] text-center text-xs font-bold text-white bg-blue-500/80 hover:bg-blue-500 py-2.5 rounded-lg transition-colors">
                 🎮 Join match
               </button>
+              </>
             ) : message.challengeStatus === 'declined' ? (
               <div className="w-full text-center text-xs text-white/50 bg-black/20 py-2.5 rounded-lg">
-                Declined 😅
+                {inviteStateLabel('declined')} 😅
               </div>
             ) : message.challengeStatus === 'completed' ? (
-              <div className="w-full text-center text-xs text-white/60 bg-emerald-500/10 py-2.5 rounded-lg">
-                Finished ✓
+              <div className="flex gap-2">
+                <div className="flex-1 text-center text-xs text-white/60 bg-emerald-500/10 py-2.5 rounded-lg">
+                  Finished ✓
+                </div>
+                {onRematchChallenge && (
+                  <button type="button" onClick={(e) => { e.stopPropagation(); onRematchChallenge(); }} className="min-h-11 px-4 bg-white/10 hover:bg-white/20 text-white text-xs font-bold rounded-lg">
+                    🔁 Rematch
+                  </button>
+                )}
               </div>
             ) : (
                <div className="w-full text-center text-xs text-white/40 bg-black/20 py-2.5 rounded-lg">

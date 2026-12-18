@@ -24,6 +24,7 @@ import type { Chain3D } from '../lib/wordchain/render3d';
 import { themeFor } from '../lib/wordchain/theme';
 import { drawFrame, freshView, H, W, type View } from '../lib/wordchain/draw';
 import { GameInviteModal } from '../components/GameInviteModal';
+import { useLeftNotices, whatsAppShareUrl } from '../lib/games/round11';
 
 const VIEW_KEY = 'wordchain_view';
 type ViewMode = '3d' | '2d';
@@ -142,6 +143,7 @@ function PartyGame({ initial, onExit }: { initial: PartyRoom; onExit: () => void
   const meRef = useRef(me); meRef.current = me;
   const look = useMemo(() => themeFor(1 + ([...room.code].reduce((a, c) => a + c.charCodeAt(0), 0) % 6) * 10), [room.code]);
   const say = (text: string, tone = 'text-white') => setBanner({ text, tone, id: Date.now() + Math.random() });
+  useLeftNotices(room?.players, say); // Improvements round 11 (GAM-I06)
 
   const onEvents = useCallback((evs: PEv[], g: Game) => {
     const m = meRef.current, at = performance.now();
@@ -287,6 +289,7 @@ function PartyGame({ initial, onExit }: { initial: PartyRoom; onExit: () => void
               <div className="flex gap-2 justify-center mt-2">
                 <button onClick={() => setInviteOpen(true)} className="px-4 py-2 rounded-xl bg-teal-400 text-black font-black text-sm flex items-center gap-1.5"><UserPlus className="w-4 h-4" /> Invite friends</button>
                 <button onClick={() => { void navigator.clipboard?.writeText(`${window.location.origin}/games/wordchain?party=${room.code}`); say('🔗 Link copied', 'text-sky-200'); }} className="px-4 py-2 rounded-xl bg-white/10 text-white font-bold text-sm flex items-center gap-1.5"><Copy className="w-4 h-4" /> Copy link</button>
+                <a href={whatsAppShareUrl(`Join my game on SkrimChat! Room code ${room.code} ${window.location.origin}/games/wordchain?party=${room.code}`)} target="_blank" rel="noopener noreferrer" className="px-4 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-bold text-sm flex items-center gap-1.5">WhatsApp</a>
               </div>
             </div>
             <p className="text-white/70 text-sm font-bold flex items-center gap-1.5"><Users className="w-4 h-4" /> Players ({active.length}/8)</p>

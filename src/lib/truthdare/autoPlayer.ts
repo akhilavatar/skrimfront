@@ -21,6 +21,7 @@ export function playChallenge(c: Challenge, r: () => number, plan: Record<string
   if (c.type === 'taps') { while (plan.next <= c.t && !c.done) { chTap(c); plan.next += 1 / plan.rate; } return; }
   if (c.type === 'reaction') { if (c.t >= c.greenAt! + plan.react) { chTap(c); plan.react = 0.28 + r() * 0.2; } return; }
   if (c.type === 'memory') {
+    if (c.hold && c.t >= c.showFor! - 0.01) { c.hold = false; return; }
     if (c.t < c.showFor! + 0.6 || c.t < plan.next) return;
     const k = c.picks!.length, len = c.seq!.length;
     const pOk = Math.pow(0.985 - 0.012 * len, 1);

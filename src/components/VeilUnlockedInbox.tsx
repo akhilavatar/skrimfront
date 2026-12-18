@@ -12,6 +12,7 @@ import { clearVeilMessages } from '../lib/veilMessageStore';
 import { fetchInboxSummary } from '../lib/inboxApi';
 import { getMyDeviceId } from '../lib/e2e/deviceDirectory';
 import { useHideBottomTabs } from '../store/bottomTabsStore';
+import { takeOpenInviteRequest, inviteFromParam } from '../lib/veil/round11';
 import {
   getPendingVeilInvites,
   getSentVeilInvites,
@@ -135,7 +136,13 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
   const myUserId = currentUser?.id || currentUser?.username || "me";
 
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  // Improvements round 11 (VEL-I02): "New secret chat" on the locked screen
+  // opens this sheet right after unlock (never in decoy mode).
   const [isInviteSheetOpen, setIsInviteSheetOpen] = useState(false);
+  useEffect(() => {
+    const wanted = takeOpenInviteRequest();
+    if (wanted && !isDecoyMode) setIsInviteSheetOpen(true);
+  }, [isDecoyMode]);
   const [isSettingsSheetOpen, setIsSettingsSheetOpen] = useState(false);
   // VEL-B03: the phone's tab bar covered the chat's message box and these sheets.
   useHideBottomTabs(!!activeConversationId || isInviteSheetOpen || isSettingsSheetOpen);
@@ -185,6 +192,13 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
         const [pending, sent, connections] = await Promise.all([getPendingVeilInvites(), getSentVeilInvites(), getVeilConnections()]);
         if (cancelled) return;
         setPendingInvites(pending);
+        // VEL-I02: opened from the sender's invite link, so their name shows
+        // straight away and there is no Reveal step for that invite.
+        const from = typeof window !== 'undefined' ? inviteFromParam(window.location.search) : null;
+        if (from) {
+          const match = pending.find(i => i.senderUserId === from);
+          if (match) setInviteUiState(prev => ({ ...prev, [match.id]: { ...prev[match.id], revealed: true } }));
+        }
         setSentInvites(sent);
         const convs = connections.map(connectionToConversation);
         // Chats with messages waiting for this phone show as unread.
@@ -328,7 +342,9 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
         });
         setConversations(prev => (prev.some(c => c.id === conv.id) ? prev : [conv, ...prev]));
         showToast(`🕶 Veil chat with ${conv.contact} is active`);
-      }, 1500);
+        // Improvements round 11 (VEL-I06): accepting opens the new chat.
+        setActiveConversationId(conv.id);
+      }, 900);
     } catch (err: any) {
       setInviteUiState(prev => ({ ...prev, [invite.id]: { ...prev[invite.id], isAccepting: false } }));
       showToast(`⚠ ${err?.message || "Couldn't accept invite."}`);

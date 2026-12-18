@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Search, X, User, Check } from 'lucide-react';
+import { Search, X, User, Check, Link2 } from 'lucide-react';
+import { getCachedContacts, setCachedContacts, veilInviteLink } from '../lib/veil/round11';
 import { sendVeilInvite, onVeilInviteEvent } from '../lib/veilInvitesApi';
 import { getFollowers, getFollowing } from '../lib/userProfileApi';
 import { listConversations } from '../lib/conversationsApi';
@@ -56,6 +57,10 @@ export function VeilInviteSheet({ isOpen, onClose, onInviteSent }: VeilInviteShe
     setInviteStates({});
     const me = (useAuthStore.getState().user as any)?.id as string | undefined;
     if (!me) { setContacts([]); return; }
+    // Improvements round 11 (VEL-I06): reopening the sheet within a few
+    // minutes uses the list we already have instead of 3 more server calls.
+    const cached = getCachedContacts<ContactItem>(me);
+    if (cached) { setContacts(cached); setLoadError(null); setIsLoading(false); return; }
     let cancelled = false;
     setIsLoading(true);
     setLoadError(null);
@@ -88,7 +93,9 @@ export function VeilInviteSheet({ isOpen, onClose, onInviteSent }: VeilInviteShe
       }
       for (const u of followers) upsert(u, 'isFollower');
       for (const u of following) upsert(u, 'isFollowing');
-      setContacts(Array.from(byId.values()).sort((x, y) => x.name.localeCompare(y.name)));
+      const list = Array.from(byId.values()).sort((x, y) => x.name.localeCompare(y.name));
+      setContacts(list);
+      if (failures === 0) setCachedContacts(me, list);
       if (failures === 3) setLoadError("Couldn't load your contacts. Check your connection and try again.");
       setIsLoading(false);
     })();
@@ -124,6 +131,23 @@ export function VeilInviteSheet({ isOpen, onClose, onInviteSent }: VeilInviteShe
     } catch (err: any) {
       setInviteStates(prev => ({ ...prev, [contact.id]: { status: 'error', message: err?.message || `Couldn't send invite.` } }));
     }
+  };
+
+  // Improvements round 11 (VEL-I02): after an invite is sent, the sender can
+  // share a link. Opened by the invited person, Veil shows the sender's name
+  // on the invite straight away (no Reveal step).
+  const [linkCopied, setLinkCopied] = useState(false);
+  const anySent = Object.values(inviteStates).some(s => s.status === 'sent');
+  const copyInviteLink = async () => {
+    const me = (useAuthStore.getState().user as any)?.id as string | undefined;
+    if (!me || typeof window === 'undefined') return;
+    const link = veilInviteLink(window.location.origin, me);
+    try {
+      if (navigator.share) { await navigator.share({ title: 'Veil invite', text: 'I sent you a Veil invite on SkrimChat', url: link }); }
+      else { await navigator.clipboard.writeText(link); }
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2500);
+    } catch { /* closed the share sheet */ }
   };
 
   // Filter contacts by active tab and search query
@@ -181,6 +205,15 @@ export function VeilInviteSheet({ isOpen, onClose, onInviteSent }: VeilInviteShe
             <p className="text-skrim-muted font-mono text-[11px] mb-4 leading-relaxed flex-shrink-0">
               Only people you know on SkrimChat can be invited to Veil. Select from your connections, followers, or followed users.
             </p>
+
+            {anySent && (
+              <button
+                onClick={copyInviteLink}
+                className="mb-4 min-h-11 w-full flex items-center justify-center gap-2 rounded-xl border border-neon-purple-2/40 bg-[rgba(123,47,247,0.1)] text-white text-xs font-bold uppercase tracking-widest flex-shrink-0"
+              >
+                <Link2 size={14} /> {linkCopied ? 'Link ready to paste' : 'Share invite link'}
+              </button>
+            )}
 
             {/* Search Input */}
             <div className="mb-4 relative flex-shrink-0">
