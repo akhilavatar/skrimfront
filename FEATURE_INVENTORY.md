@@ -19,566 +19,859 @@ tab, button, menu, picker, sheet and settings panel) and the signaling backend
   Since 2026-12-08 a local LiveKit server runs in Docker and the test browser
   has a fake camera + mic — these are NOT `[A]` any more: test them for real.
 
+**Run 2 (reset 2026-12-18)** — every mark was set back to `[ ]` for a full re-test after the High / Medium / Low fix rounds and the 11 improvement rounds were merged. Run 1 (Dec 6–11), with all its marks and notes, is kept in `qa-archive/2026-12-run1/`. Each module section now ends with "Built improvements" items (IDs like `CON-I01`) to test as well; they are not part of the 379.
+NOT built, do not test them as features (they wait on the owner): TRM-I01 SET-I12 ORB-I06 VYA-I09 SIG-I08 IDN-I07 PUL-P-I03 (languages); TRM-I03 TRM-I04 TRM-I05 TRM-I06 TRM-I07 TRM-I08 TRM-I11 SET-I06 SET-I15 VEL-I01 VEL-I05 VEL-I07 ADM-I07 (sign-in); SET-I16 ADM-I04 ADM-I01 PUL-I05 TRM-I10 SET-I20 (deleting data); CALL-I01 WLD-I11 COI-I02 COI-I03 COI-I05 (money).
+
 ---
 
 ## 1. Terms & Privacy / Login (TRM)
 
-- [!] TRM-01 Terms & Privacy agreement popup ("Accept & Continue", 13+ age box, DPDP Act text) (found in code) → TRM-B02, B03, B05, B06, B07, B12, B22, B30
-- [!] TRM-02 Terms & Privacy link in the sidebar (found in code) — works on desktop (review mode); missing on phones → TRM-B31, B22
-- [!] TRM-03 Splash / onboarding slides ("Scroll Down", Pulse / Connect / Rewards) (found in code) — splash + 3 slides, Skip/Next work → TRM-B23
-- [A] TRM-04 Sign up with email: full name, username, email, password, confirm password, date of birth, profile photo (camera or gallery), bio (found in code) (needs AWS) — validation tested locally; real account creation needs Cognito → TRM-B06, B10, B19, B20, B21, B32
-- [A] TRM-05 Email code screen ("Check Your Email", where-to-find-your-code help, resend code) (found in code) (needs AWS) — screen, help box, 30s resend timer tested with mocked Cognito; real email not sent → TRM-B29
-- [A] TRM-06 Log in with email + password (found in code) (needs AWS) — UI tested; real login needs Cognito → TRM-B19
-- [!] TRM-07 Log in with phone number + country code picker + SMS code (found in code) (needs AWS) — fake: no SMS is sent, any code fails → TRM-B04
-- [A] TRM-08 Wrong password / unverified account messages (found in code) (needs AWS) — unverified → code screen works (mocked); real wrong-password text needs Cognito → TRM-B15
-- [A] TRM-09 Forgot password → code → new password (found in code) (needs AWS) — full flow works on mocked Cognito
-- [x] TRM-10 Log in with a backup code (found in code) (needs AWS) — real local backend: generic error, rate limit works (see TRM-B10, B26)
-- [A] TRM-11 Log in with QR code (show QR on signed-in device, scan on new device, approve/reject) (found in code) — show QR, claim, approve/reject prompt, reject work; approve needs Cognito passkey; camera scan needs a real device → TRM-B25
-- [A] TRM-12 Passkey sign-in during QR pairing (found in code) (needs AWS) — needs real Cognito/WebAuthn; error messages checked
-- [x] TRM-13 Local dev test login (quick pick of test users) (found in code) — quick pick, separate sessions, persists after reload (dev-only issues TRM-B34)
-- [!] TRM-14 Log out (with "Log Out?" confirm) (found in code) — confirm dialog works, local tokens cleared; server login not ended, data left behind → TRM-B01, B08
-- [!] TRM-15 Data Retention first-time setup screen after signup (found in code) — saves 7 values to server; per-browser flag overwrites server values on a new device → TRM-B09
-- [x] TRM-16 Error screen "Something went wrong" when a screen crashes (found in code) — triggered with a broken saved message; Go Home works (TRM-B24)
+- [ ] TRM-01 Terms & Privacy agreement popup ("Accept & Continue", 13+ age box, DPDP Act text) (found in code)
+- [ ] TRM-02 Terms & Privacy link in the sidebar (found in code)
+- [ ] TRM-03 Splash / onboarding slides ("Scroll Down", Pulse / Connect / Rewards) (found in code)
+- [ ] TRM-04 Sign up with email: full name, username, email, password, confirm password, date of birth, profile photo (camera or gallery), bio (found in code) (needs AWS)
+- [ ] TRM-05 Email code screen ("Check Your Email", where-to-find-your-code help, resend code) (found in code) (needs AWS)
+- [ ] TRM-06 Log in with email + password (found in code) (needs AWS)
+- [ ] TRM-07 Log in with phone number + country code picker + SMS code (found in code) (needs AWS)
+- [ ] TRM-08 Wrong password / unverified account messages (found in code) (needs AWS)
+- [ ] TRM-09 Forgot password → code → new password (found in code) (needs AWS)
+- [ ] TRM-10 Log in with a backup code (found in code) (needs AWS)
+- [ ] TRM-11 Log in with QR code (show QR on signed-in device, scan on new device, approve/reject) (found in code)
+- [ ] TRM-12 Passkey sign-in during QR pairing (found in code) (needs AWS)
+- [ ] TRM-13 Local dev test login (quick pick of test users) (found in code)
+- [ ] TRM-14 Log out (with "Log Out?" confirm) (found in code)
+- [ ] TRM-15 Data Retention first-time setup screen after signup (found in code)
+- [ ] TRM-16 Error screen "Something went wrong" when a screen crashes (found in code)
+
+### Built improvements (TRM) — test these too
+
+_Added for run 2: improvement ideas from run 1 that were built in the 11 improvement rounds (Dec 16–18). Test each one like the items above and mark it the same way (`[x]`, `[!]` → finding ID, `[A]`, `[B]` with a reason). The runner does not count these (the 379 total stays the same), so the module and its reviewer must make sure none is left `[ ]`. Full idea text: `qa-archive/2026-12-run1/MASTER_TABLE.md` (grep the ID)._
+
+- [ ] TRM-I02 Layered Terms — should now: a 5-line plain summary card (what we collect, chats are private, you can delete data, age, what is public), 2 ticks, and "Read full terms" opening a full-height sheet. Fewer ticks, real reading, clearer notice for DPDP (round 2)
+- [ ] TRM-I09 Onboarding that tells SkrimChat's real story: private chat (E2E), local market and nearby (Vyapora/Orbit), games. Show Sign up / "I already have an account" from slide 1. Replaces the dollar figures (round 2)
+- [ ] TRM-I12 First-load polish. The error screen gets "Try again" (re-render the screen), "Report this" and "Copy details". Built-in English/Hindi Terms open instantly offline and refresh in the background. Neon skeleton instead of a blank card (round 2)
 
 ## 2. Identity (IDN)
 
-_Cross-cutting checks (2026-12-06): empty state with fresh_idn (no crash, no fake data; Posts tab blank → IDN-B06; stat sheets IDN-B22) · slow network + backend stopped → IDN-B19, B20 · timezone testuser8/9/10 → IDN-B21 · desktop 1440×900: no breakage · speed → IDN-B02 (extended)._
+- [ ] IDN-01 Profile photo shown
+- [ ] IDN-02 No photo → first letter of name shown instead
+- [ ] IDN-03 Edit cover photo (upload, saved to profile) (needs AWS)
+- [ ] IDN-04 Banner theme (choose theme, shown to visitors)
+- [ ] IDN-05 Edit profile (name, username, bio, location, links, photo, cover) (needs AWS for photos)
+- [ ] IDN-06 Share profile (copy link, WhatsApp, Telegram, X, Facebook, LinkedIn, Email, more options, profile card)
+- [ ] IDN-07 QR code of my profile
+- [ ] IDN-08 Scan someone's QR / enter username or link (found in code)
+- [ ] IDN-09 Pulse Score (stat card + explanation sheet)
+- [ ] IDN-10 Blaze Run (daily streak card + explanation)
+- [ ] IDN-11 Profile views (real count + explanation)
+- [ ] IDN-12 Vibe Rating (1–5 stars, "Not yet rated" when empty)
+- [ ] IDN-13 Creator (opens Creator Dashboard)
+- [ ] IDN-14 Promote (opens Promote)
+- [ ] IDN-15 Books (opens Books)
+- [ ] IDN-16 Settings menu (see Settings module)
+- [ ] IDN-17 Followers / Following counts and lists (found in code)
+- [ ] IDN-18 Complete-your-profile checklist (photo, bio, location, link) (found in code)
+- [ ] IDN-19 Status / away message shown on profile (found in code)
+- [ ] IDN-20 Profile tabs: Posts, Vibes, Reposts, Saved, Tagged, Portfolio (found in code)
+- [ ] IDN-21 Portfolio: add / edit / delete / reorder entries with media (found in code) (needs AWS for media)
+- [ ] IDN-22 Spark highlights row: create, rename, delete, open (found in code)
+- [ ] IDN-23 "⭐ Highlighted" real highlights section (found in code)
+- [ ] IDN-24 My Sparks + Spark Archive (expired Sparks by day) (found in code)
+- [ ] IDN-25 People you may know (real suggestions, hide one) (found in code)
+- [ ] IDN-26 Badges and avatar frame from real creator badges, badge celebration (found in code)
+- [ ] IDN-27 Daily missions panel on profile (found in code)
+- [ ] IDN-28 Other person's profile: photo, cover, theme, status, stats, tabs (Posts/Vibes/Tagged/Portfolio) (found in code)
+- [ ] IDN-29 Other profile: Follow / Unfollow / "Requested" for private accounts (found in code)
+- [ ] IDN-30 Other profile: Message button / "Follow to connect" (found in code)
+- [ ] IDN-31 Other profile: Block / Mute / Restrict / Close Friends / Report (found in code)
+- [ ] IDN-32 Other profile: Rate this Creator (1–5 stars, remove) (found in code)
+- [ ] IDN-33 Other profile: private account notice, "Profile Unavailable" (found in code)
+- [ ] IDN-34 Other profile: People also follow (found in code)
+- [ ] IDN-35 Other profile: their highlights (found in code)
+- [ ] IDN-36 Pinned posts on profile (found in code)
+- [ ] IDN-37 Username availability check (found in code)
+- [ ] IDN-38 Account verified badge (email/phone verified) (found in code) (needs AWS)
 
-- [A] IDN-01 Profile photo shown — needs S3 to upload a real photo; avatar upload tested → 503, nothing fake saved
-- [!] IDN-02 No photo → first letter of name shown instead — shows a grey silhouette, not the first letter → IDN-B01
-- [A] IDN-03 Edit cover photo (upload, saved to profile) (needs AWS) — file → crop editor → upload 503 (no S3) → clear "Couldn't save your cover", nothing saved; real upload needs S3 — re-checked 2026-12-06: still true (file → crop → Save Photo → POST /media/presigned-url 503 → "Couldn't save your cover. Please try again."; with backend stopped nothing is saved either)
-- [x] IDN-04 Banner theme (choose theme, shown to visitors) — 12 themes; Diwali saved to server, shown to visitor (u7), survives reload — design (2026-12-06): Apply button plain white, sheet bluish, ✕ 20 px, Esc does not close → IDN-B23, B28, B29
-- [!] IDN-05 Edit profile (name, username, bio, location, links, photo, cover) (needs AWS for photos) — name/bio/location/links save + reload OK (Hindi/Telugu OK, HTML shown as text); javascript: link accepted, non-image file accepted; photo upload needs S3 → IDN-B03, B08 — re-checked 2026-12-06: bio (Telugu) saved + survives reload; `javascript:alert(1)` link still stored and shown (IDN-B03); with backend stopped Save shows "Failed to save profile. Please try again." and keeps the form open (good) · code audit: → IDN-B46
-- [x] IDN-06 Share profile (copy link, WhatsApp, Telegram, X, Facebook, LinkedIn, Email, more options, profile card) — share sheet, More Options links (WhatsApp/X/FB/LinkedIn/Telegram), Copy Link all work (external iconify 404 → IDN-B09) — re-checked 2026-12-06: Share sheet + More Options (WhatsApp, Twitter/X, Facebook, LinkedIn, Telegram, Email, Arattai = copies link, Copy Link = http://localhost:8080/profile/testuser6) all work — design: pastel profile card hard to read, "slide to share" low contrast → IDN-B27
-- [x] IDN-07 QR code of my profile — My QR shows; same low-contrast purple QR as TRM-B36 — design: QR sheet layout clear; purple QR contrast → TRM-B36, IDN-B27, B38
-- [!] IDN-08 Scan someone's QR / enter username or link (found in code) — username/link/@ work, camera-denied message OK; junk like "javascript:x" opens /profile/javascript:x → IDN-B07; real camera scan needs a device · code audit: → IDN-B39
-- [x] IDN-09 Pulse Score (stat card + explanation sheet) — sheet + levels OK; score 10 after 1 Spark post, rank/#3 updates — design: stat sheets flat grey, inconsistent heights, no Esc/dialog role → IDN-B23, B29
-- [x] IDN-10 Blaze Run (daily streak card + explanation) — sheet OK; text says days count in India time (Tokyo/New York not separately checkable, same date now)
-- [x] IDN-11 Profile views (real count + explanation) — real count: 1 after testuser7 viewed; own visits not counted; same viewer once/day · code audit: → IDN-B43
-- [x] IDN-12 Vibe Rating (1–5 stars, "Not yet rated" when empty) — "Not yet rated" empty → 4.0 after testuser7 rated 4 stars; sheet matches (see IDN-B10 for visitor tile)
-- [x] IDN-13 Creator (opens Creator Dashboard) — opens /creator dashboard (real zeros, no fake data)
-- [x] IDN-14 Promote (opens Promote) — opens /promote; "Not eligible yet" for account with no post — clear message
-- [x] IDN-15 Books (opens Books) — opens /books
-- [x] IDN-16 Settings menu (see Settings module) — gear opens Settings menu (see SET module); gear icon has no label → TRM-B33
-- [!] IDN-17 Followers / Following counts and lists (found in code) — Followers/Following counts are not tappable — no lists anywhere → IDN-B04 — re-checked 2026-12-06: tapping Followers / Following still does nothing (IDN-B04) · code audit: → IDN-B40
-- [x] IDN-18 Complete-your-profile checklist (photo, bio, location, link) (found in code) — 0% → 75% as bio/location/link added; shows next missing step only — design: checklist buried ~1500 px down on phone for a new account → IDN-B32
-- [x] IDN-19 Status / away message shown on profile (found in code) — Hindi+Telugu status saved, shown on own and testuser7's view after reload; 60 char limit
-- [!] IDN-20 Profile tabs: Posts, Vibes, Reposts, Saved, Tagged, Portfolio (found in code) — all tabs open, empty states OK except Posts → IDN-B06 — re-checked with new account fresh_idn: Vibes/Saved/Reposts/Tagged/Portfolio show friendly empty messages, Posts tab still blank (IDN-B06)
-- [A] IDN-21 Portfolio: add / edit / delete / reorder entries with media (found in code) (needs AWS for media) — add/edit/reorder(drag)/visitor view with Hindi+Telugu OK; media upload needs S3 · code audit: → IDN-B41, B48
-- [x] IDN-22 Spark highlights row: create, rename, delete, open (found in code) — text Spark → Add to Highlights → Create (Hindi name) → ring on profile + visitor; rename works after reload; press-and-hold only → IDN-I01 · code audit: → IDN-B45
-- [x] IDN-23 "⭐ Highlighted" real highlights section (found in code) — old separate "⭐ Highlighted" block no longer exists; real server highlights are the ring row (verified via /users/<id>/highlights)
-- [x] IDN-24 My Sparks + Spark Archive (expired Sparks by day) (found in code) — My Sparks opens own Spark viewer (testuser8, testuser10, testuser6); "New" opens the day-tile sheet (titled "Create Highlight", no "Archive" word): tile "Dec 6" (en-US), "6 Dec" (en-IN), "12月6日" (ja-JP), localised OK. No Spark is older than 24 h, so truly EXPIRED Sparks by day could not be seen (cannot age data without DB edits) — only today's tile checked; at this clock time all 3 zones share the same date, so a UTC-vs-local day mix-up could not show
-- [!] IDN-25 People you may know (real suggestions, hide one) (found in code) — real suggestions, hide remembered after reload; hide buttons 14x14 px → IDN-B16 · code audit: → IDN-B42
-- [B] IDN-26 Badges and avatar frame from real creator badges, badge celebration (found in code) — blocked: real badges need Pulse ≥2,000 (≈200 posts), 7-day Blaze Run, 10 ratings avg ≥4.5 (only 5 test users) or 10,000 followers — unreachable without DB edits. Checked: accounts with 0 badges (testuser6/8/10, fresh_idn) show NO badge row, frame or celebration (no fake badges)
-- [x] IDN-27 Daily missions panel on profile (found in code) — 4 real missions; "Post content" became claimable after a Spark, claim gave +50 coins; no "Claimed" mark after claim (looks same as unclaimed) — design: bars without numbers, finished mission struck through → IDN-B37
-- [!] IDN-28 Other person's profile: photo, cover, theme, status, stats, tabs (Posts/Vibes/Tagged/Portfolio) (found in code) — photo/cover/theme/status/stats/tabs visible to testuser7; see IDN-B10 — design: phone action row clipped (Send Request cut off), tab icons differ from own view → IDN-B24, B33 · code audit: → IDN-B47
-- [!] IDN-29 Other profile: Follow / Unfollow / "Requested" for private accounts (found in code) — Follow → "Following ✓", count updates after reload (IDN-B05); private account: Follow from Discover shows "Requested" (kept after reload), owner approves in Privacy → Follow Requests, then visitor sees profile; the profile page itself crashes for private accounts → IDN-B15
-- [!] IDN-30 Other profile: Message button / "Follow to connect" (found in code) — stranger "Send Request", mutual → "Message" opens chat; works. Raw ids in chat URL → IDN-B14
-- [!] IDN-31 Other profile: Block / Mute / Restrict / Close Friends / Report (found in code) — Mute/Restrict/Close Friends/Block toggle, saved after reload; blocked user can't follow/message. Report fails; blocked user still sees profile → IDN-B11, B12, B13
-- [x] IDN-32 Other profile: Rate this Creator (1–5 stars, remove) (found in code) — rate 1-5 shows avg+count, "Remove" works, own profile hides widget · code audit: → IDN-B44
-- [!] IDN-33 Other profile: private account notice, "Profile Unavailable" (found in code) — private visitor view crashes "Something went wrong" → IDN-B15; unknown username → "Profile Unavailable" OK
-- [!] IDN-34 Other profile: People also follow (found in code) — with real follows among testuser6–10 (7→6,8,9,10; 8→6,7,9; 9→6,7,8; 10→6,7) the section never appears on any profile; code returns an empty list on purpose ("No server suggestions yet"). Only the real "Followed by Test User 7 and N others" line shows → IDN-B17
-- [x] IDN-35 Other profile: their highlights (found in code) — visitor (testuser7) sees the highlight ring
-- [!] IDN-36 Pinned posts on profile (found in code) — pin is NOT in the Pulse post menu (Edit/Comment settings/Delete only); it is a pin icon on own Identity → Posts grid. Pin works: pinned post first on own profile, pin icon + first for visitor testuser7, survives reload; unpin works. But the icon is invisible until hover (opacity 0, 24×24 px) so phone users can't find it → IDN-B18
-- [x] IDN-37 Username availability check (found in code) — API: own/free name available, taken name "That username is taken"
-- [A] IDN-38 Account verified badge (email/phone verified) (found in code) (needs AWS) — verification-status API returns real isVerified/emailVerified; badge on profile needs Cognito
+### Built improvements (IDN) — test these too
+
+_Added for run 2: improvement ideas from run 1 that were built in the 11 improvement rounds (Dec 16–18). Test each one like the items above and mark it the same way (`[x]`, `[!]` → finding ID, `[A]`, `[B]` with a reason). The runner does not count these (the 379 total stays the same), so the module and its reviewer must make sure none is left `[ ]`. Full idea text: `qa-archive/2026-12-run1/MASTER_TABLE.md` (grep the ID)._
+
+- [ ] IDN-I01 IDN-22: renaming or deleting a Highlight is only possible by pressing and holding the ring for 0.6 s (right-click is blocked). Nothing on screen says so, and mouse users get no menu. Add a visible "⋯" on the ring or an Edit button in the highlight viewer (round 2)
+- [ ] IDN-I02 IDN-33 / IDN-29: privacy rows are only switched by the small switch (the row text/label does not toggle it), and Follow-request Accept/Decline are two unlabeled icons 32×32 px. Make the whole row tappable and add text labels or 44 px buttons (round 2)
+- [ ] IDN-I04 Before: Edit Profile is a plain form; you can't see the result, and profile / banner theme / status are edited in 3… — should now: a small live preview card at the top that updates as you type, plus "Theme" and "Status" shortcut chips in the same sheet (round 2)
+- [ ] IDN-I05 Before: the status line can only be changed at the very bottom of Settings (gear → scroll → Status) — should now: tap the status on your profile → small sheet with presets (Busy 🎮, Studying 📚, At work, Travelling, Namaste 🙏, Out of network) and "clear after 1 h / today / never" (round 2)
+- [ ] IDN-I06 Before: Share opens a "Slide to share" card, then QR, and other apps only under "More Options" — should now: first row of big buttons — Copy link, WhatsApp, Telegram, Instagram story, Save image — then card and QR below (round 2)
+- [ ] IDN-I09 Profile page split into two top segments, Profile and Dashboard — should now: Profile = header, highlights, tabs, posts; Dashboard = stats, missions, Creator/Promote/Books/Log Out, suggestions, so the first posts show near the top on a phone (round 2)
+- [ ] IDN-I12 Before: Identity opens with zeros and fills in after ~25–33 requests — should now: show the last saved copy of your profile/stats instantly (marked "updating…") and replace it when the server answers (round 2)
+- [ ] IDN-I14 Before: "People you may know" shows the same accounts for everyone with only a follower count — should now: a reason line ("Same city", "Speaks Telugu", "Followed by X"), ordering by reason, and "Follow all" for new accounts (round 2)
+- [ ] IDN-I03 Before: you can't see your own profile the way a visitor does — should now: a "View as visitor" button next to Edit Profile that opens your profile in preview mode with a "stranger / follower" switch (round 8)
+- [ ] IDN-I08 Before: bio, links, location and name on your own profile are plain text; changing one means opening Edit Profile and scrolling — should now: tap a field to edit just that field in a small sheet, with a subtle pencil hint (round 8)
+- [ ] IDN-I10 Before: text-only posts show as identical flat dark-red squares with no type, reactions or pin hint — should now: neon gradient per mood, small type icon (text/poll/capsule), reaction count and a clear pin badge (round 8)
+- [ ] IDN-I11 Before: Diwali/Holi/Monsoon banner themes exist but are only found via "Theme" — should now: a one-time "Diwali is in 3 days — try the Diwali banner?" card using plus accent colour and avatar frames in the same sheet (round 8)
+- [ ] IDN-I13 Before: a visitor sees name, bio, status, links and "Followed by…", but not when the person joined, their languages or… — should now: an "Intro" strip: Joined Dec 2026 · Hyderabad · Telugu, Hindi · "2 Worlds in common" (round 8)
+- [ ] IDN-I15 Before: Profile Views is one number with no time frame — should now: the Views sheet shows a 7-day mini bar chart and "today vs yesterday" (round 8)
 
 ## 3. Settings (SET)
 
-- [!] SET-01 Personal details (name, username, email, location, date of birth) — name, username (taken / too short / bad characters messages), DOB (year→month→day picker, 13+ only), location (country + city, Telugu city OK) save; visitor testuser7 sees new name/@username/location; DOB 2012 makes /orbit/love say "Love mode is for 18+", 1995 opens Love; empty name blocked ("at least 2 characters"); email box see SET-02 → SET-B01, B03, I02
-- [A] SET-02 Change email with code (found in code) (needs AWS) — email box + "Send code" appear; Cognito unreachable locally → red raw "Failed to fetch"; invalid email saved as "updated ✓" → SET-B03; real code/OTP flow needs Cognito
-- [x] SET-03 Data & storage (Data Saver: videos don't auto-play) — Data Saver saved (this browser only), Vibes and Discover video: preload none, no autoplay, plays on tap; Auto-play = autoplay on (headless Chrome blocks real autoplay); black placeholder → SET-I01; browser-only → SET-B06
-- [!] SET-04 Feed preferences (Regional content boost) — default ON; request has `regionalBoost=1`, toggle saved (browser only); server puts same-city post first but feed order does not change → SET-B02, SET-B06
-- [x] SET-05 Coin wallet (opens wallet) — opens /wallet: balance 50, earned/spent, History/How to earn/Buy coins; history shows raw code "daily_mission_post_content" (COI module)
-- [!] SET-06 Screen time timer (30 min – 12 h; Reminder / Soft Lock / Hard Logout; Off) — modes Off/Reminder/Soft Lock/Hard Logout and 10 durations 30 min–12 h save and survive reload (browser only) → SET-B06; timer only works on Identity → SET-B04
-- [!] SET-07 Screen time popup "You've been on Skrim for…" (found in code) — Reminder, Soft Lock and Hard Logout (30 s countdown, then logout to /login) all appear on Identity after the limit (tested with page.clock + stored start time); reload does not reset; Dismiss nags, Snooze restarts full limit, never on other screens → SET-B04, B05, B07
-- [!] SET-08 Data retention (per category: Pulse, Vibes, Saved, Reshares, Tags, Connect messages, Game coins) — 7 categories show server values; each tap saves (`PATCH /data-retention-settings`), survives reload (7/28/14/84 kept, others 1 year); new-device setup screen overwrites them → TRM-B09; backend down → fake success → SET-B11; real deletion CONFIRMED: after the daily job ran (backend restart) the 10-day-old post (Pulse 7 days) and 40-day-old Vibe (28 days) were deleted, today's post stayed · code audit: → SET-B19
-- [!] SET-09 Privacy & safety (menu) — menu opens: Private Account, Online Status, Typing, Read Receipts, Privacy Center, Follow Requests, Blocked, Muted, Restricted, Keyword Filters, Hidden Words, Close Friends; backend down shows private user as public → SET-B11 · code audit: → SET-B22
-- [!] SET-10 Private account (found in code) — switch saves (`PATCH /users/me/privacy`), non-follower Follow → "Requested", profile endpoints locked, Private OFF → Follow instant; but feeds/search/direct post still leak → SET-B08 (also IDN-B15, B40, B41, B42); "Requested" browser-only → SET-B09 · code audit: → SET-B08 (extended)
-- [!] SET-11 Follow requests: approve / decline (found in code) — Follow Requests lists requester names; approve (✓) gives isFollowing true; decline (✕) leaves not-following and removes the row; stale request after Private OFF → SET-B10; requester not told → SET-B09
-- [!] SET-12 Blocked users list + unblock (found in code) — block (profile menu) puts the person in Blocked Users; Unblock removes them; blocked user can't follow / message request / start chat and posts vanish from each other's feeds, BUT blocked user still reads profile, posts, search and can comment → IDN-B12, SET-B12; wording/confirm → SET-I03 · code audit: → SET-B12 (extended)
-- [x] SET-13 Muted users list + unmute (found in code) — Mute from profile menu → posts vanish from the muter's For You and Vibes only (testuser8 still sees them); Muted Users list + Unmute restore the feed; muted posts still appear in Discover search → IDN-B42
-- [x] SET-14 Restricted users list (found in code) — Restrict: restricted person's comments on your posts are hidden from everyone else (testuser8 sees none), visible to you and to them; they can still follow/message/see posts; Unrestrict restores; wording inconsistent → SET-I03
-- [!] SET-15 Close friends list: search + add + remove (found in code) — search by name → Add → listed; close-friends-only Spark readable by close friend testuser8 only (testuser9/7 get 404), Remove revokes at once; but search returns the Spark text to non-close-friends → IDN-B42
-- [x] SET-16 Keyword filters (hide comments with words) (found in code) — add by typing + Enter (English, Hindi "बकवास", Telugu "చెత్త" saved and shown); comments with the word (any case) vanish for the filterer on every post, other users still see them; delete one by one restores; wording wrong → SET-I04
-- [!] SET-17 Hidden words (hide feed posts with words) (found in code) — add English/Hindi/Telugu words; matching Pulse posts, Spark, Vibe disappear from For You, hashtag page and profile lists for the filterer only (others unaffected); removal restores; Discover search ignores hidden words → IDN-B42; wording → SET-I04 · code audit: → SET-B21
-- [!] SET-18 Online status on/off (found in code) — testuser6 OFF: testuser7 sees no "Online now" in the chat header, no green dot on the profile; server answers hidden/null; ON again → "Online now" and dot return; reciprocal (6 can't see 7 either, as the text says); Orbit shows no online dots at all; BUT a 2nd browser/device of the same user pushes "visible" at start-up so the person shows online again until the Privacy sheet is opened there → SET-B13
-- [!] SET-19 Read receipts on/off (global) (found in code) — ON: sender gets blue double tick; OFF: reader sends no "message-read" frame, sender keeps one grey tick; reciprocal (OFF user sees no ticks on own messages); per-chat override in the chat ⋮ menu works (turns receipts on for that chat, old messages get ticks too); but setting is per browser → SET-B06, and every chat open re-sends a receipt for every old message (26 frames) → SET-B16
-- [!] SET-20 Typing indicators on/off (found in code) — ON: WS frames typing:true / typing:false and peer sees "Typing…"; OFF: no typing frame at all, peer sees nothing; NOT reciprocal (OFF user still sees the other's typing); setting is per browser, a 2nd device still sends → SET-B06 · code audit: → SET-B20
-- [x] SET-21 Camera & microphone / location / gallery permission info (found in code) — Privacy Center is a text-only info page (4 cards) with no live permission status or buttons; checked that Pulse, Discover, Vibes, Connect, Identity, Calendar, Wallet, Orbit, Love and chat ask for NO camera/mic/location on open (spy on getUserMedia/geolocation); Vyapora asks for location the moment it opens → SET-I08
-- [!] SET-22 Accessibility (font size Small/Normal/Large, high contrast, reduce motion, theme Dark Space/Midnight) — font Small/Normal/Large/XL (14/16/18/20 px root) and High Contrast (dim text 51→3) work and survive reload; Reduce Motion sets the class but sheets still spring-animate and the OS reduced-motion setting is ignored → SET-B14; fixed-px text and top bar don't scale (cut off at XL) → SET-B15; all settings per browser → SET-B06; "themes" are only the per-chat Dark Space/Midnight backgrounds (work, saved on this phone only)
-- [!] SET-23 Devices & sessions (this device, other devices, revoke) — 3 contexts of fresh_set (Android Chrome IST, iPhone Safari New York, Windows Chrome Tokyo) show friendly names ("Chrome on Android", "Safari on iOS", "Chrome on Windows"), "This device" badge, lists agree; old entries show a locale date (28/8/2026, 8/28/2026, 2026/8/28), recent ones only "Just now/2m ago" (no clock time); revoke (confirm step) marks Revoked on all lists; BUT the revoked device keeps full access (HTTP 200 on every call, WS join works, last-seen keeps updating) → TRM-B01; ghost duplicates → TRM-B43; /devices fetched 3× per open → SET-B17
-- [A] SET-24 Passkeys list + remove (found in code) (needs AWS) — Passkeys block shows "Add Passkey" and raw red "Failed to fetch" because the Cognito WebAuthn list call can't reach AWS (TRM-B19); list/remove/add need Cognito
-- [x] SET-25 Backup codes: create, status, save (found in code) (needs AWS) — Generate gives 10 codes (real backend, no AWS needed), "Copy all codes" puts all 10 on the clipboard, "I've saved" hides them, status "10 of 10 codes remaining · Generated Just now" survives reload, Regenerate asks "replaces ALL existing codes — Continue?" and gives a new set; using a code to sign in needs Cognito (TRM-10)
-- [!] SET-26 New-device sign-in alert in Signal (found in code) — fresh_set logging in on a new context gave "New device signed in: Safari on iOS (iOS). Not you? Revoke it…" in the Signal of its OTHER open devices (only after they reload/open the sheet), none on the new device itself, none for other users (testuser6 only got its own second-device alert); alert has no time/place and is saved only in that browser → SET-B18, SET-I06
-- [x] SET-27 Status (set away message) — Settings → Status text box (60 chars, Hindi/Telugu/emoji OK) saves with Enter (`PATCH /users/me statusMessage`), shows on the profile for testuser7 (Kolkata) and testuser8 (New York), survives reload, HTML text shown as plain text; no Save button/feedback, blur loses the text → SET-I07
-- [!] SET-28 Log out (found in code) — confirm box → /login; protected pages (/identity, /chat/…) show the login screen; re-login works and reuses the same device entry; BUT no server call is made: the old access token still returns 200 on /users/me and /devices, and the device stays "active" in the list → TRM-B01, TRM-B08
+- [ ] SET-01 Personal details (name, username, email, location, date of birth)
+- [ ] SET-02 Change email with code (found in code) (needs AWS)
+- [ ] SET-03 Data & storage (Data Saver: videos don't auto-play)
+- [ ] SET-04 Feed preferences (Regional content boost)
+- [ ] SET-05 Coin wallet (opens wallet)
+- [ ] SET-06 Screen time timer (30 min – 12 h; Reminder / Soft Lock / Hard Logout; Off)
+- [ ] SET-07 Screen time popup "You've been on Skrim for…" (found in code)
+- [ ] SET-08 Data retention (per category: Pulse, Vibes, Saved, Reshares, Tags, Connect messages, Game coins)
+- [ ] SET-09 Privacy & safety (menu)
+- [ ] SET-10 Private account (found in code)
+- [ ] SET-11 Follow requests: approve / decline (found in code)
+- [ ] SET-12 Blocked users list + unblock (found in code)
+- [ ] SET-13 Muted users list + unmute (found in code)
+- [ ] SET-14 Restricted users list (found in code)
+- [ ] SET-15 Close friends list: search + add + remove (found in code)
+- [ ] SET-16 Keyword filters (hide comments with words) (found in code)
+- [ ] SET-17 Hidden words (hide feed posts with words) (found in code)
+- [ ] SET-18 Online status on/off (found in code)
+- [ ] SET-19 Read receipts on/off (global) (found in code)
+- [ ] SET-20 Typing indicators on/off (found in code)
+- [ ] SET-21 Camera & microphone / location / gallery permission info (found in code)
+- [ ] SET-22 Accessibility (font size Small/Normal/Large, high contrast, reduce motion, theme Dark Space/Midnight)
+- [ ] SET-23 Devices & sessions (this device, other devices, revoke)
+- [ ] SET-24 Passkeys list + remove (found in code) (needs AWS)
+- [ ] SET-25 Backup codes: create, status, save (found in code) (needs AWS)
+- [ ] SET-26 New-device sign-in alert in Signal (found in code)
+- [ ] SET-27 Status (set away message)
+- [ ] SET-28 Log out (found in code)
+
+### Built improvements (SET) — test these too
+
+_Added for run 2: improvement ideas from run 1 that were built in the 11 improvement rounds (Dec 16–18). Test each one like the items above and mark it the same way (`[x]`, `[!]` → finding ID, `[A]`, `[B]` with a reason). The runner does not count these (the 379 total stays the same), so the module and its reviewer must make sure none is left `[ ]`. Full idea text: `qa-archive/2026-12-run1/MASTER_TABLE.md` (grep the ID)._
+
+- [ ] SET-I01 SET-03: With Data Saver ON a Vibe (and Discover "Hot Vibe") shows a plain black screen — no thumbnail, no play icon, no "Tap to play" hint (the video only starts after a tap) — should now: poster picture + big play button + small "Data Saver on" label (round 2)
+- [ ] SET-I04 SET-16/17: the words screens describe the feature wrongly. Keyword Filters says "Comments containing these words will be hidden from your posts. Other users won't see them." Real effect: comments containing the word are hidden FOR YOU on every post (yours and other people's), case-insensitive, and other users still see them… (round 2)
+- [ ] SET-I07 SET-27: the Status box saves only when you press Enter. There is no Save button, no "Saved ✓", and tapping away or closing Settings throws the typed text away silently (checked: blur sends no request). On phone keyboards "Enter" is easy to miss — should now: auto-save on blur + a small "Saved" tick, and a counter "12/60" (round 2)
+- [ ] SET-I11 Settings home: flat list of 10 rows, entry is an unlabelled gear on Identity, Log Out far away on Identity, no About/Help — should now: search box ("block", "font", "hindi") + 5 glass groups (Account, Privacy & Safety, Notifications & Language, Data & Time, Security & Devices) + Log Out and About/Help/Terms at the bottom +… (round 2)
+- [ ] SET-I13 Notification switches live only inside Signal — should now: Settings → Notifications row with the same switches grouped (Messages, Social, Worlds, Reminders) + "Snooze 1 h / until morning" + Quiet hours 10 pm–7 am that also works with Screen Time (round 2)
+- [ ] SET-I14 Privacy & Safety is a flat list of 14 rows with no "who can message / comment / tag / see my Sparks / see my follower list / see my city" controls — should now: a "Privacy check-up" card (5 quick questions → one-tap fixes), "Who can…" pickers (Everyone / People I follow / Nobody), rows grouped Visibility / Interactions / Lists (round 2)
+- [ ] SET-I17 Data & Storage (titled "Video Playback") has only Auto-play / Data Saver — should now: Auto-play Always / Wi-Fi only / Never, Photo quality Auto/Low, Upload quality, Pre-load next Vibe, "Storage used by Skrim" + Clear cache, "~120 MB saved this month" (round 2)
+- [ ] SET-I21 Accessibility has font size, Reduce Motion, High Contrast only — should now: "Lite mode" (no blur/glow, fewer animations, smaller images — faster on cheap Android), Bold text, colour-blind-friendly accents, haptics on/off, live preview with a real post (round 2)
+- [ ] SET-I22 Desktop: one centred ~900 px glass window with the menu on the left (~320 px) and the chosen page on the right, no sheet-over-sheet; phone: every page has the same header ← Back · title · Done (the right ✕ currently closes everything and loses your place) (round 2)
+- [ ] SET-I23 One shared SettingSwitch row (icon, title, one-line explanation, role="switch") with a short "Saved ✓", revert + red "Couldn't save, retry" on failure, haptic tick; text inputs (Status, Keyword/Hidden words) auto-save with a counter (12/60) (round 2)
+- [ ] SET-I02 SET-01: after a username change the OLD profile link/QR (/profile/<old>) says "@old hasn't set up a profile yet" — wrong and confusing; chats, shared links and QR codes silently break — should now: "This username was changed" and a short redirect (or a warning before saving: "your old links will stop working") (round 8)
+- [ ] SET-I03 SET-12/14: (1) Block happens at once with no "Are you sure?" and the profile you just blocked still shows an active "Follow" button (no "Blocked / Unblock" state); the Blocked list shows only the display name, no @username. (2) Restrict wording disagrees: the pop-up says "their comments stay visible only to you", the… (round 8)
+- [ ] SET-I05 SET-09: on desktop (1440×900) the Privacy & Safety and Data Retention sheets are full-width bottom sheets — rows stretch 1400 px with the switch far from its text, no max width. The "JIT" badge on Privacy Center is unexplained jargon (round 8)
+- [ ] SET-I08 SET-21: Privacy Center is plain text. It does not show whether camera/mic/location are currently allowed or blocked and has no "Open browser settings" help or "Stop sharing location" button. The text says location is asked only "when using active localized search (like Orbit)" but Vyapora asks for the location the moment its… (round 8)
+- [ ] SET-I09 SET-18/20: privacy switches are not consistent. Online Status OFF hides others from you too (said in the text), Read Receipts OFF is reciprocal, Typing OFF is not (you still see their typing). GET /presence returns status "hidden" for someone who turned Online Status off and "offline" for others, so any client can tell who… (round 8)
+- [ ] SET-I18 Feed Preferences has one switch (Regional boost) — should now: "Languages I read/watch" chips (Indian languages first), "Topics I like / see less of" (reuse mood tabs), "Only people I follow in For You", "Reset my For You" (round 8)
+- [ ] SET-I19 Screen Time is 4 equal mode cards with a tiny grey dot and no usage number — should now: a "Wellbeing" screen with a neon ring "Today 42 / 60 min", 7-day mini bar chart, time chooser under the chosen mode, Bedtime mode (mute + dim at night) (round 8)
+- [ ] SET-I24 Blocked, Muted, Restricted, Close Friends are 4 separate screens; Close Friends says "Search above to add someone" although the app knows your followers/chats — should now: one "People" screen with 4 tabs and one search, suggestions (people you chat with, mutual follows) with one-tap Add, @username and a "Why?" caption per row (round 8)
+- [ ] SET-I25 New users see the same flat menu with no guidance — should now: a dismissible glass strip "3 things to finish: Choose privacy · Add city · Save backup codes", each one tap (round 8)
+- [ ] SET-I10 Desktop 1440x900: Privacy & Safety and the other settings sheets stretch to the full window width, so each toggle row is ~1400 px wide with the text far left and the switch far right (hard to read across); a centred 480-600 px panel would match phone design. UI review: EVERY settings sheet is full width at 1440 (menu rows… (built before round 1)
 
 ## 4. Connect (CON)
 
 ### Chat list
-- [x] CON-01 New chat (search anyone, mutual → chat opens, others → message request) — tested 2026-12-07: mutual → chat opens, non-mutual → request composer; Hindi search works; fresh_con empty state OK
-- [!] CON-02 Group chat (create: name, type, photo, rules, members, quick-add presets) — group created, all members see it, times right; description/rules/type not saved → CON-B02; Delete Group dead → CON-B03; creator sees phantom unread 1 → CON-B05; photo needs AWS (not tested)
-- [!] CON-03 Add contact by username — opens duplicate `custom_` thread, no request gate, unreliable delivery, contact shown twice → CON-B01
-- [!] CON-04 Connect settings — CLICKED: the gear opens `/identity?openSettings=1` = the app-wide Identity screen (profile, Pulse Score, Missions, Settings list); no Connect-specific settings → CON-B10
-- [!] CON-05 Message requests tab: accept / decline, see their hello (found in code) — accept/decline/hello (Hindi+Telugu) work; hello missing from thread + phantom unread after accept → CON-B04; decline→resend loop → CON-B09
-- [x] CON-06 Send a message request with an optional hello (found in code) — composer, 200-char hello, receiver sees it; error toast raw "Failed to fetch" → CON-B11; decline loop → CON-B09
-- [x] CON-07 Search people (found in code) — name/@username/Hindi search, 1 call per query; failure shows "No one found." (code-only → CON-B11)
-- [!] CON-08 Swipe a chat: mute / pin / delete (found in code) — mute/pin work and persist; delete not exercised (kept seeded chats); desktop has no non-swipe way → CON-B16; 36 px buttons → CON-B13
-- [!] CON-09 Chat folders: move to folder, new folder (found in code) — move/new folder (Hindi name) work; chips hidden until search focus and filter stays invisible → CON-B08
-- [x] CON-10 Locked chats section (vault PIN) (found in code) — vault PIN create/mismatch/wrong/correct, re-locks after reload, device-local only
-- [!] CON-11 Unread dots + "🔒 New messages waiting" offline count (found in code) — "New messages waiting" count works; phantom/boolean unread → CON-B05; midnight Today/Yesterday → retest later
-- [!] CON-12 Live vibe stories (create: preset vibes, emoji, custom text, chime; view, reply, react, delete) — create (preset/custom/chime), view by chat partners only, reply, react, delete work; viewer UX → CON-B14; mic-note upload/audio playback needs AWS (not tested)
-- [!] CON-13 "Your People" / "Your Contacts" rows (found in code) — People = mutual follows; duplicate with Contacts → CON-B01
-- [!] CON-14 Chat streak flame (found in code) — in-chat flame + sheet work; Started date wrong timezone → CON-B06; no flame on list row → CON-B07; multi-day streak → retest later
-- [x] CON-15 Join group from invite link `/join/:token` (found in code) — valid/garbage/reset/already-member all correct; minor: "You added you", no reset confirm → CON-B15
+- [ ] CON-01 New chat (search anyone, mutual → chat opens, others → message request)
+- [ ] CON-02 Group chat (create: name, type, photo, rules, members, quick-add presets)
+- [ ] CON-03 Add contact by username
+- [ ] CON-04 Connect settings
+- [ ] CON-05 Message requests tab: accept / decline, see their hello (found in code)
+- [ ] CON-06 Send a message request with an optional hello (found in code)
+- [ ] CON-07 Search people (found in code)
+- [ ] CON-08 Swipe a chat: mute / pin / delete (found in code)
+- [ ] CON-09 Chat folders: move to folder, new folder (found in code)
+- [ ] CON-10 Locked chats section (vault PIN) (found in code)
+- [ ] CON-11 Unread dots + "🔒 New messages waiting" offline count (found in code)
+- [ ] CON-12 Live vibe stories (create: preset vibes, emoji, custom text, chime; view, reply, react, delete)
+- [ ] CON-13 "Your People" / "Your Contacts" rows (found in code)
+- [ ] CON-14 Chat streak flame (found in code)
+- [ ] CON-15 Join group from invite link `/join/:token` (found in code)
 
 ### Inside a chat
-- [x] CON-16 Mood (set my mood, see their mood live) — tu1 set Chill, tu2 saw "Feeling Chill" live; 8 moods + No Mood; privacy → CON-B19; header/sheet overlap → CON-B36
-- [!] CON-17 Chat background (wallpaper, colours, custom hue, glass/tinted, from gallery) — only 12 themes; wallpaper/hue/glass/gallery unreachable (dead sheet); theme saved on this device only → CON-B28
-- [x] CON-18 Chat theme + energy animation (found in code) — toggle + embers work after Diwali; speed-up with activity not checked
-- [x] CON-19 Lock chat / unlock chat — PIN mismatch/wrong-PIN messages, locks after reload, list preview hidden, unlock works; lockout/rate-limit and Signal leak not tested
-- [x] CON-20 Read receipts on/off for this chat — Off: one tick; On: blue double ticks (only last message shows ticks) → see CON-B33
-- [!] CON-21 Send text message (end-to-end encrypted) (found in code) — English + Hindi arrive live both ways and survive reload; failed send invisible, no retry → CON-B31; new chat not live on list → CON-B35; Add Contact thread → CON-B01
-- [!] CON-22 Emoji picker — grid + tabs OK; search box does nothing → CON-B29
-- [A] CON-23 GIFs (search) (found in code) (needs external: Giphy) — /media/gif-search 503, app copes (tab silently disappears → CON-B29)
-- [!] CON-24 Stickers (Indian sticker packs) (found in code) — Desi Vibes pack sends and arrives; clipped for receiver → CON-B30
-- [A] CON-25 Voice note (record, send, play, transcript copy) (found in code) (needs AWS) — no mic in test browser: clear "Mic Permission Denied" toast; record/send/play not tested (blocked: no media device)
-- [!] CON-26 Location (real GPS, place name, Open Map) (needs AWS for place name) — works, but offline geocoder gives wrong place (Mumbai → Vidisha MP); Open Map sends coordinates to Google → CON-B32
-- [!] CON-27 Game challenge (pick game, accept / decline, play, result back in chat) — Tic Tac Toe + Quiz tu1↔tu2: send, live receive, Accept/Decline work and survive reload; challenger never enters the match; forfeit result card wrong and local-only; challenge sent while receiver not in chat is lost; "Challenge Test" title/fake "Beat my 580"; backend abort → "Not delivered". Snake/Emoji Guess not played → CON-B37, B38, B39, B40
-- [x] CON-28 Contact share (View Profile) — tu1 shares tu4; tu2 sees it live and after reload; View Profile opens /profile/testuser4; blocked sender can't deliver it; real account id in payload (code-only) → CON-B55
-- [x] CON-29 Poll (create, vote, end; encrypted) — Hindi/Telugu/emoji options; votes sync both ways and survive reload; only creator can End; "Poll ended" both sides; encryption confirmed from code (code-only); offline/queued poll → CON-B57
-- [A] CON-30 Song (trending songs, upload audio file, play) (needs AWS) — Share a Song works, card arrives live; every song "No preview", receiver 0:00; audio upload fails cleanly (503, nothing sent); real upload/playback left → CON-B41
-- [A] CON-31 Photo (with image editor filters) (needs AWS) — sheet + editor open, Vivid applies; filter chips untappable on phone; send fails cleanly "Upload failed"; send/receive/view left → CON-B42
-- [A] CON-32 Video (needs AWS) — sheet opens; file pick → "Upload failed", nothing sent; record/send/play left
-- [A] CON-33 File (needs AWS) — sheet opens ("up to 50 MB"); Hindi-named PDF → "Upload failed", nothing sent; real send/download and 50 MB limit left → CON-B52, B56, B63 (code-only)
-- [x] CON-34 View-once (found in code) — text: "Tap to view" → full-screen viewer → "Opened · expired" both sides, gone after reload; photo/video needs S3 (not tested); sync/leak issues (code-only) → CON-B61
-- [x] CON-35 Schedule message (found in code) — clock button, In 1 hour / Tonight 8 PM / Tomorrow 9 AM / custom; Hindi text shows with time and survives reload; with stored time moved +15 s it sent and tu2 got it; unencrypted storage, fires only from open app → CON-B59, B60; other timezones → Retest later
-- [!] CON-36 Offline queue (messages sent when back online) (found in code) — offline send stays "queued" forever, outbox empty, never sent after reconnect/reload, header still "Online now" → CON-B31 (extended), B52
-- [!] CON-37 Disappearing messages timer (found in code) — no timer in 1:1; only Group Settings, not saved, no expiry on messages → CON-B43; real expiry → Retest later
-- [!] CON-38 Message actions: reply, react, copy, edit, recall, delete for me, forward, pin, report (found in code) — react, edit (history), recall, delete-for-me (own only) work; reply quote never reaches peer; Copy dead; Forward fake; Report dead; no delete on received → CON-B44, B45, B46, B18 (confirmed), B51, B54, B65
-- [!] CON-39 Pinned messages bar (found in code) — pin/2 pins/cycle/unpin work; lost on reload, not shared, recalled text stays → CON-B47
-- [!] CON-40 Suggested replies (found in code) — chips invisible/untappable at 390 and 1440, fixed English → CON-B48 (see CON-I03)
-- [x] CON-41 Typing indicator (found in code) — tu2 sees "Typing…" live, clears by itself; emptying the box shows it briefly (minor); relay ignores settings → SET-B20
-- [x] CON-42 Online now / real online status (found in code) — shows while the other is in app, gone ~30–40 s after leaving, returns; no "last seen" text so timezone n/a
-- [!] CON-43 Message ticks: sent / read / failed — one tick on send, blue double on read when live; after rapid reloads the server drops receipts (rate limit) and messages stay on one tick forever; failed = tiny icon → CON-B33 (extended), B31, B53
-- [x] CON-44 Translate a message (found in code) — Hindi/Telugu translate on device, "Only understood part of this", Hide works; poor quality; own messages also get Translate → CON-I11
-- [!] CON-45 Shared Pulse / Spark / Vibe cards in chat — Pulse + Spark cards arrive live, survive reload, open the item; deleted Spark → "isn't available" + Back; Send-to button half under bottom bar; Vibe card untestable (no Vibes, needs S3) → CON-B49, B58 (code-only)
-- [x] CON-46 Birthday wish pre-filled from Calendar — reminder today for tu2: "🎂 Wish" opens chat with wish typed, nothing sent until Send, tu2 receives; date right; draft returns after reload → CON-B50
-- [x] CON-47 Offline delivery (missed messages arrive on open) (found in code) — tu2 away, tu1 sent Hindi + Telugu; list showed "🔒 New messages waiting" 2; both arrived correctly on open
-- [x] CON-48 History sync to my other devices (found in code) — tu1 on a second context/new device got the whole thread in ~7 s (polls, cards, scheduled, queued); that device shows the CON-B33 red banner; retention setup re-appears on each new device → CON-B61 (code-only)
-- [x] CON-49 Chat bond / streak details sheet (found in code) — flame opens sheet (1 Day, Started 8 Dec 2026, Best ever, Today ✓), phone + desktop, Escape closes; wrong date in other timezone is CON-B06
+- [ ] CON-16 Mood (set my mood, see their mood live)
+- [ ] CON-17 Chat background (wallpaper, colours, custom hue, glass/tinted, from gallery)
+- [ ] CON-18 Chat theme + energy animation (found in code)
+- [ ] CON-19 Lock chat / unlock chat
+- [ ] CON-20 Read receipts on/off for this chat
+- [ ] CON-21 Send text message (end-to-end encrypted) (found in code)
+- [ ] CON-22 Emoji picker
+- [ ] CON-23 GIFs (search) (found in code) (needs external: Giphy)
+- [ ] CON-24 Stickers (Indian sticker packs) (found in code)
+- [ ] CON-25 Voice note (record, send, play, transcript copy) (found in code) (needs AWS)
+- [ ] CON-26 Location (real GPS, place name, Open Map) (needs AWS for place name)
+- [ ] CON-27 Game challenge (pick game, accept / decline, play, result back in chat)
+- [ ] CON-28 Contact share (View Profile)
+- [ ] CON-29 Poll (create, vote, end; encrypted)
+- [ ] CON-30 Song (trending songs, upload audio file, play) (needs AWS)
+- [ ] CON-31 Photo (with image editor filters) (needs AWS)
+- [ ] CON-32 Video (needs AWS)
+- [ ] CON-33 File (needs AWS)
+- [ ] CON-34 View-once (found in code)
+- [ ] CON-35 Schedule message (found in code)
+- [ ] CON-36 Offline queue (messages sent when back online) (found in code)
+- [ ] CON-37 Disappearing messages timer (found in code)
+- [ ] CON-38 Message actions: reply, react, copy, edit, recall, delete for me, forward, pin, report (found in code)
+- [ ] CON-39 Pinned messages bar (found in code)
+- [ ] CON-40 Suggested replies (found in code)
+- [ ] CON-41 Typing indicator (found in code)
+- [ ] CON-42 Online now / real online status (found in code)
+- [ ] CON-43 Message ticks: sent / read / failed
+- [ ] CON-44 Translate a message (found in code)
+- [ ] CON-45 Shared Pulse / Spark / Vibe cards in chat
+- [ ] CON-46 Birthday wish pre-filled from Calendar
+- [ ] CON-47 Offline delivery (missed messages arrive on open) (found in code)
+- [ ] CON-48 History sync to my other devices (found in code)
+- [ ] CON-49 Chat bond / streak details sheet (found in code)
 
 ### Groups
-- [x] CON-50 Group info — opens from chat header; name/count/tabs OK phone+desktop; non-member 403, removed user sees 'Group not found'; owner labelled just Admin → CON-B84, tab labels cut → CON-B88, avatar differs → CON-B85, backend-down wrongly 'Group not found' → CON-B89; description/rules → CON-B02
-- [!] CON-51 Members — list/add/make admin/remove work across users and are role-checked by server; admin sees forbidden actions, no feedback (toast has no listener) → CON-B80, B82; first-name-only confirms → CON-B83; all 'Offline' → CON-B90; picker only follow/followers → CON-B91; removed member's name lost → CON-B87; fake Mute member, dead Message/Profile/Block (code-only) → CON-B99, B100
-- [!] CON-52 News — admin posts, members see it with correct timezone, Hindi OK; list is device-local so empty until chat opened → CON-B86
-- [x] CON-53 Polls tab — create, vote, shows for all, Hindi/Telugu OK; device-local list → CON-B86
-- [!] CON-54 Vibes tab — empty state OK; Send-to picker has no groups so tab can't be filled → CON-B92; device-local → CON-B86
-- [!] CON-55 Group settings — Edit Group Info only changes local state (not saved, others never see) → CON-B81; 'Group Settings' row dead → CON-B03; rules → CON-B02; slow mode/disappearing not saved → CON-B43
-- [!] CON-56 Signal / mute — Mute sheet label lost on reload, muted member still gets Signal notification, no group name in it → CON-B93
-- [x] CON-57 Exit group — confirm, notice for others, group leaves list; lands on Pulse not Connect → CON-B94; last leaver deletes group on server
-- [!] CON-58 Delete group — button does nothing (re-confirmed) → CON-B03
-- [!] CON-59 Invite link — copy/share/reset (with native confirm) work, old link 404 after reset, join page shows only name+count; 'X added X' → CON-B15; fake 'Copied!' (code-only) → CON-B95; write-on-read → CON-B96; always on, removed members can rejoin (code-only) → CON-B103
-- [A] CON-60 Media & files count — needs S3: group upload shows clear 'Upload failed'; count could not be tested (device-local count → CON-B86)
-- [x] CON-61 Group 'Seen by' — names shown after all open it, survives reload; unbounded timestamp trust (code-only) → CON-B105
-- [!] CON-62 System notices — created/added/admin/removed/left/joined correct per viewer with 'You'; late-opened order and old history for re-joiner → CON-B97; 'X added X' → CON-B15
-- [!] CON-63 Removed from group banner — no banner; raw 'Not authorized to join room gconv-…' with RETRY, composer stays open, sends fail with raw text → CON-B98
-- [x] CON-64 Sender name/photo on group messages — coloured name + avatar + admin crown correct in all 5 contexts, times right per timezone; 'Test:' first-name preview → CON-B83; dicebear seeded by real user id (code-only) → CON-B104
+- [ ] CON-50 Group info
+- [ ] CON-51 Members
+- [ ] CON-52 News
+- [ ] CON-53 Polls tab
+- [ ] CON-54 Vibes tab
+- [ ] CON-55 Group settings
+- [ ] CON-56 Signal / mute
+- [ ] CON-57 Exit group
+- [ ] CON-58 Delete group
+- [ ] CON-59 Invite link
+- [ ] CON-60 Media & files count
+- [ ] CON-61 Group 'Seen by'
+- [ ] CON-62 System notices
+- [ ] CON-63 Removed from group banner
+- [ ] CON-64 Sender name/photo on group messages
+
+### Built improvements (CON) — test these too
+
+_Added for run 2: improvement ideas from run 1 that were built in the 11 improvement rounds (Dec 16–18). Test each one like the items above and mark it the same way (`[x]`, `[!]` → finding ID, `[A]`, `[B]` with a reason). The runner does not count these (the 379 total stays the same), so the module and its reviewer must make sure none is left `[ ]`. Full idea text: `qa-archive/2026-12-run1/MASTER_TABLE.md` (grep the ID)._
+
+- [ ] CON-I01 Desktop two-pane layout — should now: list left (~380 px), chat right; clicking another chat swaps only the right side (round 1)
+- [ ] CON-I02 Search inside a chat + search message text from the list — should now: "Search in chat" with ↑/↓ and highlighted matches; Connect search also matches message text (messages are on the device) (round 1)
+- [ ] CON-I03 Smart replies that understand Hinglish and Indian languages — should now: detect Hinglish/Indian scripts (detectLanguage) and offer "Done 👍", "Chalo 🔥", "Kitne baje?"; plan-aware replies (round 1)
+- [ ] CON-I04 One-screen group creation that opens the group — should now: default name from members, only photo + name on step 2, open the new group straight away, chips with first name + @username (round 1)
+- [ ] CON-I05 Always-visible filter chips (All / Unread / Groups / folders) with unread counts (round 1)
+- [ ] CON-I06 Fuller chat ⋮ menu and tappable header: View profile, Search, Mute (8h / 1 week / always), Media & files, Read receipts, Lock, Disappearing timer, Block / Report (round 1)
+- [ ] CON-I08 "Jump to latest" pill, no forced scrolling — should now: scroll only when near the bottom, neon "↓ 2 new" pill, "New messages" line (round 1)
+- [ ] CON-I09 Per-chat drafts — should now: save per chat on the device; list shows "✏️ Draft: …" (round 1)
+- [ ] CON-I11 Wider bubbles; quieter "Translate" — should now: bubbles up to ~75% width, no Translate on own messages, small 🈯 on others' (round 1)
+- [ ] CON-I12 Roomier phone composer, slimmer top — should now: fold view-once and Mood into "+", hide the stats bar in chats (round 1)
+- [ ] CON-I13 Slim Vibe Stories ring row; group header shows who is inside — should now: 64 px avatar rings row (hidden when empty), group subtitle "You, A, B" or "A typing…" (round 1)
+- [ ] CON-I16 Midnight schedule presets — should now: add "12:00 AM tonight" (birthday wish) and "Tomorrow 7 AM", plus a "Schedule 12 AM" chip when Calendar knows a birthday (round 1)
+- [ ] CON-I17 Honest scheduled-send note + "Scheduled (2)" strip — should now: a one-line note, a clock row above the composer to edit/cancel, an overdue badge on Connect (round 1)
+- [ ] CON-I18 Streak "about to break" nudge — should now: after ~20 h the chip pulses amber with "6h left", list row gets a 🔥 dot, one tap fills "Keep the streak 🔥" (round 1)
+- [ ] CON-I20 Better New Chat sheet — should now: row of recent/followed avatars on top (1 tap), search in the sheet, "Invite a friend" link (round 1)
+- [ ] CON-I27 @mentions in group chat — should now: "@" opens member list, chip stored inside the encrypted body, "@" badge on the chat row, "Mentions only" mute (round 1)
+- [ ] CON-I28 Group-wide pinned announcement bar — should now: newest News post as a slim bar atop chat; admin pin for everyone via encrypted control message (round 1)
+- [ ] CON-I29 Group Info tabs: icon + full word, scrollable pills, glowing underline, counts ("Members 3") (round 1)
+- [ ] CON-I33 Member rows: Owner/Admin/Member pills, green dot + last active, tap row for one action sheet. Merge with CON-I26 (round 1)
+- [ ] CON-I35 Quick-action row on Group Info: Message / Search / Add / Link / Mute as glass circles (Add/Link admin-only) (round 1)
+- [ ] CON-I07 Swipe-to-reply and double-tap-to-react on phone; hover bar + right-click on desktop (round 4)
+- [ ] CON-I10 More reactions; keep the held message visible — should now: "+" opens the full emoji picker, recents first, held bubble stays sharp (round 4)
+- [ ] CON-I15 Draw only the messages on screen — should now: last ~40, load older on scroll-up, no entry animation for old ones (round 4)
+- [ ] CON-I19 Mood and "typing…" on the chat list row — should now: mood emoji on the avatar corner, neon-blue "typing…" in place of the preview (round 4)
+- [ ] CON-I21 Game "Rematch" + tally in chat — should now: Rematch on the result card and "You 3 – 2 Ravi" (round 4)
+- [ ] CON-I22 Message info (sent / delivered / read times) in the long-press menu; in groups who has read (round 4)
+- [ ] CON-I23 Starred messages + a "Starred" list — should now: ⭐ in the menu stored on device, list with jump-to (round 4)
+- [ ] CON-I24 Poll templates with Indian examples ("Where to eat? / Movie tonight? / Cricket at 6?") and a "Winner" card when the poll ends (round 4)
+- [ ] CON-I25 Chat-list row states in neon style: purple left edge on pinned rows, 🔕 on muted, one swipe tray Pin/Mute/Delete, cap of 3 pins (round 4)
+- [ ] CON-I30 "Media, Links, Docs" gallery with Photos/Links/Files/Voice, filled from so new devices get it (round 4)
+- [ ] CON-I31 Search inside a group (messages with filters; members search box above 8 members) (round 4)
+- [ ] CON-I32 Invite-link controls: admin approval, expiry (1 day/7 days/never), use limit, QR code, "Join requests" strip. Needs backend first (round 4)
+- [ ] CON-I34 "Only admins can send" toggle and slow mode for big/announcement groups; mute presets on the Mute button. Needs backend flags (round 4)
+- [ ] CON-I37 News/Polls empty states with one-tap starter chips ("Plan a meetup", "Ask a question") and bottom padding (round 4)
+- [ ] CON-I38 Desktop: Group Info as a right-hand glass panel beside the chat. Goes with CON-I01 (round 4)
+- [ ] CON-I14 Show the chat list instantly; cut duplicate calls — should now: show the last saved list immediately and refresh in the background; share one request/30 s cache for stats, missions, profile (built before round 1)
+- [ ] CON-I26 Per-member role badges Owner/Admin/Member with hidden forbidden actions, "last active" instead of "Offline", clear Exit/Delete area for owner. (Small) (built before round 1)
 
 ## 5. Calls & Live (CALL) (found in code — whole module)
 
-- [!] CALL-01 Voice call 1:1 (ring, answer, decline, busy, timeout, hang up) (found in code) — ring/answer/decline/hang-up PASS; busy, ring timeout, missed-call log, quick replies FAIL → CALL-B03, B05, B06, B08
-- [!] CALL-02 Video call 1:1 (found in code) — ring/answer/two-way video PASS; phone layout broken, caller ringing screen bare → CALL-B04, B10
-- [!] CALL-03 Mute mic / camera off / switch (found in code) — mute/camera/flip/speaker work; no remote mute/camera-off indicator, phone control bar cut off → CALL-B09, B04
-- [!] CALL-04 Group call from a group chat — panel opens, controls have aria-labels; remote media never connects, ring-answer opens 1:1 screen instead of group, peers named 'Guest local-…' → CALL-B17, B18
-- [x] CALL-05 Screen share — PASS in 1:1 (remote sees stream + banner); group remote receipt not verifiable because group media fails (CALL-B17)
-- [!] CALL-06 Raise hand — callee's hand not shown to caller in 1:1; group remote not verifiable → CALL-B21
-- [x] CALL-07 Emoji reactions — PASS in 1:1 and live stream; group: u2's reaction reached u1 but not u4 (partial, see CALL-B17)
-- [x] CALL-08 Picture-in-picture — PASS in 1:1 video (enter/exit); no PiP in group panel (improvement)
-- [x] CALL-09 Call bookmarks — save works (POST 201, DB row); no screen lists bookmarks, callee row stores name 'Chat' → CALL-B22, B03, B15
-- [!] CALL-10 Polls and tasks in a group call — sync works; panels unclickable (hidden behind chat background) → CALL-B20
-- [x] CALL-11 Call error banner — PASS (mic blocked shows message, auto-dismiss ~7s); generic title → CALL-B15
-- [!] CALL-12 Live streams /live — go live, discover, chat, reactions, polls, guest request work; first-load discover fails, approved guest never connects, no co-host UI, stream end not shown to viewers, viewers see no video → CALL-B16, B19, B14
-- [!] CALL-13 Host controls — none reachable in group calls or live streams (no mute/remove/lock/slow mode UI) → CALL-B14; world voice room host controls not tested (needs Worlds setup, run in WLD module)
+- [ ] CALL-01 Voice call 1:1 (ring, answer, decline, busy, timeout, hang up) (found in code)
+- [ ] CALL-02 Video call 1:1 (found in code)
+- [ ] CALL-03 Mute mic / camera off / switch (found in code)
+- [ ] CALL-04 Group call from a group chat
+- [ ] CALL-05 Screen share
+- [ ] CALL-06 Raise hand
+- [ ] CALL-07 Emoji reactions
+- [ ] CALL-08 Picture-in-picture
+- [ ] CALL-09 Call bookmarks
+- [ ] CALL-10 Polls and tasks in a group call
+- [ ] CALL-11 Call error banner
+- [ ] CALL-12 Live streams /live
+- [ ] CALL-13 Host controls
+
+### Built improvements (CALL) — test these too
+
+_Added for run 2: improvement ideas from run 1 that were built in the 11 improvement rounds (Dec 16–18). Test each one like the items above and mark it the same way (`[x]`, `[!]` → finding ID, `[A]`, `[B]` with a reason). The runner does not count these (the 379 total stays the same), so the module and its reviewer must make sure none is left `[ ]`. Full idea text: `qa-archive/2026-12-run1/MASTER_TABLE.md` (grep the ID)._
+
+- [ ] CALL-I02 No ring sound, vibration, tab-title alert or hidden-tab notification for incoming calls (code-only). Add looping ring + vibrate + title flash; Notification with Accept/Decline when hidden (round 5)
+- [ ] CALL-I03 Audio output/mic picker (earpiece/speaker/Bluetooth) via enumerateDevices/setSinkId; speaker button is only a visual (code-only) (round 5)
+- [ ] CALL-I04 Live: honest wording while viewers can't see video; discovery cards with host avatar, pulsing LIVE chip, category chips, viewer count, scheduled countdown (round 5)
+- [ ] CALL-I05 Call-ended summary card (length, Call back, Message, Close) and call entries in chat; 'Decline with message' should really send via sendChatMessageHeadless (see B08) (round 5)
+- [ ] CALL-I06 Go-live 'Ready?' preview screen (camera preview, mic/camera toggles, share link) before going live (round 5)
+- [ ] CALL-I07 Screen wake lock during calls; low-data mode; replace blur-on-poor-signal with 'Switch to audio only' offer (code-only) (round 5)
+- [ ] CALL-I08 Group call panel: keep 4 main buttons, move rest to labelled 'More' sheet; 'People' sheet with muted/hand-up and host Mute all (round 5)
+- [ ] CALL-I09 One shared dark neon call look (video screen uses teal gradients); lazy-load call screens (2.5k lines) on first call with preload from chat (code-only) (round 5)
 
 ## 6. Pulse (PUL)
 
-- [x] PUL-01 Mood (pick mood for post, mood tabs on feed) — PASS: 6 mood cards in composer, label on post, mood tabs filter (tu8 saw Funny post; empty Chill tab is friendly), 'Today feels 100% Funny' bar; backend-down loop → PUL-B01, B02
-- [!] PUL-02 Write a post — works + persists + tu8/tu9 see it (Hindi/Telugu/emoji/HTML text safe), 4000-char limit refused with clear text and saved to Drafts; but wrong 'now' label on author's own older posts, runaway requests and raw 'Failed to fetch' when backend is down, duplicate calls → PUL-B01, B02, B03, B04, B16, I01
-- [x] PUL-03 Emoji — PASS: emoji (incl. ZWJ family, 🙏🎵📝) typed, saved and shown the same to tu8/tu9; no emoji picker in composer → PUL-I02; (flag shows 'IN' on Windows fonts = environment)
-- [x] PUL-04 Text post (background colour) — PASS: 10 colours, yellow post (dark text) saved as bgColor #FFD166, seen by tu8, persists after reload; low contrast action icons on light colours → PUL-B15
-- [A] PUL-05 Photo post (one or many) (needs AWS) — picker + previews (many tiles, X to remove) work; Post → 3x `/media/presigned-url` 503 → in-composer 'Upload failed, please try again.', no post created, no blob: URL sent (good). Real upload not tested; message is generic → PUL-I04
-- [A] PUL-06 Video post (needs AWS) — video picker + preview work; Post → 503 → 'Upload failed, please try again.', nothing posted (good). Real upload / playback not tested (S3 off)
-- [x] PUL-07 Music on a post — PASS: Library + Picks tabs (Picks = same tracks with rank numbers 1-7, no real ranking), My Audio upload screen (needs S3, not tried), pick 'Sunny', pill 'PLAYING' on post, tu8/tu9 see it ('TAP TO PLAY'); small design bug (genre chips squashed) → PUL-B11
-- [x] PUL-08 Poll post + voting (found in code) — PASS: 3-option Hindi/Telugu poll, tu8 voted + changed vote, tu6 voted; 2 votes / % correct for both after reload
-- [!] PUL-09 Long article post (themes Dawn/Forest/Neon…) (found in code) — article with forest cover posts, reader view fine (Hindi+Telugu, 500-char counter); a failed cover PHOTO upload is silent (dead toast) → PUL-B08; theme names missing → PUL-I04
-- [!] PUL-10 Pulse Battle post (found in code) — not available: no way to create or see a battle, only dead mock code with fake votes → PUL-B12 (code-only)
-- [!] PUL-11 Time capsule (opens later) (found in code) — create via UI works, sealed card with live countdown for others (times right in NY 4:44 PM / London 9:44 PM / Tokyo 7:45 AM), server hides text, opened by itself at unlock (API capsule, tu8). But tu8 can comment/react on a sealed capsule → PUL-B05; default time invalid + card overflow → PUL-B10. Retest later: UI capsule + midnight wording
-- [!] PUL-12 Schedule a post + "Scheduled Pulses" list (found in code) — scheduling works (UI 'Tomorrow 9AM' = 09:00 IST; API +100 s post went live on time, tu8 saw it, server hides it before); 'Scheduled Pulses' list is dead, label 'Just now', no cancel/reschedule → PUL-B09; scheduled post shown to another account in same browser → PUL-B06; react/comment allowed → PUL-B05. Retest later: UI schedule + midnight
-- [!] PUL-13 Drafts (found in code) — Cancel saves ('Saved to Drafts'), badge, resume after reload (text, mood, photos), delete, post removes draft; BUT drafts leak to another account on the same browser → PUL-B06, large draft lost with success toast → PUL-B07, collab not kept → PUL-B13
-- [A] PUL-14 Tag people / collab partner (found in code) — Tag works (tu8+tu9 tagged, 'with @…' line, mention notification to tu9 and tu8); collab needs 2 photos = S3, so the real collab post could not be sent; no photo-count check → PUL-B13, B14
-- [!] PUL-15 Comment controls (turn off, filter words) (found in code) — server side works (comments off → 403 COMMENTS_OFF, filtered word → 403, only author can change, words not leaked; tu8 saw 'Comments are turned off'); BUT the author's 'Comment settings' sheet never opens (⋯ → Comment settings does nothing) → PUL-B32; filtered comment gives no message → PUL-B25; comment box under the nav → PUL-B33
-- [!] PUL-16 Feed tabs: For You / Following / Trending (found in code) — For You, Following (only followed people, friendly empty state for fresh_pul 'Your Following feed is empty') and Trending (only posts with reactions/comments, 'Nothing is rising yet' otherwise) work, desktop 1440 + phone fine, mood tabs persist; BUT Following refresh loads non-followed authors → PUL-B24; backend down: Following says 'empty' (a lie) → PUL-B29, For You/Trending raw 'Failed to fetch' + endless request loop → PUL-B01/B02 (165 console errors in ~40 s); private accounts appear in For You/Trending → PUL-B18; duplicate calls → PUL-B03
-- [x] PUL-17 Reactions (pick reaction, who reacted) (found in code) — PASS: long-press picker (9 reactions), tu8 Giggles + tu9 Blaze (API), counters/chips right after reload for tu6/tu9, 'who reacted' sheet lists Test User 9 / 8 with tabs per reaction; Hindi/Telugu fine. Blocked-user reaction check → see PUL-B20 (later in this run)
-- [!] PUL-18 Comments + replies, delete comment (found in code) — comment + reply (Hindi/Telugu/emoji) work, tu6 sees them with names, replies nest, reload keeps them; BUT no way to delete a comment in the app (server delete works) → PUL-B27; box under nav → PUL-B33; filtered comment silent → PUL-B25; backend down: '(0)' with no error → PUL-B26; no owner delete → PUL-I05
-- [x] PUL-19 Save / unsave post (found in code) — PASS: save from feed (toast, bookmark fills), appears in Identity → Saved, unsave from feed + from Saved viewer, server list matches after reload; viewer wording/placeholder problems → PUL-B34 (backend-down case tested separately)
-- [!] PUL-20 Repost, Quote & Repost, undo (found in code) — Instant Repost + Quote & Repost (Hindi/Telugu quote) work, followers (tu9, tu8) see them with 'X reposted', 409 'already reposted' handled; BUT no undo in the app → PUL-B35, counter only on device → PUL-B36; private/blocked post can be reposted (API) → PUL-B19
-- [!] PUL-21 Share: Send in Connect, Share as Spark, share externally (WhatsApp etc.), copy link (found in code) — Copy link (right /post/<id> URL, 'Copied!'), WhatsApp/X/Facebook links, native 'See all', Share as Spark and Send in Connect all work (card arrives for tu8 with right text and local time 05:07 PM); BUT Send button/Telegram/See all sit under the nav → PUL-B33, no sign in the recipient's Connect list + 'View Post' lands on the feed → PUL-B37, Spark has no credit → PUL-B38
-- [!] PUL-22 Post "⋯" menu: edit, delete, copy link, follow, hide, mute, block, report (found in code) — Edit text (25/4000 counter, tu9 sees it), Delete (confirm, server 404 after, gone for others), Copy link, Follow/Unfollow, Report (reason list → 201 → 'Thanks — we'll review this post', stored in `content_reports`), Mute (server-side: posts/hashtag/trending/reposts hide tu6, persists, unmute via API ok), Block (removes follows, feeds hide both ways, persists) all work and non-owners get 403 on edit/delete; BUT Hide comes back as a repost card after reload, device-only → PUL-B31; blocked/private users can still read/comment/react/repost by id and notify → PUL-B17/B19/B20/B21; comment settings dead → PUL-B32
-- [!] PUL-23 Full-screen post viewer (found in code) — opens from Identity tiles (own, Saved, Reposts, other's profile): author, reactions chips, like/comment/share/save, quick comments, X; BUT red 'Delete' on Saved only unsaves, placeholder '@member_tuser6', 'Just now' on old posts, 'Original Audio' on text posts → PUL-B34; share/comment sheets under the nav → PUL-B33
-- [!] PUL-24 Hashtag page `/hashtag/:tag` (found in code) — works for English tags (count, posts, tap → feed, friendly empty state '0 posts • No posts with #x yet' also for fresh_pul); BUT Hindi/Telugu tags (#पोस्ट, #తెలుగు) → 'That isn't a valid hashtag' and server 400 → PUL-B40; private-account posts listed to non-followers → PUL-B18
-- [!] PUL-25 Open a shared post link `/post/:id` (found in code) — other user's post and own post open (feed with the post first, URL → `/?id=`); BUT a deleted post and a garbage id show the normal feed with no message → PUL-B30; a blocked/private author's post opens by link → PUL-B17
-- [!] PUL-26 "New posts" button / pull to refresh (found in code) — pull-to-refresh refreshes the list, but on Following it loads posts from people you do not follow → PUL-B24; the 'new posts' pill never appears (counter is never raised) → PUL-B24
-- [!] PUL-27 Pinned posts (found in code) — pin up to 3 on Identity (server enforces: 4th → 400, others' posts → 403), pinned first + pin icon, tu9 sees them first on tu6's profile, kept after reload; BUT pin button invisible on phone and no error for the 4th pin → PUL-B41; any user can read pins of private/blocked users → PUL-B22; broken image tile for sealed capsule → PUL-B42
-- [x] PUL-28 Add a post as a chapter to a book (found in code) — PASS: article → ⋯ → 'Add to a book' → picker (+New or pick book) → 'Chapter 1 · PUL28 test book' label on the card, server book has the chapter (673 chars), menu then offers 'Remove from "…"', tu9 (London) sees the article with the book label; Hindi/Telugu article text fine. (Remove from book not clicked; book reader/Publications screen belong to BOK)
+- [ ] PUL-01 Mood (pick mood for post, mood tabs on feed)
+- [ ] PUL-02 Write a post
+- [ ] PUL-03 Emoji
+- [ ] PUL-04 Text post (background colour)
+- [ ] PUL-05 Photo post (one or many) (needs AWS)
+- [ ] PUL-06 Video post (needs AWS)
+- [ ] PUL-07 Music on a post
+- [ ] PUL-08 Poll post + voting (found in code)
+- [ ] PUL-09 Long article post (themes Dawn/Forest/Neon…) (found in code)
+- [ ] PUL-10 Pulse Battle post (found in code)
+- [ ] PUL-11 Time capsule (opens later) (found in code)
+- [ ] PUL-12 Schedule a post + "Scheduled Pulses" list (found in code)
+- [ ] PUL-13 Drafts (found in code)
+- [ ] PUL-14 Tag people / collab partner (found in code)
+- [ ] PUL-15 Comment controls (turn off, filter words) (found in code)
+- [ ] PUL-16 Feed tabs: For You / Following / Trending (found in code)
+- [ ] PUL-17 Reactions (pick reaction, who reacted) (found in code)
+- [ ] PUL-18 Comments + replies, delete comment (found in code)
+- [ ] PUL-19 Save / unsave post (found in code)
+- [ ] PUL-20 Repost, Quote & Repost, undo (found in code)
+- [ ] PUL-21 Share: Send in Connect, Share as Spark, share externally (WhatsApp etc.), copy link (found in code)
+- [ ] PUL-22 Post "⋯" menu: edit, delete, copy link, follow, hide, mute, block, report (found in code)
+- [ ] PUL-23 Full-screen post viewer (found in code)
+- [ ] PUL-24 Hashtag page `/hashtag/:tag` (found in code)
+- [ ] PUL-25 Open a shared post link `/post/:id` (found in code)
+- [ ] PUL-26 "New posts" button / pull to refresh (found in code)
+- [ ] PUL-27 Pinned posts (found in code)
+- [ ] PUL-28 Add a post as a chapter to a book (found in code)
+
+### Built improvements (PUL) — test these too
+
+_Added for run 2: improvement ideas from run 1 that were built in the 11 improvement rounds (Dec 16–18). Test each one like the items above and mark it the same way (`[x]`, `[!]` → finding ID, `[A]`, `[B]` with a reason). The runner does not count these (the 379 total stays the same), so the module and its reviewer must make sure none is left `[ ]`. Full idea text: `qa-archive/2026-12-run1/MASTER_TABLE.md` (grep the ID)._
+
+- [ ] PUL-P-I01 Faster first view: ~40 calls and /presence x11 before the first post. Show last visit's cached posts at once, batch presence in one call after first paint, lazy-load images (round 3)
+- [ ] PUL-P-I02 Mute words / "Not interested": only per-person mute/block exists. Add Settings > Hidden words (Hindi/Hinglish/#tags) and a collapsed "Hidden post – Show" strip (round 3)
+- [ ] PUL-I01 PUL-02: no character counter in the composer — a post over 4000 characters is only refused by the server after Post ('A post's text can be at most 4000 characters (articles can be longer)'; it is saved to Drafts, which is good). Add '3980/4000' counter that turns red (round 6)
+- [ ] PUL-I02 PUL-03: no emoji picker in the composer (emoji only via the phone/PC keyboard); emoji in text work (ZWJ family, flags show as 'IN' text on Windows fonts — environment). Add a small emoji button + recent emoji (round 6)
+- [ ] PUL-I03 PUL-12/13: drafts and schedule live only on one device (drafts in browser storage). Sync drafts to the server, show 'scheduled' as its own list with time in the viewer's zone, and add 'Reschedule' (round 6)
+- [ ] PUL-I04 PUL-09/07: article cover themes have no names/labels (Dawn/Forest/Neon…) — 6 plain gradient squares; media upload error says only 'Upload failed, please try again' even when the server says uploads are not set up (503 S3_BUCKET_NAME/S3_REGION are not set) and 3 pre-signed calls are made one after another. Give names + a… (round 6)
+- [ ] PUL-I06 PUL-22/23: an edited post shows no 'edited' mark (tu9 saw the new text with the same time label); post time labels are only relative ('26m ago') — fine, and capsule/scheduled/chat-card times were right in NY (5:45 PM / 05:07 PM) and IST. Also the Pulse viewer/profile tiles could use real names (the viewer title shows… (round 6)
+- [ ] PUL-P-I04 Search inside Pulse: no search for posts/people/tags. Add magnifier with Posts/People/Tags tabs, recent searches and trending tags (round 6)
+- [ ] PUL-P-I05 Link preview cards: a pasted URL is plain text. Show a glass card (title, image, domain) with "Remove preview" in the composer (round 6)
+- [ ] PUL-P-I06 Alt text for photos: no way to describe an image (screen readers, slow data) (round 6)
+- [ ] PUL-P-I07 Own-post insights: no numbers beyond likes/comments. Tap views on own post for a sheet with views, reach, saves, shares (round 6)
+- [ ] PUL-P-I08 Save folders: Saved is one flat list. Long-press Save to pick a collection (Read later, Recipes…); tap saves to last used (round 6)
+- [ ] PUL-P-I09 Double-tap a photo to react; swipe between posts in the full-screen viewer (respect reduced motion) (round 6)
+- [ ] PUL-P-I10 Composer polish: tools in a 2-row grid instead of sideways scroll, cap desktop width ~560px centred, close sheet on Post and show "Posting…" bar with 5 s Undo. Also share one glass style class instead of many bg-black/60 backdrop-blur-xl copies (round 6)
 
 ## 7. Spark (stories) (SPK) (found in code — whole module)
 
-- [x] SPK-01 Create a text Spark (theme, mood) (found in code) — PASS: Hindi/Telugu text, mood saved, 1 POST /sparks 201, other users see it after reload; offline backend shows clear toast. Design: SPK-B11
-- [A] SPK-02 Create a photo / video Spark (camera or gallery, filters, trim) (found in code) (needs AWS) — needs S3: /media/presigned-url returns 503 locally; honest alert shown, no POST /sparks, no blob: URL sent. Camera/filters/trim not exercised. Filters/trim not saved to server → SPK-B01; alert() → SPK-B12
-- [!] SPK-03 Music, mentions, tag people, question, challenge, link on a Spark (found in code) → SPK-B01, SPK-B02, SPK-B04, SPK-B05 — music + @mention notification work, <script> text escaped; challenge/Q&A/quiz/slider/link/countdown/tags not sent to server; sticker panels have no entry point
-- [!] SPK-04 Who can see: Everyone / Followers / Close Friends (found in code) → SPK-B03 — server rules PASS (author, follower, close friend, non-follower checked via API); text Sparks have no audience picker (only photo/video, which need S3)
-- [!] SPK-05 Collab Spark (invite partner, accept) (found in code) → SPK-B06, SPK-B07, SPK-B08, SPK-B10 — invite/accept/notification work across users; decline and third-user view not tested; partner/expiry validation gaps, duplicate rings
-- [!] SPK-06 Spark row on Pulse, mood filter for Sparks (found in code) → SPK-B09, SPK-B17, SPK-B18 — row + mood filter work, Hindi text OK, empty mood message shown; filter not applied inside viewer; row shows raw username
-- [x] SPK-07 Spark viewer: next/prev, pause (found in code) — PASS: 5.0s per Spark, progress bars, tap 30%/70%, swipe, arrows, Esc, hold-to-pause. Minor: Space doesn't pause, meter covers tap zone, no labels → SPK-B18, SPK-B11
-- [!] SPK-08 Reply to a Spark (goes to chat) (found in code) → SPK-B13 — reply is a private server comment (POST /comments/spark/:id), author gets Signal notification + Insights entry; NOT a 1:1 E2E chat message. Error path shows honest message
-- [!] SPK-09 "Add Yours" (found in code) → SPK-B01 — creator entry point unreachable and no backend field; chain count is local-only (live test blocked; code confirmed)
-- [!] SPK-10 Insights: total views + seen by (owner only) (found in code) → SPK-B15, SPK-B16 — owner-only works (non-owner 403), one view per user, count correct; view endpoint skips visibility, seen-by order reversed
-- [!] SPK-11 Add to highlight / create highlight / remove (found in code) → SPK-B25 — create/add/remove work, others see highlights (Hindi/Telugu titles), error message honest; 24h expiry of a NEW highlighted Spark → Retest later
-- [!] SPK-12 Delete, save, copy link, report Spark, block user (found in code) → SPK-B19, SPK-B20, SPK-B21, SPK-B22 — delete and copy link PASS; fake delete success, fake local-only Save, report goes to wrong Spark when story auto-advances, block not enforced on GET /sparks/:id
-- [!] SPK-13 Re-share a post as a Spark (found in code) → SPK-B23, SPK-B24 — reshare works in 1 tap + notification; no source validation, no "reshared from" credit
-- [x] SPK-14 Open a shared Spark link `/spark/:id` (found in code) — PASS: owner/other user open it, deleted/unknown/non-visible show friendly "isn't available", logged-out → login → back to Spark, no raw ids. Minor: malformed id shows connection error → SPK-B26
+- [ ] SPK-01 Create a text Spark (theme, mood) (found in code)
+- [ ] SPK-02 Create a photo / video Spark (camera or gallery, filters, trim) (found in code) (needs AWS)
+- [ ] SPK-03 Music, mentions, tag people, question, challenge, link on a Spark (found in code)
+- [ ] SPK-04 Who can see: Everyone / Followers / Close Friends (found in code)
+- [ ] SPK-05 Collab Spark (invite partner, accept) (found in code)
+- [ ] SPK-06 Spark row on Pulse, mood filter for Sparks (found in code)
+- [ ] SPK-07 Spark viewer: next/prev, pause (found in code)
+- [ ] SPK-08 Reply to a Spark (goes to chat) (found in code)
+- [ ] SPK-09 "Add Yours" (found in code)
+- [ ] SPK-10 Insights: total views + seen by (owner only) (found in code)
+- [ ] SPK-11 Add to highlight / create highlight / remove (found in code)
+- [ ] SPK-12 Delete, save, copy link, report Spark, block user (found in code)
+- [ ] SPK-13 Re-share a post as a Spark (found in code)
+- [ ] SPK-14 Open a shared Spark link `/spark/:id` (found in code)
+
+### Built improvements (SPK) — test these too
+
+_Added for run 2: improvement ideas from run 1 that were built in the 11 improvement rounds (Dec 16–18). Test each one like the items above and mark it the same way (`[x]`, `[!]` → finding ID, `[A]`, `[B]` with a reason). The runner does not count these (the 379 total stays the same), so the module and its reviewer must make sure none is left `[ ]`. Full idea text: `qa-archive/2026-12-run1/MASTER_TABLE.md` (grep the ID)._
+
+- [ ] SPK-I01 Fewer-tap composer: text Spark 4 taps, photo 5-6 -> open creator straight from the + tile, type as a tab, remember last mood/audience (round 6)
+- [ ] SPK-I03 Ship stickers one at a time (Question, Poll first) after hiding dead sticker code; server saves sticker JSON (round 6)
+- [ ] SPK-I04 Visible viewer controls: 44px pause/play, menu buttons, tappable segmented progress, 13px text, Space key (round 6)
+- [ ] SPK-I05 Mood filter carries into the viewer with a mood pill on the top bar (round 6)
+- [ ] SPK-I06 Reply drops a message with a Spark thumbnail into the real DM (keep comment as fallback); floating emoji reactions (round 6)
+- [ ] SPK-I07 Honest Save (savedStore), re-share confirm sheet with credit + Undo, block confirm (round 6)
+- [ ] SPK-I08 Visible highlight management menu (remove/move/delete); long-press stays as shortcut (round 6)
+- [ ] SPK-I09 Cleaner Spark row: own tile pinned, unseen first with purple-blue gradient ring, grey seen ring, display name + time (hold shows absolute time) (round 6)
+- [ ] SPK-I10 Faster loading: dedupe GET /sparks and /comments, preload next Spark, optimistic post with retry (round 6)
+- [ ] SPK-I11 Surface Seen-by as an eye count on own Spark with swipe-up viewer list (round 6)
+- [ ] SPK-I02 Audience picker (Everyone / Close friends) on text Sparks too (built before round 1)
 
 ## 8. Vibes (VIB) (found in code — whole module)
 
-- [!] VIB-01 Vibes feed: For You / Fresh / Trending / Orbit (nearby) (found in code) → VIB-B08, VIB-B10, VIB-B11 (works; Orbit with a city not tested)
-- [A] VIB-02 New Vibe: video / photo / text, mood, colour, language, hashtags, music (found in code) (needs AWS) — text path PASS; image/video/music need S3 → VIB-B05, B06, B09
-- [!] VIB-03 ⚡ react, double-tap, hold for reaction picker (found in code) → VIB-B01
-- [x] VIB-04 Comments (found in code) (cross-user OK, Hindi/Telugu OK, script text escaped; comment-load error hidden: VIB-B09)
-- [!] VIB-05 Reshare + undo, "🔁 X reshared" in feed (found in code) → VIB-B03, VIB-B04
-- [!] VIB-06 Share / send to chat (found in code) → VIB-B02, VIB-B07
-- [x] VIB-07 Save (found in code) (minor: VIB-B16, B17)
-- [x] VIB-08 Follow the creator from a Vibe (found in code)
-- [x] VIB-09 Delete my Vibe (found in code) (stale notification: VIB-B15)
-- [!] VIB-10 Tappable #tags and @mentions (found in code) → VIB-B13, VIB-B14
-- [!] VIB-11 Open a shared Vibe link (found in code) → VIB-B15
+- [ ] VIB-01 Vibes feed: For You / Fresh / Trending / Orbit (nearby) (found in code)
+- [ ] VIB-02 New Vibe: video / photo / text, mood, colour, language, hashtags, music (found in code) (needs AWS)
+- [ ] VIB-03 ⚡ react, double-tap, hold for reaction picker (found in code)
+- [ ] VIB-04 Comments (found in code)
+- [ ] VIB-05 Reshare + undo, "🔁 X reshared" in feed (found in code)
+- [ ] VIB-06 Share / send to chat (found in code)
+- [ ] VIB-07 Save (found in code)
+- [ ] VIB-08 Follow the creator from a Vibe (found in code)
+- [ ] VIB-09 Delete my Vibe (found in code)
+- [ ] VIB-10 Tappable #tags and @mentions (found in code)
+- [ ] VIB-11 Open a shared Vibe link (found in code)
+
+### Built improvements (VIB) — test these too
+
+_Added for run 2: improvement ideas from run 1 that were built in the 11 improvement rounds (Dec 16–18). Test each one like the items above and mark it the same way (`[x]`, `[!]` → finding ID, `[A]`, `[B]` with a reason). The runner does not count these (the 379 total stays the same), so the module and its reviewer must make sure none is left `[ ]`. Full idea text: `qa-archive/2026-12-run1/MASTER_TABLE.md` (grep the ID)._
+
+- [ ] VIB-I01 Reshare/undo/delete use window.confirm and errors use alert — should now: an instant action with a glass "Reshared - Undo" toast (5 s), delete with Undo, errors as toasts with Retry. Reshare drops to 1 tap (round 3)
+- [ ] VIB-I02 Reaction picker not discoverable and too wide. Use a screen-width-capped grid/pill, first-run "Hold to pick a reaction" hint, light haptic and pop animation (round 3)
+- [ ] VIB-I03 Cards and comments show no real time ("Just now"/"17m ago" only). Add small relative time (2h, 3d) with full date on tap (round 3)
+- [ ] VIB-I04 Share to chat takes 4 taps. Put 5 recent chats as avatars in the share sheet (1 tap each) plus Copy link / More (round 3)
+- [ ] VIB-I05 Crowded 6-tab strip, Saved list hidden behind Identity icon tab. Keep 3 main tabs, put Orbit/My Vibes/Saved in a "more" chip or header bookmark; scroll active tab into view (round 3)
+- [ ] VIB-I08 Shared link to a removed Vibe: glass card "This Vibe was removed or is private" with "Open Vibes" and "More from this creator" (round 3)
+- [ ] VIB-I06 Empty Trending/Orbit are dead ends. Trending falls back to newest of 7 days; Orbit shows "Set your city" card with one-tap "Use my location" (round 7)
+- [ ] VIB-I07 Many duplicate calls on load; add in-flight request de-dup and 30-60 s stale-while-revalidate cache so reopen is instant (round 7)
+- [ ] VIB-I09 Faster text Vibe: "+" opens composer with keyboard up, neon gradient swatches, draft saved if closed by accident; Post in thumb zone (round 7)
+- [ ] VIB-I10 Long-press on a card for menu (Save, Reshare, Copy link, Report, Not interested); swipe between Vibes; neon burst on double-tap. Also hashtag handler is copy-pasted 3 times - move to one shared function (round 7)
 
 ## 9. Discover (DIS)
 
-- [!] DIS-01 All — content/cross-user/reload OK; slow/duplicate calls, design → DIS-B07, DIS-B09, DIS-B02
-- [!] DIS-02 Games — works, empty state OK; unnamed 16x16 button → DIS-B09
-- [!] DIS-03 Trending — ranks by reactions, cross-user OK; errors shown as empty → DIS-B02, DIS-B07
-- [!] DIS-04 Hashtag — Hindi/Telugu tags missing → DIS-B01, DIS-B02
-- [!] DIS-05 Rising — works, relative times OK; errors shown as empty, design → DIS-B02, DIS-B09
-- [!] DIS-06 Language (language rooms) — 50 rooms, Hindi/Telugu search OK; div-as-button, small text → DIS-B09
-- [!] DIS-07 Top creators — list/profile open OK; blocked/private can appear, followed excluded → DIS-B03, DIS-B09
-- [x] DIS-08 Surprise me — opens a real vibe in 2 taps (backend-down: no message → DIS-B13)
-- [!] DIS-09 Your people — follow → vibes appear, cross-user OK; wrong empty text when backend down → DIS-B13
-- [!] DIS-10 Search (people, posts, Vibes, worlds, recent searches) — works, no crash on ( c++; blocks ignored → DIS-B03, B04(code), B05, B10, B11, B13
-- [!] DIS-11 Suggested creators + follow — follow/unfollow OK; Hype issues → DIS-B06, DIS-B12 (private-account follow not tested: no private test user)
-- [x] DIS-12 Hot Vibe / Trending Now — card opens vibe, Trending Now lists #1
-- [B] DIS-13 Songs in Vibes (found in code) (blocked: card only shows when a vibe has a real song track; no test vibe has one and S3 uploads are unavailable locally)
-- [x] DIS-14 Suggested worlds / "Top community hubs" card — world card opens /world/lk-voice-test (heading itself does not navigate)
-- [x] DIS-15 Vyapora card (phone entry to Vyapora) — opens /vyapora at 390
-- [!] DIS-16 Pull to refresh — one refresh per pull, but ~10 repeat calls → DIS-B07 (real-device double fire untested)
+- [ ] DIS-01 All
+- [ ] DIS-02 Games
+- [ ] DIS-03 Trending
+- [ ] DIS-04 Hashtag
+- [ ] DIS-05 Rising
+- [ ] DIS-06 Language (language rooms)
+- [ ] DIS-07 Top creators
+- [ ] DIS-08 Surprise me
+- [ ] DIS-09 Your people
+- [ ] DIS-10 Search (people, posts, Vibes, worlds, recent searches)
+- [ ] DIS-11 Suggested creators + follow
+- [ ] DIS-12 Hot Vibe / Trending Now
+- [ ] DIS-13 Songs in Vibes (found in code)
+- [ ] DIS-14 Suggested worlds / "Top community hubs" card
+- [ ] DIS-15 Vyapora card (phone entry to Vyapora)
+- [ ] DIS-16 Pull to refresh
+
+### Built improvements (DIS) — test these too
+
+_Added for run 2: improvement ideas from run 1 that were built in the 11 improvement rounds (Dec 16–18). Test each one like the items above and mark it the same way (`[x]`, `[!]` → finding ID, `[A]`, `[B]` with a reason). The runner does not count these (the 379 total stays the same), so the module and its reviewer must make sure none is left `[ ]`. Full idea text: `qa-archive/2026-12-run1/MASTER_TABLE.md` (grep the ID)._
+
+- [ ] DIS-I01 Fast home load: ~25 calls on open (N+1 per creator) — should now: one "discover home" request with creators + latest vibe, cached 60 s (stale-while-revalidate) (round 3)
+- [ ] DIS-I03 Trending/Rising never empty: if fewer than 3 reaction-ranked items, fill from newest vibes labelled "Fresh today" (round 3)
+- [ ] DIS-I05 Filter pill bar: 44px pills, right-edge fade, active pill scrolls into view (round 3)
+- [ ] DIS-I02 Skeleton glass-shimmer cards per bento section so one slow section doesn't block the rest (round 7)
+- [ ] DIS-I04 Search polish: "Clear all" for recent searches, result counts on tabs, up to 8 recents (round 7)
+- [ ] DIS-I06 One word "Follow" instead of Hype/Follow; after follow show "Following" and an inline row of their 3 latest vibes (4 taps now) (round 7)
+- [ ] DIS-I07 Real buttons/links for cards, min 12 px text, focus glow; make "Top community hubs" heading tap to Worlds (round 7)
+- [ ] DIS-I08 Smarter Top Creators: chips "Near me / My language / New this week" and a Following row (round 7)
+- [ ] DIS-I09 Server-side trending hashtags (last 24 h, cached 5 min) instead of client count of last 100 posts (round 7)
+- [ ] DIS-I10 Language rooms: search box, "My languages" pinned first (remembered), recent-vibe count per room (built before round 1)
 
 ## 10. Orbit (ORB)
 
-- [!] ORB-01 Request accept (icebreaker requests inbox: accept / decline) → ORB-B12 (accept/decline/reload/cross-user OK; copy says identity hidden but nickname visible)
-- [x] ORB-02 Message (after match, reveal + chat) - reveal only on explicit tap, no real id before; NY time correct
-- [!] ORB-03 Match percentage → ORB-B16 (works, asymmetric)
-- [x] ORB-04 Love (opens Love mode) - opens /orbit/love, DOB gate shown
-- [x] ORB-05 Orbit profile setup + edit (found in code) - validates, persists, HTML escaped (design → ORB-D01)
-- [!] ORB-06 Share location / nearby people list (found in code) → ORB-B02, ORB-B15, ORB-B16, ORB-S01
-- [B] ORB-07 Send icebreaker ("Say Hi"), daily limit (found in code) (blocked: Say Hi + counter 9/10 work; limit message unreachable locally - verified accounts are unlimited, see ORB-B22)
-- [x] ORB-08 "Your matches" list (found in code) - works, hidden for new user (matched person also repeats in People list)
-- [!] ORB-09 Orbit mood (found in code) → ORB-B19
-- [!] ORB-10 Settings: distance, age filter, visibility, safety mode (found in code) → ORB-B18, ORB-B19, ORB-B21 (radius/visible-for/safety modes pass)
-- [!] ORB-11 Date of birth prompt for age filter (found in code) → ORB-B20, ORB-B01, ORB-B11
-- [A] ORB-12 Verified badge (found in code) (needs AWS: real Cognito verification; badge + verified-only mode work locally)
-- [!] ORB-13 Block / unblock, blocked list (found in code) → ORB-B03, ORB-B04, ORB-B06, ORB-B24 (block/unblock/vanish both ways OK)
-- [x] ORB-14 Report user (found in code) - 8 reasons, validation 400s OK (raw error text → ORB-B28)
-- [x] ORB-15 Follow a match after reveal (found in code) - works, Signal notification shown (only on People card, after reveal)
+- [ ] ORB-01 Request accept (icebreaker requests inbox: accept / decline)
+- [ ] ORB-02 Message (after match, reveal + chat)
+- [ ] ORB-03 Match percentage
+- [ ] ORB-04 Love (opens Love mode)
+- [ ] ORB-05 Orbit profile setup + edit (found in code)
+- [ ] ORB-06 Share location / nearby people list (found in code)
+- [ ] ORB-07 Send icebreaker ("Say Hi"), daily limit (found in code)
+- [ ] ORB-08 "Your matches" list (found in code)
+- [ ] ORB-09 Orbit mood (found in code)
+- [ ] ORB-10 Settings: distance, age filter, visibility, safety mode (found in code)
+- [ ] ORB-11 Date of birth prompt for age filter (found in code)
+- [ ] ORB-12 Verified badge (found in code) (needs AWS)
+- [ ] ORB-13 Block / unblock, blocked list (found in code)
+- [ ] ORB-14 Report user (found in code)
+- [ ] ORB-15 Follow a match after reveal (found in code)
 
 ### Love mode (inside Orbit)
-- [!] ORB-16 18+ gate and consent screen (found in code) → ORB-B01 (confirmed at runtime: DOB 2012 -> 1999 via PATCH bypasses gate), ORB-B28
-- [A] ORB-17 Love profile (found in code) (needs AWS: S3 photo/video upload "not configured"; basics/prompts/Hindi saved OK; see ORB-B25)
-- [!] ORB-18 Compatibility questions + Vibe Check picks (found in code) → ORB-B26, ORB-B27 (persist + cross-user score OK)
-- [!] ORB-19 Discover tab modes (found in code) → ORB-B29, ORB-S02 (ordering correct)
-- [!] ORB-20 Like photo/answer/video with note, pass (found in code) → ORB-B29 (pass error swallowed; like video needs AWS upload)
-- [x] ORB-21 Likes tab (found in code) - incoming/outgoing, notes, like back, persists
-- [x] ORB-22 Matches tab → chat (found in code) - mutual like, chat both ways, Tokyo 18:02 = NY 04:02 AM correct (WS limit → ORB-B32)
-- [!] ORB-23 The Experiment (found in code) → ORB-B31 (full flow works; label cut off, sheet a11y)
-- [!] ORB-24 Unmatch, report, block (found in code) → ORB-B29, ORB-B08 (all work; unmatch error = fake success)
-- [!] ORB-25 Who can see me, pause, delete my dating data (found in code) → ORB-B10, ORB-B30 (visibility, pause, delete verified in DB)
+- [ ] ORB-16 18+ gate and consent screen (found in code)
+- [ ] ORB-17 Love profile (found in code) (needs AWS)
+- [ ] ORB-18 Compatibility questions + Vibe Check picks (found in code)
+- [ ] ORB-19 Discover tab modes (found in code)
+- [ ] ORB-20 Like photo/answer/video with note, pass (found in code)
+- [ ] ORB-21 Likes tab (found in code)
+- [ ] ORB-22 Matches tab → chat (found in code)
+- [ ] ORB-23 The Experiment (found in code)
+- [ ] ORB-24 Unmatch, report, block (found in code)
+- [ ] ORB-25 Who can see me, pause, delete my dating data (found in code)
+
+### Built improvements (ORB) — test these too
+
+_Added for run 2: improvement ideas from run 1 that were built in the 11 improvement rounds (Dec 16–18). Test each one like the items above and mark it the same way (`[x]`, `[!]` → finding ID, `[A]`, `[B]` with a reason). The runner does not count these (the 379 total stays the same), so the module and its reviewer must make sure none is left `[ ]`. Full idea text: `qa-archive/2026-12-run1/MASTER_TABLE.md` (grep the ID)._
+
+- [ ] ORB-I01 One request inbox: requests show in the inbox sheet AND inline on cards; matched person is in both "Your matches" and "Orbit people" — should now: one Requests chip with count and a single matched entry (round 3)
+- [ ] ORB-I04 44-48 px hit areas for chips, icons, tabs, mood pill across Orbit + Love (now 17-34 px) (round 3)
+- [ ] ORB-I02 Icebreaker in 1 tap: now 3 taps. Add a "Wave" button with a default line, long-press for quick picks, 5 s Undo toast (round 9)
+- [ ] ORB-I03 Swipe actions on requests (right = accept, left = decline/block with undo); accept now 2 taps, block 3 (round 9)
+- [ ] ORB-I05 Mood pill doesn't look tappable and shares a sheet with settings; age chip with no DOB needs 8 taps. Give settings its own gear, mood a chevron, ask DOB only when needed with one picker (round 9)
+- [ ] ORB-I07 Follow button beside Message on match rows (now only on People card after reveal, 3 taps); poll requests faster (~6 s) while visible with instant refresh after actions (round 9)
+- [ ] ORB-I08 Love setup wizard (photo, basics, 3 prompts, who-can-see-me) with progress bar and draft save; now ~12 taps on one long page (round 9)
+- [ ] ORB-I09 My Love profile: sub-tabs/sections, Pause pinned at top, "Saved" toast on each change, typed confirm for delete (round 9)
+- [ ] ORB-I10 Likes show what was liked (thumbnail/quote); Matches show Love first name until reveal, not real display name/@username (round 9)
+- [ ] ORB-I11 Explain "Not enough info" with progress ("2 of 4 answers shared") and an Answer now button; explain each person sees own score; Experiment waiting state + nudge (round 9)
+- [ ] ORB-I12 Retention setup screen blocks first Orbit visit; make it a dismissible sheet/Skip (round 9)
 
 ## 11. Worlds (WLD) (found in code — whole module)
 
-- [!] WLD-01 Worlds list, categories, search with filters (found in code) → WLD-B12, WLD-B13, WLD-B10
-- [!] WLD-02 Create a World (free / paid, public / private, category, photo) (found in code) → WLD-B01, WLD-B15, WLD-B16 (photo upload needs S3 [A])
-- [!] WLD-03 Join / leave / request to join / cancel request (found in code) → WLD-B06, WLD-B08
-- [!] WLD-04 Approve / deny join requests (found in code) → WLD-B07, WLD-B20
-- [!] WLD-05 World feed: post text / image / video, tags, announcements, events with RSVP, polls, scheduled posts (found in code) (needs AWS for media) → WLD-B02, WLD-B03, WLD-B04 (image/video need AWS [A]; tags not tested)
-- [x] WLD-06 Comments and likes on World posts (found in code) (note: WLD-B29, WLD-B30)
-- [!] WLD-07 Members tab with roles (Owner / Admin / Mod / Member), change role (found in code) → WLD-B24, WLD-B31
-- [x] WLD-08 About tab: rules, owner, "You might also like" (found in code) (note: WLD-B03, WLD-B32 code-only)
-- [x] WLD-09 Wiki (found in code) (HTML shown as plain text, member has no Edit, non-member 403)
-- [!] WLD-10 Voice room: start, join, speak/listen, raise hand, host controls, end for everyone (found in code) (LiveKit — runs locally) → WLD-B25, WLD-B26, WLD-B27, WLD-B28 (audible playback not directly verifiable; LiveKit shows both in room and RTP audio both ways)
-- [!] WLD-11 World activity page (found in code) → WLD-B35, WLD-B36
-- [x] WLD-12 World notifications settings (found in code) (toggle persists; Comments off created no notification for other user; non-member 403)
-- [A] WLD-13 Paid access: set price, disable, pay (UPI / card / coins) (found in code) (needs external: Razorpay; fails honestly locally, error text bug PRO-B04; payment bypass PRO-B02 code-only) (needs Razorpay for real UPI/card payment; set price/disable/403s/coins 402 tested live; findings WLD-B37, WLD-B38, WLD-B39)
-- [x] WLD-14 My membership screen (found in code) (member/non-member views OK)
-- [!] WLD-15 World earnings screen (found in code) → WLD-B40
-- [!] WLD-16 Share World link, report World, delete World (found in code) → WLD-B41, WLD-B42 (copy link, report, owner-only delete with type-name confirm work)
-- [x] WLD-17 Private / deleted World screens (found in code) (private shows only Request-to-Join card; deleted/fake id show "This World doesn't exist")
+- [ ] WLD-01 Worlds list, categories, search with filters (found in code)
+- [ ] WLD-02 Create a World (free / paid, public / private, category, photo) (found in code)
+- [ ] WLD-03 Join / leave / request to join / cancel request (found in code)
+- [ ] WLD-04 Approve / deny join requests (found in code)
+- [ ] WLD-05 World feed: post text / image / video, tags, announcements, events with RSVP, polls, scheduled posts (found in code) (needs AWS for media)
+- [ ] WLD-06 Comments and likes on World posts (found in code)
+- [ ] WLD-07 Members tab with roles (Owner / Admin / Mod / Member), change role (found in code)
+- [ ] WLD-08 About tab: rules, owner, "You might also like" (found in code)
+- [ ] WLD-09 Wiki (found in code)
+- [ ] WLD-10 Voice room: start, join, speak/listen, raise hand, host controls, end for everyone (found in code)
+- [ ] WLD-11 World activity page (found in code)
+- [ ] WLD-12 World notifications settings (found in code)
+- [ ] WLD-13 Paid access: set price, disable, pay (UPI / card / coins) (found in code) (needs external: Razorpay)
+- [ ] WLD-14 My membership screen (found in code)
+- [ ] WLD-15 World earnings screen (found in code)
+- [ ] WLD-16 Share World link, report World, delete World (found in code)
+- [ ] WLD-17 Private / deleted World screens (found in code)
+
+### Built improvements (WLD) — test these too
+
+_Added for run 2: improvement ideas from run 1 that were built in the 11 improvement rounds (Dec 16–18). Test each one like the items above and mark it the same way (`[x]`, `[!]` → finding ID, `[A]`, `[B]` with a reason). The runner does not count these (the 379 total stays the same), so the module and its reviewer must make sure none is left `[ ]`. Full idea text: `qa-archive/2026-12-run1/MASTER_TABLE.md` (grep the ID)._
+
+- [ ] WLD-I01 Join-request inbox for owners: "Requests (n)" badge in World header opening an Approve/Deny sheet (+Approve all); notification deep-links to it (now hidden in ABOUT tab, ~4 taps) (round 3)
+- [ ] WLD-I09 Activity rows: "..." button (Mark read, Mute World) and "Mark all read" next to swipe (round 3)
+- [ ] WLD-I04 Quick post sheet: sticky "Write something..." bar, focused sheet, icons for photo/poll/event, per-World draft (post now 4-5 taps) (round 9)
+- [ ] WLD-I05 One-step event date/time sheet with chips (Tonight 8 pm, Tomorrow, Weekend), local time with zone label. Related to WLD-B03 (round 9)
+- [ ] WLD-I06 Cover picker with neon gradient/emoji presets and compressed optional photo (round 9)
+- [ ] WLD-I07 Voice room: one-tap "Go live" in World header, labelled "Let speak" chip for raised hands, confirm before End, real names in roster (round 9)
+- [ ] WLD-I08 Post long-press menu (Report, Share, Save) with reasons on one sheet and a "Link copied" toast (round 9)
+- [ ] WLD-I10 Search: hide dead City/Language filters, add working chips (Category, Joined, Public, Voice live) and 5 recent searches (round 9)
+- [ ] WLD-I12 New-owner "Get started" checklist (cover, rules, invite 5 friends, first post) with WhatsApp invite via navigator.share / wa.me (round 9)
+- [ ] WLD-I02 Dedupe Worlds home lists (joined worlds out of Trending/Explore, "Joined" chip) and fetch membership status once (4-5 /status calls now) (built before round 1)
+- [ ] WLD-I03 Request lifecycle: "Requested - tap to cancel" button and a notice when denied. Same root cause as WLD-B06 / WLD-B07 (built before round 1)
 
 ## 12. Vyapora (VYA) (found in code — whole module)
 
-- [!] VYA-01 Category setup (language, buy/sell/both, presets) (found in code) → VYA-B09, VYA-B11
-- [!] VYA-02 My categories (show/hide, pin, reorder, reset) (found in code) → VYA-B08, VYA-B09
-- [!] VYA-03 Browse: search, categories, nearby / newest / lowest price, sub-categories, listing types (found in code) → VYA-B01, VYA-B12
-- [!] VYA-04 Your area (auto-detect, PIN code, state/district) (found in code) (needs AWS for place name) → VYA-B05
-- [!] VYA-05 Open / edit my shop (found in code) → VYA-B03, VYA-B07
-- [!] VYA-06 Add / edit / pause / sold-out / delete listing with photos (found in code) (needs AWS for photo upload; all else tested OK) → VYA-B02, VYA-B06, VYA-B23
-- [!] VYA-07 Listing page: enquire ("Get best price") → chat, call, save, share (found in code) → VYA-B16, VYA-B06, VYA-B15
-- [!] VYA-08 Folders for saved listings (found in code) (works; only design/code notes) → VYA-B23, VYA-B24
-- [!] VYA-09 Shop page + reviews (found in code) → VYA-B19, VYA-B21
-- [!] VYA-10 Buyer requests: post a need, quotes, accept / decline, close (found in code) → VYA-B20, VYA-B22, VYA-B18
-- [!] VYA-11 Seller quotes: send, withdraw (found in code) → VYA-B02, VYA-B17, VYA-B22
-- [!] VYA-12 Group buys: start, join, leave, target reached / cancelled (found in code) → VYA-B25, VYA-B26
-- [!] VYA-13 Seller dashboard: stats, leads, enquiry status (found in code) → VYA-B28
-- [!] VYA-14 Suggest a category (found in code) → VYA-B29
-- [!] VYA-15 Report / block, safety tips (found in code) → VYA-B27, VYA-B30
-- [!] VYA-16 Category names in 13 languages (found in code) (all 61 categories + 59 sub-categories translated in 12 languages, PASS; UI text English-only, Urdu not RTL) → VYA-B11, VYA-B31
+- [ ] VYA-01 Category setup (language, buy/sell/both, presets) (found in code)
+- [ ] VYA-02 My categories (show/hide, pin, reorder, reset) (found in code)
+- [ ] VYA-03 Browse: search, categories, nearby / newest / lowest price, sub-categories, listing types (found in code)
+- [ ] VYA-04 Your area (auto-detect, PIN code, state/district) (found in code) (needs AWS for place name)
+- [ ] VYA-05 Open / edit my shop (found in code)
+- [ ] VYA-06 Add / edit / pause / sold-out / delete listing with photos (found in code) (needs AWS)
+- [ ] VYA-07 Listing page: enquire ("Get best price") → chat, call, save, share (found in code)
+- [ ] VYA-08 Folders for saved listings (found in code)
+- [ ] VYA-09 Shop page + reviews (found in code)
+- [ ] VYA-10 Buyer requests: post a need, quotes, accept / decline, close (found in code)
+- [ ] VYA-11 Seller quotes: send, withdraw (found in code)
+- [ ] VYA-12 Group buys: start, join, leave, target reached / cancelled (found in code)
+- [ ] VYA-13 Seller dashboard: stats, leads, enquiry status (found in code)
+- [ ] VYA-14 Suggest a category (found in code)
+- [ ] VYA-15 Report / block, safety tips (found in code)
+- [ ] VYA-16 Category names in 13 languages (found in code)
+
+### Built improvements (VYA) — test these too
+
+_Added for run 2: improvement ideas from run 1 that were built in the 11 improvement rounds (Dec 16–18). Test each one like the items above and mark it the same way (`[x]`, `[!]` → finding ID, `[A]`, `[B]` with a reason). The runner does not count these (the 379 total stays the same), so the module and its reviewer must make sure none is left `[ ]`. Full idea text: `qa-archive/2026-12-run1/MASTER_TABLE.md` (grep the ID)._
+
+- [ ] VYA-I01 Enquiry text + listing card posted into the chat, editable pre-filled text (round 10)
+- [ ] VYA-I02 Quick-reply chips ('Is it available?', 'Last price?') send an enquiry in 1 tap (now 3) (round 10)
+- [ ] VYA-I04 Group buys: 'Near me' filter default and short start form (3 fields, rest under More options) (round 10)
+- [ ] VYA-I06 44px tab pills, scroll 'My shop' into view, new-leads dot (round 10)
+- [ ] VYA-I08 Search understands Roman/transliterated words and nukta (tamatar, kapde) (round 10)
+- [ ] VYA-I10 Share via navigator.share + 'Share to a chat' (round 10)
+- [ ] VYA-I11 Cache tab lists 60 s, lazy-load images with shimmer placeholders (round 10)
+- [ ] VYA-I12 Autosave sell/need form drafts with Resume banner (round 10)
+- [ ] VYA-I03 Post-a-need: pick state/district from list / saved area instead of typing (~7 taps) (built before round 1)
+- [ ] VYA-I05 Rename folder in a glass sheet instead of native prompt (built before round 1)
+- [ ] VYA-I07 Lead status chips (New/Replied/Closed) with Undo and relative dates; dates on reviews (built before round 1)
 
 ## 13. Signal (notifications) (SIG) (found in code — whole module)
 
-- [x] SIG-01 Notification list grouped Today / This week / Earlier (found in code) — Today/This week pass; 'Earlier' only code-read (no >7d data, retest later); Hindi UI stays English → SIG-B06
-- [!] SIG-02 Bell with unread count (phone top bar + sidebar) (found in code) → SIG-B01 (bell counts loaded page only)
-- [!] SIG-03 Live new notifications (no refresh needed) (found in code) → SIG-B02 (live push works <4s; follow spam not deduped)
-- [!] SIG-04 Pull to refresh, load older (found in code) → SIG-B03, SIG-B04 (Refresh button tested; touch pull not simulated)
-- [x] SIG-05 Delete one / clear all (found in code) — passes; design notes SIG-B07, Blaze Run row has no delete SIG-B08
-- [!] SIG-06 Approve / decline follow requests inline (found in code) → SIG-B10
-- [!] SIG-07 Tap a notification opens the right place (post, chat, world, orbit, calendar, Vyapora…) (found in code) → SIG-B13, SIG-B14 (9 types tapped OK; vibe/spark/orbit/love/Vyapora/calendar/game/world-event types not generated locally)
-- [!] SIG-08 Settings: likes, comments, replies, milestones only, new vibes, Blaze reminder + time, sound (found in code) → SIG-B11 (sheet unusable at 390), SIG-B12 (sound does nothing); like/comment/reply/milestone gating + persistence pass; new-vibes gating not verified
-- [A] SIG-09 Phone push notifications + list of devices with push on (found in code) (needs external: Web Push keys) — needs VAPID keys; local: denied/not-configured messages OK, no endless spinner, Enable stays retryable → SIG-B15
+- [ ] SIG-01 Notification list grouped Today / This week / Earlier (found in code)
+- [ ] SIG-02 Bell with unread count (phone top bar + sidebar) (found in code)
+- [ ] SIG-03 Live new notifications (no refresh needed) (found in code)
+- [ ] SIG-04 Pull to refresh, load older (found in code)
+- [ ] SIG-05 Delete one / clear all (found in code)
+- [ ] SIG-06 Approve / decline follow requests inline (found in code)
+- [ ] SIG-07 Tap a notification opens the right place (post, chat, world, orbit, calendar, Vyapora…) (found in code)
+- [ ] SIG-08 Settings: likes, comments, replies, milestones only, new vibes, Blaze reminder + time, sound (found in code)
+- [ ] SIG-09 Phone push notifications + list of devices with push on (found in code) (needs external: Web Push keys)
+
+### Built improvements (SIG) — test these too
+
+_Added for run 2: improvement ideas from run 1 that were built in the 11 improvement rounds (Dec 16–18). Test each one like the items above and mark it the same way (`[x]`, `[!]` → finding ID, `[A]`, `[B]` with a reason). The runner does not count these (the 379 total stays the same), so the module and its reviewer must make sure none is left `[ ]`. Full idea text: `qa-archive/2026-12-run1/MASTER_TABLE.md` (grep the ID)._
+
+- [ ] SIG-I01 Group repeated alerts into one row ('Aarav, Priya and 13 others followed you'), mark group read together (round 10)
+- [ ] SIG-I02 Post/comment alerts land on the post: scroll + glow highlight, comment alerts open comments sheet (round 10)
+- [ ] SIG-I03 44px tap targets, swipe left delete / right mark-read, Undo toast on delete/clear (round 10)
+- [ ] SIG-I04 Settings as proper bottom sheet (dvh max height, scroll, safe-area, grouped toggles) (round 10)
+- [ ] SIG-I05 Filter chips by type + mute this type/person (round 10)
+- [ ] SIG-I06 Sticky Today/Yesterday/Earlier headers; Clear all with Undo (round 10)
+- [ ] SIG-I07 'X accepted your follow request' notification with Say hi action (round 10)
 
 ## 14. Calendar (CAL) (found in code — whole module)
 
-- [x] CAL-01 Upcoming / Today / All tabs (found in code) — counts match, hold after reload; fresh user 0/0/0
-- [!] CAL-02 Add / edit / delete reminder (birthday, anniversary, other) (found in code) → CAL-B01, CAL-B04, CAL-B06 (works; no length limit, timezone, no "on the day" chip)
-- [!] CAL-03 Link a SkrimChat account to a reminder (found in code) → CAL-B02 (UI link works; code-only: any user id can be linked and profile read)
-- [x] CAL-04 Reminder on/off (bell), phone alert on/off (found in code) — persists after reload
-- [x] CAL-05 Wish button → chat with message ready (or message request) (found in code) — existing-chat path passed; message-request path (non-connected) NOT tested
-- [!] CAL-06 Festivals & national days, Today's special days banner (found in code) → CAL-B01, CAL-B05 (no festival today so festival banner not seen; data ends 2027)
-- [x] CAL-07 Reminder notification in Signal on the day (found in code) — PASS on retest 2026-12-10: hourly job fired 1 reminder, one notification in Signal, tap opens /calendar (see MASTER_TABLE "Retest later"). Code-only finding CAL-B03
+- [ ] CAL-01 Upcoming / Today / All tabs (found in code)
+- [ ] CAL-02 Add / edit / delete reminder (birthday, anniversary, other) (found in code)
+- [ ] CAL-03 Link a SkrimChat account to a reminder (found in code)
+- [ ] CAL-04 Reminder on/off (bell), phone alert on/off (found in code)
+- [ ] CAL-05 Wish button → chat with message ready (or message request) (found in code)
+- [ ] CAL-06 Festivals & national days, Today's special days banner (found in code)
+- [ ] CAL-07 Reminder notification in Signal on the day (found in code)
+
+### Built improvements (CAL) — test these too
+
+_Added for run 2: improvement ideas from run 1 that were built in the 11 improvement rounds (Dec 16–18). Test each one like the items above and mark it the same way (`[x]`, `[!]` → finding ID, `[A]`, `[B]` with a reason). The runner does not count these (the 379 total stays the same), so the module and its reviewer must make sure none is left `[ ]`. Full idea text: `qa-archive/2026-12-run1/MASTER_TABLE.md` (grep the ID)._
+
+- [ ] CAL-I01 Undo toast on delete and "Saved" toasts: now confirm dialog, no feedback on save/edit (round 3)
+- [ ] CAL-I02 Faster add sheet (4-6 taps → ~2): type chips on top, date picker first, link/note under "More", default reminder 1 day before + on the day (round 3)
+- [ ] CAL-I08 Bigger tap targets (44 px), text ≥12 px, Wish as primary glowing button, swipe to edit/delete (round 3)
+- [ ] CAL-I04 Festival data from a yearly JSON/backend with region filter and a "Remind me" button per festival (round 10)
+- [ ] CAL-I05 More reminder options: several offsets (e.g. 7 d + 1 d + on the day), time picker, user's timezone (round 10)
+- [ ] CAL-I06 Search/filter on All tab, small month grid with dots, empty state with "Add first reminder" button regardless of festivals (round 10)
+- [ ] CAL-I07 Auto-import birthdays of people you chat with (needs birthday-visibility privacy setting) (round 10)
+- [ ] CAL-I03 Yearly repeat for birthdays/anniversaries (now one-off date, no repeat field) (built before round 1)
 
 ## 15. Veil (private chats) (VEL) (found in code — whole module)
 
-- [!] VEL-01 Set Veil PIN, unlock, lock (found in code) — works; PIN attempt limit bypassable, no audit, toggles unlabeled → VEL-B01, VEL-B06, VEL-B09
-- [!] VEL-02 Decoy PIN (shows empty inbox) (found in code) — empty inbox works; Settings reachable in decoy, locked screen says '1 secure conversation' → VEL-B02, VEL-B08
-- [A] VEL-03 Fingerprint / face unlock (passkey) (found in code) — needs WebAuthn config on backend (local says 'not configured'); honest message, no fake success; code notes VEL-B10
-- [!] VEL-04 Invite someone, accept / decline invites, pending / sent lists (found in code) — flow works cross-user; FAB/sheet covered by nav at 390, decline hides on failure → VEL-B03, VEL-B05, VEL-B11
-- [!] VEL-05 Veil chat: send, self-destruct timer, "after read" messages (found in code) — works, but composer under bottom nav at 390, timed msg not live, sender not told live → VEL-B03, VEL-B04, VEL-B07
-- [!] VEL-06 Cloak mode (auto-cloak, cloak new messages, auto-recloak) (found in code) — works; in-thread cloak settings not saved (code-only) → VEL-B12
-- [!] VEL-07 Destroy messages / remove from Veil (found in code) — Remove works for both; per-message Destroy never fires; Destroy chat local only → VEL-B13, VEL-B14
-- [!] VEL-08 Search, pin, mute Veil chats (found in code) — search/pin/mute work; muted chat still shows banner → VEL-B15
-- [x] VEL-09 Settings: auto-lock on background, inactivity timer, signal banners, privacy shield (found in code) — passes; minor label issues VEL-B19
-- [!] VEL-10 Panic lock (found in code) — locks tab; other tabs stay open, toggle does nothing → VEL-B16, VEL-B17
-- [!] VEL-11 Stealth mode (found in code) — does not hide Veil tab, no way back in → VEL-B18
-- [x] VEL-12 Clear all Veil data (found in code) — passes (raw 'Failed to fetch' on error: VEL-B11; leftovers code-only: VEL-B20)
-- [x] VEL-13 Missed Veil messages arrive on open, unread dots (found in code) — passes; stale row time VEL-B19
+- [ ] VEL-01 Set Veil PIN, unlock, lock (found in code)
+- [ ] VEL-02 Decoy PIN (shows empty inbox) (found in code)
+- [ ] VEL-03 Fingerprint / face unlock (passkey) (found in code)
+- [ ] VEL-04 Invite someone, accept / decline invites, pending / sent lists (found in code)
+- [ ] VEL-05 Veil chat: send, self-destruct timer, "after read" messages (found in code)
+- [ ] VEL-06 Cloak mode (auto-cloak, cloak new messages, auto-recloak) (found in code)
+- [ ] VEL-07 Destroy messages / remove from Veil (found in code)
+- [ ] VEL-08 Search, pin, mute Veil chats (found in code)
+- [ ] VEL-09 Settings: auto-lock on background, inactivity timer, signal banners, privacy shield (found in code)
+- [ ] VEL-10 Panic lock (found in code)
+- [ ] VEL-11 Stealth mode (found in code)
+- [ ] VEL-12 Clear all Veil data (found in code)
+- [ ] VEL-13 Missed Veil messages arrive on open, unread dots (found in code)
+
+### Built improvements (VEL) — test these too
+
+_Added for run 2: improvement ideas from run 1 that were built in the 11 improvement rounds (Dec 16–18). Test each one like the items above and mark it the same way (`[x]`, `[!]` → finding ID, `[A]`, `[B]` with a reason). The runner does not count these (the 379 total stays the same), so the module and its reviewer must make sure none is left `[ ]`. Full idea text: `qa-archive/2026-12-run1/MASTER_TABLE.md` (grep the ID)._
+
+- [ ] VEL-I04 Visible row menu ("..." + long-press/right-click) for pin/mute/destroy/remove with 5 s Undo on destroy (round 3)
+- [ ] VEL-I02 Quick entry: "New secret chat" on locked screen opens invite sheet after unlock; invite link/QR so recipient skips Reveal (round 11)
+- [ ] VEL-I03 Visible chat controls: one chip above composer "Disappears: 1h / Cloak on" opening a big sheet; per-chat default timer (round 11)
+- [ ] VEL-I06 Smoother invites: close sheet and open the chat on accept; lazy-load pending/sent (4 calls per load today) (round 11)
 
 ## 16. Games (GAM) (found in code — whole module)
 
 ### Level games (solo, thousands of levels, progress saved)
-- [!] GAM-01 Snake (snake picker, power-ups, mongooses) (found in code) → GAM-B01, GAM-B02, GAM-B04 (win/pause/reload OK; lose, power-ups, mongooses not reached)
-- [!] GAM-02 Bubble Shooter (found in code) → GAM-B01, GAM-B05 (win, lock, touch+keyboard OK; no pause button; lose path not reached)
-- [!] GAM-03 Lagori (2D / 3D view, keyboard) (found in code) → GAM-B01, GAM-B02 (win/lose/3D-2D/pause/reload OK)
-- [!] GAM-04 Kancha Strike (found in code) → GAM-B01, GAM-B03 (win/lose/pause/reload OK; offline gives no warning)
-- [!] GAM-05 Gilli Danda (found in code) → GAM-B01, GAM-D01 (win/lose/pause/reload OK)
-- [!] GAM-06 Emoji Guess (found in code) → GAM-B12, GAM-B13 (win/lose/pause/resume OK; duplicate fetch+save calls)
-- [!] GAM-07 Quiz Battle (found in code) → GAM-B12 (lose/pause/keyboard OK; win not reached)
-- [!] GAM-08 Bluff Quiz (found in code) → GAM-B12, GAM-B14 (win, resume, Hindi text OK)
-- [!] GAM-09 Truth or Dare (found in code) → GAM-B12, GAM-B02 (truth/dare lost OK; dare win not reached; memory dare flashes too fast)
-- [!] GAM-10 Word Chain (found in code) → GAM-B12, GAM-B15 (win/timeout/bad word/pause OK)
-- [!] GAM-11 Tic Tac Toe (found in code) → GAM-B12, GAM-B16 (win/loss/draw/stars saved OK)
-- [!] GAM-12 Snakes & Ladders (found in code) → GAM-B12, GAM-B17 (levels 1-2, replay, pause OK)
-- [!] GAM-13 Ludo (found in code) → GAM-B12, GAM-B17 (level 1 only played)
-- [!] GAM-14 Level map: pages, go-to level, stars, pause, replay, coins earned (found in code) → GAM-B18, GAM-B06 (stars/replay/pause OK; page 2 + go-to far levels not reached, only 2 levels unlocked)
-- [!] GAM-15 Save and continue a level later (found in code) → GAM-B19, GAM-B04 (reload + relogin resume OK on picker)
+- [ ] GAM-01 Snake (snake picker, power-ups, mongooses) (found in code)
+- [ ] GAM-02 Bubble Shooter (found in code)
+- [ ] GAM-03 Lagori (2D / 3D view, keyboard) (found in code)
+- [ ] GAM-04 Kancha Strike (found in code)
+- [ ] GAM-05 Gilli Danda (found in code)
+- [ ] GAM-06 Emoji Guess (found in code)
+- [ ] GAM-07 Quiz Battle (found in code)
+- [ ] GAM-08 Bluff Quiz (found in code)
+- [ ] GAM-09 Truth or Dare (found in code)
+- [ ] GAM-10 Word Chain (found in code)
+- [ ] GAM-11 Tic Tac Toe (found in code)
+- [ ] GAM-12 Snakes & Ladders (found in code)
+- [ ] GAM-13 Ludo (found in code)
+- [ ] GAM-14 Level map: pages, go-to level, stars, pause, replay, coins earned (found in code)
+- [ ] GAM-15 Save and continue a level later (found in code)
 
 ### Play with friends (room code)
-- [!] GAM-16 Party rooms (found in code) → GAM-B20 (create/join/start/leave OK with testuser1-3 in 3 contexts for TTT, SnL, Ludo, Quiz; ToD/WordChain/Emoji/Bluff only to first game screen)
-- [x] GAM-17 Same-phone mode (found in code) — TTT same-phone win + score OK
-- [!] GAM-18 Online 1v1 matchmaking (found in code) → GAM-B21, GAM-B08 (match/sync/forfeit OK for TTT, SnL, Quiz with testuser1+2; leaving the queue without Cancel leaves a ghost)
-- [!] GAM-19 Classic modes (found in code) → GAM-B24, GAM-B09 (vs AI, best of 5, pass & play OK)
-- [!] GAM-20 Leaderboard + my best scores (found in code) → GAM-B22, GAM-B07, GAM-B25
-- [!] GAM-21 Invite friends to a game (found in code) → GAM-B23 (invite shows Sent but never arrives; room-link join OK; expired invite not testable)
-- [x] GAM-22 Kabaddi / Mafia (found in code) — both redirect to /discover
+- [ ] GAM-16 Party rooms (found in code)
+- [ ] GAM-17 Same-phone mode (found in code)
+- [ ] GAM-18 Online 1v1 matchmaking (found in code)
+- [ ] GAM-19 Classic modes (found in code)
+- [ ] GAM-20 Leaderboard + my best scores (found in code)
+- [ ] GAM-21 Invite friends to a game (found in code)
+- [ ] GAM-22 Kabaddi / Mafia (found in code)
+
+### Built improvements (GAM) — test these too
+
+_Added for run 2: improvement ideas from run 1 that were built in the 11 improvement rounds (Dec 16–18). Test each one like the items above and mark it the same way (`[x]`, `[!]` → finding ID, `[A]`, `[B]` with a reason). The runner does not count these (the 379 total stays the same), so the module and its reviewer must make sure none is left `[ ]`. Full idea text: `qa-archive/2026-12-run1/MASTER_TABLE.md` (grep the ID)._
+
+- [ ] GAM-I03 Honest rewards: result screens show only the server-credited coins with a short rule line and "daily limit reached" (round 3)
+- [ ] GAM-I04 One shared pause/leave sheet (Resume, Restart, Quit) for all games incl. Bubble Shooter, plus "Leave match? You will forfeit" confirm in multiplayer (round 3)
+- [ ] GAM-I01 Play-now shelf: first game takes ~6 taps and the hub needs scrolling — should now: a "Continue / Quick play / Play with friend" strip, card PLAY skipping intro screens (round 11)
+- [ ] GAM-I02 Level map: named cells with star/lock, glowing current level, auto-scroll to it, bottom padding for nav, "Next level" button after a win (round 11)
+- [ ] GAM-I05 One-tap online match: "Random online match" asks for Online 1v1 twice; make it one "Find opponent" with Cancel (round 11)
+- [ ] GAM-I06 Faster party rooms: start with last settings, big code + WhatsApp share link, one-tap link join, "Ravi left" reason in the room feed (round 11)
+- [ ] GAM-I07 Rematch button and live invite states (Sending/Delivered/Accepted/Declined/Expired) (round 11)
+- [ ] GAM-I08 Leaderboard: load only the visible tab, Friends / Weekly / All-time chips, pinned "your rank" bar, "Be the first - challenge a friend" empty state (round 11)
+- [ ] GAM-I09 Cloud-synced classic best scores with a "New best" glow, merge by max on load (round 11)
+- [ ] GAM-I10 Round pauses (Bluff/ToD 3-6 s) become a skippable countdown; memory dare stays until "Got it" (round 11)
+- [ ] GAM-I11 Accessible TTT board (real button overlay, 44px, bigger 3D hit radius) (round 11)
 
 ## 17. Coins & Payments (COI) (found in code — whole module)
 
-- [!] COI-01 Coin wallet: balance, earned / spent totals, history (found in code) → COI-B02, COI-B04, COI-B03 (numbers/history correct, per-user, empty state ok)
-- [x] COI-02 Ways to earn coins (found in code) (4 ways listed; 140/day matches mission rewards; copy issues COI-B04/B05)
-- [A] COI-03 Buy coins (UPI / card) (found in code) (needs external: Razorpay — packs and UPI/card choice work; create-order 500 "Razorpay 401 Authentication failed", needs real Razorpay test keys; verify/credit untested) → COI-B06, COI-B07
-- [A] COI-04 Pay with coins (worlds, ads) (found in code) (Promote path: server returns clear 402 INSUFFICIENT_COINS; a successful coin pay needs ~17.6M coins, can't seed/earn locally; no World screen offers pay-with-coins) → COI-B03, COI-B08
-- [!] COI-05 Payment sheet: success / failed screens (found in code) → COI-B01 (failed screen "[object Object]"; success screen needs Razorpay [A])
+- [ ] COI-01 Coin wallet: balance, earned / spent totals, history (found in code)
+- [ ] COI-02 Ways to earn coins (found in code)
+- [ ] COI-03 Buy coins (UPI / card) (found in code)
+- [ ] COI-04 Pay with coins (worlds, ads) (found in code)
+- [ ] COI-05 Payment sheet: success / failed screens (found in code)
+
+### Built improvements (COI) — test these too
+
+_Added for run 2: improvement ideas from run 1 that were built in the 11 improvement rounds (Dec 16–18). Test each one like the items above and mark it the same way (`[x]`, `[!]` → finding ID, `[A]`, `[B]` with a reason). The runner does not count these (the 379 total stays the same), so the module and its reviewer must make sure none is left `[ ]`. Full idea text: `qa-archive/2026-12-run1/MASTER_TABLE.md` (grep the ID)._
+
+- [ ] COI-I04 Real analytics tiles + 7-day sparkline on dashboard (backend /ad-campaigns/:id/dashboard exists) (round 11)
+- [ ] COI-I06 One-tap pause/resume toggle with 5 s Undo toast (round 11)
+- [ ] COI-I07 Native 'Sponsored' card in Pulse/Vibes feeds with Hide this ad (round 11)
+- [ ] COI-I08 Book writing: 'Next chapter' button, live 312/500 counter, draft autosave (round 11)
+- [ ] COI-I09 Reader: loading skeleton, bookmark + resume position, font/sepia switch (round 11)
+- [ ] COI-I10 PDF upload: real progress, editable title/author/cover form; show written books on others' pages (round 11)
+- [ ] COI-I01 Sticky Back/Continue footer above the bottom nav + step progress line (built before round 1)
 
 ## 18. Daily Missions (MIS) (found in code — whole module)
 
-- [!] MIS-01 Today's missions list (sidebar + profile) (found in code) → MIS-B02, MIS-B03
-- [!] MIS-02 Claim reward (found in code) → MIS-B01 (claim +50 works, server refuses double claim)
-- [B] MIS-03 Resets daily (found in code) (retest later: needs a day rollover; server resets at midnight IST, UI shows no reset time → MIS-B02)
+- [ ] MIS-01 Today's missions list (sidebar + profile) (found in code)
+- [ ] MIS-02 Claim reward (found in code)
+- [ ] MIS-03 Resets daily (found in code)
 
 ## 19. Creator Dashboard & Monetization (CRT) (found in code — whole module)
 
-- [!] CRT-01 Overview tab (views, reach, followers, top content) (found in code) → CRT-B01
-- [x] CRT-02 Content tab (post insights, reactions breakdown) (found in code) (reactions breakdown right; HTML in caption shown as plain text)
-- [!] CRT-03 Audience tab (top fans, top locations) (found in code) → CRT-B06 (works; raw user_id returned in API)
-- [!] CRT-04 Earnings tab (by source, payout history) (found in code) → CRT-B07 (honest zeros, developer text shown)
-- [x] CRT-05 Payout method (UPI) (found in code) (invalid ids rejected, valid saved, masked after reload; audit log gap CRT-B08)
-- [!] CRT-06 Live tab (schedule a live stream) (found in code) → CRT-B02
-- [!] CRT-07 Monetization hub (found in code) → CRT-B03
-- [!] CRT-08 Tips settings (found in code) → CRT-B04 (no backend; Razorpay parts [A] n/a until built)
-- [!] CRT-09 Premium content (found in code) → CRT-B04
-- [!] CRT-10 Creator subscriptions (found in code) → CRT-B04
-- [!] CRT-11 Ticketed events (found in code) → CRT-B04
+- [ ] CRT-01 Overview tab (views, reach, followers, top content) (found in code)
+- [ ] CRT-02 Content tab (post insights, reactions breakdown) (found in code)
+- [ ] CRT-03 Audience tab (top fans, top locations) (found in code)
+- [ ] CRT-04 Earnings tab (by source, payout history) (found in code)
+- [ ] CRT-05 Payout method (UPI) (found in code)
+- [ ] CRT-06 Live tab (schedule a live stream) (found in code)
+- [ ] CRT-07 Monetization hub (found in code)
+- [ ] CRT-08 Tips settings (found in code)
+- [ ] CRT-09 Premium content (found in code)
+- [ ] CRT-10 Creator subscriptions (found in code)
+- [ ] CRT-11 Ticketed events (found in code)
 
 ## 20. Promote (ads) (PRO) (found in code — whole module)
 
-- [x] PRO-01 Eligibility check ("Not eligible yet") (found in code)
-- [!] PRO-02 Create ad: format, creative (my posts or upload), goal (found in code) (needs AWS for upload) → PRO-B01, PRO-B03, PRO-B04, PRO-B05
-- [x] PRO-03 Targeting + estimated reach (found in code)
-- [!] PRO-04 Duration, dates, cost with GST (found in code) → PRO-B06 (dates/UTC default, "Runs:" line ignores start date, GST shown in whole rupees, "1 days")
-- [A] PRO-05 Pay (UPI / card / coins) → campaign live (found in code) (needs external: Razorpay)
-- [!] PRO-06 Campaign dashboard: pause / resume (found in code) → PRO-B08, PRO-B09 (pause/resume itself PASS)
-- [!] PRO-07 "Sponsored" ads in feeds, ad clicks (found in code) → PRO-B10, PRO-B11
+- [ ] PRO-01 Eligibility check ("Not eligible yet") (found in code)
+- [ ] PRO-02 Create ad: format, creative (my posts or upload), goal (found in code) (needs AWS for upload)
+- [ ] PRO-03 Targeting + estimated reach (found in code)
+- [ ] PRO-04 Duration, dates, cost with GST (found in code)
+- [ ] PRO-05 Pay (UPI / card / coins) → campaign live (found in code) (needs external: Razorpay)
+- [ ] PRO-06 Campaign dashboard: pause / resume (found in code)
+- [ ] PRO-07 "Sponsored" ads in feeds, ad clicks (found in code)
 
 ## 21. Books (BOK) (found in code — whole module)
 
-- [A] BOK-01 Upload a PDF publication (found in code) (needs AWS S3; validation + honest error PASS; BOK-B05, BOK-B06)
-- [A] BOK-02 Read a book, bookmark a page (found in code) (Skrim-book reading PASS; PDF reader + bookmarks need S3; BOK-B04)
-- [x] BOK-03 Write a book on SkrimChat (chapters from posts) (found in code) (BOK-B07 note)
-- [!] BOK-04 Someone else's books `/books/:username` (found in code) → BOK-B01
+- [ ] BOK-01 Upload a PDF publication (found in code) (needs AWS)
+- [ ] BOK-02 Read a book, bookmark a page (found in code)
+- [ ] BOK-03 Write a book on SkrimChat (chapters from posts) (found in code)
+- [ ] BOK-04 Someone else's books `/books/:username` (found in code)
 
 ## 22. Admin (ADM) (found in code — whole module)
 
-- [!] ADM-01 Admin dashboard: active users, content flags, reports queue, access denied for non-admins (found in code) → ADM-B01, ADM-B02 (non-admin denied OK; no real admin backend, mock data)
+- [ ] ADM-01 Admin dashboard: active users, content flags, reports queue, access denied for non-admins (found in code)
+
+### Built improvements (ADM) — test these too
+
+_Added for run 2: improvement ideas from run 1 that were built in the 11 improvement rounds (Dec 16–18). Test each one like the items above and mark it the same way (`[x]`, `[!]` → finding ID, `[A]`, `[B]` with a reason). The runner does not count these (the 379 total stays the same), so the module and its reviewer must make sure none is left `[ ]`. Full idea text: `qa-archive/2026-12-run1/MASTER_TABLE.md` (grep the ID)._
+
+- [ ] ADM-I02 Report dedupe: second report of same item shows 'You already reported this' (round 11)
+- [ ] ADM-I03 Retry-After header and a calm 'retrying in 3s' chip on 429 (round 11)
+- [ ] ADM-I05 Lock /metrics with a token; admin 'System health' card from metrics (round 11)
+- [ ] ADM-I06 Honest connection state: 'Reconnecting...' banner, grey presence, 8s timeout on chat open with Back/Retry (round 11)
+- [ ] ADM-I08 Regional geo names: API returns name_en + name_local, picker searches both (round 11)
 
 ## 23. Backend & system (SYS) (found in code — no screen of its own)
 
-- [!] SYS-01 Health / ready / live / metrics endpoints (found in code) → SYS-B02 (endpoints work; /metrics public)
-- [!] SYS-02 End-to-end encryption keys: device register, key bundles, rotate / replenish, group sender keys (found in code) → SYS-B01, SYS-B03 (1:1 + API checks OK; group sender keys not exercised live, code-audited only)
-- [!] SYS-03 Offline inbox (store, fetch, acknowledge) (found in code) → SYS-B01, SYS-B04 (offline delivery, ack, no duplicate OK)
-- [A] SYS-04 Media upload links (found in code) (needs AWS) → SYS-B05 (auth/invalid input OK; real presign/S3 PUT/size needs AWS)
-- [!] SYS-05 Location lookup: PIN code, states, reverse place name (found in code) (needs AWS for reverse) → SYS-B06 (PIN/states/reverse all work offline; 429 after 10/min OK; English-only states)
-- [x] SYS-06 Content view counting (found in code) (once per viewer, author excluded, 401/400/404 OK)
-- [!] SYS-07 Content reports (found in code) → SYS-B07, SYS-B08
-- [!] SYS-08 Rate limits on every route (found in code) → SYS-B09
-- [!] SYS-09 WebSocket: join room, presence, typing, heartbeat, reconnect (found in code) → SYS-B10, SYS-B11, SYS-B12
-- [B] SYS-10 Daily jobs: data retention cleanup, calendar reminders, Blaze reminders (found in code) (retest later: job scheduled and ran with 0 due; reminder firing needs next daily run)
-- [x] SYS-11 LiveKit webhook (found in code) (401 on no/bad signature/garbage, no data leak; valid-signature event not triggered) (LiveKit — runs locally; webhook goes to the backend)
+- [ ] SYS-01 Health / ready / live / metrics endpoints (found in code)
+- [ ] SYS-02 End-to-end encryption keys: device register, key bundles, rotate / replenish, group sender keys (found in code)
+- [ ] SYS-03 Offline inbox (store, fetch, acknowledge) (found in code)
+- [ ] SYS-04 Media upload links (found in code) (needs AWS)
+- [ ] SYS-05 Location lookup: PIN code, states, reverse place name (found in code) (needs AWS for reverse)
+- [ ] SYS-06 Content view counting (found in code)
+- [ ] SYS-07 Content reports (found in code)
+- [ ] SYS-08 Rate limits on every route (found in code)
+- [ ] SYS-09 WebSocket: join room, presence, typing, heartbeat, reconnect (found in code)
+- [ ] SYS-10 Daily jobs: data retention cleanup, calendar reminders, Blaze reminders (found in code)
+- [ ] SYS-11 LiveKit webhook (found in code)
 
 ## 24. Combined journeys (JRN)
 
-_Extra combined journeys: tracked here as plain bullets with the result in brackets. They are NOT part of the 379 checklist items._
+_Extra combined journeys (from USER_JOURNEYS.md): tracked here as plain bullets with the result in brackets, e.g. `- JRN-03 [!] … → JRN-B02`. They are NOT part of the 379 checklist items._
 
-- JRN-01 [x] Login screen → accept Terms & Conditions → Pulse home (first screen after sign-in)
-- JRN-02 [x] Profile (`/profile/:username`) → Follow → Message → Connect chat (`/chat/dm-…`)
-- JRN-03 [!] → IDN-B15 (private profile crash; Follow via Discover works) Profile → Follow a private account → Follow request → owner approves in Settings → Privacy → Follow Requests → follower sees their content
-- JRN-04 [!] → CON-B04, JRN-B03 Profile → Message (not mutual followers) → Message request → recipient accepts in Connect → Requests → chat opens
-- JRN-05 [x] Profile → Call (voice/video) → call screen → hang up → back to chat
-- JRN-06 [!] → JRN-B01, JRN-B02 Profile → Block / Mute / Restrict / Close Friends → effect shows in Pulse, Sparks, Connect
-- JRN-07 [x] Profile → Rate creator (stars) → rating shows on their profile and in their Identity stats
-- JRN-08 [x] Discover → search person → Profile → Follow → their posts appear in Pulse "Following" tab
-- JRN-09 [x] Discover → Suggested creators → Follow → Profile
-- JRN-10 [x] Discover → Vibe (Trending / Rising / From Your People) → Vibes screen (`/vibes?id=`)
-- JRN-11 [x] Discover → Worlds card → Worlds → World page (`/world/:id`)
-- JRN-12 [x] Discover → Vyapora card (phone) → Vyapora (`/vyapora`)
-- JRN-13 [x] Discover → Games → play a game → Leaderboard (`/games/leaderboard`)
-- JRN-14 [x] Pulse post → Share → Send in Connect → pick contact → post card arrives in recipient's chat → tap card → post (`/post/:postId`)
-- JRN-15 [x] Pulse post → Reshare (instant / quote) → appears in Identity → Reposts tab and in followers' feeds
-- JRN-16 [x] Pulse post → Share as Spark → new Spark in Sparks tray
-- JRN-17 [x] Pulse post → Save → Identity → Saved tab
-- JRN-18 [x] Pulse post → Copy link → open link (`/post/:id`) → post pinned at top of Pulse
-- JRN-19 [x] Pulse post → author name → Profile
-- JRN-20 [x] Pulse post → #hashtag → Hashtag screen (`/hashtag/:tag`) → another post
-- JRN-21 [x] Pulse post → tag @person → tagged person gets Signal notification → tap → post; post shows in their Identity → Tagged tab
-- JRN-22 [x] Pulse post → "⋯" menu → Follow / Mute / Block / Report
-- JRN-23 [A] Pulse → Promote post → Promote screen (`/promote`) → pay (Coins / UPI / card) → campaign in Creator dashboard (needs Razorpay for pay step; wizard tested up to payment; see JRN-B19, JRN-B18)
-- JRN-24 [x] Spark (tray) → viewer → Reply → reply reaches creator → creator's Signal "replied to your Spark" → tap → Spark insights (`/spark/:id?insights=1`)
-- JRN-25 [B] Spark viewer → Send in Connect → contact → Spark card in chat → tap → Spark (`/spark/:sparkId`) (blocked: WebSocket connect rate limit hit by shared IP; retest later - see JRN-B24)
-- JRN-26 [x] Spark viewer → Add to Highlight → shows on Identity highlights and on Profile for visitors
-- JRN-27 [x] Spark viewer → Report → report sheet
-- JRN-28 [!] Spark → Close Friends only → only close friends (set in Profile / Settings) can see it → JRN-B21
-- JRN-29 [B] Vibes → Share → Send in Connect → contact → Vibe card in chat (blocked: WebSocket connect rate limit hit by shared IP; retest later - see JRN-B24)
-- JRN-30 [x] Vibes → Reshare → followers' Vibes feed shows "🔁 X reshared"
-- JRN-31 [x] Vibes → creator name → Profile → Follow
-- JRN-32 [x] Vibes → comment / react → creator gets Signal notification → tap → the Vibe
-- JRN-33 [x] Orbit → set up Orbit profile → nearby people → Say Hi (icebreaker) → other person's Signal → tap → Orbit requests (`/orbit?inbox=1`)
-- JRN-34 [B] Orbit → icebreaker accepted → "Your matches" (`/orbit?matches=1`) → Message → reveal → 1:1 chat in Connect (blocked: WebSocket connect rate limit hit by shared IP; retest later - see JRN-B24)
-- JRN-35 [!] Orbit → matched person → Follow (after reveal) → JRN-B25
-- JRN-36 [x] Orbit → Report / Block a nearby person → they disappear from both sides
-- JRN-37 [x] Orbit → Love (`/orbit/love`) → date-of-birth check → Identity (if missing) → back to Love
-- JRN-38 [x] Love → like → match → Signal notification → Matches → Chat (`/chat/dm-…`)
-- JRN-39 [x] Love → match → The Experiment → reveal
-- JRN-40 [x] Worlds (`/worlds`) → World page → Join (free) or Request to Join (private) → owner approves → member
-- JRN-41 [A] Worlds → paid World → pay (Coins / UPI / card) → My Membership (needs Razorpay for UPI/card; failure shown: JRN-B27)
-- JRN-42 [x] World → Members tab → member → Profile → Message → Connect chat (DM)
-- JRN-43 [x] World → Members tab → member → Follow
-- JRN-44 [x] World → join request list → requester → Follow
-- JRN-45 [x] World → announcement / event post → members get Signal notification → tap → World page
-- JRN-46 [x] World → Voice room → Start / Join → speakers, raise hand → host ends room for everyone
-- JRN-47 [x] World → Report World
-- JRN-48 [x] Connect → New Chat → search anyone → mutual → chat opens / not mutual → message request
-- JRN-49 [x] Connect → Add contact by username → chat → voice/video call
-- JRN-50 [x] Connect → New group → group chat → group call (collab panel: polls, tasks, reactions)
-- JRN-51 [x] Connect → group → Group Info (`/group/info`) → invite link → other person opens `/join/:token` → joins group
-- JRN-52 [x] Connect → group → Group Info → Announcement / Poll → appears in group chat
-- JRN-53 [!] Connect chat → Game Challenge → opponent accepts → game screen (Tic Tac Toe / Snakes & Ladders / Quiz Battle online, or Snake / Emoji Guess) → result posted back in chat → JRN-B31
-- JRN-54 [x] Connect chat → share contact card → recipient taps "View Profile" → Profile
-- JRN-55 [x] Connect chat → share location → recipient taps "Open Map"
-- JRN-56 [!] Connect chat → Vibe Story reply / reaction → arrives as chat message → JRN-B37
-- JRN-57 [x] Connect chat → header → peer Profile
-- JRN-58 [!] Connect → Requests tab → accept → chat → JRN-B06, CON-B04
-- JRN-59 [x] Veil (`/veil`) → PIN → Invite contact → other person accepts invite → Veil chat on both sides
-- JRN-60 [!] Veil → new message while Veil closed → Veil signal banner → open Veil → JRN-B32
-- JRN-61 [x] Veil → Remove from Veil → chat removed on both sides
-- JRN-62 [!] Vyapora listing → Get best price (enquiry) → chat with seller in Connect → JRN-B35
-- JRN-63 [x] Vyapora listing → Call seller / Share listing link (`/vyapora?listing=<id>`) → open link → listing
-- JRN-64 [x] Vyapora listing → seller name → Shop (`/vyapora?shop=<userId>`) → reviews
-- JRN-65 [!] Vyapora → post a buyer request → seller sends quote → chat → accept quote → JRN-B35
-- JRN-66 [x] Vyapora → group buy → others join → reaches target → Signal notification
-- JRN-67 [x] Vyapora → new enquiry → seller's Signal notification → tap → the chat
-- JRN-68 [x] Signal (notifications) → new follower → Profile
-- JRN-69 [x] Signal → new message → chat (`/chat/:id`)
-- JRN-70 [!] Signal → follow request → approve / decline inline → JRN-B36
-- JRN-71 [x] Signal → message request → Connect → Requests tab
-- JRN-72 [x] Signal → game challenge → chat
-- JRN-73 [x] Signal → reaction / comment / mention → the post, Spark or Vibe
-- JRN-74 [x] Signal → World announcement / event / join approved → World page
-- JRN-75 [x] Signal → Orbit icebreaker / match → Orbit requests / matches
-- JRN-76 [x] Signal → Love like / match / experiment → Love screen
-- JRN-77 [x] Signal → Vyapora enquiry / quote / group buy → chat or Vyapora tab
-- JRN-78 [B] Signal → calendar reminder → Social Calendar (`/calendar`) (blocked: reminder job runs hourly/daily, no manual trigger; retest later)
-- JRN-79 [x] Social Calendar → birthday → Spark Wish → chat opens with wish typed in (or message request) (wish typed in chat OK; delivery rate-limited → JRN-B45)
-- JRN-80 [!] Social Calendar → link a SkrimChat account → their Profile data shows on the reminder → JRN-B42
-- JRN-81 [x] Games → finish a game → coins → Coin Wallet (`/wallet`)
-- JRN-82 [!] Games (Snake / Emoji Guess) → score → Leaderboard → player → Profile → JRN-B39
-- JRN-83 [A] Coin Wallet → buy coins (UPI / card) → spend in Promote / paid World / Vyapora (needs Razorpay keys; create-order 500 locally; coins spend only in Promote) → JRN-B40
-- JRN-84 [x] Identity (`/identity`) → Edit profile → visitor sees the change on Profile
-- JRN-85 [!] Identity → Books (`/books`) → visitor opens `/books/:username` → JRN-B43
-- JRN-86 [x] Identity → Share profile / QR → other person scans → Profile (camera scan not testable; link paste OK; Message btn off-screen → JRN-B44)
-- JRN-87 [!] Identity → Creator dashboard (`/creator`) → Promote / Monetization (tips, subscriptions, tickets, premium) → JRN-B47, JRN-B52
-- JRN-88 [!] Identity → Settings → Privacy (Close Friends, Blocked, Keyword filters, Hidden words) → effect in Pulse comments, feeds, Sparks → JRN-B51 (Close Friends/Blocked/Sparks effects not run)
-- JRN-89 [x] Identity → Settings → Devices & Sessions → remove a device → device stops receiving messages (revoked device stopped receiving; un-revoke/inbox gaps → JRN-B50; socket flood → JRN-B56)
-- JRN-90 [B] Identity → Settings → Data retention → old content removed later (retest later: old-content removal needs 24h+; setup overwrite → JRN-B54)
-- JRN-91 [!] Identity → Settings → Personal details (date of birth) → Orbit age filter and Love unlock → JRN-B48 (Love 18+ gate works; Orbit age filter not tested: needs location + 2nd nearby user)
-- JRN-92 [B] Identity → Settings → Online status / Typing indicators off → others stop seeing them in Connect (typing off verified; online-status clean off/on comparison not done: retest later)
-- JRN-93 [!] Live stream (`/live`) → viewer requests to join → host approves → guest on stream; chat, polls, reactions → JRN-B53, JRN-B49
-- JRN-94 [!] Shared link opened while logged out → login → lands on the shared item → JRN-B55
+- JRN-01 [ ] Login screen → accept Terms & Conditions → Pulse home (first screen after sign-in)
+- JRN-02 [ ] Profile (`/profile/:username`) → Follow → Message → Connect chat (`/chat/dm-…`)
+- JRN-03 [ ] Profile → Follow a private account → Follow request → owner approves in Settings → Privacy → Follow Requests → follower sees their content
+- JRN-04 [ ] Profile → Message (not mutual followers) → Message request → recipient accepts in Connect → Requests → chat opens
+- JRN-05 [ ] Profile → Call (voice/video) → call screen → hang up → back to chat
+- JRN-06 [ ] Profile → Block / Mute / Restrict / Close Friends → effect shows in Pulse, Sparks, Connect
+- JRN-07 [ ] Profile → Rate creator (stars) → rating shows on their profile and in their Identity stats
+- JRN-08 [ ] Discover → search person → Profile → Follow → their posts appear in Pulse "Following" tab
+- JRN-09 [ ] Discover → Suggested creators → Follow → Profile
+- JRN-10 [ ] Discover → Vibe (Trending / Rising / From Your People) → Vibes screen (`/vibes?id=`)
+- JRN-11 [ ] Discover → Worlds card → Worlds → World page (`/world/:id`)
+- JRN-12 [ ] Discover → Vyapora card (phone) → Vyapora (`/vyapora`)
+- JRN-13 [ ] Discover → Games → play a game → Leaderboard (`/games/leaderboard`)
+- JRN-14 [ ] Pulse post → Share → Send in Connect → pick contact → post card arrives in recipient's chat → tap card → post (`/post/:postId`)
+- JRN-15 [ ] Pulse post → Reshare (instant / quote) → appears in Identity → Reposts tab and in followers' feeds
+- JRN-16 [ ] Pulse post → Share as Spark → new Spark in Sparks tray
+- JRN-17 [ ] Pulse post → Save → Identity → Saved tab
+- JRN-18 [ ] Pulse post → Copy link → open link (`/post/:id`) → post pinned at top of Pulse
+- JRN-19 [ ] Pulse post → author name → Profile
+- JRN-20 [ ] Pulse post → #hashtag → Hashtag screen (`/hashtag/:tag`) → another post
+- JRN-21 [ ] Pulse post → tag @person → tagged person gets Signal notification → tap → post; post shows in their Identity → Tagged tab
+- JRN-22 [ ] Pulse post → "⋯" menu → Follow / Mute / Block / Report
+- JRN-23 [ ] Pulse → Promote post → Promote screen (`/promote`) → pay (Coins / UPI / card) → campaign in Creator dashboard
+- JRN-24 [ ] Spark (tray) → viewer → Reply → reply reaches creator → creator's Signal "replied to your Spark" → tap → Spark insights (`/spark/:id?insights=1`)
+- JRN-25 [ ] Spark viewer → Send in Connect → contact → Spark card in chat → tap → Spark (`/spark/:sparkId`)
+- JRN-26 [ ] Spark viewer → Add to Highlight → shows on Identity highlights and on Profile for visitors
+- JRN-27 [ ] Spark viewer → Report → report sheet
+- JRN-28 [ ] Spark → Close Friends only → only close friends (set in Profile / Settings) can see it
+- JRN-29 [ ] Vibes → Share → Send in Connect → contact → Vibe card in chat
+- JRN-30 [ ] Vibes → Reshare → followers' Vibes feed shows "🔁 X reshared"
+- JRN-31 [ ] Vibes → creator name → Profile → Follow
+- JRN-32 [ ] Vibes → comment / react → creator gets Signal notification → tap → the Vibe
+- JRN-33 [ ] Orbit → set up Orbit profile → nearby people → Say Hi (icebreaker) → other person's Signal → tap → Orbit requests (`/orbit?inbox=1`)
+- JRN-34 [ ] Orbit → icebreaker accepted → "Your matches" (`/orbit?matches=1`) → Message → reveal → 1:1 chat in Connect
+- JRN-35 [ ] Orbit → matched person → Follow (after reveal)
+- JRN-36 [ ] Orbit → Report / Block a nearby person → they disappear from both sides
+- JRN-37 [ ] Orbit → Love (`/orbit/love`) → date-of-birth check → Identity (if missing) → back to Love
+- JRN-38 [ ] Love → like → match → Signal notification → Matches → Chat (`/chat/dm-…`)
+- JRN-39 [ ] Love → match → The Experiment → reveal
+- JRN-40 [ ] Worlds (`/worlds`) → World page → Join (free) or Request to Join (private) → owner approves → member
+- JRN-41 [ ] Worlds → paid World → pay (Coins / UPI / card) → My Membership
+- JRN-42 [ ] World → Members tab → member → Profile → Message → Connect chat (DM)
+- JRN-43 [ ] World → Members tab → member → Follow
+- JRN-44 [ ] World → join request list → requester → Follow
+- JRN-45 [ ] World → announcement / event post → members get Signal notification → tap → World page
+- JRN-46 [ ] World → Voice room → Start / Join → speakers, raise hand → host ends room for everyone
+- JRN-47 [ ] World → Report World
+- JRN-48 [ ] Connect → New Chat → search anyone → mutual → chat opens / not mutual → message request
+- JRN-49 [ ] Connect → Add contact by username → chat → voice/video call
+- JRN-50 [ ] Connect → New group → group chat → group call (collab panel: polls, tasks, reactions)
+- JRN-51 [ ] Connect → group → Group Info (`/group/info`) → invite link → other person opens `/join/:token` → joins group
+- JRN-52 [ ] Connect → group → Group Info → Announcement / Poll → appears in group chat
+- JRN-53 [ ] Connect chat → Game Challenge → opponent accepts → game screen (Tic Tac Toe / Snakes & Ladders / Quiz Battle online, or Snake / Emoji Guess) → result posted back in chat
+- JRN-54 [ ] Connect chat → share contact card → recipient taps "View Profile" → Profile
+- JRN-55 [ ] Connect chat → share location → recipient taps "Open Map"
+- JRN-56 [ ] Connect chat → Vibe Story reply / reaction → arrives as chat message
+- JRN-57 [ ] Connect chat → header → peer Profile
+- JRN-58 [ ] Connect → Requests tab → accept → chat
+- JRN-59 [ ] Veil (`/veil`) → PIN → Invite contact → other person accepts invite → Veil chat on both sides
+- JRN-60 [ ] Veil → new message while Veil closed → Veil signal banner → open Veil
+- JRN-61 [ ] Veil → Remove from Veil → chat removed on both sides
+- JRN-62 [ ] Vyapora listing → Get best price (enquiry) → chat with seller in Connect
+- JRN-63 [ ] Vyapora listing → Call seller / Share listing link (`/vyapora?listing=<id>`) → open link → listing
+- JRN-64 [ ] Vyapora listing → seller name → Shop (`/vyapora?shop=<userId>`) → reviews
+- JRN-65 [ ] Vyapora → post a buyer request → seller sends quote → chat → accept quote
+- JRN-66 [ ] Vyapora → group buy → others join → reaches target → Signal notification
+- JRN-67 [ ] Vyapora → new enquiry → seller's Signal notification → tap → the chat
+- JRN-68 [ ] Signal (notifications) → new follower → Profile
+- JRN-69 [ ] Signal → new message → chat (`/chat/:id`)
+- JRN-70 [ ] Signal → follow request → approve / decline inline
+- JRN-71 [ ] Signal → message request → Connect → Requests tab
+- JRN-72 [ ] Signal → game challenge → chat
+- JRN-73 [ ] Signal → reaction / comment / mention → the post, Spark or Vibe
+- JRN-74 [ ] Signal → World announcement / event / join approved → World page
+- JRN-75 [ ] Signal → Orbit icebreaker / match → Orbit requests / matches
+- JRN-76 [ ] Signal → Love like / match / experiment → Love screen
+- JRN-77 [ ] Signal → Vyapora enquiry / quote / group buy → chat or Vyapora tab
+- JRN-78 [ ] Signal → calendar reminder → Social Calendar (`/calendar`)
+- JRN-79 [ ] Social Calendar → birthday → Spark Wish → chat opens with wish typed in (or message request)
+- JRN-80 [ ] Social Calendar → link a SkrimChat account → their Profile data shows on the reminder
+- JRN-81 [ ] Games → finish a game → coins → Coin Wallet (`/wallet`)
+- JRN-82 [ ] Games (Snake / Emoji Guess) → score → Leaderboard → player → Profile
+- JRN-83 [ ] Coin Wallet → buy coins (UPI / card) → spend in Promote / paid World / Vyapora
+- JRN-84 [ ] Identity (`/identity`) → Edit profile → visitor sees the change on Profile
+- JRN-85 [ ] Identity → Books (`/books`) → visitor opens `/books/:username`
+- JRN-86 [ ] Identity → Share profile / QR → other person scans → Profile
+- JRN-87 [ ] Identity → Creator dashboard (`/creator`) → Promote / Monetization (tips, subscriptions, tickets, premium)
+- JRN-88 [ ] Identity → Settings → Privacy (Close Friends, Blocked, Keyword filters, Hidden words) → effect in Pulse comments, feeds, Sparks
+- JRN-89 [ ] Identity → Settings → Devices & Sessions → remove a device → device stops receiving messages
+- JRN-90 [ ] Identity → Settings → Data retention → old content removed later
+- JRN-91 [ ] Identity → Settings → Personal details (date of birth) → Orbit age filter and Love unlock
+- JRN-92 [ ] Identity → Settings → Online status / Typing indicators off → others stop seeing them in Connect
+- JRN-93 [ ] Live stream (`/live`) → viewer requests to join → host approves → guest on stream; chat, polls, reactions
+- JRN-94 [ ] Shared link opened while logged out → login → lands on the shared item
 
 ---
 
