@@ -3,7 +3,7 @@
 `run_testing.ps1` tests the modules in `TEST_QUEUE.md` one by one, with no
 one at the keyboard, until everything is Done: all 379 items, the Visual &
 Icon Review, `FINAL_REPORT.md`, and the Finishing pass (table clean-up, journey
-and timezone re-checks; see `TEST_QUEUE.md` module 21). Owner decisions that
+and timezone re-checks; see `TEST_QUEUE.md` module 24). Owner decisions that
 every fix must follow are in `DECISIONS.md`. Each module gets a fresh Claude Code
 session (Sonnet), then a short fresh session that reviews the work.
 
@@ -36,6 +36,29 @@ Other ways to run it:
 .\run_testing.ps1 -DryRun -SmokeTest   # + one tiny Claude session (no Yes/No prompts, screenshots refused)
 .\run_testing.ps1 -SelfTest            # offline: usage-limit reader, attempt counting, lock, coverage check
 ```
+
+## Run 2 (testing everything again after the fixes)
+The tracking files were reset on 2026-12-18: every module in `TEST_QUEUE.md` is
+Pending again and all 379 items are `[ ]`. Run 1's results are kept in
+`qa-archive/2026-12-run1/`. What is new in run 2:
+- Three modules were added at the top: **Terms & Login**, **Identity** and
+  **Settings** (run 1 tested them before the queue existed).
+- Each module section in `FEATURE_INVENTORY.md` ends with **"Built improvements
+  (CODE) - test these too"**: the 202 improvement ideas that were built in the 11
+  rounds (IDs like `CON-I01`, `PUL-P-I04`). The runner doesn't count them (the total
+  stays 379); the module and its review check them. The 31 ideas that were held
+  back are listed at the top of `FEATURE_INVENTORY.md` and are NOT tested.
+
+Before starting run 2 on the PC (once):
+1. Both repos must be on the newest `main`, side by side, with these folder names:
+   `srkskrimv15-main-merged` (this app repo) and
+   `skrimchat-signaling-phase6-production-hardening` (the backend repo).
+2. Copy `.env.livekit.local` into the backend folder (it is not in git).
+3. Rebuild once so the new code is used (the runner itself does not rebuild).
+   In the backend folder:
+   `docker compose -f docker-compose.local.yml up -d --build`
+   (this also runs the new database migrations).
+4. Delete `STOP.txt` if it exists, then start as above (`-DryRun` first is fine).
 
 ## Auto-start at login (Task Scheduler)
 `setup_autostart.ps1` created the task **"SkrimChat Automated Testing"**. One
