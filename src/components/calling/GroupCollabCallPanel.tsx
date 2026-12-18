@@ -58,7 +58,8 @@
 // avoid stacking two scrollable panels in the same limited space.
 import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Camera, CameraOff, Hand, ListChecks, Mic, MicOff, PhoneOff, ScreenShare, Smile, BarChart3, Minimize2, Users } from "lucide-react";
+import { Camera, CameraOff, Hand, ListChecks, Mic, MicOff, MoreHorizontal, PhoneOff, ScreenShare, BarChart3, Minimize2, Users } from "../ui/icons";
+import { CALL_THEME } from "../../lib/calling/callTheme";
 import { useCallStore } from "../../store/callStore";
 import { callEngine } from "../../lib/e2e/calling/callEngine";
 import { GroupCallGrid } from "./GroupCallGrid";
@@ -85,7 +86,7 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
   const [isCameraOff, setIsCameraOff] = useState(false);
   const [showPeople, setShowPeople] = useState(false);
   const [signaling, setSignaling] = useState<StreamSignaling | null>(null);
-  const [showReactionPicker, setShowReactionPicker] = useState(false);
+  const [showMore, setShowMore] = useState(false);
   const [showPolls, setShowPolls] = useState(false);
   const [showTasks, setShowTasks] = useState(false);
 
@@ -107,7 +108,6 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
 
   const handleReaction = (emoji: string) => {
     store.sendCallReaction(emoji);
-    setShowReactionPicker(false);
   };
 
   return (
@@ -148,148 +148,112 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
 
       </div>
 
-      <div className="flex items-center justify-center gap-2 px-2 py-2 border-t border-white/10 bg-skrim-surface-6 lg:py-3">
-          <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 min-w-0">
-            <button
-              type="button"
-              onClick={() => {
-                const next = !isMuted;
-                callEngine.groupMuteMic(next);
-                useCallStore.setState({ isMuted: next });
-                callEngine.announceMediaState(next, isCameraOff);
-              }}
-              title={isMuted ? "Unmute" : "Mute"}
-              aria-label={isMuted ? "Unmute" : "Mute"}
-              className={`w-11 h-11 shrink-0 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${isMuted ? "bg-white text-black" : "bg-black/50 text-white hover:bg-black/70"}`}
-            >
-              {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
-            </button>
+      {/* Round 5 (CALL-I08): four main buttons with labels; the rest live in More. */}
+      <div className="grid grid-cols-5 gap-1 px-2 pt-2 pb-2 border-t border-white/10 bg-skrim-surface-6" data-testid="group-call-controls">
+        <ControlButton
+          label={isMuted ? "Unmute" : "Mute"}
+          on={isMuted}
+          onClick={() => {
+            const next = !isMuted;
+            callEngine.groupMuteMic(next);
+            useCallStore.setState({ isMuted: next });
+            callEngine.announceMediaState(next, isCameraOff);
+          }}
+        >
+          {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+        </ControlButton>
 
-            {store.type === "video" && (
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !isCameraOff;
-                  callEngine.groupToggleCamera(!next);
-                  setIsCameraOff(next);
-                  callEngine.announceMediaState(isMuted, next);
-                }}
-                title={isCameraOff ? "Turn camera on" : "Turn camera off"}
-                aria-label={isCameraOff ? "Turn camera on" : "Turn camera off"}
-                className={`w-11 h-11 shrink-0 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${isCameraOff ? "bg-white text-black" : "bg-black/50 text-white hover:bg-black/70"}`}
-              >
-                {isCameraOff ? <CameraOff className="w-5 h-5" /> : <Camera className="w-5 h-5" />}
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => store.toggleRaiseHand()}
-              title={store.myHandRaised ? "Lower hand" : "Raise hand"}
-              aria-label={store.myHandRaised ? "Lower hand" : "Raise hand"}
-              className={`w-11 h-11 shrink-0 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${store.myHandRaised ? "bg-yellow-400 text-black" : "bg-black/50 text-white hover:bg-black/70"}`}
-            >
-              <Hand className="w-5 h-5" />
-            </button>
-
-            {store.type === "video" && (
-              <button
-                type="button"
-                onClick={() => void store.toggleScreenShare()}
-                title={store.isScreenSharing ? "Stop sharing" : "Share screen"}
-                aria-label={store.isScreenSharing ? "Stop sharing" : "Share screen"}
-                className={`w-11 h-11 shrink-0 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${store.isScreenSharing ? "bg-neon-blue text-black" : "bg-black/50 text-white hover:bg-black/70"}`}
-              >
-                <ScreenShare className="w-5 h-5" />
-              </button>
-            )}
-
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShowReactionPicker((v) => !v)}
-                title="Send a reaction"
-                aria-label="Send a reaction"
-                className="w-11 h-11 shrink-0 rounded-full bg-black/50 backdrop-blur-md flex items-center justify-center text-white hover:bg-black/70 transition-colors"
-              >
-                <Smile className="w-5 h-5" />
-              </button>
-              <AnimatePresence>
-                {showReactionPicker && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 10 }}
-                    className="absolute bottom-full mb-2 left-0 bg-black/80 backdrop-blur-xl rounded-full border border-white/10 px-3 py-2 flex items-center gap-2 z-20"
-                  >
-                    {REACTION_EMOJIS.map((emoji) => (
-                      <button key={emoji} type="button" onClick={() => handleReaction(emoji)} aria-label={`React ${emoji}`} className="text-xl min-w-11 min-h-11 hover:scale-125 transition-transform">
-                        {emoji}
-                      </button>
-                    ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowPolls((v) => !v);
-                setShowTasks(false);
-                setShowPeople(false);
-              }}
-              title="Polls"
-              aria-label="Polls"
-              className={`w-11 h-11 shrink-0 rounded-full backdrop-blur-md flex items-center justify-center transition-colors relative ${showPolls ? "bg-neon-purple text-white" : "bg-black/50 text-white hover:bg-black/70"}`}
-            >
-              <BarChart3 className="w-5 h-5" />
-              {activePoll && !showPolls && (
-                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-skrim-success border border-black" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowTasks((v) => !v);
-                setShowPolls(false);
-                setShowPeople(false);
-              }}
-              title="Tasks"
-              aria-label="Tasks"
-              className={`w-11 h-11 shrink-0 rounded-full backdrop-blur-md flex items-center justify-center transition-colors relative ${showTasks ? "bg-neon-purple text-white" : "bg-black/50 text-white hover:bg-black/70"}`}
-            >
-              <ListChecks className="w-5 h-5" />
-              {tasks.some((t) => !t.completed) && !showTasks && (
-                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-skrim-success border border-black" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setShowPeople((v) => !v);
-                setShowPolls(false);
-                setShowTasks(false);
-              }}
-              title="People in the call"
-              aria-label="People in the call"
-              className={`w-11 h-11 shrink-0 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${showPeople ? "bg-neon-purple text-white" : "bg-black/50 text-white hover:bg-black/70"}`}
-            >
-              <Users className="w-5 h-5" />
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => useCallStore.getState().endGroupCall()}
-            title="Leave call"
-            aria-label="Leave call"
-            className="w-11 h-11 shrink-0 rounded-full bg-red-500 hover:bg-red-600 flex items-center justify-center text-white transition-colors"
+        {store.type === "video" ? (
+          <ControlButton
+            label={isCameraOff ? "Camera on" : "Camera off"}
+            on={isCameraOff}
+            onClick={() => {
+              const next = !isCameraOff;
+              callEngine.groupToggleCamera(!next);
+              setIsCameraOff(next);
+              callEngine.announceMediaState(isMuted, next);
+            }}
           >
-            <PhoneOff className="w-5 h-5" />
-          </button>
+            {isCameraOff ? <CameraOff className="w-5 h-5" /> : <Camera className="w-5 h-5" />}
+          </ControlButton>
+        ) : (
+          <ControlButton label={store.myHandRaised ? "Lower hand" : "Raise hand"} on={store.myHandRaised} onClick={() => store.toggleRaiseHand()}>
+            <Hand className="w-5 h-5" />
+          </ControlButton>
+        )}
+
+        <ControlButton
+          label="People"
+          on={showPeople}
+          badge={store.raisedHandUserIds.size > 0 ? String(store.raisedHandUserIds.size) : undefined}
+          onClick={() => {
+            setShowPeople((v) => !v);
+            setShowPolls(false);
+            setShowTasks(false);
+          }}
+        >
+          <Users className="w-5 h-5" />
+        </ControlButton>
+
+        <ControlButton label="More" on={showMore} dot={!!activePoll || tasks.some((t) => !t.completed)} onClick={() => setShowMore((v) => !v)}>
+          <MoreHorizontal className="w-5 h-5" />
+        </ControlButton>
+
+        <ControlButton label="Leave" danger onClick={() => useCallStore.getState().endGroupCall()}>
+          <PhoneOff className="w-5 h-5" />
+        </ControlButton>
       </div>
+
+      <AnimatePresence>
+        {showMore && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            className="overflow-hidden border-t border-white/5 bg-skrim-surface-6"
+            data-testid="group-call-more"
+          >
+            <div className="grid grid-cols-3 gap-2 p-3">
+              {store.type === "video" && (
+                <MoreItem label={store.myHandRaised ? "Lower hand" : "Raise hand"} active={store.myHandRaised} onClick={() => store.toggleRaiseHand()}>
+                  <Hand className="w-5 h-5" />
+                </MoreItem>
+              )}
+              {store.type === "video" && (
+                <MoreItem label={store.isScreenSharing ? "Stop sharing" : "Share screen"} active={store.isScreenSharing} onClick={() => void store.toggleScreenShare()}>
+                  <ScreenShare className="w-5 h-5" />
+                </MoreItem>
+              )}
+              <MoreItem
+                label="Polls"
+                active={showPolls}
+                dot={!!activePoll && !showPolls}
+                onClick={() => { setShowPolls((v) => !v); setShowTasks(false); setShowPeople(false); setShowMore(false); }}
+              >
+                <BarChart3 className="w-5 h-5" />
+              </MoreItem>
+              <MoreItem
+                label="Tasks"
+                active={showTasks}
+                dot={tasks.some((t) => !t.completed) && !showTasks}
+                onClick={() => { setShowTasks((v) => !v); setShowPolls(false); setShowPeople(false); setShowMore(false); }}
+              >
+                <ListChecks className="w-5 h-5" />
+              </MoreItem>
+              <MoreItem label="Full screen" onClick={() => useCallStore.getState().setCollabRoomActive(false)}>
+                <Minimize2 className="w-5 h-5" />
+              </MoreItem>
+            </div>
+            <div className="flex items-center justify-center gap-1 px-3 pb-3" role="group" aria-label="Send a reaction">
+              {REACTION_EMOJIS.map((emoji) => (
+                <button key={emoji} type="button" onClick={() => handleReaction(emoji)} aria-label={`React ${emoji}`} className="text-xl min-w-11 min-h-11 rounded-full hover:bg-white/10 hover:scale-110 transition-transform">
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {showPolls && signaling && (
         <div className="relative z-30 max-h-[240px] overflow-y-auto border-t border-white/5 p-2 bg-skrim-surface-6">
@@ -305,9 +269,53 @@ export function GroupCollabCallPanel({ chatId, myUserId, myName, myAvatar }: Gro
 
       {showPeople && (
         <div className="relative z-30 max-h-[240px] overflow-y-auto border-t border-white/5 bg-skrim-surface-6">
-          <ParticipantList nameOf={(id) => (id === myUserId ? "You" : callMemberName(id))} />
+          <ParticipantList myUserId={myUserId} nameOf={(id) => (id === myUserId ? "You" : callMemberName(id))} />
         </div>
       )}
     </div>
+  );
+}
+
+/** A main call button with its name under it. */
+function ControlButton({ label, on, danger, dot, badge, onClick, children }: {
+  label: string;
+  on?: boolean;
+  danger?: boolean;
+  dot?: boolean;
+  badge?: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      aria-pressed={danger ? undefined : !!on}
+      className="flex flex-col items-center gap-1 min-h-11 py-1 rounded-2xl text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-neon-blue"
+    >
+      <span className={`relative w-11 h-11 rounded-full flex items-center justify-center transition-colors ${danger ? CALL_THEME.end : on ? CALL_THEME.controlOn : CALL_THEME.control}`}>
+        {children}
+        {dot && <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-skrim-success border border-black" />}
+        {badge && <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-yellow-400 text-black text-[11px] font-bold flex items-center justify-center">{badge}</span>}
+      </span>
+      <span className="text-[11px] leading-none text-white/75">{label}</span>
+    </button>
+  );
+}
+
+/** A labelled tile in the More sheet. */
+function MoreItem({ label, active, dot, onClick, children }: { label: string; active?: boolean; dot?: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={!!active}
+      className={`relative min-h-16 rounded-2xl flex flex-col items-center justify-center gap-1 text-white text-xs font-medium border transition-colors ${active ? "bg-neon-purple/25 border-neon-purple/50" : "bg-white/[0.05] border-white/10 hover:bg-white/10"}`}
+    >
+      {children}
+      {label}
+      {dot && <span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-skrim-success" />}
+    </button>
   );
 }

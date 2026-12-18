@@ -3,6 +3,7 @@ import { friendlyError } from '../lib/friendlyError';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Heart, Calendar, Bell, BellOff, Trash2, X, Cake, Star, Search, Link2, Loader2, Pencil, MoreVertical, ChevronDown } from 'lucide-react';
+import { EmptyState } from '../components/ui/EmptyState';
 import {
   listCalendarEvents,
   createCalendarEvent,
@@ -698,19 +699,16 @@ export default function SocialCalendarScreen() {
       {/* List */}
       <div className="flex-1 overflow-y-auto no-scrollbar px-4 pb-[calc(var(--bottom-nav-h)+3rem)]">
         {displayed.length === 0 && festivalsShown.length === 0 ? (
-          <div className="flex flex-col items-center justify-center pt-20 gap-3 text-center">
-            <span className="text-5xl">{tab === 'today' ? '📭' : '🗓️'}</span>
-            <p className="text-white/50 text-sm">
-              {tab === 'today' ? 'No special days today' : tab === 'upcoming' ? 'Nothing in the next 30 days' : 'No reminders yet'}
-            </p>
-            {tab === 'all' && (
-              <button
-                onClick={() => { setEditTarget(null); setShowModal(true); }}
-                className="min-h-11 mt-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-purple-600 to-pink-600 text-white text-sm font-semibold"
-              >
-                Add First Reminder
-              </button>
-            )}
+          <div className="pt-12">
+            {/* Improvement round 5 (VIS-I03): the shared empty card, with one clear next step. */}
+            <EmptyState
+              icon={Cake}
+              title={tab === 'today' ? 'No special days today' : tab === 'upcoming' ? 'Nothing in the next 30 days' : 'No reminders yet'}
+              line="Add a birthday or anniversary and Skrim will remind you ahead of time."
+              actionLabel="Add a birthday"
+              onAction={() => { setEditTarget(null); setShowModal(true); }}
+              testId="calendar-empty"
+            />
           </div>
         ) : (
           <div className="flex flex-col gap-3 pt-2">
@@ -722,7 +720,7 @@ export default function SocialCalendarScreen() {
                   onClick={() => { setEditTarget(null); setShowModal(true); }}
                   className="min-h-11 px-4 py-2 rounded-2xl bg-gradient-to-r from-purple-600 to-pink-600 text-white text-sm font-semibold shrink-0"
                 >
-                  Add First Reminder
+                  Add a birthday
                 </button>
               </div>
             )}

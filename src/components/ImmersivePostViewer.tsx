@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { COLORS } from '../constants/colors';
 import { X, Heart, MessageCircle, Share, Music, Send, Link as LinkIcon, Zap, Shield, SmilePlus, Bookmark, Trash2, Pencil, Volume2, VolumeX, Repeat } from 'lucide-react';
+import { IconButton } from "./ui/IconButton";
+import { BackIcon, CloseIcon } from "./ui/icons";
 import { CURATED_TRACKS } from './MusicPicker';
 import { SKRIM_REACTIONS } from '../lib/mock/mockData';
 import { useSavedStore } from '../store/savedStore';
@@ -663,12 +665,7 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
               )}
             </button>
           )}
-          <button aria-label="Close"
-            onClick={onClose}
-            className="hit-44 w-11 h-11 bg-black/40 rounded-full flex items-center justify-center text-white hover:bg-white/20 transition backdrop-blur-md border border-white/10 z-[60]"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <IconButton icon={CloseIcon} label="Close" onClick={onClose} className="!bg-black/40 z-[60]" />
         </div>
       </div>
 
@@ -1004,7 +1001,7 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
                 <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto mb-6" />
                 <div className="flex justify-between items-center bg-[#111]">
                   <h3 className="text-lg font-bold text-white">Comments <span className="text-gray-500 text-sm">{comments.length}</span></h3>
-                  <button aria-label="Close" onClick={() => setShowCommentsSheet(false)} className="hit-44 bg-white/10 p-2 rounded-full hover:bg-white/20 transition"><X className="w-4 h-4 text-white" /></button>
+                  <IconButton icon={CloseIcon} label="Close" onClick={() => setShowCommentsSheet(false)} iconClassName="w-4 h-4" />
                 </div>
               </div>
 

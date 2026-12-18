@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { friendlyError } from '../lib/friendlyError';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Heart, Loader2, MessageCircle, FlaskConical, ShieldCheck, Sparkles, ChevronLeft } from 'lucide-react';
+import { EmptyState } from '../components/ui/EmptyState';
 import {
   getLoveCatalog, getLoveMe, enableLove, discoverLove, likeLove, passLove, listLoveLikes, listLoveMatches,
   unmatchLove, reportLove, blockLove,
@@ -33,13 +34,11 @@ const REPORT_REASONS = [
   { id: 'other', label: 'Something else' },
 ];
 
+// Improvement round 5 (VIS-I03): Love's empty areas use the shared glass card.
 function Empty({ emoji, title, text, action }: { emoji: string; title: string; text: string; action?: React.ReactNode }) {
   return (
-    <div className="tap-targets-44 text-center py-16 px-6 space-y-2">
-      <p className="text-4xl">{emoji}</p>
-      <p className="font-black">{title}</p>
-      <p className="text-sm text-white/50">{text}</p>
-      {action && <div className="pt-3">{action}</div>}
+    <div className="tap-targets-44 py-10 px-4">
+      <EmptyState emoji={emoji} title={title} line={text} action={action} />
     </div>
   );
 }

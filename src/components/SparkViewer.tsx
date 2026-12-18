@@ -24,6 +24,8 @@ import { useNavigate } from "react-router-dom";
 import { PulseSendSheet } from './PulseSheets';
 import { useSavedStore } from "../store/savedStore";
 import { MoreVertical, MessageCircle, Share2, Bookmark, Target, X, Send, Copy, ExternalLink, MessageSquare, Twitter, Facebook, Camera, Video, Sparkles, Search, Check, CheckCircle, Repeat, Trash2, AlertTriangle, Ban, BarChart2, Plus, HelpCircle, BarChart3, Link2, Timer, Bell, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
+import { IconButton } from "./ui/IconButton";
+import { BackIcon, CloseIcon } from "./ui/icons";
 import { SKRIM_REACTIONS } from "../lib/mock/mockData";
 import { useSignalStore } from "../store/signalStore";
 import { QRCodeSVG } from "qrcode.react";
@@ -1567,12 +1569,7 @@ export function SparkViewer({
           >
             {!spark ? (
               <div className="flex-1 flex flex-col pt-safe-top pb-safe-bottom relative bg-[#121212] items-center justify-center p-8 text-center h-full">
-                <button aria-label="Back"
-                  onClick={onClose}
-                  className="min-h-11 absolute top-6 left-6 p-2 rounded-full bg-white/10 text-white z-[100] min-w-11 inline-flex items-center justify-center"
-                >
-                  <ChevronLeft className="w-6 h-6" />
-                </button>
+                <IconButton icon={BackIcon} label="Back" onClick={onClose} className="!absolute top-6 left-6 z-[100]" iconClassName="w-6 h-6" />
                 <div className="flex flex-col items-center justify-center">
                   <HighlightAvatar emoji={group.emoji || "✨"} theme={group.user?.avatar?.includes('gradient') || group.user?.avatar?.startsWith('#') ? group?.user?.avatar : `linear-gradient(135deg, #8B5CF6, ${COLORS.semantic.info})`} size={80} />
                   <h3 className="text-white font-bold text-xl mb-2 mt-6">
@@ -1585,12 +1582,7 @@ export function SparkViewer({
               </div>
             ) : (spark.expiresAt && spark.expiresAt <= Date.now() && !isHighlightMode) ? (
               <div className="flex-1 flex items-center justify-center bg-black/90 p-8 text-center flex-col z-[100] h-full relative">
-                <button aria-label="Back"
-                  onClick={onClose}
-                  className="min-h-11 absolute top-6 left-6 p-2 rounded-full bg-white/10 text-white min-w-11 inline-flex items-center justify-center"
-                >
-                  <ChevronLeft className="w-6 h-6" />
-                </button>
+                <IconButton icon={BackIcon} label="Back" onClick={onClose} className="!absolute top-6 left-6" iconClassName="w-6 h-6" />
                 <div className="w-16 h-16 bg-white/10 rounded-full flex items-center justify-center mb-6 border border-white/20">
                   <span className="text-3xl">⏰</span>
                 </div>

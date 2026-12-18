@@ -823,6 +823,16 @@ class CallEngine {
     return this.manager?.getLocalStream() ?? null;
   }
 
+  /** Improvement round 5 (CALL-I03): switch the microphone in a 1:1 call. */
+  public async switchMicrophone(deviceId: string): Promise<void> {
+    await this.manager?.switchMicrophone(deviceId);
+  }
+
+  /** Improvement round 5 (CALL-I07): smaller outgoing video in a 1:1 call. */
+  public async setLowDataMode(on: boolean): Promise<void> {
+    await this.manager?.setLowDataMode(on);
+  }
+
   // -------------------------------------------------------------------
   // Group/mesh calls (Signaling Phase 3e) + host actions (Phase 3b) +
   // active speaker detection (Phase 3e). Entirely additive — none of

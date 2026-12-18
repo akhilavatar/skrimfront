@@ -42,6 +42,7 @@ import PulseScreen from "./screens/PulseScreen";
 import SavedCallsScreen from "./screens/SavedCallsScreen";
 import { getMyProfile, updateMyProfile } from "./lib/userProfileApi";
 import { BottomTabs } from "./components/BottomTabs";
+import { shouldShowStatBar, useHideOnScroll } from "./lib/statBarVisibility";
 import TermsAgreementModal from "./components/TermsAgreementModal";
 import {
   DashboardSidebar,
@@ -108,8 +109,7 @@ function PulseToastManager() {
 }
 
 
-import AudioCallScreen from "./components/AudioCallScreen";
-import VideoCallScreen from "./components/VideoCallScreen";
+import { CallScreensHost } from "./components/calling/CallScreensHost";
 import { VeilCurtain } from "./components/VeilCurtain";
 import { VeilSignalManager } from "./components/VeilSignalManager";
 import { StealthManager } from "./components/StealthManager";
@@ -291,9 +291,8 @@ function AppContent() {
       <IncomingGroupCallBanner />
       <PulseToastManager />
       <StealthManager />
-      {/* TRM-B24: a crash in a call overlay must not take the whole app down. */}
-      <RouteErrorBoundary compact><AudioCallScreen /></RouteErrorBoundary>
-      <RouteErrorBoundary compact><VideoCallScreen /></RouteErrorBoundary>
+      {/* Round 5 (CALL-I09): call screens load on the first call; the host also rings and shows the call-ended card. */}
+      <CallScreensHost />
       <RouteErrorBoundary compact><VoiceRoom /></RouteErrorBoundary>
       <MinimizedRoomBar />
       <VeilCurtain />
@@ -407,7 +406,11 @@ function MainAppLayout() {
   const currentUser = useCurrentUser();
   // Low round 12 (VIS-B10): a chat has its own header, so the stats bar
   // stays out of it on phones.
-  const inChatThread = /^\/chat\//.test(useLocation().pathname);
+  const currentPath = useLocation().pathname;
+  // Improvement round 5 (VIS-I02): the stats bar shows only on the main
+  // tabs, and slides away while a list scrolls down.
+  const showStatBar = shouldShowStatBar(currentPath);
+  const statBarHidden = useHideOnScroll(showStatBar && !isDesktop && !isTablet);
 
   if (isDesktop) {
     return (
@@ -440,7 +443,17 @@ function MainAppLayout() {
 
   return (
     <div className="w-full h-full overflow-hidden bg-black flex flex-col">
-      {!inChatThread && <MobileStatsDashboard />}
+      {showStatBar && (
+        <div
+          data-testid="stat-bar-wrap"
+          aria-hidden={statBarHidden || undefined}
+          className={`grid shrink-0 transition-[grid-template-rows] duration-200 ease-out ${statBarHidden ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
+        >
+          <div className="min-h-0 overflow-hidden" inert={statBarHidden || undefined}>
+            <MobileStatsDashboard />
+          </div>
+        </div>
+      )}
       <div className="flex-1 w-full min-h-0 relative overflow-hidden bg-skrim-bg flex flex-col">
         <AppContent />
       </div>

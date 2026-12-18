@@ -1,7 +1,7 @@
 import { formatClock, formatAgo } from '../lib/timeFormat';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { WelcomeCard } from '../components/WelcomeCard';
+import { EmptyState } from '../components/ui/EmptyState';
 import { Lock, Search, MessageCircle, CheckCircle, XCircle, Play, Zap, Settings, Pin, Users, Megaphone, Mic, Volume2, VolumeX, Square, Trash2, Folder, UserPlus, Bookmark, Bell, BellOff, FolderInput, MoreVertical, ChevronLeft, SquarePen } from 'lucide-react';
 import { motion, AnimatePresence, useMotionValue, animate as animateValue } from 'motion/react';
 import { GlassCard, FollowButton } from '../components/ui';
@@ -1587,11 +1587,14 @@ export default function ConnectScreen() {
               <p className="px-6 py-12 text-center text-white/55 text-sm" data-testid="search-no-results">No chats or messages match “{trimmedSearch}”.</p>
           ) : filteredChats.length === 0 && messageHits.length === 0 ? (
               <div className="px-4 py-8">
-                 <WelcomeCard
+                 {/* Improvement round 5 (VIS-I03): the shared empty card. */}
+                 <EmptyState
+                   icon={MessageCircle}
                    title="No chats yet"
-                   message="Start a conversation with a friend. Messages are end-to-end encrypted."
-                   actionLabel="New Chat"
+                   line="Start a chat with a friend. Messages are end-to-end encrypted."
+                   actionLabel="Start a chat"
                    onAction={() => setShowNewChatPicker(true)}
+                   testId="connect-empty"
                  />
               </div>
           ) : (

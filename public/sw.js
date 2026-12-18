@@ -115,6 +115,22 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const notifData = event.notification.data || {};
 
+  // Improvement round 5 (CALL-I02): the incoming-call notification. Accept,
+  // Decline or a tap on the body goes back to the open app, which answers.
+  if (notifData.kind === 'incoming-call') {
+    const action = event.action === 'accept' || event.action === 'decline' ? event.action : 'open';
+    event.waitUntil(
+      clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsArr) => {
+        for (const windowClient of clientsArr) {
+          if ('focus' in windowClient) windowClient.focus();
+          windowClient.postMessage({ type: 'CALL_ACTION', action });
+          return;
+        }
+      })
+    );
+    return;
+  }
+
   if (event.action === 'remind_later') {
     // Send message to clients to schedule next reminder
     event.waitUntil(

@@ -21,6 +21,8 @@ import {
   PictureInPicture2,
   Bookmark,
   AudioLines,
+  Volume2,
+  WifiOff,
 } from "lucide-react";
 import { useCallStore } from "../store/callStore";
 import { useCallBookmarksStore } from "../store/callBookmarksStore";
@@ -31,6 +33,11 @@ import { useAuthStore } from "../store/authStore";
 import { GroupCallGrid } from "./calling/GroupCallGrid";
 import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
 import { useRemoteSpeaking } from '../lib/e2e/calling/useRemoteSpeaking';
+import { applyAudioOutput } from '../lib/calling/audioDevices';
+import { useWakeLock } from '../lib/calling/useWakeLock';
+import { CALL_THEME } from '../lib/calling/callTheme';
+import { flashToast } from '../lib/flashToast';
+import { CallSoundSheet } from './calling/CallSoundSheet';
 
 // Binds a live MediaStream (from the real WebRTC call engine) to a <video>
 // element. Renders nothing (returns null-equivalent empty fragment styling)
@@ -357,6 +364,24 @@ export default function VideoCallScreen() {
   // don't also pop open this full-screen overlay on top of it. Never true
   // for a 1:1 call (nothing sets collabRoomActive in that path), so this
   // has no effect there.
+  // Round 5 (CALL-I07): keep the screen on during the call, and offer audio
+  // only when the signal is poor instead of blurring the picture.
+  useWakeLock(store.isActive && store.type === "video" && store.state === "active");
+  const [showSound, setShowSound] = useState(false);
+  const [audioOnlyDismissed, setAudioOnlyDismissed] = useState(false);
+  useEffect(() => {
+    if (store.networkQuality === "good") setAudioOnlyDismissed(false);
+  }, [store.networkQuality]);
+  // Round 5 (CALL-I03): play through the output picked in the Sound sheet.
+  useEffect(() => {
+    applyAudioOutput(remoteVideoRef.current, store.audioOutputId);
+  }, [store.audioOutputId, store.remoteStream, spatializedRemoteStream]);
+  // Low-data mode carries over from the last call once this one is live.
+  useEffect(() => {
+    if (store.state === "active" && store.lowDataMode && !store.isGroupCall) store.setLowDataMode(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store.state]);
+
   if (!store.isActive || store.type !== "video" || (store.isGroupCall && store.collabRoomActive)) return null;
 
   const handleScreenTap = (e: React.MouseEvent) => {
@@ -455,7 +480,7 @@ export default function VideoCallScreen() {
       animate={{ scale: 1, opacity: 1, borderRadius: "0%" }}
       exit={{ scale: 0, opacity: 0, borderRadius: "100%" }}
       transition={{ type: "spring", damping: 25, stiffness: 200 }}
-      className="fixed inset-0 z-[9999] bg-[#0A0A16] flex flex-col overflow-hidden font-sans"
+      className={`fixed inset-0 z-[9999] ${CALL_THEME.screen} flex flex-col overflow-hidden font-sans`}
       onClick={handleScreenTap}
       onMouseMove={() => {
         // On a computer, moving the mouse brings the hidden controls back.
@@ -494,7 +519,7 @@ export default function VideoCallScreen() {
         <div className="absolute inset-0 flex flex-col lg:flex-row lg:p-6 lg:pb-32 gap-4 lg:gap-6 bg-black">
           {/* Their Video — or their screen share, when active (Phase 11: takes over the main viewport, matching typical screen-share UX; their camera is de-emphasized while a share is live). */}
           <div
-            className={`relative flex-1 rounded-none lg:rounded-3xl overflow-hidden transition-all duration-1000 bg-gradient-to-br from-[#2a1040] via-[#140a24] to-[#0b1a3a] ${store.networkQuality === "poor" ? "blur-md opacity-50" : ""}`}
+            className={`relative flex-1 rounded-none lg:rounded-3xl overflow-hidden transition-all duration-1000 ${CALL_THEME.videoStage}`}
           >
             <Particles />
             {store.remoteScreenShareStream ? (
@@ -591,6 +616,29 @@ export default function VideoCallScreen() {
         TOP BAR 
         =============================================
       */}
+      {store.state === "active" && !store.isGroupCall && store.networkQuality === "poor" && !store.isCameraOff && !audioOnlyDismissed && (
+        <div
+          className="absolute top-20 left-1/2 -translate-x-1/2 z-[60] w-[min(92vw,22rem)] rounded-2xl bg-black/70 backdrop-blur-xl border border-white/10 p-3 flex items-center gap-3"
+          role="status"
+          data-testid="audio-only-offer"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <WifiOff className="w-5 h-5 text-yellow-400 shrink-0" />
+          <p className="flex-1 text-white text-[13px] leading-snug">The signal is weak. Audio only keeps the call clear.</p>
+          <button
+            type="button"
+            onClick={() => { store.toggleCamera(); flashToast("Switched to audio only. Turn your camera back on any time."); }}
+            className="min-h-11 px-3 rounded-full bg-white text-black text-xs font-bold"
+          >
+            Audio only
+          </button>
+          <button type="button" onClick={() => setAudioOnlyDismissed(true)} aria-label="Keep video" className="w-11 h-11 rounded-full flex items-center justify-center text-white/70 hover:bg-white/10">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+      <CallSoundSheet open={showSound} onClose={() => setShowSound(false)} video={!store.isGroupCall} />
+
       <div
         className={`absolute top-0 left-0 right-0 p-6 flex justify-between items-start z-50 transition-opacity duration-500 ${showControls || store.state !== "active" ? "opacity-100" : "opacity-30"}`}
       >
@@ -608,6 +656,14 @@ export default function VideoCallScreen() {
               {store.networkQuality === "poor" ? "Poor Signal" : "Weak Signal"}
             </div>
           )}
+          <button
+            onClick={(e) => { e.stopPropagation(); setShowSound(true); }}
+            aria-label="Sound: speaker, Bluetooth, microphone and data"
+            aria-haspopup="dialog"
+            className="w-11 h-11 rounded-full bg-black/20 backdrop-blur-md flex items-center justify-center text-white/90 hover:bg-black/40 transition-colors border border-white/10"
+          >
+            <Volume2 className="w-5 h-5" />
+          </button>
           <button
             onClick={() => setShowEncryptTooltip(true)}
             aria-label="Encryption info"

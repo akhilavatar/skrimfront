@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { callEngine } from "../lib/e2e/calling/callEngine";
 import { getChatByIdAsync } from "../lib/mock/mockChatDirectory";
 import { flashToast } from "../lib/flashToast";
+import { recordCall, type CallOutcome } from "../lib/calling/callLog";
 
 export interface CallContact {
   id: string;
@@ -47,6 +48,19 @@ export interface CallState {
   // permission denied or no device found) so the UI can tell the user why
   // the call screen closed instead of silently doing nothing.
   callError: string | null;
+  /** Improvement round 5: who started this 1:1 call. */
+  direction: "in" | "out";
+  /** Improvement round 5 (CALL-I05): the summary card shown after a 1:1 call ends. */
+  lastEndedCall: { contact: CallContact; type: "audio" | "video"; durationSec: number; outcome: CallOutcome; direction: "in" | "out"; endedAt: number } | null;
+  dismissEndedCall: () => void;
+  /** Improvement round 5 (CALL-I03): the speaker / earpiece / Bluetooth output chosen for this call ("" = phone default). */
+  audioOutputId: string;
+  audioInputId: string;
+  setAudioOutput: (deviceId: string) => void;
+  setAudioInput: (deviceId: string) => Promise<boolean>;
+  /** Improvement round 5 (CALL-I07): smaller video to save data. */
+  lowDataMode: boolean;
+  setLowDataMode: (on: boolean) => void;
   /** A group chat's call that rang us and hasn't been answered or dismissed yet. */
   incomingGroupRing: { roomId: string; from: string; type: "audio" | "video"; groupName: string } | null;
   /** Set when someone answers a group ring: the chat screen for that group joins its call once it opens. */
@@ -202,6 +216,32 @@ function describeCallError(err: any): string {
   return "Couldn't connect the call. Please check your connection and try again.";
 }
 
+const LOW_DATA_KEY = "skrim_call_low_data";
+function readLowData(): boolean {
+  try {
+    return localStorage.getItem(LOW_DATA_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Improvement round 5 (CALL-I05): keep the call in this chat's history and,
+ * for a call that was answered or that I started, show the summary card.
+ */
+function logEndedCall(
+  s: Pick<CallState, "contact" | "type" | "duration" | "direction" | "isGroupCall">,
+  outcome: CallOutcome,
+  showCard: boolean,
+): CallState["lastEndedCall"] {
+  if (!s.contact || s.isGroupCall) return null;
+  const peerId = s.contact.signalingUserId || s.contact.id;
+  const endedAt = Date.now();
+  const durationSec = outcome === "completed" ? s.duration : 0;
+  recordCall({ peerId, direction: s.direction, type: s.type, outcome, durationSec, endedAt });
+  return showCard ? { contact: s.contact, type: s.type, durationSec, outcome, direction: s.direction, endedAt } : null;
+}
+
 export const useCallStore = create<CallState>((set, get) => ({
   isActive: false,
   type: "audio",
@@ -227,6 +267,31 @@ export const useCallStore = create<CallState>((set, get) => ({
   callError: null,
   incomingGroupRing: null,
   pendingGroupJoin: null,
+  direction: "out",
+  lastEndedCall: null,
+  dismissEndedCall: () => set({ lastEndedCall: null }),
+  audioOutputId: "",
+  audioInputId: "",
+  setAudioOutput: (deviceId) => set({ audioOutputId: deviceId, isSpeaker: deviceId !== "" }),
+  setAudioInput: async (deviceId) => {
+    try {
+      await callEngine.switchMicrophone(deviceId);
+      set({ audioInputId: deviceId });
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  lowDataMode: readLowData(),
+  setLowDataMode: (on) => {
+    try {
+      localStorage.setItem(LOW_DATA_KEY, on ? "1" : "0");
+    } catch {
+      // keeps working for this call
+    }
+    set({ lowDataMode: on });
+    void callEngine.setLowDataMode(on).catch(() => {});
+  },
 
   isGroupCall: false,
   groupRoomId: null,
@@ -257,6 +322,10 @@ export const useCallStore = create<CallState>((set, get) => ({
       type,
       state: isIncoming ? "incoming" : "outgoing",
       contact,
+      direction: isIncoming ? "in" : "out",
+      lastEndedCall: null,
+      audioOutputId: "",
+      audioInputId: "",
       startTime: null,
       duration: 0,
       isMuted: false,
@@ -326,6 +395,7 @@ export const useCallStore = create<CallState>((set, get) => ({
     const { onCallEnded, type } = get();
     callEngine.decline();
     if (onCallEnded) onCallEnded(0, "missed", type);
+    logEndedCall(get(), "declined", false);
     set({
       isActive: false,
       state: "idle",
@@ -343,11 +413,14 @@ export const useCallStore = create<CallState>((set, get) => ({
   },
 
   endCall: () => {
-    const { onCallEnded, duration, state, type } = get();
+    const { onCallEnded, duration, state, type, isActive, direction } = get();
     callEngine.hangup();
     if (onCallEnded)
       onCallEnded(duration, state === "active" ? "completed" : "missed", type);
+    const outcome: CallOutcome = state === "active" ? "completed" : direction === "in" ? "missed" : "no-answer";
+    const card = isActive ? logEndedCall(get(), outcome, true) : null;
     set({
+      lastEndedCall: card,
       isActive: false,
       state: "idle",
       duration: 0,
@@ -577,7 +650,15 @@ function wireCallEngineOnce() {
     if (s.onCallEnded) {
       s.onCallEnded(s.duration, s.state === "active" ? "completed" : "missed", s.type);
     }
+    const outcome: CallOutcome =
+      s.state === "active" ? "completed"
+        : s.direction === "in" ? "missed"
+        : payload?.reason === "declined" ? "declined"
+        : "no-answer";
+    // An unanswered call that rang me needs no card: the toast and the chat row say it.
+    const card = logEndedCall(s, outcome, s.state === "active" || s.direction === "out");
     useCallStore.setState({
+      lastEndedCall: card,
       isActive: false,
       state: "idle",
       duration: 0,
@@ -614,7 +695,7 @@ function wireCallEngineOnce() {
       const chat = await getChatByIdAsync(from);
       s.startCall(
         type,
-        { id: from, name: chat.displayName, avatar: chat.avatar, online: true },
+        { id: from, name: chat.displayName, avatar: chat.avatar, online: true, signalingUserId: from },
         true,
       );
     } catch (err) {

@@ -625,6 +625,53 @@ export class CallManager {
   }
 
   /**
+   * Improvement round 5 (CALL-I03): use another microphone mid-call. Opens
+   * the chosen mic, swaps it into the outgoing audio (no renegotiation —
+   * replaceTrack keeps the same sender and its encryption), and stops the
+   * old one. Keeps the current mute state.
+   */
+  public async switchMicrophone(deviceId: string): Promise<void> {
+    if (!this.localStream) return;
+    const fresh = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId } } });
+    const next = fresh.getAudioTracks()[0];
+    if (!next) return;
+    const old = this.localStream.getAudioTracks()[0];
+    next.enabled = !this.isMuted;
+    const sender = this.peerConnection?.getSenders().find((x) => x.track && x.track.kind === 'audio');
+    if (sender) await sender.replaceTrack(next);
+    if (old) {
+      this.localStream.removeTrack(old);
+      old.stop();
+    }
+    this.localStream.addTrack(next);
+  }
+
+  /**
+   * Improvement round 5 (CALL-I07): low-data mode caps outgoing video at a
+   * small bitrate and half size; turning it off lifts the cap again.
+   */
+  public async setLowDataMode(on: boolean): Promise<void> {
+    const sender = this.peerConnection?.getSenders().find((x) => x.track && x.track.kind === 'video');
+    if (!sender || typeof sender.getParameters !== 'function') return;
+    const params = sender.getParameters();
+    if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
+    for (const enc of params.encodings) {
+      if (on) {
+        enc.maxBitrate = 250_000;
+        enc.scaleResolutionDownBy = 2;
+      } else {
+        delete enc.maxBitrate;
+        delete enc.scaleResolutionDownBy;
+      }
+    }
+    try {
+      await sender.setParameters(params);
+    } catch (err: any) {
+      this.callbacks.onLog?.('sys', 'webrtc', `Low-data mode not applied: ${err?.message || err}`);
+    }
+  }
+
+  /**
    * Starts sharing this device's screen over the ALREADY-established peer
    * connection via renegotiation — no new RTCPeerConnection, no call
    * restart. If `sharedStream` is supplied (GroupCallManager captures
