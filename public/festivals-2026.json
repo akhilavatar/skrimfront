@@ -1,0 +1,15 @@
+{
+  "year": 2026,
+  "note": "Festival dates for India. Lunar festivals move every year and some states mark them a day apart: check each date before relying on it. Regions: all, north, south, east, west.",
+  "festivals": [
+    {
+      "date": "2026-11-24",
+      "id": "guru_nanak_jayanti",
+      "name": "Guru Nanak Jayanti",
+      "emoji": "🙏",
+      "regions": [
+        "north"
+      ]
+    }
+  ]
+}

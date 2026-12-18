@@ -4256,6 +4256,13 @@ export default function PulseScreen() {
   const [searchParams, setSearchParams] = useSearchParams();
   // A post opened from a link / notification stays pinned on top this visit.
   const focusedPostRef = useRef<any>(null);
+  // Improvements round 10 (SIG-I02): the post a notification opened glows for 2 s.
+  const [glowPostId, setGlowPostId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!glowPostId) return;
+    const t = setTimeout(() => setGlowPostId(null), 2000);
+    return () => clearTimeout(t);
+  }, [glowPostId]);
   const currentUser = useCurrentUser();
   const currentUserRef = useRef(currentUser);
   currentUserRef.current = currentUser;
@@ -4508,6 +4515,7 @@ export default function PulseScreen() {
         focusedPostRef.current = mapped;
         setPosts(prev => [mapped, ...prev.filter(p => p.id !== mapped.id)]);
         containerRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
+        setGlowPostId(mapped.id);
         // Low round 8 (SIG-B13): a comment notification opens the comments too.
         if (searchParams.get('comment')) setActiveCommentsPostId(mapped.id);
       })
@@ -5894,6 +5902,13 @@ export default function PulseScreen() {
                 {card}
               </ContentViewTracker>
             );
+            if (glowPostId && post.id === glowPostId) {
+              return (
+                <div key={uniqueKey} data-testid="post-glow" className="rounded-2xl ring-2 ring-neon-purple/80 shadow-[0_0_24px_rgba(168,85,247,0.45)] transition-shadow duration-500">
+                  {trackedCard}
+                </div>
+              );
+            }
 
             if (post.scheduled && post.scheduledFor > Date.now()) {
               // Only the author ever receives a scheduled post before it goes live.

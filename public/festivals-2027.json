@@ -1,0 +1,106 @@
+{
+  "year": 2027,
+  "note": "Festival dates for India. Lunar festivals move every year and some states mark them a day apart: check each date before relying on it. Regions: all, north, south, east, west.",
+  "festivals": [
+    {
+      "date": "2027-01-15",
+      "id": "makar_sankranti",
+      "name": "Makar Sankranti / Pongal",
+      "emoji": "🪁",
+      "regions": [
+        "all"
+      ]
+    },
+    {
+      "date": "2027-03-06",
+      "id": "maha_shivaratri",
+      "name": "Maha Shivaratri",
+      "emoji": "🔱",
+      "regions": [
+        "all"
+      ]
+    },
+    {
+      "date": "2027-03-09",
+      "id": "eid_al_fitr",
+      "name": "Eid al-Fitr",
+      "emoji": "🌙",
+      "regions": [
+        "all"
+      ]
+    },
+    {
+      "date": "2027-03-22",
+      "id": "holi",
+      "name": "Holi",
+      "emoji": "🎨",
+      "regions": [
+        "all"
+      ]
+    },
+    {
+      "date": "2027-05-17",
+      "id": "eid_al_adha",
+      "name": "Eid al-Adha (Bakrid)",
+      "emoji": "🌙",
+      "regions": [
+        "all"
+      ]
+    },
+    {
+      "date": "2027-08-17",
+      "id": "raksha_bandhan",
+      "name": "Raksha Bandhan",
+      "emoji": "🧵",
+      "regions": [
+        "all"
+      ]
+    },
+    {
+      "date": "2027-08-25",
+      "id": "janmashtami",
+      "name": "Janmashtami",
+      "emoji": "🪈",
+      "regions": [
+        "all"
+      ]
+    },
+    {
+      "date": "2027-09-04",
+      "id": "ganesh_chaturthi",
+      "name": "Ganesh Chaturthi",
+      "emoji": "🐘",
+      "regions": [
+        "west",
+        "south"
+      ]
+    },
+    {
+      "date": "2027-10-09",
+      "id": "dussehra",
+      "name": "Dussehra",
+      "emoji": "🏹",
+      "regions": [
+        "all"
+      ]
+    },
+    {
+      "date": "2027-10-29",
+      "id": "diwali",
+      "name": "Diwali",
+      "emoji": "🪔",
+      "regions": [
+        "all"
+      ]
+    },
+    {
+      "date": "2027-11-13",
+      "id": "guru_nanak_jayanti",
+      "name": "Guru Nanak Jayanti",
+      "emoji": "🙏",
+      "regions": [
+        "north"
+      ]
+    }
+  ]
+}

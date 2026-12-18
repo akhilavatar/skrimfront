@@ -516,7 +516,8 @@ function adaptOne(row: NotificationRow, myUserId: string, worldNameMap: Record<s
       return { ...base, type: "follow_request", text: requestStatus === "approved" ? "now follows you" : "wants to follow you", requestId: (metadata as any).requestId || row.contentId || undefined, requestStatus };
     }
     case "follow_request_accepted": {
-      return { ...base, type: "follow", text: "accepted your follow request" };
+      // Improvements round 10 (SIG-I07): its own type, with a Say hi button.
+      return { ...base, type: "follow_accepted", text: "accepted your follow request" };
     }
     case "message_request": {
       const intro = (metadata as any).introText;

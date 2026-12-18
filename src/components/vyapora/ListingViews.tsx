@@ -6,6 +6,8 @@ import {
   type Catalog, type Listing, type Shop, type Review,
 } from '../../lib/vyaporaApi';
 import { Sheet, Btn, Field, inputCls, SafetyTips, ReportSheet, Stars, Empty } from './ui';
+import { QUICK_ASKS, enquiryText, vyaporaListingLink } from '../../lib/vyapora/round10';
+import { PulseSendSheet } from '../PulseSheets';
 import { subLabel, typeLabel, TYPE_EMOJI } from './CategoryViews';
 
 /** "Brand: Mahindra · Horsepower: 45 HP · Condition: Used" in the user's language. */
@@ -99,6 +101,7 @@ export function ListingSheet({ listingId, catalog, onClose, onOpenShop, onChange
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [reporting, setReporting] = useState(false);
+  const [shareSheet, setShareSheet] = useState(false);
 
   useEffect(() => {
     getListing(listingId).then((x) => {
@@ -112,7 +115,8 @@ export function ListingSheet({ listingId, catalog, onClose, onOpenShop, onChange
   if (!l) return <Sheet title="Listing" onClose={onClose}><Loader2 className="w-6 h-6 animate-spin mx-auto my-10 text-amber-300" /></Sheet>;
 
   const photos = l.photos.filter((p) => p.status === 'approved' || l.isMine);
-  const send = async () => {
+  // Improvements round 10 (VYA-I02): a quick ask sends in one tap with its own words.
+  const send = async (text: string = msg) => {
     setBusy(true);
     setNotice(null);
     try {
@@ -122,32 +126,35 @@ export function ListingSheet({ listingId, catalog, onClose, onOpenShop, onChange
         setBusy(false);
         return;
       }
-      const r = await enquire(l.id, msg.trim(), q);
+      const r = await enquire(l.id, text.trim(), q);
       if (r.already) {
         // VYA-B16: one enquiry per item per day. Open the chat with these words
         // ready, so the buyer can still send them (they tap Send themselves).
         setNotice('You already asked about this today. Opening your chat with the seller, with your message ready to send.');
-        window.setTimeout(() => navigate(`/chat/${r.conversationId}`, { state: { prefillMessage: msg.trim() } }), 1200);
+        window.setTimeout(() => navigate(`/chat/${r.conversationId}`, { state: { prefillMessage: text.trim() } }), 1200);
         return;
       }
       // Medium round 12 (JRN-B35): your enquiry goes into the chat as your
       // first message, so the seller sees what you asked.
-      const lines = [`About: ${l.title}`, ...(q !== null ? [`Quantity: ${qtyText(q, l.unit)}`] : []), msg.trim()];
-      navigate(`/chat/${r.conversationId}`, { state: { autoSendMessage: lines.join('\n') } });
+      // Improvements round 10 (VYA-I01): it carries the price and the listing
+      // link, which shows as a listing card in the chat.
+      navigate(`/chat/${r.conversationId}`, {
+        state: { autoSendMessage: enquiryText({ title: l.title, price: priceLine(l), quantity: q !== null ? qtyText(q, l.unit) : null, message: text, link: vyaporaListingLink(l.id) }) },
+      });
     } catch (e: any) {
       setNotice(e instanceof VyaporaApiError ? e.message : "Couldn't send. Try again.");
       setBusy(false);
     }
   };
+  const shareText = `${l.title} — ${priceLine(l)} on Vyapora (SkrimChat)`;
+  const shareUrl = vyaporaListingLink(l.id);
   const share = async () => {
-    const text = `${l.title} — ${priceLine(l)} on Vyapora (SkrimChat)`;
-    const url = `${window.location.origin}/vyapora?listing=${l.id}`;
     if (navigator.share) {
-      try { await navigator.share({ title: l.title, text, url }); return; }
+      try { await navigator.share({ title: l.title, text: shareText, url: shareUrl }); return; }
       catch (e: any) { if (e?.name === 'AbortError') return; /* fall through to copying */ }
     }
     // VYA-B15: say so when the link couldn't be copied.
-    try { await navigator.clipboard.writeText(`${text} ${url}`); setNotice('Link copied.'); }
+    try { await navigator.clipboard.writeText(`${shareText} ${shareUrl}`); setNotice('Link copied.'); }
     catch { setNotice("Couldn't copy the link. Try again."); }
   };
 
@@ -194,6 +201,15 @@ export function ListingSheet({ listingId, catalog, onClose, onOpenShop, onChange
       {!l.isMine && l.status === 'active' && (
         <div className="space-y-3 rounded-2xl border border-white/10 p-3">
           <p className="font-black text-sm">Send an enquiry</p>
+          <div className="flex flex-wrap gap-1.5" aria-label="Quick questions">
+            {QUICK_ASKS.map((a) => (
+              <button key={a.id} disabled={busy} onClick={() => void send(a.text(l.title))}
+                className="min-h-11 px-3 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-100 text-xs font-bold disabled:opacity-50">
+                {a.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-[11px] text-white/40">Tap a question to send it now, or write your own below.</p>
           <Field label={`Quantity (${l.unit})`}>
             <input value={qty} onChange={(e) => setQty(numInput(e.target.value, qty))} inputMode="decimal" className={inputCls} />
           </Field>
@@ -201,7 +217,7 @@ export function ListingSheet({ listingId, catalog, onClose, onOpenShop, onChange
             <textarea value={msg} onChange={(e) => setMsg(e.target.value.slice(0, 1000))} rows={2} className={`${inputCls} resize-none`} />
           </Field>
           {notice && <p className="text-xs text-amber-300">{notice}</p>}
-          <Btn onClick={send} disabled={busy || !msg.trim()}>
+          <Btn onClick={() => void send()} disabled={busy || !msg.trim()}>
             <span className="inline-flex items-center gap-2"><MessageCircle className="w-4 h-4" /> {busy ? 'Sending…' : 'Get best price'}</span>
           </Btn>
           {l.shop?.phone && (
@@ -233,10 +249,18 @@ export function ListingSheet({ listingId, catalog, onClose, onOpenShop, onChange
           <button onClick={() => onSaveToFolder(l.id)} className="min-h-11 flex items-center gap-1"><FolderPlus className="w-4 h-4" /> Folder</button>
         )}
         <button onClick={share} className="min-h-11 flex items-center gap-1"><Share2 className="w-4 h-4" /> Share</button>
+        <button onClick={() => setShareSheet(true)} className="min-h-11 flex items-center gap-1"><MessageCircle className="w-4 h-4" /> To a chat</button>
         {!l.isMine && <button onClick={() => setReporting(true)} className="min-h-11 flex items-center gap-1 text-orange-300/80"><Flag className="w-4 h-4" /> Report</button>}
       </div>
       {notice && !(!l.isMine && l.status === 'active') && <p className="text-xs text-amber-300 text-center">{notice}</p>}
 
+      <PulseSendSheet
+        isOpen={shareSheet}
+        onClose={() => setShareSheet(false)}
+        post={{ id: `listing_${l.id}`, caption: l.title }}
+        linkShare={{ url: shareUrl, message: `About: ${l.title}\nPrice: ${priceLine(l)}\n${shareUrl}`, title: 'Share listing 🛍️' }}
+        onShareComplete={() => {}}
+      />
       {reporting && (
         <ReportSheet catalog={catalog} target={{ listingId: l.id }} name="this listing" onClose={() => setReporting(false)}
           onDone={(blocked, already) => { setReporting(false); onChanged?.(); if (blocked) onClose(); else setNotice(already ? 'You already reported this. Our team will check it.' : 'Thanks — our team will check it.'); }} />

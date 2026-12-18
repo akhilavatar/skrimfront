@@ -18,7 +18,10 @@ import { searchDiscover, DiscoverApiError } from '../lib/discoverApi';
 import { createConversation, sendMessageRequest, ConversationsApiError } from '../lib/conversationsApi';
 import { cacheConversation } from '../lib/conversationDirectory';
 import { resolveMyUserId } from '../lib/mock/skrimAlgorithm';
-import { getUpcomingFestivals, type UpcomingFestival } from '../lib/festivals';
+import { getUpcomingFestivals, festivalInRegion, loadFestivalYears, type UpcomingFestival, type FestivalRegion } from '../lib/festivals';
+import { TimePicker } from '../components/ui/SkrimDatePicker';
+import { EXTRA_OFFSETS, deviceTimeZone, reminderSummary, matchesQuery, REGION_CHOICES, loadRegion, saveRegion, hasFestivalReminder } from '../lib/calendar/round10';
+import { MonthGrid, BirthdayImportCard, BirthdaySharingRow } from '../components/calendar/Round10Pieces';
 import { delayedAction } from '../lib/actionToast';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -143,6 +146,9 @@ interface EditModalProps {
     eventDay: number;
     note?: string;
     remindDaysBefore: number;
+    remindOffsets?: number[];
+    remindTime?: string | null;
+    timeZone?: string | null;
     pushEnabled: boolean;
   }) => Promise<void>;
   onClose: () => void;
@@ -154,6 +160,9 @@ function EditModal({ event, onSave, onClose }: EditModalProps) {
   const [month, setMonth] = useState(event?.eventMonth ?? new Date().getMonth() + 1);
   const [day, setDay] = useState(event?.eventDay ?? new Date().getDate());
   const [reminderDays, setReminderDays] = useState(event?.remindDaysBefore ?? 1);
+  // Improvements round 10 (CAL-I05): extra reminders and a time.
+  const [extraOffsets, setExtraOffsets] = useState<number[]>(event?.remindOffsets ?? []);
+  const [remindTime, setRemindTime] = useState<string>(event?.remindTime || '09:00');
   const [note, setNote] = useState(event?.note || '');
   const [pushEnabled, setPushEnabled] = useState(event?.pushEnabled ?? true);
   const [linkedProfile, setLinkedProfile] = useState<LinkedProfileSnapshot | null>(
@@ -221,6 +230,9 @@ function EditModal({ event, onSave, onClose }: EditModalProps) {
         eventDay: Math.min(day, daysInMonth),
         note: note.trim() || undefined,
         remindDaysBefore: reminderDays,
+        remindOffsets: extraOffsets.filter(d => d !== reminderDays),
+        remindTime,
+        timeZone: deviceTimeZone(),
         pushEnabled,
       });
     } catch (err: any) {
@@ -321,6 +333,26 @@ function EditModal({ event, onSave, onClose }: EditModalProps) {
                 {d === 0 ? 'On the day' : `${d === 1 ? '1 day' : `${d} days`} before`}
               </button>
             ))}
+          </div>
+          {/* Improvements round 10 (CAL-I05): more than one reminder, at your time. */}
+          <p className="text-white/40 text-[11px] mt-3 mb-1.5">Also remind me</p>
+          <div className="flex gap-2 flex-wrap">
+            {EXTRA_OFFSETS.filter(d => d !== reminderDays).map(d => {
+              const on = extraOffsets.includes(d);
+              return (
+                <button key={d} type="button" aria-pressed={on}
+                  onClick={() => setExtraOffsets(prev => (on ? prev.filter(x => x !== d) : [...prev, d]))}
+                  className={`min-h-11 px-3 rounded-lg text-[12px] font-medium border transition-all ${on ? 'bg-pink-500/25 border-pink-500/50 text-pink-100' : 'bg-white/5 border-white/10 text-white/50'}`}>
+                  {d === 1 ? '1 day' : `${d} days`} before
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-3 mt-3">
+            <p className="text-white/40 text-[11px]">At</p>
+            <TimePicker label="Reminder time" value={remindTime} onChange={(v) => setRemindTime(v.slice(0, 5))}
+              className="bg-white/10 border border-white/20 text-white rounded-lg px-3 py-1 outline-none text-sm min-w-[112px]" />
+            <p className="text-white/35 text-[11px]">your time</p>
           </div>
         </div>
 
@@ -460,6 +492,19 @@ export default function SocialCalendarScreen() {
   const [noContactId, setNoContactId] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const toastTimerRef = useRef<any>(null);
+  // Improvements round 10 (CAL-I04/I06): region, festival files, search, a picked day.
+  const [region, setRegionState] = useState<FestivalRegion>(() => loadRegion());
+  const setRegion = (r: FestivalRegion) => { setRegionState(r); saveRegion(r); };
+  const [, setFestivalsLoaded] = useState(0);
+  const [query, setQuery] = useState('');
+  const [pickedDay, setPickedDay] = useState<{ month: number; day: number } | null>(null);
+  const [festivalBusy, setFestivalBusy] = useState<string | null>(null);
+  useEffect(() => {
+    const y = new Date().getFullYear();
+    let active = true;
+    loadFestivalYears([y, y + 1]).then((done) => { if (active && done.length) setFestivalsLoaded(n => n + 1); });
+    return () => { active = false; };
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -503,13 +548,36 @@ export default function SocialCalendarScreen() {
   const todayEvents = events.filter(e => e.isToday);
   const upcomingEvents = events.filter(e => e.daysUntilNext >= 0 && e.daysUntilNext <= 30);
   // Festivals & national days (real dates — src/lib/festivals.ts).
-  const festivalsToday = getUpcomingFestivals(0);
-  const festivalsUpcoming = getUpcomingFestivals(30);
-  const festivalsYear = getUpcomingFestivals(364);
-  const festivalsShown = tab === 'today' ? festivalsToday : tab === 'upcoming' ? festivalsUpcoming : festivalsYear;
+  const inRegion = (f: UpcomingFestival) => festivalInRegion(f, region);
+  const festivalsToday = getUpcomingFestivals(0).filter(inRegion);
+  const festivalsUpcoming = getUpcomingFestivals(30).filter(inRegion);
+  const festivalsYear = getUpcomingFestivals(364).filter(inRegion);
+  const onPickedDay = (m: number, d: number) => !pickedDay || (pickedDay.month === m && pickedDay.day === d);
+  const festivalsShown = tab === 'today' ? festivalsToday : tab === 'upcoming' ? festivalsUpcoming
+    : festivalsYear.filter(f => onPickedDay(f.month, f.day) && (!query.trim() || f.name.toLowerCase().includes(query.trim().toLowerCase())));
   const allEvents = events;
 
-  const displayed = tab === 'today' ? todayEvents : tab === 'upcoming' ? upcomingEvents : allEvents;
+  const displayed = tab === 'today' ? todayEvents : tab === 'upcoming' ? upcomingEvents
+    : allEvents.filter(e => matchesQuery(e, query) && onPickedDay(e.eventMonth, e.eventDay));
+
+  // CAL-I04: "Remind me" on a festival makes a reminder for that day.
+  const remindFestival = async (f: UpcomingFestival) => {
+    if (festivalBusy) return;
+    setFestivalBusy(f.id);
+    try {
+      const created = await createCalendarEvent({
+        eventType: 'custom', personName: f.name, eventMonth: f.month, eventDay: f.day,
+        note: 'Festival. Its date changes every year, so check it next year.',
+        remindDaysBefore: 1, timeZone: deviceTimeZone(),
+      });
+      setEvents(prev => sortEvents([...prev, created]));
+      showToast(`I'll remind you about ${f.name}`);
+    } catch (err: any) {
+      showToast(friendlyError(err, "Couldn't add the reminder. Try again."));
+    } finally {
+      setFestivalBusy(null);
+    }
+  };
 
   const handleSaveEvent = async (input: {
     eventType: CalendarEventType;
@@ -519,6 +587,9 @@ export default function SocialCalendarScreen() {
     eventDay: number;
     note?: string;
     remindDaysBefore: number;
+    remindOffsets?: number[];
+    remindTime?: string | null;
+    timeZone?: string | null;
     pushEnabled: boolean;
   }) => {
     if (editTarget) {
@@ -698,12 +769,34 @@ export default function SocialCalendarScreen() {
 
       {/* List */}
       <div className="flex-1 overflow-y-auto no-scrollbar px-4 pb-[calc(var(--bottom-nav-h)+3rem)]">
+        {/* Improvements round 10 (CAL-I06/I07): search, month, birthdays from chats. */}
+        {tab === 'all' && (
+          <div className="flex flex-col gap-3 pt-2">
+            <label className="relative block">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/40" />
+              <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search reminders and festivals" aria-label="Search reminders"
+                className="w-full min-h-11 pl-9 pr-3 rounded-xl bg-white/5 border border-white/10 text-white text-sm outline-none focus:border-purple-500/50" />
+            </label>
+            <MonthGrid
+              items={[...events.map(e => ({ month: e.eventMonth, day: e.eventDay })), ...festivalsYear.map(f => ({ month: f.month, day: f.day }))]}
+              selected={pickedDay}
+              onSelect={setPickedDay}
+            />
+            {pickedDay && (
+              <div className="flex items-center justify-between text-[12px] text-white/60">
+                <span>Showing {formatDateLabel(pickedDay.month, pickedDay.day)}</span>
+                <button onClick={() => setPickedDay(null)} className="min-h-11 px-3 text-purple-300 font-semibold">Show all</button>
+              </div>
+            )}
+            <BirthdayImportCard onAdded={(rows) => { setEvents(prev => sortEvents([...prev, ...rows])); showToast(`Added ${rows.length} birthday${rows.length === 1 ? '' : 's'}`); }} />
+          </div>
+        )}
         {displayed.length === 0 && festivalsShown.length === 0 ? (
           <div className="pt-12">
             {/* Improvement round 5 (VIS-I03): the shared empty card, with one clear next step. */}
             <EmptyState
               icon={Cake}
-              title={tab === 'today' ? 'No special days today' : tab === 'upcoming' ? 'Nothing in the next 30 days' : 'No reminders yet'}
+              title={tab === 'today' ? 'No special days today' : tab === 'upcoming' ? 'Nothing in the next 30 days' : (query || pickedDay) ? 'Nothing matches' : 'No reminders yet'}
               line="Add a birthday or anniversary and Skrim will remind you ahead of time."
               actionLabel="Add a birthday"
               onAction={() => { setEditTarget(null); setShowModal(true); }}
@@ -720,7 +813,7 @@ export default function SocialCalendarScreen() {
                   onClick={() => { setEditTarget(null); setShowModal(true); }}
                   className="min-h-11 px-4 py-2 rounded-2xl bg-gradient-to-r from-purple-600 to-pink-600 text-white text-sm font-semibold shrink-0"
                 >
-                  Add a birthday
+                  Add first reminder
                 </button>
               </div>
             )}
@@ -802,7 +895,7 @@ export default function SocialCalendarScreen() {
                         <div className="flex items-center gap-1.5 mt-2">
                           <Bell size={12} className={!ev.reminderMuted ? 'text-purple-400' : 'text-white/45'} />
                           <span className="text-[12px] text-white/55">
-                            {ev.reminderMuted ? 'Reminder off' : `${ev.remindDaysBefore === 0 ? 'On the day' : `${ev.remindDaysBefore}d before + on the day`}${ev.pushEnabled ? '' : ' · in-app only'}`}
+                            {ev.reminderMuted ? 'Reminder off' : `${reminderSummary(ev)}${ev.pushEnabled ? '' : ' · in-app only'}`}
                           </span>
                         </div>
                       </div>
@@ -858,6 +951,15 @@ export default function SocialCalendarScreen() {
             {festivalsShown.length > 0 && (
               <div className="mt-2">
                 <p className="text-white/40 text-[11px] uppercase tracking-wide mb-2">Festivals & national days</p>
+                {/* Improvements round 10 (CAL-I04): region filter. */}
+                <div className="flex gap-2 overflow-x-auto no-scrollbar mb-2" role="group" aria-label="Festival region">
+                  {REGION_CHOICES.map(r => (
+                    <button key={r.id} onClick={() => setRegion(r.id)} aria-pressed={region === r.id}
+                      className={`min-h-11 px-3 rounded-full text-[12px] font-semibold whitespace-nowrap border ${region === r.id ? 'bg-purple-500/25 border-purple-500/50 text-white' : 'bg-white/5 border-white/10 text-white/50'}`}>
+                      {r.label}
+                    </button>
+                  ))}
+                </div>
                 <div className="flex flex-col gap-2">
                   {festivalsShown.map((f: UpcomingFestival) => (
                     <div key={`${f.id}-${f.month}-${f.day}`} className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 flex items-center gap-3">
@@ -867,6 +969,14 @@ export default function SocialCalendarScreen() {
                         <p className="text-white/40 text-[11px]">{formatDateLabel(f.month, f.day)}</p>
                       </div>
                       <span className={`text-[11px] font-bold ${getUrgencyColor(f.daysUntil)}`}>{getCountdownLabel(f.daysUntil)}</span>
+                      {hasFestivalReminder(events, f) ? (
+                        <span className="text-[11px] text-purple-300 shrink-0">Reminder set</span>
+                      ) : (
+                        <button onClick={() => { void remindFestival(f); }} disabled={festivalBusy === f.id}
+                          className="min-h-11 px-3 rounded-xl bg-white/10 text-white text-[12px] font-semibold shrink-0 disabled:opacity-50">
+                          {festivalBusy === f.id ? 'Adding…' : 'Remind me'}
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -874,6 +984,7 @@ export default function SocialCalendarScreen() {
             )}
           </div>
         )}
+        {tab === 'all' && <div className="mt-4"><BirthdaySharingRow /></div>}
       </div>
     </>
   )}

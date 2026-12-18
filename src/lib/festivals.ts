@@ -7,7 +7,22 @@
  * days repeat every year. Add the next year's lunar dates here before it
  * starts; a festival with no date for a year simply isn't shown.
  */
-export interface Festival { id: string; name: string; emoji: string }
+export interface Festival { id: string; name: string; emoji: string; regions?: FestivalRegion[] }
+
+/** Improvements round 10 (CAL-I04): a rough region tag; most are all-India. */
+export type FestivalRegion = 'all' | 'north' | 'south' | 'east' | 'west';
+const REGION_OF: Record<string, FestivalRegion[]> = {
+  guru_nanak_jayanti: ['north'],
+  ganesh_chaturthi: ['west', 'south'],
+};
+export function festivalRegions(f: Festival): FestivalRegion[] {
+  return f.regions?.length ? f.regions : REGION_OF[f.id] || ['all'];
+}
+export function festivalInRegion(f: Festival, region: FestivalRegion): boolean {
+  if (region === 'all') return true;
+  const r = festivalRegions(f);
+  return r.includes('all') || r.includes(region);
+}
 
 /** Same date every year. */
 const FIXED: (Festival & { month: number; day: number })[] = [
@@ -49,9 +64,58 @@ const DATED: [string, Festival][] = [
   ['2028-10-17', { id: 'diwali', name: 'Diwali', emoji: '🪔' }],
 ];
 
+/**
+ * Improvements round 10 (CAL-I04): each year's festival dates can come from
+ * public/festivals-<year>.json, so a new year's dates are a file change, not
+ * a code change. A year loaded from its file replaces the built-in list for
+ * that year; the built-in dates above stay as the fallback.
+ */
+const loadedYears: Record<number, [string, Festival][]> = {};
+
+export function parseFestivalFile(json: unknown): { year: number; entries: [string, Festival][] } | null {
+  const j = json as any;
+  if (!j || typeof j.year !== 'number' || !Array.isArray(j.festivals)) return null;
+  const entries: [string, Festival][] = [];
+  for (const f of j.festivals) {
+    if (!f || typeof f.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(f.date) || !f.date.startsWith(String(j.year))) continue;
+    if (typeof f.id !== 'string' || typeof f.name !== 'string') continue;
+    const regions = Array.isArray(f.regions) ? f.regions.filter((r: unknown) => ['all', 'north', 'south', 'east', 'west'].includes(r as string)) : undefined;
+    entries.push([f.date, { id: f.id.slice(0, 60), name: f.name.slice(0, 80), emoji: typeof f.emoji === 'string' ? f.emoji.slice(0, 8) : '🎉', regions }]);
+  }
+  return { year: j.year, entries };
+}
+
+export function applyFestivalYear(year: number, entries: [string, Festival][]): void {
+  loadedYears[year] = entries;
+}
+
+/** Fetches this year's and next year's files once; missing files keep the built-in dates. */
+export async function loadFestivalYears(years: number[], fetcher: typeof fetch = fetch): Promise<number[]> {
+  const done: number[] = [];
+  await Promise.all(years.filter((y) => !loadedYears[y]).map(async (y) => {
+    try {
+      const res = await fetcher(`/festivals-${y}.json`);
+      if (!res.ok) return;
+      const parsed = parseFestivalFile(await res.json());
+      if (parsed && parsed.year === y) { applyFestivalYear(y, parsed.entries); done.push(y); }
+    } catch { /* keep built-in */ }
+  }));
+  return done;
+}
+
+function datedList(): [string, Festival][] {
+  const years = new Set(Object.keys(loadedYears).map(Number));
+  return [...DATED.filter(([iso]) => !years.has(Number(iso.slice(0, 4)))), ...Object.values(loadedYears).flat()];
+}
+
+/** The built-in festival list, for writing the yearly files. */
+export function builtInDatedFestivals(): [string, Festival][] {
+  return DATED.map(([iso, f]) => [iso, { ...f, regions: festivalRegions(f) }]);
+}
+
 /** The last day this file has festival dates for (a test warns a year ahead). */
 export function lastDatedFestivalDay(): string {
-  return DATED.map(([iso]) => iso).sort().slice(-1)[0];
+  return datedList().map(([iso]) => iso).sort().slice(-1)[0];
 }
 
 export interface UpcomingFestival extends Festival { date: Date; month: number; day: number; daysUntil: number }
@@ -75,7 +139,7 @@ export function getUpcomingFestivals(withinDays: number, now: Date = new Date())
   for (const f of FIXED) {
     for (const y of [today.getFullYear(), today.getFullYear() + 1]) push(f, new Date(y, f.month - 1, f.day));
   }
-  for (const [iso, f] of DATED) {
+  for (const [iso, f] of datedList()) {
     const [y, m, d] = iso.split('-').map(Number);
     push(f, new Date(y, m - 1, d));
   }

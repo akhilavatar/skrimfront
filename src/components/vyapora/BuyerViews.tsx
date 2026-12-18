@@ -10,6 +10,21 @@ import { Sheet, Field, inputCls, Chip, Btn, Empty, SafetyTips, ReportSheet, Star
 import { catLabel } from './ListingViews';
 import { CategorySelect } from './CategoryViews';
 import { LocationFields } from '../location/LocationFields';
+import {
+  cacheKey, readListCache, writeListCache, clearListCache, guessCategory, daysFromNow,
+  loadVyaporaDraft, saveVyaporaDraft, clearVyaporaDraft, draftHasContent, savedAgo, type VyaporaDraft,
+} from '../../lib/vyapora/round10';
+
+/** Improvements round 10 (VYA-I12): "Resume your draft" banner for a form. */
+export function ResumeDraftBanner({ draft, onResume, onDiscard }: { draft: VyaporaDraft<unknown>; onResume: () => void; onDiscard: () => void }) {
+  return (
+    <div className="rounded-2xl bg-amber-400/10 border border-amber-400/40 p-3 flex items-center gap-2" role="status">
+      <p className="text-xs text-amber-100 flex-1">You have an unfinished draft from {savedAgo(draft.savedAt)}.</p>
+      <button onClick={onDiscard} className="min-h-11 px-3 text-xs font-bold text-white/60">Start fresh</button>
+      <button onClick={onResume} className="min-h-11 px-3 rounded-xl bg-amber-400 text-black text-xs font-black">Resume</button>
+    </div>
+  );
+}
 
 // VYA-B25: dates are plain calendar days. Use the phone's own date for "today"
 // (not UTC, which is still yesterday before 5:30 am in India), and read a
@@ -39,14 +54,24 @@ function UnitPicker({ catalog, value, onChange }: { catalog: Catalog; value: str
 }
 
 function RequirementForm({ catalog, area, onClose, onDone }: { catalog: Catalog; area: { state: string; district: string }; onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState({ category: '', title: '', details: '', quantity: '', unit: 'kg', target: '', neededBy: '', state: area.state, district: area.district });
+  const blank = { category: '', title: '', details: '', quantity: '', unit: 'kg', target: '', neededBy: '', state: area.state, district: area.district };
+  const [f, setF] = useState(blank);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Improvements round 10 (VYA-I12): the form saves itself as you type.
+  const [draft, setDraft] = useState(() => loadVyaporaDraft<typeof blank>('need'));
+  const DRAFT_KEYS = ['title', 'details', 'quantity', 'target'];
+  useEffect(() => {
+    if (draft) return; // don't overwrite an older draft until they choose
+    if (draftHasContent(f, DRAFT_KEYS)) saveVyaporaDraft('need', f);
+  }, [f, draft]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
     setBusy(true);
     setError(null);
     try {
       await createRequirement({ category: f.category, title: f.title.trim(), details: f.details, quantity: Number(f.quantity), unit: f.unit, targetPricePaise: toPaise(f.target), neededBy: f.neededBy || null, state: f.state.trim(), district: f.district.trim() });
+      clearVyaporaDraft('need');
+      clearListCache();
       onDone();
       onClose();
     } catch (e: any) {
@@ -57,6 +82,11 @@ function RequirementForm({ catalog, area, onClose, onDone }: { catalog: Catalog;
   return (
     <Sheet title="Post what you need" onClose={onClose}>
       <p className="text-xs text-white/60">Sellers who sell this in your district get notified and send you quotes in chat.</p>
+      {draft && (
+        <ResumeDraftBanner draft={draft}
+          onResume={() => { setF({ ...blank, ...draft.form }); setDraft(null); }}
+          onDiscard={() => { clearVyaporaDraft('need'); setDraft(null); }} />
+      )}
       <CategoryPicker catalog={catalog} value={f.category} onChange={(category) => setF({ ...f, category })} />
       <Field label="What do you need?"><input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value.slice(0, 100) })} placeholder="e.g. Tomatoes, Grade A, weekly supply" className={inputCls} /></Field>
       <UnitPicker catalog={catalog} value={f.unit} onChange={(unit) => setF({ ...f, unit })} />
@@ -183,11 +213,17 @@ export function RequirementsTab({ catalog, area, shop, onOpenShop }: { catalog: 
   const [viewing, setViewing] = useState<Requirement | null>(null);
   const [reporting, setReporting] = useState<Requirement | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const load = async () => {
+  const load = async (fresh = false) => {
+    const params = { mine, category: category || undefined, district: !mine && nearOnly ? area.district : undefined };
+    const key = cacheKey({ list: 'requirements', ...params });
+    const hit = fresh ? null : readListCache<Requirement[]>(key);
+    if (hit) { setItems(hit); setError(null); return; }
     setItems(null);
     setError(null);
     try {
-      setItems(await listRequirements({ mine, category: category || undefined, district: !mine && nearOnly ? area.district : undefined }));
+      const r = await listRequirements(params);
+      writeListCache(key, r);
+      setItems(r);
     } catch (e: any) {
       setError(e.message);
       setItems([]);
@@ -236,7 +272,7 @@ export function RequirementsTab({ catalog, area, shop, onOpenShop }: { catalog: 
                 {r.status === 'open' && <button onClick={async () => {
                   const warn = r.quoteCount > 0 ? `Sellers can no longer send quotes, and the ${r.quoteCount === 1 ? 'quote you have' : `${r.quoteCount} quotes you have`} will be closed.` : 'Sellers can no longer send quotes for it.';
                   if (!(await asker.ask(warn, 'Close request', 'danger', 'Close this request?'))) return;
-                  try { await closeRequirement(r.id); setNotice('Request closed.'); void load(); }
+                  try { await closeRequirement(r.id); setNotice('Request closed.'); clearListCache(); void load(true); }
                   catch (e: any) { setNotice(e instanceof VyaporaApiError ? e.message : "Couldn't close it. Try again."); }
                 }} className="min-h-11 px-3 py-2 rounded-lg bg-white/10 font-bold">Close</button>}
               </>
@@ -250,7 +286,7 @@ export function RequirementsTab({ catalog, area, shop, onOpenShop }: { catalog: 
           </div>
         </div>
       ))}
-      {posting && <RequirementForm catalog={catalog} area={area} onClose={() => setPosting(false)} onDone={() => { setMine(true); setNotice('Posted! Sellers nearby have been told.'); void load(); }} />}
+      {posting && <RequirementForm catalog={catalog} area={area} onClose={() => setPosting(false)} onDone={() => { setMine(true); setNotice('Posted! Sellers nearby have been told.'); clearListCache(); void load(true); }} />}
       {quoting && (shop ? (
         <QuoteForm req={quoting} onClose={() => setQuoting(null)} onSent={(c, text) => navigate(`/chat/${c}`, { state: { autoSendMessage: text } })} />
       ) : (
@@ -259,21 +295,28 @@ export function RequirementsTab({ catalog, area, shop, onOpenShop }: { catalog: 
           <Btn onClick={() => { setQuoting(null); navigate('/vyapora?tab=shop', { replace: true }); }}>Open my shop</Btn>
         </Sheet>
       ))}
-      {viewing && <QuotesSheet req={viewing} catalog={catalog} onClose={() => { setViewing(null); void load(); }} onOpenShop={onOpenShop} />}
-      {reporting && <ReportSheet catalog={catalog} target={{ requirementId: reporting.id }} name="this request" onClose={() => setReporting(null)} onDone={(_b, already) => { setReporting(null); setNotice(already ? 'You already reported this. Our team will check it.' : 'Thanks — our team will check it.'); void load(); }} />}
+      {viewing && <QuotesSheet req={viewing} catalog={catalog} onClose={() => { setViewing(null); clearListCache(); void load(true); }} onOpenShop={onOpenShop} />}
+      {reporting && <ReportSheet catalog={catalog} target={{ requirementId: reporting.id }} name="this request" onClose={() => setReporting(null)} onDone={(_b, already) => { setReporting(null); setNotice(already ? 'You already reported this. Our team will check it.' : 'Thanks — our team will check it.'); clearListCache(); void load(true); }} />}
     </div>
   );
 }
 
 function GroupBuyForm({ catalog, area, onClose, onDone }: { catalog: Catalog; area: { state: string; district: string }; onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState({ category: '', title: '', details: '', unit: 'kg', target: '', mine: '', deadline: '', state: area.state, district: area.district });
+  // Improvements round 10 (VYA-I04): three boxes first; category, unit, join-by
+  // date (a week from today), place and details sit under "More options".
+  const [f, setF] = useState({ category: '', title: '', details: '', unit: 'kg', target: '', mine: '', deadline: daysFromNow(7), state: area.state, district: area.district });
+  const [categoryTouched, setCategoryTouched] = useState(false);
+  const [showMore, setShowMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const setTitle = (title: string) => setF((p) => ({ ...p, title, category: categoryTouched ? p.category : guessCategory(title, catalog.categories) }));
   const save = async () => {
+    if (!f.category) { setShowMore(true); setError('Pick a category so the right sellers see it.'); return; }
     setBusy(true);
     setError(null);
     try {
       await createGroupBuy({ category: f.category, title: f.title.trim(), details: f.details, unit: f.unit, targetQty: Number(f.target), myQty: Number(f.mine), deadline: f.deadline, state: f.state.trim(), district: f.district.trim() });
+      clearListCache();
       onDone();
       onClose();
     } catch (e: any) {
@@ -284,21 +327,28 @@ function GroupBuyForm({ catalog, area, onClose, onDone }: { catalog: Catalog; ar
   return (
     <Sheet title="Start a group buy" onClose={onClose}>
       <p className="text-xs text-white/60">Team up with nearby shops or farmers to buy a bigger quantity together and ask suppliers for a bulk price.</p>
-      <CategoryPicker catalog={catalog} value={f.category} onChange={(category) => setF({ ...f, category })} />
-      <Field label="What are you buying together?"><input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value.slice(0, 100) })} placeholder="e.g. Sunflower oil 15 L tins" className={inputCls} /></Field>
-      <UnitPicker catalog={catalog} value={f.unit} onChange={(unit) => setF({ ...f, unit })} />
+      <Field label="What are you buying together?"><input value={f.title} onChange={(e) => setTitle(e.target.value.slice(0, 100))} placeholder="e.g. Sunflower oil 15 L tins" className={inputCls} /></Field>
       <div className="grid grid-cols-2 gap-2">
         <Field label={`Group target (${f.unit})`}><input value={f.target} onChange={(e) => setF({ ...f, target: numInput(e.target.value, f.target) })} inputMode="decimal" className={inputCls} /></Field>
         <Field label={`I need (${f.unit})`}><input value={f.mine} onChange={(e) => setF({ ...f, mine: numInput(e.target.value, f.mine) })} inputMode="decimal" className={inputCls} /></Field>
-        <Field label="Join by"><input type="date" min={today()} value={f.deadline} onChange={(e) => setF({ ...f, deadline: e.target.value })} className={inputCls} /></Field>
       </div>
-      <LocationFields inputClassName={inputCls} showVillage={false} showPincode={false}
-        value={{ district: f.district, state: f.state }}
-        onChange={(v) => setF((p) => ({ ...p, district: v.district, state: v.state }))} />
-      <Field label="Details (optional)"><textarea value={f.details} onChange={(e) => setF({ ...f, details: e.target.value.slice(0, 1000) })} rows={2} placeholder="Brand, where to collect, supplier you're talking to…" className={`${inputCls} resize-none`} /></Field>
+      <button type="button" onClick={() => setShowMore(!showMore)} aria-expanded={showMore} className="min-h-11 text-xs font-bold text-amber-300 text-left">
+        {showMore ? 'Fewer options ▴' : `More options ▾${f.category ? ` · ${catLabel(catalog, f.category)}` : ''} · ${f.unit} · join by ${dateText(f.deadline)}`}
+      </button>
+      {showMore && (
+        <div className="space-y-3">
+          <CategoryPicker catalog={catalog} value={f.category} onChange={(category) => { setCategoryTouched(true); setF({ ...f, category }); }} />
+          <UnitPicker catalog={catalog} value={f.unit} onChange={(unit) => setF({ ...f, unit })} />
+          <Field label="Join by"><input type="date" min={today()} value={f.deadline} onChange={(e) => setF({ ...f, deadline: e.target.value })} className={inputCls} /></Field>
+          <LocationFields inputClassName={inputCls} showVillage={false} showPincode={false}
+            value={{ district: f.district, state: f.state }}
+            onChange={(v) => setF((p) => ({ ...p, district: v.district, state: v.state }))} />
+          <Field label="Details (optional)"><textarea value={f.details} onChange={(e) => setF({ ...f, details: e.target.value.slice(0, 1000) })} rows={2} placeholder="Brand, where to collect, supplier you're talking to…" className={`${inputCls} resize-none`} /></Field>
+        </div>
+      )}
       <p className="text-[11px] text-white/40">Discounts are only real once a supplier confirms the price. Vyapora doesn't collect money for group buys.</p>
       {error && <p className="text-xs text-red-400">{error}</p>}
-      <Btn onClick={save} disabled={busy || !f.category || f.title.trim().length < 3 || !(Number(f.target) > 0) || !(Number(f.mine) > 0) || !f.deadline}>{busy ? 'Starting…' : 'Start group buy'}</Btn>
+      <Btn onClick={save} disabled={busy || f.title.trim().length < 3 || !(Number(f.target) > 0) || !(Number(f.mine) > 0) || !f.deadline}>{busy ? 'Starting…' : 'Start group buy'}</Btn>
     </Sheet>
   );
 }
@@ -376,13 +426,20 @@ export function GroupBuysTab({ catalog, area }: { catalog: Catalog; area: { stat
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // VYA-B15: open group buys follow the chosen area, like requirements do.
-  const [nearOnly, setNearOnly] = useState(!!area.district);
-  useEffect(() => { if (area.district) setNearOnly(true); }, [area.district]);
-  const load = async () => {
+  // Improvements round 10 (VYA-I04): "Near me" is on by default, and works
+  // with just a state when no district is set.
+  const hasArea = !!(area.district || area.state);
+  const [nearOnly, setNearOnly] = useState(hasArea);
+  useEffect(() => { if (hasArea) setNearOnly(true); }, [hasArea]);
+  const load = async (fresh = false) => {
+    const near = !mine && nearOnly && hasArea;
+    const params = { mine, district: near ? area.district || undefined : undefined, state: near ? area.state || undefined : undefined };
+    const key = cacheKey({ list: 'groupbuys', ...params });
+    const hit = fresh ? null : readListCache<GroupBuy[]>(key);
+    if (hit) { setItems(hit); setError(null); return; }
     setItems(null);
     setError(null);
-    const near = !mine && nearOnly && area.district;
-    try { setItems(await listGroupBuys({ mine, district: near ? area.district : undefined, state: near ? area.state || undefined : undefined })); } catch (e: any) { setError(e.message); setItems([]); }
+    try { const r = await listGroupBuys(params); writeListCache(key, r); setItems(r); } catch (e: any) { setError(e.message); setItems([]); }
   };
   useEffect(() => { void load(); }, [mine, nearOnly, area.district, area.state]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -394,13 +451,13 @@ export function GroupBuysTab({ catalog, area }: { catalog: Catalog; area: { stat
       <div className="flex gap-1.5">
         <Chip active={!mine} onClick={() => setMine(false)}>Open group buys</Chip>
         <Chip active={mine} onClick={() => setMine(true)}>Mine</Chip>
-        {!mine && area.district && <Chip active={nearOnly} onClick={() => setNearOnly(!nearOnly)}>📍 {area.district} only</Chip>}
+        {!mine && hasArea && <Chip active={nearOnly} onClick={() => setNearOnly(!nearOnly)}>📍 Near me ({area.district || area.state})</Chip>}
       </div>
       {error && <p className="text-xs text-red-400">{error}</p>}
       {!items ? <Loader2 className="w-6 h-6 animate-spin mx-auto my-10 text-amber-300" /> : items.length === 0 ? (
         <Empty emoji="🤝" title={mine ? "You haven't joined any group buys" : 'No group buys yet'} text="Start one and invite nearby shops or farmers to join." />
-      ) : items.map((g) => <GroupCard key={g.id} g={g} catalog={catalog} onChanged={(n) => setItems((xs) => xs!.map((x) => (x.id === n.id ? n : x)))} />)}
-      {creating && <GroupBuyForm catalog={catalog} area={area} onClose={() => setCreating(false)} onDone={() => { setMine(true); void load(); }} />}
+      ) : items.map((g) => <GroupCard key={g.id} g={g} catalog={catalog} onChanged={(n) => { clearListCache(); setItems((xs) => xs!.map((x) => (x.id === n.id ? n : x))); }} />)}
+      {creating && <GroupBuyForm catalog={catalog} area={area} onClose={() => setCreating(false)} onDone={() => { setMine(true); void load(true); }} />}
     </div>
   );
 }

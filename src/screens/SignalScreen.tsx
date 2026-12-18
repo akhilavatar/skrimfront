@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { WelcomeCard } from '../components/WelcomeCard';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Bell, MessageCircle, UserPlus, CheckCircle, Zap, Settings as SettingsIcon, X, Megaphone, Calendar, RefreshCw, Trash2 } from 'lucide-react';
+import { Bell, MessageCircle, UserPlus, CheckCircle, Zap, Settings as SettingsIcon, X, Megaphone, Calendar, RefreshCw, Trash2, MoreHorizontal } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AvatarWithRing } from '../components/ui';
 import { useSignalStore, type Signal } from '../store/signalStore';
@@ -9,6 +9,11 @@ import { TimePicker } from '../components/ui/SkrimDatePicker';
 import { SettingsHeader } from '../components/settings/SettingsHeader';
 import { approveFollowRequest, denyFollowRequest } from '../lib/userProfileApi';
 import { loadQuiet, saveQuiet, nextMorning, isQuiet, type QuietSettings } from '../lib/settings/quietHours';
+import { openOrRequestDirectChat } from '../lib/directChat';
+import {
+  SIGNAL_CATEGORIES, signalCategory, dayBucket, groupSignals, loadMutes, saveMutes, isMuted, swipeAction,
+  type SignalCategory, type SignalGroup, type SignalMutes,
+} from '../lib/signals/round10';
 
 /** "5m ago" from the real time, refreshed every minute. */
 // Low round 8 (SIG-B06): times read in the phone's own language
@@ -36,13 +41,6 @@ export function timeAgo(createdAt?: number, fallback?: string): string {
   return new Date(createdAt).toLocaleDateString(userLang, { day: 'numeric', month: 'short' });
 }
 
-function groupOf(createdAt?: number): 'Today' | 'This week' | 'Earlier' {
-  if (!createdAt) return 'Earlier';
-  const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
-  if (createdAt >= startOfToday.getTime()) return 'Today';
-  if (createdAt >= startOfToday.getTime() - 6 * 86_400_000) return 'This week';
-  return 'Earlier';
-}
 
 /** "Chrome on Android" from a browser's user-agent text. */
 export function describeDevice(ua?: string | null): string {
@@ -74,7 +72,7 @@ function TypeBadge({ type }: { type: Signal['type'] }) {
     case 'vibe_like': case 'spark_like': return <Zap className="w-2.5 h-2.5 text-yellow-400" />;
     case 'comment': case 'vibe_comment': case 'vibe_reply': case 'spark_reply': return <MessageCircle className="w-2.5 h-2.5 text-blue-400" />;
     case 'mention': return <span className="text-[10px] text-neon-purple font-black">@</span>;
-    case 'follow': case 'new_follower': case 'follow_request': return <UserPlus className="w-2.5 h-2.5 text-green-400" />;
+    case 'follow': case 'new_follower': case 'follow_request': case 'follow_accepted': return <UserPlus className="w-2.5 h-2.5 text-green-400" />;
     case 'message': case 'new_message': case 'message_request': return <MessageCircle className="w-2.5 h-2.5 text-emerald-400" />;
     case 'game_challenge': case 'game_invite': return <span className="text-[10px]">🎮</span>;
     case 'new_vibe': case 'grind_reminder': case 'fomo': return <span className="text-[10px]">🔥</span>;
@@ -90,6 +88,42 @@ function TypeBadge({ type }: { type: Signal['type'] }) {
     case 'vyapora': return <span className="text-[10px]">🛍️</span>;
     default: return <Bell className="w-2.5 h-2.5 text-white/60" />;
   }
+}
+
+/** Improvements round 10 (SIG-I03): swipe left to delete, right to mark read. */
+function SwipeRow({ onSwipe, children, className }: { onSwipe: (a: 'delete' | 'read') => void; children: React.ReactNode; className?: string }) {
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const [dx, setDx] = useState(0);
+  return (
+    <div className="relative overflow-hidden">
+      {dx !== 0 && (
+        <div aria-hidden className={`absolute inset-0 flex items-center px-5 text-xs font-bold ${dx < 0 ? 'justify-end bg-red-500/25 text-red-300' : 'justify-start bg-neon-purple/25 text-white'}`}>
+          {dx < 0 ? 'Delete' : 'Mark read'}
+        </div>
+      )}
+      <div
+        className={`relative bg-black ${className || ''}`}
+        style={{ transform: dx ? `translateX(${dx}px)` : undefined, transition: dx ? undefined : 'transform 150ms' }}
+        onTouchStart={(e) => { start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
+        onTouchMove={(e) => {
+          if (!start.current) return;
+          const mx = e.touches[0].clientX - start.current.x;
+          const my = e.touches[0].clientY - start.current.y;
+          if (Math.abs(mx) > Math.abs(my) && Math.abs(mx) > 8) setDx(Math.max(-140, Math.min(140, mx)));
+        }}
+        onTouchEnd={(e) => {
+          const s = start.current; start.current = null;
+          if (!s) { setDx(0); return; }
+          const t = e.changedTouches[0];
+          const action = swipeAction(t.clientX - s.x, t.clientY - s.y);
+          setDx(0);
+          if (action) onSwipe(action);
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
 }
 
 export default function SignalScreen() {
@@ -121,6 +155,18 @@ export default function SignalScreen() {
   const [confirmClear, setConfirmClear] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [requestDone, setRequestDone] = useState<Record<string, 'approved' | 'denied' | 'handled'>>({});
+  // Improvements round 10 (SIG-I03/I05/I06): type filter, mutes, Undo.
+  const [category, setCategory] = useState<SignalCategory | null>(null);
+  const [mutes, setMutesState] = useState<SignalMutes>(() => loadMutes());
+  const setMutes = (next: SignalMutes) => { setMutesState(next); saveMutes(next); };
+  const [rowMenu, setRowMenu] = useState<SignalGroup | null>(null);
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
+  const [hideAll, setHideAll] = useState(false);
+  const [undoLabel, setUndoLabel] = useState<string | null>(null);
+  const pendingRef = useRef<{ timer: ReturnType<typeof setTimeout>; run: () => void; revert: () => void } | null>(null);
+  const [sayHiBusy, setSayHiBusy] = useState<string | null>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const [headerH, setHeaderH] = useState(0);
   const [, setTick] = useState(0);
   const [pullY, setPullY] = useState(0);
   const touchStartY = useRef<number | null>(null);
@@ -168,17 +214,56 @@ export default function SignalScreen() {
     try { await fetchSignals(); } finally { setRefreshing(false); }
   };
 
-  const filtered = signals.filter((n) => {
+  const filtered = hideAll ? [] : signals.filter((n) => {
+    if (hiddenIds.has(n.id)) return false;
+    if (isMuted(n, mutes)) return false;
+    if (category && signalCategory(n.type) !== category) return false;
     if (activeTab === 'unread') return !n.isRead;
     if (activeTab === 'mentions') return n.type === 'mention';
     return true;
   });
-  const groups: { label: string; items: Signal[] }[] = [];
-  for (const n of filtered) {
-    const label = groupOf(n.createdAt);
+  // SIG-I01: repeated alerts stack into one row; SIG-I06: Today/Yesterday/Earlier.
+  const groups: { label: string; items: SignalGroup[] }[] = [];
+  for (const row of groupSignals(filtered)) {
+    const label = dayBucket(row.lead.createdAt);
     const g = groups.find((x) => x.label === label);
-    if (g) g.items.push(n); else groups.push({ label, items: [n] });
+    if (g) g.items.push(row); else groups.push({ label, items: [row] });
   }
+
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const measure = () => setHeaderH(el.offsetHeight);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // SIG-I03/I06: deletes wait 3 s so Undo can bring them back.
+  const flushPending = () => {
+    const p = pendingRef.current;
+    if (!p) return;
+    clearTimeout(p.timer);
+    pendingRef.current = null;
+    p.run();
+  };
+  const schedule = (label: string, run: () => void, revert: () => void) => {
+    flushPending();
+    setUndoLabel(label);
+    const timer = setTimeout(() => { pendingRef.current = null; setUndoLabel(null); run(); }, 3000);
+    pendingRef.current = { timer, run: () => { setUndoLabel(null); run(); }, revert };
+  };
+  const undoPending = () => {
+    const p = pendingRef.current;
+    if (!p) return;
+    clearTimeout(p.timer);
+    pendingRef.current = null;
+    setUndoLabel(null);
+    p.revert();
+  };
+  useEffect(() => () => flushPending(), []);
 
   const openProfile = (n: Signal) => {
     if (n.profileUsername) navigate(`/profile/${n.profileUsername}`);
@@ -206,7 +291,7 @@ export default function SignalScreen() {
     if (t === 'love_match' || t === 'love_experiment') return navigate('/orbit/love?tab=matches');
     if (t === 'orbit_icebreaker') return navigate('/orbit?inbox=1');
     if (t === 'orbit_icebreaker_accepted') return navigate('/orbit?matches=1');
-    if (t === 'new_follower' || t === 'follow' || t === 'fomo') return openProfile(notif);
+    if (t === 'new_follower' || t === 'follow' || t === 'fomo' || t === 'follow_accepted') return openProfile(notif);
     // Low round 8 (SIG-B13): anything still without a place to go lands on
     // the closest screen instead of doing nothing.
     if (t === 'new_message' || t === 'message' || t === 'game_challenge' || t === 'game_invite') return navigate('/connect');
@@ -232,12 +317,49 @@ export default function SignalScreen() {
     }
   };
 
-  const onRemove = async (id: string) => {
-    try { await deleteSignal(id); } catch { showToast("Couldn't delete. Try again."); }
+  const markGroupRead = (g: SignalGroup) => {
+    for (const m of g.members) if (!m.isRead) void markSignalAsRead(m.id);
   };
-  const onClearAll = async () => {
+  const onRemove = (g: SignalGroup) => {
+    const ids = g.members.map((m) => m.id);
+    const unhide = () => setHiddenIds((prev) => { const next = new Set(prev); ids.forEach((id) => next.delete(id)); return next; });
+    setHiddenIds((prev) => { const next = new Set(prev); ids.forEach((id) => next.add(id)); return next; });
+    schedule(ids.length > 1 ? `${ids.length} notifications deleted` : 'Notification deleted', () => {
+      void (async () => {
+        try { for (const id of ids) await deleteSignal(id); } catch { showToast("Couldn't delete. Try again."); }
+        unhide();
+      })();
+    }, unhide);
+  };
+  const onClearAll = () => {
     setConfirmClear(false);
-    try { await clearAllSignals(); } catch { showToast("Couldn't clear. Try again."); }
+    setHideAll(true);
+    schedule('All notifications cleared', () => {
+      void (async () => {
+        try { await clearAllSignals(); } catch { showToast("Couldn't clear. Try again."); }
+        setHideAll(false);
+      })();
+    }, () => setHideAll(false));
+  };
+  // SIG-I07: "accepted your follow request" → Say hi opens a chat with them.
+  const sayHi = async (notif: Signal) => {
+    if (!notif.actorUserId) { openProfile(notif); return; }
+    setSayHiBusy(notif.id);
+    try {
+      const out = await openOrRequestDirectChat(notif.actorUserId);
+      if (out.kind === 'conversation') navigate(`/chat/${out.conversation.conversationId}`);
+      else if (out.kind === 'request_sent') showToast('Message request sent.');
+      else showToast(out.message);
+    } catch { showToast("Couldn't open the chat. Try again."); }
+    finally { setSayHiBusy(null); }
+  };
+  const muteCategory = (c: SignalCategory) => {
+    if (!mutes.categories.includes(c)) setMutes({ ...mutes, categories: [...mutes.categories, c] });
+    showToast(`Muted ${SIGNAL_CATEGORIES.find((x) => x.id === c)?.label.toLowerCase()} alerts on this phone`);
+  };
+  const mutePerson = (id: string, name: string) => {
+    if (!mutes.people.some((p) => p.id === id)) setMutes({ ...mutes, people: [...mutes.people, { id, name }] });
+    showToast(`Muted alerts from ${name} on this phone`);
   };
 
   // Pull down at the top to refresh.
@@ -262,7 +384,7 @@ export default function SignalScreen() {
           {refreshing ? 'Refreshing…' : pullY > 70 ? 'Release to refresh' : 'Pull to refresh'}
         </div>
       )}
-      <header className="px-4 pb-4 border-b border-white/5 sticky top-0 bg-skrim-bg/90 backdrop-blur-md z-40">
+      <header ref={headerRef} className="px-4 pb-4 border-b border-white/5 sticky top-0 bg-skrim-bg/90 backdrop-blur-md z-40">
         <div className="flex items-center justify-between mb-4">
           <h1 className="text-2xl font-bold tracking-tight">Signal</h1>
           <div className="flex items-center gap-3">
@@ -284,8 +406,17 @@ export default function SignalScreen() {
         </div>
         <div className="flex gap-4">
           {(['all', 'unread', 'mentions'] as const).map((tab) => (
-            <button key={tab} onClick={() => setActiveTab(tab)} className={`text-sm font-medium pb-2 border-b-2 transition-colors ${activeTab === tab ? 'border-neon-purple text-white' : 'border-transparent text-gray-500'}`}>
+            <button key={tab} onClick={() => setActiveTab(tab)} className={`min-h-11 text-sm font-medium pb-2 border-b-2 transition-colors ${activeTab === tab ? 'border-neon-purple text-white' : 'border-transparent text-gray-500'}`}>
               {tab.charAt(0).toUpperCase() + tab.slice(1)}
+            </button>
+          ))}
+        </div>
+        {/* Improvements round 10 (SIG-I05): filter by kind. */}
+        <div className="flex gap-2 overflow-x-auto no-scrollbar mt-2 -mx-4 px-4" role="group" aria-label="Filter by kind">
+          {SIGNAL_CATEGORIES.map((c) => (
+            <button key={c.id} onClick={() => setCategory(category === c.id ? null : c.id)} aria-pressed={category === c.id}
+              className={`min-h-11 px-4 rounded-full text-xs font-semibold whitespace-nowrap border ${category === c.id ? 'bg-neon-purple/25 border-neon-purple/60 text-white' : 'bg-white/5 border-white/10 text-white/60'}`}>
+              {c.label}
             </button>
           ))}
         </div>
@@ -309,11 +440,13 @@ export default function SignalScreen() {
           </div>
         ) : groups.map((g) => (
           <div key={g.label}>
-            <p className="text-white/40 text-[11px] font-bold uppercase tracking-wider pt-4 pb-1">{g.label}</p>
-            {g.items.map((notif) => {
+            <p className="sticky z-30 -mx-4 px-4 bg-black/95 text-white/40 text-[11px] font-bold uppercase tracking-wider pt-4 pb-1" style={{ top: headerH }}>{g.label}</p>
+            {g.items.map((row) => {
+              const notif = row.lead;
               const done = requestDone[notif.id] ?? notif.requestStatus;
               return (
-                <div key={notif.id} className={`flex items-center gap-3 py-4 border-b border-white/5 ${!notif.isRead ? 'bg-neon-purple/5 -mx-4 px-4' : ''}`}>
+                <SwipeRow key={notif.id} onSwipe={(a) => { if (a === 'delete') onRemove(row); else markGroupRead(row); }}
+                  className={`flex items-center gap-3 py-4 border-b border-white/5 -mx-4 px-4 ${!row.isRead ? 'bg-neon-purple/5' : ''}`}>
                   <div role="button" tabIndex={0}
                     className={`relative ${notif.profileUsername ? 'cursor-pointer hover:opacity-80' : ''} transition shrink-0`}
                     onClick={() => openProfile(notif)}
@@ -325,15 +458,23 @@ export default function SignalScreen() {
                       <TypeBadge type={notif.type} />
                     </div>
                   </div>
-                  <div role="button" tabIndex={0} className="flex-1 min-w-0 cursor-pointer" onClick={() => openSignal(notif)}>
+                  <div role="button" tabIndex={0} className="flex-1 min-w-0 cursor-pointer min-h-11" onClick={() => { markGroupRead(row); openSignal(notif); }}>
                     <p className="text-sm">
                       <span role="button" tabIndex={0}
                         className={`font-semibold text-white ${notif.profileUsername ? 'cursor-pointer hover:underline' : ''}`}
                         onClick={(e) => { if (notif.profileUsername) { e.stopPropagation(); openProfile(notif); } }}
-                      >{notif.user}</span>{' '}
+                      >{row.who}</span>{' '}
                       <span className="text-gray-400">{notif.text}</span>
                     </p>
                     <span className="text-[10px] text-neon-purple font-medium">{timeAgo(notif.createdAt, notif.time)}</span>
+                    {notif.type === 'follow_accepted' && (
+                      <div className="mt-2" onClick={(e) => e.stopPropagation()}>
+                        <button onClick={() => { void sayHi(notif); }} disabled={sayHiBusy === notif.id}
+                          className="min-h-11 px-4 py-1.5 rounded-lg bg-neon-purple text-white text-xs font-bold disabled:opacity-50">
+                          {sayHiBusy === notif.id ? 'Opening…' : 'Say hi 👋'}
+                        </button>
+                      </div>
+                    )}
                     {notif.type === 'follow_request' && notif.requestId && (
                       done ? (
                         <p className="text-xs text-white/50 mt-2">{done === 'approved' ? 'Request approved ✓' : done === 'denied' ? 'Request declined' : 'Already answered'}</p>
@@ -348,10 +489,10 @@ export default function SignalScreen() {
                   {notif.thumbnail && (
                     <img src={notif.thumbnail} alt="" className="w-12 h-16 rounded-md object-cover shadow-md border border-white/10 shrink-0" />
                   )}
-                  <button onClick={() => onRemove(notif.id)} aria-label="Delete notification" className="min-h-11 p-1.5 rounded-full text-white/55 hover:text-white hover:bg-white/10 shrink-0 min-w-11 inline-flex items-center justify-center">
-                    <X className="w-4 h-4" />
+                  <button onClick={() => setRowMenu(row)} aria-label="More options" className="min-h-11 p-1.5 rounded-full text-white/55 hover:text-white hover:bg-white/10 shrink-0 min-w-11 inline-flex items-center justify-center">
+                    <MoreHorizontal className="w-4 h-4" />
                   </button>
-                </div>
+                </SwipeRow>
               );
             })}
           </div>
@@ -374,7 +515,7 @@ export default function SignalScreen() {
             role="dialog" aria-modal="true" className="fixed inset-0 z-[300] bg-black/60 backdrop-blur-sm flex items-center justify-center px-6" onClick={() => setConfirmClear(false)}>
             <div className="bg-skrim-surface border border-white/10 rounded-2xl p-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
               <p className="text-white font-bold mb-1">Clear all notifications?</p>
-              <p className="text-white/50 text-sm mb-5">This removes them for good.</p>
+              <p className="text-white/50 text-sm mb-5">You'll have 3 seconds to undo.</p>
               <div className="flex gap-3">
                 <button onClick={() => setConfirmClear(false)} className="min-h-11 flex-1 py-2.5 rounded-xl border border-white/10 text-white/70 text-sm">Cancel</button>
                 <button onClick={onClearAll} className="min-h-11 flex-1 py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-400 text-sm font-semibold">Clear all</button>
@@ -384,9 +525,45 @@ export default function SignalScreen() {
         )}
       </AnimatePresence>
 
-      {toast && (
+      {toast && !undoLabel && (
         <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[400] px-4 py-2 rounded-full bg-skrim-surface border border-white/10 text-white text-xs">{toast}</div>
       )}
+      {undoLabel && (
+        <div role="status" className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[400] pl-4 pr-1 py-1 rounded-full bg-skrim-surface border border-white/10 text-white text-xs flex items-center gap-3">
+          <span>{undoLabel}</span>
+          <button onClick={undoPending} className="min-h-11 px-4 rounded-full bg-white/10 font-bold text-neon-blue">Undo</button>
+        </div>
+      )}
+
+      {/* Improvements round 10: per-row options (mark read, delete, mute). */}
+      <AnimatePresence>
+        {rowMenu && (
+          <>
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              className="fixed inset-0 bg-black/60 z-[250]" onClick={() => setRowMenu(null)} />
+            <motion.div role="dialog" aria-modal="true" aria-label="Notification options"
+              initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', damping: 28, stiffness: 320 }}
+              className="fixed bottom-0 left-0 right-0 z-[251] bg-skrim-surface rounded-t-3xl border-t border-white/10 p-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] flex flex-col">
+              <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto mb-3" />
+              {!rowMenu.isRead && (
+                <button onClick={() => { markGroupRead(rowMenu); setRowMenu(null); }} className="min-h-12 px-4 text-left text-white text-sm rounded-xl hover:bg-white/5">Mark as read</button>
+              )}
+              <button onClick={() => { onRemove(rowMenu); setRowMenu(null); }} className="min-h-12 px-4 text-left text-red-300 text-sm rounded-xl hover:bg-white/5">
+                {rowMenu.members.length > 1 ? `Delete these ${rowMenu.members.length}` : 'Delete'}
+              </button>
+              <button onClick={() => { muteCategory(signalCategory(rowMenu.lead.type)); setRowMenu(null); }} className="min-h-12 px-4 text-left text-white text-sm rounded-xl hover:bg-white/5">
+                Mute all {SIGNAL_CATEGORIES.find((c) => c.id === signalCategory(rowMenu.lead.type))?.label.toLowerCase()} alerts
+              </button>
+              {rowMenu.lead.actorUserId && rowMenu.members.length === 1 && (
+                <button onClick={() => { mutePerson(rowMenu.lead.actorUserId!, rowMenu.lead.user); setRowMenu(null); }} className="min-h-12 px-4 text-left text-white text-sm rounded-xl hover:bg-white/5">
+                  Mute alerts from {rowMenu.lead.user}
+                </button>
+              )}
+              <button onClick={() => setRowMenu(null)} className="min-h-12 px-4 text-left text-white/60 text-sm rounded-xl hover:bg-white/5">Cancel</button>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
 
       {/* SIGNAL SETTINGS */}
       <AnimatePresence>
@@ -397,7 +574,7 @@ export default function SignalScreen() {
             <motion.div
               initial={{ y: '100%', opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: '100%', opacity: 0 }}
               transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-skrim-surface rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10"
+              className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85dvh] bg-skrim-surface rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10"
             >
               <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
               <SettingsHeader
@@ -407,7 +584,7 @@ export default function SignalScreen() {
                 onDone={() => setShowNotifSettings(false)}
               />
 
-              <div className="p-4 flex flex-col gap-3 overflow-y-auto pb-8">
+              <div className="p-4 flex flex-col gap-3 overflow-y-auto overscroll-contain pb-[calc(env(safe-area-inset-bottom)+2rem)]">
                 <Row title="🔊 Sound Effects" desc="Play a chime for new Signals while the app is open.">
                   <Switch on={store.soundEffectsEnabled} onToggle={() => store.toggleSoundEffects()} label="Sound effects" />
                 </Row>
@@ -546,6 +723,25 @@ export default function SignalScreen() {
                     <Switch on={store.worldEventsSignalsEnabled} onToggle={() => store.toggleWorldEventsSignals(!store.worldEventsSignalsEnabled)} label="World events" />
                   </Row>
                 </Group>
+
+                {/* Improvements round 10 (SIG-I05): muted kinds and people (this phone). */}
+                {(mutes.categories.length > 0 || mutes.people.length > 0) && (
+                  <>
+                    <SectionTitle>Muted on this phone</SectionTitle>
+                    <Group>
+                      {mutes.categories.map((c) => (
+                        <Row key={c} title={`${SIGNAL_CATEGORIES.find((x) => x.id === c)?.label} alerts`} desc="Hidden from your list." inner>
+                          <button onClick={() => setMutes({ ...mutes, categories: mutes.categories.filter((x) => x !== c) })} className="min-h-11 px-4 rounded-full bg-white/10 text-white text-xs font-bold shrink-0">Unmute</button>
+                        </Row>
+                      ))}
+                      {mutes.people.map((p) => (
+                        <Row key={p.id} title={p.name} desc="Alerts from this person are hidden." inner>
+                          <button onClick={() => setMutes({ ...mutes, people: mutes.people.filter((x) => x.id !== p.id) })} className="min-h-11 px-4 rounded-full bg-white/10 text-white text-xs font-bold shrink-0">Unmute</button>
+                        </Row>
+                      ))}
+                    </Group>
+                  </>
+                )}
 
                 <SectionTitle>Reminders</SectionTitle>
                 <Group>
