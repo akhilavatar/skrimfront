@@ -25,6 +25,7 @@ import { playEvents, sfx } from '../lib/ttt/ui';
 import { myPartyName, party, type PartyRoom } from '../lib/ttt/partyApi';
 import { TttBoard, hasWebGL, type ViewMode } from '../components/ttt/TttBoard';
 import { GameInviteModal } from '../components/GameInviteModal';
+import { useLeftNotices, whatsAppShareUrl, loadRoomSettings, saveRoomSettings } from '../lib/games/round11';
 
 const VIEW_KEY = 'ttt_view';
 function initialMode(): ViewMode {
@@ -93,9 +94,9 @@ export default function TicTacToeFriends() {
                   <button onClick={() => joinRoom(code)} disabled={code.length !== 6 || busy} className="px-4 rounded-xl bg-purple-400 text-black font-black disabled:opacity-40">Join</button>
                 </div>
               </div>
-              <button onClick={() => setParams({ friends: 'classic' })} className="rounded-3xl bg-white/5 border border-white/10 p-4 flex items-center gap-3 text-left active:scale-[0.98]">
+              <button onClick={() => setParams({ friends: 'classic', auto: 'online' })} className="rounded-3xl bg-white/5 border border-white/10 p-4 flex items-center gap-3 text-left active:scale-[0.98]">
                 <Shuffle className="w-7 h-7 text-white/70 shrink-0" />
-                <span><span className="block text-white font-bold text-sm">Random online match (1 vs 1)</span><span className="block text-white/50 text-xs">Play anyone who is waiting — classic 3×3</span></span>
+                <span><span className="block text-white font-bold text-sm">Find an opponent (1 vs 1)</span><span className="block text-white/50 text-xs">Play anyone who is waiting — classic 3×3</span></span>
               </button>
               {err && <p className="text-red-300 text-sm text-center">{err}</p>}
               <button onClick={() => navigate('/games/tictactoe')} className="text-white/50 text-xs underline mt-2">Back to levels</button>
@@ -166,8 +167,11 @@ function FriendsGame({ mode, onExit }: { mode: Mode; onExit: () => void }) {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [err, setErr] = useState('');
   const [over, setOver] = useState<null | { winner: number }>(null);
-  const [variantPick, setVariantPick] = useState('v3');
+  // Improvements round 11 (GAM-I06): a new room starts with the board you picked last time.
+  const [variantPick, setVariantPickState] = useState(() => loadRoomSettings('tictactoe', { variant: 'v3' }).variant as string);
+  const setVariantPick = (v: string) => { setVariantPickState(v); saveRoomSettings('tictactoe', { variant: v }); };
   const say = (text: string, tone = 'text-white') => setBanner({ text, tone, id: Date.now() + Math.random() });
+  useLeftNotices(room?.players, say); // Improvements round 11 (GAM-I06)
 
   // ---- online: mirror the server's game
   const applyRoom = useCallback((r: PartyRoom) => {
@@ -267,6 +271,7 @@ function FriendsGame({ mode, onExit }: { mode: Mode; onExit: () => void }) {
               <div className="flex gap-2 justify-center mt-2">
                 <button onClick={() => setInviteOpen(true)} className="px-4 py-2 rounded-xl bg-purple-400 text-black font-black text-sm flex items-center gap-1.5"><UserPlus className="w-4 h-4" /> Invite a friend</button>
                 <button onClick={() => { void navigator.clipboard?.writeText(`${window.location.origin}/games/tictactoe?party=${room.code}`); say('🔗 Link copied', 'text-sky-200'); }} className="px-4 py-2 rounded-xl bg-white/10 text-white font-bold text-sm flex items-center gap-1.5"><Copy className="w-4 h-4" /> Copy link</button>
+                <a href={whatsAppShareUrl(`Join my game on SkrimChat! Room code ${room.code} ${window.location.origin}/games/tictactoe?party=${room.code}`)} target="_blank" rel="noopener noreferrer" className="px-4 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-bold text-sm flex items-center gap-1.5">WhatsApp</a>
               </div>
             </div>
             <p className="text-white/70 text-sm font-bold flex items-center gap-1.5"><Users className="w-4 h-4" /> Players ({active.length}/2)</p>

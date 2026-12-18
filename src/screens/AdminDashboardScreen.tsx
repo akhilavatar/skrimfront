@@ -4,6 +4,7 @@ import { getAdminData } from '../lib/mock/mockServices';
 import { FEATURE_FLAGS } from '../lib/config/featureFlags';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { useNavigate } from 'react-router-dom';
+import { SystemHealthCard } from '../components/SystemHealthCard';
 
 export default function AdminDashboardScreen() {
   const navigate = useNavigate();
@@ -69,6 +70,7 @@ export default function AdminDashboardScreen() {
       </header>
 
       <div className="p-4 flex flex-col gap-4">
+        <SystemHealthCard />
         {loading ? (
              <div className="flex items-center justify-center p-8"><div className="w-6 h-6 border-2 border-red-500/30 border-t-red-500 rounded-full animate-spin" /></div>
         ) : error ? (

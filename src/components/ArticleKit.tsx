@@ -129,6 +129,10 @@ export interface ArticleEditorHandle {
   list(): void;
   focus(): void;
   clear(): void;
+  /** The editor's HTML, for saving a draft. */
+  getHtml(): string;
+  /** Put saved (already cleaned) HTML back into the editor. */
+  setHtml(html: string): void;
 }
 
 export interface FormatState { bold: boolean; italic: boolean; h1: boolean; h2: boolean; list: boolean }
@@ -216,6 +220,8 @@ export const ArticleEditor = forwardRef<ArticleEditorHandle, {
     list: () => run(() => exec('insertUnorderedList')),
     focus: () => el.current?.focus(),
     clear: () => { if (el.current) { el.current.innerHTML = '<p><br></p>'; emit(); } },
+    getHtml: () => el.current?.innerHTML || '',
+    setHtml: (html) => { if (el.current) { el.current.innerHTML = html || '<p><br></p>'; emit(); } },
   }));
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {

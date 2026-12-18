@@ -722,6 +722,8 @@ export interface ContentReportView {
   details: string | null;
   status: ContentReportStatus;
   createdAt: string;
+  /** Round 11 (ADM-I02): true when this person had already reported the same item. */
+  alreadyReported?: boolean;
 }
 
 /** POST /content-reports — body: {contentType, contentId, reason, details?}. */
@@ -736,7 +738,7 @@ export async function reportContent(contentType: ReportableContentType, contentI
   if (!res.ok || !data?.success) {
     throw new PulseContentApiError(data?.error || `POST /content-reports failed: HTTP ${res.status}`, codeForStatus(res.status));
   }
-  return data.report;
+  return { ...data.report, alreadyReported: data.alreadyReported === true };
 }
 
 /** IDN-B11: report a person (from their profile). */
@@ -772,7 +774,7 @@ async function postReport(body: Record<string, unknown>): Promise<ContentReportV
     const friendly = res.status === 429 ? "You've sent a lot of reports. Please try again in a minute." : res.status === 404 ? "This person or message can't be reported." : data?.error;
     throw new PulseContentApiError(friendly || `Couldn't send the report (HTTP ${res.status}).`, codeForStatus(res.status));
   }
-  return data.report;
+  return { ...data.report, alreadyReported: data.alreadyReported === true };
 }
 
 // -----------------------------------------------------------------------------

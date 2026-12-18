@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { Settings, Lock } from 'lucide-react';
+import { Settings, Lock, Plus } from 'lucide-react';
+import { requestOpenInviteAfterUnlock } from '../lib/veil/round11';
 
 interface VeilLockedInboxProps {
   key?: React.Key;
@@ -97,7 +98,19 @@ export function VeilLockedInbox({ onUnlockClick, conversationCount }: VeilLocked
          )}
       </div>
       
-      <div className="absolute bottom-24 left-0 right-0 flex justify-center">
+      <div className="absolute bottom-24 left-0 right-0 flex flex-col items-center gap-3">
+        {/* Improvements round 11 (VEL-I02): start a new secret chat straight
+            from here. Veil still unlocks first, then the invite sheet opens. */}
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            requestOpenInviteAfterUnlock();
+            onUnlockClick();
+          }}
+          className="px-6 py-3 min-h-11 rounded-full text-skrim-muted hover:text-white uppercase tracking-widest text-xs font-bold flex items-center gap-2 border border-[rgba(255,255,255,0.1)] bg-[rgba(255,255,255,0.03)]"
+        >
+          <Plus size={14} /> New secret chat
+        </button>
         <button 
           onClick={(e) => {
              e.stopPropagation();

@@ -4,6 +4,7 @@
  * Opened from the Friends menu (`?friends=classic`) or a chat challenge;
  * the level game lives in TicTacToeScreen.tsx.
  */
+import { pushClassicBest, useCloudBest } from '../lib/games/round11';
 import { perUserKey } from '../lib/perUserKey';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -56,6 +57,8 @@ export default function TicTacToeClassicScreen() {
   const [bestScore, setBestScore] = useState(() => {
     return parseInt(localStorage.getItem(perUserKey('tictactoe_best')) || '0', 10);
   });
+  // Round 11 (GAM-I09): best scores follow the account to any phone.
+  useCloudBest('tictactoe', perUserKey('tictactoe_best'), setBestScore);
   const [isInviteOpen, setIsInviteOpen] = useState(false);
 
   // --- Real, server-authoritative online multiplayer (see useMultiplayerRoom.ts) ---
@@ -95,6 +98,22 @@ export default function TicTacToeClassicScreen() {
     online.reset();
     setGameState('PLAYING');
     online.startQueue();
+  };
+
+  // Improvements round 11 (GAM-I05): "Find an opponent" on the friends screen
+  // starts the search straight away; no second "Online 1v1" choice.
+  const autoOnline = searchParams.get('auto') === 'online' && !challengeCtx?.roomId;
+  useEffect(() => {
+    if (!autoOnline) return;
+    setMode('ONLINE');
+    startOnlineMatch();
+    // start once, when the screen opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const cancelSearch = () => {
+    online.cancelQueue();
+    if (autoOnline) navigate('/games/tictactoe?friends=1', { replace: true });
+    else setGameState('MENU');
   };
 
   const getWinner = (squares: Player[]) => {
@@ -286,6 +305,7 @@ export default function TicTacToeClassicScreen() {
       const savedBest = parseInt(localStorage.getItem(perUserKey('tictactoe_best')) || '0', 10);
       if (finalScore > savedBest) {
         localStorage.setItem(perUserKey('tictactoe_best'), finalScore.toString());
+        pushClassicBest('tictactoe', finalScore);
         setBestScore(finalScore);
       }
     } else {
@@ -452,7 +472,7 @@ export default function TicTacToeClassicScreen() {
                 <p className="text-white/40 text-xs text-center">Hang tight — you'll be matched with a real player.</p>
                 {online.phase.kind === 'queueing' && (
                   <button
-                    onClick={() => { online.cancelQueue(); setGameState('MENU'); }}
+                    onClick={cancelSearch}
                     className="mt-2 px-4 min-h-11 bg-white/5 border border-white/10 text-white/70 rounded-xl text-xs font-bold hover:bg-white/10"
                   >
                     Cancel

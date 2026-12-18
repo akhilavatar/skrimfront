@@ -5,7 +5,7 @@
  * `before(now)` (bot moves etc.), then the new game events go to the view
  * and to `after(now, events)` (sounds, banners).
  */
-import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type ReactNode } from 'react';
 import type { Ev, State } from '../../lib/ttt/engine';
 import type { Board3D } from '../../lib/ttt/render3d';
 import type { Theme } from '../../lib/ttt/theme';
@@ -104,17 +104,36 @@ export function TttBoard({ stateRef, clockRef, pausedRef, theme, mode, onFail3d,
  * hidden until it has keyboard focus, then shows over the board.
  */
 const MARK = ['empty', 'yours', 'other player'];
+
+/** Round 11 (GAM-I11): arrow keys move between squares; every square is at least 44 px. */
+export function nextCell(i: number, n: number, key: string): number {
+  const r = Math.floor(i / n), c = i % n;
+  if (key === 'ArrowRight') return r * n + Math.min(n - 1, c + 1);
+  if (key === 'ArrowLeft') return r * n + Math.max(0, c - 1);
+  if (key === 'ArrowDown') return Math.min(n - 1, r + 1) * n + c;
+  if (key === 'ArrowUp') return Math.max(0, r - 1) * n + c;
+  return i;
+}
+function moveFocus(e: ReactKeyboardEvent<HTMLButtonElement>, i: number, n: number) {
+  const j = nextCell(i, n, e.key);
+  if (j === i) return;
+  e.preventDefault();
+  const btn = e.currentTarget.parentElement?.children[j] as HTMLElement | undefined;
+  btn?.focus();
+}
 function CellButtons({ s, onTap }: { s: { cfg: { n: number; ultimate?: boolean }; board: number[] }; onTap: (cell: number) => void }) {
   const n = s.cfg.ultimate ? 9 : s.cfg.n;
   if (!n || s.board.length !== n * n) return null;
   return (
     <div role="grid" aria-label="Board squares"
-      className="sr-only focus-within:not-sr-only focus-within:absolute focus-within:inset-2 focus-within:grid focus-within:gap-1 focus-within:p-1 focus-within:bg-black/80 focus-within:rounded-2xl"
-      style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+      className="sr-only focus-within:not-sr-only focus-within:absolute focus-within:inset-2 focus-within:grid focus-within:gap-1 focus-within:p-1 focus-within:bg-black/80 focus-within:rounded-2xl focus-within:overflow-auto"
+      style={{ gridTemplateColumns: `repeat(${n}, minmax(44px, 1fr))` }}>
       {s.board.map((v, i) => (
         <button key={i} type="button" role="gridcell" onClick={() => onTap(i)}
           aria-label={`Row ${Math.floor(i / n) + 1}, column ${(i % n) + 1}, ${MARK[v] ?? 'taken'}`}
-          className="min-h-6 rounded-md bg-white/10 text-white text-xs font-bold focus:outline focus:outline-2 focus:outline-cyan-300">
+          aria-disabled={v !== 0}
+          onKeyDown={(e) => moveFocus(e, i, n)}
+          className="min-h-11 min-w-11 rounded-md bg-white/10 text-white text-sm font-bold focus:outline focus:outline-2 focus:outline-cyan-300">
           {v === 1 ? '⚡' : v === 2 ? '💜' : ''}
         </button>
       ))}

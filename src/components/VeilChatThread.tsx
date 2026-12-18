@@ -5,6 +5,7 @@ import { VeilMessageBubble } from './VeilMessageBubble';
 import { useVeilChatConnection } from '../lib/veilChatConnection';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { readVeilSettings, saveVeilSettings } from '../lib/veilSettings';
+import { startTimer, saveChatTimer, chatChipLabel } from '../lib/veil/round11';
 
 interface VeilChatThreadProps {
   key?: React.Key;
@@ -42,9 +43,15 @@ export function VeilChatThread({ conversation, onBack, onRemoveContact, onDestro
   const [isClockMode, setIsClockMode] = useState(false);
   const [inputText, setInputText] = useState("");
   const [showContactSheet, setShowContactSheet] = useState(false);
-  const [selfDestructTimer, setSelfDestructTimer] = useState<string | null>(
-    veilPrefs.defaultDestructTimer && ['after_read', '5m', '1h', '24h', '7d'].includes(veilPrefs.defaultDestructTimer) ? veilPrefs.defaultDestructTimer : null
+  // Improvements round 11 (VEL-I03): each chat keeps its own timer choice on
+  // this phone; a chat with no choice yet starts from the Veil-wide default.
+  const [selfDestructTimer, setSelfDestructTimerState] = useState<string | null>(
+    () => startTimer(conversation.signalingUserId, veilPrefs.defaultDestructTimer)
   );
+  const setSelfDestructTimer = (next: string | null) => {
+    setSelfDestructTimerState(next);
+    saveChatTimer(conversation.signalingUserId, next);
+  };
   const [isTimerSheetOpen, setIsTimerSheetOpen] = useState(false);
   const [globalTimer, setGlobalTimer] = useState<string | null>(null);
   const [showThreadMenu, setShowThreadMenu] = useState(false);
@@ -440,6 +447,17 @@ let cloakPressTimer: NodeJS.Timeout | null = null;
 
       {/* Input Bar */}
       <div className="w-full bg-skrim-surface-5/95 backdrop-blur-md border-t border-[rgba(255,255,255,0.08)] pb-safe-bottom z-20">
+        {/* Improvements round 11 (VEL-I03): one plain chip says what this
+            chat is set to; tapping it opens the big settings sheet. */}
+        <div className="px-4 pt-2">
+          <button
+            onClick={() => setIsTimerSheetOpen(true)}
+            className="min-h-9 px-3 rounded-full border border-[rgba(255,255,255,0.1)] bg-[rgba(255,255,255,0.04)] text-[12px] font-mono text-skrim-muted hover:text-white flex items-center gap-1.5"
+            aria-label={`Chat settings: ${chatChipLabel(globalTimer || selfDestructTimer, isCloakMode)}`}
+          >
+            <Clock size={12} /> {chatChipLabel(globalTimer || selfDestructTimer, isCloakMode)}
+          </button>
+        </div>
         <div className="flex justify-between items-end gap-3 px-4 py-3 min-h-[60px] max-h-[160px]">
           <button 
             onClick={() => setIsTimerSheetOpen(true)}
@@ -505,13 +523,25 @@ let cloakPressTimer: NodeJS.Timeout | null = null;
               className="sheet-panel w-full absolute bottom-0 left-0 right-0 z-[70] bg-[#0A0A10] border-t border-[rgba(255,255,255,0.08)] rounded-t-3xl p-5 pb-auto pt-5"
             >
               <div className="flex items-center justify-between mb-4">
-                <span className="text-white font-mono text-[11px] tracking-widest uppercase">Set self-destruct timer</span>
+                <span className="text-white font-mono text-[11px] tracking-widest uppercase">This chat</span>
                 <button onClick={() => setIsTimerSheetOpen(false)} className="p-2 text-skrim-muted hover:text-white bg-[rgba(255,255,255,0.05)] rounded-full mr-[-8px]">
                   ×
                 </button>
               </div>
               
-              <p className="text-skrim-muted text-sm mb-5">Set how long after sending this message vanishes.</p>
+              <p className="text-skrim-muted text-sm mb-5">Set how long your messages in this chat last. This chat remembers your choice on this phone.</p>
+
+              <button
+                onClick={() => setIsCloakMode(!isCloakMode)}
+                className="w-full mb-4 flex items-center justify-between gap-4 px-4 py-3.5 min-h-12 rounded-xl border border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.03)] text-left"
+                role="switch"
+                aria-checked={isCloakMode}
+              >
+                <span className="text-[15px] text-white">Cloak (hide messages until you tap them)</span>
+                <span className={`w-11 h-6 rounded-full relative transition-colors ${isCloakMode ? 'bg-neon-purple-2' : 'bg-white/15'}`}>
+                  <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all ${isCloakMode ? 'left-[22px]' : 'left-0.5'}`} />
+                </span>
+              </button>
 
               <div className="flex flex-col gap-2.5 mb-6">
                 {[
@@ -552,7 +582,7 @@ let cloakPressTimer: NodeJS.Timeout | null = null;
                    onClick={() => setIsTimerSheetOpen(false)}
                    className="w-full py-4 rounded-xl flex items-center justify-center font-bold tracking-wide text-white bg-neon-purple-2 hover:bg-[#6c26de] shadow-[0_0_20px_rgba(123,47,247,0.4)]"
                  >
-                   Set Timer
+                   Done
                  </button>
               </div>
             </motion.div>

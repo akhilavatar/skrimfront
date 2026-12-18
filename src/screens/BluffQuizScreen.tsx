@@ -26,7 +26,7 @@ import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { readChallengeContext } from '../lib/challengeFlow';
 import BluffQuizClassicScreen from './BluffQuizClassicScreen';
 import BluffFriends from './BluffFriends';
-import { current, GOAL_TEXT, levelConfig, MAX_LEVEL, newGame, scoreOf, starsFor, takeElim, takeHalf, themeById, tick, vote, writeBluff, type Ev, type LevelConfig, type State } from '../lib/bluff/engine';
+import { current, GOAL_TEXT, levelConfig, MAX_LEVEL, newGame, REVEAL_TIME, scoreOf, skipReveal, starsFor, takeElim, takeHalf, themeById, tick, vote, writeBluff, type Ev, type LevelConfig, type State } from '../lib/bluff/engine';
 import { votePlan, writePlan } from '../lib/bluff/autoPlayer';
 import { CATS } from '../lib/bluff/cats';
 import { loadBank, type LoadedBank } from '../lib/bluff/loadBank';
@@ -40,6 +40,7 @@ import { GameInviteModal } from '../components/GameInviteModal';
 import { useGameNav } from '../lib/gameNav';
 import { ViewWalletLink } from '../components/games/ViewWalletLink';
 import { LevelRewardNote } from '../components/games/LevelRewardNote';
+import { currentLevelProps, useScrollToCurrentLevel, useQuickStart } from '../lib/games/round11';
 
 const PAGE = 100;
 const VIEW_KEY = 'bluff_view';
@@ -54,6 +55,7 @@ const GOAL_INFO: Record<LevelConfig['goal'], { icon: string; name: string }> = {
 // ---------------------------------------------------------------- level map
 
 function LevelMap({ progress, saved, onPlay, onFriends, onClassic }: { progress: Progress; saved: LevelSave<SavedState> | null; onPlay: (level: number) => void; onFriends: () => void; onClassic: () => void }) {
+  useScrollToCurrentLevel(); // Improvements round 11 (GAM-I02)
   const next = Math.min(MAX_LEVEL, progress.highestLevel + 1);
   const [page, setPage] = useState(Math.floor((next - 1) / PAGE));
   useEffect(() => { setPage(Math.floor((next - 1) / PAGE)); }, [next]);
@@ -117,7 +119,7 @@ function LevelMap({ progress, saved, onPlay, onFriends, onClassic }: { progress:
             const locked = lvl > next, st = starsOf(progress, lvl);
             const mark = lvl % 50 === 0 ? '👑' : lvl % 10 === 0 ? '🔥' : '';
             return (
-              <button key={lvl} disabled={locked} onClick={() => onPlay(lvl)} aria-label={`Level ${lvl}${locked ? ', locked' : st ? `, ${st} of 3 stars` : lvl === next ? ', play next' : ''}`}
+              <button key={lvl} {...currentLevelProps(lvl === next)} disabled={locked} onClick={() => onPlay(lvl)} aria-label={`Level ${lvl}${locked ? ', locked' : st ? `, ${st} of 3 stars` : lvl === next ? ', play next' : ''}`}
                 className={`aspect-square rounded-2xl border flex flex-col items-center justify-center gap-0.5 transition active:scale-95
                   ${locked ? 'bg-white/[0.02] border-white/5 text-white/20' : lvl === next ? 'bg-amber-500/15 border-amber-300 text-white' : 'bg-white/5 border-white/10 text-white'}`}>
                 {locked ? <Lock className="w-3.5 h-3.5" /> : <span className="text-sm font-black leading-none">{mark}{lvl}</span>}
@@ -246,6 +248,7 @@ function Game({ bank, level, challenge, progress, saved, onProgress, onMap, onNe
     if (resumedRef.current) say('▶️ Continuing your saved game', 'text-emerald-300');
     else say(`${theme.icon} ${theme.name} — round 1!`, 'text-amber-200');
   }, [challenge, theme]);
+  useQuickStart(begin); // Improvements round 11 (GAM-I01)
   const restart = useCallback(() => {
     if (!challenge) bluffSave.clear();
     resumedRef.current = false;
@@ -286,6 +289,7 @@ function Game({ bank, level, challenge, progress, saved, onProgress, onMap, onNe
     setMessage(''); return r === 'ok';
   });
   const doVote = (k: number) => act((s) => vote(s, 0, k));
+  const doSkipReveal = () => act((s) => skipReveal(s));
   const toggleMute = () => { const m = !sfx.muted; sfx.setMuted(m); setMuted(m); };
 
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -456,6 +460,12 @@ function Game({ bank, level, challenge, progress, saved, onProgress, onMap, onNe
         {started && q && !result && !paused && (
           <BluffPanel s={s} me={0} avatars={avatars} catLabel={`${CATS[q.cat]?.icon ?? '🃏'} ${CATS[q.cat]?.name ?? ''}`} message={message}
             onBluff={doBluff} onVote={doVote} lifelines={{ elims: s.left.elims, halves: s.left.halves, onElim: () => act(takeElim), onHalf: () => act(takeHalf) }} />
+        )}
+        {/* Round 11 (GAM-I10): the reveal pause counts down and can be skipped. */}
+        {started && !result && !paused && s.phase === 'reveal' && !s.cfg.friends && (
+          <button onClick={doSkipReveal} className="mt-2 min-h-11 px-5 rounded-full bg-white/10 text-white text-sm font-bold" data-testid="bluff-skip">
+            Next ({Math.max(1, Math.ceil(REVEAL_TIME - s.rt))}s) ›
+          </button>
         )}
         {!started && <button onClick={begin} className="mt-3 px-8 py-4 rounded-2xl font-black text-black text-lg bg-gradient-to-r from-amber-300 to-orange-400 active:scale-95">{resumedRef.current ? '▶ CONTINUE' : '🃏 START'}</button>}
         <p className="text-white/35 text-[10px] text-center hidden sm:block mt-2">⌨️ <b>Enter</b> send bluff · <b>1–8</b> pick a card · <b>Shift+E</b> remove a fake · <b>Shift+F</b> half · <b>Esc</b> pause</p>

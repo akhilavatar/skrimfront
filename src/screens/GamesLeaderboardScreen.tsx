@@ -8,6 +8,8 @@ import { useCurrentUser } from '../hooks/useCurrentUser';
 import { motion, AnimatePresence } from 'motion/react';
 import { getLeaderboard, getOverallLeaderboard, getMyBest, CLIENT_GAME_ID_TO_REAL_TYPE, LeaderboardEntry } from '../lib/gamesApi';
 import { friendlyError } from '../lib/friendlyError';
+import { getFollowing } from '../lib/userProfileApi';
+import { useAuthStore } from '../store/authStore';
 
 /** Adapts a real LeaderboardEntry into the same shape the (mock) GameScore rows already render against, so the podium/list JSX below doesn't need two parallel renderers. No `userId -> display name` resolution exists for a stranger's real account anywhere in this app (same honest gap groupChatMembership.ts/orbitReveal.ts already document elsewhere) — falls back to a deterministic placeholder, never an invented name. */
 function realEntryToDisplayRow(entry: LeaderboardEntry): GameScore {
@@ -47,6 +49,19 @@ export default function GamesLeaderboardScreen() {
     const [activeTab, setActiveTab] = useState("overall");
     const [timeFilter, setTimeFilter] = useState<TimeFilter>("all");
     const [coins, setCoins] = useState(0);
+    // Improvements round 11 (GAM-I08): "Friends" shows only you and people you follow.
+    const [friendsOnly, setFriendsOnly] = useState(false);
+    const [friendNames, setFriendNames] = useState<Set<string> | null>(null);
+    useEffect(() => {
+        if (!friendsOnly || friendNames) return;
+        const me = (useAuthStore.getState().user as any)?.id as string | undefined;
+        if (!me) { setFriendNames(new Set()); return; }
+        let cancelled = false;
+        getFollowing(me, { limit: 500 })
+            .then((list) => { if (!cancelled) setFriendNames(new Set(list.map((u) => (u.username || '').toLowerCase()).filter(Boolean))); })
+            .catch(() => { if (!cancelled) setFriendNames(new Set()); });
+        return () => { cancelled = true; };
+    }, [friendsOnly, friendNames]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
@@ -117,12 +132,12 @@ export default function GamesLeaderboardScreen() {
         // all-time best (gamesRegistry.ts has no time-window param) — the
         // today/week/all pills below are hidden for a real tab rather
         // than silently no-op'ing.
-        if (realGameType) {
-            return realEntries.map(realEntryToDisplayRow);
-        }
-
-        return overallEntries.map(realEntryToDisplayRow);
-    }, [overallEntries, realGameType, realEntries]);
+        const rows = realGameType ? realEntries : overallEntries;
+        const shown = friendsOnly && friendNames
+            ? rows.filter((e) => e.isMe || (e.username && friendNames.has(e.username.toLowerCase())))
+            : rows;
+        return shown.map(realEntryToDisplayRow);
+    }, [overallEntries, realGameType, realEntries, friendsOnly, friendNames]);
 
     // Tapping a real player opens their profile (not your own row, and not
     // players who haven't set up a profile yet).
@@ -208,6 +223,13 @@ export default function GamesLeaderboardScreen() {
                 </div>
 
                 <div className="flex justify-center gap-4 mt-2">
+                    <button
+                        onClick={() => setFriendsOnly((v) => !v)}
+                        aria-pressed={friendsOnly}
+                        className={`text-xs uppercase font-bold tracking-widest px-3 py-1.5 min-h-11 rounded-lg transition-colors ${friendsOnly ? 'bg-amber-500/30 text-white' : 'text-white/60 hover:text-white/80'}`}
+                    >
+                        Friends
+                    </button>
                     {realGameType ? (
                         <span className="text-[11px] uppercase font-bold tracking-widest px-3 py-1.5 rounded-lg bg-white/10 text-white/60">
                             All Time · Real Scores
@@ -233,7 +255,7 @@ export default function GamesLeaderboardScreen() {
                 {(realGameType ? realLoading : loading) ? (
                     <div className="flex flex-col items-center justify-center py-24 text-center">
                         <div className="w-8 h-8 rounded-full border-4 border-t-transparent border-amber-400 animate-spin mb-4" />
-                        <p className="text-white/60 text-sm">{realGameType ? 'Loading the real leaderboard…' : 'Querying high score blockchain records...'}</p>
+                        <p className="text-white/60 text-sm">{realGameType ? 'Loading the real leaderboard…' : 'Loading the leaderboard…'}</p>
                     </div>
                 ) : (realGameType ? realError : error) ? (
                     <div className="flex flex-col items-center justify-center py-20 text-center px-6">
@@ -295,8 +317,16 @@ export default function GamesLeaderboardScreen() {
                         </div>
                     ))}
                     {filteredScores.length === 0 && (
-                        <div className="text-center text-white/40 font-medium py-10">
-                            {realGameType ? 'No scores yet. Play a round to be first on this board.' : 'No scores found for this filter.'}
+                        <div className="text-center py-10 flex flex-col items-center gap-3">
+                            <p className="text-white/60 font-medium">
+                                {friendsOnly ? 'None of the people you follow are on this board yet.' : realGameType ? 'No scores yet. Play a round to be first on this board.' : 'No scores found for this filter.'}
+                            </p>
+                            <button
+                                onClick={() => navigate('/games/tictactoe?friends=1')}
+                                className="min-h-11 px-5 rounded-full bg-gradient-to-r from-amber-500 to-orange-600 text-white text-xs font-bold"
+                            >
+                                Be the first: challenge a friend
+                            </button>
                         </div>
                     )}
                 </div>

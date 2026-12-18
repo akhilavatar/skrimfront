@@ -659,3 +659,21 @@ html, body, #root {
     transform: translate(-50%, -50%);
   }
 }
+
+/* Improvements round 11 (GAM-I02): the level you play next glows on the map. */
+[data-current-level="true"] {
+  box-shadow: 0 0 0 2px rgba(103, 232, 249, 0.9), 0 0 18px rgba(34, 211, 238, 0.55);
+  animation: level-current-pulse 2.4s ease-in-out infinite;
+}
+@keyframes level-current-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(103, 232, 249, 0.9), 0 0 14px rgba(34, 211, 238, 0.45); }
+  50% { box-shadow: 0 0 0 2px rgba(103, 232, 249, 1), 0 0 24px rgba(34, 211, 238, 0.75); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-current-level="true"] { animation: none; }
+}
+
+/* Round 11 (GAM-I09): "New best" glow. */
+.new-best-glow { box-shadow: 0 0 18px rgba(251, 191, 36, 0.45); animation: new-best-pop 0.5s ease-out; }
+@keyframes new-best-pop { from { transform: scale(0.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .new-best-glow { animation: none; } }

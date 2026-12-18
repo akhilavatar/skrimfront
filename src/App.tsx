@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { GameSaveNotice } from './components/GameSaveNotice';
+import { RetryNotice } from './components/RetryNotice';
+import { NewBestToast } from './components/games/NewBestToast';
 import React from "react";
 import {
   BrowserRouter as Router,
@@ -298,6 +300,8 @@ function AppContent() {
       <VeilCurtain />
       <VeilSignalManager />
       <GameSaveNotice />
+      <RetryNotice />
+      <NewBestToast />
       {/* Round 15 (SET-B04): the screen time timer runs on every screen, not only Identity. */}
       <ScreenTimerGuard onLogout={screenTimerLogout} />
 

@@ -40,6 +40,7 @@ import { GameInviteModal } from '../components/GameInviteModal';
 import { useGameNav } from '../lib/gameNav';
 import { ViewWalletLink } from '../components/games/ViewWalletLink';
 import { LevelRewardNote } from '../components/games/LevelRewardNote';
+import { currentLevelProps, useScrollToCurrentLevel, useQuickStart } from '../lib/games/round11';
 
 const PAGE = 100;
 const VIEW_KEY = 'emoji_view';
@@ -54,6 +55,7 @@ const GOAL_INFO: Record<LevelConfig['goal'], { icon: string; name: string }> = {
 // ---------------------------------------------------------------- level map
 
 function LevelMap({ progress, saved, onPlay, onFriends, onClassic }: { progress: Progress; saved: LevelSave<SavedState> | null; onPlay: (level: number) => void; onFriends: () => void; onClassic: () => void }) {
+  useScrollToCurrentLevel(); // Improvements round 11 (GAM-I02)
   const next = Math.min(MAX_LEVEL, progress.highestLevel + 1);
   const [page, setPage] = useState(Math.floor((next - 1) / PAGE));
   useEffect(() => { setPage(Math.floor((next - 1) / PAGE)); }, [next]);
@@ -117,7 +119,7 @@ function LevelMap({ progress, saved, onPlay, onFriends, onClassic }: { progress:
             const locked = lvl > next, st = starsOf(progress, lvl);
             const mark = lvl % 50 === 0 ? '👑' : lvl % 10 === 0 ? '🔥' : '';
             return (
-              <button key={lvl} disabled={locked} onClick={() => onPlay(lvl)} aria-label={`Level ${lvl}${locked ? ', locked' : st ? `, ${st} of 3 stars` : lvl === next ? ', play next' : ''}`}
+              <button key={lvl} {...currentLevelProps(lvl === next)} disabled={locked} onClick={() => onPlay(lvl)} aria-label={`Level ${lvl}${locked ? ', locked' : st ? `, ${st} of 3 stars` : lvl === next ? ', play next' : ''}`}
                 className={`aspect-square rounded-2xl border flex flex-col items-center justify-center gap-0.5 transition active:scale-95
                   ${locked ? 'bg-white/[0.02] border-white/5 text-white/20' : lvl === next ? 'bg-amber-500/15 border-amber-300 text-white' : 'bg-white/5 border-white/10 text-white'}`}>
                 {locked ? <Lock className="w-3.5 h-3.5" /> : <span className="text-sm font-black leading-none">{mark}{lvl}</span>}
@@ -247,6 +249,7 @@ function Game({ bank, level, challenge, progress, saved, onProgress, onMap, onNe
     if (resumedRef.current) say('▶️ Continuing your saved game', 'text-emerald-300');
     else say(`${theme.icon} ${theme.name} — first puzzle!`, 'text-amber-200');
   }, [challenge, theme]);
+  useQuickStart(begin); // Improvements round 11 (GAM-I01)
   const restart = useCallback(() => {
     if (!challenge) emojiSave.clear();
     resumedRef.current = false;

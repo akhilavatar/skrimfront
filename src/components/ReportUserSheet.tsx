@@ -76,6 +76,8 @@ export const ReportUserSheet = ({ isOpen, onClose, reportedUserId, displayName, 
   const [alsoBlock, setAlsoBlock] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [phase, setPhase] = useState<'select' | 'confirm' | 'done'>('select');
+  // Round 11 (ADM-I02): a second report on the same person or message says so.
+  const [already, setAlready] = useState(false);
   const [details, setDetails] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -89,20 +91,23 @@ export const ReportUserSheet = ({ isOpen, onClose, reportedUserId, displayName, 
     if (!selected) return;
     setIsSubmitting(true);
     setSubmitError(null);
+    setAlready(false);
     try {
       const label = REPORT_REASONS.find((r) => r.id === selected)?.label || selected;
       const fullDetails = [`Reason: ${label}`, details.trim() || null].filter(Boolean).join('\n');
       if (mode === 'profile') {
-        await reportPerson(reportedUserId, REASON_TO_GENERAL[selected] || 'other', fullDetails);
+        const r = await reportPerson(reportedUserId, REASON_TO_GENERAL[selected] || 'other', fullDetails);
+        setAlready(r?.alreadyReported === true);
       } else if (mode === 'message' && message) {
         const quoted = message.text ? `\nReported message: "${message.text.slice(0, 1500)}"` : '';
-        await reportChatMessage({
+        const r = await reportChatMessage({
           messageId: message.id,
           reportedUserId,
           conversationId: message.conversationId,
           reason: REASON_TO_GENERAL[selected] || 'other',
           details: (fullDetails + quoted).slice(0, 2000),
         });
+        setAlready(r?.alreadyReported === true);
       } else {
         await reportOrbitUser(reportedUserId, REASON_TO_SERVER[selected] || selected, details || undefined);
       }
@@ -180,7 +185,7 @@ export const ReportUserSheet = ({ isOpen, onClose, reportedUserId, displayName, 
                     <Check className="w-8 h-8 text-green-400" />
                   </div>
                   <div>
-                    <p className="text-white font-bold text-lg mb-1">Thank you for reporting</p>
+                    <p className="text-white font-bold text-lg mb-1">{already ? 'You already reported this' : 'Thank you for reporting'}</p>
                     <p className="text-white/50 text-sm">Your report on <span className="text-white font-semibold">{displayName}</span> was sent to SkrimChat.{alsoBlock && onAlsoBlock ? " We'll block them too." : ''}</p>
                   </div>
                   <div className="bg-white/5 rounded-2xl p-4 w-full text-left border border-white/5 mt-2">

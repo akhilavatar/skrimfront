@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Megaphone, ChevronRight } from 'lucide-react';
-import { listCampaigns, AdCampaignRow, PromoteApiError } from '../../lib/promoteApi';
+import { listCampaigns, pauseCampaign, resumeCampaign, AdCampaignRow, PromoteApiError } from '../../lib/promoteApi';
+import { undoAction, UNDO_MS } from '../../lib/promote/round11';
 import { STATUS_META, campaignLocationLabel, campaignTotalRupees } from './campaignDisplay';
 
 interface PromoteHomeProps {
@@ -11,6 +12,25 @@ interface PromoteHomeProps {
 
 export function PromoteHome({ onCreateAd, onViewCampaignDashboard, onFinishPayment }: PromoteHomeProps) {
   const [campaigns, setCampaigns] = useState<AdCampaignRow[]>([]);
+  // Round 11 (COI-I06): one-tap pause / resume, with 5 seconds to undo.
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ text: string; undo: AdCampaignRow | null } | null>(null);
+  const toastTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toggle = async (c: AdCampaignRow, isUndo = false) => {
+    setBusyId(c.id);
+    try {
+      const updated = c.status === 'active' ? await pauseCampaign(c.id) : await resumeCampaign(c.id);
+      setCampaigns((prev) => prev.map((x) => (x.id === c.id ? updated : x)));
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+      setToast({ text: updated.status === 'paused' ? 'Ad paused' : 'Ad running again', undo: !isUndo && undoAction(updated.status) ? updated : null });
+      toastTimer.current = setTimeout(() => setToast(null), isUndo ? 2000 : UNDO_MS);
+    } catch (err: any) {
+      setToast({ text: err instanceof PromoteApiError ? err.message : "Couldn't change this ad.", undo: null });
+      toastTimer.current = setTimeout(() => setToast(null), 2500);
+    } finally {
+      setBusyId(null);
+    }
+  };
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -112,6 +132,12 @@ export function PromoteHome({ onCreateAd, onViewCampaignDashboard, onFinishPayme
                       <span className="text-[10px] text-gray-500">₹{campaignTotalRupees(c).toLocaleString()} · {c.durationDays}d</span>
                     </div>
                   </div>
+                  {(c.status === 'active' || c.status === 'paused') && (
+                    <button onClick={() => void toggle(c)} disabled={busyId === c.id} aria-label={c.status === 'active' ? 'Pause this ad' : 'Resume this ad'}
+                      className="min-h-[44px] px-3 rounded-full bg-white/5 text-white text-xs font-bold shrink-0 disabled:opacity-40">
+                      {busyId === c.id ? '…' : c.status === 'active' ? '⏸ Pause' : '▶ Resume'}
+                    </button>
+                  )}
                 </div>
               );
             })}
@@ -119,6 +145,15 @@ export function PromoteHome({ onCreateAd, onViewCampaignDashboard, onFinishPayme
           <button onClick={onViewCampaignDashboard} className="w-full py-3 bg-skrim-surface border border-white/10 text-white font-bold rounded-xl text-sm flex items-center justify-center gap-1">
             View Campaign Dashboard <ChevronRight className="w-4 h-4" />
           </button>
+        </div>
+      )}
+
+      {toast && (
+        <div className="fixed bottom-24 inset-x-0 flex justify-center z-[300] pointer-events-none" role="status" aria-live="polite">
+          <div className="bg-skrim-surface-2 border border-white/10 rounded-full pl-4 pr-2 py-1 text-xs font-bold text-white shadow-xl flex items-center gap-2 pointer-events-auto">
+            {toast.text}
+            {toast.undo && <button onClick={() => { const c = toast.undo!; setToast(null); void toggle(c, true); }} className="min-h-[36px] px-3 rounded-full bg-white/10 text-neon-blue">Undo</button>}
+          </div>
         </div>
       )}
 

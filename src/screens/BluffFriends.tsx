@@ -24,6 +24,7 @@ import { myPartyName, party, PartyHttpError, type PartyRoom } from '../lib/bluff
 import { BluffStage, hasWebGL, type ViewMode } from '../components/bluff/BluffStage';
 import { BluffPanel } from '../components/bluff/BluffPanel';
 import { GameInviteModal } from '../components/GameInviteModal';
+import { useLeftNotices, whatsAppShareUrl } from '../lib/games/round11';
 
 const VIEW_KEY = 'bluff_view';
 function initialMode(): ViewMode {
@@ -126,6 +127,7 @@ function PartyGame({ initial, onExit }: { initial: PartyRoom; onExit: () => void
   const me = room.me;
   const meRef = useRef(me); meRef.current = me;
   const say = (text: string, tone = 'text-white') => setBanner({ text, tone, id: Date.now() + Math.random() });
+  useLeftNotices(room?.players, say); // Improvements round 11 (GAM-I06)
 
   // ---- mirror the server's game
   const applyRoom = useCallback((r: PartyRoom) => {
@@ -224,6 +226,7 @@ function PartyGame({ initial, onExit }: { initial: PartyRoom; onExit: () => void
               <div className="flex gap-2 justify-center mt-2">
                 <button onClick={() => setInviteOpen(true)} className="px-4 py-2 rounded-xl bg-amber-400 text-black font-black text-sm flex items-center gap-1.5"><UserPlus className="w-4 h-4" /> Invite friends</button>
                 <button onClick={() => { void navigator.clipboard?.writeText(`${window.location.origin}/games/bluffquiz?party=${room.code}`); say('🔗 Link copied', 'text-sky-200'); }} className="px-4 py-2 rounded-xl bg-white/10 text-white font-bold text-sm flex items-center gap-1.5"><Copy className="w-4 h-4" /> Copy link</button>
+                <a href={whatsAppShareUrl(`Join my game on SkrimChat! Room code ${room.code} ${window.location.origin}/games/bluffquiz?party=${room.code}`)} target="_blank" rel="noopener noreferrer" className="px-4 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-bold text-sm flex items-center gap-1.5">WhatsApp</a>
               </div>
             </div>
             <p className="text-white/70 text-sm font-bold flex items-center gap-1.5"><Users className="w-4 h-4" /> Players ({active.length}/8)</p>

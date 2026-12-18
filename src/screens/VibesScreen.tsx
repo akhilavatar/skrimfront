@@ -1,6 +1,8 @@
 import { createRepost, deleteMyRepostOf } from '../lib/repostsApi';
 import { friendlyError } from '../lib/friendlyError';
 import { oneCardPerOriginal } from '../lib/vibesFeed';
+import { SponsoredCard } from '../components/ads/SponsoredCard';
+import { showsVibesAd } from '../lib/promote/round11';
 import { COLORS } from '../constants/colors';
 import { LANGUAGE_ROOMS, getPreferredLanguage, setPreferredLanguage } from '../lib/languageRooms';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
@@ -3954,6 +3956,12 @@ export default function VibesScreen() {
                 onDelete={handleDeleteVibe}
               />
             </ContentViewTracker>
+            {/* Round 11 (COI-I07): a small, labelled Sponsored card on the 4th Vibe, with "Hide this ad". Shows nothing when there's no ad. */}
+            {showsVibesAd(i) && (
+              <div className="absolute bottom-28 inset-x-3 z-30">
+                <SponsoredCard compact placement="pulse_feed" fallback="spark_stories" />
+              </div>
+            )}
           </div>
         ))}
 

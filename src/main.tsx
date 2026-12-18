@@ -6,6 +6,10 @@ import App from './App.tsx';
 import './index.css';
 import { scheduleGrindReminder, showGrindSignal, checkGrindRisk, simulatePulseReward, simulateLanguageMatchSignal } from './store/signalStore';
 import { loadConfig } from './lib/runtimeConfig';
+import { installRetryFetch } from './lib/system/retryFetch';
+
+// Round 11 (ADM-I03): a "too many requests" answer waits and retries calmly.
+installRetryFetch();
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

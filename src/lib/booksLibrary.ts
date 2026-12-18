@@ -90,10 +90,10 @@ export async function loadBooks(username?: string | null): Promise<Book[]> {
 }
 
 /** Upload the PDF, then save it to your shelf. Throws if either step fails. */
-export async function uploadBook(file: File, meta: { title: string; author: string; description?: string; coverColor: string }): Promise<Book> {
+export async function uploadBook(file: File, meta: { title: string; author: string; description?: string; coverColor: string }, onProgress?: (loaded: number, total: number) => void): Promise<Book> {
   const me = useAuthStore.getState().user as any;
   if (file.size > BOOK_PDF_MAX_BYTES) throw new Error('This PDF is over 50 MB. Please upload a smaller file.');
-  const upload = await uploadToS3(file, 'books-media', me?.id || 'me', file.name || 'publication.pdf');
+  const upload = await uploadToS3(file, 'books-media', me?.id || 'me', file.name || 'publication.pdf', onProgress);
   const created = await createPublication({
     title: meta.title.slice(0, 200),
     author: meta.author.slice(0, 200),

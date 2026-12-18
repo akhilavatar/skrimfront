@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { pushClassicBest, useCloudBest } from '../lib/games/round11';
 import { perUserKey } from '../lib/perUserKey';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Share2, Trophy, Play, Users, User, Zap, Sparkles, AlertCircle, Wifi, X as XCircle, Flag } from 'lucide-react';
@@ -51,6 +52,8 @@ export default function QuizBattleClassicScreen() {
   const [bestScore, setBestScore] = useState(() => {
     return parseInt(localStorage.getItem(perUserKey('quiz_best')) || '0', 10);
   });
+  // Round 11 (GAM-I09): best scores follow the account to any phone.
+  useCloudBest('quiz', perUserKey('quiz_best'), setBestScore);
 
   const [gameState, setGameState] = useState<GameState>('MENU');
 
@@ -298,6 +301,7 @@ export default function QuizBattleClassicScreen() {
       const savedBest = parseInt(localStorage.getItem(perUserKey('quiz_best')) || '0', 10);
       if (scores.p1 > savedBest) {
         localStorage.setItem(perUserKey('quiz_best'), scores.p1.toString());
+        pushClassicBest('quiz', scores.p1);
         setBestScore(scores.p1);
       }
     }

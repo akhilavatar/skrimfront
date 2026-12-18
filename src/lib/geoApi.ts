@@ -17,7 +17,14 @@ import type { LocationCoords } from './permissions/locationPermission';
 
 export interface Area { village: string; district: string; state: string; pincode: string; source?: string }
 /** nameHi / nameLocal (Low SYS-B06): the Hindi name and the name in the state's own language. */
-export interface StateInfo { name: string; nameHi?: string; nameLocal?: string; districts: string[] }
+export interface StateInfo { name: string; nameEn?: string; nameHi?: string; nameLocal?: string; districts: string[] }
+
+/** Round 11 (ADM-I08): does a typed search match a state's English, Hindi or local name? */
+export function stateMatches(s: StateInfo, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return [s.name, s.nameEn, s.nameHi, s.nameLocal].some((n) => !!n && n.toLowerCase().includes(q));
+}
 
 /** Picker label: English name plus the local (or, for Hindi readers, the Hindi) name. */
 export function stateLabel(s: StateInfo): string {

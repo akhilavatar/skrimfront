@@ -397,6 +397,13 @@ export function tick(s: State, dt: number) {
   }
 }
 
+/** Round 11 (GAM-I10): skip the rest of the answer reveal (solo only). */
+export function skipReveal(s: State): boolean {
+  if (s.phase !== 'reveal' || s.cfg.friends) return false;
+  s.rt = REVEAL_TIME;
+  return true;
+}
+
 /** Friends rooms: someone left — skip waiting for them. */
 export function checkAll(s: State) {
   if (s.phase === 'write' && s.t >= 0 && allWritten(s)) toVote(s);

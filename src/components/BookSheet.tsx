@@ -14,6 +14,7 @@ import { addChapter, chapterReadMinutes, createBook, getBook, listBooks, removeC
 import { coverBackground, readArticleProgress } from './ArticleKit';
 import { resolvePulseAuthorDisplay, warmAuthorDirectory } from '../lib/pulseContentApi';
 import { useAuthStore } from '../store/authStore';
+import { requestNextChapter } from '../lib/books/round11';
 
 const myId = () => (useAuthStore.getState().user as any)?.id || '';
 const toast = (msg: string) => window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: msg }));
@@ -112,6 +113,23 @@ export function BookSheet({ bookId, onClose, onOpenChapter, currentPostId }: {
                     )}
                   </div>
                   {book.description && <p className="mt-3 text-[15px] leading-relaxed text-white/75">{book.description}</p>}
+
+                  {/* Improve round 11 (COI-I08): write the next chapter straight from the book. */}
+                  {isMine && book.status === 'ongoing' && (
+                    <button
+                      data-testid="book-write-next"
+                      onClick={() => {
+                        requestNextChapter(book.id);
+                        onClose();
+                        if (window.location.pathname !== '/') {
+                          try { (window as any).__skrimNavigate?.('/'); } catch { /* ignore */ }
+                        }
+                      }}
+                      className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border border-white/15 py-3 text-sm font-bold text-white/90 hover:bg-white/10"
+                    >
+                      <Plus className="h-4 w-4" /> Write next chapter · Chapter {book.chapterCount + 1}
+                    </button>
+                  )}
 
                   {nextUnread && (
                     <button onClick={() => onOpenChapter(nextUnread.postId)} className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-neon-purple to-neon-pink py-3 text-sm font-bold">

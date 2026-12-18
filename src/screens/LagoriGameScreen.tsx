@@ -37,6 +37,7 @@ import { cachedProgress, loadProgress, saveLevel, starsOf, type Progress } from 
 import { useGameNav } from '../lib/gameNav';
 import { ViewWalletLink } from '../components/games/ViewWalletLink';
 import { LevelRewardNote } from '../components/games/LevelRewardNote';
+import { currentLevelProps, useScrollToCurrentLevel, useQuickStart } from '../lib/games/round11';
 
 const PAGE = 100;
 const VIEW_KEY = 'lagori_view';
@@ -56,6 +57,7 @@ const PLACE_ICON: Record<string, string> = {
 // ---------------------------------------------------------------- level map
 
 function LevelMap({ progress, onPlay }: { progress: Progress; onPlay: (level: number) => void }) {
+  useScrollToCurrentLevel(); // Improvements round 11 (GAM-I02)
   const next = Math.min(MAX_LEVEL, progress.highestLevel + 1);
   const [page, setPage] = useState(Math.floor((next - 1) / PAGE));
   // progress arrives from the server after the map opens: jump to the page with the next level
@@ -108,7 +110,7 @@ function LevelMap({ progress, onPlay }: { progress: Progress; onPlay: (level: nu
             const st = starsOf(progress, lvl);
             const mark = lvl % 50 === 0 ? '👑' : lvl % 10 === 0 ? '🔥' : '';
             return (
-              <button key={lvl} disabled={locked} onClick={() => onPlay(lvl)} aria-label={`Level ${lvl}${locked ? ', locked' : lvl === next ? ', play next' : ''}`}
+              <button key={lvl} {...currentLevelProps(lvl === next)} disabled={locked} onClick={() => onPlay(lvl)} aria-label={`Level ${lvl}${locked ? ', locked' : lvl === next ? ', play next' : ''}`}
                 className={`aspect-square rounded-2xl border flex flex-col items-center justify-center gap-0.5 transition active:scale-95
                   ${locked ? 'bg-white/[0.02] border-white/5 text-white/20' : lvl === next ? 'bg-orange-500/15 border-orange-400 text-white' : 'bg-white/5 border-white/10 text-white'}`}>
                 {locked ? <Lock className="w-3.5 h-3.5" /> : <span className="text-sm font-black leading-none">{mark}{lvl}</span>}
@@ -214,6 +216,7 @@ function Game({ level, progress, onProgress, onMap, onNext }: {
     scoreSaveRef.current.beginSession();
   }, []);
 
+  useQuickStart(begin); // Improvements round 11 (GAM-I01)
   const restart = useCallback(() => {
     attemptRef.current += 1;
     stateRef.current = newGame(level, attemptRef.current);

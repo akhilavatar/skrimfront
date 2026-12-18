@@ -19,9 +19,11 @@ interface Props {
   onChicken: () => void;
   onVote?: (yes: boolean) => void;
   onTap?: () => void; onPick?: (i: number) => void; onLetter?: (i: number, undo?: boolean) => void;
+  /** Round 11 (GAM-I10) */
+  onGotIt?: () => void; onSkip?: () => void;
 }
 
-export function TodPanel({ s, me, avatars, busy, onChoose, onDone, onChicken, onVote, onTap, onPick, onLetter }: Props) {
+export function TodPanel({ s, me, avatars, busy, onChoose, onDone, onChicken, onVote, onTap, onPick, onLetter, onGotIt, onSkip }: Props) {
   const name = (i: number) => (i === me && !s.cfg.friends ? 'You' : s.players[i]?.name ?? '');
   const mine = s.who === me;
   const left = Math.max(0, s.limit - Math.max(0, s.t));
@@ -61,7 +63,7 @@ export function TodPanel({ s, me, avatars, busy, onChoose, onDone, onChicken, on
 
       {s.phase === 'dare' && s.ch && mine && (
         <div className="flex flex-col gap-2">
-          <ChallengeView c={s.ch} onTap={onTap!} onPick={onPick!} onLetter={onLetter!} />
+          <ChallengeView c={s.ch} onTap={onTap!} onPick={onPick!} onLetter={onLetter!} onGotIt={onGotIt} />
           {s.ch.t < 0 && <button disabled={busy || skipsLeft <= 0} onClick={onChicken} className="self-center px-4 py-2 rounded-xl text-xs font-black text-white/80 bg-white/10 disabled:opacity-30">🐔 Chicken out ×{skipsLeft} (−20)</button>}
         </div>
       )}
@@ -96,13 +98,19 @@ export function TodPanel({ s, me, avatars, busy, onChoose, onDone, onChicken, on
             {last.gained ? <span className={last.gained > 0 ? 'text-amber-200' : 'text-red-300'}> {last.gained > 0 ? '+' : ''}{last.gained}</span> : null}
           </p>
           {last.yes !== undefined && <p className="text-white/60 text-xs">👍 {last.yes} · 👎 {last.no}</p>}
+          {/* Round 11 (GAM-I10): the pause can be skipped. */}
+          {onSkip && !s.cfg.friends && (
+            <button onClick={onSkip} className="mt-2 min-h-11 px-5 rounded-full bg-white/10 text-white text-sm font-bold" data-testid="tod-skip">
+              Next ({Math.max(1, Math.ceil(s.limit - s.t))}s) ›
+            </button>
+          )}
         </motion.div>
       )}
     </div>
   );
 }
 
-function ChallengeView({ c, onTap, onPick, onLetter }: { c: Challenge; onTap: () => void; onPick: (i: number) => void; onLetter: (i: number, undo?: boolean) => void }) {
+function ChallengeView({ c, onTap, onPick, onLetter, onGotIt }: { c: Challenge; onTap: () => void; onPick: (i: number) => void; onLetter: (i: number, undo?: boolean) => void; onGotIt?: () => void }) {
   if (c.t < 0) return <motion.p key={Math.ceil(-c.t)} initial={{ scale: 1.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="text-center text-white text-5xl font-black py-6">{Math.ceil(-c.t)}</motion.p>;
   const left = Math.max(0, c.limit - c.t);
   const bar = <div className="h-2 rounded-full bg-white/10 overflow-hidden mb-2"><div className={`h-full ${left / c.limit < 0.3 ? 'bg-red-400' : 'bg-orange-400'}`} style={{ width: `${(left / c.limit) * 100}%` }} /></div>;
@@ -129,7 +137,10 @@ function ChallengeView({ c, onTap, onPick, onLetter }: { c: Challenge; onTap: ()
     return (
       <div>{!showing && bar}
         {showing ? (
-          <div className="text-center py-4"><p className="text-white/70 text-xs mb-2">Remember this row!</p><p className="text-4xl tracking-wider">{c.seq!.join(' ')}</p></div>
+          <div className="text-center py-4"><p className="text-white/70 text-xs mb-2">Remember this row!</p><p className="text-4xl tracking-wider">{c.seq!.join(' ')}</p>
+            {/* Round 11 (GAM-I10): the row stays until you're ready. */}
+            {c.hold && onGotIt && c.t >= 0 && <button onClick={onGotIt} className="mt-3 min-h-11 px-6 rounded-full bg-white text-black font-black text-sm" data-testid="tod-got-it">Got it</button>}
+          </div>
         ) : (
           <>
             <p className="text-center text-white/70 text-xs mb-1">Tap them in order · {c.picks!.length}/{c.seq!.length}</p>
