@@ -8,7 +8,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { MoreHorizontal, Pencil, Trash2, MessageSquareOff, Flag, ChevronLeft, Loader2, BookOpen, Link2, UserPlus, UserMinus, EyeOff, VolumeX, Ban, Megaphone, Pin, PinOff } from 'lucide-react';
+import { MoreHorizontal, Pencil, Trash2, MessageSquareOff, Flag, ChevronLeft, Loader2, BookOpen, Link2, UserPlus, UserMinus, EyeOff, VolumeX, Ban, Megaphone, Pin, PinOff, BarChart3 } from 'lucide-react';
 import { isPostPinned, togglePinPost } from '../lib/mock/mockSocialGraph';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { getFollowStatus, followUser, unfollowUser } from '../lib/userProfileApi';
@@ -59,6 +59,8 @@ export interface PostOptionsSheetProps {
   onBookAction?: (post: any) => void;
   /** Own posts: start an ad for this post (Medium round 12, JRN-B05). */
   onPromote?: (post: any) => void;
+  /** Own posts: see views, reach, saves and shares (round 6, PUL-P-I05). */
+  onInsights?: (post: any) => void;
 }
 
 function postText(post: any): string {
@@ -67,7 +69,7 @@ function postText(post: any): string {
   return String(post?.text ?? post?.caption ?? '');
 }
 
-export function PostOptionsSheet({ post, isOwn, onClose, onSaveEdit, onDelete, onReport, onCommentSettings, onBookAction, onHide, onMute, onBlock, onPromote }: PostOptionsSheetProps) {
+export function PostOptionsSheet({ post, isOwn, onClose, onSaveEdit, onDelete, onReport, onCommentSettings, onBookAction, onHide, onMute, onBlock, onPromote, onInsights }: PostOptionsSheetProps) {
   const reduce = useReducedMotion();
   const [mode, setMode] = useState<Mode>('menu');
   const [draft, setDraft] = useState('');
@@ -192,6 +194,7 @@ export function PostOptionsSheet({ post, isOwn, onClose, onSaveEdit, onDelete, o
                     {onBookAction && post?.type === 'longform' && row(<BookOpen className="h-5 w-5 text-neon-purple" />, post.book ? `Remove from "${post.book.title || 'book'}"` : 'Add to a book', () => { onBookAction(post); onClose(); })}
                     {pinId && pinned !== null && row(pinned ? <PinOff className="h-5 w-5 text-neon-purple" /> : <Pin className="h-5 w-5 text-neon-purple" />, pinned ? 'Unpin from profile' : 'Pin to profile', () => run(async () => { await togglePinPost(myUsername, pinId); }))}
                     {onCommentSettings && row(<MessageSquareOff className="h-5 w-5 text-neon-purple" />, 'Comment settings', () => { onCommentSettings(post); onClose(); })}
+                    {onInsights && post?.serverPostId && row(<BarChart3 className="h-5 w-5 text-neon-blue" />, 'See numbers', () => { onClose(); onInsights(post); })}
                     {onPromote && post?.serverPostId && (hasMedia ? row(<Megaphone className="h-5 w-5 text-neon-purple" />, 'Promote', () => { onClose(); onPromote(post); })
                       : <p className="px-4 py-2 text-xs text-white/40">Only posts with a photo or video can be promoted.</p>)}
                     {row(<Link2 className="h-5 w-5 text-neon-blue" />, linkCopied ? 'Link copied ✓' : 'Copy link', copyLink)}

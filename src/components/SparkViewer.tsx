@@ -12,8 +12,10 @@ import {
   resolvePulseAuthorDisplay, type ContentViewerEntry,
   createComment as createCommentReal, listComments as listCommentsReal, warmAuthorDirectory,
   getSpark as getSparkById, getPost as getPostById, getVibe as getVibeById,
+  deleteSpark as deleteSparkReal,
 } from "../lib/pulseContentApi";
 import { resolveMyUserId } from "../lib/mock/skrimAlgorithm";
+import { sendChatMessageHeadless } from "../lib/e2e/chatSend";
 import { DEFAULT_AVATAR } from "../lib/defaultAvatar";
 import { reshareAsSpark, reshareErrorMessage } from "../lib/sparkReshare";
 import { blockUser as blockUserReal, PrivacyApiError } from "../lib/privacyApi";
@@ -23,8 +25,10 @@ import { motion, AnimatePresence } from "motion/react";
 import { useNavigate } from "react-router-dom";
 import { PulseSendSheet } from './PulseSheets';
 import { useSavedStore } from "../store/savedStore";
-import { MoreVertical, MessageCircle, Share2, Bookmark, Target, X, Send, Copy, ExternalLink, MessageSquare, Twitter, Facebook, Camera, Video, Sparkles, Search, Check, CheckCircle, Repeat, Trash2, AlertTriangle, Ban, BarChart2, Plus, HelpCircle, BarChart3, Link2, Timer, Bell, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
+import { MoreVertical, MessageCircle, Share2, Bookmark, Target, X, Send, Copy, ExternalLink, MessageSquare, Twitter, Facebook, Camera, Video, Sparkles, Search, Check, CheckCircle, Repeat, Trash2, AlertTriangle, Ban, BarChart2, Plus, HelpCircle, BarChart3, Link2, Timer, Bell, ChevronLeft, ChevronRight, Pencil, Play, Pause } from 'lucide-react';
+import { segmentFromTap, preloadImage, sparkReplyMessage } from '../lib/pulse/round6';
 import { IconButton } from "./ui/IconButton";
+import { QuestionStickerCard, PollStickerCard } from './pulse/SparkStickers';
 import { BackIcon, CloseIcon } from "./ui/icons";
 import { SKRIM_REACTIONS } from "../lib/mock/mockData";
 import { useSignalStore } from "../store/signalStore";
@@ -470,6 +474,13 @@ export function SparkViewer({
 
   const group = groupedSparks[userIndex];
   const spark = group?.sparks[sparkIndex];
+  // Round 6 (SPK-I10): start loading the next Spark's photo while this one plays.
+  useEffect(() => {
+    const nextInGroup = group?.sparks?.[sparkIndex + 1];
+    const nextGroup = groupedSparks[userIndex + 1];
+    const next = nextInGroup || nextGroup?.sparks?.[0];
+    if (next && next.type !== 'video') preloadImage(next.image);
+  }, [group, groupedSparks, sparkIndex, userIndex]);
 
   // Medium round 5 (SPK-B21): the report sheet pauses the story too.
   const isActive = !isPaused && !showInsights && !activeSheet && !radialMenuOpen && !showReportSheet;
@@ -1065,6 +1076,22 @@ export function SparkViewer({
     }, 2000);
   };
 
+  const [reshareUndo, setReshareUndo] = useState<{ serverSparkId: string; localId: string } | null>(null);
+  const reshareUndoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const undoReshare = async () => {
+    const target = reshareUndo;
+    if (!target) return;
+    if (reshareUndoTimer.current) clearTimeout(reshareUndoTimer.current);
+    setReshareUndo(null);
+    try {
+      await deleteSparkReal(target.serverSparkId);
+      window.dispatchEvent(new CustomEvent('skrimchat_spark_reshare_undone', { detail: { id: target.localId } }));
+      window.dispatchEvent(new CustomEvent('skrimchat_spark_reshare_undone', { detail: { id: target.serverSparkId } }));
+      showToast("Taken back off your Spark");
+    } catch {
+      showToast("Couldn't undo. You can delete it from your Spark.");
+    }
+  };
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(""), 2500);
@@ -1233,8 +1260,18 @@ export function SparkViewer({
     setIsReplySending(false);
     void loadReplies(sparkServerId, true);
 
+    // Round 6 (SPK-I06): the reply also lands in your chat with them, with a
+    // line saying which Spark it answers. The reply above is already saved, so
+    // a chat that can't be reached just keeps it as a Spark reply.
+    const me = resolveMyUserId();
+    const authorId = String((spark as any).user?.id || group?.user?.id || "");
+    let inChat = false;
+    if (me && authorId && authorId !== me && /^[0-9a-f-]{36}$/i.test(authorId)) {
+      inChat = await sendChatMessageHeadless(me, authorId, "live-chat-message", sparkReplyMessage(text, { id: sparkServerId, text: (spark as any).text }), { id: `sparkreply_${sparkServerId}_${Date.now()}` }).catch(() => false);
+    }
+
     // The creator gets one "replied to your Spark" notification from the server.
-    showToast("Reply sent 💬⚡");
+    showToast(inChat ? "Reply sent. It's in your chat with them too 💬" : "Reply sent 💬⚡");
     setActiveSheet(null);
     setReplyText("");
   };
@@ -1336,9 +1373,17 @@ export function SparkViewer({
       // used to be saved only on this phone, so nobody else saw it). The
       // original creator gets a real "reshared your Spark" notification.
       // Medium round 5 (SPK-B24): ask first, since everyone who follows you sees it.
-      if (!window.confirm("Add this Spark to your own Spark? Your followers will see it.")) return;
+      const maker = (group?.user?.username || group?.user?.handle || '').replace('@', '');
+      if (!window.confirm(`Add this Spark to your own Spark? Your followers will see it${maker ? `, with credit to @${maker}` : ''}.`)) return;
       try {
-        await reshareAsSpark(spark, 'spark');
+        const created = await reshareAsSpark(spark, 'spark');
+        // Round 6 (SPK-I07): 5 seconds to take it back.
+        const createdId = String(created?.serverSparkId || '');
+        if (createdId) {
+          if (reshareUndoTimer.current) clearTimeout(reshareUndoTimer.current);
+          setReshareUndo({ serverSparkId: createdId, localId: String(created?.id || createdId) });
+          reshareUndoTimer.current = setTimeout(() => setReshareUndo(null), 5000);
+        }
         showToast("⚡ Added to your Spark. Your followers can see it.");
       } catch (e) {
         showToast(reshareErrorMessage(e));
@@ -1563,6 +1608,9 @@ export function SparkViewer({
             onDragEnd={(e, { offset, velocity }) => {
               if (offset.y > 100 || (offset.y > 50 && velocity.y > 500)) {
                 onClose();
+              } else if (isOwnSpark && !isHighlightMode && (offset.y < -80 || (offset.y < -40 && velocity.y < -500))) {
+                // Round 6 (SPK-I11): swipe up on your own Spark to see who viewed it.
+                setActiveSheet("insights");
               }
             }}
             className="relative w-full h-full sm:w-[400px] sm:h-[90vh] sm:max-h-[850px] sm:rounded-[32px] bg-black overflow-hidden flex flex-col shadow-2xl sm:border sm:border-white/20 z-10"
@@ -1819,8 +1867,21 @@ export function SparkViewer({
                 <div className="relative z-20 flex-1 flex flex-col w-full h-full pt-safe-top">
                   {/* Progress Bars */}
                   <div
-                    className="flex gap-1 px-3 pt-3 transition-opacity duration-300"
+                    className="flex items-center gap-1 px-3 pt-1 min-h-11 cursor-pointer transition-opacity duration-300"
                     style={{ opacity: showUI ? 1 : 0 }}
+                    role="slider"
+                    aria-label="Spark progress. Tap a part to jump to that Spark."
+                    aria-valuemin={1}
+                    aria-valuemax={group.sparks.length}
+                    aria-valuenow={sparkIndex + 1}
+                    data-testid="spark-progress"
+                    onClick={(e) => {
+                      // Round 6 (SPK-I04): tap a part of the bar to jump there.
+                      e.stopPropagation();
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const seg = segmentFromTap(e.clientX - rect.left, rect.width, group.sparks.length);
+                      if (seg !== sparkIndex) { setSparkIndex(seg); setProgress(0); }
+                    }}
                   >
                     {group.sparks.map((s: any, i: number) => (
                       <div
@@ -1888,7 +1949,7 @@ export function SparkViewer({
                             >
                               ✨ {highlightName || group?.user?.displayName || "Highlight"}
                             </motion.span>
-                            <span className="text-[11px] text-gray-400 font-medium leading-tight mt-0.5">
+                            <span className="text-[13px] text-gray-300 font-medium leading-tight mt-0.5">
                               {/* Low round 4 (IDN-B49): the real age, not always "today". */}
                               {getSparkTimeAgo(spark)}
                             </span>
@@ -1921,7 +1982,7 @@ export function SparkViewer({
                             <span className="text-[12px] font-medium text-gray-300 leading-tight">
                               @{((spark.creator?.username || group.user?.username) || '').replace('@', '')} &amp; @{(spark.collabPartner?.username || '').replace('@', '')}
                             </span>
-                            <span className="text-[11px] text-gray-400 font-medium leading-tight mt-0.5">
+                            <span className="text-[13px] text-gray-300 font-medium leading-tight mt-0.5">
                               {getSparkTimeAgo(spark)}
                             </span>
                           </>
@@ -1950,7 +2011,7 @@ export function SparkViewer({
                               {group?.user?.username ||
                                 group?.user?.handle?.replace("@", "")}
                             </span>
-                            <span className="text-[11px] text-gray-400 font-medium leading-tight mt-0.5">
+                            <span className="text-[13px] text-gray-300 font-medium leading-tight mt-0.5">
                               {getSparkTimeAgo(spark)}
                               {resharedFromLabel && (
                                 <>
@@ -1986,6 +2047,13 @@ export function SparkViewer({
                           </span>
                         </div>
                       )}
+                      <button type="button" aria-label={isPaused ? "Play" : "Pause"} aria-pressed={isPaused}
+                        data-testid="spark-pause"
+                        onClick={(e) => { e.stopPropagation(); setIsPaused((p: boolean) => !p); }}
+                        className="min-h-11 min-w-11 rounded-full hover:bg-white/10 inline-flex items-center justify-center drop-shadow-md"
+                      >
+                        {isPaused ? <Play className="w-5 h-5 text-white" /> : <Pause className="w-5 h-5 text-white" />}
+                      </button>
                       <button aria-label="More options"
                         onClick={() => {
                           if (group?.userId === "archive") {
@@ -2032,6 +2100,20 @@ export function SparkViewer({
                               {spark.challengeText}
                             </p>
                           </div>
+                        </div>
+                      )}
+
+                      {/* Round 6 (SPK-I03): Question and Poll stickers, kept on the server. */}
+                      {spark.questionSticker?.prompt && (
+                        <div className="pointer-events-auto w-full max-w-[320px]">
+                          <QuestionStickerCard serverSparkId={(spark as any).serverSparkId} prompt={spark.questionSticker.prompt}
+                            isOwn={!!isOwnSpark} onTyping={(t) => setIsPaused(t)} />
+                        </div>
+                      )}
+                      {spark.pollSticker?.question && Array.isArray(spark.pollSticker.options) && spark.pollSticker.options.length >= 2 && (
+                        <div className="pointer-events-auto w-full max-w-[320px]">
+                          <PollStickerCard serverSparkId={(spark as any).serverSparkId} question={spark.pollSticker.question}
+                            options={spark.pollSticker.options} isOwn={!!isOwnSpark} />
                         </div>
                       )}
 
@@ -2696,6 +2778,12 @@ export function SparkViewer({
 
         {/* Global Toast */}
         <AnimatePresence>
+          {reshareUndo && (
+            <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[260] flex items-center gap-3 rounded-full bg-black/85 border border-white/15 pl-4 pr-1 py-1 shadow-lg" role="status" data-testid="spark-reshare-undo">
+              <span className="text-white text-sm">Re-shared to your Spark</span>
+              <button type="button" onClick={() => void undoReshare()} className="min-h-11 px-4 rounded-full text-sm font-bold text-neon-blue">Undo</button>
+            </div>
+          )}
           {toastMessage && (
             <motion.div
               initial={{ y: -100, opacity: 0 }}
@@ -3355,6 +3443,16 @@ export function SparkViewer({
                         <span>Add to Highlights</span>
                       </button>
                     ) : group?.isOwn ? (
+                      <>
+                      {/* Round 6 (SPK-I08): put this Spark in another highlight too. */}
+                      <button
+                        type="button"
+                        onClick={() => { handleOpenHighlightPicker(); }}
+                        className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 active:scale-[0.98] transition-all font-semibold"
+                      >
+                        <span className="text-lg leading-none">💜</span>
+                        <span>Add to another highlight</span>
+                      </button>
                       <button
                         onClick={() => {
                           setActiveSheet("delete-confirm");
@@ -3364,6 +3462,7 @@ export function SparkViewer({
                         <Trash2 className="w-5 h-5" />
                         <span>Remove from Highlight</span>
                       </button>
+                      </>
                     ) : null}
 
                     <button

@@ -48,9 +48,11 @@ export {
   Flame,
   FlaskConical,
   Folder,
+  FolderPlus,
   Gamepad2,
   Globe,
   Hand,
+  Hash,
   Headphones,
   Heart,
   HelpCircle,
@@ -166,4 +168,4 @@ export {
 } from "lucide-react";
 
 /** How many icons the set holds (checked by a test so it stays curated). */
-export const ICON_SET_SIZE = 132;
+export const ICON_SET_SIZE = 134;

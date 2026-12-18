@@ -5,15 +5,20 @@ import { listSavedItemsReal, saveItemReal, unsaveItemReal, type SavedItemRaw } f
 import { pulsePostViewToLegacyShape, sparkViewToLegacyShape, vibeViewToLegacyShape, warmAuthorDirectory } from '../lib/pulseContentApi';
 import { resolveMyUserId } from '../lib/mock/skrimAlgorithm';
 import { flashToast } from '../lib/flashToast';
+import { moveSavedItem } from '../lib/pulse/pulseExtrasApi';
 
 interface SavedState {
   savedPosts: string[];      // array of post IDs
   repostedPosts: string[];   // array of post IDs
   savedFullPosts: any[];     // full post objects for display in Identity
+  /** Improvements round 6 (PUL-P-I08): post id → save folder. */
+  collections: Record<string, string>;
   hydrate: () => Promise<void>;
   /** Resolves true once the server has it; false (already reported to the user) if not. */
-  savePost: (postId: string, postObj?: any) => Promise<boolean>;
+  savePost: (postId: string, postObj?: any, collection?: string) => Promise<boolean>;
   unsavePost: (postId: string) => Promise<boolean>;
+  /** Puts an already-saved post in a folder ("" = none). */
+  moveToFolder: (postId: string, collection: string) => Promise<boolean>;
 }
 
 
@@ -50,6 +55,7 @@ export const useSavedStore = create<SavedState>((set, get) => ({
   savedPosts: [],
   repostedPosts: [],
   savedFullPosts: [],
+  collections: {},
 
   hydrate: () => {
     // Not signed in yet (app start-up): the feed hydrates again once it is,
@@ -67,6 +73,7 @@ export const useSavedStore = create<SavedState>((set, get) => ({
           savedPosts: res.savedPosts,
           savedFullPosts: res.savedFullPosts.map(p => adaptSavedFullPost(p, myUserId)),
           repostedPosts: res.repostedPosts,
+          collections: res.collections ?? {},
         });
       } catch (e) {
         // Keep what we last had from the server rather than guessing.
@@ -78,7 +85,7 @@ export const useSavedStore = create<SavedState>((set, get) => ({
     return hydrateInFlight;
   },
 
-  savePost: async (postId: string, postObj?: any) => {
+  savePost: async (postId: string, postObj?: any, collection?: string) => {
     const before = get();
     if (!before.savedPosts.includes(postId)) {
       set({
@@ -86,11 +93,16 @@ export const useSavedStore = create<SavedState>((set, get) => ({
         savedFullPosts: postObj && !before.savedFullPosts.some((p: any) => p?.id === postId) ? [postObj, ...before.savedFullPosts] : before.savedFullPosts,
       });
     }
+    if (collection !== undefined) {
+      const next = { ...get().collections };
+      if (collection) next[postId] = collection; else delete next[postId];
+      set({ collections: next });
+    }
     try {
-      await saveItemReal(postId);
+      await saveItemReal(postId, collection);
     } catch (e) {
       console.warn("Failed to save post", e);
-      set({ savedPosts: before.savedPosts, savedFullPosts: before.savedFullPosts });
+      set({ savedPosts: before.savedPosts, savedFullPosts: before.savedFullPosts, collections: before.collections });
       window.dispatchEvent(new CustomEvent('skrimchat_post_saved', { detail: { postId, isSaving: false } }));
       flashToast(SAVE_FAILED);
       return false;
@@ -99,6 +111,22 @@ export const useSavedStore = create<SavedState>((set, get) => ({
     void get().hydrate();
     window.dispatchEvent(new CustomEvent('skrimchat_post_saved', { detail: { postId, isSaving: true } }));
     return true;
+  },
+
+  moveToFolder: async (postId: string, collection: string) => {
+    const before = get().collections;
+    const next = { ...before };
+    if (collection) next[postId] = collection; else delete next[postId];
+    set({ collections: next });
+    try {
+      await moveSavedItem(postId, collection);
+      return true;
+    } catch (e) {
+      console.warn("Failed to move saved post", e);
+      set({ collections: before });
+      flashToast(SAVE_FAILED);
+      return false;
+    }
   },
 
   unsavePost: async (postId: string) => {

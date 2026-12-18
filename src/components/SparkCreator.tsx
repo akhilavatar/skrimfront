@@ -17,6 +17,7 @@ import { triggerGalleryPicker } from '../lib/permissions/galleryPermission';
 import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
 import { ensureUploadedMusic } from '../lib/musicUpload';
 import { moodInfo } from '../lib/moods';
+import { readSparkPrefs, saveSparkPrefs } from '../lib/pulse/round6';
 import { getFollowing, getFollowers } from '../lib/userProfileApi';
 import { resolveMyUserId } from '../lib/mock/skrimAlgorithm';
 
@@ -236,7 +237,9 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
 
   React.useEffect(() => {
     if (isOpen) {
-      setMode('select');
+      // Round 6 (SPK-I01): open straight on the Text tab (Photo or video is the
+      // other tab), with the mood and audience used last time.
+      setMode('text');
       setText('');
       setCaption('');
       setSelectedTheme(sparkThemes[0]);
@@ -246,7 +249,11 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
       setCollabPartner(null);
       setSearchQuery('');
       setSelectedMusic(null);
-      setAudience('Everyone');
+      {
+        const prefs = readSparkPrefs();
+        setAudience(prefs.visibility === 'Followers' || prefs.visibility === 'Close Friends' ? prefs.visibility : 'Everyone');
+        setMood(prefs.mood || '');
+      }
       setActiveStickerPanel(null);
       setQnaEnabled(false);
       setQnaPrompt('Ask me anything!');
@@ -333,7 +340,7 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
       }
     }
     if (quizEnabled && (!quizQuestion.trim() || quizOptions.filter(o => o.trim()).length < 2)) {
-      notify("Add a quiz question and at least 2 options first!");
+      notify("Add a poll question and at least 2 choices first.");
       return;
     }
     if (linkEnabled && !linkUrl.trim()) {
@@ -435,6 +442,9 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
         options: quizOptions.filter(o => o.trim()),
         correctIndex: Math.min(quizCorrectIndex, quizOptions.filter(o => o.trim()).length - 1),
       } : undefined,
+      // Round 6 (SPK-I03): sent to the server as decorations.question / decorations.poll.
+      questionSticker: qnaEnabled ? { prompt: qnaPrompt.trim() || 'Ask me anything!' } : undefined,
+      pollSticker: quizEnabled ? { question: quizQuestion.trim(), options: quizOptions.map(o => o.trim()).filter(Boolean).slice(0, 4) } : undefined,
       sliderSticker: sliderEnabled ? { emoji: sliderEmoji, prompt: sliderPrompt.trim() || 'Rate this!' } : undefined,
       linkSticker: linkEnabled ? { url: linkUrl.trim(), label: linkLabel.trim() || 'Tap to view' } : undefined,
       countdownSticker: countdownEnabled ? {
@@ -464,6 +474,7 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
       setIsPosting(false);
     }
     if (ok === false) return; // keep everything so they can try again
+    saveSparkPrefs({ mood: mood || undefined, visibility: audience });
 
     // @mentions are notified by the server when the Spark is saved (this
     // used to add a fake "mentioned you" note to YOUR OWN notifications).
@@ -604,8 +615,8 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
   // Q&A, quiz, slider, link and countdown stickers could never be added.
   const [stickerError, setStickerError] = useState<string | null>(null);
   const stickerButtons: Array<{ id: 'qna' | 'quiz' | 'slider' | 'link' | 'countdown' | 'addYours'; label: string; Icon: any; on: boolean }> = [
-    { id: 'qna', label: 'Q&A', Icon: HelpCircle, on: qnaEnabled },
-    { id: 'quiz', label: 'Quiz', Icon: BarChart3, on: quizEnabled },
+    { id: 'qna', label: 'Question', Icon: HelpCircle, on: qnaEnabled },
+    { id: 'quiz', label: 'Poll', Icon: BarChart3, on: quizEnabled },
     { id: 'slider', label: 'Slider', Icon: Smile, on: sliderEnabled },
     { id: 'link', label: 'Link', Icon: Link2, on: linkEnabled },
     { id: 'countdown', label: 'Countdown', Icon: Timer, on: countdownEnabled },
@@ -691,22 +702,21 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
     <div className="absolute inset-0 z-[60] bg-black/70 flex items-end" onClick={() => setActiveStickerPanel(null)}>
       <div role="dialog" aria-label="Sticker" onClick={e => e.stopPropagation()} className="sheet-panel w-full bg-[#141414] border-t border-white/10 rounded-t-3xl p-5 flex flex-col gap-3 max-h-[80%] overflow-y-auto">
         <h3 className="text-white font-bold text-sm">{stickerButtons.find(b => b.id === activeStickerPanel)?.label} sticker</h3>
-        {activeStickerPanel === 'qna' && (
+        {activeStickerPanel === 'qna' && (<>
           <input className={inputCls} maxLength={100} value={qnaPrompt} onChange={e => setQnaPrompt(e.target.value)} placeholder="Ask me anything!" aria-label="Question prompt" />
-        )}
+          <p className="text-[10px] text-white/40">People type an answer. Only you see the answers.</p>
+        </>)}
         {activeStickerPanel === 'quiz' && (<>
-          <input className={inputCls} maxLength={100} value={quizQuestion} onChange={e => setQuizQuestion(e.target.value)} placeholder="Your question" aria-label="Quiz question" />
+          <input className={inputCls} maxLength={100} value={quizQuestion} onChange={e => setQuizQuestion(e.target.value)} placeholder="Your question" aria-label="Poll question" />
           {quizOptions.map((o, i) => (
             <div key={i} className="flex items-center gap-2">
-              <button type="button" onClick={() => setQuizCorrectIndex(i)} aria-label={`Mark answer ${i + 1} as right`} aria-pressed={quizCorrectIndex === i}
-                className={`w-7 h-7 shrink-0 rounded-full border flex items-center justify-center ${quizCorrectIndex === i ? 'bg-green-500 border-green-500 text-black' : 'border-white/20 text-white/40'}`}><Check className="w-4 h-4" /></button>
-              <input className={inputCls} maxLength={40} value={o} onChange={e => setQuizOptions(prev => prev.map((x, j) => j === i ? e.target.value : x))} placeholder={`Answer ${i + 1}`} aria-label={`Answer ${i + 1}`} />
+              <input className={inputCls} maxLength={40} value={o} onChange={e => setQuizOptions(prev => prev.map((x, j) => j === i ? e.target.value : x))} placeholder={`Choice ${i + 1}`} aria-label={`Choice ${i + 1}`} />
             </div>
           ))}
           {quizOptions.length < 4 && (
-            <button type="button" onClick={() => setQuizOptions(prev => [...prev, ''])} className="min-h-11 text-neon-blue text-xs font-bold self-start">+ Add answer</button>
+            <button type="button" onClick={() => setQuizOptions(prev => [...prev, ''])} className="min-h-11 text-neon-blue text-xs font-bold self-start">+ Add choice</button>
           )}
-          <p className="text-[10px] text-white/40">Tap the circle next to the right answer.</p>
+          <p className="text-[10px] text-white/40">People pick one choice. You see how many picked each.</p>
         </>)}
         {activeStickerPanel === 'slider' && (<>
           <input className={inputCls} maxLength={60} value={sliderPrompt} onChange={e => setSliderPrompt(e.target.value)} placeholder="Rate this!" aria-label="Slider prompt" />
@@ -1565,10 +1575,21 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
            className="w-full h-full sm:w-[420px] sm:h-[90vh] sm:max-h-[900px] sm:rounded-[40px] bg-black text-white flex flex-col overflow-hidden sm:border sm:border-white/10 shadow-[0_0_50px_rgba(0,0,0,0.5)] relative z-10"
         >
           <div className="flex items-center justify-between p-4 bg-black/40 backdrop-blur-xl absolute top-0 left-0 right-0 z-50 border-b border-white/5">
-            <button aria-label="Close" onClick={() => mode === 'select' ? onClose() : setMode('select')} className="min-h-11 p-2 hover:bg-white/10 transition-colors rounded-full text-white backdrop-blur-md cursor-pointer min-w-11 inline-flex items-center justify-center">
+            <button aria-label="Close" onClick={onClose} className="min-h-11 p-2 hover:bg-white/10 transition-colors rounded-full text-white backdrop-blur-md cursor-pointer min-w-11 inline-flex items-center justify-center">
               <X className="w-6 h-6" />
             </button>
-            <h2 className="font-bold text-[15px] tracking-wide">CREATE SPARK</h2>
+            <div role="tablist" aria-label="Spark type" className="flex items-center gap-1 p-1 rounded-full bg-white/[0.06] border border-white/10" data-testid="spark-type-tabs">
+              {([['text', 'Text'], ['media', 'Photo or video']] as const).map(([id, label]) => {
+                const on = id === 'text' ? mode === 'text' : mode !== 'text';
+                return (
+                  <button key={id} type="button" role="tab" aria-selected={on}
+                    onClick={() => { if (id === 'text') setMode('text'); else setMode(selectedMedia ? 'media' : 'select'); }}
+                    className={`min-h-11 px-4 rounded-full text-[13px] font-bold transition-colors ${on ? 'bg-neon-purple text-white' : 'text-white/60 hover:text-white'}`}>
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
             <div className="w-10"></div>
           </div>
           

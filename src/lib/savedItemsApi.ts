@@ -76,6 +76,8 @@ export interface ListSavedItemsResult {
   savedPosts: string[];
   savedFullPosts: SavedItemRaw[];
   repostedPosts: string[];
+  /** Improvements round 6 (PUL-P-I08): post id → folder name. */
+  collections: Record<string, string>;
 }
 
 /** GET /skrimchat-saved-items — the caller's full saved list in one call (no limit/offset — main-app never paginates this). */
@@ -92,19 +94,20 @@ export async function listSavedItemsReal(): Promise<ListSavedItemsResult> {
       savedPosts: Array.isArray(data.savedPosts) ? data.savedPosts : [],
       savedFullPosts: Array.isArray(data.savedFullPosts) ? data.savedFullPosts : [],
       repostedPosts: Array.isArray(data.repostedPosts) ? data.repostedPosts : [],
+      collections: data.collections && typeof data.collections === 'object' ? data.collections as Record<string, string> : {},
     };
   });
-  return { savedPosts: r.savedPosts.slice(), savedFullPosts: r.savedFullPosts.slice(), repostedPosts: r.repostedPosts.slice() };
+  return { savedPosts: r.savedPosts.slice(), savedFullPosts: r.savedFullPosts.slice(), repostedPosts: r.repostedPosts.slice(), collections: { ...r.collections } };
 }
 
 /** POST /skrimchat-saved-items/save — {postId}. Idempotent. `postId` must be a real uuid matching an existing pulse_post/spark/vibe row (contentType resolved server-side) — a mock/synthetic postId 404s here, same "gate on real content id" boundary every other real-content write in this app already has. */
-export async function saveItemReal(postId: string): Promise<{ isNew: boolean }> {
+export async function saveItemReal(postId: string, collection?: string): Promise<{ isNew: boolean }> {
   const baseUrl = requireBaseUrl();
   invalidateShared("saved-items");
   const res = await fetch(`${baseUrl}/skrimchat-saved-items/save`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
-    body: JSON.stringify({ postId }),
+    body: JSON.stringify(collection === undefined ? { postId } : { postId, collection }),
   });
   const data = await parseJson(res);
   if (!res.ok || !data?.success) {

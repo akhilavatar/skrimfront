@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Plus, Image as ImageIcon, Video, Zap, Users, Target } from 'lucide-react';
 import { SparkEnergy } from '../lib/mock/mockData';
+import { sparkAgo, sparkFullTime } from '../lib/pulse/round6';
 
 interface SparkRowProps {
   sparks: any[];
@@ -38,6 +39,7 @@ export function SparkRow({ sparks, onSparkClick, onAddSpark, currentUser, active
     }
   };
 
+  const [fullTimeFor, setFullTimeFor] = useState<string | null>(null);
   const ownSparks = sparks.filter(s => s.isOwn);
   const otherSparks = sparks.filter(s => !s.isOwn);
   const firstOwnSpark = ownSparks[0];
@@ -233,6 +235,13 @@ export function SparkRow({ sparks, onSparkClick, onAddSpark, currentUser, active
                 <span className={`text-[10px] font-medium truncate w-[68px] text-center ${hasViewed ? 'text-gray-500' : 'text-white'}`}>
                   {latestSpark.isCollab ? `${nameOf(latestSpark.creator || spark.user)} + ${nameOf(latestSpark.collabPartner)}` : nameOf(spark.user)}
                 </span>
+                {/* Round 6 (SPK-I09): how long ago, with the full date on hover or long press. */}
+                {!(countdownText && !hasViewed) && Number(latestSpark.createdAt) > 0 && (
+                  <span className="text-[10px] text-white/45" title={sparkFullTime(Number(latestSpark.createdAt))}
+                    onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setFullTimeFor(fullTimeFor === spark.userId ? null : spark.userId); }}>
+                    {fullTimeFor === spark.userId ? sparkFullTime(Number(latestSpark.createdAt)) : sparkAgo(Number(latestSpark.createdAt))}
+                  </span>
+                )}
                 {countdownText && !hasViewed && (
                   <span className={`text-[10px] font-bold ${isExpiringVerySoon ? (isExpiringImminent ? 'text-red-500 ' : 'text-red-400') : 'text-orange-400'}`}
                         style={isExpiringVerySoon ? { animation: 'pulse 1s cubic-bezier(0.4, 0, 0.6, 1) infinite' } : {}}>
