@@ -23,7 +23,7 @@ export const missingLabel = (m: string) => MISSING_LABEL[m] || m;
 
 function Section({ title, help, children }: { title: string; help?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-3xl glass-panel border border-white/10 p-4 space-y-3">
+    <section className="tap-targets-44 rounded-3xl glass-panel border border-white/10 p-4 space-y-3">
       <div>
         <h3 className="font-black">{title}</h3>
         {help && <p className="text-[11px] text-white/50 mt-0.5">{help}</p>}
@@ -35,7 +35,7 @@ function Section({ title, help, children }: { title: string; help?: string; chil
 
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button onClick={onClick} className={`px-3 py-1.5 rounded-full text-xs font-bold border transition ${active ? 'bg-neon-purple text-black border-neon-purple' : 'bg-white/5 border-white/10 text-white/80'}`}>
+    <button onClick={onClick} className={`tap-44 px-3 py-1.5 rounded-full text-xs font-bold border transition ${active ? 'bg-neon-purple text-black border-neon-purple' : 'bg-white/5 border-white/10 text-white/80'}`}>
       {children}
     </button>
   );
@@ -116,7 +116,7 @@ export function LoveProfileEditor({
   const pickedCount = Object.keys(profile.vibePicks).length;
 
   return (
-    <div className="space-y-4">
+    <div className="tap-targets-44 space-y-4">
       {profile.missing.filter((m) => m !== 'consent').length > 0 && (
         <div className="rounded-2xl border border-orange-400/30 bg-orange-500/10 p-3 text-xs">
           <p className="font-bold text-orange-300 mb-1">Before others can see you:</p>

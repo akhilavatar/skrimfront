@@ -1,7 +1,7 @@
 import { COLORS } from '../constants/colors';
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Flame, Trash2, Pin, BellOff } from 'lucide-react';
+import { Flame, Trash2, Pin, BellOff, MoreVertical } from 'lucide-react';
 
 interface VeilConversation {
   id: string;
@@ -123,6 +123,8 @@ export function VeilConversationRow({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onClick={handleClick}
+        // Improvement round 3 (VEL-I04): right-click opens the same options as a long press.
+        onContextMenu={(e) => { e.preventDefault(); if (pressTimer.current) clearTimeout(pressTimer.current); onLongPress(conversation); }}
         animate={conversation.unread ? { backgroundColor: [COLORS.background.surfaceDeep4, 'rgba(123,47,247,0.05)', COLORS.background.surfaceDeep4] } : { backgroundColor: COLORS.background.surfaceDeep4 }}
         transition={conversation.unread ? { duration: 2, repeat: Infinity } : {}}
         className="w-full h-full flex items-center px-4 relative z-10 cursor-pointer"
@@ -159,26 +161,36 @@ export function VeilConversationRow({
             ) : null}
           </div>
         </div>
+        {/* Improvement round 3 (VEL-I04): a visible way to the options (pin, mute, destroy, remove). */}
+        <button
+          type="button"
+          aria-label={`Options for ${conversation.contact}`}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => { e.stopPropagation(); onLongPress(conversation); }}
+          className="w-11 h-11 -mr-2 ml-1 shrink-0 rounded-full flex items-center justify-center text-skrim-muted hover:text-white hover:bg-white/5"
+        >
+          <MoreVertical size={18} />
+        </button>
       </motion.div>
 
       {/* Behind the drag container: Swipe Actions */}
       <div className="absolute inset-0 flex justify-between items-center px-4 z-0 bg-[rgba(255,255,255,0.02)]">
         {/* Right Swipe Actions (Left side of container) */}
         <div className="flex items-center gap-4">
-          <button onClick={() => onPin(conversation.id)} aria-label={conversation.pinned ? 'Unpin' : 'Pin'} className="w-10 h-10 rounded-full bg-neon-purple-2/20 text-[#b382fc] flex items-center justify-center">
+          <button onClick={() => onPin(conversation.id)} aria-label={conversation.pinned ? 'Unpin' : 'Pin'} className="w-11 h-11 rounded-full bg-neon-purple-2/20 text-[#b382fc] flex items-center justify-center">
             <Pin size={18} />
           </button>
-          <button onClick={() => onMute(conversation.id)} aria-label={conversation.muted ? 'Unmute' : 'Mute'} className="w-10 h-10 rounded-full bg-[rgba(255,255,255,0.1)] text-skrim-muted flex items-center justify-center">
+          <button onClick={() => onMute(conversation.id)} aria-label={conversation.muted ? 'Unmute' : 'Mute'} className="w-11 h-11 rounded-full bg-[rgba(255,255,255,0.1)] text-skrim-muted flex items-center justify-center">
             <BellOff size={18} />
           </button>
         </div>
         
         {/* Left Swipe Actions (Right side of container) */}
         <div className="flex items-center gap-4">
-          <button onClick={() => executeShred('destroy')} aria-label="Destroy messages" className="w-10 h-10 rounded-full bg-[#FF3B3B]/20 text-[#FF3B3B] flex items-center justify-center">
+          <button onClick={() => executeShred('destroy')} aria-label="Destroy messages" className="w-11 h-11 rounded-full bg-[#FF3B3B]/20 text-[#FF3B3B] flex items-center justify-center">
             <Flame size={18} />
           </button>
-          <button onClick={() => executeShred('remove')} aria-label="Remove from Veil" className="w-10 h-10 rounded-full bg-[rgba(255,255,255,0.1)] text-skrim-muted flex items-center justify-center">
+          <button onClick={() => executeShred('remove')} aria-label="Remove from Veil" className="w-11 h-11 rounded-full bg-[rgba(255,255,255,0.1)] text-skrim-muted flex items-center justify-center">
             <Trash2 size={18} />
           </button>
         </div>

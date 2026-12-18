@@ -58,6 +58,7 @@ function commentViewsToLegacyShape(views: CommentView[], myUserId: string): Puls
       replyToId: view.replyToId || undefined,
       pulses: 0,
       time: formatCommentRelativeTime(view.createdAt),
+      createdAt: new Date(view.createdAt).getTime() || undefined,
       avatar: display.avatar,
       isMine: !!myUserId && view.authorUserId === myUserId,
     };
@@ -104,6 +105,8 @@ export interface PulseComment {
   replyToId?: string;
   pulses: number;
   time: string;
+  /** Improvement round 3 (VIB-I03): when it was written (ms). */
+  createdAt?: number;
   avatar: string;
   hasPulsed?: boolean;
   /** The real backend comment id, once a locally-optimistic comment is confirmed persisted — mirrors serverPostId/serverSparkId/serverVibeId's naming convention. */

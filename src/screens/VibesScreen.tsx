@@ -38,6 +38,8 @@ import { uploadToS3 } from '../lib/services/s3Upload';
 import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
 import { ensureUploadedMusic } from '../lib/musicUpload';
 import { useDataSaver, useDataModeStore } from '../store/dataModeStore';
+import { actionToast, delayedAction, retryToast } from '../lib/actionToast';
+import { TimeAgo } from '../components/TimeAgo';
 
 // ─── helpers ─────────────────────────────────────────────────
 function fmt(n: number) {
@@ -240,7 +242,7 @@ function VibeCommentsListAndInput({
             <div className={isMobile ? "flex-1 bg-white/5 p-2.5 rounded-xl border border-white/5" : "flex-1 bg-white/5 p-2 rounded-xl border border-white/5"}>
               <div className={isMobile ? "flex justify-between text-[10px] text-white/55 mb-1 font-mono" : "flex justify-between text-[10px] text-white/55 mb-0.5 font-mono"}>
                 <span className="font-bold text-neon-purple">{c.user}</span>
-                <span>{c.time}</span>
+                {c.createdAt ? <TimeAgo ms={c.createdAt} /> : <span>{c.time}</span>}
               </div>
               <p className={isMobile ? "text-white/90 leading-relaxed text-[11px] select-text" : "text-white/80 leading-normal text-[11px] select-text"}>{c.text}</p>
             </div>
@@ -309,9 +311,12 @@ async function loadPinnedSharedVibe(): Promise<VibePost | null> {
     return vibeViewToLegacyShape(await getVibeReal(sharedId), resolveMyUserId()) as VibePost;
   } catch (err) {
     // Medium round 5 (VIB-B15): say why the feed opened instead of the Vibe.
-    flashToast(isNetworkError(err)
-      ? "⚠️ Couldn't open that Vibe. You're offline or the server can't be reached."
-      : "This Vibe isn't available. It may have been deleted, or you can't see it.");
+    if (isNetworkError(err)) {
+      flashToast("⚠️ Couldn't open that Vibe. You're offline or the server can't be reached.");
+    } else {
+      // Improvement round 3 (VIB-I08): a clear card instead of a toast that's easy to miss.
+      try { window.dispatchEvent(new CustomEvent('skrim_vibe_unavailable', { detail: sharedId })); } catch { /* ignore */ }
+    }
     return null;
   }
 }
@@ -368,12 +373,63 @@ async function loadVibeReshares(): Promise<VibePost[]> {
   }
 }
 
-/** Tabs fade out at the right edge so it's clear the row scrolls (on phones
- *  Fresh / Orbit / My Vibes sit past the edge and looked missing). */
-const TAB_ROW_FADE: React.CSSProperties = {
-  WebkitMaskImage: 'linear-gradient(to right, black 82%, transparent)',
-  maskImage: 'linear-gradient(to right, black 82%, transparent)',
-};
+
+/** Improvement round 3 (VIB-I05): three main tabs; the rest sit under "More". */
+const MAIN_FILTER_IDS = ['foryou', 'following', 'trending'];
+function VibeFilterBar({ filters, active, onPick, onSaved }: {
+  filters: { id: string; label: string; icon: React.ComponentType<{ className?: string }> }[];
+  active: string;
+  onPick: (id: string) => void;
+  onSaved: () => void;
+}) {
+  const [moreOpen, setMoreOpen] = useState(false);
+  const main = filters.filter(f => MAIN_FILTER_IDS.includes(f.id));
+  const more = filters.filter(f => !MAIN_FILTER_IDS.includes(f.id));
+  const activeMore = more.find(f => f.id === active) || null;
+  const pill = (on: boolean) => `shrink-0 inline-flex items-center gap-1 min-h-11 px-3.5 rounded-full text-sm font-bold transition-all duration-200 ${
+    on ? 'bg-neon-purple text-white shadow-lg shadow-neon-purple/40' : 'bg-black/50 backdrop-blur text-white/85 border border-white/15'}`;
+  return (
+    <div className="absolute top-7 left-0 right-[112px] z-30">
+      <div role="tablist" aria-label="Vibes feeds" className="flex gap-2 px-4 pb-1">
+        {main.map(f => (
+          <button key={f.id} role="tab" aria-selected={active === f.id} onClick={() => { setMoreOpen(false); onPick(f.id); }} className={pill(active === f.id)}>
+            <f.icon className="w-3.5 h-3.5" aria-hidden="true" />
+            {f.label}
+          </button>
+        ))}
+        <button
+          aria-haspopup="menu"
+          aria-expanded={moreOpen}
+          onClick={() => setMoreOpen(v => !v)}
+          className={pill(!!activeMore)}
+        >
+          {activeMore ? <activeMore.icon className="w-3.5 h-3.5" aria-hidden="true" /> : null}
+          {activeMore ? activeMore.label : 'More'}
+          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${moreOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </button>
+      </div>
+      {moreOpen && (
+        <>
+          <div className="fixed inset-0 z-[-1]" onClick={() => setMoreOpen(false)} />
+          <div role="menu" className="ml-4 mt-1 w-48 rounded-2xl bg-black/90 backdrop-blur-xl border border-white/10 p-1.5 shadow-2xl">
+            {more.map(f => (
+              <button key={f.id} role="menuitem" onClick={() => { setMoreOpen(false); onPick(f.id); }}
+                className={`w-full min-h-11 px-3 rounded-xl flex items-center gap-2 text-sm font-semibold ${active === f.id ? 'bg-neon-purple/25 text-white' : 'text-white/85 hover:bg-white/10'}`}>
+                <f.icon className="w-4 h-4" aria-hidden="true" />
+                {f.label}
+              </button>
+            ))}
+            <button role="menuitem" onClick={() => { setMoreOpen(false); onSaved(); }}
+              className="w-full min-h-11 px-3 rounded-xl flex items-center gap-2 text-sm font-semibold text-white/85 hover:bg-white/10">
+              <Bookmark className="w-4 h-4" aria-hidden="true" />
+              Saved
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
 /** True on screens ≥ 768px (Tailwind's `md`), live as the window resizes. */
 function useIsDesktopLayout(): boolean {
@@ -525,26 +581,41 @@ function VibeCard({
     }
     if (reshared) {
       // Tap again → offer to undo (it used to just say "already reshared").
-      if (!window.confirm('Undo your reshare? Your followers will stop seeing it.')) return;
+      // Improvement round 3 (VIB-I01): no "are you sure" box; Undo puts it back.
       try {
         // Low round 6 (VIB-B04): undo by the Vibe itself, not by searching recent reposts.
         await deleteMyRepostOf('vibe', originalId);
         setReshared(false);
         setResharesCount((c: number) => Math.max(0, c - 1));
-        setToastMessage('Reshare removed');
+        actionToast({
+          message: 'Reshare removed',
+          actionLabel: 'Undo',
+          onAction: () => {
+            createRepost('vibe', originalId)
+              .then(() => { setReshared(true); setResharesCount((c: number) => c + 1); })
+              .catch(() => retryToast("Couldn't put the reshare back.", () => { void createRepost('vibe', originalId).then(() => { setReshared(true); setResharesCount((c: number) => c + 1); }).catch(() => {}); }));
+          },
+        });
       } catch {
-        setToastMessage("⚠️ Couldn't undo — try again");
+        retryToast("Couldn't remove the reshare.", () => { void handleReshare({ stopPropagation() {} } as React.MouseEvent); });
       }
-      setTimeout(() => setToastMessage(''), 2000);
       return;
     }
-    // Ask first (it used to reshare instantly on a single tap).
-    if (!window.confirm(`Reshare ${vibe.user || 'this'}'s Vibe to your followers?`)) return;
+    // Improvement round 3 (VIB-I01): reshare at once, with Undo in the toast.
     try {
       await createRepost('vibe', originalId);
       setReshared(true);
       setResharesCount((c: number) => c + 1);
-      setToastMessage('🔁 Reshared — your followers will see it');
+      actionToast({
+        message: '🔁 Reshared to your followers',
+        actionLabel: 'Undo',
+        onAction: () => {
+          deleteMyRepostOf('vibe', originalId)
+            .then(() => { setReshared(false); setResharesCount((c: number) => Math.max(0, c - 1)); })
+            .catch(() => retryToast("Couldn't undo the reshare.", () => { void deleteMyRepostOf('vibe', originalId).then(() => { setReshared(false); setResharesCount((c: number) => Math.max(0, c - 1)); }).catch(() => {}); }));
+        },
+      });
+      return;
     } catch (err: any) {
       if (err?.code === 'already_reposted' || /already/i.test(String(err?.message))) {
         setReshared(true);
@@ -656,13 +727,31 @@ function VibeCard({
   const startReactionHold = () => {
     holdOpened.current = false;
     if (holdTimer.current) clearTimeout(holdTimer.current);
-    holdTimer.current = setTimeout(() => { holdOpened.current = true; setShowHoldReactions(true); }, 450);
+    holdTimer.current = setTimeout(() => {
+      holdOpened.current = true;
+      setShowHoldReactions(true);
+      // Improvement round 3 (VIB-I02): a small buzz says the picker opened.
+      try { navigator.vibrate?.(10); } catch { /* not supported */ }
+      try { localStorage.setItem('skrim_vibe_hold_hint_seen', '1'); } catch { /* ignore */ }
+    }, 450);
   };
   const cancelReactionHold = () => { if (holdTimer.current) clearTimeout(holdTimer.current); };
   const toggleQuickPulse = () => {
     if (holdOpened.current) { holdOpened.current = false; return; } // the hold opened the picker
     handleReact(activeReactionId ? null : 'pulse', SKRIM_REACTIONS.find((r: any) => r.id === 'pulse'));
     if (!activeReactionId) { incrementStat('reactionsSent', 1); incrementStat('pulseScore', 3); }
+    // Improvement round 3 (VIB-I02): once, tell people the other reactions are a hold away.
+    if (!activeReactionId) {
+      try {
+        if (!localStorage.getItem('skrim_vibe_hold_hint_seen')) {
+          localStorage.setItem('skrim_vibe_hold_hint_seen', '1');
+          setTimeout(() => {
+            setToastMessage('Tip: hold ⚡ to pick a different reaction');
+            setTimeout(() => setToastMessage(''), 3000);
+          }, 1600);
+        }
+      } catch { /* ignore */ }
+    }
   };
 
   const handleReact = (rId: string | null, reactionObj?: any) => {
@@ -1461,7 +1550,7 @@ function VibeCard({
                     >
                       {displayHandle}
                     </button>
-
+                    {vibe?.createdAt ? <TimeAgo ms={vibe.createdAt} className="text-[11px] text-white/40 leading-none" /> : null}
                   </div>
                 </div>
               </div>
@@ -1470,9 +1559,7 @@ function VibeCard({
                 <button 
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (window.confirm("Are you sure you want to delete this vibe? This cannot be undone.")) {
-                      onDelete?.(vibe.id);
-                    }
+                    onDelete?.(vibe.id);
                   }}
                   className="text-[10px] font-black px-2.5 py-1.5 rounded-xl tracking-wider transition-all active:scale-95 border border-red-500/30 text-red-500 bg-red-500/10 hover:bg-red-500/20 shrink-0"
                   title="Delete Vibe"
@@ -1820,7 +1907,7 @@ function VibeCard({
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                if (window.confirm("Delete this Vibe? This can't be undone.")) onDelete?.(vibe.id);
+                onDelete?.(vibe.id);
               }}
               className="flex flex-col items-center gap-1 active:scale-95"
               aria-label="Delete Vibe"
@@ -1854,7 +1941,7 @@ function VibeCard({
             <>
               <div className="fixed inset-0 z-[60]" onClick={() => setShowHoldReactions(false)} />
               {/* Medium round 5 (VIB-B01): kept inside the screen; scrolls sideways when narrow. */}
-              <div className="fixed left-2 right-2 mx-auto w-fit max-w-[calc(100vw-16px)] overflow-x-auto z-[61] rounded-2xl bg-black/85 backdrop-blur-xl border border-white/10 p-2 shadow-2xl" style={{ top: '35%' }}>
+              <div className="fixed left-2 right-2 mx-auto w-fit max-w-[calc(100vw-24px)] overflow-x-auto z-[61] rounded-2xl bg-black/85 backdrop-blur-xl border border-white/10 p-2 shadow-2xl" style={{ top: '35%' }}>
                 <ReactionRow
                   initialReactions={reactions}
                   activeReactionId={activeReactionId}
@@ -1952,6 +2039,7 @@ function VibeCard({
             >
               {displayHandle}
             </button>
+            {vibe?.createdAt ? <TimeAgo ms={vibe.createdAt} className="text-[12px] text-white/70 font-semibold drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]" /> : null}
             {vibe?.creatorTier && (<span className="text-[7.5px] text-neon-purple font-black border border-neon-purple/55 px-1.5 py-0.5 rounded-full uppercase tracking-wider bg-neon-purple/20 select-none">
               {vibe?.creatorTier}
             </span>)}
@@ -2294,7 +2382,7 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
           source: result.source,
           userHandle: currentUser?.handle,
         });
-        alert('🚫 This Vibe was removed automatically for violating our adult-content guidelines.');
+        actionToast({ message: '🚫 This Vibe breaks the adult-content rules, so it wasn\'t posted.', durationMs: 6000 });
         return;
       }
     }
@@ -2411,7 +2499,7 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
       onClose();
     } catch (e) {
       console.error("Failed to save vibe post to IndexedDB:", e);
-      alert("Failed to save post. Your browser storage might be full or corrupted.");
+      retryToast("Couldn't post your Vibe.", () => { void handlePost(); });
     }
   };
 
@@ -2930,6 +3018,32 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
 
 // ─── Main Vibes Screen ────────────────────────────────────────
 export default function VibesScreen() {
+  const navigate = useNavigate();
+  // Improvement round 3 (VIB-I08): a shared Vibe that's gone or private gets its own card.
+  const [unavailableVibeId, setUnavailableVibeId] = useState<string | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setUnavailableVibeId(String((e as CustomEvent).detail || '') || 'unknown');
+    window.addEventListener('skrim_vibe_unavailable', on);
+    return () => window.removeEventListener('skrim_vibe_unavailable', on);
+  }, []);
+  const closeUnavailable = () => {
+    setUnavailableVibeId(null);
+    const qs = new URLSearchParams(window.location.search);
+    if (qs.has('id') || qs.has('v')) { qs.delete('id'); qs.delete('v'); navigate({ search: qs.toString() ? `?${qs}` : '' }, { replace: true }); }
+  };
+  const unavailableCard = unavailableVibeId ? (
+    <div role="dialog" aria-modal="true" aria-labelledby="vibe-gone-title" className="fixed inset-0 z-[120] bg-black/70 backdrop-blur-sm flex items-center justify-center px-6">
+      <div className="w-full max-w-sm rounded-3xl bg-[#0F0F17] border border-white/10 p-6 text-center">
+        <div className="text-4xl mb-3" aria-hidden="true">🎬</div>
+        <h2 id="vibe-gone-title" className="text-white font-bold text-lg mb-1">This Vibe was removed or is private</h2>
+        <p className="text-white/60 text-sm mb-5">The person who posted it may have deleted it, or only some people can see it.</p>
+        <div className="flex flex-col gap-2">
+          <button onClick={closeUnavailable} className="min-h-11 rounded-2xl bg-gradient-to-r from-purple-600 to-pink-600 text-white font-bold text-sm">Open Vibes</button>
+          <button onClick={() => { setUnavailableVibeId(null); navigate(-1); }} className="min-h-11 rounded-2xl bg-white/10 text-white/85 font-semibold text-sm">Go back</button>
+        </div>
+      </div>
+    </div>
+  ) : null;
   const currentUser = useCurrentUser();
   const [vibes, setVibes]           = useState<VibePost[]>([]);
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -2961,6 +3075,8 @@ export default function VibesScreen() {
   // Session-only user vibes uploaded in the current session so that they get immediate
   // visual feedback in the For You feed without permanently dominating index 0 on future reloads.
   const [sessionUserVibes, setSessionUserVibes] = useState<VibePost[]>([]);
+  const sessionUserVibesRef = useRef<VibePost[]>([]);
+  sessionUserVibesRef.current = sessionUserVibes;
 
   // Persistent user-uploaded vibes (ALL locally-stored vibes on this device,
   // across every account that has ever posted from it — kept unfiltered
@@ -3014,60 +3130,60 @@ export default function VibesScreen() {
 
   const [toastMessage, setToastMessage] = useState('');
 
-  const handleDeleteVibe = useCallback(async (vibeId: string) => {
-    // Real backend delete, best-effort — only if this vibe was actually
-    // persisted server-side at publish time (see VibeCreateSheet's
-    // handlePost, which sets serverVibeId only for 'video'-type Vibes).
-    const target = vibes.find(v => v.id === vibeId) as any;
-    if (target?.serverVibeId) {
-      // Wait for the server: only hide it once it's really gone for everyone.
-      try {
-        await deleteVibeReal(target.serverVibeId);
-      } catch (apiErr) {
-        console.warn('Vibe delete failed:', apiErr);
-        setToastMessage("⚠️ Couldn't delete — check your connection and try again");
-        setTimeout(() => setToastMessage(''), 2500);
-        return;
-      }
-    }
-    try {
-      const deletedVibeIds = JSON.parse(localStorage.getItem('skrimchat_deleted_vibe_ids') || '[]');
-      if (!deletedVibeIds.includes(vibeId)) {
-        deletedVibeIds.push(vibeId);
-        localStorage.setItem('skrimchat_deleted_vibe_ids', JSON.stringify(deletedVibeIds));
-      }
-    } catch (e) {
-      localStorage.setItem('skrimchat_deleted_vibe_ids', JSON.stringify([vibeId]));
-    }
-
-    try {
-      await deleteRecord('vibes', vibeId);
-      const parsed = await getAllRecords('vibes');
-      let deletedVibeIds: string[] = [];
-      try {
-        deletedVibeIds = JSON.parse(localStorage.getItem('skrimchat_deleted_vibe_ids') || '[]');
-      } catch (e) {}
-      const filtered = Array.isArray(parsed) ? parsed : [];
-      const result = filtered.filter((v: any) => v && v.id && !deletedVibeIds.includes(v.id));
-      result.sort((a: any, b: any) => (b.createdAt || 0) - (a.createdAt || 0));
-      setUserVibes(result);
-    } catch (e) {
-      console.error("Failed to delete vibe from IndexedDB:", e);
-    }
-
-    setSessionUserVibes(prev => prev.filter(v => v.id !== vibeId));
-    setVibes(prev => prev.filter(v => v.id !== vibeId));
-
-    setCurrentIdx(prev => {
-      if (prev >= vibes.length - 1) {
-        return Math.max(0, vibes.length - 2);
-      }
-      return prev;
+  // Improvement round 3 (VIB-I01): no "are you sure" box. The Vibe hides at
+  // once and is only deleted after 5 seconds, so Undo really brings it back.
+  const handleDeleteVibe = useCallback((vibeId: string) => {
+    const index = vibes.findIndex(v => v.id === vibeId);
+    const target = index >= 0 ? (vibes[index] as any) : null;
+    if (!target) return;
+    const sessionCopy = sessionUserVibesRef.current.find(v => v.id === vibeId) || null;
+    delayedAction({
+      message: 'Vibe deleted',
+      failMessage: "Couldn't delete the Vibe.",
+      hide: () => {
+        setSessionUserVibes(prev => prev.filter(v => v.id !== vibeId));
+        setVibes(prev => prev.filter(v => v.id !== vibeId));
+        setCurrentIdx(prev => (prev >= vibes.length - 1 ? Math.max(0, vibes.length - 2) : prev));
+      },
+      restore: () => {
+        setVibes(prev => {
+          if (prev.some(v => v.id === vibeId)) return prev;
+          const next = [...prev];
+          next.splice(Math.min(index, next.length), 0, target);
+          return next;
+        });
+        if (sessionCopy) setSessionUserVibes(prev => (prev.some(v => v.id === vibeId) ? prev : [sessionCopy, ...prev]));
+      },
+      commit: async () => {
+        // Only a Vibe the server has needs the server delete; a failure
+        // throws, so delayedAction puts the Vibe back and offers Retry.
+        if (target.serverVibeId) await deleteVibeReal(target.serverVibeId);
+        try {
+          const deletedVibeIds = JSON.parse(localStorage.getItem('skrimchat_deleted_vibe_ids') || '[]');
+          if (!deletedVibeIds.includes(vibeId)) {
+            deletedVibeIds.push(vibeId);
+            localStorage.setItem('skrimchat_deleted_vibe_ids', JSON.stringify(deletedVibeIds));
+          }
+        } catch (e) {
+          localStorage.setItem('skrimchat_deleted_vibe_ids', JSON.stringify([vibeId]));
+        }
+        try {
+          await deleteRecord('vibes', vibeId);
+          const parsed = await getAllRecords('vibes');
+          let deletedVibeIds: string[] = [];
+          try {
+            deletedVibeIds = JSON.parse(localStorage.getItem('skrimchat_deleted_vibe_ids') || '[]');
+          } catch (e) {}
+          const filtered = Array.isArray(parsed) ? parsed : [];
+          const result = filtered.filter((v: any) => v && v.id && !deletedVibeIds.includes(v.id));
+          result.sort((a: any, b: any) => (b.createdAt || 0) - (a.createdAt || 0));
+          setUserVibes(result);
+        } catch (e) {
+          console.error("Failed to delete vibe from IndexedDB:", e);
+        }
+        window.dispatchEvent(new Event('skrimchat_user_vibes_updated'));
+      },
     });
-
-    window.dispatchEvent(new Event('skrimchat_user_vibes_updated'));
-    setToastMessage('Vibe deleted successfully');
-    setTimeout(() => setToastMessage(''), 2000);
   }, [vibes]);
 
   // Randomized offset on mount so returning always shows new/different vibes
@@ -3423,26 +3539,9 @@ export default function VibesScreen() {
   if (loading) {
     return (
       <div ref={containerRef} className="relative w-full h-full min-h-[500px] bg-black overflow-hidden flex flex-col">
+        {unavailableCard}
         {/* Filter tabs — top overlay */}
-        <div className="absolute top-7 left-0 right-[112px] z-30">
-          <div className="flex gap-2 px-4 pr-8 overflow-x-auto no-scrollbar pb-1" style={TAB_ROW_FADE}>
-            {FILTERS.map(f => (
-              <button
-                key={f.id}
-                ref={activeFilter === f.id ? (el: HTMLButtonElement | null) => { el?.scrollIntoView({ inline: 'center', block: 'nearest' }); } : undefined}
-                onClick={() => { setActiveFilter(f.id); setVibes([]); setLoading(true); }}
-                className={`shrink-0 inline-flex items-center gap-1 min-h-11 px-3.5 rounded-full text-sm font-bold transition-all duration-200 ${
-                  activeFilter === f.id
-                    ? 'bg-neon-purple text-white shadow-lg shadow-neon-purple/40'
-                    : 'bg-black/50 backdrop-blur text-white/85 border border-white/15'
-                }`}
-              >
-                <f.icon className="w-3.5 h-3.5" aria-hidden="true" />
-              {f.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <VibeFilterBar filters={FILTERS} active={activeFilter} onPick={(id) => { if (id === activeFilter) return; setActiveFilter(id); setVibes([]); setLoading(true); }} onSaved={() => navigate('/identity?tab=saved')} />
 
         {/* Header action buttons on Top Right */}
         <div className="absolute top-7 right-4 z-30 flex items-center gap-2">
@@ -3481,26 +3580,9 @@ export default function VibesScreen() {
   if (vibes.length === 0) {
     return (
       <div ref={containerRef} className="relative w-full h-full min-h-[500px] bg-black overflow-hidden flex flex-col">
+        {unavailableCard}
         {/* Filter tabs — top overlay */}
-        <div className="absolute top-7 left-0 right-[112px] z-30">
-          <div className="flex gap-2 px-4 pr-8 overflow-x-auto no-scrollbar pb-1" style={TAB_ROW_FADE}>
-            {FILTERS.map(f => (
-              <button
-                key={f.id}
-                ref={activeFilter === f.id ? (el: HTMLButtonElement | null) => { el?.scrollIntoView({ inline: 'center', block: 'nearest' }); } : undefined}
-                onClick={() => { setActiveFilter(f.id); setVibes([]); setLoading(true); }}
-                className={`shrink-0 inline-flex items-center gap-1 min-h-11 px-3.5 rounded-full text-sm font-bold transition-all duration-200 ${
-                  activeFilter === f.id
-                    ? 'bg-neon-purple text-white shadow-lg shadow-neon-purple/40'
-                    : 'bg-black/50 backdrop-blur text-white/85 border border-white/15'
-                }`}
-              >
-                <f.icon className="w-3.5 h-3.5" aria-hidden="true" />
-              {f.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <VibeFilterBar filters={FILTERS} active={activeFilter} onPick={(id) => { if (id === activeFilter) return; setActiveFilter(id); setVibes([]); setLoading(true); }} onSaved={() => navigate('/identity?tab=saved')} />
 
         {/* Header action buttons on Top Right */}
         <div className="absolute top-7 right-4 z-30 flex items-center gap-2">
@@ -3572,6 +3654,7 @@ export default function VibesScreen() {
 
   return (
     <div ref={containerRef} className="relative w-full h-full min-h-[500px] bg-black overflow-hidden flex flex-col">
+        {unavailableCard}
       {/* Toast Signal Container inside Frame */}
       <AnimatePresence>
         {toastMessage && (
@@ -3588,25 +3671,7 @@ export default function VibesScreen() {
       </AnimatePresence>
 
       {/* Filter tabs — top overlay */}
-      <div className="absolute top-7 left-0 right-[112px] z-30">
-        <div className="flex gap-2 px-4 pr-8 overflow-x-auto no-scrollbar pb-1" style={TAB_ROW_FADE}>
-          {FILTERS.map(f => (
-            <button
-              key={f.id}
-              ref={activeFilter === f.id ? (el: HTMLButtonElement | null) => { el?.scrollIntoView({ inline: 'center', block: 'nearest' }); } : undefined}
-                onClick={() => { setActiveFilter(f.id); setVibes([]); setLoading(true); }}
-              className={`shrink-0 inline-flex items-center gap-1 min-h-11 px-3.5 rounded-full text-sm font-bold transition-all duration-200 ${
-                activeFilter === f.id
-                  ? 'bg-neon-purple text-white shadow-lg shadow-neon-purple/40'
-                  : 'bg-black/50 backdrop-blur text-white/85 border border-white/15'
-              }`}
-            >
-              <f.icon className="w-3.5 h-3.5" aria-hidden="true" />
-              {f.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <VibeFilterBar filters={FILTERS} active={activeFilter} onPick={(id) => { if (id === activeFilter) return; setActiveFilter(id); setVibes([]); setLoading(true); }} onSaved={() => navigate('/identity?tab=saved')} />
 
       {/* Header action buttons on Top Right */}
       <div className="absolute top-7 right-4 z-30 flex items-center gap-2">

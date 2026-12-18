@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { friendlyError } from '../lib/friendlyError';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Heart, Calendar, Bell, BellOff, Trash2, X, Cake, Star, Search, Link2, Loader2, Pencil } from 'lucide-react';
+import { Plus, Heart, Calendar, Bell, BellOff, Trash2, X, Cake, Star, Search, Link2, Loader2, Pencil, MoreVertical, ChevronDown } from 'lucide-react';
 import {
   listCalendarEvents,
   createCalendarEvent,
@@ -18,6 +18,7 @@ import { createConversation, sendMessageRequest, ConversationsApiError } from '.
 import { cacheConversation } from '../lib/conversationDirectory';
 import { resolveMyUserId } from '../lib/mock/skrimAlgorithm';
 import { getUpcomingFestivals, type UpcomingFestival } from '../lib/festivals';
+import { delayedAction } from '../lib/actionToast';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -151,7 +152,7 @@ function EditModal({ event, onSave, onClose }: EditModalProps) {
   const [name, setName] = useState(event?.personName || '');
   const [month, setMonth] = useState(event?.eventMonth ?? new Date().getMonth() + 1);
   const [day, setDay] = useState(event?.eventDay ?? new Date().getDate());
-  const [reminderDays, setReminderDays] = useState(event?.remindDaysBefore ?? 3);
+  const [reminderDays, setReminderDays] = useState(event?.remindDaysBefore ?? 1);
   const [note, setNote] = useState(event?.note || '');
   const [pushEnabled, setPushEnabled] = useState(event?.pushEnabled ?? true);
   const [linkedProfile, setLinkedProfile] = useState<LinkedProfileSnapshot | null>(
@@ -163,6 +164,8 @@ function EditModal({ event, onSave, onClose }: EditModalProps) {
   const [linkError, setLinkError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Improvement round 3 (CAL-I02): link and note sit under "More" unless already filled.
+  const [showMore, setShowMore] = useState(Boolean(event?.linkedUserId || event?.note));
 
   const daysInMonth = new Date(2024, month, 0).getDate();
 
@@ -263,21 +266,6 @@ function EditModal({ event, onSave, onClose }: EditModalProps) {
           ))}
         </div>
 
-        {/* Name */}
-        <div className="mb-4">
-          <label className="text-white/40 text-[11px] uppercase tracking-wide mb-1.5 block">
-            {type === 'birthday' ? "Person's Name" : type === 'anniversary' ? 'Event Label' : 'Event Name'}
-          </label>
-          <input
-            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm placeholder-white/30 outline-none focus:border-purple-500/60"
-            placeholder={type === 'birthday' ? 'e.g. Priya Sharma' : 'e.g. Parents Anniversary'}
-            value={name}
-            maxLength={200}
-            onChange={e => setName(e.target.value.slice(0, 200))}
-          />
-          {name.length > 150 && <p className="text-white/40 text-[10px] mt-1 text-right">{name.length}/200</p>}
-        </div>
-
         {/* Date */}
         <div className="mb-4">
           <label className="text-white/40 text-[11px] uppercase tracking-wide mb-1.5 block">Date (repeats yearly)</label>
@@ -301,6 +289,52 @@ function EditModal({ event, onSave, onClose }: EditModalProps) {
           </div>
         </div>
 
+        {/* Name */}
+        <div className="mb-4">
+          <label className="text-white/40 text-[11px] uppercase tracking-wide mb-1.5 block">
+            {type === 'birthday' ? "Person's Name" : type === 'anniversary' ? 'Event Label' : 'Event Name'}
+          </label>
+          <input
+            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm placeholder-white/30 outline-none focus:border-purple-500/60"
+            placeholder={type === 'birthday' ? 'e.g. Priya Sharma' : 'e.g. Parents Anniversary'}
+            value={name}
+            maxLength={200}
+            onChange={e => setName(e.target.value.slice(0, 200))}
+          />
+          {name.length > 150 && <p className="text-white/40 text-[10px] mt-1 text-right">{name.length}/200</p>}
+        </div>
+
+        {/* Reminder */}
+        <div className="mb-4">
+          <label className="text-white/40 text-[11px] uppercase tracking-wide mb-1.5 block">Remind me</label>
+          <div className="flex gap-2 flex-wrap">
+            {/* Low round 8 (CAL-B06): "On the day" too, and a saved value that isn't a preset still shows. */}
+            {Array.from(new Set([0, 1, 3, 5, 7, 14, reminderDays])).sort((a, b) => a - b).map(d => (
+              <button
+                key={d}
+                onClick={() => setReminderDays(d)}
+                className={`px-3 py-1.5 rounded-lg text-[12px] font-medium border transition-all ${
+                  reminderDays === d ? 'bg-purple-500/30 border-purple-500/60 text-purple-200' : 'bg-white/5 border-white/10 text-white/50'
+                }`}
+              >
+                {d === 0 ? 'On the day' : `${d === 1 ? '1 day' : `${d} days`} before`}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Improvement round 3 (CAL-I02): extras folded under More. */}
+        <button
+          type="button"
+          onClick={() => setShowMore(v => !v)}
+          aria-expanded={showMore}
+          className="min-h-11 w-full flex items-center justify-between mb-3 text-white/60 text-[12px] font-semibold"
+        >
+          <span>More: link an account, add a note</span>
+          <ChevronDown size={16} className={`transition-transform ${showMore ? 'rotate-180' : ''}`} />
+        </button>
+        {showMore && (
+          <>
         {/* Link a real SkrimChat account (optional) — required for Spark Wish to actually send a message */}
         <div className="mb-4">
           <label className="text-white/40 text-[11px] uppercase tracking-wide mb-1.5 block">Link SkrimChat Account (optional)</label>
@@ -358,25 +392,6 @@ function EditModal({ event, onSave, onClose }: EditModalProps) {
           )}
         </div>
 
-        {/* Reminder */}
-        <div className="mb-4">
-          <label className="text-white/40 text-[11px] uppercase tracking-wide mb-1.5 block">Remind me</label>
-          <div className="flex gap-2 flex-wrap">
-            {/* Low round 8 (CAL-B06): "On the day" too, and a saved value that isn't a preset still shows. */}
-            {Array.from(new Set([0, 1, 3, 5, 7, 14, reminderDays])).sort((a, b) => a - b).map(d => (
-              <button
-                key={d}
-                onClick={() => setReminderDays(d)}
-                className={`px-3 py-1.5 rounded-lg text-[12px] font-medium border transition-all ${
-                  reminderDays === d ? 'bg-purple-500/30 border-purple-500/60 text-purple-200' : 'bg-white/5 border-white/10 text-white/50'
-                }`}
-              >
-                {d === 0 ? 'On the day' : `${d === 1 ? '1 day' : `${d} days`} before`}
-              </button>
-            ))}
-          </div>
-        </div>
-
         {/* Note */}
         <div className="mb-5">
           <label className="text-white/40 text-[11px] uppercase tracking-wide mb-1.5 block">Note (optional)</label>
@@ -389,6 +404,9 @@ function EditModal({ event, onSave, onClose }: EditModalProps) {
           />
           {note.length > 1500 && <p className="text-white/40 text-[10px] mt-1 text-right">{note.length}/2000</p>}
         </div>
+
+          </>
+        )}
 
         {/* Push notification toggle — maps directly to pushEnabled sent to the server */}
         <div className="flex items-center justify-between mb-1">
@@ -434,7 +452,9 @@ export default function SocialCalendarScreen() {
   const [editTarget, setEditTarget] = useState<CalendarEventRow | null>(null);
   const [expandedNoteId, setExpandedNoteId] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
-  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [rowMenuId, setRowMenuId] = useState<string | null>(null);
+  const swipeRef = useRef<{ id: string; x: number; y: number } | null>(null);
+  const [swipedId, setSwipedId] = useState<string | null>(null);
   const [wishBusyId, setWishBusyId] = useState<string | null>(null);
   const [noContactId, setNoContactId] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -508,18 +528,23 @@ export default function SocialCalendarScreen() {
       setEvents(prev => sortEvents([...prev, created]));
     }
     setShowModal(false);
+    // Improvement round 3 (CAL-I01): say it worked.
+    showToast(editTarget ? 'Saved' : 'Reminder added');
   };
 
-  const handleDelete = async (id: string) => {
-    setDeleteId(null);
-    const prev = events;
-    setEvents(p => p.filter(e => e.id !== id));
-    try {
-      await deleteCalendarEvent(id);
-    } catch (err: any) {
-      setEvents(prev);
-      showToast(friendlyError(err, "Couldn't delete the reminder. Try again."));
-    }
+  // Improvement round 3 (CAL-I01): no "are you sure" box. The reminder hides at
+  // once and is only deleted after 5 seconds, so Undo really brings it back.
+  const handleDelete = (id: string) => {
+    setRowMenuId(null);
+    const removed = events.find(e => e.id === id);
+    if (!removed) return;
+    delayedAction({
+      message: 'Reminder deleted',
+      hide: () => setEvents(p => p.filter(e => e.id !== id)),
+      restore: () => setEvents(p => (p.some(e => e.id === id) ? p : sortEvents([...p, removed]))),
+      commit: () => deleteCalendarEvent(id),
+      failMessage: "Couldn't delete the reminder.",
+    });
   };
 
   const toggleNotify = async (event: CalendarEventRow) => {
@@ -712,7 +737,21 @@ export default function SocialCalendarScreen() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, x: -20 }}
                     transition={{ delay: i * 0.04 }}
-                    className={`rounded-2xl border p-4 ${typeColor(ev.eventType)}`}
+                    className={`relative rounded-2xl border p-4 ${typeColor(ev.eventType)}`}
+                    // Improvement round 3 (CAL-I08): swipe left for Edit / Delete; right-click or ⋯ does the same.
+                    onTouchStart={e => { const t = e.touches[0]; swipeRef.current = { id: ev.id, x: t.clientX, y: t.clientY }; }}
+                    onTouchEnd={e => {
+                      const start = swipeRef.current;
+                      swipeRef.current = null;
+                      if (!start || start.id !== ev.id) return;
+                      const t = e.changedTouches[0];
+                      const dx = t.clientX - start.x;
+                      const dy = Math.abs(t.clientY - start.y);
+                      if (dy > 40) return;
+                      if (dx < -60) setSwipedId(ev.id);
+                      else if (dx > 60 && swipedId === ev.id) setSwipedId(null);
+                    }}
+                    onContextMenu={e => { e.preventDefault(); setRowMenuId(ev.id); }}
                   >
                     <div className="flex items-start gap-3">
                       {/* Avatar or icon */}
@@ -735,17 +774,17 @@ export default function SocialCalendarScreen() {
                           <p className="text-white/60 text-xs truncate mb-0.5">{linkedLabel(linked, ev.personName)}</p>
                         )}
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-white/40 text-[11px] flex items-center gap-1">
-                            <Calendar size={10} /> {formatDateLabel(ev.eventMonth, ev.eventDay)}
+                          <span className="text-white/55 text-[12px] flex items-center gap-1">
+                            <Calendar size={12} /> {formatDateLabel(ev.eventMonth, ev.eventDay)}
                           </span>
-                          <span className={`text-[11px] font-bold ${getUrgencyColor(days)}`}>
+                          <span className={`text-[12px] font-bold ${getUrgencyColor(days)}`}>
                             {getCountdownLabel(days)}
                           </span>
                         </div>
                         {ev.note && (
                           // Low round 8 (CAL-B04): long notes stay three lines; tap to read all.
                           <p
-                            className={`text-white/40 text-[11px] mt-1 leading-snug break-words ${expandedNoteId === ev.id ? '' : 'line-clamp-3'}`}
+                            className={`text-white/55 text-[12px] mt-1 leading-snug break-words ${expandedNoteId === ev.id ? '' : 'line-clamp-3'}`}
                             onClick={() => setExpandedNoteId(id => (id === ev.id ? null : ev.id))}
                           >{ev.note}</p>
                         )}
@@ -753,7 +792,8 @@ export default function SocialCalendarScreen() {
                           <button
                             onClick={() => handleWish(ev)}
                             disabled={wishBusyId === ev.id}
-                            className="min-h-11 mt-3 py-1.5 px-3 rounded-xl bg-gradient-to-r from-neon-purple/20 to-neon-blue/20 hover:from-neon-purple/30 hover:to-neon-blue/30 border border-neon-blue/40 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-[0_0_10px_rgba(0,240,255,0.15)] active:scale-95 transition-all text-left w-[150px] disabled:opacity-50"
+                            // Improvement round 3 (CAL-I08): Wish is the main button on the card.
+                            className="min-h-11 mt-3 py-2 px-4 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 text-white font-bold text-[13px] flex items-center justify-center gap-1.5 shadow-[0_0_16px_rgba(236,72,153,0.45)] active:scale-95 transition-all text-left w-[160px] disabled:opacity-50"
                           >
                             <span>🎁</span>
                             <span className="truncate">
@@ -762,40 +802,57 @@ export default function SocialCalendarScreen() {
                           </button>
                         )}
                         <div className="flex items-center gap-1.5 mt-2">
-                          <Bell size={10} className={!ev.reminderMuted ? 'text-purple-400' : 'text-white/45'} />
-                          <span className="text-[10px] text-white/55">
+                          <Bell size={12} className={!ev.reminderMuted ? 'text-purple-400' : 'text-white/45'} />
+                          <span className="text-[12px] text-white/55">
                             {ev.reminderMuted ? 'Reminder off' : `${ev.remindDaysBefore === 0 ? 'On the day' : `${ev.remindDaysBefore}d before + on the day`}${ev.pushEnabled ? '' : ' · in-app only'}`}
                           </span>
                         </div>
                       </div>
 
-                      {/* Actions */}
-                      <div className="flex flex-col gap-1.5 shrink-0">
+                      {/* Actions — Improvement round 3 (CAL-I08): 44px buttons; Edit/Delete in the ⋯ menu. */}
+                      <div className="flex flex-col gap-1 shrink-0">
                         <button
                           onClick={() => toggleNotify(ev)}
                           aria-label={ev.reminderMuted ? 'Turn reminder on' : 'Turn reminder off'}
-                          className="hit-44 w-7 h-7 rounded-lg bg-white/5 flex items-center justify-center"
+                          className="w-11 h-11 rounded-xl bg-white/5 flex items-center justify-center"
                         >
                           {!ev.reminderMuted
-                            ? <Bell size={13} className="text-purple-400" />
-                            : <BellOff size={13} className="text-white/55" />}
+                            ? <Bell size={16} className="text-purple-400" />
+                            : <BellOff size={16} className="text-white/55" />}
                         </button>
                         <button
-                          onClick={() => { setEditTarget(ev); setShowModal(true); }}
-                          aria-label="Edit reminder"
-                          className="hit-44 w-7 h-7 rounded-lg bg-white/5 flex items-center justify-center"
+                          onClick={() => setRowMenuId(id => (id === ev.id ? null : ev.id))}
+                          aria-label="More options"
+                          aria-expanded={rowMenuId === ev.id}
+                          className="w-11 h-11 rounded-xl bg-white/5 flex items-center justify-center"
                         >
-                          <Pencil size={13} className="text-white/40" />
-                        </button>
-                        <button
-                          onClick={() => setDeleteId(ev.id)}
-                          aria-label="Delete reminder"
-                          className="hit-44 w-7 h-7 rounded-lg bg-white/5 flex items-center justify-center"
-                        >
-                          <Trash2 size={13} className="text-red-400/60" />
+                          <MoreVertical size={16} className="text-white/60" />
                         </button>
                       </div>
                     </div>
+                    {(rowMenuId === ev.id || swipedId === ev.id) && (
+                      <div className="mt-3 flex gap-2" role="group" aria-label="Reminder options">
+                        <button
+                          onClick={() => { setRowMenuId(null); setSwipedId(null); setEditTarget(ev); setShowModal(true); }}
+                          className="min-h-11 flex-1 rounded-xl bg-white/10 text-white text-[13px] font-semibold flex items-center justify-center gap-1.5"
+                        >
+                          <Pencil size={14} /> Edit
+                        </button>
+                        <button
+                          onClick={() => { setSwipedId(null); handleDelete(ev.id); }}
+                          className="min-h-11 flex-1 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-[13px] font-semibold flex items-center justify-center gap-1.5"
+                        >
+                          <Trash2 size={14} /> Delete
+                        </button>
+                        <button
+                          onClick={() => { setRowMenuId(null); setSwipedId(null); }}
+                          aria-label="Close options"
+                          className="w-11 h-11 rounded-xl bg-white/5 flex items-center justify-center text-white/60"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    )}
                   </motion.div>
                 );
               })}
@@ -831,30 +888,6 @@ export default function SocialCalendarScreen() {
             onSave={handleSaveEvent}
             onClose={() => setShowModal(false)}
           />
-        )}
-      </AnimatePresence>
-
-      {/* Delete confirm */}
-      <AnimatePresence>
-        {deleteId && (
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            role="dialog" aria-modal="true" className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm px-6"
-            onClick={() => setDeleteId(null)}
-          >
-            <motion.div
-              initial={{ scale: 0.92, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.92, opacity: 0 }}
-              className="bg-[#0F0F17] border border-white/10 rounded-2xl p-6 w-full max-w-sm"
-              onClick={e => e.stopPropagation()}
-            >
-              <p className="text-white font-bold text-base mb-1">Delete reminder?</p>
-              <p className="text-white/40 text-sm mb-5">This can't be undone.</p>
-              <div className="flex gap-3">
-                <button onClick={() => setDeleteId(null)} className="min-h-11 flex-1 py-2.5 rounded-xl border border-white/10 text-white/70 text-sm font-medium">Cancel</button>
-                <button onClick={() => handleDelete(deleteId)} className="min-h-11 flex-1 py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-400 text-sm font-semibold">Delete</button>
-              </div>
-            </motion.div>
-          </motion.div>
         )}
       </AnimatePresence>
 

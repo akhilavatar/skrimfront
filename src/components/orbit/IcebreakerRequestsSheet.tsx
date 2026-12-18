@@ -70,7 +70,7 @@ export function IcebreakerRequestsSheet({ open, incoming, users, onAccept, onDec
     <AnimatePresence>
       {open && (
         <motion.div
-          role="dialog" aria-modal="true" className="fixed inset-0 bg-black/60 z-[200] flex items-end justify-center"
+          role="dialog" aria-modal="true" className="tap-targets-44 fixed inset-0 bg-black/60 z-[200] flex items-end justify-center"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}

@@ -63,6 +63,8 @@ export interface Signal {
   languages?: string[];
   thumbnail?: string;
   worldId?: string;
+  /** Improvements round 3 (WLD-I01): an "asked to join" notification. */
+  joinRequest?: boolean;
   chatId?: string;
   createdAt?: number; // epoch ms — used by the Data Retention engine for Tags/mentions expiry
 }

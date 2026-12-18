@@ -1,8 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ChevronLeft, Play } from 'lucide-react';
+import { ChevronLeft, Play, EyeOff, Eye } from 'lucide-react';
 import { listPosts, listVibes, pulsePostViewToLegacyShape, vibeViewToLegacyShape } from '../lib/pulseContentApi';
 import { resolveMyUserId } from '../lib/mock/skrimAlgorithm';
+import { addHiddenWord, removeHiddenWord } from '../lib/privacyApi';
+import { useHiddenWords, isHiddenWordListed, addHiddenWordLocal, removeHiddenWordLocal } from '../lib/hiddenWordsLocal';
+import { actionToast } from '../lib/actionToast';
+import { flashToast } from '../lib/flashToast';
 
 /**
  * #hashtag page — REAL posts and Vibes that use the tag (server search:
@@ -49,6 +53,36 @@ export default function HashtagScreen() {
   const [vibes, setVibes] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Improvement round 3 (PUL-P-I02): mute a hashtag from its own page.
+  const hiddenWords = useHiddenWords();
+  const muted = valid && isHiddenWordListed(hashtag, hiddenWords);
+  const [muteBusy, setMuteBusy] = useState(false);
+
+  const unmute = async () => {
+    setMuteBusy(true);
+    try {
+      await removeHiddenWord(hashtag.toLowerCase());
+      removeHiddenWordLocal(hashtag);
+      flashToast(`${hashtag} shows in your feeds again`);
+    } catch {
+      flashToast(`Couldn't unmute ${hashtag}. Try again.`);
+    } finally {
+      setMuteBusy(false);
+    }
+  };
+
+  const mute = async () => {
+    setMuteBusy(true);
+    try {
+      await addHiddenWord(hashtag.toLowerCase());
+      addHiddenWordLocal(hashtag);
+      actionToast({ message: `Posts with ${hashtag} are hidden from your feeds`, actionLabel: 'Undo', onAction: () => { void unmute(); } });
+    } catch {
+      flashToast(`Couldn't mute ${hashtag}. Try again.`);
+    } finally {
+      setMuteBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!valid) { setLoading(false); return; }
@@ -73,7 +107,18 @@ export default function HashtagScreen() {
         <button onClick={() => navigate(-1)} className="min-w-11 min-h-11 inline-flex items-center justify-center p-2 bg-white/5 hover:bg-white/10 rounded-full transition-colors shrink-0" aria-label="Back">
           <ChevronLeft className="w-6 h-6 text-white" />
         </button>
-        <h1 className="text-lg font-bold text-white truncate">{hashtag}</h1>
+        <h1 className="text-lg font-bold text-white truncate flex-1">{hashtag}</h1>
+        {valid && (
+          <button
+            onClick={() => (muted ? unmute() : mute())}
+            disabled={muteBusy}
+            aria-pressed={muted}
+            className="min-h-11 px-3 inline-flex items-center gap-1.5 rounded-full bg-white/5 hover:bg-white/10 text-white/80 text-[13px] font-semibold shrink-0 disabled:opacity-50"
+          >
+            {muted ? <Eye size={16} /> : <EyeOff size={16} />}
+            {muted ? 'Unmute' : `Mute ${hashtag.length > 14 ? '' : hashtag}`.trim()}
+          </button>
+        )}
       </div>
 
       {loading ? (
@@ -86,7 +131,7 @@ export default function HashtagScreen() {
         <div className="p-8 flex flex-col items-center justify-center text-center flex-1">
           <p className="text-red-400 font-bold mb-2">Couldn't load {hashtag}</p>
           <p className="text-white/60 text-xs mb-4">{error}</p>
-          <button onClick={() => window.location.reload()} className="px-4 py-2 bg-purple-600 rounded-xl text-xs font-bold text-white">Retry</button>
+          <button onClick={() => window.location.reload()} className="min-h-11 px-4 py-2 bg-purple-600 rounded-xl text-xs font-bold text-white">Retry</button>
         </div>
       ) : (
         <div className="flex flex-col">

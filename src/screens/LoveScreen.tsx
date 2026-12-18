@@ -35,7 +35,7 @@ const REPORT_REASONS = [
 
 function Empty({ emoji, title, text, action }: { emoji: string; title: string; text: string; action?: React.ReactNode }) {
   return (
-    <div className="text-center py-16 px-6 space-y-2">
+    <div className="tap-targets-44 text-center py-16 px-6 space-y-2">
       <p className="text-4xl">{emoji}</p>
       <p className="font-black">{title}</p>
       <p className="text-sm text-white/50">{text}</p>
@@ -61,7 +61,7 @@ function ReportSheet({ card, onClose, onDone }: { card: LoveCard; onClose: () =>
     }
   };
   return (
-    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[80] bg-black/70 flex items-end sm:items-center justify-center" onClick={onClose}>
+    <div role="dialog" aria-modal="true" className="tap-targets-44 fixed inset-0 z-[80] bg-black/70 flex items-end sm:items-center justify-center" onClick={onClose}>
       <div className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-[#0f0f12] border border-white/10 p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
         <h2 className="font-black">Report {card.firstName}</h2>
         <p className="text-xs text-white/50">Our team reviews every report. They won't know you reported them.</p>
@@ -449,7 +449,7 @@ export default function LoveScreen() {
   };
 
   return (
-    <div className="w-full h-full flex flex-col bg-skrim-bg text-white overflow-hidden">
+    <div className="tap-targets-44 w-full h-full flex flex-col bg-skrim-bg text-white overflow-hidden">
       {header}
       <div className="flex-1 overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h)+3rem)]">{content()}</div>
       {reporting && (

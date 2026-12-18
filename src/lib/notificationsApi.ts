@@ -491,7 +491,8 @@ function adaptOne(row: NotificationRow, myUserId: string, worldNameMap: Record<s
       const worldName = typeof (metadata as any).worldName === "string" ? (metadata as any).worldName : "your World";
       const worldId = typeof (metadata as any).worldId === "string" ? (metadata as any).worldId : row.contentType === "world" ? row.contentId || undefined : undefined;
       const text = row.type === "world_join_request" ? `asked to join ${worldName}` : `commented on your post in ${worldName}`;
-      return { ...base, type: "world_admin", text, worldId };
+      // Improvements round 3 (WLD-I01): a join request opens the requests sheet.
+      return { ...base, type: "world_admin", text, worldId, ...(row.type === "world_join_request" ? { joinRequest: true } : {}) };
     }
     case "mention": {
       // Server-side @mentions and tags (sent when the post goes live).

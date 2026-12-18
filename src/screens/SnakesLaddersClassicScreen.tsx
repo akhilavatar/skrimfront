@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { perUserKey } from '../lib/perUserKey';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Share2, Home, RotateCcw, Users, Trophy, Play, Wifi, X as XCircle, Flag } from 'lucide-react';
+import { GamePauseSheet } from '../components/games/GamePauseSheet';
 import { motion, AnimatePresence } from 'motion/react';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { saveGameScore } from '../lib/gamesStorage';
@@ -501,6 +502,17 @@ export default function SnakesLaddersClassicScreen() {
   // --- Online move handling — the server rolls the die and repositions
   // players; this screen only renders whatever state comes back. ---
   const onlineRoom = online.phase.kind === 'in_room' || online.phase.kind === 'ended' ? online.phase.room : null;
+  // Improvement round 3 (GAM-I04): leaving a live match says you forfeit first.
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const leaveBack = () => navigate('/games/snakesladders?friends=1');
+  const leaveAndForfeit = async () => {
+    setLeaving(true);
+    try { await online.giveUp(); } catch { /* the match ends for you either way */ }
+    setLeaving(false);
+    setLeaveOpen(false);
+    leaveBack();
+  };
   const onlineState = (onlineRoom?.state as unknown as OnlineSnLState | undefined) || { positions: [0, 0] as [number, number] };
   const myColor = online.mySeat === 0 ? '#FF3B30' : '#00F0FF';
   const opponentColor = online.mySeat === 0 ? '#00F0FF' : '#FF3B30';
@@ -533,10 +545,11 @@ export default function SnakesLaddersClassicScreen() {
         <div className="absolute bottom-[-10%] left-[-10%] w-[40%] h-[40%] rounded-full bg-[#FFD700]/10 blur-[100px] animate-pulse" style={{ animationDuration: '4s' }} />
       </div>
 
+      <GamePauseSheet open={leaveOpen} mode="leave" busy={leaving} onResume={() => setLeaveOpen(false)} onQuit={() => void leaveAndForfeit()} />
       {/* Header */}
       <div className="flex items-center justify-between p-4 relative z-10 shrink-0">
         <button aria-label="Back"
-          onClick={() => navigate('/games/snakesladders?friends=1')}
+          onClick={() => { if (onlineRoom?.status === 'active') { setLeaveOpen(true); return; } leaveBack(); }}
           className="w-11 h-11 flex items-center justify-center rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition"
         >
           <ChevronLeft className="w-6 h-6" />
@@ -737,7 +750,7 @@ export default function SnakesLaddersClassicScreen() {
                   </div>
                   {onlineRoom.status === 'active' && (
                     <button
-                      onClick={() => { if (window.confirm('Give up this match? Your opponent wins.')) void online.giveUp(); }}
+                      onClick={() => setLeaveOpen(true)}
                       className="px-3 py-1.5 flex items-center gap-1.5 rounded-lg bg-white/5 text-white/50 hover:bg-red-500/20 hover:text-red-400 transition text-xs font-bold"
                     >
                       <Flag className="w-3.5 h-3.5" /> Forfeit

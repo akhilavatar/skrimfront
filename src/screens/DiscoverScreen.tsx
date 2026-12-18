@@ -15,7 +15,9 @@ import { CaptionWithHashtags } from '../components/CaptionWithHashtags';
 import { useWorlds } from '../hooks/useWorldMembership';
 import { PreSearchBentoGrid } from '../components/PreSearchBentoGrid';
 import { FollowButton } from '../components/ui';
-import { searchDiscover, getSuggestedCreators as getSuggestedCreatorsReal, suggestionReasonText, type DiscoverContentResult, type SuggestedCreator } from '../lib/discoverApi';
+import { fillWithFresh } from '../lib/discoverFill';
+import { PILL_BAR_FADE_STYLE, useActivePillInView } from '../lib/pillBar';
+import { searchDiscover, suggestionReasonText, getDiscoverHome, clearDiscoverHome, type DiscoverContentResult, type SuggestedCreator } from '../lib/discoverApi';
 import { resolvePulseAuthorDisplay, listPosts, listVibes, vibeViewToLegacyShape, getVibe } from '../lib/pulseContentApi';
 import { resolveMyUserId } from '../lib/mock/skrimAlgorithm';
 import type { UserProfile } from '../lib/userProfileApi';
@@ -89,9 +91,22 @@ function cachedList(key: string, load: () => Promise<any[]>, ttlMs = 60_000): Pr
   return p;
 }
 /** Medium round 5 (DIS-B02): forget cached lists so Try again really reloads. */
-function clearDiscoverCache() { discoverCache.clear(); }
+function clearDiscoverCache() { discoverCache.clear(); clearDiscoverHome(); }
+
+// Improvements round 3 (DIS-I01): the home page's sections all read from one
+// GET /discover/home reply instead of each making their own requests.
+const homeVibes = (views: any[]): any[] => {
+  const me = myViewerId();
+  return views.filter((v: any) => !v.resharedFromContentId).map((v: any) => vibeViewToLegacyShape(v, me));
+};
+/** Suggested creators from the one home request (at most 20). */
+async function getSuggestedCreatorsReal(options: { limit?: number } = {}): Promise<SuggestedCreator[]> {
+  const home = await getDiscoverHome();
+  return home.creators.slice(0, options.limit ?? 20);
+}
 
 async function loadTrendingVibes(limit: number): Promise<any[]> {
+  if (limit <= 20) return getDiscoverHome().then(h => homeVibes(h.trending).slice(0, limit));
   return cachedList(`trending:${limit}`, () => loadVibes({ sort: 'trending', limit }));
 }
 
@@ -745,9 +760,15 @@ function TrendingSection({ loading, onSeeAll }: { loading: boolean, onSeeAll: ()
   const navigate = useNavigate();
 
   // Real trending from the server (reactions + comments, fading with age).
+  const [allFresh, setAllFresh] = useState(false);
   const fetchTrending = async () => {
     try {
-      setTrendingVibes(await loadTrendingVibes(20));
+      // Improvements round 3 (DIS-I03): never empty — top up with the
+      // newest Vibes ("Fresh") when few have reactions yet.
+      const [ranked, newest] = await Promise.all([loadTrendingVibes(20), loadRecentRealVibes().catch(() => [])]);
+      const filled = fillWithFresh(ranked, newest);
+      setTrendingVibes(filled.items);
+      setAllFresh(filled.allFresh);
       setFailed(false);
     } catch {
       setFailed(true);
@@ -767,7 +788,7 @@ function TrendingSection({ loading, onSeeAll }: { loading: boolean, onSeeAll: ()
       <div className="flex items-center justify-between mb-4 px-4">
         <h2 className="text-white font-bold text-lg flex items-center gap-2">
           <Flame className="w-5 h-5 text-orange-500" />
-          Trending Now
+          {allFresh ? 'Fresh today' : 'Trending Now'}
         </h2>
         <button onClick={onSeeAll} className="min-h-11 text-white/60 text-sm font-semibold hover:text-white transition-colors flex items-center">
           See All <ChevronRight className="w-4 h-4 ml-0.5" />
@@ -808,7 +829,9 @@ function TrendingSection({ loading, onSeeAll }: { loading: boolean, onSeeAll: ()
               
               {/* Rank Badge */}
               <div className="absolute top-2 left-2 z-10">
-                {idx === 0 ? (
+                {vibe._fresh ? (
+                  <div className="bg-emerald-400 text-black text-[10px] font-black px-2 py-0.5 rounded-full shadow-md">Fresh</div>
+                ) : idx === 0 ? (
                   <div className="bg-yellow-500 text-black text-[10px] font-black px-2 py-0.5 rounded-full shadow-[0_0_10px_orange]">#1 👑</div>
                 ) : idx === 1 ? (
                   <div className="bg-gray-300 text-black text-[10px] font-black px-2 py-0.5 rounded-full opacity-90 shadow-md">#2</div>
@@ -852,9 +875,11 @@ function HashtagsSection({ loading }: { loading: boolean, key?: any }) {
     let active = true;
     (async () => {
       try {
+        // Improvements round 3 (DIS-I01): the newest Pulses and Vibes come
+        // with the one home request.
         const [postsR, vibesR] = await Promise.allSettled([
-          listPosts({ limit: 100 }),
-          listVibes({ limit: 100 }),
+          getDiscoverHome().then(h => h.posts),
+          getDiscoverHome().then(h => h.latest),
         ]);
         // Medium round 5 (DIS-B02): if both lists failed, say so.
         if (postsR.status === 'rejected' && vibesR.status === 'rejected') {
@@ -943,8 +968,8 @@ function RisingCard({ vibe }: { vibe: any, key?: any }) {
       <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent pointer-events-none" />
       <div className="absolute top-2 left-2 z-10 flex items-center justify-center pointer-events-none">
         <div className="bg-[#FF6B35]/20 backdrop-blur-md rounded-full px-2 py-0.5 border border-[#FF6B35]/50 flex items-center gap-1">
-          <span>🚀</span>
-          <span className="text-[#FF6B35] text-[10px] font-black tracking-wider uppercase">Rising</span>
+          <span>{vibe._fresh ? '✨' : '🚀'}</span>
+          <span className="text-[#FF6B35] text-[10px] font-black tracking-wider uppercase">{vibe._fresh ? 'Fresh' : 'Rising'}</span>
         </div>
       </div>
       <div className="absolute bottom-2 left-2 right-2 flex flex-col gap-1 z-10 pointer-events-none">
@@ -963,6 +988,7 @@ function RisingSection({ loading, onSeeAll }: { loading: boolean, onSeeAll: () =
   // Real: Vibes posted in the last 24 hours, ranked by how fast they're
   // getting real reactions and comments.
   const [risingVibes, setRisingVibes] = useState<any[]>([]);
+  const [risingFresh, setRisingFresh] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
@@ -971,7 +997,8 @@ function RisingSection({ loading, onSeeAll }: { loading: boolean, onSeeAll: () =
     if (loading) return;
     let active = true;
     loadRecentRealVibes()
-      .then((vibes) => { if (active) { setRisingVibes(pickRising(vibes, 15)); setFailed(false); } })
+      // Improvements round 3 (DIS-I03): top up with the newest Vibes.
+      .then((vibes) => { if (active) { const f = fillWithFresh(pickRising(vibes, 15), vibes.filter((v: any) => v.createdAt >= Date.now() - 24 * 3_600_000), { max: 15 }); setRisingVibes(f.items); setRisingFresh(f.allFresh); setFailed(false); } })
       .catch(() => { if (active) setFailed(true); })
       .finally(() => { if (active) setLoaded(true); });
     return () => { active = false; };
@@ -982,9 +1009,9 @@ function RisingSection({ loading, onSeeAll }: { loading: boolean, onSeeAll: () =
       <div className="flex items-center justify-between mb-4 px-4">
         <h2 className="text-white font-bold text-lg flex items-center gap-2">
           <Rocket className="w-5 h-5 text-blue-400" />
-          Rising Right Now
+          {risingFresh ? 'Fresh today' : 'Rising Right Now'}
         </h2>
-        {risingVibes.length > 0 && (
+        {risingVibes.length > 0 && !risingFresh && (
           <button onClick={onSeeAll} className="min-h-11 text-white/60 text-sm font-semibold hover:text-white transition-colors flex items-center">
             See All <ChevronRight className="w-4 h-4 ml-0.5" />
           </button>
@@ -1098,7 +1125,11 @@ async function loadRecentRealVibes(): Promise<any[]> {
 async function loadRecentRealVibesUncached(): Promise<any[]> {
   const myUserId = String(useAuthStore.getState().user?.sub || useAuthStore.getState().user?.username || '');
   const all: any[] = [];
-  for (let page = 0; page < 4; page++) {
+  // Improvements round 3 (DIS-I01): the first 50 come with the home request.
+  const first = (await getDiscoverHome()).latest;
+  all.push(...first.filter(v => !v.resharedFromContentId).map(v => vibeViewToLegacyShape(v, myUserId)));
+  if (first.length < 50) return all;
+  for (let page = 1; page < 4; page++) {
     const views = await listVibes({ limit: 50, offset: page * 50 });
     all.push(...views.filter(v => !v.resharedFromContentId).map(v => vibeViewToLegacyShape(v, myUserId)));
     if (views.length < 50) break;
@@ -1607,6 +1638,9 @@ export default function DiscoverScreen() {
     if (id === "all") next.delete("filter"); else next.set("filter", id);
     setDiscoverParams(next, { replace: true });
   };
+  // Improvements round 3 (DIS-I05): the chosen pill scrolls into view.
+  const filterRowRef = useRef<HTMLDivElement>(null);
+  useActivePillInView(filterRowRef, selectedFilter);
   const [loading, setLoading] = useState(true);
   const [viewTrendingAll, setViewTrendingAll] = useState<false | 'trending' | 'rising'>(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -1800,14 +1834,17 @@ export default function DiscoverScreen() {
 
           {/* Filter Pills */}
           {!searchFocused && (
-            <div className="flex gap-2.5 overflow-x-auto no-scrollbar px-4 pb-2">
+            <div ref={filterRowRef} role="tablist" aria-label="Discover filters" className="flex gap-2.5 overflow-x-auto no-scrollbar px-4 pb-2 pr-8" style={PILL_BAR_FADE_STYLE}>
               {DISCOVER_FILTERS.map(filter => {
                 const isSelected = selectedFilter === filter.id;
                 return (
                   <button
                     key={filter.id}
+                    data-pill-id={filter.id}
+                    role="tab"
+                    aria-selected={isSelected}
                     onClick={() => setSelectedFilter(filter.id)}
-                    className={`whitespace-nowrap flex items-center gap-1.5 px-4 py-2 rounded-full text-sm transition-all ${
+                    className={`whitespace-nowrap flex items-center gap-1.5 px-4 min-h-11 rounded-full text-sm transition-all ${
                       isSelected 
                         ? 'bg-neon-purple text-white font-bold shadow-[0_0_15px_rgba(176,38,255,0.4)]' 
                         : 'bg-white/5 text-white/80 hover:bg-white/10 font-medium'

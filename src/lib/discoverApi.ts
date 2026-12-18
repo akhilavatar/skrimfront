@@ -18,7 +18,8 @@
 import { getSignalingHttpUrl } from "./getSignalingUrl";
 import { useAuthStore } from "../store/authStore";
 import type { UserProfile } from "./userProfileApi";
-import type { ReactionContentType } from "./pulseContentApi";
+import type { ReactionContentType, VibeView, PulsePostView } from "./pulseContentApi";
+import { warmAuthorDirectory } from "./pulseContentApi";
 
 function authHeaders(): Record<string, string> {
   const accessToken = useAuthStore.getState().accessToken;
@@ -126,4 +127,62 @@ export async function getSuggestedCreators(options: { limit?: number } = {}): Pr
     throw new DiscoverApiError(data?.error || `GET /discover/suggested-creators failed: HTTP ${res.status}`, codeForStatus(res.status));
   }
   return Array.isArray(data.creators) ? data.creators : [];
+}
+
+// -----------------------------------------------------------------------------
+// Improvements round 3 (DIS-I01): GET /discover/home — everything the Discover
+// home page needs in one request. Kept for 60 seconds; for up to 10 minutes
+// after that the old copy shows at once while a fresh one loads behind it.
+// -----------------------------------------------------------------------------
+export interface DiscoverHome {
+  creators: SuggestedCreator[];
+  trending: VibeView[];
+  latest: VibeView[];
+  posts: PulsePostView[];
+}
+
+const HOME_FRESH_MS = 60_000;
+const HOME_STALE_MS = 10 * 60_000;
+let homeCache: { at: number; data: DiscoverHome } | null = null;
+let homeInFlight: Promise<DiscoverHome> | null = null;
+
+async function fetchDiscoverHome(): Promise<DiscoverHome> {
+  const baseUrl = requireBaseUrl();
+  const res = await fetch(`${baseUrl}/discover/home`, { headers: { ...authHeaders() } });
+  const data = await parseJson(res);
+  if (!res.ok || !data?.success) {
+    throw new DiscoverApiError(data?.error || `GET /discover/home failed: HTTP ${res.status}`, codeForStatus(res.status));
+  }
+  const arr = <T>(x: unknown): T[] => (Array.isArray(x) ? (x as T[]) : []);
+  const home: DiscoverHome = { creators: arr(data.creators), trending: arr(data.trending), latest: arr(data.latest), posts: arr(data.posts) };
+  // One directory warm-up for every author on the page.
+  await warmAuthorDirectory([...home.trending, ...home.latest, ...home.posts].map((v: any) => v.authorUserId)).catch(() => undefined);
+  homeCache = { at: Date.now(), data: home };
+  return home;
+}
+
+/** Decides what a call should do with the cached copy (pure, for tests). */
+export function discoverHomeCachePlan(ageMs: number | null): "fresh" | "stale" | "load" {
+  if (ageMs == null) return "load";
+  if (ageMs < HOME_FRESH_MS) return "fresh";
+  if (ageMs < HOME_STALE_MS) return "stale";
+  return "load";
+}
+
+export function getDiscoverHome(): Promise<DiscoverHome> {
+  const plan = discoverHomeCachePlan(homeCache ? Date.now() - homeCache.at : null);
+  if (plan === "fresh" && homeCache) return Promise.resolve(homeCache.data);
+  if (!homeInFlight) {
+    homeInFlight = fetchDiscoverHome().finally(() => { homeInFlight = null; });
+  }
+  if (plan === "stale" && homeCache) {
+    homeInFlight.catch(() => undefined);
+    return Promise.resolve(homeCache.data);
+  }
+  return homeInFlight;
+}
+
+/** Forget the cached home page (Try again, pull to refresh). */
+export function clearDiscoverHome(): void {
+  homeCache = null;
 }

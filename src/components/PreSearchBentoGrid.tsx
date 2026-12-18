@@ -5,7 +5,7 @@ import { Music, Play, Pause, Disc, Volume2, Heart, Flame, Globe, Users, Rocket, 
 import { getFollowStatus, followUser as followUserById, unfollowUser as unfollowUserById } from "../lib/userProfileApi";
 import { flashToast } from "../lib/flashToast";
 import { isNetworkError } from "../lib/friendlyError";
-import { getSuggestedCreators } from "../lib/discoverApi";
+import { getDiscoverHome } from "../lib/discoverApi";
 import { DEFAULT_AVATAR } from "../lib/defaultAvatar";
 import { WelcomeCard } from "./WelcomeCard";
 import { LANGUAGE_ROOMS, getLanguageRoom, getPreferredLanguage } from "../lib/languageRooms";
@@ -110,7 +110,8 @@ export function PreSearchBentoGrid({
     // real follower counts — replaces generated users with invented numbers.
     const load = async () => {
       try {
-        const real = await getSuggestedCreators({ limit: 7 });
+        // Improvements round 3 (DIS-I01): from the one Discover home request.
+        const real = (await getDiscoverHome()).creators.slice(0, 7);
         if (!active) return;
         setAsyncCreators(real.map((u) => ({
           ...u,

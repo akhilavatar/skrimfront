@@ -20,10 +20,12 @@ import { warmAuthorDirectory, getCachedAuthor } from "../lib/pulseContentApi";
 import { createPortal } from "react-dom";
 import { useAuthStore } from "../store/authStore";
 import { friendlyError } from "../lib/friendlyError";
+import { JoinRequestsSheet } from "../components/worlds/JoinRequestsSheet";
 
 export default function WorldDetailScreen() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { communities: ALL_COMMUNITIES = [], loading, error, refresh: refreshList } = useWorlds();
   const listWorld = ALL_COMMUNITIES.find((c) => c.id === id);
   // A World that isn't in your list (a private World you haven't joined, or
@@ -59,6 +61,9 @@ export default function WorldDetailScreen() {
   // Low round 11 (JRN-B26): admins of a private World see how many join
   // requests wait, on the About tab where they're answered.
   const [joinRequestCount, setJoinRequestCount] = useState(0);
+  // Improvements round 3 (WLD-I01): "Requests (n)" in the header opens the
+  // inbox sheet; the "asked to join" notification opens it with ?requests=1.
+  const [showRequestsSheet, setShowRequestsSheet] = useState(() => new URLSearchParams(location.search).get("requests") === "1");
   useEffect(() => {
     if (!world?.id || !world.isPrivate || level !== "admin") { setJoinRequestCount(0); return; }
     let alive = true;
@@ -374,6 +379,25 @@ export default function WorldDetailScreen() {
               </motion.div>
             )}
           </AnimatePresence>
+
+          {level === "admin" && world.isPrivate && joinRequestCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowRequestsSheet(true)}
+              aria-label={`${joinRequestCount} join ${joinRequestCount === 1 ? "request" : "requests"}, open`}
+              className="ml-auto mr-3 min-h-10 px-3 rounded-full bg-neon-purple text-black text-xs font-bold flex items-center gap-1"
+            >
+              Requests ({joinRequestCount})
+            </button>
+          )}
+          {showRequestsSheet && level === "admin" && world.isPrivate && (
+            <JoinRequestsSheet
+              worldId={world.id}
+              worldName={world.name}
+              onClose={() => setShowRequestsSheet(false)}
+              onCountChange={setJoinRequestCount}
+            />
+          )}
 
           <div className="relative">
             <button

@@ -31,6 +31,8 @@ import { getPostModerationSettings, savePostModerationSettings } from '../lib/mo
 import { getMutedUsernames, getBlockedUsernames } from '../lib/privacyApi';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { getLocalAccountId, accountScopedKey } from '../lib/localAccountScope';
+import { saveFeedSnapshot, readFeedSnapshot } from '../lib/feedSnapshot';
+import { useHiddenWords, matchedHiddenWord } from '../lib/hiddenWordsLocal';
 import { createPost as createPostReal, createSpark as createSparkReal, deleteSpark as deleteSparkReal, setReaction, removeReaction, listPosts, getPost, pulsePostViewToLegacyShape, PulseContentApiError, votePoll as votePollReal, listFeedReposts as listFeedRepostsReal, type ReactionType } from '../lib/pulseContentApi';
 import { resolvePulseAuthorDisplay, deletePost as deletePostReal, listMyScheduledPosts, reschedulePost } from '../lib/pulseContentApi';
 import { getFollowing, getFollowers } from '../lib/userProfileApi';
@@ -1524,7 +1526,7 @@ function SuggestedUserCard({ post }: any) {
         <SmilePlus className="w-3.5 h-3.5" /> Suggested for you
       </div>
       <div className="flex items-center gap-4">
-        <img src={post.user?.avatar || null} alt="" className="w-14 h-14 rounded-full object-cover border-2 border-neon-purple/30" />
+        <img loading="lazy" decoding="async" src={post.user?.avatar || null} alt="" className="w-14 h-14 rounded-full object-cover border-2 border-neon-purple/30" />
         <div className="flex-1">
           <span className="text-white font-bold block">{post.user?.user}</span>
           <span className="text-gray-400 text-sm">{post.user?.handle}</span>
@@ -1556,8 +1558,8 @@ function CollabPost({ post, onLike, onComment, onShare, onSave, onReact, navigat
     <div className="flex flex-col gap-3 pb-6 border-b border-white/5">
       <div className="flex items-center gap-3 px-4">
         <div className="flex -space-x-3">
-          <img src={post.user1.avatar || null} className="w-10 h-10 rounded-full border-2 border-[#121212] z-10 object-cover" alt="" />
-          <img src={post.user2.avatar || null} className="w-10 h-10 rounded-full border-2 border-[#121212] z-0 object-cover" alt="" />
+          <img loading="lazy" decoding="async" src={post.user1.avatar || null} className="w-10 h-10 rounded-full border-2 border-[#121212] z-10 object-cover" alt="" />
+          <img loading="lazy" decoding="async" src={post.user2.avatar || null} className="w-10 h-10 rounded-full border-2 border-[#121212] z-0 object-cover" alt="" />
         </div>
         <div>
           <span className="font-semibold text-white text-sm">{post.user1.handle} & {post.user2.handle}</span>
@@ -1576,9 +1578,9 @@ function CollabPost({ post, onLike, onComment, onShare, onSave, onReact, navigat
         onDoubleClick={() => onLike(post.id)}
         onContextMenu={e => e.preventDefault()}
       >
-        <img src={post.image1 || null} alt="" className="w-1/2 object-cover pointer-events-none" />
+        <img loading="lazy" decoding="async" src={post.image1 || null} alt="" className="w-1/2 object-cover pointer-events-none" />
         <div className="w-px h-full bg-gradient-to-b from-neon-purple via-neon-purple/50 to-transparent absolute left-1/2 z-10" />
-        <img src={post.image2 || null} alt="" className="w-1/2 object-cover pointer-events-none" />
+        <img loading="lazy" decoding="async" src={post.image2 || null} alt="" className="w-1/2 object-cover pointer-events-none" />
 
         <AnimatePresence>
           {pickerPostId === post.id && (
@@ -1759,7 +1761,7 @@ function TagPeopleSheet({ selected, onToggle, onClose }: {
                 onClick={() => onToggle(u)}
                 className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 transition-colors"
               >
-                {u.avatar ? <img src={u.avatar} alt="" className="w-10 h-10 rounded-full object-cover" /> : <div className="w-10 h-10 rounded-full bg-gradient-to-br from-neon-purple to-neon-blue flex items-center justify-center text-white font-bold text-sm">{(u.user || '?').slice(0, 1).toUpperCase()}</div>}
+                {u.avatar ? <img loading="lazy" decoding="async" src={u.avatar} alt="" className="w-10 h-10 rounded-full object-cover" /> : <div className="w-10 h-10 rounded-full bg-gradient-to-br from-neon-purple to-neon-blue flex items-center justify-center text-white font-bold text-sm">{(u.user || '?').slice(0, 1).toUpperCase()}</div>}
                 <div className="flex-1 text-left">
                   <div className="text-white text-sm font-semibold">{u.user}</div>
                   <div className="text-white/40 text-xs">{u.handle}</div>
@@ -1836,7 +1838,7 @@ function CollabPartnerSheet({ onPick, onClose }: {
               onClick={() => onPick(u)}
               className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 transition-colors"
             >
-              {u.avatar ? <img src={u.avatar} alt="" className="w-10 h-10 rounded-full object-cover" /> : <div className="w-10 h-10 rounded-full bg-gradient-to-br from-neon-purple to-neon-blue flex items-center justify-center text-white font-bold text-sm">{(u.user || '?').slice(0, 1).toUpperCase()}</div>}
+              {u.avatar ? <img loading="lazy" decoding="async" src={u.avatar} alt="" className="w-10 h-10 rounded-full object-cover" /> : <div className="w-10 h-10 rounded-full bg-gradient-to-br from-neon-purple to-neon-blue flex items-center justify-center text-white font-bold text-sm">{(u.user || '?').slice(0, 1).toUpperCase()}</div>}
               <div className="flex-1 text-left">
                 <div className="text-white text-sm font-semibold">{u.user}</div>
                 <div className="text-white/40 text-xs">{u.handle}</div>
@@ -2750,7 +2752,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
                         {item.kind === 'video' ? (
                           <video ref={previewVideoRef} src={item.url || null} className="w-full h-full object-cover" controls />
                         ) : (
-                          <img src={item.url || null} alt="" className="w-full h-full object-cover" />
+                          <img loading="lazy" decoding="async" src={item.url || null} alt="" className="w-full h-full object-cover" />
                         )}
                         <button aria-label="Close"
                           onClick={() => removeMedia(item.id)}
@@ -2876,7 +2878,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
                       onClick={() => setShowCollabPicker(true)}
                       className="flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-full bg-neon-purple/10 border border-neon-purple/30 text-neon-purple text-xs font-semibold"
                     >
-                      <img src={collabPartner.avatar || null} alt="" className="w-5 h-5 rounded-full object-cover" />
+                      <img loading="lazy" decoding="async" src={collabPartner.avatar || null} alt="" className="w-5 h-5 rounded-full object-cover" />
                       🤝 {collabPartner.handle}
                     </button>
                   ) : (
@@ -3769,7 +3771,7 @@ function ScheduledPulsesSheet({ isOpen, onClose, scheduled, onCancel, onPostNow,
               ) : scheduled.map(s => (
                 <div key={s.id} className="flex items-center gap-3 bg-white/5 border border-white/10 rounded-2xl p-3">
                   {s.post?.image ? (
-                    <img src={s.post.image || null} alt="" className="w-12 h-12 rounded-xl object-cover shrink-0" />
+                    <img loading="lazy" decoding="async" src={s.post.image || null} alt="" className="w-12 h-12 rounded-xl object-cover shrink-0" />
                   ) : (
                     <div className="w-12 h-12 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
                       <Hash className="w-5 h-5 text-white/30" />
@@ -3895,7 +3897,7 @@ function DraftsSheet({ isOpen, onClose, drafts, onResume, onDelete }: {
                     className="flex items-center gap-3 bg-white/5 border border-white/10 rounded-2xl p-3 text-left hover:bg-white/[0.07] transition-colors cursor-pointer"
                   >
                     {thumb ? (
-                      <img src={thumb || null} alt="" className="w-12 h-12 rounded-xl object-cover shrink-0" />
+                      <img loading="lazy" decoding="async" src={thumb || null} alt="" className="w-12 h-12 rounded-xl object-cover shrink-0" />
                     ) : d.bgColor ? (
                       <div className="w-12 h-12 rounded-xl shrink-0" style={{ backgroundColor: d.bgColor }} />
                     ) : d.pollOptions?.length ? (
@@ -4092,7 +4094,7 @@ function FullscreenMediaModal({ media, onClose }: { media: FullscreenMedia | nul
           ) : (
             <TransformWrapper>
               <TransformComponent wrapperClass="!w-screen !h-screen flex items-center justify-center">
-                <img src={currentUrl || null} alt="" className="max-w-full max-h-[85vh] object-contain select-none cursor-zoom-in" />
+                <img loading="lazy" decoding="async" src={currentUrl || null} alt="" className="max-w-full max-h-[85vh] object-contain select-none cursor-zoom-in" />
               </TransformComponent>
             </TransformWrapper>
           )}
@@ -4186,6 +4188,10 @@ export default function PulseScreen() {
   try {
     editedTexts = JSON.parse(localStorage.getItem('skrimchat_edited_post_texts') || '{}');
   } catch (e) {}
+
+  // Improvement round 3 (PUL-P-I02): posts with a hidden word fold into a strip.
+  const hiddenWords = useHiddenWords();
+  const [revealedHiddenIds, setRevealedHiddenIds] = useState<Set<string>>(() => new Set());
 
   const displayedPosts = React.useMemo(() => {
     const seen = new Set<string>();
@@ -4600,9 +4606,20 @@ export default function PulseScreen() {
   const loadPage = useCallback((page: number, append: boolean, mood: string, tab: 'foryou' | 'following' | 'trending') => {
     if (isLoadingMore && append) return;
     if (append) setIsLoadingMore(true);
+    // Improvement round 3 (PUL-P-I01): show the last saved first page at once.
+    const snapshotKey = accountScopedKey(`pulse:${tab}:${mood || 'all'}`, myAccountId);
+    let showingSnapshot = false;
     if (!append) {
-      setLoading(true);
       setError(null);
+      const snap = page === 0 ? readFeedSnapshot(snapshotKey) : null;
+      if (snap) {
+        const focusedSnap = focusedPostRef.current;
+        setPosts(focusedSnap ? [focusedSnap, ...snap.filter((p: any) => p.id !== focusedSnap.id)] : snap);
+        setLoading(false);
+        showingSnapshot = true;
+      } else {
+        setLoading(true);
+      }
     }
 
     setTimeout(async () => {
@@ -4726,6 +4743,7 @@ export default function PulseScreen() {
           const focused = focusedPostRef.current;
           setPosts(focused ? [focused, ...combined.filter((p: any) => p.id !== focused.id)] : combined);
           setLoading(false);
+          if (page === 0) saveFeedSnapshot(snapshotKey, filteredSynced);
         }
       } catch (err: any) {
         console.error("Error loading pulse page:", err);
@@ -4734,6 +4752,9 @@ export default function PulseScreen() {
         if (append) {
           pageRef.current = Math.max(0, page - 1);
           setLoadMoreFailed(true);
+        } else if (showingSnapshot) {
+          // Keep the saved posts on screen; just say they may be old.
+          toast("Couldn't refresh Pulse. Showing your last saved posts.", 3500);
         } else {
           setError("Couldn't load Pulse. Check your connection and try again.");
         }
@@ -4741,7 +4762,7 @@ export default function PulseScreen() {
         setIsLoadingMore(false);
       }
     }, append ? 100 : 150);
-  }, [isLoadingMore, fetchTabPage]);
+  }, [isLoadingMore, fetchTabPage, myAccountId, toast]);
 
   // Initial load
   useEffect(() => {
@@ -5557,6 +5578,20 @@ export default function PulseScreen() {
           const isBackgroundMuted = activeUserIndex !== null || isSparkCreatorOpen || !!storyBehindPostId || !!fullscreenMedia;
           const feedCards = displayedPosts.map((post, idx) => {
             const uniqueKey = `${post.id || ""}_${idx}`;
+            const hiddenMatch = !post.isOwn && !post.isMine && !revealedHiddenIds.has(post.id) ? matchedHiddenWord(post, hiddenWords) : null;
+            if (hiddenMatch) {
+              return (
+                <div key={uniqueKey} className="mx-4 my-2 rounded-2xl border border-white/10 bg-white/[0.03] px-4 flex items-center justify-between gap-3 min-h-12">
+                  <span className="text-white/55 text-[13px]">Hidden post · has a word you hid</span>
+                  <button
+                    onClick={() => setRevealedHiddenIds(prev => new Set(prev).add(post.id))}
+                    className="min-h-11 px-3 text-neon-blue text-[13px] font-semibold"
+                  >
+                    Show
+                  </button>
+                </div>
+              );
+            }
             // Card selection is unchanged from before — just captured in a
             // variable now so a time-capsule post can wrap it in a sealed
             // overlay below instead of rendering it directly.

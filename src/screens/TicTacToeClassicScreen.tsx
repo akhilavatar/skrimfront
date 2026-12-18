@@ -8,6 +8,7 @@ import { perUserKey } from '../lib/perUserKey';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Share2, Home, RotateCcw, Zap, Heart, Bot, Users, Trophy, Wifi, X as XCircle, Flag } from 'lucide-react';
+import { GamePauseSheet } from '../components/games/GamePauseSheet';
 import { motion, AnimatePresence } from 'motion/react';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { saveGameScore } from '../lib/gamesStorage';
@@ -299,6 +300,17 @@ export default function TicTacToeClassicScreen() {
   // --- Online move handling — the server is authoritative; this screen
   // never computes its own "did I win" logic for online matches. ---
   const onlineRoom = online.phase.kind === 'in_room' || online.phase.kind === 'ended' ? online.phase.room : null;
+  // Improvement round 3 (GAM-I04): leaving a live match says you forfeit first.
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const leaveBack = () => navigate('/games/tictactoe?friends=1');
+  const leaveAndForfeit = async () => {
+    setLeaving(true);
+    try { await online.giveUp(); } catch { /* the match ends for you either way */ }
+    setLeaving(false);
+    setLeaveOpen(false);
+    leaveBack();
+  };
   const onlineBoard: OnlineCell[] = (onlineRoom?.state?.board as OnlineCell[] | undefined) || Array(9).fill(null);
   const myMark: 'x' | 'o' | null = online.mySeat === 0 ? 'x' : online.mySeat === 1 ? 'o' : null;
 
@@ -328,10 +340,11 @@ export default function TicTacToeClassicScreen() {
          <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MCIgaGVpZ2h0PSI2MCI+CjxyZWN0IHdpZHRoPSI2MCIgaGVpZ2h0PSI2MCIgZmlsbD0idHJhbnNwYXJlbnQiIC8+CjxyZWN0IHg9IjI5IiB5PSIwIiB3aWR0aD0iMiIgaGVpZ2h0PSI2MCIgZmlsbD0iIzAwRjBGRiIgb3BhY2l0eT0iMC4xNSIgLz4KPHJlY3QgeD0iMCIgeT0iMjkiIHdpZHRoPSI2MCIgaGVpZ2h0PSIyIiBmaWxsPSIjMDBGMExGIiBvcGFjaXR5PSIwLjE1IiAvPgo8Y2lyY2xlIGN4PSIzMCIgY3k9IjMwIiByPSIzIiBmaWxsPSIjMDBGMExGIiBvcGFjaXR5PSIwLjMiIC8+Cjwvc3ZnPg==')] animate-[slide_10s_linear_infinite]" style={{ backgroundSize: '60px 60px' }} />
       </div>
 
+      <GamePauseSheet open={leaveOpen} mode="leave" busy={leaving} onResume={() => setLeaveOpen(false)} onQuit={() => void leaveAndForfeit()} />
       {/* Header */}
       <div className="flex items-center justify-between p-4 bg-black/40 backdrop-blur border-b border-white/5 relative z-10 shrink-0">
         <button aria-label="Back"
-          onClick={() => navigate('/games/tictactoe?friends=1')}
+          onClick={() => { if (onlineRoom?.status === 'active') { setLeaveOpen(true); return; } leaveBack(); }}
           className="w-11 h-11 flex items-center justify-center rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition"
         >
           <ChevronLeft className="w-6 h-6" />
@@ -512,7 +525,7 @@ export default function TicTacToeClassicScreen() {
 
                 {onlineRoom.status === 'active' && (
                   <button
-                    onClick={() => { if (window.confirm('Give up this match? Your opponent wins.')) void online.giveUp(); }}
+                    onClick={() => setLeaveOpen(true)}
                     className="text-white/40 hover:text-red-400 text-xs font-bold flex items-center gap-1.5 transition"
                   >
                     <Flag className="w-3.5 h-3.5" /> Forfeit Match

@@ -13,7 +13,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, RotateCcw, Trophy, RefreshCw, Lock, ArrowLeftRight, Star } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Trophy, RefreshCw, Lock, ArrowLeftRight, Star, Pause } from 'lucide-react';
+import { GamePauseSheet } from '../components/games/GamePauseSheet';
 import { motion, AnimatePresence } from 'motion/react';
 import confetti from 'canvas-confetti';
 import { useCurrentUser } from '../hooks/useCurrentUser';
@@ -167,6 +168,10 @@ function Game({ level, progress, onProgress, onMap, onNext, userName, avatar }: 
   const [, force] = useState(0);
   const rerender = () => force((n) => n + 1);
   const [result, setResult] = useState<null | { won: boolean; stars: number; score: number; shots: number; coins: number | null; coinsSaved: boolean | null }>(null);
+  // Improvement round 3 (GAM-I04): Pause menu (Resume / Restart / Quit to levels).
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
+  pausedRef.current = paused;
 
   const restart = useCallback(() => {
     attemptRef.current += 1;
@@ -195,7 +200,7 @@ function Game({ level, progress, onProgress, onMap, onNext, userName, avatar }: 
   // ---- firing
   const fire = useCallback((angle: number) => {
     const s = stateRef.current;
-    if (shotRef.current || s.status !== 'playing' || result) return;
+    if (shotRef.current || s.status !== 'playing' || result || pausedRef.current) return;
     const trace = traceShot(s, angle);
     lastAngleRef.current = angle;
     shotRef.current = { trace, seg: 1, x: SHOOTER.x, y: SHOOTER.y, colour: s.current };
@@ -434,6 +439,7 @@ function Game({ level, progress, onProgress, onMap, onNext, userName, avatar }: 
   const dropIn = s.cfg.dropEvery - s.misses;
   return (
     <>
+      <GamePauseSheet open={paused} onResume={() => setPaused(false)} onRestart={() => { setPaused(false); restart(); }} onQuit={() => { setPaused(false); onMap(); }} quitLabel="Quit to levels" />
       <div className="flex items-center justify-between px-4 pt-4 pb-2 z-10">
         <button onClick={onMap} aria-label="Back to levels" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="text-center">
@@ -441,7 +447,7 @@ function Game({ level, progress, onProgress, onMap, onNext, userName, avatar }: 
           <p className="text-[#00F0FF] text-xs font-bold uppercase tracking-widest">Score {s.score.toLocaleString('en-IN')} · Shots {s.shots}</p>
         </div>
         <div className="flex gap-2">
-          <button onClick={restart} aria-label="Restart level" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><RotateCcw className="w-4 h-4 text-white" /></button>
+          <button onClick={() => setPaused(true)} aria-label="Pause" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Pause className="w-4 h-4 text-white" /></button>
           <button onClick={() => switchMode(mode === '3d' ? '2d' : '3d')} disabled={mode === '2d' && !hasWebGL()} aria-label={mode === '3d' ? 'Switch to 2D' : 'Switch to 3D'} title={mode === '3d' ? 'Switch to 2D' : 'Switch to 3D'}
             className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center text-[11px] font-black text-white disabled:opacity-30">{mode === '3d' ? '2D' : '3D'}</button>
         </div>

@@ -25,9 +25,11 @@ interface Props {
   onBlock: (user: OrbitUser) => Promise<void>;
   onAccept?: () => Promise<RespondToIcebreakerResult>;
   onDecline?: () => Promise<RespondToIcebreakerResult>;
+  /** Improvements round 3 (ORB-I01): requests are answered in one place, the Requests sheet. */
+  onOpenRequests?: () => void;
 }
 
-export function OrbitUserCard({ user, status, incomingType, onOpenIcebreaker, onOpenProfile, onStartChat, onBlock, onAccept, onDecline }: Props) {
+export function OrbitUserCard({ user, status, incomingType, onOpenIcebreaker, onOpenProfile, onStartChat, onBlock, onAccept, onDecline, onOpenRequests }: Props) {
   const mood = MOOD_META[user.mood];
   const revealed = status === 'accepted';
   // Only set once this device has actually completed a real reveal for
@@ -111,7 +113,7 @@ export function OrbitUserCard({ user, status, incomingType, onOpenIcebreaker, on
   };
 
   return (
-    <div className="glass-panel rounded-2xl p-3 flex flex-col gap-2 relative">
+    <div className="tap-targets-44 glass-panel rounded-2xl p-3 flex flex-col gap-2 relative">
       <div className="flex items-center gap-3">
         <button
           onClick={() => (status === 'accepted' ? handleStartChat() : onOpenProfile(user))}
@@ -242,6 +244,14 @@ export function OrbitUserCard({ user, status, incomingType, onOpenIcebreaker, on
               {isStartingChat ? 'Connecting…' : 'Message'}
             </button>
           </div>
+        ) : status === 'received' && onOpenRequests ? (
+          <button
+            type="button"
+            onClick={onOpenRequests}
+            className="min-h-11 text-[11px] font-bold text-white px-3 py-1.5 rounded-full bg-white/10 border border-white/15 active:scale-95 transition"
+          >
+            Sent you {incomingType ? ICEBREAKER_META[incomingType].emoji : '👋'} · See request
+          </button>
         ) : status === 'received' ? (
           <div className="flex items-center gap-2">
             <span className="text-[11px] text-white/50">
