@@ -4,6 +4,8 @@ import { Message, Mood, Theme } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
 import { CHAT_MOODS } from '../constants/moods';
 import { chatDaySeparators } from '../lib/chatDayLabel';
+import { decideFollow, isNearBottom } from '../lib/chat/scrollFollow';
+import { ChevronDown } from 'lucide-react';
 
 interface Props {
   messages: Message[];
@@ -18,6 +20,8 @@ interface Props {
   onRematchChallenge?: (msg: Message) => void;
   onVotePoll?: (messageId: string, optionId: string) => void;
   onEndPoll?: (messageId: string) => void;
+  /** Round 1 (CON-I02): the search match to scroll to and outline. */
+  highlightMessageId?: string | null;
 }
 
 const NOTICE_STYLE: Record<string, { glyph: string; color: string }> = {
@@ -62,17 +66,79 @@ function SystemNotice({ notice, text, time }: { notice: string; text: string; ti
   );
 }
 
-export function MessageList({ messages, myMood, theme, isOtherTyping, pinnedMessageIds = [], onLongPress, onReactionClick, onAcceptChallenge, onDeclineChallenge, onRematchChallenge, onVotePoll, onEndPoll }: Props) {
+export function MessageList({ messages, myMood, theme, isOtherTyping, pinnedMessageIds = [], onLongPress, onReactionClick, onAcceptChallenge, onDeclineChallenge, onRematchChallenge, onVotePoll, onEndPoll, highlightMessageId }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  // CON-I02: bring the current search match into the middle of the screen.
+  useEffect(() => {
+    if (!highlightMessageId) return;
+    const safeId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(highlightMessageId) : highlightMessageId.replace(/["\\]/g, '');
+    const el = scrollRef.current?.querySelector(`[data-message-id="${safeId}"]`) as HTMLElement | null;
+    el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }, [highlightMessageId]);
+  // CON-I08: follow new content only when the reader is near the bottom
+  // (or just sent a message). Reading older messages is never interrupted
+  // by reactions, edits, poll votes or incoming messages; a "Jump to latest"
+  // pill appears instead.
+  const nearBottomRef = useRef(true);
+  const prevLastIdRef = useRef<string | null>(null);
+  const firstScrollDoneRef = useRef(false);
+  const [unseenBelow, setUnseenBelow] = useState(0);
+  const [showJump, setShowJump] = useState(false);
+
+  const scrollToBottom = (behavior: ScrollBehavior) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior });
+    nearBottomRef.current = true;
+    setUnseenBelow(0);
+    setShowJump(false);
+  };
+
+  const handleScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const near = isNearBottom(el);
+    nearBottomRef.current = near;
+    if (near) {
+      setUnseenBelow(0);
+      setShowJump(false);
+    } else {
+      setShowJump(true);
+    }
+  };
 
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTo({
-        top: scrollRef.current.scrollHeight,
-        behavior: 'smooth'
-      });
+    const el = scrollRef.current;
+    const last = messages.length ? messages[messages.length - 1] : null;
+    const lastId = last ? last.id : null;
+    if (!el) { prevLastIdRef.current = lastId; return; }
+    if (!firstScrollDoneRef.current) {
+      if (messages.length > 0) {
+        firstScrollDoneRef.current = true;
+        el.scrollTop = el.scrollHeight;
+        nearBottomRef.current = true;
+      }
+      prevLastIdRef.current = lastId;
+      return;
     }
-  }, [messages, isOtherTyping]);
+    const decision = decideFollow({
+      wasNearBottom: nearBottomRef.current,
+      prevLastId: prevLastIdRef.current,
+      lastId,
+      lastIsMine: last?.sender === 'me',
+    });
+    prevLastIdRef.current = lastId;
+    if (decision === 'follow') {
+      scrollToBottom('smooth');
+    } else if (decision === 'stay-new') {
+      setUnseenBelow(n => n + 1);
+      setShowJump(true);
+    }
+  }, [messages]);
+
+  useEffect(() => {
+    if (isOtherTyping && nearBottomRef.current) scrollToBottom('smooth');
+  }, [isOtherTyping]);
 
   // Re-render just after local midnight so "Today"/"Yesterday" roll over
   // while the chat stays open.
@@ -88,9 +154,11 @@ export function MessageList({ messages, myMood, theme, isOtherTyping, pinnedMess
   const firstSeparatorIndex = daySeparators.findIndex(l => l !== null);
 
   return (
+    <div className="flex-1 min-h-0 relative z-10 flex flex-col">
     <div 
-      className="flex-1 overflow-y-auto no-scrollbar px-4 pt-4 pb-2 relative z-10"
+      className="flex-1 overflow-y-auto no-scrollbar px-4 pt-4 pb-2 relative"
       ref={scrollRef}
+      onScroll={handleScroll}
     >
       <div className="flex flex-col">
         <AnimatePresence initial={false}>
@@ -182,7 +250,8 @@ export function MessageList({ messages, myMood, theme, isOtherTyping, pinnedMess
                       animate={animateAnim}
                       transition={transition}
                       layout="position"
-                      className="relative"
+                      data-message-id={message.id}
+                      className={`relative ${highlightMessageId === message.id ? 'rounded-2xl ring-2 ring-amber-300/80 ring-offset-2 ring-offset-transparent bg-amber-300/10' : ''}`}
                     >
                       {currentMoodObj && message.status === 'sending' && (
                         <motion.div 
@@ -251,6 +320,25 @@ export function MessageList({ messages, myMood, theme, isOtherTyping, pinnedMess
           )}
         </AnimatePresence>
       </div>
+    </div>
+    <AnimatePresence>
+      {showJump && (
+        <motion.button
+          key="jump-latest"
+          type="button"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 8 }}
+          onClick={() => scrollToBottom('smooth')}
+          aria-label={unseenBelow > 0 ? `Jump to latest, ${unseenBelow} new` : 'Jump to latest'}
+          data-testid="jump-to-latest"
+          className="absolute bottom-3 left-1/2 -translate-x-1/2 min-h-[44px] flex items-center gap-1.5 px-4 rounded-full bg-[#0A0A0A]/80 backdrop-blur-md border border-[#00F0FF]/40 text-[13px] font-semibold text-white shadow-[0_0_16px_rgba(0,240,255,0.35)]"
+        >
+          <ChevronDown size={16} className="text-[#00F0FF]" aria-hidden />
+          {unseenBelow > 0 ? `${unseenBelow} new` : 'Jump to latest'}
+        </motion.button>
+      )}
+    </AnimatePresence>
     </div>
   );
 }

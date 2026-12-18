@@ -9,7 +9,15 @@ import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { Play, Heart, MessageCircle, Zap, Share2, Clock, Check, Reply, Copy, Forward, Pin, Pencil, Undo2, Trash2, BarChart3, ChevronLeft, Flame } from 'lucide-react';
 import { ChatBackground } from '../components/ChatBackground';
-import { ChatHeader } from '../components/ChatHeader';
+import { ChatHeader, type ChatMenuItem } from '../components/ChatHeader';
+import { ChatSearchBar } from '../components/chat/ChatSearchBar';
+import { ChatMediaSheet } from '../components/chat/ChatMediaSheet';
+import { MuteChatSheet } from '../components/chat/MuteChatSheet';
+import { findMessageMatches, stepMatch } from '../lib/chat/chatSearch';
+import { groupMembersLine } from '../lib/chat/groupHeader';
+import { getChatPrefs, setChatPrefs } from '../lib/conversationsApi';
+import { blockUser } from '../lib/privacyApi';
+import { User as UserIcon, Users as UsersIcon, Search as SearchIcon, BellOff, Image as ImageIcon, Ban, Flag, Megaphone, X as XIcon } from 'lucide-react';
 import { MessageList } from '../components/MessageList';
 import { ChatInput } from '../components/ChatInput';
 import { GroupCollabCallPanel } from '../components/calling/GroupCollabCallPanel';
@@ -34,18 +42,20 @@ import { useAuthStore } from '../store/authStore';
 import { buildChallengeGameUrl } from '../lib/challengeFlow';
 import { SuggestedReplies } from '../components/SuggestedReplies';
 import { getSmartReplies } from '../lib/smartRepliesEngine';
+import { streakLeftLabel } from '../lib/chat/streakRisk';
 import { useCallStore } from '../store/callStore';
 import { useSignalStore } from '../store/signalStore';
 import { getSignalingUrl } from '../lib/getSignalingUrl';
 import { decryptMessage } from '../lib/e2e/session';
 import { ensureDeviceRegistered } from '../lib/e2e/deviceRegistration';
 import { sendEncryptedEnvelopeToPeer, sendEncryptedToGroup, sendChatMessageHeadless } from '../lib/e2e/chatSend';
+import { extractMentionIds, type MentionCandidate } from '../lib/chat/mentions';
 import { flashToast } from '../lib/flashToast';
 import { encodeChatText, decodeChatText } from '../lib/chatPayload';
 import { isTrustedMediaUrl, trustedMediaUrlOrUndefined } from '../lib/mediaHosts';
 import { getDeletedForMe, markDeletedForMe, getPinnedIds, setPinnedIds } from '../lib/chatLocalMarks';
 import type { ConversationSummary } from '../lib/conversationsApi';
-import { isRealGroupId, listGroupEvents, GROUPS_CHANGED_EVENT, type GroupEvent } from '../lib/groupsApi';
+import { isRealGroupId, listGroupEvents, GROUPS_CHANGED_EVENT, type GroupEvent, getGroup, setPinnedAnnouncement, GROUP_ANNOUNCEMENT_PINNED_TYPE, type PinnedAnnouncement } from '../lib/groupsApi';
 import { fetchInbox, isInboxSeen, markInboxDone } from '../lib/inboxApi';
 import { takeGroupAction, rememberGroupItems } from '../lib/groupChatActions';
 import { tallyVote, parsePollPayload, applyPollEvent } from '../lib/e2ePolls';
@@ -610,16 +620,52 @@ export default function ChatThreadScreen() {
 
   // Low round 3 (CON-B122): the header shows "N members" under a group's name.
   const [groupMemberCount, setGroupMemberCount] = useState<number | null>(null);
+  const [groupMemberIds, setGroupMemberIds] = useState<string[]>([]);
   useEffect(() => {
     if (!chatId || !isGroupChat) return;
     let cancelled = false;
     fetchGroupMembers(chatId)
-      .then(rows => { if (!cancelled && Array.isArray(rows)) setGroupMemberCount(rows.length); })
+      .then(rows => { if (!cancelled && Array.isArray(rows)) { setGroupMemberCount(rows.length); setGroupMemberIds(rows.map(r => r.userId)); } })
       .catch(err => {
         console.warn(`[GroupChat] Roster prefetch failed for ${chatId} — messages will show placeholder sender info until resolved:`, err);
       });
     return () => { cancelled = true; };
   }, [chatId, isGroupChat]);
+
+  // CON-I27: people you can @mention in a real group (everyone but you).
+  const mentionCandidates = React.useMemo<MentionCandidate[]>(() => {
+    if (!isRealGroup || !chatId) return [];
+    return groupMemberIds
+      .filter(id => id && id !== myUserId)
+      .map(id => { const d = resolveGroupSenderDisplay(chatId, id); return { id, name: d.resolved ? d.senderName : '' }; })
+      .filter(c => c.name);
+  }, [isRealGroup, chatId, groupMemberIds, myUserId]);
+
+  // CON-I28: the group's pinned announcement (one per group, set by owner/admins).
+  const [groupPinned, setGroupPinned] = useState<PinnedAnnouncement | null>(null);
+  const [amGroupAdmin, setAmGroupAdmin] = useState(false);
+  useEffect(() => {
+    if (!chatId || !isRealGroup) return;
+    let cancelled = false;
+    const load = () => {
+      getGroup(chatId)
+        .then(g => { if (cancelled) return; setGroupPinned(g.pinnedAnnouncement ?? null); setAmGroupAdmin(g.myRole === 'owner' || g.myRole === 'admin'); })
+        .catch(() => { /* bar just stays hidden */ });
+    };
+    load();
+    window.addEventListener(GROUPS_CHANGED_EVENT, load);
+    return () => { cancelled = true; window.removeEventListener(GROUPS_CHANGED_EVENT, load); };
+  }, [chatId, isRealGroup]);
+  const pinAnnouncementForAll = async (messageId: string | null) => {
+    if (!chatId) return;
+    try {
+      const next = await setPinnedAnnouncement(chatId, messageId);
+      setGroupPinned(next);
+      flashToast(messageId ? '📣 Pinned for everyone' : 'Announcement unpinned');
+    } catch (err: any) {
+      flashToast(err?.status === 403 ? 'Only group admins can pin announcements.' : "Couldn't change the pinned announcement. Try again.");
+    }
+  };
 
   // Once the roster finishes loading (GROUP_ROSTER_CHANGED_EVENT) or a
   // previously-unresolvable member's username becomes known locally
@@ -785,6 +831,10 @@ export default function ChatThreadScreen() {
           // Group messages Part 2 (real groups only — see handleGroupEnvelopesFrame).
           if (data.type === "group-envelopes") { await handleGroupEnvelopesFrame(data, handleData); return; }
           if (data.type === "group-envelopes-ack") return;
+          if (data.type === GROUP_ANNOUNCEMENT_PINNED_TYPE) {
+            if (isRealGroup && data.conversationId === chatId) setGroupPinned(data.pinnedAnnouncement ?? null);
+            return;
+          }
           if (data.type === "group-deleted") {
             if (isRealGroup && data.conversationId === chatId) {
               window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: 'The owner deleted this group.' }));
@@ -848,6 +898,15 @@ export default function ChatThreadScreen() {
                   time: formatClock(new Date(data.timestamp)),
                   ...(isRealGroup && !resolved.fromSelf ? groupSenderFields(data.userId) : {}),
                   ...(isAnnouncement ? { announcement: true } : {}),
+                  ...(isRealGroup && Array.isArray(data.mentions) && data.mentions.length ? (() => {
+                    const ids = (data.mentions as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 50);
+                    const names = ids.flatMap(id => {
+                      const d = resolveGroupSenderDisplay(chatId || 'unknown', id);
+                      const own = id === myUserId ? [currentUser?.displayName || '', currentUser?.username || ''] : [];
+                      return [d.resolved ? d.senderName : '', ...own];
+                    }).filter(Boolean);
+                    return { mentionNames: names, ...(ids.includes(myUserId) && !resolved.fromSelf ? { mentionsMe: true } : {}) };
+                  })() : {}),
                   ...(decoded.replyTo ? { replyTo: { id: decoded.replyTo.id, senderName: quotedIsMine ? 'You' : (isRealGroup ? 'Reply' : (recipientUser.displayName || 'Them')), text: decoded.replyTo.text } } : {}),
                   // "view once" is metadata, not content — sent alongside the
                   // encrypted envelope in the clear (same as `id` already is),
@@ -1587,6 +1646,18 @@ export default function ChatThreadScreen() {
 
   const [sendRipple, setSendRipple] = useState<{id: string, color: string} | null>(null);
   const [reportTarget, setReportTarget] = useState<{ userId: string; name: string; message: { id: string; text?: string; conversationId?: string } } | null>(null);
+  // Round 1 (CON-I06 / CON-I02): fuller chat menu and search inside the chat.
+  const [chatSearchOpen, setChatSearchOpen] = useState(false);
+  const [chatSearchQuery, setChatSearchQuery] = useState('');
+  const [chatSearchIndex, setChatSearchIndex] = useState(-1);
+  const [jumpMessageId, setJumpMessageId] = useState<string | null>(null);
+  const [showMediaSheet, setShowMediaSheet] = useState(false);
+  const [showMuteSheet, setShowMuteSheet] = useState(false);
+  const [chatMuted, setChatMuted] = useState(false);
+  const [chatMutedUntil, setChatMutedUntil] = useState<string | null>(null);
+  const [showBlockConfirm, setShowBlockConfirm] = useState(false);
+  const [blockBusy, setBlockBusy] = useState(false);
+  const [reportPersonOpen, setReportPersonOpen] = useState(false);
   const [groupSettings, setGroupSettings] = useState<{ slowModeCooldown: number; disappearingTTL: number }>({ slowModeCooldown: 0, disappearingTTL: 0 });
   const [showGroupSettings, setShowGroupSettings] = useState(false);
   const [showForwardSheet, setShowForwardSheet] = useState(false);
@@ -1826,6 +1897,68 @@ export default function ChatThreadScreen() {
     return withGroupSeenBy(visible);
   }, [messages, deletedIds, groupReads, isRealGroup, chatId, myUserId]);
 
+  // CON-I02: matches for the in-chat search, oldest first.
+  const chatSearchMatches = React.useMemo(
+    () => (chatSearchOpen ? findMessageMatches(displayMessages as any[], chatSearchQuery) : []),
+    [chatSearchOpen, chatSearchQuery, displayMessages],
+  );
+  useEffect(() => {
+    // New words: start from the newest match, like other chat apps.
+    setChatSearchIndex(chatSearchMatches.length ? chatSearchMatches.length - 1 : -1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatSearchQuery, chatSearchOpen]);
+  useEffect(() => {
+    if (chatSearchIndex >= chatSearchMatches.length) setChatSearchIndex(chatSearchMatches.length - 1);
+  }, [chatSearchMatches.length, chatSearchIndex]);
+  const highlightMessageId = chatSearchOpen && chatSearchIndex >= 0 ? chatSearchMatches[chatSearchIndex] : jumpMessageId;
+  useEffect(() => {
+    if (!jumpMessageId) return;
+    const t = setTimeout(() => setJumpMessageId(null), 2500);
+    return () => clearTimeout(t);
+  }, [jumpMessageId]);
+  // Opening a chat from a chat-list search hit (?q=…) starts the search here.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const q = params.get('q');
+    if (q && q.trim().length >= 2) { setChatSearchQuery(q.slice(0, 100)); setChatSearchOpen(true); }
+    else if (params.get('search') === '1') setChatSearchOpen(true); // Group Info's Search button
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatId]);
+  // Your own mute for this chat (saved on the server).
+  const prefsChatId = isGroupChat ? (isRealGroup ? chatId : null) : (resolvedChat.signalingUserId ? chatId : null);
+  useEffect(() => {
+    let active = true;
+    if (!prefsChatId) return;
+    getChatPrefs(prefsChatId).then(p => { if (active) { setChatMuted(p.muted); setChatMutedUntil(p.mutedUntil ?? null); } }).catch(() => {});
+    return () => { active = false; };
+  }, [prefsChatId]);
+  const applyChatMute = async (muted: boolean, hours?: number) => {
+    setShowMuteSheet(false);
+    if (!prefsChatId) { window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: "This chat can't be muted yet" })); return; }
+    try {
+      const p = await setChatPrefs(prefsChatId, muted ? { muted: true, ...(hours ? { muteForHours: hours } : {}) } : { muted: false });
+      setChatMuted(p.muted);
+      setChatMutedUntil(p.mutedUntil ?? null);
+      window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: !p.muted ? '🔔 Unmuted' : hours ? `🔕 Muted for ${hours === 8 ? '8 hours' : '1 week'}` : '🔕 Muted' }));
+    } catch (e: any) {
+      window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `⚠️ ${e?.message || "Couldn't change the mute"}` }));
+    }
+  };
+  const openProfileOrInfo = () => {
+    if (isGroupChat) navigate(`/group/info?id=${chatId}`);
+    else if (recipientUser.username) navigate(`/profile/${recipientUser.username}`);
+  };
+  const chatMenuItems: ChatMenuItem[] = [
+    { id: 'profile', label: isGroupChat ? 'Group info' : 'View profile', icon: isGroupChat ? <UsersIcon size={18} className="text-[#00F0FF]" aria-hidden /> : <UserIcon size={18} className="text-[#00F0FF]" aria-hidden />, onClick: openProfileOrInfo },
+    { id: 'search', label: 'Search in chat', icon: <SearchIcon size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setChatSearchOpen(true) },
+    { id: 'mute', label: chatMuted ? 'Muted' : 'Mute notifications', hint: chatMuted ? 'Change' : undefined, icon: <BellOff size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setShowMuteSheet(true) },
+    { id: 'media', label: 'Media, links & docs', icon: <ImageIcon size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setShowMediaSheet(true) },
+    ...(!isGroupChat && resolvedChat.signalingUserId ? [
+      { id: 'block', label: 'Block', danger: true, icon: <Ban size={18} aria-hidden />, onClick: () => setShowBlockConfirm(true) },
+      { id: 'report', label: 'Report', danger: true, icon: <Flag size={18} aria-hidden />, onClick: () => setReportPersonOpen(true) },
+    ] as ChatMenuItem[] : []),
+  ];
+
   function withGroupSeenBy(messages: Message[]): Message[] {
     if (!isRealGroup || !chatId) return messages;
     const roster = getCachedGroupMembers(chatId) || [];
@@ -2048,6 +2181,9 @@ export default function ChatThreadScreen() {
 
   const handleSendMessage = (text: string, isPulsed: boolean = false, viewOnce: boolean = false) => {
     const online = !!(socket && socket.readyState === WebSocket.OPEN);
+    // CON-I27: who was @mentioned (real groups only; ids go to the server, never the text).
+    const mentionIds = isRealGroup ? extractMentionIds(text, mentionCandidates) : [];
+    const mentionNames = mentionCandidates.filter(c => mentionIds.includes(c.id)).map(c => c.name);
 
     const newMessage: Message = {
       id: Date.now().toString() + "_" + Math.floor(Math.random() * 1000000),
@@ -2067,7 +2203,8 @@ export default function ChatThreadScreen() {
         senderName: replyingTo.sender === 'me' ? 'You' : recipientUser.displayName,
         text: replyingTo.type === 'text' ? replyingTo.text : 'Attachment'
       } : undefined,
-      ...(viewOnce ? { viewOnce: true, viewOnceOpened: false } : {})
+      ...(viewOnce ? { viewOnce: true, viewOnceOpened: false } : {}),
+      ...(mentionNames.length ? { mentionNames } : {})
     } as Message;
 
     setMessages(prev => [...prev, newMessage]);
@@ -2104,7 +2241,7 @@ export default function ChatThreadScreen() {
         // Sender-Key-style model senderKeys.ts uses for groups. `id` is
         // sent alongside (not secret — an opaque local id) so the recipient
         // can later apply a recall/edit referencing this same message.
-        broadcastEncryptedEnvelope(socket!, "live-chat-message", wireText, { id: newMessage.id, viewOnce }).then(ok => {
+        broadcastEncryptedEnvelope(socket!, "live-chat-message", wireText, { id: newMessage.id, viewOnce, ...(mentionIds.length ? { mentions: mentionIds } : {}) }).then(ok => {
           if (!ok) {
             console.error('[E2E] Failed to encrypt/send message — it was not delivered to any device');
             // CON-B31: it used to be marked 'queued' without going into the
@@ -2198,7 +2335,8 @@ export default function ChatThreadScreen() {
       const targets = onlyUserIds ? members.filter(u => onlyUserIds.includes(u)) : members;
       const silent = !!extraFields.silent || !GROUP_COUNTED_TYPES.has(wsType);
       const inner = JSON.stringify({ t: wsType, p: plaintext, x: extraFields });
-      const result = await sendEncryptedToGroup(activeSocket, myUserId, targets, inner, { silent });
+      const mentions = Array.isArray(extraFields.mentions) ? extraFields.mentions.filter((x: unknown) => typeof x === 'string') : undefined;
+      const result = await sendEncryptedToGroup(activeSocket, myUserId, targets, inner, { silent, mentions });
       if (result.membersWithoutDevices.length) {
         console.warn(`[E2E] Group: ${result.membersWithoutDevices.length} member(s) have never opened SkrimChat on a device yet — they can't receive this message.`);
       }
@@ -3590,7 +3728,11 @@ export default function ChatThreadScreen() {
         bond={bond!}
         onBondClick={() => bond && setShowSparkDetail(true)}
         isGroup={isGroupChat}
-        subtitle={isGroupChat && groupMemberCount ? `${groupMemberCount} ${groupMemberCount === 1 ? 'member' : 'members'}` : undefined}
+        subtitle={isGroupChat && groupMemberCount ? groupMembersLine(
+          // CON-I13: names of the people in the group (you last), not only a count.
+          [...groupMemberIds.filter(id => id !== myUserId), ...groupMemberIds.filter(id => id === myUserId)].map(id => { if (id === myUserId) return 'You'; const d = resolveGroupSenderDisplay(chatId!, id); return d.resolved ? d.senderName : ''; }),
+          groupMemberCount,
+        ) : undefined}
         // CON-B43 + DECISIONS.md #5: the Group Settings sheet only offered
         // slow mode and disappearing messages, and neither was ever saved
         // or sent to anyone. Hidden until they're real.
@@ -3599,13 +3741,8 @@ export default function ChatThreadScreen() {
         onToggleChatLock={handleToggleChatLock}
         readReceiptsEnabled={readReceiptsEnabledForThisChat}
         onToggleReadReceipts={handleToggleReadReceiptsForChat}
-        onProfileClick={() => {
-          if (isGroupChat) {
-            navigate(`/group/info?id=${chatId}`);
-          } else if (recipientUser.username) {
-            navigate(`/profile/${recipientUser.username}`);
-          }
-        }}
+        onProfileClick={openProfileOrInfo}
+        extraMenuItems={chatMenuItems}
         pinnedText={pinnedMessages.length > 0 ? (pinnedMessages[pinnedIndex % pinnedMessages.length].type === 'text' ? (pinnedMessages[pinnedIndex % pinnedMessages.length] as any).text : '📎 Media') : undefined}
         pinnedCount={pinnedMessages.length}
         onPinnedBannerClick={() => { if (pinnedMessages.length > 1) setPinnedIndex(i => (i + 1) % pinnedMessages.length); }}
@@ -3676,6 +3813,41 @@ export default function ChatThreadScreen() {
           }
         }}
       />
+
+      {isRealGroup && groupPinned && (() => {
+        const found = messages.find(m => String(m.id) === groupPinned.messageId && !m.recalled && !deletedIds.has(String(m.id)));
+        const label = found && found.type === 'text' ? (found as any).text : 'Announcement pinned. Open Group Info to read it.';
+        return (
+          <div className="mx-3 mt-2 flex items-center gap-2 rounded-xl bg-neon-blue/10 border border-neon-blue/30 px-3 py-2" data-testid="pinned-announcement-bar">
+            <button
+              type="button"
+              className="flex-1 min-w-0 flex items-center gap-2 text-left"
+              onClick={() => { if (found) setJumpMessageId(String(found.id)); else navigate(`/group/info?id=${chatId}`); }}
+              aria-label="Go to pinned announcement"
+            >
+              <Megaphone size={16} className="text-neon-blue shrink-0" aria-hidden />
+              <span className="text-[13px] text-white truncate">{label}</span>
+            </button>
+            {amGroupAdmin && (
+              <button type="button" onClick={() => pinAnnouncementForAll(null)} className="hit-44 p-1 text-white/60 hover:text-white shrink-0" aria-label="Unpin announcement for everyone">
+                <XIcon size={16} />
+              </button>
+            )}
+          </div>
+        );
+      })()}
+
+      {chatSearchOpen && (
+        <ChatSearchBar
+          query={chatSearchQuery}
+          onQueryChange={setChatSearchQuery}
+          index={chatSearchIndex}
+          count={chatSearchMatches.length}
+          onPrev={() => setChatSearchIndex(i => stepMatch(i, chatSearchMatches.length, -1))}
+          onNext={() => setChatSearchIndex(i => stepMatch(i, chatSearchMatches.length, 1))}
+          onClose={() => { setChatSearchOpen(false); setChatSearchQuery(''); }}
+        />
+      )}
 
       {/* Phase 12: inline collaboration room — real E2E-path chat (this
           screen's own MessageList/ChatInput below, NOT StreamChat) side by
@@ -3776,7 +3948,7 @@ export default function ChatThreadScreen() {
            {/* Low round 12 (VIS-B10/B15): app colours, and no button that does nothing. */}
            <div className="bg-gradient-to-r from-neon-purple/90 to-neon-blue/80 rounded-xl p-3 flex items-center gap-2 shadow-lg">
               <Flame className="w-5 h-5 text-white shrink-0" aria-hidden="true" />
-              <span className="text-white font-medium text-sm">Your {bond.count}-day flow ends at midnight. Send a message to keep it going.</span>
+              <span className="text-white font-medium text-sm">Your {bond.count}-day flow ends at midnight ({streakLeftLabel()}). Send a message to keep it going.</span>
            </div>
         </div>
       )}
@@ -3821,6 +3993,7 @@ export default function ChatThreadScreen() {
         onRematchChallenge={handleRematchChallenge}
         onVotePoll={handleVotePoll}
         onEndPoll={handleEndPoll}
+        highlightMessageId={highlightMessageId}
       />
 
       <SuggestedReplies 
@@ -3835,7 +4008,13 @@ export default function ChatThreadScreen() {
           metadata, never shown as if already sent. Tap to edit/reschedule
           or cancel; cancelling here guarantees nothing gets sent. */}
       {scheduledItems.length > 0 && (
-        <div className="px-4 pb-2 flex flex-col gap-1.5 shrink-0">
+        <div className="px-4 pb-2 flex flex-col gap-1.5 shrink-0" data-testid="scheduled-strip">
+          {/* CON-I17: how many are waiting, and an honest note on when they go. */}
+          <div className="flex items-center gap-2 text-[11px] text-white/55 px-1">
+            <Clock className="w-3 h-3 text-neon-purple shrink-0" aria-hidden />
+            <span className="font-bold text-white/75">Scheduled ({scheduledItems.length})</span>
+            <span className="truncate">· sends while this chat is open</span>
+          </div>
           {scheduledItems.map(item => (
             <button
               key={item.id}
@@ -3844,13 +4023,18 @@ export default function ChatThreadScreen() {
             >
               <Clock className="w-3.5 h-3.5 text-neon-purple shrink-0" />
               <span className="flex-1 text-white/80 text-xs truncate">{item.text}</span>
+              {(item.scheduledFor || 0) <= Date.now() ? (
+                <span className="text-amber-300 text-[10px] font-bold shrink-0">Sending now</span>
+              ) : (
               <span className="text-white/40 text-[10px] shrink-0">
                 {new Date(item.scheduledFor || 0).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
               </span>
+              )}
               <span
                 role="button"
+                aria-label="Cancel scheduled message"
                 onClick={(e) => { e.stopPropagation(); removeOutboxItem(item.id); }}
-                className="w-5 h-5 rounded-full bg-white/10 flex items-center justify-center text-white/50 hover:text-white shrink-0"
+                className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-white/50 hover:text-white shrink-0"
               >
                 ✕
               </span>
@@ -3880,6 +4064,9 @@ export default function ChatThreadScreen() {
          </div>
          ) : (
          <ChatInput
+            key={chatId || 'chat'}
+            draftKey={chatId || undefined}
+            mentionCandidates={mentionCandidates}
             currentMood={mood}
             onSetMood={handleSetMood}
             onSendMessage={handleSendMessage}
@@ -4244,6 +4431,16 @@ export default function ChatThreadScreen() {
                <Pin size={18} aria-hidden />
                {pinnedIds.includes(String(actionMessage.id)) ? 'Unpin Message' : 'Pin Message'}
              </button>
+             {isRealGroup && amGroupAdmin && actionMessage.type === 'text' && (actionMessage as any).announcement && !actionMessage.recalled && (
+             <button className="w-full flex items-center gap-3 px-4 py-3 text-white/90 hover:bg-white/10 transition-colors border-b border-white/5" data-testid="pin-announcement-all" onClick={() => {
+               const isPinned = groupPinned?.messageId === String(actionMessage.id);
+               void pinAnnouncementForAll(isPinned ? null : String(actionMessage.id));
+               setActionMessage(null);
+             }}>
+               <Megaphone size={18} aria-hidden />
+               {groupPinned?.messageId === String(actionMessage.id) ? 'Unpin for everyone' : 'Pin at top for everyone'}
+             </button>
+             )}
              {actionMessage.sender === 'me' ? (
                <>
                  {isRealGroup && (
@@ -4375,6 +4572,60 @@ export default function ChatThreadScreen() {
             </div>
           </div>
         </div>
+      )}
+
+      {showMediaSheet && (
+        <ChatMediaSheet
+          messages={displayMessages as any[]}
+          onClose={() => setShowMediaSheet(false)}
+          onShowMessage={(id) => { setShowMediaSheet(false); setJumpMessageId(id); }}
+        />
+      )}
+      {showMuteSheet && (
+        <MuteChatSheet isMuted={chatMuted} mutedUntil={chatMutedUntil} onChoose={applyChatMute} onClose={() => setShowMuteSheet(false)} />
+      )}
+      {showBlockConfirm && (
+        <div className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center" role="dialog" aria-label={`Block ${recipientUser.displayName}?`}>
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => !blockBusy && setShowBlockConfirm(false)} />
+          <div className="relative w-full max-w-sm bg-[#0A0A12] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5 flex flex-col gap-3">
+            <h2 className="text-white text-base font-bold">Block {recipientUser.displayName}?</h2>
+            <p className="text-white/60 text-sm">They won't be able to message or call you. You can unblock them later from their profile or Settings.</p>
+            <div className="flex gap-2">
+              <button type="button" disabled={blockBusy} onClick={() => setShowBlockConfirm(false)} className="flex-1 min-h-[44px] rounded-full bg-white/10 text-white text-sm font-semibold">Cancel</button>
+              <button
+                type="button"
+                disabled={blockBusy}
+                data-testid="confirm-block"
+                onClick={async () => {
+                  if (!resolvedChat.signalingUserId) return;
+                  setBlockBusy(true);
+                  try {
+                    await blockUser(resolvedChat.signalingUserId);
+                    window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `🚫 ${recipientUser.displayName} is blocked` }));
+                    setShowBlockConfirm(false);
+                  } catch (e: any) {
+                    window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `⚠️ ${e?.message || "Couldn't block right now"}` }));
+                  } finally {
+                    setBlockBusy(false);
+                  }
+                }}
+                className="flex-1 min-h-[44px] rounded-full bg-red-500/90 text-white text-sm font-semibold disabled:opacity-60"
+              >
+                {blockBusy ? 'Blocking…' : 'Block'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {reportPersonOpen && resolvedChat.signalingUserId && (
+        <ReportUserSheet
+          isOpen
+          onClose={() => setReportPersonOpen(false)}
+          reportedUserId={resolvedChat.signalingUserId}
+          displayName={recipientUser.displayName}
+          mode="profile"
+          onAlsoBlock={async () => { await blockUser(resolvedChat.signalingUserId!); }}
+        />
       )}
 
       <ReportUserSheet

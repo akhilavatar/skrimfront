@@ -17,24 +17,36 @@ function toLocalInputValue(ms: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-const PRESETS = [
+/** Next local midnight (12:00 AM) after `now` — for birthday wishes. */
+export function nextMidnight(now: number = Date.now()): number {
+  const d = new Date(now);
+  d.setHours(24, 0, 0, 0);
+  return d.getTime();
+}
+
+/** Tomorrow at the given local hour. */
+export function tomorrowAt(hour: number, now: number = Date.now()): number {
+  const d = new Date(now);
+  d.setDate(d.getDate() + 1);
+  d.setHours(hour, 0, 0, 0);
+  return d.getTime();
+}
+
+/** Today at the given hour, or tomorrow if that time has passed. */
+export function nextAt(hour: number, now: number = Date.now()): number {
+  const d = new Date(now);
+  d.setHours(hour, 0, 0, 0);
+  if (d.getTime() <= now) d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
+
+// CON-I16: midnight (birthday wishes) and early-morning presets.
+export const SCHEDULE_PRESETS = [
   { label: 'In 1 hour', getTime: () => Date.now() + 60 * 60 * 1000 },
-  {
-    label: 'Tonight 8 PM', getTime: () => {
-      const d = new Date();
-      d.setHours(20, 0, 0, 0);
-      if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
-      return d.getTime();
-    }
-  },
-  {
-    label: 'Tomorrow 9 AM', getTime: () => {
-      const d = new Date();
-      d.setDate(d.getDate() + 1);
-      d.setHours(9, 0, 0, 0);
-      return d.getTime();
-    }
-  },
+  { label: 'Tonight 8 PM', getTime: () => nextAt(20) },
+  { label: '12:00 AM tonight', getTime: () => nextMidnight() },
+  { label: 'Tomorrow 7 AM', getTime: () => tomorrowAt(7) },
+  { label: 'Tomorrow 9 AM', getTime: () => tomorrowAt(9) },
 ];
 
 export function ScheduleSendSheet({ initialText, initialScheduledFor, onConfirm, onDelete, onClose }: Props) {
@@ -84,11 +96,11 @@ export function ScheduleSendSheet({ initialText, initialScheduledFor, onConfirm,
         />
 
         <div className="flex gap-2 flex-wrap mb-4">
-          {PRESETS.map(p => (
+          {SCHEDULE_PRESETS.map(p => (
             <button
               key={p.label}
               onClick={() => commit(p.getTime())}
-              className="px-3 py-1.5 rounded-full text-xs font-bold bg-white/5 text-gray-300 border border-transparent hover:border-neon-purple/40 hover:text-neon-purple transition-colors"
+              className="min-h-[36px] px-3 py-1.5 rounded-full text-xs font-bold bg-white/5 text-gray-300 border border-transparent hover:border-neon-purple/40 hover:text-neon-purple transition-colors"
             >
               {p.label}
             </button>
@@ -105,6 +117,11 @@ export function ScheduleSendSheet({ initialText, initialScheduledFor, onConfirm,
         />
 
         {error && <div className="text-red-400 text-xs font-medium mb-2">{error}</div>}
+
+        {/* CON-I17: say plainly when a scheduled message actually goes out. */}
+        <p className="text-white/55 text-xs leading-snug mb-2" data-testid="schedule-open-note">
+          Scheduled messages send from this device while Skrim is open on this chat. If you're away at that time, it sends the next time you open this chat.
+        </p>
 
         <div className="flex gap-2 mt-2">
           {isEditing && onDelete && (

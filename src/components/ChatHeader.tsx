@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Theme, Mood } from '../types';
 import { BondData } from '../lib/bondEngine';
 import { BondIcon } from './BondIcon';
+import { isStreakAtRisk, streakLeftLabel } from '../lib/chat/streakRisk';
 import { CHAT_MOODS } from '../constants/moods';
 
 /** Fired when another sheet opens in the chat, so the ⋮ menu doesn't stay open behind it. */
@@ -35,6 +36,18 @@ interface Props {
   onToggleChatLock?: () => void;
   readReceiptsEnabled?: boolean;
   onToggleReadReceipts?: () => void;
+  /** Round 1 (CON-I06): more chat actions shown at the top of the ⋮ menu. */
+  extraMenuItems?: ChatMenuItem[];
+}
+
+export interface ChatMenuItem {
+  id: string;
+  label: string;
+  icon?: React.ReactNode;
+  onClick: () => void;
+  danger?: boolean;
+  /** Small grey text on the right, e.g. "On" or "8h". */
+  hint?: string;
 }
 
 export function ChatHeader({
@@ -60,7 +73,8 @@ export function ChatHeader({
   isChatLocked,
   onToggleChatLock,
   readReceiptsEnabled,
-  onToggleReadReceipts
+  onToggleReadReceipts,
+  extraMenuItems
 }: Props) {
   const [showMenu, setShowMenu] = useState(false);
   const [showMoodReactions, setShowMoodReactions] = useState(false);
@@ -205,9 +219,23 @@ export function ChatHeader({
         {/* Medium round 13 (CON-B68): 44 px buttons, spaced so video and voice aren't mis-tapped. */}
         <div className="flex items-center gap-1.5 shrink-0">
           {bond && bond.count > 0 && (
-            <button onClick={onBondClick} aria-label={`Chat streak: ${bond.count} ${bond.count === 1 ? 'day' : 'days'}`} title="Chat streak" className="min-h-[44px] flex items-center bg-white/5 px-2.5 rounded-full border border-orange-500/30 hover:bg-white/10 transition-colors">
-              <BondIcon flow={bond} />
-            </button>
+            (() => {
+              // CON-I18: an at-risk streak glows amber and says how long is left.
+              const risk = isStreakAtRisk(bond);
+              const left = risk ? streakLeftLabel() : '';
+              return (
+                <button
+                  onClick={onBondClick}
+                  aria-label={`Chat streak: ${bond.count} ${bond.count === 1 ? 'day' : 'days'}${risk ? `, ends in ${left.replace(' left', '')}` : ''}`}
+                  title={risk ? 'Streak ends at midnight' : 'Chat streak'}
+                  data-testid={risk ? 'streak-chip-at-risk' : 'streak-chip'}
+                  className={`min-h-[44px] flex items-center gap-1 px-2.5 rounded-full border transition-colors ${risk ? 'bg-amber-500/15 border-amber-400/70 animate-pulse shadow-[0_0_12px_rgba(251,191,36,0.45)]' : 'bg-white/5 border-orange-500/30 hover:bg-white/10'}`}
+                >
+                  <BondIcon flow={bond} />
+                  {risk && <span className="text-amber-300 text-[11px] font-bold whitespace-nowrap">{left}</span>}
+                </button>
+              );
+            })()
           )}
           
           <button 
@@ -244,8 +272,28 @@ export function ChatHeader({
                     initial={{ opacity: 0, scale: 0.95, y: 10 }}
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.95, y: 10 }}
-                    className="absolute right-0 top-full mt-2 w-56 bg-skrim-surface-2 border border-white/10 rounded-xl shadow-2xl overflow-hidden z-50 origin-top-right p-1.5"
+                    className="absolute right-0 top-full mt-2 w-60 max-h-[70vh] overflow-y-auto bg-skrim-surface-2 border border-white/10 rounded-xl shadow-2xl z-50 origin-top-right p-1.5"
+                    role="menu"
                   >
+                    {extraMenuItems?.map((item, i) => (
+                      <React.Fragment key={item.id}>
+                        {item.danger && i > 0 && !extraMenuItems[i - 1].danger && <div className="h-px bg-white/10 my-1" aria-hidden />}
+                        <button
+                          role="menuitem"
+                          data-testid={`chat-menu-${item.id}`}
+                          className={`w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm transition-colors hover:bg-white/10 ${item.danger ? 'text-red-400' : 'text-white'}`}
+                          onClick={() => {
+                            setShowMenu(false);
+                            item.onClick();
+                          }}
+                        >
+                          {item.icon}
+                          <span className="font-medium flex-1 text-left">{item.label}</span>
+                          {item.hint && <span className="text-white/45 text-xs">{item.hint}</span>}
+                        </button>
+                      </React.Fragment>
+                    ))}
+                    {extraMenuItems && extraMenuItems.length > 0 && <div className="h-px bg-white/10 my-1" aria-hidden />}
                     <button
                       className="w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm transition-colors text-white hover:bg-white/10"
                       onClick={() => {

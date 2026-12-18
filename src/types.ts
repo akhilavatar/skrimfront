@@ -59,6 +59,10 @@ export interface TextMessage extends BaseMessage {
   viewOnceOpened?: boolean;
   /** Real group announcement (sent by an admin/owner — every receiver checks the sender's role). */
   announcement?: boolean;
+  /** CON-I27: names written as "@Name" in this group message (coloured in the bubble). */
+  mentionNames?: string[];
+  /** CON-I27: this group message @mentioned you. */
+  mentionsMe?: boolean;
 }
 
 /**

@@ -275,7 +275,7 @@ export async function sendEncryptedToGroup(
   myUserId: string,
   memberUserIds: string[],
   innerPlaintext: string,
-  options: { silent?: boolean } = {}
+  options: { silent?: boolean; mentions?: string[] } = {}
 ): Promise<GroupSendResult> {
   const fail: GroupSendResult = { ok: false, devicesReached: 0, membersWithoutDevices: [] };
   if (activeSocket.readyState !== WebSocket.OPEN) return fail;
@@ -283,6 +283,10 @@ export async function sendEncryptedToGroup(
   await ensureDeviceRegistered();
   const myDeviceId = await getMyDeviceId();
   const others = Array.from(new Set(memberUserIds.filter(id => id && id !== myUserId)));
+  // Round 1 (CON-I27): only the ids of people named with @ go to the server,
+  // never the text, so it can show them an @ badge and notify them.
+  const mentions = Array.from(new Set((options.mentions || []).filter(id => others.includes(id)))).slice(0, 50);
+  let mentionsSent = false;
   const deviceMap = await lookupActiveDeviceIds([...others, myUserId]);
 
   const targets: { userId: string; deviceId: string }[] = [];
@@ -325,7 +329,9 @@ export async function sendEncryptedToGroup(
   let frameBytes = 0;
   const flush = () => {
     if (!frame.length) return;
-    activeSocket.send(JSON.stringify({ type: 'group-envelopes', senderDeviceId: myDeviceId, ...(options.silent ? { silent: true } : {}), envelopes: frame }));
+    const withMentions = mentions.length > 0 && !mentionsSent;
+    mentionsSent = mentionsSent || withMentions;
+    activeSocket.send(JSON.stringify({ type: 'group-envelopes', senderDeviceId: myDeviceId, ...(options.silent ? { silent: true } : {}), ...(withMentions ? { mentions } : {}), envelopes: frame }));
     frame = [];
     frameBytes = 0;
   };

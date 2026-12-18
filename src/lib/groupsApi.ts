@@ -15,7 +15,12 @@ export interface Group {
   description?: string | null; rules?: string | null; visibility?: GroupVisibility;
   createdBy: string | null; createdByName?: string | null; createdAt: string; memberCount: number; myRole: GroupRole; members?: GroupMember[];
   skipped?: SkippedMember[];
+  /** CON-I28: the one announcement pinned at the top of the chat (message id only; text stays encrypted). */
+  pinnedAnnouncement?: PinnedAnnouncement | null;
 }
+export interface PinnedAnnouncement { messageId: string; pinnedBy: string | null; pinnedByName: string | null; pinnedAt: string }
+/** Live event other members get when an admin pins or unpins an announcement. */
+export const GROUP_ANNOUNCEMENT_PINNED_TYPE = 'group-announcement-pinned';
 export interface GroupDetails { description?: string | null; rules?: string | null; visibility?: GroupVisibility }
 
 /** "Added 3 · 1 couldn't be added (blocked)" style summary for toasts. */
@@ -71,6 +76,12 @@ export async function setGroupRole(id: string, userId: string, role: 'admin' | '
 }
 export async function leaveGroup(id: string) {
   await call('POST', `/groups/${encodeURIComponent(id)}/leave`); changed();
+}
+/** CON-I28: owner/admins pin one announcement for the whole group (null unpins). */
+export async function setPinnedAnnouncement(id: string, messageId: string | null): Promise<PinnedAnnouncement | null> {
+  const r = await call<{ pinnedAnnouncement: PinnedAnnouncement | null }>('PUT', `/groups/${encodeURIComponent(id)}/pinned-announcement`, { messageId });
+  changed();
+  return r.pinnedAnnouncement;
 }
 /** Owner only: deletes the group for everyone. */
 export async function deleteGroup(id: string) {

@@ -6,7 +6,7 @@ import { Lock, Search, MessageCircle, CheckCircle, XCircle, Play, Zap, Settings,
 import { motion, AnimatePresence, useMotionValue, animate as animateValue } from 'motion/react';
 import { GlassCard, FollowButton } from '../components/ui';
 import { listResolvedContacts, resolveAndSaveContact, type ResolvedContact } from '../lib/contactResolution';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, useParams } from 'react-router-dom';
 import {
   listConversations,
   listConversationStreaks,
@@ -53,9 +53,15 @@ import { sendChatMessageHeadless } from '../lib/e2e/chatSend';
 import { getBlockedUsers, getRestrictedUsers } from '../lib/privacyApi';
 import { friendlyError } from '../lib/friendlyError';
 import { groupAvatar } from '../lib/groupAvatar';
+import { useChatDraft } from '../hooks/useChatDraft';
+import { draftPreview } from '../lib/chat/chatDrafts';
+import { chipUnreadCounts, chipBadge } from '../lib/chat/chatFilters';
+import { isStreakAtRisk, streakLeftLabel } from '../lib/chat/streakRisk';
+import { searchSavedChat } from '../lib/chat/chatSearch';
+import { profileLink } from '../lib/profileLink';
 
 
-function SwipeableChatRow({ chat, onClick, folderId, onOpenFolderPicker, onMute, onPin, onDelete }: { chat: any, onClick: any, folderId?: string | null, onOpenFolderPicker?: () => void, onMute?: () => void, onPin?: () => void, onDelete?: () => void, key?: React.Key }) {
+function SwipeableChatRow({ chat, onClick, folderId, onOpenFolderPicker, onMute, onPin, onDelete, selected }: { chat: any, onClick: any, folderId?: string | null, onOpenFolderPicker?: () => void, onMute?: () => void, onPin?: () => void, onDelete?: () => void, selected?: boolean, key?: React.Key }) {
     const navigate = useNavigate();
     const { width } = useWindowDimensions();
     const isMobile = width < 768;
@@ -67,6 +73,8 @@ function SwipeableChatRow({ chat, onClick, folderId, onOpenFolderPicker, onMute,
     const x = useMotionValue(0);
     const draggedRef = React.useRef(false);
     const [menuOpen, setMenuOpen] = useState(false);
+    // CON-I09: half-typed text waiting in this chat.
+    const draft = useChatDraft(chat.id);
     const settle = (open: boolean) => {
         setDragX(open ? -ACTIONS_WIDTH : 0);
         void animateValue(x, open ? -ACTIONS_WIDTH : 0, { type: 'spring', stiffness: 400, damping: 36 });
@@ -139,7 +147,8 @@ function SwipeableChatRow({ chat, onClick, folderId, onOpenFolderPicker, onMute,
 
             {/* Draggable Top Layer */}
             <motion.div 
-                className={`flex items-center gap-3 px-4 py-3 relative z-10 hover:bg-white/[0.03] transition-colors border-b border-white/[0.04] bg-[#0A0A12] ${chat.pinned ? 'bg-neon-purple/[0.03]' : ''} ${isMobile ? '' : 'cursor-pointer'}`}
+                className={`flex items-center gap-3 px-4 py-3 relative z-10 hover:bg-white/[0.03] transition-colors border-b border-white/[0.04] ${selected ? 'bg-white/[0.07]' : 'bg-[#0A0A12]'} ${chat.pinned && !selected ? 'bg-neon-purple/[0.03]' : ''} ${isMobile ? '' : 'cursor-pointer'}`}
+                aria-current={selected ? 'true' : undefined}
                 drag={isMobile ? "x" : false}
                 dragConstraints={{ left: -ACTIONS_WIDTH, right: 80 }}
                 dragElastic={0.1}
@@ -206,7 +215,16 @@ function SwipeableChatRow({ chat, onClick, folderId, onOpenFolderPicker, onMute,
                         <div className="ml-2 mt-[1px]">
                           {(() => {
                             const flow = getBond(chat.id);
-                            if (flow && flow.count > 0) return <BondIcon flow={flow} />;
+                            if (flow && flow.count > 0) {
+                              // CON-I18: amber dot when the streak is about to break.
+                              const risk = isStreakAtRisk(flow);
+                              return (
+                                <span className="flex items-center gap-1">
+                                  <BondIcon flow={flow} />
+                                  {risk && <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse shadow-[0_0_6px_rgba(251,191,36,0.9)]" aria-label={`Streak ends in ${streakLeftLabel().replace(' left', '')}`} data-testid="row-streak-risk" />}
+                                </span>
+                              );
+                            }
                             return null;
                           })()}
                         </div>
@@ -216,10 +234,17 @@ function SwipeableChatRow({ chat, onClick, folderId, onOpenFolderPicker, onMute,
                         {folderId && <Folder className="w-3 h-3 text-gray-500 ml-1.5 shrink-0" />}
                     </div>
                     <div className="flex items-center">
+                        {draft && !(chat.unread > 0) ? (
+                        <p className="text-[13px] truncate leading-tight mt-1 text-gray-400" data-testid="chat-row-draft">
+                            <span className="text-[#FF2E9F] font-semibold mr-1">Draft:</span>
+                            {draftPreview(draft)}
+                        </p>
+                        ) : (
                         <p className={`text-[13px] truncate leading-tight mt-1 ${chat.unread > 0 ? 'text-white font-medium' : 'text-gray-400'}`}>
                             {chat.lastMessage.includes('You:') ? <span className="text-gray-500 mr-0.5">You:</span> : ''}
                             {chat.lastMessage.replace('You: ', '')}
                         </p>
+                        )}
                     </div>
                 </div>
 
@@ -228,6 +253,13 @@ function SwipeableChatRow({ chat, onClick, folderId, onOpenFolderPicker, onMute,
                     <span className={`text-[11px] ${chat.unread > 0 ? 'text-neon-purple font-bold' : 'text-gray-500'} leading-none`}>{chat.time}</span>
                     <div className="flex items-center mt-auto">
                         {getReadReceiptIcon(chat.lastMessage, chat.unread)}
+                        {chat.hasUnreadMention && (
+                            <span
+                              className="w-5 h-5 rounded-full bg-amber-400 text-black text-[12px] font-black flex items-center justify-center ml-1 shrink-0"
+                              aria-label="You were mentioned"
+                              data-testid="row-mention-badge"
+                            >@</span>
+                        )}
                         <AnimatePresence>
                             {chat.unread > 0 && (
                                 <motion.div 
@@ -365,6 +397,8 @@ function localLastMessage(chatId: string): { text: string; at: number } | null {
 }
 
 export default function ConnectScreen() {
+  // CON-I01: in the computer split view, the open chat's row is highlighted.
+  const { id: openChatId } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const targetUserParam = searchParams.get('user');
@@ -1127,8 +1161,8 @@ export default function ConnectScreen() {
     setShowGroupCreate(false);
     void refreshConversations({ silent: true });
 
-    // Auto navigation to new group chat could be here
-    // navigate(`/chat/${newGroup.id}`);
+    // Round 1 (CON-I04): open the new group straight away.
+    if (String(newGroup.id).startsWith('gconv-')) navigate(`/chat/${newGroup.id}`);
   };
 
   const { width } = useWindowDimensions();
@@ -1197,6 +1231,8 @@ export default function ConnectScreen() {
       time: formatConversationTime(new Date(Math.max(serverAt, local?.at || 0)).toISOString()),
       muted: !!c.muted,
       pinned: !!c.pinned,
+      // CON-I27: someone @mentioned you here since you last opened it.
+      hasUnreadMention: !!c.hasUnreadMention,
     };
   });
   const withInbox = (row: any) => {
@@ -1230,10 +1266,30 @@ export default function ConnectScreen() {
     return true;
   });
 
-  const atRiskChat = ALL_CHATS.find(c => {
-    const flow = getBond(c.id);
-    return flow && flow.atRisk;
-  });
+  // CON-I02: search also looks through the words of chats saved on this
+  // phone (chats are end-to-end encrypted, so the server can't search them).
+  const trimmedSearch = searchQuery.trim();
+  const messageHits = React.useMemo(() => {
+    if (trimmedSearch.length < 2) return [] as { chat: any; snippet: string }[];
+    const out: { chat: any; snippet: string }[] = [];
+    for (const c of ALL_CHATS) {
+      if (isChatLocked(c.id) && !vaultUnlocked) continue;
+      const hit = searchSavedChat(c.id, trimmedSearch);
+      if (hit) out.push({ chat: c, snippet: hit.snippet });
+      if (out.length >= 30) break;
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trimmedSearch, ALL_CHATS.map(c => c.id).join(','), vaultUnlocked]);
+
+  // CON-I05: unread counts on the filter chips (locked chats stay hidden).
+  const chipCounts = chipUnreadCounts(
+    ALL_CHATS.filter(c => !(isChatLocked(c.id) && !vaultUnlocked)),
+    folders.map(f => f.id),
+    getFolderForChat,
+  );
+
+  const atRiskChat = ALL_CHATS.find(c => isStreakAtRisk(getBond(c.id)));
 
   return (
     <div className="w-full h-full flex flex-col pt-4 pb-24 relative overflow-hidden bg-[#0A0A12] text-white">
@@ -1267,7 +1323,7 @@ export default function ConnectScreen() {
           <Search className={`w-4 h-4 ${isSearchFocused ? 'text-neon-purple' : 'text-gray-400'} mr-2`} />
           <input 
             type="text" 
-            placeholder="Search conversations..." 
+            placeholder="Search chats and messages" 
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             onFocus={() => setIsSearchFocused(true)}
@@ -1282,41 +1338,40 @@ export default function ConnectScreen() {
                 <button
                   key={f}
                   onClick={() => setFilter(f)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors shrink-0 ${filter === f ? 'bg-neon-purple/20 text-neon-purple border border-neon-purple/30' : 'bg-white/5 text-gray-400 border border-transparent'}`}
+                  aria-pressed={filter === f}
+                  aria-label={chipBadge(chipCounts[f]) ? `${f}, ${chipCounts[f]} unread` : f}
+                  className={`min-h-[36px] px-3 py-1.5 rounded-full text-xs font-bold transition-colors shrink-0 flex items-center gap-1.5 ${filter === f ? 'bg-neon-purple/20 text-neon-purple border border-neon-purple/30' : 'bg-white/5 text-gray-400 border border-transparent'}`}
                 >
                   {f}
+                  {f !== 'All' && chipBadge(chipCounts[f]) && (
+                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-neon-purple text-white text-[10px] font-bold flex items-center justify-center" aria-hidden>{chipBadge(chipCounts[f])}</span>
+                  )}
                 </button>
               ))}
               {folders.map(folder => (
                 <button
                   key={folder.id}
                   onClick={() => setFilter(folder.id)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors shrink-0 whitespace-nowrap ${filter === folder.id ? 'bg-neon-purple/20 text-neon-purple border border-neon-purple/30' : 'bg-white/5 text-gray-400 border border-transparent'}`}
+                  aria-pressed={filter === folder.id}
+                  className={`min-h-[36px] px-3 py-1.5 rounded-full text-xs font-bold transition-colors shrink-0 whitespace-nowrap flex items-center gap-1.5 ${filter === folder.id ? 'bg-neon-purple/20 text-neon-purple border border-neon-purple/30' : 'bg-white/5 text-gray-400 border border-transparent'}`}
                 >
                   {folder.emoji} {folder.name}
+                  {chipBadge(chipCounts[folder.id]) && (
+                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-neon-purple text-white text-[10px] font-bold flex items-center justify-center" aria-label={`${chipCounts[folder.id]} unread`}>{chipBadge(chipCounts[folder.id])}</span>
+                  )}
                 </button>
               ))}
             </div>
       </div>
 
       <div className="flex-1 overflow-y-auto w-full flex flex-col no-scrollbar pb-20 relative z-10">
-          {/* Active Now Row */}
+          {/* Round 1 (CON-I13): a slim row of avatar rings for Vibe stories,
+              in place of the tall cards, so more chats fit on the screen. */}
           {!isSearchFocused && (
-              <div className="mb-4">
-                 <div className="px-4 mb-3 flex items-center justify-between">
-                    <span className="text-[11px] font-black text-gray-400 tracking-widest uppercase">LIVE VIBE STORIES</span>
-                    {otherStories.length > 0 && (
-                      <span className="text-[10px] font-bold text-emerald-400 flex items-center gap-1" data-testid="vibe-story-count">
-                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                        {otherStories.length} NEW
-                      </span>
-                    )}
-                 </div>
-                 <div className="flex gap-3 overflow-x-auto no-scrollbar px-4 pb-3 pt-1 w-full snap-x">
-                    {/* Your Story Card */}
-                    <motion.div
-                      whileHover={{ scale: 1.04, y: -2 }}
-                      whileTap={{ scale: 0.96 }}
+              <div className="mb-2" data-testid="story-ring-row">
+                 <div className="flex gap-3 overflow-x-auto no-scrollbar px-4 pb-2 pt-1 w-full snap-x">
+                    <button
+                      type="button"
                       onClick={() => {
                         if (userStory) {
                           setActiveStoryViewer({
@@ -1334,63 +1389,29 @@ export default function ConnectScreen() {
                           setShowCreateStoryModal(true);
                         }
                       }}
-                      className={`relative w-[105px] h-[150px] rounded-2xl overflow-hidden shrink-0 cursor-pointer border ${userStory ? 'border-neon-purple/40 bg-[#161224] shadow-[0_4px_15px_rgba(176,38,255,0.15)]' : 'border-white/5 bg-[#12121A]'} group/story snap-start`}
+                      aria-label={userStory ? 'View your story' : 'Add a story'}
+                      className="w-[64px] shrink-0 flex flex-col items-center gap-1 snap-start"
                     >
-                      <div className="absolute inset-0 bg-gradient-to-b from-transparent via-black/60 to-black/95 z-10" />
-                      {currentUser?.avatar ? (
-                        <img
-                          src={currentUser.avatar}
-                          onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
-                          className={`absolute inset-0 w-full h-full object-cover transition-opacity ${userStory ? 'opacity-40 group-hover/story:opacity-60' : 'opacity-25 group-hover/story:opacity-40'}`}
-                          alt=""
-                        />
-                      ) : null}
-                      
-                      {/* Top pulsing ring or plus badge */}
-                      <div className="absolute top-3 left-3 z-20">
-                        {userStory ? (
-                          <div className="relative w-9 h-9">
-                            <div className="absolute inset-[-2px] rounded-full border-2 border-neon-purple/80 shadow-[0_0_8px_rgba(176,38,255,0.5)] animate-pulse" style={{ animationDuration: '2.5s' }} />
-                            <img src={currentUser?.avatar || "https://api.dicebear.com/7.x/avataaars/svg?seed=You" || null} className="w-full h-full rounded-full border border-black/50 object-cover relative z-10 bg-zinc-800" alt="You" />
-                          </div>
-                        ) : (
-                          <div className="w-9 h-9 rounded-full border-2 border-neon-purple flex items-center justify-center bg-neon-purple/20 relative shadow-[0_0_12px_rgba(176,38,255,0.4)]">
-                            <span className="text-white text-md font-black leading-none">+</span>
-                          </div>
+                      <span className={`relative w-14 h-14 rounded-full p-[2px] ${userStory ? 'bg-gradient-to-tr from-neon-purple to-[#00F0FF]' : 'bg-white/10'}`}>
+                        <UserAvatar src={currentUser?.avatar} name={currentUser?.displayName || 'You'} size={52} className="border-2 border-[#0A0A12] block" />
+                        {!userStory && (
+                          <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-neon-purple border-2 border-[#0A0A12] text-white text-xs font-black flex items-center justify-center" aria-hidden>+</span>
                         )}
-                      </div>
+                        {userStory && (
+                          <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-black/70 border border-white/10 text-[11px] flex items-center justify-center" aria-hidden>{userStory.emoji}</span>
+                        )}
+                      </span>
+                      <span className="text-[11px] text-white/75 font-semibold truncate w-full text-center">Your story</span>
+                    </button>
 
-                      {/* Top right story emoji & audio badge */}
-                      {userStory && (
-                        <div className="absolute top-3 right-3 z-20 flex flex-col gap-1.5 items-end">
-                          <div className="w-6 h-6 rounded-full bg-black/60 backdrop-blur-md border border-white/10 flex items-center justify-center text-xs shadow-md">
-                            {userStory.emoji}
-                          </div>
-                          {userStory.audio && (
-                            <div className="w-5 h-5 rounded-full bg-neon-purple/80 backdrop-blur-md border border-white/10 flex items-center justify-center text-[10px] text-white shadow-md animate-bounce" style={{ animationDuration: '1.8s' }}>
-                              🔊
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      <div className="absolute bottom-3 left-3 right-3 z-20 flex flex-col gap-0.5">
-                        <span className={`text-[9px] font-black tracking-wider uppercase font-mono block ${userStory ? 'text-[#D869FF]' : 'text-neon-purple'}`}>
-                          {userStory ? userStory.text : 'CREATE'}
-                        </span>
-                        <span className="text-[11px] text-white/90 font-extrabold drop-shadow truncate">Your Story</span>
-                      </div>
-                    </motion.div>
-
-                    {/* Active Contacts Cards */}
                     {otherStories.map(st => {
                       const contact = { id: st.userId, name: st.displayName || (st.username ? `@${st.username}` : 'SkrimChat user'), username: st.username || undefined, avatar: st.avatarUrl || '' };
                       const activity = { ...getActivityForUser(st.username || '', st.displayName || ''), emoji: st.content.emoji || '⚡', text: (st.content.text || 'VIBING').toUpperCase() };
                       return (
-                        <motion.div 
-                          key={contact.id} 
-                          whileHover={{ scale: 1.04, y: -2 }}
-                          whileTap={{ scale: 0.96 }}
+                        <button
+                          key={contact.id}
+                          type="button"
+                          aria-label={`View ${contact.name}'s story`}
                           onClick={() => {
                             setActiveStoryViewer({
                               id: contact.id,
@@ -1406,49 +1427,14 @@ export default function ConnectScreen() {
                               audio: st.content.audioPreset ? { type: 'synth', preset: st.content.audioPreset } : undefined
                             });
                           }}
-                          className="relative w-[105px] h-[150px] rounded-2xl overflow-hidden shrink-0 cursor-pointer border border-white/10 bg-[#161622] shadow-[0_8px_24px_rgba(0,0,0,0.4)] group/story snap-start transition-all"
+                          className="w-[64px] shrink-0 flex flex-col items-center gap-1 snap-start"
                         >
-                          {/* Card background glowing gradient or blurred wallpaper */}
-                          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-black/40 to-black/95 z-10" />
-                          <div 
-                            className="absolute inset-0 opacity-30 group-hover/story:opacity-50 transition-all duration-300 scale-105 group-hover/story:scale-110 blur-[1px] bg-cover bg-center"
-                            style={{ backgroundImage: `url(${contact.avatar})` }}
-                          />
-                          
-                          {/* Top Avatar with pulsing emerald border */}
-                          <div className="absolute top-3 left-3 z-20">
-                            <div 
-                              className="relative w-9 h-9 cursor-pointer hover:scale-105 transition-transform"
-                              onClick={(e) => {
-                                if (contact.username) {
-                                  e.stopPropagation();
-                                  navigate(`/profile/${contact.username}`);
-                                }
-                              }}
-                              title="View Profile"
-                            >
-                              <div className="absolute inset-[-2px] rounded-full border-2 border-emerald-400/80 shadow-[0_0_8px_rgba(52,211,153,0.5)] animate-pulse" style={{ animationDuration: '2.5s' }} />
-                              <UserAvatar src={contact.avatar} name={contact.name} size={36} className="relative z-10 border border-black/50" />
-                            </div>
-                          </div>
-
-                          {/* Activity Badge inside the card */}
-                          <div className="absolute top-3 right-3 z-20">
-                            <div className="w-6 h-6 rounded-full bg-black/60 backdrop-blur-md border border-white/10 flex items-center justify-center text-xs shadow-md">
-                              {activity.emoji}
-                            </div>
-                          </div>
-
-                          {/* Bottom Info */}
-                          <div className="absolute bottom-3 left-3 right-3 z-20 flex flex-col gap-0.5">
-                            <span className="text-[9px] text-emerald-400 font-black tracking-wider uppercase font-mono block">
-                              {activity.text}
-                            </span>
-                            <span className="text-[12px] text-white font-extrabold truncate drop-shadow-md">
-                              {contact.name.split(' ')[0]}
-                            </span>
-                          </div>
-                        </motion.div>
+                          <span className="relative w-14 h-14 rounded-full p-[2px] bg-gradient-to-tr from-emerald-400 to-[#00F0FF]">
+                            <UserAvatar src={contact.avatar} name={contact.name} size={52} className="border-2 border-[#0A0A12] block" />
+                            <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-black/70 border border-white/10 text-[11px] flex items-center justify-center" aria-hidden>{activity.emoji}</span>
+                          </span>
+                          <span className="text-[11px] text-white/75 font-semibold truncate w-full text-center">{contact.name.split(' ')[0]}</span>
+                        </button>
                       );
                     })}
                  </div>
@@ -1584,7 +1570,9 @@ export default function ConnectScreen() {
                  <p className="text-red-300 font-medium mb-3">{error}</p>
                  <button onClick={() => refreshConversations()} className="min-h-11 px-5 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Try again</button>
               </div>
-          ) : filteredChats.length === 0 ? (
+          ) : filteredChats.length === 0 && messageHits.length === 0 && trimmedSearch ? (
+              <p className="px-6 py-12 text-center text-white/55 text-sm" data-testid="search-no-results">No chats or messages match “{trimmedSearch}”.</p>
+          ) : filteredChats.length === 0 && messageHits.length === 0 ? (
               <div className="px-4 py-8">
                  <WelcomeCard
                    title="No chats yet"
@@ -1610,7 +1598,7 @@ export default function ConnectScreen() {
                                <span className="text-white font-bold text-sm ml-1">{atRiskChat.name}</span>
                                <span className="text-yellow-500 font-bold ml-1">⚠️</span>
                              </div>
-                             <p className="text-orange-200/80 text-xs">"Message now or lose your flow! ⏰"</p>
+                             <p className="text-orange-200/80 text-xs">{streakLeftLabel()} · message now to keep your flow ⏰</p>
                           </div>
                           <div className="px-3 py-1.5 bg-orange-500 text-white font-bold text-xs rounded-full">Message</div>
                        </div>
@@ -1627,8 +1615,28 @@ export default function ConnectScreen() {
                        onMute={() => updateChatPrefs(chat.id, { muted: !chat.muted })}
                        onPin={() => updateChatPrefs(chat.id, { pinned: !chat.pinned })}
                        onDelete={() => setDeleteChatTarget(chat)}
+                       selected={openChatId === chat.id}
                      />
                   ))}
+                  {messageHits.length > 0 && (
+                    <div className="mt-2" data-testid="message-search-results">
+                      <div className="px-4 py-2 text-white/45 text-[11px] font-semibold uppercase tracking-wider">Messages</div>
+                      {messageHits.map(({ chat, snippet }) => (
+                        <button
+                          key={`hit-${chat.id}`}
+                          type="button"
+                          onClick={() => navigate(`/chat/${chat.id}?q=${encodeURIComponent(trimmedSearch)}`)}
+                          className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-white/[0.04]"
+                        >
+                          <UserAvatar src={chat.avatar} name={chat.name} size={40} />
+                          <span className="flex-1 min-w-0">
+                            <span className="block text-white text-sm font-semibold truncate">{chat.name}</span>
+                            <span className="block text-white/60 text-xs truncate">{snippet}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   </div>
               </div>
           )}
@@ -1755,6 +1763,49 @@ export default function ConnectScreen() {
                   <div className="h-px bg-white/5 my-2 mx-2" />
                 </div>
               )}
+              {/* Round 1 (CON-I20): people you chatted with lately, one tap away,
+                  and a link to invite a friend who isn't on Skrim yet. */}
+              {newChatResults === null && (() => {
+                const recent = ALL_CHATS.filter(c => !c.isGroup && !(isChatLocked(c.id) && !vaultUnlocked)).slice(0, 8);
+                return (
+                  <div className="mb-2">
+                    {recent.length > 0 && (
+                      <>
+                        <div className="px-3 py-2 text-[10px] font-black text-gray-500 uppercase tracking-widest">Recent</div>
+                        <div className="flex gap-3 overflow-x-auto no-scrollbar px-3 pb-2" data-testid="new-chat-recents">
+                          {recent.map(c => (
+                            <button key={`recent-${c.id}`} type="button" onClick={() => { setShowNewChatPicker(false); navigate(`/chat/${c.id}`); }} className="w-[60px] shrink-0 flex flex-col items-center gap-1" aria-label={`Open chat with ${c.name}`}>
+                              <UserAvatar src={c.avatar} name={c.name} size={48} />
+                              <span className="text-[11px] text-white/75 truncate w-full text-center">{String(c.name).split(' ')[0]}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      data-testid="invite-friend"
+                      onClick={async () => {
+                        const link = currentUser?.username ? profileLink(currentUser.username) : window.location.origin;
+                        const text = `Chat with me on Skrim: ${link}`;
+                        try {
+                          if (typeof navigator !== 'undefined' && (navigator as any).share) { await (navigator as any).share({ title: 'Skrim', text }); return; }
+                          await navigator.clipboard.writeText(text);
+                          showToast('🔗 Invite link copied');
+                        } catch { /* closed the share sheet */ }
+                      }}
+                      className="w-full flex items-center gap-3 p-3 rounded-2xl hover:bg-white/5 transition-colors text-left"
+                    >
+                      <span className="w-12 h-12 rounded-full bg-[#00F0FF]/15 text-[#00F0FF] flex items-center justify-center shrink-0" aria-hidden><UserPlus className="w-5 h-5" /></span>
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-white font-semibold text-sm">Invite a friend</span>
+                        <span className="block text-white/45 text-xs">Share your Skrim link</span>
+                      </span>
+                    </button>
+                    <div className="h-px bg-white/5 my-2 mx-2" />
+                  </div>
+                );
+              })()}
               {newChatResults === null && resolvedContacts.some(c => !newChatCandidates.some(p => p.userId === c.signalingUserId)) && (
                 <div className="mb-2">
                   <div className="px-3 py-2 text-[10px] font-black text-gray-500 uppercase tracking-widest">Your Contacts</div>

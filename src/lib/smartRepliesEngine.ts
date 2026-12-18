@@ -273,78 +273,127 @@ export const REPLY_SETS = {
   },
 };
 
+// CON-I03 — understand Hinglish and Indian scripts, and stay on topic.
+// Matching is by whole words (the old substring checks matched "hi" inside
+// "this"/"which"), and Hinglish or Hindi messages get replies in the same
+// style instead of English mood lines.
+
+export type ReplyLanguage = 'english' | 'hinglish' | 'hindi' | 'indic';
+export type ReplyCategory =
+  | 'greeting' | 'question' | 'plan' | 'game' | 'vibe' | 'hype' | 'food' | 'support' | 'thanks' | 'default';
+
+const DEVANAGARI = /[ऀ-ॿ]/;
+// Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada, Malayalam.
+const OTHER_INDIC = /[ঀ-෿]/;
+
+// Common romanised Hindi words. Only words that are not also everyday
+// English words, so "main road" or "to be" don't count.
+const HINGLISH_WORDS = new Set([
+  'haan', 'han', 'haa', 'nahi', 'nhi', 'nahin', 'kya', 'kyu', 'kyun', 'kab', 'kaha', 'kahan', 'kaise', 'kaisa',
+  'kaisi', 'kitna', 'kitne', 'kaun', 'chalo', 'chal', 'chale', 'baje', 'bje', 'kal', 'aaj', 'abhi', 'bhai', 'yaar',
+  'yar', 'accha', 'acha', 'achha', 'theek', 'thik', 'thk', 'hai', 'hain', 'ho', 'hoga', 'hogi', 'raha', 'rahi',
+  'rahe', 'karo', 'karna', 'kar', 'kiya', 'mujhe', 'tujhe', 'tum', 'tumhe', 'aap', 'apna', 'mera', 'meri',
+  'tera', 'teri', 'khana', 'khaya', 'khaana', 'milte', 'milo', 'mil', 'pakka', 'bilkul', 'shukriya', 'dhanyavad',
+  'bas', 'arre', 'arey', 'are', 'matlab', 'sach', 'bohot', 'bahut', 'bht', 'mast', 'sahi', 'ghar', 'paisa',
+  'jaldi', 'der', 'baad', 'pehle', 'phir', 'fir', 'kuch', 'sab', 'koi', 'wala', 'wali', 'chai', 'dost',
+]);
+// Words that are Hinglish only together with other Hinglish words.
+const WEAK_HINGLISH = new Set(['ho', 'hai', 'hain', 'are', 'kar', 'mil', 'bas', 'sab', 'koi', 'der', 'han']);
+
+function words(text: string): string[] {
+  return text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+}
+
+export function detectReplyLanguage(message: string): ReplyLanguage {
+  if (DEVANAGARI.test(message)) return 'hindi';
+  if (OTHER_INDIC.test(message)) return 'indic';
+  const ws = words(message);
+  let strong = 0;
+  let weak = 0;
+  for (const w of ws) {
+    if (!HINGLISH_WORDS.has(w)) continue;
+    if (WEAK_HINGLISH.has(w)) weak++; else strong++;
+  }
+  if (strong >= 2 || (strong >= 1 && weak >= 1) || (strong >= 1 && ws.length <= 3)) return 'hinglish';
+  return 'english';
+}
+
+const has = (ws: Set<string>, list: string[]) => list.some((w) => ws.has(w));
+
+export function classifyMessage(message: string): ReplyCategory {
+  const lower = message.toLowerCase();
+  const ws = new Set(words(message));
+  // Hindi words in Devanagari, matched as whole words too.
+  if (has(ws, ['thanks', 'thank', 'thx', 'ty', 'shukriya', 'dhanyavad', 'धन्यवाद', 'शुक्रिया'])) return 'thanks';
+  const timeLike = /\b\d{1,2}(:\d{2})?\s*(am|pm|baje|bje)\b/.test(lower) || /\b\d{1,2}\s*बजे/.test(message);
+  if (timeLike || has(ws, ['tonight', 'tomorrow', 'kal', 'aaj', 'meet', 'milte', 'milo', 'chalo', 'chale', 'plan', 'movie', 'pvr', 'party', 'आज', 'कल', 'चलो', 'मिलते'])) return 'plan';
+  if (lower.includes('?') || has(ws, ['how', 'what', 'when', 'where', 'why', 'who', 'kya', 'kab', 'kaha', 'kahan', 'kaise', 'kyu', 'kyun', 'kaun', 'kitna', 'क्या', 'कब', 'कहाँ', 'कैसे', 'क्यों'])) return 'question';
+  if (has(ws, ['game', 'games', 'play', 'challenge', 'khelo', 'khelte']) || lower.includes('🎮')) return 'game';
+  if (has(ws, ['hi', 'hii', 'hiii', 'hello', 'hey', 'heyy', 'namaste', 'namaskar', 'नमस्ते', 'నమస్కారం', 'வணக்கம்'])) return 'greeting';
+  if (has(ws, ['food', 'eat', 'hungry', 'biryani', 'khana', 'khaana', 'khaya', 'lunch', 'dinner', 'chai', 'खाना']) || lower.includes('🍛')) return 'food';
+  if (has(ws, ['sad', 'miss', 'sorry', 'upset', 'hurt', 'dukhi', 'udaas']) || lower.includes('😢') || lower.includes('😭')) return 'support';
+  if (has(ws, ['vibe', 'video', 'watch', 'reel', 'dekho', 'dekh'])) return 'vibe';
+  if (lower.includes('!') || lower.includes('🔥') || lower.includes('🎉') || has(ws, ['amazing', 'wow', 'mast', 'awesome'])) return 'hype';
+  return 'default';
+}
+
+const PLAN_ENGLISH = ["Done, see you there! 👍", "What time exactly? 🕒", "Can't make it, sorry 😅", "Count me in! 🔥", "Where should we meet? 📍"];
+const THANKS_ENGLISH = ["Anytime! 😊", "No problem! 🙌", "Happy to help! 🫶"];
+
+const HINGLISH_SETS: Record<ReplyCategory, string[]> = {
+  greeting: ["Hi! Kaise ho? 👋", "Arre hello! 😊", "Namaste ji 🙏"],
+  question: ["Haan 👍", "Nahi yaar 😅", "Ek min, check karta hoon 🤔"],
+  plan: ["Haan chalo! 👍", "Pakka, milte hain 🔥", "Thoda late hoga 😅", "Kitne baje? 🕒"],
+  game: ["Chalo khelte hain! 🎮", "Main ready hoon 🔥", "Baad mein khelein? 😅"],
+  vibe: ["Mast hai! 🔥", "Dekha, bahut badhiya 😂", "Aur bhejo! 👀"],
+  hype: ["Sahi hai! 🔥", "Bilkul! 💯", "Mast! 😂"],
+  food: ["Biryani pakka 🍛", "Bhook lag gayi ab 😭", "Chalo khaate hain! 🍽️"],
+  support: ["Kya hua yaar? 🫂", "Main hoon na ❤️", "Sab theek ho jayega 🙏"],
+  thanks: ["Koi baat nahi! 😊", "Arre mention not 🙌", "Hamesha 🫶"],
+  default: ["Accha 👍", "Theek hai 😊", "Haha sahi 😂"],
+};
+
+const HINDI_SETS: Record<ReplyCategory, string[]> = {
+  greeting: ["नमस्ते! 🙏", "हाय! कैसे हो? 😊", "हेलो! 👋"],
+  question: ["हाँ 👍", "नहीं 😅", "एक मिनट, देखता हूँ 🤔"],
+  plan: ["हाँ चलो! 👍", "पक्का, मिलते हैं 🔥", "थोड़ा लेट होगा 😅", "कितने बजे? 🕒"],
+  game: ["चलो खेलते हैं! 🎮", "मैं तैयार हूँ 🔥", "बाद में खेलें? 😅"],
+  vibe: ["बहुत बढ़िया! 🔥", "मज़ा आ गया 😂", "और भेजो! 👀"],
+  hype: ["सही है! 🔥", "बिल्कुल! 💯", "वाह! 😍"],
+  food: ["बिरयानी पक्का 🍛", "भूख लग गई 😭", "चलो खाते हैं! 🍽️"],
+  support: ["क्या हुआ? 🫂", "मैं हूँ ना ❤️", "सब ठीक हो जाएगा 🙏"],
+  thanks: ["कोई बात नहीं! 😊", "हमेशा 🫶", "स्वागत है 🙏"],
+  default: ["अच्छा 👍", "ठीक है 😊", "हाहा 😂"],
+};
+
+// Other Indian scripts: we can't write good replies in every script yet, so
+// offer short, language-free replies rather than off-topic English.
+const INDIC_NEUTRAL = ["👍", "🙏", "😊", "❤️", "😂"];
+
 export const getSmartReplies = (
   message?: string,
   moodId: string = "default",
 ): string[] => {
-  if (!message) return [];
-  const text = message.toLowerCase();
-  let category = "default";
+  if (!message || !message.trim()) return [];
+  const language = detectReplyLanguage(message);
+  const category = classifyMessage(message);
+  const pick3 = (list: string[]) => [...list].sort(() => 0.5 - Math.random()).slice(0, 3);
 
-  if (
-    text.includes("?") ||
-    text.includes("how") ||
-    text.includes("what") ||
-    text.includes("when") ||
-    text.includes("where")
-  ) {
-    category = "question";
-  } else if (
-    text.includes("game") ||
-    text.includes("play") ||
-    text.includes("challenge") ||
-    text.includes("🎮")
-  ) {
-    category = "game";
-  } else if (
-    text.includes("hi") ||
-    text.includes("hello") ||
-    text.includes("hey") ||
-    text.includes("namaste") ||
-    text.includes("నమస్కారం")
-  ) {
-    category = "greeting";
-  } else if (
-    text.includes("vibe") ||
-    text.includes("video") ||
-    text.includes("watch") ||
-    text.includes("see")
-  ) {
-    category = "vibe";
-  } else if (
-    text.includes("!") ||
-    text.includes("🔥") ||
-    text.includes("🎉") ||
-    text.includes("amazing") ||
-    text.includes("wow")
-  ) {
-    category = "hype";
-  } else if (
-    text.includes("food") ||
-    text.includes("eat") ||
-    text.includes("biryani") ||
-    text.includes("🍛")
-  ) {
-    category = "food";
-  } else if (
-    text.includes("sad") ||
-    text.includes("miss") ||
-    text.includes("😢") ||
-    text.includes("sorry")
-  ) {
-    category = "support";
-  }
+  if (language === 'hindi') return pick3(HINDI_SETS[category]);
+  if (language === 'hinglish') return pick3(HINGLISH_SETS[category]);
+  if (language === 'indic') return pick3(INDIC_NEUTRAL);
+
+  if (category === 'plan') return pick3(PLAN_ENGLISH);
+  if (category === 'thanks') return pick3(THANKS_ENGLISH);
 
   const moodKey = ["hype", "chill", "love", "savage"].includes(moodId)
     ? moodId
     : "default";
 
-  // Return random 3 from the selected category and mood
   const options =
-    (REPLY_SETS as any)[category][moodKey] ||
-    (REPLY_SETS as any)[category]["default"];
+    (REPLY_SETS as any)[category]?.[moodKey] ||
+    (REPLY_SETS as any)[category]?.["default"] ||
+    (REPLY_SETS as any).default.default;
 
-  // Shuffle array and pick 3
-  const shuffled = [...options].sort(() => 0.5 - Math.random());
-  return shuffled.slice(0, 3);
+  return pick3(options);
 };
