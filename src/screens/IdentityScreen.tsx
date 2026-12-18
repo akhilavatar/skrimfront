@@ -15,7 +15,15 @@ import { useSettingsStore } from '../store/settingsStore';
 import { ScreenTimeSettingsSheet } from '../components/ScreenTimeSettingsSheet';
 import { DataRetentionSettingsSheet } from '../components/DataRetentionSettingsSheet';
 import { PrivacySettingsSheet } from '../components/PrivacySettingsSheet';
-import { useDataModeStore, DATA_MODE_OPTIONS } from '../store/dataModeStore';
+import { useDataModeStore } from '../store/dataModeStore';
+import { SettingsHome } from '../components/settings/SettingsHome';
+import { SettingsHeader } from '../components/settings/SettingsHeader';
+import { DataStoragePanel } from '../components/settings/DataStoragePanel';
+import { StatusEditor } from '../components/settings/StatusEditor';
+import { clearsLabel } from '../lib/settings/statusPresets';
+import { readProfileNumbers, writeProfileNumbers } from '../lib/settings/profileCache';
+import { SettingSwitch } from '../components/ui/SettingSwitch';
+import type { SettingsPageId } from '../lib/settings/settingsIndex';
 import { useOfflineStore } from '../store/offlineStore';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useCurrentUser, PROFILE_CHANGED_EVENT } from '../hooks/useCurrentUser';
@@ -42,9 +50,9 @@ import {
   type ReactionContentType,
 } from '../lib/pulseContentApi';
 import { listReposts, type RepostView } from '../lib/repostsApi';
-import { getSuggestedCreators, type SuggestedCreator } from '../lib/discoverApi';
+import { getSuggestedCreators, suggestionReasonText, type SuggestedCreator } from '../lib/discoverApi';
 import { resolveMyUserId } from '../lib/mock/skrimAlgorithm';
-import { getMyProfile, updateMyProfile, UserProfileApiError, checkUsernameAvailable } from '../lib/userProfileApi';
+import { getMyProfile, updateMyProfile, UserProfileApiError, checkUsernameAvailable, followUser } from '../lib/userProfileApi';
 import { FollowListSheet } from '../components/FollowListSheet';
 import { AccessibilitySettingsSheet } from '../components/AccessibilitySettingsSheet';
 import { DeviceSessionsSettingsSheet } from '../components/DeviceSessionsSettingsSheet';
@@ -515,6 +523,27 @@ export default function IdentityScreen() {
   // People you may know — real suggestions (GET /discover/suggested-creators).
   const [suggestedPeople, setSuggestedPeople] = useState<SuggestedCreator[]>([]);
   const dismissedKey = `skrimchat_dismissed_suggestions_${(user as any)?.id || ''}`;
+  // Improvements round 2 (IDN-I14): new accounts can follow every suggestion at once.
+  const [followingAll, setFollowingAll] = useState(false);
+  const followAllSuggestions = async () => {
+    if (followingAll) return;
+    setFollowingAll(true);
+    const list = [...suggestedPeople];
+    let done = 0;
+    let requested = 0;
+    for (const p of list) {
+      try {
+        const r = await followUser(p.userId);
+        if (r.status === 'pending') requested++; else done++;
+        setSuggestedPeople(prev => prev.filter(x => x.userId !== p.userId));
+      } catch { /* leave it in the list so they can try again */ }
+    }
+    setFollowingAll(false);
+    setRefreshTrigger((n) => n + 1);
+    const parts = [done ? `Following ${done}` : '', requested ? `${requested} request${requested === 1 ? '' : 's'} sent` : ''].filter(Boolean);
+    setToastMessage(parts.length ? parts.join(' · ') : "Couldn't follow them. Please try again.");
+    setTimeout(() => setToastMessage(''), 3000);
+  };
   const dismissSuggestion = (userId: string) => {
     setSuggestedPeople(prev => prev.filter(p => p.userId !== userId));
     try {
@@ -538,23 +567,40 @@ export default function IdentityScreen() {
 
   // Status: saved on the server (users.status_message) so visitors see it.
   const statusMessage: string = user?.statusMessage || '';
-  const [statusDraft, setStatusDraft] = useState('');
-  const [savingStatus, setSavingStatus] = useState(false);
-  useEffect(() => { setStatusDraft(user?.statusMessage || ''); }, [user?.statusMessage]);
-  const saveStatus = async (value: string) => {
+  const statusExpiresAt: string | null = (user as any)?.statusExpiresAt ?? null;
+  const [showStatusSheet, setShowStatusSheet] = useState(false);
+  const [phoneView, setPhoneView] = useState<'profile' | 'dashboard'>('profile');
+  useEscapeKey(showStatusSheet, () => setShowStatusSheet(false));
+  // Improvements round 2 (SET-I07, IDN-I05): saves on leaving the box, with
+  // quick statuses and an optional time it clears. Resolves true when saved.
+  const saveStatus = async (value: string, expiresAt: string | null = null): Promise<boolean> => {
     const next = value.trim().slice(0, 60);
-    if (next === statusMessage || savingStatus) return;
-    setSavingStatus(true);
     try {
-      await updateMyProfile({ statusMessage: next });
+      await updateMyProfile({ statusMessage: next, statusExpiresAt: next ? expiresAt : null });
       window.dispatchEvent(new Event(PROFILE_CHANGED_EVENT));
-      setToastMessage(next ? 'Status updated' : 'Status cleared');
-    } catch (err: any) {
-      setStatusDraft(statusMessage);
-      setToastMessage(err?.message || "Couldn't save your status. Please try again.");
-    } finally {
-      setSavingStatus(false);
-      setTimeout(() => setToastMessage(''), 2500);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  // Improvements round 2 (SET-I11): every row of the Settings home opens here.
+  const openSettingsPage = (id: SettingsPageId) => {
+    setShowSettingsMenu(false);
+    switch (id) {
+      case 'personal': setShowPersonalDetailsSettings(true); break;
+      case 'status': setShowStatusSheet(true); break;
+      case 'wallet': navigate('/wallet'); break;
+      case 'feed': setShowFeedSettings(true); break;
+      case 'privacy': setShowPrivacySettings(true); break;
+      case 'retention': setShowDataRetentionSettings(true); break;
+      case 'notifications': navigate('/signal?settings=1'); break;
+      case 'accessibility': setShowAccessibilitySettings(true); break;
+      case 'data': setShowDataSettings(true); break;
+      case 'screen_time': setShowScreenTimeSettings(true); break;
+      case 'devices': setShowDeviceSessions(true); break;
+      case 'terms': window.dispatchEvent(new Event('skrimchat_show_legal')); break;
+      case 'logout': setShowLogoutConfirm(true); break;
     }
   };
   const { dataMode, setDataMode } = useDataModeStore();
@@ -572,7 +618,26 @@ export default function IdentityScreen() {
   const [statsData, setStatsData] = useState({ pulse: 0, blaze: 0, views: 0, vibe: 0, followers: 0 });
   // Real follower/following counts from GET /users/me.
   const [followCounts, setFollowCounts] = useState<{ followers: number; following: number } | null>(null);
-  const hasRealRating = !!realStats && realStats.totalRatings > 0;
+  // Improvements round 2 (IDN-I12): last time's numbers, shown at once while fresh ones load.
+  const cachedNumbers = useMemo(
+    () => readProfileNumbers(typeof localStorage !== 'undefined' ? localStorage : null, (user as any)?.id),
+    [(user as any)?.id],
+  );
+  const showingCached = !realStats && !!cachedNumbers;
+  useEffect(() => {
+    if (!cachedNumbers || realStats) return;
+    setStatsData({ pulse: cachedNumbers.pulse, blaze: cachedNumbers.blaze, views: cachedNumbers.views, vibe: cachedNumbers.vibe, followers: cachedNumbers.followers });
+  }, [cachedNumbers]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!realStats || !followCounts) return;
+    writeProfileNumbers(typeof localStorage !== 'undefined' ? localStorage : null, (user as any)?.id, {
+      pulse: realStats.pulseScore, blaze: realStats.blazeRunDays, views: realStats.profileViews,
+      vibe: realStats.averageRating ?? 0, hasRating: realStats.totalRatings > 0,
+      followers: followCounts.followers, following: followCounts.following,
+    });
+  }, [realStats, followCounts, (user as any)?.id]);
+  const hasRealRating = realStats ? realStats.totalRatings > 0 : !!cachedNumbers?.hasRating;
+  const shownFollowCounts = followCounts ?? (cachedNumbers ? { followers: cachedNumbers.followers, following: cachedNumbers.following } : null);
   const [activeStatType, setActiveStatType] = useState<'pulse' | 'blaze' | 'views' | 'vibe' | null>(null);
   const [highlights, setHighlights] = useState<any[]>([]);
   const [archivedSparks, setArchivedSparks] = useState<any[]>([]);
@@ -1485,17 +1550,28 @@ export default function IdentityScreen() {
               </p>
             )}
 
-            {/* Status / Away message */}
+            {/* Status. Improvements round 2 (IDN-I05): tap to pick a quick status or set when it clears. */}
             {statusMessage ? (
               <button
-                onClick={() => setShowSettingsMenu(true)}
+                onClick={() => setShowStatusSheet(true)}
+                aria-label={`Your status: ${statusMessage}. Change status`}
                 className="flex items-start gap-1.5 mb-3 min-h-11 text-sm text-neon-blue hover:text-white transition-colors text-left"
               >
                 <span className="w-2 h-2 mt-1.5 rounded-full bg-neon-blue animate-pulse shrink-0" />
                 {/* Round 14 (IDN-B31): wraps onto two lines instead of cutting Hindi or Telugu words. */}
-                <span className="line-clamp-2 break-words leading-relaxed">{statusMessage}</span>
+                <span className="flex flex-col">
+                  <span className="line-clamp-2 break-words leading-relaxed">{statusMessage}</span>
+                  {clearsLabel(statusExpiresAt) && <span className="text-[11px] text-white/40">{clearsLabel(statusExpiresAt)}</span>}
+                </span>
               </button>
-            ) : null}
+            ) : (
+              <button
+                onClick={() => setShowStatusSheet(true)}
+                className="flex items-center gap-1.5 mb-3 min-h-11 text-sm text-white/50 hover:text-white transition-colors"
+              >
+                <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" /> Set a status
+              </button>
+            )}
             
             <div className="flex flex-wrap gap-4 text-xs text-gray-400 mb-4">
               {user.location && (
@@ -1531,11 +1607,11 @@ export default function IdentityScreen() {
             <span className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold">Posts</span>
           </div>
           <button type="button" onClick={() => user?.id && setFollowListKind('followers')} className="flex flex-col text-left cursor-pointer hover:opacity-80 transition min-h-[44px] justify-center" aria-label="See your followers">
-            <span className="text-lg font-bold text-white leading-none">{followCounts ? followCounts.followers : '—'}</span>
+            <span className="text-lg font-bold text-white leading-none">{shownFollowCounts ? shownFollowCounts.followers : '—'}</span>
             <span className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold">Followers</span>
           </button>
           <button type="button" onClick={() => user?.id && setFollowListKind('following')} className="flex flex-col text-left cursor-pointer hover:opacity-80 transition min-h-[44px] justify-center" aria-label="See who you follow">
-            <span className="text-lg font-bold text-white leading-none">{followCounts ? followCounts.following : '—'}</span>
+            <span className="text-lg font-bold text-white leading-none">{shownFollowCounts ? shownFollowCounts.following : '—'}</span>
             <span className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold">Following</span>
           </button>
         </div>
@@ -1563,16 +1639,37 @@ export default function IdentityScreen() {
             <QrCode className="w-4 h-4 text-white" />
           </button>
           <button 
-            className="w-11 h-11 bg-white/5 border border-white/10 hover:bg-white/10 transition-colors rounded-xl flex items-center justify-center shrink-0"
+            className="min-w-11 h-11 px-3 gap-1.5 bg-white/5 border border-white/10 hover:bg-white/10 transition-colors rounded-xl flex items-center justify-center shrink-0"
             onClick={() => setShowSettingsMenu(true)}
             aria-label="Settings"
+            data-testid="profile-settings-button"
           >
+            {/* Improvements round 2 (SET-I13): the button says "Settings" where there's room. */}
             <Settings className="w-4 h-4 text-white" />
+            <span className="hidden min-[400px]:inline text-sm font-semibold text-white">Settings</span>
           </button>
         </div>
       </div>
 
 
+
+      {/* Improvements round 2 (IDN-I09): Profile | Dashboard on phones, so your posts are near the top. */}
+      <div className="md:hidden px-6 mb-5">
+        <div role="tablist" aria-label="Profile or dashboard" className="grid grid-cols-2 p-1 rounded-2xl bg-white/5 border border-white/10" data-testid="profile-segments">
+          {([['profile', 'Profile'], ['dashboard', 'Dashboard']] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={phoneView === id}
+              onClick={() => setPhoneView(id)}
+              className={`min-h-11 rounded-xl text-sm font-bold transition ${phoneView === id ? 'bg-white/15 text-white' : 'text-white/50 hover:text-white'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       {/* Profile Completion Banner — round 14 (IDN-B32): shown near the top, under your profile buttons, so it's seen first. */}
       {(() => {
@@ -1697,11 +1794,29 @@ export default function IdentityScreen() {
                     }
                   }}
                   onContextMenu={(e) => {
+                    // Improvements round 2 (IDN-I01): right-click opens Rename/Delete too.
                     e.preventDefault();
+                    if (pressTimer.current) clearTimeout(pressTimer.current);
+                    setPressingId(null);
+                    setActiveHighlightOptions(h);
                   }}
-                  className="flex flex-col items-center gap-2 shrink-0 cursor-pointer group"
+                  className="flex flex-col items-center gap-2 shrink-0 cursor-pointer group relative"
                 >
                   <HighlightAvatar emoji={h.emoji || "✨"} theme={bgStyle.background as string} size={64} />
+                  {/* Improvements round 2 (IDN-I01): a visible "⋯" opens Rename/Delete. Press-and-hold still works. */}
+                  <button
+                    type="button"
+                    aria-label={`Options for highlight ${h.title}`}
+                    data-testid="highlight-options-button"
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onMouseUp={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => e.stopPropagation()}
+                    onTouchEnd={(e) => e.stopPropagation()}
+                    onClick={(e) => { e.stopPropagation(); setActiveHighlightOptions(h); }}
+                    className="absolute -top-1 -right-1 w-7 h-7 rounded-full bg-black/80 border border-white/20 text-white text-sm leading-none flex items-center justify-center hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-neon-blue after:absolute after:-inset-2 after:content-['']"
+                  >
+                    ⋯
+                  </button>
                   <span className="w-20 text-center text-xs font-semibold text-gray-300 pointer-events-none mt-1 leading-snug line-clamp-2 break-words">{h.title}</span>
                 </motion.div>
               );
@@ -1709,6 +1824,7 @@ export default function IdentityScreen() {
          </div>
       </div>
 
+      <div className={phoneView === 'profile' ? 'hidden md:block' : ''} data-testid="profile-view-dashboard">
       {/* SECTION 4 - Quick Stats Cards */}
       {(statsError || countsFailed) && (
         <div className="mx-6 mb-3 flex items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-2" role="status">
@@ -1721,6 +1837,9 @@ export default function IdentityScreen() {
             Try again
           </button>
         </div>
+      )}
+      {showingCached && !statsError && (
+        <p className="px-6 -mt-1 mb-2 text-[11px] text-white/40" role="status" data-testid="profile-numbers-updating">Showing your last numbers · updating…</p>
       )}
       <div className="flex overflow-x-auto no-scrollbar gap-3 px-6 mb-8 snap-x md:grid md:grid-cols-4 md:overflow-visible">
         {[
@@ -1740,7 +1859,7 @@ export default function IdentityScreen() {
             <div className="relative z-10">
               <p className={`text-[10px] uppercase tracking-wider font-bold mb-1 ${stat.atRisk ? 'text-red-400' : 'text-gray-400'}`}>{stat.label}</p>
               <p className={`text-xl font-bold whitespace-nowrap ${stat.atRisk ? 'text-red-400' : 'text-white'}`}>
-                {!realStats ? (
+                {!realStats && !cachedNumbers ? (
                   <span className="text-gray-500" aria-label="Not loaded yet">—</span>
                 ) : stat.unrated ? (
                   <span className="text-sm font-bold text-gray-500">Not yet rated</span>
@@ -1786,7 +1905,20 @@ export default function IdentityScreen() {
       <div className="mb-8">
         <div className="px-6 flex justify-between items-center mb-4">
           <h3 className="text-sm font-bold text-white">People you may know</h3>
-          <span onClick={() => navigate('/discover')} className="text-xs text-neon-purple cursor-pointer hover:underline font-semibold">See all</span>
+          <div className="flex items-center gap-1">
+            {shownFollowCounts?.following === 0 && suggestedPeople.length > 1 && (
+              <button
+                type="button"
+                onClick={() => void followAllSuggestions()}
+                disabled={followingAll}
+                data-testid="follow-all-suggestions"
+                className="min-h-11 px-3 rounded-full bg-neon-purple/20 border border-neon-purple/40 text-xs font-bold text-white disabled:opacity-50"
+              >
+                {followingAll ? 'Following…' : `Follow all ${suggestedPeople.length}`}
+              </button>
+            )}
+            <button type="button" onClick={() => navigate('/discover')} className="min-h-11 px-2 text-xs text-neon-purple-text hover:underline font-semibold">See all</button>
+          </div>
         </div>
         <div className="flex overflow-x-auto no-scrollbar gap-4 px-6 snap-x">
           {suggestedPeople.map((mu, i) => (
@@ -1813,7 +1945,9 @@ export default function IdentityScreen() {
               </div>
               {/* Low round 4 (IDN-B34): 12 px, readable contrast. */}
               <p className="text-xs text-white/70 mb-1 truncate max-w-full">@{mu.username}</p>
-              <p className="text-xs text-white/60 mb-3">{mu.followerCount.toLocaleString()} {mu.followerCount === 1 ? 'follower' : 'followers'}</p>
+              <p className="text-xs text-white/60 mb-1">{mu.followerCount.toLocaleString()} {mu.followerCount === 1 ? 'follower' : 'followers'}</p>
+              {/* Improvements round 2 (IDN-I14): why we suggest them. */}
+              <p className="text-[11px] text-neon-blue/90 mb-3 text-center line-clamp-2 min-h-[2.2em]" data-testid="suggestion-reason">{suggestionReasonText(mu)}</p>
               <div onClick={(e) => e.stopPropagation()} className="w-full">
                 <FollowButton userId={mu.userId} className="w-full justify-center min-h-11 text-xs" />
               </div>
@@ -1823,6 +1957,10 @@ export default function IdentityScreen() {
       </div>
       )}
 
+      </div>
+
+      {/* Improvements round 2 (IDN-I09): on phones the Profile view shows your posts; Dashboard shows the rest. */}
+      <div className={phoneView === 'dashboard' ? 'hidden md:block' : ''} data-testid="profile-view-posts">
       {/* SECTION 6 - Content Tabs */}
       <div className="sticky top-0 z-30 bg-skrim-bg/90 backdrop-blur-xl border-b border-white/10">
         <div role="tablist" aria-label="Profile sections" className="flex overflow-x-auto no-scrollbar px-2">
@@ -2345,6 +2483,7 @@ export default function IdentityScreen() {
           </div>
         )}
       </div>
+      </div>
 
       <PortfolioEntryComposer
         isOpen={showPortfolioComposer}
@@ -2510,6 +2649,41 @@ export default function IdentityScreen() {
                   {profileSaveError}
                 </div>
               )}
+
+              {/* Improvements round 2 (IDN-I04): a live preview of how your profile looks, plus Theme and Status here too. */}
+              <div className="rounded-2xl border border-white/10 overflow-hidden bg-white/[0.03]" data-testid="edit-profile-preview" aria-label="Preview of your profile">
+                <div className="h-16 relative">
+                  {editCover && editCover !== 'none'
+                    ? <img src={editCover} alt="" className="w-full h-full object-cover" />
+                    : <div className="w-full h-full bg-gradient-to-br from-neon-purple to-neon-blue opacity-70" />}
+                  <span className="absolute top-2 left-2 text-[10px] font-bold uppercase tracking-wider bg-black/60 text-white/80 rounded-full px-2 py-0.5">Preview</span>
+                </div>
+                <div className="px-4 pb-3 -mt-7 flex items-end gap-3">
+                  <UserAvatar src={editAvatar} name={editName || user?.username || '?'} size={56} className="border-2 border-skrim-bg shrink-0" />
+                  <div className="min-w-0 pb-1">
+                    <p className="font-bold text-white truncate">{editName.trim() || 'Your name'}</p>
+                    <p className="text-xs text-gray-400 truncate">@{editUsername.trim() || 'username'}</p>
+                  </div>
+                </div>
+                <p className="px-4 pb-3 text-sm text-gray-300 line-clamp-2 break-words">{editBio.trim() || <span className="text-gray-500">Your bio shows here</span>}</p>
+                {statusMessage && <p className="px-4 pb-3 -mt-1 text-xs text-neon-blue truncate">● {statusMessage}</p>}
+                <div className="flex gap-2 px-4 pb-4">
+                  <button
+                    type="button"
+                    onClick={() => { setPreviewBannerThemeId(bannerThemeId); setShowBannerThemePicker(true); }}
+                    className="min-h-11 px-3 rounded-full bg-white/5 border border-white/10 text-sm font-semibold text-white flex items-center gap-1.5 hover:bg-white/10"
+                  >
+                    <Palette className="w-4 h-4" aria-hidden="true" /> Theme
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowStatusSheet(true)}
+                    className="min-h-11 px-3 rounded-full bg-white/5 border border-white/10 text-sm font-semibold text-white flex items-center gap-1.5 hover:bg-white/10"
+                  >
+                    <MessageCircle className="w-4 h-4" aria-hidden="true" /> Status
+                  </button>
+                </div>
+              </div>
 
               {/* Photo Edit Areas */}
               <div className="flex flex-col gap-6 py-2">
@@ -2914,7 +3088,7 @@ export default function IdentityScreen() {
                animate={{ y: 0, opacity: 1 }}
                exit={{ y: "100%", opacity: 0 }}
                transition={{ type: "spring", damping: 25, stiffness: 300 }}
-               className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-[#0A0A0A]/95 backdrop-blur-xl rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
+               className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-[#0A0A0A]/95 backdrop-blur-xl rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden md:mx-auto md:max-w-[900px] md:border-x"
              >
                <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
                <div className="px-6 flex justify-between items-center pb-4 shrink-0 border-b border-white/5">
@@ -2924,197 +3098,43 @@ export default function IdentityScreen() {
                  </button>
                </div>
                
-               <div className="p-4 flex flex-col gap-2 overflow-y-auto pb-8">
-                 <button className="flex items-center gap-4 p-4 hover:bg-white/5 rounded-2xl transition" onClick={() => {
-                   setShowSettingsMenu(false);
-                   setShowPersonalDetailsSettings(true);
-                 }}>
-                   <div className="w-10 h-10 rounded-full bg-neon-blue/20 flex items-center justify-center shrink-0">
-                     <UserIcon className="w-5 h-5 text-neon-blue" />
-                   </div>
-                   <div className="flex-1 text-left">
-                     <p className="font-bold text-white text-lg">Personal Details</p>
-                     <p className="text-white/50 text-sm">Name, username, email, date of birth, location</p>
-                   </div>
-                 </button>
-
-                 <button className="flex items-center gap-4 p-4 hover:bg-white/5 rounded-2xl transition" onClick={() => {
-                   setShowSettingsMenu(false);
-                   setShowDataSettings(true);
-                 }}>
-                   <div className="w-10 h-10 rounded-full bg-[#1DB954]/20 flex items-center justify-center shrink-0">
-                     <HardDrive className="w-5 h-5 text-[#1DB954]" />
-                   </div>
-                   <div className="flex-1 text-left">
-                     <p className="font-bold text-white text-lg">Data & Storage</p>
-                     <p className="text-white/50 text-sm">Auto-play or Data Saver</p>
-                   </div>
-                 </button>
-
-                 <button className="flex items-center gap-4 p-4 hover:bg-white/5 rounded-2xl transition" onClick={() => {
-                   setShowSettingsMenu(false);
-                   setShowFeedSettings(true);
-                 }}>
-                   <div className="w-10 h-10 rounded-full bg-neon-purple/20 flex items-center justify-center shrink-0">
-                     <SlidersHorizontal className="w-5 h-5 text-neon-purple" />
-                   </div>
-                   <div className="flex-1 text-left">
-                     <p className="font-bold text-white text-lg">Feed Preferences</p>
-                     <p className="text-white/50 text-sm">Regional content boost</p>
-                   </div>
-                 </button>
-
-                 <button className="flex items-center gap-4 p-4 hover:bg-white/5 rounded-2xl transition" onClick={() => {
-                   setShowSettingsMenu(false);
-                   navigate('/wallet');
-                 }}>
-                   <div className="w-10 h-10 rounded-full bg-premium-gold/20 flex items-center justify-center shrink-0">
-                     <span className="text-xl">🪙</span>
-                   </div>
-                   <div className="flex-1 text-left">
-                     <p className="font-bold text-white text-lg">Coin Wallet</p>
-                     <p className="text-white/50 text-sm">Balance, history & buy coins</p>
-                   </div>
-                 </button>
-
-                 <button className="flex items-center gap-4 p-4 hover:bg-white/5 rounded-2xl transition" onClick={() => {
-                   setShowSettingsMenu(false);
-                   setShowScreenTimeSettings(true);
-                 }}>
-                   <div className="w-10 h-10 rounded-full bg-neon-purple/20 flex items-center justify-center shrink-0">
-                     <Timer className="w-5 h-5 text-neon-purple" />
-                   </div>
-                   <div className="flex-1 text-left">
-                     <p className="font-bold text-white text-lg">Screen Time Timer</p>
-                     <p className="text-white/50 text-sm">Reminder, soft lock, or auto logout</p>
-                   </div>
-                 </button>
-
-                 <button className="flex items-center gap-4 p-4 hover:bg-white/5 rounded-2xl transition" onClick={() => {
-                   setShowSettingsMenu(false);
-                   setShowDataRetentionSettings(true);
-                 }}>
-                   <div className="w-10 h-10 rounded-full bg-neon-blue/20 flex items-center justify-center shrink-0">
-                     <Archive className="w-5 h-5 text-neon-blue" />
-                   </div>
-                   <div className="flex-1 text-left">
-                     <p className="font-bold text-white text-lg">Data Retention</p>
-                     <p className="text-white/50 text-sm">Auto-delete posts, saves, messages & more</p>
-                   </div>
-                 </button>
-
-                 <button className="flex items-center gap-4 p-4 hover:bg-white/5 rounded-2xl transition" onClick={() => {
-                   setShowSettingsMenu(false);
-                   setShowPrivacySettings(true);
-                 }}>
-                   <div className="w-10 h-10 rounded-full bg-neon-purple/20 flex items-center justify-center shrink-0">
-                     <Shield className="w-5 h-5 text-neon-purple" />
-                   </div>
-                   <div className="flex-1 text-left">
-                     <p className="font-bold text-white text-lg">Privacy & Safety</p>
-                     <p className="text-white/50 text-sm">Private account, blocked & muted users</p>
-                   </div>
-                 </button>
-
-                 <button className="flex items-center gap-4 p-4 hover:bg-white/5 rounded-2xl transition" onClick={() => {
-                   setShowSettingsMenu(false);
-                   setShowAccessibilitySettings(true);
-                 }}>
-                   <div className="w-10 h-10 rounded-full bg-neon-blue/20 flex items-center justify-center shrink-0">
-                     <Eye className="w-5 h-5 text-neon-blue" />
-                   </div>
-                   <div className="flex-1 text-left">
-                     <p className="font-bold text-white text-lg">Accessibility</p>
-                     <p className="text-white/50 text-sm">Font size, reduce motion, high contrast</p>
-                   </div>
-                 </button>
-
-                 <button className="flex items-center gap-4 p-4 hover:bg-white/5 rounded-2xl transition" onClick={() => {
-                   setShowSettingsMenu(false);
-                   setShowDeviceSessions(true);
-                 }}>
-                   <div className="w-10 h-10 rounded-full bg-neon-blue/20 flex items-center justify-center shrink-0">
-                     <ShieldCheck className="w-5 h-5 text-neon-blue" />
-                   </div>
-                   <div className="flex-1 text-left">
-                     <p className="font-bold text-white text-lg">Devices &amp; Sessions</p>
-                     <p className="text-white/50 text-sm">Manage logged-in devices, revoke access</p>
-                   </div>
-                 </button>
-
-                 {/* TRM-B31: the Terms can be read again from here on any screen size. */}
-                 <button className="flex items-center gap-4 p-4 hover:bg-white/5 rounded-2xl transition" onClick={() => {
-                   setShowSettingsMenu(false);
-                   window.dispatchEvent(new Event('skrimchat_show_legal'));
-                 }}>
-                   <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center shrink-0">
-                     <FileText className="w-5 h-5 text-white/80" />
-                   </div>
-                   <div className="flex-1 text-left">
-                     <p className="font-bold text-white text-lg">Terms &amp; Privacy</p>
-                     <p className="text-white/50 text-sm">Read the terms you agreed to</p>
-                   </div>
-                 </button>
-
-                 {/* SET-B30: Log out lives in Settings too. */}
-                 <button className="flex items-center gap-4 p-4 hover:bg-red-500/10 rounded-2xl transition" onClick={() => {
-                   setShowSettingsMenu(false);
-                   setShowLogoutConfirm(true);
-                 }}>
-                   <div className="w-10 h-10 rounded-full bg-red-500/15 flex items-center justify-center shrink-0">
-                     <LogOut className="w-5 h-5 text-red-400" />
-                   </div>
-                   <div className="flex-1 text-left">
-                     <p className="font-bold text-red-400 text-lg">Log out</p>
-                     <p className="text-white/50 text-sm">Sign out of SkrimChat on this device</p>
-                   </div>
-                 </button>
-
-                 {/* Status / Away message */}
-                 <div className="flex flex-col gap-2 p-4 bg-white/5 rounded-2xl border border-white/5">
-                   <div className="flex items-center gap-3 mb-1">
-                     <div className="w-10 h-10 rounded-full bg-neon-blue/10 flex items-center justify-center shrink-0">
-                       <span className="text-lg">💬</span>
-                     </div>
-                     <div>
-                       <p className="font-bold text-white text-lg leading-tight">Status</p>
-                       <p className="text-white/50 text-sm">Away message visible on your profile</p>
-                     </div>
-                   </div>
-                   <div className="flex gap-2">
-                     <input
-                       type="text"
-                       value={statusDraft}
-                       onChange={(e) => setStatusDraft(e.target.value)}
-                       onKeyDown={(e) => { if (e.key === 'Enter') saveStatus(statusDraft); }}
-                       placeholder="e.g. 🎮 Gaming, back in 2h…"
-                       maxLength={60}
-                       aria-label="Status"
-                       className="flex-1 min-w-0 min-h-11 bg-black/30 border border-white/10 rounded-xl px-3 pr-4 py-2.5 text-sm leading-normal text-white placeholder:text-gray-500 focus:outline-none focus:border-neon-blue/40 transition"
-                     />
-                     {statusDraft.trim() !== statusMessage ? (
-                       <button
-                         onClick={() => saveStatus(statusDraft)}
-                         disabled={savingStatus}
-                         className="shrink-0 min-h-11 px-3 py-2 bg-neon-blue/20 hover:bg-neon-blue/30 border border-neon-blue/40 rounded-xl text-xs text-neon-blue font-bold transition-colors disabled:opacity-50"
-                       >
-                         {savingStatus ? 'Saving…' : 'Save'}
-                       </button>
-                     ) : statusMessage ? (
-                       <button
-                         onClick={() => { setStatusDraft(''); saveStatus(''); }}
-                         disabled={savingStatus}
-                         className="px-3 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs text-gray-400 transition-colors"
-                       >
-                         Clear
-                       </button>
-                     ) : null}
-                   </div>
-                 </div>
+               <div className="p-4 overflow-y-auto pb-8">
+                 {/* Improvements round 2 (SET-I11, SET-I22): grouped settings with search. */}
+                 <SettingsHome onOpen={openSettingsPage} statusMessage={statusMessage} />
 
                </div>
              </motion.div>
            </>
+        )}
+      </AnimatePresence>
+
+      {/* STATUS (Improvements round 2: SET-I07, IDN-I05) */}
+      <AnimatePresence>
+        {showStatusSheet && (
+          <>
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/60 z-[200] backdrop-blur-sm" onClick={() => setShowStatusSheet(false)} />
+            <motion.div
+              initial={{ y: "100%", opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: "100%", opacity: 0 }}
+              transition={{ type: "spring", damping: 25, stiffness: 300 }}
+              role="dialog" aria-modal="true" aria-label="Status"
+              data-testid="status-sheet"
+              className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-[#0A0A0A]/95 backdrop-blur-xl rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 md:mx-auto md:max-w-[560px] md:border-x"
+            >
+              <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
+              <SettingsHeader
+                title="Status"
+                icon={<MessageCircle className="w-5 h-5 text-neon-blue" />}
+                onBack={() => { setShowStatusSheet(false); setShowSettingsMenu(true); }}
+                onDone={() => setShowStatusSheet(false)}
+              />
+              <div className="p-4 overflow-y-auto pb-8">
+                <p className="text-white/50 text-sm mb-3">A short line people see on your profile.</p>
+                <StatusEditor current={statusMessage} expiresAt={statusExpiresAt} onSave={saveStatus} autoFocus />
+              </div>
+            </motion.div>
+          </>
         )}
       </AnimatePresence>
 
@@ -3134,38 +3154,18 @@ export default function IdentityScreen() {
                animate={{ y: 0, opacity: 1 }}
                exit={{ y: "100%", opacity: 0 }}
                transition={{ type: "spring", damping: 25, stiffness: 300 }}
-               role="dialog" aria-modal="true" aria-label="Video playback"
-               className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-[#0A0A0A]/95 backdrop-blur-xl rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10"
+               role="dialog" aria-modal="true" aria-label="Data and storage"
+               className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-[#0A0A0A]/95 backdrop-blur-xl rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 md:mx-auto md:max-w-[640px] md:border-x"
              >
                <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
-               <div className="px-6 flex items-center gap-3 pb-4 shrink-0 border-b border-white/5">
-                 <button onClick={() => { setShowDataSettings(false); setShowSettingsMenu(true); }} aria-label="Back to settings" className="w-11 h-11 -ml-2 flex items-center justify-center hover:bg-white/10 rounded-full transition-colors text-white/70">
-                   <ChevronLeft className="w-5 h-5" />
-                 </button>
-                 <h2 className="text-xl font-bold text-white flex items-center gap-2"><Zap className="w-5 h-5 text-[#1DB954]" /> Video Playback</h2>
-               </div>
-               
-               <div className="p-4 flex flex-col gap-2 overflow-y-auto pb-8">
-                 {DATA_MODE_OPTIONS.map(mode => (
-                   <button 
-                     key={mode.id}
-                     className={`flex items-start gap-4 p-4 rounded-2xl border text-left transition-all ${dataMode === mode.id ? 'bg-[#1DB954]/10 border-[#1DB954] shadow-inner' : 'bg-white/5 border-transparent hover:bg-white/10'}`}
-                     onClick={() => {
-                       setDataMode(mode.id);
-                       setToastMessage(`Switched to ${mode.label} mode`);
-                       setTimeout(() => setShowDataSettings(false), 300);
-                     }}
-                   >
-                     <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${dataMode === mode.id ? 'bg-[#1DB954]/20 text-[#1DB954]' : 'bg-white/10 text-white'}`}>
-                       <span className="text-xl">{mode.icon}</span>
-                     </div>
-                     <div className="flex-1">
-                       <p className={`font-bold ${dataMode === mode.id ? 'text-[#1DB954]' : 'text-white'}`}>{mode.label}</p>
-                       <p className="text-white/60 text-sm mt-0.5">{mode.description}</p>
-                     </div>
-                     {dataMode === mode.id && <Check className="w-5 h-5 text-[#1DB954] mt-2 shrink-0" />}
-                   </button>
-                 ))}
+               <SettingsHeader
+                 title="Data & Storage"
+                 icon={<HardDrive className="w-5 h-5 text-[#1DB954]" />}
+                 onBack={() => { setShowDataSettings(false); setShowSettingsMenu(true); }}
+                 onDone={() => setShowDataSettings(false)}
+               />
+               <div className="p-4 overflow-y-auto pb-8">
+                 <DataStoragePanel onToast={(m) => { setToastMessage(m); setTimeout(() => setToastMessage(''), 2500); }} />
                </div>
              </motion.div>
            </>
@@ -3192,26 +3192,22 @@ export default function IdentityScreen() {
                className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-[#0A0A0A]/95 backdrop-blur-xl rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10"
              >
                <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
-               <div className="px-6 flex items-center gap-3 pb-4 shrink-0 border-b border-white/5">
-                 <button onClick={() => { setShowFeedSettings(false); setShowSettingsMenu(true); }} aria-label="Back to settings" className="w-11 h-11 -ml-2 flex items-center justify-center hover:bg-white/10 rounded-full transition-colors text-white/70">
-                   <ChevronLeft className="w-5 h-5" />
-                 </button>
-                 <h2 className="text-xl font-bold text-white flex items-center gap-2"><SlidersHorizontal className="w-5 h-5 text-neon-purple" /> Feed Preferences</h2>
-               </div>
+               <SettingsHeader
+                 title="Feed Preferences"
+                 icon={<SlidersHorizontal className="w-5 h-5 text-neon-purple" />}
+                 onBack={() => { setShowFeedSettings(false); setShowSettingsMenu(true); }}
+                 onDone={() => setShowFeedSettings(false)}
+               />
                
                <div className="p-4 flex flex-col gap-3 overflow-y-auto pb-8">
-                 <div className="flex items-start justify-between gap-3 p-5 bg-white/5 rounded-2xl border border-white/5">
-                   <div className="flex-1 pr-4">
-                     <p className="font-bold text-white text-lg leading-snug">
-                        Regional Content Boost
-                     </p>
-                     <p className="text-white/60 text-sm mt-1.5 leading-relaxed">
-                       Show recent posts from creators in your city first in For You (uses the city on your profile). Default ON.
-                     </p>
-                   </div>
-                   
-                   <Switch checked={regionalBoostEnabled} onChange={setRegionalBoost} label="Regional content boost" />
-                 </div>
+                 <SettingSwitch
+                   title="Regional content boost"
+                   description="Show recent posts from creators in your city first in For You. Uses the city on your profile."
+                   icon={<MapPin className="w-5 h-5 text-neon-purple" />}
+                   checked={regionalBoostEnabled}
+                   onChange={(v) => setRegionalBoost(v)}
+                   testId="feed-regional-boost"
+                 />
                </div>
              </motion.div>
            </>

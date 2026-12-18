@@ -4,6 +4,7 @@
  */
 
 import { getDeviceAccountOwner, LEGACY_MEDIA_OWNER_KEY } from '../accountLocalData';
+import { photoUploadSize, PHOTO_QUALITY_KEY } from '../settings/dataStorage';
 
 const DB_NAME = 'skrimchat_media_db';
 
@@ -235,7 +236,17 @@ export async function deleteRecord(store: 'vibes' | 'pulses' | 'sparks', id: str
   }
 }
 
-export function compressImage(base64Str: string, maxWidth = 1080, quality = 0.85): Promise<string> {
+/**
+ * Improvements round 2 (SET-I17): Settings → Data & Storage → Photo quality
+ * sets how large uploaded photos are kept (standard 1080 px, high 2048 px).
+ */
+function uploadDefaults(): { maxWidth: number; quality: number } {
+  let q: string | null = null;
+  try { q = localStorage.getItem(PHOTO_QUALITY_KEY); } catch { /* blocked */ }
+  return photoUploadSize(q === 'high' ? 'high' : 'standard');
+}
+
+export function compressImage(base64Str: string, maxWidth = uploadDefaults().maxWidth, quality = uploadDefaults().quality): Promise<string> {
   return new Promise((resolve) => {
     if (!base64Str || !base64Str.startsWith('data:image/')) {
       resolve(base64Str);

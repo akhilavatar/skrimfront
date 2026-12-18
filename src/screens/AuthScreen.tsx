@@ -3,7 +3,7 @@ import { passwordProblem, PASSWORD_HINT } from "../lib/passwordPolicy";
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuthStore } from '../store/authStore';
 import { NeonButton } from '../components/ui';
-import { Zap, Mail, Phone, MessageCircle, Play, ChevronLeft, ChevronDown, Fingerprint, QrCode, Eye, EyeOff, Check, X } from 'lucide-react';
+import { Zap, Lock, Mail, Phone, MessageCircle, Play, ChevronLeft, ChevronDown, Fingerprint, QrCode, Eye, EyeOff, Check, X } from 'lucide-react';
 import { isNetworkError } from '../lib/friendlyError';
 import { FEATURE_FLAGS } from '../lib/config/featureFlags';
 import CountryCodePicker from '../components/CountryCodePicker';
@@ -472,15 +472,6 @@ function CognitoAuthScreen() {
           >
             {/* Inner Wrapper for max-w on Web */}
             <div className="w-full min-h-full flex flex-col items-center justify-between lg:w-full lg:max-w-[600px] lg:mx-auto lg:px-[24px] lg:pt-[60px] lg:pb-[60px] lg:flex-col lg:items-center lg:gap-[24px] lg:h-max lg:min-h-[100dvh] lg:justify-center flex-1">
-              {/* Skip Button */}
-              {slideIndex < 2 && (
-                <div className="absolute top-6 right-6 z-50 pointer-events-auto">
-                  <button onClick={() => setStep('login')} className="min-h-11 min-w-11 px-3 rounded-full text-gray-300 font-semibold text-sm hover:text-white hover:bg-white/5 transition-colors">
-                    Skip
-                  </button>
-                </div>
-              )}
-
               <div className="flex-1 min-h-[16px] lg:hidden" />
               
               <AnimatePresence mode="wait">
@@ -496,7 +487,7 @@ function CognitoAuthScreen() {
                     <div className="w-[180px] h-[180px] md:w-[220px] md:h-[220px] lg:w-[200px] lg:h-[200px] relative shrink-0">
                      <div className="absolute inset-0 border-2 border-dashed border-neon-purple/50 rounded-full animate-[spin_10s_linear_infinite]" />
                      <motion.div animate={{ scale: [1, 1.05, 1] }} transition={{ duration: 2, repeat: Infinity }} className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2">
-                       <Zap className="w-[60px] h-[60px] md:w-[80px] md:h-[80px] lg:w-[90px] lg:h-[90px] text-neon-purple drop-shadow-[0_0_15px_rgba(176,38,255,0.8)]" />
+                       <Lock className="w-[60px] h-[60px] md:w-[80px] md:h-[80px] lg:w-[90px] lg:h-[90px] text-neon-purple drop-shadow-[0_0_15px_rgba(176,38,255,0.8)]" />
                      </motion.div>
                   </div>
                 )}
@@ -535,13 +526,13 @@ function CognitoAuthScreen() {
 
                      {/* Floating stat chips */}
                      <motion.div animate={{ y: [-10, 10, -10] }} transition={{ duration: 4, repeat: Infinity }} className="absolute -top-3 -right-6 md:-top-4 md:-right-8 bg-white/10 backdrop-blur-md border border-white/20 px-2 py-1 md:px-3 md:py-1.5 lg:px-4 lg:py-2 rounded-xl z-30">
-                        <span className="text-[9px] md:text-[10px] lg:text-[11px] font-bold text-white">Share Vibes</span>
+                        <span className="text-[9px] md:text-[10px] lg:text-[11px] font-bold text-white">Ludo &amp; quizzes</span>
                      </motion.div>
                      <motion.div animate={{ y: [10, -10, 10] }} transition={{ duration: 5, repeat: Infinity }} className="absolute top-1/2 -left-10 md:-left-12 transform -translate-y-1/2 bg-white/10 backdrop-blur-md border border-white/20 px-2 py-1 md:px-3 md:py-1.5 lg:px-4 lg:py-2 rounded-xl z-30">
-                        <span className="text-[9px] md:text-[10px] lg:text-[11px] font-bold text-white">Grow your circle</span>
+                        <span className="text-[9px] md:text-[10px] lg:text-[11px] font-bold text-white">Play with friends</span>
                      </motion.div>
                      <motion.div animate={{ y: [-5, 5, -5] }} transition={{ duration: 3.5, repeat: Infinity }} className="absolute -bottom-5 -right-3 md:-bottom-6 md:-right-4 lg:-bottom-8 lg:-right-6 bg-neon-pink/20 backdrop-blur-md border border-neon-pink/30 px-2 py-1 md:px-3 md:py-1.5 lg:px-4 lg:py-2 rounded-xl z-30">
-                        <span className="text-[9px] md:text-[10px] lg:text-[11px] font-bold text-white">Earn Skrim Coins</span>
+                        <span className="text-[9px] md:text-[10px] lg:text-[11px] font-bold text-white">Share Vibes</span>
                      </motion.div>
                   </div>
                 )}
@@ -550,23 +541,23 @@ function CognitoAuthScreen() {
                 
                 {slideIndex === 0 && (
                   <div className="flex flex-col items-center">
-                    <h2 className="text-[28px] md:text-3xl lg:text-[32px] font-bold text-center leading-tight">Feel the <span className="text-neon-purple text-glow-purple">Pulse</span> of<br/>the digital world.</h2>
+                    <h2 className="text-[28px] md:text-3xl lg:text-[32px] font-bold text-center leading-tight">Chats that stay <span className="text-neon-purple text-glow-purple">private</span>.</h2>
                     <div className="h-[12px] md:h-[16px] shrink-0" />
-                    <p className="text-sm md:text-base lg:text-[15px] text-gray-400 text-center max-w-sm">Experience the ultimate all-in-one social platform. Connect, Create, and Converse safely.</p>
+                    <p className="text-sm md:text-base lg:text-[15px] text-gray-400 text-center max-w-sm">Your private messages are end-to-end encrypted. Chat, call and share with the people who matter.</p>
                   </div>
                 )}
                 {slideIndex === 1 && (
                   <div className="flex flex-col items-center">
-                    <h2 className="text-[28px] md:text-3xl lg:text-[32px] font-bold text-center leading-tight">Connect <span className="text-neon-blue drop-shadow-[0_0_15px_rgba(0,240,255,0.8)]">Beyond</span><br/>Boundaries.</h2>
+                    <h2 className="text-[28px] md:text-3xl lg:text-[32px] font-bold text-center leading-tight">Your <span className="text-neon-blue drop-shadow-[0_0_15px_rgba(0,240,255,0.8)]">city</span>,<br/>close by.</h2>
                     <div className="h-[12px] md:h-[16px] shrink-0" />
-                    <p className="text-sm md:text-base lg:text-[15px] text-gray-400 text-center max-w-sm">Chat privately with end-to-end encryption. Call, collaborate, and create with people who matter most.</p>
+                    <p className="text-sm md:text-base lg:text-[15px] text-gray-400 text-center max-w-sm">Buy and sell in your local market on Vyapora, and find people and places nearby with Orbit.</p>
                   </div>
                 )}
                 {slideIndex === 2 && (
                   <div className="flex flex-col items-center">
-                    <h2 className="text-[28px] md:text-3xl lg:text-[32px] font-bold text-center leading-tight">Create. Share.<br/><span className="bg-clip-text text-transparent bg-gradient-to-r from-neon-purple to-neon-pink drop-shadow-[0_0_10px_rgba(255,45,135,0.4)]">Get Rewarded.</span></h2>
+                    <h2 className="text-[28px] md:text-3xl lg:text-[32px] font-bold text-center leading-tight">Play and<br/><span className="bg-clip-text text-transparent bg-gradient-to-r from-neon-purple to-neon-pink drop-shadow-[0_0_10px_rgba(255,45,135,0.4)]">share together.</span></h2>
                     <div className="h-[12px] md:h-[16px] shrink-0" />
-                    <p className="text-sm md:text-base lg:text-[15px] text-gray-400 text-center max-w-sm">Share your Vibes, grow your audience, and monetize your content. Your creativity. Your earnings.</p>
+                    <p className="text-sm md:text-base lg:text-[15px] text-gray-400 text-center max-w-sm">Play games with friends, post Vibes and join Worlds for the things you love.</p>
                   </div>
                 )}
                 
@@ -575,22 +566,21 @@ function CognitoAuthScreen() {
 
             <div className="flex-1 min-h-[16px] lg:hidden" />
                 
-            <div className="w-full max-w-[560px] shrink-0">
-              {slideIndex === 0 && (
-                 <NeonButton onClick={nextSlide} className="w-full h-[52px]">
-                   Next →
-                 </NeonButton>
-              )}
-              {slideIndex === 1 && (
-                 <NeonButton onClick={nextSlide} className="w-full h-[52px]">
-                   Next →
-                 </NeonButton>
-              )}
-              {slideIndex === 2 && (
-                 <button onClick={() => setStep('login')} className="btn-primary w-full h-[52px] rounded-2xl text-sm uppercase tracking-wider">
-                   Start Creating →
-                 </button>
-              )}
+            {/* Improvements round 2 (TRM-I09): Sign up and Log in from the first slide. */}
+            <div className="w-full max-w-[560px] shrink-0 flex flex-col gap-2" data-testid="onboarding-actions">
+              <NeonButton onClick={() => setStep('signup')} className="w-full h-[52px]">
+                Create account
+              </NeonButton>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setStep('login')} className="flex-1 min-h-11 rounded-2xl border border-white/15 bg-white/5 text-sm font-semibold text-white hover:bg-white/10" data-testid="onboarding-login">
+                  I already have an account
+                </button>
+                {slideIndex < 2 && (
+                  <button type="button" onClick={nextSlide} className="min-h-11 px-4 rounded-2xl text-sm font-semibold text-gray-300 hover:text-white hover:bg-white/5">
+                    Next →
+                  </button>
+                )}
+              </div>
             </div>
             
             <div className="h-[20px] lg:h-[16px] shrink-0" />

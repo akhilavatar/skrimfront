@@ -489,6 +489,48 @@ html.high-contrast textarea {
   color: #fff !important;
 }
 
+/* ── Improvements round 2 (SET-I21): Lite mode, bold text, colour-blind accents ── */
+html.lite-mode *,
+html.lite-mode *::before,
+html.lite-mode *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html.lite-mode [class*="shadow-[0_0"],
+html.lite-mode [class*="drop-shadow"] {
+  box-shadow: none !important;
+  filter: none !important;
+}
+html.lite-mode .animate-pulse,
+html.lite-mode .animate-ping,
+html.lite-mode .animate-bounce,
+html.lite-mode [class*="animate-[" ] {
+  animation: none !important;
+}
+html.lite-mode .blur-2xl,
+html.lite-mode .blur-3xl,
+html.lite-mode .blur-\[100px\],
+html.lite-mode .blur-\[120px\] {
+  display: none !important;
+}
+html.bold-text p,
+html.bold-text span,
+html.bold-text label,
+html.bold-text li,
+html.bold-text input,
+html.bold-text textarea {
+  font-weight: 600;
+}
+html.cb-accents .text-green-400,
+html.cb-accents .text-green-500,
+html.cb-accents .text-\[\#1DB954\] { color: #4ea8ff !important; }
+html.cb-accents .text-red-400,
+html.cb-accents .text-red-500 { color: #ff9f1c !important; }
+html.cb-accents .bg-green-500,
+html.cb-accents .bg-green-400 { background-color: #4ea8ff !important; }
+html.cb-accents .bg-red-500,
+html.cb-accents .bg-red-400 { background-color: #ff9f1c !important; }
+
 /* Ensure root containers have height and do not collapse */
 html, body, #root {
   height: 100%;

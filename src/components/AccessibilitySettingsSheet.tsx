@@ -1,9 +1,10 @@
 import React from 'react';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Type, Zap, Eye, Check, ChevronLeft } from 'lucide-react';
+import { Type, Zap, Eye, Check, Feather, Bold, Palette, Vibrate } from 'lucide-react';
 import { useSettingsStore, FontScale } from '../store/settingsStore';
-import { Switch } from './ui/Switch';
+import { SettingSwitch } from './ui/SettingSwitch';
+import { SettingsHeader } from './settings/SettingsHeader';
 
 interface Props {
   isOpen: boolean;
@@ -28,7 +29,7 @@ const FONT_SCALE_CLASS: Record<FontScale, string> = {
 export function AccessibilitySettingsSheet({ isOpen, onClose, onBack }: Props) {
   // Round 14 (IDN-B23): Esc goes back, the same as the header button.
   useEscapeKey(isOpen, () => (onBack ?? onClose)());
-  const { fontScale, setFontScale, reduceMotion, setReduceMotion, highContrast, setHighContrast } = useSettingsStore();
+  const { fontScale, setFontScale, reduceMotion, setReduceMotion, highContrast, setHighContrast, liteMode, boldText, colorBlindAccents, hapticsEnabled, setExtraA11y } = useSettingsStore();
 
   return (
     <AnimatePresence>
@@ -50,23 +51,12 @@ export function AccessibilitySettingsSheet({ isOpen, onClose, onBack }: Props) {
             className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[85vh] bg-[#0A0A0A]/95 backdrop-blur-xl rounded-t-3xl z-[201] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
           >
             <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
-            <div className="px-6 flex items-center gap-3 pb-4 shrink-0 border-b border-white/5">
-              {onBack && (
-                <button
-                  onClick={onBack}
-                  aria-label="Back to settings"
-                  className="w-11 h-11 -ml-2 flex items-center justify-center hover:bg-white/10 rounded-full transition-colors text-white/70"
-                >
-                  <ChevronLeft className="w-5 h-5" />
-                </button>
-              )}
-              <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                <Eye className="w-5 h-5 text-neon-blue" /> Accessibility
-              </h2>
-              <button onClick={onClose} aria-label="Close" className="ml-auto w-11 h-11 flex items-center justify-center hover:bg-white/10 rounded-full transition-colors text-white/70">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+            <SettingsHeader
+              title="Accessibility"
+              icon={<Eye className="w-5 h-5 text-neon-blue" />}
+              onBack={onBack}
+              onDone={onClose}
+            />
 
             <div className="p-5 flex flex-col gap-6 overflow-y-auto pb-12">
 
@@ -105,32 +95,59 @@ export function AccessibilitySettingsSheet({ isOpen, onClose, onBack }: Props) {
                 </p>
               </div>
 
-              {/* Reduce Motion */}
-              <div className="flex items-center justify-between p-4 bg-white/5 rounded-2xl border border-white/10">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-[#FF9933]/20 flex items-center justify-center shrink-0">
-                    <Zap className="w-5 h-5 text-[#FF9933]" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-white">Reduce Motion</p>
-                    <p className="text-xs text-gray-400">Disable animations & transitions</p>
-                  </div>
-                </div>
-                <Switch checked={reduceMotion} onChange={setReduceMotion} label="Reduce motion" onClassName="bg-[#FF9933]" />
-              </div>
-
-              {/* High Contrast */}
-              <div className="flex items-center justify-between p-4 bg-white/5 rounded-2xl border border-white/10">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center shrink-0">
-                    <Eye className="w-5 h-5 text-white" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-white">High Contrast</p>
-                    <p className="text-xs text-gray-400">Boost text & UI element contrast</p>
-                  </div>
-                </div>
-                <Switch checked={highContrast} onChange={setHighContrast} label="High contrast" onClassName="bg-neon-blue" />
+              {/* Improvements round 2 (SET-I21, SET-I23): every on/off choice is
+                  one big row you can tap anywhere. */}
+              <div className="flex flex-col gap-3">
+                <SettingSwitch
+                  testId="a11y-lite-mode"
+                  title="Lite mode"
+                  icon={<Feather className="w-5 h-5 text-neon-purple" />}
+                  description="No blur or glow and fewer moving parts. Smoother on older phones and easier on the battery."
+                  checked={liteMode}
+                  onChange={(v) => setExtraA11y({ liteMode: v })}
+                />
+                <SettingSwitch
+                  testId="a11y-reduce-motion"
+                  title="Reduce motion"
+                  icon={<Zap className="w-5 h-5 text-[#FF9933]" />}
+                  description="Turn off animations and slide-ins"
+                  checked={reduceMotion}
+                  onChange={setReduceMotion}
+                  onClassName="bg-[#FF9933]"
+                />
+                <SettingSwitch
+                  testId="a11y-bold-text"
+                  title="Bold text"
+                  icon={<Bold className="w-5 h-5 text-white" />}
+                  description="Makes everyday text heavier and easier to read"
+                  checked={boldText}
+                  onChange={(v) => setExtraA11y({ boldText: v })}
+                />
+                <SettingSwitch
+                  testId="a11y-high-contrast"
+                  title="High contrast"
+                  icon={<Eye className="w-5 h-5 text-white" />}
+                  description="Brighter text and clearer edges on buttons and boxes"
+                  checked={highContrast}
+                  onChange={setHighContrast}
+                  onClassName="bg-neon-blue"
+                />
+                <SettingSwitch
+                  testId="a11y-colour-blind"
+                  title="Colour-blind friendly colours"
+                  icon={<Palette className="w-5 h-5 text-[#4ea8ff]" />}
+                  description="Green and red signs (like online or errors) show as blue and orange"
+                  checked={colorBlindAccents}
+                  onChange={(v) => setExtraA11y({ colorBlindAccents: v })}
+                />
+                <SettingSwitch
+                  testId="a11y-haptics"
+                  title="Vibration"
+                  icon={<Vibrate className="w-5 h-5 text-neon-purple" />}
+                  description="Short buzzes on taps, reactions and game moments"
+                  checked={hapticsEnabled}
+                  onChange={(v) => setExtraA11y({ hapticsEnabled: v })}
+                />
               </div>
 
               {/* Theme note */}

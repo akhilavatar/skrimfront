@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle } from 'lucide-react';
+import { APP_VERSION, buildErrorDetails, errorDetailsText, sendAppErrorReport } from '../lib/appErrorReport';
 
 interface Props {
   children: React.ReactNode;
@@ -11,6 +12,10 @@ interface Props {
 
 interface State {
   error: Error | null;
+  componentStack?: string;
+  /** Improvements round 2 (TRM-I12): what happened to "Report this" / "Copy details". */
+  note?: string;
+  reporting?: boolean;
 }
 
 /**
@@ -29,9 +34,35 @@ export class RouteErrorBoundary extends React.Component<Props, State> {
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     // eslint-disable-next-line no-console
     console.error('[RouteErrorBoundary] caught render error:', error, info);
+    this.setState({ componentStack: info?.componentStack || undefined });
   }
 
-  private retry = () => this.setState({ error: null });
+  private retry = () => this.setState({ error: null, note: undefined, componentStack: undefined });
+
+  private details() {
+    return buildErrorDetails(this.state.error, typeof window !== 'undefined' ? window.location.href : '/', APP_VERSION, this.state.componentStack);
+  }
+
+  private copyDetails = async () => {
+    try {
+      await navigator.clipboard.writeText(errorDetailsText(this.details()));
+      this.setState({ note: 'Details copied.' });
+    } catch {
+      this.setState({ note: "Couldn't copy. Your browser blocked it." });
+    }
+  };
+
+  private report = async () => {
+    if (this.state.reporting) return;
+    this.setState({ reporting: true, note: undefined });
+    const r = await sendAppErrorReport(this.details());
+    this.setState({
+      reporting: false,
+      note: r === 'sent' ? 'Thanks. We got your report.'
+        : r === 'signed_out' ? 'Sign in to send a report. You can copy the details instead.'
+        : "Couldn't send the report. Please try again.",
+    });
+  };
 
   render() {
     if (this.state.error) {
@@ -71,6 +102,16 @@ export class RouteErrorBoundary extends React.Component<Props, State> {
               Go Home
             </button>
           </div>
+          {/* Improvements round 2 (TRM-I12): send or copy what went wrong. */}
+          <div className="flex gap-3 w-full max-w-xs">
+            <button onClick={() => void this.report()} disabled={this.state.reporting} className="flex-1 min-h-11 px-4 rounded-xl text-sm font-semibold text-gray-300 border border-white/10 hover:bg-white/5 disabled:opacity-50" data-testid="error-report">
+              {this.state.reporting ? 'Sending…' : 'Report this'}
+            </button>
+            <button onClick={() => void this.copyDetails()} className="flex-1 min-h-11 px-4 rounded-xl text-sm font-semibold text-gray-300 border border-white/10 hover:bg-white/5" data-testid="error-copy">
+              Copy details
+            </button>
+          </div>
+          {this.state.note && <p role="status" className="text-xs text-gray-400 max-w-xs">{this.state.note}</p>}
         </div>
       );
     }

@@ -230,6 +230,24 @@ export function ShareProfileSheet({ isOpen, onClose, user }: ShareProfileSheetPr
     }
   };
 
+  // Improvements round 2 (IDN-I06): a website can't post to Instagram
+  // directly. On phones that can share pictures we open the share menu
+  // (Instagram is listed there); otherwise we save the card for the story.
+  const handleInstagramStory = async () => {
+    try {
+      const blob = await getCardBlobSafe();
+      const file = new File([blob], `skrimcard-${user.username.replace('@', '')}.png`, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'My SkrimChat Card' });
+      } else {
+        downloadBlob(blob, file.name);
+        flashToast('✓ Card saved. Open Instagram and add it to your story.');
+      }
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') flashToast('Could not prepare the card');
+    }
+  };
+
   const handleDownloadQR = () => {
     const svg = qrWrapRef.current?.querySelector('svg');
     if (!svg) {
@@ -355,6 +373,28 @@ export function ShareProfileSheet({ isOpen, onClose, user }: ShareProfileSheetPr
                   className="px-5 pb-8 flex flex-col space-y-8 absolute w-full"
                 >
                   
+                  {/* Improvements round 2 (IDN-I06): the ways most people share, one tap each, first. */}
+                  <div className="grid grid-cols-5 gap-2" data-testid="share-quick-row" role="group" aria-label="Share quickly">
+                    {([
+                      { id: 'copy', label: copied ? 'Copied ✓' : 'Copy link', emoji: '🔗', run: () => { handleCopy(); flashToast('✓ Link copied'); } },
+                      { id: 'whatsapp', label: 'WhatsApp', emoji: '💬', run: () => handlePlatformShare({ id: 'whatsapp' }) },
+                      { id: 'telegram', label: 'Telegram', emoji: '✈️', run: () => handlePlatformShare({ id: 'telegram' }) },
+                      { id: 'instagram', label: 'Instagram story', emoji: '📸', run: () => { void handleInstagramStory(); } },
+                      { id: 'save', label: 'Save image', emoji: '⬇️', run: () => { void handleSaveCard(); } },
+                    ]).map((b) => (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={b.run}
+                        data-testid={`share-quick-${b.id}`}
+                        className="flex flex-col items-center gap-1.5 min-h-[72px] rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 px-1 py-2 transition"
+                      >
+                        <span className="text-2xl leading-none" aria-hidden="true">{b.emoji}</span>
+                        <span className="text-[11px] font-semibold text-white/80 text-center leading-tight">{b.label}</span>
+                      </button>
+                    ))}
+                  </div>
+
                   {/* Themes Selector */}
                   <div className="flex gap-2 overflow-x-auto no-scrollbar pb-2 hide-scroll-bar">
                     {THEMES.map(theme => (

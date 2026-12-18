@@ -95,6 +95,8 @@ export interface UserProfile {
   bannerTheme?: string | null;
   /** Short "away" status shown on the profile (null = none). */
   statusMessage?: string | null;
+  /** Improvements round 2 (IDN-I05): when the status clears itself (null = never). */
+  statusExpiresAt?: string | null;
   /** Only on `getMyProfile`: whether a date of birth is saved (the date itself is never returned). */
   hasDateOfBirth?: boolean;
   /** Only on `getMyProfile`: true when the saved date of birth is under 18. */
@@ -170,6 +172,8 @@ export interface UpdateProfileInput {
   bannerTheme?: string;
   /** "" clears it. */
   statusMessage?: string;
+  /** With statusMessage: when it clears itself (null = never). */
+  statusExpiresAt?: string | null;
 }
 
 /** PATCH /users/me — upsert, at least one field required. 409 (conflict) if `username` is already taken by someone else. */

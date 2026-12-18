@@ -20,6 +20,7 @@ import {
   TERMS_COUNTRY_OPTIONS,
   TERMS_VERSION
 } from "../lib/services/TermsAgreementService";
+import { TERMS_SUMMARY } from "../lib/settings/termsSummary";
 import { locallyAcceptedCurrentTerms, recordTermsAccepted, REQUIRE_TERMS_EVENT, TERMS_LOCAL_KEY } from "../lib/termsConsent";
 
 /** If the Terms still haven't loaded by now, show the error with a Retry (TRM-B02). */
@@ -67,6 +68,8 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
 
   // Scroll to bottom simulation check
   const [scrolledToBottom, setScrolledToBottom] = useState(false);
+  // Improvements round 2 (TRM-I02): a short summary first; the full Terms open on request.
+  const [showFull, setShowFull] = useState(false);
 
   // TRM-B44: while the agreement is open, everything behind it is inert so
   // keyboard and screen-reader users stay inside the popup.
@@ -252,7 +255,7 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
           transition={{ type: "spring", duration: 0.5, bounce: 0.15 }}
-          className="relative w-full max-w-4xl bg-[#09090D] border border-white/10 rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh] z-10"
+          className={`relative w-full max-w-4xl bg-[#09090D] border border-white/10 rounded-2xl overflow-hidden shadow-2xl flex flex-col z-10 ${showFull ? "h-[96dvh] max-h-[96dvh]" : "max-h-[90vh]"}`}
         >
           {/* Header */}
           <div className="shrink-0 px-6 py-5 border-b border-white/5 bg-gradient-to-r from-neon-purple/10 via-transparent to-neon-blue/10 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -323,9 +326,17 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
 
           {/* Loading state */}
           {loading && (
-            <div className="flex-1 flex flex-col items-center justify-center py-20 space-y-4">
-              <RefreshCw className="w-8 h-8 text-neon-blue animate-spin" />
-              <p className="text-xs text-gray-400 font-mono">Compiling real-time regional guidelines and laws...</p>
+            /* Improvements round 2 (TRM-I12): a skeleton of the summary instead of a spinner. */
+            <div className="flex-1 p-6 space-y-3" aria-busy="true" aria-label="Loading the terms" data-testid="terms-skeleton">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <div key={i} className="flex gap-3 items-start animate-pulse">
+                  <div className="w-9 h-9 rounded-xl bg-white/10 shrink-0" />
+                  <div className="flex-1 space-y-2 pt-1">
+                    <div className="h-3 w-1/3 rounded bg-white/10" />
+                    <div className="h-3 w-5/6 rounded bg-white/5" />
+                  </div>
+                </div>
+              ))}
             </div>
           )}
 
@@ -347,6 +358,34 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
           {/* Main content */}
           {!loading && !error && terms && (
             <>
+              {/* Improvements round 2 (TRM-I02): five plain lines, then "Read full terms". */}
+              {!showFull ? (
+                <div className="flex-1 overflow-y-auto p-6 space-y-3" data-testid="terms-summary">
+                  <h3 className="text-base font-bold text-white">The short version</h3>
+                  <ul className="space-y-3">
+                    {TERMS_SUMMARY.map((line) => (
+                      <li key={line.title} className="flex gap-3 items-start">
+                        <span className="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-lg shrink-0" aria-hidden="true">{line.icon}</span>
+                        <span className="text-sm text-gray-300 leading-relaxed"><span className="font-bold text-white">{line.title}.</span> {line.text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <button
+                    type="button"
+                    onClick={() => setShowFull(true)}
+                    data-testid="terms-read-full"
+                    className="mt-2 min-h-11 px-4 rounded-xl bg-white/5 border border-white/15 text-sm font-bold text-white hover:bg-white/10"
+                  >
+                    Read full terms
+                  </button>
+                </div>
+              ) : (
+              <>
+              <div className="shrink-0 px-6 pt-3">
+                <button type="button" onClick={() => setShowFull(false)} className="min-h-11 text-sm font-semibold text-neon-blue hover:underline" data-testid="terms-back-to-summary">
+                  ← Back to the short version
+                </button>
+              </div>
               {/* Navigation Tabs */}
               <div className="shrink-0 px-6 border-b border-white/5 flex gap-1 overflow-x-auto no-scrollbar bg-white/[0.01]">
                 <button
@@ -674,6 +713,9 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
                   </div>
                 )}
               </div>
+
+              </>
+              )}
 
               {/* Checklist & Acceptance Section */}
               <div className="shrink-0 p-6 border-t border-white/5 bg-black/60 space-y-4">

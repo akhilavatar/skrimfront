@@ -25,7 +25,11 @@ export function VibeCover({ vibe, className = '', autoPlay = false, dim = false 
   const cls = `w-full h-full object-cover ${dim ? 'opacity-60' : ''} ${className}`;
   const dataSaver = useDataSaver();
   if (vibe?.videoSrc) {
+    // Improvements round 2 (SET-I01): where a cover would play by itself but
+    // Data Saver holds it, show its still picture with a play sign and say why.
+    const held = autoPlay && dataSaver;
     return (
+      <>
       <video
         src={vibe.videoSrc}
         poster={vibe.thumbnail || undefined}
@@ -36,6 +40,13 @@ export function VibeCover({ vibe, className = '', autoPlay = false, dim = false 
         autoPlay={autoPlay && !dataSaver}
         preload={dataSaver ? 'none' : 'metadata'}
       />
+      {held && (
+        <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 pointer-events-none" data-testid="vibe-cover-data-saver">
+          <span className="w-12 h-12 rounded-full bg-black/60 border border-white/20 flex items-center justify-center text-white text-lg" aria-hidden="true">▶</span>
+          <span className="px-2.5 py-0.5 rounded-full bg-black/70 text-white text-[11px] font-semibold">🌱 Data Saver on</span>
+        </span>
+      )}
+      </>
     );
   }
   if (vibe?.thumbnail) return <img src={vibe.thumbnail} alt="" className={cls} />;
