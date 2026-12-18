@@ -1,3 +1,4 @@
+import { BLOCK_EXPLANATION } from '../lib/settings/round8';
 import React, { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
@@ -441,7 +442,7 @@ export default function GroupInfoScreen({ embeddedId, onClose, onJumpToMessage }
   };
   const blockMember = async (m: any) => {
     setShowMemberActions(false);
-    if (!window.confirm(`Block ${m.name}? They won't be able to message you, and you won't be added to groups together.`)) return;
+    if (!window.confirm(`Block ${m.name}? ${BLOCK_EXPLANATION}`)) return;
     try {
       await blockUser(m.id);
       window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `Blocked ${m.name}` }));

@@ -1,10 +1,13 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Zap, Target, Star, Eye } from 'lucide-react';
+import { ProfileViewsChart } from './profile/ProfileRound8';
 
 export type StatType = 'pulse' | 'blaze' | 'views' | 'vibe';
 
 interface StatBreakdownSheetProps {
+  /** Improvements round 8 (IDN-I15): your own profile shows the 7-day chart. */
+  showViewsChart?: boolean;
   isOpen: boolean;
   onClose: () => void;
   type: StatType | null;
@@ -30,7 +33,7 @@ function pulseLevel(points: number) {
   return { current: PULSE_LEVELS[i], next: PULSE_LEVELS[i + 1] || null };
 }
 
-export function StatBreakdownSheet({ isOpen, onClose, type, stats }: StatBreakdownSheetProps) {
+export function StatBreakdownSheet({ isOpen, onClose, type, stats, showViewsChart }: StatBreakdownSheetProps) {
   if (!isOpen || !type) return null;
   const level = pulseLevel(stats.pulse);
 
@@ -195,6 +198,7 @@ export function StatBreakdownSheet({ isOpen, onClose, type, stats }: StatBreakdo
                     {stats.views.toLocaleString()}
                   </div>
                 </div>
+                {showViewsChart && <ProfileViewsChart />}
 
                 <div className="bg-white/5 border border-white/10 p-5 rounded-2xl relative overflow-hidden">
                   <div className="absolute top-0 right-0 w-32 h-32 bg-blue-400/10 blur-[50px] pointer-events-none rounded-full" />

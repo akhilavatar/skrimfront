@@ -32,6 +32,8 @@ import { privacyCheckupItems, checkupScore, type CheckupId, type CheckupItem } f
 /** Same limit the server applies to keywords and hidden words. */
 const HIDDEN_WORD_MAX = 100;
 import { friendlyError } from '../lib/friendlyError';
+import { PeopleTabs, CloseFriendSuggestions, PermissionStatusList, isPeopleTab } from './settings/PrivacyRound8';
+import { RESTRICT_EXPLANATION, matchesPersonQuery } from '../lib/settings/round8';
 
 interface Props {
   onClose: () => void;
@@ -71,6 +73,9 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
   const [closeFriendSearchResults, setCloseFriendSearchResults] = useState<UserProfile[]>([]);
   const [closeFriendSearchLoading, setCloseFriendSearchLoading] = useState(false);
   const [subView, setSubView] = useState<SubView>(null);
+  // Improvements round 8 (SET-I24): one search across the People tabs.
+  const [peopleQuery, setPeopleQuery] = useState('');
+  useEffect(() => { try { localStorage.setItem('skrimchat_privacy_opened', '1'); } catch { /* storage unavailable */ } }, []);
   // Round 14 (IDN-B23): Esc steps back one level, like the header button.
   useEscapeKey(true, () => (subView ? setSubView(null) : (onBack ?? onClose)()));
   const [toast, setToast] = useState('');
@@ -311,7 +316,7 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
         exit={{ y: '100%', opacity: 0 }}
         transition={{ type: 'spring', damping: 25, stiffness: 300 }}
         role="dialog" aria-modal="true" aria-label="Privacy and safety"
-            className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[90vh] bg-[#0A0A0A]/95 backdrop-blur-xl rounded-t-3xl z-[301] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
+            className="sheet-panel sheet-panel-wide w-full fixed bottom-0 left-0 right-0 max-h-[90vh] bg-[#0A0A0A]/95 backdrop-blur-xl rounded-t-3xl z-[301] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
       >
         <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
 
@@ -329,20 +334,19 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
             )}
             <h2 className="text-xl font-bold text-white flex items-center gap-2">
               <Shield className="w-5 h-5 text-neon-purple" />
-              {subView === 'blocked' ? 'Blocked Users'
-                : subView === 'muted' ? 'Muted Users'
+              {isPeopleTab(subView) ? 'People'
                 : subView === 'follow_requests' ? 'Follow Requests'
                 : subView === 'keyword_filters' ? 'Keyword Filters'
-                : subView === 'restricted' ? 'Restricted Users'
                 : subView === 'hidden_words' ? 'Hidden Words'
-                : subView === 'close_friends' ? 'Close Friends'
                 : subView === 'privacy_center' ? 'Privacy Center'
                 : 'Privacy & Safety'}
             </h2>
           </div>
-          <button aria-label="Close" onClick={onClose} className="w-11 h-11 flex items-center justify-center bg-white/5 hover:bg-white/10 rounded-full transition text-white/70 hover:text-white">
-            <X className="w-5 h-5" />
-          </button>
+          {!subView && (
+            <button aria-label="Close" onClick={onClose} className="w-11 h-11 flex items-center justify-center bg-white/5 hover:bg-white/10 rounded-full transition text-white/70 hover:text-white">
+              <X className="w-5 h-5" />
+            </button>
+          )}
         </div>
 
         <div className="overflow-y-auto flex-1 p-5 pb-10 flex flex-col gap-3">
@@ -373,7 +377,7 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
               />
 
               <button
-                onClick={() => setSubView('close_friends')}
+                onClick={() => { setPeopleQuery(''); setSubView('close_friends'); }}
                 className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
               >
                 <div className="flex items-center gap-3">
@@ -411,7 +415,7 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
                 testId="privacy-typing"
                 title="Typing Indicators"
                 icon={<Keyboard className="w-5 h-5 text-neon-purple" />}
-                description={typingIndicatorsEnabled ? 'Others see "typing…" while you write' : 'Your typing stays private'}
+                description={typingIndicatorsEnabled ? 'Others see "typing…" while you write, and you see theirs' : "Hidden, and you won't see others typing either"}
                 checked={typingIndicatorsEnabled}
                 onChange={setTypingIndicatorsEnabled}
               />
@@ -446,7 +450,8 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
               <p className="text-white/40 text-xs font-semibold uppercase tracking-widest px-1 pt-2">Lists</p>
 
               <button
-                onClick={() => setSubView('blocked')}
+                onClick={() => { setPeopleQuery(''); setSubView('blocked'); }}
+                data-testid="privacy-people"
                 className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
               >
                 <div className="flex items-center gap-3">
@@ -454,43 +459,9 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
                     <UserX className="w-5 h-5 text-[#00F0FF]" />
                   </div>
                   <div>
-                    <p className="font-bold text-white">Blocked Users</p>
+                    <p className="font-bold text-white">People</p>
                     <p className="text-white/40 text-xs mt-0.5">
-                      {blockedUsers.length > 0 ? `${blockedUsers.length} blocked` : 'People who can no longer see you or message you'}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
-              </button>
-              <button
-                onClick={() => setSubView('muted')}
-                className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-[#00F0FF]/10 flex items-center justify-center shrink-0">
-                    <VolumeX className="w-5 h-5 text-[#00F0FF]" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-white">Muted Users</p>
-                    <p className="text-white/40 text-xs mt-0.5">
-                      {mutedUsers.length > 0 ? `${mutedUsers.length} muted` : 'Hide their posts and Sparks without unfollowing'}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-5 h-5 text-white/30 group-hover:text-white/70 transition" />
-              </button>
-              <button
-                onClick={() => setSubView('restricted')}
-                className="flex items-center justify-between p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition group text-left"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-[#00F0FF]/10 flex items-center justify-center shrink-0">
-                    <EyeOff className="w-5 h-5 text-[#00F0FF]" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-white">Restricted Users</p>
-                    <p className="text-white/40 text-xs mt-0.5">
-                      {restrictedUsers.length > 0 ? `${restrictedUsers.length} restricted` : 'Their comments on your posts only show to them'}
+                      {`Blocked ${blockedUsers.length} · Muted ${mutedUsers.length} · Restricted ${restrictedUsers.length} · Close Friends ${closeFriends.length}`}
                     </p>
                   </div>
                 </div>
@@ -552,6 +523,16 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
             </>
           )}
 
+          {isPeopleTab(subView) && (
+            <PeopleTabs
+              tab={subView}
+              counts={{ blocked: blockedUsers.length, muted: mutedUsers.length, restricted: restrictedUsers.length, close_friends: closeFriends.length }}
+              query={peopleQuery}
+              onTab={(t) => setSubView(t)}
+              onQuery={setPeopleQuery}
+            />
+          )}
+
           {/* ── BLOCKED USERS VIEW ── */}
           {subView === 'blocked' && (
             <>
@@ -561,7 +542,7 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
                   <p className="text-white font-bold mb-1">No blocked users</p>
                   <p className="text-white/40 text-sm">When you block someone, they cannot see your profile</p>
                 </div>
-              ) : blockedUsers.map(row => (
+              ) : blockedUsers.filter(row => matchesPersonQuery(row, peopleQuery)).map(row => (
                 <div key={row.userId} className="flex items-center gap-3 p-3 bg-white/5 rounded-2xl border border-white/5">
                   <img
                     src={row.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(row.userId)}`}
@@ -570,7 +551,7 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
                   />
                   <div className="flex-1 min-w-0">
                     <p className="text-white font-semibold truncate">{row.displayName || (row.username ? '@' + row.username : `User #${row.userId.slice(-6)}`)}</p>
-                    <p className="text-white/40 text-xs">Blocked</p>
+                    <p className="text-white/40 text-xs truncate">{row.username && row.displayName ? `@${row.username} · ` : ''}Blocked</p>
                   </div>
                   <button
                     onClick={() => handleUnblock(row)}
@@ -592,7 +573,7 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
                   <p className="text-white font-bold mb-1">No muted users</p>
                   <p className="text-white/40 text-sm">You can mute accounts from their posts or profiles</p>
                 </div>
-              ) : mutedUsers.map(row => (
+              ) : mutedUsers.filter(row => matchesPersonQuery(row, peopleQuery)).map(row => (
                 <div key={row.userId} className="flex items-center gap-3 p-3 bg-white/5 rounded-2xl border border-white/5">
                   <img
                     src={row.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(row.userId)}`}
@@ -601,7 +582,7 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
                   />
                   <div className="flex-1 min-w-0">
                     <p className="text-white font-semibold truncate">{row.displayName || (row.username ? '@' + row.username : `User #${row.userId.slice(-6)}`)}</p>
-                    <p className="text-white/40 text-xs">Muted</p>
+                    <p className="text-white/40 text-xs truncate">{row.username && row.displayName ? `@${row.username} · ` : ''}Muted</p>
                   </div>
                   <button
                     onClick={() => handleUnmute(row)}
@@ -703,7 +684,7 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
               <div className="flex gap-2 bg-yellow-500/10 rounded-2xl p-4 border border-yellow-500/20 mb-1">
                 <Ban className="w-4 h-4 text-yellow-400 shrink-0 mt-0.5" />
                 <p className="text-white/60 text-xs leading-relaxed">
-                  Restricted users can still see your posts, but their comments are only visible to them. They won't know they're restricted.
+                  {RESTRICT_EXPLANATION}
                 </p>
               </div>
               {restrictedUsers.length === 0 ? (
@@ -712,7 +693,7 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
                   <p className="text-white font-bold mb-1">No restricted users</p>
                   <p className="text-white/40 text-sm">Restrict users from their profile or post comments</p>
                 </div>
-              ) : restrictedUsers.map(row => (
+              ) : restrictedUsers.filter(row => matchesPersonQuery(row, peopleQuery)).map(row => (
                 <div key={row.userId} className="flex items-center gap-3 p-3 bg-white/5 rounded-2xl border border-white/5">
                   <img
                     src={row.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(row.userId)}`}
@@ -721,7 +702,7 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
                   />
                   <div className="flex-1 min-w-0">
                     <p className="text-white font-semibold truncate">{row.displayName || (row.username ? '@' + row.username : `User #${row.userId.slice(-6)}`)}</p>
-                    <p className="text-white/40 text-xs">Restricted · comments hidden from others</p>
+                    <p className="text-white/40 text-xs truncate">{row.username && row.displayName ? `@${row.username} · ` : ''}Restricted</p>
                   </div>
                   <button
                     onClick={() => handleUnrestrict(row)}
@@ -875,7 +856,7 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
                   />
                   <div className="flex-1 min-w-0">
                     <p className="text-white font-semibold truncate">{row.displayName || (row.username ? '@' + row.username : `User #${row.userId.slice(-6)}`)}</p>
-                    <p className="text-white/40 text-xs">Close Friend ⭐</p>
+                    <p className="text-white/40 text-xs truncate">{row.username && row.displayName ? `@${row.username} · ` : ''}Close Friend ⭐</p>
                   </div>
                   <button
                     onClick={() => handleRemoveCloseFriend(row)}
@@ -885,6 +866,10 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
                   </button>
                 </div>
               ))}
+              <CloseFriendSuggestions
+                onList={new Set(closeFriends.map(cf => cf.userId))}
+                onAdd={(p) => handleAddCloseFriend(p as unknown as UserProfile)}
+              />
             </>
           )}
 
@@ -942,66 +927,13 @@ export const PrivacySettingsSheet = ({ onClose, onBack }: Props) => {
               <div className="bg-neon-purple/10 border border-neon-purple/20 rounded-2xl p-4 flex gap-3">
                 <Shield className="w-5 h-5 text-neon-purple shrink-0 mt-0.5" />
                 <div>
-                  <h4 className="text-white font-bold text-sm">Just-In-Time Philosophy</h4>
+                  <h4 className="text-white font-bold text-sm">Only when you use it</h4>
                   <p className="text-white/60 text-xs mt-1 leading-relaxed">
-                    We believe in zero trust and absolute control. Your device's sensitive resources (microphone, camera, location) are only requested when you actively trigger a feature. No background tracking, no pre-scanning, and immediate release.
+                    Skrim asks for your camera, microphone or location only when you start something that needs it, and lets go as soon as you stop. Photos and files are picked one by one, so Skrim never reads your whole gallery.
                   </p>
                 </div>
               </div>
-
-              <div className="space-y-3">
-                {/* Camera & Mic */}
-                <div className="bg-white/5 border border-white/5 rounded-2xl p-4 flex gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-pink-500/10 flex items-center justify-center shrink-0">
-                    <span className="text-pink-400 font-bold text-sm">📷</span>
-                  </div>
-                  <div>
-                    <h5 className="text-white font-bold text-sm">Camera & Microphone</h5>
-                    <p className="text-white/55 text-xs mt-1 leading-relaxed">
-                      Only activated when you start a video/audio call or record a Spark. When the call or recording ends (or the view is closed), all hardware tracks are stopped immediately to guarantee your mic and camera are off.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Location */}
-                <div className="bg-white/5 border border-white/5 rounded-2xl p-4 flex gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-green-500/10 flex items-center justify-center shrink-0">
-                    <span className="text-green-400 font-bold text-sm">📍</span>
-                  </div>
-                  <div>
-                    <h5 className="text-white font-bold text-sm">Location Services</h5>
-                    <p className="text-white/55 text-xs mt-1 leading-relaxed">
-                      We never trace your movements in the background. Your precise location is only requested when using active localized search (like Orbit). Updates stop instantly the moment you navigate away or close the screen.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Gallery */}
-                <div className="bg-white/5 border border-white/5 rounded-2xl p-4 flex gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
-                    <span className="text-blue-400 font-bold text-sm">🖼️</span>
-                  </div>
-                  <div>
-                    <h5 className="text-white font-bold text-sm">Native Media Gallery</h5>
-                    <p className="text-white/55 text-xs mt-1 leading-relaxed">
-                      Unlike other social apps, we do not require permission to "scan" your entire camera roll. Every file is chosen through your operating system's native picker, meaning the app only sees files you explicitly select.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Temp Files */}
-                <div className="bg-white/5 border border-white/5 rounded-2xl p-4 flex gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-purple-500/10 flex items-center justify-center shrink-0">
-                    <span className="text-purple-400 font-bold text-sm">🗑️</span>
-                  </div>
-                  <div>
-                    <h5 className="text-white font-bold text-sm">Ephemeral Local Media</h5>
-                    <p className="text-white/55 text-xs mt-1 leading-relaxed">
-                      Any temporary files or memory blobs created during camera capture or voice recording are strictly short-lived. They are immediately released from memory once successfully uploaded to secure storage.
-                    </p>
-                  </div>
-                </div>
-              </div>
+              <PermissionStatusList onToast={showToast} />
             </div>
           )}
         </div>

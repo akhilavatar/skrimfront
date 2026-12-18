@@ -573,6 +573,10 @@ html, body, #root {
       left: 0;
       right: 0;
     }
+    /* Improvements round 8 (SET-I05): long settings sheets get more room. */
+    .sheet-panel.sheet-panel-wide {
+      max-width: 760px;
+    }
     /* Round 14 (IDN-B30): on wide screens the profile page sits in a centred column
        instead of hugging the left edge. Pop-ups (fixed/absolute) are left alone. */
     @media (min-width: 768px) {

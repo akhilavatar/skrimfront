@@ -210,7 +210,7 @@ function serializeAuthorIds(params: URLSearchParams, authorIds?: string[]): void
 }
 
 /** GET /posts — newest-first, paginated. */
-export async function listPosts(options: { limit?: number; offset?: number; authorIds?: string[]; mood?: string; sort?: "latest" | "trending"; hashtag?: string; taggedUserId?: string; regionalBoost?: boolean } = {}): Promise<PulsePostView[]> {
+export async function listPosts(options: { limit?: number; offset?: number; authorIds?: string[]; mood?: string; sort?: "latest" | "trending"; hashtag?: string; taggedUserId?: string; regionalBoost?: boolean; followingOnly?: boolean; lessMoods?: string[] } = {}): Promise<PulsePostView[]> {
   const baseUrl = requireBaseUrl();
   const params = new URLSearchParams();
   if (options.limit != null) params.set("limit", String(options.limit));
@@ -223,6 +223,9 @@ export async function listPosts(options: { limit?: number; offset?: number; auth
   if (options.taggedUserId) params.set("taggedUserId", options.taggedUserId);
   // Feed Preferences → Regional Content Boost.
   if (options.regionalBoost) params.set("regionalBoost", "1");
+  // Improvements round 8 (SET-I18): Feed Preferences for For You.
+  if (options.followingOnly) params.set("followingOnly", "1");
+  if (options.lessMoods && options.lessMoods.length > 0) params.set("lessMoods", options.lessMoods.slice(0, 10).join(","));
   serializeAuthorIds(params, options.authorIds);
   const qs = params.toString();
   const res = await fetch(`${baseUrl}/posts${qs ? `?${qs}` : ""}`, { headers: { ...authHeaders() } });

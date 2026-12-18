@@ -2,6 +2,7 @@ import { motion } from 'framer-motion';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { X, Bell, Lock, LogOut, Timer, Clock, Info, ChevronLeft, Check } from 'lucide-react';
 import { useSettingsStore, ScreenTimerMode, ScreenTimerDuration } from '../store/settingsStore';
+import { WellbeingOverview, BedtimeSection } from './settings/Round8Panels';
 
 interface Props {
   onClose: () => void;
@@ -90,7 +91,7 @@ export const ScreenTimeSettingsSheet = ({ onClose, onBack }: Props) => {
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: '100%', opacity: 0 }}
         transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-        role="dialog" aria-modal="true" aria-label="Screen time timer"
+        role="dialog" aria-modal="true" aria-label="Wellbeing"
             className="sheet-panel w-full fixed bottom-0 left-0 right-0 max-h-[90vh] bg-[#0A0A0A]/95 backdrop-blur-xl rounded-t-3xl z-[301] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/10 overflow-hidden"
       >
         <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto my-4 shrink-0" />
@@ -103,7 +104,7 @@ export const ScreenTimeSettingsSheet = ({ onClose, onBack }: Props) => {
             </button>
           )}
           <h2 className="text-xl font-bold text-white flex items-center gap-2 flex-1 min-w-0">
-            <Timer className="w-5 h-5 text-neon-purple" /> Screen Time Timer
+            <Timer className="w-5 h-5 text-neon-purple" /> Wellbeing
           </h2>
           <button onClick={onClose} aria-label="Close" className="w-11 h-11 flex items-center justify-center bg-white/5 hover:bg-white/10 rounded-full transition-colors text-white/70 hover:text-white">
             <X className="w-5 h-5" />
@@ -112,11 +113,14 @@ export const ScreenTimeSettingsSheet = ({ onClose, onBack }: Props) => {
 
         <div className="overflow-y-auto p-5 flex flex-col gap-6 pb-10">
 
+          {/* Improvements round 8 (SET-I19): today's ring and the last 7 days. */}
+          <WellbeingOverview limitMinutes={screenTimerMode === 'off' ? null : screenTimerDuration} />
+
           {/* Info banner */}
           <div className="flex gap-3 bg-neon-purple/10 border border-neon-purple/20 rounded-2xl p-4">
             <Info className="w-4 h-4 text-neon-purple shrink-0 mt-0.5" />
             <p className="text-white/60 text-xs leading-relaxed">
-              Set a daily session limit to help manage your time on Skrim. We'll check in based on the mode you choose below. 💜
+              Set a session limit to help manage your time on Skrim. We'll check in based on the mode you choose below. 💜
             </p>
           </div>
 
@@ -125,8 +129,8 @@ export const ScreenTimeSettingsSheet = ({ onClose, onBack }: Props) => {
             <p className="text-white/40 text-xs font-bold uppercase tracking-widest mb-3">Choose Mode</p>
             <div className="flex flex-col gap-2">
               {MODES.map((m) => (
+                <div key={m.value} className="flex flex-col gap-2">
                 <button
-                  key={m.value}
                   onClick={() => handleModeChange(m.value)}
                   className={`flex items-center gap-4 p-4 rounded-2xl border transition-all ${
                     screenTimerMode === m.value
@@ -151,38 +155,38 @@ export const ScreenTimeSettingsSheet = ({ onClose, onBack }: Props) => {
                     </span>
                   )}
                 </button>
+                {/* Improvements round 8 (SET-I19): the time choices open under the chosen mode. */}
+                {screenTimerMode === m.value && m.value !== 'off' && (
+                  <div className="pl-2">
+                    <p className="text-white/40 text-xs font-bold uppercase tracking-widest mb-2">Session length</p>
+                    <div className="grid grid-cols-3 gap-2">
+                      {DURATIONS.map((d) => (
+                        <button
+                          key={d.value}
+                          onClick={() => { setScreenTimerDuration(d.value); resetScreenTimer(); }}
+                          className={`py-3 rounded-2xl border text-sm font-bold transition-all active:scale-95 ${
+                            screenTimerDuration === d.value
+                              ? screenTimerMode === 'reminder'
+                                ? 'bg-[#00F0FF]/20 border-[#00F0FF]/40 text-[#00F0FF]'
+                                : screenTimerMode === 'soft_lock'
+                                ? 'bg-[#B026FF]/20 border-[#B026FF]/40 text-[#B026FF]'
+                                : 'bg-red-500/20 border-red-500/40 text-red-400'
+                              : 'bg-white/5 border-white/10 text-white/50 hover:bg-white/10'
+                          }`}
+                        >
+                          {d.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                </div>
               ))}
             </div>
           </div>
 
-          {/* Duration selection — only shown if mode is not off */}
-          {screenTimerMode !== 'off' && (
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-            >
-              <p className="text-white/40 text-xs font-bold uppercase tracking-widest mb-3">Session Duration</p>
-              <div className="grid grid-cols-3 gap-2">
-                {DURATIONS.map((d) => (
-                  <button
-                    key={d.value}
-                    onClick={() => { setScreenTimerDuration(d.value); resetScreenTimer(); }}
-                    className={`py-3 rounded-2xl border text-sm font-bold transition-all active:scale-95 ${
-                      screenTimerDuration === d.value
-                        ? screenTimerMode === 'reminder'
-                          ? 'bg-[#00F0FF]/20 border-[#00F0FF]/40 text-[#00F0FF]'
-                          : screenTimerMode === 'soft_lock'
-                          ? 'bg-[#B026FF]/20 border-[#B026FF]/40 text-[#B026FF]'
-                          : 'bg-red-500/20 border-red-500/40 text-red-400'
-                        : 'bg-white/5 border-white/10 text-white/50 hover:bg-white/10'
-                    }`}
-                  >
-                    {d.label}
-                  </button>
-                ))}
-              </div>
-            </motion.div>
-          )}
+          {/* Improvements round 8 (SET-I19): Bedtime. */}
+          <BedtimeSection />
 
           {/* Summary */}
           {screenTimerMode !== 'off' && (
