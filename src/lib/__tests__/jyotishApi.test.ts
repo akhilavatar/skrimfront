@@ -41,3 +41,34 @@ describe('jyotishApi texts', () => {
     await expect(api.getEditorCatalog('en')).rejects.toMatchObject({ status: 404, message: 'Not found.' });
   });
 });
+
+describe('jyotishApi Panchang (round 6)', () => {
+  it('keeps the chosen place on the device and falls back to New Delhi', async () => {
+    const api = await import('../jyotishApi');
+    expect(api.getPanchangPlace().label).toBe('New Delhi');
+    api.setPanchangPlace({ label: 'Hyderabad', latitude: 17.39, longitude: 78.49, timeZone: 'Asia/Kolkata' });
+    expect(api.getPanchangPlace()).toMatchObject({ label: 'Hyderabad', latitude: 17.39 });
+    localStorage.setItem('skrim_jyotish_place', '{"bad":1}');
+    expect(api.getPanchangPlace().label).toBe('New Delhi');
+  });
+
+  it('shows times in the place\'s zone and names the day when a time spills over', async () => {
+    const api = await import('../jyotishApi');
+    // 01:44 UTC is 7:14 AM in India on the same day.
+    expect(api.formatPanchangTime('2025-01-01T01:44:00.000Z', 'Asia/Kolkata', '2025-01-01')).toMatch(/7:14/);
+    // 20:00 UTC on 1 Jan is 1:30 AM on 2 Jan in India.
+    expect(api.formatPanchangTime('2025-01-01T20:00:00.000Z', 'Asia/Kolkata', '2025-01-01')).toMatch(/^Thu .*1:30/);
+    expect(api.formatPanchangTime(null, 'Asia/Kolkata')).toBe('—');
+  });
+
+  it('sends the place and profile in the Panchang request', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      urls.push(url);
+      return new Response(JSON.stringify({ success: true, panchang: {}, personal: null }), { status: 200 });
+    });
+    const api = await import('../jyotishApi');
+    await api.getPanchang('2025-01-01', api.DEFAULT_PANCHANG_PLACE, 'abc');
+    expect(urls[0]).toContain('/jyotish/panchang?date=2025-01-01&lat=28.61&lon=77.21&tz=Asia%2FKolkata&profileId=abc');
+  });
+});

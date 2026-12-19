@@ -329,3 +329,109 @@ export interface NamingReport { nakshatra: number; pada: number; rashi: number; 
 export async function getNaming(id: string): Promise<{ naming: NamingReport; timeAccuracy: TimeAccuracy }> {
   return call<{ naming: NamingReport; timeAccuracy: TimeAccuracy }>('GET', `/jyotish/profiles/${encodeURIComponent(id)}/naming`);
 }
+
+// ---------------------------------------------------------------- round 6: Panchang
+export interface TimeWindow { start: string; end: string }
+export interface PanchangLimb { number: number; name: string; end: string | null }
+export interface PanchangPlace { label: string; latitude: number; longitude: number; timeZone: string }
+export interface DailyPanchang {
+  date: string;
+  place: { latitude: number; longitude: number; timeZone: string };
+  weekday: { index: number; name: string; english: string; lord: GrahaId };
+  sunrise: string;
+  sunset: string | null;
+  nextSunrise: string | null;
+  moonrise: string | null;
+  moonset: string | null;
+  tithi: Array<PanchangLimb & { paksha: 'shukla' | 'krishna' }>;
+  nakshatra: Array<PanchangLimb & { lord: GrahaId }>;
+  yoga: PanchangLimb[];
+  karana: PanchangLimb[];
+  moonRashi: Array<{ rashi: number; end: string | null }>;
+  sunRashi: number;
+  month: { amanta: string; purnimanta: string; adhika: boolean } | null;
+  samvat: { shaka: number; vikram: number };
+  ayana: 'uttarayana' | 'dakshinayana';
+  timings?: {
+    rahuKalam: TimeWindow;
+    yamaganda: TimeWindow;
+    gulikaKalam: TimeWindow;
+    abhijit: TimeWindow;
+    brahmaMuhurta: TimeWindow | null;
+    durmuhurta: TimeWindow[];
+  };
+  hora?: Array<TimeWindow & { lord: GrahaId; isDay: boolean }>;
+  choghadiya?: Array<TimeWindow & { name: string; quality: 'good' | 'neutral' | 'bad'; isDay: boolean }>;
+  lagna?: Array<{ rashi: number; start: string; end: string }>;
+  panchaka?: Array<{ start: string; end: string | null }>;
+  notes: string[];
+}
+export interface PersonalDay {
+  profileId: string;
+  name: string;
+  tarabala: Array<{ nakshatra: number; tara: number; name: string; quality: 'good' | 'bad' | 'mixed'; end: string | null }>;
+  chandrabala: Array<{ rashi: number; houseFromMoon: number; quality: 'good' | 'bad'; end: string | null }>;
+}
+export interface MonthDay {
+  date: string;
+  sunrise: string;
+  sunset: string | null;
+  tithi: DailyPanchang['tithi'];
+  nakshatra: DailyPanchang['nakshatra'];
+  yoga: PanchangLimb[];
+  month: DailyPanchang['month'];
+}
+
+const placeQuery = (p: PanchangPlace) => `lat=${p.latitude}&lon=${p.longitude}&tz=${encodeURIComponent(p.timeZone)}`;
+
+export async function getPanchang(date: string, place: PanchangPlace, profileId?: string): Promise<{ panchang: DailyPanchang; personal: PersonalDay | null }> {
+  const extra = profileId ? `&profileId=${encodeURIComponent(profileId)}` : '';
+  return call('GET', `/jyotish/panchang?date=${date}&${placeQuery(place)}${extra}`);
+}
+export async function getPanchangMonth(year: number, month: number, place: PanchangPlace): Promise<MonthDay[]> {
+  return (await call<{ days: MonthDay[] }>('GET', `/jyotish/panchang/month?year=${year}&month=${month}&${placeQuery(place)}`)).days;
+}
+
+/** The place Panchang is shown for, kept on this device. New Delhi until the user picks one. */
+const PLACE_KEY = 'skrim_jyotish_place';
+export const DEFAULT_PANCHANG_PLACE: PanchangPlace = { label: 'New Delhi', latitude: 28.61, longitude: 77.21, timeZone: 'Asia/Kolkata' };
+export function getPanchangPlace(): PanchangPlace {
+  try {
+    const raw = localStorage.getItem(PLACE_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (typeof p?.latitude === 'number' && typeof p?.longitude === 'number' && typeof p?.timeZone === 'string') {
+        return { label: String(p.label || 'My place'), latitude: p.latitude, longitude: p.longitude, timeZone: p.timeZone };
+      }
+    }
+  } catch { /* storage blocked */ }
+  return DEFAULT_PANCHANG_PLACE;
+}
+export function setPanchangPlace(p: PanchangPlace): void {
+  try { localStorage.setItem(PLACE_KEY, JSON.stringify(p)); } catch { /* storage blocked */ }
+}
+
+/** Today's date (YYYY-MM-DD) in a time zone. */
+export function todayIn(timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+/** "6:42 AM", or "Thu 2:10 AM" when the time falls on another day than `date`. */
+export function formatPanchangTime(iso: string | null, timeZone: string, date?: string): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  try {
+    const time = new Intl.DateTimeFormat('en-IN', { timeZone, hour: 'numeric', minute: '2-digit' }).format(d);
+    if (date) {
+      const day = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+      if (day !== date) return `${new Intl.DateTimeFormat('en-IN', { timeZone, weekday: 'short' }).format(d)} ${time}`;
+    }
+    return time;
+  } catch {
+    return d.toISOString().slice(11, 16);
+  }
+}
