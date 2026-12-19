@@ -15,12 +15,11 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { KundliChart } from '../components/jyotish/KundliChart';
 import { TONE_LABEL } from '../components/jyotish/ExplainSheet';
 import {
-  formatDay, formatDegrees, formatMonthYear, getFullReport, getJyotishLang, getLanguages, getTexts, isPassRequired, setJyotishLang, vargaAsChart,
+  formatDay, formatDegrees, formatMonthYear, getFullReport, getJyotishLang, getLanguages, getTexts, setJyotishLang, vargaAsChart,
   DIGNITY_LABEL, NAKSHATRA_NAMES, RASHI_NAMES,
   type ExplainText, type FullReport, type Language, type ReportProfile,
 } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
-import { PassRequiredCard } from '../components/jyotish/PassRequiredCard';
 
 const GRAHA_LABEL: Record<string, string> = {
   sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu',
@@ -51,7 +50,7 @@ export default function JyotishReportScreen() {
   const [languages, setLanguages] = useState<Language[]>([]);
   const [data, setData] = useState<{ profile: ReportProfile; report: FullReport } | null>(null);
   const [texts, setTexts] = useState<Record<string, ExplainText>>({});
-  const [state, setState] = useState<'loading' | 'ready' | 'error' | 'locked'>('loading');
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
 
@@ -68,7 +67,7 @@ export default function JyotishReportScreen() {
         setTexts(t);
         setState('ready');
       })
-      .catch((e) => { if (live) { if (isPassRequired(e)) { setState('locked'); return; } setError(e.message); setState('error'); } });
+      .catch((e) => { if (live) { setError(e.message); setState('error'); } });
     return () => { live = false; };
   }, [id, lang, reload]);
 
@@ -102,7 +101,6 @@ export default function JyotishReportScreen() {
 
       <div className="p-3">
         {state === 'loading' && <p className="text-sm text-white/50">Putting your report together…</p>}
-        {state === 'locked' && <PassRequiredCard what="The full report and PDF" />}
         {state === 'error' && <EmptyState title="Couldn't make the report" line={error || 'Check your internet and try again.'} actionLabel="Try again" onAction={() => setReload((n) => n + 1)} />}
         {state === 'ready' && data && <ReportBody profile={data.profile} r={data.report} texts={texts} rtl={rtl} lang={lang} />}
       </div>

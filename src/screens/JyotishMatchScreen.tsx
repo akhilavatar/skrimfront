@@ -12,9 +12,8 @@ import { useNavigate } from 'react-router-dom';
 import { Check, ChevronLeft, Heart, Info, X } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ExplainSheet, type ExplainTarget } from '../components/jyotish/ExplainSheet';
-import { isPassRequired, listProfiles, matchProfiles, type BirthProfile, type Manglik, type MatchPerson, type MatchResult } from '../lib/jyotishApi';
+import { listProfiles, matchProfiles, type BirthProfile, type Manglik, type MatchPerson, type MatchResult } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
-import { PassRequiredCard } from '../components/jyotish/PassRequiredCard';
 
 const GRAHA_LABEL: Record<string, string> = { moon: 'Moon', venus: 'Venus', mars: 'Mars', jupiter: 'Jupiter' };
 const ord = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
@@ -31,7 +30,6 @@ export default function JyotishMatchScreen() {
   const [result, setResult] = useState<{ groom: MatchPerson; bride: MatchPerson; match: MatchResult } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [locked, setLocked] = useState(false);
   const [explain, setExplain] = useState<ExplainTarget | null>(null);
   const say = (key: string, label: string) => setExplain({ key, label });
 
@@ -44,7 +42,7 @@ export default function JyotishMatchScreen() {
     try {
       setResult(await matchProfiles(groom, bride));
     } catch (e: any) {
-      if (isPassRequired(e)) setLocked(true); else setError(e.message);
+      setError(e.message);
     } finally {
       setBusy(false);
     }
@@ -88,7 +86,6 @@ export default function JyotishMatchScreen() {
             </button>
           </section>
         )}
-        {locked && <PassRequiredCard what="Kundli matching" />}
         {error && <p className="text-sm text-rose-300">{error}</p>}
         {result && <Result r={result} say={say} />}
         <p className="text-[11px] text-white/40 leading-relaxed">Matching is one traditional view. It doesn't decide whether two people will be happy together.</p>
