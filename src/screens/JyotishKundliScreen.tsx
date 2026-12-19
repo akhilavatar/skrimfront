@@ -140,6 +140,9 @@ export default function JyotishKundliScreen() {
         <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}/dashas`)} className="min-h-11 rounded-2xl bg-gradient-to-r from-amber-500/15 to-neon-purple/20 border border-white/10 text-sm font-bold">
           Dashas, transits, Sade Sati and Varshaphal
         </button>
+        <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}/report`)} className="min-h-11 rounded-2xl bg-white text-neutral-900 text-sm font-bold">
+          Full report and life areas (save as PDF)
+        </button>
 
         <div className="flex flex-col gap-1.5">
           <h2 className="text-sm font-bold">The nine planets</h2>
