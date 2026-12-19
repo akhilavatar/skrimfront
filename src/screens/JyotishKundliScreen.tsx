@@ -1,0 +1,165 @@
+/**
+ * Jyotish Mitra round 3 — one person's Kundli.
+ * Lagna, Moon sign, Nakshatra, the chart (North or South Indian), and a
+ * table of the nine planets. Everything is tappable: each tap opens the
+ * astrologer's plain explanation (ExplainSheet).
+ */
+import React, { useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { ChevronLeft, HelpCircle, Info } from 'lucide-react';
+import { EmptyState } from '../components/ui/EmptyState';
+import { KundliChart, type ChartStyle } from '../components/jyotish/KundliChart';
+import { ExplainSheet, isExpertMode, type ExplainTarget } from '../components/jyotish/ExplainSheet';
+import { formatDegrees, getProfileChart, NAKSHATRA_NAMES, RASHI_NAMES, type BirthChart, type BirthProfile } from '../lib/jyotishApi';
+
+const STYLE_KEY = 'skrim_jyotish_chart_style';
+
+function savedStyle(): ChartStyle {
+  try { return localStorage.getItem(STYLE_KEY) === 'south' ? 'south' : 'north'; } catch { return 'north'; }
+}
+
+export default function JyotishKundliScreen() {
+  const { id = '' } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const [data, setData] = useState<{ profile: BirthProfile; chart: BirthChart } | null>(null);
+  const [state, setState] = useState<'loading' | 'ready' | 'error' | 'missing'>('loading');
+  const [style, setStyle] = useState<ChartStyle>(savedStyle());
+  const [node, setNode] = useState<'mean' | 'true'>('mean');
+  const [explain, setExplain] = useState<ExplainTarget | null>(null);
+  const [retry, setRetry] = useState(0);
+  const expert = isExpertMode();
+
+  useEffect(() => {
+    let live = true;
+    setState('loading');
+    getProfileChart(id, node)
+      .then((d) => { if (!live) return; setData(d); setState('ready'); })
+      .catch((e) => live && setState(e?.status === 404 ? 'missing' : 'error'));
+    return () => { live = false; };
+  }, [id, node, retry]);
+
+  const chooseStyle = (s: ChartStyle) => {
+    setStyle(s);
+    try { localStorage.setItem(STYLE_KEY, s); } catch { /* storage blocked */ }
+  };
+
+  const header = (
+    <header className="sticky top-0 z-30 bg-skrim-bg/95 backdrop-blur px-3 pt-4 pb-3 border-b border-white/5 flex items-center gap-2">
+      <button type="button" onClick={() => navigate('/jyotish')} aria-label="Go back" className="min-h-11 min-w-11 rounded-full flex items-center justify-center hover:bg-white/10">
+        <ChevronLeft className="w-5 h-5" />
+      </button>
+      <div className="flex-1 min-w-0">
+        <h1 className="text-lg font-bold truncate">{data ? `${data.profile.name}'s Kundli` : 'Kundli'}</h1>
+        {data && <p className="text-xs text-white/50 truncate">{data.profile.date}{data.profile.time ? ` · ${data.profile.time}` : ''}{data.profile.placeLabel ? ` · ${data.profile.placeLabel}` : ''}</p>}
+      </div>
+    </header>
+  );
+
+  if (state !== 'ready' || !data) {
+    return (
+      <div className="w-full h-full flex flex-col bg-skrim-bg text-white">
+        {header}
+        <div className="p-4">
+          {state === 'loading' && <p className="text-sm text-white/50">Working out the chart…</p>}
+          {state === 'error' && <EmptyState title="Couldn't load the chart" line="Check your internet and try again." actionLabel="Try again" onAction={() => setRetry((n) => n + 1)} />}
+          {state === 'missing' && <EmptyState title="Profile not found" line="It may have been deleted." actionLabel="Back to Jyotish Mitra" onAction={() => navigate('/jyotish')} />}
+        </div>
+      </div>
+    );
+  }
+
+  const { chart } = data;
+  const moon = chart.grahas.find((g) => g.id === 'moon')!;
+  const notes = chart.birth.notes;
+  const card = 'text-left rounded-2xl bg-white/[0.04] border border-white/10 px-3 py-2.5 min-h-11 hover:bg-white/[0.08]';
+
+  return (
+    <div className="w-full h-full flex flex-col bg-skrim-bg text-white overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h,0px)+2rem)]">
+      {header}
+      <div className="p-4 flex flex-col gap-4">
+        {(notes.includes('check_old_clock') || chart.birth.timeAccuracy === 'unknown' || (chart.lagna && !chart.lagna.certain)) && (
+          <div className="rounded-2xl bg-amber-500/10 border border-amber-400/30 p-3 flex flex-col gap-1">
+            {chart.birth.timeAccuracy === 'unknown' && (
+              <button type="button" onClick={() => setExplain({ key: 'note.unknown_time', label: 'Birth time unknown' })} className="text-left text-sm text-amber-100 min-h-11 inline-flex items-center gap-2">
+                <Info className="w-4 h-4 shrink-0" aria-hidden /> Birth time unknown: houses are counted from the Moon, and there's no Lagna.
+              </button>
+            )}
+            {chart.lagna && !chart.lagna.certain && (
+              <p className="text-sm text-amber-100">The Lagna could be {chart.lagna.rangeRashis.map((r) => RASHI_NAMES[r - 1]).join(' or ')} because the birth time is approximate.</p>
+            )}
+            {notes.includes('check_old_clock') && (
+              <button type="button" onClick={() => setExplain({ key: 'note.old_clock', label: 'Births in India before 1956' })} className="text-left text-sm text-amber-100 min-h-11 inline-flex items-center gap-2">
+                <Info className="w-4 h-4 shrink-0" aria-hidden />
+                {notes.includes('bombay_time') ? 'Bombay Time was used for this birth.' : notes.includes('calcutta_time') ? 'Calcutta Time was used for this birth.' : notes.includes('war_time') ? 'India\'s wartime clock was used for this birth.' : 'Born before 1956: please check which clock was used.'}
+              </button>
+            )}
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-2">
+          {chart.lagna ? (
+            <button type="button" className={card} onClick={() => setExplain({ key: `lagna.${chart.lagna!.rashi}`, label: `${RASHI_NAMES[chart.lagna!.rashi - 1]} Lagna` })}>
+              <span className="block text-[11px] text-white/50">Lagna (rising sign)</span>
+              <span className="block text-sm font-bold">{RASHI_NAMES[chart.lagna.rashi - 1]}</span>
+            </button>
+          ) : (
+            <div className={card}><span className="block text-[11px] text-white/50">Lagna</span><span className="block text-sm text-white/60">Needs birth time</span></div>
+          )}
+          <button type="button" className={card} onClick={() => setExplain({ key: `rashi.${moon.rashi}`, label: `Moon in ${RASHI_NAMES[moon.rashi - 1]}` })}>
+            <span className="block text-[11px] text-white/50">Rashi (Moon sign)</span>
+            <span className="block text-sm font-bold">{RASHI_NAMES[moon.rashi - 1]}</span>
+          </button>
+          <button type="button" className={`${card} col-span-2`} onClick={() => setExplain({ key: `nakshatra.${moon.nakshatra}`, label: NAKSHATRA_NAMES[moon.nakshatra - 1] })}>
+            <span className="block text-[11px] text-white/50">Birth Nakshatra</span>
+            <span className="block text-sm font-bold">{NAKSHATRA_NAMES[moon.nakshatra - 1]}, pada {moon.pada}</span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="flex gap-1 rounded-full bg-white/5 p-1" role="group" aria-label="Chart style">
+            {(['north', 'south'] as const).map((s) => (
+              <button key={s} type="button" onClick={() => chooseStyle(s)} aria-pressed={style === s} className={`min-h-9 px-3 rounded-full text-xs font-bold ${style === s ? 'bg-white/15' : 'text-white/60'}`}>
+                {s === 'north' ? 'North Indian' : 'South Indian'}
+              </button>
+            ))}
+          </div>
+          <button type="button" onClick={() => setExplain({ key: 'chart.D1', label: 'What is this chart?' })} className="ml-auto min-h-11 text-xs font-bold text-neon-blue inline-flex items-center gap-1">
+            <HelpCircle className="w-4 h-4" aria-hidden /> What is this chart?
+          </button>
+        </div>
+
+        <KundliChart chart={chart} style={style} onHouse={(house) => setExplain({ key: `house.${house}`, label: `House ${house}` })} />
+        <p className="text-[11px] text-white/40 text-center -mt-2">ʀ = retrograde · ᶜ = combust (too close to the Sun)</p>
+
+        <div className="flex flex-col gap-1.5">
+          <h2 className="text-sm font-bold">The nine planets</h2>
+          {chart.grahas.map((g) => (
+            <div key={g.id} className="rounded-2xl bg-white/[0.04] border border-white/10 px-3 py-2 flex items-center gap-2">
+              <button type="button" onClick={() => setExplain({ key: `graha_in_house.${g.id}.${g.house}`, label: `${g.name} in house ${g.house}` })} className="flex-1 min-w-0 text-left min-h-11">
+                <span className="block text-sm font-bold">{g.name} <span className="text-[11px] font-normal text-white/50">({g.english})</span>
+                  {g.retrograde && g.id !== 'rahu' && g.id !== 'ketu' && <span className="ml-1 text-[10px] font-bold text-amber-200">Retrograde</span>}
+                  {g.combust && <span className="ml-1 text-[10px] font-bold text-rose-200">Combust</span>}
+                </span>
+                <span className="block text-xs text-white/60">House {g.house} · {RASHI_NAMES[g.rashi - 1]} {formatDegrees(g.degreeInRashi)} · {NAKSHATRA_NAMES[g.nakshatra - 1]} {g.pada}</span>
+              </button>
+              <button type="button" onClick={() => setExplain({ key: `graha_in_rashi.${g.id}.${g.rashi}`, label: `${g.name} in ${RASHI_NAMES[g.rashi - 1]}` })} className="min-h-11 px-3 rounded-full bg-white/5 text-[11px] font-bold">In sign</button>
+            </div>
+          ))}
+        </div>
+
+        {expert && (
+          <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-3 text-xs text-white/60 flex flex-col gap-2">
+            <p>Lahiri ayanamsha {chart.settings.ayanamshaDeg.toFixed(4)}° · whole-sign houses · {chart.lagna ? `Lagna ${formatDegrees(chart.lagna.degreeInRashi)} ${RASHI_NAMES[chart.lagna.rashi - 1]}` : 'no Lagna'}</p>
+            <div className="flex items-center gap-2">
+              <span>Rahu/Ketu:</span>
+              {(['mean', 'true'] as const).map((n) => (
+                <button key={n} type="button" onClick={() => setNode(n)} aria-pressed={node === n} className={`min-h-9 px-3 rounded-full font-bold ${node === n ? 'bg-white/15 text-white' : 'bg-white/5'}`}>{n === 'mean' ? 'Mean' : 'True'}</button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+      <ExplainSheet target={explain} onClose={() => setExplain(null)} />
+    </div>
+  );
+}

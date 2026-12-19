@@ -447,6 +447,20 @@ export function PreSearchBentoGrid({
           <ChevronRight className="w-5 h-5 shrink-0" />
         </button>
 
+        {/* JYOTISH MITRA: astrology entry, next to Vyapora */}
+        <button
+          onClick={() => navigate("/jyotish")}
+          className="col-span-2 min-h-11 rounded-3xl bg-gradient-to-r from-indigo-500/25 to-premium-gold/20 border border-indigo-300/30 text-white p-4 flex items-center gap-3 text-left shadow-[0_0_20px_rgba(0,0,0,0.4)] active:scale-[0.99] transition"
+          id="jyotish-card"
+        >
+          <Sparkles className="w-7 h-7 text-premium-gold shrink-0" aria-hidden="true" />
+          <span className="flex-1 min-w-0">
+            <span className="block text-base font-black">Jyotish Mitra</span>
+            <span className="block text-xs font-bold text-white/70 leading-tight">Your Kundli, explained in simple words</span>
+          </span>
+          <ChevronRight className="w-5 h-5 shrink-0" />
+        </button>
+
         {/* CARD 3: POPULAR WORLDS LIST (1x2) - ASYMMETRICAL COLUMN */}
         <div
           className="col-span-1 row-span-2 rounded-3xl bg-neutral-900/60 border border-white/5 hover:border-neon-purple/30 p-3.5 flex flex-col gap-3 shadow-[0_0_20px_rgba(0,0,0,0.4)] relative overflow-hidden min-h-[250px]"

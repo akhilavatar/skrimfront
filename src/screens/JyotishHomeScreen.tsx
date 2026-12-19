@@ -1,0 +1,143 @@
+/**
+ * Jyotish Mitra — home. Round 3: your birth profiles (you, family, friends)
+ * and the way into each Kundli, plus Learn. Later rounds add Panchang,
+ * horoscopes, matching and reports here.
+ */
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, Plus, Sparkles, BookOpen, Pencil, Trash2, UserRound } from 'lucide-react';
+import { EmptyState } from '../components/ui/EmptyState';
+import { ProfileForm } from '../components/jyotish/ProfileForm';
+import { createProfile, deleteProfile, listProfiles, updateProfile, type BirthProfile, type ProfileInput } from '../lib/jyotishApi';
+
+const RELATION_LABEL: Record<string, string> = { self: 'Me', family: 'Family', child: 'Child', friend: 'Friend', other: 'Other' };
+
+export default function JyotishHomeScreen() {
+  const navigate = useNavigate();
+  const [profiles, setProfiles] = useState<BirthProfile[]>([]);
+  const [max, setMax] = useState(25);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [editing, setEditing] = useState<BirthProfile | 'new' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<BirthProfile | null>(null);
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    setState('loading');
+    listProfiles()
+      .then((r) => { if (!live) return; setProfiles(r.profiles); setMax(r.max); setState('ready'); })
+      .catch(() => live && setState('error'));
+    return () => { live = false; };
+  }, [reload]);
+
+  const save = async (input: ProfileInput) => {
+    setBusy(true);
+    setFormError(null);
+    try {
+      if (editing === 'new') {
+        const p = await createProfile(input);
+        setEditing(null);
+        navigate(`/jyotish/kundli/${p.id}`);
+      } else if (editing) {
+        await updateProfile(editing.id, input);
+        setEditing(null);
+        setReload((n) => n + 1);
+      }
+    } catch (e: any) {
+      setFormError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (p: BirthProfile) => {
+    setBusy(true);
+    try {
+      await deleteProfile(p.id);
+      setConfirmDelete(null);
+      setReload((n) => n + 1);
+    } catch (e: any) {
+      setFormError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const hasSelf = profiles.some((p) => p.relation === 'self');
+
+  return (
+    <div className="w-full h-full flex flex-col bg-skrim-bg text-white overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h,0px)+2rem)]">
+      <header className="sticky top-0 z-30 bg-skrim-bg/95 backdrop-blur px-3 pt-4 pb-3 border-b border-white/5 flex items-center gap-2">
+        <button type="button" onClick={() => (editing ? setEditing(null) : navigate(-1))} aria-label="Go back" className="min-h-11 min-w-11 rounded-full flex items-center justify-center hover:bg-white/10">
+          <ChevronLeft className="w-5 h-5" />
+        </button>
+        <div className="flex-1 min-w-0">
+          <h1 className="text-lg font-bold flex items-center gap-2"><Sparkles className="w-5 h-5 text-premium-gold" aria-hidden /> Jyotish Mitra</h1>
+          <p className="text-xs text-white/50">Your Kundli, explained simply</p>
+        </div>
+        <button type="button" onClick={() => navigate('/jyotish/learn')} className="min-h-11 px-3 rounded-full glass-panel text-xs font-bold inline-flex items-center gap-1.5">
+          <BookOpen className="w-4 h-4" aria-hidden /> Learn
+        </button>
+      </header>
+
+      {editing && (
+        <div className="p-4">
+          <h2 className="text-base font-bold mb-3">{editing === 'new' ? 'Add a birth profile' : `Edit ${editing.name}`}</h2>
+          <ProfileForm
+            initial={editing === 'new' ? undefined : editing}
+            hasSelf={hasSelf}
+            busy={busy}
+            error={formError}
+            onSave={save}
+            onCancel={() => { setEditing(null); setFormError(null); }}
+          />
+        </div>
+      )}
+
+      {!editing && (
+        <div className="p-4 flex flex-col gap-3">
+          {state === 'loading' && <p className="text-sm text-white/50">Loading…</p>}
+          {state === 'error' && <EmptyState title="Couldn't load your profiles" line="Check your internet and try again." actionLabel="Try again" onAction={() => setReload((n) => n + 1)} />}
+          {state === 'ready' && profiles.length === 0 && (
+            <EmptyState icon={UserRound} title="Start with your birth details" line="Date, time and place of birth. You enter them once; every part of Jyotish Mitra uses them." actionLabel="Add my details" onAction={() => setEditing('new')} />
+          )}
+          {state === 'ready' && profiles.map((p) => (
+            <div key={p.id} className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex items-center gap-3">
+              <button type="button" onClick={() => navigate(`/jyotish/kundli/${p.id}`)} className="flex-1 min-w-0 text-left min-h-11">
+                <span className="block text-sm font-bold truncate">{p.name} <span className="text-[11px] font-normal text-white/50">· {RELATION_LABEL[p.relation]}</span></span>
+                <span className="block text-xs text-white/55 truncate">{p.date}{p.time ? ` · ${p.time}` : ' · time unknown'}{p.placeLabel ? ` · ${p.placeLabel}` : ''}</span>
+              </button>
+              <button type="button" onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`} className="min-h-11 min-w-11 rounded-full flex items-center justify-center hover:bg-white/10"><Pencil className="w-4 h-4" /></button>
+              <button type="button" onClick={() => setConfirmDelete(p)} aria-label={`Delete ${p.name}`} className="min-h-11 min-w-11 rounded-full flex items-center justify-center hover:bg-rose-500/15 text-rose-200"><Trash2 className="w-4 h-4" /></button>
+              <ChevronRight className="w-4 h-4 text-white/40 shrink-0" aria-hidden />
+            </div>
+          ))}
+          {state === 'ready' && profiles.length > 0 && profiles.length < max && (
+            <button type="button" onClick={() => setEditing('new')} className="min-h-11 rounded-2xl border border-dashed border-white/20 text-sm font-bold inline-flex items-center justify-center gap-2 hover:bg-white/5">
+              <Plus className="w-4 h-4" aria-hidden /> Add family or a friend
+            </button>
+          )}
+          <p className="text-[11px] text-white/40 leading-relaxed mt-2">
+            Jyotish Mitra follows traditional astrology. Readings are guidance, not guarantees, and they don't replace medical, legal or financial advice.
+          </p>
+        </div>
+      )}
+
+      {confirmDelete && (
+        <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-black/60" role="dialog" aria-modal="true" aria-label="Delete profile">
+          <div className="w-full max-w-sm m-4 rounded-3xl bg-[#12121c] border border-white/10 p-5 flex flex-col gap-3">
+            <p className="text-base font-bold">Delete {confirmDelete.name}'s profile?</p>
+            <p className="text-sm text-white/60">Their birth details are removed for good. This can't be undone.</p>
+            {formError && <p className="text-sm text-rose-300">{formError}</p>}
+            <div className="flex gap-2">
+              <button type="button" disabled={busy} onClick={() => remove(confirmDelete)} className="flex-1 min-h-11 rounded-full bg-rose-500/80 text-sm font-bold disabled:opacity-40">Delete</button>
+              <button type="button" onClick={() => { setConfirmDelete(null); setFormError(null); }} className="flex-1 min-h-11 rounded-full bg-white/10 text-sm font-bold">Keep</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
