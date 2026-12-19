@@ -544,3 +544,38 @@ export function getHoroscopeSign(): number | null {
 export function setHoroscopeSign(sign: number): void {
   try { localStorage.setItem(SIGN_KEY, String(sign)); } catch { /* storage blocked */ }
 }
+
+// ---------------------------------------------------------------- round 10: life areas and the full report
+export interface AreaReport {
+  id: string;
+  label: string;
+  tone: Tone;
+  points: number;
+  reasons: Array<{ text: string; good: boolean; key: string }>;
+  houses: BhavaRow[];
+  karakas: Array<{ graha: GrahaId; house: number; dignity: Dignity | null }>;
+  yogas: string[];
+  activeNow: boolean;
+  keys: string[];
+}
+export interface FullReport {
+  generatedAt: string;
+  chart: BirthChart;
+  birthPanchang: {
+    tithi: { number: number; name: string; paksha: 'shukla' | 'krishna' };
+    yoga: { number: number; name: string };
+    karana: { name: string };
+    vara: { index: number; name: string; english: string; lord: GrahaId };
+  };
+  analysis: ChartAnalysisR5;
+  vimshottari: DashaReport['vimshottari'];
+  current: CurrentDasha | null;
+  saturn: SaturnSpell[];
+  areas: AreaReport[];
+  keys: string[];
+}
+export interface ReportProfile { id: string; name: string; relation: Relation; date: string; time: string | null; timeAccuracy: TimeAccuracy; placeLabel: string | null }
+
+export function getFullReport(id: string): Promise<{ profile: ReportProfile; report: FullReport }> {
+  return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/report`);
+}
