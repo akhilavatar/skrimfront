@@ -143,6 +143,9 @@ export default function JyotishKundliScreen() {
         <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}/doshas`)} className="min-h-11 rounded-2xl bg-gradient-to-r from-rose-500/15 to-amber-500/15 border border-white/10 text-sm font-bold">
           Doshas and remedies
         </button>
+        <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}/forecast`)} className="min-h-11 rounded-2xl bg-gradient-to-r from-sky-500/15 to-neon-purple/15 border border-white/10 text-sm font-bold">
+          100-year forecast and Lal Kitab
+        </button>
         <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}/report`)} className="min-h-11 rounded-2xl bg-white text-neutral-900 text-sm font-bold">
           Full report and life areas (save as PDF)
         </button>
