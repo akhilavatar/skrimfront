@@ -194,3 +194,68 @@ export async function approveEditorDraft(key: string, lang: string): Promise<voi
 export async function discardEditorDraft(key: string, lang: string): Promise<void> {
   await call('POST', `/jyotish/editor/texts/${encodeURIComponent(key)}/discard`, { lang });
 }
+
+// ---------------------------------------------------------------- round 3
+export type Relation = 'self' | 'family' | 'friend' | 'child' | 'other';
+export interface BirthProfile {
+  id: string;
+  name: string;
+  relation: Relation;
+  date: string;
+  time: string | null;
+  timeAccuracy: TimeAccuracy;
+  timeWindowMinutes: number | null;
+  latitude: number;
+  longitude: number;
+  placeLabel: string | null;
+  timeZone: string | null;
+  utcOffsetMinutes: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface ProfileInput {
+  name: string;
+  relation: Relation;
+  date: string;
+  time: string | null;
+  timeAccuracy: TimeAccuracy;
+  timeWindowMinutes: number | null;
+  latitude: number;
+  longitude: number;
+  placeLabel: string | null;
+  timeZone: string | null;
+  utcOffsetMinutes: number | null;
+  consentConfirmed?: boolean;
+}
+export async function listProfiles(): Promise<{ profiles: BirthProfile[]; max: number }> {
+  const r = await call<{ profiles: BirthProfile[]; max: number }>('GET', '/jyotish/profiles');
+  return { profiles: r.profiles, max: r.max };
+}
+export async function createProfile(input: ProfileInput): Promise<BirthProfile> {
+  return (await call<{ profile: BirthProfile }>('POST', '/jyotish/profiles', input)).profile;
+}
+export async function updateProfile(id: string, input: ProfileInput): Promise<BirthProfile> {
+  return (await call<{ profile: BirthProfile }>('PATCH', `/jyotish/profiles/${encodeURIComponent(id)}`, input)).profile;
+}
+export async function deleteProfile(id: string): Promise<void> {
+  await call('DELETE', `/jyotish/profiles/${encodeURIComponent(id)}`);
+}
+export async function getProfileChart(id: string, nodeType?: 'mean' | 'true'): Promise<{ profile: BirthProfile; chart: BirthChart }> {
+  const q = nodeType ? `?nodeType=${nodeType}` : '';
+  return call<{ profile: BirthProfile; chart: BirthChart }>('GET', `/jyotish/profiles/${encodeURIComponent(id)}/chart${q}`);
+}
+
+/** Short planet labels used inside chart boxes. */
+export const GRAHA_SHORT: Record<GrahaId, string> = { sun: 'Su', moon: 'Mo', mars: 'Ma', mercury: 'Me', jupiter: 'Ju', venus: 'Ve', saturn: 'Sa', rahu: 'Ra', ketu: 'Ke' };
+export const RASHI_NAMES = ['Mesha', 'Vrishabha', 'Mithuna', 'Karka', 'Simha', 'Kanya', 'Tula', 'Vrishchika', 'Dhanu', 'Makara', 'Kumbha', 'Meena'];
+export const NAKSHATRA_NAMES = [
+  'Ashwini', 'Bharani', 'Krittika', 'Rohini', 'Mrigashira', 'Ardra', 'Punarvasu', 'Pushya', 'Ashlesha',
+  'Magha', 'Purva Phalguni', 'Uttara Phalguni', 'Hasta', 'Chitra', 'Swati', 'Vishakha', 'Anuradha', 'Jyeshtha',
+  'Mula', 'Purva Ashadha', 'Uttara Ashadha', 'Shravana', 'Dhanishta', 'Shatabhisha', 'Purva Bhadrapada', 'Uttara Bhadrapada', 'Revati',
+];
+/** 17.38° → "17°23′" */
+export function formatDegrees(deg: number): string {
+  const d = Math.floor(deg);
+  const m = Math.floor((deg - d) * 60);
+  return `${d}°${String(m).padStart(2, '0')}′`;
+}
