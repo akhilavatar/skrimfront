@@ -313,3 +313,19 @@ export function vargaAsChart(chart: BirthChart, v: VargaChart): BirthChart {
   });
   return { ...chart, grahas, houses, lagna: chart.lagna && v.lagnaSign ? { ...chart.lagna, rashi: v.lagnaSign } : null };
 }
+
+// ---------------------------------------------------------------- round 5
+export interface YogaFound { id: string; name: string; planets: GrahaId[]; because: string }
+export interface KpPoint { longitude: number; signLord: GrahaId; starLord: GrahaId; subLord: GrahaId }
+export interface KpChart {
+  cusps: Array<KpPoint & { house: number }>;
+  planets: Array<KpPoint & { id: GrahaId; house: number }>;
+  significators: Array<{ house: number; levels: [GrahaId[], GrahaId[], GrahaId[], GrahaId[]] }>;
+  houseSystem: 'placidus' | 'equal';
+  ayanamsha: 'lahiri';
+}
+export interface ChartAnalysisR5 extends ChartAnalysis { yogas: YogaFound[]; kp: KpChart | null }
+export interface NamingReport { nakshatra: number; pada: number; rashi: number; syllable: string; nakshatraSyllables: string[] }
+export async function getNaming(id: string): Promise<{ naming: NamingReport; timeAccuracy: TimeAccuracy }> {
+  return call<{ naming: NamingReport; timeAccuracy: TimeAccuracy }>('GET', `/jyotish/profiles/${encodeURIComponent(id)}/naming`);
+}

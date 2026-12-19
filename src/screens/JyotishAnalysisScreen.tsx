@@ -11,15 +11,17 @@ import { KundliChart } from '../components/jyotish/KundliChart';
 import { ExplainSheet, type ExplainTarget } from '../components/jyotish/ExplainSheet';
 import {
   DIGNITY_LABEL, getProfileAnalysis, getProfileChart, RASHI_NAMES, VARGA_LABEL, VARGA_LIST, vargaAsChart,
-  type BirthChart, type ChartAnalysis, type GrahaId, type Planet7, type Varga,
+  type BirthChart, type ChartAnalysisR5, type GrahaId, type Planet7, type Varga, formatDegrees,
 } from '../lib/jyotishApi';
 
-type Tab = 'vargas' | 'houses' | 'strength' | 'points';
+type Tab = 'vargas' | 'houses' | 'strength' | 'points' | 'yogas' | 'kp';
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'vargas', label: 'Charts' },
   { id: 'houses', label: 'Houses' },
   { id: 'strength', label: 'Strength' },
   { id: 'points', label: 'Points' },
+  { id: 'yogas', label: 'Yogas' },
+  { id: 'kp', label: 'KP' },
 ];
 const NAME: Record<GrahaId, string> = { sun: 'Surya', moon: 'Chandra', mars: 'Mangal', mercury: 'Budh', jupiter: 'Guru', venus: 'Shukra', saturn: 'Shani', rahu: 'Rahu', ketu: 'Ketu' };
 function chartStyle(): 'north' | 'south' {
@@ -31,7 +33,7 @@ export default function JyotishAnalysisScreen() {
   const { id = '' } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [chart, setChart] = useState<BirthChart | null>(null);
-  const [analysis, setAnalysis] = useState<ChartAnalysis | null>(null);
+  const [analysis, setAnalysis] = useState<ChartAnalysisR5 | null>(null);
   const [name, setName] = useState('');
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [tab, setTab] = useState<Tab>('vargas');
@@ -42,7 +44,7 @@ export default function JyotishAnalysisScreen() {
   useEffect(() => {
     let live = true;
     setState('loading');
-    Promise.all([getProfileChart(id), getProfileAnalysis(id)])
+    Promise.all([getProfileChart(id), getProfileAnalysis(id) as Promise<ChartAnalysisR5>])
       .then(([c, a]) => { if (!live) return; setChart(c.chart); setName(c.profile.name); setAnalysis(a); setState('ready'); })
       .catch(() => live && setState('error'));
     return () => { live = false; };
@@ -153,6 +155,62 @@ export default function JyotishAnalysisScreen() {
             </div>
             <p className="text-[11px] text-white/40">Signs with 28 or more points in all are usually counted as helpful for that area of life.</p>
           </div>
+        )}
+
+        {state === 'ready' && analysis && tab === 'yogas' && (
+          <div className="flex flex-col gap-2">
+            <button type="button" onClick={() => setExplain({ key: 'glossary.yoga', label: 'What is a Yoga?' })} className="self-start min-h-11 text-xs font-bold text-neon-blue inline-flex items-center gap-1"><HelpCircle className="w-4 h-4" aria-hidden /> What is a Yoga?</button>
+            {analysis.yogas.length === 0 && <EmptyState title="No listed Yogas found" line="None of the Yogas Jyotish Mitra checks are in this chart. That's common and not a bad sign." />}
+            {analysis.yogas.map((y, i) => (
+              <button key={`${y.id}-${i}`} type="button" onClick={() => setExplain({ key: `yoga.${y.id}`, label: y.name })} className="text-left rounded-2xl bg-white/[0.04] border border-white/10 px-3 py-2.5 min-h-11 hover:bg-white/[0.08]">
+                <span className="block text-sm font-bold">{y.name}</span>
+                <span className="block text-xs text-white/60">{y.because}</span>
+              </button>
+            ))}
+            {analysis.basis === 'moon' && <p className="text-[11px] text-amber-200">Birth time unknown: houses are counted from the Moon, so some Yogas may differ.</p>}
+          </div>
+        )}
+
+        {state === 'ready' && analysis && tab === 'kp' && (
+          analysis.kp ? (
+            <div className="flex flex-col gap-3">
+              <button type="button" onClick={() => setExplain({ key: 'glossary.kp', label: 'KP system' })} className="self-start min-h-11 text-xs font-bold text-neon-blue inline-flex items-center gap-1"><HelpCircle className="w-4 h-4" aria-hidden /> What is KP?</button>
+              <div className="overflow-x-auto">
+                <table className="text-xs w-full border-collapse">
+                  <thead><tr className="text-white/50"><th className="text-left py-1">Cusp</th><th className="text-left">Degree</th><th>Sign</th><th>Star</th><th>Sub</th></tr></thead>
+                  <tbody>
+                    {analysis.kp.cusps.map((c) => (
+                      <tr key={c.house} className="border-t border-white/5">
+                        <td className="py-1.5 font-bold">{c.house}</td>
+                        <td>{RASHI_NAMES[Math.floor(c.longitude / 30)]} {formatDegrees(c.longitude % 30)}</td>
+                        <td className="text-center">{NAME[c.signLord]}</td><td className="text-center">{NAME[c.starLord]}</td><td className="text-center">{NAME[c.subLord]}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="text-xs w-full border-collapse">
+                  <thead><tr className="text-white/50"><th className="text-left py-1">Planet</th><th>House</th><th>Sign</th><th>Star</th><th>Sub</th></tr></thead>
+                  <tbody>
+                    {analysis.kp.planets.map((p) => (
+                      <tr key={p.id} className="border-t border-white/5">
+                        <td className="py-1.5 font-bold">{NAME[p.id]}</td><td className="text-center">{p.house}</td>
+                        <td className="text-center">{NAME[p.signLord]}</td><td className="text-center">{NAME[p.starLord]}</td><td className="text-center">{NAME[p.subLord]}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button type="button" onClick={() => setExplain({ key: 'kp.significator', label: 'Significators' })} className="self-start min-h-11 text-xs font-bold text-neon-blue">House significators</button>
+              {analysis.kp.significators.map((s) => (
+                <p key={s.house} className="text-[11px] text-white/60"><span className="font-bold text-white/80">House {s.house}:</span> {s.levels.map((l) => (l.length ? l.map((g) => NAME[g]).join(', ') : '—')).join(' · ')}</p>
+              ))}
+              <p className="text-[11px] text-white/40">Placidus cusps with Lahiri ayanamsha. The astrologer is confirming the KP ayanamsha.</p>
+            </div>
+          ) : (
+            <EmptyState title="Needs the birth time" line="KP cusps depend on the exact time of birth." />
+          )
         )}
       </div>
       <ExplainSheet target={explain} onClose={() => setExplain(null)} />
