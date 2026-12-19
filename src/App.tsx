@@ -136,6 +136,8 @@ const DiscoverScreen = React.lazy(() => import("./screens/DiscoverScreen"));
 const OrbitScreen = React.lazy(() => import("./screens/OrbitScreen"));
 const LoveScreen = React.lazy(() => import("./screens/LoveScreen"));
 const VyaporaScreen = React.lazy(() => import("./screens/VyaporaScreen"));
+const JyotishLearnScreen = React.lazy(() => import("./screens/JyotishLearnScreen"));
+const JyotishEditorScreen = React.lazy(() => import("./screens/JyotishEditorScreen"));
 const WorldActivityScreen = React.lazy(() => import("./screens/WorldActivityScreen").then(m => ({ default: m.WorldActivityScreen })));
 const WorldSignalSettingsScreen = React.lazy(() => import("./screens/WorldSignalSettingsScreen").then(m => ({ default: m.WorldSignalSettingsScreen })));
 const IdentityScreen = React.lazy(() => import("./screens/IdentityScreen"));
@@ -315,6 +317,8 @@ function AppContent() {
         <Route path="/orbit/love" element={<LoveScreen />} />
         <Route path="/vyapora" element={<VyaporaScreen />} />
         <Route path="/orbit/vyapora" element={<Navigate to="/vyapora" replace />} />
+        <Route path="/jyotish/learn" element={<JyotishLearnScreen />} />
+        <Route path="/jyotish/editor" element={<JyotishEditorScreen />} />
         <Route path="/worlds" element={<WorldsScreen />} />
         <Route path="/live" element={<LiveStreamScreen />} />
         <Route path="/worlds/activity" element={<WorldActivityScreen />} />
