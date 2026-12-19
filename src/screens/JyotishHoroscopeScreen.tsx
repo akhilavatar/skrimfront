@@ -14,12 +14,11 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { ExplainSheet, TONE_LABEL, type ExplainTarget } from '../components/jyotish/ExplainSheet';
 import { buildIcs, downloadIcs } from '../lib/jyotishIcs';
 import {
-  formatPanchangTime, getDayScore, getHoroscopeSign, getPass, isPassRequired, getJyotishSettings, getMonthScores, getPanchangPlace, getProfileChart, getRashifal,
+  formatPanchangTime, getDayScore, getHoroscopeSign, getJyotishSettings, getMonthScores, getPanchangPlace, getProfileChart, getRashifal,
   getTexts, listProfiles, saveJyotishSettings, setHoroscopeSign, todayIn, RASHI_NAMES,
   type BirthProfile, type DayScore, type ExplainText, type HoroscopePeriod, type JyotishSettings, type Rashifal,
 } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
-import { PassRequiredCard } from '../components/jyotish/PassRequiredCard';
 
 const GRAHA_LABEL: Record<string, string> = {
   sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu',
@@ -159,20 +158,19 @@ function YourDay({ profiles, today, say }: { profiles: BirthProfile[]; today: st
   const [score, setScore] = useState<DayScore | null>(null);
   const [month, setMonth] = useState<Array<Pick<DayScore, 'date' | 'score' | 'label'>> | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const [locked, setLocked] = useState(false);
 
   useEffect(() => {
     let live = true;
     setScore(null);
     setMonth(null);
-    getDayScore(who, today, place).then((s) => live && setScore(s)).catch((e) => { if (!live) return; if (isPassRequired(e)) setLocked(true); else setMsg(e.message); });
+    getDayScore(who, today, place).then((s) => live && setScore(s)).catch((e) => live && setMsg(e.message));
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [who, today]);
 
   const loadMonth = () => {
     setMsg(null);
-    getMonthScores(who, Number(today.slice(0, 4)), Number(today.slice(5, 7)), place).then(setMonth).catch((e) => { if (isPassRequired(e)) setLocked(true); else setMsg(e.message); });
+    getMonthScores(who, Number(today.slice(0, 4)), Number(today.slice(5, 7)), place).then(setMonth).catch((e) => setMsg(e.message));
   };
   const name = profiles.find((p) => p.id === who)?.name ?? '';
   const saveGoodDays = () => {
@@ -209,8 +207,7 @@ function YourDay({ profiles, today, say }: { profiles: BirthProfile[]; today: st
           </div>
         </>
       )}
-      {locked && <PassRequiredCard what="Your personal day score" />}
-      {locked ? null : !month ? (
+      {!month ? (
         <button type="button" onClick={loadMonth} className="min-h-10 rounded-xl bg-white/5 text-xs font-bold">Show this month's good and bad days</button>
       ) : (
         <>
@@ -235,10 +232,7 @@ function DailyPushSetting({ profiles }: { profiles: BirthProfile[] }) {
   const [s, setS] = useState<JyotishSettings | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const [needsPass, setNeedsPass] = useState(false);
   useEffect(() => { getJyotishSettings().then(setS).catch(() => { /* hide */ }); }, []);
-  // Round 19: the daily notification only goes out to pass holders when the personal horoscope is in the pass.
-  useEffect(() => { getPass().then((p) => setNeedsPass(!p.active && p.features.includes('personal_horoscope'))).catch(() => { /* unknown */ }); }, []);
   if (!s) return null;
   const save = async (next: JyotishSettings) => {
     setBusy(true);
@@ -259,7 +253,7 @@ function DailyPushSetting({ profiles }: { profiles: BirthProfile[] }) {
     <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-2" aria-label="Daily horoscope notification">
       <label className="flex items-center gap-2 min-h-11">
         <Bell className="w-4 h-4 text-white/60" aria-hidden />
-        <span className="flex-1 text-sm font-bold">Daily notification with my day score{needsPass ? ' (lifetime pass)' : ''}</span>
+        <span className="flex-1 text-sm font-bold">Daily notification with my day score</span>
         <input type="checkbox" checked={s.dailyPush} disabled={busy} onChange={(e) => save({ ...s, dailyPush: e.target.checked })} className="w-5 h-5 accent-violet-500" />
       </label>
       {s.dailyPush && (

@@ -11,12 +11,9 @@ import { useAuthStore } from '../store/authStore';
 
 export class JyotishApiError extends Error {
   status: number;
-  /** Round 19: the server's error code, e.g. PASS_REQUIRED or NOT_ENOUGH_COINS. */
-  code?: string;
-  constructor(message: string, status: number, code?: string) {
+  constructor(message: string, status: number) {
     super(message);
     this.status = status;
-    this.code = code;
   }
 }
 
@@ -35,7 +32,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     throw new JyotishApiError("Couldn't reach the server. Check your internet and try again.", 0);
   }
   const data: any = await res.json().catch(() => ({}));
-  if (!res.ok || !data?.success) throw new JyotishApiError(data?.error || `Something went wrong (HTTP ${res.status})`, res.status, typeof data?.code === 'string' ? data.code : undefined);
+  if (!res.ok || !data?.success) throw new JyotishApiError(data?.error || `Something went wrong (HTTP ${res.status})`, res.status);
   return data as T;
 }
 
@@ -720,67 +717,4 @@ export function getForecast100(id: string): Promise<{ timeAccuracy: TimeAccuracy
 }
 export function getLalKitab(id: string): Promise<{ timeAccuracy: TimeAccuracy; lalKitab: LalKitabReport }> {
   return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/lal-kitab`);
-}
-
-// ---------------------------------------------------------------- round 19: the lifetime pass
-export type PassFeature = 'report' | 'match' | 'personal_horoscope';
-export interface PassStatus {
-  active: boolean;
-  grantedAt: string | null;
-  source: 'razorpay' | 'coins' | 'admin' | null;
-  pricePaise: number;
-  priceCoins: number;
-  /** Features that need the pass right now (a server setting). */
-  features: string[];
-  /** 0 = no refunds. */
-  refundDays: number;
-}
-export const PASS_FEATURE_LABEL: Record<PassFeature, string> = {
-  report: 'Full report, life areas and the PDF',
-  match: 'Kundli matching',
-  personal_horoscope: 'Your personal day score, good and bad days, and the daily notification',
-};
-/** True when an error means "this needs the lifetime pass". */
-export function isPassRequired(e: unknown): boolean {
-  return e instanceof JyotishApiError && e.code === 'PASS_REQUIRED';
-}
-let passCache: Promise<PassStatus> | null = null;
-export function getPass(fresh = false): Promise<PassStatus> {
-  if (fresh || !passCache) passCache = call<{ pass: PassStatus }>('GET', '/jyotish/pass').then((r) => r.pass).catch((e) => { passCache = null; throw e; });
-  return passCache;
-}
-export function forgetPass(): void { passCache = null; }
-export async function buyPassWithCoins(): Promise<{ coinsSpent: number; balance: number; pass: PassStatus }> {
-  const r = await call<{ coinsSpent: number; balance: number; pass: PassStatus }>('POST', '/jyotish/pass/coins', {});
-  passCache = Promise.resolve(r.pass);
-  return { coinsSpent: r.coinsSpent, balance: r.balance, pass: r.pass };
-}
-export function formatRupees(paise: number): string {
-  const r = paise / 100;
-  return `₹${Number.isInteger(r) ? r : r.toFixed(2)}`;
-}
-
-// admin (ADMIN_USER_IDS on the server; everyone else gets 404)
-export interface AdminPassRow {
-  userId: string;
-  source: string;
-  orderId: string | null;
-  amountPaise: number | null;
-  coins: number | null;
-  grantedBy: string | null;
-  grantedAt: string;
-  revokedAt: string | null;
-  revokedBy: string | null;
-  revokeReason: string | null;
-}
-export async function adminListPasses(before?: string): Promise<{ passes: AdminPassRow[]; active: number; total: number }> {
-  const q = before ? `&before=${encodeURIComponent(before)}` : '';
-  const r = await call<{ passes: AdminPassRow[]; active: number; total: number }>('GET', `/jyotish/admin/passes?limit=50${q}`);
-  return { passes: r.passes, active: r.active, total: r.total };
-}
-export async function adminGrantPass(userId: string): Promise<void> {
-  await call('POST', '/jyotish/admin/passes/grant', { userId });
-}
-export async function adminRevokePass(userId: string, reason: string): Promise<void> {
-  await call('POST', '/jyotish/admin/passes/revoke', { userId, reason });
 }
