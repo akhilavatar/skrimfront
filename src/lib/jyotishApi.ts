@@ -603,3 +603,17 @@ export interface DoshaReport { doshas: DoshaFound[]; weakPlanets: Array<{ planet
 export function getDoshas(id: string): Promise<{ timeAccuracy: TimeAccuracy; report: DoshaReport }> {
   return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/doshas`);
 }
+
+// ---------------------------------------------------------------- round 13: Muhurat and Prashna
+export type MuhuratEvent = 'marriage' | 'griha_pravesh' | 'vehicle' | 'business' | 'namkaran' | 'travel' | 'property' | 'general';
+export interface MuhuratWindow { start: string; end: string; lagna: number | null; fixedLagna: boolean; choghadiya: string }
+export interface MuhuratDay { date: string; weekday: string; tithi: string; nakshatra: string; windows: MuhuratWindow[] }
+export interface MuhuratResult { event: MuhuratEvent; days: MuhuratDay[]; skipped: Array<{ date: string; why: string }>; notes: string[] }
+export interface PrashnaResult { topic: string; askedAt: string; chart: BirthChart; lean: 'yes' | 'mixed' | 'no'; points: number; reasons: Array<{ text: string; good: boolean }> }
+
+export async function findMuhurat(event: MuhuratEvent, from: string, days: number, place: PanchangPlace, profileIds: string[]): Promise<MuhuratResult> {
+  return (await call<{ muhurat: MuhuratResult }>('POST', '/jyotish/muhurat', { event, from, days, latitude: place.latitude, longitude: place.longitude, timeZone: place.timeZone, profileIds })).muhurat;
+}
+export async function askPrashna(topic: string, place: PanchangPlace): Promise<PrashnaResult> {
+  return (await call<{ prashna: PrashnaResult }>('POST', '/jyotish/prashna', { topic, latitude: place.latitude, longitude: place.longitude })).prashna;
+}
