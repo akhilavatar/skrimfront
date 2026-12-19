@@ -138,6 +138,7 @@ const LoveScreen = React.lazy(() => import("./screens/LoveScreen"));
 const VyaporaScreen = React.lazy(() => import("./screens/VyaporaScreen"));
 const JyotishHomeScreen = React.lazy(() => import("./screens/JyotishHomeScreen"));
 const JyotishKundliScreen = React.lazy(() => import("./screens/JyotishKundliScreen"));
+const JyotishAnalysisScreen = React.lazy(() => import("./screens/JyotishAnalysisScreen"));
 const JyotishLearnScreen = React.lazy(() => import("./screens/JyotishLearnScreen"));
 const JyotishEditorScreen = React.lazy(() => import("./screens/JyotishEditorScreen"));
 const WorldActivityScreen = React.lazy(() => import("./screens/WorldActivityScreen").then(m => ({ default: m.WorldActivityScreen })));
@@ -321,6 +322,7 @@ function AppContent() {
         <Route path="/orbit/vyapora" element={<Navigate to="/vyapora" replace />} />
         <Route path="/jyotish" element={<JyotishHomeScreen />} />
         <Route path="/jyotish/kundli/:id" element={<JyotishKundliScreen />} />
+        <Route path="/jyotish/kundli/:id/more" element={<JyotishAnalysisScreen />} />
         <Route path="/jyotish/learn" element={<JyotishLearnScreen />} />
         <Route path="/jyotish/editor" element={<JyotishEditorScreen />} />
         <Route path="/worlds" element={<WorldsScreen />} />
