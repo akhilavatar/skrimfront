@@ -128,3 +128,33 @@ describe('jyotishApi matching (round 11)', () => {
     expect(JSON.parse(calls[0].body!)).toEqual({ groomProfileId: 'g1', brideProfileId: 'b1' });
   });
 });
+
+describe('jyotishApi lifetime pass (round 19)', () => {
+  it('marks a pass-required refusal so screens can show the pass card', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ success: false, code: 'PASS_REQUIRED', feature: 'match', error: 'This is part of the Jyotish Mitra lifetime pass.' }), { status: 402 }));
+    const api = await import('../jyotishApi');
+    const err = await api.matchProfiles('g1', 'b1').catch((e) => e);
+    expect(api.isPassRequired(err)).toBe(true);
+    expect(err.status).toBe(402);
+    expect(api.isPassRequired(new Error('x'))).toBe(false);
+  });
+
+  it('caches the pass and updates it after buying with coins', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: any) => {
+      calls.push(`${init?.method} ${url}`);
+      const pass = { active: url.includes('/coins'), grantedAt: null, source: null, pricePaise: 900, priceCoins: 90000, features: ['report'], refundDays: 0 };
+      const body = url.includes('/coins') ? { success: true, coinsSpent: 90000, balance: 5, pass } : { success: true, pass };
+      return new Response(JSON.stringify(body), { status: 200 });
+    });
+    const api = await import('../jyotishApi');
+    expect((await api.getPass()).active).toBe(false);
+    await api.getPass();
+    expect(calls.filter((c) => c.startsWith('GET'))).toHaveLength(1);
+    const r = await api.buyPassWithCoins();
+    expect(r.coinsSpent).toBe(90000);
+    expect((await api.getPass()).active).toBe(true);
+    expect(api.formatRupees(900)).toBe('₹9');
+    expect(api.formatRupees(950)).toBe('₹9.50');
+  });
+});
