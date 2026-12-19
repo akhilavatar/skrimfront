@@ -115,7 +115,15 @@ export interface ExplainText {
   detail: string | null;
   tone: Tone | null;
 }
-export interface Language { code: string; name: string; rtl: boolean }
+export interface Language {
+  code: string;
+  name: string;
+  rtl: boolean;
+  /** Round 16: approved texts as a share of the catalog, 0–100. */
+  coverage?: number;
+  /** Round 16: offered to users. */
+  live?: boolean;
+}
 
 const LANG_KEY = 'skrim_jyotish_lang';
 export function getJyotishLang(): string {
@@ -128,7 +136,11 @@ export function getJyotishLang(): string {
 export function setJyotishLang(code: string): void {
   try { localStorage.setItem(LANG_KEY, code); } catch { /* storage blocked */ }
   textCache.clear();
+  // Round 16: titles, buttons and the page direction follow the new language at once.
+  try { window.dispatchEvent(new CustomEvent(JYOTISH_LANG_EVENT, { detail: code })); } catch { /* no window (tests) */ }
 }
+export const JYOTISH_LANG_EVENT = 'skrim-jyotish-lang';
+export const JYOTISH_RTL = new Set(['ur', 'ks', 'sd', 'ar', 'fa', 'he']);
 
 const textCache = new Map<string, ExplainText | null>();
 /** Approved explanations; a key that is missing has no approved text yet. */
@@ -150,9 +162,14 @@ export async function getTextsByPrefix(prefix: string, lang = getJyotishLang()):
   return (await call<{ texts: Record<string, ExplainText> }>('GET', `/jyotish/texts?lang=${encodeURIComponent(lang)}&prefix=${encodeURIComponent(prefix)}`)).texts;
 }
 let languagesCache: Promise<Language[]> | null = null;
+/** Languages offered to users. Round 16: only ones with enough approved text (English always). */
 export function getLanguages(): Promise<Language[]> {
   if (!languagesCache) languagesCache = call<{ languages: Language[] }>('GET', '/jyotish/languages').then((r) => r.languages).catch((e) => { languagesCache = null; throw e; });
   return languagesCache;
+}
+/** Round 16, editors: all 50 languages with how much of each is approved (not cached). */
+export async function getAllLanguages(): Promise<Language[]> {
+  return (await call<{ languages: Language[] }>('GET', '/jyotish/languages?all=1')).languages;
 }
 
 // editor
@@ -193,6 +210,38 @@ export async function approveEditorDraft(key: string, lang: string): Promise<voi
 }
 export async function discardEditorDraft(key: string, lang: string): Promise<void> {
   await call('POST', `/jyotish/editor/texts/${encodeURIComponent(key)}/discard`, { lang });
+}
+
+// round 16: spreadsheets for translators
+/** The whole catalog for one language as CSV text (English beside each line). */
+export async function exportEditorCsv(lang: string): Promise<string> {
+  const base = getSignalingHttpUrl();
+  if (!base) throw new JyotishApiError('Not connected to the server.', 0);
+  const t = useAuthStore.getState().accessToken;
+  let res: Response;
+  try {
+    res = await fetch(`${base}/jyotish/editor/export?lang=${encodeURIComponent(lang)}`, { headers: t ? { Authorization: `Bearer ${t}` } : {} });
+  } catch {
+    throw new JyotishApiError("Couldn't reach the server. Check your internet and try again.", 0);
+  }
+  if (!res.ok) {
+    const data: any = await res.json().catch(() => ({}));
+    throw new JyotishApiError(data?.error || `Something went wrong (HTTP ${res.status})`, res.status);
+  }
+  return res.text();
+}
+export interface ImportRow { key: string; title: string; simple: string; detail?: string | null; tone?: Tone | '' | null }
+export interface ImportResult { saved: number; unchanged: number; skipped: Array<{ key: string; why: string }> }
+/** Sends one batch (200 rows at most). Saves drafts only. */
+export async function importEditorRows(lang: string, rows: ImportRow[]): Promise<ImportResult> {
+  const r = await call<ImportResult>('POST', '/jyotish/editor/import', { lang, rows });
+  return { saved: r.saved, unchanged: r.unchanged, skipped: r.skipped };
+}
+/** Approves every draft in a language; the server refuses if the number changed. */
+export async function approveAllDrafts(lang: string, expectedCount: number): Promise<number> {
+  const r = await call<{ approved: number }>('POST', '/jyotish/editor/approve-all', { lang, expectedCount });
+  textCache.clear();
+  return r.approved;
 }
 
 // ---------------------------------------------------------------- round 3

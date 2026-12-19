@@ -13,6 +13,7 @@ import { Check, ChevronLeft, Heart, Info, X } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ExplainSheet, type ExplainTarget } from '../components/jyotish/ExplainSheet';
 import { listProfiles, matchProfiles, type BirthProfile, type Manglik, type MatchPerson, type MatchResult } from '../lib/jyotishApi';
+import { useJyotishUi } from '../hooks/useJyotishUi';
 
 const GRAHA_LABEL: Record<string, string> = { moon: 'Moon', venus: 'Venus', mars: 'Mars', jupiter: 'Jupiter' };
 const ord = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
@@ -22,6 +23,7 @@ const PORUTHAM_LABEL: Record<string, string> = {
 
 export default function JyotishMatchScreen() {
   const navigate = useNavigate();
+  const { t: ui } = useJyotishUi();
   const [profiles, setProfiles] = useState<BirthProfile[] | null>(null);
   const [groom, setGroom] = useState('');
   const [bride, setBride] = useState('');
@@ -52,7 +54,7 @@ export default function JyotishMatchScreen() {
         <button type="button" onClick={() => navigate(-1)} aria-label="Go back" className="min-h-11 min-w-11 rounded-full flex items-center justify-center hover:bg-white/10">
           <ChevronLeft className="w-5 h-5" />
         </button>
-        <h1 className="flex-1 text-lg font-bold">Kundli matching</h1>
+        <h1 className="flex-1 text-lg font-bold">{ui('ui.screen.match', 'Kundli matching')}</h1>
         <button type="button" onClick={() => say('match.intro', 'How Kundli matching works')} aria-label="How matching works" className="min-h-11 min-w-11 rounded-full flex items-center justify-center hover:bg-white/10">
           <Info className="w-5 h-5 text-white/60" />
         </button>

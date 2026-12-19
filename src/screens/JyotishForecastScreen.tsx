@@ -13,6 +13,7 @@ import { ChevronDown, ChevronLeft } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { TONE_LABEL } from '../components/jyotish/ExplainSheet';
 import { formatMonthYear, getForecast100, getLalKitab, getTexts, type ExplainText, type ForecastYear, type LalKitabReport, type TimeAccuracy } from '../lib/jyotishApi';
+import { useJyotishUi } from '../hooks/useJyotishUi';
 
 const GRAHA_LABEL: Record<string, string> = { sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu' };
 const ord = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
@@ -21,13 +22,14 @@ const LEAN_DOT: Record<string, string> = { supportive: 'bg-emerald-400', mixed: 
 export default function JyotishForecastScreen() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
+  const { t: ui } = useJyotishUi();
   const [tab, setTab] = useState<'years' | 'lalkitab'>('years');
   return (
     <div className="w-full h-full flex flex-col bg-skrim-bg text-white overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h,0px)+2rem)]">
       <header className="sticky top-0 z-30 bg-skrim-bg/95 backdrop-blur px-3 pt-4 pb-3 border-b border-white/5 flex flex-col gap-2">
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => navigate(-1)} aria-label="Go back" className="min-h-11 min-w-11 rounded-full flex items-center justify-center hover:bg-white/10"><ChevronLeft className="w-5 h-5" /></button>
-          <h1 className="flex-1 text-lg font-bold">100 years and Lal Kitab</h1>
+          <h1 className="flex-1 text-lg font-bold">{ui('ui.screen.forecast', '100 years and Lal Kitab')}</h1>
         </div>
         <div className="flex gap-2" role="tablist">
           {([['years', '100-year forecast'], ['lalkitab', 'Lal Kitab']] as const).map(([t, label]) => (

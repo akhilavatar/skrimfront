@@ -14,6 +14,7 @@ import {
   drawTarot, getNumerology, getPanchaPakshi, getTexts, getVastu, listProfiles,
   type BirthProfile, type ExplainText, type NumerologyReport, type TarotDraw, type VastuDirection, type VastuGuide,
 } from '../lib/jyotishApi';
+import { useJyotishUi } from '../hooks/useJyotishUi';
 
 type Tab = 'numerology' | 'tarot' | 'vastu' | 'pakshi';
 const TABS: Array<[Tab, string]> = [['numerology', 'Numbers'], ['tarot', 'Tarot'], ['vastu', 'Vastu'], ['pakshi', 'Pancha Pakshi']];
@@ -34,13 +35,14 @@ function useTexts(keys: string[]): Record<string, ExplainText> {
 
 export default function JyotishOtherScreen() {
   const navigate = useNavigate();
+  const { t: ui } = useJyotishUi();
   const [tab, setTab] = useState<Tab>('numerology');
   return (
     <div className="w-full h-full flex flex-col bg-skrim-bg text-white overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h,0px)+2rem)]">
       <header className="sticky top-0 z-30 bg-skrim-bg/95 backdrop-blur px-3 pt-4 pb-3 border-b border-white/5 flex flex-col gap-2">
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => navigate(-1)} aria-label="Go back" className="min-h-11 min-w-11 rounded-full flex items-center justify-center hover:bg-white/10"><ChevronLeft className="w-5 h-5" /></button>
-          <h1 className="flex-1 text-lg font-bold">Numbers, Tarot, Vastu</h1>
+          <h1 className="flex-1 text-lg font-bold">{ui('ui.screen.other', 'Numbers, Tarot, Vastu')}</h1>
         </div>
         <div className="flex gap-1.5 overflow-x-auto no-scrollbar" role="tablist">
           {TABS.map(([t, label]) => (

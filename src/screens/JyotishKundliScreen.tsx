@@ -12,6 +12,7 @@ import { KundliChart, type ChartStyle } from '../components/jyotish/KundliChart'
 import { NamingCard } from '../components/jyotish/NamingCard';
 import { ExplainSheet, isExpertMode, type ExplainTarget } from '../components/jyotish/ExplainSheet';
 import { formatDegrees, getProfileChart, NAKSHATRA_NAMES, RASHI_NAMES, type BirthChart, type BirthProfile } from '../lib/jyotishApi';
+import { useJyotishUi } from '../hooks/useJyotishUi';
 
 const STYLE_KEY = 'skrim_jyotish_chart_style';
 
@@ -22,6 +23,7 @@ function savedStyle(): ChartStyle {
 export default function JyotishKundliScreen() {
   const { id = '' } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { t: ui } = useJyotishUi();
   const [data, setData] = useState<{ profile: BirthProfile; chart: BirthChart } | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'error' | 'missing'>('loading');
   const [style, setStyle] = useState<ChartStyle>(savedStyle());
@@ -50,7 +52,7 @@ export default function JyotishKundliScreen() {
         <ChevronLeft className="w-5 h-5" />
       </button>
       <div className="flex-1 min-w-0">
-        <h1 className="text-lg font-bold truncate">{data ? `${data.profile.name}'s Kundli` : 'Kundli'}</h1>
+        <h1 className="text-lg font-bold truncate">{data ? `${data.profile.name} · ${ui('ui.kundli.title', 'Kundli')}` : ui('ui.kundli.title', 'Kundli')}</h1>
         {data && <p className="text-xs text-white/50 truncate">{data.profile.date}{data.profile.time ? ` · ${data.profile.time}` : ''}{data.profile.placeLabel ? ` · ${data.profile.placeLabel}` : ''}</p>}
       </div>
     </header>
@@ -135,23 +137,23 @@ export default function JyotishKundliScreen() {
         {data.profile.relation === 'child' && <NamingCard profileId={id} onExplain={(key, label) => setExplain({ key, label })} />}
 
         <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}/more`)} className="min-h-11 rounded-2xl bg-gradient-to-r from-neon-purple/20 to-neon-blue/20 border border-white/10 text-sm font-bold">
-          Divisional charts, houses, strength, Yogas and KP
+          {ui('ui.kundli.more', 'Divisional charts, houses, strength, Yogas and KP')}
         </button>
         <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}/dashas`)} className="min-h-11 rounded-2xl bg-gradient-to-r from-amber-500/15 to-neon-purple/20 border border-white/10 text-sm font-bold">
-          Dashas, transits, Sade Sati and Varshaphal
+          {ui('ui.kundli.dashas', 'Dashas, transits, Sade Sati and Varshaphal')}
         </button>
         <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}/doshas`)} className="min-h-11 rounded-2xl bg-gradient-to-r from-rose-500/15 to-amber-500/15 border border-white/10 text-sm font-bold">
-          Doshas and remedies
+          {ui('ui.kundli.doshas', 'Doshas and remedies')}
         </button>
         <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}/forecast`)} className="min-h-11 rounded-2xl bg-gradient-to-r from-sky-500/15 to-neon-purple/15 border border-white/10 text-sm font-bold">
-          100-year forecast and Lal Kitab
+          {ui('ui.kundli.forecast', '100-year forecast and Lal Kitab')}
         </button>
         <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}/report`)} className="min-h-11 rounded-2xl bg-white text-neutral-900 text-sm font-bold">
-          Full report and life areas (save as PDF)
+          {ui('ui.kundli.report', 'Full report and life areas (save as PDF)')}
         </button>
 
         <div className="flex flex-col gap-1.5">
-          <h2 className="text-sm font-bold">The nine planets</h2>
+          <h2 className="text-sm font-bold">{ui('ui.kundli.planets', 'The nine planets')}</h2>
           {chart.grahas.map((g) => (
             <div key={g.id} className="rounded-2xl bg-white/[0.04] border border-white/10 px-3 py-2 flex items-center gap-2">
               <button type="button" onClick={() => setExplain({ key: `graha_in_house.${g.id}.${g.house}`, label: `${g.name} in house ${g.house}` })} className="flex-1 min-w-0 text-left min-h-11">

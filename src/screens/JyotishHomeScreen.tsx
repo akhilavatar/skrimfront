@@ -10,11 +10,13 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { ProfileForm } from '../components/jyotish/ProfileForm';
 import { PanchangCard } from '../components/jyotish/PanchangCard';
 import { createProfile, deleteProfile, listProfiles, updateProfile, type BirthProfile, type ProfileInput } from '../lib/jyotishApi';
+import { useJyotishUi } from '../hooks/useJyotishUi';
 
 const RELATION_LABEL: Record<string, string> = { self: 'Me', family: 'Family', child: 'Child', friend: 'Friend', other: 'Other' };
 
 export default function JyotishHomeScreen() {
   const navigate = useNavigate();
+  const { t: ui } = useJyotishUi();
   const [profiles, setProfiles] = useState<BirthProfile[]>([]);
   const [max, setMax] = useState(25);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -76,10 +78,10 @@ export default function JyotishHomeScreen() {
         </button>
         <div className="flex-1 min-w-0">
           <h1 className="text-lg font-bold flex items-center gap-2"><Sparkles className="w-5 h-5 text-premium-gold" aria-hidden /> Jyotish Mitra</h1>
-          <p className="text-xs text-white/50">Your Kundli, explained simply</p>
+          <p className="text-xs text-white/50">{ui('ui.home.tagline', 'Your Kundli, explained simply')}</p>
         </div>
         <button type="button" onClick={() => navigate('/jyotish/learn')} className="min-h-11 px-3 rounded-full glass-panel text-xs font-bold inline-flex items-center gap-1.5">
-          <BookOpen className="w-4 h-4" aria-hidden /> Learn
+          <BookOpen className="w-4 h-4" aria-hidden /> {ui('ui.home.learn', 'Learn')}
         </button>
       </header>
 
@@ -102,25 +104,25 @@ export default function JyotishHomeScreen() {
           <PanchangCard />
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={() => navigate('/jyotish/horoscope')} className="min-h-11 rounded-2xl glass-panel text-sm font-bold inline-flex items-center justify-center gap-2">
-              <Sun className="w-4 h-4 text-premium-gold" aria-hidden /> Horoscope
+              <Sun className="w-4 h-4 text-premium-gold" aria-hidden /> {ui('ui.home.horoscope', 'Horoscope')}
             </button>
             <button type="button" onClick={() => navigate('/jyotish/calendar')} className="min-h-11 rounded-2xl glass-panel text-sm font-bold inline-flex items-center justify-center gap-2">
-              <CalendarDays className="w-4 h-4 text-neon-blue" aria-hidden /> Festivals
+              <CalendarDays className="w-4 h-4 text-neon-blue" aria-hidden /> {ui('ui.home.festivals', 'Festivals')}
             </button>
             <button type="button" onClick={() => navigate('/jyotish/match')} className="min-h-11 rounded-2xl glass-panel text-sm font-bold inline-flex items-center justify-center gap-2">
-              <Heart className="w-4 h-4 text-pink-400" aria-hidden /> Matching
+              <Heart className="w-4 h-4 text-pink-400" aria-hidden /> {ui('ui.home.matching', 'Matching')}
             </button>
             <button type="button" onClick={() => navigate('/jyotish/muhurat')} className="min-h-11 rounded-2xl glass-panel text-sm font-bold inline-flex items-center justify-center gap-2">
-              <Clock className="w-4 h-4 text-emerald-300" aria-hidden /> Muhurat
+              <Clock className="w-4 h-4 text-emerald-300" aria-hidden /> {ui('ui.home.muhurat', 'Muhurat')}
             </button>
             <button type="button" onClick={() => navigate('/jyotish/more')} className="col-span-2 min-h-11 rounded-2xl glass-panel text-sm font-bold inline-flex items-center justify-center gap-2">
-              <Hash className="w-4 h-4 text-sky-300" aria-hidden /> Numbers, Tarot, Vastu, Pancha Pakshi
+              <Hash className="w-4 h-4 text-sky-300" aria-hidden /> {ui('ui.home.more', 'Numbers, Tarot, Vastu, Pancha Pakshi')}
             </button>
           </div>
-          {state === 'loading' && <p className="text-sm text-white/50">Loading…</p>}
-          {state === 'error' && <EmptyState title="Couldn't load your profiles" line="Check your internet and try again." actionLabel="Try again" onAction={() => setReload((n) => n + 1)} />}
+          {state === 'loading' && <p className="text-sm text-white/50">{ui('ui.common.loading', 'Loading…')}</p>}
+          {state === 'error' && <EmptyState title="Couldn't load your profiles" line="Check your internet and try again." actionLabel={ui('ui.common.try_again', 'Try again')} onAction={() => setReload((n) => n + 1)} />}
           {state === 'ready' && profiles.length === 0 && (
-            <EmptyState icon={UserRound} title="Start with your birth details" line="Date, time and place of birth. You enter them once; every part of Jyotish Mitra uses them." actionLabel="Add my details" onAction={() => setEditing('new')} />
+            <EmptyState icon={UserRound} title={ui('ui.home.start_title', 'Start with your birth details')} line={ui('ui.home.start_line', 'Date, time and place of birth. You enter them once; every part of Jyotish Mitra uses them.')} actionLabel={ui('ui.home.add_mine', 'Add my details')} onAction={() => setEditing('new')} />
           )}
           {state === 'ready' && profiles.map((p) => (
             <div key={p.id} className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex items-center gap-3">
@@ -135,11 +137,11 @@ export default function JyotishHomeScreen() {
           ))}
           {state === 'ready' && profiles.length > 0 && profiles.length < max && (
             <button type="button" onClick={() => setEditing('new')} className="min-h-11 rounded-2xl border border-dashed border-white/20 text-sm font-bold inline-flex items-center justify-center gap-2 hover:bg-white/5">
-              <Plus className="w-4 h-4" aria-hidden /> Add family or a friend
+              <Plus className="w-4 h-4" aria-hidden /> {ui('ui.home.add_other', 'Add family or a friend')}
             </button>
           )}
           <p className="text-[11px] text-white/40 leading-relaxed mt-2">
-            Jyotish Mitra follows traditional astrology. Readings are guidance, not guarantees, and they don't replace medical, legal or financial advice.
+            {ui('ui.home.disclaimer', "Jyotish Mitra follows traditional astrology. Readings are guidance, not guarantees, and they don't replace medical, legal or financial advice.")}
           </p>
         </div>
       )}

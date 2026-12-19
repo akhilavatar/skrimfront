@@ -17,6 +17,7 @@ import {
   formatDay, formatMonthYear, getDashas, getTransits, getVarshaphal, RASHI_NAMES,
   type DashaReport, type GrahaId, type TransitReport, type Varshaphal,
 } from '../lib/jyotishApi';
+import { useJyotishUi } from '../hooks/useJyotishUi';
 
 type Tab = 'dasha' | 'transits' | 'varshaphal';
 const GRAHA_LABEL: Record<string, string> = {
@@ -34,6 +35,7 @@ function chartStyle(): 'north' | 'south' {
 export default function JyotishDashaScreen() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
+  const { t: ui } = useJyotishUi();
   const [tab, setTab] = useState<Tab>('dasha');
   const [explain, setExplain] = useState<ExplainTarget | null>(null);
   const say = (key: string, label: string) => setExplain({ key, label });
@@ -45,7 +47,7 @@ export default function JyotishDashaScreen() {
           <button type="button" onClick={() => navigate(-1)} aria-label="Go back" className="min-h-11 min-w-11 rounded-full flex items-center justify-center hover:bg-white/10">
             <ChevronLeft className="w-5 h-5" />
           </button>
-          <h1 className="flex-1 text-lg font-bold">Dashas and transits</h1>
+          <h1 className="flex-1 text-lg font-bold">{ui('ui.screen.dashas', 'Dashas and transits')}</h1>
         </div>
         <div className="flex gap-2" role="tablist">
           {([['dasha', 'Dashas'], ['transits', 'Transits'], ['varshaphal', 'Varshaphal']] as Array<[Tab, string]>).map(([t, label]) => (

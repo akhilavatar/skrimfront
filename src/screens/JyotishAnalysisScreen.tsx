@@ -13,6 +13,7 @@ import {
   DIGNITY_LABEL, getProfileAnalysis, getProfileChart, RASHI_NAMES, VARGA_LABEL, VARGA_LIST, vargaAsChart,
   type BirthChart, type ChartAnalysisR5, type GrahaId, type Planet7, type Varga, formatDegrees,
 } from '../lib/jyotishApi';
+import { useJyotishUi } from '../hooks/useJyotishUi';
 
 type Tab = 'vargas' | 'houses' | 'strength' | 'points' | 'yogas' | 'kp';
 const TABS: Array<{ id: Tab; label: string }> = [
@@ -32,6 +33,7 @@ const P7: Planet7[] = ['sun', 'moon', 'mars', 'mercury', 'jupiter', 'venus', 'sa
 export default function JyotishAnalysisScreen() {
   const { id = '' } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { t: ui } = useJyotishUi();
   const [chart, setChart] = useState<BirthChart | null>(null);
   const [analysis, setAnalysis] = useState<ChartAnalysisR5 | null>(null);
   const [name, setName] = useState('');
@@ -63,7 +65,7 @@ export default function JyotishAnalysisScreen() {
           <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}`)} aria-label="Go back" className="min-h-11 min-w-11 rounded-full flex items-center justify-center hover:bg-white/10">
             <ChevronLeft className="w-5 h-5" />
           </button>
-          <h1 className="flex-1 text-lg font-bold truncate">{name ? `${name}: charts and strength` : 'Charts and strength'}</h1>
+          <h1 className="flex-1 text-lg font-bold truncate">{name ? `${name} · ${ui('ui.screen.analysis', 'Charts and strength')}` : ui('ui.screen.analysis', 'Charts and strength')}</h1>
         </div>
         <div className="flex gap-1 mt-2 overflow-x-auto no-scrollbar" role="tablist">
           {TABS.map((t) => (

@@ -19,6 +19,7 @@ import {
   GRAHA_SHORT, RASHI_NAMES,
   type BirthProfile, type DailyPanchang, type GrahaId, type MonthDay, type PanchangPlace, type PersonalDay, type TimeWindow,
 } from '../lib/jyotishApi';
+import { useJyotishUi } from '../hooks/useJyotishUi';
 
 const GRAHA_LABEL: Record<GrahaId, string> = {
   sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu',
@@ -43,6 +44,7 @@ function longDate(date: string): string {
 
 export default function JyotishPanchangScreen() {
   const navigate = useNavigate();
+  const { t: ui } = useJyotishUi();
   const [place, setPlace] = useState<PanchangPlace>(() => getPanchangPlace());
   const [date, setDate] = useState(() => todayIn(getPanchangPlace().timeZone));
   const [view, setView] = useState<'day' | 'month'>('day');
@@ -97,7 +99,7 @@ export default function JyotishPanchangScreen() {
             <ChevronLeft className="w-5 h-5" />
           </button>
           <div className="flex-1 min-w-0">
-            <h1 className="text-lg font-bold">Panchang</h1>
+            <h1 className="text-lg font-bold">{ui('ui.screen.panchang', 'Panchang')}</h1>
             <button type="button" onClick={() => setPicking(true)} className="text-xs text-white/60 inline-flex items-center gap-1 min-h-8">
               <MapPin className="w-3.5 h-3.5" aria-hidden /> {place.label} · change
             </button>

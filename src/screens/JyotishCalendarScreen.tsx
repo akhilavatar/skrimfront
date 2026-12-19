@@ -18,6 +18,7 @@ import {
   formatPanchangTime, getPanchangPlace, getTithiBirthday, getYearCalendar, listProfiles, setPanchangPlace, todayIn, RASHI_NAMES,
   type BirthProfile, type GrahaId, type PanchangPlace, type TithiBirthday, type YearCalendar,
 } from '../lib/jyotishApi';
+import { useJyotishUi } from '../hooks/useJyotishUi';
 
 type Filter = 'festival' | 'vrat' | 'sankranti' | 'eclipse' | 'planets' | 'pitru';
 const FILTERS: Array<{ id: Filter; label: string }> = [
@@ -83,6 +84,7 @@ function itemsOf(c: YearCalendar): Item[] {
 
 export default function JyotishCalendarScreen() {
   const navigate = useNavigate();
+  const { t: ui } = useJyotishUi();
   const [place, setPlace] = useState<PanchangPlace>(() => getPanchangPlace());
   const [year, setYear] = useState(() => Number(todayIn(getPanchangPlace().timeZone).slice(0, 4)));
   const [data, setData] = useState<YearCalendar | null>(null);
@@ -152,7 +154,7 @@ export default function JyotishCalendarScreen() {
             <ChevronLeft className="w-5 h-5" />
           </button>
           <div className="flex-1 min-w-0">
-            <h1 className="text-lg font-bold">Festivals and vrats</h1>
+            <h1 className="text-lg font-bold">{ui('ui.screen.calendar', 'Festivals and vrats')}</h1>
             <button type="button" onClick={() => setPicking(true)} className="text-xs text-white/60 inline-flex items-center gap-1 min-h-8">
               <MapPin className="w-3.5 h-3.5" aria-hidden /> {place.label} · change
             </button>
