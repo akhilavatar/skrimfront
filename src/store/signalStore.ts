@@ -41,7 +41,7 @@ export interface Signal {
   // server-backed notification can never be confused with a local one.
   /** Orbit → Vyapora: which tab a notification opens (when it has no chat). */
   vyaporaTab?: 'browse' | 'requirements' | 'groups' | 'shop';
-  type: 'pulse' | 'comment' | 'mention' | 'follow' | 'fomo' | 'collab_invite' | 'new_vibe' | 'vibe_like' | 'vibe_comment' | 'vibe_reply' | 'grind_reminder' | 'lang_match' | 'alert' | 'world_join' | 'game_invite' | 'world_admin' | 'message' | 'repost' | 'spark_like' | 'spark_reshare' | 'vibe_reshare' | 'spark_collab_accepted' | 'spark_collab_invite' | 'spark_reply' | 'orbit_icebreaker' | 'orbit_icebreaker_accepted' | 'new_follower' | 'new_message' | 'world_event' | 'world_announcement' | 'calendar_reminder' | 'follow_request' | 'message_request' | 'game_challenge' | 'love_like' | 'love_match' | 'love_experiment' | 'vyapora' | 'follow_accepted';
+  type: 'pulse' | 'comment' | 'mention' | 'follow' | 'fomo' | 'collab_invite' | 'new_vibe' | 'vibe_like' | 'vibe_comment' | 'vibe_reply' | 'grind_reminder' | 'lang_match' | 'alert' | 'world_join' | 'game_invite' | 'world_admin' | 'message' | 'repost' | 'spark_like' | 'spark_reshare' | 'vibe_reshare' | 'spark_collab_accepted' | 'spark_collab_invite' | 'spark_reply' | 'orbit_icebreaker' | 'orbit_icebreaker_accepted' | 'new_follower' | 'new_message' | 'world_event' | 'world_announcement' | 'calendar_reminder' | 'jyotish_daily' | 'follow_request' | 'message_request' | 'game_challenge' | 'love_like' | 'love_match' | 'love_experiment' | 'vyapora' | 'follow_accepted';
   user: string;
   /** Who did it (server notifications). */
   actorUserId?: string;

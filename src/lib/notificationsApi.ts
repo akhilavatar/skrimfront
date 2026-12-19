@@ -239,6 +239,7 @@ const KNOWN_NOTIFICATION_TYPES = new Set([
   "world_event",
   "world_announcement",
   "calendar_reminder",
+  "jyotish_daily",
   "new_chapter",
   "follow_request",
   "follow_request_accepted",
@@ -577,6 +578,13 @@ function adaptOne(row: NotificationRow, myUserId: string, worldNameMap: Record<s
       const text = row.type === "world_event" ? `posted a new event in ${worldName}` : `posted an announcement in ${worldName}`;
       const worldId = typeof (metadata as any).worldId === "string" ? (metadata as any).worldId : undefined;
       return { ...base, type: row.type as "world_event" | "world_announcement", text, worldId };
+    }
+    // Jyotish Mitra round 9: the daily horoscope (no actor, no birth details).
+    case "jyotish_daily": {
+      const m: any = metadata;
+      const word = m.label === "good" ? "A good day" : m.label === "mixed" ? "A mixed day" : "Go gently today";
+      const score = typeof m.score === "number" ? ` (${m.score}/100)` : "";
+      return { ...base, user: "✨ Jyotish Mitra", avatar: "", type: "jyotish_daily", text: `${word}${score}. Tap for your horoscope.` };
     }
     // Social Calendar reminder (from the server's reminder job — no actor).
     case "calendar_reminder": {

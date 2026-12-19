@@ -89,3 +89,28 @@ describe('jyotishApi Dashas (round 8)', () => {
     expect(urls[2]).toContain('/jyotish/profiles/p1/varshaphal?year=2025');
   });
 });
+
+describe('jyotishApi horoscope (round 9)', () => {
+  it('keeps the chosen Moon sign and rejects bad values', async () => {
+    const api = await import('../jyotishApi');
+    expect(api.getHoroscopeSign()).toBeNull();
+    api.setHoroscopeSign(5);
+    expect(api.getHoroscopeSign()).toBe(5);
+    localStorage.setItem('skrim_jyotish_sign', '13');
+    expect(api.getHoroscopeSign()).toBeNull();
+  });
+
+  it('builds horoscope and settings requests', async () => {
+    const calls: Array<{ url: string; method: string; body?: string }> = [];
+    vi.stubGlobal('fetch', async (url: string, init: any) => {
+      calls.push({ url, method: init?.method, body: init?.body });
+      return new Response(JSON.stringify({ success: true, rashifal: {}, settings: { dailyPush: true } }), { status: 200 });
+    });
+    const api = await import('../jyotishApi');
+    await api.getRashifal('week', '2025-01-01', 'Asia/Kolkata');
+    await api.saveJyotishSettings({ dailyPush: true, profileId: 'p1', pushHour: 7, timeZone: 'Asia/Kolkata' });
+    expect(calls[0].url).toContain('/jyotish/horoscope?period=week&date=2025-01-01&tz=Asia%2FKolkata');
+    expect(calls[1].method).toBe('PUT');
+    expect(JSON.parse(calls[1].body!)).toMatchObject({ dailyPush: true, profileId: 'p1' });
+  });
+});

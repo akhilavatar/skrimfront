@@ -82,6 +82,7 @@ function TypeBadge({ type }: { type: Signal['type'] }) {
     case 'world_admin': case 'world_announcement': return <Megaphone className="w-2.5 h-2.5 text-orange-400" />;
     case 'world_event': return <Calendar className="w-2.5 h-2.5 text-orange-400" />;
     case 'calendar_reminder': return <Calendar className="w-2.5 h-2.5 text-pink-400" />;
+    case 'jyotish_daily': return <span className="text-[10px]">✨</span>;
     case 'lang_match': return <span className="text-[10px]">🌍</span>;
     case 'love_like': case 'love_match': return <span className="text-[10px]">💜</span>;
     case 'love_experiment': return <span className="text-[10px]">🧪</span>;
@@ -275,6 +276,7 @@ export default function SignalScreen() {
     if (!notif.isRead) void markSignalAsRead(notif.id);
     const t = notif.type;
     if (t === 'calendar_reminder') return navigate('/calendar');
+    if (t === 'jyotish_daily') return navigate('/jyotish/horoscope');
     if (t === 'grind_reminder') return navigate('/');
     if (t === 'follow_request') { if (!notif.requestId) openProfile(notif); return; }
     if (t === 'message_request') return navigate('/connect?tab=requests');
