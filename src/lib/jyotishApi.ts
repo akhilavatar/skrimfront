@@ -457,3 +457,40 @@ export async function getYearCalendar(year: number, place: PanchangPlace): Promi
 export async function getTithiBirthday(profileId: string, year: number, place: PanchangPlace): Promise<{ tithiBirthday: TithiBirthday; timeAccuracy: TimeAccuracy }> {
   return call('GET', `/jyotish/profiles/${encodeURIComponent(profileId)}/tithi-birthday?year=${year}&${placeQuery(place)}`);
 }
+
+// ---------------------------------------------------------------- round 8: dashas and transits
+export interface DashaPeriod<L extends string = GrahaId> { lord: L; start: string; end: string }
+export interface VimMahadasha extends DashaPeriod { antardashas: DashaPeriod[] }
+export interface CurrentDasha { at: string; mahadasha: DashaPeriod; antardasha: DashaPeriod; pratyantar: DashaPeriod; pratyantars: DashaPeriod[] }
+export interface YoginiPeriod extends DashaPeriod<string> { planet: GrahaId; antardashas: Array<DashaPeriod<string> & { planet: GrahaId }> }
+export interface CharPeriod extends DashaPeriod<string> { sign: number; years: number }
+export interface DashaReport {
+  timeAccuracy: TimeAccuracy;
+  vimshottari: { balance: { lord: GrahaId; years: number }; mahadashas: VimMahadasha[] };
+  current: CurrentDasha | null;
+  yogini: YoginiPeriod[];
+  char: CharPeriod[] | null;
+}
+export interface GocharRow { graha: GrahaId; rashi: number; houseFromMoon: number; houseFromLagna: number | null; supportive: boolean; retrograde: boolean }
+export interface SaturnSpell { kind: 'sade_sati' | 'dhaiya_4' | 'dhaiya_8'; start: string; end: string; phases?: Array<{ phase: 'rising' | 'peak' | 'setting'; start: string; end: string }> }
+export interface SlowTransit { graha: 'jupiter' | 'saturn' | 'rahu' | 'ketu'; rashi: number; start: string; end: string; houseFromMoon: number; houseFromLagna: number | null }
+export interface TransitReport { at: string; moonRashi: number; lagnaRashi: number | null; gochar: GocharRow[]; saturn: SaturnSpell[]; slow: SlowTransit[] }
+export interface Varshaphal { year: number; age: number; returnUtc: string; chart: BirthChart; muntha: { rashi: number; lord: string; houseFromVarshaLagna: number | null } }
+
+export function getDashas(id: string, at?: string): Promise<DashaReport> {
+  return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/dashas${at ? `?at=${at}` : ''}`);
+}
+export function getTransits(id: string, at?: string, years = 5): Promise<TransitReport> {
+  return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/transits?years=${years}${at ? `&at=${at}` : ''}`);
+}
+export async function getVarshaphal(id: string, year: number): Promise<Varshaphal> {
+  return (await call<{ varshaphal: Varshaphal }>('GET', `/jyotish/profiles/${encodeURIComponent(id)}/varshaphal?year=${year}`)).varshaphal;
+}
+
+/** "Mar 2031" style date for long periods. */
+export function formatMonthYear(iso: string): string {
+  return new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric' }).format(new Date(iso));
+}
+export function formatDay(iso: string): string {
+  return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso));
+}

@@ -72,3 +72,20 @@ describe('jyotishApi Panchang (round 6)', () => {
     expect(urls[0]).toContain('/jyotish/panchang?date=2025-01-01&lat=28.61&lon=77.21&tz=Asia%2FKolkata&profileId=abc');
   });
 });
+
+describe('jyotishApi Dashas (round 8)', () => {
+  it('asks for the right profile paths', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      urls.push(url);
+      return new Response(JSON.stringify({ success: true, varshaphal: { year: 2025 } }), { status: 200 });
+    });
+    const api = await import('../jyotishApi');
+    await api.getDashas('p1', '2025-01-01');
+    await api.getTransits('p1');
+    await api.getVarshaphal('p1', 2025);
+    expect(urls[0]).toContain('/jyotish/profiles/p1/dashas?at=2025-01-01');
+    expect(urls[1]).toContain('/jyotish/profiles/p1/transits?years=5');
+    expect(urls[2]).toContain('/jyotish/profiles/p1/varshaphal?year=2025');
+  });
+});
