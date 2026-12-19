@@ -435,3 +435,25 @@ export function formatPanchangTime(iso: string | null, timeZone: string, date?: 
     return d.toISOString().slice(11, 16);
   }
 }
+
+// ---------------------------------------------------------------- round 7: festival calendar
+export interface CalendarEvent { id: string; kind: 'festival' | 'vrat' | 'sankranti'; name: string; date: string; month: string; key: string }
+export interface YearCalendar {
+  year: number;
+  place: { latitude: number; longitude: number; timeZone: string };
+  events: CalendarEvent[];
+  pitruPaksha: Array<{ date: string; tithi: string }>;
+  eclipses: Array<{ kind: 'lunar' | 'solar'; type: string; peak: string; start: string | null; end: string | null; visibleHere: boolean; obscuration: number | null }>;
+  transits: Array<{ graha: GrahaId; date: string; at: string; from: number; to: number }>;
+  stations: Array<{ graha: GrahaId; date: string; at: string; turns: 'retrograde' | 'direct' }>;
+  asta: Array<{ graha: GrahaId; start: string; end: string | null }>;
+  notes: string[];
+}
+export interface TithiBirthday { birthTithi: number; birthTithiName: string; paksha: 'shukla' | 'krishna'; month: string; dates: string[] }
+
+export async function getYearCalendar(year: number, place: PanchangPlace): Promise<YearCalendar> {
+  return (await call<{ calendar: YearCalendar }>('GET', `/jyotish/calendar?year=${year}&${placeQuery(place)}`)).calendar;
+}
+export async function getTithiBirthday(profileId: string, year: number, place: PanchangPlace): Promise<{ tithiBirthday: TithiBirthday; timeAccuracy: TimeAccuracy }> {
+  return call('GET', `/jyotish/profiles/${encodeURIComponent(profileId)}/tithi-birthday?year=${year}&${placeQuery(place)}`);
+}
