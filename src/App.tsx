@@ -144,6 +144,7 @@ const JyotishEditorScreen = React.lazy(() => import("./screens/JyotishEditorScre
 const JyotishPanchangScreen = React.lazy(() => import("./screens/JyotishPanchangScreen"));
 const JyotishCalendarScreen = React.lazy(() => import("./screens/JyotishCalendarScreen"));
 const JyotishDashaScreen = React.lazy(() => import("./screens/JyotishDashaScreen"));
+const JyotishHoroscopeScreen = React.lazy(() => import("./screens/JyotishHoroscopeScreen"));
 const WorldActivityScreen = React.lazy(() => import("./screens/WorldActivityScreen").then(m => ({ default: m.WorldActivityScreen })));
 const WorldSignalSettingsScreen = React.lazy(() => import("./screens/WorldSignalSettingsScreen").then(m => ({ default: m.WorldSignalSettingsScreen })));
 const IdentityScreen = React.lazy(() => import("./screens/IdentityScreen"));
@@ -331,6 +332,7 @@ function AppContent() {
         <Route path="/jyotish/editor" element={<JyotishEditorScreen />} />
         <Route path="/jyotish/panchang" element={<JyotishPanchangScreen />} />
         <Route path="/jyotish/calendar" element={<JyotishCalendarScreen />} />
+        <Route path="/jyotish/horoscope" element={<JyotishHoroscopeScreen />} />
         <Route path="/worlds" element={<WorldsScreen />} />
         <Route path="/live" element={<LiveStreamScreen />} />
         <Route path="/worlds/activity" element={<WorldActivityScreen />} />

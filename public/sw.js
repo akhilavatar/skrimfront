@@ -73,6 +73,9 @@ function resolveDeepLinkPath(data) {
     case 'new_message':
       // contentId is the real conversationId (contentType "conversation").
       return contentId ? `/chat/${encodeURIComponent(contentId)}` : '/signal';
+    case 'jyotish_daily':
+      // Jyotish Mitra round 9: the daily horoscope opens the horoscope screen.
+      return '/jyotish/horoscope';
     case 'calendar_reminder':
       // No per-event deep link exists anywhere in this app — lands on the
       // whole Social Calendar screen.

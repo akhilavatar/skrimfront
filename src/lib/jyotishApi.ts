@@ -494,3 +494,53 @@ export function formatMonthYear(iso: string): string {
 export function formatDay(iso: string): string {
   return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso));
 }
+
+// ---------------------------------------------------------------- round 9: horoscopes and day score
+export type HoroscopePeriod = 'day' | 'week' | 'month' | 'year';
+export interface Lucky { planet: GrahaId; colour: string; number: number; direction: string }
+export interface RashifalItem { graha: GrahaId; house: number; start: string; end: string; key: string; supportive: boolean }
+export interface Rashifal {
+  period: HoroscopePeriod;
+  from: string;
+  to: string;
+  timeZone: string;
+  signs: Array<{ sign: number; items: RashifalItem[]; lucky: Lucky }>;
+}
+export interface DayScore {
+  date: string;
+  score: number;
+  label: 'good' | 'mixed' | 'gentle';
+  parts: Array<{ part: string; points: number; max: number; detail: string; key: string }>;
+  lucky: Lucky;
+}
+export interface JyotishSettings { dailyPush: boolean; profileId: string | null; pushHour: number; timeZone: string }
+
+export async function getRashifal(period: HoroscopePeriod, date: string, tz: string): Promise<Rashifal> {
+  return (await call<{ rashifal: Rashifal }>('GET', `/jyotish/horoscope?period=${period}&date=${date}&tz=${encodeURIComponent(tz)}`)).rashifal;
+}
+export async function getDayScore(profileId: string, date: string, place: PanchangPlace): Promise<DayScore> {
+  return (await call<{ dayScore: DayScore }>('GET', `/jyotish/profiles/${encodeURIComponent(profileId)}/day-score?date=${date}&${placeQuery(place)}`)).dayScore;
+}
+export async function getMonthScores(profileId: string, year: number, month: number, place: PanchangPlace): Promise<Array<Pick<DayScore, 'date' | 'score' | 'label'>>> {
+  return (await call<{ days: Array<Pick<DayScore, 'date' | 'score' | 'label'>> }>('GET', `/jyotish/profiles/${encodeURIComponent(profileId)}/month-scores?year=${year}&month=${month}&${placeQuery(place)}`)).days;
+}
+export async function getJyotishSettings(): Promise<JyotishSettings> {
+  return (await call<{ settings: JyotishSettings }>('GET', '/jyotish/settings')).settings;
+}
+export async function saveJyotishSettings(s: JyotishSettings): Promise<JyotishSettings> {
+  return (await call<{ settings: JyotishSettings }>('PUT', '/jyotish/settings', s)).settings;
+}
+
+/** The Moon sign whose horoscope is shown, kept on this device. */
+const SIGN_KEY = 'skrim_jyotish_sign';
+export function getHoroscopeSign(): number | null {
+  try {
+    const n = Number(localStorage.getItem(SIGN_KEY));
+    return n >= 1 && n <= 12 ? n : null;
+  } catch {
+    return null;
+  }
+}
+export function setHoroscopeSign(sign: number): void {
+  try { localStorage.setItem(SIGN_KEY, String(sign)); } catch { /* storage blocked */ }
+}
