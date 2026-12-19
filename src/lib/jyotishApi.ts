@@ -259,3 +259,57 @@ export function formatDegrees(deg: number): string {
   const m = Math.floor((deg - d) * 60);
   return `${d}°${String(m).padStart(2, '0')}′`;
 }
+
+// ---------------------------------------------------------------- round 4
+export type Planet7 = 'sun' | 'moon' | 'mars' | 'mercury' | 'jupiter' | 'venus' | 'saturn';
+export const VARGA_LIST = ['D1', 'D2', 'D3', 'D4', 'D7', 'D9', 'D10', 'D12', 'D16', 'D20', 'D24', 'D27', 'D30', 'D40', 'D45', 'D60'] as const;
+export type Varga = (typeof VARGA_LIST)[number];
+export type Dignity = 'exalted' | 'moolatrikona' | 'own' | 'great_friend' | 'friend' | 'neutral' | 'enemy' | 'great_enemy' | 'debilitated';
+export interface VargaChart { varga: Varga; lagnaSign: number | null; signs: Record<GrahaId, number> }
+export interface BhavaRow { house: number; sign: number; lord: Planet7; lordHouse: number; lordDignity: Dignity; occupants: GrahaId[]; aspectedBy: GrahaId[]; sarvaPoints: number }
+export interface ShadbalaRow {
+  planet: Planet7;
+  sthana: { uchcha: number; saptavargaja: number; ojayugma: number; kendradi: number; drekkana: number; total: number };
+  dig: number;
+  kala: { nathonnata: number; paksha: number; tribhaga: number; abda: number; masa: number; vara: number; hora: number; ayana: number; yuddha: number; total: number };
+  cheshta: number;
+  naisargika: number;
+  drik: number;
+  totalVirupas: number;
+  rupas: number;
+  requiredRupas: number;
+  ratio: number;
+}
+export interface ChartAnalysis {
+  vargas: VargaChart[];
+  dignities: Record<Planet7, Dignity>;
+  bhavas: BhavaRow[];
+  ashtakavarga: { bhinna: Record<Planet7, number[]>; sarva: number[] };
+  shadbala: { rows: ShadbalaRow[]; notes: string[] } | null;
+  basis: 'lagna' | 'moon';
+}
+export async function getProfileAnalysis(id: string, nodeType?: 'mean' | 'true'): Promise<ChartAnalysis> {
+  const q = nodeType ? `?nodeType=${nodeType}` : '';
+  return (await call<{ analysis: ChartAnalysis }>('GET', `/jyotish/profiles/${encodeURIComponent(id)}/analysis${q}`)).analysis;
+}
+export const DIGNITY_LABEL: Record<Dignity, string> = {
+  exalted: 'Exalted', moolatrikona: 'Moolatrikona', own: 'Own sign', great_friend: "Great friend's sign", friend: "Friend's sign",
+  neutral: 'Neutral sign', enemy: "Enemy's sign", great_enemy: "Great enemy's sign", debilitated: 'Debilitated',
+};
+export const VARGA_LABEL: Record<Varga, string> = {
+  D1: 'Rashi (D1)', D2: 'Hora (D2)', D3: 'Drekkana (D3)', D4: 'Chaturthamsa (D4)', D7: 'Saptamsa (D7)', D9: 'Navamsa (D9)',
+  D10: 'Dasamsa (D10)', D12: 'Dwadasamsa (D12)', D16: 'Shodasamsa (D16)', D20: 'Vimsamsa (D20)', D24: 'Chaturvimsamsa (D24)',
+  D27: 'Bhamsa (D27)', D30: 'Trimsamsa (D30)', D40: 'Khavedamsa (D40)', D45: 'Akshavedamsa (D45)', D60: 'Shashtiamsa (D60)',
+};
+
+/** A divisional chart shaped like a birth chart, so KundliChart can draw it. */
+export function vargaAsChart(chart: BirthChart, v: VargaChart): BirthChart {
+  const first = v.lagnaSign ?? v.signs.moon;
+  const houseOf = (sign: number) => ((sign - first + 12) % 12) + 1;
+  const grahas = chart.grahas.map((g) => ({ ...g, rashi: v.signs[g.id], house: houseOf(v.signs[g.id]) }));
+  const houses = Array.from({ length: 12 }, (_, i) => {
+    const rashi = ((first - 1 + i) % 12) + 1;
+    return { house: i + 1, rashi, lord: chart.houses[0].lord, grahas: grahas.filter((g) => g.rashi === rashi).map((g) => g.id) };
+  });
+  return { ...chart, grahas, houses, lagna: chart.lagna && v.lagnaSign ? { ...chart.lagna, rashi: v.lagnaSign } : null };
+}

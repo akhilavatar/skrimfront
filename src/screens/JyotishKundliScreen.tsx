@@ -131,6 +131,10 @@ export default function JyotishKundliScreen() {
         <KundliChart chart={chart} style={style} onHouse={(house) => setExplain({ key: `house.${house}`, label: `House ${house}` })} />
         <p className="text-[11px] text-white/40 text-center -mt-2">ʀ = retrograde · ᶜ = combust (too close to the Sun)</p>
 
+        <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}/more`)} className="min-h-11 rounded-2xl bg-gradient-to-r from-neon-purple/20 to-neon-blue/20 border border-white/10 text-sm font-bold">
+          Divisional charts, houses and planet strength
+        </button>
+
         <div className="flex flex-col gap-1.5">
           <h2 className="text-sm font-bold">The nine planets</h2>
           {chart.grahas.map((g) => (
