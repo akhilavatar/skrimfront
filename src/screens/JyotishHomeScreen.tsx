@@ -5,7 +5,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Plus, Sparkles, BookOpen, Pencil, Trash2, UserRound, CalendarDays, Sun } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Sparkles, BookOpen, Pencil, Trash2, UserRound, CalendarDays, Sun, Heart } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ProfileForm } from '../components/jyotish/ProfileForm';
 import { PanchangCard } from '../components/jyotish/PanchangCard';
@@ -106,6 +106,9 @@ export default function JyotishHomeScreen() {
             </button>
             <button type="button" onClick={() => navigate('/jyotish/calendar')} className="min-h-11 rounded-2xl glass-panel text-sm font-bold inline-flex items-center justify-center gap-2">
               <CalendarDays className="w-4 h-4 text-neon-blue" aria-hidden /> Festivals
+            </button>
+            <button type="button" onClick={() => navigate('/jyotish/match')} className="col-span-2 min-h-11 rounded-2xl glass-panel text-sm font-bold inline-flex items-center justify-center gap-2">
+              <Heart className="w-4 h-4 text-pink-400" aria-hidden /> Kundli matching
             </button>
           </div>
           {state === 'loading' && <p className="text-sm text-white/50">Loading…</p>}

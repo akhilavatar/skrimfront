@@ -579,3 +579,20 @@ export interface ReportProfile { id: string; name: string; relation: Relation; d
 export function getFullReport(id: string): Promise<{ profile: ReportProfile; report: FullReport }> {
   return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/report`);
 }
+
+// ---------------------------------------------------------------- round 11: matching
+export interface KootaResult { id: string; label: string; points: number; max: number; groom: string; bride: string; note?: string }
+export interface Manglik { fromLagna: boolean | null; fromMoon: boolean; fromVenus: boolean; level: 'none' | 'mild' | 'strong'; cancelledBy: string[] }
+export interface MatchResult {
+  guna: { kootas: KootaResult[]; total: number; nadiDosha: boolean; bhakootDosha: boolean; cancellations: string[] };
+  scoreKey: string;
+  manglik: { groom: Manglik; bride: Manglik; bothManglik: boolean };
+  poruthams: Array<{ id: string; ok: boolean; detail: string }>;
+  synastry: Array<{ owner: 'groom' | 'bride'; graha: GrahaId; house: number }>;
+  notes: string[];
+}
+export interface MatchPerson { id: string; name: string; timeAccuracy: TimeAccuracy }
+
+export function matchProfiles(groomProfileId: string, brideProfileId: string): Promise<{ groom: MatchPerson; bride: MatchPerson; match: MatchResult }> {
+  return call('POST', '/jyotish/match', { groomProfileId, brideProfileId });
+}

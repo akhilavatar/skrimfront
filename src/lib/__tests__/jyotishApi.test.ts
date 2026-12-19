@@ -114,3 +114,17 @@ describe('jyotishApi horoscope (round 9)', () => {
     expect(JSON.parse(calls[1].body!)).toMatchObject({ dailyPush: true, profileId: 'p1' });
   });
 });
+
+describe('jyotishApi matching (round 11)', () => {
+  it('posts both profile ids', async () => {
+    const calls: Array<{ url: string; body?: string }> = [];
+    vi.stubGlobal('fetch', async (url: string, init: any) => {
+      calls.push({ url, body: init?.body });
+      return new Response(JSON.stringify({ success: true, match: {} }), { status: 200 });
+    });
+    const api = await import('../jyotishApi');
+    await api.matchProfiles('g1', 'b1');
+    expect(calls[0].url).toContain('/jyotish/match');
+    expect(JSON.parse(calls[0].body!)).toEqual({ groomProfileId: 'g1', brideProfileId: 'b1' });
+  });
+});
