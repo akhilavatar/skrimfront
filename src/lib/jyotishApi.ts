@@ -646,3 +646,26 @@ export function getVastu(): Promise<VastuGuide> {
 export async function getPanchaPakshi(id: string): Promise<{ pakshi: { bird: string; paksha: 'shukla' | 'krishna'; key: string }; timeAccuracy: TimeAccuracy }> {
   return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/pancha-pakshi`);
 }
+
+// ---------------------------------------------------------------- round 15: 100 years and Lal Kitab
+export interface ForecastYear {
+  age: number;
+  from: string;
+  to: string;
+  mahadasha: GrahaId;
+  antardashas: GrahaId[];
+  jupiterHouse: number;
+  saturnHouse: number;
+  sadeSati: boolean;
+  dhaiya: boolean;
+  lean: Tone;
+  keys: string[];
+}
+export interface LalKitabReport { planets: Array<{ graha: GrahaId; house: number; pakkaGhar: boolean; sleeping: boolean; keys: string[] }>; sleepingHouses: number[]; notes: string[] }
+
+export function getForecast100(id: string): Promise<{ timeAccuracy: TimeAccuracy; years: ForecastYear[] }> {
+  return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/forecast100`);
+}
+export function getLalKitab(id: string): Promise<{ timeAccuracy: TimeAccuracy; lalKitab: LalKitabReport }> {
+  return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/lal-kitab`);
+}
