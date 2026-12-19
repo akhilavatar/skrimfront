@@ -19,6 +19,7 @@ import {
   DIGNITY_LABEL, NAKSHATRA_NAMES, RASHI_NAMES,
   type ExplainText, type FullReport, type Language, type ReportProfile,
 } from '../lib/jyotishApi';
+import { useJyotishUi } from '../hooks/useJyotishUi';
 
 const GRAHA_LABEL: Record<string, string> = {
   sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu',
@@ -44,6 +45,7 @@ function chartStyle(): 'north' | 'south' {
 export default function JyotishReportScreen() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
+  const { t: ui } = useJyotishUi();
   const [lang, setLang] = useState(getJyotishLang());
   const [languages, setLanguages] = useState<Language[]>([]);
   const [data, setData] = useState<{ profile: ReportProfile; report: FullReport } | null>(null);
@@ -80,7 +82,7 @@ export default function JyotishReportScreen() {
           <button type="button" onClick={() => navigate(-1)} aria-label="Go back" className="min-h-11 min-w-11 rounded-full flex items-center justify-center hover:bg-white/10">
             <ChevronLeft className="w-5 h-5" />
           </button>
-          <h1 className="flex-1 text-lg font-bold">Full report</h1>
+          <h1 className="flex-1 text-lg font-bold">{ui('ui.screen.report', 'Full report')}</h1>
           <button type="button" disabled={state !== 'ready'} onClick={() => window.print()} className="min-h-11 px-4 rounded-full bg-gradient-to-r from-neon-purple to-neon-blue text-sm font-bold inline-flex items-center gap-1.5 disabled:opacity-40">
             <Download className="w-4 h-4" aria-hidden /> Save as PDF
           </button>

@@ -151,6 +151,7 @@ const JyotishDoshaScreen = React.lazy(() => import("./screens/JyotishDoshaScreen
 const JyotishMuhuratScreen = React.lazy(() => import("./screens/JyotishMuhuratScreen"));
 const JyotishOtherScreen = React.lazy(() => import("./screens/JyotishOtherScreen"));
 const JyotishForecastScreen = React.lazy(() => import("./screens/JyotishForecastScreen"));
+const JyotishLang = React.lazy(() => import("./components/jyotish/JyotishLang"));
 const WorldActivityScreen = React.lazy(() => import("./screens/WorldActivityScreen").then(m => ({ default: m.WorldActivityScreen })));
 const WorldSignalSettingsScreen = React.lazy(() => import("./screens/WorldSignalSettingsScreen").then(m => ({ default: m.WorldSignalSettingsScreen })));
 const IdentityScreen = React.lazy(() => import("./screens/IdentityScreen"));
@@ -330,21 +331,24 @@ function AppContent() {
         <Route path="/orbit/love" element={<LoveScreen />} />
         <Route path="/vyapora" element={<VyaporaScreen />} />
         <Route path="/orbit/vyapora" element={<Navigate to="/vyapora" replace />} />
-        <Route path="/jyotish" element={<JyotishHomeScreen />} />
-        <Route path="/jyotish/kundli/:id" element={<JyotishKundliScreen />} />
-        <Route path="/jyotish/kundli/:id/more" element={<JyotishAnalysisScreen />} />
-        <Route path="/jyotish/kundli/:id/dashas" element={<JyotishDashaScreen />} />
-        <Route path="/jyotish/kundli/:id/report" element={<JyotishReportScreen />} />
-        <Route path="/jyotish/kundli/:id/doshas" element={<JyotishDoshaScreen />} />
-        <Route path="/jyotish/kundli/:id/forecast" element={<JyotishForecastScreen />} />
-        <Route path="/jyotish/learn" element={<JyotishLearnScreen />} />
+        {/* Jyotish Mitra round 16: the reader's language sets direction (RTL) for these screens. */}
+        <Route element={<JyotishLang />}>
+          <Route path="/jyotish" element={<JyotishHomeScreen />} />
+          <Route path="/jyotish/kundli/:id" element={<JyotishKundliScreen />} />
+          <Route path="/jyotish/kundli/:id/more" element={<JyotishAnalysisScreen />} />
+          <Route path="/jyotish/kundli/:id/dashas" element={<JyotishDashaScreen />} />
+          <Route path="/jyotish/kundli/:id/report" element={<JyotishReportScreen />} />
+          <Route path="/jyotish/kundli/:id/doshas" element={<JyotishDoshaScreen />} />
+          <Route path="/jyotish/kundli/:id/forecast" element={<JyotishForecastScreen />} />
+          <Route path="/jyotish/learn" element={<JyotishLearnScreen />} />
+          <Route path="/jyotish/panchang" element={<JyotishPanchangScreen />} />
+          <Route path="/jyotish/calendar" element={<JyotishCalendarScreen />} />
+          <Route path="/jyotish/horoscope" element={<JyotishHoroscopeScreen />} />
+          <Route path="/jyotish/match" element={<JyotishMatchScreen />} />
+          <Route path="/jyotish/muhurat" element={<JyotishMuhuratScreen />} />
+          <Route path="/jyotish/more" element={<JyotishOtherScreen />} />
+        </Route>
         <Route path="/jyotish/editor" element={<JyotishEditorScreen />} />
-        <Route path="/jyotish/panchang" element={<JyotishPanchangScreen />} />
-        <Route path="/jyotish/calendar" element={<JyotishCalendarScreen />} />
-        <Route path="/jyotish/horoscope" element={<JyotishHoroscopeScreen />} />
-        <Route path="/jyotish/match" element={<JyotishMatchScreen />} />
-        <Route path="/jyotish/muhurat" element={<JyotishMuhuratScreen />} />
-        <Route path="/jyotish/more" element={<JyotishOtherScreen />} />
         <Route path="/worlds" element={<WorldsScreen />} />
         <Route path="/live" element={<LiveStreamScreen />} />
         <Route path="/worlds/activity" element={<WorldActivityScreen />} />

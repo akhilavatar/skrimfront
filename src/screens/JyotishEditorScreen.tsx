@@ -4,18 +4,27 @@
  * a "not available" page). Pick a language, see what is missing, write a
  * draft, and (approvers) approve it so users can read it. Drafts never show
  * to users; the last approved text stays live until a new one is approved.
+ *
+ * Round 16: every language shows how much is approved and whether users can
+ * pick it yet. Translators can download a language as a spreadsheet, fill it
+ * in and upload it back (drafts only); the astrologer can approve all drafts
+ * in a language at once after checking the count.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, Lock, PenLine, Check, Trash2 } from 'lucide-react';
+import { ChevronLeft, Lock, PenLine, Check, Trash2, Download, Upload, CheckCheck } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
+import { batchRows, rowsFromCsv } from '../lib/jyotishCsv';
 import {
   approveEditorDraft,
   discardEditorDraft,
   getEditorCatalog,
   getEditorMe,
   getEditorText,
-  getLanguages,
+  approveAllDrafts,
+  exportEditorCsv,
+  getAllLanguages,
+  importEditorRows,
   saveEditorDraft,
   type EditorCatalog,
   type EditorMe,
@@ -47,8 +56,12 @@ export default function JyotishEditorScreen() {
 
   useEffect(() => {
     getEditorMe().then(setMe).catch(() => setMe({ canEdit: false, canApprove: false }));
-    getLanguages().then(setLanguages).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!me?.canEdit) return;
+    getAllLanguages().then(setLanguages).catch(() => {});
+  }, [me?.canEdit, reload]);
 
   useEffect(() => {
     if (!me?.canEdit) return;
@@ -96,7 +109,7 @@ export default function JyotishEditorScreen() {
           className="min-h-11 rounded-xl bg-white/5 border border-white/10 px-2 text-sm text-white max-w-[9rem]"
         >
           {(languages.length ? languages : [{ code: 'en', name: 'English', rtl: false }]).map((l) => (
-            <option key={l.code} value={l.code} className="bg-[#12121c]">{l.name}</option>
+            <option key={l.code} value={l.code} className="bg-[#12121c]">{l.name}{typeof l.coverage === 'number' ? ` · ${Math.floor(l.coverage)}%` : ''}</option>
           ))}
         </select>
       </header>
@@ -115,6 +128,13 @@ export default function JyotishEditorScreen() {
 
       {catalog && !editing && !group && (
         <div className="p-4 flex flex-col gap-2">
+          <LanguageTools
+            lang={lang}
+            language={languages.find((l) => l.code === lang)}
+            drafts={catalog.groups.reduce((n, g) => n + g.draft, 0)}
+            canApprove={!!me?.canApprove}
+            onChanged={() => setReload((n) => n + 1)}
+          />
           {catalog.groups.map((g) => (
             <button key={g.id} type="button" onClick={() => setGroup(g.id)} className="text-left rounded-2xl bg-white/[0.04] border border-white/10 px-4 py-3 min-h-11 hover:bg-white/[0.07]">
               <div className="flex items-center justify-between gap-3">
@@ -257,6 +277,116 @@ function TextForm({ textKey, lang, canApprove, onDone }: { textKey: string; lang
           </ul>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Round 16: coverage, spreadsheet download/upload and approve-all for one language. */
+function LanguageTools({ lang, language, drafts, canApprove, onChanged }: { lang: string; language: Language | undefined; drafts: number; canApprove: boolean; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const fileRef = React.useRef<HTMLInputElement>(null);
+  const name = language?.name ?? lang;
+
+  const download = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const csv = await exportEditorCsv(lang);
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `jyotish-mitra-${lang}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      setMsg('Downloaded. Fill in the title and simple columns (detail and tone are optional), then upload it here.');
+    } catch (e: any) {
+      setMsg(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const upload = async (file: File) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      if (file.size > 5_000_000) throw new Error('That file is too big. The exported file is well under 5 MB.');
+      const { rows, problem } = rowsFromCsv(await file.text());
+      if (problem) throw new Error(problem);
+      let saved = 0, unchanged = 0;
+      const skipped: Array<{ key: string; why: string }> = [];
+      const batches = batchRows(rows);
+      for (let i = 0; i < batches.length; i++) {
+        setMsg(`Uploading part ${i + 1} of ${batches.length}…`);
+        const r = await importEditorRows(lang, batches[i]);
+        saved += r.saved;
+        unchanged += r.unchanged;
+        skipped.push(...r.skipped);
+      }
+      const skipLine = skipped.length ? ` ${skipped.length} skipped (${skipped.slice(0, 3).map((s) => `${s.key}: ${s.why}`).join('; ')}${skipped.length > 3 ? '…' : ''}).` : '';
+      setMsg(`${saved} saved as drafts, ${unchanged} unchanged.${skipLine}${saved && canApprove ? '' : saved ? ' The astrologer approves them next.' : ''}`);
+      onChanged();
+    } catch (e: any) {
+      setMsg(e.message);
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  const approve = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const n = await approveAllDrafts(lang, drafts);
+      setMsg(`${n} texts approved. Users can read them now.`);
+      setConfirming(false);
+      onChanged();
+    } catch (e: any) {
+      setMsg(e.message);
+      setConfirming(false);
+      onChanged();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const btn = 'min-h-11 px-3 rounded-full text-xs font-bold inline-flex items-center gap-1.5 border border-white/10 bg-white/5 disabled:opacity-50';
+  return (
+    <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 mb-2 flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-bold">{name}</p>
+        {language && typeof language.coverage === 'number' && (
+          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${language.live ? 'text-emerald-300 border-emerald-400/40' : 'text-white/60 border-white/15'}`}>
+            {Math.floor(language.coverage)}% approved · {language.live ? 'users can pick it' : 'not shown to users yet'}
+          </span>
+        )}
+      </div>
+      {lang !== 'en' && (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={busy} onClick={download} className={btn}><Download className="w-4 h-4" aria-hidden /> Download spreadsheet</button>
+          <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className={btn}><Upload className="w-4 h-4" aria-hidden /> Upload filled file</button>
+          <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); }} />
+          {canApprove && drafts > 0 && !confirming && (
+            <button type="button" disabled={busy} onClick={() => setConfirming(true)} className={btn}><CheckCheck className="w-4 h-4" aria-hidden /> Approve all {drafts}</button>
+          )}
+        </div>
+      )}
+      {lang === 'en' && <p className="text-xs text-white/50">English is written here in the editor. Pick another language to use spreadsheets.</p>}
+      {confirming && (
+        <div className="rounded-xl bg-amber-500/10 border border-amber-400/30 p-3 flex flex-col gap-2">
+          <p className="text-sm">Approve all {drafts} drafts in {name}? Users will see them straight away. Check a few first if a new translator wrote them.</p>
+          <div className="flex gap-2">
+            <button type="button" disabled={busy} onClick={approve} className="min-h-11 px-4 rounded-full bg-emerald-500/80 text-sm font-bold disabled:opacity-50">Approve {drafts}</button>
+            <button type="button" disabled={busy} onClick={() => setConfirming(false)} className="min-h-11 px-4 rounded-full bg-white/10 text-sm font-bold">Cancel</button>
+          </div>
+        </div>
+      )}
+      {msg && <p className="text-xs text-white/70" role="status">{msg}</p>}
     </div>
   );
 }

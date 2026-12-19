@@ -18,6 +18,7 @@ import {
   getTexts, listProfiles, saveJyotishSettings, setHoroscopeSign, todayIn, RASHI_NAMES,
   type BirthProfile, type DayScore, type ExplainText, type HoroscopePeriod, type JyotishSettings, type Rashifal,
 } from '../lib/jyotishApi';
+import { useJyotishUi } from '../hooks/useJyotishUi';
 
 const GRAHA_LABEL: Record<string, string> = {
   sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu',
@@ -28,6 +29,7 @@ const LABEL_CLASS: Record<DayScore['label'], string> = { good: 'text-emerald-300
 
 export default function JyotishHoroscopeScreen() {
   const navigate = useNavigate();
+  const { t: ui } = useJyotishUi();
   const place = getPanchangPlace();
   const today = todayIn(place.timeZone);
   const [period, setPeriod] = useState<HoroscopePeriod>('day');
@@ -89,7 +91,7 @@ export default function JyotishHoroscopeScreen() {
           <button type="button" onClick={() => navigate(-1)} aria-label="Go back" className="min-h-11 min-w-11 rounded-full flex items-center justify-center hover:bg-white/10">
             <ChevronLeft className="w-5 h-5" />
           </button>
-          <h1 className="flex-1 text-lg font-bold">Horoscope</h1>
+          <h1 className="flex-1 text-lg font-bold">{ui('ui.screen.horoscope', 'Horoscope')}</h1>
           <button type="button" onClick={() => say('horoscope.intro', 'How these horoscopes are made')} aria-label="How these horoscopes are made" className="min-h-11 min-w-11 rounded-full flex items-center justify-center hover:bg-white/10">
             <Info className="w-5 h-5 text-white/60" />
           </button>

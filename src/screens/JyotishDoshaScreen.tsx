@@ -12,6 +12,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ChevronDown, ChevronLeft, ShieldCheck } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { getDoshas, getTexts, type DoshaReport, type ExplainText, type TimeAccuracy } from '../lib/jyotishApi';
+import { useJyotishUi } from '../hooks/useJyotishUi';
 
 const GRAHA_LABEL: Record<string, string> = { sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn' };
 const KIND_LABEL: Record<string, string> = { mantra: 'Mantra', charity: 'Charity (Daan)', fasting: 'Fasting', worship: 'Worship', habits: 'Daily habits', gemstone: 'Gemstone' };
@@ -19,6 +20,7 @@ const KIND_LABEL: Record<string, string> = { mantra: 'Mantra', charity: 'Charity
 export default function JyotishDoshaScreen() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
+  const { t: ui } = useJyotishUi();
   const [data, setData] = useState<{ timeAccuracy: TimeAccuracy; report: DoshaReport } | null>(null);
   const [texts, setTexts] = useState<Record<string, ExplainText>>({});
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -74,7 +76,7 @@ export default function JyotishDoshaScreen() {
         <button type="button" onClick={() => navigate(-1)} aria-label="Go back" className="min-h-11 min-w-11 rounded-full flex items-center justify-center hover:bg-white/10">
           <ChevronLeft className="w-5 h-5" />
         </button>
-        <h1 className="flex-1 text-lg font-bold">Doshas and remedies</h1>
+        <h1 className="flex-1 text-lg font-bold">{ui('ui.screen.doshas', 'Doshas and remedies')}</h1>
       </header>
       <div className="p-4 flex flex-col gap-4">
         {state === 'loading' && <p className="text-sm text-white/50">Checking the chart…</p>}

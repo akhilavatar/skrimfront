@@ -18,6 +18,7 @@ import {
   askPrashna, findMuhurat, formatPanchangTime, getPanchangPlace, getTexts, listProfiles, setPanchangPlace, todayIn, RASHI_NAMES,
   type BirthProfile, type ExplainText, type MuhuratEvent, type MuhuratResult, type PanchangPlace, type PrashnaResult,
 } from '../lib/jyotishApi';
+import { useJyotishUi } from '../hooks/useJyotishUi';
 
 const EVENTS: Array<[MuhuratEvent, string]> = [
   ['marriage', 'Marriage'], ['griha_pravesh', 'Housewarming (Griha Pravesh)'], ['vehicle', 'Buying a vehicle'], ['business', 'Starting a business'],
@@ -39,6 +40,7 @@ function chartStyle(): 'north' | 'south' {
 
 export default function JyotishMuhuratScreen() {
   const navigate = useNavigate();
+  const { t: ui } = useJyotishUi();
   const [tab, setTab] = useState<'muhurat' | 'prashna'>('muhurat');
   const [place, setPlace] = useState<PanchangPlace>(() => getPanchangPlace());
   const [picking, setPicking] = useState(false);
@@ -53,7 +55,7 @@ export default function JyotishMuhuratScreen() {
             <ChevronLeft className="w-5 h-5" />
           </button>
           <div className="flex-1 min-w-0">
-            <h1 className="text-lg font-bold">Muhurat and Prashna</h1>
+            <h1 className="text-lg font-bold">{ui('ui.screen.muhurat', 'Muhurat and Prashna')}</h1>
             <button type="button" onClick={() => setPicking(true)} className="text-xs text-white/60 inline-flex items-center gap-1 min-h-8">
               <MapPin className="w-3.5 h-3.5" aria-hidden /> {place.label} · change
             </button>

@@ -9,9 +9,11 @@ import { ChevronLeft, BookOpen, PenLine } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ExplainSheet, isExpertMode, setExpertMode, type ExplainTarget } from '../components/jyotish/ExplainSheet';
 import { getEditorMe, getJyotishLang, getLanguages, getTextsByPrefix, setJyotishLang, type ExplainText, type Language } from '../lib/jyotishApi';
+import { useJyotishUi } from '../hooks/useJyotishUi';
 
 export default function JyotishLearnScreen() {
   const navigate = useNavigate();
+  const { t: ui } = useJyotishUi();
   const [lang, setLang] = useState(getJyotishLang());
   const [languages, setLanguages] = useState<Language[]>([]);
   const [terms, setTerms] = useState<ExplainText[]>([]);
@@ -46,7 +48,7 @@ export default function JyotishLearnScreen() {
           <ChevronLeft className="w-5 h-5" />
         </button>
         <div className="flex-1 min-w-0">
-          <h1 className="text-lg font-bold flex items-center gap-2"><BookOpen className="w-5 h-5 text-neon-blue" aria-hidden /> Learn</h1>
+          <h1 className="text-lg font-bold flex items-center gap-2"><BookOpen className="w-5 h-5 text-neon-blue" aria-hidden /> {ui('ui.screen.learn', 'Learn')}</h1>
           <p className="text-xs text-white/50">Jyotish Mitra words in simple language</p>
         </div>
         {canEdit && (
