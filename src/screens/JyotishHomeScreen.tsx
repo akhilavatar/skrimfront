@@ -1,13 +1,14 @@
 /**
  * Jyotish Mitra — home. Round 3: your birth profiles (you, family, friends)
- * and the way into each Kundli, plus Learn. Later rounds add Panchang,
- * horoscopes, matching and reports here.
+ * and the way into each Kundli, plus Learn. Round 6 adds today's Panchang.
+ * Later rounds add horoscopes, matching and reports here.
  */
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Plus, Sparkles, BookOpen, Pencil, Trash2, UserRound } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ProfileForm } from '../components/jyotish/ProfileForm';
+import { PanchangCard } from '../components/jyotish/PanchangCard';
 import { createProfile, deleteProfile, listProfiles, updateProfile, type BirthProfile, type ProfileInput } from '../lib/jyotishApi';
 
 const RELATION_LABEL: Record<string, string> = { self: 'Me', family: 'Family', child: 'Child', friend: 'Friend', other: 'Other' };
@@ -98,6 +99,7 @@ export default function JyotishHomeScreen() {
 
       {!editing && (
         <div className="p-4 flex flex-col gap-3">
+          <PanchangCard />
           {state === 'loading' && <p className="text-sm text-white/50">Loading…</p>}
           {state === 'error' && <EmptyState title="Couldn't load your profiles" line="Check your internet and try again." actionLabel="Try again" onAction={() => setReload((n) => n + 1)} />}
           {state === 'ready' && profiles.length === 0 && (

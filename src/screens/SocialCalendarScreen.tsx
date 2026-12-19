@@ -23,6 +23,7 @@ import { TimePicker } from '../components/ui/SkrimDatePicker';
 import { EXTRA_OFFSETS, deviceTimeZone, reminderSummary, matchesQuery, REGION_CHOICES, loadRegion, saveRegion, hasFestivalReminder } from '../lib/calendar/round10';
 import { MonthGrid, BirthdayImportCard, BirthdaySharingRow } from '../components/calendar/Round10Pieces';
 import { delayedAction } from '../lib/actionToast';
+import { PanchangCard } from '../components/jyotish/PanchangCard';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -704,6 +705,8 @@ export default function SocialCalendarScreen() {
         </div>
       ) : (
         <>
+          {/* Jyotish Mitra round 6: today's Panchang (hidden if it can't load). */}
+          <PanchangCard className="mx-4 mt-4" />
           {/* Today banner */}
       {(todayEvents.length > 0 || festivalsToday.length > 0) && (
         <motion.div
