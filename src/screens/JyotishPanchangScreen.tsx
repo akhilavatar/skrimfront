@@ -10,7 +10,7 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Info, MapPin } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Info, MapPin } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ExplainSheet, type ExplainTarget } from '../components/jyotish/ExplainSheet';
 import { PanchangPlacePicker } from '../components/jyotish/PanchangPlacePicker';
@@ -102,6 +102,9 @@ export default function JyotishPanchangScreen() {
               <MapPin className="w-3.5 h-3.5" aria-hidden /> {place.label} · change
             </button>
           </div>
+          <button type="button" onClick={() => navigate('/jyotish/calendar')} aria-label="Festivals and vrats" className="min-h-11 min-w-11 rounded-full flex items-center justify-center hover:bg-white/10">
+            <CalendarDays className="w-5 h-5 text-white/60" />
+          </button>
           <button type="button" onClick={() => say('panchang.intro', 'What a Panchang is')} aria-label="What is a Panchang?" className="min-h-11 min-w-11 rounded-full flex items-center justify-center hover:bg-white/10">
             <Info className="w-5 h-5 text-white/60" />
           </button>
