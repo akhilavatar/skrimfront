@@ -5,7 +5,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Plus, Sparkles, BookOpen, Pencil, Trash2, UserRound, CalendarDays, Sun, Heart, Clock } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Sparkles, BookOpen, Pencil, Trash2, UserRound, CalendarDays, Sun, Heart, Clock, Hash } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ProfileForm } from '../components/jyotish/ProfileForm';
 import { PanchangCard } from '../components/jyotish/PanchangCard';
@@ -112,6 +112,9 @@ export default function JyotishHomeScreen() {
             </button>
             <button type="button" onClick={() => navigate('/jyotish/muhurat')} className="min-h-11 rounded-2xl glass-panel text-sm font-bold inline-flex items-center justify-center gap-2">
               <Clock className="w-4 h-4 text-emerald-300" aria-hidden /> Muhurat
+            </button>
+            <button type="button" onClick={() => navigate('/jyotish/more')} className="col-span-2 min-h-11 rounded-2xl glass-panel text-sm font-bold inline-flex items-center justify-center gap-2">
+              <Hash className="w-4 h-4 text-sky-300" aria-hidden /> Numbers, Tarot, Vastu, Pancha Pakshi
             </button>
           </div>
           {state === 'loading' && <p className="text-sm text-white/50">Loading…</p>}

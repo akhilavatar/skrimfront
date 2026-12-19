@@ -1,0 +1,218 @@
+/**
+ * Jyotish Mitra round 14 — numerology, Tarot, Vastu and Pancha Pakshi.
+ *
+ * Numerology: birth, destiny and name numbers (Chaldean or Pythagorean),
+ * how well they agree, lucky numbers, and gentle spelling suggestions.
+ * Tarot: a fresh draw for reflection, with the astrologer's meanings.
+ * Vastu: pick a part of the home and its direction to see if it is best,
+ * fine or better avoided. Pancha Pakshi: your birth bird.
+ */
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ChevronLeft } from 'lucide-react';
+import {
+  drawTarot, getNumerology, getPanchaPakshi, getTexts, getVastu, listProfiles,
+  type BirthProfile, type ExplainText, type NumerologyReport, type TarotDraw, type VastuDirection, type VastuGuide,
+} from '../lib/jyotishApi';
+
+type Tab = 'numerology' | 'tarot' | 'vastu' | 'pakshi';
+const TABS: Array<[Tab, string]> = [['numerology', 'Numbers'], ['tarot', 'Tarot'], ['vastu', 'Vastu'], ['pakshi', 'Pancha Pakshi']];
+const PLANET: Record<string, string> = { sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu' };
+const HARMONY: Record<string, string> = { friend: 'in harmony', neutral: 'neutral', enemy: 'clashes' };
+const DIR_LABEL: Record<VastuDirection, string> = { N: 'North', NE: 'North-east', E: 'East', SE: 'South-east', S: 'South', SW: 'South-west', W: 'West', NW: 'North-west' };
+
+function useTexts(keys: string[]): Record<string, ExplainText> {
+  const [t, setT] = useState<Record<string, ExplainText>>({});
+  const sig = keys.join(',');
+  useEffect(() => {
+    if (!keys.length) return;
+    getTexts(keys).then(setT).catch(() => { /* show without */ });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig]);
+  return t;
+}
+
+export default function JyotishOtherScreen() {
+  const navigate = useNavigate();
+  const [tab, setTab] = useState<Tab>('numerology');
+  return (
+    <div className="w-full h-full flex flex-col bg-skrim-bg text-white overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h,0px)+2rem)]">
+      <header className="sticky top-0 z-30 bg-skrim-bg/95 backdrop-blur px-3 pt-4 pb-3 border-b border-white/5 flex flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => navigate(-1)} aria-label="Go back" className="min-h-11 min-w-11 rounded-full flex items-center justify-center hover:bg-white/10"><ChevronLeft className="w-5 h-5" /></button>
+          <h1 className="flex-1 text-lg font-bold">Numbers, Tarot, Vastu</h1>
+        </div>
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar" role="tablist">
+          {TABS.map(([t, label]) => (
+            <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`shrink-0 min-h-10 px-4 rounded-full text-xs font-bold ${tab === t ? 'bg-neon-purple/30 text-white' : 'bg-white/5 text-white/60'}`}>{label}</button>
+          ))}
+        </div>
+      </header>
+      <div className="p-4 flex flex-col gap-4">
+        {tab === 'numerology' && <NumerologyTab />}
+        {tab === 'tarot' && <TarotTab />}
+        {tab === 'vastu' && <VastuTab />}
+        {tab === 'pakshi' && <PakshiTab />}
+      </div>
+    </div>
+  );
+}
+
+function NumerologyTab() {
+  const [name, setName] = useState('');
+  const [date, setDate] = useState('');
+  const [system, setSystem] = useState<'chaldean' | 'pythagorean'>('chaldean');
+  const [r, setR] = useState<NumerologyReport | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const texts = useTexts(r?.keys ?? []);
+  useEffect(() => {
+    listProfiles().then((x) => {
+      const self = x.profiles.find((p) => p.relation === 'self');
+      if (self) { setName(self.name); setDate(self.date); }
+    }).catch(() => { /* type it in */ });
+  }, []);
+  const run = async () => {
+    setError(null);
+    try { setR(await getNumerology(name, date, system)); } catch (e: any) { setError(e.message); }
+  };
+  const Words = ({ k }: { k: string }) => (texts[k] ? <p className="text-sm text-white/75">{texts[k].simple}</p> : null);
+  return (
+    <>
+      <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-2">
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (as you spell it)" aria-label="Name" maxLength={80} className="min-h-11 rounded-xl bg-white/5 border border-white/10 px-3 text-sm" />
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date of birth" className="min-h-11 rounded-xl bg-white/5 border border-white/10 px-3 text-sm [color-scheme:dark]" />
+        <div className="flex gap-2">
+          {(['chaldean', 'pythagorean'] as const).map((s) => (
+            <button key={s} type="button" aria-pressed={system === s} onClick={() => setSystem(s)} className={`flex-1 min-h-9 rounded-full text-xs font-bold capitalize ${system === s ? 'bg-white/15' : 'bg-white/5 text-white/55'}`}>{s}</button>
+          ))}
+        </div>
+        <button type="button" disabled={!name.trim() || !date} onClick={run} className="min-h-11 rounded-full bg-gradient-to-r from-neon-purple to-neon-blue text-sm font-bold disabled:opacity-40">Work out my numbers</button>
+        <p className="text-[11px] text-white/40">Only A to Z letters are counted; names in other scripts need their English spelling.</p>
+      </section>
+      {error && <p className="text-sm text-rose-300">{error}</p>}
+      {r && (
+        <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-3">
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <p><span className="block text-3xl font-bold">{r.birth}</span><span className="text-[11px] text-white/55">Birth ({PLANET[r.planets.birth]})</span></p>
+            <p><span className="block text-3xl font-bold">{r.destiny}</span><span className="text-[11px] text-white/55">Destiny ({PLANET[r.planets.destiny]})</span></p>
+            <p><span className="block text-3xl font-bold">{r.name?.number ?? '—'}</span><span className="text-[11px] text-white/55">Name{r.name ? ` (${r.name.compound})` : ''}</span></p>
+          </div>
+          {r.nameHarmony && <p className="text-sm">Your name number is {HARMONY[r.nameHarmony.withBirth]} with your birth number and {HARMONY[r.nameHarmony.withDestiny]} with your destiny number.</p>}
+          <Words k={`numerology.birth.${r.birth}`} />
+          <Words k={`numerology.destiny.${r.destiny}`} />
+          {r.name && <Words k={`numerology.name.${r.name.number}`} />}
+          <p className="text-sm"><b>Lucky numbers:</b> {r.lucky.numbers.join(', ') || '—'} · <b>Colour:</b> {r.lucky.colour} · <b>Direction:</b> {r.lucky.direction}</p>
+          {r.suggestions.length > 0 && (
+            <div>
+              <p className="text-sm font-bold">Spellings in harmony</p>
+              <p className="text-xs text-white/55 mb-1">Only if you'd like a change; many people keep their name as it is.</p>
+              <div className="flex flex-wrap gap-1.5">{r.suggestions.map((s) => <span key={s.spelling} className="px-3 py-1 rounded-full bg-white/10 text-sm">{s.spelling} <span className="text-white/50 text-xs">{s.number}</span></span>)}</div>
+            </div>
+          )}
+        </section>
+      )}
+    </>
+  );
+}
+
+function TarotTab() {
+  const [spread, setSpread] = useState('three');
+  const [draw, setDraw] = useState<TarotDraw | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const texts = useTexts(draw ? ['tarot.intro', ...draw.cards.map((c) => c.key)] : ['tarot.intro']);
+  const run = async () => {
+    setError(null);
+    try { setDraw(await drawTarot(spread)); } catch (e: any) { setError(e.message); }
+  };
+  return (
+    <>
+      <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-2">
+        <p className="text-sm text-white/75">{texts['tarot.intro']?.simple ?? 'Think of your question, then draw. Tarot is for reflection, not prediction.'}</p>
+        <select value={spread} onChange={(e) => setSpread(e.target.value)} aria-label="Spread" className="min-h-11 rounded-xl bg-white/5 border border-white/10 px-2 text-sm text-white [color-scheme:dark]">
+          <option value="one">One card</option>
+          <option value="three">Past, present, future</option>
+          <option value="choice">Choosing between two</option>
+          <option value="five">Five cards</option>
+        </select>
+        <button type="button" onClick={run} className="min-h-11 rounded-full bg-gradient-to-r from-neon-purple to-neon-blue text-sm font-bold">Draw</button>
+      </section>
+      {error && <p className="text-sm text-rose-300">{error}</p>}
+      {draw?.cards.map((c) => (
+        <section key={c.position} className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-1">
+          <p className="text-[11px] text-white/50">{c.position}</p>
+          <p className="text-base font-bold">{c.name}{c.reversed ? ' (reversed)' : ''}</p>
+          <p className="text-sm text-white/75">{texts[c.key]?.simple ?? 'The meaning for this card is still being written.'}</p>
+        </section>
+      ))}
+    </>
+  );
+}
+
+function VastuTab() {
+  const [guide, setGuide] = useState<VastuGuide | null>(null);
+  const [room, setRoom] = useState('entrance');
+  const [dir, setDir] = useState<VastuDirection>('N');
+  const texts = useTexts(['vastu.intro', `vastu.${room}`, `vastu.direction.${dir}`]);
+  useEffect(() => { getVastu().then(setGuide).catch(() => { /* offline */ }); }, []);
+  if (!guide) return <p className="text-sm text-white/50">Loading…</p>;
+  const v = guide.rooms[room];
+  const rating = v.best.includes(dir) ? 'best' : v.avoid.includes(dir) ? 'avoid' : 'fine';
+  const cls = rating === 'best' ? 'text-emerald-300' : rating === 'avoid' ? 'text-rose-300' : 'text-amber-200';
+  return (
+    <>
+      <p className="text-sm text-white/70">{texts['vastu.intro']?.simple ?? 'A simple guide to the classical directions. For building changes, please ask a qualified consultant.'}</p>
+      <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-2">
+        <select value={room} onChange={(e) => setRoom(e.target.value)} aria-label="Part of the home" className="min-h-11 rounded-xl bg-white/5 border border-white/10 px-2 text-sm text-white [color-scheme:dark]">
+          {Object.entries(guide.rooms).map(([id, r]) => <option key={id} value={id}>{r.label}</option>)}
+        </select>
+        <div className="grid grid-cols-3 gap-1.5" aria-label="Direction">
+          {(['NW', 'N', 'NE', 'W', '', 'E', 'SW', 'S', 'SE'] as Array<VastuDirection | ''>).map((d, i) =>
+            d ? (
+              <button key={d} type="button" aria-pressed={dir === d} onClick={() => setDir(d)} className={`min-h-11 rounded-xl text-xs font-bold ${dir === d ? 'bg-neon-purple/30' : v.best.includes(d) ? 'bg-emerald-500/10' : v.avoid.includes(d) ? 'bg-rose-500/10' : 'bg-white/5'}`}>{d}</button>
+            ) : <span key={i} className="min-h-11 rounded-xl flex items-center justify-center text-[10px] text-white/40">Centre</span>,
+          )}
+        </div>
+        <p className={`text-base font-bold ${cls}`}>{v.label} in the {DIR_LABEL[dir]}: {rating === 'best' ? 'best' : rating === 'avoid' ? 'better avoided' : 'fine'}</p>
+        {texts[`vastu.${room}`] && <p className="text-sm text-white/75">{texts[`vastu.${room}`].simple}</p>}
+        {texts[`vastu.direction.${dir}`] && <p className="text-xs text-white/55">{texts[`vastu.direction.${dir}`].simple}</p>}
+        <p className="text-[11px] text-white/45">Best: {v.best.map((d) => DIR_LABEL[d]).join(', ')}. Avoid: {v.avoid.map((d) => DIR_LABEL[d]).join(', ')}.</p>
+      </section>
+    </>
+  );
+}
+
+function PakshiTab() {
+  const [profiles, setProfiles] = useState<BirthProfile[]>([]);
+  const [who, setWho] = useState('');
+  const [r, setR] = useState<{ bird: string; paksha: string; key: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const texts = useTexts(r ? ['pakshi.intro', r.key] : ['pakshi.intro']);
+  useEffect(() => {
+    listProfiles().then((x) => { setProfiles(x.profiles); const s = x.profiles.find((p) => p.relation === 'self') ?? x.profiles[0]; if (s) setWho(s.id); }).catch((e) => setError(e.message));
+  }, []);
+  useEffect(() => {
+    if (!who) return;
+    setR(null);
+    getPanchaPakshi(who).then((x) => setR(x.pakshi)).catch((e) => setError(e.message));
+  }, [who]);
+  return (
+    <>
+      <p className="text-sm text-white/70">{texts['pakshi.intro']?.simple ?? 'Pancha Pakshi, from Tamil tradition, links each person to one of five birds.'}</p>
+      {profiles.length === 0 && <p className="text-sm text-white/55">Add your birth details on the Jyotish Mitra home first.</p>}
+      {profiles.length > 1 && (
+        <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Whose bird" className="min-h-11 rounded-xl bg-white/5 border border-white/10 px-2 text-sm text-white [color-scheme:dark]">
+          {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      )}
+      {error && <p className="text-sm text-rose-300">{error}</p>}
+      {r && (
+        <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-1">
+          <p className="text-[11px] text-white/50">Birth bird ({r.paksha === 'shukla' ? 'waxing Moon' : 'waning Moon'})</p>
+          <p className="text-2xl font-bold capitalize">{r.bird}</p>
+          {texts[r.key] && <p className="text-sm text-white/75">{texts[r.key].simple}</p>}
+          <p className="text-[11px] text-white/40">The bird's daily activity times will be added once the astrologer gives the table they follow.</p>
+        </section>
+      )}
+    </>
+  );
+}

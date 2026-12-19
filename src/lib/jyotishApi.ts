@@ -617,3 +617,32 @@ export async function findMuhurat(event: MuhuratEvent, from: string, days: numbe
 export async function askPrashna(topic: string, place: PanchangPlace): Promise<PrashnaResult> {
   return (await call<{ prashna: PrashnaResult }>('POST', '/jyotish/prashna', { topic, latitude: place.latitude, longitude: place.longitude })).prashna;
 }
+
+// ---------------------------------------------------------------- round 14: other systems
+export interface NumerologyReport {
+  system: 'chaldean' | 'pythagorean';
+  birth: number;
+  destiny: number;
+  name: { compound: number; number: number } | null;
+  planets: { birth: GrahaId; destiny: GrahaId; name: GrahaId | null };
+  nameHarmony: { withBirth: string; withDestiny: string } | null;
+  lucky: { numbers: number[]; colour: string; direction: string };
+  suggestions: Array<{ spelling: string; number: number; compound: number }>;
+  keys: string[];
+}
+export interface TarotDraw { spread: string; cards: Array<{ position: string; id: string; name: string; reversed: boolean; key: string }> }
+export type VastuDirection = 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW';
+export interface VastuGuide { directions: VastuDirection[]; rooms: Record<string, { label: string; best: VastuDirection[]; fine: VastuDirection[]; avoid: VastuDirection[] }> }
+
+export async function getNumerology(name: string, date: string, system: 'chaldean' | 'pythagorean'): Promise<NumerologyReport> {
+  return (await call<{ numerology: NumerologyReport }>('POST', '/jyotish/numerology', { name, date, system })).numerology;
+}
+export async function drawTarot(spread: string): Promise<TarotDraw> {
+  return (await call<{ draw: TarotDraw }>('POST', '/jyotish/tarot', { spread })).draw;
+}
+export function getVastu(): Promise<VastuGuide> {
+  return call('GET', '/jyotish/vastu');
+}
+export async function getPanchaPakshi(id: string): Promise<{ pakshi: { bird: string; paksha: 'shukla' | 'krishna'; key: string }; timeAccuracy: TimeAccuracy }> {
+  return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/pancha-pakshi`);
+}
