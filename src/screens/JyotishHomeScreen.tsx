@@ -5,11 +5,11 @@
  */
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Plus, Sparkles, BookOpen, Pencil, Trash2, UserRound, CalendarDays, Sun, Heart, Clock, Hash } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Sparkles, BookOpen, Pencil, Trash2, UserRound, CalendarDays, Sun, Heart, Clock, Hash, Crown } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ProfileForm } from '../components/jyotish/ProfileForm';
 import { PanchangCard } from '../components/jyotish/PanchangCard';
-import { createProfile, deleteProfile, listProfiles, updateProfile, type BirthProfile, type ProfileInput } from '../lib/jyotishApi';
+import { createProfile, deleteProfile, formatRupees, getPass, listProfiles, updateProfile, type BirthProfile, type PassStatus, type ProfileInput } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
 
 const RELATION_LABEL: Record<string, string> = { self: 'Me', family: 'Family', child: 'Child', friend: 'Friend', other: 'Other' };
@@ -25,6 +25,8 @@ export default function JyotishHomeScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<BirthProfile | null>(null);
   const [reload, setReload] = useState(0);
+  const [pass, setPass] = useState<PassStatus | null>(null);
+  useEffect(() => { getPass(true).then(setPass).catch(() => { /* no pass row */ }); }, []);
 
   useEffect(() => {
     let live = true;
@@ -119,6 +121,13 @@ export default function JyotishHomeScreen() {
               <Hash className="w-4 h-4 text-sky-300" aria-hidden /> {ui('ui.home.more', 'Numbers, Tarot, Vastu, Pancha Pakshi')}
             </button>
           </div>
+          {pass && (pass.active || pass.features.length > 0) && (
+            <button type="button" onClick={() => navigate('/jyotish/pass')} className="min-h-11 rounded-2xl border border-premium-gold/30 bg-premium-gold/[0.06] px-3 text-sm font-bold inline-flex items-center gap-2">
+              <Crown className="w-4 h-4 text-premium-gold" aria-hidden />
+              <span className="flex-1 text-left">{pass.active ? 'You have the lifetime pass' : `Lifetime pass · ${formatRupees(pass.pricePaise)} once`}</span>
+              <ChevronRight className="w-4 h-4 text-white/40" aria-hidden />
+            </button>
+          )}
           {state === 'loading' && <p className="text-sm text-white/50">{ui('ui.common.loading', 'Loading…')}</p>}
           {state === 'error' && <EmptyState title="Couldn't load your profiles" line="Check your internet and try again." actionLabel={ui('ui.common.try_again', 'Try again')} onAction={() => setReload((n) => n + 1)} />}
           {state === 'ready' && profiles.length === 0 && (
