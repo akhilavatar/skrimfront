@@ -596,3 +596,10 @@ export interface MatchPerson { id: string; name: string; timeAccuracy: TimeAccur
 export function matchProfiles(groomProfileId: string, brideProfileId: string): Promise<{ groom: MatchPerson; bride: MatchPerson; match: MatchResult }> {
   return call('POST', '/jyotish/match', { groomProfileId, brideProfileId });
 }
+
+// ---------------------------------------------------------------- round 12: doshas and remedies
+export interface DoshaFound { id: string; label: string; present: boolean; detail: string; softenedBy: string[]; keys: string[] }
+export interface DoshaReport { doshas: DoshaFound[]; weakPlanets: Array<{ planet: Planet7; why: string; keys: string[] }>; notes: string[] }
+export function getDoshas(id: string): Promise<{ timeAccuracy: TimeAccuracy; report: DoshaReport }> {
+  return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/doshas`);
+}
