@@ -401,7 +401,8 @@ export interface DailyPanchang {
   moonRashi: Array<{ rashi: number; end: string | null }>;
   sunRashi: number;
   month: { amanta: string; purnimanta: string; adhika: boolean } | null;
-  samvat: { shaka: number; vikram: number };
+  /** Round 28: vikramKartikadi is the Vikram year counted from the day after Diwali (Gujarat). */
+  samvat: { shaka: number; vikram: number; vikramKartikadi?: number };
   ayana: 'uttarayana' | 'dakshinayana';
   timings?: {
     rahuKalam: TimeWindow;
@@ -417,6 +418,8 @@ export interface DailyPanchang {
   panchaka?: Array<{ start: string; end: string | null }>;
   /** Round 21. */
   extras?: PanchangExtras;
+  /** Round 28: Tamil, Malayalam, Bengali and Odia solar dates (full Panchang only). */
+  regional?: SolarDate[];
   notes: string[];
 }
 export interface PanchangExtras {
@@ -920,4 +923,22 @@ export interface KpHorary {
 }
 export function getKpHorary(number: number, latitude: number, longitude: number): Promise<{ horary: KpHorary }> {
   return call('GET', `/jyotish/kp/horary?number=${number}&lat=${latitude}&lon=${longitude}`);
+}
+
+// ---- Round 28: regional solar calendars ----
+
+export type SolarRegion = 'tamil' | 'malayalam' | 'bengali' | 'odia';
+export interface SolarDate {
+  region: SolarRegion;
+  monthIndex: number;
+  month: string;
+  day: number;
+  monthStart: string;
+  year: { era: string; number: number | null; name: string | null } | null;
+}
+export const SOLAR_REGION_LABEL: Record<SolarRegion, string> = { tamil: 'Tamil', malayalam: 'Malayalam', bengali: 'Bengali', odia: 'Odia' };
+/** "Chithirai 1, Krodhi" / "Chingam 1, Kollam 1200" */
+export function formatSolarDate(d: SolarDate): string {
+  const y = d.year ? (d.year.name ?? (d.year.number !== null ? `${d.year.era} ${d.year.number}` : '')) : '';
+  return `${d.month} ${d.day}${y ? `, ${y}` : ''}`;
 }
