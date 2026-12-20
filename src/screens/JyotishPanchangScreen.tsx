@@ -15,8 +15,8 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { ExplainSheet, type ExplainTarget } from '../components/jyotish/ExplainSheet';
 import { PanchangPlacePicker } from '../components/jyotish/PanchangPlacePicker';
 import {
-  formatPanchangTime, getPanchang, getPanchangMonth, getPanchangPlace, listProfiles, setPanchangPlace, todayIn,
-  GRAHA_SHORT, RASHI_NAMES,
+  formatPanchangTime, formatSolarDate, getPanchang, getPanchangMonth, getPanchangPlace, listProfiles, setPanchangPlace, todayIn,
+  GRAHA_SHORT, RASHI_NAMES, SOLAR_REGION_LABEL,
   type BirthProfile, type DailyPanchang, type GrahaId, type MonthDay, type PanchangPlace, type PersonalDay, type TimeWindow,
 } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
@@ -277,7 +277,14 @@ function DayView({
             onTap={() => say('panchang.month', 'Amanta and Purnimanta months')}
           />
         )}
-        <Row label="Year" value={`Shaka ${p.samvat.shaka}`} sub={`Vikram Samvat ${p.samvat.vikram}`} />
+        <Row
+          label="Year"
+          value={`Shaka ${p.samvat.shaka}`}
+          sub={`Vikram Samvat ${p.samvat.vikram}${p.samvat.vikramKartikadi !== undefined && p.samvat.vikramKartikadi !== p.samvat.vikram ? ` (Gujarati ${p.samvat.vikramKartikadi})` : ''}`}
+        />
+        {p.regional && p.regional.length > 0 && (
+          <Row label="Solar dates" value={p.regional.map((r) => `${SOLAR_REGION_LABEL[r.region]}: ${formatSolarDate(r)}`).join(' · ')} />
+        )}
         {p.extras && (
           <>
             <Row label="Samvatsara" value={p.extras.samvatsara.south} sub={`North Indian name: ${p.extras.samvatsara.north}`} onTap={() => say('panchang.samvatsara', 'Samvatsara (year name)')} />
