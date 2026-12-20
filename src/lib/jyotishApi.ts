@@ -881,3 +881,43 @@ export interface RuleInfo {
 export function getRules(): Promise<{ rules: RuleInfo[] }> {
   return call('GET', '/jyotish/rules');
 }
+
+// ---- Round 27: extras from the books ----
+
+export interface RulingPlanets { at: string; list: Array<{ role: string; planet: GrahaId }>; planets: GrahaId[]; key: string }
+export interface BookExtras {
+  shodhana: { rows: Array<{ planet: Planet7; trikona: number[]; ekadhipatya: number[]; rasiPinda: number; grahaPinda: number; shodhyaPinda: number }>; key: string };
+  argala: { houses: Array<{ house: number; sign: number; argala: Array<{ from: number; kind: 'primary' | 'secondary'; by: GrahaId[]; blockedBy: GrahaId[]; holds: boolean }> }>; key: string };
+  nabhasa: Array<{ id: string; name: string; group: 'sankhya' | 'ashraya' | 'akriti'; because: string }>;
+  specialLagnas: { minutesFromSunrise: number; bhava: SpecialLagna; hora: SpecialLagna; ghati: SpecialLagna; key: string } | null;
+  ashtottari: { balance: { lord: GrahaId; years: number }; mahadashas: Array<{ lord: GrahaId; years: number; start: string; end: string; antardashas: Array<{ lord: GrahaId; start: string; end: string }> }>; key: string };
+  kp: {
+    subSub: Array<{ what: string; lord: GrahaId }>;
+    retrograde: { planets: Array<{ planet: GrahaId; starLordRetrograde: boolean; subLordRetrograde: boolean }>; cusps: Array<{ house: number; subLord: GrahaId; subLordRetrograde: boolean }>; key: string };
+    nodeAgents: Array<{ node: GrahaId; signLord: Planet7; starLord: GrahaId; with: GrahaId[]; aspectedBy: Planet7[] }>;
+    marriage: { subLord: GrahaId; signifies: number[]; forIt: number[]; against: number[]; promised: boolean; key: string };
+    rulingAtBirth: RulingPlanets;
+  } | null;
+  benefics: GrahaId[];
+  notes: string[];
+}
+export interface SpecialLagna { longitude: number; rashi: number; degreeInRashi: number }
+export function getBookExtras(id: string): Promise<{ timeAccuracy: TimeAccuracy; extras: BookExtras }> {
+  return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/book-extras`);
+}
+export interface KpTimeCheck { rulingPlanets: RulingPlanets; lagnaStarLord: GrahaId; lagnaSubLord: GrahaId; starLordFound: boolean; subLordFound: boolean }
+export function kpTimeCheck(id: string, latitude: number, longitude: number): Promise<{ check: KpTimeCheck }> {
+  return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/kp-time-check?lat=${latitude}&lon=${longitude}`);
+}
+export interface KpHorary {
+  number: number;
+  at: string;
+  houseSystem: 'placidus' | 'equal';
+  cusps: Array<KpPoint & { house: number }>;
+  planets: Array<KpPoint & { id: GrahaId; house: number; retrograde: boolean }>;
+  significators: Array<{ house: number; levels: [GrahaId[], GrahaId[], GrahaId[], GrahaId[]] }>;
+  rulingPlanets: RulingPlanets;
+}
+export function getKpHorary(number: number, latitude: number, longitude: number): Promise<{ horary: KpHorary }> {
+  return call('GET', `/jyotish/kp/horary?number=${number}&lat=${latitude}&lon=${longitude}`);
+}
