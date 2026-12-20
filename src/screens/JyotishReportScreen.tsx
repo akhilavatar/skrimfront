@@ -15,9 +15,9 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { KundliChart } from '../components/jyotish/KundliChart';
 import { TONE_LABEL } from '../components/jyotish/ExplainSheet';
 import {
-  formatDay, formatDegrees, formatMonthYear, getFullReport, getJyotishLang, getLanguages, getTexts, setJyotishLang, vargaAsChart,
+  formatDay, formatDegrees, formatMonthYear, getExtras, getFullReport, getJyotishLang, getLanguages, getReportSections, getTexts, setJyotishLang, vargaAsChart,
   DIGNITY_LABEL, NAKSHATRA_NAMES, RASHI_NAMES,
-  type ExplainText, type FullReport, type Language, type ReportProfile,
+  type ExplainText, type ExtrasReport, type FullReport, type Language, type ReportProfile, type ReportSections,
 } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
 
@@ -49,6 +49,7 @@ export default function JyotishReportScreen() {
   const [lang, setLang] = useState(getJyotishLang());
   const [languages, setLanguages] = useState<Language[]>([]);
   const [data, setData] = useState<{ profile: ReportProfile; report: FullReport } | null>(null);
+  const [more, setMore] = useState<{ sections: ReportSections | null; extras: ExtrasReport | null }>({ sections: null, extras: null });
   const [texts, setTexts] = useState<Record<string, ExplainText>>({});
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
@@ -61,8 +62,14 @@ export default function JyotishReportScreen() {
     setState('loading');
     getFullReport(id)
       .then(async (d) => {
-        const t = await getTexts(d.report.keys, lang);
+        // Round 25: the extra sections; the report still opens if they fail.
+        const [t, sec, ex] = await Promise.all([
+          getTexts(d.report.keys, lang),
+          getReportSections(id).then((x) => x.sections).catch(() => null),
+          getExtras(id).catch(() => null),
+        ]);
         if (!live) return;
+        setMore({ sections: sec, extras: ex });
         setData(d);
         setTexts(t);
         setState('ready');
@@ -102,7 +109,7 @@ export default function JyotishReportScreen() {
       <div className="p-3">
         {state === 'loading' && <p className="text-sm text-white/50">Putting your report together…</p>}
         {state === 'error' && <EmptyState title="Couldn't make the report" line={error || 'Check your internet and try again.'} actionLabel="Try again" onAction={() => setReload((n) => n + 1)} />}
-        {state === 'ready' && data && <ReportBody profile={data.profile} r={data.report} texts={texts} rtl={rtl} lang={lang} />}
+        {state === 'ready' && data && <ReportBody profile={data.profile} r={data.report} texts={texts} rtl={rtl} lang={lang} more={more} />}
       </div>
     </div>
   );
@@ -134,7 +141,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function ReportBody({ profile, r, texts, rtl, lang }: { profile: ReportProfile; r: FullReport; texts: Record<string, ExplainText>; rtl: boolean; lang: string }) {
+function ReportBody({ profile, r, texts, rtl, lang, more }: { profile: ReportProfile; r: FullReport; texts: Record<string, ExplainText>; rtl: boolean; lang: string; more: { sections: ReportSections | null; extras: ExtrasReport | null } }) {
   const c = r.chart;
   const d9 = useMemo(() => {
     const v = r.analysis.vargas.find((x) => x.varga === 'D9');
@@ -295,10 +302,78 @@ function ReportBody({ profile, r, texts, rtl, lang }: { profile: ReportProfile; 
         </ul>
       </Section>
 
+      <MoreSections s={more.sections} x={more.extras} />
+
       <section className="report-section pt-4 flex flex-col gap-2">
         <Words k="report.closing" texts={texts} />
         <p className="text-[11px] text-neutral-500">Jyotish Mitra follows traditional astrology. Readings are guidance, not guarantees, and they don't replace medical, legal or financial advice.</p>
       </section>
     </article>
+  );
+}
+
+/** Round 25: the extra sections in the printed report. */
+function MoreSections({ s, x }: { s: ReportSections | null; x: ExtrasReport | null }) {
+  const cell = 'border border-neutral-200 px-1.5 py-0.5 text-[11px]';
+  const head = `${cell} bg-neutral-100 font-bold`;
+  const G = GRAHA_LABEL;
+  const signLon = (lon: number) => `${RASHI_NAMES[Math.floor(lon / 30)]} ${formatDegrees(lon % 30)}`;
+  return (
+    <>
+      {x && (
+        <Section title="Lucky things">
+          <p className="text-[12px]">Planets: {x.lucky.planets.map((p) => G[p.planet]).join(', ')} · Days: {x.lucky.days.join(', ')} · Numbers: {x.lucky.numbers.join(', ')} · Colours: {x.lucky.colours.join(', ')}</p>
+          <p className="text-[12px]">Gemstones: {x.lucky.planets.map((p) => `${p.gemstone} (${G[p.planet]})`).join(', ')}. Please ask a qualified astrologer before wearing any gemstone.</p>
+          <p className="text-[12px]">Rudraksha: {x.rudraksha.map((r) => `${r.mukhi} mukhi (${G[r.planet]})`).join(', ')}. Job or business: {x.career.lean === 'job' ? 'leans to a job' : x.career.lean === 'business' ? 'leans to business' : 'both can work'}.</p>
+          {x.ishtaDevata && <p className="text-[12px]">Ishta Devata: {x.ishtaDevata.deities.map((d) => d.deity).join(' or ')}.</p>}
+        </Section>
+      )}
+      {s && (
+        <>
+          <Section title="Ghata Chakra and Avakahada">
+            <p className="text-[12px]">Ghata (avoid for new starts): {s.ghata.month}; Tithi {s.ghata.tithis.join(', ')}; {s.ghata.weekday}; {NAKSHATRA_NAMES[s.ghata.nakshatra - 1]}; {RASHI_NAMES[s.ghata.sign - 1]}.</p>
+            <p className="text-[12px] capitalize">Avakahada: {NAKSHATRA_NAMES[s.avakahada.nakshatra - 1]} pada {s.avakahada.pada}; {RASHI_NAMES[s.avakahada.rashi - 1]}; Varna {s.avakahada.varna}; Vashya {s.avakahada.vashya}; Yoni {s.avakahada.yoni}; Gana {s.avakahada.gana}; Nadi {s.avakahada.nadi}; {s.avakahada.element}{s.avakahada.paya ? `; Paya ${s.avakahada.paya}` : ''}.</p>
+          </Section>
+          <Section title="Jaimini Karakas and Arudhas">
+            <table className="border-collapse"><tbody>
+              {s.karakas.chara.map((k) => <tr key={k.planet}><td className={head}>{G[k.planet]}</td><td className={cell}>{k.karaka}</td><td className={cell}>{s.karakas.sthira.find((y) => y.planet === k.planet)?.karaka}</td></tr>)}
+            </tbody></table>
+            {s.arudhas && <p className="text-[12px]">{s.arudhas.map((a) => `${a.house === 1 ? 'AL' : a.house === 12 ? 'UL' : `A${a.house}`} ${RASHI_NAMES[a.sign - 1]}`).join(' · ')}</p>}
+          </Section>
+          <Section title="Upagrahas">
+            <p className="text-[12px]">{s.upagrahas.map((u) => `${u.name} ${signLon(u.longitude)}`).join(' · ')}</p>
+          </Section>
+          <Section title="Avasthas">
+            <table className="border-collapse"><tbody>
+              {s.avasthas.map((a) => <tr key={a.planet}><td className={head}>{G[a.planet]}</td><td className={cell}>{a.baladi}</td><td className={cell}>{a.jagradadi ?? '—'}</td><td className={cell}>{a.deeptadi ?? '—'}</td></tr>)}
+            </tbody></table>
+          </Section>
+          {s.bhavaSpashta && (
+            <Section title="Bhava Spashta (Sripati) and Bhava Chalit">
+              <p className="text-[12px]">{s.bhavaSpashta.houses.map((h) => `${h.house}: ${signLon(h.madhya)}`).join(' · ')}</p>
+              <p className="text-[12px]">{s.bhavaSpashta.chalit.filter((c) => c.house !== c.signHouse).map((c) => `${G[c.planet]} in house ${c.house} by Bhava Chalit (sign house ${c.signHouse})`).join('; ') || 'No planet changes house in the Bhava Chalit.'}</p>
+            </Section>
+          )}
+          {s.ishtaKashta && (
+            <Section title="Ishta and Kashta Phala, Bhava Bala">
+              <p className="text-[12px]">{s.ishtaKashta.map((r) => `${G[r.planet]} ${r.ishta} / ${r.kashta}`).join(' · ')}</p>
+              {s.bhavaBala && <p className="text-[12px]">House strength (rupas): {s.bhavaBala.map((b) => `${b.house}: ${b.rupas}`).join(' · ')}</p>}
+            </Section>
+          )}
+          <Section title="Dasha support indices">
+            <table className="border-collapse"><thead><tr><th className={head}>Planet</th>{s.dashaSupport.areas.map((a) => <th key={a.id} className={head}>{a.label}</th>)}</tr></thead><tbody>
+              {s.dashaSupport.rows.map((r) => <tr key={r.planet}><td className={head}>{G[r.planet]}</td>{s.dashaSupport.areas.map((a) => <td key={a.id} className={cell}>{r.scores[a.id]}</td>)}</tr>)}
+            </tbody></table>
+            <p className="text-[11px] text-neutral-500">From -100 to +100. Our own score from placement and meaning; not percentages and not Shadbala.</p>
+          </Section>
+          <Section title="Shodasha Varga">
+            <table className="border-collapse"><thead><tr><th className={head}>Varga</th>{(['sun', 'moon', 'mars', 'mercury', 'jupiter', 'venus', 'saturn', 'rahu', 'ketu'] as const).map((g) => <th key={g} className={head}>{G[g].slice(0, 2)}</th>)}</tr></thead><tbody>
+              {s.shodasha.table.map((row) => <tr key={row.varga}><td className={head}>{row.varga}</td>{(['sun', 'moon', 'mars', 'mercury', 'jupiter', 'venus', 'saturn', 'rahu', 'ketu'] as const).map((g) => <td key={g} className={cell}>{RASHI_NAMES[row.signs[g] - 1].slice(0, 3)}</td>)}</tr>)}
+            </tbody></table>
+            <p className="text-[12px]">Vimshopaka (out of 20): {s.shodasha.vimshopaka.map((v) => `${G[v.planet]} ${v.points}`).join(' · ')}</p>
+          </Section>
+        </>
+      )}
+    </>
   );
 }
