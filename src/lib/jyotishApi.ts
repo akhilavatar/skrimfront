@@ -658,7 +658,16 @@ export interface MatchResult {
   manglik: { groom: Manglik; bride: Manglik; bothManglik: boolean };
   poruthams: Array<{ id: string; ok: boolean; detail: string }>;
   synastry: Array<{ owner: 'groom' | 'bride'; graha: GrahaId; house: number }>;
+  /** Round 29: the two Dasha timelines side by side. */
+  dasaPorutham?: DasaPorutham;
   notes: string[];
+}
+export interface DasaPorutham {
+  birthLords: { groom: GrahaId; bride: GrahaId; relation: 'friends' | 'neutral' | 'enemies' };
+  sandhi: Array<{ groomChange: string; brideChange: string; groomNext: GrahaId; brideNext: GrahaId }>;
+  sameLord: Array<{ lord: GrahaId; from: string; to: string }>;
+  ok: boolean;
+  key: string;
 }
 export interface MatchPerson { id: string; name: string; timeAccuracy: TimeAccuracy }
 
@@ -941,4 +950,14 @@ export const SOLAR_REGION_LABEL: Record<SolarRegion, string> = { tamil: 'Tamil',
 export function formatSolarDate(d: SolarDate): string {
   const y = d.year ? (d.year.name ?? (d.year.number !== null ? `${d.year.era} ${d.year.number}` : '')) : '';
   return `${d.month} ${d.day}${y ? `, ${y}` : ''}`;
+}
+
+// ---- Round 29: KP transits ----
+
+export interface KpTransitChange extends KpPoint { at: string; changed: Array<'sign' | 'star' | 'sub'> }
+export function getKpTransits(planet: GrahaId, days: number, star?: GrahaId, sub?: GrahaId): Promise<{ planet: GrahaId; days: number; changes?: KpTransitChange[]; already?: boolean; entries?: KpTransitChange[] }> {
+  const q = new URLSearchParams({ planet, days: String(days) });
+  if (star) q.set('star', star);
+  if (sub) q.set('sub', sub);
+  return call('GET', `/jyotish/kp/transits?${q.toString()}`);
 }
