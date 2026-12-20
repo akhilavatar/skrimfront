@@ -154,6 +154,9 @@ export default function JyotishKundliScreen() {
         <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}/nadi`)} className="min-h-11 rounded-2xl bg-gradient-to-r from-teal-500/15 to-neon-blue/15 border border-white/10 text-sm font-bold">
           {ui('ui.kundli.nadi', 'Nadi-style reading')}
         </button>
+        <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}/sections`)} className="min-h-11 rounded-2xl bg-gradient-to-r from-indigo-500/15 to-neon-purple/15 border border-white/10 text-sm font-bold">
+          {ui('ui.kundli.sections', 'Karakas, Arudhas, Upagrahas and more tables')}
+        </button>
         <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}/report`)} className="min-h-11 rounded-2xl bg-white text-neutral-900 text-sm font-bold">
           {ui('ui.kundli.report', 'Full report and life areas (save as PDF)')}
         </button>

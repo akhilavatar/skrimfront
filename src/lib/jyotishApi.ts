@@ -838,3 +838,30 @@ export interface NadiReading {
 export function getNadi(id: string): Promise<{ timeAccuracy: TimeAccuracy; nadi: NadiReading }> {
   return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/nadi`);
 }
+
+// ---------------------------------------------------------------- round 25
+export type FiveFold = 'great_friend' | 'friend' | 'neutral' | 'enemy' | 'great_enemy';
+export interface ReportSections {
+  ghata: { month: string; tithis: number[]; weekday: string; nakshatra: number; sign: number; key: string };
+  avakahada: { nakshatra: number; pada: number; rashi: number; rashiLord: Planet7; nakshatraLord: GrahaId; varna: string; vashya: string; yoni: string; gana: string; nadi: string; element: string; paya: string | null; key: string };
+  karakas: { chara: Array<{ planet: Planet7; karaka: string; degreeInRashi: number }>; sthira: Array<{ planet: Planet7; karaka: string }>; key: string };
+  arudhas: Array<{ house: number; name: string; sign: number; houseFromLagna: number }> | null;
+  upagrahas: Array<{ id: string; name: string; longitude: number; rashi: number }>;
+  avasthas: Array<{ planet: GrahaId; baladi: string; jagradadi: string | null; deeptadi: string | null; signNature: string; signGender: string; element: string; dignity: Dignity | null }>;
+  bhavaSpashta: { houses: Array<{ house: number; madhya: number; sandhiStart: number }>; chalit: Array<{ planet: GrahaId; house: number; signHouse: number }> } | null;
+  ishtaKashta: Array<{ planet: Planet7; ishta: number; kashta: number }> | null;
+  bhavaBala: Array<{ house: number; sign: number; lord: Planet7; lordVirupas: number; dig: number; drishti: number; total: number; rupas: number }> | null;
+  dashaSupport: { areas: Array<{ id: string; label: string }>; rows: Array<{ planet: GrahaId; scores: Record<string, number> }>; average: Record<string, number>; key: string };
+  sookshmaPrana: { mahadasha: GrahaId; antardasha: GrahaId; pratyantar: DashaPeriod; sookshmas: DashaPeriod[]; currentSookshma: DashaPeriod; pranas: DashaPeriod[] } | null;
+  friendships: {
+    natural: Array<{ planet: Planet7; with: Array<{ planet: Planet7; rel: 'friend' | 'neutral' | 'enemy' }> }>;
+    temporal: Array<{ planet: Planet7; with: Array<{ planet: Planet7; rel: 'friend' | 'enemy' }> }>;
+    compound: Array<{ planet: Planet7; with: Array<{ planet: Planet7; rel: FiveFold }> }>;
+  };
+  aspects: Array<{ planet: GrahaId; houses: number[]; planets: GrahaId[] }>;
+  shodasha: { table: Array<{ varga: Varga; lagna: number | null; signs: Record<GrahaId, number> }>; vimshopaka: Array<{ planet: Planet7; points: number }> };
+  notes: string[];
+}
+export function getReportSections(id: string): Promise<{ timeAccuracy: TimeAccuracy; sections: ReportSections }> {
+  return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/sections`);
+}
