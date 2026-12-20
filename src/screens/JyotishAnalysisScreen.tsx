@@ -208,7 +208,9 @@ export default function JyotishAnalysisScreen() {
               {analysis.kp.significators.map((s) => (
                 <p key={s.house} className="text-[11px] text-white/60"><span className="font-bold text-white/80">House {s.house}:</span> {s.levels.map((l) => (l.length ? l.map((g) => NAME[g]).join(', ') : '—')).join(' · ')}</p>
               ))}
-              <p className="text-[11px] text-white/40">Placidus cusps with Lahiri ayanamsha. The astrologer is confirming the KP ayanamsha.</p>
+              <p className="text-[11px] text-white/40">
+                {analysis.kp.houseSystem === 'placidus' ? 'Placidus cusps' : 'Equal houses (too far north or south for Placidus)'} with the {analysis.kp.ayanamsha === 'krishnamurti' ? 'Krishnamurti (KP)' : 'Lahiri'} ayanamsha{analysis.kp.ayanamshaDeg ? ` ${analysis.kp.ayanamshaDeg.toFixed(4)}°` : ''}.
+              </p>
             </div>
           ) : (
             <EmptyState title="Needs the birth time" line="KP cusps depend on the exact time of birth." />

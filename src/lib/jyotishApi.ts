@@ -371,7 +371,9 @@ export interface KpChart {
   planets: Array<KpPoint & { id: GrahaId; house: number }>;
   significators: Array<{ house: number; levels: [GrahaId[], GrahaId[], GrahaId[], GrahaId[]] }>;
   houseSystem: 'placidus' | 'equal';
-  ayanamsha: 'lahiri';
+  /** Round 26: Krishnamurti by default (a server setting), or Lahiri. */
+  ayanamsha: 'lahiri' | 'krishnamurti';
+  ayanamshaDeg?: number;
 }
 export interface ChartAnalysisR5 extends ChartAnalysis { yogas: YogaFound[]; kp: KpChart | null }
 export interface NamingReport { nakshatra: number; pada: number; rashi: number; syllable: string; nakshatraSyllables: string[] }
@@ -646,7 +648,7 @@ export function getFullReport(id: string): Promise<{ profile: ReportProfile; rep
 
 // ---------------------------------------------------------------- round 11: matching
 export interface KootaResult { id: string; label: string; points: number; max: number; groom: string; bride: string; note?: string }
-export interface Manglik { fromLagna: boolean | null; fromMoon: boolean; fromVenus: boolean; level: 'none' | 'mild' | 'strong'; cancelledBy: string[] }
+export interface Manglik { style?: 'popular' | 'bphs' | 'weighted'; fromLagna: boolean | null; fromMoon: boolean; fromVenus: boolean; level: 'none' | 'mild' | 'strong'; percent?: number | null; cancelledBy: string[] }
 export interface MatchResult {
   guna: { kootas: KootaResult[]; total: number; nadiDosha: boolean; bhakootDosha: boolean; cancellations: string[] };
   scoreKey: string;
@@ -844,7 +846,7 @@ export type FiveFold = 'great_friend' | 'friend' | 'neutral' | 'enemy' | 'great_
 export interface ReportSections {
   ghata: { month: string; tithis: number[]; weekday: string; nakshatra: number; sign: number; key: string };
   avakahada: { nakshatra: number; pada: number; rashi: number; rashiLord: Planet7; nakshatraLord: GrahaId; varna: string; vashya: string; yoni: string; gana: string; nadi: string; element: string; paya: string | null; key: string };
-  karakas: { chara: Array<{ planet: Planet7; karaka: string; degreeInRashi: number }>; sthira: Array<{ planet: Planet7; karaka: string }>; key: string };
+  karakas: { scheme?: 7 | 8; chara: Array<{ planet: GrahaId; karaka: string; degreeInRashi: number; countedDegree?: number }>; sthira: Array<{ planet: Planet7; karaka: string }>; key: string };
   arudhas: Array<{ house: number; name: string; sign: number; houseFromLagna: number }> | null;
   upagrahas: Array<{ id: string; name: string; longitude: number; rashi: number }>;
   avasthas: Array<{ planet: GrahaId; baladi: string; jagradadi: string | null; deeptadi: string | null; signNature: string; signGender: string; element: string; dignity: Dignity | null }>;
@@ -864,4 +866,18 @@ export interface ReportSections {
 }
 export function getReportSections(id: string): Promise<{ timeAccuracy: TimeAccuracy; sections: ReportSections }> {
   return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/sections`);
+}
+
+// ---- Round 26: rule settings where the books differ ----
+
+export interface RuleInfo {
+  id: string;
+  label: string;
+  env: string;
+  default: string;
+  inUse: string;
+  choices: Array<{ value: string; label: string }>;
+}
+export function getRules(): Promise<{ rules: RuleInfo[] }> {
+  return call('GET', '/jyotish/rules');
 }

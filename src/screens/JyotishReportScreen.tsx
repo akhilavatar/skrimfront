@@ -336,7 +336,7 @@ function MoreSections({ s, x }: { s: ReportSections | null; x: ExtrasReport | nu
           </Section>
           <Section title="Jaimini Karakas and Arudhas">
             <table className="border-collapse"><tbody>
-              {s.karakas.chara.map((k) => <tr key={k.planet}><td className={head}>{G[k.planet]}</td><td className={cell}>{k.karaka}</td><td className={cell}>{s.karakas.sthira.find((y) => y.planet === k.planet)?.karaka}</td></tr>)}
+              {s.karakas.chara.map((k) => <tr key={k.planet}><td className={head}>{G[k.planet]}</td><td className={cell}>{k.karaka}</td><td className={cell}>{s.karakas.sthira.find((y) => y.planet === k.planet)?.karaka ?? '—'}</td></tr>)}
             </tbody></table>
             {s.arudhas && <p className="text-[12px]">{s.arudhas.map((a) => `${a.house === 1 ? 'AL' : a.house === 12 ? 'UL' : `A${a.house}`} ${RASHI_NAMES[a.sign - 1]}`).join(' · ')}</p>}
           </Section>
