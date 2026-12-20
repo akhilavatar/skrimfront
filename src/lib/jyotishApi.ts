@@ -244,6 +244,20 @@ export async function approveAllDrafts(lang: string, expectedCount: number): Pro
   return r.approved;
 }
 
+// ---------------------------------------------------------------- round 30
+export interface StarterPack { lang: string; count: number }
+/** Languages that have starter drafts written in our own words (editors only). */
+export async function getStarterPacks(): Promise<StarterPack[]> {
+  const r = await call<{ packs: StarterPack[] }>('GET', '/jyotish/editor/starter');
+  return r.packs;
+}
+export interface StarterLoad { loaded: number; kept: number; skipped: number }
+/** Fills only empty slots with starter drafts. Nothing is published until approved. */
+export async function loadStarterDrafts(lang: string): Promise<StarterLoad> {
+  const r = await call<StarterLoad>('POST', '/jyotish/editor/load-starter', { lang });
+  return { loaded: r.loaded, kept: r.kept, skipped: r.skipped };
+}
+
 // ---------------------------------------------------------------- round 3
 export type Relation = 'self' | 'family' | 'friend' | 'child' | 'other';
 export interface BirthProfile {
