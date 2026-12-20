@@ -173,7 +173,7 @@ function ManglikRow({ name, m, say }: { name: string; m: Manglik; say: (k: strin
   return (
     <div className="flex flex-col gap-0.5">
       <p className="text-sm">
-        <b>{name}:</b> {m.level === 'none' ? 'Not Manglik' : `${m.level === 'strong' ? 'Manglik' : 'Mildly Manglik'} (from ${from})`}
+        <b>{name}:</b> {m.level === 'none' ? 'Not Manglik' : `${m.level === 'strong' ? 'Manglik' : 'Mildly Manglik'} (from ${from}${typeof m.percent === 'number' ? `, ${m.percent}%` : ''})`}
       </p>
       {m.cancelledBy.map((c) => (
         <button key={c} type="button" onClick={() => say('match.manglik_bhanga', 'Manglik dosha cancelled')} className="text-left text-[11px] text-emerald-200/80 min-h-8">{c}</button>

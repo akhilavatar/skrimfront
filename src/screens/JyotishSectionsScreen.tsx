@@ -5,6 +5,7 @@
  * Ishta and Kashta Phala, Bhava Bala, Dasha support indices, Sookshma and
  * Prana Dasha, friendship tables (natural, Tatkalika, five-fold), aspect
  * tables, and the Shodasha Varga table with Vimshopaka strength.
+ * Round 26: a last section lists the rules used where the books differ.
  */
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -14,6 +15,7 @@ import {
   formatDegrees,
   formatDay,
   getReportSections,
+  getRules,
   getTexts,
   GRAHA_SHORT,
   NAKSHATRA_NAMES,
@@ -21,6 +23,7 @@ import {
   type ExplainText,
   type GrahaId,
   type ReportSections,
+  type RuleInfo,
   type TimeAccuracy,
 } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
@@ -68,6 +71,7 @@ export default function JyotishSectionsScreen() {
   const { t: ui } = useJyotishUi();
   const [data, setData] = useState<{ timeAccuracy: TimeAccuracy; sections: ReportSections } | null>(null);
   const [texts, setTexts] = useState<Record<string, ExplainText>>({});
+  const [rules, setRules] = useState<RuleInfo[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
@@ -80,9 +84,11 @@ export default function JyotishSectionsScreen() {
       .then(async (d) => {
         const keys = ['section.ghata', 'section.avakahada', 'section.karakas', 'section.arudhas', 'section.upagrahas', 'section.avasthas', 'section.bhava_spashta', 'section.ishta_kashta', 'section.bhava_bala', 'section.dasha_support', 'section.sookshma_prana', 'section.friendships', 'section.aspects', 'section.shodasha'];
         const t = await getTexts(keys).catch(() => ({}));
+        const r = await getRules().then((x) => x.rules).catch(() => [] as RuleInfo[]);
         if (!live) return;
         setData(d);
         setTexts(t);
+        setRules(r);
         setState('ready');
       })
       .catch((e) => { if (live) { setError(e.message); setState('error'); } });
@@ -137,7 +143,7 @@ export default function JyotishSectionsScreen() {
               {about('section.karakas')}
               <table><thead><tr><th className={th}>Planet</th><th className={th}>Chara Karaka</th><th className={th}>Sthira Karaka</th></tr></thead><tbody>
                 {s.karakas.chara.map((k) => (
-                  <tr key={k.planet}><td className={td}>{G[k.planet]}</td><td className={td}>{k.karaka}</td><td className={td}>{s.karakas.sthira.find((x) => x.planet === k.planet)?.karaka}</td></tr>
+                  <tr key={k.planet}><td className={td}>{G[k.planet]}</td><td className={td}>{k.karaka}</td><td className={td}>{s.karakas.sthira.find((x) => x.planet === k.planet)?.karaka ?? '—'}</td></tr>
                 ))}
               </tbody></table>
             </Section>
@@ -272,6 +278,18 @@ export default function JyotishSectionsScreen() {
               <p className="text-[11px] uppercase tracking-wider text-white/45 mt-1">Vimshopaka strength (out of 20)</p>
               <p className="text-xs">{s.shodasha.vimshopaka.map((v) => `${G[v.planet]} ${v.points}`).join(' · ')}</p>
             </Section>
+
+            {rules.length > 0 && (
+              <Section id="rules" title="Rules we follow" open={open === 'rules'} onToggle={toggle}>
+                <p className="text-xs text-white/60">Where the classical books disagree, these are the rules used in your report.</p>
+                {rules.map((r) => (
+                  <div key={r.id} className="flex flex-col gap-0.5 border-t border-white/5 pt-2">
+                    <p className="text-xs font-bold text-white/85">{r.label}</p>
+                    <p className="text-xs text-white/70">{r.choices.find((c) => c.value === r.inUse)?.label ?? r.inUse}</p>
+                  </div>
+                ))}
+              </Section>
+            )}
 
             <ul className="text-[11px] text-white/40 leading-relaxed list-disc pl-4 mt-2">{s.notes.map((n) => <li key={n}>{n}</li>)}</ul>
           </>
