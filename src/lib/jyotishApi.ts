@@ -413,7 +413,22 @@ export interface DailyPanchang {
   choghadiya?: Array<TimeWindow & { name: string; quality: 'good' | 'neutral' | 'bad'; isDay: boolean }>;
   lagna?: Array<{ rashi: number; start: string; end: string }>;
   panchaka?: Array<{ start: string; end: string | null }>;
+  /** Round 21. */
+  extras?: PanchangExtras;
   notes: string[];
+}
+export interface PanchangExtras {
+  varjyam: Array<TimeWindow & { nakshatra: number }>;
+  amritKalam: Array<TimeWindow & { nakshatra: number }>;
+  vijaya: TimeWindow | null;
+  godhuli: TimeWindow | null;
+  samvatsara: { south: string; north: string };
+  ritu: string | null;
+  dishaShool: VastuDirection;
+  sankalpam: {
+    samvatsara: string; ayana: 'uttarayana' | 'dakshinayana'; ritu: string | null; masa: string | null; paksha: 'shukla' | 'krishna';
+    tithi: string; vara: string; nakshatra: string; yoga: string; karana: string | null;
+  };
 }
 export interface PersonalDay {
   profileId: string;
@@ -717,4 +732,62 @@ export function getForecast100(id: string): Promise<{ timeAccuracy: TimeAccuracy
 }
 export function getLalKitab(id: string): Promise<{ timeAccuracy: TimeAccuracy; lalKitab: LalKitabReport }> {
   return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/lal-kitab`);
+}
+
+// ---------------------------------------------------------------- round 21
+export interface LuckyPlanet { planet: GrahaId; why: 'lagna_lord' | 'fifth_lord' | 'ninth_lord'; day: string | null; colour: string; number: number; direction: string; gemstone: string }
+export interface LuckyTime { start: string; end: string; lord: GrahaId; isDay: boolean; clashes: boolean }
+export interface CareerKind { lean: 'job' | 'business' | 'both'; job: number; business: number; reasons: Array<{ text: string; side: 'job' | 'business' }>; key: string }
+export interface NakshatraMatch { nakshatra: number; name: string; rashi: number; total: number; nadiDosha: boolean; bhakootDosha: boolean; suitable: boolean }
+export interface IshtaDevata { atmakaraka: Planet7; karakamsa: number; sign: number; planets: GrahaId[]; usedLord: boolean; deities: Array<{ planet: GrahaId; deity: string; key: string }> }
+export interface ExtrasReport {
+  timeAccuracy: TimeAccuracy;
+  lucky: { planets: LuckyPlanet[]; days: string[]; numbers: number[]; colours: string[]; keys: string[] };
+  luckyTimes: LuckyTime[] | null;
+  career: CareerKind;
+  rudraksha: Array<{ planet: GrahaId; mukhi: number; why: 'lagna_lord' | 'moon_sign_lord' | 'mahadasha_lord'; key: string }>;
+  ishtaDevata: IshtaDevata | null;
+  marriageNakshatras: { asGroom: NakshatraMatch[]; asBride: NakshatraMatch[] };
+}
+export interface HouseFacing { direction: VastuDirection; rating: 'best' | 'fine' | 'avoid'; suitsYou: boolean | null; yourDirection: VastuDirection | null; keys: string[] }
+
+export function getExtras(id: string, day?: { date: string; place: PanchangPlace }): Promise<ExtrasReport> {
+  const qs = day ? `?date=${day.date}&lat=${day.place.latitude}&lon=${day.place.longitude}&tz=${encodeURIComponent(day.place.timeZone)}` : '';
+  return call<ExtrasReport & { success: true }>('GET', `/jyotish/profiles/${encodeURIComponent(id)}/extras${qs}`);
+}
+export async function getNakshatraTable(nakshatra: number, rashi: number, side: 'groom' | 'bride'): Promise<NakshatraMatch[]> {
+  return (await call<{ rows: NakshatraMatch[] }>('GET', `/jyotish/match/nakshatra-table?nakshatra=${nakshatra}&rashi=${rashi}&side=${side}`)).rows;
+}
+export async function checkHouseFacing(dir: VastuDirection, profileId?: string): Promise<HouseFacing> {
+  return (await call<{ facing: HouseFacing }>('GET', `/jyotish/vastu/facing?dir=${dir}${profileId ? `&profileId=${encodeURIComponent(profileId)}` : ''}`)).facing;
+}
+/** The Indian place nearest to a position (null outside India). */
+export async function placeNear(latitude: number, longitude: number): Promise<{ inIndia: boolean; place: Place | null }> {
+  return call<{ inIndia: boolean; place: Place | null }>('GET', `/jyotish/places/near?lat=${latitude}&lon=${longitude}`);
+}
+/** Signs a Nakshatra touches (9 of the 27 cross into a second sign). */
+export function signsOfNakshatra(n: number): number[] {
+  const start = (n - 1) * (360 / 27);
+  const end = n * (360 / 27);
+  const a = Math.floor(start / 30) + 1;
+  const b = Math.floor((end - 1e-9) / 30) + 1;
+  return a === b ? [a] : [a, b];
+}
+
+/**
+ * Ask the device for its position (the browser shows its own permission
+ * prompt). Rounded to about a kilometre before it leaves this function.
+ */
+export function devicePosition(): Promise<{ latitude: number; longitude: number }> {
+  return new Promise((resolve, reject) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      reject(new JyotishApiError("This device can't share its location.", 0));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ latitude: Math.round(pos.coords.latitude * 100) / 100, longitude: Math.round(pos.coords.longitude * 100) / 100 }),
+      (err) => reject(new JyotishApiError(err.code === 1 ? 'Location permission is off. You can allow it in your browser or phone settings, or search instead.' : "We couldn't find your location. Search instead.", 0)),
+      { maximumAge: 3_600_000, timeout: 12_000, enableHighAccuracy: false },
+    );
+  });
 }

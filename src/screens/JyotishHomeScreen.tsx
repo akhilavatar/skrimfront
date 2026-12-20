@@ -87,7 +87,6 @@ export default function JyotishHomeScreen() {
 
       {editing && (
         <div className="p-4">
-          <h2 className="text-base font-bold mb-3">{editing === 'new' ? 'Add a birth profile' : `Edit ${editing.name}`}</h2>
           <ProfileForm
             initial={editing === 'new' ? undefined : editing}
             hasSelf={hasSelf}

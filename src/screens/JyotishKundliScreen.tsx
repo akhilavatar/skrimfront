@@ -148,6 +148,9 @@ export default function JyotishKundliScreen() {
         <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}/forecast`)} className="min-h-11 rounded-2xl bg-gradient-to-r from-sky-500/15 to-neon-purple/15 border border-white/10 text-sm font-bold">
           {ui('ui.kundli.forecast', '100-year forecast and Lal Kitab')}
         </button>
+        <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}/extras`)} className="min-h-11 rounded-2xl bg-gradient-to-r from-amber-400/15 to-neon-pink/15 border border-white/10 text-sm font-bold">
+          {ui('ui.kundli.extras', 'Lucky things, Rudraksha and marriage Nakshatras')}
+        </button>
         <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}/report`)} className="min-h-11 rounded-2xl bg-white text-neutral-900 text-sm font-bold">
           {ui('ui.kundli.report', 'Full report and life areas (save as PDF)')}
         </button>
