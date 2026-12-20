@@ -12,10 +12,11 @@ import { useNavigate } from 'react-router-dom';
 import { Check, ChevronLeft, Heart, Info, X } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ExplainSheet, type ExplainTarget } from '../components/jyotish/ExplainSheet';
-import { getNakshatraTable, listProfiles, matchProfiles, NAKSHATRA_NAMES, RASHI_NAMES, signsOfNakshatra, type BirthProfile, type Manglik, type MatchPerson, type MatchResult, type NakshatraMatch } from '../lib/jyotishApi';
+import { formatDay, getNakshatraTable, listProfiles, matchProfiles, NAKSHATRA_NAMES, RASHI_NAMES, signsOfNakshatra, type BirthProfile, type Manglik, type MatchPerson, type MatchResult, type NakshatraMatch } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
 
 const GRAHA_LABEL: Record<string, string> = { moon: 'Moon', venus: 'Venus', mars: 'Mars', jupiter: 'Jupiter' };
+const ALL_GRAHAS: Record<string, string> = { sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu' };
 const ord = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
 const PORUTHAM_LABEL: Record<string, string> = {
   dina: 'Dina', gana: 'Gana', mahendra: 'Mahendra', stree_deergha: 'Stree Deergha', yoni: 'Yoni', rasi: 'Rasi', rasyadhipathi: 'Rasyadhipathi', vasya: 'Vasya', rajju: 'Rajju', vedha: 'Vedha',
@@ -158,6 +159,28 @@ function Result({ r, say }: { r: { groom: MatchPerson; bride: MatchPerson; match
           </p>
         ))}
       </section>
+
+      {m.dasaPorutham && (
+        <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-1" aria-label="Dasa Porutham">
+          <div className="flex items-center gap-2">
+            <h2 className="flex-1 text-sm font-bold">Dasa Porutham: {m.dasaPorutham.ok ? 'fine' : 'worth a look'}</h2>
+            <button type="button" onClick={() => say('match.dasa_porutham', 'Dasa Porutham')} aria-label="About Dasa Porutham" className="min-h-9 min-w-9 rounded-full flex items-center justify-center hover:bg-white/10"><Info className="w-4 h-4 text-white/50" /></button>
+          </div>
+          <p className="text-xs text-white/75">
+            Born in {ALL_GRAHAS[m.dasaPorutham.birthLords.groom]} and {ALL_GRAHAS[m.dasaPorutham.birthLords.bride]} Mahadashas: {m.dasaPorutham.birthLords.relation === 'friends' ? 'friendly lords' : m.dasaPorutham.birthLords.relation === 'enemies' ? 'the lords are enemies' : 'neutral lords'}.
+          </p>
+          {m.dasaPorutham.sandhi.length === 0 ? (
+            <p className="text-xs text-white/60">No Mahadasha changes within six months of each other in the next 30 years.</p>
+          ) : (
+            m.dasaPorutham.sandhi.map((x) => (
+              <p key={x.groomChange} className="text-xs text-amber-200/85">Both change Mahadasha close together: {r.groom.name} on {formatDay(x.groomChange)}, {r.bride.name} on {formatDay(x.brideChange)}.</p>
+            ))
+          )}
+          {m.dasaPorutham.sameLord.length > 0 && (
+            <p className="text-[11px] text-white/50">Same Mahadasha for both: {m.dasaPorutham.sameLord.map((x) => `${ALL_GRAHAS[x.lord]} (${formatDay(x.from)} to ${formatDay(x.to)})`).join('; ')}.</p>
+          )}
+        </section>
+      )}
 
       <ul className="text-[11px] text-white/40 leading-relaxed list-disc pl-4">{m.notes.map((n) => <li key={n}>{n}</li>)}</ul>
     </>

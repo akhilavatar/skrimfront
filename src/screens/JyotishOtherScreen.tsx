@@ -7,14 +7,15 @@
  * Vastu: pick a part of the home and its direction to see if it is best,
  * fine or better avoided. Pancha Pakshi: your birth bird.
  * Round 27: KP horary (Prashna) from a number 1 to 249, for now and here.
+ * Round 29: KP transits, the days a planet enters a star and sub.
  */
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft } from 'lucide-react';
 import {
-  checkHouseFacing, devicePosition, drawTarot, getKpHorary, getNumerology, getPanchaPakshi, getTexts, getVastu, listProfiles,
+  checkHouseFacing, devicePosition, drawTarot, formatDay, getKpHorary, getKpTransits, getNumerology, getPanchaPakshi, getTexts, getVastu, listProfiles,
   RASHI_NAMES,
-  type BirthProfile, type ExplainText, type HouseFacing, type KpHorary, type NumerologyReport, type TarotDraw, type VastuDirection, type VastuGuide,
+  type BirthProfile, type ExplainText, type GrahaId, type KpTransitChange, type HouseFacing, type KpHorary, type NumerologyReport, type TarotDraw, type VastuDirection, type VastuGuide,
 } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
 
@@ -57,7 +58,12 @@ export default function JyotishOtherScreen() {
         {tab === 'tarot' && <TarotTab />}
         {tab === 'vastu' && <VastuTab />}
         {tab === 'pakshi' && <PakshiTab />}
-        {tab === 'horary' && <HoraryTab />}
+        {tab === 'horary' && (
+          <>
+            <HoraryTab />
+            <KpTransitFinder />
+          </>
+        )}
       </div>
     </div>
   );
@@ -320,6 +326,68 @@ function HoraryTab() {
           </div>
           <p className="text-[11px] text-white/45">A KP astrologer reads the question from the cusp of the matter and its sub-lord. Use it as a guide.</p>
         </>
+      )}
+    </section>
+  );
+}
+
+const PLANET_IDS: GrahaId[] = ['sun', 'moon', 'mars', 'mercury', 'jupiter', 'venus', 'saturn', 'rahu', 'ketu'];
+const KP_DAYS: Record<GrahaId, number> = { moon: 30, sun: 365, mercury: 120, venus: 180, mars: 365, jupiter: 1095, saturn: 1095, rahu: 1095, ketu: 1095 };
+
+/** Round 29: when does a planet enter the star (and sub) of another? */
+function KpTransitFinder() {
+  const [planet, setPlanet] = useState<GrahaId>('jupiter');
+  const [star, setStar] = useState<GrahaId | ''>('');
+  const [sub, setSub] = useState<GrahaId | ''>('');
+  const [rows, setRows] = useState<KpTransitChange[] | null>(null);
+  const [already, setAlready] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const texts = useTexts(['kp.transit']);
+  const find = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await getKpTransits(planet, KP_DAYS[planet], star || undefined, (star && sub) || undefined);
+      setRows((star ? r.entries : r.changes) ?? []);
+      setAlready(!!r.already);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Something went wrong.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const when = (iso: string) => `${formatDay(iso)} ${new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  const sel = 'min-h-11 rounded-xl bg-white/5 border border-white/10 px-2 text-sm text-white [color-scheme:dark]';
+  return (
+    <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-2" aria-label="KP transits">
+      <h2 className="text-sm font-bold">When does a planet enter a star? (KP)</h2>
+      <p className="text-xs text-white/60">{texts['kp.transit']?.simple ?? 'KP times events by the day a moving planet enters the star and sub of the right planets. Pick the planet, and the star and sub lords if you want only those days.'}</p>
+      <div className="grid grid-cols-3 gap-1.5">
+        <select value={planet} onChange={(e) => setPlanet(e.target.value as GrahaId)} aria-label="Moving planet" className={sel}>
+          {PLANET_IDS.map((p) => <option key={p} value={p}>{PLANET[p]}</option>)}
+        </select>
+        <select value={star} onChange={(e) => setStar(e.target.value as GrahaId | '')} aria-label="Star lord" className={sel}>
+          <option value="">Any star</option>
+          {PLANET_IDS.map((p) => <option key={p} value={p}>Star: {PLANET[p]}</option>)}
+        </select>
+        <select value={sub} onChange={(e) => setSub(e.target.value as GrahaId | '')} disabled={!star} aria-label="Sub lord" className={`${sel} disabled:opacity-40`}>
+          <option value="">Any sub</option>
+          {PLANET_IDS.map((p) => <option key={p} value={p}>Sub: {PLANET[p]}</option>)}
+        </select>
+      </div>
+      <button type="button" onClick={find} disabled={busy} className="self-start min-h-11 px-4 rounded-xl bg-neon-purple/30 text-sm font-bold disabled:opacity-40">{busy ? 'Looking…' : `Look ahead ${KP_DAYS[planet]} days`}</button>
+      {error && <p className="text-xs text-rose-300">{error}</p>}
+      {already && <p className="text-xs text-emerald-200/80">{PLANET[planet]} is there right now.</p>}
+      {rows && rows.length === 0 && <p className="text-xs text-white/55">No entry in this window.</p>}
+      {rows && rows.length > 0 && (
+        <ul className="flex flex-col gap-1 max-h-72 overflow-y-auto">
+          {rows.slice(0, 120).map((c) => (
+            <li key={c.at} className="text-xs text-white/80">
+              <b>{when(c.at)}</b>: star {PLANET[c.starLord]}, sub {PLANET[c.subLord]} (sign lord {PLANET[c.signLord]})
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );
