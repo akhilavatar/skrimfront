@@ -826,3 +826,15 @@ export const PADA_SOUNDS: string[] = [
   'Dha', 'Pha', 'Bhe', 'Bho', 'Ja', 'Ji', 'Ju', 'Khi', 'Je', 'Khu', 'Jo', 'Khe', 'Kho', 'Ga', 'Gi', 'Gu', 'Ge', 'Go', 'Sa', 'Si', 'Su', 'Se', 'So',
   'Jha', 'Cha', 'Chi',
 ];
+
+// ---------------------------------------------------------------- round 24
+export type NadiLink = 'together' | 'trine' | 'opposite' | 'front' | 'behind';
+export interface NadiReading {
+  combinations: Array<{ a: GrahaId; b: GrahaId; link: NadiLink; viaRetrograde: boolean; key: string }>;
+  year: { jupiterSign: number; links: Array<{ planet: GrahaId; link: NadiLink; key: string }> };
+  karakas: Array<{ planet: GrahaId; stands: string; key: string }>;
+  keys: string[];
+}
+export function getNadi(id: string): Promise<{ timeAccuracy: TimeAccuracy; nadi: NadiReading }> {
+  return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/nadi`);
+}
