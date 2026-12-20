@@ -6,18 +6,20 @@
  * Tarot: a fresh draw for reflection, with the astrologer's meanings.
  * Vastu: pick a part of the home and its direction to see if it is best,
  * fine or better avoided. Pancha Pakshi: your birth bird.
+ * Round 27: KP horary (Prashna) from a number 1 to 249, for now and here.
  */
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft } from 'lucide-react';
 import {
-  checkHouseFacing, drawTarot, getNumerology, getPanchaPakshi, getTexts, getVastu, listProfiles,
-  type BirthProfile, type ExplainText, type HouseFacing, type NumerologyReport, type TarotDraw, type VastuDirection, type VastuGuide,
+  checkHouseFacing, devicePosition, drawTarot, getKpHorary, getNumerology, getPanchaPakshi, getTexts, getVastu, listProfiles,
+  RASHI_NAMES,
+  type BirthProfile, type ExplainText, type HouseFacing, type KpHorary, type NumerologyReport, type TarotDraw, type VastuDirection, type VastuGuide,
 } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
 
-type Tab = 'numerology' | 'tarot' | 'vastu' | 'pakshi';
-const TABS: Array<[Tab, string]> = [['numerology', 'Numbers'], ['tarot', 'Tarot'], ['vastu', 'Vastu'], ['pakshi', 'Pancha Pakshi']];
+type Tab = 'numerology' | 'tarot' | 'vastu' | 'pakshi' | 'horary';
+const TABS: Array<[Tab, string]> = [['numerology', 'Numbers'], ['tarot', 'Tarot'], ['vastu', 'Vastu'], ['pakshi', 'Pancha Pakshi'], ['horary', 'KP Prashna']];
 const PLANET: Record<string, string> = { sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu' };
 const HARMONY: Record<string, string> = { friend: 'in harmony', neutral: 'neutral', enemy: 'clashes' };
 const DIR_LABEL: Record<VastuDirection, string> = { N: 'North', NE: 'North-east', E: 'East', SE: 'South-east', S: 'South', SW: 'South-west', W: 'West', NW: 'North-west' };
@@ -55,6 +57,7 @@ export default function JyotishOtherScreen() {
         {tab === 'tarot' && <TarotTab />}
         {tab === 'vastu' && <VastuTab />}
         {tab === 'pakshi' && <PakshiTab />}
+        {tab === 'horary' && <HoraryTab />}
       </div>
     </div>
   );
@@ -263,5 +266,61 @@ function PakshiTab() {
         </section>
       )}
     </>
+  );
+}
+
+/** Round 27: KP horary. Think of the question, pick a number 1 to 249, and the chart is cast for now and here. */
+function HoraryTab() {
+  const [num, setNum] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [h, setH] = useState<KpHorary | null>(null);
+  const texts = useTexts(['kp.horary', 'kp.ruling_planets']);
+  const n = Number(num);
+  const valid = Number.isInteger(n) && n >= 1 && n <= 249;
+  const cast = async () => {
+    if (!valid) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const pos = await devicePosition();
+      setH((await getKpHorary(n, pos.latitude, pos.longitude)).horary);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Something went wrong.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-2" aria-label="KP Prashna">
+      <h2 className="text-sm font-bold">Ask a question (KP Prashna)</h2>
+      <p className="text-xs text-white/60">{texts['kp.horary']?.simple ?? 'Think of one clear question, then say the first number from 1 to 249 that comes to mind. The chart is cast for this moment, where you are.'}</p>
+      <div className="flex gap-2">
+        <input inputMode="numeric" value={num} onChange={(e) => setNum(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))} placeholder="1 to 249" aria-label="Your number" className="flex-1 min-h-11 rounded-xl bg-white/5 border border-white/10 px-3 text-sm text-white" />
+        <button type="button" onClick={cast} disabled={!valid || busy} className="min-h-11 px-4 rounded-xl bg-neon-purple/30 text-sm font-bold disabled:opacity-40">{busy ? 'Casting…' : 'Cast'}</button>
+      </div>
+      <p className="text-[11px] text-white/45">This uses your location after you allow it. It is rounded and not saved.</p>
+      {error && <p className="text-xs text-rose-300">{error}</p>}
+      {h && (
+        <>
+          <p className="text-sm"><b>Lagna:</b> {RASHI_NAMES[Math.floor(h.cusps[0].longitude / 30)]} — sign lord {PLANET[h.cusps[0].signLord]}, star lord {PLANET[h.cusps[0].starLord]}, sub-lord {PLANET[h.cusps[0].subLord]}</p>
+          <p className="text-xs text-white/75"><b>Ruling planets now:</b> {h.rulingPlanets.list.map((r) => `${r.role}: ${PLANET[r.planet]}`).join(' · ')}</p>
+          <div className="overflow-x-auto">
+            <table><thead><tr><th className="text-left text-[11px] text-white/55 px-1.5">Cusp</th><th className="text-left text-[11px] text-white/55 px-1.5">Sign</th><th className="text-left text-[11px] text-white/55 px-1.5">Star</th><th className="text-left text-[11px] text-white/55 px-1.5">Sub</th><th className="text-left text-[11px] text-white/55 px-1.5">Significators</th></tr></thead><tbody>
+              {h.cusps.map((c) => (
+                <tr key={c.house}>
+                  <td className="text-[12px] px-1.5">{c.house}</td>
+                  <td className="text-[12px] px-1.5">{PLANET[c.signLord]}</td>
+                  <td className="text-[12px] px-1.5">{PLANET[c.starLord]}</td>
+                  <td className="text-[12px] px-1.5">{PLANET[c.subLord]}</td>
+                  <td className="text-[11px] px-1.5 text-white/60">{h.significators[c.house - 1].levels.map((l) => (l.length ? l.map((g) => PLANET[g]).join(', ') : '—')).join(' · ')}</td>
+                </tr>
+              ))}
+            </tbody></table>
+          </div>
+          <p className="text-[11px] text-white/45">A KP astrologer reads the question from the cusp of the matter and its sub-lord. Use it as a guide.</p>
+        </>
+      )}
+    </section>
   );
 }
