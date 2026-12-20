@@ -152,6 +152,8 @@ const JyotishMuhuratScreen = React.lazy(() => import("./screens/JyotishMuhuratSc
 const JyotishOtherScreen = React.lazy(() => import("./screens/JyotishOtherScreen"));
 const JyotishForecastScreen = React.lazy(() => import("./screens/JyotishForecastScreen"));
 const JyotishExtrasScreen = React.lazy(() => import("./screens/JyotishExtrasScreen"));
+const JyotishNamesScreen = React.lazy(() => import("./screens/JyotishNamesScreen"));
+const JyotishBabyNamesEditorScreen = React.lazy(() => import("./screens/JyotishBabyNamesEditorScreen"));
 const JyotishLang = React.lazy(() => import("./components/jyotish/JyotishLang"));
 const WorldActivityScreen = React.lazy(() => import("./screens/WorldActivityScreen").then(m => ({ default: m.WorldActivityScreen })));
 const WorldSignalSettingsScreen = React.lazy(() => import("./screens/WorldSignalSettingsScreen").then(m => ({ default: m.WorldSignalSettingsScreen })));
@@ -342,6 +344,7 @@ function AppContent() {
           <Route path="/jyotish/kundli/:id/doshas" element={<JyotishDoshaScreen />} />
           <Route path="/jyotish/kundli/:id/forecast" element={<JyotishForecastScreen />} />
           <Route path="/jyotish/kundli/:id/extras" element={<JyotishExtrasScreen />} />
+          <Route path="/jyotish/names" element={<JyotishNamesScreen />} />
           <Route path="/jyotish/learn" element={<JyotishLearnScreen />} />
           <Route path="/jyotish/panchang" element={<JyotishPanchangScreen />} />
           <Route path="/jyotish/calendar" element={<JyotishCalendarScreen />} />
@@ -351,6 +354,7 @@ function AppContent() {
           <Route path="/jyotish/more" element={<JyotishOtherScreen />} />
         </Route>
         <Route path="/jyotish/editor" element={<JyotishEditorScreen />} />
+        <Route path="/jyotish/editor/baby-names" element={<JyotishBabyNamesEditorScreen />} />
         <Route path="/worlds" element={<WorldsScreen />} />
         <Route path="/live" element={<LiveStreamScreen />} />
         <Route path="/worlds/activity" element={<WorldActivityScreen />} />
