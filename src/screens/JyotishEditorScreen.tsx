@@ -9,10 +9,14 @@
  * pick it yet. Translators can download a language as a spreadsheet, fill it
  * in and upload it back (drafts only); the astrologer can approve all drafts
  * in a language at once after checking the count.
+ *
+ * Round 30: "Load starter drafts" fills empty slots with drafts written in our
+ * own words. They are drafts like any other: users see nothing until the
+ * astrologer approves them, one by one or all at once after checking.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, Lock, PenLine, Check, Trash2, Download, Upload, CheckCheck } from 'lucide-react';
+import { ChevronLeft, Lock, PenLine, Check, Trash2, Download, Upload, CheckCheck, FilePlus } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { batchRows, rowsFromCsv } from '../lib/jyotishCsv';
 import {
@@ -25,6 +29,8 @@ import {
   exportEditorCsv,
   getAllLanguages,
   importEditorRows,
+  getStarterPacks,
+  loadStarterDrafts,
   saveEditorDraft,
   type EditorCatalog,
   type EditorMe,
@@ -289,6 +295,31 @@ function LanguageTools({ lang, language, drafts, canApprove, onChanged }: { lang
   const [confirming, setConfirming] = useState(false);
   const fileRef = React.useRef<HTMLInputElement>(null);
   const name = language?.name ?? lang;
+  const [starter, setStarter] = useState<number | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    setStarter(null);
+    getStarterPacks()
+      .then((packs) => { if (live) setStarter(packs.find((p) => p.lang === lang)?.count ?? null); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [lang]);
+
+  const loadStarter = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await loadStarterDrafts(lang);
+      const kept = r.kept ? ` ${r.kept} already had a text or draft and were left as they were.` : '';
+      setMsg(`${r.loaded} starter drafts added.${kept} Users see none of them until they are approved.${lang !== 'en' ? ' Please have a native speaker check them first.' : ''}`);
+      onChanged();
+    } catch (e: any) {
+      setMsg(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const download = async () => {
     setBusy(true);
@@ -377,10 +408,21 @@ function LanguageTools({ lang, language, drafts, canApprove, onChanged }: { lang
           )}
         </div>
       )}
+      {(starter || (lang === 'en' && canApprove && drafts > 0 && !confirming)) && (
+        <div className="flex flex-wrap gap-2">
+          {starter ? (
+            <button type="button" disabled={busy} onClick={loadStarter} className={btn}><FilePlus className="w-4 h-4" aria-hidden /> Load starter drafts ({starter})</button>
+          ) : null}
+          {lang === 'en' && canApprove && drafts > 0 && !confirming && (
+            <button type="button" disabled={busy} onClick={() => setConfirming(true)} className={btn}><CheckCheck className="w-4 h-4" aria-hidden /> Approve all {drafts}</button>
+          )}
+        </div>
+      )}
+      {starter ? <p className="text-xs text-white/50">Starter drafts only fill empty slots. Read them, edit any you like, then approve.</p> : null}
       {lang === 'en' && <p className="text-xs text-white/50">English is written here in the editor. Pick another language to use spreadsheets.</p>}
       {confirming && (
         <div className="rounded-xl bg-amber-500/10 border border-amber-400/30 p-3 flex flex-col gap-2">
-          <p className="text-sm">Approve all {drafts} drafts in {name}? Users will see them straight away. Check a few first if a new translator wrote them.</p>
+          <p className="text-sm">Approve all {drafts} drafts in {name}? Users will see them straight away. Check a few first if a new translator wrote them or they are starter drafts.</p>
           <div className="flex gap-2">
             <button type="button" disabled={busy} onClick={approve} className="min-h-11 px-4 rounded-full bg-emerald-500/80 text-sm font-bold disabled:opacity-50">Approve {drafts}</button>
             <button type="button" disabled={busy} onClick={() => setConfirming(false)} className="min-h-11 px-4 rounded-full bg-white/10 text-sm font-bold">Cancel</button>
