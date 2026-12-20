@@ -12,7 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import { Check, ChevronLeft, Heart, Info, X } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ExplainSheet, type ExplainTarget } from '../components/jyotish/ExplainSheet';
-import { listProfiles, matchProfiles, type BirthProfile, type Manglik, type MatchPerson, type MatchResult } from '../lib/jyotishApi';
+import { getNakshatraTable, listProfiles, matchProfiles, NAKSHATRA_NAMES, RASHI_NAMES, signsOfNakshatra, type BirthProfile, type Manglik, type MatchPerson, type MatchResult, type NakshatraMatch } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
 
 const GRAHA_LABEL: Record<string, string> = { moon: 'Moon', venus: 'Venus', mars: 'Mars', jupiter: 'Jupiter' };
@@ -88,6 +88,7 @@ export default function JyotishMatchScreen() {
         )}
         {error && <p className="text-sm text-rose-300">{error}</p>}
         {result && <Result r={result} say={say} />}
+        <NakshatraTable />
         <p className="text-[11px] text-white/40 leading-relaxed">Matching is one traditional view. It doesn't decide whether two people will be happy together.</p>
       </div>
       <ExplainSheet target={explain} onClose={() => setExplain(null)} />
@@ -178,5 +179,55 @@ function ManglikRow({ name, m, say }: { name: string; m: Manglik; say: (k: strin
         <button key={c} type="button" onClick={() => say('match.manglik_bhanga', 'Manglik dosha cancelled')} className="text-left text-[11px] text-emerald-200/80 min-h-8">{c}</button>
       ))}
     </div>
+  );
+}
+
+/** Round 21: no saved charts needed — one Nakshatra against all the others. */
+function NakshatraTable() {
+  const [nak, setNak] = useState(0);
+  const [rashi, setRashi] = useState(0);
+  const [side, setSide] = useState<'groom' | 'bride'>('groom');
+  const [rows, setRows] = useState<NakshatraMatch[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const signs = nak ? signsOfNakshatra(nak) : [];
+  useEffect(() => {
+    setRows(null);
+    if (!nak || !rashi) return;
+    setError(null);
+    getNakshatraTable(nak, rashi, side).then(setRows).catch((e) => setError(e.message));
+  }, [nak, rashi, side]);
+  return (
+    <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-2" aria-label="Match by Nakshatra">
+      <h2 className="text-sm font-bold">Match by Nakshatra</h2>
+      <p className="text-xs text-white/60">Don't have both birth charts? Pick one person's birth Nakshatra to see how it matches every other Nakshatra.</p>
+      <div className="grid grid-cols-2 gap-2">
+        <select value={nak} onChange={(e) => { const n = Number(e.target.value); setNak(n); const s2 = n ? signsOfNakshatra(n) : []; setRashi(s2.length === 1 ? s2[0] : 0); }} aria-label="Birth Nakshatra" className="min-h-11 rounded-xl bg-white/5 border border-white/10 px-2 text-sm text-white [color-scheme:dark]">
+          <option value={0}>Nakshatra</option>
+          {NAKSHATRA_NAMES.map((n, i) => <option key={n} value={i + 1}>{n}</option>)}
+        </select>
+        <select value={rashi} onChange={(e) => setRashi(Number(e.target.value))} disabled={signs.length < 2} aria-label="Moon sign" className="min-h-11 rounded-xl bg-white/5 border border-white/10 px-2 text-sm text-white [color-scheme:dark] disabled:opacity-60">
+          {signs.length !== 1 && <option value={0}>Moon sign</option>}
+          {signs.map((r) => <option key={r} value={r}>{RASHI_NAMES[r - 1]}</option>)}
+        </select>
+      </div>
+      <div className="flex gap-2" role="group" aria-label="This person is the">
+        {(['groom', 'bride'] as const).map((s) => (
+          <button key={s} type="button" aria-pressed={side === s} onClick={() => setSide(s)} className={`min-h-11 px-4 rounded-full text-xs font-bold border ${side === s ? 'bg-neon-purple/25 border-neon-purple/60' : 'bg-white/5 border-white/10'}`}>{s === 'groom' ? 'Groom' : 'Bride'}</button>
+        ))}
+      </div>
+      {error && <p className="text-xs text-rose-300">{error}</p>}
+      {rows && (
+        <div className="flex flex-col gap-1 max-h-80 overflow-y-auto no-scrollbar">
+          {rows.map((r) => (
+            <div key={`${r.nakshatra}-${r.rashi}`} className={`flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs ${r.suitable ? 'bg-emerald-500/10' : 'bg-white/[0.03]'}`}>
+              <span className="flex-1"><b className="text-sm">{r.name}</b> <span className="text-white/50">· {RASHI_NAMES[r.rashi - 1]}</span></span>
+              {r.nadiDosha && <span className="text-rose-300">Nadi</span>}
+              {r.bhakootDosha && <span className="text-amber-300">Bhakoot</span>}
+              <span className="font-bold w-12 text-right">{r.total}/36</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }

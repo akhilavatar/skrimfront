@@ -11,8 +11,8 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft } from 'lucide-react';
 import {
-  drawTarot, getNumerology, getPanchaPakshi, getTexts, getVastu, listProfiles,
-  type BirthProfile, type ExplainText, type NumerologyReport, type TarotDraw, type VastuDirection, type VastuGuide,
+  checkHouseFacing, drawTarot, getNumerology, getPanchaPakshi, getTexts, getVastu, listProfiles,
+  type BirthProfile, type ExplainText, type HouseFacing, type NumerologyReport, type TarotDraw, type VastuDirection, type VastuGuide,
 } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
 
@@ -179,7 +179,54 @@ function VastuTab() {
         {texts[`vastu.direction.${dir}`] && <p className="text-xs text-white/55">{texts[`vastu.direction.${dir}`].simple}</p>}
         <p className="text-[11px] text-white/45">Best: {v.best.map((d) => DIR_LABEL[d]).join(', ')}. Avoid: {v.avoid.map((d) => DIR_LABEL[d]).join(', ')}.</p>
       </section>
+      <FacingCheck />
     </>
+  );
+}
+
+/** Round 21: which way does the house face, and does it suit this person's Moon sign? */
+function FacingCheck() {
+  const [profiles, setProfiles] = useState<BirthProfile[]>([]);
+  const [who, setWho] = useState('');
+  const [dir, setDir] = useState<VastuDirection | null>(null);
+  const [r, setR] = useState<HouseFacing | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const texts = useTexts(r ? r.keys : ['facing.intro']);
+  useEffect(() => {
+    listProfiles().then((x) => { setProfiles(x.profiles); const s = x.profiles.find((p) => p.relation === 'self') ?? x.profiles[0]; if (s) setWho(s.id); }).catch(() => { /* optional */ });
+  }, []);
+  useEffect(() => {
+    if (!dir) return;
+    setError(null);
+    checkHouseFacing(dir, who || undefined).then(setR).catch((e) => setError(e.message));
+  }, [dir, who]);
+  const cls = r?.rating === 'best' ? 'text-emerald-300' : r?.rating === 'avoid' ? 'text-rose-300' : 'text-amber-200';
+  return (
+    <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-2" aria-label="Which way does the house face?">
+      <h2 className="text-sm font-bold">Which way does the house face?</h2>
+      <p className="text-xs text-white/60">{texts['facing.intro']?.simple ?? 'Stand at the main door, looking out. The direction you face is the facing.'}</p>
+      {profiles.length > 1 && (
+        <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="For whom" className="min-h-11 rounded-xl bg-white/5 border border-white/10 px-2 text-sm text-white [color-scheme:dark]">
+          {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      )}
+      <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Facing">
+        {(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as VastuDirection[]).map((d) => (
+          <button key={d} type="button" aria-pressed={dir === d} onClick={() => setDir(d)} className={`min-h-11 rounded-xl text-xs font-bold ${dir === d ? 'bg-neon-purple/30' : 'bg-white/5'}`}>{d}</button>
+        ))}
+      </div>
+      {error && <p className="text-xs text-rose-300">{error}</p>}
+      {r && (
+        <>
+          <p className={`text-base font-bold ${cls}`}>{DIR_LABEL[r.direction]} facing: {r.rating === 'best' ? 'very good' : r.rating === 'avoid' ? 'usually avoided' : 'fine'}</p>
+          {r.suitsYou !== null && r.yourDirection && (
+            <p className="text-sm text-white/75">{r.suitsYou ? 'It also suits the Moon sign.' : `For the Moon sign, ${DIR_LABEL[r.yourDirection]} facing suits best.`}</p>
+          )}
+          {texts[`facing.${r.direction}`] && <p className="text-xs text-white/55">{texts[`facing.${r.direction}`].simple}</p>}
+          <p className="text-[11px] text-white/45">A guide only. For building changes, please ask a qualified consultant.</p>
+        </>
+      )}
+    </section>
   );
 }
 

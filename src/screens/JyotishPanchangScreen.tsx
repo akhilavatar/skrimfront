@@ -192,6 +192,8 @@ export default function JyotishPanchangScreen() {
   );
 }
 
+const DIR_LABEL: Record<string, string> = { N: 'North', NE: 'North-east', E: 'East', SE: 'South-east', S: 'South', SW: 'South-west', W: 'West', NW: 'North-west' };
+
 function Card({ title, onInfo, children }: { title: string; onInfo?: () => void; children: React.ReactNode }) {
   return (
     <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-2" aria-label={title}>
@@ -276,6 +278,13 @@ function DayView({
           />
         )}
         <Row label="Year" value={`Shaka ${p.samvat.shaka}`} sub={`Vikram Samvat ${p.samvat.vikram}`} />
+        {p.extras && (
+          <>
+            <Row label="Samvatsara" value={p.extras.samvatsara.south} sub={`North Indian name: ${p.extras.samvatsara.north}`} onTap={() => say('panchang.samvatsara', 'Samvatsara (year name)')} />
+            {p.extras.ritu && <Row label="Ritu" value={p.extras.ritu} onTap={() => say('panchang.ritu', 'Ritu (season)')} />}
+            <Row label="Disha Shool" value={DIR_LABEL[p.extras.dishaShool]} sub="Direction usually avoided for starting a journey today" onTap={() => say('panchang.disha_shool', 'Disha Shool')} />
+          </>
+        )}
       </Card>
 
       {p.timings && (
@@ -286,9 +295,31 @@ function DayView({
           <Row label="Yamaganda" value={win(p.timings.yamaganda)} onTap={() => say('panchang.yamaganda', 'Yamaganda')} />
           <Row label="Gulika" value={win(p.timings.gulikaKalam)} onTap={() => say('panchang.gulika', 'Gulika Kalam')} />
           <Row label="Durmuhurta" value={p.timings.durmuhurta.map(win).join(', ')} onTap={() => say('panchang.durmuhurta', 'Durmuhurta')} />
+          {p.extras?.vijaya && <Row label="Vijaya" value={win(p.extras.vijaya)} sub="Good for success in a task" onTap={() => say('panchang.vijaya', 'Vijaya Muhurta')} />}
+          {p.extras?.godhuli && <Row label="Godhuli" value={win(p.extras.godhuli)} sub="Dusk, traditionally good for weddings" onTap={() => say('panchang.godhuli', 'Godhuli Muhurta')} />}
+          {p.extras && p.extras.amritKalam.length > 0 && <Row label="Amrit Kalam" value={p.extras.amritKalam.map(win).join(', ')} sub="Good times" onTap={() => say('panchang.amrit_kalam', 'Amrit Kalam')} />}
+          {p.extras && p.extras.varjyam.length > 0 && <Row label="Varjyam" value={p.extras.varjyam.map(win).join(', ')} sub="Usually avoided" onTap={() => say('panchang.varjyam', 'Varjyam (Tyajyam)')} />}
           {p.panchaka && p.panchaka.length > 0 && (
             <Row label="Panchaka" value={p.panchaka.map((w) => `${t(w.start)} to ${w.end ? t(w.end) : 'after tomorrow'}`).join(', ')} sub="Moon in Kumbha or Meena" onTap={() => say('panchang.panchaka', 'Panchaka')} />
           )}
+        </Card>
+      )}
+
+      {p.extras && (
+        <Card title="Sankalpam" onInfo={() => say('panchang.sankalpam', 'Sankalpam details')}>
+          <p className="text-sm text-white/80 leading-relaxed">
+            {[
+              `${p.extras.sankalpam.samvatsara} nama samvatsare`,
+              `${p.extras.sankalpam.ayana === 'uttarayana' ? 'Uttarayane' : 'Dakshinayane'}`,
+              p.extras.sankalpam.ritu ? `${p.extras.sankalpam.ritu} ritau` : null,
+              p.extras.sankalpam.masa ? `${p.extras.sankalpam.masa} mase` : null,
+              `${p.extras.sankalpam.paksha === 'shukla' ? 'Shukla' : 'Krishna'} pakshe`,
+              `${p.extras.sankalpam.tithi} tithau`,
+              `${p.extras.sankalpam.vara} vasare`,
+              `${p.extras.sankalpam.nakshatra} nakshatre`,
+            ].filter(Boolean).join(', ')}
+          </p>
+          <p className="text-[11px] text-white/45">At sunrise. Your priest may add the place and family details.</p>
         </Card>
       )}
 
