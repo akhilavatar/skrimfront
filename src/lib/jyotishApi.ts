@@ -791,3 +791,38 @@ export function devicePosition(): Promise<{ latitude: number; longitude: number 
     );
   });
 }
+
+// ---------------------------------------------------------------- round 22
+export type NameGender = 'boy' | 'girl' | 'any';
+export interface NameNakshatra { approximate: boolean; sound: string; nakshatra: number; nakshatraName: string; pada: number; rashi: number }
+export interface BabyName { id: string; name: string; syllable: string; gender: NameGender; meaning: string; origin: string; approved: boolean }
+
+export async function getNameNakshatra(name: string): Promise<NameNakshatra[]> {
+  return (await call<{ matches: NameNakshatra[] }>('GET', `/jyotish/names/nakshatra?name=${encodeURIComponent(name)}`)).matches;
+}
+export async function getBabyNames(sounds: string[], gender: NameGender): Promise<BabyName[]> {
+  return (await call<{ names: BabyName[] }>('GET', `/jyotish/baby-names?sounds=${encodeURIComponent(sounds.join(','))}&gender=${gender}`)).names;
+}
+export function getProfileBabyNames(id: string, gender: NameGender): Promise<{ naming: NamingReport; padaNames: BabyName[]; nakshatraNames: BabyName[]; timeAccuracy: TimeAccuracy }> {
+  return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/baby-names?gender=${gender}`);
+}
+export function getEditorBabyNames(): Promise<{ names: BabyName[]; canApprove: boolean }> {
+  return call('GET', '/jyotish/editor/baby-names');
+}
+export async function addEditorBabyName(n: { name: string; syllable: string; gender: NameGender; meaning: string; origin: string; approved: boolean }): Promise<BabyName> {
+  return (await call<{ name: BabyName }>('POST', '/jyotish/editor/baby-names', n)).name;
+}
+export async function approveEditorBabyName(id: string, approved: boolean): Promise<BabyName> {
+  return (await call<{ name: BabyName }>('POST', `/jyotish/editor/baby-names/${encodeURIComponent(id)}/approve`, { approved })).name;
+}
+export async function removeEditorBabyName(id: string): Promise<void> {
+  await call('DELETE', `/jyotish/editor/baby-names/${encodeURIComponent(id)}`);
+}
+/** Every first sound in the Nakshatra pada table, for the editor's picker. */
+export const PADA_SOUNDS: string[] = [
+  'Chu', 'Che', 'Cho', 'La', 'Li', 'Lu', 'Le', 'Lo', 'A', 'I', 'U', 'E', 'O', 'Va', 'Vi', 'Vu', 'Ve', 'Vo', 'Ka', 'Ki', 'Ku', 'Gha', 'Ng', 'Chha',
+  'Ke', 'Ko', 'Ha', 'Hi', 'Hu', 'He', 'Ho', 'Da', 'Di', 'Du', 'De', 'Do', 'Ma', 'Mi', 'Mu', 'Me', 'Mo', 'Ta', 'Ti', 'Tu', 'Te', 'To', 'Pa', 'Pi',
+  'Pu', 'Sha', 'Na', 'Tha', 'Pe', 'Po', 'Ra', 'Ri', 'Ru', 'Re', 'Ro', 'Ni', 'Nu', 'Ne', 'No', 'Ya', 'Yi', 'Yu', 'Ye', 'Yo', 'Bha', 'Bhi', 'Bhu',
+  'Dha', 'Pha', 'Bhe', 'Bho', 'Ja', 'Ji', 'Ju', 'Khi', 'Je', 'Khu', 'Jo', 'Khe', 'Kho', 'Ga', 'Gi', 'Gu', 'Ge', 'Go', 'Sa', 'Si', 'Su', 'Se', 'So',
+  'Jha', 'Cha', 'Chi',
+];

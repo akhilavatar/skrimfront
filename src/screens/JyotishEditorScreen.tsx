@@ -102,6 +102,7 @@ export default function JyotishEditorScreen() {
           <h1 className="text-lg font-bold flex items-center gap-2"><PenLine className="w-5 h-5 text-neon-purple" aria-hidden /> Explanations editor</h1>
           <p className="text-xs text-white/50">{me?.canApprove ? 'You can write and approve' : 'You can write drafts; the astrologer approves them'}</p>
         </div>
+        <button type="button" onClick={() => navigate('/jyotish/editor/baby-names')} className="min-h-11 px-3 rounded-full glass-panel text-xs font-bold">Baby names</button>
         <select
           value={lang}
           onChange={(e) => { setLang(e.target.value); setEditing(null); }}

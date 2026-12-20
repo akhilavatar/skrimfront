@@ -3,12 +3,14 @@
  * starts with, from the Moon's Nakshatra pada.
  */
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Baby, HelpCircle } from 'lucide-react';
 import { getNaming, NAKSHATRA_NAMES, RASHI_NAMES, type NamingReport, type TimeAccuracy } from '../../lib/jyotishApi';
 
 export function NamingCard({ profileId, onExplain }: { profileId: string; onExplain: (key: string, label: string) => void }) {
   const [data, setData] = useState<{ naming: NamingReport; timeAccuracy: TimeAccuracy } | null>(null);
   const [error, setError] = useState(false);
+  const navigate = useNavigate();
 
   useEffect(() => {
     let live = true;
@@ -29,6 +31,7 @@ export function NamingCard({ profileId, onExplain }: { profileId: string; onExpl
       <p className="text-2xl font-black">{n.syllable}</p>
       <p className="text-xs text-white/60">{NAKSHATRA_NAMES[n.nakshatra - 1]}, pada {n.pada} · Moon in {RASHI_NAMES[n.rashi - 1]}</p>
       <p className="text-[11px] text-white/50">All four for this Nakshatra: {n.nakshatraSyllables.join(', ')}</p>
+      <button type="button" onClick={() => navigate('/jyotish/names')} className="min-h-11 self-start text-xs font-bold text-neon-blue">See baby names for these sounds</button>
       {data.timeAccuracy !== 'exact' && <p className="text-[11px] text-amber-200">The birth time isn't exact, so the pada (and the syllable) may be different. Please confirm with the astrologer.</p>}
     </div>
   );
