@@ -575,6 +575,35 @@ export async function getVarshaphal(id: string, year: number): Promise<Varshapha
   return (await call<{ varshaphal: Varshaphal }>('GET', `/jyotish/profiles/${encodeURIComponent(id)}/varshaphal?year=${year}`)).varshaphal;
 }
 
+// ---------------------------------------------------------------- round 37: Tajaka yearly reading
+export type TajakaAspect = 'conjunction' | 'semi_sextile' | 'sextile' | 'square' | 'trine' | 'opposition';
+export interface TajakaPeriod { planet: string; start: string; end: string; days: number; sub: Array<{ planet: string; start: string; end: string }> }
+export interface TajakaYear {
+  day: boolean;
+  muntha: { rashi: number; house: number; key: string };
+  yearLord: {
+    lord: GrahaId; key: string; reason: 'benefic_aspect' | 'other_aspect' | 'very_strong' | 'first_candidate';
+    candidates: Array<{ planet: GrahaId; roles: string[]; aspectOnLagna: TajakaAspect | null; strength: number }>;
+  };
+  strength: Array<{
+    planet: GrahaId; sign: number; house: number;
+    harsha: { place: number; dignity: number; gender: number; time: number; total: number };
+    panchaVargeeya: { kshetra: number; uchcha: number; hadda: number; drekkana: number; navamsa: number; total: number; level: string };
+  }>;
+  pairs: Array<{ a: GrahaId; b: GrahaId; aspect: TajakaAspect; gap: number; inOrb: boolean; kind: 'ithasala' | 'eesarpha' | null; ithasala?: string }>;
+  yogas: Array<{ yoga: string; planets: GrahaId[]; note?: string; key: string }>;
+  sahams: Array<{ key: string; longitude: number; rashi: number; degree: number; lord: GrahaId; textKey: string }>;
+  mudda: TajakaPeriod[];
+  patyayini: TajakaPeriod[];
+  months: Array<{ month: number; start: string; lagnaRashi: number; lord: GrahaId; day: boolean }>;
+  keys: Record<'intro' | 'dayNight' | 'yearLord' | 'aspects' | 'harsha' | 'panchaVargeeya' | 'sahams' | 'mudda' | 'patyayini' | 'months', string>;
+}
+/** The yearly chart with its Tajaka reading (null when the year's chart has no Lagna). */
+export async function getVarshaphalFull(id: string, year: number): Promise<{ varshaphal: Varshaphal; tajaka: TajakaYear | null }> {
+  const r = await call<{ varshaphal: Varshaphal; tajaka?: TajakaYear | null }>('GET', `/jyotish/profiles/${encodeURIComponent(id)}/varshaphal?year=${year}`);
+  return { varshaphal: r.varshaphal, tajaka: r.tajaka ?? null };
+}
+
 /** "Mar 2031" style date for long periods. */
 export function formatMonthYear(iso: string): string {
   return new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric' }).format(new Date(iso));
