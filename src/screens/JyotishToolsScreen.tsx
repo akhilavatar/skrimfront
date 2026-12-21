@@ -1,6 +1,8 @@
 /**
  * Jyotish Mitra rounds 34–37 — more tools from the books, one tab each.
  * Round 34: the Sarvatobhadra, Sudarshana and Kota chakras.
+ * Round 35: chart basics: functional planets, Yogakaraka, Badhaka, sign
+ * aspects, planet Arudhas and Sree Lagna.
  */
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -8,11 +10,14 @@ import { ChevronLeft } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import {
   formatDay,
+  formatDegrees,
   getChakras,
+  getChartBasics,
   getTexts,
   GRAHA_SHORT,
   RASHI_NAMES,
   type ChakrasReport,
+  type ChartBasics,
   type ExplainText,
   type GrahaId,
   type Lean,
@@ -30,7 +35,7 @@ const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const ord = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
 const card = 'rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-2';
 
-export const TOOL_TABS = [{ id: 'chakras', label: 'Chakras' }] as const;
+export const TOOL_TABS = [{ id: 'chakras', label: 'Chakras' }, { id: 'basics', label: 'Chart basics' }] as const;
 type TabId = (typeof TOOL_TABS)[number]['id'];
 
 export default function JyotishToolsScreen() {
@@ -59,6 +64,7 @@ export default function JyotishToolsScreen() {
       </header>
       <div className="p-4 flex flex-col gap-4">
         {tab === 'chakras' && <ChakrasTab id={id} />}
+        {tab === 'basics' && <BasicsTab id={id} />}
       </div>
     </div>
   );
@@ -187,6 +193,76 @@ function ChakrasTab({ id }: { id: string }) {
         </div>
         {k.caution.length > 0 && <p className="text-xs text-rose-200/90">Go carefully: {k.caution.map((g: GrahaId) => G[g]).join(', ')} in the inner hall.</p>}
         {k.protection.length > 0 && <p className="text-xs text-emerald-200/90">Protecting: {k.protection.map((g: GrahaId) => G[g]).join(', ')} in the inner hall.</p>}
+      </section>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- chart basics
+function BasicsTab({ id }: { id: string }) {
+  const [data, setData] = useState<ChartBasics | null>(null);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setState('loading');
+    getChartBasics(id)
+      .then((d) => { if (live) { setData(d); setState('ready'); } })
+      .catch((e) => { if (live) { setError(e.message); setState('error'); } });
+    return () => { live = false; };
+  }, [id, reload]);
+  const texts = useTexts(data ? [...data.functional.keys, data.badhaka.key, data.rasiDrishti.key, data.grahaArudhas.key, ...(data.sreeLagna ? [data.sreeLagna.key] : [])] : []);
+  if (state === 'loading') return <p className="text-sm text-white/50">Reading the chart…</p>;
+  if (state === 'error' || !data) return <EmptyState title="Couldn't read the chart" line={error || 'Check your internet and try again.'} actionLabel="Try again" onAction={() => setReload((n) => n + 1)} />;
+  const f = data.functional;
+  const list = (xs: string[]) => xs.length ? xs.map((g) => G[g]).join(', ') : 'none';
+  return (
+    <>
+      {!f.fromLagna && <p className="text-xs text-amber-200/80">The birth time isn't known, so these are counted from the Moon sign.</p>}
+      {data.timeAccuracy === 'approximate' && <p className="text-xs text-amber-200/80">The birth time isn't exact, so the Lagna-based parts may differ.</p>}
+      <section className={card} aria-label="Functional planets">
+        <h2 className="text-sm font-bold">Good and difficult planets for {RASHI_NAMES[f.lagna - 1]} {f.fromLagna ? 'Lagna' : 'Moon sign'}</h2>
+        <Explain t={texts['basics.functional']} />
+        <p className="text-xs text-white/80"><b className="text-amber-200">Yogakaraka:</b> {list(f.yogakaraka)}</p>
+        <p className="text-xs text-white/80"><b className="text-emerald-200">Helpful:</b> {list(f.benefic)}</p>
+        <p className="text-xs text-white/80"><b className="text-white/70">Neutral:</b> {list(f.neutral)}</p>
+        <p className="text-xs text-white/80"><b className="text-rose-200">Difficult:</b> {list(f.malefic)}</p>
+        {f.moonNote && <p className="text-[11px] text-white/55">{f.moonNote}</p>}
+        {f.yogakaraka.length > 0 && <Explain t={texts['basics.yogakaraka']} />}
+      </section>
+      <section className={card} aria-label="Badhaka">
+        <h2 className="text-sm font-bold">Badhaka (house of obstacles)</h2>
+        <Explain t={texts[data.badhaka.key]} />
+        <p className="text-xs text-white/80">{RASHI_NAMES[data.badhaka.sign - 1]}, your {ord(data.badhaka.house)} house. Badhaka planet: <b>{list(data.badhaka.lords)}</b>. Planets in it: {list(data.badhaka.planetsInIt)}.</p>
+      </section>
+      {data.sreeLagna && (
+        <section className={card} aria-label="Sree Lagna">
+          <h2 className="text-sm font-bold">Sree Lagna (prosperity)</h2>
+          <Explain t={texts[data.sreeLagna.key]} />
+          <p className="text-xs text-white/80">{RASHI_NAMES[data.sreeLagna.rashi - 1]} {formatDegrees(data.sreeLagna.longitude % 30)}, your {ord(data.sreeLagna.house)} house.</p>
+        </section>
+      )}
+      <section className={card} aria-label="Planet Arudhas">
+        <h2 className="text-sm font-bold">Planet Arudhas</h2>
+        <Explain t={texts[data.grahaArudhas.key]} />
+        <div className="grid grid-cols-3 gap-1.5">
+          {data.grahaArudhas.items.map((a) => (
+            <div key={a.planet} className="rounded-xl bg-white/[0.04] p-2 text-xs">
+              <p className="font-bold">{G[a.planet]}</p>
+              <p className="text-white/70">{RASHI_NAMES[a.sign - 1]}{a.houseFromLagna ? ` · ${ord(a.houseFromLagna)}` : ''}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section className={card} aria-label="Sign aspects">
+        <h2 className="text-sm font-bold">Sign aspects (Rasi Drishti)</h2>
+        <Explain t={texts[data.rasiDrishti.key]} />
+        <ul className="flex flex-col gap-1">
+          {data.rasiDrishti.planets.map((p) => (
+            <li key={p.planet} className="text-xs text-white/75"><b className="text-white/85">{G[p.planet]}</b> in {RASHI_NAMES[p.sign - 1]} aspects {p.aspects.map((s) => RASHI_NAMES[s - 1]).join(', ')}{p.planetsAspected.length ? ` (with ${list(p.planetsAspected)})` : ''}</li>
+          ))}
+        </ul>
       </section>
     </>
   );
