@@ -3,6 +3,7 @@
  * Round 34: the Sarvatobhadra, Sudarshana and Kota chakras.
  * Round 35: chart basics: functional planets, Yogakaraka, Badhaka, sign
  * aspects, planet Arudhas and Sree Lagna.
+ * Round 36: sign-based Dashas: Narayana, Lagna Kendradi, Sudasa and Drig.
  */
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -13,11 +14,14 @@ import {
   formatDegrees,
   getChakras,
   getChartBasics,
+  getSignDashas,
   getTexts,
   GRAHA_SHORT,
   RASHI_NAMES,
   type ChakrasReport,
   type ChartBasics,
+  type SignDasha,
+  type SignDashasReport,
   type ExplainText,
   type GrahaId,
   type Lean,
@@ -35,7 +39,7 @@ const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const ord = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
 const card = 'rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-2';
 
-export const TOOL_TABS = [{ id: 'chakras', label: 'Chakras' }, { id: 'basics', label: 'Chart basics' }] as const;
+export const TOOL_TABS = [{ id: 'chakras', label: 'Chakras' }, { id: 'basics', label: 'Chart basics' }, { id: 'signdashas', label: 'Sign Dashas' }] as const;
 type TabId = (typeof TOOL_TABS)[number]['id'];
 
 export default function JyotishToolsScreen() {
@@ -65,6 +69,7 @@ export default function JyotishToolsScreen() {
       <div className="p-4 flex flex-col gap-4">
         {tab === 'chakras' && <ChakrasTab id={id} />}
         {tab === 'basics' && <BasicsTab id={id} />}
+        {tab === 'signdashas' && <SignDashasTab id={id} />}
       </div>
     </div>
   );
@@ -263,6 +268,67 @@ function BasicsTab({ id }: { id: string }) {
             <li key={p.planet} className="text-xs text-white/75"><b className="text-white/85">{G[p.planet]}</b> in {RASHI_NAMES[p.sign - 1]} aspects {p.aspects.map((s) => RASHI_NAMES[s - 1]).join(', ')}{p.planetsAspected.length ? ` (with ${list(p.planetsAspected)})` : ''}</li>
           ))}
         </ul>
+      </section>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- sign Dashas
+const SIGN_DASHA_NAME: Record<SignDasha['id'], string> = { narayana: 'Narayana', kendradi: 'Lagna Kendradi', sudasa: 'Sudasa', drig: 'Drig' };
+
+function SignDashasTab({ id }: { id: string }) {
+  const [data, setData] = useState<SignDashasReport | null>(null);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
+  const [which, setWhich] = useState<SignDasha['id']>('narayana');
+  const [open, setOpen] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    setState('loading');
+    getSignDashas(id)
+      .then((d) => { if (live) { setData(d); setState('ready'); } })
+      .catch((e) => { if (live) { setError(e.message); setState('error'); } });
+    return () => { live = false; };
+  }, [id, reload]);
+  const texts = useTexts(data?.dashas ? Object.values(data.dashas).map((d) => d.key) : []);
+  if (state === 'loading') return <p className="text-sm text-white/50">Working out the Dashas…</p>;
+  if (state === 'error' || !data) return <EmptyState title="Couldn't make the Dashas" line={error || 'Check your internet and try again.'} actionLabel="Try again" onAction={() => setReload((n) => n + 1)} />;
+  if (!data.dashas) return <EmptyState title="Birth time needed" line="Sign-based Dashas start from the Lagna, so they need the birth time." />;
+  const d = data.dashas[which];
+  const now = Date.now();
+  return (
+    <>
+      {data.timeAccuracy === 'approximate' && <p className="text-xs text-amber-200/80">The birth time isn't exact, so these Dashas may start from a different sign.</p>}
+      <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+        {(Object.keys(SIGN_DASHA_NAME) as Array<SignDasha['id']>).map((k) => (
+          <button key={k} type="button" onClick={() => { setWhich(k); setOpen(null); }} className={`min-h-11 px-3 rounded-full text-xs font-bold whitespace-nowrap ${which === k ? 'bg-white/15' : 'bg-white/5 text-white/60'}`}>{SIGN_DASHA_NAME[k]}</button>
+        ))}
+      </div>
+      <section className={card} aria-label={`${SIGN_DASHA_NAME[which]} Dasha`}>
+        <h2 className="text-sm font-bold">{SIGN_DASHA_NAME[which]} Dasha · starts from {RASHI_NAMES[d.seed - 1]}</h2>
+        <Explain t={texts[d.key]} />
+        {d.running && (
+          <p className="text-xs text-emerald-200/90">Running now: {RASHI_NAMES[d.running.sign - 1]} until {formatDay(d.running.end)}{d.running.sub ? `, sub-period ${RASHI_NAMES[d.running.sub.sign - 1]} until ${formatDay(d.running.sub.end)}` : ''}.</p>
+        )}
+        <div className="flex flex-col gap-1">
+          {d.periods.map((p, i) => {
+            const isNow = Date.parse(p.start) <= now && Date.parse(p.end) > now;
+            return (
+              <div key={`${p.sign}-${p.cycle}-${i}`} className={`rounded-xl ${isNow ? 'bg-emerald-500/10' : 'bg-white/[0.03]'}`}>
+                <button type="button" aria-expanded={open === i} onClick={() => setOpen(open === i ? null : i)} className="w-full min-h-11 px-2.5 text-left flex items-center gap-2 text-xs">
+                  <span className="flex-1 font-bold">{RASHI_NAMES[p.sign - 1]}{p.cycle === 2 ? ' (2nd round)' : ''}</span>
+                  <span className="text-white/60">{formatDay(p.start)} to {formatDay(p.end)} · {p.years} yr</span>
+                </button>
+                {open === i && (
+                  <div className="px-2.5 pb-2 grid grid-cols-2 gap-1">
+                    {p.sub.map((s) => <p key={s.start} className="text-[11px] text-white/65">{RASHI_NAMES[s.sign - 1]}: {formatDay(s.start)}</p>)}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </section>
     </>
   );

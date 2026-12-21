@@ -1035,3 +1035,14 @@ export interface ChartBasics {
 export function getChartBasics(id: string): Promise<ChartBasics> {
   return call<ChartBasics>('GET', `/jyotish/profiles/${encodeURIComponent(id)}/basics`);
 }
+
+// ---------------------------------------------------------------- round 36
+export interface SignPeriod { sign: number; years: number; start: string; end: string; cycle: 1 | 2; sub: Array<{ sign: number; start: string; end: string }> }
+export interface SignDasha { id: 'narayana' | 'kendradi' | 'sudasa' | 'drig'; key: string; seed: number; periods: SignPeriod[]; running: { sign: number; end: string; sub: { sign: number; end: string } | null } | null }
+export interface SignDashasReport {
+  timeAccuracy: TimeAccuracy;
+  dashas: { narayana: SignDasha; kendradi: SignDasha; sudasa: SignDasha; drig: SignDasha } | null;
+}
+export function getSignDashas(id: string): Promise<SignDashasReport> {
+  return call<SignDashasReport>('GET', `/jyotish/profiles/${encodeURIComponent(id)}/sign-dashas`);
+}
