@@ -358,6 +358,19 @@ function MoreSections({ s, x }: { s: ReportSections | null; x: ExtrasReport | nu
           {x.ishtaDevata && <p className="text-[12px]">Ishta Devata: {x.ishtaDevata.deities.map((d) => d.deity).join(' or ')}.</p>}
         </Section>
       )}
+      {x?.favourables && (
+        <Section title="Favourable and unfavourable things">
+          <p className="text-[12px]">
+            Favourable planets: {x.favourables.favourable.planets.map((p) => G[p.planet]).join(', ')} · Days: {x.favourables.favourable.days.join(', ')} · Colours: {x.favourables.favourable.colours.join(', ')} · Directions: {x.favourables.favourable.directions.join(', ')} · Metals: {x.favourables.favourable.metals.join(', ')} · Gods: {x.favourables.favourable.gods.join(', ')}.
+          </p>
+          {x.favourables.unfavourable.planets.length > 0 && (
+            <p className="text-[12px]">
+              Less suited for big beginnings: {x.favourables.unfavourable.planets.map((p) => G[p.planet]).join(', ')}{x.favourables.unfavourable.days.length ? ` · Days: ${x.favourables.unfavourable.days.join(', ')}` : ''}{x.favourables.unfavourable.colours.length ? ` · Colours: ${x.favourables.unfavourable.colours.join(', ')}` : ''}{x.favourables.unfavourable.metals.length ? ` · Metals: ${x.favourables.unfavourable.metals.join(', ')}` : ''}.
+            </p>
+          )}
+          {x.favourables.fromMoon && <p className="text-[12px]">Counted from the Moon sign, as the birth time is not known.</p>}
+        </Section>
+      )}
       {s && (
         <>
           <Section title="Ghata Chakra and Avakahada">
