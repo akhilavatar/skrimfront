@@ -1022,3 +1022,16 @@ export interface ChakrasReport {
 export function getChakras(id: string, date?: string): Promise<ChakrasReport> {
   return call<ChakrasReport>('GET', `/jyotish/profiles/${encodeURIComponent(id)}/chakras${date ? `?date=${encodeURIComponent(date)}` : ''}`);
 }
+
+// ---------------------------------------------------------------- round 35
+export interface ChartBasics {
+  timeAccuracy: TimeAccuracy;
+  functional: { fromLagna: boolean; lagna: number; yogakaraka: Planet7[]; benefic: Planet7[]; neutral: Planet7[]; malefic: Planet7[]; moonNote: string | null; keys: string[] };
+  badhaka: { sign: number; lords: GrahaId[]; house: number; planetsInIt: GrahaId[]; key: string };
+  rasiDrishti: { planets: Array<{ planet: GrahaId; sign: number; aspects: number[]; houses: number[] | null; planetsAspected: GrahaId[] }>; key: string };
+  grahaArudhas: { items: Array<{ planet: GrahaId; sign: number; houseFromLagna: number | null; ownSignUsed: number }>; key: string };
+  sreeLagna: { longitude: number; rashi: number; house: number; key: string } | null;
+}
+export function getChartBasics(id: string): Promise<ChartBasics> {
+  return call<ChartBasics>('GET', `/jyotish/profiles/${encodeURIComponent(id)}/basics`);
+}
