@@ -5,7 +5,8 @@
  * marked, with its Pratyantars), plus Yogini and Char.
  * Transits tab: where the planets are today from the Moon and Lagna, Sade
  * Sati and Dhaiya across life, and Jupiter, Saturn, Rahu and Ketu ahead.
- * Varshaphal tab: the year's solar return chart and Muntha.
+ * Varshaphal tab: the year's solar return chart and Muntha, and (round 37)
+ * the Tajaka yearly reading under it.
  */
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -14,10 +15,11 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { KundliChart } from '../components/jyotish/KundliChart';
 import { ExplainSheet, type ExplainTarget } from '../components/jyotish/ExplainSheet';
 import {
-  formatDay, formatMonthYear, getDashas, getTransits, getVarshaphal, RASHI_NAMES,
-  type DashaReport, type GrahaId, type TransitReport, type Varshaphal,
+  formatDay, formatMonthYear, getDashas, getTransits, getVarshaphalFull, RASHI_NAMES,
+  type DashaReport, type GrahaId, type TajakaYear, type TransitReport, type Varshaphal,
 } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
+import { TajakaYearView } from '../components/jyotish/TajakaYear';
 
 type Tab = 'dasha' | 'transits' | 'varshaphal';
 const GRAHA_LABEL: Record<string, string> = {
@@ -274,7 +276,8 @@ function TransitTab({ id, say }: { id: string; say: Say }) {
 
 function VarshaphalTab({ id, say }: { id: string; say: Say }) {
   const [year, setYear] = useState(() => new Date().getFullYear());
-  const { data, state, error, retry } = useLoad<Varshaphal>(() => getVarshaphal(id, year), [id, year]);
+  const { data: full, state, error, retry } = useLoad<{ varshaphal: Varshaphal; tajaka: TajakaYear | null }>(() => getVarshaphalFull(id, year), [id, year]);
+  const data = full?.varshaphal ?? null;
   return (
     <>
       <div className="flex items-center gap-2">
@@ -297,6 +300,7 @@ function VarshaphalTab({ id, say }: { id: string; say: Say }) {
           </button>
         </section>
       )}
+      {full?.tajaka && state === 'ready' && <TajakaYearView data={full.tajaka} say={say} />}
     </>
   );
 }
