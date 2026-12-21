@@ -989,3 +989,36 @@ export function getKpTransits(planet: GrahaId, days: number, star?: GrahaId, sub
   if (sub) q.set('sub', sub);
   return call('GET', `/jyotish/kp/transits?${q.toString()}`);
 }
+
+// ---------------------------------------------------------------- round 34
+export type SbcCell =
+  | { kind: 'nakshatra'; index: number; name: string }
+  | { kind: 'rashi'; rashi: number }
+  | { kind: 'tithi'; group: string; weekdays: number[] }
+  | { kind: 'letter' };
+export type Lean = 'supportive' | 'mixed' | 'challenging';
+export interface SbcPoint { what: 'birth_nakshatra' | 'lagna_sign' | 'birth_tithi' | 'birth_weekday'; label: string; benefics: GrahaId[]; malefics: GrahaId[] }
+export interface SudarshanaRef { sign: number; planets: GrahaId[] }
+export interface SudarshanaJudge { sign: number; tone: Lean; good: number; bad: number; notes: string[] }
+export interface ChakrasReport {
+  timeAccuracy: TimeAccuracy;
+  sarvatobhadra: { at: string; grid: SbcCell[][]; transits: Array<{ planet: GrahaId; nakshatra: number }>; points: SbcPoint[]; lean: Lean; key: string };
+  sudarshana: {
+    rings: Array<{ house: number; lagna: SudarshanaRef | null; moon: SudarshanaRef; sun: SudarshanaRef }>;
+    year: { number: number; house: number; start: string; fromLagna: SudarshanaJudge | null; fromMoon: SudarshanaJudge; fromSun: SudarshanaJudge };
+    month: { house: number; start: string; months: Array<{ house: number; start: string }> };
+    keys: string[];
+  };
+  kota: {
+    birthNakshatra: string;
+    layout: Array<{ index: number; name: string; direction: 'east' | 'south' | 'west' | 'north'; ring: 'outer' | 'boundary' | 'middle' | 'inner' }>;
+    now: Array<{ planet: GrahaId; nakshatra: number; direction: string; ring: string; benefic: boolean }>;
+    kotaSwami: { planet: GrahaId; nakshatra: number; direction: string; ring: string; benefic: boolean };
+    caution: GrahaId[];
+    protection: GrahaId[];
+    key: string;
+  };
+}
+export function getChakras(id: string, date?: string): Promise<ChakrasReport> {
+  return call<ChakrasReport>('GET', `/jyotish/profiles/${encodeURIComponent(id)}/chakras${date ? `?date=${encodeURIComponent(date)}` : ''}`);
+}

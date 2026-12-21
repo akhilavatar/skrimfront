@@ -1,0 +1,193 @@
+/**
+ * Jyotish Mitra rounds 34–37 — more tools from the books, one tab each.
+ * Round 34: the Sarvatobhadra, Sudarshana and Kota chakras.
+ */
+import React, { useEffect, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ChevronLeft } from 'lucide-react';
+import { EmptyState } from '../components/ui/EmptyState';
+import {
+  formatDay,
+  getChakras,
+  getTexts,
+  GRAHA_SHORT,
+  RASHI_NAMES,
+  type ChakrasReport,
+  type ExplainText,
+  type GrahaId,
+  type Lean,
+  type SbcCell,
+} from '../lib/jyotishApi';
+import { useJyotishUi } from '../hooks/useJyotishUi';
+
+const G: Record<string, string> = { sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu' };
+const LEAN: Record<Lean, { label: string; className: string }> = {
+  supportive: { label: 'Helpful', className: 'text-emerald-200 border-emerald-400/40' },
+  mixed: { label: 'Mixed', className: 'text-white/70 border-white/20' },
+  challenging: { label: 'Go carefully', className: 'text-rose-200 border-rose-400/40' },
+};
+const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const ord = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
+const card = 'rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-2';
+
+export const TOOL_TABS = [{ id: 'chakras', label: 'Chakras' }] as const;
+type TabId = (typeof TOOL_TABS)[number]['id'];
+
+export default function JyotishToolsScreen() {
+  const { id = '' } = useParams();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const { t: ui } = useJyotishUi();
+  const tab = (TOOL_TABS.find((t) => t.id === params.get('tab'))?.id ?? 'chakras') as TabId;
+  return (
+    <div className="w-full h-full flex flex-col bg-skrim-bg text-white overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h,0px)+2rem)]">
+      <header className="sticky top-0 z-30 bg-skrim-bg/95 backdrop-blur px-3 pt-4 pb-2 border-b border-white/5 flex flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => navigate(-1)} aria-label="Go back" className="min-h-11 min-w-11 rounded-full flex items-center justify-center hover:bg-white/10">
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <h1 className="flex-1 text-lg font-bold">{ui('ui.screen.tools', 'More from the books')}</h1>
+        </div>
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar" role="tablist">
+          {TOOL_TABS.map((t) => (
+            <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setParams({ tab: t.id }, { replace: true })}
+              className={`min-h-11 px-3 rounded-full text-xs font-bold whitespace-nowrap ${tab === t.id ? 'bg-white/15' : 'bg-white/5 text-white/60'}`}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </header>
+      <div className="p-4 flex flex-col gap-4">
+        {tab === 'chakras' && <ChakrasTab id={id} />}
+      </div>
+    </div>
+  );
+}
+
+function useTexts(keys: string[]) {
+  const [texts, setTexts] = useState<Record<string, ExplainText>>({});
+  const k = keys.join(',');
+  useEffect(() => {
+    if (!k) return;
+    let live = true;
+    getTexts(k.split(',')).then((t) => { if (live) setTexts(t); }).catch(() => { /* texts are optional */ });
+    return () => { live = false; };
+  }, [k]);
+  return texts;
+}
+
+function Explain({ t }: { t?: ExplainText }) {
+  if (!t) return null;
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-xs text-white/70">{t.simple}</p>
+      {t.detail && <p className="text-[11px] text-white/50">{t.detail}</p>}
+    </div>
+  );
+}
+
+function LeanBadge({ lean }: { lean: Lean }) {
+  return <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${LEAN[lean].className}`}>{LEAN[lean].label}</span>;
+}
+
+// ---------------------------------------------------------------- chakras
+function ChakrasTab({ id }: { id: string }) {
+  const [date, setDate] = useState('');
+  const [data, setData] = useState<ChakrasReport | null>(null);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setState('loading');
+    getChakras(id, date || undefined)
+      .then((d) => { if (live) { setData(d); setState('ready'); } })
+      .catch((e) => { if (live) { setError(e.message); setState('error'); } });
+    return () => { live = false; };
+  }, [id, date, reload]);
+  const texts = useTexts(data ? [data.sarvatobhadra.key, ...data.sudarshana.keys, data.kota.key] : []);
+
+  if (state === 'loading') return <p className="text-sm text-white/50">Working out the chakras…</p>;
+  if (state === 'error' || !data) return <EmptyState title="Couldn't make the chakras" line={error || 'Check your internet and try again.'} actionLabel="Try again" onAction={() => setReload((n) => n + 1)} />;
+  const sbc = data.sarvatobhadra;
+  const su = data.sudarshana;
+  const k = data.kota;
+  const at = (r: number, c: number) => sbc.transits.filter((t) => { const cell = sbc.grid[r][c]; return cell.kind === 'nakshatra' && cell.index === t.nakshatra; }).map((t) => GRAHA_SHORT[t.planet]);
+  const label = (x: SbcCell) => x.kind === 'nakshatra' ? x.name.replace('Purva ', 'P.').replace('Uttara ', 'U.') : x.kind === 'rashi' ? RASHI_NAMES[x.rashi - 1].slice(0, 4) : x.kind === 'tithi' ? `${x.group} ${x.weekdays.map((w) => WEEK[w]).join('/')}` : '';
+  return (
+    <>
+      <label className="text-xs text-white/60 flex items-center gap-2">Day
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="min-h-11 rounded-xl bg-white/5 border border-white/10 px-2 text-white" />
+        {date && <button type="button" onClick={() => setDate('')} className="min-h-11 px-2 text-neon-blue font-bold">Today</button>}
+      </label>
+      {data.timeAccuracy !== 'exact' && <p className="text-xs text-amber-200/80">The birth time isn't exact, so the Lagna parts may differ.</p>}
+
+      <section className={card} aria-label="Sarvatobhadra chakra">
+        <div className="flex items-center gap-2"><h2 className="flex-1 text-sm font-bold">Sarvatobhadra chakra</h2><LeanBadge lean={sbc.lean} /></div>
+        <Explain t={texts[sbc.key]} />
+        <div className="grid grid-cols-9 gap-px bg-white/10 rounded-lg overflow-hidden text-center" role="table" aria-label="Sarvatobhadra grid">
+          {sbc.grid.flatMap((row, r) => row.map((x, c) => (
+            <div key={`${r}-${c}`} role="cell" className={`min-h-9 p-0.5 flex flex-col items-center justify-center ${x.kind === 'letter' ? 'bg-skrim-bg/60' : 'bg-skrim-bg'}`}>
+              <span className="text-[8px] leading-tight text-white/55">{label(x)}</span>
+              {at(r, c).length > 0 && <span className="text-[9px] font-bold text-amber-200">{at(r, c).join(' ')}</span>}
+            </div>
+          )))}
+        </div>
+        <ul className="flex flex-col gap-1">
+          {sbc.points.map((p) => (
+            <li key={p.what} className="text-xs text-white/75">
+              <b className="text-white/85">{p.what === 'birth_nakshatra' ? 'Birth Nakshatra' : p.what === 'lagna_sign' ? 'Lagna sign' : p.what === 'birth_tithi' ? 'Birth tithi' : 'Birth weekday'} ({p.what === 'lagna_sign' ? RASHI_NAMES[Number(p.label.replace('Sign ', '')) - 1] : p.label}):</b>{' '}
+              {p.benefics.length + p.malefics.length === 0 ? 'no strikes' : [p.benefics.length ? `helped by ${p.benefics.map((g) => G[g]).join(', ')}` : '', p.malefics.length ? `struck by ${p.malefics.map((g) => G[g]).join(', ')}` : ''].filter(Boolean).join('; ')}
+            </li>
+          ))}
+        </ul>
+        <p className="text-[11px] text-white/40">The squares for name letters are not shown in this version.</p>
+      </section>
+
+      <section className={card} aria-label="Sudarshana chakra">
+        <h2 className="text-sm font-bold">Sudarshana chakra</h2>
+        <Explain t={texts['chakra.sudarshana']} />
+        <div className="overflow-x-auto">
+          <table className="text-xs w-full">
+            <thead><tr className="text-white/50"><th className="text-left p-1">House</th><th className="text-left p-1">From Lagna</th><th className="text-left p-1">From Moon</th><th className="text-left p-1">From Sun</th></tr></thead>
+            <tbody>
+              {su.rings.map((r) => (
+                <tr key={r.house} className={r.house === su.year.house ? 'bg-amber-400/10' : ''}>
+                  <td className="p-1 font-bold">{r.house}</td>
+                  {[r.lagna, r.moon, r.sun].map((x, i) => (
+                    <td key={i} className="p-1">{x ? `${RASHI_NAMES[x.sign - 1]}${x.planets.length ? ` · ${x.planets.map((g) => GRAHA_SHORT[g]).join(' ')}` : ''}` : '—'}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="rounded-xl bg-white/[0.04] p-2.5 flex flex-col gap-1">
+          <p className="text-sm font-bold">Year {su.year.number} of life: the {ord(su.year.house)} house (from {formatDay(su.year.start)})</p>
+          {[['Lagna', su.year.fromLagna], ['Moon', su.year.fromMoon], ['Sun', su.year.fromSun]].map(([from, j]) => j && typeof j === 'object' ? (
+            <p key={String(from)} className="text-xs text-white/75 flex items-center gap-2">From the {String(from)}: {RASHI_NAMES[j.sign - 1]} <LeanBadge lean={j.tone} /></p>
+          ) : null)}
+          <p className="text-xs text-white/60">This month's part: the {ord(su.month.house)} house from the year's sign (from {formatDay(su.month.start)}).</p>
+          <Explain t={texts['chakra.sudarshana.year']} />
+        </div>
+      </section>
+
+      <section className={card} aria-label="Kota chakra">
+        <h2 className="text-sm font-bold">Kota chakra</h2>
+        <Explain t={texts[k.key]} />
+        <p className="text-xs text-white/75">Birth Nakshatra (the fort): <b>{k.birthNakshatra}</b>. Kota Swami: <b>{G[k.kotaSwami.planet]}</b>, now in the {k.kotaSwami.ring} ring ({k.kotaSwami.direction}).</p>
+        <div className="grid grid-cols-2 gap-1.5">
+          {(['inner', 'middle', 'boundary', 'outer'] as const).map((ring) => (
+            <div key={ring} className="rounded-xl bg-white/[0.04] p-2">
+              <p className="text-[11px] font-bold text-white/60 capitalize">{ring === 'inner' ? 'Inner hall' : ring}</p>
+              <p className="text-xs text-white/80">{k.now.filter((p) => p.ring === ring).map((p) => G[p.planet]).join(', ') || '—'}</p>
+              <p className="text-[10px] text-white/40">{k.layout.filter((x) => x.ring === ring).map((x) => x.name).join(', ')}</p>
+            </div>
+          ))}
+        </div>
+        {k.caution.length > 0 && <p className="text-xs text-rose-200/90">Go carefully: {k.caution.map((g: GrahaId) => G[g]).join(', ')} in the inner hall.</p>}
+        {k.protection.length > 0 && <p className="text-xs text-emerald-200/90">Protecting: {k.protection.map((g: GrahaId) => G[g]).join(', ')} in the inner hall.</p>}
+      </section>
+    </>
+  );
+}
