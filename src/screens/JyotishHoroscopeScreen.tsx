@@ -129,7 +129,7 @@ export default function JyotishHoroscopeScreen() {
                       {t?.tone && <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${TONE_LABEL[t.tone].className}`}>{TONE_LABEL[t.tone].label}</span>}
                     </span>
                     <span className="text-[11px] text-white/45">{when(it)}</span>
-                    <span className="text-sm text-white/75">{t ? t.simple : 'The astrologer is still writing this part.'}</span>
+                    <span className="text-sm text-white/75">{t ? t.simple : 'There\'s no explanation for this part yet.'}</span>
                   </button>
                 );
               })}

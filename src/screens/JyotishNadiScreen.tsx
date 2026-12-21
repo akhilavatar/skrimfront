@@ -61,7 +61,7 @@ export default function JyotishNadiScreen() {
               {data.nadi.year.links.map((l) => (
                 <div key={l.planet} className="rounded-xl bg-white/[0.04] p-2.5">
                   <p className="text-sm font-bold">Jupiter {LINK[l.link]} your {G[l.planet]}</p>
-                  {texts[l.key] ? <p className="text-sm text-white/75">{texts[l.key].simple}</p> : <p className="text-xs text-white/45">The astrologer is still writing this.</p>}
+                  {texts[l.key] ? <p className="text-sm text-white/75">{texts[l.key].simple}</p> : <p className="text-xs text-white/45">There's no explanation for this yet.</p>}
                 </div>
               ))}
             </section>
@@ -71,7 +71,7 @@ export default function JyotishNadiScreen() {
               {data.nadi.combinations.map((c) => (
                 <div key={`${c.a}-${c.b}`} className="rounded-2xl bg-white/[0.04] border border-white/10 p-3">
                   <p className="text-sm font-bold">{G[c.a]} and {G[c.b]}: {LINK[c.link]}{c.viaRetrograde ? ' (by retrograde)' : ''}</p>
-                  {texts[c.key] ? <p className="text-sm text-white/75 mt-1">{texts[c.key].simple}</p> : <p className="text-xs text-white/45 mt-1">The astrologer is still writing this.</p>}
+                  {texts[c.key] ? <p className="text-sm text-white/75 mt-1">{texts[c.key].simple}</p> : <p className="text-xs text-white/45 mt-1">There's no explanation for this yet.</p>}
                 </div>
               ))}
             </section>
