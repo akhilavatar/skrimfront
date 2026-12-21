@@ -11,8 +11,10 @@
  * in a language at once after checking the count.
  *
  * Round 30: "Load starter drafts" fills empty slots with drafts written in our
- * own words. They are drafts like any other: users see nothing until the
- * astrologer approves them, one by one or all at once after checking.
+ * own words.
+ *
+ * Round 32: those texts are now BUILT IN: users see them straight away, marked
+ * "Built in" here. Saving and approving a text replaces the built-in one.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -170,7 +172,7 @@ export default function JyotishEditorScreen() {
           {entries.map((e) => (
             <button key={e.key} type="button" onClick={() => setEditing(e.key)} className="text-left rounded-2xl bg-white/[0.04] border border-white/10 px-4 py-3 min-h-11 flex items-center gap-3 hover:bg-white/[0.07]">
               <span className="flex-1 text-sm">{e.label}</span>
-              <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${STATUS[e.status].className}`}>{STATUS[e.status].label}</span>
+              <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${e.status === 'missing' && e.builtIn ? 'text-sky-200 border-sky-400/40' : STATUS[e.status].className}`}>{e.status === 'missing' && e.builtIn ? 'Built in' : STATUS[e.status].label}</span>
             </button>
           ))}
         </div>
@@ -192,7 +194,8 @@ function TextForm({ textKey, lang, canApprove, onDone }: { textKey: string; lang
     getEditorText(textKey, lang)
       .then(({ text: t }) => {
         setText(t);
-        const src = t.draft ?? t.published;
+        // Round 32: with nothing saved yet, start from the built-in text users see now.
+        const src = t.draft ?? t.published ?? t.builtIn ?? null;
         setTitle(src?.title ?? '');
         setSimple(src?.simple ?? '');
         setDetail(src?.detail ?? '');
@@ -232,6 +235,7 @@ function TextForm({ textKey, lang, canApprove, onDone }: { textKey: string; lang
         </div>
       )}
       {text.published && text.draft && <p className="text-xs text-sky-200">Users still see the approved version until this draft is approved.</p>}
+      {!text.published && text.builtIn && <p className="text-xs text-sky-200">Users see the built-in text below now. Save and approve to replace it.</p>}
       <label className="text-xs text-white/60">Title
         <input dir={dir} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} className={input} />
       </label>

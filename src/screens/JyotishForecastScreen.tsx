@@ -100,7 +100,7 @@ function Years({ id }: { id: string }) {
                   <p className="text-sm text-white/70">{texts[k].simple}</p>
                 </div>
               ))}
-              {y.keys.every((k) => !texts[k]) && <p className="text-xs text-white/45">The astrologer is still writing these parts.</p>}
+              {y.keys.every((k) => !texts[k]) && <p className="text-xs text-white/45">There's no explanation for these parts yet.</p>}
             </div>
           )}
         </div>

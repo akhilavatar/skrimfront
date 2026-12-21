@@ -75,7 +75,7 @@ export function ExplainSheet({ target, onClose }: { target: ExplainTarget | null
         {state === 'loading' && <p className="text-sm text-white/50">Loading…</p>}
         {state === 'error' && <p className="text-sm text-rose-300">Couldn't load this explanation. Check your internet and try again.</p>}
         {state === 'ready' && !text && (
-          <p className="text-sm text-white/60">The astrologer hasn't added an explanation for this yet. It will show here once it's approved.</p>
+          <p className="text-sm text-white/60">There's no explanation for this yet.</p>
         )}
         {state === 'ready' && text && (
           <div dir={dir} className="flex flex-col gap-3">

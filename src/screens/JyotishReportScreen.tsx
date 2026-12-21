@@ -9,6 +9,7 @@
  * with the device's fonts, so nothing is uploaded or kept on a server.
  */
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal, flushSync } from 'react-dom';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, Download } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -26,16 +27,25 @@ const GRAHA_LABEL: Record<string, string> = {
 };
 const ord = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
 
-/** Only the report is printed; the rest of the app is hidden on paper. */
+/**
+ * Only the report is printed; the rest of the app is hidden on paper.
+ * Round 32: the on-screen report sits inside the app's fixed-height scrolling
+ * frame, which cut the print to one page. While printing, a copy of the report
+ * is placed straight in <body> (outside that frame) and everything else is
+ * hidden, so every page prints.
+ */
 const PRINT_CSS = `
+@media screen { #jyotish-print-root { display: none !important; } }
 @media print {
   @page { margin: 14mm; }
-  body * { visibility: hidden !important; }
-  #jyotish-report, #jyotish-report * { visibility: visible !important; }
-  #jyotish-report { position: absolute; left: 0; top: 0; width: 100%; }
+  html, body { height: auto !important; min-height: 0 !important; overflow: visible !important; background: #fff !important; }
+  body > *:not(#jyotish-print-root) { display: none !important; }
+  #jyotish-print-root { display: block !important; position: static !important; }
+  #jyotish-print-root article { max-width: none !important; border-radius: 0 !important; padding: 0 !important; }
   .report-no-print { display: none !important; }
-  .report-section { break-inside: avoid-page; }
-  .report-chart { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .report-section { break-inside: avoid; }
+  .report-chart { -webkit-print-color-adjust: exact; print-color-adjust: exact; break-inside: avoid; }
+  table, tr { break-inside: avoid; }
 }`;
 
 function chartStyle(): 'north' | 'south' {
@@ -56,6 +66,20 @@ export default function JyotishReportScreen() {
   const [reload, setReload] = useState(0);
 
   useEffect(() => { getLanguages().then(setLanguages).catch(() => { /* English only */ }); }, []);
+
+  // Round 32: put the print copy in place before the browser takes its snapshot
+  // (the button and Ctrl+P both fire beforeprint), and take it away afterwards.
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    const before = () => flushSync(() => setPrinting(true));
+    const after = () => setPrinting(false);
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => {
+      window.removeEventListener('beforeprint', before);
+      window.removeEventListener('afterprint', after);
+    };
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -90,7 +114,7 @@ export default function JyotishReportScreen() {
             <ChevronLeft className="w-5 h-5" />
           </button>
           <h1 className="flex-1 text-lg font-bold">{ui('ui.screen.report', 'Full report')}</h1>
-          <button type="button" disabled={state !== 'ready'} onClick={() => window.print()} className="min-h-11 px-4 rounded-full bg-gradient-to-r from-neon-purple to-neon-blue text-sm font-bold inline-flex items-center gap-1.5 disabled:opacity-40">
+          <button type="button" disabled={state !== 'ready'} onClick={() => { flushSync(() => setPrinting(true)); window.print(); }} className="min-h-11 px-4 rounded-full bg-gradient-to-r from-neon-purple to-neon-blue text-sm font-bold inline-flex items-center gap-1.5 disabled:opacity-40">
             <Download className="w-4 h-4" aria-hidden /> Save as PDF
           </button>
         </div>
@@ -110,6 +134,12 @@ export default function JyotishReportScreen() {
         {state === 'loading' && <p className="text-sm text-white/50">Putting your report together…</p>}
         {state === 'error' && <EmptyState title="Couldn't make the report" line={error || 'Check your internet and try again.'} actionLabel="Try again" onAction={() => setReload((n) => n + 1)} />}
         {state === 'ready' && data && <ReportBody profile={data.profile} r={data.report} texts={texts} rtl={rtl} lang={lang} more={more} />}
+        {printing && state === 'ready' && data && createPortal(
+          <div id="jyotish-print-root">
+            <ReportBody profile={data.profile} r={data.report} texts={texts} rtl={rtl} lang={lang} more={more} />
+          </div>,
+          document.body,
+        )}
       </div>
     </div>
   );
@@ -150,7 +180,7 @@ function ReportBody({ profile, r, texts, rtl, lang, more }: { profile: ReportPro
   const now = Date.now();
 
   return (
-    <article id="jyotish-report" dir={rtl ? 'rtl' : 'ltr'} lang={lang} className="bg-white text-neutral-900 rounded-2xl p-5 max-w-3xl mx-auto">
+    <article dir={rtl ? 'rtl' : 'ltr'} lang={lang} className="bg-white text-neutral-900 rounded-2xl p-5 max-w-3xl mx-auto">
       <header className="report-section text-center flex flex-col gap-1 pb-4 border-b border-neutral-200">
         <p className="text-xs tracking-widest text-violet-700 font-bold">JYOTISH MITRA</p>
         <h1 className="text-2xl font-bold">{profile.name}</h1>

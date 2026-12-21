@@ -25,7 +25,13 @@ export default function JyotishDoshaScreen() {
   const [texts, setTexts] = useState<Record<string, ExplainText>>({});
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
-  const [open, setOpen] = useState<string | null>(null);
+  const [openSet, setOpenSet] = useState<Set<string>>(new Set());
+  const toggle = (k: string) => setOpenSet((prev) => {
+    const next = new Set(prev);
+    if (next.has(k)) next.delete(k);
+    else next.add(k);
+    return next;
+  });
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
@@ -39,7 +45,8 @@ export default function JyotishDoshaScreen() {
         setData(d);
         setTexts(t);
         setState('ready');
-        setOpen(d.report.doshas.find((x) => x.present)?.id ?? null);
+        // Round 32: every dosha that is present opens with its remedies showing.
+        setOpenSet(new Set(d.report.doshas.filter((x) => x.present).map((x) => x.id)));
       })
       .catch((e) => { if (live) { setError(e.message); setState('error'); } });
     return () => { live = false; };
@@ -50,7 +57,7 @@ export default function JyotishDoshaScreen() {
 
   const Remedies = ({ keys }: { keys: string[] }) => {
     const shown = keys.filter((k) => k.startsWith('remedy.') && texts[k]);
-    if (!shown.length) return <p className="text-xs text-white/45">The astrologer is still writing the remedies for this.</p>;
+    if (!shown.length) return <p className="text-xs text-white/45">Remedies for this haven't been written yet.</p>;
     return (
       <div className="flex flex-col gap-2">
         {shown.map((k) => {
@@ -95,16 +102,33 @@ export default function JyotishDoshaScreen() {
               </div>
             )}
 
+            {/* Round 32: a plain summary first, so it is clear what is and isn't in the chart. */}
+            <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-2" aria-label="Summary">
+              <p className="text-sm font-bold">
+                {present.length === 0 ? 'No doshas found' : `${present.length} of ${data.report.doshas.length} doshas found in this chart`}
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {data.report.doshas.map((d) => (
+                  <span key={d.id} className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${d.present ? 'text-rose-200 border-rose-400/40 bg-rose-500/10' : 'text-emerald-200/80 border-emerald-400/25'}`}>
+                    {d.present ? 'Present' : 'Not present'}: {d.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+
             {present.map((d) => (
               <section key={d.id} className="rounded-2xl border border-rose-400/25 bg-rose-500/[0.06]">
-                <button type="button" aria-expanded={open === d.id} onClick={() => setOpen(open === d.id ? null : d.id)} className="w-full min-h-11 p-3 text-left flex items-center gap-2">
+                <button type="button" aria-expanded={openSet.has(d.id)} onClick={() => toggle(d.id)} className="w-full min-h-11 p-3 text-left flex items-center gap-2">
                   <span className="flex-1">
-                    <span className="block text-sm font-bold">{d.label}</span>
+                    <span className="flex items-center gap-2">
+                      <span className="text-sm font-bold">{d.label}</span>
+                      <span className="text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-rose-500/20 text-rose-200">Present</span>
+                    </span>
                     <span className="block text-xs text-white/65">{d.detail}</span>
                   </span>
-                  <ChevronDown className={`w-4 h-4 text-white/50 transition-transform ${open === d.id ? 'rotate-180' : ''}`} aria-hidden />
+                  <ChevronDown className={`w-4 h-4 text-white/50 transition-transform ${openSet.has(d.id) ? 'rotate-180' : ''}`} aria-hidden />
                 </button>
-                {open === d.id && (
+                {openSet.has(d.id) && (
                   <div className="px-3 pb-3 flex flex-col gap-2">
                     {d.keys.filter((k) => k.startsWith('dosha.') && texts[k]).map((k) => (
                       <div key={k}>
@@ -113,6 +137,7 @@ export default function JyotishDoshaScreen() {
                       </div>
                     ))}
                     {d.softenedBy.map((s) => <p key={s} className="text-xs text-emerald-200/85">Softened: {s}</p>)}
+                    <p className="text-xs font-bold text-white/70 mt-1">Remedies</p>
                     <Remedies keys={d.keys} />
                   </div>
                 )}
@@ -124,14 +149,14 @@ export default function JyotishDoshaScreen() {
                 <h2 className="text-sm font-bold">Planets that need support</h2>
                 {data.report.weakPlanets.map((w) => (
                   <div key={w.planet} className="rounded-2xl bg-white/[0.04] border border-white/10">
-                    <button type="button" aria-expanded={open === w.planet} onClick={() => setOpen(open === w.planet ? null : w.planet)} className="w-full min-h-11 p-3 text-left flex items-center gap-2">
+                    <button type="button" aria-expanded={openSet.has(w.planet)} onClick={() => toggle(w.planet)} className="w-full min-h-11 p-3 text-left flex items-center gap-2">
                       <span className="flex-1">
                         <span className="block text-sm font-bold">{GRAHA_LABEL[w.planet]}</span>
                         <span className="block text-xs text-white/60">{w.why}</span>
                       </span>
-                      <ChevronDown className={`w-4 h-4 text-white/50 transition-transform ${open === w.planet ? 'rotate-180' : ''}`} aria-hidden />
+                      <ChevronDown className={`w-4 h-4 text-white/50 transition-transform ${openSet.has(w.planet) ? 'rotate-180' : ''}`} aria-hidden />
                     </button>
-                    {open === w.planet && <div className="px-3 pb-3"><Remedies keys={w.keys} /></div>}
+                    {openSet.has(w.planet) && <div className="px-3 pb-3"><Remedies keys={w.keys} /></div>}
                   </div>
                 ))}
               </section>
@@ -140,7 +165,7 @@ export default function JyotishDoshaScreen() {
             {absent.length > 0 && (
               <section className="rounded-2xl bg-white/[0.03] border border-white/10 p-3 flex flex-col gap-1" aria-label="Not in this chart">
                 <h2 className="text-sm font-bold text-white/70">Not in this chart</h2>
-                {absent.map((d) => <p key={d.id} className="text-xs text-white/55"><b className="text-white/70">{d.label}:</b> {d.detail}</p>)}
+                {absent.map((d) => <p key={d.id} className="text-xs text-white/55"><b className="text-emerald-200/80">Not present · {d.label}:</b> {d.detail}</p>)}
               </section>
             )}
 

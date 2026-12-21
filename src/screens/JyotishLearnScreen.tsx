@@ -88,7 +88,7 @@ export default function JyotishLearnScreen() {
           <EmptyState title="Couldn't load the words" line="Check your internet and try again." actionLabel="Try again" onAction={() => setRetry((n) => n + 1)} />
         )}
         {state === 'ready' && terms.length === 0 && (
-          <EmptyState icon={BookOpen} title="No explanations yet" line="The astrologer is still writing these. They'll appear here once approved." />
+          <EmptyState icon={BookOpen} title="No explanations yet" line="Explanations for this language aren't ready yet." />
         )}
         {state === 'ready' &&
           terms.map((t) => (

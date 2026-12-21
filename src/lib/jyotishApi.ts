@@ -114,6 +114,8 @@ export interface ExplainText {
   simple: string;
   detail: string | null;
   tone: Tone | null;
+  /** Round 32: the app's built-in text (no editor has approved one for this key yet). */
+  builtIn?: boolean;
 }
 export interface Language {
   code: string;
@@ -177,8 +179,9 @@ export interface EditorMe { canEdit: boolean; canApprove: boolean }
 export type EntryStatus = 'missing' | 'draft' | 'approved' | 'approved_with_draft';
 export interface EditorCatalog {
   lang: string;
-  groups: Array<{ id: string; label: string; total: number; approved: number; draft: number }>;
-  entries: Array<{ key: string; group: string; label: string; hasTone: boolean; status: EntryStatus }>;
+  groups: Array<{ id: string; label: string; total: number; approved: number; draft: number; builtIn?: number }>;
+  /** builtIn (round 32): users see the app's built-in text while nothing is approved. */
+  entries: Array<{ key: string; group: string; label: string; hasTone: boolean; status: EntryStatus; builtIn?: boolean }>;
 }
 export interface EditorText {
   key: string;
@@ -188,6 +191,8 @@ export interface EditorText {
   published: { title: string; simple: string; detail: string | null; tone: Tone | null; approvedBy: string | null; approvedAt: string | null; version: number } | null;
   draft: { title: string | null; simple: string | null; detail: string | null; tone: Tone | null; by: string | null; at: string | null } | null;
   english: { title: string; simple: string; detail: string | null } | null;
+  /** Round 32: the built-in text users see while nothing is approved. */
+  builtIn?: { title: string; simple: string; detail: string | null; tone: Tone | null } | null;
   history: Array<{ action: string; title: string | null; simple: string | null; by: string; at: string }>;
 }
 export async function getEditorMe(): Promise<EditorMe> {
