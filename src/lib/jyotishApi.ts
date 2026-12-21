@@ -773,8 +773,17 @@ export interface LuckyTime { start: string; end: string; lord: GrahaId; isDay: b
 export interface CareerKind { lean: 'job' | 'business' | 'both'; job: number; business: number; reasons: Array<{ text: string; side: 'job' | 'business' }>; key: string }
 export interface NakshatraMatch { nakshatra: number; name: string; rashi: number; total: number; nadiDosha: boolean; bhakootDosha: boolean; suitable: boolean }
 export interface IshtaDevata { atmakaraka: Planet7; karakamsa: number; sign: number; planets: GrahaId[]; usedLord: boolean; deities: Array<{ planet: GrahaId; deity: string; key: string }> }
+/** Round 33: favourable and unfavourable things. */
+export interface FavourPlanet { planet: GrahaId; houses: number[]; day: string | null; colour: string; number: number; direction: string; metal: string; gemstone: string; god: string }
+export interface Favourables {
+  fromMoon: boolean;
+  favourable: { planets: FavourPlanet[]; days: string[]; colours: string[]; numbers: number[]; directions: string[]; metals: string[]; gods: string[]; gemstones: string[] };
+  unfavourable: { planets: FavourPlanet[]; days: string[]; colours: string[]; numbers: number[]; directions: string[]; metals: string[] };
+  keys: string[];
+}
 export interface ExtrasReport {
   timeAccuracy: TimeAccuracy;
+  favourables?: Favourables;
   lucky: { planets: LuckyPlanet[]; days: string[]; numbers: number[]; colours: string[]; keys: string[] };
   luckyTimes: LuckyTime[] | null;
   career: CareerKind;

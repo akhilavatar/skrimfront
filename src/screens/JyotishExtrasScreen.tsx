@@ -23,6 +23,7 @@ import {
   todayIn,
   type ExplainText,
   type ExtrasReport,
+  type Favourables,
   type PanchangPlace,
 } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
@@ -48,7 +49,7 @@ export default function JyotishExtrasScreen() {
     setState('loading');
     getExtras(id, { date: todayIn(place.timeZone), place })
       .then(async (d) => {
-        const keys = [...d.lucky.keys, d.career.key, 'rudraksha.intro', ...d.rudraksha.map((r) => r.key), 'ishta.intro', ...(d.ishtaDevata?.deities.map((x) => x.key) ?? []), 'marriage_nakshatra.intro'];
+        const keys = [...d.lucky.keys, ...(d.favourables?.keys ?? []), d.career.key, 'rudraksha.intro', ...d.rudraksha.map((r) => r.key), 'ishta.intro', ...(d.ishtaDevata?.deities.map((x) => x.key) ?? []), 'marriage_nakshatra.intro'];
         const t = await getTexts(keys).catch(() => ({}));
         if (!live) return;
         setData(d);
@@ -104,6 +105,8 @@ export default function JyotishExtrasScreen() {
               ))}
               <p className="text-[11px] text-amber-200/90">{say('lucky.gem_caution', 'Please talk to a qualified astrologer before wearing any gemstone.')}</p>
             </section>
+
+            {data.favourables && <FavourCard f={data.favourables} say={say} />}
 
             <section className={card} aria-label="Lucky times today">
               <div className="flex items-center gap-2">
@@ -179,3 +182,47 @@ export default function JyotishExtrasScreen() {
     </div>
   );
 }
+
+/** Round 33: favourable and unfavourable things side by side. */
+function FavourCard({ f, say }: { f: Favourables; say: (k: string, fallback: string) => string }) {
+  const row = (label: string, items: Array<string | number>) =>
+    items.length ? (
+      <p className="text-xs text-white/75"><b className="text-white/85">{label}:</b> {items.join(', ')}</p>
+    ) : null;
+  const houses = (h: number[]) => h.map((n) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`).join(', ');
+  return (
+    <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-3" aria-label="Favourable and unfavourable">
+      <div className="flex flex-col gap-1.5">
+        <h2 className="text-sm font-bold text-emerald-200">Favourable for you</h2>
+        <p className="text-xs text-white/60">{say('favour.intro', 'From the planets that rule your Lagna, 5th and 9th houses.')}</p>
+        {row('Planets', f.favourable.planets.map((p) => `${PLANET_NAME[p.planet]} (rules ${houses(p.houses)})`))}
+        {row('Gods to pray to', f.favourable.gods)}
+        {row('Days', f.favourable.days)}
+        {row('Colours', f.favourable.colours)}
+        {row('Numbers', f.favourable.numbers)}
+        {row('Directions', f.favourable.directions)}
+        {row('Metals', f.favourable.metals)}
+        {row('Gemstones', f.favourable.gemstones)}
+        <p className="text-[11px] text-white/55">{say('favour.god', 'Praying on the planet\'s day to the god of a favourable planet is the simplest traditional way to strengthen it.')}</p>
+        <p className="text-[11px] text-white/55">{say('favour.metal', 'Metals are a traditional practice, not a cure.')}</p>
+        <p className="text-[11px] text-amber-200/90">{say('lucky.gem_caution', 'Please talk to a qualified astrologer before wearing any gemstone.')}</p>
+      </div>
+      <div className="flex flex-col gap-1.5 border-t border-white/10 pt-3">
+        <h2 className="text-sm font-bold text-rose-200">Less favourable for you</h2>
+        <p className="text-xs text-white/60">{say('favour.unfavourable', 'From the planets that rule your 6th, 8th and 12th houses. Avoid them for big starts; they are not bad luck.')}</p>
+        {f.unfavourable.planets.length === 0 && <p className="text-xs text-white/55">No planet here: your 6th, 8th and 12th lords also rule good houses.</p>}
+        {row('Planets', f.unfavourable.planets.map((p) => `${PLANET_NAME[p.planet]} (rules ${houses(p.houses)})`))}
+        {row('Days', f.unfavourable.days)}
+        {row('Colours', f.unfavourable.colours)}
+        {row('Numbers', f.unfavourable.numbers)}
+        {row('Directions', f.unfavourable.directions)}
+        {row('Metals', f.unfavourable.metals)}
+      </div>
+      {f.fromMoon && <p className="text-[11px] text-white/45">Counted from your Moon sign, since the birth time isn't known.</p>}
+    </section>
+  );
+}
+
+const PLANET_NAME: Record<string, string> = {
+  sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu',
+};
