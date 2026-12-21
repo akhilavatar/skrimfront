@@ -30,7 +30,7 @@ const SAHAM: Record<string, string> = {
   bandhu: 'Bandhu (relatives)', paradesa: 'Paradesa (abroad)', artha: 'Artha (money)', vanik: 'Vanik (trade)', karyasiddhi: 'Karyasiddhi (success)', vivaha: 'Vivaha (marriage)',
   santapa: 'Santapa (sadness)', sraddha: 'Sraddha (devotion)', preeti: 'Preeti (love)', vyapara: 'Vyapara (business)', satru: 'Satru (rivals)', jalapatana: 'Jalapatana (sea travel)', labha: 'Labha (gains)',
 };
-const GOOD_YOGAS = new Set(['ishkavala', 'ithasala', 'nakta', 'yamaya', 'kamboola']);
+const GOOD_YOGAS = new Set(['ishkavala', 'ithasala', 'nakta', 'yamaya', 'kamboola', 'gairi_kamboola', 'duhphali_kutta', 'duttota', 'thambira', 'kutta']);
 
 function Card({ title, info, children }: { title: string; info?: () => void; children: React.ReactNode }) {
   return (

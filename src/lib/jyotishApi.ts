@@ -1040,14 +1040,20 @@ export interface ChakrasReport {
   };
   kota: {
     birthNakshatra: string;
-    layout: Array<{ index: number; name: string; direction: 'east' | 'south' | 'west' | 'north'; ring: 'outer' | 'boundary' | 'middle' | 'inner' }>;
-    now: Array<{ planet: GrahaId; nakshatra: number; direction: string; ring: string; benefic: boolean }>;
-    kotaSwami: { planet: GrahaId; nakshatra: number; direction: string; ring: string; benefic: boolean };
+    layout: Array<{ index: number; name: string; direction: 'east' | 'south' | 'west' | 'north'; ring: 'outer' | 'boundary' | 'middle' | 'inner'; position?: number; ringName?: string }>;
+    now: KotaPlanet[];
+    kotaSwami: KotaPlanet;
+    /** Round 39: lord of the birth Nakshatra, and who is coming into the fort. */
+    kotaPala?: KotaPlanet;
     caution: GrahaId[];
     protection: GrahaId[];
+    attacking?: GrahaId[];
+    supporting?: GrahaId[];
     key: string;
+    keys?: string[];
   };
 }
+export interface KotaPlanet { planet: GrahaId; nakshatra: number; direction: string; ring: string; benefic: boolean; position?: number; ringName?: string; retrograde?: boolean; path?: 'entering' | 'inside' | 'leaving' }
 export function getChakras(id: string, date?: string): Promise<ChakrasReport> {
   return call<ChakrasReport>('GET', `/jyotish/profiles/${encodeURIComponent(id)}/chakras${date ? `?date=${encodeURIComponent(date)}` : ''}`);
 }
@@ -1068,9 +1074,21 @@ export function getChartBasics(id: string): Promise<ChartBasics> {
 // ---------------------------------------------------------------- round 36
 export interface SignPeriod { sign: number; years: number; start: string; end: string; cycle: 1 | 2; sub: Array<{ sign: number; start: string; end: string }> }
 export interface SignDasha { id: 'narayana' | 'kendradi' | 'sudasa' | 'drig'; key: string; seed: number; periods: SignPeriod[]; running: { sign: number; end: string; sub: { sign: number; end: string } | null } | null }
+export type KcGati = 'mandooka' | 'markati' | 'simhavalokana' | null;
+export interface Kalachakra {
+  group: 'savya' | 'apasavya';
+  nakshatra: number;
+  pada: number;
+  deha: number;
+  jeeva: number;
+  periods: Array<{ sign: number; lord: GrahaId; years: number; start: string; end: string; gati: KcGati; deha?: true; jeeva?: true; sub: Array<{ sign: number; start: string; end: string }> }>;
+  keys: string[];
+}
 export interface SignDashasReport {
   timeAccuracy: TimeAccuracy;
   dashas: { narayana: SignDasha; kendradi: SignDasha; sudasa: SignDasha; drig: SignDasha } | null;
+  /** Round 39: from the Moon's Nakshatra pada, so it needs no birth time. */
+  kalachakra?: Kalachakra;
 }
 export function getSignDashas(id: string): Promise<SignDashasReport> {
   return call<SignDashasReport>('GET', `/jyotish/profiles/${encodeURIComponent(id)}/sign-dashas`);

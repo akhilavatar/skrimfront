@@ -16,6 +16,7 @@ import {
   getChartBasics,
   getSignDashas,
   getTexts,
+  NAKSHATRA_NAMES,
   GRAHA_SHORT,
   RASHI_NAMES,
   type ChakrasReport,
@@ -116,7 +117,7 @@ function ChakrasTab({ id }: { id: string }) {
       .catch((e) => { if (live) { setError(e.message); setState('error'); } });
     return () => { live = false; };
   }, [id, date, reload]);
-  const texts = useTexts(data ? [data.sarvatobhadra.key, ...data.sudarshana.keys, data.kota.key] : []);
+  const texts = useTexts(data ? [data.sarvatobhadra.key, ...data.sudarshana.keys, ...(data.kota.keys ?? [data.kota.key])] : []);
 
   if (state === 'loading') return <p className="text-sm text-white/50">Working out the chakras…</p>;
   if (state === 'error' || !data) return <EmptyState title="Couldn't make the chakras" line={error || 'Check your internet and try again.'} actionLabel="Try again" onAction={() => setReload((n) => n + 1)} />;
@@ -186,16 +187,20 @@ function ChakrasTab({ id }: { id: string }) {
       <section className={card} aria-label="Kota chakra">
         <h2 className="text-sm font-bold">Kota chakra</h2>
         <Explain t={texts[k.key]} />
-        <p className="text-xs text-white/75">Birth Nakshatra (the fort): <b>{k.birthNakshatra}</b>. Kota Swami: <b>{G[k.kotaSwami.planet]}</b>, now in the {k.kotaSwami.ring} ring ({k.kotaSwami.direction}).</p>
+        <p className="text-xs text-white/75">Birth Nakshatra (the fort): <b>{k.birthNakshatra}</b>. Kota Swami: <b>{G[k.kotaSwami.planet]}</b>, now in the {k.kotaSwami.ringName ?? k.kotaSwami.ring} ({k.kotaSwami.direction}{k.kotaSwami.path ? `, ${k.kotaSwami.path}` : ''}).{k.kotaPala ? <> Kota Pala: <b>{G[k.kotaPala.planet]}</b>, in the {k.kotaPala.ringName ?? k.kotaPala.ring}{k.kotaPala.path ? `, ${k.kotaPala.path}` : ''}.</> : null}</p>
         <div className="grid grid-cols-2 gap-1.5">
           {(['inner', 'middle', 'boundary', 'outer'] as const).map((ring) => (
             <div key={ring} className="rounded-xl bg-white/[0.04] p-2">
-              <p className="text-[11px] font-bold text-white/60 capitalize">{ring === 'inner' ? 'Inner hall' : ring}</p>
-              <p className="text-xs text-white/80">{k.now.filter((p) => p.ring === ring).map((p) => G[p.planet]).join(', ') || '—'}</p>
+              <p className="text-[11px] font-bold text-white/60">{KOTA_RING_LABEL[ring]}</p>
+              <p className="text-xs text-white/80">{k.now.filter((p) => p.ring === ring).map((p) => `${G[p.planet]}${p.path === 'entering' ? ' ↘ in' : p.path === 'leaving' ? ' ↗ out' : ''}${p.retrograde && p.planet !== 'rahu' && p.planet !== 'ketu' ? ' (R)' : ''}`).join(', ') || '—'}</p>
               <p className="text-[10px] text-white/40">{k.layout.filter((x) => x.ring === ring).map((x) => x.name).join(', ')}</p>
             </div>
           ))}
         </div>
+        {texts['chakra.kota.paths'] && <Explain t={texts['chakra.kota.paths']} />}
+        {texts['chakra.kota.swami_pala'] && <Explain t={texts['chakra.kota.swami_pala']} />}
+        {(k.attacking?.length ?? 0) > 0 && <p className="text-xs text-rose-200/90">Coming in to attack: {k.attacking!.map((g: GrahaId) => G[g]).join(', ')}.</p>}
+        {(k.supporting?.length ?? 0) > 0 && <p className="text-xs text-emerald-200/90">Coming in to help: {k.supporting!.map((g: GrahaId) => G[g]).join(', ')}.</p>}
         {k.caution.length > 0 && <p className="text-xs text-rose-200/90">Go carefully: {k.caution.map((g: GrahaId) => G[g]).join(', ')} in the inner hall.</p>}
         {k.protection.length > 0 && <p className="text-xs text-emerald-200/90">Protecting: {k.protection.map((g: GrahaId) => G[g]).join(', ')} in the inner hall.</p>}
       </section>
@@ -276,12 +281,15 @@ function BasicsTab({ id }: { id: string }) {
 // ---------------------------------------------------------------- sign Dashas
 const SIGN_DASHA_NAME: Record<SignDasha['id'], string> = { narayana: 'Narayana', kendradi: 'Lagna Kendradi', sudasa: 'Sudasa', drig: 'Drig' };
 
+const KOTA_RING_LABEL = { inner: 'Stambha (the heart)', middle: 'Madhya (Durgantara)', boundary: 'Prakara (walls)', outer: 'Bahya (outside)' } as const;
+const GATI_LABEL = { mandooka: "frog's leap", markati: "monkey's leap", simhavalokana: "lion's leap" } as const;
+
 function SignDashasTab({ id }: { id: string }) {
   const [data, setData] = useState<SignDashasReport | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
-  const [which, setWhich] = useState<SignDasha['id']>('narayana');
+  const [which, setWhich] = useState<SignDasha['id'] | 'kalachakra'>('narayana');
   const [open, setOpen] = useState<number | null>(null);
   useEffect(() => {
     let live = true;
@@ -291,20 +299,58 @@ function SignDashasTab({ id }: { id: string }) {
       .catch((e) => { if (live) { setError(e.message); setState('error'); } });
     return () => { live = false; };
   }, [id, reload]);
-  const texts = useTexts(data?.dashas ? Object.values(data.dashas).map((d) => d.key) : []);
+  const texts = useTexts(data ? [...(data.dashas ? Object.values(data.dashas).map((d) => d.key) : []), ...(data.kalachakra?.keys ?? [])] : []);
   if (state === 'loading') return <p className="text-sm text-white/50">Working out the Dashas…</p>;
   if (state === 'error' || !data) return <EmptyState title="Couldn't make the Dashas" line={error || 'Check your internet and try again.'} actionLabel="Try again" onAction={() => setReload((n) => n + 1)} />;
-  if (!data.dashas) return <EmptyState title="Birth time needed" line="Sign-based Dashas start from the Lagna, so they need the birth time." />;
-  const d = data.dashas[which];
   const now = Date.now();
+  const chips = (
+    <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+      {([...(Object.keys(SIGN_DASHA_NAME) as Array<SignDasha['id']>), ...(data.kalachakra ? ['kalachakra' as const] : [])]).map((k) => (
+        <button key={k} type="button" onClick={() => { setWhich(k); setOpen(null); }} className={`min-h-11 px-3 rounded-full text-xs font-bold whitespace-nowrap ${which === k ? 'bg-white/15' : 'bg-white/5 text-white/60'}`}>{k === 'kalachakra' ? 'Kalachakra' : SIGN_DASHA_NAME[k]}</button>
+      ))}
+    </div>
+  );
+  if (which === 'kalachakra' && data.kalachakra) {
+    const kc = data.kalachakra;
+    return (
+      <>
+        {chips}
+        <section className={card} aria-label="Kalachakra Dasha">
+          <h2 className="text-sm font-bold">Kalachakra Dasha · {kc.group === 'savya' ? 'Savya (forward)' : 'Apasavya (backward)'}, {NAKSHATRA_NAMES[kc.nakshatra - 1]} pada {kc.pada}</h2>
+          <Explain t={texts['kalachakra.intro']} />
+          <p className="text-xs text-white/75">Deha (body): <b>{RASHI_NAMES[kc.deha - 1]}</b> · Jeeva (life): <b>{RASHI_NAMES[kc.jeeva - 1]}</b></p>
+          <Explain t={texts['kalachakra.deha_jeeva']} />
+          <div className="flex flex-col gap-1">
+            {kc.periods.map((p, i) => {
+              const isNow = Date.parse(p.start) <= now && Date.parse(p.end) > now;
+              return (
+                <div key={`${p.sign}-${i}`} className={`rounded-xl ${isNow ? 'bg-emerald-500/10' : 'bg-white/[0.03]'}`}>
+                  <button type="button" aria-expanded={open === i} onClick={() => setOpen(open === i ? null : i)} className="w-full min-h-11 px-2.5 text-left flex items-center gap-2 text-xs">
+                    <span className="flex-1 font-bold">{RASHI_NAMES[p.sign - 1]}{p.gati ? ` · ${GATI_LABEL[p.gati]}` : ''}</span>
+                    <span className="text-white/60">{formatDay(p.start)} to {formatDay(p.end)} · {p.years} yr</span>
+                  </button>
+                  {open === i && (
+                    <div className="px-2.5 pb-2 flex flex-col gap-1">
+                      {p.gati && <Explain t={texts[`kalachakra.gati.${p.gati}`]} />}
+                      <div className="grid grid-cols-2 gap-1">
+                        {p.sub.map((s) => <p key={s.start} className="text-[11px] text-white/65">{RASHI_NAMES[s.sign - 1]}: {formatDay(s.start)}</p>)}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      </>
+    );
+  }
+  if (!data.dashas || which === 'kalachakra') return <>{chips}<EmptyState title="Birth time needed" line="Sign-based Dashas start from the Lagna, so they need the birth time. Kalachakra works without it." /></>;
+  const d = data.dashas[which];
   return (
     <>
       {data.timeAccuracy === 'approximate' && <p className="text-xs text-amber-200/80">The birth time isn't exact, so these Dashas may start from a different sign.</p>}
-      <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
-        {(Object.keys(SIGN_DASHA_NAME) as Array<SignDasha['id']>).map((k) => (
-          <button key={k} type="button" onClick={() => { setWhich(k); setOpen(null); }} className={`min-h-11 px-3 rounded-full text-xs font-bold whitespace-nowrap ${which === k ? 'bg-white/15' : 'bg-white/5 text-white/60'}`}>{SIGN_DASHA_NAME[k]}</button>
-        ))}
-      </div>
+      {chips}
       <section className={card} aria-label={`${SIGN_DASHA_NAME[which]} Dasha`}>
         <h2 className="text-sm font-bold">{SIGN_DASHA_NAME[which]} Dasha · starts from {RASHI_NAMES[d.seed - 1]}</h2>
         <Explain t={texts[d.key]} />
