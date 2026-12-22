@@ -1143,3 +1143,40 @@ export interface SignDashasReport {
 export function getSignDashas(id: string): Promise<SignDashasReport> {
   return call<SignDashasReport>('GET', `/jyotish/profiles/${encodeURIComponent(id)}/sign-dashas`);
 }
+
+// ---------------------------------------------------------------- round 47: this year, month by month
+export type YearAheadAreaId = 'career' | 'money' | 'marriage' | 'health' | 'education' | 'property';
+export type AreaTone = 'good' | 'steady' | 'careful';
+export interface YearAheadEvent {
+  kind: 'ingress' | 'retrograde' | 'direct' | 'eclipse';
+  date: string;
+  graha: GrahaId | null;
+  toSign: number | null;
+  houseFromMoon: number | null;
+  eclipse: 'solar' | 'lunar' | null;
+  visibleHere: boolean | null;
+  key: string;
+  gocharKey: string | null;
+}
+export interface YearAheadMonth {
+  month: string; from: string; to: string; score: number; lean: Tone;
+  dasha: { mahadasha: GrahaId; antardasha: GrahaId; pratyantar: GrahaId } | null;
+  dashaChanges: Array<{ level: 'mahadasha' | 'antardasha' | 'pratyantar'; lord: GrahaId; start: string }>;
+  mudda: { planet: string; start: string; end: string } | null;
+  events: YearAheadEvent[];
+  saturn: 'sade_sati' | 'dhaiya_4' | 'dhaiya_8' | null;
+  areas: Array<{ id: YearAheadAreaId; tone: AreaTone; points: number; key: string }>;
+  bestDays: string[]; gentleDays: string[];
+  tip: { planet: GrahaId; key: string };
+  keys: string[];
+}
+export interface YearAhead {
+  from: string; to: string; timeZone: string;
+  months: YearAheadMonth[];
+  summary: { areas: Array<{ id: YearAheadAreaId; label: string; good: string[]; careful: string[] }>; bestMonths: string[]; gentleMonths: string[] };
+  keys: string[];
+}
+/** Twelve months from the month of `date`, read for one saved person at a place. */
+export async function getYearAhead(profileId: string, date: string, place: PanchangPlace): Promise<YearAhead> {
+  return (await call<{ yearAhead: YearAhead }>('GET', `/jyotish/profiles/${encodeURIComponent(profileId)}/year-ahead?date=${date}&${placeQuery(place)}`)).yearAhead;
+}

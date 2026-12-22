@@ -17,11 +17,11 @@ import { KundliChart } from './KundliChart';
 import { TONE_LABEL } from './ExplainSheet';
 import {
   formatDay, formatDegrees, formatMonthYear, getBookExtras, getChakras, getChartBasics, getDashas, getDoshas, getForecast100,
-  getLalKitab, getNadi, getSignDashas, getTransits, getVarshaphalFull, vargaAsChart,
+  getLalKitab, getNadi, getPanchangPlace, getSignDashas, getTransits, getVarshaphalFull, getYearAhead, todayIn, vargaAsChart,
   NAKSHATRA_NAMES, RASHI_NAMES,
   type BirthChart, type BookExtras, type ChartBasics, type ChakrasReport, type DashaReport, type DoshaReport, type ExplainText,
   type ExtrasReport, type ForecastYear, type FullReport, type LalKitabReport, type NadiReading, type SignDashasReport,
-  type TajakaYear, type TransitReport, type Varshaphal,
+  type TajakaYear, type TransitReport, type Varshaphal, type YearAhead,
 } from '../../lib/jyotishApi';
 
 export const GRAHA_LABEL: Record<string, string> = {
@@ -44,13 +44,16 @@ export interface DeepData {
   nadi: NadiReading | null;
   lalKitab: LalKitabReport | null;
   forecast: ForecastYear[] | null;
+  /** Round 47: twelve months from this month. */
+  yearAhead: YearAhead | null;
 }
 
 const quiet = <T,>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
 
 /** Everything the deeper parts need, fetched side by side. A part that fails is left out. */
 export async function loadDeep(id: string, now = new Date()): Promise<DeepData> {
-  const [doshas, dashas, signDashas, book, basics, chakras, transits, varsha, nadi, lalKitab, forecast] = await Promise.all([
+  const place = getPanchangPlace();
+  const [doshas, dashas, signDashas, book, basics, chakras, transits, varsha, nadi, lalKitab, forecast, yearAhead] = await Promise.all([
     quiet(getDoshas(id).then((x) => x.report)),
     quiet(getDashas(id)),
     quiet(getSignDashas(id)),
@@ -62,8 +65,9 @@ export async function loadDeep(id: string, now = new Date()): Promise<DeepData> 
     quiet(getNadi(id).then((x) => x.nadi)),
     quiet(getLalKitab(id).then((x) => x.lalKitab)),
     quiet(getForecast100(id).then((x) => x.years)),
+    quiet(getYearAhead(id, todayIn(place.timeZone), place)),
   ]);
-  return { doshas, dashas, signDashas, book, basics, chakras, transits, varsha, nadi, lalKitab, forecast };
+  return { doshas, dashas, signDashas, book, basics, chakras, transits, varsha, nadi, lalKitab, forecast, yearAhead };
 }
 
 /** The explanation keys the deeper parts show, to fetch with the report's own keys. */
@@ -103,6 +107,7 @@ export function deepKeys(d: DeepData, x: ExtrasReport | null): string[] {
     add(tj.yearLord.key);
     tj.yogas.forEach((y) => add(y.key));
   }
+  d.yearAhead?.keys.forEach(add);
   x?.rudraksha.forEach((r) => add(r.key));
   x?.lucky.keys.forEach(add);
   return [...k];
@@ -158,6 +163,7 @@ const PLANETS7 = ['sun', 'moon', 'mars', 'mercury', 'jupiter', 'venus', 'saturn'
 export function deepContents(d: DeepData, r: FullReport): Array<{ id: string; title: string }> {
   const out: Array<{ id: string; title: string }> = [];
   const push = (ok: unknown, id: string, title: string) => { if (ok) out.push({ id, title }); };
+  push(d.yearAhead?.months.length, 'year_ahead', 'This year, month by month');
   push(d.doshas, 'doshas', 'Doshas');
   push(d.doshas, 'remedies', 'Remedies');
   push(r.vimshottari.mahadashas.length, 'antardasha', 'Antardasha dates');
