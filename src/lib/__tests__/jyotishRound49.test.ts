@@ -41,3 +41,25 @@ describe('round 49 Learn pages', () => {
     expect(Object.keys(GROUP_TITLE)).toHaveLength(12);
   });
 });
+
+describe('round 50 Read more on Learn words', () => {
+  const groups = [
+    { id: 'nakshatra', topics: [{ id: '1' }] },
+    { id: 'dosha', topics: [{ id: 'manglik' }, { id: 'sade_sati' }] },
+    { id: 'varga', topics: [{ id: 'D9' }, { id: 'D10' }] },
+    { id: 'dasha', topics: [{ id: 'pratyantar' }] },
+  ];
+  it('links a word with a full page to that page, or to its group', async () => {
+    const { glossaryPage } = await import('../../components/jyotish/learnLinks');
+    expect(glossaryPage('glossary.nakshatra', groups)).toBe('/jyotish/learn?group=nakshatra');
+    expect(glossaryPage('glossary.navamsa', groups)).toBe('/jyotish/learn/varga/D9');
+    expect(glossaryPage('glossary.manglik', groups)).toBe('/jyotish/learn/dosha/manglik');
+    expect(glossaryPage('glossary.pratyantar', groups)).toBe('/jyotish/learn/dasha/pratyantar');
+  });
+  it('gives no link for a word without a page, or before the pages load', async () => {
+    const { glossaryPage } = await import('../../components/jyotish/learnLinks');
+    expect(glossaryPage('glossary.ayanamsha', groups)).toBeNull();
+    expect(glossaryPage('glossary.navamsa', [])).toBeNull();
+    expect(glossaryPage('glossary.tithi', groups)).toBeNull();
+  });
+});
