@@ -139,3 +139,46 @@ export const unhideCreatorGame = async (gameId: string) =>
 export interface GameReport { reason: string; details: string | null; createdAt: string }
 export const getCreatorGameReports = async (gameId: string) =>
   (await call<{ reports: GameReport[] }>("GET", `/creator-games/review/games/${encodeURIComponent(gameId)}/reports`)).reports;
+
+// ---- Creator round 7: Discover, likes, leaderboards ----------------------------
+
+export const CREATOR_GAME_CATEGORIES: { id: string; label: string; emoji: string }[] = [
+  { id: "casual", label: "Casual", emoji: "🎈" },
+  { id: "puzzle", label: "Puzzle", emoji: "🧩" },
+  { id: "action", label: "Action", emoji: "💥" },
+  { id: "arcade", label: "Arcade", emoji: "👾" },
+  { id: "racing", label: "Racing", emoji: "🏎️" },
+  { id: "sports", label: "Sports", emoji: "🏏" },
+  { id: "strategy", label: "Strategy", emoji: "♟️" },
+  { id: "word", label: "Word", emoji: "🔤" },
+  { id: "quiz", label: "Quiz", emoji: "❓" },
+  { id: "adventure", label: "Adventure", emoji: "🗺️" },
+  { id: "kids", label: "Kids", emoji: "🧸" },
+  { id: "other", label: "Other", emoji: "🎮" },
+];
+export const categoryEmoji = (id: string) => CREATOR_GAME_CATEGORIES.find((c) => c.id === id)?.emoji ?? "🎮";
+
+export const listCreatorGames = async (opts: { sort?: "popular" | "new"; category?: string; q?: string; limit?: number; offset?: number } = {}) => {
+  const qs = new URLSearchParams();
+  if (opts.sort) qs.set("sort", opts.sort);
+  if (opts.category) qs.set("category", opts.category);
+  if (opts.q) qs.set("q", opts.q);
+  if (opts.limit) qs.set("limit", String(opts.limit));
+  if (opts.offset) qs.set("offset", String(opts.offset));
+  const q = qs.toString();
+  return (await call<{ games: CreatorGame[] }>("GET", `/creator-games${q ? `?${q}` : ""}`)).games;
+};
+
+export const likeCreatorGame = (gameId: string, liked: boolean) =>
+  call<{ likes: number; likedByMe: boolean }>(liked ? "POST" : "DELETE", `/creator-games/${encodeURIComponent(gameId)}/like`);
+
+export interface CreatorGameLeaderboard {
+  entries: { rank: number; username: string | null; displayName: string | null; avatarUrl: string | null; score: number; isMe: boolean }[];
+  me: { rank: number; score: number } | null;
+}
+export const getCreatorGameLeaderboard = (gameId: string) =>
+  call<CreatorGameLeaderboard>("GET", `/creator-games/${encodeURIComponent(gameId)}/leaderboard`);
+
+/** A link that opens the game in SkrimChat. */
+export const creatorGameLink = (gameId: string, origin: string = typeof window !== "undefined" ? window.location.origin : "") =>
+  `${origin}/games/c/${encodeURIComponent(gameId)}`;

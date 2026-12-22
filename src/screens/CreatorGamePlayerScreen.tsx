@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ChevronLeft, Loader2, Flag } from 'lucide-react';
+import { ChevronLeft, Loader2, Flag, Heart, Share2, Trophy } from 'lucide-react';
+import { GameLeaderboardSheet } from '../components/creatorGames/GameLeaderboardSheet';
+import { PulseSendSheet } from '../components/PulseSheets';
 import { ReportGameSheet } from '../components/creatorGames/ReportGameSheet';
 import { useHideBottomTabs } from '../store/bottomTabsStore';
 import { getSignalingHttpUrl } from '../lib/getSignalingUrl';
 import {
-  getCreatorGame, startCreatorGamePlay, endCreatorGamePlay,
+  getCreatorGame, startCreatorGamePlay, endCreatorGamePlay, likeCreatorGame, creatorGameLink,
   type CreatorGame, CreatorGamesApiError,
 } from '../lib/creatorGamesApi';
 import { resolvePlayUrl, sandboxFor, parseGameMessage } from '../lib/creatorGames/player';
@@ -33,6 +35,38 @@ export default function CreatorGamePlayerScreen() {
   const [best, setBest] = useState<number | null>(null);
   const [lastScore, setLastScore] = useState<number | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
+  // Creator round 7: likes, leaderboard, sharing.
+  const [boardOpen, setBoardOpen] = useState(false);
+  const [chatShareOpen, setChatShareOpen] = useState(false);
+  const [shareMenu, setShareMenu] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [liked, setLiked] = useState(false);
+  const [likes, setLikes] = useState(0);
+  useEffect(() => { if (game) { setLiked(!!game.likedByMe); setLikes(game.likes); } }, [game]);
+  const toggleLike = async () => {
+    if (!game) return;
+    const next = !liked;
+    setLiked(next);
+    setLikes((n) => Math.max(0, n + (next ? 1 : -1)));
+    try {
+      const r = await likeCreatorGame(game.gameId, next);
+      setLiked(r.likedByMe);
+      setLikes(r.likes);
+    } catch {
+      setLiked(!next);
+      setLikes((n) => Math.max(0, n + (next ? -1 : 1)));
+    }
+  };
+  const shareLink = game ? creatorGameLink(game.gameId) : '';
+  const shareOut = async () => {
+    if (!game) return;
+    setShareMenu(false);
+    const text = `Play "${game.title}" on SkrimChat`;
+    if (navigator.share) {
+      try { await navigator.share({ title: game.title, text, url: shareLink }); return; } catch { /* closed */ return; }
+    }
+    try { await navigator.clipboard.writeText(`${text} ${shareLink}`); setNotice('Link copied.'); } catch { setNotice("Couldn't copy the link."); }
+  };
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const playIdRef = useRef<string | null>(null);
   const topScoreRef = useRef<number | null>(null);
@@ -136,6 +170,9 @@ export default function CreatorGamePlayerScreen() {
         </button>
         <div className="flex-1 min-w-0">
           <h1 className="font-bold text-sm truncate">{game?.title ?? 'Game'}</h1>
+          {game?.creator && !testMode && (
+            <p className="text-[11px] text-gray-400 truncate">by {game.creator.displayName || (game.creator.username ? `@${game.creator.username}` : 'a creator')}</p>
+          )}
           {testMode ? (
             <p className="text-[11px] text-amber-300">Test: only you can see this until it's approved</p>
           ) : best !== null ? (
@@ -144,6 +181,28 @@ export default function CreatorGamePlayerScreen() {
             <p className="text-[11px] text-gray-400">Score: {lastScore.toLocaleString()}</p>
           ) : null}
         </div>
+        {game && game.status === 'live' && (
+          <>
+            <button type="button" aria-label={liked ? 'Unlike' : 'Like'} aria-pressed={liked} onClick={toggleLike} className="min-w-11 h-11 px-2 rounded-full flex items-center justify-center gap-1 hover:bg-white/10">
+              <Heart className={`w-5 h-5 ${liked ? 'fill-neon-pink text-neon-pink' : 'text-gray-300'}`} />
+              <span className="text-xs text-gray-300">{likes.toLocaleString()}</span>
+            </button>
+            <button type="button" aria-label="Leaderboard" onClick={() => setBoardOpen(true)} className="w-11 h-11 rounded-full flex items-center justify-center text-gray-300 hover:bg-white/10">
+              <Trophy className="w-5 h-5" />
+            </button>
+            <div className="relative">
+              <button type="button" aria-label="Share" aria-expanded={shareMenu} onClick={() => setShareMenu((v) => !v)} className="w-11 h-11 rounded-full flex items-center justify-center text-gray-300 hover:bg-white/10">
+                <Share2 className="w-5 h-5" />
+              </button>
+              {shareMenu && (
+                <div className="absolute right-0 top-full mt-1 z-50 w-44 rounded-xl bg-skrim-surface-2 border border-white/10 overflow-hidden">
+                  <button type="button" onClick={() => { setShareMenu(false); setChatShareOpen(true); }} className="w-full text-left px-4 min-h-11 text-sm text-gray-200 hover:bg-white/5">Send to a chat</button>
+                  <button type="button" onClick={shareOut} className="w-full text-left px-4 min-h-11 text-sm text-gray-200 hover:bg-white/5">Share link</button>
+                </div>
+              )}
+            </div>
+          </>
+        )}
         {/* Creator round 6: anyone but the owner can report a live game. */}
         {game && !game.isOwner && game.status === 'live' && (
           <button type="button" aria-label="Report this game" onClick={() => setReportOpen(true)} className="w-11 h-11 rounded-full flex items-center justify-center text-gray-400 hover:bg-white/10">
@@ -152,6 +211,17 @@ export default function CreatorGamePlayerScreen() {
         )}
       </header>
       {reportOpen && game && <ReportGameSheet gameId={game.gameId} title={game.title} onClose={() => setReportOpen(false)} />}
+      {boardOpen && game && <GameLeaderboardSheet gameId={game.gameId} title={game.title} onClose={() => setBoardOpen(false)} />}
+      {game && (
+        <PulseSendSheet
+          isOpen={chatShareOpen}
+          onClose={() => setChatShareOpen(false)}
+          post={{ id: `creator_game_${game.gameId}`, caption: game.title }}
+          linkShare={{ url: shareLink, message: `Play "${game.title}" on SkrimChat\n${shareLink}`, title: 'Share game 🎮' }}
+          onShareComplete={(_t, message) => setNotice(message || null)}
+        />
+      )}
+      {notice && <p className="text-[11px] text-neon-blue text-center py-1" role="status">{notice}</p>}
 
       <div className="flex-1 min-h-0 flex items-center justify-center bg-black">
         {error ? (

@@ -35,3 +35,18 @@ describe("Creator round 5 — game player", () => {
     expect(parseGameMessage("score:5")).toBeNull();
   });
 });
+
+import { creatorGameLink, categoryEmoji, CREATOR_GAME_CATEGORIES } from "../creatorGamesApi";
+
+describe("Creator round 7 — games in Discover", () => {
+  it("builds a link that opens the game in the app", () => {
+    expect(creatorGameLink("abc-123", "https://skrim.example")).toBe("https://skrim.example/games/c/abc-123");
+    expect(creatorGameLink("a/b", "https://skrim.example")).toBe("https://skrim.example/games/c/a%2Fb");
+  });
+  it("has a picture for every category the server knows", () => {
+    for (const id of ["casual", "puzzle", "action", "arcade", "racing", "sports", "strategy", "word", "quiz", "adventure", "kids", "other"]) {
+      expect(CREATOR_GAME_CATEGORIES.some((c) => c.id === id)).toBe(true);
+    }
+    expect(categoryEmoji("nope")).toBe("🎮");
+  });
+});
