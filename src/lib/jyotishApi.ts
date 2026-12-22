@@ -897,8 +897,35 @@ export async function getNameNakshatra(name: string): Promise<NameNakshatra[]> {
 export async function getBabyNames(sounds: string[], gender: NameGender): Promise<BabyName[]> {
   return (await call<{ names: BabyName[] }>('GET', `/jyotish/baby-names?sounds=${encodeURIComponent(sounds.join(','))}&gender=${gender}`)).names;
 }
-export function getProfileBabyNames(id: string, gender: NameGender): Promise<{ naming: NamingReport; padaNames: BabyName[]; nakshatraNames: BabyName[]; timeAccuracy: TimeAccuracy }> {
-  return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/baby-names?gender=${gender}`);
+/** Round 44: the style of names to suggest. */
+export type NameStyle = 'sanskrit' | 'hindi' | 'telugu' | 'tamil' | 'kannada' | 'modern' | 'any';
+/** Round 44: an editor's name or a built-in one (builtIn), with the styles it is used in. */
+export type ShownName = BabyName & { builtIn?: boolean; styles?: string[] };
+export interface BabyNamesResult { naming: NamingReport; padaNames: ShownName[]; nakshatraNames: ShownName[]; timeAccuracy: TimeAccuracy }
+export function getProfileBabyNames(id: string, gender: NameGender, style: NameStyle = 'any'): Promise<BabyNamesResult> {
+  return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/baby-names?gender=${gender}&style=${style}`);
+}
+/** Round 44: names straight from the baby's birth details (sent in the body, never in the address; nothing is saved). */
+export function getBabyNamesFromBirth(b: { date: string; time: string; latitude: number; longitude: number; timeZone: string; gender: Gender | null; style: NameStyle }): Promise<BabyNamesResult> {
+  return call('POST', '/jyotish/baby-names/from-birth', b);
+}
+const NAME_STYLE_KEY = 'skrim_jyotish_name_style';
+export function getNameStyle(): NameStyle {
+  try { return (localStorage.getItem(NAME_STYLE_KEY) as NameStyle) || 'any'; } catch { return 'any'; }
+}
+export function setNameStyle(s: NameStyle): void {
+  try { localStorage.setItem(NAME_STYLE_KEY, s); } catch { /* storage blocked */ }
+}
+const FAV_NAMES_KEY = 'skrim_jyotish_fav_names';
+/** Favourite names are kept on this device only. */
+export function getFavouriteNames(): string[] {
+  try { const v = JSON.parse(localStorage.getItem(FAV_NAMES_KEY) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 500) : []; } catch { return []; }
+}
+export function toggleFavouriteName(name: string): string[] {
+  const now = getFavouriteNames();
+  const next = now.includes(name) ? now.filter((n) => n !== name) : [...now, name];
+  try { localStorage.setItem(FAV_NAMES_KEY, JSON.stringify(next)); } catch { /* storage blocked */ }
+  return next;
 }
 export function getEditorBabyNames(): Promise<{ names: BabyName[]; canApprove: boolean }> {
   return call('GET', '/jyotish/editor/baby-names');
