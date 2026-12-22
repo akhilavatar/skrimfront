@@ -16,8 +16,9 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { KundliChart } from '../components/jyotish/KundliChart';
 import { TONE_LABEL } from '../components/jyotish/ExplainSheet';
 import { OmIcon } from '../components/jyotish/OmIcon';
-import { DeepSections, deepContents, deepKeys, GRAHA_LABEL, loadDeep, ord, Section, Words, type DeepData } from '../components/jyotish/ReportDeep';
+import { DeepSections, deepContents, deepKeys, GRAHA_LABEL, loadDeep, ord, Section, SpanContext, Words, type DeepData } from '../components/jyotish/ReportDeep';
 import { monthName, YearAheadSection } from '../components/jyotish/YearAheadReport';
+import { reportSpans } from '../components/jyotish/reportSpans';
 import {
   formatDay, formatDegrees, formatMonthYear, getExtras, getFullReport, getJyotishLang, getLanguages, getReportSections, getTexts, setJyotishLang, vargaAsChart,
   DIGNITY_LABEL, NAKSHATRA_NAMES, RASHI_NAMES,
@@ -160,8 +161,11 @@ function ReportBody({ profile, r, texts, rtl, lang, more }: { profile: ReportPro
     return v ? vargaAsChart(c, v) : null;
   }, [r, c]);
   const now = Date.now();
+  const { t: ui } = useJyotishUi();
+  const spanFor = useMemo(() => reportSpans(ui, more.deep), [ui, more.deep]);
 
   return (
+    <SpanContext.Provider value={spanFor}>
     <article dir={rtl ? 'rtl' : 'ltr'} lang={lang} className="bg-white text-neutral-900 rounded-2xl p-5 max-w-3xl mx-auto">
       <header className="report-section report-cover text-center flex flex-col items-center justify-center gap-2 py-10 border-b border-neutral-200">
         <OmIcon className="w-16 h-16 text-violet-700" />
@@ -172,7 +176,9 @@ function ReportBody({ profile, r, texts, rtl, lang, more }: { profile: ReportPro
           Born {formatDay(`${profile.date}T12:00:00Z`)}{profile.time ? `, ${profile.time}` : ', time unknown'}{profile.placeLabel ? `, ${profile.placeLabel}` : ''}
         </p>
         {profile.gender && <p className="text-xs text-neutral-500 capitalize">{profile.gender}</p>}
-        <p className="text-[11px] text-neutral-500 mt-4">Report made {formatDay(r.generatedAt)}. Lahiri ayanamsha, {c.settings.nodeType} Rahu, whole-sign houses.</p>
+        <p className="report-prepared text-sm font-bold text-violet-800 mt-4">{ui('ui.report.prepared_on', 'Prepared on')} {formatDay(r.generatedAt)}</p>
+        <div className="report-timespan max-w-md text-start text-neutral-700"><Words k="report.timespan" texts={texts} /></div>
+        <p className="text-[11px] text-neutral-500 mt-2">Lahiri ayanamsha, {c.settings.nodeType} Rahu, whole-sign houses.</p>
       </header>
 
       <Contents r={r} more={more} />
@@ -274,7 +280,7 @@ function ReportBody({ profile, r, texts, rtl, lang, more }: { profile: ReportPro
         </Section>
       )}
 
-      <Section id="areas" title="Life areas" why="areas" texts={texts}>
+      <Section id="areas" title="Life areas" why="areas" texts={texts} lead={<Words k="report.areas_lifetime" texts={texts} />}>
         {r.areas.map((a) => (
           <div key={a.id} className="flex flex-col gap-1.5 pb-2">
             <p className="text-[15px] font-bold flex items-center gap-2">
@@ -331,8 +337,10 @@ function ReportBody({ profile, r, texts, rtl, lang, more }: { profile: ReportPro
         <p className="text-[11px] text-neutral-500">Jyotish Mitra follows traditional astrology. Readings are guidance, not guarantees, and they don't replace medical, legal or financial advice.</p>
       </section>
     </article>
+    </SpanContext.Provider>
   );
 }
+
 
 /** Round 25: the extra sections in the printed report. */
 function MoreSections({ s, x, texts }: { s: ReportSections | null; x: ExtrasReport | null; texts: Record<string, ExplainText> }) {

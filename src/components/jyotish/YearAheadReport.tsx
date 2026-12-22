@@ -144,7 +144,7 @@ function Month({ m, texts }: { m: YearAheadMonth; texts: Record<string, ExplainT
 
 export function YearAheadSection({ y, texts }: { y: YearAhead; texts: Record<string, ExplainText> }) {
   return (
-    <Section id="year_ahead" title={`This year, month by month (${monthName(y.months[0].month)} to ${monthName(y.months[y.months.length - 1].month)})`} why="year_ahead" texts={texts}>
+    <Section id="year_ahead" title="This year, month by month" why="year_ahead" texts={texts}>
       <Words k="yearahead.intro" texts={texts} heading />
       <Summary y={y} texts={texts} />
       <Words k="yearahead.dates" texts={texts} />
