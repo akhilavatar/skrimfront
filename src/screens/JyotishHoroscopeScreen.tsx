@@ -6,6 +6,10 @@
  * writes them. Lucky colour, number and direction. Your day score with what
  * it is made of, a month of good and bad days that can be saved to the phone
  * calendar, and the daily notification setting.
+ *
+ * Round 43: "For me" shows a saved person's own horoscope (their Moon and
+ * Lagna, Ashtakavarga, Dasha, Sade Sati, gender and place); "By Moon sign"
+ * keeps the general Rashifal.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -13,6 +17,7 @@ import { Bell, CalendarPlus, ChevronLeft, Info } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ExplainSheet, TONE_LABEL, type ExplainTarget } from '../components/jyotish/ExplainSheet';
 import { buildIcs, downloadIcs } from '../lib/jyotishIcs';
+import { PersonalHoroscope } from '../components/jyotish/PersonalHoroscope';
 import {
   formatPanchangTime, getDayScore, getHoroscopeSign, getJyotishSettings, getMonthScores, getPanchangPlace, getProfileChart, getRashifal,
   getTexts, listProfiles, saveJyotishSettings, setHoroscopeSign, todayIn, RASHI_NAMES,
@@ -41,6 +46,9 @@ export default function JyotishHoroscopeScreen() {
   const [reload, setReload] = useState(0);
   const [explain, setExplain] = useState<ExplainTarget | null>(null);
   const [profiles, setProfiles] = useState<BirthProfile[]>([]);
+  // Round 43: "For me" reads one saved person's own chart; "By Moon sign" is the general Rashifal.
+  const [mode, setMode] = useState<'me' | 'sign'>('me');
+  const forMe = mode === 'me' && profiles.length > 0;
   const say = (key: string, label: string) => setExplain({ key, label });
 
   // First visit: use my own Moon sign if I have a profile.
@@ -103,20 +111,27 @@ export default function JyotishHoroscopeScreen() {
             </button>
           ))}
         </div>
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Moon sign">
+        {profiles.length > 0 && (
+          <div className="flex gap-2" role="radiogroup" aria-label="Whose horoscope">
+            <button type="button" role="radio" aria-checked={forMe} onClick={() => setMode('me')} className={`flex-1 min-h-10 rounded-full text-xs font-bold ${forMe ? 'bg-premium-gold/25 text-white' : 'bg-white/5 text-white/60'}`}>For me (my chart)</button>
+            <button type="button" role="radio" aria-checked={!forMe} onClick={() => setMode('sign')} className={`flex-1 min-h-10 rounded-full text-xs font-bold ${!forMe ? 'bg-premium-gold/25 text-white' : 'bg-white/5 text-white/60'}`}>By Moon sign</button>
+          </div>
+        )}
+        {!forMe && <div className="flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Moon sign">
           {RASHI_NAMES.map((n, i) => (
             <button key={n} type="button" aria-pressed={sign === i + 1} onClick={() => pickSign(i + 1)} className={`shrink-0 min-h-9 px-3 rounded-full text-xs font-bold ${sign === i + 1 ? 'bg-premium-gold/25 text-white' : 'bg-white/5 text-white/55'}`}>
               {n}
             </button>
           ))}
-        </div>
+        </div>}
       </header>
 
       <div className="p-4 flex flex-col gap-4">
-        {state === 'loading' && <p className="text-sm text-white/50">Working it out…</p>}
-        {state === 'error' && <EmptyState title="Couldn't load the horoscope" line={error || 'Check your internet and try again.'} actionLabel="Try again" onAction={() => setReload((n) => n + 1)} />}
+        {forMe && <PersonalHoroscope profiles={profiles} period={period} today={today} place={place} say={say} />}
+        {!forMe && state === 'loading' && <p className="text-sm text-white/50">Working it out…</p>}
+        {!forMe && state === 'error' && <EmptyState title="Couldn't load the horoscope" line={error || 'Check your internet and try again.'} actionLabel="Try again" onAction={() => setReload((n) => n + 1)} />}
 
-        {state === 'ready' && mine && (
+        {!forMe && state === 'ready' && mine && (
           <>
             <p className="text-xs text-white/55">For Moon sign {RASHI_NAMES[sign - 1]} · {data!.from === data!.to ? data!.from : `${data!.from} to ${data!.to}`}</p>
             <section className="flex flex-col gap-2" aria-label="Rashifal">
@@ -142,7 +157,7 @@ export default function JyotishHoroscopeScreen() {
           </>
         )}
 
-        {profiles.length > 0 && <YourDay profiles={profiles} today={today} say={say} />}
+        {profiles.length > 0 && !forMe && <YourDay profiles={profiles} today={today} say={say} />}
         {profiles.length > 0 && <DailyPushSetting profiles={profiles} />}
 
         <p className="text-[11px] text-white/40 leading-relaxed">Horoscopes are general guidance from planetary positions. They don't replace medical, legal or financial advice.</p>

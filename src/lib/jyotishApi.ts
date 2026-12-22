@@ -642,6 +642,25 @@ export async function getRashifal(period: HoroscopePeriod, date: string, tz: str
 export async function getDayScore(profileId: string, date: string, place: PanchangPlace): Promise<DayScore> {
   return (await call<{ dayScore: DayScore }>('GET', `/jyotish/profiles/${encodeURIComponent(profileId)}/day-score?date=${date}&${placeQuery(place)}`)).dayScore;
 }
+/** Round 43: one person's own horoscope for a day, week, month or year. */
+export interface PersonalItem {
+  graha: GrahaId; rashi: number; start: string; end: string;
+  houseFromMoon: number; houseFromLagna: number | null; supportive: boolean;
+  ownPoints: number | null; totalPoints: number; key: string; lagnaKey: string | null;
+}
+export interface PersonalHoroscope {
+  period: HoroscopePeriod; from: string; to: string; timeZone: string; gender: Gender | null;
+  score: number; lean: Tone; items: PersonalItem[];
+  dasha: { mahadasha: GrahaId; antardasha: GrahaId; pratyantar: GrahaId; antardashaEnd: string; keys: string[] } | null;
+  saturn: { kind: 'sade_sati' | 'dhaiya_4' | 'dhaiya_8'; start: string; end: string; key: string } | null;
+  partner: Array<{ planet: GrahaId; houseFromMoon: number; supportive: boolean; key: string }>;
+  day: { score: number; label: string; timings: Record<'rahuKalam' | 'yamaganda' | 'gulikaKalam' | 'abhijit', { start: string; end: string }> | null } | null;
+  bestDays: string[]; gentleDays: string[]; lucky: Lucky; keys: string[];
+}
+export async function getPersonalHoroscope(profileId: string, period: HoroscopePeriod, date: string, place: PanchangPlace): Promise<{ horoscope: PersonalHoroscope; timeAccuracy: TimeAccuracy }> {
+  const r = await call<{ horoscope: PersonalHoroscope; timeAccuracy: TimeAccuracy }>('GET', `/jyotish/profiles/${encodeURIComponent(profileId)}/personal-horoscope?period=${period}&date=${date}&${placeQuery(place)}`);
+  return { horoscope: r.horoscope, timeAccuracy: r.timeAccuracy };
+}
 export async function getMonthScores(profileId: string, year: number, month: number, place: PanchangPlace): Promise<Array<Pick<DayScore, 'date' | 'score' | 'label'>>> {
   return (await call<{ days: Array<Pick<DayScore, 'date' | 'score' | 'label'>> }>('GET', `/jyotish/profiles/${encodeURIComponent(profileId)}/month-scores?year=${year}&month=${month}&${placeQuery(place)}`)).days;
 }
