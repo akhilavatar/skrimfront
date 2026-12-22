@@ -265,10 +265,13 @@ export async function loadStarterDrafts(lang: string): Promise<StarterLoad> {
 
 // ---------------------------------------------------------------- round 3
 export type Relation = 'self' | 'family' | 'friend' | 'child' | 'other';
+/** Round 40: optional gender on a birth profile. */
+export type Gender = 'male' | 'female' | 'other';
 export interface BirthProfile {
   id: string;
   name: string;
   relation: Relation;
+  gender?: Gender | null;
   date: string;
   time: string | null;
   timeAccuracy: TimeAccuracy;
@@ -284,6 +287,7 @@ export interface BirthProfile {
 export interface ProfileInput {
   name: string;
   relation: Relation;
+  gender?: Gender | null;
   date: string;
   time: string | null;
   timeAccuracy: TimeAccuracy;

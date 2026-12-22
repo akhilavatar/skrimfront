@@ -23,11 +23,13 @@ import {
   placeNear,
   searchPlaces,
   type BirthProfile,
+  type Gender,
   type Place,
   type ProfileInput,
   type Relation,
   type TimeAccuracy,
 } from '../../lib/jyotishApi';
+import { LanguagePicker } from './LanguagePicker';
 
 const RELATIONS: Array<{ id: Relation; label: string }> = [
   { id: 'self', label: 'Me' },
@@ -35,6 +37,12 @@ const RELATIONS: Array<{ id: Relation; label: string }> = [
   { id: 'child', label: 'My child' },
   { id: 'friend', label: 'Friend' },
   { id: 'other', label: 'Someone else' },
+];
+// Round 40: optional; it shapes readings such as baby names and the personal horoscope.
+const GENDERS: Array<{ id: Gender; label: string }> = [
+  { id: 'male', label: 'Male' },
+  { id: 'female', label: 'Female' },
+  { id: 'other', label: 'Other' },
 ];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const STEPS = ['who', 'date', 'time', 'place', 'check'] as const;
@@ -141,6 +149,7 @@ export function ProfileForm({ initial, hasSelf, busy, error, onSave, onCancel }:
   const [name, setName] = useState(initial?.name ?? '');
   const [relation, setRelation] = useState<Relation>(initial?.relation ?? (hasSelf ? 'family' : 'self'));
   const [consent, setConsent] = useState(!!initial && initial.relation !== 'self');
+  const [gender, setGender] = useState<Gender | null>(initial?.gender ?? null);
 
   // date
   const init = initial?.date ? initial.date.split('-').map(Number) : [thisYear - 25, 1, 1];
@@ -243,6 +252,7 @@ export function ProfileForm({ initial, hasSelf, busy, error, onSave, onCancel }:
     onSave({
       name: name.trim(),
       relation,
+      gender,
       date,
       time: accuracy === 'unknown' ? null : time,
       timeAccuracy: accuracy,
@@ -300,6 +310,14 @@ export function ProfileForm({ initial, hasSelf, busy, error, onSave, onCancel }:
                 {RELATIONS.filter((r) => r.id !== 'self' || !hasSelf || initial?.relation === 'self').map((r) => (
                   <button key={r.id} type="button" onClick={() => setRelation(r.id)} className={chip(relation === r.id)} aria-pressed={relation === r.id}>{r.label}</button>
                 ))}
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="text-sm font-medium text-gray-300">Gender <span className="text-white/40 font-normal">(optional)</span></span>
+                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Gender">
+                  {GENDERS.map((g) => (
+                    <button key={g.id} type="button" role="radio" aria-checked={gender === g.id} onClick={() => setGender(gender === g.id ? null : g.id)} className={chip(gender === g.id)}>{g.label}</button>
+                  ))}
+                </div>
               </div>
               {relation !== 'self' && (
                 <label className="flex items-start gap-3 text-sm text-white/80 rounded-2xl bg-white/[0.04] border border-white/10 p-3">
@@ -427,7 +445,7 @@ export function ProfileForm({ initial, hasSelf, busy, error, onSave, onCancel }:
             <div className="flex flex-col gap-3">
               {head(<Check className="w-6 h-6 text-emerald-300" aria-hidden />, 'All correct?', 'Tap a row to change it.')}
               {[
-                { s: 'who' as Step, label: 'Name', value: `${name.trim() || '—'} · ${RELATIONS.find((r) => r.id === relation)?.label}` },
+                { s: 'who' as Step, label: 'Name', value: [name.trim() || '—', RELATIONS.find((r) => r.id === relation)?.label, GENDERS.find((g) => g.id === gender)?.label].filter(Boolean).join(' · ') },
                 { s: 'date' as Step, label: 'Date of birth', value: prettyDate },
                 { s: 'time' as Step, label: 'Time of birth', value: prettyTime },
                 { s: 'place' as Step, label: 'Place of birth', value: prettyPlace },
@@ -437,6 +455,7 @@ export function ProfileForm({ initial, hasSelf, busy, error, onSave, onCancel }:
                   <span className="block text-sm font-bold">{row.value}</span>
                 </button>
               ))}
+              <LanguagePicker compact />
             </div>
           )}
         </motion.div>
