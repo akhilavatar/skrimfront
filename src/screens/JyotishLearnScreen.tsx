@@ -2,13 +2,18 @@
  * Jyotish Mitra round 2 — Learn: astrology words in simple language.
  * Shows only the glossary entries the astrologer has approved, in the
  * reader's chosen language (English when a translation isn't approved yet).
+ *
+ * Round 49: beside the words, 12 groups of full pages (Nakshatras, Rashis,
+ * planets, houses, Panchang parts, yogas, doshas, Dashas, divisional charts).
+ * Each row keeps its short line; "Read more" opens the full page.
  */
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, BookOpen, PenLine } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ChevronLeft, BookOpen, PenLine, ChevronRight } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ExplainSheet, isExpertMode, setExpertMode, type ExplainTarget } from '../components/jyotish/ExplainSheet';
-import { getEditorMe, getJyotishLang, getLanguages, getTextsByPrefix, setJyotishLang, type ExplainText, type Language } from '../lib/jyotishApi';
+import { GROUP_TITLE } from '../components/jyotish/learnLinks';
+import { getEditorMe, getJyotishLang, getLanguages, getLearnGroups, getTexts, getTextsByPrefix, setJyotishLang, type ExplainText, type Language, type LearnGroup } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
 
 export default function JyotishLearnScreen() {
@@ -22,6 +27,12 @@ export default function JyotishLearnScreen() {
   const [canEdit, setCanEdit] = useState(false);
   const [open, setOpen] = useState<ExplainTarget | null>(null);
   const [retry, setRetry] = useState(0);
+  // Round 49: which group is showing ('words' is the glossary), kept in the address so Back returns here.
+  const [params, setParams] = useSearchParams();
+  const group = params.get('group') || 'words';
+  const [groups, setGroups] = useState<LearnGroup[]>([]);
+  const [pages, setPages] = useState<Record<string, ExplainText>>({});
+  const [summaries, setSummaries] = useState<Record<string, ExplainText>>({});
 
   useEffect(() => {
     getLanguages().then(setLanguages).catch(() => {});
@@ -40,6 +51,26 @@ export default function JyotishLearnScreen() {
       .catch(() => live && setState('error'));
     return () => { live = false; };
   }, [lang, retry]);
+
+  useEffect(() => {
+    let live = true;
+    getLearnGroups()
+      .then(async (g) => {
+        if (!live) return;
+        setGroups(g);
+        const [p, s] = await Promise.all([
+          getTextsByPrefix('learn.', lang),
+          getTexts(g.flatMap((x) => x.topics.map((t) => t.summaryKey).filter((k): k is string => !!k)), lang),
+        ]);
+        if (!live) return;
+        setPages(p);
+        setSummaries(s);
+      })
+      .catch(() => { /* the words list still works; the groups just don't show */ });
+    return () => { live = false; };
+  }, [lang, retry]);
+
+  const current = groups.find((g) => g.id === group) ?? null;
 
   return (
     <div className="w-full h-full flex flex-col bg-skrim-bg text-white overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h,0px)+2rem)]">
@@ -82,7 +113,46 @@ export default function JyotishLearnScreen() {
         </button>
       </div>
 
-      <div className="p-4 flex flex-col gap-2">
+      {groups.length > 0 && (
+        <div className="px-4 pt-3 flex gap-2 overflow-x-auto no-scrollbar" role="tablist" aria-label="Learn topics">
+          {[{ id: 'words', title: ui('ui.learn.words', 'Words') }, ...groups.map((g) => ({ id: g.id, title: ui(g.titleKey, GROUP_TITLE[g.id] ?? g.id) }))].map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              role="tab"
+              aria-selected={group === c.id}
+              onClick={() => setParams(c.id === 'words' ? {} : { group: c.id }, { replace: true })}
+              className={`shrink-0 min-h-11 px-4 rounded-full text-xs font-bold border ${group === c.id ? 'bg-neon-blue/20 border-neon-blue/50' : 'bg-white/5 border-white/10'}`}
+            >
+              {c.title}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {current && (
+        <div className="p-4 flex flex-col gap-2">
+          {current.topics.map((t) => {
+            const page = pages[t.key];
+            const line = (t.summaryKey && summaries[t.summaryKey]?.simple) || page?.simple || '';
+            return (
+              <div key={t.key} className="rounded-2xl bg-white/[0.04] border border-white/10 px-4 py-3 flex flex-col gap-1">
+                <p className="text-sm font-bold">{page?.title || t.id}</p>
+                {line && <p className="text-xs text-white/60 line-clamp-3">{line}</p>}
+                <button
+                  type="button"
+                  onClick={() => navigate(`/jyotish/learn/${current.id}/${encodeURIComponent(t.id)}`)}
+                  className="self-start min-h-11 -mb-2 text-xs font-bold text-neon-blue inline-flex items-center gap-1"
+                >
+                  {ui('ui.learn.read_more', 'Read more')} <ChevronRight className="w-4 h-4" aria-hidden />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <div className={`p-4 flex flex-col gap-2 ${current ? 'hidden' : ''}`}>
         {state === 'loading' && <p className="text-sm text-white/50">Loading…</p>}
         {state === 'error' && (
           <EmptyState title="Couldn't load the words" line="Check your internet and try again." actionLabel="Try again" onAction={() => setRetry((n) => n + 1)} />
@@ -107,3 +177,4 @@ export default function JyotishLearnScreen() {
     </div>
   );
 }
+
