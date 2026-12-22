@@ -145,10 +145,23 @@ export function Why({ id, texts }: { id: string; texts: Record<string, ExplainTe
   );
 }
 
-export function Section({ id, title, why, texts, children }: { id?: string; title: string; why?: string; texts?: Record<string, ExplainText>; children: React.ReactNode }) {
+/**
+ * Round 48: what time a part of the report covers ("Whole life", "Next 12
+ * months: January 2027 to December 2027" …). The report screen provides it,
+ * so every Section shows its label without each call passing one.
+ */
+export const SpanContext = React.createContext<(id: string) => string | null>(() => null);
+
+export function Section({ id, title, why, texts, lead, children }: { id?: string; title: string; why?: string; texts?: Record<string, ExplainText>; lead?: React.ReactNode; children: React.ReactNode }) {
+  const spanFor = React.useContext(SpanContext);
+  const span = id ? spanFor(id) : null;
   return (
     <section id={id ? `report-${id}` : undefined} className="report-section flex flex-col gap-3 py-4 border-b border-neutral-200">
-      <h2 className="text-lg font-bold text-violet-800">{title}</h2>
+      <h2 className="text-lg font-bold text-violet-800 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span>{title}</span>
+        {span && <span className="report-span text-[10px] font-bold px-2 py-0.5 rounded-full border border-violet-200 bg-violet-50 text-violet-700">{span}</span>}
+      </h2>
+      {lead && <div className="report-lead text-neutral-600 -mt-1">{lead}</div>}
       {why && texts && <Why id={why} texts={texts} />}
       {children}
     </section>
@@ -426,7 +439,7 @@ export function DeepSections({ d, r, texts, now = Date.now() }: { d: DeepData; r
       )}
 
       {d.transits && (
-        <Section id="transits" title={`Transits now (${formatDay(d.transits.at)})`} why="transits" texts={texts}>
+        <Section id="transits" title="Transits now" why="transits" texts={texts}>
           <table className="border-collapse">
             <thead><tr><th className={head}>Planet</th><th className={head}>Sign</th><th className={head}>From Moon</th><th className={head}>From Lagna</th><th className={head}>Effect</th></tr></thead>
             <tbody>
