@@ -695,7 +695,7 @@ export interface FullReport {
   areas: AreaReport[];
   keys: string[];
 }
-export interface ReportProfile { id: string; name: string; relation: Relation; date: string; time: string | null; timeAccuracy: TimeAccuracy; placeLabel: string | null }
+export interface ReportProfile { id: string; name: string; relation: Relation; date: string; time: string | null; timeAccuracy: TimeAccuracy; placeLabel: string | null; gender?: Gender | null }
 
 export function getFullReport(id: string): Promise<{ profile: ReportProfile; report: FullReport }> {
   return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/report`);
