@@ -30,3 +30,18 @@ describe("Creator round 1 — everyone is a creator", () => {
     expect(searchSettings("payout")[0].id).toBe("creator");
   });
 });
+
+import { isAgeCheckError, errorWithServerCode, PERSONAL_DETAILS_PATH } from "../moneyAgeCheck";
+
+describe("Creator round 3 — 18+ for money tools", () => {
+  it("recognises the server's age-check answer however it arrives", () => {
+    expect(isAgeCheckError(errorWithServerCode("Add your date of birth", "AGE_CHECK_NEEDED"))).toBe(true);
+    expect(isAgeCheckError({ code: "age_check" })).toBe(true);
+    expect(isAgeCheckError({ serverCode: "ALREADY_MEMBER" })).toBe(false);
+    expect(isAgeCheckError(new Error("plain"))).toBe(false);
+    expect(isAgeCheckError(null)).toBe(false);
+  });
+  it("sends people to Personal Details", () => {
+    expect(PERSONAL_DETAILS_PATH).toBe("/identity?openSettings=personal");
+  });
+});

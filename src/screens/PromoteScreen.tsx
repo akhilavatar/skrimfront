@@ -1,5 +1,6 @@
 import { localIso, localIsoPlusDays, rupeesFromPaise, daysLabel } from '../lib/promoteFormat';
 import React, { useState, useEffect } from 'react';
+import { PERSONAL_DETAILS_PATH } from '../lib/moneyAgeCheck';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, ChevronLeft } from 'lucide-react';
@@ -92,6 +93,8 @@ export default function PromoteScreen() {
   const [loading, setLoading] = useState(true);
   const [eligible, setEligible] = useState<boolean | null>(null);
   const [ineligibleReason, setIneligibleReason] = useState<string | null>(null);
+  // Creator round 3: which step is missing — post once first, or an 18+ date of birth.
+  const [ineligibleCode, setIneligibleCode] = useState<'NEEDS_POST' | 'AGE_CHECK_NEEDED' | null>(null);
   const [eligibilityCheckError, setEligibilityCheckError] = useState<string | null>(null);
 
   // Real, server-computed cost (POST /promote/calculate-cost) — lifted here
@@ -123,6 +126,7 @@ export default function PromoteScreen() {
         if (!active) return;
         setEligible(result.eligible);
         setIneligibleReason(result.reason || null);
+        setIneligibleCode(result.code ?? null);
       } catch (err: any) {
         console.warn("Promote eligibility check failed:", err);
         if (active) {
@@ -353,6 +357,38 @@ export default function PromoteScreen() {
             <h3 className="text-lg font-bold text-white mb-2">Couldn't reach Promote</h3>
             <p className="text-xs text-gray-400 leading-relaxed mb-4">{eligibilityCheckError}</p>
             <button onClick={() => setEligibilityAttempt((n) => n + 1)} className="px-4 min-h-11 bg-white/10 hover:bg-white/20 text-white font-bold rounded-full text-xs">Retry</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (eligible === false && ineligibleCode === 'AGE_CHECK_NEEDED') {
+    return (
+      <div className="w-full h-full flex flex-col bg-black text-white overflow-hidden">
+        <header className="px-4 pt-6 pb-4 sticky top-0 bg-skrim-surface-6/95 backdrop-blur-md z-40 border-b border-white/5">
+          <div className="flex items-center justify-between">
+            <button aria-label="Close" onClick={() => navigate('/identity')} className="w-11 h-11 flex items-center justify-center rounded-full bg-white/5 text-white/80">
+              <X className="w-5 h-5" />
+            </button>
+            <h1 className="text-sm font-bold tracking-widest uppercase">🎯 Promote</h1>
+            <div className="w-9" />
+          </div>
+        </header>
+        <div className="flex-1 overflow-y-auto no-scrollbar p-6 flex flex-col items-center justify-center text-center bg-skrim-surface-6">
+          {/* Creator round 3: ads cost money, so they need an 18+ date of birth on file. */}
+          <div className="bg-skrim-surface-3 border border-amber-500/20 rounded-2xl p-6 max-w-sm mx-auto w-full">
+            <span className="text-4xl mb-3 block" aria-hidden="true">🎂</span>
+            <h3 className="text-lg font-bold text-white mb-2">Add your date of birth</h3>
+            <p className="text-xs text-gray-400 leading-relaxed">
+              {ineligibleReason || 'Ads are for people 18 and over. Add your date of birth in Personal Details, then come back.'}
+            </p>
+            <button onClick={() => navigate(PERSONAL_DETAILS_PATH)} className="mt-5 w-full min-h-11 px-5 bg-neon-purple text-white font-bold rounded-xl text-sm shadow-neon-purple">
+              Open Personal Details
+            </button>
+            <button onClick={() => setEligibilityAttempt((n) => n + 1)} className="mt-3 min-h-11 text-xs font-semibold text-neon-blue underline">
+              I've added it, check again
+            </button>
           </div>
         </div>
       </div>

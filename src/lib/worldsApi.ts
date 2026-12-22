@@ -27,7 +27,7 @@ function authHeaders(): Record<string, string> {
 
 export class WorldsApiError extends Error {
   code: "not_found" | "forbidden" | "conflict" | "network" | "rate_limited" | "unknown";
-  /** Present only for the one route (join) that distinguishes its 409 with a machine-readable code. */
+  /** The server's machine-readable code when it sends one (join's 409s; AGE_CHECK_NEEDED for paid Worlds — creator round 3). */
   serverCode?: string;
   constructor(message: string, code: WorldsApiError["code"], serverCode?: string) {
     super(message);
@@ -155,7 +155,7 @@ export async function createWorld(input: CreateWorldInput): Promise<WorldRow> {
   });
   const data = await parseJson(res);
   if (!res.ok || !data?.success) {
-    throw new WorldsApiError(data?.error || `POST /worlds failed: HTTP ${res.status}`, codeForStatus(res.status));
+    throw new WorldsApiError(data?.error || `POST /worlds failed: HTTP ${res.status}`, codeForStatus(res.status), typeof data?.code === "string" ? data.code : undefined);
   }
   return data.world;
 }
@@ -460,7 +460,7 @@ async function worldCall(method: string, path: string, body?: unknown): Promise<
   });
   const data = await parseJson(res);
   if (!res.ok || data?.success === false) {
-    throw new WorldsApiError(data?.error || `${method} ${path} failed: HTTP ${res.status}`, codeForStatus(res.status));
+    throw new WorldsApiError(data?.error || `${method} ${path} failed: HTTP ${res.status}`, codeForStatus(res.status), typeof data?.code === "string" ? data.code : undefined);
   }
   return data;
 }
