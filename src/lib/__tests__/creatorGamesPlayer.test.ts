@@ -1,0 +1,37 @@
+import { describe, it, expect } from "vitest";
+import { resolvePlayUrl, sandboxFor, parseGameMessage } from "../creatorGames/player";
+
+const SERVER = "http://localhost:4000";
+const APP = "http://localhost:8080";
+
+describe("Creator round 5 — game player", () => {
+  it("opens local files from the server and production files from their own domain", () => {
+    expect(resolvePlayUrl("/creator-games-files/g/v/index.html", SERVER)).toBe("http://localhost:4000/creator-games-files/g/v/index.html");
+    expect(resolvePlayUrl("https://games.example.com/g/v/index.html", SERVER)).toBe("https://games.example.com/g/v/index.html");
+    expect(resolvePlayUrl("http://evil.example.com/x.html", SERVER)).toBeNull();
+    expect(resolvePlayUrl("javascript:alert(1)", SERVER)).toBeNull();
+    expect(resolvePlayUrl("/other/path", SERVER)).toBeNull();
+  });
+  it("never lets a game act as the app or the server", () => {
+    expect(sandboxFor("http://localhost:4000/creator-games-files/g/v/index.html", APP, SERVER)).toBe("allow-scripts allow-pointer-lock");
+    expect(sandboxFor("https://app.example.com/x/index.html", "https://app.example.com", "https://api.example.com")).toBe("allow-scripts allow-pointer-lock");
+    expect(sandboxFor("https://api.example.com/x/index.html", "https://app.example.com", "https://api.example.com")).toBe("allow-scripts allow-pointer-lock");
+    expect(sandboxFor("https://games.example.com/g/v/index.html", "https://app.example.com", "https://api.example.com")).toBe("allow-scripts allow-pointer-lock allow-same-origin");
+    for (const s of [sandboxFor("https://games.example.com/i.html", APP, SERVER)]) {
+      expect(s).not.toContain("allow-top-navigation");
+      expect(s).not.toContain("allow-popups");
+      expect(s).not.toContain("allow-forms");
+    }
+  });
+  it("reads only well-formed game messages", () => {
+    expect(parseGameMessage({ skrimGame: 1, type: "ready" })).toEqual({ type: "ready" });
+    expect(parseGameMessage({ skrimGame: 1, type: "score", score: 42 })).toEqual({ type: "score", score: 42 });
+    expect(parseGameMessage({ skrimGame: 1, type: "gameOver" })).toEqual({ type: "gameOver", score: null });
+    expect(parseGameMessage({ skrimGame: 1, type: "score", score: -1 })).toBeNull();
+    expect(parseGameMessage({ skrimGame: 1, type: "score", score: 1.5 })).toBeNull();
+    expect(parseGameMessage({ skrimGame: 1, type: "score", score: 2e9 })).toBeNull();
+    expect(parseGameMessage({ skrimGame: 1, type: "navigate", url: "x" })).toBeNull();
+    expect(parseGameMessage({ type: "score", score: 1 })).toBeNull();
+    expect(parseGameMessage("score:5")).toBeNull();
+  });
+});
