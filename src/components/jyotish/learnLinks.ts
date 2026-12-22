@@ -29,3 +29,26 @@ export const GROUP_TITLE: Record<string, string> = {
   nakshatra: '27 Nakshatras', rashi: '12 Rashis', graha: '9 Planets', house: '12 Houses', tithi: 'Tithis', vara: 'Weekdays',
   pyoga: 'Daily yogas', karana: 'Karanas', yoga: 'Yogas in the chart', dosha: 'Doshas', dasha: 'Dashas', varga: 'Divisional charts',
 };
+
+/**
+ * Round 50: Learn's word list links each word that has a full page (or a group
+ * of pages) to it. Keys are the glossary ids; values are "group" or "group/id".
+ */
+export const GLOSSARY_PAGES: Record<string, string> = {
+  nakshatra: 'nakshatra', pada: 'nakshatra', rashi: 'rashi', graha: 'graha', bhava: 'house', kundli: 'house', lagna: 'house/1',
+  rahu_ketu: 'graha/rahu', tithi: 'tithi', karana: 'karana', nitya_yoga: 'pyoga', panchang: 'tithi', yoga: 'yoga',
+  dosha: 'dosha', manglik: 'dosha/manglik', sade_sati: 'dosha/sade_sati', dhaiya: 'dosha/sade_sati',
+  dasha: 'dasha/vimshottari', antardasha: 'dasha/antardasha', pratyantar: 'dasha/pratyantar',
+  varga: 'varga', navamsa: 'varga/D9', dasamsa: 'varga/D10',
+};
+
+/** The address of a word's full page, or null when it has none (or that page isn't in the list). */
+export function glossaryPage(glossaryKey: string, groups: { id: string; topics: { id: string }[] }[]): string | null {
+  const target = GLOSSARY_PAGES[glossaryKey.replace(/^glossary\./, '')];
+  if (!target) return null;
+  const [g, id] = target.split('/');
+  const group = groups.find((x) => x.id === g);
+  if (!group) return null;
+  if (!id) return `/jyotish/learn?group=${encodeURIComponent(g)}`;
+  return group.topics.some((t) => t.id === id) ? `/jyotish/learn/${g}/${encodeURIComponent(id)}` : null;
+}
