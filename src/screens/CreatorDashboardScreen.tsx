@@ -8,12 +8,14 @@ import { ContentTab } from '../components/creator/ContentTab';
 import { AudienceTab } from '../components/creator/AudienceTab';
 import { LiveTab } from '../components/creator/LiveTab';
 import { EarningsTab } from '../components/creator/EarningsTab';
+import { GamesTab } from '../components/creator/GamesTab';
 import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
 import { useUserStats } from '../hooks/useUserStats';
 import { creatorLevelFor } from '../lib/creatorLevel';
 
-type TabId = 'Overview' | 'Content' | 'Audience' | 'Live' | 'Earnings';
-const TABS: TabId[] = ['Overview', 'Content', 'Audience', 'Live', 'Earnings'];
+// Creator round 8: Games — make and upload games for Discover.
+type TabId = 'Overview' | 'Content' | 'Audience' | 'Live' | 'Games' | 'Earnings';
+const TABS: TabId[] = ['Overview', 'Content', 'Audience', 'Live', 'Games', 'Earnings'];
 
 type DateRange = '24h' | '7d' | '30d' | '90d' | 'custom';
 const RANGE_LABELS: Record<DateRange, string> = {
@@ -130,6 +132,7 @@ export default function CreatorDashboardScreen() {
           {activeTab === 'Content' && <ContentTab key="content" initialSelectedId={contentSeed} onBoost={handleBoost} />}
           {activeTab === 'Audience' && <AudienceTab key="audience" />}
           {activeTab === 'Live' && <LiveTab key="live" onBoostNextStream={() => navigate('/promote')} />}
+          {activeTab === 'Games' && <GamesTab key="games" />}
           {activeTab === 'Earnings' && (
             <EarningsTab key="earnings" hasEarnings={hasEarnings} rangeLabel={range} onExploreMonetization={() => navigate('/monetization')} />
           )}
