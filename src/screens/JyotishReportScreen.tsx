@@ -15,6 +15,8 @@ import { ChevronLeft, Download } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { KundliChart } from '../components/jyotish/KundliChart';
 import { TONE_LABEL } from '../components/jyotish/ExplainSheet';
+import { OmIcon } from '../components/jyotish/OmIcon';
+import { DeepSections, deepContents, deepKeys, GRAHA_LABEL, loadDeep, ord, Section, Words, type DeepData } from '../components/jyotish/ReportDeep';
 import {
   formatDay, formatDegrees, formatMonthYear, getExtras, getFullReport, getJyotishLang, getLanguages, getReportSections, getTexts, setJyotishLang, vargaAsChart,
   DIGNITY_LABEL, NAKSHATRA_NAMES, RASHI_NAMES,
@@ -22,10 +24,6 @@ import {
 } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
 
-const GRAHA_LABEL: Record<string, string> = {
-  sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu',
-};
-const ord = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
 
 /**
  * Only the report is printed; the rest of the app is hidden on paper.
@@ -37,13 +35,19 @@ const ord = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'r
 const PRINT_CSS = `
 @media screen { #jyotish-print-root { display: none !important; } }
 @media print {
-  @page { margin: 14mm; }
+  @page { margin: 14mm 14mm 16mm; @bottom-center { content: "Page " counter(page) " of " counter(pages); font-size: 9pt; color: #777; } }
+  @page :first { @bottom-center { content: none; } }
   html, body { height: auto !important; min-height: 0 !important; overflow: visible !important; background: #fff !important; }
   body > *:not(#jyotish-print-root) { display: none !important; }
   #jyotish-print-root { display: block !important; position: static !important; }
   #jyotish-print-root article { max-width: none !important; border-radius: 0 !important; padding: 0 !important; }
   .report-no-print { display: none !important; }
-  .report-section { break-inside: avoid; }
+  .report-section > h2 { break-after: avoid; }
+  .report-keep, .report-why { break-inside: avoid; }
+  .report-cover { break-after: page; min-height: 240mm; display: flex !important; }
+  .report-contents { break-after: page; }
+  .report-glance { break-after: page; }
+  .report-why { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .report-chart { -webkit-print-color-adjust: exact; print-color-adjust: exact; break-inside: avoid; }
   table, tr { break-inside: avoid; }
 }`;
@@ -59,7 +63,7 @@ export default function JyotishReportScreen() {
   const [lang, setLang] = useState(getJyotishLang());
   const [languages, setLanguages] = useState<Language[]>([]);
   const [data, setData] = useState<{ profile: ReportProfile; report: FullReport } | null>(null);
-  const [more, setMore] = useState<{ sections: ReportSections | null; extras: ExtrasReport | null }>({ sections: null, extras: null });
+  const [more, setMore] = useState<{ sections: ReportSections | null; extras: ExtrasReport | null; deep: DeepData | null }>({ sections: null, extras: null, deep: null });
   const [texts, setTexts] = useState<Record<string, ExplainText>>({});
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
@@ -87,13 +91,15 @@ export default function JyotishReportScreen() {
     getFullReport(id)
       .then(async (d) => {
         // Round 25: the extra sections; the report still opens if they fail.
-        const [t, sec, ex] = await Promise.all([
-          getTexts(d.report.keys, lang),
+        // Round 42: and everything else the app works out, for the full PDF.
+        const [sec, ex, deep] = await Promise.all([
           getReportSections(id).then((x) => x.sections).catch(() => null),
           getExtras(id).catch(() => null),
+          loadDeep(id).catch(() => null),
         ]);
+        const t = await getTexts([...d.report.keys, ...(deep ? deepKeys(deep, ex) : [])], lang);
         if (!live) return;
-        setMore({ sections: sec, extras: ex });
+        setMore({ sections: sec, extras: ex, deep });
         setData(d);
         setTexts(t);
         setState('ready');
@@ -103,7 +109,7 @@ export default function JyotishReportScreen() {
   }, [id, lang, reload]);
 
   const rtl = languages.find((l) => l.code === lang)?.rtl ?? false;
-  const missing = data ? data.report.keys.filter((k) => !texts[k]).length : 0;
+  const missing = data ? data.report.keys.filter((k) => !texts[k] && !k.startsWith('report.why.')).length : 0;
 
   return (
     <div className="w-full h-full flex flex-col bg-skrim-bg text-white overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h,0px)+2rem)]">
@@ -145,33 +151,7 @@ export default function JyotishReportScreen() {
   );
 }
 
-function Words({ k, texts, heading }: { k: string; texts: Record<string, ExplainText>; heading?: boolean }) {
-  const t = texts[k];
-  if (!t) return null;
-  return (
-    <div className="flex flex-col gap-1">
-      {heading && (
-        <p className="font-bold text-[15px] flex items-center gap-2">
-          {t.title}
-          {t.tone && <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${TONE_LABEL[t.tone].className}`}>{TONE_LABEL[t.tone].label}</span>}
-        </p>
-      )}
-      <p className="text-[13px] leading-relaxed">{t.simple}</p>
-      {t.detail && <p className="text-[12px] leading-relaxed text-neutral-600">{t.detail}</p>}
-    </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="report-section flex flex-col gap-3 py-4 border-b border-neutral-200">
-      <h2 className="text-lg font-bold text-violet-800">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
-function ReportBody({ profile, r, texts, rtl, lang, more }: { profile: ReportProfile; r: FullReport; texts: Record<string, ExplainText>; rtl: boolean; lang: string; more: { sections: ReportSections | null; extras: ExtrasReport | null } }) {
+function ReportBody({ profile, r, texts, rtl, lang, more }: { profile: ReportProfile; r: FullReport; texts: Record<string, ExplainText>; rtl: boolean; lang: string; more: { sections: ReportSections | null; extras: ExtrasReport | null; deep: DeepData | null } }) {
   const c = r.chart;
   const d9 = useMemo(() => {
     const v = r.analysis.vargas.find((x) => x.varga === 'D9');
@@ -181,21 +161,27 @@ function ReportBody({ profile, r, texts, rtl, lang, more }: { profile: ReportPro
 
   return (
     <article dir={rtl ? 'rtl' : 'ltr'} lang={lang} className="bg-white text-neutral-900 rounded-2xl p-5 max-w-3xl mx-auto">
-      <header className="report-section text-center flex flex-col gap-1 pb-4 border-b border-neutral-200">
-        <p className="text-xs tracking-widest text-violet-700 font-bold">JYOTISH MITRA</p>
-        <h1 className="text-2xl font-bold">{profile.name}</h1>
+      <header className="report-section report-cover text-center flex flex-col items-center justify-center gap-2 py-10 border-b border-neutral-200">
+        <OmIcon className="w-16 h-16 text-violet-700" />
+        <p className="text-xs tracking-[0.3em] text-violet-700 font-bold">JYOTISH MITRA</p>
+        <p className="text-sm text-neutral-500">Complete Kundli report</p>
+        <h1 className="text-3xl font-bold mt-2">{profile.name}</h1>
         <p className="text-sm text-neutral-600">
           Born {formatDay(`${profile.date}T12:00:00Z`)}{profile.time ? `, ${profile.time}` : ', time unknown'}{profile.placeLabel ? `, ${profile.placeLabel}` : ''}
         </p>
-        <p className="text-[11px] text-neutral-500">Report made {formatDay(r.generatedAt)}. Lahiri ayanamsha, {c.settings.nodeType} Rahu, whole-sign houses.</p>
+        {profile.gender && <p className="text-xs text-neutral-500 capitalize">{profile.gender}</p>}
+        <p className="text-[11px] text-neutral-500 mt-4">Report made {formatDay(r.generatedAt)}. Lahiri ayanamsha, {c.settings.nodeType} Rahu, whole-sign houses.</p>
       </header>
 
-      <Section title="How to read this report">
+      <Contents r={r} more={more} />
+      <Glance profile={profile} r={r} more={more} texts={texts} />
+
+      <Section id="intro" title="How to read this report">
         <Words k="report.intro" texts={texts} />
         <Words k="disclaimer.general" texts={texts} />
       </Section>
 
-      <Section title="Birth details">
+      <Section id="basics" title="Birth details" why="basics" texts={texts}>
         <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[13px]">
           {c.lagna && <p><b>Lagna:</b> {RASHI_NAMES[c.lagna.rashi - 1]} {formatDegrees(c.lagna.degreeInRashi)}</p>}
           <p><b>Moon sign:</b> {RASHI_NAMES[c.summary.moonRashi - 1]}</p>
@@ -211,7 +197,7 @@ function ReportBody({ profile, r, texts, rtl, lang, more }: { profile: ReportPro
         <Words k={`nakshatra.${c.summary.birthNakshatra}`} texts={texts} heading />
       </Section>
 
-      <Section title="Birth chart and Navamsa">
+      <Section id="charts" title="Birth chart and Navamsa" why="charts" texts={texts}>
         <div className="grid sm:grid-cols-2 gap-3">
           <div className="report-chart rounded-xl bg-[#12121c] p-2">
             <p className="text-center text-xs text-white/70 mb-1">Rashi chart (D1)</p>
@@ -226,7 +212,7 @@ function ReportBody({ profile, r, texts, rtl, lang, more }: { profile: ReportPro
         </div>
       </Section>
 
-      <Section title="The planets">
+      <Section id="planets" title="The planets" why="planets" texts={texts}>
         <table className="w-full text-[12px]">
           <thead>
             <tr className="text-left text-neutral-500">
@@ -254,7 +240,7 @@ function ReportBody({ profile, r, texts, rtl, lang, more }: { profile: ReportPro
         ))}
       </Section>
 
-      <Section title="The twelve houses">
+      <Section id="houses" title="The twelve houses" why="houses" texts={texts}>
         {r.analysis.bhavas.map((b) => (
           <div key={b.house} className="flex flex-col gap-1">
             <p className="text-[13px]">
@@ -266,7 +252,7 @@ function ReportBody({ profile, r, texts, rtl, lang, more }: { profile: ReportPro
         ))}
       </Section>
 
-      <Section title="Yogas">
+      <Section id="yogas" title="Yogas" why="yogas" texts={texts}>
         {r.analysis.yogas.length === 0 && <p className="text-[13px]">No classical Yoga from our list is formed in this chart.</p>}
         {r.analysis.yogas.map((y) => (
           <div key={y.id} className="flex flex-col gap-1">
@@ -277,7 +263,7 @@ function ReportBody({ profile, r, texts, rtl, lang, more }: { profile: ReportPro
       </Section>
 
       {r.analysis.shadbala && (
-        <Section title="Planet strength (Shadbala)">
+        <Section id="shadbala" title="Planet strength (Shadbala)" why="shadbala" texts={texts}>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[12px]">
             {r.analysis.shadbala.rows.map((p) => (
               <p key={p.planet}><b>{GRAHA_LABEL[p.planet]}:</b> {p.rupas.toFixed(2)} rupas {p.ratio >= 1 ? '(strong)' : '(below needed)'}</p>
@@ -286,7 +272,7 @@ function ReportBody({ profile, r, texts, rtl, lang, more }: { profile: ReportPro
         </Section>
       )}
 
-      <Section title="Life areas">
+      <Section id="areas" title="Life areas" why="areas" texts={texts}>
         {r.areas.map((a) => (
           <div key={a.id} className="flex flex-col gap-1.5 pb-2">
             <p className="text-[15px] font-bold flex items-center gap-2">
@@ -303,7 +289,7 @@ function ReportBody({ profile, r, texts, rtl, lang, more }: { profile: ReportPro
         ))}
       </Section>
 
-      <Section title="Vimshottari Dasha">
+      <Section id="vimshottari" title="Vimshottari Dasha" why="vimshottari" texts={texts}>
         {r.current && (
           <p className="text-[13px]">
             Now: <b>{GRAHA_LABEL[r.current.mahadasha.lord]} Mahadasha</b>, {GRAHA_LABEL[r.current.antardasha.lord]} Antardasha until {formatDay(r.current.antardasha.end)}.
@@ -323,7 +309,7 @@ function ReportBody({ profile, r, texts, rtl, lang, more }: { profile: ReportPro
         </table>
       </Section>
 
-      <Section title="Sade Sati and Dhaiya">
+      <Section id="sade_sati" title="Sade Sati and Dhaiya" why="sade_sati" texts={texts}>
         <Words k="gochar.sade_sati" texts={texts} />
         <ul className="text-[12px] list-disc ps-5">
           {r.saturn.map((s, i) => (
@@ -332,7 +318,9 @@ function ReportBody({ profile, r, texts, rtl, lang, more }: { profile: ReportPro
         </ul>
       </Section>
 
-      <MoreSections s={more.sections} x={more.extras} />
+      {more.deep && <DeepSections d={more.deep} r={r} texts={texts} />}
+
+      <MoreSections s={more.sections} x={more.extras} texts={texts} />
 
       <section className="report-section pt-4 flex flex-col gap-2">
         <Words k="report.closing" texts={texts} />
@@ -343,7 +331,7 @@ function ReportBody({ profile, r, texts, rtl, lang, more }: { profile: ReportPro
 }
 
 /** Round 25: the extra sections in the printed report. */
-function MoreSections({ s, x }: { s: ReportSections | null; x: ExtrasReport | null }) {
+function MoreSections({ s, x, texts }: { s: ReportSections | null; x: ExtrasReport | null; texts: Record<string, ExplainText> }) {
   const cell = 'border border-neutral-200 px-1.5 py-0.5 text-[11px]';
   const head = `${cell} bg-neutral-100 font-bold`;
   const G = GRAHA_LABEL;
@@ -351,15 +339,20 @@ function MoreSections({ s, x }: { s: ReportSections | null; x: ExtrasReport | nu
   return (
     <>
       {x && (
-        <Section title="Lucky things">
+        <Section id="lucky" title="Lucky things" why="lucky" texts={texts}>
           <p className="text-[12px]">Planets: {x.lucky.planets.map((p) => G[p.planet]).join(', ')} · Days: {x.lucky.days.join(', ')} · Numbers: {x.lucky.numbers.join(', ')} · Colours: {x.lucky.colours.join(', ')}</p>
           <p className="text-[12px]">Gemstones: {x.lucky.planets.map((p) => `${p.gemstone} (${G[p.planet]})`).join(', ')}. Please ask a qualified astrologer before wearing any gemstone.</p>
           <p className="text-[12px]">Rudraksha: {x.rudraksha.map((r) => `${r.mukhi} mukhi (${G[r.planet]})`).join(', ')}. Job or business: {x.career.lean === 'job' ? 'leans to a job' : x.career.lean === 'business' ? 'leans to business' : 'both can work'}.</p>
           {x.ishtaDevata && <p className="text-[12px]">Ishta Devata: {x.ishtaDevata.deities.map((d) => d.deity).join(' or ')}.</p>}
+          {x.luckyTimes && x.luckyTimes.length > 0 && (
+            <p className="text-[12px]">Good hours today (planet hours of your lucky planets): {x.luckyTimes.filter((t) => !t.clashes).map((t) => `${new Date(t.start).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} to ${new Date(t.end).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} (${G[t.lord]})`).join(' · ')}.</p>
+          )}
+          {x.rudraksha.map((r) => <Words key={r.key} k={r.key} texts={texts} heading />)}
+          {x.lucky.keys.map((k) => <Words key={k} k={k} texts={texts} />)}
         </Section>
       )}
       {x?.favourables && (
-        <Section title="Favourable and unfavourable things">
+        <Section id="favourables" title="Favourable and unfavourable things" why="favourables" texts={texts}>
           <p className="text-[12px]">
             Favourable planets: {x.favourables.favourable.planets.map((p) => G[p.planet]).join(', ')} · Days: {x.favourables.favourable.days.join(', ')} · Colours: {x.favourables.favourable.colours.join(', ')} · Directions: {x.favourables.favourable.directions.join(', ')} · Metals: {x.favourables.favourable.metals.join(', ')} · Gods: {x.favourables.favourable.gods.join(', ')}.
           </p>
@@ -373,43 +366,43 @@ function MoreSections({ s, x }: { s: ReportSections | null; x: ExtrasReport | nu
       )}
       {s && (
         <>
-          <Section title="Ghata Chakra and Avakahada">
+          <Section id="ghata" title="Ghata Chakra and Avakahada" why="ghata" texts={texts}>
             <p className="text-[12px]">Ghata (avoid for new starts): {s.ghata.month}; Tithi {s.ghata.tithis.join(', ')}; {s.ghata.weekday}; {NAKSHATRA_NAMES[s.ghata.nakshatra - 1]}; {RASHI_NAMES[s.ghata.sign - 1]}.</p>
             <p className="text-[12px] capitalize">Avakahada: {NAKSHATRA_NAMES[s.avakahada.nakshatra - 1]} pada {s.avakahada.pada}; {RASHI_NAMES[s.avakahada.rashi - 1]}; Varna {s.avakahada.varna}; Vashya {s.avakahada.vashya}; Yoni {s.avakahada.yoni}; Gana {s.avakahada.gana}; Nadi {s.avakahada.nadi}; {s.avakahada.element}{s.avakahada.paya ? `; Paya ${s.avakahada.paya}` : ''}.</p>
           </Section>
-          <Section title="Jaimini Karakas and Arudhas">
+          <Section id="jaimini" title="Jaimini Karakas and Arudhas" why="jaimini" texts={texts}>
             <table className="border-collapse"><tbody>
               {s.karakas.chara.map((k) => <tr key={k.planet}><td className={head}>{G[k.planet]}</td><td className={cell}>{k.karaka}</td><td className={cell}>{s.karakas.sthira.find((y) => y.planet === k.planet)?.karaka ?? '—'}</td></tr>)}
             </tbody></table>
             {s.arudhas && <p className="text-[12px]">{s.arudhas.map((a) => `${a.house === 1 ? 'AL' : a.house === 12 ? 'UL' : `A${a.house}`} ${RASHI_NAMES[a.sign - 1]}`).join(' · ')}</p>}
           </Section>
-          <Section title="Upagrahas">
+          <Section id="upagrahas" title="Upagrahas" why="upagrahas" texts={texts}>
             <p className="text-[12px]">{s.upagrahas.map((u) => `${u.name} ${signLon(u.longitude)}`).join(' · ')}</p>
           </Section>
-          <Section title="Avasthas">
+          <Section id="avasthas" title="Avasthas" why="avasthas" texts={texts}>
             <table className="border-collapse"><tbody>
               {s.avasthas.map((a) => <tr key={a.planet}><td className={head}>{G[a.planet]}</td><td className={cell}>{a.baladi}</td><td className={cell}>{a.jagradadi ?? '—'}</td><td className={cell}>{a.deeptadi ?? '—'}</td></tr>)}
             </tbody></table>
           </Section>
           {s.bhavaSpashta && (
-            <Section title="Bhava Spashta (Sripati) and Bhava Chalit">
+            <Section id="bhava_spashta" title="Bhava Spashta (Sripati) and Bhava Chalit" why="bhava_spashta" texts={texts}>
               <p className="text-[12px]">{s.bhavaSpashta.houses.map((h) => `${h.house}: ${signLon(h.madhya)}`).join(' · ')}</p>
               <p className="text-[12px]">{s.bhavaSpashta.chalit.filter((c) => c.house !== c.signHouse).map((c) => `${G[c.planet]} in house ${c.house} by Bhava Chalit (sign house ${c.signHouse})`).join('; ') || 'No planet changes house in the Bhava Chalit.'}</p>
             </Section>
           )}
           {s.ishtaKashta && (
-            <Section title="Ishta and Kashta Phala, Bhava Bala">
+            <Section id="strength_more" title="Ishta and Kashta Phala, Bhava Bala" why="strength_more" texts={texts}>
               <p className="text-[12px]">{s.ishtaKashta.map((r) => `${G[r.planet]} ${r.ishta} / ${r.kashta}`).join(' · ')}</p>
               {s.bhavaBala && <p className="text-[12px]">House strength (rupas): {s.bhavaBala.map((b) => `${b.house}: ${b.rupas}`).join(' · ')}</p>}
             </Section>
           )}
-          <Section title="Dasha support indices">
+          <Section id="dasha_support" title="Dasha support indices" why="dasha_support" texts={texts}>
             <table className="border-collapse"><thead><tr><th className={head}>Planet</th>{s.dashaSupport.areas.map((a) => <th key={a.id} className={head}>{a.label}</th>)}</tr></thead><tbody>
               {s.dashaSupport.rows.map((r) => <tr key={r.planet}><td className={head}>{G[r.planet]}</td>{s.dashaSupport.areas.map((a) => <td key={a.id} className={cell}>{r.scores[a.id]}</td>)}</tr>)}
             </tbody></table>
             <p className="text-[11px] text-neutral-500">From -100 to +100. Our own score from placement and meaning; not percentages and not Shadbala.</p>
           </Section>
-          <Section title="Shodasha Varga">
+          <Section id="shodasha" title="Shodasha Varga" why="shodasha" texts={texts}>
             <table className="border-collapse"><thead><tr><th className={head}>Varga</th>{(['sun', 'moon', 'mars', 'mercury', 'jupiter', 'venus', 'saturn', 'rahu', 'ketu'] as const).map((g) => <th key={g} className={head}>{G[g].slice(0, 2)}</th>)}</tr></thead><tbody>
               {s.shodasha.table.map((row) => <tr key={row.varga}><td className={head}>{row.varga}</td>{(['sun', 'moon', 'mars', 'mercury', 'jupiter', 'venus', 'saturn', 'rahu', 'ketu'] as const).map((g) => <td key={g} className={cell}>{RASHI_NAMES[row.signs[g] - 1].slice(0, 3)}</td>)}</tr>)}
             </tbody></table>
@@ -418,5 +411,92 @@ function MoreSections({ s, x }: { s: ReportSections | null; x: ExtrasReport | nu
         </>
       )}
     </>
+  );
+}
+
+type More = { sections: ReportSections | null; extras: ExtrasReport | null; deep: DeepData | null };
+
+/** Round 42: the parts of this report, in the order they are printed. */
+function reportContents(r: FullReport, more: More): Array<{ id: string; title: string }> {
+  const s = more.sections;
+  const x = more.extras;
+  const list: Array<{ id: string; title: string } | false | null | undefined> = [
+    { id: 'glance', title: 'Your chart at a glance' },
+    { id: 'intro', title: 'How to read this report' },
+    { id: 'basics', title: 'Birth details' },
+    { id: 'charts', title: 'Birth chart and Navamsa' },
+    { id: 'planets', title: 'The planets' },
+    { id: 'houses', title: 'The twelve houses' },
+    { id: 'yogas', title: 'Yogas' },
+    r.analysis.shadbala && { id: 'shadbala', title: 'Planet strength (Shadbala)' },
+    { id: 'areas', title: 'Life areas' },
+    { id: 'vimshottari', title: 'Vimshottari Dasha' },
+    { id: 'sade_sati', title: 'Sade Sati and Dhaiya' },
+    ...(more.deep ? deepContents(more.deep, r) : []),
+    x && { id: 'lucky', title: 'Lucky things' },
+    x?.favourables && { id: 'favourables', title: 'Favourable and unfavourable things' },
+    s && { id: 'ghata', title: 'Ghata Chakra and Avakahada' },
+    s && { id: 'jaimini', title: 'Jaimini Karakas and Arudhas' },
+    s && { id: 'upagrahas', title: 'Upagrahas' },
+    s && { id: 'avasthas', title: 'Avasthas' },
+    s?.bhavaSpashta && { id: 'bhava_spashta', title: 'Bhava Spashta and Bhava Chalit' },
+    s?.ishtaKashta && { id: 'strength_more', title: 'Ishta and Kashta Phala, Bhava Bala' },
+    s && { id: 'dasha_support', title: 'Dasha support indices' },
+    s && { id: 'shodasha', title: 'Shodasha Varga' },
+  ];
+  return list.filter((e): e is { id: string; title: string } => !!e);
+}
+
+function Contents({ r, more }: { r: FullReport; more: More }) {
+  const items = reportContents(r, more);
+  return (
+    <section className="report-section report-contents flex flex-col gap-2 py-4 border-b border-neutral-200">
+      <h2 className="text-lg font-bold text-violet-800">Contents</h2>
+      <ol className="text-[13px] list-decimal ps-6 columns-1 sm:columns-2 gap-6">
+        {items.map((e) => <li key={e.id} className="py-0.5 break-inside-avoid"><a href={`#report-${e.id}`} className="text-neutral-900 no-underline hover:underline">{e.title}</a></li>)}
+      </ol>
+    </section>
+  );
+}
+
+/** Round 42: one page with the main points, for someone who reads nothing else. */
+function Glance({ profile, r, more, texts }: { profile: ReportProfile; r: FullReport; more: More; texts: Record<string, ExplainText> }) {
+  const c = r.chart;
+  const now = Date.now();
+  const G = GRAHA_LABEL;
+  const rows = r.analysis.shadbala?.rows ?? [];
+  const byRatio = [...rows].sort((a, b) => b.ratio - a.ratio);
+  const sade = r.saturn.find((x) => now >= Date.parse(x.start) && now < Date.parse(x.end));
+  const nextSade = r.saturn.find((x) => x.kind === 'sade_sati' && Date.parse(x.start) > now);
+  const doshas = more.deep?.doshas?.doshas.filter((d) => d.present) ?? null;
+  const good = r.areas.filter((a) => a.tone === 'supportive').map((a) => a.label);
+  const care = r.areas.filter((a) => a.tone === 'challenging').map((a) => a.label);
+  const yk = more.deep?.basics?.functional.yogakaraka ?? [];
+  const x = more.extras;
+  const tj = more.deep?.varsha?.tajaka;
+  const line = (label: string, value: React.ReactNode) => (
+    <p className="text-[13px] leading-relaxed"><b>{label}:</b> {value}</p>
+  );
+  return (
+    <section id="report-glance" className="report-section report-glance flex flex-col gap-2 py-4 border-b border-neutral-200">
+      <h2 className="text-lg font-bold text-violet-800">Your chart at a glance</h2>
+      <Words k="report.glance" texts={texts} />
+      <div className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 flex flex-col gap-1 report-why">
+        {c.lagna && line('Rising sign (Lagna)', `${RASHI_NAMES[c.lagna.rashi - 1]}: how you look and meet the world`)}
+        {line('Moon sign (Rashi)', `${RASHI_NAMES[c.summary.moonRashi - 1]}: your mind and feelings`)}
+        {line('Birth star (Nakshatra)', `${NAKSHATRA_NAMES[c.summary.birthNakshatra - 1]}, pada ${c.summary.birthPada}`)}
+        {r.current && line('Running now', `${G[r.current.mahadasha.lord]} Mahadasha until ${formatMonthYear(r.current.mahadasha.end)}, with ${G[r.current.antardasha.lord]} Antardasha until ${formatDay(r.current.antardasha.end)}`)}
+        {byRatio.length > 0 && line('Strongest planets', `${byRatio.slice(0, 2).map((p) => G[p.planet]).join(' and ')}; needing support: ${byRatio.filter((p) => p.ratio < 1).map((p) => G[p.planet]).join(', ') || 'none'}`)}
+        {yk.length > 0 && line('Yogakaraka (best friend for your Lagna)', yk.map((p) => G[p]).join(', '))}
+        {line('Main yogas', r.analysis.yogas.length ? r.analysis.yogas.slice(0, 6).map((y) => y.name).join(', ') : 'none from our list')}
+        {doshas && line('Doshas', doshas.length ? doshas.map((d) => d.label).join(', ') : 'none present')}
+        {line('Saturn', sade ? `${sade.kind === 'sade_sati' ? 'Sade Sati' : 'Dhaiya'} is running until ${formatMonthYear(sade.end)}` : nextSade ? `no Sade Sati now; the next one starts ${formatMonthYear(nextSade.start)}` : 'no Sade Sati now')}
+        {good.length > 0 && line('Supportive areas', good.join(', '))}
+        {care.length > 0 && line('Areas that need care', care.join(', '))}
+        {tj && line(`This year (${more.deep!.varsha!.varshaphal.year})`, `lord of the year ${G[tj.yearLord.lord]}, Muntha in the ${ord(tj.muntha.house)} house`)}
+        {x && line('Lucky', `${x.lucky.planets.map((p) => G[p.planet]).join(', ')} · ${x.lucky.days.join(', ')} · colours ${x.lucky.colours.join(', ')}`)}
+      </div>
+      <p className="text-[11px] text-neutral-500">{profile.name}'s main points. Each is explained in its own part of this report.</p>
+    </section>
   );
 }
