@@ -8,8 +8,14 @@
  * fine or better avoided. Pancha Pakshi: your birth bird.
  * Round 27: KP horary (Prashna) from a number 1 to 249, for now and here.
  * Round 29: KP transits, the days a planet enters a star and sub.
+ * Round 45: 3D views (cards that shuffle and turn, a glowing Lo Shu grid,
+ * a Vastu house you can turn, the five birds, the 249-number KP wheel), each
+ * with a plain 2D view for reduced motion, slow phones or by choice.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Scene3D } from '../components/jyotish/Scene3D';
+import { LOSHU_ORDER, loShuCounts } from '../lib/jyotish3d/loshuMath';
+import { kpParts } from '../lib/jyotish3d/kpMath';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft } from 'lucide-react';
 import {
@@ -24,6 +30,26 @@ const TABS: Array<[Tab, string]> = [['numerology', 'Numbers'], ['tarot', 'Tarot'
 const PLANET: Record<string, string> = { sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu' };
 const HARMONY: Record<string, string> = { friend: 'in harmony', neutral: 'neutral', enemy: 'clashes' };
 const DIR_LABEL: Record<VastuDirection, string> = { N: 'North', NE: 'North-east', E: 'East', SE: 'South-east', S: 'South', SW: 'South-west', W: 'West', NW: 'North-west' };
+
+// Round 45: the 3D code is downloaded only when a view is opened.
+const loadTarot = () => import('../lib/jyotish3d/tarot');
+const loadLoShu = () => import('../lib/jyotish3d/loshu');
+const loadVastu = () => import('../lib/jyotish3d/vastu');
+const loadPakshi = () => import('../lib/jyotish3d/pakshi');
+const loadKpWheel = () => import('../lib/jyotish3d/kpWheel');
+
+/** Round 45: the Lo Shu grid in 2D, for reduced motion and slow phones. */
+function LoShu2D({ counts, birth, destiny }: { counts: Record<number, number>; birth: number; destiny: number }) {
+  return (
+    <div className="grid grid-cols-3 gap-1.5 max-w-xs mx-auto w-full" aria-label="Lo Shu grid">
+      {LOSHU_ORDER.map((n) => (
+        <div key={n} className={`aspect-square rounded-xl flex flex-col items-center justify-center border ${counts[n] ? 'bg-neon-purple/25 border-neon-purple/50' : 'bg-white/[0.03] border-white/10 text-white/35'} ${n === birth || n === destiny ? 'ring-2 ring-premium-gold' : ''}`}>
+          <span className="text-xl font-bold">{counts[n] ? String(n).repeat(Math.min(3, counts[n])) : n}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function useTexts(keys: string[]): Record<string, ExplainText> {
   const [t, setT] = useState<Record<string, ExplainText>>({});
@@ -108,6 +134,7 @@ function NumerologyTab() {
             <p><span className="block text-3xl font-bold">{r.destiny}</span><span className="text-[11px] text-white/55">Destiny ({PLANET[r.planets.destiny]})</span></p>
             <p><span className="block text-3xl font-bold">{r.name?.number ?? '—'}</span><span className="text-[11px] text-white/55">Name{r.name ? ` (${r.name.compound})` : ''}</span></p>
           </div>
+          <LoShuBlock date={date} birth={r.birth} destiny={r.destiny} />
           {r.nameHarmony && <p className="text-sm">Your name number is {HARMONY[r.nameHarmony.withBirth]} with your birth number and {HARMONY[r.nameHarmony.withDestiny]} with your destiny number.</p>}
           <Words k={`numerology.birth.${r.birth}`} />
           <Words k={`numerology.destiny.${r.destiny}`} />
@@ -129,12 +156,14 @@ function NumerologyTab() {
 function TarotTab() {
   const [spread, setSpread] = useState('three');
   const [draw, setDraw] = useState<TarotDraw | null>(null);
+  const [drawId, setDrawId] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const texts = useTexts(draw ? ['tarot.intro', ...draw.cards.map((c) => c.key)] : ['tarot.intro']);
   const run = async () => {
     setError(null);
-    try { setDraw(await drawTarot(spread)); } catch (e: any) { setError(e.message); }
+    try { setDraw(await drawTarot(spread)); setDrawId((n) => n + 1); } catch (e: any) { setError(e.message); }
   };
+  const scene = useMemo(() => ({ drawId, cards: draw?.cards.map((c) => ({ position: c.position, name: c.name, reversed: c.reversed })) ?? [] }), [drawId, draw]);
   return (
     <>
       <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-2">
@@ -148,6 +177,7 @@ function TarotTab() {
         <button type="button" onClick={run} className="min-h-11 rounded-full bg-gradient-to-r from-neon-purple to-neon-blue text-sm font-bold">Draw</button>
       </section>
       {error && <p className="text-sm text-rose-300">{error}</p>}
+      {draw && <Scene3D load={loadTarot} data={scene} label={`Tarot cards: ${draw.cards.map((c) => `${c.name}${c.reversed ? ' reversed' : ''}`).join(', ')}`} fallback={null} />}
       {draw?.cards.map((c) => (
         <section key={c.position} className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-1">
           <p className="text-[11px] text-white/50">{c.position}</p>
@@ -167,11 +197,13 @@ function VastuTab() {
   useEffect(() => { getVastu().then(setGuide).catch(() => { /* offline */ }); }, []);
   if (!guide) return <p className="text-sm text-white/50">Loading…</p>;
   const v = guide.rooms[room];
+  const scene3d = { best: v.best, avoid: v.avoid, selected: dir };
   const rating = v.best.includes(dir) ? 'best' : v.avoid.includes(dir) ? 'avoid' : 'fine';
   const cls = rating === 'best' ? 'text-emerald-300' : rating === 'avoid' ? 'text-rose-300' : 'text-amber-200';
   return (
     <>
       <p className="text-sm text-white/70">{texts['vastu.intro']?.simple ?? 'A simple guide to the classical directions. For building changes, please ask a qualified consultant.'}</p>
+      <Scene3D load={loadVastu} data={scene3d} label={`Vastu plot: ${v.label}; best ${v.best.join(', ')}; avoid ${v.avoid.join(', ')}`} fallback={null} height={280} />
       <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-2">
         <select value={room} onChange={(e) => setRoom(e.target.value)} aria-label="Part of the home" className="min-h-11 rounded-xl bg-white/5 border border-white/10 px-2 text-sm text-white [color-scheme:dark]">
           {Object.entries(guide.rooms).map(([id, r]) => <option key={id} value={id}>{r.label}</option>)}
@@ -267,6 +299,7 @@ function PakshiTab() {
         <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-1">
           <p className="text-[11px] text-white/50">Birth bird ({r.paksha === 'shukla' ? 'waxing Moon' : 'waning Moon'})</p>
           <p className="text-2xl font-bold capitalize">{r.bird}</p>
+          <Scene3D load={loadPakshi} data={{ bird: r.bird }} label={`The five Pancha Pakshi birds; yours is the ${r.bird}`} fallback={null} height={260} />
           {texts[r.key] && <p className="text-sm text-white/75">{texts[r.key].simple}</p>}
           <p className="text-[11px] text-white/40">The bird's daily activity times will be added once the astrologer gives the table they follow.</p>
         </section>
@@ -306,6 +339,7 @@ function HoraryTab() {
         <button type="button" onClick={cast} disabled={!valid || busy} className="min-h-11 px-4 rounded-xl bg-neon-purple/30 text-sm font-bold disabled:opacity-40">{busy ? 'Casting…' : 'Cast'}</button>
       </div>
       <p className="text-[11px] text-white/45">This uses your location after you allow it. It is rounded and not saved.</p>
+      <KpWheel number={valid ? n : null} />
       {error && <p className="text-xs text-rose-300">{error}</p>}
       {h && (
         <>
@@ -390,5 +424,34 @@ function KpTransitFinder() {
         </ul>
       )}
     </section>
+  );
+}
+
+/** Round 45: the Lo Shu grid from the date of birth, in 3D or 2D. */
+function LoShuBlock({ date, birth, destiny }: { date: string; birth: number; destiny: number }) {
+  const counts = useMemo(() => loShuCounts(date), [date]);
+  const data = useMemo(() => ({ counts, birth, destiny }), [counts, birth, destiny]);
+  const missing = LOSHU_ORDER.filter((n) => !counts[n]).sort((a, b) => a - b);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p className="text-sm font-bold">Your Lo Shu grid</p>
+      <Scene3D load={loadLoShu} data={data} label={`Lo Shu grid; missing numbers ${missing.join(', ') || 'none'}`} fallback={<LoShu2D counts={counts} birth={birth} destiny={destiny} />} height={280} />
+      <p className="text-xs text-white/70">Numbers in your date of birth light up, as many times as they appear. {missing.length ? `Missing: ${missing.join(', ')}.` : 'No number is missing.'} The gold rings mark your birth and destiny numbers.</p>
+    </div>
+  );
+}
+
+/** Round 45: where the chosen number sits on the 249-part KP wheel. */
+function KpWheel({ number }: { number: number | null }) {
+  const parts = useMemo(() => kpParts(), []);
+  const p = number ? parts[number - 1] : null;
+  const data = useMemo(() => ({ number }), [number]);
+  const deg = (x: number) => `${Math.floor(x % 30)}°${String(Math.round(((x % 30) % 1) * 60)).padStart(2, '0')}'`;
+  const line = p ? `Number ${p.number}: ${RASHI_NAMES[p.sign - 1]} ${deg(p.start)} to ${deg(p.end)}, star lord ${PLANET[p.starLord]}, sub-lord ${PLANET[p.subLord]}` : 'Type a number to see where it sits on the wheel.';
+  return (
+    <div className="flex flex-col gap-1">
+      <Scene3D load={loadKpWheel} data={data} label={line} fallback={null} height={260} />
+      <p className="text-xs text-white/75">{line}</p>
+    </div>
   );
 }
