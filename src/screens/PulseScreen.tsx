@@ -4565,6 +4565,18 @@ export default function PulseScreen() {
     setSearchParams(searchParams, { replace: true });
   }, [searchParams]);
 
+  // Creator round 2: ?create=post opens the Pulse post composer and
+  // ?create=spark opens the Spark creator (Promote's "post first" step
+  // links here). The param is cleared so it doesn't reopen later.
+  useEffect(() => {
+    const what = searchParams.get('create');
+    if (!what) return;
+    if (what === 'post') setIsPulseCreateOpen(true);
+    else if (what === 'spark') setIsSparkCreatorOpen(true);
+    searchParams.delete('create');
+    setSearchParams(searchParams, { replace: true });
+  }, [searchParams]);
+
   // When an "Add Yours" chain is accepted in SparkViewer, it stashes the
   // chain in localStorage and navigates here with `?chain=1`. Pick that up
   // and pop the composer straight open with the chain context attached,

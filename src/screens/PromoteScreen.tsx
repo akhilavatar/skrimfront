@@ -372,14 +372,27 @@ export default function PromoteScreen() {
           </div>
         </header>
         <div className="flex-1 overflow-y-auto no-scrollbar p-6 flex flex-col items-center justify-center text-center bg-skrim-surface-6">
-          <div className="bg-skrim-surface-3 border border-neon-purple/15 rounded-2xl p-8 max-w-sm mx-auto">
-            <span className="text-4xl mb-3 block">🔒</span>
-            <h3 className="text-lg font-bold text-white mb-2">Not eligible yet</h3>
+          {/* Creator round 2: everyone can promote. An ad points to
+              something you posted, so the one step is posting once first. */}
+          <div className="bg-skrim-surface-3 border border-neon-purple/15 rounded-2xl p-6 max-w-sm mx-auto w-full">
+            <span className="text-4xl mb-3 block" aria-hidden="true">📣</span>
+            <h3 className="text-lg font-bold text-white mb-2">Post once, then promote</h3>
             <p className="text-xs text-gray-400 leading-relaxed">
-              {ineligibleReason || "You'll need to publish some content before you can create ad campaigns."}
+              Everyone on SkrimChat can run ads. An ad shows something you posted, so share one Pulse post, Spark or Vibe first. Then come back here.
             </p>
-            <button onClick={() => navigate('/pulse')} className="mt-5 px-5 py-2.5 bg-neon-purple text-white font-bold rounded-xl text-sm shadow-neon-purple">
-              Go post something
+            <div className="mt-5 flex flex-col gap-2">
+              <button onClick={() => navigate('/pulse?create=post')} className="min-h-11 px-5 bg-neon-purple text-white font-bold rounded-xl text-sm shadow-neon-purple">
+                Write a Pulse post
+              </button>
+              <button onClick={() => navigate('/pulse?create=spark')} className="min-h-11 px-5 bg-white/10 hover:bg-white/20 text-white font-bold rounded-xl text-sm">
+                Share a Spark
+              </button>
+              <button onClick={() => navigate('/vibes?create=1')} className="min-h-11 px-5 bg-white/10 hover:bg-white/20 text-white font-bold rounded-xl text-sm">
+                Post a Vibe
+              </button>
+            </div>
+            <button onClick={() => setEligibilityAttempt((n) => n + 1)} className="mt-4 min-h-11 text-xs font-semibold text-neon-blue underline">
+              I've posted, check again
             </button>
           </div>
         </div>
