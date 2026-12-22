@@ -1,7 +1,7 @@
 import { formatClock } from '../lib/timeFormat';
 import { COLORS } from '../constants/colors';
 import React, { useEffect, useState, useRef } from 'react';
-import { X, Zap, Crown, Flame, Target, Home, Compass, PlaySquare, MessageCircle, User, Users, Bell, Lock, Settings, LogOut, Orbit, CalendarHeart, Shield, Store, Sparkles } from 'lucide-react';
+import { X, Zap, Crown, Flame, Target, Home, Compass, PlaySquare, MessageCircle, User, Users, Bell, Lock, Settings, LogOut, Orbit, CalendarHeart, Shield, Store } from 'lucide-react';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { useAchievements } from '../lib/mock/achievementEngine';
 import { useUserStats, useDailyMissionsReal, claimDailyMission } from '../hooks/useUserStats';
@@ -14,6 +14,7 @@ import { useAuthStore } from '../store/authStore';
 import { useIsOnline } from '../hooks/useOnlineStatus';
 import { MissionClaimReward } from './MissionClaimReward';
 import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
+import { OmIcon } from './jyotish/OmIcon';
 
 function SidebarNavItem({ icon: Icon, label, path, badge, isVeil = false, chip, delay = 0 }: any) {
   const { pathname } = useLocation();
@@ -291,7 +292,7 @@ export function DashboardSidebar() {
            <SidebarNavItem icon={User} label="Identity" path="/identity" delay={0.25} />
            <SidebarNavItem icon={Users} label="Worlds" path="/worlds" delay={0.3} />
            <SidebarNavItem icon={Store} label="Vyapora" path="/vyapora" chip="NEW" delay={0.32} />
-           <SidebarNavItem icon={Sparkles} label="Jyotish Mitra" path="/jyotish" chip="NEW" delay={0.33} />
+           <SidebarNavItem icon={OmIcon} label="Jyotish Mitra" path="/jyotish" chip="NEW" delay={0.33} />
            
            {/* TRM-B31: higher up, so it isn't cut off on short screens. */}
            <button

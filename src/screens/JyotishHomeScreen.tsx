@@ -5,10 +5,12 @@
  */
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Baby, BookOpen, CalendarDays, ChevronLeft, ChevronRight, Clock, Hash, Heart, Pencil, Plus, Sparkles, Sun, Trash2, UserRound } from 'lucide-react';
+import { Baby, BookOpen, CalendarDays, ChevronLeft, ChevronRight, Clock, Hash, Heart, Pencil, Plus, Sun, Trash2, UserRound } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ProfileForm } from '../components/jyotish/ProfileForm';
 import { PanchangCard } from '../components/jyotish/PanchangCard';
+import { OmIcon } from '../components/jyotish/OmIcon';
+import { LanguagePicker } from '../components/jyotish/LanguagePicker';
 import { createProfile, deleteProfile, listProfiles, updateProfile, type BirthProfile, type ProfileInput } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
 
@@ -77,7 +79,7 @@ export default function JyotishHomeScreen() {
           <ChevronLeft className="w-5 h-5" />
         </button>
         <div className="flex-1 min-w-0">
-          <h1 className="text-lg font-bold flex items-center gap-2"><Sparkles className="w-5 h-5 text-premium-gold" aria-hidden /> Jyotish Mitra</h1>
+          <h1 className="text-lg font-bold flex items-center gap-2"><OmIcon className="w-6 h-6 text-premium-gold" /> Jyotish Mitra</h1>
           <p className="text-xs text-white/50">{ui('ui.home.tagline', 'Your Kundli, explained simply')}</p>
         </div>
         <button type="button" onClick={() => navigate('/jyotish/learn')} className="min-h-11 px-3 rounded-full glass-panel text-xs font-bold inline-flex items-center gap-1.5">
@@ -101,6 +103,7 @@ export default function JyotishHomeScreen() {
       {!editing && (
         <div className="p-4 flex flex-col gap-3">
           <PanchangCard />
+          <LanguagePicker compact />
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={() => navigate('/jyotish/horoscope')} className="min-h-11 rounded-2xl glass-panel text-sm font-bold inline-flex items-center justify-center gap-2">
               <Sun className="w-4 h-4 text-premium-gold" aria-hidden /> {ui('ui.home.horoscope', 'Horoscope')}
