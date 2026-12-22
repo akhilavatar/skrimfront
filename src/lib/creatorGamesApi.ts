@@ -100,3 +100,42 @@ export const endCreatorGamePlay = (playId: string, score: number | null) =>
 
 /** Exposed for later rounds' routes (review, likes, upload). */
 export { call as creatorGamesCall, baseUrl as creatorGamesBaseUrl, authHeaders as creatorGamesAuthHeaders };
+
+// ---- Creator round 6: reports and review --------------------------------------
+
+export const REPORT_REASONS: { id: string; label: string }[] = [
+  { id: "not_working", label: "It doesn't work" },
+  { id: "scary_or_violent", label: "Too scary or violent" },
+  { id: "sexual", label: "Sexual content" },
+  { id: "hate_or_bullying", label: "Hate or bullying" },
+  { id: "scam_or_ads", label: "Scam or too many ads" },
+  { id: "copied", label: "Copied from someone else" },
+  { id: "other", label: "Something else" },
+];
+
+export const reportCreatorGame = (gameId: string, reason: string, details?: string) =>
+  call<{ success: true }>("POST", `/creator-games/${encodeURIComponent(gameId)}/report`, { reason, details: details?.trim() || null });
+
+export const getGameReviewerStatus = async () =>
+  (await call<{ isReviewer: boolean }>("GET", "/creator-games/review/me")).isReviewer;
+
+export interface ReviewQueue {
+  waiting: { game: CreatorGame; version: CreatorGameVersion }[];
+  reported: { game: CreatorGame; reports: number }[];
+}
+export const getGameReviewQueue = async (): Promise<ReviewQueue> => {
+  const d = await call<ReviewQueue>("GET", "/creator-games/review/queue");
+  return { waiting: d.waiting ?? [], reported: d.reported ?? [] };
+};
+
+export const approveGameVersion = async (versionId: string, note?: string) =>
+  (await call<{ game: CreatorGame }>("POST", `/creator-games/review/versions/${encodeURIComponent(versionId)}/approve`, { note: note?.trim() || null })).game;
+export const rejectGameVersion = async (versionId: string, note: string) =>
+  (await call<{ game: CreatorGame }>("POST", `/creator-games/review/versions/${encodeURIComponent(versionId)}/reject`, { note })).game;
+export const hideCreatorGame = async (gameId: string, note: string) =>
+  (await call<{ game: CreatorGame }>("POST", `/creator-games/review/games/${encodeURIComponent(gameId)}/hide`, { note })).game;
+export const unhideCreatorGame = async (gameId: string) =>
+  (await call<{ game: CreatorGame }>("POST", `/creator-games/review/games/${encodeURIComponent(gameId)}/unhide`)).game;
+export interface GameReport { reason: string; details: string | null; createdAt: string }
+export const getCreatorGameReports = async (gameId: string) =>
+  (await call<{ reports: GameReport[] }>("GET", `/creator-games/review/games/${encodeURIComponent(gameId)}/reports`)).reports;

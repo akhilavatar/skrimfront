@@ -193,6 +193,7 @@ const GilliDandaGameScreen = React.lazy(() => import("./screens/GilliDandaGameSc
 const LagoriGameScreen = React.lazy(() => import("./screens/LagoriGameScreen"));
 const GamesLeaderboardScreen = React.lazy(() => import("./screens/GamesLeaderboardScreen"));
 const CreatorGamePlayerScreen = React.lazy(() => import("./screens/CreatorGamePlayerScreen"));
+const CreatorGamesReviewScreen = React.lazy(() => import("./screens/CreatorGamesReviewScreen"));
 const WordChainScreen = React.lazy(() => import("./screens/WordChainScreen"));
 const BluffQuizScreen = React.lazy(() => import("./screens/BluffQuizScreen"));
 const BubbleShooterScreen = React.lazy(() => import("./screens/BubbleShooterScreen"));
@@ -401,6 +402,8 @@ function AppContent() {
         <Route path="/games/leaderboard" element={<GamesLeaderboardScreen />} />
         {/* Creator round 5: a creator-made game. */}
         <Route path="/games/c/:gameId" element={<CreatorGamePlayerScreen />} />
+        {/* Creator round 6: reviewers only (the server refuses everyone else). */}
+        <Route path="/games/review" element={<CreatorGamesReviewScreen />} />
         <Route path="/games/mafia" element={<Navigate to="/discover" replace />} />
         <Route path="/games/wordchain" element={<WordChainScreen />} />
         <Route path="/games/bluffquiz" element={<BluffQuizScreen />} />
