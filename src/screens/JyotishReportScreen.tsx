@@ -17,6 +17,7 @@ import { KundliChart } from '../components/jyotish/KundliChart';
 import { TONE_LABEL } from '../components/jyotish/ExplainSheet';
 import { OmIcon } from '../components/jyotish/OmIcon';
 import { DeepSections, deepContents, deepKeys, GRAHA_LABEL, loadDeep, ord, Section, Words, type DeepData } from '../components/jyotish/ReportDeep';
+import { monthName, YearAheadSection } from '../components/jyotish/YearAheadReport';
 import {
   formatDay, formatDegrees, formatMonthYear, getExtras, getFullReport, getJyotishLang, getLanguages, getReportSections, getTexts, setJyotishLang, vargaAsChart,
   DIGNITY_LABEL, NAKSHATRA_NAMES, RASHI_NAMES,
@@ -47,6 +48,7 @@ const PRINT_CSS = `
   .report-cover { break-after: page; min-height: 240mm; display: flex !important; }
   .report-contents { break-after: page; }
   .report-glance { break-after: page; }
+  .report-month { break-before: page; }
   .report-why { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .report-chart { -webkit-print-color-adjust: exact; print-color-adjust: exact; break-inside: avoid; }
   table, tr { break-inside: avoid; }
@@ -318,6 +320,8 @@ function ReportBody({ profile, r, texts, rtl, lang, more }: { profile: ReportPro
         </ul>
       </Section>
 
+      {more.deep?.yearAhead && more.deep.yearAhead.months.length > 0 && <YearAheadSection y={more.deep.yearAhead} texts={texts} />}
+
       {more.deep && <DeepSections d={more.deep} r={r} texts={texts} />}
 
       <MoreSections s={more.sections} x={more.extras} texts={texts} />
@@ -474,6 +478,7 @@ function Glance({ profile, r, more, texts }: { profile: ReportProfile; r: FullRe
   const yk = more.deep?.basics?.functional.yogakaraka ?? [];
   const x = more.extras;
   const tj = more.deep?.varsha?.tajaka;
+  const ya = more.deep?.yearAhead;
   const line = (label: string, value: React.ReactNode) => (
     <p className="text-[13px] leading-relaxed"><b>{label}:</b> {value}</p>
   );
@@ -494,6 +499,7 @@ function Glance({ profile, r, more, texts }: { profile: ReportProfile; r: FullRe
         {good.length > 0 && line('Supportive areas', good.join(', '))}
         {care.length > 0 && line('Areas that need care', care.join(', '))}
         {tj && line(`This year (${more.deep!.varsha!.varshaphal.year})`, `lord of the year ${G[tj.yearLord.lord]}, Muntha in the ${ord(tj.muntha.house)} house`)}
+        {ya && ya.summary.bestMonths.length > 0 && line('Strongest months ahead', ya.summary.bestMonths.map(monthName).join(', '))}
         {x && line('Lucky', `${x.lucky.planets.map((p) => G[p.planet]).join(', ')} · ${x.lucky.days.join(', ')} · colours ${x.lucky.colours.join(', ')}`)}
       </div>
       <p className="text-[11px] text-neutral-500">{profile.name}'s main points. Each is explained in its own part of this report.</p>
