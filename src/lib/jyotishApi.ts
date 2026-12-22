@@ -1180,3 +1180,38 @@ export interface YearAhead {
 export async function getYearAhead(profileId: string, date: string, place: PanchangPlace): Promise<YearAhead> {
   return (await call<{ yearAhead: YearAhead }>('GET', `/jyotish/profiles/${encodeURIComponent(profileId)}/year-ahead?date=${date}&${placeQuery(place)}`)).yearAhead;
 }
+
+// ---------------------------------------------------------------- round 49: full Learn pages
+export type LearnGroupId = 'nakshatra' | 'rashi' | 'graha' | 'house' | 'tithi' | 'vara' | 'pyoga' | 'karana' | 'yoga' | 'dosha' | 'dasha' | 'varga';
+/** Where "see it in your chart" goes: a part of the reader's Kundli, or today's Panchang. */
+export type LearnChartLink = 'kundli' | 'more' | 'doshas' | 'dashas' | 'panchang';
+export interface LearnFact {
+  /** An app word key (ui.learn.fact.*). */
+  label: string;
+  /** Other Learn pages, shown by their title. */
+  refs?: string[];
+  /** App word keys (ui.learn.*). */
+  words?: string[];
+  /** Plain numbers and degrees. */
+  value?: string;
+}
+export interface LearnTopic {
+  id: string;
+  /** learn.<group>.<id>: title, main paragraph (simple) and second paragraph (detail). */
+  key: string;
+  /** The short line shown in the list, or null to use the page's own. */
+  summaryKey: string | null;
+  facts: LearnFact[];
+  chart: LearnChartLink | null;
+}
+export interface LearnGroup { id: LearnGroupId; titleKey: string; topics: LearnTopic[] }
+
+let learnCache: Promise<LearnGroup[]> | null = null;
+/** Every Learn page with its facts table (the same for everyone, so kept for the session). */
+export function getLearnGroups(): Promise<LearnGroup[]> {
+  if (!learnCache) {
+    learnCache = call<{ groups: LearnGroup[] }>('GET', '/jyotish/learn').then((r) => r.groups);
+    learnCache.catch(() => { learnCache = null; });
+  }
+  return learnCache;
+}
