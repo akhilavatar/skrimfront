@@ -49,6 +49,19 @@ const TIMEZONE_COUNTRY: Record<string, string> = {
   "Africa/Cairo": "EG",
 };
 
+/** Shown as the "main privacy law" for a country without its own section. */
+export const NO_COUNTRY_SECTION = "No country-specific section yet. The main terms apply.";
+
+/** How the country shown in the Terms was worked out, for the note under the picker. */
+export type TermsCountrySource = "chosen" | "timezone" | "language" | "default";
+
+export function termsCountrySource(chosen: string | null, timeZone: string | undefined | null, locale: string | undefined | null): TermsCountrySource {
+  if (chosen) return "chosen";
+  if (countryFromTimeZone(timeZone)) return "timezone";
+  if (countryFromLocale(locale)) return "language";
+  return "default";
+}
+
 /** Countries offered in the Terms country picker (most likely first, then A to Z by code). */
 export const TERMS_COUNTRY_OPTIONS = [
   "IN", "US", "GB", "JP", "CA", "AU", "BR",
@@ -228,11 +241,12 @@ class TermsAgreementService {
       };
     }
 
-    // Default global framework combining principles of GDPR and CCPA
+    // No section of its own yet: say so plainly instead of naming treaties
+    // that aren't privacy laws. A lawyer should write real sections later.
     return {
-      regulation: "WIPO Intellectual Property & UN Guidelines for Consumer Protection (UNCTAD)",
+      regulation: NO_COUNTRY_SECTION,
       code: "global_un",
-      label: "International Global Trade Jurisdiction"
+      label: "General terms"
     };
   }
 
@@ -367,8 +381,8 @@ class TermsAgreementService {
       default:
         return {
           code: "GLOBAL_UN_WIPO",
-          title: "International General Addendum (UN Guidelines & WIPO)",
-          body: `By using SkrimChat from ${countryName}, you enter into a globally-compliant agreement aligned with the WIPO Copyright Treaty and United Nations Guidelines for Consumer Protection. Intellectual property laws are respected, and your data is handled as described in the privacy section above.`
+          title: "General terms",
+          body: `There's no separate section for ${countryName} yet. The main terms and the privacy section above apply.`
         };
     }
   }

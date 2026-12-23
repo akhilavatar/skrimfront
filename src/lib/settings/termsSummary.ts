@@ -3,12 +3,14 @@
  * full Terms. The full Terms are still one tap away and the same ticks
  * are still needed to continue.
  */
-export interface TermsSummaryLine { icon: string; title: string; text: string }
+/** Which line icon the summary row shows (drawn by TermsAgreementModal). */
+export type TermsSummaryIcon = 'collect' | 'private' | 'control' | 'age' | 'public';
+export interface TermsSummaryLine { icon: TermsSummaryIcon; title: string; text: string }
 
 export const TERMS_SUMMARY: TermsSummaryLine[] = [
-  { icon: '📋', title: 'What we collect', text: 'Your account details, what you post, and basic device info to keep you signed in and safe.' },
-  { icon: '🔒', title: 'Your chats are private', text: 'Private messages are end-to-end encrypted. We can’t read them.' },
-  { icon: '🗑️', title: 'You stay in control', text: 'You can download your data, auto-delete old posts and messages, or delete your account.' },
-  { icon: '🔞', title: 'Age', text: 'You must be 18 or older to use SkrimChat.' },
-  { icon: '🌍', title: 'What is public', text: 'Your profile, posts and Vibes can be seen by others unless you make your account private.' },
+  { icon: 'collect', title: 'What we collect', text: 'Your account details, what you post, and basic device info to keep you signed in and safe.' },
+  { icon: 'private', title: 'Your chats are private', text: 'Your private chats are end-to-end encrypted. We can’t read them unless you report a message.' },
+  { icon: 'control', title: 'You stay in control', text: 'You can download your data, auto-delete old posts and messages, or delete your account.' },
+  { icon: 'age', title: 'Age', text: 'You must be 18 or older to use SkrimChat.' },
+  { icon: 'public', title: 'What is public', text: 'Your profile, posts and Vibes can be seen by others unless you make your account private.' },
 ];

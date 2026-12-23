@@ -12,7 +12,10 @@ import {
   countryFromLocale,
   countryFromTimeZone,
   termsAgreementService,
+  termsCountrySource,
+  NO_COUNTRY_SECTION,
 } from "../services/TermsAgreementService";
+import { TERMS_SUMMARY } from "../settings/termsSummary";
 
 describe("Terms country and law (fix round 5)", () => {
   afterEach(() => {
@@ -57,5 +60,24 @@ describe("Terms country and law (fix round 5)", () => {
     expect(terms.jurisdictionCode).toBe("eu_gdpr");
     expect(terms.introduction).toContain("United Kingdom");
     expect(terms.introduction).not.toContain("1.2.3.4");
+  });
+
+  it("says plainly when a country has no section of its own", () => {
+    const law = termsAgreementService.getPrimaryRegulation("AE");
+    expect(law.regulation).toBe(NO_COUNTRY_SECTION);
+    expect(law.regulation).not.toMatch(/WIPO|UN Guidelines/);
+  });
+
+  it("says where the country came from", () => {
+    expect(termsCountrySource("GB", "Asia/Kolkata", "hi-IN")).toBe("chosen");
+    expect(termsCountrySource(null, "Asia/Kolkata", "en-US")).toBe("timezone");
+    expect(termsCountrySource(null, "Nowhere/Else", "en-GB")).toBe("language");
+    expect(termsCountrySource(null, "", "")).toBe("default");
+  });
+
+  it("short version uses line icon names, not emoji, and mentions reports", () => {
+    for (const line of TERMS_SUMMARY) expect(line.icon).toMatch(/^[a-z]+$/);
+    const chats = TERMS_SUMMARY.find((l) => l.title === "Your chats are private");
+    expect(chats?.text).toContain("unless you report a message");
   });
 });

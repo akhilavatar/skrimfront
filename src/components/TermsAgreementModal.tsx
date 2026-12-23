@@ -11,16 +11,36 @@ import {
   X,
   RefreshCw,
   Server,
-  MapPin
+  ClipboardList,
+  Trash2,
+  UserCheck,
+  Eye
 } from "lucide-react";
 import {
   termsAgreementService,
   DynamicTermsContent,
   GeolocationData,
-  TERMS_COUNTRY_OPTIONS,
-  TERMS_VERSION
+  TERMS_VERSION,
+  termsCountrySource
 } from "../lib/services/TermsAgreementService";
-import { TERMS_SUMMARY } from "../lib/settings/termsSummary";
+import { TERMS_SUMMARY, TermsSummaryIcon } from "../lib/settings/termsSummary";
+import { TermsCountryPicker } from "./TermsCountryPicker";
+
+/** The line icon for each row of the short version. */
+const SUMMARY_ICONS: Record<TermsSummaryIcon, React.ComponentType<{ className?: string }>> = {
+  collect: ClipboardList,
+  private: Lock,
+  control: Trash2,
+  age: UserCheck,
+  public: Eye,
+};
+
+const COUNTRY_SOURCE_NOTE = {
+  chosen: "You picked this.",
+  timezone: "Picked from your device's time zone.",
+  language: "Picked from your browser's language.",
+  default: "We couldn't tell your country, so please pick it.",
+} as const;
 import { locallyAcceptedCurrentTerms, recordTermsAccepted, REQUIRE_TERMS_EVENT, TERMS_LOCAL_KEY } from "../lib/termsConsent";
 
 /** If the Terms still haven't loaded by now, show the error with a Retry (TRM-B02). */
@@ -265,13 +285,10 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
               </div>
               <div>
                 <h2 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                  <span>Dynamic Legal Agreement</span>
-                  <span className="text-[10px] bg-neon-blue/10 text-neon-blue border border-neon-blue/20 px-2 py-0.5 rounded-full font-mono">
-                    v1.1.0 Real-time
-                  </span>
+                  <span>Terms and privacy</span>
                 </h2>
                 <p className="text-xs text-gray-400 mt-0.5">
-                  Dynamic terms computed on user location for global cross-border compliance.
+                  The rules for using SkrimChat, with the privacy law for your country.
                 </p>
               </div>
             </div>
@@ -279,7 +296,7 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
             <div className="flex items-center gap-3 self-start md:self-auto">
               {geoData && (
                 <div className="flex items-center gap-1.5 bg-neon-blue/10 border border-neon-blue/20 px-2.5 py-1 rounded-lg">
-                  <Globe className="w-3.5 h-3.5 text-neon-blue animate-pulse" />
+                  <Globe className="w-3.5 h-3.5 text-neon-blue" />
                   <span className="text-[10px] font-mono font-bold text-gray-300 uppercase tracking-widest">
                     {countryCode || geoData.countryCode}
                   </span>
@@ -300,23 +317,13 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
           {/* Country banner: the person can correct the country (TRM-B03) */}
           {geoData && terms && (
             <div className="shrink-0 px-6 py-2.5 bg-white/[0.02] border-b border-white/5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-gray-300">
-              <label className="flex items-center gap-1.5 text-white/80">
-                <MapPin className="w-3.5 h-3.5 text-neon-purple" />
+              <span className="flex items-center gap-2 text-white/80">
                 <span>Your country:</span>
-                <select
-                  value={countryCode}
-                  onChange={(e) => void handleCountryChange(e.target.value)}
-                  className="bg-white/5 border border-white/15 rounded-md px-2 py-1 text-white text-[11px] focus:outline-none focus:border-neon-purple"
-                  aria-label="Your country"
-                >
-                  {!TERMS_COUNTRY_OPTIONS.includes(countryCode) && countryCode && (
-                    <option value={countryCode}>{termsAgreementService.getCountryNameFromCode(countryCode)}</option>
-                  )}
-                  {TERMS_COUNTRY_OPTIONS.map((c) => (
-                    <option key={c} value={c}>{termsAgreementService.getCountryNameFromCode(c)}</option>
-                  ))}
-                </select>
-              </label>
+                <TermsCountryPicker value={countryCode || geoData.countryCode} onChange={(code) => void handleCountryChange(code)} />
+                <span className="text-white/50" data-testid="terms-country-source">
+                  {COUNTRY_SOURCE_NOTE[termsCountrySource(termsAgreementService.getChosenCountry(), geoData.timezone, typeof navigator !== "undefined" ? navigator.language : "")]}
+                </span>
+              </span>
               <span className="flex items-center gap-1 text-white/70">
                 <Server className="w-3 h-3 text-neon-blue" />
                 <span>Main privacy law: {terms.primaryRegulation}</span>
@@ -365,7 +372,7 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
                   <ul className="space-y-3">
                     {TERMS_SUMMARY.map((line) => (
                       <li key={line.title} className="flex gap-3 items-start">
-                        <span className="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-lg shrink-0" aria-hidden="true">{line.icon}</span>
+                        <span className="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 text-neon-purple" aria-hidden="true">{React.createElement(SUMMARY_ICONS[line.icon], { className: "w-4 h-4" })}</span>
                         <span className="text-sm text-gray-300 leading-relaxed"><span className="font-bold text-white">{line.title}.</span> {line.text}</span>
                       </li>
                     ))}
@@ -514,7 +521,7 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
                     <div className="p-3.5 bg-gradient-to-r from-neon-purple/10 via-neon-blue/5 to-transparent border border-white/10 rounded-xl">
                       <h4 className="text-white font-bold text-xs flex items-center gap-2">
                         <span className="w-2 h-2 rounded-full bg-neon-purple animate-pulse" />
-                        <span>Governing Regional Law: {terms.jurisdictionLabel}</span>
+                        <span>Your country's section: {terms.jurisdictionLabel}</span>
                       </h4>
                       <p className="text-[11px] text-gray-300 mt-2 leading-relaxed">
                         {terms.regionalAddendum.body}
@@ -522,9 +529,12 @@ export default function TermsAgreementModal({ forceShow = false, onClose }: Term
                     </div>
 
                     <div className="h-px bg-white/5 my-4" />
-                    <p className="text-[10px] text-gray-400 font-mono">
-                      Review other sovereign regional legal addenda for cross-border comparisons:
-                    </p>
+                    <div>
+                      <p className="text-xs font-bold text-white">Compare another country's rules</p>
+                      <p className="text-[11px] text-gray-400 mt-0.5">
+                        For reading only. This doesn't change your country; use "Your country" at the top for that.
+                      </p>
+                    </div>
 
                     <div className="flex flex-wrap gap-1.5 p-1 bg-white/5 rounded-xl border border-white/5">
                       <button
