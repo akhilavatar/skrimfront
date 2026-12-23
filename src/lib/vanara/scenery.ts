@@ -166,6 +166,21 @@ function navabharat(scene: THREE.Scene, span: number, r: Rnd, low: boolean) {
   }
 }
 
+/** Kingdom 9, Akashlok: big clouds, floating rocks with little trees, distant islands, sun rays. */
+function akashlok(scene: THREE.Scene, span: number, r: Rnd, low: boolean) {
+  const cloud = lambert('#f8fafc'), rock = lambert('#a8a29e'), tree = lambert('#16a34a');
+  for (let x = -20; x < span + 20; x += 7 + r() * 6) {
+    const z = -12 - r() * 20, y = -2 + r() * 10;
+    for (let i = 0; i < 4; i++) put(scene, ball(1.2 + r(), 8), cloud, x + i * 1.2, y + (i % 2) * 0.5, z);
+  }
+  for (let x = 0; x < span; x += (low ? 30 : 18) + r() * 10) {
+    const z = -20 - r() * 12, y = 2 + r() * 8;
+    const isl = put(scene, cone(2, 3, 7), rock, x, y, z); isl.rotation.x = Math.PI;
+    put(scene, cyl(2, 2, 0.3, 10), lambert('#4ade80'), x, y + 1.6, z);
+    if (!low) { put(scene, cyl(0.1, 0.12, 1, 5), lambert('#78350f'), x + 0.5, y + 2.2, z); put(scene, ball(0.6, 7), tree, x + 0.5, y + 2.9, z); }
+  }
+}
+
 /** Simple trees in the kingdom's colours, for kingdoms whose own scenery comes in a later round. */
 function plain(scene: THREE.Scene, kingdom: number, span: number, seed: number, low: boolean) {
   const th = kingdomTheme(kingdom);
@@ -182,6 +197,7 @@ export function buildScenery(scene: THREE.Scene, kingdom: number, span: number, 
     case 6: return sagarika(scene, span, r, low);
     case 7: return devgarh(scene, span, r, low);
     case 8: return navabharat(scene, span, r, low);
+    case 9: return akashlok(scene, span, r, low);
     default: return plain(scene, kingdom, span, seed, low);
   }
 }

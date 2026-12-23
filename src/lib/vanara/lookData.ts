@@ -47,6 +47,11 @@ export const CREATURE_LOOKS: Record<string, Look> = {
   rover: { base: 'snake', hide: '#334155', accent: '#f97316', extras: ['antenna'] },
   drone: { base: 'hornet', hide: '#1e293b', accent: '#22d3ee', extras: ['antenna'] },
   shieldBot: { base: 'beetle', hide: '#64748b', accent: '#facc15', extras: ['robot'] },
+  // Kingdom 9: Akashlok
+  cloudRam: { base: 'boar', hide: '#e0e7ff', accent: '#a5b4fc', extras: ['horns', 'wool'] },
+  mistEel: { base: 'snake', hide: '#c7d2fe', accent: '#818cf8', extras: ['fins'] },
+  stormBird: { base: 'hornet', hide: '#4338ca', accent: '#fde047', extras: ['beak', 'crest'] },
+  skyTurtle: { base: 'beetle', hide: '#a5b4fc', accent: '#f8fafc', extras: ['wool'] },
 };
 
 /** Kingdom bosses: a giant with its own colours and head. Smaller bosses are a crowned creature of their kingdom. */
@@ -60,6 +65,7 @@ export const GIANTS: Record<string, GiantLook> = {
   jalDaitya: { body: '#0e7490', head: '#155e75', eyes: '#fde047', top: 'crown' },
   shilaYaksha: { body: '#57534e', head: '#44403c', eyes: '#fbbf24', top: 'stone' },
   vidyutRaja: { body: '#334155', head: '#1e293b', eyes: '#22d3ee', top: 'wires' },
+  toofanRakshas: { body: '#6366f1', head: '#4338ca', eyes: '#fde047', top: 'clouds' },
 };
 
 /** Which creature each smaller boss is a crowned, bigger version of. */
@@ -72,6 +78,7 @@ export const BOSS_BASE: Record<string, string> = {
   kekdaRaja: 'crab', sagarKachhap: 'seaTurtle',
   pahadiBakra: 'wildGoat', shilaKachhap: 'stoneTurtle',
   yantraSipahi: 'patrolBot', lohaKavach: 'shieldBot',
+  meghRaja: 'cloudRam', vayuKachhap: 'skyTurtle',
 };
 
 /** Ground hazards: thorns, brambles and the like. Each kingdom names its own. */
@@ -84,4 +91,5 @@ export const HAZARD_LOOKS: Record<string, { colors: [string, string]; shape: 'co
   urchins: { colors: ['#4c1d95', '#7c3aed'], shape: 'ball' },
   rubble: { colors: ['#78716c', '#57534e'], shape: 'box' },
   sparks: { colors: ['#facc15', '#22d3ee'], shape: 'ball' },
+  lightning: { colors: ['#fde047', '#facc15'], shape: 'cone' },
 };
