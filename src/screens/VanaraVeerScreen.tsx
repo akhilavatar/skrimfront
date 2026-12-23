@@ -12,8 +12,10 @@
  *
  * Controls, keyboard: ← → or A D to run, Space / W / ↑ to jump (press again
  * in the air to jump again; hold near a rope or branch to grab it with the
- * tail, let go to fly off), J to swing the lathi, Esc / P pause, R restart.
- * Touch: ◀ ▶ on the left; Jump and Lathi on the right.
+ * tail, let go to fly off), J to swing the lathi (three quick swings = a
+ * combo), K to spin, Shift to dash, Esc / P pause, R restart.
+ * Touch: ◀ ▶ on the left; Dash, Spin, Lathi and Jump on the right.
+ * Out of hearts after a flag? "Carry on from the flag" (the level then gives 1 star).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -22,7 +24,7 @@ import confetti from 'canvas-confetti';
 import { GamePauseSheet } from '../components/games/GamePauseSheet';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
-import { DT, HEARTS, newState, scoreFor, starsFor, step, type Input, type Level, type State } from '../lib/vanara/engine';
+import { continueFrom, DT, HEARTS, newState, scoreFor, SPIN_CD, starsFor, step, type Input, type Level, type State } from '../lib/vanara/engine';
 import { getLevel, KINGDOM_SIZE, levelsAvailable } from '../lib/vanara/levels';
 import { KINGDOMS, kingdomTheme } from '../lib/vanara/theme';
 import { cachedAll, kingdomOpen, levelOpen, loadAll, nextInKingdom, saveLevel, starsAt, totalStars, UNLOCK_AFTER, type KingdomProgress } from '../lib/vanara/progress';
@@ -109,12 +111,12 @@ function KingdomMap({ all, onPlay }: { all: KingdomProgress; onPlay: (level: num
 
 // ---------------------------------------------------------------- the game
 
-interface Hud { kaudi: number; hearts: number; progress: number }
-interface Result { won: boolean; stars: number; score: number; kaudi: number; total: number; calmed: number }
+interface Hud { kaudi: number; hearts: number; progress: number; spin: number }
+interface Result { won: boolean; stars: number; score: number; kaudi: number; total: number; calmed: number; canContinue: boolean }
 interface GameProps { levelNo: number; all: KingdomProgress; onSaved: () => void; onMap: () => void; onNext: () => void }
 
 /** What the touch buttons and keys are holding right now. */
-interface Held { left: boolean; right: boolean; jump: boolean; attack: boolean }
+interface Held { left: boolean; right: boolean; jump: boolean; attack: boolean; dash: boolean; special: boolean }
 
 function Game(props: GameProps) {
   const [level, setLevel] = useState<Level | null>(null);
@@ -142,12 +144,12 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const stateRef = useRef<State>(newState(level));
-  const held = useRef<Held>({ left: false, right: false, jump: false, attack: false });
+  const held = useRef<Held>({ left: false, right: false, jump: false, attack: false, dash: false, special: false });
   const [phase, setPhase] = useState<'ready' | 'playing' | 'result'>('ready');
   const phaseRef = useRef(phase); phaseRef.current = phase;
   const [paused, setPaused] = useState(false);
   const pausedRef = useRef(false); pausedRef.current = paused;
-  const [hud, setHud] = useState<Hud>({ kaudi: 0, hearts: HEARTS, progress: 0 });
+  const [hud, setHud] = useState<Hud>({ kaudi: 0, hearts: HEARTS, progress: 0, spin: 1 });
   const [result, setResult] = useState<Result | null>(null);
   const [loading, setLoading] = useState(true);
   const score = useGameScoreSession('vanara_play');
@@ -157,9 +159,9 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
 
   const start = useCallback(() => {
     stateRef.current = newState(level);
-    held.current = { left: false, right: false, jump: false, attack: false };
+    held.current = { left: false, right: false, jump: false, attack: false, dash: false, special: false };
     setResult(null);
-    setHud({ kaudi: 0, hearts: HEARTS, progress: 0 });
+    setHud({ kaudi: 0, hearts: HEARTS, progress: 0, spin: 1 });
     finishedRef.current = false;
     score.beginSession();
     setPhase('playing');
@@ -171,8 +173,11 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
     const won = s.status === 'won';
     const stars = starsFor(s, level);
     const pts = scoreFor(s, level);
-    setResult({ won, stars, score: pts, kaudi: s.kaudiCount, total: level.kaudi.length, calmed: s.calmedCount });
+    const canContinue = !won && s.checkpoint.x > level.start.x;
+    setResult({ won, stars, score: pts, kaudi: s.kaudiCount, total: level.kaudi.length, calmed: s.calmedCount, canContinue });
     setPhase('result');
+    // a run that can still carry on from a flag isn't scored yet
+    if (canContinue) { finishedRef.current = false; return; }
     void submitFinalScore(pts, { level: levelNo, won });
     if (won) {
       confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
@@ -209,12 +214,13 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
       if (phaseRef.current === 'playing' && !pausedRef.current) {
         acc += dt;
         const k = held.current;
-        const inp: Input = { dir: k.right && !k.left ? 1 : k.left && !k.right ? -1 : 0, jump: k.jump, attack: k.attack };
+        const inp: Input = { dir: k.right && !k.left ? 1 : k.left && !k.right ? -1 : 0, jump: k.jump, attack: k.attack, dash: k.dash, special: k.special };
         while (acc >= DT && s.status === 'playing') { step(s, level, inp); acc -= DT; }
         s.events.length = 0;
         if (s.status !== 'playing') finish(s);
         const progress = Math.max(0, Math.min(1, (s.hero.x - level.start.x) / (level.finish.x - level.start.x)));
-        setHud((h) => (h.kaudi !== s.kaudiCount || h.hearts !== s.hearts || Math.abs(h.progress - progress) > 0.01 ? { kaudi: s.kaudiCount, hearts: s.hearts, progress } : h));
+        const spin = 1 - Math.max(0, s.hero.spinCd) / SPIN_CD;
+        setHud((h) => (h.kaudi !== s.kaudiCount || h.hearts !== s.hearts || Math.abs(h.progress - progress) > 0.01 || Math.abs(h.spin - spin) > 0.04 ? { kaudi: s.kaudiCount, hearts: s.hearts, progress, spin } : h));
       } else acc = 0;
       try { rendererRef.current?.draw(s); } catch { /* a broken frame shouldn't stop the game */ }
       raf = requestAnimationFrame(loop);
@@ -223,6 +229,13 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
     return () => cancelAnimationFrame(raf);
   }, [level, open, finish]);
 
+  /** Out of hearts: carry on from the last flag (same score session; the level then gives 1 star). */
+  const carryOn = () => {
+    stateRef.current = continueFrom(stateRef.current);
+    held.current = { left: false, right: false, jump: false, attack: false, dash: false, special: false };
+    setResult(null);
+    setPhase('playing');
+  };
   const pause = () => { if (phaseRef.current === 'playing') setPaused(true); };
 
   // keyboard
@@ -230,7 +243,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
   keyRef.current = (e, down) => {
     if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
     const k = e.key;
-    const map: Record<string, keyof Held> = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ' ': 'jump', ArrowUp: 'jump', w: 'jump', W: 'jump', j: 'attack', J: 'attack' };
+    const map: Record<string, keyof Held> = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ' ': 'jump', ArrowUp: 'jump', w: 'jump', W: 'jump', j: 'attack', J: 'attack', k: 'special', K: 'special', Shift: 'dash' };
     const act = map[k];
     if (act) {
       e.preventDefault();
@@ -247,7 +260,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
   useEffect(() => {
     const dn = (e: KeyboardEvent) => keyRef.current(e, true);
     const up = (e: KeyboardEvent) => keyRef.current(e, false);
-    const blur = () => { held.current = { left: false, right: false, jump: false, attack: false }; };
+    const blur = () => { held.current = { left: false, right: false, jump: false, attack: false, dash: false, special: false }; };
     window.addEventListener('keydown', dn); window.addEventListener('keyup', up); window.addEventListener('blur', blur);
     return () => { window.removeEventListener('keydown', dn); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); };
   }, []);
@@ -306,7 +319,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
         {phase === 'ready' && !loading && (
           <button onClick={start} className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 text-center p-4">
             <span className="text-white text-2xl font-black">{level.name}</span>
-            <span className="text-white/80 text-sm mt-1 max-w-xs">Run, jump twice, hold jump near a rope to swing, and press Lathi to calm creatures. Ring the bell at the gate.</span>
+            <span className="text-white/80 text-sm mt-1 max-w-xs">Run, jump twice, hold jump near a rope to swing, and press Lathi to calm creatures (three quick hits crack a beetle's shell). Ring the bell at the gate.</span>
             <span className="mt-4 px-5 py-2.5 rounded-2xl bg-emerald-400 text-black font-black">Tap to start</span>
           </button>
         )}
@@ -314,13 +327,15 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
           <div className="absolute inset-0 flex items-center justify-center bg-black/60 p-4">
             <div className="w-full max-w-xs rounded-3xl bg-[#0F0F17] border border-white/10 p-5 text-center">
               <p className="text-white text-xl font-black">{result.won ? '🔔 Bell rung!' : 'Out of hearts'}</p>
+              {result.canContinue && <button onClick={carryOn} className="w-full mt-3 py-3 rounded-2xl bg-emerald-400 text-black font-black">🚩 Carry on from the flag</button>}
+              {result.canContinue && <p className="text-white/50 text-[11px] mt-1">The level then gives 1 star.</p>}
               {result.won && <p className="text-3xl mt-1" aria-label={`${result.stars} stars`}>{'★'.repeat(result.stars)}<span className="text-white/20">{'★'.repeat(3 - result.stars)}</span></p>}
               <p className="text-white/70 text-sm mt-2">🐚 {result.kaudi}/{result.total} · 💚 {result.calmed} calmed · {fmt(result.score)} points</p>
               <p className="text-amber-300 text-xs font-bold mt-1 min-h-4">
                 {score.saveState === 'saving' ? 'Saving…' : score.coinsAwarded ? `+${fmt(score.coinsAwarded)} coins` : score.saveState === 'failed' ? (score.saveMessage ?? 'Not saved') : ''}
               </p>
               <div className="flex gap-2 mt-4">
-                <button onClick={start} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold flex items-center justify-center gap-1"><RefreshCw className="w-4 h-4" /> {result.won ? 'Replay' : 'Try again'}</button>
+                <button onClick={start} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold flex items-center justify-center gap-1"><RefreshCw className="w-4 h-4" /> {result.won ? 'Replay' : 'Start over'}</button>
                 {result.won && nextOpen && <button onClick={onNext} className="flex-1 py-3 rounded-2xl bg-emerald-400 text-black font-black">Next</button>}
               </div>
               <button onClick={onMap} className="w-full mt-2 py-2.5 rounded-2xl text-white/70 text-sm font-bold">Levels</button>
@@ -335,11 +350,18 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
           <button aria-label="Right" className={`${btn} w-16 h-16 bg-white/10 text-white text-xl active:bg-white/25`} {...hold('right')}>▶</button>
         </div>
         <div className="flex gap-2 items-end">
+          <div className="flex flex-col gap-2">
+            <button aria-label="Dash" className={`${btn} w-14 h-12 bg-sky-400 text-black text-[11px] active:bg-sky-300`} {...hold('dash')}>💨 Dash</button>
+            <button aria-label={hud.spin >= 1 ? 'Spin, ready' : 'Spin, charging'} className={`${btn} relative overflow-hidden w-14 h-12 bg-white/10 text-white text-[11px]`} {...hold('special')}>
+              <span className="absolute inset-x-0 bottom-0 bg-amber-400/70" style={{ height: `${Math.round(hud.spin * 100)}%` }} aria-hidden="true" />
+              <span className="relative">🌀 Spin</span>
+            </button>
+          </div>
           <button aria-label="Lathi" className={`${btn} w-16 h-16 bg-orange-500 text-black text-sm active:bg-orange-400`} {...hold('attack')}>🪵<span className="block text-[10px]">Lathi</span></button>
           <button aria-label="Jump" className={`${btn} w-20 h-20 bg-emerald-400 text-black text-sm active:bg-emerald-300`} {...hold('jump')}>⬆<span className="block text-[11px]">Jump</span></button>
         </div>
       </div>
-      <p className="text-white/45 text-[11px] text-center px-4 pt-2">Keys: ← → run · Space jump · J lathi · Esc pause</p>
+      <p className="text-white/45 text-[11px] text-center px-4 pt-2">Keys: ← → run · Space jump · J lathi · K spin · Shift dash · Esc pause</p>
     </>
   );
 }

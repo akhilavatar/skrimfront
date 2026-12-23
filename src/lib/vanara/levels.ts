@@ -1,7 +1,8 @@
 /**
- * Vanara Veer — levels. The first five levels of Aranya (the jungle) are
+ * Vanara Veer — levels. The first eight levels of Aranya (the jungle) are
  * hand-made teaching levels: run and jump, jump again in the air, swing by
- * the tail, calm a creature with the lathi, then all of it together.
+ * the tail, calm a creature with the lathi, all of it together, snakes and
+ * hornets, stone beetles (combos), and the dash and spin.
  * (The level maker for the rest of the 1,000 levels of each kingdom comes in
  * a later round; until then only these levels exist, and players never see a
  * total.)
@@ -76,7 +77,45 @@ function level5(): Level {
   return b.done({ id: 5, kingdom: 1, name: 'Aranya Daud' });
 }
 
-const HAND_MADE = [level1, level2, level3, level4, level5];
+/** 6 · Saanp aur Bhanvre: vine snakes on the ground (jump over or hit), hornets in the air (jump and hit). */
+function level6(): Level {
+  const b = new LevelBuilder('jungle', 10);
+  b.shells(4, 4);
+  b.ground(10).creature('snake', 3, 8).arc(3, 4, 1.6);
+  b.ground(8).checkpoint(3);
+  b.ground(12).creature('hornet', 2, 10).shells(3, 6, 1.5);
+  b.gap(3).ground(10).creature('snake', 1, 5).creature('hornet', 5, 9).fruit(8);
+  b.ground(6).checkpoint(2);
+  b.ground(12).creature('hornet', 1, 6).creature('hornet', 7, 11).shells(2, 8);
+  return b.done({ id: 6, kingdom: 1, name: 'Saanp aur Bhanvre' });
+}
+
+/** 7 · Patthar Keeda: stone beetles block hits from the front. Three quick hits (a combo) crack the shell. */
+function level7(): Level {
+  const b = new LevelBuilder('jungle', 10);
+  b.shells(4, 4);
+  b.ground(12).creature('beetle', 4, 11).shells(2, 3);
+  b.ground(8).checkpoint(3).fruit(5);
+  b.ground(14).creature('boar', 1, 6).creature('beetle', 8, 13);
+  b.gap(4).ground(10).arc(-4, 4, 2, 4).checkpoint(5);
+  b.ground(12, 0.8).creature('beetle', 2, 11).creature('hornet', 4, 10).shells(3, 6);
+  return b.done({ id: 7, kingdom: 1, name: 'Patthar Keeda' });
+}
+
+/** 8 · Tez Daud: the dash (Shift) and the spin (K). Neither is needed to finish, but they reach the hidden shells and get you out of trouble. */
+function level8(): Level {
+  const b = new LevelBuilder('jungle', 10);
+  b.shells(3, 4);
+  b.ground(10).creature('boar', 2, 9);
+  b.gap(6).ground(10).arc(-6, 6, 3.2, 6).checkpoint(4);
+  b.ground(12).creature('snake', 1, 4).creature('boar', 5, 8).creature('hornet', 8, 11).fruit(4);
+  b.hook(1.8, 4.3).gap(11).ground(10).shellAt(b.x - 5, 6.2).shellAt(b.x - 4.2, 6.2);
+  b.ground(6, 2).ground(10, 0).checkpoint(3).creature('beetle', 4, 9);
+  b.ground(12).creature('boar', 1, 5).creature('boar', 7, 11).shells(1, 10);
+  return b.done({ id: 8, kingdom: 1, name: 'Tez Daud' });
+}
+
+const HAND_MADE = [level1, level2, level3, level4, level5, level6, level7, level8];
 export const HAND_MADE_COUNT = HAND_MADE.length;
 
 /** How many levels exist so far (the level maker raises this in a later round). */

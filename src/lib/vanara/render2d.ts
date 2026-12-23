@@ -37,7 +37,7 @@ export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
     for (const k of level.hooks) { ctx.beginPath(); ctx.moveTo(sx(k.x), sy(k.y + 6)); ctx.lineTo(sx(k.x), sy(k.y)); ctx.stroke(); ctx.beginPath(); ctx.arc(sx(k.x), sy(k.y), unit * 0.14, 0, 7); ctx.stroke(); }
     level.creatures.forEach((def, i) => {
       const c = s.creatures[i];
-      ctx.fillStyle = c.calmed ? '#a16207' : '#3f3f46';
+      ctx.fillStyle = c.calmed ? '#d6a35c' : ({ snake: '#4d7c0f', hornet: '#facc15', beetle: '#57534e' } as Record<string, string>)[def.kind] ?? '#3f3f46';
       ctx.beginPath(); ctx.roundRect(sx(c.x), sy(c.y + def.h), def.w * unit, def.h * unit, unit * 0.3); ctx.fill();
     });
     ctx.fillStyle = '#fff7e6';
@@ -50,6 +50,7 @@ export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
     if (!(h.invulnT > 0 && Math.floor(s.t * 12) % 2 === 0)) {
       ctx.fillStyle = '#8b5a2b'; ctx.beginPath(); ctx.ellipse(sx(h.x + HERO_W / 2), sy(h.y + HERO_H / 2), unit * HERO_W / 2, unit * HERO_H / 2, 0, 0, 7); ctx.fill();
       ctx.fillStyle = '#f1c27d'; ctx.beginPath(); ctx.arc(sx(h.x + HERO_W / 2 + h.facing * 0.15), sy(h.y + HERO_H * 0.8), unit * 0.14, 0, 7); ctx.fill();
+      if (h.spinT > 0) { ctx.strokeStyle = 'rgba(253,230,138,0.8)'; ctx.lineWidth = unit * 0.06; ctx.beginPath(); ctx.arc(sx(h.x + HERO_W / 2), sy(h.y + HERO_H / 2), unit * 1.5, 0, 7); ctx.stroke(); }
       if (h.attackT > 0) { ctx.strokeStyle = '#d6b46a'; ctx.lineWidth = unit * 0.08; ctx.beginPath(); ctx.moveTo(sx(h.x + HERO_W / 2), sy(h.y + 0.6)); ctx.lineTo(sx(h.x + HERO_W / 2 + h.facing * 1.3), sy(h.y + 0.4)); ctx.stroke(); }
     }
   }

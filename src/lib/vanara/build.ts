@@ -10,8 +10,13 @@
 import type { Creature, Hazard, Hook, Level, Solid } from './engine';
 
 /** How the creatures of the jungle look and move (kind → size, speed, health, flying). */
-export const CREATURE_DEFS: Record<string, { w: number; h: number; speed: number; hp: number; fly?: { amp: number; period: number } }> = {
-  boar: { w: 1.1, h: 0.8, speed: 1.6, hp: 2 },
+export interface CreatureDef { w: number; h: number; speed: number; hp: number; fly?: { amp: number; period: number }; armored?: boolean; flyY?: number }
+export const CREATURE_DEFS: Record<string, CreatureDef> = {
+  // Aranya, the jungle
+  boar: { w: 1.1, h: 0.8, speed: 1.6, hp: 2 },                                   // thorn boar: charges back and forth
+  snake: { w: 1.3, h: 0.42, speed: 1.0, hp: 1 },                                 // vine snake: low, jump over it or one hit
+  hornet: { w: 0.75, h: 0.6, speed: 2.0, hp: 1, fly: { amp: 0.5, period: 1.6 }, flyY: 1.3 }, // hornet swarm: flies, hit it in the air
+  beetle: { w: 1.0, h: 0.75, speed: 0.8, hp: 3, armored: true },                // stone beetle: hard shell in front
 };
 
 export class LevelBuilder {
@@ -62,7 +67,7 @@ export class LevelBuilder {
   creature(kind: string, dx0: number, dx1: number, y = this.top): this {
     const d = CREATURE_DEFS[kind];
     const x0 = this.seg + dx0, x1 = this.seg + dx1;
-    this.creatures.push({ kind, x: x1 - d.w, y: d.fly ? y : y, w: d.w, h: d.h, x0, x1, speed: d.speed, hp: d.hp, fly: d.fly });
+    this.creatures.push({ kind, x: x1 - d.w, y: y + (d.flyY ?? 0), w: d.w, h: d.h, x0, x1, speed: d.speed, hp: d.hp, fly: d.fly, armored: d.armored });
     return this;
   }
   /** A row of n kaudi shells from dx, `gap` apart, at height y above the ground. */

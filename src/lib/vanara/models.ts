@@ -74,11 +74,60 @@ export function buildBoar(): THREE.Group {
   return g;
 }
 
+/** A vine snake: long and low, green with dark bands. */
+export function buildSnake(): THREE.Group {
+  const g = new THREE.Group();
+  for (let i = 0; i < 7; i++) {
+    const seg = put(g, ball(0.17 - i * 0.012, 8), i % 2 ? '#14532d' : '#4d7c0f', -0.5 + i * 0.17, 0.17, 0, 'hide');
+    seg.name = i === 0 ? 'hide' : 'hide'; seg.userData.seg = i;
+  }
+  const head = put(g, ball(0.17, 8), '#365314', -0.6, 0.24, 0, 'hide'); head.scale.set(1.3, 0.8, 1);
+  for (const z of [0.07, -0.07]) put(g, ball(0.03, 6), '#dc2626', -0.72, 0.3, z, 'eye');
+  put(g, box(0.12, 0.01, 0.02), '#dc2626', -0.82, 0.22, 0, 'thorn'); // tongue
+  return g;
+}
+
+/** A hornet swarm: three big hornets buzzing around one point. */
+export function buildHornets(): THREE.Group {
+  const g = new THREE.Group();
+  for (let i = 0; i < 3; i++) {
+    const b = new THREE.Group(); b.name = 'bug'; b.userData.i = i; g.add(b);
+    const body = put(b, ball(0.11, 8), '#facc15', 0, 0, 0, 'hide'); body.scale.set(1.5, 1, 1);
+    put(b, box(0.05, 0.2, 0.2), '#111827', 0.02, 0, 0, 'thorn');
+    for (const z of [0.1, -0.1]) { const w = put(b, new THREE.PlaneGeometry(0.18, 0.1), new THREE.MeshLambertMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.7, side: THREE.DoubleSide }), 0, 0.1, z, 'wing'); w.rotation.x = Math.PI / 2; }
+    put(b, ball(0.025, 6), '#dc2626', -0.15, 0.03, 0.05, 'eye');
+  }
+  return g;
+}
+
+/** A stone beetle: a hard grey shell, with a soft orange back end. */
+export function buildBeetle(): THREE.Group {
+  const g = new THREE.Group();
+  const shell = put(g, ball(0.45, 12), '#57534e', 0.05, 0.4, 0, 'hide'); shell.scale.set(1.1, 0.75, 0.9);
+  put(g, ball(0.18, 8), '#f97316', 0.48, 0.35, 0, 'soft');
+  const head = put(g, ball(0.18, 8), '#292524', -0.45, 0.32, 0); head.scale.set(1, 0.8, 1);
+  for (const z of [0.08, -0.08]) { put(g, ball(0.03, 6), '#dc2626', -0.6, 0.38, z, 'eye'); const h = put(g, cone(0.03, 0.2, 4), '#292524', -0.6, 0.48, z); h.rotation.z = 0.7; }
+  for (const x of [-0.25, 0, 0.25]) for (const z of [0.3, -0.3]) put(g, box(0.06, 0.2, 0.06), '#292524', x, 0.1, z, 'leg');
+  return g;
+}
+
+export function buildCreature(kind: string): THREE.Group {
+  if (kind === 'snake') return buildSnake();
+  if (kind === 'hornet') return buildHornets();
+  if (kind === 'beetle') return buildBeetle();
+  return buildBoar();
+}
+
+/** Calmed creatures lose their angry look: thorns and red eyes go, colours turn warm. */
 export function setCalmed(m: THREE.Object3D, calm: boolean) {
   m.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (o.name === 'thorn') o.visible = !calm;
-    if (o.name === 'hide') (mesh.material as THREE.MeshLambertMaterial).color.set(calm ? '#a16207' : '#3f3f46');
+    if (o.name === 'hide') {
+      const mat = mesh.material as THREE.MeshLambertMaterial;
+      if (mat.userData.angry === undefined) mat.userData.angry = '#' + mat.color.getHexString();
+      mat.color.set(calm ? '#d6a35c' : mat.userData.angry);
+    }
     if (o.name === 'eye') (mesh.material as THREE.MeshLambertMaterial).color.set(calm ? '#111827' : '#dc2626');
   });
 }

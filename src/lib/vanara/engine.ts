@@ -16,7 +16,11 @@
  * - jump: held or not. A press jumps (a second press in the air jumps again);
  *   letting go early makes a lower jump; holding it near a branch, rope or bell
  *   grabs it with the tail. Letting go while swinging throws Veer off.
- * - attack: held or not; each press swings the lathi.
+ * - attack: held or not; each press swings the lathi. Three quick swings make
+ *   a combo: the third hit is a big one that cracks a stone beetle's shell.
+ * - dash (optional): a press dashes forward fast for a moment (once per jump).
+ * - special (optional): a press spins the lathi all around (hits everything
+ *   close by, from any side), then needs a few seconds to charge again.
  */
 
 export const DT = 1 / 60;
@@ -50,8 +54,15 @@ export const ATTACK_CD = 0.36;     // time between swings
 export const LATHI_REACH = 1.3;
 export const PICK_R = 0.45;        // shells and fruit are picked up this close
 export const KNOCK_V = 6;
+export const COMBO_WINDOW = 0.55;  // a swing this soon after the last one continues the combo
+export const DASH_V = 15;
+export const DASH_T = 0.17;
+export const DASH_CD = 0.55;
+export const SPIN_T = 0.45;        // the special spin lasts this long
+export const SPIN_R = 1.9;         // and reaches this far around Veer
+export const SPIN_CD = 4;          // seconds to charge again
 
-export interface Input { dir: -1 | 0 | 1; jump: boolean; attack: boolean }
+export interface Input { dir: -1 | 0 | 1; jump: boolean; attack: boolean; dash?: boolean; special?: boolean }
 export const IDLE: Input = { dir: 0, jump: false, attack: false };
 
 /** Ground, rocks, platforms. `oneWay` platforms (tree branches) can be jumped up through and stood on. */
@@ -75,6 +86,8 @@ export interface Creature {
   hp: number;
   /** flies: bobs up and down around y */
   fly?: { amp: number; period: number };
+  /** a hard shell in front: only hits from behind, the third hit of a combo, or the spin count */
+  armored?: boolean;
 }
 export interface Level {
   id: number;
@@ -102,9 +115,13 @@ export interface Hero {
   sinceGround: number; jumpBufferT: number; prevJump: boolean; jumpsUsed: number; rising: boolean;
   invulnT: number;
   attackT: number; attackCd: number; prevAttack: boolean; swingNo: number;
+  /** 1, 2 or 3: which swing of a combo this is */
+  combo: number; lastSwingT: number;
+  dashT: number; dashCd: number; dashUsed: boolean; prevDash: boolean;
+  spinT: number; spinCd: number; prevSpecial: boolean; spinNo: number;
   swing: Swing | null; regrabHook: number; regrabT: number;
 }
-export interface CreatureState { x: number; y: number; dir: 1 | -1; hp: number; calmed: boolean; stunT: number; lastHitBy: number }
+export interface CreatureState { x: number; y: number; dir: 1 | -1; hp: number; calmed: boolean; stunT: number; lastHitBy: number; lastSpinBy: number }
 export interface State {
   t: number;
   hero: Hero;
@@ -121,10 +138,13 @@ export interface State {
   status: 'playing' | 'won' | 'lost';
   jumps: number;
   swings: number;
+  dashes: number;
+  /** times the player carried on from a flag after running out of hearts */
+  continues: number;
   /** what just happened (for sounds and effects); cleared by the caller */
   events: GameEvent[];
 }
-export type GameEvent = 'jump' | 'jump2' | 'land' | 'grab' | 'release' | 'swing' | 'hitCreature' | 'calm' | 'kaudi' | 'jamun' | 'hit' | 'fall' | 'checkpoint' | 'win' | 'lose';
+export type GameEvent = 'jump' | 'jump2' | 'land' | 'grab' | 'release' | 'swing' | 'combo3' | 'dash' | 'spin' | 'hitCreature' | 'clang' | 'calm' | 'kaudi' | 'jamun' | 'hit' | 'fall' | 'checkpoint' | 'win' | 'lose';
 
 export function newState(level: Level): State {
   return {
@@ -132,17 +152,31 @@ export function newState(level: Level): State {
     hero: {
       x: level.start.x, y: level.start.y, vx: 0, vy: 0, onGround: false, standing: -1, facing: 1,
       sinceGround: 0, jumpBufferT: 0, prevJump: false, jumpsUsed: 1, rising: false, invulnT: 0,
-      attackT: 0, attackCd: 0, prevAttack: false, swingNo: 0,
+      attackT: 0, attackCd: 0, prevAttack: false, swingNo: 0, combo: 0, lastSwingT: -9,
+      dashT: 0, dashCd: 0, dashUsed: false, prevDash: false, spinT: 0, spinCd: 0, prevSpecial: false, spinNo: 0,
       swing: null, regrabHook: -1, regrabT: 0,
     },
-    creatures: level.creatures.map((c) => ({ x: c.x, y: c.y, dir: -1 as const, hp: c.hp, calmed: false, stunT: 0, lastHitBy: -1 })),
+    creatures: level.creatures.map((c) => ({ x: c.x, y: c.y, dir: -1 as const, hp: c.hp, calmed: false, stunT: 0, lastHitBy: -1, lastSpinBy: -1 })),
     hearts: HEARTS, hits: 0, falls: 0,
     kaudi: level.kaudi.map(() => false), kaudiCount: 0,
     jamun: level.jamun.map(() => false), jamunCount: 0,
     calmedCount: 0,
     checkpoint: { ...level.start },
-    status: 'playing', jumps: 0, swings: 0, events: [],
+    status: 'playing', jumps: 0, swings: 0, dashes: 0, continues: 0, events: [],
   };
+}
+
+/**
+ * Out of hearts? Carry on from the last flag with full hearts. Shells,
+ * fruit and calmed creatures stay as they were; the level then gives 1 star.
+ */
+export function continueFrom(s: State): State {
+  const c = cloneState(s);
+  const h = c.hero;
+  c.status = 'playing'; c.hearts = HEARTS; c.continues += 1;
+  h.x = c.checkpoint.x; h.y = c.checkpoint.y + 0.01; h.vx = 0; h.vy = 0; h.onGround = false; h.standing = -1;
+  h.swing = null; h.jumpsUsed = 1; h.sinceGround = COYOTE; h.rising = false; h.invulnT = INVULN; h.dashT = 0; h.spinT = 0;
+  return c;
 }
 
 /** Deep copy (the checker tries many futures from one state). */
@@ -193,12 +227,33 @@ export function step(s: State, level: Level, input: Input): void {
   if (h.attackCd > 0) h.attackCd -= DT;
   if (h.attackT > 0) h.attackT -= DT;
 
-  // ---- the lathi
+  if (h.dashCd > 0) h.dashCd -= DT;
+  if (h.spinCd > 0) h.spinCd -= DT;
+  if (h.spinT > 0) h.spinT -= DT;
+
+  // ---- the lathi (three quick swings make a combo)
   const attackPressed = input.attack && !h.prevAttack;
   h.prevAttack = input.attack;
-  if (attackPressed && h.attackCd <= 0 && !h.swing) {
+  if (attackPressed && h.attackCd <= 0 && !h.swing && h.spinT <= 0) {
+    h.combo = s.t - h.lastSwingT <= COMBO_WINDOW && h.combo < 3 ? h.combo + 1 : 1;
+    h.lastSwingT = s.t;
     h.attackT = ATTACK_T; h.attackCd = ATTACK_CD; h.swingNo += 1;
-    s.events.push('swing');
+    s.events.push(h.combo === 3 ? 'combo3' : 'swing');
+  }
+  // ---- the spin
+  const specialPressed = !!input.special && !h.prevSpecial;
+  h.prevSpecial = !!input.special;
+  if (specialPressed && h.spinCd <= 0 && !h.swing) {
+    h.spinT = SPIN_T; h.spinCd = SPIN_CD; h.spinNo += 1; h.attackT = 0;
+    s.events.push('spin');
+  }
+  // ---- the dash
+  const dashPressed = !!input.dash && !h.prevDash;
+  h.prevDash = !!input.dash;
+  if (dashPressed && h.dashCd <= 0 && !h.dashUsed && !h.swing) {
+    h.dashT = DASH_T; h.dashCd = DASH_CD; h.dashUsed = !h.onGround; s.dashes += 1;
+    if (input.dir !== 0) h.facing = input.dir;
+    s.events.push('dash');
   }
 
   if (h.swing) swingStep(s, level, input);
@@ -255,7 +310,10 @@ function moveStep(s: State, level: Level, input: Input, jumpPressed: boolean, t0
   // horizontal: build up to running speed; stop quickly when no direction is held
   const target = input.dir * RUN;
   const acc = h.onGround ? ACCEL_GROUND : ACCEL_AIR;
-  if (!h.onGround && input.dir !== 0 && Math.sign(h.vx) === input.dir && Math.abs(h.vx) > RUN) {
+  if (h.dashT > 0) {
+    h.dashT -= DT; h.vx = h.facing * DASH_V; h.vy = 0; // a dash flies flat
+    if (h.dashT <= 0) h.vx = h.facing * RUN;
+  } else if (!h.onGround && input.dir !== 0 && Math.sign(h.vx) === input.dir && Math.abs(h.vx) > RUN) {
     // flung by a swing: keep most of that speed while still steering the same way
     h.vx -= Math.sign(h.vx) * Math.min(Math.abs(h.vx) - RUN, AIR_DRAG * DT);
   } else if (h.vx < target) h.vx = Math.min(target, h.vx + acc * DT);
@@ -290,14 +348,14 @@ function moveStep(s: State, level: Level, input: Input, jumpPressed: boolean, t0
       // keep the speed Veer had, turned into swinging speed
       const omega = (h.vx * Math.cos(ang) + h.vy * Math.sin(ang)) / len;
       h.swing = { hook: best, len, ang, omega };
-      h.vx = 0; h.vy = 0; h.rising = false; h.jumpsUsed = 1;
+      h.vx = 0; h.vy = 0; h.rising = false; h.jumpsUsed = 1; h.dashUsed = false; h.dashT = 0;
       s.swings += 1; s.events.push('grab');
       placeOnSwing(h, level);
       return;
     }
   }
 
-  if (!h.onGround) { h.vy -= G * DT; if (h.vy < -24) h.vy = -24; }
+  if (!h.onGround && h.dashT <= 0) { h.vy -= G * DT; if (h.vy < -24) h.vy = -24; }
 
   // move and collide: x, then y
   const prevX = h.x, prevY = h.y;
@@ -321,7 +379,7 @@ function moveStep(s: State, level: Level, input: Input, jumpPressed: boolean, t0
       const top = p.y + sd.h;
       if (h.x + HERO_W <= p.x + 0.02 || h.x >= p.x + sd.w - 0.02) continue;
       if (h.vy <= 0 && prevY >= top - 0.05 && h.y <= top) {
-        h.y = top; h.vy = 0; h.onGround = true; h.standing = i; h.jumpsUsed = 0; h.rising = false;
+        h.y = top; h.vy = 0; h.onGround = true; h.standing = i; h.jumpsUsed = 0; h.rising = false; h.dashUsed = false;
         break;
       }
       if (!sd.oneWay && h.vy > 0 && prevY + HERO_H <= p.y + 0.05 && h.y + HERO_H > p.y) { h.y = p.y - HERO_H; h.vy = 0; h.rising = false; }
@@ -400,18 +458,37 @@ function creaturesStep(s: State, level: Level) {
       c.x += c.dir * def.speed * DT;
       if (c.x < def.x0) { c.x = def.x0; c.dir = 1; } else if (c.x + def.w > def.x1) { c.x = def.x1 - def.w; c.dir = -1; }
     }
+    // the spin hits everything close by, from any side
+    const hcx = h.x + HERO_W / 2, hcy = h.y + HERO_H / 2;
+    if (h.spinT > 0 && c.lastSpinBy !== h.spinNo && Math.hypot(c.x + def.w / 2 - hcx, c.y + def.h / 2 - hcy) <= SPIN_R + def.w / 2) {
+      c.lastSpinBy = h.spinNo;
+      damage(s, def, c, 1, (c.x + def.w / 2 > hcx ? 1 : -1));
+      continue;
+    }
     // the lathi
     if (box && c.lastHitBy !== h.swingNo && overlap(box.x, box.y, box.w, box.h, c.x, c.y, def.w, def.h)) {
       c.lastHitBy = h.swingNo;
-      c.hp -= 1; c.stunT = 0.4;
-      c.x = Math.max(def.x0, Math.min(def.x1 - def.w, c.x + h.facing * 0.6));
-      if (c.hp <= 0) { c.calmed = true; s.calmedCount += 1; s.events.push('calm'); }
-      else s.events.push('hitCreature');
+      const big = h.combo === 3;
+      // a shell blocks hits from the front (the creature facing Veer) unless it's the big third hit
+      const fromFront = c.dir === -h.facing;
+      if (def.armored && fromFront && !big) {
+        c.stunT = 0.35; c.x = Math.max(def.x0, Math.min(def.x1 - def.w, c.x + h.facing * 0.15));
+        s.events.push('clang');
+        continue;
+      }
+      damage(s, def, c, big ? 3 : 1, h.facing, big ? 1.2 : 0.25);
       continue;
     }
-    // touching an angry creature hurts
-    if (h.invulnT <= 0 && overlap(h.x + 0.08, h.y + 0.02, HERO_W - 0.16, HERO_H - 0.1, c.x, c.y, def.w, def.h)) hurt(s, 'hit', c.x + def.w / 2);
+    // touching an angry creature hurts (a dash slips past)
+    if (h.invulnT <= 0 && h.dashT <= 0 && overlap(h.x + 0.08, h.y + 0.02, HERO_W - 0.16, HERO_H - 0.1, c.x, c.y, def.w, def.h)) hurt(s, 'hit', c.x + def.w / 2);
   }
+}
+
+function damage(s: State, def: Creature, c: CreatureState, amount: number, dir: number, push = 0.6) {
+  c.hp -= amount; c.stunT = 0.4;
+  c.x = Math.max(def.x0, Math.min(def.x1 - def.w, c.x + dir * push));
+  if (c.hp <= 0) { c.calmed = true; s.calmedCount += 1; s.events.push('calm'); }
+  else s.events.push('hitCreature');
 }
 
 function hurt(s: State, kind: 'hit' | 'fall', fromX: number) {
@@ -431,12 +508,13 @@ function hurt(s: State, kind: 'hit' | 'fall', fromX: number) {
 function respawn(s: State) {
   const h = s.hero;
   h.x = s.checkpoint.x; h.y = s.checkpoint.y + 0.01; h.vx = 0; h.vy = 0;
-  h.onGround = false; h.standing = -1; h.swing = null; h.jumpsUsed = 1; h.sinceGround = COYOTE; h.rising = false;
+  h.onGround = false; h.standing = -1; h.swing = null; h.jumpsUsed = 1; h.sinceGround = COYOTE; h.rising = false; h.dashT = 0; h.dashUsed = false;
 }
 
 /** 1 to 3 stars: ring the bell = 1; lose no more than one heart = +1; at least 70% of the shells = +1. */
 export function starsFor(s: State, level: Level): 0 | 1 | 2 | 3 {
   if (s.status !== 'won') return 0;
+  if (s.continues > 0) return 1;
   let stars = 1;
   if (s.hits + s.falls <= 1) stars += 1;
   if (level.kaudi.length === 0 || s.kaudiCount >= Math.ceil(level.kaudi.length * 0.7)) stars += 1;

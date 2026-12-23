@@ -1,7 +1,9 @@
 /**
  * Vanara Veer — the level checker. A test player that searches for a way to
  * ring the bell with the real rules (engine.ts), losing no heart, using only
- * the lathi (the first weapon), so every level can be finished by anyone.
+ * the basics: run, jump, double jump, tail swing and the lathi (with its
+ * three-hit combo). It never uses the dash, the spin or any other weapon, so
+ * every level can be finished by anyone with the first weapon.
  *
  * It tries short "moves" (run, wait, jump with different holds, double jump,
  * jump-and-grab, swing for a while and let go, swing and grab the next hook)
@@ -28,8 +30,14 @@ function groundMoves(): Gen[] {
   // swing the lathi while running, and while standing (for creatures)
   moves.push((s, i) => (i < 2 ? RA : i < 12 ? R : settleRun(s)));
   moves.push((s, i) => (i < 2 ? WA : i < 16 ? W : settleRun(s)));
+  // three quick swings standing still: a combo (its third hit cracks a beetle's shell)
+  moves.push((s, i) => (i % 22 < 2 && i < 46 ? WA : i < 60 ? W : settleRun(s)));
   // wait for a creature or a log to come round
   moves.push((s, i) => (i < 20 ? W : settleRun(s)));
+  moves.push((s, i) => (i < 45 ? W : settleRun(s)));
+  // jump and swing the lathi in the air (for hornets)
+  for (const at of [8, 16]) moves.push((s, i) => (i > 2 && (s.hero.onGround || s.hero.swing) ? null : i > 240 ? null : i === at || i === at + 1 ? { dir: 1, jump: true, attack: true } : RJ));
+  moves.push((s, i) => (i > 2 && (s.hero.onGround || s.hero.swing) ? null : i > 240 ? null : i === 10 || i === 11 ? { dir: 0, jump: true, attack: true } : i < 30 ? { dir: 0, jump: true, attack: false } : RJ));
   // jumps: tap, short, full; and a full jump that keeps holding (grabs any hook it meets)
   for (const hold of [3, 8, 20]) moves.push((s, i) => (i === 0 ? RJ : i < hold ? RJ : i > 2 && (s.hero.onGround || s.hero.swing) ? null : R));
   moves.push((s, i) => (i > 2 && (s.hero.onGround || s.hero.swing) ? null : i > 240 ? null : RJ));
@@ -72,7 +80,6 @@ export function solve(level: Level, opts: { maxNodes?: number } = {}): SolveResu
   const timeLimit = (level.finish.x - level.start.x) / 6.5 * 4 + 20;
   const seen = new Set<string>();
   let nodes = 0;
-  const path: Input[][] = [];
 
   const dead = (s: State) => s.status === 'lost' || s.hits + s.falls > 0 || s.t > timeLimit;
 
@@ -95,31 +102,50 @@ export function solve(level: Level, opts: { maxNodes?: number } = {}): SolveResu
     return `${Math.round(h.x * 4)}|${Math.round(h.y * 4)}|${mode}|${calm}${dynamic ? '|' + Math.round(s.t * 2) : ''}`;
   };
 
-  const dfs = (s: State): boolean => {
-    if (s.status === 'won') return true;
-    if (++nodes > maxNodes) return false;
-    const k = key(s);
-    if (seen.has(k)) return false;
-    seen.add(k);
-    const moves = s.hero.swing ? SWING : GROUND;
-    // try moves that went furthest first? Keep it simple and in order: running first is usually right.
-    for (const gen of moves) {
-      const c = cloneState(s);
-      const rec: Input[] = [];
-      if (!run(c, gen, rec)) continue;
-      if (rec.length === 0) continue;
-      if (c.hero.x < s.hero.x - 3) continue; // don't wander back
-      path.push(rec);
-      if (c.status === 'won' || dfs(c)) return true;
-      path.pop();
-      if (nodes > maxNodes) return false;
-    }
-    return false;
+  // Best-first: always carry on from the furthest place reached so far (ties: the earliest).
+  interface Node { s: State; parent: number; rec: Input[]; prio: number }
+  const all: Node[] = [];
+  const heap: number[] = [];
+  const less = (a: number, b: number) => all[a].prio > all[b].prio;
+  const push = (n: Node) => {
+    all.push(n); let i = heap.push(all.length - 1) - 1;
+    while (i > 0) { const p = (i - 1) >> 1; if (!less(heap[i], heap[p])) break; [heap[i], heap[p]] = [heap[p], heap[i]]; i = p; }
   };
+  const pop = (): number => {
+    const top = heap[0]; const last = heap.pop()!;
+    if (heap.length) {
+      heap[0] = last; let i = 0;
+      for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && less(heap[l], heap[m])) m = l; if (r < heap.length && less(heap[r], heap[m])) m = r; if (m === i) break; [heap[i], heap[m]] = [heap[m], heap[i]]; i = m; }
+    }
+    return top;
+  };
+  const prio = (s: State) => s.hero.x * 10 - s.t;
 
-  const ok = dfs(newState(level));
-  if (!ok) return { ok: false, inputs: [], nodes, reason: nodes > maxNodes ? 'search limit' : 'no way through' };
-  const inputs = path.flat();
+  const start = newState(level);
+  push({ s: start, parent: -1, rec: [], prio: prio(start) });
+  seen.add(key(start));
+  let goal = -1;
+  while (heap.length && goal < 0) {
+    if (++nodes > maxNodes) break;
+    const id = pop();
+    const cur = all[id].s;
+    const moves = cur.hero.swing ? SWING : GROUND;
+    for (const gen of moves) {
+      const c = cloneState(cur);
+      const rec: Input[] = [];
+      if (!run(c, gen, rec) || rec.length === 0) continue;
+      if (c.status === 'won') { all.push({ s: c, parent: id, rec, prio: 0 }); goal = all.length - 1; break; }
+      if (c.hero.x < cur.hero.x - 3) continue; // don't wander back
+      const k = key(c);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      push({ s: c, parent: id, rec, prio: prio(c) });
+    }
+  }
+  if (goal < 0) return { ok: false, inputs: [], nodes, reason: nodes > maxNodes ? 'search limit' : 'no way through' };
+  const parts: Input[][] = [];
+  for (let i = goal; i >= 0; i = all[i].parent) parts.push(all[i].rec);
+  const inputs = parts.reverse().flat();
   const check = replay(level, inputs);
   if (check.status !== 'won' || check.hits + check.falls > 0) return { ok: false, inputs, nodes, reason: 'replay failed' };
   return { ok: true, inputs, nodes };
