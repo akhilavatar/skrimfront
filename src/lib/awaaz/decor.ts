@@ -10,12 +10,14 @@ import { lambert } from './models';
 interface DecorSpec {
   /** buildings behind the track; `every` = metres of track per building */
   buildings: { shape: 'box' | 'round'; roof: 'pyramid' | 'cone' | 'flat' | 'dome'; every: number; hMin: number; hMax: number; roofColor: string; roofColors?: string[] } | null;
-  trees: { kind: 'round' | 'pine' | 'none'; every: number };
+  trees: { kind: 'round' | 'pine' | 'palm' | 'none'; every: number };
   /** rows of crops between the track and the buildings */
   crops?: string;
   hills: { color: string; shape: 'soft' | 'peaks' | 'dunes' };
   /** a big thing far behind, every `every` metres */
-  landmark?: { kind: 'wheel' | 'temple' | 'fort'; every: number };
+  landmark?: { kind: 'wheel' | 'temple' | 'fort' | 'net'; every: number };
+  /** a strip of calm water just behind the track (backwaters) */
+  backWater?: string;
   /** wide stone steps rising behind the track (ghats) */
   terraces?: string;
   /** rain or snow falling over the whole level */
@@ -74,6 +76,13 @@ export const DECOR: Record<DecorKind, DecorSpec> = {
     landmark: { kind: 'fort', every: 90 },
     weather: 'dust',
   },
+  backwaters: {
+    buildings: { shape: 'box', roof: 'pyramid', every: 12, hMin: 1.4, hMax: 2.0, roofColor: '#b45309' },
+    trees: { kind: 'palm', every: 3 },
+    backWater: '#0e7490',
+    hills: { color: '#6aa45a', shape: 'soft' },
+    landmark: { kind: 'net', every: 40 },
+  },
 };
 
 /** A tiny seeded random so the background is the same every time. */
@@ -130,6 +139,25 @@ export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts
     }
     scene.add(trunk, lower, upper);
   }
+  if (spec.trees.kind === 'palm') {
+    // coconut palms: a leaning trunk with a crown of long leaves
+    const n = Math.max(1, Math.floor(span / (spec.trees.every * sparse)));
+    const trunk = new THREE.InstancedMesh(track(new THREE.CylinderGeometry(0.1, 0.16, 4, 6)), track(lambert('#78716c')), n);
+    const leafGeo = track(new THREE.BoxGeometry(1.8, 0.04, 0.35));
+    const leaves = new THREE.InstancedMesh(leafGeo, track(lambert(th.treeColor)), n * 6);
+    const nuts = new THREE.InstancedMesh(track(new THREE.SphereGeometry(0.15, 6, 4)), track(lambert('#65a30d')), n);
+    for (let i = 0; i < n; i++) {
+      const x = -10 + (i / n) * span + rand() * 2, z = -6 - rand() * 12, s = 0.8 + rand() * 0.5, lean = (rand() - 0.5) * 0.4;
+      mtx.compose(new THREE.Vector3(x, 1.5 * s, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, lean)), new THREE.Vector3(s, s, s)); trunk.setMatrixAt(i, mtx);
+      const topX = x - Math.sin(lean) * 2 * s, topY = 3.5 * s;
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        mtx.compose(new THREE.Vector3(topX + Math.cos(a) * 0.8 * s, topY - 0.2, z + Math.sin(a) * 0.8 * s), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -a, -0.35)), new THREE.Vector3(s, s, s)); leaves.setMatrixAt(i * 6 + k, mtx);
+      }
+      mtx.compose(new THREE.Vector3(topX, topY - 0.25, z), q0, new THREE.Vector3(s, s, s)); nuts.setMatrixAt(i, mtx);
+    }
+    scene.add(trunk, leaves, nuts);
+  }
   if (spec.trees.kind === 'round') {
     const n = Math.max(1, Math.floor(span / (spec.trees.every * sparse)));
     const trunk = new THREE.InstancedMesh(track(new THREE.CylinderGeometry(0.12, 0.16, 1.6, 6)), track(lambert('#78350f')), n);
@@ -156,6 +184,12 @@ export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts
     scene.add(tuft);
   }
 
+  // calm water just behind the track
+  if (spec.backWater) {
+    const w = new THREE.Mesh(track(new THREE.PlaneGeometry(span + 60, 4)), track(lambert(spec.backWater)));
+    w.rotation.x = -Math.PI / 2; w.position.set(span / 2 - 10, -0.42, -3.6); scene.add(w);
+  }
+
   // wide stone steps behind the track
   if (spec.terraces) {
     for (let k = 0; k < 4; k++) {
@@ -167,7 +201,7 @@ export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts
   // landmarks far behind
   if (spec.landmark) {
     for (let x = 12 + rand() * 20; x < span; x += spec.landmark.every * (low ? 1.5 : 1)) {
-      const lm = spec.landmark.kind === 'temple' ? temple(track) : spec.landmark.kind === 'fort' ? fort(track) : giantWheel(track);
+      const lm = spec.landmark.kind === 'temple' ? temple(track) : spec.landmark.kind === 'fort' ? fort(track) : spec.landmark.kind === 'net' ? fishingNet(track) : giantWheel(track);
       lm.position.set(x, -0.5, -17 - rand() * 4);
       scene.add(lm);
     }
@@ -294,5 +328,17 @@ function fort(track: DecorOpts['track']): THREE.Group {
   for (const x of [-8, -2.5, 3, 8]) { const t = new THREE.Mesh(track(new THREE.CylinderGeometry(1.2, 1.4, 4.6, 10)), dark); t.position.set(x, 5.1, 0.4); g.add(t); }
   const palace = new THREE.Mesh(track(new THREE.BoxGeometry(5, 2.4, 1.6)), stone); palace.position.set(0.5, 7.2, -0.6); g.add(palace);
   for (const x of [-1, 2]) { const d = new THREE.Mesh(track(new THREE.SphereGeometry(0.7, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2)), dark); d.position.set(x, 8.4, -0.6); g.add(d); }
+  return g;
+}
+
+/** A Kerala shore fishing net (cheena vala): a frame of poles with a hanging net, standing at the water's edge far behind. */
+function fishingNet(track: DecorOpts['track']): THREE.Group {
+  const g = new THREE.Group();
+  const wood = track(lambert('#78350f'));
+  const pole = track(new THREE.CylinderGeometry(0.08, 0.1, 7, 5));
+  for (const [rz, x] of [[0.5, -1.2], [-0.5, 1.2], [0.15, 0]] as [number, number][]) { const p = new THREE.Mesh(pole, wood); p.rotation.z = rz; p.position.set(x, 3.2, 0); g.add(p); }
+  const net = new THREE.Mesh(track(new THREE.SphereGeometry(2.2, 10, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2)), track(new THREE.MeshBasicMaterial({ color: '#57534e', wireframe: true, fog: true })));
+  net.position.set(-3.6, 5.2, 0); g.add(net);
+  const platform = new THREE.Mesh(track(new THREE.BoxGeometry(3, 0.25, 1.5)), wood); platform.position.set(1.5, 0.6, 0); g.add(platform);
   return g;
 }
