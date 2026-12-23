@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { newState, RUN_INPUT, scoreFor, starsFor, step, type Input } from './engine';
 import { LevelBuilder } from './build';
 import { replay, solve } from './solver';
-import { getLevel, levelsAvailable } from './levels';
+import { getLevel, HAND_MADE_COUNT } from './levels';
 
 const flat = (f: (b: LevelBuilder) => void) => { const b = new LevelBuilder(); b.ground(10); f(b); return b.done({ id: 900, world: 1, name: 'test' }); };
 
@@ -78,8 +78,8 @@ describe('Awaaz Uchhal — the level checker', () => {
   it('finds a way across a long gap by gliding', () => {
     expect(solve(flat((b) => b.gap(7).ground(10))).ok).toBe(true);
   });
-  it('every level can be finished without losing a heart and without ducking', () => {
-    for (let n = 1; n <= levelsAvailable(); n++) {
+  it('every hand-made level can be finished without losing a heart and without ducking', () => {
+    for (let n = 1; n <= HAND_MADE_COUNT; n++) {
       const r = solve(getLevel(n));
       if (!r.ok) throw new Error(`level ${n}: ${r.reason}`);
       expect(r.ok).toBe(true);

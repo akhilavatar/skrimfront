@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { calibrate, dbOf, DEFAULT_CALIBRATION, DEFAULT_SETTINGS, thresholdsFor, VoiceDecoder } from './voice';
+
+const cal = { floor: -60, normal: -30, shout: -15 };
+const feed = (d: VoiceDecoder, db: number, seconds: number) => { let f = d.update(db, 1 / 60); for (let t = 1 / 60; t < seconds; t += 1 / 60) f = d.update(db, 1 / 60); return f; };
+
+describe('Awaaz Uchhal — voice control (no audio, just loudness numbers)', () => {
+  it('levels go up: walk < run < jump < top', () => {
+    const th = thresholdsFor(cal, DEFAULT_SETTINGS);
+    expect(th.walk).toBeLessThan(th.run);
+    expect(th.run).toBeLessThan(th.jump);
+    expect(th.jump).toBeLessThan(th.top + 0.001);
+  });
+
+  it('quiet = stand, soft = walk, medium = run, loud = jump', () => {
+    const d = new VoiceDecoder(cal, DEFAULT_SETTINGS);
+    const th = d.thresholds();
+    expect(feed(d, cal.floor, 1).move).toBe(0);
+    expect(feed(d, th.walk + 1, 0.5).move).toBe(1);
+    expect(feed(d, th.run + 1, 0.5).move).toBe(2);
+    const f = feed(d, th.jump + 2, 0.1);
+    expect(f.jump).toBe(true);
+    expect(f.move).toBe(2);
+  });
+
+  it('one shout = one jump: the jump ends when the sound drops, and needs a short quiet gap before the next', () => {
+    const d = new VoiceDecoder(cal, DEFAULT_SETTINGS);
+    const th = d.thresholds();
+    feed(d, cal.floor, 0.5);
+    expect(feed(d, th.jump + 3, 0.3).jump).toBe(true);
+    expect(feed(d, th.jump - 1, 0.05).jump).toBe(true);   // a small dip keeps the jump held
+    expect(feed(d, cal.floor, 0.05).jump).toBe(false);    // quiet ends it
+    expect(d.update(th.jump + 3, 1 / 60).jump).toBe(false); // too soon for another
+    expect(feed(d, cal.floor, 0.3).jump).toBe(false);
+    expect(feed(d, th.jump + 3, 0.05).jump).toBe(true);
+  });
+
+  it('a louder shout gives a stronger jump', () => {
+    const a = new VoiceDecoder(cal, DEFAULT_SETTINGS), b = new VoiceDecoder(cal, DEFAULT_SETTINGS);
+    const th = a.thresholds();
+    feed(a, cal.floor, 0.5); feed(b, cal.floor, 0.5);
+    expect(feed(b, th.top, 0.05).strength).toBeGreaterThan(feed(a, th.jump + 0.5, 0.05).strength);
+  });
+
+  it('a steady fan noise in the room slowly stops counting', () => {
+    const d = new VoiceDecoder(cal, DEFAULT_SETTINGS);
+    const fan = d.thresholds().walk - 1; // just under "walk"
+    feed(d, fan, 30);
+    expect(d.thresholds().walk).toBeGreaterThan(fan);
+    expect(feed(d, fan, 1).move).toBe(0);
+  });
+
+  it('whisper mode needs much less sound; noisy street needs more', () => {
+    const normal = thresholdsFor(cal, DEFAULT_SETTINGS);
+    expect(thresholdsFor(cal, { ...DEFAULT_SETTINGS, whisper: true }).jump).toBeLessThan(normal.jump - 5);
+    expect(thresholdsFor(cal, { ...DEFAULT_SETTINGS, sensitivity: 'noisy' }).jump).toBeGreaterThan(normal.jump);
+  });
+
+  it('blow mode: the hen runs by itself, and a blow jumps', () => {
+    const d = new VoiceDecoder(cal, { ...DEFAULT_SETTINGS, blow: true });
+    expect(feed(d, cal.floor, 0.5).move).toBe(2);
+    expect(feed(d, d.thresholds().jump + 2, 0.05).jump).toBe(true);
+  });
+
+  it('setup from three steps', () => {
+    const c = calibrate([-62, -61, -60, -59, -58], [-40, -32, -31, -30, -45], [-20, -16, -15, -14, -30]);
+    expect(c.floor).toBe(-60);
+    expect(c.normal).toBeGreaterThan(c.floor);
+    expect(c.shout).toBeGreaterThan(c.normal);
+    expect(DEFAULT_CALIBRATION.shout).toBeGreaterThan(DEFAULT_CALIBRATION.normal);
+  });
+
+  it('loudness of samples', () => {
+    expect(dbOf(new Float32Array(256))).toBe(-100);
+    const s = new Float32Array(256).fill(0.5);
+    expect(Math.round(dbOf(s))).toBe(-6);
+  });
+});

@@ -6,7 +6,7 @@ import { hazardAt, HERO_DUCK_H, HERO_H, HERO_W, solidAt, type Level, type State 
 import { themeFor } from './theme';
 import type { Renderer } from './render3d';
 
-const HAZARD_COLORS: Record<string, string> = { haybale: '#eab308', pot: '#9a3412', pots: '#c2410c', cart: '#92400e', dog: '#a16207', tyre: '#1f2937', crow: '#111827' };
+const HAZARD_COLORS: Record<string, string> = { haybale: '#eab308', pot: '#9a3412', pots: '#c2410c', cart: '#92400e', dog: '#a16207', tyre: '#1f2937', crow: '#111827', handcart: '#b45309', haystack: '#ca8a04' };
 
 export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
   const th = themeFor(level.world);

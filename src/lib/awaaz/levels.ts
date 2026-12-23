@@ -1,11 +1,14 @@
 /**
  * Awaaz Uchhal — levels. Levels 1 to 5 of Gaon ki Gali (village lanes) are
- * hand-made teaching levels. The level maker (round 3) adds the rest.
+ * hand-made teaching levels; the level maker (generator.ts) makes the rest,
+ * 1,000 per world.
  */
 import type { Level } from './engine';
 import { LevelBuilder } from './build';
+import { generateLevel, WORLD_SIZE } from './generator';
+import { WORLD_DEFS } from './worlds';
 
-export const WORLD_SIZE = 1000;
+export { WORLD_SIZE };
 
 function level1(): Level {
   const b = new LevelBuilder('lane');
@@ -67,21 +70,22 @@ function level5(): Level {
 
 const HAND_MADE: (() => Level)[] = [level1, level2, level3, level4, level5];
 
-/** How many levels exist right now (never shown to players). */
-export function levelsAvailable(): number { return HAND_MADE.length; }
+/** How many levels exist right now (never shown to players): 1,000 per finished world. */
+export function levelsAvailable(): number { return WORLD_DEFS.length * WORLD_SIZE; }
 
 const cache = new Map<number, Level>();
 /** Level n (1-based, overall). */
 export function getLevel(n: number): Level {
   const hit = cache.get(n);
   if (hit) return hit;
+  if (n < 1 || n > levelsAvailable()) throw new Error(`No level ${n}`);
   const make = HAND_MADE[n - 1];
-  if (!make) throw new Error(`No level ${n}`);
-  const lvl = make();
+  const lvl = make ? make() : generateLevel(n).level;
   cache.set(n, lvl);
   return lvl;
 }
 
-export const WORLD_NAMES = ['Gaon ki Gali'];
+/** Number of hand-made levels at the start of world 1. */
+export const HAND_MADE_COUNT = HAND_MADE.length;
 export function worldOf(level: number): number { return Math.ceil(level / WORLD_SIZE); }
 export function localLevel(level: number): number { return level - (worldOf(level) - 1) * WORLD_SIZE; }
