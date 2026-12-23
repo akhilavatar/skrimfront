@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BarChart3, Megaphone, Wallet, Radio, Globe, BookOpen, ChevronRight } from 'lucide-react';
+import { BarChart3, Megaphone, Wallet, Radio, Globe, BookOpen, ChevronRight, ShieldCheck } from 'lucide-react';
+import { getGameReviewerStatus } from '../../lib/creatorGamesApi';
 import { creatorLevelFor } from '../../lib/creatorLevel';
 
 /**
@@ -12,6 +13,13 @@ import { creatorLevelFor } from '../../lib/creatorLevel';
 export function CreatorToolsCard({ pulseScore }: { pulseScore: number | null }) {
   const navigate = useNavigate();
   const progress = pulseScore === null ? null : creatorLevelFor(pulseScore);
+  // Creator round 6: game reviewers also get a "Review games" tile.
+  const [isReviewer, setIsReviewer] = useState(false);
+  useEffect(() => {
+    let active = true;
+    getGameReviewerStatus().then((r) => { if (active) setIsReviewer(r); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const tools = [
     { label: 'Dashboard', icon: BarChart3, path: '/creator' },
@@ -20,6 +28,7 @@ export function CreatorToolsCard({ pulseScore }: { pulseScore: number | null }) 
     { label: 'Go live', icon: Radio, path: '/live' },
     { label: 'Worlds', icon: Globe, path: '/worlds' },
     { label: 'Books', icon: BookOpen, path: '/books' },
+    ...(isReviewer ? [{ label: 'Review games', icon: ShieldCheck, path: '/games/review' }] : []),
   ];
 
   return (

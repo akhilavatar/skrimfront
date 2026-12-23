@@ -262,6 +262,7 @@ const KNOWN_NOTIFICATION_TYPES = new Set([
   "vyapora_group_reached",
   "vyapora_group_cancelled",
   "vyapora_group_closed",
+  "creator_game_review",
 ]);
 
 function formatRelativeTime(iso: string): string {
@@ -585,6 +586,16 @@ function adaptOne(row: NotificationRow, myUserId: string, worldNameMap: Record<s
       const word = m.label === "good" ? "A good day" : m.label === "mixed" ? "A mixed day" : "Go gently today";
       const score = typeof m.score === "number" ? ` (${m.score}/100)` : "";
       return { ...base, user: "✨ Jyotish Mitra", avatar: "", type: "jyotish_daily", text: `${word}${score}. Tap for your horoscope.` };
+    }
+    // Creator round 6: a reviewer's decision on your creator game (no actor).
+    case "creator_game_review": {
+      const m: any = metadata;
+      const title = typeof m.title === "string" && m.title ? `"${m.title}"` : "Your game";
+      const text = m.decision === "approved" ? `${title} is live in Discover now.`
+        : m.decision === "rejected" ? `${title} needs a change before it can go live. Tap to see the note.`
+        : m.decision === "unhidden" ? `${title} is back in Discover.`
+        : `${title} is hidden while it's checked.`;
+      return { ...base, user: "🎮 Creator games", avatar: "", type: "creator_game", text, gameId: typeof m.gameId === "string" ? m.gameId : undefined };
     }
     // Social Calendar reminder (from the server's reminder job — no actor).
     case "calendar_reminder": {

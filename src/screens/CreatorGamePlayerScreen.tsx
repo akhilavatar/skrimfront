@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ChevronLeft, Loader2 } from 'lucide-react';
+import { ChevronLeft, Loader2, Flag } from 'lucide-react';
+import { ReportGameSheet } from '../components/creatorGames/ReportGameSheet';
 import { useHideBottomTabs } from '../store/bottomTabsStore';
 import { getSignalingHttpUrl } from '../lib/getSignalingUrl';
 import {
@@ -31,6 +32,7 @@ export default function CreatorGamePlayerScreen() {
   const [testMode, setTestMode] = useState(false);
   const [best, setBest] = useState<number | null>(null);
   const [lastScore, setLastScore] = useState<number | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const playIdRef = useRef<string | null>(null);
   const topScoreRef = useRef<number | null>(null);
@@ -142,7 +144,14 @@ export default function CreatorGamePlayerScreen() {
             <p className="text-[11px] text-gray-400">Score: {lastScore.toLocaleString()}</p>
           ) : null}
         </div>
+        {/* Creator round 6: anyone but the owner can report a live game. */}
+        {game && !game.isOwner && game.status === 'live' && (
+          <button type="button" aria-label="Report this game" onClick={() => setReportOpen(true)} className="w-11 h-11 rounded-full flex items-center justify-center text-gray-400 hover:bg-white/10">
+            <Flag className="w-5 h-5" />
+          </button>
+        )}
       </header>
+      {reportOpen && game && <ReportGameSheet gameId={game.gameId} title={game.title} onClose={() => setReportOpen(false)} />}
 
       <div className="flex-1 min-h-0 flex items-center justify-center bg-black">
         {error ? (
