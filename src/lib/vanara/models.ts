@@ -61,6 +61,56 @@ export function buildVeer(): VeerModel {
   return { group: g, body, arms, legs, tail, lathi, head };
 }
 
+/** The weapon held in Veer's hand (replaces the lathi's look). Colour tint = the element of an upgraded weapon. */
+export function buildHeldWeapon(id: string, tint?: string): THREE.Group {
+  const g = new THREE.Group();
+  const wood = tint || '#d6b46a', dark = '#92400e';
+  if (id === 'lathi') {
+    const stick = put(g, cyl(0.025, 0.025, 1.1, 6), wood); stick.rotation.z = Math.PI / 2; stick.position.x = 0.3;
+    for (const x of [-0.1, 0.3, 0.7]) { const r = put(g, cyl(0.03, 0.03, 0.03, 6), dark, x, 0, 0); r.rotation.z = Math.PI / 2; }
+  } else if (id === 'gulel') {
+    put(g, cyl(0.025, 0.025, 0.25, 6), dark, 0, -0.1, 0);
+    for (const z of [0.06, -0.06]) { const a = put(g, cyl(0.02, 0.02, 0.16, 6), dark, 0, 0.08, z); a.rotation.x = z > 0 ? -0.4 : 0.4; }
+    put(g, box(0.02, 0.02, 0.16), tint || '#dc2626', 0, 0.15, 0);
+  } else if (id === 'lattu') {
+    const top = put(g, cone(0.1, 0.18, 10), tint || '#dc2626', 0.05, 0, 0); top.rotation.z = Math.PI;
+    put(g, ball(0.1, 10), tint || '#facc15', 0.05, 0.06, 0).scale.set(1, 0.5, 1);
+  } else if (id === 'valari') {
+    const v = put(g, new THREE.TorusGeometry(0.18, 0.03, 5, 12, Math.PI * 0.9), tint || '#78350f', 0.12, 0, 0); v.rotation.x = Math.PI / 2;
+  } else if (id === 'rassi') {
+    put(g, new THREE.TorusGeometry(0.1, 0.025, 5, 12), tint || '#a16207', 0.05, 0, 0);
+    put(g, new THREE.TorusGeometry(0.08, 0.025, 5, 12), tint || '#a16207', 0.05, 0, 0.04);
+  } else if (id === 'dhol') {
+    const d = put(g, cyl(0.16, 0.16, 0.3, 12), tint || '#b91c1c', 0.1, 0.05, 0); d.rotation.z = Math.PI / 2;
+    for (const x of [-0.05, 0.25]) { const r = put(g, cyl(0.165, 0.165, 0.03, 12), '#fef3c7', x, 0.05, 0); r.rotation.z = Math.PI / 2; }
+  } else if (id === 'bansuri') {
+    const f = put(g, cyl(0.02, 0.02, 0.5, 6), tint || '#a16207', 0.2, 0, 0); f.rotation.z = Math.PI / 2;
+    for (let i = 0; i < 4; i++) put(g, ball(0.012, 4), '#111827', 0.1 + i * 0.07, 0.02, 0);
+  } else if (id === 'dhaal') {
+    const d = put(g, cyl(0.28, 0.28, 0.05, 16), tint || '#b45309', 0.12, 0.1, 0); d.rotation.z = Math.PI / 2;
+    put(g, ball(0.06, 8), '#fde68a', 0.15, 0.1, 0);
+  } else if (id === 'pichkari') {
+    const t = put(g, cyl(0.045, 0.045, 0.35, 8), tint || '#22c55e', 0.15, 0, 0); t.rotation.z = Math.PI / 2;
+    const n = put(g, cone(0.03, 0.1, 6), '#facc15', 0.37, 0, 0); n.rotation.z = -Math.PI / 2;
+  } else {
+    put(g, new THREE.TorusGeometry(0.14, 0.03, 5, 14), tint || '#ec4899', 0.12, 0.06, 0);
+    put(g, ball(0.04, 6), '#facc15', 0.12, 0.06, 0);
+  }
+  return g;
+}
+
+/** What a thrown weapon looks like in the air. */
+export function buildProjectile(id: string, tint?: string): THREE.Group {
+  const g = new THREE.Group();
+  if (id === 'gulel') put(g, ball(0.09, 6), tint || '#78716c');
+  else if (id === 'lattu') { const c = put(g, cone(0.16, 0.28, 10), tint || '#dc2626', 0, 0.14, 0); c.rotation.z = Math.PI; c.name = 'spin'; put(g, ball(0.16, 10), tint || '#facc15', 0, 0.22, 0, 'spin').scale.set(1, 0.4, 1); }
+  else if (id === 'valari') { const v = put(g, new THREE.TorusGeometry(0.25, 0.05, 5, 12, Math.PI * 0.9), tint || '#78350f'); v.name = 'spin'; }
+  else if (id === 'bansuri') { for (let i = 0; i < 3; i++) put(g, ball(0.07, 6), new THREE.MeshBasicMaterial({ color: tint || '#7dd3fc', transparent: true, opacity: 0.8 }), i * 0.18 - 0.18, Math.sin(i) * 0.1, 0, 'note'); }
+  else if (id === 'pichkari') put(g, ball(0.1, 6), new THREE.MeshBasicMaterial({ color: tint || '#ec4899', transparent: true, opacity: 0.85 }));
+  else { const t = put(g, new THREE.TorusGeometry(0.3, 0.06, 5, 16), tint || '#ec4899'); t.name = 'spin'; for (let i = 0; i < 6; i++) { const blade = put(t, box(0.25, 0.08, 0.02), i % 2 ? '#facc15' : '#22c55e', Math.cos(i) * 0.15, Math.sin(i) * 0.15, 0); blade.rotation.z = i; } }
+  return g;
+}
+
 /** A thorn boar: dark, with thorns on its back. Calmed, it turns brown and the thorns fall off. */
 export function buildBoar(): THREE.Group {
   const g = new THREE.Group();

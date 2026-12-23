@@ -21,7 +21,11 @@
  * - dash (optional): a press dashes forward fast for a moment (once per jump).
  * - special (optional): a press spins the lathi all around (hits everything
  *   close by, from any side), then needs a few seconds to charge again.
+ * - weapon (optional): switch to this weapon (if it's open). The attack button
+ *   uses whichever weapon is in hand (see weapons.ts).
  */
+
+import { statsAt, WEAPONS, type WeaponDef, type WeaponId } from './weapons';
 
 export const DT = 1 / 60;
 export const G = 38;               // gravity, units / s²
@@ -62,7 +66,7 @@ export const SPIN_T = 0.45;        // the special spin lasts this long
 export const SPIN_R = 1.9;         // and reaches this far around Veer
 export const SPIN_CD = 4;          // seconds to charge again
 
-export interface Input { dir: -1 | 0 | 1; jump: boolean; attack: boolean; dash?: boolean; special?: boolean }
+export interface Input { dir: -1 | 0 | 1; jump: boolean; attack: boolean; dash?: boolean; special?: boolean; weapon?: WeaponId }
 export const IDLE: Input = { dir: 0, jump: false, attack: false };
 
 /** Ground, rocks, platforms. `oneWay` platforms (tree branches) can be jumped up through and stood on. */
@@ -121,6 +125,18 @@ export interface Hero {
   spinT: number; spinCd: number; prevSpecial: boolean; spinNo: number;
   swing: Swing | null; regrabHook: number; regrabT: number;
 }
+/** Something thrown or shot: a pebble, a top, a valari, a tune, a splash, a chakri. */
+export interface Projectile {
+  weapon: WeaponId;
+  x: number; y: number; vx: number; vy: number;
+  t: number; life: number;
+  damage: number; pierce: number; stun: number;
+  /** creatures already hit (cleared when a valari turns back, and every 0.3 s for a hovering chakri) */
+  hit: number[];
+  returning?: boolean;
+  dir: 1 | -1;
+}
+
 export interface CreatureState { x: number; y: number; dir: 1 | -1; hp: number; calmed: boolean; stunT: number; lastHitBy: number; lastSpinBy: number }
 export interface State {
   t: number;
@@ -141,12 +157,25 @@ export interface State {
   dashes: number;
   /** times the player carried on from a flag after running out of hearts */
   continues: number;
+  /** the weapon in hand, the weapons open, and their upgrade tiers */
+  weapon: WeaponId;
+  weapons: WeaponId[];
+  tiers: Partial<Record<WeaponId, number>>;
+  /** is the shield up (dhaal, attack held)? */
+  blocking: boolean;
+  projectiles: Projectile[];
+  /** hits landed with each weapon (for the result card) */
+  weaponHits: Partial<Record<WeaponId, number>>;
   /** what just happened (for sounds and effects); cleared by the caller */
   events: GameEvent[];
 }
-export type GameEvent = 'jump' | 'jump2' | 'land' | 'grab' | 'release' | 'swing' | 'combo3' | 'dash' | 'spin' | 'hitCreature' | 'clang' | 'calm' | 'kaudi' | 'jamun' | 'hit' | 'fall' | 'checkpoint' | 'win' | 'lose';
+export type GameEvent = 'jump' | 'jump2' | 'land' | 'grab' | 'release' | 'swing' | 'combo3' | 'dash' | 'spin' | 'throw' | 'quake' | 'block' | 'switch' | 'hitCreature' | 'clang' | 'calm' | 'kaudi' | 'jamun' | 'hit' | 'fall' | 'checkpoint' | 'win' | 'lose';
 
-export function newState(level: Level): State {
+export interface Loadout { weapons?: WeaponId[]; tiers?: Partial<Record<WeaponId, number>>; weapon?: WeaponId }
+
+export function newState(level: Level, loadout: Loadout = {}): State {
+  const weapons = loadout.weapons && loadout.weapons.length ? loadout.weapons.slice() : ['lathi' as WeaponId];
+  const weapon = loadout.weapon && weapons.includes(loadout.weapon) ? loadout.weapon : weapons[0];
   return {
     t: 0,
     hero: {
@@ -163,8 +192,12 @@ export function newState(level: Level): State {
     calmedCount: 0,
     checkpoint: { ...level.start },
     status: 'playing', jumps: 0, swings: 0, dashes: 0, continues: 0, events: [],
+    weapon, weapons, tiers: { ...(loadout.tiers ?? {}) }, blocking: false, projectiles: [], weaponHits: {},
   };
 }
+
+/** The weapon in hand, with its upgrades. */
+export function weaponStats(s: State): WeaponDef { return statsAt(s.weapon, s.tiers[s.weapon] ?? 0); }
 
 /**
  * Out of hearts? Carry on from the last flag with full hearts. Shells,
@@ -186,6 +219,8 @@ export function cloneState(s: State): State {
     hero: { ...s.hero, swing: s.hero.swing ? { ...s.hero.swing } : null },
     creatures: s.creatures.map((c) => ({ ...c })),
     kaudi: s.kaudi.slice(), jamun: s.jamun.slice(),
+    weapons: s.weapons, tiers: s.tiers, weaponHits: { ...s.weaponHits },
+    projectiles: s.projectiles.map((p) => ({ ...p, hit: p.hit.slice() })),
     checkpoint: { ...s.checkpoint },
     events: [],
   };
@@ -201,12 +236,12 @@ export function solidAt(s: Solid, t: number): { x: number; y: number } {
 export const overlap = (ax: number, ay: number, aw: number, ah: number, bx: number, by: number, bw: number, bh: number) =>
   ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
 
-/** The lathi's hit box while a swing can hit, else null. */
-export function lathiBox(h: Hero): { x: number; y: number; w: number; h: number } | null {
+/** The hand weapon's hit box (lathi, rassi, dhaal push) while a swing can hit, else null. */
+export function lathiBox(h: Hero, reach = LATHI_REACH): { x: number; y: number; w: number; h: number } | null {
   if (h.attackT <= 0) return null;
   const into = ATTACK_T - h.attackT;
   if (into < ATTACK_FROM || into > ATTACK_TO) return null;
-  return { x: h.facing > 0 ? h.x + HERO_W - 0.1 : h.x - LATHI_REACH + 0.1, y: h.y + 0.05, w: LATHI_REACH, h: 0.9 };
+  return { x: h.facing > 0 ? h.x + HERO_W - 0.1 : h.x - reach + 0.1, y: h.y + 0.05, w: reach, h: 0.9 };
 }
 
 /** Gate box: Veer rings the bell by walking into the gate. */
@@ -231,14 +266,27 @@ export function step(s: State, level: Level, input: Input): void {
   if (h.spinCd > 0) h.spinCd -= DT;
   if (h.spinT > 0) h.spinT -= DT;
 
-  // ---- the lathi (three quick swings make a combo)
+  // ---- switch weapon
+  if (input.weapon && input.weapon !== s.weapon && s.weapons.includes(input.weapon)) {
+    s.weapon = input.weapon; h.attackT = 0; h.combo = 0; s.events.push('switch');
+  }
+  // ---- attack with the weapon in hand (the lathi: three quick swings make a combo)
   const attackPressed = input.attack && !h.prevAttack;
   h.prevAttack = input.attack;
+  const wpn = weaponStats(s);
+  s.blocking = wpn.kind === 'shield' && input.attack && !h.swing;
   if (attackPressed && h.attackCd <= 0 && !h.swing && h.spinT <= 0) {
-    h.combo = s.t - h.lastSwingT <= COMBO_WINDOW && h.combo < 3 ? h.combo + 1 : 1;
-    h.lastSwingT = s.t;
-    h.attackT = ATTACK_T; h.attackCd = ATTACK_CD; h.swingNo += 1;
-    s.events.push(h.combo === 3 ? 'combo3' : 'swing');
+    h.attackCd = wpn.id === 'lathi' ? ATTACK_CD * (wpn.cooldown / WEAPONS.lathi.cooldown) : wpn.cooldown;
+    if (wpn.kind === 'melee' || wpn.kind === 'reach' || wpn.kind === 'shield') {
+      h.combo = wpn.kind === 'melee' && s.t - h.lastSwingT <= COMBO_WINDOW && h.combo < 3 ? h.combo + 1 : 1;
+      h.lastSwingT = s.t;
+      h.attackT = ATTACK_T; h.swingNo += 1;
+      s.events.push(h.combo === 3 ? 'combo3' : 'swing');
+    } else if (wpn.kind === 'quake') {
+      quake(s, level, wpn);
+    } else {
+      throwProjectile(s, wpn);
+    }
   }
   // ---- the spin
   const specialPressed = !!input.special && !h.prevSpecial;
@@ -445,7 +493,10 @@ function swingStep(s: State, level: Level, input: Input) {
 
 function creaturesStep(s: State, level: Level) {
   const h = s.hero;
-  const box = lathiBox(h);
+  const wpn = weaponStats(s);
+  const hand = wpn.kind === 'melee' || wpn.kind === 'reach' || wpn.kind === 'shield';
+  const box = hand ? lathiBox(h, wpn.range) : null;
+  projectilesStep(s, level);
   for (let i = 0; i < level.creatures.length; i++) {
     const def = level.creatures[i], c = s.creatures[i];
     if (c.calmed) continue;
@@ -468,7 +519,7 @@ function creaturesStep(s: State, level: Level) {
     // the lathi
     if (box && c.lastHitBy !== h.swingNo && overlap(box.x, box.y, box.w, box.h, c.x, c.y, def.w, def.h)) {
       c.lastHitBy = h.swingNo;
-      const big = h.combo === 3;
+      const big = wpn.kind === 'melee' && h.combo === 3;
       // a shell blocks hits from the front (the creature facing Veer) unless it's the big third hit
       const fromFront = c.dir === -h.facing;
       if (def.armored && fromFront && !big) {
@@ -476,19 +527,122 @@ function creaturesStep(s: State, level: Level) {
         s.events.push('clang');
         continue;
       }
-      damage(s, def, c, big ? 3 : 1, h.facing, big ? 1.2 : 0.25);
+      const push = wpn.kind === 'shield' ? 1.5 : big ? 1.2 : 0.25;
+      damage(s, def, c, big ? 3 : wpn.damage, h.facing, push, wpn.stun, s.weapon);
       continue;
+    }
+    // the shield, held up, stops a creature coming from the front
+    if (s.blocking && h.invulnT <= 0 && overlap(h.x - 0.05, h.y, HERO_W + 0.1, HERO_H, c.x, c.y, def.w, def.h)) {
+      const inFront = (c.x + def.w / 2 - (h.x + HERO_W / 2)) * h.facing > 0;
+      if (inFront) {
+        c.x = Math.max(def.x0, Math.min(def.x1 - def.w, c.x + h.facing * 0.6)); c.stunT = 0.5; c.dir = h.facing > 0 ? 1 : -1;
+        s.events.push('block');
+        continue;
+      }
     }
     // touching an angry creature hurts (a dash slips past)
     if (h.invulnT <= 0 && h.dashT <= 0 && overlap(h.x + 0.08, h.y + 0.02, HERO_W - 0.16, HERO_H - 0.1, c.x, c.y, def.w, def.h)) hurt(s, 'hit', c.x + def.w / 2);
   }
 }
 
-function damage(s: State, def: Creature, c: CreatureState, amount: number, dir: number, push = 0.6) {
-  c.hp -= amount; c.stunT = 0.4;
+function damage(s: State, def: Creature, c: CreatureState, amount: number, dir: number, push = 0.6, stun?: number, by?: WeaponId) {
+  c.hp -= amount; c.stunT = Math.max(c.stunT, stun ?? 0.4);
+  if (by) s.weaponHits[by] = (s.weaponHits[by] ?? 0) + 1;
   c.x = Math.max(def.x0, Math.min(def.x1 - def.w, c.x + dir * push));
   if (c.hp <= 0) { c.calmed = true; s.calmedCount += 1; s.events.push('calm'); }
   else s.events.push('hitCreature');
+}
+
+/** Dhol: a drum beat shakes the ground around Veer; hits every creature on the ground in reach, shell or not. */
+function quake(s: State, level: Level, w: WeaponDef) {
+  const h = s.hero;
+  const cx = h.x + HERO_W / 2;
+  s.events.push('quake');
+  h.attackT = ATTACK_T; h.swingNo += 1;
+  level.creatures.forEach((def, i) => {
+    const c = s.creatures[i];
+    if (c.calmed || def.fly) return;
+    const d = Math.abs(c.x + def.w / 2 - cx);
+    if (d <= w.range + def.w / 2 && Math.abs(c.y - h.y) < 1.2) damage(s, def, c, w.damage, c.x + def.w / 2 > cx ? 1 : -1, 0.5, 0.6, w.id);
+  });
+}
+
+function throwProjectile(s: State, w: WeaponDef) {
+  const h = s.hero;
+  const dir = h.facing;
+  const sp = w.speed ?? 10;
+  const p: Projectile = {
+    weapon: w.id, x: h.x + HERO_W / 2 + dir * 0.4, y: h.y + 0.55, vx: dir * sp, vy: 0,
+    t: 0, life: w.range / sp, damage: w.damage, pierce: w.pierce ?? 1, stun: w.stun ?? 0.4, hit: [], dir,
+  };
+  if (w.kind === 'roll') { p.y = h.y + 0.2; }
+  if (w.kind === 'spray') { p.vy = 3.2; p.life = (w.range / sp) * 1.3; }
+  if (w.kind === 'boomerang') { p.life = 6; }
+  if (w.kind === 'hover') { p.life = w.range / sp + 1.2; }
+  s.projectiles.push(p);
+  h.attackT = ATTACK_T * 0.6;
+  s.events.push('throw');
+}
+
+export const PROJ_R = 0.25;
+
+function projectilesStep(s: State, level: Level) {
+  const h = s.hero;
+  const keep: Projectile[] = [];
+  for (const p of s.projectiles) {
+    const w = WEAPONS[p.weapon];
+    p.t += DT;
+    if (w.kind === 'spray') p.vy -= G * 0.5 * DT;
+    if (w.kind === 'boomerang') {
+      const out = (w.range * (1 + Math.min(0.5, (s.tiers[p.weapon] ?? 0) * 0.05))) / Math.abs(p.vx || 1);
+      if (!p.returning && p.t >= out) { p.returning = true; p.hit = []; }
+      if (p.returning) {
+        const tx = h.x + HERO_W / 2, ty = h.y + 0.55;
+        const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy) || 1;
+        const sp = w.speed ?? 11;
+        p.vx = (dx / d) * sp; p.vy = (dy / d) * sp;
+        if (d < 0.5) continue; // caught
+      }
+    }
+    if (w.kind === 'hover') {
+      const flyT = p.life - 1.2;
+      if (p.t >= flyT) { p.vx = 0; if (Math.floor(p.t / 0.3) !== Math.floor((p.t - DT) / 0.3)) p.hit = []; }
+    }
+    p.x += p.vx * DT; p.y += p.vy * DT;
+    if (p.t > p.life) continue;
+    // walls stop most things (a valari turns back, a chakri stops and spins)
+    let blocked = false;
+    for (const sd of level.solids) {
+      if (sd.oneWay) continue;
+      const q = solidAt(sd, s.t);
+      if (p.x > q.x && p.x < q.x + sd.w && p.y > q.y && p.y < q.y + sd.h) { blocked = true; break; }
+    }
+    if (blocked) {
+      if (w.kind === 'boomerang' && !p.returning) { p.returning = true; p.hit = []; }
+      else if (w.kind === 'hover') { p.x -= p.vx * DT; p.vx = 0; }
+      else continue;
+    }
+    // hit creatures
+    let gone = false;
+    const r = w.kind === 'hover' ? 0.9 : PROJ_R;
+    for (let i = 0; i < level.creatures.length && !gone; i++) {
+      const def = level.creatures[i], c = s.creatures[i];
+      if (c.calmed || p.hit.includes(i)) continue;
+      if (!overlap(p.x - r, p.y - r, r * 2, r * 2, c.x, c.y, def.w, def.h)) continue;
+      p.hit.push(i);
+      const travelDir = p.vx >= 0 ? 1 : -1;
+      if (def.armored && c.dir === -travelDir && w.kind !== 'hover') {
+        c.stunT = Math.max(c.stunT, 0.3); s.events.push('clang');
+        if (w.kind !== 'boomerang') gone = true;
+        continue;
+      }
+      damage(s, def, c, p.damage, travelDir, 0.3, p.stun, p.weapon);
+      p.pierce -= 1;
+      if (p.pierce <= 0) gone = true;
+    }
+    if (!gone) keep.push(p);
+  }
+  s.projectiles = keep;
 }
 
 function hurt(s: State, kind: 'hit' | 'fall', fromX: number) {
