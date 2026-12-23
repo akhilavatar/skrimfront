@@ -13,6 +13,7 @@ import {
   MoreHorizontal, Plus, Image as ImageIcon, Video, RefreshCw, Send,
   Hash, Tag, Repeat, Maximize, Minimize, Trash2,
   Flame, Sparkles, MapPin, User,
+  Sprout, Scissors, Clapperboard,
 } from 'lucide-react';
 import { saveRecord, getAllRecords, deleteRecord, compressImage } from '../lib/services/mediaStorage';
 import { scanMedia } from '../lib/services/contentModeration';
@@ -320,7 +321,7 @@ async function loadPinnedSharedVibe(): Promise<VibePost | null> {
   } catch (err) {
     // Medium round 5 (VIB-B15): say why the feed opened instead of the Vibe.
     if (isNetworkError(err)) {
-      flashToast("⚠️ Couldn't open that Vibe. You're offline or the server can't be reached.");
+      flashToast("Couldn't open that Vibe. You're offline or the server can't be reached.");
     } else {
       // Improvement round 3 (VIB-I08): a clear card instead of a toast that's easy to miss.
       try { window.dispatchEvent(new CustomEvent('skrim_vibe_unavailable', { detail: sharedId })); } catch { /* ignore */ }
@@ -458,7 +459,7 @@ function useIsDesktopLayout(): boolean {
 function DataSaverBadge() {
   return (
     <div className="absolute left-1/2 -translate-x-1/2 top-[calc(50%+40px)] z-20 pointer-events-none px-3 py-1 rounded-full bg-black/70 border border-white/15 text-white text-xs font-semibold whitespace-nowrap" data-testid="data-saver-badge">
-      🌱 Data Saver on · tap to play
+      <Sprout className="w-3.5 h-3.5 inline -mt-0.5 mr-1 text-green-400" aria-hidden="true" />Data Saver on · tap to play
     </div>
   );
 }
@@ -672,7 +673,7 @@ function VibeCard({
       setReshared(true);
       setResharesCount((c: number) => c + 1);
       actionToast({
-        message: '🔁 Reshared to your followers',
+        message: 'Reshared to your followers',
         actionLabel: 'Undo',
         onAction: () => {
           deleteMyRepostOf('vibe', originalId)
@@ -686,7 +687,7 @@ function VibeCard({
         setReshared(true);
         setToastMessage("You've already reshared this Vibe");
       } else {
-        setToastMessage("⚠️ Couldn't reshare — try again");
+        setToastMessage("Couldn't reshare — try again");
       }
     }
     setTimeout(() => setToastMessage(''), 2500);
@@ -753,7 +754,7 @@ function VibeCard({
       setCommentsList(prev => prev.filter(c => c.id !== newId));
       setCommentCount(c => Math.max(0, c - 1));
       const msg = err instanceof PulseContentApiError ? err.message : 'Comment failed to send — please try again.';
-      window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `⚠️ ${msg}` }));
+      window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `${msg}` }));
     }
   };
 
@@ -835,7 +836,7 @@ function VibeCard({
         if (reactionObj) {
           // Trigger floating visual effect and toast
           setBurst({ x: window.innerWidth / 2, y: window.innerHeight / 2.5 });
-          setToastMessage(`Reacted with ${reactionObj.emoji} ${reactionObj.name}! ⚡`);
+          setToastMessage(`Reacted with ${reactionObj.emoji} ${reactionObj.name}!`);
           setTimeout(() => setToastMessage(''), 1800);
         }
       }
@@ -883,7 +884,7 @@ function VibeCard({
           setReactions(countsBefore);
           setActiveReactionId(oldId);
           const msg = apiErr instanceof PulseContentApiError ? apiErr.message : 'Reaction failed to send — please try again.';
-          setToastMessage(`⚠️ ${msg}`);
+          setToastMessage(`${msg}`);
           setTimeout(() => setToastMessage(''), 2500);
         });
     }
@@ -1293,7 +1294,7 @@ function VibeCard({
         audio.play().catch(() => {});
       }
     }
-    setToastMessage(`Skipped to ${newTime.toFixed(1)}s! ⚡`);
+    setToastMessage(`Skipped to ${newTime.toFixed(1)}s!`);
     setTimeout(() => setToastMessage(''), 1500);
   };
 
@@ -1324,11 +1325,11 @@ function VibeCard({
       } else {
         await followUser(vibe.handle || '');
       }
-      setToastMessage(wasFollowing ? `Unfollowed ${vibe.user || 'user'}` : `Following ${vibe.user || 'user'}! 💜`);
+      setToastMessage(wasFollowing ? `Unfollowed ${vibe.user || 'user'}` : `Following ${vibe.user || 'user'}!`);
       if (!wasFollowing) incrementStat('connectionsMade', 1);
     } catch {
       if (authorId) setFollowingAuthor(wasFollowing);
-      setToastMessage("⚠️ Couldn't update — try again");
+      setToastMessage("Couldn't update — try again");
     }
     setTimeout(() => setToastMessage(''), 2000);
   };
@@ -1738,7 +1739,7 @@ function VibeCard({
                     ? 'bg-neon-purple/15 border-neon-purple text-neon-purple hover:bg-neon-purple/25 shadow-lg shadow-neon-purple/10' 
                     : 'bg-white/5 border-white/5 text-white/60 hover:border-white/10 hover:text-white hover:bg-white/10'
                 }`}
-                title={activeReactionId ? 'Remove your reaction' : 'React ⚡'}
+                title={activeReactionId ? 'Remove your reaction' : 'React'}
               >
                 <Zap className={`w-3.5 h-3.5 ${liked ? 'fill-neon-purple' : ''}`} />
                 <span className="text-[10px] font-mono font-bold leading-none">{fmt(totalReactions)}</span>
@@ -2398,11 +2399,11 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
 
         let warning: string | null = null;
         if (duration > 120) {
-          warning = `✨ Video auto-trimmed! Length exceeds the 2-minute standard. It will auto-trim to the first 2 minutes (120s).`;
+          warning = `Video auto-trimmed! Length exceeds the 2-minute standard. It will auto-trim to the first 2 minutes (120s).`;
         } else if (duration < 30) {
-          warning = `⚠️ Video is too short (${Math.floor(duration)}s). The minimum is 30s; it will auto-loop to meet the standard.`;
+          warning = `Video is too short (${Math.floor(duration)}s). The minimum is 30s; it will auto-loop to meet the standard.`;
         } else {
-          warning = `✨ Standard met! Video duration is ${Math.floor(duration)}s (within the 30s to 2 min range).`;
+          warning = `Standard met! Video duration is ${Math.floor(duration)}s (within the 30s to 2 min range).`;
         }
         setMediaLimitWarning(warning);
 
@@ -2503,7 +2504,7 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
           source: result.source,
           userHandle: currentUser?.handle,
         });
-        actionToast({ message: '🚫 This Vibe breaks the adult-content rules, so it wasn\'t posted.', durationMs: 6000 });
+        actionToast({ message: 'This Vibe breaks the adult-content rules, so it wasn\'t posted.', durationMs: 6000 });
         return;
       }
     }
@@ -2518,7 +2519,7 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
         vibeMusic = await ensureUploadedMusic(music, 'vibe-media', id);
       } catch (err) {
         console.warn('Vibe music upload failed', err);
-        window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: "⚠️ Your song couldn't be uploaded, please try again." }));
+        window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: "Your song couldn't be uploaded, please try again." }));
         return;
       }
     }
@@ -2608,7 +2609,7 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
       // server has it. Keep the composer open so nothing is lost.
       console.warn('Saving the Vibe to the server failed.', apiErr);
       // Low round 6 (VIB-B09): a plain message, not the browser's raw error.
-      window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `⚠️ ${friendlyError(apiErr, "Couldn't post your Vibe.")} Your Vibe is still here, so try again.` }));
+      window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `${friendlyError(apiErr, "Couldn't post your Vibe.")} Your Vibe is still here, so try again.` }));
       return;
     }
 
@@ -2800,7 +2801,7 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
                       </div>
                       {mediaLimitWarning && (
                         <div className="p-2.5 rounded-xl bg-neon-purple/10 border border-neon-purple/25 flex items-center gap-2 text-xs text-white/90">
-                          <span className="text-sm">⚡</span>
+                          <Zap className="w-4 h-4 shrink-0 text-neon-purple" aria-hidden="true" />
                           <span className="font-medium">{mediaLimitWarning}</span>
                         </div>
                       )}
@@ -2810,7 +2811,7 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
                         <div className="bg-skrim-surface border border-neon-purple/30 rounded-2xl p-4 flex flex-col gap-4 mt-1 shadow-[0_8px_32px_rgba(176,38,255,0.08)]">
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
-                              <span className="text-[11px] text-neon-purple font-black uppercase tracking-widest">✂️ Video Trimmer</span>
+                              <span className="text-[11px] text-neon-purple font-black uppercase tracking-widest flex items-center gap-1"><Scissors className="w-3 h-3" aria-hidden="true" />Video Trimmer</span>
                               <span className="text-[10px] bg-white/5 border border-white/10 text-white/60 px-2 py-0.5 rounded-full truncate max-w-[150px] font-medium">
                                 Clip Region Selector
                               </span>
@@ -3011,7 +3012,9 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
                         onClick={() => setUseOriginalAudio(!useOriginalAudio)}
                         className={`text-[10px] font-bold px-2 py-1 rounded transition-colors ${useOriginalAudio ? 'bg-neon-blue/20 text-neon-blue' : 'bg-white/5 text-white/60 hover:bg-white/10'}`}
                       >
-                        {useOriginalAudio ? '🔊 Playing Original Audio' : '🔇 Muted Video (Using Custom Music)'}
+                        {useOriginalAudio
+                          ? <span className="inline-flex items-center gap-1"><Volume2 className="w-3 h-3" aria-hidden="true" />Playing Original Audio</span>
+                          : <span className="inline-flex items-center gap-1"><VolumeX className="w-3 h-3" aria-hidden="true" />Muted Video (Using Custom Music)</span>}
                       </button>
                       <span className="text-[10px] text-white/55">Click to toggle</span>
                     </div>
@@ -3176,7 +3179,7 @@ export default function VibesScreen() {
   const unavailableCard = unavailableVibeId ? (
     <div role="dialog" aria-modal="true" aria-labelledby="vibe-gone-title" className="fixed inset-0 z-[120] bg-black/70 backdrop-blur-sm flex items-center justify-center px-6">
       <div className="w-full max-w-sm rounded-3xl bg-[#0F0F17] border border-white/10 p-6 text-center">
-        <div className="text-4xl mb-3" aria-hidden="true">🎬</div>
+        <div className="mb-3 flex justify-center" aria-hidden="true"><Clapperboard className="w-10 h-10 text-white/60" /></div>
         <h2 id="vibe-gone-title" className="text-white font-bold text-lg mb-1">This Vibe was removed or is private</h2>
         <p className="text-white/60 text-sm mb-5">The person who posted it may have deleted it, or only some people can see it.</p>
         <div className="flex flex-col gap-2">
@@ -3609,7 +3612,7 @@ export default function VibesScreen() {
         } catch (e) {
           // Stop asking until the next refresh, and say why.
           vibesHasMoreRef.current = false;
-          window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `⚠️ ${friendlyError(e, "Couldn't load more Vibes.")}` }));
+          window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `${friendlyError(e, "Couldn't load more Vibes.")}` }));
         }
         if (more.length < 8) vibesHasMoreRef.current = false;
 

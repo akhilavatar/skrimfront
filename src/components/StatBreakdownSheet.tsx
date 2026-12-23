@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Zap, Target, Star, Eye } from 'lucide-react';
+import { X, Zap, Target, Star, Eye, Flame, Heart, Lightbulb, Smartphone, Moon, Smile, Sparkles, Camera, MessageCircle, CheckCircle2 } from 'lucide-react';
+import { PointsEarnList } from './PointsEarnList';
 import { ProfileViewsChart } from './profile/ProfileRound8';
 
 export type StatType = 'pulse' | 'blaze' | 'views' | 'vibe';
@@ -65,9 +66,9 @@ export function StatBreakdownSheet({ isOpen, onClose, type, stats, showViewsChar
             </button>
             <h3 className="text-white font-bold text-lg flex items-center gap-2">
               {type === 'pulse' && <><Zap className="w-5 h-5 text-yellow-400 fill-yellow-400" /> Pulse Score</>}
-              {type === 'blaze' && <span className="text-xl">🔥 Blaze Run</span>}
-              {type === 'views' && <span className="text-xl">👁️ Profile Views</span>}
-              {type === 'vibe' && <span className="text-xl">💜 Vibe Rating</span>}
+              {type === 'blaze' && <><Flame className="w-5 h-5 text-orange-500" /> Blaze Run</>}
+              {type === 'views' && <><Eye className="w-5 h-5 text-blue-400" /> Profile Views</>}
+              {type === 'vibe' && <><Heart className="w-5 h-5 text-purple-400" /> Vibe Rating</>}
             </h3>
           </div>
 
@@ -85,7 +86,7 @@ export function StatBreakdownSheet({ isOpen, onClose, type, stats, showViewsChar
                   <div className="absolute top-0 right-0 w-32 h-32 bg-yellow-400/10 blur-[50px] pointer-events-none rounded-full" />
                   <h4 className="text-sm font-bold text-yellow-400 mb-2 relative z-10">What is Pulse Score?</h4>
                   <p className="text-sm text-gray-300 italic relative z-10 leading-relaxed">
-                    "Your influence level on SkrimChat. The higher your score, the more people discover you! ⚡"
+                    "Your influence level on SkrimChat. The higher your score, the more people discover you!"
                   </p>
                 </div>
 
@@ -109,11 +110,7 @@ export function StatBreakdownSheet({ isOpen, onClose, type, stats, showViewsChar
                 <div className="space-y-3 pt-2">
                   <h4 className="text-xs font-bold text-gray-400 tracking-wider uppercase border-b border-white/10 pb-2">How it's calculated:</h4>
                   <div className="space-y-2 text-sm text-gray-300 bg-white/5 p-4 rounded-xl border border-white/10">
-                    <div className="flex justify-between"><span>📝 Post a Pulse</span><span className="text-green-400 font-bold">+10 pts</span></div>
-                    <div className="flex justify-between"><span>🎬 Share a Vibe</span><span className="text-green-400 font-bold">+10 pts</span></div>
-                    <div className="flex justify-between"><span>💬 Write a comment</span><span className="text-green-400 font-bold">+5 pts</span></div>
-                    <div className="flex justify-between"><span>🎮 Play a game</span><span className="text-green-400 font-bold">+3 pts</span></div>
-                    <div className="flex justify-between"><span>⚡ Someone reacts to your post</span><span className="text-green-400 font-bold">+2 pts</span></div>
+                    <PointsEarnList suffix=" pts" />
                   </div>
                 </div>
 
@@ -132,12 +129,12 @@ export function StatBreakdownSheet({ isOpen, onClose, type, stats, showViewsChar
                   <p className="text-right text-[10px] text-gray-500 font-bold">{stats.pulse.toLocaleString()}/{level.next.min.toLocaleString()}</p>
                 </div>
                 ) : (
-                <div className="pt-2 text-center text-sm text-yellow-400 font-bold">You've reached the top level — Nova! 🌟</div>
+                <div className="pt-2 text-center text-sm text-yellow-400 font-bold">You've reached the top level — Nova!</div>
                 )}
 
                 <div className="bg-neon-purple/10 border border-neon-purple/30 p-4 rounded-xl">
                   <p className="text-sm font-medium text-neon-purple text-center">
-                    <span className="font-bold">💡 TIP:</span> Share a Vibe today for +10 points — it also completes a daily mission worth 40 coins.
+                    <Lightbulb className="w-4 h-4 inline -mt-0.5 mr-1" aria-hidden="true" /><span className="font-bold">TIP:</span> Share a Vibe today for +10 points — it also completes a daily mission worth 40 coins.
                   </p>
                 </div>
 
@@ -156,7 +153,7 @@ export function StatBreakdownSheet({ isOpen, onClose, type, stats, showViewsChar
                   <div className="absolute top-0 right-0 w-32 h-32 bg-orange-500/10 blur-[50px] pointer-events-none rounded-full" />
                   <h4 className="text-sm font-bold text-orange-500 mb-2 relative z-10">What is Blaze Run?</h4>
                   <p className="text-sm text-gray-300 italic relative z-10 leading-relaxed">
-                    "How many days in a row you've opened SkrimChat (days count in India time, midnight to midnight). Don't break your fire! 🔥"
+                    "How many days in a row you've opened SkrimChat (days count in India time, midnight to midnight). Don't break your fire!"
                   </p>
                 </div>
 
@@ -167,9 +164,9 @@ export function StatBreakdownSheet({ isOpen, onClose, type, stats, showViewsChar
                       initial={{ scale: 0 }}
                       animate={{ scale: 1 }}
                       transition={{ delay: i * 0.05, type: 'spring' }}
-                      className={`text-2xl ${i < stats.blaze ? '' : 'opacity-20 grayscale'}`}
+                      className={`w-7 h-7 flex items-center justify-center ${i < stats.blaze ? 'text-orange-500' : 'text-gray-600'}`}
                     >
-                      {i < stats.blaze ? '🔥' : '○'}
+                      {i < stats.blaze ? <Flame className="w-6 h-6 fill-orange-500/30" /> : <span className="text-2xl">○</span>}
                     </motion.div>
                   ))}
                 </div>
@@ -177,13 +174,13 @@ export function StatBreakdownSheet({ isOpen, onClose, type, stats, showViewsChar
                 <div className="space-y-3 pt-2">
                   <h4 className="text-xs font-bold text-gray-400 tracking-wider uppercase border-b border-white/10 pb-2">How to maintain:</h4>
                   <div className="space-y-2 text-sm text-gray-300 bg-white/5 p-4 rounded-xl border border-white/10">
-                    <div>📱 Open SkrimChat at least once every day — that's all it takes.</div>
+                    <div className="flex items-center gap-2"><Smartphone className="w-4 h-4 shrink-0 text-orange-400" aria-hidden="true" />Open SkrimChat at least once every day — that's all it takes.</div>
                     <div className="text-xs text-gray-500">Miss a whole day and your run starts again from 1. You can turn on a daily Blaze Run reminder in Signal settings.</div>
                   </div>
                 </div>
 
                 <div className="bg-orange-500/10 border border-orange-500/30 p-4 rounded-xl flex items-start gap-3">
-                  <span className="text-xl">🔥</span>
+                  <Flame className="w-5 h-5 text-orange-400 shrink-0" aria-hidden="true" />
                   <p className="text-sm font-medium text-orange-400 flex-1 pt-0.5">
                     You're active today — come back tomorrow to keep your Blaze Run going!
                   </p>
@@ -204,13 +201,13 @@ export function StatBreakdownSheet({ isOpen, onClose, type, stats, showViewsChar
                   <div className="absolute top-0 right-0 w-32 h-32 bg-blue-400/10 blur-[50px] pointer-events-none rounded-full" />
                   <h4 className="text-sm font-bold text-blue-400 mb-2 relative z-10">What is Profile Views?</h4>
                   <p className="text-sm text-gray-300 italic relative z-10 leading-relaxed">
-                    "How many times other people opened your profile — all time. The same person counts once a day; your own visits never count 👀"
+                    "How many times other people opened your profile — all time. The same person counts once a day; your own visits never count."
                   </p>
                 </div>
 
                 <div className="bg-blue-400/10 border border-blue-400/30 p-4 rounded-xl mt-4">
                   <p className="text-sm font-medium text-blue-400 text-center">
-                    <span className="font-bold">💡 TIP:</span> Add a bio and a link to get more views!
+                    <Lightbulb className="w-4 h-4 inline -mt-0.5 mr-1" aria-hidden="true" /><span className="font-bold">TIP:</span> Add a bio and a link to get more views!
                   </p>
                 </div>
               </div>
@@ -228,7 +225,7 @@ export function StatBreakdownSheet({ isOpen, onClose, type, stats, showViewsChar
                   <div className="absolute top-0 right-0 w-32 h-32 bg-purple-500/10 blur-[50px] pointer-events-none rounded-full" />
                   <h4 className="text-sm font-bold text-purple-400 mb-2 relative z-10">What is Vibe Rating?</h4>
                   <p className="text-sm text-gray-300 italic relative z-10 leading-relaxed">
-                    "Your average star rating (1 to 5) from people who rated you on your profile. Max: 5 💜"
+                    "Your average star rating (1 to 5) from people who rated you on your profile. Max: 5."
                   </p>
                 </div>
 
@@ -241,17 +238,17 @@ export function StatBreakdownSheet({ isOpen, onClose, type, stats, showViewsChar
                   <h4 className="text-xs font-bold text-gray-400 tracking-wider uppercase border-b border-white/10 pb-2">Vibe Levels:</h4>
                   <div className="space-y-2 text-[13px] text-gray-300 px-2 font-medium">
                     {[
-                      { min: 1, max: 2, label: '😴 Sleepy Vibe' },
-                      { min: 2, max: 3, label: '😊 Good Vibe' },
-                      { min: 3, max: 4, label: '🔥 Hot Vibe' },
-                      { min: 4, max: 4.5, label: '⚡ Electric Vibe' },
-                      { min: 4.5, max: 5.01, label: '💜 Legendary Vibe' },
+                      { min: 1, max: 2, label: 'Sleepy Vibe', Icon: Moon },
+                      { min: 2, max: 3, label: 'Good Vibe', Icon: Smile },
+                      { min: 3, max: 4, label: 'Hot Vibe', Icon: Flame },
+                      { min: 4, max: 4.5, label: 'Electric Vibe', Icon: Zap },
+                      { min: 4.5, max: 5.01, label: 'Legendary Vibe', Icon: Sparkles },
                     ].map(l => {
                       const mine = stats.vibe > 0 && stats.vibe >= l.min && stats.vibe < l.max;
                       return (
                         <div key={l.label} className={`flex items-center justify-between ${mine ? 'text-purple-400 font-bold bg-purple-500/10 -mx-2 px-2 py-1 rounded' : ''}`}>
                           <span className="text-gray-500 font-mono w-14">{l.min}-{l.max > 5 ? 5 : l.max}★</span>
-                          <span>{l.label}</span>
+                          <span className="flex items-center gap-1.5"><l.Icon className="w-3.5 h-3.5" aria-hidden="true" />{l.label}</span>
                           <span className="text-[10px] uppercase w-16 text-right opacity-80">{mine ? '← you' : ''}</span>
                         </div>
                       );
@@ -263,10 +260,10 @@ export function StatBreakdownSheet({ isOpen, onClose, type, stats, showViewsChar
                 <div className="space-y-3 pt-6">
                   <h4 className="text-xs font-bold text-gray-400 tracking-wider uppercase border-b border-white/10 pb-2">How to improve:</h4>
                   <div className="grid grid-cols-2 gap-2 text-xs text-gray-300 font-medium">
-                    <div className="bg-white/5 p-2.5 rounded-lg flex items-center gap-2">📸 Post quality content</div>
-                    <div className="bg-white/5 p-2.5 rounded-lg flex items-center gap-2">💬 Reply to comments</div>
-                    <div className="bg-white/5 p-2.5 rounded-lg flex items-center gap-2">✅ Keep it respectful</div>
-                    <div className="bg-white/5 p-2.5 rounded-lg flex items-center gap-2">⭐ Ask fans to rate you</div>
+                    <div className="bg-white/5 p-2.5 rounded-lg flex items-center gap-2"><Camera className="w-4 h-4 shrink-0 text-purple-400" aria-hidden="true" />Post quality content</div>
+                    <div className="bg-white/5 p-2.5 rounded-lg flex items-center gap-2"><MessageCircle className="w-4 h-4 shrink-0 text-purple-400" aria-hidden="true" />Reply to comments</div>
+                    <div className="bg-white/5 p-2.5 rounded-lg flex items-center gap-2"><CheckCircle2 className="w-4 h-4 shrink-0 text-purple-400" aria-hidden="true" />Keep it respectful</div>
+                    <div className="bg-white/5 p-2.5 rounded-lg flex items-center gap-2"><Star className="w-4 h-4 shrink-0 text-purple-400" aria-hidden="true" />Ask fans to rate you</div>
                   </div>
                 </div>
 
