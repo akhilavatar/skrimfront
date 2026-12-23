@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addPiece, catalog, CHECK_BUDGET, dailyKey, dailyLevel, generateLevel, planFor, rng, WORLD_SIZE } from './generator';
+import { addPiece, catalog, CHECK_BUDGET, dailyKey, dailyLevel, generateLevel, makeLevel, planFor, rng, WORLD_SIZE } from './generator';
+import { SEED_SKIPS } from './seedSkips';
 import { LevelBuilder } from './build';
 import { solve } from './solver';
 import { TEMPLATES, WORLD_DEFS, worldDef } from './worlds';
@@ -54,15 +55,26 @@ describe('Awaaz Uchhal — level maker', () => {
     const total = levelsAvailable();
     expect(total).toBe(WORLD_DEFS.length * WORLD_SIZE);
     let firstTry = 0, checked = 0;
+    const want: string[] = [];
     for (let n = 6; n <= total; n++) {
       const g = generateLevel(n);
       if (g.seedTries === 0) throw new Error(`level ${n} fell back to a plain level`);
       if (g.seedTries === 1) firstTry++;
+      else want.push(`${n}: ${g.seedTries - 1}`);
       checked++;
     }
+    // the game builds levels straight from the seed table (no checker on the phone), so it must match
+    const have = Object.entries(SEED_SKIPS).filter(([n]) => Number(n) <= total).map(([n, t]) => `${n}: ${t}`);
+    if (want.join(', ') !== have.join(', ')) throw new Error(`seedSkips.ts is out of date. New list:\n${want.join(', ')}`);
     // nearly every level comes out right the first time
     expect(firstTry / checked).toBeGreaterThan(0.95);
   }, 600_000);
+
+  it('the game builds each level instantly from the seed table, the same as the checked level', () => {
+    for (const n of [6, 137, 999, 1100, 2500, 4001, levelsAvailable()]) expect(JSON.stringify(makeLevel(n))).toBe(JSON.stringify(generateLevel(n).level));
+    for (const n of Object.keys(SEED_SKIPS).map(Number).slice(0, 12)) expect(JSON.stringify(makeLevel(n))).toBe(JSON.stringify(generateLevel(n).level));
+    expect(JSON.stringify(getLevel(1337))).toBe(JSON.stringify(generateLevel(1337).level));
+  });
 
   it('the daily run: same level all day for everyone, a new one tomorrow, and finishable', () => {
     const a = dailyLevel('2026-12-24'), b = dailyLevel('2026-12-24'), c = dailyLevel('2026-12-25');

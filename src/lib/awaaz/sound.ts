@@ -34,6 +34,8 @@ export const TUNES: { notes: number[]; bpm: number; tone?: OscillatorType }[] = 
   { notes: [3, -1, 4, 3, 2, -1, 0, -1, 2, 3, 4, -1, 5, 4, 3, -1], bpm: 92 },
   // 6 Monsoon Mumbai: a rainy-day tune that skips along
   { notes: [2, 4, 2, 0, 2, 4, 5, -1, 4, 2, 4, 5, 7, 5, 4, -1], bpm: 116, tone: 'triangle' },
+  // 7 Pahadi Raste: a hill folk tune with long high notes
+  { notes: [5, -1, 7, 5, 4, -1, 2, -1, 4, 5, 4, 2, 0, -1, 2, -1], bpm: 100 },
 ];
 
 export class GameSound {

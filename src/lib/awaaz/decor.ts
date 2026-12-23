@@ -10,16 +10,16 @@ import { lambert } from './models';
 interface DecorSpec {
   /** buildings behind the track; `every` = metres of track per building */
   buildings: { shape: 'box' | 'round'; roof: 'pyramid' | 'cone' | 'flat' | 'dome'; every: number; hMin: number; hMax: number; roofColor: string; roofColors?: string[] } | null;
-  trees: { kind: 'round' | 'none'; every: number };
+  trees: { kind: 'round' | 'pine' | 'none'; every: number };
   /** rows of crops between the track and the buildings */
   crops?: string;
-  hills: { color: string; shape: 'soft' };
+  hills: { color: string; shape: 'soft' | 'peaks' };
   /** a big thing far behind, every `every` metres */
   landmark?: { kind: 'wheel' | 'temple'; every: number };
   /** wide stone steps rising behind the track (ghats) */
   terraces?: string;
-  /** falling rain over the whole level */
-  rain?: boolean;
+  /** rain or snow falling over the whole level */
+  weather?: 'rain' | 'snow';
   /** trains passing on a track behind, both ways */
   trains?: boolean;
 }
@@ -59,7 +59,13 @@ export const DECOR: Record<DecorKind, DecorSpec> = {
     buildings: { shape: 'box', roof: 'flat', every: 3, hMin: 4, hMax: 11, roofColor: '#64748b' },
     trees: { kind: 'round', every: 16 },
     hills: { color: '#94a3b8', shape: 'soft' },
-    rain: true,
+    weather: 'rain',
+  },
+  hills: {
+    buildings: { shape: 'box', roof: 'pyramid', every: 16, hMin: 1.4, hMax: 2.2, roofColor: '#b91c1c' },
+    trees: { kind: 'pine', every: 2.5 },
+    hills: { color: '#64748b', shape: 'peaks' },
+    weather: 'snow',
   },
 };
 
@@ -104,6 +110,19 @@ export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts
   }
 
   // trees
+  if (spec.trees.kind === 'pine') {
+    const n = Math.max(1, Math.floor(span / (spec.trees.every * sparse)));
+    const trunk = new THREE.InstancedMesh(track(new THREE.CylinderGeometry(0.1, 0.14, 1, 6)), track(lambert('#57534e')), n);
+    const lower = new THREE.InstancedMesh(track(new THREE.ConeGeometry(0.9, 1.6, 7)), track(lambert(th.treeColor)), n);
+    const upper = new THREE.InstancedMesh(track(new THREE.ConeGeometry(0.6, 1.3, 7)), track(lambert(th.treeColor)), n);
+    for (let i = 0; i < n; i++) {
+      const x = -10 + (i / n) * span + rand() * 2, z = -3.5 - rand() * 16, s = 0.8 + rand() * 1.0;
+      mtx.compose(new THREE.Vector3(x, 0 * s, z), q0, new THREE.Vector3(s, s, s)); trunk.setMatrixAt(i, mtx);
+      mtx.compose(new THREE.Vector3(x, 1.1 * s, z), q0, new THREE.Vector3(s, s, s)); lower.setMatrixAt(i, mtx);
+      mtx.compose(new THREE.Vector3(x, 2.0 * s, z), q0, new THREE.Vector3(s, s, s)); upper.setMatrixAt(i, mtx);
+    }
+    scene.add(trunk, lower, upper);
+  }
   if (spec.trees.kind === 'round') {
     const n = Math.max(1, Math.floor(span / (spec.trees.every * sparse)));
     const trunk = new THREE.InstancedMesh(track(new THREE.CylinderGeometry(0.12, 0.16, 1.6, 6)), track(lambert('#78350f')), n);
@@ -150,23 +169,41 @@ export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts
   // far hills
   const hillColor = spec.hills.color;
   const hills = new THREE.Mesh(track(new THREE.PlaneGeometry(span + 120, 18)), track(new THREE.MeshBasicMaterial({
-    map: o.canvasTex(512, 64, (c) => { c.clearRect(0, 0, 512, 64); c.fillStyle = hillColor; c.beginPath(); c.moveTo(0, 64); for (let x = 0; x <= 512; x += 8) c.lineTo(x, 30 - Math.sin(x / 40) * 12 - Math.sin(x / 13) * 4); c.lineTo(512, 64); c.fill(); }),
+    map: o.canvasTex(512, 64, (c) => {
+      c.clearRect(0, 0, 512, 64); c.fillStyle = hillColor; c.beginPath(); c.moveTo(0, 64);
+      if (spec.hills.shape === 'peaks') {
+        // jagged mountains with snow on top
+        const tops: [number, number][] = [];
+        for (let x = 0; x <= 512; x += 32) { const y = 6 + ((x * 37) % 23); tops.push([x, y]); c.lineTo(x, y); c.lineTo(x + 16, y + 18); }
+        c.lineTo(512, 64); c.fill();
+        c.fillStyle = '#f8fafc';
+        for (const [x, y] of tops) { c.beginPath(); c.moveTo(x - 6, y + 7); c.lineTo(x, y); c.lineTo(x + 6, y + 7); c.fill(); }
+      } else {
+        for (let x = 0; x <= 512; x += 8) c.lineTo(x, 30 - Math.sin(x / 40) * 12 - Math.sin(x / 13) * 4);
+        c.lineTo(512, 64); c.fill();
+      }
+    }),
     transparent: true, fog: true,
   })));
   hills.position.set(span / 2 - 40, 3, -45); scene.add(hills);
 
-  // rain: two layers of streaks stacked on top of each other, sliding down and wrapping
+  // rain or snow: two layers of streaks (or flakes) stacked on top of each other, sliding down and wrapping
   const movers: ((t: number) => void)[] = [];
-  if (spec.rain) {
-    const H = 14, n = Math.floor(span * (low ? 1.5 : 4));
-    const streak = track(new THREE.BoxGeometry(0.02, 0.55, 0.02));
-    const mat = track(new THREE.MeshBasicMaterial({ color: '#dbeafe', transparent: true, opacity: 0.55, fog: true }));
+  if (spec.weather) {
+    const snow = spec.weather === 'snow';
+    const H = 14, n = Math.floor(span * (low ? 1.5 : snow ? 2.5 : 4));
+    const streak = track(snow ? new THREE.SphereGeometry(0.05, 4, 3) : new THREE.BoxGeometry(0.02, 0.55, 0.02));
+    const mat = track(new THREE.MeshBasicMaterial({ color: snow ? '#ffffff' : '#dbeafe', transparent: true, opacity: snow ? 0.9 : 0.55, fog: true }));
     const layers = [0, 1].map(() => {
       const m = new THREE.InstancedMesh(streak, mat, n);
       for (let i = 0; i < n; i++) { mtx.compose(new THREE.Vector3(-10 + rand() * span, rand() * H, 4 - rand() * 14), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0.15)), new THREE.Vector3(1, 1, 1)); m.setMatrixAt(i, mtx); }
       scene.add(m); return m;
     });
-    movers.push((t) => { const y = -((t * 16) % H); layers[0].position.y = y; layers[1].position.y = y + H; });
+    const fall = snow ? 1.6 : 16;
+    movers.push((t) => {
+      const y = -((t * fall) % H); layers[0].position.y = y; layers[1].position.y = y + H;
+      if (snow) { const dx = Math.sin(t * 0.7) * 0.6; layers[0].position.x = dx; layers[1].position.x = -dx; }
+    });
   }
 
   // trains rushing past on two tracks behind the platform

@@ -337,6 +337,57 @@ const HAZARDS: Record<HazardSkin, (g: THREE.Group) => void> = {
     put(g, box(0.85, 0.05, 0.75), '#4b5563', 0, 0.57);
     put(g, cyl(0.38, 0.38, 0.45, 14), '#111827', 0, 0.82);
   },
+
+  // ---- world 7: Pahadi Raste
+  rock: (g) => {
+    put(g, new THREE.DodecahedronGeometry(0.45), '#78716c', 0, 0.38).scale.set(1.1, 0.85, 0.9);
+    put(g, new THREE.DodecahedronGeometry(0.22), '#a8a29e', 0.35, 0.18, 0.2);
+  },
+  milestone: (g) => {
+    put(g, box(0.7, 0.6, 0.3), '#f8fafc', 0, 0.3);
+    const top = put(g, cyl(0.35, 0.35, 0.3, 14), '#facc15', 0, 0.6); top.rotation.x = Math.PI / 2; // yellow rounded top
+    put(g, box(0.4, 0.12, 0.02), '#111827', 0, 0.32, 0.16); // distance text
+  },
+  firewood: (g) => {
+    for (let i = 0; i < 6; i++) {
+      const l = put(g, cyl(0.1, 0.1, 0.95, 7), i % 2 ? '#92400e' : '#78350f', 0, 0.12 + Math.floor(i / 3) * 0.2, -0.22 + (i % 3) * 0.22 + (i > 2 ? 0.11 : 0));
+      l.rotation.z = Math.PI / 2;
+    }
+    put(g, new THREE.TorusGeometry(0.32, 0.03, 4, 12), '#a16207', 0, 0.25).rotation.y = Math.PI / 2;
+  },
+  boulder: (g) => {
+    put(g, new THREE.DodecahedronGeometry(0.55), '#57534e', 0, 0.55).scale.set(0.95, 1, 0.9);
+    put(g, ball(0.25, 6), '#f8fafc', 0.05, 0.98).scale.set(1.3, 0.35, 1.2); // snow on top
+  },
+  logpile: (g) => {
+    for (let r = 0; r < 4; r++) for (let k = 0; k < 4 - r; k++) {
+      const l = put(g, cyl(0.13, 0.13, 0.9, 8), (r + k) % 2 ? '#a16207' : '#92400e', 0, 0.13 + r * 0.24, -0.39 + k * 0.26 + r * 0.13);
+      l.rotation.z = Math.PI / 2;
+    }
+  },
+  rollingrock: (g) => {
+    put(g, new THREE.DodecahedronGeometry(0.45), '#6b7280', 0, 0.45, 0, 'spin');
+    put(g, ball(0.35, 6), '#d6d3d1', 0.35, 0.3).scale.set(1, 0.5, 1.5); // dust
+  },
+  jeep: (g) => {
+    put(g, box(1, 0.4, 0.75), '#15803d', 0, 0.48);
+    put(g, box(0.55, 0.35, 0.72), '#f5f5f4', 0.15, 0.85); // canvas top
+    put(g, box(0.03, 0.3, 0.6), '#bae6fd', -0.13, 0.82); // windscreen
+    put(g, box(0.06, 0.12, 0.72), '#111827', -0.52, 0.4); // bumper
+    put(g, box(0.25, 0.2, 0.4), '#f59e0b', 0.2, 1.12); // luggage on the roof
+    for (const x of [-0.32, 0.32]) for (const z of [0.38, -0.38]) put(g, new THREE.TorusGeometry(0.16, 0.06, 6, 12), '#111827', x, 0.2, z, 'spin');
+  },
+  eagle: (g) => {
+    put(g, ball(0.25, 10), '#713f12', 0, 0.5).scale.set(1.5, 0.7, 0.7);
+    put(g, ball(0.13, 8), '#f5f5f4', -0.36, 0.56);
+    put(g, cone(0.05, 0.14, 6), '#f59e0b', -0.5, 0.54).rotation.z = Math.PI / 2;
+    for (const z of [0.32, -0.32]) put(g, box(0.45, 0.03, 0.6), '#78350f', 0.05, 0.56, z, 'wing');
+  },
+  snowdrift: (g) => {
+    put(g, ball(0.55, 12), '#f8fafc', 0, 0.35).scale.set(1, 1.1, 0.9);
+    put(g, ball(0.35, 10), '#e2e8f0', 0.3, 0.75).scale.set(1, 0.8, 1);
+    put(g, cyl(0.025, 0.025, 0.6, 4), '#dc2626', -0.35, 0.95); // red snow pole
+  },
 };
 
 function potStack(g: THREE.Group, pots: number) {
@@ -502,7 +553,31 @@ function wave(): THREE.Object3D {
   return g;
 }
 
-const CHASERS: Record<ChaserSkin, () => THREE.Object3D> = { bull, goats, buffalo, ducks, elephant, monkeys, dogs, engine, cows, bus, wave };
+function yaks(): THREE.Object3D {
+  const g = new THREE.Group();
+  ['#292524', '#57534e', '#44403c'].forEach((c, i) => {
+    const y = new THREE.Group();
+    put(y, box(1.3, 0.75, 0.75), c, 0, 0.95);
+    for (const z of [0.3, -0.3]) put(y, box(1.2, 0.35, 0.12), c, 0, 0.55, z); // long shaggy hair
+    put(y, box(0.42, 0.42, 0.45), c, 0.8, 1.0);
+    for (const z of [0.2, -0.2]) put(y, cone(0.05, 0.35, 5), '#e7e5e4', 0.85, 1.35, z).rotation.x = z > 0 ? -0.6 : 0.6;
+    put(y, box(0.15, 0.15, 0.05), '#dc2626', 0.95, 0.9, 0.24); // red tassel
+    legs4(y, c, 0.45, 0.25, 0.55, 0.15);
+    y.position.set(-i * 1.5, 0, (i - 1) * 0.5);
+    g.add(y);
+  });
+  return g;
+}
+
+function landslide(): THREE.Object3D {
+  const g = new THREE.Group();
+  const dust = new THREE.MeshLambertMaterial({ color: '#d6d3d1', transparent: true, opacity: 0.7 });
+  put(g, ball(1.2, 10), dust, -0.5, 1.1).scale.set(1.3, 1, 1.5);
+  [[0.4, 0.5, 0.55], [-0.1, 0.4, -0.6], [0.2, 1.3, 0.2], [-0.6, 0.35, 0.5]].forEach(([x, y, z], i) => put(g, new THREE.DodecahedronGeometry(0.45 - i * 0.05), i % 2 ? '#57534e' : '#78716c', x, y, z, 'spin'));
+  return g;
+}
+
+const CHASERS: Record<ChaserSkin, () => THREE.Object3D> = { bull, goats, buffalo, ducks, elephant, monkeys, dogs, engine, cows, bus, wave, yaks, landslide };
 
 /** What runs after the hero on every 100th level. */
 export function buildChaserModel(skin: string): THREE.Object3D {

@@ -3,7 +3,7 @@
  * background, and the colours of its houses and trees.
  */
 /** Which background a world draws (decor.ts). */
-export const DECOR_KINDS = ['village', 'fields', 'mela', 'railway', 'ghat', 'city'] as const;
+export const DECOR_KINDS = ['village', 'fields', 'mela', 'railway', 'ghat', 'city', 'hills'] as const;
 export type DecorKind = (typeof DECOR_KINDS)[number];
 
 export interface WorldTheme {
@@ -65,6 +65,12 @@ export const THEMES: WorldTheme[] = [
     sky: ['#64748b', '#cbd5e1'], fog: '#94a3b8', groundSide: '#475569', groundTop: '#78838f', water: '#334155',
     decor: 'city', houseColors: ['#e2e8f0', '#fde68a', '#bfdbfe', '#fecaca', '#d9f99d', '#e9d5ff'], treeColor: '#166534',
     chaser: 'bus', mud: '#5b7b8a', card: 'from-slate-500 via-sky-400 to-yellow-300',
+  },
+  {
+    world: 7, name: 'Pahadi Raste', tagline: 'Himalayan roads, landslides, yaks and snow', emoji: '🏔️',
+    sky: ['#38bdf8', '#e0f2fe'], fog: '#e0f2fe', groundSide: '#57534e', groundTop: '#9ca3af', water: '#0c4a6e',
+    decor: 'hills', houseColors: ['#fca5a5', '#93c5fd', '#fde68a', '#a7f3d0', '#f5f5f4'], treeColor: '#14532d',
+    chaser: 'yaks', mud: '#e0f2fe', card: 'from-sky-500 via-cyan-300 to-white',
   },
 ];
 

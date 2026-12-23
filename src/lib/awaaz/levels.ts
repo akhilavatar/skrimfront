@@ -5,7 +5,7 @@
  */
 import type { Level } from './engine';
 import { LevelBuilder } from './build';
-import { generateLevel, WORLD_SIZE } from './generator';
+import { makeLevel, WORLD_SIZE } from './generator';
 import { WORLD_DEFS } from './worlds';
 
 export { WORLD_SIZE };
@@ -80,7 +80,7 @@ export function getLevel(n: number): Level {
   if (hit) return hit;
   if (n < 1 || n > levelsAvailable()) throw new Error(`No level ${n}`);
   const make = HAND_MADE[n - 1];
-  const lvl = make ? make() : generateLevel(n).level;
+  const lvl = make ? make() : makeLevel(n);
   cache.set(n, lvl);
   return lvl;
 }
