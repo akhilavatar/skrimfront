@@ -4,7 +4,7 @@ import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { detectArea } from '../lib/geoApi';
 import { COLORS } from '../constants/colors';
-import { Share, Camera, MapPin, Link as LinkIcon, Plus, X, Zap, Eye, Calendar, Smile, Bookmark, Repeat, User as UserIcon, LogOut, Settings, Bell, Users, Shield, ShieldCheck, PlaySquare, Heart, MessageCircle, Check, Download, Timer, Archive, Pin, PinOff, QrCode, Briefcase, GripVertical, Pencil, Trash2, ExternalLink, ArrowUpDown, Palette, ChevronLeft, FileText, LayoutGrid, Lock, HardDrive, SlidersHorizontal } from 'lucide-react';
+import { Share, Camera, MapPin, Link as LinkIcon, Plus, X, Zap, Eye, Calendar, Smile, Bookmark, Repeat, User as UserIcon, Settings, Bell, Users, Shield, ShieldCheck, PlaySquare, Heart, MessageCircle, Check, Download, Timer, Archive, Pin, PinOff, QrCode, Briefcase, GripVertical, Pencil, Trash2, ExternalLink, ArrowUpDown, Palette, ChevronLeft, FileText, LayoutGrid, Lock, HardDrive, SlidersHorizontal } from 'lucide-react';
 import { motion, AnimatePresence, Reorder } from 'motion/react';
 import { getAllRecords, deleteRecord, saveRecord } from '../lib/services/mediaStorage';
 import { uploadToS3 } from '../lib/services/s3Upload';
@@ -1947,15 +1947,9 @@ export default function IdentityScreen() {
       {/* Creator round 1: every account is a creator — the tools live here. */}
       <CreatorToolsCard pulseScore={realStats ? realStats.pulseScore : null} />
 
-      {/* SECTION 7 - Log out. The Creator, Promote and Books shortcuts that
-          used to sit here repeated the Creator tools card above, so only
-          Log out stays, on its own. */}
-      <div className="px-6 mb-8">
-        <button type="button" onClick={() => setShowLogoutConfirm(true)} className="flex items-center gap-2 min-h-11 px-4 py-2 whitespace-nowrap rounded-full cursor-pointer transition active:scale-95 bg-red-500/10 border border-red-500/30 text-red-500 hover:text-white hover:border-red-500 hover:drop-shadow-[0_0_8px_rgba(239,68,68,0.8)] active:bg-red-500">
-           <LogOut className="w-4 h-4" />
-           <span className="text-sm font-semibold drop-shadow-md">Log out</span>
-        </button>
-      </div>
+      {/* Log out lives only in Settings (at the bottom), like other apps:
+          it's rarely used and easy to tap by mistake here. Settings opens
+          the same confirm dialog below ('logout' in the settings handler). */}
 
       {/* SECTION 5 - People you may know: real suggestions from the server
           (popular accounts you don't follow yet). Hidden when there are none. */}
