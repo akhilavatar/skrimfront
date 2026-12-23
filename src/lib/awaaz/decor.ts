@@ -18,6 +18,8 @@ interface DecorSpec {
   landmark?: { kind: 'wheel' | 'temple'; every: number };
   /** wide stone steps rising behind the track (ghats) */
   terraces?: string;
+  /** falling rain over the whole level */
+  rain?: boolean;
   /** trains passing on a track behind, both ways */
   trains?: boolean;
 }
@@ -52,6 +54,12 @@ export const DECOR: Record<DecorKind, DecorSpec> = {
     terraces: '#d6b48c',
     hills: { color: '#d9a066', shape: 'soft' },
     landmark: { kind: 'temple', every: 45 },
+  },
+  city: {
+    buildings: { shape: 'box', roof: 'flat', every: 3, hMin: 4, hMax: 11, roofColor: '#64748b' },
+    trees: { kind: 'round', every: 16 },
+    hills: { color: '#94a3b8', shape: 'soft' },
+    rain: true,
   },
 };
 
@@ -147,6 +155,20 @@ export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts
   })));
   hills.position.set(span / 2 - 40, 3, -45); scene.add(hills);
 
+  // rain: two layers of streaks stacked on top of each other, sliding down and wrapping
+  const movers: ((t: number) => void)[] = [];
+  if (spec.rain) {
+    const H = 14, n = Math.floor(span * (low ? 1.5 : 4));
+    const streak = track(new THREE.BoxGeometry(0.02, 0.55, 0.02));
+    const mat = track(new THREE.MeshBasicMaterial({ color: '#dbeafe', transparent: true, opacity: 0.55, fog: true }));
+    const layers = [0, 1].map(() => {
+      const m = new THREE.InstancedMesh(streak, mat, n);
+      for (let i = 0; i < n; i++) { mtx.compose(new THREE.Vector3(-10 + rand() * span, rand() * H, 4 - rand() * 14), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0.15)), new THREE.Vector3(1, 1, 1)); m.setMatrixAt(i, mtx); }
+      scene.add(m); return m;
+    });
+    movers.push((t) => { const y = -((t * 16) % H); layers[0].position.y = y; layers[1].position.y = y + H; });
+  }
+
   // trains rushing past on two tracks behind the platform
   if (spec.trains) {
     const rails = new THREE.Mesh(track(new THREE.BoxGeometry(span + 60, 0.08, 3.4)), track(lambert('#57534e')));
@@ -155,14 +177,12 @@ export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts
     const zs = [-7.7, -9.3];
     trains.forEach((tr, i) => { tr.position.set(0, -0.4, zs[i]); scene.add(tr); });
     const loop = span + 260, speeds = [24, -18];
-    return {
-      update: (t) => trains.forEach((tr, i) => {
-        const d = ((t * Math.abs(speeds[i]) + i * loop * 0.45) % loop);
-        tr.position.x = speeds[i] > 0 ? -130 + d : span + 130 - d;
-      }),
-    };
+    movers.push((t) => trains.forEach((tr, i) => {
+      const d = ((t * Math.abs(speeds[i]) + i * loop * 0.45) % loop);
+      tr.position.x = speeds[i] > 0 ? -130 + d : span + 130 - d;
+    }));
   }
-  return {};
+  return movers.length ? { update: (t) => movers.forEach((f) => f(t)) } : {};
 }
 
 /** A train: an engine and `coaches` coaches with a window stripe, about 13 m per coach. */

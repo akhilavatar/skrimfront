@@ -288,6 +288,55 @@ const HAZARDS: Record<HazardSkin, (g: THREE.Group) => void> = {
     put(g, box(1.02, 0.12, 0.6), '#f59e0b', 0, 0.98); // painted rim
     put(g, box(0.06, 0.5, 0.06), '#78350f', 0.1, 1.2); // oar post
   },
+
+  // ---- world 6: Monsoon Mumbai
+  bucket: (g) => {
+    put(g, cyl(0.42, 0.32, 0.7, 14), '#ef4444', 0, 0.35);
+    put(g, cyl(0.38, 0.38, 0.02, 14), '#60a5fa', 0, 0.62); // rainwater inside
+    const h = put(g, new THREE.TorusGeometry(0.4, 0.02, 4, 14, Math.PI), '#991b1b', 0, 0.7); h.rotation.y = Math.PI / 2;
+  },
+  bluedrum: (g) => {
+    put(g, cyl(0.42, 0.42, 0.95, 14), '#2563eb', 0, 0.48);
+    for (const y of [0.25, 0.7]) put(g, new THREE.TorusGeometry(0.42, 0.03, 4, 16), '#1e40af', 0, y).rotation.x = Math.PI / 2;
+  },
+  paperboat: (g) => {
+    put(g, cyl(0.5, 0.5, 0.04, 16), '#60a5fa', 0, 0.02); // puddle
+    const hull = put(g, cyl(0.15, 0.4, 0.28, 4), '#f8fafc', 0, 0.2); hull.rotation.y = Math.PI / 4; hull.scale.set(1.4, 1, 0.5);
+    put(g, cone(0.22, 0.42, 4), '#f1f5f9', 0, 0.5).rotation.y = Math.PI / 4;
+  },
+  blacktank: (g) => {
+    put(g, cyl(0.45, 0.45, 0.9, 16), '#111827', 0, 0.45);
+    put(g, cyl(0.2, 0.2, 0.12, 12), '#1f2937', 0, 0.96); // lid
+    for (const y of [0.3, 0.6]) put(g, new THREE.TorusGeometry(0.455, 0.02, 4, 16), '#374151', 0, y).rotation.x = Math.PI / 2;
+  },
+  tarp: (g) => {
+    put(g, box(0.95, 0.75, 0.8), '#1d4ed8', 0, 0.38);
+    put(g, ball(0.5, 10), '#2563eb', 0, 0.75).scale.set(0.95, 0.35, 0.8);
+    for (const x of [-0.48, 0.48]) put(g, box(0.02, 0.8, 0.82), '#facc15', x, 0.4); // rope
+    put(g, ball(0.1, 6), '#111827', 0.3, 0.95); // a brick holding it down
+  },
+  rollingumbrella: (g) => {
+    const u = new THREE.Group(); u.name = 'spin'; u.position.y = 0.5; g.add(u);
+    const canopy = put(u, new THREE.SphereGeometry(0.45, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2.4), '#7c3aed'); canopy.rotation.z = Math.PI / 2;
+    put(u, cyl(0.02, 0.02, 0.6, 5), '#1f2937', -0.25, 0).rotation.z = Math.PI / 2;
+  },
+  taxi: (g) => {
+    put(g, box(1, 0.35, 0.7), '#111827', 0, 0.42); // black lower body
+    put(g, box(0.55, 0.3, 0.66), '#facc15', 0.05, 0.75); // yellow roof
+    put(g, box(0.02, 0.22, 0.6), '#bae6fd', -0.23, 0.76); // windscreen
+    put(g, box(0.2, 0.08, 0.15), '#facc15', 0.05, 0.94); // taxi sign
+    for (const x of [-0.32, 0.32]) for (const z of [0.36, -0.36]) put(g, new THREE.TorusGeometry(0.13, 0.05, 6, 12), '#1f2937', x, 0.18, z, 'spin');
+  },
+  umbrellafly: (g) => {
+    const canopy = put(g, new THREE.SphereGeometry(0.45, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2.4), '#db2777', 0, 0.5); canopy.rotation.z = Math.PI; // blown inside out
+    put(g, cyl(0.02, 0.02, 0.55, 5), '#1f2937', 0, 0.72);
+    for (const z of [0.2, -0.2]) put(g, box(0.3, 0.02, 0.2), '#be185d', 0, 0.48, z, 'wing');
+  },
+  tanktower: (g) => {
+    for (const [x, z] of [[-0.35, 0.3], [0.35, 0.3], [-0.35, -0.3], [0.35, -0.3]]) put(g, box(0.06, 0.55, 0.06), '#374151', x, 0.28, z);
+    put(g, box(0.85, 0.05, 0.75), '#4b5563', 0, 0.57);
+    put(g, cyl(0.38, 0.38, 0.45, 14), '#111827', 0, 0.82);
+  },
 };
 
 function potStack(g: THREE.Group, pots: number) {
@@ -432,7 +481,28 @@ function cows(): THREE.Object3D {
   return g;
 }
 
-const CHASERS: Record<ChaserSkin, () => THREE.Object3D> = { bull, goats, buffalo, ducks, elephant, monkeys, dogs, engine, cows };
+function bus(): THREE.Object3D {
+  const g = new THREE.Group();
+  put(g, box(2.6, 1.0, 1.2), '#b91c1c', 0, 0.85); // lower deck
+  put(g, box(2.6, 0.9, 1.2), '#dc2626', 0, 1.8); // upper deck
+  for (const y of [1.05, 1.95]) put(g, box(2.4, 0.35, 1.22), '#bae6fd', -0.05, y); // window rows
+  put(g, box(0.05, 0.5, 0.9), '#bae6fd', 1.31, 1.1); // windscreen
+  put(g, box(0.05, 0.2, 0.8), '#facc15', 1.31, 2.1); // route board
+  put(g, box(2.6, 0.06, 1.24), '#fef3c7', 0, 1.36); // cream band
+  for (const x of [-0.85, 0.85]) for (const z of [0.6, -0.6]) put(g, new THREE.TorusGeometry(0.25, 0.08, 6, 14), '#111827', x, 0.3, z, 'spin');
+  return g;
+}
+
+function wave(): THREE.Object3D {
+  const g = new THREE.Group();
+  const water = new THREE.MeshLambertMaterial({ color: '#3b82f6', transparent: true, opacity: 0.85 });
+  const curl = put(g, new THREE.TorusGeometry(0.9, 0.55, 8, 16, Math.PI * 1.2), water, 0, 0.9); curl.scale.set(1, 1, 1.8);
+  put(g, box(1.8, 0.7, 2.4), water, -0.6, 0.35);
+  for (let i = 0; i < 7; i++) put(g, ball(0.18, 6), '#e0f2fe', 0.3 + Math.sin(i) * 0.2, 1.7 + Math.cos(i * 1.7) * 0.15, -1 + i * 0.33); // foam
+  return g;
+}
+
+const CHASERS: Record<ChaserSkin, () => THREE.Object3D> = { bull, goats, buffalo, ducks, elephant, monkeys, dogs, engine, cows, bus, wave };
 
 /** What runs after the hero on every 100th level. */
 export function buildChaserModel(skin: string): THREE.Object3D {
