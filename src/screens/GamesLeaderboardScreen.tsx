@@ -40,7 +40,8 @@ const GAMES_INFO: Record<string, { title: string, icon: string }> = {
     "bluffquiz": { title: "Bluff Quiz", icon: "🃏" },
     "bubbleshooter": { title: "Bubble Shooter", icon: "🫧" },
     "awaaz": { title: "Awaaz Uchhal · touch", icon: "🐔" },
-    "awaazvoice": { title: "Awaaz Uchhal · voice", icon: "🎤" }
+    "awaazvoice": { title: "Awaaz Uchhal · voice", icon: "🎤" },
+    "vanara": { title: "Vanara Veer", icon: "🐒" }
 };
 
 type TimeFilter = 'today' | 'week' | 'all';

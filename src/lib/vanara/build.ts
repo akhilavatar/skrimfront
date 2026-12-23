@@ -1,0 +1,97 @@
+/**
+ * Vanara Veer — a small helper for writing levels left to right. Used by the
+ * hand-made levels and by the level maker.
+ *
+ * `x` is where the next piece starts (the end of the last ground or gap).
+ * Things placed after `ground(len)` (thorns, creatures, shells, fruit,
+ * branches, rocks, checkpoints) are measured from the START of that piece of
+ * ground. Hooks are measured from `x`: they hang over what comes next.
+ */
+import type { Creature, Hazard, Hook, Level, Solid } from './engine';
+
+/** How the creatures of the jungle look and move (kind → size, speed, health, flying). */
+export const CREATURE_DEFS: Record<string, { w: number; h: number; speed: number; hp: number; fly?: { amp: number; period: number } }> = {
+  boar: { w: 1.1, h: 0.8, speed: 1.6, hp: 2 },
+};
+
+export class LevelBuilder {
+  x = 0;
+  /** where the last piece of ground started */
+  seg = 0;
+  top = 0;
+  solids: Solid[] = [];
+  hooks: Hook[] = [];
+  hazards: Hazard[] = [];
+  creatures: Creature[] = [];
+  kaudi: { x: number; y: number }[] = [];
+  jamun: { x: number; y: number }[] = [];
+  checkpoints: { x: number; y: number }[] = [];
+  constructor(public groundSkin = 'jungle', startLen = 6) {
+    this.ground(startLen);
+  }
+  /** Solid ground of length `len` whose top is at `top` (default: same height as before). */
+  ground(len: number, top = this.top): this {
+    this.top = top;
+    this.seg = this.x;
+    this.solids.push({ x: this.x, y: -3, w: len, h: 3 + top, skin: this.groundSkin });
+    this.x += len;
+    return this;
+  }
+  /** A gap (a fall) of length `len`. */
+  gap(len: number): this { this.x += len; return this; }
+  /** A tree branch you can jump up through and stand on, `dx` from the cursor. Doesn't move the cursor. */
+  branch(dx: number, y: number, w: number): this {
+    this.solids.push({ x: this.seg + dx, y: y - 0.3, w, h: 0.3, skin: 'branch', oneWay: true });
+    return this;
+  }
+  /** A rock block standing on the ground. */
+  rock(dx: number, w: number, h: number): this {
+    this.solids.push({ x: this.seg + dx, y: this.top, w, h, skin: 'rock' });
+    return this;
+  }
+  /** A moving platform (a floating log). */
+  log(dx: number, y: number, w: number, ax: number, ay: number, period: number, phase = 0): this {
+    this.solids.push({ x: this.seg + dx, y: y - 0.35, w, h: 0.35, skin: 'log', oneWay: true, move: { ax, ay, period, phase } });
+    return this;
+  }
+  /** Something the tail can grab, `dx` from the cursor, at height y. */
+  hook(dx: number, y: number, skin: Hook['skin'] = 'rope'): this { this.hooks.push({ x: this.x + dx, y, skin }); return this; }
+  /** Thorns on the ground. */
+  thorns(dx: number, w: number, h = 0.5): this { this.hazards.push({ x: this.seg + dx, y: this.top, w, h, skin: 'thorns' }); return this; }
+  /** A creature walking between dx0 and dx1 (from the cursor). */
+  creature(kind: string, dx0: number, dx1: number, y = this.top): this {
+    const d = CREATURE_DEFS[kind];
+    const x0 = this.seg + dx0, x1 = this.seg + dx1;
+    this.creatures.push({ kind, x: x1 - d.w, y: d.fly ? y : y, w: d.w, h: d.h, x0, x1, speed: d.speed, hp: d.hp, fly: d.fly });
+    return this;
+  }
+  /** A row of n kaudi shells from dx, `gap` apart, at height y above the ground. */
+  shells(dx: number, n: number, y = 0.6, gap = 0.8): this {
+    for (let i = 0; i < n; i++) this.kaudi.push({ x: this.seg + dx + i * gap, y: this.top + y });
+    return this;
+  }
+  /** Shells along a jump's curve, from dx over `span`, peaking at `peak` above the ground. */
+  arc(dx: number, span: number, peak: number, n = 5): this {
+    for (let i = 0; i < n; i++) {
+      const f = n === 1 ? 0.5 : i / (n - 1);
+      this.kaudi.push({ x: this.seg + dx + f * span, y: this.top + 0.6 + peak * 4 * f * (1 - f) });
+    }
+    return this;
+  }
+  shellAt(x: number, y: number): this { this.kaudi.push({ x, y }); return this; }
+  /** A jamun fruit (heals one heart). */
+  fruit(dx: number, y = 0.7): this { this.jamun.push({ x: this.seg + dx, y: this.top + y }); return this; }
+  checkpoint(dx: number): this { this.checkpoints.push({ x: this.seg + dx, y: this.top }); return this; }
+  /** Ends the level: a last stretch of ground with the torana bell gate on it. */
+  done(meta: { id: number; kingdom: number; name: string; breather?: boolean }): Level {
+    const gateX = this.x + 3;
+    this.ground(8);
+    return {
+      ...meta,
+      start: { x: 1, y: this.solids[0].y + this.solids[0].h },
+      finish: { x: gateX, y: this.solids[this.solids.length - 1].y + this.solids[this.solids.length - 1].h },
+      solids: this.solids, hooks: this.hooks, hazards: this.hazards, creatures: this.creatures,
+      kaudi: this.kaudi, jamun: this.jamun, checkpoints: this.checkpoints,
+    };
+  }
+}

@@ -1,0 +1,174 @@
+/**
+ * Vanara Veer in 2.5D (Three.js / WebGL), seen from the side. It only DRAWS:
+ * every rule is in engine.ts. Downloaded only when the game opens.
+ */
+import * as THREE from 'three';
+import { ATTACK_T, HERO_H, HERO_W, solidAt, type Level, type State } from './engine';
+import { kingdomTheme } from './theme';
+import { buildBackground, buildBoar, buildFlag, buildGate, buildHook, buildThorns, buildVeer, lambert, setCalmed } from './models';
+
+export interface Renderer { draw(s: State): void; resize(): void; dispose(): void }
+export interface RenderOptions { quality: 'low' | 'medium' | 'high' }
+
+function canvasTex(w: number, h: number, paint: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d')!);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOptions): Renderer {
+  const th = kingdomTheme(level.kingdom);
+  const low = opts.quality === 'low';
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1.25 : opts.quality === 'medium' ? 1.75 : 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const scene = new THREE.Scene();
+  scene.background = canvasTex(4, 256, (c) => { const gr = c.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, th.sky[0]); gr.addColorStop(1, th.sky[1]); c.fillStyle = gr; c.fillRect(0, 0, 4, 256); });
+  scene.fog = new THREE.Fog(th.fog, 28, low ? 55 : 80);
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
+  scene.add(new THREE.HemisphereLight('#ffffff', '#6b4423', 1.1));
+  const sun = new THREE.DirectionalLight('#fff7e0', 1.3); sun.position.set(-8, 14, 10); scene.add(sun); scene.add(sun.target);
+  const shadows = opts.quality === 'high';
+  if (shadows) {
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+    const c = sun.shadow.camera; c.left = -14; c.right = 14; c.top = 10; c.bottom = -6; c.near = 1; c.far = 50;
+  }
+
+  // ground, rocks, branches, logs
+  const sideMat = lambert(th.groundSide), topMat = lambert(th.groundTop), rockMat = lambert('#78716c'), woodMat = lambert(th.trunk);
+  const solidMeshes = level.solids.map((sd) => {
+    const grp = new THREE.Group();
+    if (sd.skin === 'branch' || sd.skin === 'log') {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(sd.h * 0.6, sd.h * 0.6, sd.w, 8), woodMat); m.rotation.z = Math.PI / 2; m.position.set(sd.w / 2, sd.h / 2, 0); grp.add(m);
+      if (sd.skin === 'branch') for (let x = 0.3; x < sd.w; x += 0.8) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 5), lambert(th.leaf)); l.position.set(x, sd.h + 0.08, -0.25); grp.add(l); }
+    } else if (sd.skin === 'rock') {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sd.w, sd.h, 1.6), rockMat); m.position.set(sd.w / 2, sd.h / 2, 0); grp.add(m);
+    } else {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sd.w, sd.h, 3), sideMat); m.position.set(sd.w / 2, sd.h / 2, 0); grp.add(m);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(sd.w, 0.16, 3.02), topMat); top.position.set(sd.w / 2, sd.h - 0.07, 0); grp.add(top);
+      if (!low) for (let x = 0.4; x < sd.w; x += 1.1) { const g = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.3, 4), topMat); g.position.set(x, sd.h + 0.1, 1.2 - (x % 2)); grp.add(g); }
+    }
+    grp.position.set(sd.x, sd.y, 0);
+    if (shadows) grp.traverse((o) => { o.receiveShadow = true; });
+    scene.add(grp);
+    return grp;
+  });
+  const deep = new THREE.Mesh(new THREE.PlaneGeometry(level.finish.x + 80, 40), lambert(th.deep));
+  deep.rotation.x = -Math.PI / 2; deep.position.set(level.finish.x / 2, -3.5, 0); scene.add(deep);
+
+  level.hazards.forEach((hz) => { const m = buildThorns(hz.w, hz.h); m.position.set(hz.x, hz.y, 0); scene.add(m); });
+  level.hooks.forEach((k) => { const m = buildHook(k.skin, th.trunk, th.leaf); m.position.set(k.x, k.y, 0); scene.add(m); });
+  const creatures = level.creatures.map(() => { const m = buildBoar(); if (shadows) m.traverse((o) => { o.castShadow = true; }); scene.add(m); return m; });
+  const calmShown = level.creatures.map(() => false);
+
+  const shellGeo = new THREE.SphereGeometry(0.18, 10, 8);
+  const shellMat = new THREE.MeshStandardMaterial({ color: '#fff7e6', roughness: 0.3, metalness: 0.1, emissive: '#3b2f1a' });
+  const shells = level.kaudi.map((k) => { const m = new THREE.Mesh(shellGeo, shellMat); m.scale.set(1, 0.7, 0.55); m.position.set(k.x, k.y, 0); scene.add(m); return m; });
+  const shellGone = level.kaudi.map(() => -1);
+  const fruitMat = new THREE.MeshStandardMaterial({ color: '#581c87', roughness: 0.35, emissive: '#1e0730' });
+  const fruits = level.jamun.map((k) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), fruitMat); m.scale.set(0.8, 1, 0.8); m.position.set(k.x, k.y, 0); scene.add(m); return m; });
+
+  const flags = level.checkpoints.map((cp) => { const f = buildFlag(); f.group.position.set(cp.x, cp.y, -1.1); scene.add(f.group); return f; });
+  const gate = buildGate(); gate.group.position.set(level.finish.x, level.finish.y, 0); scene.add(gate.group);
+  buildBackground(scene, level.finish.x + 30, level.id * 31 + 7, th.trunk, th.leaf, low);
+
+  const veer = buildVeer();
+  if (shadows) veer.group.traverse((o) => { o.castShadow = true; });
+  scene.add(veer.group);
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.32, 16), new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.25 }));
+  shadow.rotation.x = -Math.PI / 2; scene.add(shadow);
+  // the tail line while swinging
+  const tailLine = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 5), lambert('#8b5a2b'));
+  tailLine.visible = false; scene.add(tailLine);
+
+  let camX = level.start.x + 3.5, camY = 2.4, lastT = -1, rangAt = -1;
+
+  function groundBelow(x: number, y: number, t: number): number | null {
+    let best: number | null = null;
+    for (const sd of level.solids) { const p = solidAt(sd, t); const top = p.y + sd.h; if (x + HERO_W / 2 >= p.x && x + HERO_W / 2 <= p.x + sd.w && top <= y + 0.01 && (best === null || top > best)) best = top; }
+    return best;
+  }
+
+  function resize() {
+    const w = canvas.clientWidth || canvas.width, h = canvas.clientHeight || canvas.height;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.position.z = camera.aspect < 1 ? 15.5 : 12;
+    camera.updateProjectionMatrix();
+  }
+  resize();
+
+  function draw(s: State) {
+    const t = s.t;
+    const h = s.hero;
+    level.solids.forEach((sd, i) => { if (sd.move) { const p = solidAt(sd, t); solidMeshes[i].position.set(p.x, p.y, 0); } });
+    level.creatures.forEach((def, i) => {
+      const c = s.creatures[i], m = creatures[i];
+      m.position.set(c.x + def.w / 2, c.y, 0);
+      m.scale.set(def.w / 1.1, def.h / 0.8, 1);
+      m.rotation.y = c.dir > 0 ? Math.PI : 0;
+      if (c.calmed !== calmShown[i]) { setCalmed(m, c.calmed); calmShown[i] = c.calmed; }
+      const walk = c.calmed ? 0 : Math.sin(t * 12 + i);
+      m.traverse((o) => { if (o.name === 'leg') o.rotation.z = walk * 0.5 * (o.position.x > 0 ? 1 : -1); });
+      m.position.y += c.stunT > 0 ? Math.abs(Math.sin(t * 40)) * 0.08 : 0;
+      if (c.calmed) m.rotation.z = 0.12; // sits down
+    });
+    shells.forEach((m, i) => {
+      if (s.kaudi[i]) {
+        if (shellGone[i] < 0) shellGone[i] = t;
+        const k = (t - shellGone[i]) / 0.3;
+        if (k >= 1) m.visible = false; else { m.position.y = level.kaudi[i].y + k * 0.8; m.scale.setScalar(1 + k); }
+      } else { m.visible = true; m.rotation.y = t * 3 + i; if (shellGone[i] >= 0) { shellGone[i] = -1; m.position.y = level.kaudi[i].y; m.scale.set(1, 0.7, 0.55); } }
+    });
+    fruits.forEach((m, i) => { m.visible = !s.jamun[i]; m.position.y = level.jamun[i].y + Math.sin(t * 2 + i) * 0.06; });
+    flags.forEach((f, i) => { const reached = s.checkpoint.x >= level.checkpoints[i].x; (f.cloth.material as THREE.MeshLambertMaterial).color.set(reached ? '#f97316' : '#a855f7'); f.cloth.rotation.y = Math.sin(t * 3 + i) * 0.3; });
+    if (s.status === 'won' && rangAt < 0) rangAt = t;
+    gate.bell.rotation.z = rangAt >= 0 ? Math.sin((t - rangAt) * 14) * 0.5 * Math.exp(-(t - rangAt) * 1.5) : Math.sin(t) * 0.03;
+
+    // Veer
+    veer.group.position.set(h.x + HERO_W / 2, h.y, 0);
+    veer.group.rotation.y = h.facing > 0 ? 0 : Math.PI;
+    const moving = h.onGround && Math.abs(h.vx) > 0.3;
+    const run = moving ? Math.sin(t * 20) : 0;
+    veer.legs[0].rotation.z = run * 0.8; veer.legs[1].rotation.z = -run * 0.8;
+    veer.body.position.y = moving ? Math.abs(run) * 0.05 : 0;
+    // arms: swing while running, up while swinging, lathi swing while attacking
+    const atk = h.attackT > 0 ? 1 - h.attackT / ATTACK_T : -1;
+    if (atk >= 0) veer.arms[0].rotation.z = 2.4 - atk * 3.6;
+    else if (h.swing) veer.arms[0].rotation.z = 2.6;
+    else veer.arms[0].rotation.z = -run * 0.7 + (h.onGround ? 0 : 1.2);
+    veer.arms[1].rotation.z = h.swing ? 2.6 : run * 0.7 + (h.onGround ? 0 : 1.2);
+    veer.body.rotation.z = h.swing ? -h.swing.ang * (h.facing > 0 ? 1 : -1) : !h.onGround ? Math.max(-0.35, Math.min(0.25, h.vy * 0.025)) : 0;
+    // tail: curls behind, or reaches up to the hook
+    let i = 0;
+    veer.tail.traverse((o) => { if (o.name === 'tailseg') { o.rotation.z = h.swing ? 0 : 0.35 + Math.sin(t * 4 + i) * 0.08; i++; } });
+    veer.tail.rotation.z = h.swing ? -Math.PI / 2 - 0.2 : 0.6;
+    veer.group.visible = !(h.invulnT > 0 && Math.floor(t * 12) % 2 === 0);
+    if (h.swing) {
+      const k = level.hooks[h.swing.hook];
+      const cx = h.x + HERO_W / 2, cy = h.y + HERO_H / 2;
+      const dx = k.x - cx, dy = k.y - cy, len = Math.hypot(dx, dy);
+      tailLine.visible = true; tailLine.scale.y = len; tailLine.position.set(cx + dx / 2, cy + dy / 2, -0.05);
+      tailLine.rotation.z = Math.atan2(dy, dx) - Math.PI / 2;
+    } else tailLine.visible = false;
+    const gtop = groundBelow(h.x, h.y, t);
+    shadow.visible = gtop !== null && !shadows;
+    if (gtop !== null) { shadow.position.set(h.x + HERO_W / 2, gtop + 0.02, 0); shadow.scale.setScalar(Math.max(0.3, 1 - (h.y - gtop) * 0.2)); }
+
+    const dt = lastT < 0 ? 1 : Math.min(0.1, Math.max(0, t - lastT)); lastT = t;
+    const kk = 1 - Math.pow(0.002, dt);
+    camX += (h.x + 3 * h.facing + 0.5 - camX) * (dt === 1 ? 1 : kk * 0.8);
+    camY += (Math.max(2.4, h.y + 1.6) - camY) * (dt === 1 ? 1 : kk * 0.6);
+    camera.position.x = camX; camera.position.y = camY + 0.8;
+    camera.lookAt(camX, camY - 0.5, 0);
+    if (shadows) { sun.position.set(camX - 8, 14, 10); sun.target.position.set(camX, 0, 0); }
+    renderer.render(scene, camera);
+  }
+
+  function dispose() {
+    scene.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose(); });
+    (scene.background as THREE.Texture | null)?.dispose?.();
+    renderer.dispose();
+  }
+  return { draw, resize, dispose };
+}
