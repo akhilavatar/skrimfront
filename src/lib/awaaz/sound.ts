@@ -26,6 +26,8 @@ export const TUNES: { notes: number[]; bpm: number; tone?: OscillatorType }[] = 
   { notes: [0, 2, 3, 2, 4, 3, 2, -1, 0, 2, 3, 4, 5, 4, 3, -1], bpm: 112 },
   // 2 Khet aur Nahar: harvest song, a little slower, with a brighter pipe
   { notes: [3, 4, 5, 4, 3, 2, 0, -1, 2, 3, 4, 3, 2, 0, 2, -1], bpm: 104, tone: 'triangle' },
+  // 3 Mela: quick and happy, like a fair band
+  { notes: [5, 4, 5, 6, 5, 4, 3, -1, 4, 3, 2, 3, 4, 5, 4, -1], bpm: 132 },
 ];
 
 export class GameSound {

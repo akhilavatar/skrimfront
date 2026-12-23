@@ -166,7 +166,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   });
   // mud zones
   for (const z of level.zones) {
-    const m = new THREE.Mesh(track(new THREE.BoxGeometry(z.x1 - z.x0, 0.05, 2.6)), track(lambert('#5b3a1e')));
+    const m = new THREE.Mesh(track(new THREE.BoxGeometry(z.x1 - z.x0, 0.05, 2.6)), track(lambert(th.mud ?? '#5b3a1e')));
     let top = 0; for (const sd of level.solids) if (z.x0 >= sd.x && z.x0 < sd.x + sd.w) top = sd.y + sd.h;
     m.position.set((z.x0 + z.x1) / 2, top + 0.03, 0); scene.add(m);
   }

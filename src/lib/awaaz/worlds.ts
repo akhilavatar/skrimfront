@@ -58,6 +58,15 @@ export const WORLD_DEFS: WorldDef[] = [
     fastFrom: 9,
     newThings: ['Sacks and canal planks', 'Wide canals', 'Rolling pipes', 'Sugarcane and scarecrows', 'Swinging planks', 'Parrots and crows', 'Bouncy charpai', 'Lifts at the well', 'Wet paddy mud', 'Fast tractors'],
   },
+  {
+    world: 3, ground: 'mela',
+    low: ['toybox', 'dhol', 'sweetbox'], tall: ['balloonstand', 'stall'], mover: ['bigball', 'toytrain'], flyer: ['kite', 'balloon'],
+    wall: 'tent', bouncer: 'charpai', plank: 'plank',
+    chasers: ['elephant', 'monkeys', 'elephant', 'monkeys', 'elephant', 'monkeys', 'elephant', 'monkeys', 'elephant', 'elephant'],
+    intro: { flat: 0, low: 0, gap: 0, step: 1, stairs: 1, double: 1, planks: 2, blockplank: 2, mover: 3, tall: 4, longgap: 4, flyer: 5, charpai: 6, swing: 7, lift: 7, mud: 8 },
+    fastFrom: 9,
+    newThings: ['Toy boxes and dhols', 'Stage steps', 'Planks between stalls', 'Rolling giant balls', 'Balloon sellers and toy stalls', 'Kites and loose balloons', 'Bouncy charpai', 'Swinging cabins and lifts', 'Sticky sherbet puddles', 'Fast toy trains'],
+  },
 ];
 
 export function worldDef(world: number): WorldDef {
