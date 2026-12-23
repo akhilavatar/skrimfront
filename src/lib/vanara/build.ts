@@ -29,6 +29,11 @@ export const CREATURE_DEFS: Record<string, CreatureDef> = {
   monitor: { w: 1.4, h: 0.45, speed: 1.2, hp: 2 },                               // monitor lizard: low, takes two hits
   bat: { w: 0.7, h: 0.5, speed: 2.6, hp: 1, fly: { amp: 0.9, period: 1.1 }, flyY: 1.3 }, // bats: quick, swoop low
   pangolin: { w: 1.0, h: 0.7, speed: 0.9, hp: 3, armored: true },               // pangolin: scaly shell in front
+  // Marubhumi, the desert
+  camel: { w: 1.4, h: 1.15, speed: 1.4, hp: 3 },                                 // camel: slow but strong (three hits)
+  scorpion: { w: 1.1, h: 0.45, speed: 1.5, hp: 1 },                              // scorpion: low, one hit
+  vulture: { w: 0.85, h: 0.6, speed: 1.8, hp: 2, fly: { amp: 1.1, period: 2.0 }, flyY: 1.6 }, // vultures: wide slow circles, two hits
+  scarab: { w: 0.95, h: 0.7, speed: 1.0, hp: 3, armored: true },                // scarab beetle: shell in front
 };
 
 export class LevelBuilder {
@@ -48,11 +53,11 @@ export class LevelBuilder {
   constructor(public groundSkin = 'jungle', startLen = 6) {
     this.ground(startLen);
   }
-  /** Solid ground of length `len` whose top is at `top` (default: same height as before). */
-  ground(len: number, top = this.top): this {
+  /** Solid ground of length `len` whose top is at `top` (default: same height as before); `skin` for special ground like quicksand or ice. */
+  ground(len: number, top = this.top, skin = this.groundSkin): this {
     this.top = top;
     this.seg = this.x;
-    this.solids.push({ x: this.x, y: -3, w: len, h: 3 + top, skin: this.groundSkin });
+    this.solids.push({ x: this.x, y: -3, w: len, h: 3 + top, skin });
     this.x += len;
     return this;
   }

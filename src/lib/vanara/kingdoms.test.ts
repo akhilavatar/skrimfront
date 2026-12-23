@@ -7,6 +7,8 @@ import { SEED_SKIPS } from './seedSkips';
 import { solve } from './solver';
 import { getLevel, levelsAvailable } from './levels';
 import { KINGDOMS } from './theme';
+import { newState, step } from './engine';
+import { LevelBuilder } from './build';
 
 describe('Vanara Veer kingdoms', () => {
   it('every kingdom built so far has 1,000 levels, in order', () => {
@@ -47,5 +49,21 @@ describe('Vanara Veer kingdoms', () => {
         expect(solve(lvl, { maxNodes: 6000 }).ok, `level ${n}`).toBe(true);
       }
     }
+  });
+
+  it('quicksand slows Veer down and ice makes him slide', () => {
+    const run = (skin: string) => {
+      const L = new LevelBuilder(skin, 80).done({ id: 1, kingdom: 4, name: 't' });
+      const s = newState(L);
+      for (let i = 0; i < 20; i++) step(s, L, { dir: 0, jump: false, attack: false });
+      const x0 = s.hero.x;
+      for (let i = 0; i < 60; i++) step(s, L, { dir: 1, jump: false, attack: false });
+      const ran = s.hero.x - x0;
+      for (let i = 0; i < 10; i++) step(s, L, { dir: 0, jump: false, attack: false });
+      return { ran, still: Math.abs(s.hero.vx) };
+    };
+    const sand = run('sand'), quick = run('quicksand'), ice = run('ice');
+    expect(quick.ran).toBeLessThan(sand.ran * 0.6);
+    expect(ice.still).toBeGreaterThan(sand.still + 1);
   });
 });
