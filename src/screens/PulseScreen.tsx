@@ -99,7 +99,6 @@ import { StoryBehindSheet } from '../components/StoryBehindSheet';
 import { CaptionWithHashtags } from '../components/CaptionWithHashtags';
 import { useSavedStore } from '../store/savedStore';
 import { friendlyError, isNetworkError } from '../lib/friendlyError';
-import { PulseGrindBadge } from '../components/PulseGrindBadge';
 import { MusicPicker } from '../components/MusicPicker';
 import { LongformBody } from '../components/LongformBody';
 import { LONGFORM_MIN_BODY_LENGTH, LONGFORM_TITLE_MAX_LENGTH, getLongformExcerpt, estimateReadTimeMinutes } from '../lib/longformFormat';
@@ -5638,7 +5637,6 @@ export default function PulseScreen() {
               className="w-11 h-11 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/70 hover:text-white">
               <Search className="w-5 h-5" />
             </button>
-            <PulseGrindBadge />
             {refreshing && <RefreshCw className="w-5 h-5 text-neon-purple animate-spin" />}
             {/* VEL-B18: your profile picture. With Veil's Stealth mode on, a triple tap opens Veil.
                 Phones only: from 768px wide the sidebar is always shown, and it already has
