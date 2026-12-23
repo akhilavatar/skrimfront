@@ -388,6 +388,64 @@ const HAZARDS: Record<HazardSkin, (g: THREE.Group) => void> = {
     put(g, ball(0.35, 10), '#e2e8f0', 0.3, 0.75).scale.set(1, 0.8, 1);
     put(g, cyl(0.025, 0.025, 0.6, 4), '#dc2626', -0.35, 0.95); // red snow pole
   },
+
+  // ---- world 8: Thar
+  cactus: (g) => {
+    put(g, cyl(0.15, 0.17, 0.75, 8), '#4d7c0f', 0, 0.38);
+    for (const s of [-1, 1]) { put(g, cyl(0.08, 0.08, 0.3, 6), '#4d7c0f', s * 0.22, 0.4).rotation.z = s * Math.PI / 2; put(g, cyl(0.08, 0.08, 0.3, 6), '#4d7c0f', s * 0.35, 0.55); }
+    put(g, ball(0.06, 6), '#f472b6', 0, 0.78); // flower
+  },
+  saddlebag: (g) => {
+    put(g, box(0.95, 0.5, 0.6), '#b91c1c', 0, 0.25);
+    for (let i = 0; i < 5; i++) put(g, box(0.12, 0.12, 0.02), i % 2 ? '#facc15' : '#1d4ed8', -0.36 + i * 0.18, 0.28, 0.31); // mirror-work pattern
+    put(g, box(0.97, 0.06, 0.62), '#f59e0b', 0, 0.48);
+  },
+  clayjars: (g) => {
+    put(g, ball(0.32, 10), '#c2410c', -0.2, 0.3).scale.set(1, 0.95, 1);
+    put(g, ball(0.25, 10), '#9a3412', 0.28, 0.25);
+    put(g, ball(0.22, 10), '#ea580c', 0.0, 0.7);
+    for (const [x, y] of [[-0.2, 0.6], [0.28, 0.5], [0, 0.92]]) put(g, cyl(0.08, 0.1, 0.08, 8), '#7c2d12', x, y);
+  },
+  tallcactus: (g) => {
+    put(g, cyl(0.17, 0.2, 1, 8), '#3f6212', 0, 0.5);
+    put(g, cyl(0.09, 0.09, 0.35, 6), '#3f6212', 0.25, 0.75); put(g, cyl(0.09, 0.09, 0.22, 6), '#3f6212', 0.15, 0.6).rotation.z = Math.PI / 2;
+    put(g, cyl(0.09, 0.09, 0.3, 6), '#3f6212', -0.25, 0.55); put(g, cyl(0.09, 0.09, 0.22, 6), '#3f6212', -0.15, 0.42).rotation.z = Math.PI / 2;
+  },
+  chhatri: (g) => {
+    put(g, box(0.95, 0.15, 0.85), '#c99a5b', 0, 0.08);
+    for (const [x, z] of [[-0.35, 0.3], [0.35, 0.3], [-0.35, -0.3], [0.35, -0.3]]) put(g, cyl(0.05, 0.05, 0.6, 6), '#d6a35c', x, 0.45, z);
+    put(g, box(0.95, 0.08, 0.85), '#c99a5b', 0, 0.78);
+    put(g, new THREE.SphereGeometry(0.4, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#e0b673', 0, 0.82);
+    put(g, cone(0.05, 0.15, 6), '#a16207', 0, 1.27);
+  },
+  tumbleweed: (g) => {
+    const tw = put(g, new THREE.IcosahedronGeometry(0.42, 1), new THREE.MeshLambertMaterial({ color: '#a16207', wireframe: true }), 0, 0.42, 0, 'spin');
+    put(tw, new THREE.IcosahedronGeometry(0.3, 0), new THREE.MeshLambertMaterial({ color: '#854d0e', wireframe: true }));
+  },
+  camelcart: (g) => {
+    put(g, box(0.75, 0.12, 0.7), '#92400e', 0.15, 0.5); // cart bed
+    put(g, box(0.6, 0.3, 0.6), '#f59e0b', 0.15, 0.7); // load
+    for (const z of [0.38, -0.38]) put(g, new THREE.TorusGeometry(0.3, 0.05, 5, 14), '#78350f', 0.15, 0.3, z, 'spin');
+    // the camel pulling it, in front (towards -x)
+    put(g, box(0.45, 0.3, 0.3), '#d6a35c', -0.45, 0.7);
+    put(g, ball(0.15, 8), '#c99a5b', -0.45, 0.9); // hump
+    put(g, box(0.08, 0.35, 0.08), '#d6a35c', -0.72, 0.95).rotation.z = 0.4; // neck
+    put(g, box(0.18, 0.1, 0.1), '#d6a35c', -0.82, 1.1);
+    for (const x of [-0.6, -0.32]) put(g, box(0.06, 0.55, 0.06), '#c99a5b', x, 0.28);
+  },
+  peacock: (g) => {
+    put(g, ball(0.2, 10), '#1d4ed8', -0.1, 0.5).scale.set(1.3, 0.85, 0.75);
+    put(g, cyl(0.04, 0.05, 0.25, 6), '#1e40af', -0.33, 0.65).rotation.z = 0.4;
+    put(g, ball(0.07, 8), '#1d4ed8', -0.4, 0.78);
+    put(g, cone(0.02, 0.08, 4), '#1e3a8a', -0.4, 0.86); // crest
+    const tail = put(g, box(0.6, 0.04, 0.25), '#15803d', 0.35, 0.47); tail.rotation.z = 0.08; // long green tail
+    for (let i = 0; i < 3; i++) put(tail, ball(0.04, 6), '#facc15', -0.15 + i * 0.15, 0.03, 0);
+    for (const z of [0.2, -0.2]) put(g, box(0.3, 0.03, 0.3), '#92400e', -0.05, 0.56, z, 'wing');
+  },
+  sanddune: (g) => {
+    put(g, ball(0.6, 14), '#e6c07b', 0, 0.2).scale.set(1, 1.35, 0.9);
+    put(g, ball(0.35, 10), '#d9ad62', -0.25, 0.85).scale.set(1.2, 0.6, 1);
+  },
 };
 
 function potStack(g: THREE.Group, pots: number) {
@@ -577,7 +635,33 @@ function landslide(): THREE.Object3D {
   return g;
 }
 
-const CHASERS: Record<ChaserSkin, () => THREE.Object3D> = { bull, goats, buffalo, ducks, elephant, monkeys, dogs, engine, cows, bus, wave, yaks, landslide };
+function camels(): THREE.Object3D {
+  const g = new THREE.Group();
+  for (let i = 0; i < 2; i++) {
+    const c = new THREE.Group(), tan = i ? '#c99a5b' : '#d6a35c';
+    put(c, box(1.2, 0.55, 0.55), tan, 0, 1.35);
+    put(c, ball(0.3, 8), tan, 0, 1.7); // hump
+    put(c, box(0.5, 0.06, 0.6), '#b91c1c', 0, 1.64); // saddle cloth
+    const neck = put(c, box(0.18, 0.8, 0.18), tan, 0.75, 1.65); neck.rotation.z = -0.6;
+    put(c, box(0.38, 0.2, 0.22), tan, 1.05, 2.0);
+    for (let k = 0; k < 4; k++) put(c, ball(0.04, 5), k % 2 ? '#facc15' : '#ef4444', 0.6 + k * 0.08, 1.4 + k * 0.1, 0.12); // tassels
+    legs4(c, tan, 0.45, 0.2, 1.1, 0.12);
+    c.position.set(-i * 2, 0, i ? 0.4 : -0.3);
+    g.add(c);
+  }
+  return g;
+}
+
+function sandstorm(): THREE.Object3D {
+  const g = new THREE.Group();
+  for (let i = 0; i < 6; i++) {
+    const m = new THREE.MeshLambertMaterial({ color: i % 2 ? '#d9ad62' : '#c2924f', transparent: true, opacity: 0.55 });
+    put(g, ball(0.9 + (i % 3) * 0.3, 8), m, -i * 0.5, 0.8 + (i % 3) * 0.6, (i % 2 ? 0.6 : -0.6), 'spin').scale.set(1.4, 1, 1.2);
+  }
+  return g;
+}
+
+const CHASERS: Record<ChaserSkin, () => THREE.Object3D> = { bull, goats, buffalo, ducks, elephant, monkeys, dogs, engine, cows, bus, wave, yaks, landslide, camels, sandstorm };
 
 /** What runs after the hero on every 100th level. */
 export function buildChaserModel(skin: string): THREE.Object3D {

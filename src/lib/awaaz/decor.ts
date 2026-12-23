@@ -13,13 +13,13 @@ interface DecorSpec {
   trees: { kind: 'round' | 'pine' | 'none'; every: number };
   /** rows of crops between the track and the buildings */
   crops?: string;
-  hills: { color: string; shape: 'soft' | 'peaks' };
+  hills: { color: string; shape: 'soft' | 'peaks' | 'dunes' };
   /** a big thing far behind, every `every` metres */
-  landmark?: { kind: 'wheel' | 'temple'; every: number };
+  landmark?: { kind: 'wheel' | 'temple' | 'fort'; every: number };
   /** wide stone steps rising behind the track (ghats) */
   terraces?: string;
   /** rain or snow falling over the whole level */
-  weather?: 'rain' | 'snow';
+  weather?: 'rain' | 'snow' | 'dust';
   /** trains passing on a track behind, both ways */
   trains?: boolean;
 }
@@ -66,6 +66,13 @@ export const DECOR: Record<DecorKind, DecorSpec> = {
     trees: { kind: 'pine', every: 2.5 },
     hills: { color: '#64748b', shape: 'peaks' },
     weather: 'snow',
+  },
+  desert: {
+    buildings: { shape: 'round', roof: 'cone', every: 22, hMin: 1.0, hMax: 1.4, roofColor: '#a16207' },
+    trees: { kind: 'round', every: 25 },
+    hills: { color: '#e9c27f', shape: 'dunes' },
+    landmark: { kind: 'fort', every: 90 },
+    weather: 'dust',
   },
 };
 
@@ -160,7 +167,7 @@ export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts
   // landmarks far behind
   if (spec.landmark) {
     for (let x = 12 + rand() * 20; x < span; x += spec.landmark.every * (low ? 1.5 : 1)) {
-      const lm = spec.landmark.kind === 'temple' ? temple(track) : giantWheel(track);
+      const lm = spec.landmark.kind === 'temple' ? temple(track) : spec.landmark.kind === 'fort' ? fort(track) : giantWheel(track);
       lm.position.set(x, -0.5, -17 - rand() * 4);
       scene.add(lm);
     }
@@ -171,7 +178,11 @@ export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts
   const hills = new THREE.Mesh(track(new THREE.PlaneGeometry(span + 120, 18)), track(new THREE.MeshBasicMaterial({
     map: o.canvasTex(512, 64, (c) => {
       c.clearRect(0, 0, 512, 64); c.fillStyle = hillColor; c.beginPath(); c.moveTo(0, 64);
-      if (spec.hills.shape === 'peaks') {
+      if (spec.hills.shape === 'dunes') {
+        // long smooth sand dunes
+        for (let x = 0; x <= 512; x += 8) c.lineTo(x, 40 - Math.sin(x / 70) * 10 - Math.sin(x / 23 + 1) * 3);
+        c.lineTo(512, 64); c.fill();
+      } else if (spec.hills.shape === 'peaks') {
         // jagged mountains with snow on top
         const tops: [number, number][] = [];
         for (let x = 0; x <= 512; x += 32) { const y = 6 + ((x * 37) % 23); tops.push([x, y]); c.lineTo(x, y); c.lineTo(x + 16, y + 18); }
@@ -190,19 +201,21 @@ export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts
   // rain or snow: two layers of streaks (or flakes) stacked on top of each other, sliding down and wrapping
   const movers: ((t: number) => void)[] = [];
   if (spec.weather) {
-    const snow = spec.weather === 'snow';
-    const H = 14, n = Math.floor(span * (low ? 1.5 : snow ? 2.5 : 4));
-    const streak = track(snow ? new THREE.SphereGeometry(0.05, 4, 3) : new THREE.BoxGeometry(0.02, 0.55, 0.02));
-    const mat = track(new THREE.MeshBasicMaterial({ color: snow ? '#ffffff' : '#dbeafe', transparent: true, opacity: snow ? 0.9 : 0.55, fog: true }));
+    const snow = spec.weather === 'snow', dust = spec.weather === 'dust';
+    const H = 14, n = Math.floor(span * (low ? 1.5 : snow ? 2.5 : dust ? 1.5 : 4));
+    const streak = track(snow ? new THREE.SphereGeometry(0.05, 4, 3) : dust ? new THREE.BoxGeometry(0.25, 0.02, 0.02) : new THREE.BoxGeometry(0.02, 0.55, 0.02));
+    const mat = track(new THREE.MeshBasicMaterial({ color: snow ? '#ffffff' : dust ? '#f5deb3' : '#dbeafe', transparent: true, opacity: snow ? 0.9 : 0.55, fog: true }));
     const layers = [0, 1].map(() => {
       const m = new THREE.InstancedMesh(streak, mat, n);
       for (let i = 0; i < n; i++) { mtx.compose(new THREE.Vector3(-10 + rand() * span, rand() * H, 4 - rand() * 14), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0.15)), new THREE.Vector3(1, 1, 1)); m.setMatrixAt(i, mtx); }
       scene.add(m); return m;
     });
-    const fall = snow ? 1.6 : 16;
+    const fall = snow ? 1.6 : dust ? 0.4 : 16;
     movers.push((t) => {
       const y = -((t * fall) % H); layers[0].position.y = y; layers[1].position.y = y + H;
       if (snow) { const dx = Math.sin(t * 0.7) * 0.6; layers[0].position.x = dx; layers[1].position.x = -dx; }
+      // dust blows sideways in gusts, back and forth so it never runs out
+      if (dust) { const dx = Math.sin(t * 0.35) * 6; layers[0].position.x = dx; layers[1].position.x = dx * 0.7; }
     });
   }
 
@@ -267,5 +280,19 @@ function temple(track: DecorOpts['track']): THREE.Group {
   const kalash = new THREE.Mesh(track(new THREE.SphereGeometry(0.35, 8, 6)), track(lambert('#f59e0b'))); kalash.position.y = 7.9; g.add(kalash);
   const pole = new THREE.Mesh(track(new THREE.CylinderGeometry(0.03, 0.03, 1.4, 4)), track(lambert('#78350f'))); pole.position.y = 8.7; g.add(pole);
   const flag = new THREE.Mesh(track(new THREE.PlaneGeometry(0.8, 0.45)), track(new THREE.MeshLambertMaterial({ color: '#f97316', side: THREE.DoubleSide }))); flag.position.set(0.42, 9.2, 0); g.add(flag);
+  return g;
+}
+
+/** A Rajasthani hill fort far behind: walls with battlements and round towers. */
+function fort(track: DecorOpts['track']): THREE.Group {
+  const g = new THREE.Group();
+  const stone = track(lambert('#d6a35c')), dark = track(lambert('#b9874a'));
+  const hill = new THREE.Mesh(track(new THREE.SphereGeometry(9, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2)), track(lambert('#c9a066'))); hill.scale.set(1.4, 0.35, 0.6); g.add(hill);
+  const wall = new THREE.Mesh(track(new THREE.BoxGeometry(16, 3.2, 2)), stone); wall.position.y = 4.4; g.add(wall);
+  const merlon = track(new THREE.BoxGeometry(0.6, 0.6, 2.05));
+  for (let x = -7.6; x <= 7.6; x += 1.2) { const m = new THREE.Mesh(merlon, stone); m.position.set(x, 6.3, 0); g.add(m); }
+  for (const x of [-8, -2.5, 3, 8]) { const t = new THREE.Mesh(track(new THREE.CylinderGeometry(1.2, 1.4, 4.6, 10)), dark); t.position.set(x, 5.1, 0.4); g.add(t); }
+  const palace = new THREE.Mesh(track(new THREE.BoxGeometry(5, 2.4, 1.6)), stone); palace.position.set(0.5, 7.2, -0.6); g.add(palace);
+  for (const x of [-1, 2]) { const d = new THREE.Mesh(track(new THREE.SphereGeometry(0.7, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2)), dark); d.position.set(x, 8.4, -0.6); g.add(d); }
   return g;
 }
