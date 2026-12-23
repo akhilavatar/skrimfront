@@ -27,6 +27,11 @@ export const CREATURE_LOOKS: Record<string, Look> = {
   scorpion: { base: 'snake', hide: '#451a03', accent: '#1c1917', extras: ['claws', 'tail'] },
   vulture: { base: 'hornet', hide: '#57534e', accent: '#fca5a5', extras: ['beak'] },
   scarab: { base: 'beetle', hide: '#0f766e', accent: '#facc15', extras: ['antenna'] },
+  // Kingdom 5: Himadri
+  yak: { base: 'boar', hide: '#292524', accent: '#e7e5e4', extras: ['horns', 'wool'] },
+  marmot: { base: 'snake', hide: '#a16207', accent: '#fde68a', extras: ['ears'] },
+  eagle: { base: 'hornet', hide: '#78350f', accent: '#fbbf24', extras: ['beak', 'crest'] },
+  iceBeetle: { base: 'beetle', hide: '#7dd3fc', accent: '#e0f2fe', extras: ['spikes'] },
 };
 
 /** Kingdom bosses: a giant with its own colours and head. Smaller bosses are a crowned creature of their kingdom. */
@@ -36,6 +41,7 @@ export const GIANTS: Record<string, GiantLook> = {
   bargadBaba: { body: '#6b4423', head: '#3f6212', eyes: '#fde68a', top: 'leaves' },
   garhDwarpal: { body: '#a8a29e', head: '#78716c', eyes: '#f97316', top: 'stone' },
   retRakshas: { body: '#d6a35c', head: '#b7793f', eyes: '#f97316', top: 'horns' },
+  himaYeti: { body: '#f1f5f9', head: '#cbd5e1', eyes: '#38bdf8', top: 'snow' },
 };
 
 /** Which creature each smaller boss is a crowned, bigger version of. */
@@ -44,6 +50,7 @@ export const BOSS_BASE: Record<string, string> = {
   saandSardar: 'bull', kachhuaRaja: 'tortoise',
   ashwaSenapati: 'warhorse', shalkRaja: 'pangolin',
   oontRaja: 'camel', bichhuRaja: 'scorpion',
+  yakRaja: 'yak', himKeet: 'iceBeetle',
 };
 
 /** Ground hazards: thorns, brambles and the like. Each kingdom names its own. */
@@ -52,4 +59,5 @@ export const HAZARD_LOOKS: Record<string, { colors: [string, string]; shape: 'co
   brambles: { colors: ['#713f12', '#4d7c0f'], shape: 'cone' },
   caltrops: { colors: ['#52525b', '#3f3f46'], shape: 'cone' },
   cactus: { colors: ['#4d7c0f', '#3f6212'], shape: 'box' },
+  icicles: { colors: ['#bae6fd', '#e0f2fe'], shape: 'cone' },
 };
