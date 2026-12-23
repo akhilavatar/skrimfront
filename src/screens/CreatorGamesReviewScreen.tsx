@@ -5,14 +5,16 @@ import { useHideBottomTabs } from '../store/bottomTabsStore';
 import { getSignalingHttpUrl } from '../lib/getSignalingUrl';
 import {
   getGameReviewQueue, approveGameVersion, rejectGameVersion, hideCreatorGame, unhideCreatorGame, getCreatorGameReports,
-  REPORT_REASONS, type ReviewQueue, type GameReport, CreatorGamesApiError,
+  getRemovedCreatorGames, REPORT_REASONS, type ReviewQueue, type GameReport, type RemovedCreatorGame, CreatorGamesApiError,
 } from '../lib/creatorGamesApi';
 import { resolvePlayUrl, sandboxFor } from '../lib/creatorGames/player';
 
 /**
  * Creator round 6: the review list for creator games (reviewers only —
- * the server answers 404 to anyone else). A version goes public only when
- * a reviewer approves it. Try each game in the locked preview first.
+ * the server answers 404 to anyone else). Since round 9 only the versions
+ * the automatic check couldn't judge wait here, and games removed after
+ * player reports are listed at the bottom. Try each game in the locked
+ * preview first.
  */
 const reasonLabel = (id: string) => REPORT_REASONS.find((r) => r.id === id)?.label ?? id;
 
@@ -26,6 +28,7 @@ export default function CreatorGamesReviewScreen() {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [reports, setReports] = useState<Record<string, GameReport[]>>({});
+  const [removed, setRemoved] = useState<RemovedCreatorGame[] | null>(null);
   const serverBase = getSignalingHttpUrl() || null;
 
   const load = useCallback(() => {
@@ -36,6 +39,7 @@ export default function CreatorGamesReviewScreen() {
         if (e instanceof CreatorGamesApiError && e.status === 404) setNotAllowed(true);
         else setError(e?.message || "Couldn't load the review list.");
       });
+    getRemovedCreatorGames().then(setRemoved).catch(() => setRemoved([]));
   }, []);
   useEffect(load, [load]);
 
@@ -84,6 +88,7 @@ export default function CreatorGamesReviewScreen() {
                     <p className="font-bold">{game.title} <span className="text-xs text-gray-400">· version {version.versionNumber}</span></p>
                     {game.description && <p className="text-xs text-gray-400 mt-1 line-clamp-3">{game.description}</p>}
                     <p className="text-[11px] text-gray-500 mt-1">{version.fileCount} files · {(version.totalBytes / (1024 * 1024)).toFixed(1)} MB · {game.category}{game.status === 'live' ? ' · update to a live game' : ''}</p>
+                    {version.checkNote && <p className="text-[11px] text-amber-200 mt-1">{version.checkNote}</p>}
                     <button type="button" onClick={() => preview(version.playUrl)} className="mt-3 min-h-11 px-4 rounded-xl bg-white/10 text-sm font-bold inline-flex items-center gap-2">
                       <Play className="w-4 h-4" /> Try it
                     </button>
@@ -138,6 +143,21 @@ export default function CreatorGamesReviewScreen() {
                         </>
                       )}
                     </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section>
+              <h2 className="text-xs font-bold uppercase text-gray-400 mb-3">Removed after reports ({removed?.length ?? 0})</h2>
+              {removed && removed.length === 0 && <p className="text-sm text-gray-500">No games removed.</p>}
+              <div className="space-y-2">
+                {(removed ?? []).map((r) => (
+                  <div key={r.gameId} className="rounded-2xl bg-white/5 border border-white/10 p-3">
+                    <p className="font-bold text-sm">{r.title}</p>
+                    <p className="text-[11px] text-gray-400">
+                      {r.ownerUsername ? `@${r.ownerUsername} · ` : ''}mostly {reasonLabel(r.reason).toLowerCase()} · {r.countedReports} counted {r.countedReports === 1 ? 'report' : 'reports'} from {r.players} {r.players === 1 ? 'player' : 'players'} · {new Date(r.removedAt).toLocaleDateString()}
+                    </p>
                   </div>
                 ))}
               </div>

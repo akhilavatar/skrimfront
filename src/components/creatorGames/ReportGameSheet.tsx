@@ -19,8 +19,8 @@ export function ReportGameSheet({ gameId, title, onClose }: { gameId: string; ti
     setSending(true);
     setError(null);
     try {
-      await reportCreatorGame(gameId, reason, details);
-      setDone("Thanks. We'll check this game.");
+      const removed = await reportCreatorGame(gameId, reason, details);
+      setDone(removed ? "Thanks. This game has been removed." : "Thanks. We'll keep an eye on this game.");
     } catch (e) {
       if (e instanceof CreatorGamesApiError && e.serverCode === 'ALREADY_REPORTED') setDone("You've already reported this game. Thanks.");
       else setError((e as Error)?.message || "Couldn't send the report. Try again.");

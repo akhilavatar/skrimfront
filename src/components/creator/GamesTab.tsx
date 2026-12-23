@@ -116,7 +116,7 @@ export function GamesTab() {
       <div className="rounded-2xl bg-gradient-to-br from-neon-purple/15 to-neon-blue/10 border border-neon-purple/30 p-4">
         <h2 className="font-bold text-white">Make a game for Discover</h2>
         <p className="text-xs text-gray-300 mt-1">
-          Upload a web game as one zip (up to 50 MB) with an index.html at the top. Every game is checked before it goes public. Scores come from your game and don't earn coins.
+          Upload a web game as one zip (up to 50 MB) with an index.html at the top. Every game is checked automatically: clean games go live straight away, adult games are refused, and anything unclear waits for a reviewer. Put every file your game uses inside the zip, because games can't load files from other sites. Games removed after many player reports are deleted. Scores come from your game and don't earn coins.
         </p>
         <a href="/skrim-games-sdk.js" download className="mt-2 inline-flex items-center gap-1 min-h-11 text-xs font-bold text-neon-blue underline">
           <Download className="w-3.5 h-3.5" /> Get the Skrim games script (for scores)
@@ -165,6 +165,7 @@ export function GamesTab() {
                   <span className={`shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full ${TONE[label.tone]}`}>{label.text}</span>
                 </div>
                 {g.status === 'live' && pending && <p className="text-[11px] text-amber-200 mt-1">A new version is waiting for review. People still play the approved one.</p>}
+                {pending?.checkNote && <p className="text-[11px] text-amber-200 mt-1">{pending.checkNote}</p>}
                 {g.reviewNote && (g.status === 'rejected' || g.status === 'hidden') && (
                   <p className="text-xs text-red-200 bg-red-500/10 rounded-lg p-2 mt-2">Note from the reviewer: {g.reviewNote}</p>
                 )}
