@@ -1,4 +1,5 @@
 import { createRepost, deleteMyRepostOf } from '../lib/repostsApi';
+import { takePendingVibeFile } from '../lib/vibeHandoff';
 import { friendlyError } from '../lib/friendlyError';
 import { oneCardPerOriginal } from '../lib/vibesFeed';
 import { SponsoredCard } from '../components/ads/SponsoredCard';
@@ -2381,6 +2382,18 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    takeFile(file);
+  };
+  // A file handed over by another screen (e.g. an Awaaz Uchhal replay clip) when New Vibe opens.
+  useEffect(() => {
+    if (!isOpen) return;
+    const handed = takePendingVibeFile();
+    if (!handed) return;
+    takeFile(handed.file);
+    if (handed.caption) setCaption(handed.caption);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+  function takeFile(file: File) {
     const kind = file.type.startsWith('video/') ? 'video' : file.type.startsWith('image/') ? 'image' : null;
     if (!kind) return;
     setIsReading(true);
@@ -2459,7 +2472,7 @@ function VibeCreateSheet({ isOpen, onClose, currentUser, onPost }: {
       };
       r.readAsDataURL(file);
     }
-  };
+  }
 
   // Autosize the textarea
   useEffect(() => {

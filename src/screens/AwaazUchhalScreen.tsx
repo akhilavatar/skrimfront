@@ -34,6 +34,8 @@ import { create2D } from '../lib/awaaz/render2d';
 import { loadCalibration, loadMode, loadSettings, Microphone, saveMode, VoiceDecoder, type Calibration, type PlayMode } from '../lib/awaaz/voice';
 import { VoiceSetup } from '../components/awaaz/VoiceSetup';
 import { GameSettings } from '../components/awaaz/GameSettings';
+import { ShareResult } from '../components/awaaz/ShareResult';
+import type { Input } from '../lib/awaaz/engine';
 import { useAwaazT } from '../lib/awaaz/i18n';
 import { GameSound, loadSound } from '../lib/awaaz/sound';
 import { heroUnlocked, loadHero, loadQuality } from '../lib/awaaz/heroes';
@@ -190,6 +192,15 @@ function Game(props: GameProps) {
 }
 
 function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }: GameProps & { level: Level }) {
+  const navigate = useNavigate();
+  // the run's inputs, step by step (a replay clip plays them again)
+  const inputsRef = useRef<Input[]>([]);
+  // "add my voice to the clip": the player's choice for this one level only
+  const [addVoice, setAddVoice] = useState(false);
+  const voiceRecRef = useRef<MediaRecorder | null>(null);
+  const voiceChunks = useRef<Blob[]>([]);
+  const [voiceBlob, setVoiceBlob] = useState<Blob | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   const daily = levelNo === 0;
   const th = themeFor(level.world);
   const { t } = useAwaazT();
@@ -253,6 +264,18 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
     soundRef.current?.dispose();
     soundRef.current = new GameSound(loadSound(), useVoice, level.world);
     soundRef.current.start();
+    inputsRef.current = [];
+    setVoiceBlob(null); voiceChunks.current = [];
+    // only when the player ticked "add my voice": keep this level's mic sound in memory for the clip
+    if (useVoice && addVoice && micRef.current?.mediaStream && typeof MediaRecorder !== 'undefined') {
+      try {
+        const rec = new MediaRecorder(micRef.current.mediaStream);
+        rec.ondataavailable = (e) => { if (e.data.size) voiceChunks.current.push(e.data); };
+        rec.onstop = () => { if (voiceChunks.current.length) setVoiceBlob(new Blob(voiceChunks.current, { type: rec.mimeType || 'audio/webm' })); };
+        rec.start(500);
+        voiceRecRef.current = rec;
+      } catch { voiceRecRef.current = null; }
+    }
     stateRef.current = newState(level);
     input.current = { jump: false, duck: false };
     setResult(null);
@@ -260,7 +283,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
     finishedRef.current = false;
     (daily ? scoreDaily.beginSession : useVoice ? scoreVoice.beginSession : scoreTouch.beginSession)();
     setPhase('playing');
-  }, [level, mode, micOn, onNeedSetup, daily, scoreDaily.beginSession, scoreVoice.beginSession, scoreTouch.beginSession]);
+  }, [level, mode, micOn, onNeedSetup, daily, addVoice, scoreDaily.beginSession, scoreVoice.beginSession, scoreTouch.beginSession]);
 
   const finish = useCallback((s: State) => {
     if (finishedRef.current) return;
@@ -270,6 +293,8 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
     const pts = scoreFor(s, level);
     setResult({ won, stars, score: pts, kaudi: s.kaudiCount, total: level.kaudi.length, reason: s.lostReason === 'caught' ? 'caught' : 'outOfHearts' });
     setPhase('result');
+    try { if (voiceRecRef.current?.state === 'recording') voiceRecRef.current.stop(); } catch { /* already stopped */ }
+    voiceRecRef.current = null;
     stopMic(); // the mic is only on while a level is being played
     // the daily run has no level number: it scores on today's board only
     void submitFinalScore(pts, daily ? undefined : { level: levelNo, won });
@@ -318,7 +343,9 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
           if (meterRef.current) meterRef.current.style.width = `${Math.round(f.level * 100)}%`;
         }
         while (acc >= DT && s.status === 'playing') {
-          step(s, level, { move, jump, strength, duck: input.current.duck });
+          const inp: Input = { move, jump, strength, duck: input.current.duck };
+          step(s, level, inp);
+          inputsRef.current.push(inp);
           acc -= DT;
         }
         soundRef.current?.play(s.events);
@@ -368,7 +395,14 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
     document.addEventListener('visibilitychange', onHide);
     return () => { document.removeEventListener('visibilitychange', onHide); stopMic(); soundRef.current?.dispose(); soundRef.current = null; };
   }, [stopMic]);
-  const pause = () => { if (phaseRef.current === 'playing') { setPaused(true); stopMic(); soundRef.current?.stopMusic(); } };
+  const pause = () => {
+    if (phaseRef.current !== 'playing') return;
+    setPaused(true); soundRef.current?.stopMusic();
+    // a voice recording for the clip can't survive a pause (the mic goes off), so it is dropped
+    try { if (voiceRecRef.current?.state === 'recording') { voiceRecRef.current.onstop = null; voiceRecRef.current.stop(); } } catch { /* ignore */ }
+    voiceRecRef.current = null; voiceChunks.current = [];
+    stopMic();
+  };
   const resume = async () => { if (voiceOnRef.current) { const ok = await micOn(); if (!ok) setVoiceOn(false); } soundRef.current?.start(); setPaused(false); };
 
   // quick play from the Games list: start at once
@@ -419,6 +453,11 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
         </div>
       )}
       {boardOpen && <DailyBoard board={board} onClose={() => setBoardOpen(false)} />}
+      {result && (
+        <ShareResult open={shareOpen} onClose={() => setShareOpen(false)} onOpenVibes={() => navigate('/vibes?create=1')}
+          level={level} levelNo={levelNo} worldName={th.name} inputs={inputsRef.current} voice={voiceBlob}
+          stars={result.stars} kaudi={`${result.kaudi}/${result.total}`} score={fmt(result.score)} heroId={heroUnlocked(loadHero(), totalStars(all)) ? loadHero() : 'kukdi'} />
+      )}
       {micNote && <p role="status" className="text-amber-200 text-xs text-center px-4 pb-2">{micNote}</p>}
 
       <div className="relative mx-3 rounded-3xl overflow-hidden border border-white/10 select-none" style={{ touchAction: 'none' }}
@@ -431,6 +470,12 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
             <p className="text-white/80 text-sm mt-1 max-w-xs">{level.chase ? t(level.chase.skin === 'goats' ? 'chaseGoats' : level.chase.skin === 'bull' ? 'chaseBull' : 'chaseOther') + ' ' : ''}{t(mode === 'voice' ? (loadSettings().blow ? 'readyBlow' : 'readyVoice') : 'readyTouch')}</p>
             <p className="mt-4 px-5 py-2.5 rounded-2xl bg-amber-400 text-black font-black">{t(mode === 'voice' ? 'tapToStartMic' : 'tapToStart')}</p>
             {mode === 'voice' && <p className="text-white/60 text-[11px] mt-2">{t('voiceStays')}</p>}
+            {mode === 'voice' && (
+              <label className="mt-3 flex items-start gap-2 max-w-xs text-left text-white/80 text-[11px]" onPointerDown={(e) => e.stopPropagation()}>
+                <input type="checkbox" className="mt-0.5" checked={addVoice} onChange={(e) => setAddVoice(e.target.checked)} />
+                <span>{t('addVoice')}</span>
+              </label>
+            )}
           </div>
         )}
         {phase === 'result' && result && (
@@ -446,6 +491,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
                 <button onClick={start} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold flex items-center justify-center gap-1"><RefreshCw className="w-4 h-4" /> {t(result.won ? 'replay' : 'tryAgain')}</button>
                 {result.won && nextOpen && <button onClick={onNext} className="flex-1 py-3 rounded-2xl bg-amber-400 text-black font-black">{t('next')}</button>}
               </div>
+              {result.won && <button onClick={() => setShareOpen(true)} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📤 {t('share')}</button>}
               {daily && <button onClick={showBoard} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">{t('todaysBoard')}</button>}
               <button onClick={onMap} className="w-full mt-2 py-2.5 rounded-2xl text-white/70 text-sm font-bold">{t('levels')}</button>
             </div>
