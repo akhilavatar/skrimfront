@@ -5,6 +5,7 @@ import {
   listMyCreatorGames, createCreatorGame, updateCreatorGame, deleteCreatorGame, uploadCreatorGameVersion,
   gameStatusLabel, CREATOR_GAME_CATEGORIES, MAX_GAME_ZIP_BYTES, type CreatorGame, type CreatorGameInput,
 } from '../../lib/creatorGamesApi';
+import { CreatorGameArt } from '../creatorGames/CreatorGameArt';
 
 /**
  * Creator round 8: Creator Dashboard → Games. Every account is a creator,
@@ -116,7 +117,7 @@ export function GamesTab() {
       <div className="rounded-2xl bg-gradient-to-br from-neon-purple/15 to-neon-blue/10 border border-neon-purple/30 p-4">
         <h2 className="font-bold text-white">Make a game for Discover</h2>
         <p className="text-xs text-gray-300 mt-1">
-          Upload a web game as one zip (up to 50 MB) with an index.html at the top. Every game is checked automatically: clean games go live straight away, adult games are refused, and anything unclear waits for a reviewer. Put every file your game uses inside the zip, because games can't load files from other sites. Games removed after many player reports are deleted. Scores come from your game and don't earn coins.
+          Upload a web game as one zip (up to 50 MB) with an index.html at the top. Every game is checked automatically: clean games go live straight away, adult games are refused, and anything unclear waits for a reviewer. Put every file your game uses inside the zip, because games can't load files from other sites. Add a cover.png or cover.jpg at the top of the zip for the game's picture in Discover. Games removed after many player reports are deleted. Scores come from your game and don't earn coins.
         </p>
         <a href="/skrim-games-sdk.js" download className="mt-2 inline-flex items-center gap-1 min-h-11 text-xs font-bold text-neon-blue underline">
           <Download className="w-3.5 h-3.5" /> Get the Skrim games script (for scores)
@@ -158,8 +159,11 @@ export function GamesTab() {
                 }} />
               );
             }
+            // Round 10: the live cover, else the newest version's, else a coloured card.
+            const cover = g.coverUrl ?? g.versions?.find((v) => v.coverUrl)?.coverUrl ?? null;
             return (
               <div key={g.gameId} className="rounded-2xl bg-white/5 border border-white/10 p-4">
+                <CreatorGameArt coverUrl={cover} category={g.category} title={g.title} className="w-full h-28 rounded-xl mb-3" />
                 <div className="flex items-start justify-between gap-2">
                   <p className="font-bold text-white">{g.title}</p>
                   <span className={`shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full ${TONE[label.tone]}`}>{label.text}</span>
