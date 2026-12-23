@@ -12,6 +12,9 @@ Anyone on SkrimChat can make a game and put it in Discover. Games are web
   .svg, .ico), sounds (.mp3, .ogg, .wav, .m4a), video (.mp4, .webm), fonts
   (.woff, .woff2, .ttf, .otf) and 3D models (.glb, .gltf, .bin).
 - Use relative paths (`img/hero.png`, not `/img/hero.png`).
+- Add a **cover.png** or **cover.jpg** at the top of the zip (next to
+  index.html) for your game's picture in Discover. A wide picture works best
+  (about 640×360). Without one, your game gets a coloured card for its kind.
 - Put **every** file your game uses inside the zip, game libraries included
   (for example a copy of Phaser or three.js). Games can't load scripts,
   pictures, sounds or data from other sites.

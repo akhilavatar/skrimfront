@@ -71,3 +71,15 @@ describe("Creator round 8 — your games", () => {
     expect(creatorGamesErrorMessage(500, {}, "fallback")).toBe("fallback");
   });
 });
+
+import { gradientFor, CATEGORY_GRADIENTS } from "../../components/creatorGames/CreatorGameArt";
+
+describe("creator round 10: game cards", () => {
+  it("has a colour for every kind of game, and a fallback", () => {
+    for (const c of CREATOR_GAME_CATEGORIES) expect(CATEGORY_GRADIENTS[c.id]).toBeTruthy();
+    expect(gradientFor("made-up")).toBe(CATEGORY_GRADIENTS.other);
+  });
+  it("resolves a local cover against the server address", () => {
+    expect(resolvePlayUrl("/creator-games-files/g/v/cover.png", "http://localhost:4000")).toBe("http://localhost:4000/creator-games-files/g/v/cover.png");
+  });
+});

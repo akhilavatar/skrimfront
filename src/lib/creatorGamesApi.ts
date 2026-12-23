@@ -24,6 +24,8 @@ export interface CreatorGameVersion {
   /** Creator round 9: "clean" went live automatically; "unsure" waits for a reviewer and checkNote says why. */
   checkResult?: "clean" | "unsure" | null;
   checkNote?: string | null;
+  /** Creator round 10: this version's cover (cover.png / cover.jpg at the top of its zip). */
+  coverUrl?: string | null;
   playUrl: string;
 }
 
