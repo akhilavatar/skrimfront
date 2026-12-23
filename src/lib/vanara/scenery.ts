@@ -181,6 +181,21 @@ function akashlok(scene: THREE.Scene, span: number, r: Rnd, low: boolean) {
   }
 }
 
+/** Kingdom 10, Mahayudh: a dark purple sky, broken stone spires, ash, a red moon, faint lights of all nine kingdoms on the horizon. */
+function mahayudh(scene: THREE.Scene, span: number, r: Rnd, low: boolean) {
+  put(scene, ball(5, 16), new THREE.MeshBasicMaterial({ color: '#b91c1c' }), span / 2, 16, -60);
+  const spire = lambert('#312e81'), dark = lambert('#1e1b4b');
+  for (let x = -20; x < span + 20; x += 6 + r() * 6) {
+    const h = 6 + r() * 12, z = -20 - r() * 16;
+    const s = put(scene, cone(1 + r() * 1.5, h, 5), r() < 0.5 ? spire : dark, x, h / 2 - 3, z); s.rotation.z = (r() - 0.5) * 0.3;
+  }
+  if (!low) {
+    const colors = ['#22c55e', '#f59e0b', '#ef4444', '#fde68a', '#bae6fd', '#0ea5e9', '#a8a29e', '#22d3ee', '#e0e7ff'];
+    for (let x = 0; x < span; x += 12) put(scene, ball(0.35, 6), new THREE.MeshBasicMaterial({ color: colors[Math.floor(x / 12) % 9] }), x, 0.5, -45);
+    for (let i = 0; i < 40; i++) put(scene, ball(0.06, 4), new THREE.MeshBasicMaterial({ color: '#a8a29e' }), r() * span, r() * 8, -3 - r() * 6);
+  }
+}
+
 /** Simple trees in the kingdom's colours, for kingdoms whose own scenery comes in a later round. */
 function plain(scene: THREE.Scene, kingdom: number, span: number, seed: number, low: boolean) {
   const th = kingdomTheme(kingdom);
@@ -198,6 +213,7 @@ export function buildScenery(scene: THREE.Scene, kingdom: number, span: number, 
     case 7: return devgarh(scene, span, r, low);
     case 8: return navabharat(scene, span, r, low);
     case 9: return akashlok(scene, span, r, low);
+    case 10: return mahayudh(scene, span, r, low);
     default: return plain(scene, kingdom, span, seed, low);
   }
 }

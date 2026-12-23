@@ -66,4 +66,13 @@ describe('Vanara Veer kingdoms', () => {
     expect(quick.ran).toBeLessThan(sand.ran * 0.6);
     expect(ice.still).toBeGreaterThan(sand.still + 1);
   });
+
+  it('the last level of the game is Kaalraksh, the biggest boss', () => {
+    if (KINGDOMS_BUILT < 10) return;
+    const last = makeLevel(10 * KINGDOM_SIZE);
+    expect(last.boss?.name).toBe('Kaalraksh');
+    expect(last.boss?.tier).toBe('final');
+    expect(makeLevel(9 * KINGDOM_SIZE).boss?.tier).toBe('kingdom');
+    expect(levelsAvailable()).toBe(10 * KINGDOM_SIZE);
+  });
 });

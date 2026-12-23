@@ -29,6 +29,8 @@ export function rng(seed: number): Rng {
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 const between = (r: Rng, a: number, b: number) => a + (b - a) * r();
+/** The tenth kingdom: its last level is the end of the game. */
+const LAST_KINGDOM = 10;
 const pick = <T,>(r: Rng, xs: T[]): T => xs[Math.floor(r() * xs.length)];
 
 /** A piece of level. `tier` 1 shows up from the start, 2 from part 3, 3 from part 6. */
@@ -118,6 +120,11 @@ export const PIECES: Piece[] = [
   { name: 'cloudSteps', tier: 1, kingdoms: [9], make: (b, k, r) => { const h = b.top; b.ground(3); b.gap(2.2).ground(2.2, h + 1).shells(0.5, 2); b.gap(2.4).ground(2.2, h + 1.8).fruit(1); b.gap(2.4).ground(2.2, h + 0.8); b.gap(2.2).ground(5, h); } },
   { name: 'kiteRide', tier: 1, kingdoms: [9], make: (b, k, r) => { const g = between(r, 9.5, 11.5); b.log(1, b.top + 0.8, 2.8, 3, 0.4, 5, r() * 6, 'kite').gap(g).ground(8); b.shellAt(b.x - 8 - g / 2, 2); } },
   { name: 'rainbowRope', tier: 1, kingdoms: [9], make: (b, k, r) => { b.ground(5).shells(1, 3); b.hook(1.4, b.top + 4.4, 'rope'); b.gap(9.5).ground(8).arc(-9, 8, 1.8, 5).creature(k.walker, 4, 7); } },
+  // Kingdom 10, Mahayudh: crumbling ground, shadow gaps, a gauntlet of every trick from the nine kingdoms
+  { name: 'crumbleRun', tier: 2, kingdoms: [10], make: (b, k, r) => { const h = b.top; b.ground(3); for (let i = 0; i < 4; i++) b.gap(2.3).ground(1.8, h + (i % 2) * 0.7, 'pillar').shells(0.3, 1, 1); b.gap(2.3).ground(5, h); } },
+  { name: 'shadowSwing', tier: 2, kingdoms: [10], make: (b, k, r) => { b.ground(4).shells(1, 2); b.hook(1.6, b.top + 4.3, 'rope').hook(8.4, b.top + 4.6, 'bell'); b.gap(14).ground(8).arc(-13, 12, 1.8, 6).creature(k.flyer, 3, 7); } },
+  { name: 'ashSlide', tier: 1, kingdoms: [10], make: (b, k, r) => { b.ground(10, b.top, 'ice').shells(2, 4, 0.6, 1.4); b.gap(2.4).ground(4); b.ground(8, b.top, 'quicksand').thorns(4, 1, 0.8); } },
+  { name: 'lastRide', tier: 2, kingdoms: [10], make: (b, k, r) => { const g = between(r, 9.5, 11); b.log(1, b.top + 0.5, 2.8, 3, 0.3, 4.5, r() * 6, 'island').gap(g).ground(8).creature(k.walker, 4, 7); b.shellAt(b.x - 8 - g / 2, 1.6); } },
   // animal friends: free one from its cage, then it helps
   { name: 'haathiWall', tier: 1, from: 31, make: (b, k, r) => { b.ground(6).cage(3, 'haathi').shells(0.5, 2); b.ground(10).crackWall(3.5, 1.4, 4.4).shells(6, 4); } },
   { name: 'morDrop', tier: 1, from: 61, make: (b, k, r) => { const h = b.top; b.ground(6).cage(3, 'mor'); b.ground(4, h + 1.4); b.ground(5, h + 2.8).shells(1, 3); b.gap(8.5).ground(9, h).arc(-8, 7, 0.6, 5); } },
@@ -165,7 +172,8 @@ export function build(level: number, seed: number): Level {
   if (p.challenge) {
     const tier = p.local === KINGDOM_SIZE ? 'kingdom' : p.local % 100 === 0 ? 'guardian' : 'mini';
     const [kind, bossName] = k.bosses[tier];
-    b.arena(kind, bossName, tier);
+    // the very last level of the game: Kaalraksh, the biggest boss
+    b.arena(kind, bossName, tier === 'kingdom' && k.kingdom === LAST_KINGDOM ? 'final' : tier);
   }
   const name = p.challenge ? k.bosses[p.local === KINGDOM_SIZE ? 'kingdom' : p.local % 100 === 0 ? 'guardian' : 'mini'][1] : NAMES[(level * 7 + p.part) % NAMES.length];
   return b.done({ id: level, kingdom: p.kingdom, name, breather: p.breather });

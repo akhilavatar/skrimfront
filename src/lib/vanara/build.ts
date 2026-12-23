@@ -59,6 +59,11 @@ export const CREATURE_DEFS: Record<string, CreatureDef> = {
   mistEel: { w: 1.4, h: 0.4, speed: 2.0, hp: 1 },                                // mist eel: slides low through the clouds
   stormBird: { w: 0.9, h: 0.55, speed: 2.8, hp: 2, fly: { amp: 1.2, period: 1.2 }, flyY: 1.6 }, // storm birds: fast swoops, two hits
   skyTurtle: { w: 1.2, h: 0.75, speed: 0.7, hp: 4, armored: true },             // sky turtle: cloud shell in front, four hits
+  // Mahayudh, the last land: shadow copies of the jungle creatures, quicker and tougher
+  shadowBoar: { w: 1.15, h: 0.85, speed: 2.4, hp: 3 },
+  shadowSnake: { w: 1.4, h: 0.42, speed: 2.1, hp: 2 },
+  shadowHornet: { w: 0.8, h: 0.6, speed: 2.8, hp: 2, fly: { amp: 1.1, period: 1.1 }, flyY: 1.5 },
+  shadowBeetle: { w: 1.05, h: 0.8, speed: 1.0, hp: 4, armored: true },
 };
 
 export class LevelBuilder {
