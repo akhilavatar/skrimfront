@@ -4,7 +4,7 @@ import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { detectArea } from '../lib/geoApi';
 import { COLORS } from '../constants/colors';
-import { Share, Camera, MapPin, Link as LinkIcon, Plus, X, Zap, Eye, Calendar, Smile, Bookmark, Repeat, User as UserIcon, LogOut, Settings, Bell, Users, BarChart3, DollarSign, Shield, ShieldCheck, PlaySquare, Heart, MessageCircle, Check, Download, Timer, Archive, Pin, PinOff, QrCode, BookOpen, Briefcase, GripVertical, Pencil, Trash2, ExternalLink, ArrowUpDown, Palette, ChevronLeft, FileText, LayoutGrid, Lock, HardDrive, SlidersHorizontal } from 'lucide-react';
+import { Share, Camera, MapPin, Link as LinkIcon, Plus, X, Zap, Eye, Calendar, Smile, Bookmark, Repeat, User as UserIcon, LogOut, Settings, Bell, Users, Shield, ShieldCheck, PlaySquare, Heart, MessageCircle, Check, Download, Timer, Archive, Pin, PinOff, QrCode, Briefcase, GripVertical, Pencil, Trash2, ExternalLink, ArrowUpDown, Palette, ChevronLeft, FileText, LayoutGrid, Lock, HardDrive, SlidersHorizontal } from 'lucide-react';
 import { motion, AnimatePresence, Reorder } from 'motion/react';
 import { getAllRecords, deleteRecord, saveRecord } from '../lib/services/mediaStorage';
 import { uploadToS3 } from '../lib/services/s3Upload';
@@ -1553,6 +1553,15 @@ export default function IdentityScreen() {
         </div>
       </div>
 
+      {/* On a computer (lg and up) the page has two columns under the cover:
+          your profile on the left, your dashboard on the right; your posts
+          run full width below. Phones and tablets keep one column. This
+          wrapper is the page's direct child, so it gets the centred
+          960px column from index.css and everything inside keeps its own
+          side spacing (the "Complete your profile" box used to lose its
+          centring to its own margins and stick to the left). */}
+      <div className="lg:grid lg:grid-cols-2 lg:gap-2 lg:items-start" data-testid="profile-columns">
+      <div className="min-w-0" data-testid="profile-column-left">
       {/* SECTION 2 - Identity Info */}
       <div className="px-6 pt-14 pb-4 relative z-10">
         <div className="flex justify-between items-start">
@@ -1878,7 +1887,9 @@ export default function IdentityScreen() {
             })}
          </div>
       </div>
+      </div>
 
+      <div className="min-w-0 lg:pt-6" data-testid="profile-column-right">
       <div className={phoneView === 'profile' ? 'hidden md:block' : ''} data-testid="profile-view-dashboard">
       {/* SECTION 4 - Quick Stats Cards */}
       {(statsError || countsFailed) && (
@@ -1896,7 +1907,7 @@ export default function IdentityScreen() {
       {showingCached && !statsError && (
         <p className="px-6 -mt-1 mb-2 text-[11px] text-white/40" role="status" data-testid="profile-numbers-updating">Showing your last numbers · updating…</p>
       )}
-      <div className="flex overflow-x-auto no-scrollbar gap-3 px-6 mb-8 snap-x md:grid md:grid-cols-4 md:overflow-visible">
+      <div className="flex overflow-x-auto no-scrollbar gap-3 px-6 mb-8 snap-x md:grid md:grid-cols-4 lg:grid-cols-2 md:overflow-visible">
         {[
           { icon: Zap, color: 'text-yellow-400', glow: 'group-hover:border-yellow-400/50 group-hover:shadow-[0_0_15px_rgba(250,204,21,0.2)]', label: 'Pulse Score', type: 'pulse', val: statsData.pulse, suffix: '', decimals: 0, atRisk: false, unrated: false },
           { icon: Calendar, color: realStats?.isAtRisk ? 'text-red-500' : 'text-orange-500', glow: 'group-hover:border-orange-500/50 group-hover:shadow-[0_0_15px_rgba(249,115,22,0.2)]', label: realStats?.isAtRisk ? '⚠️ At Risk' : 'Blaze Run', type: 'blaze', val: statsData.blaze, suffix: statsData.blaze === 1 ? ' day' : ' days', decimals: 0, atRisk: !!realStats?.isAtRisk, unrated: false },
@@ -1927,30 +1938,19 @@ export default function IdentityScreen() {
         ))}
       </div>
 
-      {/* SECTION 4.5 - Daily Missions */}
-      <DailyMissionsCard />
+      {/* SECTION 4.5 - Daily Missions. On a computer (lg and up) the left
+          sidebar already shows them, so the page doesn't repeat them. */}
+      <div className="lg:hidden">
+        <DailyMissionsCard />
+      </div>
 
       {/* Creator round 1: every account is a creator — the tools live here. */}
       <CreatorToolsCard pulseScore={realStats ? realStats.pulseScore : null} />
 
-      {/* SECTION 7 - Quick Access Icons */}
-      <div className="flex flex-wrap gap-2 sm:gap-3 px-6 mb-8">
-        {[
-          { icon: BarChart3, label: 'Creator', active: false, path: '/creator' },
-          { icon: DollarSign, label: 'Promote', active: false, path: '/promote' },
-          { icon: BookOpen, label: 'Books', active: false, path: '/books' },
-        ].map((item, i) => (
-          <button 
-             type="button"
-             key={item.label} 
-             onClick={() => navigate(item.path)} 
-             className={`flex items-center gap-2 min-h-11 px-4 py-2 whitespace-nowrap rounded-full cursor-pointer transition active:scale-95 hover:border-neon-purple hover:drop-shadow-[0_0_8px_rgba(176,38,255,0.8)] ${item.active ? 'bg-neon-purple/20 border border-neon-purple/50 text-neon-purple' : 'bg-white/5 border border-white/10 text-gray-400 hover:text-white hover:border-neon-purple hover:shadow-[0_0_8px_rgba(176,38,255,0.8)]'}`}
-          >
-             <item.icon className="w-4 h-4" />
-             <span className="text-sm font-semibold drop-shadow-md">{item.label}</span>
-          </button>
-        ))}
-        {/* Added logout button nicely inside quick access */}
+      {/* SECTION 7 - Log out. The Creator, Promote and Books shortcuts that
+          used to sit here repeated the Creator tools card above, so only
+          Log out stays, on its own. */}
+      <div className="px-6 mb-8">
         <button type="button" onClick={() => setShowLogoutConfirm(true)} className="flex items-center gap-2 min-h-11 px-4 py-2 whitespace-nowrap rounded-full cursor-pointer transition active:scale-95 bg-red-500/10 border border-red-500/30 text-red-500 hover:text-white hover:border-red-500 hover:drop-shadow-[0_0_8px_rgba(239,68,68,0.8)] active:bg-red-500">
            <LogOut className="w-4 h-4" />
            <span className="text-sm font-semibold drop-shadow-md">Log out</span>
@@ -2015,6 +2015,8 @@ export default function IdentityScreen() {
       </div>
       )}
 
+      </div>
+      </div>
       </div>
 
       {/* Improvements round 2 (IDN-I09): on phones the Profile view shows your posts; Dashboard shows the rest. */}
