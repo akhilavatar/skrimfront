@@ -148,6 +148,24 @@ function devgarh(scene: THREE.Scene, span: number, r: Rnd, low: boolean) {
   }
 }
 
+/** Kingdom 8, Navabharat: tall towers with lit windows, a metro line on pillars, wind turbines, green rooftops. */
+function navabharat(scene: THREE.Scene, span: number, r: Rnd, low: boolean) {
+  const glass = ['#1e3a8a', '#0f766e', '#334155'].map((c) => lambert(c)), lit = new THREE.MeshBasicMaterial({ color: '#fde68a' });
+  for (let x = -20; x < span + 20; x += 6 + r() * 4) {
+    const h = 8 + r() * 14, w = 3 + r() * 2, z = -26 - r() * 10;
+    put(scene, box(w, h, 3), glass[Math.floor(r() * 3)], x, h / 2 - 2, z);
+    put(scene, box(w * 0.9, 0.4, 2.6), lambert('#16a34a'), x, h - 1.8, z);
+    if (!low) for (let y = 0; y < h - 3; y += 1.4) if (r() < 0.5) put(scene, box(0.5, 0.5, 0.05), lit, x - w / 4 + r() * (w / 2), y, z + 1.52);
+  }
+  // metro line on pillars
+  for (let x = -20; x < span + 20; x += 10) put(scene, cyl(0.4, 0.4, 6, 8), lambert('#94a3b8'), x, 0.5, -14);
+  put(scene, box(span + 40, 0.6, 2), lambert('#cbd5e1'), span / 2, 3.6, -14);
+  if (!low) for (let x = 15; x < span; x += 50) {
+    put(scene, cyl(0.15, 0.2, 9, 6), lambert('#f8fafc'), x, 2, -20);
+    for (let i = 0; i < 3; i++) { const bl = put(scene, box(0.2, 3, 0.05), lambert('#f8fafc'), x, 6.5, -19.8); bl.rotation.z = i * 2.09; bl.position.x += Math.sin(i * 2.09) * 1.5; bl.position.y += Math.cos(i * 2.09) * 1.5; }
+  }
+}
+
 /** Simple trees in the kingdom's colours, for kingdoms whose own scenery comes in a later round. */
 function plain(scene: THREE.Scene, kingdom: number, span: number, seed: number, low: boolean) {
   const th = kingdomTheme(kingdom);
@@ -163,6 +181,7 @@ export function buildScenery(scene: THREE.Scene, kingdom: number, span: number, 
     case 5: return himadri(scene, span, r, low);
     case 6: return sagarika(scene, span, r, low);
     case 7: return devgarh(scene, span, r, low);
+    case 8: return navabharat(scene, span, r, low);
     default: return plain(scene, kingdom, span, seed, low);
   }
 }

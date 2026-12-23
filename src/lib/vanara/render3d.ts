@@ -49,6 +49,9 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
       const hull = new THREE.Mesh(new THREE.BoxGeometry(sd.w, 0.45, 1.3), lambert('#b45309')); hull.position.set(sd.w / 2, sd.h - 0.22, 0); grp.add(hull);
       const stripe = new THREE.Mesh(new THREE.BoxGeometry(sd.w + 0.02, 0.1, 1.32), lambert('#0ea5e9')); stripe.position.set(sd.w / 2, sd.h - 0.35, 0); grp.add(stripe);
       const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2, 5), woodMat); mast.position.set(sd.w / 2, sd.h + 1, -0.5); grp.add(mast);
+    } else if (sd.skin === 'train') {
+      const car = new THREE.Mesh(new THREE.BoxGeometry(sd.w, 0.55, 1.5), lambert('#e2e8f0')); car.position.set(sd.w / 2, sd.h - 0.28, 0); grp.add(car);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(sd.w + 0.02, 0.14, 1.52), new THREE.MeshBasicMaterial({ color: '#22d3ee' })); band.position.set(sd.w / 2, sd.h - 0.3, 0); grp.add(band);
     } else if (sd.skin === 'cart') {
       const m = new THREE.Mesh(new THREE.BoxGeometry(sd.w, 0.4, 1.4), woodMat); m.position.set(sd.w / 2, sd.h - 0.2, 0); grp.add(m);
       for (const x of [0.4, sd.w - 0.4]) { const wh = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.06, 6, 14), lambert('#78350f')); wh.position.set(x, sd.h - 0.6, 0.75); grp.add(wh); }

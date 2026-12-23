@@ -108,6 +108,11 @@ export const PIECES: Piece[] = [
   { name: 'ghatSteps', tier: 1, kingdoms: [7], make: (b, k, r) => { const h = b.top; for (let i = 1; i <= 3; i++) b.ground(2.2, h + i * 0.8).shells(0.6, 1, 0.6); b.ground(4, h + 2.4).fruit(2); for (let i = 2; i >= 0; i--) b.ground(2.2, h + i * 0.8); } },
   { name: 'pillarHop', tier: 1, kingdoms: [7], make: (b, k, r) => { const h = b.top; b.ground(3); for (let i = 0; i < 3; i++) { b.gap(2.3).ground(1.4, h + 0.8 + (i % 2) * 0.6, 'pillar').shells(0.2, 1, 1); } b.gap(2.3).ground(5, h); } },
   { name: 'stoneGate', tier: 1, kingdoms: [7], make: (b, k, r) => { b.ground(14).rock(4, 1.4, 1.6, 'crate').creature(k.low, 7, 13).shells(4.2, 1, 2.3).thorns(10, 1, 0.5); } },
+  // Kingdom 8, Navabharat: metro cars that glide across, solar-panel steps, crane cables, cargo boxes
+  { name: 'metroCar', tier: 1, kingdoms: [8], make: (b, k, r) => { const g = between(r, 9.5, 11.5); b.log(1, b.top + 0.5, 3.2, 3, 0, 4.5, r() * 6, 'train').gap(g).ground(8); b.shellAt(b.x - 8 - g / 2, 1.5); } },
+  { name: 'solarSteps', tier: 1, kingdoms: [8], make: (b, k, r) => { const h = b.top; b.ground(3); b.gap(2).ground(2.5, h + 1, 'solar').shells(0.5, 2); b.gap(2.2).ground(2.5, h + 2, 'solar').fruit(1.2); b.gap(2.2).ground(2.5, h + 1, 'solar'); b.gap(2).ground(5, h); } },
+  { name: 'craneCable', tier: 2, kingdoms: [8], make: (b, k, r) => { b.ground(5).shells(1, 3); b.hook(1.5, b.top + 4.4, 'rope').hook(8, b.top + 4.6, 'rope'); b.gap(14).ground(8).arc(-13, 12, 1.6, 6); } },
+  { name: 'cargoBoxes', tier: 1, kingdoms: [8], make: (b, k, r) => { b.ground(16).rock(3, 1.3, 1.3, 'crate').rock(4.3, 1.3, 2.6, 'crate').creature(k.walker, 9, 15).shells(3.6, 2, 2).shells(4.6, 2, 3.3); } },
   // animal friends: free one from its cage, then it helps
   { name: 'haathiWall', tier: 1, from: 31, make: (b, k, r) => { b.ground(6).cage(3, 'haathi').shells(0.5, 2); b.ground(10).crackWall(3.5, 1.4, 4.4).shells(6, 4); } },
   { name: 'morDrop', tier: 1, from: 61, make: (b, k, r) => { const h = b.top; b.ground(6).cage(3, 'mor'); b.ground(4, h + 1.4); b.ground(5, h + 2.8).shells(1, 3); b.gap(8.5).ground(9, h).arc(-8, 7, 0.6, 5); } },
