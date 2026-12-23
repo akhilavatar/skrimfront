@@ -20,6 +20,8 @@ export interface KingdomDef {
 export const KINGDOM_DEFS: KingdomDef[] = [
   { kingdom: 1, ground: 'jungle', hazard: 'thorns', hooks: ['rope', 'branch', 'rope', 'bell'], walker: 'boar', low: 'snake', flyer: 'hornet', armored: 'beetle',
     bosses: { mini: ['kantaRaja', 'Kaanta Raja'], guardian: ['pattharGaj', 'Patthar Gaj'], kingdom: ['vanRakshak', 'Van Rakshak'] } },
+  { kingdom: 2, ground: 'village', hazard: 'brambles', hooks: ['rope', 'branch', 'rope'], walker: 'bull', low: 'rat', flyer: 'crow', armored: 'tortoise',
+    bosses: { mini: ['saandSardar', 'Saand Sardar'], guardian: ['kachhuaRaja', 'Kachhua Raja'], kingdom: ['bargadBaba', 'Bargad Baba'] } },
 ];
 
 export function kingdomDef(k: number): KingdomDef { return KINGDOM_DEFS.find((d) => d.kingdom === k) ?? KINGDOM_DEFS[0]; }

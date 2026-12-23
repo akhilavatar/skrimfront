@@ -19,6 +19,11 @@ export const CREATURE_DEFS: Record<string, CreatureDef> = {
   snake: { w: 1.3, h: 0.42, speed: 1.0, hp: 1 },                                 // vine snake: low, jump over it or one hit
   hornet: { w: 0.75, h: 0.6, speed: 2.0, hp: 1, fly: { amp: 0.5, period: 1.6 }, flyY: 1.3 }, // hornet swarm: flies, hit it in the air
   beetle: { w: 1.0, h: 0.75, speed: 0.8, hp: 3, armored: true },                // stone beetle: hard shell in front
+  // Gramya, the villages
+  bull: { w: 1.25, h: 0.95, speed: 2.0, hp: 2 },                                 // angry bull: fast charger
+  rat: { w: 1.0, h: 0.38, speed: 1.6, hp: 1 },                                   // field rat: low and quick
+  crow: { w: 0.75, h: 0.55, speed: 2.4, hp: 1, fly: { amp: 0.7, period: 1.3 }, flyY: 1.4 }, // crows: swoop up and down
+  tortoise: { w: 1.1, h: 0.7, speed: 0.6, hp: 3, armored: true },              // tortoise: hard shell in front
 };
 
 export class LevelBuilder {
@@ -53,14 +58,14 @@ export class LevelBuilder {
     this.solids.push({ x: this.seg + dx, y: y - 0.3, w, h: 0.3, skin: 'branch', oneWay: true });
     return this;
   }
-  /** A rock block standing on the ground. */
-  rock(dx: number, w: number, h: number): this {
-    this.solids.push({ x: this.seg + dx, y: this.top, w, h, skin: 'rock' });
+  /** A rock block (or haystack, crate…) standing on the ground. */
+  rock(dx: number, w: number, h: number, skin = 'rock'): this {
+    this.solids.push({ x: this.seg + dx, y: this.top, w, h, skin });
     return this;
   }
   /** A moving platform (a floating log), measured from `x` like a hook: it floats over what comes next. */
-  log(dx: number, y: number, w: number, ax: number, ay: number, period: number, phase = 0): this {
-    this.solids.push({ x: this.x + dx, y: y - 0.35, w, h: 0.35, skin: 'log', oneWay: true, move: { ax, ay, period, phase } });
+  log(dx: number, y: number, w: number, ax: number, ay: number, period: number, phase = 0, skin = 'log'): this {
+    this.solids.push({ x: this.x + dx, y: y - 0.35, w, h: 0.35, skin, oneWay: true, move: { ax, ay, period, phase } });
     return this;
   }
   /** Something the tail can grab, `dx` from the cursor, at height y. */

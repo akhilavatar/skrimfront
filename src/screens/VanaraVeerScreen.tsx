@@ -167,7 +167,7 @@ function KingdomMap({ all, onPlay, onDaily, onSpeed }: { all: KingdomProgress; o
         </div>
         <div className="flex items-center gap-2 mb-3">
           <button onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0} aria-label="Previous levels" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30"><ChevronLeft className="w-4 h-4 text-white" /></button>
-          <p className="flex-1 text-center text-white font-black text-sm">{t('levels')} {fmt(first)}–{fmt(last)}<span className="block text-white/55 text-[11px] font-bold">{t(partNote(planFor(first).part))}</span></p>
+          <p className="flex-1 text-center text-white font-black text-sm">{t('levels')} {fmt(first)}–{fmt(last)}<span className="block text-white/55 text-[11px] font-bold">{kingdom === 1 ? t(partNote(planFor(first).part)) : planFor(first).part === 1 ? t('part1') : planFor(first).part === 2 ? t('part2b') : th.tagline}</span></p>
           <button onClick={() => setPage((p) => Math.min(pages - 1, p + 1))} disabled={page >= pages - 1} aria-label="Next levels" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30"><ChevronRight className="w-4 h-4 text-white" /></button>
         </div>
         <div className="grid grid-cols-5 gap-2">

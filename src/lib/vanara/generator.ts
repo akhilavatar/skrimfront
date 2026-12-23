@@ -32,7 +32,13 @@ const between = (r: Rng, a: number, b: number) => a + (b - a) * r();
 const pick = <T,>(r: Rng, xs: T[]): T => xs[Math.floor(r() * xs.length)];
 
 /** A piece of level. `tier` 1 shows up from the start, 2 from part 3, 3 from part 6. */
-export interface Piece { name: string; tier: 1 | 2 | 3; make: (b: LevelBuilder, k: KingdomDef, r: Rng, d: number) => void; /** an animal-friend piece: shows up from this level of the kingdom */ from?: number }
+export interface Piece {
+  name: string; tier: 1 | 2 | 3; make: (b: LevelBuilder, k: KingdomDef, r: Rng, d: number) => void;
+  /** an animal-friend piece: shows up from this level of the kingdom */
+  from?: number;
+  /** a kingdom's own piece: only in these kingdoms */
+  kingdoms?: number[];
+}
 
 /** d = difficulty 0..1 inside the kingdom. */
 const gapPlain = (r: Rng, d: number) => between(r, 1.6, 2.4 + d * 1.0);   // one jump
@@ -72,6 +78,11 @@ export const PIECES: Piece[] = [
   { name: 'ropeOverWalker', tier: 3, make: (b, k, r) => { b.ground(4); b.hook(1.5, 4.6, 'rope'); b.ground(12).creature(k.walker, 1, 11).thorns(5, 2).shells(3, 4, 2.6); } },
   { name: 'flyerRope', tier: 3, make: (b, k, r) => { b.hook(1.8, 4.3, 'rope').gap(10).ground(9).creature(k.flyer, 1, 8).arc(-8, 7, 2, 5); } },
   { name: 'bellSwing', tier: 3, make: (b, k, r) => { const h = b.top; b.ground(4); b.hook(1.6, h + 4.8, 'bell'); b.gap(9).ground(6, h + 1.8).shells(1, 3); b.ground(6, h); } },
+  // Kingdom 2, Gramya: haystacks to hop, bullock carts across streams, mango groves
+  { name: 'haystacks', tier: 1, kingdoms: [2], make: (b, k, r) => { b.ground(16).rock(2, 1.4, 1.2, 'hay').rock(6, 1.4, 2.2, 'hay').rock(10, 1.4, 1.2, 'hay').shells(2.2, 2, 1.6).shells(6.2, 2, 2.6).shells(10.2, 2, 1.6); } },
+  { name: 'bullockCart', tier: 1, kingdoms: [2], make: (b, k, r) => { const g = between(r, 9.5, 11.5); b.log(1, b.top + 0.6, 2.6, 3, 0, 5, r() * 6, 'cart').gap(g).ground(8); b.shellAt(b.x - 8 - g / 2, 1.4); } },
+  { name: 'mangoGrove', tier: 1, kingdoms: [2], make: (b, k, r) => { b.ground(16).branch(1.5, 2.3, 3).branch(6, 4, 3).branch(10.5, 2.3, 3).fruit(7.5, 4.8).shells(2, 3, 2.9).shells(11, 3, 2.9).creature(k.low, 4, 12); } },
+  { name: 'wellRope', tier: 2, kingdoms: [2], make: (b, k, r) => { b.ground(3).shells(0.5, 2); b.hook(1.2, 4.3, 'rope'); b.gap(4).ground(3); b.hook(1.4, 4.4, 'rope'); b.gap(9).ground(8).arc(-9, 8, 2, 5); } },
   // animal friends: free one from its cage, then it helps
   { name: 'haathiWall', tier: 1, from: 31, make: (b, k, r) => { b.ground(6).cage(3, 'haathi').shells(0.5, 2); b.ground(10).crackWall(3.5, 1.4, 4.4).shells(6, 4); } },
   { name: 'morDrop', tier: 1, from: 61, make: (b, k, r) => { const h = b.top; b.ground(6).cage(3, 'mor'); b.ground(4, h + 1.4); b.ground(5, h + 2.8).shells(1, 3); b.gap(8.5).ground(9, h).arc(-8, 7, 0.6, 5); } },
@@ -100,7 +111,7 @@ export function build(level: number, seed: number): Level {
   const k = kingdomDef(p.kingdom);
   const r = rng(seed);
   const maxTier = p.part >= 5 ? 3 : p.part >= 2 ? 2 : 1;
-  const pool = PIECES.filter((x) => x.tier <= (p.breather ? Math.min(maxTier, 1) : maxTier) && (x.from === undefined || p.local >= x.from));
+  const pool = PIECES.filter((x) => x.tier <= (p.breather ? Math.min(maxTier, 1) : maxTier) && (x.from === undefined || p.local >= x.from) && (!x.kingdoms || x.kingdoms.includes(p.kingdom)));
   const intro = PIECES.find((x) => x.from === p.local);
   const creaturePieces = pool.filter((x) => /walker|low|flyer|armored|gauntlet/i.test(x.name));
   const count = p.breather ? 4 + Math.floor(r() * 2) : 5 + Math.floor(p.d * 6) + Math.floor(r() * 3) + (p.challenge ? 2 : 0);
