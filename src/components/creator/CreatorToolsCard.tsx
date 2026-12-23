@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BarChart3, Megaphone, Wallet, Radio, Globe, BookOpen, ChevronRight, ShieldCheck } from 'lucide-react';
+import { BarChart3, Megaphone, Wallet, Radio, Globe, BookOpen, ChevronRight, ShieldCheck, Gamepad2 } from 'lucide-react';
 import { getGameReviewerStatus } from '../../lib/creatorGamesApi';
 import { creatorLevelFor } from '../../lib/creatorLevel';
 
@@ -28,6 +28,7 @@ export function CreatorToolsCard({ pulseScore }: { pulseScore: number | null }) 
     { label: 'Go live', icon: Radio, path: '/live' },
     { label: 'Worlds', icon: Globe, path: '/worlds' },
     { label: 'Books', icon: BookOpen, path: '/books' },
+    { label: 'My games', icon: Gamepad2, path: '/creator?tab=Games' },
     ...(isReviewer ? [{ label: 'Review games', icon: ShieldCheck, path: '/games/review' }] : []),
   ];
 

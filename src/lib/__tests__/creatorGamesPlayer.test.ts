@@ -50,3 +50,18 @@ describe("Creator round 7 — games in Discover", () => {
     expect(categoryEmoji("nope")).toBe("🎮");
   });
 });
+
+import { gameStatusLabel, MAX_GAME_ZIP_BYTES } from "../creatorGamesApi";
+
+describe("Creator round 8 — your games", () => {
+  it("names every game state in plain words", () => {
+    expect(gameStatusLabel("draft").text).toBe("Not uploaded yet");
+    expect(gameStatusLabel("in_review").text).toBe("Waiting for review");
+    expect(gameStatusLabel("live")).toEqual({ text: "Live in Discover", tone: "green" });
+    expect(gameStatusLabel("rejected").text).toBe("Needs a change");
+    expect(gameStatusLabel("hidden").tone).toBe("red");
+  });
+  it("matches the server's 25 MB zip limit", () => {
+    expect(MAX_GAME_ZIP_BYTES).toBe(25 * 1024 * 1024);
+  });
+});

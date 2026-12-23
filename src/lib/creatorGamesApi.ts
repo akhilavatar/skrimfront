@@ -42,6 +42,8 @@ export interface CreatorGame {
   playUrl: string | null;
   isOwner: boolean;
   versions?: CreatorGameVersion[];
+  /** Creator round 8 — owner only: open reports (never who). */
+  reports?: number;
   /** Round 7: whether you liked it, and who made it. */
   likedByMe?: boolean;
   creator?: { username: string | null; displayName: string | null; avatarUrl: string | null };
@@ -182,3 +184,57 @@ export const getCreatorGameLeaderboard = (gameId: string) =>
 /** A link that opens the game in SkrimChat. */
 export const creatorGameLink = (gameId: string, origin: string = typeof window !== "undefined" ? window.location.origin : "") =>
   `${origin}/games/c/${encodeURIComponent(gameId)}`;
+
+// ---- Creator round 8: your games (Creator Dashboard → Games) -----------------
+
+export interface CreatorGameInput {
+  title: string;
+  description?: string;
+  category?: string;
+  orientation?: "any" | "portrait" | "landscape";
+  coverUrl?: string | null;
+}
+
+export const MAX_GAME_ZIP_BYTES = 25 * 1024 * 1024;
+
+export const listMyCreatorGames = async () => (await call<{ games: CreatorGame[] }>("GET", "/creator-games/mine")).games;
+export const createCreatorGame = async (input: CreatorGameInput) => (await call<{ game: CreatorGame }>("POST", "/creator-games", input)).game;
+export const updateCreatorGame = async (gameId: string, patch: Partial<CreatorGameInput>) =>
+  (await call<{ game: CreatorGame }>("PATCH", `/creator-games/${encodeURIComponent(gameId)}`, patch)).game;
+export const deleteCreatorGame = (gameId: string) => call<{ success: true }>("DELETE", `/creator-games/${encodeURIComponent(gameId)}`);
+
+/** Sends the zip as the raw body; the server checks every file and sends it for review. */
+export async function uploadCreatorGameVersion(gameId: string, zip: Blob): Promise<CreatorGameVersion> {
+  if (zip.size > MAX_GAME_ZIP_BYTES) throw new CreatorGamesApiError("The zip can be up to 25 MB.", 400);
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl()}/creator-games/${encodeURIComponent(gameId)}/versions`, {
+      method: "POST",
+      headers: { ...authHeaders(), "Content-Type": "application/zip" },
+      body: zip,
+    });
+  } catch {
+    throw new CreatorGamesApiError("Couldn't reach the server. Check your connection.", 0);
+  }
+  const data: any = await res.json().catch(() => ({}));
+  if (!res.ok || data?.success === false) {
+    const message = res.status === 413 ? "The zip is too big. It can be up to 25 MB."
+      : typeof data?.error === "string" ? data.error
+      : typeof data?.error?.message === "string" ? data.error.message
+      : `Upload failed (HTTP ${res.status})`;
+    throw new CreatorGamesApiError(message, res.status, typeof data?.code === "string" ? data.code : undefined);
+  }
+  return data.version as CreatorGameVersion;
+}
+
+/** Plain words for a game's state, for its owner. */
+export function gameStatusLabel(status: CreatorGameStatus): { text: string; tone: "gray" | "amber" | "green" | "red" } {
+  switch (status) {
+    case "draft": return { text: "Not uploaded yet", tone: "gray" };
+    case "in_review": return { text: "Waiting for review", tone: "amber" };
+    case "live": return { text: "Live in Discover", tone: "green" };
+    case "rejected": return { text: "Needs a change", tone: "red" };
+    case "hidden": return { text: "Hidden while it's checked", tone: "red" };
+    default: return { text: String(status), tone: "gray" };
+  }
+}
