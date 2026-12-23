@@ -232,10 +232,12 @@ export interface LeaderboardEntry {
 }
 
 /** GET /games/:gameType/leaderboard — real top scores, one row per distinct player (their own best for this game type). */
-export async function getLeaderboard(gameType: RealScoreGameType, opts?: { limit?: number; offset?: number }): Promise<LeaderboardEntry[]> {
+export async function getLeaderboard(gameType: RealScoreGameType, opts?: { limit?: number; offset?: number; window?: "daily" }): Promise<LeaderboardEntry[]> {
   const baseUrl = requireBaseUrl();
   const params = new URLSearchParams();
   if (opts?.limit) params.set("limit", String(opts.limit));
+  // Awaaz Uchhal daily run: only scores since the latest 6 AM India time
+  if (opts?.window) params.set("window", opts.window);
   if (opts?.offset) params.set("offset", String(opts.offset));
   const qs = params.toString();
   const res = await fetch(`${baseUrl}/games/${encodeURIComponent(gameType)}/leaderboard${qs ? `?${qs}` : ""}`, {

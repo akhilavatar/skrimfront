@@ -94,6 +94,18 @@ function buildHazardModel(skin: string): THREE.Object3D {
       const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.6, 5), lambert('#a16207')); stick.position.set(-0.45, 0.6, 0.2); stick.rotation.z = 0.8; g.add(stick);
       break;
     }
+    case 'handcart': {
+      const bed = new THREE.Mesh(new THREE.BoxGeometry(1, 0.3, 0.8), lambert('#b45309')); bed.position.y = 0.55; g.add(bed);
+      const load = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.35, 0.7), lambert('#16a34a')); load.position.y = 0.85; g.add(load); // a load of vegetables
+      for (const z of [0.45, -0.45]) { const w = wheel(0.25, '#1f2937'); w.position.set(0, 0.27, z); w.name = 'spin'; g.add(w); }
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 5), lambert('#78350f')); handle.rotation.z = 1.2; handle.position.set(-0.7, 0.75, 0); g.add(handle);
+      break;
+    }
+    case 'haystack': {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.5, 0.85, 10), lambert('#ca8a04')); m.position.y = 0.42; g.add(m);
+      const top = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.3, 10), lambert('#a16207')); top.position.y = 0.98; g.add(top);
+      break;
+    }
     case 'crow': {
       const b = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), lambert('#111827')); b.scale.set(1.3, 0.8, 0.7); b.position.y = 0.5; g.add(b);
       const beak = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 6), lambert('#374151')); beak.rotation.z = Math.PI / 2; beak.position.set(-0.45, 0.52, 0); g.add(beak);
@@ -135,6 +147,22 @@ function buildFlag(): { group: THREE.Group; cloth: THREE.Mesh } {
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.2, 6), lambert('#a8a29e')); pole.position.y = 1.1; g.add(pole);
   const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.45), new THREE.MeshLambertMaterial({ color: '#a855f7', side: THREE.DoubleSide })); cloth.position.set(0.37, 1.95, 0); g.add(cloth);
   return { group: g, cloth };
+}
+
+function buildGoats(): THREE.Object3D {
+  const g = new THREE.Group();
+  const cols = ['#f5f5f4', '#44403c', '#a8a29e'];
+  for (let i = 0; i < 3; i++) {
+    const goat = new THREE.Group();
+    const m = lambert(cols[i]);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.45, 0.4), m); body.position.y = 0.6; goat.add(body);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.28), m); head.position.set(0.5, 0.85, 0); goat.add(head);
+    for (const z of [0.08, -0.08]) { const h = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.2, 5), lambert('#57534e')); h.position.set(0.48, 1.06, z); h.rotation.z = 0.5; goat.add(h); }
+    for (const [x, z] of [[-0.3, 0.14], [0.3, 0.14], [-0.3, -0.14], [0.3, -0.14]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.4, 0.09), m); l.position.set(x, 0.2, z); l.name = 'leg'; goat.add(l); }
+    goat.position.set(-i * 0.9, 0, (i - 1) * 0.6);
+    g.add(goat);
+  }
+  return g;
 }
 
 function buildBull(): THREE.Object3D {
@@ -248,7 +276,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   scene.add(hero.group);
   const shadow = new THREE.Mesh(track(new THREE.CircleGeometry(0.35, 16)), track(new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.25 })));
   shadow.rotation.x = -Math.PI / 2; scene.add(shadow);
-  const bull = level.chase ? buildBull() : null;
+  const bull = level.chase ? (level.chase.skin === 'goats' ? buildGoats() : buildBull()) : null;
   if (bull) scene.add(bull);
 
   let camX = level.start.x + 3.5, camY = 2.4;
@@ -279,7 +307,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
       const m = hazardMeshes[i];
       if (hz.mover) {
         const x = hazardAt(hz, s.moverStart[i], t); m.position.x = x + hz.w / 2;
-        const spin = m.getObjectByName('spin'); if (spin && s.moverStart[i] !== null) spin.rotation.z = t * 8;
+        if (s.moverStart[i] !== null) m.traverse((c) => { if (c.name === 'spin') c.rotation.z = t * 8; });
       }
       if (hz.skin === 'crow') { m.children.forEach((c) => { if (c.name === 'wing') c.rotation.x = Math.sin(t * 14) * 0.6 * (c.position.z > 0 ? 1 : -1); }); }
     });
@@ -312,7 +340,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
       bull.position.set(s.chaserX, 0, 0);
       let top = 0; for (const sd of level.solids) if (s.chaserX >= sd.x && s.chaserX < sd.x + sd.w) top = sd.y + sd.h;
       bull.position.y = top;
-      bull.children.forEach((c, i) => { if (c.name === 'leg') c.rotation.z = Math.sin(t * 16 + i) * 0.5; });
+      bull.traverse((c) => { if (c.name === 'leg') c.rotation.z = Math.sin(t * 16 + c.position.x * 5 + c.position.z * 3) * 0.5; });
     }
 
     // camera follows smoothly
