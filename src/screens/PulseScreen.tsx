@@ -5640,8 +5640,12 @@ export default function PulseScreen() {
             </button>
             <PulseGrindBadge />
             {refreshing && <RefreshCw className="w-5 h-5 text-neon-purple animate-spin" />}
-            {/* VEL-B18: your profile picture. With Veil's Stealth mode on, a triple tap opens Veil. */}
-            <StealthAvatar className="w-9 h-9 rounded-full border border-white/10 object-cover" />
+            {/* VEL-B18: your profile picture. With Veil's Stealth mode on, a triple tap opens Veil.
+                Phones only: from 768px wide the sidebar is always shown, and it already has
+                your name (opens Identity) and Veil in its menu. */}
+            <div className="md:hidden" data-testid="pulse-profile-shortcut">
+              <StealthAvatar className="w-9 h-9 rounded-full border border-white/10 object-cover" />
+            </div>
           </div>
         </div>
 
