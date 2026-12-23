@@ -12,10 +12,12 @@ export const HAZARD_SKINS = [
   'toybox', 'dhol', 'sweetbox', 'balloonstand', 'stall', 'bigball', 'toytrain', 'kite', 'balloon', 'tent',
   // world 4: Railway Platform
   'suitcase', 'kettle', 'bedroll', 'trunks', 'parcels', 'portercart', 'trolley', 'pigeon', 'mailbags',
+  // world 5: Ghat
+  'diya', 'flowerbasket', 'lota', 'umbrella', 'flowerstall', 'brasspot', 'rickshaw', 'boat',
 ] as const;
 export type HazardSkin = (typeof HAZARD_SKINS)[number];
 
-export const CHASER_SKINS = ['bull', 'goats', 'buffalo', 'ducks', 'elephant', 'monkeys', 'dogs', 'engine'] as const;
+export const CHASER_SKINS = ['bull', 'goats', 'buffalo', 'ducks', 'elephant', 'monkeys', 'dogs', 'engine', 'cows'] as const;
 export type ChaserSkin = (typeof CHASER_SKINS)[number];
 
 /** Things that fly at head height (drawn thin, with flapping wings). */

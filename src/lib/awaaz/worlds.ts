@@ -74,7 +74,16 @@ export const WORLD_DEFS: WorldDef[] = [
     intro: { flat: 0, low: 0, gap: 0, planks: 0, step: 1, stairs: 1, mover: 2, double: 3, longgap: 3, tall: 4, blockplank: 4, flyer: 5, swing: 6, lift: 6, charpai: 7, mud: 8 },
     fastFrom: 9,
     newThings: ['Suitcases and tea kettles', 'Footbridge steps', 'Porter carts', 'Gaps between platforms', 'Trunks and parcel stacks', 'Pigeons', 'Swinging boards and lifts', 'Bouncy charpai', 'Spilled tea puddles', 'Fast luggage trolleys'],
+  },  {
+    world: 5, ground: 'ghat',
+    low: ['diya', 'flowerbasket', 'lota'], tall: ['umbrella', 'flowerstall'], mover: ['brasspot', 'rickshaw'], flyer: ['kite', 'pigeon'],
+    wall: 'boat', bouncer: 'charpai', plank: 'plank',
+    chasers: ['cows', 'monkeys', 'cows', 'monkeys', 'cows', 'monkeys', 'cows', 'monkeys', 'cows', 'cows'],
+    intro: { flat: 0, low: 0, step: 0, stairs: 0, gap: 1, double: 1, tall: 2, planks: 3, blockplank: 3, flyer: 4, mover: 5, longgap: 6, swing: 6, charpai: 7, lift: 7, mud: 8 },
+    fastFrom: 9,
+    newThings: ['Ghat steps, diyas and flower baskets', 'Gaps in the old steps', 'Big umbrellas and flower stalls', 'Planks to the boats', 'Kites and pigeons', 'Rolling brass pots', 'Long jumps and swinging boards', 'Bouncy charpai and lifts', 'Wet river mud', 'Fast cycle rickshaws'],
   },
+
 
 ];
 

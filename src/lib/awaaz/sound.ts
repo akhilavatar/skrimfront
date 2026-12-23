@@ -30,6 +30,8 @@ export const TUNES: { notes: number[]; bpm: number; tone?: OscillatorType }[] = 
   { notes: [5, 4, 5, 6, 5, 4, 3, -1, 4, 3, 2, 3, 4, 5, 4, -1], bpm: 132 },
   // 4 Railway Platform: a steady chugging line, like wheels on the rails
   { notes: [0, 0, 2, -1, 3, 3, 2, -1, 0, 0, 2, -1, 4, 3, 2, -1], bpm: 120, tone: 'triangle' },
+  // 5 Ghat: a slow evening bansuri by the river
+  { notes: [3, -1, 4, 3, 2, -1, 0, -1, 2, 3, 4, -1, 5, 4, 3, -1], bpm: 92 },
 ];
 
 export class GameSound {

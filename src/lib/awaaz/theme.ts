@@ -3,7 +3,7 @@
  * background, and the colours of its houses and trees.
  */
 /** Which background a world draws (decor.ts). */
-export const DECOR_KINDS = ['village', 'fields', 'mela', 'railway'] as const;
+export const DECOR_KINDS = ['village', 'fields', 'mela', 'railway', 'ghat'] as const;
 export type DecorKind = (typeof DECOR_KINDS)[number];
 
 export interface WorldTheme {
@@ -53,6 +53,12 @@ export const THEMES: WorldTheme[] = [
     sky: ['#fbbf24', '#fde68a'], fog: '#f5deb3', groundSide: '#57534e', groundTop: '#d6d3d1', water: '#44403c',
     decor: 'railway', houseColors: ['#fca5a5', '#fdba74', '#e7e5e4', '#fde68a'], treeColor: '#3f6212',
     chaser: 'dogs', mud: '#a16207', card: 'from-yellow-500 via-amber-400 to-red-400',
+  },
+  {
+    world: 5, name: 'Ghat', tagline: 'River steps, boats, kites and diyas', emoji: '🪔',
+    sky: ['#fb923c', '#fde68a'], fog: '#fcd9b0', groundSide: '#a47551', groundTop: '#e3c39d', water: '#0e7490',
+    decor: 'ghat', houseColors: ['#fef3c7', '#fed7aa', '#fecaca', '#e9d5ff', '#fde68a'], treeColor: '#4d7c0f',
+    chaser: 'cows', mud: '#6b5b4b', card: 'from-orange-500 via-amber-400 to-cyan-400',
   },
 ];
 
