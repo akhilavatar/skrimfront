@@ -38,6 +38,8 @@ export const TUNES: { notes: number[]; bpm: number; tone?: OscillatorType }[] = 
   { notes: [5, -1, 7, 5, 4, -1, 2, -1, 4, 5, 4, 2, 0, -1, 2, -1], bpm: 100 },
   // 8 Thar: a desert folk line over a steady beat
   { notes: [0, 2, 3, -1, 3, 4, 3, 2, 0, -1, 2, 0, -1, 0, 2, -1], bpm: 108, tone: 'triangle' },
+  // 9 Backwaters: a rowing song, strong on every beat like a boat crew
+  { notes: [0, 2, 4, 2, 0, 2, 4, -1, 5, 4, 2, 4, 5, 7, 5, -1], bpm: 126 },
 ];
 
 export class GameSound {

@@ -3,7 +3,7 @@
  * background, and the colours of its houses and trees.
  */
 /** Which background a world draws (decor.ts). */
-export const DECOR_KINDS = ['village', 'fields', 'mela', 'railway', 'ghat', 'city', 'hills', 'desert'] as const;
+export const DECOR_KINDS = ['village', 'fields', 'mela', 'railway', 'ghat', 'city', 'hills', 'desert', 'backwaters'] as const;
 export type DecorKind = (typeof DECOR_KINDS)[number];
 
 export interface WorldTheme {
@@ -77,6 +77,12 @@ export const THEMES: WorldTheme[] = [
     sky: ['#f59e0b', '#fef3c7'], fog: '#fde7b0', groundSide: '#c2924f', groundTop: '#e6c07b', water: '#92400e',
     decor: 'desert', houseColors: ['#e7c48d', '#f5deb3', '#d6a35c'], treeColor: '#65a30d',
     chaser: 'camels', mud: '#cf9a45', card: 'from-amber-600 via-orange-400 to-yellow-200',
+  },
+  {
+    world: 9, name: 'Backwaters', tagline: 'Houseboats, coconut trees and snake boat races', emoji: '🛶',
+    sky: ['#22d3ee', '#ecfccb'], fog: '#d9f99d', groundSide: '#6b4f2a', groundTop: '#4d7c0f', water: '#0e7490',
+    decor: 'backwaters', houseColors: ['#fef3c7', '#fde68a', '#bfdbfe', '#fbcfe8', '#ffffff'], treeColor: '#15803d',
+    chaser: 'snakeboat', mud: '#4d5d3a', card: 'from-teal-500 via-emerald-400 to-lime-200',
   },
 ];
 

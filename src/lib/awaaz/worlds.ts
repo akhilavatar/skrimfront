@@ -106,7 +106,16 @@ export const WORLD_DEFS: WorldDef[] = [
     intro: { flat: 0, low: 0, gap: 0, double: 0, step: 1, stairs: 1, mover: 2, tall: 3, longgap: 4, planks: 4, blockplank: 4, flyer: 5, swing: 6, charpai: 7, lift: 7, mud: 8 },
     fastFrom: 9,
     newThings: ['Cactus and saddle bags', 'Fort steps', 'Rolling tumbleweeds', 'Tall cactus and chhatris', 'Long jumps over sand pits', 'Peacocks', 'Swinging boards', 'Bouncy charpai and lifts', 'Soft sand', 'Fast camel carts'],
+  },  {
+    world: 9, ground: 'bank',
+    low: ['coconuts', 'fishbasket', 'bananabunch'], tall: ['coirstack', 'coconutstall'], mover: ['rollingcoconut', 'scooter'], flyer: ['kingfisher', 'crow'],
+    wall: 'houseboat', bouncer: 'charpai', plank: 'plank',
+    chasers: ['snakeboat', 'ducks', 'snakeboat', 'ducks', 'snakeboat', 'ducks', 'snakeboat', 'ducks', 'snakeboat', 'snakeboat'],
+    intro: { flat: 0, low: 0, gap: 0, planks: 0, double: 1, blockplank: 1, mover: 2, step: 3, stairs: 3, longgap: 3, tall: 4, flyer: 5, swing: 6, charpai: 7, lift: 7, mud: 8 },
+    fastFrom: 9,
+    newThings: ['Coconut piles and bank planks', 'Planks over the canals', 'Rolling coconuts', 'Steps and wide canals', 'Coir bales and coconut stalls', 'Kingfishers and crows', 'Swinging boards', 'Bouncy charpai and lifts', 'Muddy paddy banks', 'Fast scooters'],
   },
+
 
 
 
