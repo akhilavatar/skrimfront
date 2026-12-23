@@ -3,7 +3,7 @@
  * background, and the colours of its houses and trees.
  */
 /** Which background a world draws (decor.ts). */
-export const DECOR_KINDS = ['village', 'fields', 'mela', 'railway', 'ghat', 'city', 'hills'] as const;
+export const DECOR_KINDS = ['village', 'fields', 'mela', 'railway', 'ghat', 'city', 'hills', 'desert'] as const;
 export type DecorKind = (typeof DECOR_KINDS)[number];
 
 export interface WorldTheme {
@@ -71,6 +71,12 @@ export const THEMES: WorldTheme[] = [
     sky: ['#38bdf8', '#e0f2fe'], fog: '#e0f2fe', groundSide: '#57534e', groundTop: '#9ca3af', water: '#0c4a6e',
     decor: 'hills', houseColors: ['#fca5a5', '#93c5fd', '#fde68a', '#a7f3d0', '#f5f5f4'], treeColor: '#14532d',
     chaser: 'yaks', mud: '#e0f2fe', card: 'from-sky-500 via-cyan-300 to-white',
+  },
+  {
+    world: 8, name: 'Thar', tagline: 'Sand dunes, camels, sandstorms and forts', emoji: '🐪',
+    sky: ['#f59e0b', '#fef3c7'], fog: '#fde7b0', groundSide: '#c2924f', groundTop: '#e6c07b', water: '#92400e',
+    decor: 'desert', houseColors: ['#e7c48d', '#f5deb3', '#d6a35c'], treeColor: '#65a30d',
+    chaser: 'camels', mud: '#cf9a45', card: 'from-amber-600 via-orange-400 to-yellow-200',
   },
 ];
 

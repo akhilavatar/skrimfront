@@ -98,7 +98,16 @@ export const WORLD_DEFS: WorldDef[] = [
     intro: { flat: 0, low: 0, step: 0, gap: 0, stairs: 1, double: 1, mover: 2, longgap: 3, planks: 3, tall: 4, blockplank: 5, flyer: 5, swing: 6, lift: 7, charpai: 7, mud: 8 },
     fastFrom: 9,
     newThings: ['Rocks and milestones', 'Hill steps', 'Landslide rocks', 'Gaps in the mountain road', 'Boulders and log piles', 'Eagles', 'Swinging bridges', 'Bouncy charpai and lifts', 'Snow slush', 'Fast mountain jeeps'],
+  },  {
+    world: 8, ground: 'sand',
+    low: ['cactus', 'saddlebag', 'clayjars'], tall: ['tallcactus', 'chhatri'], mover: ['tumbleweed', 'camelcart'], flyer: ['peacock'],
+    wall: 'sanddune', bouncer: 'charpai', plank: 'plank',
+    chasers: ['camels', 'sandstorm', 'camels', 'sandstorm', 'camels', 'sandstorm', 'camels', 'sandstorm', 'camels', 'sandstorm'],
+    intro: { flat: 0, low: 0, gap: 0, double: 0, step: 1, stairs: 1, mover: 2, tall: 3, longgap: 4, planks: 4, blockplank: 4, flyer: 5, swing: 6, charpai: 7, lift: 7, mud: 8 },
+    fastFrom: 9,
+    newThings: ['Cactus and saddle bags', 'Fort steps', 'Rolling tumbleweeds', 'Tall cactus and chhatris', 'Long jumps over sand pits', 'Peacocks', 'Swinging boards', 'Bouncy charpai and lifts', 'Soft sand', 'Fast camel carts'],
   },
+
 
 
 
