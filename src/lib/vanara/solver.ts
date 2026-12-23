@@ -51,6 +51,13 @@ function groundMoves(): Gen[] {
       return RJ;
     });
   }
+  // a third jump (only does something with Saras the crane)
+  moves.push((s, i) => {
+    if (i > 2 && (s.hero.onGround || s.hero.swing)) return null;
+    if (i > 300) return null;
+    if (!s.friends.includes('saras')) return null;
+    return i < 20 ? RJ : i < 22 ? R : i < 40 ? RJ : i < 42 ? R : RJ;
+  });
   return moves;
 }
 
@@ -72,6 +79,7 @@ function swingMoves(): Gen[] {
 }
 
 const GROUND = groundMoves();
+const GROUND_CAGE = [GROUND[1], ...GROUND.filter((_, i) => i !== 1)];
 const SWING = swingMoves();
 
 export function solve(level: Level, opts: { maxNodes?: number } = {}): SolveResult {
@@ -99,7 +107,7 @@ export function solve(level: Level, opts: { maxNodes?: number } = {}): SolveResu
     const h = s.hero;
     const mode = h.swing ? `s${h.swing.hook}` : h.onGround ? 'g' : 'a';
     let calm = 0; for (let i = 0; i < s.creatures.length && i < 30; i++) if (s.creatures[i].calmed) calm |= 1 << i;
-    return `${Math.round(h.x * 4)}|${Math.round(h.y * 4)}|${mode}|${calm}${dynamic ? '|' + Math.round(s.t * 2) : ''}`;
+    return `${Math.round(h.x * 4)}|${Math.round(h.y * 4)}|${mode}|${calm}|${s.friends.join('')}${dynamic ? '|' + Math.round(s.t * 2) : ''}`;
   };
 
   // Best-first: always carry on from the furthest place reached so far (ties: the earliest).
@@ -119,7 +127,8 @@ export function solve(level: Level, opts: { maxNodes?: number } = {}): SolveResu
     }
     return top;
   };
-  const prio = (s: State) => s.hero.x * 10 - s.t;
+  // a freed friend counts as a few steps ahead (it may be the only way on)
+  const prio = (s: State) => s.hero.x * 10 - s.t + s.friends.length * 40;
 
   const start = newState(level);
   push({ s: start, parent: -1, rec: [], prio: prio(start) });
@@ -129,7 +138,9 @@ export function solve(level: Level, opts: { maxNodes?: number } = {}): SolveResu
     if (++nodes > maxNodes) break;
     const id = pop();
     const cur = all[id].s;
-    const moves = cur.hero.swing ? SWING : GROUND;
+    // a cage just ahead: try swinging at it first
+    const cageAhead = (level.cages ?? []).some((cg, i) => !cur.cagesOpen[i] && cg.x - cur.hero.x > 0 && cg.x - cur.hero.x < 6);
+    const moves = cur.hero.swing ? SWING : cageAhead ? GROUND_CAGE : GROUND;
     for (const gen of moves) {
       const c = cloneState(cur);
       const rec: Input[] = [];

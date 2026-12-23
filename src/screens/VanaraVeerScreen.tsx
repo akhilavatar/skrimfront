@@ -49,7 +49,11 @@ function quality(): 'low' | 'medium' | 'high' {
 }
 /** What's new in each part (100 levels) of a kingdom. */
 function partNote(part: number): string {
-  return part >= 5 ? 'New: three-rope swings, creature gauntlets, log lifts' : part >= 2 ? 'New: rope chains, stone beetles, floating logs' : 'Ropes, boars, snakes and hornets';
+  return part >= 5 ? 'New: three-rope swings, creature gauntlets, log lifts'
+    : part >= 3 ? 'Rope chains, stone beetles, floating logs'
+    : part === 2 ? 'New: rope chains, stone beetles, floating logs, 🕊️ Saras the crane'
+    : part === 1 ? 'New friend: 🐅 Bagh the tiger'
+    : 'Ropes, boars, snakes, hornets · friends 🐘 Haathi and 🦚 Mor';
 }
 
 function DailyBoard({ board, onClose }: { board: LeaderboardEntry[] | null; onClose: () => void }) {
@@ -148,7 +152,14 @@ function KingdomMap({ all, onPlay, onDaily }: { all: KingdomProgress; onPlay: (l
 
 // ---------------------------------------------------------------- the game
 
-interface Hud { kaudi: number; hearts: number; progress: number; spin: number }
+interface Hud { kaudi: number; hearts: number; progress: number; spin: number; friends: string }
+/** Animal friends: freed from cages, each helps for the rest of the level. */
+const FRIENDS: Record<string, { emoji: string; name: string; help: string }> = {
+  haathi: { emoji: '🐘', name: 'Haathi', help: 'smashes cracked walls' },
+  mor: { emoji: '🦚', name: 'Mor', help: 'hold jump while falling to glide' },
+  bagh: { emoji: '🐅', name: 'Bagh', help: 'you run faster' },
+  saras: { emoji: '🕊️', name: 'Saras', help: 'press jump a third time in the air' },
+};
 interface Result {
   won: boolean; stars: number; score: number; kaudi: number; total: number; calmed: number; canContinue: boolean;
   /** first clear only: a weapon that opens on the next level, or the upgrade this level earned */
@@ -206,7 +217,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
   const phaseRef = useRef(phase); phaseRef.current = phase;
   const [paused, setPaused] = useState(false);
   const pausedRef = useRef(false); pausedRef.current = paused;
-  const [hud, setHud] = useState<Hud>({ kaudi: 0, hearts: HEARTS, progress: 0, spin: 1 });
+  const [hud, setHud] = useState<Hud>({ kaudi: 0, hearts: HEARTS, progress: 0, spin: 1, friends: '' });
   const [result, setResult] = useState<Result | null>(null);
   const [loading, setLoading] = useState(true);
   const scorePlay = useGameScoreSession('vanara_play');
@@ -218,10 +229,10 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
 
   const start = useCallback(() => {
     stateRef.current = newState(level, loadout());
-    setInHand(picked); pendingWeapon.current = null; setWheel(false);
+    setInHand(picked); pendingWeapon.current = null; setWheel(false); hudFriends.current = ''; setFriendNote(null);
     held.current = { left: false, right: false, jump: false, attack: false, dash: false, special: false };
     setResult(null);
-    setHud({ kaudi: 0, hearts: HEARTS, progress: 0, spin: 1 });
+    setHud({ kaudi: 0, hearts: HEARTS, progress: 0, spin: 1, friends: '' });
     finishedRef.current = false;
     score.beginSession();
     setPhase('playing');
@@ -286,7 +297,13 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
         if (s.status !== 'playing') finish(s);
         const progress = Math.max(0, Math.min(1, (s.hero.x - level.start.x) / (level.finish.x - level.start.x)));
         const spin = 1 - Math.max(0, s.hero.spinCd) / SPIN_CD;
-        setHud((h) => (h.kaudi !== s.kaudiCount || h.hearts !== s.hearts || Math.abs(h.progress - progress) > 0.01 || Math.abs(h.spin - spin) > 0.04 ? { kaudi: s.kaudiCount, hearts: s.hearts, progress, spin } : h));
+        const friends = s.friends.join(',');
+        if (friends !== hudFriends.current) {
+          const added = s.friends.find((f) => !hudFriends.current.split(',').includes(f));
+          hudFriends.current = friends;
+          if (added) { setFriendNote(`${FRIENDS[added].emoji} ${FRIENDS[added].name} joined: ${FRIENDS[added].help}!`); window.setTimeout(() => setFriendNote(null), 3500); }
+        }
+        setHud((h) => (h.kaudi !== s.kaudiCount || h.hearts !== s.hearts || Math.abs(h.progress - progress) > 0.01 || Math.abs(h.spin - spin) > 0.04 || h.friends !== friends ? { kaudi: s.kaudiCount, hearts: s.hearts, progress, spin, friends } : h));
       } else acc = 0;
       try { rendererRef.current?.draw(s); } catch { /* a broken frame shouldn't stop the game */ }
       raf = requestAnimationFrame(loop);
@@ -303,6 +320,8 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
     setPhase('playing');
   };
   const inHandRef = useRef<WeaponId>(picked);
+  const hudFriends = useRef('');
+  const [friendNote, setFriendNote] = useState<string | null>(null);
   /** Switch to a weapon (while playing), or pick it for the next start. */
   const choose = (id: WeaponId) => {
     if (!weapons.includes(id)) return;
@@ -405,6 +424,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
       <div className="flex items-center justify-center gap-3 px-4 pb-2 text-xs font-bold">
         <span className="flex items-center gap-0.5" aria-label={`${hud.hearts} hearts left`}>{Array.from({ length: HEARTS }, (_, i) => <Heart key={i} className={`w-4 h-4 ${i < hud.hearts ? 'fill-red-500 text-red-500' : 'text-white/20'}`} />)}</span>
         <span className="px-2.5 py-1 rounded-full bg-white/5 text-amber-100">🐚 {hud.kaudi}/{level.kaudi.length}</span>
+        {hud.friends && <span className="px-2 py-1 rounded-full bg-white/5" aria-label={`Friends: ${hud.friends.split(',').map((f) => FRIENDS[f]?.name).join(', ')}`}>{hud.friends.split(',').map((f) => FRIENDS[f]?.emoji).join('')}</span>}
         {weapons.length > 1 && <span className="px-2.5 py-1 rounded-full bg-white/5 text-white/80">{WEAPONS[inHand].emoji} {WEAPONS[inHand].name}{tiers[inHand] ? ` ★${tiers[inHand]}` : ''}</span>}
         <div className="flex-1 max-w-[140px] h-2 rounded-full bg-white/10 overflow-hidden" aria-hidden="true"><div className="h-full bg-emerald-400" style={{ width: `${hud.progress * 100}%` }} /></div>
       </div>
@@ -412,6 +432,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
       <div className="relative mx-3 rounded-3xl overflow-hidden border border-white/10 select-none" style={{ touchAction: 'none' }} onContextMenu={(e) => e.preventDefault()}>
         <canvas ref={canvasRef} className="block w-full" style={{ height: 'min(58dvh, 66vw)' }} />
         {loading && <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-white text-sm font-bold">Getting the level ready…</div>}
+        {friendNote && phase === 'playing' && <p role="status" className="absolute top-3 inset-x-0 mx-auto w-fit max-w-[90%] px-3 py-1.5 rounded-full bg-black/70 text-white text-xs font-bold text-center">{friendNote}</p>}
         {phase === 'ready' && !loading && (
           <button onClick={start} className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 text-center p-4">
             <span className="text-white text-2xl font-black">{level.name}</span>

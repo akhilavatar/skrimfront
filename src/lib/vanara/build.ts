@@ -8,7 +8,7 @@
  * ground. Hooks and floating logs are measured from `x`: they hang over
  * what comes next.
  */
-import type { Creature, Hazard, Hook, Level, Solid } from './engine';
+import type { Cage, Creature, FriendId, Hazard, Hook, Level, Solid } from './engine';
 
 /** How the creatures of the jungle look and move (kind → size, speed, health, flying). */
 export interface CreatureDef { w: number; h: number; speed: number; hp: number; fly?: { amp: number; period: number }; armored?: boolean; flyY?: number }
@@ -32,6 +32,7 @@ export class LevelBuilder {
   kaudi: { x: number; y: number }[] = [];
   jamun: { x: number; y: number }[] = [];
   checkpoints: { x: number; y: number }[] = [];
+  cages: Cage[] = [];
   constructor(public groundSkin = 'jungle', startLen = 6) {
     this.ground(startLen);
   }
@@ -87,6 +88,10 @@ export class LevelBuilder {
   shellAt(x: number, y: number): this { this.kaudi.push({ x, y }); return this; }
   /** A jamun fruit (heals one heart). */
   fruit(dx: number, y = 0.7): this { this.jamun.push({ x: this.seg + dx, y: this.top + y }); return this; }
+  /** A bamboo cage with an animal friend, on the ground. */
+  cage(dx: number, friend: FriendId): this { this.cages.push({ x: this.seg + dx, y: this.top, friend }); return this; }
+  /** A cracked stone wall: only Haathi the elephant can smash it. */
+  crackWall(dx: number, w: number, h: number): this { this.solids.push({ x: this.seg + dx, y: this.top, w, h, skin: 'crackwall', breakable: true }); return this; }
   checkpoint(dx: number): this { this.checkpoints.push({ x: this.seg + dx, y: this.top }); return this; }
   /** Ends the level: a last stretch of ground with the torana bell gate on it. */
   done(meta: { id: number; kingdom: number; name: string; breather?: boolean }): Level {
@@ -98,6 +103,7 @@ export class LevelBuilder {
       finish: { x: gateX, y: this.solids[this.solids.length - 1].y + this.solids[this.solids.length - 1].h },
       solids: this.solids, hooks: this.hooks, hazards: this.hazards, creatures: this.creatures,
       kaudi: this.kaudi, jamun: this.jamun, checkpoints: this.checkpoints,
+      ...(this.cages.length ? { cages: this.cages } : {}),
     };
   }
 }

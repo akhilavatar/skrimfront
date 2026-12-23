@@ -65,6 +65,13 @@ export const DASH_CD = 0.55;
 export const SPIN_T = 0.45;        // the special spin lasts this long
 export const SPIN_R = 1.9;         // and reaches this far around Veer
 export const SPIN_CD = 4;          // seconds to charge again
+export const TIGER_RUN = 1.35;     // Bagh the tiger: run this much faster
+export const GLIDE_VMAX = 2.2;     // Mor the peacock: fall no faster than this while holding jump
+export const CRANE_V = 11;         // Saras the crane: a third jump in the air
+export const CAGE_W = 1.1, CAGE_H = 1.3;
+
+/** Animal friends, freed from bamboo cages; each stays for the rest of the level and helps. */
+export type FriendId = 'haathi' | 'mor' | 'bagh' | 'saras';
 
 export interface Input { dir: -1 | 0 | 1; jump: boolean; attack: boolean; dash?: boolean; special?: boolean; weapon?: WeaponId }
 export const IDLE: Input = { dir: 0, jump: false, attack: false };
@@ -74,6 +81,8 @@ export interface Solid {
   x: number; y: number; w: number; h: number;
   skin: string;
   oneWay?: boolean;
+  /** a cracked wall: Haathi the elephant smashes through it */
+  breakable?: boolean;
   /** moves back and forth (sine), period in seconds */
   move?: { ax: number; ay: number; period: number; phase: number };
 }
@@ -93,6 +102,8 @@ export interface Creature {
   /** a hard shell in front: only hits from behind, the third hit of a combo, or the spin count */
   armored?: boolean;
 }
+/** A bamboo cage with an animal friend inside; hit it with anything to free the friend. */
+export interface Cage { x: number; y: number; friend: FriendId }
 export interface Level {
   id: number;
   /** kingdom number, 1 to 10 */
@@ -110,6 +121,7 @@ export interface Level {
   checkpoints: { x: number; y: number }[];
   /** a quiet "breather" level (easier) */
   breather?: boolean;
+  cages?: Cage[];
 }
 
 export interface Swing { hook: number; len: number; ang: number; omega: number }
@@ -166,10 +178,14 @@ export interface State {
   projectiles: Projectile[];
   /** hits landed with each weapon (for the result card) */
   weaponHits: Partial<Record<WeaponId, number>>;
+  /** cages opened, friends with Veer, and walls smashed (solid indexes) */
+  cagesOpen: boolean[];
+  friends: FriendId[];
+  broken: number[];
   /** what just happened (for sounds and effects); cleared by the caller */
   events: GameEvent[];
 }
-export type GameEvent = 'jump' | 'jump2' | 'land' | 'grab' | 'release' | 'swing' | 'combo3' | 'dash' | 'spin' | 'throw' | 'quake' | 'block' | 'switch' | 'hitCreature' | 'clang' | 'calm' | 'kaudi' | 'jamun' | 'hit' | 'fall' | 'checkpoint' | 'win' | 'lose';
+export type GameEvent = 'jump' | 'jump2' | 'jump3' | 'glide' | 'free' | 'smash' | 'land' | 'grab' | 'release' | 'swing' | 'combo3' | 'dash' | 'spin' | 'throw' | 'quake' | 'block' | 'switch' | 'hitCreature' | 'clang' | 'calm' | 'kaudi' | 'jamun' | 'hit' | 'fall' | 'checkpoint' | 'win' | 'lose';
 
 export interface Loadout { weapons?: WeaponId[]; tiers?: Partial<Record<WeaponId, number>>; weapon?: WeaponId }
 
@@ -193,8 +209,13 @@ export function newState(level: Level, loadout: Loadout = {}): State {
     checkpoint: { ...level.start },
     status: 'playing', jumps: 0, swings: 0, dashes: 0, continues: 0, events: [],
     weapon, weapons, tiers: { ...(loadout.tiers ?? {}) }, blocking: false, projectiles: [], weaponHits: {},
+    cagesOpen: (level.cages ?? []).map(() => false), friends: [], broken: [],
   };
 }
+
+/** Is solid i still there (not a smashed wall)? */
+export const solidHere = (s: State, i: number) => s.broken.length === 0 || !s.broken.includes(i);
+export const hasFriend = (s: State, f: FriendId) => s.friends.includes(f);
 
 /** The weapon in hand, with its upgrades. */
 export function weaponStats(s: State): WeaponDef { return statsAt(s.weapon, s.tiers[s.weapon] ?? 0); }
@@ -220,6 +241,7 @@ export function cloneState(s: State): State {
     creatures: s.creatures.map((c) => ({ ...c })),
     kaudi: s.kaudi.slice(), jamun: s.jamun.slice(),
     weapons: s.weapons, tiers: s.tiers, weaponHits: { ...s.weaponHits },
+    cagesOpen: s.cagesOpen.slice(), friends: s.friends.slice(), broken: s.broken.slice(),
     projectiles: s.projectiles.map((p) => ({ ...p, hit: p.hit.slice() })),
     checkpoint: { ...s.checkpoint },
     events: [],
@@ -356,14 +378,15 @@ function moveStep(s: State, level: Level, input: Input, jumpPressed: boolean, t0
   }
 
   // horizontal: build up to running speed; stop quickly when no direction is held
-  const target = input.dir * RUN;
+  const run = hasFriend(s, 'bagh') ? RUN * TIGER_RUN : RUN;
+  const target = input.dir * run;
   const acc = h.onGround ? ACCEL_GROUND : ACCEL_AIR;
   if (h.dashT > 0) {
     h.dashT -= DT; h.vx = h.facing * DASH_V; h.vy = 0; // a dash flies flat
     if (h.dashT <= 0) h.vx = h.facing * RUN;
-  } else if (!h.onGround && input.dir !== 0 && Math.sign(h.vx) === input.dir && Math.abs(h.vx) > RUN) {
+  } else if (!h.onGround && input.dir !== 0 && Math.sign(h.vx) === input.dir && Math.abs(h.vx) > run) {
     // flung by a swing: keep most of that speed while still steering the same way
-    h.vx -= Math.sign(h.vx) * Math.min(Math.abs(h.vx) - RUN, AIR_DRAG * DT);
+    h.vx -= Math.sign(h.vx) * Math.min(Math.abs(h.vx) - run, AIR_DRAG * DT);
   } else if (h.vx < target) h.vx = Math.min(target, h.vx + acc * DT);
   else if (h.vx > target) h.vx = Math.max(target, h.vx - acc * DT);
 
@@ -375,6 +398,10 @@ function moveStep(s: State, level: Level, input: Input, jumpPressed: boolean, t0
   } else if (jumpPressed && !canGroundJump && h.jumpsUsed < 2) {
     h.vy = JUMP2_V; h.jumpsUsed = 2; h.rising = true; h.jumpBufferT = 0;
     s.jumps += 1; s.events.push('jump2');
+  } else if (jumpPressed && !canGroundJump && h.jumpsUsed === 2 && hasFriend(s, 'saras')) {
+    // Saras the crane lifts Veer once more
+    h.vy = CRANE_V; h.jumpsUsed = 3; h.rising = true; h.jumpBufferT = 0;
+    s.jumps += 1; s.events.push('jump3');
   }
   if (h.rising && (!input.jump || h.vy <= 0)) { if (h.vy > 0 && !input.jump) h.vy *= JUMP_CUT; h.rising = false; }
 
@@ -403,16 +430,21 @@ function moveStep(s: State, level: Level, input: Input, jumpPressed: boolean, t0
     }
   }
 
-  if (!h.onGround && h.dashT <= 0) { h.vy -= G * DT; if (h.vy < -24) h.vy = -24; }
+  if (!h.onGround && h.dashT <= 0) {
+    h.vy -= G * DT; if (h.vy < -24) h.vy = -24;
+    // Mor the peacock: hold jump while falling to glide
+    if (input.jump && !h.rising && h.vy < -GLIDE_VMAX && hasFriend(s, 'mor')) { h.vy = -GLIDE_VMAX; if (s.t % 0.5 < DT) s.events.push('glide'); }
+  }
 
   // move and collide: x, then y
   const prevX = h.x, prevY = h.y;
   h.x += h.vx * DT;
   for (let i = 0; i < level.solids.length; i++) {
     const sd = level.solids[i];
-    if (sd.oneWay) continue;
+    if (sd.oneWay || !solidHere(s, i)) continue;
     const p = solidAt(sd, s.t);
     if (overlap(h.x, h.y + 0.02, HERO_W, HERO_H - 0.04, p.x, p.y, sd.w, sd.h)) {
+      if (sd.breakable && hasFriend(s, 'haathi')) { s.broken.push(i); s.events.push('smash'); continue; }
       if (prevX + HERO_W <= p.x + 0.05) h.x = p.x - HERO_W - 0.001;
       else if (prevX >= p.x + sd.w - 0.05) h.x = p.x + sd.w + 0.001;
       h.vx = 0;
@@ -423,6 +455,7 @@ function moveStep(s: State, level: Level, input: Input, jumpPressed: boolean, t0
     h.y += h.vy * DT;
     for (let i = 0; i < level.solids.length; i++) {
       const sd = level.solids[i];
+      if (!solidHere(s, i)) continue;
       const p = solidAt(sd, s.t);
       const top = p.y + sd.h;
       if (h.x + HERO_W <= p.x + 0.02 || h.x >= p.x + sd.w - 0.02) continue;
@@ -438,12 +471,13 @@ function moveStep(s: State, level: Level, input: Input, jumpPressed: boolean, t0
     }
   } else {
     // walked off an edge?
-    const sd = level.solids[h.standing];
+    const sd = solidHere(s, h.standing) ? level.solids[h.standing] : undefined;
     const p = sd ? solidAt(sd, s.t) : null;
-    const under = p && h.x + HERO_W > p.x + 0.02 && h.x < p.x + sd.w - 0.02;
+    const under = p && sd && h.x + HERO_W > p.x + 0.02 && h.x < p.x + sd.w - 0.02;
     if (!under) {
       let found = -1;
       for (let i = 0; i < level.solids.length; i++) {
+        if (!solidHere(s, i)) continue;
         const q = level.solids[i], qp = solidAt(q, s.t);
         if (Math.abs(qp.y + q.h - h.y) < 0.05 && h.x + HERO_W > qp.x + 0.02 && h.x < qp.x + q.w - 0.02) { found = i; break; }
       }
@@ -475,8 +509,9 @@ function swingStep(s: State, level: Level, input: Input) {
   const px = h.x, py = h.y;
   placeOnSwing(h, level);
   // swung into a rock? bounce back a little
-  for (const sd of level.solids) {
-    if (sd.oneWay) continue;
+  for (let i = 0; i < level.solids.length; i++) {
+    const sd = level.solids[i];
+    if (sd.oneWay || !solidHere(s, i)) continue;
     const p = solidAt(sd, s.t);
     if (overlap(h.x, h.y, HERO_W, HERO_H, p.x, p.y, sd.w, sd.h)) { sw.ang = prevAng; sw.omega *= -0.3; h.x = px; h.y = py; break; }
   }
@@ -497,6 +532,21 @@ function creaturesStep(s: State, level: Level) {
   const hand = wpn.kind === 'melee' || wpn.kind === 'reach' || wpn.kind === 'shield';
   const box = hand ? lathiBox(h, wpn.range) : null;
   projectilesStep(s, level);
+  // cages: any hit frees the friend inside
+  (level.cages ?? []).forEach((cg, i) => {
+    if (s.cagesOpen[i]) return;
+    const cx = cg.x - CAGE_W / 2;
+    const hcx = h.x + HERO_W / 2, hcy = h.y + HERO_H / 2;
+    const hitBox = box && overlap(box.x, box.y, box.w, box.h, cx, cg.y, CAGE_W, CAGE_H);
+    const hitSpin = h.spinT > 0 && Math.hypot(cg.x - hcx, cg.y + CAGE_H / 2 - hcy) <= SPIN_R + CAGE_W / 2;
+    const hitQuake = s.weapon === 'dhol' && h.attackT > 0 && Math.abs(cg.x - hcx) <= wpn.range + 0.5 && Math.abs(cg.y - h.y) < 1.2;
+    const hitShot = s.projectiles.some((p) => overlap(p.x - PROJ_R, p.y - PROJ_R, PROJ_R * 2, PROJ_R * 2, cx, cg.y, CAGE_W, CAGE_H));
+    if (hitBox || hitSpin || hitQuake || hitShot) {
+      s.cagesOpen[i] = true;
+      if (!s.friends.includes(cg.friend)) s.friends.push(cg.friend);
+      s.events.push('free');
+    }
+  });
   for (let i = 0; i < level.creatures.length; i++) {
     const def = level.creatures[i], c = s.creatures[i];
     if (c.calmed) continue;
@@ -612,8 +662,9 @@ function projectilesStep(s: State, level: Level) {
     if (p.t > p.life) continue;
     // walls stop most things (a valari turns back, a chakri stops and spins)
     let blocked = false;
-    for (const sd of level.solids) {
-      if (sd.oneWay) continue;
+    for (let i = 0; i < level.solids.length; i++) {
+      const sd = level.solids[i];
+      if (sd.oneWay || !solidHere(s, i)) continue;
       const q = solidAt(sd, s.t);
       if (p.x > q.x && p.x < q.x + sd.w && p.y > q.y && p.y < q.y + sd.h) { blocked = true; break; }
     }
