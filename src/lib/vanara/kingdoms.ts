@@ -13,10 +13,13 @@ export interface KingdomDef {
   low: string;
   flyer: string;
   armored: string;
+  /** bosses: every 10th level, every 100th level, and the kingdom's last level */
+  bosses: { mini: [string, string]; guardian: [string, string]; kingdom: [string, string] };
 }
 
 export const KINGDOM_DEFS: KingdomDef[] = [
-  { kingdom: 1, ground: 'jungle', hazard: 'thorns', hooks: ['rope', 'branch', 'rope', 'bell'], walker: 'boar', low: 'snake', flyer: 'hornet', armored: 'beetle' },
+  { kingdom: 1, ground: 'jungle', hazard: 'thorns', hooks: ['rope', 'branch', 'rope', 'bell'], walker: 'boar', low: 'snake', flyer: 'hornet', armored: 'beetle',
+    bosses: { mini: ['kantaRaja', 'Kaanta Raja'], guardian: ['pattharGaj', 'Patthar Gaj'], kingdom: ['vanRakshak', 'Van Rakshak'] } },
 ];
 
 export function kingdomDef(k: number): KingdomDef { return KINGDOM_DEFS.find((d) => d.kingdom === k) ?? KINGDOM_DEFS[0]; }

@@ -5,8 +5,9 @@
 import * as THREE from 'three';
 import { ATTACK_T, HERO_H, HERO_W, SPIN_R, SPIN_T, solidAt, type Level, type State } from './engine';
 import { kingdomTheme } from './theme';
-import { buildBackground, buildCage, buildCrackWall, buildCreature, buildFriend, buildFlag, buildGate, buildHeldWeapon, buildHook, buildProjectile, buildThorns, buildVeer, lambert, setCalmed } from './models';
+import { buildBackground, buildBoss, buildLockStone, buildCage, buildCrackWall, buildCreature, buildFriend, buildFlag, buildGate, buildHeldWeapon, buildHook, buildProjectile, buildThorns, buildVeer, lambert, setCalmed } from './models';
 import { ELEMENT_COLORS, WEAPONS } from './weapons';
+import { SEED_R, WAVE_H, WAVE_W } from './boss';
 
 export interface Renderer { draw(s: State): void; resize(): void; dispose(): void }
 export interface RenderOptions { quality: 'low' | 'medium' | 'high' }
@@ -42,6 +43,8 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     if (sd.skin === 'branch' || sd.skin === 'log') {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(sd.h * 0.6, sd.h * 0.6, sd.w, 8), woodMat); m.rotation.z = Math.PI / 2; m.position.set(sd.w / 2, sd.h / 2, 0); grp.add(m);
       if (sd.skin === 'branch') for (let x = 0.3; x < sd.w; x += 0.8) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 5), lambert(th.leaf)); l.position.set(x, sd.h + 0.08, -0.25); grp.add(l); }
+    } else if (sd.skin === 'lockstone') {
+      grp.add(buildLockStone());
     } else if (sd.skin === 'crackwall') {
       grp.add(buildCrackWall(sd.w, sd.h));
     } else if (sd.skin === 'rock') {
@@ -88,6 +91,22 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   spinRing.visible = false; scene.add(spinRing);
   const streak = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.5), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, side: THREE.DoubleSide }));
   streak.visible = false; scene.add(streak);
+
+  // the boss, its shockwaves and seeds, and the bracelet power's flash
+  const bossDef = level.boss;
+  const bossMesh = bossDef ? buildBoss(bossDef.kind) : null;
+  if (bossMesh && bossDef) {
+    const base = bossDef.kind === 'vanRakshak' ? { w: 1.4, h: 2.4 } : bossDef.kind === 'pattharGaj' ? { w: 1.0, h: 0.75 } : { w: 1.1, h: 0.8 };
+    bossMesh.scale.set(bossDef.w / base.w, bossDef.h / base.h, bossDef.w / base.w * 0.8);
+    scene.add(bossMesh);
+  }
+  const waveMeshes: THREE.Mesh[] = [];
+  const seedMeshes: THREE.Mesh[] = [];
+  const waveMat = new THREE.MeshLambertMaterial({ color: '#a16207', transparent: true, opacity: 0.85 });
+  const seedMat = lambert('#3f6212');
+  const powerRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.08, 6, 28), new THREE.MeshBasicMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.6 }));
+  powerRing.visible = false; scene.add(powerRing);
+  let bossCalmShown = false;
 
   // cages with friends inside, and friends trotting behind Veer
   const cages = (level.cages ?? []).map((cg) => {
@@ -155,8 +174,36 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     if (s.status === 'won' && rangAt < 0) rangAt = t;
     gate.bell.rotation.z = rangAt >= 0 ? Math.sin((t - rangAt) * 14) * 0.5 * Math.exp(-(t - rangAt) * 1.5) : Math.sin(t) * 0.03;
 
+    // the boss
+    if (bossMesh && bossDef && s.boss) {
+      const b = s.boss;
+      bossMesh.position.set(b.x + bossDef.w / 2, b.y + (b.phase === 'stomp' && b.phaseT < 0.2 ? Math.sin(b.phaseT * 15) * 0.6 : 0), 0);
+      bossMesh.rotation.y = b.dir > 0 ? Math.PI : 0;
+      bossMesh.position.x += b.phase === 'wind' ? Math.sin(t * 50) * 0.05 : 0;
+      const stars = bossMesh.getObjectByName('stars');
+      if (stars) { stars.visible = b.phase === 'dizzy'; stars.position.y = (bossDef.kind === 'vanRakshak' ? 2.7 : 1.1); stars.rotation.y = t * 6; }
+      bossMesh.visible = !(b.flashT > 0 && Math.floor(t * 20) % 2 === 0);
+      if (b.phase === 'calm' && !bossCalmShown) { setCalmed(bossMesh, true); bossCalmShown = true; bossMesh.rotation.z = 0.15; }
+      bossMesh.traverse((o) => { if (o.name === 'leg') o.rotation.z = b.phase === 'walk' || b.phase === 'charge' ? Math.sin(t * (b.phase === 'charge' ? 24 : 10)) * 0.5 : 0; });
+    }
+    s.waves.forEach((w, i) => {
+      if (!waveMeshes[i]) { const m = new THREE.Mesh(new THREE.ConeGeometry(WAVE_W / 2, WAVE_H, 6), waveMat); scene.add(m); waveMeshes[i] = m; }
+      waveMeshes[i].visible = true; waveMeshes[i].position.set(w.x + WAVE_W / 2, w.y + WAVE_H / 2, 0); waveMeshes[i].scale.set(1, 1 + Math.sin(t * 20 + i) * 0.15, 3);
+    });
+    for (let i = s.waves.length; i < waveMeshes.length; i++) waveMeshes[i].visible = false;
+    s.seeds.forEach((sd, i) => {
+      if (!seedMeshes[i]) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(SEED_R, 0), seedMat); scene.add(m); seedMeshes[i] = m; }
+      seedMeshes[i].visible = true; seedMeshes[i].position.set(sd.x, sd.y, 0); seedMeshes[i].rotation.set(t * 5, t * 3, 0);
+    });
+    for (let i = s.seeds.length; i < seedMeshes.length; i++) seedMeshes[i].visible = false;
+    powerRing.visible = s.powerT > 0;
+    if (s.powerT > 0) { const k = 1 - s.powerT / 0.5; powerRing.position.set(h.x + HERO_W / 2 + h.facing * k * 2, h.y + HERO_H / 2, 0); powerRing.rotation.y = Math.PI / 2; powerRing.scale.setScalar(0.5 + k * 1.5); (powerRing.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - k); }
+
     // smashed walls fall away
-    level.solids.forEach((sd, i) => { if (sd.breakable) solidMeshes[i].visible = !s.broken.includes(i); });
+    level.solids.forEach((sd, i) => {
+      if (sd.breakable) solidMeshes[i].visible = !s.broken.includes(i);
+      if (sd.skin === 'lockstone' && s.broken.includes(i)) { const m = solidMeshes[i]; m.position.y = Math.max(sd.y - 8, m.position.y - 0.08); }
+    });
     // cages: bars fly apart when opened; freed friends follow Veer's path
     trail.unshift({ x: h.x + HERO_W / 2, y: h.y }); if (trail.length > 120) trail.pop();
     cages.forEach((c, i) => {
