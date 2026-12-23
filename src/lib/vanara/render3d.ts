@@ -45,6 +45,10 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     if (sd.skin === 'bridge') {
       const m = new THREE.Mesh(new THREE.BoxGeometry(sd.w, 0.25, 1.4), woodMat); m.position.set(sd.w / 2, sd.h - 0.12, 0); grp.add(m);
       for (const x of [0.15, sd.w - 0.15]) { const ch = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 6, 4), lambert('#52525b')); ch.position.set(x, sd.h + 3, -0.6); grp.add(ch); }
+    } else if (sd.skin === 'boat') {
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(sd.w, 0.45, 1.3), lambert('#b45309')); hull.position.set(sd.w / 2, sd.h - 0.22, 0); grp.add(hull);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(sd.w + 0.02, 0.1, 1.32), lambert('#0ea5e9')); stripe.position.set(sd.w / 2, sd.h - 0.35, 0); grp.add(stripe);
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2, 5), woodMat); mast.position.set(sd.w / 2, sd.h + 1, -0.5); grp.add(mast);
     } else if (sd.skin === 'cart') {
       const m = new THREE.Mesh(new THREE.BoxGeometry(sd.w, 0.4, 1.4), woodMat); m.position.set(sd.w / 2, sd.h - 0.2, 0); grp.add(m);
       for (const x of [0.4, sd.w - 0.4]) { const wh = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.06, 6, 14), lambert('#78350f')); wh.position.set(x, sd.h - 0.6, 0.75); grp.add(wh); }

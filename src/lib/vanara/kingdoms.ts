@@ -28,6 +28,8 @@ export const KINGDOM_DEFS: KingdomDef[] = [
     bosses: { mini: ['oontRaja', 'Oont Raja'], guardian: ['bichhuRaja', 'Bichhu Raja'], kingdom: ['retRakshas', 'Ret Rakshas'] } },
   { kingdom: 5, ground: 'snow', hazard: 'icicles', hooks: ['rope', 'branch', 'rope'], walker: 'yak', low: 'marmot', flyer: 'eagle', armored: 'iceBeetle',
     bosses: { mini: ['yakRaja', 'Yak Raja'], guardian: ['himKeet', 'Him Keet'], kingdom: ['himaYeti', 'Hima Yeti'] } },
+  { kingdom: 6, ground: 'beach', hazard: 'urchins', hooks: ['rope', 'branch', 'rope'], walker: 'crab', low: 'eel', flyer: 'gull', armored: 'seaTurtle',
+    bosses: { mini: ['kekdaRaja', 'Kekda Raja'], guardian: ['sagarKachhap', 'Sagar Kachhap'], kingdom: ['jalDaitya', 'Jal Daitya'] } },
 ];
 
 export function kingdomDef(k: number): KingdomDef { return KINGDOM_DEFS.find((d) => d.kingdom === k) ?? KINGDOM_DEFS[0]; }
