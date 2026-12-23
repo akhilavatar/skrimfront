@@ -4,7 +4,7 @@ Anyone on SkrimChat can make a game and put it in Discover. Games are web
 (HTML5) games, like the ones on big web games sites.
 
 ## What to upload
-- One **zip** file, up to 25 MB (60 MB once unzipped, 500 files at most).
+- One **zip** file, up to 50 MB (120 MB once unzipped, 500 files at most).
 - An **index.html** at the top of the zip (or inside one folder). That's the
   page your game starts from.
 - Allowed files: web pages (.html), scripts (.js, .mjs, .wasm), styles

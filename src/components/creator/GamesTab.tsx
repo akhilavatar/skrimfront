@@ -103,7 +103,7 @@ export function GamesTab() {
     e.target.value = '';
     const gameId = uploadFor.current;
     if (!file || !gameId) return;
-    if (file.size > MAX_GAME_ZIP_BYTES) { setError('The zip can be up to 25 MB.'); return; }
+    if (file.size > MAX_GAME_ZIP_BYTES) { setError('The zip can be up to 50 MB.'); return; }
     setUploading(gameId);
     await run(() => uploadCreatorGameVersion(gameId, file), 'Uploaded. Your game is waiting for review. Try it from here while you wait.');
     setUploading(null);
@@ -116,7 +116,7 @@ export function GamesTab() {
       <div className="rounded-2xl bg-gradient-to-br from-neon-purple/15 to-neon-blue/10 border border-neon-purple/30 p-4">
         <h2 className="font-bold text-white">Make a game for Discover</h2>
         <p className="text-xs text-gray-300 mt-1">
-          Upload a web game as one zip (up to 25 MB) with an index.html at the top. Every game is checked before it goes public. Scores come from your game and don't earn coins.
+          Upload a web game as one zip (up to 50 MB) with an index.html at the top. Every game is checked before it goes public. Scores come from your game and don't earn coins.
         </p>
         <a href="/skrim-games-sdk.js" download className="mt-2 inline-flex items-center gap-1 min-h-11 text-xs font-bold text-neon-blue underline">
           <Download className="w-3.5 h-3.5" /> Get the Skrim games script (for scores)

@@ -83,10 +83,26 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   }
   const data: any = await res.json().catch(() => ({}));
   if (!res.ok || data?.success === false) {
-    const message = typeof data?.error === "string" ? data.error : typeof data?.error?.message === "string" ? data.error.message : `Request failed (HTTP ${res.status})`;
+    const message = creatorGamesErrorMessage(res.status, data, `Request failed (HTTP ${res.status})`);
     throw new CreatorGamesApiError(message, res.status, typeof data?.code === "string" ? data.code : undefined);
   }
   return data as T;
+}
+
+/** Shown when the server has no creator games routes at all (an older server build). */
+export const SERVER_MISSING_GAMES_MESSAGE =
+  "The server doesn't have creator games yet. Update the server to the latest version and restart it, then try again.";
+
+/**
+ * Turns a server error into plain words. The creator games routes send their
+ * errors as text; the server's general "no such address" answer is an object
+ * with code NOT_FOUND, which means this server build has no creator games.
+ */
+export function creatorGamesErrorMessage(status: number, data: any, fallback: string): string {
+  if (status === 404 && data?.error && typeof data.error === "object" && data.error.code === "NOT_FOUND") return SERVER_MISSING_GAMES_MESSAGE;
+  if (typeof data?.error === "string") return data.error;
+  if (typeof data?.error?.message === "string") return data.error.message;
+  return fallback;
 }
 
 export const getCreatorGame = async (gameId: string) =>
@@ -195,7 +211,8 @@ export interface CreatorGameInput {
   coverUrl?: string | null;
 }
 
-export const MAX_GAME_ZIP_BYTES = 25 * 1024 * 1024;
+/** Matches the server's CREATOR_GAMES_MAX_ZIP_BYTES default. */
+export const MAX_GAME_ZIP_BYTES = 50 * 1024 * 1024;
 
 export const listMyCreatorGames = async () => (await call<{ games: CreatorGame[] }>("GET", "/creator-games/mine")).games;
 export const createCreatorGame = async (input: CreatorGameInput) => (await call<{ game: CreatorGame }>("POST", "/creator-games", input)).game;
@@ -205,7 +222,7 @@ export const deleteCreatorGame = (gameId: string) => call<{ success: true }>("DE
 
 /** Sends the zip as the raw body; the server checks every file and sends it for review. */
 export async function uploadCreatorGameVersion(gameId: string, zip: Blob): Promise<CreatorGameVersion> {
-  if (zip.size > MAX_GAME_ZIP_BYTES) throw new CreatorGamesApiError("The zip can be up to 25 MB.", 400);
+  if (zip.size > MAX_GAME_ZIP_BYTES) throw new CreatorGamesApiError("The zip can be up to 50 MB.", 400);
   let res: Response;
   try {
     res = await fetch(`${baseUrl()}/creator-games/${encodeURIComponent(gameId)}/versions`, {
@@ -218,10 +235,8 @@ export async function uploadCreatorGameVersion(gameId: string, zip: Blob): Promi
   }
   const data: any = await res.json().catch(() => ({}));
   if (!res.ok || data?.success === false) {
-    const message = res.status === 413 ? "The zip is too big. It can be up to 25 MB."
-      : typeof data?.error === "string" ? data.error
-      : typeof data?.error?.message === "string" ? data.error.message
-      : `Upload failed (HTTP ${res.status})`;
+    const message = res.status === 413 ? "The zip is too big. It can be up to 50 MB."
+      : creatorGamesErrorMessage(res.status, data, `Upload failed (HTTP ${res.status})`);
     throw new CreatorGamesApiError(message, res.status, typeof data?.code === "string" ? data.code : undefined);
   }
   return data.version as CreatorGameVersion;
