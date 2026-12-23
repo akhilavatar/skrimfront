@@ -26,6 +26,8 @@ import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { continueFrom, DT, HEARTS, newState, scoreFor, SPIN_CD, starsFor, step, type Input, type Level, type State } from '../lib/vanara/engine';
 import { getLevel, KINGDOM_SIZE, levelsAvailable } from '../lib/vanara/levels';
+import { dailyKey, dailyLevel, planFor } from '../lib/vanara/generator';
+import { getLeaderboard, type LeaderboardEntry } from '../lib/gamesApi';
 import { KINGDOMS, kingdomTheme } from '../lib/vanara/theme';
 import { cachedAll, kingdomOpen, levelOpen, loadAll, nextInKingdom, saveLevel, starsAt, totalStars, UNLOCK_AFTER, type KingdomProgress } from '../lib/vanara/progress';
 import type { Renderer } from '../lib/vanara/render3d';
@@ -41,12 +43,38 @@ function quality(): 'low' | 'medium' | 'high' {
   if (cores <= 6) return 'medium';
   return 'high';
 }
+/** What's new in each part (100 levels) of a kingdom. */
+function partNote(part: number): string {
+  return part >= 5 ? 'New: three-rope swings, creature gauntlets, log lifts' : part >= 2 ? 'New: rope chains, stone beetles, floating logs' : 'Ropes, boars, snakes and hornets';
+}
+
+function DailyBoard({ board, onClose }: { board: LeaderboardEntry[] | null; onClose: () => void }) {
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Today's board" className="fixed inset-0 z-[400] bg-black/75 flex items-end sm:items-center justify-center" onClick={onClose}>
+      <div className="w-full max-w-sm max-h-[75dvh] overflow-y-auto bg-[#0F0F17] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5" onClick={(e) => e.stopPropagation()}>
+        <p className="text-white font-black text-lg">📅 Today's board</p>
+        <p className="text-white/50 text-xs mb-3">Aaj ka Van · one new level every day at 6 AM</p>
+        {board === null ? <p className="text-white/60 text-sm py-6 text-center">Loading…</p>
+          : board.length === 0 ? <p className="text-white/60 text-sm py-6 text-center">No scores yet today. Be the first!</p>
+          : board.map((e) => (
+            <div key={e.rank} className={`flex items-center gap-3 py-2 px-2 rounded-xl ${e.isMe ? 'bg-emerald-400/15' : ''}`}>
+              <span className="w-7 text-right text-white/60 text-sm font-bold">{e.rank}</span>
+              <span className="flex-1 text-white text-sm truncate">{e.isMe ? 'You' : (e.displayName || e.username || 'Player')}</span>
+              <span className="text-emerald-300 text-sm font-black">{fmt(e.score)}</span>
+            </div>
+          ))}
+        <button onClick={onClose} className="w-full mt-4 py-3 rounded-2xl bg-white/10 text-white font-bold">Close</button>
+      </div>
+    </div>
+  );
+}
+
 /** Kingdoms that have levels so far (players never see a total). */
 function kingdomsWithLevels(): number { return Math.min(KINGDOMS.length, Math.ceil(levelsAvailable() / KINGDOM_SIZE)); }
 
 // ---------------------------------------------------------------- map
 
-function KingdomMap({ all, onPlay }: { all: KingdomProgress; onPlay: (level: number) => void }) {
+function KingdomMap({ all, onPlay, onDaily }: { all: KingdomProgress; onPlay: (level: number) => void; onDaily: () => void }) {
   const count = kingdomsWithLevels();
   const open = Array.from({ length: count }, (_, i) => i + 1).filter((k) => kingdomOpen(all, k));
   const [kingdom, setKingdom] = useState(open[open.length - 1] ?? 1);
@@ -76,6 +104,11 @@ function KingdomMap({ all, onPlay }: { all: KingdomProgress; onPlay: (level: num
             );
           })}
         </div>
+        <button onClick={onDaily} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-3 flex items-center gap-3 text-left">
+          <span className="text-2xl" aria-hidden="true">📅</span>
+          <span className="flex-1"><span className="block text-white font-black text-sm">Aaj ka Van · today's level</span><span className="block text-white/55 text-xs">The same level for everyone today. New at 6 AM.</span></span>
+          <span className="px-3 py-1.5 rounded-xl bg-emerald-400 text-black text-xs font-black">Play</span>
+        </button>
         <div className={`rounded-3xl bg-gradient-to-br ${th.card} p-4 mb-4 flex items-center gap-3`}>
           <div className="flex-1">
             <p className="text-black/60 text-xs font-bold uppercase tracking-widest">{allDone ? 'More levels soon' : th.name}</p>
@@ -86,7 +119,7 @@ function KingdomMap({ all, onPlay }: { all: KingdomProgress; onPlay: (level: num
         </div>
         <div className="flex items-center gap-2 mb-3">
           <button onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0} aria-label="Previous levels" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30"><ChevronLeft className="w-4 h-4 text-white" /></button>
-          <p className="flex-1 text-center text-white font-black text-sm">Levels {fmt(first)}–{fmt(last)}</p>
+          <p className="flex-1 text-center text-white font-black text-sm">Levels {fmt(first)}–{fmt(last)}<span className="block text-white/55 text-[11px] font-bold">{partNote(planFor(first).part)}</span></p>
           <button onClick={() => setPage((p) => Math.min(pages - 1, p + 1))} disabled={page >= pages - 1} aria-label="Next levels" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30"><ChevronRight className="w-4 h-4 text-white" /></button>
         </div>
         <div className="grid grid-cols-5 gap-2">
@@ -97,13 +130,13 @@ function KingdomMap({ all, onPlay }: { all: KingdomProgress; onPlay: (level: num
               <button key={lvl} disabled={!isOpen} onClick={() => onPlay(lvl)} aria-label={`Level ${lvl}${isOpen ? (lvl === next ? ', play next' : '') : ', locked'}`}
                 className={`aspect-square rounded-2xl border flex flex-col items-center justify-center gap-0.5 active:scale-95 transition
                   ${!isOpen ? 'bg-white/[0.02] border-white/5 text-white/20' : lvl === next ? 'bg-emerald-400/20 border-emerald-300 text-white' : 'bg-white/5 border-white/10 text-white'}`}>
-                {!isOpen ? <Lock className="w-3.5 h-3.5" /> : <span className="text-sm font-black leading-none">{lvl}</span>}
+                {!isOpen ? <Lock className="w-3.5 h-3.5" /> : <span className="text-sm font-black leading-none">{(lvl - base) % 10 === 0 ? '⚔️' : (lvl - base) % 5 === 0 ? '🌿' : ''}{lvl}</span>}
                 {isOpen && <span className="text-[10px] leading-none text-yellow-300">{st ? '★'.repeat(st) + '☆'.repeat(3 - st) : lvl === next ? 'play' : ''}</span>}
               </button>
             );
           })}
         </div>
-        <p className="text-center text-white/60 text-xs mt-4">Ring the bell to finish. Creatures you beat are healed, never hurt.</p>
+        <p className="text-center text-white/60 text-xs mt-4">Ring the bell to finish. Creatures you beat are healed, never hurt. ⚔️ challenge · 🌿 breather</p>
       </div>
     </div>
   );
@@ -113,7 +146,10 @@ function KingdomMap({ all, onPlay }: { all: KingdomProgress; onPlay: (level: num
 
 interface Hud { kaudi: number; hearts: number; progress: number; spin: number }
 interface Result { won: boolean; stars: number; score: number; kaudi: number; total: number; calmed: number; canContinue: boolean }
-interface GameProps { levelNo: number; all: KingdomProgress; onSaved: () => void; onMap: () => void; onNext: () => void }
+interface GameProps {
+  /** overall level number, or 0 for today's level */
+  levelNo: number; all: KingdomProgress; onSaved: () => void; onMap: () => void; onNext: () => void;
+}
 
 /** What the touch buttons and keys are holding right now. */
 interface Held { left: boolean; right: boolean; jump: boolean; attack: boolean; dash: boolean; special: boolean }
@@ -123,7 +159,7 @@ function Game(props: GameProps) {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     setLevel(null); setFailed(false);
-    const t = setTimeout(() => { try { setLevel(getLevel(props.levelNo)); } catch { setFailed(true); } }, 20);
+    const t = setTimeout(() => { try { setLevel(props.levelNo === 0 ? dailyLevel(dailyKey()) : getLevel(props.levelNo)); } catch { setFailed(true); } }, 20);
     return () => clearTimeout(t);
   }, [props.levelNo]);
   if (failed) {
@@ -140,7 +176,11 @@ function Game(props: GameProps) {
 
 function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { level: Level }) {
   const th = kingdomTheme(level.kingdom);
-  const open = levelOpen(all, levelNo);
+  const daily = levelNo === 0;
+  const open = daily || levelOpen(all, levelNo);
+  const [board, setBoard] = useState<LeaderboardEntry[] | null>(null);
+  const [boardOpen, setBoardOpen] = useState(false);
+  const showBoard = () => { setBoardOpen(true); setBoard(null); getLeaderboard('vanara_daily', { window: 'daily', limit: 50 }).then(setBoard).catch(() => setBoard([])); };
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const stateRef = useRef<State>(newState(level));
@@ -152,10 +192,12 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
   const [hud, setHud] = useState<Hud>({ kaudi: 0, hearts: HEARTS, progress: 0, spin: 1 });
   const [result, setResult] = useState<Result | null>(null);
   const [loading, setLoading] = useState(true);
-  const score = useGameScoreSession('vanara_play');
+  const scorePlay = useGameScoreSession('vanara_play');
+  const scoreDaily = useGameScoreSession('vanara_daily');
+  const score = daily ? scoreDaily : scorePlay;
   const submitFinalScore = score.submitFinalScore;
   const finishedRef = useRef(false);
-  const nextOpen = levelNo < levelsAvailable();
+  const nextOpen = !daily && levelNo < levelsAvailable();
 
   const start = useCallback(() => {
     stateRef.current = newState(level);
@@ -165,7 +207,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
     finishedRef.current = false;
     score.beginSession();
     setPhase('playing');
-  }, [level, score.beginSession]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [level, score]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const finish = useCallback((s: State) => {
     if (finishedRef.current) return;
@@ -178,12 +220,13 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
     setPhase('result');
     // a run that can still carry on from a flag isn't scored yet
     if (canContinue) { finishedRef.current = false; return; }
-    void submitFinalScore(pts, { level: levelNo, won });
+    // today's level has no level number: it scores on today's board only
+    void submitFinalScore(pts, daily ? undefined : { level: levelNo, won });
     if (won) {
       confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
-      void saveLevel(levelNo, stars as 1 | 2 | 3, pts).then(onSaved);
+      if (!daily) void saveLevel(levelNo, stars as 1 | 2 | 3, pts).then(onSaved);
     }
-  }, [level, levelNo, onSaved, submitFinalScore]);
+  }, [level, levelNo, daily, onSaved, submitFinalScore]);
 
   // picture: 3D where possible, 2D otherwise
   useEffect(() => {
@@ -298,12 +341,13 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
 
   return (
     <>
+      {boardOpen && <DailyBoard board={board} onClose={() => setBoardOpen(false)} />}
       <GamePauseSheet open={paused} onResume={() => setPaused(false)} onRestart={() => { setPaused(false); start(); }} onQuit={() => { setPaused(false); onMap(); }} quitLabel="Quit to levels" />
       <div className="flex items-center justify-between px-4 pt-4 pb-2">
         <button onClick={onMap} aria-label="Back to levels" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="text-center">
-          <p className="text-white font-black text-lg">Level {fmt(levelNo)}</p>
-          <p className="text-emerald-300 text-xs font-bold">{level.name} · {th.name}</p>
+          <p className="text-white font-black text-lg">{daily ? '📅 Aaj ka Van' : `Level ${fmt(levelNo)}`}</p>
+          <p className="text-emerald-300 text-xs font-bold">{daily ? "Today's level" : `${level.name} · ${th.name}`}</p>
         </div>
         <button onClick={pause} aria-label="Pause" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Pause className="w-4 h-4 text-white" /></button>
       </div>
@@ -338,6 +382,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
                 <button onClick={start} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold flex items-center justify-center gap-1"><RefreshCw className="w-4 h-4" /> {result.won ? 'Replay' : 'Start over'}</button>
                 {result.won && nextOpen && <button onClick={onNext} className="flex-1 py-3 rounded-2xl bg-emerald-400 text-black font-black">Next</button>}
               </div>
+              {daily && <button onClick={showBoard} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">Today's board</button>}
               <button onClick={onMap} className="w-full mt-2 py-2.5 rounded-2xl text-white/70 text-sm font-bold">Levels</button>
             </div>
           </div>
@@ -371,14 +416,14 @@ export default function VanaraVeerScreen() {
   const nav = useGameNav();
   const navigate = useNavigate();
   const [all, setAll] = useState<KingdomProgress>(cachedAll);
-  const playing = Number(params.get('level')) || -1;
+  const playing = params.get('daily') === '1' ? 0 : Number(params.get('level')) || -1;
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
   useEffect(() => { reload(); }, [reload]);
   const play = (lvl: number) => nav.openLevel({ level: String(lvl) });
 
   return (
     <div className="h-[100dvh] bg-[#07110b] flex flex-col overflow-hidden">
-      {playing >= 1 ? (
+      {playing >= 0 ? (
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col pb-[calc(var(--bottom-nav-h)+2rem)]">
           <Game key={playing} levelNo={playing} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
         </div>
@@ -389,7 +434,7 @@ export default function VanaraVeerScreen() {
             <p className="text-white font-black text-lg">Vanara Veer 🐒</p>
             <button onClick={() => navigate('/games/leaderboard')} aria-label="Leaderboard" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
           </div>
-          <KingdomMap all={all} onPlay={play} />
+          <KingdomMap all={all} onPlay={play} onDaily={() => nav.openLevel({ daily: '1' })} />
         </>
       )}
     </div>

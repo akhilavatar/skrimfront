@@ -1,0 +1,145 @@
+/**
+ * Vanara Veer — the level maker. Every level of every kingdom is made from a
+ * seed: the same level number always makes the same level, on every phone.
+ *
+ * A level is a run of "pieces" (a rope over a gap, a boar on a ledge, branch
+ * stairs over thorns, …) picked to suit how far into the kingdom it is:
+ * - levels get longer and the harder pieces join in as the kingdom goes on
+ *   (each kingdom has 10 parts of 100 levels);
+ * - every 5th level is a breather (shorter, easier, more shells);
+ * - every 10th level is a challenge (more creatures; bosses come in a later round).
+ * Each level is checked by the level checker (solver.ts) with the basics only
+ * (run, jump, swing, lathi). seedSkips.ts lists the few levels whose first
+ * seed failed, so phones never run the checker.
+ */
+import type { Level } from './engine';
+import { LevelBuilder } from './build';
+import { kingdomDef, type KingdomDef } from './kingdoms';
+import { solve } from './solver';
+import { SEED_SKIPS } from './seedSkips';
+
+export const KINGDOM_SIZE = 1000;
+export const CHECK_BUDGET = 6000;
+
+export type Rng = () => number;
+export function rng(seed: number): Rng {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const between = (r: Rng, a: number, b: number) => a + (b - a) * r();
+const pick = <T,>(r: Rng, xs: T[]): T => xs[Math.floor(r() * xs.length)];
+
+/** A piece of level. `tier` 1 shows up from the start, 2 from part 3, 3 from part 6. */
+export interface Piece { name: string; tier: 1 | 2 | 3; make: (b: LevelBuilder, k: KingdomDef, r: Rng, d: number) => void }
+
+/** d = difficulty 0..1 inside the kingdom. */
+const gapPlain = (r: Rng, d: number) => between(r, 1.6, 2.4 + d * 1.0);   // one jump
+const gapDouble = (r: Rng, d: number) => between(r, 4.4, 5 + d * 1.2);    // needs the second jump
+const gapRope = (r: Rng, d: number) => between(r, 8.5, 9.5 + d * 3);      // needs the tail
+
+export const PIECES: Piece[] = [
+  { name: 'shells', tier: 1, make: (b, k, r) => { const n = 4 + Math.floor(r() * 4); b.ground(n * 0.8 + 3).shells(1.5, n); } },
+  { name: 'smallGap', tier: 1, make: (b, k, r, d) => { const g = gapPlain(r, d); b.gap(g).ground(between(r, 5, 8)).arc(-g - 0.6, g + 1.2, 1.2, 3); } },
+  { name: 'doubleGap', tier: 1, make: (b, k, r, d) => { const g = gapDouble(r, d); b.gap(g).ground(between(r, 6, 9)).arc(-g, g, 2.6, 5); } },
+  { name: 'thornPatch', tier: 1, make: (b, k, r, d) => { const w = between(r, 1, 1.6 + d); b.ground(w + 7).thorns(3, w).arc(2, w + 2, 1.5, 4); } },
+  { name: 'stepsUp', tier: 1, make: (b, k, r) => { const h = b.top; b.ground(4, h + between(r, 0.8, 1.5)).shells(1, 3, 0.6); b.ground(4, b.top + between(r, 0.6, 1.2)).shells(1, 3, 0.6); b.ground(6, h).shells(2, 3); } },
+  { name: 'highLedge', tier: 1, make: (b, k, r) => { const h = b.top; b.ground(3); b.ground(5, h + between(r, 2.4, 3.0)).shells(1, 4, 0.6); b.ground(6, h); } },
+  { name: 'rope', tier: 1, make: (b, k, r, d) => { const g = gapRope(r, d); b.hook(1.8, 4.2 + r() * 0.3, pick(r, k.hooks)).gap(g).ground(between(r, 7, 10)).arc(-g + 1.5, g - 3, 2, 5); } },
+  { name: 'walker', tier: 1, make: (b, k) => { b.ground(12).creature(k.walker, 3, 11).shells(2, 4); } },
+  { name: 'low', tier: 1, make: (b, k, r) => { b.ground(10).creature(k.low, 3, 8).arc(3, 4, 1.6, 4); } },
+  { name: 'fruitRest', tier: 1, make: (b, k, r) => { b.ground(8).fruit(4).shells(1, 3, 0.6).shells(5.5, 3, 0.6); } },
+  { name: 'branchStairs', tier: 1, make: (b, k, r) => { b.ground(14).branch(2, 2.2, 3).branch(6.5, 3.8, 3).branch(11, 2.2, 3).shells(2.5, 3, 2.8).shells(7, 3, 4.4); } },
+  { name: 'rockWall', tier: 1, make: (b, k, r) => { const h = between(r, 1.2, 1.8); b.ground(10).rock(4, 1.2, h).arc(2.5, 4.2, h + 0.6, 5); } },
+  { name: 'flyer', tier: 1, make: (b, k) => { b.ground(12).creature(k.flyer, 2, 10).shells(3, 5, 0.5); } },
+  { name: 'stepsDown', tier: 1, make: (b, k, r) => { const h = b.top; b.ground(4, h + 1.8); b.ground(4, h + 0.9).shells(1, 3); b.ground(6, h).shells(1, 4); } },
+  // tier 2: from part 3
+  { name: 'ropeChain', tier: 2, make: (b, k, r, d) => { const g = between(r, 14, 16 + d * 4); b.hook(1.8, 4.3, 'rope').hook(g / 2 + 1, 4.5, pick(r, k.hooks)).gap(g).ground(9).shellAt(b.x - 9 - g / 2, 3.4); } },
+  { name: 'twoWalkers', tier: 2, make: (b, k) => { b.ground(16).creature(k.walker, 2, 7).creature(k.walker, 9, 15).shells(1, 6, 1.6); } },
+  { name: 'armored', tier: 2, make: (b, k) => { b.ground(12).creature(k.armored, 3, 11).shells(1.5, 3); } },
+  { name: 'thornsUnderRope', tier: 2, make: (b, k, r) => { b.ground(3); b.hook(0.5, 4.4, 'rope'); b.ground(12).thorns(0.5, 9).shells(2, 6, 2.6); } },
+  { name: 'branchOverThorns', tier: 2, make: (b, k, r) => { b.ground(14).thorns(2, 10).branch(2.5, 2.3, 3.5).branch(8, 2.3, 3.5).shells(3, 4, 2.8).shells(8.5, 4, 2.8); } },
+  { name: 'walkerLedge', tier: 2, make: (b, k, r) => { const h = b.top; b.ground(3); b.ground(10, h + 1.4).creature(k.walker, 2, 9).shells(2, 5); b.ground(5, h); } },
+  { name: 'flyerGap', tier: 2, make: (b, k, r, d) => { const g = gapPlain(r, d); b.ground(8).creature(k.flyer, 3, 8); b.gap(g).ground(7).shells(2, 3); } },
+  { name: 'lowThorns', tier: 2, make: (b, k, r) => { b.ground(14).creature(k.low, 2, 6).thorns(8, 1.2).arc(7, 3.2, 1.5, 4); } },
+  { name: 'logRide', tier: 2, make: (b, k, r) => { const g = between(r, 9, 11); b.log(1, b.top + 0.35, 3, 3, 0, 4, r() * 6).gap(g).ground(8); b.shellAt(b.x - 8 - g / 2, 1); } },
+  // tier 3: from part 6
+  { name: 'ropeChain3', tier: 3, make: (b, k, r) => { b.hook(1.8, 4.3, 'rope').hook(8.5, 4.6, 'rope').hook(15.5, 4.4, pick(r, k.hooks)).gap(21).ground(9).shellAt(b.x - 18, 3.3).shellAt(b.x - 11, 3.5); } },
+  { name: 'gauntlet', tier: 3, make: (b, k) => { b.ground(20).creature(k.walker, 2, 7).creature(k.low, 8, 12).creature(k.flyer, 12, 19).shells(1, 10, 1.7); } },
+  { name: 'armoredPair', tier: 3, make: (b, k) => { b.ground(18).creature(k.armored, 2, 8).creature(k.armored, 10, 17).fruit(9); } },
+  { name: 'logLift', tier: 3, make: (b, k, r) => { const h = b.top; b.ground(3); b.log(0.5, h + 0.6, 2.5, 0, 1.6, 4, r() * 6); b.ground(4); b.ground(6, h + 3.6).shells(1, 4); b.ground(5, h); } },
+  { name: 'ropeOverWalker', tier: 3, make: (b, k, r) => { b.ground(4); b.hook(1.5, 4.6, 'rope'); b.ground(12).creature(k.walker, 1, 11).thorns(5, 2).shells(3, 4, 2.6); } },
+  { name: 'flyerRope', tier: 3, make: (b, k, r) => { b.hook(1.8, 4.3, 'rope').gap(10).ground(9).creature(k.flyer, 1, 8).arc(-8, 7, 2, 5); } },
+  { name: 'bellSwing', tier: 3, make: (b, k, r) => { const h = b.top; b.ground(4); b.hook(1.6, h + 4.8, 'bell'); b.gap(9).ground(6, h + 1.8).shells(1, 3); b.ground(6, h); } },
+];
+
+export interface LevelPlan { kingdom: number; local: number; part: number; breather: boolean; challenge: boolean; d: number }
+export function planFor(level: number): LevelPlan {
+  const kingdom = Math.ceil(level / KINGDOM_SIZE);
+  const local = level - (kingdom - 1) * KINGDOM_SIZE;
+  const part = Math.floor((local - 1) / 100);
+  return { kingdom, local, part, breather: local % 5 === 0 && local % 10 !== 0, challenge: local % 10 === 0, d: Math.min(1, (local - 1) / 999 + (kingdom - 1) * 0.04) };
+}
+
+export function seedFor(level: number, skip: number): number { return level * 7919 + skip * 104729 + 12345; }
+
+const NAMES = ['Van Path', 'Bel Jhool', 'Kaanto ka Raasta', 'Jamun Baag', 'Bandar Chaal', 'Lata Setu', 'Ped ki Daal', 'Ghana Van', 'Jharna Kinara', 'Sher ki Gufa', 'Mor Pankh', 'Peepal Chhaon'];
+
+/** Builds level `level` from seed `seed` (no checking). */
+export function build(level: number, seed: number): Level {
+  const p = planFor(level);
+  const k = kingdomDef(p.kingdom);
+  const r = rng(seed);
+  const maxTier = p.part >= 5 ? 3 : p.part >= 2 ? 2 : 1;
+  const pool = PIECES.filter((x) => x.tier <= (p.breather ? Math.min(maxTier, 1) : maxTier));
+  const creaturePieces = pool.filter((x) => /walker|low|flyer|armored|gauntlet/i.test(x.name));
+  const count = p.breather ? 4 + Math.floor(r() * 2) : 5 + Math.floor(p.d * 6) + Math.floor(r() * 3) + (p.challenge ? 2 : 0);
+  const b = new LevelBuilder(k.ground, 8);
+  b.shells(3, 3);
+  let last = '';
+  for (let i = 0; i < count; i++) {
+    if (i > 0 && i % 3 === 0) { b.ground(4).checkpoint(1); }
+    const src = p.challenge && i % 2 === 1 && creaturePieces.length ? creaturePieces : pool;
+    let piece = pick(r, src);
+    for (let tries = 0; piece.name === last && tries < 4; tries++) piece = pick(r, src);
+    last = piece.name;
+    piece.make(b, k, r, p.d);
+    if (p.breather && i % 2 === 1) b.ground(4).shells(0.5, 4);
+  }
+  const name = NAMES[(level * 7 + p.part) % NAMES.length];
+  return b.done({ id: level, kingdom: p.kingdom, name, breather: p.breather });
+}
+
+/** Makes a level and checks it, trying later seeds until the checker passes it. */
+export function generateLevel(level: number, maxSkips = 12): { level: Level; skip: number } {
+  for (let skip = 0; skip < maxSkips; skip++) {
+    const lvl = build(level, seedFor(level, skip));
+    if (solve(lvl, { maxNodes: CHECK_BUDGET }).ok) return { level: lvl, skip };
+  }
+  throw new Error(`level ${level}: no seed passed`);
+}
+
+/** Level `level` the fast way: the seed from the table, no checker. */
+export function makeLevel(level: number): Level {
+  const skip = SEED_SKIPS[level] ?? 0;
+  if (skip < 0) return generateLevel(level).level;
+  return build(level, seedFor(level, skip));
+}
+
+/** Today's daily level (India date, changes at 6 AM IST), the same for everyone. */
+export function dailyLevel(dateKey: string): Level {
+  const n = Number(dateKey.replace(/\D/g, '')) || 1;
+  for (let t = 0; t < 8; t++) {
+    const r = rng(n * 31 + t * 977);
+    // a mid-kingdom level of Aranya with a daily seed
+    const lvl = build(300 + Math.floor(r() * 400), n * 13 + t);
+    lvl.id = 900000 + (n % 100000); lvl.name = 'Aaj ka Van';
+    if (solve(lvl, { maxNodes: CHECK_BUDGET }).ok) return lvl;
+  }
+  const b = new LevelBuilder('jungle', 40); b.shells(4, 30);
+  return b.done({ id: 900000, kingdom: 1, name: 'Aaj ka Van' });
+}
+
+export function dailyKey(now = new Date()): string {
+  const ist = new Date(now.getTime() + 5.5 * 3600_000 - 6 * 3600_000);
+  return ist.toISOString().slice(0, 10);
+}
