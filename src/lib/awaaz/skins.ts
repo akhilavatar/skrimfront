@@ -1,0 +1,19 @@
+/**
+ * Awaaz Uchhal — every look an obstacle or a chaser can have, in every world.
+ * models.ts must draw each one and render2d.ts must colour each one; the type
+ * check fails if a world uses a look that isn't drawn.
+ */
+export const HAZARD_SKINS = [
+  // world 1: Gaon ki Gali
+  'haybale', 'pot', 'pots', 'cart', 'dog', 'tyre', 'handcart', 'haystack', 'crow',
+  // world 2: Khet aur Nahar
+  'sack', 'pumpkin', 'duck', 'scarecrow', 'sugarcane', 'pipe', 'tractor', 'parrot', 'strawpile',
+] as const;
+export type HazardSkin = (typeof HAZARD_SKINS)[number];
+
+export const CHASER_SKINS = ['bull', 'goats', 'buffalo', 'ducks'] as const;
+export type ChaserSkin = (typeof CHASER_SKINS)[number];
+
+/** Things that fly at head height (drawn thin, with flapping wings). */
+export const FLYER_SKINS: readonly HazardSkin[] = ['crow', 'parrot'];
+export function isFlyer(skin: string): boolean { return (FLYER_SKINS as readonly string[]).includes(skin); }

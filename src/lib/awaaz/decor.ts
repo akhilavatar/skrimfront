@@ -1,0 +1,104 @@
+/**
+ * Awaaz Uchhal — each world's background: buildings, trees, crops and far
+ * hills, drawn as instanced shapes (one draw call per kind, cheap on phones).
+ * Background only: nothing here can be touched or jumped on.
+ */
+import * as THREE from 'three';
+import type { DecorKind, WorldTheme } from './theme';
+import { lambert } from './models';
+
+interface DecorSpec {
+  /** buildings behind the track; `every` = metres of track per building */
+  buildings: { shape: 'box' | 'round'; roof: 'pyramid' | 'cone' | 'flat'; every: number; hMin: number; hMax: number; roofColor: string } | null;
+  trees: { kind: 'round' | 'none'; every: number };
+  /** rows of crops between the track and the buildings */
+  crops?: string;
+  hills: { color: string; shape: 'soft' };
+}
+
+export const DECOR: Record<DecorKind, DecorSpec> = {
+  village: {
+    buildings: { shape: 'box', roof: 'pyramid', every: 4, hMin: 1.4, hMax: 2.8, roofColor: '#9a3412' },
+    trees: { kind: 'round', every: 3 },
+    hills: { color: '#86a35a', shape: 'soft' },
+  },
+  fields: {
+    buildings: { shape: 'round', roof: 'cone', every: 14, hMin: 1.1, hMax: 1.5, roofColor: '#a16207' },
+    trees: { kind: 'round', every: 7 },
+    crops: '#65a30d',
+    hills: { color: '#7aa65a', shape: 'soft' },
+  },
+};
+
+/** A tiny seeded random so the background is the same every time. */
+function rng(seed: number) { let x = seed % 2147483647; if (x <= 0) x += 2147483646; return () => (x = (x * 16807) % 2147483647) / 2147483647; }
+
+export interface DecorOpts {
+  span: number; seed: number; low: boolean;
+  track: <T extends { dispose(): void }>(x: T) => T;
+  canvasTex: (w: number, h: number, paint: (g: CanvasRenderingContext2D) => void) => THREE.CanvasTexture;
+}
+
+export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts) {
+  const spec = DECOR[th.decor] ?? DECOR.village;
+  const rand = rng(o.seed);
+  const { span, low, track } = o;
+  const mtx = new THREE.Matrix4(), col = new THREE.Color(), q0 = new THREE.Quaternion();
+  const sparse = low ? 1.5 : 1;
+
+  // buildings
+  const bs = spec.buildings;
+  if (bs) {
+    const n = Math.max(1, Math.floor(span / (bs.every * sparse)));
+    const wall = track(bs.shape === 'round' ? new THREE.CylinderGeometry(0.5, 0.5, 1, 12) : new THREE.BoxGeometry(1, 1, 1));
+    const roofGeo = track(bs.roof === 'cone' ? new THREE.ConeGeometry(0.62, 0.7, 12) : bs.roof === 'pyramid' ? new THREE.ConeGeometry(0.8, 0.6, 4) : new THREE.BoxGeometry(1.05, 0.12, 1.05));
+    const hm = new THREE.InstancedMesh(wall, track(new THREE.MeshLambertMaterial({ color: '#ffffff' })), n);
+    const rm = new THREE.InstancedMesh(roofGeo, track(lambert(bs.roofColor)), n);
+    for (let i = 0; i < n; i++) {
+      const x = -10 + (i / n) * span + rand() * 2, z = -5 - rand() * 9, w = (bs.shape === 'round' ? 1.4 : 1.8) + rand() * 1.6, hgt = bs.hMin + rand() * (bs.hMax - bs.hMin);
+      const d = bs.shape === 'round' ? w : 1.6;
+      mtx.compose(new THREE.Vector3(x, hgt / 2 - 0.5, z), q0, new THREE.Vector3(w, hgt, d)); hm.setMatrixAt(i, mtx);
+      hm.setColorAt(i, col.set(th.houseColors[Math.floor(rand() * th.houseColors.length)]));
+      if (bs.roof === 'pyramid') mtx.compose(new THREE.Vector3(x, hgt - 0.2, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 4, 0)), new THREE.Vector3(w * 0.95, 1, 1.4));
+      else if (bs.roof === 'cone') mtx.compose(new THREE.Vector3(x, hgt - 0.15, z), q0, new THREE.Vector3(w, 1, w));
+      else mtx.compose(new THREE.Vector3(x, hgt - 0.5, z), q0, new THREE.Vector3(w, 1, d));
+      rm.setMatrixAt(i, mtx);
+    }
+    scene.add(hm, rm);
+  }
+
+  // trees
+  if (spec.trees.kind === 'round') {
+    const n = Math.max(1, Math.floor(span / (spec.trees.every * sparse)));
+    const trunk = new THREE.InstancedMesh(track(new THREE.CylinderGeometry(0.12, 0.16, 1.6, 6)), track(lambert('#78350f')), n);
+    const crown = new THREE.InstancedMesh(track(new THREE.SphereGeometry(1, 10, 8)), track(lambert(th.treeColor)), n);
+    for (let i = 0; i < n; i++) {
+      const x = -10 + (i / n) * span + rand() * 2.5, z = -3.5 - rand() * 14, s = 0.8 + rand() * 0.9;
+      mtx.compose(new THREE.Vector3(x, 0.3 * s, z), q0, new THREE.Vector3(s, s, s)); trunk.setMatrixAt(i, mtx);
+      mtx.compose(new THREE.Vector3(x, 1.5 * s, z), q0, new THREE.Vector3(s * 1.1, s * 0.9, s * 1.1)); crown.setMatrixAt(i, mtx);
+    }
+    scene.add(trunk, crown);
+  }
+
+  // crop rows: short green tufts in lines, just behind the track
+  if (spec.crops) {
+    const rows = low ? 2 : 4, per = Math.floor(span / (low ? 1.6 : 0.9));
+    const n = rows * per;
+    const tuft = new THREE.InstancedMesh(track(new THREE.ConeGeometry(0.22, 0.55, 5)), track(new THREE.MeshLambertMaterial({ color: '#ffffff' })), n);
+    let i = 0;
+    for (let r = 0; r < rows; r++) for (let k = 0; k < per; k++) {
+      const x = -10 + (k / per) * span + rand() * 0.3, z = -2.4 - r * 0.9, s = 0.8 + rand() * 0.5;
+      mtx.compose(new THREE.Vector3(x, -0.25 + 0.27 * s, z), q0, new THREE.Vector3(s, s, s)); tuft.setMatrixAt(i, mtx);
+      tuft.setColorAt(i, col.set(spec.crops).offsetHSL(0, 0, (rand() - 0.5) * 0.12)); i++;
+    }
+    scene.add(tuft);
+  }
+
+  // far hills
+  const hillColor = spec.hills.color;
+  const hills = new THREE.Mesh(track(new THREE.PlaneGeometry(span + 120, 18)), track(new THREE.MeshBasicMaterial({
+    map: o.canvasTex(512, 64, (c) => { c.clearRect(0, 0, 512, 64); c.fillStyle = hillColor; c.beginPath(); c.moveTo(0, 64); for (let x = 0; x <= 512; x += 8) c.lineTo(x, 30 - Math.sin(x / 40) * 12 - Math.sin(x / 13) * 4); c.lineTo(512, 64); c.fill(); }),
+    transparent: true, fog: true,
+  })));
+  hills.position.set(span / 2 - 40, 3, -45); scene.add(hills);
+}

@@ -6,6 +6,7 @@
  * The level maker (generator.ts) uses the same 16 kinds of piece in every
  * world; a world changes how they look and when each one first appears.
  */
+import type { ChaserSkin, HazardSkin } from './skins';
 export type Template =
   | 'flat' | 'low' | 'tall' | 'double' | 'gap' | 'longgap' | 'step' | 'stairs'
   | 'planks' | 'mover' | 'flyer' | 'charpai' | 'swing' | 'lift' | 'mud' | 'blockplank';
@@ -16,20 +17,20 @@ export interface WorldDef {
   world: number;
   ground: string;
   /** small things to hop over */
-  low: string[];
+  low: HazardSkin[];
   /** tall things (need a held jump) */
-  tall: string[];
-  /** things that roll or run at you */
-  mover: string[];
+  tall: HazardSkin[];
+  /** things that roll or run at you (the second one is the fast one) */
+  mover: HazardSkin[];
   /** things that fly at head height */
-  flyer: string[];
+  flyer: HazardSkin[];
   /** a wall only a bounce clears */
-  wall: string;
+  wall: HazardSkin;
   /** the bouncy thing (charpai in the village) */
   bouncer: string;
   plank: string;
   /** what chases you on level 100, 200 … 1,000 of this world */
-  chasers: string[];
+  chasers: ChaserSkin[];
   /** part (0 to 9) where each kind of piece first appears */
   intro: Record<Template, number>;
   /** part from which the fastest movers (tiers 3 and 4) appear */
@@ -47,6 +48,15 @@ export const WORLD_DEFS: WorldDef[] = [
     intro: { flat: 0, low: 0, gap: 0, double: 0, step: 1, stairs: 1, tall: 2, longgap: 2, mover: 3, planks: 4, blockplank: 4, charpai: 5, flyer: 6, swing: 7, lift: 7, mud: 8 },
     fastFrom: 9,
     newThings: ['Hay bales and drains', 'Village steps', 'Big jumps over canals', 'Rolling tyres', 'Planks over ditches', 'Bouncy charpai', 'Crows', 'Swinging planks and lifts', 'Mud patches', 'Fast handcarts'],
+  },
+  {
+    world: 2, ground: 'field',
+    low: ['sack', 'pumpkin', 'duck'], tall: ['scarecrow', 'sugarcane'], mover: ['pipe', 'tractor'], flyer: ['crow', 'parrot'],
+    wall: 'strawpile', bouncer: 'charpai', plank: 'plank',
+    chasers: ['buffalo', 'ducks', 'buffalo', 'ducks', 'buffalo', 'ducks', 'buffalo', 'ducks', 'buffalo', 'buffalo'],
+    intro: { flat: 0, low: 0, gap: 0, planks: 0, double: 1, longgap: 1, blockplank: 1, mover: 2, step: 2, tall: 3, stairs: 3, swing: 4, flyer: 5, charpai: 6, lift: 7, mud: 8 },
+    fastFrom: 9,
+    newThings: ['Sacks and canal planks', 'Wide canals', 'Rolling pipes', 'Sugarcane and scarecrows', 'Swinging planks', 'Parrots and crows', 'Bouncy charpai', 'Lifts at the well', 'Wet paddy mud', 'Fast tractors'],
   },
 ];
 
