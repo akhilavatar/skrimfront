@@ -3208,7 +3208,17 @@ export default function VibesScreen() {
   // initial-load effect below, which is the only place this is set).
   const [followsNobody, setFollowsNobody] = useState(false);
   const [mood] = useState(() => localStorage.getItem('skrimchat_mood') || getDefaultMood());
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  // Creator round 2: /vibes?create=1 (from Promote's "post first" step)
+  // opens the Vibe creator straight away; the param is then removed so a
+  // reload doesn't reopen it.
+  const [isCreateOpen, setIsCreateOpen] = useState(() => {
+    const qs = new URLSearchParams(window.location.search);
+    if (qs.get('create') !== '1') return false;
+    qs.delete('create');
+    const rest = qs.toString();
+    window.history.replaceState(window.history.state, '', window.location.pathname + (rest ? `?${rest}` : ''));
+    return true;
+  });
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Filter → seed offset so each tab produces different content
