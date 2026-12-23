@@ -10,13 +10,14 @@ import {
   calibrate, loadSettings, micSupported, Microphone, saveCalibration, saveSettings,
   type Calibration, type Sensitivity, type VoiceSettings,
 } from '../../lib/awaaz/voice';
+import { useAwaazT } from '../../lib/awaaz/i18n';
 
 type Step = 'notice' | 'asking' | 'silence' | 'normal' | 'shout' | 'done' | 'denied' | 'unsupported';
 
 const STEP_TEXT: Record<'silence' | 'normal' | 'shout', { title: string; line: string }> = {
-  silence: { title: 'Stay quiet for a second', line: 'Listening to your room…' },
-  normal: { title: 'Say "Hey!" in your normal voice', line: 'Like calling a friend across the room.' },
-  shout: { title: 'Now one big shout!', line: 'As loud as you like to play. Whisper mode is in settings.' },
+  silence: { title: 'stepSilence', line: 'Listening to your room…' },
+  normal: { title: 'stepNormal', line: 'Like calling a friend across the room.' },
+  shout: { title: 'stepShout', line: 'As loud as you like to play. Whisper mode is in settings.' },
 };
 
 export function VoiceSetup({ open, onClose, onReady, startAt = 'notice' }: {
@@ -26,6 +27,7 @@ export function VoiceSetup({ open, onClose, onReady, startAt = 'notice' }: {
   onReady: (c: Calibration) => void;
   startAt?: 'notice' | 'settings';
 }) {
+  const { t } = useAwaazT();
   const [step, setStep] = useState<Step>('notice');
   const [settings, setSettings] = useState<VoiceSettings>(loadSettings);
   const [meter, setMeter] = useState(0);
@@ -81,11 +83,11 @@ export function VoiceSetup({ open, onClose, onReady, startAt = 'notice' }: {
         ) : step === 'notice' ? (
           <>
             <p className="text-3xl">🎤</p>
-            <p className="text-white font-black text-lg mt-2">Play with your voice</p>
-            <p className="text-white/80 text-sm mt-2">Your voice controls the game. It stays on your phone and is never recorded or sent.</p>
+            <p className="text-white font-black text-lg mt-2">{t('playWithVoice')}</p>
+            <p className="text-white/80 text-sm mt-2">{t('privacyLine')}</p>
             <p className="text-white/50 text-xs mt-2">Your phone will ask to use the microphone. It's only on while you play a level.</p>
-            <button onClick={begin} className="w-full mt-5 py-3 rounded-2xl bg-amber-400 text-black font-black">Turn on the mic</button>
-            <button onClick={onClose} className="w-full mt-2 py-2.5 rounded-2xl text-white/70 text-sm font-bold">Use touch instead</button>
+            <button onClick={begin} className="w-full mt-5 py-3 rounded-2xl bg-amber-400 text-black font-black">{t('turnOnMic')}</button>
+            <button onClick={onClose} className="w-full mt-2 py-2.5 rounded-2xl text-white/70 text-sm font-bold">{t('useTouch')}</button>
           </>
         ) : step === 'asking' ? (
           <p className="text-white text-sm py-6 text-center">Waiting for your phone's microphone question…</p>
@@ -101,15 +103,15 @@ export function VoiceSetup({ open, onClose, onReady, startAt = 'notice' }: {
           </>
         ) : step === 'done' ? (
           <>
-            <p className="text-white font-black text-lg">All set! 🐔</p>
-            <p className="text-white/70 text-sm mt-2">Soft sound to walk, louder to run, shout to jump. Keep the shout going to glide.</p>
-            <button onClick={onClose} className="w-full mt-5 py-3 rounded-2xl bg-amber-400 text-black font-black">Play</button>
+            <p className="text-white font-black text-lg">{t('allSet')}</p>
+            <p className="text-white/70 text-sm mt-2">{t('readyVoice')}</p>
+            <button onClick={onClose} className="w-full mt-5 py-3 rounded-2xl bg-amber-400 text-black font-black">{t('play')}</button>
             <button onClick={() => setShowSettings(true)} className="w-full mt-2 py-2.5 rounded-2xl text-white/70 text-sm font-bold">Voice settings</button>
           </>
         ) : (
           <>
             <p className="text-white/50 text-xs font-bold uppercase tracking-widest">Step {step === 'silence' ? 1 : step === 'normal' ? 2 : 3} of 3</p>
-            <p className="text-white font-black text-lg mt-1">{STEP_TEXT[step].title}</p>
+            <p className="text-white font-black text-lg mt-1">{t(STEP_TEXT[step].title)}</p>
             <p className="text-white/60 text-sm mt-1">{STEP_TEXT[step].line}</p>
             <div className="h-3 rounded-full bg-white/10 mt-5 overflow-hidden" aria-hidden="true"><div className="h-full bg-amber-400 transition-[width] duration-75" style={{ width: `${meter * 100}%` }} /></div>
             <p className="text-white/40 text-[11px] mt-3">🎤 Measuring loudness only. Nothing is recorded.</p>
