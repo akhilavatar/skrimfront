@@ -1,3 +1,4 @@
+import { CreatorGamesShelf } from './creatorGames/CreatorGamesShelf';
 import React, { useState, useEffect } from 'react';
 import { WelcomeCard } from './WelcomeCard';
 import { useNavigate } from 'react-router-dom';
@@ -602,6 +603,9 @@ export function SkrimGamesSection() {
             </motion.div>
           )}
         </AnimatePresence>
+
+        {/* Creator round 7: games made by SkrimChat creators (approved ones only). */}
+        <CreatorGamesShelf />
 
         {/* Improvements round 11 (GAM-I01): Play-now shelf */}
         <div className="grid grid-cols-3 gap-2 mb-6" role="group" aria-label="Play now">
