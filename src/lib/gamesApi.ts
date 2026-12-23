@@ -86,7 +86,7 @@ export const CLIENT_GAME_ID_TO_REAL_TYPE: Record<string, RealScoreGameType> = {
   bluff: "bluff", bluffquiz: "bluff",
   bubble: "bubble", bubbleshooter: "bubble",
   mafia: "mafia", truthdare: "truthdare",
-  awaaz: "awaaz_touch",
+  awaaz: "awaaz_touch", awaazvoice: "awaaz_voice",
 };
 
 export interface GameSession {
