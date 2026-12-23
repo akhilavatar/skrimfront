@@ -9,13 +9,15 @@ import { lambert } from './models';
 
 interface DecorSpec {
   /** buildings behind the track; `every` = metres of track per building */
-  buildings: { shape: 'box' | 'round'; roof: 'pyramid' | 'cone' | 'flat'; every: number; hMin: number; hMax: number; roofColor: string; roofColors?: string[] } | null;
+  buildings: { shape: 'box' | 'round'; roof: 'pyramid' | 'cone' | 'flat' | 'dome'; every: number; hMin: number; hMax: number; roofColor: string; roofColors?: string[] } | null;
   trees: { kind: 'round' | 'none'; every: number };
   /** rows of crops between the track and the buildings */
   crops?: string;
   hills: { color: string; shape: 'soft' };
   /** a big thing far behind, every `every` metres */
-  landmark?: { kind: 'wheel'; every: number };
+  landmark?: { kind: 'wheel' | 'temple'; every: number };
+  /** wide stone steps rising behind the track (ghats) */
+  terraces?: string;
   /** trains passing on a track behind, both ways */
   trains?: boolean;
 }
@@ -44,6 +46,13 @@ export const DECOR: Record<DecorKind, DecorSpec> = {
     hills: { color: '#a8a29e', shape: 'soft' },
     trains: true,
   },
+  ghat: {
+    buildings: { shape: 'box', roof: 'dome', every: 5, hMin: 2.4, hMax: 4.2, roofColor: '#fde68a' },
+    trees: { kind: 'round', every: 14 },
+    terraces: '#d6b48c',
+    hills: { color: '#d9a066', shape: 'soft' },
+    landmark: { kind: 'temple', every: 45 },
+  },
 };
 
 /** A tiny seeded random so the background is the same every time. */
@@ -68,7 +77,7 @@ export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts
   if (bs) {
     const n = Math.max(1, Math.floor(span / (bs.every * sparse)));
     const wall = track(bs.shape === 'round' ? new THREE.CylinderGeometry(0.5, 0.5, 1, 12) : new THREE.BoxGeometry(1, 1, 1));
-    const roofGeo = track(bs.roof === 'cone' ? new THREE.ConeGeometry(0.62, 0.7, 12) : bs.roof === 'pyramid' ? new THREE.ConeGeometry(0.8, 0.6, 4) : new THREE.BoxGeometry(1.05, 0.12, 1.05));
+    const roofGeo = track(bs.roof === 'dome' ? new THREE.SphereGeometry(0.5, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2) : bs.roof === 'cone' ? new THREE.ConeGeometry(0.62, 0.7, 12) : bs.roof === 'pyramid' ? new THREE.ConeGeometry(0.8, 0.6, 4) : new THREE.BoxGeometry(1.05, 0.12, 1.05));
     const hm = new THREE.InstancedMesh(wall, track(new THREE.MeshLambertMaterial({ color: '#ffffff' })), n);
     const rm = new THREE.InstancedMesh(roofGeo, track(lambert(bs.roofColors ? '#ffffff' : bs.roofColor)), n);
     for (let i = 0; i < n; i++) {
@@ -78,6 +87,7 @@ export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts
       hm.setColorAt(i, col.set(th.houseColors[Math.floor(rand() * th.houseColors.length)]));
       if (bs.roof === 'pyramid') mtx.compose(new THREE.Vector3(x, hgt - 0.2, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 4, 0)), new THREE.Vector3(w * 0.95, 1, 1.4));
       else if (bs.roof === 'cone') mtx.compose(new THREE.Vector3(x, hgt - 0.15, z), q0, new THREE.Vector3(w, 1, w));
+      else if (bs.roof === 'dome') mtx.compose(new THREE.Vector3(x, hgt - 0.5, z), q0, new THREE.Vector3(Math.min(w, 1.6) * 0.8, 0.9, 1.2));
       else mtx.compose(new THREE.Vector3(x, hgt - 0.5, z), q0, new THREE.Vector3(w, 1, d));
       rm.setMatrixAt(i, mtx);
       if (bs.roofColors) rm.setColorAt(i, col.set(bs.roofColors[Math.floor(rand() * bs.roofColors.length)]));
@@ -112,10 +122,18 @@ export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts
     scene.add(tuft);
   }
 
+  // wide stone steps behind the track
+  if (spec.terraces) {
+    for (let k = 0; k < 4; k++) {
+      const step = new THREE.Mesh(track(new THREE.BoxGeometry(span + 40, 0.5 + k * 0.5, 1.2)), track(lambert(new THREE.Color(spec.terraces).offsetHSL(0, 0, -k * 0.03).getStyle())));
+      step.position.set(span / 2 - 10, -0.5 + (0.5 + k * 0.5) / 2, -2.6 - k * 1.2); scene.add(step);
+    }
+  }
+
   // landmarks far behind
   if (spec.landmark) {
     for (let x = 12 + rand() * 20; x < span; x += spec.landmark.every * (low ? 1.5 : 1)) {
-      const lm = giantWheel(track);
+      const lm = spec.landmark.kind === 'temple' ? temple(track) : giantWheel(track);
       lm.position.set(x, -0.5, -17 - rand() * 4);
       scene.add(lm);
     }
@@ -179,5 +197,18 @@ function giantWheel(track: DecorOpts['track']): THREE.Group {
   for (const s of [-1, 1]) for (const z of [0.5, -0.5]) {
     const l = new THREE.Mesh(leg, frame); l.position.set(s * hub * Math.tan(0.32) / 2, hub / 2, z); l.rotation.z = s * 0.32; g.add(l);
   }
+  return g;
+}
+
+/** A temple tower in the background (never something to jump on): base, curved shikhara, kalash and flag. */
+function temple(track: DecorOpts['track']): THREE.Group {
+  const g = new THREE.Group();
+  const stone = track(lambert('#e8c9a0')), dark = track(lambert('#c99a6a'));
+  const base = new THREE.Mesh(track(new THREE.BoxGeometry(4, 2.2, 4)), stone); base.position.y = 1.1; g.add(base);
+  const tower = new THREE.Mesh(track(new THREE.CylinderGeometry(0.4, 1.8, 5.5, 8)), dark); tower.position.y = 4.95; g.add(tower);
+  for (let i = 0; i < 4; i++) { const ring = new THREE.Mesh(track(new THREE.TorusGeometry(1.65 - i * 0.33, 0.12, 4, 8)), stone); ring.rotation.x = Math.PI / 2; ring.position.y = 3.0 + i * 1.3; g.add(ring); }
+  const kalash = new THREE.Mesh(track(new THREE.SphereGeometry(0.35, 8, 6)), track(lambert('#f59e0b'))); kalash.position.y = 7.9; g.add(kalash);
+  const pole = new THREE.Mesh(track(new THREE.CylinderGeometry(0.03, 0.03, 1.4, 4)), track(lambert('#78350f'))); pole.position.y = 8.7; g.add(pole);
+  const flag = new THREE.Mesh(track(new THREE.PlaneGeometry(0.8, 0.45)), track(new THREE.MeshLambertMaterial({ color: '#f97316', side: THREE.DoubleSide }))); flag.position.set(0.42, 9.2, 0); g.add(flag);
   return g;
 }
