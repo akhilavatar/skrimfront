@@ -16,6 +16,8 @@ interface DecorSpec {
   hills: { color: string; shape: 'soft' };
   /** a big thing far behind, every `every` metres */
   landmark?: { kind: 'wheel'; every: number };
+  /** trains passing on a track behind, both ways */
+  trains?: boolean;
 }
 
 export const DECOR: Record<DecorKind, DecorSpec> = {
@@ -36,6 +38,12 @@ export const DECOR: Record<DecorKind, DecorSpec> = {
     hills: { color: '#c08457', shape: 'soft' },
     landmark: { kind: 'wheel', every: 70 },
   },
+  railway: {
+    buildings: { shape: 'box', roof: 'flat', every: 9, hMin: 2.2, hMax: 3.6, roofColor: '#78716c' },
+    trees: { kind: 'round', every: 11 },
+    hills: { color: '#a8a29e', shape: 'soft' },
+    trains: true,
+  },
 };
 
 /** A tiny seeded random so the background is the same every time. */
@@ -47,7 +55,8 @@ export interface DecorOpts {
   canvasTex: (w: number, h: number, paint: (g: CanvasRenderingContext2D) => void) => THREE.CanvasTexture;
 }
 
-export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts) {
+/** Builds the background; `update` (if any) moves its moving parts each frame. */
+export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts): { update?: (t: number) => void } {
   const spec = DECOR[th.decor] ?? DECOR.village;
   const rand = rng(o.seed);
   const { span, low, track } = o;
@@ -119,6 +128,36 @@ export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts
     transparent: true, fog: true,
   })));
   hills.position.set(span / 2 - 40, 3, -45); scene.add(hills);
+
+  // trains rushing past on two tracks behind the platform
+  if (spec.trains) {
+    const rails = new THREE.Mesh(track(new THREE.BoxGeometry(span + 60, 0.08, 3.4)), track(lambert('#57534e')));
+    rails.position.set(span / 2 - 10, -0.45, -8.5); scene.add(rails);
+    const trains = [train(track, 10, '#1d4ed8'), train(track, 8, '#7f1d1d')];
+    const zs = [-7.7, -9.3];
+    trains.forEach((tr, i) => { tr.position.set(0, -0.4, zs[i]); scene.add(tr); });
+    const loop = span + 260, speeds = [24, -18];
+    return {
+      update: (t) => trains.forEach((tr, i) => {
+        const d = ((t * Math.abs(speeds[i]) + i * loop * 0.45) % loop);
+        tr.position.x = speeds[i] > 0 ? -130 + d : span + 130 - d;
+      }),
+    };
+  }
+  return {};
+}
+
+/** A train: an engine and `coaches` coaches with a window stripe, about 13 m per coach. */
+function train(track: DecorOpts['track'], coaches: number, color: string): THREE.Group {
+  const g = new THREE.Group();
+  const coachGeo = track(new THREE.BoxGeometry(12.4, 2.4, 1.4)), stripeGeo = track(new THREE.BoxGeometry(12.2, 0.45, 1.42));
+  const body = track(lambert(color)), stripe = track(lambert('#fde68a'));
+  for (let i = 0; i < coaches; i++) {
+    const c = new THREE.Mesh(coachGeo, body); c.position.set(-i * 13, 1.4, 0); g.add(c);
+    const w = new THREE.Mesh(stripeGeo, stripe); w.position.set(-i * 13, 1.8, 0); g.add(w);
+  }
+  const eng = new THREE.Mesh(track(new THREE.BoxGeometry(10, 2.6, 1.5)), track(lambert('#b91c1c'))); eng.position.set(12, 1.5, 0); g.add(eng);
+  return g;
 }
 
 /** A mela giant wheel: ring, spokes, coloured cabins and an A-frame. */

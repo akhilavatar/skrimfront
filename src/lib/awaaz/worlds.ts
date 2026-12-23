@@ -66,7 +66,16 @@ export const WORLD_DEFS: WorldDef[] = [
     intro: { flat: 0, low: 0, gap: 0, step: 1, stairs: 1, double: 1, planks: 2, blockplank: 2, mover: 3, tall: 4, longgap: 4, flyer: 5, charpai: 6, swing: 7, lift: 7, mud: 8 },
     fastFrom: 9,
     newThings: ['Toy boxes and dhols', 'Stage steps', 'Planks between stalls', 'Rolling giant balls', 'Balloon sellers and toy stalls', 'Kites and loose balloons', 'Bouncy charpai', 'Swinging cabins and lifts', 'Sticky sherbet puddles', 'Fast toy trains'],
+  },  {
+    world: 4, ground: 'platform',
+    low: ['suitcase', 'kettle', 'bedroll'], tall: ['trunks', 'parcels'], mover: ['portercart', 'trolley'], flyer: ['pigeon'],
+    wall: 'mailbags', bouncer: 'charpai', plank: 'plank',
+    chasers: ['dogs', 'engine', 'dogs', 'engine', 'dogs', 'engine', 'dogs', 'engine', 'dogs', 'engine'],
+    intro: { flat: 0, low: 0, gap: 0, planks: 0, step: 1, stairs: 1, mover: 2, double: 3, longgap: 3, tall: 4, blockplank: 4, flyer: 5, swing: 6, lift: 6, charpai: 7, mud: 8 },
+    fastFrom: 9,
+    newThings: ['Suitcases and tea kettles', 'Footbridge steps', 'Porter carts', 'Gaps between platforms', 'Trunks and parcel stacks', 'Pigeons', 'Swinging boards and lifts', 'Bouncy charpai', 'Spilled tea puddles', 'Fast luggage trolleys'],
   },
+
 ];
 
 export function worldDef(world: number): WorldDef {

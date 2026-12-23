@@ -3,7 +3,7 @@
  * background, and the colours of its houses and trees.
  */
 /** Which background a world draws (decor.ts). */
-export const DECOR_KINDS = ['village', 'fields', 'mela'] as const;
+export const DECOR_KINDS = ['village', 'fields', 'mela', 'railway'] as const;
 export type DecorKind = (typeof DECOR_KINDS)[number];
 
 export interface WorldTheme {
@@ -47,6 +47,12 @@ export const THEMES: WorldTheme[] = [
     sky: ['#f472b6', '#fde68a'], fog: '#fbd5e0', groundSide: '#8a5a3c', groundTop: '#d6a76c', water: '#7c3aed',
     decor: 'mela', houseColors: ['#ef4444', '#f59e0b', '#3b82f6', '#22c55e', '#a855f7', '#ec4899'], treeColor: '#4d7c0f',
     chaser: 'elephant', mud: '#be185d', card: 'from-pink-500 via-fuchsia-400 to-amber-300',
+  },
+  {
+    world: 4, name: 'Railway Platform', tagline: 'Tea sellers, luggage carts and trains rushing past', emoji: '🚂',
+    sky: ['#fbbf24', '#fde68a'], fog: '#f5deb3', groundSide: '#57534e', groundTop: '#d6d3d1', water: '#44403c',
+    decor: 'railway', houseColors: ['#fca5a5', '#fdba74', '#e7e5e4', '#fde68a'], treeColor: '#3f6212',
+    chaser: 'dogs', mud: '#a16207', card: 'from-yellow-500 via-amber-400 to-red-400',
   },
 ];
 

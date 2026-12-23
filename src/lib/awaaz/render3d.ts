@@ -195,7 +195,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   { const t = buildTorana(); let top = 0; for (const sd of level.solids) if (level.finish >= sd.x && level.finish < sd.x + sd.w) top = sd.y + sd.h; t.position.set(level.finish + 0.5, top, 0); scene.add(t); }
 
   // background: houses, trees and far hills of this world
-  buildBackground(scene, th, { span: level.finish + 30, seed: level.id * 31 + 7, low, track, canvasTex });
+  const background = buildBackground(scene, th, { span: level.finish + 30, seed: level.id * 31 + 7, low, track, canvasTex });
 
   // the hero and its shadow
   const hero = buildHero(opts.hero);
@@ -227,6 +227,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
 
   function draw(s: State) {
     const t = s.t;
+    background.update?.(t);
     const h = s.hero;
     // moving planks and movers
     level.solids.forEach((sd, i) => { if (sd.move && solidMeshes[i]) { const p = solidAt(sd, t); solidMeshes[i]!.position.set(p.x, p.y, 0); } });
@@ -268,7 +269,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
       bull.position.set(s.chaserX, 0, 0);
       let top = 0; for (const sd of level.solids) if (s.chaserX >= sd.x && s.chaserX < sd.x + sd.w) top = sd.y + sd.h;
       bull.position.y = top;
-      bull.traverse((c) => { if (c.name === 'leg') c.rotation.z = Math.sin(t * 16 + c.position.x * 5 + c.position.z * 3) * 0.5; });
+      bull.traverse((c) => { if (c.name === 'leg') c.rotation.z = Math.sin(t * 16 + c.position.x * 5 + c.position.z * 3) * 0.5; else if (c.name === 'spin') c.rotation.z = -t * 9; });
     }
 
     // camera follows smoothly
