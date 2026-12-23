@@ -3,7 +3,7 @@
  * background, and the colours of its houses and trees.
  */
 /** Which background a world draws (decor.ts). */
-export const DECOR_KINDS = ['village', 'fields'] as const;
+export const DECOR_KINDS = ['village', 'fields', 'mela'] as const;
 export type DecorKind = (typeof DECOR_KINDS)[number];
 
 export interface WorldTheme {
@@ -23,6 +23,8 @@ export interface WorldTheme {
   treeColor: string;
   /** what chases you on every 100th level */
   chaser: string;
+  /** colour of the slow patches (mud in the village) */
+  mud?: string;
   /** card gradient (Tailwind classes) */
   card: string;
 }
@@ -39,6 +41,12 @@ export const THEMES: WorldTheme[] = [
     sky: ['#60a5fa', '#fef9c3'], fog: '#e7f5c8', groundSide: '#6b4f2a', groundTop: '#65a30d', water: '#2f7fa3',
     decor: 'fields', houseColors: ['#fef3c7', '#fde68a', '#e7e5e4', '#fed7aa'], treeColor: '#3f6212',
     chaser: 'buffalo', card: 'from-lime-500 via-green-400 to-yellow-300',
+  },
+  {
+    world: 3, name: 'Mela', tagline: 'Giant wheels, balloon sellers and toy stalls', emoji: '🎡',
+    sky: ['#f472b6', '#fde68a'], fog: '#fbd5e0', groundSide: '#8a5a3c', groundTop: '#d6a76c', water: '#7c3aed',
+    decor: 'mela', houseColors: ['#ef4444', '#f59e0b', '#3b82f6', '#22c55e', '#a855f7', '#ec4899'], treeColor: '#4d7c0f',
+    chaser: 'elephant', mud: '#be185d', card: 'from-pink-500 via-fuchsia-400 to-amber-300',
   },
 ];
 

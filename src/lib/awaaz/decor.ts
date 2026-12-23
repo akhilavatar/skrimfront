@@ -9,11 +9,13 @@ import { lambert } from './models';
 
 interface DecorSpec {
   /** buildings behind the track; `every` = metres of track per building */
-  buildings: { shape: 'box' | 'round'; roof: 'pyramid' | 'cone' | 'flat'; every: number; hMin: number; hMax: number; roofColor: string } | null;
+  buildings: { shape: 'box' | 'round'; roof: 'pyramid' | 'cone' | 'flat'; every: number; hMin: number; hMax: number; roofColor: string; roofColors?: string[] } | null;
   trees: { kind: 'round' | 'none'; every: number };
   /** rows of crops between the track and the buildings */
   crops?: string;
   hills: { color: string; shape: 'soft' };
+  /** a big thing far behind, every `every` metres */
+  landmark?: { kind: 'wheel'; every: number };
 }
 
 export const DECOR: Record<DecorKind, DecorSpec> = {
@@ -27,6 +29,12 @@ export const DECOR: Record<DecorKind, DecorSpec> = {
     trees: { kind: 'round', every: 7 },
     crops: '#65a30d',
     hills: { color: '#7aa65a', shape: 'soft' },
+  },
+  mela: {
+    buildings: { shape: 'round', roof: 'cone', every: 5, hMin: 1.0, hMax: 1.6, roofColor: '#ffffff', roofColors: ['#ef4444', '#f59e0b', '#3b82f6', '#a855f7', '#ffffff'] },
+    trees: { kind: 'round', every: 9 },
+    hills: { color: '#c08457', shape: 'soft' },
+    landmark: { kind: 'wheel', every: 70 },
   },
 };
 
@@ -53,7 +61,7 @@ export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts
     const wall = track(bs.shape === 'round' ? new THREE.CylinderGeometry(0.5, 0.5, 1, 12) : new THREE.BoxGeometry(1, 1, 1));
     const roofGeo = track(bs.roof === 'cone' ? new THREE.ConeGeometry(0.62, 0.7, 12) : bs.roof === 'pyramid' ? new THREE.ConeGeometry(0.8, 0.6, 4) : new THREE.BoxGeometry(1.05, 0.12, 1.05));
     const hm = new THREE.InstancedMesh(wall, track(new THREE.MeshLambertMaterial({ color: '#ffffff' })), n);
-    const rm = new THREE.InstancedMesh(roofGeo, track(lambert(bs.roofColor)), n);
+    const rm = new THREE.InstancedMesh(roofGeo, track(lambert(bs.roofColors ? '#ffffff' : bs.roofColor)), n);
     for (let i = 0; i < n; i++) {
       const x = -10 + (i / n) * span + rand() * 2, z = -5 - rand() * 9, w = (bs.shape === 'round' ? 1.4 : 1.8) + rand() * 1.6, hgt = bs.hMin + rand() * (bs.hMax - bs.hMin);
       const d = bs.shape === 'round' ? w : 1.6;
@@ -63,6 +71,7 @@ export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts
       else if (bs.roof === 'cone') mtx.compose(new THREE.Vector3(x, hgt - 0.15, z), q0, new THREE.Vector3(w, 1, w));
       else mtx.compose(new THREE.Vector3(x, hgt - 0.5, z), q0, new THREE.Vector3(w, 1, d));
       rm.setMatrixAt(i, mtx);
+      if (bs.roofColors) rm.setColorAt(i, col.set(bs.roofColors[Math.floor(rand() * bs.roofColors.length)]));
     }
     scene.add(hm, rm);
   }
@@ -94,6 +103,15 @@ export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts
     scene.add(tuft);
   }
 
+  // landmarks far behind
+  if (spec.landmark) {
+    for (let x = 12 + rand() * 20; x < span; x += spec.landmark.every * (low ? 1.5 : 1)) {
+      const lm = giantWheel(track);
+      lm.position.set(x, -0.5, -17 - rand() * 4);
+      scene.add(lm);
+    }
+  }
+
   // far hills
   const hillColor = spec.hills.color;
   const hills = new THREE.Mesh(track(new THREE.PlaneGeometry(span + 120, 18)), track(new THREE.MeshBasicMaterial({
@@ -101,4 +119,26 @@ export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts
     transparent: true, fog: true,
   })));
   hills.position.set(span / 2 - 40, 3, -45); scene.add(hills);
+}
+
+/** A mela giant wheel: ring, spokes, coloured cabins and an A-frame. */
+function giantWheel(track: DecorOpts['track']): THREE.Group {
+  const g = new THREE.Group();
+  const steel = track(lambert('#e5e7eb')), frame = track(lambert('#9ca3af'));
+  const R = 4.2, hub = R + 0.8;
+  const ring = new THREE.Mesh(track(new THREE.TorusGeometry(R, 0.12, 6, 40)), steel); ring.position.y = hub; g.add(ring);
+  const spoke = track(new THREE.BoxGeometry(0.08, R * 2, 0.08));
+  for (let i = 0; i < 6; i++) { const s = new THREE.Mesh(spoke, steel); s.position.y = hub; s.rotation.z = (i / 6) * Math.PI; g.add(s); }
+  const cabin = track(new THREE.BoxGeometry(0.6, 0.5, 0.6));
+  const colors = ['#ef4444', '#f59e0b', '#3b82f6', '#22c55e', '#a855f7', '#ec4899'];
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const c = new THREE.Mesh(cabin, track(lambert(colors[i % colors.length])));
+    c.position.set(Math.cos(a) * R, hub + Math.sin(a) * R - 0.35, 0); g.add(c);
+  }
+  const leg = track(new THREE.BoxGeometry(0.18, hub / Math.cos(0.32) + 0.2, 0.18));
+  for (const s of [-1, 1]) for (const z of [0.5, -0.5]) {
+    const l = new THREE.Mesh(leg, frame); l.position.set(s * hub * Math.tan(0.32) / 2, hub / 2, z); l.rotation.z = s * 0.32; g.add(l);
+  }
+  return g;
 }
