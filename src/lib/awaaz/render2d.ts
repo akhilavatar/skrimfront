@@ -1,0 +1,53 @@
+/**
+ * Awaaz Uchhal — a plain 2D drawing for phones and browsers without WebGL.
+ * Same rules, simpler pictures.
+ */
+import { hazardAt, HERO_DUCK_H, HERO_H, HERO_W, solidAt, type Level, type State } from './engine';
+import { themeFor } from './theme';
+import type { Renderer } from './render3d';
+
+const HAZARD_COLORS: Record<string, string> = { haybale: '#eab308', pot: '#9a3412', pots: '#c2410c', cart: '#92400e', dog: '#a16207', tyre: '#1f2937', crow: '#111827' };
+
+export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
+  const th = themeFor(level.world);
+  const ctx = canvas.getContext('2d')!;
+  let camX = level.start.x;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round((canvas.clientWidth || 360) * dpr);
+    canvas.height = Math.round((canvas.clientHeight || 240) * dpr);
+  }
+  resize();
+  function draw(s: State) {
+    const W = canvas.width, H = canvas.height;
+    const unit = H / 9;
+    const h = s.hero;
+    camX += (h.x - 3 - camX) * 0.15;
+    const sx = (x: number) => (x - camX) * unit;
+    const sy = (y: number) => H - (y + 2.5) * unit;
+    const sky = ctx.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, th.sky[0]); sky.addColorStop(1, th.sky[1]);
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = th.water; ctx.fillRect(0, sy(-1.8), W, H);
+    for (const sd of level.solids) {
+      const p = solidAt(sd, s.t);
+      ctx.fillStyle = sd.bounce ? '#fef3c7' : sd.skin === 'plank' ? '#a16207' : th.groundSide;
+      ctx.fillRect(sx(p.x), sy(p.y + sd.h), sd.w * unit, sd.h * unit);
+      if (!sd.bounce && sd.skin !== 'plank') { ctx.fillStyle = th.groundTop; ctx.fillRect(sx(p.x), sy(p.y + sd.h), sd.w * unit, 0.15 * unit); }
+    }
+    level.hazards.forEach((hz, i) => {
+      const x = hazardAt(hz, s.moverStart[i], s.t);
+      ctx.fillStyle = HAZARD_COLORS[hz.skin] ?? '#78716c';
+      ctx.beginPath(); ctx.roundRect(sx(x), sy(hz.y + hz.h), hz.w * unit, hz.h * unit, unit * 0.15); ctx.fill();
+    });
+    ctx.fillStyle = '#fff7e6';
+    level.kaudi.forEach((k, i) => { if (!s.collected[i]) { ctx.beginPath(); ctx.ellipse(sx(k.x), sy(k.y), unit * 0.2, unit * 0.14, 0, 0, 7); ctx.fill(); } });
+    ctx.fillStyle = '#f97316'; ctx.fillRect(sx(level.finish), sy(3), unit * 0.25, unit * 3);
+    if (level.chase) { ctx.fillStyle = '#a8a29e'; ctx.fillRect(sx(s.chaserX - 1.6), sy(1.6), unit * 1.6, unit * 1.2); }
+    const hh = h.ducking ? HERO_DUCK_H : HERO_H;
+    if (!(h.invulnT > 0 && Math.floor(s.t * 12) % 2 === 0)) {
+      ctx.fillStyle = '#fff7ed'; ctx.beginPath(); ctx.ellipse(sx(h.x + HERO_W / 2), sy(h.y + hh / 2), unit * 0.36, unit * hh / 2, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#dc2626'; ctx.beginPath(); ctx.arc(sx(h.x + HERO_W * 0.75), sy(h.y + hh), unit * 0.08, 0, 7); ctx.fill();
+    }
+  }
+  return { draw, resize, dispose() {} };
+}

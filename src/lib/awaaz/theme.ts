@@ -1,0 +1,37 @@
+/**
+ * Awaaz Uchhal — how each world looks: sky, ground, water, the things in the
+ * background, and the colours of its houses and trees.
+ */
+export interface WorldTheme {
+  world: number;
+  name: string;
+  /** short line shown on the world card */
+  tagline: string;
+  emoji: string;
+  sky: [string, string];
+  fog: string;
+  groundSide: string;
+  groundTop: string;
+  water: string;
+  /** background builder name (render3d.ts) */
+  decor: 'village';
+  houseColors: string[];
+  treeColor: string;
+  /** what chases you on every 100th level */
+  chaser: string;
+  /** card gradient (Tailwind classes) */
+  card: string;
+}
+
+export const THEMES: WorldTheme[] = [
+  {
+    world: 1, name: 'Gaon ki Gali', tagline: 'Village lanes, hay carts and sleeping dogs', emoji: '🐔',
+    sky: ['#7dd3fc', '#fde68a'], fog: '#fde9b8', groundSide: '#9a6a3c', groundTop: '#c79a5b', water: '#3f6b5a',
+    decor: 'village', houseColors: ['#f9a8d4', '#fde68a', '#93c5fd', '#fdba74', '#a7f3d0', '#fca5a5'], treeColor: '#4d7c0f',
+    chaser: 'bull', card: 'from-amber-500 via-orange-400 to-yellow-300',
+  },
+];
+
+export function themeFor(world: number): WorldTheme {
+  return THEMES[Math.max(0, Math.min(THEMES.length - 1, world - 1))];
+}

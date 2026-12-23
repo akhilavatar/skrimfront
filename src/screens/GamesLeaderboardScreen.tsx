@@ -38,7 +38,8 @@ const GAMES_INFO: Record<string, { title: string, icon: string }> = {
     "emoji": { title: "Emoji Guess", icon: "😂" },
     "wordchain": { title: "Word Chain", icon: "🔤" },
     "bluffquiz": { title: "Bluff Quiz", icon: "🃏" },
-    "bubbleshooter": { title: "Bubble Shooter", icon: "🫧" }
+    "bubbleshooter": { title: "Bubble Shooter", icon: "🫧" },
+    "awaaz": { title: "Awaaz Uchhal", icon: "🐔" }
 };
 
 type TimeFilter = 'today' | 'week' | 'all';

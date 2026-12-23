@@ -11,6 +11,7 @@ const GAME_NAMES: Record<string, string> = {
   snl: 'Snakes & Ladders', snakesladders: 'Snakes & Ladders', tictactoe: 'Tic Tac Toe', ttt: 'Tic Tac Toe',
   truthordare: 'Truth or Dare', wordchain: 'Word Chain', kancha: 'Kancha', gillidanda: 'Gilli Danda',
   lagori: 'Lagori', bubble: 'Bubble Shooter', bubbleshooter: 'Bubble Shooter', kabaddi: 'Kabaddi', mafia: 'Mafia',
+  awaaz: 'Awaaz Uchhal', awaaztouch: 'Awaaz Uchhal', awaazvoice: 'Awaaz Uchhal', awaazdaily: 'Awaaz Uchhal daily run',
 };
 
 const MISSION_NAMES: Record<string, string> = {
