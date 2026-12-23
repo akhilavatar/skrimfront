@@ -25,29 +25,73 @@ function rng(seed: number) { let x = seed % 2147483647; if (x <= 0) x += 2147483
 
 // ---------------------------------------------------------------- models
 
-/** Kukdi the hen (or another hero later): returns the group and its moving parts. */
-export function buildHero(kind = 'kukdi') {
+export interface HeroModel { group: THREE.Group; body: THREE.Group; wings: THREE.Object3D[]; legs: THREE.Group[]; head: THREE.Object3D }
+
+/** A leg: a pivot at the hip with a shin and a foot below. */
+function leg(x: number, y: number, z: number, len: number, r: number, mat: THREE.Material, foot?: THREE.Material): THREE.Group {
+  const g = new THREE.Group(); g.position.set(x, y, z);
+  const shin = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.9, len, 6), mat); shin.position.y = -len / 2; g.add(shin);
+  if (foot) { const f = new THREE.Mesh(new THREE.BoxGeometry(r * 5, r * 1.2, r * 3.2), foot); f.position.set(r * 1.5, -len, 0); g.add(f); }
+  return g;
+}
+
+/** The hero's model (all heroes have the same size and the same moving parts). */
+export function buildHero(kind = 'kukdi'): HeroModel {
   const g = new THREE.Group();
   const body = new THREE.Group(); g.add(body);
-  const white = lambert(kind === 'kukdi' ? '#fff7ed' : '#fde68a');
-  const red = lambert('#dc2626'), yellow = lambert('#f59e0b'), black = lambert('#111827'), orange = lambert('#ea580c');
+  const black = lambert('#111827');
+  const eyes = (x: number, y: number, zs = [0.11, -0.11]) => zs.forEach((z) => { const e = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), black); e.position.set(x, y, z); body.add(e); });
+  if (kind === 'bablu') {
+    const skin = lambert('#a16207'), kurta = lambert('#f97316'), shorts = lambert('#1d4ed8');
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.42, 10), kurta); torso.position.y = 0.42; body.add(torso);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), skin); head.position.set(0.02, 0.78, 0); body.add(head);
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.175, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), black); hair.position.set(0.0, 0.8, 0); body.add(hair);
+    eyes(0.16, 0.8, [0.06, -0.06]);
+    const arms = [0.25, -0.25].map((z) => { const a = leg(0.0, 0.6, z, 0.32, 0.045, kurta); body.add(a); return a; });
+    const legs = [0.09, -0.09].map((z) => { const l = leg(0.0, 0.22, z, 0.22, 0.05, shorts, skin); body.add(l); return l; });
+    return { group: g, body, wings: arms, legs, head };
+  }
+  if (kind === 'bakri' || kind === 'motu') {
+    const goat = kind === 'bakri';
+    const fur = lambert(goat ? '#f5f5f4' : '#374151'), dark = lambert(goat ? '#78716c' : '#111827');
+    const torso = new THREE.Mesh(goat ? new THREE.BoxGeometry(0.62, 0.34, 0.36) : new THREE.SphereGeometry(0.3, 12, 10), fur);
+    if (!goat) torso.scale.set(1.25, 0.95, 1); torso.position.y = 0.44; body.add(torso);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.24, 0.24), fur); head.position.set(0.38, 0.62, 0); body.add(head);
+    eyes(0.5, 0.66, [0.08, -0.08]);
+    const ears = [0.13, -0.13].map((z) => { const e = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.14), dark); e.position.set(0.32, 0.7, z); body.add(e); return e; });
+    [0.06, -0.06].forEach((z) => { const h = new THREE.Mesh(new THREE.ConeGeometry(0.03, goat ? 0.2 : 0.1, 5), dark); h.position.set(0.34, 0.8, z); h.rotation.z = goat ? 0.6 : -0.3; body.add(h); });
+    if (goat) { const beard = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.1, 5), dark); beard.rotation.z = Math.PI; beard.position.set(0.47, 0.46, 0); body.add(beard); }
+    // front pair and back pair, each swinging together
+    const legs = [0.2, -0.2].map((x) => {
+      const pair = new THREE.Group(); pair.position.set(x, 0.3, 0);
+      for (const z of [0.1, -0.1]) { const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.3, 6), fur); shin.position.set(0, -0.15, z); pair.add(shin); }
+      body.add(pair); return pair;
+    });
+    return { group: g, body, wings: ears, legs, head };
+  }
+  if (kind === 'auto') {
+    const yellow = lambert('#facc15'), green = lambert('#15803d'), tyre = lambert('#111827');
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.26, 0.46), green); base.position.y = 0.3; body.add(base);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.36, 0.48), yellow); cabin.position.set(-0.04, 0.6, 0); body.add(cabin);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.05, 0.52), black); roof.position.set(-0.04, 0.8, 0); body.add(roof);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), lambert('#fef9c3')); lamp.position.set(0.34, 0.42, 0); body.add(lamp);
+    const legs = [0.24, -0.22].map((x) => { const w = new THREE.Group(); w.position.set(x, 0.12, 0); const m = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.04, 6, 12), tyre); w.add(m); body.add(w); return w; });
+    return { group: g, body, wings: [], legs, head: lamp };
+  }
+  // Kukdi the hen
+  const white = lambert('#fff7ed');
+  const red = lambert('#dc2626'), yellow = lambert('#f59e0b'), orange = lambert('#ea580c');
   const torso = new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 12), white); torso.scale.set(1.15, 0.95, 0.9); torso.position.y = 0.42; body.add(torso);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), white); head.position.set(0.26, 0.74, 0); body.add(head);
   for (let i = 0; i < 3; i++) { const c = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), red); c.position.set(0.2 + i * 0.07, 0.95 - Math.abs(i - 1) * 0.02, 0); body.add(c); }
   const wattle = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), red); wattle.scale.set(0.8, 1.4, 0.8); wattle.position.set(0.42, 0.62, 0); body.add(wattle);
   const beak = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 8), yellow); beak.rotation.z = -Math.PI / 2; beak.position.set(0.48, 0.72, 0); body.add(beak);
-  for (const z of [0.12, -0.12]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), black); e.position.set(0.38, 0.79, z); body.add(e); }
+  eyes(0.38, 0.79, [0.12, -0.12]);
   const tail = new THREE.Group(); tail.position.set(-0.36, 0.55, 0); body.add(tail);
   ['#7c2d12', '#065f46', '#7c2d12'].forEach((c, i) => { const f = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.34, 6), lambert(c)); f.position.set(-0.05, 0.12, (i - 1) * 0.08); f.rotation.z = 0.7 + (i - 1) * 0.2; tail.add(f); });
   const wings: THREE.Mesh[] = [];
   for (const z of [0.3, -0.3]) { const w = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), white); w.scale.set(1.2, 0.6, 0.25); w.position.set(-0.04, 0.45, z); body.add(w); wings.push(w); }
-  const legs: THREE.Group[] = [];
-  for (const z of [0.1, -0.1]) {
-    const leg = new THREE.Group(); leg.position.set(0.02, 0.2, z);
-    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.22, 6), orange); shin.position.y = -0.11; leg.add(shin);
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.08), orange); foot.position.set(0.04, -0.22, 0); leg.add(foot);
-    body.add(leg); legs.push(leg);
-  }
+  const legs = [0.1, -0.1].map((z) => { const l = leg(0.02, 0.2, z, 0.22, 0.025, orange, orange); body.add(l); return l; });
   return { group: g, body, wings, legs, head };
 }
 
@@ -189,7 +233,14 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   scene.fog = new THREE.Fog(th.fog, 30, low ? 55 : 80);
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
   scene.add(new THREE.HemisphereLight('#ffffff', '#8b6b3e', 1.1));
-  const sun = new THREE.DirectionalLight('#fff7e0', 1.4); sun.position.set(-8, 14, 10); scene.add(sun);
+  const sun = new THREE.DirectionalLight('#fff7e0', 1.4); sun.position.set(-8, 14, 10); scene.add(sun); scene.add(sun.target);
+  // Cinematic: real shadows from the sun (costs more, so only on this setting)
+  const shadows = opts.quality === 'high';
+  if (shadows) {
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+    const c = sun.shadow.camera; c.left = -14; c.right = 14; c.top = 10; c.bottom = -6; c.near = 1; c.far = 50;
+  }
 
   const disposables: { dispose(): void }[] = [];
   const track = <T extends { dispose(): void }>(x: T) => { disposables.push(x); return x; };
@@ -205,6 +256,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     box.position.set(sd.w / 2, sd.h / 2, 0); grp.add(box);
     if (!isPlank) { const top = new THREE.Mesh(track(new THREE.BoxGeometry(sd.w, 0.14, 3.02)), topMat); top.position.set(sd.w / 2, sd.h - 0.06, 0); grp.add(top); }
     grp.position.set(sd.x, sd.y, 0);
+    if (shadows) grp.traverse((o) => { o.receiveShadow = true; });
     scene.add(grp);
     return grp;
   });
@@ -223,6 +275,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     const m = buildHazardModel(hz.skin);
     m.scale.set(hz.w, hz.h, hz.skin === 'crow' ? 1 : Math.max(0.8, hz.w * 0.8));
     m.position.set(hz.x + hz.w / 2, hz.y, 0);
+    if (shadows) m.traverse((o) => { o.castShadow = true; });
     scene.add(m);
     return m;
   });
@@ -273,6 +326,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
 
   // the hero and its shadow
   const hero = buildHero(opts.hero);
+  if (shadows) hero.group.traverse((o) => { o.castShadow = true; });
   scene.add(hero.group);
   const shadow = new THREE.Mesh(track(new THREE.CircleGeometry(0.35, 16)), track(new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.25 })));
   shadow.rotation.x = -Math.PI / 2; scene.add(shadow);
@@ -326,15 +380,16 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     hero.group.position.set(h.x + HERO_W / 2, h.y, 0);
     const moving = h.onGround && h.vx > 0.1;
     const run = moving ? Math.sin(t * (h.vx > 4 ? 22 : 14)) : 0;
-    hero.legs[0].rotation.z = run * 0.7; hero.legs[1].rotation.z = -run * 0.7;
+    if (opts.hero === 'auto') hero.legs.forEach((w) => { w.rotation.z = -h.x * 3; });
+    else { hero.legs[0].rotation.z = run * 0.7; hero.legs[1].rotation.z = -run * 0.7; }
     hero.body.position.y = moving ? Math.abs(run) * 0.05 : 0;
     const flap = !h.onGround ? Math.sin(t * 30) * 0.9 : 0;
-    hero.wings[0].rotation.x = flap; hero.wings[1].rotation.x = -flap;
+    if (hero.wings.length === 2) { hero.wings[0].rotation.x = flap; hero.wings[1].rotation.x = -flap; if (opts.hero === 'bablu') { hero.wings[0].rotation.z = -run * 0.6; hero.wings[1].rotation.z = run * 0.6; } }
     hero.body.scale.set(1, hh / HERO_H, 1);
     hero.body.rotation.z = !h.onGround ? Math.max(-0.4, Math.min(0.3, h.vy * 0.03)) : 0;
     hero.group.visible = !(h.invulnT > 0 && Math.floor(t * 12) % 2 === 0);
     const gtop = groundTopBelow(h.x, h.y, t);
-    shadow.visible = gtop !== null;
+    shadow.visible = gtop !== null && !shadows;
     if (gtop !== null) { shadow.position.set(h.x + HERO_W / 2, gtop + 0.02, 0); const k = Math.max(0.3, 1 - (h.y - gtop) * 0.2); shadow.scale.setScalar(k); }
     if (bull) {
       bull.position.set(s.chaserX, 0, 0);
@@ -350,6 +405,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     camY += (Math.max(2.3, h.y + 1.9) - camY) * (dt === 1 ? 1 : k * 0.7);
     camera.position.x = camX; camera.position.y = camY + 0.6;
     camera.lookAt(camX, camY - 0.6, 0);
+    if (shadows) { sun.position.set(camX - 8, 14, 10); sun.target.position.set(camX, 0, 0); }
     renderer.render(scene, camera);
   }
 
