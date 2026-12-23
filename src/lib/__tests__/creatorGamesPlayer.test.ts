@@ -51,7 +51,7 @@ describe("Creator round 7 — games in Discover", () => {
   });
 });
 
-import { gameStatusLabel, MAX_GAME_ZIP_BYTES } from "../creatorGamesApi";
+import { gameStatusLabel, MAX_GAME_ZIP_BYTES, creatorGamesErrorMessage, SERVER_MISSING_GAMES_MESSAGE } from "../creatorGamesApi";
 
 describe("Creator round 8 — your games", () => {
   it("names every game state in plain words", () => {
@@ -61,7 +61,13 @@ describe("Creator round 8 — your games", () => {
     expect(gameStatusLabel("rejected").text).toBe("Needs a change");
     expect(gameStatusLabel("hidden").tone).toBe("red");
   });
-  it("matches the server's 25 MB zip limit", () => {
-    expect(MAX_GAME_ZIP_BYTES).toBe(25 * 1024 * 1024);
+  it("matches the server's 50 MB zip limit", () => {
+    expect(MAX_GAME_ZIP_BYTES).toBe(50 * 1024 * 1024);
+  });
+  it("says plainly when the server has no creator games yet", () => {
+    const general404 = { success: false, error: { code: "NOT_FOUND", message: "Not found.", requestId: "r" } };
+    expect(creatorGamesErrorMessage(404, general404, "x")).toBe(SERVER_MISSING_GAMES_MESSAGE);
+    expect(creatorGamesErrorMessage(404, { success: false, error: "Game not found." }, "x")).toBe("Game not found.");
+    expect(creatorGamesErrorMessage(500, {}, "fallback")).toBe("fallback");
   });
 });
