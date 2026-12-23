@@ -23,6 +23,7 @@ import {
   Tag, Hash, Search, Check, Clock, Calendar, Trash2, FileEdit, BarChart3,
   Pause, Volume2, VolumeX, Users, Lock,
   BookOpen, Bold, Italic, Heading1, Heading2, List,
+  Handshake, Scissors, TrendingUp,
 } from 'lucide-react';
 import { likePost } from '../lib/mock/mockServices';
 import { useSignalStore } from '../store/signalStore';
@@ -1533,7 +1534,7 @@ function ImagePost({ post, onLike, onComment, onShare, onSave, onReact, navigate
       {post.hasStory && (
         <div onClick={() => onStoryBehind(post.id)}
           className="mx-4 bg-white/5 border border-white/10 rounded-xl p-2.5 cursor-pointer hover:bg-white/10 transition-colors flex items-center justify-between group">
-          <span className="text-xs text-gray-300 group-hover:text-neon-purple font-medium">📖 Story behind this</span>
+          <span className="text-xs text-gray-300 group-hover:text-neon-purple font-medium flex items-center gap-1.5"><BookOpen className="w-3.5 h-3.5" aria-hidden="true" />Story behind this</span>
           <span className="text-xs text-gray-500 group-hover:translate-x-1 transition-transform">→</span>
         </div>
       )}
@@ -1556,7 +1557,7 @@ function SuggestedUserCard({ post }: any) {
         <div className="flex-1">
           <span className="text-white font-bold block">{post.user?.user}</span>
           <span className="text-gray-400 text-sm">{post.user?.handle}</span>
-          <span className="text-[#FF6B00] text-xs font-bold mt-1 flex items-center gap-1">🔥 FLAME CREATOR</span>
+          <span className="text-[#FF6B00] text-xs font-bold mt-1 flex items-center gap-1"><Flame className="w-3 h-3" aria-hidden="true" />FLAME CREATOR</span>
         </div>
       </div>
       <div className="flex gap-2">
@@ -1589,7 +1590,7 @@ function CollabPost({ post, onLike, onComment, onShare, onSave, onReact, navigat
         </div>
         <div>
           <span className="font-semibold text-white text-sm">{post.user1.handle} & {post.user2.handle}</span>
-          <div className="text-xs text-neon-purple font-bold flex items-center gap-1">🤝 COLLAB POST</div>
+          <div className="text-xs text-neon-purple font-bold flex items-center gap-1"><Handshake className="w-3 h-3" aria-hidden="true" />COLLAB POST</div>
         </div>
         {/* The collab's creator (user1) owns the post. */}
         <div className="ml-auto">
@@ -1837,7 +1838,7 @@ function CollabPartnerSheet({ onPick, onClose }: {
       >
         <div className="flex justify-center pt-3 pb-1"><div className="w-10 h-1 rounded-full bg-white/20" /></div>
         <div className="flex items-center justify-between px-5 py-3 border-b border-white/8">
-          <h3 className="text-white font-bold text-base">🤝 Collab with…</h3>
+          <h3 className="text-white font-bold text-base flex items-center gap-2"><Handshake className="w-4 h-4 text-neon-purple" aria-hidden="true" />Collab with…</h3>
           <button onClick={onClose} className="text-neon-purple text-sm font-bold">Cancel</button>
         </div>
         <div className="px-4 py-3">
@@ -2441,11 +2442,11 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
 
             let warning: string | null = null;
             if (duration > 120) {
-              warning = `✨ Video auto-trimmed! Length exceeds the 2-minute standard. It will auto-trim to the first 2 minutes (120s).`;
+              warning = `Video auto-trimmed! Length exceeds the 2-minute standard. It will auto-trim to the first 2 minutes (120s).`;
             } else if (duration < 30) {
-              warning = `⚠️ Video is too short (${Math.floor(duration)}s). The minimum is 30s; it will auto-loop to meet the standard.`;
+              warning = `Video is too short (${Math.floor(duration)}s). The minimum is 30s; it will auto-loop to meet the standard.`;
             } else {
-              warning = `✨ Standard met! Video duration is ${Math.floor(duration)}s (within the 30s to 2 min range).`;
+              warning = `Standard met! Video duration is ${Math.floor(duration)}s (within the 30s to 2 min range).`;
             }
             setMediaLimitWarning(warning);
 
@@ -2541,7 +2542,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
             userHandle: currentUser?.handle,
           });
         });
-        setMediaLimitWarning('🚫 Some of your media was removed automatically for violating our adult-content guidelines.');
+        setMediaLimitWarning('Some of your media was removed automatically for violating our adult-content guidelines.');
       }
       setMedia(prev => [...prev, ...passed]);
       setIsReading(false);
@@ -2612,7 +2613,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
 
     if (uploadFailed) {
       // PUL-I04: say why (uploads not set up on this server, no connection…).
-      setMediaLimitWarning(`⚠️ ${uploadErrorMessage(uploadError)}`);
+      setMediaLimitWarning(`${uploadErrorMessage(uploadError)}`);
       if (goingLiveNow && onPostingStart) { resumeAfterUndoRef.current = true; onPostingFailed?.(); }
       return;
     }
@@ -2624,7 +2625,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
       postMusic = await ensureUploadedMusic(music, 'pulse-media', id);
     } catch (err) {
       console.warn('Music upload failed', err);
-      setMediaLimitWarning('⚠️ Your song couldn’t be uploaded, please try again.');
+      setMediaLimitWarning('Your song couldn’t be uploaded, please try again.');
       if (goingLiveNow && onPostingStart) { resumeAfterUndoRef.current = true; onPostingFailed?.(); }
       return;
     }
@@ -2896,7 +2897,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
                   )}
                   {mediaLimitWarning && (
                     <div className="p-2.5 rounded-xl bg-neon-purple/10 border border-neon-purple/25 flex items-center gap-2 text-xs text-white/90">
-                      <span className="text-sm">⚡</span>
+                      <Zap className="w-4 h-4 shrink-0 text-neon-purple" aria-hidden="true" />
                       <span className="font-medium">{mediaLimitWarning}</span>
                     </div>
                   )}
@@ -2906,7 +2907,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
                     <div className="bg-skrim-surface border border-neon-purple/30 rounded-2xl p-4 flex flex-col gap-4 mt-1 shadow-[0_8px_32px_rgba(176,38,255,0.08)]">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                          <span className="text-[11px] text-neon-purple font-black uppercase tracking-widest">✂️ Video Trimmer</span>
+                          <span className="text-[11px] text-neon-purple font-black uppercase tracking-widest flex items-center gap-1"><Scissors className="w-3 h-3" aria-hidden="true" />Video Trimmer</span>
                           <span className="text-[10px] bg-white/5 border border-white/10 text-white/60 px-2 py-0.5 rounded-full truncate max-w-[150px] font-medium">
                             Clip Region Selector
                           </span>
@@ -3002,7 +3003,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
                       className="flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-full bg-neon-purple/10 border border-neon-purple/30 text-neon-purple text-xs font-semibold"
                     >
                       <img loading="lazy" decoding="async" src={collabPartner.avatar || null} alt="" className="w-5 h-5 rounded-full object-cover" />
-                      🤝 {collabPartner.handle}
+                      <Handshake className="w-3.5 h-3.5" aria-hidden="true" />{collabPartner.handle}
                     </button>
                   ) : (
                     <button
@@ -3483,7 +3484,7 @@ function LongformComposerSheet({ isOpen, onClose, currentUser, onPost, onSchedul
       } catch (err) {
         console.warn('Cover upload failed', err);
         setPosting(false);
-        window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `⚠️ Your cover photo couldn't be uploaded. ${uploadErrorMessage(err)} You can pick a colour instead.` }));
+        window.dispatchEvent(new CustomEvent('skrimchat_toast', { detail: `Your cover photo couldn't be uploaded. ${uploadErrorMessage(err)} You can pick a colour instead.` }));
         return;
       }
     } else if (cover?.theme) {
@@ -4608,7 +4609,7 @@ export default function PulseScreen() {
       // Medium round 4 (PUL-B30): say so instead of silently showing the feed.
       .catch((err) => {
         if (!active) return;
-        toast(isNetworkError(err) ? "⚠️ Couldn't open that post. You're offline or the server can't be reached." : "This post isn't available. It may have been deleted, or you can't see it.", 4000);
+        toast(isNetworkError(err) ? "Couldn't open that post. You're offline or the server can't be reached." : "This post isn't available. It may have been deleted, or you can't see it.", 4000);
       })
       .finally(() => {
         const next = new URLSearchParams(searchParams);
@@ -4836,13 +4837,13 @@ export default function PulseScreen() {
       const mapped = pulsePostViewToLegacyShape(view, resolveMyUserId());
       setReaderExtraPost(mapped);
       setOpenLongformPostId(mapped.id);
-    } catch { toast("⚠️ Couldn't open that chapter"); }
+    } catch { toast("Couldn't open that chapter"); }
   }, [posts]);
 
   const handleOptionsDelete = useCallback(async (post: any) => {
     await deletePulsePostEverywhere(post);
     setPosts(prev => prev.filter(p => !matchesPost(p, post)));
-    toast('🗑️ Post deleted');
+    toast('Post deleted');
   }, [toast]);
   const handleOptionsEdit = useCallback(async (post: any, text: string) => {
     await editPulsePostEverywhere(post, text);
@@ -4850,7 +4851,7 @@ export default function PulseScreen() {
     setPosts(prev => prev.map(p => (!matchesPost(p, post) ? p
       : p.type === 'longform' ? { ...p, body: t, text: getLongformExcerpt(t), readTimeMin: estimateReadTimeMinutes(t) }
       : { ...p, text: t, caption: t })));
-    toast('✏️ Post updated');
+    toast('Post updated');
   }, [toast]);
   const handleOptionsReport = useCallback(async (post: any, reason: 'spam' | 'harassment' | 'inappropriate' | 'other') => {
     const id = serverIdOf(post);
@@ -5139,7 +5140,7 @@ export default function PulseScreen() {
       setFollowsNobody(result.followsNobody);
     } catch (err) {
       console.error("Pulse refresh failed:", err);
-      toast("⚠️ Couldn't refresh. Check your connection and try again.");
+      toast("Couldn't refresh. Check your connection and try again.");
       return false;
     }
     setError(null);
@@ -5389,7 +5390,7 @@ export default function PulseScreen() {
         return { ...p, reactions: previousReactions, myReactionId: previousMyReactionId, likes: previousReactions.pulse || 0, isLiked: previousMyReactionId === 'pulse' };
       });
       const msg = err instanceof PulseContentApiError ? err.message : 'Reaction failed to send — please try again.';
-      toast(`⚠️ ${msg}`);
+      toast(`${msg}`);
     }
   };
 
@@ -5547,14 +5548,14 @@ export default function PulseScreen() {
       if (saved.ok) void syncDraftToServer(draftEntry);
       if (!saved.ok) {
         // Keep the composer open so the words aren't lost.
-        toast(`⚠️ Couldn't post: ${friendlyError(apiErr, 'something went wrong').slice(0, 80)} Your post is still open, try again.`, 5000);
+        toast(`Couldn't post: ${friendlyError(apiErr, 'something went wrong').slice(0, 80)} Your post is still open, try again.`, 5000);
         return;
       }
       setDrafts(saved.list);
       setIsPulseCreateOpen(false);
       setActiveDraftId(null);
       setIsLongformComposerOpen(false);
-      toast(`⚠️ Couldn't post: ${friendlyError(apiErr, 'something went wrong').slice(0, 80)} It's saved in Drafts, try again.`, 5000);
+      toast(`Couldn't post: ${friendlyError(apiErr, 'something went wrong').slice(0, 80)} It's saved in Drafts, try again.`, 5000);
       return;
     }
     setPostingPhase(null);
@@ -5572,9 +5573,9 @@ export default function PulseScreen() {
     setIsLongformComposerOpen(false);
     const postedMood = moodInfo(newPost.mood);
     toast(created.scheduled ? `⏰ Scheduled for ${formatScheduleLabel(new Date(created.createdAt).getTime())} — it goes live even if your phone is off`
-      : created.unlockAt ? '🔒 Time capsule sealed! Nobody can open it until it unlocks.'
-      : !fitsCurrentMood ? `✨ Posted to ${postedMood ? `${postedMood.emoji} ${postedMood.label}` : 'All'} — switch to that mood or All to see it`
-      : newPost.type === 'longform' ? '📖 Article posted!' : '✨ Pulse posted!', fitsCurrentMood ? 2500 : 4000);
+      : created.unlockAt ? 'Time capsule sealed! Nobody can open it until it unlocks.'
+      : !fitsCurrentMood ? `Posted to ${postedMood ? `${postedMood.emoji} ${postedMood.label}` : 'All'} — switch to that mood or All to see it`
+      : newPost.type === 'longform' ? 'Article posted!' : 'Pulse posted!', fitsCurrentMood ? 2500 : 4000);
   };
 
   // Scheduling is done by the server now (it publishes at the right time
@@ -5630,7 +5631,7 @@ export default function PulseScreen() {
         <div className="flex items-center justify-between px-4 pt-5 pb-2">
           <div>
             <h1 className="text-2xl font-black tracking-tight bg-gradient-to-r from-neon-purple to-neon-blue bg-clip-text text-transparent">Pulse</h1>
-            <p className="text-[10px] text-white/30 font-medium">What's happening right now ⚡</p>
+            <p className="text-[10px] text-white/30 font-medium">What's happening right now</p>
           </div>
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => setSearchOpen(true)} aria-label="Search Pulse" data-testid="pulse-search-button"
@@ -5671,7 +5672,7 @@ export default function PulseScreen() {
             localStorage.setItem('skrimchat_feed_mood', id);
             setLoading(true); pageRef.current = 0; hasMoreRef.current = true;
             const m = moodInfo(id);
-            toast(m ? `${m.emoji} Showing ${m.label} posts` : '✨ Showing every mood');
+            toast(m ? `${m.emoji} Showing ${m.label} posts` : 'Showing every mood');
           }}
         />
       </header>
@@ -5823,7 +5824,7 @@ export default function PulseScreen() {
             if (spark.addYoursPrompt && !data.addYoursChainId) spark.addYoursChainId = created.id;
           } catch (apiErr) {
             console.warn('Spark create failed', apiErr);
-            toast("⚠️ Your Spark couldn't be posted. Check your connection and try again.");
+            toast("Your Spark couldn't be posted. Check your connection and try again.");
             return false;
           }
 
@@ -5837,7 +5838,7 @@ export default function PulseScreen() {
           setIsSparkCreatorOpen(false);
           setPendingChallenge(null);
           setPendingChain(null);
-          toast(pendingChallenge ? '⚡ Challenge response posted!' : pendingChain ? '⚡ Added to the chain!' : '⚡ Spark posted!');
+          toast(pendingChallenge ? 'Challenge response posted!' : pendingChain ? 'Added to the chain!' : 'Spark posted!');
           return true;
         }} />
 
@@ -6017,7 +6018,7 @@ export default function PulseScreen() {
                 <div key={uniqueKey} className="relative">
                   <div className="px-4 pb-1.5 pt-1 flex items-center gap-2">
                     <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-black tracking-wide ${idx === 0 ? 'bg-gradient-to-r from-[#FF6B00] to-[#FF2D87] text-white shadow-[0_0_14px_rgba(255,107,0,0.45)]' : 'bg-white/8 text-white/70 border border-white/10'}`}>
-                      📈 #{idx + 1} Rising
+                      <TrendingUp className="w-3 h-3 inline -mt-0.5 mr-1" aria-hidden="true" />#{idx + 1} Rising
                     </span>
                   </div>
                   {trackedCard}
@@ -6074,7 +6075,7 @@ export default function PulseScreen() {
         currentUser={currentUser}
         onShareComplete={(_: any, msg: string) => {
           toast(msg);
-          if (msg.startsWith('🔁 ')) {
+          if (/^(Quote )?[Rr]eposted —/.test(msg)) {
             updatePostCount(activeResharePostId || '', 'shares', 1);
           }
         }}
@@ -6116,9 +6117,9 @@ export default function PulseScreen() {
                     </div>
                     <button
                       onClick={() => {
-                        savePostModerationSettings((ccPost && serverIdOf(ccPost)) || commentControlsPostId, { commentsDisabled: !settings.commentsDisabled }).catch((err: any) => toast(`⚠️ ${err?.message || "Couldn't save"}`));
+                        savePostModerationSettings((ccPost && serverIdOf(ccPost)) || commentControlsPostId, { commentsDisabled: !settings.commentsDisabled }).catch((err: any) => toast(`${err?.message || "Couldn't save"}`));
                         setCommentControlsPostId(null);
-                        toast(settings.commentsDisabled ? '💬 Comments enabled' : '🔇 Comments turned off');
+                        toast(settings.commentsDisabled ? 'Comments enabled' : 'Comments turned off');
                       }}
                       className={`relative w-12 h-6 rounded-full transition-colors ${settings.commentsDisabled ? 'bg-neon-purple' : 'bg-white/20'}`}>
                       <div className={`w-5 h-5 rounded-full bg-white absolute top-0.5 transition-all ${settings.commentsDisabled ? 'left-6' : 'left-0.5'}`} />
@@ -6126,7 +6127,7 @@ export default function PulseScreen() {
                   </div>
                   {/* Filter words for this post */}
                   <CommentWordFilter postId={commentControlsPostId} initialWords={settings.filteredWords || []}
-                    onSave={(words) => { savePostModerationSettings((ccPost && serverIdOf(ccPost)) || commentControlsPostId, { filteredWords: words }).catch((err: any) => toast(`⚠️ ${err?.message || "Couldn't save"}`)); }} />
+                    onSave={(words) => { savePostModerationSettings((ccPost && serverIdOf(ccPost)) || commentControlsPostId, { filteredWords: words }).catch((err: any) => toast(`${err?.message || "Couldn't save"}`)); }} />
                 </div>
               </motion.div>
             </motion.div>
@@ -6195,14 +6196,14 @@ export default function PulseScreen() {
             : [entry, ...drafts];
           const saved = persistPulseDrafts(next);
           if (!saved.ok) {
-            toast(`⚠️ Couldn't save this draft. This device's storage is full; remove some drafts and try again.`, 5000);
+            toast(`Couldn't save this draft. This device's storage is full; remove some drafts and try again.`, 5000);
             return;
           }
           setDrafts(saved.list);
           void syncDraftToServer(saved.list.find((d: any) => d.id === id) || entry);
           setIsPulseCreateOpen(false);
           setActiveDraftId(null);
-          toast(saved.mediaDropped ? '📝 Saved to Drafts without the photo or video (too large to keep on this device)' : '📝 Saved to Drafts', saved.mediaDropped ? 5000 : undefined);
+          toast(saved.mediaDropped ? 'Saved to Drafts without the photo or video (too large to keep on this device)' : 'Saved to Drafts', saved.mediaDropped ? 5000 : undefined);
         }}
         onDiscardDraft={() => {
           if (!activeDraftId) return;
@@ -6251,7 +6252,7 @@ export default function PulseScreen() {
         onChosen={(book, chapterNumber) => {
           const target = bookPickerPost;
           setPosts(prev => prev.map(p => (target && matchesPost(p, target) ? { ...p, book: { id: book.id, title: book.title, chapterNumber: chapterNumber || book.chapterCount } } : p)));
-          toast(`📖 Added as Chapter ${chapterNumber || book.chapterCount} of "${book.title}"`);
+          toast(`Added as Chapter ${chapterNumber || book.chapterCount} of "${book.title}"`);
         }}
       />
 
@@ -6267,17 +6268,17 @@ export default function PulseScreen() {
             setPosts(prev => prev.filter(p => (p.serverPostId || p.id) !== id));
             toast('Scheduled Pulse canceled');
           } catch (e) {
-            toast(`⚠️ Couldn't cancel it: ${friendlyError(e, 'please try again.')}`);
+            toast(`Couldn't cancel it: ${friendlyError(e, 'please try again.')}`);
           }
         }}
         onPostNow={async (id: string) => {
           try {
             await reschedulePost(id, null);
             setScheduledPulses(prev => prev.filter(s => s.id !== id));
-            toast('✨ Posted');
+            toast('Posted');
             loadPage(0, false, selectedMood, activeTab);
           } catch (e) {
-            toast(`⚠️ Couldn't post it now: ${friendlyError(e, 'please try again.')}`);
+            toast(`Couldn't post it now: ${friendlyError(e, 'please try again.')}`);
           }
         }}
         onReschedule={async (id: string, ts: number) => {
@@ -6286,7 +6287,7 @@ export default function PulseScreen() {
             void refreshScheduled();
             toast('Time changed');
           } catch (e) {
-            toast(`⚠️ Couldn't change the time: ${friendlyError(e, 'please try again.')}`);
+            toast(`Couldn't change the time: ${friendlyError(e, 'please try again.')}`);
           }
         }}
       />
@@ -6350,19 +6351,19 @@ export default function PulseScreen() {
             localStorage.setItem('skrimchat_deleted_post_ids', JSON.stringify(Array.from(new Set(ids)).slice(-2000)));
           } catch { /* ignore */ }
           setPosts(prev => prev.filter(x => !matchesPost(x, p) && !(x.type === 'repost' && matchesPost(x.originalPost, p))));
-          toast('🙈 Hidden — you won\'t see this post again');
+          toast('Hidden — you won\'t see this post again');
         }}
         onMute={async (p: any) => {
           await muteUserReal(p.authorUserId);
           const fromAuthor = (x: any) => x.authorUserId === p.authorUserId || (x.type === 'repost' && x.originalPost?.authorUserId === p.authorUserId);
           setPosts(prev => prev.filter(x => !fromAuthor(x)));
-          toast(`🔇 Muted ${p.handle || p.user} — their posts won't show in your feed`);
+          toast(`Muted ${p.handle || p.user} — their posts won't show in your feed`);
         }}
         onBlock={async (p: any) => {
           await blockUserReal(p.authorUserId);
           const fromAuthor = (x: any) => x.authorUserId === p.authorUserId || (x.type === 'repost' && (x.originalPost?.authorUserId === p.authorUserId || x.repostedBy?.userId === p.authorUserId));
           setPosts(prev => prev.filter(x => !fromAuthor(x)));
-          toast(`🚫 Blocked ${p.handle || p.user}`);
+          toast(`Blocked ${p.handle || p.user}`);
         }}
         onCommentSettings={(p: any) => setCommentControlsPostId(p.id)}
         onBookAction={async (p: any) => {
@@ -6373,7 +6374,7 @@ export default function PulseScreen() {
             await removeChapterApi(p.book.id, id);
             setPosts(prev => prev.map(x => (matchesPost(x, p) ? { ...x, book: null } : x)));
             toast('Removed from the book — it is now a standalone article');
-          } catch { toast("⚠️ Couldn't remove it from the book"); }
+          } catch { toast("Couldn't remove it from the book"); }
         }}
       />
       <style>{`

@@ -13,6 +13,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   X, Send, Zap, MessageCircle, Link as LinkIcon,
   Quote, Search, Check, MessageSquare, Share2, Copy, Sparkles,
+  Globe,
 } from 'lucide-react';
 import { AvatarWithRing } from './ui';
 import { getPostComments, addPostComment, deletePostComment, PulseComment } from '../lib/mock/pulseComments';
@@ -82,7 +83,7 @@ export function PulseCommentsSheet({
       flashToast('Comment deleted');
     } catch (err) {
       const msg = err instanceof PulseContentApiError ? err.message : "Couldn't delete the comment. Check your connection and try again.";
-      flashToast(`⚠️ ${msg}`);
+      flashToast(`${msg}`);
     }
   };
 
@@ -92,7 +93,7 @@ export function PulseCommentsSheet({
     const lower = commentInput.toLowerCase();
     // Medium round 4 (PUL-B25): say why, and keep the text so it can be edited.
     if (containsFilteredKeywordSync(commentInput) || postFilteredWords.some(w => lower.includes(w.toLowerCase()))) {
-      flashToast("⚠️ Your comment has a word that's filtered here, so it wasn't posted.");
+      flashToast("Your comment has a word that's filtered here, so it wasn't posted.");
       return;
     }
     const newId = `${postId}_${currentUser?.username?.replace('@', '') || 'you'}_${Date.now()}`;
@@ -125,7 +126,7 @@ export function PulseCommentsSheet({
       console.warn("Real addComment request failed, reverting optimistic addition", err);
       setComments(prev => prev.filter(c => c.id !== newId));
       const msg = err instanceof PulseContentApiError ? err.message : "Couldn't post your comment. Check your connection and try again.";
-      flashToast(`⚠️ ${msg}`);
+      flashToast(`${msg}`);
     }
   };
 
@@ -373,7 +374,7 @@ export function PulseReshareSheet({
 
     try {
       await createRepost('pulse_post', originalContentId, quote.trim() || undefined);
-      return quote.trim() ? '🔁 Quote reposted — your followers will see it' : '🔁 Reposted — your followers will see it';
+      return quote.trim() ? 'Quote reposted — your followers will see it' : 'Reposted — your followers will see it';
     } catch (err) {
       revertOptimisticRepost();
       if (err instanceof RepostsApiError && err.code === 'already_reposted') {
@@ -389,11 +390,11 @@ export function PulseReshareSheet({
           return 'Repost removed';
         } catch (undoErr) {
           const m = undoErr instanceof RepostsApiError ? undoErr.message : "Couldn't undo the repost. Please try again.";
-          return `⚠️ ${m}`;
+          return `${m}`;
         }
       }
       const msg = err instanceof RepostsApiError ? err.message : 'Repost failed to send — please try again.';
-      return `⚠️ ${msg}`;
+      return `${msg}`;
     }
   };
 
@@ -401,7 +402,7 @@ export function PulseReshareSheet({
     if (!post) return;
     try {
       await reshareAsSpark(post, 'pulse_post');
-      close('⚡ Added to your Spark — your followers can see it');
+      close('Added to your Spark — your followers can see it');
     } catch (e) {
       console.warn('Re-share as Spark failed', e);
       close(reshareErrorMessage(e), false);
@@ -438,7 +439,7 @@ export function PulseReshareSheet({
                     </svg>
                     Reshare Pulse
                   </>
-                ) : '💬 Quote Repost'}
+                ) : <><Quote className="w-5 h-5 text-neon-purple" /> Quote Repost</>}
               </h3>
               <IconButton icon={CloseIcon} label="Close" onClick={onClose} />
             </div>
@@ -487,7 +488,7 @@ export function PulseReshareSheet({
                     onClick={handleShareAsSpark}
                     className="flex items-center gap-4 p-4 rounded-2xl bg-white/5 hover:bg-white/10 transition-colors text-left group"
                   >
-                    <div className="w-12 h-12 rounded-full bg-yellow-500/20 flex items-center justify-center text-2xl group-hover:scale-110 transition-transform">✨</div>
+                    <div className="w-12 h-12 rounded-full bg-yellow-500/20 flex items-center justify-center text-2xl group-hover:scale-110 transition-transform"><Sparkles className="w-6 h-6 text-yellow-400" /></div>
                     <div>
                       <div className="text-white font-semibold">Share as Spark Story</div>
                       <div className="text-xs text-gray-400 mt-0.5">Post to your 24h Spark story</div>
@@ -656,7 +657,7 @@ export function PulseSendSheet({
     if (!post) return;
     try {
       await reshareAsSpark(post, isSpark ? 'spark' : isVibe ? 'vibe' : 'pulse_post');
-      onShareComplete('spark', '⚡ Added to your Spark — your followers can see it');
+      onShareComplete('spark', 'Added to your Spark — your followers can see it');
       onClose();
     } catch (e) {
       console.warn('Re-share as Spark failed', e);
@@ -934,12 +935,12 @@ export function PulseSendSheet({
       ? ` Sent a message request to @${requestedNames.join(', @')}; share again once they accept.`
       : '';
     if (sentToNames.length === 0) {
-      close(requestedNames.length > 0 ? requestNote.trim() : `⚠️ Couldn't send — check your connection and try again.`, false);
+      close(requestedNames.length > 0 ? requestNote.trim() : `Couldn't send — check your connection and try again.`, false);
       return;
     }
 
     const label = sentToNames.length === 1 ? `@${sentToNames[0]}` : `${sentToNames.length} people`;
-    const successMsg = isSpark ? `💬 Spark sent to ${label}!` : isVibe ? `💬 Vibe sent to ${label}!` : `💬 Pulse sent to ${label}!`;
+    const successMsg = isSpark ? `Spark sent to ${label}!` : isVibe ? `Vibe sent to ${label}!` : `Pulse sent to ${label}!`;
     close((failedNames.length > 0 ? `${successMsg} (couldn't reach @${failedNames.join(', @')} — try again later)` : successMsg) + requestNote);
   };
 
@@ -968,19 +969,19 @@ export function PulseSendSheet({
                       </>
                     ) : worldId ? (
                       <>
-                        <Share2 className="w-5 h-5 text-neon-purple" /> Share World 🌐
+                        <Globe className="w-5 h-5 text-neon-purple" /> Share World
                       </>
                     ) : isSpark ? (
                       <>
-                        <Sparkles className="w-5 h-5 text-yellow-500" /> Share Spark ✨
+                        <Sparkles className="w-5 h-5 text-yellow-500" /> Share Spark
                       </>
                     ) : isVibe ? (
                       <>
-                        <Share2 className="w-5 h-5 text-neon-purple" /> Share Vibe ⚡
+                        <Share2 className="w-5 h-5 text-neon-purple" /> Share Vibe
                       </>
                     ) : (
                       <>
-                        <Share2 className="w-5 h-5 text-neon-purple" /> Share Pulse ⚡
+                        <Share2 className="w-5 h-5 text-neon-purple" /> Share Pulse
                       </>
                     )}
                   </h3>

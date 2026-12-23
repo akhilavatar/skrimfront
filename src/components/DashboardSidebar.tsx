@@ -1,7 +1,7 @@
 import { formatClock } from '../lib/timeFormat';
 import { COLORS } from '../constants/colors';
 import React, { useEffect, useState, useRef } from 'react';
-import { X, Zap, Crown, Flame, Target, Home, Compass, PlaySquare, MessageCircle, User, Users, Bell, Lock, Settings, LogOut, Orbit, CalendarHeart, Shield, Store } from 'lucide-react';
+import { X, Zap, Crown, Flame, Target, AlertTriangle, Coins, Home, Compass, PlaySquare, MessageCircle, User, Users, Bell, Lock, Settings, LogOut, Orbit, CalendarHeart, Shield, Store } from 'lucide-react';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { useAchievements } from '../lib/mock/achievementEngine';
 import { useUserStats, useDailyMissionsReal, claimDailyMission } from '../hooks/useUserStats';
@@ -15,6 +15,7 @@ import { useIsOnline } from '../hooks/useOnlineStatus';
 import { MissionClaimReward } from './MissionClaimReward';
 import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
 import { OmIcon } from './jyotish/OmIcon';
+import { PointsEarnList } from './PointsEarnList';
 
 function SidebarNavItem({ icon: Icon, label, path, badge, isVeil = false, chip, delay = 0 }: any) {
   const { pathname } = useLocation();
@@ -23,7 +24,7 @@ function SidebarNavItem({ icon: Icon, label, path, badge, isVeil = false, chip, 
   if (isVeil) {
     return (
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay }}>
-        <Link to={path} title="🔒 Veil — Encrypted" className={`flex items-center justify-between px-3 h-[44px] rounded-xl transition-all duration-200 cursor-pointer group ${isActive ? 'bg-veil-green/10 border-l-[3px] border-veil-green' : 'bg-[rgba(0,255,100,0.03)] hover:bg-veil-green/10 hover:border-l-[2px] hover:border-veil-green/50 border-l-[0px] border-transparent'}`}>
+        <Link to={path} title="Veil — Encrypted" className={`flex items-center justify-between px-3 h-[44px] rounded-xl transition-all duration-200 cursor-pointer group ${isActive ? 'bg-veil-green/10 border-l-[3px] border-veil-green' : 'bg-[rgba(0,255,100,0.03)] hover:bg-veil-green/10 hover:border-l-[2px] hover:border-veil-green/50 border-l-[0px] border-transparent'}`}>
           <div className="flex items-center gap-3">
             <Lock className={`w-5 h-5 transition-all duration-500 group-hover:rotate-12 ${isActive ? 'text-veil-green drop-shadow-[0_0_6px_var(--color-veil-green)]' : 'text-green-500/80 group-hover:text-veil-green'}`} />
             <span className={`text-[14px] ${isActive ? 'text-white font-bold' : 'text-white group-hover:text-white'}`}>{label}</span>
@@ -111,11 +112,11 @@ export function DashboardSidebar() {
   const readyToClaim = missions.filter(m => m.completed && !m.claimed).length;
   const missionProgress = totalMissions > 0 ? (completedMissions / totalMissions) * 100 : 0;
 
-  let missionText = "Start your missions! ⚡";
-  if (claimedMissions === totalMissions && totalMissions > 0) missionText = "ALL MISSIONS CLAIMED! 🎉";
-  else if (readyToClaim > 0) missionText = readyToClaim === 1 ? "1 reward ready — tap to claim! 💰" : `${readyToClaim} rewards ready — tap to claim! 💰`;
-  else if (completedMissions === totalMissions - 1) missionText = "SO CLOSE! 1 mission left! 💪";
-  else if (completedMissions > 0) missionText = completedMissions >= totalMissions / 2 ? "Halfway there! You got this!" : "Great start! Keep going 🔥";
+  let missionText = "Start your missions!";
+  if (claimedMissions === totalMissions && totalMissions > 0) missionText = "ALL MISSIONS CLAIMED!";
+  else if (readyToClaim > 0) missionText = readyToClaim === 1 ? "1 reward ready — tap to claim!" : `${readyToClaim} rewards ready — tap to claim!`;
+  else if (completedMissions === totalMissions - 1) missionText = "SO CLOSE! 1 mission left!";
+  else if (completedMissions > 0) missionText = completedMissions >= totalMissions / 2 ? "Halfway there! You got this!" : "Great start! Keep going!";
 
   // Challenge calculation
   // The "7-Day Challenge" (made-up tasks and rewards kept on the phone) was removed.
@@ -130,11 +131,11 @@ export function DashboardSidebar() {
     challengeDay = Math.min(Math.max(diffDays, 1), 7);
     challengeProgress = (challengeDay / 7) * 100;
     
-    if (challengeDay === 1) challengeText = "Challenge started! 🔥";
-    else if (challengeDay === 7) challengeText = "FINAL DAY! Finish strong! 💪";
+    if (challengeDay === 1) challengeText = "Challenge started!";
+    else if (challengeDay === 7) challengeText = "FINAL DAY! Finish strong!";
     else if (challengeDay === 6) challengeText = "Almost there! 1 day left!";
     else if (challengeDay >= 3) challengeText = "Halfway! Don't stop now!";
-    else challengeText = "Keep up the momentum! ☄️";
+    else challengeText = "Keep up the momentum!";
   }
 
   // Real (userStatsApi.ts's isAtRisk — computed server-side purely from
@@ -197,7 +198,7 @@ export function DashboardSidebar() {
           </div>
           <div className="flex-1 min-w-0">
              <p className="text-[13px] font-bold text-white truncate group-hover:text-neon-purple transition-colors">{currentUser?.fullName || currentUser?.displayName || currentUser?.username?.replace('@', '') || 'No Name'}</p>
-             {badgeName && <p className="text-[9px] font-black tracking-wider text-orange-400 truncate flex items-center gap-1">🔥 {badgeName}</p>}
+             {badgeName && <p className="text-[9px] font-black tracking-wider text-orange-400 truncate flex items-center gap-1"><Flame className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />{badgeName}</p>}
              <p className="text-[10px] text-gray-500 truncate">{currentUser?.username?.startsWith('@') ? currentUser?.username : `@${currentUser?.username}`}</p>
           </div>
        </div>
@@ -230,7 +231,7 @@ export function DashboardSidebar() {
                 <span className={`text-[13px] font-black text-white ${blazeWarning ? 'text-red-400 animate-pulse' : ''}`}>{realStats ? `${blazeRun}d` : '—'}</span>
              </div>
              <span className="text-[9px] text-gray-400 font-bold uppercase tracking-wider whitespace-nowrap">
-                {blazeWarning ? '⚠️ At Risk' : 'Blaze Run'}
+                {blazeWarning ? <span className="inline-flex items-center gap-0.5"><AlertTriangle className="w-2.5 h-2.5" aria-hidden="true" />At Risk</span> : 'Blaze Run'}
              </span>
           </div>
        </div>
@@ -292,7 +293,7 @@ export function DashboardSidebar() {
            <SidebarNavItem icon={Home} label="Pulse" path="/" delay={0.05} />
            <SidebarNavItem icon={Compass} label="Discover" path="/discover" delay={0.1} />
            <SidebarNavItem icon={Orbit} label="Orbit" path="/orbit" chip="NEW" delay={0.12} />
-           <SidebarNavItem icon={PlaySquare} label="Vibes" path="/vibes" chip="🔥 NEW" delay={0.15} />
+           <SidebarNavItem icon={PlaySquare} label="Vibes" path="/vibes" chip="NEW" delay={0.15} />
            <SidebarNavItem icon={MessageCircle} label="Connect" path="/connect" delay={0.2} />
            <SidebarNavItem icon={User} label="Identity" path="/identity" delay={0.25} />
            <SidebarNavItem icon={Users} label="Worlds" path="/worlds" delay={0.3} />
@@ -486,11 +487,7 @@ function StatDetailSheet({ title, icon, color, desc }: any) {
       <div className="bg-white/5 border border-white/10 rounded-xl p-4">
          <p className="text-xs text-gray-500 font-bold mb-2 uppercase tracking-widest">How you earn points</p>
          <div className="space-y-2 text-sm text-gray-300">
-           <div className="flex justify-between"><span>📝 Post a Pulse</span><span className="font-bold text-green-400">+10</span></div>
-           <div className="flex justify-between"><span>🎬 Share a Vibe</span><span className="font-bold text-green-400">+10</span></div>
-           <div className="flex justify-between"><span>💬 Write a comment</span><span className="font-bold text-green-400">+5</span></div>
-           <div className="flex justify-between"><span>🎮 Play a game</span><span className="font-bold text-green-400">+3</span></div>
-           <div className="flex justify-between"><span>⚡ Someone reacts to your post</span><span className="font-bold text-green-400">+2</span></div>
+           <PointsEarnList />
          </div>
       </div>
     </div>
@@ -566,7 +563,7 @@ function MissionsSheet() {
                     {claimingKey === m.missionKey ? '...' : `Claim +${m.rewardCoins}`}
                  </button>
               ) : (
-                 <span className="text-xs font-black text-yellow-500">+{m.rewardCoins} 🪙</span>
+                 <span className="text-xs font-black text-yellow-500 inline-flex items-center gap-1">+{m.rewardCoins} <Coins className="w-3.5 h-3.5" aria-hidden="true" /></span>
               )}
            </div>
          ))}
