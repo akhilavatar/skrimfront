@@ -155,6 +155,27 @@ export function dailyLevel(dateKey: string): Level {
   return b.done({ id: 900000, kingdom: 1, name: 'Aaj ka Van' });
 }
 
+/** This week's speed-run level: the same for everyone from Monday 6 AM IST to the next Monday. */
+export function weeklyLevel(key: string): Level {
+  const n = Number(key.replace(/\D/g, '')) || 1;
+  for (let t = 0; t < 8; t++) {
+    const r = rng(n * 17 + t * 1009);
+    const lvl = build(201 + Math.floor(r() * 600), n * 7 + t);
+    if (lvl.boss) continue; // speed runs have no boss arena
+    lvl.id = 800000 + (n % 100000); lvl.name = 'Hafte ki Daud';
+    if (solve(lvl, { maxNodes: CHECK_BUDGET }).ok) return lvl;
+  }
+  const b = new LevelBuilder('jungle', 60); b.shells(4, 40);
+  return b.done({ id: 800000, kingdom: 1, name: 'Hafte ki Daud' });
+}
+/** This week's key: the Monday (India date) the week started on; weeks change at 6 AM IST on Monday. */
+export function weekKey(now = new Date()): string {
+  const ist = new Date(now.getTime() + 5.5 * 3600_000 - 6 * 3600_000);
+  const day = (ist.getUTCDay() + 6) % 7; // Monday = 0
+  const monday = new Date(ist.getTime() - day * 86400_000);
+  return monday.toISOString().slice(0, 10);
+}
+
 export function dailyKey(now = new Date()): string {
   const ist = new Date(now.getTime() + 5.5 * 3600_000 - 6 * 3600_000);
   return ist.toISOString().slice(0, 10);

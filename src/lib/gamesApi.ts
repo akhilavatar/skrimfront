@@ -59,7 +59,7 @@ export const REAL_SCORE_GAME_TYPES = [
   // Awaaz Uchhal (voice game): played by voice, by touch, and the daily run.
   "awaaz_voice", "awaaz_touch", "awaaz_daily",
   // Vanara Veer (monkey platformer): levels, and the daily level.
-  "vanara_play", "vanara_daily",
+  "vanara_play", "vanara_daily", "vanara_speed",
 ] as const;
 export type RealScoreGameType = (typeof REAL_SCORE_GAME_TYPES)[number];
 
@@ -89,7 +89,7 @@ export const CLIENT_GAME_ID_TO_REAL_TYPE: Record<string, RealScoreGameType> = {
   bubble: "bubble", bubbleshooter: "bubble",
   mafia: "mafia", truthdare: "truthdare",
   awaaz: "awaaz_touch", awaazvoice: "awaaz_voice",
-  vanara: "vanara_play", vanaradaily: "vanara_daily",
+  vanara: "vanara_play", vanaradaily: "vanara_daily", vanaraspeed: "vanara_speed",
 };
 
 export interface GameSession {
@@ -235,11 +235,11 @@ export interface LeaderboardEntry {
 }
 
 /** GET /games/:gameType/leaderboard — real top scores, one row per distinct player (their own best for this game type). */
-export async function getLeaderboard(gameType: RealScoreGameType, opts?: { limit?: number; offset?: number; window?: "daily" }): Promise<LeaderboardEntry[]> {
+export async function getLeaderboard(gameType: RealScoreGameType, opts?: { limit?: number; offset?: number; window?: "daily" | "week" }): Promise<LeaderboardEntry[]> {
   const baseUrl = requireBaseUrl();
   const params = new URLSearchParams();
   if (opts?.limit) params.set("limit", String(opts.limit));
-  // Awaaz Uchhal daily run: only scores since the latest 6 AM India time
+  // daily: only scores since the latest 6 AM India time; week: since Monday 6 AM (Vanara Veer speed run)
   if (opts?.window) params.set("window", opts.window);
   if (opts?.offset) params.set("offset", String(opts.offset));
   const qs = params.toString();

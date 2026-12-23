@@ -887,6 +887,12 @@ export function starsFor(s: State, level: Level): 0 | 1 | 2 | 3 {
   return stars as 1 | 2 | 3;
 }
 
+/** The weekly speed run's score: the faster the higher (only for a finished run without carrying on). */
+export function speedScoreFor(s: State): number {
+  if (s.status !== 'won' || s.continues > 0) return 0;
+  return Math.max(1, Math.min(60_000, Math.round((600 - s.t) * 100)));
+}
+
 /** Points: shells 10, fruit 20, creatures calmed 40, hearts left 30, and a time bonus. */
 export function scoreFor(s: State, level: Level): number {
   const base = s.kaudiCount * 10 + s.jamunCount * 20 + s.calmedCount * 40;
