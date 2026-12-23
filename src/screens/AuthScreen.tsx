@@ -455,7 +455,7 @@ function CognitoAuthScreen() {
             <h1 className="text-3xl font-bold tracking-tight">
               Skrim<span className="text-neon-purple text-glow-purple">Chat</span>
             </h1>
-            <p className="text-gray-400 text-sm mt-2 font-medium tracking-widest uppercase">Connect. Create. Converse.</p>
+            <p className="text-gray-400 text-sm mt-2 font-medium tracking-widest uppercase">Create. Connect. Converse.</p>
           </motion.div>
         )}
 
