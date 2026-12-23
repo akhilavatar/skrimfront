@@ -14,12 +14,14 @@ export const HAZARD_SKINS = [
   'suitcase', 'kettle', 'bedroll', 'trunks', 'parcels', 'portercart', 'trolley', 'pigeon', 'mailbags',
   // world 5: Ghat
   'diya', 'flowerbasket', 'lota', 'umbrella', 'flowerstall', 'brasspot', 'rickshaw', 'boat',
+  // world 6: Monsoon Mumbai
+  'bucket', 'bluedrum', 'paperboat', 'blacktank', 'tarp', 'rollingumbrella', 'taxi', 'umbrellafly', 'tanktower',
 ] as const;
 export type HazardSkin = (typeof HAZARD_SKINS)[number];
 
-export const CHASER_SKINS = ['bull', 'goats', 'buffalo', 'ducks', 'elephant', 'monkeys', 'dogs', 'engine', 'cows'] as const;
+export const CHASER_SKINS = ['bull', 'goats', 'buffalo', 'ducks', 'elephant', 'monkeys', 'dogs', 'engine', 'cows', 'bus', 'wave'] as const;
 export type ChaserSkin = (typeof CHASER_SKINS)[number];
 
 /** Things that fly at head height (drawn thin, with flapping wings). */
-export const FLYER_SKINS: readonly HazardSkin[] = ['crow', 'parrot', 'kite', 'balloon', 'pigeon'];
+export const FLYER_SKINS: readonly HazardSkin[] = ['crow', 'parrot', 'kite', 'balloon', 'pigeon', 'umbrellafly'];
 export function isFlyer(skin: string): boolean { return (FLYER_SKINS as readonly string[]).includes(skin); }

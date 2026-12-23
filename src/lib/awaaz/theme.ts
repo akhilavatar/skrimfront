@@ -3,7 +3,7 @@
  * background, and the colours of its houses and trees.
  */
 /** Which background a world draws (decor.ts). */
-export const DECOR_KINDS = ['village', 'fields', 'mela', 'railway', 'ghat'] as const;
+export const DECOR_KINDS = ['village', 'fields', 'mela', 'railway', 'ghat', 'city'] as const;
 export type DecorKind = (typeof DECOR_KINDS)[number];
 
 export interface WorldTheme {
@@ -59,6 +59,12 @@ export const THEMES: WorldTheme[] = [
     sky: ['#fb923c', '#fde68a'], fog: '#fcd9b0', groundSide: '#a47551', groundTop: '#e3c39d', water: '#0e7490',
     decor: 'ghat', houseColors: ['#fef3c7', '#fed7aa', '#fecaca', '#e9d5ff', '#fde68a'], treeColor: '#4d7c0f',
     chaser: 'cows', mud: '#6b5b4b', card: 'from-orange-500 via-amber-400 to-cyan-400',
+  },
+  {
+    world: 6, name: 'Monsoon Mumbai', tagline: 'Rooftops, rain, flooded roads and umbrellas', emoji: '☔',
+    sky: ['#64748b', '#cbd5e1'], fog: '#94a3b8', groundSide: '#475569', groundTop: '#78838f', water: '#334155',
+    decor: 'city', houseColors: ['#e2e8f0', '#fde68a', '#bfdbfe', '#fecaca', '#d9f99d', '#e9d5ff'], treeColor: '#166534',
+    chaser: 'bus', mud: '#5b7b8a', card: 'from-slate-500 via-sky-400 to-yellow-300',
   },
 ];
 

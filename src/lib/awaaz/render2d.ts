@@ -14,6 +14,7 @@ export const HAZARD_COLORS: Record<HazardSkin, string> = {
   toybox: '#a16207', dhol: '#b91c1c', sweetbox: '#ec4899', balloonstand: '#3b82f6', stall: '#fde68a', bigball: '#facc15', toytrain: '#dc2626', kite: '#ec4899', balloon: '#ef4444', tent: '#ef4444',
   suitcase: '#1d4ed8', kettle: '#a8a29e', bedroll: '#15803d', trunks: '#334155', parcels: '#d6b77a', portercart: '#b91c1c', trolley: '#475569', pigeon: '#6b7280', mailbags: '#78716c',
   diya: '#f59e0b', flowerbasket: '#f97316', lota: '#d97706', umbrella: '#f97316', flowerstall: '#facc15', brasspot: '#b45309', rickshaw: '#16a34a', boat: '#0f766e',
+  bucket: '#ef4444', bluedrum: '#2563eb', paperboat: '#f8fafc', blacktank: '#111827', tarp: '#1d4ed8', rollingumbrella: '#7c3aed', taxi: '#facc15', umbrellafly: '#db2777', tanktower: '#374151',
 };
 
 export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {

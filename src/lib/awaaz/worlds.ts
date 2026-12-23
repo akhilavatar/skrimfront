@@ -82,7 +82,16 @@ export const WORLD_DEFS: WorldDef[] = [
     intro: { flat: 0, low: 0, step: 0, stairs: 0, gap: 1, double: 1, tall: 2, planks: 3, blockplank: 3, flyer: 4, mover: 5, longgap: 6, swing: 6, charpai: 7, lift: 7, mud: 8 },
     fastFrom: 9,
     newThings: ['Ghat steps, diyas and flower baskets', 'Gaps in the old steps', 'Big umbrellas and flower stalls', 'Planks to the boats', 'Kites and pigeons', 'Rolling brass pots', 'Long jumps and swinging boards', 'Bouncy charpai and lifts', 'Wet river mud', 'Fast cycle rickshaws'],
+  },  {
+    world: 6, ground: 'rooftop',
+    low: ['bucket', 'bluedrum', 'paperboat'], tall: ['blacktank', 'tarp'], mover: ['rollingumbrella', 'taxi'], flyer: ['umbrellafly', 'crow'],
+    wall: 'tanktower', bouncer: 'charpai', plank: 'plank',
+    chasers: ['bus', 'wave', 'bus', 'wave', 'bus', 'wave', 'bus', 'wave', 'bus', 'wave'],
+    intro: { flat: 0, low: 0, gap: 0, double: 0, planks: 1, blockplank: 1, longgap: 2, mover: 3, step: 4, stairs: 4, tall: 4, flyer: 5, charpai: 6, swing: 7, lift: 7, mud: 8 },
+    fastFrom: 9,
+    newThings: ['Buckets and paper boats on the roof', 'Planks between rooftops', 'Big rooftop jumps', 'Umbrellas rolling in the wind', 'Water tanks and blue tarps', 'Flying umbrellas and crows', 'Bouncy charpai', 'Swinging boards and lifts', 'Waterlogged roads', 'Fast kaali-peeli taxis'],
   },
+
 
 
 ];
