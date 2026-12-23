@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import {
   User as UserIcon, MessageCircle, Coins, SlidersHorizontal, Shield, Archive, Bell, Eye,
-  HardDrive, Timer, ShieldCheck, FileText, LogOut, Search, X, ChevronRight,
+  HardDrive, Timer, ShieldCheck, FileText, LogOut, Search, X, ChevronRight, BarChart3,
 } from 'lucide-react';
 import {
   SETTINGS_GROUPS, entriesInGroup, searchSettings,
@@ -13,6 +13,7 @@ const ICONS: Record<SettingsPageId, ReactNode> = {
   personal: <UserIcon className="w-5 h-5 text-neon-blue" />,
   status: <MessageCircle className="w-5 h-5 text-neon-blue" />,
   wallet: <Coins className="w-5 h-5 text-premium-gold" />,
+  creator: <BarChart3 className="w-5 h-5 text-neon-purple" />,
   feed: <SlidersHorizontal className="w-5 h-5 text-neon-purple" />,
   privacy: <Shield className="w-5 h-5 text-neon-purple" />,
   retention: <Archive className="w-5 h-5 text-neon-blue" />,

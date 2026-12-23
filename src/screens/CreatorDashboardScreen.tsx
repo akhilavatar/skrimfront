@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, ChevronDown, Check } from 'lucide-react';
 import { useCurrentUser } from '../hooks/useCurrentUser';
@@ -9,6 +9,8 @@ import { AudienceTab } from '../components/creator/AudienceTab';
 import { LiveTab } from '../components/creator/LiveTab';
 import { EarningsTab } from '../components/creator/EarningsTab';
 import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
+import { useUserStats } from '../hooks/useUserStats';
+import { creatorLevelFor } from '../lib/creatorLevel';
 
 type TabId = 'Overview' | 'Content' | 'Audience' | 'Live' | 'Earnings';
 const TABS: TabId[] = ['Overview', 'Content', 'Audience', 'Live', 'Earnings'];
@@ -21,7 +23,15 @@ const RANGE_LABELS: Record<DateRange, string> = {
 export default function CreatorDashboardScreen() {
   const navigate = useNavigate();
   const user = useCurrentUser();
-  const [activeTab, setActiveTab] = useState<TabId>('Overview');
+  // Creator round 1: /creator?tab=Earnings (or any tab name) opens that tab,
+  // so other screens can link straight to it.
+  const [searchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const initialTab: TabId = (TABS as string[]).includes(tabParam ?? '') ? (tabParam as TabId) : 'Overview';
+  const [activeTab, setActiveTab] = useState<TabId>(initialTab);
+  // Everyone is a creator: your level comes from your real Pulse Score.
+  const { stats: myStats } = useUserStats();
+  const level = myStats ? creatorLevelFor(myStats.pulseScore) : null;
   const [range, setRange] = useState<DateRange>('7d');
   const [rangeOpen, setRangeOpen] = useState(false);
   const [contentSeed, setContentSeed] = useState<string | null>(null);
@@ -59,6 +69,11 @@ export default function CreatorDashboardScreen() {
           <div>
             <p className="text-sm font-bold text-white">{user?.fullName || user?.displayName || 'You'}</p>
             {user?.username && <p className="text-xs text-gray-400">{user.username}</p>}
+            {level && (
+              <p className="text-[11px] font-bold" style={{ color: level.level.color }}>
+                {level.level.icon} {level.level.name} creator
+              </p>
+            )}
           </div>
           <div className="relative ml-auto">
             <button onClick={() => setRangeOpen(!rangeOpen)} aria-label={`Date range: ${RANGE_LABELS[range]}`} aria-expanded={rangeOpen} className="flex items-center gap-1.5 text-xs font-semibold text-gray-300 bg-white/5 px-3 min-h-11 rounded-lg border border-white/10">

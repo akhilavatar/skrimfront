@@ -37,6 +37,7 @@ import { StatBreakdownSheet } from '../components/StatBreakdownSheet';
 import { BadgeRow } from '../components/BadgeComponents';
 import { generateMockStatsForBadge, getRealFollowersCount } from '../lib/mock/mockBadges';
 import { useUserStats, useDailyMissionsReal, claimDailyMission } from '../hooks/useUserStats';
+import { CreatorToolsCard } from '../components/creator/CreatorToolsCard';
 import { MISSION_LABELS } from '../lib/userStatsApi';
 import { MissionClaimReward } from '../components/MissionClaimReward';
 import { SparkViewer } from '../components/SparkViewer';
@@ -621,6 +622,7 @@ export default function IdentityScreen() {
       case 'personal': setShowPersonalDetailsSettings(true); break;
       case 'status': setShowStatusSheet(true); break;
       case 'wallet': navigate('/wallet'); break;
+      case 'creator': navigate('/creator'); break;
       case 'feed': setShowFeedSettings(true); break;
       case 'privacy': setShowPrivacySettings(true); break;
       case 'retention': setShowDataRetentionSettings(true); break;
@@ -1927,6 +1929,9 @@ export default function IdentityScreen() {
 
       {/* SECTION 4.5 - Daily Missions */}
       <DailyMissionsCard />
+
+      {/* Creator round 1: every account is a creator — the tools live here. */}
+      <CreatorToolsCard pulseScore={realStats ? realStats.pulseScore : null} />
 
       {/* SECTION 7 - Quick Access Icons */}
       <div className="flex flex-wrap gap-2 sm:gap-3 px-6 mb-8">

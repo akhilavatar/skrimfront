@@ -4,7 +4,7 @@
  * everyday words for it ("dark", "blocked", "data").
  */
 export type SettingsPageId =
-  | 'personal' | 'status' | 'wallet' | 'feed'
+  | 'personal' | 'status' | 'wallet' | 'creator' | 'feed'
   | 'privacy' | 'retention'
   | 'notifications' | 'accessibility'
   | 'data' | 'screen_time'
@@ -33,6 +33,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   { id: 'personal', group: 'account', title: 'Personal Details', description: 'Name, username, email, date of birth, city', keywords: ['name', 'username', 'email', 'birthday', 'date of birth', 'location', 'city', 'profile'] },
   { id: 'status', group: 'account', title: 'Status', description: 'A short line people see on your profile', keywords: ['away', 'busy', 'mood', 'status message'] },
   { id: 'wallet', group: 'account', title: 'Coin Wallet', description: 'Balance, history and buying coins', keywords: ['coins', 'money', 'balance', 'buy', 'payment'] },
+  { id: 'creator', group: 'account', title: 'Creator Tools', description: 'Dashboard, stats, Promote, earnings and payout', keywords: ['creator', 'dashboard', 'stats', 'analytics', 'insights', 'promote', 'ads', 'boost', 'earnings', 'payout', 'upi', 'monetization', 'go live'] },
   { id: 'feed', group: 'account', title: 'Feed Preferences', description: 'Show creators from your city first', keywords: ['regional', 'city', 'for you', 'feed', 'local'] },
   { id: 'privacy', group: 'privacy', title: 'Privacy & Safety', description: 'Private account, check-up, blocked, muted, hidden words', keywords: ['private', 'block', 'blocked', 'mute', 'restrict', 'hidden words', 'keyword', 'filter', 'online status', 'read receipts', 'typing', 'close friends', 'follow requests', 'check-up'] },
   { id: 'retention', group: 'privacy', title: 'Data Retention', description: 'Auto-delete posts, saves, messages and more', keywords: ['delete', 'auto delete', 'history', 'clear', 'retention'] },
