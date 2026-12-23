@@ -5824,7 +5824,9 @@ export default function PulseScreen() {
             if (spark.addYoursPrompt && !data.addYoursChainId) spark.addYoursChainId = created.id;
           } catch (apiErr) {
             console.warn('Spark create failed', apiErr);
-            toast("Your Spark couldn't be posted. Check your connection and try again.");
+            // Show the server's own reason (e.g. a collab partner who must
+            // follow you) instead of always blaming the connection.
+            toast(`Your Spark couldn't be posted. ${friendlyError(apiErr, 'Please try again.')}`, 5000);
             return false;
           }
 

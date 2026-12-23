@@ -193,6 +193,9 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
   // Add Yours chain sticker
   const [addYoursEnabled, setAddYoursEnabled] = useState(false);
   const [addYoursPrompt, setAddYoursPrompt] = useState('');
+  // Kept up here with the other hooks: a hook below the `if (!isOpen) return null`
+  // early exit made opening the creator crash (React error #310).
+  const [stickerError, setStickerError] = useState<string | null>(null);
 
 
   // Media Tagging State
@@ -613,7 +616,6 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
   // ── Medium round 5 (SPK-B02): sticker buttons and their edit panel ─────
   // The sticker state above existed but nothing ever opened a panel, so
   // Q&A, quiz, slider, link and countdown stickers could never be added.
-  const [stickerError, setStickerError] = useState<string | null>(null);
   const stickerButtons: Array<{ id: 'qna' | 'quiz' | 'slider' | 'link' | 'countdown' | 'addYours'; label: string; Icon: any; on: boolean }> = [
     { id: 'qna', label: 'Question', Icon: HelpCircle, on: qnaEnabled },
     { id: 'quiz', label: 'Poll', Icon: BarChart3, on: quizEnabled },
