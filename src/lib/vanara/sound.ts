@@ -1,0 +1,162 @@
+/**
+ * Vanara Veer — sounds, all made in code with Web Audio (no files): a
+ * bansuri-like flute playing each kingdom's tune over a dhol beat, a shehnai-
+ * like reed for the bell, and short effects for jumps, swings, hits and more.
+ */
+import type { GameEvent } from './engine';
+
+const KEY = 'vanara_sound_v1';
+export interface SoundSettings { music: boolean; effects: boolean }
+export const DEFAULT_SOUND: SoundSettings = { music: true, effects: true };
+export function loadSound(): SoundSettings { try { return { ...DEFAULT_SOUND, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return DEFAULT_SOUND; } }
+export function saveSound(s: SoundSettings) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* ignore */ } }
+
+const SA = 261.63;
+const SCALE = [0, 2, 4, 7, 9, 12, 14, 16].map((st) => SA * Math.pow(2, st / 12));
+/** Each kingdom's tune: scale steps (-1 = rest), speed, flute tone. */
+export const TUNES: { notes: number[]; bpm: number; tone?: OscillatorType }[] = [
+  { notes: [0, 2, 4, 2, 3, 4, 5, -1, 4, 3, 2, 0, 2, 3, 2, -1], bpm: 118 },                     // 1 Aranya: a jungle romp
+  { notes: [3, 4, 5, 4, 3, 2, 0, -1, 2, 3, 4, 3, 2, 0, 2, -1], bpm: 104, tone: 'triangle' },   // 2 Gramya: village harvest song
+  { notes: [5, 5, 4, 5, 6, 5, 4, -1, 3, 4, 5, 4, 3, 2, 3, -1], bpm: 124, tone: 'triangle' },   // 3 Rajgarh: a fort march
+  { notes: [0, 2, 3, -1, 3, 4, 3, 2, 0, -1, 2, 0, -1, 0, 2, -1], bpm: 108 },                  // 4 Marubhumi: desert folk
+  { notes: [5, -1, 7, 5, 4, -1, 2, -1, 4, 5, 4, 2, 0, -1, 2, -1], bpm: 100 },                 // 5 Himadri: mountain air
+  { notes: [0, 2, 4, 2, 0, 2, 4, -1, 5, 4, 2, 4, 5, 7, 5, -1], bpm: 126 },                    // 6 Sagarika: a boat song
+  { notes: [3, -1, 4, 3, 2, -1, 0, -1, 2, 3, 4, -1, 5, 4, 3, -1], bpm: 92 },                  // 7 Devgarh: slow temple-town evening
+  { notes: [2, 4, 2, 0, 2, 4, 5, -1, 4, 2, 4, 5, 7, 5, 4, -1], bpm: 132, tone: 'square' },    // 8 Navabharat: city beat
+  { notes: [5, 7, 5, 4, 5, 7, -1, 7, 5, 4, 2, 4, 5, -1, 4, -1], bpm: 112 },                   // 9 Akashlok: floating, high notes
+  { notes: [0, 0, 3, 0, 4, 3, 0, -1, 0, 0, 3, 4, 5, 4, 3, -1], bpm: 140, tone: 'sawtooth' },  // 10 Mahayudh: the last battle
+];
+
+export class GameSound {
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private musicGain: GainNode | null = null;
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private beat = 0;
+  private nextTime = 0;
+  constructor(private set: SoundSettings, private kingdom: number, private boss = false) {}
+
+  private ensure(): AudioContext | null {
+    if (this.ctx) return this.ctx;
+    try {
+      const AC = window.AudioContext || (window as any).webkitAudioContext;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain(); this.master.gain.value = 0.7; this.master.connect(this.ctx.destination);
+      this.musicGain = this.ctx.createGain(); this.musicGain.gain.value = 0.22; this.musicGain.connect(this.master);
+    } catch { this.ctx = null; }
+    return this.ctx;
+  }
+  /** Call from a tap (browsers only allow sound after one). */
+  start() {
+    const ctx = this.ensure(); if (!ctx) return;
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+    if (this.set.music && !this.timer) { this.nextTime = ctx.currentTime + 0.1; this.timer = setInterval(() => this.schedule(), 100); }
+  }
+  stopMusic() { if (this.timer) { clearInterval(this.timer); this.timer = null; } }
+  dispose() { this.stopMusic(); void this.ctx?.close().catch(() => {}); this.ctx = null; }
+
+  private schedule() {
+    const ctx = this.ctx; if (!ctx || !this.musicGain) return;
+    const tune = TUNES[Math.max(0, this.kingdom - 1) % TUNES.length];
+    const spb = 60 / (tune.bpm + (this.boss ? 20 : 0)) / 2;
+    while (this.nextTime < ctx.currentTime + 0.3) {
+      const n = tune.notes[this.beat % tune.notes.length];
+      if (n >= 0) this.flute(SCALE[n], this.nextTime, spb * 0.95, tune.tone);
+      const b8 = this.beat % 8;
+      if (b8 === 0 || b8 === 5 || (this.boss && b8 === 3)) this.drum(this.nextTime, true);
+      else if (b8 === 2 || b8 === 6) this.drum(this.nextTime, false);
+      this.beat++; this.nextTime += spb;
+    }
+  }
+  private flute(freq: number, t: number, dur: number, tone: OscillatorType = 'sine') {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator(); o.type = tone; o.frequency.setValueAtTime(freq, t);
+    const vib = ctx.createOscillator(); vib.frequency.value = 5.5; const vg = ctx.createGain(); vg.gain.value = freq * 0.012; vib.connect(vg); vg.connect(o.frequency);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(tone === 'sine' ? 0.5 : 0.25, t + 0.04); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(this.musicGain!); o.start(t); vib.start(t); o.stop(t + dur + 0.02); vib.stop(t + dur + 0.02);
+  }
+  private drum(t: number, low: boolean) {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator(); o.frequency.setValueAtTime(low ? 110 : 220, t); o.frequency.exponentialRampToValueAtTime(low ? 50 : 140, t + 0.18);
+    const g = ctx.createGain(); g.gain.setValueAtTime(low ? 0.9 : 0.45, t); g.gain.exponentialRampToValueAtTime(0.001, t + (low ? 0.3 : 0.12));
+    o.connect(g); g.connect(this.musicGain!); o.start(t); o.stop(t + 0.32);
+  }
+  private reed(freqs: number[], step: number) {
+    const ctx = this.ctx!; const t = ctx.currentTime;
+    freqs.forEach((f, i) => {
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f;
+      const flt = ctx.createBiquadFilter(); flt.type = 'bandpass'; flt.frequency.value = f * 2; flt.Q.value = 3;
+      const g = ctx.createGain(); const st = t + i * step; g.gain.setValueAtTime(0, st); g.gain.linearRampToValueAtTime(0.35, st + 0.03); g.gain.exponentialRampToValueAtTime(0.001, st + step * 1.4);
+      o.connect(flt); flt.connect(g); g.connect(this.master!); o.start(st); o.stop(st + step * 1.5);
+    });
+  }
+  /** A temple bell: a few sine partials that ring out. */
+  private bell(base = 660) {
+    const ctx = this.ctx!; const t = ctx.currentTime;
+    [1, 2.4, 3.9, 5.4].forEach((m, i) => {
+      const o = ctx.createOscillator(); o.frequency.value = base * m;
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.3 / (i + 1), t); g.gain.exponentialRampToValueAtTime(0.001, t + 2.2 - i * 0.4);
+      o.connect(g); g.connect(this.master!); o.start(t); o.stop(t + 2.3);
+    });
+  }
+  private blip(from: number, to: number, dur: number, type: OscillatorType = 'triangle', vol = 0.4) {
+    const ctx = this.ctx!; const t = ctx.currentTime;
+    const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(this.master!); o.start(t); o.stop(t + dur + 0.02);
+  }
+  private noise(dur: number, vol = 0.3, freq = 800) {
+    const ctx = this.ctx!; const t = ctx.currentTime;
+    const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate); const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq;
+    const g = ctx.createGain(); g.gain.value = vol;
+    src.connect(f); f.connect(g); g.connect(this.master!); src.start(t);
+  }
+
+  /** Plays the sounds for what just happened in the game. */
+  play(events: GameEvent[]) {
+    if (!this.set.effects || !events.length) return;
+    const ctx = this.ensure(); if (!ctx || !this.master) return;
+    for (const e of events) {
+      switch (e) {
+        case 'jump': this.blip(420, 760, 0.14); break;
+        case 'jump2': this.blip(560, 980, 0.14); break;
+        case 'jump3': this.blip(700, 1300, 0.18, 'sine'); break;
+        case 'grab': this.blip(300, 380, 0.08, 'square', 0.15); break;
+        case 'release': this.noise(0.15, 0.2, 1500); break;
+        case 'swing': this.noise(0.08, 0.25, 900); break;
+        case 'combo3': this.noise(0.15, 0.4, 600); break;
+        case 'throw': this.noise(0.1, 0.25, 2000); break;
+        case 'quake': this.drum(ctx.currentTime, true); break;
+        case 'dash': this.noise(0.18, 0.3, 2500); break;
+        case 'spin': this.noise(0.3, 0.3, 1200); break;
+        case 'hitCreature': this.blip(500, 300, 0.08, 'square', 0.2); break;
+        case 'clang': this.blip(1200, 900, 0.1, 'square', 0.15); break;
+        case 'calm': this.blip(660, 990, 0.25, 'sine', 0.35); break;
+        case 'free': this.reed([SCALE[2] * 2, SCALE[4] * 2], 0.1); break;
+        case 'smash': this.noise(0.4, 0.5, 300); break;
+        case 'kaudi': this.blip(1320, 1760, 0.09, 'sine', 0.3); break;
+        case 'jamun': this.blip(880, 1320, 0.15, 'sine', 0.35); break;
+        case 'checkpoint': this.reed([SCALE[0] * 2, SCALE[2] * 2], 0.12); break;
+        case 'power': this.noise(0.5, 0.4, 700); break;
+        case 'bossStomp': this.drum(ctx.currentTime, true); this.noise(0.3, 0.4, 200); break;
+        case 'bossCharge': this.blip(150, 90, 0.4, 'sawtooth', 0.25); break;
+        case 'bossDizzy': this.blip(900, 1400, 0.3, 'sine', 0.2); break;
+        case 'bossCalm': this.stopMusic(); this.reed([SCALE[0] * 2, SCALE[2] * 2, SCALE[4] * 2], 0.18); break;
+        case 'hit': this.blip(220, 90, 0.25, 'square', 0.25); break;
+        case 'fall': this.blip(500, 80, 0.5, 'sine', 0.35); break;
+        case 'win': this.stopMusic(); this.bell(); this.reed([SCALE[0] * 2, SCALE[2] * 2, SCALE[3] * 2, SCALE[5] * 2], 0.16); break;
+        case 'lose': this.stopMusic(); this.blip(300, 120, 0.6, 'triangle', 0.3); break;
+        default: break;
+      }
+    }
+  }
+}
+
+// ---- picture quality (this phone only)
+export type QualityPref = 'auto' | 'low' | 'medium' | 'high';
+const QKEY = 'vanara_quality_v1';
+export function loadQuality(): QualityPref { try { const v = localStorage.getItem(QKEY) as QualityPref | null; return v && ['auto', 'low', 'medium', 'high'].includes(v) ? v : 'auto'; } catch { return 'auto'; } }
+export function saveQuality(q: QualityPref) { try { localStorage.setItem(QKEY, q); } catch { /* ignore */ } }
