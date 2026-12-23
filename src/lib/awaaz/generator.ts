@@ -20,6 +20,7 @@ import { LevelBuilder } from './build';
 import { solve } from './solver';
 import { TEMPLATES, worldDef, type Template, type WorldDef } from './worlds';
 import { SEED_SKIPS } from './seedSkips';
+import { FINAL_BOSS } from './skins';
 
 export const WORLD_SIZE = 1000;
 export const PART = 100;
@@ -178,7 +179,9 @@ function build(level: number, seed: number): Level {
   const banned: Template[] = plan.chase ? ['mud', 'lift', 'swing'] : [];
   const pool = catalog(plan.world).filter((p) => p.minPart <= plan.part && p.tier >= minTier && p.tier <= maxTier && !banned.includes(p.template));
   const fresh = pool.filter((p) => def.intro[p.template] === plan.part || (p.template === 'mover' && p.tier >= 3 && def.fastFrom === plan.part));
-  const count = plan.chase ? 9 + Math.round(plan.difficulty * 4) : 4 + Math.round(plan.difficulty * 7);
+  const boss = plan.chase && def.chasers[plan.part] === FINAL_BOSS;
+  // the final boss run is longer than any other chase
+  const count = boss ? 18 : plan.chase ? 9 + Math.round(plan.difficulty * 4) : 4 + Math.round(plan.difficulty * 7);
   const b = new LevelBuilder(def.ground);
   b.ground(8).shells(5, 3);
   let last: Template | null = null;

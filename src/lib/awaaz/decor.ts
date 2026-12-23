@@ -15,15 +15,15 @@ interface DecorSpec {
   crops?: string;
   hills: { color: string; shape: 'soft' | 'peaks' | 'dunes' };
   /** a big thing far behind, every `every` metres */
-  landmark?: { kind: 'wheel' | 'temple' | 'fort' | 'net'; every: number };
+  landmark?: { kind: 'wheel' | 'temple' | 'fort' | 'net' | 'turbine'; every: number };
   /** a strip of calm water just behind the track (backwaters) */
   backWater?: string;
   /** wide stone steps rising behind the track (ghats) */
   terraces?: string;
   /** rain or snow falling over the whole level */
   weather?: 'rain' | 'snow' | 'dust';
-  /** trains passing on a track behind, both ways */
-  trains?: boolean;
+  /** trains passing behind, both ways: on rails, or a metro on a raised track */
+  trains?: 'rail' | 'metro';
 }
 
 export const DECOR: Record<DecorKind, DecorSpec> = {
@@ -48,7 +48,7 @@ export const DECOR: Record<DecorKind, DecorSpec> = {
     buildings: { shape: 'box', roof: 'flat', every: 9, hMin: 2.2, hMax: 3.6, roofColor: '#78716c' },
     trees: { kind: 'round', every: 11 },
     hills: { color: '#a8a29e', shape: 'soft' },
-    trains: true,
+    trains: 'rail',
   },
   ghat: {
     buildings: { shape: 'box', roof: 'dome', every: 5, hMin: 2.4, hMax: 4.2, roofColor: '#fde68a' },
@@ -82,6 +82,13 @@ export const DECOR: Record<DecorKind, DecorSpec> = {
     backWater: '#0e7490',
     hills: { color: '#6aa45a', shape: 'soft' },
     landmark: { kind: 'net', every: 40 },
+  },
+  future: {
+    buildings: { shape: 'box', roof: 'flat', every: 4, hMin: 5, hMax: 14, roofColor: '#1e3a8a' },
+    trees: { kind: 'round', every: 5 },
+    hills: { color: '#a5b4fc', shape: 'soft' },
+    landmark: { kind: 'turbine', every: 35 },
+    trains: 'metro',
   },
 };
 
@@ -198,10 +205,12 @@ export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts
     }
   }
 
-  // landmarks far behind
+  // landmarks far behind (wind turbine blades turn)
+  const spinners: THREE.Object3D[] = [];
   if (spec.landmark) {
     for (let x = 12 + rand() * 20; x < span; x += spec.landmark.every * (low ? 1.5 : 1)) {
-      const lm = spec.landmark.kind === 'temple' ? temple(track) : spec.landmark.kind === 'fort' ? fort(track) : spec.landmark.kind === 'net' ? fishingNet(track) : giantWheel(track);
+      const lm = spec.landmark.kind === 'temple' ? temple(track) : spec.landmark.kind === 'fort' ? fort(track) : spec.landmark.kind === 'net' ? fishingNet(track) : spec.landmark.kind === 'turbine' ? turbine(track) : giantWheel(track);
+      lm.traverse((c) => { if (c.name === 'blades') spinners.push(c); });
       lm.position.set(x, -0.5, -17 - rand() * 4);
       scene.add(lm);
     }
@@ -255,30 +264,38 @@ export function buildBackground(scene: THREE.Scene, th: WorldTheme, o: DecorOpts
 
   // trains rushing past on two tracks behind the platform
   if (spec.trains) {
-    const rails = new THREE.Mesh(track(new THREE.BoxGeometry(span + 60, 0.08, 3.4)), track(lambert('#57534e')));
-    rails.position.set(span / 2 - 10, -0.45, -8.5); scene.add(rails);
-    const trains = [train(track, 10, '#1d4ed8'), train(track, 8, '#7f1d1d')];
+    const metro = spec.trains === 'metro';
+    const railY = metro ? 4.2 : -0.45;
+    const rails = new THREE.Mesh(track(new THREE.BoxGeometry(span + 60, metro ? 0.6 : 0.08, 3.4)), track(lambert(metro ? '#cbd5e1' : '#57534e')));
+    rails.position.set(span / 2 - 10, railY, -8.5); scene.add(rails);
+    if (metro) {
+      // pillars under the raised track
+      const pillar = track(new THREE.BoxGeometry(0.8, railY + 0.5, 0.8)), pm = track(lambert('#e2e8f0'));
+      for (let x = -10; x < span + 30; x += 14) { const p = new THREE.Mesh(pillar, pm); p.position.set(x, (railY - 0.5) / 2, -8.5); scene.add(p); }
+    }
+    const trains = metro ? [train(track, 6, '#f8fafc', '#0ea5e9'), train(track, 6, '#f8fafc', '#f97316')] : [train(track, 10, '#1d4ed8'), train(track, 8, '#7f1d1d')];
     const zs = [-7.7, -9.3];
-    trains.forEach((tr, i) => { tr.position.set(0, -0.4, zs[i]); scene.add(tr); });
+    trains.forEach((tr, i) => { tr.position.set(0, railY + (metro ? 0.3 : 0.05), zs[i]); scene.add(tr); });
     const loop = span + 260, speeds = [24, -18];
     movers.push((t) => trains.forEach((tr, i) => {
       const d = ((t * Math.abs(speeds[i]) + i * loop * 0.45) % loop);
       tr.position.x = speeds[i] > 0 ? -130 + d : span + 130 - d;
     }));
   }
+  if (spinners.length) movers.push((t) => spinners.forEach((b, i) => { b.rotation.z = t * 1.2 + i; }));
   return movers.length ? { update: (t) => movers.forEach((f) => f(t)) } : {};
 }
 
 /** A train: an engine and `coaches` coaches with a window stripe, about 13 m per coach. */
-function train(track: DecorOpts['track'], coaches: number, color: string): THREE.Group {
+function train(track: DecorOpts['track'], coaches: number, color: string, stripeColor = '#fde68a'): THREE.Group {
   const g = new THREE.Group();
   const coachGeo = track(new THREE.BoxGeometry(12.4, 2.4, 1.4)), stripeGeo = track(new THREE.BoxGeometry(12.2, 0.45, 1.42));
-  const body = track(lambert(color)), stripe = track(lambert('#fde68a'));
+  const body = track(lambert(color)), stripe = track(lambert(stripeColor));
   for (let i = 0; i < coaches; i++) {
     const c = new THREE.Mesh(coachGeo, body); c.position.set(-i * 13, 1.4, 0); g.add(c);
     const w = new THREE.Mesh(stripeGeo, stripe); w.position.set(-i * 13, 1.8, 0); g.add(w);
   }
-  const eng = new THREE.Mesh(track(new THREE.BoxGeometry(10, 2.6, 1.5)), track(lambert('#b91c1c'))); eng.position.set(12, 1.5, 0); g.add(eng);
+  const eng = new THREE.Mesh(track(new THREE.BoxGeometry(10, 2.6, 1.5)), track(lambert(stripeColor === '#fde68a' ? '#b91c1c' : stripeColor))); eng.position.set(12, 1.5, 0); g.add(eng);
   return g;
 }
 
@@ -340,5 +357,17 @@ function fishingNet(track: DecorOpts['track']): THREE.Group {
   const net = new THREE.Mesh(track(new THREE.SphereGeometry(2.2, 10, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2)), track(new THREE.MeshBasicMaterial({ color: '#57534e', wireframe: true, fog: true })));
   net.position.set(-3.6, 5.2, 0); g.add(net);
   const platform = new THREE.Mesh(track(new THREE.BoxGeometry(3, 0.25, 1.5)), wood); platform.position.set(1.5, 0.6, 0); g.add(platform);
+  return g;
+}
+
+/** A wind turbine far behind; its blades (named 'blades') turn. */
+function turbine(track: DecorOpts['track']): THREE.Group {
+  const g = new THREE.Group();
+  const white = track(lambert('#f8fafc'));
+  const mast = new THREE.Mesh(track(new THREE.CylinderGeometry(0.2, 0.4, 12, 8)), white); mast.position.y = 6; g.add(mast);
+  const hub = new THREE.Group(); hub.position.set(0, 12, 0.5); hub.name = 'blades'; g.add(hub);
+  hub.add(new THREE.Mesh(track(new THREE.SphereGeometry(0.4, 8, 6)), white));
+  const blade = track(new THREE.BoxGeometry(0.1, 5, 0.5));
+  for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(blade, white); const arm = new THREE.Group(); arm.rotation.z = (i / 3) * Math.PI * 2; b.position.y = 2.5; arm.add(b); hub.add(arm); }
   return g;
 }

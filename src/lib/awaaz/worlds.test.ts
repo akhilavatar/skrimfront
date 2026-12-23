@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { TEMPLATES, WORLD_DEFS } from './worlds';
-import { CHASER_SKINS, HAZARD_SKINS } from './skins';
+import { CHASER_SKINS, FINAL_BOSS, HAZARD_SKINS } from './skins';
+import { generateLevel, WORLD_SIZE } from './generator';
+import { solve } from './solver';
 import { CHASER_EMOJI, chaseKey, newThingKey, WORLD_ROWS, worldTagKey } from './worldText';
 import { HAZARD_COLORS } from './render2d';
 import { TUNES } from './sound';
@@ -44,5 +46,16 @@ describe('Awaaz Uchhal — worlds', () => {
       expect(def.chasers).toHaveLength(10);
       expect(def.mover.length).toBeGreaterThanOrEqual(2);
     }
+  });
+
+  it('the very last level is the final boss: only there, longer than any other chase, and finishable', () => {
+    const last = WORLD_DEFS.length * WORLD_SIZE;
+    const uses = WORLD_DEFS.flatMap((d) => d.chasers.map((c, p) => ({ c, last: d.world === WORLD_DEFS.length && p === 9 })));
+    expect(uses.filter((u) => u.c === FINAL_BOSS)).toEqual([{ c: FINAL_BOSS, last: true }]);
+    const boss = generateLevel(last).level;
+    expect(boss.chase?.skin).toBe(FINAL_BOSS);
+    expect(solve(boss).ok).toBe(true);
+    const before = generateLevel(last - 100).level;
+    expect(boss.finish).toBeGreaterThan(before.finish);
   });
 });

@@ -3,7 +3,7 @@
  * background, and the colours of its houses and trees.
  */
 /** Which background a world draws (decor.ts). */
-export const DECOR_KINDS = ['village', 'fields', 'mela', 'railway', 'ghat', 'city', 'hills', 'desert', 'backwaters'] as const;
+export const DECOR_KINDS = ['village', 'fields', 'mela', 'railway', 'ghat', 'city', 'hills', 'desert', 'backwaters', 'future'] as const;
 export type DecorKind = (typeof DECOR_KINDS)[number];
 
 export interface WorldTheme {
@@ -83,6 +83,12 @@ export const THEMES: WorldTheme[] = [
     sky: ['#22d3ee', '#ecfccb'], fog: '#d9f99d', groundSide: '#6b4f2a', groundTop: '#4d7c0f', water: '#0e7490',
     decor: 'backwaters', houseColors: ['#fef3c7', '#fde68a', '#bfdbfe', '#fbcfe8', '#ffffff'], treeColor: '#15803d',
     chaser: 'snakeboat', mud: '#4d5d3a', card: 'from-teal-500 via-emerald-400 to-lime-200',
+  },
+  {
+    world: 10, name: 'Navabharat 2047', tagline: 'Future city, metro trains, drones and solar roofs', emoji: '🚀',
+    sky: ['#818cf8', '#e0e7ff'], fog: '#e0e7ff', groundSide: '#334155', groundTop: '#e2e8f0', water: '#1e3a8a',
+    decor: 'future', houseColors: ['#e0f2fe', '#ccfbf1', '#f1f5f9', '#ede9fe', '#fef9c3'], treeColor: '#16a34a',
+    chaser: 'robots', mud: '#94a3b8', card: 'from-indigo-500 via-sky-400 to-emerald-300',
   },
 ];
 

@@ -27,6 +27,7 @@ import { getLevel, HAND_MADE_COUNT, levelsAvailable, WORLD_SIZE } from '../lib/a
 import { dailyKey, dailyLevel, planFor } from '../lib/awaaz/generator';
 import { worldDef } from '../lib/awaaz/worlds';
 import { chaseEmoji, chaseKey, newThingKey, worldTagKey } from '../lib/awaaz/worldText';
+import { FINAL_BOSS } from '../lib/awaaz/skins';
 import { getLeaderboard, type LeaderboardEntry } from '../lib/gamesApi';
 import { THEMES, themeFor } from '../lib/awaaz/theme';
 import { cachedAll, loadAll, levelOpen, nextInWorld, saveLevel, starsAt, totalStars, worldOpen, UNLOCK_AFTER, type WorldProgress } from '../lib/awaaz/progress';
@@ -204,7 +205,8 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
   const th = themeFor(level.world);
   const { t } = useAwaazT();
   // hand-made first levels keep their own names; made levels are named after their part's new thing
-  const levelTitle = !daily && levelNo > HAND_MADE_COUNT ? t(newThingKey(level.world, planFor(levelNo).part)) : level.name;
+  const finalBoss = level.chase?.skin === FINAL_BOSS;
+  const levelTitle = finalBoss ? t('boss_title') : !daily && levelNo > HAND_MADE_COUNT ? t(newThingKey(level.world, planFor(levelNo).part)) : level.name;
   const soundRef = useRef<GameSound | null>(null);
   const open = daily || levelOpen(all, levelNo);
   const [board, setBoard] = useState<LeaderboardEntry[] | null>(null);
@@ -485,6 +487,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
               <p className="text-white text-xl font-black">{result.won ? t(daily ? 'runComplete' : 'cleared') : t(result.reason)}</p>
               {result.won && <p className="text-3xl mt-1" aria-label={`${result.stars} stars`}>{'★'.repeat(result.stars)}<span className="text-white/20">{'★'.repeat(3 - result.stars)}</span></p>}
               <p className="text-white/70 text-sm mt-2">🐚 {result.kaudi}/{result.total} {t('kaudi')} · {fmt(result.score)} {t('points')}</p>
+              {result.won && finalBoss && <p className="text-amber-300 text-base font-black mt-3">🏆 {t('finalWin')}</p>}
               <p className="text-amber-300 text-xs font-bold mt-1 min-h-4">
                 {score.saveState === 'saving' ? t('saving') : score.coinsAwarded ? `+${fmt(score.coinsAwarded)} ${t('coins')}` : score.saveState === 'failed' ? (score.saveMessage ?? 'Not saved') : ''}
               </p>

@@ -22,12 +22,17 @@ export const HAZARD_SKINS = [
   'cactus', 'saddlebag', 'clayjars', 'tallcactus', 'chhatri', 'tumbleweed', 'camelcart', 'peacock', 'sanddune',
   // world 9: Backwaters
   'coconuts', 'fishbasket', 'bananabunch', 'coirstack', 'coconutstall', 'rollingcoconut', 'scooter', 'kingfisher', 'houseboat',
+  // world 10: Navabharat 2047
+  'solarpanel', 'deliverybot', 'evcharger', 'solartree', 'kiosk', 'robocart', 'podcar', 'drone', 'cargopod',
 ] as const;
 export type HazardSkin = (typeof HAZARD_SKINS)[number];
 
-export const CHASER_SKINS = ['bull', 'goats', 'buffalo', 'ducks', 'elephant', 'monkeys', 'dogs', 'engine', 'cows', 'bus', 'wave', 'yaks', 'landslide', 'camels', 'sandstorm', 'snakeboat'] as const;
+export const CHASER_SKINS = ['bull', 'goats', 'buffalo', 'ducks', 'elephant', 'monkeys', 'dogs', 'engine', 'cows', 'bus', 'wave', 'yaks', 'landslide', 'camels', 'sandstorm', 'snakeboat', 'robots', 'droneswarm', 'mahayantra'] as const;
 export type ChaserSkin = (typeof CHASER_SKINS)[number];
 
 /** Things that fly at head height (drawn thin, with flapping wings). */
-export const FLYER_SKINS: readonly HazardSkin[] = ['crow', 'parrot', 'kite', 'balloon', 'pigeon', 'umbrellafly', 'eagle', 'peacock', 'kingfisher'];
+export const FLYER_SKINS: readonly HazardSkin[] = ['crow', 'parrot', 'kite', 'balloon', 'pigeon', 'umbrellafly', 'eagle', 'peacock', 'kingfisher', 'drone'];
+
+/** The chaser of the very last level: the final boss. */
+export const FINAL_BOSS: ChaserSkin = 'mahayantra';
 export function isFlyer(skin: string): boolean { return (FLYER_SKINS as readonly string[]).includes(skin); }
