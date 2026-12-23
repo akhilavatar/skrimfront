@@ -17,7 +17,12 @@ export async function serverCall<T = any>(method: string, path: string, body?: u
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const data: any = await res.json().catch(() => ({}));
-  if (!res.ok || !data?.success) throw new Error(data?.error || `Request failed (HTTP ${res.status})`);
+  if (!res.ok || !data?.success) {
+    // Creator round 3: keep the server's code (e.g. AGE_CHECK_NEEDED).
+    const e = new Error(data?.error || `Request failed (HTTP ${res.status})`) as Error & { serverCode?: string };
+    if (typeof data?.code === 'string') e.serverCode = data.code;
+    throw e;
+  }
   return data as T;
 }
 

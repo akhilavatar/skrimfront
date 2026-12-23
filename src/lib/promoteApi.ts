@@ -40,6 +40,7 @@ export class PromoteApiError extends Error {
     | "forbidden"
     | "not_eligible"
     | "insufficient_coins"
+    | "age_check"
     | "conflict"
     | "invalid"
     | "network"
@@ -71,6 +72,10 @@ async function parseJson(res: Response): Promise<any> {
 
 /** Maps an HTTP status + the server's own machine-readable `code` (when present) onto PromoteApiError's code union. */
 function errorFromResponse(res: Response, data: any): PromoteApiError {
+  // Creator round 3: ads are a money tool and need an 18+ date of birth.
+  if (data?.code === "AGE_CHECK_NEEDED" || data?.reason === "AGE_CHECK_NEEDED") {
+    return new PromoteApiError(data?.error || "Add your date of birth to use ads.", "age_check");
+  }
   if (data?.code === "NOT_ELIGIBLE") {
     return new PromoteApiError(data?.error || "You're not eligible to create ad campaigns yet.", "not_eligible");
   }
@@ -134,6 +139,8 @@ export function buildTargetingFields(targeting: AdTargeting): TargetingFields {
 export interface EligibilityResult {
   eligible: boolean;
   reason?: string;
+  /** Creator round 3: which step is missing. */
+  code?: "NEEDS_POST" | "AGE_CHECK_NEEDED";
 }
 
 /** GET /promote/eligibility — real, server-side eligibility check (has published at least one real Pulse post/Spark/Vibe). No client-side role/isCreator flag exists anywhere in this app — this call is the only real source of truth. */
@@ -142,7 +149,7 @@ export async function checkEligibility(): Promise<EligibilityResult> {
   const res = await fetch(`${baseUrl}/promote/eligibility`, { headers: { ...authHeaders() } });
   const data = await parseJson(res);
   if (!res.ok || !data?.success) throw errorFromResponse(res, data);
-  return { eligible: !!data.eligible, reason: data.reason };
+  return { eligible: !!data.eligible, reason: data.reason, code: data.code === "NEEDS_POST" || data.code === "AGE_CHECK_NEEDED" ? data.code : undefined };
 }
 
 export interface ReachEstimate {

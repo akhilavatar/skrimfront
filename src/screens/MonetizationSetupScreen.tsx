@@ -1,3 +1,5 @@
+import { isAgeCheckError } from '../lib/moneyAgeCheck';
+import { AgeCheckNotice } from '../components/creator/AgeCheckNotice';
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Lock, ChevronLeft } from 'lucide-react';
@@ -23,6 +25,7 @@ export default function MonetizationSetupScreen() {
   const [rupees, setRupees] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsAge, setNeedsAge] = useState(false);
   const [savedNote, setSavedNote] = useState<string | null>(null);
 
   useEffect(() => {
@@ -40,6 +43,7 @@ export default function MonetizationSetupScreen() {
     }
     setSaving(true);
     setError(null);
+    setNeedsAge(false);
     setSavedNote(null);
     try {
       const r = await worldsApi.saveWorldPricing(id, paid, paid ? amount : undefined);
@@ -47,6 +51,7 @@ export default function MonetizationSetupScreen() {
       setSavedNote(r.paid ? `Saved — new members pay ${formatRupees(r.price)} once to join.` : 'Saved — this World is now free to join.');
     } catch (err: any) {
       setError(err?.message || "Couldn't save. Please try again.");
+      setNeedsAge(isAgeCheckError(err));
     } finally {
       setSaving(false);
     }
@@ -113,7 +118,7 @@ export default function MonetizationSetupScreen() {
               </div>
             )}
 
-            {error && <p className="text-[12px] text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg p-2.5">{error}</p>}
+            {error && (needsAge ? <AgeCheckNotice message={error} /> : <p className="text-[12px] text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg p-2.5">{error}</p>)}
             {savedNote && <p className="text-[12px] text-green-400" data-testid="paid-access-saved">{savedNote}</p>}
 
             <button

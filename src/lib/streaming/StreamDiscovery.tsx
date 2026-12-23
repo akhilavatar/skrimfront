@@ -31,7 +31,8 @@ export interface StreamDiscoveryProps {
 const VISIBILITY_OPTIONS: { value: StreamVisibility; label: string }[] = [
   { value: "public", label: "Public" },
   { value: "followers_only", label: "Followers only" },
-  { value: "subscribers", label: "Subscribers" },
+  // Creator round 3: "Subscribers" is hidden until subscriptions exist
+  // (the server still treats old subscriber streams like followers-only).
   { value: "community", label: "Community" },
   { value: "private_invite", label: "Private (invite only)" },
 ];

@@ -1,3 +1,5 @@
+import { isAgeCheckError } from '../../lib/moneyAgeCheck';
+import { AgeCheckNotice } from './AgeCheckNotice';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ChevronRight, Download, X } from 'lucide-react';
@@ -92,17 +94,20 @@ export function EarningsTab({ onExploreMonetization, hasEarnings, rangeLabel }: 
   const adRevenueRupees = rupees(earnings.adRevenuePaise);
   const rangeText = earnings.range === '7d' ? 'Last 7 days' : 'Last 30 days';
 
+  // Creator round 3 (owner's pick): ways to earn that aren't built yet are
+  // hidden until they work, instead of showing a ₹0 "coming soon" row.
+  // A source with real money in it always shows.
   const breakdown = [
     { source: 'Worlds', emoji: '💎', color: '#D4AF37', amount: worldsRupees, note: null as string | null },
     { source: 'Coin Tips', emoji: '⭐', color: '#B026FF', amount: coinTipsRupees, note: earnings.notes.coinTips },
     { source: 'Ad Revenue', emoji: '📢', color: '#00A0FF', amount: adRevenueRupees, note: earnings.notes.adRevenue },
-  ];
+  ].filter((b) => !b.note || b.amount > 0);
   const totalForPct = Math.max(earnings.totalPaise, 1);
   const donutSegments = [
     { label: 'Worlds', value: (earnings.worldsEarningsPaise / totalForPct) * 100, color: '#D4AF37' },
     { label: 'Coin Tips', value: (earnings.coinTipsPaise / totalForPct) * 100, color: '#B026FF' },
     { label: 'Ad Revenue', value: (earnings.adRevenuePaise / totalForPct) * 100, color: '#00A0FF' },
-  ];
+  ].filter((d) => breakdown.some((b) => b.source === d.label));
 
   // A real statement of what's shown here, as a CSV file you can open in Excel/Sheets.
   const downloadStatement = () => {
@@ -240,15 +245,18 @@ function PayoutSheet({ initialUpi, onClose, onSaved }: { initialUpi: string; onC
   const [upiId, setUpiId] = useState(initialUpi);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [needsAge, setNeedsAge] = useState(false);
 
   const save = async () => {
     setErr(null);
+    setNeedsAge(false);
     setSaving(true);
     try {
       const m = await savePayoutMethod(upiId.trim());
       onSaved(m.upiId);
     } catch (e: any) {
       setErr(e?.message || "Couldn't save. Please try again.");
+      setNeedsAge(isAgeCheckError(e));
     } finally {
       setSaving(false);
     }
@@ -276,7 +284,7 @@ function PayoutSheet({ initialUpi, onClose, onSaved }: { initialUpi: string; onC
             className="w-full bg-skrim-bg border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-premium-gold"
           />
           <p className="text-xs text-gray-400">Payouts are sent by UPI only.</p>
-          {err && <p className="text-xs text-red-400">{err}</p>}
+          {err && (needsAge ? <AgeCheckNotice message={err} /> : <p className="text-xs text-red-400">{err}</p>)}
         </div>
 
         <button onClick={save} disabled={saving || !upiId.trim()} className="w-full py-4 rounded-xl font-bold text-black bg-gradient-to-r from-premium-gold to-premium-gold-light text-sm disabled:opacity-50">
