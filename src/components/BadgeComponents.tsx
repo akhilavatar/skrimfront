@@ -14,6 +14,8 @@ import { Sparkles, Zap } from "lucide-react";
 interface BadgeRowProps {
   stats: UserStats;
   className?: string;
+  /** Where the main creator badge sits: centred (default) or at the start, under a name. */
+  align?: "center" | "start";
   isSmall?: boolean; // For post cards, comments, etc.
   /**
    * Real badge ids from getMyStats().badges (skrimchat-signaling's
@@ -35,6 +37,7 @@ export function BadgeRow({
   className = "",
   isSmall = false,
   realBadgeIds,
+  align = "center",
 }: BadgeRowProps) {
   const [activeTooltip, setActiveTooltip] = useState<string | null>(null);
 
@@ -74,7 +77,7 @@ export function BadgeRow({
     <div className={`flex flex-col gap-2 ${className}`}>
       {/* Creator Badge (Main) */}
       {creatorBadge && (
-        <div className="flex justify-center relative">
+        <div className={`flex ${align === "start" ? "justify-start" : "justify-center"} relative`}>
           <button
             className="group relative inline-flex items-center gap-2 px-3 py-1.5 rounded-full border overflow-hidden cursor-pointer"
             style={{
