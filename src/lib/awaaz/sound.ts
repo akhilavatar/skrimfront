@@ -40,6 +40,8 @@ export const TUNES: { notes: number[]; bpm: number; tone?: OscillatorType }[] = 
   { notes: [0, 2, 3, -1, 3, 4, 3, 2, 0, -1, 2, 0, -1, 0, 2, -1], bpm: 108, tone: 'triangle' },
   // 9 Backwaters: a rowing song, strong on every beat like a boat crew
   { notes: [0, 2, 4, 2, 0, 2, 4, -1, 5, 4, 2, 4, 5, 7, 5, -1], bpm: 126 },
+  // 10 Navabharat 2047: the village tune of world 1, played fast on a bright synth
+  { notes: [0, 2, 3, 2, 4, 3, 2, 4, 5, 4, 5, 7, 5, 4, 3, -1], bpm: 136, tone: 'square' },
 ];
 
 export class GameSound {

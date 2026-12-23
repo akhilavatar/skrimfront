@@ -501,6 +501,65 @@ const HAZARDS: Record<HazardSkin, (g: THREE.Group) => void> = {
     put(g, box(0.9, 0.3, 0.6), '#92400e', 0, 0.48); // cabin
     put(g, box(0.15, 0.15, 0.62), '#fef3c7', -0.25, 0.5); put(g, box(0.15, 0.15, 0.62), '#fef3c7', 0.2, 0.5); // windows
   },
+
+  // ---- world 10: Navabharat 2047
+  solarpanel: (g) => {
+    for (const x of [-0.3, 0.3]) put(g, box(0.05, 0.35, 0.05), '#94a3b8', x, 0.18);
+    const p = put(g, box(1, 0.05, 0.8), '#1e3a8a', 0, 0.45); p.rotation.z = 0.35;
+    for (let i = 0; i < 3; i++) put(p, box(0.02, 0.06, 0.8), '#93c5fd', -0.33 + i * 0.33, 0);
+  },
+  deliverybot: (g) => {
+    put(g, box(0.75, 0.5, 0.6), '#f8fafc', 0, 0.42);
+    put(g, box(0.77, 0.06, 0.62), '#f97316', 0, 0.55); // stripe
+    put(g, box(0.02, 0.12, 0.3), new THREE.MeshBasicMaterial({ color: '#22d3ee' }), -0.39, 0.5); // face screen
+    put(g, cyl(0.01, 0.01, 0.3, 4), '#64748b', 0.25, 0.8); put(g, ball(0.04, 6), '#f97316', 0.25, 0.96); // aerial with a flag-ball
+    for (const x of [-0.25, 0, 0.25]) for (const z of [0.31, -0.31]) put(g, cyl(0.09, 0.09, 0.06, 10), '#1f2937', x, 0.1, z).rotation.x = Math.PI / 2;
+  },
+  evcharger: (g) => {
+    put(g, box(0.35, 0.85, 0.3), '#10b981', 0, 0.43);
+    put(g, box(0.02, 0.22, 0.2), new THREE.MeshBasicMaterial({ color: '#a7f3d0' }), -0.18, 0.62); // screen
+    const cable = put(g, new THREE.TorusGeometry(0.2, 0.025, 4, 12, Math.PI * 1.3), '#111827', -0.25, 0.35); cable.rotation.y = Math.PI / 2;
+    put(g, box(0.7, 0.06, 0.6), '#cbd5e1', 0, 0.03);
+  },
+  solartree: (g) => {
+    put(g, cyl(0.05, 0.08, 0.9, 8), '#94a3b8', 0, 0.45);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      const leaf = put(g, box(0.45, 0.03, 0.3), '#0ea5e9', Math.cos(a) * 0.25, 0.85 + i * 0.05, Math.sin(a) * 0.25); leaf.rotation.set(0, -a, 0.3);
+    }
+    put(g, ball(0.08, 8), '#facc15', 0, 1.0);
+  },
+  kiosk: (g) => {
+    put(g, box(0.5, 1, 0.4), '#6366f1', 0, 0.5);
+    put(g, box(0.02, 0.45, 0.32), new THREE.MeshBasicMaterial({ color: '#c7d2fe' }), -0.26, 0.65); // glowing screen
+    put(g, box(0.9, 0.05, 0.5), '#cbd5e1', 0, 0.02);
+  },
+  robocart: (g) => {
+    put(g, cyl(0.45, 0.48, 0.35, 16), '#f59e0b', 0, 0.3);
+    put(g, cyl(0.3, 0.35, 0.18, 14), '#fde68a', 0, 0.55);
+    put(g, ball(0.08, 6), new THREE.MeshBasicMaterial({ color: '#22d3ee' }), -0.4, 0.4);
+    const brush = put(g, cyl(0.2, 0.2, 0.05, 8), '#1f2937', -0.38, 0.06, 0.25, 'spin'); brush.rotation.x = Math.PI / 2;
+  },
+  podcar: (g) => {
+    const shell = put(g, ball(0.5, 14), '#e2e8f0', 0, 0.48); shell.scale.set(1, 0.75, 0.75);
+    put(g, ball(0.42, 12), new THREE.MeshLambertMaterial({ color: '#38bdf8', transparent: true, opacity: 0.7 }), -0.12, 0.6).scale.set(0.8, 0.55, 0.72);
+    put(g, box(1.02, 0.05, 0.6), '#0ea5e9', 0, 0.3); // light strip
+    for (const x of [-0.3, 0.3]) for (const z of [0.3, -0.3]) put(g, new THREE.TorusGeometry(0.1, 0.04, 6, 12), '#111827', x, 0.12, z, 'spin');
+  },
+  drone: (g) => {
+    put(g, box(0.35, 0.12, 0.35), '#334155', 0, 0.5);
+    put(g, ball(0.05, 6), new THREE.MeshBasicMaterial({ color: '#ef4444' }), -0.19, 0.5);
+    for (const [x, z] of [[-0.3, 0.3], [0.3, 0.3], [-0.3, -0.3], [0.3, -0.3]]) {
+      put(g, box(0.3, 0.03, 0.03), '#475569', x / 2, 0.52, z / 2).rotation.y = Math.atan2(z, x);
+      put(g, cyl(0.15, 0.15, 0.01, 10), '#94a3b8', x, 0.58, z, 'wing');
+    }
+    put(g, box(0.2, 0.15, 0.2), '#f97316', 0, 0.35); // the parcel it carries
+  },
+  cargopod: (g) => {
+    put(g, box(0.95, 0.95, 0.85), '#f97316', 0, 0.48);
+    for (const y of [0.2, 0.48, 0.76]) put(g, box(0.97, 0.04, 0.87), '#ea580c', 0, y);
+    put(g, box(0.3, 0.12, 0.02), new THREE.MeshBasicMaterial({ color: '#fef08a' }), 0, 0.85, 0.44);
+  },
 };
 
 function potStack(g: THREE.Group, pots: number) {
@@ -731,7 +790,52 @@ function snakeboat(): THREE.Object3D {
   return g;
 }
 
-const CHASERS: Record<ChaserSkin, () => THREE.Object3D> = { bull, goats, buffalo, ducks, elephant, monkeys, dogs, engine, cows, bus, wave, yaks, landslide, camels, sandstorm, snakeboat };
+function robots(): THREE.Object3D {
+  const g = new THREE.Group();
+  for (let i = 0; i < 3; i++) {
+    const r = new THREE.Group();
+    put(r, box(0.5, 0.55, 0.45), '#e2e8f0', 0, 0.85);
+    put(r, box(0.38, 0.3, 0.36), '#cbd5e1', 0.02, 1.32);
+    put(r, box(0.02, 0.08, 0.25), new THREE.MeshBasicMaterial({ color: '#22d3ee' }), 0.22, 1.34); // eyes
+    put(r, box(0.08, 0.5, 0.08), '#f59e0b', 0.3, 0.75, 0.2).rotation.z = -0.5; // a mop arm
+    put(r, box(0.25, 0.06, 0.3), '#1f2937', 0.48, 0.5, 0.2);
+    for (const z of [0.12, -0.12]) put(r, box(0.1, 0.55, 0.1), '#94a3b8', 0, 0.28, z, 'leg');
+    r.position.set(-i * 0.8, 0, (i - 1) * 0.55);
+    g.add(r);
+  }
+  return g;
+}
+
+function droneswarm(): THREE.Object3D {
+  const g = new THREE.Group();
+  for (let i = 0; i < 6; i++) {
+    const d = new THREE.Group();
+    put(d, box(0.35, 0.1, 0.35), '#334155', 0, 0);
+    for (const [x, z] of [[-0.25, 0.25], [0.25, 0.25], [-0.25, -0.25], [0.25, -0.25]]) put(d, cyl(0.12, 0.12, 0.01, 8), '#94a3b8', x, 0.06, z, 'spin');
+    put(d, box(0.15, 0.12, 0.15), '#f97316', 0, -0.12);
+    d.position.set(-(i % 3) * 0.7, 0.8 + Math.floor(i / 3) * 0.8, (i % 2 ? 0.5 : -0.5));
+    g.add(d);
+  }
+  return g;
+}
+
+/** The final boss: Mahayantra, a giant friendly-scary robot, three times the bull's size. */
+function mahayantra(): THREE.Object3D {
+  const g = new THREE.Group();
+  const steel = '#475569', light = new THREE.MeshBasicMaterial({ color: '#f97316' });
+  put(g, box(1.6, 1.8, 1.3), steel, -0.6, 2.7); // body
+  put(g, box(1.2, 0.2, 1.32), '#f97316', -0.6, 3.2); // saffron band
+  put(g, box(1.2, 0.2, 1.32), '#16a34a', -0.6, 2.2); // green band
+  put(g, cyl(0.22, 0.22, 0.05, 12), '#1e3a8a', 0.21, 2.7).rotation.z = Math.PI / 2; // round chest light
+  put(g, box(1.0, 0.8, 0.9), '#64748b', -0.5, 4.05); // head
+  for (const z of [0.22, -0.22]) put(g, box(0.05, 0.15, 0.18), light, 0.01, 4.15, z); // glowing eyes
+  put(g, cyl(0.03, 0.03, 0.6, 4), steel, -0.5, 4.75); put(g, ball(0.1, 6), light, -0.5, 5.1); // antenna
+  for (const z of [0.8, -0.8]) { const arm = put(g, box(0.35, 1.5, 0.35), '#64748b', -0.3, 2.6, z, 'leg'); arm.rotation.z = -0.4; }
+  for (const z of [0.35, -0.35]) put(g, box(0.45, 1.8, 0.45), steel, -0.6, 0.9, z, 'leg');
+  return g;
+}
+
+const CHASERS: Record<ChaserSkin, () => THREE.Object3D> = { bull, goats, buffalo, ducks, elephant, monkeys, dogs, engine, cows, bus, wave, yaks, landslide, camels, sandstorm, snakeboat, robots, droneswarm, mahayantra };
 
 /** What runs after the hero on every 100th level. */
 export function buildChaserModel(skin: string): THREE.Object3D {

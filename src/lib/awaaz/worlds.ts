@@ -114,7 +114,17 @@ export const WORLD_DEFS: WorldDef[] = [
     intro: { flat: 0, low: 0, gap: 0, planks: 0, double: 1, blockplank: 1, mover: 2, step: 3, stairs: 3, longgap: 3, tall: 4, flyer: 5, swing: 6, charpai: 7, lift: 7, mud: 8 },
     fastFrom: 9,
     newThings: ['Coconut piles and bank planks', 'Planks over the canals', 'Rolling coconuts', 'Steps and wide canals', 'Coir bales and coconut stalls', 'Kingfishers and crows', 'Swinging boards', 'Bouncy charpai and lifts', 'Muddy paddy banks', 'Fast scooters'],
+  },  {
+    world: 10, ground: 'skyway',
+    low: ['solarpanel', 'deliverybot', 'evcharger'], tall: ['solartree', 'kiosk'], mover: ['robocart', 'podcar'], flyer: ['drone'],
+    wall: 'cargopod', bouncer: 'charpai', plank: 'plank',
+    // the last level of the last world is the final boss
+    chasers: ['robots', 'droneswarm', 'robots', 'droneswarm', 'robots', 'droneswarm', 'robots', 'droneswarm', 'robots', 'mahayantra'],
+    intro: { flat: 0, low: 0, gap: 0, double: 0, planks: 1, blockplank: 1, mover: 2, step: 3, stairs: 3, longgap: 4, tall: 4, flyer: 5, swing: 6, lift: 6, charpai: 7, mud: 8 },
+    fastFrom: 9,
+    newThings: ['Solar panels and delivery bots', 'Floating planks', 'Cleaning robots', 'Skyway steps', 'Solar trees and kiosks', 'Drones', 'Swinging boards and lifts', 'Bouncy charpai, even in 2047', 'Wet cement', 'Fast pod cars'],
   },
+
 
 
 
