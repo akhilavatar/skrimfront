@@ -56,6 +56,8 @@ export const REAL_SCORE_GAME_TYPES = [
   "snake", "emoji_guess",
   "gilli", "kancha", "lagori", "kabaddi", "ludo", "snakesladders", "tictactoe",
   "quiz", "wordchain", "bluff", "bubble", "mafia", "truthdare",
+  // Awaaz Uchhal (voice game): played by voice, by touch, and the daily run.
+  "awaaz_voice", "awaaz_touch", "awaaz_daily",
 ] as const;
 export type RealScoreGameType = (typeof REAL_SCORE_GAME_TYPES)[number];
 
@@ -84,6 +86,7 @@ export const CLIENT_GAME_ID_TO_REAL_TYPE: Record<string, RealScoreGameType> = {
   bluff: "bluff", bluffquiz: "bluff",
   bubble: "bubble", bubbleshooter: "bubble",
   mafia: "mafia", truthdare: "truthdare",
+  awaaz: "awaaz_touch",
 };
 
 export interface GameSession {

@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { newState, RUN_INPUT, scoreFor, starsFor, step, type Input } from './engine';
+import { LevelBuilder } from './build';
+import { replay, solve } from './solver';
+import { getLevel, levelsAvailable } from './levels';
+
+const flat = (f: (b: LevelBuilder) => void) => { const b = new LevelBuilder(); b.ground(10); f(b); return b.done({ id: 900, world: 1, name: 'test' }); };
+
+describe('Awaaz Uchhal — rules', () => {
+  it('running on flat ground reaches the finish', () => {
+    const lvl = flat((b) => b.ground(20));
+    const s = replay(lvl, []);
+    expect(s.status).toBe('won');
+    expect(s.hits + s.falls).toBe(0);
+  });
+
+  it('running into a gap without jumping costs a heart', () => {
+    const lvl = flat((b) => b.gap(3).ground(10));
+    const s = newState(lvl);
+    for (let i = 0; i < 400 && s.falls === 0; i++) step(s, lvl, RUN_INPUT);
+    expect(s.falls).toBe(1);
+    expect(s.hearts).toBe(2);
+  });
+
+  it('hitting an obstacle costs one heart, then you are safe for a moment', () => {
+    const lvl = flat((b) => b.ground(10).block('haybale', 1, 0.6, 5).ground(6));
+    const s = replay(lvl, []);
+    expect(s.hits).toBe(1);
+    expect(s.status).toBe('won');
+    expect(starsFor(s, lvl)).toBeLessThan(3);
+  });
+
+  it('a held jump goes higher than a tap, and gliding goes further', () => {
+    const lvl = flat((b) => b.ground(40));
+    const peak = (hold: number) => {
+      const s = newState(lvl);
+      const inputs: Input[] = [];
+      for (let i = 0; i < 20; i++) inputs.push(RUN_INPUT);
+      for (let i = 0; i < hold; i++) inputs.push({ ...RUN_INPUT, jump: true });
+      let top = 0, startX = 0, endX = 0, inAir = false;
+      for (let i = 0; i < 400; i++) {
+        step(s, lvl, inputs[i] ?? RUN_INPUT);
+        if (!s.hero.onGround && !inAir) { inAir = true; startX = s.hero.x; }
+        if (s.hero.onGround && inAir) { endX = s.hero.x; break; }
+        top = Math.max(top, s.hero.y);
+      }
+      return { top, dist: endX - startX };
+    };
+    const tap = peak(1), hold = peak(20), glide = peak(90);
+    expect(hold.top).toBeGreaterThan(tap.top + 0.8);
+    expect(glide.dist).toBeGreaterThan(hold.dist + 1.5);
+    expect(tap.top).toBeGreaterThan(1.2);
+  });
+
+  it('a chase: stop running and the bull catches you', () => {
+    const b = new LevelBuilder(); b.ground(60);
+    const lvl = b.done({ id: 901, world: 1, name: 'chase', chase: { skin: 'bull' } });
+    const s = newState(lvl);
+    for (let i = 0; i < 1200 && s.status === 'playing'; i++) step(s, lvl, { ...RUN_INPUT, move: 0 });
+    expect(s.status).toBe('lost');
+    expect(s.lostReason).toBe('caught');
+    expect(replay(lvl, []).status).toBe('won'); // running keeps you ahead
+  });
+
+  it('stars and points', () => {
+    const lvl = flat((b) => b.ground(12).shells(10, 5));
+    const s = replay(lvl, []);
+    expect(starsFor(s, lvl)).toBe(3);
+    expect(scoreFor(s, lvl)).toBeGreaterThan(5 * 10);
+  });
+});
+
+describe('Awaaz Uchhal — the level checker', () => {
+  it('finds no way across impossible gaps or walls', () => {
+    expect(solve(flat((b) => b.gap(10).ground(10))).ok).toBe(false);
+    expect(solve(flat((b) => b.ground(8).block('cart', 1, 3.2, 4).ground(6))).ok).toBe(false);
+  });
+  it('finds a way across a long gap by gliding', () => {
+    expect(solve(flat((b) => b.gap(7).ground(10))).ok).toBe(true);
+  });
+  it('every level can be finished without losing a heart and without ducking', () => {
+    for (let n = 1; n <= levelsAvailable(); n++) {
+      const r = solve(getLevel(n));
+      if (!r.ok) throw new Error(`level ${n}: ${r.reason}`);
+      expect(r.ok).toBe(true);
+    }
+  });
+  it('a level is always the same', () => {
+    expect(JSON.stringify(getLevel(3))).toBe(JSON.stringify(getLevel(3)));
+  });
+});
