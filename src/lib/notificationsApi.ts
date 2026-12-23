@@ -588,12 +588,14 @@ function adaptOne(row: NotificationRow, myUserId: string, worldNameMap: Record<s
       return { ...base, user: "✨ Jyotish Mitra", avatar: "", type: "jyotish_daily", text: `${word}${score}. Tap for your horoscope.` };
     }
     // Creator round 6: a reviewer's decision on your creator game (no actor).
+    // Round 9 adds "removed" (deleted after player reports).
     case "creator_game_review": {
       const m: any = metadata;
       const title = typeof m.title === "string" && m.title ? `"${m.title}"` : "Your game";
       const text = m.decision === "approved" ? `${title} is live in Discover now.`
         : m.decision === "rejected" ? `${title} needs a change before it can go live. Tap to see the note.`
         : m.decision === "unhidden" ? `${title} is back in Discover.`
+        : m.decision === "removed" ? (typeof m.note === "string" && m.note ? `${title} was removed. ${m.note}` : `${title} was removed after player reports.`)
         : `${title} is hidden while it's checked.`;
       return { ...base, user: "🎮 Creator games", avatar: "", type: "creator_game", text, gameId: typeof m.gameId === "string" ? m.gameId : undefined };
     }

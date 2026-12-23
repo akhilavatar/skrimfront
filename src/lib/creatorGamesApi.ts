@@ -21,6 +21,9 @@ export interface CreatorGameVersion {
   reviewNote: string | null;
   reviewedAt: string | null;
   createdAt: string;
+  /** Creator round 9: "clean" went live automatically; "unsure" waits for a reviewer and checkNote says why. */
+  checkResult?: "clean" | "unsure" | null;
+  checkNote?: string | null;
   playUrl: string;
 }
 
@@ -131,8 +134,9 @@ export const REPORT_REASONS: { id: string; label: string }[] = [
   { id: "other", label: "Something else" },
 ];
 
-export const reportCreatorGame = (gameId: string, reason: string, details?: string) =>
-  call<{ success: true }>("POST", `/creator-games/${encodeURIComponent(gameId)}/report`, { reason, details: details?.trim() || null });
+/** Round 9: removed is true when this report was the one that removed the game. */
+export const reportCreatorGame = async (gameId: string, reason: string, details?: string) =>
+  (await call<{ success: true; removed?: boolean }>("POST", `/creator-games/${encodeURIComponent(gameId)}/report`, { reason, details: details?.trim() || null })).removed === true;
 
 export const getGameReviewerStatus = async () =>
   (await call<{ isReviewer: boolean }>("GET", "/creator-games/review/me")).isReviewer;
@@ -157,6 +161,21 @@ export const unhideCreatorGame = async (gameId: string) =>
 export interface GameReport { reason: string; details: string | null; createdAt: string }
 export const getCreatorGameReports = async (gameId: string) =>
   (await call<{ reports: GameReport[] }>("GET", `/creator-games/review/games/${encodeURIComponent(gameId)}/reports`)).reports;
+
+/** Creator round 9: a game removed after player reports (the game itself is gone). */
+export interface RemovedCreatorGame {
+  gameId: string;
+  title: string;
+  ownerUserId: string;
+  ownerUsername: string | null;
+  reason: string;
+  reportCounts: Record<string, number>;
+  countedReports: number;
+  players: number;
+  removedAt: string;
+}
+export const getRemovedCreatorGames = async () =>
+  (await call<{ removed: RemovedCreatorGame[] }>("GET", "/creator-games/review/removed")).removed ?? [];
 
 // ---- Creator round 7: Discover, likes, leaderboards ----------------------------
 
