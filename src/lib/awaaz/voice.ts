@@ -3,7 +3,10 @@
  *
  * PRIVACY: the microphone sound is measured on this phone, only for how loud
  * it is, many times a second, and then thrown away. Nothing is recorded,
- * saved or sent anywhere. The browser's built-in speech recognition is NOT
+ * saved or sent anywhere. The one exception is the player's own choice:
+ * "add my voice" to a replay clip, for one level at a time; that sound is
+ * kept in memory on the phone, mixed into the clip, and leaves the phone
+ * only if the player shares the clip. The browser's built-in speech recognition is NOT
  * used (on Chrome it sends audio to Google's servers).
  *
  * How loudness becomes controls:
@@ -128,6 +131,11 @@ export class Microphone {
     return dbOf(this.buf);
   }
   get on(): boolean { return !!this.stream; }
+  /**
+   * Only for a replay clip the player asked to include their voice in: the
+   * live mic stream, which the game records into memory for that one level.
+   */
+  get mediaStream(): MediaStream | null { return this.stream; }
   stop(): void {
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
