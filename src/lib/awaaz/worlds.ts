@@ -90,7 +90,16 @@ export const WORLD_DEFS: WorldDef[] = [
     intro: { flat: 0, low: 0, gap: 0, double: 0, planks: 1, blockplank: 1, longgap: 2, mover: 3, step: 4, stairs: 4, tall: 4, flyer: 5, charpai: 6, swing: 7, lift: 7, mud: 8 },
     fastFrom: 9,
     newThings: ['Buckets and paper boats on the roof', 'Planks between rooftops', 'Big rooftop jumps', 'Umbrellas rolling in the wind', 'Water tanks and blue tarps', 'Flying umbrellas and crows', 'Bouncy charpai', 'Swinging boards and lifts', 'Waterlogged roads', 'Fast kaali-peeli taxis'],
+  },  {
+    world: 7, ground: 'hillroad',
+    low: ['rock', 'milestone', 'firewood'], tall: ['boulder', 'logpile'], mover: ['rollingrock', 'jeep'], flyer: ['eagle'],
+    wall: 'snowdrift', bouncer: 'charpai', plank: 'plank',
+    chasers: ['yaks', 'landslide', 'yaks', 'landslide', 'yaks', 'landslide', 'yaks', 'landslide', 'yaks', 'landslide'],
+    intro: { flat: 0, low: 0, step: 0, gap: 0, stairs: 1, double: 1, mover: 2, longgap: 3, planks: 3, tall: 4, blockplank: 5, flyer: 5, swing: 6, lift: 7, charpai: 7, mud: 8 },
+    fastFrom: 9,
+    newThings: ['Rocks and milestones', 'Hill steps', 'Landslide rocks', 'Gaps in the mountain road', 'Boulders and log piles', 'Eagles', 'Swinging bridges', 'Bouncy charpai and lifts', 'Snow slush', 'Fast mountain jeeps'],
   },
+
 
 
 

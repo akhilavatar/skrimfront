@@ -19,6 +19,7 @@ import type { Level } from './engine';
 import { LevelBuilder } from './build';
 import { solve } from './solver';
 import { TEMPLATES, worldDef, type Template, type WorldDef } from './worlds';
+import { SEED_SKIPS } from './seedSkips';
 
 export const WORLD_SIZE = 1000;
 export const PART = 100;
@@ -200,10 +201,16 @@ function build(level: number, seed: number): Level {
   });
 }
 
-/** Makes level `level` (overall number), checked by the level checker. */
+const seedFor = (level: number, t: number) => level * 7919 + 104729 * t + 17;
+
+/**
+ * Makes level `level` (overall number), checked by the level checker: tries
+ * seeds in order until one passes. Used by the tests and the seed table;
+ * the game itself uses makeLevel(), which is instant.
+ */
 export function generateLevel(level: number): { level: Level; seedTries: number } {
   for (let t = 0; t < 8; t++) {
-    const lvl = build(level, level * 7919 + 104729 * t + 17);
+    const lvl = build(level, seedFor(level, t));
     // a small search budget keeps this quick on any phone; a level that needs more search is skipped for the next seed
     if (solve(lvl, { maxNodes: CHECK_BUDGET }).ok) return { level: lvl, seedTries: t + 1 };
   }
@@ -211,6 +218,17 @@ export function generateLevel(level: number): { level: Level; seedTries: number 
   const b = new LevelBuilder(worldDef(planFor(level).world).ground);
   b.ground(30).shells(25, 12);
   return { level: b.done({ id: level, world: planFor(level).world, name: 'Seedhi Sadak' }), seedTries: 0 };
+}
+
+/**
+ * Level `level` for the game: builds it straight from the seed the checker
+ * picked (seedSkips.ts), so a level opens instantly even on a slow phone,
+ * with no checker run. The tests check every level against the table.
+ */
+export function makeLevel(level: number): Level {
+  const t = SEED_SKIPS[level] ?? 0;
+  if (t < 0) return generateLevel(level).level;
+  return build(level, seedFor(level, t));
 }
 
 /** Today's daily run (India date), the same for everyone. */
