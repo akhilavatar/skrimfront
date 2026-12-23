@@ -169,14 +169,19 @@ export function DashboardSidebar() {
   return (
     <div className="flex flex-col flex-1 h-full px-4 py-4 relative z-50 overflow-hidden">
        
-       {/* SECTION 1: LOGO */}
-       <div className="flex flex-col items-start pb-4 hover:bg-white/5 transition rounded-xl p-2 cursor-pointer active:scale-95">
+       {/* SECTION 1: LOGO. Tapping it goes home (Pulse), like most apps. */}
+       <button
+         type="button"
+         onClick={() => navigate('/')}
+         aria-label="SkrimChat home"
+         className="flex flex-col items-start pb-4 hover:bg-white/5 transition rounded-xl p-2 cursor-pointer active:scale-95 text-left"
+       >
           <div className="flex items-center gap-2">
              <Zap className="w-6 h-6 text-neon-purple animate-pulse" style={{ filter: `drop-shadow(0 0 6px ${COLORS.primary.neonPurple})` }} />
-             <h1 className="text-xl font-black tracking-tight italic" style={{ background: `linear-gradient(90deg, ${COLORS.text.primary} 0%, ${COLORS.primary.neonPurple} 60%, #7C3AED 100%)`, WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', filter: 'drop-shadow(0 0 10px rgba(176,38,255,0.5))' }}>SkrimChat</h1>
+             <span className="block text-xl font-black tracking-tight italic" style={{ background: `linear-gradient(90deg, ${COLORS.text.primary} 0%, ${COLORS.primary.neonPurple} 60%, #7C3AED 100%)`, WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', filter: 'drop-shadow(0 0 10px rgba(176,38,255,0.5))' }}>SkrimChat</span>
           </div>
-          <p className="text-[9.5px] text-white font-black uppercase mt-1 whitespace-nowrap" style={{ letterSpacing: '0.08em' }}>Connect. Create. Converse.</p>
-       </div>
+          <span className="block text-[9.5px] text-white font-black uppercase mt-1 whitespace-nowrap" style={{ letterSpacing: '0.08em' }}>Create. Connect. Converse.</span>
+       </button>
        <div className="h-[1px] w-full bg-white/5 mt-1 mb-3" />
 
        {/* SECTION 2: USER IDENTITY STRIP */}
