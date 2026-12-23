@@ -2,6 +2,10 @@
  * Awaaz Uchhal — how each world looks: sky, ground, water, the things in the
  * background, and the colours of its houses and trees.
  */
+/** Which background a world draws (decor.ts). */
+export const DECOR_KINDS = ['village', 'fields'] as const;
+export type DecorKind = (typeof DECOR_KINDS)[number];
+
 export interface WorldTheme {
   world: number;
   name: string;
@@ -13,8 +17,8 @@ export interface WorldTheme {
   groundSide: string;
   groundTop: string;
   water: string;
-  /** background builder name (render3d.ts) */
-  decor: 'village';
+  /** background builder (decor.ts) */
+  decor: DecorKind;
   houseColors: string[];
   treeColor: string;
   /** what chases you on every 100th level */
@@ -29,6 +33,12 @@ export const THEMES: WorldTheme[] = [
     sky: ['#7dd3fc', '#fde68a'], fog: '#fde9b8', groundSide: '#9a6a3c', groundTop: '#c79a5b', water: '#3f6b5a',
     decor: 'village', houseColors: ['#f9a8d4', '#fde68a', '#93c5fd', '#fdba74', '#a7f3d0', '#fca5a5'], treeColor: '#4d7c0f',
     chaser: 'bull', card: 'from-amber-500 via-orange-400 to-yellow-300',
+  },
+  {
+    world: 2, name: 'Khet aur Nahar', tagline: 'Green fields, canals and tractors', emoji: '🌾',
+    sky: ['#60a5fa', '#fef9c3'], fog: '#e7f5c8', groundSide: '#6b4f2a', groundTop: '#65a30d', water: '#2f7fa3',
+    decor: 'fields', houseColors: ['#fef3c7', '#fde68a', '#e7e5e4', '#fed7aa'], treeColor: '#3f6212',
+    chaser: 'buffalo', card: 'from-lime-500 via-green-400 to-yellow-300',
   },
 ];
 

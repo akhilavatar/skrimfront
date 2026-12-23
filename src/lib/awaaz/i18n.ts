@@ -5,6 +5,7 @@
  * Place names and level names stay as they are (they are Indian names).
  */
 import { useEffect, useState } from 'react';
+import { WORLD_ROWS } from './worldText';
 
 export const LANGS = [
   { code: 'en', name: 'English' },
@@ -16,7 +17,7 @@ export const LANGS = [
 export type Lang = (typeof LANGS)[number]['code'];
 
 type Row = [string, string, string, string, string];
-const T: Record<string, Row> = {
+const BASE: Record<string, Row> = {
   play: ['Play', 'खेलें', 'ఆడండి', 'விளையாடு', 'ಆಡಿ'],
   level: ['Level', 'लेवल', 'లెవెల్', 'நிலை', 'ಹಂತ'],
   levels: ['Levels', 'लेवल', 'లెవెల్స్', 'நிலைகள்', 'ಹಂತಗಳು'],
@@ -28,8 +29,6 @@ const T: Record<string, Row> = {
   readyVoice: ['Soft sound to walk, louder to run, shout to jump. Keep shouting to glide.', 'धीमी आवाज़ से चलें, तेज़ से दौड़ें, चिल्लाकर कूदें। उड़ने के लिए चिल्लाते रहें।', 'మెల్లగా శబ్దం చేస్తే నడక, గట్టిగా చేస్తే పరుగు, అరిస్తే దూకు. తేలడానికి అరుస్తూనే ఉండండి.', 'மெதுவான சத்தம் நடக்க, சத்தமாக ஓட, கத்தினால் குதிக்க. மிதக்க கத்திக்கொண்டே இருங்கள்.', 'ಮೆದುವಾದ ಶಬ್ದಕ್ಕೆ ನಡಿಗೆ, ಜೋರಾಗಿ ಓಟ, ಕೂಗಿದರೆ ಜಿಗಿತ. ತೇಲಲು ಕೂಗುತ್ತಲೇ ಇರಿ.'],
   readyBlow: ['Blow (or make any loud sound) to jump. Keep it going to glide.', 'कूदने के लिए फूँक मारें (या कोई तेज़ आवाज़ करें)। उड़ने के लिए जारी रखें।', 'దూకడానికి ఊదండి (లేదా ఏదైనా గట్టి శబ్దం చేయండి). తేలడానికి కొనసాగించండి.', 'குதிக்க ஊதுங்கள் (அல்லது ஏதாவது சத்தம் செய்யுங்கள்). மிதக்க தொடருங்கள்.', 'ಜಿಗಿಯಲು ಊದಿ (ಅಥವಾ ಯಾವುದೇ ಜೋರಾದ ಶಬ್ದ ಮಾಡಿ). ತೇಲಲು ಮುಂದುವರಿಸಿ.'],
   voiceStays: ['🎤 Your voice stays on your phone. Nothing is recorded.', '🎤 आपकी आवाज़ आपके फ़ोन पर ही रहती है। कुछ भी रिकॉर्ड नहीं होता।', '🎤 మీ గొంతు మీ ఫోన్‌లోనే ఉంటుంది. ఏదీ రికార్డ్ చేయబడదు.', '🎤 உங்கள் குரல் உங்கள் போனிலேயே இருக்கும். எதுவும் பதிவு செய்யப்படாது.', '🎤 ನಿಮ್ಮ ಧ್ವನಿ ನಿಮ್ಮ ಫೋನ್‌ನಲ್ಲೇ ಉಳಿಯುತ್ತದೆ. ಏನನ್ನೂ ರೆಕಾರ್ಡ್ ಮಾಡಲಾಗುವುದಿಲ್ಲ.'],
-  chaseBull: ['Run! A runaway bull is behind you.', 'भागो! पीछे एक बेकाबू सांड है।', 'పరుగెత్తండి! వెనుక ఒక ఎద్దు పరుగెత్తుకొస్తోంది.', 'ஓடுங்கள்! பின்னால் ஒரு காளை ஓடி வருகிறது.', 'ಓಡಿ! ಹಿಂದೆ ಒಂದು ಗೂಳಿ ಓಡಿ ಬರುತ್ತಿದೆ.'],
-  chaseGoats: ['Run! A herd of goats is right behind you.', 'भागो! पीछे बकरियों का झुंड है।', 'పరుగెత్తండి! వెనుక మేకల మంద వస్తోంది.', 'ஓடுங்கள்! பின்னால் ஆடுகள் கூட்டம் வருகிறது.', 'ಓಡಿ! ಹಿಂದೆ ಮೇಕೆಗಳ ಹಿಂಡು ಬರುತ್ತಿದೆ.'],
   chaseOther: ['Run! Something is chasing you.', 'भागो! कोई पीछा कर रहा है।', 'పరుగెత్తండి! ఏదో వెంటాడుతోంది.', 'ஓடுங்கள்! ஏதோ துரத்துகிறது.', 'ಓಡಿ! ಏನೋ ಬೆನ್ನಟ್ಟುತ್ತಿದೆ.'],
   cleared: ['Level cleared!', 'लेवल पूरा!', 'లెవెల్ పూర్తి!', 'நிலை முடிந்தது!', 'ಹಂತ ಮುಗಿಯಿತು!'],
   runComplete: ['Run complete!', 'दौड़ पूरी!', 'పరుగు పూర్తి!', 'ஓட்டம் முடிந்தது!', 'ಓಟ ಮುಗಿಯಿತು!'],
@@ -85,6 +84,9 @@ const T: Record<string, Row> = {
   addVoice: ['Add my voice to the replay clip (this level only; kept on this phone unless you share the clip)', 'रीप्ले क्लिप में मेरी आवाज़ जोड़ें (सिर्फ़ इस लेवल के लिए; क्लिप शेयर न करें तो फ़ोन पर ही रहेगी)', 'రీప్లే క్లిప్‌లో నా గొంతు జోడించండి (ఈ లెవెల్‌కు మాత్రమే; క్లిప్ షేర్ చేయకపోతే ఫోన్‌లోనే ఉంటుంది)', 'ரீப்ளே கிளிப்பில் என் குரலைச் சேர் (இந்த நிலைக்கு மட்டும்; பகிராவிட்டால் போனிலேயே இருக்கும்)', 'ರೀಪ್ಲೇ ಕ್ಲಿಪ್‌ಗೆ ನನ್ನ ಧ್ವನಿ ಸೇರಿಸಿ (ಈ ಹಂತಕ್ಕೆ ಮಾತ್ರ; ಹಂಚಿಕೊಳ್ಳದಿದ್ದರೆ ಫೋನ್‌ನಲ್ಲೇ ಉಳಿಯುತ್ತದೆ)'],
   allSet: ['All set! 🐔', 'सब तैयार! 🐔', 'అంతా సిద్ధం! 🐔', 'எல்லாம் தயார்! 🐔', 'ಎಲ್ಲಾ ಸಿದ್ಧ! 🐔'],
 };
+
+/** Every line: the game's own, plus each world's words (worldText.ts). */
+const T: Record<string, Row> = { ...BASE, ...WORLD_ROWS };
 
 const KEY = 'awaaz_lang_v1';
 const EVENT = 'awaaz-lang';

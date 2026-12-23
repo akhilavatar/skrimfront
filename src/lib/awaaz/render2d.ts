@@ -5,8 +5,13 @@
 import { hazardAt, HERO_DUCK_H, HERO_H, HERO_W, solidAt, type Level, type State } from './engine';
 import { themeFor } from './theme';
 import type { Renderer } from './render3d';
+import type { HazardSkin } from './skins';
 
-const HAZARD_COLORS: Record<string, string> = { haybale: '#eab308', pot: '#9a3412', pots: '#c2410c', cart: '#92400e', dog: '#a16207', tyre: '#1f2937', crow: '#111827', handcart: '#b45309', haystack: '#ca8a04' };
+/** Each obstacle's colour in the plain 2D drawing (every look must have one). */
+export const HAZARD_COLORS: Record<HazardSkin, string> = {
+  haybale: '#eab308', pot: '#9a3412', pots: '#c2410c', cart: '#92400e', dog: '#a16207', tyre: '#1f2937', crow: '#111827', handcart: '#b45309', haystack: '#ca8a04',
+  sack: '#c8a465', pumpkin: '#ea580c', duck: '#f5f5f4', scarecrow: '#2563eb', sugarcane: '#4d7c0f', pipe: '#a8a29e', tractor: '#dc2626', parrot: '#16a34a', strawpile: '#eab308',
+};
 
 export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
   const th = themeFor(level.world);
@@ -36,7 +41,7 @@ export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
     }
     level.hazards.forEach((hz, i) => {
       const x = hazardAt(hz, s.moverStart[i], s.t);
-      ctx.fillStyle = HAZARD_COLORS[hz.skin] ?? '#78716c';
+      ctx.fillStyle = (HAZARD_COLORS as Record<string, string>)[hz.skin] ?? '#78716c';
       ctx.beginPath(); ctx.roundRect(sx(x), sy(hz.y + hz.h), hz.w * unit, hz.h * unit, unit * 0.15); ctx.fill();
     });
     ctx.fillStyle = '#fff7e6';

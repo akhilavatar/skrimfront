@@ -17,11 +17,15 @@ export function saveSound(s: SoundSettings) { try { localStorage.setItem(KEY, JS
 /** Notes of a pentatonic scale (Sa Re Ga Pa Dha), in Hz, around middle Sa = 261.6. */
 const SA = 261.63;
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16].map((st) => SA * Math.pow(2, st / 12));
-/** Each world's tune: scale steps (-1 = rest) and speed in beats per minute. */
-const TUNES: { notes: number[]; bpm: number }[] = [
+/**
+ * Each world's tune: scale steps (-1 = rest), speed in beats per minute and
+ * the flute's tone ('sine' = bansuri, 'triangle' = brighter, like a pipe).
+ */
+export const TUNES: { notes: number[]; bpm: number; tone?: OscillatorType }[] = [
+  // 1 Gaon ki Gali: easy village walk
   { notes: [0, 2, 3, 2, 4, 3, 2, -1, 0, 2, 3, 4, 5, 4, 3, -1], bpm: 112 },
-  { notes: [3, 4, 5, 4, 3, 2, 0, -1, 2, 3, 4, 3, 2, 0, 2, -1], bpm: 104 },
-  { notes: [5, 4, 5, 6, 5, 4, 3, -1, 4, 3, 2, 3, 4, 5, 4, -1], bpm: 124 },
+  // 2 Khet aur Nahar: harvest song, a little slower, with a brighter pipe
+  { notes: [3, 4, 5, 4, 3, 2, 0, -1, 2, 3, 4, 3, 2, 0, 2, -1], bpm: 104, tone: 'triangle' },
 ];
 
 export class GameSound {
@@ -59,11 +63,11 @@ export class GameSound {
 
   private schedule() {
     const ctx = this.ctx; if (!ctx || !this.musicGain) return;
-    const tune = TUNES[(this.world - 1) % TUNES.length];
+    const tune = TUNES[Math.max(0, this.world - 1) % TUNES.length];
     const spb = 60 / tune.bpm / 2; // eighth notes
     while (this.nextTime < ctx.currentTime + 0.3) {
       const n = tune.notes[this.beat % tune.notes.length];
-      if (n >= 0) this.flute(SCALE[n], this.nextTime, spb * 0.95, this.musicGain);
+      if (n >= 0) this.flute(SCALE[n], this.nextTime, spb * 0.95, this.musicGain, tune.tone);
       // dhol: "dha" on 1 and 5, "na" on 3 and 7
       const b8 = this.beat % 8;
       if (b8 === 0 || b8 === 5) this.drum(this.nextTime, true, this.musicGain);
@@ -73,9 +77,9 @@ export class GameSound {
     }
   }
 
-  private flute(freq: number, t: number, dur: number, out: AudioNode) {
+  private flute(freq: number, t: number, dur: number, out: AudioNode, tone: OscillatorType = 'sine') {
     const ctx = this.ctx!;
-    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(freq, t);
+    const o = ctx.createOscillator(); o.type = tone; o.frequency.setValueAtTime(freq, t);
     const vib = ctx.createOscillator(); vib.frequency.value = 5.5; const vg = ctx.createGain(); vg.gain.value = freq * 0.012; vib.connect(vg); vg.connect(o.frequency);
     const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5, t + 0.04); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     o.connect(g); g.connect(out); o.start(t); vib.start(t); o.stop(t + dur + 0.02); vib.stop(t + dur + 0.02);
