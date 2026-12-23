@@ -533,6 +533,9 @@ export default function OtherUserProfileScreen() {
 
   return (
     <div className="w-full h-full bg-skrim-bg overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h)+5rem)] relative">
+      {/* On a tablet or computer the page sits in a centred 960px column,
+          like your own Identity page, instead of stretching edge to edge. */}
+      <div className="md:max-w-[960px] md:mx-auto" data-testid="other-profile-column">
       {movedFrom && (
         <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 px-4 py-2" role="status">
           <span className="text-xs text-gray-200">@{movedFrom} changed their username to {user.username}.</span>
@@ -604,7 +607,12 @@ export default function OtherUserProfileScreen() {
         <div className="absolute inset-0 bg-gradient-to-t from-skrim-bg to-transparent opacity-80" />
       </div>
 
-      <div className="px-6 relative -top-12">
+      {/* On a computer (lg and up): the person on the left (photo, buttons,
+          name, badge, bio, counts), their stats, rating, highlights and
+          "people also follow" on the right. Phones keep one column in the
+          same order. */}
+      <div className="lg:grid lg:grid-cols-2 lg:gap-2 lg:items-start" data-testid="other-profile-columns">
+      <div className="px-6 -mt-12 relative min-w-0">
          {/* Avatar row */}
          <div className="flex justify-between items-end mb-4">
             <div className="relative">
@@ -631,7 +639,7 @@ export default function OtherUserProfileScreen() {
                   >
                     <BookOpen className="w-4 h-4" /> <span className="hidden sm:inline">Books</span>
                   </button>
-                  {(followStatus.following || followStatus.followedBy) && (
+                  {(followStatus.following || followStatus.followedBy) ? (
                     <button
                       onClick={handleMessageClick}
                       disabled={openingChat}
@@ -644,10 +652,22 @@ export default function OtherUserProfileScreen() {
                          requestSent ? "Request sent" : <><Send className="w-4 h-4" aria-hidden="true" /> Send request</>
                       )}
                     </button>
+                  ) : (
+                    // Nobody follows the other yet, so a chat can't start. The
+                    // button stays visible and says how to unlock it (who can
+                    // message whom doesn't change).
+                    <button
+                      type="button"
+                      onClick={() => handleShowToast('Follow each other to chat')}
+                      aria-label="Message (follow each other to chat)"
+                      className="flex items-center justify-center gap-2 min-h-11 px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-gray-400 text-sm font-semibold hover:text-white hover:border-white/30 transition active:scale-95"
+                    >
+                      <MessageCircle className="w-4 h-4" aria-hidden="true" /> Message
+                    </button>
                   )}
                </div>
                {!followStatus.following && !followStatus.followedBy && (
-                  <span className="text-xs text-gray-400">Follow to connect</span>
+                  <span className="text-xs text-gray-400">Follow each other to chat</span>
                )}
             </div>
          </div>
@@ -665,7 +685,7 @@ export default function OtherUserProfileScreen() {
                    <span>✨</span> Creator Level: Coming Soon
                  </div>
                ) : (
-                 <BadgeRow stats={creatorStats || stats} />
+                 <BadgeRow stats={creatorStats || stats} align="start" />
                )}
             </div>
 
@@ -738,6 +758,11 @@ export default function OtherUserProfileScreen() {
                </button>
             </div>
 
+         </div>
+      </div>
+
+      <div className="min-w-0 lg:pt-6" data-testid="other-profile-right">
+         <div className="px-6">
             {/* Micro Stats Grid */}
             {isStatsUnavailable ? (
                <div className="bg-skrim-surface/40 border border-neon-purple/10 rounded-xl p-4 text-center mb-6 shadow-inner">
@@ -774,7 +799,6 @@ export default function OtherUserProfileScreen() {
               <CreatorRatingWidget userId={profile.userId} />
             )}
          </div>
-      </div>
 
       {/* Highlights */}
       {highlightCollections.length > 0 && (
@@ -851,6 +875,8 @@ export default function OtherUserProfileScreen() {
           </div>
         </div>
       )}
+      </div>
+      </div>
 
       {/* Tabs */}
       <div className="flex px-4 border-b border-white/10 mb-4 bg-skrim-bg sticky top-[72px] z-30">
@@ -1163,6 +1189,7 @@ export default function OtherUserProfileScreen() {
         )}
       </AnimatePresence>
 
+      </div>
     </div>
   );
 }
