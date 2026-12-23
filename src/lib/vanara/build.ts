@@ -44,6 +44,11 @@ export const CREATURE_DEFS: Record<string, CreatureDef> = {
   eel: { w: 1.4, h: 0.38, speed: 1.7, hp: 1 },                                   // eel on the wet sand: low and slippery
   gull: { w: 0.8, h: 0.5, speed: 2.6, hp: 1, fly: { amp: 1.0, period: 1.2 }, flyY: 1.4 }, // seagulls: quick dives
   seaTurtle: { w: 1.2, h: 0.7, speed: 0.6, hp: 3, armored: true },              // sea turtle: shell in front
+  // Devgarh, the old stone hills
+  wildGoat: { w: 1.15, h: 0.95, speed: 2.1, hp: 2 },                             // mountain goat: butts fast, two hits
+  gecko: { w: 1.0, h: 0.35, speed: 2.0, hp: 1 },                                 // gecko: low and very quick
+  mynah: { w: 0.7, h: 0.5, speed: 2.4, hp: 1, fly: { amp: 0.8, period: 1.0 }, flyY: 1.3 }, // mynahs: chatty, quick dips
+  stoneTurtle: { w: 1.15, h: 0.75, speed: 0.5, hp: 4, armored: true },          // stone turtle: hard shell in front, four hits
 };
 
 export class LevelBuilder {

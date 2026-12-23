@@ -103,6 +103,11 @@ export const PIECES: Piece[] = [
   { name: 'pier', tier: 1, kingdoms: [6], make: (b, k, r) => { const h = b.top; b.ground(3); b.ground(10, h + 1, 'pier').shells(1, 6, 0.6, 1.2).creature(k.walker, 5, 9, h + 1); b.ground(4, h); } },
   { name: 'palmRope', tier: 1, kingdoms: [6], make: (b, k, r) => { b.ground(5).shells(1, 3); b.hook(1.3, b.top + 4.4, 'branch'); b.gap(9.5).ground(7).fruit(2.5); } },
   { name: 'surfRocks', tier: 2, kingdoms: [6], make: (b, k, r) => { const h = b.top; b.ground(3); b.gap(2.4).ground(1.6, h + 0.4, 'reef'); b.gap(2.6).ground(1.6, h + 0.9, 'reef').shells(0.3, 1, 1); b.gap(2.6).ground(1.6, h + 0.4, 'reef'); b.gap(2.4).ground(5, h); } },
+  // Kingdom 7, Devgarh: chains of big bells to swing on, stone steps (ghats), pillars to hop, old stone gates
+  { name: 'bellChain', tier: 2, kingdoms: [7], make: (b, k, r) => { b.ground(4).shells(1, 2); b.hook(1.6, b.top + 4.3, 'bell').hook(8.2, b.top + 4.6, 'bell'); b.gap(14).ground(8).arc(-13, 12, 1.8, 6); } },
+  { name: 'ghatSteps', tier: 1, kingdoms: [7], make: (b, k, r) => { const h = b.top; for (let i = 1; i <= 3; i++) b.ground(2.2, h + i * 0.8).shells(0.6, 1, 0.6); b.ground(4, h + 2.4).fruit(2); for (let i = 2; i >= 0; i--) b.ground(2.2, h + i * 0.8); } },
+  { name: 'pillarHop', tier: 1, kingdoms: [7], make: (b, k, r) => { const h = b.top; b.ground(3); for (let i = 0; i < 3; i++) { b.gap(2.3).ground(1.4, h + 0.8 + (i % 2) * 0.6, 'pillar').shells(0.2, 1, 1); } b.gap(2.3).ground(5, h); } },
+  { name: 'stoneGate', tier: 1, kingdoms: [7], make: (b, k, r) => { b.ground(14).rock(4, 1.4, 1.6, 'crate').creature(k.low, 7, 13).shells(4.2, 1, 2.3).thorns(10, 1, 0.5); } },
   // animal friends: free one from its cage, then it helps
   { name: 'haathiWall', tier: 1, from: 31, make: (b, k, r) => { b.ground(6).cage(3, 'haathi').shells(0.5, 2); b.ground(10).crackWall(3.5, 1.4, 4.4).shells(6, 4); } },
   { name: 'morDrop', tier: 1, from: 61, make: (b, k, r) => { const h = b.top; b.ground(6).cage(3, 'mor'); b.ground(4, h + 1.4); b.ground(5, h + 2.8).shells(1, 3); b.gap(8.5).ground(9, h).arc(-8, 7, 0.6, 5); } },
