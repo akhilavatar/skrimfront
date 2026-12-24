@@ -10,7 +10,7 @@ import { BALLS } from './sim';
 
 /** How many wordings each kind of line has (com_<kind>_1 … com_<kind>_n). */
 export const VARIANTS: Record<string, number> = {
-  pre: 3, last: 2, six: 4, four: 3, wallFull: 2, side: 2, ground: 2, short: 2, edge: 2, miss: 2, bowled: 2, overWall: 2, window: 3, oneTip: 2, caught: 2, win: 2, lose: 2,
+  pre: 3, last: 2, six: 4, four: 3, wallFull: 2, side: 2, ground: 2, short: 2, edge: 2, miss: 2, bowled: 2, overWall: 2, window: 3, oneTip: 2, caught: 2, blocked: 2, washing: 2, well: 2, win: 2, lose: 2,
 };
 
 export interface Line { key: string; vars: Record<string, string | number> }

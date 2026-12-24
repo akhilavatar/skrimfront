@@ -1,0 +1,163 @@
+/**
+ * Gully Cricket Super Over — the over maker. Every over after the hand-made
+ * ones is made here from its number, the same way on every phone: the kid
+ * who bowls, the ball, the six deliveries, the windows, the kids fielding,
+ * the things in the lane and any special rule. The target comes from the
+ * over checker: it is a share of the runs you can be sure of with good
+ * timing, so every over can be won. Every 10th over is a challenge, every
+ * 100th a boss bowler, and over 1,000 the gully final.
+ */
+import { rng, hash } from './rng';
+import { bowl, bowlerNamed, BOWLERS, type Bowler } from './bowlers';
+import { check, safeTotal } from './checker';
+import type { Fielder, LaneObject, LaneWindow, OverDef, OverKind, Rule } from './sim';
+import { SEED_SKIPS } from './seedSkips';
+
+export const GULLY_SIZE = 1000;
+
+/** The boss bowler of each hundred overs, and the final's. Made-up grown-ups of the lane. */
+export const BOSSES = ['Tufaan Bhaiya', 'Rocket Didi', 'Googly Uncle', 'Thunder Dada', 'Chakri Chacha', 'Bijli Bua', 'Gola Masterji', 'Lattoo Mama', 'Pehelwan Bhaiya', 'Sultan Chacha'];
+export const FINAL_BOWLER = 'Captain Didi';
+const BOSS_STYLE: Bowler['style'][] = ['fast', 'spin', 'spin', 'fast', 'wobble', 'fast', 'medium', 'spin', 'fast', 'medium'];
+export function bossOf(name: string): Bowler | null {
+  const i = BOSSES.indexOf(name);
+  if (i >= 0) return { name, style: BOSS_STYLE[i], ball: (['tape', 'tennis', 'rubber', 'tape', 'plastic'] as const)[i % 5], emoji: '👑' };
+  if (name === FINAL_BOWLER) return { name, style: 'fast', ball: 'tape', emoji: '🏆' };
+  return null;
+}
+/** Any bowler by name, kid or boss. */
+export const anyBowler = (name: string): Bowler => bossOf(name) ?? bowlerNamed(name);
+
+const NAMES = ['Munni', 'Golu', 'Raju', 'Pinky', 'Chotu', 'Dolly', 'Bittu', 'Sweety', 'Monu', 'Laddoo'];
+
+export function kindOf(local: number): OverKind {
+  return local === GULLY_SIZE ? 'finale' : local % 100 === 0 ? 'boss' : local % 10 === 0 ? 'challenge' : 'normal';
+}
+
+/** When each thing first turns up in a gully (by over number inside the gully). */
+export const OBJECT_FROM: Record<LaneObject['kind'], number> = { scooter: 15, cow: 40, line: 80, stall: 150, well: 250 };
+export const RULE_FROM: Record<Rule, number> = { boundaries: 30, lastMan: 60, onlySixes: 120, auntyWindow: 200 };
+
+function makeObject(kind: LaneObject['kind'], r: () => number, half: number, end: number): LaneObject {
+  const side = r() < 0.5 ? -1 : 1;
+  switch (kind) {
+    case 'scooter': return { kind, x: side * (half - 0.6), y: 6 + r() * (end - 12), w: 0.7, d: 1.8, h: 1.1 };
+    case 'cow': return { kind, x: (r() * 2 - 1) * (half - 1.4), y: end - 2.2, w: 2.0, d: 1.0, h: 1.4 };
+    case 'stall': return { kind, x: side * (half - 0.8), y: 10 + r() * (end - 16), w: 1.2, d: 2.4, h: 1.0 };
+    case 'well': return { kind, x: side * (half - 1.4), y: 9 + r() * 8, w: 1.6, d: 1.6, h: 0.8 };
+    case 'line': return { kind, x: 0, y: 7 + r() * 8, w: half * 2, d: 0.1, h: 2.6 + r() * 0.5 };
+  }
+}
+
+/** Gully-wide settings that get harder through the gully (and, later, from gully to gully). */
+export function difficulty(gully: number, local: number) {
+  const p = (local - 1) / (GULLY_SIZE - 1); // 0 … 1 through the gully
+  const g = (gully - 1) / 9;               // 0 … 1 across the gullies
+  return {
+    hard: Math.min(1, p * 0.8 + g * 0.35),
+    window: Math.max(0.14, 0.25 - p * 0.06 - g * 0.05),
+    width: 8 - p * 0.6 - g * 0.6,
+    end: 26 + Math.round(p * 2 + g * 2),
+    ratio: 0.32 + p * 0.33 + g * 0.12,
+  };
+}
+
+/** One over, before the checker sets the target. */
+export function makeRaw(gully: number, local: number, attempt = 0): OverDef {
+  const id = (gully - 1) * GULLY_SIZE + local;
+  const seed = hash(`gully-${gully}-${local}-${attempt}`);
+  const r = rng(seed);
+  const kind = kindOf(local);
+  const df = difficulty(gully, local);
+  const boost = kind === 'challenge' ? 0.12 : kind === 'boss' ? 0.22 : kind === 'finale' ? 0.3 : 0;
+  const hard = Math.min(1, df.hard + boost);
+  const bowler = kind === 'finale' ? anyBowler(FINAL_BOWLER) : kind === 'boss' ? anyBowler(BOSSES[(local / 100 - 1) % BOSSES.length]) : BOWLERS[Math.floor(r() * BOWLERS.length)];
+  const width = Math.round(df.width * 10) / 10, half = width / 2, end = df.end;
+  const deliveries = Array.from({ length: 6 }, () => bowl(bowler, r, hard, r() < 0.7));
+  // windows: two on each side, a few more later in the gully
+  const nWin = 4 + Math.floor(hard * 3);
+  const windows: LaneWindow[] = [];
+  for (let i = 0; i < nWin; i++) {
+    const side: -1 | 1 = i % 2 === 0 ? -1 : 1;
+    const from = 5 + ((i * 7 + Math.floor(r() * 5)) % Math.max(6, end - 9));
+    windows.push({ side, from, to: from + 2, low: 1.1, high: 2.3 });
+  }
+  // kids fielding: two, then three
+  const fielders: Fielder[] = Array.from({ length: hard > 0.45 ? 3 : 2 }, (_, i) => ({
+    x: Math.round(((i % 2 ? 1 : -1) * (1 + r() * (half - 1.6))) * 10) / 10,
+    y: Math.round((7 + i * 5 + r() * 4) * 10) / 10,
+    name: NAMES[(local + i * 3) % NAMES.length],
+  }));
+  // things in the lane, once they have turned up
+  const open = (Object.keys(OBJECT_FROM) as LaneObject['kind'][]).filter((k) => local >= OBJECT_FROM[k] || gully > 1);
+  const objects: LaneObject[] = [];
+  const nObj = open.length === 0 ? 0 : Math.floor(r() * Math.min(3, 1 + open.length * 0.6));
+  for (let i = 0; i < nObj; i++) {
+    const k = open[Math.floor(r() * open.length)];
+    if (!objects.some((o) => o.kind === k)) objects.push(makeObject(k, r, half, end));
+  }
+  // a special rule: always on challenge overs once rules have turned up, sometimes on others
+  const rules = (Object.keys(RULE_FROM) as Rule[]).filter((k) => local >= RULE_FROM[k] || gully > 1);
+  let rule: Rule | undefined;
+  if (rules.length && (kind === 'challenge' || (kind === 'normal' && r() < 0.15))) rule = rules[Math.floor(r() * rules.length)];
+  if (rule === 'auntyWindow') {
+    // aunty's big window, low and wide, near the batter
+    const side: -1 | 1 = r() < 0.5 ? -1 : 1, from = 3 + Math.floor(r() * 6);
+    windows.push({ side, from, to: from + 3.5, low: 0.6, high: 2.8 });
+  }
+  return {
+    id, gully, seed, bowler: bowler.name, ball: bowler.ball, deliveries, target: 0,
+    window: Math.round((df.window - (kind === 'boss' || kind === 'finale' ? 0.02 : 0)) * 1000) / 1000,
+    lane: { width, end }, windows, fielders, kind, objects, rule,
+  };
+}
+
+/** Sets the target from the runs you can be sure of with good timing. */
+export function withTarget(o: OverDef): OverDef {
+  const safe = safeTotal(o);
+  const kind = o.kind;
+  const df = difficulty(o.gully, o.id - (o.gully - 1) * GULLY_SIZE);
+  const ratio = Math.min(0.92, df.ratio + (kind === 'challenge' ? 0.08 : kind === 'boss' ? 0.14 : kind === 'finale' ? 0.2 : 0));
+  const target = Math.max(6, Math.min(safe, Math.round(safe * ratio)));
+  return { ...o, target };
+}
+
+/** One over, checked. A few overs whose first try fails use the seed table to skip ahead. */
+export function makeOver(gully: number, local: number): OverDef {
+  const id = (gully - 1) * GULLY_SIZE + local;
+  for (let attempt = SEED_SKIPS[id] ?? 0; attempt < 20; attempt++) {
+    const o = withTarget(makeRaw(gully, local, attempt));
+    if (check(o).ok) return o;
+  }
+  throw new Error(`Over ${id} could not be made`);
+}
+
+/** The first try that passes, for building the seed table. */
+export function firstPassing(gully: number, local: number): number {
+  for (let attempt = 0; attempt < 20; attempt++) if (check(withTarget(makeRaw(gully, local, attempt))).ok) return attempt;
+  return -1;
+}
+
+const IST = (d: Date) => new Date(d.getTime() + 5.5 * 3600_000 - 6 * 3600_000);
+/** Today's key (India date; the day turns over at 6 AM). */
+export function dailyKey(now = new Date()): string { return IST(now).toISOString().slice(0, 10); }
+/** This week's key: the Monday (India date) it started on. */
+export function weekKey(now = new Date()): string {
+  const ist = IST(now);
+  const day = (ist.getUTCDay() + 6) % 7;
+  return new Date(ist.getTime() - day * 86400_000).toISOString().slice(0, 10);
+}
+/** Today's super over: the same 6 balls for everyone in India today, of middling difficulty. */
+export function dailyOver(key = dailyKey(), gullies = 1): OverDef {
+  const h = hash(`gully-day-${key}`);
+  let local = 150 + (h % 600); if (local % 10 === 0) local += 1;
+  const gully = 1 + (h % Math.max(1, gullies));
+  return { ...makeOver(gully, local), id: 900_000 + (h % 1000), kind: 'normal' };
+}
+/** This week's group challenge: a hard over for everyone this week. */
+export function weeklyOver(key = weekKey(), gullies = 1): OverDef {
+  const h = hash(`gully-week-${key}`);
+  const gully = 1 + (h % Math.max(1, gullies));
+  const local = 10 * (40 + (h % 50));
+  return { ...makeOver(gully, local), id: 910_000 + (h % 1000), kind: 'challenge' };
+}

@@ -20,19 +20,34 @@ import { ChevronLeft, Lock, Star, Volume2, VolumeX } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
-import { addBall, afterHit, arrivalOf, BALLS, bounceShare, flightOf, hitTime, incoming, LOFT_HOLD, newOver, resolve, RUNUP, scoreFor, spareBalls, starsFor, WICKETS, type Outcome, type OverDef, type OverState } from '../lib/gully/sim';
-import { getOver, GULLY_SIZE, oversAvailable } from '../lib/gully/levels';
+import { addBall, afterHit, arrivalOf, BALLS, bounceShare, flightOf, hitTime, incoming, LOFT_HOLD, newOver, resolve, RUNUP, scoreFor, spareBalls, starsFor, wicketsOf, type Outcome, type OverDef, type OverState } from '../lib/gully/sim';
+import { getOver, GULLY_SIZE, GULLIES_MADE, oversAvailable } from '../lib/gully/levels';
+import { anyBowler, dailyKey, dailyOver, weekKey, weeklyOver } from '../lib/gully/maker';
 import { GULLIES, gullyTheme } from '../lib/gully/theme';
 import { cachedAll, gullyOpen, levelOpen, loadAll, nextInGully, saveLevel, starsAt, UNLOCK_AFTER, type GullyProgress } from '../lib/gully/progress';
 import { GullySound, loadSound, saveSound } from '../lib/gully/sound';
 import { useGullyT } from '../lib/gully/i18n';
 import type { Renderer, View } from '../lib/gully/view';
 import { afterBall, preBall, type Line } from '../lib/gully/commentary';
-import { bowlerNamed } from '../lib/gully/bowlers';
+
 import { create2D } from '../lib/gully/render2d';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
 const HELP_KEY = 'gully_help_seen';
+const SEEN_KEY = 'gully_seen_v1';
+type Special = 'daily' | 'weekly';
+const specialKey = (w: Special) => (w === 'daily' ? `gully_daily_${dailyKey()}` : `gully_weekly_${weekKey()}`);
+const specialStars = (w: Special) => { try { return Number(localStorage.getItem(specialKey(w)) || 0); } catch { return 0; } };
+/** New things in this over (lane objects, a special rule) the player hasn't been told about yet. */
+function newThings(o: OverDef): string[] {
+  let seen: string[] = [];
+  try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); } catch { /* ignore */ }
+  const here = [...new Set([...(o.objects ?? []).map((x) => x.kind), ...(o.rule ? [o.rule] : [])])];
+  return here.filter((k) => !seen.includes(k));
+}
+function markSeen(keys: string[]) {
+  try { const seen: string[] = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); localStorage.setItem(SEEN_KEY, JSON.stringify([...new Set([...seen, ...keys])])); } catch { /* ignore */ }
+}
 /** A short wait before each ball, and after the ball stops, before the next one. */
 const PRE_BALL = 0.7;
 const AFTER_BALL = 1.0;
@@ -61,7 +76,7 @@ const dot = (o: Outcome) => (o.out ? 'W' : o.runs === 0 ? '•' : String(o.runs)
 
 // ---------------------------------------------------------------- the map
 
-function OverMap({ all, onPlay }: { all: GullyProgress; onPlay: (n: number) => void }) {
+function OverMap({ all, onPlay, onSpecial }: { all: GullyProgress; onPlay: (n: number) => void; onSpecial: (w: Special) => void }) {
   const { t } = useGullyT();
   const count = gulliesWithOvers();
   const [gully, setGully] = useState(1);
@@ -93,6 +108,18 @@ function OverMap({ all, onPlay }: { all: GullyProgress; onPlay: (n: number) => v
           <span className="flex-1"><span className="block text-white font-black">{t('over', { n: fmt(next) })}</span><span className="block text-white/80 text-xs">{t(`gully_${gully}`)}</span></span>
           <span className="px-4 py-2 rounded-xl bg-white text-black text-sm font-black">{t('play')}</span>
         </button>
+        <div className="grid grid-cols-2 gap-2 mb-4">
+          {(['daily', 'weekly'] as Special[]).map((w) => {
+            const done = specialStars(w);
+            return (
+              <button key={w} onClick={() => onSpecial(w)} className="rounded-2xl bg-white/5 border border-white/10 p-3 text-left">
+                <span className="block text-xl" aria-hidden="true">{w === 'daily' ? '📅' : '🏆'}</span>
+                <span className="block text-white font-black text-sm">{t(w)}</span>
+                <span className="block text-white/55 text-[11px]">{done ? `${'★'.repeat(done)} · ${t('doneToday')}` : t(`${w}Line`)}</span>
+              </button>
+            );
+          })}
+        </div>
         <div className="grid grid-cols-5 gap-2">
           {Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i).map((n) => {
             const open = levelOpen(all, n);
@@ -122,10 +149,13 @@ function OverMap({ all, onPlay }: { all: GullyProgress; onPlay: (n: number) => v
 type Phase = 'ready' | 'playing' | 'result';
 interface Ball { index: number; start: number; outcome: Outcome | null; outcomeAt: number; swingAt: number | null; bounced: boolean; steps: number }
 
-function OverView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: GullyProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+function OverView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: number; special?: Special; all: GullyProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t } = useGullyT();
-  const [over] = useState<OverDef | null>(() => { try { return getOver(levelNo); } catch { return null; } });
-  const open = !!over && levelOpen(all, levelNo);
+  const [over] = useState<OverDef | null>(() => {
+    try { return special === 'daily' ? dailyOver(dailyKey(), GULLIES_MADE) : special === 'weekly' ? weeklyOver(weekKey(), GULLIES_MADE) : getOver(levelNo); } catch { return null; }
+  });
+  const open = !!over && (!!special || levelOpen(all, levelNo));
+  const [intro, setIntro] = useState<string[]>(() => (over ? newThings(over) : []));
   const phaseRef = useRef<Phase>('ready');
   const [phase, setPhaseState] = useState<Phase>('ready');
   const setPhase = (p: Phase) => { phaseRef.current = p; setPhaseState(p); };
@@ -144,9 +174,9 @@ function OverView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; a
   const soundRef = useRef<GullySound | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
-  const scorePlay = useGameScoreSession('gully_play');
+  const scorePlay = useGameScoreSession(special === 'daily' ? 'gully_daily' : special === 'weekly' ? 'gully_weekly' : 'gully_play');
   const [result, setResult] = useState<{ stars: number; score: number } | null>(null);
-  const nextOpen = levelNo < oversAvailable();
+  const nextOpen = !special && levelNo < oversAvailable();
   const sound = () => { if (!soundRef.current) soundRef.current = new GullySound(soundOn); return soundRef.current; };
 
   const finish = useCallback(() => {
@@ -156,13 +186,16 @@ function OverView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; a
     setResult({ stars, score });
     setPhase('result');
     sound().end(stars);
-    void scorePlay.submitFinalScore(score, { level: levelNo, won: s.won });
+    if (special) {
+      void scorePlay.submitFinalScore(s.won ? score : 0);
+      try { if (stars > specialStars(special)) localStorage.setItem(specialKey(special), String(stars)); } catch { /* ignore */ }
+    } else void scorePlay.submitFinalScore(score, { level: levelNo, won: s.won });
     if (s.won) {
       confetti({ particleCount: stars === 3 ? 140 : 80, spread: 75, origin: { y: 0.6 } });
-      void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
+      if (!special) void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [over, levelNo, onSaved, scorePlay]);
+  }, [over, levelNo, special, onSaved, scorePlay]);
 
   const startBall = (index: number) => {
     ball.current = { index, start: now() + PRE_BALL, outcome: null, outcomeAt: 0, swingAt: null, bounced: false, steps: 0 };
@@ -202,9 +235,10 @@ function OverView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; a
       if (o.out) s.out(); else if (o.runs >= 4) s.cheer(o.runs === 6);
     }, Math.min(900, hitTime(o) * 600));
     const name = o.catcher !== undefined ? over.fielders[o.catcher]?.name ?? '' : '';
+    const obj = o.object !== undefined ? t(`obj_${over.objects?.[o.object]?.kind}`) : '';
     const timing = o.err === null || o.how === 'miss' || o.how === 'bowled' ? undefined : Math.abs(o.err) < over.window * 0.15 ? t('perfect') : o.err < 0 ? t('early') : t('late');
-    setToast({ text: t(`how_${o.how}`, { r: o.runs, name }), sub: timing, tone: o.out ? 'bad' : o.runs >= 4 ? 'good' : 'plain', key: Date.now(), err: o.how === 'miss' || o.how === 'bowled' ? null : o.err });
-    setCom(afterBall(over, stateRef.current, o.how, o.runs, name));
+    setToast({ text: t(`how_${o.how}`, { r: o.runs, name, obj }), sub: timing, tone: o.out ? 'bad' : o.runs >= 4 ? 'good' : 'plain', key: Date.now(), err: o.how === 'miss' || o.how === 'bowled' ? null : o.err });
+    setCom(afterBall(over, stateRef.current, o.how, o.runs, name).map((l) => ({ ...l, vars: { ...l.vars, obj } })));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [over, t]);
 
@@ -282,13 +316,13 @@ function OverView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; a
 
   // press to get ready, let go to swing (a longer hold lofts it)
   const press = useCallback((when: number) => {
-    if (help || !over) return;
+    if (help || intro.length || !over) return;
     if (phaseRef.current === 'ready') { start(); return; }
     if (phaseRef.current !== 'playing') return;
     const b = ball.current;
     if (!b || b.outcome || pressAt.current !== null) return;
     pressAt.current = when;
-  }, [help, over, start]);
+  }, [help, intro, over, start]);
   const letGo = useCallback((when: number) => {
     const b = ball.current, from = pressAt.current;
     pressAt.current = null;
@@ -327,18 +361,21 @@ function OverView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; a
     );
   }
   const need = Math.max(0, over.target - state.runs), left = BALLS - state.balls;
-  const kindLabel = over.kind === 'normal' ? null : t(over.kind);
+  const kindLabel = special ? t(special) : over.kind === 'normal' ? null : t(over.kind);
+  const maxW = wicketsOf(over);
+  const bw = anyBowler(over.bowler);
   return (
     <div className="flex-1 min-h-0 flex flex-col relative select-none">
       <div className="absolute inset-x-0 top-0 flex items-center gap-2 px-3 pt-3 pb-2 z-10">
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="flex-1 min-w-0">
-          <p className="text-white font-black text-sm leading-tight drop-shadow">{t('over', { n: fmt(levelNo) })}{kindLabel ? ` · ${kindLabel}` : ''}</p>
-          <p className="text-white/85 text-[11px] leading-tight drop-shadow">{bowlerNamed(over.bowler).emoji} {t('bowler', { name: over.bowler })} · {t(`style_${bowlerNamed(over.bowler).style}`)} · {t(`ball_${over.ball}`)}</p>
+          <p className="text-white font-black text-sm leading-tight drop-shadow">{special ? kindLabel : t('over', { n: fmt(levelNo) })}{!special && kindLabel ? ` · ${kindLabel}` : ''}</p>
+          <p className="text-white/85 text-[11px] leading-tight drop-shadow">{bw.emoji} {t('bowler', { name: over.bowler })} · {t(`style_${bw.style}`)} · {t(`ball_${over.ball}`)}</p>
+          {over.rule && <p className="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-amber-300 text-black text-[10px] font-black">{t(`rule_${over.rule}`)}</p>}
         </div>
         <div className="px-3 py-1.5 rounded-xl bg-black/55 text-right">
           <p className="text-amber-300 font-black text-sm leading-tight">{t('target', { n: over.target })}</p>
-          <p className="text-white text-[11px] leading-tight">{state.runs}/{state.wickets} · {t('wickets', { w: state.wickets, max: WICKETS })}</p>
+          <p className="text-white text-[11px] leading-tight">{state.runs}/{state.wickets} · {t('wickets', { w: state.wickets, max: maxW })}</p>
         </div>
         <button onClick={toggleSound} aria-label={t('sound')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center">{soundOn ? <Volume2 className="w-5 h-5 text-white" /> : <VolumeX className="w-5 h-5 text-white" />}</button>
       </div>
@@ -372,7 +409,7 @@ function OverView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; a
             )}
           </div>
         )}
-        {phase === 'ready' && !help && (
+        {phase === 'ready' && !help && !intro.length && (
           <div className="absolute inset-x-0 bottom-28 text-center pointer-events-none">
             <p className="inline-block px-4 py-2 rounded-2xl bg-black/60 text-white font-black">{t('tapToStart')}</p>
             <p className="text-white/85 text-xs mt-2 drop-shadow">{t('tapHint')}</p>
@@ -406,10 +443,20 @@ function OverView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; a
         </div>
       )}
 
+      {!help && intro.length > 0 && (
+        <div className="absolute inset-0 z-30 bg-black/70 flex items-end sm:items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-[#1c1917] border border-amber-300/30 p-5">
+            <p className="text-amber-300 font-black text-lg mb-2">✨ {t('newTitle')}</p>
+            <ul className="space-y-2 text-white/90 text-sm">{intro.map((k) => <li key={k}>• {t(`intro_${k}`)}</li>)}</ul>
+            <button onClick={() => { markSeen(intro); setIntro([]); }} className="w-full mt-4 py-3 rounded-2xl bg-amber-300 text-black font-black">{t('gotIt')}</button>
+          </div>
+        </div>
+      )}
+
       {phase === 'result' && result && (
         <div className="absolute inset-0 z-20 bg-black/60 flex items-end sm:items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-3xl bg-[#1c1917] border border-white/10 p-5 text-center">
-            <p className="text-white font-black text-xl">{state.won ? t('won') : state.wickets >= WICKETS ? t('allOut') : t('lost')}</p>
+            <p className="text-white font-black text-xl">{state.won ? t('won') : state.wickets >= maxW ? t('allOut') : t('lost')}</p>
             <p className="text-white/70 text-sm mt-1">{t('runsOf', { r: state.runs, t: over.target })}</p>
             <div className="flex justify-center gap-1 my-3">
               {[1, 2, 3].map((s) => <Star key={s} className={`w-8 h-8 ${s <= result.stars ? 'text-amber-300 fill-amber-300' : 'text-white/20'}`} />)}
@@ -446,7 +493,8 @@ export default function GullyCricketScreen() {
   const nav = useGameNav();
   const [all, setAll] = useState<GullyProgress>(cachedAll);
   const levelParam = params.get('level');
-  const playing = Number(levelParam) || 0;
+  const special: Special | undefined = levelParam === 'daily' || levelParam === 'weekly' ? levelParam : undefined;
+  const playing = special ? 1 : Number(levelParam) || 0;
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
   useEffect(() => { reload(); }, [reload]);
   const play = (n: number) => nav.openLevel({ level: String(n) });
@@ -454,7 +502,7 @@ export default function GullyCricketScreen() {
   return (
     <div className="h-[100dvh] bg-[#14110f] flex flex-col overflow-hidden">
       {playing > 0 ? (
-        <OverView key={playing} levelNo={playing} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+        <OverView key={levelParam ?? playing} levelNo={playing} special={special} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
         <>
           <div className="flex items-center gap-3 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 max-w-xl mx-auto w-full">
@@ -464,7 +512,7 @@ export default function GullyCricketScreen() {
               <p className="text-white/55 text-xs">{t('tagline')}</p>
             </div>
           </div>
-          <OverMap all={all} onPlay={play} />
+          <OverMap all={all} onPlay={play} onSpecial={(w) => nav.openLevel({ level: w })} />
         </>
       )}
     </div>
