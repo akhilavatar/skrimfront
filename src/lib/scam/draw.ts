@@ -22,7 +22,7 @@ export interface PhoneView {
   amount?: string;
   screen?: 'request' | 'received';
   /** words on the payment screen and the QR (already in the player's language) */
-  labels?: { request: string; received: string; pay: string; decline: string; scan: string };
+  labels?: { request: string; received: string; pay: string; decline: string; scan: string; onCall?: string };
   /** makes the QR picture (the same message always draws the same squares) */
   qrSeed?: number;
 }
@@ -149,6 +149,15 @@ export function drawPhone(c: HTMLCanvasElement, v: PhoneView, theme: World, opts
     }
     g.textAlign = 'left'; g.font = `${fs}px system-ui, sans-serif`;
     top += (received ? 96 : 140) + 12;
+  }
+  // a call: a green "on call" strip with a timer and a red end button
+  if (v.kind === 'call') {
+    g.fillStyle = 'rgba(22,163,74,0.9)'; rounded(g, sx + 14, top, sw - 28, 44, 14); g.fill();
+    g.fillStyle = '#fff'; g.font = '700 13px system-ui, sans-serif';
+    g.fillText(`📞 ${v.labels?.onCall ?? ''}`, sx + 26, top + 27);
+    g.fillStyle = '#dc2626'; g.beginPath(); g.arc(sx + sw - 38, top + 22, 13, 0, Math.PI * 2); g.fill();
+    g.font = `${fs}px system-ui, sans-serif`;
+    top += 56;
   }
   // a QR code (made-up squares, it encodes nothing)
   if (v.kind === 'qr') {

@@ -12,6 +12,7 @@
  *   already have.
  */
 import { CONS2, CONS3, CONS4, WORLD2, WORLD3, WORLD4 } from './worlds2to4';
+import { CONS5, CONS6, CONS7, WORLD5, WORLD6, WORLD7 } from './worlds5to7';
 import { BANKS, COURIERS, FAKE_LINKS, FAMILY, maskedNumber, NAMES, OFFICE_IDS, OFFICES, PAY_APPS, SHOPS } from './names';
 
 export type Kind = 'sms' | 'chat' | 'collect' | 'qr' | 'call' | 'kyc' | 'job' | 'prize' | 'courier' | 'family';
@@ -19,7 +20,7 @@ export type Verdict = 'scam' | 'safe' | 'check';
 export type Clue =
   | 'sender' | 'rush' | 'link' | 'otp' | 'pin' | 'collect' | 'prize' | 'fee' | 'screen' | 'threat'
   | 'newnum' | 'tooGood' | 'qrPay' | 'contacts' | 'voice' | 'fakeCredit' | 'secret' | 'verify' | 'lookalike'
-  | 'apk' | 'card' | 'amount' | 'qrName';
+  | 'apk' | 'card' | 'amount' | 'qrName' | 'mule';
 
 export interface Pattern {
   id: string;
@@ -138,6 +139,9 @@ const WORLDS: Record<number, { everyday: Pattern[]; cons: Pattern[] }> = {
   2: { everyday: WORLD2, cons: CONS2 },
   3: { everyday: WORLD3, cons: CONS3 },
   4: { everyday: WORLD4, cons: CONS4 },
+  5: { everyday: WORLD5, cons: CONS5 },
+  6: { everyday: WORLD6, cons: CONS6 },
+  7: { everyday: WORLD7, cons: CONS7 },
 };
 
 /** Every pattern so far, by id. */

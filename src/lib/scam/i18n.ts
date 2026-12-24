@@ -100,6 +100,7 @@ export const T: Record<string, Row> = {
   payBtn: ['Pay'],
   declineBtn: ['Decline'],
   scanToPay: ['Scanning a QR always PAYS someone'],
+  onCall: ['On a call · what the caller says'],
   // clues: what gives a message away
   clue_sender: ['From an unknown number, not the bank’s own sender name'],
   clue_rush: ['It rushes you ("today", "in 2 hours")'],
@@ -124,6 +125,7 @@ export const T: Record<string, Row> = {
   clue_card: ['It asks for your card number or expiry'],
   clue_amount: ['The amount is not what you owe'],
   clue_qrName: ['The name after scanning isn’t who you mean to pay'],
+  clue_mule: ['Passing on other people’s money is a crime'],
 };
 
 const IDX: Record<Lang, number> = { en: 0, hi: 1, te: 2, ta: 3, kn: 4 };

@@ -201,7 +201,7 @@ function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo:
     drawPhone(c, {
       kind: shown.kind, from: shown.from, body: shown.body, before, stamp: t('practice'), practiceLine: t('practiceLine'), sub: t(`kind_${shown.kind}`),
       amount: shown.amount, screen: shown.screen, qrSeed: (round?.seed ?? 1) * 31 + index,
-      labels: { request: t('payRequest'), received: t('received'), pay: t('payBtn'), decline: t('declineBtn'), scan: t('scanToPay') },
+      labels: { request: t('payRequest'), received: t('received'), pay: t('payBtn'), decline: t('declineBtn'), scan: t('scanToPay'), onCall: t('onCall') },
     }, theme);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, lang, theme, index]);
