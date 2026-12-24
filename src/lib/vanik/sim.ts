@@ -13,6 +13,7 @@
  */
 import { CART_LOAD, GOODS, PRICE_PER_HOP, STOCK_CAP, TOWN_SLOTS, type GoodId } from './goods';
 import { BOOST_PRICE, cardFor, FARM_GOODS, farmChange, type SeasonCard } from './seasons';
+import { MILL_COST_TIMES, MILL_RATE_TIMES, ONLINE_BONUS, ONLINE_LOAD, RAIL_COST_TIMES, SOLAR_COST, SOLAR_POINTS, TRAIN_LOAD, WAREHOUSE_CAP, WAREHOUSE_COST, type Age } from './ages';
 import { BUILT_POINTS, DIRTY_GOODS, GIFT, GIFT_POINTS, HUNDI_AMOUNT, HUNDI_SEASONS, hundiOwed, TRUST_MAX, worksFor, type WorkDef } from './shreni';
 
 export interface Town {
@@ -62,9 +63,11 @@ export interface ScenarioDef {
   cards?: SeasonCard[];
   /** guild works (otherwise chosen from the seed) */
   works?: WorkDef[];
+  /** the age the scenario is set in (1 if not given) */
+  age?: Age;
 }
 
-export interface Workshop { id: number; owner: number; town: number; good: GoodId; stock: number }
+export interface Workshop { id: number; owner: number; town: number; good: GoodId; stock: number; /** a mill (Age 2) makes twice as much */ mill?: boolean }
 export interface Player {
   id: number;
   name: string;
@@ -88,6 +91,10 @@ export interface Player {
   broken: number;
   /** play ₹ given to each guild work (work id -> ₹) */
   gifts: Record<number, number>;
+  /** your routes turned into railways (Age 2) */
+  rails: number[];
+  /** towns where you have a warehouse (Age 3) */
+  warehouses: number[];
 }
 
 export type Action =
@@ -97,6 +104,11 @@ export type Action =
   | { kind: 'hundi' }
   | { kind: 'repay' }
   | { kind: 'fund'; work: number }
+  | { kind: 'mill'; workshop: number }
+  | { kind: 'rail'; link: number }
+  | { kind: 'warehouse'; town: number }
+  | { kind: 'solar'; town: number }
+  | { kind: 'online'; workshop: number; to: number }
   | { kind: 'pass' };
 
 export interface LogLine { turn: number; who: number; k: string; p: Record<string, string | number> }
@@ -125,19 +137,23 @@ export interface State {
   /** guild works and the play ₹ given to each so far */
   works: WorkDef[];
   funded: Record<number, number>;
+  /** town -> the player who built its solar park (Age 3) */
+  solar: Record<number, number>;
 }
+
+export const ageOf = (def: ScenarioDef): Age => def.age ?? 1;
 
 // ---------------------------------------------------------------- setup
 
 export function newGame(def: ScenarioDef): State {
-  const fresh = { routes: [], served: [], earned: 0, spent: 0, trust: 1, hundi: null, kept: 0, broken: 0, gifts: {} };
-  const you: Player = { id: 0, name: 'you', bot: null, start: def.start.town, money: def.start.money, ...fresh, routes: [], served: [] };
-  const bots: Player[] = def.bots.map((b, i) => ({ id: i + 1, name: b.name, bot: { style: b.style, level: b.level }, start: b.start, money: b.money, ...fresh, routes: [], served: [], gifts: {} }));
+  const fresh = { routes: [], served: [], earned: 0, spent: 0, trust: 1, hundi: null, kept: 0, broken: 0, gifts: {}, rails: [], warehouses: [] };
+  const you: Player = { id: 0, name: 'you', bot: null, start: def.start.town, money: def.start.money, ...fresh, routes: [], served: [], rails: [], warehouses: [] };
+  const bots: Player[] = def.bots.map((b, i) => ({ id: i + 1, name: b.name, bot: { style: b.style, level: b.level }, start: b.start, money: b.money, ...fresh, routes: [], served: [], gifts: {}, rails: [], warehouses: [] }));
   const card = cardFor(def, 1);
   return {
     def, turn: 1, current: 0, actionsLeft: def.actions, players: [you, ...bots], workshops: [],
     demand: freshDemand(def, card), bought: {}, card, over: false, log: [], trips: [], nextId: 1,
-    works: worksFor(def), funded: {},
+    works: worksFor(def), funded: {}, solar: {},
   };
 }
 
@@ -157,8 +173,9 @@ export function closed(s: State, linkId: number): boolean {
 export function clone(s: State): State {
   return {
     ...s,
-    players: s.players.map((p) => ({ ...p, routes: [...p.routes], served: [...p.served], gifts: { ...p.gifts }, hundi: p.hundi ? { ...p.hundi } : null })),
+    players: s.players.map((p) => ({ ...p, routes: [...p.routes], served: [...p.served], gifts: { ...p.gifts }, hundi: p.hundi ? { ...p.hundi } : null, rails: [...p.rails], warehouses: [...p.warehouses] })),
     funded: { ...s.funded },
+    solar: { ...s.solar },
     workshops: s.workshops.map((w) => ({ ...w })),
     demand: Object.fromEntries(Object.entries(s.demand).map(([k, v]) => [k, { ...v }])),
     bought: Object.fromEntries(Object.entries(s.bought).map(([k, v]) => [k, { ...v }])),
@@ -266,6 +283,7 @@ export function legalActions(s: State): Action[] {
     if (freeSlots(s, tid) <= 0) continue;
     const t = townOf(s.def, tid);
     for (const g of t.makes) {
+      if ((GOODS[g].age ?? 1) > ageOf(s.def)) continue;
       if (p.money >= GOODS[g].workshopCost && !s.workshops.some((w) => w.owner === who && w.town === tid && w.good === g)) out.push({ kind: 'workshop', town: tid, good: g });
     }
   }
@@ -273,6 +291,23 @@ export function legalActions(s: State): Action[] {
   for (const l of s.def.links) {
     if (p.routes.includes(l.id) || p.money < l.cost) continue;
     if (net.has(l.a) || net.has(l.b)) out.push({ kind: 'route', link: l.id });
+  }
+  const age = ageOf(s.def);
+  if (age >= 2) {
+    // mills from your own workshops, railways from your own cart roads
+    for (const w of s.workshops) if (w.owner === who && !w.mill && p.money >= millCost(w.good)) out.push({ kind: 'mill', workshop: w.id });
+    for (const id of p.routes) { const l = linkOf(s.def, id); if (l.kind === 'cart' && !p.rails.includes(id) && p.money >= railCost(l)) out.push({ kind: 'rail', link: id }); }
+  }
+  if (age >= 3) {
+    for (const tid of net) {
+      if (!p.warehouses.includes(tid) && p.money >= WAREHOUSE_COST && s.workshops.some((w) => w.owner === who && w.town === tid)) out.push({ kind: 'warehouse', town: tid });
+      if (s.solar[tid] === undefined && p.money >= SOLAR_COST) out.push({ kind: 'solar', town: tid });
+    }
+    // digital orders: a little, to any town that wants it, no road needed
+    for (const w of s.workshops) {
+      if (w.owner !== who || w.stock <= 0) continue;
+      for (const t of s.def.towns) if (t.id !== w.town && (s.demand[t.id]?.[w.good] ?? 0) > 0) out.push({ kind: 'online', workshop: w.id, to: t.id });
+    }
   }
   // hundi: borrow when you owe none; pay back any time before it is due
   if (!p.hundi) out.push({ kind: 'hundi' });
@@ -285,6 +320,10 @@ export function legalActions(s: State): Action[] {
   return out;
 }
 
+export const millCost = (g: GoodId) => Math.round(GOODS[g].workshopCost * MILL_COST_TIMES);
+export const railCost = (l: Link) => Math.round(l.cost * RAIL_COST_TIMES);
+export const stockCap = (s: State, w: Workshop) => (s.players[w.owner].warehouses.includes(w.town) || w.mill ? WAREHOUSE_CAP : STOCK_CAP);
+
 export const workBuilt = (s: State, id: number) => (s.funded[id] ?? 0) >= (s.works.find((w) => w.id === id)?.cost ?? Infinity);
 
 export function sameAction(a: Action, b: Action): boolean {
@@ -293,6 +332,10 @@ export function sameAction(a: Action, b: Action): boolean {
   if (a.kind === 'workshop' && b.kind === 'workshop') return a.town === b.town && a.good === b.good;
   if (a.kind === 'route' && b.kind === 'route') return a.link === b.link;
   if (a.kind === 'fund' && b.kind === 'fund') return a.work === b.work;
+  if (a.kind === 'mill' && b.kind === 'mill') return a.workshop === b.workshop;
+  if (a.kind === 'rail' && b.kind === 'rail') return a.link === b.link;
+  if ((a.kind === 'warehouse' && b.kind === 'warehouse') || (a.kind === 'solar' && b.kind === 'solar')) return a.town === b.town;
+  if (a.kind === 'online' && b.kind === 'online') return a.workshop === b.workshop && a.to === b.to;
   return true;
 }
 
@@ -304,9 +347,30 @@ export function salePreview(s: State, workshop: number, to: number): { units: nu
   if (!w) return null;
   const steps = hops(s, w.owner, w.town).get(to);
   if (steps === undefined) return null;
-  const units = Math.min(CART_LOAD, w.stock, s.demand[to]?.[w.good] ?? 0);
+  const units = Math.min(loadFor(s, w.owner, w.town, to), w.stock, s.demand[to]?.[w.good] ?? 0);
   const price = marketPrice(s, to, w.good, steps);
   return { units, price, money: units * price, steps };
+}
+
+/** A cart carries 3 units; a train carries 6 when every step of the way is your railway. */
+export function loadFor(s: State, who: number, from: number, to: number): number {
+  if (from === to) return CART_LOAD;
+  const p = s.players[who];
+  const path = pathOf(s, who, from, to);
+  for (let i = 1; i < path.length; i++) {
+    const l = s.def.links.find((x) => p.routes.includes(x.id) && ((x.a === path[i - 1] && x.b === path[i]) || (x.b === path[i - 1] && x.a === path[i])));
+    if (!l || !p.rails.includes(l.id)) return CART_LOAD;
+  }
+  return TRAIN_LOAD;
+}
+
+/** How a digital order would go: units, price each, money in. */
+export function onlinePreview(s: State, workshop: number, to: number): { units: number; price: number; money: number } | null {
+  const w = s.workshops.find((x) => x.id === workshop);
+  if (!w) return null;
+  const units = Math.min(ONLINE_LOAD, w.stock, s.demand[to]?.[w.good] ?? 0);
+  const price = Math.max(1, GOODS[w.good].base + ONLINE_BONUS - Math.floor((s.bought[to]?.[w.good] ?? 0) / 2));
+  return { units, price, money: units * price };
 }
 
 /** Takes one action for the player whose turn it is and returns the new state. Unknown or illegal actions throw. */
@@ -336,6 +400,31 @@ export function act(s0: State, a: Action): State {
     p.money -= l.cost; p.spent += l.cost;
     p.routes.push(l.id);
     line(l.kind === 'boat' ? 'logBoat' : 'logRoad', { a: townOf(s.def, l.a).name, b: townOf(s.def, l.b).name, money: l.cost });
+  } else if (a.kind === 'mill') {
+    const w = s.workshops.find((x) => x.id === a.workshop)!;
+    const cost = millCost(w.good);
+    p.money -= cost; p.spent += cost; w.mill = true;
+    line('logMill', { good: w.good, town: townOf(s.def, w.town).name, money: cost });
+  } else if (a.kind === 'rail') {
+    const l = linkOf(s.def, a.link);
+    const cost = railCost(l);
+    p.money -= cost; p.spent += cost; p.rails.push(l.id);
+    line('logRail', { a: townOf(s.def, l.a).name, b: townOf(s.def, l.b).name, money: cost });
+  } else if (a.kind === 'warehouse') {
+    p.money -= WAREHOUSE_COST; p.spent += WAREHOUSE_COST; p.warehouses.push(a.town);
+    line('logWarehouse', { town: townOf(s.def, a.town).name, money: WAREHOUSE_COST });
+  } else if (a.kind === 'solar') {
+    p.money -= SOLAR_COST; p.spent += SOLAR_COST; s.solar[a.town] = who;
+    line('logSolar', { town: townOf(s.def, a.town).name, money: SOLAR_COST });
+  } else if (a.kind === 'online') {
+    const w = s.workshops.find((x) => x.id === a.workshop)!;
+    const pv = onlinePreview(s, a.workshop, a.to)!;
+    w.stock -= pv.units;
+    s.demand[a.to][w.good] = (s.demand[a.to][w.good] ?? 0) - pv.units;
+    s.bought[a.to] = { ...(s.bought[a.to] ?? {}), [w.good]: (s.bought[a.to]?.[w.good] ?? 0) + pv.units };
+    p.money += pv.money; p.earned += pv.money;
+    if (!p.served.includes(a.to)) p.served.push(a.to);
+    line('logOnline', { n: pv.units, good: w.good, town: townOf(s.def, a.to).name, money: pv.money });
   } else if (a.kind === 'hundi') {
     const owed = hundiOwed(p.trust);
     p.money += HUNDI_AMOUNT;
@@ -366,7 +455,7 @@ function nextPlayer(s: State) {
 
 /** The season ends: workshops make goods, haats want goods again, and the next season starts (or the scenario ends). */
 function endSeason(s: State) {
-  for (const w of s.workshops) w.stock = Math.min(STOCK_CAP, w.stock + rateOf(s, w.good));
+  for (const w of s.workshops) w.stock = Math.min(stockCap(s, w), w.stock + rateOf(s, w.good) * (w.mill ? MILL_RATE_TIMES : 1));
   // a hundi that falls due is paid from your money if you can; otherwise it is broken
   for (const p of s.players) {
     // (at the end of the scenario every hundi falls due)
@@ -393,7 +482,7 @@ export function rateOf(s: State, good: GoodId): number {
 
 export interface Pratishtha {
   towns: number; jobs: number; trade: number;
-  /** guild gifts and finished works you helped */
+  /** guild gifts, finished works you helped, and solar parks you built */
   guild: number;
   /** hundis paid on time, less hundis missed */
   promises: number;
@@ -404,19 +493,23 @@ export interface Pratishtha {
   total: number;
 }
 
+/** A dye workshop or any mill dirties a river town's water. */
+export const dirties = (w: Workshop) => !!w.mill || DIRTY_GOODS.includes(w.good);
+
 /** True when a river town's water is dirty: a dye workshop there and no clean-water works built. */
 export function dirtyRiver(s: State, town: number): boolean {
   const t = townOf(s.def, town);
   if (!t.river) return false;
   const clean = s.works.some((w) => w.town === town && w.kind === 'cleanwater' && workBuilt(s, w.id));
-  return !clean && s.workshops.some((w) => w.town === town && DIRTY_GOODS.includes(w.good));
+  return !clean && s.workshops.some((w) => w.town === town && dirties(w));
 }
 
 /** A town's happiness: jobs, finished guild works, and minus 2 for dirty water. */
 export function happiness(s: State, town: number): number {
   const jobs = s.workshops.filter((w) => w.town === town).length;
   const works = s.works.filter((w) => w.town === town && workBuilt(s, w.id)).length * 2;
-  return jobs + works - (dirtyRiver(s, town) ? 2 : 0);
+  const sun = s.solar[town] !== undefined ? 2 : 0;
+  return jobs + works + sun - (dirtyRiver(s, town) ? 2 : 0);
 }
 
 /**
@@ -427,16 +520,17 @@ export function happiness(s: State, town: number): number {
 export function pratishtha(s: State, who: number): Pratishtha {
   const p = s.players[who];
   const towns = p.served.length * 10;
-  const jobs = s.workshops.filter((w) => w.owner === who).length * 4;
+  // a mill gives twice the jobs of a workshop
+  const jobs = s.workshops.filter((w) => w.owner === who).reduce((n, w) => n + (w.mill ? 8 : 4), 0);
   const trade = Math.floor(p.earned / 10);
-  let guild = 0;
+  let guild = Object.values(s.solar).filter((o) => o === who).length * SOLAR_POINTS;
   for (const [id, gave] of Object.entries(p.gifts)) {
     guild += Math.floor(gave / GIFT) * GIFT_POINTS;
     if (gave > 0 && workBuilt(s, Number(id))) guild += BUILT_POINTS;
   }
   const promises = p.kept * 6 - p.broken * 15;
   const happy = p.served.filter((t) => happiness(s, t) >= 2).length * 2;
-  const dirty = s.workshops.filter((w) => w.owner === who && DIRTY_GOODS.includes(w.good) && dirtyRiver(s, w.town)).length;
+  const dirty = s.workshops.filter((w) => w.owner === who && dirties(w) && dirtyRiver(s, w.town)).length;
   const rivers = dirty ? -6 * dirty : 0;
   return { towns, jobs, trade, guild, promises, happy, rivers, total: towns + jobs + trade + guild + promises + happy + rivers };
 }

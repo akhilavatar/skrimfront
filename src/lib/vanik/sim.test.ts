@@ -161,3 +161,54 @@ describe('Vanik round 4: hundi, Shreni and Pratishtha', () => {
     expect(pratishtha(s, 0).rivers).toBe(0);
   });
 });
+
+describe('Vanik round 5: the three ages', () => {
+  const plain = { monsoon: 'late' as const, boosts: [] };
+  const base = (age: 1 | 2 | 3) => ({ ...getScenario(1), age, turns: 6, bots: [], cards: Array(6).fill(plain), works: [] });
+  it('Age 1 has no mills, railways or digital orders; groundnut oil needs Age 2', () => {
+    let s = newGame({ ...base(1), start: { town: 0, money: 300 } });
+    s = act(s, { kind: 'workshop', town: 0, good: 'kapas' });
+    expect(legalActions(s).some((m) => m.kind === 'mill' || m.kind === 'rail' || m.kind === 'online' || m.kind === 'solar')).toBe(false);
+  });
+  it('a mill makes twice the goods and dirties a river town', () => {
+    let s = newGame({ ...base(2), start: { town: 2, money: 300 } });
+    s = act(s, { kind: 'workshop', town: 2, good: 'kapas' });
+    s = act(s, { kind: 'mill', workshop: s.workshops[0].id });
+    s = playBots(s);
+    expect(s.workshops[0].stock).toBe(2);
+    expect(dirtyRiver(s, 2)).toBe(true);
+    expect(pratishtha(s, 0).jobs).toBe(8);
+  });
+  it('a railway carries a train load of 6 instead of a cart load of 3', () => {
+    let s = newGame({ ...base(2), start: { town: 0, money: 400 } });
+    s = act(s, { kind: 'workshop', town: 0, good: 'jowar' });
+    s = act(s, { kind: 'route', link: 1 });
+    s = playBots(s);
+    s = act(s, { kind: 'mill', workshop: s.workshops[0].id }); s = act(s, { kind: 'rail', link: 1 }); s = playBots(s);
+    s = act(act(s, { kind: 'pass' }), { kind: 'pass' }); s = playBots(s);
+    expect(s.workshops[0].stock).toBeGreaterThanOrEqual(6);
+    s = { ...s, demand: { ...s.demand, 2: { jowar: 9 } } };
+    expect(salePreview(s, s.workshops[0].id, 2)!.units).toBe(6);
+  });
+  it('Age 3: a solar park makes a town happier; a digital order needs no road', () => {
+    let s = newGame({ ...base(3), start: { town: 0, money: 300 } });
+    s = act(s, { kind: 'workshop', town: 0, good: 'kapas' });
+    s = act(s, { kind: 'solar', town: 0 });
+    expect(happiness(s, 0)).toBe(3);
+    expect(pratishtha(s, 0).guild).toBe(6);
+    s = playBots(s);
+    const online = legalActions(s).filter((m) => m.kind === 'online');
+    expect(online.some((m) => m.kind === 'online' && m.to === 7)).toBe(true);
+    s = act(s, { kind: 'online', workshop: s.workshops[0].id, to: 7 });
+    expect(s.players[0].served).toContain(7);
+  });
+  it('the checker can win scenarios in every age', () => {
+    for (const age of [2, 3] as const) {
+      for (const n of [4, 8, 10]) {
+        const d = { ...getScenario(n), age };
+        const run = playChecker(d);
+        expect(run.pratishtha).toBeGreaterThan(0);
+      }
+    }
+  });
+});

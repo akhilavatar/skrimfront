@@ -138,6 +138,11 @@ export function create3D(canvas: HTMLCanvasElement, def: ScenarioDef, opts: Rend
     return g;
   }
 
+  // Age 2 and 3 buildings
+  const railMat = lambert('#44403c'), sleeperMat = lambert('#a8a29e'), panelMat = lambert('#1d4ed8'), storeMat = lambert('#92400e');
+  const extras = new Set<string>();
+  function addExtra(key: string, build: () => THREE.Object3D) { if (extras.has(key)) return; extras.add(key); scene.add(build()); }
+
   // carts on the road
   interface Cart { g: THREE.Group; pts: THREE.Vector3[]; t: number; speed: number }
   const carts: Cart[] = [];
@@ -211,11 +216,35 @@ export function create3D(canvas: HTMLCanvasElement, def: ScenarioDef, opts: Rend
           g.add(m); builtShown.set(key, m);
         });
       }
+      // railways, solar parks and warehouses
+      for (const p of s.players) {
+        for (const lid of p.rails) addExtra(`rail:${p.id}:${lid}`, () => {
+          const l = def.links.find((x) => x.id === lid)!;
+          const a = at(l.a), b = at(l.b), len = a.distanceTo(b);
+          const g = new THREE.Group(); g.position.copy(a.clone().add(b).multiplyScalar(0.5)); g.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
+          const off = -0.15 + p.id * 0.1;
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(len - 0.9, 0.06, 0.05), railMat); rail.position.set(0, 0.08, off); g.add(rail);
+          for (let k = 0; k < Math.floor(len * 4); k++) { const sl = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.14), sleeperMat); sl.position.set(-len / 2 + 0.5 + k * 0.25, 0.06, off); g.add(sl); }
+          return g;
+        });
+        for (const tid of p.warehouses) addExtra(`store:${p.id}:${tid}`, () => {
+          const m = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 0.22), storeMat); const tp = at(tid); m.position.set(tp.x - 0.75, 0.12, tp.z - 0.2 + p.id * 0.15); m.castShadow = true; return m;
+        });
+      }
+      for (const [tid] of Object.entries(s.solar)) addExtra(`solar:${tid}`, () => {
+        const g = new THREE.Group(); const tp = at(Number(tid));
+        for (let k = 0; k < 3; k++) { const pnl = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.02, 0.14), panelMat); pnl.position.set(k * 0.24, 0.12, 0); pnl.rotation.x = -0.5; g.add(pnl); }
+        g.position.set(tp.x + 0.5, 0, tp.z - 0.75); return g;
+      });
       // workshops and their waiting goods
       const slotCount = new Map<number, number>();
       for (const w of s.workshops) {
         const slot = slotCount.get(w.town) ?? 0; slotCount.set(w.town, slot + 1);
         const g = shops.get(w.id) ?? shopFor(w.id, w.owner, w.town, slot, w.good);
+        if (w.mill && !g.getObjectByName('chimney')) {
+          const ch = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.45, 6), lambert('#7f1d1d')); ch.name = 'chimney'; ch.position.set(-0.1, 0.42, -0.08); g.add(ch);
+          g.scale.setScalar(1.3);
+        }
         const bale = g.getObjectByName('bale');
         if (bale) bale.scale.setScalar(0.4 + Math.min(1, w.stock / 4));
       }
