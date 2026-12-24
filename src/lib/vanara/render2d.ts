@@ -31,7 +31,7 @@ export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
       const p = solidAt(sd, s.t);
       ctx.fillStyle = sd.skin === 'branch' || sd.skin === 'log' ? th.trunk : sd.skin === 'rock' ? '#78716c' : sd.skin === 'crackwall' || sd.skin === 'lockstone' ? '#a8a29e' : th.groundSide;
       ctx.fillRect(sx(p.x), sy(p.y + sd.h), sd.w * unit, sd.h * unit);
-      if (sd.skin === 'jungle') { ctx.fillStyle = th.groundTop; ctx.fillRect(sx(p.x), sy(p.y + sd.h), sd.w * unit, 0.16 * unit); }
+      if (!['branch', 'log', 'rock', 'hay', 'crate', 'cart', 'crackwall', 'lockstone'].includes(sd.skin)) { ctx.fillStyle = th.groundTop; ctx.fillRect(sx(p.x), sy(p.y + sd.h), sd.w * unit, 0.16 * unit); }
     }
     ctx.fillStyle = '#166534';
     for (const hz of level.hazards) { const n = Math.max(2, Math.round(hz.w / 0.3)); for (let i = 0; i < n; i++) { const x0 = hz.x + (i / n) * hz.w; ctx.beginPath(); ctx.moveTo(sx(x0), sy(hz.y)); ctx.lineTo(sx(x0 + hz.w / n / 2), sy(hz.y + hz.h)); ctx.lineTo(sx(x0 + hz.w / n), sy(hz.y)); ctx.fill(); } }

@@ -5,7 +5,9 @@
 import * as THREE from 'three';
 import { ATTACK_T, HERO_H, HERO_W, SPIN_R, SPIN_T, solidAt, type Level, type State } from './engine';
 import { kingdomTheme } from './theme';
-import { buildBackground, buildBoss, buildLockStone, buildCage, buildCrackWall, buildCreature, buildFriend, buildFlag, buildGate, buildHeldWeapon, buildHook, buildProjectile, buildThorns, buildVeer, lambert, setCalmed } from './models';
+import { buildLockStone, buildCage, buildCrackWall, buildFriend, buildFlag, buildGate, buildHeldWeapon, buildHook, buildProjectile, buildVeer, lambert, setCalmed } from './models';
+import { BASE_SIZE, bossBaseSize, buildBoss, buildCreature, buildHazard, lookOf } from './looks';
+import { buildScenery } from './scenery';
 import { ELEMENT_COLORS, WEAPONS } from './weapons';
 import { SEED_R, WAVE_H, WAVE_W } from './boss';
 
@@ -40,15 +42,20 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const sideMat = lambert(th.groundSide), topMat = lambert(th.groundTop), rockMat = lambert('#78716c'), woodMat = lambert(th.trunk);
   const solidMeshes = level.solids.map((sd) => {
     const grp = new THREE.Group();
-    if (sd.skin === 'branch' || sd.skin === 'log') {
+    if (sd.skin === 'cart') {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sd.w, 0.4, 1.4), woodMat); m.position.set(sd.w / 2, sd.h - 0.2, 0); grp.add(m);
+      for (const x of [0.4, sd.w - 0.4]) { const wh = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.06, 6, 14), lambert('#78350f')); wh.position.set(x, sd.h - 0.6, 0.75); grp.add(wh); }
+    } else if (sd.skin === 'branch' || sd.skin === 'log') {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(sd.h * 0.6, sd.h * 0.6, sd.w, 8), woodMat); m.rotation.z = Math.PI / 2; m.position.set(sd.w / 2, sd.h / 2, 0); grp.add(m);
       if (sd.skin === 'branch') for (let x = 0.3; x < sd.w; x += 0.8) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 5), lambert(th.leaf)); l.position.set(x, sd.h + 0.08, -0.25); grp.add(l); }
     } else if (sd.skin === 'lockstone') {
       grp.add(buildLockStone());
     } else if (sd.skin === 'crackwall') {
       grp.add(buildCrackWall(sd.w, sd.h));
-    } else if (sd.skin === 'rock') {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(sd.w, sd.h, 1.6), rockMat); m.position.set(sd.w / 2, sd.h / 2, 0); grp.add(m);
+    } else if (sd.skin === 'rock' || sd.skin === 'hay' || sd.skin === 'crate') {
+      const mat = sd.skin === 'hay' ? lambert('#eab308') : sd.skin === 'crate' ? lambert('#a16207') : rockMat;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sd.w, sd.h, 1.6), mat); m.position.set(sd.w / 2, sd.h / 2, 0); grp.add(m);
+      if (sd.skin === 'hay') for (let y = 0.3; y < sd.h; y += 0.45) { const band = new THREE.Mesh(new THREE.BoxGeometry(sd.w + 0.02, 0.05, 1.62), lambert('#a16207')); band.position.set(sd.w / 2, y, 0); grp.add(band); }
     } else {
       const m = new THREE.Mesh(new THREE.BoxGeometry(sd.w, sd.h, 3), sideMat); m.position.set(sd.w / 2, sd.h / 2, 0); grp.add(m);
       const top = new THREE.Mesh(new THREE.BoxGeometry(sd.w, 0.16, 3.02), topMat); top.position.set(sd.w / 2, sd.h - 0.07, 0); grp.add(top);
@@ -62,7 +69,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const deep = new THREE.Mesh(new THREE.PlaneGeometry(level.finish.x + 80, 40), lambert(th.deep));
   deep.rotation.x = -Math.PI / 2; deep.position.set(level.finish.x / 2, -3.5, 0); scene.add(deep);
 
-  level.hazards.forEach((hz) => { const m = buildThorns(hz.w, hz.h); m.position.set(hz.x, hz.y, 0); scene.add(m); });
+  level.hazards.forEach((hz) => { const m = buildHazard(hz.skin, hz.w, hz.h); m.position.set(hz.x, hz.y, 0); scene.add(m); });
   level.hooks.forEach((k) => { const m = buildHook(k.skin, th.trunk, th.leaf); m.position.set(k.x, k.y, 0); scene.add(m); });
   const creatures = level.creatures.map((c) => { const m = buildCreature(c.kind); if (shadows) m.traverse((o) => { o.castShadow = true; }); scene.add(m); return m; });
   const calmShown = level.creatures.map(() => false);
@@ -76,7 +83,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
 
   const flags = level.checkpoints.map((cp) => { const f = buildFlag(); f.group.position.set(cp.x, cp.y, -1.1); scene.add(f.group); return f; });
   const gate = buildGate(); gate.group.position.set(level.finish.x, level.finish.y, 0); scene.add(gate.group);
-  buildBackground(scene, level.finish.x + 30, level.id * 31 + 7, th.trunk, th.leaf, low);
+  buildScenery(scene, level.kingdom, level.finish.x + 30, level.id * 31 + 7, low);
 
   const veer = buildVeer();
   if (shadows) veer.group.traverse((o) => { o.castShadow = true; });
@@ -96,7 +103,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const bossDef = level.boss;
   const bossMesh = bossDef ? buildBoss(bossDef.kind) : null;
   if (bossMesh && bossDef) {
-    const base = bossDef.kind === 'vanRakshak' ? { w: 1.4, h: 2.4 } : bossDef.kind === 'pattharGaj' ? { w: 1.0, h: 0.75 } : { w: 1.1, h: 0.8 };
+    const base = bossBaseSize(bossDef.kind);
     bossMesh.scale.set(bossDef.w / base.w, bossDef.h / base.h, bossDef.w / base.w * 0.8);
     scene.add(bossMesh);
   }
@@ -148,7 +155,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     level.creatures.forEach((def, i) => {
       const c = s.creatures[i], m = creatures[i];
       m.position.set(c.x + def.w / 2, c.y, 0);
-      if (def.kind === 'boar') m.scale.set(def.w / 1.1, def.h / 0.8, 1);
+      { const bs = BASE_SIZE[lookOf(def.kind).base]; m.scale.set(def.w / bs.w, def.h / bs.h, 1); }
       m.rotation.y = c.dir > 0 ? Math.PI : 0;
       if (c.calmed !== calmShown[i]) { setCalmed(m, c.calmed); calmShown[i] = c.calmed; }
       const walk = c.calmed ? 0 : Math.sin(t * 12 + i);
@@ -159,8 +166,8 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
         else if (o.name === 'wing') o.rotation.y = Math.sin(t * 60) * 0.8;
       });
       m.position.y += c.stunT > 0 ? Math.abs(Math.sin(t * 40)) * 0.08 : 0;
-      if (c.calmed && def.kind === 'hornet') m.position.y = def.y - 1.3 + 0.1; // calmed hornets settle down on the ground
-      m.rotation.z = c.calmed && def.kind !== 'hornet' ? 0.12 : 0; // sits down
+      if (c.calmed && def.fly) m.position.y = def.y - 1.3 + 0.1; // calmed hornets settle down on the ground
+      m.rotation.z = c.calmed && !def.fly ? 0.12 : 0; // sits down
     });
     shells.forEach((m, i) => {
       if (s.kaudi[i]) {
@@ -181,7 +188,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
       bossMesh.rotation.y = b.dir > 0 ? Math.PI : 0;
       bossMesh.position.x += b.phase === 'wind' ? Math.sin(t * 50) * 0.05 : 0;
       const stars = bossMesh.getObjectByName('stars');
-      if (stars) { stars.visible = b.phase === 'dizzy'; stars.position.y = (bossDef.kind === 'vanRakshak' ? 2.7 : 1.1); stars.rotation.y = t * 6; }
+      if (stars) { stars.visible = b.phase === 'dizzy'; stars.position.y = bossBaseSize(bossDef.kind).h + 0.3; stars.rotation.y = t * 6; }
       bossMesh.visible = !(b.flashT > 0 && Math.floor(t * 20) % 2 === 0);
       if (b.phase === 'calm' && !bossCalmShown) { setCalmed(bossMesh, true); bossCalmShown = true; bossMesh.rotation.z = 0.15; }
       bossMesh.traverse((o) => { if (o.name === 'leg') o.rotation.z = b.phase === 'walk' || b.phase === 'charge' ? Math.sin(t * (b.phase === 'charge' ? 24 : 10)) * 0.5 : 0; });

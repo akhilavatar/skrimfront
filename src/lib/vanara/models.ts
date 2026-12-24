@@ -216,35 +216,6 @@ export function buildBeetle(): THREE.Group {
   return g;
 }
 
-/** Van Rakshak, the jungle's guardian: a giant made of bark and leaves, with glowing eyes. */
-export function buildVanRakshak(): THREE.Group {
-  const g = new THREE.Group();
-  const bark = '#5b3a1e', leaf = '#166534';
-  put(g, cyl(0.55, 0.7, 1.4, 10), bark, 0, 0.9, 0, 'hide');
-  const head = put(g, ball(0.6, 10), leaf, 0, 1.9, 0, 'hide'); head.scale.set(1.2, 1, 1);
-  for (const z of [0.2, -0.2]) put(g, ball(0.09, 6), '#facc15', -0.5, 1.95, z, 'eye');
-  for (const z of [0.75, -0.75]) { const a = put(g, cyl(0.16, 0.2, 1.2, 8), bark, -0.1, 1.0, z, 'arm'); a.rotation.x = z > 0 ? 0.2 : -0.2; }
-  for (const z of [0.3, -0.3]) put(g, cyl(0.2, 0.25, 0.5, 8), bark, 0, 0.25, z, 'leg');
-  for (let i = 0; i < 6; i++) put(g, cone(0.12, 0.5, 4), '#14532d', Math.cos(i) * 0.3, 2.4, Math.sin(i) * 0.4, 'thorn');
-  return g;
-}
-
-/** A boss: a big, crowned version of a kingdom creature, or its own model. */
-export function buildBoss(kind: string): THREE.Group {
-  let g: THREE.Group;
-  if (kind === 'vanRakshak') g = buildVanRakshak();
-  else {
-    g = kind === 'pattharGaj' ? buildBeetle() : buildBoar();
-    const crown = new THREE.Group(); crown.position.set(-0.45, kind === 'pattharGaj' ? 0.7 : 0.75, 0); g.add(crown);
-    put(crown, cyl(0.16, 0.16, 0.1, 10), '#facc15');
-    for (let i = 0; i < 5; i++) put(crown, cone(0.04, 0.12, 4), '#facc15', Math.cos(i * 1.26) * 0.14, 0.1, Math.sin(i * 1.26) * 0.14);
-  }
-  // dizzy stars, shown while it can be hit
-  const stars = new THREE.Group(); stars.name = 'stars'; stars.visible = false; g.add(stars);
-  for (let i = 0; i < 4; i++) put(stars, new THREE.OctahedronGeometry(0.08), new THREE.MeshBasicMaterial({ color: '#fde047' }), Math.cos(i * 1.57) * 0.35, 0, Math.sin(i * 1.57) * 0.35);
-  return g;
-}
-
 /** The carved stone that closes a boss arena; crumbles when the boss is calmed. */
 export function buildLockStone(): THREE.Group {
   const g = new THREE.Group();
@@ -254,12 +225,6 @@ export function buildLockStone(): THREE.Group {
   return g;
 }
 
-export function buildCreature(kind: string): THREE.Group {
-  if (kind === 'snake') return buildSnake();
-  if (kind === 'hornet') return buildHornets();
-  if (kind === 'beetle') return buildBeetle();
-  return buildBoar();
-}
 
 /** Calmed creatures lose their angry look: thorns and red eyes go, colours turn warm. */
 export function setCalmed(m: THREE.Object3D, calm: boolean) {

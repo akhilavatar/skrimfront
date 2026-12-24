@@ -6,7 +6,7 @@
  * skip); every other level uses its first seed. Keeping this list lets the
  * game build any level instantly, with no checker run on the phone.
  *
- * Kingdom 1 (levels 1 to 1,000): every level passes on its first seed.
+ * Kingdoms 1–2 (levels 1 to 2,000): every level passes on its first seed.
  * To remake this list after changing the level maker, run the checker over
  * every level (see generator.test.ts, "seed table").
  */
