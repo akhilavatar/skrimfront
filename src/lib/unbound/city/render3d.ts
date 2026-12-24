@@ -314,7 +314,7 @@ export function figure(kind: Actor['kind'], tint: number, low: boolean, mat: Mat
 const CAR_COLS = ['#dc2626', '#f8fafc', '#1f2937', '#2563eb', '#9ca3af', '#ca8a04', '#065f46', '#7c2d12'];
 
 /** Low-poly vehicles: a bike with its rider, the green-and-yellow auto, a car. The Crime Branch's own are dark blue with a yellow stripe. */
-function vehicle(kind: 'bike' | 'auto' | 'car', tint: number, police: boolean, low: boolean, mat: MatFn, geo: GeoFn): Figure {
+export function vehicle(kind: 'bike' | 'auto' | 'car', tint: number, police: boolean, low: boolean, mat: MatFn, geo: GeoFn): Figure {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const seg = low ? 6 : 10;
   const wheel = (x: number, z: number, r: number) => { const w = new THREE.Mesh(geo(new THREE.CylinderGeometry(r, r, 0.22, seg)), mat('#111827')); w.rotation.z = Math.PI / 2; w.position.set(x, r, z); body.add(w); };
