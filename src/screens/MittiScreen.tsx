@@ -30,6 +30,13 @@
  * made at the house from a tree's leaves), bird perches (🪶), friendly
  * insects in mulch and flowers, and a marigold (genda) trap-crop border make
  * them leave. Nothing is killed. Keys M neem, F perch.
+ *
+ * Season maker (round 5): every season of a region is made from its number
+ * (lib/mitti/maker.ts): 10 farms of 100 seasons, years of kharif, rabi and
+ * zaid, something new for the family every 10 seasons, a challenge every
+ * 10th, a farm finale every 100th, the region finale at the end. The map
+ * shows one farm at a time. Today's farm (mitti_daily) and this week's
+ * challenge (mitti_weekly) are the same season for everyone.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -41,6 +48,7 @@ import { getLeaderboard, type LeaderboardEntry } from '../lib/gamesApi';
 import { BREW_DAYS, BREW_DOSES, FLOOD_RAIN, canDo, act, endDay, goalMet, goalProgress, harvestKg, newState, scoreFor, soilHealth, starsFor, WORK_PER_DAY, type Action, type Goal, type SeasonDef, type State } from '../lib/mitti/sim';
 import { canSow, cropOf, CROPS } from '../lib/mitti/crops';
 import { getSeason, REGION_SIZE, seasonsAvailable } from '../lib/mitti/seasons';
+import { badgeOf, dailySeason, FARM_SIZE, farmsOf, weeklySeason } from '../lib/mitti/maker';
 import { REGIONS, regionTheme } from '../lib/mitti/regions';
 import { cachedAll, loadAll, nextInRegion, regionOpen, saveSeason, seasonOpen, starsAt, totalStars, UNLOCK_AFTER, type RegionProgress } from '../lib/mitti/progress';
 import { useMittiT } from '../lib/mitti/i18n';
@@ -70,6 +78,9 @@ function goalText(t: (k: string, v?: Record<string, string | number>) => string,
   if (g.type === 'harvest') return g.crop ? t('goal_harvestCrop', { kg: fmt(g.kg), crop: cropOf(g.crop).name }) : t('goal_harvest', { kg: fmt(g.kg) });
   if (g.type === 'earn') return t('goal_earn', { rs: fmt(g.rupees) });
   if (g.type === 'soil') return t('goal_soil', { soil: fmt(g.soil), kg: fmt(g.kg) });
+  if (g.type === 'life') return t('goal_life', { life: fmt(g.life), kg: fmt(g.kg) });
+  if (g.type === 'count') return t(`goal_count_${g.what}`, { n: g.n, kg: fmt(g.kg) });
+  if (g.type === 'clean') return g.most === 0 ? t('goal_cleanNone', { kg: fmt(g.kg) }) : t('goal_clean', { n: g.most, kg: fmt(g.kg) });
   return t('goal_variety', { crops: g.crops, kg: fmt(g.kg) });
 }
 
@@ -78,15 +89,21 @@ const regionsWithSeasons = () => Math.min(REGIONS.length, Math.ceil(seasonsAvail
 
 // ---------------------------------------------------------------- map
 
-function SeasonMap({ all, onPlay, onBoard }: { all: RegionProgress; onPlay: (n: number) => void; onBoard: () => void }) {
+const MARK: Record<string, string> = { gift: '🎁', challenge: '⚡', farm: '🏆', region: '🎉' };
+
+function SeasonMap({ all, onPlay, onBoard, onSpecial }: { all: RegionProgress; onPlay: (n: number) => void; onBoard: () => void; onSpecial: (which: 'daily' | 'weekly') => void }) {
   const { t } = useMittiT();
   const count = regionsWithSeasons();
   const [region, setRegion] = useState(1);
   const base = (region - 1) * REGION_SIZE;
-  const next = Math.min(nextInRegion(all, region), base + seasonsAvailable());
+  const next = Math.min(nextInRegion(all, region), base + REGION_SIZE, seasonsAvailable());
   const th = regionTheme(region);
-  const last = Math.min(base + REGION_SIZE, seasonsAvailable());
   const allDone = next >= seasonsAvailable() && starsAt(all, seasonsAvailable()) > 0;
+  const farms = farmsOf(region);
+  const nextFarm = Math.ceil((next - base) / FARM_SIZE);
+  const [farm, setFarm] = useState(nextFarm);
+  useEffect(() => { setFarm(nextFarm); }, [region, nextFarm]);
+  const farmBase = base + (farm - 1) * FARM_SIZE;
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--bottom-nav-h)+3rem)] w-full">
       <div className="max-w-xl mx-auto w-full">
@@ -112,20 +129,39 @@ function SeasonMap({ all, onPlay, onBoard }: { all: RegionProgress; onPlay: (n: 
           </div>
           <button onClick={() => onPlay(next)} className="px-6 py-3 rounded-2xl bg-black text-white font-black">{t('play')}</button>
         </div>
+        <div className="grid grid-cols-2 gap-2 mb-3">
+          <button onClick={() => onSpecial('daily')} className="rounded-2xl bg-white/5 border border-white/10 p-3 text-left">
+            <span className="block text-white font-black text-sm">📅 {t('dailyFarm')}</span><span className="block text-white/55 text-[11px]">{t('dailyFarmLine')}</span>
+          </button>
+          <button onClick={() => onSpecial('weekly')} className="rounded-2xl bg-white/5 border border-white/10 p-3 text-left">
+            <span className="block text-white font-black text-sm">⚡ {t('weeklyChallenge')}</span><span className="block text-white/55 text-[11px]">{t('weeklyChallengeLine')}</span>
+          </button>
+        </div>
         <button onClick={onBoard} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-3 flex items-center gap-3 text-left">
           <span className="text-2xl" aria-hidden="true">🪱</span>
           <span className="flex-1"><span className="block text-white font-black text-sm">{t('soilBoard')}</span><span className="block text-white/55 text-xs">{t('soilBoardLine')}</span></span>
         </button>
+        <div className="flex gap-2 overflow-x-auto pb-2 mb-2 -mx-1 px-1" role="tablist" aria-label={t('farms')}>
+          {farms.map((f, k) => {
+            const isOpen = seasonOpen(all, base + k * FARM_SIZE + 1);
+            return (
+              <button key={k} role="tab" aria-selected={farm === k + 1} disabled={!isOpen} onClick={() => setFarm(k + 1)}
+                className={`shrink-0 px-3 py-2 rounded-xl text-xs font-black ${farm === k + 1 ? 'bg-lime-400 text-black' : 'bg-white/10 text-white'} ${isOpen ? '' : 'opacity-40'}`}>
+                {isOpen ? `🏡 ${f.name}` : `🔒 ${t('farmN', { n: k + 1 })}`}
+              </button>
+            );
+          })}
+        </div>
         <div className="grid grid-cols-5 gap-2">
-          {Array.from({ length: Math.max(0, last - base) }, (_, i) => base + i + 1).map((n) => {
+          {Array.from({ length: Math.max(0, Math.min(FARM_SIZE, seasonsAvailable() - farmBase)) }, (_, i) => farmBase + i + 1).map((n) => {
             const isOpen = seasonOpen(all, n);
             const st = starsAt(all, n);
-            const s = getSeason(n);
+            const s = badgeOf(n - base);
             return (
               <button key={n} disabled={!isOpen} onClick={() => onPlay(n)} aria-label={`${t('season')} ${n}${isOpen ? '' : ', locked'}`}
                 className={`aspect-square rounded-2xl border flex flex-col items-center justify-center gap-0.5 active:scale-95 transition
                   ${!isOpen ? 'bg-white/[0.02] border-white/5 text-white/20' : n === next ? 'bg-lime-400/20 border-lime-300 text-white' : 'bg-white/5 border-white/10 text-white'}`}>
-                {!isOpen ? <Lock className="w-3.5 h-3.5" /> : <span className="text-sm font-black leading-none">{s.kind === 'kharif' ? '🌧️' : s.kind === 'rabi' ? '❄️' : '☀️'}{n}</span>}
+                {!isOpen ? <Lock className="w-3.5 h-3.5" /> : <span className="text-sm font-black leading-none">{MARK[s.mark] ?? (s.kind === 'kharif' ? '🌧️' : s.kind === 'rabi' ? '❄️' : '☀️')}{n}</span>}
                 {isOpen && <span className="text-[10px] leading-none text-yellow-300">{st ? '★'.repeat(st) + '☆'.repeat(3 - st) : n === next ? '▶' : ''}</span>}
               </button>
             );
@@ -174,10 +210,10 @@ function Bar({ value, colour, label }: { value: number; colour: string; label: s
   );
 }
 
-function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all: RegionProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: number; special?: 'daily' | 'weekly'; all: RegionProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t } = useMittiT();
-  const [season] = useState<SeasonDef | null>(() => { try { return getSeason(seasonNo); } catch { return null; } });
-  const open = !!season && seasonOpen(all, seasonNo);
+  const [season] = useState<SeasonDef | null>(() => { try { return special === 'daily' ? dailySeason() : special === 'weekly' ? weeklySeason() : getSeason(seasonNo); } catch { return null; } });
+  const open = !!season && (!!special || seasonOpen(all, seasonNo));
   const stateRef = useRef<State | null>(season ? newState(season) : null);
   const [, setTick] = useState(0);
   const refresh = () => setTick((x) => x + 1);
@@ -197,9 +233,9 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const [loading, setLoading] = useState(true);
-  const scorePlay = useGameScoreSession('mitti_play');
+  const scorePlay = useGameScoreSession(special === 'daily' ? 'mitti_daily' : special === 'weekly' ? 'mitti_weekly' : 'mitti_play');
   const scoreSoil = useGameScoreSession('mitti_soil');
-  const nextOpen = seasonNo < seasonsAvailable();
+  const nextOpen = !special && seasonNo < seasonsAvailable();
 
   const say = (msg: string) => { setNote(msg); window.setTimeout(() => setNote((n) => (n === msg ? null : n)), 2600); };
 
@@ -220,13 +256,13 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
     const score = scoreFor(s);
     setResult({ won, stars, score, earned: s.earned, soilA: s.soilStart, soilB: soilHealth(s), store: { ...s.store } });
     setPhase('result');
-    void scorePlay.submitFinalScore(score, { level: seasonNo, won });
+    void (special ? scorePlay.submitFinalScore(won ? score : 0) : scorePlay.submitFinalScore(score, { level: seasonNo, won }));
     void scoreSoil.submitFinalScore(Math.min(1000, soilHealth(s)));
     if (won) {
       confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
-      void saveSeason(seasonNo, stars as 1 | 2 | 3, score).then(onSaved);
+      if (!special) void saveSeason(seasonNo, stars as 1 | 2 | 3, score).then(onSaved);
     }
-  }, [season, seasonNo, onSaved, scorePlay, scoreSoil]);
+  }, [season, seasonNo, special, onSaved, scorePlay, scoreSoil]);
 
   const nextDay = useCallback(() => {
     const s = stateRef.current; if (!s || !season || phaseRef.current !== 'playing') return;
@@ -373,7 +409,8 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
       <div className="flex items-center gap-2 px-3 pt-3 shrink-0">
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="flex-1 min-w-0">
-          <p className="text-white font-black text-sm truncate">{t('season')} {fmt(seasonNo)} · {season.name}</p>
+          <p className="text-white font-black text-sm truncate">{special ? season.name : `${t('season')} ${fmt(seasonNo)} · ${season.name}`}</p>
+          {season.meta && <p className="text-white/50 text-[11px] font-bold truncate">🏡 {season.meta.farmName} · {t('year', { n: season.meta.year })}{season.meta.challenge ? ` · ⚡ ${season.meta.challenge}` : ''}</p>}
           <p className="text-white/60 text-[11px] font-bold">{t(season.kind)} · {t('day', { d: s.day, n: season.days })} · {rainToday ? `🌧️ ${t('raining')}` : hotToday ? `🔥 ${t('heatWave')}` : `☀️ ${t('dryToday')}`}</p>
         </div>
         {phase === 'playing' && (
@@ -396,7 +433,7 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
           <span>🪣 {t('well')} {Math.round(s.well)}</span>
           {s.tiles.some((x) => x.kind === 'pond') && <span>🫧 {t('pond')} {Math.round(s.pond)}</span>}
           {forecast.length > 0 && <span aria-label={t('forecast')}>📻 {forecast.join(' ')}</span>}
-          <span aria-label={t('work')}>💪 {s.work}/{WORK_PER_DAY}</span>
+          <span aria-label={t('work')}>💪 {s.work}/{season.work ?? WORK_PER_DAY}</span>
         </div>
         <div className="flex gap-3 mt-1 text-[11px] font-bold text-white/60">
           <span>🍂 {st.mulch}</span><span>🟤 {st.compost}</span><span>🐄 {st.dung}</span>
@@ -415,9 +452,13 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
           <div className="absolute inset-0 bg-black/45 flex items-end">
             <div className="w-full m-3 rounded-2xl bg-[#14110b] border border-white/10 p-4">
               <p className="text-white font-black">{season.name}</p>
+              {season.meta?.newThing && <p className="text-lime-300 text-xs font-black mt-1">🎁 {t('newThing')}: {season.meta.newThing}</p>}
+              {season.meta?.challenge && <p className="text-amber-300 text-xs font-black mt-1">⚡ {season.meta.challenge}</p>}
+              {season.meta?.finale && <p className="text-yellow-300 text-xs font-black mt-1">🏆 {t(season.meta.finale === 'region' ? 'regionFinaleLine' : 'farmFinaleLine')}</p>}
+              <p className="text-white/80 text-xs font-bold mt-1">🎯 {goalText(t, season.goal)}</p>
               <p className="text-white/70 text-xs mt-1">{t('ready_line')}</p>
               <ul className="text-white/60 text-[11px] mt-2 space-y-0.5 list-disc pl-4">
-                {(season.pests ? ['help11', 'help12', 'help4'] : season.id >= 16 ? ['help9', 'help10', 'help4'] : season.stock ? ['help6', 'help7', 'help8', 'help4'] : ['help2', 'help4', 'help5']).map((k) => <li key={k}>{t(k)}</li>)}
+                {(season.pests ? ['help11', 'help12', 'help4'] : season.heat || season.kind === 'zaid' ? ['help9', 'help10', 'help4'] : season.stock ? ['help6', 'help7', 'help8', 'help4'] : ['help2', 'help4', 'help5']).map((k) => <li key={k}>{t(k)}</li>)}
               </ul>
               <button autoFocus onClick={start} className="w-full mt-3 py-3 rounded-2xl bg-lime-400 text-black font-black">{t('start')}</button>
             </div>
@@ -511,7 +552,9 @@ export default function MittiScreen() {
   const nav = useGameNav();
   const navigate = useNavigate();
   const [all, setAll] = useState<RegionProgress>(cachedAll);
-  const playing = Number(params.get('level')) || 0;
+  const levelParam = params.get('level');
+  const special = levelParam === 'daily' || levelParam === 'weekly' ? levelParam : undefined;
+  const playing = special ? -1 : Number(levelParam) || 0;
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
   useEffect(() => { reload(); }, [reload]);
   const play = (n: number) => nav.openLevel({ level: String(n) });
@@ -521,8 +564,8 @@ export default function MittiScreen() {
   return (
     <div className="h-[100dvh] bg-[#0d1206] flex flex-col overflow-hidden">
       {boardOpen && <SoilBoard onClose={() => setBoardOpen(false)} />}
-      {playing > 0 ? (
-        <Farm key={playing} seasonNo={playing} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+      {playing !== 0 ? (
+        <Farm key={levelParam ?? playing} seasonNo={playing} special={special} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
         <>
           <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
@@ -533,7 +576,7 @@ export default function MittiScreen() {
             </div>
             <button onClick={() => navigate('/games/leaderboard')} aria-label="Leaderboard" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
           </div>
-          <SeasonMap all={all} onPlay={play} onBoard={() => setBoardOpen(true)} />
+          <SeasonMap all={all} onPlay={play} onBoard={() => setBoardOpen(true)} onSpecial={(w) => nav.openLevel({ level: w })} />
         </>
       )}
     </div>

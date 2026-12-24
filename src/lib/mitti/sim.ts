@@ -77,7 +77,15 @@ export type Goal =
   | { type: 'earn'; rupees: number }
   | { type: 'variety'; crops: number; kg: number }
   /** bring the soil up to a health (0 to 1,000) and harvest too */
-  | { type: 'soil'; soil: number; kg: number };
+  | { type: 'soil'; soil: number; kg: number }
+  /** bring soil life (earthworms) up to an average, and harvest too */
+  | { type: 'life'; life: number; kg: number }
+  /** do something on this many plots (bunds, mulch, drip lines, perches) and harvest too */
+  | { type: 'count'; what: CountKey; n: number; kg: number }
+  /** end the season with pests on no more than this many plots, and harvest */
+  | { type: 'clean'; most: number; kg: number };
+
+export type CountKey = 'bund' | 'mulch' | 'drip' | 'perch' | 'neem' | 'zeroTill' | 'compost' | 'jeevamrut';
 
 export interface SeasonDef {
   /** overall season number (1 to 10,000) */
@@ -96,11 +104,19 @@ export interface SeasonDef {
   /** soil at the start */
   start: { water: number; food: number; life: number };
   /** what's at the house at the start (missing = none) */
-  stock?: Partial<Pick<Stock, 'mulch' | 'compost' | 'dung' | 'drip'>>;
+  stock?: Partial<Pick<Stock, 'mulch' | 'compost' | 'dung' | 'drip' | 'neem'>>;
   /** heat-wave days (1 = a hot day: the sun dries soil much faster) */
   heat?: number[];
   /** pests arriving: on these days, this many plots get pests */
   pests?: { day: number; count: number }[];
+  /** the tools opened so far (missing = all of them) */
+  tools?: Action['type'][];
+  /** work a day (missing = WORK_PER_DAY); family helpers add to it */
+  work?: number;
+  /** native seed varieties: yield ×this per crop */
+  bonus?: Record<string, number>;
+  /** season maker notes for the screen: farm, year, what's new, challenge */
+  meta?: { farm: number; farmName: string; year: number; challenge?: string; finale?: 'farm' | 'region'; newThing?: string };
   /** the well's water at the start (0 to 100) */
   well: number;
 }
@@ -154,6 +170,8 @@ export interface State {
   status: 'playing' | 'done';
   /** soil health when the season began (0 to 1,000) */
   soilStart: number;
+  /** how many times each job was done this season (for goals) */
+  counts: Record<CountKey, number>;
   /** what happened since the screen last looked (sounds, effects) */
   events: GameEvent[];
 }
@@ -223,8 +241,8 @@ export function newState(season: SeasonDef): State {
     tiles.push({ kind, tilled: false, water: season.start.water, food: season.start.food, life: season.start.life, plant: null, withered: false, mulch: 0, last: null, bund: false, drip: false, pest: 0, perch: false });
   }
   const st = season.stock ?? {};
-  const stock: Stock = { mulch: st.mulch ?? 0, compost: st.compost ?? 0, dung: st.dung ?? 0, jeevamrut: 0, brewing: [], treated: {}, drip: st.drip ?? 0, neem: 0 };
-  const s: State = { day: 1, w, h, tiles, well: season.well, pond: 0, work: WORK_PER_DAY, seeds: { ...season.seeds }, stock, store: {}, earned: 0, status: 'playing', soilStart: 0, events: [] };
+  const stock: Stock = { mulch: st.mulch ?? 0, compost: st.compost ?? 0, dung: st.dung ?? 0, jeevamrut: 0, brewing: [], treated: {}, drip: st.drip ?? 0, neem: st.neem ?? 0 };
+  const s: State = { day: 1, w, h, tiles, well: season.well, pond: 0, counts: { bund: 0, mulch: 0, drip: 0, perch: 0, neem: 0, zeroTill: 0, compost: 0, jeevamrut: 0 }, work: season.work ?? WORK_PER_DAY, seeds: { ...season.seeds }, stock, store: {}, earned: 0, status: 'playing', soilStart: 0, events: [] };
   s.soilStart = soilHealth(s);
   return s;
 }
@@ -234,6 +252,7 @@ export const fieldTiles = (s: State) => s.tiles.map((t, i) => [t, i] as const).f
 /** Whether the action can be done now, and why not. */
 export function canDo(s: State, season: SeasonDef, a: Action): { ok: boolean; why?: string } {
   if (s.status !== 'playing') return { ok: false, why: 'seasonOver' };
+  if (season.tools && !season.tools.includes(a.type)) return { ok: false, why: 'notYet' };
   if (a.type === 'brew') {
     if (s.work < COST.brew) return { ok: false, why: 'noWork' };
     return s.stock.dung <= 0 ? { ok: false, why: 'noDung' } : { ok: true };
@@ -305,6 +324,8 @@ export function act(s: State, season: SeasonDef, a: Action): boolean {
   }
   const t = s.tiles[a.i!];
   s.work -= COST[a.type] + (a.type === 'sow' && !t.tilled ? ZERO_TILL_EXTRA : 0);
+  if (a.type === 'sow' && !t.tilled) s.counts.zeroTill += 1;
+  if (a.type in s.counts) s.counts[a.type as CountKey] += 1;
   switch (a.type) {
     case 'dig':
       t.kind = 'pond';
@@ -365,7 +386,7 @@ export function act(s: State, season: SeasonDef, a: Action): boolean {
     case 'harvest': {
       const p = t.plant!;
       const c = cropOf(p.crop);
-      const kg = Math.round(c.yieldKg * p.health * (p.rotation ?? 1) * 10) / 10;
+      const kg = Math.round(c.yieldKg * p.health * (p.rotation ?? 1) * (season.bonus?.[p.crop] ?? 1) * 10) / 10;
       s.store[p.crop] = Math.round(((s.store[p.crop] ?? 0) + kg) * 10) / 10;
       t.plant = null; t.tilled = false; t.last = p.crop; t.pest = 0; // roots and stubble stay and feed the soil; plough again to sow
       t.food = clamp(t.food + 2);
@@ -435,7 +456,7 @@ export function endDay(s: State, season: SeasonDef): void {
   s.events.push('day');
   if (s.day >= season.days) { endSeason(s); return; }
   s.day += 1;
-  s.work = WORK_PER_DAY;
+  s.work = season.work ?? WORK_PER_DAY;
 }
 
 // ------------------------------------------------------------------ pests
@@ -505,6 +526,12 @@ export function soilHealth(s: State): number {
   return Math.round((per.reduce((a, b) => a + b, 0) / f.length) * 10);
 }
 
+/** Average soil life over the fields (0 to 100). */
+export function avgLife(s: State): number {
+  const f = fieldTiles(s);
+  return f.length ? Math.round(f.reduce((t, [x]) => t + x.life, 0) / f.length * 10) / 10 : 0;
+}
+
 export const harvestKg = (s: State, crop?: string) => Math.round(Object.entries(s.store).filter(([id]) => !crop || id === crop).reduce((t, [, kg]) => t + kg, 0) * 10) / 10;
 
 /** How far the goal is done, 0 → 1 (and past 1 for doing better). */
@@ -516,6 +543,13 @@ export function goalProgress(s: State, goal: Goal): number {
       return value / goal.rupees;
     }
     case 'soil': return Math.min(soilHealth(s) / goal.soil, harvestKg(s) / goal.kg);
+    case 'life': return Math.min(avgLife(s) / goal.life, harvestKg(s) / goal.kg);
+    case 'count': return Math.min(s.counts[goal.what] / goal.n, harvestKg(s) / goal.kg);
+    case 'clean': {
+      const kg = harvestKg(s) / goal.kg;
+      const pests = s.tiles.filter((t) => t.pest > 0).length;
+      return pests <= goal.most ? kg : Math.min(0.99, kg);
+    }
     case 'variety': {
       // enough kinds of crop first; then the kg count
       const kinds = Object.values(s.store).filter((kg) => kg > 0).length;

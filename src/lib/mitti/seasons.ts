@@ -5,6 +5,7 @@
  */
 import type { SeasonKind } from './crops';
 import type { SeasonDef } from './sim';
+import { makeSeason, regionsMade } from './maker';
 
 /** Small seeded random numbers (same seed, same numbers on every phone). */
 export function rng(seed: number) {
@@ -123,9 +124,25 @@ export const HAND_MADE: SeasonDef[] = [
 
 export const REGION_SIZE = 1000;
 /** Seasons that can be played so far (players never see a total). */
-export function seasonsAvailable(): number { return HAND_MADE.length; }
+export function seasonsAvailable(): number { return regionsMade() * REGION_SIZE; }
+
+/**
+ * Seasons that the plain-farming checker could not win with their first
+ * weather (region, season in region, seed shift). Filled from the checker
+ * run over every season; the maker then uses the next weather.
+ */
+export const SEED_TABLE: Record<string, number> = {};
+
+const cache = new Map<number, SeasonDef>();
 export function getSeason(n: number): SeasonDef {
-  const s = HAND_MADE[n - 1];
-  if (!s) throw new Error(`no season ${n}`);
+  if (n < 1 || n > seasonsAvailable()) throw new Error(`no season ${n}`);
+  if (n <= HAND_MADE.length) return HAND_MADE[n - 1];
+  let s = cache.get(n);
+  if (!s) {
+    const region = Math.ceil(n / REGION_SIZE), local = n - (region - 1) * REGION_SIZE;
+    s = makeSeason(region, local, SEED_TABLE[`${region}:${local}`] ?? 0);
+    if (cache.size > 64) cache.clear();
+    cache.set(n, s);
+  }
   return s;
 }
