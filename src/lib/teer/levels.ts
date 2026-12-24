@@ -1,11 +1,13 @@
 /**
- * Swayamvar Teer — the levels. Round 1 has the first hand-made levels of
- * arena 1; round 3 adds the level maker that makes all 10,000. The number of
- * levels is never shown to players.
+ * Swayamvar Teer — the levels. The first levels of arena 1 are made by hand
+ * to teach the shot; every other level comes from the level maker
+ * (maker.ts). The number of levels is never shown to players.
  */
 import type { Fish, LevelDef, Motion } from './sim';
+import { ARENA_SIZE, makeLevel } from './maker';
+import { ARENAS } from './theme';
 
-export const ARENA_SIZE = 1_000;
+export { ARENA_SIZE };
 
 const fish = (radius: number, motion: Motion, length = 0.3, start = 0): Fish => ({ radius, start, motion, length });
 const lvl = (id: number, f: Fish[], o: Partial<LevelDef> = {}): LevelDef => ({
@@ -29,12 +31,17 @@ export const HAND_MADE: LevelDef[] = [
   lvl(12, [fish(0.45, { kind: 'steady', speed: 0.7 }, 0.3, 0), fish(0.68, { kind: 'steady', speed: -0.5 }, 0.3, Math.PI)], { ripple: 0.25 }),
 ];
 
-/** How many levels exist so far (players never see this number). */
-export function levelsAvailable(): number { return HAND_MADE.length; }
+/** How many levels exist so far: 1,000 for each arena that is made (players never see this number). */
+export function levelsAvailable(): number { return ARENAS.length * ARENA_SIZE; }
 
+const cache = new Map<number, LevelDef>();
 export function getLevel(n: number): LevelDef {
-  const l = HAND_MADE[n - 1];
-  if (!l) throw new Error(`No level ${n}`);
+  if (!Number.isInteger(n) || n < 1 || n > levelsAvailable()) throw new Error(`No level ${n}`);
+  const hit = cache.get(n); if (hit) return hit;
+  const arena = Math.ceil(n / ARENA_SIZE), local = n - (arena - 1) * ARENA_SIZE;
+  const l = n <= HAND_MADE.length ? HAND_MADE[n - 1] : makeLevel(arena, local);
+  if (cache.size > 300) cache.clear();
+  cache.set(n, l);
   return l;
 }
 
