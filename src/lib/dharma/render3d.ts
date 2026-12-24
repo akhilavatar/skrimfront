@@ -29,7 +29,7 @@ function inked(geo: THREE.BufferGeometry, mat: THREE.Material, thick = 1.07, low
 }
 
 interface Figure { g: THREE.Group; body: THREE.Group; armR: THREE.Group; armL: THREE.Group; mats: THREE.Material[]; ring: THREE.Mesh; stars: THREE.Group }
-function figure(o: { skin: string; cloth: string; sash: string; head: 'crown' | 'turban' | 'none'; weapon: 'gada' | 'sword' | 'none'; shield?: boolean; low: boolean; scale?: number }): Figure {
+function figure(o: { skin: string; cloth: string; sash: string; head: 'crown' | 'turban' | 'none'; weapon: 'gada' | 'sword' | 'bow' | 'none'; shield?: boolean; low: boolean; scale?: number }): Figure {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const mats: THREE.Material[] = [];
   const m = (c: string) => { const x = toon(c); mats.push(x); return x; };
@@ -48,6 +48,11 @@ function figure(o: { skin: string; cloth: string; sash: string; head: 'crown' | 
   if (o.weapon === 'gada') {
     const shaft = inked(new THREE.CylinderGeometry(0.035, 0.035, 0.8, 6), m('#78350f'), 1.15, o.low); shaft.position.set(0, -0.55, 0.25); shaft.rotation.x = Math.PI / 2.6; armR.add(shaft);
     const headG = inked(new THREE.SphereGeometry(0.2, 14, 10), m('#ca8a04'), 1.07, o.low); headG.position.set(0, -0.7, 0.62); armR.add(headG);
+  } else if (o.weapon === 'bow') {
+    // a tall bow held in the left hand (Gandiva comes with the story later; this is a practice bow)
+    const bow = inked(new THREE.TorusGeometry(0.55, 0.03, 6, 20, Math.PI * 0.9), m('#7c2d12'), 1.2, o.low);
+    bow.rotation.set(0, Math.PI / 2, Math.PI / 2 + 0.05 * Math.PI); bow.position.set(0, -0.5, 0.15); armL.add(bow);
+    const quiver = inked(new THREE.CylinderGeometry(0.08, 0.07, 0.55, 8), m('#92400e'), 1.1, o.low); quiver.position.set(0.15, 1.15, -0.22); quiver.rotation.z = -0.4; body.add(quiver);
   } else if (o.weapon === 'sword') {
     const blade = inked(new THREE.BoxGeometry(0.05, 0.05, 0.75), m('#a16207'), 1.12, o.low); blade.position.set(0, -0.5, 0.35); armR.add(blade);
   }
@@ -119,8 +124,16 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
     const tr = inked(new THREE.SphereGeometry(1.2, 10, 8), toon('#4d7c0f'), 1.05, low); tr.position.set(Math.cos(a) * (R + 6), 1.6, Math.sin(a) * (R + 6)); scene.add(tr);
   }
 
-  // the brother (Bhima in round 1)
-  const hero = figure({ skin: '#b4783f', cloth: '#b91c1c', sash: '#eab308', head: 'crown', weapon: 'gada', low, scale: 1.08 });
+  // the brother: Bhima with the gada, Arjuna with the bow
+  const LOOK: Record<string, { skin: string; cloth: string; sash: string; weapon: 'gada' | 'bow' | 'sword'; scale: number }> = {
+    bhima: { skin: '#b4783f', cloth: '#b91c1c', sash: '#eab308', weapon: 'gada', scale: 1.12 },
+    arjuna: { skin: '#9a6a3c', cloth: '#f8fafc', sash: '#1d4ed8', weapon: 'bow', scale: 1 },
+    yudhishthira: { skin: '#a8743f', cloth: '#fde68a', sash: '#7c2d12', weapon: 'sword', scale: 1 },
+    nakula: { skin: '#b07a44', cloth: '#0f766e', sash: '#fef3c7', weapon: 'sword', scale: 1 },
+    sahadeva: { skin: '#b07a44', cloth: '#6d28d9', sash: '#fef3c7', weapon: 'sword', scale: 1 },
+  };
+  const look = LOOK[level.brother] ?? LOOK.bhima;
+  const hero = figure({ skin: look.skin, cloth: look.cloth, sash: look.sash, head: 'crown', weapon: look.weapon, low, scale: look.scale });
   scene.add(hero.g);
   const heroShadow = new THREE.Mesh(new THREE.CircleGeometry(0.45, 16), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.25, depthWrite: false }));
   heroShadow.rotation.x = -Math.PI / 2; scene.add(heroShadow);
@@ -128,13 +141,17 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
   // foes, made as they come
   const foeFigs = new Map<number, Figure>();
   const makeFoe = (f: Foe): Figure => {
-    const fig = f.kind === 'dummy' ? dummyFigure(low) : figure({ skin: '#a16c3a', cloth: f.kind === 'shield' ? '#1e3a8a' : '#4b5563', sash: '#f5f5f4', head: 'turban', weapon: 'sword', shield: f.kind === 'shield', low });
+    const fig = f.kind === 'dummy' || f.kind === 'target' ? dummyFigure(low) : figure({ skin: '#a16c3a', cloth: f.kind === 'shield' ? '#1e3a8a' : '#4b5563', sash: '#f5f5f4', head: 'turban', weapon: 'sword', shield: f.kind === 'shield', low });
     fig.mats.forEach((mt) => { mt.transparent = true; });
     scene.add(fig.g); foeFigs.set(f.id, fig); return fig;
   };
   // rings and light for effects
   const fxPool: THREE.Mesh[] = [];
   const fxMesh = () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40), new THREE.MeshBasicMaterial({ color: '#fde68a', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; scene.add(m); return m; };
+  // arrows in flight
+  const arrowPool: THREE.Mesh[] = [];
+  const arrowGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.7, 5); arrowGeo.rotateZ(Math.PI / 2);
+  const arrowMat = new THREE.MeshBasicMaterial({ color: '#3f2a14' });
   const light = new THREE.Group();
   for (let i = 0; i < 8; i++) { const p = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), new THREE.MeshBasicMaterial({ color: '#fff3b0', transparent: true })); light.add(p); }
 
@@ -186,6 +203,14 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
         }
       }
       for (const [id, fig] of foeFigs) if (!seen.has(id)) { scene.remove(fig.g); foeFigs.delete(id); }
+      // arrows
+      s.arrows.forEach((a, i) => {
+        const m = arrowPool[i] ?? (arrowPool[i] = (() => { const x = new THREE.Mesh(arrowGeo, arrowMat); scene.add(x); return x; })());
+        m.visible = true; m.position.set(a.x, 1.0, a.z); m.rotation.y = -Math.atan2(a.vz, a.vx);
+      });
+      for (let i = s.arrows.length; i < arrowPool.length; i++) arrowPool[i].visible = false;
+      // the bow bends while Arjuna draws
+      if (W.bow) hero.armL.rotation.x = h.drawT >= 0 ? -1.4 : -0.2;
       // effects
       let k = 0;
       for (const e of v.fx) {

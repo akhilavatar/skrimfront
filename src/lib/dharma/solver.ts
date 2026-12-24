@@ -30,6 +30,7 @@ export function botInput(s: State, l: LevelDef): Input {
     const away = Math.atan2(h.z - danger.z, h.x - danger.x);
     return { ...inp, mx: Math.cos(away), mz: Math.sin(away) };
   }
+  if (W.bow) return bowInput(s, l, foes, inp);
   // special move when three or more foes are close
   const close = foes.filter((f) => dist(f) <= W.special.r).length;
   if (h.special >= W.special.charge && close >= 3) return { ...inp, special: !s.prev.special };
@@ -49,6 +50,29 @@ export function botInput(s: State, l: LevelDef): Input {
   }
   if (d > wantReach) return { ...inp, mx: Math.cos(toT), mz: Math.sin(toT) };
   return { ...inp, attack: !s.prev.attack && h.cd === 0 };
+}
+
+/** Arjuna: keep away from swords, draw fully, shoot the nearest foe; push away anyone who gets close. */
+function bowInput(s: State, l: LevelDef, foes: Foe[], inp: Input): Input {
+  const h = s.hero, W = weaponOf(l), bow = W.bow!;
+  const dist = (f: Foe) => Math.hypot(f.x - h.x, f.z - h.z);
+  const fighters = foes.filter((f) => FOES[f.kind].speed > 0);
+  const near = fighters.length ? fighters.reduce((a, b) => (dist(b) < dist(a) ? b : a)) : null;
+  const nd = near ? dist(near) : Infinity;
+  // a foe right next to us: a quick push with the bow
+  if (near && nd < W.reach + FOES[near.kind].r) return { ...inp, attack: !s.prev.attack && h.cd === 0 };
+  // fan of arrows when it is charged and a foe is in range
+  if (h.special >= W.special.charge && foes.some((f) => dist(f) < bow.range * 0.8)) return { ...inp, special: !s.prev.special };
+  // step back from a foe who is coming close, towards the middle when near the edge
+  let mx = 0, mz = 0;
+  if (near && nd < 4) {
+    const away = Math.atan2(h.z - near.z, h.x - near.x), toMid = Math.atan2(-h.z, -h.x), r = Math.hypot(h.x, h.z) / l.arenaR;
+    const a = away + angDiff(toMid, away) * Math.min(0.85, r * 1.1);
+    mx = Math.cos(a); mz = Math.sin(a);
+  }
+  // draw until full, then let go for one step
+  const full = h.drawT >= bow.draw;
+  return { ...inp, mx, mz, attack: !full && h.cd === 0 };
 }
 
 export interface BotRun { won: boolean; hearts: number; time: number; stars: number; inputs: Input[] }
