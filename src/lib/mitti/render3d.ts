@@ -56,6 +56,10 @@ export function create3D(canvas: HTMLCanvasElement, season: SeasonDef, opts: Ren
   const stalkMats: THREE.MeshLambertMaterial[] = [];
   const furrows: (THREE.Group | null)[] = [];
   const mulches: (THREE.Mesh | null)[] = [];
+  const bunds: (THREE.Group | null)[] = [];
+  const drips: (THREE.Mesh | null)[] = [];
+  const ponds: THREE.Mesh[] = [];
+  const bundMat = lambert(th.soilDry), dripMat = lambert('#1f2937');
   const mulchMat = lambert('#d6b98c');
   const nStalks = low ? 4 : 9;
   const stalkGeo = new THREE.CylinderGeometry(0.025, 0.035, 1, 4);
@@ -71,6 +75,10 @@ export function create3D(canvas: HTMLCanvasElement, season: SeasonDef, opts: Ren
       for (let k = 0; k < 3; k++) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.03, 0.08), furrowMat); f.position.set(0, 0.015, -0.3 + k * 0.3); fg.add(f); }
       fg.position.set(cx, 0, cz); fg.visible = false; scene.add(fg); furrows[i] = fg;
       const ml = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.05, 0.9), mulchMat); ml.position.set(cx, 0.025, cz); ml.visible = false; scene.add(ml); mulches[i] = ml;
+      const bg = new THREE.Group();
+      for (const [w, d, px, pz] of [[0.98, 0.06, 0, -0.47], [0.98, 0.06, 0, 0.47], [0.06, 0.98, -0.47, 0], [0.06, 0.98, 0.47, 0]] as const) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, d), bundMat); b.position.set(px, 0.06, pz); bg.add(b); }
+      bg.position.set(cx, 0, cz); bg.visible = false; scene.add(bg); bunds[i] = bg;
+      const dp = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.03, 0.03), dripMat); dp.position.set(cx, 0.04, cz + 0.15); dp.visible = false; scene.add(dp); drips[i] = dp;
       const pg = new THREE.Group();
       const sm = lambert('#4d7c0f'); stalkMats[i] = sm;
       for (let k = 0; k < nStalks; k++) {
@@ -82,7 +90,12 @@ export function create3D(canvas: HTMLCanvasElement, season: SeasonDef, opts: Ren
       pg.position.set(cx, 0, cz); pg.visible = false; scene.add(pg); plantGroups[i] = pg;
       return;
     }
-    plantGroups[i] = null; furrows[i] = null; mulches[i] = null;
+    plantGroups[i] = null; furrows[i] = null; mulches[i] = null; bunds[i] = null; drips[i] = null;
+    if (ch === 'G') {
+      // a pond can be dug here later
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.04, 0.9), new THREE.MeshLambertMaterial({ color: '#0ea5e9', transparent: true, opacity: 0.9 }));
+      p.position.set(cx, 0.01, cz); p.visible = false; p.userData.i = i; scene.add(p); ponds.push(p);
+    }
     const base = new THREE.Mesh(tileGeo, lambert(ch === '.' ? th.path : th.grass)); base.position.set(cx, -0.1, cz); base.receiveShadow = true; scene.add(base);
     if (ch === 'H') {
       const walls = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.6, 0.8), lambert('#f5e6c8')); walls.position.set(cx, 0.3, cz); walls.castShadow = true; scene.add(walls);
@@ -140,6 +153,7 @@ export function create3D(canvas: HTMLCanvasElement, season: SeasonDef, opts: Ren
       soilMats[i].color.copy(mix(th.soilDry, th.soilWet, t.water / 80));
       furrows[i]!.visible = t.tilled && !t.plant && t.mulch <= 0;
       const ml = mulches[i]!; ml.visible = t.mulch > 0; ml.scale.y = 0.4 + t.mulch / 100;
+      bunds[i]!.visible = t.bund; drips[i]!.visible = t.drip;
       const pg = plantGroups[i]!;
       if (!t.plant) { pg.visible = false; return; }
       const c = cropOf(t.plant.crop);
@@ -160,6 +174,7 @@ export function create3D(canvas: HTMLCanvasElement, season: SeasonDef, opts: Ren
     const dusk = Math.max(0, Math.min(1, o.night));
     (scene.background as THREE.Color).copy(skyBottom).lerp(skyTop, 0.3).lerp(new THREE.Color('#1e1b4b'), dusk * 0.6);
     hemi.intensity = 1.1 - dusk * 0.5; sun.intensity = 1.2 - dusk * 0.8;
+    for (const p of ponds) { const t = s.tiles[p.userData.i]; p.visible = t.kind === 'pond'; if (p.visible) p.position.y = -0.08 + Math.min(1, s.pond / 100) * 0.08; }
     const ww = scene.getObjectByName('wellwater'); if (ww) ww.position.y = 0.02 + (s.well / 100) * 0.12;
     renderer.render(scene, camera);
   }

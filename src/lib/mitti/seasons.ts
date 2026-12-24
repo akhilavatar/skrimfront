@@ -41,6 +41,19 @@ export function rainFor(kind: SeasonKind, days: number, seed: number, wet = 1): 
   return out;
 }
 
+/** Heat-wave days: in summer and in long monsoon breaks the sun can bake the fields for days. */
+export function heatFor(kind: SeasonKind, rain: number[], seed: number, strength = 1): number[] {
+  const r = rng(seed * 104729 + 7);
+  const out = rain.map(() => 0);
+  let dryRun = 0;
+  for (let d = 0; d < rain.length; d++) {
+    dryRun = rain[d] > 0 ? 0 : dryRun + 1;
+    const chance = kind === 'zaid' ? 0.25 : kind === 'kharif' ? (dryRun >= 4 ? 0.3 : 0) : 0.02;
+    if (r() < chance * strength) out[d] = 1;
+  }
+  return out;
+}
+
 const FARM_A = [
   'TGG.W.H',
   'GFFF.FF',
@@ -48,6 +61,14 @@ const FARM_A = [
   '.......',
   'GFFF.FF',
   'TGG..GT',
+];
+const FARM_C = [
+  'TGG.W.H',
+  'GFFF.FF',
+  'GFFF.FF',
+  'G......',
+  'GFFF.FF',
+  'GGGG.GT',
 ];
 const FARM_B = [
   'T.FFFF.H',
@@ -76,6 +97,11 @@ export const HAND_MADE: SeasonDef[] = [
   { id: 13, name: 'Jeevamrut', region: 1, kind: 'kharif', days: 32, layout: FARM_A, rain: rainFor('kharif', 32, 13), seeds: { ragi: 8, jowar: 6 }, stock: { mulch: 6, compost: 2, dung: 4 }, goal: { type: 'soil', soil: 440, kg: 200 }, start: { water: 42, food: 45, life: 35 }, well: 70 },
   { id: 14, name: 'Strong seeds', region: 1, kind: 'kharif', days: 30, layout: FARM_A, rain: rainFor('kharif', 30, 14, 0.5), seeds: { bajra: 12, jowar: 4 }, stock: { mulch: 10, compost: 2, dung: 2 }, goal: { type: 'harvest', kg: 380 }, start: { water: 32, food: 50, life: 45 }, well: 60 },
   { id: 15, name: 'Pulse, then grain', region: 1, kind: 'kharif', days: 40, layout: FARM_B, rain: rainFor('kharif', 40, 15), seeds: { tur: 10, jowar: 14, ragi: 6 }, stock: { mulch: 10, compost: 4, dung: 3 }, goal: { type: 'soil', soil: 430, kg: 450 }, start: { water: 40, food: 40, life: 42 }, well: 70 },
+  { id: 16, name: 'Weak monsoon', region: 1, kind: 'kharif', days: 32, layout: FARM_C, rain: rainFor('kharif', 32, 16, 0.5), heat: heatFor('kharif', rainFor('kharif', 32, 16, 0.5), 16), seeds: { bajra: 10, jowar: 6 }, stock: { mulch: 8, compost: 2, dung: 1 }, goal: { type: 'harvest', kg: 340 }, start: { water: 30, food: 50, life: 48 }, well: 55 },
+  { id: 17, name: 'Catch the rain', region: 1, kind: 'kharif', days: 34, layout: FARM_C, rain: rainFor('kharif', 34, 17, 1.3), seeds: { jowar: 10, ragi: 6 }, stock: { mulch: 6, compost: 2, dung: 1 }, goal: { type: 'harvest', kg: 380 }, start: { water: 38, food: 50, life: 50 }, well: 40 },
+  { id: 18, name: 'Drip by drip', region: 1, kind: 'zaid', days: 26, layout: FARM_C, rain: rainFor('zaid', 26, 18), heat: heatFor('zaid', rainFor('zaid', 26, 18), 18), seeds: { bajra: 12 }, stock: { mulch: 10, drip: 10 }, goal: { type: 'harvest', kg: 320 }, start: { water: 35, food: 50, life: 50 }, well: 100 },
+  { id: 19, name: 'Big rains', region: 1, kind: 'kharif', days: 32, layout: FARM_C, rain: rainFor('kharif', 32, 19, 2.2), seeds: { jowar: 8, ragi: 8 }, stock: { mulch: 6, compost: 4, dung: 2 }, goal: { type: 'harvest', kg: 320 }, start: { water: 50, food: 52, life: 55 }, well: 80 },
+  { id: 20, name: 'The dry year', region: 1, kind: 'zaid', days: 28, layout: FARM_C, rain: rainFor('zaid', 28, 20, 0.5), heat: heatFor('zaid', rainFor('zaid', 28, 20, 0.5), 20, 1.4), seeds: { bajra: 10 }, stock: { mulch: 10, drip: 6, dung: 2 }, goal: { type: 'harvest', kg: 240 }, start: { water: 30, food: 50, life: 50 }, well: 90 },
 ];
 
 export const REGION_SIZE = 1000;

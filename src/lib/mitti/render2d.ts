@@ -39,7 +39,9 @@ export function create2D(canvas: HTMLCanvasElement, season: SeasonDef): Renderer
     if (o.night > 0) { ctx.fillStyle = `rgba(30,27,75,${o.night * 0.4})`; ctx.fillRect(0, 0, canvas.width, canvas.height); }
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x, t = s.tiles[i], [cx, cy] = at(x, y), ch = season.layout[y][x];
-      diamond(cx, cy, t.kind === 'field' ? lerp(th.soilDry, th.soilWet, t.water / 80) : ch === '.' ? th.path : th.grass);
+      diamond(cx, cy, t.kind === 'field' ? lerp(th.soilDry, th.soilWet, t.water / 80) : t.kind === 'pond' ? '#0ea5e9' : ch === '.' ? th.path : th.grass);
+      if (t.kind === 'field' && t.bund) { ctx.strokeStyle = th.soilDry; ctx.lineWidth = 3; ctx.stroke(); ctx.lineWidth = 1; }
+      if (t.kind === 'field' && t.drip) { ctx.strokeStyle = '#1f2937'; ctx.beginPath(); ctx.moveTo(cx - tw * 0.3, cy + th2 * 0.1); ctx.lineTo(cx + tw * 0.3, cy + th2 * 0.1); ctx.stroke(); }
       if (i === o.selected) { ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3; ctx.stroke(); ctx.lineWidth = 1; }
       ctx.font = `${Math.round(tw * 0.45)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       if (ch === 'H') ctx.fillText('🏠', cx, cy - th2 * 0.4);

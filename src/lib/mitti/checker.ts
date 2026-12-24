@@ -34,6 +34,11 @@ function pickSeed(s: State, season: SeasonDef): string | null {
 /** One day of plain farming. */
 export function plainDay(s: State, season: SeasonDef): void {
   const fields = fieldTiles(s);
+  // 0. on day one of a hot or thirsty season, dig a farm pond on spare grass
+  if (s.day === 1 && (season.heat || season.well < 50) && !s.tiles.some((t) => t.kind === 'pond')) {
+    const g = s.tiles.findIndex((t) => t.kind === 'grass');
+    if (g >= 0) act(s, season, { type: 'dig', i: g });
+  }
   // 1. harvest what's ripe
   for (const [, i] of fields) if (canDo(s, season, { type: 'harvest', i }).ok) act(s, season, { type: 'harvest', i });
   // 2. water the driest growing plots
@@ -48,7 +53,10 @@ export function plainDay(s: State, season: SeasonDef): void {
     if (!t.tilled || t.withered) { if (!act(s, season, { type: 'plough', i })) continue; }
     if (s.work > 0) act(s, season, { type: 'sow', i, crop: seed });
   }
-  // 4. care for the soil with what's left: compost hungry plots, mulch growing ones, brew and use jeevamrut
+  // 4. drip lines on growing plots, bunds in the monsoon
+  for (const [t, i] of fields) { if (s.work <= 0 || s.stock.drip <= 0) break; if (t.plant && !t.drip) act(s, season, { type: 'drip', i }); }
+  if (season.kind === 'kharif') for (const [t, i] of fields) { if (s.work < 3) break; if (t.plant && !t.bund) act(s, season, { type: 'bund', i }); }
+  // 5. care for the soil with what's left: compost hungry plots, mulch growing ones, brew and use jeevamrut
   for (const [t, i] of fields.filter(([t]) => t.food < 45).sort((a, b) => a[0].food - b[0].food)) { if (s.work <= 0 || s.stock.compost <= 0) break; if (t.plant) act(s, season, { type: 'compost', i }); }
   for (const [t, i] of fields) { if (s.work <= 0 || s.stock.mulch <= 0) break; if (t.plant && t.mulch < 20) act(s, season, { type: 'mulch', i }); }
   if (s.stock.dung > 0 && s.work >= 2) act(s, season, { type: 'brew' });
