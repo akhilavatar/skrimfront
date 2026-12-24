@@ -46,6 +46,23 @@ HAND_MADE.push(
   arjuna(20, [], 40, { kind: 'challenge', title: 'fisheye', fisheye: fishTarget(20, [{ radius: 0.5, start: 0, motion: { kind: 'steady', speed: 0.45 }, length: 0.34 }]) }),
 );
 
+const as = (b: 'yudhishthira' | 'nakula' | 'sahadeva') => (id: number, waves: Wave[][], time: number, o: Partial<LevelDef> = {}) => lvl(id, waves, time, { brother: b, ...o });
+const yud = as('yudhishthira'), nak = as('nakula'), sah = as('sahadeva');
+
+/** The other three brothers train at the same field: Yudhishthira's spear, Nakula's sword on horseback, Sahadeva's sword and foresight. */
+HAND_MADE.push(
+  yud(21, [w({ kind: 'dummy', count: 4 })], 25),
+  yud(22, [w({ kind: 'soldier', count: 2 })], 30),
+  yud(23, [w({ kind: 'soldier', count: 2 }), w({ kind: 'shield', count: 1 }, { kind: 'soldier', count: 1 })], 45),
+  nak(24, [w({ kind: 'target', count: 4 })], 30),
+  nak(25, [w({ kind: 'soldier', count: 3 })], 30),
+  nak(26, [w({ kind: 'soldier', count: 2 }), w({ kind: 'soldier', count: 2 }, { kind: 'shield', count: 1 })], 45),
+  sah(27, [w({ kind: 'soldier', count: 2 })], 30),
+  sah(28, [w({ kind: 'shield', count: 2 })], 40),
+  sah(29, [w({ kind: 'soldier', count: 3 }), w({ kind: 'soldier', count: 2 }, { kind: 'shield', count: 1 })], 55),
+  lvl(30, [w({ kind: 'soldier', count: 3 }), w({ kind: 'shield', count: 2 }, { kind: 'soldier', count: 2 })], 60),
+);
+
 /** How many levels exist so far (players never see this number). */
 export function levelsAvailable(): number { return HAND_MADE.length; }
 export function getLevel(n: number): LevelDef {

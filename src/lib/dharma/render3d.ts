@@ -132,9 +132,22 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
     nakula: { skin: '#b07a44', cloth: '#0f766e', sash: '#fef3c7', weapon: 'sword', scale: 1 },
     sahadeva: { skin: '#b07a44', cloth: '#6d28d9', sash: '#fef3c7', weapon: 'sword', scale: 1 },
   };
-  const look = LOOK[level.brother] ?? LOOK.bhima;
-  const hero = figure({ skin: look.skin, cloth: look.cloth, sash: look.sash, head: 'crown', weapon: look.weapon, low, scale: look.scale });
-  scene.add(hero.g);
+  // one figure for each brother who can fight here; the one fighting now is shown
+  const heroes = new Map<string, Figure>();
+  for (const b of new Set([level.brother, ...(level.brothers ?? [])])) {
+    const look = LOOK[b] ?? LOOK.bhima;
+    const f = figure({ skin: look.skin, cloth: look.cloth, sash: look.sash, head: 'crown', weapon: look.weapon, low, scale: look.scale });
+    if (b === 'nakula') {
+      // Nakula rides: a painted horse under him
+      const horse = new THREE.Group();
+      const hb = inked(new THREE.CapsuleGeometry(0.32, 0.9, 4, 10), toon('#f5f5f4'), 1.06, low); hb.rotation.z = Math.PI / 2; hb.position.y = 0.95; horse.add(hb);
+      const hn = inked(new THREE.CapsuleGeometry(0.14, 0.5, 4, 8), toon('#f5f5f4'), 1.08, low); hn.position.set(0.65, 1.35, 0); hn.rotation.z = -0.6; horse.add(hn);
+      for (const [x, z] of [[0.4, 0.18], [0.4, -0.18], [-0.4, 0.18], [-0.4, -0.18]]) { const lg = inked(new THREE.CylinderGeometry(0.05, 0.05, 0.75, 6), toon('#e7e5e4'), 1.15, low); lg.position.set(x, 0.38, z); horse.add(lg); }
+      horse.rotation.y = -Math.PI / 2; f.g.add(horse); f.body.position.y = 0.55; f.body.userData.ride = 0.55;
+    }
+    f.g.visible = false; scene.add(f.g); heroes.set(b, f);
+  }
+  let hero = heroes.get(level.brother)!;
   const heroShadow = new THREE.Mesh(new THREE.CircleGeometry(0.45, 16), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.25, depthWrite: false }));
   heroShadow.rotation.x = -Math.PI / 2; scene.add(heroShadow);
 
@@ -164,19 +177,23 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
 
   return {
     render(v: View) {
-      const s = v.s, h = s.hero, W = weaponOf(level);
+      const s = v.s, h = s.hero, W = weaponOf(level, s);
       // camera: above and behind, following gently
       camAt.lerp(new THREE.Vector3(h.x * 0.6, 0, h.z * 0.6), 0.08);
       camera.position.set(camAt.x, 10.5, camAt.z + 8.5); camera.lookAt(camAt.x, 0.5, camAt.z - 0.5);
-      // hero
+      // hero: the brother fighting now
+      const now = heroes.get(h.brother) ?? hero;
+      if (now !== hero) { hero.g.visible = false; hero = now; }
+      hero.g.visible = true;
       hero.g.position.set(h.x, 0, h.z);
       hero.g.rotation.y = -h.face + Math.PI / 2;
       heroShadow.position.set(h.x, 0.015, h.z);
       const sw = h.swing >= 0 ? Math.min(1, h.swing / W.swing) : -1;
       hero.armR.rotation.x = sw < 0 ? -0.2 + Math.sin(v.t * 3) * 0.05 : sw < 0.3 ? -0.2 - (sw / 0.3) * 2.2 : -2.4 + ((sw - 0.3) / 0.7) * 3.4;
       hero.armR.rotation.z = h.big && sw >= 0 ? -0.6 : 0;
-      hero.body.rotation.x = h.dodge > 0 ? 0.6 : 0;
-      hero.body.position.y = h.dodge > 0 ? -0.15 : 0;
+      const ride = (hero.body.userData.ride as number) ?? 0;
+      hero.body.rotation.x = h.dodge > 0 ? 0.6 : h.dash > 0 ? -0.3 : 0;
+      hero.body.position.y = ride + (h.dodge > 0 ? -0.15 : 0);
       hero.g.visible = h.invuln > 0 ? Math.floor(v.t * 14) % 2 === 0 : true;
       // foes
       const seen = new Set<number>();
@@ -187,7 +204,9 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
         fig.g.position.set(f.x, 0, f.z);
         fig.g.rotation.y = -f.face + Math.PI / 2;
         const ringMat = fig.ring.material as THREE.MeshBasicMaterial;
-        ringMat.opacity = f.state === 'windup' ? 0.35 + 0.5 * (f.t / Math.max(0.01, def.windup)) : 0;
+        const near = def.speed > 0 && Math.hypot(f.x - h.x, f.z - h.z) < def.reach + 1.4;
+        ringMat.opacity = f.state === 'windup' ? 0.35 + 0.5 * (f.t / Math.max(0.01, def.windup)) : h.foresight > 0 && near && f.state === 'walk' ? 0.25 : 0;
+        ringMat.color.set(h.foresight > 0 && f.state !== 'windup' ? '#a78bfa' : '#ef4444');
         fig.armR.rotation.x = f.state === 'windup' ? -2.2 * Math.min(1, f.t / Math.max(0.01, def.windup)) : f.state === 'strike' ? 0.9 : f.state === 'recover' ? 0.5 : Math.sin(v.t * 4 + f.id) * 0.15;
         fig.stars.visible = f.state === 'stun';
         if (fig.stars.visible) fig.stars.rotation.y = v.t * 5;
@@ -232,6 +251,8 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
         const age = v.t - lastDefeat.at;
         light.children.forEach((p, i) => { p.position.set(lastDefeat.x + Math.cos(i * 0.8) * 0.3, 0.5 + age * (1 + (i % 3) * 0.4), lastDefeat.z + Math.sin(i * 0.8) * 0.3); ((p as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - age / 1.6); });
       } else if (light.parent) scene.remove(light);
+      // foresight: the world takes a soft violet tint
+      scene.background = new THREE.Color(h.foresight > 0 ? '#c4b5fd' : th.sky[0]);
       renderer.render(scene, camera);
     },
     resize,

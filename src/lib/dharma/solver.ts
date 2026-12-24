@@ -11,7 +11,7 @@ import { DT, FOES, newState, step, weaponOf, type Foe, type Input, type LevelDef
 const angDiff = (a: number, b: number) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 
 export function botInput(s: State, l: LevelDef): Input {
-  const h = s.hero, W = weaponOf(l);
+  const h = s.hero, W = weaponOf(l, s);
   const foes = s.foes.filter((f) => f.state !== 'kneel');
   const inp: Input = { mx: 0, mz: 0, attack: false, dodge: false, special: false };
   if (!foes.length) return inp;
@@ -32,8 +32,14 @@ export function botInput(s: State, l: LevelDef): Input {
   }
   if (W.bow) return bowInput(s, l, foes, inp);
   // special move when three or more foes are close
-  const close = foes.filter((f) => dist(f) <= W.special.r).length;
-  if (h.special >= W.special.charge && close >= 3) return { ...inp, special: !s.prev.special };
+  const close = foes.filter((f) => dist(f) <= Math.max(W.special.r, 3)).length;
+  const fighting = foes.some((f) => FOES[f.kind].speed > 0 && dist(f) < 4);
+  const useSpecial = h.special >= W.special.charge && (
+    W.special.heal ? (h.hp <= 3 || close >= 3) && fighting
+    : W.special.foresight ? fighting
+    : W.special.dash ? foes.some((f) => dist(f) < 5)
+    : close >= 3);
+  if (useSpecial) return { ...inp, special: !s.prev.special };
   // the nearest foe
   const target = foes.reduce((a, b) => (dist(b) < dist(a) ? b : a));
   const d = dist(target), def = FOES[target.kind];
@@ -54,7 +60,7 @@ export function botInput(s: State, l: LevelDef): Input {
 
 /** Arjuna: keep away from swords, draw fully, shoot the nearest foe; push away anyone who gets close. */
 function bowInput(s: State, l: LevelDef, foes: Foe[], inp: Input): Input {
-  const h = s.hero, W = weaponOf(l), bow = W.bow!;
+  const h = s.hero, W = weaponOf(l, s), bow = W.bow!;
   const dist = (f: Foe) => Math.hypot(f.x - h.x, f.z - h.z);
   const fighters = foes.filter((f) => FOES[f.kind].speed > 0);
   const near = fighters.length ? fighters.reduce((a, b) => (dist(b) < dist(a) ? b : a)) : null;

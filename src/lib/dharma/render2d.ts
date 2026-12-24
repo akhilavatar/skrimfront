@@ -15,7 +15,7 @@ export function create2D(canvas: HTMLCanvasElement, level: LevelDef, size?: { w:
   const tilt = 0.62;
   return {
     render(v: View) {
-      const s = v.s, h = s.hero, Wp = weaponOf(level);
+      const s = v.s, h = s.hero, Wp = weaponOf(level, s);
       const sc = Math.min(W / (R * 2.3), H / (R * 2.3 * tilt));
       const cx = W / 2, cy = H / 2;
       const P = (x: number, z: number) => ({ x: cx + x * sc, y: cy + z * sc * tilt });
@@ -30,11 +30,12 @@ export function create2D(canvas: HTMLCanvasElement, level: LevelDef, size?: { w:
       };
       for (const f of [...s.foes].sort((a, b) => a.z - b.z)) {
         const def = FOES[f.kind];
+        if (h.foresight > 0 && f.state === 'walk' && def.speed > 0 && Math.hypot(f.x - h.x, f.z - h.z) < def.reach + 1.4) { const p = P(f.x, f.z); ctx.strokeStyle = 'rgba(167,139,250,0.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(p.x, p.y, 0.6 * sc, 0.6 * sc * tilt, 0, 0, Math.PI * 2); ctx.stroke(); }
         if (f.state === 'windup') { const p = P(f.x, f.z); ctx.strokeStyle = 'rgba(239,68,68,0.8)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(p.x, p.y, 0.6 * sc, 0.6 * sc * tilt, 0, 0, Math.PI * 2); ctx.stroke(); }
         const a = f.state === 'kneel' ? Math.max(0, 1 - f.t / KNEEL_T) : 1;
         disc(f.x, f.z, def.r, f.kind === 'dummy' || f.kind === 'target' ? '#eab308' : f.kind === 'shield' ? '#1e3a8a' : '#4b5563', a);
       }
-      if (h.invuln === 0 || Math.floor(v.t * 14) % 2 === 0) disc(h.x, h.z, 0.45, level.brother === 'arjuna' ? '#f8fafc' : '#b91c1c');
+      if (h.invuln === 0 || Math.floor(v.t * 14) % 2 === 0) disc(h.x, h.z, 0.45, ({ bhima: '#b91c1c', arjuna: '#f8fafc', yudhishthira: '#fde68a', nakula: '#0f766e', sahadeva: '#6d28d9' } as Record<string, string>)[h.brother] ?? '#b91c1c');
       ctx.strokeStyle = '#3f2a14'; ctx.lineWidth = 2;
       for (const a of s.arrows) { const p = P(a.x, a.z), sp = Math.hypot(a.vx, a.vz) || 1, q = P(a.x - (a.vx / sp) * 0.6, a.z - (a.vz / sp) * 0.6); ctx.beginPath(); ctx.moveTo(q.x, q.y - 0.8 * sc); ctx.lineTo(p.x, p.y - 0.8 * sc); ctx.stroke(); }
       // the gada's swing

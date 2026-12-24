@@ -18,7 +18,7 @@ import { ChevronLeft, Heart, Lock, Star, Volume2, VolumeX } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
-import { DT, foesIn, HEARTS, newState, NO_INPUT, scoreFor, starsFor, step, weaponOf, type Input, type LevelDef, type State } from '../lib/dharma/engine';
+import { DT, foesIn, HEARTS, newState, NO_INPUT, scoreFor, starsFor, step, weaponOf, type BrotherId, type Input, type LevelDef, type State } from '../lib/dharma/engine';
 import { getLevel, levelsAvailable, PART_SIZE } from '../lib/dharma/levels';
 import { PARTS, partTheme } from '../lib/dharma/theme';
 import { cachedAll, levelOpen, loadAll, nextInPart, partOpen, saveLevel, starsAt, UNLOCK_AFTER, type PartProgress } from '../lib/dharma/progress';
@@ -29,6 +29,7 @@ import { create2D } from '../lib/dharma/render2d';
 import { FishEye, type FishResult } from '../components/dharma/FishEye';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
+const BROTHER_EMOJI: Record<BrotherId, string> = { yudhishthira: '🔱', bhima: '🔨', arjuna: '🏹', nakula: '🐎', sahadeva: '👁️' };
 const HELP_KEY = 'dharma_help_seen';
 const SEEN_KEY = 'dharma_seen_v1';
 
@@ -45,7 +46,7 @@ function newThings(l: LevelDef): string[] {
   let seen: string[] = [];
   try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); } catch { /* ignore */ }
   if (l.fisheye) return ['fisheye'].filter((k) => !seen.includes(k));
-  const here = [...new Set([...(l.brother === 'arjuna' ? ['bow'] : []), ...l.waves.flat().map((w) => w.kind).filter((k) => k !== 'dummy')])];
+  const here = [...new Set([...(l.brother === 'arjuna' ? ['bow'] : ['yudhishthira', 'nakula', 'sahadeva'].includes(l.brother) ? [l.brother] : []), ...((l.brothers?.length ?? 0) > 1 ? ['switch'] : []), ...l.waves.flat().map((w) => w.kind).filter((k) => k !== 'dummy')])];
   return here.filter((k) => !seen.includes(k));
 }
 function markSeen(keys: string[]) {
@@ -117,7 +118,7 @@ function LevelMap({ all, onPlay }: { all: PartProgress; onPlay: (n: number) => v
 // ---------------------------------------------------------------- one battle
 
 type Phase = 'ready' | 'playing' | 'result';
-interface Hud { hearts: number; wave: number; waves: number; left: number; time: number; special: number; foes: number }
+interface Hud { brother: BrotherId; foresight: boolean; hearts: number; wave: number; waves: number; left: number; time: number; special: number; foes: number }
 
 function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: PartProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t } = useDharmaT();
@@ -127,7 +128,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
   const phaseRef = useRef<Phase>('ready');
   phaseRef.current = phase;
   const stateRef = useRef<State | null>(null);
-  const [hud, setHud] = useState<Hud>({ hearts: HEARTS, wave: 1, waves: level?.waves.length ?? 1, left: level ? foesIn(level) : 0, time: level?.time ?? 0, special: 0, foes: 0 });
+  const [hud, setHud] = useState<Hud>({ brother: level?.brother ?? 'bhima', foresight: false, hearts: HEARTS, wave: 1, waves: level?.waves.length ?? 1, left: level ? foesIn(level) : 0, time: level?.time ?? 0, special: 0, foes: 0 });
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
   const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
   const [intro, setIntro] = useState<string[]>(() => (level ? newThings(level) : []));
@@ -164,6 +165,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
   /** Arjuna: dragging from the Bow button aims (a direction on the screen = a direction in the arena) */
   const bowDrag = useRef<{ ox: number; oy: number; ax: number; az: number } | null>(null);
   const [drawUi, setDrawUi] = useState(0);
+  const switchTo = useRef<BrotherId | null>(null);
   const readInput = (): Input => {
     const k = keys.current;
     let mx = (k.has('ArrowRight') || k.has('d') ? 1 : 0) - (k.has('ArrowLeft') || k.has('a') ? 1 : 0);
@@ -175,6 +177,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
       attack: btn.current.attack || k.has('j') || k.has(' '),
       dodge: btn.current.dodge || k.has('k') || k.has('Shift'),
       special: btn.current.special || k.has('l'),
+      ...(switchTo.current ? { switchTo: switchTo.current } : {}),
       ...(bowDrag.current && Math.hypot(bowDrag.current.ax, bowDrag.current.az) > 18 ? { ax: bowDrag.current.ax, az: bowDrag.current.az } : {}),
     };
   };
@@ -236,6 +239,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
         acc += dt;
         while (acc >= DT && s.status === 'playing') {
           step(s, level, readInput());
+          switchTo.current = null;
           acc -= DT; clock.current += DT;
           for (const e of s.events) {
             const snd = sound();
@@ -248,6 +252,8 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
             else if (e.kind === 'special') { snd.special(); fx.current.push({ kind: 'special', x: e.x, z: e.z, at: clock.current }); }
             else if (e.kind === 'dodge') snd.dodge();
             else if (e.kind === 'shoot') snd.shoot();
+            else if (e.kind === 'switch') snd.wave();
+            else if (e.kind === 'heal') { snd.defeat(); setToast({ text: t('healed'), key: Date.now() }); }
             else if (e.kind === 'wave' && s.t > 0.1) snd.wave();
           }
           s.events.length = 0;
@@ -258,11 +264,11 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
       if (s && rendererRef.current) rendererRef.current.render({ s, t: clock.current, fx: fx.current } as View);
       if (s && tNow - hudAt > 0.1) {
         hudAt = tNow;
-        const W = weaponOf(level);
+        const W = weaponOf(level, s);
         const alive = s.foes.filter((f) => f.state !== 'kneel').length;
         const later = level.waves.slice(s.wave + 1).reduce((a, w) => a + w.reduce((b, x) => b + x.count, 0), 0);
         setDrawUi(W.bow && s.hero.drawT >= 0 ? Math.min(1, s.hero.drawT / W.bow.draw) : 0);
-        setHud({ hearts: s.hero.hp, wave: s.wave + 1, waves: level.waves.length, left: alive + later, time: Math.max(0, Math.ceil(level.time - s.t)), special: s.hero.special / W.special.charge, foes: alive });
+        setHud({ brother: s.hero.brother, foresight: s.hero.foresight > 0, hearts: s.hero.hp, wave: s.wave + 1, waves: level.waves.length, left: alive + later, time: Math.max(0, Math.ceil(level.time - s.t)), special: s.hero.special / W.special.charge, foes: alive });
       }
       raf = requestAnimationFrame(loop);
     };
@@ -301,7 +307,8 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
   }
   const kindLabel = level.kind === 'normal' || level.kind === 'story' ? t('trial') : t(`kind_${level.kind}`);
   const press = (k: 'attack' | 'dodge' | 'special', v: boolean) => { btn.current[k] = v; };
-  const isBow = !!weaponOf(level).bow;
+  const isBow = hud.brother === 'arjuna';
+  const team = level.brothers && level.brothers.length > 1 ? level.brothers : null;
   const holdBtn = (k: 'attack' | 'dodge' | 'special') => ({
     onPointerDown: (e: RPointerEvent) => {
       e.preventDefault(); e.stopPropagation(); (e.target as HTMLElement).setPointerCapture?.(e.pointerId); press(k, true);
@@ -319,7 +326,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="flex-1 min-w-0">
           <p className="text-white font-black text-sm leading-tight drop-shadow">{t('level', { n: fmt(levelNo) })} · {level.fisheye ? t('title_fisheye') : kindLabel}</p>
-          <p className="text-white/85 text-[11px] leading-tight drop-shadow">{t(`brother_${level.brother}`)} · {t(`weapon_${level.brother}`)} · {t(`part_${level.part}`)}</p>
+          <p className="text-white/85 text-[11px] leading-tight drop-shadow">{t(`brother_${hud.brother}`)} · {t(`weapon_${hud.brother}`)} · {t(`part_${level.part}`)}</p>
         </div>
         {!level.fisheye && <div className="px-3 py-1.5 rounded-xl bg-black/55 text-right">
           <p className="text-amber-300 font-black text-sm leading-tight">⏱ {t('timeLeft', { s: hud.time })}</p>
@@ -367,12 +374,21 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
         )}
       </div>
 
+      {hud.foresight && phase === 'playing' && <div className="absolute left-1/2 top-[3.9rem] -translate-x-1/2 z-10 px-3 py-1 rounded-full bg-violet-300 text-black text-[11px] font-black pointer-events-none">👁 {t('foresightOn')}</div>}
+      {team && phase === 'playing' && (
+        <div className="absolute left-3 top-[5.6rem] z-10 flex flex-col gap-1.5">
+          {team.map((b) => (
+            <button key={b} onClick={() => { switchTo.current = b; }} aria-label={t('switchTo', { name: t(`brother_${b}`) })}
+              className={`w-11 h-11 rounded-full text-lg border-2 ${hud.brother === b ? 'bg-amber-300 border-black/40' : 'bg-black/45 border-white/20'}`}>{BROTHER_EMOJI[b]}</button>
+          ))}
+        </div>
+      )}
       {phase === 'playing' && !level.fisheye && (
         <div className="absolute right-3 bottom-[calc(env(safe-area-inset-bottom)+1rem)] z-10 flex items-end gap-3">
           <div className="flex flex-col gap-3 items-center">
             <button {...holdBtn('special')} disabled={hud.special < 1} aria-label={t('special')}
               className={`w-14 h-14 rounded-full font-black text-[11px] border-2 ${hud.special >= 1 ? 'bg-amber-300 text-black border-black/40 animate-pulse' : 'bg-black/40 text-white/60 border-white/20'}`}
-              style={hud.special < 1 ? { background: `conic-gradient(rgba(253,230,138,0.55) ${hud.special * 360}deg, rgba(0,0,0,0.4) 0)` } : undefined}>{t('special')}</button>
+              style={hud.special < 1 ? { background: `conic-gradient(rgba(253,230,138,0.55) ${hud.special * 360}deg, rgba(0,0,0,0.4) 0)` } : undefined}>{t(`special_${hud.brother}`)}</button>
             <button {...holdBtn('dodge')} aria-label={t('dodge')} className="w-14 h-14 rounded-full bg-sky-300/90 text-black font-black text-xs border-2 border-black/40">{t('dodge')}</button>
           </div>
           <button {...holdBtn('attack')} aria-label={isBow ? t('bow') : t('attack')} className="w-20 h-20 rounded-full bg-red-600 text-white font-black text-sm border-4 border-amber-300 shadow-lg touch-none"
@@ -384,7 +400,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
         <div className="absolute inset-0 z-30 bg-black/70 flex items-end sm:items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-3xl bg-[#1c1410] border border-amber-300/30 p-5">
             <p className="text-white font-black text-lg mb-2">🪷 {t('howTitle')}</p>
-            <ul className="space-y-1.5 text-white/85 text-sm">{['how1', 'how2', ...(isBow ? ['how_arjuna'] : []), 'how3', 'how4', 'how5', 'how6'].map((k) => <li key={k}>• {t(k)}</li>)}</ul>
+            <ul className="space-y-1.5 text-white/85 text-sm">{['how1', 'how2', ...(isBow ? ['how_arjuna'] : []), ...(['yudhishthira', 'nakula', 'sahadeva'].includes(hud.brother) ? [`how_${hud.brother}`] : []), 'how3', 'how4', 'how5', 'how6'].map((k) => <li key={k}>• {t(k)}</li>)}</ul>
             <p className="text-white/55 text-xs mt-3">{t('keysHint')}</p>
             <button onClick={() => { setHelp(false); try { localStorage.setItem(HELP_KEY, '1'); } catch { /* ignore */ } }} className="w-full mt-4 py-3 rounded-2xl bg-amber-300 text-black font-black">{t('gotIt')}</button>
           </div>
