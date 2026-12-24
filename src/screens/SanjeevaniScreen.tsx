@@ -3,6 +3,8 @@
  * outbreak, rescue people, rebuild, and find the herb for the cure. Round 1:
  * one survivor with a lathi in the lanes of Deccan Nagar (a made-up city
  * inspired by Hyderabad), walkers and runners, rescue and supply missions.
+ * Round 2: the team — doctor, farmer and engineer, each with a special move;
+ * tap a portrait (or Q) to lead with another, and the others follow and help.
  *
  * Two views: the mission map, and one mission. All rules are in
  * lib/sanj/engine.ts (the same code the level checker uses). The picture is
@@ -10,8 +12,9 @@
  * used), or a plain 2D drawing where WebGL doesn't work.
  *
  * Controls: a joystick on the left (drag anywhere on the left half), and
- * Swing, Roll and Spin buttons on the right. Keys: arrows or WASD to move,
- * J or Space to swing, K or Shift to roll, L to spin. "Up" always means up
+ * Swing, Roll and special buttons on the right, team portraits on the left.
+ * Keys: arrows or WASD to move, J or Space to swing, K or Shift to roll, L for
+ * the special move, Q to lead with the next survivor. "Up" always means up
  * the screen, whichever way the camera looks at the map.
  */
 import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
@@ -20,7 +23,7 @@ import { ChevronLeft, Heart, Lock, Star, Volume2, VolumeX } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
-import { DT, HEARTS, newState, scoreFor, starsFor, step, weaponOf, type Input, type LevelDef, type State } from '../lib/sanj/engine';
+import { DT, HEARTS, ROLE_EMOJI, SPECIALS, newState, scoreFor, starsFor, step, type Input, type LevelDef, type Role, type State } from '../lib/sanj/engine';
 import { getLevel, levelsAvailable, REGION_SIZE } from '../lib/sanj/levels';
 import { REGIONS, regionTheme } from '../lib/sanj/theme';
 import { cachedAll, levelOpen, loadAll, nextInRegion, regionOpen, saveLevel, starsAt, UNLOCK_AFTER, type RegionProgress } from '../lib/sanj/progress';
@@ -46,7 +49,7 @@ function newThings(l: LevelDef): string[] {
   let seen: string[] = [];
   try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); } catch { /* ignore */ }
   const kinds = [...l.khokhle.map((g) => g.kind), ...(l.waves?.groups.map((g) => g.kind) ?? [])];
-  const here = [...new Set([...kinds, ...(l.goal === 'supply' || l.goal === 'survive' ? [l.goal] : [])])];
+  const here = [...new Set([...l.team.filter((r) => r !== 'doctor'), ...kinds, ...(l.goal === 'supply' || l.goal === 'survive' ? [l.goal] : [])])];
   return here.filter((k) => !seen.includes(k));
 }
 function markSeen(keys: string[]) {
@@ -119,7 +122,7 @@ function MissionMap({ all, onPlay }: { all: RegionProgress; onPlay: (n: number) 
 // ---------------------------------------------------------------- one mission
 
 type Phase = 'ready' | 'playing' | 'result';
-interface Hud { hearts: number; rescued: number; people: number; crates: number; cratesAll: number; time: number; special: number }
+interface Hud { hearts: number; rescued: number; people: number; crates: number; cratesAll: number; time: number; special: number; active: number; team: { role: Role; hp: number }[] }
 
 function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: RegionProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t } = useSanjT();
@@ -129,7 +132,7 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
   const phaseRef = useRef<Phase>('ready');
   phaseRef.current = phase;
   const stateRef = useRef<State | null>(null);
-  const [hud, setHud] = useState<Hud>({ hearts: HEARTS, rescued: 0, people: level?.people.length ?? 0, crates: 0, cratesAll: level?.crates.length ?? 0, time: level?.time ?? 0, special: 0 });
+  const [hud, setHud] = useState<Hud>({ hearts: HEARTS, rescued: 0, people: level?.people.length ?? 0, crates: 0, cratesAll: level?.crates.length ?? 0, time: level?.time ?? 0, special: 0, active: 0, team: (level?.team ?? []).map((role) => ({ role, hp: HEARTS })) });
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
   const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
   const [intro, setIntro] = useState<string[]>(() => (level ? newThings(level) : []));
@@ -144,12 +147,14 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
   const sound = () => { if (!soundRef.current) soundRef.current = new SanjSound(soundOn); return soundRef.current; };
   const fx = useRef<Fx[]>([]);
   const clock = useRef(0);
+  /** a portrait tapped: lead with that survivor (pressing swap until they lead) */
+  const swapTo = useRef<number | null>(null);
 
   // input: joystick, buttons and keys all feed one Input (turned from screen directions to map directions)
   const keys = useRef(new Set<string>());
   const stick = useRef<{ id: number; ox: number; oy: number; x: number; y: number } | null>(null);
   const [stickUi, setStickUi] = useState<{ ox: number; oy: number; x: number; y: number } | null>(null);
-  const btn = useRef({ attack: false, dodge: false, special: false });
+  const btn = useRef({ attack: false, dodge: false, special: false, swap: false });
   const readInput = (): Input => {
     const k = keys.current;
     let sx = (k.has('ArrowRight') || k.has('d') ? 1 : 0) - (k.has('ArrowLeft') || k.has('a') ? 1 : 0);
@@ -162,6 +167,7 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
       attack: btn.current.attack || k.has('j') || k.has(' '),
       dodge: btn.current.dodge || k.has('k') || k.has('Shift'),
       special: btn.current.special || k.has('l'),
+      swap: btn.current.swap || k.has('q') || (swapTo.current !== null && swapTo.current !== stateRef.current?.active && (stateRef.current?.prev.swap === false)),
     };
   };
 
@@ -221,6 +227,7 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
         acc += dt;
         while (acc >= DT && s.status === 'playing') {
           step(s, level, readInput());
+          if (swapTo.current !== null && (swapTo.current === s.active || s.team[swapTo.current]?.hp <= 0)) swapTo.current = null;
           acc -= DT; clock.current += DT;
           for (const e of s.events) {
             const snd = sound();
@@ -230,7 +237,11 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
             else if (e.kind === 'crumble') { snd.crumble(); at('crumble'); }
             else if (e.kind === 'hurt') { snd.hurt(); navigator.vibrate?.(50); }
             else if (e.kind === 'smash') { snd.smash(); at('smash'); }
-            else if (e.kind === 'special') { snd.special(); at('special'); }
+            else if (e.kind === 'spin' || e.kind === 'flare') { snd.special(); at(e.kind); }
+            else if (e.kind === 'heal') { snd.heal(); at('heal'); }
+            else if (e.kind === 'down') { snd.hurt(); setToast({ text: t('downLine'), key: Date.now() }); }
+            else if (e.kind === 'up') { snd.join(); at('up'); setToast({ text: t('upLine'), key: Date.now() }); }
+            else if (e.kind === 'swap') snd.swap();
             else if (e.kind === 'dodge') snd.dodge();
             else if (e.kind === 'join') { snd.join(); at('join'); setToast({ text: t('joined'), key: Date.now() }); }
             else if (e.kind === 'safe') { snd.safe(); at('safe'); setToast({ text: t('madeSafe'), key: Date.now() }); }
@@ -246,8 +257,8 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
       if (s && rendererRef.current) rendererRef.current.render({ s, t: clock.current, fx: fx.current } as View);
       if (s && tNow - hudAt > 0.1) {
         hudAt = tNow;
-        const W = weaponOf(level), h = s.team[s.active];
-        setHud({ hearts: h.hp, rescued: s.rescued, people: s.people.length, crates: s.supplies, cratesAll: s.crates.length, time: Math.max(0, Math.ceil(level.time - s.t)), special: h.special / W.special.charge });
+        const h = s.team[s.active];
+        setHud({ hearts: h.hp, rescued: s.rescued, people: s.people.length, crates: s.supplies, cratesAll: s.crates.length, time: Math.max(0, Math.ceil(level.time - s.t)), special: h.special / SPECIALS[h.role].charge, active: s.active, team: s.team.map((v) => ({ role: v.role, hp: v.hp })) });
       }
       raf = requestAnimationFrame(loop);
     };
@@ -285,8 +296,8 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
     );
   }
   const kindLabel = level.kind === 'normal' || level.kind === 'story' ? t(`goal_${level.goal}`) : `${t(`goal_${level.goal}`)} · ${t(`kind_${level.kind}`)}`;
-  const press = (k: 'attack' | 'dodge' | 'special', v: boolean) => { btn.current[k] = v; };
-  const holdBtn = (k: 'attack' | 'dodge' | 'special') => ({
+  const press = (k: 'attack' | 'dodge' | 'special' | 'swap', v: boolean) => { btn.current[k] = v; };
+  const holdBtn = (k: 'attack' | 'dodge' | 'special' | 'swap') => ({
     onPointerDown: (e: RPointerEvent) => { e.preventDefault(); e.stopPropagation(); (e.target as HTMLElement).setPointerCapture?.(e.pointerId); press(k, true); },
     onPointerUp: () => press(k, false), onPointerCancel: () => press(k, false), onPointerLeave: () => press(k, false),
   });
@@ -298,7 +309,7 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="flex-1 min-w-0">
           <p className="text-white font-black text-sm leading-tight drop-shadow">{t('level', { n: fmt(levelNo) })} · {kindLabel}</p>
-          <p className="text-white/85 text-[11px] leading-tight drop-shadow">{t(`role_${level.team[0]}`)} · {t(`weapon_${level.weapon}`)} · {t(`region_${level.region}`)}</p>
+          <p className="text-white/85 text-[11px] leading-tight drop-shadow">{t(`role_${hud.team[hud.active]?.role ?? level.team[0]}`)} · {t(`weapon_${level.weapon}`)} · {t(`region_${level.region}`)}</p>
         </div>
         <div className="px-3 py-1.5 rounded-xl bg-black/55 text-right">
           <p className="text-lime-300 font-black text-sm leading-tight">⏱ {t('timeLeft', { s: hud.time })}</p>
@@ -311,6 +322,19 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
       <div className="absolute left-3 top-[3.9rem] z-10 flex gap-0.5" aria-label={t('hearts')}>
         {Array.from({ length: HEARTS }, (_, i) => <Heart key={i} className={`w-5 h-5 ${i < hud.hearts ? 'text-red-500 fill-red-500' : 'text-white/25'}`} />)}
       </div>
+      {hud.team.length > 1 && (
+        <div className="absolute left-3 top-[5.6rem] z-10 flex flex-col gap-1.5">
+          {hud.team.map((m, i) => (
+            <button key={i} disabled={phase !== 'playing' || i === hud.active || m.hp <= 0}
+              onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); if (phase === 'playing' && i !== hud.active && m.hp > 0) { swapTo.current = i; } }}
+              aria-label={t('leadWith', { name: t(`role_${m.role}`) })}
+              className={`w-11 h-11 rounded-full text-lg border-2 relative ${i === hud.active ? 'bg-lime-300 border-black/40' : m.hp <= 0 ? 'bg-black/30 border-white/10 opacity-50' : 'bg-black/45 border-white/20'}`}>
+              {ROLE_EMOJI[m.role]}
+              <span className="absolute -bottom-1 -right-1 px-1 rounded-full bg-black/80 text-[9px] font-black text-red-300">{m.hp}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="flex-1 min-h-0 relative touch-none"
         onPointerDown={(e) => {
@@ -353,7 +377,7 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
           <div className="flex flex-col gap-3 items-center">
             <button {...holdBtn('special')} disabled={hud.special < 1} aria-label={t('special')}
               className={`w-14 h-14 rounded-full font-black text-[11px] border-2 ${hud.special >= 1 ? 'bg-lime-300 text-black border-black/40 animate-pulse' : 'bg-black/40 text-white/60 border-white/20'}`}
-              style={hud.special < 1 ? { background: `conic-gradient(rgba(190,242,100,0.55) ${hud.special * 360}deg, rgba(0,0,0,0.4) 0)` } : undefined}>{t('special')}</button>
+              style={hud.special < 1 ? { background: `conic-gradient(rgba(190,242,100,0.55) ${hud.special * 360}deg, rgba(0,0,0,0.4) 0)` } : undefined}>{t(`special_${SPECIALS[hud.team[hud.active]?.role ?? 'doctor'].kind}`)}</button>
             <button {...holdBtn('dodge')} aria-label={t('dodge')} className="w-14 h-14 rounded-full bg-sky-300/90 text-black font-black text-xs border-2 border-black/40">{t('dodge')}</button>
           </div>
           <button {...holdBtn('attack')} aria-label={t('attack')} className="w-20 h-20 rounded-full bg-amber-600 text-white font-black text-sm border-4 border-lime-300 shadow-lg">{t('attack')}</button>
@@ -364,7 +388,7 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
         <div className="absolute inset-0 z-30 bg-black/70 flex items-end sm:items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-3xl bg-[#111a14] border border-lime-300/30 p-5">
             <p className="text-white font-black text-lg mb-2">🌿 {t('howTitle')}</p>
-            <ul className="space-y-1.5 text-white/85 text-sm">{['how1', 'how2', 'how3', 'how4', 'how5', 'how6'].map((k) => <li key={k}>• {t(k)}</li>)}</ul>
+            <ul className="space-y-1.5 text-white/85 text-sm">{['how1', 'how2', 'how3', 'how4', 'how5', 'how7', 'how6'].map((k) => <li key={k}>• {t(k)}</li>)}</ul>
             <p className="text-white/55 text-xs mt-3">{t('keysHint')}</p>
             <button onClick={() => { setHelp(false); try { localStorage.setItem(HELP_KEY, '1'); } catch { /* ignore */ } }} className="w-full mt-4 py-3 rounded-2xl bg-lime-300 text-black font-black">{t('gotIt')}</button>
           </div>

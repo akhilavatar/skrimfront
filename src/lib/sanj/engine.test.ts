@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DT, NO_INPUT, newState, scoreFor, starsFor, step, type Input, type LevelDef } from './engine';
+import { DT, NO_INPUT, SPECIALS, newState, scoreFor, starsFor, step, useSpecial, type Input, type LevelDef } from './engine';
 import { check, runBot } from './solver';
 import { HAND_MADE, getLevel } from './levels';
 import { distances, gridOf } from './mapgen';
@@ -60,5 +60,29 @@ describe('Sanjeevani mission rules', () => {
     expect(up.mz).toBeLessThan(0);
     expect(up.mx).toBeLessThan(0);
     expect(Math.abs(up.mx * right.mx + up.mz * right.mz)).toBeLessThan(1e-9);
+  });
+
+  it('the team: a press of swap hands control to the next survivor, and a downed leader hands over by itself', () => {
+    const l = getLevel(7);
+    const s = newState(l);
+    expect(s.team.length).toBe(3);
+    step(s, l, { ...NO_INPUT, swap: true });
+    expect(s.active).toBe(1);
+    step(s, l, { ...NO_INPUT, swap: true });
+    expect(s.active).toBe(1);
+    step(s, l, NO_INPUT); step(s, l, { ...NO_INPUT, swap: true });
+    expect(s.active).toBe(2);
+    s.team[2].hp = 0;
+    step(s, l, NO_INPUT);
+    expect(s.active).toBe(0);
+    expect(s.status).toBe('playing');
+  });
+  it('the doctor’s first aid gets a downed team-mate up with 2 hearts', () => {
+    const l = getLevel(7);
+    const s = newState(l);
+    s.team[1].hp = 0; s.team[1].x = s.team[0].x + 1; s.team[1].z = s.team[0].z;
+    s.team[0].special = SPECIALS.doctor.charge;
+    useSpecial(s, s.team[0]);
+    expect(s.team[1].hp).toBe(2);
   });
 });

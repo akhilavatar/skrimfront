@@ -3,7 +3,7 @@
  * as the 3D picture (from the front right, at an angle), with boxes for
  * buildings and discs for people.
  */
-import { CRUMBLE_T, KHOKHLE, weaponOf, type LevelDef } from './engine';
+import { CRUMBLE_T, KHOKHLE, SPECIALS, weaponOf, type LevelDef } from './engine';
 import { regionTheme } from './theme';
 import { mapToScreen, type Renderer, type View } from './view';
 
@@ -58,7 +58,7 @@ export function create2D(canvas: HTMLCanvasElement, level: LevelDef, size?: { w:
           disc(k.x, k.z, def.r, '#9aa39b', k.state === 'crumble' ? Math.max(0, 1 - k.t / CRUMBLE_T) : 1);
         } });
       }
-      s.team.forEach((sv, i) => { if (sv.hp > 0 && (sv.invuln === 0 || Math.floor(v.t * 14) % 2 === 0)) items.push({ depth: depth(sv.x, sv.z), draw: () => disc(sv.x, sv.z, 0.38, i === s.active ? '#f8fafc' : '#e2e8f0', 1, i === s.active ? '#facc15' : undefined) }); });
+      s.team.forEach((sv, i) => { if (sv.invuln === 0 || Math.floor(v.t * 14) % 2 === 0) items.push({ depth: depth(sv.x, sv.z), draw: () => disc(sv.x, sv.z, 0.38, sv.hp <= 0 ? '#94a3b8' : sv.role === 'doctor' ? '#f8fafc' : sv.role === 'farmer' ? '#84cc16' : '#f59e0b', sv.hp <= 0 ? 0.5 : 1, i === s.active ? '#facc15' : undefined) }); });
       items.sort((a, b) => a.depth - b.depth).forEach((it) => it.draw());
       if (h.swing >= 0) {
         const p = P(h.x, h.z), reach = (h.big ? Wp.big.reach : Wp.reach) * sc;
@@ -66,9 +66,10 @@ export function create2D(canvas: HTMLCanvasElement, level: LevelDef, size?: { w:
       }
       for (const e of v.fx) {
         const age = v.t - e.at;
-        if ((e.kind === 'smash' || e.kind === 'special') && age < 0.5) {
-          const p = P(e.x, e.z), r = (e.kind === 'special' ? Wp.special.r : Wp.big.reach) * sc * (0.3 + 1.4 * age);
-          ctx.strokeStyle = `rgba(253,230,138,${1 - age * 2})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * tilt, 0, 0, Math.PI * 2); ctx.stroke();
+        if ((e.kind === 'smash' || e.kind === 'spin' || e.kind === 'heal' || e.kind === 'flare') && age < 0.5) {
+          const full = e.kind === 'smash' ? Wp.big.reach : SPECIALS[e.kind === 'heal' ? 'doctor' : e.kind === 'spin' ? 'farmer' : 'engineer'].r;
+          const p = P(e.x, e.z), r = full * sc * (0.3 + 1.4 * age);
+          ctx.strokeStyle = e.kind === 'heal' ? `rgba(74,222,128,${1 - age * 2})` : `rgba(253,230,138,${1 - age * 2})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * tilt, 0, 0, Math.PI * 2); ctx.stroke();
         }
       }
     },

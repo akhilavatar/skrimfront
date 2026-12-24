@@ -9,7 +9,7 @@
  * any real group. A beaten Khokhla sinks and crumbles to grey dust.
  */
 import * as THREE from 'three';
-import { CRUMBLE_T, KHOKHLE, weaponOf, type Block, type Khokhla, type LevelDef, type Person, type Role } from './engine';
+import { CRUMBLE_T, KHOKHLE, SPECIALS, weaponOf, type Block, type Khokhla, type LevelDef, type Person, type Role } from './engine';
 import { regionTheme } from './theme';
 import type { Fx, Renderer, RenderOptions, View } from './view';
 
@@ -199,9 +199,11 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
         const swing = sv.swing >= 0 ? Math.min(1, sv.swing / W.swing) : -1;
         f.armR.rotation.x = swing < 0 ? -0.3 : swing < 0.3 ? -0.3 - (swing / 0.3) * 1.8 : -2.1 + ((swing - 0.3) / 0.7) * 3.0;
         f.armR.rotation.z = sv.big && swing >= 0 ? -0.8 : 0;
-        f.body.rotation.x = sv.dodge > 0 ? 0.7 : 0;
-        f.g.visible = sv.hp <= 0 ? false : sv.invuln > 0 ? Math.floor(v.t * 14) % 2 === 0 : true;
-        if (sv.swing < 0 && sv.dodge === 0) animate(f, true, v.t + i);
+        // a survivor who is down lies on the ground until the doctor's first aid gets them up
+        f.body.rotation.x = sv.hp <= 0 ? -1.45 : sv.dodge > 0 ? 0.7 : 0;
+        f.body.position.y = sv.hp <= 0 ? 0.25 : f.body.position.y;
+        f.g.visible = sv.hp <= 0 ? true : sv.invuln > 0 ? Math.floor(v.t * 14) % 2 === 0 : true;
+        if (sv.hp > 0 && sv.swing < 0 && sv.dodge === 0) animate(f, true, v.t + i);
       });
       marker.position.set(h.x, 0.03, h.z);
       // people
@@ -257,12 +259,15 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
       let k = 0;
       for (const e of v.fx) {
         const age = v.t - e.at;
-        if (e.kind === 'smash' || e.kind === 'special') {
-          const life = e.kind === 'special' ? 0.6 : 0.35;
+        if (e.kind === 'smash' || e.kind === 'spin' || e.kind === 'heal' || e.kind === 'flare') {
+          const life = e.kind === 'smash' ? 0.35 : 0.7;
           if (age > life) continue;
           const m = fxPool[k] ?? (fxPool[k] = fxMesh()); k++;
-          const r = (e.kind === 'special' ? W.special.r : W.big.reach) * (0.3 + 0.7 * (age / life));
-          m.position.set(e.x, 0.04, e.z); m.scale.setScalar(r); (m.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - age / life);
+          const full = e.kind === 'smash' ? W.big.reach : SPECIALS[e.kind === 'heal' ? 'doctor' : e.kind === 'spin' ? 'farmer' : 'engineer'].r;
+          m.position.set(e.x, 0.04, e.z); m.scale.setScalar(full * (0.3 + 0.7 * (age / life)));
+          const mat = m.material as THREE.MeshBasicMaterial;
+          mat.opacity = 0.85 * (1 - age / life);
+          mat.color.set(e.kind === 'heal' ? '#4ade80' : e.kind === 'flare' ? '#fef9c3' : '#fbbf24');
         }
       }
       for (; k < fxPool.length; k++) (fxPool[k].material as THREE.MeshBasicMaterial).opacity = 0;

@@ -20,6 +20,9 @@
  *   the third is a big hit that knocks Khokhle back.
  * - dodge: a press rolls quickly in the moving direction (safe while rolling)
  * - special: a press uses the survivor's special move when it is charged
+ *   (the doctor's first aid, the farmer's spin, the engineer's flare)
+ * - swap: a press hands control to the next survivor in the team; the
+ *   others follow along the leader's path and fight what comes close
  */
 import { rng } from './rng';
 
@@ -44,13 +47,28 @@ export interface WeaponDef {
   reach: number; arc: number; dmg: number; swing: number; hitFrom: number; cd: number;
   /** the third swing of a combo */
   big: { reach: number; arc: number; dmg: number; knock: number };
-  /** the special move: reach all round, damage, how long Khokhle are dazed, seconds to charge */
-  special: { r: number; dmg: number; stun: number; charge: number };
 }
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   // the lathi: a long bamboo staff; the special spins it all round
-  lathi: { reach: 1.65, arc: 100, dmg: 1, swing: 0.3, hitFrom: 0.09, cd: 0.36, big: { reach: 2.0, arc: 200, dmg: 2, knock: 6 }, special: { r: 2.8, dmg: 2, stun: 1.6, charge: 7 } },
+  lathi: { reach: 1.65, arc: 100, dmg: 1, swing: 0.3, hitFrom: 0.09, cd: 0.36, big: { reach: 2.0, arc: 200, dmg: 2, knock: 6 } },
 };
+
+/**
+ * Each survivor's special move, charged over time:
+ * - doctor: first aid. Every team-mate close by gets a heart back, and one
+ *   who is down gets up again with 2 hearts.
+ * - farmer: spins the lathi all round, pushing Khokhle away and dazing them.
+ * - engineer: a bright flare that dazes every Khokhla close by for a while.
+ */
+export type SpecialKind = 'heal' | 'spin' | 'flare';
+export interface SpecialDef { kind: SpecialKind; r: number; dmg: number; stun: number; charge: number }
+export const SPECIALS: Record<Role, SpecialDef> = {
+  doctor: { kind: 'heal', r: 3.2, dmg: 0, stun: 0, charge: 10 },
+  farmer: { kind: 'spin', r: 2.8, dmg: 2, stun: 1.6, charge: 7 },
+  engineer: { kind: 'flare', r: 3.8, dmg: 0, stun: 2.6, charge: 9 },
+};
+/** The role's look on buttons and portraits. */
+export const ROLE_EMOJI: Record<Role, string> = { doctor: '🩺', farmer: '🌾', engineer: '🔧' };
 
 /**
  * Khokhle. A walker shuffles and follows slowly. A runner is quick but weak.
@@ -101,8 +119,8 @@ export interface LevelDef {
   title?: string;
 }
 
-export interface Input { mx: number; mz: number; attack: boolean; dodge: boolean; special: boolean }
-export const NO_INPUT: Input = { mx: 0, mz: 0, attack: false, dodge: false, special: false };
+export interface Input { mx: number; mz: number; attack: boolean; dodge: boolean; special: boolean; swap?: boolean }
+export const NO_INPUT: Input = { mx: 0, mz: 0, attack: false, dodge: false, special: false, swap: false };
 
 export type KhokhlaState = 'wander' | 'chase' | 'windup' | 'strike' | 'recover' | 'stun' | 'crumble';
 export interface Khokhla { id: number; kind: KhokhlaKind; x: number; z: number; face: number; hp: number; state: KhokhlaState; t: number; vx: number; vz: number; wx: number; wz: number; wt: number }
@@ -113,7 +131,7 @@ export interface Survivor {
 }
 export interface Person { id: number; x: number; z: number; state: 'waiting' | 'following' | 'safe'; scared: number }
 export interface Crate { id: number; x: number; z: number; taken: boolean }
-export type EventKind = 'swing' | 'hit' | 'crumble' | 'hurt' | 'smash' | 'dodge' | 'special' | 'join' | 'safe' | 'crate' | 'scared' | 'horde' | 'win' | 'lose';
+export type EventKind = 'swing' | 'hit' | 'crumble' | 'hurt' | 'smash' | 'dodge' | 'heal' | 'spin' | 'flare' | 'down' | 'up' | 'swap' | 'join' | 'safe' | 'crate' | 'scared' | 'horde' | 'win' | 'lose';
 export interface GameEvent { kind: EventKind; x: number; z: number }
 export interface State {
   t: number; team: Survivor[]; active: number; khokhle: Khokhla[]; people: Person[]; crates: Crate[];
@@ -218,8 +236,13 @@ export function step(s: State, l: LevelDef, inp: Input): void {
     v.dodgeCd = Math.max(0, v.dodgeCd - DT);
     v.comboT = Math.max(0, v.comboT - DT);
     if (v.comboT === 0) v.combo = 0;
-    v.special = Math.min(W.special.charge, v.special + DT);
+    v.special = Math.min(SPECIALS[v.role].charge, v.special + DT);
   }
+
+  // handing control to the next survivor who is still standing
+  if ((inp.swap && !s.prev.swap) || h.hp <= 0) swapLeader(s);
+  const lead = leader(s);
+  if (lead !== h) { stepRest(s, l, inp); return; }
 
   // moving
   const mlen = Math.hypot(inp.mx, inp.mz);
@@ -241,17 +264,15 @@ export function step(s: State, l: LevelDef, inp: Input): void {
   if (!last || Math.hypot(last.x - h.x, last.z - h.z) > 0.3) { s.trail.push({ x: h.x, z: h.z }); if (s.trail.length > 240) s.trail.shift(); }
 
   // swinging: aim at the nearest Khokhla close by, then swing
-  if (pressed('attack') && h.cd === 0 && h.dodge === 0) {
-    let best: Khokhla | null = null, bd = AIM_ASSIST;
-    for (const k of s.khokhle) if (upright(k)) { const d = Math.hypot(k.x - h.x, k.z - h.z); if (d < bd) { bd = d; best = k; } }
-    if (best) h.face = Math.atan2(best.z - h.z, best.x - h.x);
-    h.combo = h.comboT > 0 ? h.combo + 1 : 1;
-    h.big = h.combo >= 3;
-    if (h.big) h.combo = 0;
-    h.comboT = COMBO_WINDOW;
-    h.swing = 0; h.swingId++; h.cd = W.cd + (h.big ? 0.15 : 0);
-    s.events.push({ kind: 'swing', x: h.x, z: h.z });
-  }
+  if (pressed('attack') && h.cd === 0 && h.dodge === 0) startSwing(s, h, W);
+  if (pressed('special') && h.special >= SPECIALS[h.role].charge && h.dodge === 0) useSpecial(s, h);
+  stepRest(s, l, inp);
+}
+
+/** Everything after the leader has moved: team-mates, swings, people, crates, Khokhle, and the end of the mission. */
+function stepRest(s: State, l: LevelDef, inp: Input) {
+  const W = weaponOf(l), m = l.map, h = leader(s);
+  teamMates(s, l, W);
   for (const v of s.team) {
     if (v.swing < 0) continue;
     const t0 = v.swing;
@@ -270,18 +291,10 @@ export function step(s: State, l: LevelDef, inp: Input): void {
     }
     if (v.swing >= W.swing) { v.swing = -1; v.big = false; }
   }
-  if (pressed('special') && h.special >= W.special.charge && h.dodge === 0) {
-    h.special = 0;
-    s.events.push({ kind: 'special', x: h.x, z: h.z });
-    for (const k of s.khokhle) {
-      if (!upright(k)) continue;
-      const dx = k.x - h.x, dz = k.z - h.z;
-      if (Math.hypot(dx, dz) <= W.special.r + KHOKHLE[k.kind].r) { hitKhokhla(s, k, W.special.dmg, 5, Math.atan2(dz, dx)); if (upright(k)) { k.state = 'stun'; k.t = W.special.stun; } }
-    }
-  }
 
   // people: a waiting person follows the team once a survivor comes close; a following person walks behind; at the safe zone they are safe
-  let trail = 0;
+  // people walk behind the team-mates on the leader's trail
+  let trail = s.team.filter((v, i) => i !== s.active && v.hp > 0).length;
   for (const p of s.people) {
     if (p.state === 'safe') continue;
     p.scared = Math.max(0, p.scared - DT);
@@ -292,11 +305,13 @@ export function step(s: State, l: LevelDef, inp: Input): void {
     trail++;
     // walk along the leader's trail, two trail points (about 0.6) behind the one in front
     const idx = s.trail.length - 1 - trail * 2;
-    const to = idx >= 0 ? s.trail[idx] : s.trail[0] ?? h;
+    // once the leader is home, everyone walks straight into the yard
+    const home = inBox(m.safe, h.x, h.z, 0.5) ? { x: (m.safe.x0 + m.safe.x1) / 2, z: (m.safe.z0 + m.safe.z1) / 2 } : null;
+    const to = home ?? (idx >= 0 ? s.trail[idx] : s.trail[0] ?? h);
     const dx = to.x - p.x, dz = to.z - p.z, d = Math.hypot(dx, dz);
     if (d > 0.15) { const sp = Math.min(RUN * 1.05, d * 5 + 0.5); p.x += (dx / d) * Math.min(d, sp * DT); p.z += (dz / d) * Math.min(d, sp * DT); }
     collide(m, p, PERSON_R);
-    if (inBox(m.safe, p.x, p.z)) { p.state = 'safe'; s.rescued++; s.events.push({ kind: 'safe', x: p.x, z: p.z }); }
+    if (inBox(m.safe, p.x, p.z, 0.3)) { p.state = 'safe'; s.rescued++; s.events.push({ kind: 'safe', x: p.x, z: p.z }); }
   }
   // crates: walking over one picks it up
   for (const c of s.crates) {
@@ -354,9 +369,10 @@ export function step(s: State, l: LevelDef, inp: Input): void {
               s.events.push({ kind: 'scared', x: tg.person.x, z: tg.person.z });
             } else {
               const v = tg as Survivor;
-              if (v.invuln === 0 && v.dodge === 0) {
+              if (v.invuln === 0 && v.dodge === 0 && v.hp > 0) {
                 v.hp -= def.dmg; s.hurt += def.dmg; v.invuln = INVULN;
-                s.events.push({ kind: 'hurt', x: v.x, z: v.z });
+                s.events.push({ kind: v.hp <= 0 ? 'down' : 'hurt', x: v.x, z: v.z });
+                if (v.hp <= 0) { v.hp = 0; v.swing = -1; }
               }
             }
           }
@@ -382,10 +398,107 @@ export function step(s: State, l: LevelDef, inp: Input): void {
   // crumbled Khokhle blow away
   s.khokhle = s.khokhle.filter((k) => !(k.state === 'crumble' && k.t > CRUMBLE_T));
 
-  if (s.team.every((v) => v.hp <= 0) || h.hp <= 0) { h.hp = Math.max(0, h.hp); s.status = 'lost'; s.events.push({ kind: 'lose', x: h.x, z: h.z }); }
+  if (s.team.every((v) => v.hp <= 0)) { s.status = 'lost'; s.events.push({ kind: 'lose', x: h.x, z: h.z }); }
   else if (goalMet(s, l)) { s.status = 'won'; s.events.push({ kind: 'win', x: h.x, z: h.z }); }
   else if (s.t >= l.time) { s.status = 'lost'; s.events.push({ kind: 'lose', x: h.x, z: h.z }); }
   s.prev = inp;
+}
+
+/** Hands control to the next survivor who is still standing (the others follow and help). */
+export function swapLeader(s: State) {
+  for (let i = 1; i <= s.team.length; i++) {
+    const n = (s.active + i) % s.team.length;
+    if (s.team[n].hp > 0 && n !== s.active) { s.active = n; s.trail = [{ x: s.team[n].x, z: s.team[n].z }]; s.events.push({ kind: 'swap', x: s.team[n].x, z: s.team[n].z }); return; }
+  }
+}
+
+function startSwing(s: State, v: Survivor, W: WeaponDef) {
+  let best: Khokhla | null = null, bd = AIM_ASSIST;
+  for (const k of s.khokhle) if (upright(k)) { const d = Math.hypot(k.x - v.x, k.z - v.z); if (d < bd) { bd = d; best = k; } }
+  if (best) v.face = Math.atan2(best.z - v.z, best.x - v.x);
+  v.combo = v.comboT > 0 ? v.combo + 1 : 1;
+  v.big = v.combo >= 3;
+  if (v.big) v.combo = 0;
+  v.comboT = COMBO_WINDOW;
+  v.swing = 0; v.swingId++; v.cd = W.cd + (v.big ? 0.15 : 0);
+  s.events.push({ kind: 'swing', x: v.x, z: v.z });
+}
+
+export function useSpecial(s: State, v: Survivor) {
+  const sp = SPECIALS[v.role];
+  v.special = 0;
+  s.events.push({ kind: sp.kind, x: v.x, z: v.z });
+  if (sp.kind === 'heal') {
+    for (const o of s.team) {
+      if (Math.hypot(o.x - v.x, o.z - v.z) > sp.r) continue;
+      if (o.hp <= 0) { o.hp = 2; o.invuln = INVULN * 2; s.events.push({ kind: 'up', x: o.x, z: o.z }); }
+      else o.hp = Math.min(HEARTS, o.hp + 1);
+    }
+    return;
+  }
+  for (const k of s.khokhle) {
+    if (!upright(k)) continue;
+    const dx = k.x - v.x, dz = k.z - v.z;
+    if (Math.hypot(dx, dz) > sp.r + KHOKHLE[k.kind].r) continue;
+    if (sp.dmg > 0) hitKhokhla(s, k, sp.dmg, 5, Math.atan2(dz, dx));
+    if (upright(k)) { k.state = 'stun'; k.t = sp.stun; }
+  }
+}
+
+/**
+ * Team-mates who aren't the leader: they walk behind the leader along the
+ * trail, and fight any Khokhla close to them, the leader or the people
+ * following. They roll away from a grab, and use their special move when it
+ * helps (first aid when someone is hurt, the spin or the flare when several
+ * Khokhle are close).
+ */
+function teamMates(s: State, l: LevelDef, W: WeaponDef) {
+  const h = leader(s), m = l.map;
+  let n = 0;
+  s.team.forEach((v, i) => {
+    if (i === s.active || v.hp <= 0) return;
+    n++;
+    const sp = SPECIALS[v.role];
+    const foes = s.khokhle.filter(upright);
+    const dist = (k: Khokhla) => Math.hypot(k.x - v.x, k.z - v.z);
+    if (v.special >= sp.charge && v.dodge === 0) {
+      const hurt = s.team.some((o) => (o.hp > 0 && o.hp <= 3 || o.hp <= 0) && Math.hypot(o.x - v.x, o.z - v.z) <= sp.r);
+      const close = foes.filter((k) => dist(k) <= sp.r).length;
+      if ((sp.kind === 'heal' && hurt) || (sp.kind !== 'heal' && close >= 2)) useSpecial(s, v);
+    }
+    if (v.dodge > 0) {
+      v.x += v.dx * DODGE_V * DT; v.z += v.dz * DODGE_V * DT; v.dodge = Math.max(0, v.dodge - DT);
+      collide(m, v, HERO_R); return;
+    }
+    const grab = foes.find((k) => k.state === 'windup' && k.t > KHOKHLE[k.kind].windup - 0.3 && dist(k) < KHOKHLE[k.kind].reach + 0.7);
+    if (grab && v.dodgeCd === 0) {
+      const a = Math.atan2(v.z - grab.z, v.x - grab.x);
+      v.dx = Math.cos(a); v.dz = Math.sin(a); v.dodge = DODGE_T; v.dodgeCd = DODGE_CD * 1.4; v.swing = -1;
+      s.events.push({ kind: 'dodge', x: v.x, z: v.z }); return;
+    }
+    const guard = [v, h, ...s.people.filter((p) => p.state === 'following')];
+    const target = foes.filter((k) => k.state !== 'wander' || dist(k) < 1.8).filter((k) => guard.some((g) => Math.hypot(g.x - k.x, g.z - k.z) < 2.8)).sort((a, b) => dist(a) - dist(b))[0];
+    let tx: number, tz: number, speed = RUN * 0.92;
+    if (target) {
+      const d = dist(target), reach = W.reach + KHOKHLE[target.kind].r - 0.3;
+      if (d <= reach) {
+        if (v.cd === 0 && v.swing < 0) startSwing(s, v, W);
+        return;
+      }
+      tx = target.x; tz = target.z;
+    } else {
+      const idx = s.trail.length - 1 - n * 2;
+      const to = idx >= 0 ? s.trail[idx] : { x: h.x - 0.8, z: h.z };
+      tx = to.x; tz = to.z;
+      const d = Math.hypot(tx - v.x, tz - v.z);
+      if (d < 0.2) return;
+      speed = Math.min(RUN * 1.05, d * 5 + 0.5);
+    }
+    if (v.swing >= 0) speed *= 0.4;
+    const dx = tx - v.x, dz = tz - v.z, d = Math.hypot(dx, dz);
+    if (d > 1e-6) { v.face = Math.atan2(dz, dx); v.x += (dx / d) * Math.min(d, speed * DT); v.z += (dz / d) * Math.min(d, speed * DT); }
+    collide(m, v, HERO_R);
+  });
 }
 
 function hitKhokhla(s: State, k: Khokhla, dmg: number, knock: number, dir: number) {
@@ -401,11 +514,11 @@ export const khokhleIn = (l: LevelDef) => l.khokhle.reduce((a, g) => a + g.count
 /** Team hearts left, all survivors together. */
 export const heartsLeft = (s: State) => s.team.reduce((a, v) => a + Math.max(0, v.hp), 0);
 
-/** Stars: finish the mission; lose at most 1 heart; finish within the par time (60% of the time allowed; survive missions: lose no heart). */
+/** Stars: finish the mission; lose at most 1 heart for each survivor in the team; finish within the par time (60% of the time allowed; survive missions: lose no heart). */
 export function starsFor(s: State, l: LevelDef): 0 | 1 | 2 | 3 {
   if (s.status !== 'won') return 0;
   const fast = l.goal === 'survive' ? s.hurt === 0 : s.t <= l.time * 0.6;
-  return (1 + (s.hurt <= 1 ? 1 : 0) + (fast ? 1 : 0)) as 1 | 2 | 3;
+  return (1 + (s.hurt <= l.team.length ? 1 : 0) + (fast ? 1 : 0)) as 1 | 2 | 3;
 }
 /**
  * 60 a person rescued, 25 a crate, 40 a team heart left, up to 300 for time
