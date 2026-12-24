@@ -164,6 +164,20 @@ export function dailyLevel(key = dailyKey()): LevelDef {
   const l = makeLevel(1, local);
   return { ...l, id: 900_000 + (h % 1000), kind: 'normal' };
 }
+/**
+ * Endless free trials, once all 10,000 levels are done: made like the end of
+ * part 10 (difficulty stays at its top), one after another without end. They
+ * pay no coins and record nothing on the server; the next trial number is
+ * kept on the phone.
+ */
+export function endlessLevel(n: number): LevelDef {
+  const l = makeLevel(10, PART_SIZE + Math.max(1, Math.floor(n)));
+  return { ...l, id: 10 * PART_SIZE + Math.max(1, Math.floor(n)), part: 10, kind: l.kind === 'boss' ? 'boss' : 'normal' };
+}
+export const ENDLESS_KEY = 'dharma_endless_done';
+/** How many endless trials this phone has won. */
+export function endlessDone(): number { try { return Math.max(0, Number(localStorage.getItem(ENDLESS_KEY) || 0) || 0); } catch { return 0; } }
+export function markEndlessWon(n: number) { try { if (n > endlessDone()) localStorage.setItem(ENDLESS_KEY, String(n)); } catch { /* ignore */ } }
 /** This week's challenge: a part boss for everyone this week. */
 export function weeklyLevel(key = weekKey()): LevelDef {
   const h = hash(`dharma-week-${key}`);

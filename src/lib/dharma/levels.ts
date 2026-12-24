@@ -11,7 +11,7 @@ import { makeLevel, PART_SIZE } from './maker';
 import { YAKSHA_QUESTIONS } from './yaksha';
 export { PART_SIZE };
 /** Parts made so far (10 when the game is complete). */
-export const PARTS_MADE = 9;
+export const PARTS_MADE = 10;
 const w = (...g: Wave[]): Wave[] => g;
 const lvl = (id: number, waves: Wave[][], time: number, o: Partial<LevelDef> = {}): LevelDef => ({
   id, part: 1, seed: id, brother: 'bhima', waves, time, arenaR: 9, kind: id % 10 === 0 ? 'challenge' : 'normal', ...o,
@@ -290,6 +290,29 @@ Object.assign(STORY, {
   8800: s9(8800, 'yudhishthira', [w({ kind: 'soldier', count: 4, form: 'line' }), w({ kind: 'chariot', count: 1 }, { kind: 'elephant', count: 1 })], 100, 'kripa_kritavarma', { brothers: ALL5 }),
   8900: s9(8900, 'arjuna', [w({ kind: 'target', count: 7 }), w({ kind: 'target', count: 7 }), w({ kind: 'archer', count: 3, form: 'line' })], 70, 'arrow_rain'),
   9000: s9(9000, 'arjuna', [w({ kind: 'archer', count: 3 }, { kind: 'soldier', count: 3 }), w({ kind: 'chariot', count: 1 }, { kind: 'archer', count: 2 }), w({ kind: 'champion', count: 1 })], 140, 'finale_9', { kind: 'finale', duel: { name: 'karna', style: 'bow', hp: 30, fades: true } }),
+});
+
+/**
+ * Part 10's story levels: the eighteenth day and the peace. Shalya leads and
+ * meets Yudhishthira, Sahadeva meets Shakuni, Duryodhana at the lake and the
+ * mace duel, the night raid (told, never played), and after the war: the
+ * crowning, Bhishma's teaching, the horse that wanders the land, and a last
+ * day at the training field where the game began. It ends on peace.
+ */
+const s10 = (id: number, brother: LevelDef['brother'], waves: Wave[][], time: number, title: string, o: Partial<LevelDef> = {}): LevelDef =>
+  ({ id, part: 10, seed: id, brother, waves, time, arenaR: 9.5, kind: 'story', title, ...o });
+Object.assign(STORY, {
+  9040: s10(9040, 'nakula', [w({ kind: 'soldier', count: 4, form: 'line' }), w({ kind: 'chariot', count: 1 }, { kind: 'archer', count: 2 })], 100, 'last_morning', { brothers: ALL5 }),
+  9100: s10(9100, 'yudhishthira', [w({ kind: 'soldier', count: 3 }), w({ kind: 'champion', count: 1 })], 100, 'yudhishthira_shalya', { duel: { name: 'shalya', style: 'spear', hp: 26, fades: true } }),
+  9200: s10(9200, 'sahadeva', [w({ kind: 'soldier', count: 3 }, { kind: 'archer', count: 1 }), w({ kind: 'champion', count: 1 })], 100, 'sahadeva_shakuni', { duel: { name: 'shakuni', style: 'sword', hp: 22, fades: true } }),
+  9300: s10(9300, 'bhima', [w({ kind: 'soldier', count: 5, form: 'block' }), w({ kind: 'elephant', count: 1 }, { kind: 'soldier', count: 3 })], 110, 'last_army', { brothers: ALL5 }),
+  9400: s10(9400, 'bhima', [w({ kind: 'sentry', count: 4 }, { kind: 'soldier', count: 1 })], 60, 'hidden_lake', { goal: 'reach' }),
+  9500: s10(9500, 'bhima', [w({ kind: 'champion', count: 1 })], 120, 'mace_duel', { duel: { name: 'duryodhana', style: 'mace', hp: 32, dmg: 1, fades: true } }),
+  9600: s10(9600, 'arjuna', [w({ kind: 'sentry', count: 3 }, { kind: 'archer', count: 2 })], 60, 'ashvatthama_chase', { goal: 'reach' }),
+  9700: s10(9700, 'yudhishthira', [w({ kind: 'dummy', count: 5 }), w({ kind: 'target', count: 5 })], 50, 'hastinapur_gates'),
+  9800: s10(9800, 'yudhishthira', [w({ kind: 'target', count: 6 }), w({ kind: 'dummy', count: 4 }, { kind: 'target', count: 3 })], 55, 'bhishma_teaching'),
+  9900: s10(9900, 'arjuna', [w({ kind: 'sentry', count: 3 }, { kind: 'soldier', count: 2 })], 60, 'the_horse', { goal: 'reach' }),
+  10000: s10(10000, 'bhima', [w({ kind: 'dummy', count: 5 }), w({ kind: 'target', count: 6 }), w({ kind: 'dummy', count: 5 }, { kind: 'target', count: 5 })], 90, 'finale_10', { kind: 'finale', brothers: ALL5 }),
 });
 
 /** How many levels exist so far (players never see this number). */

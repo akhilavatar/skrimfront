@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getLevel, levelsAvailable, STORY } from './levels';
 import { check } from './solver';
 import { check as checkFish } from '../teer/checker';
-import { dailyLevel, kindFor, TRIAL_KINDS, weeklyLevel } from './maker';
+import { dailyLevel, endlessLevel, kindFor, TRIAL_KINDS, weeklyLevel } from './maker';
 
 describe('Dharmakshetra level maker', () => {
   it('has about 30 trial kinds and never repeats a kind twice in a row', () => {
@@ -29,5 +29,16 @@ describe('Dharmakshetra level maker', () => {
     expect(dailyLevel('2027-01-05')).toEqual(dailyLevel('2027-01-05'));
     expect(weeklyLevel('2027-01-04').kind).toBe('boss');
     expect(check(dailyLevel('2027-01-05')).ok || !!dailyLevel('2027-01-05').fisheye).toBe(true);
+  });
+});
+
+describe('endless free trials', () => {
+  it('keep coming after level 10,000, at part 10 difficulty, and pass the checker', () => {
+    for (const n of [1, 2, 57, 100, 999, 2500]) {
+      const l = endlessLevel(n);
+      expect(l.part).toBe(10);
+      expect(l.id).toBe(10_000 + n);
+      expect(check(l).ok).toBe(true);
+    }
   });
 });
