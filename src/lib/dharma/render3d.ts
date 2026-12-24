@@ -282,7 +282,7 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
           const life = e.kind === 'special' ? 0.6 : 0.4;
           if (age > life) continue;
           const m = fxPool[k] ?? (fxPool[k] = fxMesh()); k++;
-          const r = (e.kind === 'special' ? W.special.r : W.big.reach) * (0.3 + 0.7 * (age / life));
+          const r = (e.kind === 'special' ? (W.special.r || 5) : Math.max(W.big.reach, 2.4)) * (0.3 + 0.7 * (age / life));
           m.position.set(e.x, 0.03, e.z); m.scale.setScalar(r); (m.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - age / life);
           (m.material as THREE.MeshBasicMaterial).color.set(e.kind === 'special' ? '#fde68a' : '#f59e0b');
         }

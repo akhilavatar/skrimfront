@@ -18,7 +18,7 @@ import { ChevronLeft, Heart, Lock, Star, Volume2, VolumeX } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
-import { DT, foesIn, HEARTS, newState, NO_INPUT, scoreFor, starsFor, step, weaponOf, type BrotherId, type Input, type LevelDef, type State } from '../lib/dharma/engine';
+import { DT, foesIn, HEARTS, kitWeapon, newState, NO_INPUT, scoreFor, starsFor, step, weaponOf, type BrotherId, type Input, type LevelDef, type State } from '../lib/dharma/engine';
 import { getLevel, levelsAvailable, PART_SIZE } from '../lib/dharma/levels';
 import { PARTS, partTheme } from '../lib/dharma/theme';
 import { cachedAll, levelOpen, loadAll, nextInPart, partOpen, saveLevel, starsAt, UNLOCK_AFTER, type PartProgress } from '../lib/dharma/progress';
@@ -27,6 +27,9 @@ import { useDharmaT } from '../lib/dharma/i18n';
 import type { Fx, Renderer, View } from '../lib/dharma/view';
 import { create2D } from '../lib/dharma/render2d';
 import { FishEye, type FishResult } from '../components/dharma/FishEye';
+import { PunyaSheet } from '../components/dharma/PunyaSheet';
+import { kitFor, loadSaved, punyaLeft, type Saved } from '../lib/dharma/astras';
+import { highestDone, totalStars } from '../lib/dharma/progress';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
 const BROTHER_EMOJI: Record<BrotherId, string> = { yudhishthira: '🔱', bhima: '🔨', arjuna: '🏹', nakula: '🐎', sahadeva: '👁️' };
@@ -59,6 +62,9 @@ const partsMade = () => Math.ceil(levelsAvailable() / PART_SIZE);
 
 function LevelMap({ all, onPlay }: { all: PartProgress; onPlay: (n: number) => void }) {
   const { t } = useDharmaT();
+  const [saved, setSaved] = useState<Saved>(loadSaved);
+  const [punyaOpen, setPunyaOpen] = useState(false);
+  const stars = totalStars(all), cleared = highestDone(all);
   const [part, setPart] = useState(1);
   const [page, setPage] = useState(0);
   const th = partTheme(part);
@@ -91,6 +97,12 @@ function LevelMap({ all, onPlay }: { all: PartProgress; onPlay: (n: number) => v
             <span className="px-4 py-2 rounded-xl bg-amber-300 text-black text-sm font-black">{t('play')}</span>
           </button>
         )}
+        <button onClick={() => setPunyaOpen(true)} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-4 flex items-center gap-3 text-left">
+          <span className="text-2xl" aria-hidden="true">🪷</span>
+          <span className="flex-1"><span className="block text-white font-black text-sm">{t('punyaTitle')}</span><span className="block text-white/55 text-[11px]">{t('punyaShort', { n: fmt(punyaLeft(stars, saved)) })}</span></span>
+          <span className="text-white/40 text-xs">›</span>
+        </button>
+        {punyaOpen && <PunyaSheet saved={saved} setSaved={setSaved} stars={stars} cleared={cleared} onClose={() => setPunyaOpen(false)} t={t} />}
         <div className="grid grid-cols-5 gap-2">
           {Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i).map((n) => {
             const open = levelOpen(all, n);
@@ -199,7 +211,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
 
   const start = useCallback(() => {
     if (!level) return;
-    stateRef.current = newState(level);
+    stateRef.current = newState(level, kitFor(loadSaved(), level.brother));
     setFishRun((n) => n + 1);
     fx.current = [];
     setResult(null); setToast(null);
@@ -222,7 +234,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
     } else use2D();
     const onResize = () => rendererRef.current?.resize();
     window.addEventListener('resize', onResize);
-    if (!stateRef.current) stateRef.current = newState(level);
+    if (!stateRef.current) stateRef.current = newState(level, kitFor(loadSaved(), level.brother));
     return () => { cancelled = true; window.removeEventListener('resize', onResize); rendererRef.current?.dispose(); rendererRef.current = null; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, levelNo]);
@@ -264,7 +276,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
       if (s && rendererRef.current) rendererRef.current.render({ s, t: clock.current, fx: fx.current } as View);
       if (s && tNow - hudAt > 0.1) {
         hudAt = tNow;
-        const W = weaponOf(level, s);
+        const W = kitWeapon(weaponOf(level, s), s.kit, s.hero.brother);
         const alive = s.foes.filter((f) => f.state !== 'kneel').length;
         const later = level.waves.slice(s.wave + 1).reduce((a, w) => a + w.reduce((b, x) => b + x.count, 0), 0);
         setDrawUi(W.bow && s.hero.drawT >= 0 ? Math.min(1, s.hero.drawT / W.bow.draw) : 0);
@@ -336,7 +348,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
         <button onClick={toggleSound} aria-label={t('sound')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center">{soundOn ? <Volume2 className="w-5 h-5 text-white" /> : <VolumeX className="w-5 h-5 text-white" />}</button>
       </div>
       {!level.fisheye && <div className="absolute left-3 top-[3.9rem] z-10 flex gap-0.5" aria-label={t('hearts')}>
-        {Array.from({ length: HEARTS }, (_, i) => <Heart key={i} className={`w-5 h-5 ${i < hud.hearts ? 'text-red-500 fill-red-500' : 'text-white/25'}`} />)}
+        {Array.from({ length: stateRef.current?.maxHp ?? HEARTS }, (_, i) => <Heart key={i} className={`w-5 h-5 ${i < hud.hearts ? 'text-red-500 fill-red-500' : 'text-white/25'}`} />)}
       </div>}
 
       <div className="flex-1 min-h-0 relative touch-none"
