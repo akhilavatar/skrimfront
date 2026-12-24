@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { LANE, type OverDef } from './sim';
 import { gullyTheme } from './theme';
-import { bowlerNamed } from './bowlers';
+import { anyBowler } from './maker';
 import { BALL_COLOUR, KID_COLOURS, type Renderer, type RenderOptions, type View } from './view';
 
 const lambert = (c: string) => new THREE.MeshLambertMaterial({ color: c });
@@ -126,6 +126,38 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
     leaf.position.copy(P(x, y, 0.45)); scene.add(leaf);
   }
 
+  // things in the lane: a parked scooter, a resting cow, the tea stall, the well, a washing line
+  for (const ob of over.objects ?? []) {
+    const g = new THREE.Group(); g.position.copy(P(ob.x, ob.y)); scene.add(g);
+    if (ob.kind === 'scooter') {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.55, 1.5), lambert('#dc2626')); body.position.y = 0.55; g.add(body);
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.12, 0.6), lambert('#111827')); seat.position.set(0, 0.88, 0.2); g.add(seat);
+      for (const z of [-0.6, 0.6]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.12, 14), lambert('#111827')); w.rotation.z = Math.PI / 2; w.position.set(0, 0.24, z); g.add(w); }
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.06, 0.06), lambert('#9ca3af')); bar.position.set(0, 1.05, -0.65); g.add(bar);
+    } else if (ob.kind === 'cow') {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.7, 0.8), lambert('#f5f5f4')); body.position.y = 0.45; g.add(body);
+      const spot = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.71, 0.5), lambert('#57534e')); spot.position.set(0.3, 0.45, 0.05); g.add(spot);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.4, 0.4), lambert('#f5f5f4')); head.position.set(-1.0, 0.75, 0); g.add(head);
+      for (const z of [-0.15, 0.15]) { const horn = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.22, 6), lambert('#d6d3d1')); horn.position.set(-1.05, 1.02, z); g.add(horn); }
+    } else if (ob.kind === 'stall') {
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(ob.w, ob.h, ob.d), lambert('#92400e')); counter.position.y = ob.h / 2; g.add(counter);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(ob.w + 0.4, 0.06, ob.d + 0.3), lambert(th.accent)); top.position.y = 2.1; g.add(top);
+      for (const z of [-ob.d / 2, ob.d / 2]) { const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.1, 6), lambert('#78716c')); pole.position.set(0, 1.55, z); g.add(pole); }
+      const kettle = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), lambert('#a8a29e')); kettle.position.set(0, ob.h + 0.14, 0); g.add(kettle);
+    } else if (ob.kind === 'well') {
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(ob.w / 2, ob.w / 2, ob.h, 20, 1, true), new THREE.MeshLambertMaterial({ color: '#78716c', side: THREE.DoubleSide }));
+      ring.position.y = ob.h / 2; g.add(ring);
+      const water = new THREE.Mesh(new THREE.CircleGeometry(ob.w / 2 - 0.05, 20), lambert('#0c4a6e')); water.rotation.x = -Math.PI / 2; water.position.y = 0.3; g.add(water);
+    } else if (ob.kind === 'line') {
+      const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, ob.w, 6), lambert('#e7e5e4')); rope.rotation.z = Math.PI / 2; rope.position.y = ob.h; g.add(rope);
+      const cloth = ['#f472b6', '#60a5fa', '#facc15', '#4ade80', '#f97316'];
+      for (let i = 0; i < 5; i++) {
+        const c = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.6), new THREE.MeshLambertMaterial({ color: cloth[i], side: THREE.DoubleSide }));
+        c.position.set(-ob.w / 2 + 0.8 + i * (ob.w - 1.6) / 4, ob.h - 0.3, 0); g.add(c);
+      }
+    }
+  }
+
   // stumps: a wooden crate with three sticks, behind the batter
   const stumps = new THREE.Group();
   const sticks: THREE.Mesh[] = [];
@@ -147,7 +179,7 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
   // the bowler, and the kids fielding
   const bowler = makeKid(KID_COLOURS[over.id % KID_COLOURS.length]);
   // a fast bowler runs in from far back; a spinner takes a few steps
-  const style = bowlerNamed(over.bowler).style;
+  const style = anyBowler(over.bowler).style;
   const runLen = style === 'fast' ? 7 : style === 'spin' || style === 'slow' ? 3 : 5;
   scene.add(bowler.g);
   const fielders = over.fielders.map((f, i) => {

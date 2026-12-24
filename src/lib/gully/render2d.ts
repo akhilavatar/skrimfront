@@ -4,7 +4,7 @@
  */
 import { LANE, type OverDef } from './sim';
 import { gullyTheme } from './theme';
-import { bowlerNamed } from './bowlers';
+import { anyBowler } from './maker';
 import { BALL_COLOUR, KID_COLOURS, type Renderer, type View } from './view';
 
 export function create2D(canvas: HTMLCanvasElement, over: OverDef): Renderer {
@@ -59,10 +59,22 @@ export function create2D(canvas: HTMLCanvasElement, over: OverDef): Renderer {
         const broken = !!v.glass && v.glass.side === w.side && v.glass.y >= w.from - 0.01 && v.glass.y <= w.to + 0.01;
         quad([pr(w.side * half, w.from, w.low), pr(w.side * half, w.to, w.low), pr(w.side * half, w.to, w.high), pr(w.side * half, w.from, w.high)], broken ? '#0f172a' : '#7dd3fc');
       }
+      // things in the lane (a box drawn from its near face up)
+      const OBJ: Record<string, string> = { scooter: '#dc2626', cow: '#f5f5f4', stall: '#92400e', well: '#78716c' };
+      for (const ob of [...(over.objects ?? [])].sort((a, b) => b.y - a.y)) {
+        if (ob.kind === 'line') {
+          const a = pr(-half, ob.y, ob.h), b = pr(half, ob.y, ob.h);
+          ctx.strokeStyle = '#e7e5e4'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          for (let i = 0; i < 5; i++) { const c = pr(-half + 0.8 + (i * (2 * half - 1.6)) / 4, ob.y, ob.h); ctx.fillStyle = ['#f472b6', '#60a5fa', '#facc15', '#4ade80', '#f97316'][i]; ctx.fillRect(c.x - c.s * 0.25, c.y, c.s * 0.5, c.s * 0.6); }
+          continue;
+        }
+        const y0 = ob.y - ob.d / 2;
+        quad([pr(ob.x - ob.w / 2, y0, 0), pr(ob.x + ob.w / 2, y0, 0), pr(ob.x + ob.w / 2, y0, ob.h), pr(ob.x - ob.w / 2, y0, ob.h)], OBJ[ob.kind] ?? '#78716c');
+      }
       // kids, far to near
       over.fielders.map((f, i) => ({ f, i })).sort((a, b) => b.f.y - a.f.y).forEach(({ f, i }) => kid(f.x, f.y, KID_COLOURS[(over.id + i + 1) % KID_COLOURS.length], v.catcher === i));
       const run = Math.min(1, v.bowler);
-      const bst = bowlerNamed(over.bowler).style;
+      const bst = anyBowler(over.bowler).style;
       kid(0.35, LANE.pitch + (bst === 'fast' ? 7 : bst === 'spin' || bst === 'slow' ? 3 : 5) * (1 - run), KID_COLOURS[over.id % KID_COLOURS.length]);
       // ball and its shadow
       if (v.ball) {

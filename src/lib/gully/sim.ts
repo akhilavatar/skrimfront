@@ -41,6 +41,22 @@ export interface Delivery {
 export interface LaneWindow { side: -1 | 1; from: number; to: number; low: number; high: number }
 export interface Fielder { x: number; y: number; name: string }
 export type OverKind = 'normal' | 'challenge' | 'boss' | 'finale';
+/**
+ * Things in the lane. Low ones (a parked scooter, a resting cow, the tea
+ * stall's bench, the well's wall) stop a ball along the ground: 1 run. A
+ * washing line across the lane catches a lofted ball at its height: out. A
+ * lofted ball that drops into the well: out.
+ */
+export type ObjectKind = 'scooter' | 'cow' | 'stall' | 'line' | 'well';
+export interface LaneObject { kind: ObjectKind; x: number; y: number; w: number; d: number; h: number }
+/**
+ * Special rules for an over:
+ * - lastMan: only one wicket
+ * - boundaries: no running, only 4s and 6s count
+ * - onlySixes: only sixes count
+ * - auntyWindow: aunty's big window is out too (the maker adds it)
+ */
+export type Rule = 'lastMan' | 'boundaries' | 'onlySixes' | 'auntyWindow';
 export interface OverDef {
   id: number;
   gully: number;
@@ -55,6 +71,8 @@ export interface OverDef {
   windows: LaneWindow[];
   fielders: Fielder[];
   kind: OverKind;
+  objects?: LaneObject[];
+  rule?: Rule;
 }
 
 /** Fixed parts of every lane. */
@@ -91,7 +109,7 @@ export const lineOf = (d: Delivery) => Math.max(-1.5, Math.min(1.5, d.line + (d.
 export const arrivalOf = (d: Delivery) => RUNUP + flightOf(d);
 
 export interface Shot { at: number | null; loft: boolean }
-export type How = 'miss' | 'bowled' | 'edge' | 'ground' | 'side' | 'four' | 'six' | 'wallFull' | 'overWall' | 'window' | 'oneTip' | 'caught' | 'short';
+export type How = 'miss' | 'bowled' | 'edge' | 'ground' | 'side' | 'four' | 'six' | 'wallFull' | 'overWall' | 'window' | 'oneTip' | 'caught' | 'short' | 'blocked' | 'washing' | 'well';
 export interface Outcome {
   how: How;
   runs: number;
@@ -114,6 +132,10 @@ export interface Outcome {
   catcher?: number;
   /** where a window broke */
   glass?: { side: -1 | 1; y: number; h: number };
+  /** the lane object that stopped or caught the ball */
+  object?: number;
+  /** runs the shot was worth before the over's special rule (only sixes, no running) */
+  rawRuns?: number;
 }
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -124,8 +146,30 @@ const heightAt = (s: number, carry: number, top: number) => (s <= 0 || s >= carr
 export const groundMax = (d: Delivery, ball: BallKind = 'tape') => (30 + (d.speed - 14) * 0.5) * BALL_FEEL[ball].power;
 export const loftMax = (d: Delivery, ball: BallKind = 'tape') => (34 + (d.speed - 14) * 0.3) * BALL_FEEL[ball].power;
 
-/** The result of one swing at one ball. */
+/** Where a ray from the batter along `angle` first enters a box (x, y centre; w across, d along), or Infinity. */
+function rayBox(angle: number, o: LaneObject): number {
+  const sx = Math.sin(rad(angle)), cy = Math.cos(rad(angle));
+  let t0 = 0, t1 = Infinity;
+  for (const [p, dir, lo, hi] of [[0, sx, o.x - o.w / 2, o.x + o.w / 2], [0, cy, o.y - o.d / 2, o.y + o.d / 2]] as const) {
+    if (Math.abs(dir) < 1e-9) { if (p < lo || p > hi) return Infinity; continue; }
+    let a = (lo - p) / dir, b = (hi - p) / dir;
+    if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+    if (t0 > t1) return Infinity;
+  }
+  return t0 > 0 ? t0 : Infinity;
+}
+const LOW: ObjectKind[] = ['scooter', 'cow', 'stall', 'well'];
+
+/** The result of one swing at one ball, after the over's special rule. */
 export function resolve(over: OverDef, d: Delivery, shot: Shot): Outcome {
+  const o = resolveShot(over, d, shot);
+  if (over.rule === 'boundaries' && !o.out && o.runs > 0 && o.runs < 4) return { ...o, rawRuns: o.runs, runs: 0 };
+  if (over.rule === 'onlySixes' && !o.out && o.runs > 0 && o.runs < 6) return { ...o, rawRuns: o.runs, runs: 0 };
+  return o;
+}
+
+function resolveShot(over: OverDef, d: Delivery, shot: Shot): Outcome {
   const W = over.window;
   const half = over.lane.width / 2, end = over.lane.end;
   const base = { err: null as number | null, q: 0, loft: shot.loft, angle: 0, stop: 0, carry: 0, top: 0, landAt: 0 };
@@ -143,8 +187,13 @@ export function resolve(over: OverDef, d: Delivery, shot: Shot): Outcome {
   const depth = (s: number) => s * cos;
   const across = (s: number) => s * Math.sin(rad(angle));
 
+  const objects = over.objects ?? [];
   if (!shot.loft) {
     const D = (0.45 + 0.55 * q) * groundMax(d, over.ball);
+    // a low object in the way stops the ball first
+    let block = -1, blockS = Infinity;
+    objects.forEach((ob, i) => { if (LOW.includes(ob.kind)) { const s = rayBox(angle, ob); if (s < blockS) { blockS = s; block = i; } } });
+    if (block >= 0 && blockS <= D && blockS < Math.min(sideS, endS)) return { ...o, how: 'blocked', runs: 1, out: false, stop: blockS, object: block };
     if (endS <= sideS && D >= endS) return { ...o, how: 'four', runs: 4, out: false, stop: endS };
     if (sideS < endS && D >= sideS) return { ...o, how: 'side', runs: depth(sideS) < 12 ? 1 : 2, out: false, stop: sideS };
     const y = depth(D);
@@ -154,6 +203,16 @@ export function resolve(over: OverDef, d: Delivery, shot: Shot): Outcome {
   const carry = (0.35 + 0.65 * q) * loftMax(d, over.ball), top = 0.3 * carry;
   const l = { ...o, carry, top };
   const first = Math.min(sideS, endS, carry);
+  // a washing line across the lane catches a lofted ball that reaches it at its height
+  for (let i = 0; i < objects.length; i++) {
+    const ob = objects[i];
+    if (ob.kind !== 'line') continue;
+    const s = ob.y / cos;
+    if (s < first && Math.abs(across(s) - ob.x) <= ob.w / 2) {
+      const h = heightAt(s, carry, top);
+      if (h >= ob.h - 0.4 && h <= ob.h + 0.25) return { ...l, how: 'washing', runs: 0, out: true, stop: s, object: i };
+    }
+  }
   if (first === endS && endS < carry) {
     if (heightAt(endS, carry, top) >= LANE.endH) return { ...l, how: 'six', runs: 6, out: false, stop: endS, landAt: carry };
     return { ...l, how: 'wallFull', runs: 4, out: false, stop: endS };
@@ -172,6 +231,8 @@ export function resolve(over: OverDef, d: Delivery, shot: Shot): Outcome {
   }
   // comes down inside the lane
   const lx = across(carry), ly = depth(carry);
+  const wi = objects.findIndex((ob) => ob.kind === 'well' && Math.hypot(ob.x - lx, ob.y - ly) <= ob.w / 2);
+  if (wi >= 0) return { ...l, how: 'well', runs: 0, out: true, stop: carry, object: wi };
   const k = over.fielders.findIndex((f) => Math.hypot(f.x - lx, f.y - ly) <= CATCH_REACH);
   if (k >= 0) return { ...l, how: 'caught', runs: 0, out: true, stop: carry, catcher: k };
   return { ...l, how: 'short', runs: ly < 8 ? 1 : 2, out: false, stop: carry };
@@ -180,11 +241,13 @@ export function resolve(over: OverDef, d: Delivery, shot: Shot): Outcome {
 export interface OverState { runs: number; wickets: number; balls: number; results: Outcome[]; done: boolean; won: boolean }
 export const newOver = (): OverState => ({ runs: 0, wickets: 0, balls: 0, results: [], done: false, won: false });
 /** Adds one ball's outcome to the over. */
+/** How many wickets end this over (one for "last man batting"). */
+export const wicketsOf = (over: OverDef) => (over.rule === 'lastMan' ? 1 : WICKETS);
 export function addBall(over: OverDef, s: OverState, o: Outcome): OverState {
   if (s.done) return s;
   const runs = s.runs + o.runs, wickets = s.wickets + (o.out ? 1 : 0), balls = s.balls + 1;
   const won = runs >= over.target;
-  const done = won || wickets >= WICKETS || balls >= BALLS;
+  const done = won || wickets >= wicketsOf(over) || balls >= BALLS;
   return { runs, wickets, balls, results: [...s.results, o], done, won };
 }
 /** Plays a whole over from a list of swings (the checker and the tests use this). */
@@ -229,7 +292,7 @@ export function incoming(d: Delivery, u: number, ball: BallKind = 'tape'): BallP
   return { x, y, h: Math.max(0.05, h) };
 }
 /** How long the ball moves after a shot. */
-export const hitTime = (o: Outcome) => (o.how === 'six' ? 2.2 : o.loft ? 1.6 : o.how === 'miss' || o.how === 'bowled' || o.how === 'edge' ? 0.5 : 1.3);
+export const hitTime = (o: Outcome) => (o.how === 'six' ? 2.2 : o.loft ? 1.6 : o.how === 'miss' || o.how === 'bowled' || o.how === 'edge' ? 0.5 : o.how === 'blocked' ? 1.0 : 1.3);
 /** The ball after a shot, t seconds after the swing. */
 export function afterHit(o: Outcome, d: Delivery, t: number): BallPos {
   const T = hitTime(o);
@@ -245,7 +308,7 @@ export function afterHit(o: Outcome, d: Delivery, t: number): BallPos {
     const s = o.stop * (1 - (1 - u) ** 2);
     return { x: Math.sin(dir) * s, y: Math.cos(dir) * s, h: 0.06 };
   }
-  const total = o.how === 'six' ? o.landAt : o.how === 'overWall' ? o.carry : o.stop;
+  const total = o.how === 'six' ? o.landAt : o.how === 'overWall' || o.how === 'well' ? o.carry : o.stop;
   const s = total * u;
   return { x: Math.sin(dir) * s, y: Math.cos(dir) * s, h: Math.max(0.06, heightAt(s, o.carry, o.top)) };
 }

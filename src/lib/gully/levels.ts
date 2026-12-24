@@ -6,7 +6,10 @@
 import type { Delivery, LaneWindow, OverDef } from './sim';
 import { bowlerNamed } from './bowlers';
 
-export const GULLY_SIZE = 1000;
+import { GULLY_SIZE, makeOver } from './maker';
+import { GULLIES } from './theme';
+
+export { GULLY_SIZE };
 
 const dl = (speed: number, line = 0, bounce = 0.6, onStumps = true): Delivery => ({ speed, line, bounce, onStumps });
 /** Windows of the houses in gully 1: two on each side. */
@@ -46,11 +49,19 @@ export const HAND_MADE: OverDef[] = [
   over(12, 'Pinky', [dl(19, 0.9, 0.45, false), dl(19.5, -0.8), dl(20), dl(20, 0.8), dl(20.5, -0.5), dl(21)], 20, { window: 0.21 }),
 ];
 
-/** How many overs exist so far (players never see this number). */
-export function oversAvailable(): number { return HAND_MADE.length; }
+/** Gullies whose overs are made so far. */
+export const GULLIES_MADE = 1;
+/** How many overs exist so far: 1,000 for each gully that is made (players never see this number). */
+export function oversAvailable(): number { return Math.min(GULLIES.length, GULLIES_MADE) * GULLY_SIZE; }
 
+const cache = new Map<number, OverDef>();
 export function getOver(n: number): OverDef {
   if (!Number.isInteger(n) || n < 1 || n > oversAvailable()) throw new Error(`No over ${n}`);
-  return HAND_MADE[n - 1];
+  const hit = cache.get(n); if (hit) return hit;
+  const gully = Math.ceil(n / GULLY_SIZE), local = n - (gully - 1) * GULLY_SIZE;
+  const o = n <= HAND_MADE.length ? HAND_MADE[n - 1] : makeOver(gully, local);
+  if (cache.size > 300) cache.clear();
+  cache.set(n, o);
+  return o;
 }
 export const gullyOf = (n: number) => Math.ceil(n / GULLY_SIZE);
