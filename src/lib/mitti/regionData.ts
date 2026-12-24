@@ -142,3 +142,22 @@ MORE_REGIONS[8] = { farms: GHATS, crops: ['rice',  'ragi',  'groundnut',  'cowpe
   rabi: [{ name: 'Sankranti', crop: 'rice', boost: 1.3 }, { name: 'Sankranti', crop: 'chana', boost: 1.3 }],
   zaid: [{ name: 'Gudi Padwa', crop: 'cowpea', boost: 1.3 }],
 } };
+
+// ------------------------------------------------------------------ region 9: Central India forest farms
+const CENTRAL: FarmDef[] = [
+  { name: 'Mahua trees at the forest edge', layout: ['TTG.H.TT',  'TFFF.FFT',  'GFFF.FFG',  '...W....',  'PFFF.FFG',  'TTTG.GTT'], start: { water: 46, food: 48, life: 60 }, well: 65, wet: 1.05, crops: ['kodo',  'kutki',  'tur',  'chana',  'genda'] },
+  { name: 'Black cotton soil farm', layout: ['TT.H..TT',  'TFFFF.FF',  'GFFFF.FF',  '........',  'GFFFF.FW',  'TTGG.GTT'], start: { water: 50, food: 56, life: 46 }, well: 70, wet: 1.0, crops: ['cotton',  'soybean',  'chana',  'tur',  'genda'] },
+  { name: 'Tribal hamlet fields', layout: ['TTT.H.TT',  'TFF.FFFT',  'PFF.FFFG',  '........',  'GFF.FFFW',  'TTTG.GTT'], start: { water: 46, food: 46, life: 58 }, well: 60, wet: 1.05, crops: ['kodo',  'kutki',  'tur',  'genda'] },
+  { name: 'Sal forest clearing', layout: ['TTG.H.TT',  'TFFF.FFT',  'GFFF.FFG',  '...W....',  'PFFF.FFG',  'TTTG.GTT'], start: { water: 48, food: 46, life: 62 }, well: 65, wet: 1.1, crops: ['kutki',  'kodo',  'soybean',  'chana',  'genda'] },
+  { name: 'Soybean plateau farm', layout: ['TG.H.W.T',  'GFFFF.FG',  'GFFFF.FG',  '........',  'PFFFF.FG',  'GFFFF.FG',  'TTGG.GTT'], start: { water: 48, food: 50, life: 48 }, well: 70, wet: 1.0, crops: ['soybean',  'chana',  'kodo',  'cotton',  'genda'] },
+  { name: 'Stony hill farm', layout: ['TT.H..TT',  'TFFFF.FF',  'GFFFF.FF',  '........',  'GFFFF.FW',  'TTGG.GTT'], start: { water: 38, food: 40, life: 46 }, well: 55, wet: 0.95, crops: ['kutki',  'kodo',  'tur',  'genda'] },
+  { name: 'Village tank (talab) farm', layout: ['TTT.H.TT',  'TFF.FFFT',  'PFF.FFFG',  '........',  'GFF.FFFW',  'TTTG.GTT'], start: { water: 52, food: 52, life: 52 }, well: 75, wet: 1.05, crops: ['kodo',  'soybean',  'chana',  'tur',  'genda'] },
+  { name: 'Narmada bank farm', layout: ['TG.H.W.T',  'GFFFF.FG',  'GFFFF.FG',  '........',  'PFFFF.FG',  'GFFFF.FG',  'TTGG.GTT'], start: { water: 54, food: 54, life: 54 }, well: 90, wet: 1.15, crops: ['cotton',  'soybean',  'chana',  'kodo',  'genda'] },
+  { name: 'Forest produce farm', layout: ['TTG.H.TT',  'TFFF.FFT',  'GFFF.FFG',  '...W....',  'PFFF.FFG',  'TTTG.GTT'], start: { water: 48, food: 48, life: 64 }, well: 65, wet: 1.1, crops: ['kutki',  'kodo',  'tur',  'chana',  'genda'] },
+  { name: 'The gond family farm', layout: ['TTG.H..WT',  'TFFFF.FFF',  'GFFFF.FFF',  '.........',  'PFFFF.FFF',  'GFFFF.FFF',  'TTTGG.GTT'], start: { water: 48, food: 50, life: 58 }, well: 75, wet: 1.05, crops: ['kodo',  'kutki',  'cotton',  'soybean',  'tur',  'chana',  'genda'] },
+];
+MORE_REGIONS[9] = { farms: CENTRAL, crops: ['kodo',  'kutki',  'cotton',  'soybean',  'tur',  'chana',  'genda'], finale: 'Nuakhai', heat: 0.6, festivals: {
+  kharif: [{ name: 'Nuakhai', crop: 'kodo', boost: 1.3 }, { name: 'Pola', crop: 'soybean', boost: 1.25 }, { name: 'Diwali', crop: 'genda', boost: 1.7 }],
+  rabi: [{ name: 'Cherchera', crop: 'chana', boost: 1.3 }],
+  zaid: [{ name: 'Akti', crop: 'kutki', boost: 1.3 }],
+} };
