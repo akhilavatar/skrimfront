@@ -12,7 +12,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Lock, Settings } from 'lucide-react';
 import { useGameNav } from '../lib/gameNav';
 import { DISTRICTS, DISTRICT_SIZE } from '../lib/unbound/districts';
-import { casesAvailable } from '../lib/unbound/levels';
+import { casesAvailable, isStory } from '../lib/unbound/levels';
 import { cachedAll, caseOpen, districtOpen, highestDone, loadAll, nextInDistrict, starsAt, UNLOCK_AFTER, type AllProgress } from '../lib/unbound/progress';
 import { OUTFITS, outfitsOwned } from '../lib/unbound/unlocks';
 import { loadOutfit } from '../lib/unbound/settings';
@@ -74,11 +74,11 @@ function CaseMap({ all, onPlay }: { all: AllProgress; onPlay: (n: number) => voi
           {Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i).map((n) => {
             const open = caseOpen(all, n);
             const stars = starsAt(all, n);
-            const big = n % 100 === 0, challenge = n % 10 === 0;
+            const story = isStory(n), big = n % 100 === 0, challenge = n % 10 === 0;
             return (
               <button key={n} disabled={!open} onClick={() => onPlay(n)} aria-label={t('case', { n: fmt(n) })}
-                className={`aspect-square rounded-xl flex flex-col items-center justify-center border ${open ? (challenge ? 'bg-amber-400/15 border-amber-300/50' : 'bg-white/5 border-white/10') : 'bg-white/[0.02] border-white/5'}`}>
-                {open ? <span className="text-white font-black text-sm">{big ? '💥' : challenge ? '⭐' : fmt(n)}</span> : <Lock className="w-4 h-4 text-white/50" />}
+                className={`aspect-square rounded-xl flex flex-col items-center justify-center border ${open ? (story ? 'bg-rose-500/20 border-rose-300/60' : challenge ? 'bg-amber-400/15 border-amber-300/50' : 'bg-white/5 border-white/10') : 'bg-white/[0.02] border-white/5'}`}>
+                {open ? <span className="text-white font-black text-sm">{story ? '📖' : big ? '💥' : challenge ? '⭐' : fmt(n)}</span> : <Lock className="w-4 h-4 text-white/50" />}
                 <span className="text-[10px] text-amber-300 leading-none mt-0.5">{stars ? '★'.repeat(stars) : ' '}</span>
               </button>
             );

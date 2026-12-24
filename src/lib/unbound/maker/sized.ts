@@ -7,7 +7,7 @@ import type { CaseDef } from '../case/types';
 import { playCase } from '../case/check';
 import { teamFor } from '../team';
 import { makeCase } from './maker';
-import { estimateSeconds, TARGET } from './time';
+import { estimateSeconds, STORY_TARGET, TARGET } from './time';
 import { SEEDS } from './seeds';
 
 export interface Verdict { ok: boolean; problems: string[]; seconds: number }
@@ -18,8 +18,9 @@ export function verify(def: CaseDef): Verdict {
   const seconds = estimateSeconds(def);
   const problems = [...r.problems];
   if (!r.ok && !problems.length) problems.push('could not be played to the end');
-  if (seconds < TARGET[0]) problems.push(`too short (${Math.round(seconds / 60)} min)`);
-  if (seconds > TARGET[1]) problems.push(`too long (${Math.round(seconds / 60)} min)`);
+  const [lo, hi] = def.story ? STORY_TARGET : TARGET;
+  if (seconds < lo) problems.push(`too short (${Math.round(seconds / 60)} min)`);
+  if (seconds > hi) problems.push(`too long (${Math.round(seconds / 60)} min)`);
   return { ok: problems.length === 0, problems, seconds };
 }
 

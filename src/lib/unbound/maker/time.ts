@@ -13,6 +13,8 @@ import { simulate } from '../fight/sim';
 import { simulateChase } from '../chase/sim';
 
 export const TARGET: [number, number] = [900, 1800];
+/** Story missions are longer: 30 to 60 minutes. */
+export const STORY_TARGET: [number, number] = [1800, 3600];
 /** Real seconds for each kind of step, for a careful player who reads everything and stops to think. */
 export const STEP = {
   brief: 40, read: 6, look: 6, empty: 4, cctv: 35, calls: 25, task: 25, question: 10, show: 12, name: 15,
