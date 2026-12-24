@@ -39,12 +39,19 @@ import { BRACELETS, braceletsFor, POWER_CD, type BraceletId } from '../lib/vanar
 import { loadPicked, savePicked, tiersFor, unlockedFor, upgradeAt, WEAPONS, weaponOpeningAt, weaponTitle, type WeaponId } from '../lib/vanara/weapons';
 import type { Renderer } from '../lib/vanara/render3d';
 import { create2D } from '../lib/vanara/render2d';
+import { useVanaraT } from '../lib/vanara/i18n';
+import { GameSound, loadQuality, loadSound } from '../lib/vanara/sound';
+import { markSeen, sceneAfter, sceneBefore, seen, SPEAKERS, storyOn, type Scene } from '../lib/vanara/story';
+import { VanaraSettings } from '../components/vanara/VanaraSettings';
 
 const PAGE = 100;
 const fmt = (n: number) => n.toLocaleString('en-IN');
+const daily0 = (n: number) => n === 0;
 
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
 function quality(): 'low' | 'medium' | 'high' {
+  const pref = loadQuality();
+  if (pref !== 'auto') return pref;
   const cores = navigator.hardwareConcurrency || 4, mem = (navigator as any).deviceMemory || 4;
   if (cores <= 4 || mem <= 3) return 'low';
   if (cores <= 6) return 'medium';
@@ -52,29 +59,49 @@ function quality(): 'low' | 'medium' | 'high' {
 }
 /** What's new in each part (100 levels) of a kingdom. */
 function partNote(part: number): string {
-  return part >= 5 ? 'New: three-rope swings, creature gauntlets, log lifts'
-    : part >= 3 ? 'Rope chains, stone beetles, floating logs'
-    : part === 2 ? 'New: rope chains, stone beetles, floating logs, 🕊️ Saras the crane'
-    : part === 1 ? 'New friend: 🐅 Bagh the tiger'
-    : 'Ropes, boars, snakes, hornets · friends 🐘 Haathi and 🦚 Mor';
+  return part >= 5 ? 'part5' : part >= 3 ? 'part3' : part === 2 ? 'part2' : part === 1 ? 'part1' : 'part0';
+}
+
+/** A story scene: who's speaking and what they say, one line at a time. */
+function StoryScene({ scene, onDone }: { scene: Scene; onDone: () => void }) {
+  const { t } = useVanaraT();
+  const [i, setI] = useState(0);
+  const line = scene.lines[i];
+  const who = SPEAKERS[line.who];
+  const name = line.who === 'boss' ? (line.vars?.b || who.name) : who.name;
+  const next = () => { if (i + 1 < scene.lines.length) setI(i + 1); else onDone(); };
+  return (
+    <div role="dialog" aria-modal="true" aria-label={t('watchStory')} className="fixed inset-0 z-[420] bg-black/70 flex items-end justify-center p-3" onClick={next}>
+      <div className="w-full max-w-md rounded-3xl bg-[#14110b] border border-amber-200/20 p-4 mb-[calc(var(--bottom-nav-h)+0.5rem)]" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-3 mb-2">
+          <span className="text-4xl" aria-hidden="true">{who.emoji}</span>
+          <p className="text-amber-200 font-black">{name}</p>
+          <button onClick={onDone} className="ml-auto px-3 py-1.5 rounded-xl bg-white/10 text-white/80 text-xs font-bold">{t('skip')}</button>
+        </div>
+        <p className="text-white text-base leading-snug min-h-[3rem]">{t(line.key, line.vars)}</p>
+        <button autoFocus onClick={next} className="w-full mt-3 py-2.5 rounded-2xl bg-amber-400 text-black font-black">{i + 1 < scene.lines.length ? t('next') : t('continue')}</button>
+      </div>
+    </div>
+  );
 }
 
 function DailyBoard({ board, onClose }: { board: LeaderboardEntry[] | null; onClose: () => void }) {
+  const { t } = useVanaraT();
   return (
-    <div role="dialog" aria-modal="true" aria-label="Today's board" className="fixed inset-0 z-[400] bg-black/75 flex items-end sm:items-center justify-center" onClick={onClose}>
+    <div role="dialog" aria-modal="true" aria-label={t('todaysBoard')} className="fixed inset-0 z-[400] bg-black/75 flex items-end sm:items-center justify-center" onClick={onClose}>
       <div className="w-full max-w-sm max-h-[75dvh] overflow-y-auto bg-[#0F0F17] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5" onClick={(e) => e.stopPropagation()}>
-        <p className="text-white font-black text-lg">📅 Today's board</p>
-        <p className="text-white/50 text-xs mb-3">Aaj ka Van · one new level every day at 6 AM</p>
-        {board === null ? <p className="text-white/60 text-sm py-6 text-center">Loading…</p>
-          : board.length === 0 ? <p className="text-white/60 text-sm py-6 text-center">No scores yet today. Be the first!</p>
+        <p className="text-white font-black text-lg">📅 {t('todaysBoard')}</p>
+        <p className="text-white/50 text-xs mb-3">{t('dailyLine')}</p>
+        {board === null ? <p className="text-white/60 text-sm py-6 text-center">{t('loading')}</p>
+          : board.length === 0 ? <p className="text-white/60 text-sm py-6 text-center">{t('noScores')}</p>
           : board.map((e) => (
             <div key={e.rank} className={`flex items-center gap-3 py-2 px-2 rounded-xl ${e.isMe ? 'bg-emerald-400/15' : ''}`}>
               <span className="w-7 text-right text-white/60 text-sm font-bold">{e.rank}</span>
-              <span className="flex-1 text-white text-sm truncate">{e.isMe ? 'You' : (e.displayName || e.username || 'Player')}</span>
+              <span className="flex-1 text-white text-sm truncate">{e.isMe ? t('you') : (e.displayName || e.username || 'Player')}</span>
               <span className="text-emerald-300 text-sm font-black">{fmt(e.score)}</span>
             </div>
           ))}
-        <button onClick={onClose} className="w-full mt-4 py-3 rounded-2xl bg-white/10 text-white font-bold">Close</button>
+        <button onClick={onClose} className="w-full mt-4 py-3 rounded-2xl bg-white/10 text-white font-bold">{t('close')}</button>
       </div>
     </div>
   );
@@ -98,6 +125,7 @@ function KingdomMap({ all, onPlay, onDaily }: { all: KingdomProgress; onPlay: (l
   const last = Math.min(first + PAGE - 1, base + KINGDOM_SIZE, levelsAvailable());
   const th = kingdomTheme(kingdom);
   const allDone = next >= levelsAvailable() && starsAt(all, levelsAvailable()) > 0;
+  const { t } = useVanaraT();
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--bottom-nav-h)+3rem)] w-full">
@@ -110,27 +138,27 @@ function KingdomMap({ all, onPlay, onDaily }: { all: KingdomProgress; onPlay: (l
                 className={`shrink-0 min-w-[150px] rounded-2xl p-3 text-left border bg-gradient-to-br ${k.card} ${k.kingdom === kingdom ? 'border-white' : 'border-white/10'} ${isOpen ? '' : 'opacity-40'}`}>
                 <p className="text-2xl leading-none">{isOpen ? k.emoji : '🔒'}</p>
                 <p className="text-black/80 font-black text-sm mt-1">{k.name}</p>
-                <p className="text-black/60 text-[11px] font-bold">{isOpen ? `★ ${fmt(all[k.kingdom - 1]?.totalStars ?? 0)}` : `Opens after level ${fmt((k.kingdom - 2) * KINGDOM_SIZE + UNLOCK_AFTER)}`}</p>
+                <p className="text-black/60 text-[11px] font-bold">{isOpen ? `★ ${fmt(all[k.kingdom - 1]?.totalStars ?? 0)}` : t('openAfter', { n: fmt((k.kingdom - 2) * KINGDOM_SIZE + UNLOCK_AFTER) })}</p>
               </button>
             );
           })}
         </div>
         <button onClick={onDaily} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-3 flex items-center gap-3 text-left">
           <span className="text-2xl" aria-hidden="true">📅</span>
-          <span className="flex-1"><span className="block text-white font-black text-sm">Aaj ka Van · today's level</span><span className="block text-white/55 text-xs">The same level for everyone today. New at 6 AM.</span></span>
-          <span className="px-3 py-1.5 rounded-xl bg-emerald-400 text-black text-xs font-black">Play</span>
+          <span className="flex-1"><span className="block text-white font-black text-sm">{t('dailyTitle')}</span><span className="block text-white/55 text-xs">{t('dailyLine')}</span></span>
+          <span className="px-3 py-1.5 rounded-xl bg-emerald-400 text-black text-xs font-black">{t('play')}</span>
         </button>
         <div className={`rounded-3xl bg-gradient-to-br ${th.card} p-4 mb-4 flex items-center gap-3`}>
           <div className="flex-1">
-            <p className="text-black/60 text-xs font-bold uppercase tracking-widest">{allDone ? 'More levels soon' : th.name}</p>
-            <p className="text-black text-2xl font-black">Level {fmt(next)}</p>
-            <p className="text-black/70 text-xs font-bold flex items-center gap-1 mt-0.5"><Star className="w-3 h-3 fill-black/70" /> {fmt(totalStars(all))} stars · {th.tagline}</p>
+            <p className="text-black/60 text-xs font-bold uppercase tracking-widest">{allDone ? t('moreSoon') : th.name}</p>
+            <p className="text-black text-2xl font-black">{t('level')} {fmt(next)}</p>
+            <p className="text-black/70 text-xs font-bold flex items-center gap-1 mt-0.5"><Star className="w-3 h-3 fill-black/70" /> {fmt(totalStars(all))} {t('stars')} · {th.tagline}</p>
           </div>
-          <button onClick={() => onPlay(next)} className="px-6 py-3 rounded-2xl bg-black text-white font-black">Play</button>
+          <button onClick={() => onPlay(next)} className="px-6 py-3 rounded-2xl bg-black text-white font-black">{t('play')}</button>
         </div>
         <div className="flex items-center gap-2 mb-3">
           <button onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0} aria-label="Previous levels" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30"><ChevronLeft className="w-4 h-4 text-white" /></button>
-          <p className="flex-1 text-center text-white font-black text-sm">Levels {fmt(first)}–{fmt(last)}<span className="block text-white/55 text-[11px] font-bold">{partNote(planFor(first).part)}</span></p>
+          <p className="flex-1 text-center text-white font-black text-sm">{t('levels')} {fmt(first)}–{fmt(last)}<span className="block text-white/55 text-[11px] font-bold">{t(partNote(planFor(first).part))}</span></p>
           <button onClick={() => setPage((p) => Math.min(pages - 1, p + 1))} disabled={page >= pages - 1} aria-label="Next levels" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30"><ChevronRight className="w-4 h-4 text-white" /></button>
         </div>
         <div className="grid grid-cols-5 gap-2">
@@ -142,12 +170,12 @@ function KingdomMap({ all, onPlay, onDaily }: { all: KingdomProgress; onPlay: (l
                 className={`aspect-square rounded-2xl border flex flex-col items-center justify-center gap-0.5 active:scale-95 transition
                   ${!isOpen ? 'bg-white/[0.02] border-white/5 text-white/20' : lvl === next ? 'bg-emerald-400/20 border-emerald-300 text-white' : 'bg-white/5 border-white/10 text-white'}`}>
                 {!isOpen ? <Lock className="w-3.5 h-3.5" /> : <span className="text-sm font-black leading-none">{(lvl - base) % 100 === 0 ? '👑' : (lvl - base) % 10 === 0 ? '⚔️' : (lvl - base) % 5 === 0 ? '🌿' : ''}{lvl}</span>}
-                {isOpen && <span className="text-[10px] leading-none text-yellow-300">{st ? '★'.repeat(st) + '☆'.repeat(3 - st) : lvl === next ? 'play' : ''}</span>}
+                {isOpen && <span className="text-[10px] leading-none text-yellow-300">{st ? '★'.repeat(st) + '☆'.repeat(3 - st) : lvl === next ? '▶' : ''}</span>}
               </button>
             );
           })}
         </div>
-        <p className="text-center text-white/60 text-xs mt-4">Ring the bell to finish. Creatures you beat are healed, never hurt. ⚔️ boss · 👑 guardian · 🌿 breather</p>
+        <p className="text-center text-white/60 text-xs mt-4">{t('mapNote')} {t('legend')}</p>
       </div>
     </div>
   );
@@ -157,11 +185,11 @@ function KingdomMap({ all, onPlay, onDaily }: { all: KingdomProgress; onPlay: (l
 
 interface Hud { kaudi: number; hearts: number; progress: number; spin: number; friends: string; boss: number; power: number }
 /** Animal friends: freed from cages, each helps for the rest of the level. */
-const FRIENDS: Record<string, { emoji: string; name: string; help: string }> = {
-  haathi: { emoji: '🐘', name: 'Haathi', help: 'smashes cracked walls' },
-  mor: { emoji: '🦚', name: 'Mor', help: 'hold jump while falling to glide' },
-  bagh: { emoji: '🐅', name: 'Bagh', help: 'you run faster' },
-  saras: { emoji: '🕊️', name: 'Saras', help: 'press jump a third time in the air' },
+const FRIENDS: Record<string, { emoji: string; name: string }> = {
+  haathi: { emoji: '🐘', name: 'Haathi' },
+  mor: { emoji: '🦚', name: 'Mor' },
+  bagh: { emoji: '🐅', name: 'Bagh' },
+  saras: { emoji: '🕊️', name: 'Saras' },
 };
 interface Result {
   won: boolean; stars: number; score: number; kaudi: number; total: number; calmed: number; canContinue: boolean;
@@ -177,6 +205,7 @@ interface GameProps {
 interface Held { left: boolean; right: boolean; jump: boolean; attack: boolean; dash: boolean; special: boolean; power?: boolean }
 
 function Game(props: GameProps) {
+  const { t: tx } = useVanaraT();
   const [level, setLevel] = useState<Level | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -187,17 +216,26 @@ function Game(props: GameProps) {
   if (failed) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-4 p-6 text-center">
-        <p className="text-white font-black text-xl">This level isn't here yet</p>
-        <button onClick={props.onMap} className="px-5 py-3 rounded-2xl bg-white/10 text-white font-bold">Back to levels</button>
+        <p className="text-white font-black text-xl">{tx('notHere')}</p>
+        <button onClick={props.onMap} className="px-5 py-3 rounded-2xl bg-white/10 text-white font-bold">{tx('backToLevels')}</button>
       </div>
     );
   }
-  if (!level) return <div className="flex-1 flex items-center justify-center text-white/70 text-sm font-bold">Getting the level ready…</div>;
+  if (!level) return <div className="flex-1 flex items-center justify-center text-white/70 text-sm font-bold">{tx('gettingReady')}</div>;
   return <Play {...props} level={level} />;
 }
 
 function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { level: Level }) {
+  const { t } = useVanaraT();
   const th = kingdomTheme(level.kingdom);
+  const soundRef = useRef<GameSound | null>(null);
+  // story: a scene before this level (once), and one after its first clear
+  const [scene, setScene] = useState<Scene | null>(() => {
+    if (daily0(levelNo) || !storyOn()) return null;
+    const sc = sceneBefore(levelNo, level.boss?.name);
+    return sc && !seen(sc.id) ? sc : null;
+  });
+  const endScene = (sc: Scene) => { markSeen(sc.id); setScene(null); };
   const daily = levelNo === 0;
   const open = daily || levelOpen(all, levelNo);
   const [board, setBoard] = useState<LeaderboardEntry[] | null>(null);
@@ -239,6 +277,10 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
     setHud({ kaudi: 0, hearts: HEARTS, progress: 0, spin: 1, friends: '', boss: -1, power: 1 });
     finishedRef.current = false;
     score.beginSession();
+    // sounds start from this tap (browsers need one)
+    soundRef.current?.dispose();
+    soundRef.current = new GameSound(loadSound(), level.kingdom, !!level.boss);
+    soundRef.current.start();
     setPhase('playing');
   }, [level, score, picked]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -262,6 +304,8 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
     if (won) {
       confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
       if (!daily) void saveLevel(levelNo, stars as 1 | 2 | 3, pts).then(onSaved);
+      const after = first && storyOn() ? sceneAfter(levelNo, level.boss?.name) : null;
+      if (after && !seen(after.id)) window.setTimeout(() => setScene(after), 1200);
     }
   }, [level, levelNo, daily, onSaved, submitFinalScore]);
 
@@ -296,7 +340,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
         const k = held.current;
         const inp: Input = { dir: k.right && !k.left ? 1 : k.left && !k.right ? -1 : 0, jump: k.jump, attack: k.attack, dash: k.dash, special: k.special, power: !!k.power };
         if (pendingWeapon.current) { inp.weapon = pendingWeapon.current; pendingWeapon.current = null; }
-        while (acc >= DT && s.status === 'playing') { step(s, level, inp); inp.weapon = undefined; acc -= DT; }
+        while (acc >= DT && s.status === 'playing') { step(s, level, inp); inp.weapon = undefined; acc -= DT; soundRef.current?.play(s.events); s.events.length = 0; }
         if (s.weapon !== inHandRef.current) { inHandRef.current = s.weapon; setInHand(s.weapon); }
         s.events.length = 0;
         if (s.status !== 'playing') finish(s);
@@ -306,7 +350,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
         if (friends !== hudFriends.current) {
           const added = s.friends.find((f) => !hudFriends.current.split(',').includes(f));
           hudFriends.current = friends;
-          if (added) { setFriendNote(`${FRIENDS[added].emoji} ${FRIENDS[added].name} joined: ${FRIENDS[added].help}!`); window.setTimeout(() => setFriendNote(null), 3500); }
+          if (added) { setFriendNote(tr0('joined', { f: `${FRIENDS[added].emoji} ${FRIENDS[added].name}`, h: tr0(`help_${added}`) })); window.setTimeout(() => setFriendNote(null), 3500); }
         }
         // the boss bar shows once Veer reaches the arena
         const boss = s.boss && level.boss && s.hero.x >= level.boss.x0 - 2 ? s.boss.hp : -1;
@@ -328,6 +372,8 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
     setPhase('playing');
   };
   const inHandRef = useRef<WeaponId>(picked);
+  const tRef = useRef(t); tRef.current = t;
+  const tr0 = (k: string, v?: Record<string, string | number>) => tRef.current(k, v);
   const hudFriends = useRef('');
   const [friendNote, setFriendNote] = useState<string | null>(null);
   /** Switch to a weapon (while playing), or pick it for the next start. */
@@ -342,7 +388,8 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
     const i = weapons.indexOf(cur);
     choose(weapons[(i + by + weapons.length) % weapons.length]);
   };
-  const pause = () => { if (phaseRef.current === 'playing') setPaused(true); };
+  const pause = () => { if (phaseRef.current === 'playing') { setPaused(true); soundRef.current?.stopMusic(); } };
+  useEffect(() => () => { soundRef.current?.dispose(); soundRef.current = null; }, []);
 
   // keyboard
   const keyRef = useRef<(e: KeyboardEvent, down: boolean) => void>(() => {});
@@ -387,9 +434,9 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-4 p-6 text-center">
         <Lock className="w-10 h-10 text-white/40" />
-        <p className="text-white font-black text-xl">Level {fmt(levelNo)} is locked</p>
-        <p className="text-white/50 text-sm">Finish the levels before it first.</p>
-        <button onClick={onMap} className="px-5 py-3 rounded-2xl bg-white/10 text-white font-bold">Levels</button>
+        <p className="text-white font-black text-xl">{t('locked', { n: fmt(levelNo) })}</p>
+        <p className="text-white/50 text-sm">{t('playBefore')}</p>
+        <button onClick={onMap} className="px-5 py-3 rounded-2xl bg-white/10 text-white font-bold">{t('levels')}</button>
       </div>
     );
   }
@@ -408,7 +455,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
   return (
     <>
       {wheel && (
-        <div role="dialog" aria-modal="true" aria-label="Weapons" className="fixed inset-0 z-[400] bg-black/60 flex items-center justify-center" onClick={() => setWheel(false)}>
+        <div role="dialog" aria-modal="true" aria-label={t('weapons')} className="fixed inset-0 z-[400] bg-black/60 flex items-center justify-center" onClick={() => setWheel(false)}>
           <div className="grid grid-cols-5 gap-2 p-4 rounded-3xl bg-[#0F0F17] border border-white/10" onClick={(e) => e.stopPropagation()}>
             {weapons.map((id) => (
               <button key={id} onClick={() => choose(id)} aria-label={weaponTitle(id, tiers[id], level.kingdom)}
@@ -420,17 +467,18 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
         </div>
       )}
       {boardOpen && <DailyBoard board={board} onClose={() => setBoardOpen(false)} />}
-      <GamePauseSheet open={paused} onResume={() => setPaused(false)} onRestart={() => { setPaused(false); start(); }} onQuit={() => { setPaused(false); onMap(); }} quitLabel="Quit to levels" />
+      {scene && <StoryScene scene={scene} onDone={() => endScene(scene)} />}
+      <GamePauseSheet open={paused} onResume={() => { setPaused(false); soundRef.current?.start(); }} onRestart={() => { setPaused(false); start(); }} onQuit={() => { setPaused(false); onMap(); }} quitLabel={t('backToLevels')} />
       <div className="flex items-center justify-between px-4 pt-4 pb-2">
         <button onClick={onMap} aria-label="Back to levels" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="text-center">
-          <p className="text-white font-black text-lg">{daily ? '📅 Aaj ka Van' : `Level ${fmt(levelNo)}`}</p>
-          <p className="text-emerald-300 text-xs font-bold">{daily ? "Today's level" : `${level.name} · ${th.name}`}</p>
+          <p className="text-white font-black text-lg">{daily ? '📅 Aaj ka Van' : `${t('level')} ${fmt(levelNo)}`}</p>
+          <p className="text-emerald-300 text-xs font-bold">{daily ? t('todaysLevel') : `${level.name} · ${th.name}`}</p>
         </div>
         <button onClick={pause} aria-label="Pause" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Pause className="w-4 h-4 text-white" /></button>
       </div>
       <div className="flex items-center justify-center gap-3 px-4 pb-2 text-xs font-bold">
-        <span className="flex items-center gap-0.5" aria-label={`${hud.hearts} hearts left`}>{Array.from({ length: HEARTS }, (_, i) => <Heart key={i} className={`w-4 h-4 ${i < hud.hearts ? 'fill-red-500 text-red-500' : 'text-white/20'}`} />)}</span>
+        <span className="flex items-center gap-0.5" aria-label={`${hud.hearts} ♥`}>{Array.from({ length: HEARTS }, (_, i) => <Heart key={i} className={`w-4 h-4 ${i < hud.hearts ? 'fill-red-500 text-red-500' : 'text-white/20'}`} />)}</span>
         <span className="px-2.5 py-1 rounded-full bg-white/5 text-amber-100">🐚 {hud.kaudi}/{level.kaudi.length}</span>
         {hud.friends && <span className="px-2 py-1 rounded-full bg-white/5" aria-label={`Friends: ${hud.friends.split(',').map((f) => FRIENDS[f]?.name).join(', ')}`}>{hud.friends.split(',').map((f) => FRIENDS[f]?.emoji).join('')}</span>}
         {weapons.length > 1 && <span className="px-2.5 py-1 rounded-full bg-white/5 text-white/80">{WEAPONS[inHand].emoji} {WEAPONS[inHand].name}{tiers[inHand] ? ` ★${tiers[inHand]}` : ''}</span>}
@@ -439,10 +487,10 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
 
       <div className="relative mx-3 rounded-3xl overflow-hidden border border-white/10 select-none" style={{ touchAction: 'none' }} onContextMenu={(e) => e.preventDefault()}>
         <canvas ref={canvasRef} className="block w-full" style={{ height: 'min(58dvh, 66vw)' }} />
-        {loading && <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-white text-sm font-bold">Getting the level ready…</div>}
+        {loading && <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-white text-sm font-bold">{t('gettingReady')}</div>}
         {hud.boss >= 0 && level.boss && phase === 'playing' && (
           <div className="absolute top-2 inset-x-0 mx-auto w-[70%] max-w-xs" aria-label={`${level.boss.name}: ${hud.boss} of ${level.boss.hp}`}>
-            <p className="text-center text-white text-[11px] font-black drop-shadow">{hud.boss > 0 ? `${level.boss.name} · hit it while it's dizzy` : `${level.boss.name} is calm. Ring the bell!`}</p>
+            <p className="text-center text-white text-[11px] font-black drop-shadow">{hud.boss > 0 ? t('bossHint', { b: level.boss.name }) : t('bossCalm', { b: level.boss.name })}</p>
             <div className="h-2 rounded-full bg-black/50 overflow-hidden"><div className="h-full bg-red-500 transition-all" style={{ width: `${(hud.boss / level.boss.hp) * 100}%` }} /></div>
           </div>
         )}
@@ -450,9 +498,9 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
         {phase === 'ready' && !loading && (
           <button onClick={start} className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 text-center p-4">
             <span className="text-white text-2xl font-black">{level.name}</span>
-            <span className="text-white/80 text-sm mt-1 max-w-xs">Run, jump twice, hold jump near a rope to swing, and press Lathi to calm creatures (three quick hits crack a beetle's shell). Ring the bell at the gate.</span>
+            <span className="text-white/80 text-sm mt-1 max-w-xs">{t('readyHelp')}</span>
             {weapons.length > 1 && (
-              <span className="mt-3 flex flex-wrap justify-center gap-1.5 max-w-sm" role="radiogroup" aria-label="Pick a weapon">
+              <span className="mt-3 flex flex-wrap justify-center gap-1.5 max-w-sm" role="radiogroup" aria-label={t('pickWeapon')}>
                 {weapons.map((id) => (
                   <span key={id} role="radio" aria-checked={picked === id} tabIndex={0} aria-label={weaponTitle(id, tiers[id], level.kingdom)}
                     onClick={(e) => { e.stopPropagation(); choose(id); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); choose(id); } }}
@@ -462,30 +510,30 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
                 ))}
               </span>
             )}
-            {weapons.length > 1 && <span className="text-white/60 text-[11px] mt-1 max-w-xs">{WEAPONS[picked].line}</span>}
-            <span className="mt-4 px-5 py-2.5 rounded-2xl bg-emerald-400 text-black font-black">Tap to start</span>
+            {weapons.length > 1 && <span className="text-white/60 text-[11px] mt-1 max-w-xs">{t(`w_${picked}`)}</span>}
+            <span className="mt-4 px-5 py-2.5 rounded-2xl bg-emerald-400 text-black font-black">{t('tapToStart')}</span>
           </button>
         )}
         {phase === 'result' && result && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/60 p-4">
             <div className="w-full max-w-xs rounded-3xl bg-[#0F0F17] border border-white/10 p-5 text-center">
-              <p className="text-white text-xl font-black">{result.won ? '🔔 Bell rung!' : 'Out of hearts'}</p>
-              {result.canContinue && <button onClick={carryOn} className="w-full mt-3 py-3 rounded-2xl bg-emerald-400 text-black font-black">🚩 Carry on from the flag</button>}
-              {result.canContinue && <p className="text-white/50 text-[11px] mt-1">The level then gives 1 star.</p>}
-              {result.newWeapon && <p className="mt-2 rounded-2xl bg-emerald-400/15 border border-emerald-300/40 p-2 text-emerald-200 text-sm font-black">{WEAPONS[result.newWeapon].emoji} New weapon: {WEAPONS[result.newWeapon].name}!<span className="block text-[11px] font-bold text-white/70">{WEAPONS[result.newWeapon].line} Pick it on the next level.</span></p>}
-              {result.bracelet && <p className="mt-2 rounded-2xl bg-sky-400/15 border border-sky-300/40 p-2 text-sky-200 text-sm font-black">{BRACELETS.find((b) => b.id === result.bracelet)!.emoji} {BRACELETS.find((b) => b.id === result.bracelet)!.name}!<span className="block text-[11px] font-bold text-white/70">{BRACELETS.find((b) => b.id === result.bracelet)!.line} Use it with the Power button or L.</span></p>}
-              {result.upgrade && <p className="mt-2 rounded-2xl bg-amber-400/15 border border-amber-300/40 p-2 text-amber-200 text-sm font-black">⬆ Upgrade: {weaponTitle(result.upgrade, (tiers[result.upgrade] ?? 0) + 1, level.kingdom)}<span className="block text-[11px] font-bold text-white/70">Stronger, longer reach and faster.</span></p>}
+              <p className="text-white text-xl font-black">{result.won ? t('bellRung') : t('outOfHearts')}</p>
+              {result.canContinue && <button onClick={carryOn} className="w-full mt-3 py-3 rounded-2xl bg-emerald-400 text-black font-black">{t('carryOn')}</button>}
+              {result.canContinue && <p className="text-white/50 text-[11px] mt-1">{t('oneStar')}</p>}
+              {result.newWeapon && <p className="mt-2 rounded-2xl bg-emerald-400/15 border border-emerald-300/40 p-2 text-emerald-200 text-sm font-black">{WEAPONS[result.newWeapon].emoji} {t('newWeapon', { w: WEAPONS[result.newWeapon].name })}<span className="block text-[11px] font-bold text-white/70">{t(`w_${result.newWeapon}`)} {t('pickNext')}</span></p>}
+              {result.bracelet && <p className="mt-2 rounded-2xl bg-sky-400/15 border border-sky-300/40 p-2 text-sky-200 text-sm font-black">{BRACELETS.find((b) => b.id === result.bracelet)!.emoji} {BRACELETS.find((b) => b.id === result.bracelet)!.name}!<span className="block text-[11px] font-bold text-white/70">{t(`br_${result.bracelet}`)} {t('usePower')}</span></p>}
+              {result.upgrade && <p className="mt-2 rounded-2xl bg-amber-400/15 border border-amber-300/40 p-2 text-amber-200 text-sm font-black">{t('upgrade', { w: weaponTitle(result.upgrade, (tiers[result.upgrade] ?? 0) + 1, level.kingdom) })}<span className="block text-[11px] font-bold text-white/70">{t('upgradeLine')}</span></p>}
               {result.won && <p className="text-3xl mt-1" aria-label={`${result.stars} stars`}>{'★'.repeat(result.stars)}<span className="text-white/20">{'★'.repeat(3 - result.stars)}</span></p>}
-              <p className="text-white/70 text-sm mt-2">🐚 {result.kaudi}/{result.total} · 💚 {result.calmed} calmed · {fmt(result.score)} points</p>
+              <p className="text-white/70 text-sm mt-2">🐚 {result.kaudi}/{result.total} · 💚 {result.calmed} {t('calmed')} · {fmt(result.score)} {t('points')}</p>
               <p className="text-amber-300 text-xs font-bold mt-1 min-h-4">
-                {score.saveState === 'saving' ? 'Saving…' : score.coinsAwarded ? `+${fmt(score.coinsAwarded)} coins` : score.saveState === 'failed' ? (score.saveMessage ?? 'Not saved') : ''}
+                {score.saveState === 'saving' ? t('saving') : score.coinsAwarded ? `+${fmt(score.coinsAwarded)} ${t('coins')}` : score.saveState === 'failed' ? (score.saveMessage ?? t('notSaved')) : ''}
               </p>
               <div className="flex gap-2 mt-4">
-                <button onClick={start} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold flex items-center justify-center gap-1"><RefreshCw className="w-4 h-4" /> {result.won ? 'Replay' : 'Start over'}</button>
-                {result.won && nextOpen && <button onClick={onNext} className="flex-1 py-3 rounded-2xl bg-emerald-400 text-black font-black">Next</button>}
+                <button onClick={start} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold flex items-center justify-center gap-1"><RefreshCw className="w-4 h-4" /> {result.won ? t('replay') : t('startOver')}</button>
+                {result.won && nextOpen && <button onClick={onNext} className="flex-1 py-3 rounded-2xl bg-emerald-400 text-black font-black">{t('next')}</button>}
               </div>
-              {daily && <button onClick={showBoard} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">Today's board</button>}
-              <button onClick={onMap} className="w-full mt-2 py-2.5 rounded-2xl text-white/70 text-sm font-bold">Levels</button>
+              {daily && <button onClick={showBoard} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">{t('todaysBoard')}</button>}
+              <button onClick={onMap} className="w-full mt-2 py-2.5 rounded-2xl text-white/70 text-sm font-bold">{t('levels')}</button>
             </div>
           </div>
         )}
@@ -493,21 +541,21 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
 
       <div className="flex items-end justify-between px-4 pt-3 gap-3">
         <div className="flex gap-2">
-          <button aria-label="Left" className={`${btn} w-16 h-16 bg-white/10 text-white text-xl active:bg-white/25`} {...hold('left')}>◀</button>
-          <button aria-label="Right" className={`${btn} w-16 h-16 bg-white/10 text-white text-xl active:bg-white/25`} {...hold('right')}>▶</button>
+          <button aria-label={t('left')} className={`${btn} w-16 h-16 bg-white/10 text-white text-xl active:bg-white/25`} {...hold('left')}>◀</button>
+          <button aria-label={t('right')} className={`${btn} w-16 h-16 bg-white/10 text-white text-xl active:bg-white/25`} {...hold('right')}>▶</button>
         </div>
         <div className="flex gap-2 items-end">
           <div className="flex flex-col gap-2">
             {bracelets.length > 0 && (
               <button aria-label={hud.power >= 1 ? 'Bracelet power, ready' : 'Bracelet power, charging'} className={`${btn} relative overflow-hidden w-14 h-10 bg-white/10 text-white text-[11px]`} {...hold('power')}>
                 <span className="absolute inset-x-0 bottom-0 bg-sky-400/70" style={{ height: `${Math.round(hud.power * 100)}%` }} aria-hidden="true" />
-                <span className="relative">{BRACELETS.find((b) => b.id === bracelets[bracelets.length - 1])!.emoji} Power</span>
+                <span className="relative">{BRACELETS.find((b) => b.id === bracelets[bracelets.length - 1])!.emoji} {t('power')}</span>
               </button>
             )}
-            <button aria-label="Dash" className={`${btn} w-14 h-12 bg-sky-400 text-black text-[11px] active:bg-sky-300`} {...hold('dash')}>💨 Dash</button>
+            <button aria-label="Dash" className={`${btn} w-14 h-12 bg-sky-400 text-black text-[11px] active:bg-sky-300`} {...hold('dash')}>💨 {t('dash')}</button>
             <button aria-label={hud.spin >= 1 ? 'Spin, ready' : 'Spin, charging'} className={`${btn} relative overflow-hidden w-14 h-12 bg-white/10 text-white text-[11px]`} {...hold('special')}>
               <span className="absolute inset-x-0 bottom-0 bg-amber-400/70" style={{ height: `${Math.round(hud.spin * 100)}%` }} aria-hidden="true" />
-              <span className="relative">🌀 Spin</span>
+              <span className="relative">🌀 {t('spin')}</span>
             </button>
           </div>
           <div className="flex flex-col gap-2 items-center">
@@ -520,10 +568,10 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
             )}
             <button aria-label={`Attack with ${WEAPONS[inHand].name}`} className={`${btn} w-16 h-16 bg-orange-500 text-black text-sm active:bg-orange-400`} {...hold('attack')}>{WEAPONS[inHand].emoji}<span className="block text-[10px]">{WEAPONS[inHand].name}</span></button>
           </div>
-          <button aria-label="Jump" className={`${btn} w-20 h-20 bg-emerald-400 text-black text-sm active:bg-emerald-300`} {...hold('jump')}>⬆<span className="block text-[11px]">Jump</span></button>
+          <button aria-label={t('jump')} className={`${btn} w-20 h-20 bg-emerald-400 text-black text-sm active:bg-emerald-300`} {...hold('jump')}>⬆<span className="block text-[11px]">{t('jump')}</span></button>
         </div>
       </div>
-      <p className="text-white/45 text-[11px] text-center px-4 pt-2">Keys: ← → run · Space jump · J attack · K spin · Shift dash · 1–0 / Q E weapons · L power · Esc pause</p>
+      <p className="text-white/45 text-[11px] text-center px-4 pt-2">{t('keys')}</p>
     </>
   );
 }
@@ -537,9 +585,14 @@ export default function VanaraVeerScreen() {
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
   useEffect(() => { reload(); }, [reload]);
   const play = (lvl: number) => nav.openLevel({ level: String(lvl) });
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [story, setStory] = useState<Scene | null>(null);
+  const { t } = useVanaraT();
 
   return (
     <div className="h-[100dvh] bg-[#07110b] flex flex-col overflow-hidden">
+      <VanaraSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      {story && <StoryScene scene={story} onDone={() => setStory(null)} />}
       {playing >= 0 ? (
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col pb-[calc(var(--bottom-nav-h)+2rem)]">
           <Game key={playing} levelNo={playing} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
@@ -549,7 +602,11 @@ export default function VanaraVeerScreen() {
           <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
             <button onClick={nav.exit} aria-label="Back" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
             <p className="text-white font-black text-lg">Vanara Veer 🐒</p>
-            <button onClick={() => navigate('/games/leaderboard')} aria-label="Leaderboard" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
+            <div className="flex gap-2">
+              <button onClick={() => setStory(sceneBefore(1))} aria-label={t('watchStory')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center text-lg">📜</button>
+              <button onClick={() => setSettingsOpen(true)} aria-label={t('settings')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center text-lg">⚙️</button>
+              <button onClick={() => navigate('/games/leaderboard')} aria-label="Leaderboard" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
+            </div>
           </div>
           <KingdomMap all={all} onPlay={play} onDaily={() => nav.openLevel({ daily: '1' })} />
         </>
