@@ -47,3 +47,22 @@ MORE_REGIONS[3] = { farms: GANGETIC, crops: ['wheat',  'rice',  'mustard',  'mas
   rabi: [{ name: 'Holi', crop: 'wheat', boost: 1.3 }, { name: 'Holi', crop: 'mustard', boost: 1.3 }, { name: 'Khichdi', crop: 'masoor', boost: 1.3 }],
   zaid: [{ name: 'Satuani', crop: 'moong', boost: 1.3 }],
 } };
+
+// ------------------------------------------------------------------ region 4: Kerala coast
+const KERALA: FarmDef[] = [
+  { name: 'Homestead garden by the backwaters', layout: ['TTT.H.TT',  'TFFF.FFT',  'GFFF.FFG',  '...W....',  'PFFF.FFG',  'TTTG.GTT'], start: { water: 58, food: 56, life: 62 }, well: 85, wet: 1.45, crops: ['rice',  'banana',  'tapioca',  'cowpea',  'genda'] },
+  { name: 'Kuttanad paddy below the sea', layout: ['TTG.H.GT',  'TFF.FFFG',  'PFF.FFFW',  '........',  'GFF.FFFG',  'TTTG.GTT'], start: { water: 64, food: 58, life: 54 }, well: 90, wet: 1.6, crops: ['rice',  'cowpea',  'genda'] },
+  { name: 'Pepper vines on the hill', layout: ['TT.H..TT',  'TFFFF.FF',  'GFFFF.FF',  '........',  'GFFFF.FF',  'TTGW.GTT'], start: { water: 52, food: 54, life: 64 }, well: 75, wet: 1.5, crops: ['pepper',  'tapioca',  'banana',  'cowpea',  'genda'] },
+  { name: 'Banana and tapioca farm', layout: ['TTT.H.TT',  'TFFF.FFT',  'GFFF.FFG',  '...W....',  'PFFF.FFG',  'TTTG.GTT'], start: { water: 54, food: 56, life: 58 }, well: 80, wet: 1.4, crops: ['banana',  'tapioca',  'cowpea',  'rice',  'genda'] },
+  { name: 'Coconut-lined plot by the canal', layout: ['TT.H.W.T',  'TFFF.FFT',  'TFFF.FFT',  '........',  'PFFF.FFG',  'PFFF.FFG',  'TTGG.GTT'], start: { water: 58, food: 54, life: 56 }, well: 85, wet: 1.45, crops: ['rice',  'tapioca',  'cowpea',  'genda'] },
+  { name: 'Laterite slope farm', layout: ['TT.H..TT',  'TFFFF.FF',  'GFFFF.FF',  '........',  'GFFFF.FF',  'TTGW.GTT'], start: { water: 46, food: 44, life: 50 }, well: 70, wet: 1.35, crops: ['tapioca',  'cowpea',  'pepper',  'genda'] },
+  { name: 'Temple land paddy', layout: ['TTG.H.GT',  'TFF.FFFG',  'PFF.FFFW',  '........',  'GFF.FFFG',  'TTTG.GTT'], start: { water: 58, food: 58, life: 54 }, well: 85, wet: 1.5, crops: ['rice',  'banana',  'cowpea',  'genda'] },
+  { name: 'Spice garden farm', layout: ['TTT.H.TT',  'TFFF.FFT',  'GFFF.FFG',  '...W....',  'PFFF.FFG',  'TTTG.GTT'], start: { water: 54, food: 56, life: 66 }, well: 80, wet: 1.5, crops: ['pepper',  'banana',  'tapioca',  'cowpea',  'genda'] },
+  { name: 'Monsoon river bank', layout: ['TT.H.W.T',  'TFFF.FFT',  'TFFF.FFT',  '........',  'PFFF.FFG',  'PFFF.FFG',  'TTGG.GTT'], start: { water: 62, food: 60, life: 56 }, well: 95, wet: 1.6, crops: ['rice',  'banana',  'cowpea',  'genda'] },
+  { name: 'The tharavad family farm', layout: ['TTG.H..WT',  'TFFFF.FFF',  'GFFFF.FFF',  '.........',  'PFFFF.FFF',  'GFFFF.FFF',  'TTGGG.GTT'], start: { water: 56, food: 56, life: 60 }, well: 90, wet: 1.45, crops: ['rice',  'banana',  'tapioca',  'pepper',  'cowpea',  'genda'] },
+];
+MORE_REGIONS[4] = { farms: KERALA, crops: ['rice',  'tapioca',  'banana',  'pepper',  'cowpea',  'genda'], finale: 'Onam', heat: 0.25, festivals: {
+  kharif: [{ name: 'Onam', crop: 'banana', boost: 1.5 }, { name: 'Onam', crop: 'genda', boost: 1.8 }],
+  rabi: [{ name: 'Makaravilakku', crop: 'banana', boost: 1.3 }],
+  zaid: [{ name: 'Vishu', crop: 'cowpea', boost: 1.3 }, { name: 'Vishu', crop: 'banana', boost: 1.3 }],
+} };
