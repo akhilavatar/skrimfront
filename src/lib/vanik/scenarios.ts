@@ -1,6 +1,6 @@
 /**
  * Vanik — the scenarios. Round 1 has the first 10, made by hand on the first
- * Deccan map, one easy rival each. Round 6 adds the scenario maker for all
+ * Deccan map; round 3 gives them rivals with styles and levels. Round 6 adds the scenario maker for all
  * 1,000 of the region.
  *
  * A goal's target is never written by hand: the checker plays the scenario
@@ -10,23 +10,28 @@
 import { playChecker } from './checker';
 import { hash } from './rng';
 import { DECCAN_1 } from './maps';
-import type { GoalKind, ScenarioDef } from './sim';
+import type { BotLevel, BotStyle, GoalKind, ScenarioDef } from './sim';
 
 export const REGION_SIZE = 1_000;
 
-interface Hand { start: number; money: number; turns: number; rival?: { start: number; money: number }; goal: GoalKind; share: number }
+interface Rival { name: string; style: BotStyle; level: BotLevel; start: number; money: number }
+interface Hand { start: number; money: number; turns: number; rivals: Rival[]; goal: GoalKind; share: number }
+
+/** The rival traders (all fictional), one for each style. */
+export const RIVALS: Record<BotStyle, string> = { careful: 'rivalMadhav', builder: 'rivalRatna', baron: 'rivalKesav', guild: 'rivalSarala' };
+const R = (style: BotStyle, level: BotLevel, start: number, money: number): Rival => ({ name: RIVALS[style], style, level, start, money });
 
 const HAND: Hand[] = [
-  { start: 0, money: 100, turns: 6, goal: 'towns', share: 0.6 },
-  { start: 0, money: 100, turns: 7, rival: { start: 3, money: 80 }, goal: 'money', share: 0.6 },
-  { start: 2, money: 100, turns: 7, rival: { start: 6, money: 90 }, goal: 'workshops', share: 0.65 },
-  { start: 5, money: 110, turns: 8, rival: { start: 1, money: 100 }, goal: 'pratishtha', share: 0.62 },
-  { start: 1, money: 100, turns: 8, rival: { start: 4, money: 100 }, goal: 'towns', share: 0.65 },
-  { start: 6, money: 120, turns: 8, rival: { start: 3, money: 100 }, goal: 'money', share: 0.64 },
-  { start: 3, money: 100, turns: 9, rival: { start: 0, money: 110 }, goal: 'beat', share: 0.5 },
-  { start: 4, money: 110, turns: 9, rival: { start: 6, money: 110 }, goal: 'pratishtha', share: 0.66 },
-  { start: 0, money: 90, turns: 10, rival: { start: 2, money: 120 }, goal: 'beat', share: 0.55 },
-  { start: 2, money: 100, turns: 10, rival: { start: 7, money: 120 }, goal: 'pratishtha', share: 0.7 },
+  { start: 0, money: 100, turns: 6, rivals: [], goal: 'towns', share: 0.6 },
+  { start: 0, money: 100, turns: 7, rivals: [R('careful', 'easy', 3, 80)], goal: 'money', share: 0.6 },
+  { start: 2, money: 100, turns: 7, rivals: [R('builder', 'easy', 6, 90)], goal: 'workshops', share: 0.65 },
+  { start: 5, money: 110, turns: 8, rivals: [R('baron', 'easy', 1, 100)], goal: 'pratishtha', share: 0.62 },
+  { start: 1, money: 100, turns: 8, rivals: [R('guild', 'easy', 4, 100)], goal: 'towns', share: 0.65 },
+  { start: 6, money: 120, turns: 8, rivals: [R('careful', 'medium', 3, 100)], goal: 'money', share: 0.64 },
+  { start: 3, money: 100, turns: 9, rivals: [R('builder', 'medium', 0, 110)], goal: 'beat', share: 0.5 },
+  { start: 4, money: 110, turns: 9, rivals: [R('baron', 'easy', 6, 110), R('careful', 'easy', 1, 90)], goal: 'pratishtha', share: 0.66 },
+  { start: 0, money: 90, turns: 10, rivals: [R('guild', 'medium', 2, 120)], goal: 'beat', share: 0.55 },
+  { start: 2, money: 100, turns: 10, rivals: [R('builder', 'medium', 7, 120), R('baron', 'medium', 6, 100)], goal: 'pratishtha', share: 0.7 },
 ];
 
 /** How many scenarios are built so far (never shown to players). */
@@ -44,7 +49,7 @@ export function getScenario(level: number): ScenarioDef {
   const def: ScenarioDef = {
     level, region: 1, seed: hash(level, 1, 7), towns: map.towns, links: map.links, turns: h.turns, actions: 2,
     start: { town: h.start, money: h.money },
-    bots: h.rival ? [{ name: 'rivalMadhav', style: 'easy', start: h.rival.start, money: h.rival.money }] : [],
+    bots: h.rivals.map((r) => ({ ...r })),
     goal: { kind: h.goal, target: 1 },
   };
   def.goal = targetFor(def, h.goal, h.share);

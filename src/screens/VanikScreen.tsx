@@ -31,6 +31,7 @@ import { create2D } from '../lib/vanik/render2d';
 
 const HELP_KEY = 'vanik_help_seen';
 const OWNER = ['#f97316', '#2563eb', '#16a34a', '#a21caf'];
+const STYLE_ICON = { careful: '🪙', builder: '🏭', baron: '⛵', guild: '🤝' } as const;
 
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
 function quality(): 'low' | 'medium' | 'high' {
@@ -94,6 +95,29 @@ function ScenarioList({ all, onPlay }: { all: RegionProgress; onPlay: (n: number
   );
 }
 
+function RivalsSheet({ def, onStart }: { def: ScenarioDef; onStart: () => void }) {
+  const { t } = useVanikT();
+  return (
+    <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true">
+      <div className="w-full max-w-md rounded-3xl bg-[#2a1d12] border border-white/10 p-5">
+        <p className="text-amber-300 text-xs font-black">🎯 {goalText(t, def.goal)}</p>
+        <p className="text-white font-black text-lg mt-1">{t('rivals')}</p>
+        {def.bots.length === 0 ? <p className="text-white/70 text-sm mt-2">{t('noRivals')}</p> : (
+          <div className="mt-2 space-y-2">
+            {def.bots.map((b, i) => (
+              <div key={i} className="flex items-start gap-3 rounded-xl bg-white/5 p-3">
+                <span className="w-9 h-9 rounded-full flex items-center justify-center text-lg shrink-0" style={{ background: OWNER[(i + 1) % 4] }} aria-hidden="true">{STYLE_ICON[b.style]}</span>
+                <span><span className="block text-white font-black text-sm">{t(b.name)} <span className="text-white/50 text-[11px] font-bold">· {t(`level_${b.level}`)}</span></span><span className="block text-white/70 text-xs">{t(`style_${b.style}`)}</span></span>
+              </div>
+            ))}
+          </div>
+        )}
+        <button onClick={onStart} className="mt-4 w-full py-3 rounded-2xl bg-amber-400 text-black font-black">{t('start')}</button>
+      </div>
+    </div>
+  );
+}
+
 function HelpSheet({ onClose }: { onClose: () => void }) {
   const { t } = useVanikT();
   return (
@@ -120,6 +144,7 @@ function Game({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: 
   const selRef = useRef(selected); selRef.current = selected;
   const [note, setNote] = useState<string | null>(null);
   const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
+  const [intro, setIntro] = useState(true);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const [labels, setLabels] = useState<{ id: number; x: number; y: number }[]>([]);
@@ -226,6 +251,7 @@ function Game({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       {help && <HelpSheet onClose={() => { setHelp(false); try { localStorage.setItem(HELP_KEY, '1'); } catch { /* ignore */ } }} />}
+      {!help && intro && s.turn === 1 && s.log.length === 0 && <RivalsSheet def={def} onStart={() => setIntro(false)} />}
       <div className="flex items-center gap-2 px-3 pt-3 pb-2 shrink-0">
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
         <div className="flex-1 min-w-0">
@@ -248,7 +274,7 @@ function Game({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: 
           {s.players.map((p) => (
             <div key={p.id} className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1.5 ${s.current === p.id && !s.over ? 'bg-white text-black' : 'bg-black/50 text-white'}`}>
               <span className="w-2.5 h-2.5 rounded-full" style={{ background: OWNER[p.id % 4] }} />
-              {p.id === 0 ? t('you') : t(p.name)} · {inr(pratishtha(s, p.id).total)}
+              {p.bot ? <span aria-hidden="true">{STYLE_ICON[p.bot.style]}</span> : null}{p.id === 0 ? t('you') : t(p.name)} · {inr(pratishtha(s, p.id).total)}
             </div>
           ))}
         </div>

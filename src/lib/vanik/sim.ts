@@ -33,8 +33,14 @@ export interface Link { id: number; a: number; b: number; kind: RouteKind; cost:
 export type GoalKind = 'money' | 'towns' | 'pratishtha' | 'workshops' | 'beat';
 export interface Goal { kind: GoalKind; target: number }
 
-export type BotStyle = 'easy';
-export interface BotDef { name: string; style: BotStyle; start: number; money: number }
+/**
+ * Rival traders' styles: the careful one who keeps money back, the fast
+ * builder, the river baron who loves roads and boats, and the guild leader
+ * who wants to serve every town.
+ */
+export type BotStyle = 'careful' | 'builder' | 'baron' | 'guild';
+export type BotLevel = 'easy' | 'medium' | 'hard';
+export interface BotDef { name: string; style: BotStyle; level: BotLevel; start: number; money: number }
 
 export interface ScenarioDef {
   /** overall scenario number (1 to 10,000), or 0 for a practice map */
@@ -57,7 +63,7 @@ export interface Workshop { id: number; owner: number; town: number; good: GoodI
 export interface Player {
   id: number;
   name: string;
-  bot: BotStyle | null;
+  bot: { style: BotStyle; level: BotLevel } | null;
   start: number;
   money: number;
   /** ids of the links this player has built */
@@ -105,7 +111,7 @@ export interface State {
 
 export function newGame(def: ScenarioDef): State {
   const you: Player = { id: 0, name: 'you', bot: null, start: def.start.town, money: def.start.money, routes: [], served: [], earned: 0, spent: 0 };
-  const bots: Player[] = def.bots.map((b, i) => ({ id: i + 1, name: b.name, bot: b.style, start: b.start, money: b.money, routes: [], served: [], earned: 0, spent: 0 }));
+  const bots: Player[] = def.bots.map((b, i) => ({ id: i + 1, name: b.name, bot: { style: b.style, level: b.level }, start: b.start, money: b.money, routes: [], served: [], earned: 0, spent: 0 }));
   const card = cardFor(def, 1);
   return {
     def, turn: 1, current: 0, actionsLeft: def.actions, players: [you, ...bots], workshops: [],
