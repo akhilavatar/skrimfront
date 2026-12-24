@@ -402,6 +402,18 @@ export const T: Record<string, Row> = {
   name_susharma: ['Susharma'],
   name_drona: ['Drona'],
   name_bhishma: ['Bhishma'],
+  title_upaplavya_council: ['The council at Upaplavya'],
+  title_narayani_drill: ['Practice against a great army'],
+  title_shalya_road: ['Shalya on the road'],
+  title_envoy_escort: ['Guarding the envoy'],
+  title_army_gathers: ['The army gathers'],
+  title_seven_armies: ['Seven armies'],
+  title_senapati: ['The commander'],
+  title_kurukshetra_camp: ['The camp at Kurukshetra'],
+  title_night_before: ['The night before'],
+  title_conch_shells: ['The conches'],
+  title_gita_resolve: ['Arjuna takes up his bow'],
+  title_finale_6: ['Dawn at Kurukshetra'],
   how_sahadeva: ['Sahadeva: Foresee shows violet rings under foes who will strike next, and slows them.'],
 };
 

@@ -11,7 +11,7 @@ import { makeLevel, PART_SIZE } from './maker';
 import { YAKSHA_QUESTIONS } from './yaksha';
 export { PART_SIZE };
 /** Parts made so far (10 when the game is complete). */
-export const PARTS_MADE = 5;
+export const PARTS_MADE = 6;
 const w = (...g: Wave[]): Wave[] => g;
 const lvl = (id: number, waves: Wave[][], time: number, o: Partial<LevelDef> = {}): LevelDef => ({
   id, part: 1, seed: id, brother: 'bhima', waves, time, arenaR: 9, kind: id % 10 === 0 ? 'challenge' : 'normal', ...o,
@@ -200,6 +200,30 @@ Object.assign(STORY, {
   4850: s5(4850, 'arjuna', [w({ kind: 'champion', count: 1 })], 90, 'karna_virata', { duel: { name: 'karna', style: 'bow', hp: 22 } }),
   4920: s5(4920, 'arjuna', [w({ kind: 'champion', count: 1 })], 90, 'drona_virata', { duel: { name: 'drona', style: 'bow', hp: 24 } }),
   5000: s5(5000, 'arjuna', [w({ kind: 'soldier', count: 4, form: 'wedge' }), w({ kind: 'archer', count: 3 }, { kind: 'chariot', count: 1 }), w({ kind: 'champion', count: 1 })], 110, 'finale_5', { kind: 'finale', duel: { name: 'bhishma', style: 'bow', hp: 26 } }),
+});
+
+/**
+ * Part 6's story levels: before the war. Krishna's choice, Shalya on the
+ * road, the peace mission, the armies gathering at Kurukshetra, and the field
+ * after the Gita scene (level 5,990). From part 6 the brothers fight
+ * together, and the player can switch between them.
+ */
+const ALL5: LevelDef['brothers'] = ['bhima', 'arjuna', 'yudhishthira', 'nakula', 'sahadeva'];
+const s6 = (id: number, brother: LevelDef['brother'], waves: Wave[][], time: number, title: string, o: Partial<LevelDef> = {}): LevelDef =>
+  ({ id, part: 6, seed: id, brother, waves, time, arenaR: 9, kind: 'story', title, ...o });
+Object.assign(STORY, {
+  5040: s6(5040, 'yudhishthira', [w({ kind: 'soldier', count: 3, form: 'line' }), w({ kind: 'shield', count: 2 }, { kind: 'soldier', count: 2 })], 60, 'upaplavya_council'),
+  5100: s6(5100, 'arjuna', [w({ kind: 'soldier', count: 4, form: 'line' }), w({ kind: 'archer', count: 3 })], 60, 'narayani_drill'),
+  5200: s6(5200, 'nakula', [w({ kind: 'chariot', count: 1 }), w({ kind: 'chariot', count: 1 }, { kind: 'soldier', count: 2 })], 70, 'shalya_road'),
+  5300: s6(5300, 'sahadeva', [w({ kind: 'soldier', count: 3 }), w({ kind: 'soldier', count: 2 }, { kind: 'archer', count: 1 })], 70, 'envoy_escort', { goal: 'protect' }),
+  5400: s6(5400, 'bhima', [w({ kind: 'soldier', count: 4, form: 'block' }), w({ kind: 'elephant', count: 1 }, { kind: 'soldier', count: 2 })], 80, 'army_gathers'),
+  5500: s6(5500, 'arjuna', [w({ kind: 'soldier', count: 4, form: 'wedge' }), w({ kind: 'archer', count: 3 }, { kind: 'chariot', count: 1 })], 90, 'seven_armies', { brothers: ALL5 }),
+  5600: s6(5600, 'yudhishthira', [w({ kind: 'soldier', count: 4, form: 'line' }), w({ kind: 'shield', count: 3 }, { kind: 'archer', count: 2 })], 90, 'senapati', { brothers: ALL5 }),
+  5700: s6(5700, 'bhima', [w({ kind: 'soldier', count: 3 }), w({ kind: 'soldier', count: 3 }, { kind: 'archer', count: 1 })], 80, 'kurukshetra_camp', { goal: 'protect', brothers: ALL5 }),
+  5800: s6(5800, 'sahadeva', [w({ kind: 'sentry', count: 3 }, { kind: 'soldier', count: 2 })], 60, 'night_before', { night: true, goal: 'reach' }),
+  5900: s6(5900, 'arjuna', [w({ kind: 'target', count: 6 }), w({ kind: 'target', count: 6 })], 50, 'conch_shells'),
+  5990: s6(5990, 'arjuna', [w({ kind: 'target', count: 5 }), w({ kind: 'dummy', count: 4 }), w({ kind: 'soldier', count: 3, form: 'line' })], 70, 'gita_resolve'),
+  6000: s6(6000, 'arjuna', [w({ kind: 'soldier', count: 4, form: 'wedge' }), w({ kind: 'archer', count: 3 }, { kind: 'shield', count: 2 }), w({ kind: 'chariot', count: 1 }, { kind: 'elephant', count: 1 })], 120, 'finale_6', { kind: 'finale', brothers: ALL5 }),
 });
 
 /** How many levels exist so far (players never see this number). */
