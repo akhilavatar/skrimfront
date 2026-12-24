@@ -10,7 +10,7 @@
  * /games/vanik            the scenario list
  * /games/vanik?level=n    scenario n
  */
-import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Lock, Trophy } from 'lucide-react';
 import confetti from 'canvas-confetti';
@@ -29,23 +29,13 @@ import {
   act, ageOf, dirtyRiver, goalMet, goalValue, happiness, isLegal, millCost, onlinePreview, railCost, routeCost, workBuilt, legalActions, linkOf, network, newGame, pratishtha, salePreview, scoreFor, starsFor, townOf, workshopsIn,
   type Action, type Goal, type ScenarioDef, type State,
 } from '../lib/vanik/sim';
-import type { Renderer } from '../lib/vanik/render3d';
 import { BOOST_PRICE, type SeasonCard } from '../lib/vanik/seasons';
 import { AGE_EMOJI, SOLAR_COST, WAREHOUSE_COST } from '../lib/vanik/ages';
 import { GIFT, HUNDI_AMOUNT, hundiOwed, HUNDI_SEASONS, WORK_EMOJI } from '../lib/vanik/shreni';
-import { create2D } from '../lib/vanik/render2d';
+import { OWNER, STYLE_ICON, VanikMap } from '../components/vanik/VanikMap';
+import { FriendsView } from '../components/vanik/FriendsView';
 
 const HELP_KEY = 'vanik_help_seen';
-const OWNER = ['#f97316', '#2563eb', '#16a34a', '#a21caf'];
-const STYLE_ICON = { careful: '🪙', builder: '🏭', baron: '⛵', guild: '🤝' } as const;
-
-function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
-function quality(): 'low' | 'medium' | 'high' {
-  const cores = navigator.hardwareConcurrency || 4, mem = (navigator as any).deviceMemory || 4;
-  if (cores <= 4 || mem <= 3) return 'low';
-  if (cores <= 6) return 'medium';
-  return 'high';
-}
 
 type TFn = (k: string, v?: Record<string, string | number>) => string;
 export function goalText(t: TFn, g: Goal, def?: ScenarioDef): string {
@@ -61,7 +51,7 @@ const SPECIAL_ICON = (local: number) => (local === REGION_SIZE ? '🎪' : local 
 const playedKey = (w: 'daily' | 'weekly') => (w === 'daily' ? `vanik_daily_${dailyKey()}` : `vanik_weekly_${weekKey()}`);
 const playedStars = (w: 'daily' | 'weekly') => { try { return Number(localStorage.getItem(playedKey(w)) || 0); } catch { return 0; } };
 
-function ScenarioList({ all, onPlay, onSpecial }: { all: RegionProgress; onPlay: (n: number) => void; onSpecial: (w: 'daily' | 'weekly') => void }) {
+function ScenarioList({ all, onPlay, onSpecial, onFriends }: { all: RegionProgress; onPlay: (n: number) => void; onSpecial: (w: 'daily' | 'weekly') => void; onFriends: () => void }) {
   const { t } = useVanikT();
   const avail = levelsAvailable();
   const [region, setRegion] = useState(1);
@@ -107,6 +97,10 @@ function ScenarioList({ all, onPlay, onSpecial }: { all: RegionProgress; onPlay:
             );
           })}
         </div>
+        <button onClick={onFriends} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-2 flex items-center gap-3 text-left">
+          <span className="text-2xl" aria-hidden="true">👥</span>
+          <span className="flex-1"><span className="block text-white font-black text-sm">{t('friends')}</span><span className="block text-white/55 text-[11px]">{t('friendsLine')}</span></span>
+        </button>
         <div className="grid grid-cols-2 gap-2 mb-4">
           <button onClick={() => setHouse(true)} className="rounded-2xl bg-white/5 border border-white/10 p-3 text-left text-white text-sm font-bold">🏠 {t('house')}</button>
           <button onClick={() => setHelp(true)} className="rounded-2xl bg-white/5 border border-white/10 p-3 text-left text-white text-sm font-bold">📜 {t('howTo')}</button>
@@ -225,16 +219,10 @@ function Game({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: numb
   const [helpers] = useState(() => helpersOpen(all.map((p) => p?.highestLevel ?? 0)));
   const [flag] = useState(loadFlag);
   const [s, setS] = useState<State | null>(() => (def ? newGame(def, { helpers }) : null));
-  const sRef = useRef(s); sRef.current = s;
   const [selected, setSelected] = useState<number | null>(def ? def.start.town : null);
-  const selRef = useRef(selected); selRef.current = selected;
   const [note, setNote] = useState<string | null>(null);
   const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
   const [intro, setIntro] = useState(true);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const rendererRef = useRef<Renderer | null>(null);
-  const [labels, setLabels] = useState<{ id: number; x: number; y: number }[]>([]);
-  const [loading, setLoading] = useState(true);
   const scorePlay = useGameScoreSession(special === 'daily' ? 'vanik_daily' : special === 'weekly' ? 'vanik_weekly' : 'vanik_play');
   const finished = useRef(false);
   const nextOpen = !special && levelNo < levelsAvailable();
@@ -246,37 +234,7 @@ function Game({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: numb
   // the score session starts with the scenario
   useEffect(() => { if (open) scorePlay.beginSession(); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // the map: 3D where the phone can, flat otherwise
-  useEffect(() => {
-    const cv = canvasRef.current;
-    if (!cv || !def || !open) return;
-    let cancelled = false;
-    const use2D = () => { if (!cancelled) { rendererRef.current = create2D(cv, def, flag); setLoading(false); } };
-    if (hasWebGL()) {
-      import('../lib/vanik/render3d').then(({ create3D }) => {
-        if (cancelled) return;
-        try { rendererRef.current = create3D(cv, def, { quality: quality(), flag }); setLoading(false); } catch { use2D(); }
-      }).catch(use2D);
-    } else use2D();
-    let raf = 0, last = performance.now(), labelAt = 0;
-    const frame = (now: number) => {
-      const dt = Math.min(0.1, (now - last) / 1000); last = now;
-      const r = rendererRef.current, st = sRef.current;
-      if (r && st) {
-        r.draw(st, { selected: selRef.current, reach: st.current === 0 ? network(st, 0) : new Set() }, dt);
-        if (now - labelAt > 250) { labelAt = now; setLabels(r.labels()); }
-      }
-      raf = requestAnimationFrame(frame);
-    };
-    raf = requestAnimationFrame(frame);
-    const onResize = () => rendererRef.current?.resize();
-    window.addEventListener('resize', onResize);
-    return () => { cancelled = true; cancelAnimationFrame(raf); window.removeEventListener('resize', onResize); rendererRef.current?.dispose(); rendererRef.current = null; };
-  }, [def, open]);
-  const apply = useCallback((next: State) => {
-    for (const trip of next.trips) rendererRef.current?.send(trip);
-    setS(next);
-  }, []);
+  const apply = useCallback((next: State) => { setS(next); }, []);
 
   // the rivals play one move at a time, so you can watch their carts
   useEffect(() => {
@@ -308,13 +266,6 @@ function Game({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: numb
     apply(act(s, a));
   };
   const restart = () => { if (!def) return; finished.current = false; setS(newGame(def, { helpers })); setSelected(def.start.town); scorePlay.beginSession(); };
-
-  const tapCanvas = (e: PointerEvent<HTMLCanvasElement>) => {
-    const r = rendererRef.current; if (!r) return;
-    const box = e.currentTarget.getBoundingClientRect();
-    const id = r.pick(e.clientX - box.left, e.clientY - box.top);
-    if (id >= 0) setSelected(id);
-  };
 
   if (!def || !s) {
     return (
@@ -356,25 +307,7 @@ function Game({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: numb
         </div>
       </div>
       <SeasonBanner card={s.card} def={def} turn={s.turn} />
-      <div className="relative flex-1 min-h-[42vh]">
-        <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" onPointerUp={tapCanvas} aria-label={t('tapTown')} />
-        {loading && <p className="absolute inset-0 flex items-center justify-center text-white/70 text-sm">{t('loading')}</p>}
-        {labels.map((l) => (
-          <button key={l.id} onClick={() => setSelected(l.id)} style={{ left: l.x, top: l.y }}
-            className={`absolute -translate-x-1/2 px-1.5 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${selected === l.id ? 'bg-amber-300 text-black' : 'bg-black/55 text-white'}`}>
-            {name(townOf(def, l.id).name)}{s.works.filter((w) => w.town === l.id && workBuilt(s, w.id)).map((w) => ` ${WORK_EMOJI[w.kind]}`).join('')}{dirtyRiver(s, l.id) ? ' 🟤' : ''}
-          </button>
-        ))}
-        <div className="absolute left-2 top-2 flex flex-col gap-1">
-          {s.players.map((p) => (
-            <div key={p.id} className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1.5 ${s.current === p.id && !s.over ? 'bg-white text-black' : 'bg-black/50 text-white'}`}>
-              <span className="w-2.5 h-2.5 rounded-full" style={{ background: OWNER[p.id % 4] }} />
-              {p.bot ? <span aria-hidden="true">{STYLE_ICON[p.bot.style]}</span> : null}{p.id === 0 ? t('you') : t(p.name)} · {inr(pratishtha(s, p.id).total)}
-            </div>
-          ))}
-        </div>
-        {note && <p className="absolute left-1/2 -translate-x-1/2 bottom-3 px-3 py-1.5 rounded-xl bg-black/75 text-white text-xs font-bold">{note}</p>}
-      </div>
+      <VanikMap def={def} s={s} selected={selected} onSelect={setSelected} flag={flag} note={note} nameOf={(i) => (i === 0 ? t('you') : t(s.players[i].name))} />
       <div className="shrink-0 max-h-[46vh] overflow-y-auto bg-[#2a1d12] border-t border-white/10 px-3 pt-3 pb-[calc(var(--bottom-nav-h,0px)+0.75rem)]">
         {s.over ? <ResultPanel s={s} onNext={onNext} nextOpen={nextOpen && goalMet(s)} onAgain={restart} onMap={onMap} coins={scorePlay.coinsAwarded} limit={scorePlay.saveMessage} unlock={goalMet(s) ? unlock : null} />
           : myTurn ? (
@@ -398,12 +331,12 @@ function Game({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: numb
   );
 }
 
-function TownPanel({ s, town, onAction, goodName }: { s: State; town: number; onAction: (a: Action) => void; goodName: (g: GoodId) => string }) {
+export function TownPanel({ s, town, onAction, goodName, me = 0 }: { s: State; town: number; onAction: (a: Action) => void; goodName: (g: GoodId) => string; me?: number }) {
   const { t } = useVanikT();
   const def = s.def;
   const tw = townOf(def, town);
   const moves = legalActions(s);
-  const reach = network(s, 0);
+  const reach = network(s, me);
   const wanted = Object.entries(s.demand[town] ?? {}).filter(([, n]) => (n ?? 0) > 0) as [GoodId, number][];
   const here = workshopsIn(s, town);
   const builds = moves.filter((m): m is Extract<Action, { kind: 'workshop' }> => m.kind === 'workshop' && m.town === town);
@@ -423,7 +356,7 @@ function TownPanel({ s, town, onAction, goodName }: { s: State; town: number; on
       <p className="text-white/60 text-[11px] mt-1">{wanted.length ? `${t('wants')}: ${wanted.map(([g, n]) => `${GOODS[g].emoji} ${goodName(g)} ×${n}`).join(' · ')}` : t('nothingWanted')}</p>
       <p className="text-white/60 text-[11px]">{tw.makes.length ? `${t('makes')}: ${tw.makes.map((g) => `${GOODS[g].emoji} ${goodName(g)}`).join(' · ')}` : t('makesNone')}</p>
       {here.length > 0 && (
-        <p className="text-white/60 text-[11px]">{t('workshopsHere')}: {here.map((w) => `${GOODS[w.good].emoji}${w.mill ? ` ${t('mill')}` : ''} ${w.owner === 0 ? t('yours') : t(s.players[w.owner].name)} (${t('stock', { n: w.stock })})`).join(' · ')}</p>
+        <p className="text-white/60 text-[11px]">{t('workshopsHere')}: {here.map((w) => `${GOODS[w.good].emoji}${w.mill ? ` ${t('mill')}` : ''} ${w.owner === me ? t('yours') : t(s.players[w.owner].name)} (${t('stock', { n: w.stock })})`).join(' · ')}</p>
       )}
       {dirtyRiver(s, town) && <p className="text-amber-300/90 text-[11px] mt-1">🟤 {t('dirty')}</p>}
       {s.works.some((w) => w.town === town) && (
@@ -439,7 +372,7 @@ function TownPanel({ s, town, onAction, goodName }: { s: State; town: number; on
           <Btn key={`w${m.good}`} tone="bg-amber-400 text-black" onClick={() => onAction(m)}>🏭 {t('buildWorkshop', { good: `${GOODS[m.good].emoji} ${goodName(m.good)}`, cost: inr(GOODS[m.good].workshopCost) })}</Btn>
         ))}
         {roads.map((m) => { const l = linkOf(def, m.link); const other = l.a === town ? l.b : l.a; return (
-          <Btn key={`r${m.link}`} tone="bg-white/10 text-white" onClick={() => onAction(m)}>{l.kind === 'boat' ? '⛵' : '🐂'} {t(l.kind === 'boat' ? 'buildBoat' : 'buildRoad', { town: t(townOf(def, other).name), cost: inr(routeCost(l, s.players[0])) })}</Btn>
+          <Btn key={`r${m.link}`} tone="bg-white/10 text-white" onClick={() => onAction(m)}>{l.kind === 'boat' ? '⛵' : '🐂'} {t(l.kind === 'boat' ? 'buildBoat' : 'buildRoad', { town: t(townOf(def, other).name), cost: inr(routeCost(l, s.players[me])) })}</Btn>
         ); })}
         {moves.filter((m): m is Extract<Action, { kind: 'fund' }> => m.kind === 'fund').filter((m) => s.works.find((w) => w.id === m.work)!.town === town).map((m) => { const w = s.works.find((x) => x.id === m.work)!; return (
           <Btn key={`f${m.work}`} tone="bg-sky-500 text-black" onClick={() => onAction(m)}>{WORK_EMOJI[w.kind]} {t('give', { n: GIFT, work: t(`w_${w.kind}`) })}</Btn>
@@ -448,7 +381,7 @@ function TownPanel({ s, town, onAction, goodName }: { s: State; town: number; on
           <Btn key={`m${m.workshop}`} tone="bg-stone-300 text-black" onClick={() => onAction(m)}>🏭 {t('buildMill', { good: `${GOODS[w.good].emoji} ${goodName(w.good)}`, cost: inr(millCost(w.good)) })}<span className="block text-[10px] font-normal opacity-70">{t('millNote')}</span></Btn>
         ); })}
         {moves.filter((m): m is Extract<Action, { kind: 'rail' }> => m.kind === 'rail').filter((m) => { const l = linkOf(def, m.link); return l.a === town || l.b === town; }).map((m) => { const l = linkOf(def, m.link); const other = l.a === town ? l.b : l.a; return (
-          <Btn key={`rl${m.link}`} tone="bg-stone-600 text-white" onClick={() => onAction(m)}>🚂 {t('buildRail', { town: t(townOf(def, other).name), cost: inr(railCost(l, s.players[0])) })}</Btn>
+          <Btn key={`rl${m.link}`} tone="bg-stone-600 text-white" onClick={() => onAction(m)}>🚂 {t('buildRail', { town: t(townOf(def, other).name), cost: inr(railCost(l, s.players[me])) })}</Btn>
         ); })}
         {moves.some((m) => m.kind === 'warehouse' && m.town === town) && <Btn tone="bg-amber-700 text-white" onClick={() => onAction({ kind: 'warehouse', town })}>📦 {t('buildWarehouse', { cost: inr(WAREHOUSE_COST) })}</Btn>}
         {moves.some((m) => m.kind === 'solar' && m.town === town) && <Btn tone="bg-sky-700 text-white" onClick={() => onAction({ kind: 'solar', town })}>☀️ {t('buildSolar', { cost: inr(SOLAR_COST) })}</Btn>}
@@ -462,7 +395,7 @@ const MONSOON_ICON = { good: '🌧️', late: '⛅', heavy: '⛈️', dry: '☀�
 const MONSOON_KEY = { good: 'mGood', late: 'mLate', heavy: 'mHeavy', dry: 'mDry' } as const;
 
 /** The season card: the monsoon and the towns that want extra. Tap to see it in full. */
-function SeasonBanner({ card, def, turn }: { card: SeasonCard; def: ScenarioDef; turn: number }) {
+export function SeasonBanner({ card, def, turn }: { card: SeasonCard; def: ScenarioDef; turn: number }) {
   const { t } = useVanikT();
   const [openTurn, setOpenTurn] = useState(turn);
   const open = openTurn === turn;
@@ -483,7 +416,7 @@ function SeasonBanner({ card, def, turn }: { card: SeasonCard; def: ScenarioDef;
 }
 
 /** Age 3: digital orders from your workshops to towns your roads don't reach (the best few). */
-function DigitalPanel({ s, onAction }: { s: State; onAction: (a: Action) => void }) {
+export function DigitalPanel({ s, onAction }: { s: State; onAction: (a: Action) => void }) {
   const { t } = useVanikT();
   if (ageOf(s.def) < 3) return null;
   const best = legalActions(s).filter((m): m is Extract<Action, { kind: 'online' }> => m.kind === 'online')
@@ -502,9 +435,9 @@ function DigitalPanel({ s, onAction }: { s: State; onAction: (a: Action) => void
   );
 }
 
-function HundiPanel({ s, onAction }: { s: State; onAction: (a: Action) => void }) {
+export function HundiPanel({ s, onAction, seat = 0 }: { s: State; onAction: (a: Action) => void; seat?: number }) {
   const { t } = useVanikT();
-  const me = s.players[0];
+  const me = s.players[seat];
   return (
     <div className="mt-2 rounded-xl bg-white/5 p-2.5">
       <p className="text-white text-xs font-black">📜 {t('hundi')}</p>
@@ -523,7 +456,7 @@ function HundiPanel({ s, onAction }: { s: State; onAction: (a: Action) => void }
   );
 }
 
-function Log({ s }: { s: State }) {
+export function Log({ s, nameOf }: { s: State; nameOf?: (seat: number) => string }) {
   const { t } = useVanikT();
   const lines = s.log.slice(-4).reverse();
   if (!lines.length) return null;
@@ -532,7 +465,7 @@ function Log({ s }: { s: State }) {
       {lines.map((l, i) => (
         <p key={`${l.turn}-${i}-${l.k}`} className="text-white/45 text-[11px]">
           <span className="inline-block w-2 h-2 rounded-full mr-1 align-middle" style={{ background: OWNER[l.who % 4] }} />
-          {l.who === 0 ? t('you') : t(s.players[l.who].name)} {t(l.k, { ...l.p, good: l.p.good ? t(String(l.p.good)) : '', town: l.p.town ? t(String(l.p.town)) : '', a: l.p.a ? t(String(l.p.a)) : '', b: l.p.b ? t(String(l.p.b)) : '', money: l.p.money !== undefined ? inr(Number(l.p.money)) : '', work: l.p.work ? t(`w_${l.p.work}`) : '' })}
+          {nameOf ? nameOf(l.who) : l.who === 0 ? t('you') : t(s.players[l.who].name)} {t(l.k, { ...l.p, good: l.p.good ? t(String(l.p.good)) : '', town: l.p.town ? t(String(l.p.town)) : '', a: l.p.a ? t(String(l.p.a)) : '', b: l.p.b ? t(String(l.p.b)) : '', money: l.p.money !== undefined ? inr(Number(l.p.money)) : '', work: l.p.work ? t(`w_${l.p.work}`) : '' })}
         </p>
       ))}
     </div>
@@ -583,6 +516,7 @@ export default function VanikScreen() {
   const { t } = useVanikT();
   const [all, setAll] = useState<RegionProgress>(cachedAll);
   const levelParam = params.get('level');
+  const friends = params.has('friends') || params.has('party') || params.has('room');
   const special = levelParam === 'daily' || levelParam === 'weekly' ? levelParam : undefined;
   const playing = special ? 1 : Number(levelParam) || 0;
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
@@ -590,7 +524,9 @@ export default function VanikScreen() {
   const play = (n: number) => nav.openLevel({ level: String(n) });
   return (
     <div className="h-[100dvh] bg-[#1c130b] flex flex-col overflow-hidden">
-      {playing > 0 ? (
+      {friends && playing === 0 ? (
+        <FriendsView all={all} joinCode={params.get('party')} roomParam={params.get('room')} onBack={() => nav.toMap()} />
+      ) : playing > 0 ? (
         <Game key={levelParam ?? playing} levelNo={special ? 0 : playing} special={special} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
         <>
@@ -602,7 +538,7 @@ export default function VanikScreen() {
             </div>
             <button onClick={() => navigate('/games/leaderboard')} aria-label="Leaderboard" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
           </div>
-          <ScenarioList all={all} onPlay={play} onSpecial={(w) => nav.openLevel({ level: w })} />
+          <ScenarioList all={all} onPlay={play} onSpecial={(w) => nav.openLevel({ level: w })} onFriends={() => nav.openView({ friends: '1' })} />
         </>
       )}
     </div>

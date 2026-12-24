@@ -181,11 +181,14 @@ export function chooseAction(s: State, brain: Brain, roll: () => number): Action
   return best;
 }
 
-/** Plays every bot until it is your turn again (or the scenario ends). */
+/** A fair bot that plays a friend's turn when they are away. */
+export const STAND_IN: Brain = brainFor('guild', 'medium');
+
+/** Plays every bot until a person's turn comes (or the scenario ends). */
 export function playBots(s0: State): State {
   let s = s0;
   let guard = 0;
-  while (!s.over && s.current !== 0 && guard++ < 200) {
+  while (!s.over && s.players[s.current].bot && guard++ < 200) {
     const p = s.players[s.current];
     const roll = rng(s.def.seed * 31 + s.turn * 7 + p.id * 101 + s.actionsLeft);
     s = act(s, chooseAction(s, p.bot ? brainFor(p.bot.style, p.bot.level) : GOOD_TRADER, roll));
@@ -195,7 +198,7 @@ export function playBots(s0: State): State {
 
 /** One bot move at a time, for showing the bots' turns slowly. */
 export function botStep(s: State): State {
-  if (s.over || s.current === 0) return s;
+  if (s.over || !s.players[s.current].bot) return s;
   const p = s.players[s.current];
   const roll = rng(s.def.seed * 31 + s.turn * 7 + p.id * 101 + s.actionsLeft);
   return act(s, chooseAction(s, p.bot ? brainFor(p.bot.style, p.bot.level) : GOOD_TRADER, roll));

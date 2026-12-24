@@ -245,6 +245,7 @@ const KNOWN_NOTIFICATION_TYPES = new Set([
   "follow_request_accepted",
   "message_request",
   "game_challenge",
+  "game_turn",
   "missed_call",
   "comment_reply",
   "new_vibe",
@@ -535,6 +536,12 @@ function adaptOne(row: NotificationRow, myUserId: string, worldNameMap: Record<s
         text: m.callType === "video" ? "tried to video call you 📞" : "tried to call you 📞",
         chatId: typeof conversationId === "string" ? conversationId : undefined,
       };
+    }
+    case "game_turn": {
+      // Vanik with friends: it's your turn in a game
+      const m: any = metadata;
+      const room = typeof m.roomId === "string" && /^[0-9a-f-]{36}$/i.test(m.roomId) ? m.roomId : null;
+      return { ...base, type: "game_turn", text: "played their turn — it's your turn in Vanik 🐂", gameLink: room ? `/games/vanik?room=${room}` : "/games/vanik?friends=1" };
     }
     case "game_challenge": {
       const m: any = metadata;

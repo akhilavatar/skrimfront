@@ -74,7 +74,7 @@ function TypeBadge({ type }: { type: Signal['type'] }) {
     case 'mention': return <span className="text-[10px] text-neon-purple font-black">@</span>;
     case 'follow': case 'new_follower': case 'follow_request': case 'follow_accepted': return <UserPlus className="w-2.5 h-2.5 text-green-400" />;
     case 'message': case 'new_message': case 'message_request': return <MessageCircle className="w-2.5 h-2.5 text-emerald-400" />;
-    case 'game_challenge': case 'game_invite': return <span className="text-[10px]">🎮</span>;
+    case 'game_challenge': case 'game_invite': case 'game_turn': return <span className="text-[10px]">🎮</span>;
     case 'new_vibe': case 'grind_reminder': case 'fomo': return <span className="text-[10px]">🔥</span>;
     case 'repost': case 'spark_reshare': case 'vibe_reshare': return <span className="text-[10px]">🔁</span>;
     case 'spark_collab_accepted': case 'spark_collab_invite': case 'collab_invite': return <span className="text-[10px]">🤝</span>;
@@ -277,6 +277,7 @@ export default function SignalScreen() {
     if (!notif.isRead) void markSignalAsRead(notif.id);
     const t = notif.type;
     if (t === 'calendar_reminder') return navigate('/calendar');
+    if (t === 'game_turn') return navigate(notif.gameLink || '/games/vanik?friends=1');
     if (t === 'jyotish_daily') return navigate('/jyotish/horoscope');
     // Creator round 6: your games live in the Creator Dashboard's Games tab.
     if (t === 'creator_game') return navigate('/creator?tab=Games');
