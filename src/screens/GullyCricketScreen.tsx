@@ -16,7 +16,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ChevronLeft, Lock, Star, Volume2, VolumeX } from 'lucide-react';
+import { ChevronLeft, Lock, Settings, Star, Volume2, VolumeX } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
@@ -33,6 +33,8 @@ import { afterBall, preBall, type Line } from '../lib/gully/commentary';
 import { create2D } from '../lib/gully/render2d';
 import { loadKit, unlockForOver, usableKit, type Kit, type Unlock } from '../lib/gully/gear';
 import { GearSheet } from '../components/gully/GearSheet';
+import { SettingsSheet } from '../components/gully/SettingsSheet';
+import { loadLight, loadQuality } from '../lib/gully/settings';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
 const HELP_KEY = 'gully_help_seen';
@@ -59,6 +61,8 @@ const SLOW_MO = 0.45;
 
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
 function quality(): 'low' | 'medium' | 'high' {
+  const q = loadQuality();
+  if (q !== 'auto') return q;
   const cores = navigator.hardwareConcurrency || 4, mem = (navigator as any).deviceMemory || 4;
   if (cores <= 4 || mem <= 3) return 'low';
   if (cores <= 6) return 'medium';
@@ -188,6 +192,7 @@ function OverView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: 
   const soundRef = useRef<GullySound | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
+  const [light] = useState(loadLight);
   const scorePlay = useGameScoreSession(special === 'daily' ? 'gully_daily' : special === 'weekly' ? 'gully_weekly' : 'gully_play');
   const [result, setResult] = useState<{ stars: number; score: number } | null>(null);
   const nextOpen = !special && levelNo < oversAvailable();
@@ -205,7 +210,7 @@ function OverView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: 
       try { if (stars > specialStars(special)) localStorage.setItem(specialKey(special), String(stars)); } catch { /* ignore */ }
     } else void scorePlay.submitFinalScore(score, { level: levelNo, won: s.won });
     if (s.won) {
-      confetti({ particleCount: stars === 3 ? 140 : 80, spread: 75, origin: { y: 0.6 } });
+      if (!light) confetti({ particleCount: stars === 3 ? 140 : 80, spread: 75, origin: { y: 0.6 } });
       if (!special) {
         // something new opens every 10 overs, the first time you win it
         if (levelNo > highestDone(all)) setUnlocked(unlockForOver(levelNo));
@@ -274,7 +279,7 @@ function OverView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: 
     if (hasWebGL()) {
       import('../lib/gully/render3d').then(({ create3D }) => {
         if (cancelled) return;
-        try { rendererRef.current = create3D(cv, over, { quality: quality(), kit: look }); setLoading(false); } catch { use2D(); }
+        try { rendererRef.current = create3D(cv, over, { quality: quality(), kit: look, light }); setLoading(false); } catch { use2D(); }
       }).catch(use2D);
     } else use2D();
     const onResize = () => rendererRef.current?.resize();
@@ -532,8 +537,10 @@ export default function GullyCricketScreen() {
   useEffect(() => { reload(); }, [reload]);
   const play = (n: number) => nav.openLevel({ level: String(n) });
   const { t } = useGullyT();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   return (
     <div className="h-[100dvh] bg-[#14110f] flex flex-col overflow-hidden">
+      {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
       {playing > 0 ? (
         <OverView key={levelParam ?? playing} levelNo={playing} special={special} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
@@ -544,6 +551,7 @@ export default function GullyCricketScreen() {
               <h1 className="text-white font-black text-lg leading-tight">🏏 {t('title')}</h1>
               <p className="text-white/55 text-xs">{t('tagline')}</p>
             </div>
+            <button onClick={() => setSettingsOpen(true)} aria-label={t('settings')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Settings className="w-5 h-5 text-white" /></button>
           </div>
           <OverMap all={all} onPlay={play} onSpecial={(w) => nav.openLevel({ level: w })} />
         </>

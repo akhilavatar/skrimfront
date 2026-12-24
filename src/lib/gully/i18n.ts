@@ -1,10 +1,12 @@
 /**
- * Gully Cricket Super Over — game text. English for now; Hindi, Telugu,
- * Tamil and Kannada come in the languages round. The language is the same
- * one picked in the other games (one choice for all).
+ * Gully Cricket Super Over — game text in English, Hindi, Telugu, Tamil and
+ * Kannada (the four Indian languages are in i18nLangs.ts and need a native
+ * speaker's check). The language is the same one picked in the other games
+ * (one choice for all).
  */
 import { useEffect, useState } from 'react';
 import { getLang, LANGS, setLang, type Lang } from '../awaaz/i18n';
+import { LANG_ROWS } from './i18nLangs';
 
 export { getLang, setLang, LANGS, type Lang };
 
@@ -176,6 +178,18 @@ export const T: Record<string, Row> = {
   how_six_g9: ['SIX! On the school roof'],
   how_washing_g10: ['Out! Caught in the string of lights'],
   how_six_g10: ['SIX! Over the lights and onto the roof'],
+  settings: ['Settings'],
+  language: ['Language'],
+  quality: ['Picture quality'],
+  q_auto: ['Automatic'],
+  q_low: ['Low (for older phones)'],
+  q_medium: ['Medium'],
+  q_high: ['High'],
+  lightMode: ['Light mode (no confetti, no rain)'],
+  lightLine: ['Easier on older phones and on the eyes.'],
+  qualityNote: ['Takes effect from the next over.'],
+  soundLine: ['Bat, walls, glass and the kids cheering'],
+  close: ['Close'],
   style_fast: ['Fast'],
   style_medium: ['Medium pace'],
   style_spin: ['Spinner'],
@@ -232,6 +246,9 @@ export const T: Record<string, Row> = {
   com_lose_1: ['Not enough this time: {r} of {t}.'],
   com_lose_2: ['{name} wins this one. Try again!'],
 };
+
+// Hindi, Telugu, Tamil and Kannada (for a native speaker to check) join the English
+for (const [k, row] of Object.entries(LANG_ROWS)) if (T[k]) T[k] = [T[k][0], ...row];
 
 const IDX: Record<Lang, number> = { en: 0, hi: 1, te: 2, ta: 3, kn: 4 };
 
