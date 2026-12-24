@@ -6,7 +6,8 @@
  * The notes keep to trade and technology; they leave out who ruled and any
  * politics.
  */
-export interface Note { id: string; emoji: string }
+/** region: a note about one region, shown only after its scenarios */
+export interface Note { id: string; emoji: string; region?: number }
 
 export const NOTES: Note[] = [
   { id: 'haat', emoji: '🛒' },
@@ -21,6 +22,8 @@ export const NOTES: Note[] = [
   { id: 'handloom', emoji: '🧵' },
   { id: 'stepwell', emoji: '🪜' },
   { id: 'ghani', emoji: '🫙' },
+  // one note for each later region
+  { id: 'saltpan', emoji: '🧂', region: 2 },
 ];
 
 /** Note ids a history reader has checked (none yet). */
@@ -28,4 +31,8 @@ export const NOTES_CHECKED: string[] = [];
 export const isChecked = (id: string) => NOTES_CHECKED.includes(id);
 
 /** The note shown after a scenario: a different one each time, by scenario number. */
-export function noteFor(level: number): Note { return NOTES[Math.abs(level) % NOTES.length]; }
+export function noteFor(level: number): Note {
+  const region = Math.max(1, Math.ceil(Math.abs(level) / 1_000));
+  const pool = NOTES.filter((n) => !n.region || n.region === region);
+  return pool[Math.abs(level) % pool.length];
+}

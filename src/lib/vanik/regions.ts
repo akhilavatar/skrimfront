@@ -12,8 +12,10 @@ export interface RegionDef {
   /** i18n key of its name */
   name: string;
   emoji: string;
-  /** goods its workshops can make (some need a later age) */
+  /** goods its workshops can make, in order: a crop, the staple food, a craft, an Age 2 good */
   goods: GoodId[];
+  /** the staple food: in a dry season every haat wants more of it */
+  staple: GoodId;
   /** i18n keys of fictional town names */
   towns: string[];
   /** the 10 maps' themes, in order */
@@ -28,7 +30,7 @@ export interface RegionDef {
 
 export const REGIONS: RegionDef[] = [
   {
-    id: 1, name: 'region1', emoji: '🐂', goods: ['kapas', 'jowar', 'handloom', 'oil'],
+    id: 1, name: 'region1', emoji: '🐂', goods: ['kapas', 'jowar', 'handloom', 'oil'], staple: 'jowar',
     towns: ['tKapaspur', 'tJowarwadi', 'tNeelgaon', 'tGhatpalli', 'tPattupeta', 'tBhimnagar', 'tSonapet', 'tKalyaniHaat',
       'tTilwadi', 'tHaldipur', 'tAmbapeta', 'tChandagiri', 'tMallapur', 'tDevgaon', 'tKesarwadi', 'tRajampalli',
       'tGundlapet', 'tNimbgaon', 'tSuryapeta', 'tKodangal', 'tBelwadi', 'tTarapur', 'tHiranagar', 'tMotiHaat'],
@@ -38,6 +40,12 @@ export const REGIONS: RegionDef[] = [
       { key: 'map_d8', emoji: '📦' }, { key: 'map_d9', emoji: '☀️' }, { key: 'map_d10', emoji: '🎪' },
     ],
     ground: '#5b4636', rim: '#a16207', sky: '#fde68a', rivers: 3,
+  },
+  {
+    id: 2, name: 'region2', emoji: '⛵', goods: ['cashew', 'fish', 'salt', 'kokum'], staple: 'fish',
+    towns: ['tMachhiwada', 'tKajugaon', 'tKharpeth', 'tKokumwadi', 'tSagarpeth', 'tBandarwadi', 'tKhadipur', 'tLavangi', 'tNaralgaon', 'tVelaspur', 'tKinarpeth', 'tTarangaon', 'tPadavpur', 'tHirwali', 'tMoragaon', 'tShankhwadi', 'tLatagaon', 'tSurangi', 'tKalpeth', 'tAmbewadi', 'tPutalwadi', 'tNaukaHaat', 'tChandrakinara', 'tSonkhadi'],
+    maps: [{ key: 'map_k1', emoji: '🥜' }, { key: 'map_k2', emoji: '⛵' }, { key: 'map_k3', emoji: '🧂' }, { key: 'map_k4', emoji: '🐟' }, { key: 'map_k5', emoji: '🏭' }, { key: 'map_k6', emoji: '🚂' }, { key: 'map_k7', emoji: '🍷' }, { key: 'map_k8', emoji: '📦' }, { key: 'map_k9', emoji: '☀️' }, { key: 'map_k10', emoji: '🎪' }],
+    ground: '#6b3a2a', rim: '#0e7490', sky: '#bae6fd', rivers: 4,
   },
 ];
 
