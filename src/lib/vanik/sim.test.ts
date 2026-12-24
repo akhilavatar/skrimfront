@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { playChecker } from './checker';
 import { getScenario, levelsAvailable } from './scenarios';
-import { act, goalMet, hops, isLegal, legalActions, marketPrice, newGame, pratishtha, salePreview, starsFor } from './sim';
+import { act, dirtyRiver, goalMet, happiness, hops, isLegal, legalActions, marketPrice, newGame, pratishtha, salePreview, starsFor } from './sim';
 import { cardFor } from './seasons';
 import { playBots } from './bot';
 
@@ -112,5 +112,52 @@ describe('Vanik round 3: rival traders', () => {
       return pratishtha(s, 1).total;
     };
     expect(run('hard')).toBeGreaterThan(run('easy'));
+  });
+});
+
+describe('Vanik round 4: hundi, Shreni and Pratishtha', () => {
+  const plain = { monsoon: 'late' as const, boosts: [] };
+  const base = () => ({ ...getScenario(1), turns: 6, cards: Array(6).fill(plain), works: [{ id: 0, town: 0, kind: 'stepwell' as const, cost: 40 }, { id: 1, town: 2, kind: 'cleanwater' as const, cost: 40 }] });
+  const endTurn = (s: ReturnType<typeof newGame>) => playBots(act(act(s, { kind: 'pass' }), { kind: 'pass' }));
+  it('a hundi paid on time raises trust and counts as a promise kept', () => {
+    let s = newGame(base());
+    s = act(s, { kind: 'hundi' });
+    expect(s.players[0].money).toBe(160);
+    expect(s.players[0].hundi).toEqual({ owed: 72, due: 3 });
+    s = act(s, { kind: 'pass' }); s = playBots(s);
+    s = endTurn(s); s = endTurn(s);
+    expect(s.players[0].hundi).toBeNull();
+    expect(s.players[0].kept).toBe(1);
+    expect(s.players[0].trust).toBe(2);
+    expect(pratishtha(s, 0).promises).toBe(6);
+  });
+  it('a missed hundi lowers trust and Pratishtha', () => {
+    let s = newGame(base());
+    s = act(s, { kind: 'hundi' });
+    s = act(s, { kind: 'workshop', town: 0, good: 'kapas' });
+    s = playBots(s);
+    s = act(act(s, { kind: 'workshop', town: 0, good: 'jowar' }), { kind: 'route', link: 0 }); s = playBots(s);
+    s = act(act(s, { kind: 'route', link: 1 }), { kind: 'pass' }); s = playBots(s);
+    expect(s.players[0].broken).toBe(1);
+    expect(s.players[0].trust).toBe(0);
+    expect(pratishtha(s, 0).promises).toBe(-15);
+  });
+  it('gifts to a guild work earn Pratishtha, more once it is built', () => {
+    let s = newGame(base());
+    s = act(s, { kind: 'fund', work: 0 });
+    expect(pratishtha(s, 0).guild).toBe(4);
+    s = act(s, { kind: 'fund', work: 0 });
+    expect(pratishtha(s, 0).guild).toBe(8 + 8);
+    expect(happiness(s, 0)).toBe(2);
+  });
+  it('a dye workshop dirties a river town until a clean-water works is built', () => {
+    let s = newGame({ ...base(), start: { town: 2, money: 200 } });
+    s = act(s, { kind: 'workshop', town: 2, good: 'handloom' });
+    expect(dirtyRiver(s, 2)).toBe(true);
+    expect(pratishtha(s, 0).rivers).toBe(-6);
+    s = act(s, { kind: 'fund', work: 1 }); s = playBots(s);
+    s = act(s, { kind: 'fund', work: 1 });
+    expect(dirtyRiver(s, 2)).toBe(false);
+    expect(pratishtha(s, 0).rivers).toBe(0);
   });
 });

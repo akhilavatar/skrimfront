@@ -13,6 +13,7 @@
  */
 import { CART_LOAD, GOODS, PRICE_PER_HOP, STOCK_CAP, TOWN_SLOTS, type GoodId } from './goods';
 import { BOOST_PRICE, cardFor, FARM_GOODS, farmChange, type SeasonCard } from './seasons';
+import { BUILT_POINTS, DIRTY_GOODS, GIFT, GIFT_POINTS, HUNDI_AMOUNT, HUNDI_SEASONS, hundiOwed, TRUST_MAX, worksFor, type WorkDef } from './shreni';
 
 export interface Town {
   id: number;
@@ -25,6 +26,8 @@ export interface Town {
   makes: GoodId[];
   /** units of each good this town's haat buys each season */
   wants: Partial<Record<GoodId, number>>;
+  /** on a river: dye from handloom workshops dirties its water */
+  river?: boolean;
 }
 
 export type RouteKind = 'cart' | 'boat';
@@ -57,6 +60,8 @@ export interface ScenarioDef {
   goal: Goal;
   /** fixed season cards (hand-made scenarios and tests); otherwise they come from the seed */
   cards?: SeasonCard[];
+  /** guild works (otherwise chosen from the seed) */
+  works?: WorkDef[];
 }
 
 export interface Workshop { id: number; owner: number; town: number; good: GoodId; stock: number }
@@ -74,12 +79,24 @@ export interface Player {
   earned: number;
   /** all play ₹ spent on building */
   spent: number;
+  /** trust with the sahukars, 0 to 5: a higher trust makes hundi cheaper */
+  trust: number;
+  /** the hundi you owe now, if any: what to pay and the last season to pay it */
+  hundi: { owed: number; due: number } | null;
+  /** hundis paid back on time (promises kept) and missed */
+  kept: number;
+  broken: number;
+  /** play ₹ given to each guild work (work id -> ₹) */
+  gifts: Record<number, number>;
 }
 
 export type Action =
   | { kind: 'sell'; workshop: number; to: number }
   | { kind: 'workshop'; town: number; good: GoodId }
   | { kind: 'route'; link: number }
+  | { kind: 'hundi' }
+  | { kind: 'repay' }
+  | { kind: 'fund'; work: number }
   | { kind: 'pass' };
 
 export interface LogLine { turn: number; who: number; k: string; p: Record<string, string | number> }
@@ -105,17 +122,22 @@ export interface State {
   log: LogLine[];
   trips: Trip[];
   nextId: number;
+  /** guild works and the play ₹ given to each so far */
+  works: WorkDef[];
+  funded: Record<number, number>;
 }
 
 // ---------------------------------------------------------------- setup
 
 export function newGame(def: ScenarioDef): State {
-  const you: Player = { id: 0, name: 'you', bot: null, start: def.start.town, money: def.start.money, routes: [], served: [], earned: 0, spent: 0 };
-  const bots: Player[] = def.bots.map((b, i) => ({ id: i + 1, name: b.name, bot: { style: b.style, level: b.level }, start: b.start, money: b.money, routes: [], served: [], earned: 0, spent: 0 }));
+  const fresh = { routes: [], served: [], earned: 0, spent: 0, trust: 1, hundi: null, kept: 0, broken: 0, gifts: {} };
+  const you: Player = { id: 0, name: 'you', bot: null, start: def.start.town, money: def.start.money, ...fresh, routes: [], served: [] };
+  const bots: Player[] = def.bots.map((b, i) => ({ id: i + 1, name: b.name, bot: { style: b.style, level: b.level }, start: b.start, money: b.money, ...fresh, routes: [], served: [], gifts: {} }));
   const card = cardFor(def, 1);
   return {
     def, turn: 1, current: 0, actionsLeft: def.actions, players: [you, ...bots], workshops: [],
     demand: freshDemand(def, card), bought: {}, card, over: false, log: [], trips: [], nextId: 1,
+    works: worksFor(def), funded: {},
   };
 }
 
@@ -135,7 +157,8 @@ export function closed(s: State, linkId: number): boolean {
 export function clone(s: State): State {
   return {
     ...s,
-    players: s.players.map((p) => ({ ...p, routes: [...p.routes], served: [...p.served] })),
+    players: s.players.map((p) => ({ ...p, routes: [...p.routes], served: [...p.served], gifts: { ...p.gifts }, hundi: p.hundi ? { ...p.hundi } : null })),
+    funded: { ...s.funded },
     workshops: s.workshops.map((w) => ({ ...w })),
     demand: Object.fromEntries(Object.entries(s.demand).map(([k, v]) => [k, { ...v }])),
     bought: Object.fromEntries(Object.entries(s.bought).map(([k, v]) => [k, { ...v }])),
@@ -251,15 +274,25 @@ export function legalActions(s: State): Action[] {
     if (p.routes.includes(l.id) || p.money < l.cost) continue;
     if (net.has(l.a) || net.has(l.b)) out.push({ kind: 'route', link: l.id });
   }
+  // hundi: borrow when you owe none; pay back any time before it is due
+  if (!p.hundi) out.push({ kind: 'hundi' });
+  else if (p.money >= p.hundi.owed) out.push({ kind: 'repay' });
+  // give to a guild work in a town you reach that isn't built yet
+  for (const w of s.works) {
+    if (net.has(w.town) && !workBuilt(s, w.id) && p.money >= GIFT) out.push({ kind: 'fund', work: w.id });
+  }
   out.push({ kind: 'pass' });
   return out;
 }
+
+export const workBuilt = (s: State, id: number) => (s.funded[id] ?? 0) >= (s.works.find((w) => w.id === id)?.cost ?? Infinity);
 
 export function sameAction(a: Action, b: Action): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === 'sell' && b.kind === 'sell') return a.workshop === b.workshop && a.to === b.to;
   if (a.kind === 'workshop' && b.kind === 'workshop') return a.town === b.town && a.good === b.good;
   if (a.kind === 'route' && b.kind === 'route') return a.link === b.link;
+  if (a.kind === 'fund' && b.kind === 'fund') return a.work === b.work;
   return true;
 }
 
@@ -303,6 +336,20 @@ export function act(s0: State, a: Action): State {
     p.money -= l.cost; p.spent += l.cost;
     p.routes.push(l.id);
     line(l.kind === 'boat' ? 'logBoat' : 'logRoad', { a: townOf(s.def, l.a).name, b: townOf(s.def, l.b).name, money: l.cost });
+  } else if (a.kind === 'hundi') {
+    const owed = hundiOwed(p.trust);
+    p.money += HUNDI_AMOUNT;
+    p.hundi = { owed, due: Math.min(s.def.turns, s.turn + HUNDI_SEASONS - 1) };
+    line('logHundi', { money: HUNDI_AMOUNT, owed, due: p.hundi.due });
+  } else if (a.kind === 'repay') {
+    const owed = p.hundi!.owed;
+    p.money -= owed; p.hundi = null; p.kept += 1; p.trust = Math.min(TRUST_MAX, p.trust + 1);
+    line('logRepay', { money: owed });
+  } else if (a.kind === 'fund') {
+    const w = s.works.find((x) => x.id === a.work)!;
+    p.money -= GIFT; p.gifts[w.id] = (p.gifts[w.id] ?? 0) + GIFT;
+    s.funded[w.id] = (s.funded[w.id] ?? 0) + GIFT;
+    line(workBuilt(s, w.id) ? 'logWorkDone' : 'logFund', { work: w.kind, town: townOf(s.def, w.town).name, money: GIFT });
   } else {
     line('logPass');
   }
@@ -320,6 +367,14 @@ function nextPlayer(s: State) {
 /** The season ends: workshops make goods, haats want goods again, and the next season starts (or the scenario ends). */
 function endSeason(s: State) {
   for (const w of s.workshops) w.stock = Math.min(STOCK_CAP, w.stock + rateOf(s, w.good));
+  // a hundi that falls due is paid from your money if you can; otherwise it is broken
+  for (const p of s.players) {
+    // (at the end of the scenario every hundi falls due)
+    if (!p.hundi || (p.hundi.due > s.turn && s.turn < s.def.turns)) continue;
+    if (p.money >= p.hundi.owed) { p.money -= p.hundi.owed; p.kept += 1; p.trust = Math.min(TRUST_MAX, p.trust + 1); s.log.push({ turn: s.turn, who: p.id, k: 'logRepay', p: { money: p.hundi.owed } }); }
+    else { p.money = 0; p.broken += 1; p.trust = Math.max(0, p.trust - 2); s.log.push({ turn: s.turn, who: p.id, k: 'logBroken', p: {} }); }
+    p.hundi = null;
+  }
   s.current = 0;
   if (s.turn >= s.def.turns) { s.over = true; return; }
   s.turn += 1;
@@ -336,18 +391,54 @@ export function rateOf(s: State, good: GoodId): number {
 
 // ---------------------------------------------------------------- score
 
-export interface Pratishtha { towns: number; jobs: number; trade: number; total: number }
+export interface Pratishtha {
+  towns: number; jobs: number; trade: number;
+  /** guild gifts and finished works you helped */
+  guild: number;
+  /** hundis paid on time, less hundis missed */
+  promises: number;
+  /** towns you serve that are happy */
+  happy: number;
+  /** dirty rivers from your dye workshops (a minus) */
+  rivers: number;
+  total: number;
+}
+
+/** True when a river town's water is dirty: a dye workshop there and no clean-water works built. */
+export function dirtyRiver(s: State, town: number): boolean {
+  const t = townOf(s.def, town);
+  if (!t.river) return false;
+  const clean = s.works.some((w) => w.town === town && w.kind === 'cleanwater' && workBuilt(s, w.id));
+  return !clean && s.workshops.some((w) => w.town === town && DIRTY_GOODS.includes(w.good));
+}
+
+/** A town's happiness: jobs, finished guild works, and minus 2 for dirty water. */
+export function happiness(s: State, town: number): number {
+  const jobs = s.workshops.filter((w) => w.town === town).length;
+  const works = s.works.filter((w) => w.town === town && workBuilt(s, w.id)).length * 2;
+  return jobs + works - (dirtyRiver(s, town) ? 2 : 0);
+}
 
 /**
- * Pratishtha (good name): towns you served, the work your workshops give, and
- * your trade. Later rounds add guild works, promises kept and clean rivers.
+ * Pratishtha (good name): towns you served, the work your workshops give,
+ * your trade, your guild works, promises kept, happy towns you serve, and
+ * minus dirty rivers and broken hundis.
  */
 export function pratishtha(s: State, who: number): Pratishtha {
   const p = s.players[who];
   const towns = p.served.length * 10;
   const jobs = s.workshops.filter((w) => w.owner === who).length * 4;
   const trade = Math.floor(p.earned / 10);
-  return { towns, jobs, trade, total: towns + jobs + trade };
+  let guild = 0;
+  for (const [id, gave] of Object.entries(p.gifts)) {
+    guild += Math.floor(gave / GIFT) * GIFT_POINTS;
+    if (gave > 0 && workBuilt(s, Number(id))) guild += BUILT_POINTS;
+  }
+  const promises = p.kept * 6 - p.broken * 15;
+  const happy = p.served.filter((t) => happiness(s, t) >= 2).length * 2;
+  const dirty = s.workshops.filter((w) => w.owner === who && DIRTY_GOODS.includes(w.good) && dirtyRiver(s, w.town)).length;
+  const rivers = dirty ? -6 * dirty : 0;
+  return { towns, jobs, trade, guild, promises, happy, rivers, total: towns + jobs + trade + guild + promises + happy + rivers };
 }
 
 /** How far you got toward the goal (the same number the goal's target counts). */

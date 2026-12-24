@@ -8,6 +8,7 @@
  * with their own styles.
  */
 import { GOODS, type GoodId } from './goods';
+import { BUILT_POINTS, DIRTY_GOODS, GIFT, GIFT_POINTS, HUNDI_AMOUNT, HUNDI_SEASONS, hundiOwed } from './shreni';
 import { rng } from './rng';
 import { act, hops, legalActions, linkOf, marketPrice, network, salePreview, townOf, type Action, type BotLevel, type BotStyle, type State } from './sim';
 
@@ -25,19 +26,22 @@ export interface Brain {
   sell: number;
   /** play ₹ it keeps back and won't spend on building */
   reserve: number;
+  /** how much it likes guild works and borrowing hundi */
+  guild: number;
+  borrow: number;
 }
 
-const BASE: Brain = { future: 0.75, slip: 0, explore: 1, workshop: 1, road: 1, boat: 1, sell: 1, reserve: 0 };
+const BASE: Brain = { future: 0.75, slip: 0, explore: 1, workshop: 1, road: 1, boat: 1, sell: 1, reserve: 0, guild: 1, borrow: 1 };
 
 /** The checker's good trader. */
 export const GOOD_TRADER: Brain = BASE;
 
 /** What each style changes from a plain trader. */
 const STYLE: Record<BotStyle, Partial<Brain>> = {
-  careful: { reserve: 40, sell: 1.15, workshop: 0.9, road: 0.85 },
-  builder: { workshop: 1.45, future: 0.85, road: 0.9 },
+  careful: { reserve: 40, sell: 1.15, workshop: 0.9, road: 0.85, borrow: 0 },
+  builder: { workshop: 1.45, future: 0.85, road: 0.9, borrow: 1.4, guild: 0.7 },
   baron: { road: 1.35, boat: 1.8, explore: 1.3, workshop: 0.9 },
-  guild: { explore: 1.6, road: 1.15, sell: 1.05 },
+  guild: { explore: 1.6, road: 1.15, sell: 1.05, guild: 1.8 },
 };
 /** How sharp a rival is at each level. */
 const LEVEL: Record<BotLevel, Partial<Brain>> = {
@@ -76,9 +80,29 @@ export function valueOf(s: State, a: Action, brain: Brain): number {
   const who = s.current;
   const p = s.players[who];
   if (a.kind === 'pass') return 0;
+  if (a.kind === 'repay') return 6 + 1;
+  if (a.kind === 'hundi') {
+    // borrow only when there is something good to build with it, and time to pay it back
+    if (brain.borrow <= 0 || s.def.turns - s.turn < HUNDI_SEASONS) return -1;
+    const best = legalActions({ ...s, players: s.players.map((x, i) => (i === who ? { ...x, money: x.money + HUNDI_AMOUNT } : x)) })
+      .filter((m) => m.kind === 'workshop').reduce((v, m) => Math.max(v, valueOf(s, m, { ...brain, reserve: 0 })), 0);
+    const cost = (hundiOwed(p.trust) - HUNDI_AMOUNT) / 10;
+    return best > 3 ? (best - cost - 2) * brain.borrow * 0.6 : -1;
+  }
+  if (a.kind === 'fund') {
+    const w = s.works.find((x) => x.id === a.work)!;
+    if (p.money - GIFT < brain.reserve) return -1;
+    const left = w.cost - (s.funded[w.id] ?? 0);
+    // gifts near the end of a work count more, and a clean-water works saves your own dye shops' good name
+    const near = left <= GIFT ? BUILT_POINTS : left <= 3 * GIFT ? 3 : 0;
+    const mine = w.kind === 'cleanwater' && s.workshops.some((x) => x.owner === who && x.town === w.town && DIRTY_GOODS.includes(x.good)) ? 6 : 0;
+    // money kept at the end counts for nothing, so spare money is best given to the guild
+    const spare = p.money - GIFT >= 80 ? 0 : 2.5;
+    return (GIFT_POINTS + near + mine) * brain.guild - spare;
+  }
   if (a.kind === 'sell') {
     const pv = salePreview(s, a.workshop, a.to)!;
-    return (pv.money / 10) * brain.sell + (p.served.includes(a.to) ? 10 * Math.min(1.3, brain.explore) : 0);
+    return (pv.money / 10) * brain.sell + (p.served.includes(a.to) ? 0 : 10 * Math.min(1.3, brain.explore));
   }
   if (a.kind === 'workshop') {
     const g = GOODS[a.good];
@@ -86,9 +110,10 @@ export function valueOf(s: State, a: Action, brain: Brain): number {
     const o = outlet(s, who, a.town, a.good);
     if (o.units <= 0) return -1;
     const perSeason = Math.min(g.rate, o.units) * o.price;
+    const dirty = DIRTY_GOODS.includes(a.good) && townOf(s.def, a.town).river ? 6 : 0;
     const left = sellSeasons(s);
-    if (left <= 0) return 4 - g.workshopCost / 10 - 1;
-    return (4 + (perSeason * left * brain.future) / 10) * brain.workshop - g.workshopCost / 10;
+    if (left <= 0) return 4 - g.workshopCost / 10 - 1 - dirty;
+    return (4 + (perSeason * left * brain.future) / 10) * brain.workshop - g.workshopCost / 10 - dirty;
   }
   // a route: the new towns it reaches, and what your workshops could sell there
   const l = linkOf(s.def, a.link);
