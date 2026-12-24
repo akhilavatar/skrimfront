@@ -231,6 +231,51 @@ export const SCENES: Scene[] = [
     { who: 'narrator', text: 'The backwaters were free. Mary packed her pots and a sack of spices.' },
     { who: 'anjali', text: 'The map goes north through the Western Ghats. Hills, rain and old railway tunnels.' },
   ] },
+  // ---------------------------------------------------------------- region 5: Konkan and the Ghats
+  { id: 'r5-tunnels', at: 4001, when: 'before', title: 'The railway in the hills', lines: [
+    { who: 'narrator', text: 'The railway line wound through tunnels and over high bridges. Waterfalls ran beside the tracks.' },
+    { who: 'salma', text: 'If the line is clear, a train could carry the whole camp north.' },
+  ] },
+  { id: 'r5-cashew', at: 4050, when: 'before', title: 'Cashew and mango', lines: [
+    { who: 'bhimanna', text: 'Cashew orchards, mango groves… these farmers had everything. We will bring them back.' },
+  ] },
+  { id: 'r5-mechanic', at: 4100, when: 'after', title: 'The mechanic of the loco shed', lines: [
+    { who: 'lakhan', text: 'Name’s Lakhan. I keep the engines running at the loco shed. Kept, I mean. Until all this.' },
+    { who: 'salma', text: 'A real engine mechanic! Lakhan, can you fix a train?' },
+    { who: 'lakhan', text: 'Give me parts and a week.' },
+  ] },
+  { id: 'r5-parts', at: 4200, when: 'before', title: 'Engine parts', lines: [
+    { who: 'lakhan', text: 'I need a brake valve, a compressor and a lot of grease. The old station store should have them.' },
+  ] },
+  { id: 'r5-fort', at: 4333, when: 'before', title: 'The hill fort', lines: [
+    { who: 'elder', text: 'Families climbed up to the old hill fort. They are safe, but they have no food left.' },
+    { who: 'mary', text: 'Then we carry food up the hill.' },
+  ] },
+  { id: 'r5-radio', at: 4500, when: 'before', title: 'The voice has a name', lines: [
+    { who: 'radio', text: '…my name is Dr. Ishaan… I study plants at the hill station… we have seen the herb bring one hollow person back… only one, so far…' },
+    { who: 'anjali', text: 'One person back. Then it’s real.' },
+  ] },
+  { id: 'r5-waterfall', at: 4640, when: 'before', title: 'Behind the waterfall', lines: [
+    { who: 'narrator', text: 'Mist from the waterfalls hid the valley. Somewhere in it, a group of survivors was calling for help.' },
+  ] },
+  { id: 'r5-engine', at: 4700, when: 'after', title: 'The engine starts', lines: [
+    { who: 'lakhan', text: 'Listen to that! She’s alive!' },
+    { who: 'narrator', text: 'For the first time in months, a train whistle echoed through the Ghats.' },
+  ] },
+  { id: 'r5-bridge', at: 4750, when: 'before', title: 'The high bridge', lines: [
+    { who: 'lakhan', text: 'Before the train can cross, the high bridge has to be clear. They gather on it like birds on a wire.' },
+  ] },
+  { id: 'r5-tunnel', at: 4900, when: 'before', title: 'The long tunnel', lines: [
+    { who: 'salma', text: 'The longest tunnel is dark all the way through. Flares ready.' },
+  ] },
+  { id: 'r5-finale', at: 5000, when: 'before', title: 'The ghat road', lines: [
+    { who: 'narrator', text: 'At the top of the ghat road, the last of them block the way to the plains.' },
+    { who: 'lakhan', text: 'Clear the road and the train runs all the way to the desert.' },
+  ] },
+  { id: 'r5-leave', at: 5000, when: 'after', title: 'Out of the hills', lines: [
+    { who: 'narrator', text: 'The Ghats were free. The train carried the camp’s families to safety while the team went on.' },
+    { who: 'anjali', text: 'North-west now. The desert of Rajasthan.' },
+  ] },
 ];
 
 const KEY = 'sanj_story_seen';
