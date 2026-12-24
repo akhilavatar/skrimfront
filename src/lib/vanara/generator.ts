@@ -113,6 +113,11 @@ export const PIECES: Piece[] = [
   { name: 'solarSteps', tier: 1, kingdoms: [8], make: (b, k, r) => { const h = b.top; b.ground(3); b.gap(2).ground(2.5, h + 1, 'solar').shells(0.5, 2); b.gap(2.2).ground(2.5, h + 2, 'solar').fruit(1.2); b.gap(2.2).ground(2.5, h + 1, 'solar'); b.gap(2).ground(5, h); } },
   { name: 'craneCable', tier: 2, kingdoms: [8], make: (b, k, r) => { b.ground(5).shells(1, 3); b.hook(1.5, b.top + 4.4, 'rope').hook(8, b.top + 4.6, 'rope'); b.gap(14).ground(8).arc(-13, 12, 1.6, 6); } },
   { name: 'cargoBoxes', tier: 1, kingdoms: [8], make: (b, k, r) => { b.ground(16).rock(3, 1.3, 1.3, 'crate').rock(4.3, 1.3, 2.6, 'crate').creature(k.walker, 9, 15).shells(3.6, 2, 2).shells(4.6, 2, 3.3); } },
+  // Kingdom 9, Akashlok: floating islands that rise and fall, cloud steps, kites to ride, rainbow ropes
+  { name: 'floatingIslands', tier: 2, kingdoms: [9], make: (b, k, r) => { const h = b.top; b.ground(3); b.log(1.5, h + 0.6, 2.6, 0, 1.2, 4, r() * 6, 'island'); b.log(6.5, h + 1.2, 2.6, 0, 1.2, 4, r() * 6, 'island'); b.gap(10.5).ground(6).shells(1, 3); b.shellAt(b.x - 13.5, h + 3); } },
+  { name: 'cloudSteps', tier: 1, kingdoms: [9], make: (b, k, r) => { const h = b.top; b.ground(3); b.gap(2.2).ground(2.2, h + 1).shells(0.5, 2); b.gap(2.4).ground(2.2, h + 1.8).fruit(1); b.gap(2.4).ground(2.2, h + 0.8); b.gap(2.2).ground(5, h); } },
+  { name: 'kiteRide', tier: 1, kingdoms: [9], make: (b, k, r) => { const g = between(r, 9.5, 11.5); b.log(1, b.top + 0.8, 2.8, 3, 0.4, 5, r() * 6, 'kite').gap(g).ground(8); b.shellAt(b.x - 8 - g / 2, 2); } },
+  { name: 'rainbowRope', tier: 1, kingdoms: [9], make: (b, k, r) => { b.ground(5).shells(1, 3); b.hook(1.4, b.top + 4.4, 'rope'); b.gap(9.5).ground(8).arc(-9, 8, 1.8, 5).creature(k.walker, 4, 7); } },
   // animal friends: free one from its cage, then it helps
   { name: 'haathiWall', tier: 1, from: 31, make: (b, k, r) => { b.ground(6).cage(3, 'haathi').shells(0.5, 2); b.ground(10).crackWall(3.5, 1.4, 4.4).shells(6, 4); } },
   { name: 'morDrop', tier: 1, from: 61, make: (b, k, r) => { const h = b.top; b.ground(6).cage(3, 'mor'); b.ground(4, h + 1.4); b.ground(5, h + 2.8).shells(1, 3); b.gap(8.5).ground(9, h).arc(-8, 7, 0.6, 5); } },

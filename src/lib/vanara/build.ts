@@ -54,6 +54,11 @@ export const CREATURE_DEFS: Record<string, CreatureDef> = {
   rover: { w: 1.2, h: 0.42, speed: 1.9, hp: 1 },                                 // little rover: low and quick
   drone: { w: 0.85, h: 0.45, speed: 2.6, hp: 2, fly: { amp: 1.0, period: 1.4 }, flyY: 1.5 }, // drones: hover and dip, two hits
   shieldBot: { w: 1.1, h: 0.85, speed: 0.8, hp: 4, armored: true },             // shield bot: a shield in front, four hits
+  // Akashlok, the sky islands
+  cloudRam: { w: 1.25, h: 1.0, speed: 2.2, hp: 3 },                              // cloud ram: woolly charger, three hits
+  mistEel: { w: 1.4, h: 0.4, speed: 2.0, hp: 1 },                                // mist eel: slides low through the clouds
+  stormBird: { w: 0.9, h: 0.55, speed: 2.8, hp: 2, fly: { amp: 1.2, period: 1.2 }, flyY: 1.6 }, // storm birds: fast swoops, two hits
+  skyTurtle: { w: 1.2, h: 0.75, speed: 0.7, hp: 4, armored: true },             // sky turtle: cloud shell in front, four hits
 };
 
 export class LevelBuilder {
