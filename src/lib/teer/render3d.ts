@@ -218,6 +218,24 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
       if (kind === 'fire') mat.opacity = 0.6 + 0.35 * Math.sin(t * 4);
     });
   }
+  if (fx.sand) {
+    // the fort's walls with battlements behind the courtyard
+    const wallMat = lambert('#c49a5a');
+    for (let i = -3; i <= 3; i++) {
+      const w = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.6, 0.4), wallMat); w.position.set(i * 1.2, 0.5, -4.2); scene.add(w);
+      const c = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.4), wallMat); c.position.set(i * 1.2 - 0.3, 1.45, -4.2); scene.add(c);
+    }
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.7, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), lambert('#e8d2a8')); dome.position.set(2.4, 1.3, -4.4); scene.add(dome);
+  }
+  if (fx.snow) {
+    const pineMat = lambert('#2f5a3a'), trunkMat = lambert('#5a3a24');
+    for (let i = 0; i < n(10); i++) {
+      const a = Math.PI * 1.1 + (i / 10) * Math.PI * 0.8, r = 3.8 + (i % 2) * 0.8;
+      const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.5, 6), trunkMat); tr.position.set(Math.cos(a) * r, -0.05, Math.sin(a) * r); scene.add(tr);
+      const top = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.3, 8), pineMat); top.position.set(tr.position.x, 0.8, tr.position.z); scene.add(top);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.45, 8), lambert('#ffffff')); cap.position.set(tr.position.x, 1.35, tr.position.z); scene.add(cap);
+    }
+  }
   if (fx.kites) {
     const kites: THREE.Mesh[] = [];
     for (let i = 0; i < 2; i++) {
