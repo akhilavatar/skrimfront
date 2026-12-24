@@ -15,6 +15,7 @@ import { BetaalScene, type SceneMood } from '../components/betaal/BetaalScene';
 import { BetaalApiError, fetchToday, sendAnswer, type BetaalAnswer, type BetaalToday } from '../lib/betaal/api';
 import { countdown, istDay, msToNextRiddle } from '../lib/betaal/time';
 import { LANGS, setLang, useBetaalT, type Lang } from '../lib/betaal/i18n';
+import { TalesView, type TalesText } from '../components/betaal/TalesView';
 
 type Load = { state: 'loading' } | { state: 'error'; kind: BetaalApiError['kind'] } | { state: 'ready'; today: BetaalToday };
 
@@ -33,6 +34,11 @@ export default function BetaalScreen() {
   const [reward, setReward] = useState<Pick<BetaalAnswer, 'coinsAwarded' | 'limitReached'> | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const now = useClock();
+  const [tab, setTab] = useState<'tonight' | 'tales'>('tonight');
+  const talesText: TalesText = {
+    tales: t('tales'), taleNo: (n) => t('taleNo', { n }), read: t('next'), next: t('next'), question: t('question'), kingSays: t('kingSays'),
+    agree: t('agree'), disagree: t('disagree'), silent: t('silent'), back: t('back'), lockedTale: t('lockedTale'), again: t('again'),
+  };
 
   const open = useCallback(async (l: Lang) => {
     setLoad({ state: 'loading' }); setPicked(null); setReward(null); setSendError(null);
@@ -75,6 +81,18 @@ export default function BetaalScreen() {
           </select>
         </header>
 
+        <div className="flex gap-2 mb-3" role="tablist">
+          {(['tonight', 'tales'] as const).map((k) => (
+            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+              className={`flex-1 py-2 rounded-xl text-sm font-semibold ${tab === k ? 'bg-amber-300 text-[#2b1d12]' : 'bg-white/10'}`}>
+              {k === 'tonight' ? t('tabTonight') : t('tabTales')}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'tales' && <TalesView tt={talesText} />}
+
+        {tab === 'tonight' && <>
         <BetaalScene mood={mood} />
 
         {today && (
@@ -147,6 +165,7 @@ export default function BetaalScreen() {
             <p className="text-xs mt-2">{today.secondChance ? t('secondChance') : t('secondUsed')}</p>
           </div>
         )}
+        </>}
       </div>
     </div>
   );
