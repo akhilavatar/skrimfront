@@ -67,7 +67,7 @@ const ITEMS_AT = (id: number): LevelDef['items'] => (id >= 11 ? { crackers: 2, t
 export const HAND_MADE: LevelDef[] = SPECS.map((sp, i) => build(i + 1, 1, i + 1, sp, { team: TEAM_AT(i + 1), items: ITEMS_AT(i + 1) }));
 
 /** How many missions exist so far (players never see this number). Each region round adds 1,000. */
-export const MADE_REGIONS = 3;
+export const MADE_REGIONS = 4;
 export function levelsAvailable(): number { return MADE_REGIONS * REGION_SIZE; }
 const made = new Map<number, LevelDef>();
 export function getLevel(n: number): LevelDef {

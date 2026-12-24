@@ -184,6 +184,53 @@ export const SCENES: Scene[] = [
     { who: 'yusuf', text: 'The coast road goes all the way south. I know every turn.' },
     { who: 'anjali', text: 'Then south to the backwaters of Kerala.' },
   ] },
+  // ---------------------------------------------------------------- region 4: Kerala backwaters
+  { id: 'r4-canals', at: 3001, when: 'before', title: 'Green water, green land', lines: [
+    { who: 'narrator', text: 'In the backwaters, the roads were canals and the buses were boats. Everything was quiet under the palms.' },
+    { who: 'yusuf', text: 'I’ll learn to steer a houseboat. How hard can it be?' },
+  ] },
+  { id: 'r4-paddy', at: 3050, when: 'before', title: 'Below the water line', lines: [
+    { who: 'bhimanna', text: 'These paddy fields are lower than the canals. If a bund breaks, the fields flood.' },
+    { who: 'salma', text: 'Then we fix the bunds while we clear the fields.' },
+  ] },
+  { id: 'r4-cook', at: 3100, when: 'after', title: 'The cook of the ferry canteen', lines: [
+    { who: 'mary', text: 'You must be starving. I’m Mary. I ran the canteen at the ferry jetty. I have rice, fish curry and a lot of questions.' },
+    { who: 'anjali', text: 'Come with us, Mary. The camp kitchen needs you more than we can say.' },
+  ] },
+  { id: 'r4-houseboat', at: 3200, when: 'before', title: 'A houseboat', lines: [
+    { who: 'yusuf', text: 'See? Steering a houseboat is like a bus with no brakes.' },
+    { who: 'mary', text: 'Just don’t spill my curry.' },
+  ] },
+  { id: 'r4-spice', at: 3333, when: 'before', title: 'The spice store', lines: [
+    { who: 'mary', text: 'The spice store on the hill has pepper and cardamom. A camp kitchen without spice is not a kitchen.' },
+    { who: 'bhimanna', text: 'Then we bring the spices home.' },
+  ] },
+  { id: 'r4-radio', at: 3500, when: 'before', title: 'The map arrives', lines: [
+    { who: 'radio', text: '…sending the route now… through the Ghats, across the desert, the fields, the delta in the east, then north into the mountains…' },
+    { who: 'salma', text: 'Got it! It’s a long way. But it’s a way.' },
+  ] },
+  { id: 'r4-monsoon', at: 3640, when: 'before', title: 'Monsoon nights', lines: [
+    { who: 'narrator', text: 'Rain fell every day. At night the canals glowed with fireflies, and the night ones walked the banks.' },
+    { who: 'anjali', text: 'Lanterns up. Stay together.' },
+  ] },
+  { id: 'r4-feast', at: 3700, when: 'after', title: 'A feast on banana leaves', lines: [
+    { who: 'narrator', text: 'Mary cooked for three hundred people on banana leaves. For one evening, it felt like a festival again.' },
+    { who: 'elder', text: 'I haven’t laughed like this in months.' },
+  ] },
+  { id: 'r4-boatrace', at: 3750, when: 'before', title: 'The long boats', lines: [
+    { who: 'yusuf', text: 'The old long racing boats! With twenty people rowing, we could cross the lake in minutes.' },
+  ] },
+  { id: 'r4-bridge', at: 3900, when: 'before', title: 'The broken bridge', lines: [
+    { who: 'salma', text: 'The bridge to the last island is half gone. We go round, through the fishing village.' },
+  ] },
+  { id: 'r4-finale', at: 4000, when: 'before', title: 'The great lake', lines: [
+    { who: 'narrator', text: 'On the shores of the great lake, the last Khokhle of the backwaters stand waiting.' },
+    { who: 'mary', text: 'Win this, and I’ll make payasam for everyone.' },
+  ] },
+  { id: 'r4-leave', at: 4000, when: 'after', title: 'Up into the Ghats', lines: [
+    { who: 'narrator', text: 'The backwaters were free. Mary packed her pots and a sack of spices.' },
+    { who: 'anjali', text: 'The map goes north through the Western Ghats. Hills, rain and old railway tunnels.' },
+  ] },
 ];
 
 const KEY = 'sanj_story_seen';
