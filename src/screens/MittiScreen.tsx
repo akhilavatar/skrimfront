@@ -19,6 +19,11 @@
  * wakes up soil life in moist soil; beejamrut-treated seed stands dry spells
  * better; crop rotation matters (the same crop again yields less, grain after
  * a pulse yields more).
+ *
+ * Water and weather (round 3): a 3-day forecast; heat waves and floods; mud
+ * bunds (🧱) hold rain in a plot; a farm pond (🕳️, dug on grass) catches
+ * rain for watering; drip lines (🚿) water a plot a little every day with no
+ * work and half the water. Keys 8 bund, 9 drip, 0 dig.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -27,7 +32,7 @@ import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { getLeaderboard, type LeaderboardEntry } from '../lib/gamesApi';
-import { BREW_DAYS, BREW_DOSES, canDo, act, endDay, goalMet, goalProgress, harvestKg, newState, scoreFor, soilHealth, starsFor, WORK_PER_DAY, type Action, type Goal, type SeasonDef, type State } from '../lib/mitti/sim';
+import { BREW_DAYS, BREW_DOSES, FLOOD_RAIN, canDo, act, endDay, goalMet, goalProgress, harvestKg, newState, scoreFor, soilHealth, starsFor, WORK_PER_DAY, type Action, type Goal, type SeasonDef, type State } from '../lib/mitti/sim';
 import { canSow, cropOf, CROPS } from '../lib/mitti/crops';
 import { getSeason, REGION_SIZE, seasonsAvailable } from '../lib/mitti/seasons';
 import { REGIONS, regionTheme } from '../lib/mitti/regions';
@@ -39,10 +44,11 @@ import { create2D } from '../lib/mitti/render2d';
 const fmt = (n: number) => n.toLocaleString('en-IN');
 /** Real seconds in one game day at normal speed. */
 const DAY_SECONDS = 6;
-type Tool = 'plough' | 'sow' | 'water' | 'harvest' | 'mulch' | 'compost' | 'jeevamrut';
+type Tool = 'plough' | 'sow' | 'water' | 'harvest' | 'mulch' | 'compost' | 'jeevamrut' | 'bund' | 'drip' | 'dig';
 const TOOLS: { id: Tool; emoji: string }[] = [
   { id: 'plough', emoji: '⛏️' }, { id: 'sow', emoji: '🌱' }, { id: 'water', emoji: '💧' }, { id: 'harvest', emoji: '🌾' },
   { id: 'mulch', emoji: '🍂' }, { id: 'compost', emoji: '🟤' }, { id: 'jeevamrut', emoji: '🫙' },
+  { id: 'bund', emoji: '🧱' }, { id: 'drip', emoji: '🚿' }, { id: 'dig', emoji: '🕳️' },
 ];
 
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
@@ -282,7 +288,8 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
     if (k === 'ArrowRight') { e.preventDefault(); move(1, 0); return; }
     if (k === 'ArrowUp') { e.preventDefault(); move(0, -1); return; }
     if (k === 'ArrowDown') { e.preventDefault(); move(0, 1); return; }
-    if (k >= '1' && k <= '7') { setTool(TOOLS[Number(k) - 1].id); return; }
+    if (k >= '1' && k <= '9') { setTool(TOOLS[Number(k) - 1].id); return; }
+    if (k === '0') { setTool('dig'); return; }
     if (k === 'b' || k === 'B') { houseJob({ type: 'brew' }); return; }
     if (k === ' ' || k === 'Enter') { e.preventDefault(); if (phaseRef.current === 'result') { if (result?.won && nextOpen) onNext(); else start(); } else use(selectedRef.current); return; }
     if (k === 'n' || k === 'N') { nextDay(); return; }
@@ -322,6 +329,12 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
   const tile = selected >= 0 ? s.tiles[selected] : null;
   const prog = Math.min(1, goalProgress(s, season.goal));
   const rainToday = (season.rain[s.day - 1] ?? 0) > 0;
+  const hotToday = (season.heat?.[s.day - 1] ?? 0) > 0;
+  /** the next three days, as the weather office would say them */
+  const forecast = [1, 2, 3].map((k) => s.day - 1 + k).filter((d) => d < season.days).map((d) => {
+    const r = season.rain[d] ?? 0, h = (season.heat?.[d] ?? 0) > 0;
+    return r > FLOOD_RAIN ? '⛈️' : r > 0 ? '🌧️' : h ? '🔥' : '☀️';
+  });
   const daysLeft = season.days - s.day;
   const seedsHere = Object.keys(s.seeds).filter((id) => CROPS[id]);
   /** a job at the house (brew jeevamrut, treat seeds) */
@@ -340,7 +353,7 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
     const i = rendererRef.current?.pick(e.clientX - r.left, e.clientY - r.top) ?? -1;
     if (i < 0) return;
     setSelected(i);
-    if (phaseRef.current === 'playing' && s.tiles[i].kind === 'field') use(i);
+    if (phaseRef.current === 'playing' && (s.tiles[i].kind === 'field' || (tool === 'dig' && s.tiles[i].kind === 'grass'))) use(i);
   };
 
   return (
@@ -350,7 +363,7 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="flex-1 min-w-0">
           <p className="text-white font-black text-sm truncate">{t('season')} {fmt(seasonNo)} · {season.name}</p>
-          <p className="text-white/60 text-[11px] font-bold">{t(season.kind)} · {t('day', { d: s.day, n: season.days })} · {rainToday ? `🌧️ ${t('raining')}` : `☀️ ${t('dryToday')}`}</p>
+          <p className="text-white/60 text-[11px] font-bold">{t(season.kind)} · {t('day', { d: s.day, n: season.days })} · {rainToday ? `🌧️ ${t('raining')}` : hotToday ? `🔥 ${t('heatWave')}` : `☀️ ${t('dryToday')}`}</p>
         </div>
         {phase === 'playing' && (
           <>
@@ -370,10 +383,13 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
         <div className="flex gap-3 mt-1.5 text-[11px] font-bold text-white/70">
           <span>🧺 {fmt(harvestKg(s))} kg</span>
           <span>🪣 {t('well')} {Math.round(s.well)}</span>
+          {s.tiles.some((x) => x.kind === 'pond') && <span>🫧 {t('pond')} {Math.round(s.pond)}</span>}
+          {forecast.length > 0 && <span aria-label={t('forecast')}>📻 {forecast.join(' ')}</span>}
           <span aria-label={t('work')}>💪 {s.work}/{WORK_PER_DAY}</span>
         </div>
         <div className="flex gap-3 mt-1 text-[11px] font-bold text-white/60">
           <span>🍂 {st.mulch}</span><span>🟤 {st.compost}</span><span>🐄 {st.dung}</span>
+          {st.drip > 0 && <span>🚿 {st.drip}</span>}
           <span>🫙 {st.jeevamrut}{st.brewing.length ? ` (+${st.brewing.length * BREW_DOSES} ${t('inDays', { n: Math.min(...st.brewing) })})` : ''}</span>
         </div>
       </div>
@@ -388,7 +404,7 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
               <p className="text-white font-black">{season.name}</p>
               <p className="text-white/70 text-xs mt-1">{t('ready_line')}</p>
               <ul className="text-white/60 text-[11px] mt-2 space-y-0.5 list-disc pl-4">
-                {(season.stock ? ['help6', 'help7', 'help8', 'help4'] : ['help2', 'help4', 'help5']).map((k) => <li key={k}>{t(k)}</li>)}
+                {(season.id >= 16 ? ['help9', 'help10', 'help4'] : season.stock ? ['help6', 'help7', 'help8', 'help4'] : ['help2', 'help4', 'help5']).map((k) => <li key={k}>{t(k)}</li>)}
               </ul>
               <button autoFocus onClick={start} className="w-full mt-3 py-3 rounded-2xl bg-lime-400 text-black font-black">{t('start')}</button>
             </div>
@@ -420,6 +436,8 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
       {/* the chosen plot */}
       <div className="mx-3 mt-2 min-h-[64px] rounded-2xl bg-white/5 border border-white/10 p-2.5 shrink-0">
         {!tile ? <p className="text-white/50 text-xs">{t('pickPlot')}</p>
+          : tile.kind === 'pond' ? <p className="text-white/70 text-xs">🫧 {t('pondLine')}</p>
+          : tile.kind === 'grass' ? <p className="text-white/50 text-xs">{t('grassLine')}</p>
           : tile.kind !== 'field' ? <p className="text-white/50 text-xs">{t('notField')}</p>
           : (
             <div className="space-y-1">
@@ -430,6 +448,7 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
               <Bar value={tile.food} colour="#f59e0b" label={t('food')} />
               <Bar value={tile.life} colour="#a3e635" label={t('life')} />
               {tile.mulch > 0 && <Bar value={tile.mulch} colour="#d6b98c" label={t('mulchLeft')} />}
+              {(tile.bund || tile.drip) && <p className="text-[11px] text-white/60">{tile.bund ? `🧱 ${t('hasBund')} ` : ''}{tile.drip ? `🚿 ${t('hasDrip')}` : ''}</p>}
               {tile.plant?.rotation && tile.plant.rotation !== 1 ? <p className="text-[11px] text-white/60">{tile.plant.rotation > 1 ? t('afterPulse') : t('sameCrop')}</p> : null}
             </div>
           )}
