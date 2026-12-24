@@ -85,6 +85,12 @@ export const REGIONS: RegionDef[] = [
     maps: [{ key: 'map_h1', emoji: '🍎' }, { key: 'map_h2', emoji: '🌉' }, { key: 'map_h3', emoji: '🌿' }, { key: 'map_h4', emoji: '🐑' }, { key: 'map_h5', emoji: '🏭' }, { key: 'map_h6', emoji: '🚂' }, { key: 'map_h7', emoji: '🪵' }, { key: 'map_h8', emoji: '📦' }, { key: 'map_h9', emoji: '☀️' }, { key: 'map_h10', emoji: '🎪' }],
     ground: '#4b5b3f', rim: '#e2e8f0', sky: '#e0f2fe', rivers: 2, hillRoads: true,
   },
+  {
+    id: 9, name: 'region9', emoji: '🌴', goods: ['salt', 'rice', 'silk', 'bronze'], staple: 'rice',
+    towns: ['tNelvayal', 'tUppalam', 'tPattunagar', 'tVengalapuram', 'tKalvaimedu', 'tKadalkarai', 'tThennanthoppu', 'tMeenthurai', 'tPoonthottam', 'tAalanchery', 'tKuruvipalayam', 'tSandhaipettai', 'tMarudhavanam', 'tKaraiyur', 'tNeervalai', 'tSemmanmedu', 'tVanampadi', 'tPavalakarai', 'tMuthukarai', 'tKaavalur', 'tOdaikarai', 'tPanaimedu', 'tKizhakkuthurai', 'tAruvimedu'],
+    maps: [{ key: 'map_kv1', emoji: '🍚' }, { key: 'map_kv2', emoji: '🛶' }, { key: 'map_kv3', emoji: '🧂' }, { key: 'map_kv4', emoji: '🧣' }, { key: 'map_kv5', emoji: '🏭' }, { key: 'map_kv6', emoji: '🚂' }, { key: 'map_kv7', emoji: '🔔' }, { key: 'map_kv8', emoji: '📦' }, { key: 'map_kv9', emoji: '☀️' }, { key: 'map_kv10', emoji: '🎪' }],
+    ground: '#4a6b35', rim: '#0369a1', sky: '#e0f2fe', rivers: 5,
+  },
 ];
 
 export const regionOf = (id: number) => REGIONS.find((r) => r.id === id) ?? REGIONS[0];
