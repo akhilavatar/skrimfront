@@ -127,6 +127,27 @@ function sagarika(scene: THREE.Scene, span: number, r: Rnd, low: boolean) {
   }
 }
 
+/** Kingdom 7, Devgarh: old stone temples far in the background, pillared halls, lamp pillars, hills. */
+function devgarh(scene: THREE.Scene, span: number, r: Rnd, low: boolean) {
+  const stone = lambert('#a8a29e'), dark = lambert('#78716c'), gold = lambert('#ca8a04');
+  hills(scene, span, '#65a30d', r, -6, -40);
+  // temple towers, far back only
+  for (let x = 20; x < span; x += 70 + r() * 30) {
+    const z = -32;
+    put(scene, box(6, 3, 5), stone, x, 0.5, z);
+    for (let i = 0; i < 4; i++) put(scene, box(4.4 - i, 1.6, 3.6 - i * 0.8), i % 2 ? dark : stone, x, 2.8 + i * 1.6, z);
+    put(scene, ball(0.6, 8), gold, x, 9.6, z);
+  }
+  // pillared halls and tall lamp pillars nearer
+  if (!low) for (let x = 0; x < span; x += 24 + r() * 14) {
+    const z = -10 - r() * 4;
+    for (let i = 0; i < 5; i++) put(scene, cyl(0.25, 0.3, 3, 8), stone, x + i * 1.4, 1, z);
+    put(scene, box(7.2, 0.5, 1.4), dark, x + 2.8, 2.7, z);
+    put(scene, cyl(0.2, 0.3, 4, 8), dark, x + 10, 1.5, z + 2);
+    for (let i = 0; i < 4; i++) put(scene, ball(0.12, 6), new THREE.MeshBasicMaterial({ color: '#fbbf24' }), x + 10 + Math.cos(i * 1.57) * 0.35, 1 + i * 0.8, z + 2 + Math.sin(i * 1.57) * 0.35);
+  }
+}
+
 /** Simple trees in the kingdom's colours, for kingdoms whose own scenery comes in a later round. */
 function plain(scene: THREE.Scene, kingdom: number, span: number, seed: number, low: boolean) {
   const th = kingdomTheme(kingdom);
@@ -141,6 +162,7 @@ export function buildScenery(scene: THREE.Scene, kingdom: number, span: number, 
     case 4: return marubhumi(scene, span, r, low);
     case 5: return himadri(scene, span, r, low);
     case 6: return sagarika(scene, span, r, low);
+    case 7: return devgarh(scene, span, r, low);
     default: return plain(scene, kingdom, span, seed, low);
   }
 }
