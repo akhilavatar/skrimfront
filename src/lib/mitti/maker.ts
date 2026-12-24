@@ -11,7 +11,7 @@
  * can be won, and careful farming gets 2 or 3 stars.
  */
 import { canSow, CROPS } from './crops';
-import { check } from './checker';
+import { bestPlay, check } from './checker';
 import { rainFor, heatFor, pestsFor, rng } from './seasons';
 import { avgLife, harvestKg, soilHealth, type Animal, type CountKey, type Goal, type SeasonDef, type State } from './sim';
 import type { SeasonKind } from './crops';
@@ -312,7 +312,7 @@ export function makeSeason(region: number, local: number, seedShift = 0): Season
     if (!base.seeds[f.crop] && CROPS[f.crop] && canSow(CROPS[f.crop], sh.kind) && CROPS[f.crop].days <= days - 4) base.seeds[f.crop] = 3;
   }
   const wantsRequest = local > 40 && r() < 0.4;
-  const played = check(base).state;
+  const played = bestPlay(base);
   if (wantsRequest) {
     const crops = Object.keys(played.harvested).filter((c) => c !== 'genda' && played.harvested[c] >= 30);
     if (crops.length) {
@@ -407,4 +407,22 @@ export function weeklySeason(key = weekKey(), region = 1): SeasonDef {
   const h = hash(`mitti-week-${key}-${region}`);
   const s = firstWinnable((t) => { let local = 10 * (3 + ((h + t * 7) % 95)); if (local % FARM_SIZE === 0) local += 10; return makeSeason(region, local, 1 + (h % 50_000) + t); });
   return { ...s, id: 910_000 + (h % 1000), name: `This week's challenge: ${s.meta?.challenge?.replace('Challenge: ', '') ?? s.name}` };
+}
+
+// ------------------------------------------------------------------ the free-play farm
+
+/** A free farm: any farm of an open region, 60 days of monsoon, no goal to reach. Nothing is scored. */
+export const FREE_DAYS = 60;
+export function freeSeason(region: number, farm: number, seed = Date.now() % 100_000): SeasonDef {
+  const s = makeSeason(region, Math.min(FARM_SIZE * farm - 1, FARM_SIZE * (farm - 1) + 3));
+  const days = FREE_DAYS;
+  const rain = rainFor('kharif', days, seed, farmsOf(region)[farm - 1]?.wet ?? 1);
+  const seeds: Record<string, number> = {};
+  for (const c of regionDef(region).crops) if (CROPS[c] && canSow(CROPS[c], 'kharif') && CROPS[c].days <= days - 4) seeds[c] = c === 'genda' ? 6 : 14;
+  return {
+    ...s, id: 920_000 + region * 10 + farm, name: 'Free farm', kind: 'kharif', days, rain, heat: undefined, pests: pestsFor('kharif', days, seed, 1),
+    prices: pricesFor(days, seed), festival: undefined, request: undefined, seeds, goal: { type: 'harvest', kg: 1 },
+    stock: { ...s.stock, mulch: 12, compost: 6, dung: 3, drip: 6, neem: 3 },
+    meta: s.meta ? { ...s.meta, goalId: undefined, challenge: undefined, challengeKind: undefined, finale: undefined, newThing: undefined, unlock: undefined } : undefined,
+  };
 }

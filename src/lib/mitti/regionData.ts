@@ -161,3 +161,22 @@ MORE_REGIONS[9] = { farms: CENTRAL, crops: ['kodo',  'kutki',  'cotton',  'soybe
   rabi: [{ name: 'Cherchera', crop: 'chana', boost: 1.3 }],
   zaid: [{ name: 'Akti', crop: 'kutki', boost: 1.3 }],
 } };
+
+// ------------------------------------------------------------------ region 10: Punjab plains
+const PUNJAB: FarmDef[] = [
+  { name: 'Tubewell wheat farm', layout: ['T..H.W.T',  'FFFF.FFF',  'FFFF.FFF',  '........',  'GFFF.FFF',  'TGGG.GGT'], start: { water: 42, food: 34, life: 30 }, well: 80, wet: 0.85, crops: ['wheat',  'rice',  'moong',  'mustard',  'genda'] },
+  { name: 'Tired soil after years of paddy', layout: ['T.H.W..T',  'FFFFF.FF',  'FFFFF.FF',  '........',  'PFFFF.FF',  'TGGG.GGT'], start: { water: 44, food: 30, life: 26 }, well: 75, wet: 0.9, crops: ['rice',  'wheat',  'moong',  'chana',  'genda'] },
+  { name: 'Mustard and sugarcane farm', layout: ['TG.H..WT',  'GFFFF.FF',  'GFFFF.FF',  '........',  'GFFFF.FF',  'GFFFF.FF',  'TGGG.GGT'], start: { water: 44, food: 36, life: 32 }, well: 80, wet: 0.9, crops: ['sugarcane',  'mustard',  'maize',  'moong',  'genda'] },
+  { name: 'Doaba canal farm', layout: ['T.H.W..T',  'FFFFF.FF',  'FFFFF.FF',  '........',  'PFFFF.FF',  'TGGG.GGT'], start: { water: 48, food: 36, life: 32 }, well: 85, wet: 0.95, crops: ['wheat',  'rice',  'maize',  'chana',  'genda'] },
+  { name: 'Stubble no longer burnt', layout: ['T..H.W.T',  'FFFF.FFF',  'FFFF.FFF',  '........',  'GFFF.FFF',  'TGGG.GGT'], start: { water: 40, food: 32, life: 28 }, well: 75, wet: 0.85, crops: ['wheat',  'rice',  'moong',  'mustard',  'genda'] },
+  { name: 'Kandi foothill farm', layout: ['TGG.H.GT',  'GFFF.FFG',  'GFFF.FFW',  '........',  'GFFF.FFG',  'GFFF.FFG',  'TGGG.GGT'], start: { water: 38, food: 38, life: 36 }, well: 60, wet: 1.0, crops: ['maize',  'chana',  'wheat',  'moong',  'genda'] },
+  { name: 'Saline patch, healed slowly', layout: ['TG.H..WT',  'GFFFF.FF',  'GFFFF.FF',  '........',  'GFFFF.FF',  'GFFFF.FF',  'TGGG.GGT'], start: { water: 40, food: 28, life: 24 }, well: 65, wet: 0.8, crops: ['wheat',  'mustard',  'moong',  'chana',  'genda'] },
+  { name: 'Village gurdwara langar fields', layout: ['TGG.H.GT',  'GFFF.FFG',  'GFFF.FFW',  '........',  'GFFF.FFG',  'GFFF.FFG',  'TGGG.GGT'], start: { water: 44, food: 36, life: 34 }, well: 80, wet: 0.9, crops: ['wheat',  'rice',  'chana',  'moong',  'genda'] },
+  { name: 'Organic pioneer farm', layout: ['T.H.W..T',  'FFFFF.FF',  'FFFFF.FF',  '........',  'PFFFF.FF',  'TGGG.GGT'], start: { water: 46, food: 44, life: 44 }, well: 80, wet: 0.9, crops: ['wheat',  'maize',  'moong',  'mustard',  'chana',  'genda'] },
+  { name: 'The big Punjab family farm', layout: ['TG.H..W.T',  'GFFFF.FFF',  'GFFFF.FFF',  '.........',  'GFFFF.FFF',  'PFFFF.FFF',  'TGGGG.GGT'], start: { water: 44, food: 34, life: 30 }, well: 85, wet: 0.9, crops: ['wheat',  'rice',  'maize',  'mustard',  'moong',  'chana',  'sugarcane',  'genda'] },
+];
+MORE_REGIONS[10] = { farms: PUNJAB, crops: ['wheat',  'rice',  'maize',  'mustard',  'moong',  'chana',  'sugarcane',  'genda'], finale: 'Baisakhi', heat: 0.7, festivals: {
+  kharif: [{ name: 'Teeyan', crop: 'genda', boost: 1.6 }, { name: 'Diwali', crop: 'genda', boost: 1.7 }],
+  rabi: [{ name: 'Lohri', crop: 'mustard', boost: 1.3 }, { name: 'Maghi', crop: 'chana', boost: 1.25 }],
+  zaid: [{ name: 'Baisakhi', crop: 'moong', boost: 1.25 }, { name: 'Baisakhi', crop: 'maize', boost: 1.2 }],
+} };

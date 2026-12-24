@@ -22,3 +22,17 @@ describe('Mitti regions 2 to 10', () => {
     }, 120_000);
   }
 });
+
+import { freeSeason, FREE_DAYS } from './maker';
+import { newState } from './sim';
+describe('Mitti free farm', () => {
+  it('a free farm on any region and farm: 60 days, seeds that grow, no real goal', () => {
+    for (let r = 1; r <= regionsMade(); r++) {
+      const s = freeSeason(r, 1 + (r % 10), 7);
+      expect(s.days).toBe(FREE_DAYS);
+      expect(s.rain.length).toBe(FREE_DAYS);
+      expect(Object.keys(s.seeds).length).toBeGreaterThan(0);
+      expect(newState(s).tiles.length).toBeGreaterThan(0);
+    }
+  });
+});

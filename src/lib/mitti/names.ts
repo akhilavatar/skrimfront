@@ -15,7 +15,8 @@ export const cropName = (t: Tf, id: string) => (has(`crop_${id}`) ? t(`crop_${id
 export const farmName = (t: Tf, region: number, farm: number) => (has(`farm_${region}_${farm}`) ? t(`farm_${region}_${farm}`) : farmsOf(region)[farm - 1]?.name ?? '');
 export const festivalName = (t: Tf, name: string) => { const k = `fest_${name.replace(/\s+/g, '')}`; return has(k) ? t(k) : name; };
 
-export function seasonName(t: Tf, s: SeasonDef, special?: 'daily' | 'weekly'): string {
+export function seasonName(t: Tf, s: SeasonDef, special?: 'daily' | 'weekly' | 'free'): string {
+  if (special === 'free') return t('name_free');
   const m = s.meta;
   let n = s.name;
   if (!m && has(`hm_${s.id}`)) n = t(`hm_${s.id}`);
