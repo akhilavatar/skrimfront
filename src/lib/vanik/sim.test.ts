@@ -89,3 +89,28 @@ describe('Vanik round 2: markets and monsoon', () => {
     expect(cardFor(d, 1).monsoon).toBe('good');
   });
 });
+
+describe('Vanik round 3: rival traders', () => {
+  it('each style plays its own way', () => {
+    const plain = { monsoon: 'late' as const, boosts: [] };
+    const base = { ...getScenario(1), turns: 8, cards: Array(8).fill(plain) };
+    const run = (style: 'careful' | 'builder' | 'baron' | 'guild') => {
+      let s = newGame({ ...base, bots: [{ name: 'r', style, level: 'hard' as const, start: 2, money: 120 }] });
+      while (!s.over) s = s.current === 0 ? act(s, { kind: 'pass' }) : playBots(s);
+      return { shops: s.workshops.filter((w) => w.owner === 1).length, routes: s.players[1].routes.length, money: s.players[1].money };
+    };
+    const builder = run('builder'), careful = run('careful'), baron = run('baron');
+    expect(builder.shops).toBeGreaterThanOrEqual(careful.shops);
+    expect(baron.routes).toBeGreaterThanOrEqual(careful.routes);
+    expect(careful.money).toBeGreaterThanOrEqual(40);
+  });
+  it('a hard rival ends with more Pratishtha than an easy one', () => {
+    const base = getScenario(1);
+    const run = (level: 'easy' | 'hard') => {
+      let s = newGame({ ...base, turns: 8, bots: [{ name: 'r', style: 'guild' as const, level, start: 2, money: 120 }] });
+      while (!s.over) s = s.current === 0 ? act(s, { kind: 'pass' }) : playBots(s);
+      return pratishtha(s, 1).total;
+    };
+    expect(run('hard')).toBeGreaterThan(run('easy'));
+  });
+});

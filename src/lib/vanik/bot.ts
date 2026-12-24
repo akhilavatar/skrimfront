@@ -9,7 +9,7 @@
  */
 import { GOODS, type GoodId } from './goods';
 import { rng } from './rng';
-import { act, hops, legalActions, linkOf, marketPrice, network, salePreview, townOf, type Action, type State } from './sim';
+import { act, hops, legalActions, linkOf, marketPrice, network, salePreview, townOf, type Action, type BotLevel, type BotStyle, type State } from './sim';
 
 export interface Brain {
   /** how much a future sale counts against a sale now (0 to 1) */
@@ -18,12 +18,41 @@ export interface Brain {
   slip: number;
   /** extra wish to reach new towns */
   explore: number;
+  /** how much it likes building workshops, roads and boats, and selling now */
+  workshop: number;
+  road: number;
+  boat: number;
+  sell: number;
+  /** play ₹ it keeps back and won't spend on building */
+  reserve: number;
 }
 
-export const BRAINS: Record<'good' | 'easy', Brain> = {
-  good: { future: 0.75, slip: 0, explore: 1 },
-  easy: { future: 0.45, slip: 0.25, explore: 0.6 },
+const BASE: Brain = { future: 0.75, slip: 0, explore: 1, workshop: 1, road: 1, boat: 1, sell: 1, reserve: 0 };
+
+/** The checker's good trader. */
+export const GOOD_TRADER: Brain = BASE;
+
+/** What each style changes from a plain trader. */
+const STYLE: Record<BotStyle, Partial<Brain>> = {
+  careful: { reserve: 40, sell: 1.15, workshop: 0.9, road: 0.85 },
+  builder: { workshop: 1.45, future: 0.85, road: 0.9 },
+  baron: { road: 1.35, boat: 1.8, explore: 1.3, workshop: 0.9 },
+  guild: { explore: 1.6, road: 1.15, sell: 1.05 },
 };
+/** How sharp a rival is at each level. */
+const LEVEL: Record<BotLevel, Partial<Brain>> = {
+  easy: { future: 0.45, slip: 0.25 },
+  medium: { future: 0.6, slip: 0.1 },
+  hard: { future: 0.75, slip: 0 },
+};
+
+export function brainFor(style: BotStyle, level: BotLevel): Brain {
+  const st = STYLE[style], lv = LEVEL[level];
+  return { ...BASE, ...st, future: (lv.future ?? BASE.future) * ((st.future ?? 0.75) / 0.75), slip: lv.slip ?? 0 };
+}
+
+/** Kept for older callers: the good trader and an easy careful rival. */
+export const BRAINS: Record<'good' | 'easy', Brain> = { good: GOOD_TRADER, easy: brainFor('careful', 'easy') };
 
 /** The best price a player could get for a good made in a town, over the towns they reach, and how many units those towns take each season. */
 function outlet(s: State, who: number, town: number, good: GoodId, extra: number[] = []): { price: number; units: number } {
@@ -49,19 +78,21 @@ export function valueOf(s: State, a: Action, brain: Brain): number {
   if (a.kind === 'pass') return 0;
   if (a.kind === 'sell') {
     const pv = salePreview(s, a.workshop, a.to)!;
-    return pv.money / 10 + (p.served.includes(a.to) ? 0 : 10);
+    return (pv.money / 10) * brain.sell + (p.served.includes(a.to) ? 10 * Math.min(1.3, brain.explore) : 0);
   }
   if (a.kind === 'workshop') {
     const g = GOODS[a.good];
+    if (p.money - g.workshopCost < brain.reserve) return -1;
     const o = outlet(s, who, a.town, a.good);
     if (o.units <= 0) return -1;
     const perSeason = Math.min(g.rate, o.units) * o.price;
     const left = sellSeasons(s);
     if (left <= 0) return 4 - g.workshopCost / 10 - 1;
-    return 4 + (perSeason * left * brain.future) / 10 - g.workshopCost / 10;
+    return (4 + (perSeason * left * brain.future) / 10) * brain.workshop - g.workshopCost / 10;
   }
   // a route: the new towns it reaches, and what your workshops could sell there
   const l = linkOf(s.def, a.link);
+  if (p.money - l.cost < brain.reserve) return -1;
   const net = network(s, who);
   const fresh = net.has(l.a) && net.has(l.b) ? [] : [net.has(l.a) ? l.b : l.a];
   if (!fresh.length) return -2;
@@ -76,7 +107,8 @@ export function valueOf(s: State, a: Action, brain: Brain): number {
   // a town you could also build in, and serve for the first time
   const t = townOf(s.def, fresh[0]);
   const hope = (t.makes.length ? 3 : 0) + (Object.keys(t.wants).length ? 6 : 0);
-  return (gain * brain.future + hope * brain.explore * Math.min(1, left / 3)) - l.cost / 10;
+  const like = l.kind === 'boat' ? brain.boat : brain.road;
+  return (gain * brain.future + hope * brain.explore * Math.min(1, left / 3)) * like - l.cost / 10;
 }
 
 /** The bot's move for the player whose turn it is. */
@@ -101,7 +133,7 @@ export function playBots(s0: State): State {
   while (!s.over && s.current !== 0 && guard++ < 200) {
     const p = s.players[s.current];
     const roll = rng(s.def.seed * 31 + s.turn * 7 + p.id * 101 + s.actionsLeft);
-    s = act(s, chooseAction(s, BRAINS[p.bot === 'easy' ? 'easy' : 'good'], roll));
+    s = act(s, chooseAction(s, p.bot ? brainFor(p.bot.style, p.bot.level) : GOOD_TRADER, roll));
   }
   return s;
 }
@@ -111,5 +143,5 @@ export function botStep(s: State): State {
   if (s.over || s.current === 0) return s;
   const p = s.players[s.current];
   const roll = rng(s.def.seed * 31 + s.turn * 7 + p.id * 101 + s.actionsLeft);
-  return act(s, chooseAction(s, BRAINS[p.bot === 'easy' ? 'easy' : 'good'], roll));
+  return act(s, chooseAction(s, p.bot ? brainFor(p.bot.style, p.bot.level) : GOOD_TRADER, roll));
 }
