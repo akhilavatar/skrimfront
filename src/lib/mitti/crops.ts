@@ -63,6 +63,12 @@ export const CROPS: Record<string, CropDef> = {
   guar: { id: 'guar', name: 'Guar (cluster bean)', emoji: '🫛', days: 22, water: 1.0, feed: -0.3, seasons: ['kharif'], yieldKg: 14, price: 55, green: '#15803d', ripe: '#a3a33a', height: 0.9, pulse: true },
   til: { id: 'til', name: 'Til (sesame)', emoji: '🌱', days: 22, water: 1.0, feed: 0.35, seasons: ['kharif',  'zaid'], yieldKg: 8, price: 140, green: '#4d7c0f', ripe: '#d6d3d1', height: 0.9 },
   jeera: { id: 'jeera', name: 'Jeera (cumin)', emoji: '🌿', days: 26, water: 1.1, feed: 0.3, seasons: ['rabi'], yieldKg: 6, price: 250, green: '#65a30d', ripe: '#a8a29e', height: 0.4 },
+  // Himalayan hills (region 6)
+  rajma: { id: 'rajma', name: 'Rajma (kidney bean)', emoji: '🫘', days: 24, water: 1.5, feed: -0.4, seasons: ['kharif'], yieldKg: 14, price: 110, green: '#15803d', ripe: '#991b1b', height: 0.8, pulse: true },
+  jhangora: { id: 'jhangora', name: 'Jhangora (barnyard millet)', emoji: '🌾', days: 20, water: 1.2, feed: 0.35, seasons: ['kharif',  'zaid'], yieldKg: 26, price: 45, green: '#4d7c0f', ripe: '#a8a29e', height: 0.8 },
+  potato: { id: 'potato', name: 'Potato', emoji: '🥔', days: 24, water: 1.8, feed: 0.6, seasons: ['rabi',  'zaid'], yieldKg: 60, price: 18, green: '#16a34a', ripe: '#a16207', height: 0.5 },
+  barley: { id: 'barley', name: 'Barley', emoji: '🌾', days: 24, water: 1.4, feed: 0.45, seasons: ['rabi'], yieldKg: 34, price: 24, green: '#65a30d', ripe: '#d6b98c', height: 0.8 },
+  peas: { id: 'peas', name: 'Peas', emoji: '🫛', days: 20, water: 1.2, feed: -0.4, seasons: ['rabi',  'zaid'], yieldKg: 16, price: 60, green: '#22c55e', ripe: '#4d7c0f', height: 0.6, pulse: true },
 };
 
 export const cropOf = (id: string): CropDef => CROPS[id] ?? CROPS.jowar;

@@ -85,3 +85,22 @@ MORE_REGIONS[5] = { farms: THAR, crops: ['bajra',  'moth',  'guar',  'til',  'mu
   rabi: [{ name: 'Sankranti', crop: 'mustard', boost: 1.3 }],
   zaid: [{ name: 'Gangaur', crop: 'bajra', boost: 1.25 }, { name: 'Gangaur', crop: 'til', boost: 1.3 }],
 } };
+
+// ------------------------------------------------------------------ region 6: Himalayan hills
+const HIMALAYA: FarmDef[] = [
+  { name: 'Terraces above the village', layout: ['TTG.H.TT',  'GFFFFFFG',  '........',  'GFFFFFFW',  '........',  'TFFFFFFT'], start: { water: 48, food: 50, life: 56 }, well: 70, wet: 1.1, crops: ['rajma',  'ragi',  'potato',  'peas',  'genda'] },
+  { name: 'Apple orchard edge', layout: ['TTT.H.TT',  'TFFF.FFT',  '........',  'PFFFFFFG',  '........',  'TFFF.FFT'], start: { water: 50, food: 54, life: 60 }, well: 70, wet: 1.05, crops: ['rajma',  'potato',  'barley',  'peas',  'genda'] },
+  { name: 'Spring-fed (naula) farm', layout: ['TT.H..TT',  'FFFFFF.G',  '.......P',  'GFFFFFF.',  '........',  'TTFFFFFT'], start: { water: 52, food: 50, life: 54 }, well: 80, wet: 1.15, crops: ['ragi',  'jhangora',  'peas',  'potato',  'genda'] },
+  { name: 'Deodar forest terraces', layout: ['TTG.H.TT',  'GFFFFFFG',  '........',  'GFFFFFFW',  '........',  'TFFFFFFT'], start: { water: 46, food: 48, life: 62 }, well: 65, wet: 1.15, crops: ['jhangora',  'rajma',  'barley',  'peas',  'genda'] },
+  { name: 'Valley floor fields', layout: ['TG.H.W.T',  'GFFFFFFG',  '........',  'GFFFFFFG',  '........',  'GFFFFFFG',  'TTTG.GTT'], start: { water: 54, food: 56, life: 52 }, well: 85, wet: 1.1, crops: ['rajma',  'potato',  'barley',  'ragi',  'genda'] },
+  { name: 'Windy ridge farm', layout: ['TT.H..TT',  'FFFFFF.G',  '.......P',  'GFFFFFF.',  '........',  'TTFFFFFT'], start: { water: 42, food: 42, life: 48 }, well: 55, wet: 1.0, crops: ['ragi',  'jhangora',  'barley',  'peas',  'genda'] },
+  { name: 'Kuhl channel farm', layout: ['TTT.H.TT',  'TFFF.FFT',  '........',  'PFFFFFFG',  '........',  'TFFF.FFT'], start: { water: 52, food: 52, life: 54 }, well: 80, wet: 1.1, crops: ['rajma',  'potato',  'peas',  'barley',  'genda'] },
+  { name: 'Abandoned terraces, brought back', layout: ['TTG.H.TT',  'GFFFFFFG',  '........',  'GFFFFFFW',  '........',  'TFFFFFFT'], start: { water: 40, food: 40, life: 40 }, well: 60, wet: 1.05, crops: ['ragi',  'jhangora',  'rajma',  'peas',  'genda'] },
+  { name: 'Temple village farm', layout: ['TG.H.W.T',  'GFFFFFFG',  '........',  'GFFFFFFG',  '........',  'GFFFFFFG',  'TTTG.GTT'], start: { water: 50, food: 52, life: 56 }, well: 75, wet: 1.1, crops: ['rajma',  'barley',  'potato',  'ragi',  'genda'] },
+  { name: 'The mountain family farm', layout: ['TG.H..W.T',  'GFFFFFFFG',  '.........',  'GFFFFFFFG',  '.........',  'PFFFFFFFG',  'TTGGG.GTT'], start: { water: 48, food: 50, life: 56 }, well: 75, wet: 1.1, crops: ['rajma',  'ragi',  'jhangora',  'potato',  'barley',  'peas',  'genda'] },
+];
+MORE_REGIONS[6] = { farms: HIMALAYA, crops: ['rajma',  'ragi',  'jhangora',  'potato',  'barley',  'peas',  'genda'], finale: 'Harela', heat: 0.15, festivals: {
+  kharif: [{ name: 'Harela', crop: 'jhangora', boost: 1.3 }, { name: 'Dussehra', crop: 'genda', boost: 1.6 }],
+  rabi: [{ name: 'Ghughutiya', crop: 'barley', boost: 1.3 }],
+  zaid: [{ name: 'Phool Dei', crop: 'peas', boost: 1.3 }, { name: 'Phool Dei', crop: 'genda', boost: 1.6 }],
+} };
