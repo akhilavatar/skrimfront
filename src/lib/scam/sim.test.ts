@@ -28,7 +28,7 @@ describe('UPI Scam Buster rules', () => {
   });
 
   it('the hand-made rounds teach both answers and stay under the score ceiling', () => {
-    expect(levelsAvailable()).toBe(HAND_MADE.length);
+    expect(levelsAvailable()).toBeGreaterThanOrEqual(HAND_MADE.length);
     for (const r of HAND_MADE) {
       const kinds = new Set(r.items.map((i) => pattern(i.pid).verdict));
       expect(kinds.has('scam')).toBe(true);

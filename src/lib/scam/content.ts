@@ -35,6 +35,8 @@ export interface Pattern {
   why: string;
   /** the round of its world from which it can appear (default 1) */
   from_round?: number;
+  /** part of a long con (a boss round): the con's id; such messages only come in that con */
+  con?: string;
 }
 
 /** The slot values for one message. */
@@ -93,16 +95,56 @@ export const WORLD1: Pattern[] = [
     clues: ['verify'], why: 'It may be your friend, or someone using their account. Call {name} on their saved number before you send anything.', from_round: 20 }),
 ];
 
+/**
+ * Long cons (boss rounds): one chat thread, judged message by message. The
+ * first messages are harmless; the trick comes later, and the player has to
+ * notice where it turns.
+ */
+export const CONS1: Pattern[] = [
+  P({ id: 'con_wrongnum_1', con: 'wrongnum', kind: 'sms', verdict: 'safe', title: 'A wrong number', from: '{num}',
+    body: 'Hello, is this {name}’s sweet shop? I wanted to order laddoos for tomorrow.',
+    clues: [], why: 'Nothing wrong yet: wrong numbers happen and nothing is asked. You can reply "wrong number" or ignore it.' }),
+  P({ id: 'con_wrongnum_2', con: 'wrongnum', kind: 'sms', verdict: 'safe', title: 'A friendly sorry', from: '{num}',
+    body: 'Oh, sorry for the trouble! You sound kind. Have a good day 🙏',
+    clues: [], why: 'Still harmless. But a stranger who keeps chatting after a wrong number is often starting a con.' }),
+  P({ id: 'con_wrongnum_3', con: 'wrongnum', kind: 'sms', verdict: 'scam', title: 'Free share-trading tips', from: '{num}',
+    body: 'By the way, I trade shares and made {amt} this week. I can teach you for free, I just like helping good people.',
+    clues: ['tooGood', 'sender'], why: 'Here it turns: a stranger offering easy money. This is how investment scams start.' }),
+  P({ id: 'con_wrongnum_4', con: 'wrongnum', kind: 'sms', verdict: 'scam', title: 'Pay to open your trading account', from: '{num}',
+    body: 'Send just {small} to my teacher on {pay} to open your account. Only 3 seats left, offer ends tonight!',
+    clues: ['fee', 'rush', 'tooGood'], why: 'A fee first, a rush and "only 3 seats". Stop here and block the number.' }),
+
+  P({ id: 'con_card_1', con: 'card', kind: 'sms', verdict: 'scam', title: 'Card used in another city', from: '{num}',
+    body: '{bank} Alert: your debit card was just used for {amt} in another city. If it wasn’t you, reply NO.',
+    clues: ['sender'], why: 'Real alerts come from the bank’s own sender name. Replying tells the scammer your number is live.' }),
+  P({ id: 'con_card_2', con: 'card', kind: 'sms', verdict: 'scam', title: 'An officer will call you', from: '{num}',
+    body: 'Thank you. Our fraud officer will call you in 2 minutes to block the card. Please keep your card ready.',
+    clues: ['sender', 'rush'], why: '"Keep your card ready" means they will ask for the card number, expiry or CVV.' }),
+  P({ id: 'con_card_3', con: 'card', kind: 'sms', verdict: 'scam', title: 'Share the code to block your card', from: '{num}',
+    body: 'To stop the {amt} payment, please share the 4-digit code you just got from {bank}. Do it fast!',
+    clues: ['otp', 'rush'], why: 'That code is an OTP: sharing it lets them take the money. To block a card, call the number on the back of it.' }),
+  P({ id: 'con_card_4', con: 'card', kind: 'sms', verdict: 'safe', title: 'The real bank’s message', from: '{bankid}',
+    body: 'We never ask for your OTP, PIN or card details by call or message. To block your card, use the {bank} app.',
+    clues: [], why: 'Safe: this is the bank’s own sender name, it asks for nothing and points you to the bank’s own app.' }),
+];
+
 /** Every pattern so far, by id. */
-export const PATTERNS: Pattern[] = [...WORLD1];
+export const PATTERNS: Pattern[] = [...WORLD1, ...CONS1];
 const BY_ID = new Map(PATTERNS.map((p) => [p.id, p]));
 export function pattern(id: string): Pattern {
   const p = BY_ID.get(id);
   if (!p) throw new Error(`No pattern ${id}`);
   return p;
 }
-/** The patterns of a world (worlds 1 to 10). */
+/** The everyday patterns of a world (worlds 1 to 10), without its long cons. */
 export function worldPatterns(world: number): Pattern[] { return world === 1 ? WORLD1 : []; }
+/** The long cons of a world: each a list of messages in order. */
+export function worldCons(world: number): Pattern[][] {
+  const list = world === 1 ? CONS1 : [];
+  const by = new Map<string, Pattern[]>();
+  for (const p of list) { const k = p.con!; if (!by.has(k)) by.set(k, []); by.get(k)!.push(p); }
+  return [...by.values()];
+}
 
 const fmtINR = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 const pick = <T,>(xs: T[], r: () => number): T => xs[Math.floor(r() * xs.length)];
