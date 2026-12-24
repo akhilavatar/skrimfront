@@ -57,6 +57,11 @@
  * expert checks them: the live site shows only the checked ones (server
  * setting MITTI_LESSONS_CHECKED); test servers show drafts, marked as such.
  * Lessons you've seen can be read again from the map.
+ *
+ * Sharing (round 10): after a season, a time-lapse clip (played again from
+ * the season's log of jobs, drawn on the phone), a farm card picture, a
+ * message in a chat, seed gifts from the family seed bank (a link a friend
+ * opens to take them, once), and the pot challenge on Vibes.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -82,6 +87,8 @@ import { LessonSheet } from '../components/mitti/LessonSheet';
 import { challengeName, cropName, farmName, festivalName, seasonName, unlockText } from '../lib/mitti/names';
 import { SPEAKER_EMOJI, storyFor } from '../lib/mitti/story';
 import { FarmSound, loadSound, saveSound } from '../lib/mitti/sound';
+import { canTake, markTaken, newLog, readGift, type SeasonLog } from '../lib/mitti/share';
+import { ShareMitti } from '../components/mitti/ShareMitti';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
 /** Real seconds in one game day at normal speed. */
@@ -294,6 +301,10 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
   const [season] = useState<SeasonDef | null>(() => { try { return special === 'daily' ? dailySeason() : special === 'weekly' ? weeklySeason() : getSeason(seasonNo); } catch { return null; } });
   const open = !!season && (!!special || seasonOpen(all, seasonNo));
   const stateRef = useRef<State | null>(season ? newState(season) : null);
+  const logRef = useRef<SeasonLog>(newLog());
+  const logAct = (a: Action) => { const s = stateRef.current!; (logRef.current.days[s.day - 1] ??= []).push(a); };
+  const [shareOpen, setShareOpen] = useState(false);
+  const navigate = useNavigate();
   const [, setTick] = useState(0);
   const refresh = () => setTick((x) => x + 1);
   const [phase, setPhase] = useState<'ready' | 'playing' | 'result'>('ready');
@@ -350,8 +361,9 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
   const start = useCallback(() => {
     if (!season) return;
     stateRef.current = newState(season);
-    if (!special) setTrust(stateRef.current, season, loadTrust(season.region));
-    if (!special) { const took = addBankSeeds(stateRef.current, season, loadBank()); if (Object.keys(took).length) { withdrawSeeds(took); say(t('fromBank', { list: Object.entries(took).map(([id, n]) => `${cropOf(id).emoji}${n}`).join(' ') })); } }
+    logRef.current = newLog();
+    if (!special) { logRef.current.trust = loadTrust(season.region); setTrust(stateRef.current, season, logRef.current.trust); }
+    if (!special) { const took = addBankSeeds(stateRef.current, season, loadBank()); logRef.current.bank = took; if (Object.keys(took).length) { withdrawSeeds(took); say(t('fromBank', { list: Object.entries(took).map(([id, n]) => `${cropOf(id).emoji}${n}`).join(' ') })); } }
     dayFrac.current = 0;
     setResult(null); setSelected(-1); setPaused(false);
     scorePlay.beginSession(); scoreSoil.beginSession();
@@ -385,6 +397,7 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
   const nextDay = useCallback(() => {
     const s = stateRef.current; if (!s || !season || phaseRef.current !== 'playing') return;
     endDay(s, season);
+    logRef.current.days.push([]);
     const ev = s.events.map((e) => LESSON_FOR_EVENT[e]).filter(Boolean);
     soundRef.current?.play(s.events); soundRef.current?.rain((season.rain[s.day - 1] ?? 0) > 0 && s.status === 'playing');
     s.events.length = 0; dayFrac.current = 0;
@@ -403,6 +416,7 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
     if (!can.ok) { say(t(`why_${can.why}`)); return; }
     const tile = stateRef.current!.tiles[i];
     const untilled = a.type === 'sow' && !tile.tilled;
+    logAct(a);
     act(stateRef.current!, season, a); soundRef.current?.play(stateRef.current!.events); stateRef.current!.events.length = 0;
     teachRef.current(LESSON_FOR_ACTION[a.type], a.type === 'sow' ? LESSON_FOR_CROP[a.crop] : undefined, untilled ? 'zeroTill' : undefined, a.type === 'sow' && tile.plant?.rotation && tile.plant.rotation !== 1 ? 'rotation' : undefined);
     refresh();
@@ -514,6 +528,7 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
     const can = canDo(stateRef.current!, season, a);
     if (!can.ok) { say(t(`why_${can.why}`)); return; }
     const before0 = stateRef.current!.events.length;
+    logAct(a);
     act(stateRef.current!, season, a);
     const ev = stateRef.current!.events.slice(before0).map((e) => LESSON_FOR_EVENT[e]).filter(Boolean);
     soundRef.current?.play(stateRef.current!.events);
@@ -545,6 +560,9 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
   return (
     <div className="flex-1 flex flex-col min-h-0 w-full max-w-xl mx-auto">
       {lesson && <LessonSheet lesson={lesson} onClose={closeLesson} onBonus={lessonBonus} />}
+      {result && <ShareMitti open={shareOpen} onClose={() => setShareOpen(false)} onOpenVibes={() => navigate('/vibes?create=1')}
+        season={season} seasonNo={seasonNo} special={special} log={logRef.current} title={special ? sName : `${t('season')} ${fmt(seasonNo)} · ${sName}`}
+        farm={season.meta ? farmName(t, season.region, season.meta.farm) : regionTheme(season.region).name} stars={result.stars} harvest={result.store} soilA={result.soilA} soilB={result.soilB} earned={result.earned} />}
       {/* top bar */}
       <div className="flex items-center gap-2 px-3 pt-3 shrink-0">
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
@@ -624,6 +642,7 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
               {result.trust > 0 && <p className="text-lime-300 text-xs font-bold">🤝 {t('trustUp', { n: result.trust })}</p>}
               <p className="text-white/80 text-sm">{t('soilWas', { a: fmt(result.soilA), b: fmt(result.soilB) })}</p>
               {result.won && result.stars === 1 && <p className="text-amber-300 text-xs mt-1">{t('soilKeptStar')}</p>}
+              {result.won && <button onClick={() => setShareOpen(true)} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📤 {t('share')}</button>}
               {scorePlay.coinsAwarded ? <p className="text-lime-300 text-xs font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
               <div className="flex gap-2 mt-3">
                 <button onClick={onMap} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold">{t('toSeasons')}</button>
@@ -728,10 +747,32 @@ export default function MittiScreen() {
   const play = (n: number) => nav.openLevel({ level: String(n) });
   const [boardOpen, setBoardOpen] = useState(false);
   const { t } = useMittiT();
+  // a seed gift from a friend's link (?seeds=crop.n.id): taken once, a few a day
+  const gift = readGift(params.get('seeds'));
+  const [giftNote, setGiftNote] = useState<string | null>(null);
+  const closeGift = () => { setGiftNote(null); navigate('/games/mitti', { replace: true }); };
+  const takeGift = () => {
+    if (!gift) return;
+    const ok = canTake(gift);
+    if (ok === 'ok') { depositSeeds({ [gift.crop]: gift.n }); markTaken(gift); setGiftNote(t('giftTaken', { n: gift.n, crop: cropName(t, gift.crop) })); }
+    else setGiftNote(t(ok === 'taken' ? 'giftAlready' : 'giftTooMany'));
+  };
 
   return (
     <div className="h-[100dvh] bg-[#0d1206] flex flex-col overflow-hidden">
       {boardOpen && <SoilBoard onClose={() => setBoardOpen(false)} />}
+      {gift && (
+        <div role="dialog" aria-modal="true" aria-label={t('giftTitle')} className="fixed inset-0 z-[400] bg-black/75 flex items-end sm:items-center justify-center" onClick={closeGift}>
+          <div className="w-full max-w-sm bg-[#14110b] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5" onClick={(e) => e.stopPropagation()}>
+            <p className="text-white font-black text-lg">🫘 {t('giftTitle')}</p>
+            <p className="text-white/80 text-sm mt-1">{giftNote ?? t('giftOffer', { n: gift.n, crop: cropName(t, gift.crop) })}</p>
+            <div className="flex gap-2 mt-4">
+              <button onClick={closeGift} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold">{t('close')}</button>
+              {!giftNote && <button onClick={takeGift} className="flex-1 py-3 rounded-2xl bg-lime-400 text-black font-black">{t('giftTake')}</button>}
+            </div>
+          </div>
+        </div>
+      )}
       {playing !== 0 ? (
         <Farm key={levelParam ?? playing} seasonNo={playing} special={special} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
