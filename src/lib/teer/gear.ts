@@ -17,7 +17,7 @@ export interface Bow { id: string; name: string; colour: string; draw: number; s
 export interface Arrow { id: string; name: string; shaft: string; fletch: string }
 export interface Ring { id: string; name: string; colour: string; breath: number }
 export interface Clothes { id: string; name: string; top: string; turban: string }
-export interface Wrap { id: string; name: string; colour: string }
+export interface Wrap { id: string; name: string; colour: string; ci: number; ki: number }
 
 export const BOWS: Bow[] = [
   { id: 'bamboo', name: 'Bamboo bow', colour: '#c9a15a', draw: 0.7, steady: 2.0, sway: 1 },
@@ -96,9 +96,9 @@ export function unlockAt(k: number): Unlock {
       return { kind, item: CLOTHES[i + 1] };
     }
   }
-  const [cName, colour] = WRAP_COLOURS[k % WRAP_COLOURS.length];
-  const what = WRAP_KINDS[Math.floor(k / WRAP_COLOURS.length) % WRAP_KINDS.length];
-  return { kind: 'wrap', item: { id: `wrap${k}`, name: `${cName} ${what}`, colour } };
+  const ci = k % WRAP_COLOURS.length, ki = Math.floor(k / WRAP_COLOURS.length) % WRAP_KINDS.length;
+  const [cName, colour] = WRAP_COLOURS[ci];
+  return { kind: 'wrap', item: { id: `wrap${k}`, name: `${cName} ${WRAP_KINDS[ki]}`, colour, ci, ki } };
 }
 
 /** The unlock (if any) for clearing a level (overall number). */
@@ -140,4 +140,11 @@ export function usableKit(kit: Kit, highest: number) {
     bow: pick(w.bow, kit.bow), arrow: pick(w.arrow, kit.arrow), ring: pick(w.ring, kit.ring), clothes: pick(w.clothes, kit.clothes),
     wrap: kit.wrap ? w.wrap.find((x) => x.id === kit.wrap) ?? null : null,
   };
+}
+
+/** An item's name in the player's language (English names are the fallback). */
+export function gearName(t: (k: string) => string, u: Unlock): string {
+  if (u.kind === 'wrap') { const a = t(`wc_${u.item.ci}`), b = t(`wk_${u.item.ki}`); return a.startsWith('wc_') ? u.item.name : `${a} ${b}`; }
+  const key = `${u.kind}_${u.item.id}`, v = t(key);
+  return v === key ? u.item.name : v;
 }
