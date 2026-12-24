@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three';
 import type { ScenarioDef, State, Trip } from './sim';
+import { regionOf } from './regions';
 
 export interface DrawOptions { selected: number | null; reach: Set<number> }
 export interface Renderer {
@@ -26,7 +27,17 @@ export interface RenderOptions { quality: 'low' | 'medium' | 'high'; /** your fl
 
 /** You are saffron; rivals are blue, green and purple. */
 export const OWNER_COLOURS = ['#f97316', '#2563eb', '#16a34a', '#a21caf'];
-export const GOOD_COLOURS: Record<string, string> = { kapas: '#f8fafc', jowar: '#eab308', handloom: '#4338ca' };
+export const GOOD_COLOURS: Record<string, string> = {
+  kapas: '#f8fafc', jowar: '#eab308', handloom: '#4338ca', oil: '#d97706',
+  cashew: '#fbbf24', fish: '#94a3b8', salt: '#ffffff', kokum: '#9d174d',
+  sugarcane: '#84cc16', wheat: '#facc15', carpet: '#b91c1c', brass: '#ca8a04',
+  pepper: '#1f2937', coconut: '#a16207', coir: '#92400e', cardamom: '#65a30d',
+  wool: '#e7e5e4', bajra: '#a8a29e', blockprint: '#2563eb',
+  jute: '#d6d3d1', rice: '#fefce8', terracotta: '#c2410c',
+  tea: '#15803d', ginger: '#fcd34d', silk: '#db2777', bamboo: '#4d7c0f',
+  apples: '#dc2626', herbs: '#22c55e', timber: '#78350f',
+  bronze: '#b45309', lac: '#7c2d12', forest: '#16a34a', iron: '#475569', coal: '#111827',
+};
 
 const lambert = (c: string) => new THREE.MeshLambertMaterial({ color: c });
 
@@ -39,7 +50,8 @@ export function create3D(canvas: HTMLCanvasElement, def: ScenarioDef, opts: Rend
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1.25 : opts.quality === 'medium' ? 1.75 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#fde68a');
+  const look = regionOf(def.region);
+  scene.background = new THREE.Color(look.sky);
 
   const xs = def.towns.map((t) => t.x), ys = def.towns.map((t) => t.y);
   const minX = Math.min(...xs) - 1.5, maxX = Math.max(...xs) + 1.5, minY = Math.min(...ys) - 1.5, maxY = Math.max(...ys) + 1.5;
@@ -58,9 +70,9 @@ export function create3D(canvas: HTMLCanvasElement, def: ScenarioDef, opts: Rend
   }
 
   // black-soil plateau with a lighter rim and a few fields
-  const ground = new THREE.Mesh(new THREE.BoxGeometry(W + 2, 0.5, H + 2), lambert('#5b4636'));
+  const ground = new THREE.Mesh(new THREE.BoxGeometry(W + 2, 0.5, H + 2), lambert(look.ground));
   ground.position.set(centre.x, -0.3, centre.z); ground.receiveShadow = true; scene.add(ground);
-  const rim = new THREE.Mesh(new THREE.BoxGeometry(W + 3, 0.3, H + 3), lambert('#a16207'));
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(W + 3, 0.3, H + 3), lambert(look.rim));
   rim.position.set(centre.x, -0.5, centre.z); scene.add(rim);
   const fieldMats = ['#65a30d', '#ca8a04', '#78716c', '#4d7c0f'].map(lambert);
   for (let i = 0; i < (low ? 10 : 26); i++) {

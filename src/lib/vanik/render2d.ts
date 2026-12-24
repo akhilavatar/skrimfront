@@ -4,11 +4,13 @@
  * as dots that roll along them.
  */
 import type { ScenarioDef, Trip } from './sim';
+import { regionOf } from './regions';
 import { GOOD_COLOURS, OWNER_COLOURS, type DrawOptions, type Renderer } from './render3d';
 
 export function create2D(canvas: HTMLCanvasElement, def: ScenarioDef, flag?: string): Renderer {
   const COLOURS = [flag ?? OWNER_COLOURS[0], ...OWNER_COLOURS.slice(1)];
   const ctx = canvas.getContext('2d')!;
+  const look = regionOf(def.region);
   const xs = def.towns.map((t) => t.x), ys = def.towns.map((t) => t.y);
   const minX = Math.min(...xs) - 1, maxX = Math.max(...xs) + 1, minY = Math.min(...ys) - 1, maxY = Math.max(...ys) + 1;
   let scale = 30, ox = 0, oy = 0, dpr = 1, t = 0;
@@ -29,7 +31,8 @@ export function create2D(canvas: HTMLCanvasElement, def: ScenarioDef, flag?: str
   return {
     draw(s, o: DrawOptions, dt) {
       t += dt;
-      ctx.fillStyle = s.card.monsoon === 'dry' ? '#6b5136' : '#5b4636'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = look.ground; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (s.card.monsoon === 'dry') { ctx.fillStyle = 'rgba(255,220,150,0.08)'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
       for (const l of def.links) {
         const [ax, ay] = townP(l.a), [bx, by] = townP(l.b);
         ctx.setLineDash(l.kind === 'boat' ? [] : [6 * dpr, 6 * dpr]);

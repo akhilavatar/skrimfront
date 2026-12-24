@@ -9,7 +9,7 @@
  * - heavy monsoon: rivers flood, so river boats can't sail this season.
  * - dry season: farm workshops make 1 less and every haat wants 1 more jowar.
  */
-import type { GoodId } from './goods';
+import { ALL_GOODS, GOODS, type GoodId } from './goods';
 import { hash, rng } from './rng';
 import type { ScenarioDef } from './sim';
 
@@ -19,7 +19,7 @@ export interface Boost { town: number; good: GoodId; extra: number; why: BoostWh
 export interface SeasonCard { monsoon: Monsoon; boosts: Boost[] }
 
 /** Goods grown in fields, which the monsoon changes. */
-export const FARM_GOODS: GoodId[] = ['kapas', 'jowar'];
+export const FARM_GOODS: GoodId[] = ALL_GOODS.filter((g) => GOODS[g].farm);
 
 export function cardFor(def: ScenarioDef, turn: number): SeasonCard {
   if (def.cards?.[turn - 1]) return def.cards[turn - 1];

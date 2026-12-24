@@ -18,6 +18,7 @@ import { playChecker } from './checker';
 import { ageOfMap, makeMap } from './maps';
 import { hash, rng } from './rng';
 import { regionOf } from './regions';
+import { ALL_GOODS, GOODS, type GoodId } from './goods';
 import type { BotDef, BotLevel, BotStyle, Goal, GoalKind, ScenarioDef, Town } from './sim';
 
 export const REGION_SIZE = 1_000;
@@ -39,16 +40,19 @@ export function specialOf(local: number): Special | null {
 }
 
 /** Goal kinds that need a later age. */
-const NEEDS_AGE: Partial<Record<GoalKind, 2 | 3>> = { mills: 2, rails: 2, sell_oil: 2, solar: 3, online: 3 };
+const NEEDS_AGE: Partial<Record<GoalKind, 2 | 3>> = { mills: 2, rails: 2, solar: 3, online: 3 };
+const needsAge = (k: GoalKind): number => (k.startsWith('sell_') ? GOODS[k.slice(5) as GoodId].age ?? 1 : NEEDS_AGE[k] ?? 1);
 /** Count goals the checker must reach at least this far for the goal to be fair. */
 const MIN_VALUE: Partial<Record<GoalKind, number>> = {
-  towns: 3, workshops: 2, guild: 1, gifts: 40, happy: 1, units: 6, sell_kapas: 3, sell_jowar: 3, sell_handloom: 2, sell_oil: 2,
+  towns: 3, workshops: 2, guild: 1, gifts: 40, happy: 1, units: 6,
   mills: 1, rails: 1, solar: 1, online: 2, festival: 2, network: 3, roads: 2, beat: 4, money: 60, trade: 60,
 };
 const POOL: GoalKind[] = [
   'pratishtha', 'towns', 'money', 'trade', 'workshops', 'beat', 'guild', 'gifts', 'happy', 'clean', 'debtfree', 'units',
-  'sell_kapas', 'sell_jowar', 'sell_handloom', 'sell_oil', 'mills', 'rails', 'solar', 'online', 'festival', 'network', 'roads', 'reach',
+  ...ALL_GOODS.map((g) => `sell_${g}` as const), 'mills', 'rails', 'solar', 'online', 'festival', 'network', 'roads', 'reach',
 ];
+/** Selling a good: at least 3 of a crop or staple, 2 of a craft or an Age 2 good. */
+const minValue = (k: GoalKind): number | undefined => (k.startsWith('sell_') ? (GOODS[k.slice(5) as GoodId].rate >= 2 && !GOODS[k.slice(5) as GoodId].age ? 3 : 2) : MIN_VALUE[k]);
 
 /** How hard scenario `local` of a region is, 0 to 1. */
 export function difficulty(region: number, local: number): number {
@@ -57,7 +61,7 @@ export function difficulty(region: number, local: number): number {
 
 function goalOrder(region: number, local: number, age: number): GoalKind[] {
   const r = rng(hash(region, local, 0x60a1));
-  const ok = POOL.filter((k) => (NEEDS_AGE[k] ?? 1) <= age && (!k.startsWith('sell_') || regionOf(region).goods.includes(k.slice(5) as never)));
+  const ok = POOL.filter((k) => needsAge(k) <= age && (!k.startsWith('sell_') || regionOf(region).goods.includes(k.slice(5) as never)));
   // shuffle, but start with Pratishtha now and then so it stays the main aim
   const out = [...ok];
   for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
@@ -121,12 +125,13 @@ function build(region: number, local: number, level: number): ScenarioDef {
       if (c === 'crash') { cards.forEach((cd) => { cd.boosts = []; }); towns = towns.map((t) => ({ ...t, wants: Object.fromEntries(Object.entries(t.wants).map(([g, v]) => [g, Math.max(1, (v ?? 0) - 1)])) })); }
       if (c === 'wedding') {
         const town = towns[Math.floor(r() * n)];
-        const good = regionOf(region).goods.includes('handloom') ? 'handloom' : town.makes[0] ?? 'kapas';
+        // the region's craft (handloom in the Deccan)
+        const good = regionOf(region).goods[2];
         for (let i = 2; i < Math.min(turns, 6); i++) cards[i].boosts = [{ town: town.id, good, extra: 4, why: 'wedding' }];
       }
     }
     if (special.kind === 'fair') {
-      for (let i = turns - 2; i < turns; i++) cards[i].boosts = towns.slice(0, 4).map((t) => ({ town: t.id, good: (Object.keys(t.wants)[0] ?? 'kapas') as never, extra: 3, why: 'fair' as const }));
+      for (let i = turns - 2; i < turns; i++) cards[i].boosts = towns.slice(0, 4).map((t) => ({ town: t.id, good: (Object.keys(t.wants)[0] ?? regionOf(region).goods[0]) as never, extra: 3, why: 'fair' as const }));
     }
     base.cards = cards;
     base.towns = towns;
@@ -145,7 +150,7 @@ function build(region: number, local: number, level: number): ScenarioDef {
       g.town = served.sort((a, b) => Math.hypot(towns[b].x - towns[start].x, towns[b].y - towns[start].y) - Math.hypot(towns[a].x - towns[start].x, towns[a].y - towns[start].y))[0];
     }
     const v = run.value(g);
-    if (v < (MIN_VALUE[kind] ?? 1)) continue;
+    if (v < (minValue(kind) ?? 1)) continue;
     g.target = Math.max(1, Math.floor(v * (kind === 'beat' ? Math.min(0.6, share) : share)));
     base.goal = g;
     return base;
