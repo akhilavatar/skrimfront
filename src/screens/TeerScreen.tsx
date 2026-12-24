@@ -20,19 +20,19 @@ import { ChevronLeft, Lock, Star, Trophy } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
-import { BREATH_TIME, resolveShot, scoreFor, shakeAmount, shakeAt, starsFor, stepBreath, type LevelDef, type ShotResult } from '../lib/teer/sim';
+import { resolveShot, scoreFor, shakeAmount, shakeAt, starsFor, stepBreath, type LevelDef, type ShotResult } from '../lib/teer/sim';
 import { loadSound, saveSound, TeerSound } from '../lib/teer/sound';
 import { ARENA_SIZE, getLevel, levelsAvailable } from '../lib/teer/levels';
 import { dailyKey, dailyLevel, weekKey, weeklyLevel } from '../lib/teer/maker';
 import { ARENAS, arenaTheme } from '../lib/teer/theme';
-import { arenaOpen, cachedAll, levelOpen, loadAll, nextInArena, saveLevel, starsAt, UNLOCK_AFTER, type ArenaProgress } from '../lib/teer/progress';
+import { arenaOpen, cachedAll, highestDone, levelOpen, loadAll, nextInArena, saveLevel, starsAt, UNLOCK_AFTER, type ArenaProgress } from '../lib/teer/progress';
+import { loadKit, saveKit, unlockForLevel, usableKit, type Kit, type Unlock } from '../lib/teer/gear';
+import { GearSheet } from '../components/teer/GearSheet';
 import { useTeerT } from '../lib/teer/i18n';
 import type { Mark, Renderer } from '../lib/teer/render3d';
 import { create2D } from '../lib/teer/render2d';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
-/** Seconds to draw the bow fully. */
-const DRAW_TIME = 0.7;
 /** A shot needs at least this much draw; less and the arrow is not let go. */
 const MIN_DRAW = 0.5;
 /** On a touch screen the aim sits this far above the finger, so the finger doesn't hide it. */
@@ -57,6 +57,9 @@ const arenasWithLevels = () => Math.min(ARENAS.length, Math.ceil(levelsAvailable
 
 function LevelMap({ all, onPlay, onSpecial }: { all: ArenaProgress; onPlay: (n: number) => void; onSpecial: (w: Special) => void }) {
   const { t } = useTeerT();
+  const [gearOpen, setGearOpen] = useState(false);
+  const [kit, setKit] = useState<Kit>(loadKit);
+  const gear = usableKit(kit, highestDone(all));
   const count = arenasWithLevels();
   const [arena, setArena] = useState(1);
   const base = (arena - 1) * ARENA_SIZE;
@@ -88,6 +91,12 @@ function LevelMap({ all, onPlay, onSpecial }: { all: ArenaProgress; onPlay: (n: 
           <span className="flex-1"><span className="block text-white font-black">{t('level', { n: fmt(next) })}</span><span className="block text-white/80 text-xs">{th.name}</span></span>
           <span className="px-4 py-2 rounded-xl bg-white text-black text-sm font-black">{t('play')}</span>
         </button>
+        <button onClick={() => setGearOpen(true)} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-3 flex items-center gap-3 text-left">
+          <span className="w-11 h-11 rounded-full flex items-center justify-center text-xl" style={{ background: gear.clothes.top, boxShadow: `inset 0 6px 0 ${gear.clothes.turban}` }} aria-hidden="true">🏹</span>
+          <span className="flex-1 min-w-0"><span className="block text-white font-black text-sm truncate">{gear.bow.name}</span><span className="block text-white/55 text-[11px] truncate">{gear.arrow.name} · {gear.ring.name}</span></span>
+          <span className="text-white/60 text-xs font-bold">{t('gear')} ›</span>
+        </button>
+        {gearOpen && <GearSheet highest={highestDone(all)} kit={kit} onChange={(k) => { setKit(k); saveKit(k); }} onClose={() => setGearOpen(false)} />}
         <div className="grid grid-cols-2 gap-2 mb-4">
           {(['daily', 'weekly'] as Special[]).map((w) => {
             const done = specialStars(w);
@@ -142,12 +151,17 @@ function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: num
   const [result, setResult] = useState<Result | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [lookUp, setLookUp] = useState(false);
-  const [hud, setHud] = useState({ arrows: level?.arrows ?? 3, timeLeft: level?.time ?? 60, draw: 0, breath: BREATH_TIME, shaky: false });
+  const [hud, setHud] = useState({ arrows: level?.arrows ?? 3, timeLeft: level?.time ?? 60, draw: 0, breath: 2, shaky: false });
   const [replaying, setReplaying] = useState(false);
   const [sound, setSound] = useState(loadSound);
   const soundRef = useRef<TeerSound | null>(null);
   const scorePlay = useGameScoreSession(special === 'daily' ? 'teer_daily' : special === 'weekly' ? 'teer_weekly' : 'teer_play');
   const nextOpen = !special && levelNo < levelsAvailable();
+  // the gear you carry (bow, arrows, ring); anything not yet won falls back to the first
+  const [kit, setKit] = useState<Kit>(loadKit);
+  const gear = usableKit(kit, highestDone(all));
+  const gearRef = useRef(gear); gearRef.current = gear;
+  const newGear: Unlock | null = !special && result?.won ? unlockForLevel(levelNo) : null;
 
   // the game clock: runs slower while a good arrow is in the air (slow motion)
   const clock = useRef({ game: 0, real: performance.now(), startedAt: 0 });
@@ -155,7 +169,7 @@ function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: num
   const drawFrom = useRef<number | null>(null);
   const fullFrom = useRef<number | null>(null);
   const breathHeld = useRef(false);
-  const breathLeft = useRef(BREATH_TIME);
+  const breathLeft = useRef(2);
   const shots = useRef<Flight[]>([]);
   const marks = useRef<Mark[]>([]);
   const arrowsLeft = useRef(level?.arrows ?? 3);
@@ -169,7 +183,7 @@ function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: num
   /** How much the aim sways right now. */
   const swayNow = (tt: number) => {
     const held = fullFrom.current === null ? 0 : tt - fullFrom.current;
-    return shakeAmount(held, breathHeld.current && breathLeft.current > 0);
+    return shakeAmount(held, breathHeld.current && breathLeft.current > 0, gearRef.current.bow);
   };
 
   const finish = useCallback(() => {
@@ -214,7 +228,7 @@ function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: num
   const release = useCallback(() => {
     if (!level || drawFrom.current === null) return;
     const at = now();
-    const draw = Math.min(1, (at - drawFrom.current) / DRAW_TIME);
+    const draw = Math.min(1, (at - drawFrom.current) / gearRef.current.bow.draw);
     drawFrom.current = null;
     const amount = swayNow(at);
     fullFrom.current = null;
@@ -270,7 +284,7 @@ function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: num
       const slow = shots.current.some((s) => clock.current.game < s.land && (s.res.hit === 'eye' || s.res.hit === 'head'));
       clock.current.game += dtReal * (slow ? 0.35 : 1);
       const tt = clock.current.game;
-      breathLeft.current = stepBreath(breathLeft.current, breathHeld.current, dtReal);
+      breathLeft.current = stepBreath(breathLeft.current, breathHeld.current, dtReal, gearRef.current.ring.breath);
       // land arrows whose flight is over
       for (const s of shots.current) {
         if (tt >= s.land && !marks.current.some((m) => m.at === s.land)) {
@@ -284,7 +298,7 @@ function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: num
         const allLanded = arrowsLeft.current === 0 && shots.current.every((s) => tt >= s.land + 0.6);
         if (left <= 0 || allLanded) finish();
       }
-      const draw = drawFrom.current === null ? 0 : Math.min(1, (tt - drawFrom.current) / DRAW_TIME);
+      const draw = drawFrom.current === null ? 0 : Math.min(1, (tt - drawFrom.current) / gearRef.current.bow.draw);
       if (draw >= 1 && fullFrom.current === null) fullFrom.current = tt;
       if (drawFrom.current !== null) soundRef.current?.drawing(true, draw);
       const amount = drawFrom.current === null ? 0 : swayNow(tt);
@@ -293,7 +307,7 @@ function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: num
       rendererRef.current?.render({
         t: tt, aim: shownAim, draw,
         flying: shots.current.filter((s) => tt < s.land).map((s) => ({ x: s.res.impact.x, y: s.res.impact.y, from: s.from, land: s.land })),
-        marks: marks.current,
+        marks: marks.current, arrowColour: gearRef.current.arrow.shaft,
       });
       if (realNow / 1000 - lastHud > 0.1) {
         lastHud = realNow / 1000;
@@ -406,15 +420,16 @@ function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: num
         )}
         {/* the bow: bends as it is drawn */}
         <svg viewBox="0 0 200 60" className="absolute bottom-2 left-1/2 -translate-x-1/2 w-56 pointer-events-none" aria-hidden="true">
-          <path d={`M10 50 Q100 ${8 + hud.draw * 6} 190 50`} stroke="#8b5a2b" strokeWidth="7" fill="none" strokeLinecap="round" />
+          <path d={`M10 50 Q100 ${8 + hud.draw * 6} 190 50`} stroke={gear.bow.colour} strokeWidth="7" fill="none" strokeLinecap="round" />
+          {gear.wrap && <rect x="90" y={22 + hud.draw * 3} width="20" height="9" rx="3" fill={gear.wrap.colour} />}
           <path d={`M10 50 L100 ${50 + hud.draw * 9} L190 50`} stroke="#f5f0e1" strokeWidth="1.5" fill="none" />
-          {hud.draw > 0 && <line x1="100" y1={50 + hud.draw * 9} x2="100" y2={10} stroke={hud.draw >= 1 ? '#ffd54a' : '#f5e6c4'} strokeWidth="3" />}
+          {hud.draw > 0 && <line x1="100" y1={50 + hud.draw * 9} x2="100" y2={10} stroke={hud.draw >= 1 ? '#ffd54a' : gear.arrow.shaft} strokeWidth="3" />}
         </svg>
         {/* hold the breath: a second thumb on phones, B on a keyboard */}
         <button onPointerDown={(e) => { e.stopPropagation(); breathOn(); }} onPointerUp={breathOff} onPointerLeave={breathOff} onPointerCancel={breathOff}
           aria-label={t('breath')} className="absolute bottom-16 right-3 w-16 h-16 rounded-full bg-black/45 border border-white/20 text-white text-[10px] font-bold flex flex-col items-center justify-center touch-none">
           <span className="text-lg leading-none">🫁</span>
-          <span className="w-10 h-1 rounded-full bg-white/20 mt-1 overflow-hidden"><span className="block h-full bg-sky-300" style={{ width: `${(hud.breath / BREATH_TIME) * 100}%` }} /></span>
+          <span className="w-10 h-1 rounded-full bg-white/20 mt-1 overflow-hidden"><span className="block h-full bg-sky-300" style={{ width: `${(hud.breath / gear.ring.breath) * 100}%` }} /></span>
         </button>
         <button onClick={() => { setLookUp(true); window.setTimeout(() => setLookUp(false), 1200); }} className="absolute bottom-3 right-3 px-3 py-2 rounded-xl bg-black/40 text-white text-xs font-bold">☀️ {t('lookUp')}</button>
       </div>
@@ -440,6 +455,13 @@ function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: num
             {!result.won && <p className="text-white/60 text-xs mt-1">{t('lostLine')}</p>}
             <p className="text-white font-bold mt-2">{t('score', { n: fmt(result.score) })}</p>
             {scorePlay.coinsAwarded ? <p className="text-lime-300 text-xs font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
+            {newGear && (
+              <div className="mt-3 rounded-2xl bg-amber-300/10 border border-amber-300/30 p-3 text-left flex items-center gap-3">
+                <span className="text-2xl" aria-hidden="true">🎁</span>
+                <span className="flex-1"><span className="block text-amber-200 text-[11px] font-bold">{t('newGear')}</span><span className="block text-white text-sm font-black">{newGear.item.name}</span></span>
+                <button onClick={() => { const k = { ...kit, [newGear.kind]: newGear.item.id } as Kit; setKit(k); saveKit(k); }} className="px-3 py-1.5 rounded-xl bg-amber-300 text-black text-xs font-black">{(kit as any)[newGear.kind] === newGear.item.id ? t('carrying') : t('carry')}</button>
+              </div>
+            )}
             {anyHit && <button onClick={watchBest} className="w-full mt-3 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">⏪ {t('watchShot')}</button>}
             <div className="grid grid-cols-2 gap-2 mt-2">
               <button onClick={() => { setPhase('ready'); shots.current = []; marks.current = []; arrowsLeft.current = level.arrows; setResult(null); }} className="py-3 rounded-2xl bg-white/10 text-white font-bold">{t('replay')}</button>

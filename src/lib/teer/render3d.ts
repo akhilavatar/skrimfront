@@ -19,6 +19,8 @@ export interface View {
   flying: { x: number; y: number; from: number; land: number }[];
   /** arrows that have landed */
   marks: Mark[];
+  /** the colour of your arrows (from the gear you carry) */
+  arrowColour?: string;
 }
 export interface Renderer {
   render(v: View): void;
@@ -160,6 +162,7 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
       const m = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.5, 6), arrowMat);
       scene.add(m); arrowPool.push(m);
     }
+    if (v.arrowColour) arrowMat.color.set(v.arrowColour);
     arrowPool.forEach((m, i) => {
       const a = v.flying[i];
       if (!a) { m.visible = false; return; }
