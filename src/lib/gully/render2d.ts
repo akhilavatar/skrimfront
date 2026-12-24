@@ -7,7 +7,7 @@ import { gullyTheme } from './theme';
 import { anyBowler } from './maker';
 import { BALL_COLOUR, KID_COLOURS, type KitLook, type Renderer, type View } from './view';
 
-export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook): Renderer {
+export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook, size?: { w: number; h: number }): Renderer {
   const th = gullyTheme(over.gully);
   const half = over.lane.width / 2, end = over.lane.end;
   const SH = sideHOf(over), EH = endHOf(over);
@@ -15,7 +15,7 @@ export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook
   const ctx = canvas.getContext('2d')!;
   const resize = () => {
     dpr = Math.min(2, window.devicePixelRatio || 1);
-    W = canvas.clientWidth || 1; H = canvas.clientHeight || 1;
+    W = size?.w ?? (canvas.clientWidth || 1); H = size?.h ?? (canvas.clientHeight || 1);
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
   };
   resize();
