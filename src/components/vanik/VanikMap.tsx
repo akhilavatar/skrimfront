@@ -9,12 +9,15 @@ import type { Renderer } from '../../lib/vanik/render3d';
 import { WORK_EMOJI } from '../../lib/vanik/shreni';
 import { dirtyRiver, network, pratishtha, townOf, workBuilt, type ScenarioDef, type State } from '../../lib/vanik/sim';
 import { inr, useVanikT } from '../../lib/vanik/i18n';
+import { loadSound } from '../../lib/vanik/sound';
 
 export const OWNER = ['#f97316', '#2563eb', '#16a34a', '#a21caf'];
 export const STYLE_ICON = { careful: '🪙', builder: '🏭', baron: '⛵', guild: '🤝' } as const;
 
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
 function quality(): 'low' | 'medium' | 'high' {
+  const q = loadSound().quality;
+  if (q !== 'auto') return q;
   const cores = navigator.hardwareConcurrency || 4, mem = (navigator as any).deviceMemory || 4;
   if (cores <= 4 || mem <= 3) return 'low';
   if (cores <= 6) return 'medium';

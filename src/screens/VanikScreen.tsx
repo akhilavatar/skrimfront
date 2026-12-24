@@ -36,6 +36,9 @@ import { OWNER, STYLE_ICON, VanikMap } from '../components/vanik/VanikMap';
 import { FriendsView } from '../components/vanik/FriendsView';
 import { GUIDE_DEF, GUIDE_STEPS, guideDone, markGuideDone } from '../lib/vanik/guide';
 import { isChecked, NOTES, noteFor, type Note } from '../lib/vanik/notes';
+import { loadSound, saveSound, soundFor, VanikSound, type SoundSettings } from '../lib/vanik/sound';
+import { markStorySeen, setStoryOn, STORY_PAGES, storyOn, storySeen } from '../lib/vanik/story';
+import { LANGS, setLang } from '../lib/vanik/i18n';
 
 const HELP_KEY = 'vanik_help_seen';
 
@@ -204,6 +207,51 @@ function RivalsSheet({ def, onStart }: { def: ScenarioDef; onStart: () => void }
   );
 }
 
+function StorySheet({ onDone }: { onDone: () => void }) {
+  const { t } = useVanikT();
+  const [page, setPage] = useState(0);
+  const last = page === STORY_PAGES.length - 1;
+  return (
+    <div className="fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true">
+      <div className="w-full max-w-md rounded-3xl border border-amber-300/30 p-6" style={{ background: 'linear-gradient(160deg, #3f2a1c, #1c130b)' }}>
+        <p className="text-4xl text-center" aria-hidden="true">{['👵', '🐂', '🤝'][page]}</p>
+        <p className="text-white text-base leading-relaxed mt-3">{t(STORY_PAGES[page])}</p>
+        <div className="flex gap-2 mt-5">
+          <button onClick={onDone} className="flex-1 py-3 rounded-2xl bg-white/10 text-white/80 font-bold text-sm">{t('skip')}</button>
+          <button onClick={() => (last ? onDone() : setPage(page + 1))} className="flex-1 py-3 rounded-2xl bg-amber-400 text-black font-black">{last ? t('start') : t('next1')}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SettingsSheet({ onClose, onStory }: { onClose: () => void; onStory: () => void }) {
+  const { t, lang } = useVanikT();
+  const [set, setSet] = useState<SoundSettings>(loadSound);
+  const [story, setStory] = useState(storyOn);
+  const change = (s: SoundSettings) => { setSet(s); saveSound(s); };
+  const Row = ({ label, on, flip }: { label: string; on: boolean; flip: () => void }) => (
+    <button onClick={flip} className="w-full flex items-center justify-between py-2.5 text-white text-sm font-bold"><span>{label}</span><span className={`w-11 h-6 rounded-full ${on ? 'bg-amber-400' : 'bg-white/20'} relative`}><span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all ${on ? 'left-5' : 'left-0.5'}`} /></span></button>
+  );
+  return (
+    <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true">
+      <div className="w-full max-w-md rounded-3xl bg-[#2a1d12] border border-white/10 p-5">
+        <p className="text-white font-black text-lg mb-2">⚙️ {t('settings')}</p>
+        <Row label={t('music')} on={set.music} flip={() => change({ ...set, music: !set.music })} />
+        <Row label={t('effects')} on={set.effects} flip={() => change({ ...set, effects: !set.effects })} />
+        <Row label={t('storyOn')} on={story} flip={() => { setStory(!story); setStoryOn(!story); }} />
+        <p className="text-white/70 text-xs font-bold mt-2 mb-1">{t('quality')}</p>
+        <div className="flex gap-1.5">{(['auto', 'low', 'medium', 'high'] as const).map((q) => <button key={q} onClick={() => change({ ...set, quality: q })} className={`flex-1 py-2 rounded-xl text-xs font-bold ${set.quality === q ? 'bg-amber-400 text-black' : 'bg-white/10 text-white'}`}>{t(`q_${q}`)}</button>)}</div>
+        <p className="text-white/40 text-[10px] mt-1">{t('qualityLine')}</p>
+        <p className="text-white/70 text-xs font-bold mt-3 mb-1">{t('language')}</p>
+        <div className="flex flex-wrap gap-1.5">{LANGS.map((l) => <button key={l.code} onClick={() => setLang(l.code)} className={`px-3 py-2 rounded-xl text-xs font-bold ${lang === l.code ? 'bg-amber-400 text-black' : 'bg-white/10 text-white'}`}>{l.name}</button>)}</div>
+        <button onClick={onStory} className="mt-4 w-full py-2.5 rounded-xl bg-white/10 text-white text-sm font-bold">📖 {t('replayStory')}</button>
+        <button onClick={onClose} className="mt-2 w-full py-3 rounded-2xl bg-amber-400 text-black font-black">{t('gotIt')}</button>
+      </div>
+    </div>
+  );
+}
+
 function HelpSheet({ onClose }: { onClose: () => void }) {
   const { t } = useVanikT();
   return (
@@ -233,6 +281,22 @@ function Game({ levelNo, special, guide, all, onSaved, onMap, onNext }: { levelN
   const [helpers] = useState(() => (guide ? [] : helpersOpen(all.map((p) => p?.highestLevel ?? 0))));
   const [flag] = useState(loadFlag);
   const [s, setS] = useState<State | null>(() => (def ? newGame(def, { helpers }) : null));
+  const soundRef = useRef<VanikSound | null>(null);
+  useEffect(() => {
+    const snd = new VanikSound(loadSound(), def?.region ?? 1);
+    soundRef.current = snd;
+    const wake = () => snd.start();
+    window.addEventListener('pointerdown', wake, { once: true });
+    return () => { window.removeEventListener('pointerdown', wake); snd.dispose(); soundRef.current = null; };
+  }, [def]);
+  const lastTurn = useRef(1);
+  useEffect(() => {
+    if (!s) return;
+    // sounds for what just happened: sales, a new season (and rain), the end
+    if (s.trips.length) soundRef.current?.play('sell');
+    if (s.turn !== lastTurn.current) { lastTurn.current = s.turn; soundRef.current?.play('season'); }
+    soundRef.current?.rain(!s.over && (s.card.monsoon === 'heavy' || s.card.monsoon === 'good'));
+  }, [s]);
   const [selected, setSelected] = useState<number | null>(def ? def.start.town : null);
   const [note, setNote] = useState<string | null>(null);
   const [help, setHelp] = useState(() => { if (guide) return false; try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
@@ -271,6 +335,7 @@ function Game({ levelNo, special, guide, all, onSaved, onMap, onNext }: { levelN
       void scorePlay.submitFinalScore(won ? score : 0);
       try { if (stars > playedStars(special)) localStorage.setItem(playedKey(special), String(stars)); } catch { /* ignore */ }
     } else void scorePlay.submitFinalScore(score, { level: levelNo, won });
+    soundRef.current?.play(won ? 'win' : 'lose');
     if (won) {
       confetti({ particleCount: stars === 3 ? 160 : 90, spread: 80, origin: { y: 0.6 } });
       if (!special && !guide) void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
@@ -282,6 +347,7 @@ function Game({ levelNo, special, guide, all, onSaved, onMap, onNext }: { levelN
     if (!isLegal(s, a)) { say(t('notAllowed')); return; }
     if (coach && (!coach.move || !coach.move(a))) { say(t('tryStep')); return; }
     if (coach) setStep((n) => n + 1);
+    if (a.kind !== 'sell' && a.kind !== 'online') soundRef.current?.play(soundFor(a.kind));
     apply(act(s, a));
   };
   const restart = () => { if (!def) return; finished.current = false; setS(newGame(def, { helpers })); setSelected(def.start.town); scorePlay.beginSession(); };
@@ -550,6 +616,7 @@ function ResultPanel({ s, onNext, nextOpen, onAgain, onMap, coins, limit, unlock
       {coins === 0 && won && limit && <p className="text-white/50 text-xs mt-1">{limit}</p>}
       {unlock && <p className="mt-2 rounded-xl bg-amber-300/15 border border-amber-300/30 text-amber-200 text-xs font-bold px-3 py-2">🎁 {unlockText(t, unlock)}</p>}
       {guide && won && <p className="mt-2 text-amber-200 text-sm font-bold">{t('guideFinished')}</p>}
+      {won && s.def.level > 0 && s.def.level % 1_000 === 0 && <p className="mt-2 text-amber-200 text-sm">📖 {t(`fairStory_${s.def.region}`)}</p>}
       {note && <div className="mt-2"><NoteCard note={note} /></div>}
       <div className="flex gap-2 mt-3">
         <button onClick={onMap} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold text-sm">{t('map')}</button>
@@ -576,8 +643,15 @@ export default function VanikScreen() {
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
   useEffect(() => { reload(); }, [reload]);
   const play = (n: number) => nav.openLevel({ level: n < 0 ? 'guide' : String(n) });
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [storyOpen, setStoryOpen] = useState(false);
+  const [after, setAfter] = useState<number | null>(null);
+  // the story plays before the first game (it can be turned off in settings)
+  const openLevel = (n: number) => { if ((n < 0 || n === 1) && storyOn() && !storySeen()) { setAfter(n); setStoryOpen(true); return; } play(n); };
   return (
     <div className="h-[100dvh] bg-[#1c130b] flex flex-col overflow-hidden">
+      {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} onStory={() => { setSettingsOpen(false); setAfter(null); setStoryOpen(true); }} />}
+      {storyOpen && <StorySheet onDone={() => { setStoryOpen(false); markStorySeen(); if (after !== null) play(after); }} />}
       {friends && playing === 0 ? (
         <FriendsView all={all} joinCode={params.get('party')} roomParam={params.get('room')} onBack={() => nav.toMap()} />
       ) : playing > 0 ? (
@@ -590,9 +664,12 @@ export default function VanikScreen() {
               <p className="text-white font-black text-lg">{t('title')} 🐂</p>
               <p className="text-white/50 text-[11px]">{t('tagline')}</p>
             </div>
-            <button onClick={() => navigate('/games/leaderboard')} aria-label="Leaderboard" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
+            <div className="flex gap-2">
+              <button onClick={() => setSettingsOpen(true)} aria-label={t('settings')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center text-white">⚙️</button>
+              <button onClick={() => navigate('/games/leaderboard')} aria-label="Leaderboard" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
+            </div>
           </div>
-          <ScenarioList all={all} onPlay={play} onSpecial={(w) => nav.openLevel({ level: w })} onFriends={() => nav.openView({ friends: '1' })} />
+          <ScenarioList all={all} onPlay={openLevel} onSpecial={(w) => nav.openLevel({ level: w })} onFriends={() => nav.openView({ friends: '1' })} />
         </>
       )}
     </div>
