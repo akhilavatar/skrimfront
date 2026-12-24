@@ -52,7 +52,8 @@ const GAMES_INFO: Record<string, { title: string, icon: string }> = {
     "gully": { title: "Gully Cricket Super Over", icon: "🏏" },
     "dharmakshetra": { title: "Dharmakshetra", icon: "🪷" },
     "dharmachakra": { title: "Dharmakshetra · Chakravyuha", icon: "🌀" },
-    "sanjeevani": { title: "Sanjeevani · people rescued", icon: "🌿" }
+    "sanjeevani": { title: "Sanjeevani · people rescued", icon: "🌿" },
+    "unbound": { title: "India Unbound · cases", icon: "🕵️" }
 };
 
 type TimeFilter = 'today' | 'week' | 'all';

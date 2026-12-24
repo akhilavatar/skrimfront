@@ -1,0 +1,35 @@
+/**
+ * India Unbound — settings kept on this device.
+ * - Show blood (on by default): blood in fights and blood stains at crime scenes. Off removes all of it.
+ * - Easier fights: opponents attack slower and hit softer; a skip appears after 3 lost fights either way.
+ * - Auto-drive: tap a place on the map and the officer gets there on their own.
+ * - Picture quality and sound.
+ */
+export type Quality = 'auto' | 'low' | 'medium' | 'high';
+const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+const set = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } };
+const flag = (k: string, dflt: boolean) => { const v = get(k); return v === null ? dflt : v === '1'; };
+export const loadBlood = () => flag('unbound_blood', true);
+export const saveBlood = (on: boolean) => set('unbound_blood', on ? '1' : '0');
+export const loadEasyFights = () => flag('unbound_easy', false);
+export const saveEasyFights = (on: boolean) => set('unbound_easy', on ? '1' : '0');
+export const loadAutoDrive = () => flag('unbound_autodrive', false);
+export const saveAutoDrive = (on: boolean) => set('unbound_autodrive', on ? '1' : '0');
+export const loadSound = () => flag('unbound_sound', true);
+export const saveSound = (on: boolean) => set('unbound_sound', on ? '1' : '0');
+export const loadMusic = () => flag('unbound_music', true);
+export const saveMusic = (on: boolean) => set('unbound_music', on ? '1' : '0');
+export const loadQuality = (): Quality => { const q = get('unbound_quality'); return q === 'low' || q === 'medium' || q === 'high' ? q : 'auto'; };
+export const saveQuality = (q: Quality) => set('unbound_quality', q);
+export const ageSeen = () => get('unbound_age_ok') === '1';
+export const markAgeSeen = () => set('unbound_age_ok', '1');
+/** The picture quality to use now (auto picks by how strong the phone is). */
+export function qualityNow(): 'low' | 'medium' | 'high' {
+  const q = loadQuality();
+  if (q !== 'auto') return q;
+  const nav: any = typeof navigator !== 'undefined' ? navigator : {};
+  const cores = nav.hardwareConcurrency || 4, mem = nav.deviceMemory || 4;
+  if (cores <= 4 || mem <= 3) return 'low';
+  if (cores <= 6) return 'medium';
+  return 'high';
+}

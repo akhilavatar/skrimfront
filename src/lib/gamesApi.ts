@@ -75,6 +75,8 @@ export const REAL_SCORE_GAME_TYPES = [
   "dharma_play", "dharma_daily", "dharma_weekly", "dharma_chakra",
   // Sanjeevani: Bharat Reborn (zombie survival): a mission, the daily outbreak, the weekly horde.
   "sanj_play", "sanj_daily", "sanj_weekly",
+  // India Unbound (Crime Branch cases): a case, the daily case, the weekly city challenge.
+  "unbound_play", "unbound_daily", "unbound_weekly",
 ] as const;
 export type RealScoreGameType = (typeof REAL_SCORE_GAME_TYPES)[number];
 
@@ -112,6 +114,7 @@ export const CLIENT_GAME_ID_TO_REAL_TYPE: Record<string, RealScoreGameType> = {
   scambuster: "scam_play", scambusterdaily: "scam_daily", scambusterweekly: "scam_weekly",
   gully: "gully_play", gullydaily: "gully_daily", gullyweekly: "gully_weekly",
   dharmakshetra: "dharma_play", dharmakshetradaily: "dharma_daily", dharmakshetraweekly: "dharma_weekly", dharmachakra: "dharma_chakra",
+  unbound: "unbound_play", unbounddaily: "unbound_daily", unboundweekly: "unbound_weekly",
   sanjeevani: "sanj_play", sanjeevanidaily: "sanj_daily", sanjeevaniweekly: "sanj_weekly",
 };
 
