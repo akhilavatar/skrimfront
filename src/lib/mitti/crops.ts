@@ -80,6 +80,8 @@ export const CROPS: Record<string, CropDef> = {
   kutki: { id: 'kutki', name: 'Kutki (little millet)', emoji: '🌾', days: 18, water: 0.9, feed: 0.3, seasons: ['kharif',  'zaid'], yieldKg: 18, price: 60, green: '#65a30d', ripe: '#d6b98c', height: 0.6 },
   cotton: { id: 'cotton', name: 'Cotton', emoji: '☁️', days: 32, water: 1.8, feed: 0.6, seasons: ['kharif'], yieldKg: 16, price: 70, green: '#15803d', ripe: '#f5f5f4', height: 1.2 },
   soybean: { id: 'soybean', name: 'Soybean', emoji: '🫘', days: 24, water: 1.6, feed: -0.3, seasons: ['kharif'], yieldKg: 20, price: 45, green: '#16a34a', ripe: '#ca8a04', height: 0.7, pulse: true },
+  // Punjab plains (region 10)
+  sugarcane: { id: 'sugarcane', name: 'Sugarcane (for gur)', emoji: '🎋', days: 32, water: 3.0, feed: 0.8, seasons: ['kharif'], yieldKg: 90, price: 12, green: '#22c55e', ripe: '#a3e635', height: 1.8 },
 };
 
 export const cropOf = (id: string): CropDef => CROPS[id] ?? CROPS.jowar;

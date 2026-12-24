@@ -107,7 +107,7 @@ export async function farmCard(o: { title: string; farm: string; stars: number; 
   return await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('No picture'))), 'image/png'));
 }
 
-export function mittiLink(seasonNo: number, special?: 'daily' | 'weekly', origin: string = typeof window !== 'undefined' ? window.location.origin : ''): string {
+export function mittiLink(seasonNo: number, special?: 'daily' | 'weekly' | 'free', origin: string = typeof window !== 'undefined' ? window.location.origin : ''): string {
   return special ? `${origin}/games/mitti?level=${special}` : `${origin}/games/mitti?level=${seasonNo}`;
 }
 

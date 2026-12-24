@@ -5,7 +5,7 @@
  * goal can be reached. The season maker uses it so every season can be won.
  */
 import { CROPS, canSow, cropOf } from './crops';
-import { act, canDo, DRY, endDay, fieldTiles, goalMet, newState, type SeasonDef, type State } from './sim';
+import { act, canDo, DRY, endDay, fieldTiles, goalMet, harvestKg, newState, type SeasonDef, type State } from './sim';
 
 export interface CheckResult { ok: boolean; state: State }
 
@@ -40,7 +40,7 @@ function fieldsNear(s: State, i: number): number {
 }
 
 /** One day of plain farming. */
-export function plainDay(s: State, season: SeasonDef): void {
+export function plainDay(s: State, season: SeasonDef, careful = false): void {
   const fields = fieldTiles(s);
   // 0. on day one of a hot or thirsty season, dig a farm pond on spare grass
   if (s.day === 1 && (season.heat || season.well < 50) && !s.tiles.some((t) => t.kind === 'pond')) {
@@ -62,14 +62,17 @@ export function plainDay(s: State, season: SeasonDef): void {
   // 2. water the driest growing plots
   const thirsty = fields.filter(([t]) => t.plant && t.plant.health > 0 && t.plant.growth < 1 && t.water < DRY + 12).sort((a, b) => a[0].water - b[0].water);
   for (const [, i] of thirsty) { if (s.work <= 0) break; act(s, season, { type: 'water', i }); }
-  // 3. plough and sow empty plots
+  // 3. plough and sow empty plots (not more than the well can water in a dry season)
+  let growing = fields.filter(([t]) => t.plant && !t.withered && t.plant.growth < 1).length;
+  const rainLeft = season.rain.slice(s.day - 1).reduce((a, b) => a + b, 0);
   for (const [t, i] of fields) {
     if (s.work <= 0) break;
+    if (careful && rainLeft < 40 && s.well + s.pond + (season.days - s.day) * 0.8 < (growing + 1) * 16) break;
     if (t.plant && !t.withered) continue;
     const seed = pickSeed(s, season);
     if (!seed) break;
     if (!t.tilled || t.withered) { if (!act(s, season, { type: 'plough', i })) continue; }
-    if (s.work > 0) act(s, season, { type: 'sow', i, crop: seed });
+    if (s.work > 0 && act(s, season, { type: 'sow', i, crop: seed })) growing++;
   }
   // 4. drip lines on growing plots, bunds in the monsoon
   for (const [t, i] of fields) { if (s.work <= 0 || s.stock.drip <= 0) break; if (t.plant && !t.drip) act(s, season, { type: 'drip', i }); }
@@ -81,9 +84,24 @@ export function plainDay(s: State, season: SeasonDef): void {
   for (const [t, i] of fields.filter(([t]) => t.water >= 20).sort((a, b) => a[0].life - b[0].life)) { if (s.work <= 0 || s.stock.jeevamrut <= 0) break; act(s, season, { type: 'jeevamrut', i }); }
 }
 
-/** Plays the whole season the plain way. */
-export function check(season: SeasonDef): CheckResult {
+/** Plays the whole season one way: plain (sow every plot), or careful (in a dry season, sow only what the well can water). */
+export function playOnce(season: SeasonDef, careful: boolean): State {
   const s = newState(season);
-  while (s.status === 'playing') { plainDay(s, season); s.events.length = 0; endDay(s, season); }
-  return { ok: goalMet(s, season.goal), state: s };
+  while (s.status === 'playing') { plainDay(s, season, careful); s.events.length = 0; endDay(s, season); }
+  return s;
+}
+
+/** Plays the season both ways; it can be won if either way wins. The state is the way that won (or harvested most). */
+export function check(season: SeasonDef): CheckResult {
+  const a = playOnce(season, false);
+  if (goalMet(a, season.goal)) return { ok: true, state: a };
+  const b = playOnce(season, true);
+  if (goalMet(b, season.goal)) return { ok: true, state: b };
+  return { ok: false, state: harvestKg(b) > harvestKg(a) ? b : a };
+}
+
+/** The better of the two ways, for sizing a new season's goal. */
+export function bestPlay(season: SeasonDef): State {
+  const a = playOnce(season, false), b = playOnce(season, true);
+  return harvestKg(b) > harvestKg(a) * 1.05 ? b : a;
 }

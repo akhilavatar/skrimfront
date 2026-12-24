@@ -17,7 +17,7 @@ import type { SeasonDef } from '../../lib/mitti/sim';
 
 export function ShareMitti({ open, onClose, onOpenVibes, season, seasonNo, special, log, title, farm, stars, harvest, soilA, soilB, earned }: {
   open: boolean; onClose: () => void; onOpenVibes: () => void;
-  season: SeasonDef; seasonNo: number; special?: 'daily' | 'weekly'; log: SeasonLog;
+  season: SeasonDef; seasonNo: number; special?: 'daily' | 'weekly' | 'free'; log: SeasonLog;
   title: string; farm: string; stars: number; harvest: Record<string, number>; soilA: number; soilB: number; earned: number;
 }) {
   const { t } = useMittiT();

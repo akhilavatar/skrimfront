@@ -73,7 +73,7 @@ import { getLeaderboard, type LeaderboardEntry } from '../lib/gamesApi';
 import { addBankSeeds, priceOf, setTrust, trustBonusOf, BREW_DAYS, BREW_DOSES, FLOOD_RAIN, canDo, act, endDay, goalMet, goalProgress, harvestKg, newState, scoreFor, soilHealth, starsFor, WORK_PER_DAY, type Action, type Goal, type SeasonDef, type State } from '../lib/mitti/sim';
 import { canSow, cropOf, CROPS } from '../lib/mitti/crops';
 import { getSeason, REGION_SIZE, seasonsAvailable } from '../lib/mitti/seasons';
-import { badgeOf, dailySeason, FARM_SIZE, farmsOf, regionDef, weeklySeason } from '../lib/mitti/maker';
+import { badgeOf, dailySeason, FARM_SIZE, farmsOf, freeSeason, regionDef, weeklySeason } from '../lib/mitti/maker';
 import { REGIONS, regionTheme } from '../lib/mitti/regions';
 import { cachedAll, loadAll, nextInRegion, regionOpen, saveSeason, seasonOpen, starsAt, totalStars, UNLOCK_AFTER, type RegionProgress } from '../lib/mitti/progress';
 import { LANGS, setLang, useMittiT, type Lang } from '../lib/mitti/i18n';
@@ -126,7 +126,7 @@ const regionsWithSeasons = () => Math.min(REGIONS.length, Math.ceil(seasonsAvail
 
 const MARK: Record<string, string> = { gift: '🎁', challenge: '⚡', farm: '🏆', region: '🎉' };
 
-function SeasonMap({ all, onPlay, onBoard, onSpecial }: { all: RegionProgress; onPlay: (n: number) => void; onBoard: () => void; onSpecial: (which: 'daily' | 'weekly') => void }) {
+function SeasonMap({ all, onPlay, onBoard, onSpecial }: { all: RegionProgress; onPlay: (n: number) => void; onBoard: () => void; onSpecial: (which: 'daily' | 'weekly' | 'free', region?: number, farm?: number) => void }) {
   const { t } = useMittiT();
   const count = regionsWithSeasons();
   const [region, setRegion] = useState(1);
@@ -172,6 +172,10 @@ function SeasonMap({ all, onPlay, onBoard, onSpecial }: { all: RegionProgress; o
             <span className="block text-white font-black text-sm">⚡ {t('weeklyChallenge')}</span><span className="block text-white/55 text-[11px]">{t('weeklyChallengeLine')}</span>
           </button>
         </div>
+        <button onClick={() => onSpecial('free', region, farm)} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-3 flex items-center gap-3 text-left">
+          <span className="text-2xl" aria-hidden="true">🏡</span>
+          <span className="flex-1"><span className="block text-white font-black text-sm">{t('freeFarm')}</span><span className="block text-white/55 text-xs">{t('freeFarmLine', { farm: farmName(t, region, farm) })}</span></span>
+        </button>
         <button onClick={onBoard} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-3 flex items-center gap-3 text-left">
           <span className="text-2xl" aria-hidden="true">🪱</span>
           <span className="flex-1"><span className="block text-white font-black text-sm">{t('soilBoard')}</span><span className="block text-white/55 text-xs">{t('soilBoardLine')}</span></span>
@@ -296,9 +300,9 @@ function Bar({ value, colour, label }: { value: number; colour: string; label: s
   );
 }
 
-function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: number; special?: 'daily' | 'weekly'; all: RegionProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+function Farm({ seasonNo, special, freeAt, all, onSaved, onMap, onNext }: { seasonNo: number; special?: 'daily' | 'weekly' | 'free'; freeAt?: { region: number; farm: number }; all: RegionProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t } = useMittiT();
-  const [season] = useState<SeasonDef | null>(() => { try { return special === 'daily' ? dailySeason() : special === 'weekly' ? weeklySeason() : getSeason(seasonNo); } catch { return null; } });
+  const [season] = useState<SeasonDef | null>(() => { try { return special === 'daily' ? dailySeason() : special === 'weekly' ? weeklySeason() : special === 'free' ? freeSeason(freeAt?.region ?? 1, freeAt?.farm ?? 1) : getSeason(seasonNo); } catch { return null; } });
   const open = !!season && (!!special || seasonOpen(all, seasonNo));
   const stateRef = useRef<State | null>(season ? newState(season) : null);
   const logRef = useRef<SeasonLog>(newLog());
@@ -366,7 +370,7 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
     if (!special) { const took = addBankSeeds(stateRef.current, season, loadBank()); logRef.current.bank = took; if (Object.keys(took).length) { withdrawSeeds(took); say(t('fromBank', { list: Object.entries(took).map(([id, n]) => `${cropOf(id).emoji}${n}`).join(' ') })); } }
     dayFrac.current = 0;
     setResult(null); setSelected(-1); setPaused(false);
-    scorePlay.beginSession(); scoreSoil.beginSession();
+    if (special !== 'free') { scorePlay.beginSession(); scoreSoil.beginSession(); }
     if (!soundRef.current) soundRef.current = new FarmSound(loadSound(), season.region);
     soundRef.current.start();
     setPhase('playing');
@@ -386,8 +390,10 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
     if (Object.keys(s.saved).length) depositSeeds(s.saved);
     window.setTimeout(() => teachRef.current('soilHealth'), 1200);
     if (!special && s.trust) addTrust(season.region, s.trust);
-    void (special ? scorePlay.submitFinalScore(won ? score : 0) : scorePlay.submitFinalScore(score, { level: seasonNo, won }));
-    void scoreSoil.submitFinalScore(Math.min(1000, soilHealth(s)));
+    if (special !== 'free') {
+      void (special ? scorePlay.submitFinalScore(won ? score : 0) : scorePlay.submitFinalScore(score, { level: seasonNo, won }));
+      void scoreSoil.submitFinalScore(Math.min(1000, soilHealth(s)));
+    }
     if (won) {
       confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
       if (!special) void saveSeason(seasonNo, stars as 1 | 2 | 3, score).then(onSaved);
@@ -740,7 +746,8 @@ export default function MittiScreen() {
   const navigate = useNavigate();
   const [all, setAll] = useState<RegionProgress>(cachedAll);
   const levelParam = params.get('level');
-  const special = levelParam === 'daily' || levelParam === 'weekly' ? levelParam : undefined;
+  const special = levelParam === 'daily' || levelParam === 'weekly' || levelParam === 'free' ? levelParam : undefined;
+  const freeAt = { region: Math.max(1, Math.min(10, Number(params.get('r')) || 1)), farm: Math.max(1, Math.min(10, Number(params.get('f')) || 1)) };
   const playing = special ? -1 : Number(levelParam) || 0;
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
   useEffect(() => { reload(); }, [reload]);
@@ -774,7 +781,7 @@ export default function MittiScreen() {
         </div>
       )}
       {playing !== 0 ? (
-        <Farm key={levelParam ?? playing} seasonNo={playing} special={special} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+        <Farm key={`${levelParam ?? playing}-${params.get('r')}-${params.get('f')}`} seasonNo={playing} special={special} freeAt={freeAt} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
         <>
           <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
@@ -785,7 +792,7 @@ export default function MittiScreen() {
             </div>
             <button onClick={() => navigate('/games/leaderboard')} aria-label="Leaderboard" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
           </div>
-          <SeasonMap all={all} onPlay={play} onBoard={() => setBoardOpen(true)} onSpecial={(w) => nav.openLevel({ level: w })} />
+          <SeasonMap all={all} onPlay={play} onBoard={() => setBoardOpen(true)} onSpecial={(w, r, f) => nav.openLevel(w === 'free' ? { level: w, r: String(r ?? 1), f: String(f ?? 1) } : { level: w })} />
         </>
       )}
     </div>
