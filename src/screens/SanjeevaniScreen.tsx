@@ -35,6 +35,8 @@ import { screenToMap, type Fx, type Renderer, type View } from '../lib/sanj/view
 import { create2D } from '../lib/sanj/render2d';
 import Settlement from '../components/sanj/Settlement';
 import RegionMap from '../components/sanj/RegionMap';
+import StoryScene from '../components/sanj/StoryScene';
+import { markScene, sceneFor, type Scene } from '../lib/sanj/story';
 import { DISTRICT_SIZE, districtFirst, districtName, districtOf, regionDistricts } from '../lib/sanj/districts';
 import { boostLevel, countMission, loadSettlement, saveSettlement } from '../lib/sanj/settlement';
 
@@ -184,6 +186,9 @@ function Mission({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: n
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
   const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
   const [intro, setIntro] = useState<string[]>(() => (level ? newThings(level) : []));
+  // a story scene before the mission (shown once), and one after a win if the story goes on there
+  const [scene, setScene] = useState<Scene | null>(() => (special ? null : sceneFor(levelNo, 'before')));
+  const closeScene = () => { if (scene) markScene(scene.id); setScene(null); };
   const [soundOn, setSoundOn] = useState(loadSound);
   const soundRef = useRef<SanjSound | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -238,6 +243,8 @@ function Mission({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: n
     void scorePlay.submitFinalScore(score, { level: special ? 0 : levelNo, won });
     if (won && special) confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 }, colors: ['#84cc16', '#facc15', '#22c55e', '#fef3c7'] });
     if (won && !special) {
+      const after = sceneFor(levelNo, 'after');
+      if (after) setTimeout(() => setScene(after), 1200);
       confetti({ particleCount: stars === 3 ? 120 : 70, spread: 70, origin: { y: 0.6 }, colors: ['#84cc16', '#facc15', '#22c55e', '#fef3c7'] });
       void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
       // the first win of a mission brings its people and crates to the camp
@@ -287,7 +294,7 @@ function Mission({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: n
       const tNow = now();
       const dt = Math.min(0.1, tNow - last); last = tNow;
       const s = stateRef.current;
-      if (s && phaseRef.current === 'playing' && !help && !intro.length) {
+      if (s && phaseRef.current === 'playing' && !help && !intro.length && !scene) {
         acc += dt;
         while (acc >= DT && s.status === 'playing') {
           if (special === 'daily') { const c = quantize(readInput()); codes.current.push(c); step(s, level, fromCode(c)); }
@@ -338,7 +345,7 @@ function Mission({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: n
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [levelNo, help, intro.length, finish, level]);
+  }, [levelNo, help, intro.length, finish, level, scene]);
 
   // keys
   useEffect(() => {
@@ -346,13 +353,13 @@ function Mission({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: n
     const down = (e: KeyboardEvent) => {
       const k = map(e.key);
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(k)) e.preventDefault();
-      if (phaseRef.current === 'ready' && (k === ' ' || k === 'Enter') && !help && !intro.length) { start(); return; }
+      if (phaseRef.current === 'ready' && (k === ' ' || k === 'Enter') && !help && !intro.length && !scene) { start(); return; }
       keys.current.add(k);
     };
     const up = (e: KeyboardEvent) => keys.current.delete(map(e.key));
     window.addEventListener('keydown', down); window.addEventListener('keyup', up);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
-  }, [start, help, intro.length]);
+  }, [start, help, intro.length, scene]);
 
   useEffect(() => () => soundRef.current?.dispose(), []);
   const toggleSound = () => { const on = !soundOn; setSoundOn(on); saveSound(on); soundRef.current?.setOn(on); };
@@ -415,7 +422,7 @@ function Mission({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: n
 
       <div className="flex-1 min-h-0 relative touch-none"
         onPointerDown={(e) => {
-          if (phase === 'ready') { if (!help && !intro.length) start(); return; }
+          if (phase === 'ready') { if (!help && !intro.length && !scene) start(); return; }
           if (phase !== 'playing' || stick.current) return;
           const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
           if (e.clientX - r.left > r.width * 0.55) return;
@@ -485,6 +492,7 @@ function Mission({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: n
         </div>
       )}
 
+      {scene && <StoryScene key={scene.id} scene={scene} onDone={closeScene} />}
       {help && (
         <div className="absolute inset-0 z-30 bg-black/70 flex items-end sm:items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-3xl bg-[#111a14] border border-lime-300/30 p-5">

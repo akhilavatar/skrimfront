@@ -7,11 +7,15 @@ import { useEffect, useRef, useState } from 'react';
 import { BUILDINGS, MAX_LEVEL, build, canBuild, levelOf, loadSettlement, saveSettlement, type Settlement as Camp } from '../../lib/sanj/settlement';
 import { useSanjT } from '../../lib/sanj/i18n';
 import type { CampView } from '../../lib/sanj/settle3d';
+import { SCENES, seenScenes, type Scene } from '../../lib/sanj/story';
+import StoryScene from './StoryScene';
 
 export default function Settlement({ gl, low }: { gl: boolean; low: boolean }) {
   const { t } = useSanjT();
   const fmt = (n: number) => n.toLocaleString('en-IN');
   const [st, setSt] = useState<Camp>(loadSettlement);
+  const [replay, setReplay] = useState<Scene | null>(null);
+  const seen = SCENES.filter((sc) => seenScenes().includes(sc.id));
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<CampView | null>(null);
   useEffect(() => {
@@ -58,6 +62,16 @@ export default function Settlement({ gl, low }: { gl: boolean; low: boolean }) {
           );
         })}
       </div>
+      <p className="text-white font-black text-sm mt-6 mb-2">📖 {t('storySoFar')}</p>
+      {seen.length === 0 ? <p className="text-white/50 text-xs">{t('storyNone')}</p> : (
+        <div className="space-y-1.5">
+          {seen.map((sc) => (
+            <button key={sc.id} onClick={() => setReplay(sc)} className="w-full text-left rounded-xl bg-white/5 px-3 py-2 text-white/85 text-sm">▶ {sc.title}</button>
+          ))}
+        </div>
+      )}
+      <p className="text-white/40 text-[11px] leading-snug mt-6 text-center">ℹ️ {t('madeUp')}</p>
+      {replay && <div className="fixed inset-0 z-50"><StoryScene scene={replay} onDone={() => setReplay(null)} /></div>}
     </div>
   );
 }
