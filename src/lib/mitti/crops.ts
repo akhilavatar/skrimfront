@@ -69,6 +69,9 @@ export const CROPS: Record<string, CropDef> = {
   potato: { id: 'potato', name: 'Potato', emoji: '🥔', days: 24, water: 1.8, feed: 0.6, seasons: ['rabi',  'zaid'], yieldKg: 60, price: 18, green: '#16a34a', ripe: '#a16207', height: 0.5 },
   barley: { id: 'barley', name: 'Barley', emoji: '🌾', days: 24, water: 1.4, feed: 0.45, seasons: ['rabi'], yieldKg: 34, price: 24, green: '#65a30d', ripe: '#d6b98c', height: 0.8 },
   peas: { id: 'peas', name: 'Peas', emoji: '🫛', days: 20, water: 1.2, feed: -0.4, seasons: ['rabi',  'zaid'], yieldKg: 16, price: 60, green: '#22c55e', ripe: '#4d7c0f', height: 0.6, pulse: true },
+  // Northeast hills (region 7)
+  ginger: { id: 'ginger', name: 'Ginger', emoji: '🫚', days: 30, water: 2.0, feed: 0.5, seasons: ['kharif'], yieldKg: 30, price: 70, green: '#16a34a', ripe: '#ca8a04', height: 0.8 },
+  turmeric: { id: 'turmeric', name: 'Turmeric', emoji: '🟡', days: 32, water: 2.0, feed: 0.5, seasons: ['kharif'], yieldKg: 32, price: 65, green: '#15803d', ripe: '#eab308', height: 0.9 },
 };
 
 export const cropOf = (id: string): CropDef => CROPS[id] ?? CROPS.jowar;
