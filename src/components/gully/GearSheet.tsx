@@ -2,7 +2,7 @@
  * Gully Cricket Super Over — "My kit": pick a bat, a cap, a sticker and the
  * team-mate who cheers you on. Things not opened yet show which over opens them.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { BATS, BUDDIES, CAPS, STICKERS, opened, overFor, saveKit, type Kit } from '../../lib/gully/gear';
 import { useGullyT } from '../../lib/gully/i18n';
@@ -25,7 +25,7 @@ export function GearSheet({ kit, highest, onChange, onClose }: { kit: Kit; highe
   const got = opened(highest);
   const set = (k: Kit) => { saveKit(k); onChange(k); };
   const lockedLine = (id: string) => { const n = overFor(id); return n ? t('opensAt', { n: fmt(n) }) : ''; };
-  const row = (key: string, isOpen: boolean, inUse: boolean, onPick: () => void, left: React.ReactNode, body: React.ReactNode, id: string) => (
+  const row = (key: string, isOpen: boolean, inUse: boolean, onPick: () => void, left: ReactNode, body: ReactNode, id: string) => (
     <div key={key} className={`flex items-center gap-3 p-3 rounded-2xl border ${inUse ? 'border-amber-300 bg-amber-300/10' : 'border-white/10 bg-white/5'} ${isOpen ? '' : 'opacity-45'}`}>
       <span className="text-2xl w-9 text-center" aria-hidden="true">{left}</span>
       <div className="flex-1 min-w-0">{body}</div>

@@ -15,7 +15,7 @@
  * a tap works the same way.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Lock, Settings, Star, Volume2, VolumeX } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
@@ -35,12 +35,15 @@ import { loadKit, unlockForOver, usableKit, type Kit, type Unlock } from '../lib
 import { GearSheet } from '../components/gully/GearSheet';
 import { SettingsSheet } from '../components/gully/SettingsSheet';
 import { loadLight, loadQuality } from '../lib/gully/settings';
+import { ShareGully } from '../components/gully/ShareGully';
+import { addEntry, beatLink, groupLink, groupOver, loadGroup, loadMyName, readBeat, readGroup, saveGroup, saveMyName, type Group, type OverRef } from '../lib/gully/share';
+import { seasonNow } from '../lib/gully/season';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
 const HELP_KEY = 'gully_help_seen';
 const SEEN_KEY = 'gully_seen_v1';
-type Special = 'daily' | 'weekly';
-const specialKey = (w: Special) => (w === 'daily' ? `gully_daily_${dailyKey()}` : `gully_weekly_${weekKey()}`);
+type Special = 'daily' | 'weekly' | 'group';
+const specialKey = (w: Special) => (w === 'daily' ? `gully_daily_${dailyKey()}` : w === 'weekly' ? `gully_weekly_${weekKey()}` : 'gully_group_last');
 const specialStars = (w: Special) => { try { return Number(localStorage.getItem(specialKey(w)) || 0); } catch { return 0; } };
 /** New things in this over (lane objects, a special rule) the player hasn't been told about yet. */
 function newThings(o: OverDef): string[] {
@@ -164,10 +167,20 @@ function OverMap({ all, onPlay, onSpecial }: { all: GullyProgress; onPlay: (n: n
 type Phase = 'ready' | 'playing' | 'result';
 interface Ball { index: number; start: number; outcome: Outcome | null; outcomeAt: number; swingAt: number | null; bounced: boolean; steps: number }
 
-function OverView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: number; special?: Special; all: GullyProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }: { levelNo: number; special?: Special; beat?: number | null; all: GullyProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t } = useGullyT();
+  const navigate = useNavigate();
+  const isGroup = special === 'group';
+  const [group, setGroup] = useState<Group | null>(() => (isGroup ? loadGroup() : null));
+  const [myName, setMyName] = useState(loadMyName);
+  const [added, setAdded] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareLink, setShareLink] = useState<{ link: string; text: string } | null>(null);
   const [over] = useState<OverDef | null>(() => {
-    try { return special === 'daily' ? dailyOver(dailyKey(), GULLIES_MADE) : special === 'weekly' ? weeklyOver(weekKey(), GULLIES_MADE) : getOver(levelNo); } catch { return null; }
+    try {
+      if (isGroup) { const g = loadGroup(); return g ? groupOver(g.ref) : null; }
+      return special === 'daily' ? dailyOver(dailyKey(), GULLIES_MADE) : special === 'weekly' ? weeklyOver(weekKey(), GULLIES_MADE) : getOver(levelNo);
+    } catch { return null; }
   });
   const open = !!over && (!!special || levelOpen(all, levelNo));
   const [intro, setIntro] = useState<string[]>(() => (over ? newThings(over) : []));
@@ -205,7 +218,9 @@ function OverView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: 
     setResult({ stars, score });
     setPhase('result');
     sound().end(stars);
-    if (special) {
+    if (isGroup) {
+      // group challenges pay no coins and save nothing on the server: the board lives in the link
+    } else if (special) {
       void scorePlay.submitFinalScore(s.won ? score : 0);
       try { if (stars > specialStars(special)) localStorage.setItem(specialKey(special), String(stars)); } catch { /* ignore */ }
     } else void scorePlay.submitFinalScore(score, { level: levelNo, won: s.won });
@@ -230,7 +245,7 @@ function OverView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: 
     if (!over) return;
     stateRef.current = newOver(); setState(stateRef.current);
     setResult(null); setToast(null);
-    scorePlay.beginSession();
+    if (!isGroup) scorePlay.beginSession();
     setPhase('playing');
     startBall(0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -275,11 +290,12 @@ function OverView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: 
     let cancelled = false;
     setLoading(true);
     const look = { bat: kit.bat.colour, tape: kit.bat.tape, cap: kit.cap.colour || undefined, buddy: kit.buddy.shirt };
+    const season = !!seasonNow();
     const use2D = () => { if (!cancelled) { rendererRef.current = create2D(cv, over, look); setLoading(false); } };
     if (hasWebGL()) {
       import('../lib/gully/render3d').then(({ create3D }) => {
         if (cancelled) return;
-        try { rendererRef.current = create3D(cv, over, { quality: quality(), kit: look, light }); setLoading(false); } catch { use2D(); }
+        try { rendererRef.current = create3D(cv, over, { quality: quality(), kit: look, light, season }); setLoading(false); } catch { use2D(); }
       }).catch(use2D);
     } else use2D();
     const onResize = () => rendererRef.current?.resize();
@@ -391,6 +407,24 @@ function OverView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: 
   }
   const need = Math.max(0, over.target - state.runs), left = BALLS - state.balls;
   const kindLabel = special ? t(special) : over.kind === 'normal' ? null : t(over.kind);
+  /** Which over this is, for a group challenge made from it. */
+  const ref: OverRef = group ? group.ref : special === 'daily' ? { kind: 'daily', key: dailyKey() } : special === 'weekly' ? { kind: 'weekly', key: weekKey() } : { kind: 'level', n: levelNo };
+  const sendToGroup = () => {
+    if (!result) return;
+    const name = myName || t('me');
+    const g = addEntry(group ?? { ref, target: over.target, entries: [] }, { name, score: result.score, runs: state.runs });
+    saveMyName(name); setGroup(g); saveGroup(g); setAdded(true);
+    setShareLink({ link: groupLink(g), text: t('groupText', { r: state.runs }) });
+    setShareOpen(true);
+  };
+  const sendBeat = () => {
+    if (!result) return;
+    setShareLink({ link: beatLink(special === 'daily' || special === 'weekly' ? special : levelNo, result.score), text: t('beatText', { n: fmt(result.score) }) });
+    setShareOpen(true);
+  };
+  const bestToBeat = group?.entries[0]?.score ?? beat;
+  // your last six of the over, for the clip
+  const lastSix = (() => { for (let i = state.results.length - 1; i >= 0; i--) if (state.results[i].how === 'six') return { over, index: i, outcome: state.results[i], look: { bat: kit.bat.colour, tape: kit.bat.tape, cap: kit.cap.colour || undefined, buddy: kit.buddy.shirt } }; return null; })();
   const maxW = wicketsOf(over);
   const bw = anyBowler(over.bowler);
   return (
@@ -420,6 +454,7 @@ function OverView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: 
             {com.map((l, i) => <p key={i} className="mx-auto max-w-md px-3 py-1.5 mb-1 rounded-xl bg-black/55 text-white/95 text-xs text-center">🎙️ {t(l.key, l.vars)}</p>)}
           </div>
         )}
+        {bestToBeat !== null && bestToBeat !== undefined && phase !== 'result' && <div className="absolute left-3 top-[4.25rem] px-3 py-1 rounded-full bg-black/60 text-amber-200 text-xs font-bold pointer-events-none">🎯 {t('toBeat', { n: fmt(bestToBeat) })}</div>}
         {lofting && <div className="absolute left-1/2 bottom-32 -translate-x-1/2 px-3 py-1 rounded-full bg-sky-300 text-black text-xs font-black pointer-events-none">⤴ {t('loft')}</div>}
         {slowMo && <div className="absolute right-3 top-[7.5rem] px-2.5 py-1 rounded-full bg-black/60 text-amber-200 text-[11px] font-black pointer-events-none">🎥 {t('slowMo')}</div>}
         {toast && phase === 'playing' && (
@@ -482,6 +517,12 @@ function OverView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: 
         </div>
       )}
 
+      {result && shareLink && (
+        <ShareGully open={shareOpen} onClose={() => setShareOpen(false)} onOpenVibes={() => navigate('/vibes?create=1')}
+          id={String(over.id)} title={special ? t(special) : t('over', { n: fmt(levelNo) })} gully={t(`gully_${over.gully}`)} stars={result.stars} runs={state.runs} score={result.score}
+          balls={Array.from({ length: BALLS }, (_, i) => (state.results[i] ? dot(state.results[i]) : ''))} link={shareLink.link} linkText={shareLink.text} six={lastSix} />
+      )}
+
       {phase === 'result' && result && (
         <div className="absolute inset-0 z-20 bg-black/60 flex items-end sm:items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-3xl bg-[#1c1917] border border-white/10 p-5 text-center">
@@ -502,6 +543,18 @@ function OverView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: 
               <button onClick={() => scorePlay.retry(result.score)} className="text-red-300 text-xs font-bold mt-1 underline">{t('saveFailed')} {t('retry')}</button>
             )}
             {scorePlay.coinsAwarded ? <p className="text-lime-300 text-xs font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
+            {isGroup && group && (
+              <div className="mt-3 rounded-2xl bg-white/5 border border-white/10 p-3 text-left">
+                <p className="text-white font-black text-sm mb-1.5">👥 {t('groupBoard')}</p>
+                {group.entries.map((e, i) => (
+                  <div key={e.name} className="flex items-center gap-2 text-sm text-white py-0.5">
+                    <span className="w-5 text-white/50 text-xs">{i + 1}.</span><span className="flex-1 font-bold truncate">{e.name}</span>
+                    <span className="text-white/60 text-xs">{e.runs}/{group.target}</span><span className="w-14 text-right tabular-nums">{fmt(e.score)}</span>
+                  </div>
+                ))}
+                <p className="text-white/50 text-[11px] mt-2">{t('groupNoCoins')}</p>
+              </div>
+            )}
             {unlocked && (
               <div className="mt-3 rounded-2xl bg-amber-300/10 border border-amber-300/40 p-3 flex items-center gap-3 text-left">
                 <span className="text-3xl" aria-hidden="true">{unlocked.kind === 'trophy' ? '🏆' : unlocked.kind === 'bat' ? unlocked.item.emoji : unlocked.kind === 'sticker' ? unlocked.item.emoji : unlocked.kind === 'cap' ? '🧢' : '🧒'}</span>
@@ -511,7 +564,13 @@ function OverView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: 
                 </div>
               </div>
             )}
-            <div className="flex gap-2 mt-4">
+            {!added && (
+              <input value={myName} onChange={(e) => setMyName(e.target.value)} maxLength={12} placeholder={t('yourName')} aria-label={t('yourName')}
+                className="w-full mt-3 px-3 py-2 rounded-xl bg-white/10 text-white text-sm outline-none" />
+            )}
+            <button onClick={sendToGroup} className="w-full mt-2 py-2.5 rounded-2xl bg-sky-300 text-black text-sm font-black">👥 {isGroup ? (added ? t('groupSendAgain') : t('groupAddMe')) : t('groupSend')}</button>
+            {!isGroup && <button onClick={sendBeat} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📤 {t('share')}{lastSix ? ' · 🎬' : ''}</button>}
+            <div className="flex gap-2 mt-3">
               <button onClick={start} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold text-sm">{t('replay')}</button>
               {state.won && nextOpen
                 ? <button onClick={onNext} className="flex-1 py-3 rounded-2xl bg-amber-300 text-black font-black text-sm">{t('next')}</button>
@@ -531,8 +590,12 @@ export default function GullyCricketScreen() {
   const nav = useGameNav();
   const [all, setAll] = useState<GullyProgress>(cachedAll);
   const levelParam = params.get('level');
-  const special: Special | undefined = levelParam === 'daily' || levelParam === 'weekly' ? levelParam : undefined;
+  const special: Special | undefined = levelParam === 'daily' || levelParam === 'weekly' || levelParam === 'group' ? levelParam : undefined;
   const playing = special ? 1 : Number(levelParam) || 0;
+  const beat = readBeat(params.get('beat'));
+  // a group challenge link from a chat: face the same 6 balls and add your score to its board
+  const [invite, setInvite] = useState<{ g: Group | null } | null>(() => (params.get('group') ? { g: readGroup(params.get('group')) } : null));
+  const season = seasonNow();
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
   useEffect(() => { reload(); }, [reload]);
   const play = (n: number) => nav.openLevel({ level: String(n) });
@@ -542,7 +605,7 @@ export default function GullyCricketScreen() {
     <div className="h-[100dvh] bg-[#14110f] flex flex-col overflow-hidden">
       {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
       {playing > 0 ? (
-        <OverView key={levelParam ?? playing} levelNo={playing} special={special} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+        <OverView key={levelParam ?? playing} levelNo={playing} special={special} beat={beat} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
         <>
           <div className="flex items-center gap-3 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 max-w-xl mx-auto w-full">
@@ -553,6 +616,23 @@ export default function GullyCricketScreen() {
             </div>
             <button onClick={() => setSettingsOpen(true)} aria-label={t('settings')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Settings className="w-5 h-5 text-white" /></button>
           </div>
+          {season && (
+            <div className="mx-4 mb-3 max-w-xl sm:mx-auto rounded-2xl bg-gradient-to-r from-orange-500/30 to-pink-500/30 border border-orange-300/30 p-3 text-center">
+              <p className="text-white font-black text-sm">🎉 {t(`season_${season.id}`)}</p>
+              <p className="text-white/70 text-[11px]">{t('seasonLine', { d: season.to })}</p>
+            </div>
+          )}
+          {invite && (
+            <div className="mx-4 mb-3 max-w-xl sm:mx-auto rounded-2xl bg-sky-300/10 border border-sky-300/30 p-4 text-center">
+              {invite.g ? (
+                <>
+                  <p className="text-white font-black">👥 {t('groupFrom')}</p>
+                  <p className="text-white/70 text-xs mt-1">{t('groupFromLine', { n: invite.g.entries.length, s: fmt(invite.g.entries[0]?.score ?? 0) })}</p>
+                  <button onClick={() => { saveGroup(invite.g); setInvite(null); nav.openLevel({ level: 'group' }); }} className="mt-3 px-6 py-2.5 rounded-xl bg-sky-300 text-black font-black text-sm">{t('groupStart')}</button>
+                </>
+              ) : <p className="text-white/70 text-sm">{t('groupBad')}</p>}
+            </div>
+          )}
           <OverMap all={all} onPlay={play} onSpecial={(w) => nav.openLevel({ level: w })} />
         </>
       )}

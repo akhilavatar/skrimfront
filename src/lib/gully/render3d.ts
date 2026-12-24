@@ -207,6 +207,18 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
     const sail = new THREE.Mesh(new THREE.ConeGeometry(1.2, 3, 3), lambert('#fef3c7')); sail.position.copy(P(1, end + 2, EH + 1.6)); scene.add(sail);
   }
 
+  // the season event: flags of bunting across the lane
+  if (opts.season) {
+    const flagCols = ['#f97316', '#facc15', '#22c55e', '#3b82f6', '#ec4899'];
+    for (const y of [5, 12, 19]) {
+      const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, over.lane.width, 4), lambert('#e7e5e4')); rope.rotation.z = Math.PI / 2; rope.position.copy(P(0, y, SH + 0.4)); scene.add(rope);
+      for (let i = 0; i < 9; i++) {
+        const f = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.3, 3), lambert(flagCols[i % flagCols.length])); f.rotation.x = Math.PI;
+        f.position.copy(P(-half + 0.4 + i * (over.lane.width - 0.8) / 8, y, SH + 0.25)); scene.add(f);
+      }
+    }
+  }
+
   // stumps: a wooden crate with three sticks, behind the batter
   const stumps = new THREE.Group();
   const sticks: THREE.Mesh[] = [];
@@ -260,7 +272,7 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
   shards.visible = false; scene.add(shards);
 
   const resize = () => {
-    const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
+    const w = opts.size?.w ?? (canvas.clientWidth || 1), h = opts.size?.h ?? (canvas.clientHeight || 1);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     // narrow phones: step back so the whole lane fits
