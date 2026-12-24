@@ -49,6 +49,11 @@ export const CREATURE_DEFS: Record<string, CreatureDef> = {
   gecko: { w: 1.0, h: 0.35, speed: 2.0, hp: 1 },                                 // gecko: low and very quick
   mynah: { w: 0.7, h: 0.5, speed: 2.4, hp: 1, fly: { amp: 0.8, period: 1.0 }, flyY: 1.3 }, // mynahs: chatty, quick dips
   stoneTurtle: { w: 1.15, h: 0.75, speed: 0.5, hp: 4, armored: true },          // stone turtle: hard shell in front, four hits
+  // Navabharat, the future city: machines gone wrong; a hit reboots them
+  patrolBot: { w: 1.2, h: 1.0, speed: 2.2, hp: 2 },                              // patrol bot: rolls fast, two hits
+  rover: { w: 1.2, h: 0.42, speed: 1.9, hp: 1 },                                 // little rover: low and quick
+  drone: { w: 0.85, h: 0.45, speed: 2.6, hp: 2, fly: { amp: 1.0, period: 1.4 }, flyY: 1.5 }, // drones: hover and dip, two hits
+  shieldBot: { w: 1.1, h: 0.85, speed: 0.8, hp: 4, armored: true },             // shield bot: a shield in front, four hits
 };
 
 export class LevelBuilder {

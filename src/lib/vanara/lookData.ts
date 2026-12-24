@@ -42,6 +42,11 @@ export const CREATURE_LOOKS: Record<string, Look> = {
   gecko: { base: 'snake', hide: '#84cc16', accent: '#fef08a', extras: ['claws'] },
   mynah: { base: 'hornet', hide: '#1c1917', accent: '#fbbf24', extras: ['beak'] },
   stoneTurtle: { base: 'beetle', hide: '#78716c', accent: '#d6d3d1', extras: ['spikes'] },
+  // Kingdom 8: Navabharat (machines)
+  patrolBot: { base: 'boar', hide: '#475569', accent: '#38bdf8', extras: ['robot'] },
+  rover: { base: 'snake', hide: '#334155', accent: '#f97316', extras: ['antenna'] },
+  drone: { base: 'hornet', hide: '#1e293b', accent: '#22d3ee', extras: ['antenna'] },
+  shieldBot: { base: 'beetle', hide: '#64748b', accent: '#facc15', extras: ['robot'] },
 };
 
 /** Kingdom bosses: a giant with its own colours and head. Smaller bosses are a crowned creature of their kingdom. */
@@ -54,6 +59,7 @@ export const GIANTS: Record<string, GiantLook> = {
   himaYeti: { body: '#f1f5f9', head: '#cbd5e1', eyes: '#38bdf8', top: 'snow' },
   jalDaitya: { body: '#0e7490', head: '#155e75', eyes: '#fde047', top: 'crown' },
   shilaYaksha: { body: '#57534e', head: '#44403c', eyes: '#fbbf24', top: 'stone' },
+  vidyutRaja: { body: '#334155', head: '#1e293b', eyes: '#22d3ee', top: 'wires' },
 };
 
 /** Which creature each smaller boss is a crowned, bigger version of. */
@@ -65,6 +71,7 @@ export const BOSS_BASE: Record<string, string> = {
   yakRaja: 'yak', himKeet: 'iceBeetle',
   kekdaRaja: 'crab', sagarKachhap: 'seaTurtle',
   pahadiBakra: 'wildGoat', shilaKachhap: 'stoneTurtle',
+  yantraSipahi: 'patrolBot', lohaKavach: 'shieldBot',
 };
 
 /** Ground hazards: thorns, brambles and the like. Each kingdom names its own. */
@@ -76,4 +83,5 @@ export const HAZARD_LOOKS: Record<string, { colors: [string, string]; shape: 'co
   icicles: { colors: ['#bae6fd', '#e0f2fe'], shape: 'cone' },
   urchins: { colors: ['#4c1d95', '#7c3aed'], shape: 'ball' },
   rubble: { colors: ['#78716c', '#57534e'], shape: 'box' },
+  sparks: { colors: ['#facc15', '#22d3ee'], shape: 'ball' },
 };
