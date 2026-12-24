@@ -4,7 +4,7 @@
  */
 import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ARROWS, BOWS, CLOTHES, levelFor, RINGS, wonBy, type GearKind, type Kit } from '../../lib/teer/gear';
+import { ARROWS, BOWS, CLOTHES, gearName, levelFor, RINGS, wonBy, type GearKind, type Kit } from '../../lib/teer/gear';
 import { useTeerT } from '../../lib/teer/i18n';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
@@ -25,11 +25,11 @@ export function GearSheet({ highest, kit, onChange, onClose }: { highest: number
     );
   };
   let tiles: ReactNode[] = [];
-  if (tab === 'bow') tiles = BOWS.map((b, i) => tile(b.id, b.name, b.colour, `${t('bowDraw', { s: b.draw })} · ${t('bowSteady', { s: b.steady })}`, i < won.bow.length, levelFor('bow', i)));
-  if (tab === 'arrow') tiles = ARROWS.map((a, i) => tile(a.id, a.name, `linear-gradient(90deg, ${a.shaft} 60%, ${a.fletch} 60%)`, '', i < won.arrow.length, levelFor('arrow', i)));
-  if (tab === 'ring') tiles = RINGS.map((r, i) => tile(r.id, r.name, r.colour, t('ringBreath', { s: r.breath }), i < won.ring.length, levelFor('ring', i)));
-  if (tab === 'clothes') tiles = CLOTHES.map((c, i) => tile(c.id, c.name, `linear-gradient(180deg, ${c.turban} 35%, ${c.top} 35%)`, '', i < won.clothes.length, levelFor('clothes', i)));
-  if (tab === 'wrap') tiles = [tile('', t('none'), 'transparent', '', true, 0), ...won.wrap.slice(-60).reverse().map((w) => tile(w.id, w.name, w.colour, '', true, 0))];
+  if (tab === 'bow') tiles = BOWS.map((b, i) => tile(b.id, gearName(t, { kind: 'bow', item: b }), b.colour, `${t('bowDraw', { s: b.draw })} · ${t('bowSteady', { s: b.steady })}`, i < won.bow.length, levelFor('bow', i)));
+  if (tab === 'arrow') tiles = ARROWS.map((a, i) => tile(a.id, gearName(t, { kind: 'arrow', item: a }), `linear-gradient(90deg, ${a.shaft} 60%, ${a.fletch} 60%)`, '', i < won.arrow.length, levelFor('arrow', i)));
+  if (tab === 'ring') tiles = RINGS.map((r, i) => tile(r.id, gearName(t, { kind: 'ring', item: r }), r.colour, t('ringBreath', { s: r.breath }), i < won.ring.length, levelFor('ring', i)));
+  if (tab === 'clothes') tiles = CLOTHES.map((c, i) => tile(c.id, gearName(t, { kind: 'clothes', item: c }), `linear-gradient(180deg, ${c.turban} 35%, ${c.top} 35%)`, '', i < won.clothes.length, levelFor('clothes', i)));
+  if (tab === 'wrap') tiles = [tile('', t('none'), 'transparent', '', true, 0), ...won.wrap.slice(-60).reverse().map((w) => tile(w.id, gearName(t, { kind: 'wrap', item: w }), w.colour, '', true, 0))];
 
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={t('gearTitle')} className="fixed inset-0 z-[400] bg-black/75 flex items-end sm:items-center justify-center" onClick={onClose}>

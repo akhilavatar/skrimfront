@@ -26,7 +26,8 @@ import { ARENA_SIZE, getLevel, levelsAvailable } from '../lib/teer/levels';
 import { dailyKey, dailyLevel, weekKey, weeklyLevel } from '../lib/teer/maker';
 import { ARENAS, arenaTheme } from '../lib/teer/theme';
 import { arenaOpen, cachedAll, highestDone, levelOpen, loadAll, nextInArena, saveLevel, starsAt, UNLOCK_AFTER, type ArenaProgress } from '../lib/teer/progress';
-import { loadKit, saveKit, unlockForLevel, usableKit, type Kit, type Unlock } from '../lib/teer/gear';
+import { gearName, loadKit, saveKit, unlockForLevel, usableKit, type Kit, type Unlock } from '../lib/teer/gear';
+import { SettingsSheet, StorySheet, loadQuality, storyOn } from '../components/teer/TeerSheets';
 import { GearSheet } from '../components/teer/GearSheet';
 import { useTeerT } from '../lib/teer/i18n';
 import type { Mark, Renderer } from '../lib/teer/render3d';
@@ -44,6 +45,8 @@ const specialStars = (w: Special) => { try { return Number(localStorage.getItem(
 
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
 function quality(): 'low' | 'medium' | 'high' {
+  const q = loadQuality();
+  if (q !== 'auto') return q;
   const cores = navigator.hardwareConcurrency || 4, mem = (navigator as any).deviceMemory || 4;
   if (cores <= 4 || mem <= 3) return 'low';
   if (cores <= 6) return 'medium';
@@ -80,7 +83,7 @@ function LevelMap({ all, onPlay, onSpecial }: { all: ArenaProgress; onPlay: (n: 
                 className={`shrink-0 min-w-[150px] rounded-2xl p-3 text-left border ${a.arena === arena ? 'border-white' : 'border-white/10'} ${isOpen ? '' : 'opacity-40'}`}
                 style={{ background: `linear-gradient(135deg, ${a.sky[0]}, ${a.ground})` }}>
                 <p className="text-2xl leading-none">{isOpen ? a.emoji : '🔒'}</p>
-                <p className="text-black/80 font-black text-sm mt-1">{a.name}</p>
+                <p className="text-black/80 font-black text-sm mt-1">{t(`arena_${a.arena}`)}</p>
                 <p className="text-black/60 text-[11px] font-bold">{isOpen ? `★ ${fmt(all[a.arena - 1]?.totalStars ?? 0)}` : t('arenaLocked', { n: fmt((a.arena - 2) * ARENA_SIZE + UNLOCK_AFTER) })}</p>
               </button>
             );
@@ -88,12 +91,12 @@ function LevelMap({ all, onPlay, onSpecial }: { all: ArenaProgress; onPlay: (n: 
         </div>
         <button onClick={() => onPlay(next)} className="w-full rounded-2xl p-4 mb-4 flex items-center gap-3 text-left" style={{ background: `linear-gradient(135deg, ${th.water}, ${th.ground})` }}>
           <span className="text-3xl" aria-hidden="true">🏹</span>
-          <span className="flex-1"><span className="block text-white font-black">{t('level', { n: fmt(next) })}</span><span className="block text-white/80 text-xs">{th.name}</span></span>
+          <span className="flex-1"><span className="block text-white font-black">{t('level', { n: fmt(next) })}</span><span className="block text-white/80 text-xs">{t(`arena_${arena}`)}</span></span>
           <span className="px-4 py-2 rounded-xl bg-white text-black text-sm font-black">{t('play')}</span>
         </button>
         <button onClick={() => setGearOpen(true)} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-3 flex items-center gap-3 text-left">
           <span className="w-11 h-11 rounded-full flex items-center justify-center text-xl" style={{ background: gear.clothes.top, boxShadow: `inset 0 6px 0 ${gear.clothes.turban}` }} aria-hidden="true">🏹</span>
-          <span className="flex-1 min-w-0"><span className="block text-white font-black text-sm truncate">{gear.bow.name}</span><span className="block text-white/55 text-[11px] truncate">{gear.arrow.name} · {gear.ring.name}</span></span>
+          <span className="flex-1 min-w-0"><span className="block text-white font-black text-sm truncate">{gearName(t, { kind: 'bow', item: gear.bow })}</span><span className="block text-white/55 text-[11px] truncate">{gearName(t, { kind: 'arrow', item: gear.arrow })} · {gearName(t, { kind: 'ring', item: gear.ring })}</span></span>
           <span className="text-white/60 text-xs font-bold">{t('gear')} ›</span>
         </button>
         {gearOpen && <GearSheet highest={highestDone(all)} kit={kit} onChange={(k) => { setKit(k); saveKit(k); }} onClose={() => setGearOpen(false)} />}
@@ -395,7 +398,7 @@ function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: num
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-black/40 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="flex-1 min-w-0">
           <p className="text-white font-black text-sm truncate">{special ? t(special) : t('level', { n: fmt(levelNo) })}{level.kind === 'challenge' ? ` · ⚡ ${t('challenge')}` : level.kind === 'boss' ? ` · 👑 ${t('boss')}` : ''}</p>
-          <p className="text-white/60 text-[11px] truncate">{arenaTheme(level.arena).name}</p>
+          <p className="text-white/60 text-[11px] truncate">{t(`arena_${level.arena}`)}</p>
         </div>
         <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-black/40" aria-label={`${t('arrows')}: ${hud.arrows}`}>
           {Array.from({ length: level.arrows }, (_, i) => <span key={i} className={i < hud.arrows ? 'text-amber-200' : 'text-white/20'}>➶</span>)}
@@ -412,6 +415,7 @@ function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: num
         {note && <div role="status" className="absolute top-3 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-black/60 text-white font-black text-sm">{note}</div>}
         {hud.shaky && <div className="absolute top-14 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-red-900/70 text-white text-xs font-bold">{t('shaky')}</div>}
         {replaying && <div className="absolute top-3 right-3 px-3 py-1 rounded-full bg-black/60 text-amber-200 text-xs font-bold">⏪ {t('replay_on')}</div>}
+        {phase === 'ready' && !help && !special && levelNo % ARENA_SIZE === 1 && <div className="absolute top-16 left-1/2 -translate-x-1/2 w-[88%] max-w-sm px-4 py-3 rounded-2xl bg-black/60 text-white/90 text-xs text-center"><span className="block font-black text-amber-200 mb-0.5">{t(`arena_${level.arena}`)}</span>{t(`arenaIntro_${level.arena}`)}</div>}
         {phase === 'ready' && !help && <div className="absolute bottom-24 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-black/50 text-white/90 text-xs text-center max-w-[85%]">{t('tapToStart')}</div>}
         {lookUp && (
           <div className="absolute inset-0 flex items-center justify-center" style={{ background: 'radial-gradient(circle, #ffffff 0%, #fff3c4 45%, rgba(255,240,200,0.9) 100%)', backdropFilter: 'blur(12px)' }}>
@@ -448,6 +452,7 @@ function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: num
         <div role="dialog" aria-modal="true" className="absolute inset-0 z-20 bg-black/60 flex items-end sm:items-center justify-center">
           <div className="w-full max-w-sm bg-[#1a140c] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5 text-center">
             <p className="text-white font-black text-xl">{result.won ? t('won') : t('lost')}</p>
+            {result.won && levelNo === levelsAvailable() && levelNo % ARENA_SIZE === 0 && levelsAvailable() >= 10 * ARENA_SIZE && <p className="text-amber-200 text-sm mt-2">{t('story_end')}</p>}
             <div className="flex justify-center gap-1 my-2">
               {[1, 2, 3].map((s) => <Star key={s} className={`w-8 h-8 ${s <= result.stars ? 'text-amber-300 fill-amber-300' : 'text-white/20'}`} />)}
             </div>
@@ -458,7 +463,7 @@ function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: num
             {newGear && (
               <div className="mt-3 rounded-2xl bg-amber-300/10 border border-amber-300/30 p-3 text-left flex items-center gap-3">
                 <span className="text-2xl" aria-hidden="true">🎁</span>
-                <span className="flex-1"><span className="block text-amber-200 text-[11px] font-bold">{t('newGear')}</span><span className="block text-white text-sm font-black">{newGear.item.name}</span></span>
+                <span className="flex-1"><span className="block text-amber-200 text-[11px] font-bold">{t('newGear')}</span><span className="block text-white text-sm font-black">{gearName(t, newGear)}</span></span>
                 <button onClick={() => { const k = { ...kit, [newGear.kind]: newGear.item.id } as Kit; setKit(k); saveKit(k); }} className="px-3 py-1.5 rounded-xl bg-amber-300 text-black text-xs font-black">{(kit as any)[newGear.kind] === newGear.item.id ? t('carrying') : t('carry')}</button>
               </div>
             )}
@@ -488,9 +493,15 @@ export default function TeerScreen() {
   useEffect(() => { reload(); }, [reload]);
   const play = (n: number) => nav.openLevel({ level: String(n) });
   const { t } = useTeerT();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [storyOpen, setStoryOpen] = useState(false);
+  // the story plays before level 1 the first time (it can be turned off in settings)
+  const openLevel = (n: number) => { if (n === 1 && storyOn() && !localStorage.getItem('teer_story_seen')) { setStoryOpen(true); return; } play(n); };
 
   return (
     <div className="h-[100dvh] bg-[#140f08] flex flex-col overflow-hidden">
+      {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} onStory={() => { setSettingsOpen(false); setStoryOpen(true); }} />}
+      {storyOpen && <StorySheet onDone={() => { setStoryOpen(false); try { localStorage.setItem('teer_story_seen', '1'); } catch { /* ignore */ } if (!playing) play(Math.max(1, nextInArena(all, 1))); }} />}
       {playing > 0 ? (
         <Range key={levelParam ?? playing} levelNo={playing} special={special} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
@@ -501,9 +512,12 @@ export default function TeerScreen() {
               <p className="text-white font-black text-lg">{t('title')} 🏹</p>
               <p className="text-white/50 text-[11px]">{t('tagline')}</p>
             </div>
-            <button onClick={() => navigate('/games/leaderboard')} aria-label={t('board')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
+            <div className="flex gap-2">
+              <button onClick={() => setSettingsOpen(true)} aria-label={t('settings')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center text-white">⚙️</button>
+              <button onClick={() => navigate('/games/leaderboard')} aria-label={t('board')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
+            </div>
           </div>
-          <LevelMap all={all} onPlay={play} onSpecial={(w) => nav.openLevel({ level: w })} />
+          <LevelMap all={all} onPlay={openLevel} onSpecial={(w) => nav.openLevel({ level: w })} />
         </>
       )}
     </div>
