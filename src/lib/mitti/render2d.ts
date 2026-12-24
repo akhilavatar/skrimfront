@@ -45,6 +45,7 @@ export function create2D(canvas: HTMLCanvasElement, season: SeasonDef): Renderer
       if (ch === 'H') ctx.fillText('🏠', cx, cy - th2 * 0.4);
       else if (ch === 'W') ctx.fillText('🪣', cx, cy - th2 * 0.3);
       else if (ch === 'T') ctx.fillText('🌳', cx, cy - th2 * 0.5);
+      if (t.kind === 'field' && t.mulch > 0) { ctx.globalAlpha = 0.3 + t.mulch / 200; diamond(cx, cy, '#d6b98c'); ctx.globalAlpha = 1; }
       if (t.kind === 'field' && t.plant) {
         const c = cropOf(t.plant.crop), gr = t.plant.growth;
         ctx.fillStyle = t.withered ? '#78716c' : gr >= 1 ? c.ripe : c.green;

@@ -9,8 +9,16 @@
  * used), or a plain 2D drawing where WebGL doesn't work.
  *
  * Controls: pick a tool, then tap plots to use it. Keyboard:
- * arrows move the yellow box, 1 plough, 2 sow, 3 water, 4 harvest, Space or
- * Enter use the tool, N next day, P pause.
+ * arrows move the yellow box, 1 plough, 2 sow, 3 water, 4 harvest, 5 mulch,
+ * 6 compost, 7 jeevamrut, B brew jeevamrut, Space or Enter use the tool,
+ * N next day, P pause.
+ *
+ * Living soil (round 2): mulch (crop waste on top) keeps water in and feeds
+ * soil life, and lets you sow without ploughing; compost feeds the soil;
+ * jeevamrut is mixed at the house from cow dung, ferments for a few days and
+ * wakes up soil life in moist soil; beejamrut-treated seed stands dry spells
+ * better; crop rotation matters (the same crop again yields less, grain after
+ * a pulse yields more).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -19,7 +27,7 @@ import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { getLeaderboard, type LeaderboardEntry } from '../lib/gamesApi';
-import { canDo, act, endDay, goalMet, goalProgress, harvestKg, newState, scoreFor, soilHealth, starsFor, WORK_PER_DAY, type Action, type Goal, type SeasonDef, type State } from '../lib/mitti/sim';
+import { BREW_DAYS, BREW_DOSES, canDo, act, endDay, goalMet, goalProgress, harvestKg, newState, scoreFor, soilHealth, starsFor, WORK_PER_DAY, type Action, type Goal, type SeasonDef, type State } from '../lib/mitti/sim';
 import { canSow, cropOf, CROPS } from '../lib/mitti/crops';
 import { getSeason, REGION_SIZE, seasonsAvailable } from '../lib/mitti/seasons';
 import { REGIONS, regionTheme } from '../lib/mitti/regions';
@@ -31,9 +39,10 @@ import { create2D } from '../lib/mitti/render2d';
 const fmt = (n: number) => n.toLocaleString('en-IN');
 /** Real seconds in one game day at normal speed. */
 const DAY_SECONDS = 6;
-type Tool = Action['type'];
+type Tool = 'plough' | 'sow' | 'water' | 'harvest' | 'mulch' | 'compost' | 'jeevamrut';
 const TOOLS: { id: Tool; emoji: string }[] = [
   { id: 'plough', emoji: '⛏️' }, { id: 'sow', emoji: '🌱' }, { id: 'water', emoji: '💧' }, { id: 'harvest', emoji: '🌾' },
+  { id: 'mulch', emoji: '🍂' }, { id: 'compost', emoji: '🟤' }, { id: 'jeevamrut', emoji: '🫙' },
 ];
 
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
@@ -47,6 +56,7 @@ function quality(): 'low' | 'medium' | 'high' {
 function goalText(t: (k: string, v?: Record<string, string | number>) => string, g: Goal): string {
   if (g.type === 'harvest') return g.crop ? t('goal_harvestCrop', { kg: fmt(g.kg), crop: cropOf(g.crop).name }) : t('goal_harvest', { kg: fmt(g.kg) });
   if (g.type === 'earn') return t('goal_earn', { rs: fmt(g.rupees) });
+  if (g.type === 'soil') return t('goal_soil', { soil: fmt(g.soil), kg: fmt(g.kg) });
   return t('goal_variety', { crops: g.crops, kg: fmt(g.kg) });
 }
 
@@ -217,7 +227,7 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
     const s = stateRef.current; if (!s || !season) return;
     if (phaseRef.current === 'ready') start();
     if (i < 0) { say(t('pickPlot')); return; }
-    const a: Action = which === 'sow' ? { type: 'sow', i, crop: seed } : { type: which, i } as Action;
+    const a: Action = which === 'sow' ? { type: 'sow', i, crop: seed } : { type: which, i };
     const can = canDo(stateRef.current!, season, a);
     if (!can.ok) { say(t(`why_${can.why}`)); return; }
     act(stateRef.current!, season, a); stateRef.current!.events.length = 0;
@@ -265,14 +275,15 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
   // keyboard
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyRef.current = (e) => {
-    if ((e.target as HTMLElement)?.tagName === 'INPUT' || !season) return;
+    if ((e.target as HTMLElement)?.tagName === 'INPUT' || !season || !open) return;
     const s = stateRef.current!; const k = e.key;
     const move = (dx: number, dy: number) => { const cur = selectedRef.current < 0 ? 0 : selectedRef.current; const x = Math.max(0, Math.min(s.w - 1, (cur % s.w) + dx)), y = Math.max(0, Math.min(s.h - 1, Math.floor(cur / s.w) + dy)); setSelected(y * s.w + x); };
     if (k === 'ArrowLeft') { e.preventDefault(); move(-1, 0); return; }
     if (k === 'ArrowRight') { e.preventDefault(); move(1, 0); return; }
     if (k === 'ArrowUp') { e.preventDefault(); move(0, -1); return; }
     if (k === 'ArrowDown') { e.preventDefault(); move(0, 1); return; }
-    if (k >= '1' && k <= '4') { setTool(TOOLS[Number(k) - 1].id); return; }
+    if (k >= '1' && k <= '7') { setTool(TOOLS[Number(k) - 1].id); return; }
+    if (k === 'b' || k === 'B') { houseJob({ type: 'brew' }); return; }
     if (k === ' ' || k === 'Enter') { e.preventDefault(); if (phaseRef.current === 'result') { if (result?.won && nextOpen) onNext(); else start(); } else use(selectedRef.current); return; }
     if (k === 'n' || k === 'N') { nextDay(); return; }
     if (k === 'p' || k === 'P' || k === 'Escape') { if (phaseRef.current === 'playing') setPaused((p) => !p); }
@@ -313,6 +324,16 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
   const rainToday = (season.rain[s.day - 1] ?? 0) > 0;
   const daysLeft = season.days - s.day;
   const seedsHere = Object.keys(s.seeds).filter((id) => CROPS[id]);
+  /** a job at the house (brew jeevamrut, treat seeds) */
+  const houseJob = (a: Action) => {
+    if (phaseRef.current === 'ready') start();
+    const can = canDo(stateRef.current!, season, a);
+    if (!can.ok) { say(t(`why_${can.why}`)); return; }
+    act(stateRef.current!, season, a); stateRef.current!.events.length = 0;
+    say(t(a.type === 'brew' ? 'brewStarted' : 'seedsTreated', { n: BREW_DAYS }));
+    refresh();
+  };
+  const st = s.stock;
 
   const onCanvas = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -351,6 +372,10 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
           <span>🪣 {t('well')} {Math.round(s.well)}</span>
           <span aria-label={t('work')}>💪 {s.work}/{WORK_PER_DAY}</span>
         </div>
+        <div className="flex gap-3 mt-1 text-[11px] font-bold text-white/60">
+          <span>🍂 {st.mulch}</span><span>🟤 {st.compost}</span><span>🐄 {st.dung}</span>
+          <span>🫙 {st.jeevamrut}{st.brewing.length ? ` (+${st.brewing.length * BREW_DOSES} ${t('inDays', { n: Math.min(...st.brewing) })})` : ''}</span>
+        </div>
       </div>
       {/* the farm */}
       <div className="relative flex-1 min-h-[300px] mx-3 mt-2 rounded-3xl overflow-hidden" style={{ background: th.sky[1] }}>
@@ -363,7 +388,7 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
               <p className="text-white font-black">{season.name}</p>
               <p className="text-white/70 text-xs mt-1">{t('ready_line')}</p>
               <ul className="text-white/60 text-[11px] mt-2 space-y-0.5 list-disc pl-4">
-                {['help2', 'help4', 'help5'].map((k) => <li key={k}>{t(k)}</li>)}
+                {(season.stock ? ['help6', 'help7', 'help8', 'help4'] : ['help2', 'help4', 'help5']).map((k) => <li key={k}>{t(k)}</li>)}
               </ul>
               <button autoFocus onClick={start} className="w-full mt-3 py-3 rounded-2xl bg-lime-400 text-black font-black">{t('start')}</button>
             </div>
@@ -404,11 +429,17 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
               <Bar value={tile.water} colour="#38bdf8" label={t('water')} />
               <Bar value={tile.food} colour="#f59e0b" label={t('food')} />
               <Bar value={tile.life} colour="#a3e635" label={t('life')} />
+              {tile.mulch > 0 && <Bar value={tile.mulch} colour="#d6b98c" label={t('mulchLeft')} />}
+              {tile.plant?.rotation && tile.plant.rotation !== 1 ? <p className="text-[11px] text-white/60">{tile.plant.rotation > 1 ? t('afterPulse') : t('sameCrop')}</p> : null}
             </div>
           )}
       </div>
       {/* tools */}
       <div className="mx-3 mt-2 mb-[calc(var(--bottom-nav-h)+0.75rem)] shrink-0">
+        <div className="flex gap-2 mb-2">
+          <button onClick={() => houseJob({ type: 'brew' })} disabled={phase === 'result'} className="flex-1 py-2 rounded-xl bg-white/10 text-white text-xs font-black disabled:opacity-40">🫙 {t('brew')} <span className="text-white/50">(🐄 1 · 💪 2)</span></button>
+          <button onClick={() => houseJob({ type: 'treat', crop: seed })} disabled={phase === 'result'} className="flex-1 py-2 rounded-xl bg-white/10 text-white text-xs font-black disabled:opacity-40">🧪 {t('treat', { crop: cropOf(seed).name })}</button>
+        </div>
         {tool === 'sow' && (
           <div className="flex gap-2 overflow-x-auto pb-2" role="radiogroup" aria-label={t('sowWhich')}>
             {seedsHere.map((id) => {
@@ -416,21 +447,21 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
               return (
                 <button key={id} role="radio" aria-checked={seed === id} disabled={!ok} onClick={() => setSeed(id)}
                   className={`shrink-0 px-3 py-2 rounded-xl text-xs font-black ${seed === id ? 'bg-lime-400 text-black' : 'bg-white/10 text-white'} ${ok ? '' : 'opacity-40'}`}>
-                  {c.emoji} {c.name} · {s.seeds[id] ?? 0}
+                  {c.emoji} {c.name} · {s.seeds[id] ?? 0}{(st.treated[id] ?? 0) > 0 ? ` (🧪${st.treated[id]})` : ''}
                 </button>
               );
             })}
           </div>
         )}
-        <div className="flex gap-2">
+        <div className="flex gap-2 overflow-x-auto">
           {TOOLS.map((tl, k) => (
             <button key={tl.id} onClick={() => setTool(tl.id)} aria-pressed={tool === tl.id} aria-label={`${t(`tool_${tl.id}`)} (${k + 1})`}
-              className={`flex-1 py-2.5 rounded-2xl flex flex-col items-center gap-0.5 ${tool === tl.id ? 'bg-lime-400 text-black' : 'bg-white/10 text-white'}`}>
+              className={`shrink-0 min-w-[58px] flex-1 py-2.5 rounded-2xl flex flex-col items-center gap-0.5 ${tool === tl.id ? 'bg-lime-400 text-black' : 'bg-white/10 text-white'}`}>
               <span className="text-xl leading-none" aria-hidden="true">{tl.emoji}</span>
               <span className="text-[11px] font-black">{t(`tool_${tl.id}`)}</span>
             </button>
           ))}
-          <button onClick={nextDay} disabled={phase !== 'playing'} className="flex-1 py-2.5 rounded-2xl bg-amber-400 text-black flex flex-col items-center gap-0.5 disabled:opacity-40">
+          <button onClick={nextDay} disabled={phase !== 'playing'} className="shrink-0 min-w-[58px] flex-1 py-2.5 rounded-2xl bg-amber-400 text-black flex flex-col items-center gap-0.5 disabled:opacity-40">
             <span className="text-xl leading-none" aria-hidden="true">🌙</span>
             <span className="text-[11px] font-black">{t('nextDay')}</span>
           </button>
