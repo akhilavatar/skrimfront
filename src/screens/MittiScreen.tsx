@@ -1,0 +1,475 @@
+/**
+ * Mitti — the farming game. Run a small Indian family farm the traditional
+ * way: plough, sow, water, harvest, and keep the soil alive. A season is a
+ * level; good soil, not only a big harvest, earns stars.
+ *
+ * Two views: the region and season map, and the farm. All rules are in
+ * lib/mitti/sim.ts (the same code the season checker uses). The picture is
+ * 2.5D isometric with Three.js (lib/mitti/render3d.ts, downloaded only when
+ * used), or a plain 2D drawing where WebGL doesn't work.
+ *
+ * Controls: pick a tool, then tap plots to use it. Keyboard:
+ * arrows move the yellow box, 1 plough, 2 sow, 3 water, 4 harvest, Space or
+ * Enter use the tool, N next day, P pause.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ChevronLeft, Lock, Pause, Play as PlayIcon, Star, Trophy } from 'lucide-react';
+import confetti from 'canvas-confetti';
+import { useGameNav } from '../lib/gameNav';
+import { useGameScoreSession } from '../hooks/useGameScoreSession';
+import { getLeaderboard, type LeaderboardEntry } from '../lib/gamesApi';
+import { canDo, act, endDay, goalMet, goalProgress, harvestKg, newState, scoreFor, soilHealth, starsFor, WORK_PER_DAY, type Action, type Goal, type SeasonDef, type State } from '../lib/mitti/sim';
+import { canSow, cropOf, CROPS } from '../lib/mitti/crops';
+import { getSeason, REGION_SIZE, seasonsAvailable } from '../lib/mitti/seasons';
+import { REGIONS, regionTheme } from '../lib/mitti/regions';
+import { cachedAll, loadAll, nextInRegion, regionOpen, saveSeason, seasonOpen, starsAt, totalStars, UNLOCK_AFTER, type RegionProgress } from '../lib/mitti/progress';
+import { useMittiT } from '../lib/mitti/i18n';
+import type { Renderer } from '../lib/mitti/render3d';
+import { create2D } from '../lib/mitti/render2d';
+
+const fmt = (n: number) => n.toLocaleString('en-IN');
+/** Real seconds in one game day at normal speed. */
+const DAY_SECONDS = 6;
+type Tool = Action['type'];
+const TOOLS: { id: Tool; emoji: string }[] = [
+  { id: 'plough', emoji: '⛏️' }, { id: 'sow', emoji: '🌱' }, { id: 'water', emoji: '💧' }, { id: 'harvest', emoji: '🌾' },
+];
+
+function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
+function quality(): 'low' | 'medium' | 'high' {
+  const cores = navigator.hardwareConcurrency || 4, mem = (navigator as any).deviceMemory || 4;
+  if (cores <= 4 || mem <= 3) return 'low';
+  if (cores <= 6) return 'medium';
+  return 'high';
+}
+
+function goalText(t: (k: string, v?: Record<string, string | number>) => string, g: Goal): string {
+  if (g.type === 'harvest') return g.crop ? t('goal_harvestCrop', { kg: fmt(g.kg), crop: cropOf(g.crop).name }) : t('goal_harvest', { kg: fmt(g.kg) });
+  if (g.type === 'earn') return t('goal_earn', { rs: fmt(g.rupees) });
+  return t('goal_variety', { crops: g.crops, kg: fmt(g.kg) });
+}
+
+/** Regions that have seasons so far (players never see a total). */
+const regionsWithSeasons = () => Math.min(REGIONS.length, Math.ceil(seasonsAvailable() / REGION_SIZE));
+
+// ---------------------------------------------------------------- map
+
+function SeasonMap({ all, onPlay, onBoard }: { all: RegionProgress; onPlay: (n: number) => void; onBoard: () => void }) {
+  const { t } = useMittiT();
+  const count = regionsWithSeasons();
+  const [region, setRegion] = useState(1);
+  const base = (region - 1) * REGION_SIZE;
+  const next = Math.min(nextInRegion(all, region), base + seasonsAvailable());
+  const th = regionTheme(region);
+  const last = Math.min(base + REGION_SIZE, seasonsAvailable());
+  const allDone = next >= seasonsAvailable() && starsAt(all, seasonsAvailable()) > 0;
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--bottom-nav-h)+3rem)] w-full">
+      <div className="max-w-xl mx-auto w-full">
+        <div className="flex gap-2 overflow-x-auto pb-2 mb-3 -mx-1 px-1">
+          {REGIONS.slice(0, count).map((r) => {
+            const isOpen = regionOpen(all, r.region);
+            return (
+              <button key={r.region} disabled={!isOpen} onClick={() => setRegion(r.region)} aria-label={`${r.name}${isOpen ? '' : ', locked'}`}
+                className={`shrink-0 min-w-[150px] rounded-2xl p-3 text-left border ${r.region === region ? 'border-white' : 'border-white/10'} ${isOpen ? '' : 'opacity-40'}`}
+                style={{ background: `linear-gradient(135deg, ${r.sky[0]}, ${r.soilDry})` }}>
+                <p className="text-2xl leading-none">{isOpen ? r.emoji : '🔒'}</p>
+                <p className="text-black/80 font-black text-sm mt-1">{r.name}</p>
+                <p className="text-black/60 text-[11px] font-bold">{isOpen ? `★ ${fmt(all[r.region - 1]?.totalStars ?? 0)}` : t('regionLocked', { n: fmt((r.region - 2) * REGION_SIZE + UNLOCK_AFTER) })}</p>
+              </button>
+            );
+          })}
+        </div>
+        <div className="rounded-3xl p-4 mb-4 flex items-center gap-3" style={{ background: `linear-gradient(135deg, ${th.sky[0]}, ${th.grass})` }}>
+          <div className="flex-1">
+            <p className="text-black/60 text-xs font-bold uppercase tracking-widest">{allDone ? t('moreSoon') : th.name}</p>
+            <p className="text-black text-2xl font-black">{t('season')} {fmt(next)}</p>
+            <p className="text-black/70 text-xs font-bold flex items-center gap-1 mt-0.5"><Star className="w-3 h-3 fill-black/70" /> {fmt(totalStars(all))} {t('stars')} · {th.line}</p>
+          </div>
+          <button onClick={() => onPlay(next)} className="px-6 py-3 rounded-2xl bg-black text-white font-black">{t('play')}</button>
+        </div>
+        <button onClick={onBoard} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-3 flex items-center gap-3 text-left">
+          <span className="text-2xl" aria-hidden="true">🪱</span>
+          <span className="flex-1"><span className="block text-white font-black text-sm">{t('soilBoard')}</span><span className="block text-white/55 text-xs">{t('soilBoardLine')}</span></span>
+        </button>
+        <div className="grid grid-cols-5 gap-2">
+          {Array.from({ length: Math.max(0, last - base) }, (_, i) => base + i + 1).map((n) => {
+            const isOpen = seasonOpen(all, n);
+            const st = starsAt(all, n);
+            const s = getSeason(n);
+            return (
+              <button key={n} disabled={!isOpen} onClick={() => onPlay(n)} aria-label={`${t('season')} ${n}${isOpen ? '' : ', locked'}`}
+                className={`aspect-square rounded-2xl border flex flex-col items-center justify-center gap-0.5 active:scale-95 transition
+                  ${!isOpen ? 'bg-white/[0.02] border-white/5 text-white/20' : n === next ? 'bg-lime-400/20 border-lime-300 text-white' : 'bg-white/5 border-white/10 text-white'}`}>
+                {!isOpen ? <Lock className="w-3.5 h-3.5" /> : <span className="text-sm font-black leading-none">{s.kind === 'kharif' ? '🌧️' : s.kind === 'rabi' ? '❄️' : '☀️'}{n}</span>}
+                {isOpen && <span className="text-[10px] leading-none text-yellow-300">{st ? '★'.repeat(st) + '☆'.repeat(3 - st) : n === next ? '▶' : ''}</span>}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SoilBoard({ onClose }: { onClose: () => void }) {
+  const { t } = useMittiT();
+  const [board, setBoard] = useState<LeaderboardEntry[] | null>(null);
+  useEffect(() => { getLeaderboard('mitti_soil', { limit: 50 }).then(setBoard).catch(() => setBoard([])); }, []);
+  return (
+    <div role="dialog" aria-modal="true" aria-label={t('soilBoard')} className="fixed inset-0 z-[400] bg-black/75 flex items-end sm:items-center justify-center" onClick={onClose}>
+      <div className="w-full max-w-sm max-h-[75dvh] overflow-y-auto bg-[#0F0F17] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5" onClick={(e) => e.stopPropagation()}>
+        <p className="text-white font-black text-lg">🪱 {t('soilBoard')}</p>
+        <p className="text-white/50 text-xs mb-3">{t('soilBoardLine')}</p>
+        {board === null ? <p className="text-white/60 text-sm py-6 text-center">{t('loading')}</p>
+          : board.length === 0 ? <p className="text-white/60 text-sm py-6 text-center">{t('noScores')}</p>
+          : board.map((e) => (
+            <div key={e.rank} className={`flex items-center gap-3 py-2 px-2 rounded-xl ${e.isMe ? 'bg-lime-400/15' : ''}`}>
+              <span className="w-7 text-right text-white/60 text-sm font-bold">{e.rank}</span>
+              <span className="flex-1 text-white text-sm truncate">{e.isMe ? t('you') : (e.displayName || e.username || 'Player')}</span>
+              <span className="text-lime-300 text-sm font-black">{fmt(e.score)}</span>
+            </div>
+          ))}
+        <button onClick={onClose} className="w-full mt-4 py-3 rounded-2xl bg-white/10 text-white font-bold">{t('close')}</button>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the farm
+
+interface Result { won: boolean; stars: number; score: number; earned: number; soilA: number; soilB: number; store: Record<string, number> }
+
+function Bar({ value, colour, label }: { value: number; colour: string; label: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-12 text-white/60 text-[11px] font-bold">{label}</span>
+      <div className="flex-1 h-2 rounded-full bg-white/10 overflow-hidden"><div className="h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, value))}%`, background: colour }} /></div>
+      <span className="w-8 text-right text-white/70 text-[11px] font-bold">{Math.round(value)}</span>
+    </div>
+  );
+}
+
+function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all: RegionProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+  const { t } = useMittiT();
+  const [season] = useState<SeasonDef | null>(() => { try { return getSeason(seasonNo); } catch { return null; } });
+  const open = !!season && seasonOpen(all, seasonNo);
+  const stateRef = useRef<State | null>(season ? newState(season) : null);
+  const [, setTick] = useState(0);
+  const refresh = () => setTick((x) => x + 1);
+  const [phase, setPhase] = useState<'ready' | 'playing' | 'result'>('ready');
+  const phaseRef = useRef(phase); phaseRef.current = phase;
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(paused); pausedRef.current = paused;
+  const [fast, setFast] = useState(false);
+  const fastRef = useRef(fast); fastRef.current = fast;
+  const [selected, setSelected] = useState(-1);
+  const selectedRef = useRef(selected); selectedRef.current = selected;
+  const [tool, setTool] = useState<Tool>('plough');
+  const [seed, setSeed] = useState<string>(() => (season ? Object.keys(season.seeds)[0] : 'jowar'));
+  const [note, setNote] = useState<string | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
+  const dayFrac = useRef(0);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rendererRef = useRef<Renderer | null>(null);
+  const [loading, setLoading] = useState(true);
+  const scorePlay = useGameScoreSession('mitti_play');
+  const scoreSoil = useGameScoreSession('mitti_soil');
+  const nextOpen = seasonNo < seasonsAvailable();
+
+  const say = (msg: string) => { setNote(msg); window.setTimeout(() => setNote((n) => (n === msg ? null : n)), 2600); };
+
+  const start = useCallback(() => {
+    if (!season) return;
+    stateRef.current = newState(season);
+    dayFrac.current = 0;
+    setResult(null); setSelected(-1); setPaused(false);
+    scorePlay.beginSession(); scoreSoil.beginSession();
+    setPhase('playing');
+  }, [season, scorePlay, scoreSoil]);
+
+  const finish = useCallback(() => {
+    const s = stateRef.current!;
+    if (!season || phaseRef.current === 'result') return;
+    const won = goalMet(s, season.goal);
+    const stars = starsFor(s, season);
+    const score = scoreFor(s);
+    setResult({ won, stars, score, earned: s.earned, soilA: s.soilStart, soilB: soilHealth(s), store: { ...s.store } });
+    setPhase('result');
+    void scorePlay.submitFinalScore(score, { level: seasonNo, won });
+    void scoreSoil.submitFinalScore(Math.min(1000, soilHealth(s)));
+    if (won) {
+      confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
+      void saveSeason(seasonNo, stars as 1 | 2 | 3, score).then(onSaved);
+    }
+  }, [season, seasonNo, onSaved, scorePlay, scoreSoil]);
+
+  const nextDay = useCallback(() => {
+    const s = stateRef.current; if (!s || !season || phaseRef.current !== 'playing') return;
+    endDay(s, season); s.events.length = 0; dayFrac.current = 0;
+    if (s.status === 'done') finish();
+    refresh();
+  }, [season, finish]);
+
+  /** Uses the current tool on a tile. */
+  const use = useCallback((i: number, which: Tool = tool) => {
+    const s = stateRef.current; if (!s || !season) return;
+    if (phaseRef.current === 'ready') start();
+    if (i < 0) { say(t('pickPlot')); return; }
+    const a: Action = which === 'sow' ? { type: 'sow', i, crop: seed } : { type: which, i } as Action;
+    const can = canDo(stateRef.current!, season, a);
+    if (!can.ok) { say(t(`why_${can.why}`)); return; }
+    act(stateRef.current!, season, a); stateRef.current!.events.length = 0;
+    refresh();
+  }, [tool, seed, season, start, t]);
+
+  // picture: 3D where possible, 2D otherwise
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv || !open || !season) return;
+    let cancelled = false;
+    setLoading(true);
+    const use2D = () => { if (!cancelled) { rendererRef.current = create2D(cv, season); setLoading(false); } };
+    if (hasWebGL()) {
+      import('../lib/mitti/render3d').then(({ create3D }) => {
+        if (cancelled) return;
+        try { rendererRef.current = create3D(cv, season, { quality: quality() }); setLoading(false); } catch { use2D(); }
+      }).catch(use2D);
+    } else use2D();
+    const onResize = () => rendererRef.current?.resize();
+    window.addEventListener('resize', onResize);
+    return () => { cancelled = true; window.removeEventListener('resize', onResize); rendererRef.current?.dispose(); rendererRef.current = null; };
+  }, [season, open]);
+
+  // the clock: days pass on their own (faster when asked), drawn every frame
+  useEffect(() => {
+    if (!open || !season) return;
+    let raf = 0, last = 0;
+    const loop = (now: number) => {
+      const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+      last = now;
+      const s = stateRef.current!;
+      if (phaseRef.current === 'playing' && !pausedRef.current) {
+        dayFrac.current += dt / (fastRef.current ? DAY_SECONDS / 3 : DAY_SECONDS);
+        if (dayFrac.current >= 1) nextDay();
+      }
+      const raining = (season.rain[s.day - 1] ?? 0) > 0 && phaseRef.current !== 'result';
+      try { rendererRef.current?.draw(s, { selected: selectedRef.current, raining, night: Math.max(0, dayFrac.current - 0.75) * 4 }); } catch { /* a broken frame shouldn't stop the game */ }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [open, season, nextDay]);
+
+  // keyboard
+  const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyRef.current = (e) => {
+    if ((e.target as HTMLElement)?.tagName === 'INPUT' || !season) return;
+    const s = stateRef.current!; const k = e.key;
+    const move = (dx: number, dy: number) => { const cur = selectedRef.current < 0 ? 0 : selectedRef.current; const x = Math.max(0, Math.min(s.w - 1, (cur % s.w) + dx)), y = Math.max(0, Math.min(s.h - 1, Math.floor(cur / s.w) + dy)); setSelected(y * s.w + x); };
+    if (k === 'ArrowLeft') { e.preventDefault(); move(-1, 0); return; }
+    if (k === 'ArrowRight') { e.preventDefault(); move(1, 0); return; }
+    if (k === 'ArrowUp') { e.preventDefault(); move(0, -1); return; }
+    if (k === 'ArrowDown') { e.preventDefault(); move(0, 1); return; }
+    if (k >= '1' && k <= '4') { setTool(TOOLS[Number(k) - 1].id); return; }
+    if (k === ' ' || k === 'Enter') { e.preventDefault(); if (phaseRef.current === 'result') { if (result?.won && nextOpen) onNext(); else start(); } else use(selectedRef.current); return; }
+    if (k === 'n' || k === 'N') { nextDay(); return; }
+    if (k === 'p' || k === 'P' || k === 'Escape') { if (phaseRef.current === 'playing') setPaused((p) => !p); }
+  };
+  useEffect(() => {
+    const dn = (e: KeyboardEvent) => keyRef.current(e);
+    window.addEventListener('keydown', dn);
+    return () => window.removeEventListener('keydown', dn);
+  }, []);
+  useEffect(() => {
+    const onHide = () => { if (document.hidden && phaseRef.current === 'playing') setPaused(true); };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, []);
+
+  if (!season) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center gap-4 p-6 text-center">
+        <p className="text-white font-black text-xl">{t('notHere')}</p>
+        <button onClick={onMap} className="px-5 py-3 rounded-2xl bg-white/10 text-white font-bold">{t('toSeasons')}</button>
+      </div>
+    );
+  }
+  if (!open) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center gap-4 p-6 text-center">
+        <Lock className="w-10 h-10 text-white/40" />
+        <p className="text-white font-black text-lg">{t('locked')}</p>
+        <button onClick={onMap} className="px-5 py-3 rounded-2xl bg-white/10 text-white font-bold">{t('toSeasons')}</button>
+      </div>
+    );
+  }
+
+  const s = stateRef.current!;
+  const th = regionTheme(season.region);
+  const tile = selected >= 0 ? s.tiles[selected] : null;
+  const prog = Math.min(1, goalProgress(s, season.goal));
+  const rainToday = (season.rain[s.day - 1] ?? 0) > 0;
+  const daysLeft = season.days - s.day;
+  const seedsHere = Object.keys(s.seeds).filter((id) => CROPS[id]);
+
+  const onCanvas = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const i = rendererRef.current?.pick(e.clientX - r.left, e.clientY - r.top) ?? -1;
+    if (i < 0) return;
+    setSelected(i);
+    if (phaseRef.current === 'playing' && s.tiles[i].kind === 'field') use(i);
+  };
+
+  return (
+    <div className="flex-1 flex flex-col min-h-0 w-full max-w-xl mx-auto">
+      {/* top bar */}
+      <div className="flex items-center gap-2 px-3 pt-3 shrink-0">
+        <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
+        <div className="flex-1 min-w-0">
+          <p className="text-white font-black text-sm truncate">{t('season')} {fmt(seasonNo)} · {season.name}</p>
+          <p className="text-white/60 text-[11px] font-bold">{t(season.kind)} · {t('day', { d: s.day, n: season.days })} · {rainToday ? `🌧️ ${t('raining')}` : `☀️ ${t('dryToday')}`}</p>
+        </div>
+        {phase === 'playing' && (
+          <>
+            <button onClick={() => setFast((f) => !f)} aria-label={t('faster')} aria-pressed={fast} className={`h-10 px-3 rounded-full text-sm font-black ${fast ? 'bg-amber-400 text-black' : 'bg-white/5 text-white'}`}>⏩</button>
+            <button onClick={() => setPaused((p) => !p)} aria-label={paused ? t('resume') : t('pause')} className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center">{paused ? <PlayIcon className="w-4 h-4 text-white" /> : <Pause className="w-4 h-4 text-white" />}</button>
+          </>
+        )}
+      </div>
+      {/* goal */}
+      <div className="mx-3 mt-2 rounded-2xl bg-white/5 border border-white/10 p-2.5 shrink-0">
+        <div className="flex items-center gap-2">
+          <span className="text-white/60 text-[11px] font-bold uppercase">{t('goal')}</span>
+          <span className="flex-1 text-white text-xs font-black truncate">{goalText(t, season.goal)}</span>
+          <span className="text-white/70 text-[11px] font-bold">{daysLeft > 0 ? t('daysLeft', { n: daysLeft }) : t('lastDay')}</span>
+        </div>
+        <div className="mt-1.5 h-2 rounded-full bg-white/10 overflow-hidden"><div className="h-full bg-lime-400 rounded-full transition-all" style={{ width: `${prog * 100}%` }} /></div>
+        <div className="flex gap-3 mt-1.5 text-[11px] font-bold text-white/70">
+          <span>🧺 {fmt(harvestKg(s))} kg</span>
+          <span>🪣 {t('well')} {Math.round(s.well)}</span>
+          <span aria-label={t('work')}>💪 {s.work}/{WORK_PER_DAY}</span>
+        </div>
+      </div>
+      {/* the farm */}
+      <div className="relative flex-1 min-h-[300px] mx-3 mt-2 rounded-3xl overflow-hidden" style={{ background: th.sky[1] }}>
+        <canvas ref={canvasRef} onPointerDown={onCanvas} className="absolute inset-0 w-full h-full touch-none" aria-label={season.name} />
+        {loading && <div className="absolute inset-0 flex items-center justify-center text-black/60 text-sm font-bold">{t('gettingReady')}</div>}
+        {note && <div role="status" className="absolute top-2 left-2 right-2 rounded-xl bg-black/75 text-white text-xs font-bold px-3 py-2 text-center">{note}</div>}
+        {phase === 'ready' && (
+          <div className="absolute inset-0 bg-black/45 flex items-end">
+            <div className="w-full m-3 rounded-2xl bg-[#14110b] border border-white/10 p-4">
+              <p className="text-white font-black">{season.name}</p>
+              <p className="text-white/70 text-xs mt-1">{t('ready_line')}</p>
+              <ul className="text-white/60 text-[11px] mt-2 space-y-0.5 list-disc pl-4">
+                {['help2', 'help4', 'help5'].map((k) => <li key={k}>{t(k)}</li>)}
+              </ul>
+              <button autoFocus onClick={start} className="w-full mt-3 py-3 rounded-2xl bg-lime-400 text-black font-black">{t('start')}</button>
+            </div>
+          </div>
+        )}
+        {paused && phase === 'playing' && (
+          <button onClick={() => setPaused(false)} className="absolute inset-0 bg-black/50 flex items-center justify-center text-white font-black text-lg">▶ {t('resume')}</button>
+        )}
+        {phase === 'result' && result && (
+          <div className="absolute inset-0 bg-black/60 flex items-end">
+            <div className="w-full m-3 rounded-2xl bg-[#14110b] border border-white/10 p-4">
+              <p className="text-white/60 text-xs font-bold uppercase">{t('seasonDone')}</p>
+              <p className="text-white font-black text-xl">{result.won ? t('goalMet') : t('goalMissed')}</p>
+              <p className="text-yellow-300 text-2xl mt-1" aria-label={`${result.stars} ${t('stars')}`}>{'★'.repeat(result.stars)}{'☆'.repeat(3 - result.stars)}</p>
+              <p className="text-white/80 text-sm mt-1">{Object.entries(result.store as Record<string, number>).map(([id, kg]) => `${cropOf(id).emoji} ${cropOf(id).name} ${fmt(kg)} kg`).join(' · ') || '—'}</p>
+              <p className="text-white/80 text-sm">{t('sold', { rs: fmt(result.earned) })}</p>
+              <p className="text-white/80 text-sm">{t('soilWas', { a: fmt(result.soilA), b: fmt(result.soilB) })}</p>
+              {result.won && result.stars === 1 && <p className="text-amber-300 text-xs mt-1">{t('soilKeptStar')}</p>}
+              {scorePlay.coinsAwarded ? <p className="text-lime-300 text-xs font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
+              <div className="flex gap-2 mt-3">
+                <button onClick={onMap} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold">{t('toSeasons')}</button>
+                <button onClick={start} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold">{t('tryAgain')}</button>
+                {result.won && nextOpen && <button onClick={onNext} className="flex-1 py-3 rounded-2xl bg-lime-400 text-black font-black">{t('nextSeason')}</button>}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+      {/* the chosen plot */}
+      <div className="mx-3 mt-2 min-h-[64px] rounded-2xl bg-white/5 border border-white/10 p-2.5 shrink-0">
+        {!tile ? <p className="text-white/50 text-xs">{t('pickPlot')}</p>
+          : tile.kind !== 'field' ? <p className="text-white/50 text-xs">{t('notField')}</p>
+          : (
+            <div className="space-y-1">
+              <p className="text-white text-xs font-black">
+                {tile.plant ? `${cropOf(tile.plant.crop).emoji} ${cropOf(tile.plant.crop).name} · ${tile.withered ? t('withered') : tile.plant.growth >= 1 ? t('ripe') : `${t('growth')} ${Math.round(tile.plant.growth * 100)}% · ${t('health')} ${Math.round(tile.plant.health * 100)}%`}` : t('emptyPlot')}
+              </p>
+              <Bar value={tile.water} colour="#38bdf8" label={t('water')} />
+              <Bar value={tile.food} colour="#f59e0b" label={t('food')} />
+              <Bar value={tile.life} colour="#a3e635" label={t('life')} />
+            </div>
+          )}
+      </div>
+      {/* tools */}
+      <div className="mx-3 mt-2 mb-[calc(var(--bottom-nav-h)+0.75rem)] shrink-0">
+        {tool === 'sow' && (
+          <div className="flex gap-2 overflow-x-auto pb-2" role="radiogroup" aria-label={t('sowWhich')}>
+            {seedsHere.map((id) => {
+              const c = cropOf(id); const ok = canSow(c, season.kind);
+              return (
+                <button key={id} role="radio" aria-checked={seed === id} disabled={!ok} onClick={() => setSeed(id)}
+                  className={`shrink-0 px-3 py-2 rounded-xl text-xs font-black ${seed === id ? 'bg-lime-400 text-black' : 'bg-white/10 text-white'} ${ok ? '' : 'opacity-40'}`}>
+                  {c.emoji} {c.name} · {s.seeds[id] ?? 0}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <div className="flex gap-2">
+          {TOOLS.map((tl, k) => (
+            <button key={tl.id} onClick={() => setTool(tl.id)} aria-pressed={tool === tl.id} aria-label={`${t(`tool_${tl.id}`)} (${k + 1})`}
+              className={`flex-1 py-2.5 rounded-2xl flex flex-col items-center gap-0.5 ${tool === tl.id ? 'bg-lime-400 text-black' : 'bg-white/10 text-white'}`}>
+              <span className="text-xl leading-none" aria-hidden="true">{tl.emoji}</span>
+              <span className="text-[11px] font-black">{t(`tool_${tl.id}`)}</span>
+            </button>
+          ))}
+          <button onClick={nextDay} disabled={phase !== 'playing'} className="flex-1 py-2.5 rounded-2xl bg-amber-400 text-black flex flex-col items-center gap-0.5 disabled:opacity-40">
+            <span className="text-xl leading-none" aria-hidden="true">🌙</span>
+            <span className="text-[11px] font-black">{t('nextDay')}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function MittiScreen() {
+  const [params] = useSearchParams();
+  const nav = useGameNav();
+  const navigate = useNavigate();
+  const [all, setAll] = useState<RegionProgress>(cachedAll);
+  const playing = Number(params.get('level')) || 0;
+  const reload = useCallback(() => { loadAll().then(setAll); }, []);
+  useEffect(() => { reload(); }, [reload]);
+  const play = (n: number) => nav.openLevel({ level: String(n) });
+  const [boardOpen, setBoardOpen] = useState(false);
+  const { t } = useMittiT();
+
+  return (
+    <div className="h-[100dvh] bg-[#0d1206] flex flex-col overflow-hidden">
+      {boardOpen && <SoilBoard onClose={() => setBoardOpen(false)} />}
+      {playing > 0 ? (
+        <Farm key={playing} seasonNo={playing} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+      ) : (
+        <>
+          <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
+            <button onClick={nav.exit} aria-label={t('back')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
+            <div className="text-center">
+              <p className="text-white font-black text-lg">{t('title')} 🌱</p>
+              <p className="text-white/50 text-[11px]">{t('tagline')}</p>
+            </div>
+            <button onClick={() => navigate('/games/leaderboard')} aria-label="Leaderboard" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
+          </div>
+          <SeasonMap all={all} onPlay={play} onBoard={() => setBoardOpen(true)} />
+        </>
+      )}
+    </div>
+  );
+}

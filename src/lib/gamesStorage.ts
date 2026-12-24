@@ -17,7 +17,7 @@ const GAME_LABELS: Record<string, string> = {
   kabaddi: 'Kabaddi', ludo: 'Ludo', gillidanda: 'Gilli Danda',
   mafia: 'Mafia', tictactoe: 'Tic Tac Toe', snakesladders: 'Snakes & Ladders',
   truthdare: 'Truth or Dare', emoji: 'Emoji Guess', wordchain: 'Word Chain',
-  bluffquiz: 'Bluff Quiz', bubbleshooter: 'Bubble Shooter', awaaz: 'Awaaz Uchhal', vanara: 'Vanara Veer',
+  bluffquiz: 'Bluff Quiz', bubbleshooter: 'Bubble Shooter', awaaz: 'Awaaz Uchhal', vanara: 'Vanara Veer', mitti: 'Mitti',
 };
 
 /**

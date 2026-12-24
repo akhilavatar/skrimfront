@@ -1,0 +1,43 @@
+/**
+ * Mitti — the crops. Each crop grows in some seasons of the Indian crop
+ * calendar (Kharif = monsoon, Rabi = winter, Zaid = summer), needs some water
+ * each day, and takes a number of game days to ripen. Numbers are game
+ * numbers, scaled so a season fits in a few minutes; they keep the real
+ * order (millets need less water than paddy, pulses feed the soil).
+ */
+export type SeasonKind = 'kharif' | 'rabi' | 'zaid';
+
+export interface CropDef {
+  id: string;
+  name: string;
+  emoji: string;
+  /** game days from sowing to ripe */
+  days: number;
+  /** soil water it uses each day (soil water runs 0 to 100) */
+  water: number;
+  /** soil food it uses each day (negative = it feeds the soil, like pulses do) */
+  feed: number;
+  /** the seasons it can be sown in */
+  seasons: SeasonKind[];
+  /** kg from one plot when perfectly healthy */
+  yieldKg: number;
+  /** mandi price, ₹ per kg (play money) */
+  price: number;
+  /** plant colour while growing, and when ripe */
+  green: string; ripe: string;
+  /** how tall the grown plant stands (tiles) */
+  height: number;
+  /** a pulse: fixes nitrogen from the air into the soil */
+  pulse?: boolean;
+}
+
+export const CROPS: Record<string, CropDef> = {
+  // Deccan dryland (region 1)
+  jowar: { id: 'jowar', name: 'Jowar', emoji: '🌾', days: 24, water: 2.0, feed: 0.55, seasons: ['kharif', 'rabi'], yieldKg: 40, price: 32, green: '#4d7c0f', ripe: '#d6a35c', height: 1.1 },
+  bajra: { id: 'bajra', name: 'Bajra', emoji: '🌾', days: 20, water: 1.4, feed: 0.45, seasons: ['kharif', 'zaid'], yieldKg: 32, price: 28, green: '#65a30d', ripe: '#a8a29e', height: 1.0 },
+  ragi: { id: 'ragi', name: 'Ragi', emoji: '🌾', days: 22, water: 1.7, feed: 0.4, seasons: ['kharif', 'rabi'], yieldKg: 30, price: 38, green: '#3f6212', ripe: '#9a3412', height: 0.7 },
+  tur: { id: 'tur', name: 'Tur (red gram)', emoji: '🫘', days: 30, water: 1.3, feed: -0.5, seasons: ['kharif'], yieldKg: 18, price: 95, green: '#15803d', ripe: '#b45309', height: 1.2, pulse: true },
+};
+
+export const cropOf = (id: string): CropDef => CROPS[id] ?? CROPS.jowar;
+export const canSow = (crop: CropDef, season: SeasonKind) => crop.seasons.includes(season);
