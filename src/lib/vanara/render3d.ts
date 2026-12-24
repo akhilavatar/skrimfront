@@ -3,9 +3,9 @@
  * every rule is in engine.ts. Downloaded only when the game opens.
  */
 import * as THREE from 'three';
-import { ATTACK_T, HERO_H, HERO_W, solidAt, type Level, type State } from './engine';
+import { ATTACK_T, HERO_H, HERO_W, SPIN_R, SPIN_T, solidAt, type Level, type State } from './engine';
 import { kingdomTheme } from './theme';
-import { buildBackground, buildBoar, buildFlag, buildGate, buildHook, buildThorns, buildVeer, lambert, setCalmed } from './models';
+import { buildBackground, buildCreature, buildFlag, buildGate, buildHook, buildThorns, buildVeer, lambert, setCalmed } from './models';
 
 export interface Renderer { draw(s: State): void; resize(): void; dispose(): void }
 export interface RenderOptions { quality: 'low' | 'medium' | 'high' }
@@ -58,7 +58,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
 
   level.hazards.forEach((hz) => { const m = buildThorns(hz.w, hz.h); m.position.set(hz.x, hz.y, 0); scene.add(m); });
   level.hooks.forEach((k) => { const m = buildHook(k.skin, th.trunk, th.leaf); m.position.set(k.x, k.y, 0); scene.add(m); });
-  const creatures = level.creatures.map(() => { const m = buildBoar(); if (shadows) m.traverse((o) => { o.castShadow = true; }); scene.add(m); return m; });
+  const creatures = level.creatures.map((c) => { const m = buildCreature(c.kind); if (shadows) m.traverse((o) => { o.castShadow = true; }); scene.add(m); return m; });
   const calmShown = level.creatures.map(() => false);
 
   const shellGeo = new THREE.SphereGeometry(0.18, 10, 8);
@@ -80,6 +80,11 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   // the tail line while swinging
   const tailLine = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 5), lambert('#8b5a2b'));
   tailLine.visible = false; scene.add(tailLine);
+  // the spin: a ring of air around Veer; the dash: a streak behind him
+  const spinRing = new THREE.Mesh(new THREE.TorusGeometry(SPIN_R * 0.8, 0.06, 6, 28), new THREE.MeshBasicMaterial({ color: '#fde68a', transparent: true, opacity: 0.7 }));
+  spinRing.visible = false; scene.add(spinRing);
+  const streak = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.5), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, side: THREE.DoubleSide }));
+  streak.visible = false; scene.add(streak);
 
   let camX = level.start.x + 3.5, camY = 2.4, lastT = -1, rangAt = -1;
 
@@ -105,13 +110,19 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     level.creatures.forEach((def, i) => {
       const c = s.creatures[i], m = creatures[i];
       m.position.set(c.x + def.w / 2, c.y, 0);
-      m.scale.set(def.w / 1.1, def.h / 0.8, 1);
+      if (def.kind === 'boar') m.scale.set(def.w / 1.1, def.h / 0.8, 1);
       m.rotation.y = c.dir > 0 ? Math.PI : 0;
       if (c.calmed !== calmShown[i]) { setCalmed(m, c.calmed); calmShown[i] = c.calmed; }
       const walk = c.calmed ? 0 : Math.sin(t * 12 + i);
-      m.traverse((o) => { if (o.name === 'leg') o.rotation.z = walk * 0.5 * (o.position.x > 0 ? 1 : -1); });
+      m.traverse((o) => {
+        if (o.name === 'leg') o.rotation.z = walk * 0.5 * (o.position.x > 0 ? 1 : -1);
+        else if (o.userData.seg !== undefined) o.position.y = 0.17 + (c.calmed ? 0 : Math.sin(t * 8 + o.userData.seg) * 0.05);
+        else if (o.name === 'bug') { const k = o.userData.i as number; o.position.set(Math.sin(t * 9 + k * 2.1) * 0.25, def.h / 2 + Math.cos(t * 11 + k) * 0.18, Math.cos(t * 7 + k) * 0.2); }
+        else if (o.name === 'wing') o.rotation.y = Math.sin(t * 60) * 0.8;
+      });
       m.position.y += c.stunT > 0 ? Math.abs(Math.sin(t * 40)) * 0.08 : 0;
-      if (c.calmed) m.rotation.z = 0.12; // sits down
+      if (c.calmed && def.kind === 'hornet') m.position.y = def.y - 1.3 + 0.1; // calmed hornets settle down on the ground
+      m.rotation.z = c.calmed && def.kind !== 'hornet' ? 0.12 : 0; // sits down
     });
     shells.forEach((m, i) => {
       if (s.kaudi[i]) {
@@ -151,6 +162,11 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
       tailLine.visible = true; tailLine.scale.y = len; tailLine.position.set(cx + dx / 2, cy + dy / 2, -0.05);
       tailLine.rotation.z = Math.atan2(dy, dx) - Math.PI / 2;
     } else tailLine.visible = false;
+    spinRing.visible = h.spinT > 0;
+    if (h.spinT > 0) { const k = 1 - h.spinT / SPIN_T; spinRing.position.set(h.x + HERO_W / 2, h.y + HERO_H / 2, 0); spinRing.scale.setScalar(0.6 + k * 0.5); spinRing.rotation.x = Math.PI / 2 - 0.3; (spinRing.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - k); veer.body.rotation.y = k * Math.PI * 4; }
+    else veer.body.rotation.y = 0;
+    streak.visible = h.dashT > 0;
+    if (h.dashT > 0) streak.position.set(h.x + HERO_W / 2 - h.facing * 1.0, h.y + 0.5, -0.1);
     const gtop = groundBelow(h.x, h.y, t);
     shadow.visible = gtop !== null && !shadows;
     if (gtop !== null) { shadow.position.set(h.x + HERO_W / 2, gtop + 0.02, 0); shadow.scale.setScalar(Math.max(0.3, 1 - (h.y - gtop) * 0.2)); }
