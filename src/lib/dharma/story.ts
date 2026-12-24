@@ -517,6 +517,52 @@ export const SCENES: Scene[] = [
     ],
   },
   {
+    id: 'p9_drona', part: 9, at: 8100, after: true, title: 'Drona lays down his bow', storyOnly: true,
+    panels: [
+      P('battlefield', [{ kind: 'prince', x: 0.35, label: 'Bhima', scale: 1.15 }, { kind: 'guru', x: 0.7, label: 'Drona' }],
+        'No one can stand against Drona. Bhima strikes down an elephant named Ashvatthama, the same name as Drona’s beloved son, and cries out that Ashvatthama is dead.'),
+      P('battlefield', [{ kind: 'prince', x: 0.35, label: 'Yudhishthira', colour: '#ca8a04' }, { kind: 'guru', x: 0.7, label: 'Drona' }],
+        'Drona asks Yudhishthira, who never lies. Yudhishthira says Ashvatthama is dead, and adds “the elephant” too softly to hear. Drona lays down his weapons and sits in meditation, and Dhrishtadyumna ends his life. Yudhishthira’s chariot, which always ran a hand’s breadth above the ground, touches the earth.'),
+    ],
+  },
+  {
+    id: 'p9_narayana', part: 9, at: 8200, title: 'The Narayanastra',
+    panels: [
+      P('battlefield', [{ kind: 'warrior', x: 0.7, label: 'Ashvatthama', colour: '#7f1d1d' }, { kind: 'krishna', x: 0.35, label: 'Krishna' }],
+        'In fury Ashvatthama releases the Narayanastra, which grows stronger against anyone who resists it. Krishna tells the whole army: put down your weapons and step down from your chariots. Only those who bow are spared.'),
+    ],
+  },
+  {
+    id: 'p9_karna', part: 9, at: 8300, title: 'Karna leads',
+    panels: [
+      P('battlefield', [{ kind: 'warrior', x: 0.6, label: 'Karna', colour: '#b45309' }, { kind: 'king', x: 0.35, label: 'Shalya' }],
+        'Karna becomes commander, and King Shalya drives his chariot, though Shalya talks Karna down at every turn. Karna defeats Yudhishthira, Nakula, Sahadeva and Bhima in turn, and lets each of them go, as he promised Kunti.'),
+    ],
+  },
+  {
+    id: 'p9_vow', part: 9, at: 8600, after: true, title: 'Bhima’s vow',
+    panels: [
+      P('battlefield', [{ kind: 'prince', x: 0.4, label: 'Bhima', scale: 1.15 }, { kind: 'woman', x: 0.7, label: 'Draupadi' }],
+        'On the day of the dice game Bhima swore that he would answer for the way Duhshasana treated Draupadi. Now he keeps that vow.'),
+    ],
+  },
+  {
+    id: 'p9_wheel', part: 9, at: 9000, title: 'Arjuna and Karna',
+    panels: [
+      P('battlefield', [{ kind: 'prince', x: 0.3, label: 'Arjuna' }, { kind: 'krishna', x: 0.18, label: 'Krishna' }, { kind: 'warrior', x: 0.72, label: 'Karna', colour: '#b45309' }],
+        'At last the two great archers meet. Karna aims the serpent weapon at Arjuna’s head, and Krishna presses the chariot down into the earth so that it only strikes his crown.'),
+    ],
+  },
+  {
+    id: 'p9_after', part: 9, at: 9000, after: true, title: 'Karna’s chariot wheel',
+    panels: [
+      P('battlefield', [{ kind: 'warrior', x: 0.62, label: 'Karna', colour: '#b45309' }, { kind: 'prince', x: 0.3, label: 'Arjuna' }],
+        'Karna’s chariot wheel sinks into the earth, as a curse long ago foretold, and he forgets the mantra for his great weapon. He asks for time to free the wheel. Krishna reminds him of Abhimanyu and Draupadi’s court, and Arjuna looses his arrow.'),
+      P('battlefield', [{ kind: 'queen', x: 0.4, label: 'Kunti', silhouette: true }, { kind: 'crowd', x: 0.8 }],
+        'The sun sets on the seventeenth day. Of the Kaurava champions, only a few remain.'),
+    ],
+  },
+  {
     // the Gita scene: a few lines of the Sanskrit original (public domain) with the meaning in plain words
     id: 'gita', part: 6, at: 5990, title: 'The song at Kurukshetra',
     panels: [

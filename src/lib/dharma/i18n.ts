@@ -438,6 +438,18 @@ export const T: Record<string, Row> = {
   title_night_battle: ['Fighting by torchlight'],
   title_finale_8: ['The night battle'],
   name_bhagadatta: ['Bhagadatta'],
+  title_drona_storm: ['The storm of Drona'],
+  title_malava_elephants: ['The elephants of Malava'],
+  title_narayanastra: ['Lay down your weapons'],
+  title_karna_commander: ['Karna leads'],
+  title_shalya_drives: ['Shalya drives the chariot'],
+  title_camp_of_the_king: ['Guarding Yudhishthira’s camp'],
+  title_duhshasana_duel: ['Bhima keeps his vow'],
+  title_karna_archers: ['Karna’s archers'],
+  title_kripa_kritavarma: ['Kripa and Kritavarma'],
+  title_arrow_rain: ['A rain of arrows'],
+  title_finale_9: ['Arjuna and Karna'],
+  name_duhshasana: ['Duhshasana'],
   how_sahadeva: ['Sahadeva: Foresee shows violet rings under foes who will strike next, and slows them.'],
 };
 
