@@ -32,6 +32,10 @@ import { kitFor, loadSaved, punyaLeft, type Saved } from '../lib/dharma/astras';
 import { highestDone, totalStars } from '../lib/dharma/progress';
 import { dailyKey, dailyLevel, weekKey, weeklyLevel } from '../lib/dharma/maker';
 import { bannerFor, unlockForLevel, type Unlock } from '../lib/dharma/unlocks';
+import { markSceneSeen, sceneAt, sceneSeen, visible, type Scene } from '../lib/dharma/story';
+import { loadStoryGate } from '../lib/dharma/storyApi';
+import { StoryScene } from '../components/dharma/StoryScene';
+import { StoryBook } from '../components/dharma/StoryBook';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
 const BROTHER_EMOJI: Record<BrotherId, string> = { yudhishthira: '🔱', bhima: '🔨', arjuna: '🏹', nakula: '🐎', sahadeva: '👁️' };
@@ -69,6 +73,7 @@ function LevelMap({ all, onPlay, onSpecial }: { all: PartProgress; onPlay: (n: n
   const { t } = useDharmaT();
   const [saved, setSaved] = useState<Saved>(loadSaved);
   const [punyaOpen, setPunyaOpen] = useState(false);
+  const [bookOpen, setBookOpen] = useState(false);
   const stars = totalStars(all), cleared = highestDone(all);
   const [part, setPart] = useState(1);
   const [page, setPage] = useState(0);
@@ -119,6 +124,12 @@ function LevelMap({ all, onPlay, onSpecial }: { all: PartProgress; onPlay: (n: n
             );
           })}
         </div>
+        <button onClick={() => setBookOpen(true)} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-4 flex items-center gap-3 text-left">
+          <span className="text-2xl" aria-hidden="true">📜</span>
+          <span className="flex-1"><span className="block text-white font-black text-sm">{t('storyBook')}</span><span className="block text-white/55 text-[11px]">{t('storyBookLine')}</span></span>
+          <span className="text-white/40 text-xs">›</span>
+        </button>
+        {bookOpen && <StoryBook highest={cleared} onClose={() => setBookOpen(false)} t={t} />}
         {punyaOpen && <PunyaSheet saved={saved} setSaved={setSaved} stars={stars} cleared={cleared} onClose={() => setPunyaOpen(false)} t={t} />}
         <div className="grid grid-cols-5 gap-2">
           {Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i).map((n) => {
@@ -154,6 +165,19 @@ function Battle({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: nu
   const [level] = useState<LevelDef | null>(() => { try { return special === 'daily' ? dailyLevel() : special === 'weekly' ? weeklyLevel() : getLevel(levelNo); } catch { return null; } });
   const open = !!special || levelOpen(all, levelNo);
   const [unlocked, setUnlocked] = useState<Unlock | null>(null);
+  /** the story scene for this level, the first time (only if the scholar's check lets it show) */
+  const [scene, setScene] = useState<Scene | null>(null);
+  const [afterScene, setAfterScene] = useState<Scene | null>(null);
+  useEffect(() => {
+    if (special) return;
+    let off = false;
+    void loadStoryGate().then(() => {
+      if (off) return;
+      const sc = sceneAt(levelNo);
+      if (sc && !sceneSeen(sc.id) && visible(sc.id).show) setScene(sc);
+    });
+    return () => { off = true; };
+  }, [levelNo, special]);
   const [phase, setPhase] = useState<Phase>('ready');
   const phaseRef = useRef<Phase>('ready');
   phaseRef.current = phase;
@@ -190,6 +214,8 @@ function Battle({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: nu
     void scorePlay.submitFinalScore(score, { level: levelNo, won });
     if (won) {
       if (levelNo > highestDone(all)) setUnlocked(unlockForLevel(levelNo));
+      const sc = sceneAt(levelNo, true);
+      if (sc && !sceneSeen(sc.id) && visible(sc.id).show) setAfterScene(sc);
       void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
     }
   };
@@ -323,13 +349,13 @@ function Battle({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: nu
     const down = (e: KeyboardEvent) => {
       const k = map(e.key);
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(k)) e.preventDefault();
-      if (phaseRef.current === 'ready' && (k === ' ' || k === 'Enter') && !help && !intro.length) { start(); return; }
+      if (phaseRef.current === 'ready' && (k === ' ' || k === 'Enter') && !help && !intro.length && !scene) { start(); return; }
       keys.current.add(k);
     };
     const up = (e: KeyboardEvent) => keys.current.delete(map(e.key));
     window.addEventListener('keydown', down); window.addEventListener('keyup', up);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
-  }, [start, help, intro.length]);
+  }, [start, help, intro.length, scene]);
 
   useEffect(() => () => soundRef.current?.dispose(), []);
   const toggleSound = () => { const on = !soundOn; setSoundOn(on); saveSound(on); soundRef.current?.setOn(on); };
@@ -381,7 +407,7 @@ function Battle({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: nu
 
       <div className="flex-1 min-h-0 relative touch-none"
         onPointerDown={(e) => {
-          if (phase === 'ready') { if (!help && !intro.length) start(); return; }
+          if (phase === 'ready') { if (!help && !intro.length && !scene) start(); return; }
           if (phase !== 'playing' || stick.current || level.fisheye) return;
           const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
           if (e.clientX - r.left > r.width * 0.55) return;
@@ -408,7 +434,7 @@ function Battle({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: nu
           </div>
         )}
         {toast && <div key={toast.key} className="absolute left-1/2 top-[22%] -translate-x-1/2 px-4 py-2 rounded-2xl bg-black/60 text-amber-200 text-sm font-black text-center max-w-[85%] pointer-events-none">{toast.text}</div>}
-        {phase === 'ready' && !help && !intro.length && (
+        {phase === 'ready' && !help && !intro.length && !scene && (
           <div className="absolute inset-x-0 bottom-36 text-center pointer-events-none">
             <p className="inline-block px-4 py-2 rounded-2xl bg-black/60 text-white font-black">{t('tapToStart')}</p>
           </div>
@@ -459,6 +485,8 @@ function Battle({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: nu
           </div>
         </div>
       )}
+      {scene && <StoryScene scene={scene} draft={visible(scene.id).draft} onClose={() => { markSceneSeen(scene.id); setScene(null); }} t={t} />}
+      {afterScene && phase === 'result' && <StoryScene scene={afterScene} draft={visible(afterScene.id).draft} onClose={() => { markSceneSeen(afterScene.id); setAfterScene(null); }} t={t} />}
       {!help && intro.length > 0 && (
         <div className="absolute inset-0 z-30 bg-black/70 flex items-end sm:items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-3xl bg-[#1c1410] border border-amber-300/30 p-5">
