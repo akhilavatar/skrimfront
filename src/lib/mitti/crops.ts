@@ -58,6 +58,11 @@ export const CROPS: Record<string, CropDef> = {
   banana: { id: 'banana', name: 'Banana', emoji: '🍌', days: 32, water: 2.6, feed: 0.7, seasons: ['kharif',  'rabi',  'zaid'], yieldKg: 70, price: 25, green: '#16a34a', ripe: '#facc15', height: 1.6 },
   pepper: { id: 'pepper', name: 'Black pepper', emoji: '🌿', days: 30, water: 2.0, feed: 0.3, seasons: ['kharif',  'rabi'], yieldKg: 6, price: 400, green: '#166534', ripe: '#7f1d1d', height: 1.5 },
   cowpea: { id: 'cowpea', name: 'Cowpea (payar)', emoji: '🫛', days: 18, water: 1.2, feed: -0.4, seasons: ['zaid',  'rabi',  'kharif'], yieldKg: 12, price: 80, green: '#22c55e', ripe: '#a16207', height: 0.5, pulse: true },
+  // Thar desert (region 5)
+  moth: { id: 'moth', name: 'Moth bean', emoji: '🫘', days: 20, water: 0.9, feed: -0.4, seasons: ['kharif',  'zaid'], yieldKg: 10, price: 85, green: '#4d7c0f', ripe: '#a16207', height: 0.3, pulse: true },
+  guar: { id: 'guar', name: 'Guar (cluster bean)', emoji: '🫛', days: 22, water: 1.0, feed: -0.3, seasons: ['kharif'], yieldKg: 14, price: 55, green: '#15803d', ripe: '#a3a33a', height: 0.9, pulse: true },
+  til: { id: 'til', name: 'Til (sesame)', emoji: '🌱', days: 22, water: 1.0, feed: 0.35, seasons: ['kharif',  'zaid'], yieldKg: 8, price: 140, green: '#4d7c0f', ripe: '#d6d3d1', height: 0.9 },
+  jeera: { id: 'jeera', name: 'Jeera (cumin)', emoji: '🌿', days: 26, water: 1.1, feed: 0.3, seasons: ['rabi'], yieldKg: 6, price: 250, green: '#65a30d', ripe: '#a8a29e', height: 0.4 },
 };
 
 export const cropOf = (id: string): CropDef => CROPS[id] ?? CROPS.jowar;

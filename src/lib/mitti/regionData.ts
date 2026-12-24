@@ -66,3 +66,22 @@ MORE_REGIONS[4] = { farms: KERALA, crops: ['rice',  'tapioca',  'banana',  'pepp
   rabi: [{ name: 'Makaravilakku', crop: 'banana', boost: 1.3 }],
   zaid: [{ name: 'Vishu', crop: 'cowpea', boost: 1.3 }, { name: 'Vishu', crop: 'banana', boost: 1.3 }],
 } };
+
+// ------------------------------------------------------------------ region 5: Thar desert
+const THAR: FarmDef[] = [
+  { name: 'Dhani by the johad', layout: ['TGG.H.GT',  'GFFF.FFG',  'PFFF.FFW',  '........',  'GFFF.FFG',  'TGGG.GGT'], start: { water: 32, food: 40, life: 40 }, well: 55, wet: 0.5, crops: ['bajra',  'moth',  'guar',  'mustard',  'genda'] },
+  { name: 'Khejri tree field', layout: ['GGT.H.GG',  'GFF.FFFG',  'GFF.FFFW',  '........',  'PFF.FFFG',  'GGTG.GTG'], start: { water: 30, food: 42, life: 46 }, well: 50, wet: 0.5, crops: ['bajra',  'guar',  'til',  'jeera',  'genda'] },
+  { name: 'Sand dune edge farm', layout: ['T..H.W.T',  'GFFF.FFG',  'GFFF.FFG',  '........',  'PFFF.FFG',  'TGGG.GGT'], start: { water: 26, food: 34, life: 36 }, well: 45, wet: 0.4, crops: ['bajra',  'moth',  'til',  'genda'] },
+  { name: 'Tanka water farm', layout: ['TG.H..GT',  'GFFFF.FF',  'PFFFF.FF',  '........',  'GFFFF.FW',  'TGGG.GGT'], start: { water: 30, food: 40, life: 40 }, well: 50, wet: 0.5, crops: ['bajra',  'guar',  'mustard',  'jeera',  'genda'] },
+  { name: 'Camel herders\' farm', layout: ['TGG.H.GT',  'GFFF.FFG',  'PFFF.FFW',  '........',  'GFFF.FFG',  'TGGG.GGT'], start: { water: 28, food: 38, life: 42 }, well: 50, wet: 0.45, crops: ['bajra',  'moth',  'guar',  'genda'] },
+  { name: 'Cumin fields of the oasis', layout: ['TG.H..GT',  'GFFFF.FF',  'PFFFF.FF',  '........',  'GFFFF.FW',  'TGGG.GGT'], start: { water: 36, food: 46, life: 44 }, well: 65, wet: 0.55, crops: ['jeera',  'mustard',  'bajra',  'moth',  'genda'] },
+  { name: 'Stone wall (bera) farm', layout: ['T..H.W.T',  'GFFF.FFG',  'GFFF.FFG',  '........',  'PFFF.FFG',  'TGGG.GGT'], start: { water: 30, food: 40, life: 38 }, well: 55, wet: 0.5, crops: ['bajra',  'til',  'moth',  'mustard',  'genda'] },
+  { name: 'Village gauchar edge', layout: ['GGT.H.GG',  'GFF.FFFG',  'GFF.FFFW',  '........',  'PFF.FFFG',  'GGTG.GTG'], start: { water: 32, food: 40, life: 46 }, well: 55, wet: 0.5, crops: ['bajra',  'guar',  'moth',  'jeera',  'genda'] },
+  { name: 'Stepwell farm', layout: ['TGG.H.GT',  'GFFF.FFG',  'PFFF.FFW',  '........',  'GFFF.FFG',  'TGGG.GGT'], start: { water: 34, food: 44, life: 42 }, well: 70, wet: 0.5, crops: ['bajra',  'mustard',  'til',  'jeera',  'genda'] },
+  { name: 'The desert family farm', layout: ['TG.H..W.T',  'GFFFF.FFF',  'PFFFF.FFF',  '.........',  'GFFFF.FFF',  'PFFFF.FFF',  'TGGGG.GGT'], start: { water: 32, food: 42, life: 42 }, well: 60, wet: 0.5, crops: ['bajra',  'moth',  'guar',  'til',  'mustard',  'jeera',  'genda'] },
+];
+MORE_REGIONS[5] = { farms: THAR, crops: ['bajra',  'moth',  'guar',  'til',  'mustard',  'jeera',  'genda'], finale: 'Pushkar', heat: 0.85, festivals: {
+  kharif: [{ name: 'Teej', crop: 'genda', boost: 1.6 }, { name: 'Diwali', crop: 'genda', boost: 1.7 }],
+  rabi: [{ name: 'Sankranti', crop: 'mustard', boost: 1.3 }],
+  zaid: [{ name: 'Gangaur', crop: 'bajra', boost: 1.25 }, { name: 'Gangaur', crop: 'til', boost: 1.3 }],
+} };
