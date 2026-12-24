@@ -563,6 +563,75 @@ export const SCENES: Scene[] = [
     ],
   },
   {
+    id: 'p10_day18', part: 10, at: 9040, title: 'The eighteenth day',
+    panels: [
+      P('battlefield', [{ kind: 'king', x: 0.65, label: 'Shalya' }, { kind: 'prince', x: 0.32, label: 'Yudhishthira', colour: '#ca8a04' }],
+        'On the last morning Shalya leads what is left of the Kaurava army. Gentle Yudhishthira, who has avoided great duels all through the war, goes out to meet him himself.'),
+    ],
+  },
+  {
+    id: 'p10_shakuni', part: 10, at: 9200, title: 'The dice player',
+    panels: [
+      P('battlefield', [{ kind: 'elder', x: 0.68, label: 'Shakuni', colour: '#57534e' }, { kind: 'prince', x: 0.32, label: 'Sahadeva' }],
+        'Sahadeva, the youngest, faces Shakuni, whose dice began all of this.'),
+    ],
+  },
+  {
+    id: 'p10_lake', part: 10, at: 9400, title: 'Duryodhana at the lake',
+    panels: [
+      P('river', [{ kind: 'prince', x: 0.5, label: 'Duryodhana', colour: '#7c2d12', silhouette: true }],
+        'Alone, Duryodhana hides beneath the waters of a lake. The Pandavas find him, and Yudhishthira offers him a fair fight: choose any one of us, with any weapon.'),
+    ],
+  },
+  {
+    id: 'p10_mace', part: 10, at: 9500, title: 'The mace duel',
+    panels: [
+      P('field', [{ kind: 'prince', x: 0.35, label: 'Bhima', scale: 1.15 }, { kind: 'prince', x: 0.65, label: 'Duryodhana', colour: '#7c2d12' }, { kind: 'elder', x: 0.88, label: 'Balarama', colour: '#e0f2fe' }],
+        'Duryodhana chooses the mace and chooses Bhima. Balarama, teacher of both, comes to watch. They are evenly matched until Bhima, remembering his vow, strikes Duryodhana’s thigh, a blow the rules forbid. Balarama is angry, and Krishna calms him.'),
+    ],
+  },
+  {
+    id: 'p10_raid', part: 10, at: 9600, title: 'The night raid', storyOnly: true,
+    panels: [
+      P('night', [{ kind: 'warrior', x: 0.5, label: 'Ashvatthama', colour: '#7f1d1d', silhouette: true }],
+        'That night, while the Pandavas are away from their camp, Ashvatthama enters it in the dark. Draupadi’s five sons and Dhrishtadyumna do not live to see the morning.'),
+      P('river', [{ kind: 'sage', x: 0.5, label: 'Vyasa' }, { kind: 'prince', x: 0.25, label: 'Arjuna' }, { kind: 'warrior', x: 0.78, label: 'Ashvatthama', colour: '#7f1d1d' }],
+        'Arjuna and Ashvatthama release their most terrible weapons. Vyasa stands between them. Arjuna draws his back; Ashvatthama cannot, and turns his away. He gives up the gem on his forehead and goes into the forest.'),
+    ],
+  },
+  {
+    id: 'p10_grief', part: 10, at: 9700, title: 'After the war', storyOnly: true,
+    panels: [
+      P('battlefield', [{ kind: 'queen', x: 0.35, label: 'Gandhari' }, { kind: 'king', x: 0.55, label: 'Dhritarashtra' }, { kind: 'queen', x: 0.75, label: 'Kunti' }],
+        'The war is won, and almost everyone is gone. Gandhari, who lost all her hundred sons, grieves with Kunti. The women of both families mourn together on the field.'),
+      P('palace', [{ kind: 'prince', x: 0.5, label: 'Yudhishthira', colour: '#ca8a04' }, { kind: 'woman', x: 0.7, label: 'Draupadi' }],
+        'Yudhishthira does not want the throne he has won at such a cost. Krishna and the sages persuade him that ruling well is now his duty, and he is crowned at Hastinapur.'),
+    ],
+  },
+  {
+    id: 'p10_bhishma', part: 10, at: 9800, title: 'Bhishma’s teaching',
+    panels: [
+      P('battlefield', [{ kind: 'elder', x: 0.6, label: 'Bhishma', scale: 0.9 }, { kind: 'prince', x: 0.3, label: 'Yudhishthira', colour: '#ca8a04' }, { kind: 'krishna', x: 0.16, label: 'Krishna' }],
+        'Krishna takes Yudhishthira to Bhishma, still on his bed of arrows. For many days the grandsire teaches him how to rule, how to be fair, and how to live. When the sun turns north, Bhishma lets go of his life.'),
+    ],
+  },
+  {
+    id: 'p10_horse', part: 10, at: 9900, title: 'The horse',
+    panels: [
+      P('field', [{ kind: 'prince', x: 0.35, label: 'Arjuna' }, { kind: 'crowd', x: 0.8 }],
+        'Yudhishthira holds the horse sacrifice. A horse is set free to wander for a year, and Arjuna follows it across the land, making friends of old enemies where he can.'),
+    ],
+  },
+  {
+    id: 'p10_peace', part: 10, at: 10000, after: true, title: 'Peace',
+    panels: [
+      P('field', [{ kind: 'prince', x: 0.18 }, { kind: 'prince', x: 0.34, scale: 1.15 }, { kind: 'prince', x: 0.5, label: 'Yudhishthira', colour: '#ca8a04' }, { kind: 'prince', x: 0.66 }, { kind: 'prince', x: 0.82 }],
+        'Back at the training field where they learned as boys, the five brothers watch Abhimanyu’s son Parikshit take his first lessons. The kingdom is at peace.'),
+      P('river', [{ kind: 'krishna', x: 0.5, label: 'Krishna' }],
+        'Dharmakshetra means the field of dharma. The war is over. What stays is how we choose to act, and that we keep choosing well.'),
+    ],
+  },
+  {
     // the Gita scene: a few lines of the Sanskrit original (public domain) with the meaning in plain words
     id: 'gita', part: 6, at: 5990, title: 'The song at Kurukshetra',
     panels: [

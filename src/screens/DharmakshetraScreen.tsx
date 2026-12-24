@@ -29,7 +29,7 @@ import { FishEye, type FishResult } from '../components/dharma/FishEye';
 import { PunyaSheet } from '../components/dharma/PunyaSheet';
 import { kitFor, loadSaved, punyaLeft, type Saved } from '../lib/dharma/astras';
 import { highestDone, totalStars } from '../lib/dharma/progress';
-import { dailyKey, dailyLevel, weekKey, weeklyLevel } from '../lib/dharma/maker';
+import { dailyKey, dailyLevel, endlessDone, endlessLevel, markEndlessWon, weekKey, weeklyLevel } from '../lib/dharma/maker';
 import { bannerFor, unlockForLevel, type Unlock } from '../lib/dharma/unlocks';
 import { markSceneSeen, sceneAt, sceneSeen, visible, type Scene } from '../lib/dharma/story';
 import { loadStoryGate } from '../lib/dharma/storyApi';
@@ -47,7 +47,7 @@ import { guideDone, loadLight, loadMusic, loadQuality, markGuideDone } from '../
 const fmt = (n: number) => n.toLocaleString('en-IN');
 const BROTHER_EMOJI: Record<BrotherId, string> = { yudhishthira: '🔱', bhima: '🔨', arjuna: '🏹', nakula: '🐎', sahadeva: '👁️' };
 const HELP_KEY = 'dharma_help_seen';
-type Special = 'daily' | 'weekly';
+type Special = 'daily' | 'weekly' | 'endless';
 const specialKey = (w: Special) => (w === 'daily' ? `dharma_daily_${dailyKey()}` : `dharma_weekly_${weekKey()}`);
 const specialStars = (w: Special) => { try { return Number(localStorage.getItem(specialKey(w)) || 0); } catch { return 0; } };
 const SEEN_KEY = 'dharma_seen_v1';
@@ -141,6 +141,13 @@ function LevelMap({ all, onPlay, onSpecial, onChakra }: { all: PartProgress; onP
             );
           })}
         </div>
+        {highestDone(all) >= levelsAvailable() && levelsAvailable() >= 10 * 1000 && (
+          <button onClick={() => onSpecial('endless')} className="w-full rounded-2xl p-3 mb-4 flex items-center gap-3 text-left border border-amber-300/30" style={{ background: 'linear-gradient(135deg, #14532d, #1c1410)' }}>
+            <span className="text-2xl" aria-hidden="true">♾️</span>
+            <span className="flex-1"><span className="block text-white font-black text-sm">{t('endless')}</span><span className="block text-white/70 text-[11px]">{t('endlessLine')}{endlessDone() ? ` · ${t('endlessWon', { n: fmt(endlessDone()) })}` : ''}</span></span>
+            <span className="px-3 py-1.5 rounded-xl bg-amber-300 text-black text-xs font-black">{t('play')}</span>
+          </button>
+        )}
         <button onClick={() => setBookOpen(true)} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-4 flex items-center gap-3 text-left">
           <span className="text-2xl" aria-hidden="true">📜</span>
           <span className="flex-1"><span className="block text-white font-black text-sm">{t('storyBook')}</span><span className="block text-white/55 text-[11px]">{t('storyBookLine')}</span></span>
@@ -193,7 +200,7 @@ function Battle({ levelNo, special, beat = null, all, onSaved, onMap, onNext }: 
   const [guide, setGuide] = useState<number>(() => (!special && levelNo === 1 && !guideDone() ? 0 : -1));
   const [level] = useState<LevelDef | null>(() => {
     try {
-      const l = special === 'daily' ? dailyLevel() : special === 'weekly' ? weeklyLevel() : getLevel(levelNo);
+      const l = special === 'daily' ? dailyLevel() : special === 'weekly' ? weeklyLevel() : special === 'endless' ? endlessLevel(endlessDone() + 1) : getLevel(levelNo);
       return !special && levelNo === 1 && !guideDone() ? { ...l, time: 90 } : l;
     } catch { return null; }
   });
@@ -255,9 +262,11 @@ function Battle({ levelNo, special, beat = null, all, onSaved, onMap, onNext }: 
     if (r.won && !light) confetti({ particleCount: r.eye ? 140 : 80, spread: 75, origin: { y: 0.6 }, colors: ['#facc15', '#f97316', '#b91c1c', '#fef3c7'] });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [level, levelNo, onSaved, scorePlay]);
-  const nextOpen = !special && levelNo < levelsAvailable();
+  const nextOpen = special === 'endless' || (!special && levelNo < levelsAvailable());
   /** Saves a finished battle: the score (coins), the stars, and what opens. */
   const record = (stars: number, score: number, won: boolean) => {
+    // endless trials: no coins, nothing on the server
+    if (special === 'endless') { if (won) markEndlessWon(endlessDone() + 1); return; }
     if (special) {
       void scorePlay.submitFinalScore(won ? score : 0);
       try { if (stars > specialStars(special)) localStorage.setItem(specialKey(special), String(stars)); } catch { /* ignore */ }
@@ -320,7 +329,7 @@ function Battle({ levelNo, special, beat = null, all, onSaved, onMap, onNext }: 
     setFishRun((n) => n + 1);
     fx.current = [];
     setResult(null); setToast(null);
-    scorePlay.beginSession();
+    if (special !== 'endless') scorePlay.beginSession();
     setPhase('playing');
   }, [level, scorePlay]);
 
@@ -433,7 +442,7 @@ function Battle({ levelNo, special, beat = null, all, onSaved, onMap, onNext }: 
       </div>
     );
   }
-  const kindLabel = special ? t(special) : (level.kind === 'story' || level.kind === 'finale') && level.title ? t(`title_${level.title}`) : level.kind === 'boss' ? t('kind_boss') : level.title ? `${t(`trial_${level.title}`)}${level.kind === 'challenge' ? ` · ${t('kind_challenge')}` : ''}` : t('trial');
+  const kindLabel = special === 'endless' ? t('endlessTrial', { n: fmt(endlessDone() + 1) }) : special ? t(special) : (level.kind === 'story' || level.kind === 'finale') && level.title ? t(`title_${level.title}`) : level.kind === 'boss' ? t('kind_boss') : level.title ? `${t(`trial_${level.title}`)}${level.kind === 'challenge' ? ` · ${t('kind_challenge')}` : ''}` : t('trial');
   const goalLine = level.goal === 'survive' ? t('goal_survive') : level.goal === 'protect' ? t('goal_protect') : level.goal === 'reach' ? t('goal_reach') : null;
   const press = (k: 'attack' | 'dodge' | 'special', v: boolean) => { btn.current[k] = v; };
   const isBow = hud.brother === 'arjuna';
@@ -560,7 +569,7 @@ function Battle({ levelNo, special, beat = null, all, onSaved, onMap, onNext }: 
         <ShareDharma onClose={() => setShareOpen(false)} onOpenVibes={() => navigate('/vibes?create=1')} t={t}
           id={String(special ?? levelNo)} title="Dharmakshetra" levelLine={special ? t(special) : t('level', { n: fmt(levelNo) })}
           brother={hud.brother} brotherName={t(`brother_${hud.brother}`)} stars={result.stars} score={result.score}
-          link={beatLink(special ?? levelNo, result.score)} linkText={t('beatLine', { n: fmt(result.score) })}
+          link={beatLink(special === 'endless' ? levelNo : special ?? levelNo, result.score)} linkText={t('beatLine', { n: fmt(result.score) })}
           replay={!card && stateRef.current ? { level, kit: stateRef.current.kit, inputs: inputsRef.current, label: result.won ? t('won') : t('lost') } : null} />
       )}
       {beat !== null && phase !== 'result' && <div className="absolute right-3 top-[3.9rem] z-10 px-3 py-1 rounded-full bg-black/60 text-amber-200 text-xs font-bold pointer-events-none">🎯 {t('toBeat', { n: fmt(beat) })}</div>}
@@ -605,7 +614,7 @@ function Battle({ levelNo, special, beat = null, all, onSaved, onMap, onNext }: 
                 </div>
               </div>
             )}
-            <button onClick={() => setShareOpen(true)} className="w-full mt-3 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📤 {t('share')}{!card ? ' · 🎬' : ''}</button>
+            {special !== 'endless' && <button onClick={() => setShareOpen(true)} className="w-full mt-3 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📤 {t('share')}{!card ? ' · 🎬' : ''}</button>}
             <div className="flex gap-2 mt-3">
               <button onClick={start} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold text-sm">{t('replay')}</button>
               {result.won && nextOpen
@@ -626,7 +635,8 @@ export default function DharmakshetraScreen() {
   const nav = useGameNav();
   const [all, setAll] = useState<PartProgress>(cachedAll);
   const levelParam = params.get('level');
-  const special: Special | undefined = levelParam === 'daily' || levelParam === 'weekly' ? levelParam : undefined;
+  const special: Special | undefined = levelParam === 'daily' || levelParam === 'weekly' || levelParam === 'endless' ? levelParam : undefined;
+  const [endlessRun, setEndlessRun] = useState(0);
   const playing = special ? 1 : Number(levelParam) || 0;
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
   useEffect(() => { reload(); }, [reload]);
@@ -639,7 +649,7 @@ export default function DharmakshetraScreen() {
       {levelParam === 'chakra' ? (
         <Chakravyuha onBack={() => nav.toMap()} t={t} />
       ) : playing > 0 ? (
-        <Battle key={levelParam ?? playing} levelNo={playing} special={special} beat={readBeat(params.get('beat'))} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+        <Battle key={special === 'endless' ? `endless-${endlessRun}` : levelParam ?? playing} levelNo={playing} special={special} beat={readBeat(params.get('beat'))} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => (special === 'endless' ? setEndlessRun((n) => n + 1) : play(playing + 1))} />
       ) : (
         <>
           <div className="flex items-center gap-3 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 max-w-xl mx-auto w-full">
