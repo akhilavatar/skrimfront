@@ -1,0 +1,452 @@
+/**
+ * Vanara Veer — the game rules (pure TypeScript: no drawing, no sound).
+ *
+ * Veer, a young monkey, runs, jumps (and jumps again in the air), swings by
+ * his tail from branches, ropes and bells, and calms corrupted creatures with
+ * his lathi. Beaten creatures are healed, never killed: they sit down and stop
+ * being a danger. Levels end at a torana gate whose bell Veer rings.
+ *
+ * The same rules run the game, the replay clips and the level checker, so a
+ * level the checker can finish can be finished by a player.
+ *
+ * Units: 1 unit ≈ Veer's height. Time: fixed steps of 1/60 s. Ground top is y = 0.
+ *
+ * Controls go in as one `Input` per step:
+ * - dir: -1 left, 0 none, 1 right
+ * - jump: held or not. A press jumps (a second press in the air jumps again);
+ *   letting go early makes a lower jump; holding it near a branch, rope or bell
+ *   grabs it with the tail. Letting go while swinging throws Veer off.
+ * - attack: held or not; each press swings the lathi.
+ */
+
+export const DT = 1 / 60;
+export const G = 38;               // gravity, units / s²
+export const RUN = 6.5;            // top running speed
+export const ACCEL_GROUND = 70;    // how fast running speed builds on the ground
+export const ACCEL_AIR = 40;       // steering in the air
+export const JUMP_V = 12.5;        // first jump (about 2 units high)
+export const JUMP2_V = 10.5;       // the jump in the air (about 1.45 more)
+export const JUMP_CUT = 0.45;      // letting go while rising keeps this much speed
+export const COYOTE = 0.08;        // a jump still works this long after running off an edge
+export const BUFFER = 0.1;         // a jump pressed this long before landing happens on landing
+export const HERO_W = 0.6;
+export const HERO_H = 1.0;
+export const HEARTS = 5;
+export const INVULN = 1.2;         // seconds of safety after a hit
+export const FALL_Y = -4;          // below this Veer has fallen
+export const GRAB_R = 1.9;         // how far the tail reaches to grab a hook (from Veer's middle)
+export const ROPE_MIN = 1.2;
+export const ROPE_MAX = 1.9;
+export const SWING_PUMP = 5;       // rad/s² added by holding left or right while swinging
+export const SWING_DAMP = 0.12;
+export const RELEASE_BOOST = 3.5;  // a small hop when letting go of a swing
+export const RELEASE_FLING = 1.25; // letting go throws Veer a bit faster than he swung
+export const AIR_DRAG = 3;         // flying faster than running slows down only this gently
+export const REGRAB_T = 0.3;       // can't grab the same hook again for this long
+export const ATTACK_T = 0.28;      // a lathi swing lasts this long
+export const ATTACK_FROM = 0.04;   // …and hits from here
+export const ATTACK_TO = 0.2;      // …to here
+export const ATTACK_CD = 0.36;     // time between swings
+export const LATHI_REACH = 1.3;
+export const PICK_R = 0.45;        // shells and fruit are picked up this close
+export const KNOCK_V = 6;
+
+export interface Input { dir: -1 | 0 | 1; jump: boolean; attack: boolean }
+export const IDLE: Input = { dir: 0, jump: false, attack: false };
+
+/** Ground, rocks, platforms. `oneWay` platforms (tree branches) can be jumped up through and stood on. */
+export interface Solid {
+  x: number; y: number; w: number; h: number;
+  skin: string;
+  oneWay?: boolean;
+  /** moves back and forth (sine), period in seconds */
+  move?: { ax: number; ay: number; period: number; phase: number };
+}
+/** Something Veer's tail can grab: a branch, a hanging rope or a temple-style bell. */
+export interface Hook { x: number; y: number; skin: 'branch' | 'rope' | 'bell' }
+/** Thorns and the like: touching costs a heart. */
+export interface Hazard { x: number; y: number; w: number; h: number; skin: string }
+/** A corrupted creature: walks between x0 and x1 (or flies up and down); calmed when its hp reaches 0. */
+export interface Creature {
+  kind: string;
+  x: number; y: number; w: number; h: number;
+  x0: number; x1: number;
+  speed: number;
+  hp: number;
+  /** flies: bobs up and down around y */
+  fly?: { amp: number; period: number };
+}
+export interface Level {
+  id: number;
+  /** kingdom number, 1 to 10 */
+  kingdom: number;
+  name: string;
+  start: { x: number; y: number };
+  /** the torana gate: stand under it to ring its bell */
+  finish: { x: number; y: number };
+  solids: Solid[];
+  hooks: Hook[];
+  hazards: Hazard[];
+  creatures: Creature[];
+  kaudi: { x: number; y: number }[];
+  jamun: { x: number; y: number }[];
+  checkpoints: { x: number; y: number }[];
+  /** a quiet "breather" level (easier) */
+  breather?: boolean;
+}
+
+export interface Swing { hook: number; len: number; ang: number; omega: number }
+export interface Hero {
+  x: number; y: number; vx: number; vy: number;
+  onGround: boolean; standing: number; facing: 1 | -1;
+  sinceGround: number; jumpBufferT: number; prevJump: boolean; jumpsUsed: number; rising: boolean;
+  invulnT: number;
+  attackT: number; attackCd: number; prevAttack: boolean; swingNo: number;
+  swing: Swing | null; regrabHook: number; regrabT: number;
+}
+export interface CreatureState { x: number; y: number; dir: 1 | -1; hp: number; calmed: boolean; stunT: number; lastHitBy: number }
+export interface State {
+  t: number;
+  hero: Hero;
+  creatures: CreatureState[];
+  hearts: number;
+  hits: number;
+  falls: number;
+  kaudi: boolean[];
+  kaudiCount: number;
+  jamun: boolean[];
+  jamunCount: number;
+  calmedCount: number;
+  checkpoint: { x: number; y: number };
+  status: 'playing' | 'won' | 'lost';
+  jumps: number;
+  swings: number;
+  /** what just happened (for sounds and effects); cleared by the caller */
+  events: GameEvent[];
+}
+export type GameEvent = 'jump' | 'jump2' | 'land' | 'grab' | 'release' | 'swing' | 'hitCreature' | 'calm' | 'kaudi' | 'jamun' | 'hit' | 'fall' | 'checkpoint' | 'win' | 'lose';
+
+export function newState(level: Level): State {
+  return {
+    t: 0,
+    hero: {
+      x: level.start.x, y: level.start.y, vx: 0, vy: 0, onGround: false, standing: -1, facing: 1,
+      sinceGround: 0, jumpBufferT: 0, prevJump: false, jumpsUsed: 1, rising: false, invulnT: 0,
+      attackT: 0, attackCd: 0, prevAttack: false, swingNo: 0,
+      swing: null, regrabHook: -1, regrabT: 0,
+    },
+    creatures: level.creatures.map((c) => ({ x: c.x, y: c.y, dir: -1 as const, hp: c.hp, calmed: false, stunT: 0, lastHitBy: -1 })),
+    hearts: HEARTS, hits: 0, falls: 0,
+    kaudi: level.kaudi.map(() => false), kaudiCount: 0,
+    jamun: level.jamun.map(() => false), jamunCount: 0,
+    calmedCount: 0,
+    checkpoint: { ...level.start },
+    status: 'playing', jumps: 0, swings: 0, events: [],
+  };
+}
+
+/** Deep copy (the checker tries many futures from one state). */
+export function cloneState(s: State): State {
+  return {
+    ...s,
+    hero: { ...s.hero, swing: s.hero.swing ? { ...s.hero.swing } : null },
+    creatures: s.creatures.map((c) => ({ ...c })),
+    kaudi: s.kaudi.slice(), jamun: s.jamun.slice(),
+    checkpoint: { ...s.checkpoint },
+    events: [],
+  };
+}
+
+/** Where a solid is at time t. */
+export function solidAt(s: Solid, t: number): { x: number; y: number } {
+  if (!s.move) return { x: s.x, y: s.y };
+  const a = (2 * Math.PI * t) / s.move.period + s.move.phase;
+  return { x: s.x + s.move.ax * Math.sin(a), y: s.y + s.move.ay * Math.sin(a) };
+}
+
+export const overlap = (ax: number, ay: number, aw: number, ah: number, bx: number, by: number, bw: number, bh: number) =>
+  ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+
+/** The lathi's hit box while a swing can hit, else null. */
+export function lathiBox(h: Hero): { x: number; y: number; w: number; h: number } | null {
+  if (h.attackT <= 0) return null;
+  const into = ATTACK_T - h.attackT;
+  if (into < ATTACK_FROM || into > ATTACK_TO) return null;
+  return { x: h.facing > 0 ? h.x + HERO_W - 0.1 : h.x - LATHI_REACH + 0.1, y: h.y + 0.05, w: LATHI_REACH, h: 0.9 };
+}
+
+/** Gate box: Veer rings the bell by walking into the gate. */
+export function gateBox(level: Level) { return { x: level.finish.x, y: level.finish.y, w: 1.2, h: 2.6 }; }
+
+/** One step of the game. Changes `s` in place. */
+export function step(s: State, level: Level, input: Input): void {
+  if (s.status !== 'playing') return;
+  const h = s.hero;
+  const t0 = s.t;
+  s.t += DT;
+
+  const jumpPressed = input.jump && !h.prevJump;
+  h.prevJump = input.jump;
+  if (jumpPressed) h.jumpBufferT = BUFFER; else h.jumpBufferT = Math.max(0, h.jumpBufferT - DT);
+  if (input.dir !== 0) h.facing = input.dir;
+  if (h.regrabT > 0) h.regrabT -= DT;
+  if (h.attackCd > 0) h.attackCd -= DT;
+  if (h.attackT > 0) h.attackT -= DT;
+
+  // ---- the lathi
+  const attackPressed = input.attack && !h.prevAttack;
+  h.prevAttack = input.attack;
+  if (attackPressed && h.attackCd <= 0 && !h.swing) {
+    h.attackT = ATTACK_T; h.attackCd = ATTACK_CD; h.swingNo += 1;
+    s.events.push('swing');
+  }
+
+  if (h.swing) swingStep(s, level, input);
+  else moveStep(s, level, input, jumpPressed, t0);
+
+  // ---- creatures move, the lathi hits them, they hurt Veer
+  creaturesStep(s, level);
+
+  // ---- shells, fruit, checkpoints
+  for (let i = 0; i < level.kaudi.length; i++) {
+    if (s.kaudi[i]) continue;
+    const k = level.kaudi[i];
+    if (overlap(h.x, h.y, HERO_W, HERO_H, k.x - PICK_R, k.y - PICK_R, PICK_R * 2, PICK_R * 2)) { s.kaudi[i] = true; s.kaudiCount += 1; s.events.push('kaudi'); }
+  }
+  for (let i = 0; i < level.jamun.length; i++) {
+    if (s.jamun[i]) continue;
+    const k = level.jamun[i];
+    if (overlap(h.x, h.y, HERO_W, HERO_H, k.x - PICK_R, k.y - PICK_R, PICK_R * 2, PICK_R * 2)) {
+      s.jamun[i] = true; s.jamunCount += 1; s.events.push('jamun');
+      if (s.hearts < HEARTS) s.hearts += 1; // fruit heals a heart
+    }
+  }
+  for (const cp of level.checkpoints) {
+    if (cp.x > s.checkpoint.x && h.x >= cp.x && h.onGround) { s.checkpoint = { x: cp.x, y: cp.y }; s.events.push('checkpoint'); }
+  }
+
+  // ---- thorns
+  if (h.invulnT > 0) h.invulnT -= DT;
+  else {
+    for (const hz of level.hazards) {
+      if (overlap(h.x + 0.08, h.y + 0.02, HERO_W - 0.16, HERO_H - 0.1, hz.x, hz.y, hz.w, hz.h)) { hurt(s, 'hit', hz.x + hz.w / 2); break; }
+    }
+  }
+
+  // ---- fell
+  if (h.y < FALL_Y && s.status === 'playing') {
+    hurt(s, 'fall', h.x);
+    if (s.status === 'playing') respawn(s);
+  }
+
+  // ---- ring the bell
+  const g = gateBox(level);
+  if (s.status === 'playing' && overlap(h.x, h.y, HERO_W, HERO_H, g.x, g.y, g.w, g.h)) { s.status = 'won'; s.events.push('win'); }
+}
+
+function moveStep(s: State, level: Level, input: Input, jumpPressed: boolean, t0: number) {
+  const h = s.hero;
+  // a moving platform carries Veer along
+  if (h.onGround && h.standing >= 0) {
+    const sd = level.solids[h.standing];
+    if (sd.move) { const a = solidAt(sd, t0), b = solidAt(sd, s.t); h.x += b.x - a.x; h.y = b.y + sd.h; }
+  }
+
+  // horizontal: build up to running speed; stop quickly when no direction is held
+  const target = input.dir * RUN;
+  const acc = h.onGround ? ACCEL_GROUND : ACCEL_AIR;
+  if (!h.onGround && input.dir !== 0 && Math.sign(h.vx) === input.dir && Math.abs(h.vx) > RUN) {
+    // flung by a swing: keep most of that speed while still steering the same way
+    h.vx -= Math.sign(h.vx) * Math.min(Math.abs(h.vx) - RUN, AIR_DRAG * DT);
+  } else if (h.vx < target) h.vx = Math.min(target, h.vx + acc * DT);
+  else if (h.vx > target) h.vx = Math.max(target, h.vx - acc * DT);
+
+  // jumps: from the ground (or just after leaving it), then once more in the air
+  const canGroundJump = h.onGround || h.sinceGround < COYOTE;
+  if (h.jumpBufferT > 0 && canGroundJump && h.jumpsUsed === 0) {
+    h.vy = JUMP_V; h.onGround = false; h.standing = -1; h.jumpsUsed = 1; h.rising = true; h.jumpBufferT = 0;
+    s.jumps += 1; s.events.push('jump');
+  } else if (jumpPressed && !canGroundJump && h.jumpsUsed < 2) {
+    h.vy = JUMP2_V; h.jumpsUsed = 2; h.rising = true; h.jumpBufferT = 0;
+    s.jumps += 1; s.events.push('jump2');
+  }
+  if (h.rising && (!input.jump || h.vy <= 0)) { if (h.vy > 0 && !input.jump) h.vy *= JUMP_CUT; h.rising = false; }
+
+  // tail grab: in the air, jump held, a hook close by
+  if (!h.onGround && input.jump) {
+    const cx = h.x + HERO_W / 2, cy = h.y + HERO_H / 2;
+    let best = -1, bestD = GRAB_R;
+    for (let i = 0; i < level.hooks.length; i++) {
+      if (i === h.regrabHook && h.regrabT > 0) continue;
+      const k = level.hooks[i];
+      if (k.y < cy + 0.5) continue; // only hooks above Veer's head
+      const d = Math.hypot(k.x - cx, k.y - cy);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    if (best >= 0) {
+      const k = level.hooks[best];
+      const len = Math.max(ROPE_MIN, Math.min(ROPE_MAX, Math.hypot(k.x - cx, k.y - cy)));
+      const ang = Math.atan2(cx - k.x, k.y - cy);
+      // keep the speed Veer had, turned into swinging speed
+      const omega = (h.vx * Math.cos(ang) + h.vy * Math.sin(ang)) / len;
+      h.swing = { hook: best, len, ang, omega };
+      h.vx = 0; h.vy = 0; h.rising = false; h.jumpsUsed = 1;
+      s.swings += 1; s.events.push('grab');
+      placeOnSwing(h, level);
+      return;
+    }
+  }
+
+  if (!h.onGround) { h.vy -= G * DT; if (h.vy < -24) h.vy = -24; }
+
+  // move and collide: x, then y
+  const prevX = h.x, prevY = h.y;
+  h.x += h.vx * DT;
+  for (let i = 0; i < level.solids.length; i++) {
+    const sd = level.solids[i];
+    if (sd.oneWay) continue;
+    const p = solidAt(sd, s.t);
+    if (overlap(h.x, h.y + 0.02, HERO_W, HERO_H - 0.04, p.x, p.y, sd.w, sd.h)) {
+      if (prevX + HERO_W <= p.x + 0.05) h.x = p.x - HERO_W - 0.001;
+      else if (prevX >= p.x + sd.w - 0.05) h.x = p.x + sd.w + 0.001;
+      h.vx = 0;
+    }
+  }
+  const wasGround = h.onGround;
+  if (!h.onGround) {
+    h.y += h.vy * DT;
+    for (let i = 0; i < level.solids.length; i++) {
+      const sd = level.solids[i];
+      const p = solidAt(sd, s.t);
+      const top = p.y + sd.h;
+      if (h.x + HERO_W <= p.x + 0.02 || h.x >= p.x + sd.w - 0.02) continue;
+      if (h.vy <= 0 && prevY >= top - 0.05 && h.y <= top) {
+        h.y = top; h.vy = 0; h.onGround = true; h.standing = i; h.jumpsUsed = 0; h.rising = false;
+        break;
+      }
+      if (!sd.oneWay && h.vy > 0 && prevY + HERO_H <= p.y + 0.05 && h.y + HERO_H > p.y) { h.y = p.y - HERO_H; h.vy = 0; h.rising = false; }
+    }
+    if (h.onGround && !wasGround) {
+      s.events.push('land');
+      if (h.jumpBufferT > 0) { h.vy = JUMP_V; h.onGround = false; h.standing = -1; h.jumpsUsed = 1; h.rising = true; h.jumpBufferT = 0; s.jumps += 1; s.events.push('jump'); }
+    }
+  } else {
+    // walked off an edge?
+    const sd = level.solids[h.standing];
+    const p = sd ? solidAt(sd, s.t) : null;
+    const under = p && h.x + HERO_W > p.x + 0.02 && h.x < p.x + sd.w - 0.02;
+    if (!under) {
+      let found = -1;
+      for (let i = 0; i < level.solids.length; i++) {
+        const q = level.solids[i], qp = solidAt(q, s.t);
+        if (Math.abs(qp.y + q.h - h.y) < 0.05 && h.x + HERO_W > qp.x + 0.02 && h.x < qp.x + q.w - 0.02) { found = i; break; }
+      }
+      if (found >= 0) h.standing = found;
+      else { h.onGround = false; h.standing = -1; h.sinceGround = 0; h.vy = 0; }
+    }
+  }
+  if (h.onGround) h.sinceGround = 0;
+  else { h.sinceGround += DT; if (h.sinceGround >= COYOTE && h.jumpsUsed === 0) h.jumpsUsed = 1; }
+}
+
+function placeOnSwing(h: Hero, level: Level) {
+  const sw = h.swing!;
+  const k = level.hooks[sw.hook];
+  h.x = k.x + Math.sin(sw.ang) * sw.len - HERO_W / 2;
+  h.y = k.y - Math.cos(sw.ang) * sw.len - HERO_H / 2;
+}
+
+function swingStep(s: State, level: Level, input: Input) {
+  const h = s.hero;
+  const sw = h.swing!;
+  // a pendulum; holding left or right pumps it
+  const alpha = -(G / sw.len) * Math.sin(sw.ang) + input.dir * SWING_PUMP * Math.cos(sw.ang) - SWING_DAMP * sw.omega;
+  sw.omega += alpha * DT;
+  const prevAng = sw.ang;
+  sw.ang += sw.omega * DT;
+  if (sw.ang > 2.4) { sw.ang = 2.4; sw.omega = 0; }
+  if (sw.ang < -2.4) { sw.ang = -2.4; sw.omega = 0; }
+  const px = h.x, py = h.y;
+  placeOnSwing(h, level);
+  // swung into a rock? bounce back a little
+  for (const sd of level.solids) {
+    if (sd.oneWay) continue;
+    const p = solidAt(sd, s.t);
+    if (overlap(h.x, h.y, HERO_W, HERO_H, p.x, p.y, sd.w, sd.h)) { sw.ang = prevAng; sw.omega *= -0.3; h.x = px; h.y = py; break; }
+  }
+  if (Math.abs(sw.omega) > 0.01) h.facing = sw.omega > 0 ? 1 : -1;
+  if (!input.jump) {
+    // let go: fly off along the swing
+    h.vx = sw.omega * sw.len * Math.cos(sw.ang) * RELEASE_FLING;
+    h.vy = sw.omega * sw.len * Math.sin(sw.ang) * RELEASE_FLING + RELEASE_BOOST;
+    h.regrabHook = sw.hook; h.regrabT = REGRAB_T;
+    h.swing = null; h.onGround = false; h.standing = -1; h.sinceGround = COYOTE; h.jumpsUsed = 1; h.rising = false;
+    s.events.push('release');
+  }
+}
+
+function creaturesStep(s: State, level: Level) {
+  const h = s.hero;
+  const box = lathiBox(h);
+  for (let i = 0; i < level.creatures.length; i++) {
+    const def = level.creatures[i], c = s.creatures[i];
+    if (c.calmed) continue;
+    if (c.stunT > 0) c.stunT -= DT;
+    else if (def.fly) {
+      c.x += c.dir * def.speed * DT;
+      if (c.x < def.x0) { c.x = def.x0; c.dir = 1; } else if (c.x + def.w > def.x1) { c.x = def.x1 - def.w; c.dir = -1; }
+      c.y = def.y + def.fly.amp * Math.sin((2 * Math.PI * s.t) / def.fly.period);
+    } else {
+      c.x += c.dir * def.speed * DT;
+      if (c.x < def.x0) { c.x = def.x0; c.dir = 1; } else if (c.x + def.w > def.x1) { c.x = def.x1 - def.w; c.dir = -1; }
+    }
+    // the lathi
+    if (box && c.lastHitBy !== h.swingNo && overlap(box.x, box.y, box.w, box.h, c.x, c.y, def.w, def.h)) {
+      c.lastHitBy = h.swingNo;
+      c.hp -= 1; c.stunT = 0.4;
+      c.x = Math.max(def.x0, Math.min(def.x1 - def.w, c.x + h.facing * 0.6));
+      if (c.hp <= 0) { c.calmed = true; s.calmedCount += 1; s.events.push('calm'); }
+      else s.events.push('hitCreature');
+      continue;
+    }
+    // touching an angry creature hurts
+    if (h.invulnT <= 0 && overlap(h.x + 0.08, h.y + 0.02, HERO_W - 0.16, HERO_H - 0.1, c.x, c.y, def.w, def.h)) hurt(s, 'hit', c.x + def.w / 2);
+  }
+}
+
+function hurt(s: State, kind: 'hit' | 'fall', fromX: number) {
+  const h = s.hero;
+  s.hearts -= 1;
+  if (kind === 'hit') {
+    s.hits += 1;
+    // knocked back, away from what hit him
+    if (h.swing) h.swing = null;
+    h.vx = (h.x + HERO_W / 2 < fromX ? -1 : 1) * KNOCK_V; h.vy = 6; h.onGround = false; h.standing = -1; h.jumpsUsed = 1;
+  } else s.falls += 1;
+  h.invulnT = INVULN;
+  s.events.push(kind);
+  if (s.hearts <= 0) { s.status = 'lost'; s.events.push('lose'); }
+}
+
+function respawn(s: State) {
+  const h = s.hero;
+  h.x = s.checkpoint.x; h.y = s.checkpoint.y + 0.01; h.vx = 0; h.vy = 0;
+  h.onGround = false; h.standing = -1; h.swing = null; h.jumpsUsed = 1; h.sinceGround = COYOTE; h.rising = false;
+}
+
+/** 1 to 3 stars: ring the bell = 1; lose no more than one heart = +1; at least 70% of the shells = +1. */
+export function starsFor(s: State, level: Level): 0 | 1 | 2 | 3 {
+  if (s.status !== 'won') return 0;
+  let stars = 1;
+  if (s.hits + s.falls <= 1) stars += 1;
+  if (level.kaudi.length === 0 || s.kaudiCount >= Math.ceil(level.kaudi.length * 0.7)) stars += 1;
+  return stars as 1 | 2 | 3;
+}
+
+/** Points: shells 10, fruit 20, creatures calmed 40, hearts left 30, and a time bonus. */
+export function scoreFor(s: State, level: Level): number {
+  const base = s.kaudiCount * 10 + s.jamunCount * 20 + s.calmedCount * 40;
+  if (s.status !== 'won') return base;
+  const par = (level.finish.x - level.start.x) / RUN * 1.6 + 10;
+  return base + s.hearts * 30 + Math.max(0, Math.round((par - s.t) * 10));
+}

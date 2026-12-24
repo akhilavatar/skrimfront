@@ -432,6 +432,7 @@ const GAME_ART: Record<string, { emoji: string; bg: string }> = {
   bluffquiz:    { emoji: "🃏", bg: "from-orange-700 via-amber-600 to-yellow-500" },
   bubbleshooter:{ emoji: "🫧", bg: "from-cyan-600 via-sky-500 to-blue-400" },
   awaaz:        { emoji: "🐔", bg: "from-amber-500 via-orange-400 to-yellow-300" },
+  vanara:       { emoji: "🐒", bg: "from-green-500 via-emerald-400 to-lime-300" },
 };
 
 const CATEGORIES = [
@@ -443,6 +444,7 @@ const CATEGORIES = [
 
 const GAMES = [
   { id: "awaaz",         title: "Awaaz Uchhal",    category: "indian",   mode: "Solo · Shout to jump" },
+  { id: "vanara",        title: "Vanara Veer",     category: "indian",   mode: "Solo · Jump, swing, lathi" },
   { id: "gilli",         title: "Gilli Danda",     category: "indian",   mode: "Solo · Level Up" },
   { id: "lagori",        title: "Lagori",           category: "indian",   mode: "Solo · Level Up" },
   { id: "kancha",        title: "Kancha Strike",    category: "indian",   mode: "Solo · Level Up" },

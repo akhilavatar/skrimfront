@@ -1,0 +1,57 @@
+/**
+ * Vanara Veer — a plain 2D drawing for phones and browsers without WebGL.
+ * Same rules, simpler pictures.
+ */
+import { HERO_H, HERO_W, solidAt, type Level, type State } from './engine';
+import { kingdomTheme } from './theme';
+import type { Renderer } from './render3d';
+
+export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
+  const th = kingdomTheme(level.kingdom);
+  const ctx = canvas.getContext('2d')!;
+  let camX = level.start.x, camY = 0;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round((canvas.clientWidth || 360) * dpr);
+    canvas.height = Math.round((canvas.clientHeight || 240) * dpr);
+  }
+  resize();
+  function draw(s: State) {
+    const W = canvas.width, H = canvas.height, unit = H / 9, h = s.hero;
+    camX += (h.x - 4 - camX) * 0.15;
+    camY += (Math.max(0, h.y - 3) - camY) * 0.1;
+    const sx = (x: number) => (x - camX) * unit;
+    const sy = (y: number) => H - (y - camY + 2.5) * unit;
+    const sky = ctx.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, th.sky[0]); sky.addColorStop(1, th.sky[1]);
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = th.deep; ctx.fillRect(0, sy(-3), W, H);
+    for (const sd of level.solids) {
+      const p = solidAt(sd, s.t);
+      ctx.fillStyle = sd.skin === 'branch' || sd.skin === 'log' ? th.trunk : sd.skin === 'rock' ? '#78716c' : th.groundSide;
+      ctx.fillRect(sx(p.x), sy(p.y + sd.h), sd.w * unit, sd.h * unit);
+      if (sd.skin === 'jungle') { ctx.fillStyle = th.groundTop; ctx.fillRect(sx(p.x), sy(p.y + sd.h), sd.w * unit, 0.16 * unit); }
+    }
+    ctx.fillStyle = '#166534';
+    for (const hz of level.hazards) { const n = Math.max(2, Math.round(hz.w / 0.3)); for (let i = 0; i < n; i++) { const x0 = hz.x + (i / n) * hz.w; ctx.beginPath(); ctx.moveTo(sx(x0), sy(hz.y)); ctx.lineTo(sx(x0 + hz.w / n / 2), sy(hz.y + hz.h)); ctx.lineTo(sx(x0 + hz.w / n), sy(hz.y)); ctx.fill(); } }
+    ctx.strokeStyle = '#a16207'; ctx.lineWidth = unit * 0.06;
+    for (const k of level.hooks) { ctx.beginPath(); ctx.moveTo(sx(k.x), sy(k.y + 6)); ctx.lineTo(sx(k.x), sy(k.y)); ctx.stroke(); ctx.beginPath(); ctx.arc(sx(k.x), sy(k.y), unit * 0.14, 0, 7); ctx.stroke(); }
+    level.creatures.forEach((def, i) => {
+      const c = s.creatures[i];
+      ctx.fillStyle = c.calmed ? '#a16207' : '#3f3f46';
+      ctx.beginPath(); ctx.roundRect(sx(c.x), sy(c.y + def.h), def.w * unit, def.h * unit, unit * 0.3); ctx.fill();
+    });
+    ctx.fillStyle = '#fff7e6';
+    level.kaudi.forEach((k, i) => { if (!s.kaudi[i]) { ctx.beginPath(); ctx.ellipse(sx(k.x), sy(k.y), unit * 0.18, unit * 0.13, 0, 0, 7); ctx.fill(); } });
+    ctx.fillStyle = '#581c87';
+    level.jamun.forEach((k, i) => { if (!s.jamun[i]) { ctx.beginPath(); ctx.arc(sx(k.x), sy(k.y), unit * 0.18, 0, 7); ctx.fill(); } });
+    ctx.fillStyle = '#d97706'; ctx.fillRect(sx(level.finish.x), sy(level.finish.y + 2.8), unit * 0.2, unit * 2.8); ctx.fillRect(sx(level.finish.x + 1.1), sy(level.finish.y + 2.8), unit * 0.2, unit * 2.8); ctx.fillRect(sx(level.finish.x - 0.2), sy(level.finish.y + 2.9), unit * 1.7, unit * 0.2);
+    ctx.fillStyle = '#ca8a04'; ctx.beginPath(); ctx.arc(sx(level.finish.x + 0.65), sy(level.finish.y + 2.1), unit * 0.22, 0, 7); ctx.fill();
+    if (h.swing) { const k = level.hooks[h.swing.hook]; ctx.strokeStyle = '#8b5a2b'; ctx.beginPath(); ctx.moveTo(sx(h.x + HERO_W / 2), sy(h.y + HERO_H / 2)); ctx.lineTo(sx(k.x), sy(k.y)); ctx.stroke(); }
+    if (!(h.invulnT > 0 && Math.floor(s.t * 12) % 2 === 0)) {
+      ctx.fillStyle = '#8b5a2b'; ctx.beginPath(); ctx.ellipse(sx(h.x + HERO_W / 2), sy(h.y + HERO_H / 2), unit * HERO_W / 2, unit * HERO_H / 2, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#f1c27d'; ctx.beginPath(); ctx.arc(sx(h.x + HERO_W / 2 + h.facing * 0.15), sy(h.y + HERO_H * 0.8), unit * 0.14, 0, 7); ctx.fill();
+      if (h.attackT > 0) { ctx.strokeStyle = '#d6b46a'; ctx.lineWidth = unit * 0.08; ctx.beginPath(); ctx.moveTo(sx(h.x + HERO_W / 2), sy(h.y + 0.6)); ctx.lineTo(sx(h.x + HERO_W / 2 + h.facing * 1.3), sy(h.y + 0.4)); ctx.stroke(); }
+    }
+  }
+  return { draw, resize, dispose() {} };
+}

@@ -1,0 +1,155 @@
+/**
+ * Vanara Veer — 3D models made in code from simple shapes (nothing to
+ * download). Veer faces +x. Creatures are about their game size, standing on
+ * y = 0. Parts named 'leg' swing while walking.
+ */
+import * as THREE from 'three';
+
+export const lambert = (color: string) => new THREE.MeshLambertMaterial({ color });
+export function put(g: THREE.Object3D, geo: THREE.BufferGeometry, color: string | THREE.Material, x = 0, y = 0, z = 0, name = ''): THREE.Mesh {
+  const m = new THREE.Mesh(geo, typeof color === 'string' ? lambert(color) : color);
+  m.position.set(x, y, z); if (name) m.name = name; g.add(m); return m;
+}
+export const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+export const ball = (r: number, seg = 10) => new THREE.SphereGeometry(r, seg, Math.max(6, seg - 2));
+export const cyl = (rt: number, rb: number, h: number, seg = 10) => new THREE.CylinderGeometry(rt, rb, h, seg);
+export const cone = (r: number, h: number, seg = 8) => new THREE.ConeGeometry(r, h, seg);
+
+export interface VeerModel {
+  group: THREE.Group; body: THREE.Group;
+  arms: THREE.Group[]; legs: THREE.Group[];
+  tail: THREE.Group; lathi: THREE.Group; head: THREE.Object3D;
+}
+
+function limb(g: THREE.Object3D, x: number, y: number, z: number, len: number, r: number, mat: THREE.Material, hand?: THREE.Material): THREE.Group {
+  const p = new THREE.Group(); p.position.set(x, y, z);
+  const m = new THREE.Mesh(cyl(r, r * 0.85, len, 6), mat); m.position.y = -len / 2; p.add(m);
+  if (hand) { const h = new THREE.Mesh(ball(r * 1.3, 6), hand); h.position.y = -len; p.add(h); }
+  g.add(p); return p;
+}
+
+/** Veer: a young brown monkey with a saffron headband and a bamboo lathi. */
+export function buildVeer(): VeerModel {
+  const g = new THREE.Group();
+  const body = new THREE.Group(); g.add(body);
+  const fur = lambert('#8b5a2b'), face = lambert('#f1c27d'), dark = lambert('#111827'), band = lambert('#f97316');
+  const torso = put(body, ball(0.26, 12), fur, 0, 0.5, 0); torso.scale.set(0.95, 1.15, 0.85);
+  put(body, ball(0.17, 10), face, 0.06, 0.48, 0).scale.set(0.6, 1, 0.9); // belly
+  const head = new THREE.Group(); head.position.set(0.04, 0.86, 0); body.add(head);
+  put(head, ball(0.2, 12), fur);
+  put(head, ball(0.14, 10), face, 0.1, -0.03, 0).scale.set(0.8, 0.9, 1.1);
+  for (const z of [0.07, -0.07]) put(head, ball(0.03, 6), dark, 0.2, 0.03, z);
+  put(head, ball(0.025, 6), dark, 0.23, -0.05, 0); // nose
+  for (const z of [0.2, -0.2]) put(head, ball(0.07, 8), face, -0.02, 0.02, z).scale.set(0.5, 1, 0.4); // ears
+  const hb = put(head, new THREE.TorusGeometry(0.2, 0.03, 6, 18), band, 0, 0.08, 0); hb.rotation.x = Math.PI / 2;
+  const knot = put(head, cone(0.05, 0.16, 5), band, -0.22, 0.06, 0); knot.rotation.z = Math.PI / 2 + 0.4;
+  const arms = [0.22, -0.22].map((z) => limb(body, 0.02, 0.66, z, 0.34, 0.05, fur, face));
+  const legs = [0.11, -0.11].map((z) => limb(body, 0, 0.3, z, 0.3, 0.06, fur, face));
+  // the tail: a chain of segments that curls
+  const tail = new THREE.Group(); tail.position.set(-0.22, 0.36, 0); body.add(tail);
+  let parent: THREE.Object3D = tail;
+  for (let i = 0; i < 6; i++) {
+    const seg = new THREE.Group(); seg.name = 'tailseg';
+    seg.position.set(i === 0 ? 0 : -0.13, 0, 0);
+    const m = new THREE.Mesh(cyl(0.035 - i * 0.003, 0.035 - i * 0.003, 0.14, 5), fur); m.rotation.z = Math.PI / 2; m.position.x = -0.065; seg.add(m);
+    parent.add(seg); parent = seg;
+  }
+  // the lathi, held in the front hand
+  const lathi = new THREE.Group(); lathi.position.set(0, -0.34, 0); arms[0].add(lathi);
+  const stick = put(lathi, cyl(0.025, 0.025, 1.1, 6), '#d6b46a'); stick.rotation.z = Math.PI / 2; stick.position.x = 0.3;
+  for (const x of [-0.1, 0.3, 0.7]) { const r = put(lathi, cyl(0.03, 0.03, 0.03, 6), '#92400e', x, 0, 0); r.rotation.z = Math.PI / 2; }
+  return { group: g, body, arms, legs, tail, lathi, head };
+}
+
+/** A thorn boar: dark, with thorns on its back. Calmed, it turns brown and the thorns fall off. */
+export function buildBoar(): THREE.Group {
+  const g = new THREE.Group();
+  const hide = lambert('#3f3f46'), tusk = lambert('#fef3c7'), red = lambert('#dc2626');
+  const torso = put(g, ball(0.42, 12), hide, 0, 0.42, 0, 'hide'); torso.scale.set(1.3, 0.85, 0.85);
+  const head = put(g, box(0.36, 0.32, 0.34), hide, -0.55, 0.42, 0, 'hide'); head.rotation.z = -0.15;
+  put(g, cyl(0.1, 0.12, 0.12, 8), '#a8a29e', -0.76, 0.36, 0).rotation.z = Math.PI / 2; // snout
+  for (const z of [0.12, -0.12]) { const t = put(g, cone(0.03, 0.18, 5), tusk, -0.72, 0.28, z); t.rotation.z = 0.9; put(g, ball(0.035, 6), red, -0.62, 0.52, z, 'eye'); }
+  for (let i = 0; i < 6; i++) { const th = put(g, cone(0.05, 0.22, 4), '#14532d', 0.35 - i * 0.14, 0.82 - Math.abs(i - 2.5) * 0.02, 0, 'thorn'); th.rotation.z = 0.3; }
+  for (const [x, z] of [[-0.3, 0.2], [0.3, 0.2], [-0.3, -0.2], [0.3, -0.2]]) put(g, box(0.1, 0.24, 0.1), hide, x, 0.12, z, 'leg');
+  return g;
+}
+
+export function setCalmed(m: THREE.Object3D, calm: boolean) {
+  m.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (o.name === 'thorn') o.visible = !calm;
+    if (o.name === 'hide') (mesh.material as THREE.MeshLambertMaterial).color.set(calm ? '#a16207' : '#3f3f46');
+    if (o.name === 'eye') (mesh.material as THREE.MeshLambertMaterial).color.set(calm ? '#111827' : '#dc2626');
+  });
+}
+
+export function buildThorns(w: number, h: number): THREE.Group {
+  const g = new THREE.Group();
+  const n = Math.max(2, Math.round(w / 0.25));
+  for (let i = 0; i < n; i++) for (const z of [-0.3, 0, 0.3]) {
+    const c = put(g, cone(0.1, h, 4), i % 2 ? '#166534' : '#3f6212', (i + 0.5) * (w / n), h / 2, z + (i % 2) * 0.1);
+    c.rotation.z = (i % 3 - 1) * 0.2;
+  }
+  return g;
+}
+
+/** A hook: a rope hanging from above, a branch sticking out of a trunk, or a bell. Its grab point is at (0,0). */
+export function buildHook(skin: 'branch' | 'rope' | 'bell', trunk: string, leaf: string): THREE.Group {
+  const g = new THREE.Group();
+  if (skin === 'rope') {
+    const r = put(g, cyl(0.04, 0.04, 6, 5), '#a16207', 0, 3, 0); r.name = 'rope';
+    put(g, new THREE.TorusGeometry(0.14, 0.035, 5, 12), '#92400e', 0, 0, 0);
+    put(g, ball(0.6, 8), leaf, 0, 6.2, 0).scale.set(2, 0.8, 1.2);
+  } else if (skin === 'branch') {
+    put(g, cyl(0.25, 0.32, 9, 8), trunk, -1.6, -2.5, -0.6);
+    const b = put(g, cyl(0.08, 0.12, 2, 6), trunk, -0.7, 0.12, -0.3); b.rotation.z = Math.PI / 2 - 0.15;
+    put(g, ball(1.3, 8), leaf, -1.6, 2.2, -0.6).scale.set(1.4, 1, 1);
+    put(g, ball(0.25, 6), leaf, 0.1, 0.25, -0.2);
+  } else {
+    put(g, cyl(0.03, 0.03, 4, 5), '#57534e', 0, 2.3, 0);
+    const bell = put(g, cyl(0.16, 0.3, 0.4, 12), '#b45309', 0, 0.15, 0);
+    bell.name = 'bell';
+    put(g, ball(0.06, 6), '#78350f', 0, -0.1, 0);
+  }
+  return g;
+}
+
+/** The torana gate with its big bell, where every level ends. */
+export function buildGate(): { group: THREE.Group; bell: THREE.Object3D } {
+  const g = new THREE.Group();
+  const stone = lambert('#d97706'), dark = lambert('#92400e');
+  for (const x of [0, 1.2]) put(g, cyl(0.12, 0.16, 2.8, 10), stone, x, 1.4, -0.4);
+  put(g, box(1.7, 0.18, 0.4), dark, 0.6, 2.85, -0.4);
+  put(g, box(1.4, 0.14, 0.36), stone, 0.6, 2.6, -0.4);
+  const marigold = [lambert('#f97316'), lambert('#facc15')];
+  for (let i = 0; i <= 10; i++) { const a = i / 10; put(g, ball(0.06, 6), marigold[i % 2], a * 1.2, 2.45 - Math.sin(a * Math.PI) * 0.25, -0.2); }
+  const bell = new THREE.Group(); bell.position.set(0.6, 2.5, -0.4); g.add(bell);
+  put(bell, cyl(0.02, 0.02, 0.3, 4), '#57534e', 0, -0.15, 0);
+  put(bell, cyl(0.12, 0.24, 0.32, 12), '#ca8a04', 0, -0.45, 0);
+  return { group: g, bell };
+}
+
+export function buildFlag(): { group: THREE.Group; cloth: THREE.Mesh } {
+  const g = new THREE.Group();
+  put(g, cyl(0.04, 0.04, 2, 6), '#a8a29e', 0, 1, 0);
+  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.4), new THREE.MeshLambertMaterial({ color: '#a855f7', side: THREE.DoubleSide }));
+  cloth.position.set(0.32, 1.75, 0); g.add(cloth);
+  return { group: g, cloth };
+}
+
+/** Jungle trees and hills behind the level. */
+export function buildBackground(scene: THREE.Scene, span: number, seed: number, trunk: string, leaf: string, low: boolean) {
+  let r = seed >>> 0;
+  const rnd = () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; };
+  const trunkMat = lambert(trunk), leafMats = [lambert(leaf), lambert('#166534'), lambert('#65a30d')];
+  const step = low ? 5 : 3;
+  for (let x = -10; x < span; x += step + rnd() * 2) {
+    const z = -4 - rnd() * 8, h = 4 + rnd() * 5;
+    put(scene, cyl(0.25, 0.4, h, 6), trunkMat, x, h / 2 - 1, z);
+    const c = put(scene, ball(1.5 + rnd(), 8), leafMats[Math.floor(rnd() * 3)], x, h, z); c.scale.set(1.3, 1, 1);
+    if (!low && rnd() < 0.5) { const v = put(scene, cyl(0.02, 0.02, h * 0.6, 4), '#365314', x + 0.6, h * 0.65, z + 0.5); v.rotation.z = 0.05; }
+  }
+  for (let x = -20; x < span + 20; x += 18) {
+    const hill = put(scene, ball(10 + rnd() * 6, 10), '#4d7c0f', x, -6, -30); hill.scale.set(1.6, 0.9, 0.6);
+  }
+}

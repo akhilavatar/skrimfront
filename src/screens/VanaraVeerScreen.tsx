@@ -1,0 +1,376 @@
+/**
+ * Vanara Veer — the monkey platformer. Veer runs through ten Indian kingdoms,
+ * jumps (and jumps again in the air), swings by his tail from ropes and
+ * branches, and calms corrupted creatures with his bamboo lathi. Creatures
+ * are healed, never killed. Every level ends by ringing the bell of a torana
+ * gate.
+ *
+ * Two views: the kingdom and level map, and the game. All rules are in
+ * lib/vanara/engine.ts (the same code the level checker uses). The picture is
+ * 2.5D with Three.js (lib/vanara/render3d.ts, downloaded only when used), or
+ * a plain 2D drawing where WebGL doesn't work.
+ *
+ * Controls, keyboard: ← → or A D to run, Space / W / ↑ to jump (press again
+ * in the air to jump again; hold near a rope or branch to grab it with the
+ * tail, let go to fly off), J to swing the lathi, Esc / P pause, R restart.
+ * Touch: ◀ ▶ on the left; Jump and Lathi on the right.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, Heart, Lock, Pause, RefreshCw, Star, Trophy } from 'lucide-react';
+import confetti from 'canvas-confetti';
+import { GamePauseSheet } from '../components/games/GamePauseSheet';
+import { useGameNav } from '../lib/gameNav';
+import { useGameScoreSession } from '../hooks/useGameScoreSession';
+import { DT, HEARTS, newState, scoreFor, starsFor, step, type Input, type Level, type State } from '../lib/vanara/engine';
+import { getLevel, KINGDOM_SIZE, levelsAvailable } from '../lib/vanara/levels';
+import { KINGDOMS, kingdomTheme } from '../lib/vanara/theme';
+import { cachedAll, kingdomOpen, levelOpen, loadAll, nextInKingdom, saveLevel, starsAt, totalStars, UNLOCK_AFTER, type KingdomProgress } from '../lib/vanara/progress';
+import type { Renderer } from '../lib/vanara/render3d';
+import { create2D } from '../lib/vanara/render2d';
+
+const PAGE = 100;
+const fmt = (n: number) => n.toLocaleString('en-IN');
+
+function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
+function quality(): 'low' | 'medium' | 'high' {
+  const cores = navigator.hardwareConcurrency || 4, mem = (navigator as any).deviceMemory || 4;
+  if (cores <= 4 || mem <= 3) return 'low';
+  if (cores <= 6) return 'medium';
+  return 'high';
+}
+/** Kingdoms that have levels so far (players never see a total). */
+function kingdomsWithLevels(): number { return Math.min(KINGDOMS.length, Math.ceil(levelsAvailable() / KINGDOM_SIZE)); }
+
+// ---------------------------------------------------------------- map
+
+function KingdomMap({ all, onPlay }: { all: KingdomProgress; onPlay: (level: number) => void }) {
+  const count = kingdomsWithLevels();
+  const open = Array.from({ length: count }, (_, i) => i + 1).filter((k) => kingdomOpen(all, k));
+  const [kingdom, setKingdom] = useState(open[open.length - 1] ?? 1);
+  const base = (kingdom - 1) * KINGDOM_SIZE;
+  const next = Math.min(nextInKingdom(all, kingdom), levelsAvailable());
+  const [page, setPage] = useState(Math.floor((next - base - 1) / PAGE));
+  useEffect(() => { setPage(Math.floor((Math.min(nextInKingdom(all, kingdom), levelsAvailable()) - base - 1) / PAGE)); }, [all, kingdom, base]);
+  const pages = Math.floor((next - base - 1) / PAGE) + 1;
+  const first = base + page * PAGE + 1;
+  const last = Math.min(first + PAGE - 1, base + KINGDOM_SIZE, levelsAvailable());
+  const th = kingdomTheme(kingdom);
+  const allDone = next >= levelsAvailable() && starsAt(all, levelsAvailable()) > 0;
+
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--bottom-nav-h)+3rem)] w-full">
+      <div className="max-w-xl mx-auto w-full">
+        <div className="flex gap-2 overflow-x-auto pb-2 mb-3 -mx-1 px-1">
+          {KINGDOMS.slice(0, count).map((k) => {
+            const isOpen = kingdomOpen(all, k.kingdom);
+            return (
+              <button key={k.kingdom} disabled={!isOpen} onClick={() => setKingdom(k.kingdom)} aria-label={`${k.name}${isOpen ? '' : ', locked'}`}
+                className={`shrink-0 min-w-[150px] rounded-2xl p-3 text-left border bg-gradient-to-br ${k.card} ${k.kingdom === kingdom ? 'border-white' : 'border-white/10'} ${isOpen ? '' : 'opacity-40'}`}>
+                <p className="text-2xl leading-none">{isOpen ? k.emoji : '🔒'}</p>
+                <p className="text-black/80 font-black text-sm mt-1">{k.name}</p>
+                <p className="text-black/60 text-[11px] font-bold">{isOpen ? `★ ${fmt(all[k.kingdom - 1]?.totalStars ?? 0)}` : `Opens after level ${fmt((k.kingdom - 2) * KINGDOM_SIZE + UNLOCK_AFTER)}`}</p>
+              </button>
+            );
+          })}
+        </div>
+        <div className={`rounded-3xl bg-gradient-to-br ${th.card} p-4 mb-4 flex items-center gap-3`}>
+          <div className="flex-1">
+            <p className="text-black/60 text-xs font-bold uppercase tracking-widest">{allDone ? 'More levels soon' : th.name}</p>
+            <p className="text-black text-2xl font-black">Level {fmt(next)}</p>
+            <p className="text-black/70 text-xs font-bold flex items-center gap-1 mt-0.5"><Star className="w-3 h-3 fill-black/70" /> {fmt(totalStars(all))} stars · {th.tagline}</p>
+          </div>
+          <button onClick={() => onPlay(next)} className="px-6 py-3 rounded-2xl bg-black text-white font-black">Play</button>
+        </div>
+        <div className="flex items-center gap-2 mb-3">
+          <button onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0} aria-label="Previous levels" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30"><ChevronLeft className="w-4 h-4 text-white" /></button>
+          <p className="flex-1 text-center text-white font-black text-sm">Levels {fmt(first)}–{fmt(last)}</p>
+          <button onClick={() => setPage((p) => Math.min(pages - 1, p + 1))} disabled={page >= pages - 1} aria-label="Next levels" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30"><ChevronRight className="w-4 h-4 text-white" /></button>
+        </div>
+        <div className="grid grid-cols-5 gap-2">
+          {Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i).map((lvl) => {
+            const isOpen = levelOpen(all, lvl);
+            const st = starsAt(all, lvl);
+            return (
+              <button key={lvl} disabled={!isOpen} onClick={() => onPlay(lvl)} aria-label={`Level ${lvl}${isOpen ? (lvl === next ? ', play next' : '') : ', locked'}`}
+                className={`aspect-square rounded-2xl border flex flex-col items-center justify-center gap-0.5 active:scale-95 transition
+                  ${!isOpen ? 'bg-white/[0.02] border-white/5 text-white/20' : lvl === next ? 'bg-emerald-400/20 border-emerald-300 text-white' : 'bg-white/5 border-white/10 text-white'}`}>
+                {!isOpen ? <Lock className="w-3.5 h-3.5" /> : <span className="text-sm font-black leading-none">{lvl}</span>}
+                {isOpen && <span className="text-[10px] leading-none text-yellow-300">{st ? '★'.repeat(st) + '☆'.repeat(3 - st) : lvl === next ? 'play' : ''}</span>}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-center text-white/60 text-xs mt-4">Ring the bell to finish. Creatures you beat are healed, never hurt.</p>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the game
+
+interface Hud { kaudi: number; hearts: number; progress: number }
+interface Result { won: boolean; stars: number; score: number; kaudi: number; total: number; calmed: number }
+interface GameProps { levelNo: number; all: KingdomProgress; onSaved: () => void; onMap: () => void; onNext: () => void }
+
+/** What the touch buttons and keys are holding right now. */
+interface Held { left: boolean; right: boolean; jump: boolean; attack: boolean }
+
+function Game(props: GameProps) {
+  const [level, setLevel] = useState<Level | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setLevel(null); setFailed(false);
+    const t = setTimeout(() => { try { setLevel(getLevel(props.levelNo)); } catch { setFailed(true); } }, 20);
+    return () => clearTimeout(t);
+  }, [props.levelNo]);
+  if (failed) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center gap-4 p-6 text-center">
+        <p className="text-white font-black text-xl">This level isn't here yet</p>
+        <button onClick={props.onMap} className="px-5 py-3 rounded-2xl bg-white/10 text-white font-bold">Back to levels</button>
+      </div>
+    );
+  }
+  if (!level) return <div className="flex-1 flex items-center justify-center text-white/70 text-sm font-bold">Getting the level ready…</div>;
+  return <Play {...props} level={level} />;
+}
+
+function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { level: Level }) {
+  const th = kingdomTheme(level.kingdom);
+  const open = levelOpen(all, levelNo);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rendererRef = useRef<Renderer | null>(null);
+  const stateRef = useRef<State>(newState(level));
+  const held = useRef<Held>({ left: false, right: false, jump: false, attack: false });
+  const [phase, setPhase] = useState<'ready' | 'playing' | 'result'>('ready');
+  const phaseRef = useRef(phase); phaseRef.current = phase;
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false); pausedRef.current = paused;
+  const [hud, setHud] = useState<Hud>({ kaudi: 0, hearts: HEARTS, progress: 0 });
+  const [result, setResult] = useState<Result | null>(null);
+  const [loading, setLoading] = useState(true);
+  const score = useGameScoreSession('vanara_play');
+  const submitFinalScore = score.submitFinalScore;
+  const finishedRef = useRef(false);
+  const nextOpen = levelNo < levelsAvailable();
+
+  const start = useCallback(() => {
+    stateRef.current = newState(level);
+    held.current = { left: false, right: false, jump: false, attack: false };
+    setResult(null);
+    setHud({ kaudi: 0, hearts: HEARTS, progress: 0 });
+    finishedRef.current = false;
+    score.beginSession();
+    setPhase('playing');
+  }, [level, score.beginSession]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const finish = useCallback((s: State) => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    const won = s.status === 'won';
+    const stars = starsFor(s, level);
+    const pts = scoreFor(s, level);
+    setResult({ won, stars, score: pts, kaudi: s.kaudiCount, total: level.kaudi.length, calmed: s.calmedCount });
+    setPhase('result');
+    void submitFinalScore(pts, { level: levelNo, won });
+    if (won) {
+      confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
+      void saveLevel(levelNo, stars as 1 | 2 | 3, pts).then(onSaved);
+    }
+  }, [level, levelNo, onSaved, submitFinalScore]);
+
+  // picture: 3D where possible, 2D otherwise
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv || !open) return;
+    let cancelled = false;
+    setLoading(true);
+    const use2D = () => { if (!cancelled) { rendererRef.current = create2D(cv, level); setLoading(false); } };
+    if (hasWebGL()) {
+      import('../lib/vanara/render3d').then(({ create3D }) => {
+        if (cancelled) return;
+        try { rendererRef.current = create3D(cv, level, { quality: quality() }); setLoading(false); } catch { use2D(); }
+      }).catch(use2D);
+    } else use2D();
+    const onResize = () => rendererRef.current?.resize();
+    window.addEventListener('resize', onResize);
+    return () => { cancelled = true; window.removeEventListener('resize', onResize); rendererRef.current?.dispose(); rendererRef.current = null; };
+  }, [level, open]);
+
+  // the loop: fixed steps of 1/60 s, drawn every frame
+  useEffect(() => {
+    if (!open) return;
+    let raf = 0, last = 0, acc = 0;
+    const loop = (now: number) => {
+      const s = stateRef.current;
+      const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+      last = now;
+      if (phaseRef.current === 'playing' && !pausedRef.current) {
+        acc += dt;
+        const k = held.current;
+        const inp: Input = { dir: k.right && !k.left ? 1 : k.left && !k.right ? -1 : 0, jump: k.jump, attack: k.attack };
+        while (acc >= DT && s.status === 'playing') { step(s, level, inp); acc -= DT; }
+        s.events.length = 0;
+        if (s.status !== 'playing') finish(s);
+        const progress = Math.max(0, Math.min(1, (s.hero.x - level.start.x) / (level.finish.x - level.start.x)));
+        setHud((h) => (h.kaudi !== s.kaudiCount || h.hearts !== s.hearts || Math.abs(h.progress - progress) > 0.01 ? { kaudi: s.kaudiCount, hearts: s.hearts, progress } : h));
+      } else acc = 0;
+      try { rendererRef.current?.draw(s); } catch { /* a broken frame shouldn't stop the game */ }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [level, open, finish]);
+
+  const pause = () => { if (phaseRef.current === 'playing') setPaused(true); };
+
+  // keyboard
+  const keyRef = useRef<(e: KeyboardEvent, down: boolean) => void>(() => {});
+  keyRef.current = (e, down) => {
+    if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+    const k = e.key;
+    const map: Record<string, keyof Held> = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ' ': 'jump', ArrowUp: 'jump', w: 'jump', W: 'jump', j: 'attack', J: 'attack' };
+    const act = map[k];
+    if (act) {
+      e.preventDefault();
+      if (down && (act === 'jump' || act === 'attack') && phaseRef.current === 'ready') { start(); return; }
+      if (down && act === 'jump' && phaseRef.current === 'result') { if (result?.won && nextOpen) onNext(); else start(); return; }
+      held.current[act] = down;
+      return;
+    }
+    if (!down) return;
+    if (k === 'Enter' && phaseRef.current !== 'playing') { e.preventDefault(); if (phaseRef.current === 'ready') start(); else if (result?.won && nextOpen) onNext(); else start(); return; }
+    if ((k === 'p' || k === 'P' || k === 'Escape') && phaseRef.current === 'playing') { e.preventDefault(); setPaused((p) => !p); return; }
+    if (k === 'r' || k === 'R') { e.preventDefault(); start(); }
+  };
+  useEffect(() => {
+    const dn = (e: KeyboardEvent) => keyRef.current(e, true);
+    const up = (e: KeyboardEvent) => keyRef.current(e, false);
+    const blur = () => { held.current = { left: false, right: false, jump: false, attack: false }; };
+    window.addEventListener('keydown', dn); window.addEventListener('keyup', up); window.addEventListener('blur', blur);
+    return () => { window.removeEventListener('keydown', dn); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); };
+  }, []);
+  useEffect(() => {
+    const onHide = () => { if (document.hidden && phaseRef.current === 'playing') setPaused(true); };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, []);
+
+  // quick play from the Games list: start at once
+  const [params] = useSearchParams();
+  useEffect(() => { if (params.get('quick') === '1' && open) start(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+
+  if (!open) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center gap-4 p-6 text-center">
+        <Lock className="w-10 h-10 text-white/40" />
+        <p className="text-white font-black text-xl">Level {fmt(levelNo)} is locked</p>
+        <p className="text-white/50 text-sm">Finish the levels before it first.</p>
+        <button onClick={onMap} className="px-5 py-3 rounded-2xl bg-white/10 text-white font-bold">Levels</button>
+      </div>
+    );
+  }
+
+  /** A touch button that holds `act` while pressed. */
+  const hold = (act: keyof Held) => ({
+    onPointerDown: (e: React.PointerEvent) => { e.preventDefault(); (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); if (phaseRef.current === 'ready') { start(); } held.current[act] = true; },
+    onPointerUp: () => { held.current[act] = false; },
+    onPointerCancel: () => { held.current[act] = false; },
+    onLostPointerCapture: () => { held.current[act] = false; },
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    style: { touchAction: 'none' as const },
+  });
+  const btn = 'rounded-2xl font-black select-none active:scale-95 transition';
+
+  return (
+    <>
+      <GamePauseSheet open={paused} onResume={() => setPaused(false)} onRestart={() => { setPaused(false); start(); }} onQuit={() => { setPaused(false); onMap(); }} quitLabel="Quit to levels" />
+      <div className="flex items-center justify-between px-4 pt-4 pb-2">
+        <button onClick={onMap} aria-label="Back to levels" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
+        <div className="text-center">
+          <p className="text-white font-black text-lg">Level {fmt(levelNo)}</p>
+          <p className="text-emerald-300 text-xs font-bold">{level.name} · {th.name}</p>
+        </div>
+        <button onClick={pause} aria-label="Pause" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Pause className="w-4 h-4 text-white" /></button>
+      </div>
+      <div className="flex items-center justify-center gap-3 px-4 pb-2 text-xs font-bold">
+        <span className="flex items-center gap-0.5" aria-label={`${hud.hearts} hearts left`}>{Array.from({ length: HEARTS }, (_, i) => <Heart key={i} className={`w-4 h-4 ${i < hud.hearts ? 'fill-red-500 text-red-500' : 'text-white/20'}`} />)}</span>
+        <span className="px-2.5 py-1 rounded-full bg-white/5 text-amber-100">🐚 {hud.kaudi}/{level.kaudi.length}</span>
+        <div className="flex-1 max-w-[140px] h-2 rounded-full bg-white/10 overflow-hidden" aria-hidden="true"><div className="h-full bg-emerald-400" style={{ width: `${hud.progress * 100}%` }} /></div>
+      </div>
+
+      <div className="relative mx-3 rounded-3xl overflow-hidden border border-white/10 select-none" style={{ touchAction: 'none' }} onContextMenu={(e) => e.preventDefault()}>
+        <canvas ref={canvasRef} className="block w-full" style={{ height: 'min(58dvh, 66vw)' }} />
+        {loading && <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-white text-sm font-bold">Getting the level ready…</div>}
+        {phase === 'ready' && !loading && (
+          <button onClick={start} className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 text-center p-4">
+            <span className="text-white text-2xl font-black">{level.name}</span>
+            <span className="text-white/80 text-sm mt-1 max-w-xs">Run, jump twice, hold jump near a rope to swing, and press Lathi to calm creatures. Ring the bell at the gate.</span>
+            <span className="mt-4 px-5 py-2.5 rounded-2xl bg-emerald-400 text-black font-black">Tap to start</span>
+          </button>
+        )}
+        {phase === 'result' && result && (
+          <div className="absolute inset-0 flex items-center justify-center bg-black/60 p-4">
+            <div className="w-full max-w-xs rounded-3xl bg-[#0F0F17] border border-white/10 p-5 text-center">
+              <p className="text-white text-xl font-black">{result.won ? '🔔 Bell rung!' : 'Out of hearts'}</p>
+              {result.won && <p className="text-3xl mt-1" aria-label={`${result.stars} stars`}>{'★'.repeat(result.stars)}<span className="text-white/20">{'★'.repeat(3 - result.stars)}</span></p>}
+              <p className="text-white/70 text-sm mt-2">🐚 {result.kaudi}/{result.total} · 💚 {result.calmed} calmed · {fmt(result.score)} points</p>
+              <p className="text-amber-300 text-xs font-bold mt-1 min-h-4">
+                {score.saveState === 'saving' ? 'Saving…' : score.coinsAwarded ? `+${fmt(score.coinsAwarded)} coins` : score.saveState === 'failed' ? (score.saveMessage ?? 'Not saved') : ''}
+              </p>
+              <div className="flex gap-2 mt-4">
+                <button onClick={start} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold flex items-center justify-center gap-1"><RefreshCw className="w-4 h-4" /> {result.won ? 'Replay' : 'Try again'}</button>
+                {result.won && nextOpen && <button onClick={onNext} className="flex-1 py-3 rounded-2xl bg-emerald-400 text-black font-black">Next</button>}
+              </div>
+              <button onClick={onMap} className="w-full mt-2 py-2.5 rounded-2xl text-white/70 text-sm font-bold">Levels</button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-end justify-between px-4 pt-3 gap-3">
+        <div className="flex gap-2">
+          <button aria-label="Left" className={`${btn} w-16 h-16 bg-white/10 text-white text-xl active:bg-white/25`} {...hold('left')}>◀</button>
+          <button aria-label="Right" className={`${btn} w-16 h-16 bg-white/10 text-white text-xl active:bg-white/25`} {...hold('right')}>▶</button>
+        </div>
+        <div className="flex gap-2 items-end">
+          <button aria-label="Lathi" className={`${btn} w-16 h-16 bg-orange-500 text-black text-sm active:bg-orange-400`} {...hold('attack')}>🪵<span className="block text-[10px]">Lathi</span></button>
+          <button aria-label="Jump" className={`${btn} w-20 h-20 bg-emerald-400 text-black text-sm active:bg-emerald-300`} {...hold('jump')}>⬆<span className="block text-[11px]">Jump</span></button>
+        </div>
+      </div>
+      <p className="text-white/45 text-[11px] text-center px-4 pt-2">Keys: ← → run · Space jump · J lathi · Esc pause</p>
+    </>
+  );
+}
+
+export default function VanaraVeerScreen() {
+  const [params] = useSearchParams();
+  const nav = useGameNav();
+  const navigate = useNavigate();
+  const [all, setAll] = useState<KingdomProgress>(cachedAll);
+  const playing = Number(params.get('level')) || -1;
+  const reload = useCallback(() => { loadAll().then(setAll); }, []);
+  useEffect(() => { reload(); }, [reload]);
+  const play = (lvl: number) => nav.openLevel({ level: String(lvl) });
+
+  return (
+    <div className="h-[100dvh] bg-[#07110b] flex flex-col overflow-hidden">
+      {playing >= 1 ? (
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col pb-[calc(var(--bottom-nav-h)+2rem)]">
+          <Game key={playing} levelNo={playing} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+        </div>
+      ) : (
+        <>
+          <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
+            <button onClick={nav.exit} aria-label="Back" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
+            <p className="text-white font-black text-lg">Vanara Veer 🐒</p>
+            <button onClick={() => navigate('/games/leaderboard')} aria-label="Leaderboard" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
+          </div>
+          <KingdomMap all={all} onPlay={play} />
+        </>
+      )}
+    </div>
+  );
+}
+
