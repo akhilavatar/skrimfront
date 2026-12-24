@@ -97,8 +97,8 @@ export function create3D(canvas: HTMLCanvasElement, season: SeasonDef, opts: Ren
       return;
     }
     plantGroups[i] = null; furrows[i] = null; mulches[i] = null; bunds[i] = null; drips[i] = null; bugs[i] = null;
-    if (ch === 'G') {
-      // a pond can be dug here later
+    if (ch === 'G' || ch === 'P') {
+      // a pond can be dug here later (P: an old pond or tank, there from the start)
       const p = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.04, 0.9), new THREE.MeshLambertMaterial({ color: '#0ea5e9', transparent: true, opacity: 0.9 }));
       p.position.set(cx, 0.01, cz); p.visible = false; p.userData.i = i; scene.add(p); ponds.push(p);
     }

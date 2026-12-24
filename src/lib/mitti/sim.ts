@@ -130,7 +130,7 @@ export interface SeasonDef {
   /** native seed varieties: yield ×this per crop */
   bonus?: Record<string, number>;
   /** season maker notes for the screen: farm, year, what's new, challenge */
-  meta?: { farm: number; farmName: string; year: number; challenge?: string; finale?: 'farm' | 'region'; newThing?: string;
+  meta?: { farm: number; farmName: string; year: number; challenge?: string; finale?: 'farm' | 'region'; newThing?: string; finaleFest?: string;
     /** for the screen's own language: the goal kind, the challenge kind, what opened (see maker.ts) */
     goalId?: string; challengeKind?: string; unlock?: { kind: string; [k: string]: string | undefined } };
   /** the well's water at the start (0 to 100) */
@@ -282,7 +282,7 @@ export function newState(season: SeasonDef): State {
   const tiles: Tile[] = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const ch = season.layout[y][x];
-    const kind: TileKind = ch === 'F' ? 'field' : ch === 'H' ? 'house' : ch === 'W' ? 'well' : ch === 'T' ? 'tree' : ch === 'G' ? 'grass' : 'path';
+    const kind: TileKind = ch === 'F' ? 'field' : ch === 'H' ? 'house' : ch === 'W' ? 'well' : ch === 'T' ? 'tree' : ch === 'G' ? 'grass' : ch === 'P' ? 'pond' : 'path';
     tiles.push({ kind, tilled: false, water: season.start.water, food: season.start.food, life: season.start.life, plant: null, withered: false, mulch: 0, last: null, bund: false, drip: false, pest: 0, perch: false });
   }
   const st = season.stock ?? {};
@@ -290,6 +290,7 @@ export function newState(season: SeasonDef): State {
   const s: State = { day: 1, w, h, tiles, well: season.well, pond: 0, counts: { bund: 0, mulch: 0, drip: 0, perch: 0, neem: 0, zeroTill: 0, compost: 0, jeevamrut: 0 }, work: season.work ?? WORK_PER_DAY, seeds: { ...season.seeds }, stock, store: {}, earned: 0, status: 'playing', soilStart: 0, events: [], harvested: {}, sold: 0, trust: 0, trustBonus: 0, requestDone: false, lastPrice: {},
     animals: { cow: 0, bullock: 0, goat: 0, hen: 0, bees: 0, ...season.animals }, hungry: 0, fedToday: false, bullockLeft: 0, extra: 0, saved: {} };
   s.bullockLeft = s.animals.bullock * BULLOCK_PLOUGHS;
+  s.pond = tiles.filter((t) => t.kind === 'pond').length * START_POND;
   updatePrices(s, season);
   s.soilStart = soilHealth(s);
   return s;
@@ -589,6 +590,8 @@ const isTrap = (s: State, i: number) => { const p = plantAt(s, i); return !!p &&
 // ------------------------------------------------------------------ animals and seeds
 /** plots a pair of bullocks ploughs a day (no work for you) */
 export const BULLOCK_PLOUGHS = 4;
+/** water in an old pond or tank (P on the farm) when the season starts */
+export const START_POND = 50;
 /** what a fed animal gives each day */
 export const COW_DUNG = 0.5, COW_MILK = 60, GOAT_COMPOST = 1 / 3, GOAT_MILK = 25, HEN_EGGS = 8, HEN_PESTS = 3, BEE_HONEY = 30, BEES_YIELD = 1.1;
 /** fed within this many days, animals still give (after that they're hungry) */

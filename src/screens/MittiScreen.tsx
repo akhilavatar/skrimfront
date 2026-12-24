@@ -73,7 +73,7 @@ import { getLeaderboard, type LeaderboardEntry } from '../lib/gamesApi';
 import { addBankSeeds, priceOf, setTrust, trustBonusOf, BREW_DAYS, BREW_DOSES, FLOOD_RAIN, canDo, act, endDay, goalMet, goalProgress, harvestKg, newState, scoreFor, soilHealth, starsFor, WORK_PER_DAY, type Action, type Goal, type SeasonDef, type State } from '../lib/mitti/sim';
 import { canSow, cropOf, CROPS } from '../lib/mitti/crops';
 import { getSeason, REGION_SIZE, seasonsAvailable } from '../lib/mitti/seasons';
-import { badgeOf, dailySeason, FARM_SIZE, farmsOf, weeklySeason } from '../lib/mitti/maker';
+import { badgeOf, dailySeason, FARM_SIZE, farmsOf, regionDef, weeklySeason } from '../lib/mitti/maker';
 import { REGIONS, regionTheme } from '../lib/mitti/regions';
 import { cachedAll, loadAll, nextInRegion, regionOpen, saveSeason, seasonOpen, starsAt, totalStars, UNLOCK_AFTER, type RegionProgress } from '../lib/mitti/progress';
 import { LANGS, setLang, useMittiT, type Lang } from '../lib/mitti/i18n';
@@ -150,7 +150,7 @@ function SeasonMap({ all, onPlay, onBoard, onSpecial }: { all: RegionProgress; o
                 className={`shrink-0 min-w-[150px] rounded-2xl p-3 text-left border ${r.region === region ? 'border-white' : 'border-white/10'} ${isOpen ? '' : 'opacity-40'}`}
                 style={{ background: `linear-gradient(135deg, ${r.sky[0]}, ${r.soilDry})` }}>
                 <p className="text-2xl leading-none">{isOpen ? r.emoji : '🔒'}</p>
-                <p className="text-black/80 font-black text-sm mt-1">{r.name}</p>
+                <p className="text-black/80 font-black text-sm mt-1">{t(`reg_${r.region}`)}</p>
                 <p className="text-black/60 text-[11px] font-bold">{isOpen ? `★ ${fmt(all[r.region - 1]?.totalStars ?? 0)}` : t('regionLocked', { n: fmt((r.region - 2) * REGION_SIZE + UNLOCK_AFTER) })}</p>
               </button>
             );
@@ -158,9 +158,9 @@ function SeasonMap({ all, onPlay, onBoard, onSpecial }: { all: RegionProgress; o
         </div>
         <div className="rounded-3xl p-4 mb-4 flex items-center gap-3" style={{ background: `linear-gradient(135deg, ${th.sky[0]}, ${th.grass})` }}>
           <div className="flex-1">
-            <p className="text-black/60 text-xs font-bold uppercase tracking-widest">{allDone ? t('moreSoon') : th.name}</p>
+            <p className="text-black/60 text-xs font-bold uppercase tracking-widest">{allDone ? t('moreSoon') : t(`reg_${region}`)}</p>
             <p className="text-black text-2xl font-black">{t('season')} {fmt(next)}</p>
-            <p className="text-black/70 text-xs font-bold flex items-center gap-1 mt-0.5"><Star className="w-3 h-3 fill-black/70" /> {fmt(totalStars(all))} {t('stars')} · {th.line}</p>
+            <p className="text-black/70 text-xs font-bold flex items-center gap-1 mt-0.5"><Star className="w-3 h-3 fill-black/70" /> {fmt(totalStars(all))} {t('stars')} · {t(`regline_${region}`)}</p>
           </div>
           <button onClick={() => onPlay(next)} className="px-6 py-3 rounded-2xl bg-black text-white font-black">{t('play')}</button>
         </div>
@@ -614,7 +614,7 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
           <div className="absolute inset-0 bg-black/45 flex items-end">
             <div className="w-full m-3 rounded-2xl bg-[#14110b] border border-white/10 p-4">
               <p className="text-white font-black">{sName}</p>
-              {!special && (() => { const st = storyFor(seasonNo - (season.region - 1) * REGION_SIZE); return <p className="text-white/85 text-xs mt-1.5 italic">{SPEAKER_EMOJI[st.who]} <span className="not-italic font-black">{t(`who_${st.who}`)}:</span> {t(st.key)}</p>; })()}
+              {!special && (() => { const st = storyFor(seasonNo - (season.region - 1) * REGION_SIZE, season.region); return <p className="text-white/85 text-xs mt-1.5 italic">{SPEAKER_EMOJI[st.who]} <span className="not-italic font-black">{t(`who_${st.who}`)}:</span> {t(st.key, { fest: festivalName(t, regionDef(season.region).finale) })}</p>; })()}
               {req && <p className="text-white/80 text-xs mt-1">🤝 {t('request', { who: req.who, kg: req.kg, crop: cropName(t, req.crop), d: req.by })}</p>}
               {unlockText(t, season) && <p className="text-lime-300 text-xs font-black mt-1">🎁 {t('newThing')}: {unlockText(t, season)}</p>}
               {challengeName(t, season) && <p className="text-amber-300 text-xs font-black mt-1">⚡ {challengeName(t, season)}</p>}
