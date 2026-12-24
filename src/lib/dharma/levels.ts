@@ -4,6 +4,7 @@
  * level maker comes in round 6. The number of levels is never shown to players.
  */
 import type { LevelDef, Wave } from './engine';
+import type { Fish, LevelDef as TeerLevel } from '../teer/sim';
 
 export const PART_SIZE = 1000;
 const w = (...g: Wave[]): Wave[] => g;
@@ -24,6 +25,26 @@ export const HAND_MADE: LevelDef[] = [
   lvl(9, [w({ kind: 'soldier', count: 3 }), w({ kind: 'soldier', count: 3 })], 40),
   lvl(10, [w({ kind: 'soldier', count: 2 }, { kind: 'shield', count: 1 }), w({ kind: 'shield', count: 2 }, { kind: 'soldier', count: 2 })], 50),
 ];
+
+/** Archery at the turning fish target, with Swayamvar Teer's rules: look at its reflection in the bowl and hit the eye. */
+export function fishTarget(id: number, fish: Fish[], o: Partial<TeerLevel> = {}): TeerLevel {
+  return { id, arena: 1, seed: id, fish, flight: 0.4, wind: { x: 0, y: 0 }, ripple: 0.1, arrows: 3, time: 40, kind: 'challenge', ...o };
+}
+const arjuna = (id: number, waves: Wave[][], time: number, o: Partial<LevelDef> = {}) => lvl(id, waves, time, { brother: 'arjuna', ...o });
+
+/** Arjuna's bow at the same field: still targets, then moving ones, then soldiers who come at him. */
+HAND_MADE.push(
+  arjuna(11, [w({ kind: 'dummy', count: 4 })], 25),
+  arjuna(12, [w({ kind: 'target', count: 3 })], 30),
+  arjuna(13, [w({ kind: 'dummy', count: 3 }), w({ kind: 'target', count: 4 })], 40),
+  arjuna(14, [w({ kind: 'soldier', count: 1 })], 25),
+  arjuna(15, [w({ kind: 'soldier', count: 2 })], 30),
+  arjuna(16, [w({ kind: 'target', count: 3 }, { kind: 'soldier', count: 1 })], 35),
+  arjuna(17, [w({ kind: 'shield', count: 1 })], 30),
+  arjuna(18, [w({ kind: 'soldier', count: 2 }), w({ kind: 'soldier', count: 1 }, { kind: 'shield', count: 1 })], 45),
+  arjuna(19, [w({ kind: 'target', count: 5 }), w({ kind: 'soldier', count: 3 })], 50),
+  arjuna(20, [], 40, { kind: 'challenge', title: 'fisheye', fisheye: fishTarget(20, [{ radius: 0.5, start: 0, motion: { kind: 'steady', speed: 0.45 }, length: 0.34 }]) }),
+);
 
 /** How many levels exist so far (players never see this number). */
 export function levelsAvailable(): number { return HAND_MADE.length; }

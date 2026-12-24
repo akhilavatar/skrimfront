@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DT, FOES, newState, NO_INPUT, scoreFor, starsFor, step, type Input, type LevelDef } from './engine';
 import { check, runBot } from './solver';
 import { HAND_MADE, getLevel } from './levels';
+import { check as checkFish } from '../teer/checker';
 
 const run = (l: LevelDef, f: (i: number) => Input, steps: number) => { const s = newState(l); for (let i = 0; i < steps && s.status === 'playing'; i++) step(s, l, f(i)); return s; };
 
@@ -35,7 +36,7 @@ describe('Dharmakshetra battle rules', () => {
     expect(f.hp).toBe(hp);
   });
   it('beaten foes kneel and fade, never anything else', () => {
-    expect(Object.keys(FOES)).toEqual(['dummy', 'soldier', 'shield']);
+    expect(Object.keys(FOES)).toEqual(['dummy', 'soldier', 'shield', 'target']);
   });
   it('stars and score follow the rules and stay under 3,000', () => {
     const l = getLevel(4);
@@ -45,6 +46,33 @@ describe('Dharmakshetra battle rules', () => {
     expect(scoreFor(s, l)).toBeLessThanOrEqual(3000);
   });
   it('every hand-made level can be won by the checker bot with hearts to spare', () => {
-    for (const l of HAND_MADE) { const c = check(l); expect(c.ok, `level ${l.id}: ${c.reason}`).toBe(true); }
+    for (const l of HAND_MADE) {
+      if (l.fisheye) { const f = checkFish(l.fisheye); expect(f.ok, `level ${l.id}: ${f.why}`).toBe(true); continue; }
+      const c = check(l); expect(c.ok, `level ${l.id}: ${c.reason}`).toBe(true);
+    }
+  });
+  it("Arjuna's full draw goes through a shield and a quick shot does not", () => {
+    const l = getLevel(17);
+    const s = newState(l);
+    const f = s.foes[0];
+    f.x = 5; f.z = 0; f.face = Math.PI; f.state = 'walk';
+    s.hero.x = 0; s.hero.z = 0;
+    const hp = f.hp;
+    // a quick tap: blocked
+    step(s, l, { ...NO_INPUT, attack: true, ax: 1, az: 0 }); step(s, l, { ...NO_INPUT, ax: 1, az: 0 });
+    for (let i = 0; i < 30; i++) { f.x = 5; f.state = 'walk'; step(s, l, NO_INPUT); }
+    expect(f.hp).toBe(hp);
+    // a full draw: goes through
+    for (let i = 0; i < 40; i++) step(s, l, { ...NO_INPUT, attack: true, ax: 1, az: 0 });
+    step(s, l, { ...NO_INPUT, ax: 1, az: 0 });
+    for (let i = 0; i < 30; i++) { f.x = 5; f.state = 'walk'; step(s, l, NO_INPUT); }
+    expect(f.hp).toBeLessThan(hp);
+  });
+  it('moving targets go round the field', () => {
+    const l = getLevel(12);
+    const s = newState(l);
+    const a0 = Math.atan2(s.foes[0].z, s.foes[0].x);
+    for (let i = 0; i < 60; i++) step(s, l, NO_INPUT);
+    expect(Math.abs(Math.atan2(s.foes[0].z, s.foes[0].x) - a0)).toBeGreaterThan(0.2);
   });
 });

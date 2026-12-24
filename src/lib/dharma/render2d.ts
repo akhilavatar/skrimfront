@@ -32,9 +32,11 @@ export function create2D(canvas: HTMLCanvasElement, level: LevelDef, size?: { w:
         const def = FOES[f.kind];
         if (f.state === 'windup') { const p = P(f.x, f.z); ctx.strokeStyle = 'rgba(239,68,68,0.8)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(p.x, p.y, 0.6 * sc, 0.6 * sc * tilt, 0, 0, Math.PI * 2); ctx.stroke(); }
         const a = f.state === 'kneel' ? Math.max(0, 1 - f.t / KNEEL_T) : 1;
-        disc(f.x, f.z, def.r, f.kind === 'dummy' ? '#eab308' : f.kind === 'shield' ? '#1e3a8a' : '#4b5563', a);
+        disc(f.x, f.z, def.r, f.kind === 'dummy' || f.kind === 'target' ? '#eab308' : f.kind === 'shield' ? '#1e3a8a' : '#4b5563', a);
       }
-      if (h.invuln === 0 || Math.floor(v.t * 14) % 2 === 0) disc(h.x, h.z, 0.45, '#b91c1c');
+      if (h.invuln === 0 || Math.floor(v.t * 14) % 2 === 0) disc(h.x, h.z, 0.45, level.brother === 'arjuna' ? '#f8fafc' : '#b91c1c');
+      ctx.strokeStyle = '#3f2a14'; ctx.lineWidth = 2;
+      for (const a of s.arrows) { const p = P(a.x, a.z), sp = Math.hypot(a.vx, a.vz) || 1, q = P(a.x - (a.vx / sp) * 0.6, a.z - (a.vz / sp) * 0.6); ctx.beginPath(); ctx.moveTo(q.x, q.y - 0.8 * sc); ctx.lineTo(p.x, p.y - 0.8 * sc); ctx.stroke(); }
       // the gada's swing
       if (h.swing >= 0) {
         const p = P(h.x, h.z), reach = (h.big ? Wp.big.reach : Wp.reach) * sc;

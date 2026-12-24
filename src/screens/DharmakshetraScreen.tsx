@@ -26,6 +26,7 @@ import { DharmaSound, loadSound, saveSound } from '../lib/dharma/sound';
 import { useDharmaT } from '../lib/dharma/i18n';
 import type { Fx, Renderer, View } from '../lib/dharma/view';
 import { create2D } from '../lib/dharma/render2d';
+import { FishEye, type FishResult } from '../components/dharma/FishEye';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
 const HELP_KEY = 'dharma_help_seen';
@@ -43,7 +44,8 @@ const now = () => performance.now() / 1000;
 function newThings(l: LevelDef): string[] {
   let seen: string[] = [];
   try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); } catch { /* ignore */ }
-  const here = [...new Set(l.waves.flat().map((w) => w.kind).filter((k) => k !== 'dummy'))];
+  if (l.fisheye) return ['fisheye'].filter((k) => !seen.includes(k));
+  const here = [...new Set([...(l.brother === 'arjuna' ? ['bow'] : []), ...l.waves.flat().map((w) => w.kind).filter((k) => k !== 'dummy')])];
   return here.filter((k) => !seen.includes(k));
 }
 function markSeen(keys: string[]) {
@@ -136,6 +138,19 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
   const [loading, setLoading] = useState(true);
   const scorePlay = useGameScoreSession('dharma_play');
   const [result, setResult] = useState<{ stars: number; score: number; won: boolean; outOfTime: boolean } | null>(null);
+  const [fishRun, setFishRun] = useState(0);
+  const fishDone = useCallback((r: FishResult) => {
+    if (!level || phaseRef.current !== 'playing') return;
+    setResult({ stars: r.stars, score: r.score, won: r.won, outOfTime: !r.won });
+    setPhase('result');
+    sound().end(r.stars);
+    void scorePlay.submitFinalScore(r.score, { level: levelNo, won: r.won });
+    if (r.won) {
+      confetti({ particleCount: r.eye ? 140 : 80, spread: 75, origin: { y: 0.6 }, colors: ['#facc15', '#f97316', '#b91c1c', '#fef3c7'] });
+      void saveLevel(levelNo, r.stars as 1 | 2 | 3, r.score).then(onSaved);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [level, levelNo, onSaved, scorePlay]);
   const nextOpen = levelNo < levelsAvailable();
   const sound = () => { if (!soundRef.current) soundRef.current = new DharmaSound(soundOn); return soundRef.current; };
   const fx = useRef<Fx[]>([]);
@@ -146,6 +161,9 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
   const stick = useRef<{ id: number; ox: number; oy: number; x: number; y: number } | null>(null);
   const [stickUi, setStickUi] = useState<{ ox: number; oy: number; x: number; y: number } | null>(null);
   const btn = useRef({ attack: false, dodge: false, special: false });
+  /** Arjuna: dragging from the Bow button aims (a direction on the screen = a direction in the arena) */
+  const bowDrag = useRef<{ ox: number; oy: number; ax: number; az: number } | null>(null);
+  const [drawUi, setDrawUi] = useState(0);
   const readInput = (): Input => {
     const k = keys.current;
     let mx = (k.has('ArrowRight') || k.has('d') ? 1 : 0) - (k.has('ArrowLeft') || k.has('a') ? 1 : 0);
@@ -157,6 +175,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
       attack: btn.current.attack || k.has('j') || k.has(' '),
       dodge: btn.current.dodge || k.has('k') || k.has('Shift'),
       special: btn.current.special || k.has('l'),
+      ...(bowDrag.current && Math.hypot(bowDrag.current.ax, bowDrag.current.az) > 18 ? { ax: bowDrag.current.ax, az: bowDrag.current.az } : {}),
     };
   };
 
@@ -178,6 +197,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
   const start = useCallback(() => {
     if (!level) return;
     stateRef.current = newState(level);
+    setFishRun((n) => n + 1);
     fx.current = [];
     setResult(null); setToast(null);
     scorePlay.beginSession();
@@ -187,7 +207,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
   // picture: 3D where possible, 2D otherwise
   useEffect(() => {
     const cv = canvasRef.current;
-    if (!cv || !open || !level) return;
+    if (!cv || !open || !level || level.fisheye) { setLoading(false); return; }
     let cancelled = false;
     setLoading(true);
     const use2D = () => { if (!cancelled) { rendererRef.current = create2D(cv, level); setLoading(false); } };
@@ -206,7 +226,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
 
   // the game loop: fixed steps of 1/60 s, drawn every frame
   useEffect(() => {
-    if (!level) return;
+    if (!level || level.fisheye) return;
     let raf = 0, last = now(), acc = 0, hudAt = 0;
     const loop = () => {
       const tNow = now();
@@ -227,6 +247,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
             else if (e.kind === 'smash') { snd.smash(); fx.current.push({ kind: 'smash', x: e.x, z: e.z, at: clock.current }); setToast({ text: t('combo3'), key: Date.now() }); }
             else if (e.kind === 'special') { snd.special(); fx.current.push({ kind: 'special', x: e.x, z: e.z, at: clock.current }); }
             else if (e.kind === 'dodge') snd.dodge();
+            else if (e.kind === 'shoot') snd.shoot();
             else if (e.kind === 'wave' && s.t > 0.1) snd.wave();
           }
           s.events.length = 0;
@@ -240,6 +261,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
         const W = weaponOf(level);
         const alive = s.foes.filter((f) => f.state !== 'kneel').length;
         const later = level.waves.slice(s.wave + 1).reduce((a, w) => a + w.reduce((b, x) => b + x.count, 0), 0);
+        setDrawUi(W.bow && s.hero.drawT >= 0 ? Math.min(1, s.hero.drawT / W.bow.draw) : 0);
         setHud({ hearts: s.hero.hp, wave: s.wave + 1, waves: level.waves.length, left: alive + later, time: Math.max(0, Math.ceil(level.time - s.t)), special: s.hero.special / W.special.charge, foes: alive });
       }
       raf = requestAnimationFrame(loop);
@@ -279,9 +301,16 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
   }
   const kindLabel = level.kind === 'normal' || level.kind === 'story' ? t('trial') : t(`kind_${level.kind}`);
   const press = (k: 'attack' | 'dodge' | 'special', v: boolean) => { btn.current[k] = v; };
+  const isBow = !!weaponOf(level).bow;
   const holdBtn = (k: 'attack' | 'dodge' | 'special') => ({
-    onPointerDown: (e: RPointerEvent) => { e.preventDefault(); e.stopPropagation(); (e.target as HTMLElement).setPointerCapture?.(e.pointerId); press(k, true); },
-    onPointerUp: () => press(k, false), onPointerCancel: () => press(k, false), onPointerLeave: () => press(k, false),
+    onPointerDown: (e: RPointerEvent) => {
+      e.preventDefault(); e.stopPropagation(); (e.target as HTMLElement).setPointerCapture?.(e.pointerId); press(k, true);
+      if (k === 'attack' && isBow) bowDrag.current = { ox: e.clientX, oy: e.clientY, ax: 0, az: 0 };
+    },
+    onPointerMove: (e: RPointerEvent) => { const b = bowDrag.current; if (k === 'attack' && b) { b.ax = e.clientX - b.ox; b.az = e.clientY - b.oy; } },
+    onPointerUp: () => { press(k, false); if (k === 'attack') window.setTimeout(() => { bowDrag.current = null; }, 40); },
+    onPointerCancel: () => { press(k, false); if (k === 'attack') bowDrag.current = null; },
+    onPointerLeave: () => { if (!(k === 'attack' && isBow)) press(k, false); },
   });
 
   return (
@@ -289,23 +318,23 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
       <div className="absolute inset-x-0 top-0 flex items-center gap-2 px-3 pt-3 pb-2 z-10">
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="flex-1 min-w-0">
-          <p className="text-white font-black text-sm leading-tight drop-shadow">{t('level', { n: fmt(levelNo) })} · {kindLabel}</p>
+          <p className="text-white font-black text-sm leading-tight drop-shadow">{t('level', { n: fmt(levelNo) })} · {level.fisheye ? t('title_fisheye') : kindLabel}</p>
           <p className="text-white/85 text-[11px] leading-tight drop-shadow">{t(`brother_${level.brother}`)} · {t(`weapon_${level.brother}`)} · {t(`part_${level.part}`)}</p>
         </div>
-        <div className="px-3 py-1.5 rounded-xl bg-black/55 text-right">
+        {!level.fisheye && <div className="px-3 py-1.5 rounded-xl bg-black/55 text-right">
           <p className="text-amber-300 font-black text-sm leading-tight">⏱ {t('timeLeft', { s: hud.time })}</p>
           <p className="text-white text-[11px] leading-tight">{hud.waves > 1 ? `${t('wave', { w: hud.wave, n: hud.waves })} · ` : ''}{t('foes', { n: hud.left })}</p>
-        </div>
+        </div>}
         <button onClick={toggleSound} aria-label={t('sound')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center">{soundOn ? <Volume2 className="w-5 h-5 text-white" /> : <VolumeX className="w-5 h-5 text-white" />}</button>
       </div>
-      <div className="absolute left-3 top-[3.9rem] z-10 flex gap-0.5" aria-label={t('hearts')}>
+      {!level.fisheye && <div className="absolute left-3 top-[3.9rem] z-10 flex gap-0.5" aria-label={t('hearts')}>
         {Array.from({ length: HEARTS }, (_, i) => <Heart key={i} className={`w-5 h-5 ${i < hud.hearts ? 'text-red-500 fill-red-500' : 'text-white/25'}`} />)}
-      </div>
+      </div>}
 
       <div className="flex-1 min-h-0 relative touch-none"
         onPointerDown={(e) => {
           if (phase === 'ready') { if (!help && !intro.length) start(); return; }
-          if (phase !== 'playing' || stick.current) return;
+          if (phase !== 'playing' || stick.current || level.fisheye) return;
           const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
           if (e.clientX - r.left > r.width * 0.55) return;
           stick.current = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY };
@@ -321,6 +350,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
         onPointerUp={(e) => { if (stick.current?.id === e.pointerId) { stick.current = null; setStickUi(null); } }}
         onPointerCancel={() => { stick.current = null; setStickUi(null); }}>
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" aria-label={t('title')} />
+  {level.fisheye && <FishEye key={fishRun} level={level.fisheye} running={phase === 'playing' && !help && !intro.length} onDone={fishDone} t={t} />}
         {loading && <div className="absolute inset-0 flex items-center justify-center text-white/60 text-sm">…</div>}
         {stickUi && (
           <div className="absolute pointer-events-none" style={{ left: stickUi.ox - 50, top: stickUi.oy - 50 }}>
@@ -337,7 +367,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
         )}
       </div>
 
-      {phase === 'playing' && (
+      {phase === 'playing' && !level.fisheye && (
         <div className="absolute right-3 bottom-[calc(env(safe-area-inset-bottom)+1rem)] z-10 flex items-end gap-3">
           <div className="flex flex-col gap-3 items-center">
             <button {...holdBtn('special')} disabled={hud.special < 1} aria-label={t('special')}
@@ -345,7 +375,8 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
               style={hud.special < 1 ? { background: `conic-gradient(rgba(253,230,138,0.55) ${hud.special * 360}deg, rgba(0,0,0,0.4) 0)` } : undefined}>{t('special')}</button>
             <button {...holdBtn('dodge')} aria-label={t('dodge')} className="w-14 h-14 rounded-full bg-sky-300/90 text-black font-black text-xs border-2 border-black/40">{t('dodge')}</button>
           </div>
-          <button {...holdBtn('attack')} aria-label={t('attack')} className="w-20 h-20 rounded-full bg-red-600 text-white font-black text-sm border-4 border-amber-300 shadow-lg">{t('attack')}</button>
+          <button {...holdBtn('attack')} aria-label={isBow ? t('bow') : t('attack')} className="w-20 h-20 rounded-full bg-red-600 text-white font-black text-sm border-4 border-amber-300 shadow-lg touch-none"
+            style={isBow && drawUi > 0 ? { background: `conic-gradient(#fde047 ${drawUi * 360}deg, #dc2626 0)` } : undefined}>{isBow ? (drawUi >= 1 ? '🏹' : t('bow')) : t('attack')}</button>
         </div>
       )}
 
@@ -353,7 +384,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
         <div className="absolute inset-0 z-30 bg-black/70 flex items-end sm:items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-3xl bg-[#1c1410] border border-amber-300/30 p-5">
             <p className="text-white font-black text-lg mb-2">🪷 {t('howTitle')}</p>
-            <ul className="space-y-1.5 text-white/85 text-sm">{['how1', 'how2', 'how3', 'how4', 'how5', 'how6'].map((k) => <li key={k}>• {t(k)}</li>)}</ul>
+            <ul className="space-y-1.5 text-white/85 text-sm">{['how1', 'how2', ...(isBow ? ['how_arjuna'] : []), 'how3', 'how4', 'how5', 'how6'].map((k) => <li key={k}>• {t(k)}</li>)}</ul>
             <p className="text-white/55 text-xs mt-3">{t('keysHint')}</p>
             <button onClick={() => { setHelp(false); try { localStorage.setItem(HELP_KEY, '1'); } catch { /* ignore */ } }} className="w-full mt-4 py-3 rounded-2xl bg-amber-300 text-black font-black">{t('gotIt')}</button>
           </div>
@@ -377,7 +408,9 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
               {[1, 2, 3].map((s) => <Star key={s} className={`w-8 h-8 ${s <= result.stars ? 'text-amber-300 fill-amber-300' : 'text-white/20'}`} />)}
             </div>
             <ul className="text-left text-xs space-y-1 mb-3">
-              {([['starWin', result.won], ['starHearts', result.won && (stateRef.current?.hurt ?? 9) <= 1], ['starTime', result.won && (stateRef.current?.t ?? 1e9) <= level.time * 0.6]] as const).map(([k, done]) => (
+              {level.fisheye ? ([['starFish', result.stars >= 1], ['starHead', result.stars >= 2], ['starEye', result.stars >= 3]] as const).map(([k, done]) => (
+                <li key={k} className={done ? 'text-amber-200' : 'text-white/45'}>{done ? '★' : '☆'} {t(k)}</li>
+              )) : ([['starWin', result.won], ['starHearts', result.won && (stateRef.current?.hurt ?? 9) <= 1], ['starTime', result.won && (stateRef.current?.t ?? 1e9) <= level.time * 0.6]] as const).map(([k, done]) => (
                 <li key={k} className={done ? 'text-amber-200' : 'text-white/45'}>{done ? '★' : '☆'} {t(k, { s: Math.round(level.time * 0.6) })}</li>
               ))}
             </ul>

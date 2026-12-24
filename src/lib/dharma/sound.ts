@@ -44,6 +44,8 @@ export class DharmaSound {
   defeat() { [880, 1320].forEach((f, i) => this.tone(f, i * 0.08, 0.5, 'sine', 0.07)); }
   hurt() { this.tone(220, 0, 0.2, 'sawtooth', 0.06, -80); }
   smash() { this.tone(70, 0, 0.35, 'sine', 0.3, -30); this.noise(0, 0.3, 0.25, 200, 0.7); }
+  /** the twang of a bowstring */
+  shoot() { this.tone(330, 0, 0.12, 'triangle', 0.1, -120); this.noise(0, 0.1, 0.06, 2500, 2); }
   dodge() { this.noise(0, 0.12, 0.08, 1200, 1); }
   special() { this.tone(60, 0, 0.6, 'sine', 0.3, -20); this.noise(0, 0.5, 0.3, 150, 0.6); }
   /** a conch for a new wave */
