@@ -30,23 +30,23 @@ export type FoeState = 'close' | 'circle' | 'windup' | 'attack' | 'recover' | 's
 export interface Foe { id: number; kind: FoeKind; x: number; fight: number; st: FoeState; t: number; armed: boolean; tellLen: number; tells: number }
 export type OffState = 'idle' | 'block' | 'dodge' | 'strike' | 'push' | 'takedown' | 'cuff' | 'hurt';
 export interface Officer { hp: number; st: OffState; t: number; counter: number; pushCd: number; x: number; cuffing: number }
-export interface Fight { off: Officer; foes: Foe[]; target: number; time: number; easy: boolean; seed: number; r: () => number; over: 'won' | 'lost' | null; token: number }
+export interface Fight { off: Officer; foes: Foe[]; target: number; time: number; easy: boolean; seed: number; r: () => number; over: 'won' | 'lost' | null; token: number; moves: { lathi: boolean; partner: boolean }; partnerUsed: boolean }
 export type FightEvent =
   | { t: 'tell'; foe: number } | { t: 'hit'; foe: number; dmg: number; blocked: boolean }
   | { t: 'blocked'; foe: number } | { t: 'dodged'; foe: number } | { t: 'struck'; foe: number; big: boolean }
   | { t: 'shielded'; foe: number } | { t: 'pushed'; foe: number; broke: boolean } | { t: 'down'; foe: number }
-  | { t: 'disarmed'; foe: number } | { t: 'cuffed'; foe: number } | { t: 'fled'; foe: number } | { t: 'won' } | { t: 'lost' };
-export type Input = 'block' | 'unblock' | 'dodge' | 'strike' | 'push' | 'takedown' | 'cuff';
+  | { t: 'disarmed'; foe: number } | { t: 'cuffed'; foe: number } | { t: 'fled'; foe: number } | { t: 'partner'; foe: number } | { t: 'won' } | { t: 'lost' };
+export type Input = 'block' | 'unblock' | 'dodge' | 'strike' | 'push' | 'takedown' | 'cuff' | 'lathi' | 'partner';
 
 const STRIKE = 0.32, DODGE = 0.45, COUNTER = 0.7, PUSH = 0.35, TAKEDOWN = 0.6, CUFF = 1.0, HURT = 0.35, PUSH_CD = 1.6;
 const CIRCLE = 3.2;
 
-export function newFight(foes: FoeKind[], seed: number, easy = false): Fight {
+export function newFight(foes: FoeKind[], seed: number, easy = false, moves: { lathi?: boolean; partner?: boolean } = {}): Fight {
   const r = rng(seed);
   return {
     off: { hp: 100, st: 'idle', t: 0, counter: 0, pushCd: 0, x: 0, cuffing: -1 },
     foes: foes.map((k, i) => ({ id: i, kind: k, x: (k === 'armed' ? 12 : 5) + i * 1.5, fight: FOES[k].fight, st: 'close', t: 0, armed: k === 'knife' || k === 'armed', tellLen: 0, tells: 0 })),
-    target: 0, time: 0, easy, seed, r, over: null, token: -1,
+    target: 0, time: 0, easy, seed, r, over: null, token: -1, moves: { lathi: !!moves.lathi, partner: !!moves.partner }, partnerUsed: false,
   };
 }
 
@@ -89,6 +89,28 @@ export function input(f: Fight, i: Input): FightEvent[] {
       }
       o.counter = 0;
     }
+    return ev;
+  }
+  if (i === 'lathi') {
+    // the lathi: slower, but it lands through a guard
+    if (!f.moves.lathi) return ev;
+    o.st = 'strike'; o.t = 0.55;
+    if (tg && active(tg) && dist(f, tg) < 2.6) {
+      const open = tg.st === 'recover' || tg.st === 'stagger' || o.counter > 0;
+      tg.fight = Math.max(0, tg.fight - (open ? 2 : 1));
+      if (tg.st === 'windup') { tg.st = 'stagger'; tg.t = 0.6; f.token = -1; }
+      ev.push({ t: 'struck', foe: tg.id, big: open });
+      o.counter = 0;
+    }
+    return ev;
+  }
+  if (i === 'partner') {
+    // once a fight, a partner steps in: the foe is knocked off balance
+    if (!f.moves.partner || f.partnerUsed || !tg || !active(tg)) return ev;
+    f.partnerUsed = true;
+    if (f.token === tg.id) f.token = -1;
+    tg.fight = Math.max(0, tg.fight - 2); tg.st = 'stagger'; tg.t = 1.0;
+    ev.push({ t: 'partner', foe: tg.id });
     return ev;
   }
   if (i === 'push') {

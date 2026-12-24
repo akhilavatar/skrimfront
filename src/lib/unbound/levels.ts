@@ -5,15 +5,20 @@
  */
 import type { CaseDef } from './case/types';
 import { FIRST_CASE } from './case/first';
+import { madeCase } from './maker/sized';
+import { DISTRICT_COUNT, DISTRICT_SIZE } from './districts';
 export { DISTRICT_SIZE } from './districts';
 
+/** Cases made by hand: the first case, story missions and finales (rounds 13 to 18). */
 const MADE: Record<number, CaseDef> = { 1: FIRST_CASE };
 
-/** How many cases exist so far (the map shows no more than these). */
-export function casesAvailable(): number { return Math.max(...Object.keys(MADE).map(Number)); }
+/** How many cases exist (the map shows no more than these). Districts open as their rounds land. */
+let OPEN_DISTRICTS = 1;
+export function casesAvailable(): number { return Math.min(DISTRICT_COUNT, OPEN_DISTRICTS) * DISTRICT_SIZE; }
+/** For later rounds: open more districts once their story and look are in. */
+export function openDistricts(n: number) { OPEN_DISTRICTS = Math.max(OPEN_DISTRICTS, Math.min(DISTRICT_COUNT, n)); }
 
 export function getCase(n: number): CaseDef {
-  const c = MADE[n];
-  if (!c) throw new Error(`no case ${n}`);
-  return c;
+  if (n < 1 || n > DISTRICT_COUNT * DISTRICT_SIZE) throw new Error(`no case ${n}`);
+  return MADE[n] ?? madeCase(n);
 }

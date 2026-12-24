@@ -18,11 +18,12 @@ import type { FoeKind } from '../../lib/unbound/case/types';
 type TFn = (key: string, vars?: Record<string, string | number>) => string;
 const FOE_EMOJI: Record<FoeKind, string> = { goon: '🧍', bruiser: '🦍', runner: '🏃', knife: '🔪', armed: '🔫', boss: '👑' };
 
-export function FightView({ foes, seed, district, easy, blood, firstTime, t, onDone }: {
+export function FightView({ foes, seed, district, easy, blood, firstTime, t, onDone, moves = {} }: {
+  moves?: { lathi?: boolean; partner?: boolean };
   foes: FoeKind[]; seed: number; district: number; easy: boolean; blood: boolean; firstTime: boolean; t: TFn;
   onDone: (won: boolean, f: Fight) => void;
 }) {
-  const fightRef = useRef<Fight>(newFight(foes, seed, easy));
+  const fightRef = useRef<Fight>(newFight(foes, seed, easy, moves));
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendRef = useRef<FightRenderer | null>(null);
   const [gl] = useState(hasWebGL);
@@ -65,6 +66,7 @@ export function FightView({ foes, seed, district, easy, blood, firstTime, t, onD
         else if (e.t === 'down') setFlash(cb.current.t('fDown'));
         else if (e.t === 'cuffed') setFlash(cb.current.t('fCuffed'));
         else if (e.t === 'fled') setFlash(cb.current.t('fFled'));
+        else if (e.t === 'partner') setFlash(cb.current.t('fPartnerIn'));
         else if (e.t === 'hit' && e.blocked && f.foes[e.foe].armed) setFlash(cb.current.t('fDodgeThat'));
       }
       if (uiAcc > 0.08 || ev.length) { uiAcc = 0; setTick((x) => x + 1); }
@@ -132,6 +134,12 @@ export function FightView({ foes, seed, district, easy, blood, firstTime, t, onD
         {flash && <div className="absolute top-[45%] inset-x-0 text-center pointer-events-none"><span className="text-white font-black text-lg drop-shadow">{flash}</span></div>}
         {f.over && <div className="absolute inset-0 bg-black/50 flex items-center justify-center"><p className="text-white font-black text-2xl">{f.over === 'won' ? `🔗 ${t('fightWon')}` : t('fLost')}</p></div>}
       </div>
+      {(f.moves.lathi || f.moves.partner) && (
+        <div className="px-3 grid grid-cols-2 gap-2">
+          {f.moves.lathi && <button aria-label={t('fLathi')} onPointerDown={() => press('lathi')} className={`${btn} py-2 bg-stone-600 text-xs`}>🦯 {t('fLathi')}</button>}
+          {f.moves.partner && <button aria-label={t('fPartner')} onPointerDown={() => press('partner')} disabled={f.partnerUsed} className={`${btn} py-2 bg-teal-700 text-xs disabled:opacity-30`}>🤝 {t('fPartner')}</button>}
+        </div>
+      )}
       <div className="p-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] grid grid-cols-4 gap-2">
         <button aria-label={t('fBlock')} onPointerDown={() => press('block')} onPointerUp={() => press('unblock')} onPointerLeave={() => press('unblock')} onPointerCancel={() => press('unblock')}
           className={`${btn} py-4 ${f.off.st === 'block' ? 'bg-sky-400 text-black' : 'bg-sky-700'}`}>🛡️<span className="block text-[11px]">{t('fBlock')}</span></button>

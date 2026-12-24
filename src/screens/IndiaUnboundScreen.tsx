@@ -13,7 +13,10 @@ import { ChevronLeft, Lock, Settings } from 'lucide-react';
 import { useGameNav } from '../lib/gameNav';
 import { DISTRICTS, DISTRICT_SIZE } from '../lib/unbound/districts';
 import { casesAvailable } from '../lib/unbound/levels';
-import { cachedAll, caseOpen, districtOpen, loadAll, nextInDistrict, starsAt, UNLOCK_AFTER, type AllProgress } from '../lib/unbound/progress';
+import { cachedAll, caseOpen, districtOpen, highestDone, loadAll, nextInDistrict, starsAt, UNLOCK_AFTER, type AllProgress } from '../lib/unbound/progress';
+import { OUTFITS, outfitsOwned } from '../lib/unbound/unlocks';
+import { loadOutfit } from '../lib/unbound/settings';
+import { setOutfitColour } from '../lib/unbound/city/render3d';
 import { allSaves, localSaves } from '../lib/unbound/saves';
 import { ageSeen, markAgeSeen, saveBlood } from '../lib/unbound/settings';
 import { useUnboundT } from '../lib/unbound/i18n';
@@ -103,6 +106,12 @@ export default function IndiaUnboundScreen() {
   const play = (n: number) => nav.openLevel({ level: String(n) });
   const [settings, setSettings] = useState(false);
   const [age, setAge] = useState(() => !ageSeen());
+  // wear the chosen outfit, if it's still owned
+  useEffect(() => {
+    const own = outfitsOwned((n) => starsAt(all, n) > 0, highestDone(all));
+    const o = loadOutfit();
+    setOutfitColour(OUTFITS[own.includes(o) ? o : 0].colour);
+  }, [all]);
   return (
     <div className="h-[100dvh] bg-[#14161c] flex flex-col overflow-hidden">
       {playing > 0 ? (
@@ -117,7 +126,7 @@ export default function IndiaUnboundScreen() {
             </div>
             <button onClick={() => setSettings(true)} aria-label={t('settings')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Settings className="w-5 h-5 text-white" /></button>
           </div>
-          {settings && <SettingsSheet onClose={() => setSettings(false)} />}
+          {settings && <SettingsSheet onClose={() => setSettings(false)} outfits={outfitsOwned((n) => starsAt(all, n) > 0, highestDone(all))} />}
           {age && (
             <div className="fixed inset-0 z-[310] bg-black/80 flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={t('ageTitle')}>
               <div className="w-full max-w-sm rounded-3xl bg-[#14161c] border border-amber-300/30 p-5">

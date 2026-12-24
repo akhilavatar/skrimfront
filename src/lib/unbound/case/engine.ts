@@ -349,5 +349,6 @@ export function starsFor(c: CaseDef, s: CaseState): 0 | 1 | 2 | 3 {
   const court = courtScore(c, s);
   if (s.wrong > 0 || court < 0.7) return 1;
   const perfect = keyClues(c).every((x) => s.found.includes(x.id)) && s.caughtLie && s.bystanders === 0 && s.skips === 0 && !s.chaseSkipped && court === 1;
+  if (perfect && c.limit && s.time > c.limit) return 2;
   return perfect ? 3 : 2;
 }

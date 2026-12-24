@@ -20,7 +20,8 @@ import {
   accuse, addTime, answer, hurtBystander, ask, canAsk, canFind, canSkipFight, chaseOver, fightOver, fightsNeeded, find, newCase, scoreFor, setEvidence, show, starsFor, visit,
   restore, logEvents, logOne, rescueAll, readClue, calm, canSkipChase, courtScore, type CaseState, type Event } from '../../lib/unbound/case/engine';
 import { getCase, casesAvailable } from '../../lib/unbound/levels';
-import { caseOpen, saveCase, type AllProgress } from '../../lib/unbound/progress';
+import { caseOpen, highestDone, saveCase, type AllProgress } from '../../lib/unbound/progress';
+import { hasMove, unlockAt } from '../../lib/unbound/unlocks';
 import { clearSave, loadSave, save, type Saved } from '../../lib/unbound/saves';
 import { addReview, loadBlood, noDrivingToday, REVIEW_LIMIT } from '../../lib/unbound/settings';
 import { useUnboundT } from '../../lib/unbound/i18n';
@@ -135,7 +136,7 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
     setS(ns);
     const stageMoved = !!prev && ns.stage !== prev.stage;
     for (const e of ev) {
-      if (e.t === 'stage') say(t('newStage', { s: e.stage, name: t(`stage_${e.stage}`) }));
+      if (e.t === 'stage') say(e.stage === 3 && def.twist ? `🌀 ${def.twist}` : t('newStage', { s: e.stage, name: t(`stage_${e.stage}`) }));
       else if (e.t === 'wrong') say(t('wrongName', { name: def.suspects.find((x) => x.id === e.suspect)?.name ?? '' }));
       else if (e.t === 'right') say(t('rightName', { name: def.suspects.find((x) => x.id === e.suspect)?.name ?? '' }));
       else if (e.t === 'nothing') say(t('nothingHappens'));
@@ -166,6 +167,7 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
             <button onClick={() => scorePlay.retry(result.score)} className="text-red-300 text-xs font-bold mt-1 underline">{t('saveFailed')} {t('retry')}</button>
           )}
           {scorePlay.coinsAwarded ? <p className="text-amber-300 text-xs font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
+          {result.stars > 0 && unlockAt(caseNo) && (() => { const u = unlockAt(caseNo)!; return <p className="text-amber-100 text-sm font-bold mt-4 rounded-xl bg-amber-400/15 border border-amber-400/30 p-3">{u.emoji} {t('unlocked', { name: u.name })}</p>; })()}
           {def.helpline && <p className="text-white/70 text-xs mt-4 rounded-xl bg-white/5 p-3">ℹ️ {t(def.helpline === 'childline' ? 'helplineChild' : 'helplineCyber')}</p>}
           <div className="flex gap-2 mt-6">
             <button onClick={onMap} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-black">{t('cases')}</button>
@@ -209,6 +211,8 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
             <p className="text-xs font-black tracking-widest uppercase opacity-60">{t('briefing')} · {t('case', { n: fmt(caseNo) })}</p>
             <p className="font-black text-xl mt-1">{def.title}</p>
             <p className="text-sm leading-relaxed mt-3">{def.brief}</p>
+            {def.challenge && <p className="text-xs mt-3 font-black text-red-700">⏱️ {def.limit ? t('challengeTimer', { m: Math.round(def.limit / 60) }) : t('challenge')}</p>}
+            {def.boss && <p className="text-xs mt-3 font-black text-red-700">💥 {t('bigCase')}</p>}
             <p className="text-xs mt-4 opacity-70">{t('stageGoal_1')}</p>
           </div>
           <p className="text-white/70 text-sm text-center mt-4">{t('startHint', { place: def.places.find((p) => p.id === def.scene)?.name ?? '' })}</p>
@@ -266,7 +270,7 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
       <div className="flex items-center gap-3 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-1 max-w-xl mx-auto w-full">
         <button onClick={onMap} aria-label={t('back')} className="w-11 h-11 shrink-0 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
         <h1 className="flex-1 min-w-0 text-white font-black text-sm leading-tight truncate">{title}</h1>
-        <span className="text-white/60 text-xs font-bold">{t('time', { m: Math.round(s.time / 60) })}</span>
+        <span className={`text-xs font-bold ${def.limit && s.time > def.limit ? 'text-red-300' : 'text-white/60'}`}>{def.limit ? `⏱️ ${t('limitLeft', { m: Math.max(0, Math.round((def.limit - s.time) / 60)) })}` : t('time', { m: Math.round(s.time / 60) })}</span>
       </div>
       <div className="px-4 max-w-xl mx-auto w-full pb-1"><TeamStrip team={TEAM} caseNo={caseNo} t={t} /></div>
       <StageBar stage={s.stage} t={t} savedAt={savedAt} />
@@ -285,7 +289,7 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
             {sheet === 'place' && place && <PlacePanel def={def} s={s} place={place} blood={blood} t={t} apply={apply} />}
             {sheet === 'notebook' && <Notebook def={def} s={s} blood={blood} t={t} />}
             {sheet === 'file' && <CaseFile def={def} s={s} t={t} caseNo={caseNo} gl={gl} onWay={(id) => { if (gl) { setDestPick(id); setSheet(null); } else enter(id); }} />}
-            {sheet === 'move' && <Move def={def} s={s} t={t} blood={blood} onNearMiss={() => onEvents([{ t: 'nearMiss' } as WorldEvent])} apply={(ns, ev) => { apply(ns, ev); if (ns.stage === 5) setSheet(null); }} />}
+            {sheet === 'move' && <Move def={def} s={s} t={t} blood={blood} highest={highestDone(all)} onNearMiss={() => onEvents([{ t: 'nearMiss' } as WorldEvent])} apply={(ns, ev) => { apply(ns, ev); if (ns.stage === 5) setSheet(null); }} />}
             {sheet === 'court' && <Court def={def} s={s} blood={blood} t={t} apply={apply} />}
             {sheet === 'train' && (
               <div>
@@ -538,7 +542,7 @@ function NotebookBoard({ def, s, blood, t, tabs }: { def: CaseDef; s: CaseState;
   );
 }
 
-function Move({ def, s, t, blood, apply, onNearMiss }: { def: CaseDef; s: CaseState; t: TFn; blood: boolean; apply: (ns: CaseState, ev?: Event[]) => void; onNearMiss: () => void }) {
+function Move({ def, s, t, blood, highest, apply, onNearMiss }: { def: CaseDef; s: CaseState; t: TFn; blood: boolean; highest: number; apply: (ns: CaseState, ev?: Event[]) => void; onNearMiss: () => void }) {
   const TEAM = useContext(TeamCtx);
   const fightsLeft = fightsNeeded(def) - s.fightsWon - s.skips;
   const [mode, setMode] = useState<null | 'watch' | 'fight' | 'chase'>(null);
@@ -579,7 +583,7 @@ function Move({ def, s, t, blood, apply, onNearMiss }: { def: CaseDef; s: CaseSt
       )}
       {mode === 'watch' && <StakeoutView seed={def.seed} name={culpritName} t={t} onDone={(spotted) => { setMode(null); setWatched(spotted ? 'spotted' : 'clean'); apply(addTime(s, 120)); }} />}
       {mode === 'fight' && next && (
-        <FightView foes={next.foes} seed={(def.seed ^ ((idx + 1) * 977) ^ (s.fightsLost * 31)) >>> 0} district={def.district} easy={easy} blood={blood}
+        <FightView moves={{ lathi: hasMove('lathi', highest), partner: hasMove('partner', highest) }} foes={next.foes} seed={(def.seed ^ ((idx + 1) * 977) ^ (s.fightsLost * 31)) >>> 0} district={def.district} easy={easy} blood={blood}
           firstTime={def.n === 1 && idx === 0 && s.fightsLost === 0} t={t}
           onDone={(won) => { setMode(null); const [ns, ev] = fightOver(def, s, won, false, TEAM); apply(addTime(ns, 60), ev); }} />
       )}

@@ -273,6 +273,10 @@ const SKINS = ['#8d5524', '#a0662c', '#c68642', '#7a4a1f', '#b07040', '#9a5b2e']
 const CLOTHES = ['#b91c1c', '#1d4ed8', '#047857', '#a21caf', '#ca8a04', '#0e7490', '#9a3412', '#f8fafc', '#4b5563', '#be185d', '#65a30d', '#7c3aed'];
 const LEGS = ['#1f2937', '#374151', '#78350f', '#1e3a8a', '#f5f5f4', '#44403c'];
 
+/** The officer's outfit colour (unlocked outfits, chosen in settings). */
+let OUTFIT = '#1e293b';
+export function setOutfitColour(c: string) { OUTFIT = c; }
+
 export interface Figure { g: THREE.Group; body: THREE.Group; legL: THREE.Group; legR: THREE.Group; armL: THREE.Group; armR: THREE.Group; kind: Actor['kind'] }
 export type MatFn = (c: string, extra?: THREE.MeshLambertMaterialParameters) => THREE.MeshLambertMaterial;
 export type GeoFn = <G extends THREE.BufferGeometry>(g: G) => G;
@@ -283,7 +287,7 @@ export function figure(kind: Actor['kind'], tint: number, low: boolean, mat: Mat
   const seg = low ? 5 : 7;
   const officer = kind === 'officer';
   const skin = SKINS[tint % SKINS.length];
-  const top = officer ? '#1e293b' : kind === 'foe' ? '#3f3f46' : CLOTHES[tint % CLOTHES.length];
+  const top = officer ? OUTFIT : kind === 'foe' ? '#3f3f46' : CLOTHES[tint % CLOTHES.length];
   const legsC = officer ? '#a68a4a' : LEGS[(tint >> 1) % LEGS.length];
   const leg = (side: number) => {
     const p = new THREE.Group(); p.position.set(side * 0.13, 0.9, 0);
@@ -300,7 +304,7 @@ export function figure(kind: Actor['kind'], tint: number, low: boolean, mat: Mat
   }
   const arm = (side: number) => {
     const p = new THREE.Group(); p.position.set(side * 0.3, 1.55, 0);
-    const a = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.065, 0.06, 0.66, 5)), mat(officer ? '#1e293b' : skin)); a.position.y = -0.31; p.add(a);
+    const a = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.065, 0.06, 0.66, 5)), mat(officer ? OUTFIT : skin)); a.position.y = -0.31; p.add(a);
     body.add(p); return p;
   };
   const armL = arm(-1), armR = arm(1);
