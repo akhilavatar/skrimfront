@@ -25,6 +25,11 @@ describe('Swayamvar Teer arenas', () => {
     expect(arenaTheme(1).rules).toEqual({ wind: 1, gust: 0, ripple: 0, draw: 1 });
     expect(getLevel(3500).ripple).toBeGreaterThan(getLevel(500).ripple);
     expect(getLevel(2500).arena).toBe(3);
+    // desert: gusts; snow: still air and cold hands; festival: gusts
+    expect(getLevel(4500).gust).toBe(0.6);
+    expect(getLevel(5500).wind).toEqual({ x: 0, y: 0 });
+    expect(arenaTheme(6).rules.draw).toBeGreaterThan(1);
+    expect(getLevel(6500).gust).toBe(0.3);
   });
 
   it('gusting wind comes and goes, and the perfect aim allows for it at the moment of the shot', () => {
