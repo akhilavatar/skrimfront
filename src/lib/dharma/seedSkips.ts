@@ -8,4 +8,6 @@ export const SEED_SKIPS: Record<number, number> = {
   1721: 1, 1785: 1,
   // part 3, the swayamvara and Indraprastha
   2083: 1, 2442: 2, 2586: 1, 2666: 1, 2729: 1, 2855: 1, 2900: 1,
+  // part 4, the Rajasuya and the forest years
+  3029: 1, 3045: 1, 3142: 1, 3331: 1, 3716: 1, 3746: 1, 3765: 1, 3833: 1, 3961: 1, 3970: 1,
 };

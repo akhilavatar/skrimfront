@@ -14,13 +14,13 @@
  * Astras follow the story (Critical Edition, BORI; other versions exist):
  * - At the tournament of skill in Hastinapur, Arjuna shows the astras of
  *   fire, water and wind that Drona taught him (part 1 finale).
- * - On his journey to the heavens in the forest years, Arjuna receives
- *   Indra's astras (part 4), and Shiva gives him the Pashupata after their
- *   meeting as the hunter (part 4). Arjuna never used the Pashupata in the
- *   war, so the game shows it in the book and never in a battle.
+ * - In the forest years, Shiva gives Arjuna the Pashupata after their meeting
+ *   as the hunter (level 3,400), and then Arjuna receives Indra's astras in
+ *   the heavens (level 3,500). Arjuna never used the Pashupata in the war, so
+ *   the game shows it in the book and never in a battle.
  * - In the forest, Bhima meets Hanuman, his elder brother through Vayu, who
- *   blesses him (part 4).
- * - After the Yaksha's questions, Dharma blesses Yudhishthira (part 4).
+ *   blesses him (level 3,600).
+ * - After the Yaksha's questions, Dharma blesses Yudhishthira (level 4,000).
  * An astra opens only once the story level that gives it is cleared. The
  * level numbers here point at those story levels (the part finales and story
  * levels come in their part's round).
@@ -46,9 +46,9 @@ export const ASTRAS: Astra[] = [
   { id: 'varuna', brother: 'arjuna', emoji: '🌊', givenAt: 1000, cost: 30 },
   { id: 'vayavya', brother: 'arjuna', emoji: '🌬️', givenAt: 1000, cost: 30 },
   { id: 'aindra', brother: 'arjuna', emoji: '⚡', givenAt: 3500, cost: 80 },
-  { id: 'pashupata', brother: 'arjuna', emoji: '🔱', givenAt: 3600, cost: 0, bookOnly: true },
-  { id: 'hanuman', brother: 'bhima', emoji: '🐒', givenAt: 3300, cost: 60 },
-  { id: 'dharma', brother: 'yudhishthira', emoji: '🪷', givenAt: 3900, cost: 60 },
+  { id: 'pashupata', brother: 'arjuna', emoji: '🔱', givenAt: 3400, cost: 0, bookOnly: true },
+  { id: 'hanuman', brother: 'bhima', emoji: '🐒', givenAt: 3600, cost: 60 },
+  { id: 'dharma', brother: 'yudhishthira', emoji: '🪷', givenAt: 4000, cost: 60 },
 ];
 
 export type Track = 'power' | 'speed' | 'armour';

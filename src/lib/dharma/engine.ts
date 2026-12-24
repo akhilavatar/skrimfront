@@ -135,6 +135,12 @@ export interface LevelDef {
    * key for the text, the weapon he fights with, and his strength.
    */
   duel?: { name: string; style: 'mace' | 'sword' | 'spear' | 'bow'; hp: number; dmg?: number; speed?: number; fades?: boolean };
+  /**
+   * A riddle level (Yudhishthira and the Yaksha): questions with four
+   * answers, played on a card instead of in the arena. If the scholar's check
+   * hasn't cleared its text yet, the level plays as its waves instead.
+   */
+  riddle?: { id: string; questions: { q: string; a: string[]; why: string }[]; need: number };
   /** an archery level at the turning fish target, played with Swayamvar Teer's rules (see the FishEye shot) */
   fisheye?: TeerLevel;
 }

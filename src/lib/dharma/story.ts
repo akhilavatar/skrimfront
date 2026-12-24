@@ -232,6 +232,86 @@ export const SCENES: Scene[] = [
     ],
   },
   {
+    id: 'p4_jarasandha', part: 4, at: 3050, title: 'Jarasandha',
+    panels: [
+      P('palace', [{ kind: 'prince', x: 0.25, label: 'Yudhishthira', colour: '#ca8a04' }, { kind: 'krishna', x: 0.5, label: 'Krishna' }],
+        'Yudhishthira wishes to hold the Rajasuya, the great royal sacrifice. Krishna tells him that King Jarasandha of Magadha holds many kings captive, and must be faced first.'),
+      P('court', [{ kind: 'king', x: 0.7, label: 'Jarasandha', colour: '#7f1d1d' }, { kind: 'prince', x: 0.35, label: 'Bhima', scale: 1.15 }],
+        'Krishna, Bhima and Arjuna come to Magadha. Jarasandha chooses Bhima, and the two wrestle for many days.'),
+    ],
+  },
+  {
+    id: 'p4_rajasuya', part: 4, at: 3250, after: true, title: 'The Rajasuya', storyOnly: true,
+    panels: [
+      P('palace', [{ kind: 'prince', x: 0.5, label: 'Yudhishthira', colour: '#ca8a04' }, { kind: 'crowd', x: 0.15 }, { kind: 'crowd', x: 0.85 }],
+        'The captive kings are freed. The four brothers travel north, east, south and west, and kings everywhere send gifts. Yudhishthira is crowned at the Rajasuya.'),
+      P('palace', [{ kind: 'prince', x: 0.4, label: 'Duryodhana', colour: '#7c2d12' }],
+        'In Maya’s hall of wonders, Duryodhana mistakes water for floor and falls in. He is laughed at, and he goes home burning with envy.'),
+    ],
+  },
+  {
+    id: 'p4_dice', part: 4, at: 3320, title: 'The game of dice', storyOnly: true,
+    panels: [
+      P('court', [{ kind: 'elder', x: 0.2, label: 'Shakuni', colour: '#57534e' }, { kind: 'prince', x: 0.45, label: 'Duryodhana', colour: '#7c2d12' }, { kind: 'prince', x: 0.75, label: 'Yudhishthira', colour: '#ca8a04' }],
+        'Duryodhana invites Yudhishthira to a game of dice. His uncle Shakuni throws for him. Yudhishthira loses his wealth, his kingdom, his brothers and himself.'),
+      P('court', [{ kind: 'woman', x: 0.5, silhouette: true, label: 'Draupadi' }, { kind: 'elder', x: 0.2, label: 'Bhishma' }, { kind: 'elder', x: 0.8, label: 'Vidura' }],
+        'Draupadi is dragged into the court and wronged before everyone. She asks the elders a question none of them can answer. Her honour is protected, and Dhritarashtra grants her wishes and sets the brothers free.'),
+      P('forest', [{ kind: 'prince', x: 0.3 }, { kind: 'prince', x: 0.42 }, { kind: 'woman', x: 0.55, label: 'Draupadi' }, { kind: 'prince', x: 0.68 }, { kind: 'prince', x: 0.8 }],
+        'But a second game is played, and lost. The Pandavas and Draupadi must live twelve years in the forest and a thirteenth year in hiding.'),
+    ],
+  },
+  {
+    id: 'p4_kirata', part: 4, at: 3400, after: true, title: 'The hunter', storyOnly: true,
+    panels: [
+      P('forest', [{ kind: 'prince', x: 0.3, label: 'Arjuna' }, { kind: 'warrior', x: 0.7, label: 'A hunter', colour: '#1e3a8a' }],
+        'Arjuna and a forest hunter shoot the same boar at the same moment, and quarrel over it. They fight, and Arjuna cannot win.'),
+      P('forest', [{ kind: 'sage', x: 0.6, label: 'Shiva', colour: '#1e3a8a' }, { kind: 'prince', x: 0.35, label: 'Arjuna' }],
+        'The hunter is Shiva. Pleased with Arjuna’s courage, he gives him the Pashupata.'),
+    ],
+  },
+  {
+    id: 'p4_indra', part: 4, at: 3500, title: 'In Indra’s heaven',
+    panels: [
+      P('palace', [{ kind: 'king', x: 0.5, label: 'Indra', colour: '#f8fafc' }, { kind: 'prince', x: 0.3, label: 'Arjuna' }],
+        'Arjuna is taken to Indra’s heaven, where he learns the celestial weapons. As his teacher’s fee he faces the Nivatakavachas, danavas who trouble the gods.'),
+    ],
+  },
+  {
+    id: 'p4_hanuman', part: 4, at: 3600, title: 'Hanuman',
+    panels: [
+      P('forest', [{ kind: 'elder', x: 0.6, label: 'Hanuman', colour: '#b45309' }, { kind: 'prince', x: 0.32, label: 'Bhima', scale: 1.15 }],
+        'Seeking a flower for Draupadi, Bhima finds an old monkey lying across the path. He cannot lift its tail. It is Hanuman, his elder brother, who blesses him.'),
+    ],
+  },
+  {
+    id: 'p4_jayadratha', part: 4, at: 3800, title: 'Jayadratha',
+    panels: [
+      P('forest', [{ kind: 'warrior', x: 0.65, label: 'Jayadratha', colour: '#4c1d95' }, { kind: 'woman', x: 0.4, label: 'Draupadi' }],
+        'While the brothers are away, King Jayadratha tries to carry Draupadi off. Bhima and Arjuna chase him. Yudhishthira spares his life.'),
+    ],
+  },
+  {
+    id: 'p4_lake', part: 4, at: 3900, title: 'The lake',
+    panels: [
+      P('river', [{ kind: 'prince', x: 0.3 }, { kind: 'prince', x: 0.5 }, { kind: 'prince', x: 0.7 }],
+        'Thirsty, the brothers come to a clear lake. A voice says: answer my questions before you drink. One by one, Nakula, Sahadeva, Arjuna and Bhima drink without answering, and fall still beside the water.'),
+    ],
+  },
+  {
+    id: 'yaksha', part: 4, at: 4000, title: 'The Yaksha’s questions',
+    panels: [
+      P('river', [{ kind: 'prince', x: 0.35, label: 'Yudhishthira', colour: '#ca8a04' }, { kind: 'sage', x: 0.68, label: 'The Yaksha', colour: '#065f46' }],
+        'Yudhishthira does not drink. He asks the voice to speak, and a Yaksha appears. Answer my questions, it says, and you may drink.'),
+    ],
+  },
+  {
+    id: 'p4_dharma', part: 4, at: 4000, after: true, title: 'Dharma’s blessing',
+    panels: [
+      P('river', [{ kind: 'elder', x: 0.62, label: 'Dharma', colour: '#f8fafc' }, { kind: 'prince', x: 0.35, label: 'Yudhishthira', colour: '#ca8a04' }],
+        'Pleased, the Yaksha lets him choose one brother to live. Yudhishthira chooses Nakula, so that each of his fathers’ two queens keeps a son. The Yaksha reveals he is Dharma, Yudhishthira’s own father, and brings all four brothers back.'),
+    ],
+  },
+  {
     // the Gita scene: a few lines of the Sanskrit original (public domain) with the meaning in plain words
     id: 'gita', part: 6, at: 5990, title: 'The song at Kurukshetra',
     panels: [
