@@ -81,7 +81,7 @@ export function makeScenario(region: number, local: number, level = (region - 1)
   return def;
 }
 
-function build(region: number, local: number, level: number): ScenarioDef {
+function build(region: number, local: number, level: number, attempt = 0): ScenarioDef {
   const mapNo = Math.ceil(local / MAP_SIZE);
   const map = makeMap(region, mapNo);
   const age = ageOfMap(mapNo);
@@ -91,7 +91,7 @@ function build(region: number, local: number, level: number): ScenarioDef {
   const n = map.towns.length;
   // you start in a town that can make something
   const makers = map.towns.filter((t) => t.makes.length > 0);
-  const start = makers[Math.floor(r() * makers.length)].id;
+  const start = makers[(Math.floor(r() * makers.length) + attempt) % makers.length].id;
   let turns = 7 + Math.floor(d * 4) + (local % 3 === 0 ? 1 : 0);
   // rivals: one at first, then two, then three
   let count = d < 0.12 ? 1 : d < 0.45 ? 1 + (r() < 0.5 ? 1 : 0) : 2 + (r() < 0.5 ? 1 : 0);
@@ -140,6 +140,9 @@ function build(region: number, local: number, level: number): ScenarioDef {
   const prevKind = local % MAP_SIZE === 1 ? null : makeKindOnly(region, local - 1);
   const order: GoalKind[] = special?.kind === 'finale' ? ['pratishtha', 'beat', 'trade'] : special?.kind === 'fair' ? ['beat', 'pratishtha', 'trade'] : goalOrder(region, local, age);
   const run = playChecker({ ...base, goal: { kind: 'pratishtha', target: 1 } });
+  // a start where even a good trader sells nothing: start in the next town that makes something
+  // (from region 2 on, so the Deccan scenarios stay as they were)
+  if (region > 1 && run.state.players[0].earned === 0 && attempt < makers.length - 1) return build(region, local, level, attempt + 1);
   for (const kind of order) {
     if (kind === prevKind) continue;
     const g: Goal = { kind, target: 1 };
