@@ -34,6 +34,11 @@ export const CREATURE_DEFS: Record<string, CreatureDef> = {
   scorpion: { w: 1.1, h: 0.45, speed: 1.5, hp: 1 },                              // scorpion: low, one hit
   vulture: { w: 0.85, h: 0.6, speed: 1.8, hp: 2, fly: { amp: 1.1, period: 2.0 }, flyY: 1.6 }, // vultures: wide slow circles, two hits
   scarab: { w: 0.95, h: 0.7, speed: 1.0, hp: 3, armored: true },                // scarab beetle: shell in front
+  // Himadri, the snow mountains
+  yak: { w: 1.45, h: 1.1, speed: 1.6, hp: 3 },                                   // yak: big and shaggy, three hits
+  marmot: { w: 0.9, h: 0.45, speed: 1.8, hp: 1 },                                // marmot: pops along low
+  eagle: { w: 0.95, h: 0.6, speed: 2.4, hp: 2, fly: { amp: 1.2, period: 1.6 }, flyY: 1.7 }, // golden eagles: high swoops, two hits
+  iceBeetle: { w: 1.0, h: 0.75, speed: 0.8, hp: 3, armored: true },             // ice beetle: frozen shell in front
 };
 
 export class LevelBuilder {

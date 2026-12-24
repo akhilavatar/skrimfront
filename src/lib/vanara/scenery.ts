@@ -83,6 +83,28 @@ function marubhumi(scene: THREE.Scene, span: number, r: Rnd, low: boolean) {
   }
 }
 
+/** Kingdom 5, Himadri: snowy peaks, pine trees, strings of bright flags, a stone hut. */
+function himadri(scene: THREE.Scene, span: number, r: Rnd, low: boolean) {
+  const rock = lambert('#64748b'), snow = lambert('#f8fafc'), pine = lambert('#14532d');
+  for (let x = -30; x < span + 30; x += 16 + r() * 8) {
+    const h = 14 + r() * 10, z = -38 - r() * 12;
+    put(scene, cone(8 + r() * 4, h, 6), rock, x, h / 2 - 4, z);
+    put(scene, cone(3.2, h * 0.32, 6), snow, x, h - 4 - h * 0.16 + 0.2, z);
+  }
+  for (let x = -10; x < span; x += (low ? 7 : 4) + r() * 3) {
+    const z = -5 - r() * 7, h = 2 + r() * 2;
+    put(scene, cyl(0.12, 0.15, 0.8, 5), lambert('#57534e'), x, -0.1, z);
+    put(scene, cone(0.9, h, 7), pine, x, h / 2 + 0.2, z);
+    put(scene, cone(0.55, h * 0.35, 7), snow, x, h * 0.85 + 0.2, z);
+  }
+  if (!low) for (let x = 10; x < span; x += 40 + r() * 20) {
+    const z = -9, colors = ['#2563eb', '#f8fafc', '#dc2626', '#16a34a', '#facc15'];
+    for (let i = 0; i < 10; i++) put(scene, box(0.45, 0.35, 0.02), lambert(colors[i % 5]), x + i * 0.55, 3.2 - Math.sin((i / 9) * Math.PI) * 0.6, z);
+    put(scene, box(3, 1.8, 2.4), lambert('#78716c'), x + 8, 0.4, z - 2);
+    put(scene, box(3.4, 0.3, 2.8), snow, x + 8, 1.45, z - 2);
+  }
+}
+
 /** Simple trees in the kingdom's colours, for kingdoms whose own scenery comes in a later round. */
 function plain(scene: THREE.Scene, kingdom: number, span: number, seed: number, low: boolean) {
   const th = kingdomTheme(kingdom);
@@ -95,6 +117,7 @@ export function buildScenery(scene: THREE.Scene, kingdom: number, span: number, 
     case 2: return gramya(scene, span, r, low);
     case 3: return rajgarh(scene, span, r, low);
     case 4: return marubhumi(scene, span, r, low);
+    case 5: return himadri(scene, span, r, low);
     default: return plain(scene, kingdom, span, seed, low);
   }
 }
