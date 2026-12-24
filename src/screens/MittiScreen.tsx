@@ -71,7 +71,7 @@ import { getSeason, REGION_SIZE, seasonsAvailable } from '../lib/mitti/seasons';
 import { badgeOf, dailySeason, FARM_SIZE, farmsOf, weeklySeason } from '../lib/mitti/maker';
 import { REGIONS, regionTheme } from '../lib/mitti/regions';
 import { cachedAll, loadAll, nextInRegion, regionOpen, saveSeason, seasonOpen, starsAt, totalStars, UNLOCK_AFTER, type RegionProgress } from '../lib/mitti/progress';
-import { useMittiT } from '../lib/mitti/i18n';
+import { LANGS, setLang, useMittiT, type Lang } from '../lib/mitti/i18n';
 import type { Renderer } from '../lib/mitti/render3d';
 import { create2D } from '../lib/mitti/render2d';
 import { depositSeeds, loadBank, withdrawSeeds } from '../lib/mitti/seedbank';
@@ -79,6 +79,9 @@ import { addTrust, loadTrust } from '../lib/mitti/village';
 import { LESSON_FOR_ACTION, LESSON_FOR_CROP, LESSON_FOR_EVENT, LESSONS, lessonOf, loadSeen, markSeen, mayShow, type Lesson } from '../lib/mitti/lessons';
 import { loadGate } from '../lib/mitti/lessonsApi';
 import { LessonSheet } from '../components/mitti/LessonSheet';
+import { challengeName, cropName, farmName, festivalName, seasonName, unlockText } from '../lib/mitti/names';
+import { SPEAKER_EMOJI, storyFor } from '../lib/mitti/story';
+import { FarmSound, loadSound, saveSound } from '../lib/mitti/sound';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
 /** Real seconds in one game day at normal speed. */
@@ -100,7 +103,7 @@ function quality(): 'low' | 'medium' | 'high' {
 }
 
 function goalText(t: (k: string, v?: Record<string, string | number>) => string, g: Goal): string {
-  if (g.type === 'harvest') return g.crop ? t('goal_harvestCrop', { kg: fmt(g.kg), crop: cropOf(g.crop).name }) : t('goal_harvest', { kg: fmt(g.kg) });
+  if (g.type === 'harvest') return g.crop ? t('goal_harvestCrop', { kg: fmt(g.kg), crop: cropName(t, g.crop) }) : t('goal_harvest', { kg: fmt(g.kg) });
   if (g.type === 'earn') return t('goal_earn', { rs: fmt(g.rupees) });
   if (g.type === 'soil') return t('goal_soil', { soil: fmt(g.soil), kg: fmt(g.kg) });
   if (g.type === 'life') return t('goal_life', { life: fmt(g.life), kg: fmt(g.kg) });
@@ -166,6 +169,7 @@ function SeasonMap({ all, onPlay, onBoard, onSpecial }: { all: RegionProgress; o
           <span className="text-2xl" aria-hidden="true">🪱</span>
           <span className="flex-1"><span className="block text-white font-black text-sm">{t('soilBoard')}</span><span className="block text-white/55 text-xs">{t('soilBoardLine')}</span></span>
         </button>
+        <LanguagePicker />
         <PathshalaShelf />
         <SeedBankLine />
         <p className="text-white/50 text-[11px] font-bold -mt-2 mb-3 px-1">🤝 {t('villageTrust', { n: loadTrust(region), p: Math.round(trustBonusOf(loadTrust(region)) * 100) })}</p>
@@ -175,7 +179,7 @@ function SeasonMap({ all, onPlay, onBoard, onSpecial }: { all: RegionProgress; o
             return (
               <button key={k} role="tab" aria-selected={farm === k + 1} disabled={!isOpen} onClick={() => setFarm(k + 1)}
                 className={`shrink-0 px-3 py-2 rounded-xl text-xs font-black ${farm === k + 1 ? 'bg-lime-400 text-black' : 'bg-white/10 text-white'} ${isOpen ? '' : 'opacity-40'}`}>
-                {isOpen ? `🏡 ${f.name}` : `🔒 ${t('farmN', { n: k + 1 })}`}
+                {isOpen ? `🏡 ${farmName(t, region, k + 1) || f.name}` : `🔒 ${t('farmN', { n: k + 1 })}`}
               </button>
             );
           })}
@@ -196,6 +200,19 @@ function SeasonMap({ all, onPlay, onBoard, onSpecial }: { all: RegionProgress; o
           })}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** One language choice for Awaaz Uchhal, Vanara Veer and Mitti. */
+function LanguagePicker() {
+  const { lang } = useMittiT();
+  return (
+    <div className="flex gap-1.5 overflow-x-auto mb-3 -mx-1 px-1" role="radiogroup" aria-label="Language">
+      {LANGS.map((l) => (
+        <button key={l.code} role="radio" aria-checked={lang === l.code} onClick={() => setLang(l.code as Lang)}
+          className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-black ${lang === l.code ? 'bg-lime-400 text-black' : 'bg-white/10 text-white'}`}>{l.name}</button>
+      ))}
     </div>
   );
 }
@@ -229,7 +246,7 @@ function SeedBankLine() {
   return (
     <div className="rounded-2xl bg-white/5 border border-white/10 p-3 mb-3">
       <p className="text-white font-black text-sm">🫘 {t('seedBank')}</p>
-      <p className="text-white/60 text-xs mt-0.5">{items.length ? items.map(([id, n]) => `${cropOf(id).emoji} ${cropOf(id).name} ${n}`).join(' · ') : t('seedBankEmpty')}</p>
+      <p className="text-white/60 text-xs mt-0.5">{items.length ? items.map(([id, n]) => `${cropOf(id).emoji} ${cropName(t, id)} ${n}`).join(' · ') : t('seedBankEmpty')}</p>
     </div>
   );
 }
@@ -299,6 +316,13 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
   const scoreSoil = useGameScoreSession('mitti_soil');
   const nextOpen = !special && seasonNo < seasonsAvailable();
 
+  // sound: made in code; starts from the Start tap (browsers need one)
+  const soundRef = useRef<FarmSound | null>(null);
+  const [soundOn, setSoundOn] = useState(() => { const v = loadSound(); return v.music || v.effects; });
+  useEffect(() => () => { soundRef.current?.dispose(); soundRef.current = null; }, []);
+  useEffect(() => { if (paused) soundRef.current?.stopMusic(); else if (phase === 'playing') soundRef.current?.start(); }, [paused, phase]);
+  const toggleSound = () => { const on = !soundOn; setSoundOn(on); const v = { music: on, effects: on }; saveSound(v); soundRef.current?.setSettings(v); };
+
   // Kheti Pathshala: lessons open the first time a technique is used (one at a time; the game waits)
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const lessonRef = useRef(lesson); lessonRef.current = lesson;
@@ -318,7 +342,7 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
   const closeLesson = () => { setLesson(null); lessonRef.current = null; showNextLesson(); };
   const lessonBonus = (n: number) => {
     const crop = Object.keys(season?.seeds ?? {})[0] ?? 'jowar';
-    depositSeeds({ [crop]: n }); say(t('bonusSeed', { n, crop: cropOf(crop).name }));
+    depositSeeds({ [crop]: n }); say(t('bonusSeed', { n, crop: cropName(t, crop) }));
   };
 
   const say = (msg: string) => { setNote(msg); window.setTimeout(() => setNote((n) => (n === msg ? null : n)), 2600); };
@@ -331,6 +355,8 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
     dayFrac.current = 0;
     setResult(null); setSelected(-1); setPaused(false);
     scorePlay.beginSession(); scoreSoil.beginSession();
+    if (!soundRef.current) soundRef.current = new FarmSound(loadSound(), season.region);
+    soundRef.current.start();
     setPhase('playing');
     const an = stateRef.current.animals;
     teachRef.current(an.cow ? 'cow' : undefined, an.goat || an.hen ? 'goatHen' : undefined, an.bees ? 'bees' : undefined, season.prices ? 'mandi' : undefined);
@@ -344,6 +370,7 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
     const score = scoreFor(s);
     setResult({ trust: s.trust, won, stars, score, earned: s.earned, soilA: s.soilStart, soilB: soilHealth(s), store: { ...s.harvested } });
     setPhase('result');
+    soundRef.current?.stopMusic();
     if (Object.keys(s.saved).length) depositSeeds(s.saved);
     window.setTimeout(() => teachRef.current('soilHealth'), 1200);
     if (!special && s.trust) addTrust(season.region, s.trust);
@@ -359,6 +386,7 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
     const s = stateRef.current; if (!s || !season || phaseRef.current !== 'playing') return;
     endDay(s, season);
     const ev = s.events.map((e) => LESSON_FOR_EVENT[e]).filter(Boolean);
+    soundRef.current?.play(s.events); soundRef.current?.rain((season.rain[s.day - 1] ?? 0) > 0 && s.status === 'playing');
     s.events.length = 0; dayFrac.current = 0;
     if (ev.length) teachRef.current(...ev);
     if (s.status === 'done') finish();
@@ -375,7 +403,7 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
     if (!can.ok) { say(t(`why_${can.why}`)); return; }
     const tile = stateRef.current!.tiles[i];
     const untilled = a.type === 'sow' && !tile.tilled;
-    act(stateRef.current!, season, a); stateRef.current!.events.length = 0;
+    act(stateRef.current!, season, a); soundRef.current?.play(stateRef.current!.events); stateRef.current!.events.length = 0;
     teachRef.current(LESSON_FOR_ACTION[a.type], a.type === 'sow' ? LESSON_FOR_CROP[a.crop] : undefined, untilled ? 'zeroTill' : undefined, a.type === 'sow' && tile.plant?.rotation && tile.plant.rotation !== 1 ? 'rotation' : undefined);
     refresh();
   }, [tool, seed, season, start, t]);
@@ -488,17 +516,19 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
     const before0 = stateRef.current!.events.length;
     act(stateRef.current!, season, a);
     const ev = stateRef.current!.events.slice(before0).map((e) => LESSON_FOR_EVENT[e]).filter(Boolean);
+    soundRef.current?.play(stateRef.current!.events);
     stateRef.current!.events.length = 0;
     teachRef.current(LESSON_FOR_ACTION[a.type], ...ev);
     const before = stateRef.current!.sold;
     say(t(a.type === 'brew' ? 'brewStarted' : a.type === 'makeNeem' ? 'neemMade' : a.type === 'feed' ? 'animalsFed' : a.type === 'saveSeed' ? 'seedSaved' : a.type === 'sell' ? 'soldNow' : a.type === 'give' ? 'gaveGrain' : 'seedsTreated',
-      { n: BREW_DAYS, crop: a.type === 'saveSeed' || a.type === 'sell' ? cropOf(a.crop).name : '', rs: fmt(stateRef.current!.sold - before), who: season.request?.who ?? '' }));
+      { n: BREW_DAYS, crop: a.type === 'saveSeed' || a.type === 'sell' ? cropName(t, a.crop) : '', rs: fmt(stateRef.current!.sold - before), who: season.request?.who ?? '' }));
     refresh();
   };
   const st = s.stock;
   const pestPlots = s.tiles.filter((x) => x.pest > 0).length;
   const hasBig = s.animals.cow + s.animals.bullock + s.animals.goat > 0;
   const keepable = Object.keys(s.store).filter((id) => (s.store[id] ?? 0) >= 5);
+  const sName = seasonName(t, season, special);
   const fest = season.festival;
   const festNow = fest && Math.abs(s.day - fest.day) <= 2;
   const req = season.request;
@@ -519,14 +549,15 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
       <div className="flex items-center gap-2 px-3 pt-3 shrink-0">
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="flex-1 min-w-0">
-          <p className="text-white font-black text-sm truncate">{special ? season.name : `${t('season')} ${fmt(seasonNo)} · ${season.name}`}</p>
-          {season.meta && <p className="text-white/50 text-[11px] font-bold truncate">🏡 {season.meta.farmName} · {t('year', { n: season.meta.year })}{season.meta.challenge ? ` · ⚡ ${season.meta.challenge}` : ''}</p>}
-          {fest && s.day <= fest.day + 2 && <p className={`text-[11px] font-bold truncate ${festNow ? 'text-yellow-300' : 'text-white/50'}`}>🎉 {festNow ? t('festivalNow', { name: fest.name, crop: cropOf(fest.crop).name }) : t('festivalOn', { name: fest.name, d: fest.day })}</p>}
+          <p className="text-white font-black text-sm truncate">{special ? sName : `${t('season')} ${fmt(seasonNo)} · ${sName}`}</p>
+          {season.meta && <p className="text-white/50 text-[11px] font-bold truncate">🏡 {farmName(t, season.region, season.meta.farm) || season.meta.farmName} · {t('year', { n: season.meta.year })}{season.meta.challengeKind ? ` · ⚡ ${t(`ch_${season.meta.challengeKind}`)}` : ''}</p>}
+          {fest && s.day <= fest.day + 2 && <p className={`text-[11px] font-bold truncate ${festNow ? 'text-yellow-300' : 'text-white/50'}`}>🎉 {festNow ? t('festivalNow', { name: festivalName(t, fest.name), crop: cropName(t, fest.crop) }) : t('festivalOn', { name: festivalName(t, fest.name), d: fest.day })}</p>}
           <p className="text-white/60 text-[11px] font-bold">{t(season.kind)} · {t('day', { d: s.day, n: season.days })} · {rainToday ? `🌧️ ${t('raining')}` : hotToday ? `🔥 ${t('heatWave')}` : `☀️ ${t('dryToday')}`}</p>
         </div>
         {phase === 'playing' && (
           <>
             <button onClick={() => setFast((f) => !f)} aria-label={t('faster')} aria-pressed={fast} className={`h-10 px-3 rounded-full text-sm font-black ${fast ? 'bg-amber-400 text-black' : 'bg-white/5 text-white'}`}>⏩</button>
+            <button onClick={toggleSound} aria-label={t(soundOn ? 'soundOff' : 'soundOn')} aria-pressed={soundOn} className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center text-sm">{soundOn ? '🔊' : '🔇'}</button>
             <button onClick={() => setPaused((p) => !p)} aria-label={paused ? t('resume') : t('pause')} className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center">{paused ? <PlayIcon className="w-4 h-4 text-white" /> : <Pause className="w-4 h-4 text-white" />}</button>
           </>
         )}
@@ -558,16 +589,17 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
       </div>
       {/* the farm */}
       <div className="relative flex-1 min-h-[300px] mx-3 mt-2 rounded-3xl overflow-hidden" style={{ background: th.sky[1] }}>
-        <canvas ref={canvasRef} onPointerDown={onCanvas} className="absolute inset-0 w-full h-full touch-none" aria-label={season.name} />
+        <canvas ref={canvasRef} onPointerDown={onCanvas} className="absolute inset-0 w-full h-full touch-none" aria-label={sName} />
         {loading && <div className="absolute inset-0 flex items-center justify-center text-black/60 text-sm font-bold">{t('gettingReady')}</div>}
         {note && <div role="status" className="absolute top-2 left-2 right-2 rounded-xl bg-black/75 text-white text-xs font-bold px-3 py-2 text-center">{note}</div>}
         {phase === 'ready' && (
           <div className="absolute inset-0 bg-black/45 flex items-end">
             <div className="w-full m-3 rounded-2xl bg-[#14110b] border border-white/10 p-4">
-              <p className="text-white font-black">{season.name}</p>
-              {req && <p className="text-white/80 text-xs mt-1">🤝 {t('request', { who: req.who, kg: req.kg, crop: cropOf(req.crop).name, d: req.by })}</p>}
-              {season.meta?.newThing && <p className="text-lime-300 text-xs font-black mt-1">🎁 {t('newThing')}: {season.meta.newThing}</p>}
-              {season.meta?.challenge && <p className="text-amber-300 text-xs font-black mt-1">⚡ {season.meta.challenge}</p>}
+              <p className="text-white font-black">{sName}</p>
+              {!special && (() => { const st = storyFor(seasonNo - (season.region - 1) * REGION_SIZE); return <p className="text-white/85 text-xs mt-1.5 italic">{SPEAKER_EMOJI[st.who]} <span className="not-italic font-black">{t(`who_${st.who}`)}:</span> {t(st.key)}</p>; })()}
+              {req && <p className="text-white/80 text-xs mt-1">🤝 {t('request', { who: req.who, kg: req.kg, crop: cropName(t, req.crop), d: req.by })}</p>}
+              {unlockText(t, season) && <p className="text-lime-300 text-xs font-black mt-1">🎁 {t('newThing')}: {unlockText(t, season)}</p>}
+              {challengeName(t, season) && <p className="text-amber-300 text-xs font-black mt-1">⚡ {challengeName(t, season)}</p>}
               {season.meta?.finale && <p className="text-yellow-300 text-xs font-black mt-1">🏆 {t(season.meta.finale === 'region' ? 'regionFinaleLine' : 'farmFinaleLine')}</p>}
               <p className="text-white/80 text-xs font-bold mt-1">🎯 {goalText(t, season.goal)}</p>
               <p className="text-white/70 text-xs mt-1">{t('ready_line')}</p>
@@ -587,7 +619,7 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
               <p className="text-white/60 text-xs font-bold uppercase">{t('seasonDone')}</p>
               <p className="text-white font-black text-xl">{result.won ? t('goalMet') : t('goalMissed')}</p>
               <p className="text-yellow-300 text-2xl mt-1" aria-label={`${result.stars} ${t('stars')}`}>{'★'.repeat(result.stars)}{'☆'.repeat(3 - result.stars)}</p>
-              <p className="text-white/80 text-sm mt-1">{Object.entries(result.store as Record<string, number>).map(([id, kg]) => `${cropOf(id).emoji} ${cropOf(id).name} ${fmt(kg)} kg`).join(' · ') || '—'}</p>
+              <p className="text-white/80 text-sm mt-1">{Object.entries(result.store as Record<string, number>).map(([id, kg]) => `${cropOf(id).emoji} ${cropName(t, id)} ${fmt(kg)} kg`).join(' · ') || '—'}</p>
               <p className="text-white/80 text-sm">{t('sold', { rs: fmt(result.earned) })}</p>
               {result.trust > 0 && <p className="text-lime-300 text-xs font-bold">🤝 {t('trustUp', { n: result.trust })}</p>}
               <p className="text-white/80 text-sm">{t('soilWas', { a: fmt(result.soilA), b: fmt(result.soilB) })}</p>
@@ -612,7 +644,7 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
           : (
             <div className="space-y-1">
               <p className="text-white text-xs font-black">
-                {tile.plant ? `${cropOf(tile.plant.crop).emoji} ${cropOf(tile.plant.crop).name} · ${tile.withered ? t('withered') : tile.plant.growth >= 1 ? t('ripe') : `${t('growth')} ${Math.round(tile.plant.growth * 100)}% · ${t('health')} ${Math.round(tile.plant.health * 100)}%`}` : t('emptyPlot')}
+                {tile.plant ? `${cropOf(tile.plant.crop).emoji} ${cropName(t, tile.plant.crop)} · ${tile.withered ? t('withered') : tile.plant.growth >= 1 ? t('ripe') : `${t('growth')} ${Math.round(tile.plant.growth * 100)}% · ${t('health')} ${Math.round(tile.plant.health * 100)}%`}` : t('emptyPlot')}
               </p>
               <Bar value={tile.water} colour="#38bdf8" label={t('water')} />
               <Bar value={tile.food} colour="#f59e0b" label={t('food')} />
@@ -630,7 +662,7 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
           <div className="rounded-2xl bg-white/5 border border-white/10 p-2 mb-2 space-y-1.5">
             {req && !s.requestDone && (
               <div className="flex items-center gap-2">
-                <span className="flex-1 text-white/80 text-[11px] font-bold">🤝 {t('request', { who: req.who, kg: req.kg, crop: cropOf(req.crop).name, d: req.by })}</span>
+                <span className="flex-1 text-white/80 text-[11px] font-bold">🤝 {t('request', { who: req.who, kg: req.kg, crop: cropName(t, req.crop), d: req.by })}</span>
                 <button onClick={() => houseJob({ type: 'give' })} disabled={phase === 'result' || s.day > req.by} className="px-3 py-1.5 rounded-lg bg-white/10 text-white text-[11px] font-black disabled:opacity-40">{t('give')}</button>
               </div>
             )}
@@ -638,7 +670,7 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
               const p = priceOf(s, season, id), y = s.day > 1 ? priceOf(s, season, id, s.day - 1) : p;
               return (
                 <div key={id} className="flex items-center gap-2">
-                  <span className="flex-1 text-white/80 text-[11px] font-bold">🏪 {cropOf(id).emoji} {cropOf(id).name} {fmt(kg)} kg · ₹{p}/kg {p > y ? '▲' : p < y ? '▼' : ''}{festNow && fest!.crop === id ? ` 🎉 ${fest!.name}` : ''}</span>
+                  <span className="flex-1 text-white/80 text-[11px] font-bold">🏪 {cropOf(id).emoji} {cropName(t, id)} {fmt(kg)} kg · ₹{p}/kg {p > y ? '▲' : p < y ? '▼' : ''}{festNow && fest!.crop === id ? ` 🎉 ${festivalName(t, fest!.name)}` : ''}</span>
                   <button onClick={() => houseJob({ type: 'sell', crop: id })} disabled={phase === 'result'} className="px-3 py-1.5 rounded-lg bg-lime-400/90 text-black text-[11px] font-black disabled:opacity-40">{t('sellFor', { rs: fmt(Math.round(kg * p)) })}</button>
                 </div>
               );
@@ -648,9 +680,9 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
         <div className="flex gap-2 mb-2">
           <button onClick={() => houseJob({ type: 'brew' })} disabled={phase === 'result'} className="flex-1 py-2 rounded-xl bg-white/10 text-white text-xs font-black disabled:opacity-40">🫙 {t('brew')} <span className="text-white/50">(🐄 1 · 💪 2)</span></button>
           {hasBig && <button onClick={() => houseJob({ type: 'feed' })} disabled={phase === 'result'} className="flex-1 py-2 rounded-xl bg-white/10 text-white text-xs font-black disabled:opacity-40">🎋 {t('feed')}</button>}
-          {keepable.length > 0 && <button onClick={() => houseJob({ type: 'saveSeed', crop: keepable.includes(seed) ? seed : keepable[0] })} disabled={phase === 'result'} className="flex-1 py-2 rounded-xl bg-white/10 text-white text-xs font-black disabled:opacity-40">🫘 {t('keepSeed', { crop: cropOf(keepable.includes(seed) ? seed : keepable[0]).name })}</button>}
+          {keepable.length > 0 && <button onClick={() => houseJob({ type: 'saveSeed', crop: keepable.includes(seed) ? seed : keepable[0] })} disabled={phase === 'result'} className="flex-1 py-2 rounded-xl bg-white/10 text-white text-xs font-black disabled:opacity-40">🫘 {t('keepSeed', { crop: cropName(t, keepable.includes(seed) ? seed : keepable[0]) })}</button>}
           <button onClick={() => houseJob({ type: 'makeNeem' })} disabled={phase === 'result'} className="flex-1 py-2 rounded-xl bg-white/10 text-white text-xs font-black disabled:opacity-40">🌿 {t('makeNeem')}</button>
-          <button onClick={() => houseJob({ type: 'treat', crop: seed })} disabled={phase === 'result'} className="flex-1 py-2 rounded-xl bg-white/10 text-white text-xs font-black disabled:opacity-40">🧪 {t('treat', { crop: cropOf(seed).name })}</button>
+          <button onClick={() => houseJob({ type: 'treat', crop: seed })} disabled={phase === 'result'} className="flex-1 py-2 rounded-xl bg-white/10 text-white text-xs font-black disabled:opacity-40">🧪 {t('treat', { crop: cropName(t, seed) })}</button>
         </div>
         {tool === 'sow' && (
           <div className="flex gap-2 overflow-x-auto pb-2" role="radiogroup" aria-label={t('sowWhich')}>
