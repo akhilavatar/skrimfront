@@ -34,6 +34,8 @@ import { AGE_EMOJI, SOLAR_COST, WAREHOUSE_COST } from '../lib/vanik/ages';
 import { GIFT, HUNDI_AMOUNT, hundiOwed, HUNDI_SEASONS, WORK_EMOJI } from '../lib/vanik/shreni';
 import { OWNER, STYLE_ICON, VanikMap } from '../components/vanik/VanikMap';
 import { FriendsView } from '../components/vanik/FriendsView';
+import { GUIDE_DEF, GUIDE_STEPS, guideDone, markGuideDone } from '../lib/vanik/guide';
+import { isChecked, NOTES, noteFor, type Note } from '../lib/vanik/notes';
 
 const HELP_KEY = 'vanik_help_seen';
 
@@ -60,6 +62,7 @@ function ScenarioList({ all, onPlay, onSpecial, onFriends }: { all: RegionProgre
   const [mapNo, setMapNo] = useState(() => Math.ceil((next - base) / MAP_SIZE));
   const [help, setHelp] = useState(false);
   const [house, setHouse] = useState(false);
+  const [notes, setNotes] = useState(false);
   const reg = regionOf(region);
   const from = base + (mapNo - 1) * MAP_SIZE + 1, to = Math.min(avail, from + MAP_SIZE - 1);
   const nextDef = getScenario(next);
@@ -80,7 +83,7 @@ function ScenarioList({ all, onPlay, onSpecial, onFriends }: { all: RegionProgre
             );
           })}
         </div>
-        <button onClick={() => onPlay(next)} className="w-full rounded-2xl p-4 mb-3 flex items-center gap-3 text-left bg-gradient-to-r from-orange-500 to-amber-400">
+        <button onClick={() => onPlay(next === 1 && !guideDone() ? -1 : next)} className="w-full rounded-2xl p-4 mb-3 flex items-center gap-3 text-left bg-gradient-to-r from-orange-500 to-amber-400">
           <span className="text-3xl" aria-hidden="true">{AGE_EMOJI[ageOf(nextDef)]}</span>
           <span className="flex-1 min-w-0"><span className="block text-black font-black">{t('scenario', { n: inr(next) })}</span><span className="block text-black/70 text-xs truncate">{goalText(t, nextDef.goal, nextDef)}</span></span>
           <span className="px-4 py-2 rounded-xl bg-black text-white text-sm font-black">▶</span>
@@ -97,6 +100,12 @@ function ScenarioList({ all, onPlay, onSpecial, onFriends }: { all: RegionProgre
             );
           })}
         </div>
+        {!guideDone() && (
+          <button onClick={() => onPlay(-1)} className="w-full rounded-2xl bg-amber-300/15 border border-amber-300/40 p-3 mb-3 flex items-center gap-3 text-left">
+            <span className="text-2xl" aria-hidden="true">📒</span>
+            <span className="flex-1"><span className="block text-white font-black text-sm">{t('guide')}</span><span className="block text-white/60 text-[11px]">{t('guideLine')}</span></span>
+          </button>
+        )}
         <button onClick={onFriends} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-2 flex items-center gap-3 text-left">
           <span className="text-2xl" aria-hidden="true">👥</span>
           <span className="flex-1"><span className="block text-white font-black text-sm">{t('friends')}</span><span className="block text-white/55 text-[11px]">{t('friendsLine')}</span></span>
@@ -105,6 +114,8 @@ function ScenarioList({ all, onPlay, onSpecial, onFriends }: { all: RegionProgre
           <button onClick={() => setHouse(true)} className="rounded-2xl bg-white/5 border border-white/10 p-3 text-left text-white text-sm font-bold">🏠 {t('house')}</button>
           <button onClick={() => setHelp(true)} className="rounded-2xl bg-white/5 border border-white/10 p-3 text-left text-white text-sm font-bold">📜 {t('howTo')}</button>
         </div>
+        <button onClick={() => setNotes(true)} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-4 text-left text-white text-sm font-bold">📚 {t('notes')}</button>
+        {notes && <NotesSheet onClose={() => setNotes(false)} />}
         {help && <HelpSheet onClose={() => setHelp(false)} />}
         {house && <HouseSheet all={all} onClose={() => setHouse(false)} />}
         <div className="flex gap-1.5 overflow-x-auto pb-2 mb-2 -mx-1 px-1">
@@ -209,30 +220,34 @@ function HelpSheet({ onClose }: { onClose: () => void }) {
 
 // ---------------------------------------------------------------- one scenario
 
-function Game({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: number; special?: 'daily' | 'weekly'; all: RegionProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+function Game({ levelNo, special, guide, all, onSaved, onMap, onNext }: { levelNo: number; special?: 'daily' | 'weekly'; guide?: boolean; all: RegionProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t } = useVanikT();
   const [def] = useState<ScenarioDef | null>(() => {
-    try { return special === 'daily' ? dailyScenario(regionsBuilt()) : special === 'weekly' ? weeklyScenario(regionsBuilt()) : getScenario(levelNo); } catch { return null; }
+    try { return guide ? GUIDE_DEF : special === 'daily' ? dailyScenario(regionsBuilt()) : special === 'weekly' ? weeklyScenario(regionsBuilt()) : getScenario(levelNo); } catch { return null; }
   });
-  const open = !!def && (!!special || levelOpen(all, levelNo));
+  const open = !!def && (!!special || !!guide || levelOpen(all, levelNo));
+  // the guided first game: one step at a time
+  const [step, setStep] = useState(0);
+  const coach = guide ? GUIDE_STEPS[step] ?? null : null;
   // helpers you've opened travel with you (never with the rivals)
-  const [helpers] = useState(() => helpersOpen(all.map((p) => p?.highestLevel ?? 0)));
+  const [helpers] = useState(() => (guide ? [] : helpersOpen(all.map((p) => p?.highestLevel ?? 0))));
   const [flag] = useState(loadFlag);
   const [s, setS] = useState<State | null>(() => (def ? newGame(def, { helpers }) : null));
   const [selected, setSelected] = useState<number | null>(def ? def.start.town : null);
   const [note, setNote] = useState<string | null>(null);
-  const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
-  const [intro, setIntro] = useState(true);
+  const [help, setHelp] = useState(() => { if (guide) return false; try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
+  const [intro, setIntro] = useState(!guide);
   const scorePlay = useGameScoreSession(special === 'daily' ? 'vanik_daily' : special === 'weekly' ? 'vanik_weekly' : 'vanik_play');
   const finished = useRef(false);
-  const nextOpen = !special && levelNo < levelsAvailable();
+  const nextOpen = guide || (!special && levelNo < levelsAvailable());
   const region = Math.max(1, Math.ceil(levelNo / REGION_SIZE)), local = levelNo - (region - 1) * REGION_SIZE;
   const sp = special ? null : specialOf(local);
   const unlock: Unlock | null = special ? null : unlockFor(region, local);
   const say = (msg: string) => { setNote(msg); window.setTimeout(() => setNote((n) => (n === msg ? null : n)), 2200); };
 
   // the score session starts with the scenario
-  useEffect(() => { if (open) scorePlay.beginSession(); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open && !guide) scorePlay.beginSession(); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (coach) setSelected(coach.town); }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const apply = useCallback((next: State) => { setS(next); }, []);
 
@@ -250,19 +265,23 @@ function Game({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: numb
     const won = goalMet(s);
     const stars = starsFor(s);
     const score = scoreFor(s);
-    if (special) {
+    if (guide) {
+      markGuideDone();
+    } else if (special) {
       void scorePlay.submitFinalScore(won ? score : 0);
       try { if (stars > playedStars(special)) localStorage.setItem(playedKey(special), String(stars)); } catch { /* ignore */ }
     } else void scorePlay.submitFinalScore(score, { level: levelNo, won });
     if (won) {
       confetti({ particleCount: stars === 3 ? 160 : 90, spread: 80, origin: { y: 0.6 } });
-      if (!special) void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
+      if (!special && !guide) void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
     }
-  }, [s, levelNo, special, onSaved, scorePlay]);
+  }, [s, levelNo, special, guide, onSaved, scorePlay]);
 
   const doAction = (a: Action) => {
     if (!s || s.current !== 0 || s.over) return;
     if (!isLegal(s, a)) { say(t('notAllowed')); return; }
+    if (coach && (!coach.move || !coach.move(a))) { say(t('tryStep')); return; }
+    if (coach) setStep((n) => n + 1);
     apply(act(s, a));
   };
   const restart = () => { if (!def) return; finished.current = false; setS(newGame(def, { helpers })); setSelected(def.start.town); scorePlay.beginSession(); };
@@ -298,7 +317,7 @@ function Game({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: numb
       <div className="flex items-center gap-2 px-3 pt-3 pb-2 shrink-0">
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
         <div className="flex-1 min-w-0">
-          <p className="text-white font-black text-sm truncate">{special ? t(special) : t('scenario', { n: inr(levelNo) })}{sp ? ` · ${t(sp.kind === 'challenge' ? `ch_${sp.challenge}` : sp.kind)}` : ''} · {t('season', { n: s.turn, m: def.turns })}</p>
+          <p className="text-white font-black text-sm truncate">{guide ? t('guide') : special ? t(special) : t('scenario', { n: inr(levelNo) })}{sp ? ` · ${t(sp.kind === 'challenge' ? `ch_${sp.challenge}` : sp.kind)}` : ''} · {t('season', { n: s.turn, m: def.turns })}</p>
           <p className="text-amber-300 text-[11px] font-bold truncate">{AGE_EMOJI[ageOf(def)]} 🎯 {goalText(t, def.goal, def)} · {t('now', { n: inr(goalNow) })}</p>
         </div>
         <div className="text-right">
@@ -309,9 +328,16 @@ function Game({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: numb
       <SeasonBanner card={s.card} def={def} turn={s.turn} />
       <VanikMap def={def} s={s} selected={selected} onSelect={setSelected} flag={flag} note={note} nameOf={(i) => (i === 0 ? t('you') : t(s.players[i].name))} />
       <div className="shrink-0 max-h-[46vh] overflow-y-auto bg-[#2a1d12] border-t border-white/10 px-3 pt-3 pb-[calc(var(--bottom-nav-h,0px)+0.75rem)]">
-        {s.over ? <ResultPanel s={s} onNext={onNext} nextOpen={nextOpen && goalMet(s)} onAgain={restart} onMap={onMap} coins={scorePlay.coinsAwarded} limit={scorePlay.saveMessage} unlock={goalMet(s) ? unlock : null} />
+        {s.over ? <ResultPanel s={s} onNext={onNext} nextOpen={nextOpen && goalMet(s)} onAgain={() => { restart(); setStep(0); }} onMap={onMap} coins={scorePlay.coinsAwarded} limit={scorePlay.saveMessage} unlock={goalMet(s) && !guide ? unlock : null} note={guide ? null : noteFor(levelNo || def.seed)} guide={guide} />
           : myTurn ? (
             <>
+              {coach && (
+                <div className="mb-2 rounded-xl bg-amber-300/15 border border-amber-300/40 p-3">
+                  <p className="text-amber-200 text-[11px] font-black">📒 {t('coach')}</p>
+                  <p className="text-white text-sm mt-0.5">{t(coach.say)}</p>
+                  {!coach.move && <button onClick={() => setStep((n) => n + 1)} className="mt-2 px-4 py-2 rounded-xl bg-amber-400 text-black text-sm font-black">{t('next1')}</button>}
+                </div>
+              )}
               <p className="text-white/70 text-xs font-bold mb-2">{t('yourTurn')} · {s.actionsLeft === 1 ? t('actionLeft') : t('actionsLeft', { n: s.actionsLeft })}</p>
               {selected === null ? <p className="text-white/60 text-sm">{t('tapTown')}</p>
                 : <TownPanel s={s} town={selected} onAction={doAction} goodName={goodName} />}
@@ -479,7 +505,32 @@ function unlockText(t: TFn, u: Unlock): string {
   return t('newSign', { e: u.emoji });
 }
 
-function ResultPanel({ s, onNext, nextOpen, onAgain, onMap, coins, limit, unlock }: { s: State; onNext: () => void; nextOpen: boolean; onAgain: () => void; onMap: () => void; coins: number | null; limit: string | null; unlock: Unlock | null }) {
+/** A "Did you know" note, marked as a draft until a history reader has checked it. */
+export function NoteCard({ note }: { note: Note }) {
+  const { t } = useVanikT();
+  return (
+    <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-left">
+      <p className="text-white text-xs font-black">{note.emoji} {t('didYouKnow')} · {t(`n_${note.id}_t`)}</p>
+      <p className="text-white/75 text-xs mt-1 leading-relaxed">{t(`n_${note.id}`)}</p>
+      {!isChecked(note.id) && <p className="text-white/40 text-[10px] mt-1">{t('draftNote')}</p>}
+    </div>
+  );
+}
+
+function NotesSheet({ onClose }: { onClose: () => void }) {
+  const { t } = useVanikT();
+  return (
+    <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true">
+      <div className="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-3xl bg-[#2a1d12] border border-white/10 p-5">
+        <p className="text-white font-black text-lg mb-3">📚 {t('notes')}</p>
+        <div className="space-y-2">{NOTES.map((n) => <NoteCard key={n.id} note={n} />)}</div>
+        <button onClick={onClose} className="mt-4 w-full py-3 rounded-2xl bg-amber-400 text-black font-black">{t('gotIt')}</button>
+      </div>
+    </div>
+  );
+}
+
+function ResultPanel({ s, onNext, nextOpen, onAgain, onMap, coins, limit, unlock, note, guide }: { s: State; onNext: () => void; nextOpen: boolean; onAgain: () => void; onMap: () => void; coins: number | null; limit: string | null; unlock: Unlock | null; note: Note | null; guide?: boolean }) {
   const { t } = useVanikT();
   const won = goalMet(s);
   const stars = starsFor(s);
@@ -498,6 +549,8 @@ function ResultPanel({ s, onNext, nextOpen, onAgain, onMap, coins, limit, unlock
       {coins !== null && coins > 0 && <p className="text-amber-300 text-sm font-bold mt-1">{t('coins', { n: inr(coins) })}</p>}
       {coins === 0 && won && limit && <p className="text-white/50 text-xs mt-1">{limit}</p>}
       {unlock && <p className="mt-2 rounded-xl bg-amber-300/15 border border-amber-300/30 text-amber-200 text-xs font-bold px-3 py-2">🎁 {unlockText(t, unlock)}</p>}
+      {guide && won && <p className="mt-2 text-amber-200 text-sm font-bold">{t('guideFinished')}</p>}
+      {note && <div className="mt-2"><NoteCard note={note} /></div>}
       <div className="flex gap-2 mt-3">
         <button onClick={onMap} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold text-sm">{t('map')}</button>
         <button onClick={onAgain} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold text-sm">{t('again')}</button>
@@ -518,16 +571,17 @@ export default function VanikScreen() {
   const levelParam = params.get('level');
   const friends = params.has('friends') || params.has('party') || params.has('room');
   const special = levelParam === 'daily' || levelParam === 'weekly' ? levelParam : undefined;
-  const playing = special ? 1 : Number(levelParam) || 0;
+  const guide = levelParam === 'guide';
+  const playing = special || guide ? 1 : Number(levelParam) || 0;
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
   useEffect(() => { reload(); }, [reload]);
-  const play = (n: number) => nav.openLevel({ level: String(n) });
+  const play = (n: number) => nav.openLevel({ level: n < 0 ? 'guide' : String(n) });
   return (
     <div className="h-[100dvh] bg-[#1c130b] flex flex-col overflow-hidden">
       {friends && playing === 0 ? (
         <FriendsView all={all} joinCode={params.get('party')} roomParam={params.get('room')} onBack={() => nav.toMap()} />
       ) : playing > 0 ? (
-        <Game key={levelParam ?? playing} levelNo={special ? 0 : playing} special={special} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+        <Game key={levelParam ?? playing} levelNo={special || guide ? 0 : playing} special={special} guide={guide} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(guide ? 1 : playing + 1)} />
       ) : (
         <>
           <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
