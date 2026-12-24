@@ -62,7 +62,8 @@ export const TRIAL_KINDS: TrialKind[] = [
   { id: 'archers', from: 60, make: (r, d) => ({ waves: [W(f('archer', n(r, 2, d, 3)))] }) },
   { id: 'hold', from: 70, make: (r, d) => { const c = n(r, 2, d, 3); return { waves: [W(f('soldier', c)), W(f('soldier', c), f('archer', 1))], goal: 'survive', time: 30 + Math.round(d * 20), par: c * 3 }; } },
   { id: 'wedge', from: 80, make: (r, d) => ({ waves: [W(f('soldier', n(r, 3, d, 4), 'wedge'))] }) },
-  { id: 'camp', from: 90, make: (r, d) => ({ waves: [W(f('soldier', n(r, 2, d, 3))), W(f('soldier', n(r, 2, d, 3)))], goal: 'protect' }) },
+  // guarding the camp grows gentler with difficulty than other kinds: the camp can't move out of the way
+  { id: 'camp', from: 90, make: (r, d) => ({ waves: [W(f('soldier', n(r, 2, d, 2))), W(f('soldier', n(r, 2, d, 1.5)))], goal: 'protect' }) },
   { id: 'chariot', from: 100, make: (r, d) => ({ waves: [W(f('chariot', n(r, 1, d, 1)))] }) },
   { id: 'sentries', from: 110, make: (r, d) => ({ waves: [W(f('sentry', n(r, 2, d, 4)))], goal: 'reach', time: 40 }) },
   { id: 'elephant', from: 120, make: (r, d) => ({ waves: [W(f('elephant', 1))].concat(d > 0.3 ? [W(f('soldier', n(r, 1, d, 3)))] : []) }) },
@@ -77,7 +78,7 @@ export const TRIAL_KINDS: TrialKind[] = [
   { id: 'chariot_archers', from: 210, make: (r, d) => ({ waves: [W(f('chariot', 1)), W(f('archer', n(r, 1, d, 3)))] }) },
   { id: 'elephant_line', from: 220, make: (r, d) => ({ waves: [W(f('elephant', 1)), W(f('soldier', n(r, 2, d, 3), 'line'))] }) },
   { id: 'fisheye', from: 230, who: ['arjuna'], make: (_r, _d, _b, local) => ({ waves: [], fisheye: teerLevel(1, Math.min(1000, 20 + local)) }) },
-  { id: 'camp_archers', from: 240, make: (r, d) => ({ waves: [W(f('archer', n(r, 1, d, 2))), W(f('soldier', n(r, 2, d, 3)))], goal: 'protect' }) },
+  { id: 'camp_archers', from: 240, make: (r, d) => ({ waves: [W(f('archer', n(r, 1, d, 1))), W(f('soldier', n(r, 2, d, 1.5)))], goal: 'protect' }) },
   { id: 'night', from: 250, make: (r, d) => ({ waves: [W(f('soldier', n(r, 2, d, 3))), W(f('archer', n(r, 1, d, 2)))], night: true }) },
   { id: 'camp_chariots', from: 260, make: (r, d) => ({ waves: [W(f('soldier', n(r, 1, d, 2))), W(f('chariot', 1))], goal: 'protect' }) },
   { id: 'three_waves', from: 270, make: (r, d) => ({ waves: [W(f('soldier', n(r, 2, d, 2))), W(f('archer', n(r, 1, d, 2))), W(f('shield', n(r, 1, d, 2)), f('soldier', 1))] }) },

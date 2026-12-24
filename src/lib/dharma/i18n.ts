@@ -414,6 +414,17 @@ export const T: Record<string, Row> = {
   title_conch_shells: ['The conches'],
   title_gita_resolve: ['Arjuna takes up his bow'],
   title_finale_6: ['Dawn at Kurukshetra'],
+  title_day1_lines: ['The first day'],
+  title_kalinga_elephants: ['Bhima and the elephants of Kalinga'],
+  title_krishna_wheel: ['Arjuna faces his grandsire'],
+  title_day4_bhima: ['Bhima breaks the line'],
+  title_day5_chariots: ['The chariot charge'],
+  title_makara_krauncha: ['The crocodile and the heron'],
+  title_supratika: ['Supratika'],
+  title_day8_archers: ['The archers of the eighth day'],
+  title_bhishma_unstoppable: ['Holding the line'],
+  title_night_visit: ['A visit in the night'],
+  title_finale_7: ['Bhishma’s fall'],
   how_sahadeva: ['Sahadeva: Foresee shows violet rings under foes who will strike next, and slows them.'],
 };
 
