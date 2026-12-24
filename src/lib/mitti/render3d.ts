@@ -1,0 +1,168 @@
+/**
+ * Mitti in 2.5D (Three.js / WebGL): the farm seen from above at a tilt
+ * (isometric). It only DRAWS and turns taps into tiles: every rule is in
+ * sim.ts. Downloaded only when the game opens.
+ */
+import * as THREE from 'three';
+import { cropOf } from './crops';
+import type { SeasonDef, State } from './sim';
+import { regionTheme } from './regions';
+
+export interface DrawOptions { selected: number; raining: boolean; night: number }
+export interface Renderer {
+  draw(s: State, o: DrawOptions): void;
+  /** the tile under a point of the canvas (CSS pixels from its top-left), or -1 */
+  pick(x: number, y: number): number;
+  resize(): void;
+  dispose(): void;
+}
+export interface RenderOptions { quality: 'low' | 'medium' | 'high' }
+
+const lambert = (c: string) => new THREE.MeshLambertMaterial({ color: c });
+const mix = (a: string, b: string, t: number) => new THREE.Color(a).lerp(new THREE.Color(b), Math.max(0, Math.min(1, t)));
+
+export function create3D(canvas: HTMLCanvasElement, season: SeasonDef, opts: RenderOptions): Renderer {
+  const th = regionTheme(season.region);
+  const low = opts.quality === 'low';
+  const W = season.layout[0].length, H = season.layout.length;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1.25 : opts.quality === 'medium' ? 1.75 : 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const scene = new THREE.Scene();
+  const skyTop = new THREE.Color(th.sky[0]), skyBottom = new THREE.Color(th.sky[1]);
+  scene.background = skyBottom.clone();
+
+  // an isometric camera looking at the middle of the farm
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
+  const centre = new THREE.Vector3(W / 2, 0, H / 2);
+  camera.position.set(centre.x + 14, 14, centre.z + 14);
+  camera.lookAt(centre);
+  const hemi = new THREE.HemisphereLight('#ffffff', '#6b4423', 1.1); scene.add(hemi);
+  const sun = new THREE.DirectionalLight('#fff7e0', 1.2); sun.position.set(centre.x - 6, 14, centre.z + 4); sun.target.position.copy(centre); scene.add(sun); scene.add(sun.target);
+  if (opts.quality === 'high') {
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+    const c = sun.shadow.camera; c.left = -W; c.right = W; c.top = H; c.bottom = -H; c.near = 1; c.far = 60;
+  }
+
+  // a ground skirt around the farm
+  const skirt = new THREE.Mesh(new THREE.BoxGeometry(W + 6, 0.4, H + 6), lambert(th.grass));
+  skirt.position.set(W / 2, -0.35, H / 2); skirt.receiveShadow = true; scene.add(skirt);
+
+  const soilMats: THREE.MeshLambertMaterial[] = [];
+  const furrowMat = lambert(th.soilWet);
+  const tiles = season.layout.flatMap((row, y) => row.split('').map((ch, x) => ({ ch, x, y })));
+  const plantGroups: (THREE.Group | null)[] = [];
+  const stalkMats: THREE.MeshLambertMaterial[] = [];
+  const furrows: (THREE.Group | null)[] = [];
+  const nStalks = low ? 4 : 9;
+  const stalkGeo = new THREE.CylinderGeometry(0.025, 0.035, 1, 4);
+  const headGeo = new THREE.ConeGeometry(0.06, 0.18, 5);
+  const tileGeo = new THREE.BoxGeometry(0.96, 0.2, 0.96);
+
+  tiles.forEach(({ ch, x, y }, i) => {
+    const cx = x + 0.5, cz = y + 0.5;
+    if (ch === 'F') {
+      const m = lambert(th.soilDry); soilMats[i] = m;
+      const t = new THREE.Mesh(tileGeo, m); t.position.set(cx, -0.1, cz); t.receiveShadow = true; scene.add(t);
+      const fg = new THREE.Group();
+      for (let k = 0; k < 3; k++) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.03, 0.08), furrowMat); f.position.set(0, 0.015, -0.3 + k * 0.3); fg.add(f); }
+      fg.position.set(cx, 0, cz); fg.visible = false; scene.add(fg); furrows[i] = fg;
+      const pg = new THREE.Group();
+      const sm = lambert('#4d7c0f'); stalkMats[i] = sm;
+      for (let k = 0; k < nStalks; k++) {
+        const col = k % 3, row = Math.floor(k / 3) % 3;
+        const sx = low ? (k % 2 ? 0.2 : -0.2) : -0.28 + col * 0.28, sz = low ? (k < 2 ? -0.2 : 0.2) : -0.28 + row * 0.28;
+        const st = new THREE.Mesh(stalkGeo, sm); st.position.set(sx, 0.5, sz); st.castShadow = !low; pg.add(st);
+        const hd = new THREE.Mesh(headGeo, sm); hd.position.set(sx, 1.05, sz); pg.add(hd);
+      }
+      pg.position.set(cx, 0, cz); pg.visible = false; scene.add(pg); plantGroups[i] = pg;
+      return;
+    }
+    plantGroups[i] = null; furrows[i] = null;
+    const base = new THREE.Mesh(tileGeo, lambert(ch === '.' ? th.path : th.grass)); base.position.set(cx, -0.1, cz); base.receiveShadow = true; scene.add(base);
+    if (ch === 'H') {
+      const walls = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.6, 0.8), lambert('#f5e6c8')); walls.position.set(cx, 0.3, cz); walls.castShadow = true; scene.add(walls);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(0.68, 0.45, 4), lambert('#b45309')); roof.position.set(cx, 0.82, cz); roof.rotation.y = Math.PI / 4; roof.castShadow = true; scene.add(roof);
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.3, 0.02), lambert('#78350f')); door.position.set(cx, 0.15, cz + 0.41); scene.add(door);
+    } else if (ch === 'W') {
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.35, 12, 1, true), lambert('#a8a29e')); ring.position.set(cx, 0.17, cz); scene.add(ring);
+      const water = new THREE.Mesh(new THREE.CircleGeometry(0.3, 12), new THREE.MeshLambertMaterial({ color: '#0ea5e9' })); water.rotation.x = -Math.PI / 2; water.position.set(cx, 0.1, cz); water.name = 'wellwater'; scene.add(water);
+      for (const dx of [-0.3, 0.3]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.6, 0.05), lambert(th.tree)); p.position.set(cx + dx, 0.45, cz); scene.add(p); }
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.66, 5), lambert(th.tree)); bar.rotation.z = Math.PI / 2; bar.position.set(cx, 0.72, cz); scene.add(bar);
+    } else if (ch === 'T') {
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.9, 6), lambert(th.tree)); trunk.position.set(cx, 0.45, cz); trunk.castShadow = true; scene.add(trunk);
+      const crown = new THREE.Mesh(new THREE.SphereGeometry(0.45, low ? 6 : 10, low ? 5 : 8), lambert(th.leaf)); crown.position.set(cx, 1.15, cz); crown.castShadow = true; scene.add(crown);
+    } else if (ch === 'G' && !low) {
+      for (let k = 0; k < 5; k++) { const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.16, 4), lambert(th.leaf)); tuft.position.set(cx - 0.3 + ((k * 37) % 60) / 100, 0.08, cz - 0.3 + ((k * 53) % 60) / 100); scene.add(tuft); }
+    }
+  });
+
+  // the selected tile's outline
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.52, 4, 1), new THREE.MeshBasicMaterial({ color: '#fde047', side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.rotation.z = Math.PI / 4; ring.visible = false; scene.add(ring);
+
+  // rain
+  const drops = low ? 120 : 400;
+  const rainGeo = new THREE.BufferGeometry();
+  const pos = new Float32Array(drops * 3);
+  for (let i = 0; i < drops; i++) { pos[i * 3] = Math.random() * (W + 4) - 2; pos[i * 3 + 1] = Math.random() * 8; pos[i * 3 + 2] = Math.random() * (H + 4) - 2; }
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const rain = new THREE.Points(rainGeo, new THREE.PointsMaterial({ color: '#bae6fd', size: low ? 0.06 : 0.04, transparent: true, opacity: 0.8 }));
+  rain.visible = false; scene.add(rain);
+
+  function resize() {
+    const w = canvas.clientWidth || 360, h = canvas.clientHeight || 360;
+    renderer.setSize(w, h, false);
+    const span = Math.max(W, H) * 0.82 + 1.2;
+    const aspect = w / h;
+    camera.left = -span * Math.max(1, aspect); camera.right = span * Math.max(1, aspect);
+    camera.top = span / Math.min(1, aspect); camera.bottom = -span / Math.min(1, aspect);
+    camera.updateProjectionMatrix();
+  }
+  resize();
+
+  const ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
+  function pick(px: number, py: number): number {
+    const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
+    ray.setFromCamera(new THREE.Vector2((px / w) * 2 - 1, -(py / h) * 2 + 1), camera);
+    if (!ray.ray.intersectPlane(ground, hit)) return -1;
+    const x = Math.floor(hit.x), y = Math.floor(hit.z);
+    return x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x;
+  }
+
+  function draw(s: State, o: DrawOptions) {
+    s.tiles.forEach((t, i) => {
+      if (t.kind !== 'field') return;
+      soilMats[i].color.copy(mix(th.soilDry, th.soilWet, t.water / 80));
+      furrows[i]!.visible = t.tilled && !t.plant;
+      const pg = plantGroups[i]!;
+      if (!t.plant) { pg.visible = false; return; }
+      const c = cropOf(t.plant.crop);
+      pg.visible = true;
+      const g = t.plant.growth;
+      pg.scale.set(1, (0.12 + 0.88 * g) * c.height, 1);
+      const colour = t.withered ? new THREE.Color('#78716c') : g >= 1 ? new THREE.Color(c.ripe) : mix('#a3e635', c.green, g * 1.4).lerp(new THREE.Color('#a16207'), 1 - t.plant.health);
+      stalkMats[i].color.copy(colour);
+      pg.rotation.z = t.withered ? 0.35 : Math.sin(performance.now() / 900 + i) * 0.03;
+    });
+    if (o.selected >= 0) { ring.visible = true; ring.position.set((o.selected % W) + 0.5, 0.02, Math.floor(o.selected / W) + 0.5); } else ring.visible = false;
+    rain.visible = o.raining;
+    if (o.raining) {
+      const a = rainGeo.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < drops; i++) { let y = a.getY(i) - 0.18; if (y < 0) y = 8; a.setY(i, y); }
+      a.needsUpdate = true;
+    }
+    const dusk = Math.max(0, Math.min(1, o.night));
+    (scene.background as THREE.Color).copy(skyBottom).lerp(skyTop, 0.3).lerp(new THREE.Color('#1e1b4b'), dusk * 0.6);
+    hemi.intensity = 1.1 - dusk * 0.5; sun.intensity = 1.2 - dusk * 0.8;
+    const ww = scene.getObjectByName('wellwater'); if (ww) ww.position.y = 0.02 + (s.well / 100) * 0.12;
+    renderer.render(scene, camera);
+  }
+
+  function dispose() {
+    scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
+    renderer.dispose();
+  }
+  return { draw, pick, resize, dispose };
+}

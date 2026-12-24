@@ -41,7 +41,8 @@ const GAMES_INFO: Record<string, { title: string, icon: string }> = {
     "bubbleshooter": { title: "Bubble Shooter", icon: "🫧" },
     "awaaz": { title: "Awaaz Uchhal · touch", icon: "🐔" },
     "awaazvoice": { title: "Awaaz Uchhal · voice", icon: "🎤" },
-    "vanara": { title: "Vanara Veer", icon: "🐒" }
+    "vanara": { title: "Vanara Veer", icon: "🐒" },
+    "mitti": { title: "Mitti", icon: "🌱" }
 };
 
 type TimeFilter = 'today' | 'week' | 'all';

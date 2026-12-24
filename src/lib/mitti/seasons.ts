@@ -1,0 +1,82 @@
+/**
+ * Mitti — the seasons (levels). Round 1 has the first hand-made seasons of
+ * region 1, the Deccan dryland. The season maker (round 5) makes all 10,000
+ * from a seed; these hand-made ones stay as the first seasons.
+ */
+import type { SeasonKind } from './crops';
+import type { SeasonDef } from './sim';
+
+/** Small seeded random numbers (same seed, same numbers on every phone). */
+export function rng(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Rain for each day of a season. Kharif (monsoon) has rain spells with dry
+ * gaps; Rabi (winter) has a few showers; Zaid (summer) is mostly dry.
+ * `wet` scales the whole season (0.5 = a weak monsoon, 1.5 = a heavy one).
+ */
+export function rainFor(kind: SeasonKind, days: number, seed: number, wet = 1): number[] {
+  const r = rng(seed * 7919 + 13);
+  const out: number[] = [];
+  let spell = 0;
+  for (let d = 0; d < days; d++) {
+    if (kind === 'kharif') {
+      if (spell > 0) { spell -= 1; out.push(Math.round((6 + r() * 14) * wet)); continue; }
+      if (r() < 0.18) { spell = 1 + Math.floor(r() * 3); out.push(Math.round((8 + r() * 12) * wet)); continue; }
+      out.push(r() < 0.15 ? Math.round(3 * wet) : 0);
+    } else if (kind === 'rabi') {
+      out.push(r() < 0.08 ? Math.round((4 + r() * 8) * wet) : 0);
+    } else {
+      out.push(r() < 0.03 ? Math.round((3 + r() * 5) * wet) : 0);
+    }
+  }
+  return out;
+}
+
+const FARM_A = [
+  'TGG.W.H',
+  'GFFF.FF',
+  'GFFF.FF',
+  '.......',
+  'GFFF.FF',
+  'TGG..GT',
+];
+const FARM_B = [
+  'T.FFFF.H',
+  'G.FFFF.W',
+  '........',
+  'GFFF.FFF',
+  'GFFF.FFF',
+  'TT....GT',
+];
+
+/** The hand-made first seasons of the Deccan dryland. */
+export const HAND_MADE: SeasonDef[] = [
+  { id: 1, name: 'First rains', region: 1, kind: 'kharif', days: 28, layout: FARM_A, rain: rainFor('kharif', 28, 1, 1.1), seeds: { jowar: 12 }, goal: { type: 'harvest', kg: 120 }, start: { water: 45, food: 55, life: 50 }, well: 70 },
+  { id: 2, name: 'Millet for the family', region: 1, kind: 'kharif', days: 30, layout: FARM_A, rain: rainFor('kharif', 30, 2), seeds: { jowar: 8, bajra: 8 }, goal: { type: 'harvest', kg: 360 }, start: { water: 40, food: 55, life: 50 }, well: 60 },
+  { id: 3, name: 'Two kinds of grain', region: 1, kind: 'kharif', days: 30, layout: FARM_A, rain: rainFor('kharif', 30, 3), seeds: { jowar: 8, ragi: 8 }, goal: { type: 'variety', crops: 2, kg: 340 }, start: { water: 40, food: 52, life: 50 }, well: 60 },
+  { id: 4, name: 'Red gram', region: 1, kind: 'kharif', days: 36, layout: FARM_A, rain: rainFor('kharif', 36, 4), seeds: { tur: 6, jowar: 10 }, goal: { type: 'earn', rupees: 10_000 }, start: { water: 40, food: 45, life: 48 }, well: 60 },
+  { id: 5, name: 'A dry spell', region: 1, kind: 'kharif', days: 30, layout: FARM_A, rain: rainFor('kharif', 30, 5, 0.55), seeds: { bajra: 10, jowar: 6 }, goal: { type: 'harvest', kg: 360 }, start: { water: 35, food: 50, life: 48 }, well: 80 },
+  { id: 6, name: 'The bigger farm', region: 1, kind: 'kharif', days: 32, layout: FARM_B, rain: rainFor('kharif', 32, 6), seeds: { jowar: 12, bajra: 8, ragi: 6 }, goal: { type: 'harvest', kg: 480 }, start: { water: 40, food: 52, life: 50 }, well: 70 },
+  { id: 7, name: 'Winter jowar', region: 1, kind: 'rabi', days: 30, layout: FARM_A, rain: rainFor('rabi', 30, 7), seeds: { jowar: 12, ragi: 6 }, goal: { type: 'harvest', kg: 400 }, start: { water: 50, food: 50, life: 50 }, well: 90 },
+  { id: 8, name: 'Market day', region: 1, kind: 'kharif', days: 36, layout: FARM_B, rain: rainFor('kharif', 36, 8), seeds: { tur: 8, jowar: 10, ragi: 8 }, goal: { type: 'earn', rupees: 20_000 }, start: { water: 40, food: 48, life: 50 }, well: 70 },
+  { id: 9, name: 'Summer bajra', region: 1, kind: 'zaid', days: 24, layout: FARM_A, rain: rainFor('zaid', 24, 9), seeds: { bajra: 12 }, goal: { type: 'harvest', kg: 250 }, start: { water: 40, food: 50, life: 50 }, well: 100 },
+  { id: 10, name: 'Village fair', region: 1, kind: 'kharif', days: 36, layout: FARM_B, rain: rainFor('kharif', 36, 10), seeds: { jowar: 8, bajra: 6, ragi: 6, tur: 6 }, goal: { type: 'variety', crops: 4, kg: 480 }, start: { water: 40, food: 50, life: 50 }, well: 70 },
+];
+
+export const REGION_SIZE = 1000;
+/** Seasons that can be played so far (players never see a total). */
+export function seasonsAvailable(): number { return HAND_MADE.length; }
+export function getSeason(n: number): SeasonDef {
+  const s = HAND_MADE[n - 1];
+  if (!s) throw new Error(`no season ${n}`);
+  return s;
+}

@@ -60,6 +60,8 @@ export const REAL_SCORE_GAME_TYPES = [
   "awaaz_voice", "awaaz_touch", "awaaz_daily",
   // Vanara Veer (monkey platformer): levels, and the daily level.
   "vanara_play", "vanara_daily", "vanara_speed",
+  // Mitti (farming game): a season, the daily farm, the weekly region challenge, the soil-health board.
+  "mitti_play", "mitti_daily", "mitti_weekly", "mitti_soil",
 ] as const;
 export type RealScoreGameType = (typeof REAL_SCORE_GAME_TYPES)[number];
 
@@ -90,6 +92,7 @@ export const CLIENT_GAME_ID_TO_REAL_TYPE: Record<string, RealScoreGameType> = {
   mafia: "mafia", truthdare: "truthdare",
   awaaz: "awaaz_touch", awaazvoice: "awaaz_voice",
   vanara: "vanara_play", vanaradaily: "vanara_daily", vanaraspeed: "vanara_speed",
+  mitti: "mitti_play", mittidaily: "mitti_daily", mittiweekly: "mitti_weekly", mittisoil: "mitti_soil",
 };
 
 export interface GameSession {
