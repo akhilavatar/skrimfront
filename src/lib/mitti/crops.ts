@@ -75,6 +75,11 @@ export const CROPS: Record<string, CropDef> = {
   // Western Ghats and Konkan (region 8)
   vaal: { id: 'vaal', name: 'Vaal (field bean)', emoji: '🫘', days: 22, water: 1.0, feed: -0.4, seasons: ['rabi'], yieldKg: 12, price: 90, green: '#15803d', ripe: '#a8a29e', height: 0.6, pulse: true },
   chana: { id: 'chana', name: 'Chana (chickpea)', emoji: '🫘', days: 24, water: 1.0, feed: -0.4, seasons: ['rabi'], yieldKg: 15, price: 70, green: '#4d7c0f', ripe: '#d6b98c', height: 0.5, pulse: true },
+  // Central India forest farms (region 9)
+  kodo: { id: 'kodo', name: 'Kodo millet', emoji: '🌾', days: 22, water: 1.0, feed: 0.35, seasons: ['kharif',  'zaid'], yieldKg: 24, price: 50, green: '#4d7c0f', ripe: '#a16207', height: 0.7 },
+  kutki: { id: 'kutki', name: 'Kutki (little millet)', emoji: '🌾', days: 18, water: 0.9, feed: 0.3, seasons: ['kharif',  'zaid'], yieldKg: 18, price: 60, green: '#65a30d', ripe: '#d6b98c', height: 0.6 },
+  cotton: { id: 'cotton', name: 'Cotton', emoji: '☁️', days: 32, water: 1.8, feed: 0.6, seasons: ['kharif'], yieldKg: 16, price: 70, green: '#15803d', ripe: '#f5f5f4', height: 1.2 },
+  soybean: { id: 'soybean', name: 'Soybean', emoji: '🫘', days: 24, water: 1.6, feed: -0.3, seasons: ['kharif'], yieldKg: 20, price: 45, green: '#16a34a', ripe: '#ca8a04', height: 0.7, pulse: true },
 };
 
 export const cropOf = (id: string): CropDef => CROPS[id] ?? CROPS.jowar;
