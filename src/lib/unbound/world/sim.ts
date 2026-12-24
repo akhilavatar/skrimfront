@@ -309,3 +309,26 @@ export const distTo = (w: World, s: { x: number; z: number }) => Math.hypot(s.x 
 
 // keep the import used for older bundlers
 void nearBuildings;
+
+// ---------------------------------------------------------------- auto-drive
+
+/** Follows a way: returns the move towards the next point, and drops points once reached. */
+export function autoMove(w: World, way: { x: number; z: number }[]): Move {
+  const o = w.officer;
+  const v = riding(w);
+  const reach = v ? 7 : 2.5;
+  while (way.length && Math.hypot(way[0].x - o.x, way[0].z - o.z) < reach) way.shift();
+  if (!way.length) return { mx: 0, mz: 0, run: false };
+  const p = way[0], dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz) || 1;
+  // slow down for the last stretch and before a turn
+  const slow = way.length === 1 ? Math.min(1, d / 25) : 1;
+  const f = v ? Math.max(0.35, slow) : 1;
+  return { mx: (dx / d) * f, mz: (dz / d) * f, run: !v };
+}
+
+/** Puts the officer on the platform of another halt (getting off any vehicle first). */
+export function takeTrain(w: World, to: { x: number; z: number }) {
+  if (w.ride !== null) { const v = riding(w); if (v) v.speed = 0; w.ride = null; }
+  w.officer.x = to.x; w.officer.z = to.z; w.officer.speed = 0;
+  w.people = []; w.traffic = [];
+}
