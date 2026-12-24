@@ -7,14 +7,16 @@
  * the tree (once a week a wrong answer is forgiven). The server holds the
  * answer, so it can't be found in the app.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, Flame, Moon } from 'lucide-react';
+import { ChevronLeft, Flame, Moon, Settings } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { BetaalScene, type SceneMood } from '../components/betaal/BetaalScene';
 import { BetaalApiError, fetchToday, sendAnswer, type BetaalAnswer, type BetaalToday } from '../lib/betaal/api';
 import { countdown, istDay, msToNextRiddle } from '../lib/betaal/time';
-import { LANGS, setLang, useBetaalT, type Lang } from '../lib/betaal/i18n';
+import { useBetaalT, type Lang } from '../lib/betaal/i18n';
+import { BetaalSound, loadSound, saveSound, type SoundSettings } from '../lib/betaal/sound';
+import { markStorySeen, SettingsSheet, StorySheet, storySeen } from '../components/betaal/BetaalSheets';
 import { TalesView, type TalesText } from '../components/betaal/TalesView';
 import { PuzzlesView } from '../components/betaal/PuzzlesView';
 import { cachedAll, highestDone } from '../lib/betaal/progress';
@@ -37,13 +39,20 @@ export default function BetaalScreen() {
   const [reward, setReward] = useState<Pick<BetaalAnswer, 'coinsAwarded' | 'limitReached'> | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const now = useClock();
+  const [sound, setSound] = useState<SoundSettings>(loadSound);
+  const sfx = useRef<BetaalSound | null>(null);
+  const [storyOpen, setStoryOpen] = useState(() => !storySeen());
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  /** Sound can only start after a tap, so each tap makes sure it's running. */
+  const wake = useCallback(() => { if (!sfx.current) sfx.current = new BetaalSound(loadSound()); sfx.current.start(); return sfx.current; }, []);
+  useEffect(() => () => sfx.current?.dispose(), []);
   const [tab, setTab] = useState<'tonight' | 'tales' | 'puzzles'>('tonight');
   const [solved, setSolved] = useState(() => highestDone(cachedAll()));
   const kit = usableKit(loadKit(), solved);
   const sceneLook = { lantern: allOf('lantern')[kit.lantern].colour, robe: allOf('robe')[kit.robe].colour, face: kit.face };
   const talesText: TalesText = {
     tales: t('tales'), taleNo: (n) => t('taleNo', { n }), read: t('next'), next: t('next'), question: t('question'), kingSays: t('kingSays'),
-    agree: t('agree'), disagree: t('disagree'), silent: t('silent'), back: t('back'), lockedTale: t('lockedTale'), lockedPuzzles: (n) => t('lockedPuzzles', { n }), again: t('again'),
+    agree: t('agree'), disagree: t('disagree'), silent: t('silent'), back: t('back'), lockedTale: t('lockedTale'), lockedPuzzles: (n) => t('lockedPuzzles', { n }), again: t('again'), englishNote: lang === 'en' ? undefined : t('talesEnglish'),
   };
 
   const open = useCallback(async (l: Lang) => {
@@ -60,6 +69,7 @@ export default function BetaalScreen() {
       const r = await sendAnswer(load.today.day, picked, lang);
       setLoad({ state: 'ready', today: r });
       setReward({ coinsAwarded: r.coinsAwarded, limitReached: r.limitReached });
+      if (r.answered?.correct) wake().right(); else wake().laugh();
       if (r.answered?.correct) confetti({ particleCount: 70, spread: 70, origin: { y: 0.4 }, colors: ['#ffe27a', '#e8f0ff', '#8c9bff'] });
     } catch (e) {
       if (e instanceof BetaalApiError && (e.kind === 'late' || e.kind === 'done')) { void open(lang); return; }
@@ -74,6 +84,9 @@ export default function BetaalScreen() {
   const left = countdown(msToNextRiddle(now));
 
   return (
+    <>
+    {storyOpen && <StorySheet onDone={() => { markStorySeen(); setStoryOpen(false); wake(); }} />}
+    {settingsOpen && <SettingsSheet sound={sound} onSound={(s) => { setSound(s); saveSound(s); wake().setSettings(s); }} onStory={() => { setSettingsOpen(false); setStoryOpen(true); }} onClose={() => setSettingsOpen(false)} />}
     <div className="min-h-screen bg-gradient-to-b from-[#0b1030] via-[#1b2350] to-[#2a2450] text-white pb-10">
       <div className="max-w-xl mx-auto px-4">
         <header className="flex items-center gap-2 py-3">
@@ -82,14 +95,12 @@ export default function BetaalScreen() {
             <h1 className="text-lg font-bold leading-tight">{t('title')}</h1>
             <p className="text-xs text-indigo-200 truncate">{t('tagline')}</p>
           </div>
-          <select value={lang} onChange={(e) => setLang(e.target.value as Lang)} className="bg-white/10 rounded-lg text-xs px-2 py-1" aria-label="Language">
-            {LANGS.map((l) => <option key={l.code} value={l.code} className="text-black">{l.name}</option>)}
-          </select>
+          <button onClick={() => setSettingsOpen(true)} className="p-2 rounded-full hover:bg-white/10" aria-label={t('settings')}><Settings className="w-5 h-5" /></button>
         </header>
 
         <div className="flex gap-2 mb-3" role="tablist">
           {(['tonight', 'puzzles', 'tales'] as const).map((k) => (
-            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+            <button key={k} role="tab" aria-selected={tab === k} onClick={() => { wake(); setTab(k); }}
               className={`flex-1 py-2 rounded-xl text-sm font-semibold ${tab === k ? 'bg-amber-300 text-[#2b1d12]' : 'bg-white/10'}`}>
               {k === 'tonight' ? t('tabTonight') : k === 'tales' ? t('tabTales') : t('tabPuzzles')}
             </button>
@@ -97,7 +108,7 @@ export default function BetaalScreen() {
         </div>
 
         {tab === 'tales' && <TalesView tt={talesText} puzzlesSolved={solved} />}
-        {tab === 'puzzles' && <PuzzlesView t={t} onSolvedCount={setSolved} />}
+        {tab === 'puzzles' && <PuzzlesView t={t} onSolvedCount={setSolved} onRight={() => wake().right()} onWrong={() => wake().laugh()} />}
 
         {tab === 'tonight' && <>
         <BetaalScene mood={mood} look={sceneLook} />
@@ -133,7 +144,7 @@ export default function BetaalScreen() {
                     ? isAnswer ? 'bg-emerald-600 text-white border-emerald-700' : isMineWrong ? 'bg-rose-600 text-white border-rose-700' : 'bg-white/50 border-[#d8c8a8] opacity-70'
                     : picked === i ? 'bg-[#2b1d12] text-[#f4ead2] border-[#2b1d12]' : 'bg-white/70 border-[#d8c8a8] hover:bg-white';
                   return (
-                    <button key={i} disabled={!!done || sending} onClick={() => setPicked(i)}
+                    <button key={i} disabled={!!done || sending} onClick={() => { wake().tap(); setPicked(i); }}
                       className={`text-left px-3 py-2.5 rounded-xl border-2 font-medium transition ${cls}`}>
                       <span className="mr-2 font-bold">{'ABCD'[i]}</span>{c}
                     </button>
@@ -175,5 +186,6 @@ export default function BetaalScreen() {
         </>}
       </div>
     </div>
+    </>
   );
 }

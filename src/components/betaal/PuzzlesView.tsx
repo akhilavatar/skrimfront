@@ -31,7 +31,7 @@ function useHighest() {
   return { all, refresh, highest: highestDone(all) };
 }
 
-export function PuzzlesView({ t, onSolvedCount }: { t: T; onSolvedCount?: (n: number) => void }) {
+export function PuzzlesView({ t, onSolvedCount, onRight, onWrong }: { t: T; onSolvedCount?: (n: number) => void; onRight?: () => void; onWrong?: () => void }) {
   const { all, refresh, highest } = useHighest();
   const [tree, setTree] = useState(1);
   const [page, setPage] = useState(0);
@@ -41,7 +41,7 @@ export function PuzzlesView({ t, onSolvedCount }: { t: T; onSolvedCount?: (n: nu
   useEffect(() => { onSolvedCount?.(highest); }, [highest, onSolvedCount]);
 
   if (playing !== null) {
-    return <PuzzlePlay key={playing} level={playing} t={t} all={all}
+    return <PuzzlePlay key={playing} level={playing} t={t} all={all} onRight={onRight} onWrong={onWrong}
       onDone={() => refresh()} onMap={() => { setPlaying(null); refresh(); }}
       onNext={() => setPlaying(Math.min(tree * TREE_SIZE, playing + 1))} />;
   }
@@ -109,7 +109,7 @@ function LooksPicker({ t, kit, highest, onKit }: { t: T; kit: Kit; highest: numb
   return <div className="rounded-2xl bg-white/5 p-3 mt-2">{row('lantern')}{row('robe')}{row('face')}<p className="text-[11px] text-indigo-300 mt-2">{t('looksLine')}</p></div>;
 }
 
-function PuzzlePlay({ level, t, all, onDone, onMap, onNext }: { level: number; t: T; all: TreeProgress; onDone: () => void; onMap: () => void; onNext: () => void }) {
+function PuzzlePlay({ level, t, all, onDone, onMap, onNext, onRight, onWrong }: { level: number; t: T; all: TreeProgress; onDone: () => void; onMap: () => void; onNext: () => void; onRight?: () => void; onWrong?: () => void }) {
   const p: Puzzle = getPuzzle(level);
   const [wrong, setWrong] = useState<number[]>([]);
   const [hints, setHints] = useState(0);
@@ -130,10 +130,12 @@ function PuzzlePlay({ level, t, all, onDone, onMap, onNext }: { level: number; t
       setResult({ won: true, stars, score, look: firstTime ? lookForPuzzle(level) : null });
       void scorePlay.submitFinalScore(score, { level, won: true });
       void saveLevel(level, stars as 1 | 2 | 3, score).then(onDone);
+      onRight?.();
       confetti({ particleCount: 50, spread: 60, origin: { y: 0.5 }, colors: ['#ffe27a', '#8c9bff', '#e8f0ff'] });
     } else {
       const w = [...wrong, i];
       setWrong(w);
+      if (w.length >= 2) onWrong?.();
       if (w.length >= 2) { setResult({ won: false, stars: 0, score: 0, look: null }); void scorePlay.submitFinalScore(0, { level, won: false }); }
     }
   };

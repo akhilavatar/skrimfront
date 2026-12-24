@@ -9,7 +9,7 @@ import { agreesWithKing, loadTales, PUZZLES_PER_TALE, saveTale, talesOpen, TALES
 
 export interface TalesText {
   tales: string; taleNo: (n: number) => string; read: string; next: string; question: string; kingSays: string;
-  agree: string; disagree: string; silent: string; back: string; lockedTale: string; lockedPuzzles: (n: number) => string; again: string;
+  agree: string; disagree: string; silent: string; back: string; lockedTale: string; lockedPuzzles: (n: number) => string; again: string; englishNote?: string;
 }
 
 function Card({ cast, text, step, of }: { cast: string[]; text: string; step: number; of: number }) {
@@ -35,6 +35,7 @@ export function TalesView({ tt, puzzlesSolved }: { tt: TalesText; puzzlesSolved:
   if (!open) {
     return (
       <div className="grid gap-2 mt-3">
+        {tt.englishNote && <p className="text-xs text-indigo-200">{tt.englishNote}</p>}
         {TALES.map((t, i) => {
           const locked = i >= opened;
           const done = progress.done[t.id] !== undefined;
