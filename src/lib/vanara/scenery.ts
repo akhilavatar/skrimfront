@@ -66,6 +66,23 @@ function rajgarh(scene: THREE.Scene, span: number, r: Rnd, low: boolean) {
   }
 }
 
+/** Kingdom 4, Marubhumi: sand dunes, cacti, a desert fort far away, a big sun. */
+function marubhumi(scene: THREE.Scene, span: number, r: Rnd, low: boolean) {
+  const sand = ['#e6c07b', '#d6a35c', '#f2d49b'].map((c) => lambert(c));
+  put(scene, ball(4, 16), new THREE.MeshBasicMaterial({ color: '#fde68a' }), span / 2, 18, -60);
+  for (let x = -20; x < span + 20; x += 9) { const d = put(scene, ball(6 + r() * 4, 10), sand[Math.floor(r() * 3)], x, -4.5, -14 - r() * 10); d.scale.set(1.8, 0.7, 0.8); }
+  for (let x = -10; x < span; x += (low ? 8 : 5) + r() * 4) {
+    const z = -4 - r() * 6, h = 1.5 + r() * 1.5;
+    put(scene, cyl(0.25, 0.3, h, 8), lambert('#4d7c0f'), x, h / 2 - 0.5, z);
+    if (r() < 0.7) { const arm = put(scene, cyl(0.15, 0.15, 0.8, 6), lambert('#4d7c0f'), x + 0.4, h * 0.6, z); arm.rotation.z = -0.4; }
+  }
+  // a desert fort on a far hill
+  for (let x = 30; x < span; x += 90) {
+    put(scene, box(10, 4, 3), lambert('#c2410c'), x, 2, -40);
+    for (let i = 0; i < 3; i++) put(scene, cyl(1, 1.1, 6, 8), lambert('#9a3412'), x - 4 + i * 4, 3, -39);
+  }
+}
+
 /** Simple trees in the kingdom's colours, for kingdoms whose own scenery comes in a later round. */
 function plain(scene: THREE.Scene, kingdom: number, span: number, seed: number, low: boolean) {
   const th = kingdomTheme(kingdom);
@@ -77,6 +94,7 @@ export function buildScenery(scene: THREE.Scene, kingdom: number, span: number, 
   switch (kingdom) {
     case 2: return gramya(scene, span, r, low);
     case 3: return rajgarh(scene, span, r, low);
+    case 4: return marubhumi(scene, span, r, low);
     default: return plain(scene, kingdom, span, seed, low);
   }
 }

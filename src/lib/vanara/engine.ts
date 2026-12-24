@@ -71,6 +71,12 @@ export const GLIDE_VMAX = 2.2;     // Mor the peacock: fall no faster than this 
 export const CRANE_V = 11;         // Saras the crane: a third jump in the air
 export const CAGE_W = 1.1, CAGE_H = 1.3;
 
+/** Special ground: quicksand slows Veer down; ice makes him slide (slow to speed up and to stop). */
+export const GROUND_FX: Record<string, { speed?: number; accel?: number }> = {
+  quicksand: { speed: 0.5 },
+  ice: { accel: 0.15 },
+};
+
 /** Animal friends, freed from bamboo cages; each stays for the rest of the level and helps. */
 export type FriendId = 'haathi' | 'mor' | 'bagh' | 'saras';
 
@@ -537,9 +543,10 @@ function moveStep(s: State, level: Level, input: Input, jumpPressed: boolean, t0
   }
 
   // horizontal: build up to running speed; stop quickly when no direction is held
-  const run = hasFriend(s, 'bagh') ? RUN * TIGER_RUN : RUN;
+  const fx = h.onGround && h.standing >= 0 ? GROUND_FX[level.solids[h.standing]?.skin] : undefined;
+  const run = (hasFriend(s, 'bagh') ? RUN * TIGER_RUN : RUN) * (fx?.speed ?? 1);
   const target = input.dir * run;
-  const acc = h.onGround ? ACCEL_GROUND : ACCEL_AIR;
+  const acc = h.onGround ? ACCEL_GROUND * (fx?.accel ?? 1) : ACCEL_AIR;
   if (h.dashT > 0) {
     h.dashT -= DT; h.vx = h.facing * DASH_V; h.vy = 0; // a dash flies flat
     if (h.dashT <= 0) h.vx = h.facing * RUN;

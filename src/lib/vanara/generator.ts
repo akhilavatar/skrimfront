@@ -88,6 +88,11 @@ export const PIECES: Piece[] = [
   { name: 'rampartRope', tier: 1, kingdoms: [3], make: (b, k, r) => { const h = b.top; b.ground(3); b.ground(6, h + 2.6).shells(1, 4); b.hook(1.8, h + 6.6, 'bell'); b.gap(10).ground(8, h).arc(-9, 8, 1.8, 5); } },
   { name: 'drawbridge', tier: 2, kingdoms: [3], make: (b, k, r) => { const h = b.top; b.ground(3); b.log(0.4, h + 0.8, 2.6, 0, 1.8, 4.5, r() * 6, 'bridge'); b.gap(3.2).ground(6, h + 3.8).shells(1, 4); b.ground(5, h); } },
   { name: 'palaceCrates', tier: 1, kingdoms: [3], make: (b, k, r) => { b.ground(16).rock(3, 1.2, 1.2, 'crate').rock(4.2, 1.2, 2.4, 'crate').rock(9, 1.2, 1.2, 'crate').creature(k.low, 10.5, 15).shells(3.5, 2, 1.8).shells(4.5, 2, 3); } },
+  // Kingdom 4, Marubhumi: quicksand that slows you down, dunes, stepwells, oasis ropes
+  { name: 'quicksand', tier: 1, kingdoms: [4], make: (b, k, r) => { b.ground(12, b.top, 'quicksand').shells(2, 6, 0.6, 1.2).thorns(8, 1, 0.9); } },
+  { name: 'dunes', tier: 1, kingdoms: [4], make: (b, k, r) => { const h = b.top; b.ground(4, h + 0.8).shells(1, 2); b.ground(4, h + 1.6).shells(1, 2); b.ground(4, h + 0.8); b.gap(2.6).ground(6, h + 1.2); b.ground(4, h); } },
+  { name: 'stepwell', tier: 2, kingdoms: [4], make: (b, k, r) => { const h = b.top; b.ground(3, h); b.ground(2.5, h - 1); b.ground(2.5, h - 2); b.gap(4.5).ground(2.5, h - 2).fruit(1.2); b.ground(2.5, h - 1); b.ground(4, h).shells(0.5, 3); } },
+  { name: 'oasisRope', tier: 1, kingdoms: [4], make: (b, k, r) => { b.ground(5, b.top, 'quicksand').shells(1, 3); b.hook(1.2, b.top + 4.3, 'rope'); b.gap(9.5).ground(8).fruit(3).creature(k.low, 4, 8); } },
   // animal friends: free one from its cage, then it helps
   { name: 'haathiWall', tier: 1, from: 31, make: (b, k, r) => { b.ground(6).cage(3, 'haathi').shells(0.5, 2); b.ground(10).crackWall(3.5, 1.4, 4.4).shells(6, 4); } },
   { name: 'morDrop', tier: 1, from: 61, make: (b, k, r) => { const h = b.top; b.ground(6).cage(3, 'mor'); b.ground(4, h + 1.4); b.ground(5, h + 2.8).shells(1, 3); b.gap(8.5).ground(9, h).arc(-8, 7, 0.6, 5); } },

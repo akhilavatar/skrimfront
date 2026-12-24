@@ -61,7 +61,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
       if (sd.skin === 'hay') for (let y = 0.3; y < sd.h; y += 0.45) { const band = new THREE.Mesh(new THREE.BoxGeometry(sd.w + 0.02, 0.05, 1.62), lambert('#a16207')); band.position.set(sd.w / 2, y, 0); grp.add(band); }
     } else {
       const m = new THREE.Mesh(new THREE.BoxGeometry(sd.w, sd.h, 3), sideMat); m.position.set(sd.w / 2, sd.h / 2, 0); grp.add(m);
-      const top = new THREE.Mesh(new THREE.BoxGeometry(sd.w, 0.16, 3.02), topMat); top.position.set(sd.w / 2, sd.h - 0.07, 0); grp.add(top);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(sd.w, 0.16, 3.02), sd.skin === 'quicksand' ? lambert('#b45309') : sd.skin === 'ice' ? new THREE.MeshStandardMaterial({ color: '#bae6fd', roughness: 0.15, metalness: 0.1 }) : topMat); top.position.set(sd.w / 2, sd.h - 0.07, 0); grp.add(top);
       if (!low) for (let x = 0.4; x < sd.w; x += 1.1) { const g = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.3, 4), topMat); g.position.set(x, sd.h + 0.1, 1.2 - (x % 2)); grp.add(g); }
     }
     grp.position.set(sd.x, sd.y, 0);
