@@ -29,8 +29,9 @@ const BEATS: Record<number, { who: Speaker; key: string }> = {
 export const SAYINGS = 20;
 
 /** Who speaks at the start of a season, and what (an i18n key). */
-export function storyFor(local: number): { who: Speaker; key: string } {
+export function storyFor(local: number, region = 1): { who: Speaker; key: string } {
   const b = BEATS[local];
+  if (b && region !== 1 && b.key === 'story_bigFair') return { who: 'elder', key: 'story_bigFairAny' };
   if (b) return b;
   if (local % 100 === 0) return { who: 'elder', key: 'story_farmFinale' };
   if (local % 100 === 1) return { who: 'elder', key: 'story_newFarm' };

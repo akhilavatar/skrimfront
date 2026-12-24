@@ -19,7 +19,7 @@ export function seasonName(t: Tf, s: SeasonDef, special?: 'daily' | 'weekly'): s
   const m = s.meta;
   let n = s.name;
   if (!m && has(`hm_${s.id}`)) n = t(`hm_${s.id}`);
-  else if (m?.finale === 'region') n = t('name_regionFinale');
+  else if (m?.finale === 'region') n = s.region === 1 ? t('name_regionFinale') : t('name_regionFinaleAny', { fest: festivalName(t, m.finaleFest ?? '') });
   else if (m?.goalId && has(`gk_${m.goalId}`)) n = m.finale === 'farm' ? t('name_farmFinale', { g: t(`gk_${m.goalId}`) }) : t(`gk_${m.goalId}`);
   if (special === 'daily') return t('name_daily', { g: n });
   if (special === 'weekly') return t('name_weekly', { g: m?.challengeKind ? t(`ch_${m.challengeKind}`) : n });

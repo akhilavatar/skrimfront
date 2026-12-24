@@ -15,12 +15,14 @@ import { check } from './checker';
 import { rainFor, heatFor, pestsFor, rng } from './seasons';
 import { avgLife, harvestKg, soilHealth, type Animal, type CountKey, type Goal, type SeasonDef, type State } from './sim';
 import type { SeasonKind } from './crops';
+import { MORE_REGIONS } from './regionData';
 
 export const FARM_SIZE = 100;
 export const UNLOCK_EVERY = 10;
 
 // ------------------------------------------------------------------ farms
 
+/** A farm: its layout (F field, . path, H house, W well, T tree, G grass, P a pond or old tank that is already there), soil, well, rain and crops. */
 export interface FarmDef { name: string; layout: string[]; start: { water: number; food: number; life: number }; well: number; wet: number; crops: string[] }
 
 /** Region 1, the Deccan dryland: its 10 farms (100 seasons each). */
@@ -37,11 +39,14 @@ export const DECCAN_FARMS: FarmDef[] = [
   { name: 'The big family farm', layout: ['TG.H..W.T', 'GFFFF.FFF', 'GFFFF.FFF', '.........', 'GFFFF.FFF', 'GFFFF.FFF', 'TGGGG.GGT'], start: { water: 42, food: 50, life: 50 }, well: 80, wet: 1, crops: ['jowar', 'bajra', 'ragi', 'tur', 'genda'] },
 ];
 
-const FARMS_BY_REGION: Record<number, FarmDef[]> = { 1: DECCAN_FARMS };
-/** Regions that have farms so far (more come in later rounds). */
-export const regionsMade = () => Object.keys(FARMS_BY_REGION).length;
-export function addRegion(region: number, farms: FarmDef[]): void { FARMS_BY_REGION[region] = farms; }
-export function farmsOf(region: number): FarmDef[] { return FARMS_BY_REGION[region] ?? DECCAN_FARMS; }
+/** What makes a region itself: its farms, its crops (the order native seed opens in), its finale festival, and how hot its summers are. */
+export interface RegionDef { farms: FarmDef[]; crops: string[]; finale: string; heat?: number }
+const REGION_DEFS: Record<number, RegionDef> = { 1: { farms: DECCAN_FARMS, crops: ['jowar', 'bajra', 'ragi', 'tur', 'genda'], finale: 'Sankranti' }, ...MORE_REGIONS };
+/** Regions that have farms so far (more come in later rounds; they must follow on from each other). */
+export const regionsMade = () => { let n = 0; while (REGION_DEFS[n + 1]) n++; return n; };
+export function addRegion(region: number, def: RegionDef): void { REGION_DEFS[region] = def; }
+export const regionDef = (region: number): RegionDef => REGION_DEFS[region] ?? REGION_DEFS[1];
+export function farmsOf(region: number): FarmDef[] { return regionDef(region).farms; }
 
 // ------------------------------------------------------------------ unlocks
 
@@ -70,7 +75,15 @@ const UNLOCK_CYCLE: ((k: number) => Unlock)[] = [
   () => ({ kind: 'stock', item: 'neem' }),
   (k) => (k < FAMILY.length ? { kind: 'helper', who: FAMILY[k] } : { kind: 'stock', item: 'mulch' }),
 ];
-export function unlockAt(index: number): Unlock { if (ANIMAL_AT[index]) return { kind: 'animal', animal: ANIMAL_AT[index] }; return UNLOCK_CYCLE[index % UNLOCK_CYCLE.length](Math.floor(index / UNLOCK_CYCLE.length)); }
+export function unlockAt(index: number, region = 1): Unlock {
+  if (ANIMAL_AT[index]) return { kind: 'animal', animal: ANIMAL_AT[index] };
+  const u = UNLOCK_CYCLE[index % UNLOCK_CYCLE.length](Math.floor(index / UNLOCK_CYCLE.length));
+  if (u.kind === 'variety' && region !== 1) {
+    const crops = regionDef(region).crops;
+    return { kind: 'variety', crop: crops[(Math.floor(index / UNLOCK_CYCLE.length) + (index % UNLOCK_CYCLE.length === 1 ? 0 : 2)) % crops.length] };
+  }
+  return u;
+}
 
 export function unlockName(u: Unlock): string {
   switch (u.kind) {
@@ -86,11 +99,11 @@ export function unlockName(u: Unlock): string {
 interface Kit { work: number; bonus: Record<string, number>; well: number; stock: Record<string, number>; seeds: number; animals: Partial<Record<Animal, number>> }
 
 /** Everything opened before this season (season `local` is 1 to 1,000 within the region). */
-export function kitFor(local: number): Kit {
+export function kitFor(local: number, region = 1): Kit {
   const kit: Kit = { work: 10, bonus: {}, well: 0, stock: { mulch: 0, compost: 0, dung: 0, drip: 0, neem: 0 }, seeds: 0, animals: {} };
   const opened = Math.floor((local - 1) / UNLOCK_EVERY);
   for (let k = 0; k < opened; k++) {
-    const u = unlockAt(k);
+    const u = unlockAt(k, region);
     if (u.kind === 'helper') kit.work = Math.min(14, kit.work + 1);
     if (u.kind === 'variety') kit.bonus[u.crop] = Math.min(1.3, Math.round(((kit.bonus[u.crop] ?? 1) + 0.03) * 100) / 100);
     if (u.kind === 'well') kit.well = Math.min(30, kit.well + 5);
@@ -171,6 +184,7 @@ export const FESTIVALS: Record<number, Record<SeasonKind, { name: string; crop: 
     zaid: [{ name: 'Ugadi', crop: 'bajra', boost: 1.3 }],
   },
 };
+for (const [r, d] of Object.entries(MORE_REGIONS)) FESTIVALS[Number(r)] = d.festivals;
 export function addFestivals(region: number, f: Record<SeasonKind, { name: string; crop: string; boost: number }[]>): void { FESTIVALS[region] = f; }
 
 const NEIGHBOURS = ['Ramesh', 'Lakshmamma', 'Venkat', 'Saroja', 'Mallesh', 'Padma', 'Yadaiah', 'Kavitha', 'Narsimha', 'Anjali'];
@@ -197,21 +211,21 @@ function shapeOf(region: number, local: number): Shape {
   const challenge = !finale && local % 10 === 0 ? CHALLENGES[(local / 10 + region) % CHALLENGES.length] : undefined;
   const r = rng(region * 100_003 + local * 31 + 5);
   const pests = challenge === 'pests' || challenge === 'locusts' || (local > 20 && r() < (kind === 'kharif' ? 0.6 : 0.35));
-  const kit = kitFor(local);
+  const kit = kitFor(local, region);
   return { local, farm, kind, challenge, finale, pests, drip: kind === 'zaid' || kit.stock.drip > 0, dung: r() < 0.6 || kit.stock.dung > 0, compost: r() < 0.7 || kit.stock.compost > 0 };
 }
 
 /** The farm's crops that grow this season; if fewer than two of the farm's own do, any of the region's crops that do. */
-function sowableOn(crops: string[], kind: SeasonKind): string[] {
-  const own = crops.filter((c) => canSow(CROPS[c], kind));
+function sowableOn(crops: string[], kind: SeasonKind, region = 1): string[] {
+  const own = crops.filter((c) => CROPS[c] && canSow(CROPS[c], kind));
   if (own.filter((c) => c !== 'genda').length >= 1 && own.length >= 2) return own;
-  return [...own, ...Object.keys(CROPS).filter((c) => !own.includes(c) && canSow(CROPS[c], kind))];
+  return [...own, ...regionDef(region).crops.filter((c) => !own.includes(c) && CROPS[c] && canSow(CROPS[c], kind))];
 }
 
-function eligible(g: GoalKind, sh: Shape, crops: string[]): boolean {
+function eligible(g: GoalKind, sh: Shape, crops: string[], region = 1): boolean {
   if (sh.challenge === 'order') return g.mech === 'crop' || g.mech === 'earn';
   if (sh.finale) return g.mech === 'variety' || g.mech === 'soil';
-  const sowable = sowableOn(crops, sh.kind).filter((c) => c !== 'genda' || sh.pests || g.crop === 'genda');
+  const sowable = sowableOn(crops, sh.kind, region).filter((c) => c !== 'genda' || sh.pests || g.crop === 'genda');
   switch (g.mech) {
     case 'crop': return g.crop ? sowable.includes(g.crop) : sowable.length > 0;
     case 'variety': return sowable.length >= 2;
@@ -232,7 +246,7 @@ function goalKindFor(region: number, local: number, crops: string[]): GoalKind {
   for (let n = first; n <= local; n++) {
     const sh = shapeOf(region, n);
     const r = rng(region * 7_000_003 + n * 131 + 7);
-    const list = GOAL_KINDS.filter((g) => g.id !== prev && eligible(g, sh, crops));
+    const list = GOAL_KINDS.filter((g) => g.id !== prev && eligible(g, sh, crops, region));
     pick = list.length ? list[Math.floor(r() * list.length)] : GOAL_KINDS[0];
     prev = pick.id;
   }
@@ -247,7 +261,7 @@ export const goalShare = (local: number, finale?: string) => Math.min(0.75, 0.62
 export function makeSeason(region: number, local: number, seedShift = 0): SeasonDef {
   const farmDef = farmsOf(region)[Math.ceil(local / FARM_SIZE) - 1] ?? farmsOf(region)[0];
   const sh = shapeOf(region, local);
-  const kit = kitFor(local);
+  const kit = kitFor(local, region);
   const seed = region * 1_000_003 + local * 17 + seedShift * 999_983;
   const r = rng(seed);
   const year = Math.ceil(local / 3);
@@ -255,13 +269,13 @@ export function makeSeason(region: number, local: number, seedShift = 0): Season
   const wetBase = farmDef.wet * (0.75 + r() * 0.5);
   const wet = sh.challenge === 'drought' ? 0.45 : sh.challenge === 'flood' ? 2.1 : wetBase;
   const rain = rainFor(sh.kind, days, seed, wet);
-  const hot = sh.challenge === 'heat' ? 1.8 : sh.challenge === 'drought' ? 1.3 : sh.kind === 'zaid' && r() < 0.5 ? 1 : 0;
+  const hot = sh.challenge === 'heat' ? 1.8 : sh.challenge === 'drought' ? 1.3 : sh.kind === 'zaid' && r() < (regionDef(region).heat ?? 0.5) ? 1 : 0;
   const heat = hot ? heatFor(sh.kind, rain, seed, hot) : undefined;
   const pests = sh.pests ? pestsFor(sh.kind, days, seed, sh.challenge === 'locusts' ? 3 : sh.challenge === 'pests' ? 2.4 : 0.8 + r() * 0.9) : undefined;
   const plots = farmDef.layout.join('').split('').filter((c) => c === 'F').length;
   const g = goalKindFor(region, local, farmDef.crops);
   // seeds: two or three crops that grow this season, enough for the plots and a few more
-  const sowable = sowableOn(farmDef.crops, sh.kind).filter((c) => CROPS[c].days <= days - 4 && (c !== 'genda' || sh.pests || g.crop === 'genda'));
+  const sowable = sowableOn(farmDef.crops, sh.kind, region).filter((c) => CROPS[c].days <= days - 4 && (c !== 'genda' || sh.pests || g.crop === 'genda'));
   const pickCrops = [...sowable].sort(() => r() - 0.5).slice(0, sh.finale ? sowable.length : 2 + (r() < 0.5 ? 1 : 0));
   const want = g.crop ?? (g.mech === 'crop' ? pickCrops[0] : undefined);
   if (want && !pickCrops.includes(want)) pickCrops[0] = want;
@@ -282,11 +296,11 @@ export function makeSeason(region: number, local: number, seedShift = 0): Season
     id: (region - 1) * 1000 + local, name: g.name, region, kind: sh.kind, days, layout: farmDef.layout, rain, heat, pests, seeds, stock,
     goal: placeholder(g, want), start: { water: farmDef.start.water + startJitter(), food: farmDef.start.food + startJitter(), life: farmDef.start.life + startJitter() },
     well: Math.min(100, farmDef.well + kit.well + (sh.kind === 'zaid' ? 25 : sh.kind === 'rabi' ? 20 : 0)), work: kit.work, bonus: kit.bonus, animals: { ...kit.animals },
-    meta: { farm: sh.farm, farmName: farmDef.name, year, challenge: sh.challenge ? CHALLENGE_NAMES[sh.challenge] : undefined, finale: sh.finale, newThing: local > 1 && (local - 1) % UNLOCK_EVERY === 0 ? unlockName(unlockAt((local - 1) / UNLOCK_EVERY - 1)) : undefined,
-      goalId: g.id, challengeKind: sh.challenge, unlock: local > 1 && (local - 1) % UNLOCK_EVERY === 0 ? (unlockAt((local - 1) / UNLOCK_EVERY - 1) as { kind: string }) : undefined },
+    meta: { farm: sh.farm, farmName: farmDef.name, year, challenge: sh.challenge ? CHALLENGE_NAMES[sh.challenge] : undefined, finale: sh.finale, newThing: local > 1 && (local - 1) % UNLOCK_EVERY === 0 ? unlockName(unlockAt((local - 1) / UNLOCK_EVERY - 1, region)) : undefined,
+      goalId: g.id, challengeKind: sh.challenge, unlock: local > 1 && (local - 1) % UNLOCK_EVERY === 0 ? (unlockAt((local - 1) / UNLOCK_EVERY - 1, region) as { kind: string }) : undefined, finaleFest: sh.finale === 'region' ? regionDef(region).finale : undefined },
   };
   if (sh.finale === 'farm') base.name = `Farm finale: judged at the village fair (${g.name.toLowerCase()})`;
-  if (sh.finale === 'region') base.name = 'Region finale: the great Sankranti fair';
+  if (sh.finale === 'region') base.name = `Region finale: the great ${regionDef(region).finale} fair`;
   base.prices = pricesFor(days, seed);
   const fests = (FESTIVALS[region] ?? FESTIVALS[1])[sh.kind];
   if (fests.length && (sh.finale || r() < 0.5)) {
@@ -304,8 +318,8 @@ export function makeSeason(region: number, local: number, seedShift = 0): Season
     }
   }
   base.goal = sized(g, want, played, goalShare(local, sh.finale), sh.finale === 'region');
-  // a goal plain farming can't reach (a job it never did, a crop that didn't grow): ask for a harvest instead
-  if (!check(base).ok) {
+  // a goal plain farming can't reach (a job it never did, a crop that didn't grow), or "many crops" when only one grew: ask for a harvest instead
+  if ((base.goal.type === 'variety' && base.goal.crops < 2 && !sh.finale) || !check(base).ok) {
     base.goal = { type: 'harvest', kg: round(harvestKg(played) * goalShare(local, sh.finale), 10) };
     if (!sh.finale) { base.name = 'Feed the family'; base.meta!.goalId = 'feedFamily'; }
   }
