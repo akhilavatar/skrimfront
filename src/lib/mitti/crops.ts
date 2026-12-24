@@ -31,6 +31,8 @@ export interface CropDef {
   pulse?: boolean;
   /** a trap crop: pests go to it first and friendly insects live in it */
   trap?: boolean;
+  /** grows in standing water (paddy): waterlogged soil doesn't harm it */
+  wet?: boolean;
 }
 
 export const CROPS: Record<string, CropDef> = {
@@ -42,9 +44,15 @@ export const CROPS: Record<string, CropDef> = {
   genda: { id: 'genda', name: 'Genda (marigold)', emoji: '🌼', days: 20, water: 1.2, feed: 0.2, seasons: ['kharif', 'rabi', 'zaid'], yieldKg: 12, price: 60, green: '#4d7c0f', ripe: '#f97316', height: 0.6, trap: true },
   tur: { id: 'tur', name: 'Tur (red gram)', emoji: '🫘', days: 30, water: 1.3, feed: -0.5, seasons: ['kharif'], yieldKg: 18, price: 95, green: '#15803d', ripe: '#b45309', height: 1.2, pulse: true },
   // Godavari delta (region 2)
-  rice: { id: 'rice', name: 'Rice (paddy)', emoji: '🌾', days: 26, water: 3.0, feed: 0.6, seasons: ['kharif', 'rabi'], yieldKg: 46, price: 30, green: '#16a34a', ripe: '#eab308', height: 0.9 },
+  rice: { id: 'rice', name: 'Rice (paddy)', emoji: '🌾', days: 26, water: 3.0, feed: 0.6, seasons: ['kharif', 'rabi'], yieldKg: 46, price: 30, green: '#16a34a', ripe: '#eab308', height: 0.9, wet: true },
   urad: { id: 'urad', name: 'Urad (black gram)', emoji: '🫘', days: 20, water: 1.2, feed: -0.45, seasons: ['rabi', 'zaid', 'kharif'], yieldKg: 14, price: 90, green: '#166534', ripe: '#1c1917', height: 0.5, pulse: true },
   groundnut: { id: 'groundnut', name: 'Groundnut', emoji: '🥜', days: 24, water: 1.6, feed: -0.2, seasons: ['kharif', 'rabi'], yieldKg: 20, price: 60, green: '#15803d', ripe: '#a16207', height: 0.4, pulse: true },
+  // Gangetic plain (region 3)
+  wheat: { id: 'wheat', name: 'Wheat', emoji: '🌾', days: 26, water: 2.2, feed: 0.6, seasons: ['rabi'], yieldKg: 42, price: 26, green: '#65a30d', ripe: '#eab308', height: 0.9 },
+  mustard: { id: 'mustard', name: 'Mustard', emoji: '🌼', days: 22, water: 1.4, feed: 0.4, seasons: ['rabi'], yieldKg: 16, price: 60, green: '#4d7c0f', ripe: '#facc15', height: 0.8 },
+  masoor: { id: 'masoor', name: 'Masoor (lentil)', emoji: '🫘', days: 22, water: 1.1, feed: -0.4, seasons: ['rabi'], yieldKg: 13, price: 85, green: '#15803d', ripe: '#b45309', height: 0.4, pulse: true },
+  maize: { id: 'maize', name: 'Maize', emoji: '🌽', days: 24, water: 2.2, feed: 0.65, seasons: ['kharif',  'zaid'], yieldKg: 40, price: 22, green: '#16a34a', ripe: '#fbbf24', height: 1.4 },
+  moong: { id: 'moong', name: 'Moong (green gram)', emoji: '🫛', days: 18, water: 1.1, feed: -0.4, seasons: ['zaid',  'kharif'], yieldKg: 12, price: 95, green: '#22c55e', ripe: '#3f6212', height: 0.4, pulse: true },
 };
 
 export const cropOf = (id: string): CropDef => CROPS[id] ?? CROPS.jowar;

@@ -223,9 +223,9 @@ function sowableOn(crops: string[], kind: SeasonKind, region = 1): string[] {
 }
 
 function eligible(g: GoalKind, sh: Shape, crops: string[], region = 1): boolean {
-  if (sh.challenge === 'order') return g.mech === 'crop' || g.mech === 'earn';
-  if (sh.finale) return g.mech === 'variety' || g.mech === 'soil';
   const sowable = sowableOn(crops, sh.kind, region).filter((c) => c !== 'genda' || sh.pests || g.crop === 'genda');
+  if (sh.challenge === 'order') return g.mech === 'earn' || (g.mech === 'crop' && (g.crop ? sowable.includes(g.crop) : sowable.length > 0));
+  if (sh.finale) return g.mech === 'variety' || g.mech === 'soil';
   switch (g.mech) {
     case 'crop': return g.crop ? sowable.includes(g.crop) : sowable.length > 0;
     case 'variety': return sowable.length >= 2;
@@ -265,7 +265,10 @@ export function makeSeason(region: number, local: number, seedShift = 0): Season
   const seed = region * 1_000_003 + local * 17 + seedShift * 999_983;
   const r = rng(seed);
   const year = Math.ceil(local / 3);
-  const days = sh.finale === 'region' ? 44 : sh.finale === 'farm' ? 38 : sh.kind === 'zaid' ? 24 + Math.floor(r() * 5) : sh.kind === 'rabi' ? 28 + Math.floor(r() * 5) : 30 + Math.floor(r() * 7);
+  let days = sh.finale === 'region' ? 44 : sh.finale === 'farm' ? 38 : sh.kind === 'zaid' ? 24 + Math.floor(r() * 5) : sh.kind === 'rabi' ? 28 + Math.floor(r() * 5) : 30 + Math.floor(r() * 7);
+  // the season is long enough for at least one of the farm's crops that grow now
+  const shortest = Math.min(...sowableOn(farmDef.crops, sh.kind, region).filter((c) => c !== 'genda').map((c) => CROPS[c].days));
+  if (Number.isFinite(shortest) && days < shortest + 4) days = shortest + 4;
   const wetBase = farmDef.wet * (0.75 + r() * 0.5);
   const wet = sh.challenge === 'drought' ? 0.45 : sh.challenge === 'flood' ? 2.1 : wetBase;
   const rain = rainFor(sh.kind, days, seed, wet);
