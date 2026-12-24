@@ -409,6 +409,51 @@ export const SCENES: Scene[] = [
     { who: 'narrator', text: 'The delta was free. The ferries ran again from island to island.' },
     { who: 'anjali', text: 'Up the Brahmaputra now, to the tea gardens of Assam. The mountains are close.' },
   ] },
+  // ---------------------------------------------------------------- region 9: Assam and the Brahmaputra
+  { id: 'r9-tea', at: 8001, when: 'before', title: 'The tea gardens', lines: [
+    { who: 'narrator', text: 'Rows of tea bushes covered the hills like green waves. The great Brahmaputra river shone below.' },
+    { who: 'bhimanna', text: 'So much tea. Salma, we’ll never run out of chai again.' },
+  ] },
+  { id: 'r9-river', at: 8050, when: 'before', title: 'The great river', lines: [
+    { who: 'yusuf', text: 'This river is so wide, I can’t see the other bank. Good thing I love boats now.' },
+  ] },
+  { id: 'r9-scout', at: 8100, when: 'after', title: 'The scout from the hills', lines: [
+    { who: 'tenzin', text: 'I’m Tenzin. Dr. Ishaan sent me down from the mountains to guide you. I know every path from here to the herb valley.' },
+    { who: 'anjali', text: 'You’ve come all this way for us?' },
+    { who: 'tenzin', text: 'For everyone. The doctor says the herb only grows if many hands plant it.' },
+  ] },
+  { id: 'r9-factory', at: 8200, when: 'before', title: 'The tea factory', lines: [
+    { who: 'lakhan', text: 'The tea factory’s dryers could dry seeds too. We need them working.' },
+  ] },
+  { id: 'r9-island', at: 8333, when: 'before', title: 'The river island', lines: [
+    { who: 'elder', text: 'Families went to the big river island when it began. The water kept most Khokhle away.' },
+    { who: 'mitali', text: 'Most. Not all. Let’s go.' },
+  ] },
+  { id: 'r9-radio', at: 8500, when: 'before', title: 'Nearly there', lines: [
+    { who: 'radio', text: '…Tenzin tells me you are in Assam… the passes are open… we are waiting with the seeds…' },
+    { who: 'gurdeep', text: 'Doctor, we are nearly there. Over.' },
+  ] },
+  { id: 'r9-rain', at: 8640, when: 'before', title: 'The wettest place', lines: [
+    { who: 'narrator', text: 'It rained harder than anywhere they had been. The tea hills turned to streams.' },
+  ] },
+  { id: 'r9-bihu', at: 8700, when: 'after', title: 'A spring festival', lines: [
+    { who: 'narrator', text: 'The rescued families danced and drummed for their spring festival. Even Lakhan danced, badly.' },
+    { who: 'tenzin', text: 'In the mountains, we will need that kind of heart.' },
+  ] },
+  { id: 'r9-bamboo', at: 8750, when: 'before', title: 'The bamboo forest', lines: [
+    { who: 'salma', text: 'So much bamboo. I can make a hundred traps here.' },
+  ] },
+  { id: 'r9-foothills', at: 8900, when: 'before', title: 'The foothills', lines: [
+    { who: 'tenzin', text: 'From here, the road climbs. The air gets thin and cold. Keep your lanterns close.' },
+  ] },
+  { id: 'r9-finale', at: 9000, when: 'before', title: 'The last plain', lines: [
+    { who: 'narrator', text: 'At the foot of the mountains, the last Khokhle of the river valley stand between the team and the passes.' },
+    { who: 'tenzin', text: 'Beyond them, the mountains begin.' },
+  ] },
+  { id: 'r9-leave', at: 9000, when: 'after', title: 'Into the Himalaya', lines: [
+    { who: 'narrator', text: 'Assam was free. The tea factory dried its first seeds, and the camp sent them to every region on the way.' },
+    { who: 'anjali', text: 'Now, the Himalaya. The herb. The cure.' },
+  ] },
 ];
 
 const KEY = 'sanj_story_seen';
