@@ -1,0 +1,134 @@
+/**
+ * UPI Scam Buster — draws a practice message on the cartoon phone. Messages
+ * are drawn on a canvas, never shown as text that can be selected or copied,
+ * so nobody can lift one as a ready-made scam text. Every message carries a
+ * large PRACTICE stamp and a "not real" line, and addresses are drawn like
+ * links but can't be tapped.
+ */
+import type { Kind } from './content';
+import type { World } from './theme';
+
+export interface PhoneView {
+  kind: Kind;
+  from: string;
+  body: string;
+  /** earlier messages in the same chat (a long con) */
+  before?: string[];
+  stamp: string;
+  practiceLine: string;
+  /** a word for the kind of screen, shown under the sender ("Text message", "Incoming call") */
+  sub?: string;
+  /** the amount on a payment request */
+  amount?: string;
+}
+
+const LINK = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.(example|test)[.,!)]*$/i;
+
+function rounded(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  g.beginPath();
+  g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+
+/** Breaks text into lines that fit `maxW`; long words are kept whole. */
+export function wrap(g: CanvasRenderingContext2D, text: string, maxW: number): string[] {
+  const out: string[] = [];
+  for (const para of text.split('\n')) {
+    let line = '';
+    for (const w of para.split(' ')) {
+      const next = line ? `${line} ${w}` : w;
+      if (g.measureText(next).width > maxW && line) { out.push(line); line = w; } else line = next;
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+/** Draws a line of words, with addresses in link blue and underlined. */
+function drawWords(g: CanvasRenderingContext2D, line: string, x: number, y: number, ink: string) {
+  let cx = x;
+  const space = g.measureText(' ').width;
+  for (const w of line.split(' ')) {
+    const isLink = LINK.test(w);
+    g.fillStyle = isLink ? '#2563eb' : ink;
+    g.fillText(w, cx, y);
+    const ww = g.measureText(w).width;
+    if (isLink) { g.fillRect(cx, y + 3, ww, 1.5); }
+    cx += ww + space;
+  }
+}
+
+/** Sets the canvas size to its shown size (sharp on high-density screens) and returns the drawing size. */
+export function fitCanvas(c: HTMLCanvasElement): { w: number; h: number; g: CanvasRenderingContext2D } | null {
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const w = c.clientWidth || 320, h = c.clientHeight || 560;
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { w, h, g };
+}
+
+export function drawPhone(c: HTMLCanvasElement, v: PhoneView, theme: World, opts: { big?: boolean } = {}) {
+  const fit = fitCanvas(c);
+  if (!fit) return;
+  const { w, h, g } = fit;
+  g.clearRect(0, 0, w, h);
+  // the phone
+  const pw = Math.min(w - 16, 380), ph = h - 12, px = (w - pw) / 2, py = 6;
+  g.fillStyle = '#0b0b0f'; rounded(g, px, py, pw, ph, 30); g.fill();
+  const sx = px + 10, sy = py + 10, sw = pw - 20, sh = ph - 20;
+  const wall = g.createLinearGradient(0, sy, 0, sy + sh);
+  wall.addColorStop(0, theme.wall[0]); wall.addColorStop(1, theme.wall[1]);
+  g.fillStyle = wall; rounded(g, sx, sy, sw, sh, 22); g.fill();
+  g.save(); rounded(g, sx, sy, sw, sh, 22); g.clip();
+  // status bar
+  g.fillStyle = 'rgba(255,255,255,0.85)'; g.font = '600 12px system-ui, sans-serif'; g.textBaseline = 'middle';
+  g.fillText('9:41', sx + 18, sy + 16);
+  g.textAlign = 'right'; g.fillText('▂▄▆ 🔋', sx + sw - 16, sy + 16); g.textAlign = 'left';
+  // header: who it is from
+  const hy = sy + 34;
+  g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(sx, hy, sw, 54);
+  g.fillStyle = theme.accent; g.beginPath(); g.arc(sx + 30, hy + 27, 16, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#111'; g.font = '800 15px system-ui, sans-serif'; g.textAlign = 'center';
+  g.fillText((v.from.replace(/[^A-Za-z\u0900-\u0D7F]/g, '')[0] || '#').toUpperCase(), sx + 30, hy + 28);
+  g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = '700 14px system-ui, sans-serif';
+  const name = v.from.length > 30 ? `${v.from.slice(0, 29)}…` : v.from;
+  g.fillText(name, sx + 54, hy + 20);
+  if (v.sub) { g.fillStyle = 'rgba(255,255,255,0.65)'; g.font = '12px system-ui, sans-serif'; g.fillText(v.sub, sx + 54, hy + 38); }
+  // the messages
+  const fs = opts.big ? 18 : 15, lh = Math.round(fs * 1.4);
+  g.font = `${fs}px system-ui, sans-serif`; g.textBaseline = 'alphabetic';
+  const bw = sw - 40;
+  const bubbles = [...(v.before ?? []), v.body];
+  // lay out from the bottom of the earlier ones, so the newest message is always in view
+  const laid = bubbles.map((b) => wrap(g, b, bw - 24));
+  const heights = laid.map((ls) => ls.length * lh + 20);
+  const top = hy + 66, bottom = sy + sh - 44;
+  let y = Math.max(top, bottom - heights.reduce((a, b) => a + b + 10, 0));
+  laid.forEach((lines, i) => {
+    const bh = heights[i], last = i === laid.length - 1;
+    if (y + bh < top) { y += bh + 10; return; }
+    g.fillStyle = last ? '#ffffff' : 'rgba(255,255,255,0.82)'; rounded(g, sx + 14, y, bw, bh, 16); g.fill();
+    lines.forEach((ln, j) => drawWords(g, ln, sx + 26, y + 10 + fs + j * lh, '#111827'));
+    y += bh + 10;
+  });
+  if (v.amount) {
+    g.fillStyle = '#fff'; g.font = `900 ${fs + 12}px system-ui, sans-serif`; g.textAlign = 'center';
+    g.fillText(v.amount, sx + sw / 2, top + 30); g.textAlign = 'left';
+  }
+  // the PRACTICE stamp and the "not real" line
+  g.save();
+  g.translate(sx + sw / 2, sy + sh / 2); g.rotate(-0.32);
+  g.strokeStyle = 'rgba(220,38,38,0.55)'; g.lineWidth = 4; g.fillStyle = 'rgba(220,38,38,0.40)';
+  g.font = `900 ${Math.round(sw / 6.5)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const tw = g.measureText(v.stamp).width;
+  rounded(g, -tw / 2 - 14, -sw / 12 - 6, tw + 28, sw / 6 + 12, 10); g.stroke();
+  g.fillText(v.stamp, 0, 2);
+  g.restore();
+  g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(sx, sy + sh - 30, sw, 30);
+  g.fillStyle = '#fecaca'; g.font = '700 12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(`⚠ ${v.practiceLine}`, sx + sw / 2, sy + sh - 15);
+  g.textAlign = 'left';
+  g.restore();
+}

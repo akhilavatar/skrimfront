@@ -47,7 +47,8 @@ const GAMES_INFO: Record<string, { title: string, icon: string }> = {
     "betaaldaily": { title: "Vikram aur Betaal · streaks", icon: "🌙" },
     "betaalweekly": { title: "Vikram aur Betaal · weekly riddle", icon: "📅" },
     "betaal": { title: "Vikram aur Betaal · puzzles", icon: "🧩" },
-    "vanik": { title: "Vanik", icon: "🐂" }
+    "vanik": { title: "Vanik", icon: "🐂" },
+    "scambuster": { title: "UPI Scam Buster", icon: "🛡️" }
 };
 
 type TimeFilter = 'today' | 'week' | 'all';

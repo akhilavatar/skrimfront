@@ -437,6 +437,7 @@ const GAME_ART: Record<string, { emoji: string; bg: string }> = {
   teer:         { emoji: "🏹", bg: "from-sky-600 via-cyan-500 to-amber-300" },
   betaal:       { emoji: "🌙", bg: "from-indigo-900 via-violet-700 to-amber-200" },
   vanik:        { emoji: "🐂", bg: "from-amber-800 via-orange-500 to-yellow-300" },
+  scambuster:   { emoji: "🛡️", bg: "from-sky-800 via-blue-600 to-red-400" },
 };
 
 const CATEGORIES = [
@@ -453,6 +454,7 @@ const GAMES = [
   { id: "teer",          title: "Swayamvar Teer",  category: "indian",   mode: "Solo · Hit the fish's eye" },
   { id: "betaal",        title: "Vikram aur Betaal", category: "indian", mode: "Solo · One riddle every night" },
   { id: "vanik",         title: "Vanik",           category: "indian",   mode: "Solo · Grow a trading house" },
+  { id: "scambuster",    title: "UPI Scam Buster", category: "indian",   mode: "Solo · Spot the fake in 30 seconds" },
   { id: "gilli",         title: "Gilli Danda",     category: "indian",   mode: "Solo · Level Up" },
   { id: "lagori",        title: "Lagori",           category: "indian",   mode: "Solo · Level Up" },
   { id: "kancha",        title: "Kancha Strike",    category: "indian",   mode: "Solo · Level Up" },

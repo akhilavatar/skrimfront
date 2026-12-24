@@ -1,0 +1,112 @@
+/**
+ * UPI Scam Buster — game text. English for now; Hindi, Telugu, Tamil and
+ * Kannada come in the languages round. The language is the same one picked
+ * in the other games (one choice for all).
+ */
+import { useEffect, useState } from 'react';
+import { getLang, LANGS, setLang, type Lang } from '../awaaz/i18n';
+
+export { getLang, setLang, LANGS, type Lang };
+
+/** [English, Hindi, Telugu, Tamil, Kannada]; a missing language falls back to English. */
+type Row = string[];
+export const T: Record<string, Row> = {
+  title: ['UPI Scam Buster'],
+  tagline: ['Spot the fake in 30 seconds.'],
+  back: ['Back'],
+  round: ['Round {n}'],
+  play: ['Play'],
+  replay: ['Try again'],
+  next: ['Next round'],
+  map: ['Rounds'],
+  locked: ['Clear the round before it to open this one.'],
+  worldLocked: ['Clear round {n} of the world before to open this one.'],
+  moreSoon: ['More rounds soon'],
+  challenge: ['Challenge'],
+  boss: ['Long con'],
+  finale: ['World finale'],
+  practice: ['PRACTICE'],
+  practiceLine: ['Practice message · not real'],
+  scam: ['Scam'],
+  safe: ['Safe'],
+  check: ['Check first'],
+  swipeHint: ['Swipe left for Scam, right for Safe'],
+  swipeHintCheck: ['Swipe left for Scam, right for Safe, up to Check first'],
+  right: ['Right!'],
+  wrong: ['Not quite'],
+  itWas: ['It was: {v}'],
+  timeLeft: ['{s}s'],
+  itemOf: ['{i} of {n}'],
+  timeUp: ['Time’s up'],
+  won: ['Round cleared'],
+  lost: ['Not this time'],
+  lostLine: ['Get 6 out of 10 right to clear the round.'],
+  score: ['Score {n}'],
+  coins: ['+{n} Skrim coins'],
+  rightOf: ['{r} of {n} right'],
+  review: ['What to look for'],
+  yourAnswer: ['You said {a}'],
+  noAnswer: ['No answer'],
+  loading: ['Loading…'],
+  noLevel: ['This round isn’t ready yet.'],
+  tapToStart: ['Tap Start when you’re ready. The clock runs for 30 seconds.'],
+  start: ['Start'],
+  gotIt: ['Got it'],
+  help1: ['Messages arrive on a practice phone. None of them are real.'],
+  help2: ['Swipe left (or press ←) if it’s a scam, right (→) if it’s safe.'],
+  help3: ['Later, a third choice comes: Check first (↑), for messages that might be real.'],
+  help4: ['A wrong answer shows you the clue you missed.'],
+  help5: ['Fast right answers score more. 3 stars for every answer right.'],
+  sound: ['Sound'],
+  board: ['Leaderboard'],
+  settings: ['Settings'],
+  world_1: ['Text messages'],
+  world_2: ['Chat messages'],
+  world_3: ['Payment requests'],
+  world_4: ['QR codes'],
+  world_5: ['Phone calls'],
+  world_6: ['KYC and account updates'],
+  world_7: ['Jobs and tasks'],
+  world_8: ['Prizes and quick loans'],
+  world_9: ['Parcels and fake officers'],
+  world_10: ['Family emergencies'],
+  // clues: what gives a message away
+  clue_sender: ['From an unknown number, not the bank’s own sender name'],
+  clue_rush: ['It rushes you ("today", "in 2 hours")'],
+  clue_link: ['A link to "fix" something'],
+  clue_otp: ['It asks for your OTP'],
+  clue_pin: ['It asks for your UPI PIN'],
+  clue_collect: ['A collect request: paying it sends money out'],
+  clue_prize: ['A prize you never entered'],
+  clue_fee: ['You must pay a fee first'],
+  clue_screen: ['It asks you to install a screen-sharing app'],
+  clue_threat: ['A threat (cut power, block account, arrest)'],
+  clue_newnum: ['"New number" asking for money'],
+  clue_tooGood: ['Too good to be true'],
+  clue_qrPay: ['Scanning a QR code is only ever for paying'],
+  clue_contacts: ['The app wants your contacts and photos'],
+  clue_voice: ['A voice can be copied'],
+  clue_fakeCredit: ['Money "sent by mistake"'],
+  clue_secret: ['It tells you to keep it secret'],
+  clue_verify: ['Might be real: check on a number you already have'],
+  clue_lookalike: ['An address that only looks like the bank’s'],
+};
+
+const IDX: Record<Lang, number> = { en: 0, hi: 1, te: 2, ta: 3, kn: 4 };
+
+export function tr(lang: Lang, key: string, vars: Record<string, string | number> = {}): string {
+  const row = T[key];
+  let s = row ? (row[IDX[lang] ?? 0] || row[0]) : key;
+  for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
+  return s;
+}
+
+export function useScamT() {
+  const [lang, setL] = useState<Lang>(getLang);
+  useEffect(() => {
+    const on = (e: Event) => setL((e as CustomEvent).detail as Lang);
+    window.addEventListener('awaaz-lang', on);
+    return () => window.removeEventListener('awaaz-lang', on);
+  }, []);
+  return { lang, t: (key: string, vars?: Record<string, string | number>) => tr(lang, key, vars) };
+}

@@ -1,0 +1,386 @@
+/**
+ * UPI Scam Buster — spot the fake. Practice messages arrive on a cartoon
+ * phone; swipe left for Scam, right for Safe (and, from round 20 of a world,
+ * up for "Check first"), before the 30-second clock runs out. A wrong answer
+ * shows the clue that gives the message away.
+ *
+ * Every message is a made-up practice message: drawn on a canvas (so it can't
+ * be copied as a ready-made scam text), stamped PRACTICE, with made-up bank and
+ * app names, partly hidden phone numbers and addresses that can't work. All
+ * rules are in lib/scam/sim.ts (the same code the round checker uses).
+ *
+ * Keys: ← Scam, → Safe, ↑ Check first, Enter for the next message.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ChevronLeft, Lock, Star, Trophy } from 'lucide-react';
+import confetti from 'canvas-confetti';
+import { useGameNav } from '../lib/gameNav';
+import { useGameScoreSession } from '../hooks/useGameScoreSession';
+import { answerPoints, isRight, rightAnswer, scoreFor, starsFor, type Answer, type Given, type RoundDef } from '../lib/scam/sim';
+import { render as renderItem } from '../lib/scam/content';
+import { getRound, levelsAvailable, WORLD_SIZE } from '../lib/scam/levels';
+import { WORLDS, worldTheme } from '../lib/scam/theme';
+import { cachedAll, levelOpen, loadAll, nextInWorld, saveLevel, starsAt, UNLOCK_AFTER, worldOpen, type WorldProgress } from '../lib/scam/progress';
+import { drawPhone } from '../lib/scam/draw';
+import { loadSound, saveSound, ScamSound } from '../lib/scam/sound';
+import { useScamT } from '../lib/scam/i18n';
+
+const fmt = (n: number) => n.toLocaleString('en-IN');
+const HELP_KEY = 'scam_help_seen';
+/** How far a card must be dragged to count as an answer (pixels). */
+const SWIPE = 80;
+
+/** Worlds that have rounds so far (players never see a total). */
+const worldsWithRounds = () => Math.min(WORLDS.length, Math.ceil(levelsAvailable() / WORLD_SIZE));
+
+// ---------------------------------------------------------------- map
+
+function RoundMap({ all, onPlay }: { all: WorldProgress; onPlay: (n: number) => void }) {
+  const { t } = useScamT();
+  const count = worldsWithRounds();
+  const [world, setWorld] = useState(1);
+  const base = (world - 1) * WORLD_SIZE;
+  const next = Math.min(nextInWorld(all, world), levelsAvailable());
+  const last = Math.min(base + WORLD_SIZE, levelsAvailable());
+  const [page, setPage] = useState(() => Math.max(0, Math.floor((next - base - 1) / 100)));
+  const from = base + page * 100 + 1, to = Math.min(last, from + 99);
+  const th = worldTheme(world);
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--bottom-nav-h)+3rem)] w-full">
+      <div className="max-w-xl mx-auto w-full">
+        <div className="flex gap-2 overflow-x-auto pb-2 mb-3 -mx-1 px-1">
+          {WORLDS.slice(0, count).map((w) => {
+            const isOpen = worldOpen(all, w.world);
+            return (
+              <button key={w.world} disabled={!isOpen} onClick={() => { setWorld(w.world); setPage(0); }} aria-label={`${t(`world_${w.world}`)}${isOpen ? '' : ', locked'}`}
+                className={`shrink-0 min-w-[150px] rounded-2xl p-3 text-left border ${w.world === world ? 'border-white' : 'border-white/10'} ${isOpen ? '' : 'opacity-40'}`}
+                style={{ background: `linear-gradient(135deg, ${w.wall[0]}, ${w.wall[1]})` }}>
+                <p className="text-2xl leading-none">{isOpen ? w.emoji : '🔒'}</p>
+                <p className="text-white font-black text-sm mt-1">{t(`world_${w.world}`)}</p>
+                <p className="text-white/70 text-[11px] font-bold">{isOpen ? `★ ${fmt(all[w.world - 1]?.totalStars ?? 0)}` : t('worldLocked', { n: fmt((w.world - 2) * WORLD_SIZE + UNLOCK_AFTER) })}</p>
+              </button>
+            );
+          })}
+        </div>
+        <button onClick={() => onPlay(next)} className="w-full rounded-2xl p-4 mb-4 flex items-center gap-3 text-left" style={{ background: `linear-gradient(135deg, ${th.wall[0]}, ${th.wall[1]})` }}>
+          <span className="text-3xl" aria-hidden="true">🛡️</span>
+          <span className="flex-1"><span className="block text-white font-black">{t('round', { n: fmt(next) })}</span><span className="block text-white/80 text-xs">{t(`world_${world}`)}</span></span>
+          <span className="px-4 py-2 rounded-xl bg-white text-black text-sm font-black">{t('play')}</span>
+        </button>
+        <div className="grid grid-cols-5 gap-2">
+          {Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i).map((n) => {
+            const open = levelOpen(all, n);
+            const stars = starsAt(all, n);
+            const special = n % 100 === 0 ? '👑' : n % 10 === 0 ? '⚡' : null;
+            return (
+              <button key={n} disabled={!open} onClick={() => onPlay(n)} aria-label={`${t('round', { n })}${open ? '' : ', locked'}`}
+                className={`aspect-square rounded-xl flex flex-col items-center justify-center border ${n === next ? 'border-sky-300 bg-sky-300/15' : 'border-white/10 bg-white/5'} ${open ? '' : 'opacity-40'}`}>
+                {open ? <span className="text-white font-black text-sm">{special ?? fmt(n)}</span> : <Lock className="w-4 h-4 text-white/50" />}
+                <span className="text-[10px] text-amber-300 leading-none mt-0.5">{stars ? '★'.repeat(stars) : ' '}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex justify-between mt-3">
+          <button disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="px-3 py-2 rounded-xl bg-white/5 text-white/80 text-xs font-bold disabled:opacity-30">‹</button>
+          <button disabled={to >= last} onClick={() => setPage((p) => p + 1)} className="px-3 py-2 rounded-xl bg-white/5 text-white/80 text-xs font-bold disabled:opacity-30">›</button>
+        </div>
+        {to >= levelsAvailable() && <p className="text-center text-white/40 text-xs mt-4">{t('moreSoon')}</p>}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- one round
+
+interface Feedback { right: boolean; answer: Answer }
+
+function RoundView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: WorldProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+  const { t, lang } = useScamT();
+  const [round] = useState<RoundDef | null>(() => { try { return getRound(levelNo); } catch { return null; } });
+  const open = !!round && levelOpen(all, levelNo);
+  const phaseRef = useRef<'ready' | 'playing' | 'result'>('ready');
+  const [phase, setPhaseState] = useState<'ready' | 'playing' | 'result'>('ready');
+  const setPhase = (p: 'ready' | 'playing' | 'result') => { phaseRef.current = p; setPhaseState(p); };
+  const [index, setIndex] = useState(0);
+  const [given, setGivenState] = useState<Given[]>([]);
+  const givenRef = useRef<Given[]>([]);
+  const setGiven = (g: Given[]) => { givenRef.current = g; setGivenState(g); };
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [timeLeft, setTimeLeft] = useState(round?.time ?? 30);
+  const [drag, setDrag] = useState({ x: 0, y: 0 });
+  const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
+  const [soundOn, setSoundOn] = useState(loadSound);
+  const soundRef = useRef<ScamSound | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const shownAt = useRef(0);
+  const clock = useRef({ left: round?.time ?? 30, last: 0, paused: false });
+  const dragFrom = useRef<{ x: number; y: number } | null>(null);
+  const scorePlay = useGameScoreSession('scam_play');
+  const [result, setResult] = useState<{ stars: number; score: number; right: number } | null>(null);
+  const nextOpen = levelNo < levelsAvailable();
+  const theme = worldTheme(round?.world ?? 1);
+  const item = round?.items[index];
+  const shown = useMemo(() => (item ? renderItem(item) : null), [item]);
+
+  const sound = () => { if (!soundRef.current) soundRef.current = new ScamSound(soundOn); return soundRef.current; };
+
+  // draw the message on the phone
+  const redraw = useCallback(() => {
+    const c = canvasRef.current;
+    if (!c || !shown) return;
+    drawPhone(c, { kind: shown.kind, from: shown.from, body: shown.body, stamp: t('practice'), practiceLine: t('practiceLine'), sub: t(`world_${round?.world ?? 1}`) }, theme);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, lang, theme]);
+  useEffect(() => { redraw(); }, [redraw, phase]);
+  useEffect(() => { window.addEventListener('resize', redraw); return () => window.removeEventListener('resize', redraw); }, [redraw]);
+  useEffect(() => () => { soundRef.current?.dispose(); }, []);
+
+  const finish = useCallback((list: Given[]) => {
+    if (!round || phaseRef.current !== 'playing') return;
+    const full = round.items.map((it, i) => list[i] ?? { item: it, answer: null, seconds: 0 });
+    const stars = starsFor(round, full), score = scoreFor(round, full);
+    const right = full.filter((g) => g.answer && isRight(round, g.item, g.answer)).length;
+    setResult({ stars, score, right });
+    setPhase('result');
+    sound().end(stars);
+    const won = stars > 0;
+    void scorePlay.submitFinalScore(score, { level: levelNo, won });
+    if (won) {
+      confetti({ particleCount: stars === 3 ? 140 : 80, spread: 75, origin: { y: 0.6 } });
+      void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [round, levelNo, onSaved, scorePlay]);
+
+  // the clock (paused while a wrong answer's clue is shown, except in challenges)
+  useEffect(() => {
+    if (phase !== 'playing' || !round) return;
+    clock.current.last = performance.now();
+    const id = window.setInterval(() => {
+      const now = performance.now(), dt = (now - clock.current.last) / 1000;
+      clock.current.last = now;
+      if (clock.current.paused) return;
+      const before = clock.current.left;
+      clock.current.left = Math.max(0, before - dt);
+      if (Math.ceil(clock.current.left) !== Math.ceil(before)) {
+        setTimeLeft(Math.ceil(clock.current.left));
+        if (clock.current.left <= 5 && clock.current.left > 0) sound().tick();
+      }
+      if (clock.current.left <= 0) { window.clearInterval(id); finish(givenRef.current); }
+    }, 100);
+    return () => window.clearInterval(id);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, round, finish]);
+
+  const start = () => {
+    if (!round) return;
+    scorePlay.beginSession();
+    clock.current = { left: round.time, last: performance.now(), paused: false };
+    setTimeLeft(round.time); setIndex(0); setGiven([]); setFeedback(null); setResult(null);
+    shownAt.current = performance.now();
+    setPhase('playing');
+    sound().ping();
+  };
+
+  const goNext = useCallback((list: Given[]) => {
+    if (!round || phaseRef.current !== 'playing') return;
+    setFeedback(null); setDrag({ x: 0, y: 0 });
+    clock.current.paused = false;
+    if (list.length >= round.items.length) { finish(list); return; }
+    setIndex(list.length);
+    shownAt.current = performance.now();
+    sound().ping();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [round, finish]);
+
+  const answer = useCallback((a: Answer) => {
+    if (!round || phase !== 'playing' || feedback || !item) return;
+    if (a === 'check' && !round.check) return;
+    const seconds = (performance.now() - shownAt.current) / 1000;
+    const right = isRight(round, item, a);
+    const list = [...given, { item, answer: a, seconds }];
+    setGiven(list);
+    setFeedback({ right, answer: a });
+    if (right) {
+      sound().right();
+      window.setTimeout(() => goNext(list), 650);
+    } else {
+      sound().wrong();
+      // the clock waits while you read the clue (not in a challenge)
+      if (round.kind !== 'challenge') clock.current.paused = true;
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [round, phase, feedback, item, given, goNext]);
+
+  // keys
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: KeyboardEvent) => {
+      if (phase !== 'playing') return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); answer('scam'); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); answer('safe'); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); answer('check'); }
+      else if (e.key === 'Enter' && feedback && !feedback.right) { e.preventDefault(); goNext(given); }
+    };
+    window.addEventListener('keydown', down);
+    return () => window.removeEventListener('keydown', down);
+  }, [open, phase, answer, feedback, goNext, given]);
+
+  // swiping the card
+  const onDown = (e: React.PointerEvent) => { if (phase !== 'playing' || feedback) return; (e.target as HTMLElement).setPointerCapture?.(e.pointerId); dragFrom.current = { x: e.clientX, y: e.clientY }; };
+  const onMove = (e: React.PointerEvent) => { if (!dragFrom.current) return; setDrag({ x: e.clientX - dragFrom.current.x, y: e.clientY - dragFrom.current.y }); };
+  const onUp = () => {
+    if (!dragFrom.current) return;
+    dragFrom.current = null;
+    if (drag.x <= -SWIPE) answer('scam');
+    else if (drag.x >= SWIPE) answer('safe');
+    else if (round?.check && drag.y <= -SWIPE) answer('check');
+    setDrag({ x: 0, y: 0 });
+  };
+
+  const toggleSound = () => { const on = !soundOn; setSoundOn(on); saveSound(on); soundRef.current?.setOn(on); };
+
+  if (!round) return <div className="flex-1 flex items-center justify-center text-white/60 text-sm p-6 text-center">{t('noLevel')}</div>;
+  if (!open) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center gap-4 p-6 text-center">
+        <Lock className="w-8 h-8 text-white/50" />
+        <p className="text-white/70 text-sm">{t('locked')}</p>
+        <button onClick={onMap} className="px-5 py-2.5 rounded-xl bg-white/10 text-white font-bold text-sm">{t('map')}</button>
+      </div>
+    );
+  }
+  const verdictWord = (v: Answer) => t(v);
+  const lean = drag.x <= -30 ? 'scam' : drag.x >= 30 ? 'safe' : round.check && drag.y <= -30 ? 'check' : null;
+  return (
+    <div className="flex-1 min-h-0 flex flex-col relative select-none">
+      <div className="flex items-center gap-2 px-3 pt-3 pb-2 shrink-0 z-10">
+        <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
+        <div className="flex-1 min-w-0">
+          <p className="text-white font-black text-sm truncate">{t('round', { n: fmt(levelNo) })}{round.kind === 'challenge' ? ` · ⚡ ${t('challenge')}` : round.kind === 'boss' ? ` · 👑 ${t('boss')}` : round.kind === 'finale' ? ` · 🏆 ${t('finale')}` : ''}</p>
+          <p className="text-white/60 text-[11px] truncate">{t(`world_${round.world}`)} · {t('itemOf', { i: Math.min(index + 1, round.items.length), n: round.items.length })}</p>
+        </div>
+        <div className={`px-2 py-1 rounded-lg text-xs font-bold tabular-nums w-12 text-center ${timeLeft <= 5 ? 'bg-red-600 text-white' : 'bg-white/10 text-white'}`} aria-live="polite">{t('timeLeft', { s: timeLeft })}</div>
+        <button onClick={toggleSound} aria-label={t('sound')} className="w-9 h-9 rounded-full bg-white/10 text-white text-sm">{soundOn ? '🔊' : '🔇'}</button>
+      </div>
+      <div className="h-1.5 mx-3 rounded-full bg-white/10 overflow-hidden shrink-0"><div className="h-full bg-sky-300 transition-all" style={{ width: `${(timeLeft / round.time) * 100}%` }} /></div>
+
+      <div className="flex-1 min-h-0 relative flex items-center justify-center px-3 py-3">
+        <div className="relative w-full max-w-sm h-full max-h-[620px] touch-none"
+          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+          style={{ transform: `translate(${drag.x}px, ${Math.min(0, drag.y)}px) rotate(${drag.x / 25}deg)`, transition: dragFrom.current ? 'none' : 'transform 0.2s' }}>
+          <canvas ref={canvasRef} role="img" className={`w-full h-full ${phase === 'ready' ? 'blur-sm opacity-60' : ''}`}
+            aria-label={shown ? `${t('practiceLine')}. ${shown.from}: ${shown.body}` : ''} />
+          {lean && (
+            <div className={`absolute top-8 ${lean === 'scam' ? 'right-6 border-red-400 text-red-300' : lean === 'safe' ? 'left-6 border-lime-400 text-lime-300' : 'left-1/2 -translate-x-1/2 border-amber-300 text-amber-200'} px-3 py-1 rounded-xl border-4 font-black text-xl bg-black/50 rotate-[-8deg]`}>
+              {t(lean)}
+            </div>
+          )}
+        </div>
+        {phase === 'ready' && !help && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
+            <p className="text-white/90 text-sm max-w-xs bg-black/50 rounded-2xl px-4 py-3">{t('tapToStart')}</p>
+            <button onClick={start} className="px-8 py-3 rounded-2xl bg-sky-300 text-black font-black">{t('start')}</button>
+          </div>
+        )}
+        {feedback && (
+          <div role="status" className={`absolute left-3 right-3 bottom-3 rounded-2xl p-4 ${feedback.right ? 'bg-lime-500/90' : 'bg-[#2a1414]/95 border border-red-400/50'}`}>
+            <p className="font-black text-lg text-white">{feedback.right ? `✓ ${t('right')}` : `✗ ${t('wrong')}`}</p>
+            {!feedback.right && shown && item && (
+              <>
+                <p className="text-white/85 text-sm mt-1">{t('itWas', { v: verdictWord(rightAnswer(round, item)) })}</p>
+                <div className="flex flex-wrap gap-1.5 mt-2">{shown.clues.map((c) => <span key={c} className="px-2 py-1 rounded-lg bg-white/10 text-white text-[11px] font-bold">🔎 {t(`clue_${c}`)}</span>)}</div>
+                <p className="text-white/75 text-xs mt-2">{shown.why}</p>
+                <button onClick={() => goNext(given)} className="w-full mt-3 py-2.5 rounded-xl bg-white text-black font-black text-sm">{t('next')} ›</button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className={`grid ${round.check ? 'grid-cols-3' : 'grid-cols-2'} gap-2 px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shrink-0`}>
+        <button disabled={phase !== 'playing' || !!feedback} onClick={() => answer('scam')} className="py-4 rounded-2xl bg-red-600 text-white font-black text-base disabled:opacity-40">← {t('scam')}</button>
+        {round.check && <button disabled={phase !== 'playing' || !!feedback} onClick={() => answer('check')} className="py-4 rounded-2xl bg-amber-400 text-black font-black text-sm disabled:opacity-40">↑ {t('check')}</button>}
+        <button disabled={phase !== 'playing' || !!feedback} onClick={() => answer('safe')} className="py-4 rounded-2xl bg-lime-500 text-black font-black text-base disabled:opacity-40">{t('safe')} →</button>
+      </div>
+
+      {help && (
+        <div role="dialog" aria-modal="true" className="absolute inset-0 z-20 bg-black/70 flex items-end sm:items-center justify-center">
+          <div className="w-full max-w-sm bg-[#0f1a24] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5">
+            <p className="text-white font-black text-lg mb-2">{t('title')} 🛡️</p>
+            {['help1', 'help2', 'help3', 'help4', 'help5'].map((k) => <p key={k} className="text-white/75 text-sm mb-1.5">• {t(k)}</p>)}
+            <button onClick={() => { setHelp(false); try { localStorage.setItem(HELP_KEY, '1'); } catch { /* ignore */ } }} className="w-full mt-3 py-3 rounded-2xl bg-sky-300 text-black font-black">{t('gotIt')}</button>
+          </div>
+        </div>
+      )}
+
+      {phase === 'result' && result && (
+        <div role="dialog" aria-modal="true" className="absolute inset-0 z-20 bg-black/70 flex items-end sm:items-center justify-center">
+          <div className="w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-[#0f1a24] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5 text-center">
+            <p className="text-white font-black text-xl">{timeLeft <= 0 && given.length < round.items.length ? `${t('timeUp')} · ` : ''}{result.stars > 0 ? t('won') : t('lost')}</p>
+            <div className="flex justify-center gap-1 my-2">
+              {[1, 2, 3].map((s) => <Star key={s} className={`w-8 h-8 ${s <= result.stars ? 'text-amber-300 fill-amber-300' : 'text-white/20'}`} />)}
+            </div>
+            <p className="text-white/80 text-sm">{t('rightOf', { r: result.right, n: round.items.length })}</p>
+            {result.stars === 0 && <p className="text-white/60 text-xs mt-1">{t('lostLine')}</p>}
+            <p className="text-white font-bold mt-2">{t('score', { n: fmt(result.score) })}</p>
+            {scorePlay.coinsAwarded ? <p className="text-lime-300 text-xs font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
+            <div className="mt-3 text-left">
+              <p className="text-white/70 text-xs font-bold mb-1.5">{t('review')}</p>
+              {round.items.map((it, i) => {
+                const g = given[i], r = renderItem(it), right = !!g?.answer && isRight(round, it, g.answer);
+                return (
+                  <div key={i} className={`rounded-xl p-2.5 mb-1.5 border ${right ? 'border-lime-400/30 bg-lime-400/5' : 'border-red-400/30 bg-red-400/5'}`}>
+                    <p className="text-white text-xs font-black">{right ? '✓' : '✗'} {r.title} · {verdictWord(rightAnswer(round, it))}</p>
+                    <p className="text-white/55 text-[11px]">{g?.answer ? t('yourAnswer', { a: verdictWord(g.answer) }) : t('noAnswer')}{g?.answer && right ? ` · +${answerPoints(true, g.seconds)}` : ''}</p>
+                    {!right && <p className="text-white/70 text-[11px] mt-0.5">{r.why}</p>}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="grid grid-cols-2 gap-2 mt-2">
+              <button onClick={() => { setPhase('ready'); setResult(null); setGiven([]); setIndex(0); setTimeLeft(round.time); }} className="py-3 rounded-2xl bg-white/10 text-white font-bold">{t('replay')}</button>
+              {result.stars > 0 && nextOpen
+                ? <button onClick={onNext} className="py-3 rounded-2xl bg-sky-300 text-black font-black">{t('next')}</button>
+                : <button onClick={onMap} className="py-3 rounded-2xl bg-white/10 text-white font-bold">{t('map')}</button>}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function ScamBusterScreen() {
+  const [params] = useSearchParams();
+  const nav = useGameNav();
+  const navigate = useNavigate();
+  const [all, setAll] = useState<WorldProgress>(cachedAll);
+  const playing = Number(params.get('level')) || 0;
+  const reload = useCallback(() => { loadAll().then(setAll); }, []);
+  useEffect(() => { reload(); }, [reload]);
+  const play = (n: number) => nav.openLevel({ level: String(n) });
+  const { t } = useScamT();
+
+  return (
+    <div className="h-[100dvh] bg-[#0a121a] flex flex-col overflow-hidden">
+      {playing > 0 ? (
+        <RoundView key={playing} levelNo={playing} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+      ) : (
+        <>
+          <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
+            <button onClick={nav.exit} aria-label={t('back')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
+            <div className="text-center">
+              <p className="text-white font-black text-lg">{t('title')} 🛡️</p>
+              <p className="text-white/50 text-[11px]">{t('tagline')}</p>
+            </div>
+            <button onClick={() => navigate('/games/leaderboard')} aria-label={t('board')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
+          </div>
+          <RoundMap all={all} onPlay={play} />
+        </>
+      )}
+    </div>
+  );
+}
