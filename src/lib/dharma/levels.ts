@@ -8,9 +8,10 @@ import type { LevelDef, Wave } from './engine';
 import type { Fish, LevelDef as TeerLevel } from '../teer/sim';
 
 import { makeLevel, PART_SIZE } from './maker';
+import { YAKSHA_QUESTIONS } from './yaksha';
 export { PART_SIZE };
 /** Parts made so far (10 when the game is complete). */
-export const PARTS_MADE = 3;
+export const PARTS_MADE = 4;
 const w = (...g: Wave[]): Wave[] => g;
 const lvl = (id: number, waves: Wave[][], time: number, o: Partial<LevelDef> = {}): LevelDef => ({
   id, part: 1, seed: id, brother: 'bhima', waves, time, arenaR: 9, kind: id % 10 === 0 ? 'challenge' : 'normal', ...o,
@@ -150,6 +151,32 @@ Object.assign(STORY, {
   2850: s3(2850, 'nakula', [w({ kind: 'chariot', count: 1 }), w({ kind: 'soldier', count: 3, form: 'wedge' })], 65, 'twins_drill'),
   2950: s3(2950, 'arjuna', [w({ kind: 'target', count: 5 }), w({ kind: 'target', count: 5 })], 45, 'five_waters'),
   3000: s3(3000, 'arjuna', [w({ kind: 'target', count: 5 }), w({ kind: 'target', count: 5 }), w({ kind: 'target', count: 5 })], 60, 'finale_3', { kind: 'finale' }),
+});
+
+/**
+ * Part 4's story levels: Jarasandha, the four brothers' journeys before the
+ * Rajasuya, and the forest years after the dice game (told, never played):
+ * Kirmira, the boar, the Nivatakavachas for Indra, Kubera's lake, Jatasura,
+ * Jayadratha (spared), the lake where the brothers fall, and the Yaksha's
+ * questions. Rakshasas and danavas kneel and fade into light.
+ */
+const s4 = (id: number, brother: LevelDef['brother'], waves: Wave[][], time: number, title: string, o: Partial<LevelDef> = {}): LevelDef =>
+  ({ id, part: 4, seed: id, brother, waves, time, arenaR: 9, kind: 'story', title, ...o });
+Object.assign(STORY, {
+  3050: s4(3050, 'bhima', [w({ kind: 'champion', count: 1 })], 90, 'jarasandha_duel', { duel: { name: 'jarasandha', style: 'mace', hp: 24, dmg: 1, fades: true } }),
+  3100: s4(3100, 'arjuna', [w({ kind: 'archer', count: 3, form: 'line' }), w({ kind: 'soldier', count: 4, form: 'wedge' })], 65, 'journey_north'),
+  3150: s4(3150, 'bhima', [w({ kind: 'soldier', count: 4, form: 'line' }), w({ kind: 'elephant', count: 1 }, { kind: 'soldier', count: 2 })], 75, 'journey_east'),
+  3200: s4(3200, 'sahadeva', [w({ kind: 'soldier', count: 3 }), w({ kind: 'shield', count: 3, form: 'line' })], 65, 'journey_south'),
+  3250: s4(3250, 'nakula', [w({ kind: 'chariot', count: 1 }), w({ kind: 'soldier', count: 3 }, { kind: 'archer', count: 2 })], 70, 'journey_west'),
+  3320: s4(3320, 'bhima', [w({ kind: 'champion', count: 1 })], 85, 'kirmira_duel', { night: true, duel: { name: 'kirmira', style: 'mace', hp: 22, dmg: 1, fades: true } }),
+  3400: s4(3400, 'arjuna', [w({ kind: 'target', count: 1 }), w({ kind: 'target', count: 2 })], 30, 'the_boar'),
+  3500: s4(3500, 'arjuna', [w({ kind: 'soldier', count: 4 }), w({ kind: 'archer', count: 3 }, { kind: 'shield', count: 2 }), w({ kind: 'soldier', count: 4, form: 'block' })], 100, 'nivatakavacha'),
+  3600: s4(3600, 'bhima', [w({ kind: 'sentry', count: 3 }, { kind: 'soldier', count: 2 })], 60, 'kubera_lake', { goal: 'reach' }),
+  3700: s4(3700, 'bhima', [w({ kind: 'champion', count: 1 })], 85, 'jatasura_duel', { duel: { name: 'jatasura', style: 'mace', hp: 22, dmg: 1, fades: true } }),
+  3800: s4(3800, 'bhima', [w({ kind: 'soldier', count: 3 }, { kind: 'archer', count: 2 }), w({ kind: 'champion', count: 1 })], 90, 'jayadratha_chase', { duel: { name: 'jayadratha', style: 'sword', hp: 14 } }),
+  3900: s4(3900, 'nakula', [w({ kind: 'target', count: 4 }), w({ kind: 'dummy', count: 4 })], 45, 'the_lake'),
+  // the finale: the Yaksha's questions (if the scholar hasn't cleared the text yet, a battle at the lake instead)
+  4000: s4(4000, 'yudhishthira', [w({ kind: 'soldier', count: 3 }), w({ kind: 'shield', count: 2 }, { kind: 'archer', count: 2 })], 80, 'finale_4', { kind: 'finale', riddle: { id: 'yaksha', questions: YAKSHA_QUESTIONS, need: 4 } }),
 });
 
 /** How many levels exist so far (players never see this number). */

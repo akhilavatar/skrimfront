@@ -34,6 +34,7 @@ import { bannerFor, unlockForLevel, type Unlock } from '../lib/dharma/unlocks';
 import { markSceneSeen, sceneAt, sceneSeen, visible, type Scene } from '../lib/dharma/story';
 import { loadStoryGate } from '../lib/dharma/storyApi';
 import { StoryScene } from '../components/dharma/StoryScene';
+import { RiddleCard, type RiddleResult } from '../components/dharma/Riddle';
 import { StoryBook } from '../components/dharma/StoryBook';
 import { Chakravyuha } from '../components/dharma/Chakravyuha';
 import { SettingsSheet } from '../components/dharma/SettingsSheet';
@@ -66,6 +67,7 @@ function newThings(l: LevelDef): string[] {
   let seen: string[] = [];
   try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); } catch { /* ignore */ }
   if (l.fisheye) return ['fisheye'].filter((k) => !seen.includes(k));
+  if (l.riddle && visible(l.riddle.id).show) return [];
   const here = [...new Set([...(l.brother === 'arjuna' ? ['bow'] : ['yudhishthira', 'nakula', 'sahadeva'].includes(l.brother) ? [l.brother] : []), ...((l.brothers?.length ?? 0) > 1 ? ['switch'] : []), ...l.waves.flat().map((w) => w.kind).filter((k) => k !== 'dummy')])];
   return here.filter((k) => !seen.includes(k));
 }
@@ -231,6 +233,19 @@ function Battle({ levelNo, special, beat = null, all, onSaved, onMap, onNext }: 
   const scorePlay = useGameScoreSession(special === 'daily' ? 'dharma_daily' : special === 'weekly' ? 'dharma_weekly' : 'dharma_play');
   const [result, setResult] = useState<{ stars: number; score: number; won: boolean; outOfTime: boolean } | null>(null);
   const [fishRun, setFishRun] = useState(0);
+  /** A riddle level plays as a card once the scholar has cleared its text (or drafts show); otherwise as its battle. */
+  const riddleOn = !!level?.riddle && visible(level.riddle.id).show;
+  /** a level played on a card or the fish target, not in the arena */
+  const card = !!level?.fisheye || riddleOn;
+  const riddleDone = useCallback((r: RiddleResult) => {
+    if (!level || phaseRef.current !== 'playing') return;
+    setResult({ stars: r.stars, score: r.score, won: r.won, outOfTime: false });
+    setPhase('result');
+    sound().end(r.stars);
+    record(r.stars, r.score, r.won);
+    if (r.won && !light) confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 }, colors: ['#facc15', '#10b981', '#fef3c7'] });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [level, levelNo, onSaved, scorePlay]);
   const fishDone = useCallback((r: FishResult) => {
     if (!level || phaseRef.current !== 'playing') return;
     setResult({ stars: r.stars, score: r.score, won: r.won, outOfTime: !r.won });
@@ -312,7 +327,7 @@ function Battle({ levelNo, special, beat = null, all, onSaved, onMap, onNext }: 
   // picture: 3D where possible, 2D otherwise
   useEffect(() => {
     const cv = canvasRef.current;
-    if (!cv || !open || !level || level.fisheye) { setLoading(false); return; }
+    if (!cv || !open || !level || card) { setLoading(false); return; }
     let cancelled = false;
     setLoading(true);
     const use2D = () => { if (!cancelled) { rendererRef.current = create2D(cv, level); setLoading(false); } };
@@ -332,7 +347,7 @@ function Battle({ levelNo, special, beat = null, all, onSaved, onMap, onNext }: 
 
   // the game loop: fixed steps of 1/60 s, drawn every frame
   useEffect(() => {
-    if (!level || level.fisheye) return;
+    if (!level || card) return;
     let raf = 0, last = now(), acc = 0, hudAt = 0;
     const loop = () => {
       const tNow = now();
@@ -401,7 +416,7 @@ function Battle({ levelNo, special, beat = null, all, onSaved, onMap, onNext }: 
 
   useEffect(() => () => soundRef.current?.dispose(), []);
   useEffect(() => {
-    const on = phase === 'playing' && soundOn && loadMusic() && !level?.fisheye;
+    const on = phase === 'playing' && soundOn && loadMusic() && !card;
     sound().music(on);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, soundOn]);
@@ -439,23 +454,23 @@ function Battle({ levelNo, special, beat = null, all, onSaved, onMap, onNext }: 
       <div className="absolute inset-x-0 top-0 flex items-center gap-2 px-3 pt-3 pb-2 z-10">
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="flex-1 min-w-0">
-          <p className="text-white font-black text-sm leading-tight drop-shadow">{special ? '' : `${t('level', { n: fmt(levelNo) })} · `}{level.fisheye ? t('title_fisheye') : kindLabel}</p>
+          <p className="text-white font-black text-sm leading-tight drop-shadow">{special ? '' : `${t('level', { n: fmt(levelNo) })} · `}{level.fisheye ? t('title_fisheye') : riddleOn ? t('riddle_title') : kindLabel}</p>
           <p className="text-white/85 text-[11px] leading-tight drop-shadow">{t(`brother_${hud.brother}`)} · {t(`weapon_${hud.brother}`)} · {t(`part_${level.part}`)}</p>
         </div>
-        {!level.fisheye && <div className="px-3 py-1.5 rounded-xl bg-black/55 text-right">
+        {!card && <div className="px-3 py-1.5 rounded-xl bg-black/55 text-right">
           <p className="text-amber-300 font-black text-sm leading-tight">⏱ {t('timeLeft', { s: hud.time })}</p>
           <p className="text-white text-[11px] leading-tight">{hud.waves > 1 ? `${t('wave', { w: hud.wave, n: hud.waves })} · ` : ''}{t('foes', { n: hud.left })}</p>
         </div>}
         <button onClick={toggleSound} aria-label={t('sound')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center">{soundOn ? <Volume2 className="w-5 h-5 text-white" /> : <VolumeX className="w-5 h-5 text-white" />}</button>
       </div>
-      {!level.fisheye && <div className="absolute left-3 top-[3.9rem] z-10 flex gap-0.5" aria-label={t('hearts')}>
+      {!card && <div className="absolute left-3 top-[3.9rem] z-10 flex gap-0.5" aria-label={t('hearts')}>
         {Array.from({ length: stateRef.current?.maxHp ?? HEARTS }, (_, i) => <Heart key={i} className={`w-5 h-5 ${i < hud.hearts ? 'text-red-500 fill-red-500' : 'text-white/25'}`} />)}
       </div>}
 
       <div className="flex-1 min-h-0 relative touch-none"
         onPointerDown={(e) => {
           if (phase === 'ready') { if (!help && !intro.length && !scene) start(); return; }
-          if (phase !== 'playing' || stick.current || level.fisheye) return;
+          if (phase !== 'playing' || stick.current || card) return;
           const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
           if (e.clientX - r.left > r.width * 0.55) return;
           stick.current = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY };
@@ -471,6 +486,7 @@ function Battle({ levelNo, special, beat = null, all, onSaved, onMap, onNext }: 
         onPointerUp={(e) => { if (stick.current?.id === e.pointerId) { stick.current = null; setStickUi(null); } }}
         onPointerCancel={() => { stick.current = null; setStickUi(null); }}>
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" aria-label={t('title')} />
+  {riddleOn && level.riddle && <RiddleCard key={fishRun} riddle={level.riddle} running={phase === 'playing' && !help && !intro.length} onDone={riddleDone} t={t} />}
   {level.fisheye && <FishEye key={fishRun} level={level.fisheye} running={phase === 'playing' && !help && !intro.length} onDone={fishDone} t={t} />}
         {loading && <div className="absolute inset-0 flex items-center justify-center text-white/60 text-sm">…</div>}
         {stickUi && (
@@ -517,7 +533,7 @@ function Battle({ levelNo, special, beat = null, all, onSaved, onMap, onNext }: 
           ))}
         </div>
       )}
-      {phase === 'playing' && !level.fisheye && (
+      {phase === 'playing' && !card && (
         <div className="absolute right-3 bottom-[calc(env(safe-area-inset-bottom)+1rem)] z-10 flex items-end gap-3">
           <div className="flex flex-col gap-3 items-center">
             <button {...holdBtn('special')} disabled={hud.special < 1} aria-label={t('special')}
@@ -545,7 +561,7 @@ function Battle({ levelNo, special, beat = null, all, onSaved, onMap, onNext }: 
           id={String(special ?? levelNo)} title="Dharmakshetra" levelLine={special ? t(special) : t('level', { n: fmt(levelNo) })}
           brother={hud.brother} brotherName={t(`brother_${hud.brother}`)} stars={result.stars} score={result.score}
           link={beatLink(special ?? levelNo, result.score)} linkText={t('beatLine', { n: fmt(result.score) })}
-          replay={!level.fisheye && stateRef.current ? { level, kit: stateRef.current.kit, inputs: inputsRef.current, label: result.won ? t('won') : t('lost') } : null} />
+          replay={!card && stateRef.current ? { level, kit: stateRef.current.kit, inputs: inputsRef.current, label: result.won ? t('won') : t('lost') } : null} />
       )}
       {beat !== null && phase !== 'result' && <div className="absolute right-3 top-[3.9rem] z-10 px-3 py-1 rounded-full bg-black/60 text-amber-200 text-xs font-bold pointer-events-none">🎯 {t('toBeat', { n: fmt(beat) })}</div>}
       {scene && <StoryScene scene={scene} draft={visible(scene.id).draft} onClose={() => { markSceneSeen(scene.id); setScene(null); }} t={t} />}
@@ -589,7 +605,7 @@ function Battle({ levelNo, special, beat = null, all, onSaved, onMap, onNext }: 
                 </div>
               </div>
             )}
-            <button onClick={() => setShareOpen(true)} className="w-full mt-3 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📤 {t('share')}{!level.fisheye ? ' · 🎬' : ''}</button>
+            <button onClick={() => setShareOpen(true)} className="w-full mt-3 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📤 {t('share')}{!card ? ' · 🎬' : ''}</button>
             <div className="flex gap-2 mt-3">
               <button onClick={start} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold text-sm">{t('replay')}</button>
               {result.won && nextOpen
