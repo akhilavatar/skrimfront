@@ -42,6 +42,30 @@ function gramya(scene: THREE.Scene, span: number, r: Rnd, low: boolean) {
   hills(scene, span, '#65a30d', r);
 }
 
+/** Kingdom 3, Rajgarh: fort walls with towers and flags, palace domes, rocky hills. */
+function rajgarh(scene: THREE.Scene, span: number, r: Rnd, low: boolean) {
+  const stone = lambert('#d6a35c'), dark = lambert('#9f5f3a'), dome = lambert('#fef3c7'), flag = lambert('#f97316');
+  hills(scene, span, '#b45309', r, -5, -34);
+  // a long fort wall far behind, with towers
+  for (let x = -20; x < span + 20; x += 8) {
+    put(scene, box(8, 5, 1.5), stone, x, 1.5, -16);
+    for (let i = 0; i < 4; i++) put(scene, box(1, 0.8, 1.5), stone, x - 3 + i * 2, 4.4, -16);
+    if (Math.floor(x / 8) % 3 === 0) {
+      put(scene, cyl(1.4, 1.6, 8, 10), dark, x, 3, -15);
+      put(scene, ball(1.4, 10), dome, x, 7.2, -15).scale.set(1, 0.8, 1);
+      put(scene, cyl(0.04, 0.04, 1.6, 4), lambert('#57534e'), x, 8.6, -15);
+      put(scene, box(0.7, 0.4, 0.05), flag, x + 0.35, 9.1, -15);
+    }
+  }
+  // chhatris (small domed pavilions) nearer
+  if (!low) for (let x = -5; x < span; x += 14 + r() * 8) {
+    const z = -6 - r() * 3;
+    for (const [dx, dz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) put(scene, cyl(0.1, 0.1, 2, 6), stone, x + dx, 0.5, z + dz);
+    put(scene, box(2, 0.2, 2), dark, x, 1.6, z);
+    put(scene, ball(1, 10), dome, x, 1.8, z).scale.set(1, 0.8, 1);
+  }
+}
+
 /** Simple trees in the kingdom's colours, for kingdoms whose own scenery comes in a later round. */
 function plain(scene: THREE.Scene, kingdom: number, span: number, seed: number, low: boolean) {
   const th = kingdomTheme(kingdom);
@@ -52,6 +76,7 @@ export function buildScenery(scene: THREE.Scene, kingdom: number, span: number, 
   const r = rand(seed);
   switch (kingdom) {
     case 2: return gramya(scene, span, r, low);
+    case 3: return rajgarh(scene, span, r, low);
     default: return plain(scene, kingdom, span, seed, low);
   }
 }

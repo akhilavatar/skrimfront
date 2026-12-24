@@ -24,6 +24,11 @@ export const CREATURE_DEFS: Record<string, CreatureDef> = {
   rat: { w: 1.0, h: 0.38, speed: 1.6, hp: 1 },                                   // field rat: low and quick
   crow: { w: 0.75, h: 0.55, speed: 2.4, hp: 1, fly: { amp: 0.7, period: 1.3 }, flyY: 1.4 }, // crows: swoop up and down
   tortoise: { w: 1.1, h: 0.7, speed: 0.6, hp: 3, armored: true },              // tortoise: hard shell in front
+  // Rajgarh, the forts
+  warhorse: { w: 1.35, h: 1.05, speed: 2.3, hp: 2 },                             // war horse: the fastest charger
+  monitor: { w: 1.4, h: 0.45, speed: 1.2, hp: 2 },                               // monitor lizard: low, takes two hits
+  bat: { w: 0.7, h: 0.5, speed: 2.6, hp: 1, fly: { amp: 0.9, period: 1.1 }, flyY: 1.3 }, // bats: quick, swoop low
+  pangolin: { w: 1.0, h: 0.7, speed: 0.9, hp: 3, armored: true },               // pangolin: scaly shell in front
 };
 
 export class LevelBuilder {
