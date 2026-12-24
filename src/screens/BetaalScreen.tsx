@@ -1,0 +1,153 @@
+/**
+ * Vikram aur Betaal (/games/betaal) — one riddle every night.
+ *
+ * King Vikram carries Betaal down the forest path, and Betaal asks one riddle.
+ * Pick one of four answers; you get one try. A right answer keeps Betaal on
+ * your shoulder and your streak going; a wrong one sends him laughing back to
+ * the tree (once a week a wrong answer is forgiven). The server holds the
+ * answer, so it can't be found in the app.
+ */
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ChevronLeft, Flame, Moon } from 'lucide-react';
+import confetti from 'canvas-confetti';
+import { BetaalScene, type SceneMood } from '../components/betaal/BetaalScene';
+import { BetaalApiError, fetchToday, sendAnswer, type BetaalAnswer, type BetaalToday } from '../lib/betaal/api';
+import { countdown, istDay, msToNextRiddle } from '../lib/betaal/time';
+import { LANGS, setLang, useBetaalT, type Lang } from '../lib/betaal/i18n';
+
+type Load = { state: 'loading' } | { state: 'error'; kind: BetaalApiError['kind'] } | { state: 'ready'; today: BetaalToday };
+
+function useClock() {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(id); }, []);
+  return now;
+}
+
+export default function BetaalScreen() {
+  const navigate = useNavigate();
+  const { lang, t } = useBetaalT();
+  const [load, setLoad] = useState<Load>({ state: 'loading' });
+  const [picked, setPicked] = useState<number | null>(null);
+  const [sending, setSending] = useState(false);
+  const [reward, setReward] = useState<Pick<BetaalAnswer, 'coinsAwarded' | 'limitReached'> | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const now = useClock();
+
+  const open = useCallback(async (l: Lang) => {
+    setLoad({ state: 'loading' }); setPicked(null); setReward(null); setSendError(null);
+    try { setLoad({ state: 'ready', today: await fetchToday(l) }); }
+    catch (e) { setLoad({ state: 'error', kind: e instanceof BetaalApiError ? e.kind : 'other' }); }
+  }, []);
+  useEffect(() => { void open(lang); }, [lang, open]);
+
+  const answer = async () => {
+    if (load.state !== 'ready' || picked === null || sending) return;
+    setSending(true); setSendError(null);
+    try {
+      const r = await sendAnswer(load.today.day, picked, lang);
+      setLoad({ state: 'ready', today: r });
+      setReward({ coinsAwarded: r.coinsAwarded, limitReached: r.limitReached });
+      if (r.answered?.correct) confetti({ particleCount: 70, spread: 70, origin: { y: 0.4 }, colors: ['#ffe27a', '#e8f0ff', '#8c9bff'] });
+    } catch (e) {
+      if (e instanceof BetaalApiError && (e.kind === 'late' || e.kind === 'done')) { void open(lang); return; }
+      setSendError(e instanceof BetaalApiError && e.kind === 'offline' ? t('offline') : (e as Error).message);
+    } finally { setSending(false); }
+  };
+
+  const today = load.state === 'ready' ? load.today : null;
+  const done = today?.answered ?? null;
+  const mood: SceneMood = !done ? 'walk' : done.correct ? 'right' : 'wrong';
+  const stale = today !== null && istDay(now) !== today.day;
+  const left = countdown(msToNextRiddle(now));
+
+  return (
+    <div className="min-h-screen bg-gradient-to-b from-[#0b1030] via-[#1b2350] to-[#2a2450] text-white pb-10">
+      <div className="max-w-xl mx-auto px-4">
+        <header className="flex items-center gap-2 py-3">
+          <button onClick={() => navigate(-1)} className="p-2 rounded-full hover:bg-white/10" aria-label={t('back')}><ChevronLeft className="w-5 h-5" /></button>
+          <div className="flex-1 min-w-0">
+            <h1 className="text-lg font-bold leading-tight">{t('title')}</h1>
+            <p className="text-xs text-indigo-200 truncate">{t('tagline')}</p>
+          </div>
+          <select value={lang} onChange={(e) => setLang(e.target.value as Lang)} className="bg-white/10 rounded-lg text-xs px-2 py-1" aria-label="Language">
+            {LANGS.map((l) => <option key={l.code} value={l.code} className="text-black">{l.name}</option>)}
+          </select>
+        </header>
+
+        <BetaalScene mood={mood} />
+
+        {today && (
+          <div className="flex items-center justify-between mt-3 text-sm">
+            <span className="flex items-center gap-1 font-semibold text-amber-200">
+              <Flame className="w-4 h-4" />
+              {today.streak === 0 ? t('noStreak') : today.streak === 1 ? t('streak1') : t('streak', { n: today.streak })}
+            </span>
+            <span className="text-indigo-200 text-xs">{today.best > 0 ? t('best', { n: today.best }) : ''}</span>
+          </div>
+        )}
+
+        <section className="mt-3 rounded-3xl bg-[#f4ead2] text-[#2b1d12] p-4 shadow-xl" style={{ transform: 'rotateX(2deg)' }}>
+          {load.state === 'loading' && <p className="text-center py-6">{t('loading')}</p>}
+          {load.state === 'error' && (
+            <div className="text-center py-4">
+              <p className="mb-3">{load.kind === 'signin' ? t('signin') : t('offline')}</p>
+              {load.kind !== 'signin' && <button onClick={() => void open(lang)} className="px-4 py-2 rounded-xl bg-[#2b1d12] text-[#f4ead2] font-semibold">{t('tryAgain')}</button>}
+            </div>
+          )}
+          {today && (
+            <>
+              <p className="text-xs uppercase tracking-wide text-[#7a5a3a] flex items-center gap-1"><Moon className="w-3.5 h-3.5" />{t('tonight')} · {t('riddleNo', { n: today.riddle.no })}</p>
+              {today.riddle.lang !== lang && <p className="text-[11px] text-[#7a5a3a] mt-1">{t('englishOnly')}</p>}
+              <p className="mt-2 text-base font-semibold leading-snug">{today.riddle.text}</p>
+              <div className="grid gap-2 mt-3">
+                {today.riddle.choices.map((c, i) => {
+                  const isAnswer = done && i === done.answer;
+                  const isMineWrong = done && i === done.choice && !done.correct;
+                  const cls = done
+                    ? isAnswer ? 'bg-emerald-600 text-white border-emerald-700' : isMineWrong ? 'bg-rose-600 text-white border-rose-700' : 'bg-white/50 border-[#d8c8a8] opacity-70'
+                    : picked === i ? 'bg-[#2b1d12] text-[#f4ead2] border-[#2b1d12]' : 'bg-white/70 border-[#d8c8a8] hover:bg-white';
+                  return (
+                    <button key={i} disabled={!!done || sending} onClick={() => setPicked(i)}
+                      className={`text-left px-3 py-2.5 rounded-xl border-2 font-medium transition ${cls}`}>
+                      <span className="mr-2 font-bold">{'ABCD'[i]}</span>{c}
+                    </button>
+                  );
+                })}
+              </div>
+              {!done && (
+                <>
+                  <p className="text-xs text-[#7a5a3a] mt-3">{picked === null ? t('pick') : t('sure', { a: today.riddle.choices[picked] })}</p>
+                  <button disabled={picked === null || sending} onClick={() => void answer()}
+                    className="w-full mt-2 py-3 rounded-2xl bg-[#3b2a6a] text-white font-bold disabled:opacity-40">
+                    {sending ? t('sending') : t('answer')}
+                  </button>
+                  {sendError && <p className="text-xs text-rose-700 mt-2">{sendError}</p>}
+                </>
+              )}
+              {done && (
+                <div className="mt-3">
+                  <p className={`font-bold ${done.correct ? 'text-emerald-700' : 'text-rose-700'}`}>{done.correct ? t('right') : t('wrong')}</p>
+                  {done.saved && <p className="text-sm mt-1">{t('saved')}</p>}
+                  {!done.correct && <p className="text-sm mt-1 font-semibold">{t('theAnswer', { a: today.riddle.choices[done.answer] })}</p>}
+                  <p className="text-sm mt-1">{done.why}</p>
+                  {reward && reward.coinsAwarded > 0 && <p className="text-sm font-bold text-amber-700 mt-2">{t('coins', { n: reward.coinsAwarded })}</p>}
+                  {reward?.limitReached && <p className="text-xs mt-1">{t('coinLimit')}</p>}
+                </div>
+              )}
+            </>
+          )}
+        </section>
+
+        {today && (
+          <div className="mt-3 text-center text-sm text-indigo-200">
+            {stale
+              ? <button onClick={() => void open(lang)} className="px-4 py-2 rounded-xl bg-amber-300 text-[#2b1d12] font-bold">{t('newRiddle')} {t('loadNew')}</button>
+              : done && <p>{left.h > 0 ? t('nextIn', { h: left.h, m: left.m }) : t('nextInShort', { m: left.m, s: left.s })}</p>}
+            <p className="text-xs mt-2">{today.secondChance ? t('secondChance') : t('secondUsed')}</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

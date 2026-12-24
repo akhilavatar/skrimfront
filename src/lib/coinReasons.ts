@@ -15,6 +15,7 @@ const GAME_NAMES: Record<string, string> = {
   vanara: 'Vanara Veer', vanaraplay: 'Vanara Veer', vanaradaily: 'Vanara Veer daily level', vanaraspeed: 'Vanara Veer speed run',
   mitti: 'Mitti', mittiplay: 'Mitti', mittidaily: 'Mitti daily farm', mittiweekly: 'Mitti weekly challenge',
   teer: 'Swayamvar Teer', teerplay: 'Swayamvar Teer', teerdaily: 'Swayamvar Teer daily shot', teerweekly: 'Swayamvar Teer weekly challenge',
+  betaal: 'Vikram aur Betaal', betaalpuzzle: 'Vikram aur Betaal puzzle', betaaldaily: 'Vikram aur Betaal daily riddle', betaalweekly: 'Vikram aur Betaal weekly riddle',
 };
 
 const MISSION_NAMES: Record<string, string> = {
