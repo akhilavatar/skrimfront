@@ -312,6 +312,63 @@ export const SCENES: Scene[] = [
     ],
   },
   {
+    id: 'p5_hiding', part: 5, at: 4040, title: 'The year in hiding',
+    panels: [
+      P('palace', [{ kind: 'king', x: 0.7, label: 'Virata' }, { kind: 'prince', x: 0.3, label: 'Yudhishthira', colour: '#ca8a04' }],
+        'The twelve forest years are over. For the thirteenth the brothers must stay hidden, or go back to the forest for twelve more. They come to King Virata of Matsya in disguise.'),
+      P('palace', [{ kind: 'prince', x: 0.15 }, { kind: 'prince', x: 0.32, scale: 1.15 }, { kind: 'prince', x: 0.5 }, { kind: 'woman', x: 0.65 }, { kind: 'prince', x: 0.8 }, { kind: 'prince', x: 0.92 }],
+        'Yudhishthira becomes Kanka, the king’s companion at dice. Bhima is Ballava the cook. Arjuna is Brihannala, who teaches dance to Princess Uttara. Nakula keeps the horses, Sahadeva the cattle, and Draupadi serves the queen as Sairandhri.'),
+    ],
+  },
+  {
+    id: 'p5_jimuta', part: 5, at: 4100, title: 'The wrestler',
+    panels: [
+      P('court', [{ kind: 'warrior', x: 0.65, label: 'Jimuta', colour: '#7c2d12' }, { kind: 'prince', x: 0.35, label: 'Ballava', scale: 1.15 }, { kind: 'crowd', x: 0.1 }],
+        'At a festival, a great wrestler challenges anyone in Matsya. The king sends his cook, Ballava.'),
+    ],
+  },
+  {
+    id: 'p5_kichaka', part: 5, at: 4400, title: 'Kichaka', storyOnly: true,
+    panels: [
+      P('night', [{ kind: 'warrior', x: 0.65, label: 'Kichaka', colour: '#4c1d95' }, { kind: 'woman', x: 0.35, silhouette: true, label: 'Sairandhri' }],
+        'Kichaka, the queen’s powerful brother and commander of the army, harasses Sairandhri and will not stop. She goes to Bhima at night for help.'),
+      P('night', [{ kind: 'prince', x: 0.5, silhouette: true, label: 'Bhima', scale: 1.15 }],
+        'Bhima waits for Kichaka in the dark dance hall, and Kichaka never troubles anyone again. The court whispers that Sairandhri is guarded by gandharvas.'),
+    ],
+  },
+  {
+    id: 'p5_susharma', part: 5, at: 4500, title: 'Raid from the south',
+    panels: [
+      P('field', [{ kind: 'king', x: 0.68, label: 'Susharma', colour: '#57534e' }, { kind: 'crowd', x: 0.85 }],
+        'With Kichaka gone, King Susharma of Trigarta raids Matsya’s cattle from the south. Virata rides out, and the four brothers go with him.'),
+    ],
+  },
+  {
+    id: 'p5_free', part: 5, at: 4600, after: true, title: 'The king freed',
+    panels: [
+      P('field', [{ kind: 'king', x: 0.4, label: 'Virata' }, { kind: 'prince', x: 0.65, label: 'Bhima', scale: 1.15 }],
+        'Susharma captures Virata, and Bhima frees him. Susharma is let go with his life.'),
+    ],
+  },
+  {
+    id: 'p5_north', part: 5, at: 4700, title: 'Raid from the north',
+    panels: [
+      P('palace', [{ kind: 'prince', x: 0.35, label: 'Uttara', colour: '#0e7490' }, { kind: 'prince', x: 0.65, label: 'Brihannala' }],
+        'Meanwhile the Kuru army takes the cattle from the north. Only young Prince Uttara is left in the city, and Brihannala drives his chariot. Seeing Bhishma, Drona and Karna, Uttara turns to run.'),
+      P('forest', [{ kind: 'prince', x: 0.4, label: 'Arjuna' }, { kind: 'prince', x: 0.7, label: 'Uttara', colour: '#0e7490' }],
+        'Brihannala takes him to a shami tree where the brothers hid their weapons, and tells him who he really is. Arjuna takes up the Gandiva again.'),
+    ],
+  },
+  {
+    id: 'p5_sleep', part: 5, at: 5000, after: true, title: 'The army sleeps',
+    panels: [
+      P('battlefield', [{ kind: 'prince', x: 0.3, label: 'Arjuna' }, { kind: 'crowd', x: 0.7 }],
+        'Arjuna turns back the Kuru champions one by one, then puts the whole army to sleep with the Sammohana astra. Uttara takes their upper cloths as a sign of victory, and the cattle go home.'),
+      P('palace', [{ kind: 'king', x: 0.6, label: 'Virata' }, { kind: 'prince', x: 0.3, label: 'Yudhishthira', colour: '#ca8a04' }],
+        'The year is over. The Pandavas show who they are. Virata is overjoyed, and his daughter Uttara marries Arjuna’s son Abhimanyu.'),
+    ],
+  },
+  {
     // the Gita scene: a few lines of the Sanskrit original (public domain) with the meaning in plain words
     id: 'gita', part: 6, at: 5990, title: 'The song at Kurukshetra',
     panels: [
