@@ -1,0 +1,437 @@
+/**
+ * Gully Cricket Super Over — six balls, one target, gully rules. You bat in a
+ * narrow lane between houses: tap to swing, or hold and let go for a lofted
+ * shot. Early sends the ball left (leg side), late sends it right (off
+ * side); perfect timing goes straight down the lane. Into the end wall is 4,
+ * onto the end house roof is 6, a broken window or a ball into a house is
+ * out, and two wickets end the over.
+ *
+ * Two views: the over map, and one over. All rules are in
+ * lib/gully/sim.ts (the same code the over checker uses). The picture is 3D
+ * with Three.js (lib/gully/render3d.ts, downloaded only when used), or a
+ * plain 2D drawing where WebGL doesn't work.
+ *
+ * Keys: hold Space and let go to swing (a longer hold lofts it); a click or
+ * a tap works the same way.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ChevronLeft, Lock, Star, Volume2, VolumeX } from 'lucide-react';
+import confetti from 'canvas-confetti';
+import { useGameNav } from '../lib/gameNav';
+import { useGameScoreSession } from '../hooks/useGameScoreSession';
+import { addBall, afterHit, arrivalOf, BALLS, flightOf, hitTime, incoming, LOFT_HOLD, newOver, resolve, RUNUP, scoreFor, spareBalls, starsFor, WICKETS, type Outcome, type OverDef, type OverState } from '../lib/gully/sim';
+import { getOver, GULLY_SIZE, oversAvailable } from '../lib/gully/levels';
+import { GULLIES, gullyTheme } from '../lib/gully/theme';
+import { cachedAll, gullyOpen, levelOpen, loadAll, nextInGully, saveLevel, starsAt, UNLOCK_AFTER, type GullyProgress } from '../lib/gully/progress';
+import { GullySound, loadSound, saveSound } from '../lib/gully/sound';
+import { useGullyT } from '../lib/gully/i18n';
+import type { Renderer, View } from '../lib/gully/view';
+import { create2D } from '../lib/gully/render2d';
+
+const fmt = (n: number) => n.toLocaleString('en-IN');
+const HELP_KEY = 'gully_help_seen';
+/** A short wait before each ball, and after the ball stops, before the next one. */
+const PRE_BALL = 0.7;
+const AFTER_BALL = 1.0;
+const SWING_TIME = 0.18;
+
+function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
+function quality(): 'low' | 'medium' | 'high' {
+  const cores = navigator.hardwareConcurrency || 4, mem = (navigator as any).deviceMemory || 4;
+  if (cores <= 4 || mem <= 3) return 'low';
+  if (cores <= 6) return 'medium';
+  return 'high';
+}
+const now = () => performance.now() / 1000;
+/** The time of a pointer or key event on the same clock as performance.now (falls back to now). */
+const eventTime = (e: { timeStamp?: number }) => {
+  const ts = e.timeStamp ?? 0, n = performance.now();
+  return ts > 0 && ts <= n + 5 && n - ts < 1000 ? ts / 1000 : n / 1000;
+};
+/** Gullies that have overs so far (players never see a total). */
+const gulliesWithOvers = () => Math.min(GULLIES.length, Math.ceil(oversAvailable() / GULLY_SIZE));
+
+/** What a ball shows in the row of six: •, 1, 2, 4, 6 or W. */
+const dot = (o: Outcome) => (o.out ? 'W' : o.runs === 0 ? '•' : String(o.runs));
+
+// ---------------------------------------------------------------- the map
+
+function OverMap({ all, onPlay }: { all: GullyProgress; onPlay: (n: number) => void }) {
+  const { t } = useGullyT();
+  const count = gulliesWithOvers();
+  const [gully, setGully] = useState(1);
+  const base = (gully - 1) * GULLY_SIZE;
+  const next = Math.min(nextInGully(all, gully), oversAvailable());
+  const last = Math.min(base + GULLY_SIZE, oversAvailable());
+  const [page, setPage] = useState(() => Math.max(0, Math.floor((next - base - 1) / 100)));
+  const from = base + page * 100 + 1, to = Math.min(last, from + 99);
+  const th = gullyTheme(gully);
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--bottom-nav-h)+3rem)] w-full">
+      <div className="max-w-xl mx-auto w-full">
+        <div className="flex gap-2 overflow-x-auto pb-2 mb-3 -mx-1 px-1">
+          {GULLIES.slice(0, count).map((g) => {
+            const isOpen = gullyOpen(all, g.gully);
+            return (
+              <button key={g.gully} disabled={!isOpen} onClick={() => { setGully(g.gully); setPage(0); }} aria-label={`${t(`gully_${g.gully}`)}${isOpen ? '' : ', locked'}`}
+                className={`shrink-0 min-w-[150px] rounded-2xl p-3 text-left border ${g.gully === gully ? 'border-white' : 'border-white/10'} ${isOpen ? '' : 'opacity-40'}`}
+                style={{ background: `linear-gradient(135deg, ${g.roof}, ${g.houses[0]})` }}>
+                <p className="text-2xl leading-none">{isOpen ? g.emoji : '🔒'}</p>
+                <p className="text-white font-black text-sm mt-1 drop-shadow">{t(`gully_${g.gully}`)}</p>
+                <p className="text-white/80 text-[11px] font-bold drop-shadow">{isOpen ? `★ ${fmt(all[g.gully - 1]?.totalStars ?? 0)}` : t('gullyLocked', { n: fmt((g.gully - 2) * GULLY_SIZE + UNLOCK_AFTER) })}</p>
+              </button>
+            );
+          })}
+        </div>
+        <button onClick={() => onPlay(next)} className="w-full rounded-2xl p-4 mb-4 flex items-center gap-3 text-left" style={{ background: `linear-gradient(135deg, ${th.roof}, #1f2937)` }}>
+          <span className="text-3xl" aria-hidden="true">🏏</span>
+          <span className="flex-1"><span className="block text-white font-black">{t('over', { n: fmt(next) })}</span><span className="block text-white/80 text-xs">{t(`gully_${gully}`)}</span></span>
+          <span className="px-4 py-2 rounded-xl bg-white text-black text-sm font-black">{t('play')}</span>
+        </button>
+        <div className="grid grid-cols-5 gap-2">
+          {Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i).map((n) => {
+            const open = levelOpen(all, n);
+            const stars = starsAt(all, n);
+            const special = n % 1000 === 0 ? '🏆' : n % 100 === 0 ? '👑' : n % 10 === 0 ? '⚡' : null;
+            return (
+              <button key={n} disabled={!open} onClick={() => onPlay(n)} aria-label={`${t('over', { n })}${open ? '' : ', locked'}`}
+                className={`aspect-square rounded-xl flex flex-col items-center justify-center border ${n === next ? 'border-amber-300 bg-amber-300/15' : 'border-white/10 bg-white/5'} ${open ? '' : 'opacity-40'}`}>
+                {open ? <span className="text-white font-black text-sm">{special ?? fmt(n)}</span> : <Lock className="w-4 h-4 text-white/50" />}
+                <span className="text-[10px] text-amber-300 leading-none mt-0.5">{stars ? '★'.repeat(stars) : ' '}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex justify-between mt-3">
+          <button disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="px-3 py-2 rounded-xl bg-white/5 text-white/80 text-xs font-bold disabled:opacity-30">‹</button>
+          <button disabled={to >= last} onClick={() => setPage((p) => p + 1)} className="px-3 py-2 rounded-xl bg-white/5 text-white/80 text-xs font-bold disabled:opacity-30">›</button>
+        </div>
+        {to >= oversAvailable() && <p className="text-center text-white/40 text-xs mt-4">{t('moreSoon')}</p>}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- one over
+
+type Phase = 'ready' | 'playing' | 'result';
+interface Ball { index: number; start: number; outcome: Outcome | null; outcomeAt: number; swingAt: number | null; bounced: boolean; steps: number }
+
+function OverView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: GullyProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+  const { t } = useGullyT();
+  const [over] = useState<OverDef | null>(() => { try { return getOver(levelNo); } catch { return null; } });
+  const open = !!over && levelOpen(all, levelNo);
+  const phaseRef = useRef<Phase>('ready');
+  const [phase, setPhaseState] = useState<Phase>('ready');
+  const setPhase = (p: Phase) => { phaseRef.current = p; setPhaseState(p); };
+  const stateRef = useRef<OverState>(newOver());
+  const [state, setState] = useState<OverState>(newOver());
+  const ball = useRef<Ball | null>(null);
+  const pressAt = useRef<number | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState<{ text: string; sub?: string; tone: 'good' | 'bad' | 'plain'; key: number } | null>(null);
+  const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
+  const [soundOn, setSoundOn] = useState(loadSound);
+  const soundRef = useRef<GullySound | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rendererRef = useRef<Renderer | null>(null);
+  const scorePlay = useGameScoreSession('gully_play');
+  const [result, setResult] = useState<{ stars: number; score: number } | null>(null);
+  const nextOpen = levelNo < oversAvailable();
+  const sound = () => { if (!soundRef.current) soundRef.current = new GullySound(soundOn); return soundRef.current; };
+
+  const finish = useCallback(() => {
+    if (!over || phaseRef.current !== 'playing') return;
+    const s = stateRef.current;
+    const stars = starsFor(s), score = scoreFor(s);
+    setResult({ stars, score });
+    setPhase('result');
+    sound().end(stars);
+    void scorePlay.submitFinalScore(score, { level: levelNo, won: s.won });
+    if (s.won) {
+      confetti({ particleCount: stars === 3 ? 140 : 80, spread: 75, origin: { y: 0.6 } });
+      void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [over, levelNo, onSaved, scorePlay]);
+
+  const startBall = (index: number) => { ball.current = { index, start: now() + PRE_BALL, outcome: null, outcomeAt: 0, swingAt: null, bounced: false, steps: 0 }; pressAt.current = null; };
+
+  const start = useCallback(() => {
+    if (!over) return;
+    stateRef.current = newOver(); setState(stateRef.current);
+    setResult(null); setToast(null);
+    scorePlay.beginSession();
+    setPhase('playing');
+    startBall(0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [over, scorePlay]);
+
+  /** One swing (or no swing) at the ball in play. */
+  const settle = useCallback((at: number | null, loft: boolean, when: number) => {
+    const b = ball.current;
+    if (!over || !b || b.outcome) return;
+    const d = over.deliveries[b.index];
+    const o = resolve(over, d, { at, loft });
+    b.outcome = o;
+    b.swingAt = at === null ? null : when;
+    // a miss carries on to the stumps; a hit leaves the bat now
+    b.outcomeAt = o.how === 'miss' || o.how === 'bowled' ? Math.max(when, b.start + arrivalOf(d)) : when;
+    stateRef.current = addBall(over, stateRef.current, o);
+    setState(stateRef.current);
+    const s = sound();
+    if (at !== null && o.how !== 'miss' && o.how !== 'bowled') s.bat(o.q);
+    window.setTimeout(() => {
+      if (o.how === 'four' || o.how === 'wallFull' || o.how === 'side') s.wall();
+      if (o.how === 'six') s.cheer(true);
+      if (o.how === 'bowled') s.stumps();
+      if (o.how === 'window') s.glass();
+      if (o.out) s.out(); else if (o.runs >= 4) s.cheer(o.runs === 6);
+    }, Math.min(900, hitTime(o) * 600));
+    const name = o.catcher !== undefined ? over.fielders[o.catcher]?.name ?? '' : '';
+    const timing = o.err === null || o.how === 'miss' || o.how === 'bowled' ? undefined : Math.abs(o.err) < over.window * 0.15 ? t('perfect') : o.err < 0 ? t('early') : t('late');
+    setToast({ text: t(`how_${o.how}`, { r: o.runs, name }), sub: timing, tone: o.out ? 'bad' : o.runs >= 4 ? 'good' : 'plain', key: Date.now() });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [over, t]);
+
+  // picture: 3D where possible, 2D otherwise
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv || !open || !over) return;
+    let cancelled = false;
+    setLoading(true);
+    const use2D = () => { if (!cancelled) { rendererRef.current = create2D(cv, over); setLoading(false); } };
+    if (hasWebGL()) {
+      import('../lib/gully/render3d').then(({ create3D }) => {
+        if (cancelled) return;
+        try { rendererRef.current = create3D(cv, over, { quality: quality() }); setLoading(false); } catch { use2D(); }
+      }).catch(use2D);
+    } else use2D();
+    const onResize = () => rendererRef.current?.resize();
+    window.addEventListener('resize', onResize);
+    return () => { cancelled = true; window.removeEventListener('resize', onResize); rendererRef.current?.dispose(); rendererRef.current = null; };
+  }, [open, over]);
+  useEffect(() => () => { soundRef.current?.dispose(); soundRef.current = null; }, []);
+
+  // the frame loop: run-up, the ball, the shot, and on to the next ball
+  useEffect(() => {
+    if (!open || !over) return;
+    let raf = 0;
+    const t0 = now();
+    const frame = () => {
+      const tn = now();
+      const v: View = { t: tn - t0, ball: null, bowler: 0, swing: 0, loading: false, glass: null, stumpsDown: false, catcher: null };
+      const b = ball.current;
+      if (phaseRef.current === 'playing' && b) {
+        const d = over.deliveries[b.index];
+        const tt = tn - b.start;
+        v.bowler = Math.max(0, tt / RUNUP);
+        // footsteps in the run-up, the bounce, and a ball nobody swung at
+        if (tt > 0 && tt < RUNUP && Math.floor(tt / 0.22) > b.steps) { b.steps = Math.floor(tt / 0.22); if (b.steps > 1) sound().step(); }
+        const u = (tt - RUNUP) / flightOf(d);
+        if (!b.bounced && u >= d.bounce) { b.bounced = true; sound().bounce(); }
+        if (!b.outcome && tt > arrivalOf(d) + over.window + 0.02) settle(null, false, tn);
+        v.loading = pressAt.current !== null && tn - pressAt.current >= LOFT_HOLD && !b.outcome;
+        if (b.swingAt !== null) v.swing = Math.min(1, (tn - b.swingAt) / SWING_TIME);
+        const o = b.outcome;
+        if (o && tn >= b.outcomeAt) {
+          const dt = tn - b.outcomeAt;
+          v.ball = afterHit(o, d, dt);
+          if (dt > hitTime(o) * 0.6) {
+            if (o.how === 'bowled') v.stumpsDown = true;
+            if (o.glass) v.glass = o.glass;
+            if (o.catcher !== undefined) v.catcher = o.catcher;
+          }
+          if (dt > hitTime(o) + AFTER_BALL) {
+            if (stateRef.current.done) finish();
+            else startBall(b.index + 1);
+          }
+        } else if (tt >= RUNUP) v.ball = incoming(d, Math.min(1, u));
+      } else if (phaseRef.current === 'result') {
+        const s = stateRef.current, last = s.results[s.results.length - 1];
+        if (last?.how === 'bowled') v.stumpsDown = true;
+        if (last?.glass) v.glass = last.glass;
+        v.bowler = 1.6;
+      }
+      rendererRef.current?.render(v);
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, over, finish, settle]);
+
+  // press to get ready, let go to swing (a longer hold lofts it)
+  const press = useCallback((when: number) => {
+    if (help || !over) return;
+    if (phaseRef.current === 'ready') { start(); return; }
+    if (phaseRef.current !== 'playing') return;
+    const b = ball.current;
+    if (!b || b.outcome || pressAt.current !== null) return;
+    pressAt.current = when;
+  }, [help, over, start]);
+  const letGo = useCallback((when: number) => {
+    const b = ball.current, from = pressAt.current;
+    pressAt.current = null;
+    if (!over || !b || b.outcome || from === null || phaseRef.current !== 'playing') return;
+    const tt = when - b.start;
+    // too soon: the ball isn't bowled yet, so nothing happens
+    if (tt < RUNUP) return;
+    settle(tt, when - from >= LOFT_HOLD, when);
+  }, [over, settle]);
+
+  useEffect(() => {
+    if (!open) return;
+    let held = false;
+    const down = (e: KeyboardEvent) => {
+      if (e.key !== ' ' && e.key !== 'Enter') return;
+      if ((e.target as HTMLElement)?.tagName === 'INPUT' || (e.target as HTMLElement)?.tagName === 'BUTTON') return;
+      e.preventDefault();
+      if (held) return;
+      held = true; press(eventTime(e));
+    };
+    const up = (e: KeyboardEvent) => { if (e.key !== ' ' && e.key !== 'Enter') return; held = false; letGo(eventTime(e)); };
+    window.addEventListener('keydown', down); window.addEventListener('keyup', up);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
+  }, [open, press, letGo]);
+
+  const toggleSound = () => { const on = !soundOn; setSoundOn(on); saveSound(on); soundRef.current?.setOn(on); };
+
+  if (!over) return <div className="flex-1 flex items-center justify-center text-white/60 text-sm p-6 text-center">{t('noOver')}</div>;
+  if (!open) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center gap-4 p-6 text-center">
+        <Lock className="w-8 h-8 text-white/50" />
+        <p className="text-white/70 text-sm">{t('locked')}</p>
+        <button onClick={onMap} className="px-5 py-2.5 rounded-xl bg-white/10 text-white font-bold text-sm">{t('map')}</button>
+      </div>
+    );
+  }
+  const need = Math.max(0, over.target - state.runs), left = BALLS - state.balls;
+  const kindLabel = over.kind === 'normal' ? null : t(over.kind);
+  return (
+    <div className="flex-1 min-h-0 flex flex-col relative select-none">
+      <div className="absolute inset-x-0 top-0 flex items-center gap-2 px-3 pt-3 pb-2 z-10">
+        <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
+        <div className="flex-1 min-w-0">
+          <p className="text-white font-black text-sm leading-tight drop-shadow">{t('over', { n: fmt(levelNo) })}{kindLabel ? ` · ${kindLabel}` : ''}</p>
+          <p className="text-white/85 text-[11px] leading-tight drop-shadow">{t('bowler', { name: over.bowler })} · {t(`ball_${over.ball}`)}</p>
+        </div>
+        <div className="px-3 py-1.5 rounded-xl bg-black/55 text-right">
+          <p className="text-amber-300 font-black text-sm leading-tight">{t('target', { n: over.target })}</p>
+          <p className="text-white text-[11px] leading-tight">{state.runs}/{state.wickets} · {t('wickets', { w: state.wickets, max: WICKETS })}</p>
+        </div>
+        <button onClick={toggleSound} aria-label={t('sound')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center">{soundOn ? <Volume2 className="w-5 h-5 text-white" /> : <VolumeX className="w-5 h-5 text-white" />}</button>
+      </div>
+
+      <div className="flex-1 min-h-0 relative touch-none"
+        onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture?.(e.pointerId); press(eventTime(e)); }}
+        onPointerUp={(e) => letGo(eventTime(e))}
+        onPointerCancel={() => { pressAt.current = null; }}>
+        <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" aria-label={t('title')} />
+        {loading && <div className="absolute inset-0 flex items-center justify-center text-white/60 text-sm">…</div>}
+        {toast && phase === 'playing' && (
+          <div key={toast.key} className="absolute left-1/2 top-[22%] -translate-x-1/2 text-center pointer-events-none animate-[fadeIn_0.15s_ease-out]">
+            <p className={`px-4 py-2 rounded-2xl font-black text-lg shadow-lg ${toast.tone === 'good' ? 'bg-amber-300 text-black' : toast.tone === 'bad' ? 'bg-red-500 text-white' : 'bg-black/65 text-white'}`}>{toast.text}</p>
+            {toast.sub && <p className="mt-1 text-white text-xs font-bold drop-shadow">{toast.sub}</p>}
+          </div>
+        )}
+        {phase === 'ready' && !help && (
+          <div className="absolute inset-x-0 bottom-28 text-center pointer-events-none">
+            <p className="inline-block px-4 py-2 rounded-2xl bg-black/60 text-white font-black">{t('tapToStart')}</p>
+            <p className="text-white/85 text-xs mt-2 drop-shadow">{t('tapHint')}</p>
+          </div>
+        )}
+      </div>
+
+      {/* six balls: what each one went for */}
+      <div className="absolute inset-x-0 bottom-0 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-2 flex flex-col items-center gap-1.5 z-10 pointer-events-none">
+        {phase === 'playing' && <p className="text-white text-xs font-bold drop-shadow">{t('need', { r: need, b: left })}</p>}
+        <div className="flex gap-1.5">
+          {Array.from({ length: BALLS }, (_, i) => {
+            const o = state.results[i];
+            const txt = o ? dot(o) : '';
+            const cls = !o ? 'bg-black/40 border-white/25' : o.out ? 'bg-red-500 border-red-300' : o.runs === 6 ? 'bg-amber-300 text-black border-amber-200' : o.runs === 4 ? 'bg-lime-400 text-black border-lime-200' : 'bg-white/85 text-black border-white';
+            return <span key={i} className={`w-8 h-8 rounded-full border-2 flex items-center justify-center text-xs font-black ${cls}`}>{txt}</span>;
+          })}
+        </div>
+      </div>
+
+      {help && (
+        <div className="absolute inset-0 z-30 bg-black/70 flex items-end sm:items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-[#1c1917] border border-white/10 p-5">
+            <p className="text-white font-black text-lg mb-2">🏏 {t('howTitle')}</p>
+            <ul className="space-y-1.5 text-white/85 text-sm">
+              {['rule_timing', 'rule_four', 'rule_six', 'rule_wall', 'rule_window', 'rule_tip', 'rule_catch', 'rule_wkts'].map((k) => <li key={k}>• {t(k)}</li>)}
+            </ul>
+            <p className="text-white/55 text-xs mt-3">{t('tapHint')} {t('keysHint')}</p>
+            <button onClick={() => { setHelp(false); try { localStorage.setItem(HELP_KEY, '1'); } catch { /* ignore */ } }} className="w-full mt-4 py-3 rounded-2xl bg-amber-300 text-black font-black">{t('gotIt')}</button>
+          </div>
+        </div>
+      )}
+
+      {phase === 'result' && result && (
+        <div className="absolute inset-0 z-20 bg-black/60 flex items-end sm:items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-[#1c1917] border border-white/10 p-5 text-center">
+            <p className="text-white font-black text-xl">{state.won ? t('won') : state.wickets >= WICKETS ? t('allOut') : t('lost')}</p>
+            <p className="text-white/70 text-sm mt-1">{t('runsOf', { r: state.runs, t: over.target })}</p>
+            <div className="flex justify-center gap-1 my-3">
+              {[1, 2, 3].map((s) => <Star key={s} className={`w-8 h-8 ${s <= result.stars ? 'text-amber-300 fill-amber-300' : 'text-white/20'}`} />)}
+            </div>
+            <ul className="text-left text-xs space-y-1 mb-3">
+              {[['starWin', state.won], ['starSpare', state.won && spareBalls(state) > 0], ['starClean', state.won && state.wickets === 0]].map(([k, done]) => (
+                <li key={k as string} className={done ? 'text-amber-200' : 'text-white/45'}>{done ? '★' : '☆'} {t(k as string)}</li>
+              ))}
+            </ul>
+            {state.won && spareBalls(state) > 0 && <p className="text-white/70 text-xs">{t('spare', { n: spareBalls(state) })}</p>}
+            <p className="text-white font-black mt-1">{t('score', { n: fmt(result.score) })}</p>
+            {scorePlay.saveState === 'saving' && <p className="text-white/50 text-xs mt-1">{t('saving')}</p>}
+            {scorePlay.saveState === 'failed' && scorePlay.canRetry && (
+              <button onClick={() => scorePlay.retry(result.score)} className="text-red-300 text-xs font-bold mt-1 underline">{t('saveFailed')} {t('retry')}</button>
+            )}
+            {scorePlay.coinsAwarded ? <p className="text-lime-300 text-xs font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
+            <div className="flex gap-2 mt-4">
+              <button onClick={start} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold text-sm">{t('replay')}</button>
+              {state.won && nextOpen
+                ? <button onClick={onNext} className="flex-1 py-3 rounded-2xl bg-amber-300 text-black font-black text-sm">{t('next')}</button>
+                : <button onClick={onMap} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold text-sm">{t('map')}</button>}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the screen
+
+export default function GullyCricketScreen() {
+  const [params] = useSearchParams();
+  const nav = useGameNav();
+  const [all, setAll] = useState<GullyProgress>(cachedAll);
+  const levelParam = params.get('level');
+  const playing = Number(levelParam) || 0;
+  const reload = useCallback(() => { loadAll().then(setAll); }, []);
+  useEffect(() => { reload(); }, [reload]);
+  const play = (n: number) => nav.openLevel({ level: String(n) });
+  const { t } = useGullyT();
+  return (
+    <div className="h-[100dvh] bg-[#14110f] flex flex-col overflow-hidden">
+      {playing > 0 ? (
+        <OverView key={playing} levelNo={playing} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+      ) : (
+        <>
+          <div className="flex items-center gap-3 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 max-w-xl mx-auto w-full">
+            <button onClick={nav.exit} aria-label={t('back')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
+            <div className="flex-1 min-w-0">
+              <h1 className="text-white font-black text-lg leading-tight">🏏 {t('title')}</h1>
+              <p className="text-white/55 text-xs">{t('tagline')}</p>
+            </div>
+          </div>
+          <OverMap all={all} onPlay={play} />
+        </>
+      )}
+    </div>
+  );
+}

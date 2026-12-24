@@ -1,0 +1,48 @@
+/**
+ * Gully Cricket Super Over — the overs. The first overs of gully 1 (the
+ * housing society lane) are made by hand to teach the shot; the over maker
+ * comes in the next rounds. The number of overs is never shown to players.
+ */
+import type { Delivery, LaneWindow, OverDef } from './sim';
+
+export const GULLY_SIZE = 1000;
+
+const dl = (speed: number, line = 0, bounce = 0.6, onStumps = true): Delivery => ({ speed, line, bounce, onStumps });
+/** Windows of the houses in gully 1: two on each side. */
+const WIN1: LaneWindow[] = [
+  { side: -1, from: 7, to: 9, low: 1.1, high: 2.3 },
+  { side: -1, from: 17, to: 19, low: 1.1, high: 2.3 },
+  { side: 1, from: 11, to: 13, low: 1.1, high: 2.3 },
+  { side: 1, from: 20, to: 22, low: 1.1, high: 2.3 },
+];
+const KIDS = [{ x: -2.2, y: 9, name: 'Munni' }, { x: 2.4, y: 15, name: 'Golu' }];
+
+const over = (id: number, bowler: string, deliveries: Delivery[], target: number, o: Partial<OverDef> = {}): OverDef => ({
+  id, gully: 1, seed: id, bowler, ball: 'tape', deliveries, target, window: 0.22,
+  lane: { width: 8, end: 26 }, windows: WIN1, fielders: KIDS, kind: id % 10 === 0 ? 'challenge' : 'normal', ...o,
+});
+
+/** The first overs of gully 1, made by hand. Bowlers are made-up kids of the lane. */
+export const HAND_MADE: OverDef[] = [
+  over(1, 'Bunty', [dl(14), dl(14), dl(14.5), dl(14), dl(14.5), dl(14)], 8, { window: 0.26 }),
+  over(2, 'Bunty', [dl(14.5), dl(15, 0.2), dl(14.5), dl(15, -0.2), dl(15), dl(14.5)], 10, { window: 0.25 }),
+  over(3, 'Pinky', [dl(15, 0.3, 0.5), dl(15, -0.3, 0.5), dl(15.5), dl(15, 0.4), dl(15.5, -0.3), dl(15)], 12, { window: 0.24 }),
+  over(4, 'Pinky', [dl(16), dl(15.5, 0.5, 0.55, false), dl(16, -0.4), dl(16), dl(15.5, 0.5), dl(16)], 13, { window: 0.24 }),
+  over(5, 'Chintu', [dl(17), dl(17.5, 0.3, 0.7), dl(17), dl(18, -0.3, 0.7), dl(17.5), dl(18)], 14),
+  over(6, 'Chintu', [dl(18), dl(18, 0.6, 0.5, false), dl(18.5), dl(18, -0.5, 0.65), dl(18.5, 0.3), dl(19)], 15),
+  over(7, 'Bunty', [dl(16, 0.8, 0.5, false), dl(16, -0.6), dl(16.5), dl(16, 0.7), dl(16.5, -0.7), dl(17)], 15),
+  over(8, 'Pinky', [dl(17), dl(17, 0.5), dl(17.5, -0.5), dl(17), dl(17.5, 0.8, 0.5, false), dl(18)], 16),
+  over(9, 'Chintu', [dl(19), dl(19.5, 0.4, 0.75), dl(19, -0.4), dl(20), dl(19.5, 0.6), dl(20)], 17),
+  over(10, 'Golu', [dl(18, 0.5), dl(19, -0.5), dl(19.5, 0.7, 0.5, false), dl(19), dl(20, -0.6), dl(20)], 19, { window: 0.21 }),
+  over(11, 'Chintu', [dl(20), dl(20, 0.6), dl(20.5, -0.6), dl(21, 0.3), dl(20.5), dl(21)], 18, { window: 0.21 }),
+  over(12, 'Pinky', [dl(19, 0.9, 0.45, false), dl(19.5, -0.8), dl(20), dl(20, 0.8), dl(20.5, -0.5), dl(21)], 20, { window: 0.21 }),
+];
+
+/** How many overs exist so far (players never see this number). */
+export function oversAvailable(): number { return HAND_MADE.length; }
+
+export function getOver(n: number): OverDef {
+  if (!Number.isInteger(n) || n < 1 || n > oversAvailable()) throw new Error(`No over ${n}`);
+  return HAND_MADE[n - 1];
+}
+export const gullyOf = (n: number) => Math.ceil(n / GULLY_SIZE);

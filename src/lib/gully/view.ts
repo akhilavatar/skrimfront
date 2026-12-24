@@ -1,0 +1,26 @@
+/** What the 3D and 2D pictures of a Gully Cricket over need for one frame. */
+import type { BallPos } from './sim';
+
+export interface View {
+  /** seconds, for idle movement (kids swaying, the batter's bat tapping) */
+  t: number;
+  ball: BallPos | null;
+  /** the bowler's run-up: 0 at the mark … 1 lets go; above 1 follows through */
+  bowler: number;
+  /** the bat: 0 held back … 1 swung through */
+  swing: number;
+  /** the batter is holding for a lofted shot */
+  loading: boolean;
+  glass: { side: -1 | 1; y: number; h: number } | null;
+  stumpsDown: boolean;
+  /** the kid who just caught the ball (arms up) */
+  catcher: number | null;
+}
+export interface Renderer {
+  render(v: View): void;
+  resize(): void;
+  dispose(): void;
+}
+export interface RenderOptions { quality: 'low' | 'medium' | 'high' }
+export const BALL_COLOUR: Record<string, string> = { tape: '#ef4444', rubber: '#f8fafc', tennis: '#d9f99d', plastic: '#fde047' };
+export const KID_COLOURS = ['#2563eb', '#16a34a', '#db2777', '#ea580c', '#7c3aed', '#0891b2'];
