@@ -161,6 +161,31 @@ export const CHALLENGE_NAMES: Record<Challenge, string> = {
 
 const KINDS: SeasonKind[] = ['kharif', 'rabi', 'zaid'];
 
+// ------------------------------------------------------------------ mandi, festivals, neighbours
+
+/** The harvest festivals of each region, by crop season: on and around the day, one crop sells for more. */
+export const FESTIVALS: Record<number, Record<SeasonKind, { name: string; crop: string; boost: number }[]>> = {
+  1: {
+    kharif: [{ name: 'Bathukamma', crop: 'genda', boost: 1.8 }, { name: 'Dussehra', crop: 'genda', boost: 1.6 }, { name: 'Bonalu', crop: 'jowar', boost: 1.3 }, { name: 'Diwali', crop: 'genda', boost: 1.7 }],
+    rabi: [{ name: 'Sankranti', crop: 'jowar', boost: 1.4 }, { name: 'Sankranti', crop: 'ragi', boost: 1.3 }],
+    zaid: [{ name: 'Ugadi', crop: 'bajra', boost: 1.3 }],
+  },
+};
+export function addFestivals(region: number, f: Record<SeasonKind, { name: string; crop: string; boost: number }[]>): void { FESTIVALS[region] = f; }
+
+const NEIGHBOURS = ['Ramesh', 'Lakshmamma', 'Venkat', 'Saroja', 'Mallesh', 'Padma', 'Yadaiah', 'Kavitha', 'Narsimha', 'Anjali'];
+
+/** Mandi prices for a season: each crop starts a little up or down and drifts day by day. */
+export function pricesFor(days: number, seed: number): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  Object.keys(CROPS).forEach((id, k) => {
+    const r = rng(seed * 31 + k * 7 + 11);
+    const base = 0.85 + r() * 0.3, swing = 0.06 + r() * 0.12, period = 8 + r() * 14, phase = r() * Math.PI * 2;
+    out[id] = Array.from({ length: days }, (_, d) => Math.round((base * (1 + swing * Math.sin(phase + (2 * Math.PI * d) / period))) * 100) / 100);
+  });
+  return out;
+}
+
 // ------------------------------------------------------------------ the maker
 
 interface Shape { local: number; farm: number; kind: SeasonKind; challenge?: Challenge; finale?: 'farm' | 'region'; pests: boolean; drip: boolean; dung: boolean; compost: boolean }
@@ -261,7 +286,22 @@ export function makeSeason(region: number, local: number, seedShift = 0): Season
   };
   if (sh.finale === 'farm') base.name = `Farm finale: judged at the village fair (${g.name.toLowerCase()})`;
   if (sh.finale === 'region') base.name = 'Region finale: the great Sankranti fair';
+  base.prices = pricesFor(days, seed);
+  const fests = (FESTIVALS[region] ?? FESTIVALS[1])[sh.kind];
+  if (fests.length && (sh.finale || r() < 0.5)) {
+    const f = fests[Math.floor(r() * fests.length)];
+    base.festival = { ...f, day: Math.max(6, Math.min(days - 2, Math.round(days * (0.6 + r() * 0.3)))) };
+    if (!base.seeds[f.crop] && CROPS[f.crop] && canSow(CROPS[f.crop], sh.kind) && CROPS[f.crop].days <= days - 4) base.seeds[f.crop] = 3;
+  }
+  const wantsRequest = local > 40 && r() < 0.4;
   const played = check(base).state;
+  if (wantsRequest) {
+    const crops = Object.keys(played.harvested).filter((c) => c !== 'genda' && played.harvested[c] >= 30);
+    if (crops.length) {
+      const c = crops[Math.floor(r() * crops.length)];
+      base.request = { who: NEIGHBOURS[Math.floor(r() * NEIGHBOURS.length)], crop: c, kg: round(played.harvested[c] * 0.2, 5), by: days - 2 };
+    }
+  }
   base.goal = sized(g, want, played, goalShare(local, sh.finale), sh.finale === 'region');
   // a goal plain farming can't reach (a job it never did, a crop that didn't grow): ask for a harvest instead
   if (!check(base).ok) {
@@ -292,7 +332,7 @@ function sized(g: GoalKind, crop: string | undefined, s: State, share: number, a
     case 'crop': return { type: 'harvest', kg: round(harvestKg(s, crop) * share, crop === 'genda' ? 2 : 10), crop };
     case 'earn': return { type: 'earn', rupees: round(s.earned * share, 500) };
     case 'variety': {
-      const kinds = Object.values(s.store).filter((v) => v > 0).length;
+      const kinds = Object.values(s.harvested).filter((v) => v > 0).length;
       return { type: 'variety', crops: all ? kinds : Math.max(1, Math.min(kinds, 3)), kg };
     }
     case 'soil': return { type: 'soil', soil: round(soilHealth(s) * 0.97, 5), kg };
