@@ -1,0 +1,240 @@
+/**
+ * Vanik in 2.5D (Three.js / WebGL): the region map seen from above at a
+ * tilt, with towns, roads, workshops and bullock carts that roll along the
+ * roads when goods are sold. It only DRAWS and turns taps into towns: every
+ * rule is in sim.ts. Downloaded only when the game opens.
+ */
+import * as THREE from 'three';
+import type { ScenarioDef, State, Trip } from './sim';
+
+export interface DrawOptions { selected: number | null; reach: Set<number> }
+export interface Renderer {
+  /** draws one frame; dt = seconds since the last frame */
+  draw(s: State, o: DrawOptions, dt: number): void;
+  /** the town under a point of the canvas (CSS pixels from its top-left), or -1 */
+  pick(x: number, y: number): number;
+  /** where each town is on the canvas now (CSS pixels), for name labels */
+  labels(): { id: number; x: number; y: number }[];
+  /** starts a cart (or boat) rolling along a sale's path */
+  send(trip: Trip): void;
+  /** true while carts are still on the road */
+  busy(): boolean;
+  resize(): void;
+  dispose(): void;
+}
+export interface RenderOptions { quality: 'low' | 'medium' | 'high' }
+
+/** You are saffron; rivals are blue, green and purple. */
+export const OWNER_COLOURS = ['#f97316', '#2563eb', '#16a34a', '#a21caf'];
+export const GOOD_COLOURS: Record<string, string> = { kapas: '#f8fafc', jowar: '#eab308', handloom: '#4338ca' };
+
+const lambert = (c: string) => new THREE.MeshLambertMaterial({ color: c });
+
+/** The slot spots around a town where workshops stand. */
+const SLOT_SPOT: [number, number][] = [[-0.55, 0.35], [0.55, 0.35], [0, -0.6]];
+
+export function create3D(canvas: HTMLCanvasElement, def: ScenarioDef, opts: RenderOptions): Renderer {
+  const low = opts.quality === 'low';
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1.25 : opts.quality === 'medium' ? 1.75 : 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#fde68a');
+
+  const xs = def.towns.map((t) => t.x), ys = def.towns.map((t) => t.y);
+  const minX = Math.min(...xs) - 1.5, maxX = Math.max(...xs) + 1.5, minY = Math.min(...ys) - 1.5, maxY = Math.max(...ys) + 1.5;
+  const W = maxX - minX, H = maxY - minY;
+  const centre = new THREE.Vector3((minX + maxX) / 2, 0, (minY + maxY) / 2);
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
+  camera.position.set(centre.x + 10, 13, centre.z + 12);
+  camera.lookAt(centre);
+
+  const hemi = new THREE.HemisphereLight('#fffbeb', '#57412b', 1.15); scene.add(hemi);
+  const sun = new THREE.DirectionalLight('#fff7e0', 1.15); sun.position.set(centre.x - 6, 14, centre.z + 6); sun.target.position.copy(centre); scene.add(sun); scene.add(sun.target);
+  if (opts.quality === 'high') {
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+    const c = sun.shadow.camera; c.left = -W; c.right = W; c.top = H; c.bottom = -H; c.near = 1; c.far = 60;
+  }
+
+  // black-soil plateau with a lighter rim and a few fields
+  const ground = new THREE.Mesh(new THREE.BoxGeometry(W + 2, 0.5, H + 2), lambert('#5b4636'));
+  ground.position.set(centre.x, -0.3, centre.z); ground.receiveShadow = true; scene.add(ground);
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(W + 3, 0.3, H + 3), lambert('#a16207'));
+  rim.position.set(centre.x, -0.5, centre.z); scene.add(rim);
+  const fieldMats = ['#65a30d', '#ca8a04', '#78716c', '#4d7c0f'].map(lambert);
+  for (let i = 0; i < (low ? 10 : 26); i++) {
+    const fx = minX + ((i * 37) % 97) / 97 * W, fz = minY + ((i * 61) % 89) / 89 * H;
+    if (def.towns.some((t) => Math.hypot(t.x - fx, t.y - fz) < 1.1)) continue;
+    const f = new THREE.Mesh(new THREE.BoxGeometry(0.9 + (i % 3) * 0.3, 0.04, 0.6 + (i % 2) * 0.3), fieldMats[i % 4]);
+    f.position.set(fx, -0.03, fz); f.rotation.y = (i % 5) * 0.3; f.receiveShadow = true; scene.add(f);
+  }
+  // trees
+  const trunk = lambert('#78350f'), leaf = lambert('#3f6212');
+  for (let i = 0; i < (low ? 8 : 20); i++) {
+    const fx = minX + ((i * 53) % 101) / 101 * W, fz = minY + ((i * 29) % 83) / 83 * H;
+    if (def.towns.some((t) => Math.hypot(t.x - fx, t.y - fz) < 1)) continue;
+    const g = new THREE.Group();
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.35, 5), trunk); tr.position.y = 0.17; g.add(tr);
+    const cr = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 5), leaf); cr.position.y = 0.45; cr.castShadow = true; g.add(cr);
+    g.position.set(fx, 0, fz); scene.add(g);
+  }
+
+  // links: a thin pale track when nobody has built it, coloured planks per owner once built
+  const linkGroups = new Map<number, THREE.Group>();
+  const trackMat = new THREE.MeshLambertMaterial({ color: '#d6d3d1', transparent: true, opacity: 0.55 });
+  const waterMat = new THREE.MeshLambertMaterial({ color: '#38bdf8', transparent: true, opacity: 0.8 });
+  const ownerMats = OWNER_COLOURS.map(lambert);
+  const at = (id: number) => { const t = def.towns.find((x) => x.id === id)!; return new THREE.Vector3(t.x, 0, t.y); };
+  for (const l of def.links) {
+    const a = at(l.a), b = at(l.b);
+    const len = a.distanceTo(b), mid = a.clone().add(b).multiplyScalar(0.5);
+    const g = new THREE.Group(); g.position.copy(mid); g.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
+    if (l.kind === 'boat') {
+      const river = new THREE.Mesh(new THREE.BoxGeometry(len + 0.6, 0.03, 0.5), waterMat); river.position.y = 0.0; g.add(river);
+    }
+    const track = new THREE.Mesh(new THREE.BoxGeometry(len - 0.9, 0.02, 0.08), trackMat); track.position.y = 0.03; g.add(track);
+    scene.add(g); linkGroups.set(l.id, g);
+  }
+  const builtShown = new Map<string, THREE.Mesh>();
+
+  // towns: a cluster of houses with tiled roofs, and a haat flag where the market buys goods
+  const wallMat = lambert('#fef3c7'), roofMat = lambert('#b45309'), flagMat = lambert('#dc2626'), poleMat = lambert('#44403c');
+  const ringMat = new THREE.MeshBasicMaterial({ color: '#fbbf24', transparent: true, opacity: 0.85 });
+  const reachMat = new THREE.MeshBasicMaterial({ color: '#f97316', transparent: true, opacity: 0.35 });
+  const townGroups = new Map<number, THREE.Group>();
+  const rings = new Map<number, THREE.Mesh>();
+  const reachRings = new Map<number, THREE.Mesh>();
+  for (const t of def.towns) {
+    const g = new THREE.Group(); g.position.set(t.x, 0, t.y);
+    const n = 3 + (t.id % 2);
+    for (let k = 0; k < n; k++) {
+      const ang = (k / n) * Math.PI * 2 + t.id;
+      const h = new THREE.Group();
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.24), wallMat); wall.position.y = 0.11; wall.castShadow = true; h.add(wall);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.16, 4), roofMat); roof.position.y = 0.3; roof.rotation.y = Math.PI / 4; h.add(roof);
+      h.position.set(Math.cos(ang) * 0.22, 0, Math.sin(ang) * 0.22); h.rotation.y = ang;
+      g.add(h);
+    }
+    if (Object.keys(t.wants).length) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.6, 4), poleMat); pole.position.set(0, 0.3, 0); g.add(pole);
+      const flag = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.01), flagMat); flag.position.set(0.1, 0.52, 0); g.add(flag);
+    }
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.82, 28), ringMat); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; ring.visible = false; g.add(ring);
+    const rr = new THREE.Mesh(new THREE.CircleGeometry(0.62, 24), reachMat); rr.rotation.x = -Math.PI / 2; rr.position.y = 0.01; rr.visible = false; g.add(rr);
+    scene.add(g); townGroups.set(t.id, g); rings.set(t.id, ring); reachRings.set(t.id, rr);
+  }
+
+  // workshops, made when they first appear
+  const shops = new Map<number, THREE.Group>();
+  function shopFor(id: number, owner: number, town: number, slot: number, good: string): THREE.Group {
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.3), ownerMats[owner % 4]); base.position.y = 0.1; base.castShadow = true; g.add(base);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.34), lambert('#57534e')); top.position.y = 0.23; g.add(top);
+    const bale = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 5), lambert(GOOD_COLOURS[good] ?? '#fff')); bale.position.set(0.18, 0.08, 0.18); bale.name = 'bale'; g.add(bale);
+    const tp = at(town); const [dx, dz] = SLOT_SPOT[slot % SLOT_SPOT.length];
+    g.position.set(tp.x + dx, 0, tp.z + dz);
+    scene.add(g); shops.set(id, g);
+    return g;
+  }
+
+  // carts on the road
+  interface Cart { g: THREE.Group; pts: THREE.Vector3[]; t: number; speed: number }
+  const carts: Cart[] = [];
+  const bullMat = lambert('#e7e5e4'), wheelMat = lambert('#292524');
+  function makeCart(owner: number, good: string, boat: boolean): THREE.Group {
+    const g = new THREE.Group();
+    if (boat) {
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.16), lambert('#92400e')); hull.position.y = 0.05; g.add(hull);
+      const sail = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.26, 0.18), lambert('#fef9c3')); sail.position.y = 0.22; g.add(sail);
+    } else {
+      const bed = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.06, 0.16), ownerMats[owner % 4]); bed.position.set(-0.08, 0.1, 0); g.add(bed);
+      for (const z of [-0.09, 0.09]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.02, 8), wheelMat); w.rotation.x = Math.PI / 2; w.position.set(-0.08, 0.06, z); g.add(w); }
+      const ox = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.09, 0.08), bullMat); ox.position.set(0.14, 0.09, 0); g.add(ox);
+    }
+    const load = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5), lambert(GOOD_COLOURS[good] ?? '#fff')); load.position.set(-0.08, 0.17, 0); g.add(load);
+    return g;
+  }
+
+  let t = 0;
+  function resize() {
+    const w = canvas.clientWidth || 360, h = canvas.clientHeight || 360;
+    renderer.setSize(w, h, false);
+    const aspect = w / h;
+    // fit the whole plateau: the tilted view makes it look about 0.8 as deep as it is
+    const half = Math.max(H * 0.5, (W * 0.62) / aspect);
+    camera.left = -half * aspect; camera.right = half * aspect; camera.top = half; camera.bottom = -half;
+    camera.updateProjectionMatrix();
+  }
+  resize();
+
+  function screenOf(v: THREE.Vector3) {
+    const p = v.clone().project(camera);
+    return { x: (p.x + 1) / 2 * (canvas.clientWidth || 360), y: (1 - p.y) / 2 * (canvas.clientHeight || 360) };
+  }
+
+  return {
+    draw(s, o, dt) {
+      t += dt;
+      for (const [id, ring] of rings) { ring.visible = o.selected === id; ring.scale.setScalar(1 + Math.sin(t * 4) * 0.05); }
+      for (const [id, rr] of reachRings) rr.visible = o.reach.has(id);
+      // built roads, one plank per owner side by side
+      for (const p of s.players) {
+        p.routes.forEach((lid) => {
+          const key = `${p.id}:${lid}`;
+          if (builtShown.has(key)) return;
+          const l = def.links.find((x) => x.id === lid)!;
+          const g = linkGroups.get(lid)!;
+          const len = at(l.a).distanceTo(at(l.b));
+          const m = new THREE.Mesh(new THREE.BoxGeometry(len - 0.9, 0.05, 0.09), ownerMats[p.id % 4]);
+          m.position.set(0, 0.05, -0.15 + p.id * 0.1);
+          g.add(m); builtShown.set(key, m);
+        });
+      }
+      // workshops and their waiting goods
+      const slotCount = new Map<number, number>();
+      for (const w of s.workshops) {
+        const slot = slotCount.get(w.town) ?? 0; slotCount.set(w.town, slot + 1);
+        const g = shops.get(w.id) ?? shopFor(w.id, w.owner, w.town, slot, w.good);
+        const bale = g.getObjectByName('bale');
+        if (bale) bale.scale.setScalar(0.4 + Math.min(1, w.stock / 4));
+      }
+      // carts
+      for (let i = carts.length - 1; i >= 0; i--) {
+        const c = carts[i];
+        c.t += dt * c.speed;
+        const seg = Math.min(c.pts.length - 2, Math.floor(c.t));
+        if (c.t >= c.pts.length - 1) { scene.remove(c.g); carts.splice(i, 1); continue; }
+        const a = c.pts[seg], b = c.pts[seg + 1], f = c.t - seg;
+        c.g.position.lerpVectors(a, b, f);
+        c.g.position.y = Math.abs(Math.sin(c.t * 18)) * 0.015;
+        c.g.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
+      }
+      renderer.render(scene, camera);
+    },
+    pick(x, y) {
+      let best = -1, bestD = 34;
+      for (const tw of def.towns) {
+        const p = screenOf(new THREE.Vector3(tw.x, 0.2, tw.y));
+        const d = Math.hypot(p.x - x, p.y - y);
+        if (d < bestD) { best = tw.id; bestD = d; }
+      }
+      return best;
+    },
+    labels() { return def.towns.map((tw) => ({ id: tw.id, ...screenOf(new THREE.Vector3(tw.x, 0, tw.y + 0.75)) })); },
+    send(trip) {
+      if (trip.path.length < 2) return;
+      const pts = trip.path.map(at);
+      const boat = trip.path.some((tid, i) => i > 0 && def.links.some((l) => l.kind === 'boat' && ((l.a === tid && l.b === trip.path[i - 1]) || (l.b === tid && l.a === trip.path[i - 1]))));
+      const g = makeCart(trip.who, trip.good, boat);
+      g.position.copy(pts[0]); scene.add(g);
+      carts.push({ g, pts, t: 0, speed: 1.4 });
+    },
+    busy() { return carts.length > 0; },
+    resize,
+    dispose() {
+      renderer.dispose();
+      scene.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
+    },
+  };
+}

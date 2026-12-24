@@ -1,0 +1,395 @@
+/**
+ * Vanik — the trading strategy game. Grow a trading house from one bullock
+ * cart: build workshops, cart roads and river boats, sell at the haats, and
+ * win by Pratishtha (good name), not just money. An original game: its
+ * rules, goods, scoring, names and art are our own.
+ *
+ * All money in the game is play ₹. Nothing can be bought or cashed out.
+ * Solo scenarios pay Skrim coins (with a daily limit on the server).
+ *
+ * /games/vanik            the scenario list
+ * /games/vanik?level=n    scenario n
+ */
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ChevronLeft, Lock, Trophy } from 'lucide-react';
+import confetti from 'canvas-confetti';
+import { useGameNav } from '../lib/gameNav';
+import { useGameScoreSession } from '../hooks/useGameScoreSession';
+import { botStep } from '../lib/vanik/bot';
+import { GOODS, type GoodId } from '../lib/vanik/goods';
+import { inr, useVanikT } from '../lib/vanik/i18n';
+import { cachedAll, levelOpen, loadAll, nextInRegion, saveLevel, starsAt, type RegionProgress } from '../lib/vanik/progress';
+import { getScenario, levelsAvailable } from '../lib/vanik/scenarios';
+import {
+  act, goalMet, goalValue, isLegal, legalActions, linkOf, network, newGame, pratishtha, salePreview, scoreFor, starsFor, townOf, workshopsIn,
+  type Action, type Goal, type ScenarioDef, type State,
+} from '../lib/vanik/sim';
+import type { Renderer } from '../lib/vanik/render3d';
+import { create2D } from '../lib/vanik/render2d';
+
+const HELP_KEY = 'vanik_help_seen';
+const OWNER = ['#f97316', '#2563eb', '#16a34a', '#a21caf'];
+
+function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
+function quality(): 'low' | 'medium' | 'high' {
+  const cores = navigator.hardwareConcurrency || 4, mem = (navigator as any).deviceMemory || 4;
+  if (cores <= 4 || mem <= 3) return 'low';
+  if (cores <= 6) return 'medium';
+  return 'high';
+}
+
+type TFn = (k: string, v?: Record<string, string | number>) => string;
+export function goalText(t: TFn, g: Goal): string {
+  const n = inr(g.target);
+  switch (g.kind) {
+    case 'money': return t('goalMoney', { n });
+    case 'towns': return t('goalTowns', { n });
+    case 'pratishtha': return t('goalPratishtha', { n });
+    case 'workshops': return t('goalWorkshops', { n });
+    case 'beat': return t('goalBeat', { n });
+  }
+}
+
+// ---------------------------------------------------------------- scenario list
+
+function ScenarioList({ all, onPlay }: { all: RegionProgress; onPlay: (n: number) => void }) {
+  const { t } = useVanikT();
+  const avail = levelsAvailable();
+  const next = Math.min(nextInRegion(all, 1), avail);
+  const [help, setHelp] = useState(false);
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--bottom-nav-h)+3rem)] w-full">
+      <div className="max-w-xl mx-auto w-full">
+        <div className="rounded-2xl p-4 mb-3 border border-white/10" style={{ background: 'linear-gradient(135deg, #78350f, #3f2a1c)' }}>
+          <p className="text-3xl leading-none" aria-hidden="true">🐂</p>
+          <p className="text-white font-black mt-1">{t('region1')}</p>
+          <p className="text-white/60 text-[11px] font-bold">★ {inr(all[0]?.totalStars ?? 0)}</p>
+        </div>
+        <button onClick={() => onPlay(next)} className="w-full rounded-2xl p-4 mb-3 flex items-center gap-3 text-left bg-gradient-to-r from-orange-500 to-amber-400">
+          <span className="text-3xl" aria-hidden="true">🛒</span>
+          <span className="flex-1"><span className="block text-black font-black">{t('scenario', { n: inr(next) })}</span><span className="block text-black/70 text-xs">{goalText(t, getScenario(next).goal)}</span></span>
+          <span className="px-4 py-2 rounded-xl bg-black text-white text-sm font-black">▶</span>
+        </button>
+        <button onClick={() => setHelp(true)} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-4 text-left text-white text-sm font-bold">📜 {t('howTo')}</button>
+        {help && <HelpSheet onClose={() => setHelp(false)} />}
+        <div className="grid grid-cols-5 gap-2">
+          {Array.from({ length: avail }, (_, i) => i + 1).map((n) => {
+            const open = levelOpen(all, n);
+            const stars = starsAt(all, n);
+            return (
+              <button key={n} disabled={!open} onClick={() => onPlay(n)} aria-label={`${t('scenario', { n })}${open ? '' : ', locked'}`}
+                className={`aspect-square rounded-xl flex flex-col items-center justify-center border ${n === next ? 'border-amber-300 bg-amber-300/15' : 'border-white/10 bg-white/5'} ${open ? '' : 'opacity-40'}`}>
+                {open ? <span className="text-white font-black text-sm">{inr(n)}</span> : <Lock className="w-4 h-4 text-white/50" />}
+                <span className="text-[10px] text-amber-300 leading-none mt-0.5">{stars ? '★'.repeat(stars) : ' '}</span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-center text-white/40 text-xs mt-4">{t('more')}</p>
+        <p className="text-center text-white/40 text-[11px] mt-2">{t('playMoney')}</p>
+      </div>
+    </div>
+  );
+}
+
+function HelpSheet({ onClose }: { onClose: () => void }) {
+  const { t } = useVanikT();
+  return (
+    <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true">
+      <div className="w-full max-w-md rounded-3xl bg-[#2a1d12] border border-white/10 p-5">
+        <p className="text-white font-black text-lg">📜 {t('howTo')}</p>
+        <p className="text-white/80 text-sm mt-2 leading-relaxed">{t('howToBody')}</p>
+        <p className="text-white/50 text-xs mt-3">{t('playMoney')}</p>
+        <button onClick={onClose} className="mt-4 w-full py-3 rounded-2xl bg-amber-400 text-black font-black">{t('gotIt')}</button>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- one scenario
+
+function Game({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: RegionProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+  const { t } = useVanikT();
+  const [def] = useState<ScenarioDef | null>(() => { try { return getScenario(levelNo); } catch { return null; } });
+  const open = !!def && levelOpen(all, levelNo);
+  const [s, setS] = useState<State | null>(() => (def ? newGame(def) : null));
+  const sRef = useRef(s); sRef.current = s;
+  const [selected, setSelected] = useState<number | null>(def ? def.start.town : null);
+  const selRef = useRef(selected); selRef.current = selected;
+  const [note, setNote] = useState<string | null>(null);
+  const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rendererRef = useRef<Renderer | null>(null);
+  const [labels, setLabels] = useState<{ id: number; x: number; y: number }[]>([]);
+  const [loading, setLoading] = useState(true);
+  const scorePlay = useGameScoreSession('vanik_play');
+  const finished = useRef(false);
+  const nextOpen = levelNo < levelsAvailable();
+  const say = (msg: string) => { setNote(msg); window.setTimeout(() => setNote((n) => (n === msg ? null : n)), 2200); };
+
+  // the score session starts with the scenario
+  useEffect(() => { if (open) scorePlay.beginSession(); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the map: 3D where the phone can, flat otherwise
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv || !def || !open) return;
+    let cancelled = false;
+    const use2D = () => { if (!cancelled) { rendererRef.current = create2D(cv, def); setLoading(false); } };
+    if (hasWebGL()) {
+      import('../lib/vanik/render3d').then(({ create3D }) => {
+        if (cancelled) return;
+        try { rendererRef.current = create3D(cv, def, { quality: quality() }); setLoading(false); } catch { use2D(); }
+      }).catch(use2D);
+    } else use2D();
+    let raf = 0, last = performance.now(), labelAt = 0;
+    const frame = (now: number) => {
+      const dt = Math.min(0.1, (now - last) / 1000); last = now;
+      const r = rendererRef.current, st = sRef.current;
+      if (r && st) {
+        r.draw(st, { selected: selRef.current, reach: st.current === 0 ? network(st, 0) : new Set() }, dt);
+        if (now - labelAt > 250) { labelAt = now; setLabels(r.labels()); }
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    const onResize = () => rendererRef.current?.resize();
+    window.addEventListener('resize', onResize);
+    return () => { cancelled = true; cancelAnimationFrame(raf); window.removeEventListener('resize', onResize); rendererRef.current?.dispose(); rendererRef.current = null; };
+  }, [def, open]);
+  const apply = useCallback((next: State) => {
+    for (const trip of next.trips) rendererRef.current?.send(trip);
+    setS(next);
+  }, []);
+
+  // the rivals play one move at a time, so you can watch their carts
+  useEffect(() => {
+    if (!s || s.over || s.current === 0) return;
+    const id = window.setTimeout(() => apply(botStep(s)), 650);
+    return () => window.clearTimeout(id);
+  }, [s, apply]);
+
+  // the scenario ends: save, score, coins
+  useEffect(() => {
+    if (!s?.over || finished.current) return;
+    finished.current = true;
+    const won = goalMet(s);
+    const stars = starsFor(s);
+    const score = scoreFor(s);
+    void scorePlay.submitFinalScore(score, { level: levelNo, won });
+    if (won) {
+      confetti({ particleCount: stars === 3 ? 160 : 90, spread: 80, origin: { y: 0.6 } });
+      void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
+    }
+  }, [s, levelNo, onSaved, scorePlay]);
+
+  const doAction = (a: Action) => {
+    if (!s || s.current !== 0 || s.over) return;
+    if (!isLegal(s, a)) { say(t('notAllowed')); return; }
+    apply(act(s, a));
+  };
+  const restart = () => { if (!def) return; finished.current = false; setS(newGame(def)); setSelected(def.start.town); scorePlay.beginSession(); };
+
+  const tapCanvas = (e: PointerEvent<HTMLCanvasElement>) => {
+    const r = rendererRef.current; if (!r) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const id = r.pick(e.clientX - box.left, e.clientY - box.top);
+    if (id >= 0) setSelected(id);
+  };
+
+  if (!def || !s) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-center">
+        <p className="text-white/80">{t('more')}</p>
+        <button onClick={onMap} className="px-5 py-2.5 rounded-xl bg-white/10 text-white font-bold">{t('map')}</button>
+      </div>
+    );
+  }
+  if (!open) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-center">
+        <Lock className="w-8 h-8 text-white/50" />
+        <p className="text-white/80">{t('locked')}</p>
+        <button onClick={onMap} className="px-5 py-2.5 rounded-xl bg-white/10 text-white font-bold">{t('map')}</button>
+      </div>
+    );
+  }
+
+  const me = s.players[0];
+  const myTurn = s.current === 0 && !s.over;
+  const goalNow = goalValue(s, def.goal);
+  const name = (k: string) => t(k);
+  const goodName = (g: GoodId) => t(g);
+
+  return (
+    <div className="flex-1 min-h-0 flex flex-col">
+      {help && <HelpSheet onClose={() => { setHelp(false); try { localStorage.setItem(HELP_KEY, '1'); } catch { /* ignore */ } }} />}
+      <div className="flex items-center gap-2 px-3 pt-3 pb-2 shrink-0">
+        <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
+        <div className="flex-1 min-w-0">
+          <p className="text-white font-black text-sm truncate">{t('scenario', { n: inr(levelNo) })} · {t('season', { n: s.turn, m: def.turns })}</p>
+          <p className="text-amber-300 text-[11px] font-bold truncate">🎯 {goalText(t, def.goal)} · {t('now', { n: inr(goalNow) })}</p>
+        </div>
+        <div className="px-3 py-1.5 rounded-xl bg-orange-500/20 border border-orange-400/40 text-white text-sm font-black">₹{inr(me.money)}</div>
+      </div>
+      <div className="relative flex-1 min-h-[42vh]">
+        <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" onPointerUp={tapCanvas} aria-label={t('tapTown')} />
+        {loading && <p className="absolute inset-0 flex items-center justify-center text-white/70 text-sm">{t('loading')}</p>}
+        {labels.map((l) => (
+          <button key={l.id} onClick={() => setSelected(l.id)} style={{ left: l.x, top: l.y }}
+            className={`absolute -translate-x-1/2 px-1.5 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${selected === l.id ? 'bg-amber-300 text-black' : 'bg-black/55 text-white'}`}>
+            {name(townOf(def, l.id).name)}
+          </button>
+        ))}
+        <div className="absolute left-2 top-2 flex flex-col gap-1">
+          {s.players.map((p) => (
+            <div key={p.id} className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1.5 ${s.current === p.id && !s.over ? 'bg-white text-black' : 'bg-black/50 text-white'}`}>
+              <span className="w-2.5 h-2.5 rounded-full" style={{ background: OWNER[p.id % 4] }} />
+              {p.id === 0 ? t('you') : t(p.name)} · {inr(pratishtha(s, p.id).total)}
+            </div>
+          ))}
+        </div>
+        {note && <p className="absolute left-1/2 -translate-x-1/2 bottom-3 px-3 py-1.5 rounded-xl bg-black/75 text-white text-xs font-bold">{note}</p>}
+      </div>
+      <div className="shrink-0 max-h-[46vh] overflow-y-auto bg-[#2a1d12] border-t border-white/10 px-3 pt-3 pb-[calc(var(--bottom-nav-h,0px)+0.75rem)]">
+        {s.over ? <ResultPanel s={s} onNext={onNext} nextOpen={nextOpen && goalMet(s)} onAgain={restart} onMap={onMap} coins={scorePlay.coinsAwarded} limit={scorePlay.saveMessage} />
+          : myTurn ? (
+            <>
+              <p className="text-white/70 text-xs font-bold mb-2">{t('yourTurn')} · {s.actionsLeft === 1 ? t('actionLeft') : t('actionsLeft', { n: s.actionsLeft })}</p>
+              {selected === null ? <p className="text-white/60 text-sm">{t('tapTown')}</p>
+                : <TownPanel s={s} town={selected} onAction={doAction} goodName={goodName} />}
+              <button onClick={() => doAction({ kind: 'pass' })} className="mt-2 w-full py-2.5 rounded-xl bg-white/5 text-white/70 text-xs font-bold">{t('pass')}</button>
+              <Log s={s} />
+            </>
+          ) : (
+            <>
+              <p className="text-white/80 text-sm font-bold">{t('botTurn', { name: t(s.players[s.current].name) })}</p>
+              <Log s={s} />
+            </>
+          )}
+      </div>
+    </div>
+  );
+}
+
+function TownPanel({ s, town, onAction, goodName }: { s: State; town: number; onAction: (a: Action) => void; goodName: (g: GoodId) => string }) {
+  const { t } = useVanikT();
+  const def = s.def;
+  const tw = townOf(def, town);
+  const moves = legalActions(s);
+  const reach = network(s, 0);
+  const wanted = Object.entries(s.demand[town] ?? {}).filter(([, n]) => (n ?? 0) > 0) as [GoodId, number][];
+  const here = workshopsIn(s, town);
+  const builds = moves.filter((m): m is Extract<Action, { kind: 'workshop' }> => m.kind === 'workshop' && m.town === town);
+  const roads = moves.filter((m): m is Extract<Action, { kind: 'route' }> => m.kind === 'route').filter((m) => { const l = linkOf(def, m.link); return l.a === town || l.b === town; });
+  // sales: from your workshops in this town to anywhere, and from anywhere to this town's haat
+  const sales = moves.filter((m): m is Extract<Action, { kind: 'sell' }> => m.kind === 'sell').filter((m) => {
+    const w = s.workshops.find((x) => x.id === m.workshop)!;
+    return w.town === town || m.to === town;
+  }).map((m) => ({ m, pv: salePreview(s, m.workshop, m.to)!, w: s.workshops.find((x) => x.id === m.workshop)! }))
+    .sort((a, b) => b.pv.money - a.pv.money).slice(0, 4);
+  const Btn = ({ onClick, children, tone }: { onClick: () => void; children: ReactNode; tone: string }) => (
+    <button onClick={onClick} className={`w-full text-left px-3 py-2.5 rounded-xl text-sm font-bold mb-1.5 ${tone}`}>{children}</button>
+  );
+  return (
+    <div>
+      <p className="text-white font-black">{t(tw.name)} <span className="text-white/50 text-[11px] font-bold">· {reach.has(town) ? t('inNet') : t('notInNet')}</span></p>
+      <p className="text-white/60 text-[11px] mt-1">{wanted.length ? `${t('wants')}: ${wanted.map(([g, n]) => `${GOODS[g].emoji} ${goodName(g)} ×${n}`).join(' · ')}` : t('nothingWanted')}</p>
+      <p className="text-white/60 text-[11px]">{tw.makes.length ? `${t('makes')}: ${tw.makes.map((g) => `${GOODS[g].emoji} ${goodName(g)}`).join(' · ')}` : t('makesNone')}</p>
+      {here.length > 0 && (
+        <p className="text-white/60 text-[11px]">{t('workshopsHere')}: {here.map((w) => `${GOODS[w.good].emoji} ${w.owner === 0 ? t('yours') : t(s.players[w.owner].name)} (${t('stock', { n: w.stock })})`).join(' · ')}</p>
+      )}
+      <div className="mt-2">
+        {sales.map(({ m, pv, w }) => (
+          <Btn key={`s${m.workshop}-${m.to}`} tone="bg-emerald-500 text-black" onClick={() => onAction(m)}>
+            🛒 {t('sellTo', { n: pv.units, good: `${GOODS[w.good].emoji} ${goodName(w.good)}`, town: t(townOf(def, m.to).name), money: inr(pv.money) })}
+          </Btn>
+        ))}
+        {builds.map((m) => (
+          <Btn key={`w${m.good}`} tone="bg-amber-400 text-black" onClick={() => onAction(m)}>🏭 {t('buildWorkshop', { good: `${GOODS[m.good].emoji} ${goodName(m.good)}`, cost: inr(GOODS[m.good].workshopCost) })}</Btn>
+        ))}
+        {roads.map((m) => { const l = linkOf(def, m.link); const other = l.a === town ? l.b : l.a; return (
+          <Btn key={`r${m.link}`} tone="bg-white/10 text-white" onClick={() => onAction(m)}>{l.kind === 'boat' ? '⛵' : '🐂'} {t(l.kind === 'boat' ? 'buildBoat' : 'buildRoad', { town: t(townOf(def, other).name), cost: inr(l.cost) })}</Btn>
+        ); })}
+        {reach.has(town) && !builds.length && tw.makes.length > 0 && workshopsIn(s, town).length >= 2 && <p className="text-white/40 text-[11px]">{t('full')}</p>}
+      </div>
+    </div>
+  );
+}
+
+function Log({ s }: { s: State }) {
+  const { t } = useVanikT();
+  const lines = s.log.slice(-4).reverse();
+  if (!lines.length) return null;
+  return (
+    <div className="mt-2 space-y-0.5">
+      {lines.map((l, i) => (
+        <p key={`${l.turn}-${i}-${l.k}`} className="text-white/45 text-[11px]">
+          <span className="inline-block w-2 h-2 rounded-full mr-1 align-middle" style={{ background: OWNER[l.who % 4] }} />
+          {l.who === 0 ? t('you') : t(s.players[l.who].name)} {t(l.k, { ...l.p, good: l.p.good ? t(String(l.p.good)) : '', town: l.p.town ? t(String(l.p.town)) : '', a: l.p.a ? t(String(l.p.a)) : '', b: l.p.b ? t(String(l.p.b)) : '', money: l.p.money !== undefined ? inr(Number(l.p.money)) : '' })}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+function ResultPanel({ s, onNext, nextOpen, onAgain, onMap, coins, limit }: { s: State; onNext: () => void; nextOpen: boolean; onAgain: () => void; onMap: () => void; coins: number | null; limit: string | null }) {
+  const { t } = useVanikT();
+  const won = goalMet(s);
+  const stars = starsFor(s);
+  const p = pratishtha(s, 0);
+  return (
+    <div className="text-center">
+      <p className="text-3xl" aria-hidden="true">{won ? '🎉' : '🐂'}</p>
+      <p className="text-white font-black text-lg">{won ? t('won') : t('lost')}</p>
+      <p className="text-amber-300 text-xl tracking-widest">{'★'.repeat(stars)}{'☆'.repeat(3 - stars)}</p>
+      <div className="grid grid-cols-3 gap-2 mt-3 text-left">
+        {([['pTowns', p.towns], ['pJobs', p.jobs], ['pTrade', p.trade]] as const).map(([k, v]) => (
+          <div key={k} className="rounded-xl bg-white/5 p-2"><p className="text-white/50 text-[10px] font-bold">{t(k)}</p><p className="text-white font-black">{inr(v)}</p></div>
+        ))}
+      </div>
+      <p className="text-white/80 text-sm mt-2">{t('pratishtha')}: <b>{inr(p.total)}</b> · {t('score', { n: inr(scoreFor(s)) })}</p>
+      {coins !== null && coins > 0 && <p className="text-amber-300 text-sm font-bold mt-1">{t('coins', { n: inr(coins) })}</p>}
+      {coins === 0 && won && limit && <p className="text-white/50 text-xs mt-1">{limit}</p>}
+      <div className="flex gap-2 mt-3">
+        <button onClick={onMap} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold text-sm">{t('map')}</button>
+        <button onClick={onAgain} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold text-sm">{t('again')}</button>
+        {nextOpen && <button onClick={onNext} className="flex-1 py-3 rounded-2xl bg-amber-400 text-black font-black text-sm">{t('next')}</button>}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- screen
+
+export default function VanikScreen() {
+  const [params] = useSearchParams();
+  const nav = useGameNav();
+  const navigate = useNavigate();
+  const { t } = useVanikT();
+  const [all, setAll] = useState<RegionProgress>(cachedAll);
+  const playing = Number(params.get('level')) || 0;
+  const reload = useCallback(() => { loadAll().then(setAll); }, []);
+  useEffect(() => { reload(); }, [reload]);
+  const play = (n: number) => nav.openLevel({ level: String(n) });
+  return (
+    <div className="h-[100dvh] bg-[#1c130b] flex flex-col overflow-hidden">
+      {playing > 0 ? (
+        <Game key={playing} levelNo={playing} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+      ) : (
+        <>
+          <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
+            <button onClick={nav.exit} aria-label={t('back')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
+            <div className="text-center px-2">
+              <p className="text-white font-black text-lg">{t('title')} 🐂</p>
+              <p className="text-white/50 text-[11px]">{t('tagline')}</p>
+            </div>
+            <button onClick={() => navigate('/games/leaderboard')} aria-label="Leaderboard" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
+          </div>
+          <ScenarioList all={all} onPlay={play} />
+        </>
+      )}
+    </div>
+  );
+}

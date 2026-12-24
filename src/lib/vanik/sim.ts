@@ -1,0 +1,342 @@
+/**
+ * Vanik — the rules of one scenario. Everything here is plain data and pure
+ * functions (no drawing, no React), so the same rules run on the phone, in
+ * the checker and in the tests.
+ *
+ * A turn: you take 2 actions (build a workshop, build a route, sell, or
+ * pass). Then each bot trader takes 2. When everyone has played, the season
+ * ends: every workshop makes its goods and every town's haat wants goods
+ * again. After the last season the scenario ends and Pratishtha (good name)
+ * is counted.
+ *
+ * Money is play ₹ inside the game. It is never real money.
+ */
+import { CART_LOAD, GOODS, PRICE_PER_HOP, STOCK_CAP, TOWN_SLOTS, type GoodId } from './goods';
+
+export interface Town {
+  id: number;
+  /** a key for the town's name in i18n (towns are fictional) */
+  name: string;
+  /** position on the map, about 0 to 10 each way */
+  x: number;
+  y: number;
+  /** goods that workshops can make here */
+  makes: GoodId[];
+  /** units of each good this town's haat buys each season */
+  wants: Partial<Record<GoodId, number>>;
+}
+
+export type RouteKind = 'cart' | 'boat';
+export interface Link { id: number; a: number; b: number; kind: RouteKind; cost: number }
+
+export type GoalKind = 'money' | 'towns' | 'pratishtha' | 'workshops' | 'beat';
+export interface Goal { kind: GoalKind; target: number }
+
+export type BotStyle = 'easy';
+export interface BotDef { name: string; style: BotStyle; start: number; money: number }
+
+export interface ScenarioDef {
+  /** overall scenario number (1 to 10,000), or 0 for a practice map */
+  level: number;
+  region: number;
+  seed: number;
+  towns: Town[];
+  links: Link[];
+  /** seasons in the scenario */
+  turns: number;
+  actions: number;
+  start: { town: number; money: number };
+  bots: BotDef[];
+  goal: Goal;
+}
+
+export interface Workshop { id: number; owner: number; town: number; good: GoodId; stock: number }
+export interface Player {
+  id: number;
+  name: string;
+  bot: BotStyle | null;
+  start: number;
+  money: number;
+  /** ids of the links this player has built */
+  routes: number[];
+  /** towns this player has sold to at least once */
+  served: number[];
+  /** all play ₹ earned from sales */
+  earned: number;
+  /** all play ₹ spent on building */
+  spent: number;
+}
+
+export type Action =
+  | { kind: 'sell'; workshop: number; to: number }
+  | { kind: 'workshop'; town: number; good: GoodId }
+  | { kind: 'route'; link: number }
+  | { kind: 'pass' };
+
+export interface LogLine { turn: number; who: number; k: string; p: Record<string, string | number> }
+/** A sale, for the cart animation: goods went from one town to another. */
+export interface Trip { who: number; from: number; to: number; good: GoodId; units: number; path: number[] }
+
+export interface State {
+  def: ScenarioDef;
+  /** the season being played, 1 to def.turns */
+  turn: number;
+  /** the player whose turn it is (0 = you) */
+  current: number;
+  actionsLeft: number;
+  players: Player[];
+  workshops: Workshop[];
+  /** town id -> good -> units its haat still buys this season */
+  demand: Record<number, Partial<Record<GoodId, number>>>;
+  over: boolean;
+  log: LogLine[];
+  trips: Trip[];
+  nextId: number;
+}
+
+// ---------------------------------------------------------------- setup
+
+export function newGame(def: ScenarioDef): State {
+  const you: Player = { id: 0, name: 'you', bot: null, start: def.start.town, money: def.start.money, routes: [], served: [], earned: 0, spent: 0 };
+  const bots: Player[] = def.bots.map((b, i) => ({ id: i + 1, name: b.name, bot: b.style, start: b.start, money: b.money, routes: [], served: [], earned: 0, spent: 0 }));
+  return {
+    def, turn: 1, current: 0, actionsLeft: def.actions, players: [you, ...bots], workshops: [],
+    demand: freshDemand(def), over: false, log: [], trips: [], nextId: 1,
+  };
+}
+
+function freshDemand(def: ScenarioDef): State['demand'] {
+  const d: State['demand'] = {};
+  for (const t of def.towns) d[t.id] = { ...t.wants };
+  return d;
+}
+
+export function clone(s: State): State {
+  return {
+    ...s,
+    players: s.players.map((p) => ({ ...p, routes: [...p.routes], served: [...p.served] })),
+    workshops: s.workshops.map((w) => ({ ...w })),
+    demand: Object.fromEntries(Object.entries(s.demand).map(([k, v]) => [k, { ...v }])),
+    log: s.log.slice(-40),
+    trips: [],
+  };
+}
+
+// ---------------------------------------------------------------- the map
+
+export const townOf = (def: ScenarioDef, id: number) => def.towns.find((t) => t.id === id)!;
+export const linkOf = (def: ScenarioDef, id: number) => def.links.find((l) => l.id === id)!;
+
+/** Towns a player can reach: their start town and every town joined to it by their own routes. */
+export function network(s: State, who: number): Set<number> {
+  const p = s.players[who];
+  const seen = new Set<number>([p.start]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const id of p.routes) {
+      const l = linkOf(s.def, id);
+      if (seen.has(l.a) && !seen.has(l.b)) { seen.add(l.b); grew = true; }
+      if (seen.has(l.b) && !seen.has(l.a)) { seen.add(l.a); grew = true; }
+    }
+  }
+  return seen;
+}
+
+/** Steps along a player's own routes from one town to every town they reach (0 for the town itself). */
+export function hops(s: State, who: number, from: number): Map<number, number> {
+  const p = s.players[who];
+  const dist = new Map<number, number>([[from, 0]]);
+  const queue = [from];
+  while (queue.length) {
+    const at = queue.shift()!;
+    for (const id of p.routes) {
+      const l = linkOf(s.def, id);
+      const next = l.a === at ? l.b : l.b === at ? l.a : -1;
+      if (next >= 0 && !dist.has(next)) { dist.set(next, dist.get(at)! + 1); queue.push(next); }
+    }
+  }
+  return dist;
+}
+
+/** The towns a cart passes through on the shortest way along a player's routes. */
+export function pathOf(s: State, who: number, from: number, to: number): number[] {
+  const p = s.players[who];
+  const prev = new Map<number, number>([[from, -1]]);
+  const queue = [from];
+  while (queue.length) {
+    const at = queue.shift()!;
+    if (at === to) break;
+    for (const id of p.routes) {
+      const l = linkOf(s.def, id);
+      const next = l.a === at ? l.b : l.b === at ? l.a : -1;
+      if (next >= 0 && !prev.has(next)) { prev.set(next, at); queue.push(next); }
+    }
+  }
+  if (!prev.has(to)) return [from];
+  const path: number[] = [];
+  for (let at = to; at !== -1; at = prev.get(at)!) path.unshift(at);
+  return path;
+}
+
+export const workshopsIn = (s: State, town: number) => s.workshops.filter((w) => w.town === town);
+export const freeSlots = (s: State, town: number) => TOWN_SLOTS - workshopsIn(s, town).length;
+
+/** What one unit of a good sells for in a town some steps away from where it was made. */
+export function unitPrice(good: GoodId, steps: number): number {
+  return GOODS[good].base + PRICE_PER_HOP * steps;
+}
+
+// ---------------------------------------------------------------- actions
+
+/** Every action the player whose turn it is can take now. */
+export function legalActions(s: State): Action[] {
+  if (s.over) return [];
+  const who = s.current;
+  const p = s.players[who];
+  const net = network(s, who);
+  const out: Action[] = [];
+  // sell: any of your workshops with goods, to any town you reach that wants them
+  for (const w of s.workshops) {
+    if (w.owner !== who || w.stock <= 0) continue;
+    for (const [to] of hops(s, who, w.town)) {
+      if ((s.demand[to]?.[w.good] ?? 0) > 0) out.push({ kind: 'sell', workshop: w.id, to });
+    }
+  }
+  // build a workshop in a town you reach, if it has room and you have the money
+  for (const tid of net) {
+    if (freeSlots(s, tid) <= 0) continue;
+    const t = townOf(s.def, tid);
+    for (const g of t.makes) {
+      if (p.money >= GOODS[g].workshopCost && !s.workshops.some((w) => w.owner === who && w.town === tid && w.good === g)) out.push({ kind: 'workshop', town: tid, good: g });
+    }
+  }
+  // build a route that starts in your network
+  for (const l of s.def.links) {
+    if (p.routes.includes(l.id) || p.money < l.cost) continue;
+    if (net.has(l.a) || net.has(l.b)) out.push({ kind: 'route', link: l.id });
+  }
+  out.push({ kind: 'pass' });
+  return out;
+}
+
+export function sameAction(a: Action, b: Action): boolean {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === 'sell' && b.kind === 'sell') return a.workshop === b.workshop && a.to === b.to;
+  if (a.kind === 'workshop' && b.kind === 'workshop') return a.town === b.town && a.good === b.good;
+  if (a.kind === 'route' && b.kind === 'route') return a.link === b.link;
+  return true;
+}
+
+export function isLegal(s: State, a: Action): boolean { return legalActions(s).some((x) => sameAction(x, a)); }
+
+/** How a sale would go, without making it: units, price each, money in. */
+export function salePreview(s: State, workshop: number, to: number): { units: number; price: number; money: number; steps: number } | null {
+  const w = s.workshops.find((x) => x.id === workshop);
+  if (!w) return null;
+  const steps = hops(s, w.owner, w.town).get(to);
+  if (steps === undefined) return null;
+  const units = Math.min(CART_LOAD, w.stock, s.demand[to]?.[w.good] ?? 0);
+  const price = unitPrice(w.good, steps);
+  return { units, price, money: units * price, steps };
+}
+
+/** Takes one action for the player whose turn it is and returns the new state. Unknown or illegal actions throw. */
+export function act(s0: State, a: Action): State {
+  if (!isLegal(s0, a)) throw new Error('That move is not allowed now.');
+  const s = clone(s0);
+  const who = s.current;
+  const p = s.players[who];
+  const line = (k: string, pp: Record<string, string | number> = {}) => s.log.push({ turn: s.turn, who, k, p: pp });
+  if (a.kind === 'sell') {
+    const w = s.workshops.find((x) => x.id === a.workshop)!;
+    const pv = salePreview(s, a.workshop, a.to)!;
+    w.stock -= pv.units;
+    s.demand[a.to][w.good] = (s.demand[a.to][w.good] ?? 0) - pv.units;
+    p.money += pv.money; p.earned += pv.money;
+    if (!p.served.includes(a.to)) p.served.push(a.to);
+    s.trips.push({ who, from: w.town, to: a.to, good: w.good, units: pv.units, path: pathOf(s, who, w.town, a.to) });
+    line('logSold', { n: pv.units, good: w.good, town: townOf(s.def, a.to).name, money: pv.money });
+  } else if (a.kind === 'workshop') {
+    const cost = GOODS[a.good].workshopCost;
+    p.money -= cost; p.spent += cost;
+    s.workshops.push({ id: s.nextId++, owner: who, town: a.town, good: a.good, stock: 0 });
+    line('logWorkshop', { good: a.good, town: townOf(s.def, a.town).name, money: cost });
+  } else if (a.kind === 'route') {
+    const l = linkOf(s.def, a.link);
+    p.money -= l.cost; p.spent += l.cost;
+    p.routes.push(l.id);
+    line(l.kind === 'boat' ? 'logBoat' : 'logRoad', { a: townOf(s.def, l.a).name, b: townOf(s.def, l.b).name, money: l.cost });
+  } else {
+    line('logPass');
+  }
+  s.actionsLeft -= 1;
+  if (s.actionsLeft <= 0) nextPlayer(s);
+  return s;
+}
+
+function nextPlayer(s: State) {
+  s.current += 1;
+  s.actionsLeft = s.def.actions;
+  if (s.current >= s.players.length) endSeason(s);
+}
+
+/** The season ends: workshops make goods, haats want goods again, and the next season starts (or the scenario ends). */
+function endSeason(s: State) {
+  for (const w of s.workshops) w.stock = Math.min(STOCK_CAP, w.stock + GOODS[w.good].rate);
+  s.demand = freshDemand(s.def);
+  s.current = 0;
+  if (s.turn >= s.def.turns) { s.over = true; return; }
+  s.turn += 1;
+}
+
+// ---------------------------------------------------------------- score
+
+export interface Pratishtha { towns: number; jobs: number; trade: number; total: number }
+
+/**
+ * Pratishtha (good name): towns you served, the work your workshops give, and
+ * your trade. Later rounds add guild works, promises kept and clean rivers.
+ */
+export function pratishtha(s: State, who: number): Pratishtha {
+  const p = s.players[who];
+  const towns = p.served.length * 10;
+  const jobs = s.workshops.filter((w) => w.owner === who).length * 4;
+  const trade = Math.floor(p.earned / 10);
+  return { towns, jobs, trade, total: towns + jobs + trade };
+}
+
+/** How far you got toward the goal (the same number the goal's target counts). */
+export function goalValue(s: State, goal: Goal, who = 0): number {
+  const p = s.players[who];
+  switch (goal.kind) {
+    case 'money': return p.money;
+    case 'towns': return p.served.length;
+    case 'pratishtha': return pratishtha(s, who).total;
+    case 'workshops': return s.workshops.filter((w) => w.owner === who).length;
+    case 'beat': {
+      // the target is a lead over the best rival, in Pratishtha
+      const mine = pratishtha(s, who).total;
+      const best = Math.max(0, ...s.players.filter((x) => x.id !== who).map((x) => pratishtha(s, x.id).total));
+      return mine - best;
+    }
+  }
+}
+
+export function goalMet(s: State, who = 0): boolean { return goalValue(s, s.def.goal, who) >= s.def.goal.target; }
+
+/** 1 star for meeting the goal, 2 or 3 for beating it well. */
+export function starsFor(s: State): 0 | 1 | 2 | 3 {
+  if (!s.over || !goalMet(s)) return 0;
+  const g = s.def.goal;
+  const v = goalValue(s, g);
+  const extra = g.kind === 'beat' ? v - g.target : g.target > 0 ? v / g.target : 1;
+  if (g.kind === 'beat') return extra >= 30 ? 3 : extra >= 12 ? 2 : 1;
+  return extra >= 1.35 ? 3 : extra >= 1.15 ? 2 : 1;
+}
+
+/** The score sent to the leaderboard: Pratishtha, plus 200 for meeting the goal, plus 50 a star. */
+export function scoreFor(s: State): number {
+  const stars = starsFor(s);
+  return Math.min(10_000, pratishtha(s, 0).total + (stars > 0 ? 200 + 50 * stars : 0));
+}
