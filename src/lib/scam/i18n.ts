@@ -85,6 +85,21 @@ export const T: Record<string, Row> = {
   world_8: ['Prizes and quick loans'],
   world_9: ['Parcels and fake officers'],
   world_10: ['Family emergencies'],
+  kind_sms: ['Text message'],
+  kind_chat: ['Chat'],
+  kind_collect: ['Payment'],
+  kind_qr: ['QR code'],
+  kind_call: ['Phone call'],
+  kind_kyc: ['Account update'],
+  kind_job: ['Job offer'],
+  kind_prize: ['Prize or loan'],
+  kind_courier: ['Parcel or officer'],
+  kind_family: ['Family'],
+  payRequest: ['Payment request: money goes OUT'],
+  received: ['Money received'],
+  payBtn: ['Pay'],
+  declineBtn: ['Decline'],
+  scanToPay: ['Scanning a QR always PAYS someone'],
   // clues: what gives a message away
   clue_sender: ['From an unknown number, not the bank’s own sender name'],
   clue_rush: ['It rushes you ("today", "in 2 hours")'],
@@ -105,6 +120,10 @@ export const T: Record<string, Row> = {
   clue_secret: ['It tells you to keep it secret'],
   clue_verify: ['Might be real: check on a number you already have'],
   clue_lookalike: ['An address that only looks like the bank’s'],
+  clue_apk: ['An app file (APK) sent in a chat'],
+  clue_card: ['It asks for your card number or expiry'],
+  clue_amount: ['The amount is not what you owe'],
+  clue_qrName: ['The name after scanning isn’t who you mean to pay'],
 };
 
 const IDX: Record<Lang, number> = { en: 0, hi: 1, te: 2, ta: 3, kn: 4 };

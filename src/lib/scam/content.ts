@@ -11,13 +11,15 @@
  *   real, so the right move is to call the person or the bank on a number you
  *   already have.
  */
+import { CONS2, CONS3, CONS4, WORLD2, WORLD3, WORLD4 } from './worlds2to4';
 import { BANKS, COURIERS, FAKE_LINKS, FAMILY, maskedNumber, NAMES, OFFICE_IDS, OFFICES, PAY_APPS, SHOPS } from './names';
 
 export type Kind = 'sms' | 'chat' | 'collect' | 'qr' | 'call' | 'kyc' | 'job' | 'prize' | 'courier' | 'family';
 export type Verdict = 'scam' | 'safe' | 'check';
 export type Clue =
   | 'sender' | 'rush' | 'link' | 'otp' | 'pin' | 'collect' | 'prize' | 'fee' | 'screen' | 'threat'
-  | 'newnum' | 'tooGood' | 'qrPay' | 'contacts' | 'voice' | 'fakeCredit' | 'secret' | 'verify' | 'lookalike';
+  | 'newnum' | 'tooGood' | 'qrPay' | 'contacts' | 'voice' | 'fakeCredit' | 'secret' | 'verify' | 'lookalike'
+  | 'apk' | 'card' | 'amount' | 'qrName';
 
 export interface Pattern {
   id: string;
@@ -37,6 +39,9 @@ export interface Pattern {
   from_round?: number;
   /** part of a long con (a boss round): the con's id; such messages only come in that con */
   con?: string;
+  /** a payment screen: the amount shown big (a slot like {small}) and whether money goes out or came in */
+  amount?: string;
+  screen?: 'request' | 'received';
 }
 
 /** The slot values for one message. */
@@ -44,7 +49,7 @@ export type Vars = Record<string, string>;
 /** One message in a round: a pattern and its filled slots. */
 export interface Item { pid: string; vars: Vars }
 
-const P = (p: Pattern): Pattern => p;
+export const P = (p: Pattern): Pattern => p;
 
 /** World 1: text messages. */
 export const WORLD1: Pattern[] = [
@@ -128,8 +133,15 @@ export const CONS1: Pattern[] = [
     clues: [], why: 'Safe: this is the bank’s own sender name, it asks for nothing and points you to the bank’s own app.' }),
 ];
 
+const WORLDS: Record<number, { everyday: Pattern[]; cons: Pattern[] }> = {
+  1: { everyday: WORLD1, cons: CONS1 },
+  2: { everyday: WORLD2, cons: CONS2 },
+  3: { everyday: WORLD3, cons: CONS3 },
+  4: { everyday: WORLD4, cons: CONS4 },
+};
+
 /** Every pattern so far, by id. */
-export const PATTERNS: Pattern[] = [...WORLD1, ...CONS1];
+export const PATTERNS: Pattern[] = Object.values(WORLDS).flatMap((w) => [...w.everyday, ...w.cons]);
 const BY_ID = new Map(PATTERNS.map((p) => [p.id, p]));
 export function pattern(id: string): Pattern {
   const p = BY_ID.get(id);
@@ -137,10 +149,10 @@ export function pattern(id: string): Pattern {
   return p;
 }
 /** The everyday patterns of a world (worlds 1 to 10), without its long cons. */
-export function worldPatterns(world: number): Pattern[] { return world === 1 ? WORLD1 : []; }
+export function worldPatterns(world: number): Pattern[] { return WORLDS[world]?.everyday ?? []; }
 /** The long cons of a world: each a list of messages in order. */
 export function worldCons(world: number): Pattern[][] {
-  const list = world === 1 ? CONS1 : [];
+  const list = WORLDS[world]?.cons ?? [];
   const by = new Map<string, Pattern[]>();
   for (const p of list) { const k = p.con!; if (!by.has(k)) by.set(k, []); by.get(k)!.push(p); }
   return [...by.values()];
@@ -184,5 +196,6 @@ export function render(item: Item, text?: { from?: string; body?: string; why?: 
     body: fill(text?.body ?? p.body, item.vars),
     why: fill(text?.why ?? p.why, item.vars),
     kind: p.kind, verdict: p.verdict, clues: p.clues, title: p.title,
+    amount: p.amount ? fill(p.amount, item.vars) : undefined, screen: p.screen,
   };
 }

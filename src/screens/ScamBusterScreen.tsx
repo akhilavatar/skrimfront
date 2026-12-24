@@ -198,9 +198,13 @@ function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo:
     if (!c || !shown) return;
     // in a long con, the earlier messages of the thread stay above the new one
     const before = round?.thread ? round.items.slice(0, index).map((it) => renderItem(it).body) : undefined;
-    drawPhone(c, { kind: shown.kind, from: shown.from, body: shown.body, before, stamp: t('practice'), practiceLine: t('practiceLine'), sub: t(`world_${round?.world ?? 1}`) }, theme);
+    drawPhone(c, {
+      kind: shown.kind, from: shown.from, body: shown.body, before, stamp: t('practice'), practiceLine: t('practiceLine'), sub: t(`kind_${shown.kind}`),
+      amount: shown.amount, screen: shown.screen, qrSeed: (round?.seed ?? 1) * 31 + index,
+      labels: { request: t('payRequest'), received: t('received'), pay: t('payBtn'), decline: t('declineBtn'), scan: t('scanToPay') },
+    }, theme);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown, lang, theme]);
+  }, [shown, lang, theme, index]);
   useEffect(() => { redraw(); }, [redraw, phase]);
   useEffect(() => { window.addEventListener('resize', redraw); return () => window.removeEventListener('resize', redraw); }, [redraw]);
   useEffect(() => () => { soundRef.current?.dispose(); }, []);
