@@ -321,6 +321,8 @@ export function makeSeason(region: number, local: number, seedShift = 0): Season
     }
   }
   base.goal = sized(g, want, played, goalShare(local, sh.finale), sh.finale === 'region');
+  // a finale that asks for "many crops" when only one grew: judge the soil instead
+  if (base.goal.type === 'variety' && base.goal.crops < 2 && sh.finale) base.goal = { type: 'soil', soil: round(soilHealth(played) * 0.97, 5), kg: round(harvestKg(played) * goalShare(local, sh.finale), 10) };
   // a goal plain farming can't reach (a job it never did, a crop that didn't grow), or "many crops" when only one grew: ask for a harvest instead
   if ((base.goal.type === 'variety' && base.goal.crops < 2 && !sh.finale) || !check(base).ok) {
     base.goal = { type: 'harvest', kg: round(harvestKg(played) * goalShare(local, sh.finale), 10) };

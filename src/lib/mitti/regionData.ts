@@ -104,3 +104,22 @@ MORE_REGIONS[6] = { farms: HIMALAYA, crops: ['rajma',  'ragi',  'jhangora',  'po
   rabi: [{ name: 'Ghughutiya', crop: 'barley', boost: 1.3 }],
   zaid: [{ name: 'Phool Dei', crop: 'peas', boost: 1.3 }, { name: 'Phool Dei', crop: 'genda', boost: 1.6 }],
 } };
+
+// ------------------------------------------------------------------ region 7: Northeast hills
+const NORTHEAST: FarmDef[] = [
+  { name: 'Terrace paddy of the hill village', layout: ['TTT.H.TT',  'TFFFFFFT',  '........',  'TFFFFFFP',  '........',  'TFFFFFFT',  'TTTG.GTT'], start: { water: 58, food: 56, life: 60 }, well: 85, wet: 1.35, crops: ['rice',  'ginger',  'mustard',  'maize',  'genda'] },
+  { name: 'Bamboo grove farm', layout: ['TT.H..TT',  'TFFF.FFT',  'GFFF.FFP',  '........',  'GFFF.FFW',  'TTTG.GTT'], start: { water: 54, food: 52, life: 64 }, well: 80, wet: 1.3, crops: ['ginger',  'turmeric',  'maize',  'peas',  'genda'] },
+  { name: 'Brahmaputra riverside', layout: ['TG.H.W.T',  'PFFFF.FG',  'PFFFF.FG',  '........',  'GFFFF.FG',  'TTGG.GTT'], start: { water: 60, food: 60, life: 54 }, well: 95, wet: 1.45, crops: ['rice',  'mustard',  'maize',  'genda'] },
+  { name: 'Tea garden edge farm', layout: ['TTG.H.TT',  'TFFFFFFT',  '........',  'PFFFFFFG',  '........',  'TTFFFFTT'], start: { water: 52, food: 50, life: 56 }, well: 75, wet: 1.3, crops: ['rice',  'ginger',  'turmeric',  'peas',  'genda'] },
+  { name: 'Old jhum land, now terraced', layout: ['TTT.H.TT',  'TFFFFFFT',  '........',  'TFFFFFFP',  '........',  'TFFFFFFT',  'TTTG.GTT'], start: { water: 46, food: 44, life: 52 }, well: 70, wet: 1.3, crops: ['maize',  'ginger',  'rice',  'peas',  'genda'] },
+  { name: 'Turmeric slope', layout: ['TTG.H.TT',  'TFFFFFFT',  '........',  'PFFFFFFG',  '........',  'TTFFFFTT'], start: { water: 52, food: 52, life: 58 }, well: 75, wet: 1.3, crops: ['turmeric',  'ginger',  'maize',  'mustard',  'genda'] },
+  { name: 'Fish pond and paddy farm', layout: ['TG.H.W.T',  'PFFFF.FG',  'PFFFF.FG',  '........',  'GFFFF.FG',  'TTGG.GTT'], start: { water: 60, food: 58, life: 58 }, well: 90, wet: 1.4, crops: ['rice',  'mustard',  'peas',  'genda'] },
+  { name: 'Cloud forest clearing', layout: ['TT.H..TT',  'TFFF.FFT',  'GFFF.FFP',  '........',  'GFFF.FFW',  'TTTG.GTT'], start: { water: 54, food: 50, life: 66 }, well: 80, wet: 1.45, crops: ['ginger',  'maize',  'rice',  'peas',  'genda'] },
+  { name: 'Valley village farm', layout: ['TG.H.W.T',  'PFFFF.FG',  'PFFFF.FG',  '........',  'GFFFF.FG',  'TTGG.GTT'], start: { water: 56, food: 56, life: 56 }, well: 85, wet: 1.35, crops: ['rice',  'turmeric',  'mustard',  'maize',  'genda'] },
+  { name: 'The clan family farm', layout: ['TTG.H..WT',  'TFFFFFFFG',  '.........',  'PFFFFFFFG',  '.........',  'GFFFFFFFG',  'TTTGG.GTT'], start: { water: 56, food: 54, life: 60 }, well: 85, wet: 1.35, crops: ['rice',  'ginger',  'turmeric',  'maize',  'mustard',  'peas',  'genda'] },
+];
+MORE_REGIONS[7] = { farms: NORTHEAST, crops: ['rice',  'ginger',  'turmeric',  'maize',  'mustard',  'peas',  'genda'], finale: 'Bihu', heat: 0.2, festivals: {
+  kharif: [{ name: 'Wangala', crop: 'rice', boost: 1.3 }, { name: 'Wangala', crop: 'ginger', boost: 1.3 }],
+  rabi: [{ name: 'Magh Bihu', crop: 'rice', boost: 1.35 }, { name: 'Magh Bihu', crop: 'mustard', boost: 1.3 }],
+  zaid: [{ name: 'Bohag Bihu', crop: 'maize', boost: 1.25 }, { name: 'Bohag Bihu', crop: 'genda', boost: 1.6 }],
+} };
