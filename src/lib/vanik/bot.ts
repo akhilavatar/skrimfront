@@ -8,9 +8,10 @@
  * with their own styles.
  */
 import { GOODS, type GoodId } from './goods';
+import { MILL_RATE_TIMES, SOLAR_COST, SOLAR_POINTS, WAREHOUSE_COST } from './ages';
 import { BUILT_POINTS, DIRTY_GOODS, GIFT, GIFT_POINTS, HUNDI_AMOUNT, HUNDI_SEASONS, hundiOwed } from './shreni';
 import { rng } from './rng';
-import { act, hops, legalActions, linkOf, marketPrice, network, salePreview, townOf, type Action, type BotLevel, type BotStyle, type State } from './sim';
+import { act, hops, legalActions, linkOf, marketPrice, millCost, network, onlinePreview, railCost, salePreview, townOf, type Action, type BotLevel, type BotStyle, type State } from './sim';
 
 export interface Brain {
   /** how much a future sale counts against a sale now (0 to 1) */
@@ -99,6 +100,30 @@ export function valueOf(s: State, a: Action, brain: Brain): number {
     // money kept at the end counts for nothing, so spare money is best given to the guild
     const spare = p.money - GIFT >= 80 ? 0 : 2.5;
     return (GIFT_POINTS + near + mine) * brain.guild - spare;
+  }
+  if (a.kind === 'online') {
+    const pv = onlinePreview(s, a.workshop, a.to)!;
+    return (pv.money / 10) * brain.sell + (p.served.includes(a.to) ? 0 : 10 * Math.min(1.3, brain.explore));
+  }
+  if (a.kind === 'mill') {
+    const w = s.workshops.find((x) => x.id === a.workshop)!;
+    const o = outlet(s, who, w.town, w.good);
+    const extra = Math.min(GOODS[w.good].rate * (MILL_RATE_TIMES - 1), Math.max(0, o.units - GOODS[w.good].rate));
+    const dirty = townOf(s.def, w.town).river ? 6 : 0;
+    return (4 + (extra * o.price * sellSeasons(s) * brain.future) / 10) * brain.workshop - millCost(w.good) / 10 - dirty;
+  }
+  if (a.kind === 'rail') {
+    const l = linkOf(s.def, a.link);
+    const busy = s.workshops.filter((w) => w.owner === who && (w.town === l.a || w.town === l.b) && (w.mill || GOODS[w.good].rate >= 3)).length;
+    return (busy * 1.6 * sellSeasons(s) * brain.future) * brain.road - railCost(l) / 10;
+  }
+  if (a.kind === 'warehouse') {
+    const here = s.workshops.filter((w) => w.owner === who && w.town === a.town && w.stock >= 4).length;
+    return here * 0.8 * sellSeasons(s) * brain.future - WAREHOUSE_COST / 10;
+  }
+  if (a.kind === 'solar') {
+    if (p.money - SOLAR_COST < Math.max(40, brain.reserve)) return -1;
+    return (SOLAR_POINTS + (p.served.includes(a.town) ? 2 : 0)) * brain.guild - (p.money - SOLAR_COST >= 80 ? 0 : 3);
   }
   if (a.kind === 'sell') {
     const pv = salePreview(s, a.workshop, a.to)!;

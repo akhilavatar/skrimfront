@@ -22,11 +22,12 @@ import { inr, useVanikT } from '../lib/vanik/i18n';
 import { cachedAll, levelOpen, loadAll, nextInRegion, saveLevel, starsAt, type RegionProgress } from '../lib/vanik/progress';
 import { getScenario, levelsAvailable } from '../lib/vanik/scenarios';
 import {
-  act, dirtyRiver, goalMet, goalValue, happiness, isLegal, workBuilt, legalActions, linkOf, network, newGame, pratishtha, salePreview, scoreFor, starsFor, townOf, workshopsIn,
+  act, ageOf, dirtyRiver, goalMet, goalValue, happiness, isLegal, millCost, onlinePreview, railCost, workBuilt, legalActions, linkOf, network, newGame, pratishtha, salePreview, scoreFor, starsFor, townOf, workshopsIn,
   type Action, type Goal, type ScenarioDef, type State,
 } from '../lib/vanik/sim';
 import type { Renderer } from '../lib/vanik/render3d';
 import { BOOST_PRICE, type SeasonCard } from '../lib/vanik/seasons';
+import { AGE_EMOJI, SOLAR_COST, WAREHOUSE_COST } from '../lib/vanik/ages';
 import { GIFT, HUNDI_AMOUNT, hundiOwed, HUNDI_SEASONS, WORK_EMOJI } from '../lib/vanik/shreni';
 import { create2D } from '../lib/vanik/render2d';
 
@@ -67,6 +68,7 @@ function ScenarioList({ all, onPlay }: { all: RegionProgress; onPlay: (n: number
         <div className="rounded-2xl p-4 mb-3 border border-white/10" style={{ background: 'linear-gradient(135deg, #78350f, #3f2a1c)' }}>
           <p className="text-3xl leading-none" aria-hidden="true">🐂</p>
           <p className="text-white font-black mt-1">{t('region1')}</p>
+          <p className="text-white/70 text-[11px]">{AGE_EMOJI[ageOf(getScenario(next))]} {t(`age${ageOf(getScenario(next))}`)}</p>
           <p className="text-white/60 text-[11px] font-bold">★ {inr(all[0]?.totalStars ?? 0)}</p>
         </div>
         <button onClick={() => onPlay(next)} className="w-full rounded-2xl p-4 mb-3 flex items-center gap-3 text-left bg-gradient-to-r from-orange-500 to-amber-400">
@@ -257,7 +259,7 @@ function Game({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: 
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
         <div className="flex-1 min-w-0">
           <p className="text-white font-black text-sm truncate">{t('scenario', { n: inr(levelNo) })} · {t('season', { n: s.turn, m: def.turns })}</p>
-          <p className="text-amber-300 text-[11px] font-bold truncate">🎯 {goalText(t, def.goal)} · {t('now', { n: inr(goalNow) })}</p>
+          <p className="text-amber-300 text-[11px] font-bold truncate">{AGE_EMOJI[ageOf(def)]} 🎯 {goalText(t, def.goal)} · {t('now', { n: inr(goalNow) })}</p>
         </div>
         <div className="text-right">
           <div className="px-3 py-1.5 rounded-xl bg-orange-500/20 border border-orange-400/40 text-white text-sm font-black">₹{inr(me.money)}</div>
@@ -291,6 +293,7 @@ function Game({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: 
               <p className="text-white/70 text-xs font-bold mb-2">{t('yourTurn')} · {s.actionsLeft === 1 ? t('actionLeft') : t('actionsLeft', { n: s.actionsLeft })}</p>
               {selected === null ? <p className="text-white/60 text-sm">{t('tapTown')}</p>
                 : <TownPanel s={s} town={selected} onAction={doAction} goodName={goodName} />}
+              <DigitalPanel s={s} onAction={doAction} />
               <HundiPanel s={s} onAction={doAction} />
               <button onClick={() => doAction({ kind: 'pass' })} className="mt-2 w-full py-2.5 rounded-xl bg-white/5 text-white/70 text-xs font-bold">{t('pass')}</button>
               <Log s={s} />
@@ -331,7 +334,7 @@ function TownPanel({ s, town, onAction, goodName }: { s: State; town: number; on
       <p className="text-white/60 text-[11px] mt-1">{wanted.length ? `${t('wants')}: ${wanted.map(([g, n]) => `${GOODS[g].emoji} ${goodName(g)} ×${n}`).join(' · ')}` : t('nothingWanted')}</p>
       <p className="text-white/60 text-[11px]">{tw.makes.length ? `${t('makes')}: ${tw.makes.map((g) => `${GOODS[g].emoji} ${goodName(g)}`).join(' · ')}` : t('makesNone')}</p>
       {here.length > 0 && (
-        <p className="text-white/60 text-[11px]">{t('workshopsHere')}: {here.map((w) => `${GOODS[w.good].emoji} ${w.owner === 0 ? t('yours') : t(s.players[w.owner].name)} (${t('stock', { n: w.stock })})`).join(' · ')}</p>
+        <p className="text-white/60 text-[11px]">{t('workshopsHere')}: {here.map((w) => `${GOODS[w.good].emoji}${w.mill ? ` ${t('mill')}` : ''} ${w.owner === 0 ? t('yours') : t(s.players[w.owner].name)} (${t('stock', { n: w.stock })})`).join(' · ')}</p>
       )}
       {dirtyRiver(s, town) && <p className="text-amber-300/90 text-[11px] mt-1">🟤 {t('dirty')}</p>}
       {s.works.some((w) => w.town === town) && (
@@ -352,6 +355,14 @@ function TownPanel({ s, town, onAction, goodName }: { s: State; town: number; on
         {moves.filter((m): m is Extract<Action, { kind: 'fund' }> => m.kind === 'fund').filter((m) => s.works.find((w) => w.id === m.work)!.town === town).map((m) => { const w = s.works.find((x) => x.id === m.work)!; return (
           <Btn key={`f${m.work}`} tone="bg-sky-500 text-black" onClick={() => onAction(m)}>{WORK_EMOJI[w.kind]} {t('give', { n: GIFT, work: t(`w_${w.kind}`) })}</Btn>
         ); })}
+        {moves.filter((m): m is Extract<Action, { kind: 'mill' }> => m.kind === 'mill').filter((m) => s.workshops.find((w) => w.id === m.workshop)!.town === town).map((m) => { const w = s.workshops.find((x) => x.id === m.workshop)!; return (
+          <Btn key={`m${m.workshop}`} tone="bg-stone-300 text-black" onClick={() => onAction(m)}>🏭 {t('buildMill', { good: `${GOODS[w.good].emoji} ${goodName(w.good)}`, cost: inr(millCost(w.good)) })}<span className="block text-[10px] font-normal opacity-70">{t('millNote')}</span></Btn>
+        ); })}
+        {moves.filter((m): m is Extract<Action, { kind: 'rail' }> => m.kind === 'rail').filter((m) => { const l = linkOf(def, m.link); return l.a === town || l.b === town; }).map((m) => { const l = linkOf(def, m.link); const other = l.a === town ? l.b : l.a; return (
+          <Btn key={`rl${m.link}`} tone="bg-stone-600 text-white" onClick={() => onAction(m)}>🚂 {t('buildRail', { town: t(townOf(def, other).name), cost: inr(railCost(l)) })}</Btn>
+        ); })}
+        {moves.some((m) => m.kind === 'warehouse' && m.town === town) && <Btn tone="bg-amber-700 text-white" onClick={() => onAction({ kind: 'warehouse', town })}>📦 {t('buildWarehouse', { cost: inr(WAREHOUSE_COST) })}</Btn>}
+        {moves.some((m) => m.kind === 'solar' && m.town === town) && <Btn tone="bg-sky-700 text-white" onClick={() => onAction({ kind: 'solar', town })}>☀️ {t('buildSolar', { cost: inr(SOLAR_COST) })}</Btn>}
         {reach.has(town) && !builds.length && tw.makes.length > 0 && workshopsIn(s, town).length >= 2 && <p className="text-white/40 text-[11px]">{t('full')}</p>}
       </div>
     </div>
@@ -379,6 +390,26 @@ function SeasonBanner({ card, def, turn }: { card: SeasonCard; def: ScenarioDef;
         </div>
       )}
     </button>
+  );
+}
+
+/** Age 3: digital orders from your workshops to towns your roads don't reach (the best few). */
+function DigitalPanel({ s, onAction }: { s: State; onAction: (a: Action) => void }) {
+  const { t } = useVanikT();
+  if (ageOf(s.def) < 3) return null;
+  const best = legalActions(s).filter((m): m is Extract<Action, { kind: 'online' }> => m.kind === 'online')
+    .map((m) => ({ m, pv: onlinePreview(s, m.workshop, m.to)!, w: s.workshops.find((x) => x.id === m.workshop)! }))
+    .sort((a, b) => b.pv.money - a.pv.money).slice(0, 3);
+  if (!best.length) return null;
+  return (
+    <div className="mt-2 rounded-xl bg-white/5 p-2.5">
+      <p className="text-white text-xs font-black">📱 {t('digital')}</p>
+      {best.map(({ m, pv, w }) => (
+        <button key={`o${m.workshop}-${m.to}`} onClick={() => onAction(m)} className="mt-1.5 w-full text-left px-3 py-2 rounded-xl bg-violet-500 text-white text-sm font-bold">
+          {t('onlineTo', { n: pv.units, good: `${GOODS[w.good].emoji} ${t(w.good)}`, town: t(townOf(s.def, m.to).name), money: inr(pv.money) })}
+        </button>
+      ))}
+    </div>
   );
 }
 

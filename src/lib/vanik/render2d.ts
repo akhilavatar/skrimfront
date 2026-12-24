@@ -44,6 +44,14 @@ export function create2D(canvas: HTMLCanvasElement, def: ScenarioDef): Renderer 
         ctx.strokeStyle = OWNER_COLOURS[p.id % 4]; ctx.lineWidth = 3 * dpr;
         ctx.beginPath(); ctx.moveTo(ax + off, ay + off); ctx.lineTo(bx + off, by + off); ctx.stroke();
       }
+      for (const p of s.players) for (const lid of p.rails) {
+        const l = def.links.find((x) => x.id === lid)!;
+        const [ax, ay] = townP(l.a), [bx, by] = townP(l.b);
+        const off = (p.id - 1.5) * 3 * dpr;
+        ctx.strokeStyle = '#292524'; ctx.lineWidth = 5 * dpr; ctx.setLineDash([2 * dpr, 3 * dpr]);
+        ctx.beginPath(); ctx.moveTo(ax + off, ay + off); ctx.lineTo(bx + off, by + off); ctx.stroke(); ctx.setLineDash([]);
+      }
+      for (const tid of Object.keys(s.solar)) { const [x, y] = townP(Number(tid)); ctx.fillStyle = '#1d4ed8'; ctx.fillRect(x + 12 * dpr, y - 20 * dpr, 12 * dpr, 7 * dpr); }
       for (const tw of def.towns) {
         const [x, y] = P(tw.x, tw.y);
         if (o.reach.has(tw.id)) { ctx.fillStyle = 'rgba(249,115,22,0.3)'; ctx.beginPath(); ctx.arc(x, y, 18 * dpr, 0, Math.PI * 2); ctx.fill(); }
