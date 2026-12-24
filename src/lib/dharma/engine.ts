@@ -70,17 +70,38 @@ export const WEAPONS: Record<BrotherId, WeaponDef> = {
  * from the front (except while he gets his breath back after a strike, or
  * against a big hit).
  */
-export type FoeKind = 'dummy' | 'soldier' | 'shield' | 'target';
-export interface FoeDef { hp: number; speed: number; reach: number; windup: number; strike: number; recover: number; dmg: number; turn: number; blocks: boolean; r: number; orbit?: number }
+export type FoeKind = 'dummy' | 'soldier' | 'shield' | 'target' | 'archer' | 'chariot' | 'elephant' | 'champion';
+export interface FoeDef {
+  hp: number; speed: number; reach: number; windup: number; strike: number; recover: number; dmg: number; turn: number; blocks: boolean; r: number;
+  orbit?: number;
+  /** shoots blunt practice arrows from a distance, keeping about `keep` away */
+  ranged?: { speed: number; keep: number; range: number };
+  /** charges in a straight line for `time` seconds at `speed` (chariots) */
+  charge?: { speed: number; time: number };
+  /** the strike hits all round (an elephant's stamp) */
+  area?: boolean;
+  /** strikes this many times in a row before getting his breath back (named heroes) */
+  combo?: number;
+  /** a named hero in a story duel steps back and lowers his weapon when beaten, instead of kneeling */
+  yields?: boolean;
+}
 export const FOES: Record<FoeKind, FoeDef> = {
   dummy: { hp: 3, speed: 0, reach: 0, windup: 0, strike: 0, recover: 0, dmg: 0, turn: 0, blocks: false, r: 0.4 },
   soldier: { hp: 4, speed: 2.6, reach: 1.25, windup: 0.6, strike: 0.12, recover: 0.65, dmg: 1, turn: 6, blocks: false, r: 0.4 },
   shield: { hp: 6, speed: 2.1, reach: 1.25, windup: 0.75, strike: 0.12, recover: 0.8, dmg: 1, turn: 3, blocks: true, r: 0.45 },
   // a straw target carried round the field on a turning frame (archery practice)
   target: { hp: 2, speed: 0, reach: 0, windup: 0, strike: 0, recover: 0, dmg: 0, turn: 0, blocks: false, r: 0.4, orbit: 0.45 },
+  // the armies: archers who keep their distance, chariots that charge in a line, stylised elephants that stamp all round
+  archer: { hp: 3, speed: 2.2, reach: 0, windup: 0.8, strike: 0.05, recover: 1.2, dmg: 1, turn: 5, blocks: false, r: 0.4, ranged: { speed: 9, keep: 5.5, range: 9 } },
+  chariot: { hp: 8, speed: 1.2, reach: 7, windup: 0.9, strike: 1.1, recover: 1.3, dmg: 2, turn: 2.2, blocks: false, r: 0.8, charge: { speed: 9, time: 1.1 } },
+  elephant: { hp: 14, speed: 1.1, reach: 2.1, windup: 1.1, strike: 0.15, recover: 1.3, dmg: 2, turn: 1.6, blocks: false, r: 0.95, area: true },
+  // a named hero in a hand-made story duel: the level sets his name, strength and style (see LevelDef.duel)
+  champion: { hp: 12, speed: 2.6, reach: 1.5, windup: 0.55, strike: 0.12, recover: 0.9, dmg: 1, turn: 5, blocks: true, r: 0.45, combo: 2, yields: true },
 };
+/** How a wave's foes stand when they come on: spread round the edge, in a line, a wedge, or a block. */
+export type Formation = 'ring' | 'line' | 'wedge' | 'block';
 
-export interface Wave { kind: FoeKind; count: number }
+export interface Wave { kind: FoeKind; count: number; form?: Formation }
 export type LevelKind = 'normal' | 'challenge' | 'boss' | 'finale' | 'story';
 export interface LevelDef {
   id: number;
@@ -97,6 +118,11 @@ export interface LevelDef {
   brothers?: BrotherId[];
   /** a short neutral title key (trial levels) */
   title?: string;
+  /**
+   * A story duel with a named hero (only in hand-made story levels): his name
+   * key for the text, the weapon he fights with, and his strength.
+   */
+  duel?: { name: string; style: 'mace' | 'sword' | 'spear' | 'bow'; hp: number; dmg?: number; speed?: number };
   /** an archery level at the turning fish target, played with Swayamvar Teer's rules (see the FishEye shot) */
   fisheye?: TeerLevel;
 }
@@ -109,13 +135,13 @@ export interface Input { mx: number; mz: number; attack: boolean; dodge: boolean
 export const NO_INPUT: Input = { mx: 0, mz: 0, attack: false, dodge: false, special: false };
 
 export type FoeState = 'walk' | 'windup' | 'strike' | 'recover' | 'stun' | 'kneel';
-export interface Foe { id: number; kind: FoeKind; x: number; z: number; face: number; hp: number; state: FoeState; t: number; vx: number; vz: number; hitBy: number }
+export interface Foe { id: number; kind: FoeKind; x: number; z: number; face: number; hp: number; state: FoeState; t: number; vx: number; vz: number; hitBy: number; combo: number; hitHero: boolean }
 export interface Hero { x: number; z: number; face: number; hp: number; invuln: number; swing: number; swingId: number; combo: number; comboT: number; cd: number; dodge: number; dodgeCd: number; dx: number; dz: number; special: number; big: boolean; drawT: number; brother: BrotherId; switchCd: number; foresight: number; dash: number; dashDir: number; dashHit: number[] }
 export interface Arrow { x: number; z: number; vx: number; vz: number; dmg: number; left: number; pierce: boolean; hit: number[] }
 export type EventKind = 'switch' | 'heal' | 'swing' | 'hit' | 'block' | 'defeat' | 'hurt' | 'smash' | 'dodge' | 'special' | 'wave' | 'win' | 'lose' | 'shoot';
 export interface GameEvent { kind: EventKind; x: number; z: number }
 export interface State {
-  t: number; hero: Hero; foes: Foe[]; arrows: Arrow[]; wave: number; status: 'playing' | 'won' | 'lost';
+  t: number; hero: Hero; foes: Foe[]; arrows: Arrow[]; foeArrows: Arrow[]; wave: number; defs: Record<FoeKind, FoeDef>; status: 'playing' | 'won' | 'lost';
   defeated: number; hurt: number; prev: Input; events: GameEvent[]; nextId: number; rnd: () => number;
 }
 
@@ -126,23 +152,51 @@ export const weaponOf = (l: LevelDef, s?: State): WeaponDef => WEAPONS[s?.hero.b
 export const SWITCH_CD = 1.5;
 export const DASH_V = 16;
 
+/** The foe table for a level: the usual foes, with the named hero of a story duel set from the level. */
+export function defsFor(l: LevelDef): Record<FoeKind, FoeDef> {
+  const d = { ...FOES };
+  if (l.duel) {
+    const c = { ...FOES.champion, hp: l.duel.hp, dmg: l.duel.dmg ?? 1, speed: l.duel.speed ?? FOES.champion.speed };
+    if (l.duel.style === 'spear') { c.reach = 2.1; c.combo = 1; c.windup = 0.65; }
+    if (l.duel.style === 'mace') { c.reach = 1.6; c.combo = 2; c.windup = 0.6; }
+    if (l.duel.style === 'bow') { c.ranged = { speed: 11, keep: 6, range: 11 }; c.reach = 0; c.blocks = false; c.combo = 2; c.windup = 0.6; }
+    d.champion = c;
+  }
+  return d;
+}
+
 function spawnWave(s: State, l: LevelDef, w: number) {
   const list = l.waves[w] ?? [];
   const total = list.reduce((a, x) => a + x.count, 0);
   let k = 0;
   const start = s.rnd() * Math.PI * 2;
-  for (const g of list) for (let i = 0; i < g.count; i++, k++) {
-    const a = start + (k / Math.max(1, total)) * Math.PI * 2;
-    const r = l.arenaR * (g.kind === 'dummy' ? 0.45 + s.rnd() * 0.25 : g.kind === 'target' ? 0.6 + s.rnd() * 0.2 : 0.82);
-    const x = Math.cos(a) * r, z = Math.sin(a) * r;
-    s.foes.push({ id: s.nextId++, kind: g.kind, x, z, face: Math.atan2(-z, -x), hp: FOES[g.kind].hp, state: 'walk', t: s.rnd() * 0.5, vx: 0, vz: 0, hitBy: -1 });
+  for (const g of list) {
+    // a formation stands together on one side of the field, facing the brother
+    const side = start + s.rnd() * 0.6, R0 = l.arenaR * 0.78;
+    const fx = Math.cos(side), fz = Math.sin(side), px = -fz, pz = fx;
+    for (let i = 0; i < g.count; i++, k++) {
+      let x: number, z: number;
+      if (g.form && g.form !== 'ring') {
+        const n = g.count, c = i - (n - 1) / 2;
+        let back = 0, across = c * 1.1;
+        if (g.form === 'wedge') back = Math.abs(c) * 0.9;
+        if (g.form === 'block') { const cols = Math.ceil(Math.sqrt(n)); across = ((i % cols) - (cols - 1) / 2) * 1.1; back = Math.floor(i / cols) * 1.1; }
+        x = fx * (R0 + back * 0.6) + px * across; z = fz * (R0 + back * 0.6) + pz * across;
+        const r = Math.hypot(x, z), m = l.arenaR - 0.6; if (r > m) { x *= m / r; z *= m / r; }
+      } else {
+        const a = start + (k / Math.max(1, total)) * Math.PI * 2;
+        const r = l.arenaR * (g.kind === 'dummy' ? 0.45 + s.rnd() * 0.25 : g.kind === 'target' ? 0.6 + s.rnd() * 0.2 : 0.82);
+        x = Math.cos(a) * r; z = Math.sin(a) * r;
+      }
+      s.foes.push({ id: s.nextId++, kind: g.kind, x, z, face: Math.atan2(-z, -x), hp: s.defs[g.kind].hp, state: 'walk', t: s.rnd() * 0.5, vx: 0, vz: 0, hitBy: -1, combo: 0, hitHero: false });
+    }
   }
   s.events.push({ kind: 'wave', x: 0, z: 0 });
 }
 
 export function newState(l: LevelDef): State {
   const s: State = {
-    t: 0, foes: [], arrows: [], wave: 0, status: 'playing', defeated: 0, hurt: 0, prev: NO_INPUT, events: [], nextId: 1, rnd: rng(l.seed * 7919 + 13),
+    t: 0, foes: [], arrows: [], foeArrows: [], wave: 0, defs: defsFor(l), status: 'playing', defeated: 0, hurt: 0, prev: NO_INPUT, events: [], nextId: 1, rnd: rng(l.seed * 7919 + 13),
     hero: { x: 0, z: 0, face: -Math.PI / 2, hp: HEARTS, invuln: 0, swing: -1, swingId: 0, combo: 0, comboT: 0, cd: 0, dodge: 0, dodgeCd: 0, dx: 0, dz: 0, special: 0, big: false, drawT: -1, brother: l.brother, switchCd: 0, foresight: 0, dash: 0, dashDir: 0, dashHit: [] },
   };
   spawnWave(s, l, 0);
@@ -187,7 +241,7 @@ export function step(s: State, l: LevelDef, inp: Input): void {
     h.x += Math.cos(h.dashDir) * DASH_V * DT; h.z += Math.sin(h.dashDir) * DASH_V * DT; h.dash = Math.max(0, h.dash - DT);
     for (const f of s.foes) {
       if (!alive(f) || h.dashHit.includes(f.id)) continue;
-      if (Math.hypot(f.x - h.x, f.z - h.z) <= W.special.r + FOES[f.kind].r) {
+      if (Math.hypot(f.x - h.x, f.z - h.z) <= W.special.r + s.defs[f.kind].r) {
         h.dashHit.push(f.id);
         hitFoe(s, f, W.special.dmg, 6, true, h.dashDir);
         if (alive(f)) { f.state = 'stun'; f.t = W.special.stun; }
@@ -205,7 +259,7 @@ export function step(s: State, l: LevelDef, inp: Input): void {
 
   // the bow: hold to draw, let go to shoot
   const bow = W.bow;
-  const closeFoe = bow ? s.foes.some((f) => alive(f) && FOES[f.kind].speed > 0 && Math.hypot(f.x - h.x, f.z - h.z) < W.reach + FOES[f.kind].r) : false;
+  const closeFoe = bow ? s.foes.some((f) => alive(f) && s.defs[f.kind].speed > 0 && Math.hypot(f.x - h.x, f.z - h.z) < W.reach + s.defs[f.kind].r) : false;
   if (bow && !closeFoe) {
     if (inp.attack && h.drawT < 0 && h.cd === 0 && h.dodge === 0) h.drawT = 0;
     if (h.drawT >= 0) {
@@ -243,7 +297,7 @@ export function step(s: State, l: LevelDef, inp: Input): void {
       for (const f of s.foes) {
         if (!alive(f)) continue;
         const dx = f.x - h.x, dz = f.z - h.z, d = Math.hypot(dx, dz);
-        if (d > reach + FOES[f.kind].r) continue;
+        if (d > reach + s.defs[f.kind].r) continue;
         if (arc < Math.PI && Math.abs(angDiff(Math.atan2(dz, dx), h.face)) > arc) continue;
         hitFoe(s, f, dmg + (h.foresight > 0 ? 1 : 0), b ? b.knock : 2, !!(b && b.breaks), Math.atan2(dz, dx));
       }
@@ -274,7 +328,7 @@ export function step(s: State, l: LevelDef, inp: Input): void {
     for (const f of s.foes) {
       if (!alive(f)) continue;
       const dx = f.x - h.x, dz = f.z - h.z;
-      if (Math.hypot(dx, dz) <= W.special.r + FOES[f.kind].r) { if (W.special.dmg > 0) hitFoe(s, f, W.special.dmg, 5, true, Math.atan2(dz, dx)); if (alive(f) && FOES[f.kind].speed > 0) { f.state = 'stun'; f.t = W.special.stun; } }
+      if (Math.hypot(dx, dz) <= W.special.r + s.defs[f.kind].r) { if (W.special.dmg > 0) hitFoe(s, f, W.special.dmg, 5, true, Math.atan2(dz, dx)); if (alive(f) && s.defs[f.kind].speed > 0) { f.state = 'stun'; f.t = W.special.stun; } }
     }
   }
 
@@ -283,7 +337,7 @@ export function step(s: State, l: LevelDef, inp: Input): void {
     a.x += a.vx * DT; a.z += a.vz * DT; a.left -= Math.hypot(a.vx, a.vz) * DT;
     for (const f of s.foes) {
       if (!alive(f) || a.hit.includes(f.id) || a.left <= 0) continue;
-      if (Math.hypot(f.x - a.x, f.z - a.z) > FOES[f.kind].r + 0.12) continue;
+      if (Math.hypot(f.x - a.x, f.z - a.z) > s.defs[f.kind].r + 0.12) continue;
       a.hit.push(f.id);
       hitFoe(s, f, a.dmg, a.pierce ? 3 : 1.5, a.pierce, Math.atan2(a.vz, a.vx));
       if (!a.pierce) a.left = 0;
@@ -294,7 +348,7 @@ export function step(s: State, l: LevelDef, inp: Input): void {
 
   // foes
   for (const f of s.foes) {
-    const def = FOES[f.kind];
+    const def = s.defs[f.kind];
     f.x += f.vx * DT; f.z += f.vz * DT;
     if (def.orbit && f.state !== 'kneel') {
       const a = Math.atan2(f.z, f.x) + def.orbit * (f.id % 2 ? 1 : -1) * DT, r = Math.hypot(f.x, f.z);
@@ -306,57 +360,95 @@ export function step(s: State, l: LevelDef, inp: Input): void {
     const dx = h.x - f.x, dz = h.z - f.z, d = Math.hypot(dx, dz);
     const want = Math.atan2(dz, dx);
     if (f.state === 'stun') { f.t -= DT; if (f.t <= 0) { f.state = 'walk'; f.t = 0; } continue; }
-    if (f.state === 'walk' || f.state === 'windup') {
+    // a charging chariot keeps its line; everyone else turns to face the brother
+    if (f.state === 'walk' || (f.state === 'windup' && !def.charge)) {
       const turn = clamp(angDiff(want, f.face), -def.turn * DT, def.turn * DT);
       f.face += turn;
+    } else if (f.state === 'windup' && def.charge) {
+      f.face += clamp(angDiff(want, f.face), -def.turn * 0.5 * DT, def.turn * 0.5 * DT);
     }
+    const slowBy = h.foresight > 0 ? 1.8 : 1;
     if (f.state === 'walk') {
-      if (d > def.reach * 0.85) { f.x += Math.cos(f.face) * def.speed * DT; f.z += Math.sin(f.face) * def.speed * DT; }
-      f.t += DT;
-      if (d <= def.reach + 0.15 && f.t > 0.35) { f.state = 'windup'; f.t = 0; }
+      if (def.ranged) {
+        // archers keep their distance
+        const step = d > def.ranged.keep + 0.5 ? 1 : d < def.ranged.keep - 1.5 ? -0.8 : 0;
+        f.x += Math.cos(want) * def.speed * step * DT; f.z += Math.sin(want) * def.speed * step * DT;
+        f.t += DT;
+        if (d <= def.ranged.range && f.t > 0.6 && Math.abs(angDiff(want, f.face)) < 0.3) { f.state = 'windup'; f.t = 0; }
+      } else {
+        if (d > def.reach * 0.85 || def.charge) { const sp = def.charge && d < 3 ? -def.speed : def.speed; f.x += Math.cos(f.face) * sp * DT; f.z += Math.sin(f.face) * sp * DT; }
+        f.t += DT;
+        const lined = !def.charge || Math.abs(angDiff(want, f.face)) < 0.25;
+        if (d <= def.reach + 0.15 && f.t > (def.charge ? 1 : 0.35) && lined && (!def.charge || d > 2.5)) { f.state = 'windup'; f.t = 0; }
+      }
     } else if (f.state === 'windup') {
       f.t += DT;
-      if (f.t >= def.windup * (h.foresight > 0 ? 1.8 : 1)) { f.state = 'strike'; f.t = 0; }
+      if (f.t >= def.windup * slowBy) { f.state = 'strike'; f.t = 0; f.hitHero = false; }
     } else if (f.state === 'strike') {
-      if (f.t === 0) {
-        const inFront = Math.abs(angDiff(want, f.face)) < Math.PI / 3;
-        if (d <= def.reach + HERO_R && inFront && h.invuln === 0 && h.dodge === 0 && h.dash === 0) {
-          h.hp -= def.dmg; s.hurt += def.dmg; h.invuln = INVULN;
-          s.events.push({ kind: 'hurt', x: h.x, z: h.z });
+      if (def.charge) {
+        // the chariot rolls straight on; touching it hurts
+        f.x += Math.cos(f.face) * def.charge.speed * DT; f.z += Math.sin(f.face) * def.charge.speed * DT;
+        if (!f.hitHero && Math.hypot(h.x - f.x, h.z - f.z) <= def.r + HERO_R) { f.hitHero = true; hurtHero(s, def.dmg); }
+        f.t += DT;
+        const r = Math.hypot(f.x, f.z);
+        if (f.t >= def.charge.time || r > l.arenaR - def.r - 0.05) { f.state = 'recover'; f.t = 0; }
+      } else {
+        if (f.t === 0) {
+          if (def.ranged) {
+            const sp = def.ranged.speed, dir = f.face;
+            s.foeArrows.push({ x: f.x + Math.cos(dir) * 0.5, z: f.z + Math.sin(dir) * 0.5, vx: Math.cos(dir) * sp, vz: Math.sin(dir) * sp, dmg: def.dmg, left: def.ranged.range + 2, pierce: false, hit: [] });
+            s.events.push({ kind: 'shoot', x: f.x, z: f.z });
+          } else {
+            const inFront = def.area || Math.abs(angDiff(want, f.face)) < Math.PI / 3;
+            if (def.area) s.events.push({ kind: 'smash', x: f.x, z: f.z });
+            if (d <= def.reach + HERO_R && inFront) hurtHero(s, def.dmg);
+          }
+        }
+        f.t += DT;
+        if (f.t >= def.strike) {
+          f.combo++;
+          // a named hero strikes again before getting his breath back
+          if (def.combo && f.combo < def.combo) { f.state = 'windup'; f.t = def.windup * 0.45 * slowBy; }
+          else { f.state = 'recover'; f.t = 0; f.combo = 0; }
         }
       }
-      f.t += DT;
-      if (f.t >= def.strike) { f.state = 'recover'; f.t = 0; }
     } else if (f.state === 'recover') {
       f.t += DT;
       if (f.t >= def.recover) { f.state = 'walk'; f.t = 0; }
     }
   }
+  // the army's practice arrows
+  for (const a of s.foeArrows) {
+    a.x += a.vx * DT; a.z += a.vz * DT; a.left -= Math.hypot(a.vx, a.vz) * DT;
+    if (Math.hypot(h.x - a.x, h.z - a.z) <= HERO_R + 0.1 && a.left > 0) { a.left = 0; hurtHero(s, a.dmg); }
+    if (Math.hypot(a.x, a.z) > l.arenaR + 1) a.left = 0;
+  }
+  s.foeArrows = s.foeArrows.filter((a) => a.left > 0);
   // foes keep apart, and inside the arena
   for (let i = 0; i < s.foes.length; i++) {
     const a = s.foes[i]; if (!alive(a)) continue;
     for (let j = i + 1; j < s.foes.length; j++) {
       const b = s.foes[j]; if (!alive(b)) continue;
-      const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1e-6, min = FOES[a.kind].r + FOES[b.kind].r;
+      const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1e-6, min = s.defs[a.kind].r + s.defs[b.kind].r;
       if (d < min) { const p = (min - d) / 2; a.x -= (dx / d) * p; a.z -= (dz / d) * p; b.x += (dx / d) * p; b.z += (dz / d) * p; }
     }
-    const r = Math.hypot(a.x, a.z), m = l.arenaR - FOES[a.kind].r;
+    const r = Math.hypot(a.x, a.z), m = l.arenaR - s.defs[a.kind].r;
     if (r > m) { a.x *= m / r; a.z *= m / r; }
   }
   // beaten foes fade away after kneeling
-  s.foes = s.foes.filter((f) => !(f.state === 'kneel' && f.t > KNEEL_T));
+  s.foes = s.foes.filter((f) => !(f.state === 'kneel' && f.t > KNEEL_T && !s.defs[f.kind].yields));
 
   if (h.hp <= 0) { h.hp = 0; s.status = 'lost'; s.events.push({ kind: 'lose', x: h.x, z: h.z }); }
   else if (!s.foes.some(alive)) {
     if (s.wave + 1 < l.waves.length) { s.wave++; spawnWave(s, l, s.wave); }
-    else if (!s.foes.length || s.foes.every((f) => f.state === 'kneel')) { s.status = 'won'; s.events.push({ kind: 'win', x: h.x, z: h.z }); }
+    else if (!s.foes.length || s.foes.every((f) => f.state === 'kneel' && (f.t > 0.6 || s.defs[f.kind].yields))) { s.status = 'won'; s.events.push({ kind: 'win', x: h.x, z: h.z }); }
   }
   if (s.status === 'playing' && s.t >= l.time) { s.status = 'lost'; s.events.push({ kind: 'lose', x: h.x, z: h.z }); }
   s.prev = inp;
 }
 
 function hitFoe(s: State, f: Foe, dmg: number, knock: number, breaks: boolean, dir: number) {
-  const def = FOES[f.kind];
+  const def = s.defs[f.kind];
   // a shield blocks a normal hit from the front, unless its bearer is getting his breath back
   if (def.blocks && !breaks && f.state !== 'recover' && f.state !== 'stun' && Math.abs(angDiff(dir + Math.PI, f.face)) < Math.PI / 3) {
     s.events.push({ kind: 'block', x: f.x, z: f.z });
@@ -365,8 +457,15 @@ function hitFoe(s: State, f: Foe, dmg: number, knock: number, breaks: boolean, d
   f.hp -= dmg;
   f.vx += Math.cos(dir) * knock; f.vz += Math.sin(dir) * knock;
   s.events.push({ kind: 'hit', x: f.x, z: f.z });
-  if (f.hp <= 0) { f.state = 'kneel'; f.t = 0; s.defeated++; s.events.push({ kind: 'defeat', x: f.x, z: f.z }); }
+  if (f.hp <= 0) { f.hp = 0; f.state = 'kneel'; f.t = 0; s.defeated++; s.events.push({ kind: 'defeat', x: f.x, z: f.z }); }
   else if (f.state === 'windup' && breaks) { f.state = 'stun'; f.t = 0.8; }
+}
+
+function hurtHero(s: State, dmg: number) {
+  const h = s.hero;
+  if (h.invuln > 0 || h.dodge > 0 || h.dash > 0) return;
+  h.hp -= dmg; s.hurt += dmg; h.invuln = INVULN;
+  s.events.push({ kind: 'hurt', x: h.x, z: h.z });
 }
 
 /** The direction to shoot: the player's aim, else the nearest foe in range (leading a moving one), else null. */
@@ -376,15 +475,16 @@ function aimOf(s: State, inp: Input, speed: number, range: number): number | nul
   let best: Foe | null = null, bd = range;
   for (const f of s.foes) if (alive(f)) { const d = Math.hypot(f.x - h.x, f.z - h.z); if (d < bd) { bd = d; best = f; } }
   if (!best) return null;
-  const v = velocityOf(best);
+  const v = velocityOf(s, best);
   const tt = bd / speed;
   return Math.atan2(best.z + v.z * tt - h.z, best.x + v.x * tt - h.x);
 }
 /** How a foe is moving right now (for leading a shot). */
-function velocityOf(f: Foe): { x: number; z: number } {
-  const def = FOES[f.kind];
+function velocityOf(s: State, f: Foe): { x: number; z: number } {
+  const def = s.defs[f.kind];
   if (def.orbit) { const r = Math.hypot(f.x, f.z), w = def.orbit * (f.id % 2 ? 1 : -1); return { x: -Math.sin(Math.atan2(f.z, f.x)) * r * w, z: Math.cos(Math.atan2(f.z, f.x)) * r * w }; }
-  if (f.state === 'walk' && def.speed > 0) return { x: Math.cos(f.face) * def.speed, z: Math.sin(f.face) * def.speed };
+  if (f.state === 'strike' && def.charge) return { x: Math.cos(f.face) * def.charge.speed, z: Math.sin(f.face) * def.charge.speed };
+  if (f.state === 'walk' && def.speed > 0 && !def.ranged) return { x: Math.cos(f.face) * def.speed, z: Math.sin(f.face) * def.speed };
   return { x: 0, z: 0 };
 }
 function shootArrow(s: State, dir: number, bow: NonNullable<WeaponDef['bow']>, power: number, dmg?: number) {

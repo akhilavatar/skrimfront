@@ -118,7 +118,7 @@ function LevelMap({ all, onPlay }: { all: PartProgress; onPlay: (n: number) => v
 // ---------------------------------------------------------------- one battle
 
 type Phase = 'ready' | 'playing' | 'result';
-interface Hud { brother: BrotherId; foresight: boolean; hearts: number; wave: number; waves: number; left: number; time: number; special: number; foes: number }
+interface Hud { duelHp: number; brother: BrotherId; foresight: boolean; hearts: number; wave: number; waves: number; left: number; time: number; special: number; foes: number }
 
 function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: PartProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t } = useDharmaT();
@@ -128,7 +128,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
   const phaseRef = useRef<Phase>('ready');
   phaseRef.current = phase;
   const stateRef = useRef<State | null>(null);
-  const [hud, setHud] = useState<Hud>({ brother: level?.brother ?? 'bhima', foresight: false, hearts: HEARTS, wave: 1, waves: level?.waves.length ?? 1, left: level ? foesIn(level) : 0, time: level?.time ?? 0, special: 0, foes: 0 });
+  const [hud, setHud] = useState<Hud>({ duelHp: 1, brother: level?.brother ?? 'bhima', foresight: false, hearts: HEARTS, wave: 1, waves: level?.waves.length ?? 1, left: level ? foesIn(level) : 0, time: level?.time ?? 0, special: 0, foes: 0 });
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
   const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
   const [intro, setIntro] = useState<string[]>(() => (level ? newThings(level) : []));
@@ -268,7 +268,8 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
         const alive = s.foes.filter((f) => f.state !== 'kneel').length;
         const later = level.waves.slice(s.wave + 1).reduce((a, w) => a + w.reduce((b, x) => b + x.count, 0), 0);
         setDrawUi(W.bow && s.hero.drawT >= 0 ? Math.min(1, s.hero.drawT / W.bow.draw) : 0);
-        setHud({ brother: s.hero.brother, foresight: s.hero.foresight > 0, hearts: s.hero.hp, wave: s.wave + 1, waves: level.waves.length, left: alive + later, time: Math.max(0, Math.ceil(level.time - s.t)), special: s.hero.special / W.special.charge, foes: alive });
+        const champ = s.foes.find((f) => f.kind === 'champion');
+        setHud({ duelHp: champ ? champ.hp / s.defs.champion.hp : 0, brother: s.hero.brother, foresight: s.hero.foresight > 0, hearts: s.hero.hp, wave: s.wave + 1, waves: level.waves.length, left: alive + later, time: Math.max(0, Math.ceil(level.time - s.t)), special: s.hero.special / W.special.charge, foes: alive });
       }
       raf = requestAnimationFrame(loop);
     };
@@ -305,7 +306,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
       </div>
     );
   }
-  const kindLabel = level.kind === 'normal' || level.kind === 'story' ? t('trial') : t(`kind_${level.kind}`);
+  const kindLabel = level.kind === 'normal' ? t('trial') : level.kind === 'story' && level.title ? t(`title_${level.title}`) : t(`kind_${level.kind}`);
   const press = (k: 'attack' | 'dodge' | 'special', v: boolean) => { btn.current[k] = v; };
   const isBow = hud.brother === 'arjuna';
   const team = level.brothers && level.brothers.length > 1 ? level.brothers : null;
@@ -374,6 +375,13 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
         )}
       </div>
 
+      {level.duel && phase === 'playing' && (
+        <div className="absolute left-1/2 top-[3.9rem] -translate-x-1/2 z-10 w-48 text-center pointer-events-none">
+          <p className="text-amber-200 text-[11px] font-black drop-shadow">{t(`name_${level.duel.name}`)}</p>
+          <div className="h-2 rounded-full bg-black/50 overflow-hidden border border-white/20"><div className="h-full bg-amber-400" style={{ width: `${Math.max(0, hud.duelHp) * 100}%` }} /></div>
+          <p className="text-white/70 text-[10px] mt-0.5 drop-shadow">{t('duelGuard')}</p>
+        </div>
+      )}
       {hud.foresight && phase === 'playing' && <div className="absolute left-1/2 top-[3.9rem] -translate-x-1/2 z-10 px-3 py-1 rounded-full bg-violet-300 text-black text-[11px] font-black pointer-events-none">👁 {t('foresightOn')}</div>}
       {team && phase === 'playing' && (
         <div className="absolute left-3 top-[5.6rem] z-10 flex flex-col gap-1.5">

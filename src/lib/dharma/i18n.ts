@@ -117,6 +117,14 @@ export const T: Record<string, Row> = {
   intro_switch: ['More than one brother can fight here. Tap a brother on the left to switch (a short wait between switches).'],
   how_yudhishthira: ['Yudhishthira: the spear reaches far but only straight ahead. Calm gives back a heart.'],
   how_nakula: ['Nakula: quick cuts and a fast horse. Charge rides through the foes ahead.'],
+  kind_story: ['Story duel'],
+  title_duel_tournament: ['The mace display at the tournament'],
+  name_duryodhana: ['Duryodhana'],
+  duelGuard: ['Break his guard: the duel stops there'],
+  intro_archer: ['Archers keep their distance and shoot blunt practice arrows. Roll across an arrow’s path, then run them down.'],
+  intro_chariot: ['A chariot lines up and charges straight. Step or roll to the side, then strike while it turns round.'],
+  intro_elephant: ['A painted war elephant stamps all round it. Watch the wide red ring and stay out of it, then strike.'],
+  intro_champion: ['A duel with a named hero from the story. He guards from the front and strikes twice in a row. Strike after his second blow.'],
   how_sahadeva: ['Sahadeva: Foresee shows violet rings under foes who will strike next, and slows them.'],
 };
 

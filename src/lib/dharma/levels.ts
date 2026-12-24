@@ -63,6 +63,21 @@ HAND_MADE.push(
   lvl(30, [w({ kind: 'soldier', count: 3 }), w({ kind: 'shield', count: 2 }, { kind: 'soldier', count: 2 })], 60),
 );
 
+/** Mock battles with the practice troops of Hastinapur's army: archers, chariots and elephants, in formations. */
+HAND_MADE.push(
+  lvl(31, [w({ kind: 'archer', count: 2 })], 35),
+  lvl(32, [w({ kind: 'soldier', count: 4, form: 'line' })], 40),
+  lvl(33, [w({ kind: 'soldier', count: 3, form: 'wedge' }), w({ kind: 'archer', count: 2, form: 'line' })], 55),
+  lvl(34, [w({ kind: 'chariot', count: 1 })], 45),
+  arjuna(35, [w({ kind: 'archer', count: 3, form: 'line' }), w({ kind: 'soldier', count: 3, form: 'wedge' })], 55),
+  lvl(36, [w({ kind: 'elephant', count: 1 })], 50),
+  arjuna(37, [w({ kind: 'chariot', count: 1 }), w({ kind: 'archer', count: 2 }, { kind: 'shield', count: 2, form: 'line' })], 60),
+  yud(38, [w({ kind: 'shield', count: 4, form: 'block' })], 55),
+  nak(39, [w({ kind: 'archer', count: 4 }), w({ kind: 'chariot', count: 1 }, { kind: 'soldier', count: 2 })], 70),
+  // a story duel: the mace display at the tournament of skill, stopped before anyone is hurt (the duel ends when his guard breaks)
+  lvl(40, [w({ kind: 'champion', count: 1 })], 75, { kind: 'story', title: 'duel_tournament', duel: { name: 'duryodhana', style: 'mace', hp: 14, dmg: 1 } }),
+);
+
 /** How many levels exist so far (players never see this number). */
 export function levelsAvailable(): number { return HAND_MADE.length; }
 export function getLevel(n: number): LevelDef {
