@@ -4,6 +4,7 @@
  */
 import { LANE, type OverDef } from './sim';
 import { gullyTheme } from './theme';
+import { bowlerNamed } from './bowlers';
 import { BALL_COLOUR, KID_COLOURS, type Renderer, type View } from './view';
 
 export function create2D(canvas: HTMLCanvasElement, over: OverDef): Renderer {
@@ -61,7 +62,8 @@ export function create2D(canvas: HTMLCanvasElement, over: OverDef): Renderer {
       // kids, far to near
       over.fielders.map((f, i) => ({ f, i })).sort((a, b) => b.f.y - a.f.y).forEach(({ f, i }) => kid(f.x, f.y, KID_COLOURS[(over.id + i + 1) % KID_COLOURS.length], v.catcher === i));
       const run = Math.min(1, v.bowler);
-      kid(0.35, LANE.pitch + 5.5 * (1 - run), KID_COLOURS[over.id % KID_COLOURS.length]);
+      const bst = bowlerNamed(over.bowler).style;
+      kid(0.35, LANE.pitch + (bst === 'fast' ? 7 : bst === 'spin' || bst === 'slow' ? 3 : 5) * (1 - run), KID_COLOURS[over.id % KID_COLOURS.length]);
       // ball and its shadow
       if (v.ball) {
         const g = pr(v.ball.x, v.ball.y, 0), b = pr(v.ball.x, v.ball.y, v.ball.h);

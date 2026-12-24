@@ -4,6 +4,7 @@
  * comes in the next rounds. The number of overs is never shown to players.
  */
 import type { Delivery, LaneWindow, OverDef } from './sim';
+import { bowlerNamed } from './bowlers';
 
 export const GULLY_SIZE = 1000;
 
@@ -17,8 +18,15 @@ const WIN1: LaneWindow[] = [
 ];
 const KIDS = [{ x: -2.2, y: 9, name: 'Munni' }, { x: 2.4, y: 15, name: 'Golu' }];
 
+/** A spinner's ball slows after the bounce and turns; a wobbly one moves a little. */
+function styled(bowler: string, ds: Delivery[]): Delivery[] {
+  const st = bowlerNamed(bowler).style;
+  return ds.map((d, i) => st === 'spin' ? { ...d, after: 0.84, turn: i % 2 ? -0.3 : 0.3 }
+    : st === 'wobble' ? { ...d, after: 0.92, turn: i % 2 ? 0.15 : -0.15 }
+    : st === 'medium' ? { ...d, after: 0.97, turn: i % 3 === 1 ? 0.1 : 0 } : d);
+}
 const over = (id: number, bowler: string, deliveries: Delivery[], target: number, o: Partial<OverDef> = {}): OverDef => ({
-  id, gully: 1, seed: id, bowler, ball: 'tape', deliveries, target, window: 0.22,
+  id, gully: 1, seed: id, bowler, ball: bowlerNamed(bowler).ball, deliveries: styled(bowler, deliveries), target, window: 0.22,
   lane: { width: 8, end: 26 }, windows: WIN1, fielders: KIDS, kind: id % 10 === 0 ? 'challenge' : 'normal', ...o,
 });
 

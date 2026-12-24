@@ -33,6 +33,10 @@ export interface Delivery {
   bounce: number;
   /** a miss on this ball hits the stumps */
   onStumps: boolean;
+  /** how far it turns or seams after the bounce, -1 (to leg) … 1 (to off); adds to the line */
+  turn?: number;
+  /** its speed after the bounce, as a share of the speed before (a spinner's ball slows, a tape ball skids on) */
+  after?: number;
 }
 export interface LaneWindow { side: -1 | 1; from: number; to: number; low: number; high: number }
 export interface Fielder { x: number; y: number; name: string }
@@ -69,7 +73,20 @@ export const CATCH_REACH = 1.8;
 /** Below this shot quality the ball only takes an edge. */
 export const EDGE_Q = 0.12;
 
-export const flightOf = (d: Delivery) => (LANE.pitch - 1) / d.speed;
+/** What each kind of ball does: how it comes off the pitch, how high it bounces, how far it can be hit, and how much it wobbles in the air. */
+export const BALL_FEEL: Record<BallKind, { bounceH: number; power: number; wobble: number }> = {
+  tape: { bounceH: 0.65, power: 1.04, wobble: 0 },
+  rubber: { bounceH: 1.15, power: 1, wobble: 0 },
+  tennis: { bounceH: 1.0, power: 0.96, wobble: 0 },
+  plastic: { bounceH: 0.85, power: 0.9, wobble: 1 },
+};
+const RUN = LANE.pitch - 1;
+/** Seconds from the bowler letting go to the ball reaching the bat (it may slow or skid after the bounce). */
+export const flightOf = (d: Delivery) => (RUN * d.bounce) / d.speed + (RUN * (1 - d.bounce)) / (d.speed * (d.after ?? 1));
+/** The share of the time in the air before the ball bounces. */
+export const bounceShare = (d: Delivery) => (d.bounce / d.speed) / (d.bounce / d.speed + (1 - d.bounce) / (d.speed * (d.after ?? 1)));
+/** Where the ball passes the batter, counting the turn after the bounce. */
+export const lineOf = (d: Delivery) => Math.max(-1.5, Math.min(1.5, d.line + (d.turn ?? 0)));
 /** Seconds from the start of the ball until it reaches the bat. */
 export const arrivalOf = (d: Delivery) => RUNUP + flightOf(d);
 
@@ -104,8 +121,8 @@ const rad = (d: number) => (d * Math.PI) / 180;
 const heightAt = (s: number, carry: number, top: number) => (s <= 0 || s >= carry ? 0 : (4 * top * s * (carry - s)) / (carry * carry));
 
 /** How hard a ball can be hit along the ground and in the air (a faster ball goes further). */
-export const groundMax = (d: Delivery) => 30 + (d.speed - 14) * 0.5;
-export const loftMax = (d: Delivery) => 34 + (d.speed - 14) * 0.3;
+export const groundMax = (d: Delivery, ball: BallKind = 'tape') => (30 + (d.speed - 14) * 0.5) * BALL_FEEL[ball].power;
+export const loftMax = (d: Delivery, ball: BallKind = 'tape') => (34 + (d.speed - 14) * 0.3) * BALL_FEEL[ball].power;
 
 /** The result of one swing at one ball. */
 export function resolve(over: OverDef, d: Delivery, shot: Shot): Outcome {
@@ -117,7 +134,7 @@ export function resolve(over: OverDef, d: Delivery, shot: Shot): Outcome {
     return d.onStumps ? { ...base, err, how: 'bowled', runs: 0, out: true } : { ...base, err, how: 'miss', runs: 0, out: false };
   }
   const q = 1 - Math.abs(err) / W;
-  const angle = clamp(err / W, -1, 1) * SPAN + d.line * LINE_DEG;
+  const angle = clamp(err / W, -1, 1) * SPAN + lineOf(d) * LINE_DEG;
   const o = { ...base, err, q, angle };
   if (q < EDGE_Q) return { ...o, how: 'edge', runs: 0, out: false };
   const sin = Math.abs(Math.sin(rad(angle))), cos = Math.cos(rad(angle));
@@ -127,14 +144,14 @@ export function resolve(over: OverDef, d: Delivery, shot: Shot): Outcome {
   const across = (s: number) => s * Math.sin(rad(angle));
 
   if (!shot.loft) {
-    const D = (0.45 + 0.55 * q) * groundMax(d);
+    const D = (0.45 + 0.55 * q) * groundMax(d, over.ball);
     if (endS <= sideS && D >= endS) return { ...o, how: 'four', runs: 4, out: false, stop: endS };
     if (sideS < endS && D >= sideS) return { ...o, how: 'side', runs: depth(sideS) < 12 ? 1 : 2, out: false, stop: sideS };
     const y = depth(D);
     return { ...o, how: 'ground', runs: y < 6 ? 0 : y < 14 ? 1 : 2, out: false, stop: D };
   }
 
-  const carry = (0.35 + 0.65 * q) * loftMax(d), top = 0.3 * carry;
+  const carry = (0.35 + 0.65 * q) * loftMax(d, over.ball), top = 0.3 * carry;
   const l = { ...o, carry, top };
   const first = Math.min(sideS, endS, carry);
   if (first === endS && endS < carry) {
@@ -193,12 +210,22 @@ export function scoreFor(s: OverState): number {
 // Where the ball is, for the pictures
 
 export interface BallPos { x: number; y: number; h: number }
-/** The ball on its way to the bat, u from 0 (the bowler lets go) to 1 (it reaches the bat). */
-export function incoming(d: Delivery, u: number): BallPos {
-  const y = (LANE.pitch - 1) * (1 - u) + 0.2;
-  const x = d.line * 0.55 * u;
+/**
+ * The ball on its way to the bat, u from 0 (the bowler lets go) to 1 (it
+ * reaches the bat), as a share of the TIME in the air. A ball that slows
+ * after the bounce covers the last stretch more slowly.
+ */
+export function incoming(d: Delivery, u: number, ball: BallKind = 'tape'): BallPos {
   const b = d.bounce;
-  const h = u < b ? 2.1 * (1 - (u / b) ** 2) : 0.85 * Math.sin(((u - b) / (1 - b)) * Math.PI * 0.55);
+  // time share of the part before the bounce
+  const tb = bounceShare(d);
+  const dist = u <= tb ? (u / tb) * b : b + ((u - tb) / (1 - tb)) * (1 - b);
+  const y = RUN * (1 - dist) + 0.2;
+  const after = dist <= b ? 0 : (dist - b) / (1 - b);
+  const feel = BALL_FEEL[ball];
+  const wobble = feel.wobble * Math.sin(dist * 22) * 0.07 * (1 - dist);
+  const x = 0.55 * (d.line * dist + (d.turn ?? 0) * after) + wobble;
+  const h = dist < b ? 2.1 * (1 - (dist / b) ** 2) : feel.bounceH * Math.sin(after * Math.PI * 0.55);
   return { x, y, h: Math.max(0.05, h) };
 }
 /** How long the ball moves after a shot. */
@@ -211,7 +238,7 @@ export function afterHit(o: Outcome, d: Delivery, t: number): BallPos {
   if (o.how === 'miss' || o.how === 'bowled') {
     // carries on past the bat to the stumps (or behind)
     const y = 0.2 - u * 1.6;
-    return { x: d.line * 0.55 * (1 - u * 0.5), y, h: Math.max(0.05, 0.85 - u * 0.7) };
+    return { x: lineOf(d) * 0.55 * (1 - u * 0.5), y, h: Math.max(0.05, 0.85 - u * 0.7) };
   }
   if (o.how === 'edge') return { x: Math.sin(dir) * u * 3, y: -u * 2, h: 0.6 * (1 - u) + 0.05 };
   if (!o.loft) {

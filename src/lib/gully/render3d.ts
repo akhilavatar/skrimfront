@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { LANE, type OverDef } from './sim';
 import { gullyTheme } from './theme';
+import { bowlerNamed } from './bowlers';
 import { BALL_COLOUR, KID_COLOURS, type Renderer, type RenderOptions, type View } from './view';
 
 const lambert = (c: string) => new THREE.MeshLambertMaterial({ color: c });
@@ -145,6 +146,9 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
 
   // the bowler, and the kids fielding
   const bowler = makeKid(KID_COLOURS[over.id % KID_COLOURS.length]);
+  // a fast bowler runs in from far back; a spinner takes a few steps
+  const style = bowlerNamed(over.bowler).style;
+  const runLen = style === 'fast' ? 7 : style === 'spin' || style === 'slow' ? 3 : 5;
   scene.add(bowler.g);
   const fielders = over.fielders.map((f, i) => {
     const k = makeKid(KID_COLOURS[(over.id + i + 1) % KID_COLOURS.length]);
@@ -178,7 +182,7 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
     render(v: View) {
       // bowler: runs in from 6 m behind the far crease, lets go at 1, follows through
       const run = Math.min(1, v.bowler);
-      const by = LANE.pitch + 5.5 * (1 - run) - (v.bowler > 1 ? Math.min(1, v.bowler - 1) * 1.2 : 0);
+      const by = LANE.pitch + runLen * (1 - run) - (v.bowler > 1 ? Math.min(1, v.bowler - 1) * 1.2 : 0);
       bowler.g.position.copy(P(0.35, by)); bowler.g.rotation.y = Math.PI;
       const bob = v.bowler < 1 ? Math.abs(Math.sin(v.bowler * 18)) * 0.08 : 0;
       bowler.g.position.y = bob;

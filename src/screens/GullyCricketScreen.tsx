@@ -20,13 +20,15 @@ import { ChevronLeft, Lock, Star, Volume2, VolumeX } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
-import { addBall, afterHit, arrivalOf, BALLS, flightOf, hitTime, incoming, LOFT_HOLD, newOver, resolve, RUNUP, scoreFor, spareBalls, starsFor, WICKETS, type Outcome, type OverDef, type OverState } from '../lib/gully/sim';
+import { addBall, afterHit, arrivalOf, BALLS, bounceShare, flightOf, hitTime, incoming, LOFT_HOLD, newOver, resolve, RUNUP, scoreFor, spareBalls, starsFor, WICKETS, type Outcome, type OverDef, type OverState } from '../lib/gully/sim';
 import { getOver, GULLY_SIZE, oversAvailable } from '../lib/gully/levels';
 import { GULLIES, gullyTheme } from '../lib/gully/theme';
 import { cachedAll, gullyOpen, levelOpen, loadAll, nextInGully, saveLevel, starsAt, UNLOCK_AFTER, type GullyProgress } from '../lib/gully/progress';
 import { GullySound, loadSound, saveSound } from '../lib/gully/sound';
 import { useGullyT } from '../lib/gully/i18n';
 import type { Renderer, View } from '../lib/gully/view';
+import { afterBall, preBall, type Line } from '../lib/gully/commentary';
+import { bowlerNamed } from '../lib/gully/bowlers';
 import { create2D } from '../lib/gully/render2d';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
@@ -35,6 +37,8 @@ const HELP_KEY = 'gully_help_seen';
 const PRE_BALL = 0.7;
 const AFTER_BALL = 1.0;
 const SWING_TIME = 0.18;
+/** Sixes fly in slow motion, at this share of normal speed. */
+const SLOW_MO = 0.45;
 
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
 function quality(): 'low' | 'medium' | 'high' {
@@ -130,7 +134,11 @@ function OverView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; a
   const ball = useRef<Ball | null>(null);
   const pressAt = useRef<number | null>(null);
   const [loading, setLoading] = useState(true);
-  const [toast, setToast] = useState<{ text: string; sub?: string; tone: 'good' | 'bad' | 'plain'; key: number } | null>(null);
+  const [toast, setToast] = useState<{ text: string; sub?: string; tone: 'good' | 'bad' | 'plain'; key: number; err: number | null } | null>(null);
+  const [com, setCom] = useState<Line[]>([]);
+  const [lofting, setLofting] = useState(false);
+  const [slowMo, setSlowMo] = useState(false);
+  const flags = useRef({ lofting: false, slowMo: false });
   const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
   const [soundOn, setSoundOn] = useState(loadSound);
   const soundRef = useRef<GullySound | null>(null);
@@ -156,7 +164,11 @@ function OverView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; a
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [over, levelNo, onSaved, scorePlay]);
 
-  const startBall = (index: number) => { ball.current = { index, start: now() + PRE_BALL, outcome: null, outcomeAt: 0, swingAt: null, bounced: false, steps: 0 }; pressAt.current = null; };
+  const startBall = (index: number) => {
+    ball.current = { index, start: now() + PRE_BALL, outcome: null, outcomeAt: 0, swingAt: null, bounced: false, steps: 0 };
+    pressAt.current = null;
+    if (over) setCom([preBall(over, stateRef.current)]);
+  };
 
   const start = useCallback(() => {
     if (!over) return;
@@ -191,7 +203,8 @@ function OverView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; a
     }, Math.min(900, hitTime(o) * 600));
     const name = o.catcher !== undefined ? over.fielders[o.catcher]?.name ?? '' : '';
     const timing = o.err === null || o.how === 'miss' || o.how === 'bowled' ? undefined : Math.abs(o.err) < over.window * 0.15 ? t('perfect') : o.err < 0 ? t('early') : t('late');
-    setToast({ text: t(`how_${o.how}`, { r: o.runs, name }), sub: timing, tone: o.out ? 'bad' : o.runs >= 4 ? 'good' : 'plain', key: Date.now() });
+    setToast({ text: t(`how_${o.how}`, { r: o.runs, name }), sub: timing, tone: o.out ? 'bad' : o.runs >= 4 ? 'good' : 'plain', key: Date.now(), err: o.how === 'miss' || o.how === 'bowled' ? null : o.err });
+    setCom(afterBall(over, stateRef.current, o.how, o.runs, name));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [over, t]);
 
@@ -230,24 +243,29 @@ function OverView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; a
         // footsteps in the run-up, the bounce, and a ball nobody swung at
         if (tt > 0 && tt < RUNUP && Math.floor(tt / 0.22) > b.steps) { b.steps = Math.floor(tt / 0.22); if (b.steps > 1) sound().step(); }
         const u = (tt - RUNUP) / flightOf(d);
-        if (!b.bounced && u >= d.bounce) { b.bounced = true; sound().bounce(); }
+        if (!b.bounced && u >= bounceShare(d)) { b.bounced = true; sound().bounce(); }
         if (!b.outcome && tt > arrivalOf(d) + over.window + 0.02) settle(null, false, tn);
         v.loading = pressAt.current !== null && tn - pressAt.current >= LOFT_HOLD && !b.outcome;
+        if (v.loading !== flags.current.lofting) { flags.current.lofting = v.loading; setLofting(v.loading); }
         if (b.swingAt !== null) v.swing = Math.min(1, (tn - b.swingAt) / SWING_TIME);
         const o = b.outcome;
         if (o && tn >= b.outcomeAt) {
-          const dt = tn - b.outcomeAt;
-          v.ball = afterHit(o, d, dt);
+          // a six flies in slow motion
+          const slow = o.how === 'six';
+          const dt = (tn - b.outcomeAt) * (slow ? SLOW_MO : 1);
+          const inSlow = slow && dt < hitTime(o);
+          if (inSlow !== flags.current.slowMo) { flags.current.slowMo = inSlow; setSlowMo(inSlow); }
+          v.ball = afterHit(o, d, Math.min(dt, hitTime(o)));
           if (dt > hitTime(o) * 0.6) {
             if (o.how === 'bowled') v.stumpsDown = true;
             if (o.glass) v.glass = o.glass;
             if (o.catcher !== undefined) v.catcher = o.catcher;
           }
-          if (dt > hitTime(o) + AFTER_BALL) {
+          if (dt > hitTime(o) + AFTER_BALL * (slow ? SLOW_MO : 1)) {
             if (stateRef.current.done) finish();
             else startBall(b.index + 1);
           }
-        } else if (tt >= RUNUP) v.ball = incoming(d, Math.min(1, u));
+        } else if (tt >= RUNUP) v.ball = incoming(d, Math.min(1, u), over.ball);
       } else if (phaseRef.current === 'result') {
         const s = stateRef.current, last = s.results[s.results.length - 1];
         if (last?.how === 'bowled') v.stumpsDown = true;
@@ -316,7 +334,7 @@ function OverView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; a
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="flex-1 min-w-0">
           <p className="text-white font-black text-sm leading-tight drop-shadow">{t('over', { n: fmt(levelNo) })}{kindLabel ? ` · ${kindLabel}` : ''}</p>
-          <p className="text-white/85 text-[11px] leading-tight drop-shadow">{t('bowler', { name: over.bowler })} · {t(`ball_${over.ball}`)}</p>
+          <p className="text-white/85 text-[11px] leading-tight drop-shadow">{bowlerNamed(over.bowler).emoji} {t('bowler', { name: over.bowler })} · {t(`style_${bowlerNamed(over.bowler).style}`)} · {t(`ball_${over.ball}`)}</p>
         </div>
         <div className="px-3 py-1.5 rounded-xl bg-black/55 text-right">
           <p className="text-amber-300 font-black text-sm leading-tight">{t('target', { n: over.target })}</p>
@@ -331,10 +349,27 @@ function OverView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; a
         onPointerCancel={() => { pressAt.current = null; }}>
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" aria-label={t('title')} />
         {loading && <div className="absolute inset-0 flex items-center justify-center text-white/60 text-sm">…</div>}
+        {com.length > 0 && phase !== 'ready' && (
+          <div className="absolute inset-x-3 top-[4.25rem] pointer-events-none" aria-live="polite">
+            {com.map((l, i) => <p key={i} className="mx-auto max-w-md px-3 py-1.5 mb-1 rounded-xl bg-black/55 text-white/95 text-xs text-center">🎙️ {t(l.key, l.vars)}</p>)}
+          </div>
+        )}
+        {lofting && <div className="absolute left-1/2 bottom-32 -translate-x-1/2 px-3 py-1 rounded-full bg-sky-300 text-black text-xs font-black pointer-events-none">⤴ {t('loft')}</div>}
+        {slowMo && <div className="absolute right-3 top-[7.5rem] px-2.5 py-1 rounded-full bg-black/60 text-amber-200 text-[11px] font-black pointer-events-none">🎥 {t('slowMo')}</div>}
         {toast && phase === 'playing' && (
           <div key={toast.key} className="absolute left-1/2 top-[22%] -translate-x-1/2 text-center pointer-events-none animate-[fadeIn_0.15s_ease-out]">
             <p className={`px-4 py-2 rounded-2xl font-black text-lg shadow-lg ${toast.tone === 'good' ? 'bg-amber-300 text-black' : toast.tone === 'bad' ? 'bg-red-500 text-white' : 'bg-black/65 text-white'}`}>{toast.text}</p>
             {toast.sub && <p className="mt-1 text-white text-xs font-bold drop-shadow">{toast.sub}</p>}
+            {toast.err !== null && (
+              <div className="mt-1.5 mx-auto w-40" aria-label={t('timingBar')}>
+                <div className="relative h-2 rounded-full bg-white/25">
+                  <span className="absolute left-1/2 top-[-3px] w-0.5 h-3.5 bg-lime-300 -translate-x-1/2" />
+                  <span className="absolute top-[-3px] w-3.5 h-3.5 rounded-full bg-white border-2 border-black -translate-x-1/2"
+                    style={{ left: `${50 + Math.max(-1, Math.min(1, toast.err / over.window)) * 50}%` }} />
+                </div>
+                <div className="flex justify-between text-[10px] text-white/80 font-bold mt-0.5 drop-shadow"><span>{t('earlyEnd')}</span><span>{t('lateEnd')}</span></div>
+              </div>
+            )}
           </div>
         )}
         {phase === 'ready' && !help && (
