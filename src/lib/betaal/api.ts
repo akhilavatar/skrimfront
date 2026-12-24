@@ -50,3 +50,25 @@ export function fetchToday(lang: Lang): Promise<BetaalToday> {
 export function sendAnswer(day: string, choice: number, lang: Lang): Promise<BetaalAnswer> {
   return call<BetaalAnswer>('/games/betaal/answer', { method: 'POST', body: JSON.stringify({ day, choice, lang }) });
 }
+
+export interface BetaalWeek {
+  week: string;
+  riddle: { no: number; text: string; choices: string[] };
+  answered: null | { choice: number; correct: boolean; answer: number; why: string; score: number };
+  scoreNow: number;
+  endsInMs: number;
+}
+export interface BetaalWeekAnswer extends BetaalWeek { coinsAwarded: number; limitReached: boolean; balance: number }
+
+export async function fetchWeek(): Promise<BetaalWeek> {
+  const { url, token } = base();
+  let res: Response;
+  try { res = await fetch(`${url}/games/betaal/week`, { headers: { Authorization: `Bearer ${token}` } }); } catch { throw new BetaalApiError('offline', 'offline'); }
+  const j = await res.json().catch(() => null) as { success?: boolean; error?: string; week?: BetaalWeek } | null;
+  if (!res.ok || !j?.success || !j.week) throw new BetaalApiError(j?.error ?? `HTTP ${res.status}`, res.status === 401 ? 'signin' : 'other');
+  return j.week;
+}
+
+export function sendWeekAnswer(week: string, choice: number): Promise<BetaalWeekAnswer> {
+  return call<BetaalWeekAnswer>('/games/betaal/week/answer', { method: 'POST', body: JSON.stringify({ week, choice }) });
+}

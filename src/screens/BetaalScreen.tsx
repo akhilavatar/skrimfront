@@ -23,6 +23,7 @@ import { cachedAll, highestDone } from '../lib/betaal/progress';
 import { allOf, loadKit, usableKit } from '../lib/betaal/looks';
 import { gameLink, readPuzzle, resultCard, resultLine, shareOut } from '../lib/betaal/share';
 import { StreakBoard } from '../components/betaal/StreakBoard';
+import { WeeklyCard } from '../components/betaal/WeeklyCard';
 
 type Load = { state: 'loading' } | { state: 'error'; kind: BetaalApiError['kind'] } | { state: 'ready'; today: BetaalToday };
 
@@ -199,6 +200,7 @@ export default function BetaalScreen() {
             <p className="text-xs mt-2">{today.secondChance ? t('secondChance') : t('secondUsed')}</p>
           </div>
         )}
+        {today && <WeeklyCard t={t} onRight={() => wake().right()} onWrong={() => wake().laugh()} />}
         {today && <StreakBoard t={t} />}
         </>}
       </div>
