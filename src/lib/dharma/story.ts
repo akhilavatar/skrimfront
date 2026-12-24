@@ -1,0 +1,154 @@
+/**
+ * Dharmakshetra — the story told in painted still scenes.
+ *
+ * Source: the Critical Edition of the Mahabharata (Bhandarkar Oriental
+ * Research Institute, Pune). All text here is written in our own words and
+ * kept short. Other versions tell some parts differently, and the story book
+ * says so.
+ *
+ * Every scene is a DRAFT until a Mahabharata scholar checks it. The server
+ * setting DHARMA_STORY_CHECKED lists the checked scene ids; on the live site
+ * an unchecked scene does not show at all (its story level can still be
+ * played, with its short neutral title). On test servers
+ * (DHARMA_STORY_SHOW_DRAFTS) drafts show, marked "Draft".
+ *
+ * Some events are told only here and never played: the dice game, Draupadi's
+ * court (shown in silhouette), Arjuna and Shiva as the hunter, Abhimanyu's
+ * death and the night raid. The burning of Khandava forest is left out.
+ * Krishna is a guide and charioteer and never fights.
+ *
+ * Text is English for now; it is translated once the scholar has checked it,
+ * so translators work from the checked words.
+ */
+
+/** Painted backdrops for a scene. */
+export type Setting = 'palace' | 'court' | 'field' | 'forest' | 'river' | 'night' | 'battlefield' | 'chariot' | 'hermitage';
+/** Who stands in a scene: kinds of figure, painted as flat shapes with outlines. */
+export type FigureKind = 'prince' | 'king' | 'queen' | 'guru' | 'elder' | 'warrior' | 'crowd' | 'krishna' | 'sage' | 'child' | 'woman';
+export interface Figure { kind: FigureKind; x: number; scale?: number; colour?: string; silhouette?: boolean; label?: string }
+export interface Panel { setting: Setting; figures: Figure[]; text: string }
+export interface Scene {
+  id: string;
+  part: number;
+  /** the level it belongs to: it plays the first time that level is opened, and the book opens it once that level is reached */
+  at: number;
+  title: string;
+  panels: Panel[];
+  /** told only in this scene, never played */
+  storyOnly?: boolean;
+  /** plays after the level is won (instead of before it is played) */
+  after?: boolean;
+}
+
+const P = (setting: Setting, figures: Figure[], text: string): Panel => ({ setting, figures, text });
+
+export const SCENES: Scene[] = [
+  {
+    id: 'p1_return', part: 1, at: 1, title: 'The five come to Hastinapur',
+    panels: [
+      P('forest', [{ kind: 'queen', x: 0.5, label: 'Kunti' }, { kind: 'child', x: 0.28 }, { kind: 'child', x: 0.38 }, { kind: 'child', x: 0.62 }, { kind: 'child', x: 0.72 }, { kind: 'child', x: 0.82, scale: 0.8 }],
+        'King Pandu has died in the forest. Queen Kunti brings his five young sons, Yudhishthira, Bhima, Arjuna, Nakula and Sahadeva, home to Hastinapur.'),
+      P('palace', [{ kind: 'elder', x: 0.3, label: 'Bhishma' }, { kind: 'king', x: 0.55, label: 'Dhritarashtra' }, { kind: 'child', x: 0.78 }, { kind: 'child', x: 0.86 }],
+        'Their grandsire Bhishma welcomes them. Their uncle, King Dhritarashtra, has a hundred sons, led by the eldest, Duryodhana. The cousins grow up together, and so does a rivalry.'),
+    ],
+  },
+  {
+    id: 'p1_river', part: 1, at: 30, title: 'Bhima and the river', storyOnly: true,
+    panels: [
+      P('river', [{ kind: 'prince', x: 0.5, label: 'Bhima', scale: 1.15 }],
+        'Bhima is the strongest of the boys, and he likes to win. In a game by the river he is made to fall asleep and is carried away by the water.'),
+      P('river', [{ kind: 'prince', x: 0.5, label: 'Bhima', scale: 1.15 }, { kind: 'sage', x: 0.25, colour: '#0e7490' }, { kind: 'sage', x: 0.75, colour: '#0e7490' }],
+        'The Nagas who live beneath the river take care of him and send him home stronger than before. Kunti tells her sons to stay watchful and keep together.'),
+    ],
+  },
+  {
+    id: 'p1_drona', part: 1, at: 41, title: 'Drona, the teacher',
+    panels: [
+      P('field', [{ kind: 'guru', x: 0.5, label: 'Drona' }, { kind: 'child', x: 0.2 }, { kind: 'child', x: 0.32 }, { kind: 'child', x: 0.7 }, { kind: 'child', x: 0.82 }],
+        'Bhishma brings the teacher Drona to train all the princes. Drona teaches the bow, the mace, the sword, the spear and the chariot.'),
+      P('field', [{ kind: 'guru', x: 0.35, label: 'Drona' }, { kind: 'prince', x: 0.65, label: 'Arjuna' }],
+        'Arjuna practises day and night, even in the dark. Drona sees his care and promises to make him the finest archer of all.'),
+    ],
+  },
+  {
+    id: 'p1_test', part: 1, at: 120, title: 'Only the target',
+    panels: [
+      P('forest', [{ kind: 'guru', x: 0.25, label: 'Drona' }, { kind: 'prince', x: 0.55, label: 'Arjuna' }, { kind: 'crowd', x: 0.82 }],
+        'Drona sets a wooden bird high in a tree and asks each pupil what he sees. One by one they name the tree, the branches and their brothers.'),
+      P('forest', [{ kind: 'prince', x: 0.5, label: 'Arjuna' }],
+        'Arjuna says he sees only the bird’s eye. Drona tells him to shoot.'),
+    ],
+  },
+  {
+    id: 'p1_tournament', part: 1, at: 480, title: 'The tournament',
+    panels: [
+      P('field', [{ kind: 'crowd', x: 0.15 }, { kind: 'crowd', x: 0.85 }, { kind: 'prince', x: 0.5, label: 'Arjuna' }],
+        'Drona holds a tournament so the city can see what the princes have learned. Bhima and Duryodhana show the mace; Arjuna shows the bow and the astras of fire, water and wind.'),
+      P('field', [{ kind: 'warrior', x: 0.62, label: 'Karna', colour: '#b45309' }, { kind: 'prince', x: 0.38, label: 'Arjuna' }, { kind: 'crowd', x: 0.12 }],
+        'A stranger, Karna, steps into the arena and matches Arjuna’s feats. When he is asked about his birth, Duryodhana makes him king of Anga on the spot. A long friendship begins.'),
+    ],
+  },
+  {
+    id: 'p1_fee', part: 1, at: 800, title: 'Drona’s teaching fee',
+    panels: [
+      P('palace', [{ kind: 'guru', x: 0.5, label: 'Drona' }, { kind: 'prince', x: 0.2 }, { kind: 'prince', x: 0.8 }],
+        'As his teaching fee, Drona asks his pupils to bring him King Drupada of Panchala, a friend of his youth who once turned him away.'),
+      P('battlefield', [{ kind: 'warrior', x: 0.3 }, { kind: 'warrior', x: 0.45 }, { kind: 'king', x: 0.72, label: 'Drupada' }],
+        'The Pandavas march on Panchala. In the end Arjuna faces Drupada himself.'),
+    ],
+  },
+  {
+    id: 'p1_after', part: 1, at: 1000, after: true, title: 'Half a kingdom',
+    panels: [
+      P('court', [{ kind: 'guru', x: 0.35, label: 'Drona' }, { kind: 'king', x: 0.65, label: 'Drupada' }],
+        'Drupada is brought before Drona. Drona spares him and returns half his kingdom, keeping the other half, so that they meet as equals.'),
+      P('hermitage', [{ kind: 'king', x: 0.5, label: 'Drupada' }],
+        'Drupada goes home with peace on the outside and a wish in his heart, which will shape what comes later.'),
+    ],
+  },
+  {
+    // the Gita scene: a few lines of the Sanskrit original (public domain) with the meaning in plain words
+    id: 'gita', part: 6, at: 5990, title: 'The song at Kurukshetra',
+    panels: [
+      P('chariot', [{ kind: 'krishna', x: 0.38, label: 'Krishna' }, { kind: 'prince', x: 0.62, label: 'Arjuna' }],
+        'Between the two armies, Arjuna sees his teachers, his grandsire and his cousins across the field, and puts down his bow. His charioteer Krishna speaks to him.'),
+    ],
+  },
+];
+
+/** The Gita lines shown in the Gita scene: the original, a reading guide, and the meaning in our own words. */
+export const GITA_LINES: { ref: string; sa: string; roman: string; meaning: string }[] = [
+  {
+    ref: '2.47',
+    sa: 'कर्मण्येवाधिकारस्ते मा फलेषु कदाचन ।\nमा कर्मफलहेतुर्भूर्मा ते सङ्गोऽस्त्वकर्मणि ॥',
+    roman: 'karmaṇy evādhikāras te mā phaleṣu kadācana\nmā karma-phala-hetur bhūr mā te saṅgo ’stv akarmaṇi',
+    meaning: 'Your part is the work itself, never its fruits. Do not work only for the reward, and do not hold on to doing nothing.',
+  },
+  {
+    ref: '2.14',
+    sa: 'मात्रास्पर्शास्तु कौन्तेय शीतोष्णसुखदुःखदाः ।\nआगमापायिनोऽनित्यास्तांस्तितिक्षस्व भारत ॥',
+    roman: 'mātrā-sparśās tu kaunteya śītoṣṇa-sukha-duḥkha-dāḥ\nāgamāpāyino ’nityās tāṁs titikṣasva bhārata',
+    meaning: 'Heat and cold, joy and sorrow come and go through the senses. They do not last; bear them with patience.',
+  },
+];
+
+/** The scene that belongs to a level, if any. */
+export const sceneAt = (level: number, after = false) => SCENES.find((s) => s.at === level && !!s.after === after) ?? null;
+/** Scenes the book can open once this level has been reached. */
+export const scenesReached = (highest: number) => SCENES.filter((s) => s.at <= Math.max(1, highest + 1));
+
+// ---------------------------------------------------------------- the scholar's check
+
+export interface StoryGate { checked: Set<string>; showDrafts: boolean; all: boolean }
+let gate: StoryGate = { checked: new Set(), showDrafts: false, all: false };
+export const currentGate = () => gate;
+export const setGate = (g: StoryGate) => { gate = g; };
+/** Can this scene (or the roster, id "roster") show? and is it a draft? */
+export function visible(id: string, g: StoryGate = gate): { show: boolean; draft: boolean } {
+  const ok = g.all || g.checked.has(id);
+  return { show: ok || g.showDrafts, draft: !ok };
+}
+
+const SEEN_KEY = 'dharma_scenes_seen_v1';
+export function sceneSeen(id: string): boolean { try { return (JSON.parse(localStorage.getItem(SEEN_KEY) || '[]') as string[]).includes(id); } catch { return false; } }
+export function markSceneSeen(id: string) { try { const a: string[] = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); if (!a.includes(id)) localStorage.setItem(SEEN_KEY, JSON.stringify([...a, id])); } catch { /* ignore */ } }
