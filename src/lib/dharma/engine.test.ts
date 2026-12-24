@@ -68,6 +68,32 @@ describe('Dharmakshetra battle rules', () => {
     for (let i = 0; i < 30; i++) { f.x = 5; f.state = 'walk'; step(s, l, NO_INPUT); }
     expect(f.hp).toBeLessThan(hp);
   });
+  it('switching brothers works only where the level allows it', () => {
+    const l = getLevel(1);
+    const s = newState(l);
+    step(s, l, { ...NO_INPUT, switchTo: 'arjuna' });
+    expect(s.hero.brother).toBe('bhima');
+    const l2: LevelDef = { ...l, brothers: ['bhima', 'arjuna'] };
+    const s2 = newState(l2);
+    step(s2, l2, { ...NO_INPUT, switchTo: 'arjuna' });
+    expect(s2.hero.brother).toBe('arjuna');
+    step(s2, l2, { ...NO_INPUT, switchTo: 'bhima' });
+    expect(s2.hero.brother).toBe('arjuna'); // a short wait between switches
+  });
+  it("Yudhishthira's stance gives back a heart, Nakula charges, Sahadeva's foresight slows strikes", () => {
+    const y = getLevel(22), sy = newState(y);
+    sy.hero.hp = 3; sy.hero.special = 99;
+    step(sy, y, { ...NO_INPUT, special: true });
+    expect(sy.hero.hp).toBe(4);
+    const n = getLevel(25), sn = newState(n);
+    sn.hero.special = 99; const x0 = sn.hero.x, z0 = sn.hero.z;
+    step(sn, n, { ...NO_INPUT, special: true }); for (let i = 0; i < 10; i++) step(sn, n, NO_INPUT);
+    expect(Math.hypot(sn.hero.x - x0, sn.hero.z - z0)).toBeGreaterThan(2);
+    const d = getLevel(27), sd = newState(d);
+    sd.hero.special = 99;
+    step(sd, d, { ...NO_INPUT, special: true });
+    expect(sd.hero.foresight).toBeGreaterThan(4);
+  });
   it('moving targets go round the field', () => {
     const l = getLevel(12);
     const s = newState(l);

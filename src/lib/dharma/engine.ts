@@ -39,7 +39,9 @@ export interface WeaponDef {
   /** the third hit of a combo */
   big: { reach: number; arc: number; dmg: number; knock: number; breaks: boolean };
   /** the special move: reach all round, damage, how long foes are stunned, seconds to charge */
-  special: { r: number; dmg: number; stun: number; charge: number };
+  special: { r: number; dmg: number; stun: number; charge: number; heal?: number; dash?: number; foresight?: number };
+  /** running speed compared with walking on foot (Nakula rides) */
+  run?: number;
   /**
    * A bow instead of a swing (Arjuna): hold Strike to draw, let go to shoot.
    * A full draw (draw seconds) flies fastest, hits hardest and goes through
@@ -53,9 +55,13 @@ export const WEAPONS: Record<BrotherId, WeaponDef> = {
   // the other brothers come in the next rounds; until then they share Bhima's
   // Arjuna's bow: shoot from a distance; up close a quick push with the bow (the swing) keeps foes off
   arjuna: { reach: 1.3, arc: 100, dmg: 1, swing: 0.28, hitFrom: 0.08, hitTo: 0.18, cd: 0.36, big: { reach: 1.6, arc: 140, dmg: 1, knock: 7, breaks: false }, special: { r: 0, dmg: 3, stun: 0, charge: 7 }, bow: { draw: 0.55, speed: 16, dmg: 1, fullDmg: 3, range: 12, fan: 5 } },
-  yudhishthira: { reach: 2.1, arc: 50, dmg: 2, swing: 0.32, hitFrom: 0.1, hitTo: 0.2, cd: 0.42, big: { reach: 2.6, arc: 70, dmg: 3, knock: 5, breaks: true }, special: { r: 3, dmg: 2, stun: 1.4, charge: 7 } },
-  nakula: { reach: 1.4, arc: 100, dmg: 1, swing: 0.22, hitFrom: 0.05, hitTo: 0.14, cd: 0.26, big: { reach: 1.7, arc: 160, dmg: 2, knock: 4, breaks: true }, special: { r: 3, dmg: 2, stun: 1, charge: 6 } },
-  sahadeva: { reach: 1.4, arc: 100, dmg: 1, swing: 0.24, hitFrom: 0.06, hitTo: 0.15, cd: 0.3, big: { reach: 1.7, arc: 160, dmg: 2, knock: 4, breaks: true }, special: { r: 3, dmg: 2, stun: 1.2, charge: 6 } },
+  // Yudhishthira's spear: the longest reach, a narrow thrust; his special is a calm, steady stance that
+  // gives back a heart and makes every foe nearby pause
+  yudhishthira: { reach: 2.3, arc: 44, dmg: 2, swing: 0.32, hitFrom: 0.1, hitTo: 0.2, cd: 0.42, big: { reach: 2.8, arc: 60, dmg: 3, knock: 5, breaks: true }, special: { r: 3.4, dmg: 0, stun: 1.8, charge: 9, heal: 1 } },
+  // Nakula's sword, on horseback: quick cuts, runs faster; his special is a mounted charge straight ahead
+  nakula: { reach: 1.5, arc: 110, dmg: 1, swing: 0.22, hitFrom: 0.05, hitTo: 0.14, cd: 0.24, big: { reach: 1.8, arc: 170, dmg: 2, knock: 5, breaks: true }, special: { r: 1.2, dmg: 3, stun: 0.6, charge: 6, dash: 5 }, run: 1.35 },
+  // Sahadeva's sword and foresight: his special shows every foe's next move for a few seconds and slows their strikes
+  sahadeva: { reach: 1.5, arc: 110, dmg: 1, swing: 0.24, hitFrom: 0.06, hitTo: 0.15, cd: 0.28, big: { reach: 1.8, arc: 170, dmg: 2, knock: 4, breaks: true }, special: { r: 0, dmg: 0, stun: 0, charge: 8, foresight: 5 } },
 };
 
 /**
@@ -87,6 +93,8 @@ export interface LevelDef {
   time: number;
   arenaR: number;
   kind: LevelKind;
+  /** brothers who can fight here; with more than one, the player can switch in the battle (from part 6 on) */
+  brothers?: BrotherId[];
   /** a short neutral title key (trial levels) */
   title?: string;
   /** an archery level at the turning fish target, played with Swayamvar Teer's rules (see the FishEye shot) */
@@ -97,14 +105,14 @@ export interface LevelDef {
  * ax, az: where to shoot (Arjuna), a direction from the brother; left out (or
  * near zero) means the nearest foe, aiming ahead of a moving one.
  */
-export interface Input { mx: number; mz: number; attack: boolean; dodge: boolean; special: boolean; ax?: number; az?: number }
+export interface Input { mx: number; mz: number; attack: boolean; dodge: boolean; special: boolean; ax?: number; az?: number; switchTo?: BrotherId }
 export const NO_INPUT: Input = { mx: 0, mz: 0, attack: false, dodge: false, special: false };
 
 export type FoeState = 'walk' | 'windup' | 'strike' | 'recover' | 'stun' | 'kneel';
 export interface Foe { id: number; kind: FoeKind; x: number; z: number; face: number; hp: number; state: FoeState; t: number; vx: number; vz: number; hitBy: number }
-export interface Hero { x: number; z: number; face: number; hp: number; invuln: number; swing: number; swingId: number; combo: number; comboT: number; cd: number; dodge: number; dodgeCd: number; dx: number; dz: number; special: number; big: boolean; drawT: number }
+export interface Hero { x: number; z: number; face: number; hp: number; invuln: number; swing: number; swingId: number; combo: number; comboT: number; cd: number; dodge: number; dodgeCd: number; dx: number; dz: number; special: number; big: boolean; drawT: number; brother: BrotherId; switchCd: number; foresight: number; dash: number; dashDir: number; dashHit: number[] }
 export interface Arrow { x: number; z: number; vx: number; vz: number; dmg: number; left: number; pierce: boolean; hit: number[] }
-export type EventKind = 'swing' | 'hit' | 'block' | 'defeat' | 'hurt' | 'smash' | 'dodge' | 'special' | 'wave' | 'win' | 'lose' | 'shoot';
+export type EventKind = 'switch' | 'heal' | 'swing' | 'hit' | 'block' | 'defeat' | 'hurt' | 'smash' | 'dodge' | 'special' | 'wave' | 'win' | 'lose' | 'shoot';
 export interface GameEvent { kind: EventKind; x: number; z: number }
 export interface State {
   t: number; hero: Hero; foes: Foe[]; arrows: Arrow[]; wave: number; status: 'playing' | 'won' | 'lost';
@@ -113,7 +121,10 @@ export interface State {
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const angDiff = (a: number, b: number) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
-export const weaponOf = (l: LevelDef): WeaponDef => WEAPONS[l.brother];
+/** The weapon in hand: the brother fighting now (he can change in a battle), else the level's brother. */
+export const weaponOf = (l: LevelDef, s?: State): WeaponDef => WEAPONS[s?.hero.brother ?? l.brother];
+export const SWITCH_CD = 1.5;
+export const DASH_V = 16;
 
 function spawnWave(s: State, l: LevelDef, w: number) {
   const list = l.waves[w] ?? [];
@@ -132,7 +143,7 @@ function spawnWave(s: State, l: LevelDef, w: number) {
 export function newState(l: LevelDef): State {
   const s: State = {
     t: 0, foes: [], arrows: [], wave: 0, status: 'playing', defeated: 0, hurt: 0, prev: NO_INPUT, events: [], nextId: 1, rnd: rng(l.seed * 7919 + 13),
-    hero: { x: 0, z: 0, face: -Math.PI / 2, hp: HEARTS, invuln: 0, swing: -1, swingId: 0, combo: 0, comboT: 0, cd: 0, dodge: 0, dodgeCd: 0, dx: 0, dz: 0, special: 0, big: false, drawT: -1 },
+    hero: { x: 0, z: 0, face: -Math.PI / 2, hp: HEARTS, invuln: 0, swing: -1, swingId: 0, combo: 0, comboT: 0, cd: 0, dodge: 0, dodgeCd: 0, dx: 0, dz: 0, special: 0, big: false, drawT: -1, brother: l.brother, switchCd: 0, foresight: 0, dash: 0, dashDir: 0, dashHit: [] },
   };
   spawnWave(s, l, 0);
   return s;
@@ -143,8 +154,13 @@ const alive = (f: Foe) => f.state !== 'kneel';
 /** One fixed step of the battle. */
 export function step(s: State, l: LevelDef, inp: Input): void {
   if (s.status !== 'playing') return;
-  const W = weaponOf(l);
   const h = s.hero;
+  // switching brothers (only where the level allows more than one)
+  if (inp.switchTo && inp.switchTo !== h.brother && h.switchCd === 0 && (l.brothers ?? []).includes(inp.switchTo) && h.dodge === 0 && h.dash === 0) {
+    h.brother = inp.switchTo; h.switchCd = SWITCH_CD; h.swing = -1; h.drawT = -1; h.combo = 0; h.special = Math.min(h.special, WEAPONS[h.brother].special.charge);
+    s.events.push({ kind: 'switch', x: h.x, z: h.z });
+  }
+  const W = weaponOf(l, s);
   const pressed = (k: 'attack' | 'dodge' | 'special') => inp[k] && !s.prev[k];
   s.t += DT;
 
@@ -153,22 +169,35 @@ export function step(s: State, l: LevelDef, inp: Input): void {
   h.cd = Math.max(0, h.cd - DT);
   h.dodgeCd = Math.max(0, h.dodgeCd - DT);
   h.comboT = Math.max(0, h.comboT - DT);
+  h.switchCd = Math.max(0, h.switchCd - DT);
+  h.foresight = Math.max(0, h.foresight - DT);
   if (h.comboT === 0) h.combo = 0;
   h.special = Math.min(W.special.charge, h.special + DT);
 
   // moving
   const mlen = Math.hypot(inp.mx, inp.mz);
   const mx = mlen > 1 ? inp.mx / mlen : inp.mx, mz = mlen > 1 ? inp.mz / mlen : inp.mz;
-  if (pressed('dodge') && h.dodgeCd === 0 && h.dodge === 0) {
+  if (pressed('dodge') && h.dodgeCd === 0 && h.dodge === 0 && h.dash === 0) {
     const d = mlen > 0.1 ? [mx / Math.max(1e-6, Math.hypot(mx, mz)), mz / Math.max(1e-6, Math.hypot(mx, mz))] : [-Math.cos(h.face), -Math.sin(h.face)];
     h.dx = d[0]; h.dz = d[1]; h.dodge = DODGE_T; h.dodgeCd = DODGE_CD; h.swing = -1;
     s.events.push({ kind: 'dodge', x: h.x, z: h.z });
   }
-  if (h.dodge > 0) {
+  if (h.dash > 0) {
+    // Nakula's mounted charge: straight ahead, striking every foe in the way once
+    h.x += Math.cos(h.dashDir) * DASH_V * DT; h.z += Math.sin(h.dashDir) * DASH_V * DT; h.dash = Math.max(0, h.dash - DT);
+    for (const f of s.foes) {
+      if (!alive(f) || h.dashHit.includes(f.id)) continue;
+      if (Math.hypot(f.x - h.x, f.z - h.z) <= W.special.r + FOES[f.kind].r) {
+        h.dashHit.push(f.id);
+        hitFoe(s, f, W.special.dmg, 6, true, h.dashDir);
+        if (alive(f)) { f.state = 'stun'; f.t = W.special.stun; }
+      }
+    }
+  } else if (h.dodge > 0) {
     h.x += h.dx * DODGE_V * DT; h.z += h.dz * DODGE_V * DT; h.dodge = Math.max(0, h.dodge - DT);
   } else {
     const slow = h.swing >= 0 ? 0.35 : h.drawT >= 0 ? 0.5 : 1;
-    h.x += mx * RUN * slow * DT; h.z += mz * RUN * slow * DT;
+    h.x += mx * RUN * (W.run ?? 1) * slow * DT; h.z += mz * RUN * (W.run ?? 1) * slow * DT;
     if (mlen > 0.1 && h.swing < 0 && h.drawT < 0) h.face = Math.atan2(mz, mx);
   }
   const hr = Math.hypot(h.x, h.z), maxR = l.arenaR - HERO_R;
@@ -216,7 +245,7 @@ export function step(s: State, l: LevelDef, inp: Input): void {
         const dx = f.x - h.x, dz = f.z - h.z, d = Math.hypot(dx, dz);
         if (d > reach + FOES[f.kind].r) continue;
         if (arc < Math.PI && Math.abs(angDiff(Math.atan2(dz, dx), h.face)) > arc) continue;
-        hitFoe(s, f, dmg, b ? b.knock : 2, !!(b && b.breaks), Math.atan2(dz, dx));
+        hitFoe(s, f, dmg + (h.foresight > 0 ? 1 : 0), b ? b.knock : 2, !!(b && b.breaks), Math.atan2(dz, dx));
       }
     }
     if (h.swing >= W.swing) { h.swing = -1; h.big = false; }
@@ -228,13 +257,24 @@ export function step(s: State, l: LevelDef, inp: Input): void {
     const dir = aimOf(s, inp, bow.speed, bow.range) ?? h.face;
     h.face = dir;
     for (let i = 0; i < bow.fan; i++) shootArrow(s, dir + (i - (bow.fan - 1) / 2) * 0.16, bow, 1, W.special.dmg);
+  } else if (pressed('special') && h.special >= W.special.charge && h.dodge === 0 && W.special.dash) {
+    h.special = 0;
+    s.events.push({ kind: 'special', x: h.x, z: h.z });
+    let best: Foe | null = null, bd = 6;
+    for (const f of s.foes) if (alive(f)) { const d = Math.hypot(f.x - h.x, f.z - h.z); if (d < bd) { bd = d; best = f; } }
+    h.dashDir = best ? Math.atan2(best.z - h.z, best.x - h.x) : h.face;
+    h.face = h.dashDir; h.dash = W.special.dash / DASH_V; h.dashHit = []; h.invuln = Math.max(h.invuln, h.dash + 0.1);
+  } else if (pressed('special') && h.special >= W.special.charge && h.dodge === 0 && W.special.foresight) {
+    h.special = 0; h.foresight = W.special.foresight;
+    s.events.push({ kind: 'special', x: h.x, z: h.z });
   } else if (pressed('special') && h.special >= W.special.charge && h.dodge === 0) {
     h.special = 0;
     s.events.push({ kind: 'special', x: h.x, z: h.z });
+    if (W.special.heal && h.hp < HEARTS) { h.hp = Math.min(HEARTS, h.hp + W.special.heal); s.events.push({ kind: 'heal', x: h.x, z: h.z }); }
     for (const f of s.foes) {
       if (!alive(f)) continue;
       const dx = f.x - h.x, dz = f.z - h.z;
-      if (Math.hypot(dx, dz) <= W.special.r + FOES[f.kind].r) { hitFoe(s, f, W.special.dmg, 5, true, Math.atan2(dz, dx)); if (alive(f)) { f.state = 'stun'; f.t = W.special.stun; } }
+      if (Math.hypot(dx, dz) <= W.special.r + FOES[f.kind].r) { if (W.special.dmg > 0) hitFoe(s, f, W.special.dmg, 5, true, Math.atan2(dz, dx)); if (alive(f) && FOES[f.kind].speed > 0) { f.state = 'stun'; f.t = W.special.stun; } }
     }
   }
 
@@ -276,11 +316,11 @@ export function step(s: State, l: LevelDef, inp: Input): void {
       if (d <= def.reach + 0.15 && f.t > 0.35) { f.state = 'windup'; f.t = 0; }
     } else if (f.state === 'windup') {
       f.t += DT;
-      if (f.t >= def.windup) { f.state = 'strike'; f.t = 0; }
+      if (f.t >= def.windup * (h.foresight > 0 ? 1.8 : 1)) { f.state = 'strike'; f.t = 0; }
     } else if (f.state === 'strike') {
       if (f.t === 0) {
         const inFront = Math.abs(angDiff(want, f.face)) < Math.PI / 3;
-        if (d <= def.reach + HERO_R && inFront && h.invuln === 0 && h.dodge === 0) {
+        if (d <= def.reach + HERO_R && inFront && h.invuln === 0 && h.dodge === 0 && h.dash === 0) {
           h.hp -= def.dmg; s.hurt += def.dmg; h.invuln = INVULN;
           s.events.push({ kind: 'hurt', x: h.x, z: h.z });
         }
