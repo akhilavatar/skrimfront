@@ -43,7 +43,9 @@ const GAMES_INFO: Record<string, { title: string, icon: string }> = {
     "awaazvoice": { title: "Awaaz Uchhal · voice", icon: "🎤" },
     "vanara": { title: "Vanara Veer", icon: "🐒" },
     "mitti": { title: "Mitti", icon: "🌱" },
-    "teer": { title: "Swayamvar Teer", icon: "🏹" }
+    "teer": { title: "Swayamvar Teer", icon: "🏹" },
+    "betaaldaily": { title: "Vikram aur Betaal · streaks", icon: "🌙" },
+    "betaal": { title: "Vikram aur Betaal · puzzles", icon: "🧩" }
 };
 
 type TimeFilter = 'today' | 'week' | 'all';

@@ -64,6 +64,8 @@ export const REAL_SCORE_GAME_TYPES = [
   "mitti_play", "mitti_daily", "mitti_weekly", "mitti_soil",
   // Swayamvar Teer (archery): a level, the daily shot, the weekly arena challenge.
   "teer_play", "teer_daily", "teer_weekly",
+  // Vikram aur Betaal: a puzzle path level, the daily riddle streak, the weekly riddle (the last two scored by the server).
+  "betaal_puzzle", "betaal_daily", "betaal_weekly",
 ] as const;
 export type RealScoreGameType = (typeof REAL_SCORE_GAME_TYPES)[number];
 
@@ -96,6 +98,7 @@ export const CLIENT_GAME_ID_TO_REAL_TYPE: Record<string, RealScoreGameType> = {
   vanara: "vanara_play", vanaradaily: "vanara_daily", vanaraspeed: "vanara_speed",
   mitti: "mitti_play", mittidaily: "mitti_daily", mittiweekly: "mitti_weekly", mittisoil: "mitti_soil",
   teer: "teer_play", teerdaily: "teer_daily", teerweekly: "teer_weekly",
+  betaal: "betaal_puzzle", betaaldaily: "betaal_daily", betaalweekly: "betaal_weekly",
 };
 
 export interface GameSession {
