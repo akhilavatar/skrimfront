@@ -49,6 +49,26 @@ function makeObject(kind: LaneObject['kind'], r: () => number, half: number, end
   }
 }
 
+/**
+ * What makes each gully its own place: the lane's width and length (added
+ * to the usual), the wall heights, how far a ball rolls, how many windows,
+ * and which things can turn up in the lane.
+ */
+export interface Shape { dw: number; de: number; sideH?: number; endH?: number; ground?: number; dwin: number; objects: LaneObject['kind'][] }
+export const SHAPES: Record<number, Shape> = {
+  // 1 housing society lane: the usual
+  1: { dw: 0, de: 0, dwin: 0, objects: ['scooter', 'cow', 'line', 'stall', 'well'] },
+  // 2 chawl courtyard: short and narrow, two floors of windows all round
+  2: { dw: -0.8, de: -3, sideH: 3.8, endH: 3.4, dwin: 3, objects: ['scooter', 'line', 'stall'] },
+  // 3 village ground: wide, low mud walls, a haystack at the end, rough ground
+  3: { dw: 2.5, de: -1, sideH: 2.4, endH: 2.6, ground: 0.96, dwin: -2, objects: ['cow', 'well', 'line', 'stall'] },
+  // 4 building terrace: low parapets (over the edge is out), no windows, smooth floor
+  4: { dw: -0.5, de: -2, sideH: 1.1, endH: 2.6, ground: 1.05, dwin: -99, objects: ['line'] },
+  // 5 beach at evening: wide, soft sand slows the ball (lofted shots matter), a fishing boat at the end
+  5: { dw: 3, de: -2, sideH: 2.0, endH: 2.4, ground: 0.86, dwin: -3, objects: ['stall'] },
+};
+export const shapeOf = (g: number): Shape => SHAPES[g] ?? SHAPES[1];
+
 /** Gully-wide settings that get harder through the gully (and, later, from gully to gully). */
 export function difficulty(gully: number, local: number) {
   const p = (local - 1) / (GULLY_SIZE - 1); // 0 … 1 through the gully
@@ -72,10 +92,11 @@ export function makeRaw(gully: number, local: number, attempt = 0): OverDef {
   const boost = kind === 'challenge' ? 0.12 : kind === 'boss' ? 0.22 : kind === 'finale' ? 0.3 : 0;
   const hard = Math.min(1, df.hard + boost);
   const bowler = kind === 'finale' ? anyBowler(FINAL_BOWLER) : kind === 'boss' ? anyBowler(BOSSES[(local / 100 - 1) % BOSSES.length]) : BOWLERS[Math.floor(r() * BOWLERS.length)];
-  const width = Math.round(df.width * 10) / 10, half = width / 2, end = df.end;
+  const shape = shapeOf(gully);
+  const width = Math.round((df.width + shape.dw) * 10) / 10, half = width / 2, end = df.end + shape.de;
   const deliveries = Array.from({ length: 6 }, () => bowl(bowler, r, hard, r() < 0.7));
   // windows: two on each side, a few more later in the gully
-  const nWin = 4 + Math.floor(hard * 3);
+  const nWin = Math.max(0, 4 + Math.floor(hard * 3) + shape.dwin);
   const windows: LaneWindow[] = [];
   for (let i = 0; i < nWin; i++) {
     const side: -1 | 1 = i % 2 === 0 ? -1 : 1;
@@ -89,7 +110,7 @@ export function makeRaw(gully: number, local: number, attempt = 0): OverDef {
     name: NAMES[(local + i * 3) % NAMES.length],
   }));
   // things in the lane, once they have turned up
-  const open = (Object.keys(OBJECT_FROM) as LaneObject['kind'][]).filter((k) => local >= OBJECT_FROM[k] || gully > 1);
+  const open = shape.objects.filter((k) => local >= OBJECT_FROM[k] || gully > 1);
   const objects: LaneObject[] = [];
   const nObj = open.length === 0 ? 0 : Math.floor(r() * Math.min(3, 1 + open.length * 0.6));
   for (let i = 0; i < nObj; i++) {
@@ -100,6 +121,7 @@ export function makeRaw(gully: number, local: number, attempt = 0): OverDef {
   const rules = (Object.keys(RULE_FROM) as Rule[]).filter((k) => local >= RULE_FROM[k] || gully > 1);
   let rule: Rule | undefined;
   if (rules.length && (kind === 'challenge' || (kind === 'normal' && r() < 0.15))) rule = rules[Math.floor(r() * rules.length)];
+  if (rule === 'auntyWindow' && shape.dwin <= -3) rule = undefined;
   if (rule === 'auntyWindow') {
     // aunty's big window, low and wide, near the batter
     const side: -1 | 1 = r() < 0.5 ? -1 : 1, from = 3 + Math.floor(r() * 6);
@@ -108,7 +130,8 @@ export function makeRaw(gully: number, local: number, attempt = 0): OverDef {
   return {
     id, gully, seed, bowler: bowler.name, ball: bowler.ball, deliveries, target: 0,
     window: Math.round((df.window - (kind === 'boss' || kind === 'finale' ? 0.02 : 0)) * 1000) / 1000,
-    lane: { width, end }, windows, fielders, kind, objects, rule,
+    lane: { width, end, ...(shape.sideH ? { sideH: shape.sideH } : {}), ...(shape.endH ? { endH: shape.endH } : {}), ...(shape.ground ? { ground: shape.ground } : {}) },
+    windows, fielders, kind, objects, rule,
   };
 }
 

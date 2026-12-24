@@ -2,7 +2,7 @@
  * Gully Cricket Super Over in plain 2D, for phones where WebGL doesn't
  * work: the same tilted view down the lane, drawn with a simple perspective.
  */
-import { LANE, type OverDef } from './sim';
+import { endHOf, LANE, sideHOf, type OverDef } from './sim';
 import { gullyTheme } from './theme';
 import { anyBowler } from './maker';
 import { BALL_COLOUR, KID_COLOURS, type KitLook, type Renderer, type View } from './view';
@@ -10,6 +10,7 @@ import { BALL_COLOUR, KID_COLOURS, type KitLook, type Renderer, type View } from
 export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook): Renderer {
   const th = gullyTheme(over.gully);
   const half = over.lane.width / 2, end = over.lane.end;
+  const SH = sideHOf(over), EH = endHOf(over);
   let W = 1, H = 1, dpr = 1;
   const ctx = canvas.getContext('2d')!;
   const resize = () => {
@@ -44,15 +45,15 @@ export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook
       quad([pr(-half, -3), pr(half, -3), pr(half, end), pr(-half, end)], th.ground);
       quad([pr(-0.8, -0.5), pr(0.8, -0.5), pr(0.8, LANE.pitch), pr(-0.8, LANE.pitch)], '#c2b8a3');
       // end house wall and roof
-      quad([pr(-half - 2, end, 0), pr(half + 2, end, 0), pr(half + 2, end, LANE.endH), pr(-half - 2, end, LANE.endH)], th.houses[2 % th.houses.length]);
-      quad([pr(-half - 2.2, end, LANE.endH), pr(half + 2.2, end, LANE.endH), pr(half + 2.2, end + LANE.roof, LANE.endH + 1.5), pr(-half - 2.2, end + LANE.roof, LANE.endH + 1.5)], th.roof);
+      quad([pr(-half - 2, end, 0), pr(half + 2, end, 0), pr(half + 2, end, EH), pr(-half - 2, end, EH)], th.houses[2 % th.houses.length]);
+      quad([pr(-half - 2.2, end, EH), pr(half + 2.2, end, EH), pr(half + 2.2, end + LANE.roof, EH + 1.5), pr(-half - 2.2, end + LANE.roof, EH + 1.5)], th.roof);
       // side walls in house-sized pieces, far to near
       for (const side of [-1, 1]) {
         let k = side === -1 ? 0 : 3;
         const pieces: [number, number, number][] = [];
         for (let y = -4; y < end; y += 5, k++) pieces.push([y, Math.min(y + 5, end), k]);
         for (const [y0, y1, kk] of pieces.reverse()) {
-          quad([pr(side * half, y0, 0), pr(side * half, y1, 0), pr(side * half, y1, LANE.sideH), pr(side * half, y0, LANE.sideH)], th.houses[kk % th.houses.length]);
+          quad([pr(side * half, y0, 0), pr(side * half, y1, 0), pr(side * half, y1, SH), pr(side * half, y0, SH)], th.houses[kk % th.houses.length]);
         }
       }
       for (const w of over.windows) {
