@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { ATTACK_T, HERO_H, HERO_W, SPIN_R, SPIN_T, solidAt, type Level, type State } from './engine';
 import { kingdomTheme } from './theme';
-import { buildBackground, buildCreature, buildFlag, buildGate, buildHook, buildThorns, buildVeer, lambert, setCalmed } from './models';
+import { buildBackground, buildCreature, buildFlag, buildGate, buildHeldWeapon, buildHook, buildProjectile, buildThorns, buildVeer, lambert, setCalmed } from './models';
+import { ELEMENT_COLORS, WEAPONS } from './weapons';
 
 export interface Renderer { draw(s: State): void; resize(): void; dispose(): void }
 export interface RenderOptions { quality: 'low' | 'medium' | 'high' }
@@ -86,6 +87,14 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const streak = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.5), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, side: THREE.DoubleSide }));
   streak.visible = false; scene.add(streak);
 
+  // the weapon in hand, and thrown things (made when first needed, kept for reuse)
+  let heldId = '';
+  const projMeshes = new Map<string, THREE.Group[]>();
+  const tintFor = (s: State, id: string) => ((s.tiers as Record<string, number>)[id] ?? 0) > 0 ? ELEMENT_COLORS[Math.max(0, Math.min(9, level.kingdom - 1))] || undefined : undefined;
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8, 0, Math.PI), new THREE.MeshBasicMaterial({ color: '#fde68a', transparent: true, opacity: 0.25, side: THREE.DoubleSide }));
+  dome.visible = false; scene.add(dome);
+  let quakeAt = -1;
+
   let camX = level.start.x + 3.5, camY = 2.4, lastT = -1, rangAt = -1;
 
   function groundBelow(x: number, y: number, t: number): number | null {
@@ -136,6 +145,31 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     if (s.status === 'won' && rangAt < 0) rangAt = t;
     gate.bell.rotation.z = rangAt >= 0 ? Math.sin((t - rangAt) * 14) * 0.5 * Math.exp(-(t - rangAt) * 1.5) : Math.sin(t) * 0.03;
 
+    // the weapon in hand
+    if (heldId !== s.weapon) {
+      veer.lathi.clear();
+      veer.lathi.add(buildHeldWeapon(s.weapon, tintFor(s, s.weapon)));
+      heldId = s.weapon;
+    }
+    // thrown things
+    const used = new Map<string, number>();
+    for (const p of s.projectiles) {
+      const list = projMeshes.get(p.weapon) ?? []; projMeshes.set(p.weapon, list);
+      const n = used.get(p.weapon) ?? 0; used.set(p.weapon, n + 1);
+      if (!list[n]) { const m = buildProjectile(p.weapon, tintFor(s, p.weapon)); scene.add(m); list[n] = m; }
+      const m = list[n]; m.visible = true; m.position.set(p.x, p.y, 0.1);
+      m.traverse((o) => { if (o.name === 'spin') o.rotation.z = t * (p.weapon === 'lattu' ? 0 : 20); if (p.weapon === 'lattu' && o.name === 'spin') o.rotation.y = t * 25; if (o.name === 'note') o.position.y = Math.sin(t * 10 + o.position.x * 9) * 0.12; });
+    }
+    projMeshes.forEach((list, id) => { const n = used.get(id) ?? 0; for (let i = n; i < list.length; i++) list[i].visible = false; });
+    // dhol: a ring of dust on the ground; dhaal: a glow while the shield is up
+    if (s.weapon === 'dhol' && h.attackT > 0 && quakeAt < 0) quakeAt = t;
+    if (quakeAt >= 0) {
+      const k = (t - quakeAt) / 0.4;
+      if (k > 1 || h.attackT <= 0) quakeAt = -1;
+      dome.visible = quakeAt >= 0; dome.position.set(h.x + HERO_W / 2, h.y, 0); dome.rotation.x = -Math.PI / 2;
+      dome.scale.set(WEAPONS.dhol.range * (0.4 + k), WEAPONS.dhol.range * (0.4 + k), 0.4);
+    } else dome.visible = false;
+
     // Veer
     veer.group.position.set(h.x + HERO_W / 2, h.y, 0);
     veer.group.rotation.y = h.facing > 0 ? 0 : Math.PI;
@@ -145,7 +179,8 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     veer.body.position.y = moving ? Math.abs(run) * 0.05 : 0;
     // arms: swing while running, up while swinging, lathi swing while attacking
     const atk = h.attackT > 0 ? 1 - h.attackT / ATTACK_T : -1;
-    if (atk >= 0) veer.arms[0].rotation.z = 2.4 - atk * 3.6;
+    if (s.blocking) veer.arms[0].rotation.z = 1.5;
+    else if (atk >= 0) veer.arms[0].rotation.z = 2.4 - atk * 3.6;
     else if (h.swing) veer.arms[0].rotation.z = 2.6;
     else veer.arms[0].rotation.z = -run * 0.7 + (h.onGround ? 0 : 1.2);
     veer.arms[1].rotation.z = h.swing ? 2.6 : run * 0.7 + (h.onGround ? 0 : 1.2);

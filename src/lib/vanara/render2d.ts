@@ -46,6 +46,8 @@ export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
     level.jamun.forEach((k, i) => { if (!s.jamun[i]) { ctx.beginPath(); ctx.arc(sx(k.x), sy(k.y), unit * 0.18, 0, 7); ctx.fill(); } });
     ctx.fillStyle = '#d97706'; ctx.fillRect(sx(level.finish.x), sy(level.finish.y + 2.8), unit * 0.2, unit * 2.8); ctx.fillRect(sx(level.finish.x + 1.1), sy(level.finish.y + 2.8), unit * 0.2, unit * 2.8); ctx.fillRect(sx(level.finish.x - 0.2), sy(level.finish.y + 2.9), unit * 1.7, unit * 0.2);
     ctx.fillStyle = '#ca8a04'; ctx.beginPath(); ctx.arc(sx(level.finish.x + 0.65), sy(level.finish.y + 2.1), unit * 0.22, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fde68a';
+    for (const p of s.projectiles) { ctx.beginPath(); ctx.arc(sx(p.x), sy(p.y), unit * (p.weapon === 'chakri' ? 0.3 : 0.12), 0, 7); ctx.fill(); }
     if (h.swing) { const k = level.hooks[h.swing.hook]; ctx.strokeStyle = '#8b5a2b'; ctx.beginPath(); ctx.moveTo(sx(h.x + HERO_W / 2), sy(h.y + HERO_H / 2)); ctx.lineTo(sx(k.x), sy(k.y)); ctx.stroke(); }
     if (!(h.invulnT > 0 && Math.floor(s.t * 12) % 2 === 0)) {
       ctx.fillStyle = '#8b5a2b'; ctx.beginPath(); ctx.ellipse(sx(h.x + HERO_W / 2), sy(h.y + HERO_H / 2), unit * HERO_W / 2, unit * HERO_H / 2, 0, 0, 7); ctx.fill();

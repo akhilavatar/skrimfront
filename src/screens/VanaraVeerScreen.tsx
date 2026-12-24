@@ -16,6 +16,9 @@
  * combo), K to spin, Shift to dash, Esc / P pause, R restart.
  * Touch: ◀ ▶ on the left; Dash, Spin, Lathi and Jump on the right.
  * Out of hearts after a flag? "Carry on from the flag" (the level then gives 1 star).
+ * Weapons (lib/vanara/weapons.ts): pick any opened weapon on the level's
+ * start card; switch while playing with the weapon button (tap = next,
+ * long press = the weapon wheel) or keys 1–0, Q / E.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -29,7 +32,8 @@ import { getLevel, KINGDOM_SIZE, levelsAvailable } from '../lib/vanara/levels';
 import { dailyKey, dailyLevel, planFor } from '../lib/vanara/generator';
 import { getLeaderboard, type LeaderboardEntry } from '../lib/gamesApi';
 import { KINGDOMS, kingdomTheme } from '../lib/vanara/theme';
-import { cachedAll, kingdomOpen, levelOpen, loadAll, nextInKingdom, saveLevel, starsAt, totalStars, UNLOCK_AFTER, type KingdomProgress } from '../lib/vanara/progress';
+import { cachedAll, highestCleared, kingdomOpen, levelOpen, loadAll, nextInKingdom, saveLevel, starsAt, totalStars, UNLOCK_AFTER, type KingdomProgress } from '../lib/vanara/progress';
+import { loadPicked, savePicked, tiersFor, unlockedFor, upgradeAt, WEAPONS, weaponOpeningAt, weaponTitle, type WeaponId } from '../lib/vanara/weapons';
 import type { Renderer } from '../lib/vanara/render3d';
 import { create2D } from '../lib/vanara/render2d';
 
@@ -145,7 +149,11 @@ function KingdomMap({ all, onPlay, onDaily }: { all: KingdomProgress; onPlay: (l
 // ---------------------------------------------------------------- the game
 
 interface Hud { kaudi: number; hearts: number; progress: number; spin: number }
-interface Result { won: boolean; stars: number; score: number; kaudi: number; total: number; calmed: number; canContinue: boolean }
+interface Result {
+  won: boolean; stars: number; score: number; kaudi: number; total: number; calmed: number; canContinue: boolean;
+  /** first clear only: a weapon that opens on the next level, or the upgrade this level earned */
+  newWeapon?: WeaponId; upgrade?: WeaponId;
+}
 interface GameProps {
   /** overall level number, or 0 for today's level */
   levelNo: number; all: KingdomProgress; onSaved: () => void; onMap: () => void; onNext: () => void;
@@ -183,7 +191,16 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
   const showBoard = () => { setBoardOpen(true); setBoard(null); getLeaderboard('vanara_daily', { window: 'daily', limit: 50 }).then(setBoard).catch(() => setBoard([])); };
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
-  const stateRef = useRef<State>(newState(level));
+  // weapons: open ones depend on the furthest level reached; upgrades too
+  const highestBefore = useRef(highestCleared(all)).current;
+  const weapons = unlockedFor(daily ? highestBefore + 1 : Math.max(levelNo, highestBefore + 1));
+  const tiers = tiersFor(highestBefore);
+  const [picked, setPicked] = useState<WeaponId>(() => { const p = loadPicked(); return weapons.includes(p) ? p : 'lathi'; });
+  const pendingWeapon = useRef<WeaponId | null>(null);
+  const [inHand, setInHand] = useState<WeaponId>(picked);
+  const [wheel, setWheel] = useState(false);
+  const loadout = () => ({ weapons, tiers, weapon: picked });
+  const stateRef = useRef<State>(newState(level, loadout()));
   const held = useRef<Held>({ left: false, right: false, jump: false, attack: false, dash: false, special: false });
   const [phase, setPhase] = useState<'ready' | 'playing' | 'result'>('ready');
   const phaseRef = useRef(phase); phaseRef.current = phase;
@@ -200,14 +217,15 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
   const nextOpen = !daily && levelNo < levelsAvailable();
 
   const start = useCallback(() => {
-    stateRef.current = newState(level);
+    stateRef.current = newState(level, loadout());
+    setInHand(picked); pendingWeapon.current = null; setWheel(false);
     held.current = { left: false, right: false, jump: false, attack: false, dash: false, special: false };
     setResult(null);
     setHud({ kaudi: 0, hearts: HEARTS, progress: 0, spin: 1 });
     finishedRef.current = false;
     score.beginSession();
     setPhase('playing');
-  }, [level, score]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [level, score, picked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const finish = useCallback((s: State) => {
     if (finishedRef.current) return;
@@ -216,7 +234,10 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
     const stars = starsFor(s, level);
     const pts = scoreFor(s, level);
     const canContinue = !won && s.checkpoint.x > level.start.x;
-    setResult({ won, stars, score: pts, kaudi: s.kaudiCount, total: level.kaudi.length, calmed: s.calmedCount, canContinue });
+    const first = won && !daily && levelNo > highestBefore;
+    const nw = first ? weaponOpeningAt(levelNo + 1) : null;
+    const up = first ? upgradeAt(levelNo) : null;
+    setResult({ won, stars, score: pts, kaudi: s.kaudiCount, total: level.kaudi.length, calmed: s.calmedCount, canContinue, newWeapon: nw ?? undefined, upgrade: up ?? undefined });
     setPhase('result');
     // a run that can still carry on from a flag isn't scored yet
     if (canContinue) { finishedRef.current = false; return; }
@@ -258,7 +279,9 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
         acc += dt;
         const k = held.current;
         const inp: Input = { dir: k.right && !k.left ? 1 : k.left && !k.right ? -1 : 0, jump: k.jump, attack: k.attack, dash: k.dash, special: k.special };
-        while (acc >= DT && s.status === 'playing') { step(s, level, inp); acc -= DT; }
+        if (pendingWeapon.current) { inp.weapon = pendingWeapon.current; pendingWeapon.current = null; }
+        while (acc >= DT && s.status === 'playing') { step(s, level, inp); inp.weapon = undefined; acc -= DT; }
+        if (s.weapon !== inHandRef.current) { inHandRef.current = s.weapon; setInHand(s.weapon); }
         s.events.length = 0;
         if (s.status !== 'playing') finish(s);
         const progress = Math.max(0, Math.min(1, (s.hero.x - level.start.x) / (level.finish.x - level.start.x)));
@@ -279,6 +302,19 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
     setResult(null);
     setPhase('playing');
   };
+  const inHandRef = useRef<WeaponId>(picked);
+  /** Switch to a weapon (while playing), or pick it for the next start. */
+  const choose = (id: WeaponId) => {
+    if (!weapons.includes(id)) return;
+    setPicked(id); savePicked(id);
+    if (phaseRef.current === 'playing') pendingWeapon.current = id; else setInHand(id);
+    setWheel(false);
+  };
+  const nextWeapon = (by = 1) => {
+    const cur = phaseRef.current === 'playing' ? stateRef.current.weapon : picked;
+    const i = weapons.indexOf(cur);
+    choose(weapons[(i + by + weapons.length) % weapons.length]);
+  };
   const pause = () => { if (phaseRef.current === 'playing') setPaused(true); };
 
   // keyboard
@@ -298,7 +334,10 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
     if (!down) return;
     if (k === 'Enter' && phaseRef.current !== 'playing') { e.preventDefault(); if (phaseRef.current === 'ready') start(); else if (result?.won && nextOpen) onNext(); else start(); return; }
     if ((k === 'p' || k === 'P' || k === 'Escape') && phaseRef.current === 'playing') { e.preventDefault(); setPaused((p) => !p); return; }
-    if (k === 'r' || k === 'R') { e.preventDefault(); start(); }
+    if (k === 'r' || k === 'R') { e.preventDefault(); start(); return; }
+    if (/^[0-9]$/.test(k)) { const i = k === '0' ? 9 : Number(k) - 1; const id = (['lathi', 'gulel', 'lattu', 'valari', 'rassi', 'dhol', 'bansuri', 'dhaal', 'pichkari', 'chakri'] as WeaponId[])[i]; if (id) choose(id); return; }
+    if (k === 'q' || k === 'Q') { nextWeapon(-1); return; }
+    if (k === 'e' || k === 'E') { nextWeapon(1); }
   };
   useEffect(() => {
     const dn = (e: KeyboardEvent) => keyRef.current(e, true);
@@ -341,6 +380,18 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
 
   return (
     <>
+      {wheel && (
+        <div role="dialog" aria-modal="true" aria-label="Weapons" className="fixed inset-0 z-[400] bg-black/60 flex items-center justify-center" onClick={() => setWheel(false)}>
+          <div className="grid grid-cols-5 gap-2 p-4 rounded-3xl bg-[#0F0F17] border border-white/10" onClick={(e) => e.stopPropagation()}>
+            {weapons.map((id) => (
+              <button key={id} onClick={() => choose(id)} aria-label={weaponTitle(id, tiers[id], level.kingdom)}
+                className={`w-16 h-16 rounded-2xl flex flex-col items-center justify-center text-[10px] font-black ${inHand === id ? 'bg-emerald-400 text-black' : 'bg-white/10 text-white'}`}>
+                <span className="text-xl">{WEAPONS[id].emoji}</span>{WEAPONS[id].name}{tiers[id] ? ` ★${tiers[id]}` : ''}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {boardOpen && <DailyBoard board={board} onClose={() => setBoardOpen(false)} />}
       <GamePauseSheet open={paused} onResume={() => setPaused(false)} onRestart={() => { setPaused(false); start(); }} onQuit={() => { setPaused(false); onMap(); }} quitLabel="Quit to levels" />
       <div className="flex items-center justify-between px-4 pt-4 pb-2">
@@ -354,6 +405,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
       <div className="flex items-center justify-center gap-3 px-4 pb-2 text-xs font-bold">
         <span className="flex items-center gap-0.5" aria-label={`${hud.hearts} hearts left`}>{Array.from({ length: HEARTS }, (_, i) => <Heart key={i} className={`w-4 h-4 ${i < hud.hearts ? 'fill-red-500 text-red-500' : 'text-white/20'}`} />)}</span>
         <span className="px-2.5 py-1 rounded-full bg-white/5 text-amber-100">🐚 {hud.kaudi}/{level.kaudi.length}</span>
+        {weapons.length > 1 && <span className="px-2.5 py-1 rounded-full bg-white/5 text-white/80">{WEAPONS[inHand].emoji} {WEAPONS[inHand].name}{tiers[inHand] ? ` ★${tiers[inHand]}` : ''}</span>}
         <div className="flex-1 max-w-[140px] h-2 rounded-full bg-white/10 overflow-hidden" aria-hidden="true"><div className="h-full bg-emerald-400" style={{ width: `${hud.progress * 100}%` }} /></div>
       </div>
 
@@ -364,6 +416,18 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
           <button onClick={start} className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 text-center p-4">
             <span className="text-white text-2xl font-black">{level.name}</span>
             <span className="text-white/80 text-sm mt-1 max-w-xs">Run, jump twice, hold jump near a rope to swing, and press Lathi to calm creatures (three quick hits crack a beetle's shell). Ring the bell at the gate.</span>
+            {weapons.length > 1 && (
+              <span className="mt-3 flex flex-wrap justify-center gap-1.5 max-w-sm" role="radiogroup" aria-label="Pick a weapon">
+                {weapons.map((id) => (
+                  <span key={id} role="radio" aria-checked={picked === id} tabIndex={0} aria-label={weaponTitle(id, tiers[id], level.kingdom)}
+                    onClick={(e) => { e.stopPropagation(); choose(id); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); choose(id); } }}
+                    className={`px-2 py-1 rounded-xl text-xs font-black cursor-pointer ${picked === id ? 'bg-emerald-400 text-black' : 'bg-white/10 text-white'}`}>
+                    {WEAPONS[id].emoji} {WEAPONS[id].name}{tiers[id] ? ` ★${tiers[id]}` : ''}
+                  </span>
+                ))}
+              </span>
+            )}
+            {weapons.length > 1 && <span className="text-white/60 text-[11px] mt-1 max-w-xs">{WEAPONS[picked].line}</span>}
             <span className="mt-4 px-5 py-2.5 rounded-2xl bg-emerald-400 text-black font-black">Tap to start</span>
           </button>
         )}
@@ -373,6 +437,8 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
               <p className="text-white text-xl font-black">{result.won ? '🔔 Bell rung!' : 'Out of hearts'}</p>
               {result.canContinue && <button onClick={carryOn} className="w-full mt-3 py-3 rounded-2xl bg-emerald-400 text-black font-black">🚩 Carry on from the flag</button>}
               {result.canContinue && <p className="text-white/50 text-[11px] mt-1">The level then gives 1 star.</p>}
+              {result.newWeapon && <p className="mt-2 rounded-2xl bg-emerald-400/15 border border-emerald-300/40 p-2 text-emerald-200 text-sm font-black">{WEAPONS[result.newWeapon].emoji} New weapon: {WEAPONS[result.newWeapon].name}!<span className="block text-[11px] font-bold text-white/70">{WEAPONS[result.newWeapon].line} Pick it on the next level.</span></p>}
+              {result.upgrade && <p className="mt-2 rounded-2xl bg-amber-400/15 border border-amber-300/40 p-2 text-amber-200 text-sm font-black">⬆ Upgrade: {weaponTitle(result.upgrade, (tiers[result.upgrade] ?? 0) + 1, level.kingdom)}<span className="block text-[11px] font-bold text-white/70">Stronger, longer reach and faster.</span></p>}
               {result.won && <p className="text-3xl mt-1" aria-label={`${result.stars} stars`}>{'★'.repeat(result.stars)}<span className="text-white/20">{'★'.repeat(3 - result.stars)}</span></p>}
               <p className="text-white/70 text-sm mt-2">🐚 {result.kaudi}/{result.total} · 💚 {result.calmed} calmed · {fmt(result.score)} points</p>
               <p className="text-amber-300 text-xs font-bold mt-1 min-h-4">
@@ -402,11 +468,20 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
               <span className="relative">🌀 Spin</span>
             </button>
           </div>
-          <button aria-label="Lathi" className={`${btn} w-16 h-16 bg-orange-500 text-black text-sm active:bg-orange-400`} {...hold('attack')}>🪵<span className="block text-[10px]">Lathi</span></button>
+          <div className="flex flex-col gap-2 items-center">
+            {weapons.length > 1 && (
+              <button aria-label={`Weapon: ${WEAPONS[inHand].name}. Tap for the next one, hold for all.`} className={`${btn} w-14 h-10 bg-white/10 text-white text-[11px]`} style={{ touchAction: 'none' }}
+                onPointerDown={(e) => { e.preventDefault(); const t0 = Date.now(); const el = e.currentTarget; const timer = window.setTimeout(() => setWheel(true), 400);
+                  const up = () => { window.clearTimeout(timer); el.removeEventListener('pointerup', up); if (Date.now() - t0 < 400) nextWeapon(1); };
+                  el.addEventListener('pointerup', up); }}
+                onContextMenu={(e) => e.preventDefault()}>🔁 {WEAPONS[inHand].emoji}</button>
+            )}
+            <button aria-label={`Attack with ${WEAPONS[inHand].name}`} className={`${btn} w-16 h-16 bg-orange-500 text-black text-sm active:bg-orange-400`} {...hold('attack')}>{WEAPONS[inHand].emoji}<span className="block text-[10px]">{WEAPONS[inHand].name}</span></button>
+          </div>
           <button aria-label="Jump" className={`${btn} w-20 h-20 bg-emerald-400 text-black text-sm active:bg-emerald-300`} {...hold('jump')}>⬆<span className="block text-[11px]">Jump</span></button>
         </div>
       </div>
-      <p className="text-white/45 text-[11px] text-center px-4 pt-2">Keys: ← → run · Space jump · J lathi · K spin · Shift dash · Esc pause</p>
+      <p className="text-white/45 text-[11px] text-center px-4 pt-2">Keys: ← → run · Space jump · J attack · K spin · Shift dash · 1–0 / Q E weapons · Esc pause</p>
     </>
   );
 }
