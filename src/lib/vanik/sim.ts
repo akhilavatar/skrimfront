@@ -605,6 +605,7 @@ export function goalValue(s: State, goal: Goal, who = 0): number {
     case 'roads': return p.routes.length;
     case 'reach': return goal.town !== undefined && p.served.includes(goal.town) ? P() : 0;
   }
+  return 0;
 }
 
 export function goalMet(s: State, who = 0): boolean { return goalValue(s, s.def.goal, who) >= s.def.goal.target; }

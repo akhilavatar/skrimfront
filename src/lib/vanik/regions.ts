@@ -91,6 +91,12 @@ export const REGIONS: RegionDef[] = [
     maps: [{ key: 'map_kv1', emoji: '🍚' }, { key: 'map_kv2', emoji: '🛶' }, { key: 'map_kv3', emoji: '🧂' }, { key: 'map_kv4', emoji: '🧣' }, { key: 'map_kv5', emoji: '🏭' }, { key: 'map_kv6', emoji: '🚂' }, { key: 'map_kv7', emoji: '🔔' }, { key: 'map_kv8', emoji: '📦' }, { key: 'map_kv9', emoji: '☀️' }, { key: 'map_kv10', emoji: '🎪' }],
     ground: '#4a6b35', rim: '#0369a1', sky: '#e0f2fe', rivers: 5,
   },
+  {
+    id: 10, name: 'region10', emoji: '⛏️', goods: ['lac', 'forest', 'iron', 'coal'], staple: 'forest',
+    towns: ['tLakhabari', 'tMahuatola', 'tLohapani', 'tKoylari', 'tSaalkhand', 'tTendupani', 'tKhadanpur', 'tPalashgarh', 'tChironjiwada', 'tBhattiganj', 'tKhohghat', 'tLalmati', 'tHarratola', 'tBijasal', 'tPatharkhola', 'tKosamghat', 'tAmlidih', 'tSonpahari', 'tNirmalpur', 'tBelbari', 'tKachnartola', 'tKundpani', 'tMajhHaat', 'tKusumdih'],
+    maps: [{ key: 'map_c1', emoji: '🌳' }, { key: 'map_c2', emoji: '🛶' }, { key: 'map_c3', emoji: '🟤' }, { key: 'map_c4', emoji: '⚒️' }, { key: 'map_c5', emoji: '🏭' }, { key: 'map_c6', emoji: '🚂' }, { key: 'map_c7', emoji: '⛏️' }, { key: 'map_c8', emoji: '💧' }, { key: 'map_c9', emoji: '☀️' }, { key: 'map_c10', emoji: '🎪' }],
+    ground: '#5a3b2e', rim: '#334155', sky: '#fed7aa', rivers: 4,
+  },
 ];
 
 export const regionOf = (id: number) => REGIONS.find((r) => r.id === id) ?? REGIONS[0];
