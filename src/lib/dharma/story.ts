@@ -427,6 +427,45 @@ export const SCENES: Scene[] = [
     ],
   },
   {
+    id: 'p7_day1', part: 7, at: 6040, title: 'The first day',
+    panels: [
+      P('battlefield', [{ kind: 'elder', x: 0.7, label: 'Bhishma' }, { kind: 'crowd', x: 0.3 }],
+        'The war begins. On the first days Bhishma, the grandsire, moves through the Pandava army like a storm, and no one can stand before him for long.'),
+    ],
+  },
+  {
+    id: 'p7_wheel', part: 7, at: 6200, after: true, title: 'The chariot wheel',
+    panels: [
+      P('battlefield', [{ kind: 'krishna', x: 0.4, label: 'Krishna' }, { kind: 'elder', x: 0.75, label: 'Bhishma' }, { kind: 'prince', x: 0.2, label: 'Arjuna' }],
+        'Krishna sees that Arjuna is holding back against his grandsire. He leaps down from the chariot and lifts a broken wheel. Bhishma lowers his bow and welcomes him.'),
+      P('battlefield', [{ kind: 'prince', x: 0.4, label: 'Arjuna' }, { kind: 'krishna', x: 0.6, label: 'Krishna' }],
+        'Arjuna runs and holds Krishna back, reminding him of his promise not to fight, and vows to fight with all his strength. Krishna returns to the reins.'),
+    ],
+  },
+  {
+    id: 'p7_supratika', part: 7, at: 6600, title: 'Supratika',
+    panels: [
+      P('battlefield', [{ kind: 'king', x: 0.7, label: 'Bhagadatta', colour: '#57534e' }, { kind: 'prince', x: 0.3, label: 'Bhima', scale: 1.15 }],
+        'Old King Bhagadatta rides into battle on his great elephant Supratika, and the Pandava lines break before it. Bhima stands in its path.'),
+    ],
+  },
+  {
+    id: 'p7_ask', part: 7, at: 6900, title: 'A visit in the night', storyOnly: true,
+    panels: [
+      P('night', [{ kind: 'elder', x: 0.65, label: 'Bhishma' }, { kind: 'prince', x: 0.3, label: 'Yudhishthira', colour: '#ca8a04' }, { kind: 'krishna', x: 0.45, label: 'Krishna' }],
+        'After nine days, the Pandavas go to Bhishma’s tent at night and ask him how he can be stopped. He tells them: he will not raise his bow against Shikhandi, who was born a woman.'),
+    ],
+  },
+  {
+    id: 'p7_fall', part: 7, at: 7000, after: true, title: 'The bed of arrows',
+    panels: [
+      P('battlefield', [{ kind: 'warrior', x: 0.3, label: 'Shikhandi', colour: '#0e7490' }, { kind: 'prince', x: 0.45, label: 'Arjuna' }, { kind: 'elder', x: 0.75, label: 'Bhishma' }],
+        'On the tenth day Shikhandi rides before Arjuna. Bhishma lowers his bow, and Arjuna’s arrows bring him down.'),
+      P('battlefield', [{ kind: 'elder', x: 0.5, label: 'Bhishma', scale: 0.9 }, { kind: 'crowd', x: 0.15 }, { kind: 'crowd', x: 0.85 }],
+        'He lies on a bed of arrows, and both armies stop fighting and come to him. He was given the boon of choosing the time of his death, and he chooses to wait for the sun’s turn north.'),
+    ],
+  },
+  {
     // the Gita scene: a few lines of the Sanskrit original (public domain) with the meaning in plain words
     id: 'gita', part: 6, at: 5990, title: 'The song at Kurukshetra',
     panels: [

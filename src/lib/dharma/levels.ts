@@ -11,7 +11,7 @@ import { makeLevel, PART_SIZE } from './maker';
 import { YAKSHA_QUESTIONS } from './yaksha';
 export { PART_SIZE };
 /** Parts made so far (10 when the game is complete). */
-export const PARTS_MADE = 6;
+export const PARTS_MADE = 7;
 const w = (...g: Wave[]): Wave[] => g;
 const lvl = (id: number, waves: Wave[][], time: number, o: Partial<LevelDef> = {}): LevelDef => ({
   id, part: 1, seed: id, brother: 'bhima', waves, time, arenaR: 9, kind: id % 10 === 0 ? 'challenge' : 'normal', ...o,
@@ -224,6 +224,27 @@ Object.assign(STORY, {
   5900: s6(5900, 'arjuna', [w({ kind: 'target', count: 6 }), w({ kind: 'target', count: 6 })], 50, 'conch_shells'),
   5990: s6(5990, 'arjuna', [w({ kind: 'target', count: 5 }), w({ kind: 'dummy', count: 4 }), w({ kind: 'soldier', count: 3, form: 'line' })], 70, 'gita_resolve'),
   6000: s6(6000, 'arjuna', [w({ kind: 'soldier', count: 4, form: 'wedge' }), w({ kind: 'archer', count: 3 }, { kind: 'shield', count: 2 }), w({ kind: 'chariot', count: 1 }, { kind: 'elephant', count: 1 })], 120, 'finale_6', { kind: 'finale', brothers: ALL5 }),
+});
+
+/**
+ * Part 7's story levels: Kurukshetra, days 1 to 10, ending with Bhishma's
+ * fall. Bhishma is faced in duels where he yields; the bed of arrows is told
+ * in a scene, without blood.
+ */
+const s7 = (id: number, brother: LevelDef['brother'], waves: Wave[][], time: number, title: string, o: Partial<LevelDef> = {}): LevelDef =>
+  ({ id, part: 7, seed: id, brother, waves, time, arenaR: 9.5, kind: 'story', title, ...o });
+Object.assign(STORY, {
+  6040: s7(6040, 'yudhishthira', [w({ kind: 'soldier', count: 4, form: 'line' }), w({ kind: 'archer', count: 3 }, { kind: 'shield', count: 2 })], 90, 'day1_lines', { brothers: ALL5 }),
+  6100: s7(6100, 'bhima', [w({ kind: 'soldier', count: 3 }), w({ kind: 'elephant', count: 1 }, { kind: 'soldier', count: 2 }), w({ kind: 'elephant', count: 1 })], 90, 'kalinga_elephants'),
+  6200: s7(6200, 'arjuna', [w({ kind: 'archer', count: 3 }), w({ kind: 'champion', count: 1 })], 100, 'krishna_wheel', { duel: { name: 'bhishma', style: 'bow', hp: 24 } }),
+  6300: s7(6300, 'bhima', [w({ kind: 'soldier', count: 5, form: 'block' }), w({ kind: 'shield', count: 3 }, { kind: 'soldier', count: 3 })], 90, 'day4_bhima'),
+  6400: s7(6400, 'nakula', [w({ kind: 'chariot', count: 1 }, { kind: 'soldier', count: 2 }), w({ kind: 'chariot', count: 2 })], 90, 'day5_chariots', { brothers: ALL5 }),
+  6500: s7(6500, 'yudhishthira', [w({ kind: 'soldier', count: 4, form: 'wedge' }), w({ kind: 'archer', count: 3, form: 'line' }, { kind: 'shield', count: 2 })], 100, 'makara_krauncha', { brothers: ALL5 }),
+  6600: s7(6600, 'bhima', [w({ kind: 'elephant', count: 1 }), w({ kind: 'elephant', count: 2 }, { kind: 'archer', count: 1 })], 100, 'supratika'),
+  6700: s7(6700, 'arjuna', [w({ kind: 'archer', count: 4, form: 'line' }), w({ kind: 'chariot', count: 1 }, { kind: 'archer', count: 2 })], 90, 'day8_archers'),
+  6800: s7(6800, 'arjuna', [w({ kind: 'soldier', count: 4 }), w({ kind: 'archer', count: 3 }, { kind: 'soldier', count: 3 }), w({ kind: 'soldier', count: 4, form: 'wedge' })], 70, 'bhishma_unstoppable', { goal: 'survive', brothers: ALL5 }),
+  6900: s7(6900, 'yudhishthira', [w({ kind: 'sentry', count: 4 }, { kind: 'soldier', count: 1 })], 60, 'night_visit', { night: true, goal: 'reach' }),
+  7000: s7(7000, 'arjuna', [w({ kind: 'soldier', count: 4, form: 'line' }), w({ kind: 'archer', count: 3 }, { kind: 'chariot', count: 1 }), w({ kind: 'champion', count: 1 })], 130, 'finale_7', { kind: 'finale', duel: { name: 'bhishma', style: 'bow', hp: 28 }, brothers: ALL5 }),
 });
 
 /** How many levels exist so far (players never see this number). */
