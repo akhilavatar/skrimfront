@@ -236,6 +236,24 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
       const cap = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.45, 8), lambert('#ffffff')); cap.position.set(tr.position.x, 1.35, tr.position.z); scene.add(cap);
     }
   }
+  if (fx.fireflies) {
+    // a ring of dark forest trees around the clearing
+    const trunkMat = lambert('#3a2a1a'), leafMat = lambert('#24402c');
+    for (let i = 0; i < n(14); i++) {
+      const a = (i / 14) * Math.PI * 2, r = 3.6 + (i % 3) * 0.5;
+      const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 1.6, 6), trunkMat); tr.position.set(Math.cos(a) * r, 0.5, Math.sin(a) * r - 0.5); scene.add(tr);
+      const crown = new THREE.Mesh(new THREE.SphereGeometry(0.8, 10, 8), leafMat); crown.position.set(tr.position.x, 1.7, tr.position.z); scene.add(crown);
+    }
+  }
+  if (fx.grand) {
+    // banners on the hall's pillars
+    const banner = ['#9e1b1b', '#e0b23a', '#1f4e8c'];
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.3;
+      const b = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.9), new THREE.MeshLambertMaterial({ color: banner[i % 3], side: THREE.DoubleSide }));
+      b.position.set(Math.cos(a) * 3.35, 1.6, Math.sin(a) * 3.35 - 0.6); b.lookAt(0, 1.6, -0.6); scene.add(b);
+    }
+  }
   if (fx.kites) {
     const kites: THREE.Mesh[] = [];
     for (let i = 0; i < 2; i++) {

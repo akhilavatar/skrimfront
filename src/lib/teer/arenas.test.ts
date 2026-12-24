@@ -30,6 +30,15 @@ describe('Swayamvar Teer arenas', () => {
     expect(getLevel(5500).wind).toEqual({ x: 0, y: 0 });
     expect(arenaTheme(6).rules.draw).toBeGreaterThan(1);
     expect(getLevel(6500).gust).toBe(0.3);
+    // the lake rocks the bowl; the contest hall is the hardest place
+    expect(arenaTheme(8).fx.rock).toBeGreaterThan(0);
+    expect(getLevel(9500).gust).toBe(0.4);
+    expect(getLevel(10000).kind).toBe('boss');
+  });
+
+  it('all 10 arenas are there, so the game ends at level 10,000', () => {
+    expect(ARENAS.length).toBe(10);
+    expect(levelsAvailable()).toBe(10000);
   });
 
   it('gusting wind comes and goes, and the perfect aim allows for it at the moment of the shot', () => {
