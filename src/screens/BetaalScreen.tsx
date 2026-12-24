@@ -16,6 +16,9 @@ import { BetaalApiError, fetchToday, sendAnswer, type BetaalAnswer, type BetaalT
 import { countdown, istDay, msToNextRiddle } from '../lib/betaal/time';
 import { LANGS, setLang, useBetaalT, type Lang } from '../lib/betaal/i18n';
 import { TalesView, type TalesText } from '../components/betaal/TalesView';
+import { PuzzlesView } from '../components/betaal/PuzzlesView';
+import { cachedAll, highestDone } from '../lib/betaal/progress';
+import { allOf, loadKit, usableKit } from '../lib/betaal/looks';
 
 type Load = { state: 'loading' } | { state: 'error'; kind: BetaalApiError['kind'] } | { state: 'ready'; today: BetaalToday };
 
@@ -34,10 +37,13 @@ export default function BetaalScreen() {
   const [reward, setReward] = useState<Pick<BetaalAnswer, 'coinsAwarded' | 'limitReached'> | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const now = useClock();
-  const [tab, setTab] = useState<'tonight' | 'tales'>('tonight');
+  const [tab, setTab] = useState<'tonight' | 'tales' | 'puzzles'>('tonight');
+  const [solved, setSolved] = useState(() => highestDone(cachedAll()));
+  const kit = usableKit(loadKit(), solved);
+  const sceneLook = { lantern: allOf('lantern')[kit.lantern].colour, robe: allOf('robe')[kit.robe].colour, face: kit.face };
   const talesText: TalesText = {
     tales: t('tales'), taleNo: (n) => t('taleNo', { n }), read: t('next'), next: t('next'), question: t('question'), kingSays: t('kingSays'),
-    agree: t('agree'), disagree: t('disagree'), silent: t('silent'), back: t('back'), lockedTale: t('lockedTale'), again: t('again'),
+    agree: t('agree'), disagree: t('disagree'), silent: t('silent'), back: t('back'), lockedTale: t('lockedTale'), lockedPuzzles: (n) => t('lockedPuzzles', { n }), again: t('again'),
   };
 
   const open = useCallback(async (l: Lang) => {
@@ -82,18 +88,19 @@ export default function BetaalScreen() {
         </header>
 
         <div className="flex gap-2 mb-3" role="tablist">
-          {(['tonight', 'tales'] as const).map((k) => (
+          {(['tonight', 'puzzles', 'tales'] as const).map((k) => (
             <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
               className={`flex-1 py-2 rounded-xl text-sm font-semibold ${tab === k ? 'bg-amber-300 text-[#2b1d12]' : 'bg-white/10'}`}>
-              {k === 'tonight' ? t('tabTonight') : t('tabTales')}
+              {k === 'tonight' ? t('tabTonight') : k === 'tales' ? t('tabTales') : t('tabPuzzles')}
             </button>
           ))}
         </div>
 
-        {tab === 'tales' && <TalesView tt={talesText} />}
+        {tab === 'tales' && <TalesView tt={talesText} puzzlesSolved={solved} />}
+        {tab === 'puzzles' && <PuzzlesView t={t} onSolvedCount={setSolved} />}
 
         {tab === 'tonight' && <>
-        <BetaalScene mood={mood} />
+        <BetaalScene mood={mood} look={sceneLook} />
 
         {today && (
           <div className="flex items-center justify-between mt-3 text-sm">
