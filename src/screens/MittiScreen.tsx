@@ -44,6 +44,12 @@
  * join the farm as the family's unlocks. Feed the big animals fodder (crop
  * stalks) every other day. Keep 5 kg of grain as seed: it goes to the family
  * seed bank and comes back as extra seed next season.
+ *
+ * Village and mandi (round 7): mandi prices rise and fall day by day; sell a
+ * crop when its price is good, or the store is sold on the last day. Harvest
+ * festivals (Bathukamma, Dussehra, Sankranti, Ugadi…) lift one crop's price
+ * for a few days. A neighbour may ask for some grain; giving it builds
+ * village trust, and traders who trust you pay up to 10% more.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -52,7 +58,7 @@ import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { getLeaderboard, type LeaderboardEntry } from '../lib/gamesApi';
-import { addBankSeeds, BREW_DAYS, BREW_DOSES, FLOOD_RAIN, canDo, act, endDay, goalMet, goalProgress, harvestKg, newState, scoreFor, soilHealth, starsFor, WORK_PER_DAY, type Action, type Goal, type SeasonDef, type State } from '../lib/mitti/sim';
+import { addBankSeeds, priceOf, setTrust, trustBonusOf, BREW_DAYS, BREW_DOSES, FLOOD_RAIN, canDo, act, endDay, goalMet, goalProgress, harvestKg, newState, scoreFor, soilHealth, starsFor, WORK_PER_DAY, type Action, type Goal, type SeasonDef, type State } from '../lib/mitti/sim';
 import { canSow, cropOf, CROPS } from '../lib/mitti/crops';
 import { getSeason, REGION_SIZE, seasonsAvailable } from '../lib/mitti/seasons';
 import { badgeOf, dailySeason, FARM_SIZE, farmsOf, weeklySeason } from '../lib/mitti/maker';
@@ -62,6 +68,7 @@ import { useMittiT } from '../lib/mitti/i18n';
 import type { Renderer } from '../lib/mitti/render3d';
 import { create2D } from '../lib/mitti/render2d';
 import { depositSeeds, loadBank, withdrawSeeds } from '../lib/mitti/seedbank';
+import { addTrust, loadTrust } from '../lib/mitti/village';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
 /** Real seconds in one game day at normal speed. */
@@ -150,6 +157,7 @@ function SeasonMap({ all, onPlay, onBoard, onSpecial }: { all: RegionProgress; o
           <span className="flex-1"><span className="block text-white font-black text-sm">{t('soilBoard')}</span><span className="block text-white/55 text-xs">{t('soilBoardLine')}</span></span>
         </button>
         <SeedBankLine />
+        <p className="text-white/50 text-[11px] font-bold -mt-2 mb-3 px-1">🤝 {t('villageTrust', { n: loadTrust(region), p: Math.round(trustBonusOf(loadTrust(region)) * 100) })}</p>
         <div className="flex gap-2 overflow-x-auto pb-2 mb-2 -mx-1 px-1" role="tablist" aria-label={t('farms')}>
           {farms.map((f, k) => {
             const isOpen = seasonOpen(all, base + k * FARM_SIZE + 1);
@@ -219,7 +227,7 @@ function SoilBoard({ onClose }: { onClose: () => void }) {
 
 // ---------------------------------------------------------------- the farm
 
-interface Result { won: boolean; stars: number; score: number; earned: number; soilA: number; soilB: number; store: Record<string, number> }
+interface Result { trust: number; won: boolean; stars: number; score: number; earned: number; soilA: number; soilB: number; store: Record<string, number> }
 
 function Bar({ value, colour, label }: { value: number; colour: string; label: string }) {
   return (
@@ -263,6 +271,7 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
   const start = useCallback(() => {
     if (!season) return;
     stateRef.current = newState(season);
+    if (!special) setTrust(stateRef.current, season, loadTrust(season.region));
     if (!special) { const took = addBankSeeds(stateRef.current, season, loadBank()); if (Object.keys(took).length) { withdrawSeeds(took); say(t('fromBank', { list: Object.entries(took).map(([id, n]) => `${cropOf(id).emoji}${n}`).join(' ') })); } }
     dayFrac.current = 0;
     setResult(null); setSelected(-1); setPaused(false);
@@ -276,9 +285,10 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
     const won = goalMet(s, season.goal);
     const stars = starsFor(s, season);
     const score = scoreFor(s);
-    setResult({ won, stars, score, earned: s.earned, soilA: s.soilStart, soilB: soilHealth(s), store: { ...s.store } });
+    setResult({ trust: s.trust, won, stars, score, earned: s.earned, soilA: s.soilStart, soilB: soilHealth(s), store: { ...s.harvested } });
     setPhase('result');
     if (Object.keys(s.saved).length) depositSeeds(s.saved);
+    if (!special && s.trust) addTrust(season.region, s.trust);
     void (special ? scorePlay.submitFinalScore(won ? score : 0) : scorePlay.submitFinalScore(score, { level: seasonNo, won }));
     void scoreSoil.submitFinalScore(Math.min(1000, soilHealth(s)));
     if (won) {
@@ -412,13 +422,18 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
     const can = canDo(stateRef.current!, season, a);
     if (!can.ok) { say(t(`why_${can.why}`)); return; }
     act(stateRef.current!, season, a); stateRef.current!.events.length = 0;
-    say(t(a.type === 'brew' ? 'brewStarted' : a.type === 'makeNeem' ? 'neemMade' : a.type === 'feed' ? 'animalsFed' : a.type === 'saveSeed' ? 'seedSaved' : 'seedsTreated', { n: BREW_DAYS, crop: a.type === 'saveSeed' ? cropOf(a.crop).name : '' }));
+    const before = stateRef.current!.sold;
+    say(t(a.type === 'brew' ? 'brewStarted' : a.type === 'makeNeem' ? 'neemMade' : a.type === 'feed' ? 'animalsFed' : a.type === 'saveSeed' ? 'seedSaved' : a.type === 'sell' ? 'soldNow' : a.type === 'give' ? 'gaveGrain' : 'seedsTreated',
+      { n: BREW_DAYS, crop: a.type === 'saveSeed' || a.type === 'sell' ? cropOf(a.crop).name : '', rs: fmt(stateRef.current!.sold - before), who: season.request?.who ?? '' }));
     refresh();
   };
   const st = s.stock;
   const pestPlots = s.tiles.filter((x) => x.pest > 0).length;
   const hasBig = s.animals.cow + s.animals.bullock + s.animals.goat > 0;
   const keepable = Object.keys(s.store).filter((id) => (s.store[id] ?? 0) >= 5);
+  const fest = season.festival;
+  const festNow = fest && Math.abs(s.day - fest.day) <= 2;
+  const req = season.request;
 
   const onCanvas = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -437,6 +452,7 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
         <div className="flex-1 min-w-0">
           <p className="text-white font-black text-sm truncate">{special ? season.name : `${t('season')} ${fmt(seasonNo)} · ${season.name}`}</p>
           {season.meta && <p className="text-white/50 text-[11px] font-bold truncate">🏡 {season.meta.farmName} · {t('year', { n: season.meta.year })}{season.meta.challenge ? ` · ⚡ ${season.meta.challenge}` : ''}</p>}
+          {fest && s.day <= fest.day + 2 && <p className={`text-[11px] font-bold truncate ${festNow ? 'text-yellow-300' : 'text-white/50'}`}>🎉 {festNow ? t('festivalNow', { name: fest.name, crop: cropOf(fest.crop).name }) : t('festivalOn', { name: fest.name, d: fest.day })}</p>}
           <p className="text-white/60 text-[11px] font-bold">{t(season.kind)} · {t('day', { d: s.day, n: season.days })} · {rainToday ? `🌧️ ${t('raining')}` : hotToday ? `🔥 ${t('heatWave')}` : `☀️ ${t('dryToday')}`}</p>
         </div>
         {phase === 'playing' && (
@@ -480,13 +496,14 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
           <div className="absolute inset-0 bg-black/45 flex items-end">
             <div className="w-full m-3 rounded-2xl bg-[#14110b] border border-white/10 p-4">
               <p className="text-white font-black">{season.name}</p>
+              {req && <p className="text-white/80 text-xs mt-1">🤝 {t('request', { who: req.who, kg: req.kg, crop: cropOf(req.crop).name, d: req.by })}</p>}
               {season.meta?.newThing && <p className="text-lime-300 text-xs font-black mt-1">🎁 {t('newThing')}: {season.meta.newThing}</p>}
               {season.meta?.challenge && <p className="text-amber-300 text-xs font-black mt-1">⚡ {season.meta.challenge}</p>}
               {season.meta?.finale && <p className="text-yellow-300 text-xs font-black mt-1">🏆 {t(season.meta.finale === 'region' ? 'regionFinaleLine' : 'farmFinaleLine')}</p>}
               <p className="text-white/80 text-xs font-bold mt-1">🎯 {goalText(t, season.goal)}</p>
               <p className="text-white/70 text-xs mt-1">{t('ready_line')}</p>
               <ul className="text-white/60 text-[11px] mt-2 space-y-0.5 list-disc pl-4">
-                {(season.animals && Object.values(season.animals).some(Boolean) ? ['help13', 'help14', 'help4'] : season.pests ? ['help11', 'help12', 'help4'] : season.heat || season.kind === 'zaid' ? ['help9', 'help10', 'help4'] : season.stock ? ['help6', 'help7', 'help8', 'help4'] : ['help2', 'help4', 'help5']).map((k) => <li key={k}>{t(k)}</li>)}
+                {(season.prices ? ['help15', 'help16', 'help13'] : season.animals && Object.values(season.animals).some(Boolean) ? ['help13', 'help14', 'help4'] : season.pests ? ['help11', 'help12', 'help4'] : season.heat || season.kind === 'zaid' ? ['help9', 'help10', 'help4'] : season.stock ? ['help6', 'help7', 'help8', 'help4'] : ['help2', 'help4', 'help5']).map((k) => <li key={k}>{t(k)}</li>)}
               </ul>
               <button autoFocus onClick={start} className="w-full mt-3 py-3 rounded-2xl bg-lime-400 text-black font-black">{t('start')}</button>
             </div>
@@ -503,6 +520,7 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
               <p className="text-yellow-300 text-2xl mt-1" aria-label={`${result.stars} ${t('stars')}`}>{'★'.repeat(result.stars)}{'☆'.repeat(3 - result.stars)}</p>
               <p className="text-white/80 text-sm mt-1">{Object.entries(result.store as Record<string, number>).map(([id, kg]) => `${cropOf(id).emoji} ${cropOf(id).name} ${fmt(kg)} kg`).join(' · ') || '—'}</p>
               <p className="text-white/80 text-sm">{t('sold', { rs: fmt(result.earned) })}</p>
+              {result.trust > 0 && <p className="text-lime-300 text-xs font-bold">🤝 {t('trustUp', { n: result.trust })}</p>}
               <p className="text-white/80 text-sm">{t('soilWas', { a: fmt(result.soilA), b: fmt(result.soilB) })}</p>
               {result.won && result.stars === 1 && <p className="text-amber-300 text-xs mt-1">{t('soilKeptStar')}</p>}
               {scorePlay.coinsAwarded ? <p className="text-lime-300 text-xs font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
@@ -539,6 +557,25 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
       </div>
       {/* tools */}
       <div className="mx-3 mt-2 mb-[calc(var(--bottom-nav-h)+0.75rem)] shrink-0">
+        {(Object.keys(s.store).length > 0 || (req && !s.requestDone)) && (
+          <div className="rounded-2xl bg-white/5 border border-white/10 p-2 mb-2 space-y-1.5">
+            {req && !s.requestDone && (
+              <div className="flex items-center gap-2">
+                <span className="flex-1 text-white/80 text-[11px] font-bold">🤝 {t('request', { who: req.who, kg: req.kg, crop: cropOf(req.crop).name, d: req.by })}</span>
+                <button onClick={() => houseJob({ type: 'give' })} disabled={phase === 'result' || s.day > req.by} className="px-3 py-1.5 rounded-lg bg-white/10 text-white text-[11px] font-black disabled:opacity-40">{t('give')}</button>
+              </div>
+            )}
+            {Object.entries(s.store).map(([id, kg]) => {
+              const p = priceOf(s, season, id), y = s.day > 1 ? priceOf(s, season, id, s.day - 1) : p;
+              return (
+                <div key={id} className="flex items-center gap-2">
+                  <span className="flex-1 text-white/80 text-[11px] font-bold">🏪 {cropOf(id).emoji} {cropOf(id).name} {fmt(kg)} kg · ₹{p}/kg {p > y ? '▲' : p < y ? '▼' : ''}{festNow && fest!.crop === id ? ` 🎉 ${fest!.name}` : ''}</span>
+                  <button onClick={() => houseJob({ type: 'sell', crop: id })} disabled={phase === 'result'} className="px-3 py-1.5 rounded-lg bg-lime-400/90 text-black text-[11px] font-black disabled:opacity-40">{t('sellFor', { rs: fmt(Math.round(kg * p)) })}</button>
+                </div>
+              );
+            })}
+          </div>
+        )}
         <div className="flex gap-2 mb-2">
           <button onClick={() => houseJob({ type: 'brew' })} disabled={phase === 'result'} className="flex-1 py-2 rounded-xl bg-white/10 text-white text-xs font-black disabled:opacity-40">🫙 {t('brew')} <span className="text-white/50">(🐄 1 · 💪 2)</span></button>
           {hasBig && <button onClick={() => houseJob({ type: 'feed' })} disabled={phase === 'result'} className="flex-1 py-2 rounded-xl bg-white/10 text-white text-xs font-black disabled:opacity-40">🎋 {t('feed')}</button>}

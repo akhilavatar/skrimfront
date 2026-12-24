@@ -111,6 +111,12 @@ export interface SeasonDef {
   start: { water: number; food: number; life: number };
   /** what's at the house at the start (missing = none) */
   stock?: Partial<Pick<Stock, 'mulch' | 'compost' | 'dung' | 'drip' | 'neem' | 'fodder'>>;
+  /** mandi price of each crop on each day, as a share of its usual price (missing = the usual price) */
+  prices?: Record<string, number[]>;
+  /** a harvest festival in the season: on and around its day one crop sells for more */
+  festival?: { name: string; day: number; crop: string; boost: number };
+  /** a neighbour asks for some grain by a day (giving it builds village trust) */
+  request?: { who: string; crop: string; kg: number; by: number };
   /** the farm's animals (how many of each) */
   animals?: Partial<Record<Animal, number>>;
   /** heat-wave days (1 = a hot day: the sun dries soil much faster) */
@@ -143,6 +149,10 @@ export type Action =
   | { type: 'feed'; i?: number }
   /** at the house: keep 5 kg of the best grain of a crop as seed for next year */
   | { type: 'saveSeed'; i?: number; crop: string }
+  /** at the house: sell all of a crop at the mandi at today's price */
+  | { type: 'sell'; i?: number; crop: string }
+  /** at the house: give the neighbour the grain they asked for */
+  | { type: 'give'; i?: number }
   /** at the house: treat seeds with beejamrut before sowing */
   | { type: 'treat'; i?: number; crop: string }
   /** build a mud bund around a field plot */
@@ -159,9 +169,9 @@ export type Action =
   | { type: 'makeNeem'; i?: number };
 
 /** Actions done at the house, not on a plot. */
-export const HOUSE_ACTIONS: Action['type'][] = ['brew', 'treat', 'makeNeem', 'feed', 'saveSeed'];
+export const HOUSE_ACTIONS: Action['type'][] = ['brew', 'treat', 'makeNeem', 'feed', 'saveSeed', 'sell', 'give'];
 
-export type GameEvent = 'plough' | 'sow' | 'water' | 'harvest' | 'rain' | 'wither' | 'ripe' | 'day' | 'tired' | 'nope' | 'mulch' | 'compost' | 'jeevamrut' | 'brew' | 'brewed' | 'treat' | 'bund' | 'dig' | 'drip' | 'heat' | 'flood' | 'pests' | 'neem' | 'perch' | 'makeNeem' | 'pestsLeft' | 'feed' | 'saveSeed' | 'hungry' | 'milk' | 'bullockPlough';
+export type GameEvent = 'plough' | 'sow' | 'water' | 'harvest' | 'rain' | 'wither' | 'ripe' | 'day' | 'tired' | 'nope' | 'mulch' | 'compost' | 'jeevamrut' | 'brew' | 'brewed' | 'treat' | 'bund' | 'dig' | 'drip' | 'heat' | 'flood' | 'pests' | 'neem' | 'perch' | 'makeNeem' | 'pestsLeft' | 'feed' | 'saveSeed' | 'hungry' | 'milk' | 'bullockPlough' | 'sell' | 'give' | 'festival';
 
 export interface State {
   day: number;
@@ -175,8 +185,19 @@ export interface State {
   work: number;
   seeds: Record<string, number>;
   stock: Stock;
-  /** kg harvested, per crop */
+  /** kg in the family store now, per crop (harvest goes in; selling, keeping seed and giving take out) */
   store: Record<string, number>;
+  /** kg harvested this season, per crop (for goals; never goes down) */
+  harvested: Record<string, number>;
+  /** ₹ from crops sold at the mandi during the season */
+  sold: number;
+  /** village trust earned this season */
+  trust: number;
+  /** better prices from traders who trust you (0 to 0.1), set from the village's trust before the season */
+  trustBonus: number;
+  requestDone: boolean;
+  /** today's mandi price per crop (kept up to date for goal progress) */
+  lastPrice: Record<string, number>;
   /** ₹ from selling the harvest (set when the season ends) */
   earned: number;
   status: 'playing' | 'done';
@@ -201,7 +222,7 @@ export interface State {
 // ------------------------------------------------------------------ rules
 export const WORK_PER_DAY = 10;
 /** cost in work */
-export const COST: Record<Action['type'], number> = { plough: 1, sow: 1, water: 1, harvest: 1, mulch: 1, compost: 1, jeevamrut: 1, brew: 2, treat: 1, bund: 2, dig: 5, drip: 1, neem: 1, perch: 1, makeNeem: 1, feed: 1, saveSeed: 1 };
+export const COST: Record<Action['type'], number> = { plough: 1, sow: 1, water: 1, harvest: 1, mulch: 1, compost: 1, jeevamrut: 1, brew: 2, treat: 1, bund: 2, dig: 5, drip: 1, neem: 1, perch: 1, makeNeem: 1, feed: 1, saveSeed: 1, sell: 1, give: 1 };
 /** pests: how many plots they first land on, how fast they grow, and the harm they do */
 export const PEST_START = 30, PEST_GROW = 5, PEST_HARM_FROM = 30, PEST_SPREAD_FROM = 50, PEST_SPREAD = 4;
 /** neem spray: pests that leave; one batch of spray is this many doses */
@@ -264,9 +285,10 @@ export function newState(season: SeasonDef): State {
   }
   const st = season.stock ?? {};
   const stock: Stock = { fodder: st.fodder ?? 0, mulch: st.mulch ?? 0, compost: st.compost ?? 0, dung: st.dung ?? 0, jeevamrut: 0, brewing: [], treated: {}, drip: st.drip ?? 0, neem: st.neem ?? 0 };
-  const s: State = { day: 1, w, h, tiles, well: season.well, pond: 0, counts: { bund: 0, mulch: 0, drip: 0, perch: 0, neem: 0, zeroTill: 0, compost: 0, jeevamrut: 0 }, work: season.work ?? WORK_PER_DAY, seeds: { ...season.seeds }, stock, store: {}, earned: 0, status: 'playing', soilStart: 0, events: [],
+  const s: State = { day: 1, w, h, tiles, well: season.well, pond: 0, counts: { bund: 0, mulch: 0, drip: 0, perch: 0, neem: 0, zeroTill: 0, compost: 0, jeevamrut: 0 }, work: season.work ?? WORK_PER_DAY, seeds: { ...season.seeds }, stock, store: {}, earned: 0, status: 'playing', soilStart: 0, events: [], harvested: {}, sold: 0, trust: 0, trustBonus: 0, requestDone: false, lastPrice: {},
     animals: { cow: 0, bullock: 0, goat: 0, hen: 0, bees: 0, ...season.animals }, hungry: 0, fedToday: false, bullockLeft: 0, extra: 0, saved: {} };
   s.bullockLeft = s.animals.bullock * BULLOCK_PLOUGHS;
+  updatePrices(s, season);
   s.soilStart = soilHealth(s);
   return s;
 }
@@ -290,6 +312,17 @@ export function canDo(s: State, season: SeasonDef, a: Action): { ok: boolean; wh
   if (a.type === 'saveSeed') {
     if (!CROPS[a.crop] || (s.store[a.crop] ?? 0) < SEED_KG) return { ok: false, why: 'noGrainForSeed' };
     return s.work < COST.saveSeed ? { ok: false, why: 'noWork' } : { ok: true };
+  }
+  if (a.type === 'sell') {
+    if ((s.store[a.crop] ?? 0) <= 0) return { ok: false, why: 'nothingToSell' };
+    return s.work < COST.sell ? { ok: false, why: 'noWork' } : { ok: true };
+  }
+  if (a.type === 'give') {
+    const q = season.request;
+    if (!q || s.requestDone) return { ok: false, why: 'noRequest' };
+    if (s.day > q.by) return { ok: false, why: 'tooLate' };
+    if ((s.store[q.crop] ?? 0) < q.kg) return { ok: false, why: 'notEnoughToGive' };
+    return s.work < COST.give ? { ok: false, why: 'noWork' } : { ok: true };
   }
   if (a.type === 'makeNeem') {
     if (s.work < COST.makeNeem) return { ok: false, why: 'noWork' };
@@ -357,6 +390,22 @@ export function act(s: State, season: SeasonDef, a: Action): boolean {
     if (s.store[a.crop] <= 0) delete s.store[a.crop];
     s.saved[a.crop] = (s.saved[a.crop] ?? 0) + SEED_PER_SAVE;
     s.events.push('saveSeed');
+    return true;
+  }
+  if (a.type === 'sell') {
+    s.work -= COST.sell;
+    s.sold += Math.round(s.store[a.crop] * priceOf(s, season, a.crop));
+    delete s.store[a.crop];
+    s.events.push('sell');
+    return true;
+  }
+  if (a.type === 'give') {
+    const q = season.request!;
+    s.work -= COST.give;
+    s.store[q.crop] = Math.round((s.store[q.crop] - q.kg) * 10) / 10;
+    if (s.store[q.crop] <= 0) delete s.store[q.crop];
+    s.requestDone = true; s.trust += TRUST_FOR_HELP;
+    s.events.push('give');
     return true;
   }
   if (a.type === 'makeNeem') {
@@ -438,6 +487,7 @@ export function act(s: State, season: SeasonDef, a: Action): boolean {
       const c = cropOf(p.crop);
       const kg = Math.round(c.yieldKg * p.health * (p.rotation ?? 1) * (season.bonus?.[p.crop] ?? 1) * (s.animals.bees > 0 ? BEES_YIELD : 1) * 10) / 10;
       s.store[p.crop] = Math.round(((s.store[p.crop] ?? 0) + kg) * 10) / 10;
+      s.harvested[p.crop] = Math.round(((s.harvested[p.crop] ?? 0) + kg) * 10) / 10;
       t.plant = null; t.tilled = false; t.last = p.crop; t.pest = 0; // roots and stubble stay and feed the soil; plough again to sow
       t.food = clamp(t.food + 2);
       s.stock.mulch += 1; // the stalks and leaves become mulch
@@ -506,9 +556,11 @@ export function endDay(s: State, season: SeasonDef): void {
     }
   }
   s.events.push('day');
-  if (s.day >= season.days) { endSeason(s); return; }
+  if (s.day >= season.days) { endSeason(s, season); return; }
   s.day += 1;
   s.work = season.work ?? WORK_PER_DAY;
+  updatePrices(s, season);
+  if (season.festival && s.day === season.festival.day - FESTIVAL_DAYS) s.events.push('festival');
 }
 
 // ------------------------------------------------------------------ pests
@@ -608,14 +660,34 @@ function pestDay(s: State, season: SeasonDef) {
 }
 
 /** Season over: everything in the store is sold at the mandi. Crops still in the field are lost. */
-export function endSeason(s: State): void {
+export function endSeason(s: State, season: SeasonDef): void {
   if (s.status === 'done') return;
-  s.earned = Math.round(Object.entries(s.store).reduce((t, [id, kg]) => t + kg * cropOf(id).price, 0) + s.extra);
+  s.earned = Math.round(storeValue(s, season) + s.sold + s.extra);
   s.status = 'done';
 }
 
 // ------------------------------------------------------------------ scoring
 /** Soil health of the whole farm, 0 to 1,000: its food and its life (water comes and goes with the weather, so it isn't counted). */
+/** Today's mandi price of a crop, in ₹ a kg. */
+export function priceOf(s: State, season: SeasonDef, crop: string, day = s.day): number {
+  const f = season.festival;
+  const fest = f && f.crop === crop && Math.abs(day - f.day) <= FESTIVAL_DAYS ? f.boost : 1;
+  return Math.round(cropOf(crop).price * (season.prices?.[crop]?.[day - 1] ?? 1) * fest * (1 + s.trustBonus) * 10) / 10;
+}
+/** Keeps today's prices on the state (for goal progress and the screen). */
+export function updatePrices(s: State, season: SeasonDef): void {
+  for (const id of Object.keys(CROPS)) s.lastPrice[id] = priceOf(s, season, id);
+}
+/** Sets the village's trust before the season starts (better prices). */
+export function setTrust(s: State, season: SeasonDef, trust: number): void { s.trustBonus = trustBonusOf(trust); updatePrices(s, season); }
+/** What the store would fetch at the mandi today. */
+export function storeValue(s: State, season: SeasonDef): number {
+  return Object.entries(s.store).reduce((t, [id, kg]) => t + kg * priceOf(s, season, id), 0);
+}
+/** The village trust a farm has (0 to 100) turns into better prices: up to 10% more. */
+export const trustBonusOf = (trust: number) => Math.min(0.1, Math.max(0, trust) / 1000);
+export const TRUST_FOR_HELP = 10, FESTIVAL_DAYS = 2;
+
 export function soilHealth(s: State): number {
   const f = fieldTiles(s);
   if (!f.length) return 0;
@@ -629,14 +701,19 @@ export function avgLife(s: State): number {
   return f.length ? Math.round(f.reduce((t, [x]) => t + x.life, 0) / f.length * 10) / 10 : 0;
 }
 
-export const harvestKg = (s: State, crop?: string) => Math.round(Object.entries(s.store).filter(([id]) => !crop || id === crop).reduce((t, [, kg]) => t + kg, 0) * 10) / 10;
+export const harvestKg = (s: State, crop?: string) => Math.round(Object.entries(s.harvested).filter(([id]) => !crop || id === crop).reduce((t, [, kg]) => t + kg, 0) * 10) / 10;
+
+/** ₹ so far: crops sold, what's in the store at today's base price (without the season's prices, which the goal can't see), milk and eggs. */
+function earnedSoFar(s: State): number {
+  return s.sold + s.extra + Object.entries(s.store).reduce((t, [id, kg]) => t + kg * (s.lastPrice[id] ?? cropOf(id).price), 0);
+}
 
 /** How far the goal is done, 0 → 1 (and past 1 for doing better). */
 export function goalProgress(s: State, goal: Goal): number {
   switch (goal.type) {
     case 'harvest': return harvestKg(s, goal.crop) / goal.kg;
     case 'earn': {
-      const value = s.status === 'done' ? s.earned : Object.entries(s.store).reduce((t, [id, kg]) => t + kg * cropOf(id).price, 0) + s.extra;
+      const value = s.status === 'done' ? s.earned : earnedSoFar(s);
       return value / goal.rupees;
     }
     case 'soil': return Math.min(soilHealth(s) / goal.soil, harvestKg(s) / goal.kg);
@@ -649,7 +726,7 @@ export function goalProgress(s: State, goal: Goal): number {
     }
     case 'variety': {
       // enough kinds of crop first; then the kg count
-      const kinds = Object.values(s.store).filter((kg) => kg > 0).length;
+      const kinds = Object.values(s.harvested).filter((kg) => kg > 0).length;
       const kg = harvestKg(s) / goal.kg;
       return kinds >= goal.crops ? kg : Math.min(0.99, kinds / goal.crops, kg);
     }

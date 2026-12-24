@@ -15,7 +15,7 @@ function pickSeed(s: State, season: SeasonDef): string | null {
   if (!have.length) return null;
   if (season.goal.type === 'variety') {
     const sown = new Set(s.tiles.filter((t) => t.plant).map((t) => t.plant!.crop));
-    const fresh = have.find((id) => !sown.has(id) && !(s.store[id] > 0));
+    const fresh = have.find((id) => !sown.has(id) && !(s.harvested[id] > 0));
     if (fresh) return fresh;
   }
   const crop = season.goal.type === 'harvest' ? season.goal.crop : undefined;
