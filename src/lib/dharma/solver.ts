@@ -14,7 +14,7 @@ export function botInput(s: State, l: LevelDef): Input {
   const h = s.hero, W = weaponOf(l, s);
   const foes = s.foes.filter((f) => f.state !== 'kneel');
   const inp: Input = { mx: 0, mz: 0, attack: false, dodge: false, special: false };
-  if (!foes.length) return inp;
+  if (!foes.length) return s.goal ? { ...inp, mx: Math.cos(Math.atan2(s.goal.z - h.z, s.goal.x - h.x)), mz: Math.sin(Math.atan2(s.goal.z - h.z, s.goal.x - h.x)) } : inp;
   const dist = (f: Foe) => Math.hypot(f.x - h.x, f.z - h.z);
   // danger: a practice arrow about to hit
   const arrow = s.foeArrows.find((a) => {

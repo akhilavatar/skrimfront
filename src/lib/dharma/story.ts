@@ -107,6 +107,66 @@ export const SCENES: Scene[] = [
     ],
   },
   {
+    id: 'p2_lac', part: 2, at: 1001, title: 'The house of lac',
+    panels: [
+      P('palace', [{ kind: 'prince', x: 0.35, label: 'Duryodhana', colour: '#a16207' }, { kind: 'elder', x: 0.65, label: 'Purochana', colour: '#57534e' }],
+        'Duryodhana cannot bear that the people love Yudhishthira. He has a fine house built for the Pandavas at Varanavata, made of lac and other things that burn easily.'),
+      P('palace', [{ kind: 'elder', x: 0.4, label: 'Vidura' }, { kind: 'prince', x: 0.62, label: 'Yudhishthira', colour: '#ca8a04' }],
+        'Their uncle Vidura warns Yudhishthira in words only the two of them understand. The Pandavas go to Varanavata and keep watch.'),
+    ],
+  },
+  {
+    id: 'p2_tunnel', part: 2, at: 1060, title: 'The tunnel',
+    panels: [
+      P('night', [{ kind: 'sage', x: 0.3, label: 'The miner', colour: '#78350f' }, { kind: 'prince', x: 0.62, label: 'Bhima', scale: 1.15 }],
+        'A miner sent by Vidura digs a secret tunnel from the house into the forest. When the time comes, the house is set alight and the Pandavas slip away under the ground.'),
+    ],
+  },
+  {
+    id: 'p2_hidimba', part: 2, at: 1200, title: 'Hidimba’s forest',
+    panels: [
+      P('forest', [{ kind: 'warrior', x: 0.7, label: 'Hidimba', colour: '#3f3f46', scale: 1.3 }, { kind: 'woman', x: 0.45, label: 'Hidimbi' }, { kind: 'prince', x: 0.2, label: 'Bhima', scale: 1.15 }],
+        'Deep in the forest lives the rakshasa Hidimba with his sister Hidimbi. While the others sleep, Bhima keeps watch, and Hidimba comes for them.'),
+    ],
+  },
+  {
+    id: 'p2_ghatotkacha', part: 2, at: 1250, title: 'Ghatotkacha', storyOnly: true,
+    panels: [
+      P('forest', [{ kind: 'woman', x: 0.35, label: 'Hidimbi' }, { kind: 'prince', x: 0.6, label: 'Bhima', scale: 1.15 }, { kind: 'child', x: 0.8, label: 'Ghatotkacha', scale: 1.1 }],
+        'Hidimbi and Bhima marry, with Kunti’s blessing, and their son Ghatotkacha is born. He promises to come whenever his father needs him.'),
+    ],
+  },
+  {
+    id: 'p2_ekachakra', part: 2, at: 1500, title: 'Ekachakra',
+    panels: [
+      P('hermitage', [{ kind: 'queen', x: 0.3, label: 'Kunti' }, { kind: 'elder', x: 0.6, label: 'The Brahmin host' }, { kind: 'woman', x: 0.78 }],
+        'Disguised as Brahmins, the Pandavas live in the village of Ekachakra. Every week the village must send a cart of food, and a person, to the rakshasa Bakasura. This week it is their host’s turn.'),
+      P('hermitage', [{ kind: 'queen', x: 0.35, label: 'Kunti' }, { kind: 'prince', x: 0.62, label: 'Bhima', scale: 1.15 }],
+        'Kunti says that one of her sons will go instead. Bhima takes the cart.'),
+    ],
+  },
+  {
+    id: 'p2_baka_after', part: 2, at: 1600, after: true, title: 'A free village',
+    panels: [
+      P('hermitage', [{ kind: 'crowd', x: 0.2 }, { kind: 'prince', x: 0.5, label: 'Bhima', scale: 1.15 }, { kind: 'crowd', x: 0.8 }],
+        'Bakasura is beaten. His followers promise to leave the people in peace, and Ekachakra is free.'),
+    ],
+  },
+  {
+    id: 'p2_gandharva', part: 2, at: 2000, title: 'The Gandharva at the river',
+    panels: [
+      P('river', [{ kind: 'warrior', x: 0.65, label: 'Angaraparna', colour: '#7c3aed' }, { kind: 'prince', x: 0.35, label: 'Arjuna' }],
+        'On the way to Panchala, the brothers reach the Ganga at night. The Gandharva Angaraparna, who is bathing there, says the river is his at night and blocks their way.'),
+    ],
+  },
+  {
+    id: 'p2_after', part: 2, at: 2000, after: true, title: 'A new friend',
+    panels: [
+      P('river', [{ kind: 'warrior', x: 0.62, label: 'Angaraparna', colour: '#7c3aed' }, { kind: 'prince', x: 0.38, label: 'Arjuna' }],
+        'Beaten, Angaraparna becomes their friend and tells them to find a priest to guide them. They take Dhaumya as their priest and hear that King Drupada will hold a swayamvara for his daughter, Draupadi.'),
+    ],
+  },
+  {
     // the Gita scene: a few lines of the Sanskrit original (public domain) with the meaning in plain words
     id: 'gita', part: 6, at: 5990, title: 'The song at Kurukshetra',
     panels: [

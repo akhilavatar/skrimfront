@@ -10,7 +10,7 @@ import type { Fish, LevelDef as TeerLevel } from '../teer/sim';
 import { makeLevel, PART_SIZE } from './maker';
 export { PART_SIZE };
 /** Parts made so far (10 when the game is complete). */
-export const PARTS_MADE = 1;
+export const PARTS_MADE = 2;
 const w = (...g: Wave[]): Wave[] => g;
 const lvl = (id: number, waves: Wave[][], time: number, o: Partial<LevelDef> = {}): LevelDef => ({
   id, part: 1, seed: id, brother: 'bhima', waves, time, arenaR: 9, kind: id % 10 === 0 ? 'challenge' : 'normal', ...o,
@@ -105,6 +105,29 @@ export const STORY: Record<number, LevelDef> = {
   // the finale: Drona's teaching fee; Arjuna faces Drupada, who yields and is brought to Drona
   1000: story(1000, 'arjuna', [w({ kind: 'soldier', count: 3, form: 'line' }, { kind: 'archer', count: 2 }), w({ kind: 'champion', count: 1 })], 100, 'finale_1', { kind: 'finale', duel: { name: 'drupada', style: 'bow', hp: 16 } }),
 };
+
+/**
+ * Part 2's story levels: the house of lac at Varanavata, the escape through
+ * the tunnel, the forest, Ekachakra, and the road to Panchala. Hidimba and
+ * Bakasura are rakshasas of the story: beaten, they kneel and fade into light
+ * like everyone else. The Gandharva Angaraparna yields and becomes a friend.
+ */
+const s2 = (id: number, brother: LevelDef['brother'], waves: Wave[][], time: number, title: string, o: Partial<LevelDef> = {}): LevelDef =>
+  ({ id, part: 2, seed: id, brother, waves, time, arenaR: 9, kind: 'story', title, ...o });
+Object.assign(STORY, {
+  1040: s2(1040, 'yudhishthira', [w({ kind: 'soldier', count: 3 }), w({ kind: 'shield', count: 2 })], 55, 'varanavata_welcome'),
+  1060: s2(1060, 'bhima', [w({ kind: 'sentry', count: 4 })], 45, 'tunnel_escape', { goal: 'reach', night: true }),
+  1120: s2(1120, 'bhima', [w({ kind: 'soldier', count: 3 }), w({ kind: 'archer', count: 2 }, { kind: 'soldier', count: 2 })], 45, 'forest_night', { goal: 'survive', par: 8, night: true }),
+  1200: s2(1200, 'bhima', [w({ kind: 'champion', count: 1 })], 80, 'hidimba_duel', { duel: { name: 'hidimba', style: 'mace', hp: 20, dmg: 1, speed: 2.2, fades: true } }),
+  1300: s2(1300, 'arjuna', [w({ kind: 'target', count: 6 }), w({ kind: 'target', count: 5 })], 45, 'forest_archery'),
+  1420: s2(1420, 'yudhishthira', [w({ kind: 'soldier', count: 3 }), w({ kind: 'soldier', count: 3 })], 60, 'ekachakra_watch', { goal: 'protect' }),
+  1500: s2(1500, 'bhima', [w({ kind: 'sentry', count: 5 })], 50, 'bakasura_road', { goal: 'reach' }),
+  1600: s2(1600, 'bhima', [w({ kind: 'champion', count: 1 })], 85, 'bakasura_duel', { duel: { name: 'bakasura', style: 'mace', hp: 24, dmg: 1, speed: 2, fades: true } }),
+  1700: s2(1700, 'bhima', [w({ kind: 'soldier', count: 4 }), w({ kind: 'soldier', count: 3, form: 'wedge' })], 50, 'baka_followers', { goal: 'survive', par: 9 }),
+  1800: s2(1800, 'arjuna', [w({ kind: 'sentry', count: 3 }, { kind: 'archer', count: 2 })], 50, 'river_road', { goal: 'reach', night: true }),
+  1900: s2(1900, 'nakula', [w({ kind: 'soldier', count: 3 }), w({ kind: 'chariot', count: 1 })], 60, 'road_guard'),
+  2000: s2(2000, 'arjuna', [w({ kind: 'archer', count: 2 }), w({ kind: 'champion', count: 1 })], 100, 'finale_2', { kind: 'finale', night: true, duel: { name: 'angaraparna', style: 'bow', hp: 18 } }),
+});
 
 /** How many levels exist so far (players never see this number). */
 export function levelsAvailable(): number { return PARTS_MADE * PART_SIZE; }

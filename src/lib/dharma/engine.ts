@@ -134,7 +134,7 @@ export interface LevelDef {
    * A story duel with a named hero (only in hand-made story levels): his name
    * key for the text, the weapon he fights with, and his strength.
    */
-  duel?: { name: string; style: 'mace' | 'sword' | 'spear' | 'bow'; hp: number; dmg?: number; speed?: number };
+  duel?: { name: string; style: 'mace' | 'sword' | 'spear' | 'bow'; hp: number; dmg?: number; speed?: number; fades?: boolean };
   /** an archery level at the turning fish target, played with Swayamvar Teer's rules (see the FishEye shot) */
   fisheye?: TeerLevel;
 }
@@ -184,7 +184,8 @@ export const DASH_V = 16;
 export function defsFor(l: LevelDef): Record<FoeKind, FoeDef> {
   const d = { ...FOES };
   if (l.duel) {
-    const c = { ...FOES.champion, hp: l.duel.hp, dmg: l.duel.dmg ?? 1, speed: l.duel.speed ?? FOES.champion.speed };
+    // a hero who yields steps back; a rakshasa of the story (fades) kneels and fades into light like the troops
+    const c = { ...FOES.champion, hp: l.duel.hp, dmg: l.duel.dmg ?? 1, speed: l.duel.speed ?? FOES.champion.speed, yields: !l.duel.fades, r: l.duel.fades ? 0.7 : FOES.champion.r };
     if (l.duel.style === 'spear') { c.reach = 2.1; c.combo = 1; c.windup = 0.65; }
     if (l.duel.style === 'mace') { c.reach = 1.6; c.combo = 2; c.windup = 0.6; }
     if (l.duel.style === 'bow') { c.ranged = { speed: 11, keep: 6, range: 11 }; c.reach = 0; c.blocks = false; c.combo = 2; c.windup = 0.6; }
