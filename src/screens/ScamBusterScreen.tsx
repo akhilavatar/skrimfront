@@ -29,6 +29,8 @@ import { loadSound, saveSound, ScamSound } from '../lib/scam/sound';
 import { useScamT } from '../lib/scam/i18n';
 import { learnForWorld, loadLight, loadParents, PARENTS_TIME } from '../lib/scam/learn';
 import { cardText, msgText } from '../lib/scam/msgLangs';
+import { addEntry, beatLink, familyLink, familyRound, loadFamily, loadMyName, readBeat, readFamily, saveFamily, saveMyName, type Family, type RoundRef } from '../lib/scam/share';
+import { ShareScam } from '../components/scam/ShareScam';
 import { pattern as patternOf } from '../lib/scam/content';
 import type { Item } from '../lib/scam/content';
 import { LearnSheet } from '../components/scam/LearnSheet';
@@ -41,13 +43,13 @@ const SWIPE = 80;
 
 /** Worlds that have rounds so far (players never see a total). */
 const worldsWithRounds = () => Math.min(WORLDS.length, Math.ceil(levelsAvailable() / WORLD_SIZE));
-type Special = 'daily' | 'weekly';
+type Special = 'daily' | 'weekly' | 'family';
 /** The world a message comes from (older worlds' messages mix into later ones). */
 function worldOfPattern(pid: string, fallback: number): number {
   for (let w = 1; w <= 10; w++) if (worldPatterns(w).some((p) => p.id === pid) || worldCons(w).some((c) => c.some((p) => p.id === pid))) return w;
   return fallback;
 }
-const specialKey = (w: Special) => (w === 'daily' ? `scam_daily_${dailyKey()}` : `scam_weekly_${weekKey()}`);
+const specialKey = (w: Special) => (w === 'daily' ? `scam_daily_${dailyKey()}` : w === 'weekly' ? `scam_weekly_${weekKey()}` : 'scam_family_last');
 const specialStars = (w: Special) => { try { return Number(localStorage.getItem(specialKey(w)) || 0); } catch { return 0; } };
 /** The phone's wallpaper: the picked one, if opened, else the world's own. */
 function phoneTheme(world: number, highest: number) {
@@ -176,14 +178,22 @@ function RoundMap({ all, onPlay, onSpecial, onLearn }: { all: WorldProgress; onP
 
 interface Feedback { right: boolean; answer: Answer }
 
-function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: number; special?: Special; all: WorldProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }: { levelNo: number; special?: Special; beat?: number | null; all: WorldProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t, lang } = useScamT();
+  const navigate = useNavigate();
+  const [family, setFamily] = useState<Family | null>(() => (special === 'family' ? loadFamily() : null));
+  const [myName, setMyName] = useState(loadMyName);
+  const [added, setAdded] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareLink, setShareLink] = useState<{ link: string; text: string } | null>(null);
   // Parents mode: twice the time, bigger text and buttons, and the speed bonus over twice as long
   const [parents] = useState(loadParents);
   const [learnOpen, setLearnOpen] = useState(false);
   const [round] = useState<RoundDef | null>(() => {
     try {
-      const r = special === 'daily' ? dailyRound(dailyKey(), worldsMade()) : special === 'weekly' ? weeklyRound(weekKey(), worldsMade()) : getRound(levelNo);
+      const fam = special === 'family' ? loadFamily() : null;
+      if (special === 'family' && !fam) return null;
+      const r = fam ? familyRound(fam.ref, worldsMade()) : special === 'daily' ? dailyRound(dailyKey(), worldsMade()) : special === 'weekly' ? weeklyRound(weekKey(), worldsMade()) : getRound(levelNo);
       return parents ? { ...r, time: r.time * PARENTS_TIME } : r;
     } catch { return null; }
   });
@@ -207,6 +217,7 @@ function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo:
   const clock = useRef({ left: round?.time ?? 30, last: 0, paused: false });
   const dragFrom = useRef<{ x: number; y: number } | null>(null);
   const scorePlay = useGameScoreSession(special === 'daily' ? 'scam_daily' : special === 'weekly' ? 'scam_weekly' : 'scam_play');
+  const isFamily = special === 'family';
   const [result, setResult] = useState<{ stars: number; score: number; right: number } | null>(null);
   const nextOpen = !special && levelNo < levelsAvailable();
   const theme = useMemo(() => phoneTheme(round?.world ?? 1, highestDone(all)), [round, all]);
@@ -244,7 +255,9 @@ function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo:
     setPhase('result');
     sound().end(stars);
     const won = stars > 0;
-    if (special) {
+    if (special === 'family') {
+      // family challenges pay no coins and save nothing on the server: the board lives in the link
+    } else if (special) {
       void scorePlay.submitFinalScore(won ? score : 0);
       try { if (stars > specialStars(special)) localStorage.setItem(specialKey(special), String(stars)); } catch { /* ignore */ }
     } else void scorePlay.submitFinalScore(score, { level: levelNo, won });
@@ -277,7 +290,7 @@ function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo:
 
   const start = () => {
     if (!round) return;
-    scorePlay.beginSession();
+    if (!isFamily) scorePlay.beginSession();
     clock.current = { left: round.time, last: performance.now(), paused: false };
     setTimeLeft(round.time); setIndex(0); setGiven([]); setFeedback(null); setResult(null);
     shownAt.current = performance.now();
@@ -356,6 +369,23 @@ function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo:
   const verdictWord = (v: Answer) => t(v);
   const newUnlock: Unlock | null = !special && result && result.stars > 0 ? unlockForRound(levelNo) : null;
   const title = special ? t(special) : t('round', { n: fmt(levelNo) });
+  /** Which round this is, for a family challenge made from it. */
+  const ref: RoundRef = family ? family.ref : special === 'daily' ? { kind: 'daily', key: dailyKey() } : special === 'weekly' ? { kind: 'weekly', key: weekKey() } : { kind: 'level', n: levelNo };
+  const sendToFamily = () => {
+    if (!result) return;
+    const name = myName || t('me');
+    const base: Family = family ?? { ref, total: round.items.length, entries: [] };
+    const f = addEntry(base, { name, score: result.score, right: result.right });
+    saveMyName(name); setFamily(f); saveFamily(f); setAdded(true);
+    setShareLink({ link: familyLink(f), text: t('familyText', { r: result.right, n: round.items.length }) });
+    setShareOpen(true);
+  };
+  const sendBeat = () => {
+    if (!result) return;
+    setShareLink({ link: beatLink(special === 'daily' || special === 'weekly' ? special : levelNo, result.score), text: t('beatText', { n: fmt(result.score) }) });
+    setShareOpen(true);
+  };
+  const bestToBeat = family?.entries[0]?.score ?? beat;
   const lean = drag.x <= -30 ? 'scam' : drag.x >= 30 ? 'safe' : round.check && drag.y <= -30 ? 'check' : null;
   return (
     <div className="flex-1 min-h-0 flex flex-col relative select-none">
@@ -388,6 +418,7 @@ function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo:
             <button onClick={start} className="px-8 py-3 rounded-2xl bg-sky-300 text-black font-black">{t('start')}</button>
           </div>
         )}
+        {bestToBeat !== null && bestToBeat !== undefined && phase !== 'result' && <div className="absolute top-1 left-3 px-3 py-1 rounded-full bg-black/60 text-amber-200 text-xs font-bold">🎯 {t('toBeat', { n: fmt(bestToBeat) })}</div>}
         {feedback && (
           <div role="status" className={`absolute left-3 right-3 bottom-3 rounded-2xl p-4 ${feedback.right ? 'bg-lime-500/90' : 'bg-[#2a1414]/95 border border-red-400/50'}`}>
             <p className="font-black text-lg text-white">{feedback.right ? `✓ ${t('right')}` : `✗ ${t('wrong')}`}</p>
@@ -409,6 +440,11 @@ function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo:
         {round.check && <button disabled={phase !== 'playing' || !!feedback} onClick={() => answer('check')} className={`${parents ? 'py-6 text-base' : 'py-4 text-sm'} rounded-2xl bg-amber-400 text-black font-black disabled:opacity-40`}>↑ {t('check')}</button>}
         <button disabled={phase !== 'playing' || !!feedback} onClick={() => answer('safe')} className={`${parents ? 'py-6 text-xl' : 'py-4 text-base'} rounded-2xl bg-lime-500 text-black font-black disabled:opacity-40`}>{t('safe')} →</button>
       </div>
+      {result && shareLink && (
+        <ShareScam open={shareOpen} onClose={() => setShareOpen(false)} onOpenVibes={() => navigate('/vibes?create=1')}
+          id={String(round.id)} title={title} world={t(`world_${round.world}`)} stars={result.stars} right={result.right} total={round.items.length} score={result.score}
+          link={shareLink.link} linkText={shareLink.text} />
+      )}
       {learnOpen && <LearnSheet start={learnForWorld(item ? worldOfPattern(item.pid, round.world) : round.world)?.id} onClose={() => setLearnOpen(false)} cardText={(c) => cardText(lang, c.id)} />}
 
       {help && (
@@ -434,6 +470,24 @@ function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo:
             {result.stars === 0 && <p className="text-white/60 text-xs mt-1">{t('lostLine')}</p>}
             <p className="text-white font-bold mt-2">{t('score', { n: fmt(result.score) })}</p>
             {scorePlay.coinsAwarded ? <p className="text-lime-300 text-xs font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
+            {isFamily && family && (
+              <div className="mt-3 rounded-2xl bg-white/5 border border-white/10 p-3 text-left">
+                <p className="text-white font-black text-sm mb-1.5">👪 {t('familyBoard')}</p>
+                {family.entries.map((e, i) => (
+                  <div key={e.name} className="flex items-center gap-2 text-sm text-white py-0.5">
+                    <span className="w-5 text-white/50 text-xs">{i + 1}.</span><span className="flex-1 font-bold truncate">{e.name}</span>
+                    <span className="text-white/60 text-xs">{e.right}/{family.total}</span><span className="w-14 text-right tabular-nums">{fmt(e.score)}</span>
+                  </div>
+                ))}
+                {!added && (
+                  <div className="flex gap-2 mt-2">
+                    <input value={myName} onChange={(e) => setMyName(e.target.value)} maxLength={12} placeholder={t('yourName')} aria-label={t('yourName')}
+                      className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white/10 text-white text-sm outline-none" />
+                  </div>
+                )}
+                <p className="text-white/50 text-[11px] mt-2">{t('familyNoCoins')}</p>
+              </div>
+            )}
             {newUnlock && (
               <div className="mt-3 rounded-2xl bg-amber-300/10 border border-amber-300/30 p-3 text-left flex items-center gap-3">
                 <span className="text-2xl" aria-hidden="true">{newUnlock.kind === 'trick' ? '🆕' : newUnlock.kind === 'wallpaper' ? '🖼️' : '🏅'}</span>
@@ -456,7 +510,15 @@ function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo:
                 );
               })}
             </div>
-            <button onClick={() => setLearnOpen(true)} className="w-full mt-1 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📘 {t('learn')}</button>
+            {!isFamily && !added && (
+              <div className="mt-2 flex gap-2">
+                <input value={myName} onChange={(e) => setMyName(e.target.value)} maxLength={12} placeholder={t('yourName')} aria-label={t('yourName')}
+                  className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white/10 text-white text-sm outline-none" />
+              </div>
+            )}
+            <button onClick={sendToFamily} className="w-full mt-2 py-2.5 rounded-2xl bg-sky-300 text-black text-sm font-black">👪 {isFamily ? (added ? t('familySendAgain') : t('familyAddMe')) : t('familySend')}</button>
+            {!isFamily && <button onClick={sendBeat} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📤 {t('share')}</button>}
+            <button onClick={() => setLearnOpen(true)} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📘 {t('learn')}</button>
             <div className="grid grid-cols-2 gap-2 mt-2">
               <button onClick={() => { setPhase('ready'); setResult(null); setGiven([]); setIndex(0); setTimeLeft(round.time); }} className="py-3 rounded-2xl bg-white/10 text-white font-bold">{t('replay')}</button>
               {result.stars > 0 && nextOpen
@@ -476,7 +538,10 @@ export default function ScamBusterScreen() {
   const navigate = useNavigate();
   const [all, setAll] = useState<WorldProgress>(cachedAll);
   const levelParam = params.get('level');
-  const special: Special | undefined = levelParam === 'daily' || levelParam === 'weekly' ? levelParam : undefined;
+  const special: Special | undefined = levelParam === 'daily' || levelParam === 'weekly' || levelParam === 'family' ? levelParam : undefined;
+  const beat = readBeat(params.get('beat'));
+  // a family challenge link from a chat: play the same round and add your score to its board
+  const [invite, setInvite] = useState<{ fam: Family | null } | null>(() => (params.get('family') ? { fam: readFamily(params.get('family')) } : null));
   const playing = special ? 1 : Number(levelParam) || 0;
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
   useEffect(() => { reload(); }, [reload]);
@@ -490,7 +555,7 @@ export default function ScamBusterScreen() {
       {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
       {learnOpen && <LearnSheet onClose={() => setLearnOpen(false)} cardText={(c) => cardText(lang, c.id)} />}
       {playing > 0 ? (
-        <RoundView key={levelParam ?? playing} levelNo={playing} special={special} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+        <RoundView key={levelParam ?? playing} levelNo={playing} special={special} beat={beat} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
         <>
           <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
@@ -504,6 +569,17 @@ export default function ScamBusterScreen() {
               <button onClick={() => navigate('/games/leaderboard')} aria-label={t('board')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
             </div>
           </div>
+          {invite && (
+            <div className="mx-4 mb-3 rounded-2xl bg-sky-300/10 border border-sky-300/30 p-4 text-center">
+              {invite.fam ? (
+                <>
+                  <p className="text-white font-black">👪 {t('familyFrom')}</p>
+                  <p className="text-white/70 text-xs mt-1">{t('familyFromLine', { n: invite.fam.entries.length, s: fmt(invite.fam.entries[0]?.score ?? 0) })}</p>
+                  <button onClick={() => { saveFamily(invite.fam); setInvite(null); nav.openLevel({ level: 'family' }); }} className="mt-3 px-6 py-2.5 rounded-xl bg-sky-300 text-black font-black text-sm">{t('familyStart')}</button>
+                </>
+              ) : <p className="text-white/70 text-sm">{t('familyBad')}</p>}
+            </div>
+          )}
           <RoundMap all={all} onPlay={play} onSpecial={(w) => nav.openLevel({ level: w })} onLearn={() => setLearnOpen(true)} />
         </>
       )}
