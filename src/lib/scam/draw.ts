@@ -18,8 +18,32 @@ export interface PhoneView {
   practiceLine: string;
   /** a word for the kind of screen, shown under the sender ("Text message", "Incoming call") */
   sub?: string;
-  /** the amount on a payment request */
+  /** the amount on a payment screen, and whether it is a request to pay or money received */
   amount?: string;
+  screen?: 'request' | 'received';
+  /** words on the payment screen and the QR (already in the player's language) */
+  labels?: { request: string; received: string; pay: string; decline: string; scan: string };
+  /** makes the QR picture (the same message always draws the same squares) */
+  qrSeed?: number;
+}
+
+/** A made-up QR-like picture: random squares with the three corner marks. It encodes nothing. */
+function drawQR(g: CanvasRenderingContext2D, x: number, y: number, size: number, seed: number) {
+  g.fillStyle = '#ffffff'; rounded(g, x - 8, y - 8, size + 16, size + 16, 10); g.fill();
+  const n = 21, c = size / n;
+  let s = (seed >>> 0) || 7;
+  const rnd = () => { s = (Math.imul(s, 1103515245) + 12345) >>> 0; return s / 4294967296; };
+  g.fillStyle = '#111';
+  const corner = (cx: number, cy: number) => {
+    g.fillRect(x + cx * c, y + cy * c, 7 * c, 7 * c);
+    g.fillStyle = '#fff'; g.fillRect(x + (cx + 1) * c, y + (cy + 1) * c, 5 * c, 5 * c);
+    g.fillStyle = '#111'; g.fillRect(x + (cx + 2) * c, y + (cy + 2) * c, 3 * c, 3 * c);
+  };
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const inCorner = (i < 8 && j < 8) || (i > n - 9 && j < 8) || (i < 8 && j > n - 9);
+    if (!inCorner && rnd() < 0.48) g.fillRect(x + i * c, y + j * c, Math.ceil(c), Math.ceil(c));
+  }
+  corner(0, 0); corner(n - 7, 0); corner(0, n - 7);
 }
 
 const LINK = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.(example|test)[.,!)]*$/i;
@@ -104,7 +128,36 @@ export function drawPhone(c: HTMLCanvasElement, v: PhoneView, theme: World, opts
   // lay out from the bottom of the earlier ones, so the newest message is always in view
   const laid = bubbles.map((b) => wrap(g, b, bw - 24));
   const heights = laid.map((ls) => ls.length * lh + 20);
-  const top = hy + 66, bottom = sy + sh - 44;
+  let top = hy + 66;
+  const bottom = sy + sh - 44;
+  // a payment screen: the amount big, with Pay and Decline drawn (they can't be pressed)
+  if (v.kind === 'collect' && v.amount && v.labels) {
+    const received = v.screen === 'received';
+    g.fillStyle = 'rgba(255,255,255,0.95)'; rounded(g, sx + 14, top, sw - 28, received ? 96 : 140, 18); g.fill();
+    g.textAlign = 'center';
+    g.fillStyle = received ? '#15803d' : '#6b7280'; g.font = '700 13px system-ui, sans-serif';
+    g.fillText(received ? v.labels.received : v.labels.request, sx + sw / 2, top + 24);
+    g.fillStyle = received ? '#15803d' : '#111827'; g.font = `900 ${fs + 16}px system-ui, sans-serif`;
+    g.fillText(v.amount, sx + sw / 2, top + 66);
+    if (!received) {
+      const bwid = (sw - 64) / 2;
+      g.fillStyle = '#e5e7eb'; rounded(g, sx + 24, top + 90, bwid, 36, 12); g.fill();
+      g.fillStyle = '#2563eb'; rounded(g, sx + 40 + bwid, top + 90, bwid, 36, 12); g.fill();
+      g.font = '800 14px system-ui, sans-serif';
+      g.fillStyle = '#374151'; g.fillText(v.labels.decline, sx + 24 + bwid / 2, top + 113);
+      g.fillStyle = '#fff'; g.fillText(v.labels.pay, sx + 40 + bwid * 1.5, top + 113);
+    }
+    g.textAlign = 'left'; g.font = `${fs}px system-ui, sans-serif`;
+    top += (received ? 96 : 140) + 12;
+  }
+  // a QR code (made-up squares, it encodes nothing)
+  if (v.kind === 'qr') {
+    const size = Math.min(150, sw * 0.45);
+    drawQR(g, sx + (sw - size) / 2, top + 8, size, v.qrSeed ?? 7);
+    if (v.labels) { g.fillStyle = '#fff'; g.font = '700 12px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(v.labels.scan, sx + sw / 2, top + size + 34); g.textAlign = 'left'; }
+    g.font = `${fs}px system-ui, sans-serif`;
+    top += size + 44;
+  }
   let y = Math.max(top, bottom - heights.reduce((a, b) => a + b + 10, 0));
   laid.forEach((lines, i) => {
     const bh = heights[i], last = i === laid.length - 1;
@@ -113,10 +166,6 @@ export function drawPhone(c: HTMLCanvasElement, v: PhoneView, theme: World, opts
     lines.forEach((ln, j) => drawWords(g, ln, sx + 26, y + 10 + fs + j * lh, '#111827'));
     y += bh + 10;
   });
-  if (v.amount) {
-    g.fillStyle = '#fff'; g.font = `900 ${fs + 12}px system-ui, sans-serif`; g.textAlign = 'center';
-    g.fillText(v.amount, sx + sw / 2, top + 30); g.textAlign = 'left';
-  }
   // the PRACTICE stamp and the "not real" line
   g.save();
   g.translate(sx + sw / 2, sy + sh / 2); g.rotate(-0.32);
