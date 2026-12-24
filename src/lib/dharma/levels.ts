@@ -11,7 +11,7 @@ import { makeLevel, PART_SIZE } from './maker';
 import { YAKSHA_QUESTIONS } from './yaksha';
 export { PART_SIZE };
 /** Parts made so far (10 when the game is complete). */
-export const PARTS_MADE = 7;
+export const PARTS_MADE = 8;
 const w = (...g: Wave[]): Wave[] => g;
 const lvl = (id: number, waves: Wave[][], time: number, o: Partial<LevelDef> = {}): LevelDef => ({
   id, part: 1, seed: id, brother: 'bhima', waves, time, arenaR: 9, kind: id % 10 === 0 ? 'challenge' : 'normal', ...o,
@@ -245,6 +245,29 @@ Object.assign(STORY, {
   6800: s7(6800, 'arjuna', [w({ kind: 'soldier', count: 4 }), w({ kind: 'archer', count: 3 }, { kind: 'soldier', count: 3 }), w({ kind: 'soldier', count: 4, form: 'wedge' })], 70, 'bhishma_unstoppable', { goal: 'survive', brothers: ALL5 }),
   6900: s7(6900, 'yudhishthira', [w({ kind: 'sentry', count: 4 }, { kind: 'soldier', count: 1 })], 60, 'night_visit', { night: true, goal: 'reach' }),
   7000: s7(7000, 'arjuna', [w({ kind: 'soldier', count: 4, form: 'line' }), w({ kind: 'archer', count: 3 }, { kind: 'chariot', count: 1 }), w({ kind: 'champion', count: 1 })], 130, 'finale_7', { kind: 'finale', duel: { name: 'bhishma', style: 'bow', hp: 28 }, brothers: ALL5 }),
+});
+
+/**
+ * Part 8's story levels: days 11 to 14 under Drona. The plan to capture
+ * Yudhishthira, the Samsaptakas, Bhagadatta, the gate of the Chakravyuha
+ * (Abhimanyu's fall is told, never played), Arjuna's vow, sunset and
+ * Jayadratha, and the night battle (Ghatotkacha is told, never played).
+ */
+const s8 = (id: number, brother: LevelDef['brother'], waves: Wave[][], time: number, title: string, o: Partial<LevelDef> = {}): LevelDef =>
+  ({ id, part: 8, seed: id, brother, waves, time, arenaR: 9.5, kind: 'story', title, ...o });
+Object.assign(STORY, {
+  7040: s8(7040, 'yudhishthira', [w({ kind: 'soldier', count: 4, form: 'wedge' }), w({ kind: 'archer', count: 3 }, { kind: 'shield', count: 2 })], 90, 'drona_commander', { brothers: ALL5 }),
+  7100: s8(7100, 'yudhishthira', [w({ kind: 'soldier', count: 3 }), w({ kind: 'soldier', count: 3 }, { kind: 'archer', count: 2 }), w({ kind: 'shield', count: 3 })], 60, 'guard_the_king', { goal: 'survive' }),
+  7200: s8(7200, 'arjuna', [w({ kind: 'soldier', count: 5, form: 'block' }), w({ kind: 'soldier', count: 4, form: 'line' }, { kind: 'archer', count: 2 }), w({ kind: 'soldier', count: 5, form: 'wedge' })], 110, 'samsaptakas'),
+  7300: s8(7300, 'arjuna', [w({ kind: 'elephant', count: 1 }, { kind: 'archer', count: 2 }), w({ kind: 'champion', count: 1 })], 100, 'bhagadatta_duel', { duel: { name: 'bhagadatta', style: 'spear', hp: 24 } }),
+  7400: s8(7400, 'bhima', [w({ kind: 'shield', count: 4, form: 'line' }), w({ kind: 'shield', count: 3, form: 'line' }, { kind: 'archer', count: 2 })], 60, 'chakravyuha_gate', { goal: 'survive', brothers: ALL5 }),
+  7500: s8(7500, 'arjuna', [w({ kind: 'target', count: 6 }), w({ kind: 'target', count: 6 }), w({ kind: 'target', count: 6 })], 55, 'arjuna_vow'),
+  7600: s8(7600, 'arjuna', [w({ kind: 'sentry', count: 4 }, { kind: 'archer', count: 2 })], 60, 'road_to_jayadratha', { goal: 'reach' }),
+  7700: s8(7700, 'bhima', [w({ kind: 'soldier', count: 4, form: 'line' }), w({ kind: 'elephant', count: 1 }, { kind: 'soldier', count: 3 })], 90, 'bhima_follows'),
+  7800: s8(7800, 'nakula', [w({ kind: 'chariot', count: 2 }), w({ kind: 'chariot', count: 1 }, { kind: 'archer', count: 2 })], 90, 'twins_hold_gate', { brothers: ALL5 }),
+  7900: s8(7900, 'arjuna', [w({ kind: 'soldier', count: 3 }, { kind: 'archer', count: 2 }), w({ kind: 'champion', count: 1 })], 90, 'sunset_arrow', { duel: { name: 'jayadratha', style: 'sword', hp: 20, fades: true } }),
+  7950: s8(7950, 'sahadeva', [w({ kind: 'soldier', count: 4 }), w({ kind: 'archer', count: 3 }, { kind: 'soldier', count: 2 })], 70, 'night_battle', { night: true, goal: 'survive', brothers: ALL5 }),
+  8000: s8(8000, 'bhima', [w({ kind: 'soldier', count: 4, form: 'wedge' }), w({ kind: 'archer', count: 2 }, { kind: 'soldier', count: 2 }), w({ kind: 'elephant', count: 1 }, { kind: 'shield', count: 1 })], 130, 'finale_8', { kind: 'finale', night: true, brothers: ALL5 }),
 });
 
 /** How many levels exist so far (players never see this number). */

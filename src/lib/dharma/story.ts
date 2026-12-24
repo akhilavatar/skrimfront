@@ -466,6 +466,57 @@ export const SCENES: Scene[] = [
     ],
   },
   {
+    id: 'p8_drona', part: 8, at: 7040, title: 'Drona leads',
+    panels: [
+      P('battlefield', [{ kind: 'guru', x: 0.6, label: 'Drona' }, { kind: 'prince', x: 0.3, label: 'Duryodhana', colour: '#7c2d12' }],
+        'With Bhishma fallen, Drona commands the Kaurava army. Duryodhana asks him to take Yudhishthira alive, so that the war can end with another game of dice.'),
+    ],
+  },
+  {
+    id: 'p8_samsaptaka', part: 8, at: 7200, title: 'The Samsaptakas',
+    panels: [
+      P('battlefield', [{ kind: 'crowd', x: 0.7 }, { kind: 'prince', x: 0.3, label: 'Arjuna' }, { kind: 'krishna', x: 0.18, label: 'Krishna' }],
+        'Warriors who have sworn to defeat Arjuna or never return call him to the far side of the field, away from his brothers.'),
+    ],
+  },
+  {
+    id: 'p8_vaishnava', part: 8, at: 7300, after: true, title: 'Krishna takes the weapon',
+    panels: [
+      P('battlefield', [{ kind: 'krishna', x: 0.45, label: 'Krishna' }, { kind: 'prince', x: 0.25, label: 'Arjuna' }, { kind: 'king', x: 0.78, label: 'Bhagadatta', colour: '#57534e' }],
+        'Bhagadatta hurls a weapon that nothing can stop. Krishna rises in the chariot and receives it on his chest, where it becomes a garland. Then Bhagadatta falls.'),
+    ],
+  },
+  {
+    id: 'p8_abhimanyu', part: 8, at: 7400, after: true, title: 'Abhimanyu', storyOnly: true,
+    panels: [
+      P('battlefield', [{ kind: 'prince', x: 0.5, label: 'Abhimanyu', scale: 0.9, colour: '#f8fafc' }, { kind: 'crowd', x: 0.15 }, { kind: 'crowd', x: 0.85 }],
+        'On the thirteenth day Drona forms the Chakravyuha, the wheel formation. Only Arjuna knows how to break it, and he is far away. His young son Abhimanyu knows how to enter it, but not how to come out.'),
+      P('battlefield', [{ kind: 'warrior', x: 0.5, label: 'Jayadratha', colour: '#4c1d95' }, { kind: 'prince', x: 0.2, label: 'Bhima', scale: 1.15 }],
+        'Abhimanyu breaks in, and the brothers follow him, but Jayadratha closes the gap behind him. Inside, surrounded by many great warriors at once, Abhimanyu fights bravely and falls.'),
+    ],
+  },
+  {
+    id: 'p8_vow', part: 8, at: 7500, title: 'Arjuna’s vow',
+    panels: [
+      P('night', [{ kind: 'prince', x: 0.45, label: 'Arjuna' }, { kind: 'krishna', x: 0.65, label: 'Krishna' }],
+        'Grieving, Arjuna vows that he will defeat Jayadratha before sunset the next day, or walk into fire himself.'),
+    ],
+  },
+  {
+    id: 'p8_sunset', part: 8, at: 7900, title: 'Sunset',
+    panels: [
+      P('battlefield', [{ kind: 'krishna', x: 0.35, label: 'Krishna' }, { kind: 'prince', x: 0.55, label: 'Arjuna' }, { kind: 'warrior', x: 0.82, label: 'Jayadratha', colour: '#4c1d95' }],
+        'All day the Kaurava army stands between Arjuna and Jayadratha. As the light fades, Jayadratha comes out of hiding, thinking the sun has set. It has not.'),
+    ],
+  },
+  {
+    id: 'p8_night', part: 8, at: 8000, after: true, title: 'The night battle', storyOnly: true,
+    panels: [
+      P('night', [{ kind: 'warrior', x: 0.62, label: 'Ghatotkacha', scale: 1.4, colour: '#365314' }, { kind: 'warrior', x: 0.3, label: 'Karna', colour: '#b45309' }],
+        'For the first time the armies fight on by torchlight. Bhima’s son Ghatotkacha, strongest at night, drives the Kauravas back, until Karna uses the one weapon he had saved for Arjuna. Ghatotkacha falls, and Arjuna is safe from it.'),
+    ],
+  },
+  {
     // the Gita scene: a few lines of the Sanskrit original (public domain) with the meaning in plain words
     id: 'gita', part: 6, at: 5990, title: 'The song at Kurukshetra',
     panels: [
