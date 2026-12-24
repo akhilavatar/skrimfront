@@ -62,6 +62,8 @@ export const REAL_SCORE_GAME_TYPES = [
   "vanara_play", "vanara_daily", "vanara_speed",
   // Mitti (farming game): a season, the daily farm, the weekly region challenge, the soil-health board.
   "mitti_play", "mitti_daily", "mitti_weekly", "mitti_soil",
+  // Swayamvar Teer (archery): a level, the daily shot, the weekly arena challenge.
+  "teer_play", "teer_daily", "teer_weekly",
 ] as const;
 export type RealScoreGameType = (typeof REAL_SCORE_GAME_TYPES)[number];
 
@@ -93,6 +95,7 @@ export const CLIENT_GAME_ID_TO_REAL_TYPE: Record<string, RealScoreGameType> = {
   awaaz: "awaaz_touch", awaazvoice: "awaaz_voice",
   vanara: "vanara_play", vanaradaily: "vanara_daily", vanaraspeed: "vanara_speed",
   mitti: "mitti_play", mittidaily: "mitti_daily", mittiweekly: "mitti_weekly", mittisoil: "mitti_soil",
+  teer: "teer_play", teerdaily: "teer_daily", teerweekly: "teer_weekly",
 };
 
 export interface GameSession {
