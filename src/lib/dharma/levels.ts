@@ -1,15 +1,19 @@
 /**
- * Dharmakshetra — the levels. Round 1 has the first levels of part 1, the
- * practice field at Hastinapur, made by hand to teach Bhima's gada. The
- * level maker comes in round 6. The number of levels is never shown to players.
+ * Dharmakshetra — the levels. Part 1 (Hastinapur) has 40 hand-made levels
+ * that teach each brother and the armies, about 13 hand-made story levels,
+ * and trial levels from the level maker (maker.ts) for the rest. The
+ * number of levels is never shown to players.
  */
 import type { LevelDef, Wave } from './engine';
 import type { Fish, LevelDef as TeerLevel } from '../teer/sim';
 
-export const PART_SIZE = 1000;
+import { makeLevel, PART_SIZE } from './maker';
+export { PART_SIZE };
+/** Parts made so far (10 when the game is complete). */
+export const PARTS_MADE = 1;
 const w = (...g: Wave[]): Wave[] => g;
 const lvl = (id: number, waves: Wave[][], time: number, o: Partial<LevelDef> = {}): LevelDef => ({
-  id, part: 1, seed: id, brother: 'bhima', waves, time, arenaR: 9, kind: id % 10 === 0 ? 'challenge' : 'normal', title: `trial_${id}`, ...o,
+  id, part: 1, seed: id, brother: 'bhima', waves, time, arenaR: 9, kind: id % 10 === 0 ? 'challenge' : 'normal', ...o,
 });
 
 /** The practice field at Hastinapur: straw targets first, then practice soldiers, then shields. */
@@ -78,10 +82,37 @@ HAND_MADE.push(
   lvl(40, [w({ kind: 'champion', count: 1 })], 75, { kind: 'story', title: 'duel_tournament', duel: { name: 'duryodhana', style: 'mace', hp: 14, dmg: 1 } }),
 );
 
+/**
+ * Part 1's story levels, made by hand (story text for them is a draft until a
+ * scholar checks it; the titles are short and neutral). Troops in them are
+ * unnamed; the named heroes are Duryodhana at the tournament and Drupada in
+ * the finale, and both step back when beaten.
+ */
+const story = (id: number, brother: LevelDef['brother'], waves: Wave[][], time: number, title: string, o: Partial<LevelDef> = {}): LevelDef =>
+  ({ id, part: 1, seed: id, brother, waves, time, arenaR: 9, kind: 'story', title, ...o });
+export const STORY: Record<number, LevelDef> = {
+  60: story(60, 'arjuna', [w({ kind: 'dummy', count: 5 }), w({ kind: 'target', count: 4 })], 45, 'drona_school'),
+  120: story(120, 'arjuna', [w({ kind: 'dummy', count: 1 })], 12, 'bird_eye'),
+  180: story(180, 'arjuna', [w({ kind: 'target', count: 6 })], 40, 'night_archery', { night: true }),
+  250: story(250, 'yudhishthira', [w({ kind: 'soldier', count: 3, form: 'line' }), w({ kind: 'shield', count: 2 }, { kind: 'soldier', count: 2 })], 60, 'five_at_school'),
+  320: story(320, 'nakula', [w({ kind: 'soldier', count: 3 }), w({ kind: 'shield', count: 2, form: 'line' })], 55, 'twins_sword'),
+  400: story(400, 'bhima', [w({ kind: 'soldier', count: 3 }), w({ kind: 'elephant', count: 1 })], 65, 'bhima_mace'),
+  480: story(480, 'arjuna', [w({ kind: 'dummy', count: 4 }), w({ kind: 'target', count: 6 })], 45, 'tournament_archery'),
+  560: story(560, 'yudhishthira', [w({ kind: 'chariot', count: 1 }), w({ kind: 'chariot', count: 1 }, { kind: 'soldier', count: 2 })], 75, 'tournament_chariots'),
+  800: story(800, 'bhima', [w({ kind: 'soldier', count: 4, form: 'line' }), w({ kind: 'soldier', count: 3, form: 'wedge' }, { kind: 'archer', count: 2 })], 75, 'panchala_march'),
+  880: story(880, 'arjuna', [w({ kind: 'archer', count: 3, form: 'line' }), w({ kind: 'chariot', count: 1 }, { kind: 'archer', count: 2 })], 75, 'panchala_gates'),
+  940: story(940, 'bhima', [w({ kind: 'elephant', count: 1 }), w({ kind: 'elephant', count: 1 }, { kind: 'soldier', count: 2, form: 'line' })], 90, 'panchala_elephants'),
+  // the finale: Drona's teaching fee; Arjuna faces Drupada, who yields and is brought to Drona
+  1000: story(1000, 'arjuna', [w({ kind: 'soldier', count: 3, form: 'line' }, { kind: 'archer', count: 2 }), w({ kind: 'champion', count: 1 })], 100, 'finale_1', { kind: 'finale', duel: { name: 'drupada', style: 'bow', hp: 16 } }),
+};
+
 /** How many levels exist so far (players never see this number). */
-export function levelsAvailable(): number { return HAND_MADE.length; }
+export function levelsAvailable(): number { return PARTS_MADE * PART_SIZE; }
 export function getLevel(n: number): LevelDef {
   if (!Number.isInteger(n) || n < 1 || n > levelsAvailable()) throw new Error(`No level ${n}`);
-  return HAND_MADE[n - 1];
+  if (n <= HAND_MADE.length) return HAND_MADE[n - 1];
+  if (STORY[n]) return STORY[n];
+  const part = Math.ceil(n / PART_SIZE);
+  return makeLevel(part, n - (part - 1) * PART_SIZE);
 }
 export const partOf = (n: number) => Math.ceil(n / PART_SIZE);

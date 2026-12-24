@@ -22,7 +22,10 @@ export function create2D(canvas: HTMLCanvasElement, level: LevelDef, size?: { w:
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const sky = ctx.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, th.sky[0]); sky.addColorStop(1, th.ground);
       ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = '#e9cf9f'; ctx.beginPath(); ctx.ellipse(cx, cy, R * sc, R * sc * tilt, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = level.night ? '#8b7d64' : '#e9cf9f'; ctx.beginPath(); ctx.ellipse(cx, cy, R * sc, R * sc * tilt, 0, 0, Math.PI * 2); ctx.fill();
+      if (s.camp > 0) { const p = P(0, 0); ctx.fillStyle = '#fef3c7'; ctx.strokeStyle = '#1c1410'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(p.x - 0.9 * sc, p.y); ctx.lineTo(p.x, p.y - 1.5 * sc); ctx.lineTo(p.x + 0.9 * sc, p.y); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+      if (s.goal) { const p = P(s.goal.x, s.goal.z); ctx.fillStyle = '#facc15'; ctx.fillRect(p.x, p.y - 2.2 * sc, 0.8 * sc, 0.5 * sc); ctx.fillStyle = '#78350f'; ctx.fillRect(p.x - 2, p.y - 2.4 * sc, 4, 2.4 * sc); }
+      for (const f of s.foes) if (f.kind === 'sentry') { const p = P(f.x, f.z); ctx.fillStyle = 'rgba(253,224,71,0.2)'; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.ellipse(p.x, p.y, 4.2 * sc, 4.2 * sc * tilt, 0, f.face - 0.55, f.face + 0.55); ctx.closePath(); ctx.fill(); }
       for (const [r, c] of [[R, th.border[0]], [R * 0.66, th.border[1]], [R * 0.33, th.border[0]]] as const) { ctx.strokeStyle = c; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(cx, cy, r * sc, r * sc * tilt, 0, 0, Math.PI * 2); ctx.stroke(); }
       const disc = (x: number, z: number, r: number, fill: string, alpha = 1) => {
         const p = P(x, z); ctx.globalAlpha = alpha; ctx.fillStyle = fill; ctx.strokeStyle = '#1c1410'; ctx.lineWidth = 2.5;
@@ -33,7 +36,7 @@ export function create2D(canvas: HTMLCanvasElement, level: LevelDef, size?: { w:
         if (h.foresight > 0 && f.state === 'walk' && def.speed > 0 && Math.hypot(f.x - h.x, f.z - h.z) < def.reach + 1.4) { const p = P(f.x, f.z); ctx.strokeStyle = 'rgba(167,139,250,0.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(p.x, p.y, 0.6 * sc, 0.6 * sc * tilt, 0, 0, Math.PI * 2); ctx.stroke(); }
         if (f.state === 'windup') { const p = P(f.x, f.z); ctx.strokeStyle = 'rgba(239,68,68,0.8)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(p.x, p.y, 0.6 * sc, 0.6 * sc * tilt, 0, 0, Math.PI * 2); ctx.stroke(); }
         const a = f.state === 'kneel' && !def.yields ? Math.max(0, 1 - f.t / KNEEL_T) : 1;
-        disc(f.x, f.z, def.r, f.kind === 'champion' ? '#facc15' : f.kind === 'elephant' ? '#9ca3af' : f.kind === 'chariot' ? '#b45309' : f.kind === 'archer' ? '#065f46' : f.kind === 'dummy' || f.kind === 'target' ? '#eab308' : f.kind === 'shield' ? '#1e3a8a' : '#4b5563', a);
+        disc(f.x, f.z, def.r, f.kind === 'sentry' ? '#7c2d12' : f.kind === 'champion' ? '#facc15' : f.kind === 'elephant' ? '#9ca3af' : f.kind === 'chariot' ? '#b45309' : f.kind === 'archer' ? '#065f46' : f.kind === 'dummy' || f.kind === 'target' ? '#eab308' : f.kind === 'shield' ? '#1e3a8a' : '#4b5563', a);
       }
       if (h.invuln === 0 || Math.floor(v.t * 14) % 2 === 0) disc(h.x, h.z, 0.45, ({ bhima: '#b91c1c', arjuna: '#f8fafc', yudhishthira: '#fde68a', nakula: '#0f766e', sahadeva: '#6d28d9' } as Record<string, string>)[h.brother] ?? '#b91c1c');
       ctx.strokeStyle = '#3f2a14'; ctx.lineWidth = 2;

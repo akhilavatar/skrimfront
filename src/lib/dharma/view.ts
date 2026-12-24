@@ -5,4 +5,4 @@ import type { State } from './engine';
 export interface Fx { kind: 'smash' | 'special' | 'defeat' | 'hit' | 'block'; x: number; z: number; at: number }
 export interface View { s: State; t: number; fx: Fx[] }
 export interface Renderer { render(v: View): void; resize(): void; dispose(): void }
-export interface RenderOptions { quality: 'low' | 'medium' | 'high'; size?: { w: number; h: number }; light?: boolean }
+export interface RenderOptions { quality: 'low' | 'medium' | 'high'; size?: { w: number; h: number }; light?: boolean; banner?: [string, string] }

@@ -140,7 +140,26 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
     const petal = new THREE.Mesh(new THREE.CircleGeometry(0.25, 5), new THREE.MeshBasicMaterial({ color: th.border[i % 2] })); petal.rotation.x = -Math.PI / 2;
     petal.position.set(Math.cos(a) * R * 0.5, 0.012, Math.sin(a) * R * 0.5); scene.add(petal);
   }
-  const flagCols = [th.border[0], th.accent, th.border[1]];
+  const flagCols = opts.banner ? [opts.banner[0], opts.banner[1], opts.banner[0]] : [th.border[0], th.accent, th.border[1]];
+  // night battles: a darker sky and dimmer light, with lamps on the pillars
+  if (level.night) { scene.background = new THREE.Color('#1e1b4b'); scene.fog = new THREE.Fog('#1e1b4b', 18, 40); }
+  // protect: the camp in the middle (a painted tent); reach: the flag at the far side
+  let campTent: THREE.Group | null = null;
+  if (level.goal === 'protect') {
+    campTent = new THREE.Group();
+    const tent = inked(new THREE.ConeGeometry(0.95, 1.4, 8), toon('#fef3c7'), 1.05, low); tent.position.y = 0.7; campTent.add(tent);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.8, 0.15, 8), toon(th.border[0])); band.position.y = 0.45; campTent.add(band);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 4), toon('#78350f')); pole.position.y = 1.7; campTent.add(pole);
+    const pen = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.25), new THREE.MeshBasicMaterial({ color: th.accent, side: THREE.DoubleSide })); pen.position.set(0.2, 1.95, 0); campTent.add(pen);
+    scene.add(campTent);
+  }
+  if (level.goal === 'reach') {
+    const goalFlag = new THREE.Group();
+    const pole = inked(new THREE.CylinderGeometry(0.05, 0.05, 2.4, 6), toon('#78350f'), 1.15, low); pole.position.y = 1.2; goalFlag.add(pole);
+    const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.5), new THREE.MeshBasicMaterial({ color: '#facc15', side: THREE.DoubleSide })); cloth.position.set(0.4, 2.1, 0); goalFlag.add(cloth);
+    const glow = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.0, 24), new THREE.MeshBasicMaterial({ color: '#facc15', transparent: true, opacity: 0.6, depthWrite: false })); glow.rotation.x = -Math.PI / 2; glow.position.y = 0.03; goalFlag.add(glow);
+    goalFlag.position.set(0, 0, -(R - 1)); scene.add(goalFlag);
+  }
   for (let i = 0; i < (low ? 12 : 20); i++) {
     const a = (i / (low ? 12 : 20)) * Math.PI * 2;
     const p = inked(new THREE.CylinderGeometry(0.14, 0.18, 1.6, 8), toon('#f5e6c8'), 1.08, low); p.position.set(Math.cos(a) * (R + 0.5), 0.8, Math.sin(a) * (R + 0.5)); scene.add(p);
@@ -249,6 +268,13 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
         ringMat.color.set(h.foresight > 0 && f.state !== 'windup' ? '#a78bfa' : '#ef4444');
         fig.armR.rotation.x = f.state === 'windup' ? -2.2 * Math.min(1, f.t / Math.max(0.01, def.windup)) : f.state === 'strike' ? 0.9 : f.state === 'recover' ? 0.5 : Math.sin(v.t * 4 + f.id) * 0.15;
         fig.stars.visible = f.state === 'stun';
+        if (f.kind === 'sentry') {
+          if (!fig.g.userData.cone) {
+            const cone = new THREE.Mesh(new THREE.CircleGeometry(4.2, 16, -0.55, 1.1), new THREE.MeshBasicMaterial({ color: '#fde047', transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide }));
+            cone.rotation.x = -Math.PI / 2; cone.position.y = 0.03; scene.add(cone); fig.g.userData.cone = cone;
+          }
+          const cone = fig.g.userData.cone as THREE.Mesh; cone.position.set(f.x, 0.03, f.z); cone.rotation.z = f.face;
+        } else if (fig.g.userData.cone) { scene.remove(fig.g.userData.cone as THREE.Mesh); fig.g.userData.cone = null; }
         if (fig.stars.visible) fig.stars.rotation.y = v.t * 5;
         if (f.state === 'kneel' && s.defs[f.kind].yields) {
           // a named hero steps back and lowers his weapon: the duel is over
@@ -265,7 +291,7 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
           fig.mats.forEach((mt) => { mt.opacity = 1; });
         }
       }
-      for (const [id, fig] of foeFigs) if (!seen.has(id)) { scene.remove(fig.g); foeFigs.delete(id); }
+      for (const [id, fig] of foeFigs) if (!seen.has(id)) { scene.remove(fig.g); if (fig.g.userData.cone) scene.remove(fig.g.userData.cone as THREE.Mesh); foeFigs.delete(id); }
       // arrows
       [...s.arrows, ...s.foeArrows].forEach((a, i) => {
         const m = arrowPool[i] ?? (arrowPool[i] = (() => { const x = new THREE.Mesh(arrowGeo, arrowMat); scene.add(x); return x; })());
@@ -296,7 +322,8 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
         light.children.forEach((p, i) => { p.position.set(lastDefeat.x + Math.cos(i * 0.8) * 0.3, 0.5 + age * (1 + (i % 3) * 0.4), lastDefeat.z + Math.sin(i * 0.8) * 0.3); ((p as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - age / 1.6); });
       } else if (light.parent) scene.remove(light);
       // foresight: the world takes a soft violet tint
-      scene.background = new THREE.Color(h.foresight > 0 ? '#c4b5fd' : th.sky[0]);
+      scene.background = new THREE.Color(h.foresight > 0 ? '#c4b5fd' : level.night ? '#1e1b4b' : th.sky[0]);
+      if (campTent) campTent.scale.setScalar(0.6 + 0.4 * (s.camp / 8));
       renderer.render(scene, camera);
     },
     resize,

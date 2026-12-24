@@ -36,7 +36,7 @@ describe('Dharmakshetra battle rules', () => {
     expect(f.hp).toBe(hp);
   });
   it('beaten foes kneel and fade, never anything else', () => {
-    expect(Object.keys(FOES)).toEqual(['dummy', 'soldier', 'shield', 'target', 'archer', 'chariot', 'elephant', 'champion']);
+    expect(Object.keys(FOES)).toEqual(['dummy', 'soldier', 'shield', 'target', 'archer', 'chariot', 'elephant', 'sentry', 'champion']);
     const l = getLevel(3), s = newState(l);
     s.foes[0].hp = 1; s.foes[0].x = 1; s.foes[0].z = 0; s.foes[0].face = Math.PI; s.hero.x = 0; s.hero.z = 0;
     for (let i = 0; i < 12; i++) step(s, l, { ...NO_INPUT, attack: i < 2 });
