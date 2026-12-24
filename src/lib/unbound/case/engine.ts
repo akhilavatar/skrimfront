@@ -39,6 +39,8 @@ export interface CaseState {
   chaseSkipped?: boolean;
   /** people brought out safely in a rescue raid */
   rescued?: number;
+  /** devices made safe (district 10) */
+  defused?: number;
   /** the case diary: what happened, with the case time (round 8) */
   log?: LogEntry[];
   done: boolean;
@@ -111,7 +113,7 @@ export function restore(c: CaseDef, raw: unknown): CaseState | null {
     caughtLie: r.caughtLie === true,
     wrong: num(r.wrong, 0, 99), recheck: r.recheck === true,
     fightsWon: num(r.fightsWon, 0, c.move.fights.length), fightsLost: num(r.fightsLost, 0, 999), skips: num(r.skips, 0, c.move.fights.length),
-    chaseDone: !c.move.chase || r.chaseDone === true, chaseLost: num(r.chaseLost, 0, 999), chaseSkipped: r.chaseSkipped === true, rescued: num(r.rescued, 0, c.move.rescue ?? 0),
+    chaseDone: !c.move.chase || r.chaseDone === true, chaseLost: num(r.chaseLost, 0, 999), chaseSkipped: r.chaseSkipped === true, rescued: num(r.rescued, 0, c.move.rescue ?? 0), defused: num(r.defused, 0, c.move.defuse ?? 0),
     evidence: Array.isArray(r.evidence) ? list(r.evidence, (x) => c.evidence.includes(x)) : null,
     answers, done: false,
     bystanders: num(r.bystanders, 0, 99), time: num(r.time, 0, 24 * 3600),
@@ -159,7 +161,7 @@ function advance(c: CaseDef, s: CaseState, ev: Event[], tools: Tool[]) {
     } else if (s.stage === 2) {
       if (!s.recheck && c.suspects.every((x) => s.known.includes(x.id))) { s.stage = 3; ev.push({ t: 'stage', stage: 3 }); continue; }
     } else if (s.stage === 4) {
-      if (s.fightsWon + s.skips >= fightsNeeded(c) && s.chaseDone && (s.rescued ?? 0) >= (c.move.rescue ?? 0)) { s.stage = 5; ev.push({ t: 'stage', stage: 5 }); continue; }
+      if (s.fightsWon + s.skips >= fightsNeeded(c) && s.chaseDone && (s.rescued ?? 0) >= (c.move.rescue ?? 0) && (s.defused ?? 0) >= (c.move.defuse ?? 0)) { s.stage = 5; ev.push({ t: 'stage', stage: 5 }); continue; }
     }
     return;
   }
@@ -288,6 +290,14 @@ export function rescueAll(c: CaseDef, s0: CaseState, tools: Tool[] = ALL_TOOLS):
   if (s0.stage !== 4 || !c.move.rescue || s0.fightsWon + s0.skips < fightsNeeded(c)) return [s0, [{ t: 'nothing' }]];
   const s = clone(s0), ev: Event[] = [];
   s.rescued = c.move.rescue;
+  advance(c, s, ev, tools);
+  return [s, ev];
+}
+/** One device made safe (after the move's fights). */
+export function defuseOne(c: CaseDef, s0: CaseState, tools: Tool[] = ALL_TOOLS): [CaseState, Event[]] {
+  if (s0.stage !== 4 || !c.move.defuse || (s0.defused ?? 0) >= c.move.defuse || s0.fightsWon + s0.skips < fightsNeeded(c)) return [s0, [{ t: 'nothing' }]];
+  const s = clone(s0), ev: Event[] = [];
+  s.defused = (s.defused ?? 0) + 1;
   advance(c, s, ev, tools);
   return [s, ev];
 }

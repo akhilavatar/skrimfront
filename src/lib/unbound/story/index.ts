@@ -9,5 +9,6 @@ import { RET } from './ret';
 import { PARDA } from './parda';
 import { DHOOL } from './dhool';
 import { LAAPATA } from './laapata';
+import { TEEN } from './teen';
 
-export const STORIES: StorySpec[][] = [HAFTA, FRAUD, GAADI, DAWA, ZAMEEN, RET, PARDA, DHOOL, LAAPATA];
+export const STORIES: StorySpec[][] = [HAFTA, FRAUD, GAADI, DAWA, ZAMEEN, RET, PARDA, DHOOL, LAAPATA, TEEN];

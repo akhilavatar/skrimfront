@@ -5,7 +5,7 @@
  * suspect can be cleared, court can be answered from clues that can be found,
  * and no stage is a dead end. Round 12 adds the 15 to 30 minute time check.
  */
-import { accuse, answer, ask, askSuspect, canAsk, canAskSuspect, canFind, calm, chaseOver, culprit, fightOver, rescueAll, find, newCase, readClue, setEvidence, show, visit, type CaseState } from './engine';
+import { accuse, answer, ask, askSuspect, canAsk, canAskSuspect, canFind, calm, chaseOver, culprit, fightOver, rescueAll, defuseOne, find, newCase, readClue, setEvidence, show, visit, type CaseState } from './engine';
 import { simulate } from '../fight/sim';
 import { simulateChase } from '../chase/sim';
 import type { CaseDef, Tool } from './types';
@@ -78,6 +78,7 @@ export function playCase(c: CaseDef, tools: Tool[] = []): CheckResult {
   if (s.stage !== 4) { problems.push('stage 3: naming the culprit didn’t move the case on'); return { ok: false, problems, state: s, steps }; }
   for (let i = 0; i < c.move.fights.length; i++) { [s] = fightOver(c, s, true, false, tools); steps++; }
   if (c.move.rescue) { [s] = rescueAll(c, s, tools); steps++; }
+  for (let i = 0; i < (c.move.defuse ?? 0); i++) { [s] = defuseOne(c, s, tools); steps++; }
   if (c.move.chase) { [s] = chaseOver(c, s, true, tools); steps++; }
   if (s.stage !== 5) { problems.push('stage 4: the move didn’t end'); return { ok: false, problems, state: s, steps }; }
   for (const e of c.evidence) if (!s.found.includes(e)) problems.push(`court: evidence ${e} was never found`);

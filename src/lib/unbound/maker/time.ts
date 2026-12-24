@@ -19,7 +19,7 @@ export const STORY_TARGET: [number, number] = [1800, 3600];
 export const STEP = {
   brief: 40, read: 6, look: 6, empty: 4, cctv: 35, calls: 25, task: 25, question: 10, show: 12, name: 15,
   think: 60, // stopping to think, once per stage
-  stakeout: 50, fight: 2.2, fightStart: 25, chase: 1.4, chaseStart: 15, rescue: 12,
+  stakeout: 50, defuse: 75, fight: 2.2, fightStart: 25, chase: 1.4, chaseStart: 15, rescue: 12,
   evidence: 12, defence: 18, court: 20,
 };
 const SPEED = 6; // metres a second: some walking, mostly riding
@@ -61,7 +61,8 @@ export function estimateSeconds(def: CaseDef): number {
   sec += STEP.name;
   if (def.move.kind === 'stakeout') sec += STEP.stakeout;
   def.move.fights.forEach((f, i) => { sec += STEP.fightStart + simulate(f.foes, (def.seed ^ ((i + 1) * 977)) >>> 0).f.time * STEP.fight; });
-  if (def.move.rescue) sec += STEP.rescue * def.move.rescue;
+  if (def.move.rescue) sec += STEP.rescue * def.move.rescue * (def.move.kind === 'evacuate' ? 3 : 1);
+  if (def.move.defuse) sec += STEP.defuse * def.move.defuse;
   if (def.move.chase) sec += STEP.chaseStart + simulateChase(def.move.chase, (def.seed ^ 0x5eed) >>> 0, { spotted: def.move.kind === 'stakeout' }).c.t * STEP.chase;
   sec += STEP.court + def.evidence.length * STEP.evidence + def.court.length * STEP.defence;
   return Math.round(sec);

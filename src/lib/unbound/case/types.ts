@@ -94,13 +94,15 @@ export type FoeKind = 'goon' | 'bruiser' | 'runner' | 'knife' | 'armed' | 'boss'
 export interface FightDef { foes: FoeKind[]; place: string }
 
 export interface MoveDef {
-  kind: 'raid' | 'chase' | 'stakeout' | 'rescue';
+  kind: 'raid' | 'chase' | 'stakeout' | 'rescue' | 'evacuate';
   place: string;
   text: string;
   fights: FightDef[];
   chase?: 'foot' | 'road' | 'boat';
-  /** people to bring out safely (rescues) */
+  /** people to bring out safely (rescues), or crowds to guide out (evacuations) */
   rescue?: number;
+  /** devices to make safe before anything happens (district 10) */
+  defuse?: number;
 }
 
 export interface CourtQ {

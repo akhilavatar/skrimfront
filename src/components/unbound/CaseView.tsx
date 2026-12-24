@@ -18,7 +18,7 @@ import { useGameScoreSession } from '../../hooks/useGameScoreSession';
 import type { CaseDef, Clue, Place, Stage, Witness } from '../../lib/unbound/case/types';
 import {
   accuse, addTime, answer, hurtBystander, ask, canAsk, canFind, canSkipFight, chaseOver, fightOver, fightsNeeded, find, newCase, scoreFor, setEvidence, show, starsFor, visit,
-  restore, logEvents, logOne, rescueAll, readClue, calm, canSkipChase, courtScore, type CaseState, type Event } from '../../lib/unbound/case/engine';
+  restore, logEvents, logOne, rescueAll, defuseOne, readClue, calm, canSkipChase, courtScore, type CaseState, type Event } from '../../lib/unbound/case/engine';
 import { getCase, casesAvailable } from '../../lib/unbound/levels';
 import { caseOpen, highestDone, saveCase, type AllProgress } from '../../lib/unbound/progress';
 import { hasMove, unlockAt } from '../../lib/unbound/unlocks';
@@ -34,6 +34,7 @@ import { CyberTask, ForensicTask, JoinCard, SocialTask, TeamCtx, TeamStrip } fro
 import { joinsAt, levelOf, memberOf, taskSeconds, teamFor } from '../../lib/unbound/team';
 import { FightView } from './FightView';
 import { ChaseView, RescueView, StakeoutView } from './ChaseView';
+import { DefuseView } from './DefuseView';
 import { loadEasyFights } from '../../lib/unbound/settings';
 import { LOOK_SECONDS } from '../../lib/unbound/case/puzzles';
 import { cityOf, placeCase, timeOfDay, trainSeconds, type Spot } from '../../lib/unbound/city/gen';
@@ -546,12 +547,13 @@ function NotebookBoard({ def, s, blood, t, tabs }: { def: CaseDef; s: CaseState;
 function Move({ def, s, t, blood, highest, apply, onNearMiss }: { def: CaseDef; s: CaseState; t: TFn; blood: boolean; highest: number; apply: (ns: CaseState, ev?: Event[]) => void; onNearMiss: () => void }) {
   const TEAM = useContext(TeamCtx);
   const fightsLeft = fightsNeeded(def) - s.fightsWon - s.skips;
-  const [mode, setMode] = useState<null | 'watch' | 'fight' | 'chase'>(null);
+  const [mode, setMode] = useState<null | 'watch' | 'fight' | 'chase' | 'defuse'>(null);
   // stake-outs: watch first (kept for this visit; a spotted suspect starts the chase further ahead)
   const [watched, setWatched] = useState<null | 'clean' | 'spotted'>(def.move.kind === 'stakeout' && s.fightsWon + s.skips === 0 ? null : 'clean');
   const idx = s.fightsWon + s.skips;
   const next = def.move.fights[idx];
   const needRescue = !!def.move.rescue && (s.rescued ?? 0) < def.move.rescue;
+  const needDefuse = !!def.move.defuse && (s.defused ?? 0) < def.move.defuse;
   const culpritName = def.suspects.find((x) => x.guilty)?.name ?? '';
   const easy = loadEasyFights();
   return (
@@ -572,8 +574,12 @@ function Move({ def, s, t, blood, highest, apply, onNearMiss }: { def: CaseDef; 
           {canSkipFight(s) && <p className="text-white/50 text-[11px] mt-2">{t('fSkipNote')}</p>}
         </>
       )}
-      {watched && fightsLeft <= 0 && needRescue && <RescueView n={def.move.rescue!} t={t} onDone={() => { const [ns, ev] = rescueAll(def, s, TEAM); apply(addTime(ns, 30 * def.move.rescue!), ev); }} />}
-      {watched && fightsLeft <= 0 && !needRescue && !s.chaseDone && def.move.chase && (
+      {watched && fightsLeft <= 0 && needRescue && <RescueView n={def.move.rescue!} t={t} evacuate={def.move.kind === 'evacuate'} onDone={() => { const [ns, ev] = rescueAll(def, s, TEAM); apply(addTime(ns, 30 * def.move.rescue!), ev); }} />}
+      {watched && fightsLeft <= 0 && !needRescue && needDefuse && (
+        <button onClick={() => setMode('defuse')} className="w-full mt-4 py-3 rounded-2xl bg-orange-500 text-white font-black">🧯 {t('dfStart', { n: (s.defused ?? 0) + 1, of: def.move.defuse! })}</button>
+      )}
+      {mode === 'defuse' && <DefuseView seed={def.seed} device={s.defused ?? 0} of={def.move.defuse ?? 1} t={t} onDone={(clean) => { setMode(null); const [ns, ev] = defuseOne(def, s, TEAM); apply(addTime(ns, clean ? 60 : 300), ev); }} />}
+      {watched && fightsLeft <= 0 && !needRescue && !needDefuse && !s.chaseDone && def.move.chase && (
         <>
           <div className="mt-4 flex gap-2">
             <button onClick={() => setMode('chase')} className="flex-1 py-3 rounded-2xl bg-amber-400 text-black font-black">🏃 {t(`chase_${def.move.chase}`)}</button>

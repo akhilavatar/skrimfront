@@ -121,3 +121,22 @@ describe('India Unbound saves', () => {
     expect(restore(C, JSON.parse(JSON.stringify(big)))!.log!.length).toBe(80);
   });
 });
+
+describe('India Unbound devices (district 10)', () => {
+  it('each device has one right order of three cuts, and the stage waits for every device', async () => {
+    const { defusePuzzle } = await import('./defuse');
+    for (let seed = 1; seed < 40; seed++) for (let d = 0; d < 3; d++) {
+      const p = defusePuzzle(seed, d);
+      expect(new Set(p.wires).size).toBe(5);
+      expect(p.answer.length).toBe(3);
+      expect(p.answer.map((i) => p.legend.find((l) => l.colour === p.wires[i])!.shape)).toEqual(p.code);
+    }
+    const { defuseOne } = await import('./engine');
+    const c = { ...C, move: { ...C.move, chase: undefined, defuse: 2 } };
+    let s: CaseState = { ...newCase(c), stage: 4, fightsWon: c.move.fights.length };
+    [s] = defuseOne(c, s);
+    expect(s.stage).toBe(4);
+    [s] = defuseOne(c, s);
+    expect(s.stage).toBe(5);
+  });
+});

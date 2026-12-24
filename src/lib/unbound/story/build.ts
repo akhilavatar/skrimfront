@@ -30,7 +30,9 @@ export interface StorySpec {
   culprit: StoryPerson & { caught: string; motive: string };
   innocents: (StoryPerson & { alibi: string })[];
   proof: string;
-  move: { kind: 'raid' | 'chase' | 'stakeout' | 'rescue'; text: string; chase?: 'foot' | 'road' | 'boat'; fights: FoeKind[][]; rescue?: number };
+  move: { kind: 'raid' | 'chase' | 'stakeout' | 'rescue' | 'evacuate'; text: string; chase?: 'foot' | 'road' | 'boat'; fights: FoeKind[][]; rescue?: number; defuse?: number };
+  /** 3-star time limit in seconds (the city finale’s three hours) */
+  limit?: number;
   court: [string, string, string];
   helpline?: 'childline' | 'cyber';
   finale?: boolean;
@@ -106,9 +108,9 @@ export function buildStory(sp: StorySpec): CaseDef {
   return {
     n: sp.n, district, kind: 'story', seed, title: sp.title, brief: sp.brief, story: { id: sp.story, part: sp.part }, finale: sp.finale || undefined, boss: sp.finale || undefined,
     scene, places, clues, witnesses, suspects,
-    move: { kind: sp.move.kind, place: cPlace, text: sp.move.text, chase: sp.move.chase, rescue: sp.move.rescue, fights: sp.move.fights.map((foes) => ({ foes, place: cPlace })) },
+    move: { kind: sp.move.kind, place: cPlace, text: sp.move.text, chase: sp.move.chase, rescue: sp.move.rescue, defuse: sp.move.defuse, fights: sp.move.fights.map((foes) => ({ foes, place: cPlace })) },
     evidence: [c1, cName, cCctv, cProof],
     court: [{ id: 'k1', text: sp.court[0], answer: c1 }, { id: 'k2', text: sp.court[1], answer: cName }, { id: 'k3', text: sp.court[2], answer: cProof }],
-    helpline: sp.helpline, twist: sp.twist, start: [scene, 'w_v'],
+    helpline: sp.helpline, twist: sp.twist, start: [scene, 'w_v'], limit: sp.limit, challenge: sp.limit ? true : undefined,
   };
 }
