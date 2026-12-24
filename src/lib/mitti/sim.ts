@@ -23,6 +23,10 @@ export interface Plant {
   health: number;
   /** days it has stood ripe (it spoils if left too long) */
   ripeDays: number;
+  /** grown from beejamrut-treated seed: stands dry spells better */
+  treated?: boolean;
+  /** crop rotation: yield ×this (less after the same crop, more after a pulse) */
+  rotation?: number;
 }
 
 export interface Tile {
@@ -34,12 +38,34 @@ export interface Tile {
   plant: Plant | null;
   /** a dead plant left on the plot (clear it by ploughing) */
   withered: boolean;
+  /** mulch on the soil, 0 to 100 (crop waste spread on top; it rots slowly into food) */
+  mulch: number;
+  /** the crop that grew here last (for crop rotation) */
+  last: string | null;
+}
+
+/** Things kept at the house: crop waste for mulch, compost, cow dung, jeevamrut, treated seeds. */
+export interface Stock {
+  /** bundles of crop waste (straw, stalks, leaves); one covers one plot */
+  mulch: number;
+  /** baskets of compost */
+  compost: number;
+  /** loads of cow dung (for jeevamrut) */
+  dung: number;
+  /** doses of jeevamrut ready to use */
+  jeevamrut: number;
+  /** jeevamrut fermenting: days until each batch is ready */
+  brewing: number[];
+  /** seeds treated with beejamrut, per crop (they come up stronger) */
+  treated: Record<string, number>;
 }
 
 export type Goal =
   | { type: 'harvest'; kg: number; crop?: string }
   | { type: 'earn'; rupees: number }
-  | { type: 'variety'; crops: number; kg: number };
+  | { type: 'variety'; crops: number; kg: number }
+  /** bring the soil up to a health (0 to 1,000) and harvest too */
+  | { type: 'soil'; soil: number; kg: number };
 
 export interface SeasonDef {
   /** overall season number (1 to 10,000) */
@@ -57,6 +83,8 @@ export interface SeasonDef {
   goal: Goal;
   /** soil at the start */
   start: { water: number; food: number; life: number };
+  /** what's at the house at the start (missing = none) */
+  stock?: Partial<Pick<Stock, 'mulch' | 'compost' | 'dung'>>;
   /** the well's water at the start (0 to 100) */
   well: number;
 }
@@ -65,9 +93,19 @@ export type Action =
   | { type: 'plough'; i: number }
   | { type: 'sow'; i: number; crop: string }
   | { type: 'water'; i: number }
-  | { type: 'harvest'; i: number };
+  | { type: 'harvest'; i: number }
+  | { type: 'mulch'; i: number }
+  | { type: 'compost'; i: number }
+  | { type: 'jeevamrut'; i: number }
+  /** at the house: mix a batch of jeevamrut (ready in a few days) */
+  | { type: 'brew'; i?: number }
+  /** at the house: treat seeds with beejamrut before sowing */
+  | { type: 'treat'; i?: number; crop: string };
 
-export type GameEvent = 'plough' | 'sow' | 'water' | 'harvest' | 'rain' | 'wither' | 'ripe' | 'day' | 'tired' | 'nope';
+/** Actions done at the house, not on a plot. */
+export const HOUSE_ACTIONS: Action['type'][] = ['brew', 'treat'];
+
+export type GameEvent = 'plough' | 'sow' | 'water' | 'harvest' | 'rain' | 'wither' | 'ripe' | 'day' | 'tired' | 'nope' | 'mulch' | 'compost' | 'jeevamrut' | 'brew' | 'brewed' | 'treat';
 
 export interface State {
   day: number;
@@ -78,6 +116,7 @@ export interface State {
   /** work left today */
   work: number;
   seeds: Record<string, number>;
+  stock: Stock;
   /** kg harvested, per crop */
   store: Record<string, number>;
   /** ₹ from selling the harvest (set when the season ends) */
@@ -92,7 +131,23 @@ export interface State {
 // ------------------------------------------------------------------ rules
 export const WORK_PER_DAY = 10;
 /** cost in work */
-export const COST: Record<Action['type'], number> = { plough: 1, sow: 1, water: 1, harvest: 1 };
+export const COST: Record<Action['type'], number> = { plough: 1, sow: 1, water: 1, harvest: 1, mulch: 1, compost: 1, jeevamrut: 1, brew: 2, treat: 1 };
+/** sowing straight into mulch without ploughing (zero tillage) takes this much extra work */
+export const ZERO_TILL_EXTRA = 1;
+/** one mulch bundle covers a plot this thick; it rots this much a day */
+export const MULCH_ADD = 100, MULCH_ROT = 4;
+/** mulch keeps this share of the day's drying away */
+export const MULCH_SHADE = 0.5;
+/** compost: soil food and life it adds */
+export const COMPOST_FOOD = 18, COMPOST_LIFE = 6;
+/** jeevamrut: soil life and food it adds (only works in moist soil) */
+export const JEEVAMRUT_LIFE = 12, JEEVAMRUT_FOOD = 3, JEEVAMRUT_MOIST = 20;
+/** one brew makes this many doses, ready after these days */
+export const BREW_DOSES = 4, BREW_DAYS = 3;
+/** one treat covers this many seeds */
+export const TREAT_SEEDS = 4;
+/** crop rotation: the same crop again yields less; a cereal after a pulse yields more */
+export const SAME_CROP = 0.85, AFTER_PULSE = 1.12;
 /** one bucket round from the well */
 export const WATER_ADD = 30;
 export const WELL_USE = 3;
@@ -117,9 +172,11 @@ export function newState(season: SeasonDef): State {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const ch = season.layout[y][x];
     const kind: TileKind = ch === 'F' ? 'field' : ch === 'H' ? 'house' : ch === 'W' ? 'well' : ch === 'T' ? 'tree' : ch === 'G' ? 'grass' : 'path';
-    tiles.push({ kind, tilled: false, water: season.start.water, food: season.start.food, life: season.start.life, plant: null, withered: false });
+    tiles.push({ kind, tilled: false, water: season.start.water, food: season.start.food, life: season.start.life, plant: null, withered: false, mulch: 0, last: null });
   }
-  const s: State = { day: 1, w, h, tiles, well: season.well, work: WORK_PER_DAY, seeds: { ...season.seeds }, store: {}, earned: 0, status: 'playing', soilStart: 0, events: [] };
+  const st = season.stock ?? {};
+  const stock: Stock = { mulch: st.mulch ?? 0, compost: st.compost ?? 0, dung: st.dung ?? 0, jeevamrut: 0, brewing: [], treated: {} };
+  const s: State = { day: 1, w, h, tiles, well: season.well, work: WORK_PER_DAY, seeds: { ...season.seeds }, stock, store: {}, earned: 0, status: 'playing', soilStart: 0, events: [] };
   s.soilStart = soilHealth(s);
   return s;
 }
@@ -129,13 +186,24 @@ export const fieldTiles = (s: State) => s.tiles.map((t, i) => [t, i] as const).f
 /** Whether the action can be done now, and why not. */
 export function canDo(s: State, season: SeasonDef, a: Action): { ok: boolean; why?: string } {
   if (s.status !== 'playing') return { ok: false, why: 'seasonOver' };
+  if (a.type === 'brew') {
+    if (s.work < COST.brew) return { ok: false, why: 'noWork' };
+    return s.stock.dung <= 0 ? { ok: false, why: 'noDung' } : { ok: true };
+  }
+  if (a.type === 'treat') {
+    if (s.work < COST.treat) return { ok: false, why: 'noWork' };
+    const untreated = (s.seeds[a.crop] ?? 0) - (s.stock.treated[a.crop] ?? 0);
+    return untreated <= 0 ? { ok: false, why: 'allTreated' } : { ok: true };
+  }
   const t = s.tiles[a.i];
   if (!t || t.kind !== 'field') return { ok: false, why: 'notField' };
-  if (s.work < COST[a.type]) return { ok: false, why: 'noWork' };
+  const cost = COST[a.type] + (a.type === 'sow' && !t.tilled ? ZERO_TILL_EXTRA : 0);
+  if (s.work < cost) return { ok: false, why: 'noWork' };
   switch (a.type) {
     case 'plough': return t.plant && !t.withered ? { ok: false, why: 'hasCrop' } : t.tilled && !t.withered ? { ok: false, why: 'ploughed' } : { ok: true };
     case 'sow': {
-      if (!t.tilled || t.withered) return { ok: false, why: 'ploughFirst' };
+      // sow into ploughed soil, or straight into mulch without ploughing (zero tillage)
+      if (t.withered || (!t.tilled && t.mulch <= 0)) return { ok: false, why: 'ploughFirst' };
       if (t.plant) return { ok: false, why: 'hasCrop' };
       if ((s.seeds[a.crop] ?? 0) <= 0) return { ok: false, why: 'noSeed' };
       if (!canSow(cropOf(a.crop), season.kind)) return { ok: false, why: 'wrongSeason' };
@@ -143,6 +211,9 @@ export function canDo(s: State, season: SeasonDef, a: Action): { ok: boolean; wh
     }
     case 'water': return s.well < WELL_USE ? { ok: false, why: 'wellDry' } : t.water >= 95 ? { ok: false, why: 'wet' } : { ok: true };
     case 'harvest': return t.plant && t.plant.growth >= 1 && t.plant.health > 0 ? { ok: true } : { ok: false, why: 'notRipe' };
+    case 'mulch': return s.stock.mulch <= 0 ? { ok: false, why: 'noMulch' } : t.mulch >= 60 ? { ok: false, why: 'mulched' } : { ok: true };
+    case 'compost': return s.stock.compost <= 0 ? { ok: false, why: 'noCompost' } : t.food >= 95 ? { ok: false, why: 'fed' } : { ok: true };
+    case 'jeevamrut': return s.stock.jeevamrut <= 0 ? { ok: false, why: s.stock.brewing.length ? 'brewing' : 'noJeevamrut' } : t.water < JEEVAMRUT_MOIST ? { ok: false, why: 'tooDryForJeevamrut' } : { ok: true };
   }
 }
 
@@ -150,18 +221,50 @@ export function canDo(s: State, season: SeasonDef, a: Action): { ok: boolean; wh
 export function act(s: State, season: SeasonDef, a: Action): boolean {
   const can = canDo(s, season, a);
   if (!can.ok) { s.events.push(can.why === 'noWork' ? 'tired' : 'nope'); return false; }
-  const t = s.tiles[a.i];
-  s.work -= COST[a.type];
+  if (a.type === 'brew') {
+    s.work -= COST.brew; s.stock.dung -= 1; s.stock.brewing.push(BREW_DAYS);
+    s.events.push('brew');
+    return true;
+  }
+  if (a.type === 'treat') {
+    s.work -= COST.treat;
+    const untreated = (s.seeds[a.crop] ?? 0) - (s.stock.treated[a.crop] ?? 0);
+    s.stock.treated[a.crop] = (s.stock.treated[a.crop] ?? 0) + Math.min(TREAT_SEEDS, untreated);
+    s.events.push('treat');
+    return true;
+  }
+  const t = s.tiles[a.i!];
+  s.work -= COST[a.type] + (a.type === 'sow' && !t.tilled ? ZERO_TILL_EXTRA : 0);
   switch (a.type) {
     case 'plough':
       // ploughing turns the soil: it clears weeds and dead plants, but disturbs soil life a little
+      // and buries any mulch (which feeds the soil once)
       t.tilled = true; t.withered = false; t.plant = null; t.life = clamp(t.life - 2);
+      if (t.mulch > 0) { t.food = clamp(t.food + t.mulch / 25); t.mulch = 0; }
       s.events.push('plough');
       break;
-    case 'sow':
+    case 'sow': {
       s.seeds[a.crop] -= 1;
-      t.plant = { crop: a.crop, growth: 0, health: 1, ripeDays: 0 };
+      const treated = (s.stock.treated[a.crop] ?? 0) > 0;
+      if (treated) s.stock.treated[a.crop] -= 1;
+      // crop rotation: what grew here last changes how well this crop does
+      const last = t.last ? cropOf(t.last) : null, now = cropOf(a.crop);
+      const rotation = !last ? 1 : last.id === now.id ? SAME_CROP : last.pulse && !now.pulse ? AFTER_PULSE : 1;
+      t.plant = { crop: a.crop, growth: 0, health: 1, ripeDays: 0, treated, rotation };
       s.events.push('sow');
+      break;
+    }
+    case 'mulch':
+      s.stock.mulch -= 1; t.mulch = Math.min(100, t.mulch + MULCH_ADD);
+      s.events.push('mulch');
+      break;
+    case 'compost':
+      s.stock.compost -= 1; t.food = clamp(t.food + COMPOST_FOOD); t.life = clamp(t.life + COMPOST_LIFE);
+      s.events.push('compost');
+      break;
+    case 'jeevamrut':
+      s.stock.jeevamrut -= 1; t.life = clamp(t.life + JEEVAMRUT_LIFE); t.food = clamp(t.food + JEEVAMRUT_FOOD);
+      s.events.push('jeevamrut');
       break;
     case 'water':
       t.water = clamp(t.water + WATER_ADD); s.well = clamp(s.well - WELL_USE);
@@ -170,10 +273,11 @@ export function act(s: State, season: SeasonDef, a: Action): boolean {
     case 'harvest': {
       const p = t.plant!;
       const c = cropOf(p.crop);
-      const kg = Math.round(c.yieldKg * p.health * 10) / 10;
+      const kg = Math.round(c.yieldKg * p.health * (p.rotation ?? 1) * 10) / 10;
       s.store[p.crop] = Math.round(((s.store[p.crop] ?? 0) + kg) * 10) / 10;
-      t.plant = null; t.tilled = false; // roots and stubble stay and feed the soil; plough again to sow
+      t.plant = null; t.tilled = false; t.last = p.crop; // roots and stubble stay and feed the soil; plough again to sow
       t.food = clamp(t.food + 2);
+      s.stock.mulch += 1; // the stalks and leaves become mulch
       s.events.push('harvest');
       break;
     }
@@ -187,16 +291,23 @@ export function endDay(s: State, season: SeasonDef): void {
   const rain = season.rain[s.day - 1] ?? 0;
   if (rain > 0) s.events.push('rain');
   s.well = clamp(s.well + rain * 0.35 + WELL_SEEP);
+  // jeevamrut ferments
+  const ready = s.stock.brewing.filter((d) => d <= 1).length;
+  s.stock.brewing = s.stock.brewing.map((d) => d - 1).filter((d) => d > 0);
+  if (ready) { s.stock.jeevamrut += ready * BREW_DOSES; s.events.push('brewed'); }
   for (const t of s.tiles) {
     if (t.kind !== 'field') continue;
-    t.water = clamp(t.water - EVAPORATION[season.kind] + rain);
+    // mulch shades the soil: less water dries away; it rots slowly into food and feeds soil life
+    const shade = t.mulch > 0 ? MULCH_SHADE : 0;
+    t.water = clamp(t.water - EVAPORATION[season.kind] * (1 - shade) + rain);
+    if (t.mulch > 0) { t.mulch = Math.max(0, t.mulch - MULCH_ROT); t.food = clamp(t.food + 0.08); t.life = clamp(t.life + 0.15); }
     if (t.plant && t.plant.health > 0) {
       const p = t.plant, c = cropOf(p.crop);
       t.water = clamp(t.water - c.water);
       t.food = clamp(t.food - c.feed);
       if (p.growth < 1) {
         let g = 1 / c.days;
-        if (t.water < DRY) { g *= 0.4; p.health -= t.water < PARCHED ? 0.15 : 0.06; }
+        if (t.water < DRY) { g *= 0.4; p.health -= (t.water < PARCHED ? 0.15 : 0.06) * (p.treated ? 0.6 : 1); }
         else if (t.water > SOGGY) { p.health -= 0.03; }
         else p.health = Math.min(1, p.health + 0.02);
         if (t.food < 20) { g *= 0.6; p.health -= 0.01; }
@@ -208,7 +319,7 @@ export function endDay(s: State, season: SeasonDef): void {
       }
       if (p.health <= 0) { p.health = 0; t.withered = true; s.events.push('wither'); }
       t.life = clamp(t.life + 0.1); // roots feed soil life
-    } else if (t.tilled) {
+    } else if (t.tilled && t.mulch <= 0) {
       t.life = clamp(t.life - 0.15); // bare soil bakes in the sun
     } else {
       // resting land slowly comes back
@@ -247,6 +358,7 @@ export function goalProgress(s: State, goal: Goal): number {
       const value = s.status === 'done' ? s.earned : Object.entries(s.store).reduce((t, [id, kg]) => t + kg * cropOf(id).price, 0);
       return value / goal.rupees;
     }
+    case 'soil': return Math.min(soilHealth(s) / goal.soil, harvestKg(s) / goal.kg);
     case 'variety': {
       // enough kinds of crop first; then the kg count
       const kinds = Object.values(s.store).filter((kg) => kg > 0).length;

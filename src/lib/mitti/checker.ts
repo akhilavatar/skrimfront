@@ -48,6 +48,11 @@ export function plainDay(s: State, season: SeasonDef): void {
     if (!t.tilled || t.withered) { if (!act(s, season, { type: 'plough', i })) continue; }
     if (s.work > 0) act(s, season, { type: 'sow', i, crop: seed });
   }
+  // 4. care for the soil with what's left: compost hungry plots, mulch growing ones, brew and use jeevamrut
+  for (const [t, i] of fields.filter(([t]) => t.food < 45).sort((a, b) => a[0].food - b[0].food)) { if (s.work <= 0 || s.stock.compost <= 0) break; if (t.plant) act(s, season, { type: 'compost', i }); }
+  for (const [t, i] of fields) { if (s.work <= 0 || s.stock.mulch <= 0) break; if (t.plant && t.mulch < 20) act(s, season, { type: 'mulch', i }); }
+  if (s.stock.dung > 0 && s.work >= 2) act(s, season, { type: 'brew' });
+  for (const [t, i] of fields.filter(([t]) => t.water >= 20).sort((a, b) => a[0].life - b[0].life)) { if (s.work <= 0 || s.stock.jeevamrut <= 0) break; act(s, season, { type: 'jeevamrut', i }); }
 }
 
 /** Plays the whole season the plain way. */

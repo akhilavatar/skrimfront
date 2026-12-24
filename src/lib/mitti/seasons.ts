@@ -70,6 +70,12 @@ export const HAND_MADE: SeasonDef[] = [
   { id: 8, name: 'Market day', region: 1, kind: 'kharif', days: 36, layout: FARM_B, rain: rainFor('kharif', 36, 8), seeds: { tur: 8, jowar: 10, ragi: 8 }, goal: { type: 'earn', rupees: 20_000 }, start: { water: 40, food: 48, life: 50 }, well: 70 },
   { id: 9, name: 'Summer bajra', region: 1, kind: 'zaid', days: 24, layout: FARM_A, rain: rainFor('zaid', 24, 9), seeds: { bajra: 12 }, goal: { type: 'harvest', kg: 250 }, start: { water: 40, food: 50, life: 50 }, well: 100 },
   { id: 10, name: 'Village fair', region: 1, kind: 'kharif', days: 36, layout: FARM_B, rain: rainFor('kharif', 36, 10), seeds: { jowar: 8, bajra: 6, ragi: 6, tur: 6 }, goal: { type: 'variety', crops: 4, kg: 480 }, start: { water: 40, food: 50, life: 50 }, well: 70 },
+  // living soil: mulch, compost, jeevamrut, beejamrut, rotation
+  { id: 11, name: 'Cover the soil', region: 1, kind: 'kharif', days: 30, layout: FARM_A, rain: rainFor('kharif', 30, 11, 0.8), seeds: { jowar: 12 }, stock: { mulch: 12, compost: 2, dung: 1 }, goal: { type: 'soil', soil: 420, kg: 300 }, start: { water: 38, food: 46, life: 40 }, well: 70 },
+  { id: 12, name: 'Tired soil', region: 1, kind: 'kharif', days: 32, layout: FARM_A, rain: rainFor('kharif', 32, 12), seeds: { jowar: 8, tur: 6 }, stock: { mulch: 6, compost: 8, dung: 1 }, goal: { type: 'soil', soil: 390, kg: 260 }, start: { water: 40, food: 30, life: 38 }, well: 70 },
+  { id: 13, name: 'Jeevamrut', region: 1, kind: 'kharif', days: 32, layout: FARM_A, rain: rainFor('kharif', 32, 13), seeds: { ragi: 8, jowar: 6 }, stock: { mulch: 6, compost: 2, dung: 4 }, goal: { type: 'soil', soil: 440, kg: 200 }, start: { water: 42, food: 45, life: 35 }, well: 70 },
+  { id: 14, name: 'Strong seeds', region: 1, kind: 'kharif', days: 30, layout: FARM_A, rain: rainFor('kharif', 30, 14, 0.5), seeds: { bajra: 12, jowar: 4 }, stock: { mulch: 10, compost: 2, dung: 2 }, goal: { type: 'harvest', kg: 380 }, start: { water: 32, food: 50, life: 45 }, well: 60 },
+  { id: 15, name: 'Pulse, then grain', region: 1, kind: 'kharif', days: 40, layout: FARM_B, rain: rainFor('kharif', 40, 15), seeds: { tur: 10, jowar: 14, ragi: 6 }, stock: { mulch: 10, compost: 4, dung: 3 }, goal: { type: 'soil', soil: 430, kg: 450 }, start: { water: 40, food: 40, life: 42 }, well: 70 },
 ];
 
 export const REGION_SIZE = 1000;
