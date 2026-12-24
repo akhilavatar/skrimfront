@@ -196,3 +196,37 @@ export function eyeSpeed(level: LevelDef, i: number, t: number): number {
   const a = fishPose(level.fish[i], t - 0.05).eye, b = fishPose(level.fish[i], t + 0.05).eye;
   return Math.hypot(b.x - a.x, b.y - a.y) / 0.1;
 }
+
+// ---------------------------------------------------------------- bow feel (round 2)
+
+/** Seconds the bow can stay fully drawn before the arms begin to shake. */
+export const STEADY_HOLD = 2;
+/** Seconds of held breath, and seconds to get it back. */
+export const BREATH_TIME = 2;
+export const BREATH_REFILL = 4;
+
+/**
+ * How much the aim sways (bowl units). A little all the time; it grows once the
+ * bow has been held fully drawn longer than STEADY_HOLD; holding the breath
+ * calms it to a quarter.
+ */
+export function shakeAmount(heldFull: number, breath: boolean): number {
+  const base = 0.006;
+  const tired = Math.max(0, heldFull - STEADY_HOLD) * 0.03;
+  return Math.min(0.12, base + tired) * (breath ? 0.25 : 1);
+}
+
+/** The sway itself at a moment: smooth, and the same every time for the same level and time (so replays match). */
+export function shakeAt(seed: number, t: number, amount: number): { x: number; y: number } {
+  const a = seed * 0.37;
+  return {
+    x: amount * (Math.sin(t * 5.3 + a) * 0.6 + Math.sin(t * 11.7 + a * 2.1) * 0.4),
+    y: amount * (Math.cos(t * 4.6 + a * 1.3) * 0.6 + Math.sin(t * 9.1 + a * 0.7) * 0.4),
+  };
+}
+
+/** The breath meter: `left` seconds of breath, used while held, filled again while not. */
+export function stepBreath(left: number, holding: boolean, dt: number): number {
+  if (holding && left > 0) return Math.max(0, left - dt);
+  return Math.min(BREATH_TIME, left + (dt * BREATH_TIME) / BREATH_REFILL);
+}
