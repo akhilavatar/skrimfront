@@ -1,0 +1,112 @@
+/**
+ * Sanjeevani — game text. English now; Hindi, Telugu, Tamil and Kannada join
+ * in round 9 (for a native speaker to check). The language is the same one
+ * picked in the other games (one choice for all).
+ */
+import { useEffect, useState } from 'react';
+import { getLang, LANGS, setLang, type Lang } from '../awaaz/i18n';
+
+export { getLang, setLang, LANGS, type Lang };
+
+/** [English, Hindi, Telugu, Tamil, Kannada]; a missing language falls back to English. */
+type Row = string[];
+export const T: Record<string, Row> = {
+  title: ['Sanjeevani: Bharat Reborn'],
+  tagline: ['Rescue people. Rebuild India. Find the cure.'],
+  ageNote: ['16+'],
+  madeUp: ['The disease, the herb and the cure in this game are made up. It names no real illness or medicine and gives no health advice.'],
+  back: ['Back'],
+  level: ['Mission {n}'],
+  play: ['Play'],
+  replay: ['Try again'],
+  next: ['Next mission'],
+  map: ['Missions'],
+  locked: ['Finish the mission before it to open this one.'],
+  regionLocked: ['Finish mission {n} of the region before to open this one.'],
+  moreSoon: ['More missions soon'],
+  noLevel: ['This mission isn’t here yet.'],
+  sound: ['Sound'],
+  region_1: ['Deccan Nagar'],
+  region_2: ['Telangana villages'],
+  region_3: ['Godavari delta'],
+  region_4: ['Kerala backwaters'],
+  region_5: ['Konkan and the Ghats'],
+  region_6: ['Rajasthan desert'],
+  region_7: ['Punjab and Haryana fields'],
+  region_8: ['Bengal delta'],
+  region_9: ['Assam and the Brahmaputra'],
+  region_10: ['The Himalaya'],
+  region_1_line: ['The old city lanes'],
+  role_doctor: ['Doctor'],
+  role_farmer: ['Farmer'],
+  role_engineer: ['Engineer'],
+  weapon_lathi: ['Lathi'],
+  goal_rescue: ['Rescue'],
+  goal_supply: ['Supply run'],
+  goal_clear: ['Clear the street'],
+  goal_survive: ['Hold the gate'],
+  goalLine_rescue: ['Walk to each person waving for help. They follow you. Lead them home to the chai stall.'],
+  goalLine_supply: ['Pick up every crate, then come home to the chai stall.'],
+  goalLine_clear: ['Clear the street so people can come back.'],
+  goalLine_survive: ['Hold the gate until help comes.'],
+  rescued: ['Safe {n}/{of}'],
+  crates: ['Crates {n}/{of}'],
+  timeLeft: ['{s}s'],
+  hearts: ['Hearts'],
+  attack: ['Swing'],
+  dodge: ['Roll'],
+  special: ['Spin'],
+  tapToStart: ['Tap to start'],
+  won: ['Mission done!'],
+  lost: ['Back to the stall'],
+  outOfTime: ['Out of time'],
+  starWin: ['Finish the mission'],
+  starHearts: ['Lose at most 1 heart'],
+  starTime: ['Finish within {s} seconds'],
+  starSurvive: ['Lose no heart'],
+  score: ['Score {n}'],
+  saving: ['Saving…'],
+  saveFailed: ['Couldn’t save.'],
+  retry: ['Try again'],
+  coins: ['+{n} Skrim coins'],
+  kind_challenge: ['Challenge'],
+  kind_boss: ['Big one'],
+  kind_finale: ['Region finale'],
+  howTitle: ['How to play'],
+  how1: ['Move with the stick on the left (drag anywhere on the left half).'],
+  how2: ['Swing your lathi. Three quick swings make a big swing that pushes Khokhle back.'],
+  how3: ['A red ring under a Khokhla means it is about to grab: roll away.'],
+  how4: ['Walk to people waving for help. They follow you. Lead them home to the chai stall.'],
+  how5: ['When your spin is ready, use it to push away the Khokhle all round you.'],
+  how6: ['Beaten Khokhle crumble to dust. What counts is how many people you bring home.'],
+  keysHint: ['Keys: arrows or WASD to move, J or Space to swing, K or Shift to roll, L to spin.'],
+  gotIt: ['Got it'],
+  newTitle: ['New here'],
+  intro_walker: ['Khokhle (the hollow ones) shuffle about until they see you, then follow slowly.'],
+  intro_runner: ['Runners are quick but weak. Don’t let them catch the people following you.'],
+  intro_supply: ['Supply runs: pick up every crate and bring it home.'],
+  intro_survive: ['Hold the gate: more Khokhle come every few seconds. Stay standing until time runs out.'],
+  scaredLine: ['A Khokhla gave someone a fright: go back for them.'],
+  joined: ['They’re with you'],
+  madeSafe: ['Safe!'],
+  horde: ['More are coming'],
+};
+
+const IDX: Record<Lang, number> = { en: 0, hi: 1, te: 2, ta: 3, kn: 4 };
+
+export function tr(lang: Lang, key: string, vars: Record<string, string | number> = {}): string {
+  const row = T[key];
+  let s = row ? (row[IDX[lang] ?? 0] || row[0]) : key;
+  for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
+  return s;
+}
+
+export function useSanjT() {
+  const [lang, setL] = useState<Lang>(getLang);
+  useEffect(() => {
+    const on = (e: Event) => setL((e as CustomEvent).detail as Lang);
+    window.addEventListener('awaaz-lang', on);
+    return () => window.removeEventListener('awaaz-lang', on);
+  }, []);
+  return { lang, t: (key: string, vars?: Record<string, string | number>) => tr(lang, key, vars) };
+}
