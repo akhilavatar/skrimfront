@@ -17,8 +17,8 @@ import { ChevronLeft, Lock, Star, Trophy } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
-import { answerPoints, isRight, rightAnswer, scoreFor, starsFor, type Answer, type Given, type RoundDef } from '../lib/scam/sim';
-import { render as renderItem } from '../lib/scam/content';
+import { answerPoints, isRight, rightAnswer, scoreFor, SPEED_WINDOW, starsFor, type Answer, type Given, type RoundDef } from '../lib/scam/sim';
+import { render as renderItem, worldCons, worldPatterns } from '../lib/scam/content';
 import { getRound, levelsAvailable, worldsMade, WORLD_SIZE } from '../lib/scam/levels';
 import { dailyKey, dailyRound, weekKey, weeklyRound } from '../lib/scam/maker';
 import { badgesWon, loadWallpaper, saveWallpaper, unlockForRound, wallpapersOpen, WALLPAPERS, type Unlock } from '../lib/scam/unlocks';
@@ -27,6 +27,9 @@ import { cachedAll, highestDone, levelOpen, loadAll, nextInWorld, saveLevel, sta
 import { drawPhone } from '../lib/scam/draw';
 import { loadSound, saveSound, ScamSound } from '../lib/scam/sound';
 import { useScamT } from '../lib/scam/i18n';
+import { learnForWorld, loadParents, PARENTS_TIME } from '../lib/scam/learn';
+import { LearnSheet } from '../components/scam/LearnSheet';
+import { SettingsSheet } from '../components/scam/SettingsSheet';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
 const HELP_KEY = 'scam_help_seen';
@@ -36,6 +39,11 @@ const SWIPE = 80;
 /** Worlds that have rounds so far (players never see a total). */
 const worldsWithRounds = () => Math.min(WORLDS.length, Math.ceil(levelsAvailable() / WORLD_SIZE));
 type Special = 'daily' | 'weekly';
+/** The world a message comes from (older worlds' messages mix into later ones). */
+function worldOfPattern(pid: string, fallback: number): number {
+  for (let w = 1; w <= 10; w++) if (worldPatterns(w).some((p) => p.id === pid) || worldCons(w).some((c) => c.some((p) => p.id === pid))) return w;
+  return fallback;
+}
 const specialKey = (w: Special) => (w === 'daily' ? `scam_daily_${dailyKey()}` : `scam_weekly_${weekKey()}`);
 const specialStars = (w: Special) => { try { return Number(localStorage.getItem(specialKey(w)) || 0); } catch { return 0; } };
 /** The phone's wallpaper: the picked one, if opened, else the world's own. */
@@ -81,7 +89,7 @@ function PhoneSheet({ highest, onClose }: { highest: number; onClose: () => void
 
 // ---------------------------------------------------------------- map
 
-function RoundMap({ all, onPlay, onSpecial }: { all: WorldProgress; onPlay: (n: number) => void; onSpecial: (w: Special) => void }) {
+function RoundMap({ all, onPlay, onSpecial, onLearn }: { all: WorldProgress; onPlay: (n: number) => void; onSpecial: (w: Special) => void; onLearn: () => void }) {
   const { t } = useScamT();
   const [phoneOpen, setPhoneOpen] = useState(false);
   const count = worldsWithRounds();
@@ -132,6 +140,11 @@ function RoundMap({ all, onPlay, onSpecial }: { all: WorldProgress; onPlay: (n: 
           </button>
         </div>
         {phoneOpen && <PhoneSheet highest={highestDone(all)} onClose={() => setPhoneOpen(false)} />}
+        <button onClick={onLearn} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-4 flex items-center gap-3 text-left">
+          <span className="text-2xl" aria-hidden="true">📘</span>
+          <span className="flex-1"><span className="block text-white font-black text-sm">{t('learn')}</span><span className="block text-white/55 text-[11px]">{t('learnLine')}</span></span>
+          <span className="text-red-300 text-[11px] font-black">🆘 {t('helplineShort')}</span>
+        </button>
         <div className="grid grid-cols-5 gap-2">
           {Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i).map((n) => {
             const open = levelOpen(all, n);
@@ -162,9 +175,16 @@ interface Feedback { right: boolean; answer: Answer }
 
 function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: number; special?: Special; all: WorldProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t, lang } = useScamT();
+  // Parents mode: twice the time, bigger text and buttons, and the speed bonus over twice as long
+  const [parents] = useState(loadParents);
+  const [learnOpen, setLearnOpen] = useState(false);
   const [round] = useState<RoundDef | null>(() => {
-    try { return special === 'daily' ? dailyRound(dailyKey(), worldsMade()) : special === 'weekly' ? weeklyRound(weekKey(), worldsMade()) : getRound(levelNo); } catch { return null; }
+    try {
+      const r = special === 'daily' ? dailyRound(dailyKey(), worldsMade()) : special === 'weekly' ? weeklyRound(weekKey(), worldsMade()) : getRound(levelNo);
+      return parents ? { ...r, time: r.time * PARENTS_TIME } : r;
+    } catch { return null; }
   });
+  const speedWindow = parents ? SPEED_WINDOW * PARENTS_TIME : SPEED_WINDOW;
   const open = !!round && (!!special || levelOpen(all, levelNo));
   const phaseRef = useRef<'ready' | 'playing' | 'result'>('ready');
   const [phase, setPhaseState] = useState<'ready' | 'playing' | 'result'>('ready');
@@ -202,7 +222,7 @@ function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo:
       kind: shown.kind, from: shown.from, body: shown.body, before, stamp: t('practice'), practiceLine: t('practiceLine'), sub: t(`kind_${shown.kind}`),
       amount: shown.amount, screen: shown.screen, qrSeed: (round?.seed ?? 1) * 31 + index,
       labels: { request: t('payRequest'), received: t('received'), pay: t('payBtn'), decline: t('declineBtn'), scan: t('scanToPay'), onCall: t('onCall') },
-    }, theme);
+    }, theme, { big: parents });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, lang, theme, index]);
   useEffect(() => { redraw(); }, [redraw, phase]);
@@ -212,7 +232,7 @@ function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo:
   const finish = useCallback((list: Given[]) => {
     if (!round || phaseRef.current !== 'playing') return;
     const full = round.items.map((it, i) => list[i] ?? { item: it, answer: null, seconds: 0 });
-    const stars = starsFor(round, full), score = scoreFor(round, full);
+    const stars = starsFor(round, full), score = scoreFor(round, full, speedWindow);
     const right = full.filter((g) => g.answer && isRight(round, g.item, g.answer)).length;
     setResult({ stars, score, right });
     setPhase('result');
@@ -358,7 +378,7 @@ function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo:
         </div>
         {phase === 'ready' && !help && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-            <p className="text-white/90 text-sm max-w-xs bg-black/50 rounded-2xl px-4 py-3">{t('tapToStart')}</p>
+            <p className="text-white/90 text-sm max-w-xs bg-black/50 rounded-2xl px-4 py-3">{t('tapToStart', { s: round.time })}{parents ? ` ${t('parentsOn')}` : ''}</p>
             <button onClick={start} className="px-8 py-3 rounded-2xl bg-sky-300 text-black font-black">{t('start')}</button>
           </div>
         )}
@@ -369,7 +389,8 @@ function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo:
               <>
                 <p className="text-white/85 text-sm mt-1">{t('itWas', { v: verdictWord(rightAnswer(round, item)) })}</p>
                 <div className="flex flex-wrap gap-1.5 mt-2">{shown.clues.map((c) => <span key={c} className="px-2 py-1 rounded-lg bg-white/10 text-white text-[11px] font-bold">🔎 {t(`clue_${c}`)}</span>)}</div>
-                <p className="text-white/75 text-xs mt-2">{shown.why}</p>
+                <p className={`text-white/75 mt-2 ${parents ? 'text-sm' : 'text-xs'}`}>{shown.why}</p>
+                <button onClick={() => setLearnOpen(true)} className="mt-2 text-sky-300 text-xs font-bold underline">📘 {t('learnMore')}</button>
                 <button onClick={() => goNext(given)} className="w-full mt-3 py-2.5 rounded-xl bg-white text-black font-black text-sm">{t('next')} ›</button>
               </>
             )}
@@ -378,10 +399,11 @@ function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo:
       </div>
 
       <div className={`grid ${round.check ? 'grid-cols-3' : 'grid-cols-2'} gap-2 px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shrink-0`}>
-        <button disabled={phase !== 'playing' || !!feedback} onClick={() => answer('scam')} className="py-4 rounded-2xl bg-red-600 text-white font-black text-base disabled:opacity-40">← {t('scam')}</button>
-        {round.check && <button disabled={phase !== 'playing' || !!feedback} onClick={() => answer('check')} className="py-4 rounded-2xl bg-amber-400 text-black font-black text-sm disabled:opacity-40">↑ {t('check')}</button>}
-        <button disabled={phase !== 'playing' || !!feedback} onClick={() => answer('safe')} className="py-4 rounded-2xl bg-lime-500 text-black font-black text-base disabled:opacity-40">{t('safe')} →</button>
+        <button disabled={phase !== 'playing' || !!feedback} onClick={() => answer('scam')} className={`${parents ? 'py-6 text-xl' : 'py-4 text-base'} rounded-2xl bg-red-600 text-white font-black disabled:opacity-40`}>← {t('scam')}</button>
+        {round.check && <button disabled={phase !== 'playing' || !!feedback} onClick={() => answer('check')} className={`${parents ? 'py-6 text-base' : 'py-4 text-sm'} rounded-2xl bg-amber-400 text-black font-black disabled:opacity-40`}>↑ {t('check')}</button>}
+        <button disabled={phase !== 'playing' || !!feedback} onClick={() => answer('safe')} className={`${parents ? 'py-6 text-xl' : 'py-4 text-base'} rounded-2xl bg-lime-500 text-black font-black disabled:opacity-40`}>{t('safe')} →</button>
       </div>
+      {learnOpen && <LearnSheet start={learnForWorld(item ? worldOfPattern(item.pid, round.world) : round.world)?.id} onClose={() => setLearnOpen(false)} />}
 
       {help && (
         <div role="dialog" aria-modal="true" className="absolute inset-0 z-20 bg-black/70 flex items-end sm:items-center justify-center">
@@ -422,12 +444,13 @@ function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo:
                 return (
                   <div key={i} className={`rounded-xl p-2.5 mb-1.5 border ${right ? 'border-lime-400/30 bg-lime-400/5' : 'border-red-400/30 bg-red-400/5'}`}>
                     <p className="text-white text-xs font-black">{right ? '✓' : '✗'} {r.title} · {verdictWord(rightAnswer(round, it))}</p>
-                    <p className="text-white/55 text-[11px]">{g?.answer ? t('yourAnswer', { a: verdictWord(g.answer) }) : t('noAnswer')}{g?.answer && right ? ` · +${answerPoints(true, g.seconds)}` : ''}</p>
+                    <p className="text-white/55 text-[11px]">{g?.answer ? t('yourAnswer', { a: verdictWord(g.answer) }) : t('noAnswer')}{g?.answer && right ? ` · +${answerPoints(true, g.seconds, speedWindow)}` : ''}</p>
                     {!right && <p className="text-white/70 text-[11px] mt-0.5">{r.why}</p>}
                   </div>
                 );
               })}
             </div>
+            <button onClick={() => setLearnOpen(true)} className="w-full mt-1 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📘 {t('learn')}</button>
             <div className="grid grid-cols-2 gap-2 mt-2">
               <button onClick={() => { setPhase('ready'); setResult(null); setGiven([]); setIndex(0); setTimeLeft(round.time); }} className="py-3 rounded-2xl bg-white/10 text-white font-bold">{t('replay')}</button>
               {result.stars > 0 && nextOpen
@@ -453,9 +476,13 @@ export default function ScamBusterScreen() {
   useEffect(() => { reload(); }, [reload]);
   const play = (n: number) => nav.openLevel({ level: String(n) });
   const { t } = useScamT();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [learnOpen, setLearnOpen] = useState(false);
 
   return (
     <div className="h-[100dvh] bg-[#0a121a] flex flex-col overflow-hidden">
+      {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
+      {learnOpen && <LearnSheet onClose={() => setLearnOpen(false)} />}
       {playing > 0 ? (
         <RoundView key={levelParam ?? playing} levelNo={playing} special={special} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
@@ -466,9 +493,12 @@ export default function ScamBusterScreen() {
               <p className="text-white font-black text-lg">{t('title')} 🛡️</p>
               <p className="text-white/50 text-[11px]">{t('tagline')}</p>
             </div>
-            <button onClick={() => navigate('/games/leaderboard')} aria-label={t('board')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
+            <div className="flex gap-2">
+              <button onClick={() => setSettingsOpen(true)} aria-label={t('settings')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center text-white">⚙️</button>
+              <button onClick={() => navigate('/games/leaderboard')} aria-label={t('board')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
+            </div>
           </div>
-          <RoundMap all={all} onPlay={play} onSpecial={(w) => nav.openLevel({ level: w })} />
+          <RoundMap all={all} onPlay={play} onSpecial={(w) => nav.openLevel({ level: w })} onLearn={() => setLearnOpen(true)} />
         </>
       )}
     </div>

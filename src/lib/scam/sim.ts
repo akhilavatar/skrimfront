@@ -44,10 +44,10 @@ export function isRight(round: RoundDef, item: Item, a: Answer): boolean {
   return rightAnswer(round, item) === a;
 }
 
-/** Points for one answer: 100 when right, plus up to 50 for answering fast. */
-export function answerPoints(right: boolean, seconds: number): number {
+/** Points for one answer: 100 when right, plus up to 50 for answering fast (`window` is longer in Parents mode). */
+export function answerPoints(right: boolean, seconds: number, window = SPEED_WINDOW): number {
   if (!right) return 0;
-  return ITEM_POINTS + Math.round(SPEED_MAX * Math.max(0, 1 - seconds / SPEED_WINDOW));
+  return ITEM_POINTS + Math.round(SPEED_MAX * Math.max(0, 1 - seconds / window));
 }
 
 export interface Given { item: Item; answer: Answer | null; seconds: number }
@@ -59,9 +59,9 @@ export function starsFor(round: RoundDef, given: Given[]): 0 | 1 | 2 | 3 {
   return share >= 1 ? 3 : share >= 0.8 ? 2 : share >= 0.6 ? 1 : 0;
 }
 
-export function scoreFor(round: RoundDef, given: Given[]): number {
+export function scoreFor(round: RoundDef, given: Given[], window = SPEED_WINDOW): number {
   let s = 0;
-  for (const g of given) s += answerPoints(!!g.answer && isRight(round, g.item, g.answer), g.seconds);
+  for (const g of given) s += answerPoints(!!g.answer && isRight(round, g.item, g.answer), g.seconds, window);
   if (starsFor(round, given) === 3) s += PERFECT_BONUS;
   return s;
 }
