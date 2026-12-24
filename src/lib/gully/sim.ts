@@ -1,0 +1,224 @@
+/**
+ * Gully Cricket Super Over — every rule of an over, in one place. The screen,
+ * the 3D and 2D pictures and the over checker all use this code, so what you
+ * see is what is scored.
+ *
+ * The lane: you bat at y = 0 and look down a lane between houses to the end
+ * house at y = end. x runs across the lane (leg side is negative for our
+ * right-handed batter seen from behind). Distances are in metres, times in
+ * seconds, heights in metres.
+ *
+ * One ball: the bowler runs in for RUNUP seconds, lets go, and the ball
+ * reaches you `flight` seconds later. You swing (a tap, or a hold for a
+ * lofted shot) at some moment; `err` is how early (minus) or late (plus) the
+ * swing was. Early sends the ball to the leg side, late to the off side, and
+ * the further from perfect, the weaker the shot. Gully rules then decide:
+ * - ball along the ground to the end wall: FOUR
+ * - lofted onto the end house roof (or over it): SIX
+ * - lofted over a side wall into the neighbour's house: OUT
+ * - lofted into a window: OUT (broken window)
+ * - lofted off a side wall and caught by a kid nearby: OUT (one tip, one hand)
+ * - lofted and caught before it lands: OUT
+ * - missed and the ball hits the stumps: OUT (bowled)
+ * Two wickets and the over ends.
+ */
+
+export type BallKind = 'tape' | 'rubber' | 'tennis' | 'plastic';
+export interface Delivery {
+  /** metres a second (a gully pitch is short; 14 is gentle, 26 is quick) */
+  speed: number;
+  /** where it passes the batter: -1 leg side … 0 straight … 1 off side */
+  line: number;
+  /** where along its flight it bounces, 0.35 (short) to 0.85 (full) */
+  bounce: number;
+  /** a miss on this ball hits the stumps */
+  onStumps: boolean;
+}
+export interface LaneWindow { side: -1 | 1; from: number; to: number; low: number; high: number }
+export interface Fielder { x: number; y: number; name: string }
+export type OverKind = 'normal' | 'challenge' | 'boss' | 'finale';
+export interface OverDef {
+  id: number;
+  gully: number;
+  seed: number;
+  bowler: string;
+  ball: BallKind;
+  deliveries: Delivery[];
+  target: number;
+  /** timing: how far from perfect (seconds, either way) a swing still connects */
+  window: number;
+  lane: { width: number; end: number };
+  windows: LaneWindow[];
+  fielders: Fielder[];
+  kind: OverKind;
+}
+
+/** Fixed parts of every lane. */
+export const LANE = { pitch: 14, roof: 4, sideH: 3.2, endH: 3 };
+export const RUNUP = 1.3;
+export const BALLS = 6;
+export const WICKETS = 2;
+/** How far a timing miss can turn the shot (degrees, at the edge of the window). */
+export const SPAN = 45;
+/** How much the line of the ball turns the shot (degrees, at line ±1). */
+export const LINE_DEG = 6;
+/** Hold at least this long before letting go for a lofted shot. */
+export const LOFT_HOLD = 0.18;
+/** A kid catches a lofted ball that comes down this close. */
+export const CATCH_REACH = 1.8;
+/** Below this shot quality the ball only takes an edge. */
+export const EDGE_Q = 0.12;
+
+export const flightOf = (d: Delivery) => (LANE.pitch - 1) / d.speed;
+/** Seconds from the start of the ball until it reaches the bat. */
+export const arrivalOf = (d: Delivery) => RUNUP + flightOf(d);
+
+export interface Shot { at: number | null; loft: boolean }
+export type How = 'miss' | 'bowled' | 'edge' | 'ground' | 'side' | 'four' | 'six' | 'wallFull' | 'overWall' | 'window' | 'oneTip' | 'caught' | 'short';
+export interface Outcome {
+  how: How;
+  runs: number;
+  out: boolean;
+  /** how early (-) or late (+) the swing was; null when there was no swing */
+  err: number | null;
+  /** shot quality, 0 to 1 */
+  q: number;
+  loft: boolean;
+  /** direction in degrees, minus to the leg side */
+  angle: number;
+  /** how far the ball travels along its direction before it stops, hits something or is caught */
+  stop: number;
+  /** for lofted shots: how far it would carry and how high it goes */
+  carry: number;
+  top: number;
+  /** a lofted SIX flies on to land here (along its direction) */
+  landAt: number;
+  /** the kid who caught it */
+  catcher?: number;
+  /** where a window broke */
+  glass?: { side: -1 | 1; y: number; h: number };
+}
+
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+const rad = (d: number) => (d * Math.PI) / 180;
+const heightAt = (s: number, carry: number, top: number) => (s <= 0 || s >= carry ? 0 : (4 * top * s * (carry - s)) / (carry * carry));
+
+/** How hard a ball can be hit along the ground and in the air (a faster ball goes further). */
+export const groundMax = (d: Delivery) => 30 + (d.speed - 14) * 0.5;
+export const loftMax = (d: Delivery) => 34 + (d.speed - 14) * 0.3;
+
+/** The result of one swing at one ball. */
+export function resolve(over: OverDef, d: Delivery, shot: Shot): Outcome {
+  const W = over.window;
+  const half = over.lane.width / 2, end = over.lane.end;
+  const base = { err: null as number | null, q: 0, loft: shot.loft, angle: 0, stop: 0, carry: 0, top: 0, landAt: 0 };
+  const err = shot.at === null ? null : shot.at - arrivalOf(d);
+  if (err === null || Math.abs(err) > W) {
+    return d.onStumps ? { ...base, err, how: 'bowled', runs: 0, out: true } : { ...base, err, how: 'miss', runs: 0, out: false };
+  }
+  const q = 1 - Math.abs(err) / W;
+  const angle = clamp(err / W, -1, 1) * SPAN + d.line * LINE_DEG;
+  const o = { ...base, err, q, angle };
+  if (q < EDGE_Q) return { ...o, how: 'edge', runs: 0, out: false };
+  const sin = Math.abs(Math.sin(rad(angle))), cos = Math.cos(rad(angle));
+  const sideS = sin < 1e-6 ? Infinity : half / sin;
+  const endS = end / cos;
+  const depth = (s: number) => s * cos;
+  const across = (s: number) => s * Math.sin(rad(angle));
+
+  if (!shot.loft) {
+    const D = (0.45 + 0.55 * q) * groundMax(d);
+    if (endS <= sideS && D >= endS) return { ...o, how: 'four', runs: 4, out: false, stop: endS };
+    if (sideS < endS && D >= sideS) return { ...o, how: 'side', runs: depth(sideS) < 12 ? 1 : 2, out: false, stop: sideS };
+    const y = depth(D);
+    return { ...o, how: 'ground', runs: y < 6 ? 0 : y < 14 ? 1 : 2, out: false, stop: D };
+  }
+
+  const carry = (0.35 + 0.65 * q) * loftMax(d), top = 0.3 * carry;
+  const l = { ...o, carry, top };
+  const first = Math.min(sideS, endS, carry);
+  if (first === endS && endS < carry) {
+    if (heightAt(endS, carry, top) >= LANE.endH) return { ...l, how: 'six', runs: 6, out: false, stop: endS, landAt: carry };
+    return { ...l, how: 'wallFull', runs: 4, out: false, stop: endS };
+  }
+  if (first === sideS && sideS < carry) {
+    const h = heightAt(sideS, carry, top), y = depth(sideS);
+    if (h > LANE.sideH) return { ...l, how: 'overWall', runs: 0, out: true, stop: carry };
+    const side: -1 | 1 = angle < 0 ? -1 : 1;
+    const win = over.windows.find((w) => w.side === side && y >= w.from && y <= w.to && h >= w.low && h <= w.high);
+    if (win) return { ...l, how: 'window', runs: 0, out: true, stop: sideS, glass: { side, y, h } };
+    // one tip, one hand: off the wall and into a kid's hand
+    const hitX = across(sideS);
+    const k = over.fielders.findIndex((f) => Math.hypot(f.x - hitX, f.y - y) <= CATCH_REACH + 1);
+    if (k >= 0) return { ...l, how: 'oneTip', runs: 0, out: true, stop: sideS, catcher: k };
+    return { ...l, how: 'side', runs: 1, out: false, stop: sideS };
+  }
+  // comes down inside the lane
+  const lx = across(carry), ly = depth(carry);
+  const k = over.fielders.findIndex((f) => Math.hypot(f.x - lx, f.y - ly) <= CATCH_REACH);
+  if (k >= 0) return { ...l, how: 'caught', runs: 0, out: true, stop: carry, catcher: k };
+  return { ...l, how: 'short', runs: ly < 8 ? 1 : 2, out: false, stop: carry };
+}
+
+export interface OverState { runs: number; wickets: number; balls: number; results: Outcome[]; done: boolean; won: boolean }
+export const newOver = (): OverState => ({ runs: 0, wickets: 0, balls: 0, results: [], done: false, won: false });
+/** Adds one ball's outcome to the over. */
+export function addBall(over: OverDef, s: OverState, o: Outcome): OverState {
+  if (s.done) return s;
+  const runs = s.runs + o.runs, wickets = s.wickets + (o.out ? 1 : 0), balls = s.balls + 1;
+  const won = runs >= over.target;
+  const done = won || wickets >= WICKETS || balls >= BALLS;
+  return { runs, wickets, balls, results: [...s.results, o], done, won };
+}
+/** Plays a whole over from a list of swings (the checker and the tests use this). */
+export function playOver(over: OverDef, shots: Shot[]): OverState {
+  let s = newOver();
+  for (let i = 0; i < BALLS && !s.done; i++) s = addBall(over, s, resolve(over, over.deliveries[i], shots[i] ?? { at: null, loft: false }));
+  return s;
+}
+
+export const spareBalls = (s: OverState) => (s.won ? BALLS - s.balls : 0);
+export function starsFor(s: OverState): 0 | 1 | 2 | 3 {
+  if (!s.won) return 0;
+  return (1 + (spareBalls(s) > 0 ? 1 : 0) + (s.wickets === 0 ? 1 : 0)) as 1 | 2 | 3;
+}
+/** 10 a run; a win adds 100, 30 for each ball to spare and 60 for no wicket lost. At most 1,000. */
+export function scoreFor(s: OverState): number {
+  const base = s.runs * 10;
+  if (!s.won) return base;
+  return Math.min(1000, base + 100 + spareBalls(s) * 30 + (s.wickets === 0 ? 60 : 0));
+}
+
+// ---------------------------------------------------------------------------
+// Where the ball is, for the pictures
+
+export interface BallPos { x: number; y: number; h: number }
+/** The ball on its way to the bat, u from 0 (the bowler lets go) to 1 (it reaches the bat). */
+export function incoming(d: Delivery, u: number): BallPos {
+  const y = (LANE.pitch - 1) * (1 - u) + 0.2;
+  const x = d.line * 0.55 * u;
+  const b = d.bounce;
+  const h = u < b ? 2.1 * (1 - (u / b) ** 2) : 0.85 * Math.sin(((u - b) / (1 - b)) * Math.PI * 0.55);
+  return { x, y, h: Math.max(0.05, h) };
+}
+/** How long the ball moves after a shot. */
+export const hitTime = (o: Outcome) => (o.how === 'six' ? 2.2 : o.loft ? 1.6 : o.how === 'miss' || o.how === 'bowled' || o.how === 'edge' ? 0.5 : 1.3);
+/** The ball after a shot, t seconds after the swing. */
+export function afterHit(o: Outcome, d: Delivery, t: number): BallPos {
+  const T = hitTime(o);
+  const u = Math.min(1, t / T);
+  const dir = rad(o.angle);
+  if (o.how === 'miss' || o.how === 'bowled') {
+    // carries on past the bat to the stumps (or behind)
+    const y = 0.2 - u * 1.6;
+    return { x: d.line * 0.55 * (1 - u * 0.5), y, h: Math.max(0.05, 0.85 - u * 0.7) };
+  }
+  if (o.how === 'edge') return { x: Math.sin(dir) * u * 3, y: -u * 2, h: 0.6 * (1 - u) + 0.05 };
+  if (!o.loft) {
+    const s = o.stop * (1 - (1 - u) ** 2);
+    return { x: Math.sin(dir) * s, y: Math.cos(dir) * s, h: 0.06 };
+  }
+  const total = o.how === 'six' ? o.landAt : o.how === 'overWall' ? o.carry : o.stop;
+  const s = total * u;
+  return { x: Math.sin(dir) * s, y: Math.cos(dir) * s, h: Math.max(0.06, heightAt(s, o.carry, o.top)) };
+}

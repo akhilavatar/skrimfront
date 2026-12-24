@@ -70,6 +70,8 @@ export const REAL_SCORE_GAME_TYPES = [
   "vanik_play", "vanik_daily", "vanik_weekly",
   // UPI Scam Buster (spot the fake message): a round, the daily round, the weekly family challenge.
   "scam_play", "scam_daily", "scam_weekly",
+  // Gully Cricket Super Over (one-tap batting): an over, the daily super over, the weekly group challenge.
+  "gully_play", "gully_daily", "gully_weekly",
 ] as const;
 export type RealScoreGameType = (typeof REAL_SCORE_GAME_TYPES)[number];
 
@@ -105,6 +107,7 @@ export const CLIENT_GAME_ID_TO_REAL_TYPE: Record<string, RealScoreGameType> = {
   betaal: "betaal_puzzle", betaaldaily: "betaal_daily", betaalweekly: "betaal_weekly",
   vanik: "vanik_play", vanikdaily: "vanik_daily", vanikweekly: "vanik_weekly",
   scambuster: "scam_play", scambusterdaily: "scam_daily", scambusterweekly: "scam_weekly",
+  gully: "gully_play", gullydaily: "gully_daily", gullyweekly: "gully_weekly",
 };
 
 export interface GameSession {

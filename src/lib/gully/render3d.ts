@@ -1,0 +1,231 @@
+/**
+ * Gully Cricket Super Over in 3D (Three.js / WebGL): a tilted view from
+ * behind the batter, down a lane between houses to the end house. Downloaded
+ * only when the game opens. It only DRAWS: every rule is in sim.ts.
+ *
+ * Lane points (x across, y along the lane, h up) become world points
+ * (x, h, -y).
+ */
+import * as THREE from 'three';
+import { LANE, type OverDef } from './sim';
+import { gullyTheme } from './theme';
+import { BALL_COLOUR, KID_COLOURS, type Renderer, type RenderOptions, type View } from './view';
+
+const lambert = (c: string) => new THREE.MeshLambertMaterial({ color: c });
+const P = (x: number, y: number, h = 0) => new THREE.Vector3(x, h, -y);
+
+interface Kid { g: THREE.Group; armL: THREE.Object3D; armR: THREE.Object3D }
+function makeKid(shirt: string, skin = '#c68642'): Kid {
+  const g = new THREE.Group();
+  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.62, 8), lambert('#1f2937'));
+  legs.position.y = 0.31; g.add(legs);
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.15, 0.5, 10), lambert(shirt));
+  body.position.y = 0.86; g.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10), lambert(skin));
+  head.position.y = 1.24; g.add(head);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), lambert('#111827'));
+  hair.position.y = 1.26; g.add(hair);
+  const arm = () => {
+    const pivot = new THREE.Group(); pivot.position.y = 1.05;
+    const a = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.45, 6), lambert(skin));
+    a.position.y = -0.22; pivot.add(a); return pivot;
+  };
+  const armL = arm(); armL.position.x = -0.21; g.add(armL);
+  const armR = arm(); armR.position.x = 0.21; g.add(armR);
+  return { g, armL, armR };
+}
+
+export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderOptions): Renderer {
+  const th = gullyTheme(over.gully);
+  const low = opts.quality === 'low';
+  const half = over.lane.width / 2, end = over.lane.end;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1.25 : opts.quality === 'medium' ? 1.75 : 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(th.sky[0]);
+  scene.fog = new THREE.Fog(th.sky[1], 30, 60);
+
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 120);
+  camera.position.set(0.8, 2.5, 4.3);
+  camera.lookAt(0, 0.9, -12);
+  scene.add(new THREE.HemisphereLight('#ffffff', th.ground, 1.05 - th.night * 0.7));
+  const sun = new THREE.DirectionalLight('#fff7e0', 1.1 - th.night * 0.6); sun.position.set(-4, 10, 4); scene.add(sun);
+
+  // the lane floor, with a worn strip down the middle where the pitch is
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(over.lane.width + 0.02, end + 8), lambert(th.ground));
+  floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, -(end - 8) / 2 - 2); scene.add(floor);
+  const pitch = new THREE.Mesh(new THREE.PlaneGeometry(1.6, LANE.pitch + 1), lambert('#c2b8a3'));
+  pitch.rotation.x = -Math.PI / 2; pitch.position.set(0, 0.005, -LANE.pitch / 2); scene.add(pitch);
+  // a chalk crease at each end
+  for (const y of [0.6, LANE.pitch - 0.6]) {
+    const c = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.05), new THREE.MeshBasicMaterial({ color: '#f8fafc' }));
+    c.rotation.x = -Math.PI / 2; c.position.copy(P(0, y, 0.01)); scene.add(c);
+  }
+  // a drain along each side
+  for (const s of [-1, 1]) {
+    const drain = new THREE.Mesh(new THREE.PlaneGeometry(0.25, end + 6), lambert('#57534e'));
+    drain.rotation.x = -Math.PI / 2; drain.position.set(s * (half - 0.13), 0.004, -(end - 6) / 2 - 3); scene.add(drain);
+  }
+
+  // houses along both sides: one front every 5 m, with doors, and the windows that are out if hit
+  const houseLen = 5;
+  for (const side of [-1, 1] as const) {
+    let k = side === -1 ? 0 : 3;
+    for (let y = -4; y < end; y += houseLen, k++) {
+      const len = Math.min(houseLen, end - y);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(2, LANE.sideH, len - 0.04), lambert(th.houses[k % th.houses.length]));
+      box.position.copy(P(side * (half + 1), y + len / 2, LANE.sideH / 2)); scene.add(box);
+      // a parapet on the top
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.14, len), lambert('#e7e5e4'));
+      lip.position.copy(P(side * (half + 1), y + len / 2, LANE.sideH + 0.07)); scene.add(lip);
+      if (k % 2 === 0 && y > 0) {
+        const door = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.9), lambert('#7c2d12'));
+        door.position.copy(P(side * (half - 0.005), y + 1.4, 0.95)); door.rotation.y = side === -1 ? Math.PI / 2 : -Math.PI / 2; scene.add(door);
+      }
+    }
+  }
+  const glassMat = new THREE.MeshLambertMaterial({ color: '#7dd3fc', emissive: '#0c4a6e', emissiveIntensity: 0.25 });
+  const brokenMat = new THREE.MeshLambertMaterial({ color: '#0f172a' });
+  const windows: THREE.Mesh[] = over.windows.map((w) => {
+    const frame = new THREE.Mesh(new THREE.PlaneGeometry(w.to - w.from + 0.16, w.high - w.low + 0.16), lambert('#f5f5f4'));
+    frame.position.copy(P(w.side * (half - 0.01), (w.from + w.to) / 2, (w.low + w.high) / 2));
+    frame.rotation.y = w.side === -1 ? Math.PI / 2 : -Math.PI / 2; scene.add(frame);
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(w.to - w.from, w.high - w.low), glassMat);
+    pane.position.copy(P(w.side * (half - 0.02), (w.from + w.to) / 2, (w.low + w.high) / 2));
+    pane.rotation.y = frame.rotation.y; scene.add(pane);
+    const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.05, w.high - w.low), lambert('#f5f5f4'));
+    bar.position.copy(P(w.side * (half - 0.025), (w.from + w.to) / 2, (w.low + w.high) / 2)); bar.rotation.y = frame.rotation.y; scene.add(bar);
+    return pane;
+  });
+
+  // the end house: its wall is the FOUR, its roof the SIX
+  const endWall = new THREE.Mesh(new THREE.BoxGeometry(over.lane.width + 4, LANE.endH, LANE.roof), lambert(th.houses[2 % th.houses.length]));
+  endWall.position.copy(P(0, end + LANE.roof / 2, LANE.endH / 2)); scene.add(endWall);
+  const roofGeo = new THREE.BoxGeometry(over.lane.width + 4.4, 0.18, LANE.roof * 1.15);
+  const roof = new THREE.Mesh(roofGeo, lambert(th.roof));
+  roof.position.copy(P(0, end + LANE.roof / 2, LANE.endH + 0.75)); roof.rotation.x = 0.38; scene.add(roof);
+  const endDoor = new THREE.Mesh(new THREE.PlaneGeometry(1, 2), lambert('#78350f'));
+  endDoor.position.copy(P(1.6, end - 0.01, 1)); scene.add(endDoor);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.5), new THREE.MeshBasicMaterial({ color: th.accent }));
+  sign.position.copy(P(-1.2, end - 0.01, 2.3)); scene.add(sign);
+  // a water tank on the roof, and a far skyline
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.9, 12), lambert('#1f2937'));
+  tank.position.copy(P(-2.6, end + 2.5, LANE.endH + 1.4)); scene.add(tank);
+  for (let i = 0; i < 7; i++) {
+    const hgt = 4 + ((i * 37) % 5);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(3, hgt, 3), lambert(th.houses[(i + 1) % th.houses.length]));
+    b.position.copy(P(-9 + i * 3, end + 9 + (i % 2) * 2, hgt / 2)); scene.add(b);
+  }
+  // flower pots by the walls (just for looks)
+  for (const [x, y] of [[-half + 0.35, 4], [half - 0.35, 10], [-half + 0.35, 22]]) {
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.13, 0.32, 10), lambert('#b45309'));
+    pot.position.copy(P(x, y, 0.16)); scene.add(pot);
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), lambert('#15803d'));
+    leaf.position.copy(P(x, y, 0.45)); scene.add(leaf);
+  }
+
+  // stumps: a wooden crate with three sticks, behind the batter
+  const stumps = new THREE.Group();
+  const sticks: THREE.Mesh[] = [];
+  for (const x of [-0.11, 0, 0.11]) {
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.7, 6), lambert('#fbbf24'));
+    s.position.set(x, 0.35, 0); stumps.add(s); sticks.push(s);
+  }
+  stumps.position.copy(P(0, -0.7)); scene.add(stumps);
+
+  // the batter (side on) with a bat
+  const batter = makeKid('#f8fafc', '#a16207');
+  batter.g.position.copy(P(-0.45, 0)); batter.g.rotation.y = -Math.PI / 2; scene.add(batter.g);
+  const batPivot = new THREE.Group(); batPivot.position.copy(P(-0.3, 0.05, 0.95)); scene.add(batPivot);
+  const bat = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.85, 0.05), lambert('#d6a66a'));
+  bat.position.y = -0.45; batPivot.add(bat);
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.22, 6), lambert('#111827'));
+  grip.position.y = 0.05; batPivot.add(grip);
+
+  // the bowler, and the kids fielding
+  const bowler = makeKid(KID_COLOURS[over.id % KID_COLOURS.length]);
+  scene.add(bowler.g);
+  const fielders = over.fielders.map((f, i) => {
+    const k = makeKid(KID_COLOURS[(over.id + i + 1) % KID_COLOURS.length]);
+    k.g.position.copy(P(f.x, f.y)); scene.add(k.g); return k;
+  });
+
+  // the ball and its shadow on the ground
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.09, 14, 10), lambert(BALL_COLOUR[over.ball] ?? '#ef4444'));
+  scene.add(ball);
+  const shadowMat = new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.35, depthWrite: false });
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.11, 16), shadowMat);
+  shadow.rotation.x = -Math.PI / 2; scene.add(shadow);
+  // bits of glass, shown when a window breaks
+  const shards = new THREE.Group();
+  for (let i = 0; i < 8; i++) {
+    const s = new THREE.Mesh(new THREE.TetrahedronGeometry(0.06), glassMat); s.position.set((i % 3) * 0.15, -(i % 4) * 0.2, (i % 2) * 0.1); shards.add(s);
+  }
+  shards.visible = false; scene.add(shards);
+
+  const resize = () => {
+    const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    // narrow phones: step back so the whole lane fits
+    camera.fov = w / h < 0.7 ? 62 : 50;
+    camera.updateProjectionMatrix();
+  };
+  resize();
+
+  return {
+    render(v: View) {
+      // bowler: runs in from 6 m behind the far crease, lets go at 1, follows through
+      const run = Math.min(1, v.bowler);
+      const by = LANE.pitch + 5.5 * (1 - run) - (v.bowler > 1 ? Math.min(1, v.bowler - 1) * 1.2 : 0);
+      bowler.g.position.copy(P(0.35, by)); bowler.g.rotation.y = Math.PI;
+      const bob = v.bowler < 1 ? Math.abs(Math.sin(v.bowler * 18)) * 0.08 : 0;
+      bowler.g.position.y = bob;
+      bowler.armR.rotation.x = v.bowler < 0.8 ? Math.sin(v.bowler * 18) * 0.6 : v.bowler < 1.15 ? -Math.PI * ((v.bowler - 0.8) / 0.35) * 1.4 : -0.3;
+      bowler.armL.rotation.x = v.bowler < 1 ? -Math.sin(v.bowler * 18) * 0.6 : 0.2;
+      // fielders sway; a catcher puts their arms up
+      fielders.forEach((k, i) => {
+        const up = v.catcher === i;
+        k.g.rotation.y = Math.PI + Math.sin(v.t * 1.3 + i) * 0.15;
+        k.armL.rotation.z = up ? -2.6 : -0.15; k.armR.rotation.z = up ? 2.6 : 0.15;
+        k.g.position.y = up ? 0.15 : 0;
+      });
+      // bat: held back, swings through; a lofted shot swings up
+      // 0 = hanging down; minus lifts it behind the batter, plus swings it towards the bowler
+      const back = v.loading ? -2.4 : -1.5;
+      const idle = v.swing > 0 ? 0 : Math.sin(v.t * 2.5) * 0.06;
+      batPivot.rotation.set(back + v.swing * (v.loading ? 4.4 : 3.0) + idle, 0, 0.35 - v.swing * 0.5);
+      batter.armR.rotation.x = -0.6 - v.swing * 0.8; batter.armL.rotation.x = -0.6 - v.swing * 0.8;
+      // stumps
+      sticks.forEach((s, i) => { s.rotation.x = v.stumpsDown ? -0.9 - i * 0.2 : 0; s.rotation.z = v.stumpsDown ? (i - 1) * 0.5 : 0; });
+      // windows: a broken one goes dark and drops glass
+      windows.forEach((w, i) => {
+        const win = over.windows[i];
+        const broken = !!v.glass && v.glass.side === win.side && v.glass.y >= win.from - 0.01 && v.glass.y <= win.to + 0.01;
+        w.material = broken ? brokenMat : glassMat;
+      });
+      if (v.glass) { shards.visible = true; shards.position.copy(P(v.glass.side * (half - 0.2), v.glass.y, Math.max(0.2, v.glass.h - (v.t % 1) * 0.5))); }
+      else shards.visible = false;
+      // ball and shadow
+      if (v.ball) {
+        ball.visible = shadow.visible = true;
+        ball.position.copy(P(v.ball.x, v.ball.y, v.ball.h));
+        shadow.position.copy(P(v.ball.x, v.ball.y, 0.01));
+        shadowMat.opacity = Math.max(0.08, 0.38 - v.ball.h * 0.04);
+        shadow.scale.setScalar(1 + v.ball.h * 0.15);
+      } else ball.visible = shadow.visible = false;
+      renderer.render(scene, camera);
+    },
+    resize,
+    dispose() {
+      scene.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.geometry) m.geometry.dispose();
+        const mat = m.material as THREE.Material | THREE.Material[] | undefined;
+        if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose();
+      });
+      renderer.dispose();
+    },
+  };
+}
