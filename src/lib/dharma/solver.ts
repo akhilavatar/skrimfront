@@ -1,0 +1,77 @@
+/**
+ * Dharmakshetra — the level checker's bot. It plays a level the way a good
+ * player would, with only the starting weapon: it rolls away from a foe that
+ * is about to strike, walks up to the nearest foe and swings, strikes a
+ * shield bearer while he gets his breath back (or with the big third hit),
+ * and uses the special move when several foes are close. A level passes
+ * when the bot wins it with a heart or more to spare.
+ */
+import { DT, FOES, newState, step, weaponOf, type Foe, type Input, type LevelDef, type State } from './engine';
+
+const angDiff = (a: number, b: number) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+
+export function botInput(s: State, l: LevelDef): Input {
+  const h = s.hero, W = weaponOf(l);
+  const foes = s.foes.filter((f) => f.state !== 'kneel');
+  const inp: Input = { mx: 0, mz: 0, attack: false, dodge: false, special: false };
+  if (!foes.length) return inp;
+  const dist = (f: Foe) => Math.hypot(f.x - h.x, f.z - h.z);
+  // danger: a foe winding up close, about to strike
+  const danger = foes.find((f) => { const d = FOES[f.kind]; return f.state === 'windup' && f.t > d.windup - 0.28 && dist(f) < d.reach + 0.9; });
+  if (danger && h.dodgeCd === 0 && h.dodge === 0) {
+    const away = Math.atan2(h.z - danger.z, h.x - danger.x);
+    // roll away, bending towards the middle of the arena so as not to be cornered
+    const toMid = Math.atan2(-h.z, -h.x), r = Math.hypot(h.x, h.z) / l.arenaR;
+    const a = away + angDiff(toMid, away) * Math.min(0.7, r);
+    return { ...inp, mx: Math.cos(a), mz: Math.sin(a), dodge: !s.prev.dodge };
+  }
+  if (danger) {
+    // no roll left: step back out of reach
+    const away = Math.atan2(h.z - danger.z, h.x - danger.x);
+    return { ...inp, mx: Math.cos(away), mz: Math.sin(away) };
+  }
+  // special move when three or more foes are close
+  const close = foes.filter((f) => dist(f) <= W.special.r).length;
+  if (h.special >= W.special.charge && close >= 3) return { ...inp, special: !s.prev.special };
+  // the nearest foe
+  const target = foes.reduce((a, b) => (dist(b) < dist(a) ? b : a));
+  const d = dist(target), def = FOES[target.kind];
+  const toT = Math.atan2(target.z - h.z, target.x - h.x);
+  const wantReach = W.reach + def.r - 0.25;
+  if (def.blocks && target.state !== 'recover' && target.state !== 'stun') {
+    // a shield in front: swing anyway when the next swing will be the big one; otherwise bait a strike, staying just out of reach
+    const bigNext = h.comboT > 0 && h.combo === 2;
+    if (bigNext && d <= W.big.reach + def.r - 0.2) return { ...inp, attack: !s.prev.attack && h.cd === 0 };
+    if (d <= wantReach && h.cd === 0 && h.comboT > 0) return { ...inp, attack: !s.prev.attack };
+    if (d < def.reach + 0.6) return { ...inp, mx: -Math.cos(toT), mz: -Math.sin(toT) };
+    if (d > def.reach + 1.1) return { ...inp, mx: Math.cos(toT), mz: Math.sin(toT) };
+    return { ...inp, attack: !s.prev.attack && h.cd === 0 };
+  }
+  if (d > wantReach) return { ...inp, mx: Math.cos(toT), mz: Math.sin(toT) };
+  return { ...inp, attack: !s.prev.attack && h.cd === 0 };
+}
+
+export interface BotRun { won: boolean; hearts: number; time: number; stars: number; inputs: Input[] }
+/** Plays the whole level with the bot. */
+export function runBot(l: LevelDef, keepInputs = false): BotRun {
+  const s = newState(l);
+  const inputs: Input[] = [];
+  const max = Math.ceil(l.time / DT) + 5;
+  for (let i = 0; i < max && s.status === 'playing'; i++) {
+    const inp = botInput(s, l);
+    if (keepInputs) inputs.push(inp);
+    step(s, l, inp);
+    s.events.length = 0;
+  }
+  const stars = s.status === 'won' ? (1 + (s.hurt <= 1 ? 1 : 0) + (s.t <= l.time * 0.6 ? 1 : 0)) : 0;
+  return { won: s.status === 'won', hearts: s.hero.hp, time: s.t, stars, inputs };
+}
+
+/** A level passes when the bot wins with at least 2 hearts left (so a person has room for mistakes). */
+export function check(l: LevelDef): { ok: boolean; reason?: string; run: BotRun } {
+  const run = runBot(l);
+  if (!run.won) return { ok: false, reason: 'bot lost', run };
+  if (run.hearts < 2) return { ok: false, reason: `only ${run.hearts} heart(s) left`, run };
+  if (run.time > l.time * 0.85) return { ok: false, reason: 'too close to the time limit', run };
+  return { ok: true, run };
+}
