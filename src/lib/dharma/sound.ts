@@ -54,5 +54,31 @@ export class DharmaSound {
     const notes = stars >= 3 ? [523, 659, 784, 1047] : stars > 0 ? [523, 659, 784] : [392, 330];
     notes.forEach((f, i) => this.tone(f, i * 0.12, 0.3, 'triangle', 0.12));
   }
-  dispose() { try { void this.ctx?.close(); } catch { /* ignore */ } this.ctx = null; }
+  /**
+   * Battle music made in code: a soft tanpura drone (Sa and Pa) and a slow
+   * drum pattern, until stopped.
+   */
+  private musicTimer: number | null = null;
+  private drone: OscillatorNode[] = [];
+  music(on: boolean) {
+    const ctx = on ? this.ensure() : this.ctx;
+    if (!ctx) return;
+    if (!on) {
+      if (this.musicTimer !== null) { window.clearInterval(this.musicTimer); this.musicTimer = null; }
+      for (const o of this.drone) { try { o.stop(); } catch { /* ignore */ } }
+      this.drone = [];
+      return;
+    }
+    if (this.musicTimer !== null) return;
+    const g = ctx.createGain(); g.gain.value = 0.025; g.connect(ctx.destination);
+    for (const f of [130.81, 196.0, 261.63]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; o.connect(lp).connect(g); o.start(); this.drone.push(o); }
+    let beat = 0;
+    const pattern = [1, 0, 0.5, 0, 1, 0.5, 0, 0.5];
+    this.musicTimer = window.setInterval(() => {
+      const v = pattern[beat++ % pattern.length];
+      if (v) { this.tone(v > 0.7 ? 75 : 160, 0, 0.18, 'sine', 0.08 * v, -30); }
+    }, 300);
+  }
+  dispose() {
+    this.music(false); try { void this.ctx?.close(); } catch { /* ignore */ } this.ctx = null; }
 }

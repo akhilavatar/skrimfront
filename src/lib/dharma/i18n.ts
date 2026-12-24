@@ -1,10 +1,12 @@
 /**
- * Dharmakshetra — game text. English now; Hindi, Telugu, Tamil and Kannada
- * join in round 9 (for a native speaker to check). The language is the same
+ * Dharmakshetra — game text in English, Hindi, Telugu, Tamil and Kannada
+ * (the four Indian languages are in i18nLangs.ts and need a native
+ * speaker's check). The language is the same
  * one picked in the other games (one choice for all).
  */
 import { useEffect, useState } from 'react';
 import { getLang, LANGS, setLang, type Lang } from '../awaaz/i18n';
+import { LANG_ROWS } from './i18nLangs';
 
 export { getLang, setLang, LANGS, type Lang };
 
@@ -287,8 +289,32 @@ export const T: Record<string, Row> = {
   chakraOffline: ['You’re offline, so this try wasn’t saved.'],
   chakraWrong: ['Those moves couldn’t be checked. Try again.'],
   chakraStory: ['In the story, the Chakravyuha was a battle formation of turning rings on the thirteenth day of the war.'],
+  guide_move: ['Drag on the left side of the screen to move.'],
+  guide_strike: ['Walk up to a straw target and tap Strike.'],
+  guide_combo: ['Strike three times in a row: the third is a ground smash.'],
+  guide_roll: ['Tap Roll to dodge quickly.'],
+  guide_special: ['Smash is glowing: tap it to hit everything near you.'],
+  guide_done: ['Well done! Now beat the rest.'],
+  guide_skip: ['Skip the guide'],
+  music: ['Music'],
+  quality: ['Picture quality'],
+  quality_auto: ['Auto'],
+  quality_low: ['Low'],
+  quality_medium: ['Medium'],
+  quality_high: ['High'],
+  lightMode: ['Fewer effects (for older phones)'],
+  ageNoteLine: ['Stylised battles with no blood. Suggested for ages 12 and up.'],
+  language: ['Language'],
+  close: ['Close'],
+  soundLine: ['Swings, hits and the conch'],
+  musicLine: ['A soft tanpura and drum while you fight'],
+  lightLine: ['No confetti or rising light'],
+  qualityNote: ['Lower quality runs smoother on older phones.'],
   how_sahadeva: ['Sahadeva: Foresee shows violet rings under foes who will strike next, and slows them.'],
 };
+
+// Hindi, Telugu, Tamil and Kannada (for a native speaker to check) join the English
+for (const [k, row] of Object.entries(LANG_ROWS)) if (T[k]) T[k] = [T[k][0], ...row];
 
 const IDX: Record<Lang, number> = { en: 0, hi: 1, te: 2, ta: 3, kn: 4 };
 

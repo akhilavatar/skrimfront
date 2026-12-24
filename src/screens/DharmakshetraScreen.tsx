@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ChevronLeft, Heart, Lock, Star, Volume2, VolumeX } from 'lucide-react';
+import { ChevronLeft, Heart, Lock, Settings, Star, Volume2, VolumeX } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
@@ -37,6 +37,8 @@ import { loadStoryGate } from '../lib/dharma/storyApi';
 import { StoryScene } from '../components/dharma/StoryScene';
 import { StoryBook } from '../components/dharma/StoryBook';
 import { Chakravyuha } from '../components/dharma/Chakravyuha';
+import { SettingsSheet } from '../components/dharma/SettingsSheet';
+import { guideDone, loadLight, loadMusic, loadQuality, markGuideDone } from '../lib/dharma/settings';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
 const BROTHER_EMOJI: Record<BrotherId, string> = { yudhishthira: '🔱', bhima: '🔨', arjuna: '🏹', nakula: '🐎', sahadeva: '👁️' };
@@ -48,6 +50,8 @@ const SEEN_KEY = 'dharma_seen_v1';
 
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
 function quality(): 'low' | 'medium' | 'high' {
+  const q = loadQuality();
+  if (q !== 'auto') return q;
   const cores = navigator.hardwareConcurrency || 4, mem = (navigator as any).deviceMemory || 4;
   if (cores <= 4 || mem <= 3) return 'low';
   if (cores <= 6) return 'medium';
@@ -168,7 +172,19 @@ interface Hud { camp: number; alarm: boolean; duelHp: number; brother: BrotherId
 
 function Battle({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: number; special?: Special; all: PartProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t } = useDharmaT();
-  const [level] = useState<LevelDef | null>(() => { try { return special === 'daily' ? dailyLevel() : special === 'weekly' ? weeklyLevel() : getLevel(levelNo); } catch { return null; } });
+  /** the guided first battle: level 1, the first time, with more time and step-by-step help */
+  const [guide, setGuide] = useState<number>(() => (!special && levelNo === 1 && !guideDone() ? 0 : -1));
+  const [level] = useState<LevelDef | null>(() => {
+    try {
+      const l = special === 'daily' ? dailyLevel() : special === 'weekly' ? weeklyLevel() : getLevel(levelNo);
+      return !special && levelNo === 1 && !guideDone() ? { ...l, time: 90 } : l;
+    } catch { return null; }
+  });
+  const [light] = useState(loadLight);
+  const GUIDE = ['guide_move', 'guide_strike', 'guide_combo', 'guide_roll', 'guide_special', 'guide_done'];
+  const guideRef = useRef(guide);
+  guideRef.current = guide;
+  const advanceGuide = (from: number) => { if (guideRef.current === from) { setGuide(from + 1); if (from + 1 >= GUIDE.length - 1) { markGuideDone(); window.setTimeout(() => setGuide(-1), 2500); } } };
   const open = !!special || levelOpen(all, levelNo);
   const [unlocked, setUnlocked] = useState<Unlock | null>(null);
   /** the story scene for this level, the first time (only if the scholar's check lets it show) */
@@ -206,7 +222,7 @@ function Battle({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: nu
     setPhase('result');
     sound().end(r.stars);
     record(r.stars, r.score, r.won);
-    if (r.won) confetti({ particleCount: r.eye ? 140 : 80, spread: 75, origin: { y: 0.6 }, colors: ['#facc15', '#f97316', '#b91c1c', '#fef3c7'] });
+    if (r.won && !light) confetti({ particleCount: r.eye ? 140 : 80, spread: 75, origin: { y: 0.6 }, colors: ['#facc15', '#f97316', '#b91c1c', '#fef3c7'] });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [level, levelNo, onSaved, scorePlay]);
   const nextOpen = !special && levelNo < levelsAvailable();
@@ -262,7 +278,7 @@ function Battle({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: nu
     setPhase('result');
     sound().end(stars);
     record(stars, score, won);
-    if (won) confetti({ particleCount: stars === 3 ? 140 : 80, spread: 75, origin: { y: 0.6 }, colors: ['#facc15', '#f97316', '#b91c1c', '#fef3c7'] });
+    if (won && !light) confetti({ particleCount: stars === 3 ? 140 : 80, spread: 75, origin: { y: 0.6 }, colors: ['#facc15', '#f97316', '#b91c1c', '#fef3c7'] });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [level, levelNo, onSaved, scorePlay]);
 
@@ -287,7 +303,7 @@ function Battle({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: nu
       import('../lib/dharma/render3d').then(({ create3D }) => {
         if (cancelled) return;
         const banner = bannerFor(highestDone(all));
-        try { rendererRef.current = create3D(cv, level, { quality: quality(), banner: banner?.colours }); setLoading(false); } catch { use2D(); }
+        try { rendererRef.current = create3D(cv, level, { quality: quality(), banner: banner?.colours, light }); setLoading(false); } catch { use2D(); }
       }).catch(use2D);
     } else use2D();
     const onResize = () => rendererRef.current?.resize();
@@ -313,14 +329,14 @@ function Battle({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: nu
           acc -= DT; clock.current += DT;
           for (const e of s.events) {
             const snd = sound();
-            if (e.kind === 'swing') snd.swing();
+            if (e.kind === 'swing') { snd.swing(); advanceGuide(1); }
             else if (e.kind === 'hit') { snd.hit(); fx.current.push({ kind: 'hit', x: e.x, z: e.z, at: clock.current }); }
             else if (e.kind === 'block') { snd.block(); setToast({ text: t('blocked'), key: Date.now() }); }
             else if (e.kind === 'defeat') { snd.defeat(); fx.current.push({ kind: 'defeat', x: e.x, z: e.z, at: clock.current }); }
             else if (e.kind === 'hurt') { snd.hurt(); navigator.vibrate?.(60); }
-            else if (e.kind === 'smash') { snd.smash(); fx.current.push({ kind: 'smash', x: e.x, z: e.z, at: clock.current }); setToast({ text: t('combo3'), key: Date.now() }); }
-            else if (e.kind === 'special') { snd.special(); fx.current.push({ kind: 'special', x: e.x, z: e.z, at: clock.current }); }
-            else if (e.kind === 'dodge') snd.dodge();
+            else if (e.kind === 'smash') { advanceGuide(2); snd.smash(); fx.current.push({ kind: 'smash', x: e.x, z: e.z, at: clock.current }); setToast({ text: t('combo3'), key: Date.now() }); }
+            else if (e.kind === 'special') { advanceGuide(4); snd.special(); fx.current.push({ kind: 'special', x: e.x, z: e.z, at: clock.current }); }
+            else if (e.kind === 'dodge') { snd.dodge(); advanceGuide(3); }
             else if (e.kind === 'shoot') snd.shoot();
             else if (e.kind === 'switch') snd.wave();
             else if (e.kind === 'alarm') { snd.wave(); setToast({ text: t('alarm'), key: Date.now() }); }
@@ -330,6 +346,7 @@ function Battle({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: nu
           s.events.length = 0;
         }
         fx.current = fx.current.filter((f) => clock.current - f.at < 2);
+        if (guideRef.current === 0 && Math.hypot(s.hero.x, s.hero.z) > 1.5) advanceGuide(0);
         if (s.status !== 'playing') finish();
       } else { acc = 0; clock.current += dt; }
       if (s && rendererRef.current) rendererRef.current.render({ s, t: clock.current, fx: fx.current } as View);
@@ -364,6 +381,11 @@ function Battle({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: nu
   }, [start, help, intro.length, scene]);
 
   useEffect(() => () => soundRef.current?.dispose(), []);
+  useEffect(() => {
+    const on = phase === 'playing' && soundOn && loadMusic() && !level?.fisheye;
+    sound().music(on);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, soundOn]);
   const toggleSound = () => { const on = !soundOn; setSoundOn(on); saveSound(on); soundRef.current?.setOn(on); };
   useEffect(() => { if (!toast) return; const id = window.setTimeout(() => setToast(null), 1400); return () => window.clearTimeout(id); }, [toast]);
 
@@ -457,6 +479,14 @@ function Battle({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: nu
           <p className="text-amber-200 text-[11px] font-black drop-shadow">{t(`name_${level.duel.name}`)}</p>
           <div className="h-2 rounded-full bg-black/50 overflow-hidden border border-white/20"><div className="h-full bg-amber-400" style={{ width: `${Math.max(0, hud.duelHp) * 100}%` }} /></div>
           <p className="text-white/70 text-[10px] mt-0.5 drop-shadow">{t('duelGuard')}</p>
+        </div>
+      )}
+      {guide >= 0 && phase === 'playing' && !help && !intro.length && (
+        <div className="absolute inset-x-3 top-[6.2rem] z-20 flex justify-center pointer-events-none">
+          <div className="max-w-sm rounded-2xl bg-amber-300 text-black px-4 py-2.5 shadow-lg pointer-events-auto flex items-center gap-3">
+            <p className="flex-1 text-sm font-black">{t(GUIDE[Math.min(guide, GUIDE.length - 1)])}{guide === 4 && hud.special < 1 ? ' …' : ''}</p>
+            {guide < GUIDE.length - 1 && <button onClick={() => { markGuideDone(); setGuide(-1); }} className="text-[11px] font-bold underline shrink-0">{t('guide_skip')}</button>}
+          </div>
         </div>
       )}
       {hud.foresight && phase === 'playing' && <div className="absolute left-1/2 top-[3.9rem] -translate-x-1/2 z-10 px-3 py-1 rounded-full bg-violet-300 text-black text-[11px] font-black pointer-events-none">👁 {t('foresightOn')}</div>}
@@ -558,8 +588,10 @@ export default function DharmakshetraScreen() {
   useEffect(() => { reload(); }, [reload]);
   const play = (n: number) => nav.openLevel({ level: String(n) });
   const { t } = useDharmaT();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   return (
     <div className="h-[100dvh] bg-[#1c1410] flex flex-col overflow-hidden">
+      {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
       {levelParam === 'chakra' ? (
         <Chakravyuha onBack={() => nav.toMap()} t={t} />
       ) : playing > 0 ? (
@@ -572,7 +604,9 @@ export default function DharmakshetraScreen() {
               <h1 className="text-white font-black text-lg leading-tight">🪷 {t('title')} <span className="ml-1 align-middle px-1.5 py-0.5 rounded-md bg-white/10 text-white/70 text-[10px] font-bold">{t('ageNote')}</span></h1>
               <p className="text-white/55 text-xs">{t('tagline')}</p>
             </div>
+            <button onClick={() => setSettingsOpen(true)} aria-label={t('settings')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Settings className="w-5 h-5 text-white" /></button>
           </div>
+          <p className="max-w-xl mx-auto w-full px-4 -mt-1 mb-2 text-white/45 text-[11px]">{t('ageNote')} · {t('ageNoteLine')}</p>
           <LevelMap all={all} onPlay={play} onSpecial={(w) => nav.openLevel({ level: w })} onChakra={() => nav.openLevel({ level: 'chakra' })} />
         </>
       )}
