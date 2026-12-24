@@ -137,10 +137,23 @@ export const NO_INPUT: Input = { mx: 0, mz: 0, attack: false, dodge: false, spec
 export type FoeState = 'walk' | 'windup' | 'strike' | 'recover' | 'stun' | 'kneel';
 export interface Foe { id: number; kind: FoeKind; x: number; z: number; face: number; hp: number; state: FoeState; t: number; vx: number; vz: number; hitBy: number; combo: number; hitHero: boolean }
 export interface Hero { x: number; z: number; face: number; hp: number; invuln: number; swing: number; swingId: number; combo: number; comboT: number; cd: number; dodge: number; dodgeCd: number; dx: number; dz: number; special: number; big: boolean; drawT: number; brother: BrotherId; switchCd: number; foresight: number; dash: number; dashDir: number; dashHit: number[] }
-export interface Arrow { x: number; z: number; vx: number; vz: number; dmg: number; left: number; pierce: boolean; hit: number[] }
+export interface Arrow { x: number; z: number; vx: number; vz: number; dmg: number; left: number; pierce: boolean; hit: number[]; burst?: number }
+/**
+ * Astras: special moves given by the story (see astras.ts for who gives each
+ * and when). In a battle an astra takes the place of the brother's special.
+ */
+export type AstraId = 'agneya' | 'varuna' | 'vayavya' | 'aindra' | 'hanuman' | 'dharma';
+/** What the player carries into a battle: upgrades bought with punya, and the astra chosen. The level checker plays with none. */
+export interface Kit { power: number; speed: number; hearts: number; astra?: AstraId }
+export const NO_KIT: Kit = { power: 0, speed: 0, hearts: 0 };
+export const ASTRA_FX: Record<AstraId, { brother: BrotherId; charge: number }> = {
+  agneya: { brother: 'arjuna', charge: 9 }, varuna: { brother: 'arjuna', charge: 10 }, vayavya: { brother: 'arjuna', charge: 8 }, aindra: { brother: 'arjuna', charge: 12 },
+  hanuman: { brother: 'bhima', charge: 6 }, dharma: { brother: 'yudhishthira', charge: 9 },
+};
 export type EventKind = 'switch' | 'heal' | 'swing' | 'hit' | 'block' | 'defeat' | 'hurt' | 'smash' | 'dodge' | 'special' | 'wave' | 'win' | 'lose' | 'shoot';
 export interface GameEvent { kind: EventKind; x: number; z: number }
 export interface State {
+  kit: Kit; maxHp: number;
   t: number; hero: Hero; foes: Foe[]; arrows: Arrow[]; foeArrows: Arrow[]; wave: number; defs: Record<FoeKind, FoeDef>; status: 'playing' | 'won' | 'lost';
   defeated: number; hurt: number; prev: Input; events: GameEvent[]; nextId: number; rnd: () => number;
 }
@@ -194,10 +207,12 @@ function spawnWave(s: State, l: LevelDef, w: number) {
   s.events.push({ kind: 'wave', x: 0, z: 0 });
 }
 
-export function newState(l: LevelDef): State {
+export function newState(l: LevelDef, kit: Kit = NO_KIT): State {
+  const maxHp = HEARTS + Math.max(0, Math.min(2, kit.hearts));
   const s: State = {
+    kit, maxHp,
     t: 0, foes: [], arrows: [], foeArrows: [], wave: 0, defs: defsFor(l), status: 'playing', defeated: 0, hurt: 0, prev: NO_INPUT, events: [], nextId: 1, rnd: rng(l.seed * 7919 + 13),
-    hero: { x: 0, z: 0, face: -Math.PI / 2, hp: HEARTS, invuln: 0, swing: -1, swingId: 0, combo: 0, comboT: 0, cd: 0, dodge: 0, dodgeCd: 0, dx: 0, dz: 0, special: 0, big: false, drawT: -1, brother: l.brother, switchCd: 0, foresight: 0, dash: 0, dashDir: 0, dashHit: [] },
+    hero: { x: 0, z: 0, face: -Math.PI / 2, hp: maxHp, invuln: 0, swing: -1, swingId: 0, combo: 0, comboT: 0, cd: 0, dodge: 0, dodgeCd: 0, dx: 0, dz: 0, special: 0, big: false, drawT: -1, brother: l.brother, switchCd: 0, foresight: 0, dash: 0, dashDir: 0, dashHit: [] },
   };
   spawnWave(s, l, 0);
   return s;
@@ -214,7 +229,7 @@ export function step(s: State, l: LevelDef, inp: Input): void {
     h.brother = inp.switchTo; h.switchCd = SWITCH_CD; h.swing = -1; h.drawT = -1; h.combo = 0; h.special = Math.min(h.special, WEAPONS[h.brother].special.charge);
     s.events.push({ kind: 'switch', x: h.x, z: h.z });
   }
-  const W = weaponOf(l, s);
+  const W = kitWeapon(weaponOf(l, s), s.kit, h.brother);
   const pressed = (k: 'attack' | 'dodge' | 'special') => inp[k] && !s.prev[k];
   s.t += DT;
 
@@ -304,7 +319,12 @@ export function step(s: State, l: LevelDef, inp: Input): void {
     }
     if (h.swing >= W.swing) { h.swing = -1; h.big = false; }
   }
-  if (pressed('special') && h.special >= W.special.charge && h.dodge === 0 && bow) {
+  const astra = s.kit.astra && ASTRA_FX[s.kit.astra].brother === 'arjuna' && h.brother === 'arjuna' ? s.kit.astra : null;
+  if (pressed('special') && h.special >= W.special.charge && h.dodge === 0 && bow && astra) {
+    h.special = 0;
+    s.events.push({ kind: 'special', x: h.x, z: h.z });
+    fireAstra(s, inp, astra, bow);
+  } else if (pressed('special') && h.special >= W.special.charge && h.dodge === 0 && bow) {
     // a fan of full-strength arrows at the nearest foe
     h.special = 0;
     s.events.push({ kind: 'special', x: h.x, z: h.z });
@@ -324,7 +344,7 @@ export function step(s: State, l: LevelDef, inp: Input): void {
   } else if (pressed('special') && h.special >= W.special.charge && h.dodge === 0) {
     h.special = 0;
     s.events.push({ kind: 'special', x: h.x, z: h.z });
-    if (W.special.heal && h.hp < HEARTS) { h.hp = Math.min(HEARTS, h.hp + W.special.heal); s.events.push({ kind: 'heal', x: h.x, z: h.z }); }
+    if (W.special.heal && h.hp < s.maxHp) { h.hp = Math.min(s.maxHp, h.hp + W.special.heal); s.events.push({ kind: 'heal', x: h.x, z: h.z }); }
     for (const f of s.foes) {
       if (!alive(f)) continue;
       const dx = f.x - h.x, dz = f.z - h.z;
@@ -339,10 +359,16 @@ export function step(s: State, l: LevelDef, inp: Input): void {
       if (!alive(f) || a.hit.includes(f.id) || a.left <= 0) continue;
       if (Math.hypot(f.x - a.x, f.z - a.z) > s.defs[f.kind].r + 0.12) continue;
       a.hit.push(f.id);
+      if (a.burst) { a.left = 0; break; }
       hitFoe(s, f, a.dmg, a.pierce ? 3 : 1.5, a.pierce, Math.atan2(a.vz, a.vx));
       if (!a.pierce) a.left = 0;
     }
     if (Math.hypot(a.x, a.z) > l.arenaR + 1) a.left = 0;
+    // Agneyastra: a burst of light where the arrow stops
+    if (a.burst && a.left <= 0) {
+      s.events.push({ kind: 'smash', x: a.x, z: a.z });
+      for (const f of s.foes) if (alive(f) && Math.hypot(f.x - a.x, f.z - a.z) <= a.burst + s.defs[f.kind].r) { hitFoe(s, f, a.dmg, 5, true, Math.atan2(f.z - a.z, f.x - a.x)); if (alive(f) && s.defs[f.kind].speed > 0) { f.state = 'stun'; f.t = 0.6; } }
+    }
   }
   s.arrows = s.arrows.filter((a) => a.left > 0);
 
@@ -459,6 +485,47 @@ function hitFoe(s: State, f: Foe, dmg: number, knock: number, breaks: boolean, d
   s.events.push({ kind: 'hit', x: f.x, z: f.z });
   if (f.hp <= 0) { f.hp = 0; f.state = 'kneel'; f.t = 0; s.defeated++; s.events.push({ kind: 'defeat', x: f.x, z: f.z }); }
   else if (f.state === 'windup' && breaks) { f.state = 'stun'; f.t = 0.8; }
+}
+
+/** Upgrades bought with punya make a weapon a little stronger and its special charge sooner; Hanuman's blessing and Dharma's blessing change Bhima's and Yudhishthira's specials. */
+export function kitWeapon(W: WeaponDef, kit: Kit, brother: BrotherId): WeaponDef {
+  if (!kit.power && !kit.speed && !kit.astra) return W;
+  const m = 1 + 0.1 * Math.max(0, Math.min(5, kit.power)), c = 1 - 0.06 * Math.max(0, Math.min(5, kit.speed));
+  const out: WeaponDef = { ...W, dmg: W.dmg * m, big: { ...W.big, dmg: W.big.dmg * m }, special: { ...W.special, charge: W.special.charge * c }, bow: W.bow ? { ...W.bow, dmg: W.bow.dmg * m, fullDmg: W.bow.fullDmg * m } : undefined };
+  if (kit.astra === 'hanuman' && brother === 'bhima') out.special = { ...out.special, r: out.special.r + 1.5, dmg: out.special.dmg + 2 };
+  if (kit.astra === 'dharma' && brother === 'yudhishthira') out.special = { ...out.special, heal: 2, stun: out.special.stun + 0.7 };
+  if (kit.astra && ASTRA_FX[kit.astra].brother === 'arjuna' && brother === 'arjuna') out.special = { ...out.special, charge: ASTRA_FX[kit.astra].charge * c };
+  return out;
+}
+
+/** Arjuna's astras: light, water, wind and a rain of arrows. Nobody is hurt in the drawing sense: foes kneel and fade, as always. */
+function fireAstra(s: State, inp: Input, astra: AstraId, bow: NonNullable<WeaponDef['bow']>) {
+  const h = s.hero;
+  const dir = aimOf(s, inp, bow.speed, bow.range) ?? h.face;
+  h.face = dir;
+  const push = (r: number, arc: number, dmg: number, knock: number, stun: number, cx = h.x, cz = h.z) => {
+    for (const f of s.foes) {
+      if (!alive(f)) continue;
+      const dx = f.x - cx, dz = f.z - cz;
+      if (Math.hypot(dx, dz) > r + s.defs[f.kind].r) continue;
+      if (arc < Math.PI && Math.abs(angDiff(Math.atan2(dz, dx), dir)) > arc) continue;
+      hitFoe(s, f, dmg, knock, true, Math.atan2(dz, dx));
+      if (alive(f) && s.defs[f.kind].speed > 0) { f.state = 'stun'; f.t = stun; }
+    }
+  };
+  if (astra === 'agneya') {
+    const sp = bow.speed * 1.1;
+    s.arrows.push({ x: h.x + Math.cos(dir) * 0.5, z: h.z + Math.sin(dir) * 0.5, vx: Math.cos(dir) * sp, vz: Math.sin(dir) * sp, dmg: 4, left: bow.range, pierce: false, hit: [], burst: 2.6 });
+    s.events.push({ kind: 'shoot', x: h.x, z: h.z });
+  } else if (astra === 'varuna') push(5, Math.PI, 1, 10, 2);
+  else if (astra === 'vayavya') push(6.5, Math.PI / 4, 1, 14, 1.2);
+  else if (astra === 'aindra') {
+    let best: Foe | null = null, bd = bow.range;
+    for (const f of s.foes) if (alive(f)) { const d = Math.hypot(f.x - h.x, f.z - h.z); if (d < bd) { bd = d; best = f; } }
+    const cx = best?.x ?? h.x + Math.cos(dir) * 4, cz = best?.z ?? h.z + Math.sin(dir) * 4;
+    s.events.push({ kind: 'smash', x: cx, z: cz });
+    push(3, Math.PI, 4, 3, 1, cx, cz);
+  }
 }
 
 function hurtHero(s: State, dmg: number) {
