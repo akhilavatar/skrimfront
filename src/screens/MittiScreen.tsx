@@ -50,6 +50,13 @@
  * festivals (Bathukamma, Dussehra, Sankranti, Ugadi…) lift one crop's price
  * for a few days. A neighbour may ask for some grain; giving it builds
  * village trust, and traders who trust you pay up to 10% more.
+ *
+ * Kheti Pathshala (round 8): a short lesson opens the first time you use a
+ * technique (lib/mitti/lessons.ts), with a 3-question check that puts bonus
+ * seed in the family seed bank. Lessons are drafts until an agriculture
+ * expert checks them: the live site shows only the checked ones (server
+ * setting MITTI_LESSONS_CHECKED); test servers show drafts, marked as such.
+ * Lessons you've seen can be read again from the map.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -69,6 +76,9 @@ import type { Renderer } from '../lib/mitti/render3d';
 import { create2D } from '../lib/mitti/render2d';
 import { depositSeeds, loadBank, withdrawSeeds } from '../lib/mitti/seedbank';
 import { addTrust, loadTrust } from '../lib/mitti/village';
+import { LESSON_FOR_ACTION, LESSON_FOR_CROP, LESSON_FOR_EVENT, LESSONS, lessonOf, loadSeen, markSeen, mayShow, type Lesson } from '../lib/mitti/lessons';
+import { loadGate } from '../lib/mitti/lessonsApi';
+import { LessonSheet } from '../components/mitti/LessonSheet';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
 /** Real seconds in one game day at normal speed. */
@@ -156,6 +166,7 @@ function SeasonMap({ all, onPlay, onBoard, onSpecial }: { all: RegionProgress; o
           <span className="text-2xl" aria-hidden="true">🪱</span>
           <span className="flex-1"><span className="block text-white font-black text-sm">{t('soilBoard')}</span><span className="block text-white/55 text-xs">{t('soilBoardLine')}</span></span>
         </button>
+        <PathshalaShelf />
         <SeedBankLine />
         <p className="text-white/50 text-[11px] font-bold -mt-2 mb-3 px-1">🤝 {t('villageTrust', { n: loadTrust(region), p: Math.round(trustBonusOf(loadTrust(region)) * 100) })}</p>
         <div className="flex gap-2 overflow-x-auto pb-2 mb-2 -mx-1 px-1" role="tablist" aria-label={t('farms')}>
@@ -185,6 +196,28 @@ function SeasonMap({ all, onPlay, onBoard, onSpecial }: { all: RegionProgress; o
           })}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** The lessons this player has opened, to read again (only those the server allows). */
+function PathshalaShelf() {
+  const { t } = useMittiT();
+  const [, setTick] = useState(0);
+  const [open, setOpen] = useState<Lesson | null>(null);
+  useEffect(() => { void loadGate().then(() => setTick((x) => x + 1)); }, []);
+  const seen = loadSeen().seen;
+  const list = LESSONS.filter((l) => seen.includes(l.id) && mayShow(l.id));
+  if (!LESSONS.some((l) => mayShow(l.id))) return null;
+  return (
+    <div className="rounded-2xl bg-white/5 border border-white/10 p-3 mb-3">
+      {open && <LessonSheet lesson={open} onClose={() => setOpen(null)} />}
+      <p className="text-white font-black text-sm">📖 {t('pathshala')}</p>
+      {list.length ? (
+        <div className="flex gap-2 overflow-x-auto mt-2 -mx-1 px-1">
+          {list.map((l) => <button key={l.id} onClick={() => setOpen(l)} className="shrink-0 px-3 py-2 rounded-xl bg-white/10 text-white text-xs font-black">{l.emoji} {l.title}</button>)}
+        </div>
+      ) : <p className="text-white/60 text-xs mt-0.5">{t('pathshalaEmpty')}</p>}
     </div>
   );
 }
@@ -266,6 +299,28 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
   const scoreSoil = useGameScoreSession('mitti_soil');
   const nextOpen = !special && seasonNo < seasonsAvailable();
 
+  // Kheti Pathshala: lessons open the first time a technique is used (one at a time; the game waits)
+  const [lesson, setLesson] = useState<Lesson | null>(null);
+  const lessonRef = useRef(lesson); lessonRef.current = lesson;
+  const queue = useRef<string[]>([]);
+  useEffect(() => { void loadGate(); }, []);
+  const showNextLesson = () => {
+    while (queue.current.length && !lessonRef.current) {
+      const id = queue.current.shift()!;
+      const l = lessonOf(id);
+      if (!l || !mayShow(id) || loadSeen().seen.includes(id)) continue;
+      markSeen(id); setLesson(l); lessonRef.current = l;
+      if (phaseRef.current === 'playing') setPaused(true);
+    }
+  };
+  const teach = (...ids: (string | undefined)[]) => { for (const id of ids) if (id && !queue.current.includes(id)) queue.current.push(id); showNextLesson(); };
+  const teachRef = useRef(teach); teachRef.current = teach;
+  const closeLesson = () => { setLesson(null); lessonRef.current = null; showNextLesson(); };
+  const lessonBonus = (n: number) => {
+    const crop = Object.keys(season?.seeds ?? {})[0] ?? 'jowar';
+    depositSeeds({ [crop]: n }); say(t('bonusSeed', { n, crop: cropOf(crop).name }));
+  };
+
   const say = (msg: string) => { setNote(msg); window.setTimeout(() => setNote((n) => (n === msg ? null : n)), 2600); };
 
   const start = useCallback(() => {
@@ -277,6 +332,8 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
     setResult(null); setSelected(-1); setPaused(false);
     scorePlay.beginSession(); scoreSoil.beginSession();
     setPhase('playing');
+    const an = stateRef.current.animals;
+    teachRef.current(an.cow ? 'cow' : undefined, an.goat || an.hen ? 'goatHen' : undefined, an.bees ? 'bees' : undefined, season.prices ? 'mandi' : undefined);
   }, [season, special, scorePlay, scoreSoil]);
 
   const finish = useCallback(() => {
@@ -288,6 +345,7 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
     setResult({ trust: s.trust, won, stars, score, earned: s.earned, soilA: s.soilStart, soilB: soilHealth(s), store: { ...s.harvested } });
     setPhase('result');
     if (Object.keys(s.saved).length) depositSeeds(s.saved);
+    window.setTimeout(() => teachRef.current('soilHealth'), 1200);
     if (!special && s.trust) addTrust(season.region, s.trust);
     void (special ? scorePlay.submitFinalScore(won ? score : 0) : scorePlay.submitFinalScore(score, { level: seasonNo, won }));
     void scoreSoil.submitFinalScore(Math.min(1000, soilHealth(s)));
@@ -299,7 +357,10 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
 
   const nextDay = useCallback(() => {
     const s = stateRef.current; if (!s || !season || phaseRef.current !== 'playing') return;
-    endDay(s, season); s.events.length = 0; dayFrac.current = 0;
+    endDay(s, season);
+    const ev = s.events.map((e) => LESSON_FOR_EVENT[e]).filter(Boolean);
+    s.events.length = 0; dayFrac.current = 0;
+    if (ev.length) teachRef.current(...ev);
     if (s.status === 'done') finish();
     refresh();
   }, [season, finish]);
@@ -312,7 +373,10 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
     const a: Action = which === 'sow' ? { type: 'sow', i, crop: seed } : { type: which, i };
     const can = canDo(stateRef.current!, season, a);
     if (!can.ok) { say(t(`why_${can.why}`)); return; }
+    const tile = stateRef.current!.tiles[i];
+    const untilled = a.type === 'sow' && !tile.tilled;
     act(stateRef.current!, season, a); stateRef.current!.events.length = 0;
+    teachRef.current(LESSON_FOR_ACTION[a.type], a.type === 'sow' ? LESSON_FOR_CROP[a.crop] : undefined, untilled ? 'zeroTill' : undefined, a.type === 'sow' && tile.plant?.rotation && tile.plant.rotation !== 1 ? 'rotation' : undefined);
     refresh();
   }, [tool, seed, season, start, t]);
 
@@ -421,7 +485,11 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
     if (phaseRef.current === 'ready') start();
     const can = canDo(stateRef.current!, season, a);
     if (!can.ok) { say(t(`why_${can.why}`)); return; }
-    act(stateRef.current!, season, a); stateRef.current!.events.length = 0;
+    const before0 = stateRef.current!.events.length;
+    act(stateRef.current!, season, a);
+    const ev = stateRef.current!.events.slice(before0).map((e) => LESSON_FOR_EVENT[e]).filter(Boolean);
+    stateRef.current!.events.length = 0;
+    teachRef.current(LESSON_FOR_ACTION[a.type], ...ev);
     const before = stateRef.current!.sold;
     say(t(a.type === 'brew' ? 'brewStarted' : a.type === 'makeNeem' ? 'neemMade' : a.type === 'feed' ? 'animalsFed' : a.type === 'saveSeed' ? 'seedSaved' : a.type === 'sell' ? 'soldNow' : a.type === 'give' ? 'gaveGrain' : 'seedsTreated',
       { n: BREW_DAYS, crop: a.type === 'saveSeed' || a.type === 'sell' ? cropOf(a.crop).name : '', rs: fmt(stateRef.current!.sold - before), who: season.request?.who ?? '' }));
@@ -446,6 +514,7 @@ function Farm({ seasonNo, special, all, onSaved, onMap, onNext }: { seasonNo: nu
 
   return (
     <div className="flex-1 flex flex-col min-h-0 w-full max-w-xl mx-auto">
+      {lesson && <LessonSheet lesson={lesson} onClose={closeLesson} onBonus={lessonBonus} />}
       {/* top bar */}
       <div className="flex items-center gap-2 px-3 pt-3 shrink-0">
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
