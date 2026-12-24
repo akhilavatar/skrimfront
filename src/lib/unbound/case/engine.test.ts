@@ -92,3 +92,32 @@ describe('India Unbound questioning suspects', () => {
     expect(ev[0].t).toBe('nothing');
   });
 });
+
+describe('India Unbound saves', () => {
+  it('restores a save from an older version, another phone or a damaged one', async () => {
+    const { restore, logEvents } = await import('./engine');
+    expect(restore(C, null)).toBeNull();
+    expect(restore(C, { n: C.n + 1 })).toBeNull();
+    // an older save with fields missing
+    const old = restore(C, { n: C.n, stage: 2, found: ['c_lock', 'nope'], known: ['p_tea'] })!;
+    expect(old.stage).toBe(2);
+    expect(old.found).toEqual(['c_lock']);
+    expect(old.known).toContain('p_tea');
+    expect(old.asked).toEqual([]);
+    expect(old.done).toBe(false);
+    // damaged numbers and ids are made safe
+    const bad = restore(C, { n: C.n, stage: 99, wrong: -5, time: 'x', cleared: ['s_imran', 's_karan'], answers: { zzz: 'c_lock' } })!;
+    expect(bad.stage).toBe(5);
+    expect(bad.wrong).toBe(0);
+    expect(bad.time).toBe(0);
+    expect(bad.cleared).toEqual(['s_karan']);
+    expect(bad.answers).toEqual({});
+    // the diary is kept short enough for the server's save size
+    let s = newCase(C);
+    for (let i = 0; i < 500; i++) s = logEvents({ ...s, time: i * 10 }, [{ t: 'found', clue: 'c_lock' }]);
+    expect(s.log!.length).toBe(80);
+    const big = { ...s, found: C.clues.map((c) => c.id), known: [...C.places, ...C.suspects, ...C.witnesses].map((x) => x.id), asked: C.witnesses.flatMap((w) => w.questions.map((q) => q.id)) };
+    expect(JSON.stringify({ s: big, at: 'p_garage', x: 123.4, z: 456.7 }).length).toBeLessThan(8000);
+    expect(restore(C, JSON.parse(JSON.stringify(big)))!.log!.length).toBe(80);
+  });
+});

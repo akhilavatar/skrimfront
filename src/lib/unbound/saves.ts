@@ -19,6 +19,13 @@ export async function loadSave(caseNo: number): Promise<Saved | null> {
   const v: LevelSave<Saved> | null = await stores[d - 1].load();
   return v && v.level === caseNo - (d - 1) * DISTRICT_SIZE && v.state?.s?.n === caseNo ? v.state : null;
 }
+/** Saved cases on the server too (a case started on another phone), newest first. */
+export async function allSaves(): Promise<{ caseNo: number; saved: Saved; at: number }[]> {
+  const got = await Promise.all(stores.map((st) => st.load().catch(() => null)));
+  const out: { caseNo: number; saved: Saved; at: number }[] = [];
+  got.forEach((v, i) => { if (v?.state?.s && !v.state.s.done) out.push({ caseNo: i * DISTRICT_SIZE + v.level, saved: v.state, at: v.savedAt }); });
+  return out.sort((a, b) => b.at - a.at);
+}
 /** Any saved cases (one per district at most), newest first, for "Continue". */
 export function localSaves(): { caseNo: number; saved: Saved; at: number }[] {
   const out: { caseNo: number; saved: Saved; at: number }[] = [];

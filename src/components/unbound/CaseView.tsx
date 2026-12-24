@@ -11,18 +11,17 @@
  * seconds and at once when a stage ends. The score session starts when court
  * starts (a session lasts 10 minutes and a case 15 to 30).
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, Search, Star } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useGameScoreSession } from '../../hooks/useGameScoreSession';
 import type { CaseDef, Clue, Place, Stage } from '../../lib/unbound/case/types';
 import {
   accuse, addTime, answer, hurtBystander, ask, canAsk, canFind, canSkipFight, chaseOver, fightOver, fightsNeeded, find, newCase, scoreFor, setEvidence, show, starsFor, visit,
-  type CaseState, type Event,
-} from '../../lib/unbound/case/engine';
+  restore, logEvents, logOne, type CaseState, type Event } from '../../lib/unbound/case/engine';
 import { getCase, casesAvailable } from '../../lib/unbound/levels';
 import { caseOpen, saveCase, type AllProgress } from '../../lib/unbound/progress';
-import { clearSave, loadSave, save } from '../../lib/unbound/saves';
+import { clearSave, loadSave, save, type Saved } from '../../lib/unbound/saves';
 import { addReview, loadBlood, noDrivingToday, REVIEW_LIMIT } from '../../lib/unbound/settings';
 import { useUnboundT } from '../../lib/unbound/i18n';
 import type { Tool } from '../../lib/unbound/case/types';
@@ -54,6 +53,8 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
   const [s, setS] = useState<CaseState | null>(null);
   const [here, setHere] = useState<string | null>(null);
   const [briefing, setBriefing] = useState(false);
+  const [resume, setResume] = useState<Saved | null>(null);
+  const [savedAt, setSavedAt] = useState(0);
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
   const [sheet, setSheet] = useState<null | 'place' | 'file' | 'notebook' | 'move' | 'court' | 'train'>(null);
   const [atStation, setAtStation] = useState(0);
@@ -77,7 +78,8 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
     loadSave(caseNo).then((sv) => {
       if (!alive) return;
       const map = cityOf(def.district);
-      if (sv && !sv.s.done) { worldRef.current = newWorld(map, sv.x ?? map.hq.x, sv.z ?? map.hq.z, def.seed); setS(sv.s); setHere(sv.at ?? null); }
+      const rs = sv ? restore(def, sv.s) : null;
+      if (sv && rs) { worldRef.current = newWorld(map, sv.x ?? map.hq.x, sv.z ?? map.hq.z, def.seed); setS(rs); setHere(sv.at && def.places.some((p) => p.id === sv.at) ? sv.at : null); setResume({ ...sv, s: rs }); }
       else { worldRef.current = newWorld(map, map.hq.x, map.hq.z, def.seed); setS(newCase(def)); setBriefing(true); }
     }).catch(() => { if (alive) { worldRef.current = newWorld(cityOf(def.district), cityOf(def.district).hq.x, cityOf(def.district).hq.z, def.seed); setS(newCase(def)); setBriefing(true); } });
     return () => { alive = false; };
@@ -117,9 +119,13 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
   }, [def, caseNo, scorePlay, onSaved]);
 
   /** Applies a rule, tells the player what happened, and saves. */
-  const apply = useCallback((ns: CaseState, ev: Event[] = [], at: string | null = here) => {
+  const apply = useCallback((ns0: CaseState, ev: Event[] = [], at: string | null = here) => {
     if (!def) return;
     const prev = stateRef.current;
+    let ns = logEvents(ns0, ev);
+    if (prev && at && at !== here && def.places.some((p) => p.id === at)) ns = logOne(ns, { at: ns.time, k: 'visit', id: at });
+    if (prev && ns.fightsWon > prev.fightsWon) ns = logOne(ns, { at: ns.time, k: 'fight', n: ns.fightsWon });
+    if (prev && ns.chaseDone && !prev.chaseDone) ns = logOne(ns, { at: ns.time, k: 'chase' });
     setS(ns);
     const stageMoved = !!prev && ns.stage !== prev.stage;
     for (const e of ev) {
@@ -130,6 +136,7 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
     }
     if (ns.done) { finish(ns); return; }
     save(caseNo, { s: ns, at: at ?? undefined, ...pos() }, stageMoved);
+    if (stageMoved) setSavedAt(Date.now());
   }, [def, here, caseNo, finish, t]);
 
   if (!def) return <Shell onBack={onMap} title={t('case', { n: fmt(caseNo) })}><p className="text-white/70 text-center mt-10">{t('noCase')}</p></Shell>;
@@ -158,6 +165,27 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
             <button onClick={onMap} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-black">{t('cases')}</button>
             {caseNo < casesAvailable() && <button onClick={onNext} className="flex-1 py-3 rounded-2xl bg-amber-400 text-black font-black">{t('next')}</button>}
           </div>
+        </div>
+      </Shell>
+    );
+  }
+
+  if (resume) {
+    const st = resume.s;
+    return (
+      <Shell onBack={onMap} title={title}>
+        <div className="max-w-md mx-auto px-4 mt-6">
+          <div className="rounded-3xl bg-[#f3ead7] text-[#2b2116] p-5 shadow-xl">
+            <p className="text-xs font-black tracking-widest uppercase opacity-60">{t('resumeTitle')}</p>
+            <p className="font-black text-xl mt-1">{def.title}</p>
+            <div className="flex gap-1 mt-3" aria-label={t('continueStage', { s: st.stage })}>
+              {[1, 2, 3, 4, 5].map((i) => <span key={i} className={`h-2 flex-1 rounded-full ${i < st.stage ? 'bg-emerald-600' : i === st.stage ? 'bg-amber-500' : 'bg-black/15'}`} />)}
+            </div>
+            <p className="text-sm mt-2">{t('continueStage', { s: st.stage })} · {t(`stage_${st.stage}`)}</p>
+            <p className="text-xs mt-1 opacity-70">{t('resumeLine', { m: Math.max(1, Math.round(st.time / 60)), c: st.found.length })}</p>
+          </div>
+          <button onClick={() => setResume(null)} className="w-full mt-4 py-3 rounded-2xl bg-amber-400 text-black font-black">{t('carryOn')}</button>
+          <StartOver t={t} onYes={() => { clearSave(caseNo); setResume(null); setHere(null); const map = cityOf(def.district); worldRef.current = newWorld(map, map.hq.x, map.hq.z, def.seed); setS(newCase(def)); setBriefing(true); }} />
         </div>
       </Shell>
     );
@@ -229,7 +257,7 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
         <h1 className="flex-1 min-w-0 text-white font-black text-sm leading-tight truncate">{title}</h1>
         <span className="text-white/60 text-xs font-bold">{t('time', { m: Math.round(s.time / 60) })}</span>
       </div>
-      <StageBar stage={s.stage} t={t} />
+      <StageBar stage={s.stage} t={t} savedAt={savedAt} />
       <div className="flex-1 min-h-0 relative">
         <CityPlay map={map} time={timeOfDay(def.seed)} world={worldRef as React.MutableRefObject<World>} markers={markers} spots={spots} dest={dest} destLabel={dest ? labelOf(dest) : ''}
           paused={!!sheet} enterLabel={labelOf} onEnter={enter} onPickDest={setDestPick} onEvents={onEvents} noDriving={noDriving} t={t} />
@@ -332,13 +360,15 @@ function Shell({ onBack, title, right, children }: { onBack: () => void; title: 
   );
 }
 
-function StageBar({ stage, t }: { stage: Stage; t: TFn }) {
+function StageBar({ stage, t, savedAt }: { stage: Stage; t: TFn; savedAt: number }) {
+  const [show, setShow] = useState(false);
+  useEffect(() => { if (!savedAt) return; setShow(true); const id = setTimeout(() => setShow(false), 2500); return () => clearTimeout(id); }, [savedAt]);
   return (
     <div className="px-4 pb-2 max-w-xl mx-auto w-full">
       <div className="flex gap-1">
         {[1, 2, 3, 4, 5].map((i) => <div key={i} className={`flex-1 h-1.5 rounded-full ${i < stage ? 'bg-amber-400' : i === stage ? 'bg-amber-200' : 'bg-white/10'}`} />)}
       </div>
-      <p className="text-white/70 text-xs mt-1.5"><span className="font-black text-white">{t('newStage', { s: stage, name: t(`stage_${stage}`) })}</span> · {t(`stageGoal_${stage}`)}</p>
+      <p className="text-white/70 text-xs mt-1.5"><span className="font-black text-white">{t('newStage', { s: stage, name: t(`stage_${stage}`) })}</span> · {t(`stageGoal_${stage}`)}{show && <span className="ml-2 text-emerald-300 font-bold">✓ {t('savedChip')}</span>}</p>
     </div>
   );
 }
@@ -394,11 +424,61 @@ function PlacePanel({ def, s, place, blood, t, apply }: { def: CaseDef; s: CaseS
   );
 }
 
+function StartOver({ t, onYes }: { t: TFn; onYes: () => void }) {
+  const [sure, setSure] = useState(false);
+  return sure
+    ? <div className="mt-2 rounded-2xl bg-red-500/10 p-3 text-center"><p className="text-white/80 text-xs">{t('startOverSure')}</p>
+        <div className="flex gap-2 mt-2"><button onClick={() => setSure(false)} className="flex-1 py-2 rounded-xl bg-white/10 text-white text-xs font-bold">{t('keepIt')}</button>
+          <button onClick={onYes} className="flex-1 py-2 rounded-xl bg-red-500 text-white text-xs font-black">{t('startOver')}</button></div></div>
+    : <button onClick={() => setSure(true)} className="w-full mt-2 py-2 rounded-2xl bg-white/5 text-white/70 text-xs font-bold">{t('startOver')}</button>;
+}
+
+function diaryLine(def: CaseDef, e: NonNullable<CaseState['log']>[number], t: TFn, blood: boolean): string {
+  const name = (id?: string) => def.suspects.find((x) => x.id === id)?.name ?? def.places.find((p) => p.id === id)?.name ?? '';
+  switch (e.k) {
+    case 'found': { const c = def.clues.find((x) => x.id === e.id); return c ? `🔎 ${clueText(c, blood)}` : ''; }
+    case 'stage': return `📂 ${t('newStage', { s: e.n ?? 1, name: t(`stage_${e.n ?? 1}`) })}`;
+    case 'visit': return `📍 ${t('diaryVisit', { place: name(e.id) })}`;
+    case 'cleared': return `✅ ${t('diaryCleared', { name: name(e.id) })}`;
+    case 'lie': return `❗ ${t('diaryLie', { name: name(e.id) })}`;
+    case 'wrong': return `✖️ ${t('wrongName', { name: name(e.id) })}`;
+    case 'right': return `🔒 ${t('rightName', { name: name(e.id) })}`;
+    case 'fight': return `🥊 ${t('diaryFight')}`;
+    case 'chase': return `🏃 ${t('diaryChase')}`;
+  }
+  return '';
+}
+const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+
 function Notebook({ def, s, blood, t }: { def: CaseDef; s: CaseState; blood: boolean; t: TFn }) {
+  const [tab, setTab] = useState<'board' | 'diary'>('board');
+  if (tab === 'diary') {
+    const lines = (s.log ?? []).slice().reverse();
+    return (
+      <>
+        <NotebookTabs tab={tab} setTab={setTab} t={t} />
+        {lines.length === 0 && <p className="text-white/50 text-sm">{t('diaryEmpty')}</p>}
+        {lines.map((e, i) => { const txt = diaryLine(def, e, t, blood); return txt && (
+          <div key={i} className="flex gap-3 py-2 border-b border-white/5"><span className="text-white/40 font-mono text-xs w-10 shrink-0 pt-0.5">{mmss(e.at)}</span><p className="text-white/85 text-sm">{txt}</p></div>
+        ); })}
+      </>
+    );
+  }
+  return <NotebookBoard def={def} s={s} blood={blood} t={t} tabs={<NotebookTabs tab={tab} setTab={setTab} t={t} />} />;
+}
+function NotebookTabs({ tab, setTab, t }: { tab: 'board' | 'diary'; setTab: (v: 'board' | 'diary') => void; t: TFn }) {
+  return (
+    <div className="flex gap-1 mb-3 rounded-xl bg-white/5 p-1">
+      {(['board', 'diary'] as const).map((k) => <button key={k} onClick={() => setTab(k)} className={`flex-1 py-1.5 rounded-lg text-xs font-black ${tab === k ? 'bg-amber-400 text-black' : 'text-white/70'}`}>{t(k === 'board' ? 'board' : 'diary')}</button>)}
+    </div>
+  );
+}
+function NotebookBoard({ def, s, blood, t, tabs }: { def: CaseDef; s: CaseState; blood: boolean; t: TFn; tabs: ReactNode }) {
   const found = def.clues.filter((c) => s.found.includes(c.id));
   const suspects = def.suspects.filter((x) => s.known.includes(x.id));
   return (
     <>
+      {tabs}
       <p className="text-white/60 text-xs font-bold uppercase tracking-widest mb-2">{t('clues')} · {found.length}</p>
       {found.length === 0 && <p className="text-white/50 text-sm">{t('noClues')}</p>}
       {found.map((c) => <p key={c.id} className="rounded-xl bg-white/5 text-white/85 text-sm p-3 mb-2">🔎 {clueText(c, blood)} <span className="text-white/40 text-xs">· {def.places.find((p) => p.id === c.place)?.name}</span></p>)}

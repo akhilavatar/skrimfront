@@ -14,7 +14,7 @@ import { useGameNav } from '../lib/gameNav';
 import { DISTRICTS, DISTRICT_SIZE } from '../lib/unbound/districts';
 import { casesAvailable } from '../lib/unbound/levels';
 import { cachedAll, caseOpen, districtOpen, loadAll, nextInDistrict, starsAt, UNLOCK_AFTER, type AllProgress } from '../lib/unbound/progress';
-import { localSaves } from '../lib/unbound/saves';
+import { allSaves, localSaves } from '../lib/unbound/saves';
 import { ageSeen, markAgeSeen, saveBlood } from '../lib/unbound/settings';
 import { useUnboundT } from '../lib/unbound/i18n';
 import { CaseView } from '../components/unbound/CaseView';
@@ -35,7 +35,9 @@ function CaseMap({ all, onPlay }: { all: AllProgress; onPlay: (n: number) => voi
   const PER = 30;
   const from = first + page * PER, to = Math.min(last, from + PER - 1);
   useEffect(() => { setPage(Math.max(0, Math.floor((Math.min(next, last) - first) / PER))); }, [d, next, first, last]);
-  const saved = localSaves()[0];
+  // this phone's save straight away, then any newer one from another phone
+  const [saved, setSaved] = useState(() => localSaves()[0]);
+  useEffect(() => { let alive = true; void allSaves().then((v) => { if (alive && v[0]) setSaved(v[0]); }).catch(() => {}); return () => { alive = false; }; }, []);
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--bottom-nav-h)+3rem)] w-full">
       <div className="max-w-xl mx-auto w-full">
