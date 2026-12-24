@@ -53,6 +53,11 @@ export const CROPS: Record<string, CropDef> = {
   masoor: { id: 'masoor', name: 'Masoor (lentil)', emoji: '🫘', days: 22, water: 1.1, feed: -0.4, seasons: ['rabi'], yieldKg: 13, price: 85, green: '#15803d', ripe: '#b45309', height: 0.4, pulse: true },
   maize: { id: 'maize', name: 'Maize', emoji: '🌽', days: 24, water: 2.2, feed: 0.65, seasons: ['kharif',  'zaid'], yieldKg: 40, price: 22, green: '#16a34a', ripe: '#fbbf24', height: 1.4 },
   moong: { id: 'moong', name: 'Moong (green gram)', emoji: '🫛', days: 18, water: 1.1, feed: -0.4, seasons: ['zaid',  'kharif'], yieldKg: 12, price: 95, green: '#22c55e', ripe: '#3f6212', height: 0.4, pulse: true },
+  // Kerala coast (region 4)
+  tapioca: { id: 'tapioca', name: 'Tapioca (kappa)', emoji: '🥔', days: 28, water: 1.4, feed: 0.5, seasons: ['kharif',  'rabi',  'zaid'], yieldKg: 60, price: 18, green: '#15803d', ripe: '#a16207', height: 1.0 },
+  banana: { id: 'banana', name: 'Banana', emoji: '🍌', days: 32, water: 2.6, feed: 0.7, seasons: ['kharif',  'rabi',  'zaid'], yieldKg: 70, price: 25, green: '#16a34a', ripe: '#facc15', height: 1.6 },
+  pepper: { id: 'pepper', name: 'Black pepper', emoji: '🌿', days: 30, water: 2.0, feed: 0.3, seasons: ['kharif',  'rabi'], yieldKg: 6, price: 400, green: '#166534', ripe: '#7f1d1d', height: 1.5 },
+  cowpea: { id: 'cowpea', name: 'Cowpea (payar)', emoji: '🫛', days: 18, water: 1.2, feed: -0.4, seasons: ['zaid',  'rabi',  'kharif'], yieldKg: 12, price: 80, green: '#22c55e', ripe: '#a16207', height: 0.5, pulse: true },
 };
 
 export const cropOf = (id: string): CropDef => CROPS[id] ?? CROPS.jowar;
