@@ -80,11 +80,20 @@ function swingMoves(): Gen[] {
 
 const GROUND = groundMoves();
 const GROUND_CAGE = [GROUND[1], ...GROUND.filter((_, i) => i !== 1)];
+const L: Input = { dir: -1, jump: false, attack: false };
+const LJ: Input = { dir: -1, jump: true, attack: false };
+/** In a boss arena: also turn round and hit, step back, jump back. */
+const GROUND_BOSS: Gen[] = [
+  ...GROUND,
+  (s, i) => (i === 0 ? L : i % 22 === 1 || i % 22 === 2 ? (i < 50 ? WA : null) : i < 60 ? W : (s.hero.onGround ? null : W)),
+  (s, i) => (i < 10 ? L : s.hero.onGround || s.hero.swing ? null : W),
+  (s, i) => (i > 2 && (s.hero.onGround || s.hero.swing) ? null : i > 240 ? null : LJ),
+];
 const SWING = swingMoves();
 
 export function solve(level: Level, opts: { maxNodes?: number } = {}): SolveResult {
   const maxNodes = opts.maxNodes ?? 40_000;
-  const dynamic = level.creatures.length > 0 || level.solids.some((s) => s.move);
+  const dynamic = level.creatures.length > 0 || level.solids.some((s) => s.move) || !!level.boss;
   const timeLimit = (level.finish.x - level.start.x) / 6.5 * 4 + 20;
   const seen = new Set<string>();
   let nodes = 0;
@@ -107,7 +116,8 @@ export function solve(level: Level, opts: { maxNodes?: number } = {}): SolveResu
     const h = s.hero;
     const mode = h.swing ? `s${h.swing.hook}` : h.onGround ? 'g' : 'a';
     let calm = 0; for (let i = 0; i < s.creatures.length && i < 30; i++) if (s.creatures[i].calmed) calm |= 1 << i;
-    return `${Math.round(h.x * 4)}|${Math.round(h.y * 4)}|${mode}|${calm}|${s.friends.join('')}${dynamic ? '|' + Math.round(s.t * 2) : ''}`;
+    const boss = s.boss ? `|${s.boss.hp}${s.boss.phase}${s.waves.length}${s.seeds.length}` : '';
+    return `${Math.round(h.x * 4)}|${Math.round(h.y * 4)}|${mode}|${calm}|${s.friends.join('')}${boss}${dynamic ? '|' + Math.round(s.t * 2) : ''}`;
   };
 
   // Best-first: always carry on from the furthest place reached so far (ties: the earliest).
@@ -128,7 +138,7 @@ export function solve(level: Level, opts: { maxNodes?: number } = {}): SolveResu
     return top;
   };
   // a freed friend counts as a few steps ahead (it may be the only way on)
-  const prio = (s: State) => s.hero.x * 10 - s.t + s.friends.length * 40;
+  const prio = (s: State) => s.hero.x * 10 - s.t + s.friends.length * 40 + (s.boss && level.boss ? (level.boss.hp - s.boss.hp) * 60 + (s.boss.phase === 'calm' ? 200 : 0) : 0);
 
   const start = newState(level);
   push({ s: start, parent: -1, rec: [], prio: prio(start) });
@@ -140,13 +150,14 @@ export function solve(level: Level, opts: { maxNodes?: number } = {}): SolveResu
     const cur = all[id].s;
     // a cage just ahead: try swinging at it first
     const cageAhead = (level.cages ?? []).some((cg, i) => !cur.cagesOpen[i] && cg.x - cur.hero.x > 0 && cg.x - cur.hero.x < 6);
-    const moves = cur.hero.swing ? SWING : cageAhead ? GROUND_CAGE : GROUND;
+    const inArena = !!level.boss && cur.boss?.phase !== 'calm' && cur.hero.x >= level.boss.x0 - 1;
+    const moves = cur.hero.swing ? SWING : inArena ? GROUND_BOSS : cageAhead ? GROUND_CAGE : GROUND;
     for (const gen of moves) {
       const c = cloneState(cur);
       const rec: Input[] = [];
       if (!run(c, gen, rec) || rec.length === 0) continue;
       if (c.status === 'won') { all.push({ s: c, parent: id, rec, prio: 0 }); goal = all.length - 1; break; }
-      if (c.hero.x < cur.hero.x - 3) continue; // don't wander back
+      if (c.hero.x < cur.hero.x - 3 && !inArena) continue; // don't wander back
       const k = key(c);
       if (seen.has(k)) continue;
       seen.add(k);

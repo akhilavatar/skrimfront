@@ -26,6 +26,7 @@
  */
 
 import { statsAt, WEAPONS, type WeaponDef, type WeaponId } from './weapons';
+import { CHARGE_V, DIZZY_T, newBossState, POWER_CD, POWERS, SEED_R, WALK_T, WAVE_H, WAVE_LIFE, WAVE_V, WAVE_W, WIND_T, type BossDef, type BossState, type BraceletId, type Seed, type Wave } from './boss';
 
 export const DT = 1 / 60;
 export const G = 38;               // gravity, units / s²
@@ -73,7 +74,7 @@ export const CAGE_W = 1.1, CAGE_H = 1.3;
 /** Animal friends, freed from bamboo cages; each stays for the rest of the level and helps. */
 export type FriendId = 'haathi' | 'mor' | 'bagh' | 'saras';
 
-export interface Input { dir: -1 | 0 | 1; jump: boolean; attack: boolean; dash?: boolean; special?: boolean; weapon?: WeaponId }
+export interface Input { dir: -1 | 0 | 1; jump: boolean; attack: boolean; dash?: boolean; special?: boolean; weapon?: WeaponId; power?: boolean }
 export const IDLE: Input = { dir: 0, jump: false, attack: false };
 
 /** Ground, rocks, platforms. `oneWay` platforms (tree branches) can be jumped up through and stood on. */
@@ -122,6 +123,8 @@ export interface Level {
   /** a quiet "breather" level (easier) */
   breather?: boolean;
   cages?: Cage[];
+  /** a boss in an arena before the gate (every 10th level) */
+  boss?: BossDef;
 }
 
 export interface Swing { hook: number; len: number; ang: number; omega: number }
@@ -182,12 +185,21 @@ export interface State {
   cagesOpen: boolean[];
   friends: FriendId[];
   broken: number[];
+  /** the boss, its shockwaves and seeds */
+  boss: BossState | null;
+  waves: Wave[];
+  seeds: Seed[];
+  /** bracelet powers Veer has, the one in use, and its charge */
+  bracelets: BraceletId[];
+  powerCd: number; powerT: number; powerNo: number; prevPower: boolean;
+  /** creatures slowed by the sand power (seconds left, by creature) */
+  slowT: number[];
   /** what just happened (for sounds and effects); cleared by the caller */
   events: GameEvent[];
 }
-export type GameEvent = 'jump' | 'jump2' | 'jump3' | 'glide' | 'free' | 'smash' | 'land' | 'grab' | 'release' | 'swing' | 'combo3' | 'dash' | 'spin' | 'throw' | 'quake' | 'block' | 'switch' | 'hitCreature' | 'clang' | 'calm' | 'kaudi' | 'jamun' | 'hit' | 'fall' | 'checkpoint' | 'win' | 'lose';
+export type GameEvent = 'jump' | 'jump2' | 'jump3' | 'glide' | 'free' | 'smash' | 'power' | 'bossStomp' | 'bossCharge' | 'bossSpit' | 'bossHit' | 'bossDizzy' | 'bossCalm' | 'land' | 'grab' | 'release' | 'swing' | 'combo3' | 'dash' | 'spin' | 'throw' | 'quake' | 'block' | 'switch' | 'hitCreature' | 'clang' | 'calm' | 'kaudi' | 'jamun' | 'hit' | 'fall' | 'checkpoint' | 'win' | 'lose';
 
-export interface Loadout { weapons?: WeaponId[]; tiers?: Partial<Record<WeaponId, number>>; weapon?: WeaponId }
+export interface Loadout { weapons?: WeaponId[]; tiers?: Partial<Record<WeaponId, number>>; weapon?: WeaponId; bracelets?: BraceletId[] }
 
 export function newState(level: Level, loadout: Loadout = {}): State {
   const weapons = loadout.weapons && loadout.weapons.length ? loadout.weapons.slice() : ['lathi' as WeaponId];
@@ -210,6 +222,9 @@ export function newState(level: Level, loadout: Loadout = {}): State {
     status: 'playing', jumps: 0, swings: 0, dashes: 0, continues: 0, events: [],
     weapon, weapons, tiers: { ...(loadout.tiers ?? {}) }, blocking: false, projectiles: [], weaponHits: {},
     cagesOpen: (level.cages ?? []).map(() => false), friends: [], broken: [],
+    boss: level.boss ? newBossState(level.boss) : null, waves: [], seeds: [],
+    bracelets: (loadout.bracelets ?? []).slice(), powerCd: 0, powerT: 0, powerNo: 0, prevPower: false,
+    slowT: level.creatures.map(() => 0),
   };
 }
 
@@ -242,6 +257,7 @@ export function cloneState(s: State): State {
     kaudi: s.kaudi.slice(), jamun: s.jamun.slice(),
     weapons: s.weapons, tiers: s.tiers, weaponHits: { ...s.weaponHits },
     cagesOpen: s.cagesOpen.slice(), friends: s.friends.slice(), broken: s.broken.slice(),
+    boss: s.boss ? { ...s.boss } : null, waves: s.waves.map((w) => ({ ...w })), seeds: s.seeds.map((x) => ({ ...x })), slowT: s.slowT.slice(),
     projectiles: s.projectiles.map((p) => ({ ...p, hit: p.hit.slice() })),
     checkpoint: { ...s.checkpoint },
     events: [],
@@ -317,6 +333,12 @@ export function step(s: State, level: Level, input: Input): void {
     h.spinT = SPIN_T; h.spinCd = SPIN_CD; h.spinNo += 1; h.attackT = 0;
     s.events.push('spin');
   }
+  // ---- the bracelet power (the newest bracelet)
+  if (s.powerCd > 0) s.powerCd -= DT;
+  if (s.powerT > 0) s.powerT -= DT;
+  const powerPressed = !!input.power && !s.prevPower;
+  s.prevPower = !!input.power;
+  if (powerPressed && s.powerCd <= 0 && s.bracelets.length) usePower(s, level);
   // ---- the dash
   const dashPressed = !!input.dash && !h.prevDash;
   h.prevDash = !!input.dash;
@@ -331,6 +353,7 @@ export function step(s: State, level: Level, input: Input): void {
 
   // ---- creatures move, the lathi hits them, they hurt Veer
   creaturesStep(s, level);
+  if (s.boss && level.boss) bossStep(s, level, level.boss);
 
   // ---- shells, fruit, checkpoints
   for (let i = 0; i < level.kaudi.length; i++) {
@@ -366,7 +389,143 @@ export function step(s: State, level: Level, input: Input): void {
 
   // ---- ring the bell
   const g = gateBox(level);
-  if (s.status === 'playing' && overlap(h.x, h.y, HERO_W, HERO_H, g.x, g.y, g.w, g.h)) { s.status = 'won'; s.events.push('win'); }
+  const bossDone = !s.boss || s.boss.phase === 'calm';
+  if (s.status === 'playing' && bossDone && overlap(h.x, h.y, HERO_W, HERO_H, g.x, g.y, g.w, g.h)) { s.status = 'won'; s.events.push('win'); }
+}
+
+/** The newest bracelet's power: a gust, a shake, a flash… (boss.ts, POWERS). */
+function usePower(s: State, level: Level) {
+  const id = s.bracelets[s.bracelets.length - 1];
+  const pw = POWERS[id];
+  const h = s.hero;
+  s.powerCd = POWER_CD; s.powerT = 0.5; s.powerNo += 1;
+  s.events.push('power');
+  const hcx = h.x + HERO_W / 2, hcy = h.y + HERO_H / 2;
+  const inReach = (x: number, y: number, w: number, hh: number) => {
+    const dx = x + w / 2 - hcx, dy = y + hh / 2 - hcy;
+    if (Math.abs(dy) > 2) return false;
+    return pw.around ? Math.abs(dx) <= pw.reach + w / 2 : dx * h.facing > -0.3 && Math.abs(dx) <= pw.reach + w / 2;
+  };
+  let chained = 0;
+  level.creatures.forEach((def, i) => {
+    const c = s.creatures[i];
+    if (c.calmed || !inReach(c.x, c.y, def.w, def.h)) return;
+    if (pw.chain !== undefined && chained >= pw.chain) return;
+    chained++;
+    if (pw.slow) { s.slowT[i] = 5; return; }
+    const dir = c.x + def.w / 2 > hcx ? 1 : -1;
+    if (pw.damage > 0) damage(s, def, c, pw.damage, dir, pw.push, pw.stun);
+    else { c.stunT = Math.max(c.stunT, pw.stun); }
+  });
+  // seeds in reach are blown away
+  s.seeds = s.seeds.filter((sd) => !inReach(sd.x - SEED_R, sd.y - SEED_R, SEED_R * 2, SEED_R * 2));
+  const b = s.boss, bd = level.boss;
+  if (b && bd && b.phase !== 'calm' && inReach(b.x, b.y, bd.w, bd.h) && b.lastPowerBy !== s.powerNo) {
+    b.lastPowerBy = s.powerNo;
+    if (pw.damage > 0) hitBoss(s, bd, pw.damage);
+    else if (pw.stun >= 2 && b.phase !== 'dizzy') { b.phase = 'dizzy'; b.phaseT = 0; s.events.push('bossDizzy'); }
+  }
+}
+
+/** A hit on the boss: only counts while it's dizzy. */
+function hitBoss(s: State, def: BossDef, amount: number): boolean {
+  const b = s.boss!;
+  if (b.phase !== 'dizzy') { s.events.push('clang'); return false; }
+  b.hp -= amount; b.flashT = 0.25;
+  if (b.hp <= 0) {
+    b.hp = 0; b.phase = 'calm'; s.calmedCount += 1;
+    if (!s.broken.includes(def.lock)) s.broken.push(def.lock); // the stone closing the arena crumbles
+    s.waves = []; s.seeds = [];
+    s.events.push('bossCalm');
+  } else s.events.push('bossHit');
+  return true;
+}
+
+function bossStep(s: State, level: Level, def: BossDef) {
+  const b = s.boss!;
+  const h = s.hero;
+  if (b.flashT > 0) b.flashT -= DT;
+  // shockwaves roll along the ground; seeds fall
+  for (const w of s.waves) { w.x += w.dir * WAVE_V * DT; w.t += DT; }
+  s.waves = s.waves.filter((w) => w.t < WAVE_LIFE && w.x > def.x0 - 1 && w.x < def.x1 + 1);
+  for (const sd of s.seeds) { sd.vy -= G * 0.6 * DT; sd.x += sd.vx * DT; sd.y += sd.vy * DT; }
+  s.seeds = s.seeds.filter((sd) => sd.y > def.y - 0.2);
+  if (b.phase === 'calm') return;
+  b.phaseT += DT;
+  const hcx = h.x + HERO_W / 2;
+  const bcx = b.x + def.w / 2;
+  const face = (hcx < bcx ? -1 : 1) as 1 | -1;
+  // the boss wakes up only once Veer is in the arena
+  if (h.x < def.x0 - 0.5) { b.phaseT = 0; return; }
+  switch (b.phase) {
+    case 'walk': {
+      b.dir = face;
+      if (Math.abs(hcx - bcx) > 2.6 + def.w / 2) b.x += face * def.speed * DT;
+      if (b.phaseT >= WALK_T) { b.phase = 'wind'; b.phaseT = 0; }
+      break;
+    }
+    case 'wind': {
+      b.dir = face;
+      if (b.phaseT >= WIND_T) {
+        const mv = def.moves[b.next % def.moves.length]; b.next += 1;
+        b.phase = mv; b.phaseT = 0;
+        if (mv === 'stomp') {
+          s.waves.push({ x: b.x - WAVE_W, y: def.y, dir: -1, t: 0 }, { x: b.x + def.w, y: def.y, dir: 1, t: 0 });
+          s.events.push('bossStomp');
+        } else if (mv === 'spit') {
+          for (let i = 0; i < 3; i++) {
+            const dx = hcx - bcx + (i - 1) * 1.5;
+            const tFly = 1.1;
+            s.seeds.push({ x: bcx, y: def.y + def.h, vx: dx / tFly, vy: 0.5 * G * 0.6 * tFly - (def.h - 0.5) / tFly });
+          }
+          s.events.push('bossSpit');
+        } else s.events.push('bossCharge');
+      }
+      break;
+    }
+    case 'stomp': case 'spit': {
+      if (b.phaseT >= 0.4) { b.phase = 'dizzy'; b.phaseT = 0; s.events.push('bossDizzy'); }
+      break;
+    }
+    case 'charge': {
+      b.x += b.dir * CHARGE_V * DT;
+      const hitEdge = b.x <= def.x0 || b.x + def.w >= def.x1;
+      b.x = Math.max(def.x0, Math.min(def.x1 - def.w, b.x));
+      if (hitEdge || b.phaseT > 3) { b.phase = 'dizzy'; b.phaseT = 0; s.events.push('bossDizzy'); }
+      break;
+    }
+    case 'dizzy': {
+      if (b.phaseT >= DIZZY_T) { b.phase = 'walk'; b.phaseT = 0; }
+      break;
+    }
+  }
+  // Veer's weapons on the boss
+  const wpn = weaponStats(s);
+  const hand = wpn.kind === 'melee' || wpn.kind === 'reach' || wpn.kind === 'shield';
+  const box = hand ? lathiBox(h, wpn.range) : null;
+  if (box && b.lastHitBy !== h.swingNo && overlap(box.x, box.y, box.w, box.h, b.x, b.y, def.w, def.h)) {
+    b.lastHitBy = h.swingNo;
+    hitBoss(s, def, wpn.kind === 'melee' && h.combo === 3 ? 2 : wpn.damage);
+  }
+  if (h.spinT > 0 && b.lastSpinBy !== h.spinNo && Math.hypot(bcx - hcx, b.y + def.h / 2 - (h.y + HERO_H / 2)) <= SPIN_R + def.w / 2) {
+    b.lastSpinBy = h.spinNo; hitBoss(s, def, 1);
+  }
+  if (s.weapon === 'dhol' && h.attackT > 0 && b.lastHitBy !== h.swingNo && Math.abs(bcx - hcx) <= wpn.range + def.w / 2) {
+    b.lastHitBy = h.swingNo; hitBoss(s, def, wpn.damage);
+  }
+  s.projectiles = s.projectiles.filter((p) => {
+    if (b.phase === 'calm' || !overlap(p.x - PROJ_R, p.y - PROJ_R, PROJ_R * 2, PROJ_R * 2, b.x, b.y, def.w, def.h)) return true;
+    hitBoss(s, def, p.damage);
+    return WEAPONS[p.weapon].kind === 'boomerang' && !p.returning ? (p.returning = true, p.hit = [], true) : false;
+  });
+  // the boss, its waves and seeds hurt Veer (not while it's dizzy or calm)
+  if (h.invulnT <= 0 && h.dashT <= 0 && s.status === 'playing') {
+    const ph = b.phase as BossState['phase']; // (a hit above may have calmed it)
+    const touching = ph !== 'dizzy' && ph !== 'calm' && overlap(h.x + 0.08, h.y + 0.02, HERO_W - 0.16, HERO_H - 0.1, b.x, b.y, def.w, def.h);
+    const wave = s.waves.some((w) => overlap(h.x + 0.08, h.y + 0.02, HERO_W - 0.16, HERO_H - 0.1, w.x, w.y, WAVE_W, WAVE_H));
+    const seed = s.seeds.some((sd) => overlap(h.x + 0.08, h.y + 0.02, HERO_W - 0.16, HERO_H - 0.1, sd.x - SEED_R, sd.y - SEED_R, SEED_R * 2, SEED_R * 2));
+    if (touching || wave || seed) hurt(s, 'hit', touching ? bcx : h.x + HERO_W / 2 + h.facing);
+  }
 }
 
 function moveStep(s: State, level: Level, input: Input, jumpPressed: boolean, t0: number) {
@@ -550,7 +709,9 @@ function creaturesStep(s: State, level: Level) {
   for (let i = 0; i < level.creatures.length; i++) {
     const def = level.creatures[i], c = s.creatures[i];
     if (c.calmed) continue;
+    if (s.slowT[i] > 0) s.slowT[i] -= DT;
     if (c.stunT > 0) c.stunT -= DT;
+    else if (s.slowT[i] > 0 && Math.floor(s.t * 60) % 3 !== 0) { /* sand: slowed to a third */ }
     else if (def.fly) {
       c.x += c.dir * def.speed * DT;
       if (c.x < def.x0) { c.x = def.x0; c.dir = 1; } else if (c.x + def.w > def.x1) { c.x = def.x1 - def.w; c.dir = -1; }

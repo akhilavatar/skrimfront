@@ -7,7 +7,9 @@
  * - levels get longer and the harder pieces join in as the kingdom goes on
  *   (each kingdom has 10 parts of 100 levels);
  * - every 5th level is a breather (shorter, easier, more shells);
- * - every 10th level is a challenge (more creatures; bosses come in a later round).
+ * - every 10th level is a challenge: more creatures, and a boss arena before
+ *   the gate (a mini-boss; every 100th level a guardian; the kingdom's boss on
+ *   its last level).
  * Each level is checked by the level checker (solver.ts) with the basics only
  * (run, jump, swing, lathi). seedSkips.ts lists the few levels whose first
  * seed failed, so phones never run the checker.
@@ -114,7 +116,12 @@ export function build(level: number, seed: number): Level {
     piece.make(b, k, r, p.d);
     if (p.breather && i % 2 === 1) b.ground(4).shells(0.5, 4);
   }
-  const name = NAMES[(level * 7 + p.part) % NAMES.length];
+  if (p.challenge) {
+    const tier = p.local === KINGDOM_SIZE ? 'kingdom' : p.local % 100 === 0 ? 'guardian' : 'mini';
+    const [kind, bossName] = k.bosses[tier];
+    b.arena(kind, bossName, tier);
+  }
+  const name = p.challenge ? k.bosses[p.local === KINGDOM_SIZE ? 'kingdom' : p.local % 100 === 0 ? 'guardian' : 'mini'][1] : NAMES[(level * 7 + p.part) % NAMES.length];
   return b.done({ id: level, kingdom: p.kingdom, name, breather: p.breather });
 }
 

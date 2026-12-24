@@ -9,6 +9,7 @@
  * what comes next.
  */
 import type { Cage, Creature, FriendId, Hazard, Hook, Level, Solid } from './engine';
+import type { BossDef, BossMove } from './boss';
 
 /** How the creatures of the jungle look and move (kind → size, speed, health, flying). */
 export interface CreatureDef { w: number; h: number; speed: number; hp: number; fly?: { amp: number; period: number }; armored?: boolean; flyY?: number }
@@ -33,6 +34,7 @@ export class LevelBuilder {
   jamun: { x: number; y: number }[] = [];
   checkpoints: { x: number; y: number }[] = [];
   cages: Cage[] = [];
+  boss?: BossDef;
   constructor(public groundSkin = 'jungle', startLen = 6) {
     this.ground(startLen);
   }
@@ -92,6 +94,18 @@ export class LevelBuilder {
   cage(dx: number, friend: FriendId): this { this.cages.push({ x: this.seg + dx, y: this.top, friend }); return this; }
   /** A cracked stone wall: only Haathi the elephant can smash it. */
   crackWall(dx: number, w: number, h: number): this { this.solids.push({ x: this.seg + dx, y: this.top, w, h, skin: 'crackwall', breakable: true }); return this; }
+  /** A boss arena: a flag, flat ground, the boss, and a stone that closes the way on until the boss is calmed. */
+  arena(kind: string, name: string, tier: BossDef['tier']): this {
+    const size = { mini: { w: 1.8, h: 1.3, hp: 4, speed: 1.4, len: 16 }, guardian: { w: 2.0, h: 1.5, hp: 7, speed: 1.6, len: 18 }, kingdom: { w: 2.4, h: 2.0, hp: 12, speed: 1.8, len: 20 }, final: { w: 3.0, h: 2.6, hp: 20, speed: 2.0, len: 24 } }[tier];
+    const moves: BossMove[] = tier === 'mini' ? ['stomp'] : tier === 'guardian' ? ['stomp', 'charge'] : ['stomp', 'charge', 'spit', 'stomp'];
+    this.ground(4).checkpoint(1.5);
+    this.ground(size.len);
+    const x0 = this.seg, lockX = this.seg + size.len - 1.2;
+    const lock = this.solids.length;
+    this.solids.push({ x: lockX, y: this.top, w: 1.2, h: 7, skin: 'lockstone' });
+    this.boss = { kind, name, tier, x: lockX - size.w - 1, y: this.top, w: size.w, h: size.h, hp: size.hp, x0, x1: lockX, moves, speed: size.speed, lock };
+    return this;
+  }
   checkpoint(dx: number): this { this.checkpoints.push({ x: this.seg + dx, y: this.top }); return this; }
   /** Ends the level: a last stretch of ground with the torana bell gate on it. */
   done(meta: { id: number; kingdom: number; name: string; breather?: boolean }): Level {
@@ -104,6 +118,7 @@ export class LevelBuilder {
       solids: this.solids, hooks: this.hooks, hazards: this.hazards, creatures: this.creatures,
       kaudi: this.kaudi, jamun: this.jamun, checkpoints: this.checkpoints,
       ...(this.cages.length ? { cages: this.cages } : {}),
+      ...(this.boss ? { boss: this.boss } : {}),
     };
   }
 }

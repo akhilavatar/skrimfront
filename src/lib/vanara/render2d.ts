@@ -29,7 +29,7 @@ export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
       const sd = level.solids[si];
       if (s.broken.includes(si)) continue;
       const p = solidAt(sd, s.t);
-      ctx.fillStyle = sd.skin === 'branch' || sd.skin === 'log' ? th.trunk : sd.skin === 'rock' ? '#78716c' : sd.skin === 'crackwall' ? '#a8a29e' : th.groundSide;
+      ctx.fillStyle = sd.skin === 'branch' || sd.skin === 'log' ? th.trunk : sd.skin === 'rock' ? '#78716c' : sd.skin === 'crackwall' || sd.skin === 'lockstone' ? '#a8a29e' : th.groundSide;
       ctx.fillRect(sx(p.x), sy(p.y + sd.h), sd.w * unit, sd.h * unit);
       if (sd.skin === 'jungle') { ctx.fillStyle = th.groundTop; ctx.fillRect(sx(p.x), sy(p.y + sd.h), sd.w * unit, 0.16 * unit); }
     }
@@ -48,6 +48,9 @@ export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
     level.jamun.forEach((k, i) => { if (!s.jamun[i]) { ctx.beginPath(); ctx.arc(sx(k.x), sy(k.y), unit * 0.18, 0, 7); ctx.fill(); } });
     ctx.fillStyle = '#d97706'; ctx.fillRect(sx(level.finish.x), sy(level.finish.y + 2.8), unit * 0.2, unit * 2.8); ctx.fillRect(sx(level.finish.x + 1.1), sy(level.finish.y + 2.8), unit * 0.2, unit * 2.8); ctx.fillRect(sx(level.finish.x - 0.2), sy(level.finish.y + 2.9), unit * 1.7, unit * 0.2);
     ctx.fillStyle = '#ca8a04'; ctx.beginPath(); ctx.arc(sx(level.finish.x + 0.65), sy(level.finish.y + 2.1), unit * 0.22, 0, 7); ctx.fill();
+    if (level.boss && s.boss) { const b = s.boss, d = level.boss; ctx.fillStyle = b.phase === 'calm' ? '#d6a35c' : b.phase === 'dizzy' ? '#fde047' : '#7f1d1d'; ctx.beginPath(); ctx.roundRect(sx(b.x), sy(b.y + d.h), d.w * unit, d.h * unit, unit * 0.4); ctx.fill(); }
+    ctx.fillStyle = '#a16207'; for (const w of s.waves) ctx.fillRect(sx(w.x), sy(w.y + 0.45), unit * 0.6, unit * 0.45);
+    ctx.fillStyle = '#3f6212'; for (const sd of s.seeds) { ctx.beginPath(); ctx.arc(sx(sd.x), sy(sd.y), unit * 0.22, 0, 7); ctx.fill(); }
     (level.cages ?? []).forEach((cg, i) => { if (!s.cagesOpen[i]) { ctx.strokeStyle = '#ca8a04'; ctx.lineWidth = unit * 0.06; ctx.strokeRect(sx(cg.x - 0.55), sy(cg.y + 1.3), unit * 1.1, unit * 1.3); } });
     ctx.fillStyle = '#fde68a';
     for (const p of s.projectiles) { ctx.beginPath(); ctx.arc(sx(p.x), sy(p.y), unit * (p.weapon === 'chakri' ? 0.3 : 0.12), 0, 7); ctx.fill(); }

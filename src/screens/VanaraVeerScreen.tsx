@@ -19,6 +19,8 @@
  * Weapons (lib/vanara/weapons.ts): pick any opened weapon on the level's
  * start card; switch while playing with the weapon button (tap = next,
  * long press = the weapon wheel) or keys 1–0, Q / E.
+ * Bosses (every 10th level): hit them while they're dizzy (stars over the
+ * head). Bracelet power (after beating a kingdom's boss): the Power button or L.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -33,6 +35,7 @@ import { dailyKey, dailyLevel, planFor } from '../lib/vanara/generator';
 import { getLeaderboard, type LeaderboardEntry } from '../lib/gamesApi';
 import { KINGDOMS, kingdomTheme } from '../lib/vanara/theme';
 import { cachedAll, highestCleared, kingdomOpen, levelOpen, loadAll, nextInKingdom, saveLevel, starsAt, totalStars, UNLOCK_AFTER, type KingdomProgress } from '../lib/vanara/progress';
+import { BRACELETS, braceletsFor, POWER_CD, type BraceletId } from '../lib/vanara/boss';
 import { loadPicked, savePicked, tiersFor, unlockedFor, upgradeAt, WEAPONS, weaponOpeningAt, weaponTitle, type WeaponId } from '../lib/vanara/weapons';
 import type { Renderer } from '../lib/vanara/render3d';
 import { create2D } from '../lib/vanara/render2d';
@@ -138,13 +141,13 @@ function KingdomMap({ all, onPlay, onDaily }: { all: KingdomProgress; onPlay: (l
               <button key={lvl} disabled={!isOpen} onClick={() => onPlay(lvl)} aria-label={`Level ${lvl}${isOpen ? (lvl === next ? ', play next' : '') : ', locked'}`}
                 className={`aspect-square rounded-2xl border flex flex-col items-center justify-center gap-0.5 active:scale-95 transition
                   ${!isOpen ? 'bg-white/[0.02] border-white/5 text-white/20' : lvl === next ? 'bg-emerald-400/20 border-emerald-300 text-white' : 'bg-white/5 border-white/10 text-white'}`}>
-                {!isOpen ? <Lock className="w-3.5 h-3.5" /> : <span className="text-sm font-black leading-none">{(lvl - base) % 10 === 0 ? '⚔️' : (lvl - base) % 5 === 0 ? '🌿' : ''}{lvl}</span>}
+                {!isOpen ? <Lock className="w-3.5 h-3.5" /> : <span className="text-sm font-black leading-none">{(lvl - base) % 100 === 0 ? '👑' : (lvl - base) % 10 === 0 ? '⚔️' : (lvl - base) % 5 === 0 ? '🌿' : ''}{lvl}</span>}
                 {isOpen && <span className="text-[10px] leading-none text-yellow-300">{st ? '★'.repeat(st) + '☆'.repeat(3 - st) : lvl === next ? 'play' : ''}</span>}
               </button>
             );
           })}
         </div>
-        <p className="text-center text-white/60 text-xs mt-4">Ring the bell to finish. Creatures you beat are healed, never hurt. ⚔️ challenge · 🌿 breather</p>
+        <p className="text-center text-white/60 text-xs mt-4">Ring the bell to finish. Creatures you beat are healed, never hurt. ⚔️ boss · 👑 guardian · 🌿 breather</p>
       </div>
     </div>
   );
@@ -152,7 +155,7 @@ function KingdomMap({ all, onPlay, onDaily }: { all: KingdomProgress; onPlay: (l
 
 // ---------------------------------------------------------------- the game
 
-interface Hud { kaudi: number; hearts: number; progress: number; spin: number; friends: string }
+interface Hud { kaudi: number; hearts: number; progress: number; spin: number; friends: string; boss: number; power: number }
 /** Animal friends: freed from cages, each helps for the rest of the level. */
 const FRIENDS: Record<string, { emoji: string; name: string; help: string }> = {
   haathi: { emoji: '🐘', name: 'Haathi', help: 'smashes cracked walls' },
@@ -163,7 +166,7 @@ const FRIENDS: Record<string, { emoji: string; name: string; help: string }> = {
 interface Result {
   won: boolean; stars: number; score: number; kaudi: number; total: number; calmed: number; canContinue: boolean;
   /** first clear only: a weapon that opens on the next level, or the upgrade this level earned */
-  newWeapon?: WeaponId; upgrade?: WeaponId;
+  newWeapon?: WeaponId; upgrade?: WeaponId; bracelet?: BraceletId;
 }
 interface GameProps {
   /** overall level number, or 0 for today's level */
@@ -171,7 +174,7 @@ interface GameProps {
 }
 
 /** What the touch buttons and keys are holding right now. */
-interface Held { left: boolean; right: boolean; jump: boolean; attack: boolean; dash: boolean; special: boolean }
+interface Held { left: boolean; right: boolean; jump: boolean; attack: boolean; dash: boolean; special: boolean; power?: boolean }
 
 function Game(props: GameProps) {
   const [level, setLevel] = useState<Level | null>(null);
@@ -210,14 +213,15 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
   const pendingWeapon = useRef<WeaponId | null>(null);
   const [inHand, setInHand] = useState<WeaponId>(picked);
   const [wheel, setWheel] = useState(false);
-  const loadout = () => ({ weapons, tiers, weapon: picked });
+  const bracelets = braceletsFor(highestBefore);
+  const loadout = () => ({ weapons, tiers, weapon: picked, bracelets });
   const stateRef = useRef<State>(newState(level, loadout()));
   const held = useRef<Held>({ left: false, right: false, jump: false, attack: false, dash: false, special: false });
   const [phase, setPhase] = useState<'ready' | 'playing' | 'result'>('ready');
   const phaseRef = useRef(phase); phaseRef.current = phase;
   const [paused, setPaused] = useState(false);
   const pausedRef = useRef(false); pausedRef.current = paused;
-  const [hud, setHud] = useState<Hud>({ kaudi: 0, hearts: HEARTS, progress: 0, spin: 1, friends: '' });
+  const [hud, setHud] = useState<Hud>({ kaudi: 0, hearts: HEARTS, progress: 0, spin: 1, friends: '', boss: -1, power: 1 });
   const [result, setResult] = useState<Result | null>(null);
   const [loading, setLoading] = useState(true);
   const scorePlay = useGameScoreSession('vanara_play');
@@ -232,7 +236,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
     setInHand(picked); pendingWeapon.current = null; setWheel(false); hudFriends.current = ''; setFriendNote(null);
     held.current = { left: false, right: false, jump: false, attack: false, dash: false, special: false };
     setResult(null);
-    setHud({ kaudi: 0, hearts: HEARTS, progress: 0, spin: 1, friends: '' });
+    setHud({ kaudi: 0, hearts: HEARTS, progress: 0, spin: 1, friends: '', boss: -1, power: 1 });
     finishedRef.current = false;
     score.beginSession();
     setPhase('playing');
@@ -248,7 +252,8 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
     const first = won && !daily && levelNo > highestBefore;
     const nw = first ? weaponOpeningAt(levelNo + 1) : null;
     const up = first ? upgradeAt(levelNo) : null;
-    setResult({ won, stars, score: pts, kaudi: s.kaudiCount, total: level.kaudi.length, calmed: s.calmedCount, canContinue, newWeapon: nw ?? undefined, upgrade: up ?? undefined });
+    const br = first && levelNo % KINGDOM_SIZE === 0 ? BRACELETS[levelNo / KINGDOM_SIZE - 1]?.id : undefined;
+    setResult({ won, stars, score: pts, kaudi: s.kaudiCount, total: level.kaudi.length, calmed: s.calmedCount, canContinue, newWeapon: nw ?? undefined, upgrade: up ?? undefined, bracelet: br });
     setPhase('result');
     // a run that can still carry on from a flag isn't scored yet
     if (canContinue) { finishedRef.current = false; return; }
@@ -289,7 +294,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
       if (phaseRef.current === 'playing' && !pausedRef.current) {
         acc += dt;
         const k = held.current;
-        const inp: Input = { dir: k.right && !k.left ? 1 : k.left && !k.right ? -1 : 0, jump: k.jump, attack: k.attack, dash: k.dash, special: k.special };
+        const inp: Input = { dir: k.right && !k.left ? 1 : k.left && !k.right ? -1 : 0, jump: k.jump, attack: k.attack, dash: k.dash, special: k.special, power: !!k.power };
         if (pendingWeapon.current) { inp.weapon = pendingWeapon.current; pendingWeapon.current = null; }
         while (acc >= DT && s.status === 'playing') { step(s, level, inp); inp.weapon = undefined; acc -= DT; }
         if (s.weapon !== inHandRef.current) { inHandRef.current = s.weapon; setInHand(s.weapon); }
@@ -303,7 +308,10 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
           hudFriends.current = friends;
           if (added) { setFriendNote(`${FRIENDS[added].emoji} ${FRIENDS[added].name} joined: ${FRIENDS[added].help}!`); window.setTimeout(() => setFriendNote(null), 3500); }
         }
-        setHud((h) => (h.kaudi !== s.kaudiCount || h.hearts !== s.hearts || Math.abs(h.progress - progress) > 0.01 || Math.abs(h.spin - spin) > 0.04 || h.friends !== friends ? { kaudi: s.kaudiCount, hearts: s.hearts, progress, spin, friends } : h));
+        // the boss bar shows once Veer reaches the arena
+        const boss = s.boss && level.boss && s.hero.x >= level.boss.x0 - 2 ? s.boss.hp : -1;
+        const power = 1 - Math.max(0, s.powerCd) / POWER_CD;
+        setHud((h) => (h.kaudi !== s.kaudiCount || h.hearts !== s.hearts || Math.abs(h.progress - progress) > 0.01 || Math.abs(h.spin - spin) > 0.04 || h.friends !== friends || h.boss !== boss || Math.abs(h.power - power) > 0.04 ? { kaudi: s.kaudiCount, hearts: s.hearts, progress, spin, friends, boss, power } : h));
       } else acc = 0;
       try { rendererRef.current?.draw(s); } catch { /* a broken frame shouldn't stop the game */ }
       raf = requestAnimationFrame(loop);
@@ -341,7 +349,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
   keyRef.current = (e, down) => {
     if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
     const k = e.key;
-    const map: Record<string, keyof Held> = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ' ': 'jump', ArrowUp: 'jump', w: 'jump', W: 'jump', j: 'attack', J: 'attack', k: 'special', K: 'special', Shift: 'dash' };
+    const map: Record<string, keyof Held> = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ' ': 'jump', ArrowUp: 'jump', w: 'jump', W: 'jump', j: 'attack', J: 'attack', k: 'special', K: 'special', Shift: 'dash', l: 'power', L: 'power' };
     const act = map[k];
     if (act) {
       e.preventDefault();
@@ -432,6 +440,12 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
       <div className="relative mx-3 rounded-3xl overflow-hidden border border-white/10 select-none" style={{ touchAction: 'none' }} onContextMenu={(e) => e.preventDefault()}>
         <canvas ref={canvasRef} className="block w-full" style={{ height: 'min(58dvh, 66vw)' }} />
         {loading && <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-white text-sm font-bold">Getting the level ready…</div>}
+        {hud.boss >= 0 && level.boss && phase === 'playing' && (
+          <div className="absolute top-2 inset-x-0 mx-auto w-[70%] max-w-xs" aria-label={`${level.boss.name}: ${hud.boss} of ${level.boss.hp}`}>
+            <p className="text-center text-white text-[11px] font-black drop-shadow">{hud.boss > 0 ? `${level.boss.name} · hit it while it's dizzy` : `${level.boss.name} is calm. Ring the bell!`}</p>
+            <div className="h-2 rounded-full bg-black/50 overflow-hidden"><div className="h-full bg-red-500 transition-all" style={{ width: `${(hud.boss / level.boss.hp) * 100}%` }} /></div>
+          </div>
+        )}
         {friendNote && phase === 'playing' && <p role="status" className="absolute top-3 inset-x-0 mx-auto w-fit max-w-[90%] px-3 py-1.5 rounded-full bg-black/70 text-white text-xs font-bold text-center">{friendNote}</p>}
         {phase === 'ready' && !loading && (
           <button onClick={start} className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 text-center p-4">
@@ -459,6 +473,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
               {result.canContinue && <button onClick={carryOn} className="w-full mt-3 py-3 rounded-2xl bg-emerald-400 text-black font-black">🚩 Carry on from the flag</button>}
               {result.canContinue && <p className="text-white/50 text-[11px] mt-1">The level then gives 1 star.</p>}
               {result.newWeapon && <p className="mt-2 rounded-2xl bg-emerald-400/15 border border-emerald-300/40 p-2 text-emerald-200 text-sm font-black">{WEAPONS[result.newWeapon].emoji} New weapon: {WEAPONS[result.newWeapon].name}!<span className="block text-[11px] font-bold text-white/70">{WEAPONS[result.newWeapon].line} Pick it on the next level.</span></p>}
+              {result.bracelet && <p className="mt-2 rounded-2xl bg-sky-400/15 border border-sky-300/40 p-2 text-sky-200 text-sm font-black">{BRACELETS.find((b) => b.id === result.bracelet)!.emoji} {BRACELETS.find((b) => b.id === result.bracelet)!.name}!<span className="block text-[11px] font-bold text-white/70">{BRACELETS.find((b) => b.id === result.bracelet)!.line} Use it with the Power button or L.</span></p>}
               {result.upgrade && <p className="mt-2 rounded-2xl bg-amber-400/15 border border-amber-300/40 p-2 text-amber-200 text-sm font-black">⬆ Upgrade: {weaponTitle(result.upgrade, (tiers[result.upgrade] ?? 0) + 1, level.kingdom)}<span className="block text-[11px] font-bold text-white/70">Stronger, longer reach and faster.</span></p>}
               {result.won && <p className="text-3xl mt-1" aria-label={`${result.stars} stars`}>{'★'.repeat(result.stars)}<span className="text-white/20">{'★'.repeat(3 - result.stars)}</span></p>}
               <p className="text-white/70 text-sm mt-2">🐚 {result.kaudi}/{result.total} · 💚 {result.calmed} calmed · {fmt(result.score)} points</p>
@@ -483,6 +498,12 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
         </div>
         <div className="flex gap-2 items-end">
           <div className="flex flex-col gap-2">
+            {bracelets.length > 0 && (
+              <button aria-label={hud.power >= 1 ? 'Bracelet power, ready' : 'Bracelet power, charging'} className={`${btn} relative overflow-hidden w-14 h-10 bg-white/10 text-white text-[11px]`} {...hold('power')}>
+                <span className="absolute inset-x-0 bottom-0 bg-sky-400/70" style={{ height: `${Math.round(hud.power * 100)}%` }} aria-hidden="true" />
+                <span className="relative">{BRACELETS.find((b) => b.id === bracelets[bracelets.length - 1])!.emoji} Power</span>
+              </button>
+            )}
             <button aria-label="Dash" className={`${btn} w-14 h-12 bg-sky-400 text-black text-[11px] active:bg-sky-300`} {...hold('dash')}>💨 Dash</button>
             <button aria-label={hud.spin >= 1 ? 'Spin, ready' : 'Spin, charging'} className={`${btn} relative overflow-hidden w-14 h-12 bg-white/10 text-white text-[11px]`} {...hold('special')}>
               <span className="absolute inset-x-0 bottom-0 bg-amber-400/70" style={{ height: `${Math.round(hud.spin * 100)}%` }} aria-hidden="true" />
@@ -502,7 +523,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
           <button aria-label="Jump" className={`${btn} w-20 h-20 bg-emerald-400 text-black text-sm active:bg-emerald-300`} {...hold('jump')}>⬆<span className="block text-[11px]">Jump</span></button>
         </div>
       </div>
-      <p className="text-white/45 text-[11px] text-center px-4 pt-2">Keys: ← → run · Space jump · J attack · K spin · Shift dash · 1–0 / Q E weapons · Esc pause</p>
+      <p className="text-white/45 text-[11px] text-center px-4 pt-2">Keys: ← → run · Space jump · J attack · K spin · Shift dash · 1–0 / Q E weapons · L power · Esc pause</p>
     </>
   );
 }
