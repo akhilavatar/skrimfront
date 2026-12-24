@@ -400,6 +400,8 @@ function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo:
             <div className="flex justify-center gap-1 my-2">
               {[1, 2, 3].map((s) => <Star key={s} className={`w-8 h-8 ${s <= result.stars ? 'text-amber-300 fill-amber-300' : 'text-white/20'}`} />)}
             </div>
+            {result.stars > 0 && !special && levelNo === 10 * WORLD_SIZE && <p className="text-amber-200 text-sm my-2">{t('gameEnd')}</p>}
+            {result.stars > 0 && !special && levelNo % WORLD_SIZE === 0 && levelNo < 10 * WORLD_SIZE && <p className="text-amber-200 text-sm my-2">{t('worldEnd')}</p>}
             <p className="text-white/80 text-sm">{t('rightOf', { r: result.right, n: round.items.length })}</p>
             {result.stars === 0 && <p className="text-white/60 text-xs mt-1">{t('lostLine')}</p>}
             <p className="text-white font-bold mt-2">{t('score', { n: fmt(result.score) })}</p>

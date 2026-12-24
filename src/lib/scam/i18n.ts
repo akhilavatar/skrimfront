@@ -58,6 +58,8 @@ export const T: Record<string, Row> = {
   help4: ['A wrong answer shows you the clue you missed.'],
   help5: ['Fast right answers score more. 3 stars for every answer right.'],
   sound: ['Sound'],
+  worldEnd: ['World finished! The next world is open. 🛡️'],
+  gameEnd: ['You finished all 10 worlds. You are a true Scam Buster! Share what you learned with your family. 🏆'],
   daily: ['Daily round'],
   dailyLine: ['Same for everyone today'],
   weekly: ['Weekly challenge'],

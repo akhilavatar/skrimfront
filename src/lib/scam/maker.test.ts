@@ -35,6 +35,12 @@ describe('UPI Scam Buster round maker', () => {
     expect(getRound(1000).items.length).toBe(12);
   });
 
+  it('all 10 worlds are made: 10,000 rounds', () => {
+    expect(levelsAvailable()).toBe(10_000);
+    expect(getRound(10_000).kind).toBe('finale');
+    expect(getRound(9_500).thread).toBe(true);
+  });
+
   it('a round is the same every time it is made', () => {
     expect(makeRaw(1, 457, 1)).toEqual(makeRaw(1, 457, 1));
   });
