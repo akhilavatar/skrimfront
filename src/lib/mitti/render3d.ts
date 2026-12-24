@@ -120,6 +120,29 @@ export function create3D(canvas: HTMLCanvasElement, season: SeasonDef, opts: Ren
     }
   });
 
+  // the farm animals, on the open ground around the house
+  {
+    const a = season.animals ?? {};
+    const spots = tiles.filter(({ ch }) => ch === 'G' || ch === '.').map(({ x, y }) => [x, y] as const);
+    const h = tiles.find(({ ch }) => ch === 'H');
+    if (h) spots.sort((p, q) => Math.hypot(p[0] - h.x, p[1] - h.y) - Math.hypot(q[0] - h.x, q[1] - h.y));
+    let k = 0;
+    const put = (g: THREE.Group) => { const sp = spots[k++ % Math.max(1, spots.length)]; if (!sp) return; g.position.set(sp[0] + 0.5, 0, sp[1] + 0.5); g.rotation.y = (k * 1.3) % (Math.PI * 2); scene.add(g); };
+    const beast = (body: string, w: number, hgt: number, horns = false) => {
+      const g = new THREE.Group();
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, hgt, hgt * 0.8), lambert(body)); b.position.y = hgt * 0.9; b.castShadow = true; g.add(b);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(hgt * 0.5, hgt * 0.5, hgt * 0.45), lambert(body)); head.position.set(w / 2 + hgt * 0.2, hgt * 1.2, 0); g.add(head);
+      for (const dx of [-w / 3, w / 3]) for (const dz of [-hgt * 0.25, hgt * 0.25]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, hgt * 0.6, 0.05), lambert(body)); leg.position.set(dx, hgt * 0.3, dz); g.add(leg); }
+      if (horns) for (const dz of [-0.06, 0.06]) { const hn = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.12, 4), lambert('#e7e5e4')); hn.position.set(w / 2 + hgt * 0.2, hgt * 1.5, dz); g.add(hn); }
+      return g;
+    };
+    for (let n = 0; n < (a.cow ?? 0); n++) put(beast('#f5f5f4', 0.5, 0.28, true));
+    for (let n = 0; n < (a.bullock ?? 0); n++) { const g = new THREE.Group(); const l = beast('#a16207', 0.5, 0.3, true); l.position.z = -0.15; const r = beast('#a16207', 0.5, 0.3, true); r.position.z = 0.15; g.add(l, r); put(g); }
+    for (let n = 0; n < (a.goat ?? 0); n++) { const g = new THREE.Group(); const one = beast('#44403c', 0.3, 0.18, true); one.position.x = -0.15; const two = beast('#d6d3d1', 0.28, 0.17); two.position.x = 0.2; two.position.z = 0.2; g.add(one, two); put(g); }
+    if (a.hen) { const g = new THREE.Group(); for (let n = 0; n < Math.min(6, a.hen); n++) { const hen = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5), lambert(n % 2 ? '#b45309' : '#fafaf9')); hen.position.set(((n * 37) % 60) / 100 - 0.3, 0.06, ((n * 53) % 60) / 100 - 0.3); g.add(hen); } put(g); }
+    for (let n = 0; n < (a.bees ?? 0); n++) { const g = new THREE.Group(); for (let b = 0; b < 2; b++) { const box = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), lambert('#facc15')); box.position.set(b * 0.28 - 0.14, 0.12, 0); g.add(box); } put(g); }
+  }
+
   // bird perches (shown once put up)
   tiles.forEach(({ x, y }, i) => {
     const g = new THREE.Group();

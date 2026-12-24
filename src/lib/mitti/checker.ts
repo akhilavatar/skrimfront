@@ -55,6 +55,8 @@ export function plainDay(s: State, season: SeasonDef): void {
     if (best !== undefined) act(s, season, { type: 'perch', i: best });
   }
   for (const [t, i] of fields.filter(([t]) => t.pest > 30).sort((a, b) => b[0].pest - a[0].pest)) { if (s.work <= 0 || s.stock.neem <= 0) break; act(s, season, { type: 'neem', i }); }
+  // 0c. feed the cow, bullocks and goats every other day (fed animals give dung, milk and pull the plough)
+  if (s.hungry >= 1 && !s.fedToday) act(s, season, { type: 'feed' });
   // 1. harvest what's ripe
   for (const [, i] of fields) if (canDo(s, season, { type: 'harvest', i }).ok) act(s, season, { type: 'harvest', i });
   // 2. water the driest growing plots
