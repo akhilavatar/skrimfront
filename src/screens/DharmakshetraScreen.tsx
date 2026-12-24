@@ -36,6 +36,7 @@ import { markSceneSeen, sceneAt, sceneSeen, visible, type Scene } from '../lib/d
 import { loadStoryGate } from '../lib/dharma/storyApi';
 import { StoryScene } from '../components/dharma/StoryScene';
 import { StoryBook } from '../components/dharma/StoryBook';
+import { Chakravyuha } from '../components/dharma/Chakravyuha';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
 const BROTHER_EMOJI: Record<BrotherId, string> = { yudhishthira: '🔱', bhima: '🔨', arjuna: '🏹', nakula: '🐎', sahadeva: '👁️' };
@@ -69,7 +70,7 @@ const partsMade = () => Math.ceil(levelsAvailable() / PART_SIZE);
 
 // ---------------------------------------------------------------- the map
 
-function LevelMap({ all, onPlay, onSpecial }: { all: PartProgress; onPlay: (n: number) => void; onSpecial: (w: Special) => void }) {
+function LevelMap({ all, onPlay, onSpecial, onChakra }: { all: PartProgress; onPlay: (n: number) => void; onSpecial: (w: Special) => void; onChakra: () => void }) {
   const { t } = useDharmaT();
   const [saved, setSaved] = useState<Saved>(loadSaved);
   const [punyaOpen, setPunyaOpen] = useState(false);
@@ -111,6 +112,11 @@ function LevelMap({ all, onPlay, onSpecial }: { all: PartProgress; onPlay: (n: n
           <span className="text-2xl" aria-hidden="true">🪷</span>
           <span className="flex-1"><span className="block text-white font-black text-sm">{t('punyaTitle')}</span><span className="block text-white/55 text-[11px]">{t('punyaShort', { n: fmt(punyaLeft(stars, saved)) })}</span></span>
           <span className="text-white/40 text-xs">›</span>
+        </button>
+        <button onClick={onChakra} className="w-full rounded-2xl p-3 mb-3 flex items-center gap-3 text-left border border-amber-300/40" style={{ background: 'linear-gradient(135deg, #7f1d1d, #1c1410)' }}>
+          <span className="text-2xl" aria-hidden="true">🌀</span>
+          <span className="flex-1"><span className="block text-white font-black text-sm">{t('chakraTitle')}</span><span className="block text-white/70 text-[11px]">{t('chakraCard')}</span></span>
+          <span className="px-3 py-1.5 rounded-xl bg-amber-300 text-black text-xs font-black">{t('play')}</span>
         </button>
         <div className="grid grid-cols-2 gap-2 mb-4">
           {(['daily', 'weekly'] as const).map((w) => {
@@ -554,7 +560,9 @@ export default function DharmakshetraScreen() {
   const { t } = useDharmaT();
   return (
     <div className="h-[100dvh] bg-[#1c1410] flex flex-col overflow-hidden">
-      {playing > 0 ? (
+      {levelParam === 'chakra' ? (
+        <Chakravyuha onBack={() => nav.toMap()} t={t} />
+      ) : playing > 0 ? (
         <Battle key={levelParam ?? playing} levelNo={playing} special={special} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
         <>
@@ -565,7 +573,7 @@ export default function DharmakshetraScreen() {
               <p className="text-white/55 text-xs">{t('tagline')}</p>
             </div>
           </div>
-          <LevelMap all={all} onPlay={play} onSpecial={(w) => nav.openLevel({ level: w })} />
+          <LevelMap all={all} onPlay={play} onSpecial={(w) => nav.openLevel({ level: w })} onChakra={() => nav.openLevel({ level: 'chakra' })} />
         </>
       )}
     </div>
