@@ -204,8 +204,8 @@ export function createCity(canvas: HTMLCanvasElement, m: CityMap, o: CityOptions
     }
   }
 
-  // actors (rounds 3 on fill this in)
-  const actorHooks: { set: (as: Actor[]) => void; tick: (dt: number) => void; blood: (on: boolean) => void } = { set: () => {}, tick: () => {}, blood: () => {} };
+  // actors: the officer and the people on the streets (vehicles join in round 4)
+  const actorHooks = makeActors(scene, { low, high, mat, geo, blood: o.blood !== false });
 
   // the camera: looks down at a point from behind, at an angle
   const target = new THREE.Vector3(m.hq.x, 0, m.hq.z);
@@ -264,5 +264,80 @@ export function createCity(canvas: HTMLCanvasElement, m: CityMap, o: CityOptions
       wallMesh.dispose(); roofMesh.dispose();
       renderer.dispose();
     },
+  };
+}
+
+// ---------------------------------------------------------------- people
+
+const SKINS = ['#8d5524', '#a0662c', '#c68642', '#7a4a1f', '#b07040', '#9a5b2e'];
+const CLOTHES = ['#b91c1c', '#1d4ed8', '#047857', '#a21caf', '#ca8a04', '#0e7490', '#9a3412', '#f8fafc', '#4b5563', '#be185d', '#65a30d', '#7c3aed'];
+const LEGS = ['#1f2937', '#374151', '#78350f', '#1e3a8a', '#f5f5f4', '#44403c'];
+
+interface Figure { g: THREE.Group; body: THREE.Group; legL: THREE.Group; legR: THREE.Group; armL: THREE.Group; armR: THREE.Group; kind: Actor['kind'] }
+type MatFn = (c: string, extra?: THREE.MeshLambertMaterialParameters) => THREE.MeshLambertMaterial;
+type GeoFn = <G extends THREE.BufferGeometry>(g: G) => G;
+
+/** A low-poly person: legs that swing, a body, a head, arms; the officer wears a dark jacket with a made-up Crime Branch patch. */
+function figure(kind: Actor['kind'], tint: number, low: boolean, mat: MatFn, geo: GeoFn): Figure {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const seg = low ? 5 : 7;
+  const officer = kind === 'officer';
+  const skin = SKINS[tint % SKINS.length];
+  const top = officer ? '#1e293b' : kind === 'foe' ? '#3f3f46' : CLOTHES[tint % CLOTHES.length];
+  const legsC = officer ? '#a68a4a' : LEGS[(tint >> 1) % LEGS.length];
+  const leg = (side: number) => {
+    const p = new THREE.Group(); p.position.set(side * 0.13, 0.9, 0);
+    const l = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.1, 0.09, 0.9, seg)), mat(legsC)); l.position.y = -0.45; p.add(l);
+    body.add(p); return p;
+  };
+  const legL = leg(-1), legR = leg(1);
+  const torso = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.22, 0.25, 0.72, seg)), mat(top)); torso.position.y = 1.26; body.add(torso);
+  const head = new THREE.Mesh(geo(new THREE.IcosahedronGeometry(0.19, low ? 0 : 1)), mat(skin)); head.position.y = 1.83; body.add(head);
+  const hair = new THREE.Mesh(geo(new THREE.SphereGeometry(0.2, seg, 4, 0, Math.PI * 2, 0, Math.PI / 2)), mat(tint % 5 === 4 ? '#9ca3af' : '#111827')); hair.position.y = 1.86; body.add(hair);
+  if (officer) {
+    const patch = new THREE.Mesh(geo(new THREE.BoxGeometry(0.12, 0.08, 0.02)), mat('#facc15')); patch.position.set(0.1, 1.42, 0.24); body.add(patch);
+    const belt = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.255, 0.255, 0.07, seg)), mat('#3f2a14')); belt.position.y = 0.92; body.add(belt);
+  }
+  const arm = (side: number) => {
+    const p = new THREE.Group(); p.position.set(side * 0.3, 1.55, 0);
+    const a = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.065, 0.06, 0.66, 5)), mat(officer ? '#1e293b' : skin)); a.position.y = -0.31; p.add(a);
+    body.add(p); return p;
+  };
+  const armL = arm(-1), armR = arm(1);
+  if (kind === 'suspect' || kind === 'foe') {
+    const ring = new THREE.Mesh(geo(new THREE.RingGeometry(0.55, 0.7, 18)), new THREE.MeshBasicMaterial({ color: kind === 'foe' ? '#ef4444' : '#f59e0b', transparent: true, opacity: 0.7, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; g.add(ring);
+  }
+  return { g, body, legL, legR, armL, armR, kind };
+}
+
+function makeActors(scene: THREE.Scene, o: { low: boolean; high: boolean; mat: MatFn; geo: GeoFn; blood: boolean }) {
+  const figs = new Map<string, Figure>();
+  let list: Actor[] = [];
+  let blood = o.blood;
+  return {
+    set(as: Actor[]) {
+      list = as;
+      const keep = new Set(as.map((a) => a.id));
+      for (const [id, f] of figs) if (!keep.has(id)) { scene.remove(f.g); figs.delete(id); }
+      for (const a of as) {
+        let f = figs.get(a.id);
+        if (!f || f.kind !== a.kind) {
+          if (f) scene.remove(f.g);
+          f = figure(a.kind, a.tint ?? 0, o.low, o.mat, o.geo);
+          f.g.traverse((x) => { if ((x as THREE.Mesh).isMesh) (x as THREE.Mesh).castShadow = o.high; });
+          scene.add(f.g); figs.set(a.id, f);
+        }
+        f.g.position.set(a.x, 0, a.z);
+        f.g.rotation.y = a.rot;
+        const sw = Math.sin(a.anim ?? 0) * Math.min(1, (a.anim ?? 0) ? 0.7 : 0);
+        f.legL.rotation.x = sw; f.legR.rotation.x = -sw;
+        f.armL.rotation.x = -sw * 0.8; f.armR.rotation.x = sw * 0.8;
+        f.body.rotation.x = a.down ? -Math.PI / 2 + 0.1 : 0;
+        f.body.position.y = a.down ? 0.25 : 0;
+      }
+    },
+    tick(_dt: number) { void list; void blood; },
+    blood(on: boolean) { blood = on; },
   };
 }
