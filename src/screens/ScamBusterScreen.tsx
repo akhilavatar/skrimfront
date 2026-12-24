@@ -27,7 +27,10 @@ import { cachedAll, highestDone, levelOpen, loadAll, nextInWorld, saveLevel, sta
 import { drawPhone } from '../lib/scam/draw';
 import { loadSound, saveSound, ScamSound } from '../lib/scam/sound';
 import { useScamT } from '../lib/scam/i18n';
-import { learnForWorld, loadParents, PARENTS_TIME } from '../lib/scam/learn';
+import { learnForWorld, loadLight, loadParents, PARENTS_TIME } from '../lib/scam/learn';
+import { cardText, msgText } from '../lib/scam/msgLangs';
+import { pattern as patternOf } from '../lib/scam/content';
+import type { Item } from '../lib/scam/content';
 import { LearnSheet } from '../components/scam/LearnSheet';
 import { SettingsSheet } from '../components/scam/SettingsSheet';
 
@@ -208,7 +211,10 @@ function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo:
   const nextOpen = !special && levelNo < levelsAvailable();
   const theme = useMemo(() => phoneTheme(round?.world ?? 1, highestDone(all)), [round, all]);
   const item = round?.items[index];
-  const shown = useMemo(() => (item ? renderItem(item) : null), [item]);
+  const [light] = useState(loadLight);
+  /** A message in the player's language (English where it isn't translated yet). */
+  const show = useCallback((it: Item) => renderItem(it, msgText(lang, it.pid, patternOf(it.pid).from)), [lang]);
+  const shown = useMemo(() => (item ? show(item) : null), [item, show]);
 
   const sound = () => { if (!soundRef.current) soundRef.current = new ScamSound(soundOn); return soundRef.current; };
 
@@ -217,12 +223,12 @@ function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo:
     const c = canvasRef.current;
     if (!c || !shown) return;
     // in a long con, the earlier messages of the thread stay above the new one
-    const before = round?.thread ? round.items.slice(0, index).map((it) => renderItem(it).body) : undefined;
+    const before = round?.thread ? round.items.slice(0, index).map((it) => show(it).body) : undefined;
     drawPhone(c, {
       kind: shown.kind, from: shown.from, body: shown.body, before, stamp: t('practice'), practiceLine: t('practiceLine'), sub: t(`kind_${shown.kind}`),
       amount: shown.amount, screen: shown.screen, qrSeed: (round?.seed ?? 1) * 31 + index,
       labels: { request: t('payRequest'), received: t('received'), pay: t('payBtn'), decline: t('declineBtn'), scan: t('scanToPay'), onCall: t('onCall') },
-    }, theme, { big: parents });
+    }, theme, { big: parents, light });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, lang, theme, index]);
   useEffect(() => { redraw(); }, [redraw, phase]);
@@ -243,7 +249,7 @@ function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo:
       try { if (stars > specialStars(special)) localStorage.setItem(specialKey(special), String(stars)); } catch { /* ignore */ }
     } else void scorePlay.submitFinalScore(score, { level: levelNo, won });
     if (won) {
-      confetti({ particleCount: stars === 3 ? 140 : 80, spread: 75, origin: { y: 0.6 } });
+      if (!light) confetti({ particleCount: stars === 3 ? 140 : 80, spread: 75, origin: { y: 0.6 } });
       if (!special) void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -403,7 +409,7 @@ function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo:
         {round.check && <button disabled={phase !== 'playing' || !!feedback} onClick={() => answer('check')} className={`${parents ? 'py-6 text-base' : 'py-4 text-sm'} rounded-2xl bg-amber-400 text-black font-black disabled:opacity-40`}>↑ {t('check')}</button>}
         <button disabled={phase !== 'playing' || !!feedback} onClick={() => answer('safe')} className={`${parents ? 'py-6 text-xl' : 'py-4 text-base'} rounded-2xl bg-lime-500 text-black font-black disabled:opacity-40`}>{t('safe')} →</button>
       </div>
-      {learnOpen && <LearnSheet start={learnForWorld(item ? worldOfPattern(item.pid, round.world) : round.world)?.id} onClose={() => setLearnOpen(false)} />}
+      {learnOpen && <LearnSheet start={learnForWorld(item ? worldOfPattern(item.pid, round.world) : round.world)?.id} onClose={() => setLearnOpen(false)} cardText={(c) => cardText(lang, c.id)} />}
 
       {help && (
         <div role="dialog" aria-modal="true" className="absolute inset-0 z-20 bg-black/70 flex items-end sm:items-center justify-center">
@@ -440,7 +446,7 @@ function RoundView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo:
             <div className="mt-3 text-left">
               <p className="text-white/70 text-xs font-bold mb-1.5">{t('review')}</p>
               {round.items.map((it, i) => {
-                const g = given[i], r = renderItem(it), right = !!g?.answer && isRight(round, it, g.answer);
+                const g = given[i], r = show(it), right = !!g?.answer && isRight(round, it, g.answer);
                 return (
                   <div key={i} className={`rounded-xl p-2.5 mb-1.5 border ${right ? 'border-lime-400/30 bg-lime-400/5' : 'border-red-400/30 bg-red-400/5'}`}>
                     <p className="text-white text-xs font-black">{right ? '✓' : '✗'} {r.title} · {verdictWord(rightAnswer(round, it))}</p>
@@ -475,14 +481,14 @@ export default function ScamBusterScreen() {
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
   useEffect(() => { reload(); }, [reload]);
   const play = (n: number) => nav.openLevel({ level: String(n) });
-  const { t } = useScamT();
+  const { t, lang } = useScamT();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [learnOpen, setLearnOpen] = useState(false);
 
   return (
     <div className="h-[100dvh] bg-[#0a121a] flex flex-col overflow-hidden">
       {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
-      {learnOpen && <LearnSheet onClose={() => setLearnOpen(false)} />}
+      {learnOpen && <LearnSheet onClose={() => setLearnOpen(false)} cardText={(c) => cardText(lang, c.id)} />}
       {playing > 0 ? (
         <RoundView key={levelParam ?? playing} levelNo={playing} special={special} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (

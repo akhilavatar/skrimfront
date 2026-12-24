@@ -4,13 +4,15 @@
  */
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { loadParents, saveParents } from '../../lib/scam/learn';
+import { loadLight, loadParents, saveLight, saveParents } from '../../lib/scam/learn';
+import { LANGS, setLang } from '../../lib/scam/i18n';
 import { loadSound, saveSound } from '../../lib/scam/sound';
 import { useScamT } from '../../lib/scam/i18n';
 
 export function SettingsSheet({ onClose, onParents }: { onClose: () => void; onParents?: (on: boolean) => void }) {
-  const { t } = useScamT();
+  const { t, lang } = useScamT();
   const [parents, setParents] = useState(loadParents);
+  const [light, setLight] = useState(loadLight);
   const [sound, setSound] = useState(loadSound);
   const row = (label: string, line: string, on: boolean, flip: () => void) => (
     <button onClick={flip} role="switch" aria-checked={on} className="w-full flex items-center gap-3 rounded-2xl bg-white/5 border border-white/10 p-3 mb-2 text-left">
@@ -24,6 +26,15 @@ export function SettingsSheet({ onClose, onParents }: { onClose: () => void; onP
         <p className="text-white font-black text-lg mb-3">{t('settings')}</p>
         {row(t('parents'), t('parentsLine'), parents, () => { const v = !parents; setParents(v); saveParents(v); onParents?.(v); })}
         {row(t('sound'), t('soundLine'), sound, () => { const v = !sound; setSound(v); saveSound(v); })}
+        {row(t('lightMode'), t('lightModeLine'), light, () => { const v = !light; setLight(v); saveLight(v); })}
+        <p className="text-white font-black text-sm mt-3 mb-2">{t('language')}</p>
+        <div className="flex flex-wrap gap-2">
+          {LANGS.map((l) => (
+            <button key={l.code} onClick={() => setLang(l.code)} aria-pressed={lang === l.code}
+              className={`px-3 py-2 rounded-xl text-sm font-bold border ${lang === l.code ? 'bg-sky-300 text-black border-sky-300' : 'bg-white/5 text-white border-white/10'}`}>{l.name}</button>
+          ))}
+        </div>
+        {lang !== 'en' && <p className="text-white/55 text-xs mt-2">{t('englishMessages')}</p>}
         <button onClick={onClose} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">{t('close')}</button>
       </div>
     </div>,

@@ -5,6 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import { getLang, LANGS, setLang, type Lang } from '../awaaz/i18n';
+import { LANG_ROWS } from './i18nLangs';
 
 export { getLang, setLang, LANGS, type Lang };
 
@@ -67,6 +68,10 @@ export const T: Record<string, Row> = {
   help4: ['A wrong answer shows you the clue you missed.'],
   help5: ['Fast right answers score more. 3 stars for every answer right.'],
   sound: ['Sound'],
+  lightMode: ['Light mode for older phones'],
+  lightModeLine: ['Less sparkle, runs faster'],
+  language: ['Language'],
+  englishMessages: ['Most practice messages are in English for now; world 1 is in your language.'],
   worldEnd: ['World finished! The next world is open. 🛡️'],
   gameEnd: ['You finished all 10 worlds. You are a true Scam Buster! Share what you learned with your family. 🏆'],
   daily: ['Daily round'],
@@ -138,6 +143,9 @@ export const T: Record<string, Row> = {
   clue_qrName: ['The name after scanning isn’t who you mean to pay'],
   clue_mule: ['Passing on other people’s money is a crime'],
 };
+
+// Hindi, Telugu, Tamil and Kannada (for a native speaker to check) join the English
+for (const [k, row] of Object.entries(LANG_ROWS)) if (T[k]) T[k] = [T[k][0], ...row];
 
 const IDX: Record<Lang, number> = { en: 0, hi: 1, te: 2, ta: 3, kn: 4 };
 

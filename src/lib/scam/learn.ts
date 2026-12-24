@@ -89,5 +89,9 @@ const PARENTS_KEY = 'scam_parents_mode';
 /** Parents mode: bigger text and buttons, and twice the time. */
 export function loadParents(): boolean { try { return localStorage.getItem(PARENTS_KEY) === '1'; } catch { return false; } }
 export function saveParents(on: boolean) { try { localStorage.setItem(PARENTS_KEY, on ? '1' : '0'); } catch { /* ignore */ } }
+const LIGHT_KEY = 'scam_light_mode';
+/** Light mode for older phones: plainer drawing and no confetti. */
+export function loadLight(): boolean { try { return localStorage.getItem(LIGHT_KEY) === '1'; } catch { return false; } }
+export function saveLight(on: boolean) { try { localStorage.setItem(LIGHT_KEY, on ? '1' : '0'); } catch { /* ignore */ } }
 /** How much longer rounds last in Parents mode. */
 export const PARENTS_TIME = 2;

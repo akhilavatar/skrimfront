@@ -83,18 +83,19 @@ function drawWords(g: CanvasRenderingContext2D, line: string, x: number, y: numb
 }
 
 /** Sets the canvas size to its shown size (sharp on high-density screens) and returns the drawing size. */
-export function fitCanvas(c: HTMLCanvasElement): { w: number; h: number; g: CanvasRenderingContext2D } | null {
+export function fitCanvas(c: HTMLCanvasElement, light = false): { w: number; h: number; g: CanvasRenderingContext2D } | null {
   const g = c.getContext('2d');
   if (!g) return null;
-  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  // light mode (older phones): draw at normal density, which is much less work
+  const dpr = light ? 1 : Math.min(3, window.devicePixelRatio || 1);
   const w = c.clientWidth || 320, h = c.clientHeight || 560;
   if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   return { w, h, g };
 }
 
-export function drawPhone(c: HTMLCanvasElement, v: PhoneView, theme: World, opts: { big?: boolean } = {}) {
-  const fit = fitCanvas(c);
+export function drawPhone(c: HTMLCanvasElement, v: PhoneView, theme: World, opts: { big?: boolean; light?: boolean } = {}) {
+  const fit = fitCanvas(c, opts.light);
   if (!fit) return;
   const { w, h, g } = fit;
   g.clearRect(0, 0, w, h);
