@@ -75,6 +75,12 @@ export interface ScenarioDef {
   works?: WorkDef[];
   /** the age the scenario is set in (1 if not given) */
   age?: Age;
+  /**
+   * Games with friends: the people playing, in seat order (player 0, 1, …),
+   * each with a start town and money. Bots fill the seats after them.
+   * Solo scenarios leave this out: you are player 0.
+   */
+  humans?: { name: string; start: number; money: number }[];
 }
 
 export interface Workshop { id: number; owner: number; town: number; good: GoodId; stock: number; /** a mill (Age 2) makes twice as much */ mill?: boolean }
@@ -163,11 +169,12 @@ export const ageOf = (def: ScenarioDef): Age => def.age ?? 1;
 
 export function newGame(def: ScenarioDef, opts: { helpers?: string[] } = {}): State {
   const fresh = { routes: [], served: [], earned: 0, spent: 0, trust: 1, hundi: null, kept: 0, broken: 0, gifts: {}, rails: [], warehouses: [], units: {}, onlineUnits: 0, festivalUnits: 0, helpers: [] };
-  const you: Player = { id: 0, name: 'you', bot: null, start: def.start.town, money: def.start.money, ...fresh, routes: [], served: [], rails: [], warehouses: [], units: {}, helpers: [...(opts.helpers ?? [])] };
-  const bots: Player[] = def.bots.map((b, i) => ({ id: i + 1, name: b.name, bot: { style: b.style, level: b.level }, start: b.start, money: b.money, ...fresh, routes: [], served: [], gifts: {}, rails: [], warehouses: [], units: {}, helpers: [] }));
+  const people = def.humans ?? [{ name: 'you', start: def.start.town, money: def.start.money }];
+  const humans: Player[] = people.map((h, i) => ({ id: i, name: h.name, bot: null, start: h.start, money: h.money, ...fresh, routes: [], served: [], gifts: {}, rails: [], warehouses: [], units: {}, helpers: i === 0 && !def.humans ? [...(opts.helpers ?? [])] : [] }));
+  const bots: Player[] = def.bots.map((b, i) => ({ id: people.length + i, name: b.name, bot: { style: b.style, level: b.level }, start: b.start, money: b.money, ...fresh, routes: [], served: [], gifts: {}, rails: [], warehouses: [], units: {}, helpers: [] }));
   const card = cardFor(def, 1);
   return {
-    def, turn: 1, current: 0, actionsLeft: def.actions, players: [you, ...bots], workshops: [],
+    def, turn: 1, current: 0, actionsLeft: def.actions, players: [...humans, ...bots], workshops: [],
     demand: freshDemand(def, card), bought: {}, card, over: false, log: [], trips: [], nextId: 1,
     works: worksFor(def), funded: {}, solar: {},
   };
