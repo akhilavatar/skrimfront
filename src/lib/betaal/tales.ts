@@ -360,10 +360,12 @@ export function saveTale(p: TaleProgress, id: number, pick: number): TaleProgres
   try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* ignore */ }
   return next;
 }
-/** How many tales are open: the first, plus one more after each finished tale. */
-export function talesOpen(p: TaleProgress): number {
+/** A new tale opens every 40 puzzles on the puzzle path. */
+export const PUZZLES_PER_TALE = 40;
+/** How many tales are open: the first, then one more after each finished tale once you've solved 40 more puzzles. */
+export function talesOpen(p: TaleProgress, puzzlesSolved = Infinity): number {
   let n = 1;
-  while (n < TALES.length && p.done[TALES[n - 1].id] !== undefined) n++;
+  while (n < TALES.length && p.done[TALES[n - 1].id] !== undefined && puzzlesSolved >= n * PUZZLES_PER_TALE) n++;
   return n;
 }
 /** True when the pick matches the king's answer (any pick counts on the tale with no answer). */

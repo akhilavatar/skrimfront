@@ -5,11 +5,11 @@
  */
 import { useState } from 'react';
 import { BookOpen, ChevronRight, Lock } from 'lucide-react';
-import { agreesWithKing, loadTales, saveTale, talesOpen, TALES, type Tale } from '../../lib/betaal/tales';
+import { agreesWithKing, loadTales, PUZZLES_PER_TALE, saveTale, talesOpen, TALES, type Tale } from '../../lib/betaal/tales';
 
 export interface TalesText {
   tales: string; taleNo: (n: number) => string; read: string; next: string; question: string; kingSays: string;
-  agree: string; disagree: string; silent: string; back: string; lockedTale: string; again: string;
+  agree: string; disagree: string; silent: string; back: string; lockedTale: string; lockedPuzzles: (n: number) => string; again: string;
 }
 
 function Card({ cast, text, step, of }: { cast: string[]; text: string; step: number; of: number }) {
@@ -25,12 +25,12 @@ function Card({ cast, text, step, of }: { cast: string[]; text: string; step: nu
   );
 }
 
-export function TalesView({ tt }: { tt: TalesText }) {
+export function TalesView({ tt, puzzlesSolved }: { tt: TalesText; puzzlesSolved: number }) {
   const [progress, setProgress] = useState(loadTales);
   const [open, setOpen] = useState<Tale | null>(null);
   const [step, setStep] = useState(0);
   const [pick, setPick] = useState<number | null>(null);
-  const opened = talesOpen(progress);
+  const opened = talesOpen(progress, puzzlesSolved);
 
   if (!open) {
     return (
@@ -44,7 +44,7 @@ export function TalesView({ tt }: { tt: TalesText }) {
               <span className="text-2xl w-8 text-center">{locked ? <Lock className="w-4 h-4 inline" /> : t.cast[0][0]}</span>
               <span className="flex-1 min-w-0">
                 <span className="block text-xs text-indigo-200">{tt.taleNo(t.id)}</span>
-                <span className="block font-semibold truncate">{locked ? tt.lockedTale : t.title}</span>
+                <span className="block font-semibold truncate">{locked ? (progress.done[TALES[i - 1]?.id] !== undefined ? tt.lockedPuzzles(i * PUZZLES_PER_TALE) : tt.lockedTale) : t.title}</span>
               </span>
               {done ? <span className="text-amber-300 text-sm">✓</span> : !locked && <ChevronRight className="w-4 h-4" />}
             </button>

@@ -11,7 +11,10 @@ export type SceneMood = 'walk' | 'right' | 'wrong';
 
 const STARS = Array.from({ length: 36 }, (_, i) => ({ x: (i * 97) % 400, y: (i * 53) % 120, r: 0.6 + ((i * 7) % 3) * 0.4, d: (i % 5) * 0.6 }));
 
-export function BetaalScene({ mood, still = false }: { mood: SceneMood; still?: boolean }) {
+/** Vikram's lantern and robe colours and Betaal's face (0 to 9), from the puzzle path's looks. */
+export interface SceneLook { lantern?: string; robe?: string; face?: number }
+
+export function BetaalScene({ mood, still = false, look = {} }: { mood: SceneMood; still?: boolean; look?: SceneLook }) {
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -30,6 +33,7 @@ export function BetaalScene({ mood, still = false }: { mood: SceneMood; still?: 
   }, [still]);
   const layer = (depth: number) => ({ transform: `translate(${tilt.x * depth}px, ${tilt.y * depth * 0.5}px)`, transition: 'transform 0.4s ease-out' });
   const flying = mood === 'wrong';
+  const face = look.face ?? 0;
 
   return (
     <div ref={box} className="relative w-full overflow-hidden rounded-3xl" style={{ aspectRatio: '4 / 3', perspective: 600 }}>
@@ -78,10 +82,17 @@ export function BetaalScene({ mood, still = false }: { mood: SceneMood; still?: 
           <g transform="translate(176 168)" style={{ animation: mood === 'walk' ? 'bt-walk 1.2s ease-in-out infinite' : undefined }}>
             <ellipse cx="0" cy="72" rx="26" ry="5" fill="#000" opacity="0.35" />
             <path d="M-12 34 L-16 70 L-6 70 L-2 44 L2 44 L6 70 L16 70 L12 34 Z" fill="#5a2a1a" />
-            <path d="M-18 4 Q0 -4 18 4 L14 38 L-14 38 Z" fill="#8c1d2c" />
+            <path d="M-18 4 Q0 -4 18 4 L14 38 L-14 38 Z" fill={look.robe ?? '#8c1d2c'} />
             <path d="M-18 4 L-26 30" stroke="#e0b07a" strokeWidth="5" strokeLinecap="round" />
             <path d="M18 4 L28 -6" stroke="#e0b07a" strokeWidth="5" strokeLinecap="round" />
             <line x1="-24" y1="28" x2="-30" y2="60" stroke="#cfd6e0" strokeWidth="2.5" />
+            {look.lantern && (
+              <g transform="translate(-27 34)">
+                <circle r="9" fill={look.lantern} opacity="0.25" />
+                <rect x="-3.5" y="-4" width="7" height="9" rx="2" fill={look.lantern} />
+                <line x1="0" y1="-4" x2="0" y2="-8" stroke="#3a2a1a" strokeWidth="1" />
+              </g>
+            )}
             <circle cx="0" cy="-8" r="10" fill="#e0b07a" />
             <path d="M-9 -15 L-7 -24 L-3 -18 L0 -26 L3 -18 L7 -24 L9 -15 Z" fill="#f2c230" />
             <path d="M-6 -4 Q0 0 6 -4" stroke="#3a1f12" strokeWidth="1.5" fill="none" />
@@ -90,8 +101,16 @@ export function BetaalScene({ mood, still = false }: { mood: SceneMood; still?: 
           <g transform="translate(196 140)">
             <g style={{ animation: flying ? 'bt-fly 1.6s ease-in forwards' : 'bt-bob 1.8s ease-in-out infinite' }}>
               <path d="M-12 0 C-14 -22 14 -22 12 0 C12 10 8 18 4 24 L0 18 L-4 24 C-8 18 -12 10 -12 0 Z" fill="#e8f0ff" opacity="0.95" />
-              <circle cx="-5" cy="-6" r="3.4" fill="#1b2350" /><circle cx="5" cy="-6" r="3.4" fill="#1b2350" />
-              <circle cx="-4" cy="-7" r="1" fill="#fff" /><circle cx="6" cy="-7" r="1" fill="#fff" />
+              {face === 1 ? <><circle cx="-5" cy="-6" r="3.4" fill="#1b2350" /><path d="M2 -6 h6" stroke="#1b2350" strokeWidth="1.6" /></>
+                : face === 2 ? <><path d="M-8 -6 h6 M2 -6 h6" stroke="#1b2350" strokeWidth="1.6" /></>
+                : face === 7 ? <><text x="-9" y="-3" fontSize="7" fill="#e0a800">★</text><text x="1" y="-3" fontSize="7" fill="#e0a800">★</text></>
+                : <><circle cx="-5" cy="-6" r={face === 3 ? 4.2 : 3.4} fill="#1b2350" /><circle cx="5" cy="-6" r={face === 3 ? 4.2 : 3.4} fill="#1b2350" />
+                  <circle cx="-4" cy="-7" r="1" fill="#fff" /><circle cx="6" cy="-7" r="1" fill="#fff" /></>}
+              {face === 5 && <path d="M-7 1 Q-3 -1 0 1 Q3 -1 7 1" stroke="#1b2350" strokeWidth="1.6" fill="none" />}
+              {face === 8 && <><circle cx="-8" cy="0" r="2" fill="#ff9eb5" opacity="0.7" /><circle cx="8" cy="0" r="2" fill="#ff9eb5" opacity="0.7" /></>}
+              {face === 9 && <path d="M-6 -15 L-4 -20 L-1 -16 L1 -21 L3 -16 L6 -20 L7 -15 Z" fill="#f2c230" />}
+              {face === 6 && <rect x="-3" y="2" width="6" height="3" fill="#fff" stroke="#1b2350" strokeWidth="0.8" />}
+              {face === 4 && <ellipse cx="0" cy="6" rx="2" ry="2.5" fill="#ff7a8a" />}
               <path d={mood === 'right' ? 'M-5 3 Q0 8 5 3' : 'M-6 2 Q0 9 6 2 Z'} stroke="#1b2350" strokeWidth="1.6" fill={mood === 'right' ? 'none' : '#1b2350'} />
             </g>
           </g>
