@@ -436,6 +436,7 @@ const GAME_ART: Record<string, { emoji: string; bg: string }> = {
   mitti:        { emoji: "🌱", bg: "from-amber-700 via-lime-500 to-green-300" },
   teer:         { emoji: "🏹", bg: "from-sky-600 via-cyan-500 to-amber-300" },
   betaal:       { emoji: "🌙", bg: "from-indigo-900 via-violet-700 to-amber-200" },
+  vanik:        { emoji: "🐂", bg: "from-amber-800 via-orange-500 to-yellow-300" },
 };
 
 const CATEGORIES = [
@@ -451,6 +452,7 @@ const GAMES = [
   { id: "mitti",         title: "Mitti",           category: "indian",   mode: "Solo · Grow a living farm" },
   { id: "teer",          title: "Swayamvar Teer",  category: "indian",   mode: "Solo · Hit the fish's eye" },
   { id: "betaal",        title: "Vikram aur Betaal", category: "indian", mode: "Solo · One riddle every night" },
+  { id: "vanik",         title: "Vanik",           category: "indian",   mode: "Solo · Grow a trading house" },
   { id: "gilli",         title: "Gilli Danda",     category: "indian",   mode: "Solo · Level Up" },
   { id: "lagori",        title: "Lagori",           category: "indian",   mode: "Solo · Level Up" },
   { id: "kancha",        title: "Kancha Strike",    category: "indian",   mode: "Solo · Level Up" },

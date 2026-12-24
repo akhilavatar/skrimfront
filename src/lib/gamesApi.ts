@@ -66,6 +66,8 @@ export const REAL_SCORE_GAME_TYPES = [
   "teer_play", "teer_daily", "teer_weekly",
   // Vikram aur Betaal: a puzzle path level, the daily riddle streak, the weekly riddle (the last two scored by the server).
   "betaal_puzzle", "betaal_daily", "betaal_weekly",
+  // Vanik (trading strategy): a scenario, the daily scenario, the weekly region challenge.
+  "vanik_play", "vanik_daily", "vanik_weekly",
 ] as const;
 export type RealScoreGameType = (typeof REAL_SCORE_GAME_TYPES)[number];
 
@@ -99,6 +101,7 @@ export const CLIENT_GAME_ID_TO_REAL_TYPE: Record<string, RealScoreGameType> = {
   mitti: "mitti_play", mittidaily: "mitti_daily", mittiweekly: "mitti_weekly", mittisoil: "mitti_soil",
   teer: "teer_play", teerdaily: "teer_daily", teerweekly: "teer_weekly",
   betaal: "betaal_puzzle", betaaldaily: "betaal_daily", betaalweekly: "betaal_weekly",
+  vanik: "vanik_play", vanikdaily: "vanik_daily", vanikweekly: "vanik_weekly",
 };
 
 export interface GameSession {
