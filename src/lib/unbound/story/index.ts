@@ -5,5 +5,7 @@ import { FRAUD } from './fraud';
 import { GAADI } from './gaadi';
 import { DAWA } from './dawa';
 import { ZAMEEN } from './zameen';
+import { RET } from './ret';
+import { PARDA } from './parda';
 
-export const STORIES: StorySpec[][] = [HAFTA, FRAUD, GAADI, DAWA, ZAMEEN];
+export const STORIES: StorySpec[][] = [HAFTA, FRAUD, GAADI, DAWA, ZAMEEN, RET, PARDA];
