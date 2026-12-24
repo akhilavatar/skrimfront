@@ -369,6 +369,64 @@ export const SCENES: Scene[] = [
     ],
   },
   {
+    id: 'p6_council', part: 6, at: 5040, title: 'The council at Upaplavya',
+    panels: [
+      P('palace', [{ kind: 'prince', x: 0.3, label: 'Yudhishthira', colour: '#ca8a04' }, { kind: 'krishna', x: 0.5, label: 'Krishna' }, { kind: 'king', x: 0.72, label: 'Drupada' }],
+        'The Pandavas ask for their kingdom back. Duryodhana will not return it. Their friends gather at Upaplavya and send an envoy to Hastinapur, hoping for peace.'),
+    ],
+  },
+  {
+    id: 'p6_choice', part: 6, at: 5100, title: 'Krishna’s choice',
+    panels: [
+      P('palace', [{ kind: 'krishna', x: 0.5, label: 'Krishna' }, { kind: 'prince', x: 0.25, label: 'Duryodhana', colour: '#7c2d12' }, { kind: 'prince', x: 0.78, label: 'Arjuna' }],
+        'Arjuna and Duryodhana both come to Krishna for help. Krishna offers one of them his great Narayani army, and the other himself alone, unarmed, who will not fight. Arjuna chooses Krishna. Duryodhana is glad to take the army.'),
+    ],
+  },
+  {
+    id: 'p6_shalya', part: 6, at: 5200, title: 'Shalya on the road', storyOnly: true,
+    panels: [
+      P('field', [{ kind: 'king', x: 0.35, label: 'Shalya' }, { kind: 'prince', x: 0.65, label: 'Duryodhana', colour: '#7c2d12' }],
+        'King Shalya, the twins’ uncle, marches to join the Pandavas. On the way Duryodhana welcomes him with feasts, and Shalya, thinking his nephews arranged them, promises a wish. Duryodhana asks him to fight on his side.'),
+    ],
+  },
+  {
+    id: 'p6_mission', part: 6, at: 5300, title: 'The peace mission', storyOnly: true,
+    panels: [
+      P('court', [{ kind: 'krishna', x: 0.5, label: 'Krishna' }, { kind: 'king', x: 0.2, label: 'Dhritarashtra' }, { kind: 'prince', x: 0.8, label: 'Duryodhana', colour: '#7c2d12' }],
+        'Krishna goes to Hastinapur himself. He asks for just five villages for the five brothers. Duryodhana says he will not give up even as much land as the point of a needle.'),
+      P('court', [{ kind: 'krishna', x: 0.5, label: 'Krishna', scale: 1.4 }, { kind: 'crowd', x: 0.15 }, { kind: 'crowd', x: 0.85 }],
+        'When Duryodhana tries to seize him, Krishna shows the court his universal form. Then he leaves. Peace has failed.'),
+    ],
+  },
+  {
+    id: 'p6_kunti', part: 6, at: 5500, title: 'Kunti and Karna', storyOnly: true,
+    panels: [
+      P('river', [{ kind: 'queen', x: 0.35, label: 'Kunti' }, { kind: 'warrior', x: 0.65, label: 'Karna', colour: '#b45309' }],
+        'By the river, Kunti tells Karna that he is her first son, the eldest of the Pandavas. Karna will not leave Duryodhana, who stood by him. But he promises that he will not kill any of her sons except Arjuna, so she will always have five.'),
+    ],
+  },
+  {
+    id: 'p6_commanders', part: 6, at: 5600, title: 'The commanders',
+    panels: [
+      P('battlefield', [{ kind: 'warrior', x: 0.3, label: 'Dhrishtadyumna', colour: '#0e7490' }, { kind: 'elder', x: 0.72, label: 'Bhishma' }],
+        'Seven armies gather for the Pandavas under Dhrishtadyumna, Draupadi’s brother. Eleven armies gather for the Kauravas under Bhishma.'),
+    ],
+  },
+  {
+    id: 'p6_conch', part: 6, at: 5900, title: 'The conches',
+    panels: [
+      P('battlefield', [{ kind: 'krishna', x: 0.35, label: 'Krishna' }, { kind: 'prince', x: 0.55, label: 'Arjuna' }, { kind: 'crowd', x: 0.85 }],
+        'At dawn the armies face each other on the field of Kurukshetra. Bhishma blows his conch, and Krishna answers with the Panchajanya, Arjuna with the Devadatta.'),
+    ],
+  },
+  {
+    id: 'p6_blessings', part: 6, at: 6000, after: true, title: 'Asking the elders',
+    panels: [
+      P('battlefield', [{ kind: 'prince', x: 0.35, label: 'Yudhishthira', colour: '#ca8a04' }, { kind: 'elder', x: 0.65, label: 'Bhishma' }],
+        'Before the first arrow, Yudhishthira puts down his weapons and walks across to the Kaurava side. He bows to Bhishma, Drona, Kripa and Shalya and asks for their blessing. Each blesses him. Then the war begins.'),
+    ],
+  },
+  {
     // the Gita scene: a few lines of the Sanskrit original (public domain) with the meaning in plain words
     id: 'gita', part: 6, at: 5990, title: 'The song at Kurukshetra',
     panels: [
