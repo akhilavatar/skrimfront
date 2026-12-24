@@ -178,7 +178,7 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
     // railway colony: a train line runs past the end of the ground
     for (const dx of [-0.7, 0.7]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(80, 0.08, 0.08), lambert('#6b7280')); rail.position.copy(P(0, end + 8 + dx, 0.05)); scene.add(rail); }
     const train = new THREE.Mesh(new THREE.BoxGeometry(14, 2.6, 2.6), lambert('#1d4ed8')); train.position.copy(P(-10, end + 8, 1.4)); scene.add(train);
-  } else if (over.gully === 7) {
+  } else if (over.gully === 7 && !opts.light) {
     // monsoon: grey sky, and rain streaks
     const drops = new THREE.Group();
     const dropMat = new THREE.MeshBasicMaterial({ color: '#cbd5e1', transparent: true, opacity: 0.5 });
