@@ -29,6 +29,8 @@ export interface CropDef {
   height: number;
   /** a pulse: fixes nitrogen from the air into the soil */
   pulse?: boolean;
+  /** a trap crop: pests go to it first and friendly insects live in it */
+  trap?: boolean;
 }
 
 export const CROPS: Record<string, CropDef> = {
@@ -36,6 +38,8 @@ export const CROPS: Record<string, CropDef> = {
   jowar: { id: 'jowar', name: 'Jowar', emoji: '🌾', days: 24, water: 2.0, feed: 0.55, seasons: ['kharif', 'rabi'], yieldKg: 40, price: 32, green: '#4d7c0f', ripe: '#d6a35c', height: 1.1 },
   bajra: { id: 'bajra', name: 'Bajra', emoji: '🌾', days: 20, water: 1.4, feed: 0.45, seasons: ['kharif', 'zaid'], yieldKg: 32, price: 28, green: '#65a30d', ripe: '#a8a29e', height: 1.0 },
   ragi: { id: 'ragi', name: 'Ragi', emoji: '🌾', days: 22, water: 1.7, feed: 0.4, seasons: ['kharif', 'rabi'], yieldKg: 30, price: 38, green: '#3f6212', ripe: '#9a3412', height: 0.7 },
+  // a trap crop for every region: marigold draws pests away and feeds friendly insects
+  genda: { id: 'genda', name: 'Genda (marigold)', emoji: '🌼', days: 20, water: 1.2, feed: 0.2, seasons: ['kharif', 'rabi', 'zaid'], yieldKg: 12, price: 60, green: '#4d7c0f', ripe: '#f97316', height: 0.6, trap: true },
   tur: { id: 'tur', name: 'Tur (red gram)', emoji: '🫘', days: 30, water: 1.3, feed: -0.5, seasons: ['kharif'], yieldKg: 18, price: 95, green: '#15803d', ripe: '#b45309', height: 1.2, pulse: true },
 };
 

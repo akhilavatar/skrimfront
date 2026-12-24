@@ -31,6 +31,14 @@ function pickSeed(s: State, season: SeasonDef): string | null {
   return score(best) < 0 ? null : best;
 }
 
+/** How many field plots touch a tile (a good place for a bird perch). */
+function fieldsNear(s: State, i: number): number {
+  const x = i % s.w, y = Math.floor(i / s.w);
+  let n = 0;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const nx = x + dx, ny = y + dy; if (nx >= 0 && ny >= 0 && nx < s.w && ny < s.h && s.tiles[ny * s.w + nx].kind === 'field') n++; }
+  return n;
+}
+
 /** One day of plain farming. */
 export function plainDay(s: State, season: SeasonDef): void {
   const fields = fieldTiles(s);
@@ -39,6 +47,14 @@ export function plainDay(s: State, season: SeasonDef): void {
     const g = s.tiles.findIndex((t) => t.kind === 'grass');
     if (g >= 0) act(s, season, { type: 'dig', i: g });
   }
+  // 0b. pests: make neem spray when they show up, put up bird perches
+  if (s.tiles.some((t) => t.pest > 0) && s.stock.neem < 2) act(s, season, { type: 'makeNeem' });
+  if (season.pests && s.tiles.filter((t) => t.perch).length < 2) {
+    const spots = s.tiles.map((t, i) => i).filter((i) => s.tiles[i].kind === 'path' && !s.tiles[i].perch);
+    const best = spots.sort((a, b) => fieldsNear(s, b) - fieldsNear(s, a))[0];
+    if (best !== undefined) act(s, season, { type: 'perch', i: best });
+  }
+  for (const [t, i] of fields.filter(([t]) => t.pest > 30).sort((a, b) => b[0].pest - a[0].pest)) { if (s.work <= 0 || s.stock.neem <= 0) break; act(s, season, { type: 'neem', i }); }
   // 1. harvest what's ripe
   for (const [, i] of fields) if (canDo(s, season, { type: 'harvest', i }).ok) act(s, season, { type: 'harvest', i });
   // 2. water the driest growing plots

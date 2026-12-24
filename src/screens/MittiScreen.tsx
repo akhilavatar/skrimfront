@@ -24,6 +24,12 @@
  * bunds (🧱) hold rain in a plot; a farm pond (🕳️, dug on grass) catches
  * rain for watering; drip lines (🚿) water a plot a little every day with no
  * work and half the water. Keys 8 bund, 9 drip, 0 dig.
+ *
+ * Pests and friends (round 4): pests arrive on the season's pest days, grow
+ * on stressed plants and spread to the same crop next door. Neem spray (🌿,
+ * made at the house from a tree's leaves), bird perches (🪶), friendly
+ * insects in mulch and flowers, and a marigold (genda) trap-crop border make
+ * them leave. Nothing is killed. Keys M neem, F perch.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -44,11 +50,12 @@ import { create2D } from '../lib/mitti/render2d';
 const fmt = (n: number) => n.toLocaleString('en-IN');
 /** Real seconds in one game day at normal speed. */
 const DAY_SECONDS = 6;
-type Tool = 'plough' | 'sow' | 'water' | 'harvest' | 'mulch' | 'compost' | 'jeevamrut' | 'bund' | 'drip' | 'dig';
+type Tool = 'plough' | 'sow' | 'water' | 'harvest' | 'mulch' | 'compost' | 'jeevamrut' | 'bund' | 'drip' | 'dig' | 'neem' | 'perch';
 const TOOLS: { id: Tool; emoji: string }[] = [
   { id: 'plough', emoji: '⛏️' }, { id: 'sow', emoji: '🌱' }, { id: 'water', emoji: '💧' }, { id: 'harvest', emoji: '🌾' },
   { id: 'mulch', emoji: '🍂' }, { id: 'compost', emoji: '🟤' }, { id: 'jeevamrut', emoji: '🫙' },
   { id: 'bund', emoji: '🧱' }, { id: 'drip', emoji: '🚿' }, { id: 'dig', emoji: '🕳️' },
+  { id: 'neem', emoji: '🌿' }, { id: 'perch', emoji: '🪶' },
 ];
 
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
@@ -290,6 +297,8 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
     if (k === 'ArrowDown') { e.preventDefault(); move(0, 1); return; }
     if (k >= '1' && k <= '9') { setTool(TOOLS[Number(k) - 1].id); return; }
     if (k === '0') { setTool('dig'); return; }
+    if (k === 'm' || k === 'M') { setTool('neem'); return; }
+    if (k === 'f' || k === 'F') { setTool('perch'); return; }
     if (k === 'b' || k === 'B') { houseJob({ type: 'brew' }); return; }
     if (k === ' ' || k === 'Enter') { e.preventDefault(); if (phaseRef.current === 'result') { if (result?.won && nextOpen) onNext(); else start(); } else use(selectedRef.current); return; }
     if (k === 'n' || k === 'N') { nextDay(); return; }
@@ -343,17 +352,19 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
     const can = canDo(stateRef.current!, season, a);
     if (!can.ok) { say(t(`why_${can.why}`)); return; }
     act(stateRef.current!, season, a); stateRef.current!.events.length = 0;
-    say(t(a.type === 'brew' ? 'brewStarted' : 'seedsTreated', { n: BREW_DAYS }));
+    say(t(a.type === 'brew' ? 'brewStarted' : a.type === 'makeNeem' ? 'neemMade' : 'seedsTreated', { n: BREW_DAYS }));
     refresh();
   };
   const st = s.stock;
+  const pestPlots = s.tiles.filter((x) => x.pest > 0).length;
 
   const onCanvas = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const i = rendererRef.current?.pick(e.clientX - r.left, e.clientY - r.top) ?? -1;
     if (i < 0) return;
     setSelected(i);
-    if (phaseRef.current === 'playing' && (s.tiles[i].kind === 'field' || (tool === 'dig' && s.tiles[i].kind === 'grass'))) use(i);
+    const kind = s.tiles[i].kind;
+    if (phaseRef.current === 'playing' && (kind === 'field' || (tool === 'dig' && kind === 'grass') || (tool === 'perch' && (kind === 'grass' || kind === 'path')))) use(i);
   };
 
   return (
@@ -390,6 +401,8 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
         <div className="flex gap-3 mt-1 text-[11px] font-bold text-white/60">
           <span>🍂 {st.mulch}</span><span>🟤 {st.compost}</span><span>🐄 {st.dung}</span>
           {st.drip > 0 && <span>🚿 {st.drip}</span>}
+          {st.neem > 0 && <span>🌿 {st.neem}</span>}
+          {pestPlots > 0 && <span className="text-amber-300">🐛 {pestPlots}</span>}
           <span>🫙 {st.jeevamrut}{st.brewing.length ? ` (+${st.brewing.length * BREW_DOSES} ${t('inDays', { n: Math.min(...st.brewing) })})` : ''}</span>
         </div>
       </div>
@@ -404,7 +417,7 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
               <p className="text-white font-black">{season.name}</p>
               <p className="text-white/70 text-xs mt-1">{t('ready_line')}</p>
               <ul className="text-white/60 text-[11px] mt-2 space-y-0.5 list-disc pl-4">
-                {(season.id >= 16 ? ['help9', 'help10', 'help4'] : season.stock ? ['help6', 'help7', 'help8', 'help4'] : ['help2', 'help4', 'help5']).map((k) => <li key={k}>{t(k)}</li>)}
+                {(season.pests ? ['help11', 'help12', 'help4'] : season.id >= 16 ? ['help9', 'help10', 'help4'] : season.stock ? ['help6', 'help7', 'help8', 'help4'] : ['help2', 'help4', 'help5']).map((k) => <li key={k}>{t(k)}</li>)}
               </ul>
               <button autoFocus onClick={start} className="w-full mt-3 py-3 rounded-2xl bg-lime-400 text-black font-black">{t('start')}</button>
             </div>
@@ -437,7 +450,8 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
       <div className="mx-3 mt-2 min-h-[64px] rounded-2xl bg-white/5 border border-white/10 p-2.5 shrink-0">
         {!tile ? <p className="text-white/50 text-xs">{t('pickPlot')}</p>
           : tile.kind === 'pond' ? <p className="text-white/70 text-xs">🫧 {t('pondLine')}</p>
-          : tile.kind === 'grass' ? <p className="text-white/50 text-xs">{t('grassLine')}</p>
+          : tile.kind === 'grass' ? <p className="text-white/50 text-xs">{tile.perch ? `🪶 ${t('perchLine')} ` : ''}{t('grassLine')}</p>
+          : tile.kind === 'path' && tile.perch ? <p className="text-white/70 text-xs">🪶 {t('perchLine')}</p>
           : tile.kind !== 'field' ? <p className="text-white/50 text-xs">{t('notField')}</p>
           : (
             <div className="space-y-1">
@@ -448,6 +462,7 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
               <Bar value={tile.food} colour="#f59e0b" label={t('food')} />
               <Bar value={tile.life} colour="#a3e635" label={t('life')} />
               {tile.mulch > 0 && <Bar value={tile.mulch} colour="#d6b98c" label={t('mulchLeft')} />}
+              {tile.pest > 0 && <Bar value={tile.pest} colour="#f97316" label={t('pests')} />}
               {(tile.bund || tile.drip) && <p className="text-[11px] text-white/60">{tile.bund ? `🧱 ${t('hasBund')} ` : ''}{tile.drip ? `🚿 ${t('hasDrip')}` : ''}</p>}
               {tile.plant?.rotation && tile.plant.rotation !== 1 ? <p className="text-[11px] text-white/60">{tile.plant.rotation > 1 ? t('afterPulse') : t('sameCrop')}</p> : null}
             </div>
@@ -457,6 +472,7 @@ function Farm({ seasonNo, all, onSaved, onMap, onNext }: { seasonNo: number; all
       <div className="mx-3 mt-2 mb-[calc(var(--bottom-nav-h)+0.75rem)] shrink-0">
         <div className="flex gap-2 mb-2">
           <button onClick={() => houseJob({ type: 'brew' })} disabled={phase === 'result'} className="flex-1 py-2 rounded-xl bg-white/10 text-white text-xs font-black disabled:opacity-40">🫙 {t('brew')} <span className="text-white/50">(🐄 1 · 💪 2)</span></button>
+          <button onClick={() => houseJob({ type: 'makeNeem' })} disabled={phase === 'result'} className="flex-1 py-2 rounded-xl bg-white/10 text-white text-xs font-black disabled:opacity-40">🌿 {t('makeNeem')}</button>
           <button onClick={() => houseJob({ type: 'treat', crop: seed })} disabled={phase === 'result'} className="flex-1 py-2 rounded-xl bg-white/10 text-white text-xs font-black disabled:opacity-40">🧪 {t('treat', { crop: cropOf(seed).name })}</button>
         </div>
         {tool === 'sow' && (

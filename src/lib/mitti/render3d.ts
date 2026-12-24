@@ -59,6 +59,11 @@ export function create3D(canvas: HTMLCanvasElement, season: SeasonDef, opts: Ren
   const bunds: (THREE.Group | null)[] = [];
   const drips: (THREE.Mesh | null)[] = [];
   const ponds: THREE.Mesh[] = [];
+  const bugs: (THREE.Points | null)[] = [];
+  const perches: THREE.Group[] = [];
+  const bugGeo = new THREE.BufferGeometry();
+  { const p = new Float32Array(12 * 3); for (let k = 0; k < 12; k++) { p[k * 3] = ((k * 37) % 80) / 100 - 0.4; p[k * 3 + 1] = 0.2 + ((k * 53) % 70) / 100; p[k * 3 + 2] = ((k * 71) % 80) / 100 - 0.4; } bugGeo.setAttribute('position', new THREE.BufferAttribute(p, 3)); }
+  const bugMat = new THREE.PointsMaterial({ color: '#1c1917', size: low ? 0.09 : 0.06 });
   const bundMat = lambert(th.soilDry), dripMat = lambert('#1f2937');
   const mulchMat = lambert('#d6b98c');
   const nStalks = low ? 4 : 9;
@@ -78,6 +83,7 @@ export function create3D(canvas: HTMLCanvasElement, season: SeasonDef, opts: Ren
       const bg = new THREE.Group();
       for (const [w, d, px, pz] of [[0.98, 0.06, 0, -0.47], [0.98, 0.06, 0, 0.47], [0.06, 0.98, -0.47, 0], [0.06, 0.98, 0.47, 0]] as const) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, d), bundMat); b.position.set(px, 0.06, pz); bg.add(b); }
       bg.position.set(cx, 0, cz); bg.visible = false; scene.add(bg); bunds[i] = bg;
+      const bg2 = new THREE.Points(bugGeo, bugMat); bg2.position.set(cx, 0, cz); bg2.visible = false; scene.add(bg2); bugs[i] = bg2;
       const dp = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.03, 0.03), dripMat); dp.position.set(cx, 0.04, cz + 0.15); dp.visible = false; scene.add(dp); drips[i] = dp;
       const pg = new THREE.Group();
       const sm = lambert('#4d7c0f'); stalkMats[i] = sm;
@@ -90,7 +96,7 @@ export function create3D(canvas: HTMLCanvasElement, season: SeasonDef, opts: Ren
       pg.position.set(cx, 0, cz); pg.visible = false; scene.add(pg); plantGroups[i] = pg;
       return;
     }
-    plantGroups[i] = null; furrows[i] = null; mulches[i] = null; bunds[i] = null; drips[i] = null;
+    plantGroups[i] = null; furrows[i] = null; mulches[i] = null; bunds[i] = null; drips[i] = null; bugs[i] = null;
     if (ch === 'G') {
       // a pond can be dug here later
       const p = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.04, 0.9), new THREE.MeshLambertMaterial({ color: '#0ea5e9', transparent: true, opacity: 0.9 }));
@@ -112,6 +118,15 @@ export function create3D(canvas: HTMLCanvasElement, season: SeasonDef, opts: Ren
     } else if (ch === 'G' && !low) {
       for (let k = 0; k < 5; k++) { const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.16, 4), lambert(th.leaf)); tuft.position.set(cx - 0.3 + ((k * 37) % 60) / 100, 0.08, cz - 0.3 + ((k * 53) % 60) / 100); scene.add(tuft); }
     }
+  });
+
+  // bird perches (shown once put up)
+  tiles.forEach(({ x, y }, i) => {
+    const g = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.3, 5), lambert(th.tree)); pole.position.y = 0.65; g.add(pole);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.5, 5), lambert(th.tree)); bar.rotation.z = Math.PI / 2; bar.position.y = 1.28; g.add(bar);
+    const bird = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 5), lambert('#1f2937')); bird.position.set(0.12, 1.38, 0); g.add(bird);
+    g.position.set(x + 0.85, 0, y + 0.15); g.visible = false; g.userData.i = i; scene.add(g); perches.push(g);
   });
 
   // the selected tile's outline
@@ -154,6 +169,7 @@ export function create3D(canvas: HTMLCanvasElement, season: SeasonDef, opts: Ren
       furrows[i]!.visible = t.tilled && !t.plant && t.mulch <= 0;
       const ml = mulches[i]!; ml.visible = t.mulch > 0; ml.scale.y = 0.4 + t.mulch / 100;
       bunds[i]!.visible = t.bund; drips[i]!.visible = t.drip;
+      const bg = bugs[i]!; bg.visible = t.pest > 0 && !!t.plant; if (bg.visible) { bg.scale.setScalar(0.4 + t.pest / 160); bg.rotation.y = performance.now() / 700 + i; }
       const pg = plantGroups[i]!;
       if (!t.plant) { pg.visible = false; return; }
       const c = cropOf(t.plant.crop);
@@ -174,6 +190,7 @@ export function create3D(canvas: HTMLCanvasElement, season: SeasonDef, opts: Ren
     const dusk = Math.max(0, Math.min(1, o.night));
     (scene.background as THREE.Color).copy(skyBottom).lerp(skyTop, 0.3).lerp(new THREE.Color('#1e1b4b'), dusk * 0.6);
     hemi.intensity = 1.1 - dusk * 0.5; sun.intensity = 1.2 - dusk * 0.8;
+    for (const p of perches) p.visible = s.tiles[p.userData.i].perch;
     for (const p of ponds) { const t = s.tiles[p.userData.i]; p.visible = t.kind === 'pond'; if (p.visible) p.position.y = -0.08 + Math.min(1, s.pond / 100) * 0.08; }
     const ww = scene.getObjectByName('wellwater'); if (ww) ww.position.y = 0.02 + (s.well / 100) * 0.12;
     renderer.render(scene, camera);
