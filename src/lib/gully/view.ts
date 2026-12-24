@@ -15,12 +15,16 @@ export interface View {
   stumpsDown: boolean;
   /** the kid who just caught the ball (arms up) */
   catcher: number | null;
+  /** your team cheers (after a 4 or a 6, or a win) */
+  cheer?: boolean;
 }
 export interface Renderer {
   render(v: View): void;
   resize(): void;
   dispose(): void;
 }
-export interface RenderOptions { quality: 'low' | 'medium' | 'high' }
+/** Your kit, as the pictures need it: the bat's colours, your cap and your team-mate. */
+export interface KitLook { bat: string; tape?: string; cap?: string; buddy?: string }
+export interface RenderOptions { quality: 'low' | 'medium' | 'high'; kit?: KitLook }
 export const BALL_COLOUR: Record<string, string> = { tape: '#ef4444', rubber: '#f8fafc', tennis: '#d9f99d', plastic: '#fde047' };
 export const KID_COLOURS = ['#2563eb', '#16a34a', '#db2777', '#ea580c', '#7c3aed', '#0891b2'];

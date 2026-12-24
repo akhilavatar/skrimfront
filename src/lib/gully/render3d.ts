@@ -171,8 +171,18 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
   const batter = makeKid('#f8fafc', '#a16207');
   batter.g.position.copy(P(-0.45, 0)); batter.g.rotation.y = -Math.PI / 2; scene.add(batter.g);
   const batPivot = new THREE.Group(); batPivot.position.copy(P(-0.3, 0.05, 0.95)); scene.add(batPivot);
-  const bat = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.85, 0.05), lambert('#d6a66a'));
+  const kit = opts.kit ?? { bat: '#c8a165' };
+  const bat = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.85, 0.05), lambert(kit.bat));
   bat.position.y = -0.45; batPivot.add(bat);
+  if (kit.tape) for (const y of [-0.25, -0.5, -0.75]) { const tp = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.05, 0.055), lambert(kit.tape)); tp.position.y = y; batPivot.add(tp); }
+  if (kit.cap) {
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), lambert(kit.cap));
+    cap.position.y = 1.28; batter.g.add(cap);
+    const peak = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 0.14), lambert(kit.cap)); peak.position.set(0, 1.29, 0.14); batter.g.add(peak);
+  }
+  // your team-mate waits by the wall and cheers the big hits
+  const buddy = makeKid(kit.buddy ?? '#0891b2');
+  buddy.g.position.copy(P(half - 0.7, -1.6)); buddy.g.rotation.y = Math.PI * 0.8; scene.add(buddy.g);
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.22, 6), lambert('#111827'));
   grip.position.y = 0.05; batPivot.add(grip);
 
@@ -233,6 +243,9 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
       const idle = v.swing > 0 ? 0 : Math.sin(v.t * 2.5) * 0.06;
       batPivot.rotation.set(back + v.swing * (v.loading ? 4.4 : 3.0) + idle, 0, 0.35 - v.swing * 0.5);
       batter.armR.rotation.x = -0.6 - v.swing * 0.8; batter.armL.rotation.x = -0.6 - v.swing * 0.8;
+      buddy.armL.rotation.z = v.cheer ? -2.6 + Math.sin(v.t * 12) * 0.3 : -0.15;
+      buddy.armR.rotation.z = v.cheer ? 2.6 - Math.sin(v.t * 12) * 0.3 : 0.15;
+      buddy.g.position.y = v.cheer ? Math.abs(Math.sin(v.t * 8)) * 0.2 : 0;
       // stumps
       sticks.forEach((s, i) => { s.rotation.x = v.stumpsDown ? -0.9 - i * 0.2 : 0; s.rotation.z = v.stumpsDown ? (i - 1) * 0.5 : 0; });
       // windows: a broken one goes dark and drops glass

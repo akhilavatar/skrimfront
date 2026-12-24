@@ -5,9 +5,9 @@
 import { LANE, type OverDef } from './sim';
 import { gullyTheme } from './theme';
 import { anyBowler } from './maker';
-import { BALL_COLOUR, KID_COLOURS, type Renderer, type View } from './view';
+import { BALL_COLOUR, KID_COLOURS, type KitLook, type Renderer, type View } from './view';
 
-export function create2D(canvas: HTMLCanvasElement, over: OverDef): Renderer {
+export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook): Renderer {
   const th = gullyTheme(over.gully);
   const half = over.lane.width / 2, end = over.lane.end;
   let W = 1, H = 1, dpr = 1;
@@ -90,11 +90,12 @@ export function create2D(canvas: HTMLCanvasElement, over: OverDef): Renderer {
         const bot = pr(dx, -0.7, 0);
         ctx.beginPath(); ctx.moveTo(bot.x, bot.y); ctx.lineTo(top.x, top.y); ctx.stroke();
       }
+      kid(half - 0.7, -1.6, kit?.buddy ?? '#0891b2', !!v.cheer);
       kid(-0.45, 0, '#f8fafc');
       const hand = pr(-0.3, 0.05, 0.95);
       const a = (v.loading ? -2.4 : -1.5) + v.swing * 3;
       const tip = pr(-0.3 + Math.sin(a) * 0.3, 0.05 - Math.sin(a) * 0.85, 0.95 - Math.cos(a) * 0.85);
-      ctx.strokeStyle = '#d6a66a'; ctx.lineWidth = Math.max(3, hand.s * 0.1); ctx.lineCap = 'round';
+      ctx.strokeStyle = kit?.bat ?? '#c8a165'; ctx.lineWidth = Math.max(3, hand.s * 0.1); ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(hand.x, hand.y); ctx.lineTo(tip.x, tip.y); ctx.stroke();
     },
     resize,
