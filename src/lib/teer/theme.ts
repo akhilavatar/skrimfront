@@ -64,6 +64,9 @@ export const ARENAS: ArenaTheme[] = [
   { arena: 5, name: 'Desert fort', emoji: '🏜️', sky: ['#f6d7a0', '#f3e2c0'], ground: '#d9b77e', stone: '#c49a5a', pillar: '#d9a86a', water: '#4f8aa0', light: '#fff0cf', fish: ['#d9534f', '#3fa7a0', '#7b4fa8'], night: 0, fx: { sand: 0.8 }, rules: R({ wind: 1.5, gust: 0.6 }) },
   { arena: 6, name: 'Snowy hill yard', emoji: '🏔️', sky: ['#dfe9f2', '#f4f8fb'], ground: '#eef3f7', stone: '#b8c4cc', pillar: '#8a6a4a', water: '#5f8fae', light: '#ffffff', fish: ['#e8902c', '#d9534f', '#2f6fa8'], night: 0.05, fx: { snow: 0.7 }, rules: R({ wind: 0, draw: 1.25, ripple: 0.02 }) },
   { arena: 7, name: 'Festival ground', emoji: '🎪', sky: ['#ffe0a3', '#ffd0e0'], ground: '#c99a5a', stone: '#a8784a', pillar: '#f2c230', water: '#4f9ab3', light: '#fff4dc', fish: ['#c2185b', '#f2c230', '#1f8a8c'], night: 0, fx: { kites: true, crowd: true }, rules: R({ wind: 1.1, gust: 0.3, ripple: 0.05 }) },
+  { arena: 8, name: 'Boat on the lake', emoji: '⛵', sky: ['#cfe8f2', '#e8f4f8'], ground: '#7a4a26', stone: '#6a3e20', pillar: '#e8dcc4', water: '#3f7f9a', light: '#ffffff', fish: ['#e8902c', '#d9534f', '#f2c230'], night: 0.05, fx: { rock: 0.05 }, rules: R({ wind: 1.1, ripple: 0.15 }) },
+  { arena: 9, name: 'Firefly forest', emoji: '🌳', sky: ['#1f2a24', '#2e3f34'], ground: '#3a4a2a', stone: '#4a5a3a', pillar: '#5a3a24', water: '#284a4e', light: '#c8e6a0', fish: ['#ffcf5a', '#ff8a5a', '#9fe0ff'], night: 0.7, fx: { fireflies: 0.8 }, rules: R({ wind: 0.6, ripple: 0.05 }) },
+  { arena: 10, name: 'The great contest hall', emoji: '🏛️', sky: ['#3a2416', '#5a3a24'], ground: '#e8e0d0', stone: '#c9b89a', pillar: '#d9b45a', water: '#3b6e7e', light: '#ffe6b0', fish: ['#ffd54a', '#d9534f', '#ffffff'], night: 0.35, fx: { grand: true, lamps: true }, rules: R({ wind: 1.2, gust: 0.4, ripple: 0.05 }) },
 ];
 
 export function arenaTheme(arena: number): ArenaTheme {
