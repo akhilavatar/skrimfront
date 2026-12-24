@@ -105,6 +105,28 @@ function himadri(scene: THREE.Scene, span: number, r: Rnd, low: boolean) {
   }
 }
 
+/** Kingdom 6, Sagarika: the sea, coconut palms, a lighthouse, sailing boats far out. */
+function sagarika(scene: THREE.Scene, span: number, r: Rnd, low: boolean) {
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(span + 200, 80), lambert('#0ea5e9'));
+  sea.rotation.x = -Math.PI / 2; sea.position.set(span / 2, -1.2, -45); scene.add(sea);
+  const trunk = lambert('#92400e'), frond = lambert('#15803d');
+  for (let x = -8; x < span; x += (low ? 9 : 5) + r() * 4) {
+    const z = -4 - r() * 5, h = 3 + r() * 1.5;
+    const t = put(scene, cyl(0.12, 0.18, h, 6), trunk, x, h / 2 - 0.6, z); t.rotation.z = (r() - 0.5) * 0.3;
+    for (let i = 0; i < 5; i++) { const f = put(scene, box(1.6, 0.06, 0.35), frond, x + Math.cos(i * 1.26) * 0.7, h - 0.5, z + Math.sin(i * 1.26) * 0.7); f.rotation.y = -i * 1.26; f.rotation.z = -0.35; }
+  }
+  for (let x = 40; x < span; x += 120) {
+    put(scene, cyl(0.8, 1.2, 8, 10), lambert('#f8fafc'), x, 3, -30);
+    put(scene, cyl(0.85, 0.85, 1, 10), lambert('#dc2626'), x, 5.5, -30);
+    put(scene, ball(0.6, 8), new THREE.MeshBasicMaterial({ color: '#fde047' }), x, 7.6, -30);
+  }
+  if (!low) for (let x = 0; x < span; x += 30 + r() * 20) {
+    const z = -25 - r() * 10;
+    put(scene, box(2.5, 0.6, 0.9), lambert('#78350f'), x, -0.6, z);
+    const sail = put(scene, cone(0.9, 2.2, 3), lambert('#fef3c7'), x, 0.9, z); sail.scale.z = 0.15;
+  }
+}
+
 /** Simple trees in the kingdom's colours, for kingdoms whose own scenery comes in a later round. */
 function plain(scene: THREE.Scene, kingdom: number, span: number, seed: number, low: boolean) {
   const th = kingdomTheme(kingdom);
@@ -118,6 +140,7 @@ export function buildScenery(scene: THREE.Scene, kingdom: number, span: number, 
     case 3: return rajgarh(scene, span, r, low);
     case 4: return marubhumi(scene, span, r, low);
     case 5: return himadri(scene, span, r, low);
+    case 6: return sagarika(scene, span, r, low);
     default: return plain(scene, kingdom, span, seed, low);
   }
 }

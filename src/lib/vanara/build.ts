@@ -39,6 +39,11 @@ export const CREATURE_DEFS: Record<string, CreatureDef> = {
   marmot: { w: 0.9, h: 0.45, speed: 1.8, hp: 1 },                                // marmot: pops along low
   eagle: { w: 0.95, h: 0.6, speed: 2.4, hp: 2, fly: { amp: 1.2, period: 1.6 }, flyY: 1.7 }, // golden eagles: high swoops, two hits
   iceBeetle: { w: 1.0, h: 0.75, speed: 0.8, hp: 3, armored: true },             // ice beetle: frozen shell in front
+  // Sagarika, the coast
+  crab: { w: 1.2, h: 0.7, speed: 1.9, hp: 2 },                                   // big crab: scuttles fast, two hits
+  eel: { w: 1.4, h: 0.38, speed: 1.7, hp: 1 },                                   // eel on the wet sand: low and slippery
+  gull: { w: 0.8, h: 0.5, speed: 2.6, hp: 1, fly: { amp: 1.0, period: 1.2 }, flyY: 1.4 }, // seagulls: quick dives
+  seaTurtle: { w: 1.2, h: 0.7, speed: 0.6, hp: 3, armored: true },              // sea turtle: shell in front
 };
 
 export class LevelBuilder {

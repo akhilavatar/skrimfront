@@ -98,6 +98,11 @@ export const PIECES: Piece[] = [
   { name: 'snowLedges', tier: 1, kingdoms: [5], make: (b, k, r) => { const h = b.top; b.ground(3); b.gap(2).ground(3, h + 1.2).shells(1, 2); b.gap(2.2).ground(3, h + 2.2, 'ice'); b.gap(2.2).ground(3, h + 1.2); b.gap(2).ground(5, h); } },
   { name: 'gorgeRope', tier: 1, kingdoms: [5], make: (b, k, r) => { b.ground(5).shells(1, 3); b.hook(1.4, b.top + 4.4, 'rope'); b.hook(7.6, b.top + 4.6, 'rope'); b.gap(14).ground(8).arc(-13, 12, 1.6, 6); } },
   { name: 'iceRun', tier: 2, kingdoms: [5], make: (b, k, r) => { b.ground(14, b.top, 'ice').creature(k.low, 6, 12).shells(3, 4, 0.6); b.gap(3).ground(6, b.top + 0.6); } },
+  // Kingdom 6, Sagarika: fishing boats that bob across the water, a wooden pier, coconut palms, rocks in the surf
+  { name: 'fishingBoat', tier: 1, kingdoms: [6], make: (b, k, r) => { const g = between(r, 9.5, 11.5); b.log(1, b.top + 0.4, 3, 3, 0.3, 5, r() * 6, 'boat').gap(g).ground(8); b.shellAt(b.x - 8 - g / 2, 1.4); } },
+  { name: 'pier', tier: 1, kingdoms: [6], make: (b, k, r) => { const h = b.top; b.ground(3); b.ground(10, h + 1, 'pier').shells(1, 6, 0.6, 1.2).creature(k.walker, 5, 9, h + 1); b.ground(4, h); } },
+  { name: 'palmRope', tier: 1, kingdoms: [6], make: (b, k, r) => { b.ground(5).shells(1, 3); b.hook(1.3, b.top + 4.4, 'branch'); b.gap(9.5).ground(7).fruit(2.5); } },
+  { name: 'surfRocks', tier: 2, kingdoms: [6], make: (b, k, r) => { const h = b.top; b.ground(3); b.gap(2.4).ground(1.6, h + 0.4, 'reef'); b.gap(2.6).ground(1.6, h + 0.9, 'reef').shells(0.3, 1, 1); b.gap(2.6).ground(1.6, h + 0.4, 'reef'); b.gap(2.4).ground(5, h); } },
   // animal friends: free one from its cage, then it helps
   { name: 'haathiWall', tier: 1, from: 31, make: (b, k, r) => { b.ground(6).cage(3, 'haathi').shells(0.5, 2); b.ground(10).crackWall(3.5, 1.4, 4.4).shells(6, 4); } },
   { name: 'morDrop', tier: 1, from: 61, make: (b, k, r) => { const h = b.top; b.ground(6).cage(3, 'mor'); b.ground(4, h + 1.4); b.ground(5, h + 2.8).shells(1, 3); b.gap(8.5).ground(9, h).arc(-8, 7, 0.6, 5); } },
