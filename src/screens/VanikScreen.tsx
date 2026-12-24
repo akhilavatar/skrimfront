@@ -19,10 +19,14 @@ import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { botStep } from '../lib/vanik/bot';
 import { GOODS, type GoodId } from '../lib/vanik/goods';
 import { inr, useVanikT } from '../lib/vanik/i18n';
-import { cachedAll, levelOpen, loadAll, nextInRegion, saveLevel, starsAt, type RegionProgress } from '../lib/vanik/progress';
+import { cachedAll, levelOpen, loadAll, nextInRegion, regionOpen, saveLevel, starsAt, UNLOCK_AFTER, type RegionProgress } from '../lib/vanik/progress';
+import { dailyKey, dailyScenario, MAP_SIZE, REGION_SIZE, specialOf, weekKey, weeklyScenario } from '../lib/vanik/maker';
+import { ageOfMap } from '../lib/vanik/maps';
+import { REGIONS, regionOf, regionsBuilt } from '../lib/vanik/regions';
+import { flagsOpen, HELPERS, helpersOpen, loadFlag, saveFlag, unlockFor, type Unlock } from '../lib/vanik/kit';
 import { getScenario, levelsAvailable } from '../lib/vanik/scenarios';
 import {
-  act, ageOf, dirtyRiver, goalMet, goalValue, happiness, isLegal, millCost, onlinePreview, railCost, workBuilt, legalActions, linkOf, network, newGame, pratishtha, salePreview, scoreFor, starsFor, townOf, workshopsIn,
+  act, ageOf, dirtyRiver, goalMet, goalValue, happiness, isLegal, millCost, onlinePreview, railCost, routeCost, workBuilt, legalActions, linkOf, network, newGame, pratishtha, salePreview, scoreFor, starsFor, townOf, workshopsIn,
   type Action, type Goal, type ScenarioDef, type State,
 } from '../lib/vanik/sim';
 import type { Renderer } from '../lib/vanik/render3d';
@@ -44,55 +48,128 @@ function quality(): 'low' | 'medium' | 'high' {
 }
 
 type TFn = (k: string, v?: Record<string, string | number>) => string;
-export function goalText(t: TFn, g: Goal): string {
+export function goalText(t: TFn, g: Goal, def?: ScenarioDef): string {
   const n = inr(g.target);
-  switch (g.kind) {
-    case 'money': return t('goalMoney', { n });
-    case 'towns': return t('goalTowns', { n });
-    case 'pratishtha': return t('goalPratishtha', { n });
-    case 'workshops': return t('goalWorkshops', { n });
-    case 'beat': return t('goalBeat', { n });
-  }
+  if (g.kind.startsWith('sell_')) return t('goalSell', { n, good: t(g.kind.slice(5)) });
+  if (g.kind === 'reach') return t('goalReach', { n, town: def && g.town !== undefined ? t(townOf(def, g.town).name) : '' });
+  return t(`goal_${g.kind}`, { n });
 }
 
 // ---------------------------------------------------------------- scenario list
 
-function ScenarioList({ all, onPlay }: { all: RegionProgress; onPlay: (n: number) => void }) {
+const SPECIAL_ICON = (local: number) => (local === REGION_SIZE ? '🎪' : local % MAP_SIZE === 0 ? '👑' : local % 10 === 0 ? '⚡' : null);
+const playedKey = (w: 'daily' | 'weekly') => (w === 'daily' ? `vanik_daily_${dailyKey()}` : `vanik_weekly_${weekKey()}`);
+const playedStars = (w: 'daily' | 'weekly') => { try { return Number(localStorage.getItem(playedKey(w)) || 0); } catch { return 0; } };
+
+function ScenarioList({ all, onPlay, onSpecial }: { all: RegionProgress; onPlay: (n: number) => void; onSpecial: (w: 'daily' | 'weekly') => void }) {
   const { t } = useVanikT();
   const avail = levelsAvailable();
-  const next = Math.min(nextInRegion(all, 1), avail);
+  const [region, setRegion] = useState(1);
+  const base = (region - 1) * REGION_SIZE;
+  const next = Math.min(nextInRegion(all, region), avail);
+  const [mapNo, setMapNo] = useState(() => Math.ceil((next - base) / MAP_SIZE));
   const [help, setHelp] = useState(false);
+  const [house, setHouse] = useState(false);
+  const reg = regionOf(region);
+  const from = base + (mapNo - 1) * MAP_SIZE + 1, to = Math.min(avail, from + MAP_SIZE - 1);
+  const nextDef = getScenario(next);
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--bottom-nav-h)+3rem)] w-full">
       <div className="max-w-xl mx-auto w-full">
-        <div className="rounded-2xl p-4 mb-3 border border-white/10" style={{ background: 'linear-gradient(135deg, #78350f, #3f2a1c)' }}>
-          <p className="text-3xl leading-none" aria-hidden="true">🐂</p>
-          <p className="text-white font-black mt-1">{t('region1')}</p>
-          <p className="text-white/70 text-[11px]">{AGE_EMOJI[ageOf(getScenario(next))]} {t(`age${ageOf(getScenario(next))}`)}</p>
-          <p className="text-white/60 text-[11px] font-bold">★ {inr(all[0]?.totalStars ?? 0)}</p>
+        <div className="flex gap-2 overflow-x-auto pb-2 mb-2 -mx-1 px-1">
+          {REGIONS.slice(0, regionsBuilt()).map((rg) => {
+            const isOpen = regionOpen(all, rg.id);
+            return (
+              <button key={rg.id} disabled={!isOpen} onClick={() => { setRegion(rg.id); setMapNo(1); }} aria-label={`${t(rg.name)}${isOpen ? '' : ', locked'}`}
+                className={`shrink-0 min-w-[150px] rounded-2xl p-3 text-left border ${rg.id === region ? 'border-white' : 'border-white/10'} ${isOpen ? '' : 'opacity-40'}`}
+                style={{ background: `linear-gradient(135deg, ${rg.rim}, ${rg.ground})` }}>
+                <p className="text-2xl leading-none">{isOpen ? rg.emoji : '🔒'}</p>
+                <p className="text-white font-black text-sm mt-1">{t(rg.name)}</p>
+                <p className="text-white/60 text-[11px] font-bold">{isOpen ? `★ ${inr(all[rg.id - 1]?.totalStars ?? 0)}` : t('regionLocked', { n: inr((rg.id - 2) * REGION_SIZE + UNLOCK_AFTER) })}</p>
+              </button>
+            );
+          })}
         </div>
         <button onClick={() => onPlay(next)} className="w-full rounded-2xl p-4 mb-3 flex items-center gap-3 text-left bg-gradient-to-r from-orange-500 to-amber-400">
-          <span className="text-3xl" aria-hidden="true">🛒</span>
-          <span className="flex-1"><span className="block text-black font-black">{t('scenario', { n: inr(next) })}</span><span className="block text-black/70 text-xs">{goalText(t, getScenario(next).goal)}</span></span>
+          <span className="text-3xl" aria-hidden="true">{AGE_EMOJI[ageOf(nextDef)]}</span>
+          <span className="flex-1 min-w-0"><span className="block text-black font-black">{t('scenario', { n: inr(next) })}</span><span className="block text-black/70 text-xs truncate">{goalText(t, nextDef.goal, nextDef)}</span></span>
           <span className="px-4 py-2 rounded-xl bg-black text-white text-sm font-black">▶</span>
         </button>
-        <button onClick={() => setHelp(true)} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-4 text-left text-white text-sm font-bold">📜 {t('howTo')}</button>
+        <div className="grid grid-cols-2 gap-2 mb-3">
+          {(['daily', 'weekly'] as const).map((w) => {
+            const done = playedStars(w);
+            return (
+              <button key={w} onClick={() => onSpecial(w)} className="rounded-2xl bg-white/5 border border-white/10 p-3 text-left">
+                <span className="block text-xl" aria-hidden="true">{w === 'daily' ? '🌅' : '🏆'}</span>
+                <span className="block text-white font-black text-sm">{t(w)}</span>
+                <span className="block text-white/55 text-[11px]">{done ? `${'★'.repeat(done)} · ${t('doneToday')}` : t(`${w}Line`)}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="grid grid-cols-2 gap-2 mb-4">
+          <button onClick={() => setHouse(true)} className="rounded-2xl bg-white/5 border border-white/10 p-3 text-left text-white text-sm font-bold">🏠 {t('house')}</button>
+          <button onClick={() => setHelp(true)} className="rounded-2xl bg-white/5 border border-white/10 p-3 text-left text-white text-sm font-bold">📜 {t('howTo')}</button>
+        </div>
         {help && <HelpSheet onClose={() => setHelp(false)} />}
+        {house && <HouseSheet all={all} onClose={() => setHouse(false)} />}
+        <div className="flex gap-1.5 overflow-x-auto pb-2 mb-2 -mx-1 px-1">
+          {reg.maps.map((m, i) => {
+            const first = base + i * MAP_SIZE + 1;
+            const isOpen = levelOpen(all, first);
+            return (
+              <button key={m.key} disabled={!isOpen} onClick={() => setMapNo(i + 1)} className={`shrink-0 px-3 py-2 rounded-xl text-xs font-bold border ${mapNo === i + 1 ? 'border-amber-300 bg-amber-300/15 text-white' : 'border-white/10 bg-white/5 text-white/70'} ${isOpen ? '' : 'opacity-40'}`}>
+                {isOpen ? m.emoji : '🔒'} {t(m.key)}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-white/50 text-[11px] mb-2">{AGE_EMOJI[ageOfMap(mapNo)]} {t(`age${ageOfMap(mapNo)}`)}</p>
         <div className="grid grid-cols-5 gap-2">
-          {Array.from({ length: avail }, (_, i) => i + 1).map((n) => {
+          {Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i).map((n) => {
             const open = levelOpen(all, n);
             const stars = starsAt(all, n);
+            const icon = SPECIAL_ICON(n - base);
             return (
               <button key={n} disabled={!open} onClick={() => onPlay(n)} aria-label={`${t('scenario', { n })}${open ? '' : ', locked'}`}
                 className={`aspect-square rounded-xl flex flex-col items-center justify-center border ${n === next ? 'border-amber-300 bg-amber-300/15' : 'border-white/10 bg-white/5'} ${open ? '' : 'opacity-40'}`}>
-                {open ? <span className="text-white font-black text-sm">{inr(n)}</span> : <Lock className="w-4 h-4 text-white/50" />}
+                {open ? <span className="text-white font-black text-sm">{icon ?? inr(n)}</span> : <Lock className="w-4 h-4 text-white/50" />}
                 <span className="text-[10px] text-amber-300 leading-none mt-0.5">{stars ? '★'.repeat(stars) : ' '}</span>
               </button>
             );
           })}
         </div>
-        <p className="text-center text-white/40 text-xs mt-4">{t('more')}</p>
+        {to >= avail && <p className="text-center text-white/40 text-xs mt-4">{t('more')}</p>}
         <p className="text-center text-white/40 text-[11px] mt-2">{t('playMoney')}</p>
+      </div>
+    </div>
+  );
+}
+
+/** Your trading house: helpers you've opened and your flag colour. */
+function HouseSheet({ all, onClose }: { all: RegionProgress; onClose: () => void }) {
+  const { t } = useVanikT();
+  const highest = all.map((p) => p?.highestLevel ?? 0);
+  const helpers = helpersOpen(highest);
+  const flags = flagsOpen(highest);
+  const [flag, setFlag] = useState(loadFlag);
+  return (
+    <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true">
+      <div className="w-full max-w-md rounded-3xl bg-[#2a1d12] border border-white/10 p-5">
+        <p className="text-white font-black text-lg">🏠 {t('house')}</p>
+        <p className="text-white/70 text-xs font-bold mt-3">{t('helpers')}</p>
+        {helpers.length === 0 ? <p className="text-white/50 text-xs mt-1">{t('noHelpers')}</p> : (
+          <div className="mt-1 space-y-1">
+            {HELPERS.filter((h) => helpers.includes(h.id)).map((h) => <p key={h.id} className="text-white text-sm">{h.emoji} <b>{t(`h_${h.id}`)}</b> <span className="text-white/60 text-xs">· {t(`h_${h.id}_does`)}</span></p>)}
+          </div>
+        )}
+        <p className="text-white/70 text-xs font-bold mt-4">{t('flag')}</p>
+        <div className="flex flex-wrap gap-2 mt-1">
+          {flags.map((c) => (
+            <button key={c} onClick={() => { setFlag(c); saveFlag(c); }} aria-label={c} className={`w-9 h-9 rounded-full border-2 ${flag === c ? 'border-white' : 'border-transparent'}`} style={{ background: c }} />
+          ))}
+        </div>
+        <button onClick={onClose} className="mt-5 w-full py-3 rounded-2xl bg-amber-400 text-black font-black">{t('gotIt')}</button>
       </div>
     </div>
   );
@@ -103,7 +180,8 @@ function RivalsSheet({ def, onStart }: { def: ScenarioDef; onStart: () => void }
   return (
     <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true">
       <div className="w-full max-w-md rounded-3xl bg-[#2a1d12] border border-white/10 p-5">
-        <p className="text-amber-300 text-xs font-black">🎯 {goalText(t, def.goal)}</p>
+        {def.level > 0 && specialOf(def.level - (Math.ceil(def.level / REGION_SIZE) - 1) * REGION_SIZE) && (() => { const sp = specialOf(def.level - (Math.ceil(def.level / REGION_SIZE) - 1) * REGION_SIZE)!; const k = sp.kind === 'challenge' ? `ch_${sp.challenge}` : sp.kind; return <p className="text-white text-sm font-black mb-1">{t(k)} <span className="block text-white/60 text-xs font-normal">{t(`${k}_line`)}</span></p>; })()}
+        <p className="text-amber-300 text-xs font-black">🎯 {goalText(t, def.goal, def)}</p>
         <p className="text-white font-black text-lg mt-1">{t('rivals')}</p>
         {def.bots.length === 0 ? <p className="text-white/70 text-sm mt-2">{t('noRivals')}</p> : (
           <div className="mt-2 space-y-2">
@@ -137,11 +215,16 @@ function HelpSheet({ onClose }: { onClose: () => void }) {
 
 // ---------------------------------------------------------------- one scenario
 
-function Game({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: RegionProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+function Game({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: number; special?: 'daily' | 'weekly'; all: RegionProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t } = useVanikT();
-  const [def] = useState<ScenarioDef | null>(() => { try { return getScenario(levelNo); } catch { return null; } });
-  const open = !!def && levelOpen(all, levelNo);
-  const [s, setS] = useState<State | null>(() => (def ? newGame(def) : null));
+  const [def] = useState<ScenarioDef | null>(() => {
+    try { return special === 'daily' ? dailyScenario(regionsBuilt()) : special === 'weekly' ? weeklyScenario(regionsBuilt()) : getScenario(levelNo); } catch { return null; }
+  });
+  const open = !!def && (!!special || levelOpen(all, levelNo));
+  // helpers you've opened travel with you (never with the rivals)
+  const [helpers] = useState(() => helpersOpen(all.map((p) => p?.highestLevel ?? 0)));
+  const [flag] = useState(loadFlag);
+  const [s, setS] = useState<State | null>(() => (def ? newGame(def, { helpers }) : null));
   const sRef = useRef(s); sRef.current = s;
   const [selected, setSelected] = useState<number | null>(def ? def.start.town : null);
   const selRef = useRef(selected); selRef.current = selected;
@@ -152,9 +235,12 @@ function Game({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: 
   const rendererRef = useRef<Renderer | null>(null);
   const [labels, setLabels] = useState<{ id: number; x: number; y: number }[]>([]);
   const [loading, setLoading] = useState(true);
-  const scorePlay = useGameScoreSession('vanik_play');
+  const scorePlay = useGameScoreSession(special === 'daily' ? 'vanik_daily' : special === 'weekly' ? 'vanik_weekly' : 'vanik_play');
   const finished = useRef(false);
-  const nextOpen = levelNo < levelsAvailable();
+  const nextOpen = !special && levelNo < levelsAvailable();
+  const region = Math.max(1, Math.ceil(levelNo / REGION_SIZE)), local = levelNo - (region - 1) * REGION_SIZE;
+  const sp = special ? null : specialOf(local);
+  const unlock: Unlock | null = special ? null : unlockFor(region, local);
   const say = (msg: string) => { setNote(msg); window.setTimeout(() => setNote((n) => (n === msg ? null : n)), 2200); };
 
   // the score session starts with the scenario
@@ -165,11 +251,11 @@ function Game({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: 
     const cv = canvasRef.current;
     if (!cv || !def || !open) return;
     let cancelled = false;
-    const use2D = () => { if (!cancelled) { rendererRef.current = create2D(cv, def); setLoading(false); } };
+    const use2D = () => { if (!cancelled) { rendererRef.current = create2D(cv, def, flag); setLoading(false); } };
     if (hasWebGL()) {
       import('../lib/vanik/render3d').then(({ create3D }) => {
         if (cancelled) return;
-        try { rendererRef.current = create3D(cv, def, { quality: quality() }); setLoading(false); } catch { use2D(); }
+        try { rendererRef.current = create3D(cv, def, { quality: quality(), flag }); setLoading(false); } catch { use2D(); }
       }).catch(use2D);
     } else use2D();
     let raf = 0, last = performance.now(), labelAt = 0;
@@ -206,19 +292,22 @@ function Game({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: 
     const won = goalMet(s);
     const stars = starsFor(s);
     const score = scoreFor(s);
-    void scorePlay.submitFinalScore(score, { level: levelNo, won });
+    if (special) {
+      void scorePlay.submitFinalScore(won ? score : 0);
+      try { if (stars > playedStars(special)) localStorage.setItem(playedKey(special), String(stars)); } catch { /* ignore */ }
+    } else void scorePlay.submitFinalScore(score, { level: levelNo, won });
     if (won) {
       confetti({ particleCount: stars === 3 ? 160 : 90, spread: 80, origin: { y: 0.6 } });
-      void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
+      if (!special) void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
     }
-  }, [s, levelNo, onSaved, scorePlay]);
+  }, [s, levelNo, special, onSaved, scorePlay]);
 
   const doAction = (a: Action) => {
     if (!s || s.current !== 0 || s.over) return;
     if (!isLegal(s, a)) { say(t('notAllowed')); return; }
     apply(act(s, a));
   };
-  const restart = () => { if (!def) return; finished.current = false; setS(newGame(def)); setSelected(def.start.town); scorePlay.beginSession(); };
+  const restart = () => { if (!def) return; finished.current = false; setS(newGame(def, { helpers })); setSelected(def.start.town); scorePlay.beginSession(); };
 
   const tapCanvas = (e: PointerEvent<HTMLCanvasElement>) => {
     const r = rendererRef.current; if (!r) return;
@@ -258,8 +347,8 @@ function Game({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: 
       <div className="flex items-center gap-2 px-3 pt-3 pb-2 shrink-0">
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
         <div className="flex-1 min-w-0">
-          <p className="text-white font-black text-sm truncate">{t('scenario', { n: inr(levelNo) })} · {t('season', { n: s.turn, m: def.turns })}</p>
-          <p className="text-amber-300 text-[11px] font-bold truncate">{AGE_EMOJI[ageOf(def)]} 🎯 {goalText(t, def.goal)} · {t('now', { n: inr(goalNow) })}</p>
+          <p className="text-white font-black text-sm truncate">{special ? t(special) : t('scenario', { n: inr(levelNo) })}{sp ? ` · ${t(sp.kind === 'challenge' ? `ch_${sp.challenge}` : sp.kind)}` : ''} · {t('season', { n: s.turn, m: def.turns })}</p>
+          <p className="text-amber-300 text-[11px] font-bold truncate">{AGE_EMOJI[ageOf(def)]} 🎯 {goalText(t, def.goal, def)} · {t('now', { n: inr(goalNow) })}</p>
         </div>
         <div className="text-right">
           <div className="px-3 py-1.5 rounded-xl bg-orange-500/20 border border-orange-400/40 text-white text-sm font-black">₹{inr(me.money)}</div>
@@ -287,7 +376,7 @@ function Game({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: 
         {note && <p className="absolute left-1/2 -translate-x-1/2 bottom-3 px-3 py-1.5 rounded-xl bg-black/75 text-white text-xs font-bold">{note}</p>}
       </div>
       <div className="shrink-0 max-h-[46vh] overflow-y-auto bg-[#2a1d12] border-t border-white/10 px-3 pt-3 pb-[calc(var(--bottom-nav-h,0px)+0.75rem)]">
-        {s.over ? <ResultPanel s={s} onNext={onNext} nextOpen={nextOpen && goalMet(s)} onAgain={restart} onMap={onMap} coins={scorePlay.coinsAwarded} limit={scorePlay.saveMessage} />
+        {s.over ? <ResultPanel s={s} onNext={onNext} nextOpen={nextOpen && goalMet(s)} onAgain={restart} onMap={onMap} coins={scorePlay.coinsAwarded} limit={scorePlay.saveMessage} unlock={goalMet(s) ? unlock : null} />
           : myTurn ? (
             <>
               <p className="text-white/70 text-xs font-bold mb-2">{t('yourTurn')} · {s.actionsLeft === 1 ? t('actionLeft') : t('actionsLeft', { n: s.actionsLeft })}</p>
@@ -350,7 +439,7 @@ function TownPanel({ s, town, onAction, goodName }: { s: State; town: number; on
           <Btn key={`w${m.good}`} tone="bg-amber-400 text-black" onClick={() => onAction(m)}>🏭 {t('buildWorkshop', { good: `${GOODS[m.good].emoji} ${goodName(m.good)}`, cost: inr(GOODS[m.good].workshopCost) })}</Btn>
         ))}
         {roads.map((m) => { const l = linkOf(def, m.link); const other = l.a === town ? l.b : l.a; return (
-          <Btn key={`r${m.link}`} tone="bg-white/10 text-white" onClick={() => onAction(m)}>{l.kind === 'boat' ? '⛵' : '🐂'} {t(l.kind === 'boat' ? 'buildBoat' : 'buildRoad', { town: t(townOf(def, other).name), cost: inr(l.cost) })}</Btn>
+          <Btn key={`r${m.link}`} tone="bg-white/10 text-white" onClick={() => onAction(m)}>{l.kind === 'boat' ? '⛵' : '🐂'} {t(l.kind === 'boat' ? 'buildBoat' : 'buildRoad', { town: t(townOf(def, other).name), cost: inr(routeCost(l, s.players[0])) })}</Btn>
         ); })}
         {moves.filter((m): m is Extract<Action, { kind: 'fund' }> => m.kind === 'fund').filter((m) => s.works.find((w) => w.id === m.work)!.town === town).map((m) => { const w = s.works.find((x) => x.id === m.work)!; return (
           <Btn key={`f${m.work}`} tone="bg-sky-500 text-black" onClick={() => onAction(m)}>{WORK_EMOJI[w.kind]} {t('give', { n: GIFT, work: t(`w_${w.kind}`) })}</Btn>
@@ -359,7 +448,7 @@ function TownPanel({ s, town, onAction, goodName }: { s: State; town: number; on
           <Btn key={`m${m.workshop}`} tone="bg-stone-300 text-black" onClick={() => onAction(m)}>🏭 {t('buildMill', { good: `${GOODS[w.good].emoji} ${goodName(w.good)}`, cost: inr(millCost(w.good)) })}<span className="block text-[10px] font-normal opacity-70">{t('millNote')}</span></Btn>
         ); })}
         {moves.filter((m): m is Extract<Action, { kind: 'rail' }> => m.kind === 'rail').filter((m) => { const l = linkOf(def, m.link); return l.a === town || l.b === town; }).map((m) => { const l = linkOf(def, m.link); const other = l.a === town ? l.b : l.a; return (
-          <Btn key={`rl${m.link}`} tone="bg-stone-600 text-white" onClick={() => onAction(m)}>🚂 {t('buildRail', { town: t(townOf(def, other).name), cost: inr(railCost(l)) })}</Btn>
+          <Btn key={`rl${m.link}`} tone="bg-stone-600 text-white" onClick={() => onAction(m)}>🚂 {t('buildRail', { town: t(townOf(def, other).name), cost: inr(railCost(l, s.players[0])) })}</Btn>
         ); })}
         {moves.some((m) => m.kind === 'warehouse' && m.town === town) && <Btn tone="bg-amber-700 text-white" onClick={() => onAction({ kind: 'warehouse', town })}>📦 {t('buildWarehouse', { cost: inr(WAREHOUSE_COST) })}</Btn>}
         {moves.some((m) => m.kind === 'solar' && m.town === town) && <Btn tone="bg-sky-700 text-white" onClick={() => onAction({ kind: 'solar', town })}>☀️ {t('buildSolar', { cost: inr(SOLAR_COST) })}</Btn>}
@@ -450,7 +539,14 @@ function Log({ s }: { s: State }) {
   );
 }
 
-function ResultPanel({ s, onNext, nextOpen, onAgain, onMap, coins, limit }: { s: State; onNext: () => void; nextOpen: boolean; onAgain: () => void; onMap: () => void; coins: number | null; limit: string | null }) {
+function unlockText(t: TFn, u: Unlock): string {
+  if (u.kind === 'helper') return t('newHelper', { who: `${HELPERS.find((h) => h.id === u.helper)!.emoji} ${t(`h_${u.helper}`)}`, does: t(`h_${u.helper}_does`) });
+  if (u.kind === 'flag') return t('newFlag');
+  if (u.kind === 'bell') return t('newBell', { e: u.emoji });
+  return t('newSign', { e: u.emoji });
+}
+
+function ResultPanel({ s, onNext, nextOpen, onAgain, onMap, coins, limit, unlock }: { s: State; onNext: () => void; nextOpen: boolean; onAgain: () => void; onMap: () => void; coins: number | null; limit: string | null; unlock: Unlock | null }) {
   const { t } = useVanikT();
   const won = goalMet(s);
   const stars = starsFor(s);
@@ -468,6 +564,7 @@ function ResultPanel({ s, onNext, nextOpen, onAgain, onMap, coins, limit }: { s:
       <p className="text-white/80 text-sm mt-2">{t('pratishtha')}: <b>{inr(p.total)}</b> · {t('score', { n: inr(scoreFor(s)) })}</p>
       {coins !== null && coins > 0 && <p className="text-amber-300 text-sm font-bold mt-1">{t('coins', { n: inr(coins) })}</p>}
       {coins === 0 && won && limit && <p className="text-white/50 text-xs mt-1">{limit}</p>}
+      {unlock && <p className="mt-2 rounded-xl bg-amber-300/15 border border-amber-300/30 text-amber-200 text-xs font-bold px-3 py-2">🎁 {unlockText(t, unlock)}</p>}
       <div className="flex gap-2 mt-3">
         <button onClick={onMap} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold text-sm">{t('map')}</button>
         <button onClick={onAgain} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold text-sm">{t('again')}</button>
@@ -485,14 +582,16 @@ export default function VanikScreen() {
   const navigate = useNavigate();
   const { t } = useVanikT();
   const [all, setAll] = useState<RegionProgress>(cachedAll);
-  const playing = Number(params.get('level')) || 0;
+  const levelParam = params.get('level');
+  const special = levelParam === 'daily' || levelParam === 'weekly' ? levelParam : undefined;
+  const playing = special ? 1 : Number(levelParam) || 0;
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
   useEffect(() => { reload(); }, [reload]);
   const play = (n: number) => nav.openLevel({ level: String(n) });
   return (
     <div className="h-[100dvh] bg-[#1c130b] flex flex-col overflow-hidden">
       {playing > 0 ? (
-        <Game key={playing} levelNo={playing} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+        <Game key={levelParam ?? playing} levelNo={special ? 0 : playing} special={special} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
         <>
           <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
@@ -503,7 +602,7 @@ export default function VanikScreen() {
             </div>
             <button onClick={() => navigate('/games/leaderboard')} aria-label="Leaderboard" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
           </div>
-          <ScenarioList all={all} onPlay={play} />
+          <ScenarioList all={all} onPlay={play} onSpecial={(w) => nav.openLevel({ level: w })} />
         </>
       )}
     </div>

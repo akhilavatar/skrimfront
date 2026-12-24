@@ -6,7 +6,8 @@
 import type { ScenarioDef, Trip } from './sim';
 import { GOOD_COLOURS, OWNER_COLOURS, type DrawOptions, type Renderer } from './render3d';
 
-export function create2D(canvas: HTMLCanvasElement, def: ScenarioDef): Renderer {
+export function create2D(canvas: HTMLCanvasElement, def: ScenarioDef, flag?: string): Renderer {
+  const COLOURS = [flag ?? OWNER_COLOURS[0], ...OWNER_COLOURS.slice(1)];
   const ctx = canvas.getContext('2d')!;
   const xs = def.towns.map((t) => t.x), ys = def.towns.map((t) => t.y);
   const minX = Math.min(...xs) - 1, maxX = Math.max(...xs) + 1, minY = Math.min(...ys) - 1, maxY = Math.max(...ys) + 1;
@@ -41,7 +42,7 @@ export function create2D(canvas: HTMLCanvasElement, def: ScenarioDef): Renderer 
         const l = def.links.find((x) => x.id === lid)!;
         const [ax, ay] = townP(l.a), [bx, by] = townP(l.b);
         const off = (p.id - 1.5) * 3 * dpr;
-        ctx.strokeStyle = OWNER_COLOURS[p.id % 4]; ctx.lineWidth = 3 * dpr;
+        ctx.strokeStyle = COLOURS[p.id % 4]; ctx.lineWidth = 3 * dpr;
         ctx.beginPath(); ctx.moveTo(ax + off, ay + off); ctx.lineTo(bx + off, by + off); ctx.stroke();
       }
       for (const p of s.players) for (const lid of p.rails) {
@@ -64,7 +65,7 @@ export function create2D(canvas: HTMLCanvasElement, def: ScenarioDef): Renderer 
         const k = slots.get(w.town) ?? 0; slots.set(w.town, k + 1);
         const [x, y] = townP(w.town);
         const wx = x + (k === 0 ? -16 : k === 1 ? 16 : 0) * dpr, wy = y + (k === 2 ? -18 : 10) * dpr;
-        ctx.fillStyle = OWNER_COLOURS[w.owner % 4]; ctx.fillRect(wx - 6 * dpr, wy - 6 * dpr, 12 * dpr, 12 * dpr);
+        ctx.fillStyle = COLOURS[w.owner % 4]; ctx.fillRect(wx - 6 * dpr, wy - 6 * dpr, 12 * dpr, 12 * dpr);
         ctx.fillStyle = GOOD_COLOURS[w.good] ?? '#fff'; ctx.beginPath(); ctx.arc(wx + 6 * dpr, wy + 6 * dpr, (2 + Math.min(4, w.stock)) * dpr, 0, Math.PI * 2); ctx.fill();
       }
       for (let i = carts.length - 1; i >= 0; i--) {
@@ -72,7 +73,7 @@ export function create2D(canvas: HTMLCanvasElement, def: ScenarioDef): Renderer 
         if (c.t >= c.pts.length - 1) { carts.splice(i, 1); continue; }
         const seg = Math.floor(c.t), f = c.t - seg;
         const [ax, ay] = c.pts[seg], [bx, by] = c.pts[seg + 1];
-        ctx.fillStyle = OWNER_COLOURS[c.who % 4];
+        ctx.fillStyle = COLOURS[c.who % 4];
         ctx.beginPath(); ctx.arc(ax + (bx - ax) * f, ay + (by - ay) * f, 6 * dpr, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = GOOD_COLOURS[c.good] ?? '#fff';
         ctx.beginPath(); ctx.arc(ax + (bx - ax) * f, ay + (by - ay) * f - 5 * dpr, 3 * dpr, 0, Math.PI * 2); ctx.fill();

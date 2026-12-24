@@ -1,7 +1,7 @@
 /**
  * Vanik — the scenarios. Round 1 has the first 10, made by hand on the first
- * Deccan map; round 3 gives them rivals with styles and levels. Round 6 adds the scenario maker for all
- * 1,000 of the region.
+ * Deccan map; round 3 gives them rivals with styles and levels. The rest
+ * come from the scenario maker (maker.ts).
  *
  * A goal's target is never written by hand: the checker plays the scenario
  * first and the target is set to a share of what it reached, so every
@@ -10,9 +10,12 @@
 import { playChecker } from './checker';
 import { hash } from './rng';
 import { DECCAN_1 } from './maps';
+import { handMade, makeScenario, REGION_SIZE } from './maker';
+import { regionsBuilt } from './regions';
+
+export { REGION_SIZE };
 import type { BotLevel, BotStyle, GoalKind, ScenarioDef } from './sim';
 
-export const REGION_SIZE = 1_000;
 
 interface Rival { name: string; style: BotStyle; level: BotLevel; start: number; money: number }
 interface Hand { start: number; money: number; turns: number; rivals: Rival[]; goal: GoalKind; share: number }
@@ -35,7 +38,9 @@ const HAND: Hand[] = [
 ];
 
 /** How many scenarios are built so far (never shown to players). */
-export function levelsAvailable(): number { return HAND.length; }
+export function levelsAvailable(): number { return regionsBuilt() * REGION_SIZE; }
+
+handMade.kind = (region, local) => (region === 1 && local <= HAND.length ? getScenario(local).goal.kind : null);
 
 const cache = new Map<number, ScenarioDef>();
 
@@ -43,8 +48,10 @@ const cache = new Map<number, ScenarioDef>();
 export function getScenario(level: number): ScenarioDef {
   const hit = cache.get(level);
   if (hit) return hit;
-  const h = HAND[level - 1];
-  if (!h) throw new Error(`Scenario ${level} is not built yet.`);
+  if (level < 1 || level > levelsAvailable()) throw new Error(`Scenario ${level} is not built yet.`);
+  const region = Math.ceil(level / REGION_SIZE), local = level - (region - 1) * REGION_SIZE;
+  const h = region === 1 ? HAND[local - 1] : undefined;
+  if (!h) { const d = makeScenario(region, local, level); cache.set(level, d); return d; }
   const map = DECCAN_1;
   const def: ScenarioDef = {
     level, region: 1, seed: hash(level, 1, 7), towns: map.towns, links: map.links, turns: h.turns, actions: 2,

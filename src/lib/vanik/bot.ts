@@ -143,6 +143,11 @@ export function valueOf(s: State, a: Action, brain: Brain): number {
   // a route: the new towns it reaches, and what your workshops could sell there
   const l = linkOf(s.def, a.link);
   if (p.money - l.cost < brain.reserve) return -1;
+  // keep enough for a first workshop
+  if (!s.workshops.some((w) => w.owner === who)) {
+    const cheapest = Math.min(...[...network(s, who), l.a, l.b].flatMap((t) => townOf(s.def, t).makes.map((g) => GOODS[g].workshopCost)), Infinity);
+    if (p.money - l.cost < cheapest) return -1;
+  }
   const net = network(s, who);
   const fresh = net.has(l.a) && net.has(l.b) ? [] : [net.has(l.a) ? l.b : l.a];
   if (!fresh.length) return -2;
