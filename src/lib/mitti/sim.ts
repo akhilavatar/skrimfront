@@ -130,7 +130,9 @@ export interface SeasonDef {
   /** native seed varieties: yield ×this per crop */
   bonus?: Record<string, number>;
   /** season maker notes for the screen: farm, year, what's new, challenge */
-  meta?: { farm: number; farmName: string; year: number; challenge?: string; finale?: 'farm' | 'region'; newThing?: string };
+  meta?: { farm: number; farmName: string; year: number; challenge?: string; finale?: 'farm' | 'region'; newThing?: string;
+    /** for the screen's own language: the goal kind, the challenge kind, what opened (see maker.ts) */
+    goalId?: string; challengeKind?: string; unlock?: { kind: string; [k: string]: string | undefined } };
   /** the well's water at the start (0 to 100) */
   well: number;
 }

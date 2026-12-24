@@ -57,7 +57,7 @@ export type Unlock =
 const ANIMAL_AT: Record<number, Animal> = { 2: 'cow', 8: 'bullock', 15: 'hen', 25: 'goat', 35: 'bees', 50: 'cow', 70: 'hen', 85: 'goat' };
 
 /** What opens every 10 seasons in a region, in order (100 per region). */
-const FAMILY = ['your son Ravi', 'your daughter Lakshmi', 'Grandfather', 'your nephew Suresh'];
+export const FAMILY = ['your son Ravi', 'your daughter Lakshmi', 'Grandfather', 'your nephew Suresh'];
 const UNLOCK_CYCLE: ((k: number) => Unlock)[] = [
   () => ({ kind: 'stock', item: 'mulch' }),
   (k) => ({ kind: 'variety', crop: ['jowar', 'bajra', 'ragi', 'tur', 'genda'][k % 5] }),
@@ -282,7 +282,8 @@ export function makeSeason(region: number, local: number, seedShift = 0): Season
     id: (region - 1) * 1000 + local, name: g.name, region, kind: sh.kind, days, layout: farmDef.layout, rain, heat, pests, seeds, stock,
     goal: placeholder(g, want), start: { water: farmDef.start.water + startJitter(), food: farmDef.start.food + startJitter(), life: farmDef.start.life + startJitter() },
     well: Math.min(100, farmDef.well + kit.well + (sh.kind === 'zaid' ? 25 : sh.kind === 'rabi' ? 20 : 0)), work: kit.work, bonus: kit.bonus, animals: { ...kit.animals },
-    meta: { farm: sh.farm, farmName: farmDef.name, year, challenge: sh.challenge ? CHALLENGE_NAMES[sh.challenge] : undefined, finale: sh.finale, newThing: local > 1 && (local - 1) % UNLOCK_EVERY === 0 ? unlockName(unlockAt((local - 1) / UNLOCK_EVERY - 1)) : undefined },
+    meta: { farm: sh.farm, farmName: farmDef.name, year, challenge: sh.challenge ? CHALLENGE_NAMES[sh.challenge] : undefined, finale: sh.finale, newThing: local > 1 && (local - 1) % UNLOCK_EVERY === 0 ? unlockName(unlockAt((local - 1) / UNLOCK_EVERY - 1)) : undefined,
+      goalId: g.id, challengeKind: sh.challenge, unlock: local > 1 && (local - 1) % UNLOCK_EVERY === 0 ? (unlockAt((local - 1) / UNLOCK_EVERY - 1) as { kind: string }) : undefined },
   };
   if (sh.finale === 'farm') base.name = `Farm finale: judged at the village fair (${g.name.toLowerCase()})`;
   if (sh.finale === 'region') base.name = 'Region finale: the great Sankranti fair';
@@ -306,7 +307,7 @@ export function makeSeason(region: number, local: number, seedShift = 0): Season
   // a goal plain farming can't reach (a job it never did, a crop that didn't grow): ask for a harvest instead
   if (!check(base).ok) {
     base.goal = { type: 'harvest', kg: round(harvestKg(played) * goalShare(local, sh.finale), 10) };
-    if (!sh.finale) base.name = 'Feed the family';
+    if (!sh.finale) { base.name = 'Feed the family'; base.meta!.goalId = 'feedFamily'; }
   }
   return base;
 }
