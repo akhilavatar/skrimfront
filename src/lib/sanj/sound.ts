@@ -51,6 +51,16 @@ export class SanjSound {
   join() { this.tone(660, 0, 0.15, 'triangle', 0.1); this.tone(880, 0.12, 0.2, 'triangle', 0.1); }
   safe() { [988, 1319].forEach((f, i) => this.tone(f, i * 0.09, 0.45, 'sine', 0.08)); }
   crate() { this.tone(520, 0, 0.1, 'square', 0.05); this.tone(780, 0.07, 0.12, 'square', 0.05); }
+  shoot() { this.tone(900, 0, 0.08, 'triangle', 0.06, -500); }
+  /** a light hit on a steel pot: a clang */
+  block() { this.tone(1400, 0, 0.25, 'square', 0.04, -200); this.tone(2100, 0, 0.18, 'sine', 0.04); }
+  burst() { this.noise(0, 0.6, 0.12, 200, 0.4); }
+  /** a screamer: a thin rising wail (kept soft, not a jump scare) */
+  scream() { this.tone(500, 0, 0.6, 'sawtooth', 0.035, 500); }
+  throw() { this.noise(0, 0.5, 0.04, 3000, 2); }
+  pop() { this.noise(0, 0.18, 0.18, 1500, 0.6); this.tone(200, 0, 0.15, 'sine', 0.12, -100); }
+  trap() { this.tone(300, 0, 0.1, 'triangle', 0.08); }
+  snare() { this.tone(180, 0, 0.12, 'square', 0.08, -60); this.noise(0, 0.15, 0.08, 700, 1); }
   scared() { this.tone(500, 0, 0.18, 'sine', 0.06, 200); }
   /** a dhol beat: more Khokhle are coming */
   horde() { [0, 0.18, 0.36].forEach((t, i) => { this.tone(i === 2 ? 70 : 95, t, 0.25, 'sine', 0.2, -30); this.noise(t, 0.08, 0.06, 2000, 1); }); }

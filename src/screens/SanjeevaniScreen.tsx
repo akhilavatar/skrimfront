@@ -17,16 +17,16 @@
  * the special move, Q to lead with the next survivor. "Up" always means up
  * the screen, whichever way the camera looks at the map.
  */
-import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Heart, Lock, Star, Volume2, VolumeX } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
-import { DT, HEARTS, ROLE_EMOJI, SPECIALS, newState, scoreFor, starsFor, step, type Input, type LevelDef, type Role, type State } from '../lib/sanj/engine';
+import { DT, HEARTS, ROLE_EMOJI, SPECIALS, WEAPON_EMOJI, newState, scoreFor, starsFor, step, weaponsOpen, type Input, type LevelDef, type Role, type State, type WeaponId } from '../lib/sanj/engine';
 import { getLevel, levelsAvailable, REGION_SIZE } from '../lib/sanj/levels';
 import { REGIONS, regionTheme } from '../lib/sanj/theme';
-import { cachedAll, levelOpen, loadAll, nextInRegion, regionOpen, saveLevel, starsAt, UNLOCK_AFTER, type RegionProgress } from '../lib/sanj/progress';
+import { cachedAll, highestDone, levelOpen, loadAll, nextInRegion, regionOpen, saveLevel, starsAt, UNLOCK_AFTER, type RegionProgress } from '../lib/sanj/progress';
 import { SanjSound, loadSound, saveSound } from '../lib/sanj/sound';
 import { useSanjT } from '../lib/sanj/i18n';
 import { screenToMap, type Fx, type Renderer, type View } from '../lib/sanj/view';
@@ -49,8 +49,14 @@ function newThings(l: LevelDef): string[] {
   let seen: string[] = [];
   try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); } catch { /* ignore */ }
   const kinds = [...l.khokhle.map((g) => g.kind), ...(l.waves?.groups.map((g) => g.kind) ?? [])];
-  const here = [...new Set([...l.team.filter((r) => r !== 'doctor'), ...kinds, ...(l.goal === 'supply' || l.goal === 'survive' ? [l.goal] : [])])];
+  const here = [...new Set([...l.team.filter((r) => r !== 'doctor'), ...kinds, ...(l.goal === 'supply' || l.goal === 'survive' ? [l.goal] : []), ...(l.items ? ['items'] : [])])];
   return here.filter((k) => !seen.includes(k));
+}
+const WEAPON_KEY = 'sanj_weapon';
+/** The weapon picked last time, if it is open. */
+function pickedWeapon(open: WeaponId[]): WeaponId {
+  try { const w = localStorage.getItem(WEAPON_KEY) as WeaponId | null; if (w && open.includes(w)) return w; } catch { /* ignore */ }
+  return 'lathi';
 }
 function markSeen(keys: string[]) {
   try { const seen: string[] = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); localStorage.setItem(SEEN_KEY, JSON.stringify([...new Set([...seen, ...keys])])); } catch { /* ignore */ }
@@ -122,17 +128,23 @@ function MissionMap({ all, onPlay }: { all: RegionProgress; onPlay: (n: number) 
 // ---------------------------------------------------------------- one mission
 
 type Phase = 'ready' | 'playing' | 'result';
-interface Hud { hearts: number; rescued: number; people: number; crates: number; cratesAll: number; time: number; special: number; active: number; team: { role: Role; hp: number }[] }
+interface Hud { hearts: number; rescued: number; people: number; crates: number; cratesAll: number; time: number; special: number; active: number; team: { role: Role; hp: number }[]; crackers: number; traps: number }
 
 function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: RegionProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t } = useSanjT();
-  const level = (() => { try { return getLevel(levelNo); } catch { return null; } })();
+  const baseLevel = (() => { try { return getLevel(levelNo); } catch { return null; } })();
+  // the leader's weapon: any weapon opened so far (every mission can be won with the lathi)
+  const opened = weaponsOpen(highestDone(all));
+  const [weapon, setWeapon] = useState<WeaponId>(() => pickedWeapon(opened));
+  const pickWeapon = (w: WeaponId) => { setWeapon(w); try { localStorage.setItem(WEAPON_KEY, w); } catch { /* ignore */ } };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const level = useMemo(() => (baseLevel ? { ...baseLevel, weapon } : null), [levelNo, weapon]);
   const open = levelOpen(all, levelNo);
   const [phase, setPhase] = useState<Phase>('ready');
   const phaseRef = useRef<Phase>('ready');
   phaseRef.current = phase;
   const stateRef = useRef<State | null>(null);
-  const [hud, setHud] = useState<Hud>({ hearts: HEARTS, rescued: 0, people: level?.people.length ?? 0, crates: 0, cratesAll: level?.crates.length ?? 0, time: level?.time ?? 0, special: 0, active: 0, team: (level?.team ?? []).map((role) => ({ role, hp: HEARTS })) });
+  const [hud, setHud] = useState<Hud>({ hearts: HEARTS, rescued: 0, people: level?.people.length ?? 0, crates: 0, cratesAll: level?.crates.length ?? 0, time: level?.time ?? 0, special: 0, active: 0, team: (level?.team ?? []).map((role) => ({ role, hp: HEARTS })), crackers: level?.items?.crackers ?? 0, traps: level?.items?.traps ?? 0 });
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
   const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
   const [intro, setIntro] = useState<string[]>(() => (level ? newThings(level) : []));
@@ -154,7 +166,7 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
   const keys = useRef(new Set<string>());
   const stick = useRef<{ id: number; ox: number; oy: number; x: number; y: number } | null>(null);
   const [stickUi, setStickUi] = useState<{ ox: number; oy: number; x: number; y: number } | null>(null);
-  const btn = useRef({ attack: false, dodge: false, special: false, swap: false });
+  const btn = useRef({ attack: false, dodge: false, special: false, swap: false, cracker: false, trap: false });
   const readInput = (): Input => {
     const k = keys.current;
     let sx = (k.has('ArrowRight') || k.has('d') ? 1 : 0) - (k.has('ArrowLeft') || k.has('a') ? 1 : 0);
@@ -167,6 +179,8 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
       attack: btn.current.attack || k.has('j') || k.has(' '),
       dodge: btn.current.dodge || k.has('k') || k.has('Shift'),
       special: btn.current.special || k.has('l'),
+      cracker: btn.current.cracker || k.has('f'),
+      trap: btn.current.trap || k.has('t'),
       swap: btn.current.swap || k.has('q') || (swapTo.current !== null && swapTo.current !== stateRef.current?.active && (stateRef.current?.prev.swap === false)),
     };
   };
@@ -194,6 +208,9 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
     scorePlay.beginSession();
     setPhase('playing');
   }, [level, scorePlay]);
+
+  // a new weapon picked before the start shows in the survivor's hands
+  useEffect(() => { if (phaseRef.current === 'ready' && level) stateRef.current = newState(level); }, [level]);
 
   // picture: 3D where possible, 2D otherwise
   useEffect(() => {
@@ -248,6 +265,14 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
             else if (e.kind === 'crate') { snd.crate(); at('crate'); }
             else if (e.kind === 'scared') { snd.scared(); setToast({ text: t('scaredLine'), key: Date.now() }); }
             else if (e.kind === 'horde') { snd.horde(); setToast({ text: t('horde'), key: Date.now() }); }
+            else if (e.kind === 'shoot') snd.shoot();
+            else if (e.kind === 'block') { snd.block(); at('block'); setToast({ text: t('clang'), key: Date.now() }); }
+            else if (e.kind === 'burst') { snd.burst(); at('burst'); }
+            else if (e.kind === 'scream') { snd.scream(); at('scream'); setToast({ text: t('screamLine'), key: Date.now() }); }
+            else if (e.kind === 'throw') snd.throw();
+            else if (e.kind === 'pop') { snd.pop(); at('pop'); }
+            else if (e.kind === 'trap') snd.trap();
+            else if (e.kind === 'snare') { snd.snare(); at('snare'); }
           }
           s.events.length = 0;
         }
@@ -258,14 +283,14 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
       if (s && tNow - hudAt > 0.1) {
         hudAt = tNow;
         const h = s.team[s.active];
-        setHud({ hearts: h.hp, rescued: s.rescued, people: s.people.length, crates: s.supplies, cratesAll: s.crates.length, time: Math.max(0, Math.ceil(level.time - s.t)), special: h.special / SPECIALS[h.role].charge, active: s.active, team: s.team.map((v) => ({ role: v.role, hp: v.hp })) });
+        setHud({ hearts: h.hp, rescued: s.rescued, people: s.people.length, crates: s.supplies, cratesAll: s.crates.length, time: Math.max(0, Math.ceil(level.time - s.t)), special: h.special / SPECIALS[h.role].charge, active: s.active, team: s.team.map((v) => ({ role: v.role, hp: v.hp })), crackers: s.items.crackers, traps: s.items.traps });
       }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [levelNo, help, intro.length, finish]);
+  }, [levelNo, help, intro.length, finish, level]);
 
   // keys
   useEffect(() => {
@@ -296,8 +321,9 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
     );
   }
   const kindLabel = level.kind === 'normal' || level.kind === 'story' ? t(`goal_${level.goal}`) : `${t(`goal_${level.goal}`)} · ${t(`kind_${level.kind}`)}`;
-  const press = (k: 'attack' | 'dodge' | 'special' | 'swap', v: boolean) => { btn.current[k] = v; };
-  const holdBtn = (k: 'attack' | 'dodge' | 'special' | 'swap') => ({
+  type BtnKey = 'attack' | 'dodge' | 'special' | 'swap' | 'cracker' | 'trap';
+  const press = (k: BtnKey, v: boolean) => { btn.current[k] = v; };
+  const holdBtn = (k: BtnKey) => ({
     onPointerDown: (e: RPointerEvent) => { e.preventDefault(); e.stopPropagation(); (e.target as HTMLElement).setPointerCapture?.(e.pointerId); press(k, true); },
     onPointerUp: () => press(k, false), onPointerCancel: () => press(k, false), onPointerLeave: () => press(k, false),
   });
@@ -309,7 +335,7 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="flex-1 min-w-0">
           <p className="text-white font-black text-sm leading-tight drop-shadow">{t('level', { n: fmt(levelNo) })} · {kindLabel}</p>
-          <p className="text-white/85 text-[11px] leading-tight drop-shadow">{t(`role_${hud.team[hud.active]?.role ?? level.team[0]}`)} · {t(`weapon_${level.weapon}`)} · {t(`region_${level.region}`)}</p>
+          <p className="text-white/85 text-[11px] leading-tight drop-shadow">{t(`role_${hud.team[hud.active]?.role ?? level.team[0]}`)} · {WEAPON_EMOJI[level.weapon]} {t(`weapon_${level.weapon}`)} · {t(`region_${level.region}`)}</p>
         </div>
         <div className="px-3 py-1.5 rounded-xl bg-black/55 text-right">
           <p className="text-lime-300 font-black text-sm leading-tight">⏱ {t('timeLeft', { s: hud.time })}</p>
@@ -370,6 +396,20 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
             <p className="inline-block px-4 py-2 rounded-2xl bg-black/60 text-white font-black">{t('tapToStart')}</p>
           </div>
         )}
+        {phase === 'ready' && !help && !intro.length && opened.length > 1 && (
+          <div className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1rem)] z-10 px-4" onPointerDown={(e) => e.stopPropagation()}>
+            <p className="text-white/80 text-xs font-bold text-center mb-1.5 drop-shadow">{t('weaponPick')}</p>
+            <div className="flex justify-center gap-2 flex-wrap">
+              {opened.map((w) => (
+                <button key={w} onClick={(e) => { e.stopPropagation(); pickWeapon(w); }} aria-pressed={w === weapon} title={t(`wdesc_${w}`)}
+                  className={`px-3 py-2 rounded-xl text-xs font-black border ${w === weapon ? 'bg-lime-300 text-black border-black/30' : 'bg-black/55 text-white border-white/20'}`}>
+                  {WEAPON_EMOJI[w]} {t(`weapon_${w}`)}
+                </button>
+              ))}
+            </div>
+            <p className="text-white/70 text-[11px] text-center mt-1 drop-shadow">{t(`wdesc_${weapon}`)}</p>
+          </div>
+        )}
       </div>
 
       {phase === 'playing' && (
@@ -380,6 +420,16 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
               style={hud.special < 1 ? { background: `conic-gradient(rgba(190,242,100,0.55) ${hud.special * 360}deg, rgba(0,0,0,0.4) 0)` } : undefined}>{t(`special_${SPECIALS[hud.team[hud.active]?.role ?? 'doctor'].kind}`)}</button>
             <button {...holdBtn('dodge')} aria-label={t('dodge')} className="w-14 h-14 rounded-full bg-sky-300/90 text-black font-black text-xs border-2 border-black/40">{t('dodge')}</button>
           </div>
+          {(hud.crackers > 0 || (hud.traps > 0 && hud.team[hud.active]?.role === 'engineer')) && (
+            <div className="flex flex-col gap-3 items-center">
+              {hud.traps > 0 && hud.team[hud.active]?.role === 'engineer' && (
+                <button {...holdBtn('trap')} aria-label={t('trap')} className="w-12 h-12 rounded-full bg-amber-200/90 text-black font-black text-[10px] border-2 border-black/40 leading-tight">🪤<br />{hud.traps}</button>
+              )}
+              {hud.crackers > 0 && (
+                <button {...holdBtn('cracker')} aria-label={t('cracker')} className="w-12 h-12 rounded-full bg-red-400/90 text-black font-black text-[10px] border-2 border-black/40 leading-tight">🧨<br />{hud.crackers}</button>
+              )}
+            </div>
+          )}
           <button {...holdBtn('attack')} aria-label={t('attack')} className="w-20 h-20 rounded-full bg-amber-600 text-white font-black text-sm border-4 border-lime-300 shadow-lg">{t('attack')}</button>
         </div>
       )}

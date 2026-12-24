@@ -9,21 +9,21 @@
  * any real group. A beaten Khokhla sinks and crumbles to grey dust.
  */
 import * as THREE from 'three';
-import { CRUMBLE_T, KHOKHLE, SPECIALS, weaponOf, type Block, type Khokhla, type LevelDef, type Person, type Role } from './engine';
+import { CLOUD_R, CRUMBLE_T, KHOKHLE, SPECIALS, WEAPONS, seen as seenBy, type Block, type Khokhla, type LevelDef, type Person, type Role, type WeaponId } from './engine';
 import { regionTheme } from './theme';
 import type { Fx, Renderer, RenderOptions, View } from './view';
 
 const flat = (c: string) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
 const box = (w: number, h: number, d: number, c: string) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), flat(c));
 
-interface Figure { g: THREE.Group; body: THREE.Group; armR: THREE.Group; armL: THREE.Group; mats: THREE.Material[]; ring: THREE.Mesh; tool?: THREE.Object3D }
+interface Figure { g: THREE.Group; body: THREE.Group; armR: THREE.Group; armL: THREE.Group; mats: THREE.Material[]; ring: THREE.Mesh; tool?: THREE.Object3D; tools?: Partial<Record<WeaponId, THREE.Object3D>> }
 const ROLE_LOOK: Record<Role, { cloth: string; top: string; head?: string }> = {
   doctor: { cloth: '#334155', top: '#f8fafc', head: '#0f766e' },
   farmer: { cloth: '#78350f', top: '#65a30d', head: '#f5f5f4' },
   engineer: { cloth: '#1e3a8a', top: '#f59e0b', head: '#facc15' },
 };
 /** A low-poly person: legs, body, head, arms; options for hair or a cap, and what they hold. */
-function person(o: { skin: string; legs: string; top: string; cap?: string; hair?: string; low: boolean; scale?: number; lathi?: boolean; hollow?: boolean }): Figure {
+function person(o: { skin: string; legs: string; top: string; cap?: string; hair?: string; low: boolean; scale?: number; lathi?: boolean; hollow?: boolean; mouth?: boolean }): Figure {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const mats: THREE.Material[] = [];
   const m = (c: string) => { const x = flat(c); mats.push(x); return x; };
@@ -35,6 +35,7 @@ function person(o: { skin: string; legs: string; top: string; cap?: string; hair
     // dark, empty eyes
     for (const sx of [-0.06, 0.06]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 4), m('#1f2937')); e.position.set(sx, 1.35, 0.14); body.add(e); }
   }
+  if (o.mouth) { const mo = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), m('#111827')); mo.position.set(0, 1.26, 0.15); mo.scale.y = 1.6; body.add(mo); }
   if (o.cap) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.19, 0.1, seg), m(o.cap)); c.position.y = 1.46; body.add(c); }
   if (o.hair) { const c = new THREE.Mesh(new THREE.SphereGeometry(0.18, seg, 6, 0, Math.PI * 2, 0, Math.PI / 2), m(o.hair)); c.position.y = 1.35; body.add(c); }
   const arm = (side: number) => {
@@ -44,13 +45,28 @@ function person(o: { skin: string; legs: string; top: string; cap?: string; hair
   };
   const armR = arm(1), armL = arm(-1);
   let tool: THREE.Object3D | undefined;
+  const tools: Partial<Record<WeaponId, THREE.Object3D>> = {};
   if (o.lathi) {
-    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 5), m('#a16207')); stick.position.set(0, -0.45, 0.3); stick.rotation.x = Math.PI / 2.4; armR.add(stick); tool = stick;
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 5), m('#a16207')); stick.position.set(0, -0.45, 0.3); stick.rotation.x = Math.PI / 2.4; armR.add(stick); tool = stick; tools.lathi = stick;
+    // the other weapons, shown when picked
+    const bat = new THREE.Group();
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.3, 5), m('#7c2d12')); handle.position.y = -0.15; bat.add(handle);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.55, 0.05), m('#fde68a')); blade.position.y = -0.55; bat.add(blade);
+    bat.position.set(0, -0.4, 0.05); bat.rotation.x = Math.PI / 3; armR.add(bat); tools.bat = bat;
+    const pan = new THREE.Group();
+    const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 4, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), m('#374151')); bowl.position.y = -0.5; pan.add(bowl);
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.25, 5), m('#1f2937')); grip.position.y = -0.2; pan.add(grip);
+    pan.position.set(0, -0.3, 0.1); pan.rotation.x = Math.PI / 3; armR.add(pan); tools.kadhai = pan;
+    const sling = new THREE.Group();
+    const fork = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.018, 4, 8, Math.PI), m('#92400e')); fork.position.y = -0.55; sling.add(fork);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.18, 5), m('#92400e')); stem.position.y = -0.44; sling.add(stem);
+    armR.add(sling); tools.gulel = sling;
+    for (const k of Object.keys(tools) as WeaponId[]) tools[k]!.visible = k === 'lathi';
   }
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.58, 20), new THREE.MeshBasicMaterial({ color: '#ef4444', transparent: true, opacity: 0, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; g.add(ring);
   if (o.scale) g.scale.setScalar(o.scale);
-  return { g, body, armR, armL, mats, ring, tool };
+  return { g, body, armR, armL, mats, ring, tool, tools };
 }
 
 const SKINS = ['#8d5524', '#a0662c', '#c68642', '#7a4a1f', '#b07040'];
@@ -155,7 +171,14 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
   // Khokhle
   const khFigs = new Map<number, Figure>();
   const makeKhokhla = (k: Khokhla) => {
-    const f = person({ skin: k.kind === 'runner' ? '#8a9a8f' : '#9aa39b', legs: ['#57534e', '#525b66', '#5b5246'][k.id % 3], top: ['#78716c', '#6b7280', '#7c7466'][k.id % 3], hollow: true, low, scale: k.kind === 'runner' ? 0.95 : 1 });
+    // each kind has its own shape; none is dressed like any real group
+    const f = person({
+      skin: k.kind === 'runner' ? '#8a9a8f' : k.kind === 'bloated' ? '#a3ab92' : k.kind === 'crawler' ? '#7f8a80' : '#9aa39b',
+      legs: ['#57534e', '#525b66', '#5b5246'][k.id % 3], top: ['#78716c', '#6b7280', '#7c7466'][k.id % 3],
+      hollow: true, low, scale: k.kind === 'runner' ? 0.95 : 1,
+      cap: k.kind === 'helmet' ? '#9ca3af' : undefined, mouth: k.kind === 'screamer',
+    });
+    if (k.kind === 'bloated') f.body.scale.set(1.4, 1, 1.4);
     f.mats.forEach((mt) => { mt.transparent = true; });
     scene.add(f.g); khFigs.set(k.id, f); return f;
   };
@@ -166,6 +189,13 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
   for (let i = 0; i < (low ? 8 : 16); i++) { const p = new THREE.Mesh(new THREE.TetrahedronGeometry(0.07), new THREE.MeshBasicMaterial({ color: '#a8a29e', transparent: true })); dust.add(p); }
   const sparkle = new THREE.Group();
   for (let i = 0; i < 8; i++) { const p = new THREE.Mesh(new THREE.OctahedronGeometry(0.06), new THREE.MeshBasicMaterial({ color: '#86efac', transparent: true })); sparkle.add(p); }
+
+  // stones, dust clouds, firecrackers and traps
+  const pool = (make: () => THREE.Object3D) => { const list: THREE.Object3D[] = []; return { at(i: number) { if (!list[i]) { list[i] = make(); scene.add(list[i]); } list[i].visible = true; return list[i]; }, hideFrom(i: number) { for (; i < list.length; i++) list[i].visible = false; } }; };
+  const stones = pool(() => new THREE.Mesh(new THREE.IcosahedronGeometry(0.07, 0), flat('#78716c')));
+  const clouds = pool(() => { const c = new THREE.Mesh(new THREE.CircleGeometry(CLOUD_R, 24), new THREE.MeshBasicMaterial({ color: '#a8a29e', transparent: true, opacity: 0.35, depthWrite: false })); c.rotation.x = -Math.PI / 2; return c; });
+  const lures = pool(() => { const g = new THREE.Group(); const c = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.28, 6), flat('#dc2626')); c.position.y = 0.14; g.add(c); const sp = new THREE.Mesh(new THREE.OctahedronGeometry(0.06), new THREE.MeshBasicMaterial({ color: '#fde047' })); sp.position.y = 0.34; g.add(sp); return g; });
+  const traps = pool(() => { const r = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.05, 4, 10), flat('#a16207')); r.rotation.x = -Math.PI / 2; r.position.y = 0.05; return r; });
 
   let zoom = 1;
   const resize = () => {
@@ -186,7 +216,7 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
 
   return {
     render(v: View) {
-      const s = v.s, W = weaponOf(level), h = s.team[s.active];
+      const s = v.s, h = s.team[s.active], W = WEAPONS[h.weapon];
       // camera: high up and to the front, looking down at an angle; follows the leader gently, staying on the map
       const tx = Math.max(zoom * 0.6, Math.min(M.w - zoom * 0.6, h.x)), tz = Math.max(2, Math.min(M.h - 2, h.z));
       camAt.lerp(new THREE.Vector3(tx, 0, tz), 0.1);
@@ -196,7 +226,9 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
         const f = team[i]; if (!f) return;
         f.g.position.set(sv.x, 0, sv.z);
         f.g.rotation.y = -sv.face + Math.PI / 2;
-        const swing = sv.swing >= 0 ? Math.min(1, sv.swing / W.swing) : -1;
+        const Wv = WEAPONS[sv.weapon];
+        if (f.tools) for (const k of Object.keys(f.tools) as WeaponId[]) f.tools[k]!.visible = k === sv.weapon;
+        const swing = sv.swing >= 0 ? Math.min(1, sv.swing / Wv.swing) : -1;
         f.armR.rotation.x = swing < 0 ? -0.3 : swing < 0.3 ? -0.3 - (swing / 0.3) * 1.8 : -2.1 + ((swing - 0.3) / 0.7) * 3.0;
         f.armR.rotation.z = sv.big && swing >= 0 ? -0.8 : 0;
         // a survivor who is down lies on the ground until the doctor's first aid gets them up
@@ -234,6 +266,7 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
       const seen = new Set<number>();
       for (const k of s.khokhle) {
         seen.add(k.id);
+        const shown = seenBy(s, k);
         const f = khFigs.get(k.id) ?? makeKhokhla(k);
         const def = KHOKHLE[k.kind];
         f.g.position.set(k.x, 0, k.z);
@@ -248,26 +281,32 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
           f.body.scale.set(1 - c * 0.3, Math.max(0.05, 1 - c), 1 - c * 0.3);
           f.mats.forEach((mt) => { mt.opacity = 1 - c; });
         } else {
-          f.body.scale.set(1, 1, 1);
-          f.body.rotation.x = k.state === 'stun' ? -0.3 : 0.25;
-          f.body.position.y = Math.abs(Math.sin(v.t * (k.kind === 'runner' ? 8 : 4) + k.id)) * 0.04;
-          f.mats.forEach((mt) => { mt.opacity = 1; });
+          const wide = k.kind === 'bloated' ? 1.4 : 1;
+          f.body.scale.set(wide, 1, wide);
+          // a crawler goes on all fours, low in the grass, faint until it is close
+          f.body.rotation.x = k.kind === 'crawler' ? 1.25 : k.state === 'stun' ? -0.3 : 0.25;
+          f.body.position.y = (k.kind === 'crawler' ? -0.35 : 0) + Math.abs(Math.sin(v.t * (k.kind === 'runner' ? 8 : 4) + k.id)) * 0.04;
+          f.mats.forEach((mt) => { mt.opacity = shown ? 1 : 0.12; });
         }
       }
       for (const [id, f] of khFigs) if (!seen.has(id)) { scene.remove(f.g); khFigs.delete(id); }
+      s.shots.forEach((sh, i) => stones.at(i).position.set(sh.x, 0.9, sh.z)); stones.hideFrom(s.shots.length);
+      s.clouds.forEach((c, i) => { const o = clouds.at(i) as THREE.Mesh; o.position.set(c.x, 0.06, c.z); (o.material as THREE.MeshBasicMaterial).opacity = Math.min(0.4, c.t * 0.2); }); clouds.hideFrom(s.clouds.length);
+      s.lures.forEach((lu, i) => { const o = lures.at(i); o.position.set(lu.x, 0, lu.z); o.children[1].visible = Math.floor(v.t * 12) % 2 === 0; }); lures.hideFrom(s.lures.length);
+      s.traps.forEach((tr, i) => traps.at(i).position.set(tr.x, 0.05, tr.z)); traps.hideFrom(s.traps.length);
       // effects
       let k = 0;
       for (const e of v.fx) {
         const age = v.t - e.at;
-        if (e.kind === 'smash' || e.kind === 'spin' || e.kind === 'heal' || e.kind === 'flare') {
-          const life = e.kind === 'smash' ? 0.35 : 0.7;
+        if (e.kind === 'smash' || e.kind === 'spin' || e.kind === 'heal' || e.kind === 'flare' || e.kind === 'scream' || e.kind === 'pop' || e.kind === 'snare' || e.kind === 'block') {
+          const life = e.kind === 'smash' || e.kind === 'block' ? 0.35 : e.kind === 'scream' ? 1 : 0.7;
           if (age > life) continue;
           const m = fxPool[k] ?? (fxPool[k] = fxMesh()); k++;
-          const full = e.kind === 'smash' ? W.big.reach : SPECIALS[e.kind === 'heal' ? 'doctor' : e.kind === 'spin' ? 'farmer' : 'engineer'].r;
+          const full = e.kind === 'smash' ? W.big.reach : e.kind === 'scream' ? 4 : e.kind === 'pop' ? 1.9 : e.kind === 'snare' || e.kind === 'block' ? 0.7 : SPECIALS[e.kind === 'heal' ? 'doctor' : e.kind === 'spin' ? 'farmer' : 'engineer'].r;
           m.position.set(e.x, 0.04, e.z); m.scale.setScalar(full * (0.3 + 0.7 * (age / life)));
           const mat = m.material as THREE.MeshBasicMaterial;
           mat.opacity = 0.85 * (1 - age / life);
-          mat.color.set(e.kind === 'heal' ? '#4ade80' : e.kind === 'flare' ? '#fef9c3' : '#fbbf24');
+          mat.color.set(e.kind === 'heal' ? '#4ade80' : e.kind === 'flare' ? '#fef9c3' : e.kind === 'scream' ? '#c4b5fd' : e.kind === 'pop' ? '#f97316' : e.kind === 'block' ? '#e5e7eb' : '#fbbf24');
         }
       }
       for (; k < fxPool.length; k++) (fxPool[k].material as THREE.MeshBasicMaterial).opacity = 0;

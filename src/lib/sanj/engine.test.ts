@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { DT, NO_INPUT, SPECIALS, newState, scoreFor, starsFor, step, useSpecial, type Input, type LevelDef } from './engine';
+import { DT, KHOKHLE, NO_INPUT, SPECIALS, inCloud, newState, scoreFor, seen, starsFor, step, useSpecial, type Input, type KhokhlaKind, type LevelDef, type State } from './engine';
 import { check, runBot } from './solver';
 import { HAND_MADE, getLevel } from './levels';
 import { distances, gridOf } from './mapgen';
 import { screenToMap } from './view';
 
 const run = (l: LevelDef, f: (i: number) => Input, steps: number) => { const s = newState(l); for (let i = 0; i < steps && s.status === 'playing'; i++) step(s, l, f(i)); return s; };
+
+/** Mission 3 (the doctor alone) with its one Khokhla turned into `kind`, standing 1 step in front of the doctor. */
+const oneFoe = (kind: KhokhlaKind, o: Partial<LevelDef> = {}): { l: LevelDef; s: State } => {
+  const l = { ...getLevel(3), ...o };
+  const s = newState(l);
+  const k = s.khokhle[0], h = s.team[0];
+  k.kind = kind; k.hp = KHOKHLE[kind].hp; k.x = h.x + 1; k.z = h.z; k.state = 'stun'; k.t = 99; h.face = 0;
+  return { l, s };
+};
 
 describe('Sanjeevani mission rules', () => {
   it('every hand-made mission is won by the checker bot with hearts to spare', () => {
@@ -84,5 +93,69 @@ describe('Sanjeevani mission rules', () => {
     s.team[0].special = SPECIALS.doctor.charge;
     useSpecial(s, s.team[0]);
     expect(s.team[1].hp).toBe(2);
+  });
+  it('a helmeted Khokhla shrugs off a light hit, but the kadhai dents it', () => {
+    let { l, s } = oneFoe('helmet');
+    step(s, l, { ...NO_INPUT, attack: true });
+    for (let i = 0; i < 20; i++) step(s, l, NO_INPUT);
+    expect(s.khokhle[0].hp).toBe(KHOKHLE.helmet.hp);
+    ({ l, s } = oneFoe('helmet', { weapon: 'kadhai' }));
+    step(s, l, { ...NO_INPUT, attack: true });
+    for (let i = 0; i < 30; i++) step(s, l, NO_INPUT);
+    expect(s.khokhle[0].hp).toBe(KHOKHLE.helmet.hp - 2);
+  });
+  it('a bloated Khokhla bursts into dust that slows the team', () => {
+    const { l, s } = oneFoe('bloated');
+    s.khokhle[0].hp = 1;
+    step(s, l, { ...NO_INPUT, attack: true });
+    for (let i = 0; i < 20; i++) step(s, l, NO_INPUT);
+    expect(s.clouds.length).toBe(1);
+    expect(inCloud(s, s.team[0])).toBe(true);
+  });
+  it('a screamer that sees the team wakes the Khokhle around it', () => {
+    const l = getLevel(12);
+    const s = newState(l);
+    const sc = s.khokhle.find((k) => k.kind === 'screamer')!;
+    const h = s.team[0];
+    h.x = sc.x - 2; h.z = sc.z;
+    step(s, l, NO_INPUT);
+    expect(sc.screamed).toBe(true);
+    expect(s.khokhle.filter((k) => k !== sc && Math.hypot(k.x - sc.x, k.z - sc.z) < 9).every((k) => k.alert > 0)).toBe(true);
+  });
+  it('a crawler in the grass is hidden until a survivor comes close', () => {
+    const { s } = oneFoe('crawler');
+    const k = s.khokhle[0];
+    k.state = 'wander'; k.x += 5;
+    expect(seen(s, k)).toBe(false);
+    k.x -= 4;
+    expect(seen(s, k)).toBe(true);
+  });
+  it('the gulel shoots a stone that hits from a distance', () => {
+    const { l, s } = oneFoe('walker', { weapon: 'gulel' });
+    s.khokhle[0].x += 4;
+    step(s, l, { ...NO_INPUT, attack: true });
+    for (let i = 0; i < 40; i++) step(s, l, NO_INPUT);
+    expect(s.khokhle[0].hp).toBe(KHOKHLE.walker.hp - 1);
+  });
+  it('a firecracker pulls Khokhle to it and pops; a trap catches the first to step in', () => {
+    let { l, s } = oneFoe('walker', { items: { crackers: 1, traps: 1 } });
+    const k = s.khokhle[0];
+    k.state = 'chase'; k.t = 0; k.x = s.team[0].x + 6;
+    step(s, l, { ...NO_INPUT, cracker: true });
+    expect(s.items.crackers).toBe(0);
+    let popped = false;
+    for (let i = 0; i < 200; i++) { step(s, l, NO_INPUT); if (s.events.some((e) => e.kind === 'pop')) popped = true; s.events.length = 0; }
+    expect(popped).toBe(true);
+    // the doctor can't set traps; the engineer can
+    step(s, l, { ...NO_INPUT, trap: true });
+    expect(s.traps.length).toBe(0);
+    ({ l, s } = oneFoe('walker', { items: { traps: 1 }, team: ['engineer'] }));
+    step(s, l, { ...NO_INPUT, trap: true });
+    expect(s.traps.length).toBe(1);
+    const k2 = s.khokhle[0]; k2.state = 'chase'; k2.t = 0; k2.x = s.traps[0].x; k2.z = s.traps[0].z + 0.3;
+    s.team[0].x -= 3;
+    step(s, l, NO_INPUT);
+    expect(s.traps.length).toBe(0);
+    expect(s.khokhle[0].state === 'stun' || s.khokhle[0].state === 'crumble').toBe(true);
   });
 });
