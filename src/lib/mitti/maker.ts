@@ -13,7 +13,7 @@
 import { canSow, CROPS } from './crops';
 import { check } from './checker';
 import { rainFor, heatFor, pestsFor, rng } from './seasons';
-import { avgLife, harvestKg, soilHealth, type CountKey, type Goal, type SeasonDef, type State } from './sim';
+import { avgLife, harvestKg, soilHealth, type Animal, type CountKey, type Goal, type SeasonDef, type State } from './sim';
 import type { SeasonKind } from './crops';
 
 export const FARM_SIZE = 100;
@@ -50,7 +50,11 @@ export type Unlock =
   | { kind: 'variety'; crop: string }
   | { kind: 'well' }
   | { kind: 'stock'; item: 'mulch' | 'compost' | 'dung' | 'drip' | 'neem' }
-  | { kind: 'seeds' };
+  | { kind: 'seeds' }
+  | { kind: 'animal'; animal: Animal };
+
+/** Animals join the farm at these unlocks (index → animal). */
+const ANIMAL_AT: Record<number, Animal> = { 2: 'cow', 8: 'bullock', 15: 'hen', 25: 'goat', 35: 'bees', 50: 'cow', 70: 'hen', 85: 'goat' };
 
 /** What opens every 10 seasons in a region, in order (100 per region). */
 const FAMILY = ['your son Ravi', 'your daughter Lakshmi', 'Grandfather', 'your nephew Suresh'];
@@ -66,7 +70,7 @@ const UNLOCK_CYCLE: ((k: number) => Unlock)[] = [
   () => ({ kind: 'stock', item: 'neem' }),
   (k) => (k < FAMILY.length ? { kind: 'helper', who: FAMILY[k] } : { kind: 'stock', item: 'mulch' }),
 ];
-export function unlockAt(index: number): Unlock { return UNLOCK_CYCLE[index % UNLOCK_CYCLE.length](Math.floor(index / UNLOCK_CYCLE.length)); }
+export function unlockAt(index: number): Unlock { if (ANIMAL_AT[index]) return { kind: 'animal', animal: ANIMAL_AT[index] }; return UNLOCK_CYCLE[index % UNLOCK_CYCLE.length](Math.floor(index / UNLOCK_CYCLE.length)); }
 
 export function unlockName(u: Unlock): string {
   switch (u.kind) {
@@ -75,14 +79,15 @@ export function unlockName(u: Unlock): string {
     case 'well': return 'The well is dug deeper';
     case 'stock': return { mulch: 'A store of straw for mulch', compost: 'A bigger compost pit', dung: 'More cow dung for jeevamrut', drip: 'More drip lines', neem: 'A neem tree by the house (neem spray to start)' }[u.item];
     case 'seeds': return 'More seeds in the family store';
+    case 'animal': return { cow: 'A desi cow (milk, and dung for jeevamrut)', bullock: 'A pair of bullocks (they plough for you)', goat: 'Goats (milk, and manure for compost)', hen: 'Hens (eggs, and they pick pests off the crops)', bees: 'Bee boxes (honey, and more grain from every plot)' }[u.animal];
   }
 }
 
-interface Kit { work: number; bonus: Record<string, number>; well: number; stock: Record<string, number>; seeds: number }
+interface Kit { work: number; bonus: Record<string, number>; well: number; stock: Record<string, number>; seeds: number; animals: Partial<Record<Animal, number>> }
 
 /** Everything opened before this season (season `local` is 1 to 1,000 within the region). */
 export function kitFor(local: number): Kit {
-  const kit: Kit = { work: 10, bonus: {}, well: 0, stock: { mulch: 0, compost: 0, dung: 0, drip: 0, neem: 0 }, seeds: 0 };
+  const kit: Kit = { work: 10, bonus: {}, well: 0, stock: { mulch: 0, compost: 0, dung: 0, drip: 0, neem: 0 }, seeds: 0, animals: {} };
   const opened = Math.floor((local - 1) / UNLOCK_EVERY);
   for (let k = 0; k < opened; k++) {
     const u = unlockAt(k);
@@ -91,6 +96,7 @@ export function kitFor(local: number): Kit {
     if (u.kind === 'well') kit.well = Math.min(30, kit.well + 5);
     if (u.kind === 'stock') kit.stock[u.item] = Math.min(u.item === 'mulch' ? 10 : 6, kit.stock[u.item] + 1);
     if (u.kind === 'seeds') kit.seeds = Math.min(8, kit.seeds + 1);
+    if (u.kind === 'animal') kit.animals[u.animal] = (kit.animals[u.animal] ?? 0) + (u.animal === 'hen' ? 4 : 1);
   }
   return kit;
 }
@@ -244,12 +250,13 @@ export function makeSeason(region: number, local: number, seedShift = 0): Season
     dung: (sh.dung ? 1 : 0) + kit.stock.dung,
     drip: (sh.kind === 'zaid' ? 6 : 0) + kit.stock.drip,
     neem: kit.stock.neem,
+    fodder: kit.animals.cow || kit.animals.bullock || kit.animals.goat ? 3 + Math.floor(r() * 3) : 0,
   };
   const startJitter = () => Math.round((r() - 0.5) * 8);
   const base: SeasonDef = {
     id: (region - 1) * 1000 + local, name: g.name, region, kind: sh.kind, days, layout: farmDef.layout, rain, heat, pests, seeds, stock,
     goal: placeholder(g, want), start: { water: farmDef.start.water + startJitter(), food: farmDef.start.food + startJitter(), life: farmDef.start.life + startJitter() },
-    well: Math.min(100, farmDef.well + kit.well + (sh.kind === 'zaid' ? 25 : sh.kind === 'rabi' ? 20 : 0)), work: kit.work, bonus: kit.bonus,
+    well: Math.min(100, farmDef.well + kit.well + (sh.kind === 'zaid' ? 25 : sh.kind === 'rabi' ? 20 : 0)), work: kit.work, bonus: kit.bonus, animals: { ...kit.animals },
     meta: { farm: sh.farm, farmName: farmDef.name, year, challenge: sh.challenge ? CHALLENGE_NAMES[sh.challenge] : undefined, finale: sh.finale, newThing: local > 1 && (local - 1) % UNLOCK_EVERY === 0 ? unlockName(unlockAt((local - 1) / UNLOCK_EVERY - 1)) : undefined },
   };
   if (sh.finale === 'farm') base.name = `Farm finale: judged at the village fair (${g.name.toLowerCase()})`;

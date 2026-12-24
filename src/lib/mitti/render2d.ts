@@ -45,7 +45,12 @@ export function create2D(canvas: HTMLCanvasElement, season: SeasonDef): Renderer
       if (i === o.selected) { ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3; ctx.stroke(); ctx.lineWidth = 1; }
       ctx.font = `${Math.round(tw * 0.45)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       if (t.perch) ctx.fillText('🪶', cx + tw * 0.25, cy - th2 * 0.6);
-      if (ch === 'H') ctx.fillText('🏠', cx, cy - th2 * 0.4);
+      if (ch === 'H') {
+        ctx.fillText('🏠', cx, cy - th2 * 0.4);
+        const a = season.animals ?? {};
+        const pets = [a.cow ? '🐄' : '', a.bullock ? '🐂' : '', a.goat ? '🐐' : '', a.hen ? '🐔' : '', a.bees ? '🐝' : ''].filter(Boolean).join('');
+        if (pets) { ctx.font = `${Math.round(tw * 0.28)}px sans-serif`; ctx.fillText(pets, cx, cy + th2 * 0.45); }
+      }
       else if (ch === 'W') ctx.fillText('🪣', cx, cy - th2 * 0.3);
       else if (ch === 'T') ctx.fillText('🌳', cx, cy - th2 * 0.5);
       if (t.kind === 'field' && t.mulch > 0) { ctx.globalAlpha = 0.3 + t.mulch / 200; diamond(cx, cy, '#d6b98c'); ctx.globalAlpha = 1; }
