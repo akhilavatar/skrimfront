@@ -55,8 +55,8 @@ describe('Swayamvar Teer shot rules', () => {
   });
 
   it('every hand-made level has slow moments when the eye can be hit', () => {
-    expect(levelsAvailable()).toBe(HAND_MADE.length);
-    for (let n = 1; n <= levelsAvailable(); n++) {
+    expect(levelsAvailable()).toBeGreaterThan(HAND_MADE.length);
+    for (let n = 1; n <= HAND_MADE.length; n++) {
       const lvl = getLevel(n);
       let slow = 0;
       for (let t = 0; t < lvl.time; t += 0.1) if (eyeSpeed(lvl, 0, t) < 0.9) slow++;

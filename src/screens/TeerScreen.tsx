@@ -23,6 +23,7 @@ import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { BREATH_TIME, resolveShot, scoreFor, shakeAmount, shakeAt, starsFor, stepBreath, type LevelDef, type ShotResult } from '../lib/teer/sim';
 import { loadSound, saveSound, TeerSound } from '../lib/teer/sound';
 import { ARENA_SIZE, getLevel, levelsAvailable } from '../lib/teer/levels';
+import { dailyKey, dailyLevel, weekKey, weeklyLevel } from '../lib/teer/maker';
 import { ARENAS, arenaTheme } from '../lib/teer/theme';
 import { arenaOpen, cachedAll, levelOpen, loadAll, nextInArena, saveLevel, starsAt, UNLOCK_AFTER, type ArenaProgress } from '../lib/teer/progress';
 import { useTeerT } from '../lib/teer/i18n';
@@ -37,6 +38,9 @@ const MIN_DRAW = 0.5;
 /** On a touch screen the aim sits this far above the finger, so the finger doesn't hide it. */
 const TOUCH_LIFT = 70;
 const HELP_KEY = 'teer_help_seen';
+type Special = 'daily' | 'weekly';
+const specialKey = (w: Special) => (w === 'daily' ? `teer_daily_${dailyKey()}` : `teer_weekly_${weekKey()}`);
+const specialStars = (w: Special) => { try { return Number(localStorage.getItem(specialKey(w)) || 0); } catch { return 0; } };
 
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
 function quality(): 'low' | 'medium' | 'high' {
@@ -51,7 +55,7 @@ const arenasWithLevels = () => Math.min(ARENAS.length, Math.ceil(levelsAvailable
 
 // ---------------------------------------------------------------- map
 
-function LevelMap({ all, onPlay }: { all: ArenaProgress; onPlay: (n: number) => void }) {
+function LevelMap({ all, onPlay, onSpecial }: { all: ArenaProgress; onPlay: (n: number) => void; onSpecial: (w: Special) => void }) {
   const { t } = useTeerT();
   const count = arenasWithLevels();
   const [arena, setArena] = useState(1);
@@ -84,6 +88,18 @@ function LevelMap({ all, onPlay }: { all: ArenaProgress; onPlay: (n: number) => 
           <span className="flex-1"><span className="block text-white font-black">{t('level', { n: fmt(next) })}</span><span className="block text-white/80 text-xs">{th.name}</span></span>
           <span className="px-4 py-2 rounded-xl bg-white text-black text-sm font-black">{t('play')}</span>
         </button>
+        <div className="grid grid-cols-2 gap-2 mb-4">
+          {(['daily', 'weekly'] as Special[]).map((w) => {
+            const done = specialStars(w);
+            return (
+              <button key={w} onClick={() => onSpecial(w)} className="rounded-2xl bg-white/5 border border-white/10 p-3 text-left">
+                <span className="block text-xl" aria-hidden="true">{w === 'daily' ? '🌅' : '🏆'}</span>
+                <span className="block text-white font-black text-sm">{t(w)}</span>
+                <span className="block text-white/55 text-[11px]">{done ? `${'★'.repeat(done)} · ${t('doneToday')}` : t(`${w}Line`)}</span>
+              </button>
+            );
+          })}
+        </div>
         <div className="grid grid-cols-5 gap-2">
           {Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i).map((n) => {
             const open = levelOpen(all, n);
@@ -113,10 +129,10 @@ function LevelMap({ all, onPlay }: { all: ArenaProgress; onPlay: (n: number) => 
 interface Result { won: boolean; stars: number; score: number; hits: ShotResult[] }
 interface Flight { res: ShotResult; from: number; land: number; aim: { x: number; y: number } }
 
-function Range({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: ArenaProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: number; special?: Special; all: ArenaProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t } = useTeerT();
-  const [level] = useState<LevelDef | null>(() => { try { return getLevel(levelNo); } catch { return null; } });
-  const open = !!level && levelOpen(all, levelNo);
+  const [level] = useState<LevelDef | null>(() => { try { return special === 'daily' ? dailyLevel() : special === 'weekly' ? weeklyLevel() : getLevel(levelNo); } catch { return null; } });
+  const open = !!level && (!!special || levelOpen(all, levelNo));
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const [loading, setLoading] = useState(true);
@@ -130,8 +146,8 @@ function Range({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all:
   const [replaying, setReplaying] = useState(false);
   const [sound, setSound] = useState(loadSound);
   const soundRef = useRef<TeerSound | null>(null);
-  const scorePlay = useGameScoreSession('teer_play');
-  const nextOpen = levelNo < levelsAvailable();
+  const scorePlay = useGameScoreSession(special === 'daily' ? 'teer_daily' : special === 'weekly' ? 'teer_weekly' : 'teer_play');
+  const nextOpen = !special && levelNo < levelsAvailable();
 
   // the game clock: runs slower while a good arrow is in the air (slow motion)
   const clock = useRef({ game: 0, real: performance.now(), startedAt: 0 });
@@ -166,12 +182,15 @@ function Range({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all:
     setResult({ won, stars, score, hits });
     setPhase('result');
     soundRef.current?.drawing(false);
-    void scorePlay.submitFinalScore(score, { level: levelNo, won });
+    if (special) {
+      void scorePlay.submitFinalScore(won ? score : 0);
+      try { if (stars > specialStars(special)) localStorage.setItem(specialKey(special), String(stars)); } catch { /* ignore */ }
+    } else void scorePlay.submitFinalScore(score, { level: levelNo, won });
     if (won) {
       confetti({ particleCount: stars === 3 ? 160 : 90, spread: 80, origin: { y: 0.6 } });
-      void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
+      if (!special) void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
     }
-  }, [level, levelNo, onSaved, scorePlay]);
+  }, [level, levelNo, special, onSaved, scorePlay]);
 
   const start = useCallback(() => {
     if (!level) return;
@@ -361,7 +380,7 @@ function Range({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all:
       <div className="flex items-center gap-2 px-3 pt-3 pb-2 shrink-0 z-10">
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-black/40 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="flex-1 min-w-0">
-          <p className="text-white font-black text-sm truncate">{t('level', { n: fmt(levelNo) })}{level.kind === 'challenge' ? ` · ⚡ ${t('challenge')}` : level.kind === 'boss' ? ` · 👑 ${t('boss')}` : ''}</p>
+          <p className="text-white font-black text-sm truncate">{special ? t(special) : t('level', { n: fmt(levelNo) })}{level.kind === 'challenge' ? ` · ⚡ ${t('challenge')}` : level.kind === 'boss' ? ` · 👑 ${t('boss')}` : ''}</p>
           <p className="text-white/60 text-[11px] truncate">{arenaTheme(level.arena).name}</p>
         </div>
         <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-black/40" aria-label={`${t('arrows')}: ${hud.arrows}`}>
@@ -440,7 +459,9 @@ export default function TeerScreen() {
   const nav = useGameNav();
   const navigate = useNavigate();
   const [all, setAll] = useState<ArenaProgress>(cachedAll);
-  const playing = Number(params.get('level')) || 0;
+  const levelParam = params.get('level');
+  const special: Special | undefined = levelParam === 'daily' || levelParam === 'weekly' ? levelParam : undefined;
+  const playing = special ? 1 : Number(levelParam) || 0;
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
   useEffect(() => { reload(); }, [reload]);
   const play = (n: number) => nav.openLevel({ level: String(n) });
@@ -449,7 +470,7 @@ export default function TeerScreen() {
   return (
     <div className="h-[100dvh] bg-[#140f08] flex flex-col overflow-hidden">
       {playing > 0 ? (
-        <Range key={playing} levelNo={playing} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+        <Range key={levelParam ?? playing} levelNo={playing} special={special} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
         <>
           <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
@@ -460,7 +481,7 @@ export default function TeerScreen() {
             </div>
             <button onClick={() => navigate('/games/leaderboard')} aria-label={t('board')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
           </div>
-          <LevelMap all={all} onPlay={play} />
+          <LevelMap all={all} onPlay={play} onSpecial={(w) => nav.openLevel({ level: w })} />
         </>
       )}
     </div>
