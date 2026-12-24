@@ -32,8 +32,13 @@ describe('Gully Cricket over maker', () => {
     expect(getOver(3500).windows.length).toBe(0);
     expect(getOver(4500).lane.ground).toBeLessThan(1);
   });
-  it('5,000 overs exist so far (never shown to players)', () => {
-    expect(oversAvailable()).toBe(5000);
+  it('gullies 6 to 10 pass the checker too', () => {
+    for (let n = 5001; n <= 10000; n++) { const o = getOver(n); const r = check(o); expect(r.ok, `over ${n}: ${r.reason}`).toBe(true); }
+    expect(getOver(6500).objects?.some((x) => x.kind === 'puddle')).toBe(true);
+    expect(getOver(10000).kind).toBe('finale');
+  });
+  it('all 10,000 overs exist (never shown to players)', () => {
+    expect(oversAvailable()).toBe(10000);
   });
   it('daily and weekly overs are the same for everyone on that day or week', () => {
     expect(dailyOver('2027-01-05').target).toBe(dailyOver('2027-01-05').target);
