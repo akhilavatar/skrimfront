@@ -175,7 +175,7 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
     const f = person({
       skin: k.kind === 'runner' ? '#8a9a8f' : k.kind === 'bloated' ? '#a3ab92' : k.kind === 'crawler' ? '#7f8a80' : '#9aa39b',
       legs: ['#57534e', '#525b66', '#5b5246'][k.id % 3], top: ['#78716c', '#6b7280', '#7c7466'][k.id % 3],
-      hollow: true, low, scale: k.kind === 'runner' ? 0.95 : 1,
+      hollow: true, low, scale: k.kind === 'bhaari' ? 1.75 : k.kind === 'runner' ? 0.95 : 1,
       cap: k.kind === 'helmet' ? '#9ca3af' : undefined, mouth: k.kind === 'screamer',
     });
     if (k.kind === 'bloated') f.body.scale.set(1.4, 1, 1.4);

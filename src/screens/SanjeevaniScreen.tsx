@@ -24,7 +24,9 @@ import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { DT, HEARTS, ROLE_EMOJI, SPECIALS, WEAPON_EMOJI, newState, scoreFor, starsFor, step, weaponsOpen, type Input, type LevelDef, type Role, type State, type WeaponId } from '../lib/sanj/engine';
-import { getLevel, levelsAvailable, REGION_SIZE } from '../lib/sanj/levels';
+import { getLevel, levelsAvailable, MADE_REGIONS, REGION_SIZE } from '../lib/sanj/levels';
+import { encode, fromCode, hordeFor, hordeWeek, outbreakDay, outbreakFor, quantize } from '../lib/sanj/outbreak';
+import { fetchOutbreakToday, sendOutbreak, type OutbreakResult, type OutbreakToday } from '../lib/sanj/outbreakApi';
 import { REGIONS, regionTheme } from '../lib/sanj/theme';
 import { cachedAll, highestDone, levelOpen, loadAll, nextInRegion, regionOpen, saveLevel, starsAt, UNLOCK_AFTER, type RegionProgress } from '../lib/sanj/progress';
 import { SanjSound, loadSound, saveSound } from '../lib/sanj/sound';
@@ -70,7 +72,7 @@ const regionsMade = () => Math.ceil(levelsAvailable() / REGION_SIZE);
 
 // ---------------------------------------------------------------- the map
 
-function MissionMap({ all, onPlay }: { all: RegionProgress; onPlay: (n: number) => void }) {
+function MissionMap({ all, onPlay, onSpecial }: { all: RegionProgress; onPlay: (n: number) => void; onSpecial: (k: 'daily' | 'horde') => void }) {
   const { t } = useSanjT();
   const [region, setRegion] = useState(1);
   const [page, setPage] = useState(0);
@@ -88,6 +90,10 @@ function MissionMap({ all, onPlay }: { all: RegionProgress; onPlay: (n: number) 
     setDistrict(d); setPage(Math.max(0, Math.floor((at - districtFirst(region, d)) / PER)));
   }, [region, next, first, last]);
   const info = useMemo(() => regionDistricts((n) => starsAt(all, n), region), [all, region]);
+  // the daily outbreak opens after the first district's boss; the weekly horde after mission 20
+  const done = highestDone(all);
+  const [today, setToday] = useState<OutbreakToday | null>(null);
+  useEffect(() => { if (done >= 100) fetchOutbreakToday().then(setToday).catch(() => setToday(null)); }, [done]);
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--bottom-nav-h)+3rem)] w-full">
       <div className="max-w-xl mx-auto w-full">
@@ -103,6 +109,16 @@ function MissionMap({ all, onPlay }: { all: RegionProgress; onPlay: (n: number) 
               </button>
             );
           })}
+        </div>
+        <div className="grid grid-cols-2 gap-2 mb-3">
+          <button disabled={done < 100} onClick={() => onSpecial('daily')} className="rounded-2xl p-3 text-left bg-gradient-to-br from-red-900/70 to-black/40 border border-red-300/20 disabled:opacity-40">
+            <p className="text-white font-black text-sm">🦠 {t('dailyTitle')}</p>
+            <p className="text-white/70 text-[11px] leading-snug">{done < 100 ? t('dailyLocked') : today?.mine ? t('outbreakYours', { n: fmt(today.mine.score) }) : t('dailyLine')}</p>
+          </button>
+          <button disabled={done < 20} onClick={() => onSpecial('horde')} className="rounded-2xl p-3 text-left bg-gradient-to-br from-amber-900/70 to-black/40 border border-amber-300/20 disabled:opacity-40">
+            <p className="text-white font-black text-sm">🛡️ {t('hordeTitle')}</p>
+            <p className="text-white/70 text-[11px] leading-snug">{done < 20 ? t('hordeLocked') : t('hordeLine')}</p>
+          </button>
         </div>
         {next <= last && (
           <button onClick={() => onPlay(next)} className="w-full rounded-2xl p-4 mb-4 flex items-center gap-3 text-left" style={{ background: `linear-gradient(135deg, ${th.roofs[1]}, #111a14)` }}>
@@ -144,17 +160,22 @@ function MissionMap({ all, onPlay }: { all: RegionProgress; onPlay: (n: number) 
 type Phase = 'ready' | 'playing' | 'result';
 interface Hud { hearts: number; rescued: number; people: number; crates: number; cratesAll: number; time: number; special: number; active: number; team: { role: Role; hp: number }[]; crackers: number; traps: number }
 
-function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: RegionProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+function Mission({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: number; special?: 'daily' | 'horde'; all: RegionProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t } = useSanjT();
-  const baseLevel = (() => { try { return getLevel(levelNo); } catch { return null; } })();
+  // the daily outbreak and the weekly horde are made from the date; the outbreak is played as it is (lathi, no camp help) so the server can replay it
+  const day = useMemo(() => outbreakDay(Date.now()), []), week = useMemo(() => hordeWeek(Date.now()), []);
+  const baseLevel = (() => { try { return special === 'daily' ? outbreakFor(day, MADE_REGIONS) : special === 'horde' ? hordeFor(week, MADE_REGIONS) : getLevel(levelNo); } catch { return null; } })();
   // the leader's weapon: any weapon opened so far (every mission can be won with the lathi)
   const opened = weaponsOpen(highestDone(all));
   const [weapon, setWeapon] = useState<WeaponId>(() => pickedWeapon(opened));
   const pickWeapon = (w: WeaponId) => { setWeapon(w); try { localStorage.setItem(WEAPON_KEY, w); } catch { /* ignore */ } };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   // the camp's buildings add a little help (first aid charges faster, more firecrackers and traps, crawlers seen farther)
-  const level = useMemo(() => (baseLevel ? boostLevel({ ...baseLevel, weapon }, loadSettlement()) : null), [levelNo, weapon]);
-  const open = levelOpen(all, levelNo);
+  const level = useMemo(() => (!baseLevel ? null : special === 'daily' ? baseLevel : boostLevel({ ...baseLevel, weapon }, loadSettlement())), [levelNo, weapon, special]);
+  const open = special ? true : levelOpen(all, levelNo);
+  /** the daily outbreak: every press, kept for the server to replay */
+  const codes = useRef<number[]>([]);
+  const [checked, setChecked] = useState<{ state: 'sending' | 'done' | 'failed'; res?: OutbreakResult; error?: string } | null>(null);
   const [phase, setPhase] = useState<Phase>('ready');
   const phaseRef = useRef<Phase>('ready');
   phaseRef.current = phase;
@@ -168,9 +189,9 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const [loading, setLoading] = useState(true);
-  const scorePlay = useGameScoreSession('sanj_play');
+  const scorePlay = useGameScoreSession(special === 'horde' ? 'sanj_weekly' : 'sanj_play');
   const [result, setResult] = useState<{ stars: number; score: number; won: boolean; outOfTime: boolean } | null>(null);
-  const nextOpen = levelNo < levelsAvailable();
+  const nextOpen = !special && levelNo < levelsAvailable();
   const sound = () => { if (!soundRef.current) soundRef.current = new SanjSound(soundOn); return soundRef.current; };
   const fx = useRef<Fx[]>([]);
   const clock = useRef(0);
@@ -207,8 +228,16 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
     setResult({ stars, score, won, outOfTime: !won && s.team.some((v) => v.hp > 0) });
     setPhase('result');
     sound().end(stars);
-    void scorePlay.submitFinalScore(score, { level: levelNo, won });
-    if (won) {
+    if (special === 'daily') {
+      // the server replays the presses and keeps the day's best
+      setChecked({ state: 'sending' });
+      sendOutbreak(day, encode(codes.current)).then((res) => setChecked({ state: 'done', res })).catch((e: Error) => setChecked({ state: 'failed', error: e.message }));
+      if (won) confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 }, colors: ['#84cc16', '#facc15', '#22c55e', '#fef3c7'] });
+      return;
+    }
+    void scorePlay.submitFinalScore(score, { level: special ? 0 : levelNo, won });
+    if (won && special) confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 }, colors: ['#84cc16', '#facc15', '#22c55e', '#fef3c7'] });
+    if (won && !special) {
       confetti({ particleCount: stars === 3 ? 120 : 70, spread: 70, origin: { y: 0.6 }, colors: ['#84cc16', '#facc15', '#22c55e', '#fef3c7'] });
       void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
       // the first win of a mission brings its people and crates to the camp
@@ -216,12 +245,12 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
       if (c.people || c.supplies) { saveSettlement(c.st); setToast({ text: t('campAdded', { p: fmt(c.people), s: fmt(c.supplies) }), key: Date.now() }); }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [level, levelNo, onSaved, scorePlay]);
+  }, [level, levelNo, onSaved, scorePlay, special]);
 
   const start = useCallback(() => {
     if (!level) return;
     stateRef.current = newState(level);
-    fx.current = [];
+    fx.current = []; codes.current = []; setChecked(null);
     setResult(null); setToast(null);
     scorePlay.beginSession();
     setPhase('playing');
@@ -261,7 +290,8 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
       if (s && phaseRef.current === 'playing' && !help && !intro.length) {
         acc += dt;
         while (acc >= DT && s.status === 'playing') {
-          step(s, level, readInput());
+          if (special === 'daily') { const c = quantize(readInput()); codes.current.push(c); step(s, level, fromCode(c)); }
+          else step(s, level, readInput());
           if (swapTo.current !== null && (swapTo.current === s.active || s.team[swapTo.current]?.hp <= 0)) swapTo.current = null;
           acc -= DT; clock.current += DT;
           for (const e of s.events) {
@@ -338,7 +368,10 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
       </div>
     );
   }
-  const kindLabel = level.kind === 'normal' || level.kind === 'story' ? t(`goal_${level.goal}`) : `${t(`goal_${level.goal}`)} · ${t(`kind_${level.kind}`)}`;
+  // a made mission has its own title ("The rice mill"); the first hand-made ones show their goal
+  const named = !!level.title && (level.title.startsWith('mk_') || level.title === 'boss' || level.title === 'finale');
+  const base = named ? t(level.title!) : t(`goal_${level.goal}`);
+  const kindLabel = level.kind === 'normal' || level.kind === 'story' || named ? base : `${base} · ${t(`kind_${level.kind}`)}`;
   type BtnKey = 'attack' | 'dodge' | 'special' | 'swap' | 'cracker' | 'trap';
   const press = (k: BtnKey, v: boolean) => { btn.current[k] = v; };
   const holdBtn = (k: BtnKey) => ({
@@ -352,7 +385,7 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
       <div className="absolute inset-x-0 top-0 flex items-center gap-2 px-3 pt-3 pb-2 z-10">
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="flex-1 min-w-0">
-          <p className="text-white font-black text-sm leading-tight drop-shadow">{t('level', { n: fmt(levelNo) })} · {kindLabel}</p>
+          <p className="text-white font-black text-sm leading-tight drop-shadow">{special ? t(special === 'daily' ? 'dailyTitle' : 'hordeTitle') : t('level', { n: fmt(levelNo) })} · {kindLabel}</p>
           <p className="text-white/85 text-[11px] leading-tight drop-shadow">{t(`role_${hud.team[hud.active]?.role ?? level.team[0]}`)} · {WEAPON_EMOJI[level.weapon]} {t(`weapon_${level.weapon}`)} · {districtName(level.region, districtOf(level.id))}</p>
         </div>
         <div className="px-3 py-1.5 rounded-xl bg-black/55 text-right">
@@ -414,7 +447,7 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
             <p className="inline-block px-4 py-2 rounded-2xl bg-black/60 text-white font-black">{t('tapToStart')}</p>
           </div>
         )}
-        {phase === 'ready' && !help && !intro.length && opened.length > 1 && (
+        {phase === 'ready' && !help && !intro.length && opened.length > 1 && special !== 'daily' && (
           <div className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1rem)] z-10 px-4" onPointerDown={(e) => e.stopPropagation()}>
             <p className="text-white/80 text-xs font-bold text-center mb-1.5 drop-shadow">{t('weaponPick')}</p>
             <div className="flex justify-center gap-2 flex-wrap">
@@ -486,6 +519,11 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
             </ul>
             {(level.people.length > 0) && <p className="text-lime-200 text-sm font-bold">{t('rescued', { n: stateRef.current?.rescued ?? 0, of: level.people.length })}</p>}
             <p className="text-white font-black mt-1">{t('score', { n: fmt(result.score) })}</p>
+            {checked?.state === 'sending' && <p className="text-white/50 text-xs mt-1">{t('outbreakChecking')}</p>}
+            {checked?.state === 'done' && checked.res && (
+              <p className="text-lime-200 text-xs mt-1">{t(checked.res.improved ? 'outbreakBest' : 'outbreakSaved', { n: fmt(checked.res.mine?.score ?? 0) })}{checked.res.rank ? ` · ${t('outbreakRank', { n: fmt(checked.res.rank), of: fmt(checked.res.players) })}` : ''}{checked.res.coinsAwarded ? ` · +${fmt(checked.res.coinsAwarded)} 🪙` : ''}</p>
+            )}
+            {checked?.state === 'failed' && <p className="text-red-300 text-xs mt-1">{t('outbreakFailed')}</p>}
             {scorePlay.saveState === 'saving' && <p className="text-white/50 text-xs mt-1">{t('saving')}</p>}
             {scorePlay.saveState === 'failed' && scorePlay.canRetry && (
               <button onClick={() => scorePlay.retry(result.score)} className="text-red-300 text-xs font-bold mt-1 underline">{t('saveFailed')} {t('retry')}</button>
@@ -511,16 +549,17 @@ export default function SanjeevaniScreen() {
   const nav = useGameNav();
   const [all, setAll] = useState<RegionProgress>(cachedAll);
   const levelParam = params.get('level');
-  const playing = Number(levelParam) || 0;
+  const special = levelParam === 'daily' || levelParam === 'horde' ? levelParam : undefined;
+  const playing = special ? 0 : Number(levelParam) || 0;
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
   useEffect(() => { reload(); }, [reload]);
-  const play = (n: number) => nav.openLevel({ level: String(n) });
+  const play = (n: number | 'daily' | 'horde') => nav.openLevel({ level: String(n) });
   const { t } = useSanjT();
   const [tab, setTab] = useState<'missions' | 'camp'>('missions');
   return (
     <div className="h-[100dvh] bg-[#111a14] flex flex-col overflow-hidden">
-      {playing > 0 ? (
-        <Mission key={playing} levelNo={playing} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+      {playing > 0 || special ? (
+        <Mission key={special ?? playing} levelNo={playing} special={special} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
         <>
           <div className="flex items-center gap-3 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 max-w-xl mx-auto w-full">
@@ -538,7 +577,7 @@ export default function SanjeevaniScreen() {
               </button>
             ))}
           </div>
-          {tab === 'missions' ? <MissionMap all={all} onPlay={play} /> : <Settlement gl={hasWebGL()} low={quality() === 'low'} />}
+          {tab === 'missions' ? <MissionMap all={all} onPlay={play} onSpecial={play} /> : <Settlement gl={hasWebGL()} low={quality() === 'low'} />}
         </>
       )}
     </div>
