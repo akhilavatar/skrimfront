@@ -43,6 +43,7 @@ export const T: Record<string, Row> = {
   stageGoal_5: ['Put the evidence in order and answer the defence lawyer.'],
   newStage: ['Stage {s}: {name}'],
   places: ['Places'],
+  cityTab: ['City'],
   goTo: ['Go'],
   youAreHere: ['You are here'],
   search: ['Search here'],
