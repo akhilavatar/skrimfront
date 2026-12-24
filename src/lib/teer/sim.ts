@@ -210,10 +210,10 @@ export const BREATH_REFILL = 4;
  * bow has been held fully drawn longer than STEADY_HOLD; holding the breath
  * calms it to a quarter.
  */
-export function shakeAmount(heldFull: number, breath: boolean): number {
+export function shakeAmount(heldFull: number, breath: boolean, bow: { steady: number; sway: number } = { steady: STEADY_HOLD, sway: 1 }): number {
   const base = 0.006;
-  const tired = Math.max(0, heldFull - STEADY_HOLD) * 0.03;
-  return Math.min(0.12, base + tired) * (breath ? 0.25 : 1);
+  const tired = Math.max(0, heldFull - bow.steady) * 0.03;
+  return Math.min(0.12, (base + tired) * bow.sway) * (breath ? 0.25 : 1);
 }
 
 /** The sway itself at a moment: smooth, and the same every time for the same level and time (so replays match). */
@@ -226,7 +226,7 @@ export function shakeAt(seed: number, t: number, amount: number): { x: number; y
 }
 
 /** The breath meter: `left` seconds of breath, used while held, filled again while not. */
-export function stepBreath(left: number, holding: boolean, dt: number): number {
+export function stepBreath(left: number, holding: boolean, dt: number, max = BREATH_TIME): number {
   if (holding && left > 0) return Math.max(0, left - dt);
-  return Math.min(BREATH_TIME, left + (dt * BREATH_TIME) / BREATH_REFILL);
+  return Math.min(max, left + (dt * max) / BREATH_REFILL);
 }

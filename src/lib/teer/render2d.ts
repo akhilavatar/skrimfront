@@ -55,7 +55,7 @@ export function create2D(canvas: HTMLCanvasElement, level: LevelDef): Renderer {
     for (const a of v.flying) {
       const k = Math.max(0, Math.min(1, (v.t - a.from) / Math.max(0.05, a.land - a.from)));
       const sx = cx, sy = h;
-      ctx.strokeStyle = '#f5e6c4'; ctx.lineWidth = 3;
+      ctx.strokeStyle = v.arrowColour ?? '#f5e6c4'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(sx + (X(a.x) - sx) * k, sy + (Y(a.y) - sy) * k);
       ctx.lineTo(sx + (X(a.x) - sx) * Math.max(0, k - 0.15), sy + (Y(a.y) - sy) * Math.max(0, k - 0.15)); ctx.stroke();
     }
