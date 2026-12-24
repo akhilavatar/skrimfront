@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { ATTACK_T, HERO_H, HERO_W, SPIN_R, SPIN_T, solidAt, type Level, type State } from './engine';
 import { kingdomTheme } from './theme';
-import { buildBackground, buildCreature, buildFlag, buildGate, buildHeldWeapon, buildHook, buildProjectile, buildThorns, buildVeer, lambert, setCalmed } from './models';
+import { buildBackground, buildCage, buildCrackWall, buildCreature, buildFriend, buildFlag, buildGate, buildHeldWeapon, buildHook, buildProjectile, buildThorns, buildVeer, lambert, setCalmed } from './models';
 import { ELEMENT_COLORS, WEAPONS } from './weapons';
 
 export interface Renderer { draw(s: State): void; resize(): void; dispose(): void }
@@ -42,6 +42,8 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     if (sd.skin === 'branch' || sd.skin === 'log') {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(sd.h * 0.6, sd.h * 0.6, sd.w, 8), woodMat); m.rotation.z = Math.PI / 2; m.position.set(sd.w / 2, sd.h / 2, 0); grp.add(m);
       if (sd.skin === 'branch') for (let x = 0.3; x < sd.w; x += 0.8) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 5), lambert(th.leaf)); l.position.set(x, sd.h + 0.08, -0.25); grp.add(l); }
+    } else if (sd.skin === 'crackwall') {
+      grp.add(buildCrackWall(sd.w, sd.h));
     } else if (sd.skin === 'rock') {
       const m = new THREE.Mesh(new THREE.BoxGeometry(sd.w, sd.h, 1.6), rockMat); m.position.set(sd.w / 2, sd.h / 2, 0); grp.add(m);
     } else {
@@ -86,6 +88,14 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   spinRing.visible = false; scene.add(spinRing);
   const streak = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.5), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, side: THREE.DoubleSide }));
   streak.visible = false; scene.add(streak);
+
+  // cages with friends inside, and friends trotting behind Veer
+  const cages = (level.cages ?? []).map((cg) => {
+    const cage = buildCage(); cage.position.set(cg.x, cg.y, 0); scene.add(cage);
+    const pet = buildFriend(cg.friend); pet.position.set(cg.x, cg.y, 0); pet.scale.setScalar(0.8); scene.add(pet);
+    return { cage, pet, openedAt: -1, friend: cg.friend };
+  });
+  const trail: { x: number; y: number }[] = [];
 
   // the weapon in hand, and thrown things (made when first needed, kept for reuse)
   let heldId = '';
@@ -144,6 +154,24 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     flags.forEach((f, i) => { const reached = s.checkpoint.x >= level.checkpoints[i].x; (f.cloth.material as THREE.MeshLambertMaterial).color.set(reached ? '#f97316' : '#a855f7'); f.cloth.rotation.y = Math.sin(t * 3 + i) * 0.3; });
     if (s.status === 'won' && rangAt < 0) rangAt = t;
     gate.bell.rotation.z = rangAt >= 0 ? Math.sin((t - rangAt) * 14) * 0.5 * Math.exp(-(t - rangAt) * 1.5) : Math.sin(t) * 0.03;
+
+    // smashed walls fall away
+    level.solids.forEach((sd, i) => { if (sd.breakable) solidMeshes[i].visible = !s.broken.includes(i); });
+    // cages: bars fly apart when opened; freed friends follow Veer's path
+    trail.unshift({ x: h.x + HERO_W / 2, y: h.y }); if (trail.length > 120) trail.pop();
+    cages.forEach((c, i) => {
+      if (s.cagesOpen[i] && c.openedAt < 0) c.openedAt = t;
+      if (c.openedAt >= 0) {
+        const k = (t - c.openedAt) / 0.5;
+        c.cage.visible = k < 1; c.cage.children.forEach((b, j) => { b.position.y += 0.02 * (j % 2 ? 1 : 2); b.rotation.x += 0.1; });
+        const order = s.friends.indexOf(c.friend);
+        const p = trail[Math.min(trail.length - 1, 25 + order * 22)];
+        if (p) { c.pet.position.x += (p.x - c.pet.position.x) * 0.2; c.pet.position.y += (p.y - c.pet.position.y) * 0.2; c.pet.position.z = -0.6; }
+        c.pet.rotation.y = h.facing > 0 ? 0 : Math.PI;
+        const walk = Math.sin(t * 16 + i);
+        c.pet.traverse((o) => { if (o.name === 'leg') o.rotation.z = walk * 0.5; if (o.name === 'wing') o.rotation.x = Math.sin(t * 12) * 0.6 * (o.userData.z > 0 ? 1 : -1); if (o.name === 'fan') o.scale.setScalar(!h.onGround && c.friend === 'mor' ? 1.3 : 0.6); });
+      } else c.pet.position.y = c.cage.position.y + Math.abs(Math.sin(t * 2 + i)) * 0.05;
+    });
 
     // the weapon in hand
     if (heldId !== s.weapon) {

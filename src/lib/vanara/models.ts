@@ -111,6 +111,61 @@ export function buildProjectile(id: string, tint?: string): THREE.Group {
   return g;
 }
 
+/** Animal friends (small, they trot behind Veer). */
+export function buildFriend(id: string): THREE.Group {
+  const g = new THREE.Group();
+  if (id === 'haathi') {
+    const grey = '#9ca3af';
+    put(g, ball(0.35, 10), grey, 0, 0.45, 0).scale.set(1.3, 1, 1);
+    put(g, ball(0.22, 10), grey, 0.4, 0.6, 0);
+    const trunk = put(g, cyl(0.06, 0.04, 0.4, 6), grey, 0.58, 0.4, 0); trunk.rotation.z = 0.3;
+    for (const z of [0.2, -0.2]) put(g, ball(0.16, 8), '#d1d5db', 0.32, 0.65, z).scale.set(0.3, 1, 1);
+    for (const [x, z] of [[-0.2, 0.15], [0.2, 0.15], [-0.2, -0.15], [0.2, -0.15]]) put(g, cyl(0.08, 0.08, 0.3, 6), grey, x, 0.15, z, 'leg');
+    put(g, box(0.3, 0.04, 0.3), '#dc2626', 0, 0.78, 0); // a red cloth on its back
+  } else if (id === 'mor') {
+    put(g, ball(0.16, 8), '#1d4ed8', 0, 0.45, 0).scale.set(1, 1.4, 0.8);
+    put(g, ball(0.08, 8), '#1d4ed8', 0.08, 0.72, 0);
+    put(g, cone(0.02, 0.1, 4), '#1e3a8a', 0.08, 0.84, 0);
+    const fan = new THREE.Group(); fan.position.set(-0.12, 0.5, 0); fan.name = 'fan'; g.add(fan);
+    for (let i = 0; i < 7; i++) { const f = put(fan, cone(0.08, 0.6, 4), i % 2 ? '#15803d' : '#0d9488', 0, 0.3, 0); f.rotation.z = (i - 3) * 0.25; f.position.set(-Math.sin((i - 3) * 0.25) * 0.3, Math.cos((i - 3) * 0.25) * 0.3, 0); put(f, ball(0.035, 5), '#1d4ed8', 0, 0.22, 0.03); }
+    for (const z of [0.05, -0.05]) put(g, cyl(0.015, 0.015, 0.3, 4), '#a16207', 0, 0.15, z, 'leg');
+  } else if (id === 'bagh') {
+    const orange = '#f97316';
+    put(g, ball(0.28, 10), orange, 0, 0.38, 0).scale.set(1.5, 0.8, 0.8);
+    put(g, ball(0.18, 10), orange, 0.45, 0.48, 0);
+    for (let i = 0; i < 4; i++) put(g, box(0.04, 0.2, 0.42), '#111827', -0.25 + i * 0.16, 0.42, 0);
+    for (const z of [0.1, -0.1]) put(g, cone(0.05, 0.08, 4), orange, 0.45, 0.66, z);
+    const tail = put(g, cyl(0.03, 0.03, 0.45, 5), orange, -0.5, 0.5, 0); tail.rotation.z = 0.8;
+    for (const [x, z] of [[-0.25, 0.12], [0.25, 0.12], [-0.25, -0.12], [0.25, -0.12]]) put(g, cyl(0.05, 0.05, 0.25, 5), orange, x, 0.12, z, 'leg');
+  } else {
+    put(g, ball(0.16, 8), '#f8fafc', 0, 0.6, 0).scale.set(1.4, 1, 0.8);
+    const neck = put(g, cyl(0.03, 0.03, 0.4, 5), '#f8fafc', 0.18, 0.85, 0); neck.rotation.z = -0.3;
+    put(g, ball(0.06, 6), '#dc2626', 0.25, 1.05, 0);
+    const beak = put(g, cone(0.02, 0.16, 4), '#facc15', 0.36, 1.05, 0); beak.rotation.z = -Math.PI / 2;
+    for (const z of [0.12, -0.12]) { const w = put(g, box(0.4, 0.03, 0.18), '#e2e8f0', -0.05, 0.65, z, 'wing'); w.userData.z = z; }
+    for (const z of [0.04, -0.04]) put(g, cyl(0.012, 0.012, 0.45, 4), '#57534e', 0, 0.25, z, 'leg');
+  }
+  return g;
+}
+
+/** A bamboo cage; the friend sits inside until freed. */
+export function buildCage(): THREE.Group {
+  const g = new THREE.Group();
+  const bamboo = lambert('#ca8a04');
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; put(g, cyl(0.04, 0.04, 1.3, 5), bamboo, Math.cos(a) * 0.5, 0.65, Math.sin(a) * 0.5, 'bar'); }
+  for (const y of [0.05, 1.3]) { const r = put(g, new THREE.TorusGeometry(0.5, 0.04, 4, 14), bamboo, 0, y, 0, 'bar'); r.rotation.x = Math.PI / 2; }
+  return g;
+}
+
+/** A cracked stone wall (Haathi smashes it). */
+export function buildCrackWall(w: number, h: number): THREE.Group {
+  const g = new THREE.Group();
+  const m = put(g, box(w, h, 1.6), '#a8a29e', w / 2, h / 2, 0); m.name = 'wall';
+  for (let i = 0; i < 5; i++) { const c = put(g, box(0.05, h * 0.3, 0.02), '#44403c', w * (0.2 + (i % 3) * 0.3), h * (0.2 + i * 0.15), 0.81); c.rotation.z = (i % 2 ? 0.6 : -0.5); }
+  put(g, ball(0.18, 6), '#57534e', w / 2, h * 0.75, 0.82).scale.set(1, 1, 0.2); // a trunk-print sign
+  return g;
+}
+
 /** A thorn boar: dark, with thorns on its back. Calmed, it turns brown and the thorns fall off. */
 export function buildBoar(): THREE.Group {
   const g = new THREE.Group();

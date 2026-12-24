@@ -30,7 +30,7 @@ const between = (r: Rng, a: number, b: number) => a + (b - a) * r();
 const pick = <T,>(r: Rng, xs: T[]): T => xs[Math.floor(r() * xs.length)];
 
 /** A piece of level. `tier` 1 shows up from the start, 2 from part 3, 3 from part 6. */
-export interface Piece { name: string; tier: 1 | 2 | 3; make: (b: LevelBuilder, k: KingdomDef, r: Rng, d: number) => void }
+export interface Piece { name: string; tier: 1 | 2 | 3; make: (b: LevelBuilder, k: KingdomDef, r: Rng, d: number) => void; /** an animal-friend piece: shows up from this level of the kingdom */ from?: number }
 
 /** d = difficulty 0..1 inside the kingdom. */
 const gapPlain = (r: Rng, d: number) => between(r, 1.6, 2.4 + d * 1.0);   // one jump
@@ -70,7 +70,15 @@ export const PIECES: Piece[] = [
   { name: 'ropeOverWalker', tier: 3, make: (b, k, r) => { b.ground(4); b.hook(1.5, 4.6, 'rope'); b.ground(12).creature(k.walker, 1, 11).thorns(5, 2).shells(3, 4, 2.6); } },
   { name: 'flyerRope', tier: 3, make: (b, k, r) => { b.hook(1.8, 4.3, 'rope').gap(10).ground(9).creature(k.flyer, 1, 8).arc(-8, 7, 2, 5); } },
   { name: 'bellSwing', tier: 3, make: (b, k, r) => { const h = b.top; b.ground(4); b.hook(1.6, h + 4.8, 'bell'); b.gap(9).ground(6, h + 1.8).shells(1, 3); b.ground(6, h); } },
+  // animal friends: free one from its cage, then it helps
+  { name: 'haathiWall', tier: 1, from: 31, make: (b, k, r) => { b.ground(6).cage(3, 'haathi').shells(0.5, 2); b.ground(10).crackWall(3.5, 1.4, 4.4).shells(6, 4); } },
+  { name: 'morDrop', tier: 1, from: 61, make: (b, k, r) => { const h = b.top; b.ground(6).cage(3, 'mor'); b.ground(4, h + 1.4); b.ground(5, h + 2.8).shells(1, 3); b.gap(8.5).ground(9, h).arc(-8, 7, 0.6, 5); } },
+  { name: 'baghRun', tier: 1, from: 121, make: (b, k, r) => { b.ground(6).cage(3, 'bagh'); b.ground(16).creature(k.walker, 6, 15).shells(1, 12, 0.6, 1.2); } },
+  { name: 'sarasGap', tier: 2, from: 201, make: (b, k, r) => { b.ground(6).cage(3, 'saras'); b.gap(9.2).ground(9).arc(-9, 8.5, 4, 6); } },
 ];
+
+/** The level of each kingdom where each animal friend first shows up (that level always has it). */
+export const FRIEND_INTRO: Record<string, number> = { haathi: 31, mor: 61, bagh: 121, saras: 201 };
 
 export interface LevelPlan { kingdom: number; local: number; part: number; breather: boolean; challenge: boolean; d: number }
 export function planFor(level: number): LevelPlan {
@@ -90,7 +98,8 @@ export function build(level: number, seed: number): Level {
   const k = kingdomDef(p.kingdom);
   const r = rng(seed);
   const maxTier = p.part >= 5 ? 3 : p.part >= 2 ? 2 : 1;
-  const pool = PIECES.filter((x) => x.tier <= (p.breather ? Math.min(maxTier, 1) : maxTier));
+  const pool = PIECES.filter((x) => x.tier <= (p.breather ? Math.min(maxTier, 1) : maxTier) && (x.from === undefined || p.local >= x.from));
+  const intro = PIECES.find((x) => x.from === p.local);
   const creaturePieces = pool.filter((x) => /walker|low|flyer|armored|gauntlet/i.test(x.name));
   const count = p.breather ? 4 + Math.floor(r() * 2) : 5 + Math.floor(p.d * 6) + Math.floor(r() * 3) + (p.challenge ? 2 : 0);
   const b = new LevelBuilder(k.ground, 8);
@@ -99,7 +108,7 @@ export function build(level: number, seed: number): Level {
   for (let i = 0; i < count; i++) {
     if (i > 0 && i % 3 === 0) { b.ground(4).checkpoint(1); }
     const src = p.challenge && i % 2 === 1 && creaturePieces.length ? creaturePieces : pool;
-    let piece = pick(r, src);
+    let piece = i === 0 && intro ? intro : pick(r, src);
     for (let tries = 0; piece.name === last && tries < 4; tries++) piece = pick(r, src);
     last = piece.name;
     piece.make(b, k, r, p.d);
