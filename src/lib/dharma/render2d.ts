@@ -2,7 +2,7 @@
  * Dharmakshetra in plain 2D, for phones where WebGL doesn't work: the arena
  * from above at a tilt, figures as painted discs with outlines.
  */
-import { FOES, KNEEL_T, weaponOf, type LevelDef } from './engine';
+import { KNEEL_T, weaponOf, type LevelDef } from './engine';
 import { partTheme } from './theme';
 import type { Renderer, View } from './view';
 
@@ -29,15 +29,15 @@ export function create2D(canvas: HTMLCanvasElement, level: LevelDef, size?: { w:
         ctx.beginPath(); ctx.ellipse(p.x, p.y - r * sc, r * sc, r * sc * 1.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.globalAlpha = 1;
       };
       for (const f of [...s.foes].sort((a, b) => a.z - b.z)) {
-        const def = FOES[f.kind];
+        const def = s.defs[f.kind];
         if (h.foresight > 0 && f.state === 'walk' && def.speed > 0 && Math.hypot(f.x - h.x, f.z - h.z) < def.reach + 1.4) { const p = P(f.x, f.z); ctx.strokeStyle = 'rgba(167,139,250,0.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(p.x, p.y, 0.6 * sc, 0.6 * sc * tilt, 0, 0, Math.PI * 2); ctx.stroke(); }
         if (f.state === 'windup') { const p = P(f.x, f.z); ctx.strokeStyle = 'rgba(239,68,68,0.8)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(p.x, p.y, 0.6 * sc, 0.6 * sc * tilt, 0, 0, Math.PI * 2); ctx.stroke(); }
-        const a = f.state === 'kneel' ? Math.max(0, 1 - f.t / KNEEL_T) : 1;
-        disc(f.x, f.z, def.r, f.kind === 'dummy' || f.kind === 'target' ? '#eab308' : f.kind === 'shield' ? '#1e3a8a' : '#4b5563', a);
+        const a = f.state === 'kneel' && !def.yields ? Math.max(0, 1 - f.t / KNEEL_T) : 1;
+        disc(f.x, f.z, def.r, f.kind === 'champion' ? '#facc15' : f.kind === 'elephant' ? '#9ca3af' : f.kind === 'chariot' ? '#b45309' : f.kind === 'archer' ? '#065f46' : f.kind === 'dummy' || f.kind === 'target' ? '#eab308' : f.kind === 'shield' ? '#1e3a8a' : '#4b5563', a);
       }
       if (h.invuln === 0 || Math.floor(v.t * 14) % 2 === 0) disc(h.x, h.z, 0.45, ({ bhima: '#b91c1c', arjuna: '#f8fafc', yudhishthira: '#fde68a', nakula: '#0f766e', sahadeva: '#6d28d9' } as Record<string, string>)[h.brother] ?? '#b91c1c');
       ctx.strokeStyle = '#3f2a14'; ctx.lineWidth = 2;
-      for (const a of s.arrows) { const p = P(a.x, a.z), sp = Math.hypot(a.vx, a.vz) || 1, q = P(a.x - (a.vx / sp) * 0.6, a.z - (a.vz / sp) * 0.6); ctx.beginPath(); ctx.moveTo(q.x, q.y - 0.8 * sc); ctx.lineTo(p.x, p.y - 0.8 * sc); ctx.stroke(); }
+      for (const a of [...s.arrows, ...s.foeArrows]) { const p = P(a.x, a.z), sp = Math.hypot(a.vx, a.vz) || 1, q = P(a.x - (a.vx / sp) * 0.6, a.z - (a.vz / sp) * 0.6); ctx.beginPath(); ctx.moveTo(q.x, q.y - 0.8 * sc); ctx.lineTo(p.x, p.y - 0.8 * sc); ctx.stroke(); }
       // the gada's swing
       if (h.swing >= 0) {
         const p = P(h.x, h.z), reach = (h.big ? Wp.big.reach : Wp.reach) * sc;

@@ -6,7 +6,7 @@
  * in engine.ts. A foe who is beaten kneels, leans back and fades into light.
  */
 import * as THREE from 'three';
-import { FOES, KNEEL_T, weaponOf, type Foe, type LevelDef } from './engine';
+import { KNEEL_T, weaponOf, type Foe, type LevelDef } from './engine';
 import { partTheme } from './theme';
 import type { Fx, Renderer, RenderOptions, View } from './view';
 
@@ -66,6 +66,41 @@ function figure(o: { skin: string; cloth: string; sash: string; head: 'crown' | 
   stars.visible = false; g.add(stars);
   if (o.scale) g.scale.setScalar(o.scale);
   return { g, body, armR, armL, mats, ring, stars };
+}
+/** A painted chariot: a box on two big wheels, pulled by a horse, with a driver. */
+function chariotFigure(low: boolean): Figure {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const mats: THREE.Material[] = [];
+  const m = (c: string) => { const x = toon(c); mats.push(x); return x; };
+  const box = inked(new THREE.BoxGeometry(1.0, 0.6, 1.1), m('#b45309'), 1.05, low); box.position.set(-0.3, 0.8, 0); body.add(box);
+  for (const z of [0.62, -0.62]) { const wh = inked(new THREE.TorusGeometry(0.42, 0.06, 6, 16), m('#3f2a14'), 1.1, low); wh.position.set(-0.3, 0.45, z); body.add(wh); }
+  const pole = inked(new THREE.CylinderGeometry(0.04, 0.04, 1.1, 6), m('#78350f'), 1.15, low); pole.rotation.z = Math.PI / 2; pole.position.set(0.5, 0.6, 0); body.add(pole);
+  const hb = inked(new THREE.CapsuleGeometry(0.25, 0.7, 4, 8), m('#e7e5e4'), 1.06, low); hb.rotation.z = Math.PI / 2; hb.position.set(1.15, 0.85, 0); body.add(hb);
+  const hn = inked(new THREE.CapsuleGeometry(0.11, 0.4, 4, 8), m('#e7e5e4'), 1.08, low); hn.position.set(1.6, 1.2, 0); hn.rotation.z = -0.6; body.add(hn);
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.3), m('#1e3a8a')); flag.position.set(-0.6, 1.8, 0); body.add(flag);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 4), m('#78350f')); mast.position.set(-0.75, 1.5, 0); body.add(mast);
+  const driver = inked(new THREE.SphereGeometry(0.16, 10, 8), m('#a16c3a'), 1.08, low); driver.position.set(-0.2, 1.35, 0); body.add(driver);
+  body.rotation.y = 0; const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.05, 24), new THREE.MeshBasicMaterial({ color: '#ef4444', transparent: true, opacity: 0, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; g.add(ring);
+  // the figure faces +x; turn it so it faces like the others (+z before the y rotation)
+  body.rotation.y = -Math.PI / 2;
+  return { g, body, armR: new THREE.Group(), armL: new THREE.Group(), mats, ring, stars: new THREE.Group() };
+}
+/** A stylised elephant with a painted cloth, never hurt: it kneels and fades like everyone else. */
+function elephantFigure(low: boolean): Figure {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const mats: THREE.Material[] = [];
+  const m = (c: string) => { const x = toon(c); mats.push(x); return x; };
+  const torso = inked(new THREE.SphereGeometry(0.85, 16, 12), m('#9ca3af'), 1.04, low); torso.scale.set(1.3, 1, 1); torso.position.set(0, 1.3, 0); body.add(torso);
+  const cloth = inked(new THREE.BoxGeometry(1.2, 0.08, 1.5), m('#b91c1c'), 1.04, low); cloth.position.set(0, 2.1, 0); body.add(cloth);
+  const head = inked(new THREE.SphereGeometry(0.5, 14, 10), m('#9ca3af'), 1.05, low); head.position.set(1.1, 1.55, 0); body.add(head);
+  const trunk = inked(new THREE.CylinderGeometry(0.1, 0.16, 1.0, 8), m('#9ca3af'), 1.1, low); trunk.position.set(1.45, 1.0, 0); trunk.rotation.z = 0.25; body.add(trunk);
+  for (const z of [0.45, -0.45]) { const ear = inked(new THREE.CircleGeometry(0.4, 10), m('#d1d5db'), 1.05, low); ear.position.set(0.95, 1.6, z); ear.rotation.y = Math.PI / 2; body.add(ear); }
+  for (const [x, z] of [[0.5, 0.4], [0.5, -0.4], [-0.5, 0.4], [-0.5, -0.4]]) { const lg = inked(new THREE.CylinderGeometry(0.2, 0.22, 0.9, 8), m('#9ca3af'), 1.08, low); lg.position.set(x, 0.45, z); body.add(lg); }
+  body.rotation.y = -Math.PI / 2;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(2.0, 2.2, 32), new THREE.MeshBasicMaterial({ color: '#ef4444', transparent: true, opacity: 0, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; g.add(ring);
+  return { g, body, armR: new THREE.Group(), armL: new THREE.Group(), mats, ring, stars: new THREE.Group() };
 }
 function dummyFigure(low: boolean): Figure {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
@@ -154,7 +189,12 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
   // foes, made as they come
   const foeFigs = new Map<number, Figure>();
   const makeFoe = (f: Foe): Figure => {
-    const fig = f.kind === 'dummy' || f.kind === 'target' ? dummyFigure(low) : figure({ skin: '#a16c3a', cloth: f.kind === 'shield' ? '#1e3a8a' : '#4b5563', sash: '#f5f5f4', head: 'turban', weapon: 'sword', shield: f.kind === 'shield', low });
+    const duel = level.duel;
+    const fig = f.kind === 'dummy' || f.kind === 'target' ? dummyFigure(low)
+      : f.kind === 'chariot' ? chariotFigure(low)
+      : f.kind === 'elephant' ? elephantFigure(low)
+      : f.kind === 'champion' && duel ? figure({ skin: '#a8743f', cloth: '#facc15', sash: '#7f1d1d', head: 'crown', weapon: duel.style === 'mace' ? 'gada' : duel.style === 'bow' ? 'bow' : 'sword', low, scale: 1.1 })
+      : figure({ skin: '#a16c3a', cloth: f.kind === 'shield' ? '#1e3a8a' : f.kind === 'archer' ? '#065f46' : '#4b5563', sash: '#f5f5f4', head: 'turban', weapon: f.kind === 'archer' ? 'bow' : 'sword', shield: f.kind === 'shield', low });
     fig.mats.forEach((mt) => { mt.transparent = true; });
     scene.add(fig.g); foeFigs.set(f.id, fig); return fig;
   };
@@ -200,7 +240,7 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
       for (const f of s.foes) {
         seen.add(f.id);
         const fig = foeFigs.get(f.id) ?? makeFoe(f);
-        const def = FOES[f.kind];
+        const def = s.defs[f.kind];
         fig.g.position.set(f.x, 0, f.z);
         fig.g.rotation.y = -f.face + Math.PI / 2;
         const ringMat = fig.ring.material as THREE.MeshBasicMaterial;
@@ -210,7 +250,11 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
         fig.armR.rotation.x = f.state === 'windup' ? -2.2 * Math.min(1, f.t / Math.max(0.01, def.windup)) : f.state === 'strike' ? 0.9 : f.state === 'recover' ? 0.5 : Math.sin(v.t * 4 + f.id) * 0.15;
         fig.stars.visible = f.state === 'stun';
         if (fig.stars.visible) fig.stars.rotation.y = v.t * 5;
-        if (f.state === 'kneel') {
+        if (f.state === 'kneel' && s.defs[f.kind].yields) {
+          // a named hero steps back and lowers his weapon: the duel is over
+          fig.armR.rotation.x = 0.6; fig.body.rotation.x = -0.15; fig.body.position.y = 0;
+          fig.mats.forEach((mt) => { mt.opacity = 1; });
+        } else if (f.state === 'kneel') {
           // kneel, lean back, fade into light
           const k = Math.min(1, f.t / KNEEL_T);
           fig.body.position.y = -0.35 * Math.min(1, k * 3);
@@ -223,11 +267,11 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
       }
       for (const [id, fig] of foeFigs) if (!seen.has(id)) { scene.remove(fig.g); foeFigs.delete(id); }
       // arrows
-      s.arrows.forEach((a, i) => {
+      [...s.arrows, ...s.foeArrows].forEach((a, i) => {
         const m = arrowPool[i] ?? (arrowPool[i] = (() => { const x = new THREE.Mesh(arrowGeo, arrowMat); scene.add(x); return x; })());
         m.visible = true; m.position.set(a.x, 1.0, a.z); m.rotation.y = -Math.atan2(a.vz, a.vx);
       });
-      for (let i = s.arrows.length; i < arrowPool.length; i++) arrowPool[i].visible = false;
+      for (let i = s.arrows.length + s.foeArrows.length; i < arrowPool.length; i++) arrowPool[i].visible = false;
       // the bow bends while Arjuna draws
       if (W.bow) hero.armL.rotation.x = h.drawT >= 0 ? -1.4 : -0.2;
       // effects

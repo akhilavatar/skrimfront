@@ -36,7 +36,24 @@ describe('Dharmakshetra battle rules', () => {
     expect(f.hp).toBe(hp);
   });
   it('beaten foes kneel and fade, never anything else', () => {
-    expect(Object.keys(FOES)).toEqual(['dummy', 'soldier', 'shield', 'target']);
+    expect(Object.keys(FOES)).toEqual(['dummy', 'soldier', 'shield', 'target', 'archer', 'chariot', 'elephant', 'champion']);
+    const l = getLevel(3), s = newState(l);
+    s.foes[0].hp = 1; s.foes[0].x = 1; s.foes[0].z = 0; s.foes[0].face = Math.PI; s.hero.x = 0; s.hero.z = 0;
+    for (let i = 0; i < 12; i++) step(s, l, { ...NO_INPUT, attack: i < 2 });
+    expect(s.foes[0].state).toBe('kneel');
+  });
+  it('army archers shoot practice arrows, and a named hero yields instead of fading', () => {
+    const l = getLevel(31), s = newState(l);
+    let shot = false;
+    for (let i = 0; i < 600 && !shot; i++) { step(s, l, NO_INPUT); if (s.foeArrows.length) shot = true; }
+    expect(shot).toBe(true);
+    const d = getLevel(40), sd = newState(d);
+    expect(sd.foes[0].kind).toBe('champion');
+    sd.foes[0].hp = 0.5; sd.foes[0].state = 'recover'; sd.foes[0].x = 1; sd.foes[0].z = 0; sd.hero.x = 0; sd.hero.z = 0;
+    for (let i = 0; i < 12; i++) step(sd, d, { ...NO_INPUT, attack: i < 2 });
+    expect(sd.status).toBe('won');
+    for (let i = 0; i < 200; i++) step(sd, d, NO_INPUT);
+    expect(sd.foes.length).toBe(1); // still there, weapon lowered
   });
   it('stars and score follow the rules and stay under 3,000', () => {
     const l = getLevel(4);

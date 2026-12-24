@@ -6,7 +6,7 @@
  * and uses the special move when several foes are close. A level passes
  * when the bot wins it with a heart or more to spare.
  */
-import { DT, FOES, newState, step, weaponOf, type Foe, type Input, type LevelDef, type State } from './engine';
+import { DT, HERO_R, newState, step, weaponOf, type Foe, type Input, type LevelDef, type State } from './engine';
 
 const angDiff = (a: number, b: number) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 
@@ -16,8 +16,32 @@ export function botInput(s: State, l: LevelDef): Input {
   const inp: Input = { mx: 0, mz: 0, attack: false, dodge: false, special: false };
   if (!foes.length) return inp;
   const dist = (f: Foe) => Math.hypot(f.x - h.x, f.z - h.z);
+  // danger: a practice arrow about to hit
+  const arrow = s.foeArrows.find((a) => {
+    const sp = Math.hypot(a.vx, a.vz) || 1, ux = a.vx / sp, uz = a.vz / sp;
+    const rx = h.x - a.x, rz = h.z - a.z, along = rx * ux + rz * uz, off = Math.abs(rx * uz - rz * ux);
+    return along > 0 && along < sp * 0.3 && off < HERO_R + 0.3;
+  });
+  if (arrow && h.dodgeCd === 0 && h.dodge === 0) {
+    // roll across its path, towards the middle
+    const a1 = Math.atan2(arrow.vz, arrow.vx) + Math.PI / 2, a2 = a1 + Math.PI;
+    const toMid = Math.atan2(-h.z, -h.x);
+    const a = Math.abs(angDiff(a1, toMid)) < Math.abs(angDiff(a2, toMid)) ? a1 : a2;
+    return { ...inp, mx: Math.cos(a), mz: Math.sin(a), dodge: !s.prev.dodge };
+  }
+  // danger: a chariot lined up on us, about to charge or charging
+  const cart = foes.find((f) => {
+    const d = s.defs[f.kind]; if (!d.charge) return false;
+    const toMe = Math.atan2(h.z - f.z, h.x - f.x), lined = Math.abs(angDiff(toMe, f.face)) < 0.35;
+    return lined && ((f.state === 'windup' && f.t > d.windup - 0.3) || (f.state === 'strike' && dist(f) < 4));
+  });
+  if (cart) {
+    const a1 = cart.face + Math.PI / 2, a2 = cart.face - Math.PI / 2, toMid = Math.atan2(-h.z, -h.x);
+    const a = Math.abs(angDiff(a1, toMid)) < Math.abs(angDiff(a2, toMid)) ? a1 : a2;
+    return { ...inp, mx: Math.cos(a), mz: Math.sin(a), dodge: h.dodgeCd === 0 && h.dodge === 0 && !s.prev.dodge };
+  }
   // danger: a foe winding up close, about to strike
-  const danger = foes.find((f) => { const d = FOES[f.kind]; return f.state === 'windup' && f.t > d.windup - 0.28 && dist(f) < d.reach + 0.9; });
+  const danger = foes.find((f) => { const d = s.defs[f.kind]; return !d.ranged && !d.charge && f.state === 'windup' && f.t > d.windup * (h.foresight > 0 ? 1.8 : 1) - 0.28 && dist(f) < d.reach + d.r + 0.9; });
   if (danger && h.dodgeCd === 0 && h.dodge === 0) {
     const away = Math.atan2(h.z - danger.z, h.x - danger.x);
     // roll away, bending towards the middle of the arena so as not to be cornered
@@ -33,16 +57,17 @@ export function botInput(s: State, l: LevelDef): Input {
   if (W.bow) return bowInput(s, l, foes, inp);
   // special move when three or more foes are close
   const close = foes.filter((f) => dist(f) <= Math.max(W.special.r, 3)).length;
-  const fighting = foes.some((f) => FOES[f.kind].speed > 0 && dist(f) < 4);
+  const fighting = foes.some((f) => s.defs[f.kind].speed > 0 && dist(f) < 4);
   const useSpecial = h.special >= W.special.charge && (
     W.special.heal ? (h.hp <= 3 || close >= 3) && fighting
     : W.special.foresight ? fighting
     : W.special.dash ? foes.some((f) => dist(f) < 5)
     : close >= 3);
   if (useSpecial) return { ...inp, special: !s.prev.special };
-  // the nearest foe
-  const target = foes.reduce((a, b) => (dist(b) < dist(a) ? b : a));
-  const d = dist(target), def = FOES[target.kind];
+  // the nearest foe (a chariot is struck while it gets its breath back after a charge; archers are chased down first)
+  const cost = (f: Foe) => dist(f) - (s.defs[f.kind].ranged ? 2.5 : 0) + (s.defs[f.kind].charge && f.state !== 'recover' && f.state !== 'stun' ? 4 : 0);
+  const target = foes.reduce((a, b) => (cost(b) < cost(a) ? b : a));
+  const d = dist(target), def = s.defs[target.kind];
   const toT = Math.atan2(target.z - h.z, target.x - h.x);
   const wantReach = W.reach + def.r - 0.25;
   if (def.blocks && target.state !== 'recover' && target.state !== 'stun') {
@@ -62,11 +87,11 @@ export function botInput(s: State, l: LevelDef): Input {
 function bowInput(s: State, l: LevelDef, foes: Foe[], inp: Input): Input {
   const h = s.hero, W = weaponOf(l, s), bow = W.bow!;
   const dist = (f: Foe) => Math.hypot(f.x - h.x, f.z - h.z);
-  const fighters = foes.filter((f) => FOES[f.kind].speed > 0);
+  const fighters = foes.filter((f) => s.defs[f.kind].speed > 0);
   const near = fighters.length ? fighters.reduce((a, b) => (dist(b) < dist(a) ? b : a)) : null;
   const nd = near ? dist(near) : Infinity;
   // a foe right next to us: a quick push with the bow
-  if (near && nd < W.reach + FOES[near.kind].r) return { ...inp, attack: !s.prev.attack && h.cd === 0 };
+  if (near && nd < W.reach + s.defs[near.kind].r) return { ...inp, attack: !s.prev.attack && h.cd === 0 };
   // fan of arrows when it is charged and a foe is in range
   if (h.special >= W.special.charge && foes.some((f) => dist(f) < bow.range * 0.8)) return { ...inp, special: !s.prev.special };
   // step back from a foe who is coming close, towards the middle when near the edge
