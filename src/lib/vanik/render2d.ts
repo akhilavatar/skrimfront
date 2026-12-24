@@ -3,7 +3,7 @@
  * WebGL. Same rules, simpler pictures: towns as huts, roads as lines, carts
  * as dots that roll along them.
  */
-import type { ScenarioDef, Trip } from './sim';
+import { closed, type ScenarioDef, type Trip } from './sim';
 import { regionOf } from './regions';
 import { GOOD_COLOURS, OWNER_COLOURS, type DrawOptions, type Renderer } from './render3d';
 
@@ -36,7 +36,7 @@ export function create2D(canvas: HTMLCanvasElement, def: ScenarioDef, flag?: str
       for (const l of def.links) {
         const [ax, ay] = townP(l.a), [bx, by] = townP(l.b);
         ctx.setLineDash(l.kind === 'boat' ? [] : [6 * dpr, 6 * dpr]);
-        ctx.strokeStyle = l.kind === 'boat' ? (s.card.monsoon === 'heavy' ? 'rgba(120,113,108,0.9)' : 'rgba(56,189,248,0.8)') : 'rgba(214,211,209,0.5)';
+        ctx.strokeStyle = l.kind === 'boat' ? (s.card.monsoon === 'heavy' ? 'rgba(120,113,108,0.9)' : 'rgba(56,189,248,0.8)') : closed(s, l.id) ? 'rgba(120,113,108,0.35)' : 'rgba(214,211,209,0.5)';
         ctx.lineWidth = (l.kind === 'boat' ? 8 : 2) * dpr;
         ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
       }
