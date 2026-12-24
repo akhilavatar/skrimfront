@@ -1,10 +1,11 @@
 /**
- * Vanik — game text. English now; Hindi, Telugu, Tamil and Kannada are added
- * in round 9. The language is the same one picked in the other games (one
+ * Vanik — game text in English; Hindi, Telugu, Tamil and Kannada are in
+ * i18nLangs.ts. The language is the same one picked in the other games (one
  * choice for all). Town names are fictional.
  */
 import { useEffect, useState } from 'react';
 import { getLang, LANGS, setLang, type Lang } from '../awaaz/i18n';
+import { LANG_ROWS } from './i18nLangs';
 
 export { getLang, setLang, LANGS, type Lang };
 
@@ -250,6 +251,23 @@ export const T: Record<string, Row> = {
   n_stepwell: ['In dry regions, people built stepwells: deep wells with steps going down to the water, which stayed cool. Some were paid for by merchants as a gift to their town.'],
   n_ghani_t: ['The ghani'],
   n_ghani: ['A ghani is an oil press. In the old way, a bullock walks round and round to turn it, pressing oil out of groundnuts, mustard or sesame seeds.'],
+  s1: ['Your grandmother traded across the Deccan with one bullock cart. Everyone in the haats knew her name, and everyone trusted it.'],
+  s2: ['Long ago, her cart broke in the monsoon far from home. A trader in a far town helped her, and she never got the chance to repay him.'],
+  s3: ['Now she gives you her old cart and her promise: build a trading house with a good name, and one day repay that kindness.'],
+  skip: ['Skip'],
+  settings: ['Settings'],
+  music: ['Music'],
+  effects: ['Sounds'],
+  storyOn: ['Show the story'],
+  quality: ['Picture quality'],
+  qualityLine: ['Low runs best on older phones.'],
+  q_auto: ['Auto'],
+  q_low: ['Low'],
+  q_medium: ['Medium'],
+  q_high: ['High'],
+  language: ['Language'],
+  replayStory: ['Watch the story again'],
+  fairStory_1: ['At the great Deccan fair, an old trader stops at your stall. “Your grandmother’s cart!” he says. He is the son of the trader who helped her, and the debt of kindness begins to be repaid.'],
   hundi: ['Hundi'],
   hundiTake: ['Take a hundi: +₹{n} now, pay ₹{owed} by season {due}'],
   hundiOwe: ['You owe ₹{owed} by season {due}.'],
@@ -309,6 +327,9 @@ export const T: Record<string, Row> = {
   newSeason: ['Season {n} begins'],
   noWebgl: ['This phone shows a flat map.'],
 };
+
+// the four other languages live in i18nLangs.ts (round 9)
+for (const [k, row] of Object.entries(LANG_ROWS)) if (T[k]) T[k] = [T[k][0], ...row];
 
 const IDX: Record<Lang, number> = { en: 0, hi: 1, te: 2, ta: 3, kn: 4 };
 
