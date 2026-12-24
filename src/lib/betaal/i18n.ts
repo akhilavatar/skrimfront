@@ -41,6 +41,18 @@ export const T: Record<string, Row> = {
   tryAgain: ['Try again'],
   englishOnly: ['This riddle isn’t in your language yet, so it’s in English.'],
   sending: ['Betaal is listening…'],
+  tabTonight: ['Tonight'],
+  tabTales: ['Tales'],
+  tales: ['All tales'],
+  taleNo: ['Tale {n}'],
+  next: ['Next'],
+  question: ['Betaal’s question'],
+  kingSays: ['King Vikram says:'],
+  agree: ['You think like the king!'],
+  disagree: ['The king saw it differently.'],
+  silent: ['Nobody can answer this one, not even the king.'],
+  lockedTale: ['Finish the tale before it to hear this one'],
+  again: ['Read again'],
 };
 
 const IDX: Record<Lang, number> = { en: 0, hi: 1, te: 2, ta: 3, kn: 4 };
