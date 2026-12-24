@@ -28,11 +28,11 @@ export function create2D(canvas: HTMLCanvasElement, def: ScenarioDef): Renderer 
   return {
     draw(s, o: DrawOptions, dt) {
       t += dt;
-      ctx.fillStyle = '#5b4636'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = s.card.monsoon === 'dry' ? '#6b5136' : '#5b4636'; ctx.fillRect(0, 0, canvas.width, canvas.height);
       for (const l of def.links) {
         const [ax, ay] = townP(l.a), [bx, by] = townP(l.b);
         ctx.setLineDash(l.kind === 'boat' ? [] : [6 * dpr, 6 * dpr]);
-        ctx.strokeStyle = l.kind === 'boat' ? 'rgba(56,189,248,0.8)' : 'rgba(214,211,209,0.5)';
+        ctx.strokeStyle = l.kind === 'boat' ? (s.card.monsoon === 'heavy' ? 'rgba(120,113,108,0.9)' : 'rgba(56,189,248,0.8)') : 'rgba(214,211,209,0.5)';
         ctx.lineWidth = (l.kind === 'boat' ? 8 : 2) * dpr;
         ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
       }

@@ -26,6 +26,7 @@ import {
   type Action, type Goal, type ScenarioDef, type State,
 } from '../lib/vanik/sim';
 import type { Renderer } from '../lib/vanik/render3d';
+import { BOOST_PRICE, type SeasonCard } from '../lib/vanik/seasons';
 import { create2D } from '../lib/vanik/render2d';
 
 const HELP_KEY = 'vanik_help_seen';
@@ -233,6 +234,7 @@ function Game({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: 
         </div>
         <div className="px-3 py-1.5 rounded-xl bg-orange-500/20 border border-orange-400/40 text-white text-sm font-black">₹{inr(me.money)}</div>
       </div>
+      <SeasonBanner card={s.card} def={def} turn={s.turn} />
       <div className="relative flex-1 min-h-[42vh]">
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" onPointerUp={tapCanvas} aria-label={t('tapTown')} />
         {loading && <p className="absolute inset-0 flex items-center justify-center text-white/70 text-sm">{t('loading')}</p>}
@@ -315,6 +317,30 @@ function TownPanel({ s, town, onAction, goodName }: { s: State; town: number; on
         {reach.has(town) && !builds.length && tw.makes.length > 0 && workshopsIn(s, town).length >= 2 && <p className="text-white/40 text-[11px]">{t('full')}</p>}
       </div>
     </div>
+  );
+}
+
+const MONSOON_ICON = { good: '🌧️', late: '⛅', heavy: '⛈️', dry: '☀️' } as const;
+const MONSOON_KEY = { good: 'mGood', late: 'mLate', heavy: 'mHeavy', dry: 'mDry' } as const;
+
+/** The season card: the monsoon and the towns that want extra. Tap to see it in full. */
+function SeasonBanner({ card, def, turn }: { card: SeasonCard; def: ScenarioDef; turn: number }) {
+  const { t } = useVanikT();
+  const [openTurn, setOpenTurn] = useState(turn);
+  const open = openTurn === turn;
+  return (
+    <button onClick={() => setOpenTurn(open ? -1 : turn)} className="mx-3 mb-2 shrink-0 text-left rounded-xl bg-sky-950/60 border border-sky-400/25 px-3 py-2">
+      <p className="text-white text-xs font-black">{MONSOON_ICON[card.monsoon]} {t(`${MONSOON_KEY[card.monsoon]}Short`)}{card.boosts.length ? ` · 🎉 ${card.boosts.map((b) => t(townOf(def, b.town).name)).join(', ')}` : ''}</p>
+      {open && (
+        <div className="mt-1 space-y-0.5">
+          <p className="text-white/75 text-[11px]">{t(MONSOON_KEY[card.monsoon])}</p>
+          {card.boosts.map((b) => (
+            <p key={`${b.town}-${b.good}`} className="text-amber-200/90 text-[11px]">{GOODS[b.good].emoji} {t(`boost_${b.why}`, { town: t(townOf(def, b.town).name), n: b.extra, good: t(b.good), p: BOOST_PRICE })}</p>
+          ))}
+          <p className="text-white/45 text-[10px]">{t('priceFalls')}</p>
+        </div>
+      )}
+    </button>
   );
 }
 

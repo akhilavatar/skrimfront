@@ -9,7 +9,7 @@
  */
 import { GOODS, type GoodId } from './goods';
 import { rng } from './rng';
-import { act, hops, legalActions, linkOf, network, salePreview, townOf, type Action, type State } from './sim';
+import { act, hops, legalActions, linkOf, marketPrice, network, salePreview, townOf, type Action, type State } from './sim';
 
 export interface Brain {
   /** how much a future sale counts against a sale now (0 to 1) */
@@ -32,10 +32,10 @@ function outlet(s: State, who: number, town: number, good: GoodId, extra: number
   const s2 = extra.length ? { ...s, players: s.players.map((x, i) => (i === who ? { ...x, routes } : x)) } : s;
   let price = 0, units = 0;
   for (const [to, steps] of hops(s2, who, town)) {
-    const want = townOf(s.def, to).wants[good] ?? 0;
+    const want = (townOf(s.def, to).wants[good] ?? 0) + (s.card.boosts.find((b) => b.town === to && b.good === good)?.extra ?? 0);
     if (want <= 0) continue;
     units += want;
-    price = Math.max(price, GOODS[good].base + 3 * steps);
+    price = Math.max(price, marketPrice(s, to, good, steps));
   }
   return { price, units };
 }
