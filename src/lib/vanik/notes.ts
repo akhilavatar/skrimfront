@@ -26,6 +26,7 @@ export const NOTES: Note[] = [
   { id: 'saltpan', emoji: '🧂', region: 2 },
   { id: 'mela', emoji: '🎪', region: 3 },
   { id: 'spice', emoji: '🌶️', region: 4 },
+  { id: 'caravan', emoji: '🐪', region: 5 },
 ];
 
 /** Note ids a history reader has checked (none yet). */
