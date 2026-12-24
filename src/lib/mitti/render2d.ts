@@ -44,6 +44,7 @@ export function create2D(canvas: HTMLCanvasElement, season: SeasonDef): Renderer
       if (t.kind === 'field' && t.drip) { ctx.strokeStyle = '#1f2937'; ctx.beginPath(); ctx.moveTo(cx - tw * 0.3, cy + th2 * 0.1); ctx.lineTo(cx + tw * 0.3, cy + th2 * 0.1); ctx.stroke(); }
       if (i === o.selected) { ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3; ctx.stroke(); ctx.lineWidth = 1; }
       ctx.font = `${Math.round(tw * 0.45)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      if (t.perch) ctx.fillText('🪶', cx + tw * 0.25, cy - th2 * 0.6);
       if (ch === 'H') ctx.fillText('🏠', cx, cy - th2 * 0.4);
       else if (ch === 'W') ctx.fillText('🪣', cx, cy - th2 * 0.3);
       else if (ch === 'T') ctx.fillText('🌳', cx, cy - th2 * 0.5);
@@ -53,6 +54,7 @@ export function create2D(canvas: HTMLCanvasElement, season: SeasonDef): Renderer
         ctx.fillStyle = t.withered ? '#78716c' : gr >= 1 ? c.ripe : c.green;
         const hgt = (4 + gr * tw * 0.5) * c.height;
         for (let k = -1; k <= 1; k++) ctx.fillRect(cx + k * tw * 0.15 - 1.5, cy - hgt, 3, hgt);
+        if (t.pest > 0) { ctx.fillStyle = '#1c1917'; for (let k = 0; k < Math.ceil(t.pest / 15); k++) ctx.fillRect(cx + ((k * 37) % 20 - 10) * tw / 50, cy - hgt * (((k * 53) % 80) / 100), 2, 2); }
       } else if (t.kind === 'field' && t.tilled) {
         ctx.strokeStyle = th.soilWet; for (let k = -1; k <= 1; k++) { ctx.beginPath(); ctx.moveTo(cx - tw * 0.25, cy + k * th2 * 0.2); ctx.lineTo(cx + tw * 0.25, cy + k * th2 * 0.2); ctx.stroke(); }
       }

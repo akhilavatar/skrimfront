@@ -54,6 +54,18 @@ export function heatFor(kind: SeasonKind, rain: number[], seed: number, strength
   return out;
 }
 
+/** When pests come: a few waves in a season, after the crops are up. Monsoon brings more. */
+export function pestsFor(kind: SeasonKind, days: number, seed: number, strength = 1): { day: number; count: number }[] {
+  const r = rng(seed * 15485863 + 3);
+  const waves = Math.max(1, Math.round((kind === 'kharif' ? 3 : 2) * strength));
+  const out: { day: number; count: number }[] = [];
+  for (let k = 0; k < waves; k++) {
+    const day = Math.round(6 + (k + r() * 0.8) * ((days - 10) / waves));
+    out.push({ day: Math.min(days - 3, day), count: Math.max(1, Math.round((1 + r() * 2) * strength)) });
+  }
+  return out;
+}
+
 const FARM_A = [
   'TGG.W.H',
   'GFFF.FF',
@@ -102,6 +114,11 @@ export const HAND_MADE: SeasonDef[] = [
   { id: 18, name: 'Drip by drip', region: 1, kind: 'zaid', days: 26, layout: FARM_C, rain: rainFor('zaid', 26, 18), heat: heatFor('zaid', rainFor('zaid', 26, 18), 18), seeds: { bajra: 12 }, stock: { mulch: 10, drip: 10 }, goal: { type: 'harvest', kg: 320 }, start: { water: 35, food: 50, life: 50 }, well: 100 },
   { id: 19, name: 'Big rains', region: 1, kind: 'kharif', days: 32, layout: FARM_C, rain: rainFor('kharif', 32, 19, 2.2), seeds: { jowar: 8, ragi: 8 }, stock: { mulch: 6, compost: 4, dung: 2 }, goal: { type: 'harvest', kg: 320 }, start: { water: 50, food: 52, life: 55 }, well: 80 },
   { id: 20, name: 'The dry year', region: 1, kind: 'zaid', days: 28, layout: FARM_C, rain: rainFor('zaid', 28, 20, 0.5), heat: heatFor('zaid', rainFor('zaid', 28, 20, 0.5), 20, 1.4), seeds: { bajra: 10 }, stock: { mulch: 10, drip: 6, dung: 2 }, goal: { type: 'harvest', kg: 240 }, start: { water: 30, food: 50, life: 50 }, well: 90 },
+  { id: 21, name: 'Uninvited guests', region: 1, kind: 'kharif', days: 30, layout: FARM_C, rain: rainFor('kharif', 30, 21), pests: pestsFor('kharif', 30, 21), seeds: { jowar: 10, bajra: 4 }, stock: { mulch: 6, compost: 2 }, goal: { type: 'harvest', kg: 340 }, start: { water: 40, food: 52, life: 50 }, well: 70 },
+  { id: 22, name: 'Neem', region: 1, kind: 'kharif', days: 32, layout: FARM_C, rain: rainFor('kharif', 32, 22), pests: pestsFor('kharif', 32, 22, 1.5), seeds: { jowar: 12 }, stock: { mulch: 6, compost: 2 }, goal: { type: 'harvest', kg: 400 }, start: { water: 40, food: 52, life: 50 }, well: 70 },
+  { id: 23, name: 'Birds are friends', region: 1, kind: 'kharif', days: 32, layout: FARM_C, rain: rainFor('kharif', 32, 23), pests: pestsFor('kharif', 32, 23, 1.5), seeds: { ragi: 8, jowar: 8 }, stock: { mulch: 6, compost: 2, dung: 1 }, goal: { type: 'harvest', kg: 390 }, start: { water: 40, food: 52, life: 50 }, well: 70 },
+  { id: 24, name: 'Marigold border', region: 1, kind: 'kharif', days: 32, layout: FARM_C, rain: rainFor('kharif', 32, 24), pests: pestsFor('kharif', 32, 24, 1.8), seeds: { jowar: 10, genda: 4 }, stock: { mulch: 8, compost: 2 }, goal: { type: 'harvest', kg: 240, crop: 'jowar' }, start: { water: 40, food: 52, life: 50 }, well: 70 },
+  { id: 25, name: 'Pod borer on tur', region: 1, kind: 'kharif', days: 38, layout: FARM_B, rain: rainFor('kharif', 38, 25), pests: pestsFor('kharif', 38, 25, 2), seeds: { tur: 8, jowar: 10, genda: 4 }, stock: { mulch: 8, compost: 4, dung: 2 }, goal: { type: 'earn', rupees: 14_000 }, start: { water: 40, food: 48, life: 50 }, well: 70 },
 ];
 
 export const REGION_SIZE = 1000;

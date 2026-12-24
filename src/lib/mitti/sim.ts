@@ -46,6 +46,10 @@ export interface Tile {
   bund: boolean;
   /** a drip line: gives a little water every day with no work */
   drip: boolean;
+  /** pests on the crop, 0 to 100 (they leave when chased off, nothing is killed) */
+  pest: number;
+  /** a bird perch (a T-shaped stick): birds sit here and pick pests off nearby plants */
+  perch: boolean;
 }
 
 /** Things kept at the house: crop waste for mulch, compost, cow dung, jeevamrut, treated seeds. */
@@ -64,6 +68,8 @@ export interface Stock {
   treated: Record<string, number>;
   /** drip-line kits (one per plot) */
   drip: number;
+  /** doses of neem spray (made at the house from neem leaves) */
+  neem: number;
 }
 
 export type Goal =
@@ -93,6 +99,8 @@ export interface SeasonDef {
   stock?: Partial<Pick<Stock, 'mulch' | 'compost' | 'dung' | 'drip'>>;
   /** heat-wave days (1 = a hot day: the sun dries soil much faster) */
   heat?: number[];
+  /** pests arriving: on these days, this many plots get pests */
+  pests?: { day: number; count: number }[];
   /** the well's water at the start (0 to 100) */
   well: number;
 }
@@ -114,12 +122,18 @@ export type Action =
   /** dig a farm pond on a grass plot */
   | { type: 'dig'; i: number }
   /** lay a drip line on a field plot */
-  | { type: 'drip'; i: number };
+  | { type: 'drip'; i: number }
+  /** spray neem on a plot: pests leave */
+  | { type: 'neem'; i: number }
+  /** put up a bird perch (on a field, grass or path plot) */
+  | { type: 'perch'; i: number }
+  /** at the house: make neem spray from the leaves of a tree on the farm */
+  | { type: 'makeNeem'; i?: number };
 
 /** Actions done at the house, not on a plot. */
-export const HOUSE_ACTIONS: Action['type'][] = ['brew', 'treat'];
+export const HOUSE_ACTIONS: Action['type'][] = ['brew', 'treat', 'makeNeem'];
 
-export type GameEvent = 'plough' | 'sow' | 'water' | 'harvest' | 'rain' | 'wither' | 'ripe' | 'day' | 'tired' | 'nope' | 'mulch' | 'compost' | 'jeevamrut' | 'brew' | 'brewed' | 'treat' | 'bund' | 'dig' | 'drip' | 'heat' | 'flood';
+export type GameEvent = 'plough' | 'sow' | 'water' | 'harvest' | 'rain' | 'wither' | 'ripe' | 'day' | 'tired' | 'nope' | 'mulch' | 'compost' | 'jeevamrut' | 'brew' | 'brewed' | 'treat' | 'bund' | 'dig' | 'drip' | 'heat' | 'flood' | 'pests' | 'neem' | 'perch' | 'makeNeem' | 'pestsLeft';
 
 export interface State {
   day: number;
@@ -147,7 +161,15 @@ export interface State {
 // ------------------------------------------------------------------ rules
 export const WORK_PER_DAY = 10;
 /** cost in work */
-export const COST: Record<Action['type'], number> = { plough: 1, sow: 1, water: 1, harvest: 1, mulch: 1, compost: 1, jeevamrut: 1, brew: 2, treat: 1, bund: 2, dig: 5, drip: 1 };
+export const COST: Record<Action['type'], number> = { plough: 1, sow: 1, water: 1, harvest: 1, mulch: 1, compost: 1, jeevamrut: 1, brew: 2, treat: 1, bund: 2, dig: 5, drip: 1, neem: 1, perch: 1, makeNeem: 1 };
+/** pests: how many plots they first land on, how fast they grow, and the harm they do */
+export const PEST_START = 30, PEST_GROW = 5, PEST_HARM_FROM = 30, PEST_SPREAD_FROM = 50, PEST_SPREAD = 4;
+/** neem spray: pests that leave; one batch of spray is this many doses */
+export const NEEM_CLEAR = 45, NEEM_DOSES = 3;
+/** a perch: birds take this many pests a day from plants next to it (and its own plot); most perches on a farm */
+export const PERCH_EAT = 6, MAX_PERCHES = 4;
+/** friendly insects (ladybirds, spiders) living in mulch and flowers eat this many pests a day */
+export const FRIENDS_EAT = 3;
 /** a bund keeps this much more of the rain in the plot, and a little less dries away */
 export const BUND_RAIN = 1.35, BUND_DRY = 0.9;
 /** a pond catches this share of each day's rain from the whole farm (up to 100 per pond) */
@@ -198,10 +220,10 @@ export function newState(season: SeasonDef): State {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const ch = season.layout[y][x];
     const kind: TileKind = ch === 'F' ? 'field' : ch === 'H' ? 'house' : ch === 'W' ? 'well' : ch === 'T' ? 'tree' : ch === 'G' ? 'grass' : 'path';
-    tiles.push({ kind, tilled: false, water: season.start.water, food: season.start.food, life: season.start.life, plant: null, withered: false, mulch: 0, last: null, bund: false, drip: false });
+    tiles.push({ kind, tilled: false, water: season.start.water, food: season.start.food, life: season.start.life, plant: null, withered: false, mulch: 0, last: null, bund: false, drip: false, pest: 0, perch: false });
   }
   const st = season.stock ?? {};
-  const stock: Stock = { mulch: st.mulch ?? 0, compost: st.compost ?? 0, dung: st.dung ?? 0, jeevamrut: 0, brewing: [], treated: {}, drip: st.drip ?? 0 };
+  const stock: Stock = { mulch: st.mulch ?? 0, compost: st.compost ?? 0, dung: st.dung ?? 0, jeevamrut: 0, brewing: [], treated: {}, drip: st.drip ?? 0, neem: 0 };
   const s: State = { day: 1, w, h, tiles, well: season.well, pond: 0, work: WORK_PER_DAY, seeds: { ...season.seeds }, stock, store: {}, earned: 0, status: 'playing', soilStart: 0, events: [] };
   s.soilStart = soilHealth(s);
   return s;
@@ -216,6 +238,10 @@ export function canDo(s: State, season: SeasonDef, a: Action): { ok: boolean; wh
     if (s.work < COST.brew) return { ok: false, why: 'noWork' };
     return s.stock.dung <= 0 ? { ok: false, why: 'noDung' } : { ok: true };
   }
+  if (a.type === 'makeNeem') {
+    if (s.work < COST.makeNeem) return { ok: false, why: 'noWork' };
+    return s.tiles.some((t) => t.kind === 'tree') ? { ok: true } : { ok: false, why: 'noTree' };
+  }
   if (a.type === 'treat') {
     if (s.work < COST.treat) return { ok: false, why: 'noWork' };
     const untreated = (s.seeds[a.crop] ?? 0) - (s.stock.treated[a.crop] ?? 0);
@@ -225,6 +251,12 @@ export function canDo(s: State, season: SeasonDef, a: Action): { ok: boolean; wh
   if (a.type === 'dig') {
     if (!t || t.kind !== 'grass') return { ok: false, why: 'digGrass' };
     return s.work < COST.dig ? { ok: false, why: 'noWork' } : { ok: true };
+  }
+  if (a.type === 'perch') {
+    if (!t || !['field', 'grass', 'path'].includes(t.kind)) return { ok: false, why: 'perchWhere' };
+    if (t.perch) return { ok: false, why: 'perched' };
+    if (s.tiles.filter((x) => x.perch).length >= MAX_PERCHES) return { ok: false, why: 'perchMax' };
+    return s.work < COST.perch ? { ok: false, why: 'noWork' } : { ok: true };
   }
   if (!t || t.kind !== 'field') return { ok: false, why: 'notField' };
   const cost = COST[a.type] + (a.type === 'sow' && !t.tilled ? ZERO_TILL_EXTRA : 0);
@@ -242,6 +274,7 @@ export function canDo(s: State, season: SeasonDef, a: Action): { ok: boolean; wh
     case 'water': return s.well < WELL_USE && s.pond < WELL_USE ? { ok: false, why: 'wellDry' } : t.water >= 95 ? { ok: false, why: 'wet' } : { ok: true };
     case 'bund': return t.bund ? { ok: false, why: 'bunded' } : { ok: true };
     case 'drip': return t.drip ? { ok: false, why: 'dripped' } : s.stock.drip <= 0 ? { ok: false, why: 'noDrip' } : { ok: true };
+    case 'neem': return s.stock.neem <= 0 ? { ok: false, why: 'noNeem' } : t.pest <= 0 ? { ok: false, why: 'noPests' } : { ok: true };
     case 'harvest': return t.plant && t.plant.growth >= 1 && t.plant.health > 0 ? { ok: true } : { ok: false, why: 'notRipe' };
     case 'mulch': return s.stock.mulch <= 0 ? { ok: false, why: 'noMulch' } : t.mulch >= 60 ? { ok: false, why: 'mulched' } : { ok: true };
     case 'compost': return s.stock.compost <= 0 ? { ok: false, why: 'noCompost' } : t.food >= 95 ? { ok: false, why: 'fed' } : { ok: true };
@@ -256,6 +289,11 @@ export function act(s: State, season: SeasonDef, a: Action): boolean {
   if (a.type === 'brew') {
     s.work -= COST.brew; s.stock.dung -= 1; s.stock.brewing.push(BREW_DAYS);
     s.events.push('brew');
+    return true;
+  }
+  if (a.type === 'makeNeem') {
+    s.work -= COST.makeNeem; s.stock.neem += NEEM_DOSES;
+    s.events.push('makeNeem');
     return true;
   }
   if (a.type === 'treat') {
@@ -279,6 +317,14 @@ export function act(s: State, season: SeasonDef, a: Action): boolean {
     case 'drip':
       t.drip = true; s.stock.drip -= 1;
       s.events.push('drip');
+      break;
+    case 'neem':
+      s.stock.neem -= 1; t.pest = Math.max(0, t.pest - NEEM_CLEAR);
+      s.events.push('neem');
+      break;
+    case 'perch':
+      t.perch = true;
+      s.events.push('perch');
       break;
     case 'plough':
       // ploughing turns the soil: it clears weeds and dead plants, but disturbs soil life a little
@@ -321,7 +367,7 @@ export function act(s: State, season: SeasonDef, a: Action): boolean {
       const c = cropOf(p.crop);
       const kg = Math.round(c.yieldKg * p.health * (p.rotation ?? 1) * 10) / 10;
       s.store[p.crop] = Math.round(((s.store[p.crop] ?? 0) + kg) * 10) / 10;
-      t.plant = null; t.tilled = false; t.last = p.crop; // roots and stubble stay and feed the soil; plough again to sow
+      t.plant = null; t.tilled = false; t.last = p.crop; t.pest = 0; // roots and stubble stay and feed the soil; plough again to sow
       t.food = clamp(t.food + 2);
       s.stock.mulch += 1; // the stalks and leaves become mulch
       s.events.push('harvest');
@@ -352,6 +398,7 @@ export function endDay(s: State, season: SeasonDef): void {
   const ready = s.stock.brewing.filter((d) => d <= 1).length;
   s.stock.brewing = s.stock.brewing.map((d) => d - 1).filter((d) => d > 0);
   if (ready) { s.stock.jeevamrut += ready * BREW_DOSES; s.events.push('brewed'); }
+  pestDay(s, season);
   for (const t of s.tiles) {
     if (t.kind !== 'field') continue;
     // mulch shades the soil: less water dries away; it rots slowly into food and feeds soil life
@@ -389,6 +436,57 @@ export function endDay(s: State, season: SeasonDef): void {
   if (s.day >= season.days) { endSeason(s); return; }
   s.day += 1;
   s.work = WORK_PER_DAY;
+}
+
+// ------------------------------------------------------------------ pests
+const near = (s: State, i: number) => {
+  const x = i % s.w, y = Math.floor(i / s.w), out: number[] = [];
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    if (!dx && !dy) continue;
+    const nx = x + dx, ny = y + dy;
+    if (nx >= 0 && ny >= 0 && nx < s.w && ny < s.h) out.push(ny * s.w + nx);
+  }
+  return out;
+};
+const side = (s: State, i: number) => near(s, i).filter((j) => (j % s.w === i % s.w) || (Math.floor(j / s.w) === Math.floor(i / s.w)));
+const plantAt = (s: State, i: number) => { const t = s.tiles[i]; return t.kind === 'field' && t.plant && t.plant.health > 0 ? t.plant : null; };
+const isTrap = (s: State, i: number) => { const p = plantAt(s, i); return !!p && !!cropOf(p.crop).trap; };
+
+/**
+ * Pests arrive on the season's pest days and land on growing plots (on a
+ * trap crop first if there is one, then on weak plants). They grow each day,
+ * faster on stressed plants and where many plots grow the same crop, and
+ * spread to the same crop next door. Birds on perches, friendly insects in
+ * mulch and flowers, and neem spray make them leave. Nothing is killed.
+ */
+function pestDay(s: State, season: SeasonDef) {
+  for (const arrival of season.pests ?? []) {
+    if (arrival.day !== s.day) continue;
+    const growing = s.tiles.map((t, i) => i).filter((i) => plantAt(s, i));
+    if (!growing.length) continue;
+    // trap crops first, then the weakest plants, then by a fixed order so every phone agrees
+    growing.sort((a, b) => Number(isTrap(s, b)) - Number(isTrap(s, a)) || plantAt(s, a)!.health - plantAt(s, b)!.health || ((a * 7919 + season.id) % 97) - ((b * 7919 + season.id) % 97));
+    for (const i of growing.slice(0, arrival.count)) s.tiles[i].pest = Math.max(s.tiles[i].pest, PEST_START);
+    s.events.push('pests');
+  }
+  const before = s.tiles.reduce((n, t) => n + (t.pest > 0 ? 1 : 0), 0);
+  const add = new Array(s.tiles.length).fill(0);
+  s.tiles.forEach((t, i) => {
+    if (t.kind !== 'field' || t.pest <= 0) return;
+    const p = plantAt(s, i);
+    if (!p) { t.pest = Math.max(0, t.pest - 20); return; } // no plant: they move on
+    const sameNext = side(s, i).filter((j) => plantAt(s, j)?.crop === p.crop).length;
+    const trapNear = near(s, i).some((j) => isTrap(s, j));
+    let grow = PEST_GROW * (1 + (1 - p.health)) * (sameNext >= 3 ? 1.3 : sameNext === 0 ? 0.7 : 1) * (trapNear && !cropOf(p.crop).trap ? 0.5 : 1);
+    if (t.mulch > 0 || trapNear || cropOf(p.crop).trap) grow -= FRIENDS_EAT;
+    if (t.perch || near(s, i).some((j) => s.tiles[j].perch)) grow -= PERCH_EAT;
+    t.pest = clamp(t.pest + grow);
+    if (t.pest > PEST_HARM_FROM) p.health -= Math.min(0.05, t.pest / 2000);
+    if (t.pest > PEST_SPREAD_FROM) for (const j of side(s, i)) if (plantAt(s, j)?.crop === p.crop) add[j] += PEST_SPREAD;
+  });
+  add.forEach((v, j) => { if (v > 0) s.tiles[j].pest = clamp(s.tiles[j].pest + v); });
+  const after = s.tiles.reduce((n, t) => n + (t.pest > 0 ? 1 : 0), 0);
+  if (before > 0 && after === 0) s.events.push('pestsLeft');
 }
 
 /** Season over: everything in the store is sold at the mandi. Crops still in the field are lost. */
