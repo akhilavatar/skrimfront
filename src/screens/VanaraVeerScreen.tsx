@@ -159,7 +159,7 @@ function KingdomMap({ all, onPlay, onDaily, onSpeed }: { all: KingdomProgress; o
         </button>
         <div className={`rounded-3xl bg-gradient-to-br ${th.card} p-4 mb-4 flex items-center gap-3`}>
           <div className="flex-1">
-            <p className="text-black/60 text-xs font-bold uppercase tracking-widest">{allDone ? t('moreSoon') : th.name}</p>
+            <p className="text-black/60 text-xs font-bold uppercase tracking-widest">{allDone ? t(levelsAvailable() >= KINGDOMS.length * KINGDOM_SIZE ? 'allHealed' : 'moreSoon') : th.name}</p>
             <p className="text-black text-2xl font-black">{t('level')} {fmt(next)}</p>
             <p className="text-black/70 text-xs font-bold flex items-center gap-1 mt-0.5"><Star className="w-3 h-3 fill-black/70" /> {fmt(totalStars(all))} {t('stars')} · {th.tagline}</p>
           </div>
