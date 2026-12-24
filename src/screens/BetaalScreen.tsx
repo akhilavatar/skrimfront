@@ -8,8 +8,8 @@
  * answer, so it can't be found in the app.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, Flame, Moon, Settings } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ChevronLeft, Flame, Moon, Settings, Share2 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { BetaalScene, type SceneMood } from '../components/betaal/BetaalScene';
 import { BetaalApiError, fetchToday, sendAnswer, type BetaalAnswer, type BetaalToday } from '../lib/betaal/api';
@@ -21,6 +21,8 @@ import { TalesView, type TalesText } from '../components/betaal/TalesView';
 import { PuzzlesView } from '../components/betaal/PuzzlesView';
 import { cachedAll, highestDone } from '../lib/betaal/progress';
 import { allOf, loadKit, usableKit } from '../lib/betaal/looks';
+import { gameLink, readPuzzle, resultCard, resultLine, shareOut } from '../lib/betaal/share';
+import { StreakBoard } from '../components/betaal/StreakBoard';
 
 type Load = { state: 'loading' } | { state: 'error'; kind: BetaalApiError['kind'] } | { state: 'ready'; today: BetaalToday };
 
@@ -32,6 +34,9 @@ function useClock() {
 
 export default function BetaalScreen() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const friendPuzzle = readPuzzle(params.get('puzzle'));
+  const [shareNote, setShareNote] = useState<string | null>(null);
   const { lang, t } = useBetaalT();
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [picked, setPicked] = useState<number | null>(null);
@@ -46,7 +51,7 @@ export default function BetaalScreen() {
   /** Sound can only start after a tap, so each tap makes sure it's running. */
   const wake = useCallback(() => { if (!sfx.current) sfx.current = new BetaalSound(loadSound()); sfx.current.start(); return sfx.current; }, []);
   useEffect(() => () => sfx.current?.dispose(), []);
-  const [tab, setTab] = useState<'tonight' | 'tales' | 'puzzles'>('tonight');
+  const [tab, setTab] = useState<'tonight' | 'tales' | 'puzzles'>(friendPuzzle ? 'puzzles' : 'tonight');
   const [solved, setSolved] = useState(() => highestDone(cachedAll()));
   const kit = usableKit(loadKit(), solved);
   const sceneLook = { lantern: allOf('lantern')[kit.lantern].colour, robe: allOf('robe')[kit.robe].colour, face: kit.face };
@@ -78,6 +83,15 @@ export default function BetaalScreen() {
   };
 
   const today = load.state === 'ready' ? load.today : null;
+  /** Shares tonight's result and streak (never the answer), with a picture where the phone allows. */
+  const shareDaily = async () => {
+    if (!today?.answered) return;
+    const line = resultLine(today.riddle.no, today.answered.correct, today.answered.saved, today.streak);
+    const streakText = today.streak === 1 ? t('streak1') : today.streak > 1 ? t('streak', { n: today.streak }) : '';
+    const pic = await resultCard({ title: t('title'), line, streakText, footer: t('cardFooter') }).catch(() => undefined);
+    const how = await shareOut(`${t('shareText')}\n${line}\n${gameLink()}`, pic);
+    setShareNote(how === 'copied' ? t('copied') : null);
+  };
   const done = today?.answered ?? null;
   const mood: SceneMood = !done ? 'walk' : done.correct ? 'right' : 'wrong';
   const stale = today !== null && istDay(now) !== today.day;
@@ -108,7 +122,7 @@ export default function BetaalScreen() {
         </div>
 
         {tab === 'tales' && <TalesView tt={talesText} puzzlesSolved={solved} />}
-        {tab === 'puzzles' && <PuzzlesView t={t} onSolvedCount={setSolved} onRight={() => wake().right()} onWrong={() => wake().laugh()} />}
+        {tab === 'puzzles' && <PuzzlesView t={t} friendPuzzle={friendPuzzle} onSolvedCount={setSolved} onRight={() => wake().right()} onWrong={() => wake().laugh()} />}
 
         {tab === 'tonight' && <>
         <BetaalScene mood={mood} look={sceneLook} />
@@ -169,6 +183,8 @@ export default function BetaalScreen() {
                   <p className="text-sm mt-1">{done.why}</p>
                   {reward && reward.coinsAwarded > 0 && <p className="text-sm font-bold text-amber-700 mt-2">{t('coins', { n: reward.coinsAwarded })}</p>}
                   {reward?.limitReached && <p className="text-xs mt-1">{t('coinLimit')}</p>}
+                  <button onClick={() => void shareDaily()} className="mt-3 w-full py-2 rounded-xl bg-[#3b2a6a] text-white font-semibold flex items-center justify-center gap-2"><Share2 className="w-4 h-4" />{t('share')}</button>
+                  {shareNote && <p className="text-xs mt-1 text-center">{shareNote}</p>}
                 </div>
               )}
             </>
@@ -183,6 +199,7 @@ export default function BetaalScreen() {
             <p className="text-xs mt-2">{today.secondChance ? t('secondChance') : t('secondUsed')}</p>
           </div>
         )}
+        {today && <StreakBoard t={t} />}
         </>}
       </div>
     </div>
