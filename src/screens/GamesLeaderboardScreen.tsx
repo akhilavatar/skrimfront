@@ -50,7 +50,8 @@ const GAMES_INFO: Record<string, { title: string, icon: string }> = {
     "vanik": { title: "Vanik", icon: "🐂" },
     "scambuster": { title: "UPI Scam Buster", icon: "🛡️" },
     "gully": { title: "Gully Cricket Super Over", icon: "🏏" },
-    "dharmakshetra": { title: "Dharmakshetra", icon: "🪷" }
+    "dharmakshetra": { title: "Dharmakshetra", icon: "🪷" },
+    "dharmachakra": { title: "Dharmakshetra · Chakravyuha", icon: "🌀" }
 };
 
 type TimeFilter = 'today' | 'week' | 'all';

@@ -19,7 +19,7 @@ const GAME_NAMES: Record<string, string> = {
   vanik: 'Vanik', vanikplay: 'Vanik', vanikdaily: 'Vanik daily scenario', vanikweekly: 'Vanik weekly challenge',
   scambuster: 'UPI Scam Buster', scamplay: 'UPI Scam Buster', scamdaily: 'UPI Scam Buster daily round', scamweekly: 'UPI Scam Buster weekly challenge',
   gully: 'Gully Cricket Super Over', gullyplay: 'Gully Cricket Super Over', gullydaily: 'Gully Cricket daily super over', gullyweekly: 'Gully Cricket weekly group challenge',
-  dharma: 'Dharmakshetra', dharmaplay: 'Dharmakshetra', dharmadaily: 'Dharmakshetra daily trial', dharmaweekly: 'Dharmakshetra weekly challenge',
+  dharma: 'Dharmakshetra', dharmaplay: 'Dharmakshetra', dharmadaily: 'Dharmakshetra daily trial', dharmaweekly: 'Dharmakshetra weekly challenge', dharmachakra: 'Dharmakshetra Chakravyuha',
 };
 
 const MISSION_NAMES: Record<string, string> = {
