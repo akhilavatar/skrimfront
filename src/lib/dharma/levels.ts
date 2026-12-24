@@ -11,7 +11,7 @@ import { makeLevel, PART_SIZE } from './maker';
 import { YAKSHA_QUESTIONS } from './yaksha';
 export { PART_SIZE };
 /** Parts made so far (10 when the game is complete). */
-export const PARTS_MADE = 4;
+export const PARTS_MADE = 5;
 const w = (...g: Wave[]): Wave[] => g;
 const lvl = (id: number, waves: Wave[][], time: number, o: Partial<LevelDef> = {}): LevelDef => ({
   id, part: 1, seed: id, brother: 'bhima', waves, time, arenaR: 9, kind: id % 10 === 0 ? 'challenge' : 'normal', ...o,
@@ -177,6 +177,29 @@ Object.assign(STORY, {
   3900: s4(3900, 'nakula', [w({ kind: 'target', count: 4 }), w({ kind: 'dummy', count: 4 })], 45, 'the_lake'),
   // the finale: the Yaksha's questions (if the scholar hasn't cleared the text yet, a battle at the lake instead)
   4000: s4(4000, 'yudhishthira', [w({ kind: 'soldier', count: 3 }), w({ kind: 'shield', count: 2 }, { kind: 'archer', count: 2 })], 80, 'finale_4', { kind: 'finale', riddle: { id: 'yaksha', questions: YAKSHA_QUESTIONS, need: 4 } }),
+});
+
+/**
+ * Part 5's story levels: the year in hiding at King Virata's court (Kichaka is
+ * told, never played), the wrestler Jimuta, Susharma's raid and King Virata
+ * freed, and the cattle raid, where Arjuna as Brihannala faces the Kuru
+ * champions. Everyone at the cattle raid yields; nobody dies.
+ */
+const s5 = (id: number, brother: LevelDef['brother'], waves: Wave[][], time: number, title: string, o: Partial<LevelDef> = {}): LevelDef =>
+  ({ id, part: 5, seed: id, brother, waves, time, arenaR: 9, kind: 'story', title, ...o });
+Object.assign(STORY, {
+  4040: s5(4040, 'yudhishthira', [w({ kind: 'dummy', count: 4 }), w({ kind: 'soldier', count: 3 })], 50, 'new_names'),
+  4100: s5(4100, 'bhima', [w({ kind: 'champion', count: 1 })], 85, 'jimuta_duel', { duel: { name: 'jimuta', style: 'mace', hp: 22 } }),
+  4200: s5(4200, 'sahadeva', [w({ kind: 'soldier', count: 3 }), w({ kind: 'soldier', count: 2 })], 70, 'cowherd_watch', { goal: 'protect' }),
+  4300: s5(4300, 'nakula', [w({ kind: 'chariot', count: 1 }), w({ kind: 'soldier', count: 3, form: 'line' })], 60, 'virata_stables'),
+  4400: s5(4400, 'bhima', [w({ kind: 'soldier', count: 4 }), w({ kind: 'shield', count: 2 }, { kind: 'soldier', count: 2 })], 70, 'night_watch', { night: true, goal: 'survive' }),
+  4500: s5(4500, 'bhima', [w({ kind: 'soldier', count: 3 }), w({ kind: 'soldier', count: 2 }, { kind: 'archer', count: 1 })], 75, 'susharma_raid', { goal: 'protect' }),
+  4600: s5(4600, 'bhima', [w({ kind: 'champion', count: 1 })], 85, 'free_virata', { duel: { name: 'susharma', style: 'sword', hp: 20 } }),
+  4700: s5(4700, 'arjuna', [w({ kind: 'sentry', count: 3 }, { kind: 'archer', count: 1 })], 55, 'shami_tree', { goal: 'reach' }),
+  4800: s5(4800, 'arjuna', [w({ kind: 'target', count: 6 }), w({ kind: 'archer', count: 3, form: 'line' })], 55, 'gandiva_again'),
+  4850: s5(4850, 'arjuna', [w({ kind: 'champion', count: 1 })], 90, 'karna_virata', { duel: { name: 'karna', style: 'bow', hp: 22 } }),
+  4920: s5(4920, 'arjuna', [w({ kind: 'champion', count: 1 })], 90, 'drona_virata', { duel: { name: 'drona', style: 'bow', hp: 24 } }),
+  5000: s5(5000, 'arjuna', [w({ kind: 'soldier', count: 4, form: 'wedge' }), w({ kind: 'archer', count: 3 }, { kind: 'chariot', count: 1 }), w({ kind: 'champion', count: 1 })], 110, 'finale_5', { kind: 'finale', duel: { name: 'bhishma', style: 'bow', hp: 26 } }),
 });
 
 /** How many levels exist so far (players never see this number). */
