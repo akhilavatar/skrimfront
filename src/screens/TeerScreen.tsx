@@ -9,7 +9,10 @@
  * 2D drawing where WebGL doesn't work.
  *
  * Controls: press and hold on the water to draw the bow, move to aim, let go
- * to shoot. Keys: arrows aim, hold Space to draw, let go to shoot, U looks up.
+ * to shoot. Hold the breath (the 🫁 button, or B) to steady a shaking arm.
+ * Keys: arrows aim, hold Space to draw, let go to shoot, B holds the breath,
+ * U looks up. A good arrow flies in slow motion; the best one can be watched
+ * again after the level.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -17,7 +20,8 @@ import { ChevronLeft, Lock, Star, Trophy } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
-import { resolveShot, scoreFor, starsFor, type LevelDef, type ShotResult } from '../lib/teer/sim';
+import { BREATH_TIME, resolveShot, scoreFor, shakeAmount, shakeAt, starsFor, stepBreath, type LevelDef, type ShotResult } from '../lib/teer/sim';
+import { loadSound, saveSound, TeerSound } from '../lib/teer/sound';
 import { ARENA_SIZE, getLevel, levelsAvailable } from '../lib/teer/levels';
 import { ARENAS, arenaTheme } from '../lib/teer/theme';
 import { arenaOpen, cachedAll, levelOpen, loadAll, nextInArena, saveLevel, starsAt, UNLOCK_AFTER, type ArenaProgress } from '../lib/teer/progress';
@@ -107,6 +111,7 @@ function LevelMap({ all, onPlay }: { all: ArenaProgress; onPlay: (n: number) => 
 // ---------------------------------------------------------------- range
 
 interface Result { won: boolean; stars: number; score: number; hits: ShotResult[] }
+interface Flight { res: ShotResult; from: number; land: number; aim: { x: number; y: number } }
 
 function Range({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: ArenaProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t } = useTeerT();
@@ -121,22 +126,35 @@ function Range({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all:
   const [result, setResult] = useState<Result | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [lookUp, setLookUp] = useState(false);
-  const [hud, setHud] = useState({ arrows: level?.arrows ?? 3, timeLeft: level?.time ?? 60, draw: 0 });
+  const [hud, setHud] = useState({ arrows: level?.arrows ?? 3, timeLeft: level?.time ?? 60, draw: 0, breath: BREATH_TIME, shaky: false });
+  const [replaying, setReplaying] = useState(false);
+  const [sound, setSound] = useState(loadSound);
+  const soundRef = useRef<TeerSound | null>(null);
   const scorePlay = useGameScoreSession('teer_play');
   const nextOpen = levelNo < levelsAvailable();
 
-  // the game clock and everything the picture needs, kept in refs for the frame loop
-  const clock = useRef({ t0: performance.now(), startedAt: 0 });
+  // the game clock: runs slower while a good arrow is in the air (slow motion)
+  const clock = useRef({ game: 0, real: performance.now(), startedAt: 0 });
   const aimRef = useRef<{ x: number; y: number } | null>(null);
   const drawFrom = useRef<number | null>(null);
-  const shots = useRef<{ res: ShotResult; land: number; from: number }[]>([]);
+  const fullFrom = useRef<number | null>(null);
+  const breathHeld = useRef(false);
+  const breathLeft = useRef(BREATH_TIME);
+  const shots = useRef<Flight[]>([]);
   const marks = useRef<Mark[]>([]);
   const arrowsLeft = useRef(level?.arrows ?? 3);
+  const replay = useRef<{ from: number; to: number; t: number } | null>(null);
 
-  const now = () => (performance.now() - clock.current.t0) / 1000;
+  const now = () => clock.current.game;
   const tRef = useRef(t); tRef.current = t;
   const t_ = (k: string) => tRef.current(k);
   const say = (msg: string) => { setNote(msg); window.setTimeout(() => setNote((n) => (n === msg ? null : n)), 1800); };
+
+  /** How much the aim sways right now. */
+  const swayNow = (tt: number) => {
+    const held = fullFrom.current === null ? 0 : tt - fullFrom.current;
+    return shakeAmount(held, breathHeld.current && breathLeft.current > 0);
+  };
 
   const finish = useCallback(() => {
     if (!level || phaseRef.current === 'result') return;
@@ -147,6 +165,7 @@ function Range({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all:
     const won = stars > 0;
     setResult({ won, stars, score, hits });
     setPhase('result');
+    soundRef.current?.drawing(false);
     void scorePlay.submitFinalScore(score, { level: levelNo, won });
     if (won) {
       confetti({ particleCount: stars === 3 ? 160 : 90, spread: 80, origin: { y: 0.6 } });
@@ -164,22 +183,29 @@ function Range({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all:
   }, [level, scorePlay]);
 
   const beginDraw = useCallback(() => {
-    if (!level || help || lookUp) return;
+    if (!level || help || lookUp || replay.current) return;
+    if (!soundRef.current) soundRef.current = new TeerSound(sound);
+    soundRef.current.start();
     if (phaseRef.current === 'result') return;
     if (phaseRef.current === 'ready') start();
     if (arrowsLeft.current <= 0) return;
-    drawFrom.current = now();
-  }, [level, help, lookUp, start]);
+    drawFrom.current = now(); fullFrom.current = null;
+  }, [level, help, lookUp, start, sound]);
 
   const release = useCallback(() => {
     if (!level || drawFrom.current === null) return;
-    const draw = Math.min(1, (now() - drawFrom.current) / DRAW_TIME);
-    drawFrom.current = null;
-    if (draw < MIN_DRAW || !aimRef.current || arrowsLeft.current <= 0) return;
     const at = now();
-    const res = resolveShot(level, { aim: { ...aimRef.current }, at });
-    shots.current.push({ res, from: at, land: at + level.flight });
+    const draw = Math.min(1, (at - drawFrom.current) / DRAW_TIME);
+    drawFrom.current = null;
+    const amount = swayNow(at);
+    fullFrom.current = null;
+    if (draw < MIN_DRAW || !aimRef.current || arrowsLeft.current <= 0) { soundRef.current?.drawing(false); return; }
+    const shake = shakeAt(level.seed, at, amount);
+    const res = resolveShot(level, { aim: { ...aimRef.current }, at, shake });
+    shots.current.push({ res, from: at, land: at + level.flight, aim: { ...aimRef.current } });
     arrowsLeft.current -= 1;
+    soundRef.current?.twang();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [level]);
 
   // picture: 3D where possible, 2D otherwise
@@ -199,35 +225,63 @@ function Range({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all:
     window.addEventListener('resize', onResize);
     return () => { cancelled = true; window.removeEventListener('resize', onResize); rendererRef.current?.dispose(); rendererRef.current = null; };
   }, [open, level]);
+  useEffect(() => () => { soundRef.current?.dispose(); soundRef.current = null; }, []);
 
-  // the frame loop: move the fish, land arrows, count the time
+  // the frame loop: move the clock and the fish, land arrows, count the time
   useEffect(() => {
     if (!open || !level) return;
     let raf = 0, lastHud = 0;
     const frame = () => {
-      const t = now();
+      const realNow = performance.now();
+      const dtReal = Math.min(0.1, (realNow - clock.current.real) / 1000);
+      clock.current.real = realNow;
+      // a replay of the best arrow, in slow motion, on its own clock
+      if (replay.current) {
+        const r = replay.current;
+        r.t += dtReal * 0.4;
+        rendererRef.current?.render({
+          t: r.t, aim: null, draw: 0,
+          flying: shots.current.filter((s) => r.t >= s.from && r.t < s.land).map((s) => ({ x: s.res.impact.x, y: s.res.impact.y, from: s.from, land: s.land })),
+          marks: marks.current.filter((m) => m.at <= r.t),
+        });
+        if (r.t >= r.to) { replay.current = null; setReplaying(false); }
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      const slow = shots.current.some((s) => clock.current.game < s.land && (s.res.hit === 'eye' || s.res.hit === 'head'));
+      clock.current.game += dtReal * (slow ? 0.35 : 1);
+      const tt = clock.current.game;
+      breathLeft.current = stepBreath(breathLeft.current, breathHeld.current, dtReal);
       // land arrows whose flight is over
       for (const s of shots.current) {
-        if (t >= s.land && !marks.current.some((m) => m.at === s.land)) {
+        if (tt >= s.land && !marks.current.some((m) => m.at === s.land)) {
           marks.current.push({ x: s.res.impact.x, y: s.res.impact.y, hit: s.res.hit, at: s.land });
           say(t_(`hit_${s.res.hit}`));
+          soundRef.current?.hit(s.res.hit);
         }
       }
       if (phaseRef.current === 'playing') {
-        const left = level.time - (t - clock.current.startedAt);
-        const allLanded = arrowsLeft.current === 0 && shots.current.every((s) => t >= s.land + 0.6);
+        const left = level.time - (tt - clock.current.startedAt);
+        const allLanded = arrowsLeft.current === 0 && shots.current.every((s) => tt >= s.land + 0.6);
         if (left <= 0 || allLanded) finish();
       }
-      const draw = drawFrom.current === null ? 0 : Math.min(1, (t - drawFrom.current) / DRAW_TIME);
+      const draw = drawFrom.current === null ? 0 : Math.min(1, (tt - drawFrom.current) / DRAW_TIME);
+      if (draw >= 1 && fullFrom.current === null) fullFrom.current = tt;
+      if (drawFrom.current !== null) soundRef.current?.drawing(true, draw);
+      const amount = drawFrom.current === null ? 0 : swayNow(tt);
+      const sway = shakeAt(level.seed, tt, amount);
+      const shownAim = aimRef.current ? { x: aimRef.current.x + sway.x, y: aimRef.current.y + sway.y } : null;
       rendererRef.current?.render({
-        t, aim: aimRef.current, draw,
-        flying: shots.current.filter((s) => t < s.land).map((s) => ({ x: s.res.impact.x, y: s.res.impact.y, from: s.from, land: s.land })),
+        t: tt, aim: shownAim, draw,
+        flying: shots.current.filter((s) => tt < s.land).map((s) => ({ x: s.res.impact.x, y: s.res.impact.y, from: s.from, land: s.land })),
         marks: marks.current,
       });
-      if (t - lastHud > 0.1) {
-        lastHud = t;
-        const timeLeft = phaseRef.current === 'playing' ? Math.max(0, Math.ceil(level.time - (t - clock.current.startedAt))) : level.time;
-        setHud((h) => (h.arrows === arrowsLeft.current && h.timeLeft === timeLeft && Math.abs(h.draw - draw) < 0.05 ? h : { arrows: arrowsLeft.current, timeLeft, draw }));
+      if (realNow / 1000 - lastHud > 0.1) {
+        lastHud = realNow / 1000;
+        const timeLeft = phaseRef.current === 'playing' ? Math.max(0, Math.ceil(level.time - (tt - clock.current.startedAt))) : level.time;
+        const shaky = amount > 0.03;
+        const breath = Math.round(breathLeft.current * 10) / 10;
+        setHud((h) => (h.arrows === arrowsLeft.current && h.timeLeft === timeLeft && Math.abs(h.draw - draw) < 0.05 && h.breath === breath && h.shaky === shaky ? h : { arrows: arrowsLeft.current, timeLeft, draw, breath, shaky }));
       }
       raf = requestAnimationFrame(frame);
     };
@@ -235,6 +289,7 @@ function Range({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all:
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, level, finish]);
+
   // pointer: press to draw, move to aim, let go to shoot
   const aimAt = (e: React.PointerEvent) => {
     const lift = e.pointerType === 'touch' ? TOUCH_LIFT : 0;
@@ -244,8 +299,10 @@ function Range({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all:
   const onDown = (e: React.PointerEvent) => { (e.target as HTMLElement).setPointerCapture?.(e.pointerId); aimAt(e); beginDraw(); };
   const onMove = (e: React.PointerEvent) => { if (drawFrom.current !== null || e.pointerType === 'mouse') aimAt(e); };
   const onUp = () => release();
+  const breathOn = () => { breathHeld.current = true; };
+  const breathOff = () => { breathHeld.current = false; };
 
-  // keys: arrows aim, Space draws, U looks up
+  // keys: arrows aim, Space draws, B holds the breath, U looks up
   useEffect(() => {
     if (!open) return;
     const held = new Set<string>();
@@ -262,12 +319,29 @@ function Range({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all:
         if (phaseRef.current === 'result') return;
         if (!aimRef.current) aimRef.current = a;
         beginDraw();
-      } else if (e.key === 'u' || e.key === 'U') { setLookUp(true); window.setTimeout(() => setLookUp(false), 1200); }
+      } else if (e.key === 'b' || e.key === 'B') breathOn();
+      else if (e.key === 'u' || e.key === 'U') { setLookUp(true); window.setTimeout(() => setLookUp(false), 1200); }
     };
-    const up = (e: KeyboardEvent) => { if (e.key === ' ') { held.delete(' '); release(); } };
+    const up = (e: KeyboardEvent) => {
+      if (e.key === ' ') { held.delete(' '); release(); }
+      if (e.key === 'b' || e.key === 'B') breathOff();
+    };
     window.addEventListener('keydown', down); window.addEventListener('keyup', up);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
   }, [open, beginDraw, release]);
+
+  const watchBest = () => {
+    const rank: Record<string, number> = { eye: 3, head: 2, fish: 1, miss: 0 };
+    const best = [...shots.current].sort((a, b) => rank[b.res.hit] - rank[a.res.hit])[0];
+    if (!best) return;
+    replay.current = { from: best.from - 0.8, to: best.land + 0.9, t: best.from - 0.8 };
+    setReplaying(true);
+  };
+  const toggleSound = () => {
+    const on = !(sound.music || sound.effects);
+    const s = { music: on, effects: on };
+    setSound(s); saveSound(s); soundRef.current?.setSettings(s);
+  };
 
   if (!level) return <div className="flex-1 flex items-center justify-center text-white/60 text-sm p-6 text-center">{t('noLevel')}</div>;
   if (!open) {
@@ -281,13 +355,14 @@ function Range({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all:
   }
   const windSpeed = Math.hypot(level.wind.x, level.wind.y);
   const windDeg = (Math.atan2(-level.wind.y, level.wind.x) * 180) / Math.PI;
+  const anyHit = !!result && result.hits.some((h) => h.hit !== 'miss');
   return (
     <div className="flex-1 min-h-0 flex flex-col relative select-none">
       <div className="flex items-center gap-2 px-3 pt-3 pb-2 shrink-0 z-10">
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-black/40 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
-        <div className="flex-1">
-          <p className="text-white font-black text-sm">{t('level', { n: fmt(levelNo) })}{level.kind === 'challenge' ? ` · ⚡ ${t('challenge')}` : level.kind === 'boss' ? ` · 👑 ${t('boss')}` : ''}</p>
-          <p className="text-white/60 text-[11px]">{arenaTheme(level.arena).name}</p>
+        <div className="flex-1 min-w-0">
+          <p className="text-white font-black text-sm truncate">{t('level', { n: fmt(levelNo) })}{level.kind === 'challenge' ? ` · ⚡ ${t('challenge')}` : level.kind === 'boss' ? ` · 👑 ${t('boss')}` : ''}</p>
+          <p className="text-white/60 text-[11px] truncate">{arenaTheme(level.arena).name}</p>
         </div>
         <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-black/40" aria-label={`${t('arrows')}: ${hud.arrows}`}>
           {Array.from({ length: level.arrows }, (_, i) => <span key={i} className={i < hud.arrows ? 'text-amber-200' : 'text-white/20'}>➶</span>)}
@@ -296,11 +371,14 @@ function Range({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all:
         <div className="px-2 py-1 rounded-lg bg-black/40 text-white text-xs font-bold flex items-center gap-1" aria-label={t('wind')}>
           {windSpeed < 0.01 ? t('calm') : <><span style={{ display: 'inline-block', transform: `rotate(${windDeg}deg)` }}>➜</span>🚩</>}
         </div>
+        <button onClick={toggleSound} aria-label={t('sound')} className="w-9 h-9 rounded-full bg-black/40 text-white text-sm">{sound.music || sound.effects ? '🔊' : '🔇'}</button>
       </div>
       <div className="flex-1 min-h-0 relative">
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
         {loading && <div className="absolute inset-0 flex items-center justify-center text-white/60 text-sm">{t('loading')}</div>}
         {note && <div role="status" className="absolute top-3 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-black/60 text-white font-black text-sm">{note}</div>}
+        {hud.shaky && <div className="absolute top-14 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-red-900/70 text-white text-xs font-bold">{t('shaky')}</div>}
+        {replaying && <div className="absolute top-3 right-3 px-3 py-1 rounded-full bg-black/60 text-amber-200 text-xs font-bold">⏪ {t('replay_on')}</div>}
         {phase === 'ready' && !help && <div className="absolute bottom-24 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-black/50 text-white/90 text-xs text-center max-w-[85%]">{t('tapToStart')}</div>}
         {lookUp && (
           <div className="absolute inset-0 flex items-center justify-center" style={{ background: 'radial-gradient(circle, #ffffff 0%, #fff3c4 45%, rgba(255,240,200,0.9) 100%)', backdropFilter: 'blur(12px)' }}>
@@ -313,6 +391,12 @@ function Range({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all:
           <path d={`M10 50 L100 ${50 + hud.draw * 9} L190 50`} stroke="#f5f0e1" strokeWidth="1.5" fill="none" />
           {hud.draw > 0 && <line x1="100" y1={50 + hud.draw * 9} x2="100" y2={10} stroke={hud.draw >= 1 ? '#ffd54a' : '#f5e6c4'} strokeWidth="3" />}
         </svg>
+        {/* hold the breath: a second thumb on phones, B on a keyboard */}
+        <button onPointerDown={(e) => { e.stopPropagation(); breathOn(); }} onPointerUp={breathOff} onPointerLeave={breathOff} onPointerCancel={breathOff}
+          aria-label={t('breath')} className="absolute bottom-16 right-3 w-16 h-16 rounded-full bg-black/45 border border-white/20 text-white text-[10px] font-bold flex flex-col items-center justify-center touch-none">
+          <span className="text-lg leading-none">🫁</span>
+          <span className="w-10 h-1 rounded-full bg-white/20 mt-1 overflow-hidden"><span className="block h-full bg-sky-300" style={{ width: `${(hud.breath / BREATH_TIME) * 100}%` }} /></span>
+        </button>
         <button onClick={() => { setLookUp(true); window.setTimeout(() => setLookUp(false), 1200); }} className="absolute bottom-3 right-3 px-3 py-2 rounded-xl bg-black/40 text-white text-xs font-bold">☀️ {t('lookUp')}</button>
       </div>
 
@@ -320,13 +404,13 @@ function Range({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all:
         <div role="dialog" aria-modal="true" className="absolute inset-0 z-20 bg-black/70 flex items-end sm:items-center justify-center">
           <div className="w-full max-w-sm bg-[#1a140c] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5">
             <p className="text-white font-black text-lg mb-2">{t('title')} 🏹</p>
-            {['help1', 'help2', 'help3', 'help4', 'help5'].map((k) => <p key={k} className="text-white/75 text-sm mb-1.5">• {t(k)}</p>)}
+            {['help1', 'help2', 'help3', 'help6', 'help4', 'help5'].map((k) => <p key={k} className="text-white/75 text-sm mb-1.5">• {t(k)}</p>)}
             <button onClick={() => { setHelp(false); try { localStorage.setItem(HELP_KEY, '1'); } catch { /* ignore */ } }} className="w-full mt-3 py-3 rounded-2xl bg-amber-300 text-black font-black">{t('gotIt')}</button>
           </div>
         </div>
       )}
 
-      {phase === 'result' && result && (
+      {phase === 'result' && result && !replaying && (
         <div role="dialog" aria-modal="true" className="absolute inset-0 z-20 bg-black/60 flex items-end sm:items-center justify-center">
           <div className="w-full max-w-sm bg-[#1a140c] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5 text-center">
             <p className="text-white font-black text-xl">{result.won ? t('won') : t('lost')}</p>
@@ -337,7 +421,8 @@ function Range({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all:
             {!result.won && <p className="text-white/60 text-xs mt-1">{t('lostLine')}</p>}
             <p className="text-white font-bold mt-2">{t('score', { n: fmt(result.score) })}</p>
             {scorePlay.coinsAwarded ? <p className="text-lime-300 text-xs font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
-            <div className="grid grid-cols-2 gap-2 mt-4">
+            {anyHit && <button onClick={watchBest} className="w-full mt-3 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">⏪ {t('watchShot')}</button>}
+            <div className="grid grid-cols-2 gap-2 mt-2">
               <button onClick={() => { setPhase('ready'); shots.current = []; marks.current = []; arrowsLeft.current = level.arrows; setResult(null); }} className="py-3 rounded-2xl bg-white/10 text-white font-bold">{t('replay')}</button>
               {result.won && nextOpen
                 ? <button onClick={onNext} className="py-3 rounded-2xl bg-amber-300 text-black font-black">{t('next')}</button>
