@@ -14,6 +14,7 @@
 import type { Fish, LevelDef, Motion, MotionKind } from './sim';
 import { check } from './checker';
 import { SEED_SKIPS } from './seedSkips';
+import { arenaTheme } from './theme';
 
 /** Levels in each arena. */
 export const ARENA_SIZE = 1_000;
@@ -68,14 +69,16 @@ export function makeRaw(arena: number, local: number, seed: number): LevelDef {
     const inner = fish[0].radius > 0.56;
     fish.push({ radius: inner ? 0.36 + r() * 0.08 : 0.64 + r() * 0.08, start: fish[0].start + Math.PI, length, motion: motion(moves[Math.floor(r() * moves.length)], speed * 0.8, r) });
   }
-  const windMax = local < 6 ? 0 : 0.04 + 0.16 * dd;
+  const rules = arenaTheme(arena).rules;
+  const windMax = (local < 6 && arena === 1 ? 0 : 0.04 + 0.16 * dd) * rules.wind;
   const wa = r() * Math.PI * 2, ws = windMax * (0.4 + r() * 0.6);
   return {
     id: (arena - 1) * ARENA_SIZE + local,
     arena, seed, fish,
     flight: +(0.36 + 0.16 * dd + r() * 0.04).toFixed(3),
     wind: { x: +(Math.cos(wa) * ws).toFixed(3), y: +(Math.sin(wa) * ws).toFixed(3) },
-    ripple: +Math.min(0.6, 0.06 + 0.4 * dd + r() * 0.05).toFixed(3),
+    ripple: +Math.min(0.75, 0.06 + 0.4 * dd + r() * 0.05 + rules.ripple).toFixed(3),
+    ...(rules.gust ? { gust: rules.gust } : {}),
     arrows: 3,
     time: Math.round(60 - 18 * dd - (kind === 'boss' ? 6 : 0)),
     kind,

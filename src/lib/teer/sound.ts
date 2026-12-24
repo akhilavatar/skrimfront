@@ -24,6 +24,21 @@ export class TeerSound {
   private creak: { osc: OscillatorNode; gain: GainNode } | null = null;
   constructor(private set: SoundSettings) {}
 
+  private amb: AudioBufferSourceNode | null = null;
+  /** The arena's background sound: rain, a crowd, or desert wind (none in calm arenas). */
+  ambience(fx: { rain?: number; crowd?: boolean; sand?: number; lamps?: boolean }) {
+    if (this.amb || !this.set.effects || !this.ensure()) return;
+    const kind = fx.rain ? 'rain' : fx.crowd ? 'crowd' : fx.sand ? 'wind' : null;
+    if (!kind) return;
+    const ctx = this.ctx!, src = this.noise(4), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.loop = true;
+    f.type = kind === 'rain' ? 'highpass' : kind === 'crowd' ? 'bandpass' : 'lowpass';
+    f.frequency.value = kind === 'rain' ? 1800 : kind === 'crowd' ? 700 : 500;
+    g.gain.value = kind === 'rain' ? 0.08 : kind === 'crowd' ? 0.06 : 0.07;
+    src.connect(f).connect(g).connect(this.master!); src.start();
+    this.amb = src;
+  }
+
   private ensure(): AudioContext | null {
     if (this.ctx) return this.ctx;
     try {
@@ -41,7 +56,7 @@ export class TeerSound {
     if (this.set.music && !this.timer) { this.nextTime = ctx.currentTime + 0.1; this.timer = setInterval(() => this.schedule(), 120); }
   }
   stopMusic() { if (this.timer) { clearInterval(this.timer); this.timer = null; } }
-  dispose() { this.stopMusic(); this.drawing(false); void this.ctx?.close().catch(() => {}); this.ctx = null; }
+  dispose() { this.stopMusic(); this.drawing(false); try { this.amb?.stop(); } catch { /* ignore */ } this.amb = null; void this.ctx?.close().catch(() => {}); this.ctx = null; }
   setSettings(s: SoundSettings) { this.set = s; if (!s.music) this.stopMusic(); else this.start(); }
 
   private schedule() {

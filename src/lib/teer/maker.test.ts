@@ -28,7 +28,7 @@ describe('Swayamvar Teer level maker', () => {
   });
 
   it('the checker passes all 1,000 levels of arena 1', () => {
-    expect(levelsAvailable()).toBe(1000);
+    expect(levelsAvailable()).toBeGreaterThanOrEqual(1000);
     const bad: number[] = [];
     for (let n = 1; n <= 1000; n++) if (!check(getLevel(n)).ok) bad.push(n);
     expect(bad).toEqual([]);

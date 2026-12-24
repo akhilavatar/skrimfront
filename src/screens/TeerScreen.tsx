@@ -179,6 +179,8 @@ function Range({ levelNo, special, round = 1, beat = null, all, onSaved, onMap, 
   const [kit, setKit] = useState<Kit>(loadKit);
   const gear = usableKit(kit, highestDone(all));
   const gearRef = useRef(gear); gearRef.current = gear;
+  // cold hands in the snowy arena draw the bow slower
+  const coldDraw = level ? arenaTheme(level.arena).rules.draw : 1;
   const newGear: Unlock | null = !special && result?.won ? unlockForLevel(levelNo) : null;
 
   // the game clock: runs slower while a good arrow is in the air (slow motion)
@@ -241,6 +243,7 @@ function Range({ levelNo, special, round = 1, beat = null, all, onSaved, onMap, 
     if (!level || help || lookUp || replay.current) return;
     if (!soundRef.current) soundRef.current = new TeerSound(sound);
     soundRef.current.start();
+    soundRef.current.ambience(arenaTheme(level.arena).fx);
     if (phaseRef.current === 'result') return;
     if (phaseRef.current === 'ready') start();
     if (arrowsLeft.current <= 0) return;
@@ -250,7 +253,7 @@ function Range({ levelNo, special, round = 1, beat = null, all, onSaved, onMap, 
   const release = useCallback(() => {
     if (!level || drawFrom.current === null) return;
     const at = now();
-    const draw = Math.min(1, (at - drawFrom.current) / gearRef.current.bow.draw);
+    const draw = Math.min(1, (at - drawFrom.current) / (gearRef.current.bow.draw * coldDraw));
     drawFrom.current = null;
     const amount = swayNow(at);
     fullFrom.current = null;
@@ -320,7 +323,7 @@ function Range({ levelNo, special, round = 1, beat = null, all, onSaved, onMap, 
         const allLanded = arrowsLeft.current === 0 && shots.current.every((s) => tt >= s.land + 0.6);
         if (left <= 0 || allLanded) finish();
       }
-      const draw = drawFrom.current === null ? 0 : Math.min(1, (tt - drawFrom.current) / gearRef.current.bow.draw);
+      const draw = drawFrom.current === null ? 0 : Math.min(1, (tt - drawFrom.current) / (gearRef.current.bow.draw * coldDraw));
       if (draw >= 1 && fullFrom.current === null) fullFrom.current = tt;
       if (drawFrom.current !== null) soundRef.current?.drawing(true, draw);
       const amount = drawFrom.current === null ? 0 : swayNow(tt);
