@@ -24,13 +24,15 @@ import { addBall, afterHit, arrivalOf, BALLS, bounceShare, flightOf, hitTime, in
 import { getOver, GULLY_SIZE, GULLIES_MADE, oversAvailable } from '../lib/gully/levels';
 import { anyBowler, dailyKey, dailyOver, weekKey, weeklyOver } from '../lib/gully/maker';
 import { GULLIES, gullyTheme } from '../lib/gully/theme';
-import { cachedAll, gullyOpen, levelOpen, loadAll, nextInGully, saveLevel, starsAt, UNLOCK_AFTER, type GullyProgress } from '../lib/gully/progress';
+import { cachedAll, gullyOpen, highestDone, levelOpen, loadAll, nextInGully, saveLevel, starsAt, UNLOCK_AFTER, type GullyProgress } from '../lib/gully/progress';
 import { GullySound, loadSound, saveSound } from '../lib/gully/sound';
 import { useGullyT } from '../lib/gully/i18n';
 import type { Renderer, View } from '../lib/gully/view';
 import { afterBall, preBall, type Line } from '../lib/gully/commentary';
 
 import { create2D } from '../lib/gully/render2d';
+import { loadKit, unlockForOver, usableKit, type Kit, type Unlock } from '../lib/gully/gear';
+import { GearSheet } from '../components/gully/GearSheet';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
 const HELP_KEY = 'gully_help_seen';
@@ -78,6 +80,9 @@ const dot = (o: Outcome) => (o.out ? 'W' : o.runs === 0 ? '•' : String(o.runs)
 
 function OverMap({ all, onPlay, onSpecial }: { all: GullyProgress; onPlay: (n: number) => void; onSpecial: (w: Special) => void }) {
   const { t } = useGullyT();
+  const [kit, setKit] = useState<Kit>(loadKit);
+  const [kitOpen, setKitOpen] = useState(false);
+  const myKit = usableKit(kit, highestDone(all));
   const count = gulliesWithOvers();
   const [gully, setGully] = useState(1);
   const base = (gully - 1) * GULLY_SIZE;
@@ -108,6 +113,12 @@ function OverMap({ all, onPlay, onSpecial }: { all: GullyProgress; onPlay: (n: n
           <span className="flex-1"><span className="block text-white font-black">{t('over', { n: fmt(next) })}</span><span className="block text-white/80 text-xs">{t(`gully_${gully}`)}</span></span>
           <span className="px-4 py-2 rounded-xl bg-white text-black text-sm font-black">{t('play')}</span>
         </button>
+        <button onClick={() => setKitOpen(true)} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-3 flex items-center gap-3 text-left">
+          <span className="text-2xl" aria-hidden="true">{myKit.bat.emoji}</span>
+          <span className="flex-1"><span className="block text-white font-black text-sm">{t('kit')}</span><span className="block text-white/55 text-[11px]">{t(`bat_${myKit.bat.id}`)} · {myKit.buddy.name}{myKit.sticker ? ` · ${myKit.sticker.emoji}` : ''}</span></span>
+          <span className="text-white/40 text-xs">›</span>
+        </button>
+        {kitOpen && <GearSheet kit={kit} highest={highestDone(all)} onChange={setKit} onClose={() => setKitOpen(false)} />}
         <div className="grid grid-cols-2 gap-2 mb-4">
           {(['daily', 'weekly'] as Special[]).map((w) => {
             const done = specialStars(w);
@@ -156,6 +167,9 @@ function OverView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: 
   });
   const open = !!over && (!!special || levelOpen(all, levelNo));
   const [intro, setIntro] = useState<string[]>(() => (over ? newThings(over) : []));
+  // your bat (and how it feels), cap and team-mate, fixed for this over
+  const [kit] = useState(() => usableKit(loadKit(), highestDone(all)));
+  const [unlocked, setUnlocked] = useState<Unlock | null>(null);
   const phaseRef = useRef<Phase>('ready');
   const [phase, setPhaseState] = useState<Phase>('ready');
   const setPhase = (p: Phase) => { phaseRef.current = p; setPhaseState(p); };
@@ -192,10 +206,14 @@ function OverView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: 
     } else void scorePlay.submitFinalScore(score, { level: levelNo, won: s.won });
     if (s.won) {
       confetti({ particleCount: stars === 3 ? 140 : 80, spread: 75, origin: { y: 0.6 } });
-      if (!special) void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
+      if (!special) {
+        // something new opens every 10 overs, the first time you win it
+        if (levelNo > highestDone(all)) setUnlocked(unlockForOver(levelNo));
+        void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
+      }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [over, levelNo, special, onSaved, scorePlay]);
+  }, [over, levelNo, special, onSaved, scorePlay, all]);
 
   const startBall = (index: number) => {
     ball.current = { index, start: now() + PRE_BALL, outcome: null, outcomeAt: 0, swingAt: null, bounced: false, steps: 0 };
@@ -218,7 +236,7 @@ function OverView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: 
     const b = ball.current;
     if (!over || !b || b.outcome) return;
     const d = over.deliveries[b.index];
-    const o = resolve(over, d, { at, loft });
+    const o = resolve(over, d, { at, loft }, kit.bat.feel);
     b.outcome = o;
     b.swingAt = at === null ? null : when;
     // a miss carries on to the stumps; a hit leaves the bat now
@@ -236,11 +254,12 @@ function OverView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: 
     }, Math.min(900, hitTime(o) * 600));
     const name = o.catcher !== undefined ? over.fielders[o.catcher]?.name ?? '' : '';
     const obj = o.object !== undefined ? t(`obj_${over.objects?.[o.object]?.kind}`) : '';
-    const timing = o.err === null || o.how === 'miss' || o.how === 'bowled' ? undefined : Math.abs(o.err) < over.window * 0.15 ? t('perfect') : o.err < 0 ? t('early') : t('late');
+    const win = over.window + kit.bat.feel.window;
+    const timing = o.err === null || o.how === 'miss' || o.how === 'bowled' ? undefined : Math.abs(o.err) < win * 0.15 ? t('perfect') : o.err < 0 ? t('early') : t('late');
     setToast({ text: t(`how_${o.how}`, { r: o.runs, name, obj }), sub: timing, tone: o.out ? 'bad' : o.runs >= 4 ? 'good' : 'plain', key: Date.now(), err: o.how === 'miss' || o.how === 'bowled' ? null : o.err });
     setCom(afterBall(over, stateRef.current, o.how, o.runs, name).map((l) => ({ ...l, vars: { ...l.vars, obj } })));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [over, t]);
+  }, [over, t, kit]);
 
   // picture: 3D where possible, 2D otherwise
   useEffect(() => {
@@ -248,11 +267,12 @@ function OverView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: 
     if (!cv || !open || !over) return;
     let cancelled = false;
     setLoading(true);
-    const use2D = () => { if (!cancelled) { rendererRef.current = create2D(cv, over); setLoading(false); } };
+    const look = { bat: kit.bat.colour, tape: kit.bat.tape, cap: kit.cap.colour || undefined, buddy: kit.buddy.shirt };
+    const use2D = () => { if (!cancelled) { rendererRef.current = create2D(cv, over, look); setLoading(false); } };
     if (hasWebGL()) {
       import('../lib/gully/render3d').then(({ create3D }) => {
         if (cancelled) return;
-        try { rendererRef.current = create3D(cv, over, { quality: quality() }); setLoading(false); } catch { use2D(); }
+        try { rendererRef.current = create3D(cv, over, { quality: quality(), kit: look }); setLoading(false); } catch { use2D(); }
       }).catch(use2D);
     } else use2D();
     const onResize = () => rendererRef.current?.resize();
@@ -291,6 +311,7 @@ function OverView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: 
           if (inSlow !== flags.current.slowMo) { flags.current.slowMo = inSlow; setSlowMo(inSlow); }
           v.ball = afterHit(o, d, Math.min(dt, hitTime(o)));
           if (dt > hitTime(o) * 0.6) {
+            if (o.runs >= 4) v.cheer = true;
             if (o.how === 'bowled') v.stumpsDown = true;
             if (o.glass) v.glass = o.glass;
             if (o.catcher !== undefined) v.catcher = o.catcher;
@@ -305,6 +326,7 @@ function OverView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: 
         if (last?.how === 'bowled') v.stumpsDown = true;
         if (last?.glass) v.glass = last.glass;
         v.bowler = 1.6;
+        v.cheer = s.won;
       }
       rendererRef.current?.render(v);
       raf = requestAnimationFrame(frame);
@@ -473,6 +495,15 @@ function OverView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: 
               <button onClick={() => scorePlay.retry(result.score)} className="text-red-300 text-xs font-bold mt-1 underline">{t('saveFailed')} {t('retry')}</button>
             )}
             {scorePlay.coinsAwarded ? <p className="text-lime-300 text-xs font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
+            {unlocked && (
+              <div className="mt-3 rounded-2xl bg-amber-300/10 border border-amber-300/40 p-3 flex items-center gap-3 text-left">
+                <span className="text-3xl" aria-hidden="true">{unlocked.kind === 'trophy' ? '🏆' : unlocked.kind === 'bat' ? unlocked.item.emoji : unlocked.kind === 'sticker' ? unlocked.item.emoji : unlocked.kind === 'cap' ? '🧢' : '🧒'}</span>
+                <div>
+                  <p className="text-amber-200 text-[11px] font-black">{t('newItem')}</p>
+                  <p className="text-white font-bold text-sm">{unlocked.kind === 'trophy' ? t('unlockTrophy') : unlocked.kind === 'bat' ? t(`bat_${unlocked.item.id}`) : unlocked.kind === 'cap' ? t(`cap_${unlocked.item.id}`) : unlocked.kind === 'buddy' ? unlocked.item.name : t('sticker')}</p>
+                </div>
+              </div>
+            )}
             <div className="flex gap-2 mt-4">
               <button onClick={start} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold text-sm">{t('replay')}</button>
               {state.won && nextOpen

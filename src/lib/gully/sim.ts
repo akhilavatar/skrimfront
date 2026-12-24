@@ -161,16 +161,24 @@ function rayBox(angle: number, o: LaneObject): number {
 }
 const LOW: ObjectKind[] = ['scooter', 'cow', 'stall', 'well'];
 
+/**
+ * What the bat in your hands changes: a little more time to connect
+ * (seconds added to the over's timing window) and how far the ball goes.
+ * The first bat changes nothing, and the over checker always uses it.
+ */
+export interface BatFeel { window: number; power: number }
+export const NO_BAT: BatFeel = { window: 0, power: 1 };
+
 /** The result of one swing at one ball, after the over's special rule. */
-export function resolve(over: OverDef, d: Delivery, shot: Shot): Outcome {
-  const o = resolveShot(over, d, shot);
+export function resolve(over: OverDef, d: Delivery, shot: Shot, bat: BatFeel = NO_BAT): Outcome {
+  const o = resolveShot(over, d, shot, bat);
   if (over.rule === 'boundaries' && !o.out && o.runs > 0 && o.runs < 4) return { ...o, rawRuns: o.runs, runs: 0 };
   if (over.rule === 'onlySixes' && !o.out && o.runs > 0 && o.runs < 6) return { ...o, rawRuns: o.runs, runs: 0 };
   return o;
 }
 
-function resolveShot(over: OverDef, d: Delivery, shot: Shot): Outcome {
-  const W = over.window;
+function resolveShot(over: OverDef, d: Delivery, shot: Shot, bat: BatFeel): Outcome {
+  const W = Math.max(0.05, over.window + bat.window);
   const half = over.lane.width / 2, end = over.lane.end;
   const base = { err: null as number | null, q: 0, loft: shot.loft, angle: 0, stop: 0, carry: 0, top: 0, landAt: 0 };
   const err = shot.at === null ? null : shot.at - arrivalOf(d);
@@ -189,7 +197,7 @@ function resolveShot(over: OverDef, d: Delivery, shot: Shot): Outcome {
 
   const objects = over.objects ?? [];
   if (!shot.loft) {
-    const D = (0.45 + 0.55 * q) * groundMax(d, over.ball);
+    const D = (0.45 + 0.55 * q) * groundMax(d, over.ball) * bat.power;
     // a low object in the way stops the ball first
     let block = -1, blockS = Infinity;
     objects.forEach((ob, i) => { if (LOW.includes(ob.kind)) { const s = rayBox(angle, ob); if (s < blockS) { blockS = s; block = i; } } });
@@ -200,7 +208,7 @@ function resolveShot(over: OverDef, d: Delivery, shot: Shot): Outcome {
     return { ...o, how: 'ground', runs: y < 6 ? 0 : y < 14 ? 1 : 2, out: false, stop: D };
   }
 
-  const carry = (0.35 + 0.65 * q) * loftMax(d, over.ball), top = 0.3 * carry;
+  const carry = (0.35 + 0.65 * q) * loftMax(d, over.ball) * bat.power, top = 0.3 * carry;
   const l = { ...o, carry, top };
   const first = Math.min(sideS, endS, carry);
   // a washing line across the lane catches a lofted ball that reaches it at its height
