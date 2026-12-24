@@ -166,17 +166,26 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.35), new THREE.MeshBasicMaterial({ color: flagCols[i % 3], side: THREE.DoubleSide }));
     flag.position.set(Math.cos(a) * (R + 0.5) + 0.25, 1.75, Math.sin(a) * (R + 0.5)); scene.add(flag);
   }
-  // Hastinapur beyond: palace halls with domes, and trees
-  for (let i = 0; i < 6; i++) {
-    const x = -15 + i * 6, z = -R - 9 - (i % 2) * 3;
-    const hall = inked(new THREE.BoxGeometry(4.5, 3 + (i % 3), 3), toon(i % 2 ? '#f1dfb8' : '#e7c99a'), 1.02, low); hall.position.set(x, 1.5 + (i % 3) / 2, z); scene.add(hall);
-    const dome = inked(new THREE.SphereGeometry(1.1, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), toon(th.border[i % 2]), 1.04, low); dome.position.set(x, 3 + (i % 3), z); scene.add(dome);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.7, 6), toon('#eab308')); tip.position.set(x, 4.3 + (i % 3), z); scene.add(tip);
-  }
-  for (let i = 0; i < 10; i++) {
-    const a = Math.PI * 0.15 + (i / 9) * Math.PI * 0.7;
-    const tr = inked(new THREE.SphereGeometry(1.2, 10, 8), toon('#4d7c0f'), 1.05, low); tr.position.set(Math.cos(a) * (R + 6), 1.6, Math.sin(a) * (R + 6)); scene.add(tr);
-  }
+  // the scenery beyond the field, by part of the story
+  const P = level.part;
+  const tree = (x: number, z: number, sc = 1, col = '#4d7c0f') => { const tr = inked(new THREE.SphereGeometry(1.2 * sc, 10, 8), toon(col), 1.05, low); tr.position.set(x, 1.6 * sc, z); scene.add(tr); const tk = new THREE.Mesh(new THREE.CylinderGeometry(0.15 * sc, 0.2 * sc, 1.2 * sc, 6), toon('#78350f')); tk.position.set(x, 0.6 * sc, z); scene.add(tk); };
+  const hall = (x: number, z: number, h: number, wall: string, roof: string, domed = true) => {
+    const b = inked(new THREE.BoxGeometry(4.5, h, 3), toon(wall), 1.02, low); b.position.set(x, h / 2, z); scene.add(b);
+    const top = domed ? inked(new THREE.SphereGeometry(1.1, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), toon(roof), 1.04, low) : inked(new THREE.ConeGeometry(2.6, 1.4, 4), toon(roof), 1.04, low);
+    top.position.set(x, h, z); if (!domed) top.rotation.y = Math.PI / 4; scene.add(top);
+  };
+  const tent = (x: number, z: number, col: string) => { const t = inked(new THREE.ConeGeometry(1.4, 2.2, 8), toon(col), 1.04, low); t.position.set(x, 1.1, z); scene.add(t); };
+  const mountain = (x: number, z: number, h: number) => { const m = inked(new THREE.ConeGeometry(h * 0.9, h, 6), toon('#a8a29e'), 1.02, low); m.position.set(x, h / 2, z); scene.add(m); const cap = new THREE.Mesh(new THREE.ConeGeometry(h * 0.3, h * 0.33, 6), toon('#f8fafc')); cap.position.set(x, h * 0.84, z); scene.add(cap); };
+  const ring = (n: number, f: (x: number, z: number, i: number) => void, r = R + 6, from = 0.15, to = 0.85) => { for (let i = 0; i < n; i++) { const a = Math.PI * (from + (i / Math.max(1, n - 1)) * (to - from)); f(Math.cos(a) * r, Math.sin(a) * r, i); } };
+  const back = (n: number, f: (x: number, z: number, i: number) => void) => { for (let i = 0; i < n; i++) f(-15 + i * (30 / Math.max(1, n - 1)), -R - 9 - (i % 2) * 3, i); };
+  if (P === 1) { back(6, (x, z, i) => hall(x, z, 3 + (i % 3), i % 2 ? '#f1dfb8' : '#e7c99a', th.border[i % 2])); ring(10, (x, z) => tree(x, z)); }
+  else if (P === 2) { back(7, (x, z, i) => (i === 3 ? hall(x, z, 3, '#d6b47a', '#92400e', false) : tree(x, z + (i % 2) * 2, 1.4, i % 2 ? '#166534' : '#14532d'))); ring(14, (x, z, i) => tree(x, z, 1 + (i % 3) * 0.2, '#15803d')); }
+  else if (P === 3) { back(5, (x, z, i) => hall(x, z, 4 + (i % 2), '#fde68a', i % 2 ? '#be185d' : '#1d4ed8')); ring(8, (x, z) => tent(x, z, '#fef3c7')); }
+  else if (P === 4) { back(5, (x, z, i) => mountain(x, z - 4, 7 + (i % 3) * 2)); ring(14, (x, z, i) => tree(x, z, 1.2, i % 2 ? '#166534' : '#3f6212')); }
+  else if (P === 5) { back(5, (x, z, i) => hall(x, z, 3 + (i % 2), '#e7e5e4', '#7c2d12', i % 2 === 0)); ring(10, (x, z, i) => (i % 2 ? tree(x, z, 0.9) : tent(x, z, '#fde68a'))); }
+  else if (P === 6) { back(7, (x, z, i) => tent(x, z, i % 2 ? '#fef3c7' : '#fca5a5')); ring(10, (x, z, i) => tent(x, z, i % 2 ? '#e0e7ff' : '#fef3c7')); }
+  else if (P >= 7 && P <= 9) { back(9, (x, z, i) => tent(x, z - 2, i % 2 ? th.border[0] : '#e7e5e4')); ring(12, (x, z, i) => { const f = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.4), new THREE.MeshBasicMaterial({ color: i % 2 ? th.border[0] : th.border[1], side: THREE.DoubleSide })); f.position.set(x, 2.4, z); scene.add(f); const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 4), toon('#78350f')); pole.position.set(x - 0.3, 1.3, z); scene.add(pole); }); }
+  else { back(6, (x, z, i) => hall(x, z, 3, '#fefce8', i % 2 ? '#a16207' : '#e7e5e4')); ring(12, (x, z, i) => tree(x, z, 1, i % 3 ? '#4d7c0f' : '#f9a8d4')); }
 
   // the brother: Bhima with the gada, Arjuna with the bow
   const LOOK: Record<string, { skin: string; cloth: string; sash: string; weapon: 'gada' | 'bow' | 'sword'; scale: number }> = {
