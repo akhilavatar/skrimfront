@@ -22,11 +22,12 @@ import { inr, useVanikT } from '../lib/vanik/i18n';
 import { cachedAll, levelOpen, loadAll, nextInRegion, saveLevel, starsAt, type RegionProgress } from '../lib/vanik/progress';
 import { getScenario, levelsAvailable } from '../lib/vanik/scenarios';
 import {
-  act, goalMet, goalValue, isLegal, legalActions, linkOf, network, newGame, pratishtha, salePreview, scoreFor, starsFor, townOf, workshopsIn,
+  act, dirtyRiver, goalMet, goalValue, happiness, isLegal, workBuilt, legalActions, linkOf, network, newGame, pratishtha, salePreview, scoreFor, starsFor, townOf, workshopsIn,
   type Action, type Goal, type ScenarioDef, type State,
 } from '../lib/vanik/sim';
 import type { Renderer } from '../lib/vanik/render3d';
 import { BOOST_PRICE, type SeasonCard } from '../lib/vanik/seasons';
+import { GIFT, HUNDI_AMOUNT, hundiOwed, HUNDI_SEASONS, WORK_EMOJI } from '../lib/vanik/shreni';
 import { create2D } from '../lib/vanik/render2d';
 
 const HELP_KEY = 'vanik_help_seen';
@@ -258,7 +259,10 @@ function Game({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: 
           <p className="text-white font-black text-sm truncate">{t('scenario', { n: inr(levelNo) })} · {t('season', { n: s.turn, m: def.turns })}</p>
           <p className="text-amber-300 text-[11px] font-bold truncate">🎯 {goalText(t, def.goal)} · {t('now', { n: inr(goalNow) })}</p>
         </div>
-        <div className="px-3 py-1.5 rounded-xl bg-orange-500/20 border border-orange-400/40 text-white text-sm font-black">₹{inr(me.money)}</div>
+        <div className="text-right">
+          <div className="px-3 py-1.5 rounded-xl bg-orange-500/20 border border-orange-400/40 text-white text-sm font-black">₹{inr(me.money)}</div>
+          <p className="text-white/50 text-[10px] font-bold mt-0.5">🤝 {t('trust', { n: me.trust })}</p>
+        </div>
       </div>
       <SeasonBanner card={s.card} def={def} turn={s.turn} />
       <div className="relative flex-1 min-h-[42vh]">
@@ -267,7 +271,7 @@ function Game({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: 
         {labels.map((l) => (
           <button key={l.id} onClick={() => setSelected(l.id)} style={{ left: l.x, top: l.y }}
             className={`absolute -translate-x-1/2 px-1.5 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${selected === l.id ? 'bg-amber-300 text-black' : 'bg-black/55 text-white'}`}>
-            {name(townOf(def, l.id).name)}
+            {name(townOf(def, l.id).name)}{s.works.filter((w) => w.town === l.id && workBuilt(s, w.id)).map((w) => ` ${WORK_EMOJI[w.kind]}`).join('')}{dirtyRiver(s, l.id) ? ' 🟤' : ''}
           </button>
         ))}
         <div className="absolute left-2 top-2 flex flex-col gap-1">
@@ -287,6 +291,7 @@ function Game({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: 
               <p className="text-white/70 text-xs font-bold mb-2">{t('yourTurn')} · {s.actionsLeft === 1 ? t('actionLeft') : t('actionsLeft', { n: s.actionsLeft })}</p>
               {selected === null ? <p className="text-white/60 text-sm">{t('tapTown')}</p>
                 : <TownPanel s={s} town={selected} onAction={doAction} goodName={goodName} />}
+              <HundiPanel s={s} onAction={doAction} />
               <button onClick={() => doAction({ kind: 'pass' })} className="mt-2 w-full py-2.5 rounded-xl bg-white/5 text-white/70 text-xs font-bold">{t('pass')}</button>
               <Log s={s} />
             </>
@@ -328,6 +333,10 @@ function TownPanel({ s, town, onAction, goodName }: { s: State; town: number; on
       {here.length > 0 && (
         <p className="text-white/60 text-[11px]">{t('workshopsHere')}: {here.map((w) => `${GOODS[w.good].emoji} ${w.owner === 0 ? t('yours') : t(s.players[w.owner].name)} (${t('stock', { n: w.stock })})`).join(' · ')}</p>
       )}
+      {dirtyRiver(s, town) && <p className="text-amber-300/90 text-[11px] mt-1">🟤 {t('dirty')}</p>}
+      {s.works.some((w) => w.town === town) && (
+        <p className="text-white/60 text-[11px]">{t('guildWorks')}: {s.works.filter((w) => w.town === town).map((w) => `${WORK_EMOJI[w.kind]} ${workBuilt(s, w.id) ? t('workDone', { work: t(`w_${w.kind}`) }) : t('workProgress', { work: t(`w_${w.kind}`), have: inr(s.funded[w.id] ?? 0), cost: inr(w.cost) })}`).join(' · ')} · {t('happy', { n: happiness(s, town) })}</p>
+      )}
       <div className="mt-2">
         {sales.map(({ m, pv, w }) => (
           <Btn key={`s${m.workshop}-${m.to}`} tone="bg-emerald-500 text-black" onClick={() => onAction(m)}>
@@ -339,6 +348,9 @@ function TownPanel({ s, town, onAction, goodName }: { s: State; town: number; on
         ))}
         {roads.map((m) => { const l = linkOf(def, m.link); const other = l.a === town ? l.b : l.a; return (
           <Btn key={`r${m.link}`} tone="bg-white/10 text-white" onClick={() => onAction(m)}>{l.kind === 'boat' ? '⛵' : '🐂'} {t(l.kind === 'boat' ? 'buildBoat' : 'buildRoad', { town: t(townOf(def, other).name), cost: inr(l.cost) })}</Btn>
+        ); })}
+        {moves.filter((m): m is Extract<Action, { kind: 'fund' }> => m.kind === 'fund').filter((m) => s.works.find((w) => w.id === m.work)!.town === town).map((m) => { const w = s.works.find((x) => x.id === m.work)!; return (
+          <Btn key={`f${m.work}`} tone="bg-sky-500 text-black" onClick={() => onAction(m)}>{WORK_EMOJI[w.kind]} {t('give', { n: GIFT, work: t(`w_${w.kind}`) })}</Btn>
         ); })}
         {reach.has(town) && !builds.length && tw.makes.length > 0 && workshopsIn(s, town).length >= 2 && <p className="text-white/40 text-[11px]">{t('full')}</p>}
       </div>
@@ -370,6 +382,27 @@ function SeasonBanner({ card, def, turn }: { card: SeasonCard; def: ScenarioDef;
   );
 }
 
+function HundiPanel({ s, onAction }: { s: State; onAction: (a: Action) => void }) {
+  const { t } = useVanikT();
+  const me = s.players[0];
+  return (
+    <div className="mt-2 rounded-xl bg-white/5 p-2.5">
+      <p className="text-white text-xs font-black">📜 {t('hundi')}</p>
+      {me.hundi ? (
+        <>
+          <p className="text-white/70 text-[11px]">{t('hundiOwe', { owed: inr(me.hundi.owed), due: me.hundi.due })}</p>
+          {me.money >= me.hundi.owed && <button onClick={() => onAction({ kind: 'repay' })} className="mt-1.5 w-full text-left px-3 py-2 rounded-xl bg-white/10 text-white text-sm font-bold">{t('hundiRepay', { owed: inr(me.hundi.owed) })}</button>}
+        </>
+      ) : (
+        <button onClick={() => onAction({ kind: 'hundi' })} className="mt-1.5 w-full text-left px-3 py-2 rounded-xl bg-white/10 text-white text-sm font-bold">
+          {t('hundiTake', { n: inr(HUNDI_AMOUNT), owed: inr(hundiOwed(me.trust)), due: Math.min(s.def.turns, s.turn + HUNDI_SEASONS - 1) })}
+        </button>
+      )}
+      <p className="text-white/40 text-[10px] mt-1">{t('hundiNote')}</p>
+    </div>
+  );
+}
+
 function Log({ s }: { s: State }) {
   const { t } = useVanikT();
   const lines = s.log.slice(-4).reverse();
@@ -379,7 +412,7 @@ function Log({ s }: { s: State }) {
       {lines.map((l, i) => (
         <p key={`${l.turn}-${i}-${l.k}`} className="text-white/45 text-[11px]">
           <span className="inline-block w-2 h-2 rounded-full mr-1 align-middle" style={{ background: OWNER[l.who % 4] }} />
-          {l.who === 0 ? t('you') : t(s.players[l.who].name)} {t(l.k, { ...l.p, good: l.p.good ? t(String(l.p.good)) : '', town: l.p.town ? t(String(l.p.town)) : '', a: l.p.a ? t(String(l.p.a)) : '', b: l.p.b ? t(String(l.p.b)) : '', money: l.p.money !== undefined ? inr(Number(l.p.money)) : '' })}
+          {l.who === 0 ? t('you') : t(s.players[l.who].name)} {t(l.k, { ...l.p, good: l.p.good ? t(String(l.p.good)) : '', town: l.p.town ? t(String(l.p.town)) : '', a: l.p.a ? t(String(l.p.a)) : '', b: l.p.b ? t(String(l.p.b)) : '', money: l.p.money !== undefined ? inr(Number(l.p.money)) : '', work: l.p.work ? t(`w_${l.p.work}`) : '' })}
         </p>
       ))}
     </div>
@@ -396,8 +429,8 @@ function ResultPanel({ s, onNext, nextOpen, onAgain, onMap, coins, limit }: { s:
       <p className="text-3xl" aria-hidden="true">{won ? '🎉' : '🐂'}</p>
       <p className="text-white font-black text-lg">{won ? t('won') : t('lost')}</p>
       <p className="text-amber-300 text-xl tracking-widest">{'★'.repeat(stars)}{'☆'.repeat(3 - stars)}</p>
-      <div className="grid grid-cols-3 gap-2 mt-3 text-left">
-        {([['pTowns', p.towns], ['pJobs', p.jobs], ['pTrade', p.trade]] as const).map(([k, v]) => (
+      <div className="grid grid-cols-4 gap-2 mt-3 text-left">
+        {([['pTowns', p.towns], ['pJobs', p.jobs], ['pTrade', p.trade], ['pGuild', p.guild], ['pPromises', p.promises], ['pHappy', p.happy], ['pRivers', p.rivers]] as const).map(([k, v]) => (
           <div key={k} className="rounded-xl bg-white/5 p-2"><p className="text-white/50 text-[10px] font-bold">{t(k)}</p><p className="text-white font-black">{inr(v)}</p></div>
         ))}
       </div>
