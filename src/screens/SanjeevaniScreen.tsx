@@ -57,7 +57,7 @@ function newThings(l: LevelDef): string[] {
   let seen: string[] = [];
   try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); } catch { /* ignore */ }
   const kinds = [...l.khokhle.map((g) => g.kind), ...(l.waves?.groups.map((g) => g.kind) ?? [])];
-  const here = [...new Set([...l.team.filter((r) => r !== 'doctor'), ...kinds, ...(l.goal === 'supply' || l.goal === 'survive' ? [l.goal] : []), ...(l.items ? ['items'] : [])])];
+  const here = [...new Set([...l.team.filter((r) => r !== 'doctor'), ...kinds, ...(l.goal === 'supply' || l.goal === 'survive' ? [l.goal] : []), ...(l.items ? ['items'] : []), ...(l.weather ? [l.weather] : []), ...(l.night ? ['night'] : []), ...(l.puddles ? ['puddles'] : []), ...(l.vehicles ? ['vehicle'] : [])])];
   return here.filter((k) => !seen.includes(k));
 }
 const WEAPON_KEY = 'sanj_weapon';
@@ -328,6 +328,8 @@ function Mission({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: n
             else if (e.kind === 'pop') { snd.pop(); at('pop'); }
             else if (e.kind === 'trap') snd.trap();
             else if (e.kind === 'snare') { snd.snare(); at('snare'); }
+            else if (e.kind === 'ride') { snd.ride(); setToast({ text: t('rideLine'), key: Date.now() }); }
+            else if (e.kind === 'bump') snd.bump();
           }
           s.events.length = 0;
         }
@@ -393,7 +395,7 @@ function Mission({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: n
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="flex-1 min-w-0">
           <p className="text-white font-black text-sm leading-tight drop-shadow">{special ? t(special === 'daily' ? 'dailyTitle' : 'hordeTitle') : t('level', { n: fmt(levelNo) })} · {kindLabel}</p>
-          <p className="text-white/85 text-[11px] leading-tight drop-shadow">{t(`role_${hud.team[hud.active]?.role ?? level.team[0]}`)} · {WEAPON_EMOJI[level.weapon]} {t(`weapon_${level.weapon}`)} · {districtName(level.region, districtOf(level.id))}</p>
+          <p className="text-white/85 text-[11px] leading-tight drop-shadow">{t(`role_${hud.team[hud.active]?.role ?? level.team[0]}`)} · {WEAPON_EMOJI[level.weapon]} {t(`weapon_${level.weapon}`)} · {special ? t(`region_${level.region}`) : districtName(level.region, districtOf(level.id))}{level.night ? ` · 🌙 ${t('night')}` : ''}{level.weather ? ` · ${level.weather === 'rain' ? '🌧️' : '🌫️'} ${t(`weather_${level.weather}`)}` : ''}</p>
         </div>
         <div className="px-3 py-1.5 rounded-xl bg-black/55 text-right">
           <p className="text-lime-300 font-black text-sm leading-tight">⏱ {t('timeLeft', { s: hud.time })}</p>

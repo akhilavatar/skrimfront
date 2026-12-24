@@ -51,6 +51,9 @@ export class SanjSound {
   join() { this.tone(660, 0, 0.15, 'triangle', 0.1); this.tone(880, 0.12, 0.2, 'triangle', 0.1); }
   safe() { [988, 1319].forEach((f, i) => this.tone(f, i * 0.09, 0.45, 'sine', 0.08)); }
   crate() { this.tone(520, 0, 0.1, 'square', 0.05); this.tone(780, 0.07, 0.12, 'square', 0.05); }
+  /** an engine starting (an auto's put-put, a tractor's chug) */
+  ride() { [0, 0.09, 0.18, 0.27].forEach((t) => this.tone(70, t, 0.08, 'square', 0.05)); }
+  bump() { this.tone(110, 0, 0.12, 'sine', 0.12, -40); }
   shoot() { this.tone(900, 0, 0.08, 'triangle', 0.06, -500); }
   /** a light hit on a steel pot: a clang */
   block() { this.tone(1400, 0, 0.25, 'square', 0.04, -200); this.tone(2100, 0, 0.18, 'sine', 0.04); }

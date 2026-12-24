@@ -158,4 +158,34 @@ describe('Sanjeevani mission rules', () => {
     expect(s.traps.length).toBe(0);
     expect(s.khokhle[0].state === 'stun' || s.khokhle[0].state === 'crumble').toBe(true);
   });
+  it('a vehicle: walk up to it and the team rides faster, pushing Khokhle aside; rain and flood water slow the team', () => {
+    const base = getLevel(3);
+    const h0 = newState(base).team[0];
+    const l = { ...base, vehicles: [{ kind: 'auto' as const, x: h0.x + 0.5, z: h0.z }] };
+    const s = newState(l);
+    step(s, l, NO_INPUT);
+    expect(s.ride).toBeGreaterThan(0);
+    const x0 = s.team[0].x;
+    for (let i = 0; i < 30; i++) step(s, l, { ...NO_INPUT, mx: 1 });
+    const walk = newState(base); const wx0 = walk.team[0].x;
+    for (let i = 0; i < 31; i++) step(walk, base, { ...NO_INPUT, mx: 1 });
+    expect(s.team[0].x - x0).toBeGreaterThan(walk.team[0].x - wx0);
+    // rain
+    const wet = { ...base, weather: 'rain' as const }, ws = newState(wet);
+    for (let i = 0; i < 30; i++) step(ws, wet, { ...NO_INPUT, mx: 1 });
+    const dry = newState(base);
+    for (let i = 0; i < 30; i++) step(dry, base, { ...NO_INPUT, mx: 1 });
+    expect(ws.team[0].x).toBeLessThan(dry.team[0].x);
+    // flood water all round the start
+    const st = newState(base).team[0];
+    const flood = { ...base, puddles: [{ x0: st.x - 3, z0: st.z - 3, x1: st.x + 3, z1: st.z + 3, kind: 'water' as const }] }, fs = newState(flood);
+    for (let i = 0; i < 30; i++) step(fs, flood, { ...NO_INPUT, mx: 1 });
+    expect(fs.team[0].x).toBeLessThan(ws.team[0].x);
+  });
+  it('in fog a Khokhla notices the team later than in clear weather; at night sooner', () => {
+    const notice = (o: Partial<LevelDef>) => { const l = { ...getLevel(3), ...o }; const s = newState(l); const k = s.khokhle[0]; k.x = s.team[0].x + 5; k.z = s.team[0].z; k.state = 'wander'; step(s, l, NO_INPUT); return k.state; };
+    expect(notice({})).toBe('chase');
+    expect(notice({ weather: 'fog' })).toBe('wander');
+    expect(notice({ night: true })).toBe('chase');
+  });
 });
