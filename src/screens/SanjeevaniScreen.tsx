@@ -26,6 +26,7 @@ import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { DT, HEARTS, ROLE_EMOJI, SPECIALS, WEAPON_EMOJI, newState, scoreFor, starsFor, step, weaponsOpen, type Input, type LevelDef, type Role, type State, type WeaponId } from '../lib/sanj/engine';
 import { getLevel, levelsAvailable, MADE_REGIONS, REGION_SIZE } from '../lib/sanj/levels';
 import { encode, fromCode, hordeFor, hordeWeek, outbreakDay, outbreakFor, quantize } from '../lib/sanj/outbreak';
+import { endlessMission } from '../lib/sanj/maker';
 import { fetchOutbreakToday, sendOutbreak, type OutbreakResult, type OutbreakToday } from '../lib/sanj/outbreakApi';
 import { REGIONS, regionTheme } from '../lib/sanj/theme';
 import { cachedAll, highestDone, levelOpen, loadAll, nextInRegion, regionOpen, saveLevel, starsAt, UNLOCK_AFTER, type RegionProgress } from '../lib/sanj/progress';
@@ -46,6 +47,7 @@ import { boostLevel, countMission, loadSettlement, saveSettlement } from '../lib
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
 const HELP_KEY = 'sanj_help_seen';
+const ENDLESS_KEY = 'sanj_endless_done';
 const SEEN_KEY = 'sanj_seen_v1';
 
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
@@ -99,7 +101,7 @@ const regionsMade = () => Math.ceil(levelsAvailable() / REGION_SIZE);
 
 // ---------------------------------------------------------------- the map
 
-function MissionMap({ all, onPlay, onSpecial }: { all: RegionProgress; onPlay: (n: number) => void; onSpecial: (k: 'daily' | 'horde') => void }) {
+function MissionMap({ all, onPlay, onSpecial }: { all: RegionProgress; onPlay: (n: number) => void; onSpecial: (k: 'daily' | 'horde' | 'endless') => void }) {
   const { t } = useSanjT();
   const [region, setRegion] = useState(1);
   const [page, setPage] = useState(0);
@@ -147,6 +149,12 @@ function MissionMap({ all, onPlay, onSpecial }: { all: RegionProgress; onPlay: (
             <p className="text-white/70 text-[11px] leading-snug">{done < 20 ? t('hordeLocked') : t('hordeLine')}</p>
           </button>
         </div>
+        {done >= 10000 && (
+          <button onClick={() => onSpecial('endless')} className="w-full rounded-2xl p-3 mb-3 text-left bg-gradient-to-br from-lime-800/70 to-black/40 border border-lime-300/30">
+            <p className="text-white font-black text-sm">♾️ {t('endlessTitle')}</p>
+            <p className="text-white/70 text-[11px] leading-snug">{t('endlessLine')}</p>
+          </button>
+        )}
         {next <= last && (
           <button onClick={() => onPlay(next)} className="w-full rounded-2xl p-4 mb-4 flex items-center gap-3 text-left" style={{ background: `linear-gradient(135deg, ${th.roofs[1]}, #111a14)` }}>
             <span className="text-3xl" aria-hidden="true">🌿</span>
@@ -185,9 +193,9 @@ function MissionMap({ all, onPlay, onSpecial }: { all: RegionProgress; onPlay: (
 // ---------------------------------------------------------------- one mission
 
 type Phase = 'ready' | 'playing' | 'result';
-interface Hud { hearts: number; rescued: number; people: number; crates: number; cratesAll: number; time: number; special: number; active: number; team: { role: Role; hp: number }[]; crackers: number; traps: number }
+interface Hud { hearts: number; rescued: number; people: number; crates: number; cratesAll: number; time: number; special: number; active: number; team: { role: Role; hp: number }[]; crackers: number; traps: number; mist: number; restored: number }
 
-function Mission({ levelNo, special, beat = null, all, onSaved, onMap, onNext }: { levelNo: number; special?: 'daily' | 'horde'; beat?: number | null; all: RegionProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+function Mission({ levelNo, special, beat = null, all, onSaved, onMap, onNext }: { levelNo: number; special?: 'daily' | 'horde' | 'endless'; beat?: number | null; all: RegionProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const navigate = useNavigate();
   const [shareOpen, setShareOpen] = useState(false);
   /** every press of this run, for the replay clip */
@@ -195,7 +203,7 @@ function Mission({ levelNo, special, beat = null, all, onSaved, onMap, onNext }:
   const { t } = useSanjT();
   // the daily outbreak and the weekly horde are made from the date; the outbreak is played as it is (lathi, no camp help) so the server can replay it
   const day = useMemo(() => outbreakDay(Date.now()), []), week = useMemo(() => hordeWeek(Date.now()), []);
-  const baseLevel = (() => { try { return special === 'daily' ? outbreakFor(day, MADE_REGIONS) : special === 'horde' ? hordeFor(week, MADE_REGIONS) : getLevel(levelNo); } catch { return null; } })();
+  const baseLevel = (() => { try { return special === 'daily' ? outbreakFor(day, MADE_REGIONS) : special === 'horde' ? hordeFor(week, MADE_REGIONS) : special === 'endless' ? endlessMission(levelNo) : getLevel(levelNo); } catch { return null; } })();
   // the leader's weapon: any weapon opened so far (every mission can be won with the lathi)
   const opened = weaponsOpen(highestDone(all));
   const [weapon, setWeapon] = useState<WeaponId>(() => pickedWeapon(opened));
@@ -211,7 +219,7 @@ function Mission({ levelNo, special, beat = null, all, onSaved, onMap, onNext }:
   const phaseRef = useRef<Phase>('ready');
   phaseRef.current = phase;
   const stateRef = useRef<State | null>(null);
-  const [hud, setHud] = useState<Hud>({ hearts: HEARTS, rescued: 0, people: level?.people.length ?? 0, crates: 0, cratesAll: level?.crates.length ?? 0, time: level?.time ?? 0, special: 0, active: 0, team: (level?.team ?? []).map((role) => ({ role, hp: HEARTS })), crackers: level?.items?.crackers ?? 0, traps: level?.items?.traps ?? 0 });
+  const [hud, setHud] = useState<Hud>({ hearts: HEARTS, rescued: 0, people: level?.people.length ?? 0, crates: 0, cratesAll: level?.crates.length ?? 0, time: level?.time ?? 0, special: 0, active: 0, team: (level?.team ?? []).map((role) => ({ role, hp: HEARTS })), crackers: level?.items?.crackers ?? 0, traps: level?.items?.traps ?? 0, mist: level?.items?.mist ?? 0, restored: 0 });
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
   const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
   const [intro, setIntro] = useState<string[]>(() => (level ? newThings(level) : []));
@@ -242,7 +250,7 @@ function Mission({ levelNo, special, beat = null, all, onSaved, onMap, onNext }:
   const keys = useRef(new Set<string>());
   const stick = useRef<{ id: number; ox: number; oy: number; x: number; y: number } | null>(null);
   const [stickUi, setStickUi] = useState<{ ox: number; oy: number; x: number; y: number } | null>(null);
-  const btn = useRef({ attack: false, dodge: false, special: false, swap: false, cracker: false, trap: false });
+  const btn = useRef({ attack: false, dodge: false, special: false, swap: false, cracker: false, trap: false, mist: false });
   const readInput = (): Input => {
     const k = keys.current;
     let sx = (k.has('ArrowRight') || k.has('d') ? 1 : 0) - (k.has('ArrowLeft') || k.has('a') ? 1 : 0);
@@ -257,6 +265,7 @@ function Mission({ levelNo, special, beat = null, all, onSaved, onMap, onNext }:
       special: btn.current.special || k.has('l'),
       cracker: btn.current.cracker || k.has('f'),
       trap: btn.current.trap || k.has('t'),
+      mist: btn.current.mist || k.has('m'),
       swap: btn.current.swap || k.has('q') || (swapTo.current !== null && swapTo.current !== stateRef.current?.active && (stateRef.current?.prev.swap === false)),
     };
   };
@@ -274,6 +283,11 @@ function Mission({ levelNo, special, beat = null, all, onSaved, onMap, onNext }:
       setChecked({ state: 'sending' });
       sendOutbreak(day, encode(codes.current)).then((res) => setChecked({ state: 'done', res })).catch((e: Error) => setChecked({ state: 'failed', error: e.message }));
       if (won) confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 }, colors: ['#84cc16', '#facc15', '#22c55e', '#fef3c7'] });
+      return;
+    }
+    if (special === 'endless') {
+      // endless outbreaks: no coins, no board, just a count on this phone
+      if (won) { try { localStorage.setItem(ENDLESS_KEY, String(Math.max(levelNo, Number(localStorage.getItem(ENDLESS_KEY) || 0)))); } catch { /* ignore */ } confetti({ particleCount: 70, spread: 70, origin: { y: 0.6 } }); }
       return;
     }
     void scorePlay.submitFinalScore(score, { level: special ? 0 : levelNo, won });
@@ -300,6 +314,7 @@ function Mission({ levelNo, special, beat = null, all, onSaved, onMap, onNext }:
     if (!music.current) music.current = new SanjMusic(soundOn && loadMusic(), calm);
     music.current.start();
   }, [level, scorePlay]);
+  const nextEndless = special === 'endless';
 
   // a new weapon picked before the start shows in the survivor's hands
   useEffect(() => { if (phaseRef.current === 'ready' && level) stateRef.current = newState(level); }, [level]);
@@ -368,6 +383,8 @@ function Mission({ levelNo, special, beat = null, all, onSaved, onMap, onNext }:
             else if (e.kind === 'snare') { snd.snare(); at('snare'); }
             else if (e.kind === 'ride') { snd.ride(); setToast({ text: t('rideLine'), key: Date.now() }); }
             else if (e.kind === 'bump') snd.bump();
+            else if (e.kind === 'mist') { snd.mist(); at('heal'); }
+            else if (e.kind === 'restore') { snd.restore(); at('safe'); setToast({ text: t('restoredLine'), key: Date.now() }); }
           }
           s.events.length = 0;
         }
@@ -379,7 +396,7 @@ function Mission({ levelNo, special, beat = null, all, onSaved, onMap, onNext }:
         hudAt = tNow;
         if (!special && levelNo <= 4 && phaseRef.current === 'playing') setHint(guideFor(levelNo, s, level));
         const h = s.team[s.active];
-        setHud({ hearts: h.hp, rescued: s.rescued, people: s.people.length, crates: s.supplies, cratesAll: s.crates.length, time: Math.max(0, Math.ceil(level.time - s.t)), special: h.special / SPECIALS[h.role].charge, active: s.active, team: s.team.map((v) => ({ role: v.role, hp: v.hp })), crackers: s.items.crackers, traps: s.items.traps });
+        setHud({ hearts: h.hp, rescued: s.rescued, people: s.people.length, crates: s.supplies, cratesAll: s.crates.length, time: Math.max(0, Math.ceil(level.time - s.t)), special: h.special / SPECIALS[h.role].charge, active: s.active, team: s.team.map((v) => ({ role: v.role, hp: v.hp })), crackers: s.items.crackers, traps: s.items.traps, mist: s.items.mist, restored: s.restored });
       }
       raf = requestAnimationFrame(loop);
     };
@@ -420,7 +437,7 @@ function Mission({ levelNo, special, beat = null, all, onSaved, onMap, onNext }:
   const named = !!level.title && (level.title.startsWith('mk_') || level.title === 'boss' || level.title === 'finale');
   const base = named ? t(level.title!) : t(`goal_${level.goal}`);
   const kindLabel = level.kind === 'normal' || level.kind === 'story' || named ? base : `${base} · ${t(`kind_${level.kind}`)}`;
-  type BtnKey = 'attack' | 'dodge' | 'special' | 'swap' | 'cracker' | 'trap';
+  type BtnKey = 'attack' | 'dodge' | 'special' | 'swap' | 'cracker' | 'trap' | 'mist';
   const press = (k: BtnKey, v: boolean) => { btn.current[k] = v; };
   const holdBtn = (k: BtnKey) => ({
     onPointerDown: (e: RPointerEvent) => { e.preventDefault(); e.stopPropagation(); (e.target as HTMLElement).setPointerCapture?.(e.pointerId); press(k, true); },
@@ -433,7 +450,7 @@ function Mission({ levelNo, special, beat = null, all, onSaved, onMap, onNext }:
       <div className="absolute inset-x-0 top-0 flex items-center gap-2 px-3 pt-3 pb-2 z-10">
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="flex-1 min-w-0">
-          <p className="text-white font-black text-sm leading-tight drop-shadow">{special ? t(special === 'daily' ? 'dailyTitle' : 'hordeTitle') : t('level', { n: fmt(levelNo) })} · {kindLabel}</p>
+          <p className="text-white font-black text-sm leading-tight drop-shadow">{special === 'endless' ? t('endlessNo', { n: fmt(levelNo) }) : special ? t(special === 'daily' ? 'dailyTitle' : 'hordeTitle') : t('level', { n: fmt(levelNo) })} · {kindLabel}</p>
           <p className="text-white/85 text-[11px] leading-tight drop-shadow">{t(`role_${hud.team[hud.active]?.role ?? level.team[0]}`)} · {WEAPON_EMOJI[level.weapon]} {t(`weapon_${level.weapon}`)} · {special ? t(`region_${level.region}`) : districtName(level.region, districtOf(level.id))}{level.night ? ` · 🌙 ${t('night')}` : ''}{level.weather ? ` · ${({ rain: '🌧️', fog: '🌫️', sand: '🌪️', snow: '❄️' })[level.weather]} ${t(`weather_${level.weather}`)}` : ''}</p>
         </div>
         <div className="px-3 py-1.5 rounded-xl bg-black/55 text-right">
@@ -520,8 +537,11 @@ function Mission({ levelNo, special, beat = null, all, onSaved, onMap, onNext }:
               style={hud.special < 1 ? { background: `conic-gradient(rgba(190,242,100,0.55) ${hud.special * 360}deg, rgba(0,0,0,0.4) 0)` } : undefined}>{t(`special_${SPECIALS[hud.team[hud.active]?.role ?? 'doctor'].kind}`)}</button>
             <button {...holdBtn('dodge')} aria-label={t('dodge')} className="w-14 h-14 rounded-full bg-sky-300/90 text-black font-black text-xs border-2 border-black/40">{t('dodge')}</button>
           </div>
-          {(hud.crackers > 0 || (hud.traps > 0 && hud.team[hud.active]?.role === 'engineer')) && (
+          {(hud.crackers > 0 || hud.mist > 0 || (hud.traps > 0 && hud.team[hud.active]?.role === 'engineer')) && (
             <div className="flex flex-col gap-3 items-center">
+              {hud.mist > 0 && (
+                <button {...holdBtn('mist')} aria-label={t('mist')} className="w-12 h-12 rounded-full bg-lime-200 text-black font-black text-[10px] border-2 border-lime-500 leading-tight animate-pulse">🌿<br />{hud.mist}</button>
+              )}
               {hud.traps > 0 && hud.team[hud.active]?.role === 'engineer' && (
                 <button {...holdBtn('trap')} aria-label={t('trap')} className="w-12 h-12 rounded-full bg-amber-200/90 text-black font-black text-[10px] border-2 border-black/40 leading-tight">🪤<br />{hud.traps}</button>
               )}
@@ -568,6 +588,7 @@ function Mission({ levelNo, special, beat = null, all, onSaved, onMap, onNext }:
               ))}
             </ul>
             {(level.people.length > 0) && <p className="text-lime-200 text-sm font-bold">{t('rescued', { n: stateRef.current?.rescued ?? 0, of: level.people.length })}</p>}
+            {(stateRef.current?.restored ?? 0) > 0 && <p className="text-lime-200 text-sm font-bold">🌿 {t('restoredCount', { n: stateRef.current?.restored ?? 0 })}</p>}
             <p className="text-white font-black mt-1">{t('score', { n: fmt(result.score) })}</p>
             {checked?.state === 'sending' && <p className="text-white/50 text-xs mt-1">{t('outbreakChecking')}</p>}
             {checked?.state === 'done' && checked.res && (
@@ -581,11 +602,11 @@ function Mission({ levelNo, special, beat = null, all, onSaved, onMap, onNext }:
             {scorePlay.coinsAwarded ? <p className="text-lime-300 text-xs font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
             <div className="flex gap-2 mt-4">
               <button onClick={start} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold text-sm">{t('replay')}</button>
-              {result.won && nextOpen
+              {result.won && (nextOpen || nextEndless)
                 ? <button onClick={onNext} className="flex-1 py-3 rounded-2xl bg-lime-300 text-black font-black text-sm">{t('next')}</button>
                 : <button onClick={onMap} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold text-sm">{t('map')}</button>}
             </div>
-            <button onClick={() => setShareOpen(true)} className="w-full mt-3 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📤 {t('share')}</button>
+            {special !== 'endless' && <button onClick={() => setShareOpen(true)} className="w-full mt-3 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📤 {t('share')}</button>}
           </div>
         </div>
       )}
@@ -594,7 +615,7 @@ function Mission({ levelNo, special, beat = null, all, onSaved, onMap, onNext }:
           id={String(special ?? levelNo)} mission={special ? t(special === 'daily' ? 'dailyTitle' : 'hordeTitle') : `${t('level', { n: fmt(levelNo) })} · ${kindLabel}`}
           place={special ? t(`region_${level.region}`) : `${districtName(level.region, districtOf(level.id))}, ${t(`region_${level.region}`)}`}
           rescued={stateRef.current?.rescued ?? 0} stars={result.stars} score={result.score}
-          link={beatLink(special ?? levelNo, result.score)} linkText={t('beatLine', { n: fmt(result.score) })}
+          link={beatLink(special === 'endless' ? 0 : special ?? levelNo, result.score)} linkText={t('beatLine', { n: fmt(result.score) })}
           replay={stateRef.current ? { level, inputs: inputsRef.current, label: result.won ? t('won') : t('lost') } : null} />
       )}
       {beat !== null && phase !== 'result' && <div className="absolute right-3 top-[3.9rem] z-10 px-3 py-1 rounded-full bg-black/60 text-lime-200 text-xs font-bold pointer-events-none">🎯 {t('toBeat', { n: fmt(beat) })}</div>}
@@ -609,11 +630,13 @@ export default function SanjeevaniScreen() {
   const nav = useGameNav();
   const [all, setAll] = useState<RegionProgress>(cachedAll);
   const levelParam = params.get('level');
-  const special = levelParam === 'daily' || levelParam === 'horde' ? levelParam : undefined;
-  const playing = special ? 0 : Number(levelParam) || 0;
+  const special = levelParam === 'daily' || levelParam === 'horde' || levelParam === 'endless' ? levelParam : undefined;
+  // endless outbreaks are numbered on from the last one won on this phone
+  const [endlessRun, setEndlessRun] = useState(() => { try { return Number(localStorage.getItem(ENDLESS_KEY) || 0) + 1; } catch { return 1; } });
+  const playing = special === 'endless' ? endlessRun : special ? 0 : Number(levelParam) || 0;
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
   useEffect(() => { reload(); }, [reload]);
-  const play = (n: number | 'daily' | 'horde') => nav.openLevel({ level: String(n) });
+  const play = (n: number | 'daily' | 'horde' | 'endless') => nav.openLevel({ level: String(n) });
   const { t } = useSanjT();
   const [tab, setTab] = useState<'missions' | 'camp'>('missions');
   const [settings, setSettings] = useState(false);
@@ -631,7 +654,7 @@ export default function SanjeevaniScreen() {
   return (
     <div className="h-[100dvh] bg-[#111a14] flex flex-col overflow-hidden">
       {playing > 0 || special ? (
-        <Mission key={special ?? playing} levelNo={playing} special={special} beat={readBeat(params.get('beat'))} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+        <Mission key={special === 'endless' ? `endless-${endlessRun}` : special ?? playing} levelNo={playing} special={special} beat={readBeat(params.get('beat'))} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => (special === 'endless' ? setEndlessRun((n) => n + 1) : play(playing + 1))} />
       ) : (
         <>
           <div className="flex items-center gap-3 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 max-w-xl mx-auto w-full">

@@ -330,7 +330,13 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
         f.armL.rotation.x = -1.4 + Math.cos(v.t * 3 + k.id) * 0.15;
         const ringMat = f.ring.material as THREE.MeshBasicMaterial;
         ringMat.opacity = k.state === 'windup' ? 0.3 + 0.55 * (k.t / def.windup) : 0;
-        if (k.state === 'crumble') {
+        if (k.state === 'crumble' && k.restored) {
+          // the mist: the hollow one stands up straight, warms to living colour and walks off to safety
+          const c = Math.min(1, k.t / CRUMBLE_T);
+          f.body.scale.set(1, 1, 1); f.body.rotation.x = 0;
+          f.mats.forEach((mt) => { (mt as THREE.MeshLambertMaterial).color?.lerp(new THREE.Color('#c68642'), 0.08); mt.opacity = 1 - c * 0.9; });
+          f.g.position.x -= c * 0.8;
+        } else if (k.state === 'crumble') {
           const c = Math.min(1, k.t / CRUMBLE_T);
           f.body.scale.set(1 - c * 0.3, Math.max(0.05, 1 - c), 1 - c * 0.3);
           f.mats.forEach((mt) => { mt.opacity = 1 - c; });

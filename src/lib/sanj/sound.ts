@@ -57,6 +57,9 @@ export class SanjSound {
   /** an engine starting (an auto's put-put, a tractor's chug) */
   ride() { [0, 0.09, 0.18, 0.27].forEach((t) => this.tone(70, t, 0.08, 'square', 0.05)); }
   bump() { this.tone(110, 0, 0.12, 'sine', 0.12, -40); }
+  /** the Sanjeevani mist: a soft rising chime */
+  mist() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, i * 0.08, 0.6, 'sine', 0.06)); }
+  restore() { this.tone(880, 0, 0.3, 'triangle', 0.05); }
   shoot() { this.tone(900, 0, 0.08, 'triangle', 0.06, -500); }
   /** a light hit on a steel pot: a clang */
   block() { this.tone(1400, 0, 0.25, 'square', 0.04, -200); this.tone(2100, 0, 0.18, 'sine', 0.04); }
