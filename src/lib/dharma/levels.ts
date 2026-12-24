@@ -10,7 +10,7 @@ import type { Fish, LevelDef as TeerLevel } from '../teer/sim';
 import { makeLevel, PART_SIZE } from './maker';
 export { PART_SIZE };
 /** Parts made so far (10 when the game is complete). */
-export const PARTS_MADE = 2;
+export const PARTS_MADE = 3;
 const w = (...g: Wave[]): Wave[] => g;
 const lvl = (id: number, waves: Wave[][], time: number, o: Partial<LevelDef> = {}): LevelDef => ({
   id, part: 1, seed: id, brother: 'bhima', waves, time, arenaR: 9, kind: id % 10 === 0 ? 'challenge' : 'normal', ...o,
@@ -127,6 +127,29 @@ Object.assign(STORY, {
   1800: s2(1800, 'arjuna', [w({ kind: 'sentry', count: 3 }, { kind: 'archer', count: 2 })], 50, 'river_road', { goal: 'reach', night: true }),
   1900: s2(1900, 'nakula', [w({ kind: 'soldier', count: 3 }), w({ kind: 'chariot', count: 1 })], 60, 'road_guard'),
   2000: s2(2000, 'arjuna', [w({ kind: 'archer', count: 2 }), w({ kind: 'champion', count: 1 })], 100, 'finale_2', { kind: 'finale', night: true, duel: { name: 'angaraparna', style: 'bow', hp: 18 } }),
+});
+
+/**
+ * Part 3's story levels: Draupadi's swayamvara at Panchala (the turning fish,
+ * played with Swayamvar Teer's rules), the kings who object, Karna and Shalya
+ * (both step back), the return, Indraprastha, and Arjuna's journey to the
+ * holy waters, where he frees five apsaras held there by a curse.
+ */
+const s3 = (id: number, brother: LevelDef['brother'], waves: Wave[][], time: number, title: string, o: Partial<LevelDef> = {}): LevelDef =>
+  ({ id, part: 3, seed: id, brother, waves, time, arenaR: 9, kind: 'story', title, ...o });
+Object.assign(STORY, {
+  2040: s3(2040, 'nakula', [w({ kind: 'soldier', count: 3 }), w({ kind: 'shield', count: 2 })], 55, 'panchala_arrival'),
+  2100: s3(2100, 'arjuna', [w({ kind: 'dummy', count: 4 }), w({ kind: 'target', count: 6 })], 45, 'bow_practice'),
+  2200: s3(2200, 'arjuna', [], 45, 'swayamvara_fisheye', { fisheye: fishTarget(2200, [{ radius: 0.55, start: 0.5, motion: { kind: 'steady', speed: 0.8 }, length: 0.3 }], { arena: 3, arrows: 5, time: 45, ripple: 0.25 }) }),
+  2260: s3(2260, 'bhima', [w({ kind: 'soldier', count: 3 }), w({ kind: 'soldier', count: 2 }, { kind: 'archer', count: 1 })], 70, 'kings_object', { goal: 'protect' }),
+  2320: s3(2320, 'arjuna', [w({ kind: 'champion', count: 1 })], 90, 'karna_swayamvara', { duel: { name: 'karna', style: 'bow', hp: 20 } }),
+  2400: s3(2400, 'bhima', [w({ kind: 'champion', count: 1 })], 85, 'shalya_swayamvara', { duel: { name: 'shalya', style: 'mace', hp: 20 } }),
+  2550: s3(2550, 'yudhishthira', [w({ kind: 'soldier', count: 3, form: 'line' }), w({ kind: 'chariot', count: 1 })], 65, 'hastinapur_return'),
+  2650: s3(2650, 'sahadeva', [w({ kind: 'soldier', count: 3 }), w({ kind: 'shield', count: 2 }, { kind: 'archer', count: 1 })], 60, 'indraprastha_practice'),
+  2750: s3(2750, 'arjuna', [w({ kind: 'sentry', count: 3 }, { kind: 'archer', count: 1 })], 50, 'journey_road', { goal: 'reach' }),
+  2850: s3(2850, 'nakula', [w({ kind: 'chariot', count: 1 }), w({ kind: 'soldier', count: 3, form: 'wedge' })], 65, 'twins_drill'),
+  2950: s3(2950, 'arjuna', [w({ kind: 'target', count: 5 }), w({ kind: 'target', count: 5 })], 45, 'five_waters'),
+  3000: s3(3000, 'arjuna', [w({ kind: 'target', count: 5 }), w({ kind: 'target', count: 5 }), w({ kind: 'target', count: 5 })], 60, 'finale_3', { kind: 'finale' }),
 });
 
 /** How many levels exist so far (players never see this number). */

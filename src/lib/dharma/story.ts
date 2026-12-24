@@ -167,6 +167,71 @@ export const SCENES: Scene[] = [
     ],
   },
   {
+    id: 'p3_swayamvara', part: 3, at: 2200, title: 'Draupadi’s swayamvara',
+    panels: [
+      P('court', [{ kind: 'king', x: 0.25, label: 'Drupada' }, { kind: 'woman', x: 0.5, label: 'Draupadi' }, { kind: 'crowd', x: 0.82 }],
+        'King Drupada calls the princes of the land. High above a pool a fish turns on a wheel. Whoever strings the great bow and strikes the fish’s eye, looking only at its reflection in the water, may be chosen by Draupadi.'),
+      P('court', [{ kind: 'crowd', x: 0.2 }, { kind: 'prince', x: 0.55, label: 'Arjuna', colour: '#f8fafc' }],
+        'One king after another fails even to string the bow. Then a young man dressed as a Brahmin steps forward. It is Arjuna.'),
+    ],
+  },
+  {
+    id: 'p3_won', part: 3, at: 2200, after: true, title: 'The garland',
+    panels: [
+      P('court', [{ kind: 'woman', x: 0.42, label: 'Draupadi' }, { kind: 'prince', x: 0.62, label: 'Arjuna', colour: '#f8fafc' }, { kind: 'crowd', x: 0.12 }],
+        'His arrow strikes the eye. Draupadi places the garland on him. Some of the kings are angry that a Brahmin has won, and they rise against him.'),
+    ],
+  },
+  {
+    id: 'p3_krishna', part: 3, at: 2320, title: 'Krishna sees',
+    panels: [
+      P('court', [{ kind: 'krishna', x: 0.3, label: 'Krishna' }, { kind: 'elder', x: 0.5, label: 'Balarama', colour: '#e0f2fe' }, { kind: 'warrior', x: 0.78, label: 'Karna', colour: '#b45309' }],
+        'Krishna, watching with his brother Balarama, knows at once who the young Brahmins are. Karna steps up to test the archer.'),
+    ],
+  },
+  {
+    id: 'p3_five', part: 3, at: 2400, after: true, title: 'Five brothers, one family', storyOnly: true,
+    panels: [
+      P('hermitage', [{ kind: 'queen', x: 0.3, label: 'Kunti' }, { kind: 'woman', x: 0.5, label: 'Draupadi' }, { kind: 'prince', x: 0.72 }, { kind: 'prince', x: 0.85 }],
+        'At home, Kunti tells her sons to share what they have brought, before she sees it is Draupadi. As the story tells, after the sage Vyasa explains, Draupadi becomes the wife of all five brothers.'),
+    ],
+  },
+  {
+    id: 'p3_kingdom', part: 3, at: 2550, title: 'Half the kingdom',
+    panels: [
+      P('palace', [{ kind: 'king', x: 0.35, label: 'Dhritarashtra' }, { kind: 'prince', x: 0.62, label: 'Yudhishthira', colour: '#ca8a04' }],
+        'The Pandavas are alive, and now allied with Panchala. Vidura brings them home, and Dhritarashtra gives them half the kingdom: the wild land of Khandavaprastha.'),
+    ],
+  },
+  {
+    id: 'p3_indraprastha', part: 3, at: 2650, title: 'Indraprastha', storyOnly: true,
+    panels: [
+      P('palace', [{ kind: 'prince', x: 0.3, label: 'Yudhishthira', colour: '#ca8a04' }, { kind: 'krishna', x: 0.55, label: 'Krishna' }, { kind: 'crowd', x: 0.82 }],
+        'With Krishna’s help they build a great city, Indraprastha. Later the architect Maya makes them a hall of wonders, where water looks like floor and floor looks like water.'),
+    ],
+  },
+  {
+    id: 'p3_journey', part: 3, at: 2750, title: 'Arjuna’s journey', storyOnly: true,
+    panels: [
+      P('river', [{ kind: 'prince', x: 0.5, label: 'Arjuna' }],
+        'To keep a promise the brothers made among themselves, Arjuna leaves Indraprastha for twelve years and travels to holy rivers and far kingdoms.'),
+    ],
+  },
+  {
+    id: 'p3_waters', part: 3, at: 2950, title: 'The five waters',
+    panels: [
+      P('river', [{ kind: 'prince', x: 0.3, label: 'Arjuna' }, { kind: 'woman', x: 0.55 }, { kind: 'woman', x: 0.7 }, { kind: 'woman', x: 0.85 }],
+        'In the south, people are afraid to bathe at five holy waters. Five apsaras live there as crocodiles because of a curse. Arjuna draws them out of the water one by one, and each takes her own form again.'),
+    ],
+  },
+  {
+    id: 'p3_after', part: 3, at: 3000, after: true, title: 'Subhadra',
+    panels: [
+      P('palace', [{ kind: 'prince', x: 0.35, label: 'Arjuna' }, { kind: 'woman', x: 0.55, label: 'Subhadra' }, { kind: 'krishna', x: 0.78, label: 'Krishna' }],
+        'At Dvaraka, Arjuna marries Subhadra, Krishna’s sister, and brings her home to Indraprastha. Their son will be Abhimanyu.'),
+    ],
+  },
+  {
     // the Gita scene: a few lines of the Sanskrit original (public domain) with the meaning in plain words
     id: 'gita', part: 6, at: 5990, title: 'The song at Kurukshetra',
     panels: [
