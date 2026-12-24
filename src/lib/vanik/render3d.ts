@@ -156,6 +156,16 @@ export function create3D(canvas: HTMLCanvasElement, def: ScenarioDef, opts: Rend
     return g;
   }
 
+  // rain for the monsoon seasons
+  const rainN = low ? 120 : 360;
+  const rainGeo = new THREE.BufferGeometry();
+  const rainPos = new Float32Array(rainN * 3);
+  for (let i = 0; i < rainN; i++) { rainPos[i * 3] = minX + Math.random() * W; rainPos[i * 3 + 1] = Math.random() * 6; rainPos[i * 3 + 2] = minY + Math.random() * H; }
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+  const rain = new THREE.Points(rainGeo, new THREE.PointsMaterial({ color: '#bae6fd', size: low ? 0.06 : 0.04, transparent: true, opacity: 0.7 }));
+  rain.visible = false; scene.add(rain);
+  const skyFor = { good: '#bfdbfe', late: '#fde68a', heavy: '#94a3b8', dry: '#fcd34d' } as const;
+
   let t = 0;
   function resize() {
     const w = canvas.clientWidth || 360, h = canvas.clientHeight || 360;
@@ -176,6 +186,16 @@ export function create3D(canvas: HTMLCanvasElement, def: ScenarioDef, opts: Rend
   return {
     draw(s, o, dt) {
       t += dt;
+      // the season's sky, rain and rivers
+      (scene.background as THREE.Color).lerp(new THREE.Color(skyFor[s.card.monsoon]), Math.min(1, dt * 2));
+      const raining = s.card.monsoon === 'heavy' || s.card.monsoon === 'good';
+      rain.visible = raining;
+      if (raining) {
+        const fall = s.card.monsoon === 'heavy' ? 7 : 3.5;
+        for (let i = 0; i < rainN; i++) { let y = rainPos[i * 3 + 1] - dt * fall; if (y < 0) y += 6; rainPos[i * 3 + 1] = y; }
+        rainGeo.attributes.position.needsUpdate = true;
+      }
+      waterMat.color.set(s.card.monsoon === 'heavy' ? '#78716c' : '#38bdf8');
       for (const [id, ring] of rings) { ring.visible = o.selected === id; ring.scale.setScalar(1 + Math.sin(t * 4) * 0.05); }
       for (const [id, rr] of reachRings) rr.visible = o.reach.has(id);
       // built roads, one plank per owner side by side

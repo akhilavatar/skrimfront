@@ -12,6 +12,7 @@
  * Money is play ₹ inside the game. It is never real money.
  */
 import { CART_LOAD, GOODS, PRICE_PER_HOP, STOCK_CAP, TOWN_SLOTS, type GoodId } from './goods';
+import { BOOST_PRICE, cardFor, FARM_GOODS, farmChange, type SeasonCard } from './seasons';
 
 export interface Town {
   id: number;
@@ -48,6 +49,8 @@ export interface ScenarioDef {
   start: { town: number; money: number };
   bots: BotDef[];
   goal: Goal;
+  /** fixed season cards (hand-made scenarios and tests); otherwise they come from the seed */
+  cards?: SeasonCard[];
 }
 
 export interface Workshop { id: number; owner: number; town: number; good: GoodId; stock: number }
@@ -88,6 +91,10 @@ export interface State {
   workshops: Workshop[];
   /** town id -> good -> units its haat still buys this season */
   demand: Record<number, Partial<Record<GoodId, number>>>;
+  /** units of each good each town has bought this season (prices fall as a haat fills) */
+  bought: Record<number, Partial<Record<GoodId, number>>>;
+  /** this season's card: the monsoon and the towns that want extra */
+  card: SeasonCard;
   over: boolean;
   log: LogLine[];
   trips: Trip[];
@@ -99,16 +106,24 @@ export interface State {
 export function newGame(def: ScenarioDef): State {
   const you: Player = { id: 0, name: 'you', bot: null, start: def.start.town, money: def.start.money, routes: [], served: [], earned: 0, spent: 0 };
   const bots: Player[] = def.bots.map((b, i) => ({ id: i + 1, name: b.name, bot: b.style, start: b.start, money: b.money, routes: [], served: [], earned: 0, spent: 0 }));
+  const card = cardFor(def, 1);
   return {
     def, turn: 1, current: 0, actionsLeft: def.actions, players: [you, ...bots], workshops: [],
-    demand: freshDemand(def), over: false, log: [], trips: [], nextId: 1,
+    demand: freshDemand(def, card), bought: {}, card, over: false, log: [], trips: [], nextId: 1,
   };
 }
 
-function freshDemand(def: ScenarioDef): State['demand'] {
+function freshDemand(def: ScenarioDef, card: SeasonCard): State['demand'] {
   const d: State['demand'] = {};
   for (const t of def.towns) d[t.id] = { ...t.wants };
+  if (card.monsoon === 'dry') for (const t of def.towns) if (d[t.id].jowar !== undefined || t.makes.length === 0) d[t.id].jowar = (d[t.id].jowar ?? 0) + 1;
+  for (const b of card.boosts) d[b.town][b.good] = (d[b.town][b.good] ?? 0) + b.extra;
   return d;
+}
+
+/** A link that can't be used this season (river boats in a heavy monsoon). */
+export function closed(s: State, linkId: number): boolean {
+  return s.card.monsoon === 'heavy' && linkOf(s.def, linkId).kind === 'boat';
 }
 
 export function clone(s: State): State {
@@ -117,6 +132,7 @@ export function clone(s: State): State {
     players: s.players.map((p) => ({ ...p, routes: [...p.routes], served: [...p.served] })),
     workshops: s.workshops.map((w) => ({ ...w })),
     demand: Object.fromEntries(Object.entries(s.demand).map(([k, v]) => [k, { ...v }])),
+    bought: Object.fromEntries(Object.entries(s.bought).map(([k, v]) => [k, { ...v }])),
     log: s.log.slice(-40),
     trips: [],
   };
@@ -151,6 +167,7 @@ export function hops(s: State, who: number, from: number): Map<number, number> {
   while (queue.length) {
     const at = queue.shift()!;
     for (const id of p.routes) {
+      if (closed(s, id)) continue;
       const l = linkOf(s.def, id);
       const next = l.a === at ? l.b : l.b === at ? l.a : -1;
       if (next >= 0 && !dist.has(next)) { dist.set(next, dist.get(at)! + 1); queue.push(next); }
@@ -168,6 +185,7 @@ export function pathOf(s: State, who: number, from: number, to: number): number[
     const at = queue.shift()!;
     if (at === to) break;
     for (const id of p.routes) {
+      if (closed(s, id)) continue;
       const l = linkOf(s.def, id);
       const next = l.a === at ? l.b : l.b === at ? l.a : -1;
       if (next >= 0 && !prev.has(next)) { prev.set(next, at); queue.push(next); }
@@ -182,9 +200,20 @@ export function pathOf(s: State, who: number, from: number, to: number): number[
 export const workshopsIn = (s: State, town: number) => s.workshops.filter((w) => w.town === town);
 export const freeSlots = (s: State, town: number) => TOWN_SLOTS - workshopsIn(s, town).length;
 
-/** What one unit of a good sells for in a town some steps away from where it was made. */
+/** What one unit of a good sells for in a town some steps away from where it was made (before the haat's mood). */
 export function unitPrice(good: GoodId, steps: number): number {
   return GOODS[good].base + PRICE_PER_HOP * steps;
+}
+
+/**
+ * The price at a town this season: the base price and the distance, plus a
+ * bonus where the season card says the town wants extra, less ₹1 for every
+ * 2 units the haat has already bought this season (prices fall as it fills).
+ */
+export function marketPrice(s: State, town: number, good: GoodId, steps: number): number {
+  const boost = s.card.boosts.some((b) => b.town === town && b.good === good) ? BOOST_PRICE : 0;
+  const fill = Math.floor((s.bought[town]?.[good] ?? 0) / 2);
+  return Math.max(1, unitPrice(good, steps) + boost - fill);
 }
 
 // ---------------------------------------------------------------- actions
@@ -237,7 +266,7 @@ export function salePreview(s: State, workshop: number, to: number): { units: nu
   const steps = hops(s, w.owner, w.town).get(to);
   if (steps === undefined) return null;
   const units = Math.min(CART_LOAD, w.stock, s.demand[to]?.[w.good] ?? 0);
-  const price = unitPrice(w.good, steps);
+  const price = marketPrice(s, to, w.good, steps);
   return { units, price, money: units * price, steps };
 }
 
@@ -253,6 +282,7 @@ export function act(s0: State, a: Action): State {
     const pv = salePreview(s, a.workshop, a.to)!;
     w.stock -= pv.units;
     s.demand[a.to][w.good] = (s.demand[a.to][w.good] ?? 0) - pv.units;
+    s.bought[a.to] = { ...(s.bought[a.to] ?? {}), [w.good]: (s.bought[a.to]?.[w.good] ?? 0) + pv.units };
     p.money += pv.money; p.earned += pv.money;
     if (!p.served.includes(a.to)) p.served.push(a.to);
     s.trips.push({ who, from: w.town, to: a.to, good: w.good, units: pv.units, path: pathOf(s, who, w.town, a.to) });
@@ -283,11 +313,19 @@ function nextPlayer(s: State) {
 
 /** The season ends: workshops make goods, haats want goods again, and the next season starts (or the scenario ends). */
 function endSeason(s: State) {
-  for (const w of s.workshops) w.stock = Math.min(STOCK_CAP, w.stock + GOODS[w.good].rate);
-  s.demand = freshDemand(s.def);
+  for (const w of s.workshops) w.stock = Math.min(STOCK_CAP, w.stock + rateOf(s, w.good));
   s.current = 0;
   if (s.turn >= s.def.turns) { s.over = true; return; }
   s.turn += 1;
+  s.card = cardFor(s.def, s.turn);
+  s.demand = freshDemand(s.def, s.card);
+  s.bought = {};
+}
+
+/** Units a workshop of this good makes at the end of this season (the monsoon changes farm goods). */
+export function rateOf(s: State, good: GoodId): number {
+  const r = GOODS[good].rate + (FARM_GOODS.includes(good) ? farmChange(s.card) : 0);
+  return Math.max(0, r);
 }
 
 // ---------------------------------------------------------------- score

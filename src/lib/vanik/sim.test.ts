@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { playChecker } from './checker';
 import { getScenario, levelsAvailable } from './scenarios';
-import { act, goalMet, isLegal, legalActions, newGame, pratishtha, salePreview, starsFor } from './sim';
+import { act, goalMet, hops, isLegal, legalActions, marketPrice, newGame, pratishtha, salePreview, starsFor } from './sim';
+import { cardFor } from './seasons';
 import { playBots } from './bot';
 
 describe('Vanik round 1', () => {
@@ -13,7 +14,8 @@ describe('Vanik round 1', () => {
   });
 
   it('a workshop makes goods at the end of the season, and they sell at a haat', () => {
-    let s = newGame(getScenario(1));
+    const plain = { monsoon: 'heavy' as const, boosts: [] };
+    let s = newGame({ ...getScenario(1), cards: [plain, plain, plain] });
     s = act(s, { kind: 'workshop', town: 0, good: 'kapas' });
     s = act(s, { kind: 'route', link: 0 });
     s = playBots(s);
@@ -43,5 +45,47 @@ describe('Vanik round 1', () => {
       expect(goalMet(run.state), `scenario ${n} ${def.goal.kind} ${def.goal.target}`).toBe(true);
       expect(starsFor(run.state)).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('Vanik round 2: markets and monsoon', () => {
+  const base = () => getScenario(1);
+  it('a good monsoon makes farm workshops grow more; a late one less', () => {
+    const def = { ...base(), cards: [{ monsoon: 'good' as const, boosts: [] }, { monsoon: 'late' as const, boosts: [] }, { monsoon: 'good' as const, boosts: [] }] };
+    let s = newGame(def);
+    s = act(s, { kind: 'workshop', town: 0, good: 'kapas' });
+    s = act(s, { kind: 'pass' });
+    s = playBots(s);
+    expect(s.workshops[0].stock).toBe(3);
+    s = act(act(s, { kind: 'pass' }), { kind: 'pass' });
+    s = playBots(s);
+    expect(s.workshops[0].stock).toBe(4);
+  });
+  it('a heavy monsoon closes river boats for the season', () => {
+    const def = { ...base(), start: { town: 1, money: 100 }, cards: [{ monsoon: 'good' as const, boosts: [] }, { monsoon: 'heavy' as const, boosts: [] }] };
+    let s = newGame(def);
+    s = act(s, { kind: 'route', link: 10 });
+    expect(hops(s, 0, 1).has(7)).toBe(true);
+    s = act(s, { kind: 'pass' });
+    s = playBots(s);
+    expect(s.card.monsoon).toBe('heavy');
+    expect(hops(s, 0, 1).has(7)).toBe(false);
+  });
+  it('a town with a festival order pays more, and prices fall as the haat fills', () => {
+    const def = { ...base(), turns: 3, cards: [{ monsoon: 'good' as const, boosts: [] }, { monsoon: 'good' as const, boosts: [{ town: 1, good: 'kapas' as const, extra: 3, why: 'festival' as const }] }, { monsoon: 'good' as const, boosts: [] }] };
+    let s = newGame(def);
+    s = act(s, { kind: 'workshop', town: 0, good: 'kapas' });
+    s = act(s, { kind: 'route', link: 0 });
+    s = playBots(s);
+    expect(s.demand[1].kapas).toBe(5);
+    const w = s.workshops[0];
+    expect(salePreview(s, w.id, 1)!.price).toBe(8 + 3 + 4);
+    s = act(s, { kind: 'sell', workshop: w.id, to: 1 });
+    expect(marketPrice(s, 1, 'kapas', 1)).toBe(8 + 3 + 4 - 1);
+  });
+  it('season cards come from the seed: the same scenario has the same seasons', () => {
+    const d = getScenario(4);
+    expect(JSON.stringify(cardFor(d, 3))).toBe(JSON.stringify(cardFor(d, 3)));
+    expect(cardFor(d, 1).monsoon).toBe('good');
   });
 });
