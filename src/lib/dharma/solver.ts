@@ -54,6 +54,18 @@ export function botInput(s: State, l: LevelDef): Input {
     const away = Math.atan2(h.z - danger.z, h.x - danger.x);
     return { ...inp, mx: Math.cos(away), mz: Math.sin(away) };
   }
+  // reach the flag: run for it, swerving round sentries, fighting only what comes close
+  if (s.goal) {
+    const fighters = foes.filter((f) => s.defs[f.kind].speed > 0 && dist(f) < 2.2);
+    if (!fighters.length) {
+      let a = Math.atan2(s.goal.z - h.z, s.goal.x - h.x);
+      for (const f of foes) if (f.kind === 'sentry') {
+        const fd = dist(f), fa = Math.atan2(f.z - h.z, f.x - h.x);
+        if (fd < 5.5 && Math.abs(angDiff(fa, a)) < 0.9) a += angDiff(a, fa) > 0 ? 0.9 : -0.9;
+      }
+      return { ...inp, mx: Math.cos(a), mz: Math.sin(a) };
+    }
+  }
   if (W.bow) return bowInput(s, l, foes, inp);
   // special move when three or more foes are close
   const close = foes.filter((f) => dist(f) <= Math.max(W.special.r, 3)).length;
@@ -65,7 +77,7 @@ export function botInput(s: State, l: LevelDef): Input {
     : close >= 3);
   if (useSpecial) return { ...inp, special: !s.prev.special };
   // the nearest foe (a chariot is struck while it gets its breath back after a charge; archers are chased down first)
-  const cost = (f: Foe) => dist(f) - (s.defs[f.kind].ranged ? 2.5 : 0) + (s.defs[f.kind].charge && f.state !== 'recover' && f.state !== 'stun' ? 4 : 0);
+  const cost = (f: Foe) => dist(f) + (s.camp > 0 ? Math.hypot(f.x, f.z) * 1.2 : 0) - (s.defs[f.kind].ranged ? 2.5 : 0) + (s.defs[f.kind].charge && f.state !== 'recover' && f.state !== 'stun' ? 4 : 0);
   const target = foes.reduce((a, b) => (cost(b) < cost(a) ? b : a));
   const d = dist(target), def = s.defs[target.kind];
   const toT = Math.atan2(target.z - h.z, target.x - h.x);
@@ -127,6 +139,6 @@ export function check(l: LevelDef): { ok: boolean; reason?: string; run: BotRun 
   const run = runBot(l);
   if (!run.won) return { ok: false, reason: 'bot lost', run };
   if (run.hearts < 2) return { ok: false, reason: `only ${run.hearts} heart(s) left`, run };
-  if (run.time > l.time * 0.85) return { ok: false, reason: 'too close to the time limit', run };
+  if (l.goal !== 'survive' && run.time > l.time * 0.85) return { ok: false, reason: 'too close to the time limit', run };
   return { ok: true, run };
 }

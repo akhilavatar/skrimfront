@@ -70,7 +70,7 @@ export const WEAPONS: Record<BrotherId, WeaponDef> = {
  * from the front (except while he gets his breath back after a strike, or
  * against a big hit).
  */
-export type FoeKind = 'dummy' | 'soldier' | 'shield' | 'target' | 'archer' | 'chariot' | 'elephant' | 'champion';
+export type FoeKind = 'dummy' | 'soldier' | 'shield' | 'target' | 'archer' | 'chariot' | 'elephant' | 'champion' | 'sentry';
 export interface FoeDef {
   hp: number; speed: number; reach: number; windup: number; strike: number; recover: number; dmg: number; turn: number; blocks: boolean; r: number;
   orbit?: number;
@@ -95,6 +95,8 @@ export const FOES: Record<FoeKind, FoeDef> = {
   archer: { hp: 3, speed: 2.2, reach: 0, windup: 0.8, strike: 0.05, recover: 1.2, dmg: 1, turn: 5, blocks: false, r: 0.4, ranged: { speed: 9, keep: 5.5, range: 9 } },
   chariot: { hp: 8, speed: 1.2, reach: 7, windup: 0.9, strike: 1.1, recover: 1.3, dmg: 2, turn: 2.2, blocks: false, r: 0.8, charge: { speed: 9, time: 1.1 } },
   elephant: { hp: 14, speed: 1.1, reach: 2.1, windup: 1.1, strike: 0.15, recover: 1.3, dmg: 2, turn: 1.6, blocks: false, r: 0.95, area: true },
+  // a sentry stands guard and looks from side to side; if he sees the brother he raises the alarm and fights like a soldier
+  sentry: { hp: 4, speed: 0, reach: 1.25, windup: 0.6, strike: 0.12, recover: 0.65, dmg: 1, turn: 0.9, blocks: false, r: 0.4 },
   // a named hero in a hand-made story duel: the level sets his name, strength and style (see LevelDef.duel)
   champion: { hp: 12, speed: 2.6, reach: 1.5, windup: 0.55, strike: 0.12, recover: 0.9, dmg: 1, turn: 5, blocks: true, r: 0.45, combo: 2, yields: true },
 };
@@ -114,6 +116,16 @@ export interface LevelDef {
   time: number;
   arenaR: number;
   kind: LevelKind;
+  /**
+   * What wins the level: beat every wave (the usual), hold out until the time
+   * runs out (foes keep coming), protect the camp in the middle, or reach the
+   * flag at the far side (sentries raise the alarm if they see you).
+   */
+  goal?: 'beat' | 'survive' | 'protect' | 'reach';
+  /** a night battle (darker picture) */
+  night?: boolean;
+  /** survive: foes to beat for the third star */
+  par?: number;
   /** brothers who can fight here; with more than one, the player can switch in the battle (from part 6 on) */
   brothers?: BrotherId[];
   /** a short neutral title key (trial levels) */
@@ -150,10 +162,12 @@ export const ASTRA_FX: Record<AstraId, { brother: BrotherId; charge: number }> =
   agneya: { brother: 'arjuna', charge: 9 }, varuna: { brother: 'arjuna', charge: 10 }, vayavya: { brother: 'arjuna', charge: 8 }, aindra: { brother: 'arjuna', charge: 12 },
   hanuman: { brother: 'bhima', charge: 6 }, dharma: { brother: 'yudhishthira', charge: 9 },
 };
-export type EventKind = 'switch' | 'heal' | 'swing' | 'hit' | 'block' | 'defeat' | 'hurt' | 'smash' | 'dodge' | 'special' | 'wave' | 'win' | 'lose' | 'shoot';
+export type EventKind = 'alarm' | 'campHit' | 'switch' | 'heal' | 'swing' | 'hit' | 'block' | 'defeat' | 'hurt' | 'smash' | 'dodge' | 'special' | 'wave' | 'win' | 'lose' | 'shoot';
 export interface GameEvent { kind: EventKind; x: number; z: number }
 export interface State {
   kit: Kit; maxHp: number;
+  /** protect: the camp's strength left; reach: where the flag stands */
+  camp: number; goal: { x: number; z: number } | null; alarm: boolean;
   t: number; hero: Hero; foes: Foe[]; arrows: Arrow[]; foeArrows: Arrow[]; wave: number; defs: Record<FoeKind, FoeDef>; status: 'playing' | 'won' | 'lost';
   defeated: number; hurt: number; prev: Input; events: GameEvent[]; nextId: number; rnd: () => number;
 }
@@ -163,6 +177,7 @@ const angDiff = (a: number, b: number) => { let d = a - b; while (d > Math.PI) d
 /** The weapon in hand: the brother fighting now (he can change in a battle), else the level's brother. */
 export const weaponOf = (l: LevelDef, s?: State): WeaponDef => WEAPONS[s?.hero.brother ?? l.brother];
 export const SWITCH_CD = 1.5;
+export const CAMP_HP = 8, CAMP_R = 0.9;
 export const DASH_V = 16;
 
 /** The foe table for a level: the usual foes, with the named hero of a story duel set from the level. */
@@ -196,6 +211,10 @@ function spawnWave(s: State, l: LevelDef, w: number) {
         if (g.form === 'block') { const cols = Math.ceil(Math.sqrt(n)); across = ((i % cols) - (cols - 1) / 2) * 1.1; back = Math.floor(i / cols) * 1.1; }
         x = fx * (R0 + back * 0.6) + px * across; z = fz * (R0 + back * 0.6) + pz * across;
         const r = Math.hypot(x, z), m = l.arenaR - 0.6; if (r > m) { x *= m / r; z *= m / r; }
+      } else if (g.kind === 'sentry') {
+        // sentries stand across the middle of the field, between the brother and the flag
+        const across = (i - (g.count - 1) / 2) * (l.arenaR * 1.4 / Math.max(1, g.count));
+        x = across + (s.rnd() - 0.5); z = (s.rnd() - 0.5) * l.arenaR * 0.8 - w * 0.6;
       } else {
         const a = start + (k / Math.max(1, total)) * Math.PI * 2;
         const r = l.arenaR * (g.kind === 'dummy' ? 0.45 + s.rnd() * 0.25 : g.kind === 'target' ? 0.6 + s.rnd() * 0.2 : 0.82);
@@ -210,10 +229,12 @@ function spawnWave(s: State, l: LevelDef, w: number) {
 export function newState(l: LevelDef, kit: Kit = NO_KIT): State {
   const maxHp = HEARTS + Math.max(0, Math.min(2, kit.hearts));
   const s: State = {
-    kit, maxHp,
+    kit, maxHp, camp: l.goal === 'protect' ? CAMP_HP : 0, goal: l.goal === 'reach' ? { x: 0, z: -(l.arenaR - 1) } : null, alarm: false,
     t: 0, foes: [], arrows: [], foeArrows: [], wave: 0, defs: defsFor(l), status: 'playing', defeated: 0, hurt: 0, prev: NO_INPUT, events: [], nextId: 1, rnd: rng(l.seed * 7919 + 13),
     hero: { x: 0, z: 0, face: -Math.PI / 2, hp: maxHp, invuln: 0, swing: -1, swingId: 0, combo: 0, comboT: 0, cd: 0, dodge: 0, dodgeCd: 0, dx: 0, dz: 0, special: 0, big: false, drawT: -1, brother: l.brother, switchCd: 0, foresight: 0, dash: 0, dashDir: 0, dashHit: [] },
   };
+  if (l.goal === 'protect') s.hero.z = 2;
+  if (l.goal === 'reach') s.hero.z = l.arenaR - 1.5;
   spawnWave(s, l, 0);
   return s;
 }
@@ -382,9 +403,23 @@ export function step(s: State, l: LevelDef, inp: Input): void {
     }
     f.vx *= 1 - 8 * DT; f.vz *= 1 - 8 * DT;
     if (f.state === 'kneel') { f.t += DT; continue; }
+    if (f.kind === 'sentry') {
+      // look from side to side; seeing the brother close by raises the alarm
+      f.face = (f.id * 1.3) + Math.sin(s.t * def.turn + f.id) * 1.1;
+      const sx = h.x - f.x, sz = h.z - f.z, sd = Math.hypot(sx, sz);
+      if (s.alarm || (sd < 4.2 && Math.abs(angDiff(Math.atan2(sz, sx), f.face)) < 0.55) || sd < 1.4) {
+        if (!s.alarm) s.events.push({ kind: 'alarm', x: f.x, z: f.z });
+        s.alarm = true; f.kind = 'soldier'; f.state = 'walk'; f.t = 0;
+      }
+      continue;
+    }
     if (def.speed === 0) continue;
-    const dx = h.x - f.x, dz = h.z - f.z, d = Math.hypot(dx, dz);
+    // whom to go for: the brother, or the camp when it is nearer (protect levels)
+    const onCamp = s.camp > 0 && Math.hypot(f.x, f.z) < Math.hypot(h.x - f.x, h.z - f.z) + 1.5;
+    const tx = onCamp ? 0 : h.x, tz = onCamp ? 0 : h.z, tr = onCamp ? CAMP_R : HERO_R;
+    const dx = tx - f.x, dz = tz - f.z, d = Math.hypot(dx, dz) - (onCamp ? CAMP_R - HERO_R : 0);
     const want = Math.atan2(dz, dx);
+    const strikeTarget = (dmg: number) => { if (onCamp) { s.camp = Math.max(0, s.camp - dmg); s.events.push({ kind: 'campHit', x: 0, z: 0 }); } else hurtHero(s, dmg); };
     if (f.state === 'stun') { f.t -= DT; if (f.t <= 0) { f.state = 'walk'; f.t = 0; } continue; }
     // a charging chariot keeps its line; everyone else turns to face the brother
     if (f.state === 'walk' || (f.state === 'windup' && !def.charge)) {
@@ -414,7 +449,7 @@ export function step(s: State, l: LevelDef, inp: Input): void {
       if (def.charge) {
         // the chariot rolls straight on; touching it hurts
         f.x += Math.cos(f.face) * def.charge.speed * DT; f.z += Math.sin(f.face) * def.charge.speed * DT;
-        if (!f.hitHero && Math.hypot(h.x - f.x, h.z - f.z) <= def.r + HERO_R) { f.hitHero = true; hurtHero(s, def.dmg); }
+        if (!f.hitHero && Math.hypot(tx - f.x, tz - f.z) <= def.r + tr) { f.hitHero = true; strikeTarget(def.dmg); }
         f.t += DT;
         const r = Math.hypot(f.x, f.z);
         if (f.t >= def.charge.time || r > l.arenaR - def.r - 0.05) { f.state = 'recover'; f.t = 0; }
@@ -427,7 +462,7 @@ export function step(s: State, l: LevelDef, inp: Input): void {
           } else {
             const inFront = def.area || Math.abs(angDiff(want, f.face)) < Math.PI / 3;
             if (def.area) s.events.push({ kind: 'smash', x: f.x, z: f.z });
-            if (d <= def.reach + HERO_R && inFront) hurtHero(s, def.dmg);
+            if (d <= def.reach + HERO_R && inFront) strikeTarget(def.dmg);
           }
         }
         f.t += DT;
@@ -447,6 +482,7 @@ export function step(s: State, l: LevelDef, inp: Input): void {
   for (const a of s.foeArrows) {
     a.x += a.vx * DT; a.z += a.vz * DT; a.left -= Math.hypot(a.vx, a.vz) * DT;
     if (Math.hypot(h.x - a.x, h.z - a.z) <= HERO_R + 0.1 && a.left > 0) { a.left = 0; hurtHero(s, a.dmg); }
+    if (s.camp > 0 && Math.hypot(a.x, a.z) <= CAMP_R && a.left > 0) { a.left = 0; s.camp = Math.max(0, s.camp - a.dmg); s.events.push({ kind: 'campHit', x: 0, z: 0 }); }
     if (Math.hypot(a.x, a.z) > l.arenaR + 1) a.left = 0;
   }
   s.foeArrows = s.foeArrows.filter((a) => a.left > 0);
@@ -465,6 +501,13 @@ export function step(s: State, l: LevelDef, inp: Input): void {
   s.foes = s.foes.filter((f) => !(f.state === 'kneel' && f.t > KNEEL_T && !s.defs[f.kind].yields));
 
   if (h.hp <= 0) { h.hp = 0; s.status = 'lost'; s.events.push({ kind: 'lose', x: h.x, z: h.z }); }
+  else if (l.goal === 'protect' && s.camp <= 0) { s.status = 'lost'; s.events.push({ kind: 'lose', x: 0, z: 0 }); }
+  else if (s.goal && Math.hypot(h.x - s.goal.x, h.z - s.goal.z) < 1.0) { s.status = 'won'; s.events.push({ kind: 'win', x: h.x, z: h.z }); }
+  else if (l.goal === 'survive') {
+    // foes keep coming until the time runs out
+    if (!s.foes.some(alive)) { s.wave = (s.wave + 1) % Math.max(1, l.waves.length); spawnWave(s, l, s.wave); }
+    if (s.t >= l.time) { s.status = 'won'; s.events.push({ kind: 'win', x: h.x, z: h.z }); }
+  } else if (l.goal === 'reach') { /* only the flag wins */ }
   else if (!s.foes.some(alive)) {
     if (s.wave + 1 < l.waves.length) { s.wave++; spawnWave(s, l, s.wave); }
     else if (!s.foes.length || s.foes.every((f) => f.state === 'kneel' && (f.t > 0.6 || s.defs[f.kind].yields))) { s.status = 'won'; s.events.push({ kind: 'win', x: h.x, z: h.z }); }
@@ -565,11 +608,13 @@ export const foesIn = (l: LevelDef) => l.waves.flat().reduce((a, w) => a + w.cou
 /** Stars: win; lose at most 1 heart; win within the par time (60% of the time allowed). */
 export function starsFor(s: State, l: LevelDef): 0 | 1 | 2 | 3 {
   if (s.status !== 'won') return 0;
-  return (1 + (s.hurt <= 1 ? 1 : 0) + (s.t <= l.time * 0.6 ? 1 : 0)) as 1 | 2 | 3;
+  const third = l.goal === 'survive' ? s.defeated >= (l.par ?? 0) : l.goal === 'protect' ? s.camp >= CAMP_HP / 2 : s.t <= l.time * 0.6;
+  return (1 + (s.hurt <= 1 ? 1 : 0) + (third ? 1 : 0)) as 1 | 2 | 3;
 }
 /** 50 a beaten foe, 40 a heart left, up to 300 for time left, 150 for a win without a scratch. At most 3,000. */
 export function scoreFor(s: State, l: LevelDef): number {
   const base = s.defeated * 50;
   if (s.status !== 'won') return Math.min(3000, base);
-  return Math.min(3000, base + s.hero.hp * 40 + Math.round(300 * Math.max(0, (l.time - s.t) / l.time)) + (s.hurt === 0 ? 150 : 0));
+  const timeBonus = l.goal === 'survive' ? 300 * Math.min(1, s.defeated / Math.max(1, l.par ?? 1)) : 300 * Math.max(0, (l.time - s.t) / l.time);
+  return Math.min(3000, base + s.hero.hp * 40 + Math.round(timeBonus) + (s.hurt === 0 ? 150 : 0) + s.camp * 20);
 }

@@ -30,10 +30,15 @@ import { FishEye, type FishResult } from '../components/dharma/FishEye';
 import { PunyaSheet } from '../components/dharma/PunyaSheet';
 import { kitFor, loadSaved, punyaLeft, type Saved } from '../lib/dharma/astras';
 import { highestDone, totalStars } from '../lib/dharma/progress';
+import { dailyKey, dailyLevel, weekKey, weeklyLevel } from '../lib/dharma/maker';
+import { bannerFor, unlockForLevel, type Unlock } from '../lib/dharma/unlocks';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
 const BROTHER_EMOJI: Record<BrotherId, string> = { yudhishthira: '🔱', bhima: '🔨', arjuna: '🏹', nakula: '🐎', sahadeva: '👁️' };
 const HELP_KEY = 'dharma_help_seen';
+type Special = 'daily' | 'weekly';
+const specialKey = (w: Special) => (w === 'daily' ? `dharma_daily_${dailyKey()}` : `dharma_weekly_${weekKey()}`);
+const specialStars = (w: Special) => { try { return Number(localStorage.getItem(specialKey(w)) || 0); } catch { return 0; } };
 const SEEN_KEY = 'dharma_seen_v1';
 
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
@@ -60,7 +65,7 @@ const partsMade = () => Math.ceil(levelsAvailable() / PART_SIZE);
 
 // ---------------------------------------------------------------- the map
 
-function LevelMap({ all, onPlay }: { all: PartProgress; onPlay: (n: number) => void }) {
+function LevelMap({ all, onPlay, onSpecial }: { all: PartProgress; onPlay: (n: number) => void; onSpecial: (w: Special) => void }) {
   const { t } = useDharmaT();
   const [saved, setSaved] = useState<Saved>(loadSaved);
   const [punyaOpen, setPunyaOpen] = useState(false);
@@ -102,6 +107,18 @@ function LevelMap({ all, onPlay }: { all: PartProgress; onPlay: (n: number) => v
           <span className="flex-1"><span className="block text-white font-black text-sm">{t('punyaTitle')}</span><span className="block text-white/55 text-[11px]">{t('punyaShort', { n: fmt(punyaLeft(stars, saved)) })}</span></span>
           <span className="text-white/40 text-xs">›</span>
         </button>
+        <div className="grid grid-cols-2 gap-2 mb-4">
+          {(['daily', 'weekly'] as const).map((w) => {
+            const done = specialStars(w);
+            return (
+              <button key={w} onClick={() => onSpecial(w)} className="rounded-2xl bg-white/5 border border-white/10 p-3 text-left">
+                <span className="block text-xl" aria-hidden="true">{w === 'daily' ? '📅' : '🏆'}</span>
+                <span className="block text-white font-black text-sm">{t(w)}</span>
+                <span className="block text-white/55 text-[11px]">{done ? `${'★'.repeat(done)} · ${t('doneToday')}` : t(`${w}Line`)}</span>
+              </button>
+            );
+          })}
+        </div>
         {punyaOpen && <PunyaSheet saved={saved} setSaved={setSaved} stars={stars} cleared={cleared} onClose={() => setPunyaOpen(false)} t={t} />}
         <div className="grid grid-cols-5 gap-2">
           {Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i).map((n) => {
@@ -130,17 +147,18 @@ function LevelMap({ all, onPlay }: { all: PartProgress; onPlay: (n: number) => v
 // ---------------------------------------------------------------- one battle
 
 type Phase = 'ready' | 'playing' | 'result';
-interface Hud { duelHp: number; brother: BrotherId; foresight: boolean; hearts: number; wave: number; waves: number; left: number; time: number; special: number; foes: number }
+interface Hud { camp: number; alarm: boolean; duelHp: number; brother: BrotherId; foresight: boolean; hearts: number; wave: number; waves: number; left: number; time: number; special: number; foes: number }
 
-function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: PartProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+function Battle({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: number; special?: Special; all: PartProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t } = useDharmaT();
-  const level = (() => { try { return getLevel(levelNo); } catch { return null; } })();
-  const open = levelOpen(all, levelNo);
+  const [level] = useState<LevelDef | null>(() => { try { return special === 'daily' ? dailyLevel() : special === 'weekly' ? weeklyLevel() : getLevel(levelNo); } catch { return null; } });
+  const open = !!special || levelOpen(all, levelNo);
+  const [unlocked, setUnlocked] = useState<Unlock | null>(null);
   const [phase, setPhase] = useState<Phase>('ready');
   const phaseRef = useRef<Phase>('ready');
   phaseRef.current = phase;
   const stateRef = useRef<State | null>(null);
-  const [hud, setHud] = useState<Hud>({ duelHp: 1, brother: level?.brother ?? 'bhima', foresight: false, hearts: HEARTS, wave: 1, waves: level?.waves.length ?? 1, left: level ? foesIn(level) : 0, time: level?.time ?? 0, special: 0, foes: 0 });
+  const [hud, setHud] = useState<Hud>({ camp: 1, alarm: false, duelHp: 1, brother: level?.brother ?? 'bhima', foresight: false, hearts: HEARTS, wave: 1, waves: level?.waves.length ?? 1, left: level ? foesIn(level) : 0, time: level?.time ?? 0, special: 0, foes: 0 });
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
   const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
   const [intro, setIntro] = useState<string[]>(() => (level ? newThings(level) : []));
@@ -149,7 +167,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const [loading, setLoading] = useState(true);
-  const scorePlay = useGameScoreSession('dharma_play');
+  const scorePlay = useGameScoreSession(special === 'daily' ? 'dharma_daily' : special === 'weekly' ? 'dharma_weekly' : 'dharma_play');
   const [result, setResult] = useState<{ stars: number; score: number; won: boolean; outOfTime: boolean } | null>(null);
   const [fishRun, setFishRun] = useState(0);
   const fishDone = useCallback((r: FishResult) => {
@@ -157,14 +175,24 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
     setResult({ stars: r.stars, score: r.score, won: r.won, outOfTime: !r.won });
     setPhase('result');
     sound().end(r.stars);
-    void scorePlay.submitFinalScore(r.score, { level: levelNo, won: r.won });
-    if (r.won) {
-      confetti({ particleCount: r.eye ? 140 : 80, spread: 75, origin: { y: 0.6 }, colors: ['#facc15', '#f97316', '#b91c1c', '#fef3c7'] });
-      void saveLevel(levelNo, r.stars as 1 | 2 | 3, r.score).then(onSaved);
-    }
+    record(r.stars, r.score, r.won);
+    if (r.won) confetti({ particleCount: r.eye ? 140 : 80, spread: 75, origin: { y: 0.6 }, colors: ['#facc15', '#f97316', '#b91c1c', '#fef3c7'] });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [level, levelNo, onSaved, scorePlay]);
-  const nextOpen = levelNo < levelsAvailable();
+  const nextOpen = !special && levelNo < levelsAvailable();
+  /** Saves a finished battle: the score (coins), the stars, and what opens. */
+  const record = (stars: number, score: number, won: boolean) => {
+    if (special) {
+      void scorePlay.submitFinalScore(won ? score : 0);
+      try { if (stars > specialStars(special)) localStorage.setItem(specialKey(special), String(stars)); } catch { /* ignore */ }
+      return;
+    }
+    void scorePlay.submitFinalScore(score, { level: levelNo, won });
+    if (won) {
+      if (levelNo > highestDone(all)) setUnlocked(unlockForLevel(levelNo));
+      void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
+    }
+  };
   const sound = () => { if (!soundRef.current) soundRef.current = new DharmaSound(soundOn); return soundRef.current; };
   const fx = useRef<Fx[]>([]);
   const clock = useRef(0);
@@ -201,11 +229,8 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
     setResult({ stars, score, won, outOfTime: !won && s.hero.hp > 0 });
     setPhase('result');
     sound().end(stars);
-    void scorePlay.submitFinalScore(score, { level: levelNo, won });
-    if (won) {
-      confetti({ particleCount: stars === 3 ? 140 : 80, spread: 75, origin: { y: 0.6 }, colors: ['#facc15', '#f97316', '#b91c1c', '#fef3c7'] });
-      void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
-    }
+    record(stars, score, won);
+    if (won) confetti({ particleCount: stars === 3 ? 140 : 80, spread: 75, origin: { y: 0.6 }, colors: ['#facc15', '#f97316', '#b91c1c', '#fef3c7'] });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [level, levelNo, onSaved, scorePlay]);
 
@@ -229,7 +254,8 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
     if (hasWebGL()) {
       import('../lib/dharma/render3d').then(({ create3D }) => {
         if (cancelled) return;
-        try { rendererRef.current = create3D(cv, level, { quality: quality() }); setLoading(false); } catch { use2D(); }
+        const banner = bannerFor(highestDone(all));
+        try { rendererRef.current = create3D(cv, level, { quality: quality(), banner: banner?.colours }); setLoading(false); } catch { use2D(); }
       }).catch(use2D);
     } else use2D();
     const onResize = () => rendererRef.current?.resize();
@@ -265,6 +291,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
             else if (e.kind === 'dodge') snd.dodge();
             else if (e.kind === 'shoot') snd.shoot();
             else if (e.kind === 'switch') snd.wave();
+            else if (e.kind === 'alarm') { snd.wave(); setToast({ text: t('alarm'), key: Date.now() }); }
             else if (e.kind === 'heal') { snd.defeat(); setToast({ text: t('healed'), key: Date.now() }); }
             else if (e.kind === 'wave' && s.t > 0.1) snd.wave();
           }
@@ -281,7 +308,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
         const later = level.waves.slice(s.wave + 1).reduce((a, w) => a + w.reduce((b, x) => b + x.count, 0), 0);
         setDrawUi(W.bow && s.hero.drawT >= 0 ? Math.min(1, s.hero.drawT / W.bow.draw) : 0);
         const champ = s.foes.find((f) => f.kind === 'champion');
-        setHud({ duelHp: champ ? champ.hp / s.defs.champion.hp : 0, brother: s.hero.brother, foresight: s.hero.foresight > 0, hearts: s.hero.hp, wave: s.wave + 1, waves: level.waves.length, left: alive + later, time: Math.max(0, Math.ceil(level.time - s.t)), special: s.hero.special / W.special.charge, foes: alive });
+        setHud({ camp: s.camp / 8, alarm: s.alarm, duelHp: champ ? champ.hp / s.defs.champion.hp : 0, brother: s.hero.brother, foresight: s.hero.foresight > 0, hearts: s.hero.hp, wave: s.wave + 1, waves: level.waves.length, left: alive + later, time: Math.max(0, Math.ceil(level.time - s.t)), special: s.hero.special / W.special.charge, foes: alive });
       }
       raf = requestAnimationFrame(loop);
     };
@@ -318,7 +345,8 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
       </div>
     );
   }
-  const kindLabel = level.kind === 'normal' ? t('trial') : level.kind === 'story' && level.title ? t(`title_${level.title}`) : t(`kind_${level.kind}`);
+  const kindLabel = special ? t(special) : (level.kind === 'story' || level.kind === 'finale') && level.title ? t(`title_${level.title}`) : level.kind === 'boss' ? t('kind_boss') : level.title ? `${t(`trial_${level.title}`)}${level.kind === 'challenge' ? ` · ${t('kind_challenge')}` : ''}` : t('trial');
+  const goalLine = level.goal === 'survive' ? t('goal_survive') : level.goal === 'protect' ? t('goal_protect') : level.goal === 'reach' ? t('goal_reach') : null;
   const press = (k: 'attack' | 'dodge' | 'special', v: boolean) => { btn.current[k] = v; };
   const isBow = hud.brother === 'arjuna';
   const team = level.brothers && level.brothers.length > 1 ? level.brothers : null;
@@ -338,7 +366,7 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
       <div className="absolute inset-x-0 top-0 flex items-center gap-2 px-3 pt-3 pb-2 z-10">
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="flex-1 min-w-0">
-          <p className="text-white font-black text-sm leading-tight drop-shadow">{t('level', { n: fmt(levelNo) })} · {level.fisheye ? t('title_fisheye') : kindLabel}</p>
+          <p className="text-white font-black text-sm leading-tight drop-shadow">{special ? '' : `${t('level', { n: fmt(levelNo) })} · `}{level.fisheye ? t('title_fisheye') : kindLabel}</p>
           <p className="text-white/85 text-[11px] leading-tight drop-shadow">{t(`brother_${hud.brother}`)} · {t(`weapon_${hud.brother}`)} · {t(`part_${level.part}`)}</p>
         </div>
         {!level.fisheye && <div className="px-3 py-1.5 rounded-xl bg-black/55 text-right">
@@ -387,6 +415,11 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
         )}
       </div>
 
+      {goalLine && phase === 'playing' && (
+        <div className="absolute left-1/2 bottom-[calc(env(safe-area-inset-bottom)+6.5rem)] -translate-x-1/2 z-10 px-3 py-1 rounded-full bg-black/55 text-amber-100 text-[11px] font-bold pointer-events-none text-center">
+          {level.goal === 'protect' ? `⛺ ${t('goal_protect')} · ${Math.round(hud.camp * 100)}%` : level.goal === 'reach' ? `🚩 ${hud.alarm ? t('alarmOn') : t('goal_reach')}` : `⏳ ${t('goal_survive')}`}
+        </div>
+      )}
       {level.duel && phase === 'playing' && (
         <div className="absolute left-1/2 top-[3.9rem] -translate-x-1/2 z-10 w-48 text-center pointer-events-none">
           <p className="text-amber-200 text-[11px] font-black drop-shadow">{t(`name_${level.duel.name}`)}</p>
@@ -446,8 +479,8 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
             <ul className="text-left text-xs space-y-1 mb-3">
               {level.fisheye ? ([['starFish', result.stars >= 1], ['starHead', result.stars >= 2], ['starEye', result.stars >= 3]] as const).map(([k, done]) => (
                 <li key={k} className={done ? 'text-amber-200' : 'text-white/45'}>{done ? '★' : '☆'} {t(k)}</li>
-              )) : ([['starWin', result.won], ['starHearts', result.won && (stateRef.current?.hurt ?? 9) <= 1], ['starTime', result.won && (stateRef.current?.t ?? 1e9) <= level.time * 0.6]] as const).map(([k, done]) => (
-                <li key={k} className={done ? 'text-amber-200' : 'text-white/45'}>{done ? '★' : '☆'} {t(k, { s: Math.round(level.time * 0.6) })}</li>
+              )) : ([['starWin', result.won], ['starHearts', result.won && (stateRef.current?.hurt ?? 9) <= 1], [level.goal === 'survive' ? 'starPar' : level.goal === 'protect' ? 'starCamp' : 'starTime', result.stars >= 3 || (result.won && level.goal !== 'survive' && level.goal !== 'protect' && (stateRef.current?.t ?? 1e9) <= level.time * 0.6)]] as const).map(([k, done]) => (
+                <li key={k} className={done ? 'text-amber-200' : 'text-white/45'}>{done ? '★' : '☆'} {t(k, { s: Math.round(level.time * 0.6), n: level.par ?? 0 })}</li>
               ))}
             </ul>
             <p className="text-white font-black mt-1">{t('score', { n: fmt(result.score) })}</p>
@@ -456,6 +489,15 @@ function Battle({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all
               <button onClick={() => scorePlay.retry(result.score)} className="text-red-300 text-xs font-bold mt-1 underline">{t('saveFailed')} {t('retry')}</button>
             )}
             {scorePlay.coinsAwarded ? <p className="text-lime-300 text-xs font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
+            {unlocked && (
+              <div className="mt-3 rounded-2xl bg-amber-300/10 border border-amber-300/40 p-3 flex items-center gap-3 text-left">
+                <span className="text-3xl" aria-hidden="true">{unlocked.kind === 'banner' ? unlocked.banner.emoji : '✨'}</span>
+                <div>
+                  <p className="text-amber-200 text-[11px] font-black">{t('newItem')}</p>
+                  <p className="text-white font-bold text-sm">{unlocked.kind === 'banner' ? t('newBanner', { name: t(`banner_${unlocked.banner.id}`) }) : t('newTrial', { name: t(`trial_${unlocked.id}`) })}</p>
+                </div>
+              </div>
+            )}
             <div className="flex gap-2 mt-4">
               <button onClick={start} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold text-sm">{t('replay')}</button>
               {result.won && nextOpen
@@ -476,7 +518,8 @@ export default function DharmakshetraScreen() {
   const nav = useGameNav();
   const [all, setAll] = useState<PartProgress>(cachedAll);
   const levelParam = params.get('level');
-  const playing = Number(levelParam) || 0;
+  const special: Special | undefined = levelParam === 'daily' || levelParam === 'weekly' ? levelParam : undefined;
+  const playing = special ? 1 : Number(levelParam) || 0;
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
   useEffect(() => { reload(); }, [reload]);
   const play = (n: number) => nav.openLevel({ level: String(n) });
@@ -484,7 +527,7 @@ export default function DharmakshetraScreen() {
   return (
     <div className="h-[100dvh] bg-[#1c1410] flex flex-col overflow-hidden">
       {playing > 0 ? (
-        <Battle key={playing} levelNo={playing} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+        <Battle key={levelParam ?? playing} levelNo={playing} special={special} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
         <>
           <div className="flex items-center gap-3 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 max-w-xl mx-auto w-full">
@@ -494,7 +537,7 @@ export default function DharmakshetraScreen() {
               <p className="text-white/55 text-xs">{t('tagline')}</p>
             </div>
           </div>
-          <LevelMap all={all} onPlay={play} />
+          <LevelMap all={all} onPlay={play} onSpecial={(w) => nav.openLevel({ level: w })} />
         </>
       )}
     </div>
