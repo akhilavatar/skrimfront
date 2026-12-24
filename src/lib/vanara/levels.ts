@@ -3,14 +3,15 @@
  * hand-made teaching levels: run and jump, jump again in the air, swing by
  * the tail, calm a creature with the lathi, all of it together, snakes and
  * hornets, stone beetles (combos), and the dash and spin.
- * (The level maker for the rest of the 1,000 levels of each kingdom comes in
- * a later round; until then only these levels exist, and players never see a
- * total.)
+ * The level maker (generator.ts) makes the rest, 1,000 per kingdom.
+ * Players never see a total.
  */
 import type { Level } from './engine';
 import { LevelBuilder } from './build';
+import { KINGDOM_SIZE, makeLevel } from './generator';
+import { KINGDOMS_BUILT } from './kingdoms';
 
-export const KINGDOM_SIZE = 1000;
+export { KINGDOM_SIZE };
 
 /** 1 · Pehla Kadam: run, jump over little gaps and thorns, ring the bell. */
 function level1(): Level {
@@ -118,15 +119,17 @@ function level8(): Level {
 const HAND_MADE = [level1, level2, level3, level4, level5, level6, level7, level8];
 export const HAND_MADE_COUNT = HAND_MADE.length;
 
-/** How many levels exist so far (the level maker raises this in a later round). */
-export function levelsAvailable(): number { return HAND_MADE_COUNT; }
+/** How many levels exist so far (1,000 for each kingdom the level maker knows). */
+export function levelsAvailable(): number { return KINGDOMS_BUILT * KINGDOM_SIZE; }
 
 const cache = new Map<number, Level>();
+// (only a few levels are kept: a level is quick to make again)
 /** Level by its overall number (Kingdom 2 starts at 1,001). */
 export function getLevel(n: number): Level {
   const hit = cache.get(n); if (hit) return hit;
-  if (n < 1 || n > HAND_MADE_COUNT) throw new Error(`no level ${n}`);
-  const lvl = HAND_MADE[n - 1]();
+  if (n < 1 || n > levelsAvailable()) throw new Error(`no level ${n}`);
+  const lvl = n <= HAND_MADE_COUNT ? HAND_MADE[n - 1]() : makeLevel(n);
+  if (cache.size > 20) cache.clear();
   cache.set(n, lvl);
   return lvl;
 }

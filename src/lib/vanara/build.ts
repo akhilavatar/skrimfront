@@ -5,7 +5,8 @@
  * `x` is where the next piece starts (the end of the last ground or gap).
  * Things placed after `ground(len)` (thorns, creatures, shells, fruit,
  * branches, rocks, checkpoints) are measured from the START of that piece of
- * ground. Hooks are measured from `x`: they hang over what comes next.
+ * ground. Hooks and floating logs are measured from `x`: they hang over
+ * what comes next.
  */
 import type { Creature, Hazard, Hook, Level, Solid } from './engine';
 
@@ -54,9 +55,9 @@ export class LevelBuilder {
     this.solids.push({ x: this.seg + dx, y: this.top, w, h, skin: 'rock' });
     return this;
   }
-  /** A moving platform (a floating log). */
+  /** A moving platform (a floating log), measured from `x` like a hook: it floats over what comes next. */
   log(dx: number, y: number, w: number, ax: number, ay: number, period: number, phase = 0): this {
-    this.solids.push({ x: this.seg + dx, y: y - 0.35, w, h: 0.35, skin: 'log', oneWay: true, move: { ax, ay, period, phase } });
+    this.solids.push({ x: this.x + dx, y: y - 0.35, w, h: 0.35, skin: 'log', oneWay: true, move: { ax, ay, period, phase } });
     return this;
   }
   /** Something the tail can grab, `dx` from the cursor, at height y. */
