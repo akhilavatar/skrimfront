@@ -3,6 +3,7 @@ import { playChecker } from './checker';
 import { makeMap } from './maps';
 import { REGIONS } from './regions';
 import { getScenario } from './scenarios';
+import { freeScenario } from './maker';
 import { closed, goalMet, HILL_ROAD_COST, newGame, network } from './sim';
 import { GOODS } from './goods';
 import { T } from './i18n';
@@ -58,6 +59,16 @@ describe('Vanik regions 2 to 10', () => {
       for (const l of map.links) expect(closed(s, l.id)).toBe(l.kind === 'boat' || l.cost >= HILL_ROAD_COST);
       s.card = { monsoon: 'good', boosts: [] };
       for (const l of map.links) expect(closed(s, l.id)).toBe(false);
+    }
+  });
+  it('free maps: any opened map again with new seasons, nothing to score', () => {
+    for (const reg of REGIONS) for (const m of [1, 5, 10]) {
+      const a = freeScenario(reg.id, m, 12), b = freeScenario(reg.id, m, 777);
+      expect(a.level).toBe(0);
+      expect(a.towns.map((t) => t.name)).toEqual(makeMap(reg.id, m).towns.map((t) => t.name));
+      expect(a.seed).not.toBe(b.seed);
+      expect(a.goal.kind).toBe('pratishtha');
+      expect(playChecker(a).state.over).toBe(true);
     }
   });
 });

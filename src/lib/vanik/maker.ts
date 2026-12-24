@@ -178,6 +178,20 @@ function makeKindOnly(region: number, local: number): GoalKind {
   return k;
 }
 
+// ---------------------------------------------------------------- free maps
+
+/**
+ * A free game on any map you have opened: the map's towns and rivals with new
+ * seasons every time, so there is always another game to play. The aim is
+ * simply your best Pratishtha; nothing is scored or saved.
+ */
+export function freeScenario(region: number, mapNo: number, seed = 1 + Math.floor(Math.random() * 999_999)): ScenarioDef {
+  let local = (mapNo - 1) * MAP_SIZE + 1 + (seed % 98);
+  if (local % 10 === 0) local += 1;
+  const base = makeScenario(region, local);
+  return { ...base, level: 0, seed: hash(seed, region, mapNo, 0xf2ee), cards: undefined, goal: { kind: 'pratishtha', target: 1 } };
+}
+
 // ---------------------------------------------------------------- daily and weekly
 
 const IST = (d: Date) => new Date(d.getTime() + 5.5 * 3600_000);

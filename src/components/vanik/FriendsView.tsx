@@ -23,7 +23,7 @@ import { VanikMap } from './VanikMap';
 import { DigitalPanel, HundiPanel, Log, SeasonBanner, TownPanel } from '../../screens/VanikScreen';
 
 /** Maps you've opened in solo play (the same check the server makes). */
-function openMaps(all: RegionProgress): { region: number; mapNo: number }[] {
+export function openMaps(all: RegionProgress): { region: number; mapNo: number }[] {
   const out: { region: number; mapNo: number }[] = [];
   for (let r = 1; r <= regionsBuilt(); r++) {
     if (!regionOpen(all, r)) continue;
