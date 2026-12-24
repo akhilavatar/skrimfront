@@ -63,7 +63,7 @@ export function Chakravyuha({ onBack, t }: { onBack: () => void; t: (k: string, 
   const icon = (g: number) => (g === 1 ? '🛡️' : g === 2 ? '🛞' : '🐘');
   const heroR = pos.ring < 0 ? R0 + 6 : pos.ring >= RINGS ? 0 : ringR(pos.ring);
   const share = () => {
-    const text = t('chakraShare', { n: pos.t, d: day });
+    const text = `${t('chakraShare', { n: pos.t, d: day })} ${window.location.origin}/games/dharmakshetra?level=chakra`;
     if (navigator.share) void navigator.share({ text }).catch(() => {}); else void navigator.clipboard?.writeText(text);
   };
   return (

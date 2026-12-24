@@ -13,7 +13,6 @@
  * J or Space to strike, K or Shift to roll, L to smash.
  */
 import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Heart, Lock, Settings, Star, Volume2, VolumeX } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
@@ -38,6 +37,10 @@ import { StoryScene } from '../components/dharma/StoryScene';
 import { StoryBook } from '../components/dharma/StoryBook';
 import { Chakravyuha } from '../components/dharma/Chakravyuha';
 import { SettingsSheet } from '../components/dharma/SettingsSheet';
+import { ShareDharma } from '../components/dharma/ShareDharma';
+import { PandavaCard, countBattle } from '../components/dharma/PandavaCard';
+import { beatLink, readBeat } from '../lib/dharma/share';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { guideDone, loadLight, loadMusic, loadQuality, markGuideDone } from '../lib/dharma/settings';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
@@ -79,6 +82,8 @@ function LevelMap({ all, onPlay, onSpecial, onChakra }: { all: PartProgress; onP
   const [saved, setSaved] = useState<Saved>(loadSaved);
   const [punyaOpen, setPunyaOpen] = useState(false);
   const [bookOpen, setBookOpen] = useState(false);
+  const [cardOpen, setCardOpen] = useState(false);
+  const navigate = useNavigate();
   const stars = totalStars(all), cleared = highestDone(all);
   const [part, setPart] = useState(1);
   const [page, setPage] = useState(0);
@@ -139,6 +144,12 @@ function LevelMap({ all, onPlay, onSpecial, onChakra }: { all: PartProgress; onP
           <span className="flex-1"><span className="block text-white font-black text-sm">{t('storyBook')}</span><span className="block text-white/55 text-[11px]">{t('storyBookLine')}</span></span>
           <span className="text-white/40 text-xs">›</span>
         </button>
+        <button onClick={() => setCardOpen(true)} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-4 flex items-center gap-3 text-left">
+          <span className="text-2xl" aria-hidden="true">🃏</span>
+          <span className="flex-1"><span className="block text-white font-black text-sm">{t('myPandava')}</span><span className="block text-white/55 text-[11px]">{t('myPandavaCard')}</span></span>
+          <span className="text-white/40 text-xs">›</span>
+        </button>
+        {cardOpen && <PandavaCard stars={stars} punya={punyaLeft(stars, saved)} highest={cleared} bannerId={bannerFor(cleared)?.id} onClose={() => setCardOpen(false)} onOpenVibes={() => navigate('/vibes?create=1')} t={t} />}
         {bookOpen && <StoryBook highest={cleared} onClose={() => setBookOpen(false)} t={t} />}
         {punyaOpen && <PunyaSheet saved={saved} setSaved={setSaved} stars={stars} cleared={cleared} onClose={() => setPunyaOpen(false)} t={t} />}
         <div className="grid grid-cols-5 gap-2">
@@ -170,8 +181,12 @@ function LevelMap({ all, onPlay, onSpecial, onChakra }: { all: PartProgress; onP
 type Phase = 'ready' | 'playing' | 'result';
 interface Hud { camp: number; alarm: boolean; duelHp: number; brother: BrotherId; foresight: boolean; hearts: number; wave: number; waves: number; left: number; time: number; special: number; foes: number }
 
-function Battle({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: number; special?: Special; all: PartProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+function Battle({ levelNo, special, beat = null, all, onSaved, onMap, onNext }: { levelNo: number; special?: Special; beat?: number | null; all: PartProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t } = useDharmaT();
+  const navigate = useNavigate();
+  /** every input of this battle, for the replay clip */
+  const inputsRef = useRef<Input[]>([]);
+  const [shareOpen, setShareOpen] = useState(false);
   /** the guided first battle: level 1, the first time, with more time and step-by-step help */
   const [guide, setGuide] = useState<number>(() => (!special && levelNo === 1 && !guideDone() ? 0 : -1));
   const [level] = useState<LevelDef | null>(() => {
@@ -285,6 +300,8 @@ function Battle({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: nu
   const start = useCallback(() => {
     if (!level) return;
     stateRef.current = newState(level, kitFor(loadSaved(), level.brother));
+    inputsRef.current = [];
+    countBattle(level.brother);
     setFishRun((n) => n + 1);
     fx.current = [];
     setResult(null); setToast(null);
@@ -324,7 +341,9 @@ function Battle({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: nu
       if (s && phaseRef.current === 'playing' && !help && !intro.length) {
         acc += dt;
         while (acc >= DT && s.status === 'playing') {
-          step(s, level, readInput());
+          const inp = readInput();
+          inputsRef.current.push(inp);
+          step(s, level, inp);
           switchTo.current = null;
           acc -= DT; clock.current += DT;
           for (const e of s.events) {
@@ -521,6 +540,14 @@ function Battle({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: nu
           </div>
         </div>
       )}
+      {shareOpen && result && (
+        <ShareDharma onClose={() => setShareOpen(false)} onOpenVibes={() => navigate('/vibes?create=1')} t={t}
+          id={String(special ?? levelNo)} title="Dharmakshetra" levelLine={special ? t(special) : t('level', { n: fmt(levelNo) })}
+          brother={hud.brother} brotherName={t(`brother_${hud.brother}`)} stars={result.stars} score={result.score}
+          link={beatLink(special ?? levelNo, result.score)} linkText={t('beatLine', { n: fmt(result.score) })}
+          replay={!level.fisheye && stateRef.current ? { level, kit: stateRef.current.kit, inputs: inputsRef.current, label: result.won ? t('won') : t('lost') } : null} />
+      )}
+      {beat !== null && phase !== 'result' && <div className="absolute right-3 top-[3.9rem] z-10 px-3 py-1 rounded-full bg-black/60 text-amber-200 text-xs font-bold pointer-events-none">🎯 {t('toBeat', { n: fmt(beat) })}</div>}
       {scene && <StoryScene scene={scene} draft={visible(scene.id).draft} onClose={() => { markSceneSeen(scene.id); setScene(null); }} t={t} />}
       {afterScene && phase === 'result' && <StoryScene scene={afterScene} draft={visible(afterScene.id).draft} onClose={() => { markSceneSeen(afterScene.id); setAfterScene(null); }} t={t} />}
       {!help && intro.length > 0 && (
@@ -562,7 +589,8 @@ function Battle({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: nu
                 </div>
               </div>
             )}
-            <div className="flex gap-2 mt-4">
+            <button onClick={() => setShareOpen(true)} className="w-full mt-3 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📤 {t('share')}{!level.fisheye ? ' · 🎬' : ''}</button>
+            <div className="flex gap-2 mt-3">
               <button onClick={start} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold text-sm">{t('replay')}</button>
               {result.won && nextOpen
                 ? <button onClick={onNext} className="flex-1 py-3 rounded-2xl bg-amber-300 text-black font-black text-sm">{t('next')}</button>
@@ -595,7 +623,7 @@ export default function DharmakshetraScreen() {
       {levelParam === 'chakra' ? (
         <Chakravyuha onBack={() => nav.toMap()} t={t} />
       ) : playing > 0 ? (
-        <Battle key={levelParam ?? playing} levelNo={playing} special={special} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+        <Battle key={levelParam ?? playing} levelNo={playing} special={special} beat={readBeat(params.get('beat'))} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
         <>
           <div className="flex items-center gap-3 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 max-w-xl mx-auto w-full">
