@@ -22,7 +22,7 @@ export interface Renderer {
   resize(): void;
   dispose(): void;
 }
-export interface RenderOptions { quality: 'low' | 'medium' | 'high' }
+export interface RenderOptions { quality: 'low' | 'medium' | 'high'; /** your flag colour */ flag?: string }
 
 /** You are saffron; rivals are blue, green and purple. */
 export const OWNER_COLOURS = ['#f97316', '#2563eb', '#16a34a', '#a21caf'];
@@ -84,7 +84,7 @@ export function create3D(canvas: HTMLCanvasElement, def: ScenarioDef, opts: Rend
   const linkGroups = new Map<number, THREE.Group>();
   const trackMat = new THREE.MeshLambertMaterial({ color: '#d6d3d1', transparent: true, opacity: 0.55 });
   const waterMat = new THREE.MeshLambertMaterial({ color: '#38bdf8', transparent: true, opacity: 0.8 });
-  const ownerMats = OWNER_COLOURS.map(lambert);
+  const ownerMats = [opts.flag ?? OWNER_COLOURS[0], ...OWNER_COLOURS.slice(1)].map(lambert);
   const at = (id: number) => { const t = def.towns.find((x) => x.id === id)!; return new THREE.Vector3(t.x, 0, t.y); };
   for (const l of def.links) {
     const a = at(l.a), b = at(l.b);
