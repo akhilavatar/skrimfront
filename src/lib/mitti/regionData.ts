@@ -28,3 +28,22 @@ MORE_REGIONS[2] = { farms: GODAVARI, crops: ['rice', 'urad', 'groundnut', 'genda
   rabi: [{ name: 'Sankranti', crop: 'rice', boost: 1.35 }, { name: 'Sankranti', crop: 'urad', boost: 1.3 }],
   zaid: [{ name: 'Ugadi', crop: 'urad', boost: 1.3 }],
 } };
+
+// ------------------------------------------------------------------ region 3: Gangetic plain
+const GANGETIC: FarmDef[] = [
+  { name: 'Wheat fields by the village pond', layout: ['T.H.W..T',  'GFFF.FFF',  'GFFF.FFF',  '........',  'PFFF.FFG',  'TGGG.GGT'], start: { water: 50, food: 55, life: 48 }, well: 80, wet: 1.0, crops: ['wheat',  'rice',  'masoor',  'moong',  'genda'] },
+  { name: 'Yellow mustard farm', layout: ['TG.H..GT',  'GFFFF.FF',  'GFFFF.FF',  '........',  'GFFFF.FF',  'TGGW.GGT'], start: { water: 48, food: 52, life: 46 }, well: 75, wet: 0.95, crops: ['mustard',  'wheat',  'maize',  'moong',  'genda'] },
+  { name: 'On the banks of the Ganga', layout: ['TGG.H.GT',  'GFFF.FFG',  'PFFF.FFW',  '........',  'GFFF.FFG',  'TGGG.GGT'], start: { water: 56, food: 60, life: 52 }, well: 90, wet: 1.15, crops: ['rice',  'wheat',  'masoor',  'moong',  'genda'] },
+  { name: 'Floodplain (diara) farm', layout: ['T.H.W..T',  'GFFF.FFF',  'GFFF.FFF',  '........',  'PFFF.FFG',  'TGGG.GGT'], start: { water: 60, food: 62, life: 50 }, well: 95, wet: 1.35, crops: ['rice',  'maize',  'masoor',  'moong',  'genda'] },
+  { name: 'Brick-kiln road farm', layout: ['TG.H..GT',  'GFFFF.FF',  'GFFFF.FF',  '........',  'GFFFF.FF',  'TGGW.GGT'], start: { water: 42, food: 42, life: 40 }, well: 70, wet: 0.9, crops: ['wheat',  'maize',  'mustard',  'moong',  'genda'] },
+  { name: 'Old mango orchard farm', layout: ['TGG.H.GT',  'GFFF.FFG',  'PFFF.FFW',  '........',  'GFFF.FFG',  'TGGG.GGT'], start: { water: 50, food: 54, life: 58 }, well: 80, wet: 1.0, crops: ['wheat',  'rice',  'masoor',  'moong',  'genda'] },
+  { name: 'Sugarcane-belt farm', layout: ['T..H.W.T',  'GFFF.FFG',  'GFFF.FFG',  '........',  'GFFF.FFG',  'GFFF.FFG',  'TTGG.GTT'], start: { water: 52, food: 48, life: 44 }, well: 85, wet: 1.05, crops: ['wheat',  'rice',  'maize',  'mustard',  'genda'] },
+  { name: 'Grandmother\'s lentil field', layout: ['T.H.W..T',  'GFFF.FFF',  'GFFF.FFF',  '........',  'PFFF.FFG',  'TGGG.GGT'], start: { water: 46, food: 50, life: 50 }, well: 75, wet: 1.0, crops: ['masoor',  'wheat',  'rice',  'moong',  'genda'] },
+  { name: 'Market town edge farm', layout: ['TG.H..GT',  'GFFFF.FF',  'GFFFF.FF',  '........',  'GFFFF.FF',  'TGGW.GGT'], start: { water: 44, food: 46, life: 42 }, well: 75, wet: 0.95, crops: ['wheat',  'mustard',  'maize',  'moong',  'genda'] },
+  { name: 'The joint family farm', layout: ['TG.H..W.T',  'GFFFF.FFF',  'GFFFF.FFF',  '.........',  'GFFFF.FFF',  'GFFFF.FFF',  'TGGGG.GGT'], start: { water: 50, food: 52, life: 50 }, well: 85, wet: 1.05, crops: ['wheat',  'rice',  'mustard',  'masoor',  'maize',  'moong',  'genda'] },
+];
+MORE_REGIONS[3] = { farms: GANGETIC, crops: ['wheat',  'rice',  'mustard',  'masoor',  'maize',  'moong',  'genda'], finale: 'Chhath', heat: 0.6, festivals: {
+  kharif: [{ name: 'Diwali', crop: 'genda', boost: 1.7 }, { name: 'Chhath', crop: 'rice', boost: 1.3 }],
+  rabi: [{ name: 'Holi', crop: 'wheat', boost: 1.3 }, { name: 'Holi', crop: 'mustard', boost: 1.3 }, { name: 'Khichdi', crop: 'masoor', boost: 1.3 }],
+  zaid: [{ name: 'Satuani', crop: 'moong', boost: 1.3 }],
+} };

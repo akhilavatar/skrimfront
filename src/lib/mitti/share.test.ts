@@ -26,7 +26,7 @@ describe('Mitti sharing', () => {
     const g = { crop: 'jowar', n: 3, id: 'abc123xyz' };
     expect(readGift(giftCode(g))).toEqual(g);
     expect(readGift(`jowar.${GIFT_MAX + 1}.abc123xyz`)).toBe(null);
-    expect(readGift('rice.3.abc123xyz')).toBe(null);
+    expect(readGift('mango.3.abc123xyz')).toBe(null); // not a crop in the game
     expect(readGift('jowar.3.<script>')).toBe(null);
     expect(readGift(null)).toBe(null);
   });

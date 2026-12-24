@@ -540,7 +540,7 @@ export function endDay(s: State, season: SeasonDef): void {
         let g = 1 / c.days;
         if (t.water < DRY) { g *= 0.4; p.health -= (t.water < PARCHED ? 0.15 : 0.06) * (p.treated ? 0.6 : 1); }
         // waterlogged roots; living soil drains a flood away faster
-        else if (t.water > SOGGY) { p.health -= (rain > FLOOD_RAIN ? 0.1 : 0.03) * (t.life > 60 ? 0.5 : 1); }
+        else if (t.water > SOGGY && !c.wet) { p.health -= (rain > FLOOD_RAIN ? 0.1 : 0.03) * (t.life > 60 ? 0.5 : 1); }
         else p.health = Math.min(1, p.health + 0.02);
         if (t.food < 20) { g *= 0.6; p.health -= 0.01; }
         p.growth = Math.min(1, p.growth + g);
