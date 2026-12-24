@@ -1,0 +1,94 @@
+/**
+ * Swayamvar Teer — sharing a level: a slow-motion clip of your best arrow, a
+ * score card picture, a "beat my shot" link in a chat, and duel links.
+ * Clips and pictures stay on the phone until the player shares or saves them.
+ */
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { PulseSendSheet } from '../PulseSheets';
+import { setPendingVibeFile } from '../../lib/vibeHandoff';
+import { canMakeClips, makeClip, saveFile, scoreCard, shareFile, type ShotLog } from '../../lib/teer/share';
+import { useTeerT } from '../../lib/teer/i18n';
+import type { LevelDef } from '../../lib/teer/sim';
+
+export function ShareTeer({ open, onClose, onOpenVibes, level, shots, title, arena, stars, score, line, link, linkText, arrowColour }: {
+  open: boolean; onClose: () => void; onOpenVibes: () => void;
+  level: LevelDef; shots: ShotLog[]; title: string; arena: string; stars: number; score: number; line: string;
+  /** the link to send (beat my shot, or a duel) and the message with it */
+  link: string; linkText: string; arrowColour?: string;
+}) {
+  const { t } = useTeerT();
+  const [clip, setClip] = useState<File | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [card, setCard] = useState<File | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [chat, setChat] = useState(false);
+  const urlRef = useRef<string | null>(null);
+  const base = `teer-${level.id}`;
+
+  useEffect(() => () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current); }, []);
+  if (!open) return null;
+
+  const make = async () => {
+    setNote(null); setProgress(0);
+    try {
+      const blob = await makeClip({ level, shots, title, line, arrowColour, onProgress: setProgress });
+      const f = new File([blob], `${base}.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`, { type: blob.type });
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+      urlRef.current = URL.createObjectURL(f);
+      setClip(f);
+    } catch { setNote(t('clipFailed')); } finally { setProgress(null); }
+  };
+  const makeCard = async () => {
+    try { setCard(new File([await scoreCard({ title, arena, stars, score, line })], `${base}.png`, { type: 'image/png' })); }
+    catch { setNote(t('cardFailed')); }
+  };
+  const share = async (f: File) => { if (!(await shareFile(f, `${linkText} ${link}`))) { saveFile(f); setNote(t('savedInstead')); } };
+  const toVibes = (f: File) => { setPendingVibeFile(f, linkText); onOpenVibes(); };
+  const row = (f: File) => (
+    <div className="grid grid-cols-3 gap-2 mt-3">
+      <button onClick={() => void share(f)} className="py-2.5 rounded-xl bg-amber-300 text-black text-xs font-black">{t('share')}</button>
+      <button onClick={() => toVibes(f)} className="py-2.5 rounded-xl bg-white/10 text-white text-xs font-bold">{t('postVibes')}</button>
+      <button onClick={() => saveFile(f)} className="py-2.5 rounded-xl bg-white/10 text-white text-xs font-bold">{t('save')}</button>
+    </div>
+  );
+  const hasHit = shots.some((s) => s.res.hit !== 'miss');
+
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label={t('share')} className="fixed inset-0 z-[400] bg-black/75 flex items-end sm:items-center justify-center" onClick={onClose}>
+      <div className="w-full max-w-sm max-h-[88dvh] overflow-y-auto bg-[#1a140c] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5 pb-8" onClick={(e) => e.stopPropagation()}>
+        <p className="text-white font-black text-lg">{t('shareTitle')}</p>
+        <button onClick={() => setChat(true)} className="w-full mt-4 py-3 rounded-2xl bg-amber-300 text-black text-sm font-black">💬 {t('sendChat')}</button>
+        {hasHit && (
+          <div className="mt-3 rounded-2xl bg-white/5 border border-white/10 p-3">
+            <p className="text-white font-bold text-sm">🎞️ {t('slowClip')}</p>
+            <p className="text-white/55 text-xs">{t('slowClipLine')}</p>
+            {clip && urlRef.current ? (<><video src={urlRef.current} controls playsInline loop className="w-full mt-3 rounded-xl bg-black max-h-[40dvh]" />{row(clip)}</>)
+              : progress !== null ? (
+                <div className="mt-3">
+                  <div className="h-2 rounded-full bg-white/10 overflow-hidden"><div className="h-full bg-amber-300" style={{ width: `${Math.round(progress * 100)}%` }} /></div>
+                  <p className="text-white/60 text-xs mt-1">{t('makingClip')}</p>
+                </div>
+              ) : (
+                <button disabled={!canMakeClips()} onClick={() => void make()} className="w-full mt-3 py-2.5 rounded-xl bg-white/10 text-white text-sm font-bold disabled:opacity-40">{canMakeClips() ? t('makeClip') : t('noClips')}</button>
+              )}
+          </div>
+        )}
+        <div className="mt-3 rounded-2xl bg-white/5 border border-white/10 p-3">
+          <p className="text-white font-bold text-sm">🖼️ {t('scoreCard')}</p>
+          {card ? row(card) : <button onClick={() => void makeCard()} className="w-full mt-3 py-2.5 rounded-xl bg-white/10 text-white text-sm font-bold">{t('makeCard')}</button>}
+        </div>
+        {note && <p role="status" className="text-amber-200 text-xs mt-3">{note}</p>}
+        <button onClick={onClose} className="w-full mt-3 py-2.5 rounded-2xl text-white/70 text-sm font-bold">{t('close')}</button>
+      </div>
+      <PulseSendSheet
+        isOpen={chat}
+        onClose={() => setChat(false)}
+        post={{ id: `teer_${level.id}`, caption: linkText }}
+        linkShare={{ url: link, message: `${linkText}\n${link}`, title: 'Swayamvar Teer 🏹' }}
+        onShareComplete={(_x: unknown, message?: string) => { setChat(false); setNote(message || t('sent')); }}
+      />
+    </div>,
+    document.body,
+  );
+}

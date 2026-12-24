@@ -28,6 +28,8 @@ import { ARENAS, arenaTheme } from '../lib/teer/theme';
 import { arenaOpen, cachedAll, highestDone, levelOpen, loadAll, nextInArena, saveLevel, starsAt, UNLOCK_AFTER, type ArenaProgress } from '../lib/teer/progress';
 import { gearName, loadKit, saveKit, unlockForLevel, usableKit, type Kit, type Unlock } from '../lib/teer/gear';
 import { SettingsSheet, StorySheet, loadQuality, storyOn } from '../components/teer/TeerSheets';
+import { ShareTeer } from '../components/teer/ShareTeer';
+import { beatLink, duelLevel, duelLink, duelWinner, DUEL_ROUNDS, loadDuel, newDuelSeed, readBeat, readDuel, saveDuel } from '../lib/teer/share';
 import { GearSheet } from '../components/teer/GearSheet';
 import { useTeerT } from '../lib/teer/i18n';
 import type { Mark, Renderer } from '../lib/teer/render3d';
@@ -39,8 +41,8 @@ const MIN_DRAW = 0.5;
 /** On a touch screen the aim sits this far above the finger, so the finger doesn't hide it. */
 const TOUCH_LIFT = 70;
 const HELP_KEY = 'teer_help_seen';
-type Special = 'daily' | 'weekly';
-const specialKey = (w: Special) => (w === 'daily' ? `teer_daily_${dailyKey()}` : `teer_weekly_${weekKey()}`);
+type Special = 'daily' | 'weekly' | 'duel';
+const specialKey = (w: Special) => (w === 'daily' ? `teer_daily_${dailyKey()}` : w === 'weekly' ? `teer_weekly_${weekKey()}` : 'teer_duel_last');
 const specialStars = (w: Special) => { try { return Number(localStorage.getItem(specialKey(w)) || 0); } catch { return 0; } };
 
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
@@ -58,7 +60,7 @@ const arenasWithLevels = () => Math.min(ARENAS.length, Math.ceil(levelsAvailable
 
 // ---------------------------------------------------------------- map
 
-function LevelMap({ all, onPlay, onSpecial }: { all: ArenaProgress; onPlay: (n: number) => void; onSpecial: (w: Special) => void }) {
+function LevelMap({ all, onPlay, onSpecial, onDuel }: { all: ArenaProgress; onPlay: (n: number) => void; onSpecial: (w: Special) => void; onDuel: () => void }) {
   const { t } = useTeerT();
   const [gearOpen, setGearOpen] = useState(false);
   const [kit, setKit] = useState<Kit>(loadKit);
@@ -112,6 +114,10 @@ function LevelMap({ all, onPlay, onSpecial }: { all: ArenaProgress; onPlay: (n: 
             );
           })}
         </div>
+        <button onClick={onDuel} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-4 flex items-center gap-3 text-left">
+          <span className="text-2xl" aria-hidden="true">⚔️</span>
+          <span className="flex-1"><span className="block text-white font-black text-sm">{t('duel')}</span><span className="block text-white/55 text-[11px]">{t('duelLine')}</span></span>
+        </button>
         <div className="grid grid-cols-5 gap-2">
           {Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i).map((n) => {
             const open = levelOpen(all, n);
@@ -141,9 +147,17 @@ function LevelMap({ all, onPlay, onSpecial }: { all: ArenaProgress; onPlay: (n: 
 interface Result { won: boolean; stars: number; score: number; hits: ShotResult[] }
 interface Flight { res: ShotResult; from: number; land: number; aim: { x: number; y: number } }
 
-function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: number; special?: Special; all: ArenaProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+function Range({ levelNo, special, round = 1, beat = null, all, onSaved, onMap, onNext }: { levelNo: number; special?: Special; round?: number; beat?: number | null; all: ArenaProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t } = useTeerT();
-  const [level] = useState<LevelDef | null>(() => { try { return special === 'daily' ? dailyLevel() : special === 'weekly' ? weeklyLevel() : getLevel(levelNo); } catch { return null; } });
+  const navigate = useNavigate();
+  const [duel, setDuel] = useState(() => (special === 'duel' ? loadDuel() : null));
+  const [level] = useState<LevelDef | null>(() => {
+    try {
+      if (special === 'duel') { const d = loadDuel(); return d ? duelLevel(d.seed, round) : null; }
+      return special === 'daily' ? dailyLevel() : special === 'weekly' ? weeklyLevel() : getLevel(levelNo);
+    } catch { return null; }
+  });
+  const [shareOpen, setShareOpen] = useState(false);
   const open = !!level && (!!special || levelOpen(all, levelNo));
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
@@ -159,6 +173,7 @@ function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: num
   const [sound, setSound] = useState(loadSound);
   const soundRef = useRef<TeerSound | null>(null);
   const scorePlay = useGameScoreSession(special === 'daily' ? 'teer_daily' : special === 'weekly' ? 'teer_weekly' : 'teer_play');
+  const isDuel = special === 'duel';
   const nextOpen = !special && levelNo < levelsAvailable();
   // the gear you carry (bow, arrows, ring); anything not yet won falls back to the first
   const [kit, setKit] = useState<Kit>(loadKit);
@@ -199,7 +214,11 @@ function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: num
     setResult({ won, stars, score, hits });
     setPhase('result');
     soundRef.current?.drawing(false);
-    if (special) {
+    if (special === 'duel') {
+      // duels pay no coins and save nothing on the server: the score goes in the duel link
+      const d = loadDuel();
+      if (d) { const mine = [...(d.mine ?? [])]; mine[round - 1] = score; const nd = { ...d, mine }; saveDuel(nd); setDuel(nd); }
+    } else if (special) {
       void scorePlay.submitFinalScore(won ? score : 0);
       try { if (stars > specialStars(special)) localStorage.setItem(specialKey(special), String(stars)); } catch { /* ignore */ }
     } else void scorePlay.submitFinalScore(score, { level: levelNo, won });
@@ -207,16 +226,16 @@ function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: num
       confetti({ particleCount: stars === 3 ? 160 : 90, spread: 80, origin: { y: 0.6 } });
       if (!special) void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
     }
-  }, [level, levelNo, special, onSaved, scorePlay]);
+  }, [level, levelNo, special, round, onSaved, scorePlay]);
 
   const start = useCallback(() => {
     if (!level) return;
     shots.current = []; marks.current = []; arrowsLeft.current = level.arrows;
     clock.current.startedAt = now();
     setResult(null);
-    scorePlay.beginSession();
+    if (special !== 'duel') scorePlay.beginSession();
     setPhase('playing');
-  }, [level, scorePlay]);
+  }, [level, scorePlay, special]);
 
   const beginDraw = useCallback(() => {
     if (!level || help || lookUp || replay.current) return;
@@ -397,7 +416,7 @@ function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: num
       <div className="flex items-center gap-2 px-3 pt-3 pb-2 shrink-0 z-10">
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-black/40 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="flex-1 min-w-0">
-          <p className="text-white font-black text-sm truncate">{special ? t(special) : t('level', { n: fmt(levelNo) })}{level.kind === 'challenge' ? ` · ⚡ ${t('challenge')}` : level.kind === 'boss' ? ` · 👑 ${t('boss')}` : ''}</p>
+          <p className="text-white font-black text-sm truncate">{isDuel ? t('duelRound', { r: round }) : special ? t(special) : t('level', { n: fmt(levelNo) })}{level.kind === 'challenge' ? ` · ⚡ ${t('challenge')}` : level.kind === 'boss' ? ` · 👑 ${t('boss')}` : ''}</p>
           <p className="text-white/60 text-[11px] truncate">{t(`arena_${level.arena}`)}</p>
         </div>
         <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-black/40" aria-label={`${t('arrows')}: ${hud.arrows}`}>
@@ -413,6 +432,7 @@ function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: num
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
         {loading && <div className="absolute inset-0 flex items-center justify-center text-white/60 text-sm">{t('loading')}</div>}
         {note && <div role="status" className="absolute top-3 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-black/60 text-white font-black text-sm">{note}</div>}
+        {beat !== null && phase !== 'result' && <div className="absolute top-3 left-3 px-3 py-1 rounded-full bg-black/60 text-amber-200 text-xs font-bold">🎯 {t('toBeat', { n: fmt(beat) })}</div>}
         {hud.shaky && <div className="absolute top-14 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-red-900/70 text-white text-xs font-bold">{t('shaky')}</div>}
         {replaying && <div className="absolute top-3 right-3 px-3 py-1 rounded-full bg-black/60 text-amber-200 text-xs font-bold">⏪ {t('replay_on')}</div>}
         {phase === 'ready' && !help && !special && levelNo % ARENA_SIZE === 1 && <div className="absolute top-16 left-1/2 -translate-x-1/2 w-[88%] max-w-sm px-4 py-3 rounded-2xl bg-black/60 text-white/90 text-xs text-center"><span className="block font-black text-amber-200 mb-0.5">{t(`arena_${level.arena}`)}</span>{t(`arenaIntro_${level.arena}`)}</div>}
@@ -448,6 +468,14 @@ function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: num
         </div>
       )}
 
+      {result && (
+        <ShareTeer open={shareOpen} onClose={() => setShareOpen(false)} onOpenVibes={() => navigate('/vibes?create=1')}
+          level={level} shots={shots.current} title={isDuel ? t('duel') : special ? t(special) : t('level', { n: fmt(levelNo) })} arena={t(`arena_${level.arena}`)}
+          stars={result.stars} score={result.score} line={t(`hit_${starsFor(result.hits) === 3 ? 'eye' : starsFor(result.hits) === 2 ? 'head' : starsFor(result.hits) === 1 ? 'fish' : 'miss'}`)}
+          link={isDuel && duel ? duelLink(duel.seed, duel.mine ?? []) : beatLink(special === 'daily' || special === 'weekly' ? special : levelNo, result.score)}
+          linkText={isDuel && duel ? t('duelText', { s: (duel.mine ?? []).map((x) => fmt(x)).join(' · ') }) : t('beatText', { n: fmt(result.score) })}
+          arrowColour={gear.arrow.shaft} />
+      )}
       {phase === 'result' && result && !replaying && (
         <div role="dialog" aria-modal="true" className="absolute inset-0 z-20 bg-black/60 flex items-end sm:items-center justify-center">
           <div className="w-full max-w-sm bg-[#1a140c] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5 text-center">
@@ -460,6 +488,18 @@ function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: num
             {!result.won && <p className="text-white/60 text-xs mt-1">{t('lostLine')}</p>}
             <p className="text-white font-bold mt-2">{t('score', { n: fmt(result.score) })}</p>
             {scorePlay.coinsAwarded ? <p className="text-lime-300 text-xs font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
+            {beat !== null && <p className={`text-sm font-black mt-1 ${result.score > beat ? 'text-lime-300' : 'text-white/70'}`}>{result.score > beat ? t('beaten') : t('notBeaten')}</p>}
+            {isDuel && round >= DUEL_ROUNDS && duel && (
+              <div className="mt-3 rounded-2xl bg-white/5 border border-white/10 p-3">
+                <p className="text-white/70 text-xs font-bold mb-1">{t('duelDone')}</p>
+                <div className="grid grid-cols-4 gap-1 text-xs text-white">
+                  <span />{[1, 2, 3].map((r) => <span key={r} className="text-white/50">{r}</span>)}
+                  <span className="text-left font-bold">{t('duelYou')}</span>{[0, 1, 2].map((i) => <span key={i}>{fmt(duel.mine?.[i] ?? 0)}</span>)}
+                  {duel.theirs && <><span className="text-left font-bold">{t('duelThem')}</span>{[0, 1, 2].map((i) => <span key={i}>{fmt(duel.theirs![i] ?? 0)}</span>)}</>}
+                </div>
+                {duel.theirs && <p className="text-amber-200 font-black text-sm mt-2">{{ a: t('duelWin'), b: t('duelLose'), tie: t('duelTie') }[duelWinner(duel.mine ?? [], duel.theirs)]}</p>}
+              </div>
+            )}
             {newGear && (
               <div className="mt-3 rounded-2xl bg-amber-300/10 border border-amber-300/30 p-3 text-left flex items-center gap-3">
                 <span className="text-2xl" aria-hidden="true">🎁</span>
@@ -467,10 +507,13 @@ function Range({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: num
                 <button onClick={() => { const k = { ...kit, [newGear.kind]: newGear.item.id } as Kit; setKit(k); saveKit(k); }} className="px-3 py-1.5 rounded-xl bg-amber-300 text-black text-xs font-black">{(kit as any)[newGear.kind] === newGear.item.id ? t('carrying') : t('carry')}</button>
               </div>
             )}
+            {(!isDuel || round >= DUEL_ROUNDS) && <button onClick={() => setShareOpen(true)} className="w-full mt-3 py-2.5 rounded-2xl bg-amber-300/90 text-black text-sm font-black">{isDuel ? (duel?.theirs ? t('duelSendBack') : t('duelSend')) : `📤 ${t('share')}`}</button>}
             {anyHit && <button onClick={watchBest} className="w-full mt-3 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">⏪ {t('watchShot')}</button>}
             <div className="grid grid-cols-2 gap-2 mt-2">
               <button onClick={() => { setPhase('ready'); shots.current = []; marks.current = []; arrowsLeft.current = level.arrows; setResult(null); }} className="py-3 rounded-2xl bg-white/10 text-white font-bold">{t('replay')}</button>
-              {result.won && nextOpen
+              {isDuel && round < DUEL_ROUNDS
+                ? <button onClick={onNext} className="py-3 rounded-2xl bg-amber-300 text-black font-black">{t('nextRound')}</button>
+                : result.won && nextOpen
                 ? <button onClick={onNext} className="py-3 rounded-2xl bg-amber-300 text-black font-black">{t('next')}</button>
                 : <button onClick={onMap} className="py-3 rounded-2xl bg-white/10 text-white font-bold">{t('map')}</button>}
             </div>
@@ -487,8 +530,13 @@ export default function TeerScreen() {
   const navigate = useNavigate();
   const [all, setAll] = useState<ArenaProgress>(cachedAll);
   const levelParam = params.get('level');
-  const special: Special | undefined = levelParam === 'daily' || levelParam === 'weekly' ? levelParam : undefined;
+  const special: Special | undefined = levelParam === 'daily' || levelParam === 'weekly' || levelParam === 'duel' ? levelParam : undefined;
+  const round = Math.max(1, Math.min(DUEL_ROUNDS, Number(params.get('round')) || 1));
+  const beat = readBeat(params.get('beat'));
   const playing = special ? 1 : Number(levelParam) || 0;
+  // a duel link from a friend: keep their scores and play the same 3 shots
+  const [duelInvite, setDuelInvite] = useState<{ ok: boolean } | null>(() => (params.get('duel') ? { ok: !!readDuel(params.get('duel')) } : null));
+  const startDuel = (theirs?: number[], seed = newDuelSeed()) => { saveDuel({ seed, mine: [], theirs }); setDuelInvite(null); nav.openLevel({ level: 'duel', round: '1' }); };
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
   useEffect(() => { reload(); }, [reload]);
   const play = (n: number) => nav.openLevel({ level: String(n) });
@@ -503,7 +551,8 @@ export default function TeerScreen() {
       {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} onStory={() => { setSettingsOpen(false); setStoryOpen(true); }} />}
       {storyOpen && <StorySheet onDone={() => { setStoryOpen(false); try { localStorage.setItem('teer_story_seen', '1'); } catch { /* ignore */ } if (!playing) play(Math.max(1, nextInArena(all, 1))); }} />}
       {playing > 0 ? (
-        <Range key={levelParam ?? playing} levelNo={playing} special={special} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+        <Range key={`${levelParam ?? playing}-${round}`} levelNo={playing} special={special} round={round} beat={beat} all={all} onSaved={reload} onMap={() => nav.toMap()}
+          onNext={() => (special === 'duel' ? nav.openLevel({ level: 'duel', round: String(round + 1) }) : play(playing + 1))} />
       ) : (
         <>
           <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
@@ -517,7 +566,18 @@ export default function TeerScreen() {
               <button onClick={() => navigate('/games/leaderboard')} aria-label={t('board')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
             </div>
           </div>
-          <LevelMap all={all} onPlay={openLevel} onSpecial={(w) => nav.openLevel({ level: w })} />
+          {duelInvite && (
+            <div className="mx-4 mb-3 rounded-2xl bg-amber-300/10 border border-amber-300/30 p-4 text-center">
+              {duelInvite.ok ? (
+                <>
+                  <p className="text-white font-black">⚔️ {t('duelFrom')}</p>
+                  <p className="text-white/70 text-xs mt-1">{readDuel(params.get('duel'))!.scores.map((x) => fmt(x)).join(' · ')}</p>
+                  <button onClick={() => { const d = readDuel(params.get('duel'))!; startDuel(d.scores, d.seed); }} className="mt-3 px-5 py-2.5 rounded-xl bg-amber-300 text-black text-sm font-black">{t('duelStart')}</button>
+                </>
+              ) : <p className="text-white/80 text-sm">{t('duelBad')}</p>}
+            </div>
+          )}
+          <LevelMap all={all} onPlay={openLevel} onSpecial={(w) => nav.openLevel({ level: w })} onDuel={() => startDuel()} />
         </>
       )}
     </div>
