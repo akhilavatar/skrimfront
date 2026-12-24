@@ -1,7 +1,42 @@
 /**
- * Swayamvar Teer — the look of each arena. Round 1 has the first arena; the
- * others are added in rounds 7 to 9.
+ * Swayamvar Teer — the look and the weather of each arena. Weather that only
+ * changes the picture (mist, rain on the water, a rocking boat, fireflies,
+ * kites' shadows) makes aiming harder without changing where the fish really
+ * is; weather that changes the shot (gusting wind, cold hands that draw the
+ * bow slower) is in the rules and the checker.
  */
+export interface ArenaEffects {
+  /** fog over the courtyard, 0 to 1 */
+  mist?: number;
+  /** oil lamps around the hall (night) */
+  lamps?: boolean;
+  /** raindrops breaking the water, 0 to 1 */
+  rain?: number;
+  /** sand blowing across, 0 to 1 */
+  sand?: number;
+  /** snow falling, 0 to 1 */
+  snow?: number;
+  /** kites' shadows crossing the water */
+  kites?: boolean;
+  /** bunting and a crowd */
+  crowd?: boolean;
+  /** the bowl rocks on a boat, bowl units */
+  rock?: number;
+  /** fireflies glowing in the water */
+  fireflies?: number;
+  /** the great hall: gold and a red carpet */
+  grand?: boolean;
+}
+export interface ArenaRules {
+  /** wind is this many times stronger (0 = still air) */
+  wind: number;
+  /** gusts, 0 to 1 */
+  gust: number;
+  /** extra ripple on the water, 0 to 1 */
+  ripple: number;
+  /** drawing the bow takes this many times longer (cold hands) */
+  draw: number;
+}
 export interface ArenaTheme {
   arena: number;
   name: string;
@@ -13,10 +48,19 @@ export interface ArenaTheme {
   water: string;
   light: string;
   fish: string[];
+  /** 0 day … 1 deep night */
+  night: number;
+  fx: ArenaEffects;
+  rules: ArenaRules;
 }
 
+const R = (o: Partial<ArenaRules> = {}): ArenaRules => ({ wind: 1, gust: 0, ripple: 0, draw: 1, ...o });
+
 export const ARENAS: ArenaTheme[] = [
-  { arena: 1, name: 'Village courtyard', emoji: '🏡', sky: ['#ffe9c2', '#bfe3f0'], ground: '#c9a66b', stone: '#a88752', pillar: '#e8dcc4', water: '#5d9db3', light: '#fff4dc', fish: ['#e8902c', '#d9534f', '#3fa7a0'] },
+  { arena: 1, name: 'Village courtyard', emoji: '🏡', sky: ['#ffe9c2', '#bfe3f0'], ground: '#c9a66b', stone: '#a88752', pillar: '#e8dcc4', water: '#5d9db3', light: '#fff4dc', fish: ['#e8902c', '#d9534f', '#3fa7a0'], night: 0, fx: {}, rules: R() },
+  { arena: 2, name: 'River ghat at dawn', emoji: '🌅', sky: ['#f7c9a3', '#c7d8e8'], ground: '#b59a7a', stone: '#9a8166', pillar: '#d8c8b0', water: '#6e8fa6', light: '#ffd9b0', fish: ['#d9534f', '#e8902c', '#8e6cc2'], night: 0.1, fx: { mist: 0.55 }, rules: R({ wind: 0.8, ripple: 0.08 }) },
+  { arena: 3, name: 'Palace hall of lamps', emoji: '🪔', sky: ['#2a1a2e', '#3b2a44'], ground: '#5a3a2a', stone: '#7a5236', pillar: '#c9a46a', water: '#2e4a5e', light: '#ffb86b', fish: ['#ffcf5a', '#ff8a5a', '#f2f2f2'], night: 0.85, fx: { lamps: true }, rules: R({ wind: 0.4 }) },
+  { arena: 4, name: 'Monsoon terrace', emoji: '🌧️', sky: ['#8a9aa8', '#b8c4cc'], ground: '#8a8478', stone: '#6e685c', pillar: '#c8c0b0', water: '#4f6f7f', light: '#dfe8ee', fish: ['#e8902c', '#f2d16b', '#d9534f'], night: 0.25, fx: { rain: 0.8 }, rules: R({ wind: 1.2, ripple: 0.25 }) },
 ];
 
 export function arenaTheme(arena: number): ArenaTheme {

@@ -64,8 +64,8 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 50);
   camera.position.set(0, 3.1, 1.9);
   camera.lookAt(0, 0, -0.1);
-  scene.add(new THREE.HemisphereLight('#ffffff', th.ground, 1.1));
-  const sun = new THREE.DirectionalLight(th.light, 1.1); sun.position.set(2, 5, 3); scene.add(sun);
+  const hemi = new THREE.HemisphereLight('#ffffff', th.ground, 1.1 - th.night * 0.75); scene.add(hemi);
+  const sun = new THREE.DirectionalLight(th.light, 1.1 - th.night * 0.6); sun.position.set(2, 5, 3); scene.add(sun);
 
   // the courtyard floor, with a pattern of stones
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), lambert(th.ground));
@@ -131,15 +131,143 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
     r.rotation.x = -Math.PI / 2; r.position.y = 0.006; scene.add(r); ripples.push(r);
   }
 
+  // ---------------------------------------------------------------- the arena's weather and decorations
+  const fx = th.fx;
+  const n = (hi: number) => Math.round(low ? hi * 0.35 : opts.quality === 'medium' ? hi * 0.7 : hi);
+  const tick: ((t: number) => void)[] = [];
+  const rnd = (() => { let x = level.arena * 9301 + 49297; return () => { x = (x * 9301 + 49297) % 233280; return x / 233280; }; })();
+  if (fx.mist) {
+    scene.fog = new THREE.Fog(th.sky[1], 2.2, 7.5 - fx.mist * 3.5);
+    const veil = new THREE.Mesh(new THREE.CircleGeometry(1.08, 48), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false }));
+    veil.rotation.x = -Math.PI / 2; veil.position.y = 0.04; veil.renderOrder = 4; scene.add(veil);
+    tick.push((t) => { (veil.material as THREE.MeshBasicMaterial).opacity = fx.mist! * (0.18 + 0.12 * Math.sin(t * 0.5)); });
+    // stone steps of the ghat in front, the river beyond
+    const stepMat = lambert(th.stone);
+    for (let i = 0; i < 4; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(8, 0.12, 0.5), stepMat); st.position.set(0, -0.3 - i * 0.12, 2.2 + i * 0.5); scene.add(st); }
+    const river = new THREE.Mesh(new THREE.PlaneGeometry(20, 8), new THREE.MeshPhongMaterial({ color: th.water, shininess: 80 }));
+    river.rotation.x = -Math.PI / 2; river.position.set(0, -0.6, -7); scene.add(river);
+  }
+  if (fx.lamps) {
+    const flameMat = new THREE.MeshBasicMaterial({ color: '#ffcf6b' });
+    const lampMat = lambert('#b98a2f');
+    const flames: THREE.Mesh[] = [];
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.05, 0.05, 10), lampMat); base.position.set(Math.cos(a) * 1.55, -0.26, Math.sin(a) * 1.55); scene.add(base);
+      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), flameMat); fl.scale.set(1, 1.8, 1); fl.position.set(base.position.x, -0.19, base.position.z); scene.add(fl); flames.push(fl);
+    }
+    const glow = new THREE.PointLight('#ffb86b', 2.2, 6); glow.position.set(0, 0.6, 0); scene.add(glow);
+    // the lamps' flames seen in the water: bright dots near the rim that dance
+    const dots: THREE.Mesh[] = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.2;
+      const d = new THREE.Mesh(new THREE.CircleGeometry(0.03, 10), new THREE.MeshBasicMaterial({ color: '#ffd98a', transparent: true }));
+      d.rotation.x = -Math.PI / 2; d.position.set(Math.cos(a) * 0.86, 0.008, Math.sin(a) * 0.86); scene.add(d); dots.push(d);
+    }
+    tick.push((t) => {
+      flames.forEach((f, i) => { f.scale.y = 1.6 + 0.4 * Math.sin(t * 9 + i); });
+      dots.forEach((d, i) => { (d.material as THREE.MeshBasicMaterial).opacity = 0.5 + 0.4 * Math.sin(t * 7 + i * 1.7); d.scale.setScalar(0.8 + 0.4 * Math.sin(t * 5 + i)); });
+      glow.intensity = 2 + 0.3 * Math.sin(t * 6);
+    });
+  }
+  if (fx.rain) {
+    const count = n(500);
+    const pos = new Float32Array(count * 6);
+    const seeds = Array.from({ length: count }, () => [rnd() * 8 - 4, rnd() * 4, rnd() * 8 - 5]);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: '#dbe6ee', transparent: true, opacity: 0.55 }));
+    scene.add(lines);
+    const drops: THREE.Mesh[] = [];
+    for (let i = 0; i < n(10); i++) {
+      const d = new THREE.Mesh(new THREE.RingGeometry(0.02, 0.028, 16), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0 }));
+      d.rotation.x = -Math.PI / 2; d.position.y = 0.01; scene.add(d); drops.push(d);
+    }
+    tick.push((t) => {
+      for (let i = 0; i < count; i++) {
+        const [x, y0, z] = seeds[i];
+        const y = 3.5 - ((y0 + t * 5) % 4);
+        pos.set([x, y, z, x - 0.02, y + 0.18, z], i * 6);
+      }
+      geo.attributes.position.needsUpdate = true;
+      drops.forEach((d, i) => {
+        const k = (t * 1.6 + i * 0.37) % 1, cyc = Math.floor(t * 1.6 + i * 0.37);
+        if (k < 0.02) { const a = (cyc * 2.39 + i) % (Math.PI * 2), r = ((cyc * 0.61 + i * 0.13) % 1) * 0.95; d.position.set(Math.cos(a) * r, 0.01, Math.sin(a) * r); }
+        d.scale.setScalar(1 + k * 4); (d.material as THREE.MeshBasicMaterial).opacity = fx.rain! * 0.7 * (1 - k);
+      });
+    });
+  }
+  if (fx.sand || fx.snow || fx.fireflies) {
+    const kind = fx.sand ? 'sand' : fx.snow ? 'snow' : 'fire';
+    const count = n(kind === 'fire' ? 60 : 400);
+    const pos = new Float32Array(count * 3);
+    const seeds = Array.from({ length: count }, () => [rnd() * 8 - 4, rnd() * 3, rnd() * 8 - 5, rnd()]);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({ color: kind === 'sand' ? '#e6c38a' : kind === 'snow' ? '#ffffff' : '#f7ff8a', size: kind === 'fire' ? 0.06 : 0.035, transparent: true, opacity: kind === 'fire' ? 0.9 : 0.8, depthWrite: false });
+    const pts = new THREE.Points(geo, mat); scene.add(pts);
+    const wx = level.wind.x || 0.1, wz = -(level.wind.y || 0);
+    tick.push((t) => {
+      for (let i = 0; i < count; i++) {
+        const [x0, y0, z0, ph] = seeds[i];
+        let x = x0, y = y0, z = z0;
+        if (kind === 'sand') { x = ((x0 + t * (1.5 + wx * 8) + 4) % 8) - 4; y = 0.05 + y0 * 0.4 + 0.05 * Math.sin(t * 3 + ph * 9); z = z0 + wz * t * 0.5 % 1; }
+        else if (kind === 'snow') { y = 3 - ((y0 + t * 0.4) % 3.3); x = x0 + 0.15 * Math.sin(t + ph * 6); }
+        else { x = x0 * 0.4 + 0.3 * Math.sin(t * 0.7 + ph * 9); z = z0 * 0.35 + 0.3 * Math.cos(t * 0.6 + ph * 7); y = 0.05 + (y0 / 3) * 1.2; }
+        pos.set([x, y, z], i * 3);
+      }
+      geo.attributes.position.needsUpdate = true;
+      if (kind === 'fire') mat.opacity = 0.6 + 0.35 * Math.sin(t * 4);
+    });
+  }
+  if (fx.kites) {
+    const kites: THREE.Mesh[] = [];
+    for (let i = 0; i < 2; i++) {
+      const sh = new THREE.Mesh(new THREE.CircleGeometry(0.16, 4), new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.28, depthWrite: false }));
+      sh.rotation.x = -Math.PI / 2; sh.position.y = 0.012; sh.renderOrder = 3; scene.add(sh); kites.push(sh);
+    }
+    tick.push((t) => kites.forEach((k, i) => { const p = ((t * 0.12 + i * 0.5) % 1) * 3 - 1.5; k.position.x = p; k.position.z = 0.4 * Math.sin(t * 0.8 + i * 2) - 0.2 + i * 0.3; k.rotation.z = t * 0.5 + i; }));
+  }
+  if (fx.crowd) {
+    const colours = ['#d9534f', '#f2c230', '#3fae49', '#1f8a8c', '#c2185b'];
+    for (let i = 0; i < 40; i++) {
+      const a = (i / 40) * Math.PI * 2;
+      const flag = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.14, 3), new THREE.MeshBasicMaterial({ color: colours[i % colours.length] }));
+      flag.position.set(Math.cos(a) * 3, 2.1 - 0.15 * Math.abs(Math.sin(a * 3)), Math.sin(a) * 3 - 0.6); flag.rotation.x = Math.PI; scene.add(flag);
+    }
+    // the crowd: rows of simple figures beyond the pillars
+    const people = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.12, 0.3, 3, 6), new THREE.MeshLambertMaterial({ color: '#ffffff' }), n(90));
+    const m4 = new THREE.Matrix4(), col = new THREE.Color();
+    for (let i = 0; i < people.count; i++) {
+      const a = Math.PI * 1.05 + (i / people.count) * Math.PI * 0.9, r = 4.6 + (i % 3) * 0.45;
+      m4.makeTranslation(Math.cos(a) * r, -0.05 + (i % 3) * 0.12, Math.sin(a) * r);
+      people.setMatrixAt(i, m4); people.setColorAt(i, col.set(colours[i % colours.length]));
+    }
+    scene.add(people);
+  }
+  if (fx.rock) {
+    const lake = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshPhongMaterial({ color: th.water, shininess: 90 }));
+    lake.rotation.x = -Math.PI / 2; lake.position.y = -0.55; scene.add(lake);
+    floor.visible = false;
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.3, 4.4), lambert('#7a4a26')); hull.position.y = -0.45; scene.add(hull);
+    tick.push((t) => { hull.rotation.z = 0.03 * Math.sin(t * 1.1); bowl.rotation.z = 0.02 * Math.sin(t * 1.1); });
+  }
+  if (fx.grand) {
+    const carpet = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 8), lambert('#9e1b1b')); carpet.rotation.x = -Math.PI / 2; carpet.position.set(0, -0.31, 3.5); scene.add(carpet);
+    pillarMat.color.set('#d9b45a');
+  }
+  if (th.night > 0.5) { scene.background = new THREE.Color(th.sky[0]); }
+
   const raycaster = new THREE.Raycaster();
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
   function render(v: View) {
     // the reflection wobbles with the ripples (the fish itself does not)
     const wob = level.ripple * 0.014;
+    const rock = fx.rock ?? 0;
+    const rx = rock * Math.sin(v.t * 1.1), ry = rock * 0.6 * Math.sin(v.t * 0.9 + 1);
+    tick.forEach((f) => f(v.t));
     level.fish.forEach((f, i) => {
       const p = fishPose(f, v.t);
-      const jx = wob * Math.sin(v.t * 3.1 + i), jy = wob * Math.cos(v.t * 2.7 + i * 2);
+      const jx = wob * Math.sin(v.t * 3.1 + i) + rx, jy = wob * Math.cos(v.t * 2.7 + i * 2) + ry;
       const g = fishes[i];
       const cx = (p.head.x + p.tail.x) / 2 + jx, cy = (p.head.y + p.tail.y) / 2 + jy;
       g.position.set(cx, 0.02, -cy);

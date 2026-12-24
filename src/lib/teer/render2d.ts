@@ -24,7 +24,8 @@ export function create2D(canvas: HTMLCanvasElement, level: LevelDef): Renderer {
   function render(v: View) {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = th.ground; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = th.fx.rock ? th.water : th.ground; ctx.fillRect(0, 0, w, h);
+    if (th.night > 0.4) { ctx.fillStyle = `rgba(10,6,20,${th.night * 0.5})`; ctx.fillRect(0, 0, w, h); }
     // bowl
     ctx.fillStyle = '#b98a2f'; ctx.beginPath(); ctx.arc(cx, cy, scale * 1.12, 0, Math.PI * 2); ctx.fill();
     const g = ctx.createRadialGradient(cx, cy, scale * 0.1, cx, cy, scale * 1.05);
@@ -32,11 +33,13 @@ export function create2D(canvas: HTMLCanvasElement, level: LevelDef): Renderer {
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, scale * 1.05, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#4a3424'; ctx.beginPath(); ctx.arc(cx, cy, scale * 0.06, 0, Math.PI * 2); ctx.fill();
     const wob = level.ripple * 0.014;
+    const rock = th.fx.rock ?? 0;
+    const rx = rock * Math.sin(v.t * 1.1), ry = rock * 0.6 * Math.sin(v.t * 0.9 + 1);
     level.fish.forEach((f, i) => {
       const p = fishPose(f, v.t);
       ctx.strokeStyle = 'rgba(107,78,46,0.45)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(cx, cy, p.radius * scale, 0, Math.PI * 2); ctx.stroke();
-      const jx = wob * Math.sin(v.t * 3.1 + i), jy = wob * Math.cos(v.t * 2.7 + i * 2);
+      const jx = wob * Math.sin(v.t * 3.1 + i) + rx, jy = wob * Math.cos(v.t * 2.7 + i * 2) + ry;
       const mx = (p.head.x + p.tail.x) / 2 + jx, my = (p.head.y + p.tail.y) / 2 + jy;
       const ang = Math.atan2(p.head.y - p.tail.y, p.head.x - p.tail.x);
       ctx.save(); ctx.translate(X(mx), Y(my)); ctx.rotate(-ang);
@@ -48,6 +51,19 @@ export function create2D(canvas: HTMLCanvasElement, level: LevelDef): Renderer {
       ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(L * 0.33, 0, L * 0.045, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     });
+    // the arena's weather, drawn simply
+    const fx = th.fx;
+    if (fx.lamps) for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.2; ctx.fillStyle = `rgba(255,217,138,${0.5 + 0.4 * Math.sin(v.t * 7 + i * 1.7)})`; ctx.beginPath(); ctx.arc(X(Math.cos(a) * 0.86), Y(Math.sin(a) * 0.86), 4, 0, Math.PI * 2); ctx.fill(); }
+    if (fx.fireflies) for (let i = 0; i < 24; i++) { ctx.fillStyle = `rgba(247,255,138,${0.5 + 0.4 * Math.sin(v.t * 4 + i)})`; ctx.beginPath(); ctx.arc(X(0.8 * Math.sin(v.t * 0.7 + i * 2.3)), Y(0.8 * Math.cos(v.t * 0.6 + i * 1.7)), 2.5, 0, Math.PI * 2); ctx.fill(); }
+    if (fx.kites) for (let i = 0; i < 2; i++) { const p = ((v.t * 0.12 + i * 0.5) % 1) * 3 - 1.5; ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.save(); ctx.translate(X(p), Y(0.4 * Math.sin(v.t * 0.8 + i * 2) - 0.2)); ctx.rotate(v.t * 0.5 + i); ctx.fillRect(-12, -12, 24, 24); ctx.restore(); }
+    if (fx.mist) { ctx.fillStyle = `rgba(255,255,255,${fx.mist * (0.18 + 0.12 * Math.sin(v.t * 0.5))})`; ctx.fillRect(0, 0, w, h); }
+    const parts = fx.rain ? 120 : fx.snow ? 90 : fx.sand ? 90 : 0;
+    for (let i = 0; i < parts; i++) {
+      const x0 = ((i * 97) % 1000) / 1000 * w, y0 = ((i * 57) % 1000) / 1000 * h;
+      if (fx.rain) { const y = (y0 + v.t * 700) % h; ctx.strokeStyle = 'rgba(220,230,240,0.5)'; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 - 2, y + 14); ctx.stroke(); }
+      else if (fx.snow) { const y = (y0 + v.t * 40) % h; ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillRect(x0 + 6 * Math.sin(v.t + i), y, 2.5, 2.5); }
+      else { const x = (x0 + v.t * 260) % w; ctx.fillStyle = 'rgba(230,195,138,0.7)'; ctx.fillRect(x, y0, 2, 2); }
+    }
     for (const m of v.marks) {
       ctx.fillStyle = m.hit === 'eye' ? '#ffd54a' : m.hit === 'head' ? '#ff9f43' : m.hit === 'fish' ? '#ffffff' : '#9fb4c4';
       ctx.beginPath(); ctx.arc(X(m.x), Y(m.y), 5, 0, Math.PI * 2); ctx.fill();

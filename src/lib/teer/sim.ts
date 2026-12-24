@@ -42,8 +42,10 @@ export interface LevelDef {
   fish: Fish[];
   /** seconds the arrow takes to reach the wheel */
   flight: number;
-  /** steady wind across the bowl, bowl units a second (the flag shows it) */
+  /** wind across the bowl, bowl units a second (the flag shows it) */
   wind: { x: number; y: number };
+  /** how much the wind comes and goes in gusts, 0 (steady) to 1 (from nothing to double); desert and festival arenas */
+  gust?: number;
   /** ripples on the water: 0 calm, 1 rough (they shake the picture, not the fish) */
   ripple: number;
   arrows: number;
@@ -142,11 +144,20 @@ function distToSegment(p: { x: number; y: number }, a: { x: number; y: number },
   return Math.hypot(p.x - (a.x + u * dx), p.y - (a.y + u * dy));
 }
 
-/** Where an arrow lands: the aim, pushed by the wind during the flight and by any shake. */
+/** The wind at a moment: steady, or rising and falling in gusts. */
+export function windAt(level: LevelDef, t: number): { x: number; y: number } {
+  const g = level.gust ?? 0;
+  if (!g) return level.wind;
+  const k = 1 + g * Math.sin(t * 1.3 + level.seed * 0.7);
+  return { x: level.wind.x * k, y: level.wind.y * k };
+}
+
+/** Where an arrow lands: the aim, pushed by the wind (as it blew when the arrow was let go) and by any shake. */
 export function impactOf(level: LevelDef, shot: Shot): { x: number; y: number } {
+  const w = windAt(level, shot.at);
   return {
-    x: shot.aim.x + level.wind.x * level.flight + (shot.shake?.x ?? 0),
-    y: shot.aim.y + level.wind.y * level.flight + (shot.shake?.y ?? 0),
+    x: shot.aim.x + w.x * level.flight + (shot.shake?.x ?? 0),
+    y: shot.aim.y + w.y * level.flight + (shot.shake?.y ?? 0),
   };
 }
 
@@ -188,7 +199,8 @@ export function scoreFor(level: LevelDef, results: ShotResult[], timeLeft: numbe
 /** The perfect aim for a shot let go at time `at` on fish `i`: lead the fish and allow for the wind. */
 export function perfectAim(level: LevelDef, at: number, i = 0): { x: number; y: number } {
   const eye = fishPose(level.fish[i], at + level.flight).eye;
-  return { x: eye.x - level.wind.x * level.flight, y: eye.y - level.wind.y * level.flight };
+  const w = windAt(level, at);
+  return { x: eye.x - w.x * level.flight, y: eye.y - w.y * level.flight };
 }
 
 /** How fast the eye of fish i moves at time t (bowl units a second). */
