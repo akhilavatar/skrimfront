@@ -11,7 +11,7 @@ import { makeLevel, PART_SIZE } from './maker';
 import { YAKSHA_QUESTIONS } from './yaksha';
 export { PART_SIZE };
 /** Parts made so far (10 when the game is complete). */
-export const PARTS_MADE = 8;
+export const PARTS_MADE = 9;
 const w = (...g: Wave[]): Wave[] => g;
 const lvl = (id: number, waves: Wave[][], time: number, o: Partial<LevelDef> = {}): LevelDef => ({
   id, part: 1, seed: id, brother: 'bhima', waves, time, arenaR: 9, kind: id % 10 === 0 ? 'challenge' : 'normal', ...o,
@@ -268,6 +268,28 @@ Object.assign(STORY, {
   7900: s8(7900, 'arjuna', [w({ kind: 'soldier', count: 3 }, { kind: 'archer', count: 2 }), w({ kind: 'champion', count: 1 })], 90, 'sunset_arrow', { duel: { name: 'jayadratha', style: 'sword', hp: 20, fades: true } }),
   7950: s8(7950, 'sahadeva', [w({ kind: 'soldier', count: 4 }), w({ kind: 'archer', count: 3 }, { kind: 'soldier', count: 2 })], 70, 'night_battle', { night: true, goal: 'survive', brothers: ALL5 }),
   8000: s8(8000, 'bhima', [w({ kind: 'soldier', count: 4, form: 'wedge' }), w({ kind: 'archer', count: 2 }, { kind: 'soldier', count: 2 }), w({ kind: 'elephant', count: 1 }, { kind: 'shield', count: 1 })], 130, 'finale_8', { kind: 'finale', night: true, brothers: ALL5 }),
+});
+
+/**
+ * Part 9's story levels: days 15 to 17. Drona's fall and the Narayanastra,
+ * Karna as commander, Bhima's vow against Duhshasana, and Arjuna and Karna.
+ * Drona's and Karna's ends are told in scenes; Duhshasana and Karna kneel and
+ * fade into light.
+ */
+const s9 = (id: number, brother: LevelDef['brother'], waves: Wave[][], time: number, title: string, o: Partial<LevelDef> = {}): LevelDef =>
+  ({ id, part: 9, seed: id, brother, waves, time, arenaR: 9.5, kind: 'story', title, ...o });
+Object.assign(STORY, {
+  8040: s9(8040, 'arjuna', [w({ kind: 'archer', count: 4, form: 'line' }), w({ kind: 'soldier', count: 4, form: 'wedge' }, { kind: 'chariot', count: 1 })], 100, 'drona_storm', { brothers: ALL5 }),
+  8100: s9(8100, 'bhima', [w({ kind: 'elephant', count: 1 }, { kind: 'soldier', count: 2 }), w({ kind: 'elephant', count: 2 })], 100, 'malava_elephants'),
+  8200: s9(8200, 'yudhishthira', [w({ kind: 'archer', count: 3 }, { kind: 'soldier', count: 2 }), w({ kind: 'archer', count: 3, form: 'line' })], 50, 'narayanastra', { goal: 'survive', brothers: ALL5 }),
+  8300: s9(8300, 'bhima', [w({ kind: 'soldier', count: 5, form: 'wedge' }), w({ kind: 'shield', count: 3 }, { kind: 'archer', count: 2 })], 100, 'karna_commander', { brothers: ALL5 }),
+  8400: s9(8400, 'sahadeva', [w({ kind: 'soldier', count: 3, form: 'line' }), w({ kind: 'chariot', count: 1 }, { kind: 'soldier', count: 2 })], 80, 'shalya_drives'),
+  8500: s9(8500, 'nakula', [w({ kind: 'soldier', count: 3 }), w({ kind: 'soldier', count: 2 }, { kind: 'archer', count: 1 })], 80, 'camp_of_the_king', { goal: 'protect' }),
+  8600: s9(8600, 'bhima', [w({ kind: 'soldier', count: 3 }), w({ kind: 'champion', count: 1 })], 100, 'duhshasana_duel', { duel: { name: 'duhshasana', style: 'mace', hp: 24, fades: true } }),
+  8700: s9(8700, 'arjuna', [w({ kind: 'archer', count: 4 }), w({ kind: 'chariot', count: 1 }, { kind: 'archer', count: 3 })], 90, 'karna_archers'),
+  8800: s9(8800, 'yudhishthira', [w({ kind: 'soldier', count: 4, form: 'line' }), w({ kind: 'chariot', count: 1 }, { kind: 'elephant', count: 1 })], 100, 'kripa_kritavarma', { brothers: ALL5 }),
+  8900: s9(8900, 'arjuna', [w({ kind: 'target', count: 7 }), w({ kind: 'target', count: 7 }), w({ kind: 'archer', count: 3, form: 'line' })], 70, 'arrow_rain'),
+  9000: s9(9000, 'arjuna', [w({ kind: 'archer', count: 3 }, { kind: 'soldier', count: 3 }), w({ kind: 'chariot', count: 1 }, { kind: 'archer', count: 2 }), w({ kind: 'champion', count: 1 })], 140, 'finale_9', { kind: 'finale', duel: { name: 'karna', style: 'bow', hp: 30, fades: true } }),
 });
 
 /** How many levels exist so far (players never see this number). */
