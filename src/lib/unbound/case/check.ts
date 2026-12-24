@@ -6,6 +6,7 @@
  * and no stage is a dead end. Round 12 adds the 15 to 30 minute time check.
  */
 import { accuse, answer, ask, askSuspect, canAsk, canAskSuspect, canFind, calm, chaseOver, culprit, fightOver, find, newCase, readClue, setEvidence, show, visit, type CaseState } from './engine';
+import { simulate } from '../fight/sim';
 import type { CaseDef, Tool } from './types';
 
 export interface CheckResult { ok: boolean; problems: string[]; state: CaseState; steps: number }
@@ -24,6 +25,12 @@ export function playCase(c: CaseDef, tools: Tool[] = []): CheckResult {
     ...c.witnesses.flatMap((w) => [w.place, ...w.questions.flatMap((q) => q.opens ?? [])]), ...c.suspects.flatMap((x) => [x.place, x.proof, ...(x.questions ?? []).flatMap((q) => q.opens ?? [])]), c.move.place, ...c.move.fights.map((f) => f.place)];
   for (const r of refs) if (!ids.has(r)) problems.push(`unknown id ${r}`);
   if (c.suspects.filter((x) => x.guilty).length !== 1) problems.push('needs exactly one culprit');
+  // every fight can be won by a good player, in reasonable time
+  c.move.fights.forEach((fd, i) => {
+    const r = simulate(fd.foes, (c.seed ^ ((i + 1) * 977)) >>> 0);
+    if (r.f.over !== 'won') problems.push(`fight ${i + 1} can't be won`);
+    else if (r.f.time > 120) problems.push(`fight ${i + 1} takes too long`);
+  });
   if (c.suspects.length < 2) problems.push('needs at least 2 suspects');
   if (problems.length) return { ok: false, problems, state: s, steps };
 

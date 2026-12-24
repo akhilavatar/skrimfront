@@ -273,12 +273,12 @@ const SKINS = ['#8d5524', '#a0662c', '#c68642', '#7a4a1f', '#b07040', '#9a5b2e']
 const CLOTHES = ['#b91c1c', '#1d4ed8', '#047857', '#a21caf', '#ca8a04', '#0e7490', '#9a3412', '#f8fafc', '#4b5563', '#be185d', '#65a30d', '#7c3aed'];
 const LEGS = ['#1f2937', '#374151', '#78350f', '#1e3a8a', '#f5f5f4', '#44403c'];
 
-interface Figure { g: THREE.Group; body: THREE.Group; legL: THREE.Group; legR: THREE.Group; armL: THREE.Group; armR: THREE.Group; kind: Actor['kind'] }
-type MatFn = (c: string, extra?: THREE.MeshLambertMaterialParameters) => THREE.MeshLambertMaterial;
-type GeoFn = <G extends THREE.BufferGeometry>(g: G) => G;
+export interface Figure { g: THREE.Group; body: THREE.Group; legL: THREE.Group; legR: THREE.Group; armL: THREE.Group; armR: THREE.Group; kind: Actor['kind'] }
+export type MatFn = (c: string, extra?: THREE.MeshLambertMaterialParameters) => THREE.MeshLambertMaterial;
+export type GeoFn = <G extends THREE.BufferGeometry>(g: G) => G;
 
 /** A low-poly person: legs that swing, a body, a head, arms; the officer wears a dark jacket with a made-up Crime Branch patch. */
-function figure(kind: Actor['kind'], tint: number, low: boolean, mat: MatFn, geo: GeoFn): Figure {
+export function figure(kind: Actor['kind'], tint: number, low: boolean, mat: MatFn, geo: GeoFn): Figure {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const seg = low ? 5 : 7;
   const officer = kind === 'officer';
