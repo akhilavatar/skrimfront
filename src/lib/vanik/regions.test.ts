@@ -3,7 +3,7 @@ import { playChecker } from './checker';
 import { makeMap } from './maps';
 import { REGIONS } from './regions';
 import { getScenario } from './scenarios';
-import { goalMet, newGame, network } from './sim';
+import { closed, goalMet, HILL_ROAD_COST, newGame, network } from './sim';
 import { GOODS } from './goods';
 import { T } from './i18n';
 import { NOTES } from './notes';
@@ -50,4 +50,14 @@ describe('Vanik regions 2 to 10', () => {
       expect(kinds.size).toBeGreaterThanOrEqual(18);
     });
   }
+  it('in hill regions, a heavy monsoon closes the long hill roads as well as the boats', () => {
+    for (const reg of REGIONS.filter((r) => r.hillRoads)) {
+      const map = makeMap(reg.id, 1);
+      const s = newGame({ level: 0, region: reg.id, seed: 1, towns: map.towns, links: map.links, turns: 1, actions: 2, start: { town: 0, money: 100 }, bots: [], goal: { kind: 'money', target: 1 } });
+      s.card = { monsoon: 'heavy', boosts: [] };
+      for (const l of map.links) expect(closed(s, l.id)).toBe(l.kind === 'boat' || l.cost >= HILL_ROAD_COST);
+      s.card = { monsoon: 'good', boosts: [] };
+      for (const l of map.links) expect(closed(s, l.id)).toBe(false);
+    }
+  });
 });

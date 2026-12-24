@@ -192,9 +192,13 @@ function freshDemand(def: ScenarioDef, card: SeasonCard): State['demand'] {
   return d;
 }
 
-/** A link that can't be used this season (river boats in a heavy monsoon). */
+/** Hill cart roads this long or longer close in a heavy monsoon, in hill regions. */
+export const HILL_ROAD_COST = 30;
+/** A link that can't be used this season: river boats in a heavy monsoon, and in hill regions the long hill roads too (landslides). */
 export function closed(s: State, linkId: number): boolean {
-  return s.card.monsoon === 'heavy' && linkOf(s.def, linkId).kind === 'boat';
+  if (s.card.monsoon !== 'heavy') return false;
+  const l = linkOf(s.def, linkId);
+  return l.kind === 'boat' || (!!regionOf(s.def.region).hillRoads && l.cost >= HILL_ROAD_COST);
 }
 
 export function clone(s: State): State {

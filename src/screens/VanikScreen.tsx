@@ -505,7 +505,7 @@ export function SeasonBanner({ card, def, turn }: { card: SeasonCard; def: Scena
       <p className="text-white text-xs font-black">{MONSOON_ICON[card.monsoon]} {t(`${MONSOON_KEY[card.monsoon]}Short`)}{card.boosts.length ? ` · 🎉 ${card.boosts.map((b) => t(townOf(def, b.town).name)).join(', ')}` : ''}</p>
       {open && (
         <div className="mt-1 space-y-0.5">
-          <p className="text-white/75 text-[11px]">{t(MONSOON_KEY[card.monsoon], { farm: [...new Set(def.towns.flatMap((x) => x.makes))].filter((g) => FARM_GOODS.includes(g)).map((g) => t(g)).join(', ') || t('farmNone'), staple: t(regionOf(def.region).staple) })}</p>
+          <p className="text-white/75 text-[11px]">{t(card.monsoon === 'heavy' && regionOf(def.region).hillRoads ? 'mHeavyHills' : MONSOON_KEY[card.monsoon], { farm: [...new Set(def.towns.flatMap((x) => x.makes))].filter((g) => FARM_GOODS.includes(g)).map((g) => t(g)).join(', ') || t('farmNone'), staple: t(regionOf(def.region).staple) })}</p>
           {card.boosts.map((b) => (
             <p key={`${b.town}-${b.good}`} className="text-amber-200/90 text-[11px]">{GOODS[b.good].emoji} {t(`boost_${b.why}`, { town: t(townOf(def, b.town).name), n: b.extra, good: t(b.good), p: BOOST_PRICE })}</p>
           ))}

@@ -26,6 +26,8 @@ export interface RegionDef {
   sky: string;
   /** about how many river towns a map has */
   rivers: number;
+  /** hill country: landslides close the long cart roads in a heavy monsoon */
+  hillRoads?: boolean;
 }
 
 export const REGIONS: RegionDef[] = [
@@ -70,6 +72,12 @@ export const REGIONS: RegionDef[] = [
     towns: ['tPatkhali', 'tDhanpukur', 'tMachhghat', 'tMatirhat', 'tNodiganj', 'tCharpara', 'tShaplagram', 'tBelekhali', 'tKashban', 'tJoldanga', 'tNoukapara', 'tSonadighi', 'tIlishpur', 'tKadamghat', 'tBanshpukur', 'tMeghdanga', 'tTalpukur', 'tShitalhat', 'tDheuchar', 'tAmrabagan', 'tPadmachar', 'tKhejurhat', 'tGhatbari', 'tNodirhat'],
     maps: [{ key: 'map_b1', emoji: '🌿' }, { key: 'map_b2', emoji: '🛶' }, { key: 'map_b3', emoji: '🍚' }, { key: 'map_b4', emoji: '🐟' }, { key: 'map_b5', emoji: '🏭' }, { key: 'map_b6', emoji: '🚂' }, { key: 'map_b7', emoji: '🏺' }, { key: 'map_b8', emoji: '📦' }, { key: 'map_b9', emoji: '☀️' }, { key: 'map_b10', emoji: '🎪' }],
     ground: '#3f5f3a', rim: '#1d4ed8', sky: '#dbeafe', rivers: 6,
+  },
+  {
+    id: 7, name: 'region7', emoji: '🍵', goods: ['tea', 'ginger', 'silk', 'bamboo'], staple: 'ginger',
+    towns: ['tChaibari', 'tAdagaon', 'tMugapara', 'tBanhpur', 'tMeghpahar', 'tKuwolighat', 'tPhulpahar', 'tSonsuti', 'tNodipar', 'tJharnagaon', 'tPahartoli', 'tSobujbari', 'tKuhipur', 'tPatgaon', 'tRonghat', 'tTilapahar', 'tChandkhola', 'tBorpahar', 'tSuwagaon', 'tMoinapara', 'tKopouphul', 'tPaharHaat', 'tNirjhar', 'tSaatpahar'],
+    maps: [{ key: 'map_ne1', emoji: '🍵' }, { key: 'map_ne2', emoji: '🛶' }, { key: 'map_ne3', emoji: '🫚' }, { key: 'map_ne4', emoji: '🧣' }, { key: 'map_ne5', emoji: '🏭' }, { key: 'map_ne6', emoji: '🚂' }, { key: 'map_ne7', emoji: '🎍' }, { key: 'map_ne8', emoji: '📦' }, { key: 'map_ne9', emoji: '☀️' }, { key: 'map_ne10', emoji: '🎪' }],
+    ground: '#2d4a2b', rim: '#4d7c0f', sky: '#e0f2fe', rivers: 3, hillRoads: true,
   },
 ];
 
