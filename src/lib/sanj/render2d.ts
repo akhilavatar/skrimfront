@@ -63,7 +63,7 @@ export function create2D(canvas: HTMLCanvasElement, level: LevelDef, size?: { w:
         const def = KHOKHLE[k.kind];
         items.push({ depth: depth(k.x, k.z), draw: () => {
           if (k.state === 'windup') { const p = P(k.x, k.z); ctx.strokeStyle = 'rgba(239,68,68,0.85)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(p.x, p.y, 0.55 * sc, 0.55 * sc * tilt, 0, 0, Math.PI * 2); ctx.stroke(); }
-          const col = k.kind === 'helmet' ? '#6b7280' : k.kind === 'bloated' ? '#a3ab92' : k.kind === 'screamer' ? '#a5a1b8' : k.kind === 'crawler' ? '#7f8a80' : '#9aa39b';
+          const col = k.kind === 'raat' ? '#4b5563' : k.kind === 'jal' ? '#7d9a9e' : k.kind === 'helmet' ? '#6b7280' : k.kind === 'bloated' ? '#a3ab92' : k.kind === 'screamer' ? '#a5a1b8' : k.kind === 'crawler' ? '#7f8a80' : '#9aa39b';
           disc(k.x, k.z, def.r, col, k.state === 'crumble' ? Math.max(0, 1 - k.t / CRUMBLE_T) : seen(s, k) ? 1 : 0.12);
         } });
       }
@@ -75,7 +75,8 @@ export function create2D(canvas: HTMLCanvasElement, level: LevelDef, size?: { w:
         g.addColorStop(0, 'rgba(5,10,25,0)'); g.addColorStop(1, 'rgba(5,10,25,0.78)');
         ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
       }
-      if (level.weather === 'fog') { ctx.fillStyle = 'rgba(226,232,240,0.28)'; ctx.fillRect(0, 0, W, H); }
+      if (level.weather === 'fog' || level.weather === 'snow') { ctx.fillStyle = 'rgba(226,232,240,0.28)'; ctx.fillRect(0, 0, W, H); }
+      if (level.weather === 'sand') { ctx.fillStyle = 'rgba(232,194,138,0.35)'; ctx.fillRect(0, 0, W, H); }
       for (const sh of s.shots) { const p = P(sh.x, sh.z, 0.9); ctx.fillStyle = '#57534e'; ctx.beginPath(); ctx.arc(p.x, p.y, 0.08 * sc, 0, Math.PI * 2); ctx.fill(); }
       if (h.swing >= 0 && !Wp.ranged) {
         const p = P(h.x, h.z), reach = (h.big ? Wp.big.reach : Wp.reach) * sc;

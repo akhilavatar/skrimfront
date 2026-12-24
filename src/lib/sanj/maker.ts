@@ -11,7 +11,7 @@
  */
 import type { Block, Goal, KhokhlaGroup, KhokhlaKind, LevelDef, LevelKind, VehicleKind } from './engine';
 import { build, type Spec } from './levels';
-import { openSpots, type MapStyle } from './mapgen';
+import { openSpots, type Look, type MapStyle } from './mapgen';
 import { rng } from './rng';
 import { SEED_SKIPS } from './skips';
 
@@ -64,9 +64,13 @@ export const TEMPLATES: Template[] = [
   { key: 'last_bus', goal: 'rescue', people: [4, 5], groups: 1, waves: true, favour: { runner: 2 } },
 ];
 
-/** Which Khokhle can appear at a local mission (1..1000) of a region. */
+/** How each region's streets look. */
+export const REGION_LOOK: Look[] = ['city', 'village', 'delta', 'delta', 'ghat', 'desert', 'farm', 'delta', 'tea', 'himalaya'];
+/** Which Khokhle can appear at a local mission (1..1000) of a region. The water ones rise in the delta regions. */
 export function kindsAt(local: number, region: number): KhokhlaKind[] {
-  return KINDS_FROM.filter(([, at]) => region > 1 || local >= at).map(([k]) => k);
+  const ks = KINDS_FROM.filter(([, at]) => region > 1 || local >= at).map(([k]) => k);
+  if (region >= 3 && REGION_LOOK[region - 1] === 'delta' && local >= 5) ks.push('jal');
+  return ks;
 }
 
 const pick = <T,>(r: () => number, xs: T[]) => xs[Math.floor(r() * xs.length)];
@@ -105,9 +109,10 @@ export function makeFrom(o: { n: number; region: number; local: number; seed: nu
   if (!tpl) {
     // a district boss: Bhaari with a few Khokhle around; the finale adds more that keep coming
     const groups: KhokhlaGroup[] = [{ kind: 'bhaari', count: 1 }, group(), group()];
+    const style: MapStyle = { w: 22, h: 14, clutter: 10, look: REGION_LOOK[region - 1] ?? 'city' };
     sp = kind === 'finale'
-      ? { goal: 'clear', groups: [...groups, group()], waves: { groups: [group(), group(), group()], every: 14 }, time: 120, title: 'finale' }
-      : { goal: 'clear', groups, time: 80, title: 'boss' };
+      ? { goal: 'clear', groups: [...groups, group()], waves: { groups: [group(), group(), group()], every: 14 }, time: 120, title: 'finale', style }
+      : { goal: 'clear', groups, time: 80, title: 'boss', style };
   } else {
     const extra = Math.floor(d * 3 + (kind === 'challenge' ? 1 : 0));
     const groups = tpl.goal === 'survive' ? [] : Array.from({ length: (tpl.groups ?? 1) + extra }, () => group(tpl.favour));
@@ -115,7 +120,7 @@ export function makeFrom(o: { n: number; region: number; local: number; seed: nu
     const crates = tpl.crates ? between(r, tpl.crates) : 0;
     const waveCount = tpl.goal === 'survive' ? 3 + Math.floor(d * 3) + (kind === 'challenge' ? 1 : 0) : tpl.waves ? 1 + Math.floor(d * 2) : 0;
     const waves = waveCount ? { groups: Array.from({ length: waveCount }, () => group(tpl.favour)), every: tpl.goal === 'survive' ? 11 : 15 } : undefined;
-    const style: MapStyle = { w: 22, h: 14, clutter: 10, ...tpl.style };
+    const style: MapStyle = { w: 22, h: 14, clutter: 10, look: REGION_LOOK[region - 1] ?? 'city', ...tpl.style };
     // time: enough to walk to everyone and back, with room to fight
     const time = tpl.goal === 'survive' ? Math.max(40, waveCount * 11 + 6)
       : Math.round(30 + people * 9 + crates * 6 + groups.reduce((a, g) => a + g.count, 0) * 4 + (waves ? 15 : 0));
@@ -144,8 +149,16 @@ export function addConditions(l: LevelDef, local: number, region: number, seed: 
   const out: LevelDef = { ...l };
   const later = region > 1;
   const w = r();
-  if (later || local >= 120) out.weather = w < 0.2 ? 'rain' : w < 0.34 ? 'fog' : undefined;
-  if ((later || local >= 200) && l.kind !== 'boss' && l.kind !== 'finale' && r() < 0.2) out.night = true;
+  // the desert has sandstorms in place of fog; the mountains snow in place of rain
+  if (later || local >= 120) out.weather = w < 0.2 ? (region === 10 ? 'snow' : 'rain') : w < 0.34 ? (region === 6 ? 'sand' : 'fog') : undefined;
+  if ((later || local >= 200) && l.kind !== 'boss' && l.kind !== 'finale' && r() < 0.2) {
+    out.night = true;
+    // from region 2 the night ones come out on night missions
+    if (later) {
+      const at = openSpots(l.map, seed + 11, 1, 6, 3, [...l.people, ...l.crates]);
+      if (at.length) out.khokhle = [...l.khokhle, { kind: 'raat', count: 1 + Math.floor(r() * 2), at: at[0] }];
+    }
+  }
   const watery = l.map.blocks.some((b) => b.kind === 'water');
   if (watery && (later || local >= 150) && r() < 0.5) {
     const at = openSpots(l.map, seed + 9, 2, 3, 4, [...l.people, ...l.crates]);

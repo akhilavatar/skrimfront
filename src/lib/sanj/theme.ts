@@ -18,7 +18,7 @@ export interface Region {
   night: number;
 }
 export const REGIONS: Region[] = [
-  { region: 1, emoji: '🕌', sky: ['#f6c48b', '#fde9cc'], ground: '#c9a978', road: '#a8957c', walls: ['#f1dfc0', '#e8c89a', '#f6e7d0', '#d9b48a'], roofs: ['#b45309', '#0f766e', '#be123c', '#7c2d12'], night: 0 },
+  { region: 1, emoji: '🏙️', sky: ['#f6c48b', '#fde9cc'], ground: '#c9a978', road: '#a8957c', walls: ['#f1dfc0', '#e8c89a', '#f6e7d0', '#d9b48a'], roofs: ['#b45309', '#0f766e', '#be123c', '#7c2d12'], night: 0 },
   { region: 2, emoji: '🌾', sky: ['#c7d99a', '#f0f4dc'], ground: '#b59a63', road: '#a08560', walls: ['#f5ead2', '#e6d3a8', '#f0e0c0'], roofs: ['#9a3412', '#a16207', '#78350f'], night: 0 },
   { region: 3, emoji: '⛵', sky: ['#9ed3c8', '#e3f5ef'], ground: '#8fae6b', road: '#a6967a', walls: ['#f2e8d5', '#e7dcc0', '#d4e6d0'], roofs: ['#b91c1c', '#15803d', '#92400e'], night: 0 },
   { region: 4, emoji: '🛶', sky: ['#7fb7a8', '#d6ece3'], ground: '#5f8f4e', road: '#8a8270', walls: ['#f4f0e6', '#e2d9c3', '#cfe3d6'], roofs: ['#991b1b', '#7c2d12', '#166534'], night: 0.1 },

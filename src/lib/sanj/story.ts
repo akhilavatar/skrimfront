@@ -7,8 +7,12 @@
  * The story ends on hope. Region 1's scenes are here; each later round adds
  * its region's scenes.
  */
-export type Speaker = 'anjali' | 'bhimanna' | 'salma' | 'radio' | 'child' | 'elder' | 'narrator';
-export const SPEAKER_EMOJI: Record<Speaker, string> = { anjali: '🩺', bhimanna: '🌾', salma: '🔧', radio: '📻', child: '🧒', elder: '👵', narrator: '🌿' };
+export type Speaker = 'anjali' | 'bhimanna' | 'salma' | 'radio' | 'child' | 'elder' | 'narrator' | 'kamala' | 'yusuf' | 'mary' | 'lakhan' | 'rupa' | 'gurdeep' | 'mitali' | 'tenzin';
+export const SPEAKER_EMOJI: Record<Speaker, string> = {
+  anjali: '🩺', bhimanna: '🌾', salma: '🔧', radio: '📻', child: '🧒', elder: '👵', narrator: '🌿',
+  // people who join through rescues, one in each region
+  kamala: '📚', yusuf: '🚌', mary: '🍲', lakhan: '🛠️', rupa: '🐪', gurdeep: '🚜', mitali: '🛶', tenzin: '🧭',
+};
 export interface Line { who: Speaker; text: string }
 export interface Scene { id: string; at: number; when: 'before' | 'after'; title: string; lines: Line[] }
 
@@ -74,6 +78,60 @@ export const SCENES: Scene[] = [
     { who: 'narrator', text: 'Deccan Nagar was free. The camp elected a council, the school opened, and the kitchen fed everyone.' },
     { who: 'bhimanna', text: 'My village is out there. The fields, the lake. Let’s go.' },
     { who: 'anjali', text: 'Pack the medicines. Next stop: the villages of Telangana.' },
+  ] },
+  // ---------------------------------------------------------------- region 2: the villages of Telangana
+  { id: 'r2-road', at: 1001, when: 'before', title: 'The road to the villages', lines: [
+    { who: 'narrator', text: 'The team left Deccan Nagar on foot, with a cart of medicines. The fields were green, but the villages were silent.' },
+    { who: 'bhimanna', text: 'This is Pedda Cheruvu, the big lake. My village is three hills away. Let’s go slowly.' },
+    { who: 'anjali', text: 'Villages are spread out. People will be hiding in sheds and on rooftops. Look everywhere.' },
+  ] },
+  { id: 'r2-night', at: 1050, when: 'before', title: 'Eyes in the dark', lines: [
+    { who: 'salma', text: 'Out here, some of them only come out at night. Fast ones, with eyes that shine.' },
+    { who: 'bhimanna', text: 'The night ones. My uncle called them that on the radio before the line went dead.' },
+    { who: 'anjali', text: 'Then we keep our lanterns close and our team closer.' },
+  ] },
+  { id: 'r2-teacher', at: 1100, when: 'after', title: 'The teacher of Rayi Palli', lines: [
+    { who: 'kamala', text: 'You beat that giant! I’m Kamala. I taught at the school here for twenty years. Forty children are hiding in the school store room.' },
+    { who: 'anjali', text: 'Then forty children are coming to the camp, and so are you. We need a teacher.' },
+    { who: 'kamala', text: 'Only if the camp school has a proper blackboard.' },
+  ] },
+  { id: 'r2-tractor', at: 1200, when: 'before', title: 'A tractor that still starts', lines: [
+    { who: 'salma', text: 'A tractor! The battery is flat, but give me a minute… there.' },
+    { who: 'bhimanna', text: 'Nobody drives a tractor like a farmer. Everyone on!' },
+  ] },
+  { id: 'r2-harvest', at: 1333, when: 'before', title: 'The harvest waits', lines: [
+    { who: 'elder', text: 'The paddy is ready, but nobody dares go to the fields.' },
+    { who: 'bhimanna', text: 'Then we clear the fields first, and the camp eats rice this winter.' },
+  ] },
+  { id: 'r2-radio', at: 1500, when: 'before', title: 'The voice again', lines: [
+    { who: 'radio', text: '…the herb grows in one valley only… seeds must be planted in every region on the way… or the cure won’t last…' },
+    { who: 'anjali', text: 'Seeds in every region. So we can’t just run north. We have to rebuild as we go.' },
+    { who: 'kamala', text: 'Then my children will plant the first ones. They’re good at gardening.' },
+  ] },
+  { id: 'r2-bhimanna-home', at: 1640, when: 'before', title: 'Bhimanna’s village', lines: [
+    { who: 'bhimanna', text: 'Velugu Palli. My house is the one with the blue door. My wife and son… I sent them to my sister’s before all this.' },
+    { who: 'anjali', text: 'Then let’s make sure the road to your sister’s village is safe.' },
+  ] },
+  { id: 'r2-reunion', at: 1700, when: 'after', title: 'A blue door', lines: [
+    { who: 'narrator', text: 'At his sister’s house, behind a barricade of rice sacks, Bhimanna’s family was waiting. Nobody spoke for a long time.' },
+    { who: 'child', text: 'Appa! You came back!' },
+    { who: 'bhimanna', text: 'I told you I would. Now come, there’s a camp with a school.' },
+  ] },
+  { id: 'r2-well', at: 1750, when: 'before', title: 'Clean water', lines: [
+    { who: 'salma', text: 'The old step well still has clean water. If we clear the lanes around it, three villages can drink.' },
+  ] },
+  { id: 'r2-fair', at: 1900, when: 'before', title: 'The village fair ground', lines: [
+    { who: 'kamala', text: 'The fair ground is full of them. They wander in circles, like they remember the fair.' },
+    { who: 'anjali', text: 'They were people once. They still are, somewhere inside. That’s why we need the cure.' },
+  ] },
+  { id: 'r2-finale', at: 2000, when: 'before', title: 'The lake road', lines: [
+    { who: 'narrator', text: 'Every Khokhla from the villages has gathered on the lake road, the only way east to the river.' },
+    { who: 'bhimanna', text: 'Clear the lake road, and the villages are free.' },
+  ] },
+  { id: 'r2-leave', at: 2000, when: 'after', title: 'East to the Godavari', lines: [
+    { who: 'narrator', text: 'The villages of Telangana were free. Kamala’s school planted the first Sanjeevani seed bed, waiting for real seeds.' },
+    { who: 'salma', text: 'The river is east. Boats will be faster than walking.' },
+    { who: 'anjali', text: 'Then we go to the Godavari.' },
   ] },
 ];
 
