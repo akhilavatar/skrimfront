@@ -7,7 +7,7 @@
  * (x, h, -y).
  */
 import * as THREE from 'three';
-import { LANE, type OverDef } from './sim';
+import { endHOf, LANE, sideHOf, type OverDef } from './sim';
 import { gullyTheme } from './theme';
 import { anyBowler } from './maker';
 import { BALL_COLOUR, KID_COLOURS, type Renderer, type RenderOptions, type View } from './view';
@@ -40,6 +40,7 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
   const th = gullyTheme(over.gully);
   const low = opts.quality === 'low';
   const half = over.lane.width / 2, end = over.lane.end;
+  const SH = sideHOf(over), EH = endHOf(over);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1.25 : opts.quality === 'medium' ? 1.75 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -75,11 +76,11 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
     let k = side === -1 ? 0 : 3;
     for (let y = -4; y < end; y += houseLen, k++) {
       const len = Math.min(houseLen, end - y);
-      const box = new THREE.Mesh(new THREE.BoxGeometry(2, LANE.sideH, len - 0.04), lambert(th.houses[k % th.houses.length]));
-      box.position.copy(P(side * (half + 1), y + len / 2, LANE.sideH / 2)); scene.add(box);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(2, SH, len - 0.04), lambert(th.houses[k % th.houses.length]));
+      box.position.copy(P(side * (half + 1), y + len / 2, SH / 2)); scene.add(box);
       // a parapet on the top
       const lip = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.14, len), lambert('#e7e5e4'));
-      lip.position.copy(P(side * (half + 1), y + len / 2, LANE.sideH + 0.07)); scene.add(lip);
+      lip.position.copy(P(side * (half + 1), y + len / 2, SH + 0.07)); scene.add(lip);
       if (k % 2 === 0 && y > 0) {
         const door = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.9), lambert('#7c2d12'));
         door.position.copy(P(side * (half - 0.005), y + 1.4, 0.95)); door.rotation.y = side === -1 ? Math.PI / 2 : -Math.PI / 2; scene.add(door);
@@ -101,18 +102,18 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
   });
 
   // the end house: its wall is the FOUR, its roof the SIX
-  const endWall = new THREE.Mesh(new THREE.BoxGeometry(over.lane.width + 4, LANE.endH, LANE.roof), lambert(th.houses[2 % th.houses.length]));
-  endWall.position.copy(P(0, end + LANE.roof / 2, LANE.endH / 2)); scene.add(endWall);
+  const endWall = new THREE.Mesh(new THREE.BoxGeometry(over.lane.width + 4, EH, LANE.roof), lambert(th.houses[2 % th.houses.length]));
+  endWall.position.copy(P(0, end + LANE.roof / 2, EH / 2)); scene.add(endWall);
   const roofGeo = new THREE.BoxGeometry(over.lane.width + 4.4, 0.18, LANE.roof * 1.15);
   const roof = new THREE.Mesh(roofGeo, lambert(th.roof));
-  roof.position.copy(P(0, end + LANE.roof / 2, LANE.endH + 0.75)); roof.rotation.x = 0.38; scene.add(roof);
+  roof.position.copy(P(0, end + LANE.roof / 2, EH + 0.75)); roof.rotation.x = 0.38; scene.add(roof);
   const endDoor = new THREE.Mesh(new THREE.PlaneGeometry(1, 2), lambert('#78350f'));
   endDoor.position.copy(P(1.6, end - 0.01, 1)); scene.add(endDoor);
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.5), new THREE.MeshBasicMaterial({ color: th.accent }));
   sign.position.copy(P(-1.2, end - 0.01, 2.3)); scene.add(sign);
   // a water tank on the roof, and a far skyline
   const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.9, 12), lambert('#1f2937'));
-  tank.position.copy(P(-2.6, end + 2.5, LANE.endH + 1.4)); scene.add(tank);
+  tank.position.copy(P(-2.6, end + 2.5, EH + 1.4)); scene.add(tank);
   for (let i = 0; i < 7; i++) {
     const hgt = 4 + ((i * 37) % 5);
     const b = new THREE.Mesh(new THREE.BoxGeometry(3, hgt, 3), lambert(th.houses[(i + 1) % th.houses.length]));
@@ -156,6 +157,25 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
         c.position.set(-ob.w / 2 + 0.8 + i * (ob.w - 1.6) / 4, ob.h - 0.3, 0); g.add(c);
       }
     }
+  }
+
+  // what makes each gully look like itself
+  if (over.gully === 3) {
+    // thatch on the mud huts, fields beyond, and a haystack for a roof
+    for (const side of [-1, 1]) for (let y = 0; y < end; y += 5) {
+      const th3 = new THREE.Mesh(new THREE.ConeGeometry(1.6, 1.2, 4), lambert('#ca8a04')); th3.position.copy(P(side * (half + 1), y + 2.5, SH + 0.6)); th3.rotation.y = Math.PI / 4; scene.add(th3);
+    }
+    const hay = new THREE.Mesh(new THREE.SphereGeometry(2.4, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), lambert('#eab308')); hay.position.copy(P(0, end + 2, EH - 0.2)); scene.add(hay);
+    const field = new THREE.Mesh(new THREE.PlaneGeometry(80, 40), lambert('#65a30d')); field.rotation.x = -Math.PI / 2; field.position.set(0, -0.02, -(end + 15)); scene.add(field);
+  } else if (over.gully === 4) {
+    // a terrace: water tanks and the city far below the edges
+    for (const [x, y] of [[-half - 1.5, 6], [half + 1.5, 15]]) { const t4 = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 1.4, 14), lambert('#1f2937')); t4.position.copy(P(x, y, 0.7)); scene.add(t4); }
+    const city = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), lambert('#94a3b8')); city.rotation.x = -Math.PI / 2; city.position.set(0, -12, -20); scene.add(city);
+  } else if (over.gully === 5) {
+    // the sea behind the boat
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(120, 60), new THREE.MeshLambertMaterial({ color: '#0369a1', emissive: '#0c4a6e', emissiveIntensity: 0.2 }));
+    sea.rotation.x = -Math.PI / 2; sea.position.set(0, -0.05, -(end + 32)); scene.add(sea);
+    const sail = new THREE.Mesh(new THREE.ConeGeometry(1.2, 3, 3), lambert('#fef3c7')); sail.position.copy(P(1, end + 2, EH + 1.6)); scene.add(sail);
   }
 
   // stumps: a wooden crate with three sticks, behind the batter

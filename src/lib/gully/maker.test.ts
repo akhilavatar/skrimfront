@@ -26,8 +26,14 @@ describe('Gully Cricket over maker', () => {
   it('no lane objects or rules before they are introduced', () => {
     for (let n = HAND_MADE.length + 1; n < 15; n++) { expect(getOver(n).objects?.length ?? 0).toBe(0); expect(getOver(n).rule).toBeUndefined(); }
   });
-  it('only 1,000 overs exist so far (never shown to players)', () => {
-    expect(oversAvailable()).toBe(1000);
+  it('gullies 2 to 5 pass the checker too, each with its own shape', () => {
+    for (let n = 1001; n <= 5000; n++) { const o = getOver(n); const r = check(o); expect(r.ok, `over ${n}: ${r.reason}`).toBe(true); }
+    expect(getOver(3500).lane.sideH).toBe(1.1);
+    expect(getOver(3500).windows.length).toBe(0);
+    expect(getOver(4500).lane.ground).toBeLessThan(1);
+  });
+  it('5,000 overs exist so far (never shown to players)', () => {
+    expect(oversAvailable()).toBe(5000);
   });
   it('daily and weekly overs are the same for everyone on that day or week', () => {
     expect(dailyOver('2027-01-05').target).toBe(dailyOver('2027-01-05').target);

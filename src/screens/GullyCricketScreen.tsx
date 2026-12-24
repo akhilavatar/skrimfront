@@ -26,7 +26,7 @@ import { anyBowler, dailyKey, dailyOver, weekKey, weeklyOver } from '../lib/gull
 import { GULLIES, gullyTheme } from '../lib/gully/theme';
 import { cachedAll, gullyOpen, highestDone, levelOpen, loadAll, nextInGully, saveLevel, starsAt, UNLOCK_AFTER, type GullyProgress } from '../lib/gully/progress';
 import { GullySound, loadSound, saveSound } from '../lib/gully/sound';
-import { useGullyT } from '../lib/gully/i18n';
+import { T as GT, useGullyT } from '../lib/gully/i18n';
 import type { Renderer, View } from '../lib/gully/view';
 import { afterBall, preBall, type Line } from '../lib/gully/commentary';
 
@@ -44,7 +44,7 @@ const specialStars = (w: Special) => { try { return Number(localStorage.getItem(
 function newThings(o: OverDef): string[] {
   let seen: string[] = [];
   try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); } catch { /* ignore */ }
-  const here = [...new Set([...(o.objects ?? []).map((x) => x.kind), ...(o.rule ? [o.rule] : [])])];
+  const here = [...new Set([...(o.gully > 1 ? [`gully${o.gully}`] : []), ...(o.objects ?? []).map((x) => x.kind), ...(o.rule ? [o.rule] : [])])];
   return here.filter((k) => !seen.includes(k));
 }
 function markSeen(keys: string[]) {
@@ -256,7 +256,9 @@ function OverView({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: 
     const obj = o.object !== undefined ? t(`obj_${over.objects?.[o.object]?.kind}`) : '';
     const win = over.window + kit.bat.feel.window;
     const timing = o.err === null || o.how === 'miss' || o.how === 'bowled' ? undefined : Math.abs(o.err) < win * 0.15 ? t('perfect') : o.err < 0 ? t('early') : t('late');
-    setToast({ text: t(`how_${o.how}`, { r: o.runs, name, obj }), sub: timing, tone: o.out ? 'bad' : o.runs >= 4 ? 'good' : 'plain', key: Date.now(), err: o.how === 'miss' || o.how === 'bowled' ? null : o.err });
+    // some gullies have their own words (over the terrace edge, into the fishing boat)
+    const howKey = GT[`how_${o.how}_g${over.gully}`] ? `how_${o.how}_g${over.gully}` : `how_${o.how}`;
+    setToast({ text: t(howKey, { r: o.runs, name, obj }), sub: timing, tone: o.out ? 'bad' : o.runs >= 4 ? 'good' : 'plain', key: Date.now(), err: o.how === 'miss' || o.how === 'bowled' ? null : o.err });
     setCom(afterBall(over, stateRef.current, o.how, o.runs, name).map((l) => ({ ...l, vars: { ...l.vars, obj } })));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [over, t, kit]);

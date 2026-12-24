@@ -67,7 +67,12 @@ export interface OverDef {
   target: number;
   /** timing: how far from perfect (seconds, either way) a swing still connects */
   window: number;
-  lane: { width: number; end: number };
+  /**
+   * The lane: its width and length, and (where a gully differs) how high the
+   * side walls and the end wall are, and how far a ball rolls on its ground
+   * (sand slows it).
+   */
+  lane: { width: number; end: number; sideH?: number; endH?: number; ground?: number };
   windows: LaneWindow[];
   fielders: Fielder[];
   kind: OverKind;
@@ -80,6 +85,8 @@ export const LANE = { pitch: 14, roof: 4, sideH: 3.2, endH: 3 };
 export const RUNUP = 1.3;
 export const BALLS = 6;
 export const WICKETS = 2;
+export const sideHOf = (o: OverDef) => o.lane.sideH ?? LANE.sideH;
+export const endHOf = (o: OverDef) => o.lane.endH ?? LANE.endH;
 /** How far a timing miss can turn the shot (degrees, at the edge of the window). */
 export const SPAN = 45;
 /** How much the line of the ball turns the shot (degrees, at line ±1). */
@@ -197,7 +204,7 @@ function resolveShot(over: OverDef, d: Delivery, shot: Shot, bat: BatFeel): Outc
 
   const objects = over.objects ?? [];
   if (!shot.loft) {
-    const D = (0.45 + 0.55 * q) * groundMax(d, over.ball) * bat.power;
+    const D = (0.45 + 0.55 * q) * groundMax(d, over.ball) * bat.power * (over.lane.ground ?? 1);
     // a low object in the way stops the ball first
     let block = -1, blockS = Infinity;
     objects.forEach((ob, i) => { if (LOW.includes(ob.kind)) { const s = rayBox(angle, ob); if (s < blockS) { blockS = s; block = i; } } });
@@ -222,12 +229,12 @@ function resolveShot(over: OverDef, d: Delivery, shot: Shot, bat: BatFeel): Outc
     }
   }
   if (first === endS && endS < carry) {
-    if (heightAt(endS, carry, top) >= LANE.endH) return { ...l, how: 'six', runs: 6, out: false, stop: endS, landAt: carry };
+    if (heightAt(endS, carry, top) >= endHOf(over)) return { ...l, how: 'six', runs: 6, out: false, stop: endS, landAt: carry };
     return { ...l, how: 'wallFull', runs: 4, out: false, stop: endS };
   }
   if (first === sideS && sideS < carry) {
     const h = heightAt(sideS, carry, top), y = depth(sideS);
-    if (h > LANE.sideH) return { ...l, how: 'overWall', runs: 0, out: true, stop: carry };
+    if (h > sideHOf(over)) return { ...l, how: 'overWall', runs: 0, out: true, stop: carry };
     const side: -1 | 1 = angle < 0 ? -1 : 1;
     const win = over.windows.find((w) => w.side === side && y >= w.from && y <= w.to && h >= w.low && h <= w.high);
     if (win) return { ...l, how: 'window', runs: 0, out: true, stop: sideS, glass: { side, y, h } };
