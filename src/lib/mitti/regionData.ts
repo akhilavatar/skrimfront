@@ -123,3 +123,22 @@ MORE_REGIONS[7] = { farms: NORTHEAST, crops: ['rice',  'ginger',  'turmeric',  '
   rabi: [{ name: 'Magh Bihu', crop: 'rice', boost: 1.35 }, { name: 'Magh Bihu', crop: 'mustard', boost: 1.3 }],
   zaid: [{ name: 'Bohag Bihu', crop: 'maize', boost: 1.25 }, { name: 'Bohag Bihu', crop: 'genda', boost: 1.6 }],
 } };
+
+// ------------------------------------------------------------------ region 8: Western Ghats and Konkan
+const GHATS: FarmDef[] = [
+  { name: 'Konkan paddy by the sea', layout: ['TG.H.W.T',  'TFFFF.FT',  'PFFFF.FG',  '........',  'TFFFF.FG',  'TTGG.GTT'], start: { water: 58, food: 52, life: 56 }, well: 85, wet: 1.6, crops: ['rice',  'vaal',  'cowpea',  'genda'] },
+  { name: 'Cashew hill farm', layout: ['TT.H..TT',  'TFFF.FFT',  'GFFF.FFP',  '........',  'GFFF.FFW',  'TTTG.GTT'], start: { water: 46, food: 44, life: 54 }, well: 70, wet: 1.5, crops: ['ragi',  'groundnut',  'chana',  'cowpea',  'genda'] },
+  { name: 'Mango and kokum orchard', layout: ['TTT.H.TT',  'TFFFFFFT',  '........',  'PFFFFFFG',  '........',  'TTFFFFTT'], start: { water: 52, food: 54, life: 60 }, well: 75, wet: 1.55, crops: ['rice',  'vaal',  'cowpea',  'genda'] },
+  { name: 'Ghat slope terraces', layout: ['TTG.H.GT',  'TFF.FFFT',  'PFF.FFFW',  '........',  'GFF.FFFG',  'TTTG.GTT'], start: { water: 50, food: 48, life: 58 }, well: 75, wet: 1.7, crops: ['ragi',  'rice',  'chana',  'cowpea',  'genda'] },
+  { name: 'Sacred grove (devrai) edge', layout: ['TTT.H.TT',  'TFFFFFFT',  '........',  'PFFFFFFG',  '........',  'TTFFFFTT'], start: { water: 54, food: 54, life: 66 }, well: 80, wet: 1.6, crops: ['rice',  'ragi',  'vaal',  'cowpea',  'genda'] },
+  { name: 'Laterite plateau (sada) farm', layout: ['TT.H..TT',  'TFFF.FFT',  'GFFF.FFP',  '........',  'GFFF.FFW',  'TTTG.GTT'], start: { water: 40, food: 40, life: 44 }, well: 60, wet: 1.45, crops: ['ragi',  'groundnut',  'chana',  'genda'] },
+  { name: 'River creek farm', layout: ['TG.H.W.T',  'TFFFF.FT',  'PFFFF.FG',  '........',  'TFFFF.FG',  'TTGG.GTT'], start: { water: 60, food: 56, life: 56 }, well: 90, wet: 1.7, crops: ['rice',  'vaal',  'groundnut',  'cowpea',  'genda'] },
+  { name: 'Dam village farm', layout: ['TTG.H.GT',  'TFF.FFFT',  'PFF.FFFW',  '........',  'GFF.FFFG',  'TTTG.GTT'], start: { water: 54, food: 52, life: 52 }, well: 95, wet: 1.5, crops: ['rice',  'chana',  'groundnut',  'cowpea',  'genda'] },
+  { name: 'Waterfall valley farm', layout: ['TTT.H.TT',  'TFFFFFFT',  '........',  'PFFFFFFG',  '........',  'TTFFFFTT'], start: { water: 58, food: 56, life: 62 }, well: 90, wet: 1.8, crops: ['rice',  'ragi',  'vaal',  'cowpea',  'genda'] },
+  { name: 'The Konkan family farm', layout: ['TTG.H..WT',  'TFFFFFFFT',  '.........',  'PFFFFFFFG',  '.........',  'GFFFFFFFG',  'TTTGG.GTT'], start: { water: 56, food: 54, life: 58 }, well: 90, wet: 1.6, crops: ['rice',  'ragi',  'groundnut',  'vaal',  'chana',  'cowpea',  'genda'] },
+];
+MORE_REGIONS[8] = { farms: GHATS, crops: ['rice',  'ragi',  'groundnut',  'cowpea',  'vaal',  'chana',  'genda'], finale: 'Ganeshotsav', heat: 0.3, festivals: {
+  kharif: [{ name: 'Ganeshotsav', crop: 'genda', boost: 1.8 }, { name: 'Navratri', crop: 'genda', boost: 1.6 }],
+  rabi: [{ name: 'Sankranti', crop: 'rice', boost: 1.3 }, { name: 'Sankranti', crop: 'chana', boost: 1.3 }],
+  zaid: [{ name: 'Gudi Padwa', crop: 'cowpea', boost: 1.3 }],
+} };
