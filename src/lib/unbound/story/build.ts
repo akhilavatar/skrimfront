@@ -81,8 +81,11 @@ export function buildStory(sp: StorySpec): CaseDef {
   // lead 2 is opened by the scene; the victim's answer also points there
   witnesses[0].questions[2].opens = [leads[1], 'w_2'];
 
+  // every innocent is asked where they were; the answer depends on how they are
+  const WHERE: Record<string, string> = { calm: 'Somewhere else entirely. You’ll find it written down, if you look.', nervous: 'N-not there. I can prove it, I think. Please check.', angry: 'Not there! Go and check instead of asking me twice.' };
   const suspects: Suspect[] = [
-    ...sp.innocents.map((x, i) => ({ id: inn[i], name: x.name, role: x.role, place: iPlaces[i], guilty: false, proof: alibis[i], story: x.story, caught: 'See? I had nothing to do with it.', manner: x.manner ?? 'nervous', questions: qs(`qs${i}_`, x.lines) })),
+    ...sp.innocents.map((x, i) => ({ id: inn[i], name: x.name, role: x.role, place: iPlaces[i], guilty: false, proof: alibis[i], story: x.story, caught: 'See? I had nothing to do with it.', manner: x.manner ?? 'nervous',
+      questions: qs(`qs${i}_`, [[`Where were you at ${sp.time} that night?`, WHERE[x.manner ?? 'nervous']], ...x.lines]) })),
     { id: 's_x', name: sp.culprit.name, role: sp.culprit.role, place: cPlace, guilty: true, proof: cProof, story: sp.culprit.story, caught: sp.culprit.caught, motive: sp.culprit.motive, manner: sp.culprit.manner ?? 'calm', questions: qs('qsx_', sp.culprit.lines) },
   ];
   // the culprit's place in the list is fixed by hand-feel, not always last
