@@ -50,7 +50,7 @@ export const HAND_MADE: OverDef[] = [
 ];
 
 /** Gullies whose overs are made so far. */
-export const GULLIES_MADE = 5;
+export const GULLIES_MADE = 10;
 /** How many overs exist so far: 1,000 for each gully that is made (players never see this number). */
 export function oversAvailable(): number { return Math.min(GULLIES.length, GULLIES_MADE) * GULLY_SIZE; }
 

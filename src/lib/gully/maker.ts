@@ -35,7 +35,7 @@ export function kindOf(local: number): OverKind {
 }
 
 /** When each thing first turns up in a gully (by over number inside the gully). */
-export const OBJECT_FROM: Record<LaneObject['kind'], number> = { scooter: 15, cow: 40, line: 80, stall: 150, well: 250 };
+export const OBJECT_FROM: Record<LaneObject['kind'], number> = { scooter: 15, cow: 40, line: 80, stall: 150, well: 250, puddle: 1 };
 export const RULE_FROM: Record<Rule, number> = { boundaries: 30, lastMan: 60, onlySixes: 120, auntyWindow: 200 };
 
 function makeObject(kind: LaneObject['kind'], r: () => number, half: number, end: number): LaneObject {
@@ -46,6 +46,7 @@ function makeObject(kind: LaneObject['kind'], r: () => number, half: number, end
     case 'stall': return { kind, x: side * (half - 0.8), y: 10 + r() * (end - 16), w: 1.2, d: 2.4, h: 1.0 };
     case 'well': return { kind, x: side * (half - 1.4), y: 9 + r() * 8, w: 1.6, d: 1.6, h: 0.8 };
     case 'line': return { kind, x: 0, y: 7 + r() * 8, w: half * 2, d: 0.1, h: 2.6 + r() * 0.5 };
+    case 'puddle': return { kind, x: (r() * 2 - 1) * (half - 1.2), y: 6 + r() * (end - 12), w: 1.6, d: 1.2, h: 0.02 };
   }
 }
 
@@ -54,7 +55,7 @@ function makeObject(kind: LaneObject['kind'], r: () => number, half: number, end
  * to the usual), the wall heights, how far a ball rolls, how many windows,
  * and which things can turn up in the lane.
  */
-export interface Shape { dw: number; de: number; sideH?: number; endH?: number; ground?: number; dwin: number; objects: LaneObject['kind'][] }
+export interface Shape { dw: number; de: number; sideH?: number; endH?: number; ground?: number; dwin: number; objects: LaneObject['kind'][]; wet?: boolean }
 export const SHAPES: Record<number, Shape> = {
   // 1 housing society lane: the usual
   1: { dw: 0, de: 0, dwin: 0, objects: ['scooter', 'cow', 'line', 'stall', 'well'] },
@@ -66,6 +67,16 @@ export const SHAPES: Record<number, Shape> = {
   4: { dw: -0.5, de: -2, sideH: 1.1, endH: 2.6, ground: 1.05, dwin: -99, objects: ['line'] },
   // 5 beach at evening: wide, soft sand slows the ball (lofted shots matter), a fishing boat at the end
   5: { dw: 3, de: -2, sideH: 2.0, endH: 2.4, ground: 0.86, dwin: -3, objects: ['stall'] },
+  // 6 railway colony ground: a little wider, a wire fence and the quarters' windows
+  6: { dw: 1, de: -2, sideH: 2.6, endH: 3, dwin: 0, objects: ['scooter', 'line', 'stall'] },
+  // 7 monsoon lane: puddles stop the ball dead, and the wet ball skids on fast
+  7: { dw: -0.3, de: -1, ground: 0.92, dwin: 1, objects: ['puddle', 'scooter', 'line'], wet: true },
+  // 8 hill town slope: uphill, so the ball rolls less; the house at the top looks taller
+  8: { dw: 0, de: -2, sideH: 3, endH: 3.5, ground: 0.92, dwin: 0, objects: ['scooter', 'line', 'stall'] },
+  // 9 school ground after hours: wide, boundary walls, the tall school building at the end
+  9: { dw: 2, de: -1, sideH: 2.4, endH: 3.8, dwin: 2, objects: ['stall', 'scooter'] },
+  // 10 festival night ground: windows everywhere, strings of lights across, the tightest timing: the hardest
+  10: { dw: 0.6, de: -1, sideH: 3.4, endH: 3.2, dwin: 2, objects: ['line', 'stall', 'scooter', 'cow'] },
 };
 export const shapeOf = (g: number): Shape => SHAPES[g] ?? SHAPES[1];
 
@@ -75,7 +86,8 @@ export function difficulty(gully: number, local: number) {
   const g = (gully - 1) / 9;               // 0 … 1 across the gullies
   return {
     hard: Math.min(1, p * 0.8 + g * 0.35),
-    window: Math.max(0.14, 0.25 - p * 0.06 - g * 0.05),
+    // timing never gets so tight that boundaries can't be hit with good timing; later overs get harder through targets, lanes and windows
+    window: Math.max(0.17, 0.25 - p * 0.04 - g * 0.035),
     width: 8 - p * 0.6 - g * 0.6,
     end: 26 + Math.round(p * 2 + g * 2),
     ratio: 0.32 + p * 0.33 + g * 0.12,
@@ -94,7 +106,10 @@ export function makeRaw(gully: number, local: number, attempt = 0): OverDef {
   const bowler = kind === 'finale' ? anyBowler(FINAL_BOWLER) : kind === 'boss' ? anyBowler(BOSSES[(local / 100 - 1) % BOSSES.length]) : BOWLERS[Math.floor(r() * BOWLERS.length)];
   const shape = shapeOf(gully);
   const width = Math.round((df.width + shape.dw) * 10) / 10, half = width / 2, end = df.end + shape.de;
-  const deliveries = Array.from({ length: 6 }, () => bowl(bowler, r, hard, r() < 0.7));
+  const shape0 = shapeOf(gully);
+  // in the monsoon the wet ball skids on after the bounce
+  const deliveries = Array.from({ length: 6 }, () => bowl(bowler, r, hard, r() < 0.7))
+    .map((d) => (shape0.wet ? { ...d, after: Math.round(Math.min(1.12, (d.after ?? 1) * 1.07) * 100) / 100 } : d));
   // windows: two on each side, a few more later in the gully
   const nWin = Math.max(0, 4 + Math.floor(hard * 3) + shape.dwin);
   const windows: LaneWindow[] = [];
@@ -117,6 +132,8 @@ export function makeRaw(gully: number, local: number, attempt = 0): OverDef {
     const k = open[Math.floor(r() * open.length)];
     if (!objects.some((o) => o.kind === k)) objects.push(makeObject(k, r, half, end));
   }
+  // a monsoon lane always has a puddle or two
+  if (shape0.wet && !objects.some((o) => o.kind === 'puddle')) objects.push(makeObject('puddle', r, half, end));
   // a special rule: always on challenge overs once rules have turned up, sometimes on others
   const rules = (Object.keys(RULE_FROM) as Rule[]).filter((k) => local >= RULE_FROM[k] || gully > 1);
   let rule: Rule | undefined;
@@ -129,7 +146,7 @@ export function makeRaw(gully: number, local: number, attempt = 0): OverDef {
   }
   return {
     id, gully, seed, bowler: bowler.name, ball: bowler.ball, deliveries, target: 0,
-    window: Math.round((df.window - (kind === 'boss' || kind === 'finale' ? 0.02 : 0)) * 1000) / 1000,
+    window: Math.round((df.window - (kind === 'boss' || kind === 'finale' ? 0.01 : 0)) * 1000) / 1000,
     lane: { width, end, ...(shape.sideH ? { sideH: shape.sideH } : {}), ...(shape.endH ? { endH: shape.endH } : {}), ...(shape.ground ? { ground: shape.ground } : {}) },
     windows, fielders, kind, objects, rule,
   };

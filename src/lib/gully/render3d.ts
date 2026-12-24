@@ -149,6 +149,9 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
       const ring = new THREE.Mesh(new THREE.CylinderGeometry(ob.w / 2, ob.w / 2, ob.h, 20, 1, true), new THREE.MeshLambertMaterial({ color: '#78716c', side: THREE.DoubleSide }));
       ring.position.y = ob.h / 2; g.add(ring);
       const water = new THREE.Mesh(new THREE.CircleGeometry(ob.w / 2 - 0.05, 20), lambert('#0c4a6e')); water.rotation.x = -Math.PI / 2; water.position.y = 0.3; g.add(water);
+    } else if (ob.kind === 'puddle') {
+      const pud = new THREE.Mesh(new THREE.CircleGeometry(0.5, 20), new THREE.MeshLambertMaterial({ color: '#1e3a5f', emissive: '#38bdf8', emissiveIntensity: 0.15, transparent: true, opacity: 0.85 }));
+      pud.rotation.x = -Math.PI / 2; pud.scale.set(ob.w, ob.d, 1); pud.position.y = 0.012; g.add(pud);
     } else if (ob.kind === 'line') {
       const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, ob.w, 6), lambert('#e7e5e4')); rope.rotation.z = Math.PI / 2; rope.position.y = ob.h; g.add(rope);
       const cloth = ['#f472b6', '#60a5fa', '#facc15', '#4ade80', '#f97316'];
@@ -171,6 +174,32 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
     // a terrace: water tanks and the city far below the edges
     for (const [x, y] of [[-half - 1.5, 6], [half + 1.5, 15]]) { const t4 = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 1.4, 14), lambert('#1f2937')); t4.position.copy(P(x, y, 0.7)); scene.add(t4); }
     const city = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), lambert('#94a3b8')); city.rotation.x = -Math.PI / 2; city.position.set(0, -12, -20); scene.add(city);
+  } else if (over.gully === 6) {
+    // railway colony: a train line runs past the end of the ground
+    for (const dx of [-0.7, 0.7]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(80, 0.08, 0.08), lambert('#6b7280')); rail.position.copy(P(0, end + 8 + dx, 0.05)); scene.add(rail); }
+    const train = new THREE.Mesh(new THREE.BoxGeometry(14, 2.6, 2.6), lambert('#1d4ed8')); train.position.copy(P(-10, end + 8, 1.4)); scene.add(train);
+  } else if (over.gully === 7) {
+    // monsoon: grey sky, and rain streaks
+    const drops = new THREE.Group();
+    const dropMat = new THREE.MeshBasicMaterial({ color: '#cbd5e1', transparent: true, opacity: 0.5 });
+    for (let i = 0; i < (low ? 60 : 160); i++) { const dr = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.35, 0.01), dropMat); dr.position.set(((i * 37) % 100) / 100 * 12 - 6, ((i * 53) % 100) / 100 * 8, -((i * 71) % 100) / 100 * (end + 4)); drops.add(dr); }
+    scene.add(drops);
+    (scene.userData as { rain?: THREE.Group }).rain = drops;
+  } else if (over.gully === 8) {
+    // hills behind the town
+    for (let i = 0; i < 5; i++) { const hill = new THREE.Mesh(new THREE.ConeGeometry(9, 10 + (i % 3) * 3, 6), lambert(i % 2 ? '#166534' : '#15803d')); hill.position.copy(P(-20 + i * 10, end + 25, 4)); scene.add(hill); }
+  } else if (over.gully === 9) {
+    // the school building, with a clock
+    const school = new THREE.Mesh(new THREE.BoxGeometry(over.lane.width + 6, 2.4, 3), lambert('#fde68a')); school.position.copy(P(0, end + 2, EH + 1.2)); scene.add(school);
+    const clock = new THREE.Mesh(new THREE.CircleGeometry(0.45, 20), new THREE.MeshBasicMaterial({ color: '#f8fafc' })); clock.position.copy(P(0, end + 0.45, EH + 1.6)); scene.add(clock);
+  } else if (over.gully === 10) {
+    // festival night: strings of little lights along the walls, and lamps
+    const bulb = ['#f0abfc', '#fde047', '#67e8f9', '#fca5a5', '#86efac'];
+    for (const side of [-1, 1]) for (let y = 0; y < end; y += 0.8) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), new THREE.MeshBasicMaterial({ color: bulb[Math.round(y / 0.8) % bulb.length] }));
+      b.position.copy(P(side * (half - 0.03), y, SH - 0.15 - Math.abs(Math.sin(y * 0.8)) * 0.3)); scene.add(b);
+    }
+    for (const [x, y] of [[-half + 0.4, 3], [half - 0.4, 14]]) { const lamp = new THREE.PointLight('#fde68a', low ? 0 : 1.2, 12); lamp.position.copy(P(x, y, 3)); scene.add(lamp); }
   } else if (over.gully === 5) {
     // the sea behind the boat
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(120, 60), new THREE.MeshLambertMaterial({ color: '#0369a1', emissive: '#0c4a6e', emissiveIntensity: 0.2 }));
@@ -284,6 +313,8 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
         shadowMat.opacity = Math.max(0.08, 0.38 - v.ball.h * 0.04);
         shadow.scale.setScalar(1 + v.ball.h * 0.15);
       } else ball.visible = shadow.visible = false;
+      const rain = (scene.userData as { rain?: THREE.Group }).rain;
+      if (rain) rain.children.forEach((dr) => { dr.position.y -= 0.25; if (dr.position.y < 0) dr.position.y = 8; });
       renderer.render(scene, camera);
     },
     resize,

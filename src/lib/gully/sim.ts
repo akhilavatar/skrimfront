@@ -47,7 +47,7 @@ export type OverKind = 'normal' | 'challenge' | 'boss' | 'finale';
  * washing line across the lane catches a lofted ball at its height: out. A
  * lofted ball that drops into the well: out.
  */
-export type ObjectKind = 'scooter' | 'cow' | 'stall' | 'line' | 'well';
+export type ObjectKind = 'scooter' | 'cow' | 'stall' | 'line' | 'well' | 'puddle';
 export interface LaneObject { kind: ObjectKind; x: number; y: number; w: number; d: number; h: number }
 /**
  * Special rules for an over:
@@ -166,7 +166,8 @@ function rayBox(angle: number, o: LaneObject): number {
   }
   return t0 > 0 ? t0 : Infinity;
 }
-const LOW: ObjectKind[] = ['scooter', 'cow', 'stall', 'well'];
+/** Things that stop a ball along the ground (a monsoon puddle stops it dead with a splash). */
+const LOW: ObjectKind[] = ['scooter', 'cow', 'stall', 'well', 'puddle'];
 
 /**
  * What the bat in your hands changes: a little more time to connect

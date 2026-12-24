@@ -61,7 +61,7 @@ export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook
         quad([pr(w.side * half, w.from, w.low), pr(w.side * half, w.to, w.low), pr(w.side * half, w.to, w.high), pr(w.side * half, w.from, w.high)], broken ? '#0f172a' : '#7dd3fc');
       }
       // things in the lane (a box drawn from its near face up)
-      const OBJ: Record<string, string> = { scooter: '#dc2626', cow: '#f5f5f4', stall: '#92400e', well: '#78716c' };
+      const OBJ: Record<string, string> = { scooter: '#dc2626', cow: '#f5f5f4', stall: '#92400e', well: '#78716c', puddle: '#1e3a5f' };
       for (const ob of [...(over.objects ?? [])].sort((a, b) => b.y - a.y)) {
         if (ob.kind === 'line') {
           const a = pr(-half, ob.y, ob.h), b = pr(half, ob.y, ob.h);
@@ -70,6 +70,7 @@ export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook
           continue;
         }
         const y0 = ob.y - ob.d / 2;
+        if (ob.kind === 'puddle') { quad([pr(ob.x - ob.w / 2, y0, 0.01), pr(ob.x + ob.w / 2, y0, 0.01), pr(ob.x + ob.w / 2, y0 + ob.d, 0.01), pr(ob.x - ob.w / 2, y0 + ob.d, 0.01)], '#1e3a5f'); continue; }
         quad([pr(ob.x - ob.w / 2, y0, 0), pr(ob.x + ob.w / 2, y0, 0), pr(ob.x + ob.w / 2, y0, ob.h), pr(ob.x - ob.w / 2, y0, ob.h)], OBJ[ob.kind] ?? '#78716c');
       }
       // kids, far to near
