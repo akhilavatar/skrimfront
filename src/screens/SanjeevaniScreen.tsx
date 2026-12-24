@@ -18,7 +18,7 @@
  * the screen, whichever way the camera looks at the map.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Heart, Lock, Settings, Star, Volume2, VolumeX } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
@@ -32,6 +32,8 @@ import { cachedAll, highestDone, levelOpen, loadAll, nextInRegion, regionOpen, s
 import { SanjMusic, SanjSound, loadSound, saveSound } from '../lib/sanj/sound';
 import { ageSeen, loadCalm, loadMusic, loadQuality, markAgeSeen, saveCalm } from '../lib/sanj/settings';
 import { SettingsSheet } from '../components/sanj/SettingsSheet';
+import { ShareSanj } from '../components/sanj/ShareSanj';
+import { GIFT_SUPPLIES, beatLink, claimGift, readBeat } from '../lib/sanj/share';
 import { useSanjT } from '../lib/sanj/i18n';
 import { screenToMap, type Fx, type Renderer, type View } from '../lib/sanj/view';
 import { create2D } from '../lib/sanj/render2d';
@@ -185,7 +187,11 @@ function MissionMap({ all, onPlay, onSpecial }: { all: RegionProgress; onPlay: (
 type Phase = 'ready' | 'playing' | 'result';
 interface Hud { hearts: number; rescued: number; people: number; crates: number; cratesAll: number; time: number; special: number; active: number; team: { role: Role; hp: number }[]; crackers: number; traps: number }
 
-function Mission({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: number; special?: 'daily' | 'horde'; all: RegionProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+function Mission({ levelNo, special, beat = null, all, onSaved, onMap, onNext }: { levelNo: number; special?: 'daily' | 'horde'; beat?: number | null; all: RegionProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+  const navigate = useNavigate();
+  const [shareOpen, setShareOpen] = useState(false);
+  /** every press of this run, for the replay clip */
+  const inputsRef = useRef<Input[]>([]);
   const { t } = useSanjT();
   // the daily outbreak and the weekly horde are made from the date; the outbreak is played as it is (lathi, no camp help) so the server can replay it
   const day = useMemo(() => outbreakDay(Date.now()), []), week = useMemo(() => hordeWeek(Date.now()), []);
@@ -287,7 +293,7 @@ function Mission({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: n
   const start = useCallback(() => {
     if (!level) return;
     stateRef.current = newState(level);
-    fx.current = []; codes.current = []; setChecked(null);
+    fx.current = []; codes.current = []; inputsRef.current = []; setChecked(null); setShareOpen(false);
     setResult(null); setToast(null);
     scorePlay.beginSession();
     setPhase('playing');
@@ -329,8 +335,8 @@ function Mission({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: n
       if (s && phaseRef.current === 'playing' && !help && !intro.length && !scene) {
         acc += dt;
         while (acc >= DT && s.status === 'playing') {
-          if (special === 'daily') { const c = quantize(readInput()); codes.current.push(c); step(s, level, fromCode(c)); }
-          else step(s, level, readInput());
+          if (special === 'daily') { const c = quantize(readInput()); codes.current.push(c); const inp = fromCode(c); inputsRef.current.push(inp); step(s, level, inp); }
+          else { const inp = readInput(); inputsRef.current.push(inp); step(s, level, inp); }
           if (swapTo.current !== null && (swapTo.current === s.active || s.team[swapTo.current]?.hp <= 0)) swapTo.current = null;
           acc -= DT; clock.current += DT;
           for (const e of s.events) {
@@ -579,9 +585,19 @@ function Mission({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: n
                 ? <button onClick={onNext} className="flex-1 py-3 rounded-2xl bg-lime-300 text-black font-black text-sm">{t('next')}</button>
                 : <button onClick={onMap} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold text-sm">{t('map')}</button>}
             </div>
+            <button onClick={() => setShareOpen(true)} className="w-full mt-3 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📤 {t('share')}</button>
           </div>
         </div>
       )}
+      {shareOpen && result && (
+        <ShareSanj onClose={() => setShareOpen(false)} onOpenVibes={() => navigate('/vibes?create=1')} t={t}
+          id={String(special ?? levelNo)} mission={special ? t(special === 'daily' ? 'dailyTitle' : 'hordeTitle') : `${t('level', { n: fmt(levelNo) })} · ${kindLabel}`}
+          place={special ? t(`region_${level.region}`) : `${districtName(level.region, districtOf(level.id))}, ${t(`region_${level.region}`)}`}
+          rescued={stateRef.current?.rescued ?? 0} stars={result.stars} score={result.score}
+          link={beatLink(special ?? levelNo, result.score)} linkText={t('beatLine', { n: fmt(result.score) })}
+          replay={stateRef.current ? { level, inputs: inputsRef.current, label: result.won ? t('won') : t('lost') } : null} />
+      )}
+      {beat !== null && phase !== 'result' && <div className="absolute right-3 top-[3.9rem] z-10 px-3 py-1 rounded-full bg-black/60 text-lime-200 text-xs font-bold pointer-events-none">🎯 {t('toBeat', { n: fmt(beat) })}</div>}
     </div>
   );
 }
@@ -602,10 +618,20 @@ export default function SanjeevaniScreen() {
   const [tab, setTab] = useState<'missions' | 'camp'>('missions');
   const [settings, setSettings] = useState(false);
   const [age, setAge] = useState(() => !ageSeen());
+  // a supply gift link from a friend: opened once, adds supplies to the camp (no coins)
+  const [giftNote, setGiftNote] = useState<string | null>(null);
+  useEffect(() => {
+    const code = params.get('gift');
+    if (!code) return;
+    const ans = claimGift(code);
+    if (ans === 'ok') { const st = loadSettlement(); saveSettlement({ ...st, supplies: st.supplies + GIFT_SUPPLIES }); }
+    setGiftNote(`gift_${ans}`);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <div className="h-[100dvh] bg-[#111a14] flex flex-col overflow-hidden">
       {playing > 0 || special ? (
-        <Mission key={special ?? playing} levelNo={playing} special={special} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+        <Mission key={special ?? playing} levelNo={playing} special={special} beat={readBeat(params.get('beat'))} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
         <>
           <div className="flex items-center gap-3 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 max-w-xl mx-auto w-full">
@@ -625,6 +651,13 @@ export default function SanjeevaniScreen() {
             ))}
           </div>
           {settings && <SettingsSheet onClose={() => setSettings(false)} />}
+          {giftNote && !age && (
+            <div className="mx-4 mb-3 max-w-xl sm:mx-auto rounded-2xl bg-lime-300/15 border border-lime-300/40 p-3 flex items-center gap-3">
+              <span className="text-2xl" aria-hidden>📦</span>
+              <p className="flex-1 text-lime-100 text-sm font-bold">{t(giftNote)}</p>
+              <button onClick={() => setGiftNote(null)} className="text-white/70 text-xs font-bold">{t('close')}</button>
+            </div>
+          )}
           {age && (
             <div className="fixed inset-0 z-[310] bg-black/80 flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={t('ageTitle')}>
               <div className="w-full max-w-sm rounded-3xl bg-[#111a14] border border-lime-300/30 p-5">
