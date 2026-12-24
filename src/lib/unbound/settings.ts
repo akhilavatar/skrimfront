@@ -33,3 +33,20 @@ export function qualityNow(): 'low' | 'medium' | 'high' {
   if (cores <= 6) return 'medium';
   return 'high';
 }
+
+/**
+ * The officer's review score for today (India time): a near miss with a
+ * person or a hard crash adds a point. At 8 points the driving licence is
+ * taken away until tomorrow: walk, or take the train (round 5).
+ */
+export const REVIEW_LIMIT = 8;
+const istDay = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+export function reviewToday(): number {
+  try { const v = JSON.parse(get('unbound_review') || 'null'); return v && v.day === istDay() ? Number(v.points) || 0 : 0; } catch { return 0; }
+}
+export function addReview(n = 1): number {
+  const p = reviewToday() + n;
+  set('unbound_review', JSON.stringify({ day: istDay(), points: p }));
+  return p;
+}
+export const noDrivingToday = () => reviewToday() >= REVIEW_LIMIT;

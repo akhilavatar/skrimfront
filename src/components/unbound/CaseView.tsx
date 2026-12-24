@@ -17,19 +17,19 @@ import confetti from 'canvas-confetti';
 import { useGameScoreSession } from '../../hooks/useGameScoreSession';
 import type { CaseDef, Clue, Place, Stage } from '../../lib/unbound/case/types';
 import {
-  accuse, addTime, answer, ask, canAsk, canFind, canSkipFight, chaseOver, fightOver, fightsNeeded, find, newCase, scoreFor, setEvidence, show, starsFor, visit,
+  accuse, addTime, answer, hurtBystander, ask, canAsk, canFind, canSkipFight, chaseOver, fightOver, fightsNeeded, find, newCase, scoreFor, setEvidence, show, starsFor, visit,
   type CaseState, type Event,
 } from '../../lib/unbound/case/engine';
 import { getCase, casesAvailable } from '../../lib/unbound/levels';
 import { caseOpen, saveCase, type AllProgress } from '../../lib/unbound/progress';
 import { clearSave, loadSave, save } from '../../lib/unbound/saves';
-import { loadBlood } from '../../lib/unbound/settings';
+import { addReview, loadBlood, noDrivingToday, REVIEW_LIMIT } from '../../lib/unbound/settings';
 import { useUnboundT } from '../../lib/unbound/i18n';
 import type { Tool } from '../../lib/unbound/case/types';
 import { KIND_EMOJI, hasWebGL } from './CityView';
 import { CityPlay } from './CityPlay';
 import { cityOf, placeCase, timeOfDay, type Spot } from '../../lib/unbound/city/gen';
-import { newWorld, type World } from '../../lib/unbound/world/sim';
+import { newWorld, type World, type WorldEvent } from '../../lib/unbound/world/sim';
 import type { Marker } from '../../lib/unbound/city/render3d';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
@@ -56,6 +56,8 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
   const [destPick, setDestPick] = useState<string | null>(null);
   const cm = useMemo(() => (def ? (() => { const map = cityOf(def.district); return { map, at: placeCase(map, def.places, def.seed) }; })() : null), [def]);
   const worldRef = useRef<World | null>(null);
+  const [noDriving, setNoDriving] = useState(noDrivingToday);
+  const lastWarn = useRef(0);
   const [result, setResult] = useState<{ stars: number; score: number } | null>(null);
   const blood = useMemo(loadBlood, []);
   const scorePlay = useGameScoreSession('unbound_play');
@@ -199,6 +201,18 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
   };
   const place = def.places.find((p) => p.id === here) ?? null;
   const gl = hasWebGL();
+  const onEvents = (evs: WorldEvent[]) => {
+    let ns = stateRef.current; if (!ns) return;
+    for (const e of evs) {
+      if (e.t === 'nearMiss' || (e.t === 'crash' && e.hard)) {
+        if (e.t === 'nearMiss') ns = hurtBystander(ns);
+        const pts = addReview(1);
+        if (pts >= REVIEW_LIMIT) { setNoDriving(true); say(t('licenceGone')); }
+        else if (Date.now() - lastWarn.current > 4000) { lastWarn.current = Date.now(); say(t(e.t === 'nearMiss' ? 'nearMiss' : 'hardCrash', { n: pts, max: REVIEW_LIMIT })); }
+      }
+    }
+    if (ns !== stateRef.current) { setS(ns); save(caseNo, { s: ns, at: here ?? undefined, ...pos() }); }
+  };
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
@@ -210,7 +224,7 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
       <StageBar stage={s.stage} t={t} />
       <div className="flex-1 min-h-0 relative">
         <CityPlay map={map} time={timeOfDay(def.seed)} world={worldRef as React.MutableRefObject<World>} markers={markers} spots={spots} dest={dest} destLabel={dest ? labelOf(dest) : ''}
-          paused={!!sheet} enterLabel={labelOf} onEnter={enter} onPickDest={setDestPick} t={t} />
+          paused={!!sheet} enterLabel={labelOf} onEnter={enter} onPickDest={setDestPick} onEvents={onEvents} noDriving={noDriving} t={t} />
       </div>
       <div className="flex gap-2 px-4 py-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] max-w-xl mx-auto w-full">
         <button onClick={() => setSheet('file')} className="flex-1 py-2.5 rounded-xl bg-white/5 text-white text-xs font-black">📂 {t('caseFile')}</button>

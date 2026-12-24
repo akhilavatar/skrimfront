@@ -311,6 +311,36 @@ function figure(kind: Actor['kind'], tint: number, low: boolean, mat: MatFn, geo
   return { g, body, legL, legR, armL, armR, kind };
 }
 
+const CAR_COLS = ['#dc2626', '#f8fafc', '#1f2937', '#2563eb', '#9ca3af', '#ca8a04', '#065f46', '#7c2d12'];
+
+/** Low-poly vehicles: a bike with its rider, the green-and-yellow auto, a car. The Crime Branch's own are dark blue with a yellow stripe. */
+function vehicle(kind: 'bike' | 'auto' | 'car', tint: number, police: boolean, low: boolean, mat: MatFn, geo: GeoFn): Figure {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const seg = low ? 6 : 10;
+  const wheel = (x: number, z: number, r: number) => { const w = new THREE.Mesh(geo(new THREE.CylinderGeometry(r, r, 0.22, seg)), mat('#111827')); w.rotation.z = Math.PI / 2; w.position.set(x, r, z); body.add(w); };
+  if (kind === 'bike') {
+    wheel(0, 0.75, 0.33); wheel(0, -0.75, 0.33);
+    const frame = new THREE.Mesh(geo(new THREE.BoxGeometry(0.28, 0.35, 1.4)), mat(police ? '#1e3a8a' : CAR_COLS[tint % CAR_COLS.length])); frame.position.y = 0.6; body.add(frame);
+    const seat = new THREE.Mesh(geo(new THREE.BoxGeometry(0.3, 0.1, 0.55)), mat('#111827')); seat.position.set(0, 0.82, -0.2); body.add(seat);
+    const bar = new THREE.Mesh(geo(new THREE.BoxGeometry(0.7, 0.06, 0.06)), mat('#6b7280')); bar.position.set(0, 1.0, 0.55); body.add(bar);
+  } else if (kind === 'auto') {
+    wheel(0, 0.95, 0.28); wheel(0.6, -0.65, 0.28); wheel(-0.6, -0.65, 0.28);
+    const base = new THREE.Mesh(geo(new THREE.BoxGeometry(1.4, 0.7, 2.4)), mat('#16a34a')); base.position.y = 0.65; body.add(base);
+    const hood = new THREE.Mesh(geo(new THREE.BoxGeometry(1.45, 0.12, 2.0)), mat('#facc15')); hood.position.set(0, 1.85, -0.15); body.add(hood);
+    const back = new THREE.Mesh(geo(new THREE.BoxGeometry(1.4, 0.95, 0.12)), mat('#111827')); back.position.set(0, 1.35, -1.1); body.add(back);
+    for (const sx of [-0.68, 0.68]) { const post = new THREE.Mesh(geo(new THREE.BoxGeometry(0.06, 0.9, 0.06)), mat('#111827')); post.position.set(sx, 1.4, 0.8); body.add(post); }
+  } else {
+    wheel(0.85, 1.2, 0.34); wheel(-0.85, 1.2, 0.34); wheel(0.85, -1.2, 0.34); wheel(-0.85, -1.2, 0.34);
+    const c = police ? '#1e3a8a' : CAR_COLS[tint % CAR_COLS.length];
+    const base = new THREE.Mesh(geo(new THREE.BoxGeometry(1.8, 0.6, 3.9)), mat(c)); base.position.y = 0.65; body.add(base);
+    const cab = new THREE.Mesh(geo(new THREE.BoxGeometry(1.6, 0.55, 2.0)), mat(c)); cab.position.set(0, 1.2, -0.2); body.add(cab);
+    const glass = new THREE.Mesh(geo(new THREE.BoxGeometry(1.62, 0.4, 1.7)), mat('#1f2937')); glass.position.set(0, 1.22, -0.2); body.add(glass);
+    if (police) { const stripe = new THREE.Mesh(geo(new THREE.BoxGeometry(1.82, 0.12, 3.92)), mat('#facc15')); stripe.position.y = 0.72; body.add(stripe); }
+  }
+  const dummy = new THREE.Group();
+  return { g, body, legL: dummy, legR: dummy, armL: dummy, armR: dummy, kind };
+}
+
 function makeActors(scene: THREE.Scene, o: { low: boolean; high: boolean; mat: MatFn; geo: GeoFn; blood: boolean }) {
   const figs = new Map<string, Figure>();
   let list: Actor[] = [];
@@ -324,7 +354,9 @@ function makeActors(scene: THREE.Scene, o: { low: boolean; high: boolean; mat: M
         let f = figs.get(a.id);
         if (!f || f.kind !== a.kind) {
           if (f) scene.remove(f.g);
-          f = figure(a.kind, a.tint ?? 0, o.low, o.mat, o.geo);
+          const lab = a.label ?? '';
+          f = a.kind === 'bike' || a.kind === 'auto' || a.kind === 'car' ? vehicle(a.kind, a.tint ?? 0, lab.includes('police'), o.low, o.mat, o.geo) : figure(a.kind, a.tint ?? 0, o.low, o.mat, o.geo);
+          if (lab.includes('rider')) { const rider = figure(lab.includes('me') ? 'officer' : 'person', (a.tint ?? 0) + 3, o.low, o.mat, o.geo); rider.g.position.set(0, 0.35, -0.15); rider.legL.rotation.x = -1.2; rider.legR.rotation.x = -1.2; rider.armL.rotation.x = -1.1; rider.armR.rotation.x = -1.1; f.body.add(rider.g); }
           f.g.traverse((x) => { if ((x as THREE.Mesh).isMesh) (x as THREE.Mesh).castShadow = o.high; });
           scene.add(f.g); figs.set(a.id, f);
         }

@@ -36,3 +36,55 @@ describe('India Unbound moving around', () => {
     expect(arrivedAt(w, { hq: m.hq, far: { x: m.hq.x + 100, z: m.hq.z } }, ['hq', 'far'])).toBe('hq');
   });
 });
+
+import { getOff, getOn, riding, vehicleNear } from './sim';
+describe('India Unbound vehicles', () => {
+  it('the Crime Branch bike and car wait outside the office', () => {
+    const m = cityOf(1);
+    const w = newWorld(m, m.hq.x, m.hq.z, 5);
+    const police = w.vehicles.filter((v) => v.police);
+    expect(police.map((v) => v.kind).sort()).toEqual(['bike', 'car']);
+    expect(vehicleNear(w)).not.toBeNull();
+  });
+
+  it('a car drives faster than walking, never through buildings, and you can get off', () => {
+    const m = cityOf(1);
+    const w = newWorld(m, m.hq.x, m.hq.z, 5);
+    const car = w.vehicles.find((v) => v.kind === 'car')!;
+    w.officer.x = car.x; w.officer.z = car.z;
+    expect(getOn(w, car.id)).toBe(true);
+    const x0 = w.officer.x, z0 = w.officer.z;
+    let dist = 0, px = x0, pz = z0;
+    for (let i = 0; i < 300; i++) {
+      step(m, w, { mx: Math.sin(i / 50), mz: Math.cos(i / 50) * 0.3 - 0.2, run: false }, 1 / 30);
+      dist += Math.hypot(w.officer.x - px, w.officer.z - pz); px = w.officer.x; pz = w.officer.z;
+      expect(blocked(m, w.officer.x, w.officer.z, 1.2)).toBe(false);
+    }
+    expect(dist).toBeGreaterThan(10 * 3.4);
+    for (let i = 0; i < 60; i++) step(m, w, { mx: 0, mz: 0, run: false }, 1 / 30);
+    expect(getOff(m, w)).toBe(true);
+    expect(riding(w)).toBeNull();
+    expect(blocked(m, w.officer.x, w.officer.z, 0.44)).toBe(false);
+  });
+
+  it('people jump clear of a fast vehicle instead of being hit', () => {
+    const m = cityOf(1);
+    const w = newWorld(m, m.hq.x, m.hq.z, 5);
+    const bike = w.vehicles.find((v) => v.kind === 'bike')!;
+    w.officer.x = bike.x; w.officer.z = bike.z; getOn(w, bike.id);
+    bike.speed = 15;
+    w.people = [{ id: 99, x: bike.x + Math.sin(bike.rot) * 1, z: bike.z + Math.cos(bike.rot) * 1, rot: 0, speed: 0, tx: bike.x, tz: bike.z, tint: 0, wait: 0 }];
+    w.officer.speed = 15;
+    step(m, w, { mx: Math.sin(bike.rot), mz: Math.cos(bike.rot), run: false }, 1 / 30);
+    const p = w.people.find((x) => x.id === 99);
+    if (p) expect(Math.hypot(p.x - w.officer.x, p.z - w.officer.z)).toBeGreaterThan(0.9);
+  });
+
+  it('traffic stays on open ground', () => {
+    const m = cityOf(2);
+    const w = newWorld(m, m.hq.x, m.hq.z, 9);
+    for (let i = 0; i < 300; i++) step(m, w, { mx: 0, mz: 0, run: false }, 1 / 30);
+    expect(w.traffic.length).toBeGreaterThan(3);
+    for (const c of w.traffic) expect(blocked(m, c.x, c.z, 0.5)).toBe(false);
+  });
+});

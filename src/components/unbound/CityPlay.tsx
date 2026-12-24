@@ -3,8 +3,9 @@
  *
  * Controls on a phone: drag anywhere on the left half to move (push far to
  * run), the Run button to run, the Enter button when you stand at a place's
- * door. On a computer: WASD or arrows to move, Shift to run, E to enter, M to
- * see the whole map. "Up" on the screen is always north on the map.
+ * door, Ride next to a bike, auto or car. On a computer: WASD or arrows to
+ * move or steer, Shift to run, E to enter, F to get on or off, M to see the
+ * whole map. "Up" on the screen is always north on the map.
  *
  * It owns the picture and the controls; the case rules stay in CaseView.
  */
@@ -12,7 +13,7 @@ import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 
 import { Map as MapIcon, Navigation } from 'lucide-react';
 import type { CityMap } from '../../lib/unbound/city/gen';
 import type { Actor, CityRenderer, Marker } from '../../lib/unbound/city/render3d';
-import { arrivedAt, distTo, step, type Move, type World } from '../../lib/unbound/world/sim';
+import { arrivedAt, distTo, getOff, getOn, riding, step, vehicleNear, type Move, type World, type WorldEvent } from '../../lib/unbound/world/sim';
 import { qualityNow, loadBlood } from '../../lib/unbound/settings';
 import { hasWebGL } from './CityView';
 
@@ -31,6 +32,10 @@ export interface CityPlayProps {
   onEnter: (id: string) => void;
   /** tapping a pin on the big map picks it as where to go */
   onPickDest: (id: string) => void;
+  /** near misses, crashes, getting on and off */
+  onEvents: (ev: WorldEvent[]) => void;
+  /** no driving today (too many near misses) */
+  noDriving: boolean;
   t: (k: string, v?: Record<string, string | number>) => string;
 }
 
@@ -42,6 +47,7 @@ export function CityPlay(p: CityPlayProps) {
   const [mapView, setMapView] = useState(false);
   const [arrow, setArrow] = useState<{ a: number; d: number } | null>(null);
   const [stickAt, setStickAt] = useState<{ x: number; y: number } | null>(null);
+  const [vehicle, setVehicle] = useState<'near' | 'riding' | null>(null);
   const live = useRef(p); live.current = p;
   const mapRef = useRef(false); mapRef.current = mapView;
 
@@ -64,6 +70,7 @@ export function CityPlay(p: CityPlayProps) {
   useEffect(() => {
     if (!gl || !canvasRef.current) return;
     let alive = true, raf = 0, last = performance.now(), nearId: string | null = null, arrowT = 0;
+    const vehRef = { current: null as 'near' | 'riding' | null };
     void import('../../lib/unbound/city/render3d').then(({ createCity }) => {
       if (!alive || !canvasRef.current) return;
       const r = createCity(canvasRef.current, live.current.map, { quality: qualityNow(), time: live.current.time, blood: loadBlood() });
@@ -73,12 +80,18 @@ export function CityPlay(p: CityPlayProps) {
         const P = live.current, w = P.world.current;
         if (!P.paused && !mapRef.current) step(P.map, w, readMove(), dt);
         const o = w.officer;
-        if (!mapRef.current) r.look(o.x, o.z, 42);
-        const actors: Actor[] = [{ id: 'me', kind: 'officer', x: o.x, z: o.z, rot: o.rot, anim: o.speed > 0 ? o.anim : 0 }];
+        const rv = riding(w);
+        if (!mapRef.current) r.look(o.x, o.z, rv ? 58 + Math.min(30, Math.abs(rv.speed) * 1.2) : 42);
+        const actors: Actor[] = rv ? [] : [{ id: 'me', kind: 'officer', x: o.x, z: o.z, rot: o.rot, anim: o.speed > 0 ? o.anim : 0 }];
         for (const q of w.people) actors.push({ id: `p${q.id}`, kind: 'person', x: q.x, z: q.z, rot: q.rot, tint: q.tint, anim: q.speed > 0 ? w.t * 4 + q.id : 0 });
+        for (const v of w.vehicles) actors.push({ id: `v${v.id}${v.id === w.ride && v.kind === 'bike' ? 'r' : ''}`, kind: v.kind, x: v.x, z: v.z, rot: v.rot, tint: v.tint, label: `${v.police ? 'police ' : ''}${v.id === w.ride && v.kind === 'bike' ? 'me-rider' : ''}` });
+        for (const c of w.traffic) actors.push({ id: `t${c.id}`, kind: c.kind, x: c.x, z: c.z, rot: c.rot, tint: c.tint, label: c.kind === 'bike' ? 'rider' : undefined });
+        if (w.events.length) { P.onEvents(w.events); w.events = []; }
+        const vs: 'near' | 'riding' | null = rv ? 'riding' : vehicleNear(w) ? 'near' : null;
+        if (vs !== vehRef.current) { vehRef.current = vs; setVehicle(vs); }
         r.setActors(actors);
         r.setMarkers(P.markers);
-        const n = arrivedAt(w, P.spots, P.markers.map((m) => m.id));
+        const n = rv && Math.abs(rv.speed) > 3 ? null : arrivedAt(w, P.spots, P.markers.map((m) => m.id));
         if (n !== nearId) { nearId = n; setNear(n); }
         arrowT += dt;
         if (arrowT > 0.2) {
@@ -111,6 +124,7 @@ export function CityPlay(p: CityPlayProps) {
       keys.current.add(k);
       if (k === 'e' && near && !live.current.paused) live.current.onEnter(near);
       if (k === 'm') setMapView((v) => !v);
+      if (k === 'f') toggleRide();
     };
     const ku = (e: KeyboardEvent) => keys.current.delete(e.key.toLowerCase());
     const blur = () => keys.current.clear();
@@ -118,6 +132,12 @@ export function CityPlay(p: CityPlayProps) {
     return () => { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', blur); };
   }, [near]);
 
+  function toggleRide() {
+    const P = live.current, w = P.world.current;
+    if (w.ride !== null) { getOff(P.map, w); return; }
+    if (P.noDriving) return;
+    const v = vehicleNear(w); if (v) getOn(w, v.id);
+  }
   const ptrs = useRef(new Map<number, { x: number; y: number; moved: number }>());
   const down = (e: RPointerEvent) => {
     (e.target as Element).setPointerCapture?.(e.pointerId);
@@ -161,9 +181,13 @@ export function CityPlay(p: CityPlayProps) {
         {near && !p.paused && !mapView && (
           <button onClick={() => p.onEnter(near)} className="rounded-2xl bg-amber-400 text-black font-black px-4 py-3 shadow-lg max-w-[12rem] truncate">🚪 {p.enterLabel(near)}</button>
         )}
+        {vehicle && !p.paused && !mapView && (
+          <button onClick={toggleRide} disabled={vehicle === 'near' && p.noDriving}
+            className="rounded-2xl bg-sky-400 text-black font-black px-4 py-3 shadow-lg disabled:opacity-50">{vehicle === 'riding' ? `⏏ ${p.t('getOff')}` : `🛵 ${p.noDriving ? p.t('noDrivingShort') : p.t('ride')}`}</button>
+        )}
         <div className="flex gap-2">
           <button onClick={() => setMapView((v) => !v)} aria-label={p.t('bigMap')} aria-pressed={mapView} className={`w-14 h-14 rounded-full flex items-center justify-center ${mapView ? 'bg-amber-400 text-black' : 'bg-black/60 text-white'}`}><MapIcon className="w-6 h-6" /></button>
-          {!mapView && (
+          {!mapView && vehicle !== 'riding' && (
             <button onPointerDown={(e) => { e.stopPropagation(); runHeld.current = true; }} onPointerUp={() => { runHeld.current = false; }} onPointerLeave={() => { runHeld.current = false; }}
               className="w-14 h-14 rounded-full bg-black/60 text-white text-xs font-black">{p.t('run')}</button>
           )}
