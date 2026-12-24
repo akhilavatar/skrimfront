@@ -67,6 +67,7 @@ export function gatedIds(c: CaseDef): Set<string> {
   const g = new Set<string>();
   for (const cl of c.clues) cl.opens?.forEach((x) => g.add(x));
   for (const w of c.witnesses) for (const q of w.questions) q.opens?.forEach((x) => g.add(x));
+  for (const sp of c.suspects) for (const q of sp.questions ?? []) q.opens?.forEach((x) => g.add(x));
   return g;
 }
 const gateCache = new WeakMap<CaseDef, Set<string>>();
@@ -152,6 +153,22 @@ export function ask(c: CaseDef, s0: CaseState, witness: string, question: string
   const w = c.witnesses.find((x) => x.id === witness);
   const q = w?.questions.find((x) => x.id === question);
   if (!w || !q || s0.asked.includes(q.id) || !canAsk(c, s0, witness, tools)) return [s0, [{ t: 'nothing' }]];
+  const s = clone(s0), ev: Event[] = [];
+  s.asked.push(q.id);
+  open(c, s, q.opens, ev);
+  advance(c, s, ev, tools);
+  return [s, ev];
+}
+
+/** Question a suspect (stage 3, at their place). */
+export function canAskSuspect(c: CaseDef, s: CaseState, suspect: string): boolean {
+  const sp = suspectOf(c, suspect);
+  return !!sp && s.stage === 3 && s.known.includes(suspect) && s.visited.includes(sp.place);
+}
+export function askSuspect(c: CaseDef, s0: CaseState, suspect: string, question: string, tools: Tool[] = ALL_TOOLS): [CaseState, Event[]] {
+  const sp = suspectOf(c, suspect);
+  const q = sp?.questions?.find((x) => x.id === question);
+  if (!sp || !q || s0.asked.includes(q.id) || !canAskSuspect(c, s0, suspect)) return [s0, [{ t: 'nothing' }]];
   const s = clone(s0), ev: Event[] = [];
   s.asked.push(q.id);
   open(c, s, q.opens, ev);

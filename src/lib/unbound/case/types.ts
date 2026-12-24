@@ -83,6 +83,10 @@ export interface Suspect {
   /** what they say when shown the proof */
   caught: string;
   motive?: string;
+  /** questions to put to them in stage 3 (answers can open clues and places) */
+  questions?: Question[];
+  /** how they act: calm, nervous or angry (shown in the interview) */
+  manner?: 'calm' | 'nervous' | 'angry';
 }
 
 export type FoeKind = 'goon' | 'bruiser' | 'runner' | 'knife' | 'armed' | 'boss';

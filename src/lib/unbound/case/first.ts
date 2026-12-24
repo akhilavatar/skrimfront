@@ -49,11 +49,23 @@ export const FIRST_CASE: CaseDef = {
   ],
   suspects: [
     { id: 's_karan', name: 'Karan', role: 'shop helper with a key', place: 'p_chawl', guilty: false, proof: 'c_register',
-      story: 'I was asleep in the chawl all night. Ask the watchman.', caught: 'See? I never left. I would never steal from Ganpat-ji.' },
+      story: 'I was asleep in the chawl all night. Ask the watchman.', caught: 'See? I never left. I would never steal from Ganpat-ji.', manner: 'nervous',
+      questions: [
+        { id: 'qs_k1', text: 'Where is your key now?', answer: 'Here, on my thread. It never leaves my neck. Look.' },
+        { id: 'qs_k2', text: 'Who else knew where the cash box was kept?', answer: 'The mechanic who fixed the fridge last week. He asked a lot of questions.' },
+      ] },
     { id: 's_bablu', name: 'Bablu', role: 'milk delivery boy who owed money', place: 'p_chawl', guilty: false, proof: 'c_bus',
-      story: 'I went home to my village. I owed money, yes, but I’m no thief.', caught: 'There, my ticket. I was on the bus.' },
+      story: 'I went home to my village. I owed money, yes, but I’m no thief.', caught: 'There, my ticket. I was on the bus.', manner: 'angry',
+      questions: [
+        { id: 'qs_b1', text: 'When did you leave the city?', answer: 'Night bus at 3:30. My ticket is in my bag at my brother’s room in the chawl.' },
+      ] },
     { id: 's_imran', name: 'Imran', role: 'mechanic who fixed the shop fridge', place: 'p_garage', guilty: true, proof: 'c_cashbox', motive: 'gambling debts',
-      story: 'I came to work early, that’s all. I don’t know any sweet shop.', caught: 'Okay… okay. I copied the key when I fixed the fridge. I owe people money.' },
+      story: 'I came to work early, that’s all. I don’t know any sweet shop.', caught: 'Okay… okay. I copied the key when I fixed the fridge. I owe people money.', manner: 'calm',
+      questions: [
+        { id: 'qs_i1', text: 'Did you fix a fridge at Laxmi Sweets last week?', answer: 'Maybe. I fix many fridges. I don’t remember every shop.' },
+        { id: 'qs_i2', text: 'Whose boots are those outside?', answer: 'Mine. So what? Everyone has boots.' },
+        { id: 'qs_i3', text: 'What’s behind the garage, under the tarpaulin?', answer: 'Old parts. Nothing. Don’t touch it.' },
+      ] },
   ],
   move: { kind: 'chase', place: 'p_garage', text: 'Imran bolts out of the back of the garage. Catch him.', chase: 'foot', fights: [{ foes: ['runner'], place: 'p_garage' }] },
   evidence: ['c_lock', 'c_print', 'c_cctv', 'c_cashbox'],

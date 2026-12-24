@@ -5,7 +5,7 @@
  * suspect can be cleared, court can be answered from clues that can be found,
  * and no stage is a dead end. Round 12 adds the 15 to 30 minute time check.
  */
-import { accuse, answer, ask, canAsk, canFind, calm, chaseOver, culprit, fightOver, find, newCase, readClue, setEvidence, show, visit, type CaseState } from './engine';
+import { accuse, answer, ask, askSuspect, canAsk, canAskSuspect, canFind, calm, chaseOver, culprit, fightOver, find, newCase, readClue, setEvidence, show, visit, type CaseState } from './engine';
 import type { CaseDef, Tool } from './types';
 
 export interface CheckResult { ok: boolean; problems: string[]; state: CaseState; steps: number }
@@ -21,7 +21,7 @@ export function playCase(c: CaseDef, tools: Tool[] = []): CheckResult {
     ids.add(x.id);
   }
   const refs = [c.scene, ...c.start, ...c.evidence, ...c.court.map((q) => q.answer), ...c.clues.flatMap((x) => [x.place, ...(x.opens ?? [])]),
-    ...c.witnesses.flatMap((w) => [w.place, ...w.questions.flatMap((q) => q.opens ?? [])]), ...c.suspects.flatMap((x) => [x.place, x.proof]), c.move.place, ...c.move.fights.map((f) => f.place)];
+    ...c.witnesses.flatMap((w) => [w.place, ...w.questions.flatMap((q) => q.opens ?? [])]), ...c.suspects.flatMap((x) => [x.place, x.proof, ...(x.questions ?? []).flatMap((q) => q.opens ?? [])]), c.move.place, ...c.move.fights.map((f) => f.place)];
   for (const r of refs) if (!ids.has(r)) problems.push(`unknown id ${r}`);
   if (c.suspects.filter((x) => x.guilty).length !== 1) problems.push('needs exactly one culprit');
   if (c.suspects.length < 2) problems.push('needs at least 2 suspects');
@@ -49,6 +49,7 @@ export function playCase(c: CaseDef, tools: Tool[] = []): CheckResult {
   // stage 3: the proofs must be findable by now (stage-3 clues need stage 3 first)
   for (let round = 0; round < 20; round++) {
     let moved = false;
+    for (const sp of c.suspects) if (canAskSuspect(c, s, sp.id)) for (const q of sp.questions ?? []) if (!s.asked.includes(q.id)) { [s] = askSuspect(c, s, sp.id, q.id, tools); steps++; moved = true; }
     for (const cl of c.clues) if (canFind(c, s, cl)) { [s] = find(c, s, cl.id, tools); steps++; moved = true; }
     for (const cl of c.clues) if (cl.tool && tools.includes(cl.tool) && s.found.includes(cl.id) && !s.read.includes(cl.id)) { [s] = readClue(c, s, cl.id, tools); steps++; moved = true; }
     for (const p of c.places) if (s.known.includes(p.id) && !s.visited.includes(p.id)) { [s] = visit(c, s, p.id, tools); steps++; moved = true; }
