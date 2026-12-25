@@ -133,6 +133,57 @@ export const SCENES: Scene[] = [
     { who: 'salma', text: 'The river is east. Boats will be faster than walking.' },
     { who: 'anjali', text: 'Then we go to the Godavari.' },
   ] },
+  // ---------------------------------------------------------------- region 3: Godavari delta
+  { id: 'r3-boats', at: 2001, when: 'before', title: 'The river people', lines: [
+    { who: 'narrator', text: 'The Godavari spread into a hundred channels, with coconut palms on every bank. Boats lay tied up, empty.' },
+    { who: 'salma', text: 'Boats! If I can get one motor running, we can cross the whole delta.' },
+    { who: 'anjali', text: 'Careful near the water. Something moves under it.' },
+  ] },
+  { id: 'r3-water-ones', at: 2005, when: 'before', title: 'Under the water', lines: [
+    { who: 'bhimanna', text: 'There! It came up out of the pond like a buffalo.' },
+    { who: 'anjali', text: 'The water ones. They hide until we are close. Keep away from the edges, or be ready.' },
+  ] },
+  { id: 'r3-driver', at: 2100, when: 'after', title: 'The last bus driver', lines: [
+    { who: 'yusuf', text: 'I’m Yusuf. I drove the Lanka route bus for twelve years. When it started, I drove everyone I could to the high school on the hill.' },
+    { who: 'anjali', text: 'How many?' },
+    { who: 'yusuf', text: 'Sixty-two. And the bus still has half a tank.' },
+  ] },
+  { id: 'r3-boat', at: 2200, when: 'before', title: 'A boat with a motor', lines: [
+    { who: 'salma', text: 'This motor just needed a clean plug. Climb in, everyone!' },
+    { who: 'yusuf', text: 'A bus on water. I can drive that too.' },
+  ] },
+  { id: 'r3-nets', at: 2333, when: 'before', title: 'Fishing nets', lines: [
+    { who: 'elder', text: 'Without the boats going out, there is no fish, and without fish, the children go hungry.' },
+    { who: 'bhimanna', text: 'Then we clear the jetty, and the boats go out tomorrow.' },
+  ] },
+  { id: 'r3-radio', at: 2500, when: 'before', title: 'The voice, clearer', lines: [
+    { who: 'radio', text: '…this is the hill station… the seeds must be kept cool and dry… we will send a map when the signal is strong…' },
+    { who: 'salma', text: 'A map! I need a bigger antenna.' },
+  ] },
+  { id: 'r3-flood', at: 2640, when: 'before', title: 'The high tide', lines: [
+    { who: 'narrator', text: 'The monsoon came early. The channels rose, and the streets turned into rivers.' },
+    { who: 'anjali', text: 'Wade carefully. The flood slows us, but not the water ones.' },
+  ] },
+  { id: 'r3-school', at: 2700, when: 'after', title: 'The school on the hill', lines: [
+    { who: 'narrator', text: 'The sixty-two people from Yusuf’s bus came down the hill to join the camp. Kamala added a new class that same evening.' },
+    { who: 'child', text: 'Can we learn about boats too?' },
+  ] },
+  { id: 'r3-lighthouse', at: 2750, when: 'before', title: 'The old lighthouse', lines: [
+    { who: 'salma', text: 'The lighthouse has a big lamp. If I fix it, boats can find the camp at night.' },
+  ] },
+  { id: 'r3-island', at: 2900, when: 'before', title: 'The last island', lines: [
+    { who: 'yusuf', text: 'One island is left, Doni Palem. There is a crowd of them on the sand bar.' },
+    { who: 'anjali', text: 'One island at a time.' },
+  ] },
+  { id: 'r3-finale', at: 3000, when: 'before', title: 'The river mouth', lines: [
+    { who: 'narrator', text: 'Where the river meets the sea, every Khokhla of the delta has gathered on the sand.' },
+    { who: 'bhimanna', text: 'Win here, and the delta is ours.' },
+  ] },
+  { id: 'r3-leave', at: 3000, when: 'after', title: 'South along the coast', lines: [
+    { who: 'narrator', text: 'The delta was free. The boats went out again at dawn.' },
+    { who: 'yusuf', text: 'The coast road goes all the way south. I know every turn.' },
+    { who: 'anjali', text: 'Then south to the backwaters of Kerala.' },
+  ] },
 ];
 
 const KEY = 'sanj_story_seen';
