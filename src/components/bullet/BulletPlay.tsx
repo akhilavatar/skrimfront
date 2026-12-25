@@ -13,17 +13,30 @@ import type { Input } from '../../lib/arcade/inputs';
 import { DT, DOOR_M, initState, isRed, limitAt, result as resultOf, step, type BulletState, type Lever, type LineDef } from '../../lib/bullet/sim';
 import { toArcade } from '../../lib/bullet/results';
 import type { Renderer } from '../../lib/bullet/render3d';
+import { BulletSound } from '../../lib/bullet/sound';
+import { stationName } from '../../lib/bullet/lines';
+import { announce, stopAnnouncing } from '../../lib/train/announce';
+import { SlowMo } from '../../lib/soft/spring';
 
-export function BulletPlay({ level, running, quality, t, onEnd }: PlayProps<LineDef>) {
+export function BulletPlay({ level, running, quality, soundOn, t, lang, title, onEnd }: PlayProps<LineDef>) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const stRef = useRef<BulletState>(initState(level));
   const want = useRef<Lever>('n');
   const record = useRef<Input[]>([]);
+  const arrived = useRef(new Set<number>());
   const held = useRef({ g: false, b: false });
   const [, setTick] = useState(0);
   const [pop, setPop] = useState<string | null>(null);
   const ended = useRef(false);
+  const soundRef = useRef<BulletSound | null>(null);
+  const sound = () => { if (!soundRef.current) soundRef.current = new BulletSound(soundOn); return soundRef.current; };
+  useEffect(() => () => { soundRef.current?.dispose(); stopAnnouncing(); }, []);
+  useEffect(() => { soundRef.current?.setOn(soundOn); if (!soundOn) stopAnnouncing(); }, [soundOn]);
+  // the stop plays in slow motion for a moment (only the picture: the rules have already decided it)
+  const slow = useRef(new SlowMo());
+  const [banner, setBanner] = useState<string | null>(null);
+  const [shake, setShake] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -42,8 +55,12 @@ export function BulletPlay({ level, running, quality, t, onEnd }: PlayProps<Line
     const light = quality === 'low';
     let raf = 0, last = performance.now(), acc = 0, frame = 0, seen = 0, endAt = 0;
     const t0 = last;
+    let humAt = 0;
+    const name = (i: number) => stationName(level.id * 7 + i);
+    if (soundOn) announce(t('ann_next', { s: name(0) }), lang);
     const loop = (now: number) => {
-      acc += Math.min(0.25, (now - last) / 1000); last = now;
+      const secs0 = (now - t0) / 1000;
+      acc += Math.min(0.25, (now - last) / 1000) * slow.current.rate(secs0); last = now;
       const st = stRef.current;
       while (acc >= DT && !st.done) {
         const codes: string[] = [];
@@ -51,12 +68,26 @@ export function BulletPlay({ level, running, quality, t, onEnd }: PlayProps<Line
         step(level, st, codes);
         acc -= DT;
       }
+      const secs = secs0;
       for (; seen < st.log.length; seen++) {
-        const e = st.log[seen];
-        if (e.what === 'spill') { setPop(t('spill')); setTimeout(() => setPop(null), 1100); }
-        else if (e.what === 'stop' && !st.done) { setPop(t('doors')); setTimeout(() => setPop(null), 1500); }
+        const e = st.log[seen], snd = sound();
+        if (e.what === 'spill') { snd.spill(); setPop(t('spill')); setShake(secs); setTimeout(() => setPop(null), 1100); }
+        else if (e.what === 'brake') snd.hiss();
+        else if (e.what === 'green') snd.green();
+        else if (e.what === 'limit') snd.board();
+        else if (e.what === 'stop') {
+          const err = Math.abs(st.errors[st.errors.length - 1] ?? 9);
+          snd.doors(); snd.stop(err <= 1);
+          slow.current.start(secs, 0.9, 0.3);
+          setBanner(err <= 1 ? t('perfect') : t('fromMark', { n: err.toFixed(2) }));
+          setTimeout(() => setBanner(null), 1600);
+          if (!st.done && soundOn) announce(t('ann_next', { s: name(st.stop) }), lang);
+        }
+        else if (e.what === 'over' || e.what === 'red' || e.what === 'speed' || e.what === 'late') { snd.fail(); setShake(secs); }
       }
-      const secs = (now - t0) / 1000;
+      if (secs - humAt > 0.25) { humAt = secs; sound().hum(st.v * 3.6, st.lever === 'g'); }
+      const mk = level.stops[st.stop];
+      if (soundOn && mk !== undefined && st.dwell === 0 && mk - st.x < 600 && mk - st.x > 0 && st.v > 5 && !arrived.current.has(st.stop)) { arrived.current.add(st.stop); announce(t('ann_arrive', { s: name(st.stop) }), lang); }
       if (!light || (frame++ & 1) === 0 || st.done) { rendererRef.current?.render(st, secs); setTick((x) => (x + 1) % 1_000_000); }
       if (st.done) {
         if (!endAt) endAt = secs;
@@ -94,10 +125,16 @@ export function BulletPlay({ level, running, quality, t, onEnd }: PlayProps<Line
     held.current[k] = on; setLever();
   };
   const near = mark !== undefined && Math.abs(toGo) < 60;
+  // streaks at the edges of the screen grow with speed
+  const blur = Math.max(0, Math.min(0.55, (kmh - 120) / 300));
+  void title;
 
   return (
     <div className="absolute inset-0">
-      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
+      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" style={shake ? { animation: 'bulletShake 0.35s' } : undefined} onAnimationEnd={() => setShake(0)} />
+      <style>{'@keyframes bulletShake{0%,100%{transform:translate(0,0)}25%{transform:translate(-4px,2px)}50%{transform:translate(4px,-2px)}75%{transform:translate(-2px,1px)}}'}</style>
+      {blur > 0 && <div className="absolute inset-0 pointer-events-none" style={{ opacity: blur, background: 'radial-gradient(ellipse at 50% 45%, transparent 45%, rgba(255,255,255,0.35) 75%, rgba(255,255,255,0.6) 100%)' }} />}
+      {banner && <p className="absolute inset-x-0 top-[38%] text-center text-emerald-200 font-black text-3xl drop-shadow-lg animate-bounce pointer-events-none">{banner}</p>}
       {running && (
         <>
           <div className="absolute inset-x-0 top-[calc(env(safe-area-inset-top)+4.6rem)] flex flex-col items-center gap-1 pointer-events-none">
