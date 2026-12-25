@@ -15,6 +15,9 @@ import { toArcade } from '../../lib/indus/results';
 import type { Renderer } from '../../lib/indus/render3d';
 import { SealGlyph } from './SealGlyph';
 import { IndusSound } from '../../lib/indus/sound';
+import { markNoteSeen, noteAt, noteSeen, visible, type Note } from '../../lib/indus/notes';
+import { loadNoteGate } from '../../lib/indus/notesApi';
+import { PLACE_SIZE } from '../../lib/indus/maker';
 
 export function IndusPlay({ level, running, quality, soundOn, t, onEnd }: PlayProps<IndusLevel>) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -35,6 +38,25 @@ export function IndusPlay({ level, running, quality, soundOn, t, onEnd }: PlayPr
   const [turn, setTurn] = useState<{ cell: number; at: number; hint: boolean } | null>(null);
   // notes: small seals you mark in a tag while you think (only on this phone, never sent)
   const [notesOn, setNotesOn] = useState(false);
+  // a city note for this puzzle, if there is one, shown before you start (only once an expert has checked it, or marked as a draft on test servers)
+  const [note, setNote] = useState<{ n: Note; draft: boolean } | null>(null);
+  const [fiction, setFiction] = useState(false);
+  useEffect(() => {
+    if (level.id <= 0) return;
+    const world = Math.ceil(level.id / PLACE_SIZE), local = level.id - (world - 1) * PLACE_SIZE;
+    // the first puzzle of each city starts with the "made up for this game" card
+    if (local === 1) { try { setFiction(!localStorage.getItem(`indus_fiction_${world}`)); } catch { setFiction(true); } }
+    const x = noteAt(world, local);
+    if (!x || noteSeen(x.id)) return;
+    let alive = true;
+    void loadNoteGate().then((g) => { if (!alive) return; const v = visible(x.id, g); if (v.show) setNote({ n: x, draft: v.draft }); });
+    return () => { alive = false; };
+  }, [level.id]);
+  useEffect(() => {
+    if (!running) return;
+    if (note) markNoteSeen(note.n.id);
+    if (fiction) { try { localStorage.setItem(`indus_fiction_${Math.ceil(level.id / PLACE_SIZE)}`, '1'); } catch { /* ignore */ } }
+  }, [running, note, fiction, level.id]);
   const notesRef = useRef<number[]>(new Array(level.n * level.n).fill(0));
   const [, setNotesTick] = useState(0);
   const toggleNote = (v: number) => { const i = selRef.current; if (stRef.current.grid[i]) return; notesRef.current[i] ^= 1 << v; setNotesTick((x) => x + 1); };
@@ -117,6 +139,18 @@ export function IndusPlay({ level, running, quality, soundOn, t, onEnd }: PlayPr
     <div className="absolute inset-0">
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
       <style>{'@keyframes indusTurn{0%{transform:rotateY(180deg) scale(1.3)}60%{transform:rotateY(-10deg) scale(.95)}100%{transform:rotateY(0) scale(1)}}@keyframes indusGold{0%{transform:scale(1)}50%{transform:scale(1.12);box-shadow:0 0 18px #facc15}100%{transform:scale(1)}}'}</style>
+      {!running && (fiction || note) && (
+        <div className="absolute inset-x-3 top-[calc(env(safe-area-inset-top)+4.4rem)] z-30 flex flex-col gap-2 pointer-events-none">
+          {fiction && <div className="rounded-2xl bg-black/75 text-amber-100 px-3 py-2 text-xs"><p className="font-black">{t('fictionTitle')}</p><p>{t('madeUp')}</p></div>}
+          {note && (
+            <div className="rounded-2xl bg-[#fef3c7] text-stone-900 px-3 py-2 text-xs shadow-xl">
+              <p className="font-black text-sm">{note.n.kind === 'history' ? '📜 ' : '🏺 '}{note.n.title}{note.draft && <span className="ml-2 text-[10px] font-bold text-red-700">{t('draft')}</span>}</p>
+              <p className="mt-0.5 leading-snug">{note.n.text}</p>
+              {note.n.kind === 'story' && <p className="mt-1 text-[10px] text-stone-600">{t('storyFiction')}</p>}
+            </div>
+          )}
+        </div>
+      )}
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-4 pt-16 pb-4">
         <p className="text-white text-xs font-bold drop-shadow">{t('timeLeft', { s: secs, p: level.par })}</p>
         <div className="relative rounded-2xl p-2 bg-[#7c2d12]/85 shadow-2xl" style={{ width: W + 16, height: W + 16 }}>
