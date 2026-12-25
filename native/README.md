@@ -97,4 +97,6 @@ npm run ios          # opens Xcode; press Run
   server needs the tower list loaded (skrimback tools/rail-import/README.md,
   section 4), otherwise tower places are simply dropped. iPhones don't let apps
   read the tower, so this is Android only.
-- Round 16 adds push notifications (`@capacitor/push-notifications`) and the store checklist.
+- Round 16 (done): push notifications (`@capacitor/push-notifications`, already in
+  `native/package.json`) through Firebase Cloud Messaging, and the store
+  checklist: see `native/STORE-CHECKLIST.md`.
