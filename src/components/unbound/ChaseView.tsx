@@ -15,6 +15,7 @@ import { hasWebGL } from './CityView';
 import { qualityNow } from '../../lib/unbound/settings';
 import { COLOUR_HEX } from '../../lib/unbound/case/puzzles';
 import { stakeoutPlan, type Walker } from '../../lib/unbound/chase/stakeout';
+import { sfx } from '../../lib/unbound/sound';
 
 type TFn = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -54,6 +55,7 @@ export function ChaseView({ kind, seed, district, easy, spotted, t, onDone, onNe
       while (acc >= DT) { ev.push(...chaseStep(c, DT)); acc -= DT; }
       rRef.current?.update(c, ev); rRef.current?.render(dt);
       for (const e of ev) {
+        if (e.t === 'bump') sfx.bump(); else if (e.t === 'caught') sfx.caught();
         if (e.t === 'nearMiss') { cb.current.onNearMiss(); setFlash(cb.current.t('nearMiss')); }
         else if (e.t === 'bump') setFlash(cb.current.t(e.kind === 'people' ? 'cPeople' : 'cBump'));
       }
@@ -177,7 +179,7 @@ export function RescueView({ n, t, onDone, evacuate = false }: { n: number; t: T
       <p className="text-white/75 text-xs mt-1">{t(evacuate ? 'evacLine' : 'rescueLine')}</p>
       <div className="flex flex-wrap gap-2 mt-3">
         {Array.from({ length: n }, (_, i) => (
-          <button key={i} disabled={i < safe || i > safe} onClick={() => { const v = safe + 1; setSafe(v); if (v >= n) onDone(); }}
+          <button key={i} disabled={i < safe || i > safe} onClick={() => { const v = safe + 1; setSafe(v); sfx.safe(); if (v >= n) onDone(); }}
             className={`px-3 py-2 rounded-xl text-xs font-bold ${i < safe ? 'bg-emerald-500 text-black' : i === safe ? 'bg-white/15 text-white' : 'bg-white/5 text-white/40'}`}>
             {i < safe ? `✓ ${t('rescueSafe')}` : t(evacuate ? 'evacHelp' : 'rescueHelp', { n: i + 1 })}
           </button>
