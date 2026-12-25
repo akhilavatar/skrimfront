@@ -36,6 +36,7 @@ const OWN: Record<string, Row> = {
   goal_fuel: ['Keep {n}% of the fuel'],
   goal_centre: ['Dock within 5 cm of the centre'],
   goal_time: ['Dock within the time to beat'],
+  thing_side: ['starting off to the side'], thing_updown: ['starting above or below'], thing_drift: ['starting while already drifting'], thing_swing: ['a turning station: the port swings'], thing_panels: ['solar panels to keep clear of'], thing_ships: ['a supply ship in the way'], thing_night: ['the night side'], thing_lowfuel: ['a smaller fuel tank'], thing_weak: ['a weak thruster on one side'], thing_far: ['starting further out'],
   fwd: ['FORWARD'],
   back: ['BACK'],
   dist: ['{n} m'],

@@ -5,7 +5,9 @@
 import type { ArcadeSpec } from '../arcade/spec';
 import { makeProgress, kindAt } from '../arcade/progress';
 import { makeShare } from '../arcade/share';
-import { getDocking, levelsAvailable, PLACE_SIZE, weeklyDocking } from './levels';
+import { getDocking, levelsAvailable, PLACE_SIZE, PLACES_MADE, weeklyDocking } from './levels';
+import { dailyDocking } from './daily';
+import { unlockText } from './unlocks';
 import { MISSION_COLOR } from './missions';
 import { useT } from './i18n';
 import type { DockLevel } from './sim';
@@ -25,6 +27,8 @@ export const DOCK: ArcadeSpec<DockLevel> = {
   levelsAvailable,
   getLevel: getDocking,
   weeklyLevel: weeklyDocking,
+  dailyLevel: (day) => dailyDocking(day, PLACES_MADE),
+  unlockText,
   kindOf: (l) => kindAt(((l.id - 1) % PLACE_SIZE) + 1),
   goalText: (t, l) => (l.goal.kind === 'fuel' ? t('goal_fuel', { n: l.goal.n }) : t(`goal_${l.goal.kind}`)),
   helpKeys: ['help1', 'help2', 'help3'],
