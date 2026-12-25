@@ -212,7 +212,8 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
             <p className="font-black text-xl mt-1">{def.title}</p>
             <p className="text-sm leading-relaxed mt-3">{def.brief}</p>
             {def.challenge && <p className="text-xs mt-3 font-black text-red-700">⏱️ {def.limit ? t('challengeTimer', { m: Math.round(def.limit / 60) }) : t('challenge')}</p>}
-            {def.boss && <p className="text-xs mt-3 font-black text-red-700">💥 {t('bigCase')}</p>}
+            {def.story && <p className="text-xs mt-3 font-black text-rose-700">📖 {def.finale ? t('finale', { story: t(`story_${def.story.id}`) }) : t('storyPart', { story: t(`story_${def.story.id}`), n: def.story.part })}</p>}
+            {def.boss && !def.story && <p className="text-xs mt-3 font-black text-red-700">💥 {t('bigCase')}</p>}
             <p className="text-xs mt-4 opacity-70">{t('stageGoal_1')}</p>
           </div>
           <p className="text-white/70 text-sm text-center mt-4">{t('startHint', { place: def.places.find((p) => p.id === def.scene)?.name ?? '' })}</p>

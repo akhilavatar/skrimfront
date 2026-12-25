@@ -119,7 +119,7 @@ export interface CaseDef {
   title: string;
   brief: string;
   seed: number;
-  /** a story mission: the story's id and its part (1 to 8) */
+  /** a story mission: the story's id and its part (1 to 8; 9 is the district finale) */
   story?: { id: string; part: number };
   challenge?: boolean;
   /** challenge cases: close it within this many seconds for 3 stars */
