@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three';
 import { Jiggle } from '../soft/spring';
-import { COACH_DEPTH, DOOR_HW, HALF_LEN, PLATFORM_DEPTH, SEAT_Y, WINDOW_X, type Body, type StationDef, type TrainState } from './sim';
+import { COACH_DEPTH, DOOR_HW, HALF_LEN, PLATFORM_DEPTH, SEAT_Y, thingAt, WINDOW_X, type Body, type StationDef, type TrainState } from './sim';
 import { lineLook } from './lines';
 
 const lambert = (c: string) => new THREE.MeshLambertMaterial({ color: c });
@@ -60,6 +60,8 @@ export function create3D(canvas: HTMLCanvasElement, s: StationDef, opts: RenderO
   // the platform with its yellow line, and the coach with a cut-away near wall
   const platform = new THREE.Mesh(new THREE.BoxGeometry(HALF_LEN * 2 + 4, 0.4, PLATFORM_DEPTH + 1), lambert(look.platform));
   platform.position.set(0, -0.2, (PLATFORM_DEPTH + 1) / 2); scene.add(platform);
+  // a steep hill platform leans a little downhill
+  if (s.slope) platform.rotation.z = -s.slope * 0.4;
   const yellow = new THREE.Mesh(new THREE.PlaneGeometry(HALF_LEN * 2 + 4, 0.12), lambert('#facc15'));
   yellow.rotation.x = -Math.PI / 2; yellow.position.set(0, 0.01, 0.75); scene.add(yellow);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(HALF_LEN * 2 + 2, COACH_DEPTH), lambert('#57534e'));
@@ -91,7 +93,16 @@ export function create3D(canvas: HTMLCanvasElement, s: StationDef, opts: RenderO
     const win = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.6, 0.04), new THREE.MeshLambertMaterial({ color: '#bae6fd', transparent: true, opacity: 0.7 }));
     win.position.set(wx, 1.6, -COACH_DEPTH + 0.06); scene.add(win);
   }
+  const goats: { o: NonNullable<StationDef['obstacles']>[number]; g: THREE.Group }[] = [];
   for (const o of s.obstacles ?? []) {
+    if (o.kind === 'goat') {
+      // a little white goat that wanders up and down the platform
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.35, 4, 8), lambert('#f5f5f4')); body.rotation.z = Math.PI / 2; body.position.y = 0.45; g.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), lambert('#e7e5e4')); head.position.set(0.32, 0.62, 0); g.add(head);
+      for (const lx of [-0.15, 0.15]) for (const lz of [-0.08, 0.08]) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.35, 5), lambert('#a8a29e')); leg.position.set(lx, 0.17, lz); g.add(leg); }
+      scene.add(g); goats.push({ o, g }); continue;
+    }
     if (o.kind === 'puddle') { const p = new THREE.Mesh(new THREE.CircleGeometry(o.r, 20), new THREE.MeshLambertMaterial({ color: '#60a5fa', transparent: true, opacity: 0.6 })); p.rotation.x = -Math.PI / 2; p.position.set(o.x, 0.015, o.y); scene.add(p); }
     else if (o.kind === 'pillar') { const p = new THREE.Mesh(new THREE.CylinderGeometry(o.r, o.r, 3.2, 12), lambert('#d6d3d1')); p.position.set(o.x, 1.6, o.y); scene.add(p); }
     else { const p = new THREE.Mesh(new THREE.BoxGeometry(o.r * 1.8, 1, o.r * 1.6), lambert('#b45309')); p.position.set(o.x, 0.5, o.y); scene.add(p); const k = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.25, 10), lambert('#cbd5e1')); k.position.set(o.x, 1.12, o.y); scene.add(k); }
@@ -146,6 +157,7 @@ export function create3D(canvas: HTMLCanvasElement, s: StationDef, opts: RenderO
         m.scale.set(sx * narrow, sy, sx * narrow);
         m.rotation.z = jig[i].lean() * 0.5;
       });
+      for (const { o, g } of goats) { const [gx, gy] = thingAt(o, st.f); g.rotation.y = gx > g.position.x ? 0 : Math.PI; g.position.set(gx, 0, gy); }
       const you = st.bodies[0];
       cam.x += (you.x * 0.5 - cam.x) * 0.06;
       camera.position.set(cam.x, 6.2, 6.8);
