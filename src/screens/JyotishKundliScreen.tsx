@@ -4,15 +4,25 @@
  * table of the nine planets. Everything is tappable: each tap opens the
  * astrologer's plain explanation (ExplainSheet).
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, HelpCircle, Info } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { KundliChart, type ChartStyle } from '../components/jyotish/KundliChart';
 import { NamingCard } from '../components/jyotish/NamingCard';
 import { ExplainSheet, isExpertMode, type ExplainTarget } from '../components/jyotish/ExplainSheet';
-import { formatDegrees, getProfileChart, NAKSHATRA_NAMES, RASHI_NAMES, type BirthChart, type BirthProfile } from '../lib/jyotishApi';
+import { formatDegrees, getProfileChart, GRAHA_SHORT, NAKSHATRA_NAMES, RASHI_NAMES, type BirthChart, type BirthProfile } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
+import { Scene3D, can3D } from '../components/jyotish/Scene3D';
+import type { WheelData } from '../lib/jyotish3d/wheel';
+
+// 3D round J2: the 3D zodiac wheel, downloaded only when it is opened.
+const loadWheel = () => import('../lib/jyotish3d/wheel');
+const VIEW_KEY = 'skrim_jyotish_kundli_view';
+type KundliView = 'chart' | 'wheel';
+function savedView(): KundliView {
+  try { return localStorage.getItem(VIEW_KEY) === 'wheel' ? 'wheel' : 'chart'; } catch { return 'chart'; }
+}
 
 const STYLE_KEY = 'skrim_jyotish_chart_style';
 
@@ -30,7 +40,43 @@ export default function JyotishKundliScreen() {
   const [node, setNode] = useState<'mean' | 'true'>('mean');
   const [explain, setExplain] = useState<ExplainTarget | null>(null);
   const [retry, setRetry] = useState(0);
+  const [view, setView] = useState<KundliView>(savedView);
+  const [threeD] = useState(can3D);
   const expert = isExpertMode();
+  const chooseView = (v: KundliView) => {
+    setView(v);
+    try { localStorage.setItem(VIEW_KEY, v); } catch { /* storage blocked */ }
+  };
+
+  const wheelData = useMemo<WheelData | null>(() => {
+    if (!data) return null;
+    const c = data.chart;
+    const moon = c.grahas.find((g) => g.id === 'moon')!;
+    const lagnaLon = c.lagna ? c.lagna.longitude : null;
+    return {
+      key: `${data.profile.id}:${node}:${c.birth.utc}`,
+      refLon: lagnaLon ?? (moon.rashi - 1) * 30,
+      lagnaLon,
+      firstHouseRashi: c.houses[0].rashi,
+      rashiNames: RASHI_NAMES,
+      nakshatraNames: NAKSHATRA_NAMES,
+      grahas: c.grahas.map((g) => ({ id: g.id, short: GRAHA_SHORT[g.id], lon: g.longitude, retro: g.retrograde && g.id !== 'rahu' && g.id !== 'ketu', combust: g.combust })),
+      lagnaWord: ui('ui.3d.lagna', 'Lagna'),
+      houseWord: ui('ui.3d.house_short', 'H'),
+    };
+  }, [data, node, ui]);
+
+  const onWheelPick = (id: string) => {
+    if (!data) return;
+    const [kind, v] = id.split(':');
+    if (kind === 'graha') {
+      const g = data.chart.grahas.find((x) => x.id === v);
+      if (g) setExplain({ key: `graha_in_house.${g.id}.${g.house}`, label: `${g.name} in house ${g.house}` });
+    } else if (kind === 'rashi') {
+      const h = data.chart.houses.find((x) => x.rashi === Number(v));
+      if (h) setExplain({ key: `house.${h.house}`, label: `House ${h.house}` });
+    }
+  };
 
   useEffect(() => {
     let live = true;
@@ -118,6 +164,16 @@ export default function JyotishKundliScreen() {
           </button>
         </div>
 
+        {threeD && (
+          <div className="flex gap-1 rounded-full bg-white/5 p-1 self-start" role="group" aria-label={ui('ui.3d.view_choice', 'Chart view')}>
+            {(['chart', 'wheel'] as const).map((v) => (
+              <button key={v} type="button" onClick={() => chooseView(v)} aria-pressed={view === v} className={`min-h-9 px-3 rounded-full text-xs font-bold ${view === v ? 'bg-white/15' : 'text-white/60'}`}>
+                {v === 'chart' ? ui('ui.3d.view_chart', 'Chart') : ui('ui.3d.view_wheel', '3D wheel')}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="flex items-center gap-2">
           <div className="flex gap-1 rounded-full bg-white/5 p-1" role="group" aria-label="Chart style">
             {(['north', 'south'] as const).map((s) => (
@@ -131,8 +187,22 @@ export default function JyotishKundliScreen() {
           </button>
         </div>
 
-        <KundliChart chart={chart} style={style} onHouse={(house) => setExplain({ key: `house.${house}`, label: `House ${house}` })} />
-        <p className="text-[11px] text-white/40 text-center -mt-2">ʀ = retrograde · ᶜ = combust (too close to the Sun)</p>
+        {threeD && view === 'wheel' && wheelData ? (
+          <Scene3D
+            load={loadWheel}
+            data={wheelData}
+            height={380}
+            t={ui}
+            onPick={onWheelPick}
+            label={`${ui('ui.3d.wheel_label', 'Zodiac wheel')}: ${chart.grahas.map((g) => `${g.name} ${RASHI_NAMES[g.rashi - 1]} ${formatDegrees(g.degreeInRashi)}`).join(', ')}`}
+            fallback={<KundliChart chart={chart} style={style} onHouse={(house) => setExplain({ key: `house.${house}`, label: `House ${house}` })} />}
+          />
+        ) : (
+          <KundliChart chart={chart} style={style} onHouse={(house) => setExplain({ key: `house.${house}`, label: `House ${house}` })} />
+        )}
+        <p className="text-[11px] text-white/40 text-center -mt-2">
+          {threeD && view === 'wheel' ? ui('ui.3d.wheel_hint', 'Drag to turn and tilt. Tap a planet or a sign to learn more. ℞ = retrograde') : 'ʀ = retrograde · ᶜ = combust (too close to the Sun)'}
+        </p>
 
         {data.profile.relation === 'child' && <NamingCard profileId={id} onExplain={(key, label) => setExplain({ key, label })} />}
 
