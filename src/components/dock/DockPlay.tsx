@@ -14,10 +14,11 @@ import { CAPTURE_OFF, CAPTURE_SPEED, DT, initState, portAt, result as resultOf, 
 import { toArcade } from '../../lib/dock/results';
 import type { Renderer } from '../../lib/dock/render3d';
 import { DockSound } from '../../lib/dock/sound';
+import { looksOf } from '../../lib/dock/looks';
 import { SlowMo } from '../../lib/soft/spring';
 
 type Key = 'l' | 'r' | 'u' | 'd' | 'f' | 'b';
-export function DockPlay({ level, running, quality, soundOn, t, onEnd }: PlayProps<DockLevel>) {
+export function DockPlay({ level, running, settings, quality, soundOn, t, onEnd }: PlayProps<DockLevel>) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const stRef = useRef<DockState>(initState(level));
@@ -39,12 +40,12 @@ export function DockPlay({ level, running, quality, soundOn, t, onEnd }: PlayPro
     let alive = true;
     void import('../../lib/dock/render3d').then((m) => {
       if (!alive || !canvasRef.current) return;
-      rendererRef.current = m.create3D(canvasRef.current, level, { quality, view });
+      rendererRef.current = m.create3D(canvasRef.current, level, { quality, view: view === 'side' ? 'side' : view, ...looksOf(settings.picks) });
       rendererRef.current.render(stRef.current, 0);
     });
     return () => { alive = false; rendererRef.current?.dispose(); rendererRef.current = null; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [level, quality]);
+  }, [level, quality, settings.picks]);
   useEffect(() => { rendererRef.current?.setView(view); }, [view]);
 
   const want = (a: Key, b: Key): Hold => (held.current[a] && !held.current[b] ? -1 : held.current[b] && !held.current[a] ? 1 : 0);
