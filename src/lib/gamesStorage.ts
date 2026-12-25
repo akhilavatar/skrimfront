@@ -17,7 +17,7 @@ const GAME_LABELS: Record<string, string> = {
   kabaddi: 'Kabaddi', ludo: 'Ludo', gillidanda: 'Gilli Danda',
   mafia: 'Mafia', tictactoe: 'Tic Tac Toe', snakesladders: 'Snakes & Ladders',
   truthdare: 'Truth or Dare', emoji: 'Emoji Guess', wordchain: 'Word Chain',
-  bluffquiz: 'Bluff Quiz', bubbleshooter: 'Bubble Shooter', awaaz: 'Awaaz Uchhal', vanara: 'Vanara Veer', mitti: 'Mitti', teer: 'Swayamvar Teer', betaal: 'Vikram aur Betaal', vanik: 'Vanik', scambuster: 'UPI Scam Buster', gully: 'Gully Cricket Super Over', dharmakshetra: 'Dharmakshetra', sanjeevani: 'Sanjeevani', unbound: 'India Unbound', platestack: 'Shaadi Plate Stack', localtrain: 'Local Train Rush', bullettrain: 'Bullet Train Sprint', ghatroad: 'Ghat Road Rider', autowala: 'Auto Wala', gaadipark: 'Gaadi Park Karo', chaitapri: 'Chai Tapri Tycoon',
+  bluffquiz: 'Bluff Quiz', bubbleshooter: 'Bubble Shooter', awaaz: 'Awaaz Uchhal', vanara: 'Vanara Veer', mitti: 'Mitti', teer: 'Swayamvar Teer', betaal: 'Vikram aur Betaal', vanik: 'Vanik', scambuster: 'UPI Scam Buster', gully: 'Gully Cricket Super Over', dharmakshetra: 'Dharmakshetra', sanjeevani: 'Sanjeevani', unbound: 'India Unbound', platestack: 'Shaadi Plate Stack', localtrain: 'Local Train Rush', bullettrain: 'Bullet Train Sprint', ghatroad: 'Ghat Road Rider', autowala: 'Auto Wala', gaadipark: 'Gaadi Park Karo', chaitapri: 'Chai Tapri Tycoon', indusseal: 'Indus Seal Decoder',
 };
 
 /**
