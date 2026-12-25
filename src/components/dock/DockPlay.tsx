@@ -125,12 +125,13 @@ export function DockPlay({ level, running, settings, quality, soundOn, t, onEnd 
             <div className={`rounded-xl py-1 ${off < CAPTURE_OFF ? 'bg-emerald-600/80' : 'bg-black/60'}`}><p className="text-[10px] text-white/60">⊕</p><p className="text-white font-black text-sm">{t('offLine', { n: Math.round(off * 100) })}</p></div>
             <div className="rounded-xl bg-black/60 py-1 px-1"><p className="text-[10px] text-white/60">{t('fuel')}</p><div className="h-2 rounded bg-white/20 mt-1"><div className={`h-2 rounded ${fuelPct > 30 ? 'bg-emerald-400' : 'bg-amber-400'}`} style={{ width: `${fuelPct}%` }} /></div></div>
           </div>
+          {level.weakRight < 1 && <p className="absolute right-3 top-[calc(env(safe-area-inset-top)+8.2rem)] rounded-full bg-red-600/80 text-white text-[11px] font-bold px-3 py-1.5 pointer-events-none">{t('weakLine', { n: Math.round(level.weakRight * 100) })}</p>}
           {closing > CAPTURE_SPEED && st.z < 3 && <p className="absolute inset-x-0 top-[38%] text-center text-red-300 font-black text-lg drop-shadow pointer-events-none">{t('tooFast')}</p>}
           <button onClick={() => setView(nextView)} className="absolute left-3 top-[calc(env(safe-area-inset-top)+8.2rem)] rounded-full bg-black/60 border border-white/30 text-white text-[11px] font-bold px-3 py-1.5">{t(view === 'chase' ? 'dockCam' : view === 'nose' ? 'sideCam' : 'chaseCam')}</button>
           <div className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1rem)] px-3 flex items-end justify-between">
             <div className="grid grid-cols-3 grid-rows-3 gap-1 w-44 h-44">
               <span />{pad('u', '▲', 'col-start-2')}<span />
-              {pad('l', '◀', 'row-start-2')}<span />{pad('r', '▶', 'row-start-2 col-start-3')}
+              {pad('l', '◀', 'row-start-2')}<span />{pad('r', level.weakRight < 1 ? '▶!' : '▶', 'row-start-2 col-start-3')}
               <span />{pad('d', '▼', 'row-start-3 col-start-2')}<span />
             </div>
             <div className="flex flex-col gap-2">
