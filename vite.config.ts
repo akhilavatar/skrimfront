@@ -28,6 +28,9 @@ export default defineConfig(() => {
             if (id.includes('lucide-react')) return 'vendor-icons';
             // Skrim Rail's map: only downloaded when a train's map is opened.
             if (id.includes('maplibre-gl') || id.includes('/pmtiles/')) return 'vendor-maps';
+            // three.js (3D games, Jyotish Mitra 3D, Skrim Rail 3D): one shared,
+            // cached file, only downloaded when a 3D view or 3D game opens.
+            if (id.includes('/node_modules/three/')) return 'vendor-three';
             return undefined;
           },
         },

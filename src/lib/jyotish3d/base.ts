@@ -2,6 +2,18 @@
  * Jyotish Mitra round 45 — shared set-up for the 3D views: a night-sky scene,
  * a camera that fits the canvas, soft lights, a star field, drag to turn,
  * text drawn onto textures, and one clean-up for everything.
+ *
+ * 3D round J1 (battery and taps):
+ *   - The picture is drawn only while something moves. A frame function may
+ *     return `false` to say "nothing changed"; when every frame function says
+ *     so and nothing is turning, the loop sleeps until a drag, a resize,
+ *     `invalidate()` or new data wakes it. (Older views return nothing and so
+ *     keep drawing, as before.)
+ *   - Drawing pauses while the canvas is scrolled off screen or the app is in
+ *     the background, and runs at most 30 times a second on low-end phones.
+ *   - `pickable(object, id)` + `onPick(fn)`: a tap (not a drag) on an object
+ *     reports its id, so 3D views can open the same explanations as 2D.
+ *   - `resetView()` puts every turntable back where it started.
  */
 import * as THREE from 'three';
 
@@ -12,8 +24,18 @@ export interface Stage {
   renderer: THREE.WebGLRenderer;
   /** Things to dispose of with the stage. */
   keep<T extends { dispose(): void }>(x: T): T;
-  /** Called every frame with seconds since start and since the last frame. */
-  onFrame(fn: (t: number, dt: number) => void): void;
+  /**
+   * Called every frame with seconds since start and since the last frame.
+   * Return `false` when nothing changed, so the loop can sleep.
+   */
+  onFrame(fn: (t: number, dt: number) => boolean | void): void;
+  /** Ask for one more drawing (after changing the scene from outside a frame). */
+  invalidate(): void;
+  /** Tapping this object (or anything inside it) reports `id` to onPick. */
+  pickable(obj: THREE.Object3D, id: string): void;
+  onPick(fn: (id: string) => void): void;
+  /** Turn every turntable back to where it started. */
+  resetView(): void;
   /** A group that turns when the person drags across the canvas. */
   turntable(group: THREE.Object3D, opts?: { tilt?: boolean; auto?: number }): void;
   /** A texture with text or a drawing on it. */
@@ -39,6 +61,13 @@ export function createStage(canvas: HTMLCanvasElement, opts: { fov?: number; cam
   camera.lookAt(look);
 
   const disposables: Array<{ dispose(): void }> = [];
+  // Drawing-loop state (J1). Declared first: resize() and wake() use it.
+  let raf = 0;
+  const start = performance.now();
+  let last = start;
+  let dirty = true;
+  let onScreen = true;
+  let pageShown = typeof document === 'undefined' || document.visibilityState !== 'hidden';
   const keep = <T extends { dispose(): void }>(x: T) => { disposables.push(x); return x; };
 
   scene.add(new THREE.HemisphereLight(0xc7d2fe, 0x1e1b4b, 0.9));
@@ -65,26 +94,36 @@ export function createStage(canvas: HTMLCanvasElement, opts: { fov?: number; cam
     scene.add(new THREE.Points(g, keep(new THREE.PointsMaterial({ color: 0xffffff, size: 0.18, transparent: true, opacity: 0.8 }))));
   }
 
-  const frames: Array<(t: number, dt: number) => void> = [];
+  const frames: Array<(t: number, dt: number) => boolean | void> = [];
   const resize = () => {
     const w = canvas.clientWidth || 300;
     const h = canvas.clientHeight || 300;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    wake();
   };
   resize();
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
   ro?.observe(canvas);
 
   // Drag to turn.
-  const turning: Array<{ g: THREE.Object3D; tilt: boolean; auto: number; vy: number; vx: number; held: boolean }> = [];
+  const turning: Array<{ g: THREE.Object3D; tilt: boolean; auto: number; vy: number; vx: number; held: boolean; rx: number; ry: number }> = [];
   let lastX = 0;
   let lastY = 0;
+  let downX = 0;
+  let downY = 0;
   let down = false;
-  const onDown = (e: PointerEvent) => { down = true; lastX = e.clientX; lastY = e.clientY; turning.forEach((x) => { x.held = true; }); };
+  const onDown = (e: PointerEvent) => {
+    down = true;
+    lastX = downX = e.clientX;
+    lastY = downY = e.clientY;
+    turning.forEach((x) => { x.held = true; });
+    wake();
+  };
   const onMove = (e: PointerEvent) => {
     if (!down) return;
+    wake();
     const dx = (e.clientX - lastX) / (canvas.clientWidth || 300);
     const dy = (e.clientY - lastY) / (canvas.clientHeight || 300);
     lastX = e.clientX;
@@ -95,29 +134,72 @@ export function createStage(canvas: HTMLCanvasElement, opts: { fov?: number; cam
       if (x.tilt) x.g.rotation.x = Math.max(-0.6, Math.min(0.6, x.g.rotation.x + dy * Math.PI));
     }
   };
-  const onUp = () => { down = false; turning.forEach((x) => { x.held = false; }); };
+  // Tap picking: a press that moved less than 8 px is a tap, not a turn.
+  const pickables: THREE.Object3D[] = [];
+  const pickFns: Array<(id: string) => void> = [];
+  const ray = new THREE.Raycaster();
+  const tapAt = (clientX: number, clientY: number) => {
+    if (!pickables.length || !pickFns.length) return;
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const hit = ray.intersectObjects(pickables, true)[0];
+    let o: THREE.Object3D | null = hit ? hit.object : null;
+    while (o && typeof o.userData.pickId !== 'string') o = o.parent;
+    if (o) { const id = o.userData.pickId as string; pickFns.forEach((f) => f(id)); }
+  };
+  const onUp = (e?: PointerEvent) => {
+    const wasDown = down;
+    down = false;
+    turning.forEach((x) => { x.held = false; });
+    if (wasDown && e && Math.hypot(e.clientX - downX, e.clientY - downY) < 8 && e.target === canvas) tapAt(e.clientX, e.clientY);
+    wake();
+  };
   canvas.addEventListener('pointerdown', onDown);
   window.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onUp);
 
-  let raf = 0;
-  const start = performance.now();
-  let last = start;
+  const minGap = lowEnd ? 1000 / 30 - 2 : 0;
   const loop = (now: number) => {
+    raf = 0;
+    if (!onScreen || !pageShown) return;
+    if (minGap && now - last < minGap) { raf = requestAnimationFrame(loop); return; }
     const t = (now - start) / 1000;
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
+    let busy = dirty || down;
+    dirty = false;
     for (const x of turning) {
       if (!x.held) {
         x.g.rotation.y += (x.vy + x.auto) * dt;
         x.vy *= 0.92;
+        if (Math.abs(x.vy) < 0.002) x.vy = 0;
       }
+      if (x.held || x.vy !== 0 || x.auto !== 0) busy = true;
     }
-    for (const f of frames) f(t, dt);
+    for (const f of frames) if (f(t, dt) !== false) busy = true;
     renderer.render(scene, camera);
-    raf = requestAnimationFrame(loop);
+    if (busy) raf = requestAnimationFrame(loop);
   };
+  function wake() {
+    dirty = true;
+    if (!raf && onScreen && pageShown) { last = performance.now(); raf = requestAnimationFrame(loop); }
+  }
   raf = requestAnimationFrame(loop);
+
+  const io = typeof IntersectionObserver !== 'undefined'
+    ? new IntersectionObserver((entries) => {
+        onScreen = entries.some((en) => en.isIntersecting);
+        if (onScreen) wake(); else if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      })
+    : null;
+  io?.observe(canvas);
+  const onVis = () => {
+    pageShown = document.visibilityState !== 'hidden';
+    if (pageShown) wake(); else if (raf) { cancelAnimationFrame(raf); raf = 0; }
+  };
+  document.addEventListener('visibilitychange', onVis);
 
   const canvasTexture = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) => {
     const c = document.createElement('canvas');
@@ -152,14 +234,25 @@ export function createStage(canvas: HTMLCanvasElement, opts: { fov?: number; cam
     camera,
     renderer,
     keep,
-    onFrame: (fn) => { frames.push(fn); },
-    turntable: (g, o = {}) => { turning.push({ g, tilt: !!o.tilt, auto: o.auto ?? 0, vy: 0, vx: 0, held: false }); },
+    onFrame: (fn) => { frames.push(fn); wake(); },
+    invalidate: wake,
+    pickable: (obj, id) => { obj.userData.pickId = id; pickables.push(obj); },
+    onPick: (fn) => { pickFns.push(fn); },
+    resetView: () => {
+      for (const x of turning) { x.g.rotation.x = x.rx; x.g.rotation.y = x.ry; x.vy = 0; }
+      wake();
+    },
+    turntable: (g, o = {}) => { turning.push({ g, tilt: !!o.tilt, auto: o.auto ?? 0, vy: 0, vx: 0, held: false, rx: g.rotation.x, ry: g.rotation.y }); wake(); },
     canvasTexture,
     label,
     lowEnd,
     dispose: () => {
-      cancelAnimationFrame(raf);
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      onScreen = false;
       ro?.disconnect();
+      io?.disconnect();
+      document.removeEventListener('visibilitychange', onVis);
       canvas.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
