@@ -1,0 +1,261 @@
+/**
+ * The shared road engine in 3D (Three.js / WebGL): the road winding over
+ * hills with its centre line, edge lines, guard stones on the outside of
+ * bends and a rock wall on the inside of blind ones, trees, far hills, the
+ * rider (helmet always on), vehicles coming the other way, slow vehicles
+ * ahead, animals, potholes, puddles and ice, rain, mist, snow and night.
+ * Downloaded only when a game opens. It only DRAWS: every rule is in sim.ts.
+ */
+import * as THREE from 'three';
+import { HW, EDGE, pathPoints, placeAt, type PathPoint } from './track';
+import { aheadAt, aheadGone, crossingOn, FPS, oncomingAt, trackOf, type RoadLevel, type RoadState } from './sim';
+
+export interface RoadLook { sky: string; ground: string; hill: string; tree: string; scenery: string }
+export interface Gear { bike: string; helmet: string; jacket: string }
+export interface RenderOptions { quality: 'low' | 'medium' | 'high'; size?: { w: number; h: number }; look: RoadLook; gear?: Gear; player?: 'bike' | 'auto' | 'car' }
+export interface Renderer { render(st: RoadState, t: number): void; resize(): void; dispose(): void }
+
+const STEP = 2;
+const lambert = (c: string) => new THREE.MeshLambertMaterial({ color: c });
+
+export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOptions): Renderer {
+  const low = opts.quality === 'low';
+  const look = opts.look;
+  const gear = opts.gear ?? { bike: '#dc2626', helmet: '#f8fafc', jacket: '#1d4ed8' };
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, preserveDrawingBuffer: !!opts.size });
+  renderer.setPixelRatio(Math.min(opts.quality === 'high' ? 2 : low ? 1 : 1.25, window.devicePixelRatio || 1));
+  const scene = new THREE.Scene();
+  const sky = l.night ? '#0b1026' : l.mist ? '#cbd5e1' : l.wet ? '#94a3b8' : look.sky;
+  scene.background = new THREE.Color(sky);
+  scene.fog = new THREE.Fog(sky, l.night ? 25 : l.mist ? 30 : 80, l.night ? 160 : l.mist ? 150 : 420);
+  scene.add(new THREE.HemisphereLight('#ffffff', look.ground, l.night ? 0.3 : 1.0));
+  const sun = new THREE.DirectionalLight(l.night ? '#93c5fd' : '#fff7ed', l.night ? 0.2 : 0.85); sun.position.set(-40, 80, 30); scene.add(sun);
+  const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 900);
+  const disposables: { dispose(): void }[] = [];
+  const keep = <T extends { dispose(): void }>(x: T) => { disposables.push(x); return x; };
+  const mats = new Map<string, THREE.Material>();
+  const mat = (c: string) => { let m = mats.get(c); if (!m) { m = keep(lambert(c)); mats.set(c, m); } return m; };
+
+  const track = trackOf(l);
+  const pts: PathPoint[] = pathPoints(track, STEP, 260);
+  const at = (s: number, d: number) => placeAt(pts, STEP, s, d);
+
+  // ground under everything, following the road's height loosely
+  const ground = new THREE.Mesh(keep(new THREE.PlaneGeometry(4000, 4000)), mat(look.ground));
+  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.4; scene.add(ground);
+
+  // the road: one strip, with its shoulders, centre dashes and edge lines
+  const strip = (w0: number, w1: number, y: number, color: string, every = 1, on = 1) => {
+    const pos: number[] = [], idx: number[] = [];
+    let n = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      if (i % every >= on) continue;
+      const a = pts[i], b = pts[i + 1];
+      for (const p of [a, b]) for (const w of [w0, w1]) pos.push(p.x + Math.cos(p.h) * w, p.y + y, p.z + Math.sin(p.h) * w);
+      idx.push(n, n + 2, n + 1, n + 1, n + 2, n + 3); n += 4;
+    }
+    const g = keep(new THREE.BufferGeometry());
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, mat(color)); scene.add(m); return m;
+  };
+  strip(-EDGE - 2, EDGE + 2, -0.02, l.snow ? '#e2e8f0' : '#a8a29e');
+  strip(-HW, HW, 0, l.wet ? '#374151' : l.snow ? '#64748b' : '#4b5563');
+  strip(-0.08, 0.08, 0.01, '#fde047', 3, 1);
+  strip(-HW + 0.1, -HW + 0.25, 0.01, '#f8fafc');
+  strip(HW - 0.25, HW - 0.1, 0.01, '#f8fafc');
+
+  // the finish arch
+  {
+    const [x, y, z, h] = at(track.length, 0);
+    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = -h; scene.add(g);
+    for (const sx of [-HW - 0.6, HW + 0.6]) { const p = new THREE.Mesh(keep(new THREE.BoxGeometry(0.4, 5, 0.4)), mat('#f97316')); p.position.set(sx, 2.5, 0); g.add(p); }
+    const top = new THREE.Mesh(keep(new THREE.BoxGeometry(2 * HW + 1.6, 0.8, 0.3)), mat('#fb923c')); top.position.y = 5; g.add(top);
+    const flags = new THREE.Mesh(keep(new THREE.BoxGeometry(2 * HW, 0.05, 0.6)), mat('#f8fafc')); flags.position.y = 0.02; g.add(flags);
+  }
+
+  // guard stones on the outside of every bend, a rock wall inside blind ones, signs before tight bends
+  const stoneGeo = keep(new THREE.BoxGeometry(0.35, 0.55, 0.35));
+  const stones: THREE.Matrix4[] = [], stripes: THREE.Matrix4[] = [];
+  const m4 = (x: number, y: number, z: number, h: number, sy = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -h, 0)), new THREE.Vector3(1, sy, 1));
+  for (let i = 0; i < track.segs.length; i++) {
+    const sg = track.segs[i], s0 = track.starts[i];
+    if (sg.k === 0) continue;
+    const out = sg.k > 0 ? -1 : 1;
+    for (let s = s0; s < s0 + sg.len; s += 4) { const [x, y, z, h] = at(s, out * (EDGE + 0.3)); (Math.floor(s / 4) % 2 ? stones : stripes).push(m4(x, y + 0.27, z, h)); }
+    if (sg.blind) {
+      const [x, y, z, h] = at(s0 + sg.len / 2, -out * (EDGE + 6));
+      const rock = new THREE.Mesh(keep(new THREE.DodecahedronGeometry(Math.min(14, sg.len / 3 + 4), 0)), mat(look.hill));
+      rock.position.set(x, y + 3, z); rock.rotation.y = -h; rock.scale.set(1, 1.3, 1); scene.add(rock);
+    }
+    if (Math.abs(sg.k) > 1 / 60) {
+      const [x, y, z, h] = at(Math.max(0, s0 - 40), -(EDGE + 0.6));
+      const sign = new THREE.Group(); sign.position.set(x, y, z); sign.rotation.y = -h; scene.add(sign);
+      const pole = new THREE.Mesh(keep(new THREE.BoxGeometry(0.08, 1.6, 0.08)), mat('#e5e7eb')); pole.position.y = 0.8; sign.add(pole);
+      const tri = new THREE.Mesh(keep(new THREE.ConeGeometry(0.45, 0.1, 3)), mat(sg.blind ? '#dc2626' : '#f59e0b')); tri.rotation.x = Math.PI / 2; tri.position.y = 1.8; sign.add(tri);
+    }
+  }
+  const inst = (geo: THREE.BufferGeometry, color: string, list: THREE.Matrix4[]) => {
+    if (!list.length) return;
+    const im = new THREE.InstancedMesh(geo, mat(color), list.length);
+    list.forEach((m, i) => im.setMatrixAt(i, m)); scene.add(im);
+  };
+  inst(stoneGeo, '#f8fafc', stones); inst(stoneGeo, '#ef4444', stripes);
+
+  // trees, tea bushes, cacti or snowy pines either side, and hills far away
+  const treeGeo = keep(new THREE.ConeGeometry(1.6, 5, low ? 5 : 7)), trunkGeo = keep(new THREE.CylinderGeometry(0.18, 0.22, 1.2, 5)), bushGeo = keep(new THREE.SphereGeometry(0.8, 6, 4));
+  const trees: THREE.Matrix4[] = [], trunks: THREE.Matrix4[] = [], bushes: THREE.Matrix4[] = [];
+  let r = l.seed * 9301 + 49297;
+  const rnd = () => { r = (r * 9301 + 49297) % 233280; return r / 233280; };
+  const gapT = low ? 14 : 8;
+  for (let s = 0; s < track.length + 200; s += gapT) {
+    for (const side of [-1, 1]) {
+      if (rnd() < 0.35) continue;
+      const d = side * (EDGE + 4 + rnd() * 30);
+      const [x, y, z, h] = at(s + rnd() * gapT, d);
+      if (look.scenery === 'tea' || (look.scenery === 'river' && rnd() < 0.5)) { bushes.push(m4(x, y + 0.4, z, h)); continue; }
+      if (look.scenery === 'desert' && rnd() < 0.7) { bushes.push(m4(x, y + 0.3, z, h, 0.6)); continue; }
+      const sc = 0.7 + rnd() * 0.8;
+      trees.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + 3 * sc, z), new THREE.Quaternion(), new THREE.Vector3(sc, sc, sc)));
+      trunks.push(m4(x, y + 0.6, z, h));
+    }
+  }
+  inst(treeGeo, l.snow ? '#1e3a2f' : look.tree, trees); inst(trunkGeo, '#78350f', trunks); inst(bushGeo, look.scenery === 'desert' ? '#a3a33a' : '#15803d', bushes);
+  const hillGeo = keep(new THREE.ConeGeometry(60, 70, low ? 5 : 8));
+  for (let i = 0; i < (low ? 10 : 22); i++) {
+    const s = rnd() * (track.length + 200), side = rnd() < 0.5 ? -1 : 1;
+    const [x, y, z] = at(s, side * (140 + rnd() * 240));
+    const hill = new THREE.Mesh(hillGeo, mat(l.snow || look.scenery === 'pass' ? '#e2e8f0' : look.hill));
+    const sc = 0.6 + rnd() * 1.6; hill.scale.set(sc, sc * (0.8 + rnd()), sc); hill.position.set(x, y - 5, z); scene.add(hill);
+  }
+  if (look.scenery === 'river' || look.scenery === 'ford') {
+    const water = new THREE.Mesh(keep(new THREE.PlaneGeometry(4000, 4000)), new THREE.MeshLambertMaterial({ color: '#38bdf8', transparent: true, opacity: 0.85 }));
+    water.rotation.x = -Math.PI / 2; water.position.y = Math.min(...pts.map((p) => p.y)) - 6; scene.add(water); disposables.push(water.material as THREE.Material);
+  }
+
+  // bumps on the road
+  for (const b of l.bumps) {
+    const [x, y, z, h] = at(b.x, b.d);
+    const c = b.kind === 'ice' ? '#e0f2fe' : b.kind === 'puddle' ? '#1e3a8a' : '#1c1917';
+    const m = new THREE.Mesh(keep(new THREE.CircleGeometry(b.kind === 'pothole' ? 0.55 : 0.9, 10)), b.kind === 'pothole' ? mat(c) : new THREE.MeshLambertMaterial({ color: c, transparent: true, opacity: 0.75 }));
+    m.rotation.x = -Math.PI / 2; m.rotation.z = h; m.position.set(x, y + 0.02, z); scene.add(m);
+  }
+
+  // figures
+  const box = (w: number, h: number, d: number, c: string, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(keep(new THREE.BoxGeometry(w, h, d)), mat(c)); m.position.set(x, y, z); return m; };
+  const wheel = (x: number, z: number, rr: number) => { const w = new THREE.Mesh(keep(new THREE.CylinderGeometry(rr, rr, 0.22, low ? 8 : 12)), mat('#111827')); w.rotation.z = Math.PI / 2; w.position.set(x, rr, z); return w; };
+  function rider(): THREE.Group {
+    const g = new THREE.Group();
+    if ((opts.player ?? 'bike') === 'bike') {
+      g.add(wheel(0, -0.7, 0.32), wheel(0, 0.7, 0.32));
+      g.add(box(0.3, 0.35, 1.3, gear.bike, 0, 0.62, 0));
+      g.add(box(0.34, 0.12, 0.55, '#111827', 0, 0.85, 0.2));
+      g.add(box(0.7, 0.06, 0.06, '#9ca3af', 0, 1.05, -0.55));
+      g.add(box(0.2, 0.18, 0.05, '#fde68a', 0, 0.8, -0.67));
+      // the rider: jacket, gloves, boots, and the helmet (always on)
+      g.add(box(0.46, 0.6, 0.3, gear.jacket, 0, 1.3, 0.12));
+      g.add(box(0.12, 0.45, 0.12, gear.jacket, -0.26, 1.2, -0.2), box(0.12, 0.45, 0.12, gear.jacket, 0.26, 1.2, -0.2));
+      g.add(box(0.14, 0.5, 0.16, '#1f2937', -0.2, 0.75, 0.1), box(0.14, 0.5, 0.16, '#1f2937', 0.2, 0.75, 0.1));
+      const helmet = new THREE.Mesh(keep(new THREE.SphereGeometry(0.22, low ? 8 : 12, 8)), mat(gear.helmet)); helmet.position.set(0, 1.78, 0.08); g.add(helmet);
+      g.add(box(0.3, 0.1, 0.04, '#0f172a', 0, 1.76, -0.13));
+    } else {
+      g.add(box(1.4, 1.5, 2.4, '#16a34a', 0, 1, 0));
+    }
+    return g;
+  }
+  const me = rider(); scene.add(me);
+  const lamp = l.night ? new THREE.SpotLight('#fff7d6', 3, 70, 0.5, 0.6) : null;
+  if (lamp) { scene.add(lamp); scene.add(lamp.target); }
+
+  function vehicle(kind: string): THREE.Group {
+    const g = new THREE.Group();
+    if (kind === 'bus') {
+      g.add(box(2.5, 2.8, 10, '#dc2626', 0, 1.7, 0), box(2.52, 0.8, 9, '#bfdbfe', 0, 2.2, 0), box(2.52, 0.3, 10.02, '#f8fafc', 0, 1.2, 0));
+      for (const x of [-1.1, 1.1]) for (const z of [-3.5, 3.5]) g.add(wheel(x, z, 0.5));
+    } else if (kind === 'truck') {
+      g.add(box(2.4, 2.3, 2.3, '#f59e0b', 0, 1.6, -3.4), box(2.42, 0.7, 0.1, '#bfdbfe', 0, 2.2, -4.56), box(2.4, 2.4, 6, '#ea580c', 0, 1.8, 0.8), box(2.42, 0.5, 6.02, '#16a34a', 0, 2.6, 0.8));
+      for (const x of [-1, 1]) for (const z of [-3.2, 0, 2.6]) g.add(wheel(x, z, 0.5));
+    } else if (kind === 'tractor') {
+      g.add(box(1.4, 1, 2.2, '#dc2626', 0, 1.1, -0.6), box(1.3, 1.2, 1, '#111827', 0, 2, 0.2), wheel(0.8, 0.6, 0.75), wheel(-0.8, 0.6, 0.75), wheel(0.7, -1.4, 0.4), wheel(-0.7, -1.4, 0.4));
+      g.add(box(2.2, 1, 3, '#a16207', 0, 1, 3.2), wheel(1, 3.2, 0.45), wheel(-1, 3.2, 0.45));
+    } else if (kind === 'cart') {
+      g.add(box(1.6, 0.4, 2.4, '#92400e', 0, 1, 1), wheel(0.9, 1, 0.7), wheel(-0.9, 1, 0.7), box(0.9, 1.2, 1.6, '#f5f5f4', 0, 1, -1.2), box(0.25, 0.25, 0.5, '#f5f5f4', 0, 1.7, -2.1));
+    } else {
+      const c = kind === 'jeep' ? '#365314' : '#e5e7eb';
+      g.add(box(1.8, 0.7, 4, c, 0, 0.8, 0), box(1.6, 0.6, 2, kind === 'jeep' ? '#3f6212' : '#1f2937', 0, 1.45, 0.3));
+      for (const x of [-0.85, 0.85]) for (const z of [-1.3, 1.3]) g.add(wheel(x, z, 0.36));
+    }
+    return g;
+  }
+  function animal(kind: string): THREE.Group {
+    const g = new THREE.Group();
+    const c = kind === 'buffalo' ? '#292524' : kind === 'yak' ? '#44403c' : kind === 'elephant' ? '#78716c' : kind === 'monkeys' ? '#a16207' : kind === 'sheep' ? '#f5f5f4' : kind === 'goats' ? '#d6d3d1' : '#f5f5f4';
+    const big = kind === 'elephant' ? 2.4 : kind === 'cow' || kind === 'buffalo' || kind === 'yak' ? 1 : 0.45;
+    g.add(box(0.7 * big, 0.7 * big, 1.6 * big, c, 0, 1.0 * big, 0), box(0.4 * big, 0.45 * big, 0.5 * big, c, 0, 1.3 * big, -1 * big));
+    for (const x of [-0.25, 0.25]) for (const z of [-0.6, 0.6]) g.add(box(0.14 * big, 0.7 * big, 0.14 * big, c, x * big, 0.35 * big, z * big));
+    if (kind === 'cow' || kind === 'buffalo' || kind === 'yak') g.add(box(0.7, 0.08, 0.08, '#e7e5e4', 0, 1.6, -1.05));
+    return g;
+  }
+  const oncoming = l.oncoming.map((o) => { const g = vehicle(o.kind); scene.add(g); return g; });
+  const ahead = l.ahead.map((a) => { const g = vehicle(a.kind); scene.add(g); return g; });
+  for (const c of l.standing) { const g = animal(c.kind); const [x, y, z, h] = at(c.x, c.d); g.position.set(x, y, z); g.rotation.y = -h + 1.2; scene.add(g); }
+  const herds = l.crossing.map((c) => {
+    const n = c.kind === 'elephant' ? 1 : low ? 3 : 6;
+    const list = Array.from({ length: n }, (_, i) => { const g = animal(c.kind); scene.add(g); return { g, off: i }; });
+    return { c, list };
+  });
+
+  // rain and snow
+  let drops: THREE.Points | null = null;
+  if ((l.wet || l.snow) && !low) {
+    const n = 1500, pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { pos[i * 3] = (rnd() - 0.5) * 60; pos[i * 3 + 1] = rnd() * 30; pos[i * 3 + 2] = (rnd() - 0.5) * 60; }
+    const g = keep(new THREE.BufferGeometry()); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    drops = new THREE.Points(g, keep(new THREE.PointsMaterial({ color: l.snow ? '#ffffff' : '#bfdbfe', size: l.snow ? 0.25 : 0.08 })));
+    scene.add(drops);
+  }
+
+  let w = 0, h = 0;
+  function resize() {
+    const W = opts.size?.w ?? canvas.clientWidth, H = opts.size?.h ?? canvas.clientHeight;
+    if (W === w && H === h) return;
+    w = W; h = H; renderer.setSize(W, H, false); camera.aspect = W / Math.max(1, H); camera.updateProjectionMatrix();
+  }
+  let lean = 0;
+  function render(st: RoadState, t: number) {
+    resize();
+    const [x, y, z, hd] = at(st.s, st.d);
+    me.position.set(x, y, z);
+    const sg = track.segs[st.seg] ?? track.segs[0];
+    const want = Math.max(-0.6, Math.min(0.6, st.v * st.v * sg.k * 0.12 + (st.steer === 'l' ? -0.12 : st.steer === 'r' ? 0.12 : 0) * Math.min(1, st.v / 8)));
+    lean += (want - lean) * 0.15;
+    me.rotation.set(0, -hd, 0); me.rotateZ(-lean);
+    if (st.outcome === 'won' && st.done) me.rotateY(Math.sin(t * 2) * 0.05);
+    const [cx, cy, cz] = at(Math.max(0, st.s - 7), st.d * 0.6);
+    const [lx, ly, lz] = at(st.s + 14, st.d * 0.4);
+    camera.position.set(cx, cy + 3.2, cz); camera.lookAt(lx, ly + 1, lz);
+    if (lamp) { lamp.position.set(x, y + 1.2, z); const [tx, ty, tz] = at(st.s + 25, st.d); lamp.target.position.set(tx, ty, tz); }
+    l.oncoming.forEach((o, i) => { const p = oncomingAt(o, st.f); const g = oncoming[i]; g.visible = p > st.s - 30 && p < st.s + 260; if (!g.visible) return; const [ox, oy, oz, oh] = at(p + (o.kind === 'bus' || o.kind === 'truck' ? 5 : 2), HW / 2); g.position.set(ox, oy, oz); g.rotation.y = -oh + Math.PI; });
+    l.ahead.forEach((a, i) => { const g = ahead[i]; const gone = aheadGone(a, st.f); g.visible = !gone; if (gone) return; const p = aheadAt(a, st.f); const [ax, ay, az, ah] = at(p + (a.kind === 'truck' ? 4.5 : 2.5), -HW / 2); g.position.set(ax, ay, az); g.rotation.y = -ah; });
+    for (const { c, list } of herds) {
+      const on = crossingOn(c, st.f);
+      const u = on ? (st.f - c.f0) / Math.max(1, c.f1 - c.f0) : st.f < c.f0 ? 0 : 1;
+      list.forEach(({ g, off }) => {
+        const d = -EDGE - 2 + u * (2 * EDGE + 4) + (off % 3) * 0.8 - 0.8;
+        const [ax, ay, az, ah] = at(c.x - 1.5 + (off % 2) * 1.6 + Math.floor(off / 2) * 0.4, d);
+        g.position.set(ax, ay, az); g.rotation.y = -ah + Math.PI / 2 + (on ? Math.sin(t * 8 + off) * 0.1 : 0);
+        g.visible = st.f < c.f1 + 3 * FPS;
+      });
+    }
+    if (drops) {
+      drops.position.set(x, y, z);
+      const p = drops.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) { let yy = p.getY(i) - (l.snow ? 0.05 : 0.5); if (yy < 0) yy += 30; p.setY(i, yy); }
+      p.needsUpdate = true;
+    }
+    renderer.render(scene, camera);
+  }
+  return {
+    render, resize,
+    dispose() { for (const d of disposables) d.dispose(); renderer.dispose(); },
+  };
+}
