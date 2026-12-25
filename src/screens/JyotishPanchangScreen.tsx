@@ -20,6 +20,7 @@ import {
   type BirthProfile, type DailyPanchang, type GrahaId, type MonthDay, type PanchangPlace, type PersonalDay, type TimeWindow,
 } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
+import { TithiMoon } from '../components/jyotish/TithiMoon';
 
 const GRAHA_LABEL: Record<GrahaId, string> = {
   sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu',
@@ -247,6 +248,8 @@ function DayView({
   return (
     <>
       <p className="text-sm text-white/70">{longDate(p.date)} · {p.weekday.name}</p>
+      {/* 3D round J7: the day's Moon phase (3D-capable phones only) */}
+      {p.tithi[0] && <TithiMoon tithi={p.tithi[0].number} name={p.tithi[0].name} paksha={p.tithi[0].paksha} />}
 
       <Card title="Five limbs" onInfo={() => say('panchang.intro', 'What a Panchang is')}>
         {p.tithi.map((x, i) => (
