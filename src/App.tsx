@@ -216,6 +216,7 @@ const AutoWalaScreen = React.lazy(() => import("./screens/AutoWalaScreen"));
 const GaadiParkScreen = React.lazy(() => import("./screens/GaadiParkScreen"));
 const ChaiTapriScreen = React.lazy(() => import("./screens/ChaiTapriScreen"));
 const IndusSealScreen = React.lazy(() => import("./screens/IndusSealScreen"));
+const GaganyaanScreen = React.lazy(() => import("./screens/GaganyaanScreen"));
 const CoinWalletScreen = React.lazy(() => import("./screens/CoinWalletScreen"));
 const SocialCalendarScreen = React.lazy(() => import("./screens/SocialCalendarScreen"));
 
@@ -455,6 +456,8 @@ function AppContent() {
         <Route path="/games/chai-tapri" element={<ChaiTapriScreen />} />
         <Route path="/games/indusseal" element={<IndusSealScreen />} />
         <Route path="/games/indus-seal" element={<IndusSealScreen />} />
+        <Route path="/games/gaganyaan" element={<GaganyaanScreen />} />
+        <Route path="/games/gaganyaan-docking" element={<GaganyaanScreen />} />
         <Route path="/vibes" element={<VibesScreen />} />
         <Route path="/connect" element={<ChatSplitScreen mode="list" />} />
         <Route path="/veil" element={<VeilScreen />} />

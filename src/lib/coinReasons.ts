@@ -27,6 +27,7 @@ const GAME_NAMES: Record<string, string> = {
   park: 'Gaadi Park Karo', parkplay: 'Gaadi Park Karo', parkdaily: 'Gaadi Park Karo daily spot', parkweekly: 'Gaadi Park Karo weekly challenge',
   chai: 'Chai Tapri Tycoon', chaiplay: 'Chai Tapri Tycoon', chaidaily: 'Chai Tapri Tycoon daily rush', chaiweekly: 'Chai Tapri Tycoon weekly challenge',
   indus: 'Indus Seal Decoder', indusplay: 'Indus Seal Decoder', indusdaily: 'Indus Seal Decoder daily puzzle', indusweekly: 'Indus Seal Decoder weekly challenge',
+  dock: 'Gaganyaan Docking', dockplay: 'Gaganyaan Docking', dockdaily: 'Gaganyaan Docking daily docking', dockweekly: 'Gaganyaan Docking weekly challenge',
   train: 'Local Train Rush', trainplay: 'Local Train Rush', traindaily: 'Local Train Rush daily rush', trainweekly: 'Local Train Rush weekly challenge',
   plate: 'Shaadi Plate Stack', plateplay: 'Shaadi Plate Stack', platedaily: 'Shaadi Plate Stack daily plate', plateweekly: 'Shaadi Plate Stack weekly challenge',
   sanj: 'Sanjeevani', sanjplay: 'Sanjeevani', sanjdaily: 'Sanjeevani daily outbreak', sanjweekly: 'Sanjeevani weekly horde',
