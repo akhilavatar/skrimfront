@@ -120,6 +120,8 @@ export interface LiveView {
   progress: number;
   etas: Array<{ code: string; arrMs: number | null; depMs: number | null }>;
   computedAt: string;
+  /** round 15: worked out on this phone from the saved timetable (no signal); never from the server */
+  offline?: boolean;
 }
 
 /** null when the train runs on none of the days around now. */

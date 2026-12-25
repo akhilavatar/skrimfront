@@ -8,6 +8,7 @@ import React, { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { deleteMyRailData, getMyRailData, RailApiError, type RailDataSummary } from '../../lib/railApi';
 import { railSharing } from '../../lib/rail/sharing';
+import { dropAllQueues } from '../../lib/rail/offlineStore';
 import { useT } from '../../lib/rail/i18n';
 import { shortDate } from '../../lib/rail/format';
 
@@ -32,6 +33,7 @@ export function RailMyData() {
     try {
       await railSharing.stop('user', false).catch(() => undefined); // the server ends the journey as part of the delete
       await deleteMyRailData();
+      await dropAllQueues().catch(() => undefined); // round 15: unsent places kept on this phone
       setDone(true);
       setAsking(false);
       setReload((n) => n + 1);

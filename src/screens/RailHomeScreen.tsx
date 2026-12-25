@@ -4,6 +4,7 @@
  * Search as you type (after a short pause), recent searches kept on this
  * phone only, and an honest "not switched on" state while RAIL_ENABLED is off
  * on the server. Round 6: the sharing bar. Round 9: trains you follow.
+ * Round 15: trains saved on this phone (they open without signal).
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -14,6 +15,7 @@ import { RailSharingBar } from '../components/rail/RailSharingBar';
 import { addRecent, getRailStatus, getRecent, listWatches, searchRail, type RecentItem, type StationRow, type TrainSummary, type Watch } from '../lib/railApi';
 import { shortDate } from '../lib/rail/format';
 import { useT } from '../lib/rail/i18n';
+import { clearSavedTrains, listSavedTrains, type SavedTrain } from '../lib/rail/offlineStore';
 
 type Load = 'loading' | 'off' | 'ready' | 'error';
 
@@ -27,6 +29,13 @@ export default function RailHomeScreen() {
   const [err, setErr] = useState<string | null>(null);
   const [res, setRes] = useState<{ trains: TrainSummary[]; stations: StationRow[] } | null>(null);
   const [recent, setRecent] = useState<RecentItem[]>(getRecent);
+  // round 15: trains saved on this phone for no-signal use
+  const [saved, setSaved] = useState<SavedTrain[]>([]);
+  useEffect(() => {
+    let alive = true;
+    listSavedTrains().then((x) => { if (alive) setSaved(x); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
   const seq = useRef(0);
 
   const check = () => {
@@ -142,6 +151,24 @@ export default function RailHomeScreen() {
                           {r.kind === 'train' ? <TrainFront className="w-4 h-4 text-neon-blue" aria-hidden /> : <MapPin className="w-4 h-4 text-premium-gold" aria-hidden />}
                           <span className="font-mono text-sm text-white/80">{r.kind === 'train' ? r.number : r.code}</span>
                           <span className="text-sm truncate">{r.name}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {saved.length > 0 && (
+                <section aria-label={t('savedTrains')}>
+                  <div className="flex items-center justify-between mb-1">
+                    <h2 className="text-xs uppercase tracking-wider text-white/50">{t('savedTrains')}</h2>
+                    <button type="button" onClick={() => { void clearSavedTrains().then(() => setSaved([])); }} className="min-h-9 px-3 text-xs text-white/60 underline">{t('clearSaved')}</button>
+                  </div>
+                  <p className="text-[11px] text-white/50 mb-2">{t('savedTrainsLine')}</p>
+                  <ul className="flex flex-wrap gap-2">
+                    {saved.slice(0, 12).map((x) => (
+                      <li key={x.number}>
+                        <button type="button" onClick={() => navigate(`/rail/train/${encodeURIComponent(x.number)}`)} className="min-h-10 rounded-full bg-white/5 hover:bg-white/10 px-3 text-xs flex items-center gap-1.5">
+                          <TrainFront className="w-3.5 h-3.5 text-neon-blue" aria-hidden /><span className="font-mono">{x.number}</span><span className="truncate max-w-[9rem]">{x.train.name}</span>
                         </button>
                       </li>
                     ))}
