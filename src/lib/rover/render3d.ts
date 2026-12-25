@@ -76,6 +76,8 @@ export function create3D(canvas: HTMLCanvasElement, l: RoverLevel, opts: RenderO
   lander.add(box(2, 1.4, 2, '#d4a017', 0, 1.6, 0));
   for (const [x, z] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { const leg = box(0.1, 1.4, 0.1, '#cbd5e1', x * 1.2, 0.7, z * 1.2); leg.rotation.z = x * 0.3; leg.rotation.x = -z * 0.3; lander.add(leg); }
   lander.add(box(1.8, 0.05, 1, '#1e3a8a', 0, 2.4, 0));
+  const lamp = new THREE.Mesh(keep(new THREE.SphereGeometry(0.12, 8, 8)), keep(new THREE.MeshBasicMaterial({ color: '#22c55e' }))); lamp.position.set(0, 2.5, 0.9); lander.add(lamp);
+  const homeFlag = box(0.7, 0.45, 0.03, '#f97316', 0.35, 0, 0); const pole = new THREE.Group(); pole.add(box(0.05, 1.6, 0.05, '#e5e7eb', 0, 0.8, 0)); homeFlag.position.y = 0.2; pole.add(homeFlag); pole.position.set(1.6, 0, 1.6); lander.add(pole);
   lander.position.copy(W(0, 0)); scene.add(lander);
   const home = new THREE.Mesh(keep(new THREE.RingGeometry(2.8, 3, 48)), keep(new THREE.MeshBasicMaterial({ color: '#22c55e', transparent: true, opacity: 0.5 }))); home.rotation.x = -Math.PI / 2; home.position.copy(W(0, 0, 0.05)); scene.add(home);
   // the samples: grey rocks with a marker; ice glows pale blue
@@ -96,6 +98,22 @@ export function create3D(canvas: HTMLCanvasElement, l: RoverLevel, opts: RenderO
   for (const x of [-0.7, 0.7]) for (const z of [-0.6, 0, 0.6]) { const w = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.22, 0.22, 0.18, low ? 8 : 14)), mat(opts.wheel ?? '#475569')); w.rotation.z = Math.PI / 2; w.position.set(x, 0.22, z); body.add(w); wheels.push(w); }
   scene.add(rover);
 
+  // wheel tracks that stay where you drove (two lines of small dark marks), and dust that floats up slowly in low gravity and falls back
+  const MAXT = low ? 600 : 2000;
+  const trackGeo = keep(new THREE.PlaneGeometry(0.16, 0.3)); trackGeo.rotateX(-Math.PI / 2);
+  const tracks = new THREE.InstancedMesh(trackGeo, keep(new THREE.MeshBasicMaterial({ color: '#3f3f46', transparent: true, opacity: 0.55 })), MAXT);
+  tracks.count = 0; scene.add(tracks);
+  const tm = new THREE.Matrix4(), tq = new THREE.Quaternion(), ts = new THREE.Vector3(1, 1, 1), tp = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  let lastTrack = -1, nextTrack = 0;
+  const DUST = low ? 0 : 60;
+  const dustPos = new Float32Array(DUST * 3), dustVel = new Float32Array(DUST * 3), dustAge = new Float32Array(DUST).fill(99);
+  const dg = keep(new THREE.BufferGeometry()); dg.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+  const dust = new THREE.Points(dg, keep(new THREE.PointsMaterial({ color: '#d6d3d1', size: 0.12, transparent: true, opacity: 0.7 }))); if (DUST) scene.add(dust);
+  let dustNext = 0, lastT = 0;
+  // a little sparkle where a sample is picked up
+  const sparks = l.samples.map((p) => { const m = new THREE.Mesh(keep(new THREE.RingGeometry(0.2, 0.32, 20)), keep(new THREE.MeshBasicMaterial({ color: p.ice ? '#7dd3fc' : '#fdba74', transparent: true, opacity: 0 }))); m.rotation.x = -Math.PI / 2; m.position.copy(W(p.x, p.z, 0.1)); scene.add(m); return m; });
+  const gotAt = l.samples.map(() => 0);
+
   let view: 'chase' | 'top' = opts.view ?? 'chase';
   let w = 0, h = 0;
   function resize() {
@@ -113,11 +131,46 @@ export function create3D(canvas: HTMLCanvasElement, l: RoverLevel, opts: RenderO
     const bob = Math.abs(Math.sin(st.dist * 2.1)) * 0.06 * Math.min(1, Math.abs(st.v));
     rover.position.copy(W(st.x, st.z, bob)); rover.rotation.y = yaw;
     for (const wl of wheels) wl.rotation.x = -st.dist / 0.22;
-    for (let i = 0; i < samples.length; i++) { samples[i].visible = !st.got[i]; samples[i].rotation.y = t; }
+    for (let i = 0; i < samples.length; i++) {
+      samples[i].visible = !st.got[i]; samples[i].rotation.y = t;
+      if (st.got[i] && !gotAt[i]) gotAt[i] = t;
+      const k = gotAt[i] ? (t - gotAt[i]) / 0.8 : 1;
+      const m = sparks[i].material as THREE.MeshBasicMaterial; m.opacity = k < 1 ? 1 - k : 0; sparks[i].scale.setScalar(1 + k * 4);
+    }
+    // a pair of track marks every 30 cm driven
+    const mark = Math.floor(st.dist / 0.3);
+    if (mark !== lastTrack && Math.abs(st.v) > 0.01) {
+      lastTrack = mark;
+      tq.setFromAxisAngle(up, yaw);
+      for (const side of [-0.7, 0.7]) {
+        const x = st.x + st.hz * side, z = st.z - st.hx * side;
+        tp.copy(W(x, z, 0.02)); tm.compose(tp, tq, ts); tracks.setMatrixAt(nextTrack % MAXT, tm); nextTrack++;
+      }
+      tracks.count = Math.min(MAXT, nextTrack); tracks.instanceMatrix.needsUpdate = true;
+    }
+    // dust kicked up by the back wheels, rising slowly and falling back in low gravity (about a sixth of Earth's)
+    const dt = Math.min(0.1, Math.max(0, t - lastT)); lastT = t;
+    if (DUST) {
+      if (Math.abs(st.v) > 0.3 && !st.done) for (let k = 0; k < 2; k++) {
+        const i = dustNext++ % DUST, side = k ? 0.7 : -0.7;
+        const p0 = W(st.x - st.hx * 0.8 + st.hz * side, st.z - st.hz * 0.8 - st.hx * side, 0.15);
+        dustPos.set([p0.x, p0.y, p0.z], i * 3);
+        dustVel.set([(Math.random() - 0.5) * 0.4 - st.hx * 0.3, 0.5 + Math.random() * 0.5, (Math.random() - 0.5) * 0.4 + st.hz * 0.3], i * 3);
+        dustAge[i] = 0;
+      }
+      for (let i = 0; i < DUST; i++) {
+        if (dustAge[i] > 3) { dustPos[i * 3 + 1] = -99; continue; }
+        dustAge[i] += dt; dustVel[i * 3 + 1] -= 1.62 * dt;
+        dustPos[i * 3] += dustVel[i * 3] * dt; dustPos[i * 3 + 1] += dustVel[i * 3 + 1] * dt; dustPos[i * 3 + 2] += dustVel[i * 3 + 2] * dt;
+        if (dustPos[i * 3 + 1] < -0.5) dustAge[i] = 99;
+      }
+      (dg.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    }
     if (st.done && !endAt) endAt = t;
     // a tip is a slow, gentle roll onto the side
     if (st.done && st.outcome === 'tip') roll = Math.min(Math.PI / 2, (t - endAt) * 0.9);
     body.rotation.z = roll;
+    if (st.done && st.outcome === 'home') { homeFlag.position.y = Math.min(1.35, 0.2 + (t - endAt) * 0.8); lamp.visible = Math.floor(t * 4) % 2 === 0; }
     (home.material as THREE.MeshBasicMaterial).opacity = st.got.every(Boolean) ? 0.5 + Math.sin(t * 5) * 0.3 : 0.25;
     if (view === 'top') {
       camera.fov = 50; camera.updateProjectionMatrix();

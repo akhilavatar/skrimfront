@@ -13,6 +13,7 @@ import { DT, FPS, inZone, initState, result as resultOf, step, type RoverLevel, 
 import { toArcade } from '../../lib/rover/results';
 import type { Renderer } from '../../lib/rover/render3d';
 import { RoverSound } from '../../lib/rover/sound';
+import { SlowMo } from '../../lib/soft/spring';
 
 type Key = 'l' | 'r' | 'f' | 'b';
 export function RoverPlay({ level, running, quality, soundOn, t, onEnd }: PlayProps<RoverLevel>) {
@@ -26,6 +27,7 @@ export function RoverPlay({ level, running, quality, soundOn, t, onEnd }: PlayPr
   const sound = () => { if (!soundRef.current) soundRef.current = new RoverSound(soundOn); return soundRef.current; };
   useEffect(() => () => { soundRef.current?.dispose(); }, []);
   useEffect(() => { soundRef.current?.setOn(soundOn); }, [soundOn]);
+  const slow = useRef(new SlowMo());
   const [, setTick] = useState(0);
   const ended = useRef(false);
 
@@ -46,12 +48,13 @@ export function RoverPlay({ level, running, quality, soundOn, t, onEnd }: PlayPr
   useEffect(() => {
     if (!running) return;
     const light = quality === 'low';
-    let raf = 0, last = performance.now(), acc = 0, frame = 0, endAt = 0, humAt = 0, warnAt = 0;
+    let raf = 0, last = performance.now(), acc = 0, frame = 0, endAt = 0, humAt = 0, warnAt = 0, sceneT = 0;
     let got = stRef.current.got.filter(Boolean).length, gotBefore = stRef.current.got.slice();
     const t0 = last;
     const loop = (now: number) => {
       const secs = (now - t0) / 1000;
-      acc += Math.min(0.25, (now - last) / 1000); last = now;
+      const step0 = Math.min(0.25, (now - last) / 1000) * slow.current.rate(secs); last = now;
+      acc += step0; sceneT += step0;
       const s = stRef.current;
       while (acc >= DT && !s.done) {
         const codes: string[] = [];
@@ -67,8 +70,8 @@ export function RoverPlay({ level, running, quality, soundOn, t, onEnd }: PlayPr
       if (!s.done && Math.abs(s.v) > 0.1 && secs - humAt > 0.4) { humAt = secs; sound().hum(); }
       const pct = s.battery / level.battery;
       if (!s.done && (pct < 0.15 || level.zones.some((z) => z.kind === 'slope' && inZone(z, s.x, s.z) && Math.abs(s.v) > (z.sv ?? 1) * 0.85)) && secs - warnAt > 1.5) { warnAt = secs; sound().warn(); }
-      if (s.done && !endAt) { if (s.outcome === 'home') sound().home(); else sound().soft(); }
-      if (!light || (frame++ & 1) === 0 || s.done) { rendererRef.current?.render(s, secs); setTick((x) => (x + 1) % 1_000_000); }
+      if (s.done && !endAt) { if (s.outcome === 'home') sound().home(); else sound().soft(); slow.current.start(secs, light ? 1 : 1.6, 0.4); }
+      if (!light || (frame++ & 1) === 0 || s.done) { rendererRef.current?.render(s, sceneT); setTick((x) => (x + 1) % 1_000_000); }
       if (s.done) {
         if (!endAt) endAt = secs;
         if (secs - endAt < (s.outcome === 'home' ? 2.6 : 2.2)) { raf = requestAnimationFrame(loop); return; }
