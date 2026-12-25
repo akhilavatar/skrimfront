@@ -198,6 +198,7 @@ function LevelView<L>({ spec, levelNo, special, beat, all, settings, onSaved, on
 
 function LevelMap<L>({ spec, all, onPlay, onDaily, onWeekly }: { spec: ArcadeSpec<L>; all: AllProgress; onPlay: (n: number) => void; onDaily: () => void; onWeekly: () => void }) {
   const { t } = spec.useT();
+  const goTo = useNavigate();
   const [today, setToday] = useState<DailyToday | null>(null);
   useEffect(() => { if (spec.dailyLevel) fetchDailyToday(spec.key).then(setToday).catch(() => {}); }, [spec]);
   return (
@@ -212,6 +213,12 @@ function LevelMap<L>({ spec, all, onPlay, onDaily, onWeekly }: { spec: ArcadeSpe
         <p className="text-white font-black">🏆 {t('weeklyTitle')}</p>
         <p className="text-white/70 text-xs mt-0.5">{t('weeklyLine')}</p>
       </button>
+      {spec.extra && (
+        <button onClick={() => goTo(spec.extra!.route)} className="w-full text-left rounded-2xl bg-gradient-to-r from-emerald-500/40 to-sky-400/30 border border-emerald-200/30 p-4">
+          <p className="text-white font-black">{spec.extra.emoji} {t(spec.extra.titleKey)}</p>
+          <p className="text-white/70 text-xs mt-0.5">{t(spec.extra.lineKey)}</p>
+        </button>
+      )}
       <p className="text-sm font-bold" style={{ color: spec.accent }}>{t('totalStars', { n: totalStars(all) })}</p>
       {Array.from({ length: PART_COUNT }, (_, i) => i + 1).map((p) => {
         const open = partOpen(all, p);

@@ -42,6 +42,8 @@ const OWN: Record<string, Row> = {
   toBeat: ['Score to beat: {n}'], yourScore: ['City score'], finish: ['Finish city'], placeAll: ['Place every block to finish'],
   cantBuild: ['You can\'t build here'], picked: ['Picked up'],
   keysHint: ['Tap a block in the tray, then a tile. Tap your own block to pick it up.'],
+  freeTitle: ['Your free city'], freeMapLine: ['Keep building with every block you have opened. No clock, nothing to beat.'],
+  freeLine: ['Tap a tile to build, tap a building to take it away. Saved as you go.'], freeCount: ['{a} of {b} blocks'], freeFull: ['You can place {n} blocks for now. Earn stars for more.'],
   won: ['City finished!'], perfect: ['Best city!'], beyond: ['Better than the planner!'],
   late: ['Time ran out'], lateTip: ['Place the services first, then the homes round them.'],
   totalLine: ['City score {n} · to beat {p}'], catLine: ['Travel {a} · Air {b} · Water {c} · Happiness {d}'], homesLine: ['{n} homes'],
