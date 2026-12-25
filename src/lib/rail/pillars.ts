@@ -27,3 +27,8 @@ export function pillarFeatures(stops: PillarStop[], nextCode: string | null, hal
     };
   });
 }
+
+/** 3D round R5: a credit line from settings, safe to put into the map's HTML credits. */
+export function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+}

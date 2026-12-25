@@ -23,3 +23,10 @@ describe('Skrim Rail 3D pillars (round R1)', () => {
     expect(f[0].properties.h).toBe(PILLAR_HEIGHT.end);
   });
 });
+
+describe('Skrim Rail 3D hills credit (round R5)', () => {
+  it('a credit line from settings cannot add HTML to the map', async () => {
+    const { escapeHtml } = await import('./pillars');
+    expect(escapeHtml('© DEM <b>"x"</b> & y')).toBe('© DEM &lt;b&gt;&quot;x&quot;&lt;/b&gt; &amp; y');
+  });
+});

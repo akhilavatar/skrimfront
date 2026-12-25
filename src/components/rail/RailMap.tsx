@@ -16,6 +16,10 @@
  * 3D round R2: in 3D, with a route line and a running train (`glide`), the
  * train is drawn as our own 3D train (lib/rail3d/trainLayer, three.js loaded
  * only then) in place of the round marker.
+ *
+ * 3D round R5: in 3D, when the server offers a ground-height file
+ * (`terrain`), the ground rises into real hills and ghats, lightly shaded,
+ * and the 3D train rides on the ground. Its credit line joins the others.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import maplibregl, { type GeoJSONSource, type StyleSpecification } from 'maplibre-gl';
@@ -25,6 +29,8 @@ import { pillarFeatures } from '../../lib/rail/pillars';
 import { reducedMotion } from '../../lib/threeD';
 import type { Glide } from '../../lib/rail3d/trainMath';
 import type { TrainLayer } from '../../lib/rail3d/trainLayer';
+import type { RailTerrain } from '../../lib/railApi';
+import { escapeHtml } from '../../lib/rail/pillars';
 
 export interface RailMapStop { code: string; name: string; lat: number | null; lon: number | null }
 export interface RailMapMarker { lon: number; lat: number; label: string; kind: 'train' | 'me' }
@@ -44,6 +50,8 @@ export interface RailMapProps {
   nextCode?: string | null;
   /** 3D round R2: the running train, for the 3D train (null when not running). */
   glide?: Glide | null;
+  /** 3D round R5: hills under the 3D map. */
+  terrain?: RailTerrain | null;
 }
 
 let protocolAdded = false;
@@ -88,7 +96,7 @@ export function railMapStyle(pmtilesUrl: string | null, glyphsUrl: string | null
 
 const fc = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features });
 
-export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyphsUrl, label, className = '', mode3d = false, nextCode = null, glide = null }: RailMapProps) {
+export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyphsUrl, label, className = '', mode3d = false, nextCode = null, glide = null, terrain = null }: RailMapProps) {
   const box = useRef<HTMLDivElement | null>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const pins = useRef<maplibregl.Marker[]>([]);
@@ -100,7 +108,7 @@ export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyph
   // make the map once per base map
   useEffect(() => {
     if (!box.current) return;
-    if (pmtilesUrl) ensurePmtiles();
+    if (pmtilesUrl || terrain) ensurePmtiles();
     const m = new maplibregl.Map({
       container: box.current,
       style: railMapStyle(pmtilesUrl, glyphsUrl),
@@ -112,7 +120,8 @@ export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyph
       maxPitch: 70,
     });
     m.touchZoomRotate.disableRotation();
-    m.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: pmtilesUrl ? undefined : '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>' }));
+    const credits = [pmtilesUrl ? null : '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>', terrain?.attribution ? escapeHtml(terrain.attribution) : null].filter(Boolean) as string[];
+    m.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: credits.length ? credits : undefined }));
     const nav = new maplibregl.NavigationControl({ showCompass: false });
     m.addControl(nav, 'top-right');
     navRef.current = nav;
@@ -120,6 +129,14 @@ export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyph
       m.addSource('route', { type: 'geojson', data: fc([]) });
       m.addSource('stops', { type: 'geojson', data: fc([]) });
       m.addSource('pillars', { type: 'geojson', data: fc([]) });
+      if (terrain) {
+        // Two sources from one file: MapLibre wants separate ones for the
+        // ground itself and for the hill shading.
+        const dem = { type: 'raster-dem' as const, url: `pmtiles://${terrain.url}`, encoding: terrain.encoding, tileSize: 256 };
+        m.addSource('terrain', dem);
+        m.addSource('hillshade', dem);
+        m.addLayer({ id: 'hills', type: 'hillshade', source: 'hillshade', layout: { visibility: 'none' }, paint: { 'hillshade-shadow-color': '#05070b', 'hillshade-highlight-color': '#3a4552', 'hillshade-exaggeration': 0.35 } }, 'pillars');
+      }
       m.addLayer({
         id: 'pillars', type: 'fill-extrusion', source: 'pillars', layout: { visibility: 'none' },
         paint: {
@@ -144,7 +161,8 @@ export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyph
       m.remove();
       map.current = null;
     };
-  }, [pmtilesUrl, glyphsUrl]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- terrain is set once per map
+  }, [pmtilesUrl, glyphsUrl, terrain?.url]);
 
   // the route and stations
   useEffect(() => {
@@ -182,6 +200,11 @@ export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyph
         m.setPaintProperty('route-glow', 'line-blur', mode3d ? 6 : 0);
         m.setPaintProperty('route-glow', 'line-opacity', mode3d ? 0.32 : 0.18);
       }
+      // 3D round R5: hills only in 3D (flat mode keeps the ground flat and cheap)
+      if (m.getSource('terrain')) {
+        m.setTerrain(mode3d && terrain ? { source: 'terrain', exaggeration: terrain.exaggeration } : null);
+        if (m.getLayer('hills')) m.setLayoutProperty('hills', 'visibility', mode3d ? 'visible' : 'none');
+      }
       if (mode3d) {
         m.dragRotate.enable();
         m.touchZoomRotate.enableRotation();
@@ -199,7 +222,8 @@ export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyph
     };
     if (m.getSource('pillars')) apply();
     else m.once('skrim-ready' as any, apply);
-  }, [mode3d, nextCode, stops, pmtilesUrl, glyphsUrl]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- terrain follows its url
+  }, [mode3d, nextCode, stops, pmtilesUrl, glyphsUrl, terrain?.url]);
 
   // 3D round R2: add or remove the 3D train layer
   useEffect(() => {
@@ -228,7 +252,7 @@ export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyph
     else m.once('skrim-ready' as any, add);
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the line and glide are passed by the effects below
-  }, [want3dTrain, pmtilesUrl, glyphsUrl]);
+  }, [want3dTrain, pmtilesUrl, glyphsUrl, terrain?.url]);
   useEffect(() => { trainRef.current?.setLine(points); }, [points, train3dOn]);
   useEffect(() => { trainRef.current?.setGlide(glide); }, [glide, train3dOn]);
 

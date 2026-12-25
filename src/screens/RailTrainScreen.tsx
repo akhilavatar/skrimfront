@@ -270,6 +270,7 @@ export default function RailTrainScreen() {
                     mode3d={able3d && map3d}
                     nextCode={live?.state === 'running' ? live.nextCode : null}
                     glide={glide}
+                    terrain={mapCfg.terrain ?? null}
                   />
                 </Suspense>
               )}
