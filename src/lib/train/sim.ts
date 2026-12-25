@@ -36,7 +36,7 @@ export type Kind = 'you' | 'boarder' | 'alighter' | 'inside' | 'elder' | 'parent
 /** Priority passengers: letting them board first earns the kindness bonus. */
 export const isPriority = (k: Kind) => k === 'elder' || k === 'parent' || k === 'load';
 
-export interface Person { kind: Kind; x: number; y: number; r: number; mass: number; speed: number; /** for alighters: which way they walk off */ side: number; /** the second they start moving */ wait: number }
+export interface Person { kind: Kind; x: number; y: number; r: number; mass: number; speed: number; /** for alighters: which way they walk off */ side: number; /** the second they start moving */ wait: number; /** a bag that can snag on the door post (round 2) */ bag?: boolean }
 
 export type Goal = { kind: 'in' } | { kind: 'timeLeft'; s: number } | { kind: 'kind' };
 
@@ -53,12 +53,12 @@ export interface StationDef {
   kind: 'normal' | 'challenge' | 'boss' | 'finale';
 }
 
-export interface Body { kind: Kind; x: number; y: number; r: number; mass: number; speed: number; side: number; wait: number; inside: boolean; insideAt: number; lastPush: number }
+export interface Body { kind: Kind; x: number; y: number; r: number; mass: number; speed: number; side: number; wait: number; inside: boolean; insideAt: number; lastPush: number; bag?: boolean; /** frame until which a snagged bag holds them */ snagUntil?: number; snagged?: boolean }
 
 export type Phase = 'arrive' | 'open' | 'closing' | 'done';
 export type Outcome = 'in' | 'door' | 'missed';
 
-export interface TrainEvent { f: number; what: 'open' | 'closing' | 'in' | 'door' | 'missed' | 'push' | 'squeeze' | 'kind' | 'bump'; who?: number }
+export interface TrainEvent { f: number; what: 'open' | 'closing' | 'in' | 'door' | 'missed' | 'push' | 'squeeze' | 'kind' | 'bump' | 'snag'; who?: number }
 
 export interface TrainState {
   f: number;
@@ -161,6 +161,13 @@ export function step(s: StationDef, st: TrainState, inputs: Input[] = []): Train
   // everyone moves towards where they want to be
   st.bodies.forEach((b, i) => {
     let vx = 0, vy = 0;
+    // a bag caught on the door post holds its owner for a moment
+    if (b.snagUntil !== undefined && st.f < b.snagUntil) return;
+    if (b.bag && !b.snagged && b.y < 0.25 && b.y > -0.25 && Math.abs(b.x) > DOOR_HW - b.r - 0.25 && Math.abs(b.x) < DOOR_HW + 0.2 && st.doorOpen > 0.5) {
+      b.snagged = true; b.snagUntil = st.f + 24;
+      emit(st, { f: st.f, what: 'snag', who: i });
+      return;
+    }
     if (i === 0) { vx = st.moveX * b.speed; vy = st.moveY * b.speed; }
     else {
       const tg = target(s, st, b, i);
@@ -239,6 +246,9 @@ export function step(s: StationDef, st: TrainState, inputs: Input[] = []): Train
   st.f++;
   return st;
 }
+
+/** You got in with the doors nearly shut (under 1.2 s to spare): a slow, happy moment. */
+export const justMadeIt = (s: StationDef, st: TrainState) => st.outcome === 'in' && (doorClosesAt(s) - st.inAt) * DT < 1.2;
 
 export interface Result { won: boolean; outcome: Outcome; stars: 0 | 1 | 2 | 3; score: number; secondsLeft: number; pushes: number; kind: number; priority: number }
 

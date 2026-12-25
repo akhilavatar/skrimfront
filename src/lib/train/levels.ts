@@ -19,6 +19,8 @@ export function person(r: Rand, kind: Kind, x: number, y: number): Person {
     speed: kind === 'elder' ? 0.7 : kind === 'load' ? 0.9 : kind === 'alighter' ? 1.3 : 1.1 + Math.round(r() * 3) / 10,
     side: x < 0 ? -1 : 1,
     wait: kind === 'alighter' ? 1.5 + Math.round(r() * 5) / 10 : 1.5 + Math.round(r() * 8) / 10,
+    // about one boarder in three carries a bag that can snag on the door post
+    ...(kind === 'boarder' && r() < 0.33 ? { bag: true } : {}),
   };
 }
 

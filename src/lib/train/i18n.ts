@@ -54,6 +54,10 @@ export const T: Record<string, Row> = {
   leaderboard: ['Leaderboard'],
   sound: ['Sound'],
   noStation: ['This station isn\'t ready yet.'],
+  popPush: ['Oof! A hard push'],
+  popKind: ['Kind! +300'],
+  popSnag: ['Bag stuck!'],
+  justMadeIt: ['Just made it!'],
 };
 
 const IDX: Record<string, number> = { en: 0, hi: 1, te: 2, ta: 3, kn: 4 };
