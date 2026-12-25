@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { brewOf, COUNTER, PERFECT, type ChaiLevel, type ChaiState } from './sim';
 import { placeOf } from './places';
 
-export interface RenderOptions { quality: 'low' | 'medium' | 'high'; size?: { w: number; h: number }; stall?: string; cloth?: string }
+export interface RenderOptions { quality: 'low' | 'medium' | 'high'; size?: { w: number; h: number }; stall?: string; cloth?: [string, string]; cup?: string; outfit?: [string, string]; helper?: boolean }
 export interface Renderer { render(st: ChaiState, t: number): void; pour(n: number, perfect: boolean): void; resize(): void; dispose(): void }
 
 const SKIN = ['#8d5524', '#c68642', '#e0ac69', '#a0522d', '#7b4a2d', '#f1c27d'];
@@ -107,7 +107,17 @@ export function create3D(canvas: HTMLCanvasElement, l: ChaiLevel, opts: RenderOp
   // the tapri: a wooden counter in front of you, a tin roof edge above, a shelf with stoves
   const stall = opts.stall ?? '#b45309';
   scene.add(box(5.2, 1.0, 0.7, stall, 0, 0.5, -0.9), box(5.4, 0.08, 0.8, '#78350f', 0, 1.04, -0.9));
-  scene.add(box(5.6, 0.1, 2.4, opts.cloth ?? '#1d4ed8', 0, 2.9, -0.4));
+  // the awning, in stripes when its two colours differ
+  const [ca, cb] = opts.cloth ?? ['#1d4ed8', '#1d4ed8'];
+  for (let i = 0; i < 8; i++) scene.add(box(0.7, 0.1, 2.4, i % 2 ? cb : ca, -2.45 + i * 0.7, 2.9, -0.4));
+  for (let i = 0; i < 8; i++) scene.add(box(0.7, 0.3, 0.05, i % 2 ? cb : ca, -2.45 + i * 0.7, 2.72, -1.6));
+  // your helper stands at the side of the stall, in your outfit
+  if (opts.helper) {
+    const [top, apron] = opts.outfit ?? ['#f8fafc', '#e5e7eb'];
+    const g = new THREE.Group();
+    g.add(cyl(0.22, 0.26, 0.9, top, 0, 0.75, 0), box(0.36, 0.55, 0.05, apron, 0, 0.7, -0.25), new THREE.Mesh(keep(new THREE.SphereGeometry(0.17, low ? 8 : 12, low ? 8 : 12)), mat('#c68642')).translateY(1.38));
+    g.position.set(2.35, 0, -0.2); g.rotation.y = -0.6; scene.add(g);
+  }
   for (const x of [-2.7, 2.7]) scene.add(box(0.12, 2.9, 0.12, '#57534e', x, 1.45, -1.2));
   // the stoves and kettles, on the counter's near edge
   const stoveX = (j: number) => (j - (stoveCount - 1) / 2) * 1.05;
@@ -123,7 +133,7 @@ export function create3D(canvas: HTMLCanvasElement, l: ChaiLevel, opts: RenderOp
     scene.add(g);
   }
   // glass cups waiting on the counter, and the snack tray
-  for (let i = 0; i < 6; i++) scene.add(cyl(0.05, 0.04, 0.12, '#e5e7eb', -2.3 + i * 0.12, 1.14, -1.05));
+  for (let i = 0; i < 6; i++) scene.add(cyl(0.05, 0.04, 0.12, opts.cup ?? '#e5e7eb', -2.3 + i * 0.12, 1.14, -1.05));
   scene.add(box(0.8, 0.04, 0.5, '#d6d3d1', 2.15, 1.1, -0.65));
   const traySnacks = [0, 1].map((i) => { const m = box(0.2, 0.1, 0.2, '#fcd34d', 2.0 + i * 0.3, 1.18, -0.65); m.visible = false; scene.add(m); return m; });
   // steam: a few puffs per stove
@@ -153,7 +163,7 @@ export function create3D(canvas: HTMLCanvasElement, l: ChaiLevel, opts: RenderOp
   const streamMat = keep(new THREE.MeshBasicMaterial({ color: '#b45309', transparent: true, opacity: 0.85 }));
   function pour(n: number, perfect: boolean) {
     const g = new THREE.Group();
-    const glass = cyl(0.07, 0.055, 0.16, '#e5e7eb'); glass.position.y = 0.08; g.add(glass);
+    const glass = cyl(0.07, 0.055, 0.16, opts.cup ?? '#e5e7eb'); glass.position.y = 0.08; g.add(glass);
     const tea = cyl(0.062, 0.05, 0.14, '#b45309'); tea.position.y = 0.075; tea.scale.y = 0.01; g.add(tea);
     const stream = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.012, 0.012, 0.6, 5)), streamMat); stream.position.y = 0.45; g.add(stream);
     const star = cyl(0.12, 0.12, 0.01, '#facc15', 0, 0.5, 0, 5); star.visible = false; g.add(star);

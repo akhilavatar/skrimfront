@@ -15,6 +15,7 @@ import { toArcade } from '../../lib/chai/results';
 import type { Renderer } from '../../lib/chai/render3d';
 import { ChaiSound } from '../../lib/chai/sound';
 import { addTakings, openChain, type Chain } from '../../lib/chai/chain';
+import { looksOf } from '../../lib/chai/looks';
 
 const DRINK_EMOJI = ['🥛', '☕', '🫚', '🌿', '☕', '🍋', '🌱', '🍵'];
 const SNACK_EMOJI = ['', '🍞', '🥟', '🍔', '🍪', '🧆', '🥐'];
@@ -52,11 +53,11 @@ export function ChaiPlay({ level, running, settings, quality, soundOn, t, onEnd 
     let alive = true;
     void import('../../lib/chai/render3d').then((m) => {
       if (!alive || !canvasRef.current) return;
-      rendererRef.current = m.create3D(canvasRef.current, level, { quality });
+      rendererRef.current = m.create3D(canvasRef.current, level, { quality, ...looksOf(settings.picks) });
       rendererRef.current.render(stRef.current, 0);
     });
     return () => { alive = false; rendererRef.current?.dispose(); rendererRef.current = null; };
-  }, [level, quality]);
+  }, [level, quality, settings.picks]);
 
   const tap = (c: string) => { if (running && !stRef.current.done) queue.current.push(c); };
   const flipSugar = () => { sugarRef.current = !sugarRef.current; setSugar(sugarRef.current); };
