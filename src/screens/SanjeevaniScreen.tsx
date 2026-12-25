@@ -32,6 +32,8 @@ import { useSanjT } from '../lib/sanj/i18n';
 import { screenToMap, type Fx, type Renderer, type View } from '../lib/sanj/view';
 import { create2D } from '../lib/sanj/render2d';
 import Settlement from '../components/sanj/Settlement';
+import RegionMap from '../components/sanj/RegionMap';
+import { DISTRICT_SIZE, districtFirst, districtName, districtOf, regionDistricts } from '../lib/sanj/districts';
 import { boostLevel, countMission, loadSettlement, saveSettlement } from '../lib/sanj/settlement';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
@@ -76,9 +78,16 @@ function MissionMap({ all, onPlay }: { all: RegionProgress; onPlay: (n: number) 
   const next = nextInRegion(all, region);
   const first = (region - 1) * REGION_SIZE + 1;
   const last = Math.min(region * REGION_SIZE, levelsAvailable());
-  const PER = 30;
-  const from = first + page * PER, to = Math.min(last, from + PER - 1);
-  useEffect(() => { setPage(Math.max(0, Math.floor((Math.min(next, last) - first) / PER))); }, [region, next, first, last]);
+  // the mission grid shows one district at a time, 25 missions to a page
+  const PER = 25;
+  const [district, setDistrict] = useState(1);
+  const dFirst = districtFirst(region, district), dLast = Math.min(dFirst + DISTRICT_SIZE - 1, last);
+  const from = dFirst + page * PER, to = Math.min(dLast, from + PER - 1);
+  useEffect(() => {
+    const at = Math.min(next, last), d = districtOf(at);
+    setDistrict(d); setPage(Math.max(0, Math.floor((at - districtFirst(region, d)) / PER)));
+  }, [region, next, first, last]);
+  const info = useMemo(() => regionDistricts((n) => starsAt(all, n), region), [all, region]);
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--bottom-nav-h)+3rem)] w-full">
       <div className="max-w-xl mx-auto w-full">
@@ -102,15 +111,18 @@ function MissionMap({ all, onPlay }: { all: RegionProgress; onPlay: (n: number) 
             <span className="px-4 py-2 rounded-xl bg-lime-300 text-black text-sm font-black">{t('play')}</span>
           </button>
         )}
+        <RegionMap region={region} info={info} current={district} made={(d) => districtFirst(region, d) <= last} ground={th.ground} road={th.road}
+          onPick={(d) => { setDistrict(d); setPage(0); }} />
+        <p className="text-white/45 text-[11px] leading-snug mb-3">{t('districtTip')}</p>
         <div className="grid grid-cols-5 gap-2">
           {Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i).map((n) => {
             const open = levelOpen(all, n);
             const stars = starsAt(all, n);
-            const challenge = n % 10 === 0;
+            const challenge = n % 10 === 0, boss = n % 100 === 0;
             return (
               <button key={n} disabled={!open} onClick={() => onPlay(n)} aria-label={t('level', { n: fmt(n) })}
                 className={`aspect-square rounded-xl flex flex-col items-center justify-center border ${open ? (challenge ? 'bg-lime-300/15 border-lime-300/50' : 'bg-white/5 border-white/10') : 'bg-white/[0.02] border-white/5'}`}>
-                {open ? <span className="text-white font-black text-sm">{challenge ? '⭐' : fmt(n)}</span> : <Lock className="w-4 h-4 text-white/50" />}
+                {open ? <span className="text-white font-black text-sm">{boss ? '🏆' : challenge ? '⭐' : fmt(n)}</span> : <Lock className="w-4 h-4 text-white/50" />}
                 <span className="text-[10px] text-amber-300 leading-none mt-0.5">{stars ? '★'.repeat(stars) : ' '}</span>
               </button>
             );
@@ -118,7 +130,7 @@ function MissionMap({ all, onPlay }: { all: RegionProgress; onPlay: (n: number) 
         </div>
         <div className="flex justify-between mt-3">
           <button disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="px-3 py-2 rounded-xl bg-white/5 text-white/80 text-xs font-bold disabled:opacity-30">‹</button>
-          <button disabled={to >= last} onClick={() => setPage((p) => p + 1)} className="px-3 py-2 rounded-xl bg-white/5 text-white/80 text-xs font-bold disabled:opacity-30">›</button>
+          <button disabled={to >= dLast} onClick={() => setPage((p) => p + 1)} className="px-3 py-2 rounded-xl bg-white/5 text-white/80 text-xs font-bold disabled:opacity-30">›</button>
         </div>
         {to >= levelsAvailable() && <p className="text-center text-white/40 text-xs mt-4">{t('moreSoon')}</p>}
         <p className="text-white/45 text-[11px] leading-snug mt-6 text-center">ℹ️ {t('madeUp')}</p>
@@ -341,7 +353,7 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="flex-1 min-w-0">
           <p className="text-white font-black text-sm leading-tight drop-shadow">{t('level', { n: fmt(levelNo) })} · {kindLabel}</p>
-          <p className="text-white/85 text-[11px] leading-tight drop-shadow">{t(`role_${hud.team[hud.active]?.role ?? level.team[0]}`)} · {WEAPON_EMOJI[level.weapon]} {t(`weapon_${level.weapon}`)} · {t(`region_${level.region}`)}</p>
+          <p className="text-white/85 text-[11px] leading-tight drop-shadow">{t(`role_${hud.team[hud.active]?.role ?? level.team[0]}`)} · {WEAPON_EMOJI[level.weapon]} {t(`weapon_${level.weapon}`)} · {districtName(level.region, districtOf(level.id))}</p>
         </div>
         <div className="px-3 py-1.5 rounded-xl bg-black/55 text-right">
           <p className="text-lime-300 font-black text-sm leading-tight">⏱ {t('timeLeft', { s: hud.time })}</p>
