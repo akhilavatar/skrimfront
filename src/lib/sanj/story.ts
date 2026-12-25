@@ -366,6 +366,49 @@ export const SCENES: Scene[] = [
     { who: 'narrator', text: 'The fields were free, and the granaries were full.' },
     { who: 'anjali', text: 'The map goes east now, to the delta of Bengal, before we turn north to the mountains.' },
   ] },
+  // ---------------------------------------------------------------- region 8: Bengal delta
+  { id: 'r8-delta', at: 7001, when: 'before', title: 'A land of rivers', lines: [
+    { who: 'narrator', text: 'In the Bengal delta, the land was half water. Mangroves grew thick, and boats were the only roads.' },
+    { who: 'yusuf', text: 'More boats! Now I feel at home.' },
+  ] },
+  { id: 'r8-mangrove', at: 7050, when: 'before', title: 'The mangroves', lines: [
+    { who: 'salma', text: 'The mangrove roots are like a maze. The water ones love it here.' },
+  ] },
+  { id: 'r8-nurse', at: 7100, when: 'after', title: 'The nurse of the island clinic', lines: [
+    { who: 'mitali', text: 'Thank goodness, a doctor! I’m Mitali, the island’s nurse. I’ve been looking after forty people with one first-aid box.' },
+    { who: 'anjali', text: 'Mitali, you’ve done the work of ten. Come, the camp clinic is yours to run.' },
+  ] },
+  { id: 'r8-boat', at: 7200, when: 'before', title: 'The ferry', lines: [
+    { who: 'yusuf', text: 'The old ferry still floats. Everyone on, and no running on deck!' },
+  ] },
+  { id: 'r8-market', at: 7333, when: 'before', title: 'The floating market', lines: [
+    { who: 'mary', text: 'Rice, fish, sweets… a floating market! Clear it and we’ll eat like kings.' },
+  ] },
+  { id: 'r8-radio', at: 7500, when: 'before', title: 'Seeds are ready', lines: [
+    { who: 'radio', text: '…the first seeds are dry and ready… Dr. Ishaan here… come before the snow closes the passes…' },
+    { who: 'gurdeep', text: 'We’ll be there, doctor. Over.' },
+  ] },
+  { id: 'r8-tide', at: 7640, when: 'before', title: 'The king tide', lines: [
+    { who: 'narrator', text: 'The biggest tide of the year flooded the islands. Everyone waded through water up to their knees.' },
+  ] },
+  { id: 'r8-tigers', at: 7700, when: 'after', title: 'Stripes in the trees', lines: [
+    { who: 'child', text: 'I saw a tiger! A real one!' },
+    { who: 'mitali', text: 'The tigers stay away from people and Khokhle alike. Let’s leave them in peace.' },
+  ] },
+  { id: 'r8-jute', at: 7750, when: 'before', title: 'The jute mill', lines: [
+    { who: 'lakhan', text: 'The jute mill’s storehouse has rope for every boat in the delta.' },
+  ] },
+  { id: 'r8-island', at: 7900, when: 'before', title: 'The new island', lines: [
+    { who: 'yusuf', text: 'A new island has risen from the river silt. A group is stuck on it.' },
+  ] },
+  { id: 'r8-finale', at: 8000, when: 'before', title: 'The river crossing', lines: [
+    { who: 'narrator', text: 'At the widest crossing, the last Khokhle of the delta stand on the sand bars.' },
+    { who: 'mitali', text: 'Win this, and I’ll bandage every scraped knee for free. Forever.' },
+  ] },
+  { id: 'r8-leave', at: 8000, when: 'after', title: 'North-east to Assam', lines: [
+    { who: 'narrator', text: 'The delta was free. The ferries ran again from island to island.' },
+    { who: 'anjali', text: 'Up the Brahmaputra now, to the tea gardens of Assam. The mountains are close.' },
+  ] },
 ];
 
 const KEY = 'sanj_story_seen';
