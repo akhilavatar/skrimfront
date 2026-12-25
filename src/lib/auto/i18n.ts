@@ -105,6 +105,10 @@ const OWN: Record<string, Row> = {
   beatText: ['Can you drive a fairer shift? I scored {n} in Auto Wala.'],
   groupText: ['Group challenge in Auto Wala: drive this shift and add your score to the board.'],
   xText: ['{n} s'],
+  thing_signal: ['Traffic signals'], thing_zebra: ['Zebra crossings'], thing_cow: ['Cows on the road'], thing_cart: ['Slow handcarts ahead'],
+  thing_pothole: ['Potholes'], thing_bus: ['Buses coming the other way'], thing_rain: ['Rain'], thing_night: ['Night shifts'],
+  dailyTitle: ['Today\'s shift'],
+  dailyLine: ['The same shift for everyone today. Your driving is checked on the server.'],
 };
 
 export const { T, tr, useT } = makeText(OWN);

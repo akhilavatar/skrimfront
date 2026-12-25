@@ -7,11 +7,12 @@
 import { withPar, type AutoLevel, type AutoGoal, type Trip, type Who } from './sim';
 import { carefulInputs as roadCareful, FPS } from '../road/sim';
 import { corner, makeWay, st, type WayPlan } from './ways';
+import { shiftAt } from './maker';
 
 export const CITY_SIZE = 1_000;
 export const CITY_COUNT = 10;
-/** Cities whose shifts are made so far (0 until the trip maker arrives). */
-export const CITIES_MADE = 0;
+/** Cities whose shifts are made so far. */
+export const CITIES_MADE = 1;
 
 function trip(id: number, who: Who, fairWay: WayPlan, longWay: WayPlan, fairFirst = true): Trip {
   const a = makeWay(id, 1, fairWay), b = makeWay(id + 50, 1, longWay);
@@ -58,15 +59,9 @@ const cache = new Map<number, AutoLevel>();
 export function getShift(n: number): AutoLevel {
   if (!Number.isInteger(n) || n < 1 || n > levelsAvailable()) throw new Error(`No shift ${n}`);
   const hit = cache.get(n); if (hit) return hit;
-  const l = HAND[n - 1]();
+  const city = Math.ceil(n / CITY_SIZE), local = n - (city - 1) * CITY_SIZE;
+  const l = n <= HAND.length ? HAND[n - 1]() : shiftAt(city, local);
   if (cache.size > 200) cache.clear();
   cache.set(n, l);
   return l;
-}
-
-/** This week's challenge (until the trip maker arrives, one of the first shifts). */
-export function weeklyShift(week: string): AutoLevel {
-  let h = 0;
-  for (let i = 0; i < week.length; i++) h = (h * 31 + week.charCodeAt(i)) % 1_000_003;
-  return { ...getShift(7 + (h % (HAND.length - 6))), kind: 'challenge' };
 }
