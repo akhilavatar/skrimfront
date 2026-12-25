@@ -441,6 +441,7 @@ const GAME_ART: Record<string, { emoji: string; bg: string }> = {
   gully:        { emoji: "🏏", bg: "from-amber-700 via-orange-500 to-sky-400" },
   dharmakshetra: { emoji: "🪷", bg: "from-red-800 via-amber-600 to-yellow-300" },
   sanjeevani:   { emoji: "🌿", bg: "from-emerald-900 via-lime-700 to-amber-300" },
+  unbound:      { emoji: "🕵️", bg: "from-slate-900 via-red-800 to-amber-500" },
 };
 
 const CATEGORIES = [
@@ -461,6 +462,7 @@ const GAMES = [
   { id: "gully",         title: "Gully Cricket Super Over", category: "indian", mode: "Solo · Six balls, one target" },
   { id: "dharmakshetra", title: "Dharmakshetra", category: "indian", mode: "Solo · Fight with the Pandavas · 12+" },
   { id: "sanjeevani", title: "Sanjeevani: Bharat Reborn", category: "indian", mode: "Solo · Rescue people, rebuild India · 16+" },
+  { id: "unbound", title: "India Unbound", category: "indian", mode: "Solo · Crime Branch cases · fighting, blood · 18+" },
   { id: "gilli",         title: "Gilli Danda",     category: "indian",   mode: "Solo · Level Up" },
   { id: "lagori",        title: "Lagori",           category: "indian",   mode: "Solo · Level Up" },
   { id: "kancha",        title: "Kancha Strike",    category: "indian",   mode: "Solo · Level Up" },
