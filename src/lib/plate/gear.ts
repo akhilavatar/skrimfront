@@ -19,13 +19,22 @@ export const OUTFITS: Outfit[] = [
   { id: 'jodhpuri', name: 'Royal jodhpuri', top: '#7c3aed', bottom: '#f8fafc', extra: '#fbbf24', opensAt: 700 },
 ];
 
-export interface Gear { plate: PlateKind; outfit: string; vegOnly: boolean }
+export type Quality = 'auto' | 'low' | 'medium' | 'high';
+export interface Gear { plate: PlateKind; outfit: string; vegOnly: boolean; quality?: Quality }
 const KEY = 'plate_gear_v1';
 export function loadGear(): Gear {
-  try { const g = JSON.parse(localStorage.getItem(KEY) || '{}'); return { plate: g.plate in PLATES ? g.plate : 'steel', outfit: typeof g.outfit === 'string' ? g.outfit : 'kurta', vegOnly: !!g.vegOnly }; }
+  try { const g = JSON.parse(localStorage.getItem(KEY) || '{}'); return { plate: g.plate in PLATES ? g.plate : 'steel', outfit: typeof g.outfit === 'string' ? g.outfit : 'kurta', vegOnly: !!g.vegOnly, quality: ['auto', 'low', 'medium', 'high'].includes(g.quality) ? g.quality : 'auto' }; }
   catch { return { plate: 'steel', outfit: 'kurta', vegOnly: false }; }
 }
 export function saveGear(g: Gear) { try { localStorage.setItem(KEY, JSON.stringify(g)); } catch { /* ignore */ } }
+
+/** The picture quality to use: "auto" picks Light on phones with few cores or little memory. */
+export function qualityOf(g: Gear): 'low' | 'medium' | 'high' {
+  if (g.quality && g.quality !== 'auto') return g.quality;
+  const cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4;
+  const mem = (typeof navigator !== 'undefined' && (navigator as Navigator & { deviceMemory?: number }).deviceMemory) || 4;
+  return cores <= 4 || mem <= 2 ? 'low' : cores >= 8 && mem >= 6 ? 'high' : 'medium';
+}
 
 export const plateOpen = (k: PlateKind, done: number) => done >= PLATES[k].opensAt;
 export const outfitOpen = (o: Outfit, done: number) => done >= o.opensAt;

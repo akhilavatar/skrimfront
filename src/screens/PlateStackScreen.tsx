@@ -10,11 +10,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Lock, Settings, Star, Trophy, Volume2, VolumeX } from 'lucide-react';
 import GearSheet from '../components/plate/GearSheet';
-import { loadGear, outfitOf, withGear, type Gear } from '../lib/plate/gear';
+import { loadGear, outfitOf, qualityOf, withGear, type Gear } from '../lib/plate/gear';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { usePlateT } from '../lib/plate/i18n';
-import { dishOf, type DishKind } from '../lib/plate/dishes';
+import type { DishKind } from '../lib/plate/dishes';
 import { getPlate, platesAvailable, WEDDING_SIZE, WEDDINGS_MADE } from '../lib/plate/levels';
 import { dailyPlate, encode, plateDay } from '../lib/plate/daily';
 import { unlockAfter, type Unlock } from '../lib/plate/unlocks';
@@ -30,13 +30,13 @@ const HELP_KEY = 'plate_help_seen_v1';
 
 function goalText(t: (k: string, v?: Record<string, string | number>) => string, p: PlateDef): string {
   const g = p.goal;
-  const names = (ks: DishKind[]) => ks.map((k) => dishOf(k).name).join(', ');
+  const names = (ks: DishKind[]) => ks.map((k) => t(`dish_${k}`)).join(', ');
   switch (g.kind) {
     case 'count': return t('goal_count', { n: g.n });
     case 'height': return t('goal_height', { n: g.cm });
     case 'set': return t('goal_set', { d: names(g.dishes) });
     case 'sweets': return t('goal_sweets', { n: g.n });
-    case 'exact': return t('goal_exact', { d: Object.entries(g.order).map(([k, n]) => `${n} ${dishOf(k as DishKind).name}`).join(', ') });
+    case 'exact': return t('goal_exact', { d: Object.entries(g.order).map(([k, n]) => `${n} ${t(`dish_${k}`)}`).join(', ') });
   }
 }
 
@@ -76,7 +76,7 @@ function PlateView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { leve
     let alive = true;
     void import('../lib/plate/render3d').then((m) => {
       if (!alive || !canvasRef.current) return;
-      rendererRef.current = m.create3D(canvasRef.current, plate, { quality: (navigator.hardwareConcurrency ?? 4) <= 4 ? 'low' : 'medium', outfit: outfitOf(gear.outfit) });
+      rendererRef.current = m.create3D(canvasRef.current, plate, { quality: qualityOf(gear), outfit: outfitOf(gear.outfit) });
       if (stRef.current) rendererRef.current.render(stRef.current, 0);
     });
     return () => { alive = false; rendererRef.current?.dispose(); rendererRef.current = null; };
@@ -115,7 +115,9 @@ function PlateView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { leve
   // the game loop: fixed 1/60 s steps, whatever the phone's frame rate
   useEffect(() => {
     if (phase !== 'playing' || !plate) return;
-    let raf = 0, last = performance.now(), acc = 0, t0 = last, seen = stRef.current!.log.length, endAt = 0, wob = 0;
+    // on a light setting the picture is drawn at 30 frames a second (the rules still step 60 times)
+    const light = qualityOf(gear) === 'low';
+    let raf = 0, last = performance.now(), acc = 0, t0 = last, seen = stRef.current!.log.length, endAt = 0, wob = 0, frame = 0;
     const loop = (now: number) => {
       const secs = (now - t0) / 1000;
       acc += Math.min(0.25, (now - last) / 1000) * slow.current.rate(secs); last = now;
@@ -142,8 +144,7 @@ function PlateView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { leve
       }
       const frac = Math.abs(st.lean) / Math.max(0.01, maxLean(st));
       if (frac > 0.6 && secs - wob > 0.35) { sound().wobble(frac); wob = secs; }
-      rendererRef.current?.render(st, secs);
-      setTick((x) => (x + 1) % 1_000_000);
+      if (!light || (frame++ & 1) === 0 || st.done) { rendererRef.current?.render(st, secs); setTick((x) => (x + 1) % 1_000_000); }
       if (st.done) {
         // "just made it": the tower nearly fell in the last second — a slow, happy moment before the result
         if (!endAt) {
@@ -270,7 +271,7 @@ function PlateView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { leve
             {daily && dailyRes && <p className="text-white/80 text-xs mt-1">{dailyRes.won ? t('dailyChecked', { r: dailyRes.rank ?? '–', n: dailyRes.players }) : t('dailyNotWon')}</p>}
             {daily && dailyRes?.coinsAwarded ? <p className="text-amber-300 text-sm font-bold mt-1">{t('coins', { n: dailyRes.coinsAwarded })}</p> : null}
             {daily && dailyErr && <p className="text-red-300 text-xs mt-1">{dailyErr === 'offline' ? t('dailyOffline') : dailyErr === 'signin' ? t('dailySignin') : dailyErr}</p>}
-            {unlock && <p className="mt-3 rounded-xl bg-amber-300/15 text-amber-100 text-xs p-2">🎁 {unlock.kind === 'dish' ? t('newDish', { d: unlock.name }) : t('newHall', { w: unlock.who })}</p>}
+            {unlock && <p className="mt-3 rounded-xl bg-amber-300/15 text-amber-100 text-xs p-2">🎁 {unlock.kind === 'dish' ? t('newDish', { d: t(`dish_${unlock.dish}`) }) : t('newHall', { w: t(`who_${unlock.who}`) })}</p>}
             {scorePlay.saveState === 'saving' && <p className="text-white/50 text-xs mt-1">{t('saving')}</p>}
             {scorePlay.coinsAwarded ? <p className="text-amber-300 text-sm font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
             {scorePlay.saveState === 'failed' && <p className="text-red-300 text-xs mt-1">{scorePlay.saveMessage ?? t('saveFailed')}</p>}
@@ -311,7 +312,7 @@ function PlateMap({ all, onPlay, onDaily }: { all: PlateProgress; onPlay: (n: nu
         return (
           <div key={w.n} className="rounded-2xl border border-white/10 p-3" style={{ background: `linear-gradient(135deg, ${w.cloth}33, transparent)` }}>
             <div className="flex items-center gap-2">
-              <p className="text-white font-black text-sm flex-1">{t('wedding', { n: w.n })} · {w.name}</p>
+              <p className="text-white font-black text-sm flex-1">{t('wedding', { n: w.n })} · {t(`wed_${w.n}`)}</p>
               {!open && <Lock className="w-4 h-4 text-white/50" />}
             </div>
             {!open ? <p className="text-white/50 text-xs mt-1">{t('locked', { n: UNLOCK_AFTER })}</p> : (
