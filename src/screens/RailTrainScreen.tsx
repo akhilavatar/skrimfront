@@ -3,31 +3,59 @@
  * with arrival, departure, the stop's length, the day number past midnight
  * and the distance. A stop opens its station.
  * Round 4: the route on a map (opened on tap; the map code loads only then).
- * Later rounds add where the train is now, sharing your place and alerts.
+ * Round 5: where it is now (timetable estimate until riders share), its
+ * marker on the map and a "train is here" mark in the timetable; refreshed
+ * every minute while the screen is open.
  */
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Map as MapIcon, TrainFront } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { RailHeader } from '../components/rail/RailHeader';
-import { getRailStatusCached, getRoute, getTrain, RailApiError, type RailMapSettings, type RailRoute, type StopRow, type TrainSummary } from '../lib/railApi';
+import { getLive, getRailStatusCached, getRoute, getTrain, RailApiError, type LiveView, type RailMapSettings, type RailRoute, type StopRow, type TrainSummary } from '../lib/railApi';
+import { RailLiveCard } from '../components/rail/RailLiveCard';
 import type { RailMapMarker } from '../components/rail/RailMap';
 
 const RailMap = lazy(() => import('../components/rail/RailMap'));
 import { useT } from '../lib/rail/i18n';
-import { runDaysLabel, stopClock } from '../lib/rail/format';
+import { istClock, runDaysLabel, stopClock } from '../lib/rail/format';
 
 export default function RailTrainScreen() {
   const { number = '' } = useParams();
   const navigate = useNavigate();
-  const { t } = useT();
+  const { t, lang } = useT();
   const [data, setData] = useState<{ train: TrainSummary; stops: StopRow[] } | null>(null);
   const [err, setErr] = useState<{ msg: string; missing: boolean } | null>(null);
   const [reload, setReload] = useState(0);
   const [showMap, setShowMap] = useState(false);
   const [route, setRoute] = useState<RailRoute | null | undefined>(undefined);
   const [mapCfg, setMapCfg] = useState<RailMapSettings>({ pmtilesUrl: null, glyphsUrl: null });
-  const markers = useMemo<RailMapMarker[]>(() => [], []);
+  const [live, setLive] = useState<LiveView | null>(null);
+  const [noRun, setNoRun] = useState(false);
+
+  // where it is now: refreshed every minute (every 30 s with riders) while the screen is in front
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = () => {
+      if (document.visibilityState !== 'visible') { timer = setTimeout(tick, 15_000); return; }
+      getLive(number)
+        .then((v) => { if (!alive) return; setLive(v); setNoRun(v === null); timer = setTimeout(tick, v?.label === 'live_riders' ? 30_000 : 60_000); })
+        .catch(() => { if (alive) timer = setTimeout(tick, 60_000); });
+    };
+    tick();
+    return () => { alive = false; if (timer) clearTimeout(timer); };
+  }, [number, reload]);
+
+  const markers = useMemo<RailMapMarker[]>(
+    () => (live && live.lat !== null && live.lon !== null && live.state === 'running'
+      ? [{ kind: 'train', lat: live.lat, lon: live.lon, label: t(`lbl_${live.label}`) }]
+      : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- t is a new function each render; lang covers it
+    [live, lang],
+  );
+  const showExpected = !!live && live.state !== 'arrived' && (live.label !== 'timetable_estimate' || live.delayMin !== 0);
+  const lastIdx = live ? (data?.stops.findIndex((s) => s.code === live.lastCode) ?? -1) : -1;
 
   useEffect(() => {
     if (!showMap || route !== undefined) return;
@@ -45,7 +73,8 @@ export default function RailTrainScreen() {
       .then((d) => { if (live) setData(d); })
       .catch((e: unknown) => { if (live) setErr({ msg: e instanceof Error ? e.message : t('loadFailed'), missing: e instanceof RailApiError && e.status === 404 }); });
     return () => { live = false; };
-  }, [number, reload, t]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- t is a new function each render
+  }, [number, reload]);
 
   const train = data?.train;
   return (
@@ -64,6 +93,8 @@ export default function RailTrainScreen() {
             <span className="rounded-full bg-white/10 px-3 py-1">{t('stops', { n: data.stops.length })}</span>
             {data.stops[data.stops.length - 1]?.km != null && <span className="rounded-full bg-white/10 px-3 py-1">{t('km', { n: Math.round(data.stops[data.stops.length - 1].km!) })}</span>}
           </div>
+
+          <RailLiveCard live={live} stops={data.stops} noRun={noRun} />
 
           <button type="button" onClick={() => setShowMap((v) => !v)} aria-expanded={showMap} className="self-start min-h-11 rounded-full bg-white/10 hover:bg-white/15 px-4 flex items-center gap-2 text-sm font-bold">
             <MapIcon className="w-4 h-4 text-neon-blue" aria-hidden /> {showMap ? t('hideMap') : t('showMap')}
@@ -103,7 +134,7 @@ export default function RailTrainScreen() {
                 return (
                   <li key={s.seq}>
                     {day > prevDay && <div className="px-4 py-1 text-[11px] font-bold text-neon-blue bg-neon-blue/5">{t('dayN', { n: day })}</div>}
-                    <button type="button" onClick={() => navigate(`/rail/station/${encodeURIComponent(s.code)}`)} aria-label={`${s.name}, ${t('openStation')}`} className="w-full px-4 py-2.5 flex items-start gap-3 text-left hover:bg-white/5 border-t border-white/5">
+                    <button type="button" onClick={() => navigate(`/rail/station/${encodeURIComponent(s.code)}`)} aria-label={`${s.name}, ${t('openStation')}`} aria-current={live?.state === 'running' && live.atStation && i === lastIdx ? 'location' : undefined} className={`w-full px-4 py-2.5 flex items-start gap-3 text-left hover:bg-white/5 border-t border-white/5 ${live?.state === 'running' && live.atStation && i === lastIdx ? 'bg-neon-blue/10' : ''}`}>
                       <span className="flex flex-col items-center pt-1" aria-hidden>
                         <span className={`w-2.5 h-2.5 rounded-full ${i === 0 || i === data.stops.length - 1 ? 'bg-neon-blue' : 'bg-white/40'}`} />
                       </span>
@@ -117,8 +148,18 @@ export default function RailTrainScreen() {
                       <span className="text-right text-sm tabular-nums">
                         {a && <span className="block"><span className="sr-only">{t('arr')} </span>{a.hhmm}</span>}
                         {d && <span className={`block ${a ? 'text-white/50 text-xs' : ''}`}><span className="sr-only">{t('dep')} </span>{d.hhmm}</span>}
+                        {showExpected && live && i > lastIdx - (live.atStation ? 1 : 0) && (
+                          <span className={`block text-xs font-bold ${live.delayMin >= 3 ? 'text-amber-200' : 'text-emerald-200'}`}>
+                            <span className="sr-only">{t('expected')} </span>{istClock(live.etas[i]?.arrMs ?? live.etas[i]?.depMs ?? null)}
+                          </span>
+                        )}
                       </span>
                     </button>
+                    {live && live.state === 'running' && i === lastIdx && !live.atStation && (
+                      <div className="px-4 py-1.5 flex items-center gap-2 text-xs font-bold text-neon-blue bg-neon-blue/5" role="note">
+                        <TrainFront className="w-4 h-4" aria-hidden /> {t('trainHere')}
+                      </div>
+                    )}
                   </li>
                 );
               })}

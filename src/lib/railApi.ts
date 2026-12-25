@@ -100,6 +100,33 @@ export async function getRoute(number: string): Promise<RailRoute | null> {
   return r.route;
 }
 
+// ---------------------------------------------------------------- round 5
+export type LiveLabel = 'timetable_estimate' | 'live_riders' | 'last_known' | 'cell_based';
+export interface LiveView {
+  trainNumber: string;
+  runDate: string;
+  state: 'not_started' | 'running' | 'arrived';
+  label: LiveLabel;
+  km: number | null;
+  lat: number | null;
+  lon: number | null;
+  lastCode: string | null;
+  nextCode: string | null;
+  atStation: boolean;
+  delayMin: number;
+  riders: number;
+  ageSec: number | null;
+  progress: number;
+  etas: Array<{ code: string; arrMs: number | null; depMs: number | null }>;
+  computedAt: string;
+}
+
+/** null when the train runs on none of the days around now. */
+export async function getLive(number: string, runDate?: string): Promise<LiveView | null> {
+  const r = await railCall<{ live: LiveView | null }>('GET', `/rail/trains/${encodeURIComponent(number)}/live${runDate ? `?date=${runDate}` : ''}`);
+  return r.live;
+}
+
 /** The status (with map settings) is asked once per app session. */
 let statusOnce: Promise<RailStatus | null> | null = null;
 export function getRailStatusCached(): Promise<RailStatus | null> {

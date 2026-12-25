@@ -19,7 +19,8 @@ export default function RailAboutScreen() {
     getRailStatus()
       .then((s) => setSources(s?.sources ?? []))
       .catch((e: Error) => setErr(e.message || t('loadFailed')));
-  }, [t]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- t is a new function each render
+  }, []);
 
   return (
     <div className="w-full h-full flex flex-col bg-skrim-bg text-white overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h,0px)+2rem)]">
