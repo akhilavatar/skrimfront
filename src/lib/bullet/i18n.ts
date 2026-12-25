@@ -75,6 +75,9 @@ const OWN: Record<string, Row> = {
   thing_junction: ['Junctions with several signals'],
   dailyTitle: ['Today\'s line'],
   dailyLine: ['The same station for everyone today. Your driving is checked on the server.'],
+  pick_paint: ['Train colours'],
+  paint_classic: ['Sky blue'], paint_saffron: ['Saffron'], paint_green: ['Leaf green'], paint_royal: ['Royal blue and gold'],
+  paint_peacock: ['Peacock'], paint_festival: ['Festival pink'], paint_night: ['Midnight'], paint_gold: ['Gold'],
   ann_next: ['This train is bound for {s}.'],
   ann_arrive: ['Arriving at {s}. Please stop at the mark.'],
 };

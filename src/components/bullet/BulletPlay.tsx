@@ -14,11 +14,12 @@ import { DT, DOOR_M, initState, isRed, limitAt, result as resultOf, step, type B
 import { toArcade } from '../../lib/bullet/results';
 import type { Renderer } from '../../lib/bullet/render3d';
 import { BulletSound } from '../../lib/bullet/sound';
+import { paintOf } from '../../lib/bullet/paints';
 import { stationName } from '../../lib/bullet/lines';
 import { announce, stopAnnouncing } from '../../lib/train/announce';
 import { SlowMo } from '../../lib/soft/spring';
 
-export function BulletPlay({ level, running, quality, soundOn, t, lang, title, onEnd }: PlayProps<LineDef>) {
+export function BulletPlay({ level, running, settings, quality, soundOn, t, lang, title, onEnd }: PlayProps<LineDef>) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const stRef = useRef<BulletState>(initState(level));
@@ -42,7 +43,7 @@ export function BulletPlay({ level, running, quality, soundOn, t, lang, title, o
     let alive = true;
     void import('../../lib/bullet/render3d').then((m) => {
       if (!alive || !canvasRef.current) return;
-      rendererRef.current = m.create3D(canvasRef.current, level, { quality });
+      rendererRef.current = m.create3D(canvasRef.current, level, { quality, paint: paintOf(settings.picks.paint) });
       rendererRef.current.render(stRef.current, 0);
     });
     return () => { alive = false; rendererRef.current?.dispose(); rendererRef.current = null; };

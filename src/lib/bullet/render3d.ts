@@ -62,11 +62,32 @@ export function create3D(canvas: HTMLCanvasElement, l: LineDef, opts: RenderOpti
   scene.add(masts);
   const wire = new THREE.Mesh(keep(new THREE.BoxGeometry(0.05, 0.05, len + 3000)), keep(lambert('#374151')));
   wire.position.set(0, 6.6, -len / 2); scene.add(wire);
-  const treeGeo = keep(new THREE.ConeGeometry(3, 9, seg));
-  const trees = new THREE.InstancedMesh(treeGeo, keep(lambert(look.far)), low ? 40 : 90);
+  const treeGeo = keep(l.line === 3 ? new THREE.CylinderGeometry(0.6, 0.8, 5, 6) : new THREE.ConeGeometry(3, 9, seg));
+  const trees = new THREE.InstancedMesh(treeGeo, keep(lambert(l.line === 3 ? '#4d7c0f' : look.far)), l.line === 3 ? 20 : low ? 40 : 90);
   scene.add(trees);
   const dummy = new THREE.Object3D();
 
+  // each line's own scenery: the sea beside the coastal line, dunes in the desert, rivers under the bridges
+  if (l.line === 2 || l.line === 10) {
+    const sea = new THREE.Mesh(keep(new THREE.PlaneGeometry(900, len + 3000)), keep(lambert('#0ea5e9')));
+    sea.rotation.x = -Math.PI / 2; sea.position.set(480, 0, -len / 2); scene.add(sea);
+  }
+  if (l.line === 3) {
+    for (let i = 0; i < (low ? 10 : 24); i++) {
+      const dune = new THREE.Mesh(keep(new THREE.SphereGeometry(30 + (i % 4) * 12, seg, 6, 0, Math.PI * 2, 0, Math.PI / 2)), keep(lambert('#f5d08a')));
+      dune.scale.y = 0.35; dune.position.set((i % 2 ? 1 : -1) * (60 + (i % 5) * 50), 0, -(i * (len / 24))); scene.add(dune);
+    }
+  }
+  if (l.line === 4 || l.line === 9) {
+    for (const z of l.limits) {
+      const river = new THREE.Mesh(keep(new THREE.PlaneGeometry(1600, z.to - z.from)), keep(lambert('#38bdf8')));
+      river.rotation.x = -Math.PI / 2; river.position.set(0, 0.02, -(z.from + z.to) / 2); scene.add(river);
+      for (let x = z.from; x <= z.to; x += 50) {
+        const pier = new THREE.Mesh(keep(new THREE.BoxGeometry(5, 6, 2)), keep(lambert('#a8a29e')));
+        pier.position.set(0, -2.8, -x); scene.add(pier);
+      }
+    }
+  }
   // far hills
   for (let i = 0; i < (low ? 6 : 12); i++) {
     const h = new THREE.Mesh(keep(new THREE.ConeGeometry(120 + (i % 3) * 60, 80 + (i % 4) * 40, seg)), keep(lambert(look.far)));
