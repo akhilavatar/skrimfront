@@ -1,9 +1,11 @@
 /**
- * Ghat Road Rider — the game's own text (English; Hindi, Telugu, Tamil and
- * Kannada join in round 7). The shared buttons and panels come from the
- * arcade kit (lib/arcade/i18n.ts), already in all five languages.
+ * Ghat Road Rider — the game's own text in English, with Hindi, Telugu,
+ * Tamil and Kannada in i18nLangs.ts (for a native speaker to check). The
+ * shared buttons and panels come from the arcade kit (lib/arcade/i18n.ts),
+ * already in all five languages.
  */
 import { makeText, type Row } from '../arcade/i18n';
+import { LANG_ROWS } from './i18nLangs';
 
 const OWN: Record<string, Row> = {
   title: ['Ghat Road Rider'],
@@ -94,5 +96,9 @@ const OWN: Record<string, Row> = {
   dailyTitle: ['Today\'s ride'],
   dailyLine: ['The same ride for everyone today. Your ride is checked on the server.'],
 };
+
+for (const [k, row] of Object.entries(LANG_ROWS)) if (OWN[k]) OWN[k] = [OWN[k][0], ...row];
+// the made-up bike names stay as they are in every language
+for (const k of Object.keys(OWN)) if (k.startsWith('bike_')) OWN[k] = [OWN[k][0], OWN[k][0], OWN[k][0], OWN[k][0], OWN[k][0]];
 
 export const { T, tr, useT } = makeText(OWN);
