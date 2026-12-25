@@ -56,7 +56,17 @@ export function buildStory(sp: StorySpec): CaseDef {
   clue({ kind: 'scene', text: sp.sceneClues[1], place: scene, stage: 1, key: true, tool: 'forensic', blood: sp.bloodClue === 1 || undefined });
   clue({ kind: 'scene', text: sp.sceneClues[2], place: scene, stage: 1, opens: [leads[0], 'w_1'], blood: sp.bloodClue === 2 || undefined });
   clue({ kind: 'scene', text: sp.sceneClues[3], place: scene, stage: 1, opens: [leads[1]], blood: sp.bloodClue === 3 || undefined });
-  const cName = clue({ kind: 'lead', text: sp.culpritClue, place: leads[0], stage: 2, key: true, opens: ['s_x', cPlace] });
+  // once the culprit has a name, the Crime Branch's own records are worth a trip back to HQ
+  const RECORDS = [
+    'three complaints against them in two years, each one closed without a visit.',
+    'an old case, dropped when the witness changed their story.',
+    'no arrests, but their phone number turns up in two other open files.',
+    'a licence application with a false address on it.',
+    'a warning letter from five years ago, never followed up.',
+  ];
+  const rec = `c_rec`;
+  const cName = clue({ kind: 'lead', text: sp.culpritClue, place: leads[0], stage: 2, key: true, opens: ['s_x', cPlace, rec] });
+  clues.push({ id: rec, kind: 'records', text: `Crime Branch records on ${sp.culprit.name}: ${RECORDS[sp.part % RECORDS.length]}`, place: 'p0', stage: 2, tool: 'cyber' });
   const cCctv = clue({ kind: 'cctv', text: `A street camera near ${sp.leads[0].place[0]} shows someone in a ${sp.colour} shirt${sp.carry === 'none' ? '' : ` carrying a ${sp.carry}`} at ${sp.time}.`, place: leads[0], stage: 2, key: true, look: { top: sp.colour, carry: sp.carry, time: sp.time } });
   const last = String(int(r, 100, 999)), callT = pick(r, ['11:42 PM', '12:15 AM', '1:05 AM', '10:58 PM']);
   clue({ kind: 'calls', text: `Phone records: calls every night at ${callT} to a number ending in ${last}. ${sp.leads[1].clue}`, place: leads[1], stage: 2, tool: 'cyber', call: { time: callT, last } });
