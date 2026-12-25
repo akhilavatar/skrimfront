@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three';
 import { Jiggle } from '../soft/spring';
-import { COACH_DEPTH, DOOR_HW, HALF_LEN, PLATFORM_DEPTH, type Body, type StationDef, type TrainState } from './sim';
+import { COACH_DEPTH, DOOR_HW, HALF_LEN, PLATFORM_DEPTH, SEAT_Y, WINDOW_X, type Body, type StationDef, type TrainState } from './sim';
 import { lineLook } from './lines';
 
 const lambert = (c: string) => new THREE.MeshLambertMaterial({ color: c });
@@ -81,6 +81,18 @@ export function create3D(canvas: HTMLCanvasElement, s: StationDef, opts: RenderO
     h.position.set(x, 1.95, -0.9); scene.add(h);
   }
 
+  // the seats along the far side, the window spots, and the platform's pillar, tea stall or puddle
+  const bench = new THREE.Mesh(new THREE.BoxGeometry(HALF_LEN * 2, 0.45, 0.45), lambert('#7c2d12'));
+  bench.position.set(0, 0.22, SEAT_Y - 0.3); scene.add(bench);
+  for (const wx of [-WINDOW_X - 0.6, WINDOW_X + 0.6]) {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.6, 0.04), new THREE.MeshLambertMaterial({ color: '#bae6fd', transparent: true, opacity: 0.7 }));
+    win.position.set(wx, 1.6, -COACH_DEPTH + 0.06); scene.add(win);
+  }
+  for (const o of s.obstacles ?? []) {
+    if (o.kind === 'puddle') { const p = new THREE.Mesh(new THREE.CircleGeometry(o.r, 20), new THREE.MeshLambertMaterial({ color: '#60a5fa', transparent: true, opacity: 0.6 })); p.rotation.x = -Math.PI / 2; p.position.set(o.x, 0.015, o.y); scene.add(p); }
+    else if (o.kind === 'pillar') { const p = new THREE.Mesh(new THREE.CylinderGeometry(o.r, o.r, 3.2, 12), lambert('#d6d3d1')); p.position.set(o.x, 1.6, o.y); scene.add(p); }
+    else { const p = new THREE.Mesh(new THREE.BoxGeometry(o.r * 1.8, 1, o.r * 1.6), lambert('#b45309')); p.position.set(o.x, 0.5, o.y); scene.add(p); const k = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.25, 10), lambert('#cbd5e1')); k.position.set(o.x, 1.12, o.y); scene.add(k); }
+  }
   const people = s.people.map((p, i) => personMesh({ ...p, inside: false, insideAt: -1, lastPush: -99 }, i + 1, opts.outfit, seg));
   const youMesh = personMesh({ kind: 'you', x: 0, y: 0, r: 0.25, mass: 1, speed: 1.6, side: 0, wait: 0, inside: false, insideAt: -1, lastPush: -99 }, 0, opts.outfit, seg);
   const meshes = [youMesh, ...people];

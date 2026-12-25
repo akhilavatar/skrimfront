@@ -38,7 +38,19 @@ export const isPriority = (k: Kind) => k === 'elder' || k === 'parent' || k === 
 
 export interface Person { kind: Kind; x: number; y: number; r: number; mass: number; speed: number; /** for alighters: which way they walk off */ side: number; /** the second they start moving */ wait: number; /** a bag that can snag on the door post (round 2) */ bag?: boolean }
 
-export type Goal = { kind: 'in' } | { kind: 'timeLeft'; s: number } | { kind: 'kind' };
+export type Goal =
+  | { kind: 'in' }
+  | { kind: 'timeLeft'; s: number }
+  | { kind: 'kind' }
+  /** reach a seat at the far side of the coach before the doors finish closing */
+  | { kind: 'seat' }
+  /** reach a window spot along the coach */
+  | { kind: 'window' }
+  /** carry a tiffin box in unbroken: no squeezing */
+  | { kind: 'tiffin' };
+
+/** Things on the platform: a pillar or a tea stall you go round, a puddle that slows everyone down. */
+export interface Obstacle { kind: 'pillar' | 'tea' | 'puddle'; x: number; y: number; r: number }
 
 export interface StationDef {
   /** the overall station number (1 … 10,000) */
@@ -51,6 +63,7 @@ export interface StationDef {
   you: { x: number; y: number };
   goal: Goal;
   kind: 'normal' | 'challenge' | 'boss' | 'finale';
+  obstacles?: Obstacle[];
 }
 
 export interface Body { kind: Kind; x: number; y: number; r: number; mass: number; speed: number; side: number; wait: number; inside: boolean; insideAt: number; lastPush: number; bag?: boolean; /** frame until which a snagged bag holds them */ snagUntil?: number; snagged?: boolean }
@@ -79,6 +92,8 @@ export interface TrainState {
   inAt: number;
   /** you were in the doorway when the doors began to close */
   atDoor: boolean;
+  /** squeezes used (a tiffin breaks if you squeeze) */
+  squeezes: number;
   log: TrainEvent[];
 }
 
@@ -101,7 +116,7 @@ export const endAt = (s: StationDef) => doorClosesAt(s) + Math.round(CLOSING * F
 export function initState(s: StationDef): TrainState {
   const you: Body = { kind: 'you', x: s.you.x, y: s.you.y, r: YOU_R, mass: 1, speed: SPEED, side: 0, wait: 0, inside: false, insideAt: -1, lastPush: -99 };
   const bodies = [you, ...s.people.map((p): Body => ({ ...p, inside: p.y < 0, insideAt: -1, lastPush: -99 }))];
-  return { f: 0, phase: 'arrive', bodies, moveX: 0, moveY: 0, squeezeUntil: -1, squeezeReady: 0, pushes: 0, kindDone: 0, doorOpen: 0, done: false, inAt: -1, atDoor: false, log: [] };
+  return { f: 0, phase: 'arrive', bodies, moveX: 0, moveY: 0, squeezeUntil: -1, squeezeReady: 0, pushes: 0, kindDone: 0, doorOpen: 0, done: false, inAt: -1, atDoor: false, squeezes: 0, log: [] };
 }
 
 const emit = (st: TrainState, e: TrainEvent) => { st.log.push(e); };
@@ -142,6 +157,7 @@ export function step(s: StationDef, st: TrainState, inputs: Input[] = []): Train
     else if (inp.a === 's' && st.f >= st.squeezeReady) {
       st.squeezeUntil = st.f + Math.round(SQUEEZE_TIME * FPS);
       st.squeezeReady = st.f + Math.round(SQUEEZE_COOL * FPS);
+      st.squeezes++;
       emit(st, { f: st.f, what: 'squeeze' });
     }
   }
@@ -176,6 +192,8 @@ export function step(s: StationDef, st: TrainState, inputs: Input[] = []): Train
         if (d > 0.05) { const sp = Math.min(b.speed, d * 3); vx = (dx / d) * sp; vy = (dy / d) * sp; }
       }
     }
+    // a puddle slows everyone who walks through it
+    if (s.obstacles) for (const o of s.obstacles) if (o.kind === 'puddle') { const dx = b.x - o.x, dy = b.y - o.y; if (dx * dx + dy * dy < o.r * o.r) { vx *= 0.55; vy *= 0.55; } }
     b.x += vx * DT; b.y += vy * DT;
   });
 
@@ -217,6 +235,12 @@ export function step(s: StationDef, st: TrainState, inputs: Input[] = []): Train
         if (!gap) break;
         const dx = b.x - px, dy = b.y, rr = b.r + 0.05;
         if (dx * dx + dy * dy < rr * rr) { const d = Math.sqrt(dx * dx + dy * dy) || 0.0001; b.x = px + (dx / d) * rr; b.y = (dy / d) * rr; }
+      }
+      // pillars and tea stalls: go round them
+      if (s.obstacles) for (const o of s.obstacles) {
+        if (o.kind === 'puddle') continue;
+        const dx = b.x - o.x, dy = b.y - o.y, rr = b.r + o.r;
+        if (dx * dx + dy * dy < rr * rr) { const d = Math.sqrt(dx * dx + dy * dy) || 0.0001; b.x = o.x + (dx / d) * rr; b.y = o.y + (dy / d) * rr; }
       }
       if (b.y > PLATFORM_DEPTH) b.y = PLATFORM_DEPTH;
       if (b.y < -COACH_DEPTH + b.r) b.y = -COACH_DEPTH + b.r;
@@ -264,8 +288,14 @@ export function goalMet(s: StationDef, st: TrainState): boolean {
   if (st.outcome !== 'in') return false;
   if (g.kind === 'in') return true;
   if (g.kind === 'kind') return st.kindDone >= priorities(s);
+  if (g.kind === 'seat') return st.bodies[0].y <= SEAT_Y;
+  if (g.kind === 'window') return Math.abs(st.bodies[0].x) >= WINDOW_X && st.bodies[0].y < -0.5;
+  if (g.kind === 'tiffin') return st.squeezes === 0;
   return (doorClosesAt(s) - st.inAt) * DT >= g.s;
 }
+/** The seats are along the far side of the coach; the window spots are away from the door. */
+export const SEAT_Y = -COACH_DEPTH + 0.55;
+export const WINDOW_X = 1.6;
 
 export function result(s: StationDef, st: TrainState): Result {
   const won = st.done && st.outcome === 'in';
@@ -291,6 +321,7 @@ export function replay(s: StationDef, inputs: Input[]): TrainState {
  * door and squeezes when it's tight.
  */
 export function carefulInputs(s: StationDef, kindFirst = true): { inputs: Input[]; state: TrainState } {
+  const g = s.goal;
   const st = initState(s);
   const inputs: Input[] = [];
   let lastD = -1;
@@ -301,13 +332,18 @@ export function carefulInputs(s: StationDef, kindFirst = true): { inputs: Input[
     const waitingPriority = kindFirst && st.bodies.some((o) => isPriority(o.kind) && !o.inside);
     const left = timeLeft(s, st);
     let tx = 0, ty = -1.3;
+    // once inside, head for the goal's spot: a seat at the far side, or a window away from the door
+    if (you.inside && g.kind === 'seat') { tx = you.x < 0 ? -0.4 : 0.4; ty = SEAT_Y - 0.2; }
+    if (you.inside && g.kind === 'window') { tx = you.x < 0 ? -WINDOW_X - 0.4 : WINDOW_X + 0.4; ty = -1.0; }
     if (st.phase === 'arrive' || (alightLeft && left > 3)) { tx = you.x < 0 ? -1.0 : 1.0; ty = 0.6; }
-    else if (waitingPriority && left > 3.2) { tx = you.x < 0 ? -1.0 : 1.0; ty = 0.5; }
+    // step well back and out of their way while priority passengers board
+    else if (waitingPriority && left > 3.2) { tx = you.x < 0 ? -1.9 : 1.9; ty = 1.3; }
     else if (!you.inside && Math.abs(you.x) > 0.25) ty = 0.35;
-    const d = st.phase === 'closing' && !you.inside ? 0 : dirOf(tx - you.x, ty - you.y, 0.03);
+    // once the doors close outside, stand; inside you can still walk to a seat
+    const d = (st.phase === 'closing' && !you.inside) ? 0 : dirOf(tx - you.x, ty - you.y, 0.03);
     if (d !== lastD) { now.push({ f: st.f, a: 'm', d }); lastD = d; }
     const tight = st.bodies.some((o, j) => { if (!j) return false; const dx = o.x - you.x, dy = o.y - you.y, rr = o.r + you.r + 0.05; return dx * dx + dy * dy < rr * rr; });
-    if (tight && st.f >= st.squeezeReady && you.y < 1.2 && !you.inside && left < 6) now.push({ f: st.f, a: 's' });
+    if (g.kind !== 'tiffin' && tight && st.f >= st.squeezeReady && you.y < 1.2 && !you.inside && left < 6) now.push({ f: st.f, a: 's' });
     inputs.push(...now);
     step(s, st, now);
   }
