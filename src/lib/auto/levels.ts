@@ -12,7 +12,7 @@ import { shiftAt } from './maker';
 export const CITY_SIZE = 1_000;
 export const CITY_COUNT = 10;
 /** Cities whose shifts are made so far. */
-export const CITIES_MADE = 1;
+export const CITIES_MADE = 5;
 
 function trip(id: number, who: Who, fairWay: WayPlan, longWay: WayPlan, fairFirst = true): Trip {
   const a = makeWay(id, 1, fairWay), b = makeWay(id + 50, 1, longWay);

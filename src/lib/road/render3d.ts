@@ -119,22 +119,45 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
     }
   }
   // a city: shops and houses in rows either side, some with awnings
-  const city = look.scenery === 'city';
+  // each city its own look: low houses, a bazaar's awnings and bunting, a port's cranes, tall glass towers
+  const city = look.scenery.startsWith('city');
+  const cityNo = city ? Number(look.scenery.slice(4)) || 1 : 0;
+  const tallest = [0, 8, 7, 10, 6, 14, 12, 8, 30, 20, 36][cityNo] ?? 12;
   const blocks: THREE.Matrix4[] = [], blockCols: string[] = [], awnings: THREE.Matrix4[] = [];
   if (city) {
-    const cols = ['#fca5a5', '#fde68a', '#bbf7d0', '#bfdbfe', '#f5d0fe', '#fed7aa', '#e5e7eb', '#99f6e4'];
+    const cols = cityNo === 8 || cityNo === 10 ? ['#93c5fd', '#a5b4fc', '#cbd5e1', '#7dd3fc', '#e2e8f0', '#94a3b8'] : cityNo === 2 ? ['#fde68a', '#fed7aa', '#fecaca', '#f5f5f4', '#fef3c7'] : ['#fca5a5', '#fde68a', '#bbf7d0', '#bfdbfe', '#f5d0fe', '#fed7aa', '#e5e7eb', '#99f6e4'];
     for (let s = -40; s < track.length + 200; s += low ? 14 : 9) for (const side of [-1, 1]) {
-      const hgt = 4 + rnd() * (low ? 8 : 16), wid = 6 + rnd() * 4;
+      const hgt = 4 + rnd() * (low ? Math.min(8, tallest) : tallest), wid = 6 + rnd() * 4;
       const [x, y, z, h] = at(Math.max(0, s), side * (EDGE + 3.5 + wid / 2));
       blocks.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + hgt / 2, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -h, 0)), new THREE.Vector3(wid, hgt, 8)));
       blockCols.push(cols[Math.floor(rnd() * cols.length)]);
-      if (rnd() < 0.5) { const [ax, ay, az] = at(Math.max(0, s), side * (EDGE + 2.6)); awnings.push(new THREE.Matrix4().compose(new THREE.Vector3(ax, ay + 2.6, az), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -h, 0)), new THREE.Vector3(1.6, 0.12, 7))); }
+      if (rnd() < (cityNo === 4 ? 0.9 : cityNo === 8 || cityNo === 10 ? 0.15 : 0.5)) { const [ax, ay, az] = at(Math.max(0, s), side * (EDGE + 2.6)); awnings.push(new THREE.Matrix4().compose(new THREE.Vector3(ax, ay + 2.6, az), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -h, 0)), new THREE.Vector3(1.6, 0.12, 7))); }
     }
     const unit = keep(new THREE.BoxGeometry(1, 1, 1));
     const im = new THREE.InstancedMesh(unit, keep(new THREE.MeshLambertMaterial({ color: '#ffffff' })), blocks.length);
     blocks.forEach((m, i) => { im.setMatrixAt(i, m); im.setColorAt(i, new THREE.Color(blockCols[i])); });
     scene.add(im);
-    inst(unit, '#f97316', awnings);
+    inst(unit, cityNo === 4 ? '#dc2626' : cityNo === 3 ? '#16a34a' : '#f97316', awnings);
+    // festival bunting across the lanes of the temple town and the bazaar
+    if (cityNo === 2 || cityNo === 4) for (let s = 30; s < track.length; s += 45) {
+      const [x, y, z, h] = at(s, 0);
+      for (let i = 0; i < 9; i++) {
+        const u = i / 8, sx = -HW - 1 + u * (2 * HW + 2);
+        const flag = new THREE.Mesh(keep(new THREE.PlaneGeometry(0.4, 0.45)), mat(['#f97316', '#facc15', '#ef4444', '#22c55e'][i % 4]));
+        flag.position.set(x + Math.cos(h) * sx, y + 5 - Math.sin(u * Math.PI) * 0.5, z + Math.sin(h) * sx); flag.rotation.y = -h; scene.add(flag);
+      }
+    }
+    // the port's cranes and the sea beyond
+    if (cityNo === 5) for (let s = 60; s < track.length; s += 160) {
+      const [x, y, z, h] = at(s, (s / 160) % 2 < 1 ? 40 : -40);
+      const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = -h; scene.add(g);
+      g.add(box(1.2, 22, 1.2, '#f59e0b', 0, 11, 0), box(18, 1, 1, '#f59e0b', 6, 22, 0), box(2, 3, 2, '#1e3a8a', 14, 19, 0));
+    }
+    // trees along the college town's roads
+    if (cityNo === 3) for (let s = 0; s < track.length; s += 18) for (const side of [-1, 1]) {
+      const [x, y, z] = at(s, side * (EDGE + 1.4));
+      trees.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + 2.6, z), new THREE.Quaternion(), new THREE.Vector3(0.6, 0.7, 0.6)));
+    }
   }
   for (let s = city ? 1e9 : 0; s < track.length + 200; s += gapT) {
     for (const side of [-1, 1]) {
