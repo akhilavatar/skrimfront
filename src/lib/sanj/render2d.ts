@@ -33,6 +33,9 @@ export function create2D(canvas: HTMLCanvasElement, level: LevelDef, size?: { w:
       quad(M.safe.x0, M.safe.z0, M.safe.x1, M.safe.z1, '#e7d3a7');
       ctx.strokeStyle = 'rgba(34,197,94,0.7)'; ctx.lineWidth = 3;
       { const a = P(M.safe.x0, M.safe.z0), b = P(M.safe.x1, M.safe.z0), c = P(M.safe.x1, M.safe.z1), d = P(M.safe.x0, M.safe.z1); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.stroke(); }
+      const flatDiscV = (x: number, z: number, fill: string) => { const p = P(x, z); ctx.fillStyle = fill; ctx.fillRect(p.x - 0.6 * sc, p.y - 0.4 * sc, 1.2 * sc, 0.8 * sc); };
+      for (const b of level.puddles ?? []) quad(b.x0, b.z0, b.x1, b.z1, 'rgba(96,165,250,0.45)');
+      (level.vehicles ?? []).forEach((veh, i) => { const at = s.ride > 0 && s.rideOn === i ? h : veh; flatDiscV(at.x, at.z, veh.kind === 'tractor' ? '#b91c1c' : veh.kind === 'boat' || veh.kind === 'cart' ? '#92400e' : '#15803d'); });
       // dust clouds and traps on the ground
       const flatDisc = (x: number, z: number, r: number, fill: string) => { const p = P(x, z); ctx.fillStyle = fill; ctx.beginPath(); ctx.ellipse(p.x, p.y, r * sc, r * sc * tilt, 0, 0, Math.PI * 2); ctx.fill(); };
       for (const c of s.clouds) flatDisc(c.x, c.z, CLOUD_R, `rgba(168,162,158,${Math.min(0.4, c.t * 0.2)})`);
@@ -66,6 +69,13 @@ export function create2D(canvas: HTMLCanvasElement, level: LevelDef, size?: { w:
       }
       s.team.forEach((sv, i) => { if (sv.invuln === 0 || Math.floor(v.t * 14) % 2 === 0) items.push({ depth: depth(sv.x, sv.z), draw: () => disc(sv.x, sv.z, 0.38, sv.hp <= 0 ? '#94a3b8' : sv.role === 'doctor' ? '#f8fafc' : sv.role === 'farmer' ? '#84cc16' : '#f59e0b', sv.hp <= 0 ? 0.5 : 1, i === s.active ? '#facc15' : undefined) }); });
       items.sort((a, b) => a.depth - b.depth).forEach((it) => it.draw());
+      // night: dark all round, lit around the team's lantern; fog: a pale veil
+      if (level.night) {
+        const p = P(h.x, h.z), g = ctx.createRadialGradient(p.x, p.y, sc * 1.5, p.x, p.y, sc * 6);
+        g.addColorStop(0, 'rgba(5,10,25,0)'); g.addColorStop(1, 'rgba(5,10,25,0.78)');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      }
+      if (level.weather === 'fog') { ctx.fillStyle = 'rgba(226,232,240,0.28)'; ctx.fillRect(0, 0, W, H); }
       for (const sh of s.shots) { const p = P(sh.x, sh.z, 0.9); ctx.fillStyle = '#57534e'; ctx.beginPath(); ctx.arc(p.x, p.y, 0.08 * sc, 0, Math.PI * 2); ctx.fill(); }
       if (h.swing >= 0 && !Wp.ranged) {
         const p = P(h.x, h.z), reach = (h.big ? Wp.big.reach : Wp.reach) * sc;

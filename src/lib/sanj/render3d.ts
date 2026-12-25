@@ -197,6 +197,52 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
   const lures = pool(() => { const g = new THREE.Group(); const c = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.28, 6), flat('#dc2626')); c.position.y = 0.14; g.add(c); const sp = new THREE.Mesh(new THREE.OctahedronGeometry(0.06), new THREE.MeshBasicMaterial({ color: '#fde047' })); sp.position.y = 0.34; g.add(sp); return g; });
   const traps = pool(() => { const r = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.05, 4, 10), flat('#a16207')); r.rotation.x = -Math.PI / 2; r.position.y = 0.05; return r; });
 
+  // weather and night
+  if (level.weather === 'fog') scene.fog = new THREE.Fog(th.sky[1], 15, 27);
+  let lamp: THREE.PointLight | null = null;
+  if (level.night) {
+    scene.background = new THREE.Color('#0b1220');
+    scene.children.forEach((o) => { if ((o as THREE.Light).isLight) (o as THREE.Light).intensity *= 0.32; });
+    // the team's lantern
+    lamp = new THREE.PointLight('#ffd9a0', 2.4, 10, 1.1); lamp.position.set(M.start.x, 2.2, M.start.z); scene.add(lamp);
+  }
+  const rain = new THREE.Group();
+  if (level.weather === 'rain' && !low) {
+    const mat = new THREE.MeshBasicMaterial({ color: '#cbd5e1', transparent: true, opacity: 0.55 });
+    for (let i = 0; i < 120; i++) { const d = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.4, 0.02), mat); d.position.set(Math.random() * 28 - 14, Math.random() * 10, Math.random() * 28 - 14); rain.add(d); }
+    scene.add(rain);
+  }
+  for (const b of level.puddles ?? []) {
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(b.x1 - b.x0, b.z1 - b.z0), new THREE.MeshBasicMaterial({ color: '#60a5fa', transparent: true, opacity: 0.45, depthWrite: false }));
+    p.rotation.x = -Math.PI / 2; p.position.set((b.x0 + b.x1) / 2, 0.02, (b.z0 + b.z1) / 2); scene.add(p);
+  }
+  // vehicles: an auto (green and yellow), a tractor (red), a boat (wooden) or a bullock cart
+  const vehicleMesh = (kind: string) => {
+    const g = new THREE.Group();
+    if (kind === 'auto') {
+      const body = box(1.3, 0.7, 0.8, '#15803d'); body.position.y = 0.55; g.add(body);
+      const roof = box(1.1, 0.12, 0.85, '#facc15'); roof.position.y = 1.15; g.add(roof);
+    } else if (kind === 'tractor') {
+      const body = box(1.2, 0.6, 0.7, '#b91c1c'); body.position.y = 0.6; g.add(body);
+      for (const [x, r] of [[-0.4, 0.45], [0.45, 0.28]] as [number, number][]) for (const z of [-0.42, 0.42]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.16, 10), flat('#1c1917')); w.rotation.x = Math.PI / 2; w.position.set(x, r, z); g.add(w); }
+    } else if (kind === 'boat') {
+      const hull = box(1.7, 0.35, 0.7, '#92400e'); hull.position.y = 0.2; g.add(hull);
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 5), flat('#78350f')); mast.position.y = 0.9; g.add(mast);
+    } else {
+      const bed = box(1.4, 0.15, 0.8, '#a16207'); bed.position.y = 0.55; g.add(bed);
+      for (const z of [-0.45, 0.45]) { const w = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.05, 5, 12), flat('#78350f')); w.position.set(0, 0.4, z); g.add(w); }
+    }
+    scene.add(g); return g;
+  };
+  const vehicles = (level.vehicles ?? []).map((v) => { const g = vehicleMesh(v.kind); g.position.set(v.x, 0, v.z); return g; });
+
+  // Deccan Nagar: a local train passes now and then beyond the far edge of the street
+  const train = new THREE.Group();
+  if (level.region === 1 && !low) {
+    for (let i = 0; i < 4; i++) { const c = box(3, 1.2, 1.1, i % 2 ? '#7c2d12' : '#9a3412'); c.position.set(i * 3.2, 0.7, 0); train.add(c); const w = box(2.6, 0.3, 1.12, '#fde68a'); w.position.set(i * 3.2, 0.95, 0); train.add(w); }
+    train.position.set(-30, 0, -3.2); scene.add(train);
+  }
+
   let zoom = 1;
   const resize = () => {
     const w = opts.size?.w ?? (canvas.clientWidth || 1), h = opts.size?.h ?? (canvas.clientHeight || 1);
@@ -238,6 +284,10 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
         if (sv.hp > 0 && sv.swing < 0 && sv.dodge === 0) animate(f, true, v.t + i);
       });
       marker.position.set(h.x, 0.03, h.z);
+      if (lamp) lamp.position.set(h.x, 2.2, h.z);
+      if (train.parent) train.position.x = -30 + ((v.t * 6) % (M.w + 80));
+      if (rain.parent) rain.children.forEach((d) => { d.position.y -= 0.35; if (d.position.y < 0) d.position.set(camAt.x + Math.random() * 28 - 14, 10, camAt.z + Math.random() * 28 - 14); });
+      if (s.ride > 0 && vehicles[s.rideOn]) { const g = vehicles[s.rideOn]; g.position.set(h.x, 0, h.z); g.rotation.y = -h.face; }
       // people
       for (const p of s.people) {
         const f = peopleFigs.get(p.id) ?? makePerson(p);
