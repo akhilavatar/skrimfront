@@ -1,0 +1,23 @@
+{
+  "name": "skrimchat-native",
+  "private": true,
+  "version": "0.1.0",
+  "description": "SkrimChat phone apps (Capacitor). The web app is built in the folder above; this folder wraps it for Android and iOS. Not used by the web Docker build.",
+  "scripts": {
+    "web": "cd .. && npm run build:web",
+    "copy": "node ./copy-web.cjs",
+    "sync": "npm run copy && cap sync",
+    "android": "cap open android",
+    "ios": "cap open ios"
+  },
+  "dependencies": {
+    "@capacitor-community/background-geolocation": "^1.2.19",
+    "@capacitor/android": "^7.4.0",
+    "@capacitor/app": "^7.0.0",
+    "@capacitor/core": "^7.4.0",
+    "@capacitor/ios": "^7.4.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.0"
+  }
+}

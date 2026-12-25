@@ -5,7 +5,10 @@
  * to stop, then lets the rider pick where they got on and where they get off
  * (the whole route by default). Nothing is shared until they press Start.
  * The server checks the consent version (RAIL_CONSENT_VERSION).
+ * Round 13: in the phone apps the journey is marked android/ios and the
+ * battery line explains background sharing and its notification.
  */
+import { appPlatform, isNativeApp } from '../../lib/native';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Eye, Clock, Smartphone, StopCircle, BatteryCharging } from 'lucide-react';
@@ -46,9 +49,9 @@ export function RailShareSheet({ open, onClose, trainNumber, stops, runDate, onS
     setBusy(true);
     setErr(null);
     try {
-      const j = await startJourney({ trainNumber, runDate, fromCode: from || undefined, toCode: to || undefined, source: 'web', consentVersion });
+      const j = await startJourney({ trainNumber, runDate, fromCode: from || undefined, toCode: to || undefined, source: appPlatform(), consentVersion });
       const dest = stops.find((s) => s.code === to);
-      railSharing.start(j, { dest: dest && dest.lat !== null && dest.lon !== null ? [dest.lon, dest.lat] : null });
+      railSharing.start(j, { dest: dest && dest.lat !== null && dest.lon !== null ? [dest.lon, dest.lat] : null, notice: { title: t('bgTitle'), message: t('bgMessage', { n: trainNumber }) } });
       onStarted(j);
       onClose();
     } catch (e) {
@@ -71,7 +74,7 @@ export function RailShareSheet({ open, onClose, trainNumber, stops, runDate, onS
           {row(Eye, t('shWho'))}
           {row(Clock, t('shKeep', { h: hours }))}
           {row(StopCircle, t('shStop'))}
-          {row(BatteryCharging, t('shBattery'))}
+          {row(BatteryCharging, isNativeApp() ? t('shBackground') : t('shBattery'))}
         </ul>
         <div className="mt-4 grid grid-cols-2 gap-3">
           <label className="flex flex-col gap-1 text-xs text-white/60">

@@ -8,12 +8,14 @@
  * itself when the server says the journey has ended, or near the destination
  * once the train has stood still there for two minutes.
  *
- * On the web this only works while the page is open; the phone apps (round
- * 13) share in the background. Places are only ever sent to SkrimChat's own
- * server for this journey.
+ * On the web this only works while the page is open. Round 13: inside the
+ * phone apps it uses the native background location plugin instead, so it
+ * carries on with the screen off (Android shows a notification while it
+ * runs). Places are only ever sent to SkrimChat's own server for this journey.
  */
 import { endJourney, RailApiError, sendPoints, type Journey, type PointOut } from '../railApi';
 import type { LonLat } from './geo';
+import { isNativeApp, watchBackgroundPlace } from '../native';
 import { FLUSH_EVERY_MS, arrivedCheck, keepFix } from './shareRules';
 
 export { KEEP_EVERY_MS, FLUSH_EVERY_MS, arrivedCheck, keepFix } from './shareRules';
@@ -46,6 +48,9 @@ class RailSharing {
   private stillSince: number | null = null;
   private wake: any = null;
   private flushing = false;
+  private stopNative: (() => void) | null = null;
+  /** bumped on every start/stop so a late native watcher from an old start is stopped at once */
+  private run = 0;
 
   get(): SharingState {
     return this.state;
@@ -63,19 +68,32 @@ class RailSharing {
   }
 
   /** Begin sharing for a journey the server has already started. */
-  start(journey: Journey, opts: { dest?: LonLat | null } = {}): void {
+  start(journey: Journey, opts: { dest?: LonLat | null; notice?: { title: string; message: string } } = {}): void {
     this.stopWatching();
     this.queue = [];
     this.lastKeptAt = null;
     this.stillSince = null;
     this.dest = opts.dest ?? null;
     this.set({ journey, status: 'waiting_fix', lastFixAt: null, accuracyM: null, sent: 0, endedReason: null });
+    const run = ++this.run;
+    if (isNativeApp()) {
+      // phone app: background location; no wake lock needed
+      watchBackgroundPlace(
+        opts.notice ?? { title: 'Skrim Rail', message: 'Sharing your train\'s place' },
+        (f) => this.onFix({ lat: f.latitude, lon: f.longitude, accuracy: Number.isFinite(f.accuracy) ? f.accuracy : null, speed: f.speed !== null && Number.isFinite(f.speed) ? f.speed : null, heading: f.bearing !== null && Number.isFinite(f.bearing) ? f.bearing : null, at: f.time ?? Date.now() }),
+        (kind) => this.set({ status: kind }),
+      )
+        .then((stop) => { if (run === this.run) this.stopNative = stop; else stop(); })
+        .catch(() => this.set({ status: 'unsupported' }));
+      this.flushTimer = setInterval(() => void this.flush(), FLUSH_EVERY_MS);
+      return;
+    }
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
       this.set({ status: 'unsupported' });
       return;
     }
     this.watchId = navigator.geolocation.watchPosition(
-      (pos) => this.onFix(pos),
+      (pos) => this.onBrowserFix(pos),
       (err) => this.set({ status: err.code === err.PERMISSION_DENIED ? 'no_permission' : 'error' }),
       { enableHighAccuracy: true, maximumAge: 5_000, timeout: 30_000 },
     );
@@ -108,6 +126,9 @@ class RailSharing {
   }
 
   private stopWatching() {
+    this.run++;
+    if (this.stopNative) this.stopNative();
+    this.stopNative = null;
     if (this.watchId !== null) navigator.geolocation.clearWatch(this.watchId);
     this.watchId = null;
     if (this.flushTimer) clearInterval(this.flushTimer);
@@ -117,13 +138,22 @@ class RailSharing {
     document.removeEventListener('visibilitychange', this.onVisible);
   }
 
-  private onFix(pos: GeolocationPosition) {
+  private onBrowserFix(pos: GeolocationPosition) {
     const c = pos.coords;
-    const at = pos.timestamp || Date.now();
-    const accuracy = Number.isFinite(c.accuracy) ? c.accuracy : null;
-    const speed = c.speed !== null && Number.isFinite(c.speed) ? c.speed : null;
+    this.onFix({
+      lat: c.latitude,
+      lon: c.longitude,
+      accuracy: Number.isFinite(c.accuracy) ? c.accuracy : null,
+      speed: c.speed !== null && Number.isFinite(c.speed) ? c.speed : null,
+      heading: c.heading !== null && Number.isFinite(c.heading) ? c.heading : null,
+      at: pos.timestamp || Date.now(),
+    });
+  }
+
+  private onFix(f: { lat: number; lon: number; accuracy: number | null; speed: number | null; heading: number | null; at: number }) {
+    const { at, accuracy, speed } = f;
     this.set({ status: 'sharing', lastFixAt: at, accuracyM: accuracy });
-    const here: LonLat = [c.longitude, c.latitude];
+    const here: LonLat = [f.lon, f.lat];
     const a = arrivedCheck(this.dest, here, speed, this.stillSince, at);
     this.stillSince = a.stillSince;
     if (a.arrived) {
@@ -132,7 +162,7 @@ class RailSharing {
     }
     if (!keepFix(this.lastKeptAt, at, accuracy)) return;
     this.lastKeptAt = at;
-    this.queue.push({ lat: c.latitude, lon: c.longitude, accuracy, speed, heading: c.heading !== null && Number.isFinite(c.heading) ? c.heading : null, at, kind: 'gps' });
+    this.queue.push({ lat: f.lat, lon: f.lon, accuracy, speed, heading: f.heading, at, kind: 'gps' });
     if (this.queue.length > MAX_QUEUE) this.queue.splice(0, this.queue.length - MAX_QUEUE);
     this.set({});
   }

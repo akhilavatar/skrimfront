@@ -8,6 +8,7 @@
  * Times are minutes after 00:00 India time on the train's run date
  * (see lib/rail/time.ts).
  */
+import { publicWebOrigin } from './native';
 import { getSignalingHttpUrl } from './getSignalingUrl';
 import { useAuthStore } from '../store/authStore';
 
@@ -260,8 +261,8 @@ export async function revokeShare(token: string): Promise<void> {
 export async function openShare(token: string): Promise<{ share: RailShare; live: LiveView | null }> {
   return railCall<{ share: RailShare; live: LiveView | null }>('GET', `/rail/share/${encodeURIComponent(token)}`);
 }
-/** The link people open in SkrimChat. */
-export const shareUrl = (token: string): string => `${window.location.origin}/rail/share/${encodeURIComponent(token)}`;
+/** The link people open in SkrimChat (the public web address, also from inside the phone apps; round 13). */
+export const shareUrl = (token: string): string => `${publicWebOrigin()}/rail/share/${encodeURIComponent(token)}`;
 
 // ---------------------------------------------------------------- round 11
 export type ReportKind = 'platform' | 'arrived' | 'departed' | 'crowd';
