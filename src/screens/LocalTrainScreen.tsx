@@ -9,7 +9,9 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, Lock, Star, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { ChevronLeft, Lock, Settings, Star, Trophy, Volume2, VolumeX } from 'lucide-react';
+import GearSheet from '../components/train/GearSheet';
+import { loadGear, MOVES, moveOpen, outfitOf, qualityOf, withGear, type Gear } from '../lib/train/gear';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { useTrainT } from '../lib/train/i18n';
@@ -17,7 +19,7 @@ import { getStation, stationsAvailable, LINE_SIZE, LINES_MADE } from '../lib/tra
 import { dailyStation, encode, trainDay } from '../lib/train/daily';
 import { unlockAfter, type Unlock } from '../lib/train/unlocks';
 import { fetchDailyToday, sendDaily, type DailyResult, type DailyToday } from '../lib/replayDailyApi';
-import { cachedAll, levelOpen, lineOpen, loadAll, nextInLine, saveLevel, starsAt, totalStars, UNLOCK_AFTER, type TrainProgress } from '../lib/train/progress';
+import { cachedAll, levelOpen, lineOpen, loadAll, nextInLine, saveLevel, starsAt, stationsDone, totalStars, UNLOCK_AFTER, type TrainProgress } from '../lib/train/progress';
 import { LINES, lineLook, stationName } from '../lib/train/lines';
 import { DT, dirOf, initState, justMadeIt, result as resultOf, step, timeLeft, type Input, type StationDef, type TrainState, type Result } from '../lib/train/sim';
 import type { Renderer } from '../lib/train/render3d';
@@ -33,10 +35,12 @@ function goalText(t: (k: string, v?: Record<string, string | number>) => string,
 
 // ---------------------------------------------------------------- one station
 
-function StationView({ levelNo, daily, all, onSaved, onMap, onNext }: { levelNo: number; daily?: boolean; all: TrainProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+function StationView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { levelNo: number; daily?: boolean; all: TrainProgress; gear: Gear; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t } = useTrainT();
   const [day] = useState(() => trainDay(Date.now()));
-  const [station] = useState<StationDef | null>(() => (daily ? dailyStation(day, LINES_MADE) : levelNo <= stationsAvailable() ? getStation(levelNo) : null));
+  // your bag applies here (the daily rush keeps the tiffin)
+  const [station] = useState<StationDef | null>(() => { const s = daily ? dailyStation(day, LINES_MADE) : levelNo <= stationsAvailable() ? getStation(levelNo) : null; return s ? withGear(s, gear, stationsDone(all), daily) : null; });
+  const myMoves = MOVES.filter((m) => moveOpen(m, stationsDone(all)));
   const [unlock, setUnlock] = useState<Unlock>(null);
   const [dailyRes, setDailyRes] = useState<DailyResult | null>(null);
   const [dailyErr, setDailyErr] = useState<string | null>(null);
@@ -68,7 +72,7 @@ function StationView({ levelNo, daily, all, onSaved, onMap, onNext }: { levelNo:
     let alive = true;
     void import('../lib/train/render3d').then((m) => {
       if (!alive || !canvasRef.current) return;
-      rendererRef.current = m.create3D(canvasRef.current, station, { quality: (navigator.hardwareConcurrency ?? 4) <= 4 ? 'low' : 'medium' });
+      rendererRef.current = m.create3D(canvasRef.current, station, { quality: qualityOf(gear), outfit: outfitOf(gear.outfit) });
       if (stRef.current) rendererRef.current.render(stRef.current, 0);
     });
     return () => { alive = false; rendererRef.current?.dispose(); rendererRef.current = null; };
@@ -93,7 +97,7 @@ function StationView({ levelNo, daily, all, onSaved, onMap, onNext }: { levelNo:
     }
   }, [station, levelNo, scorePlay, onSaved, daily, day, all]);
 
-  const push = (inp: { a: 'm'; d: number } | { a: 's' }) => { const st = stRef.current; if (st) queue.current.push({ ...inp, f: st.f } as Input); };
+  const push = (inp: { a: 'm'; d: number } | { a: 's' } | { a: 'k'; k: 1 | 2 | 3 }) => { const st = stRef.current; if (st) queue.current.push({ ...inp, f: st.f } as Input); };
   const setDir = (d: number) => { if (d === lastDir.current) return; lastDir.current = d; push({ a: 'm', d }); };
 
   useEffect(() => {
@@ -145,6 +149,8 @@ function StationView({ levelNo, daily, all, onSaved, onMap, onNext }: { levelNo:
     const map: Record<string, 'l' | 'r' | 'u' | 'd'> = { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd' };
     const down = (e: KeyboardEvent) => {
       if (e.code === 'Space') { e.preventDefault(); push({ a: 's' }); }
+      const mv = e.code === 'KeyE' ? 1 : e.code === 'KeyZ' ? 2 : e.code === 'KeyQ' ? 3 : 0;
+      if (mv && myMoves.some((m) => m.id === mv)) push({ a: 'k', k: mv as 1 | 2 | 3 });
       const k = map[e.code]; if (k) { e.preventDefault(); keys.current[k] = true; }
     };
     const up = (e: KeyboardEvent) => {
@@ -189,10 +195,14 @@ function StationView({ levelNo, daily, all, onSaved, onMap, onNext }: { levelNo:
     if (dx * dx + dy * dy > 144) tc.moved = true;
     if (tc.moved) setDir(dirOf(dx / 40, dy / 40));
   };
-  const onUp = () => {
+  const onUp = (e: React.PointerEvent) => {
     const tc = touch.current; touch.current = null;
     if (phase !== 'playing' || !tc) return;
-    if (!tc.moved && performance.now() - tc.at < 300) push({ a: 's' });
+    const ms = performance.now() - tc.at, dx = e.clientX - tc.x, dy = e.clientY - tc.y;
+    if (!tc.moved && ms < 300) push({ a: 's' });
+    // a quick flick: up is a shoulder dip, sideways a side step (when you have them)
+    else if (ms < 250 && dy < -50 && Math.abs(dy) > Math.abs(dx) && myMoves.some((m) => m.id === 1)) push({ a: 'k', k: 1 });
+    else if (ms < 250 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) && myMoves.some((m) => m.id === 2)) { setDir(dirOf(Math.sign(dx), 0)); push({ a: 'k', k: 2 }); }
     setDir(0);
   };
   const look = lineLook(station.line);
@@ -219,6 +229,11 @@ function StationView({ levelNo, daily, all, onSaved, onMap, onNext }: { levelNo:
       <button onClick={() => { const on = !soundOn; setSoundOn(on); saveSound(on); soundRef.current?.setOn(on); }} onPointerDown={(e) => e.stopPropagation()} aria-label={t('sound')} className="absolute right-3 top-[calc(env(safe-area-inset-top)+4.75rem)] w-10 h-10 rounded-full bg-black/40 flex items-center justify-center">
         {soundOn ? <Volume2 className="w-5 h-5 text-white" /> : <VolumeX className="w-5 h-5 text-white/60" />}
       </button>
+      {phase === 'playing' && myMoves.length > 0 && (
+        <div className="absolute right-3 bottom-[calc(env(safe-area-inset-bottom)+5rem)] flex flex-col gap-2" onPointerDown={(e) => e.stopPropagation()}>
+          {myMoves.map((m) => <button key={m.id} onClick={() => push({ a: 'k', k: m.id })} className="w-14 h-14 rounded-full bg-black/50 border border-white/20 text-white text-[11px] font-black">{t(m.key)}</button>)}
+        </div>
+      )}
       {phase === 'playing' && (
         <p className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1.5rem)] text-center text-white font-bold text-sm drop-shadow pointer-events-none">
           {st.phase === 'arrive' ? t('doorsIn') : st.phase === 'closing' ? t('doorsClosing') : alighting ? t('letOff') : t('doorsOpen', { n: left.toFixed(1) })}
@@ -337,10 +352,13 @@ export default function LocalTrainScreen() {
   useEffect(() => { reload(); }, [reload]);
   const play = (n: number) => nav.openLevel({ level: String(n) });
   const { t } = useTrainT();
+  const [gear, setGear] = useState<Gear>(loadGear);
+  const [gearOpen, setGearOpen] = useState(false);
   return (
     <div className="h-[100dvh] bg-[#111113] flex flex-col overflow-hidden">
+      {gearOpen && <GearSheet gear={gear} done={stationsDone(all)} onChange={setGear} onClose={() => setGearOpen(false)} />}
       {playing > 0 ? (
-        <StationView key={levelParam ?? playing} levelNo={playing} daily={daily} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+        <StationView key={levelParam ?? playing} levelNo={playing} daily={daily} all={all} gear={gear} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
         <>
           <div className="flex items-center gap-3 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 max-w-xl mx-auto w-full">
@@ -349,6 +367,7 @@ export default function LocalTrainScreen() {
               <h1 className="text-white font-black text-lg leading-tight">🚆 {t('title')}</h1>
               <p className="text-white/55 text-xs">{t('tagline')}</p>
             </div>
+            <button onClick={() => setGearOpen(true)} aria-label={t('gearTitle')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Settings className="w-5 h-5 text-white" /></button>
             <button onClick={() => navigate('/games/leaderboard')} aria-label={t('leaderboard')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
           </div>
           <StationMap all={all} onPlay={play} onDaily={() => nav.openLevel({ level: 'daily' })} />
