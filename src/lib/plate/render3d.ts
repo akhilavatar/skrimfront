@@ -110,6 +110,12 @@ export function create3D(canvas: HTMLCanvasElement, p: PlateDef, opts: RenderOpt
 
   // the people who bump you on the walk
   const bumpers = p.walk.bumps.map((b, i) => {
+    if (b.who === 'step') {
+      // the mandapam's step: a low, decorated platform edge you walk over
+      const g = new THREE.Group();
+      const st = new THREE.Mesh(new THREE.BoxGeometry(30 * U, 12 * U, 160 * U), lambert('#f59e0b'));
+      st.position.y = 6 * U; g.add(st); scene.add(g); return g;
+    }
     const h = b.who === 'kid' ? 110 : 165;
     const shirt = ['#db2777', '#16a34a', '#f59e0b', '#7c3aed', '#0891b2'][i % 5];
     const g = person(shirt, '#d4a373', h); scene.add(g); return g;
@@ -206,6 +212,7 @@ export function create3D(canvas: HTMLCanvasElement, p: PlateDef, opts: RenderOpt
       });
       bumpers.forEach((g, i) => {
         const b = p.walk.bumps[i];
+        if (b.who === 'step') { g.position.set(b.at * U, 0, 0); return; }
         const dz = (b.at - st.s) * 0.04;
         g.position.set(b.at * U, 0, Math.max(-20, Math.min(20, dz)) * U * 8);
         g.rotation.y = Math.sign(b.push) * Math.PI / 2;

@@ -7,7 +7,7 @@ import { dishOf } from './dishes';
 import { bumpersAt, poolAt, WEDDING_SIZE } from './maker';
 
 export type Unlock = { kind: 'dish'; name: string; veg: boolean } | { kind: 'hall'; who: string } | null;
-const WHO: Record<string, string> = { kid: 'Running kids', waiter: 'A waiter with a tray', aunty: 'An aunty with one more sweet', photographer: 'The photographer stepping back', dancer: 'The dance floor' };
+const WHO: Record<string, string> = { kid: 'Running kids', waiter: 'A waiter with a tray', aunty: 'An aunty with one more sweet', photographer: 'The photographer stepping back', dancer: 'The dance floor', drummer: 'The dhol player', cousin: 'The cousin who films everything', step: 'The mandapam step' };
 
 /** What opens after finishing plate n (overall), if anything. */
 export function unlockAfter(n: number): Unlock {

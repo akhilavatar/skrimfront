@@ -38,8 +38,8 @@ export interface Bump {
   at: number;
   /** which way and how hard: -1 … 1 */
   push: number;
-  /** what bumps you, for the pictures */
-  who: 'kid' | 'dancer' | 'photographer' | 'waiter' | 'aunty';
+  /** what bumps you, for the pictures (a step is the mandapam's step, not a person) */
+  who: 'kid' | 'dancer' | 'photographer' | 'waiter' | 'aunty' | 'drummer' | 'cousin' | 'step';
 }
 
 export interface PlateDef {
@@ -55,6 +55,8 @@ export interface PlateDef {
   walk: { length: number; speed: number; bumps: Bump[] };
   goal: Goal;
   kind: 'normal' | 'challenge' | 'boss' | 'finale';
+  /** the wedding's thali bowls hold runny food (wedding 3) */
+  bowls?: boolean;
 }
 
 /** One dish on the plate, from the bottom up. */
@@ -156,7 +158,7 @@ function land(p: PlateDef, st: PlateState, i: number, o: number) {
   const baseW = below ? below.w : plate.w;
   const baseO = below ? below.o : 0;
   // a slippery dish underneath (raita, syrup) slides the new one outwards; a thali's bowls hold it
-  const slide = below ? below.slide * (plate.bowls ? 0.5 : 1) : 0;
+  const slide = below ? below.slide * (plate.bowls || p.bowls ? 0.5 : 1) : 0;
   let off = o + Math.sign(o - baseO || 1) * slide * 2;
   // round food rolls towards the way the tower leans
   off += dish.roll * st.lean * 12;
