@@ -13,7 +13,7 @@ import { rideAt } from './maker';
 export const ROUTE_SIZE = 1_000;
 export const ROUTE_COUNT = 10;
 /** Routes whose rides are made so far. */
-export const ROUTES_MADE = 1;
+export const ROUTES_MADE = 5;
 
 export const kmh = (k: number) => Math.round((k / 3.6) * 100) / 100;
 const S = (len: number, g = 0): Seg => ({ len, k: 0, g });
