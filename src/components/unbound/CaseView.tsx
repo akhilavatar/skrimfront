@@ -11,14 +11,14 @@
  * seconds and at once when a stage ends. The score session starts when court
  * starts (a session lasts 10 minutes and a case 15 to 30).
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, Search, Star } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useGameScoreSession } from '../../hooks/useGameScoreSession';
-import type { CaseDef, Clue, Place, Stage } from '../../lib/unbound/case/types';
+import type { CaseDef, Clue, Place, Stage, Witness } from '../../lib/unbound/case/types';
 import {
   accuse, addTime, answer, hurtBystander, ask, canAsk, canFind, canSkipFight, chaseOver, fightOver, fightsNeeded, find, newCase, scoreFor, setEvidence, show, starsFor, visit,
-  restore, logEvents, logOne, rescueAll, canSkipChase, courtScore, type CaseState, type Event } from '../../lib/unbound/case/engine';
+  restore, logEvents, logOne, rescueAll, readClue, calm, canSkipChase, courtScore, type CaseState, type Event } from '../../lib/unbound/case/engine';
 import { getCase, casesAvailable } from '../../lib/unbound/levels';
 import { caseOpen, saveCase, type AllProgress } from '../../lib/unbound/progress';
 import { clearSave, loadSave, save, type Saved } from '../../lib/unbound/saves';
@@ -29,6 +29,8 @@ import { KIND_EMOJI, hasWebGL } from './CityView';
 import { CityPlay } from './CityPlay';
 import { CallsPuzzleView, CctvPuzzleView, SceneSearch } from './Puzzles';
 import { Interview } from './Interview';
+import { CyberTask, ForensicTask, JoinCard, SocialTask, TeamCtx, TeamStrip } from './TeamSkills';
+import { joinsAt, levelOf, memberOf, taskSeconds, teamFor } from '../../lib/unbound/team';
 import { FightView } from './FightView';
 import { ChaseView, RescueView, StakeoutView } from './ChaseView';
 import { loadEasyFights } from '../../lib/unbound/settings';
@@ -39,7 +41,6 @@ import type { Marker } from '../../lib/unbound/city/render3d';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
 /** Round 1 has no team yet: tool clues count once found (round 11 adds the team). */
-const TEAM: Tool[] = [];
 
 /** A clue's words, with blood turned into a plain stain when "Show blood" is off. */
 export function clueText(c: Clue, blood: boolean): string {
@@ -57,6 +58,8 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
   const [here, setHere] = useState<string | null>(null);
   const [briefing, setBriefing] = useState(false);
   const [resume, setResume] = useState<Saved | null>(null);
+  const TEAM = useMemo(() => teamFor(caseNo), [caseNo]);
+  const [joinSeen, setJoinSeen] = useState(false);
   const [savedAt, setSavedAt] = useState(0);
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
   const [sheet, setSheet] = useState<null | 'place' | 'file' | 'notebook' | 'move' | 'court' | 'train'>(null);
@@ -194,6 +197,10 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
     );
   }
 
+  const joined = joinsAt(caseNo);
+  if (briefing && joined && !joinSeen) {
+    return <Shell onBack={onMap} title={title}><div className="max-w-md mx-auto px-4 mt-6"><JoinCard tool={joined.tool} t={t} onOk={() => setJoinSeen(true)} /></div></Shell>;
+  }
   if (briefing) {
     return (
       <Shell onBack={onMap} title={title}>
@@ -254,12 +261,14 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
   };
 
   return (
+    <TeamCtx.Provider value={TEAM}>
     <div className="flex-1 min-h-0 flex flex-col">
       <div className="flex items-center gap-3 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-1 max-w-xl mx-auto w-full">
         <button onClick={onMap} aria-label={t('back')} className="w-11 h-11 shrink-0 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
         <h1 className="flex-1 min-w-0 text-white font-black text-sm leading-tight truncate">{title}</h1>
         <span className="text-white/60 text-xs font-bold">{t('time', { m: Math.round(s.time / 60) })}</span>
       </div>
+      <div className="px-4 max-w-xl mx-auto w-full pb-1"><TeamStrip team={TEAM} caseNo={caseNo} t={t} /></div>
       <StageBar stage={s.stage} t={t} savedAt={savedAt} />
       <div className="flex-1 min-h-0 relative">
         <CityPlay map={map} time={timeOfDay(def.seed)} world={worldRef as React.MutableRefObject<World>} markers={markers} spots={spots} dest={dest} destLabel={dest ? labelOf(dest) : ''}
@@ -309,6 +318,7 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
       )}
       {toast && <div key={toast.key} role="status" className="fixed left-1/2 -translate-x-1/2 bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] z-[300] max-w-sm w-[90%] rounded-2xl bg-black/85 border border-amber-400/40 text-white text-sm font-bold px-4 py-3 text-center pointer-events-none">{toast.text}</div>}
     </div>
+    </TeamCtx.Provider>
   );
 }
 
@@ -377,11 +387,24 @@ function StageBar({ stage, t, savedAt }: { stage: Stage; t: TFn; savedAt: number
 }
 
 function PlacePanel({ def, s, place, blood, t, apply }: { def: CaseDef; s: CaseState; place: Place; blood: boolean; t: TFn; apply: (ns: CaseState, ev?: Event[], at?: string | null) => void }) {
+  const TEAM = useContext(TeamCtx);
+  const [task, setTask] = useState<{ clue?: Clue; w?: Witness } | null>(null);
   const [puzzle, setPuzzle] = useState<Clue | null>(null);
   const foundHere = def.clues.filter((c) => c.place === place.id && s.found.includes(c.id));
   const witnesses = def.witnesses.filter((w) => w.place === place.id && s.known.includes(w.id));
   const suspects = s.stage === 3 ? def.suspects.filter((x) => x.place === place.id && s.known.includes(x.id)) : [];
   const take = (c: Clue, sec: number) => { const [ns, ev] = find(def, s, c.id, TEAM); apply(addTime(ns, sec), ev); };
+  if (task) {
+    const sec = taskSeconds(levelOf(task.clue?.tool ?? 'social', def.n));
+    const wrong = () => apply(addTime(s, 30));
+    const names = def.suspects.map((x) => x.name);
+    const close = <button onClick={() => setTask(null)} className="w-full mt-3 py-2 rounded-xl bg-white/5 text-white/70 text-xs font-bold">{t('notNow')}</button>;
+    if (task.w) return <div><SocialTask w={task.w} seed={def.seed} t={t} onWrong={wrong} onSolved={() => { setTask(null); apply(addTime(calm(def, s, task.w!.id), sec)); }} />{close}</div>;
+    const cl = task.clue!;
+    const solved = () => { setTask(null); const [ns, ev] = readClue(def, s, cl.id, TEAM); apply(addTime(ns, sec), ev); };
+    return <div>{cl.tool === 'forensic' ? <ForensicTask clue={cl} seed={def.seed} names={names} t={t} onSolved={solved} onWrong={wrong} />
+      : <CyberTask clue={cl} seed={def.seed} t={t} onSolved={solved} onWrong={wrong} />}{close}</div>;
+  }
   if (puzzle) {
     const done = () => { take(puzzle, LOOK_SECONDS.puzzle); setPuzzle(null); };
     const wrong = () => apply(addTime(s, LOOK_SECONDS.wrongFrame));
@@ -401,7 +424,15 @@ function PlacePanel({ def, s, place, blood, t, apply }: { def: CaseDef; s: CaseS
         if (c.look || c.call) { setPuzzle(c); return; }
         take(c, LOOK_SECONDS.clue);
       }} />
-      {foundHere.length > 0 && <div className="grid gap-2 mt-3">{foundHere.map((c) => <p key={c.id} className="rounded-xl bg-amber-400/10 border border-amber-400/30 text-amber-50 text-sm p-3">🔎 {clueText(c, blood)}</p>)}</div>}
+      {foundHere.length > 0 && <div className="grid gap-2 mt-3">{foundHere.map((c) => (
+        <div key={c.id} className="rounded-xl bg-amber-400/10 border border-amber-400/30 p-3">
+          <p className="text-amber-50 text-sm">🔎 {clueText(c, blood)}</p>
+          {c.tool && TEAM.includes(c.tool) && !s.read.includes(c.id) && (
+            <button onClick={() => setTask({ clue: c })} className="mt-2 w-full rounded-lg py-1.5 text-xs font-black text-white" style={{ background: memberOf(c.tool).colour }}>{memberOf(c.tool).emoji} {t('askMember', { name: memberOf(c.tool).name })}</button>
+          )}
+          {c.tool && TEAM.includes(c.tool) && s.read.includes(c.id) && <p className="text-[11px] mt-1 font-bold" style={{ color: memberOf(c.tool).colour }}>✓ {t('memberRead', { name: memberOf(c.tool).name })}</p>}
+        </div>
+      ))}</div>}
       {witnesses.length > 0 && s.stage < 2 && <p className="text-white/50 text-xs mt-4">{t('talkLater')}</p>}
       {witnesses.length > 0 && s.stage >= 2 && (
         <>
@@ -409,6 +440,12 @@ function PlacePanel({ def, s, place, blood, t, apply }: { def: CaseDef; s: CaseS
           {witnesses.map((w) => (
             <div key={w.id} className="rounded-2xl bg-black/20 p-3 mb-2">
               <p className="text-white font-bold text-sm">🗣️ {w.name} <span className="text-white/50 font-normal">· {w.role}</span></p>
+              {w.shy && TEAM.includes('social') && !s.read.includes(`talk:${w.id}`) && (
+                <>
+                  <p className="text-white/60 text-xs mt-1">{t('shyLine')}</p>
+                  <button onClick={() => setTask({ w })} className="mt-2 w-full rounded-lg py-1.5 text-xs font-black text-white" style={{ background: memberOf('social').colour }}>{memberOf('social').emoji} {t('askMember', { name: memberOf('social').name })}</button>
+                </>
+              )}
               {w.questions.map((q) => s.asked.includes(q.id)
                 ? <div key={q.id} className="mt-2"><p className="text-white/60 text-xs">“{q.text}”</p><p className="text-white text-sm">{q.answer}</p></div>
                 : canAsk(def, s, w.id, TEAM) && <button key={q.id} onClick={() => { const [ns, ev] = ask(def, s, w.id, q.id, TEAM); apply(ns, ev); }}
@@ -502,6 +539,7 @@ function NotebookBoard({ def, s, blood, t, tabs }: { def: CaseDef; s: CaseState;
 }
 
 function Move({ def, s, t, blood, apply, onNearMiss }: { def: CaseDef; s: CaseState; t: TFn; blood: boolean; apply: (ns: CaseState, ev?: Event[]) => void; onNearMiss: () => void }) {
+  const TEAM = useContext(TeamCtx);
   const fightsLeft = fightsNeeded(def) - s.fightsWon - s.skips;
   const [mode, setMode] = useState<null | 'watch' | 'fight' | 'chase'>(null);
   // stake-outs: watch first (kept for this visit; a spotted suspect starts the chase further ahead)
