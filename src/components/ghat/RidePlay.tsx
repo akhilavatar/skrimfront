@@ -18,8 +18,9 @@ import type { Renderer } from '../../lib/road/render3d';
 import { routeOf } from '../../lib/ghat/routes';
 import { RideSound } from '../../lib/ghat/sound';
 import { SlowMo } from '../../lib/soft/spring';
+import { gearOf } from '../../lib/ghat/gear';
 
-export function RidePlay({ level, running, quality, soundOn, t, onEnd }: PlayProps<RoadLevel>) {
+export function RidePlay({ level, running, settings, quality, soundOn, t, onEnd }: PlayProps<RoadLevel>) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const stRef = useRef<RoadState>(initState(level));
@@ -42,7 +43,7 @@ export function RidePlay({ level, running, quality, soundOn, t, onEnd }: PlayPro
     void import('../../lib/road/render3d').then((m) => {
       if (!alive || !canvasRef.current) return;
       const r = routeOf(level.part);
-      rendererRef.current = m.create3D(canvasRef.current, level, { quality, look: { sky: r.sky, ground: r.ground, hill: r.hill, tree: r.tree, scenery: r.scenery } });
+      rendererRef.current = m.create3D(canvasRef.current, level, { quality, look: { sky: r.sky, ground: r.ground, hill: r.hill, tree: r.tree, scenery: r.scenery }, gear: gearOf(settings.picks) });
       rendererRef.current.render(stRef.current, 0);
     });
     return () => { alive = false; rendererRef.current?.dispose(); rendererRef.current = null; };

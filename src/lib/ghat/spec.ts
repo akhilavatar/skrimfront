@@ -8,6 +8,7 @@ import { makeShare } from '../arcade/share';
 import { getRide, levelsAvailable, ROUTE_SIZE, ROUTES_MADE } from './levels';
 import { dailyRide, weeklyRide } from './daily';
 import { unlockText } from './unlocks';
+import { BIKE_GROUP, HELMET_GROUP, JACKET_GROUP } from './gear';
 import { ROUTE_COLOR } from './routes';
 import { useT } from './i18n';
 import type { RoadLevel } from '../road/sim';
@@ -35,6 +36,7 @@ export const GHAT: ArcadeSpec<RoadLevel> = {
   madeUpKey: 'madeUp',
   Play: RidePlay,
   settingsKey: 'ride_settings_v1',
+  picks: [BIKE_GROUP, HELMET_GROUP, JACKET_GROUP],
   xText: (t, x) => t('xText', { n: x.toFixed(1) }),
   xMax: 999,
   scoreTypes: { play: 'ride_play', weekly: 'ride_weekly' },
