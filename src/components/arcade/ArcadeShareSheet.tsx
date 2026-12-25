@@ -30,7 +30,7 @@ export function ArcadeShareSheet<L>({ spec, open, onClose, onOpenVibes, id, titl
 
   const makeCard = async () => {
     try {
-      const b = await scoreCard({ title, line: res.cardLine, sub, stars: res.stars, score: res.score, tag: t('title'), bg: spec.bg, art: spec.cardArt ? (g, s) => spec.cardArt!(g, s, level, res) : undefined });
+      const b = await scoreCard({ title, line: res.cardLine, sub, stars: res.stars, score: res.score, tag: t('title'), bg: spec.bg, art: spec.cardArt ? (g, s) => spec.cardArt!(g, s, level, res, settings) : undefined });
       setCard(new File([b], `${name}-${id}.png`, { type: 'image/png' }));
     } catch { setNote(t('cardFailed')); }
   };

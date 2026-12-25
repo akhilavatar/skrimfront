@@ -78,7 +78,7 @@ export interface ArcadeSpec<L> {
   /** applies your picks to a level (a daily or group level keeps the first pick, so everyone plays it the same way) */
   applySettings?(level: L, s: Settings, done: number, fixed: boolean): L;
   /** draws the game's picture on the score card */
-  cardArt?(g: CanvasRenderingContext2D, size: number, level: L, r: ArcadeResult): void;
+  cardArt?(g: CanvasRenderingContext2D, size: number, level: L, r: ArcadeResult, s: Settings): void;
   clip?(o: { level: L; inputs: Input[]; title: string; label: string; settings: Settings; onProgress(f: number): void }): Promise<Blob>;
   /** the group board's extra number, in words */
   xText(t: TFn, x: number): string;
