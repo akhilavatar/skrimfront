@@ -5,16 +5,22 @@
  * time (live delays from riders where known), refreshed every minute.
  * Round 11: the platform riders reported (a ? when only one rider said it).
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { MapPin, TrainFront } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { RailHeader } from '../components/rail/RailHeader';
 import { getBoard, getStation, RailApiError, type BoardRow, type StationRow, type StationTrain } from '../lib/railApi';
+import { Scene3D } from '../components/jyotish/Scene3D';
+import { can3D } from '../lib/threeD';
+import { railSceneWords } from '../lib/rail3d/words';
+import type { BoardTrackData } from '../lib/rail3d/boardTrack';
 import { useT } from '../lib/rail/i18n';
 import { delayText, istClock, runDaysLabel, stopClock } from '../lib/rail/format';
 
 const BOARD_HOURS = 2;
+// 3D round R4: the next two hours as a 3D track (only on phones that can run 3D).
+const loadTrack = () => import('../lib/rail3d/boardTrack');
 
 export default function RailStationScreen() {
   const { code = '' } = useParams();
@@ -24,6 +30,18 @@ export default function RailStationScreen() {
   const [err, setErr] = useState<{ msg: string; missing: boolean } | null>(null);
   const [reload, setReload] = useState(0);
   const [board, setBoard] = useState<BoardRow[] | null>(null);
+  const [able3d] = useState(can3D);
+  const [showTrack, setShowTrack] = useState(false);
+  const trackData = useMemo<BoardTrackData | null>(() => {
+    if (!board || board.length === 0) return null;
+    const nowMs = Date.now();
+    const trains = board
+      .map((r) => ({ number: r.number, dueMs: r.expArrMs ?? r.expDepMs ?? r.schedArrMs ?? r.schedDepMs ?? 0, source: r.source }))
+      .filter((x) => x.dueMs > 0)
+      .map((x) => ({ ...x, time: istClock(x.dueMs) ?? '' }));
+    return { key: `${board.length}:${trains.map((x) => `${x.number}${x.dueMs}`).join(',')}`, nowMs, hours: BOARD_HOURS, trains, nowWord: t('trackNow'), endWord: t('trackEnd', { n: BOARD_HOURS }) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- t is a new function each render
+  }, [board]);
 
   useEffect(() => {
     let alive = true;
@@ -97,6 +115,29 @@ export default function RailStationScreen() {
                   );
                 })}
               </ul>
+            )}
+            {able3d && trackData && (
+              <div className="mt-2 flex flex-col gap-2">
+                <button type="button" onClick={() => setShowTrack((v) => !v)} aria-expanded={showTrack} className="self-start min-h-11 rounded-full bg-white/10 hover:bg-white/15 px-4 text-sm font-bold">
+                  {showTrack ? t('trackHide') : t('trackShow', { n: BOARD_HOURS })}
+                </button>
+                {showTrack && (
+                  <>
+                    <Scene3D
+                      load={loadTrack}
+                      data={trackData}
+                      height={240}
+                      bg="#0b0f14"
+                      prefKey="skrim_rail_ribbon_3d"
+                      t={railSceneWords(t)}
+                      label={t('trackLabel', { n: BOARD_HOURS })}
+                      onPick={(id) => { if (id.startsWith('train:')) navigate(`/rail/train/${encodeURIComponent(id.slice(6))}`); }}
+                      fallback={null}
+                    />
+                    <p className="text-xs text-white/60">{t('trackHint')}</p>
+                  </>
+                )}
+              </div>
             )}
           </section>
 

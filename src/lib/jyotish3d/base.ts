@@ -46,14 +46,14 @@ export interface Stage {
   dispose(): void;
 }
 
-export function createStage(canvas: HTMLCanvasElement, opts: { fov?: number; camera?: [number, number, number]; look?: [number, number, number]; stars?: boolean } = {}): Stage {
+export function createStage(canvas: HTMLCanvasElement, opts: { fov?: number; camera?: [number, number, number]; look?: [number, number, number]; stars?: boolean; bg?: string; preserveDrawingBuffer?: boolean } = {}): Stage {
   const lowEnd = (navigator.hardwareConcurrency || 4) <= 4;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !lowEnd, alpha: false, powerPreference: 'low-power' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !lowEnd, alpha: false, powerPreference: 'low-power', preserveDrawingBuffer: !!opts.preserveDrawingBuffer });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowEnd ? 1.5 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#070a1f');
+  scene.background = new THREE.Color(opts.bg ?? '#070a1f');
   const camera = new THREE.PerspectiveCamera(opts.fov ?? 42, 1, 0.1, 200);
   const [cx, cy, cz] = opts.camera ?? [0, 4, 9];
   camera.position.set(cx, cy, cz);
