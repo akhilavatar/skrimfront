@@ -60,6 +60,7 @@ export const T: Record<string, Row> = {
   on: ['On'],
   off: ['Off'],
   noPlate: ['This plate isn\'t ready yet.'],
+  justMadeIt: ['Just made it!'],
 };
 
 const IDX: Record<string, number> = { en: 0, hi: 1, te: 2, ta: 3, kn: 4 };
