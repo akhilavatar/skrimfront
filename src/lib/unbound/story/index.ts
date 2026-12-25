@@ -7,5 +7,7 @@ import { DAWA } from './dawa';
 import { ZAMEEN } from './zameen';
 import { RET } from './ret';
 import { PARDA } from './parda';
+import { DHOOL } from './dhool';
+import { LAAPATA } from './laapata';
 
-export const STORIES: StorySpec[][] = [HAFTA, FRAUD, GAADI, DAWA, ZAMEEN, RET, PARDA];
+export const STORIES: StorySpec[][] = [HAFTA, FRAUD, GAADI, DAWA, ZAMEEN, RET, PARDA, DHOOL, LAAPATA];
