@@ -14,8 +14,9 @@ import { DT, FPS, clashes, initState, result as resultOf, step, type IndusLevel,
 import { toArcade } from '../../lib/indus/results';
 import type { Renderer } from '../../lib/indus/render3d';
 import { SealGlyph } from './SealGlyph';
+import { IndusSound } from '../../lib/indus/sound';
 
-export function IndusPlay({ level, running, quality, t, onEnd }: PlayProps<IndusLevel>) {
+export function IndusPlay({ level, running, quality, soundOn, t, onEnd }: PlayProps<IndusLevel>) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const stRef = useRef<IndusState>(initState(level));
@@ -26,6 +27,17 @@ export function IndusPlay({ level, running, quality, t, onEnd }: PlayProps<Indus
   const [, setTick] = useState(0);
   const ended = useRef(false);
   const n = level.n;
+  const soundRef = useRef<IndusSound | null>(null);
+  const sound = () => { if (!soundRef.current) soundRef.current = new IndusSound(soundOn); return soundRef.current; };
+  useEffect(() => () => { soundRef.current?.dispose(); }, []);
+  useEffect(() => { soundRef.current?.setOn(soundOn); }, [soundOn]);
+  // the tag that was just stamped turns over like a seal pressed into clay
+  const [turn, setTurn] = useState<{ cell: number; at: number; hint: boolean } | null>(null);
+  // notes: small seals you mark in a tag while you think (only on this phone, never sent)
+  const [notesOn, setNotesOn] = useState(false);
+  const notesRef = useRef<number[]>(new Array(level.n * level.n).fill(0));
+  const [, setNotesTick] = useState(0);
+  const toggleNote = (v: number) => { const i = selRef.current; if (stRef.current.grid[i]) return; notesRef.current[i] ^= 1 << v; setNotesTick((x) => x + 1); };
 
   useEffect(() => {
     let alive = true;
@@ -39,6 +51,7 @@ export function IndusPlay({ level, running, quality, t, onEnd }: PlayProps<Indus
 
   const send = (c: string) => { if (running && !stRef.current.done) queue.current.push(c); };
   const stamp = (v: number) => { const i = selRef.current; send(`p${Math.floor(i / n)}${i % n}${v}`); };
+  const press = (v: number) => (notesOn && v > 0 ? toggleNote(v) : stamp(v));
 
   useEffect(() => {
     if (!running) return;
@@ -54,6 +67,12 @@ export function IndusPlay({ level, running, quality, t, onEnd }: PlayProps<Indus
         for (const c of codes) record.current.push({ f: s.f, c });
         step(level, s, codes);
         if (codes.length) moved = true;
+        if (s.ev) {
+          const e = s.ev;
+          if (e.hint) sound().hint(); else if (e.v === 0) sound().clear(); else { sound().stamp(); if (clashes(level, s.grid).has(e.cell)) sound().clash(); }
+          if (e.v) { notesRef.current[e.cell] = 0; setTurn({ cell: e.cell, at: performance.now(), hint: e.hint }); }
+        }
+        if (s.solved) sound().solved();
         acc -= DT;
       }
       const secs = (now - t0) / 1000;
@@ -73,7 +92,8 @@ export function IndusPlay({ level, running, quality, t, onEnd }: PlayProps<Indus
       const mv: Record<string, number> = { ArrowUp: r > 0 ? i - n : i, ArrowDown: r < n - 1 ? i + n : i, ArrowLeft: c > 0 ? i - 1 : i, ArrowRight: c < n - 1 ? i + 1 : i };
       if (e.code in mv) { e.preventDefault(); setSel(mv[e.code]); return; }
       const d = /^(Digit|Numpad)([0-6])$/.exec(e.code);
-      if (d && +d[2] <= n) { stamp(+d[2]); return; }
+      if (d && +d[2] <= n) { pressRef.current(+d[2]); return; }
+      if (e.code === 'KeyN') { setNotesOn((x) => !x); return; }
       if (e.code === 'Backspace' || e.code === 'Delete') { stamp(0); return; }
       if (e.code === 'KeyH') { send('h'); return; }
       if (e.code === 'KeyU' || (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey))) { send('u'); }
@@ -83,6 +103,7 @@ export function IndusPlay({ level, running, quality, t, onEnd }: PlayProps<Indus
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running, level]);
 
+  const pressRef = useRef(press); pressRef.current = press;
   const st = stRef.current;
   const bad = clashes(level, st.grid);
   const cell = Math.floor(Math.min(typeof window !== 'undefined' ? window.innerWidth - 32 : 340, 380) / n);
@@ -95,6 +116,7 @@ export function IndusPlay({ level, running, quality, t, onEnd }: PlayProps<Indus
   return (
     <div className="absolute inset-0">
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
+      <style>{'@keyframes indusTurn{0%{transform:rotateY(180deg) scale(1.3)}60%{transform:rotateY(-10deg) scale(.95)}100%{transform:rotateY(0) scale(1)}}@keyframes indusGold{0%{transform:scale(1)}50%{transform:scale(1.12);box-shadow:0 0 18px #facc15}100%{transform:scale(1)}}'}</style>
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-4 pt-16 pb-4">
         <p className="text-white text-xs font-bold drop-shadow">{t('timeLeft', { s: secs, p: level.par })}</p>
         <div className="relative rounded-2xl p-2 bg-[#7c2d12]/85 shadow-2xl" style={{ width: W + 16, height: W + 16 }}>
@@ -106,10 +128,21 @@ export function IndusPlay({ level, running, quality, t, onEnd }: PlayProps<Indus
             </svg>
             {st.grid.map((v, i) => {
               const given = level.givens[i] > 0, locked = st.locked[i];
+              const turning = turn && turn.cell === i ? turn : null;
+              const notes = notesRef.current[i];
+              // when solved, the seals light up gold in a wave from the top left
+              const wave = st.solved ? { animation: `indusGold 0.6s ${((i % n) + Math.floor(i / n)) * 0.07}s both` } : undefined;
               return (
                 <button key={i} onClick={() => setSel(i)} className={`absolute rounded-lg flex items-center justify-center ${i === sel ? 'ring-4 ring-amber-300 z-10' : ''} ${bad.has(i) ? 'bg-red-500/70' : given ? 'bg-[#a16207]' : locked ? 'bg-amber-200/70' : 'bg-[#e7c9a0]'}`}
-                  style={{ left: (i % n) * cell + 2, top: Math.floor(i / n) * cell + 2, width: cell - 4, height: cell - 4 }}>
-                  {v > 0 && <SealGlyph id={level.seals[v - 1]} size={cell - 14} tone={given ? 'dark' : 'clay'} />}
+                  style={{ left: (i % n) * cell + 2, top: Math.floor(i / n) * cell + 2, width: cell - 4, height: cell - 4, perspective: 300, ...wave }}>
+                  {v > 0 && (
+                    <span key={turning ? turning.at : 'still'} style={turning ? { animation: 'indusTurn 0.45s ease-out', display: 'inline-block' } : undefined}>
+                      <SealGlyph id={level.seals[v - 1]} size={cell - 14} tone={st.solved ? 'gold' : given ? 'dark' : turning?.hint ? 'gold' : 'clay'} />
+                    </span>
+                  )}
+                  {v === 0 && notes > 0 && (
+                    <span className="grid grid-cols-3 gap-0.5 p-1">{level.seals.map((sid, k) => (notes & (1 << (k + 1)) ? <SealGlyph key={k} id={sid} size={Math.max(10, cell / 4)} dim /> : <span key={k} style={{ width: Math.max(10, cell / 4) }} />))}</span>
+                  )}
                 </button>
               );
             })}
@@ -125,7 +158,7 @@ export function IndusPlay({ level, running, quality, t, onEnd }: PlayProps<Indus
         {/* the seals to stamp, with their weights */}
         <div className="flex gap-1.5 flex-wrap justify-center">
           {level.seals.map((sid, k) => (
-            <button key={k} onClick={() => stamp(k + 1)} className="rounded-xl bg-black/40 p-1 flex flex-col items-center active:scale-95">
+            <button key={k} onClick={() => press(k + 1)} className={`rounded-xl p-1 flex flex-col items-center active:scale-95 ${notesOn ? 'bg-sky-900/70 ring-2 ring-sky-300' : 'bg-black/40'}`}>
               <SealGlyph id={sid} size={44} />
               <span className="text-amber-200 text-[10px] leading-none mt-0.5">{'•'.repeat(k + 1)}</span>
             </button>
@@ -134,6 +167,7 @@ export function IndusPlay({ level, running, quality, t, onEnd }: PlayProps<Indus
         <div className="flex gap-2">
           <button onClick={() => stamp(0)} className="h-10 px-4 rounded-xl bg-white/15 text-white text-sm font-bold border border-white/30">{t('clear')}</button>
           <button onClick={() => send('u')} className="h-10 px-4 rounded-xl bg-white/15 text-white text-sm font-bold border border-white/30">↶ {t('undo')}</button>
+          <button onClick={() => setNotesOn((x) => !x)} className={`h-10 px-4 rounded-xl text-sm font-bold border ${notesOn ? 'bg-sky-400 text-black border-sky-200' : 'bg-white/15 text-white border-white/30'}`}>✎ {t('notes')}</button>
           <button onClick={() => send('h')} className="h-10 px-4 rounded-xl bg-amber-400 text-black text-sm font-black">💡 {t('hint')}</button>
         </div>
       </div>
