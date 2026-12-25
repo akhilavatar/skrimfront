@@ -5,11 +5,16 @@
  *
  * Along the buffet and the walk is x (cm), up is y (cm); one world unit is
  * 20 cm so the food is big on a phone.
+ *
+ * Round 2: every dish squashes when it lands and when something lands on it,
+ * the tower bends as it leans, papad cracks flat and spilt food tumbles and
+ * bounces on the floor (lib/soft, shared with Local Train Rush).
  */
 import * as THREE from 'three';
 import { dishOf, PLATES, type Dish } from './dishes';
 import { DT, FALL, FPS, dishX, type PlateDef, type PlateState } from './sim';
 import { weddingLook } from './weddings';
+import { bend, Jiggle } from '../soft/spring';
 
 const U = 0.05;
 const PLATE_Y = 100;
@@ -93,6 +98,9 @@ export function create3D(canvas: HTMLCanvasElement, p: PlateDef, opts: RenderOpt
 
   // a mesh for every dish of the plate (by dish number)
   const meshes = p.dishes.map((d) => { const m = dishMesh(dishOf(d.kind), seg); scene.add(m); return m; });
+  // soft food: rice and raita are softer than a samosa
+  const jig = p.dishes.map((d) => { const dd = dishOf(d.kind); return new Jiggle(dd.shape === 'mound' || dd.shape === 'bowl' ? 1.3 : dd.shape === 'ball' ? 1.1 : 0.8); });
+  let seen = 0, lastT = 0;
   const trays = p.dishes.map(() => { const t = new THREE.Mesh(new THREE.BoxGeometry(22 * U, 1.5 * U, 18 * U), lambert('#d4d4d8')); scene.add(t); return t; });
 
   // the people who bump you on the walk
@@ -116,6 +124,18 @@ export function create3D(canvas: HTMLCanvasElement, p: PlateDef, opts: RenderOpt
   return {
     render(st: PlateState, t: number) {
       resize();
+      const dt = Math.min(0.05, Math.max(0, t - lastT)); lastT = t;
+      // what happened since the last picture: kick the springs
+      for (; seen < st.log.length; seen++) {
+        const e = st.log[seen];
+        if (e.dish === undefined) { if (e.what === 'bump') st.stack.forEach((it, k) => jig[it.dish].hit(0.25 + k * 0.05, Math.sign(st.leanV) || 1)); continue; }
+        if (e.what === 'land') {
+          const d = dishOf(p.dishes[e.dish].kind);
+          jig[e.dish].hit(0.5 + d.mass * 0.3);
+          st.stack.forEach((it) => { if (it.dish !== e.dish) jig[it.dish].hit(0.15 * d.mass); });
+        } else if (e.what === 'crack') jig[e.dish].hit(0.9);
+      }
+      jig.forEach((j) => j.step(dt));
       const sx = st.s * U;
       const walking = st.phase === 'walk' || st.phase === 'done';
       const bob = walking && !st.done ? Math.sin(t * 9) * 0.12 : 0;
@@ -132,12 +152,18 @@ export function create3D(canvas: HTMLCanvasElement, p: PlateDef, opts: RenderOpt
       // the tower: each dish on the one below, leaning together
       let y = (1 + plate.rim) * U / 2;
       const onPlate = new Set<number>();
+      const total = st.stack.reduce((a, it) => a + it.h, 0) * U || 1;
       for (const it of st.stack) {
         const m = meshes[it.dish];
         if (m.parent !== tower) tower.add(m);
-        m.position.set(it.o * U, y, 0);
-        m.rotation.set(0, 0, 0);
-        y += it.h * U;
+        const j = jig[it.dish];
+        const [sxs, sys] = j.scale();
+        const full = dishOf(it.kind).h;
+        // the tower bends like a reed; each dish squashes on its own
+        m.position.set(it.o * U + bend(y / total, -st.lean, total, 0.4), y, 0);
+        m.rotation.set(0, 0, j.lean() * 0.4 - st.lean * 0.3 * (y / total));
+        m.scale.set(sxs, sys * (it.h / full), sxs);
+        y += it.h * U * sys;
         onPlate.add(it.dish);
       }
       p.dishes.forEach((d, i) => {
@@ -156,10 +182,21 @@ export function create3D(canvas: HTMLCanvasElement, p: PlateDef, opts: RenderOpt
           const topY = PLATE_Y * U + y;
           m.position.set(sx + ds.o * U, BELT_Y * U + (topY - BELT_Y * U) * k * k, -8 * U * (1 - k));
         } else if (ds.s === 'spilt') {
+          // falls, hits the floor, bounces twice and settles (squashing as it lands)
           const age = (st.f - ds.f) * DT;
-          const fall = Math.min(1, age / 0.6);
-          m.position.set(sx + ds.o * U * (1 + fall), Math.max(0, (PLATE_Y + 10) * U * (1 - fall * fall)), 2 * U);
-          m.rotation.z = fall * 2.4 * Math.sign(ds.o || 1);
+          const h0 = (PLATE_Y + 10) * U, g = 60;
+          const tHit = Math.sqrt(2 * h0 / g);
+          let hy: number;
+          if (age < tHit) hy = h0 - 0.5 * g * age * age;
+          else {
+            const a2 = age - tHit, v = g * tHit * 0.35, t2 = 2 * v / g;
+            hy = a2 < t2 ? v * a2 - 0.5 * g * a2 * a2 : 0;
+            if (a2 < 0.02) jig[i].hit(0.8);
+          }
+          const side = Math.sign(ds.o || 1);
+          m.position.set(sx + ds.o * U + side * Math.min(age, 1.2) * 3, Math.max(0, hy), 2 * U);
+          m.rotation.z = Math.min(age, 1) * 2.4 * side;
+          const [a, b] = jig[i].scale(); m.scale.set(a, b, a);
         }
       });
       bumpers.forEach((g, i) => {

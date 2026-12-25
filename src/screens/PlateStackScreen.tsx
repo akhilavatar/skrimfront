@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, Lock, Star, Trophy } from 'lucide-react';
+import { ChevronLeft, Lock, Star, Trophy, Volume2, VolumeX } from 'lucide-react';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { usePlateT } from '../lib/plate/i18n';
@@ -16,8 +16,10 @@ import { dishOf, type DishKind } from '../lib/plate/dishes';
 import { getPlate, platesAvailable, WEDDING_SIZE } from '../lib/plate/levels';
 import { cachedAll, levelOpen, loadAll, nextInWedding, saveLevel, starsAt, totalStars, UNLOCK_AFTER, weddingOpen, type PlateProgress } from '../lib/plate/progress';
 import { WEDDINGS, weddingLook } from '../lib/plate/weddings';
-import { DT, goalProgress, initState, inReach, maxLean, result as resultOf, step, type Input, type PlateDef, type PlateState, type Result } from '../lib/plate/sim';
+import { DT, goalProgress, initState, inReach, justMadeIt, maxLean, result as resultOf, step, towerHeight, type Input, type PlateDef, type PlateState, type Result } from '../lib/plate/sim';
 import type { Renderer } from '../lib/plate/render3d';
+import { loadSound, PlateSound, saveSound } from '../lib/plate/sound';
+import { SlowMo } from '../lib/soft/spring';
 
 const HELP_KEY = 'plate_help_seen_v1';
 
@@ -51,6 +53,12 @@ function PlateView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; 
   const [res, setRes] = useState<Result | null>(null);
   const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
   const scorePlay = useGameScoreSession('plate_play');
+  const [soundOn, setSoundOn] = useState(loadSound);
+  const soundRef = useRef<PlateSound | null>(null);
+  const sound = () => { if (!soundRef.current) soundRef.current = new PlateSound(soundOn); return soundRef.current; };
+  useEffect(() => () => soundRef.current?.dispose(), []);
+  const slow = useRef(new SlowMo());
+  const [banner, setBanner] = useState<string | null>(null);
 
   // the 3D picture, downloaded when the plate opens
   useEffect(() => {
@@ -69,6 +77,7 @@ function PlateView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; 
     const r = resultOf(plate, stRef.current);
     setRes(r);
     setPhase('result');
+    sound().table(r.stars);
     void scorePlay.submitFinalScore(r.score, { level: levelNo, won: r.won });
     if (r.won) void saveLevel(levelNo, r.stars as 1 | 2 | 3, r.score).then(onSaved).catch(() => {});
   }, [plate, levelNo, scorePlay, onSaved]);
@@ -87,9 +96,10 @@ function PlateView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; 
   // the game loop: fixed 1/60 s steps, whatever the phone's frame rate
   useEffect(() => {
     if (phase !== 'playing' || !plate) return;
-    let raf = 0, last = performance.now(), acc = 0, t0 = last;
+    let raf = 0, last = performance.now(), acc = 0, t0 = last, seen = stRef.current!.log.length, endAt = 0, wob = 0;
     const loop = (now: number) => {
-      acc += Math.min(0.25, (now - last) / 1000); last = now;
+      const secs = (now - t0) / 1000;
+      acc += Math.min(0.25, (now - last) / 1000) * slow.current.rate(secs); last = now;
       const st = stRef.current!;
       if (keys.current.left !== keys.current.right) setTilt(keys.current.left ? -0.6 : 0.6);
       while (acc >= DT && !st.done) {
@@ -99,9 +109,32 @@ function PlateView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; 
         step(plate, st, here);
         acc -= DT;
       }
-      rendererRef.current?.render(st, (now - t0) / 1000);
+      // sounds and slow motion for what just happened
+      for (; seen < st.log.length; seen++) {
+        const e = st.log[seen], snd = sound();
+        if (e.what === 'land' && e.dish !== undefined) snd.land(plate.dishes[e.dish].kind);
+        else if (e.what === 'crack') snd.crack();
+        else if (e.what === 'spill' || e.what === 'roll') {
+          const big = towerHeight(st) > 12 || st.phase === 'walk';
+          snd.spill(big);
+          if (big && !slow.current.active(secs)) slow.current.start(secs, 1.1, 0.3);
+        } else if (e.what === 'miss') snd.miss();
+        else if (e.what === 'bump') snd.bump();
+      }
+      const frac = Math.abs(st.lean) / Math.max(0.01, maxLean(st));
+      if (frac > 0.6 && secs - wob > 0.35) { sound().wobble(frac); wob = secs; }
+      rendererRef.current?.render(st, secs);
       setTick((x) => (x + 1) % 1_000_000);
-      if (st.done) { finish(); return; }
+      if (st.done) {
+        // "just made it": the tower nearly fell in the last second — a slow, happy moment before the result
+        if (!endAt) {
+          endAt = secs;
+          if (justMadeIt(st)) { setBanner('justMadeIt'); sound().justMadeIt(); }
+        }
+        if (secs - endAt < (justMadeIt(st) ? 1.4 : 0.5)) { raf = requestAnimationFrame(loop); return; }
+        setBanner(null);
+        finish(); return;
+      }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
@@ -169,6 +202,10 @@ function PlateView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; 
           <div className="mt-1 h-1.5 rounded-full bg-white/15 overflow-hidden"><div className="h-full bg-amber-300" style={{ width: `${goalProgress(plate, st) * 100}%` }} /></div>
         </div>
       </div>
+      {banner && <p className="absolute inset-x-0 top-1/3 text-center text-amber-200 font-black text-3xl drop-shadow-lg animate-bounce pointer-events-none">{t(banner)}</p>}
+      <button onClick={() => { const on = !soundOn; setSoundOn(on); saveSound(on); soundRef.current?.setOn(on); }} onPointerDown={(e) => e.stopPropagation()} aria-label={t('sound')} className="absolute right-3 top-[calc(env(safe-area-inset-top)+4.75rem)] w-10 h-10 rounded-full bg-black/40 flex items-center justify-center">
+        {soundOn ? <Volume2 className="w-5 h-5 text-white" /> : <VolumeX className="w-5 h-5 text-white/60" />}
+      </button>
       {phase === 'playing' && (
         <>
           <div className="absolute left-1/2 -translate-x-1/2 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] w-48 h-2 rounded-full bg-black/40 overflow-hidden pointer-events-none" aria-hidden>

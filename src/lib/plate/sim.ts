@@ -58,7 +58,7 @@ export interface PlateDef {
 }
 
 /** One dish on the plate, from the bottom up. */
-export interface Item { kind: DishKind; o: number; w: number; h: number; mass: number; grip: number; slide: number; dish: number }
+export interface Item { kind: DishKind; o: number; w: number; h: number; mass: number; grip: number; slide: number; dish: number; /** round food keeps rolling while it's on top */ roll: number }
 
 export type DishState =
   | { s: 'belt' }
@@ -88,15 +88,21 @@ export interface PlateState {
   done: boolean;
   won: boolean;
   /** what the last landing did, for the sounds and pictures */
-  last?: { f: number; what: 'land' | 'spill' | 'miss' | 'bump' | 'table'; dish?: number };
+  last?: PlateEvent;
+  /** everything that happened, in order (sounds, pictures and clips read it) */
+  log: PlateEvent[];
+  /** the last frame the tower was close to falling (over 3/4 of the way), for "just made it" */
+  closeAt: number;
 }
+
+export interface PlateEvent { f: number; what: 'land' | 'spill' | 'miss' | 'bump' | 'table' | 'crack' | 'roll'; dish?: number; n?: number }
 
 export type Input = { f: number; a: 'd' } | { f: number; a: 't'; v: number };
 
 export const quantTilt = (v: number) => Math.max(-1, Math.min(1, Math.round(v * 20) / 20));
 
 export function initState(p: PlateDef): PlateState {
-  return { f: 0, phase: 'buffet', dishes: p.dishes.map(() => ({ s: 'belt' })), stack: [], lean: 0, leanV: 0, tilt: 0, s: 0, bumpsDone: 0, spilled: 0, missed: 0, pauseAt: 0, done: false, won: false };
+  return { f: 0, phase: 'buffet', dishes: p.dishes.map(() => ({ s: 'belt' })), stack: [], lean: 0, leanV: 0, tilt: 0, s: 0, bumpsDone: 0, spilled: 0, missed: 0, pauseAt: 0, done: false, won: false, log: [], closeAt: -999 };
 }
 
 /** Where dish i is along the line (cm from your plate; negative = still coming). */
@@ -127,6 +133,22 @@ export function maxLean(st: PlateState): number {
   return (0.55 / (1 + h / 25)) * (0.8 + grip * 0.5);
 }
 
+function emit(st: PlateState, e: PlateEvent) { st.last = e; st.log.push(e); }
+
+/** Round 2: each dish's own behaviour when something lands on it. */
+function onLanded(st: PlateState, top: Item, mass: number) {
+  const below = st.stack[st.stack.length - 2];
+  if (!below) return;
+  // papad cracks under anything heavy: flatter and less able to hold
+  if (below.kind === 'papad' && mass >= 0.7 && below.h > 0.35) {
+    below.h *= 0.5; below.grip = Math.max(0.1, below.grip - 0.15);
+    st.leanV += (top.o >= below.o ? 1 : -1) * 0.08;
+    emit(st, { f: st.f, what: 'crack', dish: below.dish });
+  }
+  // sticky jalebi underneath stops round food rolling
+  if (below.kind === 'jalebi') top.roll = 0;
+}
+
 function land(p: PlateDef, st: PlateState, i: number, o: number) {
   const k = p.dishes[i].kind, dish = dishOf(k);
   const plate = PLATES[p.plate];
@@ -143,15 +165,19 @@ function land(p: PlateDef, st: PlateState, i: number, o: number) {
   if (hang > hold) {
     st.dishes[i] = { s: 'spilt', o: off, f: st.f };
     st.spilled++;
-    st.last = { f: st.f, what: 'spill', dish: i };
+    emit(st, { f: st.f, what: 'spill', dish: i, n: 1 });
     return;
   }
   const w = dish.w * (1 + dish.spread * 0.4);
-  st.stack.push({ kind: k, o: off, w, h: dish.h, mass: dish.mass, grip: dish.grip, slide: dish.slide, dish: i });
+  // bouncy food (idli, puri) hops a little before it settles
+  if (dish.bounce) off += (st.f % 2 ? 1 : -1) * dish.bounce * 3;
+  const item: Item = { kind: k, o: off, w, h: dish.h, mass: dish.mass, grip: dish.grip, slide: dish.slide, dish: i, roll: dish.roll };
+  st.stack.push(item);
   st.dishes[i] = { s: 'on' };
   // landing off centre pushes the tower; bouncy food jolts it
   st.leanV += (off - baseO) * 0.012 * dish.mass + (dish.bounce * (st.f % 2 ? 0.05 : -0.05));
-  st.last = { f: st.f, what: 'land', dish: i };
+  emit(st, { f: st.f, what: 'land', dish: i });
+  onLanded(st, item, dish.mass);
 }
 
 function spillTop(st: PlateState) {
@@ -161,7 +187,7 @@ function spillTop(st: PlateState) {
   st.spilled++;
   st.lean *= 0.55;
   st.leanV *= 0.3;
-  st.last = { f: st.f, what: 'spill', dish: it.dish };
+  emit(st, { f: st.f, what: 'spill', dish: it.dish, n: 1 });
 }
 
 /** One step (1/60 s). The inputs given are the ones for this frame. */
@@ -177,7 +203,7 @@ export function step(p: PlateDef, st: PlateState, inputs: Input[] = []): PlateSt
   // the buffet line
   st.dishes.forEach((d, i) => {
     if (d.s === 'falling' && st.f >= d.land) land(p, st, i, d.o);
-    else if (d.s === 'belt' && dishX(p, i, st.f) > REACH) { st.dishes[i] = { s: 'missed' }; st.missed++; st.last = { f: st.f, what: 'miss', dish: i }; }
+    else if (d.s === 'belt' && dishX(p, i, st.f) > REACH) { st.dishes[i] = { s: 'missed' }; st.missed++; emit(st, { f: st.f, what: 'miss', dish: i }); }
   });
   if (st.phase === 'buffet' && st.dishes.every((d) => d.s !== 'belt' && d.s !== 'falling')) { st.phase = 'pause'; st.pauseAt = st.f; }
   if (st.phase === 'pause' && st.f - st.pauseAt >= WALK_PAUSE * FPS) st.phase = 'walk';
@@ -185,8 +211,10 @@ export function step(p: PlateDef, st: PlateState, inputs: Input[] = []): PlateSt
     st.s += p.walk.speed * DT;
     while (st.bumpsDone < p.walk.bumps.length && p.walk.bumps[st.bumpsDone].at <= st.s) {
       const b = p.walk.bumps[st.bumpsDone++];
-      if (st.stack.length) st.leanV += b.push * 0.9;
-      st.last = { f: st.f, what: 'bump' };
+      // long food (dosa, kebab, fish) sticks out and catches every bump
+      const long = st.stack.some((it) => dishOf(it.kind).shape === 'long') ? 1.2 : 1;
+      if (st.stack.length) st.leanV += b.push * 0.9 * long;
+      emit(st, { f: st.f, what: 'bump' });
     }
   }
   // the tower: a short stack stands up by itself, a tall one tips over
@@ -198,13 +226,27 @@ export function step(p: PlateDef, st: PlateState, inputs: Input[] = []): PlateSt
     const acc = tip * st.lean + (com / (h + 6)) * 2.5 - 2.6 * st.leanV - 3.2 * st.tilt * walking;
     st.leanV += acc * DT;
     st.lean += st.leanV * DT;
+    // round food on top keeps rolling the way the tower leans (gulab jamun, laddoo)
+    const top = st.stack[st.stack.length - 1];
+    if (top.roll > 0 && Math.abs(st.lean) > 0.04) {
+      const below = st.stack[st.stack.length - 2];
+      top.o += top.roll * st.lean * 30 * DT;
+      const baseW = below ? below.w : PLATES[p.plate].w, baseO = below ? below.o : 0;
+      if (Math.abs(top.o - baseO) - baseW / 2 > top.w * 0.25) {
+        st.stack.pop();
+        st.dishes[top.dish] = { s: 'spilt', o: top.o, f: st.f };
+        st.spilled++;
+        emit(st, { f: st.f, what: 'roll', dish: top.dish, n: 1 });
+      }
+    }
     const lim = maxLean(st);
-    if (Math.abs(st.lean) > lim) spillTop(st);
+    if (st.stack.length && Math.abs(st.lean) > lim * 0.75) st.closeAt = st.f;
+    if (st.stack.length && Math.abs(st.lean) > lim) spillTop(st);
   } else { st.lean = 0; st.leanV = 0; }
   if (st.phase === 'walk' && st.s >= p.walk.length) {
     st.phase = 'done'; st.done = true;
     st.won = goalMet(p, st);
-    st.last = { f: st.f, what: 'table' };
+    emit(st, { f: st.f, what: 'table' });
   }
   st.f++;
   return st;
@@ -249,6 +291,9 @@ export function goalProgress(p: PlateDef, st: PlateState): number {
     }
   }
 }
+
+/** You reached the table with the tower nearly falling in the last second. */
+export const justMadeIt = (st: PlateState) => st.done && st.won && st.f - st.closeAt <= FPS;
 
 export interface Result { won: boolean; stars: 0 | 1 | 2 | 3; score: number; onPlate: number; height: number; spilled: number; missed: number }
 
