@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { portAt, type DockLevel, type DockState } from './sim';
 import { missionOf } from './missions';
 
-export interface RenderOptions { quality: 'low' | 'medium' | 'high'; size?: { w: number; h: number }; view?: 'chase' | 'nose' | 'side' | 'top'; paint?: string }
+export interface RenderOptions { quality: 'low' | 'medium' | 'high'; size?: { w: number; h: number }; view?: 'chase' | 'nose' | 'side' | 'top'; paint?: string; band?: string; suit?: string; patch?: string }
 export interface Renderer { render(st: DockState, t: number): void; setView(v: 'chase' | 'nose' | 'side' | 'top'): void; resize(): void; dispose(): void }
 
 export function create3D(canvas: HTMLCanvasElement, l: DockLevel, opts: RenderOptions): Renderer {
@@ -61,7 +61,14 @@ export function create3D(canvas: HTMLCanvasElement, l: DockLevel, opts: RenderOp
   const cap = new THREE.Group();
   const crew = cyl(0.45, 1.1, 1.3, opts.paint ?? '#f8fafc'); crew.rotation.x = -Math.PI / 2; crew.position.z = 0.65; cap.add(crew);
   const svc = cyl(1.1, 1.1, 1.8, '#9ca3af'); svc.rotation.x = Math.PI / 2; svc.position.z = 2.2; cap.add(svc);
-  cap.add(box(0.6, 0.6, 0.15, '#f97316', 0, 0, 0.05));
+  cap.add(box(0.6, 0.6, 0.15, opts.band ?? '#f97316', 0, 0, 0.05));
+  // a band round the crew module, two small windows with the crew in their suits, and the mission patch
+  const band = cyl(0.9, 0.95, 0.12, opts.band ?? '#f97316'); band.rotation.x = -Math.PI / 2; band.position.z = 0.95; cap.add(band);
+  for (const sx of [-0.32, 0.32]) {
+    cap.add(box(0.28, 0.22, 0.04, '#0f172a', sx, 0.62, 0.55));
+    const head = new THREE.Mesh(keep(new THREE.SphereGeometry(0.07, 8, 8)), mat(opts.suit ?? '#f97316')); head.position.set(sx, 0.6, 0.6); cap.add(head);
+  }
+  const patch = new THREE.Mesh(keep(new THREE.CircleGeometry(0.16, 12)), mat(opts.patch ?? '#facc15', true)); patch.position.set(0, 1.05, 1.6); patch.rotation.x = -Math.PI / 2 + 0.6; cap.add(patch);
   const plumes: THREE.Mesh[] = [];
   const plumeMat = keep(new THREE.MeshBasicMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.7 }));
   for (const [x, y, z] of [[1.15, 0, 2], [-1.15, 0, 2], [0, 1.15, 2], [0, -1.15, 2], [0, 0.6, 3.2], [0, 0.6, -0.1]]) { const p = new THREE.Mesh(keep(new THREE.ConeGeometry(0.12, 0.5, 6)), plumeMat); p.position.set(x, y, z); p.visible = false; cap.add(p); plumes.push(p); }
