@@ -5,7 +5,9 @@
 import type { ArcadeSpec } from '../arcade/spec';
 import { makeProgress, kindAt } from '../arcade/progress';
 import { makeShare } from '../arcade/share';
-import { getShift, levelsAvailable, CITY_SIZE, weeklyShift } from './levels';
+import { getShift, levelsAvailable, CITY_SIZE, CITIES_MADE } from './levels';
+import { dailyShift, weeklyShift } from './daily';
+import { unlockText } from './unlocks';
 import { CITY_COLOR } from './routes';
 import { useT } from './i18n';
 import type { AutoLevel } from './sim';
@@ -24,7 +26,9 @@ export const AUTO: ArcadeSpec<AutoLevel> = {
   partColor: (n) => CITY_COLOR[(n - 1) % 10],
   levelsAvailable,
   getLevel: getShift,
-  weeklyLevel: weeklyShift,
+  dailyLevel: (day) => dailyShift(day, CITIES_MADE),
+  weeklyLevel: (week) => weeklyShift(week, CITIES_MADE),
+  unlockText,
   kindOf: (l) => kindAt(((l.id - 1) % CITY_SIZE) + 1),
   goalText: (t, l) => t(`goal_${l.goal.kind}`),
   helpKeys: ['help1', 'help2', 'help3'],
