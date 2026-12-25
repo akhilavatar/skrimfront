@@ -50,7 +50,8 @@ export default function RailHomeScreen() {
         .finally(() => { if (mine === seq.current) setBusy(false); });
     }, 300);
     return () => clearTimeout(timer);
-  }, [q, load, t]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- t is a new function each render
+  }, [q, load]);
 
   const openTrain = (tr: { number: string; name: string }) => {
     addRecent({ kind: 'train', number: tr.number, name: tr.name });

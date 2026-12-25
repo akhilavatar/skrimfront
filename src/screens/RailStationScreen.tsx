@@ -27,7 +27,8 @@ export default function RailStationScreen() {
       .then((d) => { if (live) setData(d); })
       .catch((e: unknown) => { if (live) setErr({ msg: e instanceof Error ? e.message : t('loadFailed'), missing: e instanceof RailApiError && e.status === 404 }); });
     return () => { live = false; };
-  }, [code, reload, t]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- t is a new function each render
+  }, [code, reload]);
 
   return (
     <div className="w-full h-full flex flex-col bg-skrim-bg text-white overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h,0px)+2rem)]">
