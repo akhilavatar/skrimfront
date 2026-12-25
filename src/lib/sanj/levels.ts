@@ -46,7 +46,9 @@ const SPECS: Spec[] = [
   { goal: 'rescue', people: 3, groups: [W(2), W(1), R(1)], time: 70 },
   { goal: 'rescue', people: 4, crates: 2, groups: [W(2), W(2), R(1)], time: 80 },
 ];
-export const HAND_MADE: LevelDef[] = SPECS.map((sp, i) => build(i + 1, 1, i + 1, sp));
+/** The team grows: the doctor alone, then the farmer joins (mission 4), then the engineer (mission 7). */
+const TEAM_AT = (id: number): LevelDef['team'] => (id >= 7 ? ['doctor', 'farmer', 'engineer'] : id >= 4 ? ['doctor', 'farmer'] : ['doctor']);
+export const HAND_MADE: LevelDef[] = SPECS.map((sp, i) => build(i + 1, 1, i + 1, sp, { team: TEAM_AT(i + 1) }));
 
 /** How many missions exist so far (players never see this number). */
 export function levelsAvailable(): number { return HAND_MADE.length; }

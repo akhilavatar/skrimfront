@@ -46,6 +46,8 @@ export class SanjSound {
   smash() { this.tone(80, 0, 0.3, 'sine', 0.2, -25); this.noise(0, 0.25, 0.15, 250, 0.7); }
   dodge() { this.noise(0, 0.12, 0.07, 1300, 1); }
   special() { [0, 0.06, 0.12].forEach((t) => this.noise(t, 0.12, 0.1, 800 + t * 3000, 0.9)); }
+  heal() { [523, 659, 784].forEach((f, i) => this.tone(f, i * 0.07, 0.4, 'sine', 0.07)); }
+  swap() { this.tone(440, 0, 0.08, 'triangle', 0.06); }
   join() { this.tone(660, 0, 0.15, 'triangle', 0.1); this.tone(880, 0.12, 0.2, 'triangle', 0.1); }
   safe() { [988, 1319].forEach((f, i) => this.tone(f, i * 0.09, 0.45, 'sine', 0.08)); }
   crate() { this.tone(520, 0, 0.1, 'square', 0.05); this.tone(780, 0.07, 0.12, 'square', 0.05); }

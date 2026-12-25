@@ -1,8 +1,8 @@
 /** What the 3D and 2D pictures of a Sanjeevani mission need for one frame. */
 import type { State } from './engine';
 
-/** A short effect: a ring for a big swing or the special move, dust from a Khokhla that crumbles, a sparkle when someone is safe. */
-export interface Fx { kind: 'smash' | 'special' | 'crumble' | 'hit' | 'safe' | 'crate' | 'join'; x: number; z: number; at: number }
+/** A short effect: a ring for a big swing or a special move (spin, first aid, flare), dust from a Khokhla that crumbles, a sparkle when someone is safe. */
+export interface Fx { kind: 'smash' | 'spin' | 'heal' | 'flare' | 'crumble' | 'hit' | 'safe' | 'crate' | 'join' | 'up'; x: number; z: number; at: number }
 export interface View { s: State; t: number; fx: Fx[] }
 export interface Renderer { render(v: View): void; resize(): void; dispose(): void }
 export interface RenderOptions { quality: 'low' | 'medium' | 'high'; size?: { w: number; h: number }; light?: boolean }

@@ -3,9 +3,10 @@
  * player would, with only the lathi: it rolls away from a Khokhla about to
  * strike, fights the ones that come close, walks the streets to each waiting
  * person or crate, and leads everyone home to the safe zone. A mission passes
- * when the bot finishes it with 2 hearts or more to spare and time in hand.
+ * when the bot finishes it with 2 hearts or more to spare (every survivor in
+ * the team) and time in hand. The bot leads; team-mates help on their own.
  */
-import { DT, KHOKHLE, inBox, leader, newState, step, upright, weaponOf, type Input, type Khokhla, type LevelDef, type Spot, type State } from './engine';
+import { DT, KHOKHLE, SPECIALS, inBox, leader, newState, step, upright, weaponOf, type Input, type Khokhla, type LevelDef, type Spot, type State } from './engine';
 import { distances, gridOf, waypoint, type Grid } from './mapgen';
 
 const angDiff = (a: number, b: number) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
@@ -35,8 +36,12 @@ export class Bot {
       if (h.dodgeCd === 0 && h.dodge === 0) return { ...inp, mx: Math.cos(away), mz: Math.sin(away), dodge: !s.prev.dodge };
       return { ...inp, mx: Math.cos(away), mz: Math.sin(away) };
     }
-    const close = foes.filter((k) => dist(k) <= W.special.r).length;
-    if (h.special >= W.special.charge && close >= 3) return { ...inp, special: !s.prev.special };
+    const sp = SPECIALS[h.role];
+    if (h.special >= sp.charge) {
+      const close = foes.filter((k) => dist(k) <= sp.r).length;
+      const hurt = s.team.some((o) => (o.hp <= 3) && Math.hypot(o.x - h.x, o.z - h.z) <= sp.r);
+      if ((sp.kind === 'heal' && hurt) || (sp.kind === 'spin' && close >= 3) || (sp.kind === 'flare' && close >= 2)) return { ...inp, special: !s.prev.special };
+    }
     // fight what is close, or coming
     const near = foes.filter((k) => dist(k) < (k.state === 'wander' ? 2.2 : 3.6));
     // also anything chasing a person who follows us
@@ -90,7 +95,7 @@ export function runBot(l: LevelDef, keepInputs = false): BotRun {
   }
   const hearts = s.team.reduce((a, v) => Math.min(a, v.hp), 99);
   const fast = l.goal === 'survive' ? s.hurt === 0 : s.t <= l.time * 0.6;
-  const stars = s.status === 'won' ? 1 + (s.hurt <= 1 ? 1 : 0) + (fast ? 1 : 0) : 0;
+  const stars = s.status === 'won' ? 1 + (s.hurt <= l.team.length ? 1 : 0) + (fast ? 1 : 0) : 0;
   return { won: s.status === 'won', hearts, time: s.t, stars, inputs };
 }
 
