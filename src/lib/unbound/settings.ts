@@ -50,3 +50,7 @@ export function addReview(n = 1): number {
   return p;
 }
 export const noDrivingToday = () => reviewToday() >= REVIEW_LIMIT;
+
+/** The chosen officer outfit (an index into OUTFITS; only owned ones can be picked). */
+export const loadOutfit = (): number => { const v = Number(get('unbound_outfit')); return Number.isFinite(v) && v >= 0 ? v : 0; };
+export const saveOutfit = (i: number) => { try { localStorage.setItem('unbound_outfit', String(i)); } catch { /* ignore */ } };

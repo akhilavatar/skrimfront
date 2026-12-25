@@ -122,6 +122,8 @@ export interface CaseDef {
   /** a story mission: the story's id and its part (1 to 8) */
   story?: { id: string; part: number };
   challenge?: boolean;
+  /** challenge cases: close it within this many seconds for 3 stars */
+  limit?: number;
   boss?: boolean;
   finale?: boolean;
   /** where the case starts (the scene) */
