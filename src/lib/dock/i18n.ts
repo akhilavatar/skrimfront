@@ -1,9 +1,11 @@
 /**
- * Gaganyaan Docking — the game's own text (English; Hindi, Telugu, Tamil and
- * Kannada join in round 7). The shared buttons and panels come from the
- * arcade kit (lib/arcade/i18n.ts), already in all five languages.
+ * Gaganyaan Docking — the game's own text in English, with Hindi, Telugu,
+ * Tamil and Kannada in i18nLangs.ts (for a native speaker to check). The
+ * shared buttons and panels come from the arcade kit (lib/arcade/i18n.ts),
+ * already in all five languages.
  */
 import { makeText, type Row } from '../arcade/i18n';
+import { LANG_ROWS } from './i18nLangs';
 
 const OWN: Record<string, Row> = {
   title: ['Gaganyaan Docking'],
@@ -53,6 +55,7 @@ const OWN: Record<string, Row> = {
   radioAgain: ['Mission control: "No harm done. Back off, steady, and try again."'],
   keysHint: ['Keys: arrows push sideways and up or down, W forward, S back, C changes the camera (outside, docking camera, side).'],
   tooFast: ['Slow down'],
+  draft: ['Draft: not yet checked by an expert'],
   weakLine: ['Right thruster at {n}%'],
   lined: ['Lined up'],
   won: ['Soft capture!'],
@@ -80,5 +83,7 @@ const OWN: Record<string, Row> = {
   groupText: ['Group challenge in Gaganyaan Docking: dock at this station and add your score to the board.'],
   xText: ['{n} cm/s'],
 };
+
+for (const [k, row] of Object.entries(LANG_ROWS)) if (OWN[k]) OWN[k] = [OWN[k][0], ...row];
 
 export const { T, tr, useT } = makeText(OWN);

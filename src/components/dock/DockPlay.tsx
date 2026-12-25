@@ -15,6 +15,9 @@ import { toArcade } from '../../lib/dock/results';
 import type { Renderer } from '../../lib/dock/render3d';
 import { DockSound } from '../../lib/dock/sound';
 import { looksOf } from '../../lib/dock/looks';
+import { scienceAt, type SciNote } from '../../lib/dock/science';
+import { loadSpaceGate, markNoteSeen, noteSeen, visible } from '../../lib/space/notesGate';
+import { PLACE_SIZE } from '../../lib/dock/maker';
 import { SlowMo } from '../../lib/soft/spring';
 
 type Key = 'l' | 'r' | 'u' | 'd' | 'f' | 'b';
@@ -32,6 +35,18 @@ export function DockPlay({ level, running, settings, quality, soundOn, t, onEnd 
   const slow = useRef(new SlowMo());
   // mission control's calm words, shown as a radio line
   const [radio, setRadio] = useState<string | null>(null);
+  // a short science note for this docking, if there is one and it has been checked (or as a draft on a test server)
+  const [note, setNote] = useState<{ n: SciNote; draft: boolean } | null>(null);
+  useEffect(() => {
+    if (level.id <= 0) return;
+    const m = Math.ceil(level.id / PLACE_SIZE), local = level.id - (m - 1) * PLACE_SIZE;
+    const x = scienceAt(m, local);
+    if (!x || noteSeen(x.id)) return;
+    let alive = true;
+    void loadSpaceGate().then((g) => { if (!alive) return; const v = visible(x.id, g); if (v.show) setNote({ n: x, draft: v.draft }); });
+    return () => { alive = false; };
+  }, [level.id]);
+  useEffect(() => { if (running && note) markNoteSeen(note.n.id); }, [running, note]);
   const nextView = (v: 'chase' | 'nose' | 'side') => (v === 'chase' ? 'nose' : v === 'nose' ? 'side' : 'chase');
   const [, setTick] = useState(0);
   const ended = useRef(false);
@@ -115,6 +130,12 @@ export function DockPlay({ level, running, settings, quality, soundOn, t, onEnd 
   return (
     <div className="absolute inset-0">
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
+      {!running && note && (
+        <div className="absolute inset-x-3 top-[calc(env(safe-area-inset-top)+4.4rem)] z-30 rounded-2xl bg-slate-900/90 text-white px-3 py-2 text-xs pointer-events-none border border-sky-400/40">
+          <p className="font-black text-sm text-sky-300">🔭 {note.n.title}{note.draft && <span className="ml-2 text-[10px] font-bold text-red-300">{t('draft')}</span>}</p>
+          <p className="mt-0.5 leading-snug">{note.n.text}</p>
+        </div>
+      )}
       {radio && <p className="absolute inset-x-6 top-[30%] text-center rounded-2xl bg-black/60 text-emerald-200 font-bold text-sm px-3 py-2 pointer-events-none">📻 {radio}</p>}
       {view === 'nose' && running && <div className="absolute inset-0 pointer-events-none flex items-center justify-center"><div className="w-24 h-24 rounded-full border-2 border-emerald-300/70" /><div className="absolute w-36 h-px bg-emerald-300/70" /><div className="absolute h-36 w-px bg-emerald-300/70" /></div>}
       {running && (

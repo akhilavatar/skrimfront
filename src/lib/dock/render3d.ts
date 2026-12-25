@@ -40,7 +40,7 @@ export function create3D(canvas: HTMLCanvasElement, l: DockLevel, opts: RenderOp
   // the Earth far below
   const earth = new THREE.Mesh(keep(new THREE.SphereGeometry(400, low ? 24 : 48, low ? 16 : 32)), mat(m0.earth));
   earth.position.set(0, -460, -120); scene.add(earth);
-  if (!dark) { const atm = new THREE.Mesh(keep(new THREE.SphereGeometry(408, low ? 24 : 48, low ? 16 : 32)), keep(new THREE.MeshBasicMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.12 }))); atm.position.copy(earth.position); scene.add(atm); }
+  if (!dark && !low) { const atm = new THREE.Mesh(keep(new THREE.SphereGeometry(408, low ? 24 : 48, low ? 16 : 32)), keep(new THREE.MeshBasicMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.12 }))); atm.position.copy(earth.position); scene.add(atm); }
 
   // the station: modules behind the port, solar wings, and the port ring facing you (+z)
   const station = new THREE.Group(); scene.add(station);
