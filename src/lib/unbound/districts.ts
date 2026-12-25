@@ -34,3 +34,19 @@ export const DISTRICTS: District[] = [
 export const districtOf = (caseNo: number) => DISTRICTS[Math.min(DISTRICT_COUNT, Math.max(1, Math.ceil(caseNo / DISTRICT_SIZE))) - 1];
 /** The case's number inside its district (1 to 1,000). */
 export const localCase = (caseNo: number) => caseNo - (districtOf(caseNo).id - 1) * DISTRICT_SIZE;
+
+/** The local train halts in each district (made-up names), round 22. */
+export const HALTS: string[][] = [
+  ['Phool Mandi', 'Kirana Galli', 'Chowk Bazaar'],
+  ['Silicon Naka', 'Data Nagar', 'Metro Tower'],
+  ['Toll Naka', 'Truck Adda', 'Petrol Pump Chowk'],
+  ['Dawakhana Road', 'Nursing Colony', 'Ambulance Chowk'],
+  ['Mill Gate', 'Chimney Chawl', 'Kapda Bazaar'],
+  ['Kharadi Ghat', 'Mangrove Bridge', 'Koli Wada'],
+  ['Studio Gate', 'Filmistan Chowk', 'Junior Artist Nagar'],
+  ['Container Yard', 'Lighthouse Road', 'Dock No. 9'],
+  ['Platform Road', 'Coolie Chawl', 'Yard Junction'],
+  ['Mayanagri Central', 'Sea Link Halt', 'Mela Maidan'],
+];
+/** A halt's name, by district and the halt's number in the list (0, 1, 2). */
+export const haltName = (district: number, i: number) => HALTS[district - 1]?.[i] ?? `${i + 1}`;

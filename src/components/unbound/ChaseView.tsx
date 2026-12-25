@@ -16,6 +16,7 @@ import { qualityNow } from '../../lib/unbound/settings';
 import { COLOUR_HEX } from '../../lib/unbound/case/puzzles';
 import { stakeoutPlan, type Walker } from '../../lib/unbound/chase/stakeout';
 import { sfx } from '../../lib/unbound/sound';
+import { frameWatch } from '../../lib/unbound/settings';
 
 type TFn = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -46,9 +47,11 @@ export function ChaseView({ kind, seed, district, easy, spotted, t, onDone, onNe
   useEffect(() => {
     let raf = 0, prev = performance.now(), acc = 0, ui = 0;
     const DT = 1 / 60;
+    const watch = frameWatch(); // cheap phones drop to low quality next time (round 22)
     const loop = (now: number) => {
       const c = cRef.current;
       let dt = Math.min(0.1, (now - prev) / 1000); prev = now;
+      watch(dt);
       if (document.visibilityState !== 'visible') dt = 0;
       acc += dt; ui += dt;
       const ev: ChaseEvent[] = [];

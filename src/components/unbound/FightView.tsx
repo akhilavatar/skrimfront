@@ -17,6 +17,7 @@ import type { FoeKind } from '../../lib/unbound/case/types';
 import { sfx } from '../../lib/unbound/sound';
 import { keepFight } from '../../lib/unbound/fight/record';
 import type { FightEvent as FE } from '../../lib/unbound/fight/sim';
+import { frameWatch } from '../../lib/unbound/settings';
 /** The sound for each fight moment (round 20). */
 function playFight(e: FE) {
   if (e.t === 'tell') sfx.tell();
@@ -65,9 +66,11 @@ export function FightView({ foes, seed, district, easy, blood, firstTime, t, onD
     if (!ready) return;
     let raf = 0, prev = performance.now(), acc = 0, uiAcc = 0;
     const DT = 1 / 60;
+    const watch = frameWatch(); // cheap phones drop to low quality next time (round 22)
     const loop = (now: number) => {
       const f = fightRef.current;
       let dt = Math.min(0.1, (now - prev) / 1000); prev = now;
+      watch(dt);
       if (document.visibilityState !== 'visible') dt = 0;
       acc += dt; uiAcc += dt;
       const ev: FightEvent[] = queue.current.splice(0);

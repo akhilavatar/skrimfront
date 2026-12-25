@@ -4,6 +4,9 @@ import { madeCase, verify } from './sized';
 import { estimateSeconds } from './time';
 import { casesAvailable, getCase, isStory } from '../levels';
 import { CRIMES, ROLES, LIES, TWISTS } from './parts';
+import { useStories } from '../story/load';
+import { STORIES as ALL_STORIES } from '../story/index';
+useStories(ALL_STORIES);
 
 describe('India Unbound case maker', () => {
   it('has the parts the plan promises', () => {

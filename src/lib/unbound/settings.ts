@@ -27,11 +27,33 @@ export const markAgeSeen = () => set('unbound_age_ok', '1');
 export function qualityNow(): 'low' | 'medium' | 'high' {
   const q = loadQuality();
   if (q !== 'auto') return q;
+  if (slowPhone()) return 'low';
   const nav: any = typeof navigator !== 'undefined' ? navigator : {};
   const cores = nav.hardwareConcurrency || 4, mem = nav.deviceMemory || 4;
   if (cores <= 4 || mem <= 3) return 'low';
   if (cores <= 6) return 'medium';
   return 'high';
+}
+
+/**
+ * Cheap-phone tuning (round 22): on "auto" picture quality, if the 3D views
+ * run slower than about 22 frames a second for a few seconds, the game drops
+ * to low quality for the rest of the session (the next view opens lighter).
+ */
+const SLOW_KEY = 'unbound_slow_session';
+export function slowPhone(): boolean { try { return sessionStorage.getItem(SLOW_KEY) === '1'; } catch { return false; } }
+/** Call once per frame with the seconds the frame took; returns true the moment the phone is found slow. */
+export function frameWatch(): (dt: number) => boolean {
+  let n = 0, sum = 0, done = false;
+  return (dt: number) => {
+    if (done || dt <= 0 || loadQuality() !== 'auto' || slowPhone() || (typeof document !== 'undefined' && document.visibilityState !== 'visible')) return false;
+    n++; sum += dt;
+    if (n < 180) return false;
+    const slow = sum / n > 1 / 22;
+    n = 0; sum = 0;
+    if (slow) { done = true; try { sessionStorage.setItem(SLOW_KEY, '1'); } catch { /* ignore */ } }
+    return slow;
+  };
 }
 
 /**

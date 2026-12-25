@@ -3,6 +3,8 @@ import { buildStory } from './build';
 import { STORIES } from './index';
 import { verify } from '../maker/sized';
 import { getCase, casesAvailable } from '../levels';
+import { useStories } from './load';
+useStories(STORIES);
 
 describe('India Unbound stories', () => {
   it('each open district has 8 missions and its finale, at the right case numbers', () => {
@@ -27,5 +29,10 @@ describe('India Unbound stories', () => {
       // guns only in districts 8 to 10, and never the officer's
       if (i + 1 < 8) for (const sp of st) for (const f of sp.move.fights) expect(f).not.toContain('armed');
     });
+  });
+  it('knows which cases are story missions without loading them (round 22)', async () => {
+    const { isStory } = await import('../levels');
+    const real = new Set(STORIES.flat().map((x) => x.n));
+    for (let n = 1; n <= 10_000; n++) expect(`${n}:${isStory(n)}`).toBe(`${n}:${real.has(n)}`);
   });
 });

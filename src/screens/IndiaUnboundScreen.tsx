@@ -12,7 +12,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Lock, Settings } from 'lucide-react';
 import { useGameNav } from '../lib/gameNav';
 import { DISTRICTS, DISTRICT_SIZE } from '../lib/unbound/districts';
-import { casesAvailable, isStory } from '../lib/unbound/levels';
+import { casesAvailable, ensureCase, isStory } from '../lib/unbound/levels';
 import { cachedAll, caseOpen, districtOpen, highestDone, loadAll, nextInDistrict, starsAt, UNLOCK_AFTER, type AllProgress } from '../lib/unbound/progress';
 import { OUTFITS, outfitsOwned } from '../lib/unbound/unlocks';
 import { loadOutfit } from '../lib/unbound/settings';
@@ -148,6 +148,15 @@ export default function IndiaUnboundScreen() {
   const reload = useCallback(() => { void loadAll().then(setAll); }, []);
   useEffect(reload, [reload]);
   const play = (n: number) => nav.openLevel({ level: String(n) });
+  // a story mission's district loads first (round 22: stories load one district at a time)
+  const [readyCase, setReadyCase] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
+  useEffect(() => {
+    if (!playing) return;
+    let alive = true; setLoadFailed(false);
+    ensureCase(playing).then(() => { if (alive) setReadyCase(playing); }).catch(() => { if (alive) setLoadFailed(true); });
+    return () => { alive = false; };
+  }, [playing]);
   const playSpecial = (k: 'daily' | 'weekly' | 'endless') => nav.openLevel(k === 'endless' ? { special: k, k: String(endlessNext()) } : { special: k });
   const [settings, setSettings] = useState(false);
   const [age, setAge] = useState(() => !ageSeen());
@@ -162,6 +171,11 @@ export default function IndiaUnboundScreen() {
       {special && !age ? (
         <CaseView key={`${special.kind}:${special.period ?? special.k}`} caseNo={special.def.n} all={all} special={special} onSaved={reload} onMap={() => nav.toMap()}
           onNext={() => nav.openLevel({ special: 'endless', k: String((special.k ?? 1) + 1) })} />
+      ) : playing > 0 && !age && readyCase !== playing ? (
+        <div className="flex-1 flex flex-col items-center justify-center gap-3 px-6 text-center">
+          <p className="text-white/70 text-sm">{loadFailed ? t('loadFailed') : t('loading')}</p>
+          {loadFailed && <button onClick={() => nav.toMap()} className="px-5 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">{t('cases')}</button>}
+        </div>
       ) : playing > 0 && !age ? (
         <CaseView key={playing} caseNo={playing} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
