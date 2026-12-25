@@ -33,11 +33,11 @@ export const BAGS: BagInfo[] = [
 ];
 
 export type Quality = 'auto' | 'low' | 'medium' | 'high';
-export interface Gear { outfit: string; bag: Bag; quality?: Quality }
+export interface Gear { outfit: string; bag: Bag; quality?: Quality; announce?: boolean }
 const KEY = 'train_gear_v1';
 export function loadGear(): Gear {
-  try { const g = JSON.parse(localStorage.getItem(KEY) || '{}'); return { outfit: typeof g.outfit === 'string' ? g.outfit : 'office', bag: BAGS.some((b) => b.id === g.bag) ? g.bag : 'tiffin', quality: ['auto', 'low', 'medium', 'high'].includes(g.quality) ? g.quality : 'auto' }; }
-  catch { return { outfit: 'office', bag: 'tiffin', quality: 'auto' }; }
+  try { const g = JSON.parse(localStorage.getItem(KEY) || '{}'); return { outfit: typeof g.outfit === 'string' ? g.outfit : 'office', bag: BAGS.some((b) => b.id === g.bag) ? g.bag : 'tiffin', quality: ['auto', 'low', 'medium', 'high'].includes(g.quality) ? g.quality : 'auto', announce: g.announce !== false }; }
+  catch { return { outfit: 'office', bag: 'tiffin', quality: 'auto', announce: true }; }
 }
 export function saveGear(g: Gear) { try { localStorage.setItem(KEY, JSON.stringify(g)); } catch { /* ignore */ } }
 export const moveOpen = (m: MoveInfo, done: number) => done >= m.opensAt;

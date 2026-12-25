@@ -1,10 +1,12 @@
 /**
- * Local Train Rush — game text. English now; Hindi, Telugu, Tamil and Kannada
- * join in round 7 (for a native speaker to check). The language is the same
+ * Local Train Rush — game text in English, Hindi, Telugu, Tamil and Kannada
+ * (the four joined in round 7, for a native speaker to check: i18nLangs.ts). The language is the same
  * one picked in the other games (one choice for all).
  */
 import { useEffect, useState } from 'react';
 import { getLang, LANGS, setLang, type Lang } from '../awaaz/i18n';
+import { LANG_ROWS } from './i18nLangs';
+import { LINES } from './lines';
 
 export { getLang, setLang, LANGS, type Lang };
 
@@ -107,6 +109,13 @@ export const T: Record<string, Row> = {
   dip: ['Dip'],
   step: ['Step'],
   wave: ['Wave'],
+  qualityLine: ['On a slow phone, pick "Light": fewer things are drawn and the game runs smoothly.'],
+  language: ['Language'],
+  nativeNote: ['The Hindi, Telugu, Tamil and Kannada text is still being checked.'],
+  announce: ['Station announcements'],
+  announceLine: ['The station name and "stand clear of the doors", in your phone\'s own voice.'],
+  ann_arrive: ['Next station: {s}. Doors will open on the platform side.'],
+  ann_closing: ['Please stand clear of the doors.'],
   dailyTitle: ['Today\'s rush'],
   dailyLine: ['The same station for everyone today. Your moves are checked on the server.'],
   dailyBest: ['Your best today: {s} · rank {r} of {n}'],
@@ -116,6 +125,9 @@ export const T: Record<string, Row> = {
   dailyOffline: ['You\'re offline, so this run wasn\'t checked.'],
   dailySignin: ['Sign in to put today\'s rush on the board.'],
 };
+
+for (const l of LINES) T[`lt_${l.n}`] = [l.time];
+for (const [k, row] of Object.entries(LANG_ROWS)) if (T[k]) T[k] = [T[k][0], ...row];
 
 const IDX: Record<string, number> = { en: 0, hi: 1, te: 2, ta: 3, kn: 4 };
 export function tr(lang: Lang, key: string, vars: Record<string, string | number> = {}): string {
