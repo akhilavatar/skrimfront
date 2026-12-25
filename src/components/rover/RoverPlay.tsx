@@ -14,6 +14,9 @@ import { toArcade } from '../../lib/rover/results';
 import type { Renderer } from '../../lib/rover/render3d';
 import { RoverSound } from '../../lib/rover/sound';
 import { looksOf } from '../../lib/rover/looks';
+import { scienceAt, type SciNote } from '../../lib/rover/science';
+import { loadSpaceGate, markNoteSeen, noteSeen, visible } from '../../lib/space/notesGate';
+import { PLACE_SIZE } from '../../lib/rover/maker';
 import { SlowMo } from '../../lib/soft/spring';
 
 type Key = 'l' | 'r' | 'f' | 'b';
@@ -29,6 +32,18 @@ export function RoverPlay({ level, running, settings, quality, soundOn, t, onEnd
   useEffect(() => () => { soundRef.current?.dispose(); }, []);
   useEffect(() => { soundRef.current?.setOn(soundOn); }, [soundOn]);
   const slow = useRef(new SlowMo());
+  // a short Moon-science note for this drive, if there is one and it has been checked (or as a draft on a test server)
+  const [note, setNote] = useState<{ n: SciNote; draft: boolean } | null>(null);
+  useEffect(() => {
+    if (level.id <= 0) return;
+    const r = Math.ceil(level.id / PLACE_SIZE), local = level.id - (r - 1) * PLACE_SIZE;
+    const x = scienceAt(r, local);
+    if (!x || noteSeen(x.id)) return;
+    let alive = true;
+    void loadSpaceGate().then((g) => { if (!alive) return; const v = visible(x.id, g); if (v.show) setNote({ n: x, draft: v.draft }); });
+    return () => { alive = false; };
+  }, [level.id]);
+  useEffect(() => { if (running && note) markNoteSeen(note.n.id); }, [running, note]);
   const [, setTick] = useState(0);
   const ended = useRef(false);
 
@@ -104,6 +119,12 @@ export function RoverPlay({ level, running, settings, quality, soundOn, t, onEnd
   return (
     <div className="absolute inset-0">
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
+      {!running && note && (
+        <div className="absolute inset-x-3 top-[calc(env(safe-area-inset-top)+4.4rem)] z-30 rounded-2xl bg-zinc-900/90 text-white px-3 py-2 text-xs pointer-events-none border border-amber-400/40">
+          <p className="font-black text-sm text-amber-300">🔭 {note.n.title}{note.draft && <span className="ml-2 text-[10px] font-bold text-red-300">{t('draft')}</span>}</p>
+          <p className="mt-0.5 leading-snug">{note.n.text}</p>
+        </div>
+      )}
       {running && (
         <>
           <div className="absolute inset-x-3 top-[calc(env(safe-area-inset-top)+4.4rem)] grid grid-cols-3 gap-1.5 pointer-events-none text-center">
