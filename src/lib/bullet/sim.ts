@@ -12,8 +12,8 @@
  */
 export const FPS = 60;
 export const DT = 1 / FPS;
-/** The longest a level may run (5 minutes). */
-export const MAX_FRAMES = 300 * FPS;
+/** The longest a level may run (7 minutes). */
+export const MAX_FRAMES = 420 * FPS;
 
 /** power, coast or brake */
 export type Lever = 'g' | 'n' | 'b';
