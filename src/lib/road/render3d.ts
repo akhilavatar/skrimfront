@@ -108,13 +108,20 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
   const trees: THREE.Matrix4[] = [], trunks: THREE.Matrix4[] = [], bushes: THREE.Matrix4[] = [];
   let r = l.seed * 9301 + 49297;
   const rnd = () => { r = (r * 9301 + 49297) % 233280; return r / 233280; };
-  const gapT = low ? 14 : 8;
+  // a forest is thicker; tea gardens are neat rows of bushes on the slopes
+  const gapT = (low ? 14 : 8) * (look.scenery === 'forest' ? 0.55 : 1);
+  if (look.scenery === 'tea') {
+    for (let s = 0; s < track.length + 200; s += low ? 6 : 3) for (const side of [-1, 1]) for (let row = 0; row < (low ? 3 : 6); row++) {
+      const [x, y, z, h] = at(s, side * (EDGE + 3 + row * 2.4));
+      bushes.push(m4(x, y + 0.35 + row * 0.25, z, h));
+    }
+  }
   for (let s = 0; s < track.length + 200; s += gapT) {
     for (const side of [-1, 1]) {
       if (rnd() < 0.35) continue;
-      const d = side * (EDGE + 4 + rnd() * 30);
+      const d = side * (EDGE + (look.scenery === 'tea' ? 18 : 4) + rnd() * 30);
       const [x, y, z, h] = at(s + rnd() * gapT, d);
-      if (look.scenery === 'tea' || (look.scenery === 'river' && rnd() < 0.5)) { bushes.push(m4(x, y + 0.4, z, h)); continue; }
+      if (look.scenery === 'river' && rnd() < 0.5) { bushes.push(m4(x, y + 0.4, z, h)); continue; }
       if (look.scenery === 'desert' && rnd() < 0.7) { bushes.push(m4(x, y + 0.3, z, h, 0.6)); continue; }
       const sc = 0.7 + rnd() * 0.8;
       trees.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + 3 * sc, z), new THREE.Quaternion(), new THREE.Vector3(sc, sc, sc)));
@@ -128,6 +135,22 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
     const [x, y, z] = at(s, side * (140 + rnd() * 240));
     const hill = new THREE.Mesh(hillGeo, mat(l.snow || look.scenery === 'pass' ? '#e2e8f0' : look.hill));
     const sc = 0.6 + rnd() * 1.6; hill.scale.set(sc, sc * (0.8 + rnd()), sc); hill.position.set(x, y - 5, z); scene.add(hill);
+  }
+  // fireflies in the forest at night; a waterfall down the rock in the ghats
+  if (l.night && look.scenery === 'forest' && !low) {
+    const n = 80, pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { const [x, y, z] = at(rnd() * track.length, (rnd() < 0.5 ? -1 : 1) * (EDGE + 2 + rnd() * 12)); pos[i * 3] = x; pos[i * 3 + 1] = y + 0.5 + rnd() * 2.5; pos[i * 3 + 2] = z; }
+    const g = keep(new THREE.BufferGeometry()); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    scene.add(new THREE.Points(g, keep(new THREE.PointsMaterial({ color: '#fef08a', size: 0.18 }))));
+  }
+  if (look.scenery === 'ghat' || look.scenery === 'monsoon') {
+    for (let i = 0; i < track.segs.length; i++) {
+      const sg = track.segs[i];
+      if (!sg.blind || i % 2) continue;
+      const [x, y, z, h] = at(track.starts[i] + sg.len / 2, (sg.k > 0 ? 1 : -1) * (EDGE + 2.5));
+      const fall = new THREE.Mesh(keep(new THREE.PlaneGeometry(1.6, 9)), new THREE.MeshLambertMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
+      fall.position.set(x, y + 4.5, z); fall.rotation.y = -h + Math.PI / 2; scene.add(fall); disposables.push(fall.material as THREE.Material);
+    }
   }
   if (look.scenery === 'river' || look.scenery === 'ford') {
     const water = new THREE.Mesh(keep(new THREE.PlaneGeometry(4000, 4000)), new THREE.MeshLambertMaterial({ color: '#38bdf8', transparent: true, opacity: 0.85 }));
