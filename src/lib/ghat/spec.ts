@@ -5,7 +5,9 @@
 import type { ArcadeSpec } from '../arcade/spec';
 import { makeProgress, kindAt } from '../arcade/progress';
 import { makeShare } from '../arcade/share';
-import { getRide, levelsAvailable, ROUTE_SIZE, weeklyRide } from './levels';
+import { getRide, levelsAvailable, ROUTE_SIZE, ROUTES_MADE } from './levels';
+import { dailyRide, weeklyRide } from './daily';
+import { unlockText } from './unlocks';
 import { ROUTE_COLOR } from './routes';
 import { useT } from './i18n';
 import type { RoadLevel } from '../road/sim';
@@ -24,7 +26,9 @@ export const GHAT: ArcadeSpec<RoadLevel> = {
   partColor: (n) => ROUTE_COLOR[(n - 1) % 10],
   levelsAvailable,
   getLevel: getRide,
-  weeklyLevel: weeklyRide,
+  dailyLevel: (day) => dailyRide(day, ROUTES_MADE),
+  weeklyLevel: (week) => weeklyRide(week, ROUTES_MADE),
+  unlockText,
   kindOf: (l) => kindAt(((l.id - 1) % ROUTE_SIZE) + 1),
   goalText: (t, l) => (l.goal.kind === 'left' ? t('goal_left', { n: l.goal.pct }) : t(`goal_${l.goal.kind}`)),
   helpKeys: ['help1', 'help2', 'help3'],

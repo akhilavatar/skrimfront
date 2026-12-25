@@ -8,11 +8,12 @@ import { withPar, type Goal, type RoadLevel } from '../road/sim';
 import { timed, type TimedPlan } from '../road/place';
 import type { Seg } from '../road/track';
 import { routeOf } from './routes';
+import { rideAt } from './maker';
 
 export const ROUTE_SIZE = 1_000;
 export const ROUTE_COUNT = 10;
-/** Routes whose rides are made so far (0 until the road maker arrives). */
-export const ROUTES_MADE = 0;
+/** Routes whose rides are made so far. */
+export const ROUTES_MADE = 1;
 
 export const kmh = (k: number) => Math.round((k / 3.6) * 100) / 100;
 const S = (len: number, g = 0): Seg => ({ len, k: 0, g });
@@ -54,15 +55,9 @@ const cache = new Map<number, RoadLevel>();
 export function getRide(n: number): RoadLevel {
   if (!Number.isInteger(n) || n < 1 || n > levelsAvailable()) throw new Error(`No ride ${n}`);
   const hit = cache.get(n); if (hit) return hit;
-  const l = HAND[n - 1]();
+  const route = Math.ceil(n / ROUTE_SIZE), local = n - (route - 1) * ROUTE_SIZE;
+  const l = n <= HAND.length ? HAND[n - 1]() : rideAt(route, local);
   if (cache.size > 300) cache.clear();
   cache.set(n, l);
   return l;
-}
-
-/** This week's challenge, the same for everyone (until the road maker arrives, one of the first rides). */
-export function weeklyRide(week: string): RoadLevel {
-  let h = 0;
-  for (let i = 0; i < week.length; i++) h = (h * 31 + week.charCodeAt(i)) % 1_000_003;
-  return { ...getRide(5 + (h % (HAND.length - 4))), kind: 'challenge' };
 }
