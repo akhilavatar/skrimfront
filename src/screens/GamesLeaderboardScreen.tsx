@@ -55,7 +55,8 @@ const GAMES_INFO: Record<string, { title: string, icon: string }> = {
     "sanjeevani": { title: "Sanjeevani · people rescued", icon: "🌿" },
     "unbound": { title: "India Unbound · cases", icon: "🕵️" },
     "platestack": { title: "Shaadi Plate Stack · plates", icon: "🍛" },
-    "localtrain": { title: "Local Train Rush · stations", icon: "🚆" }
+    "localtrain": { title: "Local Train Rush · stations", icon: "🚆" },
+    "bullettrain": { title: "Bullet Train Sprint · stations", icon: "🚄" }
 };
 
 type TimeFilter = 'today' | 'week' | 'all';
