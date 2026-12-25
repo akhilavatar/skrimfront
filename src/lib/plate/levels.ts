@@ -13,7 +13,7 @@ import { SEEDS } from './seeds';
 export { WEDDING_SIZE };
 export const WEDDING_COUNT = 10;
 /** Weddings whose plates are made so far. */
-export const WEDDINGS_MADE = 1;
+export const WEDDINGS_MADE = 5;
 
 const line = (kinds: DishKind[], start = 1.5, gap = 1.3) => kinds.map((kind, i) => ({ kind, at: start + i * gap }));
 const kid = (at: number, push: number): Bump => ({ at, push, who: 'kid' });

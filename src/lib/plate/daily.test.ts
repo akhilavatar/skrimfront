@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dailyPlate, decode, encode, plateDay, plateWeek } from './daily';
 import { carefulInputs, replay, result } from './sim';
+import { WEDDINGS_MADE } from './levels';
 
 describe('Shaadi Plate Stack daily plate', () => {
   it('the day changes at 6 AM India time and the week on Monday', () => {
@@ -11,8 +12,8 @@ describe('Shaadi Plate Stack daily plate', () => {
   it('30 days of daily plates are the same each time and can be finished; replays match', () => {
     for (let i = 0; i < 30; i++) {
       const day = new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10);
-      const p = dailyPlate(day, 1);
-      expect(JSON.stringify(dailyPlate(day, 1))).toBe(JSON.stringify(p));
+      const p = dailyPlate(day, WEDDINGS_MADE);
+      expect(JSON.stringify(dailyPlate(day, WEDDINGS_MADE))).toBe(JSON.stringify(p));
       const run = carefulInputs(p);
       expect(result(p, run.state).won).toBe(true);
       const back = decode(encode(run.inputs));
