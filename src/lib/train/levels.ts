@@ -13,7 +13,7 @@ import { SEEDS } from './seeds';
 export const LINE_SIZE = 1_000;
 export const LINE_COUNT = 10;
 /** Lines whose stations are made so far. */
-export const LINES_MADE = 1;
+export const LINES_MADE = 5;
 
 /** People: where they stand, how big and heavy they are, how fast they move. */
 export function person(r: Rand, kind: Kind, x: number, y: number): Person {
