@@ -8,6 +8,7 @@ import { makeShare } from '../arcade/share';
 import { getRush, levelsAvailable, PLACE_SIZE, PLACES_MADE, weeklyRush } from './levels';
 import { dailyRush } from './daily';
 import { unlockText } from './unlocks';
+import { UPGRADE_GROUPS, applyStall } from './stall';
 import { PLACE_COLOR } from './places';
 import { useT } from './i18n';
 import type { ChaiLevel } from './sim';
@@ -35,6 +36,8 @@ export const CHAI: ArcadeSpec<ChaiLevel> = {
   madeUpKey: 'madeUp',
   Play: ChaiPlay,
   settingsKey: 'chai_settings_v1',
+  picks: UPGRADE_GROUPS,
+  applySettings: applyStall,
   xText: (t, x) => t('xText', { n: Math.round(x) }),
   xMax: 99_999,
   scoreTypes: { play: 'chai_play', weekly: 'chai_weekly' },

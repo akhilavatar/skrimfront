@@ -10,16 +10,17 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PlayProps } from '../../lib/arcade/spec';
 import type { Input } from '../../lib/arcade/inputs';
-import { COUNTER, DRINKS, DT, PERFECT, SNACKS, initState, result as resultOf, step, type ChaiLevel, type ChaiState } from '../../lib/chai/sim';
+import { brewOf, COUNTER, DRINKS, DT, PERFECT, SNACKS, initState, result as resultOf, step, type ChaiLevel, type ChaiState } from '../../lib/chai/sim';
 import { toArcade } from '../../lib/chai/results';
 import type { Renderer } from '../../lib/chai/render3d';
 import { ChaiSound } from '../../lib/chai/sound';
+import { addTakings, openChain, type Chain } from '../../lib/chai/chain';
 
 const DRINK_EMOJI = ['🥛', '☕', '🫚', '🌿', '☕', '🍋', '🌱', '🍵'];
 const SNACK_EMOJI = ['', '🍞', '🥟', '🍔', '🍪', '🧆', '🥐'];
 const SNACK_KEYS = ['KeyA', 'KeyS', 'KeyD', 'KeyG', 'KeyH', 'KeyJ'];
 
-export function ChaiPlay({ level, running, quality, soundOn, t, onEnd }: PlayProps<ChaiLevel>) {
+export function ChaiPlay({ level, running, settings, quality, soundOn, t, onEnd }: PlayProps<ChaiLevel>) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const stRef = useRef<ChaiState>(initState(level));
@@ -42,6 +43,10 @@ export function ChaiPlay({ level, running, quality, soundOn, t, onEnd }: PlayPro
     window.setTimeout(() => setPops((p) => p.filter((x) => x.id !== id)), 1100);
   };
   const [glow, setGlow] = useState(0);
+  // your chain: what your stalls took while you were away (only for your own rush hours, not daily or group ones)
+  const own = level.id > 0;
+  const [chain, setChain] = useState<{ chain: Chain; away: number } | null>(null);
+  useEffect(() => { if (own) setChain(openChain(level.part, settings.picks.helper === 'helper')); }, [own, level.part, settings.picks.helper]);
 
   useEffect(() => {
     let alive = true;
@@ -88,7 +93,7 @@ export function ChaiPlay({ level, running, quality, soundOn, t, onEnd }: PlayPro
       if (s.done) {
         if (!endAt) { endAt = secs; const r = resultOf(level, s); sound().done(r.won); }
         if (secs - endAt < 1.2) { raf = requestAnimationFrame(loop); return; }
-        if (!ended.current) { ended.current = true; onEnd(toArcade(t, level, resultOf(level, s)), record.current); }
+        if (!ended.current) { ended.current = true; if (own) addTakings(s.earned); onEnd(toArcade(t, level, resultOf(level, s)), record.current); }
         return;
       }
       raf = requestAnimationFrame(loop);
@@ -116,6 +121,15 @@ export function ChaiPlay({ level, running, quality, soundOn, t, onEnd }: PlayPro
   return (
     <div className="absolute inset-0">
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
+      {!running && chain && (
+        <div className="absolute inset-x-3 top-[calc(env(safe-area-inset-top)+4.4rem)] rounded-2xl bg-black/65 text-white px-3 py-2 text-xs pointer-events-none">
+          <p className="font-black text-amber-300 text-sm">☕ {t('chainTitle')}</p>
+          <p>{t('chainLine', { n: chain.chain.stalls, m: chain.chain.taken })}</p>
+          {chain.away > 0 && <p className="text-emerald-300 font-bold">{t('awayLine', { n: chain.away })}</p>}
+          {settings.picks.helper === 'helper' && <p className="text-white/80">{t('helperLine')}</p>}
+          <p className="text-white/60 mt-1">{t('upgradesHint')}</p>
+        </div>
+      )}
       {running && (
         <>
           {/* the orders at the counter: tap one to serve */}
@@ -151,7 +165,7 @@ export function ChaiPlay({ level, running, quality, soundOn, t, onEnd }: PlayPro
             <div className="flex gap-1.5 justify-center">
               {st.stoves.map((s, j) => {
                 if (!s) return <div key={j} className="w-24 h-14 rounded-xl border-2 border-dashed border-white/30" />;
-                const brew = DRINKS[s.drink].brew, ready = s.t >= brew, perfect = ready && s.t < brew + PERFECT;
+                const brew = brewOf(level, s.drink), ready = s.t >= brew, perfect = ready && s.t < brew + PERFECT;
                 return (
                   <div key={j} className={`w-24 h-14 rounded-xl px-1.5 py-1 relative ${perfect ? 'bg-emerald-500 text-black' : ready ? 'bg-amber-400 text-black' : 'bg-black/60 text-white'}`}>
                     <p className="text-[11px] font-black leading-tight truncate">{DRINK_EMOJI[s.drink]} {t(`d_${DRINKS[s.drink].id}`)}</p>

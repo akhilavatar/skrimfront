@@ -6,7 +6,7 @@
  * only DRAWS: every rule is in sim.ts.
  */
 import * as THREE from 'three';
-import { COUNTER, DRINKS, PERFECT, type ChaiLevel, type ChaiState } from './sim';
+import { brewOf, COUNTER, PERFECT, type ChaiLevel, type ChaiState } from './sim';
 import { placeOf } from './places';
 
 export interface RenderOptions { quality: 'low' | 'medium' | 'high'; size?: { w: number; h: number }; stall?: string; cloth?: string }
@@ -136,7 +136,7 @@ export function create3D(canvas: HTMLCanvasElement, l: ChaiLevel, opts: RenderOp
       const s = st.stoves[j];
       kettles[j].visible = !!s;
       flames[j].visible = !!s;
-      const ready = s && s.t >= DRINKS[s.drink].brew, perfect = ready && s!.t < DRINKS[s!.drink].brew + PERFECT;
+      const ready = s && s.t >= brewOf(l, s.drink), perfect = ready && s!.t < brewOf(l, s!.drink) + PERFECT;
       (glows[j].material as THREE.MeshBasicMaterial).opacity = perfect ? 0.55 + 0.35 * Math.sin(t * 10) : ready ? 0.25 : 0;
       (glows[j].material as THREE.MeshBasicMaterial).color.set(perfect ? '#22c55e' : '#f59e0b');
       if (s) kettles[j].position.y = ready ? 0 : Math.abs(Math.sin(t * 18)) * 0.01;
