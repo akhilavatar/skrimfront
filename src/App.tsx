@@ -283,6 +283,11 @@ function AppContent() {
 
   // Connect to the real-time calling signaling server once we know who's
   // logged in, so incoming audio/video calls can ring this device.
+  // Skrim Rail round 16: pushes in the phone apps (does nothing on the web)
+  React.useEffect(() => {
+    if (currentUser?.id) void import("./lib/nativePush").then((m) => m.startNativePush(navigate)).catch(() => undefined);
+  }, [currentUser?.id, navigate]);
+
   React.useEffect(() => {
     if (currentUser?.id) {
       initCallEngine(currentUser.id);

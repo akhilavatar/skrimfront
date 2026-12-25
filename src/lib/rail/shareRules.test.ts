@@ -42,3 +42,12 @@ describe('admin stop times (round 12)', () => {
     expect(parseStopTime('25:00')).toBeUndefined();
   });
 });
+
+describe('phone push taps (round 16)', () => {
+  it('a Skrim Rail alert opens its train; anything else opens Signal', async () => {
+    const { pushTarget } = await import('../pushTarget');
+    expect(pushTarget({ railTrain: '12723' })).toBe('/rail/train/12723');
+    expect(pushTarget({ railTrain: '../x' })).toBe('/signal');
+    expect(pushTarget(undefined)).toBe('/signal');
+  });
+});

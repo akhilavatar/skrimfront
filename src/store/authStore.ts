@@ -78,6 +78,13 @@ async function performSignOut(set: AuthSet, get: AuthGet, opts?: { stay?: boolea
     set({ isLoading: true });
     // Low round 8 (SIG-B15): this phone stops getting this account's
     // notifications once they sign out. Best effort, never blocks sign-out.
+    // Skrim Rail round 16: in the phone apps, the FCM token goes too (at most 3 s).
+    if (accessToken) {
+      await Promise.race([
+        import('../lib/nativePush').then((m) => m.stopNativePush()).catch(() => undefined),
+        new Promise((r) => setTimeout(r, 3000)),
+      ]);
+    }
     if (accessToken) {
       try {
         if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
