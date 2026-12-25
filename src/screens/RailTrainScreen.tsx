@@ -33,7 +33,10 @@ import { RailShareSheet } from '../components/rail/RailShareSheet';
 import { RailSharingBar, useRailSharing } from '../components/rail/RailSharingBar';
 import type { RailMapMarker } from '../components/rail/RailMap';
 import { can3D, prefers3D, setPrefers3D, RAIL_3D_KEY } from '../lib/threeD';
-import type { Glide } from '../lib/rail3d/trainMath';
+import { replayGlide, runSpan, type Glide } from '../lib/rail3d/trainMath';
+import { cumulativeKm, pointAtKm, type LonLat } from '../lib/rail/geo';
+import { pickRunDate } from '../lib/rail/estimate';
+import { runTimeMs, clockOf } from '../lib/rail/time';
 import { Scene3D } from '../components/jyotish/Scene3D';
 import type { RibbonData } from '../lib/rail3d/ribbon';
 import { railSceneWords } from '../lib/rail3d/words';
@@ -60,6 +63,9 @@ export default function RailTrainScreen() {
   const [map3d, setMap3d] = useState(() => prefers3D(RAIL_3D_KEY, false));
   const toggle3d = () => setMap3d((v) => { setPrefers3D(!v, RAIL_3D_KEY); return !v; });
   const [showRibbon, setShowRibbon] = useState(false);
+  // 3D round R3: follow the train, and replay the trip from the timetable
+  const [follow, setFollow] = useState(false);
+  const [replayMin, setReplayMin] = useState<number | null>(null);
   const [live, setLive] = useState<LiveView | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const sharing = useRailSharing();
@@ -123,7 +129,7 @@ export default function RailTrainScreen() {
     return () => { alive = false; if (timer) clearTimeout(timer); };
   }, [number, reload]);
 
-  const markers = useMemo<RailMapMarker[]>(
+  const liveMarkers = useMemo<RailMapMarker[]>(
     () => (live && live.lat !== null && live.lon !== null && live.state === 'running'
       ? [{ kind: 'train', lat: live.lat, lon: live.lon, label: t(`lbl_${live.label}`) }]
       : []),
@@ -131,12 +137,31 @@ export default function RailTrainScreen() {
     [live, lang],
   );
   // 3D round R2: what the 3D train needs to glide between live updates
-  const glide = useMemo<Glide | null>(() => {
+  const liveGlide = useMemo<Glide | null>(() => {
     if (!live || !data || live.state !== 'running' || live.km === null) return null;
     const kmByStop = route && route.stopKm?.length === data.stops.length ? route.stopKm : data.stops.map((s) => s.km);
     const fixMs = Date.parse(live.computedAt) - (live.ageSec ?? 0) * 1000;
     return { fixKm: live.km, fixMs: Number.isFinite(fixMs) ? fixMs : Date.now(), stops: data.stops, kmByStop, runDate: live.runDate, delayMin: live.delayMin, running: true };
   }, [live, data, route]);
+  // 3D round R3: the replay run (today's run, or the next one) and the train's place at the slider's minute
+  const span = useMemo(() => (data ? runSpan(data.stops) : null), [data]);
+  const replayRunDate = live?.runDate ?? (data ? pickRunDate(data.stops, data.train.runDays ?? 127, Date.now()) : null);
+  const replay = useMemo<Glide | null>(() => {
+    if (replayMin === null || !data || !replayRunDate) return null;
+    const kmByStop = route && route.stopKm?.length === data.stops.length ? route.stopKm : data.stops.map((s) => s.km);
+    return replayGlide(data.stops, kmByStop, replayRunDate, replayMin, live?.delayMin ?? 0, runTimeMs);
+  }, [replayMin, data, route, replayRunDate, live?.delayMin]);
+  const glide = replayMin !== null ? replay : liveGlide;
+  const replayPoint = useMemo<LonLat | null>(() => {
+    if (!replay || !route || route.points.length < 2) return null;
+    const line = route.points as LonLat[];
+    return pointAtKm(line, cumulativeKm(line), replay.fixKm);
+  }, [replay, route]);
+  const markers = useMemo<RailMapMarker[]>(
+    () => (replayMin !== null ? (replayPoint ? [{ kind: 'train' as const, lon: replayPoint[0], lat: replayPoint[1], label: t('replay') }] : []) : liveMarkers),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- t is a new function each render; lang covers it
+    [replayMin, replayPoint, liveMarkers, lang],
+  );
   // 3D round R4: the 3D route line's data
   const ribbonData = useMemo<RibbonData | null>(() => {
     if (!data) return null;
@@ -296,6 +321,8 @@ export default function RailTrainScreen() {
                     nextCode={live?.state === 'running' ? live.nextCode : null}
                     glide={glide}
                     terrain={mapCfg.terrain ?? null}
+                    follow={follow && replayMin === null}
+                    onFollowEnd={() => setFollow(false)}
                   />
                 </Suspense>
               )}
@@ -304,7 +331,41 @@ export default function RailTrainScreen() {
                   <button type="button" onClick={toggle3d} aria-pressed={map3d} className="min-h-11 rounded-full bg-white/10 hover:bg-white/15 px-4 text-sm font-bold">
                     {map3d ? t('mapFlat') : t('map3d')}
                   </button>
-                  {map3d && <p className="text-xs text-white/60 flex-1">{t('map3dHint')}</p>}
+                  {map3d && liveGlide && replayMin === null && (
+                    <button type="button" onClick={() => setFollow((v) => !v)} aria-pressed={follow} className="min-h-11 rounded-full bg-neon-blue/15 hover:bg-neon-blue/25 px-4 text-sm font-bold">
+                      {follow ? t('followStop') : t('follow')}
+                    </button>
+                  )}
+                  {map3d && !follow && <p className="text-xs text-white/60 flex-1">{t('map3dHint')}</p>}
+                </div>
+              )}
+              {route !== undefined && span && replayRunDate && (
+                <div className="flex flex-col gap-1.5">
+                  {replayMin === null ? (
+                    <button type="button" onClick={() => { setFollow(false); setReplayMin(span.from); }} className="self-start min-h-11 rounded-full bg-white/10 hover:bg-white/15 px-4 text-sm font-bold">
+                      {t('replay')}
+                    </button>
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-2">
+                        <button type="button" onClick={() => setReplayMin(null)} className="min-h-11 rounded-full bg-emerald-400/15 hover:bg-emerald-400/25 px-4 text-sm font-bold">{t('replayLive')}</button>
+                        <p className="text-xs font-bold text-white/80" aria-live="polite">
+                          {t('replayAt', { t: istClock(runTimeMs(replayRunDate, replayMin) + (live?.delayMin ?? 0) * 60_000) ?? '', d: t('dayN', { n: clockOf(replayMin).day }) })}
+                        </p>
+                      </div>
+                      <input
+                        type="range"
+                        min={span.from}
+                        max={span.to}
+                        step={1}
+                        value={replayMin}
+                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => setReplayMin(Number(e.target.value))}
+                        aria-label={t('replaySlider')}
+                        className="w-full min-h-11 accent-[#00F0FF]"
+                      />
+                      <p className="text-xs text-white/60">{t('replayHint')}</p>
+                    </>
+                  )}
                 </div>
               )}
               {route === null && <p className="text-xs text-white/60">{t('noRoute')}</p>}

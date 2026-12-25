@@ -71,3 +71,26 @@ export function metresPerPixel(lat: number, zoom: number): number {
 export function carLengthM(lat: number, zoom: number, minPx = 13): number {
   return Math.max(24, metresPerPixel(lat, zoom) * minPx);
 }
+
+/**
+ * 3D round R3 — replay: where the timetable (shifted by a delay) puts the
+ * train at minute `min` of the run (minutes from the run date's midnight,
+ * IST, as the timetable counts them). Static: running is false, so the 3D
+ * train doesn't glide on.
+ */
+export function replayGlide(stops: EstStop[], kmByStop: Array<number | null>, runDate: string, min: number, delayMin: number, runTimeMs: (d: string, m: number) => number): Glide | null {
+  const at = runTimeMs(runDate, min) + delayMin * 60_000;
+  const e = estimateAt(stops, kmByStop, runDate, at, delayMin);
+  if (e.km === null) return null;
+  return { fixKm: e.km, fixMs: at, stops, kmByStop, runDate, delayMin, running: false };
+}
+
+/** The first and last timetable minutes of a run (for the replay slider). */
+export function runSpan(stops: EstStop[]): { from: number; to: number } | null {
+  if (stops.length < 2) return null;
+  const from = stops[0].dep ?? stops[0].arr;
+  const last = stops[stops.length - 1];
+  const to = last.arr ?? last.dep;
+  if (from === null || to === null || to <= from) return null;
+  return { from, to };
+}
