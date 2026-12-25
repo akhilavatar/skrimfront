@@ -20,6 +20,10 @@
  * 3D round R5: in 3D, when the server offers a ground-height file
  * (`terrain`), the ground rises into real hills and ghats, lightly shaded,
  * and the 3D train rides on the ground. Its credit line joins the others.
+ *
+ * 3D round R3: `follow` keeps the camera just behind the train, turned the
+ * way it runs (every 3 s; jumps instead of flying with reduced motion). A
+ * drag or turn by the person stops following (onFollowEnd).
  */
 import React, { useEffect, useRef, useState } from 'react';
 import maplibregl, { type GeoJSONSource, type StyleSpecification } from 'maplibre-gl';
@@ -27,7 +31,8 @@ import { Protocol } from 'pmtiles';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { pillarFeatures } from '../../lib/rail/pillars';
 import { reducedMotion } from '../../lib/threeD';
-import type { Glide } from '../../lib/rail3d/trainMath';
+import { carPlaces, glideKm, type Glide } from '../../lib/rail3d/trainMath';
+import { cumulativeKm } from '../../lib/rail/geo';
 import type { TrainLayer } from '../../lib/rail3d/trainLayer';
 import type { RailTerrain } from '../../lib/railApi';
 import { escapeHtml } from '../../lib/rail/pillars';
@@ -52,6 +57,9 @@ export interface RailMapProps {
   glide?: Glide | null;
   /** 3D round R5: hills under the 3D map. */
   terrain?: RailTerrain | null;
+  /** 3D round R3: keep the camera behind the train. */
+  follow?: boolean;
+  onFollowEnd?: () => void;
 }
 
 let protocolAdded = false;
@@ -96,7 +104,7 @@ export function railMapStyle(pmtilesUrl: string | null, glyphsUrl: string | null
 
 const fc = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features });
 
-export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyphsUrl, label, className = '', mode3d = false, nextCode = null, glide = null, terrain = null }: RailMapProps) {
+export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyphsUrl, label, className = '', mode3d = false, nextCode = null, glide = null, terrain = null, follow = false, onFollowEnd }: RailMapProps) {
   const box = useRef<HTMLDivElement | null>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const pins = useRef<maplibregl.Marker[]>([]);
@@ -255,6 +263,34 @@ export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyph
   }, [want3dTrain, pmtilesUrl, glyphsUrl, terrain?.url]);
   useEffect(() => { trainRef.current?.setLine(points); }, [points, train3dOn]);
   useEffect(() => { trainRef.current?.setGlide(glide); }, [glide, train3dOn]);
+
+  // 3D round R3: follow the train
+  const followEndRef = useRef(onFollowEnd);
+  followEndRef.current = onFollowEnd;
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !follow || !mode3d || !glide || points.length < 2) return;
+    const cum = cumulativeKm(points);
+    const tick = () => {
+      const p = carPlaces(points, cum, glideKm(glide, Date.now()), 0.5, 1)[0];
+      if (!p) return;
+      const cam = { center: [p.lon, p.lat] as [number, number], bearing: p.bearing, pitch: 65, zoom: Math.max(m.getZoom(), 12.5) };
+      if (reducedMotion()) m.jumpTo(cam); else m.easeTo({ ...cam, duration: 1800 });
+    };
+    tick();
+    const timer = setInterval(tick, 3000);
+    // A drag or turn by the person (not our own camera moves) stops following.
+    const stop = (e: { originalEvent?: unknown }) => { if (e.originalEvent) followEndRef.current?.(); };
+    m.on('dragstart', stop);
+    m.on('rotatestart', stop);
+    m.on('pitchstart', stop);
+    return () => {
+      clearInterval(timer);
+      m.off('dragstart', stop);
+      m.off('rotatestart', stop);
+      m.off('pitchstart', stop);
+    };
+  }, [follow, mode3d, glide, points]);
 
   // train and "me" markers (the round train marker steps aside for the 3D train)
   useEffect(() => {

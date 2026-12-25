@@ -38,3 +38,17 @@ describe('Skrim Rail 3D train (round R2)', () => {
     expect(carLengthM(20, 5)).toBeCloseTo(metresPerPixel(20, 5) * 13, 6);
   });
 });
+
+describe('Skrim Rail 3D replay (round R3)', () => {
+  it('puts the train where the timetable has it, standing still', async () => {
+    const { replayGlide, runSpan } = await import('./trainMath');
+    const { runTimeMs } = await import('../rail/time');
+    expect(runSpan(stops)).toEqual({ from: 600, to: 725 });
+    const g = replayGlide(stops, kmByStop, day, 630, 0, runTimeMs)!;
+    expect(g.fixKm).toBeCloseTo(30, 6);
+    expect(g.running).toBe(false);
+    // a 10-minute delay holds it back by 10 minutes of running
+    expect(replayGlide(stops, kmByStop, day, 630, 10, runTimeMs)!.fixKm).toBeCloseTo(30, 6);
+    expect(replayGlide(stops, kmByStop, day, 662, 0, runTimeMs)!.fixKm).toBe(60);
+  });
+});
