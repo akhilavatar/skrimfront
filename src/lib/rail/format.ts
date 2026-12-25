@@ -35,3 +35,16 @@ export function delayText(t: TFn, delayMin: number): string {
   if (delayMin <= -3) return t('early', { n: Math.round(-delayMin) });
   return t('onTime');
 }
+
+/** "07:10" or "07:10+1" (next day) to minutes after 00:00 on the run date; "" is no time. */
+/* round 12 (admin corrections) */
+export function parseStopTime(raw: string): number | null | undefined {
+  const v = raw.trim();
+  if (!v) return null;
+  const m = /^(\d{1,2}):(\d{2})(?:\s*\+\s*(\d))?$/.exec(v);
+  if (!m) return undefined;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h > 23 || min > 59) return undefined;
+  return (Number(m[3] ?? 0)) * 1440 + h * 60 + min;
+}

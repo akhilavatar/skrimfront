@@ -41,7 +41,7 @@ export async function railCall<T>(method: string, path: string, body?: unknown):
 // ---------------------------------------------------------------- round 3
 export interface RailSource { id: string; name: string; licence: string; attribution: string; url: string | null; version: string; importedAt: string }
 export interface RailMapSettings { pmtilesUrl: string | null; glyphsUrl: string | null }
-export interface RailStatus { enabled: true; sources: RailSource[]; counts: { stations: number; trains: number; routes: number }; map: RailMapSettings; consentVersion: number; pointRetentionHours: number }
+export interface RailStatus { enabled: true; sources: RailSource[]; counts: { stations: number; trains: number; routes: number }; map: RailMapSettings; consentVersion: number; pointRetentionHours: number; isAdmin?: boolean }
 
 export interface TrainSummary {
   number: string;
@@ -282,4 +282,50 @@ export async function getReports(number: string, runDate?: string): Promise<{ ru
 }
 export async function addReport(input: { trainNumber: string; runDate?: string; stationCode: string; kind: ReportKind; value?: string | null }): Promise<StationReports[]> {
   return (await railCall<{ reports: StationReports[] }>('POST', '/rail/reports', input)).reports;
+}
+
+// ---------------------------------------------------------------- round 12
+export interface RailDataSummary {
+  journeys: number;
+  openJourney: { trainNumber: string; runDate: string } | null;
+  places: number;
+  oldestPlaceAt: string | null;
+  reports: number;
+  shares: number;
+  follows: number;
+  consentVersion: number | null;
+  consentAt: string | null;
+  pointRetentionHours: number;
+  reportRetentionDays: number;
+}
+export async function getMyRailData(): Promise<RailDataSummary> {
+  return (await railCall<{ data: RailDataSummary }>('GET', '/rail/me')).data;
+}
+export async function deleteMyRailData(): Promise<{ journeys: number; places: number; reports: number; shares: number; follows: number }> {
+  return (await railCall<{ deleted: { journeys: number; places: number; reports: number; shares: number; follows: number } }>('DELETE', '/rail/me', { confirm: 'DELETE' })).deleted;
+}
+export interface RailQuality {
+  sources: Array<{ id: string; version: string; importedAt: string }>;
+  stations: number;
+  stationsNoPlace: number;
+  trains: number;
+  trainsRunDaysUnchecked: number;
+  trainsNoRoute: number;
+  routes: { tracks: number; mixed: number; straight: number };
+  corrections: number;
+  last24h: { journeys: number; places: number; accepted: number; rejected: number; rejectReasons: Array<{ reason: string; n: number }>; reports: number; shares: number };
+  busiestTrains: Array<{ number: string; journeys: number }>;
+}
+export interface StopCorrection { seq: number; stationCode: string; arr: number | null; dep: number | null; note: string | null; updatedAt: string; importedArr: number | null; importedDep: number | null }
+export async function getRailQuality(): Promise<RailQuality> {
+  return (await railCall<{ quality: RailQuality }>('GET', '/rail/admin/quality')).quality;
+}
+export async function getCorrections(number: string): Promise<StopCorrection[]> {
+  return (await railCall<{ corrections: StopCorrection[] }>('GET', `/rail/admin/trains/${encodeURIComponent(number)}/corrections`)).corrections;
+}
+export async function setCorrection(number: string, seq: number, body: { arr: number | null; dep: number | null; note?: string | null }): Promise<StopCorrection[]> {
+  return (await railCall<{ corrections: StopCorrection[] }>('PUT', `/rail/admin/trains/${encodeURIComponent(number)}/stops/${seq}`, body)).corrections;
+}
+export async function removeCorrection(number: string, seq: number): Promise<StopCorrection[]> {
+  return (await railCall<{ corrections: StopCorrection[] }>('DELETE', `/rail/admin/trains/${encodeURIComponent(number)}/stops/${seq}`)).corrections;
 }

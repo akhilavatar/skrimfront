@@ -3,9 +3,13 @@
  * licence and the credit it asks for, plus the line that Skrim Rail isn't
  * part of Indian Railways. The list comes from the server's data-source
  * register (rail_data_sources), so a new source shows up here when imported.
+ * Round 12: "Your Skrim Rail data" (see and delete), and a link to the data
+ * quality page for Skrim Rail admins.
  */
 import React, { useEffect, useState } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ExternalLink, Gauge } from 'lucide-react';
+import { RailMyData } from '../components/rail/RailMyData';
 import { RailHeader } from '../components/rail/RailHeader';
 import { getRailStatus, type RailSource } from '../lib/railApi';
 import { useT } from '../lib/rail/i18n';
@@ -14,10 +18,11 @@ export default function RailAboutScreen() {
   const { t } = useT();
   const [sources, setSources] = useState<RailSource[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
     getRailStatus()
-      .then((s) => setSources(s?.sources ?? []))
+      .then((s) => { setSources(s?.sources ?? []); setIsAdmin(!!s?.isAdmin); })
       .catch((e: Error) => setErr(e.message || t('loadFailed')));
   // eslint-disable-next-line react-hooks/exhaustive-deps -- t is a new function each render
   }, []);
@@ -44,6 +49,12 @@ export default function RailAboutScreen() {
               </li>
             ))}
           </ul>
+        )}
+        <RailMyData />
+        {isAdmin && (
+          <Link to="/rail/admin" className="self-start min-h-11 rounded-full bg-white/10 hover:bg-white/15 px-4 inline-flex items-center gap-2 text-sm font-bold">
+            <Gauge className="w-4 h-4 text-neon-blue" aria-hidden /> {t('adminTools')}
+          </Link>
         )}
       </main>
     </div>
