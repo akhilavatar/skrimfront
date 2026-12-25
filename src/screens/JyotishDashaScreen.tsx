@@ -21,6 +21,7 @@ import {
 import { useJyotishUi } from '../hooks/useJyotishUi';
 import { TajakaYearView } from '../components/jyotish/TajakaYear';
 import { TransitMotion } from '../components/jyotish/TransitMotion';
+import { DashaPath3D } from '../components/jyotish/DashaPath3D';
 
 type Tab = 'dasha' | 'transits' | 'varshaphal';
 const GRAHA_LABEL: Record<string, string> = {
@@ -111,6 +112,7 @@ function Heading({ title, onInfo }: { title: string; onInfo?: () => void }) {
 
 function DashaTab({ id, say }: { id: string; say: Say }) {
   const { data, state, error, retry } = useLoad<DashaReport>(() => getDashas(id), [id]);
+  const { t: ui } = useJyotishUi();
   const [open, setOpen] = useState<number | null>(null);
   const [system, setSystem] = useState<'vim' | 'yogini' | 'char'>('vim');
   useEffect(() => {
@@ -137,6 +139,9 @@ function DashaTab({ id, say }: { id: string; say: Say }) {
           </button>
         </section>
       )}
+
+      {/* 3D round J7: the Dasha path (3D-capable phones only) */}
+      <DashaPath3D mahas={data.vimshottari.mahadashas} names={GRAHA_LABEL} ui={ui} onPick={(i) => { setSystem('vim'); setOpen(i); }} />
 
       <div className="flex gap-2">
         {([['vim', 'Vimshottari'], ['yogini', 'Yogini'], ['char', 'Char']] as const).map(([s, label]) => (
