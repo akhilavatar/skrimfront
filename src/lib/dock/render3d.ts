@@ -50,6 +50,11 @@ export function create3D(canvas: HTMLCanvasElement, l: DockLevel, opts: RenderOp
   const ring = new THREE.Mesh(keep(new THREE.TorusGeometry(0.75, 0.12, 8, low ? 16 : 32)), mat('#facc15')); ring.position.z = -0.05; station.add(ring);
   const cross = new THREE.Group(); cross.add(box(0.9, 0.04, 0.02, '#ef4444', 0, 0, 0, true), box(0.04, 0.9, 0.02, '#ef4444', 0, 0, 0, true)); cross.position.z = -0.4; station.add(cross);
   const portLight = box(0.12, 0.12, 0.05, '#22c55e', 0.95, 0.95, 0, true); station.add(portLight);
+  // each mission's station has its own shape: a bigger station, a turning one, one with many ports, one far from home
+  if (m0.look === 'first' || m0.look === 'big') { mod(5, 2.2, -16); for (const sx of [-1, 1]) station.add(box(14, 0.08, 4, '#1e3a8a', sx * 14, 0, -16)); }
+  if (m0.look === 'big') for (const [x, y] of [[0, 4], [0, -4], [4.5, 0]] as const) { const r2 = new THREE.Mesh(keep(new THREE.TorusGeometry(0.75, 0.12, 8, low ? 12 : 24)), mat('#94a3b8')); r2.position.set(x, y, -1.5); station.add(r2); station.add(box(0.5, 0.5, 2, m0.station, x, y, -2.5)); }
+  if (m0.look === 'crowded') for (let i = 0; i < 2; i++) { const sh = cyl(0.9, 0.9, 5, '#d4d4d8'); sh.rotation.x = Math.PI / 2; sh.position.set(-7 + i * 14, 3 + i, -6); station.add(sh); }
+  if (m0.look === 'deep') { earth.scale.setScalar(0.12); earth.position.set(-200, -60, -900); }
   // panels and supply ships to keep clear of
   for (const p of l.panels) {
     const g = p.kind === 'ship' ? cyl(Math.min(p.hx, p.hy), Math.min(p.hx, p.hy), p.hz * 2, '#d4d4d8') : box(p.hx * 2, p.hy * 2, p.hz * 2, '#1d4ed8');
@@ -114,6 +119,8 @@ export function create3D(canvas: HTMLCanvasElement, l: DockLevel, opts: RenderOp
       camera.lookAt(px * 0.5 + st.x * 0.5, st.y * 0.5, Math.min(st.z, 6) * 0.5 - 2);
     }
     earth.rotation.y = t * 0.01;
+    // a turning station rolls slowly as its port swings
+    if (l.swingA) station.rotation.z = Math.sin((st.f / 60 / Math.max(1, l.swingT)) * Math.PI * 2) * 0.05;
     renderer.render(scene, camera);
   }
   return { render, resize, setView(v) { view = v; }, dispose() { for (const d of disposables) d.dispose(); renderer.dispose(); } };
