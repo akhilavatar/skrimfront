@@ -10,8 +10,8 @@ import * as THREE from 'three';
 import { portAt, type DockLevel, type DockState } from './sim';
 import { missionOf } from './missions';
 
-export interface RenderOptions { quality: 'low' | 'medium' | 'high'; size?: { w: number; h: number }; view?: 'chase' | 'nose'; paint?: string }
-export interface Renderer { render(st: DockState, t: number): void; setView(v: 'chase' | 'nose'): void; resize(): void; dispose(): void }
+export interface RenderOptions { quality: 'low' | 'medium' | 'high'; size?: { w: number; h: number }; view?: 'chase' | 'nose' | 'side' | 'top'; paint?: string }
+export interface Renderer { render(st: DockState, t: number): void; setView(v: 'chase' | 'nose' | 'side' | 'top'): void; resize(): void; dispose(): void }
 
 export function create3D(canvas: HTMLCanvasElement, l: DockLevel, opts: RenderOptions): Renderer {
   const low = opts.quality === 'low';
@@ -68,7 +68,10 @@ export function create3D(canvas: HTMLCanvasElement, l: DockLevel, opts: RenderOp
   plumes[0].rotation.z = -Math.PI / 2; plumes[1].rotation.z = Math.PI / 2; plumes[3].rotation.z = Math.PI; plumes[4].rotation.x = Math.PI / 2; plumes[5].rotation.x = -Math.PI / 2;
   scene.add(cap);
 
-  let view: 'chase' | 'nose' = opts.view ?? 'chase';
+  let view: 'chase' | 'nose' | 'side' | 'top' = opts.view ?? 'chase';
+  // the port's latches close around the capsule at soft capture
+  const latches: THREE.Mesh[] = [];
+  for (let i = 0; i < 4; i++) { const m = box(0.18, 0.18, 0.5, '#94a3b8'); const ang = (i * Math.PI) / 2; m.position.set(Math.cos(ang) * 1.05, Math.sin(ang) * 1.05, 0.1); m.userData = { ang }; station.add(m); latches.push(m); }
   let w = 0, h = 0;
   function resize() {
     const W = opts.size?.w ?? canvas.clientWidth, H = opts.size?.h ?? canvas.clientHeight;
@@ -85,7 +88,15 @@ export function create3D(canvas: HTMLCanvasElement, l: DockLevel, opts: RenderOp
     plumes[0].visible = st.hx === -1; plumes[1].visible = st.hx === 1; plumes[2].visible = st.hy === -1; plumes[3].visible = st.hy === 1; plumes[4].visible = st.hz === -1; plumes[5].visible = st.hz === 1;
     (portLight.material as THREE.MeshBasicMaterial).color.set(st.done ? (st.outcome === 'docked' ? '#22c55e' : '#ef4444') : Math.abs(st.x - px) < 0.15 && Math.abs(st.y) < 0.15 ? '#22c55e' : '#f59e0b');
     if (st.done && st.outcome === 'docked' && !capturedAt) capturedAt = t;
-    if (view === 'nose' && !st.done) {
+    const k = capturedAt ? Math.min(1, (t - capturedAt) / 0.6) : 0;
+    for (const m of latches) { const ang = (m.userData as { ang: number }).ang, r = 1.05 - 0.4 * k; m.position.set(Math.cos(ang) * r, Math.sin(ang) * r, 0.1 + 0.3 * k); }
+    if (view === 'side' && !st.done) {
+      camera.fov = 50; camera.updateProjectionMatrix();
+      camera.position.set(st.x + 14, st.y + 1, Math.max(st.z, 0) * 0.5 + 1); camera.lookAt(st.x * 0.5, st.y * 0.5, Math.max(st.z, 0) * 0.5);
+    } else if (view === 'top') {
+      camera.fov = 50; camera.updateProjectionMatrix();
+      camera.position.set(px * 0.5 + st.x * 0.5, 22, Math.max(st.z, 0) * 0.5 + 0.01); camera.lookAt(px * 0.5 + st.x * 0.5, 0, Math.max(st.z, 0) * 0.5);
+    } else if (view === 'nose' && !st.done) {
       camera.fov = 60; camera.updateProjectionMatrix();
       camera.position.set(st.x, st.y, Math.max(0.05, st.z) - 0.05);
       camera.lookAt(st.x, st.y, -10);

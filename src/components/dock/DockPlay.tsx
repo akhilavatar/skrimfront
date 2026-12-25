@@ -13,15 +13,25 @@ import type { Input } from '../../lib/arcade/inputs';
 import { CAPTURE_OFF, CAPTURE_SPEED, DT, initState, portAt, result as resultOf, step, type DockLevel, type DockState, type Hold } from '../../lib/dock/sim';
 import { toArcade } from '../../lib/dock/results';
 import type { Renderer } from '../../lib/dock/render3d';
+import { DockSound } from '../../lib/dock/sound';
+import { SlowMo } from '../../lib/soft/spring';
 
 type Key = 'l' | 'r' | 'u' | 'd' | 'f' | 'b';
-export function DockPlay({ level, running, quality, t, onEnd }: PlayProps<DockLevel>) {
+export function DockPlay({ level, running, quality, soundOn, t, onEnd }: PlayProps<DockLevel>) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const stRef = useRef<DockState>(initState(level));
   const record = useRef<Input[]>([]);
   const held = useRef<Record<Key, boolean>>({ l: false, r: false, u: false, d: false, f: false, b: false });
-  const [view, setView] = useState<'chase' | 'nose'>('chase');
+  const [view, setView] = useState<'chase' | 'nose' | 'side'>('chase');
+  const soundRef = useRef<DockSound | null>(null);
+  const sound = () => { if (!soundRef.current) soundRef.current = new DockSound(soundOn); return soundRef.current; };
+  useEffect(() => () => { soundRef.current?.dispose(); }, []);
+  useEffect(() => { soundRef.current?.setOn(soundOn); }, [soundOn]);
+  const slow = useRef(new SlowMo());
+  // mission control's calm words, shown as a radio line
+  const [radio, setRadio] = useState<string | null>(null);
+  const nextView = (v: 'chase' | 'nose' | 'side') => (v === 'chase' ? 'nose' : v === 'nose' ? 'side' : 'chase');
   const [, setTick] = useState(0);
   const ended = useRef(false);
 
@@ -42,10 +52,12 @@ export function DockPlay({ level, running, quality, t, onEnd }: PlayProps<DockLe
   useEffect(() => {
     if (!running) return;
     const light = quality === 'low';
-    let raf = 0, last = performance.now(), acc = 0, frame = 0, endAt = 0;
+    let raf = 0, last = performance.now(), acc = 0, frame = 0, endAt = 0, beepAt = 0, warnAt = 0, slowed = false;
+    let lx = 0, ly = 0, lz = 0;
     const t0 = last;
     const loop = (now: number) => {
-      acc += Math.min(0.25, (now - last) / 1000); last = now;
+      const secs0 = (now - t0) / 1000;
+      acc += Math.min(0.25, (now - last) / 1000) * slow.current.rate(secs0); last = now;
       const s = stRef.current;
       while (acc >= DT && !s.done) {
         const codes: string[] = [];
@@ -57,7 +69,19 @@ export function DockPlay({ level, running, quality, t, onEnd }: PlayProps<DockLe
         step(level, s, codes);
         acc -= DT;
       }
-      const secs = (now - t0) / 1000;
+      const secs = secs0;
+      // a thump for every thruster that starts firing
+      if ((s.hx && s.hx !== lx) || (s.hy && s.hy !== ly) || (s.hz && s.hz !== lz)) sound().thump();
+      lx = s.hx; ly = s.hy; lz = s.hz;
+      // the docking computer beeps faster as the port gets close
+      if (!s.done && s.z < 12 && secs - beepAt > 0.15 + s.z * 0.08) { beepAt = secs; sound().beep(s.z < 2); }
+      if (!s.done && s.z < 3 && -s.vz > CAPTURE_SPEED && secs - warnAt > 0.8) { warnAt = secs; sound().warn(); }
+      // the last half metre plays in slow motion
+      if (!slowed && !s.done && s.z < 0.5) { slowed = true; slow.current.start(secs, light ? 1.2 : 2, 0.35); }
+      if (s.done && !endAt) {
+        if (s.outcome === 'docked') { sound().capture(); setRadio(t('radioCapture')); }
+        else { sound().bounce(); setRadio(t('radioAgain')); }
+      }
       if (!light || (frame++ & 1) === 0 || s.done) { rendererRef.current?.render(s, secs); setTick((x) => (x + 1) % 1_000_000); }
       if (s.done) {
         if (!endAt) endAt = secs;
@@ -69,7 +93,7 @@ export function DockPlay({ level, running, quality, t, onEnd }: PlayProps<DockLe
     };
     raf = requestAnimationFrame(loop);
     const keys: Record<string, Key> = { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd', KeyW: 'f', KeyS: 'b' };
-    const down = (e: KeyboardEvent) => { if (e.code === 'KeyC') { setView((v) => (v === 'chase' ? 'nose' : 'chase')); return; } const k = keys[e.code]; if (k) { e.preventDefault(); held.current[k] = true; } };
+    const down = (e: KeyboardEvent) => { if (e.code === 'KeyC') { setView(nextView); return; } const k = keys[e.code]; if (k) { e.preventDefault(); held.current[k] = true; } };
     const up = (e: KeyboardEvent) => { const k = keys[e.code]; if (k) held.current[k] = false; };
     window.addEventListener('keydown', down); window.addEventListener('keyup', up);
     return () => { cancelAnimationFrame(raf); window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
@@ -90,6 +114,7 @@ export function DockPlay({ level, running, quality, t, onEnd }: PlayProps<DockLe
   return (
     <div className="absolute inset-0">
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
+      {radio && <p className="absolute inset-x-6 top-[30%] text-center rounded-2xl bg-black/60 text-emerald-200 font-bold text-sm px-3 py-2 pointer-events-none">📻 {radio}</p>}
       {view === 'nose' && running && <div className="absolute inset-0 pointer-events-none flex items-center justify-center"><div className="w-24 h-24 rounded-full border-2 border-emerald-300/70" /><div className="absolute w-36 h-px bg-emerald-300/70" /><div className="absolute h-36 w-px bg-emerald-300/70" /></div>}
       {running && (
         <>
@@ -100,7 +125,7 @@ export function DockPlay({ level, running, quality, t, onEnd }: PlayProps<DockLe
             <div className="rounded-xl bg-black/60 py-1 px-1"><p className="text-[10px] text-white/60">{t('fuel')}</p><div className="h-2 rounded bg-white/20 mt-1"><div className={`h-2 rounded ${fuelPct > 30 ? 'bg-emerald-400' : 'bg-amber-400'}`} style={{ width: `${fuelPct}%` }} /></div></div>
           </div>
           {closing > CAPTURE_SPEED && st.z < 3 && <p className="absolute inset-x-0 top-[38%] text-center text-red-300 font-black text-lg drop-shadow pointer-events-none">{t('tooFast')}</p>}
-          <button onClick={() => setView((v) => (v === 'chase' ? 'nose' : 'chase'))} className="absolute left-3 top-[calc(env(safe-area-inset-top)+8.2rem)] rounded-full bg-black/60 border border-white/30 text-white text-[11px] font-bold px-3 py-1.5">{view === 'chase' ? t('dockCam') : t('chaseCam')}</button>
+          <button onClick={() => setView(nextView)} className="absolute left-3 top-[calc(env(safe-area-inset-top)+8.2rem)] rounded-full bg-black/60 border border-white/30 text-white text-[11px] font-bold px-3 py-1.5">{t(view === 'chase' ? 'dockCam' : view === 'nose' ? 'sideCam' : 'chaseCam')}</button>
           <div className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1rem)] px-3 flex items-end justify-between">
             <div className="grid grid-cols-3 grid-rows-3 gap-1 w-44 h-44">
               <span />{pad('u', '▲', 'col-start-2')}<span />
