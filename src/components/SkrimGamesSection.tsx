@@ -449,6 +449,7 @@ const GAME_ART: Record<string, { emoji: string; bg: string }> = {
   autowala:     { emoji: "🛺", bg: "from-green-700 via-yellow-400 to-amber-100" },
   gaadipark:    { emoji: "🚗", bg: "from-orange-700 via-orange-400 to-stone-200" },
   chaitapri:    { emoji: "☕", bg: "from-amber-900 via-amber-600 to-orange-100" },
+  indusseal:    { emoji: "🏺", bg: "from-orange-900 via-orange-700 to-amber-200" },
 };
 
 const CATEGORIES = [
@@ -477,6 +478,7 @@ const GAMES = [
   { id: "autowala", title: "Auto Wala", category: "indian", mode: "Solo · drive an auto, take the fair way, meter always on" },
   { id: "gaadipark", title: "Gaadi Park Karo", category: "indian", mode: "Solo · park in tight spots without a scratch" },
   { id: "chaitapri", title: "Chai Tapri Tycoon", category: "indian", mode: "Solo · serve the rush at your tea stall, grow a chain" },
+  { id: "indusseal", title: "Indus Seal Decoder", category: "indian", mode: "Solo · a logic puzzle of clay seals, one every day" },
   { id: "gilli",         title: "Gilli Danda",     category: "indian",   mode: "Solo · Level Up" },
   { id: "lagori",        title: "Lagori",           category: "indian",   mode: "Solo · Level Up" },
   { id: "kancha",        title: "Kancha Strike",    category: "indian",   mode: "Solo · Level Up" },

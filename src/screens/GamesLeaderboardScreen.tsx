@@ -60,7 +60,8 @@ const GAMES_INFO: Record<string, { title: string, icon: string }> = {
     "ghatroad": { title: "Ghat Road Rider · rides", icon: "🏍️" },
     "autowala": { title: "Auto Wala · shifts", icon: "🛺" },
     "gaadipark": { title: "Gaadi Park Karo · spots", icon: "🚗" },
-    "chaitapri": { title: "Chai Tapri Tycoon · rush hours", icon: "☕" }
+    "chaitapri": { title: "Chai Tapri Tycoon · rush hours", icon: "☕" },
+    "indusseal": { title: "Indus Seal Decoder · puzzles", icon: "🏺" }
 };
 
 type TimeFilter = 'today' | 'week' | 'all';
