@@ -13,6 +13,9 @@
  * Round 10: share my journey (a link to this run for friends; train only).
  * Round 11: riders' reports: a Report button (platform, arrived, left,
  * crowd), and what riders said shown at each stop of the timetable.
+ * Round 15: works with no signal: the timetable and route are saved on the
+ * phone when opened, and the estimate is worked out on the phone (marked
+ * offline) when the server can't be reached.
  */
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -21,6 +24,8 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { RailHeader } from '../components/rail/RailHeader';
 import { getLive, getRailStatusCached, getReports, getRoute, getTrain, listWatches, RailApiError, type LiveView, type MyReport, type RailMapSettings, type RailRoute, type StationReports, type StopRow, type TrainSummary, type Watch } from '../lib/railApi';
 import { RailReportSheet } from '../components/rail/RailReportSheet';
+import { getSavedTrain, saveRoute, saveTrain } from '../lib/rail/offlineStore';
+import { offlineLive } from '../lib/rail/offlineLive';
 import { RailFollowSheet } from '../components/rail/RailFollowSheet';
 import { RailJourneyShareSheet } from '../components/rail/RailJourneyShareSheet';
 import { RailLiveCard } from '../components/rail/RailLiveCard';
@@ -77,6 +82,7 @@ export default function RailTrainScreen() {
     return () => { alive = false; };
   }, [number]);
   const [noRun, setNoRun] = useState(false);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
 
   // where it is now: refreshed every minute (every 30 s with riders) while the screen is in front
   useEffect(() => {
@@ -86,7 +92,19 @@ export default function RailTrainScreen() {
       if (document.visibilityState !== 'visible') { timer = setTimeout(tick, 15_000); return; }
       getLive(number)
         .then((v) => { if (!alive) return; setLive(v); setNoRun(v === null); timer = setTimeout(tick, v?.label === 'live_riders' ? 30_000 : 60_000); })
-        .catch(() => { if (alive) timer = setTimeout(tick, 60_000); });
+        .catch(async (e: unknown) => {
+          if (!alive) return;
+          // round 15: no signal (not a "no such train"): estimate on the phone from the saved copy
+          if (!(e instanceof RailApiError && e.status === 404)) {
+            const saved = await getSavedTrain(number).catch(() => null);
+            if (alive && saved) {
+              const v = offlineLive(saved.train.number, saved.stops, saved.train.runDays, saved.route, Date.now());
+              setLive(v);
+              setNoRun(v === null);
+            }
+          }
+          if (alive) timer = setTimeout(tick, 60_000);
+        });
     };
     tick();
     return () => { alive = false; if (timer) clearTimeout(timer); };
@@ -122,17 +140,28 @@ export default function RailTrainScreen() {
     if (!showMap || route !== undefined) return;
     let live = true;
     Promise.all([getRoute(number), getRailStatusCached().catch(() => null)])
-      .then(([r, st]) => { if (!live) return; setRoute(r); if (st) setMapCfg(st.map); })
-      .catch(() => { if (live) setRoute(null); });
+      .then(([r, st]) => { if (!live) return; setRoute(r); if (st) setMapCfg(st.map); void saveRoute(number.toUpperCase(), r).catch(() => undefined); })
+      .catch(async () => {
+        const saved = await getSavedTrain(number).catch(() => null);
+        if (live) setRoute(saved?.route ?? null);
+      });
     return () => { live = false; };
   }, [showMap, number, route]);
 
   useEffect(() => {
     let live = true;
     setErr(null);
+    setSavedAt(null);
     getTrain(number)
-      .then((d) => { if (live) setData(d); })
-      .catch((e: unknown) => { if (live) setErr({ msg: e instanceof Error ? e.message : t('loadFailed'), missing: e instanceof RailApiError && e.status === 404 }); });
+      .then((d) => { if (!live) return; setData(d); void saveTrain(d).catch(() => undefined); })
+      .catch(async (e: unknown) => {
+        const missing = e instanceof RailApiError && e.status === 404;
+        // round 15: no signal: the copy saved on this phone, marked with when it was saved
+        const saved = missing ? null : await getSavedTrain(number).catch(() => null);
+        if (!live) return;
+        if (saved) { setData({ train: saved.train, stops: saved.stops }); setSavedAt(saved.savedAt); return; }
+        setErr({ msg: e instanceof Error ? e.message : t('loadFailed'), missing });
+      });
     return () => { live = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- t is a new function each render
   }, [number, reload]);
@@ -150,6 +179,9 @@ export default function RailTrainScreen() {
       {!err && !data && <p className="px-4 py-8 text-center text-white/60 text-sm" role="status">…</p>}
       {data && train && (
         <main className="px-4 pt-3 flex flex-col gap-3" data-rail-train={train.number}>
+          {savedAt !== null && (
+            <p role="note" className="rounded-2xl bg-amber-400/10 border border-amber-300/30 px-3 py-2 text-xs text-amber-100">{t('savedCopy', { d: new Date(savedAt).toLocaleDateString(lang) })}</p>
+          )}
           <div className="flex flex-wrap gap-2 text-xs">
             <span className="rounded-full bg-white/10 px-3 py-1">{runDaysLabel(t, train.runDays, train.runDaysChecked)}</span>
             <span className="rounded-full bg-white/10 px-3 py-1">{t('stops', { n: data.stops.length })}</span>

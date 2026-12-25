@@ -4,6 +4,7 @@
  * Every place carries its label (timetable estimate, live from riders, last
  * known place, rough place from phone towers), how fresh it is and, for
  * riders, how many. An estimate is never worded as an exact place.
+ * Round 15: marks an estimate made on the phone with no signal.
  */
 import React from 'react';
 import { Radio, Clock, TrainFront } from 'lucide-react';
@@ -58,6 +59,7 @@ export function RailLiveCard({ live, stops, noRun }: { live: LiveView | null; st
         {ageMin !== null && <span>{ageMin <= 0 ? t('updatedNow') : t('updatedAgo', { n: ageMin })}</span>}
       </div>
       {estimate && live.state === 'running' && <p className="text-[11px] text-white/50 leading-snug">{t('estimateNote')}</p>}
+      {live.offline && <p role="note" className="text-[11px] text-amber-200 leading-snug">{t('offlineEstimate')}</p>}
     </section>
   );
 }

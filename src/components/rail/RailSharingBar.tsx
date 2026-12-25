@@ -55,6 +55,7 @@ export function RailSharingBar() {
     : s.status === 'unsupported' ? t('unsupported')
     : s.status === 'error' ? t('locError')
     : s.status === 'waiting_fix' ? t('sharingWait')
+    : s.queued >= 20 ? t('queuedN', { n: s.queued })
     : t('sharingSent', { n: s.sent });
   return (
     <div className="mx-4 mt-3 rounded-2xl bg-emerald-400/10 border border-emerald-300/30 px-3 py-2 flex items-center gap-3" role="status">

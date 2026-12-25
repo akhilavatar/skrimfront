@@ -15,10 +15,14 @@
  * Round 14: on Android, when no GPS place has come for 90 seconds (a tunnel,
  * a closed coach), the phone tower it's on is sent once a minute instead; the
  * server turns it into a rough place.
+ * Round 15: places that can't be sent (no signal) are kept on the phone, also
+ * across an app restart, and sent as soon as the phone is back online (the
+ * server takes places up to 6 hours old).
  */
 import { endJourney, RailApiError, sendPoints, type Journey, type PointOut } from '../railApi';
 import type { LonLat } from './geo';
 import { appPlatform, isNativeApp, servingCell, watchBackgroundPlace } from '../native';
+import { loadQueue, saveQueue } from './offlineStore';
 import { FLUSH_EVERY_MS, arrivedCheck, keepFix } from './shareRules';
 
 export { KEEP_EVERY_MS, FLUSH_EVERY_MS, arrivedCheck, keepFix } from './shareRules';
@@ -68,9 +72,24 @@ class RailSharing {
   }
 
   private set(patch: Partial<SharingState>) {
+    const before = this.state.queued;
     this.state = { ...this.state, ...patch, queued: this.queue.length };
     for (const fn of this.listeners) fn(this.state);
+    if (this.state.journey && (before !== this.queue.length || this.queue.length > 0)) this.persistSoon();
   }
+
+  private persistTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Keep the unsent places on the phone (at most every 5 seconds). */
+  private persistSoon() {
+    if (this.persistTimer) return;
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = null;
+      const j = this.state.journey;
+      if (j) void saveQueue(j.id, this.queue.slice()).catch(() => undefined);
+    }, 5_000);
+  }
+
+  private onOnline = () => { void this.flush(); };
 
   /** Begin sharing for a journey the server has already started. */
   start(journey: Journey, opts: { dest?: LonLat | null; notice?: { title: string; message: string } } = {}): void {
@@ -81,6 +100,14 @@ class RailSharing {
     this.dest = opts.dest ?? null;
     this.set({ journey, status: 'waiting_fix', lastFixAt: null, accuracyM: null, sent: 0, endedReason: null });
     const run = ++this.run;
+    // round 15: places left from before (no signal, or the app was closed) go first
+    void loadQueue(journey.id).then((old) => {
+      if (run !== this.run || !old.length) return;
+      this.queue = [...old, ...this.queue].slice(-MAX_QUEUE);
+      this.set({});
+      void this.flush();
+    }).catch(() => undefined);
+    window.addEventListener('online', this.onOnline);
     if (isNativeApp()) {
       // phone app: background location; no wake lock needed
       watchBackgroundPlace(
@@ -113,6 +140,8 @@ class RailSharing {
     const j = this.state.journey;
     await this.flush().catch(() => undefined);
     this.stopWatching();
+    // the journey ends here, so places that still couldn't be sent can't go any more: forget them
+    if (j) void saveQueue(j.id, []).catch(() => undefined);
     this.queue = [];
     this.set({ journey: null, status: 'idle', endedReason: reason });
     if (j && tellServer && reason !== 'server') await endJourney(j.id, reason === 'arrived' ? 'arrived' : 'user').catch(() => undefined);
@@ -138,6 +167,7 @@ class RailSharing {
     if (this.cellTimer) clearInterval(this.cellTimer);
     this.cellTimer = null;
     this.lastCellKey = null;
+    window.removeEventListener('online', this.onOnline);
     if (this.watchId !== null) navigator.geolocation.clearWatch(this.watchId);
     this.watchId = null;
     if (this.flushTimer) clearInterval(this.flushTimer);
