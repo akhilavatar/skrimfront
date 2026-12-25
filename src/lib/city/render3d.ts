@@ -70,6 +70,20 @@ export function create3D(canvas: HTMLCanvasElement, l: CityLevel, opts: RenderOp
   const dotGeo = keep(new THREE.SphereGeometry(0.08, 8, 6));
   const dotMat = { good: mat('#22c55e', true), mid: mat('#f59e0b', true), bad: mat('#ef4444', true) };
 
+  // people walking from homes to the school, clinic and park, a metro train sliding through its station, and day turning to evening
+  const PEOPLE = low ? 0 : 24;
+  const people: { m: THREE.Mesh; a: number; b: number; k: number; sp: number }[] = [];
+  const personGeo = keep(new THREE.CapsuleGeometry(0.035, 0.08, 2, 6));
+  const shirt = ['#ef4444', '#f59e0b', '#3b82f6', '#10b981', '#a855f7', '#ec4899'];
+  for (let i = 0; i < PEOPLE; i++) { const m = new THREE.Mesh(personGeo, mat(shirt[i % shirt.length])); m.visible = false; scene.add(m); people.push({ m, a: -1, b: -1, k: 0, sp: 0.25 + (i % 5) * 0.06 }); }
+  const train = new THREE.Group(); for (let k = 0; k < 3; k++) train.add(box(0.5, 0.2, 0.26, k ? '#3b82f6' : '#1d4ed8', k * 0.55, 0, 0)); train.visible = false; scene.add(train);
+  const track = box(n + 2, 0.03, 0.08, '#64748b', 0, 0, 0); track.visible = false; scene.add(track);
+  const glows: THREE.Mesh[] = [];
+  const winMat = keep(new THREE.MeshBasicMaterial({ color: '#fde68a', transparent: true, opacity: 0 }));
+  const winGeo = keep(new THREE.PlaneGeometry(0.16, 0.12));
+  const day = new THREE.Color(reg.sky), dusk = new THREE.Color('#1e1b4b'), skyNow = new THREE.Color();
+  let rnd = l.seed * 9301 + 49297;
+  const rand = () => { rnd = (rnd * 9301 + 49297) % 233280; return rnd / 233280; };
   let w = 0, h = 0;
   function resize() {
     const Wd = opts.size?.w ?? canvas.clientWidth, Ht = opts.size?.h ?? canvas.clientHeight;
@@ -79,7 +93,7 @@ export function create3D(canvas: HTMLCanvasElement, l: CityLevel, opts: RenderOp
     const dist = n * (camera.aspect < 0.8 ? 2.1 : 1.5) + 2;
     camera.position.set(0, dist * 0.95, dist * 0.75); camera.lookAt(0, 0, 0.6);
   }
-  let lastGrid = '';
+  let lastGrid = '', doneAt = 0;
   function render(st: CityState, t: number) {
     resize();
     for (let i = 0; i < st.grid.length; i++) {
@@ -87,7 +101,10 @@ export function create3D(canvas: HTMLCanvasElement, l: CityLevel, opts: RenderOp
       if (b !== kindOf[i]) {
         if (shown[i]) { scene.remove(shown[i]!); shown[i] = null; }
         kindOf[i] = b;
-        if (b) { const g = make(b); g.position.set(cx(i), 0.25, cz(i)); scene.add(g); shown[i] = g; bornAt[i] = t; }
+        if (b) {
+          const g = make(b); g.position.set(cx(i), 0.25, cz(i)); scene.add(g); shown[i] = g; bornAt[i] = t;
+          if (b === 'h' || b === 's' || b === 'c') { const wd = new THREE.Mesh(winGeo, winMat); wd.position.set(0.12, 0.25, 0.3); g.add(wd); glows.push(wd); }
+        }
       }
       // a new building rises out of the ground
       const g = shown[i];
@@ -105,6 +122,40 @@ export function create3D(canvas: HTMLCanvasElement, l: CityLevel, opts: RenderOp
       }
     }
     for (const d of dots.values()) d.position.y = 1.15 + Math.sin(t * 3 + d.position.x) * 0.04;
+    // day turns to evening and back every two minutes; windows light up after dark
+    const night = Math.max(0, Math.sin((t / 120) * Math.PI * 2 - 1)) * 0.65;
+    skyNow.copy(day).lerp(dusk, night); (scene.background as THREE.Color).copy(skyNow);
+    sun.intensity = 1.1 * (1 - night * 0.7); winMat.opacity = night > 0.25 ? Math.min(1, (night - 0.25) * 3) : 0;
+    // people walk between homes and the places they use
+    const homes: number[] = [], spots: number[] = [];
+    st.grid.forEach((b, i) => { if (b === 'h') homes.push(i); else if (b === 's' || b === 'c' || b === 'p' || b === 'm' || b === 't') spots.push(i); });
+    l.ground.forEach((g, i) => { if (g === OLD) homes.push(i); });
+    for (const p of people) {
+      if (!homes.length || !spots.length) { p.m.visible = false; continue; }
+      if (p.a < 0 || p.k >= 1) { p.a = homes[Math.floor(rand() * homes.length)]; p.b = spots[Math.floor(rand() * spots.length)]; p.k = 0; if (rand() < 0.5) { const x = p.a; p.a = p.b; p.b = x; } }
+      p.k += p.sp * 0.016 * 3;
+      // walk along the street: across first, then down
+      const ax = cx(p.a), az = cz(p.a), bxx = cx(p.b), bz = cz(p.b);
+      const half = Math.abs(bxx - ax) / (Math.abs(bxx - ax) + Math.abs(bz - az) || 1);
+      const x = p.k < half ? ax + (bxx - ax) * (p.k / (half || 1)) : bxx, z = p.k < half ? az : az + (bz - az) * ((p.k - half) / (1 - half || 1));
+      p.m.visible = true; p.m.position.set(x + 0.42, 0.33 + Math.abs(Math.sin(p.k * 40)) * 0.02, z + 0.42);
+    }
+    // the metro: a track across the map through the station, and a train that slows at the station
+    const st0 = st.grid.indexOf('m');
+    track.visible = train.visible = st0 >= 0;
+    if (st0 >= 0) {
+      track.position.set(0, 1.0, cz(st0)); 
+      const span = n + 2, u = ((t * 0.5) % 2) / 2;
+      const ease = u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u);
+      train.position.set(-span / 2 + ease * span, 1.12, cz(st0));
+    }
+    // the finished city: the camera circles slowly and every window lights up
+    if (st.finished) {
+      if (!doneAt) doneAt = t;
+      const a = (t - doneAt) * 0.35, dist = n * (camera.aspect < 0.8 ? 2.1 : 1.5) + 2;
+      camera.position.set(Math.sin(a) * dist * 0.75, dist * 0.95, Math.cos(a) * dist * 0.75); camera.lookAt(0, 0, 0);
+      winMat.opacity = 1;
+    }
     renderer.render(scene, camera);
   }
   const ray = new THREE.Raycaster(), v2 = new THREE.Vector2();
