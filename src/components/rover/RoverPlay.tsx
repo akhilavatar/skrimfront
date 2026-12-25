@@ -13,10 +13,11 @@ import { DT, FPS, inZone, initState, result as resultOf, step, type RoverLevel, 
 import { toArcade } from '../../lib/rover/results';
 import type { Renderer } from '../../lib/rover/render3d';
 import { RoverSound } from '../../lib/rover/sound';
+import { looksOf } from '../../lib/rover/looks';
 import { SlowMo } from '../../lib/soft/spring';
 
 type Key = 'l' | 'r' | 'f' | 'b';
-export function RoverPlay({ level, running, quality, soundOn, t, onEnd }: PlayProps<RoverLevel>) {
+export function RoverPlay({ level, running, settings, quality, soundOn, t, onEnd }: PlayProps<RoverLevel>) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const stRef = useRef<RoverState>(initState(level));
@@ -35,12 +36,12 @@ export function RoverPlay({ level, running, quality, soundOn, t, onEnd }: PlayPr
     let alive = true;
     void import('../../lib/rover/render3d').then((m) => {
       if (!alive || !canvasRef.current) return;
-      rendererRef.current = m.create3D(canvasRef.current, level, { quality, view });
+      rendererRef.current = m.create3D(canvasRef.current, level, { quality, view, ...looksOf(settings.picks) });
       rendererRef.current.render(stRef.current, 0);
     });
     return () => { alive = false; rendererRef.current?.dispose(); rendererRef.current = null; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [level, quality]);
+  }, [level, quality, settings.picks]);
   useEffect(() => { rendererRef.current?.setView(view); }, [view]);
 
   const want = (a: Key, b: Key): Hold => (held.current[a] && !held.current[b] ? -1 : held.current[b] && !held.current[a] ? 1 : 0);

@@ -9,6 +9,7 @@ import { getDrive, levelsAvailable, PLACE_SIZE, PLACES_MADE, weeklyDrive } from 
 import { dailyDrive } from './daily';
 import { unlockText } from './unlocks';
 import { REGION_COLOR } from './regions';
+import { LOOK_GROUPS } from './looks';
 import { useT } from './i18n';
 import type { RoverLevel } from './sim';
 import { RoverPlay } from '../../components/rover/RoverPlay';
@@ -35,6 +36,7 @@ export const ROVER: ArcadeSpec<RoverLevel> = {
   madeUpKey: 'madeUp',
   Play: RoverPlay,
   settingsKey: 'rover_settings_v1',
+  picks: LOOK_GROUPS,
   xText: (t, x) => t('xText', { n: Math.round(x) }),
   xMax: 999,
   scoreTypes: { play: 'rover_play', weekly: 'rover_weekly' },
