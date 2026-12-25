@@ -44,7 +44,8 @@ export function CityPlay({ level, running, settings, quality, soundOn, t, onEnd 
 
   useEffect(() => {
     if (!running) return;
-    let raf = 0, last = performance.now(), acc = 0, endAt = 0, beaten = false;
+    let raf = 0, last = performance.now(), acc = 0, endAt = 0, beaten = false, frame = 0;
+    const light = quality === 'low';
     const t0 = last;
     const loop = (now: number) => {
       const secs = (now - t0) / 1000;
@@ -61,8 +62,8 @@ export function CityPlay({ level, running, settings, quality, soundOn, t, onEnd 
         }
         acc -= DT;
       }
-      rendererRef.current?.render(s, secs);
-      setTick((x) => (x + 1) % 1_000_000);
+      // cheap phones draw every other frame; the rules still step 60 times a second
+      if (!light || (frame++ & 1) === 0 || s.done || s.ev) { rendererRef.current?.render(s, secs); setTick((x) => (x + 1) % 1_000_000); }
       if (s.done) {
         if (!endAt) { endAt = secs; if (s.finished) sound().done(scores(level, s.grid).total >= level.target); }
         if (secs - endAt < 1.6) { raf = requestAnimationFrame(loop); return; }
