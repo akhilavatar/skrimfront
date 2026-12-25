@@ -276,6 +276,51 @@ export const SCENES: Scene[] = [
     { who: 'narrator', text: 'The Ghats were free. The train carried the camp’s families to safety while the team went on.' },
     { who: 'anjali', text: 'North-west now. The desert of Rajasthan.' },
   ] },
+  // ---------------------------------------------------------------- region 6: Rajasthan desert
+  { id: 'r6-sand', at: 5001, when: 'before', title: 'An ocean of sand', lines: [
+    { who: 'narrator', text: 'Golden dunes stretched to the sky. Villages stood around old step wells, and the wind never stopped.' },
+    { who: 'bhimanna', text: 'No fields here. How do people live?' },
+    { who: 'anjali', text: 'Carefully, and together. Like us.' },
+  ] },
+  { id: 'r6-storm', at: 5050, when: 'before', title: 'The sandstorm', lines: [
+    { who: 'salma', text: 'Storm coming! You won’t see far, and neither will they. Stay close.' },
+  ] },
+  { id: 'r6-guard', at: 5100, when: 'after', title: 'The guard of the old haveli', lines: [
+    { who: 'rupa', text: 'I’m Rupa. I guarded the old haveli museum. When it began, I locked thirty people inside its thick walls and stood at the door.' },
+    { who: 'anjali', text: 'For how long?' },
+    { who: 'rupa', text: 'Forty days. I’d like to sit down now.' },
+  ] },
+  { id: 'r6-camel', at: 5200, when: 'before', title: 'A camel cart', lines: [
+    { who: 'rupa', text: 'Camels don’t care about sand or Khokhle. Load the cart.' },
+  ] },
+  { id: 'r6-well', at: 5333, when: 'before', title: 'The step well', lines: [
+    { who: 'elder', text: 'The step well is full of them. Without its water, the village can’t stay.' },
+    { who: 'salma', text: 'Then we clear it, step by step.' },
+  ] },
+  { id: 'r6-radio', at: 5500, when: 'before', title: 'More come back', lines: [
+    { who: 'radio', text: '…Dr. Ishaan here… three more have come back with the herb… they remember everything up to the day they went hollow…' },
+    { who: 'anjali', text: 'They remember. They’re still in there.' },
+  ] },
+  { id: 'r6-night', at: 5640, when: 'before', title: 'Cold desert nights', lines: [
+    { who: 'narrator', text: 'The desert was hot by day and freezing by night. The night ones moved across the dunes under the stars.' },
+  ] },
+  { id: 'r6-music', at: 5700, when: 'after', title: 'Songs around the fire', lines: [
+    { who: 'narrator', text: 'The rescued families sang old desert songs around the fire. Kamala wrote them down for the camp school.' },
+  ] },
+  { id: 'r6-salt', at: 5750, when: 'before', title: 'The salt flats', lines: [
+    { who: 'rupa', text: 'The salt flats are flat and bright. There’s nowhere to hide, for them or for us.' },
+  ] },
+  { id: 'r6-fort', at: 5900, when: 'before', title: 'The sand fort', lines: [
+    { who: 'rupa', text: 'The last big group is at the sand fort. Its gates are wide open.' },
+  ] },
+  { id: 'r6-finale', at: 6000, when: 'before', title: 'The great dune', lines: [
+    { who: 'narrator', text: 'On the great dune, under a red sky, the last Khokhle of the desert are waiting.' },
+    { who: 'rupa', text: 'I stood at a door for forty days. I can stand here one more hour.' },
+  ] },
+  { id: 'r6-leave', at: 6000, when: 'after', title: 'To the green fields', lines: [
+    { who: 'narrator', text: 'The desert was free. The wells were full, and the camel carts carried water to every village.' },
+    { who: 'bhimanna', text: 'Next, the fields of Punjab and Haryana. Proper farmland!' },
+  ] },
 ];
 
 const KEY = 'sanj_story_seen';
