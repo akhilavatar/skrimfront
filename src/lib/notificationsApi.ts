@@ -240,6 +240,8 @@ const KNOWN_NOTIFICATION_TYPES = new Set([
   "world_announcement",
   "calendar_reminder",
   "jyotish_daily",
+  "rail_late",
+  "rail_near",
   "new_chapter",
   "follow_request",
   "follow_request_accepted",
@@ -593,6 +595,19 @@ function adaptOne(row: NotificationRow, myUserId: string, worldNameMap: Record<s
       const word = m.label === "good" ? "A good day" : m.label === "mixed" ? "A mixed day" : "Go gently today";
       const score = typeof m.score === "number" ? ` (${m.score}/100)` : "";
       return { ...base, user: "✨ Jyotish Mitra", avatar: "", type: "jyotish_daily", text: `${word}${score}. Tap for your horoscope.` };
+    }
+    // Skrim Rail round 9: a followed train is running late / close to your station (no actor).
+    case "rail_late":
+    case "rail_near": {
+      const m: any = metadata;
+      const n = typeof m.trainNumber === "string" ? m.trainNumber : "";
+      const est = m.label === "timetable_estimate" ? " (by the timetable)" : "";
+      const text = row.type === "rail_late"
+        ? `Train ${n} is running about ${typeof m.delayMin === "number" ? m.delayMin : "?"} min late.`
+        : m.stopsAway === 0
+          ? `Train ${n} is at ${typeof m.stationName === "string" ? m.stationName : "your station"}${est}.`
+          : `Train ${n} is ${typeof m.stopsAway === "number" ? m.stopsAway : "a few"} stop${m.stopsAway === 1 ? "" : "s"} from ${typeof m.stationName === "string" ? m.stationName : "your station"}${est}.`;
+      return { ...base, user: "🚆 Skrim Rail", avatar: "", type: "rail", text, railTrain: n || undefined };
     }
     // Creator round 6: a reviewer's decision on your creator game (no actor).
     // Round 9 adds "removed" (deleted after player reports).

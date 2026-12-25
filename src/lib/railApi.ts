@@ -185,6 +185,31 @@ export async function getBoard(code: string, hours = 2): Promise<BoardRow[]> {
   return r.rows;
 }
 
+// ---------------------------------------------------------------- round 9
+export interface Watch {
+  id: string;
+  trainNumber: string;
+  runDate: string;
+  boardCode: string | null;
+  destCode: string | null;
+  lateAlertMin: number;
+  nearStops: number;
+  createdAt: string;
+  expiresAt: string;
+}
+export async function listWatches(): Promise<Watch[]> {
+  return (await railCall<{ watches: Watch[] }>('GET', '/rail/watches')).watches;
+}
+export async function addWatch(input: { trainNumber: string; runDate?: string; boardCode?: string; destCode?: string; lateAlertMin?: number; nearStops?: number }): Promise<Watch> {
+  return (await railCall<{ watch: Watch }>('POST', '/rail/watches', input)).watch;
+}
+export async function updateWatch(id: string, patch: { lateAlertMin?: number; nearStops?: number }): Promise<Watch> {
+  return (await railCall<{ watch: Watch }>('PATCH', `/rail/watches/${encodeURIComponent(id)}`, patch)).watch;
+}
+export async function deleteWatch(id: string): Promise<void> {
+  await railCall<unknown>('DELETE', `/rail/watches/${encodeURIComponent(id)}`);
+}
+
 /** The status (with map settings) is asked once per app session. */
 let statusOnce: Promise<RailStatus | null> | null = null;
 export function getRailStatusCached(): Promise<RailStatus | null> {

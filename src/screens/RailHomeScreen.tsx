@@ -3,22 +3,24 @@
  *
  * Search as you type (after a short pause), recent searches kept on this
  * phone only, and an honest "not switched on" state while RAIL_ENABLED is off
- * on the server. Later rounds add the trains you follow and your journey.
+ * on the server. Round 6: the sharing bar. Round 9: trains you follow.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Info, MapPin, Search, TrainFront } from 'lucide-react';
+import { Bell, Info, MapPin, Search, TrainFront } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { RailHeader } from '../components/rail/RailHeader';
 import { RailSharingBar } from '../components/rail/RailSharingBar';
-import { addRecent, getRailStatus, getRecent, searchRail, type RecentItem, type StationRow, type TrainSummary } from '../lib/railApi';
+import { addRecent, getRailStatus, getRecent, listWatches, searchRail, type RecentItem, type StationRow, type TrainSummary, type Watch } from '../lib/railApi';
+import { shortDate } from '../lib/rail/format';
 import { useT } from '../lib/rail/i18n';
 
 type Load = 'loading' | 'off' | 'ready' | 'error';
 
 export default function RailHomeScreen() {
   const navigate = useNavigate();
-  const { t } = useT();
+  const { t, lang } = useT();
+  const [watches, setWatches] = useState<Watch[]>([]);
   const [load, setLoad] = useState<Load>('loading');
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
@@ -34,6 +36,10 @@ export default function RailHomeScreen() {
       .catch(() => setLoad('error'));
   };
   useEffect(check, []);
+  useEffect(() => {
+    if (load !== 'ready') return;
+    listWatches().then(setWatches).catch(() => undefined);
+  }, [load]);
 
   useEffect(() => {
     const term = q.trim();
@@ -101,6 +107,23 @@ export default function RailHomeScreen() {
               autoFocus
             />
           </label>
+
+          {q.trim().length < 2 && watches.length > 0 && (
+            <section aria-label={t('followed')}>
+              <h2 className="text-xs uppercase tracking-wider text-white/50 mb-2">{t('followed')}</h2>
+              <ul className="flex flex-col gap-2">
+                {watches.map((w) => (
+                  <li key={w.id}>
+                    <button type="button" onClick={() => navigate(`/rail/train/${encodeURIComponent(w.trainNumber)}`)} aria-label={t('openTrain', { n: w.trainNumber })} className="w-full min-h-12 rounded-2xl bg-neon-blue/10 border border-neon-blue/20 hover:bg-neon-blue/15 px-3 flex items-center gap-3 text-left">
+                      <Bell className="w-4 h-4 text-neon-blue" aria-hidden />
+                      <span className="font-mono text-sm">{w.trainNumber}</span>
+                      <span className="text-xs text-white/60 truncate flex-1">{shortDate(w.runDate, lang)}{w.destCode ? ` · ${w.destCode}` : ''}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {q.trim().length < 2 && (
             <>
