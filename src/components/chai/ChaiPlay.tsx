@@ -13,12 +13,13 @@ import type { Input } from '../../lib/arcade/inputs';
 import { COUNTER, DRINKS, DT, PERFECT, SNACKS, initState, result as resultOf, step, type ChaiLevel, type ChaiState } from '../../lib/chai/sim';
 import { toArcade } from '../../lib/chai/results';
 import type { Renderer } from '../../lib/chai/render3d';
+import { ChaiSound } from '../../lib/chai/sound';
 
 const DRINK_EMOJI = ['🥛', '☕', '🫚', '🌿', '☕', '🍋', '🌱', '🍵'];
 const SNACK_EMOJI = ['', '🍞', '🥟', '🍔', '🍪', '🧆', '🥐'];
 const SNACK_KEYS = ['KeyA', 'KeyS', 'KeyD', 'KeyG', 'KeyH', 'KeyJ'];
 
-export function ChaiPlay({ level, running, quality, t, onEnd }: PlayProps<ChaiLevel>) {
+export function ChaiPlay({ level, running, quality, soundOn, t, onEnd }: PlayProps<ChaiLevel>) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const stRef = useRef<ChaiState>(initState(level));
@@ -28,6 +29,19 @@ export function ChaiPlay({ level, running, quality, t, onEnd }: PlayProps<ChaiLe
   const sugarRef = useRef(true);
   const [, setTick] = useState(0);
   const ended = useRef(false);
+  const soundRef = useRef<ChaiSound | null>(null);
+  const sound = () => { if (!soundRef.current) soundRef.current = new ChaiSound(soundOn); return soundRef.current; };
+  useEffect(() => () => { soundRef.current?.dispose(); }, []);
+  useEffect(() => { soundRef.current?.setOn(soundOn); }, [soundOn]);
+  // little words that float up over a customer: "Perfect!", "+₹25"
+  const [pops, setPops] = useState<{ id: number; n: number; text: string; good: boolean }[]>([]);
+  const popId = useRef(0);
+  const pop = (n: number, text: string, good: boolean) => {
+    const id = ++popId.current;
+    setPops((p) => [...p.slice(-5), { id, n, text, good }]);
+    window.setTimeout(() => setPops((p) => p.filter((x) => x.id !== id)), 1100);
+  };
+  const [glow, setGlow] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -53,13 +67,26 @@ export function ChaiPlay({ level, running, quality, t, onEnd }: PlayProps<ChaiLe
       while (acc >= DT && !s.done) {
         const codes = queue.current.splice(0);
         for (const c of codes) record.current.push({ f: s.f, c });
+        const before = s.next, earned = s.earned;
+        if (codes.some((c) => c[0] === 'd')) sound().light();
         step(level, s, codes);
+        if (s.next > before) sound().bell();
+        for (const e of s.ev) {
+          if (e.kind === 'ready') sound().ready();
+          else if (e.kind === 'miss') { sound().miss(); pop(e.n, t('notReadyYet'), false); }
+          else if (e.kind === 'serve' || e.kind === 'perfect') {
+            const ok = e.kind === 'perfect';
+            sound().pour(); sound().clink(); if (ok) { sound().perfect(); setGlow(performance.now()); }
+            rendererRef.current?.pour(e.n, ok);
+            pop(e.n, ok ? `${t('perfectTag')} +₹${s.earned - earned}` : `+₹${s.earned - earned}`, true);
+          }
+        }
         acc -= DT;
       }
       const secs = (now - t0) / 1000;
       if (!light || (frame++ & 1) === 0 || s.done) { rendererRef.current?.render(s, secs); setTick((x) => (x + 1) % 1_000_000); }
       if (s.done) {
-        if (!endAt) endAt = secs;
+        if (!endAt) { endAt = secs; const r = resultOf(level, s); sound().done(r.won); }
         if (secs - endAt < 1.2) { raf = requestAnimationFrame(loop); return; }
         if (!ended.current) { ended.current = true; onEnd(toArcade(t, level, resultOf(level, s)), record.current); }
         return;
@@ -108,6 +135,15 @@ export function ChaiPlay({ level, running, quality, t, onEnd }: PlayProps<ChaiLe
               );
             })}
           </div>
+          <div className="absolute inset-x-0 top-[calc(env(safe-area-inset-top)+3rem)] px-2 grid grid-cols-3 gap-2 pointer-events-none">
+            {[0, 1, 2].map((n) => (
+              <div key={n} className="relative h-6">
+                {pops.filter((p) => p.n === n).map((p) => <p key={p.id} className={`absolute inset-x-0 text-center text-sm font-black drop-shadow ${p.good ? 'text-emerald-300' : 'text-red-200'}`} style={{ animation: 'chaiPop 1.1s ease-out forwards' }}>{p.text}</p>)}
+              </div>
+            ))}
+          </div>
+          <style>{'@keyframes chaiPop{0%{opacity:0;transform:translateY(8px) scale(.8)}20%{opacity:1;transform:translateY(0) scale(1.1)}100%{opacity:0;transform:translateY(-18px) scale(1)}}@keyframes chaiGlow{0%{opacity:.5}100%{opacity:0}}'}</style>
+          {glow > 0 && <div key={glow} className="absolute inset-0 pointer-events-none bg-gradient-to-b from-amber-200/40 to-transparent" style={{ animation: 'chaiGlow 0.6s ease-out forwards' }} />}
           {behind > 0 && <p className="absolute top-[calc(env(safe-area-inset-top)+9.2rem)] inset-x-0 text-center text-white/90 text-xs font-bold drop-shadow">{t('waiting', { n: behind })}</p>}
 
           <div className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] px-2 flex flex-col gap-2">
