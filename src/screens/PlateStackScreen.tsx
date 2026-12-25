@@ -1,0 +1,300 @@
+/**
+ * Shaadi Plate Stack — pile a wedding buffet plate as high as you dare, then
+ * carry it to your table. Built-in game at /games/plate-stack.
+ *
+ * The rules are in lib/plate/sim.ts and step 60 times a second; every tap
+ * and tilt is recorded with its frame, so the same plate can be replayed
+ * (the server checks the daily plate this way from round 3).
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ChevronLeft, Lock, Star, Trophy } from 'lucide-react';
+import { useGameNav } from '../lib/gameNav';
+import { useGameScoreSession } from '../hooks/useGameScoreSession';
+import { usePlateT } from '../lib/plate/i18n';
+import { dishOf, type DishKind } from '../lib/plate/dishes';
+import { getPlate, platesAvailable, WEDDING_SIZE } from '../lib/plate/levels';
+import { cachedAll, levelOpen, loadAll, nextInWedding, saveLevel, starsAt, totalStars, UNLOCK_AFTER, weddingOpen, type PlateProgress } from '../lib/plate/progress';
+import { WEDDINGS, weddingLook } from '../lib/plate/weddings';
+import { DT, goalProgress, initState, inReach, maxLean, result as resultOf, step, type Input, type PlateDef, type PlateState, type Result } from '../lib/plate/sim';
+import type { Renderer } from '../lib/plate/render3d';
+
+const HELP_KEY = 'plate_help_seen_v1';
+
+function goalText(t: (k: string, v?: Record<string, string | number>) => string, p: PlateDef): string {
+  const g = p.goal;
+  const names = (ks: DishKind[]) => ks.map((k) => dishOf(k).name).join(', ');
+  switch (g.kind) {
+    case 'count': return t('goal_count', { n: g.n });
+    case 'height': return t('goal_height', { n: g.cm });
+    case 'set': return t('goal_set', { d: names(g.dishes) });
+    case 'sweets': return t('goal_sweets', { n: g.n });
+    case 'exact': return t('goal_exact', { d: Object.entries(g.order).map(([k, n]) => `${n} ${dishOf(k as DishKind).name}`).join(', ') });
+  }
+}
+
+// ---------------------------------------------------------------- one plate
+
+function PlateView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: PlateProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+  const { t } = usePlateT();
+  const plate = levelNo <= platesAvailable() ? getPlate(levelNo) : null;
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rendererRef = useRef<Renderer | null>(null);
+  const stRef = useRef<PlateState | null>(plate ? initState(plate) : null);
+  const queue = useRef<Input[]>([]);
+  const record = useRef<Input[]>([]);
+  const drag = useRef<{ x: number } | null>(null);
+  const keys = useRef({ left: false, right: false });
+  const lastTilt = useRef(0);
+  const [, setTick] = useState(0);
+  const [phase, setPhase] = useState<'ready' | 'playing' | 'result'>('ready');
+  const [res, setRes] = useState<Result | null>(null);
+  const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
+  const scorePlay = useGameScoreSession('plate_play');
+
+  // the 3D picture, downloaded when the plate opens
+  useEffect(() => {
+    if (!plate || !canvasRef.current) return;
+    let alive = true;
+    void import('../lib/plate/render3d').then((m) => {
+      if (!alive || !canvasRef.current) return;
+      rendererRef.current = m.create3D(canvasRef.current, plate, { quality: (navigator.hardwareConcurrency ?? 4) <= 4 ? 'low' : 'medium' });
+      if (stRef.current) rendererRef.current.render(stRef.current, 0);
+    });
+    return () => { alive = false; rendererRef.current?.dispose(); rendererRef.current = null; };
+  }, [plate]);
+
+  const finish = useCallback(() => {
+    if (!plate || !stRef.current) return;
+    const r = resultOf(plate, stRef.current);
+    setRes(r);
+    setPhase('result');
+    void scorePlay.submitFinalScore(r.score, { level: levelNo, won: r.won });
+    if (r.won) void saveLevel(levelNo, r.stars as 1 | 2 | 3, r.score).then(onSaved).catch(() => {});
+  }, [plate, levelNo, scorePlay, onSaved]);
+
+  const push = (inp: { a: 'd' } | { a: 't'; v: number }) => {
+    const st = stRef.current; if (!st) return;
+    queue.current.push({ ...inp, f: st.f } as Input);
+  };
+  const setTilt = (v: number) => {
+    const q = Math.max(-1, Math.min(1, Math.round(v * 20) / 20));
+    if (q === lastTilt.current) return;
+    lastTilt.current = q;
+    push({ a: 't', v: q });
+  };
+
+  // the game loop: fixed 1/60 s steps, whatever the phone's frame rate
+  useEffect(() => {
+    if (phase !== 'playing' || !plate) return;
+    let raf = 0, last = performance.now(), acc = 0, t0 = last;
+    const loop = (now: number) => {
+      acc += Math.min(0.25, (now - last) / 1000); last = now;
+      const st = stRef.current!;
+      if (keys.current.left !== keys.current.right) setTilt(keys.current.left ? -0.6 : 0.6);
+      while (acc >= DT && !st.done) {
+        const here = queue.current.filter((i) => i.f <= st.f).map((i) => ({ ...i, f: st.f }));
+        queue.current = queue.current.filter((i) => i.f > st.f);
+        record.current.push(...here);
+        step(plate, st, here);
+        acc -= DT;
+      }
+      rendererRef.current?.render(st, (now - t0) / 1000);
+      setTick((x) => (x + 1) % 1_000_000);
+      if (st.done) { finish(); return; }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, plate, finish]);
+
+  // keys on a computer: Space drops, arrows balance
+  useEffect(() => {
+    if (phase !== 'playing') return;
+    const down = (e: KeyboardEvent) => {
+      if (e.code === 'Space') { e.preventDefault(); push({ a: 'd' }); }
+      if (e.code === 'ArrowLeft') keys.current.left = true;
+      if (e.code === 'ArrowRight') keys.current.right = true;
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code === 'ArrowLeft') keys.current.left = false;
+      if (e.code === 'ArrowRight') keys.current.right = false;
+      if (!keys.current.left && !keys.current.right) setTilt(0);
+    };
+    window.addEventListener('keydown', down); window.addEventListener('keyup', up);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+
+  const start = () => {
+    if (!plate) return;
+    stRef.current = initState(plate);
+    queue.current = []; record.current = []; lastTilt.current = 0;
+    setRes(null);
+    scorePlay.beginSession();
+    setPhase('playing');
+  };
+
+  if (!plate) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center gap-4 text-white/70">
+        <p>{t('noPlate')}</p>
+        <button onClick={onMap} className="px-5 py-2 rounded-xl bg-white/10 text-white font-bold">{t('map')}</button>
+      </div>
+    );
+  }
+
+  const st = stRef.current!;
+  const reach = phase === 'playing' && st.phase === 'buffet' && inReach(plate, st) >= 0;
+  const leanPart = Math.min(1, Math.abs(st.lean) / Math.max(0.01, maxLean(st)));
+  const look = weddingLook(plate.wedding);
+  const onDown = (e: React.PointerEvent) => {
+    if (phase !== 'playing') return;
+    if (st.phase === 'buffet') push({ a: 'd' });
+    drag.current = { x: e.clientX };
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+  };
+  const onMove = (e: React.PointerEvent) => { if (drag.current && phase === 'playing') setTilt((e.clientX - drag.current.x) / 110); };
+  const onUp = () => { drag.current = null; if (phase === 'playing') setTilt(0); };
+
+  return (
+    <div className="relative flex-1 select-none touch-none" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
+      <div className="absolute top-0 inset-x-0 p-3 pt-[calc(env(safe-area-inset-top)+0.5rem)] flex items-start gap-2 pointer-events-none">
+        <button onClick={onMap} onPointerDown={(e) => e.stopPropagation()} aria-label={t('back')} className="pointer-events-auto w-10 h-10 rounded-full bg-black/40 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
+        <div className="flex-1 rounded-2xl bg-black/45 px-3 py-2">
+          <p className="text-white font-black text-sm">{t('plate', { n: levelNo })} · {st.phase === 'walk' || st.phase === 'done' ? t('phaseWalk') : t('phaseBuffet')}</p>
+          <p className="text-white/80 text-xs">{goalText(t, plate)}</p>
+          <div className="mt-1 h-1.5 rounded-full bg-white/15 overflow-hidden"><div className="h-full bg-amber-300" style={{ width: `${goalProgress(plate, st) * 100}%` }} /></div>
+        </div>
+      </div>
+      {phase === 'playing' && (
+        <>
+          <div className="absolute left-1/2 -translate-x-1/2 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] w-48 h-2 rounded-full bg-black/40 overflow-hidden pointer-events-none" aria-hidden>
+            <div className="absolute top-0 bottom-0 w-1/2 left-1/2 origin-left" style={{ transform: `scaleX(${st.lean >= 0 ? leanPart : 0})`, background: leanPart > 0.7 ? '#ef4444' : '#fbbf24' }} />
+            <div className="absolute top-0 bottom-0 w-1/2 right-1/2 origin-right" style={{ transform: `scaleX(${st.lean < 0 ? leanPart : 0})`, background: leanPart > 0.7 ? '#ef4444' : '#fbbf24' }} />
+          </div>
+          <p className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1.5rem)] text-center text-white font-bold text-sm drop-shadow pointer-events-none">
+            {st.phase === 'buffet' ? (reach ? `👇 ${t('drop')}!` : t('tapDrop')) : st.phase === 'walk' ? t('walkHint') : ''}
+          </p>
+        </>
+      )}
+      {phase === 'ready' && (
+        <div className="absolute inset-0 flex items-center justify-center bg-black/40 p-6" onPointerDown={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-sm rounded-3xl bg-[#1c1917] border border-white/10 p-5 text-center">
+            <p className="text-white/60 text-xs">{look.hall}</p>
+            <h2 className="text-white font-black text-xl mt-1">{t('plate', { n: levelNo })}</h2>
+            <p className="text-amber-200 text-sm mt-2">{goalText(t, plate)}</p>
+            {plate.kind === 'challenge' && <p className="text-pink-300 text-xs mt-1">{t('challenge')}</p>}
+            {help && (
+              <div className="mt-4 text-left text-white/75 text-xs space-y-1.5">
+                <p className="font-bold text-white">{t('helpTitle')}</p>
+                <p>1. {t('help1')}</p><p>2. {t('help2')}</p><p>3. {t('help3')}</p>
+                <p className="text-white/50">{t('keysHint')}</p>
+              </div>
+            )}
+            <button onClick={() => { if (help) { try { localStorage.setItem(HELP_KEY, '1'); } catch { /* ignore */ } setHelp(false); } start(); }} className="mt-5 w-full py-3 rounded-2xl bg-amber-300 text-black font-black">{help ? t('helpOk') : t('play', { n: levelNo })}</button>
+          </div>
+        </div>
+      )}
+      {phase === 'result' && res && (
+        <div className="absolute inset-0 flex items-center justify-center bg-black/50 p-6" onPointerDown={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-sm rounded-3xl bg-[#1c1917] border border-white/10 p-5 text-center">
+            <h2 className="text-white font-black text-xl">{res.won ? t('won') : t('lost')}</h2>
+            {!res.won && st.done && <p className="text-white/60 text-xs mt-1">{t('lostGoal')}</p>}
+            <div className="flex justify-center gap-1 mt-3">{[1, 2, 3].map((i) => <Star key={i} className={`w-8 h-8 ${i <= res.stars ? 'text-amber-300 fill-amber-300' : 'text-white/20'}`} />)}</div>
+            <p className="text-white/80 text-sm mt-3">{t('onPlate', { n: res.onPlate })} · {t('height', { n: res.height })}</p>
+            <p className="text-white/55 text-xs mt-1">{t('spilled', { n: res.spilled })} · {t('missed', { n: res.missed })}</p>
+            <p className="text-white font-black mt-2">{t('score', { n: res.score.toLocaleString('en-IN') })}</p>
+            {scorePlay.saveState === 'saving' && <p className="text-white/50 text-xs mt-1">{t('saving')}</p>}
+            {scorePlay.coinsAwarded ? <p className="text-amber-300 text-sm font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
+            {scorePlay.saveState === 'failed' && <p className="text-red-300 text-xs mt-1">{scorePlay.saveMessage ?? t('saveFailed')}</p>}
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button onClick={start} className="py-3 rounded-2xl bg-white/10 text-white font-bold">{t('again')}</button>
+              {res.won && levelNo < platesAvailable() ? <button onClick={onNext} className="py-3 rounded-2xl bg-amber-300 text-black font-black">{t('next')}</button>
+                : <button onClick={onMap} className="py-3 rounded-2xl bg-amber-300 text-black font-black">{t('map')}</button>}
+            </div>
+          </div>
+        </div>
+      )}
+      {/* keeps the level map's numbers in step after a save */}
+      <span hidden>{all.length}</span>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the map
+
+function PlateMap({ all, onPlay }: { all: PlateProgress; onPlay: (n: number) => void }) {
+  const { t } = usePlateT();
+  return (
+    <div className="flex-1 overflow-y-auto px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] max-w-xl mx-auto w-full space-y-4">
+      <p className="text-amber-200 text-sm font-bold">{t('totalStars', { n: totalStars(all) })}</p>
+      {WEDDINGS.map((w) => {
+        const open = weddingOpen(all, w.n);
+        const next = nextInWedding(all, w.n);
+        const first = (w.n - 1) * WEDDING_SIZE + 1;
+        // the plates around your next one (the total is never shown)
+        const from = Math.max(first, next - 7);
+        const nums = Array.from({ length: 10 }, (_, i) => from + i).filter((n) => n <= platesAvailable() && n < first + WEDDING_SIZE);
+        return (
+          <div key={w.n} className="rounded-2xl border border-white/10 p-3" style={{ background: `linear-gradient(135deg, ${w.cloth}33, transparent)` }}>
+            <div className="flex items-center gap-2">
+              <p className="text-white font-black text-sm flex-1">{t('wedding', { n: w.n })} · {w.name}</p>
+              {!open && <Lock className="w-4 h-4 text-white/50" />}
+            </div>
+            {!open ? <p className="text-white/50 text-xs mt-1">{t('locked', { n: UNLOCK_AFTER })}</p> : (
+              <div className="mt-2 grid grid-cols-5 gap-2">
+                {nums.map((n) => {
+                  const ok = levelOpen(all, n), s = starsAt(all, n);
+                  return (
+                    <button key={n} disabled={!ok} onClick={() => onPlay(n)} className={`aspect-square rounded-xl flex flex-col items-center justify-center text-sm font-black ${n === next ? 'bg-amber-300 text-black' : ok ? 'bg-white/10 text-white' : 'bg-white/5 text-white/30'}`}>
+                      {n.toLocaleString('en-IN')}
+                      <span className="text-[9px] leading-none">{s ? '⭐'.repeat(s) : ''}</span>
+                    </button>
+                  );
+                })}
+                {!nums.length && <p className="col-span-5 text-white/50 text-xs">{t('noPlate')}</p>}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the screen
+
+export default function PlateStackScreen() {
+  const [params] = useSearchParams();
+  const nav = useGameNav();
+  const navigate = useNavigate();
+  const [all, setAll] = useState<PlateProgress>(cachedAll);
+  const levelParam = params.get('level');
+  const playing = Number(levelParam) || 0;
+  const reload = useCallback(() => { loadAll().then(setAll); }, []);
+  useEffect(() => { reload(); }, [reload]);
+  const play = (n: number) => nav.openLevel({ level: String(n) });
+  const { t } = usePlateT();
+  return (
+    <div className="h-[100dvh] bg-[#1c1310] flex flex-col overflow-hidden">
+      {playing > 0 ? (
+        <PlateView key={levelParam ?? playing} levelNo={playing} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+      ) : (
+        <>
+          <div className="flex items-center gap-3 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 max-w-xl mx-auto w-full">
+            <button onClick={nav.exit} aria-label={t('back')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
+            <div className="flex-1 min-w-0">
+              <h1 className="text-white font-black text-lg leading-tight">🍛 {t('title')}</h1>
+              <p className="text-white/55 text-xs">{t('tagline')}</p>
+            </div>
+            <button onClick={() => navigate('/games/leaderboard')} aria-label={t('leaderboard')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
+          </div>
+          <PlateMap all={all} onPlay={play} />
+        </>
+      )}
+    </div>
+  );
+}

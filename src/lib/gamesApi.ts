@@ -77,6 +77,8 @@ export const REAL_SCORE_GAME_TYPES = [
   "sanj_play", "sanj_daily", "sanj_weekly",
   // India Unbound (Crime Branch cases): a case, the daily case, the weekly city challenge.
   "unbound_play", "unbound_daily", "unbound_weekly",
+  // Shaadi Plate Stack: a plate, the daily plate, the weekly group challenge.
+  "plate_play", "plate_daily", "plate_weekly",
 ] as const;
 export type RealScoreGameType = (typeof REAL_SCORE_GAME_TYPES)[number];
 
@@ -115,6 +117,7 @@ export const CLIENT_GAME_ID_TO_REAL_TYPE: Record<string, RealScoreGameType> = {
   gully: "gully_play", gullydaily: "gully_daily", gullyweekly: "gully_weekly",
   dharmakshetra: "dharma_play", dharmakshetradaily: "dharma_daily", dharmakshetraweekly: "dharma_weekly", dharmachakra: "dharma_chakra",
   unbound: "unbound_play", unbounddaily: "unbound_daily", unboundweekly: "unbound_weekly",
+  platestack: "plate_play", platedaily: "plate_daily", plateweekly: "plate_weekly",
   sanjeevani: "sanj_play", sanjeevanidaily: "sanj_daily", sanjeevaniweekly: "sanj_weekly",
 };
 

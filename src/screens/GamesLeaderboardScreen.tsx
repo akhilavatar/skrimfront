@@ -53,7 +53,8 @@ const GAMES_INFO: Record<string, { title: string, icon: string }> = {
     "dharmakshetra": { title: "Dharmakshetra", icon: "🪷" },
     "dharmachakra": { title: "Dharmakshetra · Chakravyuha", icon: "🌀" },
     "sanjeevani": { title: "Sanjeevani · people rescued", icon: "🌿" },
-    "unbound": { title: "India Unbound · cases", icon: "🕵️" }
+    "unbound": { title: "India Unbound · cases", icon: "🕵️" },
+    "platestack": { title: "Shaadi Plate Stack · plates", icon: "🍛" }
 };
 
 type TimeFilter = 'today' | 'week' | 'all';
