@@ -452,6 +452,7 @@ const GAME_ART: Record<string, { emoji: string; bg: string }> = {
   indusseal:    { emoji: "🏺", bg: "from-orange-900 via-orange-700 to-amber-200" },
   gaganyaan:    { emoji: "🛰️", bg: "from-slate-950 via-indigo-900 to-orange-500" },
   chandrayaan:  { emoji: "🌕", bg: "from-black via-zinc-700 to-amber-500" },
+  bharat2047:   { emoji: "🏙️", bg: "from-sky-500 via-emerald-500 to-orange-400" },
 };
 
 const CATEGORIES = [
@@ -483,6 +484,7 @@ const GAMES = [
   { id: "indusseal", title: "Indus Seal Decoder", category: "indian", mode: "Solo · a logic puzzle of clay seals, one every day" },
   { id: "gaganyaan", title: "Gaganyaan Docking", category: "indian", mode: "Solo · dock a crew capsule gently at a space station" },
   { id: "chandrayaan", title: "Chandrayaan Rover Run", category: "indian", mode: "Solo · drive a Moon rover, pick up samples, get home" },
+  { id: "bharat2047", title: "Bharat 2047 City Builder", category: "indian", mode: "Solo · plan a clean, green city of the future" },
   { id: "gilli",         title: "Gilli Danda",     category: "indian",   mode: "Solo · Level Up" },
   { id: "lagori",        title: "Lagori",           category: "indian",   mode: "Solo · Level Up" },
   { id: "kancha",        title: "Kancha Strike",    category: "indian",   mode: "Solo · Level Up" },

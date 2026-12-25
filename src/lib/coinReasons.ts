@@ -29,6 +29,7 @@ const GAME_NAMES: Record<string, string> = {
   indus: 'Indus Seal Decoder', indusplay: 'Indus Seal Decoder', indusdaily: 'Indus Seal Decoder daily puzzle', indusweekly: 'Indus Seal Decoder weekly challenge',
   dock: 'Gaganyaan Docking', dockplay: 'Gaganyaan Docking', dockdaily: 'Gaganyaan Docking daily docking', dockweekly: 'Gaganyaan Docking weekly challenge',
   rover: 'Chandrayaan Rover Run', roverplay: 'Chandrayaan Rover Run', roverdaily: 'Chandrayaan Rover Run daily drive', roverweekly: 'Chandrayaan Rover Run weekly challenge',
+  city: 'Bharat 2047 City Builder', cityplay: 'Bharat 2047 City Builder', citydaily: 'Bharat 2047 City Builder daily city', cityweekly: 'Bharat 2047 City Builder weekly challenge',
   train: 'Local Train Rush', trainplay: 'Local Train Rush', traindaily: 'Local Train Rush daily rush', trainweekly: 'Local Train Rush weekly challenge',
   plate: 'Shaadi Plate Stack', plateplay: 'Shaadi Plate Stack', platedaily: 'Shaadi Plate Stack daily plate', plateweekly: 'Shaadi Plate Stack weekly challenge',
   sanj: 'Sanjeevani', sanjplay: 'Sanjeevani', sanjdaily: 'Sanjeevani daily outbreak', sanjweekly: 'Sanjeevani weekly horde',

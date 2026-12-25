@@ -63,7 +63,8 @@ const GAMES_INFO: Record<string, { title: string, icon: string }> = {
     "chaitapri": { title: "Chai Tapri Tycoon · rush hours", icon: "☕" },
     "indusseal": { title: "Indus Seal Decoder · puzzles", icon: "🏺" },
     "gaganyaan": { title: "Gaganyaan Docking · dockings", icon: "🛰️" },
-    "chandrayaan": { title: "Chandrayaan Rover Run · drives", icon: "🌕" }
+    "chandrayaan": { title: "Chandrayaan Rover Run · drives", icon: "🌕" },
+    "bharat2047": { title: "Bharat 2047 City Builder · cities", icon: "🏙️" }
 };
 
 type TimeFilter = 'today' | 'week' | 'all';
