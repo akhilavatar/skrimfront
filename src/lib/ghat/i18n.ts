@@ -75,6 +75,17 @@ const OWN: Record<string, Row> = {
   beatText: ['Can you ride it faster and safer? I scored {n} in Ghat Road Rider.'],
   groupText: ['Group challenge in Ghat Road Rider: ride this road and add your score to the board.'],
   xText: ['{n} s'],
+  thing_blind: ['Blind bends: keep left'],
+  thing_bus: ['Buses and trucks coming down'],
+  thing_bump: ['Potholes, puddles and ice'],
+  thing_slow: ['Slow tractors and carts ahead'],
+  thing_cow: ['Cows and buffaloes on the road'],
+  thing_cross: ['Animals crossing'],
+  thing_hairpin: ['Hairpin bends'],
+  thing_mist: ['Mist'],
+  thing_night: ['Riding at night'],
+  dailyTitle: ['Today\'s ride'],
+  dailyLine: ['The same ride for everyone today. Your ride is checked on the server.'],
 };
 
 export const { T, tr, useT } = makeText(OWN);
