@@ -160,6 +160,11 @@ const JyotishToolsScreen = React.lazy(() => import("./screens/JyotishToolsScreen
 const JyotishBookScreen = React.lazy(() => import("./screens/JyotishBookScreen"));
 const JyotishBabyNamesEditorScreen = React.lazy(() => import("./screens/JyotishBabyNamesEditorScreen"));
 const JyotishLang = React.lazy(() => import("./components/jyotish/JyotishLang"));
+// Skrim Rail (train tracker)
+const RailHomeScreen = React.lazy(() => import("./screens/RailHomeScreen"));
+const RailTrainScreen = React.lazy(() => import("./screens/RailTrainScreen"));
+const RailStationScreen = React.lazy(() => import("./screens/RailStationScreen"));
+const RailAboutScreen = React.lazy(() => import("./screens/RailAboutScreen"));
 const WorldActivityScreen = React.lazy(() => import("./screens/WorldActivityScreen").then(m => ({ default: m.WorldActivityScreen })));
 const WorldSignalSettingsScreen = React.lazy(() => import("./screens/WorldSignalSettingsScreen").then(m => ({ default: m.WorldSignalSettingsScreen })));
 const IdentityScreen = React.lazy(() => import("./screens/IdentityScreen"));
@@ -390,6 +395,11 @@ function AppContent() {
         </Route>
         <Route path="/jyotish/editor" element={<JyotishEditorScreen />} />
         <Route path="/jyotish/editor/baby-names" element={<JyotishBabyNamesEditorScreen />} />
+        {/* Skrim Rail: each screen shows "not switched on" while RAIL_ENABLED is off on the server. */}
+        <Route path="/rail" element={<RailHomeScreen />} />
+        <Route path="/rail/train/:number" element={<RailTrainScreen />} />
+        <Route path="/rail/station/:code" element={<RailStationScreen />} />
+        <Route path="/rail/about" element={<RailAboutScreen />} />
         <Route path="/worlds" element={<WorldsScreen />} />
         <Route path="/live" element={<LiveStreamScreen />} />
         <Route path="/worlds/activity" element={<WorldActivityScreen />} />

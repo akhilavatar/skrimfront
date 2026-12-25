@@ -1,0 +1,177 @@
+/**
+ * Skrim Rail round 3 — home: search trains and stations.
+ *
+ * Search as you type (after a short pause), recent searches kept on this
+ * phone only, and an honest "not switched on" state while RAIL_ENABLED is off
+ * on the server. Later rounds add the trains you follow and your journey.
+ */
+import React, { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Info, MapPin, Search, TrainFront } from 'lucide-react';
+import { EmptyState } from '../components/ui/EmptyState';
+import { RailHeader } from '../components/rail/RailHeader';
+import { addRecent, getRailStatus, getRecent, searchRail, type RecentItem, type StationRow, type TrainSummary } from '../lib/railApi';
+import { useT } from '../lib/rail/i18n';
+
+type Load = 'loading' | 'off' | 'ready' | 'error';
+
+export default function RailHomeScreen() {
+  const navigate = useNavigate();
+  const { t } = useT();
+  const [load, setLoad] = useState<Load>('loading');
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [res, setRes] = useState<{ trains: TrainSummary[]; stations: StationRow[] } | null>(null);
+  const [recent, setRecent] = useState<RecentItem[]>(getRecent);
+  const seq = useRef(0);
+
+  const check = () => {
+    setLoad('loading');
+    getRailStatus()
+      .then((s) => setLoad(s ? 'ready' : 'off'))
+      .catch(() => setLoad('error'));
+  };
+  useEffect(check, []);
+
+  useEffect(() => {
+    const term = q.trim();
+    if (load !== 'ready' || term.length < 2) {
+      setRes(null);
+      setErr(null);
+      return;
+    }
+    const mine = ++seq.current;
+    const timer = setTimeout(() => {
+      setBusy(true);
+      searchRail(term)
+        .then((r) => { if (mine === seq.current) { setRes(r); setErr(null); } })
+        .catch((e: Error) => { if (mine === seq.current) setErr(e.message || t('loadFailed')); })
+        .finally(() => { if (mine === seq.current) setBusy(false); });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [q, load, t]);
+
+  const openTrain = (tr: { number: string; name: string }) => {
+    addRecent({ kind: 'train', number: tr.number, name: tr.name });
+    setRecent(getRecent());
+    navigate(`/rail/train/${encodeURIComponent(tr.number)}`);
+  };
+  const openStation = (s: { code: string; name: string }) => {
+    addRecent({ kind: 'station', code: s.code, name: s.name });
+    setRecent(getRecent());
+    navigate(`/rail/station/${encodeURIComponent(s.code)}`);
+  };
+
+  return (
+    <div className="w-full h-full flex flex-col bg-skrim-bg text-white overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h,0px)+2rem)]">
+      <RailHeader
+        title={t('title')}
+        sub={t('tagline')}
+        right={
+          <button type="button" onClick={() => navigate('/rail/about')} aria-label={t('aboutData')} className="min-h-11 min-w-11 rounded-full flex items-center justify-center hover:bg-white/10">
+            <Info className="w-5 h-5 text-white/70" />
+          </button>
+        }
+      />
+
+      {load === 'loading' && <p className="px-4 py-8 text-center text-white/60 text-sm" role="status">…</p>}
+      {load === 'off' && (
+        <div className="px-4 py-10"><EmptyState icon={TrainFront} title={t('notOn')} line={t('notOnLine')} /></div>
+      )}
+      {load === 'error' && (
+        <div className="px-4 py-10"><EmptyState icon={TrainFront} title={t('loadFailed')} actionLabel={t('retry')} onAction={check} /></div>
+      )}
+
+      {load === 'ready' && (
+        <main className="px-4 pt-4 flex flex-col gap-4">
+          <label className="flex items-center gap-2 rounded-2xl bg-white/5 border border-white/10 px-3 min-h-12 focus-within:border-neon-blue/60">
+            <Search className="w-5 h-5 text-white/50 shrink-0" aria-hidden />
+            <input
+              type="search"
+              inputMode="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={t('searchPlaceholder')}
+              aria-label={t('searchLabel')}
+              className="flex-1 bg-transparent outline-none text-base placeholder:text-white/40"
+              autoFocus
+            />
+          </label>
+
+          {q.trim().length < 2 && (
+            <>
+              <p className="text-xs text-white/50">{t('searchHint')}</p>
+              {recent.length > 0 && (
+                <section aria-label={t('recent')}>
+                  <h2 className="text-xs uppercase tracking-wider text-white/50 mb-2">{t('recent')}</h2>
+                  <ul className="flex flex-col gap-2">
+                    {recent.map((r) => (
+                      <li key={r.kind === 'train' ? `t${r.number}` : `s${r.code}`}>
+                        <button
+                          type="button"
+                          onClick={() => (r.kind === 'train' ? openTrain(r) : openStation(r))}
+                          className="w-full min-h-12 rounded-2xl bg-white/5 hover:bg-white/10 px-3 flex items-center gap-3 text-left"
+                        >
+                          {r.kind === 'train' ? <TrainFront className="w-4 h-4 text-neon-blue" aria-hidden /> : <MapPin className="w-4 h-4 text-premium-gold" aria-hidden />}
+                          <span className="font-mono text-sm text-white/80">{r.kind === 'train' ? r.number : r.code}</span>
+                          <span className="text-sm truncate">{r.name}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </>
+          )}
+
+          {busy && <p className="text-xs text-white/50" role="status">…</p>}
+          {err && <p className="text-sm text-amber-200" role="alert">{err}</p>}
+
+          {res && res.trains.length === 0 && res.stations.length === 0 && !busy && (
+            <p className="text-sm text-white/60">{t('noResults')}</p>
+          )}
+
+          {res && res.trains.length > 0 && (
+            <section aria-label={t('trains')}>
+              <h2 className="text-xs uppercase tracking-wider text-white/50 mb-2">{t('trains')}</h2>
+              <ul className="flex flex-col gap-2">
+                {res.trains.map((tr) => (
+                  <li key={tr.number}>
+                    <button type="button" onClick={() => openTrain(tr)} aria-label={t('openTrain', { n: `${tr.number} ${tr.name}` })} className="w-full min-h-14 rounded-2xl bg-white/5 hover:bg-white/10 px-3 py-2 flex items-center gap-3 text-left">
+                      <TrainFront className="w-5 h-5 text-neon-blue shrink-0" aria-hidden />
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-sm font-bold truncate"><span className="font-mono text-white/80 mr-2">{tr.number}</span>{tr.name}</span>
+                        <span className="block text-xs text-white/60 truncate">{t('fromTo', { a: tr.fromName ?? tr.fromCode, b: tr.toName ?? tr.toCode })}</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {res && res.stations.length > 0 && (
+            <section aria-label={t('stations')}>
+              <h2 className="text-xs uppercase tracking-wider text-white/50 mb-2">{t('stations')}</h2>
+              <ul className="flex flex-col gap-2">
+                {res.stations.map((s) => (
+                  <li key={s.code}>
+                    <button type="button" onClick={() => openStation(s)} className="w-full min-h-12 rounded-2xl bg-white/5 hover:bg-white/10 px-3 flex items-center gap-3 text-left">
+                      <MapPin className="w-5 h-5 text-premium-gold shrink-0" aria-hidden />
+                      <span className="font-mono text-sm text-white/80">{s.code}</span>
+                      <span className="text-sm truncate flex-1">{s.name}</span>
+                      {s.state && <span className="text-xs text-white/40 truncate">{s.state}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <p className="text-[11px] text-white/40 leading-snug pt-4">{t('notAffiliated')}</p>
+        </main>
+      )}
+    </div>
+  );
+}
