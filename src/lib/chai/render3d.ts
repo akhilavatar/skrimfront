@@ -10,7 +10,7 @@ import { COUNTER, DRINKS, PERFECT, type ChaiLevel, type ChaiState } from './sim'
 import { placeOf } from './places';
 
 export interface RenderOptions { quality: 'low' | 'medium' | 'high'; size?: { w: number; h: number }; stall?: string; cloth?: string }
-export interface Renderer { render(st: ChaiState, t: number): void; resize(): void; dispose(): void }
+export interface Renderer { render(st: ChaiState, t: number): void; pour(n: number, perfect: boolean): void; resize(): void; dispose(): void }
 
 const SKIN = ['#8d5524', '#c68642', '#e0ac69', '#a0522d', '#7b4a2d', '#f1c27d'];
 const CLOTH = ['#dc2626', '#2563eb', '#16a34a', '#f59e0b', '#7c3aed', '#db2777', '#0891b2', '#f8fafc', '#78350f', '#facc15', '#4b5563', '#ea580c'];
@@ -87,6 +87,32 @@ export function create3D(canvas: HTMLCanvasElement, l: ChaiLevel, opts: RenderOp
     rain = new THREE.LineSegments(geo, keep(new THREE.LineBasicMaterial({ color: '#cbd5e1', transparent: true, opacity: 0.4 }))); scene.add(rain);
   }
 
+  // a pour: a glass at the counter place fills from a thin stream of tea poured from a height
+  const pours: { n: number; t0: number; perfect: boolean; g: THREE.Group }[] = [];
+  let now = 0;
+  const streamMat = keep(new THREE.MeshBasicMaterial({ color: '#b45309', transparent: true, opacity: 0.85 }));
+  function pour(n: number, perfect: boolean) {
+    const g = new THREE.Group();
+    const glass = cyl(0.07, 0.055, 0.16, '#e5e7eb'); glass.position.y = 0.08; g.add(glass);
+    const tea = cyl(0.062, 0.05, 0.14, '#b45309'); tea.position.y = 0.075; tea.scale.y = 0.01; g.add(tea);
+    const stream = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.012, 0.012, 0.6, 5)), streamMat); stream.position.y = 0.45; g.add(stream);
+    const star = cyl(0.12, 0.12, 0.01, '#facc15', 0, 0.5, 0, 5); star.visible = false; g.add(star);
+    g.position.set((n - 1) * 1.6, 1.08, -1.2); scene.add(g);
+    pours.push({ n, t0: now, perfect, g });
+  }
+  function drawPours(t: number) {
+    for (let i = pours.length - 1; i >= 0; i--) {
+      const p = pours[i], k = t - p.t0;
+      const [, tea, stream, star] = p.g.children as THREE.Mesh[];
+      tea.scale.y = Math.min(1, k / 0.45); tea.position.y = 0.075 * tea.scale.y;
+      stream.visible = k < 0.45;
+      // the glass slides across to the customer, and a perfect cup gets a little star
+      if (k > 0.5) p.g.position.z = -1.2 - Math.min(0.5, (k - 0.5) * 1.5);
+      star.visible = p.perfect && k > 0.45; star.rotation.y = t * 4; star.position.y = 0.4 + (k - 0.45) * 0.4;
+      if (k > 1.4) { scene.remove(p.g); pours.splice(i, 1); }
+    }
+  }
+
   let w = 0, h = 0;
   function resize() {
     const W = opts.size?.w ?? canvas.clientWidth, H = opts.size?.h ?? canvas.clientHeight;
@@ -98,6 +124,8 @@ export function create3D(canvas: HTMLCanvasElement, l: ChaiLevel, opts: RenderOp
   }
   function render(st: ChaiState, t: number) {
     resize();
+    now = t;
+    drawPours(t);
     for (const p of people) p.visible = false;
     st.line.forEach((g, n) => {
       const p = people[g.i]; p.visible = true;
@@ -126,5 +154,5 @@ export function create3D(canvas: HTMLCanvasElement, l: ChaiLevel, opts: RenderOp
     if (rain) rain.position.y = -((t * 10) % 8);
     renderer.render(scene, camera);
   }
-  return { render, resize, dispose() { for (const d of disposables) d.dispose(); renderer.dispose(); } };
+  return { render, pour, resize, dispose() { for (const d of disposables) d.dispose(); renderer.dispose(); } };
 }
