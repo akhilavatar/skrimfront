@@ -66,3 +66,10 @@ export function planetLanes(items: Array<{ id: string; lon: number }>, minGap = 
 export function houseOfRashi(rashi: number, refRashi: number): number {
   return ((rashi - refRashi + 12) % 12) + 1;
 }
+
+/** 3D round J6: Angle offsets (degrees inside a 30° sign) for n planets sharing a sign. */
+export function spreadInSign(n: number): number[] {
+  if (n <= 1) return [15];
+  const step = Math.min(6, 24 / (n - 1));
+  return Array.from({ length: n }, (_, i) => 15 + (i - (n - 1) / 2) * step);
+}

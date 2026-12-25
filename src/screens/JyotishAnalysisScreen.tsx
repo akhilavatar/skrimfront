@@ -10,10 +10,16 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { KundliChart } from '../components/jyotish/KundliChart';
 import { ExplainSheet, type ExplainTarget } from '../components/jyotish/ExplainSheet';
 import {
-  DIGNITY_LABEL, getProfileAnalysis, getProfileChart, RASHI_NAMES, VARGA_LABEL, VARGA_LIST, vargaAsChart,
+  DIGNITY_LABEL, getProfileAnalysis, getProfileChart, GRAHA_SHORT, RASHI_NAMES, VARGA_LABEL, VARGA_LIST, vargaAsChart,
   type BirthChart, type ChartAnalysisR5, type GrahaId, type Planet7, type Varga, formatDegrees,
 } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
+import { Scene3D, can3D } from '../components/jyotish/Scene3D';
+import type { VargaStackData } from '../lib/jyotish3d/vargaStack';
+
+// 3D round J6: divisional charts as a 3D stack (3D-capable phones only).
+const loadStack = () => import('../lib/jyotish3d/vargaStack');
+const STACK: Varga[] = ['D1', 'D2', 'D3', 'D7', 'D9', 'D10'];
 
 type Tab = 'vargas' | 'houses' | 'strength' | 'points' | 'yogas' | 'kp';
 const TABS: Array<{ id: Tab; label: string }> = [
@@ -40,6 +46,7 @@ export default function JyotishAnalysisScreen() {
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [tab, setTab] = useState<Tab>('vargas');
   const [varga, setVarga] = useState<Varga>('D9');
+  const [able3d] = useState(can3D);
   const [explain, setExplain] = useState<ExplainTarget | null>(null);
   const [retry, setRetry] = useState(0);
 
@@ -80,6 +87,38 @@ export default function JyotishAnalysisScreen() {
 
         {state === 'ready' && analysis && chart && tab === 'vargas' && vChart && (
           <>
+            {able3d && (() => {
+              const shown = STACK.includes(varga) ? STACK : [...STACK, varga];
+              const d1Lagna = analysis.vargas.find((x) => x.varga === 'D1')?.lagnaSign ?? null;
+              const stack: VargaStackData = {
+                key: `${id}:${shown.join(',')}`,
+                layers: shown.map((v) => {
+                  const vc = analysis.vargas.find((x) => x.varga === v)!;
+                  return { varga: v, label: v, lagnaSign: vc?.lagnaSign ?? null, signs: vc ? (vc.signs as Record<string, number>) : {} };
+                }).filter((l) => Object.keys(l.signs).length > 0),
+                selected: varga,
+                refLon: d1Lagna ? (d1Lagna - 1) * 30 : 0,
+                shorts: GRAHA_SHORT as Record<string, string>,
+                rashiNames: RASHI_NAMES,
+              };
+              return (
+                <div className="flex flex-col gap-1">
+                  <p className="text-sm font-bold">{ui('ui.3d.varga_title', 'Divisional charts in 3D')}</p>
+                  <Scene3D
+                    load={loadStack}
+                    data={stack}
+                    height={360}
+                    t={ui}
+                    onPick={(pid) => { const v = pid.split(':')[1] as Varga; if (v && VARGA_LIST.includes(v)) setVarga(v); }}
+                    items={shown.map((v) => ({ id: `varga:${v}`, label: VARGA_LABEL[v], active: v === varga }))}
+                    itemsLabel={ui('ui.3d.varga_title', 'Divisional charts in 3D')}
+                    label={`${ui('ui.3d.varga_title', 'Divisional charts in 3D')}: ${shown.join(', ')}`}
+                    fallback={null}
+                  />
+                  <p className="text-[11px] text-white/50">{ui('ui.3d.varga_hint', 'Tap a layer or a button to bring that chart to the front.')}</p>
+                </div>
+              );
+            })()}
             <div className="flex items-center gap-2">
               <select value={varga} onChange={(e) => setVarga(e.target.value as Varga)} aria-label="Divisional chart" className="flex-1 min-h-11 rounded-xl bg-white/5 border border-white/10 px-3 text-sm text-white">
                 {VARGA_LIST.map((v) => <option key={v} value={v} className="bg-[#12121c]">{VARGA_LABEL[v]}</option>)}

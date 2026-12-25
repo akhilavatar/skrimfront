@@ -14,6 +14,7 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { ExplainSheet, type ExplainTarget } from '../components/jyotish/ExplainSheet';
 import { formatDay, getNakshatraTable, listProfiles, matchProfiles, NAKSHATRA_NAMES, RASHI_NAMES, signsOfNakshatra, type BirthProfile, type Manglik, type MatchPerson, type MatchResult, type NakshatraMatch } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
+import { MatchWheels } from '../components/jyotish/MatchWheels';
 
 const GRAHA_LABEL: Record<string, string> = { moon: 'Moon', venus: 'Venus', mars: 'Mars', jupiter: 'Jupiter' };
 const ALL_GRAHAS: Record<string, string> = { sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu' };
@@ -89,6 +90,8 @@ export default function JyotishMatchScreen() {
         )}
         {error && <p className="text-sm text-rose-300">{error}</p>}
         {result && <Result r={result} say={say} />}
+        {/* 3D round J6: the two charts side by side (3D-capable phones only) */}
+        {result && <MatchWheels a={result.groom} b={result.bride} total={result.match.guna.total} ui={ui} />}
         <NakshatraTable />
         <p className="text-[11px] text-white/40 leading-relaxed">Matching is one traditional view. It doesn't decide whether two people will be happy together.</p>
       </div>
