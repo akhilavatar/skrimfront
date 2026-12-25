@@ -19,7 +19,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ChevronLeft, Heart, Lock, Star, Volume2, VolumeX } from 'lucide-react';
+import { ChevronLeft, Heart, Lock, Settings, Star, Volume2, VolumeX } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
@@ -29,7 +29,9 @@ import { encode, fromCode, hordeFor, hordeWeek, outbreakDay, outbreakFor, quanti
 import { fetchOutbreakToday, sendOutbreak, type OutbreakResult, type OutbreakToday } from '../lib/sanj/outbreakApi';
 import { REGIONS, regionTheme } from '../lib/sanj/theme';
 import { cachedAll, highestDone, levelOpen, loadAll, nextInRegion, regionOpen, saveLevel, starsAt, UNLOCK_AFTER, type RegionProgress } from '../lib/sanj/progress';
-import { SanjSound, loadSound, saveSound } from '../lib/sanj/sound';
+import { SanjMusic, SanjSound, loadSound, saveSound } from '../lib/sanj/sound';
+import { ageSeen, loadCalm, loadMusic, loadQuality, markAgeSeen, saveCalm } from '../lib/sanj/settings';
+import { SettingsSheet } from '../components/sanj/SettingsSheet';
 import { useSanjT } from '../lib/sanj/i18n';
 import { screenToMap, type Fx, type Renderer, type View } from '../lib/sanj/view';
 import { create2D } from '../lib/sanj/render2d';
@@ -46,6 +48,8 @@ const SEEN_KEY = 'sanj_seen_v1';
 
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
 function quality(): 'low' | 'medium' | 'high' {
+  const picked = loadQuality();
+  if (picked !== 'auto') return picked;
   const cores = navigator.hardwareConcurrency || 4, mem = (navigator as any).deviceMemory || 4;
   if (cores <= 4 || mem <= 3) return 'low';
   if (cores <= 6) return 'medium';
@@ -65,6 +69,25 @@ const WEAPON_KEY = 'sanj_weapon';
 function pickedWeapon(open: WeaponId[]): WeaponId {
   try { const w = localStorage.getItem(WEAPON_KEY) as WeaponId | null; if (w && open.includes(w)) return w; } catch { /* ignore */ }
   return 'lathi';
+}
+/** What the guide says on the first missions, from what is happening now. */
+function guideFor(n: number, s: State, l: LevelDef): string | null {
+  const h = s.team[s.active];
+  const near = s.khokhle.filter((k) => k.state !== 'crumble' && Math.hypot(k.x - h.x, k.z - h.z) < 3);
+  if (n === 1) {
+    if (Math.hypot(h.x - l.map.start.x, h.z - l.map.start.z) < 1.5 && s.t < 6) return 'guide_move';
+    if (s.people.some((p) => p.state === 'following')) return 'guide_home';
+    if (s.people.some((p) => p.state === 'waiting')) return 'guide_person';
+    return null;
+  }
+  if (n === 2 || n === 3) {
+    if (near.some((k) => k.state === 'windup')) return 'guide_roll';
+    if (near.length) return 'guide_swing';
+    if (n === 3 && s.crates.some((c) => !c.taken) && s.t < 12) return 'guide_crate';
+    return null;
+  }
+  if (n === 4 && s.t < 8) return 'guide_swap';
+  return null;
 }
 function markSeen(keys: string[]) {
   try { const seen: string[] = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); localStorage.setItem(SEEN_KEY, JSON.stringify([...new Set([...seen, ...keys])])); } catch { /* ignore */ }
@@ -197,7 +220,13 @@ function Mission({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: n
   const scorePlay = useGameScoreSession(special === 'horde' ? 'sanj_weekly' : 'sanj_play');
   const [result, setResult] = useState<{ stars: number; score: number; won: boolean; outOfTime: boolean } | null>(null);
   const nextOpen = !special && levelNo < levelsAvailable();
-  const sound = () => { if (!soundRef.current) soundRef.current = new SanjSound(soundOn); return soundRef.current; };
+  const calm = useMemo(loadCalm, []);
+  const sound = () => { if (!soundRef.current) { soundRef.current = new SanjSound(soundOn); soundRef.current.calm = calm; } return soundRef.current; };
+  // background music (tabla and bansuri), only while a mission is being played
+  const music = useRef<SanjMusic | null>(null);
+  useEffect(() => () => music.current?.dispose(), []);
+  /** the guide's hint for the first missions (null when there is nothing to say) */
+  const [hint, setHint] = useState<string | null>(null);
   const fx = useRef<Fx[]>([]);
   const clock = useRef(0);
   /** a portrait tapped: lead with that survivor (pressing swap until they lead) */
@@ -232,6 +261,7 @@ function Mission({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: n
     const stars = starsFor(s, level), score = scoreFor(s, level), won = s.status === 'won';
     setResult({ stars, score, won, outOfTime: !won && s.team.some((v) => v.hp > 0) });
     setPhase('result');
+    music.current?.stop();
     sound().end(stars);
     if (special === 'daily') {
       // the server replays the presses and keeps the day's best
@@ -261,6 +291,8 @@ function Mission({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: n
     setResult(null); setToast(null);
     scorePlay.beginSession();
     setPhase('playing');
+    if (!music.current) music.current = new SanjMusic(soundOn && loadMusic(), calm);
+    music.current.start();
   }, [level, scorePlay]);
 
   // a new weapon picked before the start shows in the survivor's hands
@@ -307,7 +339,7 @@ function Mission({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: n
             if (e.kind === 'swing') snd.swing();
             else if (e.kind === 'hit') { snd.hit(); at('hit'); }
             else if (e.kind === 'crumble') { snd.crumble(); at('crumble'); }
-            else if (e.kind === 'hurt') { snd.hurt(); navigator.vibrate?.(50); }
+            else if (e.kind === 'hurt') { snd.hurt(); if (!calm) navigator.vibrate?.(50); }
             else if (e.kind === 'smash') { snd.smash(); at('smash'); }
             else if (e.kind === 'spin' || e.kind === 'flare') { snd.special(); at(e.kind); }
             else if (e.kind === 'heal') { snd.heal(); at('heal'); }
@@ -339,6 +371,7 @@ function Mission({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: n
       if (s && rendererRef.current) rendererRef.current.render({ s, t: clock.current, fx: fx.current } as View);
       if (s && tNow - hudAt > 0.1) {
         hudAt = tNow;
+        if (!special && levelNo <= 4 && phaseRef.current === 'playing') setHint(guideFor(levelNo, s, level));
         const h = s.team[s.active];
         setHud({ hearts: h.hp, rescued: s.rescued, people: s.people.length, crates: s.supplies, cratesAll: s.crates.length, time: Math.max(0, Math.ceil(level.time - s.t)), special: h.special / SPECIALS[h.role].charge, active: s.active, team: s.team.map((v) => ({ role: v.role, hp: v.hp })), crackers: s.items.crackers, traps: s.items.traps });
       }
@@ -364,7 +397,7 @@ function Mission({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: n
   }, [start, help, intro.length, scene]);
 
   useEffect(() => () => soundRef.current?.dispose(), []);
-  const toggleSound = () => { const on = !soundOn; setSoundOn(on); saveSound(on); soundRef.current?.setOn(on); };
+  const toggleSound = () => { const on = !soundOn; setSoundOn(on); saveSound(on); soundRef.current?.setOn(on); if (!on) { music.current?.dispose(); music.current = null; } else if (phaseRef.current === "playing" && loadMusic()) { music.current = new SanjMusic(true, calm); music.current.start(); } };
   useEffect(() => { if (!toast) return; const id = window.setTimeout(() => setToast(null), 1500); return () => window.clearTimeout(id); }, [toast]);
 
   if (!level) return <div className="flex-1 flex items-center justify-center text-white/60 text-sm p-6 text-center">{t('noLevel')}</div>;
@@ -449,6 +482,7 @@ function Mission({ levelNo, special, all, onSaved, onMap, onNext }: { levelNo: n
               style={{ left: 50 - 22 + Math.max(-50, Math.min(50, stickUi.x - stickUi.ox)), top: 50 - 22 + Math.max(-50, Math.min(50, stickUi.y - stickUi.oy)) }} />
           </div>
         )}
+        {hint && phase === 'playing' && <div className="absolute left-1/2 top-[13%] -translate-x-1/2 px-4 py-2 rounded-2xl bg-lime-300/90 text-black text-xs font-black text-center max-w-[85%] pointer-events-none shadow-lg">👉 {t(hint)}</div>}
         {toast && <div key={toast.key} className="absolute left-1/2 top-[22%] -translate-x-1/2 px-4 py-2 rounded-2xl bg-black/60 text-lime-200 text-sm font-black text-center max-w-[85%] pointer-events-none">{toast.text}</div>}
         {phase === 'ready' && !help && !intro.length && (
           <div className="absolute inset-x-0 bottom-36 text-center pointer-events-none px-6">
@@ -566,6 +600,8 @@ export default function SanjeevaniScreen() {
   const play = (n: number | 'daily' | 'horde') => nav.openLevel({ level: String(n) });
   const { t } = useSanjT();
   const [tab, setTab] = useState<'missions' | 'camp'>('missions');
+  const [settings, setSettings] = useState(false);
+  const [age, setAge] = useState(() => !ageSeen());
   return (
     <div className="h-[100dvh] bg-[#111a14] flex flex-col overflow-hidden">
       {playing > 0 || special ? (
@@ -578,6 +614,7 @@ export default function SanjeevaniScreen() {
               <h1 className="text-white font-black text-lg leading-tight">🌿 {t('title')} <span className="ml-1 align-middle px-1.5 py-0.5 rounded-md bg-white/10 text-white/70 text-[10px] font-bold">{t('ageNote')}</span></h1>
               <p className="text-white/55 text-xs">{t('tagline')}</p>
             </div>
+            <button onClick={() => setSettings(true)} aria-label={t('settings')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Settings className="w-5 h-5 text-white" /></button>
           </div>
           <div className="flex gap-2 px-4 pb-3 max-w-xl mx-auto w-full" role="tablist">
             {(['missions', 'camp'] as const).map((k) => (
@@ -587,6 +624,18 @@ export default function SanjeevaniScreen() {
               </button>
             ))}
           </div>
+          {settings && <SettingsSheet onClose={() => setSettings(false)} />}
+          {age && (
+            <div className="fixed inset-0 z-[310] bg-black/80 flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={t('ageTitle')}>
+              <div className="w-full max-w-sm rounded-3xl bg-[#111a14] border border-lime-300/30 p-5">
+                <p className="text-white font-black text-lg mb-1">🌿 {t('ageTitle')} <span className="ml-1 px-1.5 py-0.5 rounded-md bg-white/10 text-white/80 text-xs">{t('ageNote')}</span></p>
+                <p className="text-white/85 text-sm leading-relaxed">{t('ageBody')}</p>
+                <p className="text-white/50 text-xs mt-2">{t('madeUp')}</p>
+                <button onClick={() => { markAgeSeen(); setAge(false); }} className="w-full mt-4 py-3 rounded-2xl bg-lime-300 text-black font-black">{t('ageOk')}</button>
+                <button onClick={() => { saveCalm(true); markAgeSeen(); setAge(false); }} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">{t('ageCalm')}</button>
+              </div>
+            </div>
+          )}
           {tab === 'missions' ? <MissionMap all={all} onPlay={play} onSpecial={play} /> : <Settlement gl={hasWebGL()} low={quality() === 'low'} />}
         </>
       )}

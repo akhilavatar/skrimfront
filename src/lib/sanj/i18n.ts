@@ -5,6 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import { getLang, LANGS, setLang, type Lang } from '../awaaz/i18n';
+import { LANG_ROWS } from './i18nLangs';
 
 export { getLang, setLang, LANGS, type Lang };
 
@@ -52,6 +53,28 @@ export const T: Record<string, Row> = {
   wdesc_gulel: ['Shoots stones from a distance. Light hits.'],
   cracker: ['Cracker'],
   tabMissions: ['Missions'],
+  settings: ['Settings'],
+  language: ['Language'],
+  music: ['Music'],
+  calm: ['Calm mode'],
+  calmLine: ['No sudden sounds, no shaking, softer Khokhle sounds and gentler music. The game plays the same.'],
+  quality: ['Picture quality'],
+  q_auto: ['Automatic'],
+  q_low: ['Light (older phones)'],
+  q_medium: ['Medium'],
+  q_high: ['Sharp'],
+  qualityNote: ['A new picture quality starts with the next mission.'],
+  ageTitle: ['Before you start'],
+  ageBody: ['Sanjeevani is for players 16 and over. Hollow people (the Khokhle) chase the team and some moments are tense, but there is no blood: beaten Khokhle crumble to dust.'],
+  ageOk: ['I understand'],
+  ageCalm: ['Start in calm mode'],
+  guide_move: ['Drag on the left half of the screen to walk.'],
+  guide_person: ['Someone is waving for help. Walk up to them.'],
+  guide_home: ['They’re following you. Lead them to the chai stall with the green glow.'],
+  guide_swing: ['A Khokhla! Press Swing when it is close.'],
+  guide_roll: ['Red ring: it is about to grab. Press Roll to get away.'],
+  guide_crate: ['Walk over a crate to pick it up.'],
+  guide_swap: ['Tap a portrait on the left to lead with another survivor.'],
   intro_rain: ['Rain: the team moves a little slower in the wet.'],
   intro_fog: ['Fog: you can’t see far, but neither can the Khokhle. They notice you later.'],
   intro_night: ['Night: Khokhle see farther in the dark. Your lantern lights the way.'],
@@ -204,7 +227,7 @@ export const T: Record<string, Row> = {
   how5: ['When your special move is ready, use it: the doctor’s first aid, the farmer’s spin, the engineer’s flare.'],
   how7: ['Tap a portrait on the left (or Q) to lead with another survivor. The others follow you and help.'],
   how6: ['Beaten Khokhle crumble to dust. What counts is how many people you bring home.'],
-  keysHint: ['Keys: arrows or WASD to move, J or Space to swing, K or Shift to roll, L to spin.'],
+  keysHint: ['Keys: arrows or WASD to move, J or Space to swing, K or Shift to roll, L for the special move, Q to swap, F for a firecracker, T for a trap.'],
   gotIt: ['Got it'],
   newTitle: ['New here'],
   intro_farmer: ['The farmer joins your team. Their special move spins the lathi all round. Tap a portrait (or Q) to lead with them.'],
@@ -223,6 +246,9 @@ export const T: Record<string, Row> = {
   madeSafe: ['Safe!'],
   horde: ['More are coming'],
 };
+
+// Hindi, Telugu, Tamil and Kannada (need a native speaker's check)
+for (const [k, row] of Object.entries(LANG_ROWS)) if (T[k]) T[k] = [T[k][0], ...row];
 
 const IDX: Record<Lang, number> = { en: 0, hi: 1, te: 2, ta: 3, kn: 4 };
 
