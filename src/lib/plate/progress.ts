@@ -39,3 +39,5 @@ export function starsAt(all: PlateProgress, level: number): number {
   return starsOf(all[w - 1], level - (w - 1) * WEDDING_SIZE);
 }
 export function totalStars(all: PlateProgress): number { return all.reduce((t, p) => t + (p?.totalStars ?? 0), 0); }
+/** Plates finished in all weddings (opens plates and outfits). */
+export function platesDone(all: PlateProgress): number { return all.reduce((t, p) => t + (p?.highestLevel ?? 0), 0); }
