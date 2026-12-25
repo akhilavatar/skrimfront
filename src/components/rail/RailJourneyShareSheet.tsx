@@ -4,6 +4,10 @@
  * and see where the TRAIN is and when it should reach your station; the link
  * never carries your own phone's location. Send it in a chat, copy it, share
  * it from the phone, add the trip to your calendar, or turn the link off.
+ *
+ * 3D round R6: on phones that can run 3D, "Share a 3D picture" draws the
+ * route with your two stations and the train (never your own place) and
+ * shares it from the phone (or saves it), with the link in the message.
  */
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -12,8 +16,10 @@ import { downloadIcs } from '../../lib/jyotishIcs';
 import { createShare, RailApiError, revokeShare, shareUrl, type RailShare, type StopRow } from '../../lib/railApi';
 import { journeyIcs, journeyIcsItem } from '../../lib/rail/journeyIcs';
 import { useT } from '../../lib/rail/i18n';
+import { can3D } from '../../lib/threeD';
+import type { RailRoute } from '../../lib/railApi';
 
-export function RailJourneyShareSheet({ open, onClose, trainNumber, trainName, runDate, stops, fromCode, toCode }: {
+export function RailJourneyShareSheet({ open, onClose, trainNumber, trainName, runDate, stops, fromCode, toCode, route = null, trainKm = null }: {
   open: boolean;
   onClose: () => void;
   trainNumber: string;
@@ -23,8 +29,13 @@ export function RailJourneyShareSheet({ open, onClose, trainNumber, trainName, r
   /** prefilled from the journey you're sharing your place on, or your follow */
   fromCode?: string | null;
   toCode?: string | null;
+  /** 3D round R6: for the 3D picture */
+  route?: RailRoute | null;
+  trainKm?: number | null;
 }) {
   const { t } = useT();
+  const [able3d] = useState(can3D);
+  const [picBusy, setPicBusy] = useState(false);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [share, setShare] = useState<RailShare | null>(null);
@@ -78,6 +89,33 @@ export function RailJourneyShareSheet({ open, onClose, trainNumber, trainName, r
     if (!item) { setNote(t('noCalendar')); return; }
     downloadIcs(`skrim-rail-${trainNumber}-${share.runDate}.ics`, journeyIcs(item));
   };
+  const picture = async () => {
+    if (!fromStop || !toStop) return;
+    setPicBusy(true);
+    setNote(t('picMaking'));
+    try {
+      const { journeyPicture, sharePicture } = await import('../../lib/rail3d/sharePicture');
+      const pts = route && route.points.length >= 2 ? (route.points as Array<[number, number]>) : null;
+      const blob = await journeyPicture({
+        key: 'pic',
+        stops,
+        routePoints: pts,
+        stopKm: route && route.stopKm?.length === stops.length ? route.stopKm : null,
+        trainKm,
+        nextCode: null,
+        nextTime: null,
+        marks: [{ code: fromStop.code, text: t('picBoard') }, { code: toStop.code, text: t('picOff') }],
+      }, `${trainNumber} ${trainName}`, t('fromTo', { a: fromStop.name, b: toStop.name }));
+      const how = await sharePicture(blob, `skrim-rail-${trainNumber}.png`, message);
+      setNote(how === 'saved' ? t('picSaved') : '');
+    } catch (e) {
+      // Closing the phone's share sheet is not an error.
+      if (!(e instanceof DOMException && e.name === 'AbortError')) setNote(t('picFailed'));
+      else setNote('');
+    } finally {
+      setPicBusy(false);
+    }
+  };
   const turnOff = async () => {
     if (!share) return;
     setBusy(true);
@@ -123,6 +161,10 @@ export function RailJourneyShareSheet({ open, onClose, trainNumber, trainName, r
               <button type="button" onClick={() => void phoneShare()} className={btn}>{t('shareElsewhere')}</button>
             </div>
             <button type="button" onClick={calendar} className={btn}>📅 {t('addCalendar')}</button>
+            {able3d && (
+              <button type="button" disabled={picBusy} onClick={() => void picture()} className={btn}>📷 {t('picShare')}</button>
+            )}
+            {able3d && <p className="text-[11px] text-white/50">{t('picNote')}</p>}
             <button type="button" disabled={busy} onClick={() => void turnOff()} className="min-h-11 rounded-2xl bg-white/5 text-white/80 text-sm font-bold">{t('turnOffLink')}</button>
           </div>
         )}

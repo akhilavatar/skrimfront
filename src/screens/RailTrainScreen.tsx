@@ -283,6 +283,8 @@ export default function RailTrainScreen() {
             onSent={(r, sent) => { setReports(r); setMine((m) => [...m.filter((x) => !(x.stationCode === sent.stationCode && x.kind === sent.kind)), sent]); }}
           />
           <RailJourneyShareSheet
+            route={route ?? null}
+            trainKm={live?.state === 'running' ? live.km : null}
             open={journeyShareOpen}
             onClose={() => setJourneyShareOpen(false)}
             trainNumber={train.number}

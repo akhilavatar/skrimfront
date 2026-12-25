@@ -23,6 +23,8 @@ export interface RibbonData {
   nextTime: string | null;
   /** Hide the train (for a share picture of a whole route, for example). */
   hideTrain?: boolean;
+  /** 3D round R6: stations to mark and label (boarding and getting off). */
+  marks?: Array<{ code: string; text: string }>;
 }
 
 export const RAIL_BG = '#0b0f14';
@@ -52,20 +54,22 @@ export function buildRibbon(st: Stage, parent: THREE.Object3D, d: RibbonData): v
     end: keep(new THREE.MeshStandardMaterial({ color: '#00F0FF', emissive: '#00F0FF', emissiveIntensity: 0.5 })),
     next: keep(new THREE.MeshStandardMaterial({ color: '#B026FF', emissive: '#B026FF', emissiveIntensity: 0.8 })),
     stop: keep(new THREE.MeshStandardMaterial({ color: '#5b6b80' })),
+    mark: keep(new THREE.MeshStandardMaterial({ color: '#f9a8d4', emissive: '#f9a8d4', emissiveIntensity: 0.7 })),
   };
   d.stops.forEach((s, i) => {
     const p = lay.stops[i];
     if (!p) return;
-    const kind = i === first || i === last ? 'end' : s.code === d.nextCode ? 'next' : 'stop';
-    const h = kind === 'end' ? 0.9 : kind === 'next' ? 0.7 : 0.28;
+    const mark = d.marks?.find((m) => m.code === s.code);
+    const kind = mark ? 'mark' : i === first || i === last ? 'end' : s.code === d.nextCode ? 'next' : 'stop';
+    const h = kind === 'end' ? 0.9 : kind === 'next' || kind === 'mark' ? 0.75 : 0.28;
     const pillar = new THREE.Mesh(geo, mats[kind]);
     pillar.scale.y = h;
     pillar.position.set(p[0], h / 2, p[1]);
     parent.add(pillar);
     st.pickable(pillar, `stop:${s.code}`);
     if (kind !== 'stop') {
-      const text = kind === 'next' && d.nextTime ? `${s.name} · ${d.nextTime}` : s.name;
-      const l = st.label(text, { size: 0.32, color: kind === 'next' ? '#e9d5ff' : '#e5e7eb', bg: 'rgba(11,15,20,0.75)' });
+      const text = mark ? `${mark.text}: ${s.name}` : kind === 'next' && d.nextTime ? `${s.name} · ${d.nextTime}` : s.name;
+      const l = st.label(text, { size: 0.32, color: kind === 'next' ? '#e9d5ff' : kind === 'mark' ? '#fce7f3' : '#e5e7eb', bg: 'rgba(11,15,20,0.75)' });
       l.position.set(p[0], h + 0.3, p[1]);
       parent.add(l);
     }
