@@ -48,7 +48,7 @@ export function AutoPlay({ level, running, settings, quality, soundOn, t, onEnd 
     void import('../../lib/road/render3d').then((m) => {
       if (!alive || !canvasRef.current) return;
       const c = cityOf(level.part);
-      rendererRef.current = m.create3D(canvasRef.current, way, { quality, look: { sky: level.night ? '#0b1026' : c.sky, ground: c.ground, hill: '#78716c', tree: '#166534', scenery: 'city' }, player: 'auto', gear: looksOf(settings.picks) });
+      rendererRef.current = m.create3D(canvasRef.current, way, { quality, look: { sky: level.night ? '#0b1026' : c.sky, ground: c.ground, hill: '#78716c', tree: '#166534', scenery: `city${level.part}` }, player: 'auto', gear: looksOf(settings.picks) });
       rendererRef.current.render(stRef.current.road ?? roadInit(way), 0);
     });
     return () => { alive = false; rendererRef.current?.dispose(); rendererRef.current = null; };
