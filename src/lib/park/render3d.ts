@@ -107,6 +107,16 @@ export function create3D(canvas: HTMLCanvasElement, l: ParkLevel, opts: RenderOp
     }
     if (o) { o.position.x = x; o.position.z = z; o.rotation.y = Math.floor(rnd() * 4) * (Math.PI / 2); scene.add(o); }
   }
+  // the station's long canopy, the metro line overhead, and rain in the monsoon
+  if (l.look === 'station') { const g = new THREE.Group(); g.add(box(60, 0.2, 6, '#b91c1c', 0, 4.5, 0), box(60, 4.5, 0.4, '#fde68a', 0, 2.25, 3)); for (let x = -28; x <= 28; x += 7) g.add(box(0.25, 4.5, 0.25, '#57534e', x, 2.25, -2.6)); g.position.set(s.x, 0, s.z + (s.z > 0 ? -1 : 1) * 22); scene.add(g); }
+  if (l.look === 'metro') { const g = new THREE.Group(); g.add(box(4, 1.2, 120, '#d4d4d8', 0, 9, 0)); for (let z = -56; z <= 56; z += 14) g.add(box(1.4, 9, 1.4, '#a1a1aa', 0, 4.5, z)); g.add(box(3.6, 2.8, 18, '#7c3aed', 0, 11, 10)); g.position.set(s.x + 17, 0, s.z); scene.add(g); }
+  let rain: THREE.LineSegments | null = null;
+  if ((l.wet || l.look === 'monsoon') && !low) {
+    const n = 900, p = new Float32Array(n * 6);
+    for (let i = 0; i < n; i++) { const x = (rnd() - 0.5) * 50, y = rnd() * 14, z = (rnd() - 0.5) * 50; p.set([x, y, z, x + 0.05, y + 0.5, z], i * 6); }
+    const geo = keep(new THREE.BufferGeometry()); geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    rain = new THREE.LineSegments(geo, keep(new THREE.LineBasicMaterial({ color: '#cbd5e1', transparent: true, opacity: 0.45 }))); scene.add(rain);
+  }
   // on a hill, the road leans: a sign says which way is down
   if (l.slope) { const g = new THREE.Group(); g.add(box(0.06, 2, 0.06, '#57534e', 0, 1, 0), box(0.7, 0.7, 0.04, '#facc15', 0, 2.1, 0)); g.position.set(s.x - 4, 0, s.z - 6); scene.add(g); }
   let view: 'chase' | 'top' = opts.view ?? 'chase';
@@ -121,6 +131,7 @@ export function create3D(canvas: HTMLCanvasElement, l: ParkLevel, opts: RenderOp
   function render(st: ParkState, t: number) {
     resize();
     const [cx, cz] = centreOf(st.pose);
+    if (rain) { rain.position.set(cx, -((t * 18) % 14), cz); }
     me.position.set(cx, 0, cz); me.rotation.y = -Math.atan2(st.pose.hx, -st.pose.hz);
     if (view === 'top') {
       camera.position.set((cx + s.x) / 2, indoor ? 3 : 18, (cz + s.z) / 2 + 0.01); camera.lookAt((cx + s.x) / 2, 0, (cz + s.z) / 2);
