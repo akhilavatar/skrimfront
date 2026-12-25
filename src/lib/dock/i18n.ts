@@ -53,6 +53,7 @@ const OWN: Record<string, Row> = {
   radioAgain: ['Mission control: "No harm done. Back off, steady, and try again."'],
   keysHint: ['Keys: arrows push sideways and up or down, W forward, S back, C changes the camera (outside, docking camera, side).'],
   tooFast: ['Slow down'],
+  weakLine: ['Right thruster at {n}%'],
   lined: ['Lined up'],
   won: ['Soft capture!'],
   perfect: ['Perfect docking!'],
