@@ -5,7 +5,9 @@
 import type { ArcadeSpec } from '../arcade/spec';
 import { makeProgress, kindAt } from '../arcade/progress';
 import { makeShare } from '../arcade/share';
-import { getPuzzle, levelsAvailable, PLACE_SIZE, weeklyPuzzle } from './levels';
+import { getPuzzle, levelsAvailable, PLACE_SIZE, PLACES_MADE, weeklyPuzzle } from './levels';
+import { dailyPuzzle } from './daily';
+import { unlockText } from './unlocks';
 import { WORLD_COLOR } from './worlds';
 import { useT } from './i18n';
 import type { IndusLevel } from './sim';
@@ -25,6 +27,8 @@ export const INDUS: ArcadeSpec<IndusLevel> = {
   levelsAvailable,
   getLevel: getPuzzle,
   weeklyLevel: weeklyPuzzle,
+  dailyLevel: (day) => dailyPuzzle(day, PLACES_MADE),
+  unlockText,
   kindOf: (l) => kindAt(((l.id - 1) % PLACE_SIZE) + 1),
   goalText: (t, l) => t(`goal_${l.goal.kind}`),
   helpKeys: ['help1', 'help2', 'help3'],

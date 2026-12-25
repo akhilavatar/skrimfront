@@ -35,6 +35,7 @@ const OWN: Record<string, Row> = {
   goal_nohint: ['Solve it without a hint'],
   goal_time: ['Solve it within the time to beat'],
   goal_clean: ['Never stamp a wrong seal'],
+  thing_balance: ['balances between tags'], thing_route: ['trade routes'], thing_bigger: ['bigger boards with five seals'], thing_biggest: ['the biggest boards, six seals'], thing_fewer: ['fewer stamped tags to start with'],
   hint: ['Hint'],
   notes: ['Notes'],
   undo: ['Undo'],

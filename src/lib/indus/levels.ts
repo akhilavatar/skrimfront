@@ -2,15 +2,17 @@
  * Indus Seal Decoder — the puzzles. The first ones in the Mohenjo-daro
  * market are made by hand to teach the traders' rule on a small board, then
  * bigger boards, balances and trade routes; the rest come from the puzzle
- * maker (round 3). The number of puzzles is never shown to players.
+ * maker (maker.ts). The number of puzzles is never shown to players.
  */
 import type { Goal, IndusLevel } from './sim';
 import { puzzle, type PuzzlePlan } from './build';
+import { PLACE_SIZE, puzzleAt } from './maker';
+import { weeklyPuzzleOf } from './daily';
 
-export const PLACE_SIZE = 1_000;
+export { PLACE_SIZE };
 export const PLACE_COUNT = 10;
-/** Worlds whose puzzles are made so far (0 until the puzzle maker arrives). */
-export const PLACES_MADE = 0;
+/** Worlds whose puzzles are made so far. */
+export const PLACES_MADE = 1;
 
 function lv(id: number, p: PuzzlePlan, goal: Goal): () => IndusLevel {
   return () => {
@@ -40,15 +42,12 @@ const cache = new Map<number, IndusLevel>();
 export function getPuzzle(n: number): IndusLevel {
   if (!Number.isInteger(n) || n < 1 || n > levelsAvailable()) throw new Error(`No puzzle ${n}`);
   const hit = cache.get(n); if (hit) return hit;
-  const l = HAND[n - 1]();
+  const world = Math.floor((n - 1) / PLACE_SIZE) + 1, local = ((n - 1) % PLACE_SIZE) + 1;
+  const l = n <= HAND.length ? HAND[n - 1]() : puzzleAt(world, local);
   if (cache.size > 300) cache.clear();
   cache.set(n, l);
   return l;
 }
 
-/** This week's challenge (until the puzzle maker arrives, one of the first puzzles). */
-export function weeklyPuzzle(week: string): IndusLevel {
-  let h = 0;
-  for (let i = 0; i < week.length; i++) h = (h * 31 + week.charCodeAt(i)) % 1_000_003;
-  return { ...getPuzzle(6 + (h % (HAND.length - 5))), kind: 'challenge' };
-}
+/** This week's challenge: a challenge puzzle from one of the made worlds, the same for everyone. */
+export function weeklyPuzzle(week: string): IndusLevel { return weeklyPuzzleOf(week, PLACES_MADE); }
