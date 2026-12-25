@@ -10,6 +10,7 @@ import { useNavigate } from 'react-router-dom';
 import { Info, MapPin, Search, TrainFront } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { RailHeader } from '../components/rail/RailHeader';
+import { RailSharingBar } from '../components/rail/RailSharingBar';
 import { addRecent, getRailStatus, getRecent, searchRail, type RecentItem, type StationRow, type TrainSummary } from '../lib/railApi';
 import { useT } from '../lib/rail/i18n';
 
@@ -84,6 +85,7 @@ export default function RailHomeScreen() {
         <div className="px-4 py-10"><EmptyState icon={TrainFront} title={t('loadFailed')} actionLabel={t('retry')} onAction={check} /></div>
       )}
 
+      {load === 'ready' && <RailSharingBar />}
       {load === 'ready' && (
         <main className="px-4 pt-4 flex flex-col gap-4">
           <label className="flex items-center gap-2 rounded-2xl bg-white/5 border border-white/10 px-3 min-h-12 focus-within:border-neon-blue/60">

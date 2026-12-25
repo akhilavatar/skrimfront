@@ -1,0 +1,166 @@
+/**
+ * Skrim Rail round 6 — "I'm on this train": sharing this phone's place.
+ *
+ * One manager for the whole app, so sharing carries on while the rider moves
+ * between screens. It keeps one place every 15 seconds from the browser's
+ * location (high accuracy), uploads them in small batches, keeps the screen
+ * awake (a web page stops getting places when the phone sleeps), and stops by
+ * itself when the server says the journey has ended, or near the destination
+ * once the train has stood still there for two minutes.
+ *
+ * On the web this only works while the page is open; the phone apps (round
+ * 13) share in the background. Places are only ever sent to SkrimChat's own
+ * server for this journey.
+ */
+import { endJourney, RailApiError, sendPoints, type Journey, type PointOut } from '../railApi';
+import type { LonLat } from './geo';
+import { FLUSH_EVERY_MS, arrivedCheck, keepFix } from './shareRules';
+
+export { KEEP_EVERY_MS, FLUSH_EVERY_MS, arrivedCheck, keepFix } from './shareRules';
+
+export type SharingStatus = 'idle' | 'waiting_fix' | 'sharing' | 'no_permission' | 'unsupported' | 'error';
+
+export interface SharingState {
+  journey: Journey | null;
+  status: SharingStatus;
+  lastFixAt: number | null;
+  accuracyM: number | null;
+  sent: number;
+  queued: number;
+  endedReason: 'user' | 'arrived' | 'server' | null;
+}
+
+const MAX_QUEUE = 400;
+const BATCH = 20;
+
+type Listener = (s: SharingState) => void;
+
+class RailSharing {
+  private state: SharingState = { journey: null, status: 'idle', lastFixAt: null, accuracyM: null, sent: 0, queued: 0, endedReason: null };
+  private listeners = new Set<Listener>();
+  private watchId: number | null = null;
+  private flushTimer: ReturnType<typeof setInterval> | null = null;
+  private queue: PointOut[] = [];
+  private lastKeptAt: number | null = null;
+  private dest: LonLat | null = null;
+  private stillSince: number | null = null;
+  private wake: any = null;
+  private flushing = false;
+
+  get(): SharingState {
+    return this.state;
+  }
+
+  subscribe(fn: Listener): () => void {
+    this.listeners.add(fn);
+    fn(this.state);
+    return () => this.listeners.delete(fn);
+  }
+
+  private set(patch: Partial<SharingState>) {
+    this.state = { ...this.state, ...patch, queued: this.queue.length };
+    for (const fn of this.listeners) fn(this.state);
+  }
+
+  /** Begin sharing for a journey the server has already started. */
+  start(journey: Journey, opts: { dest?: LonLat | null } = {}): void {
+    this.stopWatching();
+    this.queue = [];
+    this.lastKeptAt = null;
+    this.stillSince = null;
+    this.dest = opts.dest ?? null;
+    this.set({ journey, status: 'waiting_fix', lastFixAt: null, accuracyM: null, sent: 0, endedReason: null });
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      this.set({ status: 'unsupported' });
+      return;
+    }
+    this.watchId = navigator.geolocation.watchPosition(
+      (pos) => this.onFix(pos),
+      (err) => this.set({ status: err.code === err.PERMISSION_DENIED ? 'no_permission' : 'error' }),
+      { enableHighAccuracy: true, maximumAge: 5_000, timeout: 30_000 },
+    );
+    this.flushTimer = setInterval(() => void this.flush(), FLUSH_EVERY_MS);
+    void this.takeWakeLock();
+    document.addEventListener('visibilitychange', this.onVisible);
+  }
+
+  /** Stop sharing. `tellServer` ends the journey there too (false when the server already ended it). */
+  async stop(reason: 'user' | 'arrived' | 'server' = 'user', tellServer = true): Promise<void> {
+    const j = this.state.journey;
+    await this.flush().catch(() => undefined);
+    this.stopWatching();
+    this.queue = [];
+    this.set({ journey: null, status: 'idle', endedReason: reason });
+    if (j && tellServer && reason !== 'server') await endJourney(j.id, reason === 'arrived' ? 'arrived' : 'user').catch(() => undefined);
+  }
+
+  private onVisible = () => {
+    if (document.visibilityState === 'visible' && this.state.journey) void this.takeWakeLock();
+  };
+
+  private async takeWakeLock() {
+    try {
+      if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+      this.wake = await (navigator as any).wakeLock.request('screen');
+    } catch {
+      // not allowed (battery saver); sharing goes on while the screen is on
+    }
+  }
+
+  private stopWatching() {
+    if (this.watchId !== null) navigator.geolocation.clearWatch(this.watchId);
+    this.watchId = null;
+    if (this.flushTimer) clearInterval(this.flushTimer);
+    this.flushTimer = null;
+    if (this.wake) void this.wake.release().catch(() => undefined);
+    this.wake = null;
+    document.removeEventListener('visibilitychange', this.onVisible);
+  }
+
+  private onFix(pos: GeolocationPosition) {
+    const c = pos.coords;
+    const at = pos.timestamp || Date.now();
+    const accuracy = Number.isFinite(c.accuracy) ? c.accuracy : null;
+    const speed = c.speed !== null && Number.isFinite(c.speed) ? c.speed : null;
+    this.set({ status: 'sharing', lastFixAt: at, accuracyM: accuracy });
+    const here: LonLat = [c.longitude, c.latitude];
+    const a = arrivedCheck(this.dest, here, speed, this.stillSince, at);
+    this.stillSince = a.stillSince;
+    if (a.arrived) {
+      void this.stop('arrived');
+      return;
+    }
+    if (!keepFix(this.lastKeptAt, at, accuracy)) return;
+    this.lastKeptAt = at;
+    this.queue.push({ lat: c.latitude, lon: c.longitude, accuracy, speed, heading: c.heading !== null && Number.isFinite(c.heading) ? c.heading : null, at, kind: 'gps' });
+    if (this.queue.length > MAX_QUEUE) this.queue.splice(0, this.queue.length - MAX_QUEUE);
+    this.set({});
+  }
+
+  private async flush(): Promise<void> {
+    const j = this.state.journey;
+    if (!j || this.flushing || this.queue.length === 0) return;
+    this.flushing = true;
+    try {
+      while (this.queue.length) {
+        const batch = this.queue.slice(0, BATCH);
+        await sendPoints(j.id, batch);
+        this.queue.splice(0, batch.length);
+        this.set({ sent: this.state.sent + batch.length });
+      }
+    } catch (e) {
+      if (e instanceof RailApiError && e.status === 404) {
+        // ended on the server (the rider stopped on another phone, or it went quiet)
+        this.queue = [];
+        this.flushing = false;
+        await this.stop('server', false);
+        return;
+      }
+      // offline or busy: keep the places and try again at the next flush
+    } finally {
+      this.flushing = false;
+    }
+  }
+}
+
+export const railSharing = new RailSharing();
