@@ -572,6 +572,12 @@ export interface Varshaphal { year: number; age: number; returnUtc: string; char
 export function getDashas(id: string, at?: string): Promise<DashaReport> {
   return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/dashas${at ? `?at=${at}` : ''}`);
 }
+/** 3D round J5: planet positions day by day (noon India time) for the moving transits view. */
+export interface TransitPath { from: string; stepDays: number; count: number; grahas: Record<GrahaId, { lon: number[]; retro: number[] }> }
+export interface TransitPathReport { path: TransitPath; natal: Record<GrahaId, number>; lagna: number | null; moonRashi: number }
+export function getTransitPath(id: string, from: string, days = 365, step = 1): Promise<TransitPathReport> {
+  return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/transits/path?from=${from}&days=${days}&step=${step}`);
+}
 export function getTransits(id: string, at?: string, years = 5): Promise<TransitReport> {
   return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/transits?years=${years}${at ? `&at=${at}` : ''}`);
 }

@@ -20,6 +20,7 @@ import {
 } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
 import { TajakaYearView } from '../components/jyotish/TajakaYear';
+import { TransitMotion } from '../components/jyotish/TransitMotion';
 
 type Tab = 'dasha' | 'transits' | 'varshaphal';
 const GRAHA_LABEL: Record<string, string> = {
@@ -217,11 +218,14 @@ function DashaTab({ id, say }: { id: string; say: Say }) {
 
 function TransitTab({ id, say }: { id: string; say: Say }) {
   const { data, state, error, retry } = useLoad<TransitReport>(() => getTransits(id), [id]);
+  const { t: ui } = useJyotishUi();
   if (!data) return <Status state={state} error={error} retry={retry} />;
   const now = Date.now();
   const spells = data.saturn.filter((s) => Date.parse(s.end) > now - 15 * 365 * 86_400_000).slice(0, 6);
   return (
     <>
+      {/* 3D round J5: the moving view, on phones that can run 3D */}
+      <TransitMotion id={id} ui={ui} />
       <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-1.5" aria-label="Today's transits">
         <Heading title="Planets today" onInfo={() => say('gochar.intro', 'What transits (Gochar) are')} />
         <p className="text-[11px] text-white/50">Houses counted from your Moon in {RASHI_NAMES[data.moonRashi - 1]}{data.lagnaRashi ? ` and your Lagna in ${RASHI_NAMES[data.lagnaRashi - 1]}` : ''}.</p>
