@@ -1,10 +1,11 @@
 /**
- * India Unbound — game text. English now; Hindi, Telugu, Tamil and Kannada join
- * in round 20 (for a native speaker to check). The language is the same one
+ * India Unbound — game text in English, Hindi, Telugu, Tamil and Kannada
+ * (the four joined in round 20, for a native speaker to check: i18nLangs.ts). The language is the same one
  * picked in the other games (one choice for all).
  */
 import { useEffect, useState } from 'react';
 import { getLang, LANGS, setLang, type Lang } from '../awaaz/i18n';
+import { LANG_ROWS } from './i18nLangs';
 
 export { getLang, setLang, LANGS, type Lang };
 
@@ -226,6 +227,8 @@ export const T: Record<string, Row> = {
   briefing: ['Case file'],
   start: ['Start'],
 };
+
+for (const [k, row] of Object.entries(LANG_ROWS)) if (T[k]) T[k] = [T[k][0], ...row];
 
 const IDX: Record<Lang, number> = { en: 0, hi: 1, te: 2, ta: 3, kn: 4 };
 

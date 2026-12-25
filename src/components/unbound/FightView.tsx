@@ -14,6 +14,17 @@ import { createFight, type FightRenderer } from '../../lib/unbound/fight/render3
 import { hasWebGL } from './CityView';
 import { qualityNow } from '../../lib/unbound/settings';
 import type { FoeKind } from '../../lib/unbound/case/types';
+import { sfx } from '../../lib/unbound/sound';
+import type { FightEvent as FE } from '../../lib/unbound/fight/sim';
+/** The sound for each fight moment (round 20). */
+function playFight(e: FE) {
+  if (e.t === 'tell') sfx.tell();
+  else if (e.t === 'hit') { if (e.blocked) sfx.block(); sfx.hurt(); }
+  else if (e.t === 'blocked' || e.t === 'shielded') sfx.block();
+  else if (e.t === 'dodged') sfx.dodge();
+  else if (e.t === 'struck' || e.t === 'pushed' || e.t === 'down') sfx.hit();
+  else if (e.t === 'cuffed') sfx.cuff();
+}
 
 type TFn = (key: string, vars?: Record<string, string | number>) => string;
 const FOE_EMOJI: Record<FoeKind, string> = { goon: '🧍', bruiser: '🦍', runner: '🏃', knife: '🔪', armed: '🔫', boss: '👑' };
@@ -60,6 +71,7 @@ export function FightView({ foes, seed, district, easy, blood, firstTime, t, onD
       rendRef.current?.update(f, ev);
       rendRef.current?.render(dt);
       for (const e of ev) {
+        playFight(e);
         if (e.t === 'dodged') setFlash(cb.current.t('fDodged'));
         else if (e.t === 'blocked') setFlash(cb.current.t('fBlocked'));
         else if (e.t === 'disarmed') setFlash(cb.current.t('fDisarmed'));

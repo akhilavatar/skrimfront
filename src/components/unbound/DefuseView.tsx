@@ -5,6 +5,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { defusePuzzle, DEVICE_SECONDS } from '../../lib/unbound/case/defuse';
+import { sfx } from '../../lib/unbound/sound';
 
 type TFn = (key: string, vars?: Record<string, string | number>) => string;
 const HEX: Record<string, string> = { red: '#dc2626', blue: '#2563eb', green: '#16a34a', yellow: '#facc15', white: '#f8fafc', black: '#111827' };
@@ -16,16 +17,17 @@ export function DefuseView({ seed, device, of, t, onDone }: { seed: number; devi
   const [end, setEnd] = useState<null | 'safe' | 'squad'>(null);
   useEffect(() => {
     if (end) return;
-    const id = setInterval(() => setLeft((x) => x - 1), 1000);
+    const id = setInterval(() => { setLeft((x) => x - 1); sfx.beep(); }, 1000);
     return () => clearInterval(id);
   }, [end]);
   useEffect(() => { if (left <= 0 && !end) { setEnd('squad'); setTimeout(() => onDone(false), 1600); } }, [left, end, onDone]);
   const tap = (i: number) => {
     if (end || cut.includes(i)) return;
+    sfx.cut();
     if (p.answer[cut.length] !== i) { setEnd('squad'); setTimeout(() => onDone(false), 1600); return; }
     const next = [...cut, i];
     setCut(next);
-    if (next.length === p.answer.length) { setEnd('safe'); setTimeout(() => onDone(true), 1200); }
+    if (next.length === p.answer.length) { sfx.safe(); setEnd('safe'); setTimeout(() => onDone(true), 1200); }
   };
   return (
     <div className="fixed inset-0 z-[80] bg-[#0f1219] flex flex-col p-4">

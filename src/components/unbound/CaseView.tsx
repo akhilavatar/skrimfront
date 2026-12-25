@@ -35,6 +35,7 @@ import { joinsAt, levelOf, memberOf, taskSeconds, teamFor } from '../../lib/unbo
 import { FightView } from './FightView';
 import { ChaseView, RescueView, StakeoutView } from './ChaseView';
 import { DefuseView } from './DefuseView';
+import { CaseMusic, musicMood, sfx } from '../../lib/unbound/sound';
 import { clearSpecial, endlessDone, loadSpecial, saveSpecial, type Special } from '../../lib/unbound/daily';
 import { closeSpecial, openSpecial, SpecialApiError, type SpecialResult } from '../../lib/unbound/specialApi';
 import { loadEasyFights } from '../../lib/unbound/settings';
@@ -101,6 +102,9 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext, special = null }
   }, [def, caseNo, special]);
 
   const say = (text: string) => setToast({ text, key: Date.now() });
+  // music and city sound while the case is open (round 20)
+  const musicRef = useRef<CaseMusic | null>(null);
+  useEffect(() => { const m = new CaseMusic(); musicRef.current = m; m.start(); return () => { m.stop(); musicRef.current = null; }; }, []);
   /** Saves the half-played case (daily, weekly and endless cases on this phone only). */
   const store = (v: { s: CaseState; at?: string; x?: number; z?: number }, now = false) => { if (special) saveSpecial(special, { ...v, acts: actsRef.current }); else save(caseNo, v, now); };
   const unstore = () => { if (special) clearSpecial(special); else clearSave(caseNo); };
@@ -143,6 +147,8 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext, special = null }
     if (!def) return;
     const stars = starsFor(def, ns), score = scoreFor(def, ns);
     setResult({ stars, score });
+    sfx.closed(stars);
+    musicRef.current?.stop();
     unstore();
     if (stars > 0) confetti({ particleCount: stars === 3 ? 120 : 70, spread: 70, origin: { y: 0.6 }, colors: ['#facc15', '#f59e0b', '#38bdf8', '#fef3c7'] });
     if (special) {
@@ -166,6 +172,11 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext, special = null }
     if (prev && ns.chaseDone && !prev.chaseDone) ns = logOne(ns, { at: ns.time, k: 'chase' });
     setS(ns);
     const stageMoved = !!prev && ns.stage !== prev.stage;
+    for (const e of ev) {
+      if (e.t === 'found') sfx.clue();
+      else if (e.t === 'stage') sfx.stage();
+      else if (e.t === 'wrong') sfx.wrong();
+    }
     for (const e of ev) {
       if (e.t === 'stage') say(e.stage === 3 && def.twist ? `🌀 ${def.twist}` : t('newStage', { s: e.stage, name: t(`stage_${e.stage}`) }));
       else if (e.t === 'wrong') say(t('wrongName', { name: def.suspects.find((x) => x.id === e.suspect)?.name ?? '' }));
@@ -590,6 +601,8 @@ function Move({ def, s, t, blood, highest, apply, onNearMiss }: { def: CaseDef; 
   const [mode, setMode] = useState<null | 'watch' | 'fight' | 'chase' | 'defuse'>(null);
   // stake-outs: watch first (kept for this visit; a spotted suspect starts the chase further ahead)
   const [watched, setWatched] = useState<null | 'clean' | 'spotted'>(def.move.kind === 'stakeout' && s.fightsWon + s.skips === 0 ? null : 'clean');
+  // faster music in fights and chases, and the siren when a chase starts (round 20)
+  useEffect(() => { musicMood(mode === 'fight' || mode === 'chase' ? 'fight' : 'calm'); if (mode === 'chase') sfx.siren(); }, [mode]);
   const idx = s.fightsWon + s.skips;
   const next = def.move.fights[idx];
   const needRescue = !!def.move.rescue && (s.rescued ?? 0) < def.move.rescue;
