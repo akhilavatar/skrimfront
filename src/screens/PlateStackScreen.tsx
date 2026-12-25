@@ -16,7 +16,10 @@ import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { usePlateT } from '../lib/plate/i18n';
 import type { DishKind } from '../lib/plate/dishes';
 import { getPlate, platesAvailable, WEDDING_SIZE, WEDDINGS_MADE } from '../lib/plate/levels';
-import { dailyPlate, encode, plateDay } from '../lib/plate/daily';
+import { dailyPlate, encode, plateDay, plateWeek, weeklyPlate } from '../lib/plate/daily';
+import { addEntry, beatLink, groupLink, groupPlate, loadGroup, loadMyName, readBeat, readGroup, saveGroup, saveMyName, type Group, type PlateRef } from '../lib/plate/share';
+import { SharePlate } from '../components/plate/SharePlate';
+import { dishOf } from '../lib/plate/dishes';
 import { unlockAfter, type Unlock } from '../lib/plate/unlocks';
 import { fetchDailyToday, sendDaily, type DailyResult, type DailyToday } from '../lib/replayDailyApi';
 import { cachedAll, levelOpen, loadAll, nextInWedding, platesDone, saveLevel, starsAt, totalStars, UNLOCK_AFTER, weddingOpen, type PlateProgress } from '../lib/plate/progress';
@@ -42,11 +45,25 @@ function goalText(t: (k: string, v?: Record<string, string | number>) => string,
 
 // ---------------------------------------------------------------- one plate
 
-function PlateView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { levelNo: number; daily?: boolean; all: PlateProgress; gear: Gear; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+type Special = 'daily' | 'weekly' | 'group';
+
+function PlateView({ levelNo, special, beat, all, gear, onSaved, onMap, onNext }: { levelNo: number; special?: Special; beat: number | null; all: PlateProgress; gear: Gear; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+  const navigate = useNavigate();
+  const daily = special === 'daily';
+  const [group, setGroup] = useState<Group | null>(() => (special === 'group' ? loadGroup() : null));
+  // a "Can you carry this plate?" link to a plate you haven't reached yet plays as a friend challenge: no coins, nothing saved
+  const friend = !special && !levelOpen(all, levelNo);
   const { t } = usePlateT();
   const [day] = useState(() => plateDay(Date.now()));
   // your plate and the veg switch apply here (the daily plate keeps the steel plate)
-  const [plate] = useState(() => { const p = daily ? dailyPlate(day, WEDDINGS_MADE) : levelNo <= platesAvailable() ? getPlate(levelNo) : null; return p ? withGear(p, gear, platesDone(all), daily) : null; });
+  const [week] = useState(() => plateWeek(Date.now()));
+  const [plate] = useState(() => {
+    const p = daily ? dailyPlate(day, WEDDINGS_MADE) : special === 'weekly' ? weeklyPlate(week, WEDDINGS_MADE) : special === 'group' ? (group ? groupPlate(group.ref) : null) : levelNo <= platesAvailable() ? getPlate(levelNo) : null;
+    return p ? withGear(p, gear, platesDone(all), !!special) : null;
+  });
+  const [shareOpen, setShareOpen] = useState(false);
+  const [myName, setMyName] = useState(loadMyName);
+  const ref: PlateRef = daily ? { kind: 'daily', key: day } : special === 'weekly' ? { kind: 'weekly', key: week } : special === 'group' && group ? group.ref : { kind: 'level', n: levelNo };
   const [unlock, setUnlock] = useState<Unlock>(null);
   const [dailyRes, setDailyRes] = useState<DailyResult | null>(null);
   const [dailyErr, setDailyErr] = useState<string | null>(null);
@@ -62,7 +79,7 @@ function PlateView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { leve
   const [phase, setPhase] = useState<'ready' | 'playing' | 'result'>('ready');
   const [res, setRes] = useState<Result | null>(null);
   const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
-  const scorePlay = useGameScoreSession('plate_play');
+  const scorePlay = useGameScoreSession(special === 'weekly' ? 'plate_weekly' : 'plate_play');
   const [soundOn, setSoundOn] = useState(loadSound);
   const soundRef = useRef<PlateSound | null>(null);
   const sound = () => { if (!soundRef.current) soundRef.current = new PlateSound(soundOn); return soundRef.current; };
@@ -94,12 +111,18 @@ function PlateView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { leve
       sendDaily('plate', day, encode(record.current)).then(setDailyRes).catch((e: Error) => setDailyErr(e.message));
       return;
     }
+    // group and friend challenges pay no coins and save nothing on the server
+    if (special === 'group' || friend) {
+      if (special === 'group' && group && r.won) { const g = addEntry(group, { name: loadMyName() || 'Me', score: r.score, height: r.height }); setGroup(g); saveGroup(g); }
+      return;
+    }
+    if (special === 'weekly') { void scorePlay.submitFinalScore(r.won ? r.score : 0); return; }
     void scorePlay.submitFinalScore(r.score, { level: levelNo, won: r.won });
     if (r.won) {
       if (!starsAt(all, levelNo)) setUnlock(unlockAfter(levelNo));
       void saveLevel(levelNo, r.stars as 1 | 2 | 3, r.score).then(onSaved).catch(() => {});
     }
-  }, [plate, levelNo, scorePlay, onSaved, daily, day, all]);
+  }, [plate, levelNo, scorePlay, onSaved, daily, day, all, special, friend, group]);
 
   const push = (inp: { a: 'd' } | { a: 't'; v: number }) => {
     const st = stRef.current; if (!st) return;
@@ -185,7 +208,7 @@ function PlateView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { leve
     stRef.current = initState(plate);
     queue.current = []; record.current = []; lastTilt.current = 0;
     setRes(null); setUnlock(null);
-    if (!daily) scorePlay.beginSession();
+    if (!daily && special !== 'group' && !friend) scorePlay.beginSession();
     setPhase('playing');
   };
 
@@ -199,6 +222,9 @@ function PlateView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { leve
   }
 
   const st = stRef.current!;
+  const title = daily ? t('dailyTitle') : special === 'weekly' ? t('weeklyTitle') : special === 'group' ? t('groupTitle') : t('plate', { n: levelNo });
+  const shareLink = group ? groupLink(group) : beatLink(daily ? 'daily' : special === 'weekly' ? 'weekly' : levelNo, res?.score ?? 0);
+  const shareText = group ? t('groupText') : t('beatText', { n: (res?.score ?? 0).toLocaleString('en-IN') });
   const reach = phase === 'playing' && st.phase === 'buffet' && inReach(plate, st) >= 0;
   const leanPart = Math.min(1, Math.abs(st.lean) / Math.max(0.01, maxLean(st)));
   const look = weddingLook(plate.wedding);
@@ -217,7 +243,7 @@ function PlateView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { leve
       <div className="absolute top-0 inset-x-0 p-3 pt-[calc(env(safe-area-inset-top)+0.5rem)] flex items-start gap-2 pointer-events-none">
         <button onClick={onMap} onPointerDown={(e) => e.stopPropagation()} aria-label={t('back')} className="pointer-events-auto w-10 h-10 rounded-full bg-black/40 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
         <div className="flex-1 rounded-2xl bg-black/45 px-3 py-2">
-          <p className="text-white font-black text-sm">{daily ? t('dailyTitle') : t('plate', { n: levelNo })} · {st.phase === 'walk' || st.phase === 'done' ? t('phaseWalk') : t('phaseBuffet')}</p>
+          <p className="text-white font-black text-sm">{title} · {st.phase === 'walk' || st.phase === 'done' ? t('phaseWalk') : t('phaseBuffet')}</p>
           <p className="text-white/80 text-xs">{goalText(t, plate)}</p>
           <div className="mt-1 h-1.5 rounded-full bg-white/15 overflow-hidden"><div className="h-full bg-amber-300" style={{ width: `${goalProgress(plate, st) * 100}%` }} /></div>
         </div>
@@ -241,8 +267,12 @@ function PlateView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { leve
         <div className="absolute inset-0 flex items-center justify-center bg-black/40 p-6" onPointerDown={(e) => e.stopPropagation()}>
           <div className="w-full max-w-sm rounded-3xl bg-[#1c1917] border border-white/10 p-5 text-center">
             <p className="text-white/60 text-xs">{look.hall}</p>
-            <h2 className="text-white font-black text-xl mt-1">{daily ? t('dailyTitle') : t('plate', { n: levelNo })}</h2>
+            <h2 className="text-white font-black text-xl mt-1">{title}</h2>
             {daily && <p className="text-white/60 text-xs mt-1">{t('dailyLine')}</p>}
+            {special === 'weekly' && <p className="text-white/60 text-xs mt-1">{t('weeklyLine')}</p>}
+            {special === 'group' && <p className="text-white/60 text-xs mt-1">{t('groupLine')}</p>}
+            {friend && <p className="text-white/60 text-xs mt-1">{t('friendLine')}</p>}
+            {beat !== null && <p className="text-amber-200 text-sm font-bold mt-2">🎯 {t('beatTarget', { n: beat.toLocaleString('en-IN') })}</p>}
             <p className="text-amber-200 text-sm mt-2">{goalText(t, plate)}</p>
             {plate.kind === 'challenge' && <p className="text-pink-300 text-xs mt-1">{t('challenge')}</p>}
             {plate.kind === 'boss' && <p className="text-pink-300 text-xs mt-1">{t('boss')}</p>}
@@ -271,17 +301,38 @@ function PlateView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { leve
             {daily && dailyRes && <p className="text-white/80 text-xs mt-1">{dailyRes.won ? t('dailyChecked', { r: dailyRes.rank ?? '–', n: dailyRes.players }) : t('dailyNotWon')}</p>}
             {daily && dailyRes?.coinsAwarded ? <p className="text-amber-300 text-sm font-bold mt-1">{t('coins', { n: dailyRes.coinsAwarded })}</p> : null}
             {daily && dailyErr && <p className="text-red-300 text-xs mt-1">{dailyErr === 'offline' ? t('dailyOffline') : dailyErr === 'signin' ? t('dailySignin') : dailyErr}</p>}
+            {beat !== null && res.won && <p className="text-amber-200 text-sm font-bold mt-1">{res.score > beat ? t('beatWon') : t('beatLost', { n: beat.toLocaleString('en-IN') })}</p>}
+            {special === 'group' && group && (
+              <div className="mt-3 text-left rounded-xl bg-white/5 p-2">
+                <p className="text-white text-xs font-bold mb-1">👥 {t('groupBoard')}</p>
+                {group.entries.map((e, i) => <p key={e.name} className="text-white/80 text-xs">{i + 1}. {e.name} · {e.score.toLocaleString('en-IN')} · {t('height', { n: e.height })}</p>)}
+              </div>
+            )}
             {unlock && <p className="mt-3 rounded-xl bg-amber-300/15 text-amber-100 text-xs p-2">🎁 {unlock.kind === 'dish' ? t('newDish', { d: t(`dish_${unlock.dish}`) }) : t('newHall', { w: t(`who_${unlock.who}`) })}</p>}
             {scorePlay.saveState === 'saving' && <p className="text-white/50 text-xs mt-1">{t('saving')}</p>}
             {scorePlay.coinsAwarded ? <p className="text-amber-300 text-sm font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
             {scorePlay.saveState === 'failed' && <p className="text-red-300 text-xs mt-1">{scorePlay.saveMessage ?? t('saveFailed')}</p>}
+            {special === 'group' && (
+              <input value={myName} onChange={(e) => { setMyName(e.target.value); saveMyName(e.target.value); }} placeholder={t('yourName')} maxLength={12} className="mt-3 w-full rounded-xl bg-white/10 px-3 py-2 text-white text-sm" />
+            )}
+            <button onClick={() => setShareOpen(true)} className="mt-3 w-full py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📤 {special === 'group' ? t('sendBoard') : t('share')}</button>
+            {!special && !friend && res.won && (
+              <button onClick={() => { const g = addEntry({ ref, entries: [] }, { name: myName || loadMyName() || 'Me', score: res.score, height: res.height }); setGroup(g); saveGroup(g); setShareOpen(true); }} className="mt-2 w-full py-2.5 rounded-2xl bg-white/5 text-white/80 text-sm font-bold">👥 {t('startGroup')}</button>
+            )}
             <div className="mt-5 grid grid-cols-2 gap-2">
               <button onClick={start} className="py-3 rounded-2xl bg-white/10 text-white font-bold">{t('again')}</button>
-              {!daily && res.won && levelNo < platesAvailable() ? <button onClick={onNext} className="py-3 rounded-2xl bg-amber-300 text-black font-black">{t('next')}</button>
+              {!special && !friend && res.won && levelNo < platesAvailable() ? <button onClick={onNext} className="py-3 rounded-2xl bg-amber-300 text-black font-black">{t('next')}</button>
                 : <button onClick={onMap} className="py-3 rounded-2xl bg-amber-300 text-black font-black">{t('map')}</button>}
             </div>
           </div>
         </div>
+      )}
+      {res && (
+        <SharePlate open={shareOpen} onClose={() => setShareOpen(false)} onOpenVibes={() => navigate('/vibes?create=1')}
+          id={daily ? `d${day}` : special === 'weekly' ? `w${week}` : String(levelNo)} title={title}
+          line={t('cardLine', { n: res.onPlate, h: res.height })} sub={t(`wed_${plate.wedding}`)} stars={res.stars} score={res.score}
+          tower={st.stack.map((it) => dishOf(it.kind).c[0])} link={shareLink} linkText={shareText}
+          run={{ plate, inputs: record.current, collapsed: res.spilled > 0 }} look={outfitOf(gear.outfit)} />
       )}
       {/* keeps the level map's numbers in step after a save */}
       <span hidden>{all.length}</span>
@@ -291,7 +342,7 @@ function PlateView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { leve
 
 // ---------------------------------------------------------------- the map
 
-function PlateMap({ all, onPlay, onDaily }: { all: PlateProgress; onPlay: (n: number) => void; onDaily: () => void }) {
+function PlateMap({ all, onPlay, onDaily, onWeekly }: { all: PlateProgress; onPlay: (n: number) => void; onDaily: () => void; onWeekly: () => void }) {
   const { t } = usePlateT();
   const [today, setToday] = useState<DailyToday | null>(null);
   useEffect(() => { fetchDailyToday('plate').then(setToday).catch(() => {}); }, []);
@@ -300,6 +351,10 @@ function PlateMap({ all, onPlay, onDaily }: { all: PlateProgress; onPlay: (n: nu
       <button onClick={onDaily} className="w-full text-left rounded-2xl bg-gradient-to-r from-rose-500/40 to-amber-400/30 border border-amber-200/30 p-4">
         <p className="text-white font-black">🍽️ {t('dailyTitle')}</p>
         <p className="text-white/70 text-xs mt-0.5">{today?.mine ? t('dailyBest', { s: today.mine.score.toLocaleString('en-IN'), r: today.rank ?? '–', n: today.players }) : t('dailyLine')}</p>
+      </button>
+      <button onClick={onWeekly} className="w-full text-left rounded-2xl bg-gradient-to-r from-violet-500/40 to-pink-400/30 border border-pink-200/30 p-4">
+        <p className="text-white font-black">🏆 {t('weeklyTitle')}</p>
+        <p className="text-white/70 text-xs mt-0.5">{t('weeklyLine')}</p>
       </button>
       <p className="text-amber-200 text-sm font-bold">{t('totalStars', { n: totalStars(all) })}</p>
       {WEDDINGS.map((w) => {
@@ -344,8 +399,11 @@ export default function PlateStackScreen() {
   const navigate = useNavigate();
   const [all, setAll] = useState<PlateProgress>(cachedAll);
   const levelParam = params.get('level');
-  const daily = levelParam === 'daily';
-  const playing = daily ? 1 : Number(levelParam) || 0;
+  const special: Special | undefined = levelParam === 'daily' || levelParam === 'weekly' || levelParam === 'group' ? levelParam : undefined;
+  const playing = special ? 1 : Number(levelParam) || 0;
+  const beat = readBeat(params.get('beat'));
+  // a group challenge link from a chat: play the same plate and add your score to its board
+  const [invite, setInvite] = useState<{ g: Group | null } | null>(() => (params.get('group') ? { g: readGroup(params.get('group')) } : null));
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
   useEffect(() => { reload(); }, [reload]);
   const play = (n: number) => nav.openLevel({ level: String(n) });
@@ -356,7 +414,7 @@ export default function PlateStackScreen() {
     <div className="h-[100dvh] bg-[#1c1310] flex flex-col overflow-hidden">
       {gearOpen && <GearSheet gear={gear} done={platesDone(all)} onChange={setGear} onClose={() => setGearOpen(false)} />}
       {playing > 0 ? (
-        <PlateView key={levelParam ?? playing} levelNo={playing} daily={daily} all={all} gear={gear} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+        <PlateView key={levelParam ?? playing} levelNo={playing} special={special} beat={beat} all={all} gear={gear} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
         <>
           <div className="flex items-center gap-3 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 max-w-xl mx-auto w-full">
@@ -368,7 +426,18 @@ export default function PlateStackScreen() {
             <button onClick={() => setGearOpen(true)} aria-label={t('gearTitle')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Settings className="w-5 h-5 text-white" /></button>
             <button onClick={() => navigate('/games/leaderboard')} aria-label={t('leaderboard')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
           </div>
-          <PlateMap all={all} onPlay={play} onDaily={() => nav.openLevel({ level: 'daily' })} />
+          {invite && (
+            <div className="mx-4 mb-3 max-w-xl sm:mx-auto rounded-2xl bg-pink-300/10 border border-pink-300/30 p-4 text-center">
+              {invite.g ? (
+                <>
+                  <p className="text-white font-black">👥 {t('groupFrom')}</p>
+                  <p className="text-white/70 text-xs mt-1">{t('groupFromLine', { n: invite.g.entries.length, s: (invite.g.entries[0]?.score ?? 0).toLocaleString('en-IN') })}</p>
+                  <button onClick={() => { saveGroup(invite.g); setInvite(null); nav.openLevel({ level: 'group' }); }} className="mt-3 px-6 py-2.5 rounded-xl bg-pink-300 text-black font-black text-sm">{t('groupStart')}</button>
+                </>
+              ) : <p className="text-white/70 text-sm">{t('groupBad')}</p>}
+            </div>
+          )}
+          <PlateMap all={all} onPlay={play} onDaily={() => nav.openLevel({ level: 'daily' })} onWeekly={() => nav.openLevel({ level: 'weekly' })} />
         </>
       )}
     </div>
