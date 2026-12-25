@@ -8,7 +8,8 @@ import { makeShare } from '../arcade/share';
 import { getShift, levelsAvailable, CITY_SIZE, CITIES_MADE } from './levels';
 import { dailyShift, weeklyShift } from './daily';
 import { unlockText } from './unlocks';
-import { PAINT_GROUP, SEAT_GROUP, TOY_GROUP } from './looks';
+import { PAINT_GROUP, SEAT_GROUP, TOY_GROUP, looksOf } from './looks';
+import { drawCard, makeAutoClip } from './clip';
 import { CITY_COLOR } from './routes';
 import { useT } from './i18n';
 import type { AutoLevel } from './sim';
@@ -37,6 +38,8 @@ export const AUTO: ArcadeSpec<AutoLevel> = {
   Play: AutoPlay,
   settingsKey: 'auto_settings_v1',
   picks: [PAINT_GROUP, SEAT_GROUP, TOY_GROUP],
+  cardArt: (g, S, l, _r, s) => drawCard(g, S, l, looksOf(s.picks).bike),
+  clip: makeAutoClip,
   xText: (t, x) => t('xText', { n: x.toFixed(1) }),
   xMax: 999,
   scoreTypes: { play: 'auto_play', weekly: 'auto_weekly' },
