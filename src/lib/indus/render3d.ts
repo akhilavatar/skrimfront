@@ -49,6 +49,44 @@ export function create3D(canvas: HTMLCanvasElement, l: IndusLevel, opts: RenderO
   const well = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.9, 0.9, 1, low ? 8 : 16)), mat('#78350f'));
   well.position.set(10, 0.5, 10); scene.add(well);
 
+  // what makes each city different, around the edges of the view
+  const cyl = (r: number, h: number, c: string, x: number, y: number, z: number) => { const m = new THREE.Mesh(keep(new THREE.CylinderGeometry(r, r, h, low ? 8 : 14)), mat(c)); m.position.set(x, y, z); scene.add(m); return m; };
+  switch (w0.look) {
+    case 'granary':
+      for (let i = 0; i < 6; i++) { box(3, 1.4, 8, '#a16207', -22 + i * 4, 0.7, 20); for (let k = 0; k < 3; k++) box(2.6, 0.2, 1.4, '#fde68a', -22 + i * 4, 1.5, 17.5 + k * 2.5); }
+      break;
+    case 'dock':
+      box(26, 1.2, 8, '#92400e', 0, 0.2, -26); box(24, 1.3, 6, '#0e7490', 0, 0.25, -26);
+      for (let i = 0; i < (low ? 2 : 4); i++) { box(4, 0.6, 1.4, '#78350f', -9 + i * 6, 0.9, -26); box(0.15, 3, 0.15, '#57534e', -9 + i * 6, 2.4, -26); box(1.6, 1.8, 0.05, '#f5f5f4', -8.4 + i * 6, 2.6, -26); }
+      break;
+    case 'tanks':
+      for (const [x, z] of [[-20, 18], [20, 18], [-20, -18], [20, -18]] as const) { box(9, 0.5, 7, '#78716c', x, 0.25, z); box(8, 0.55, 6, '#0891b2', x, 0.28, z); }
+      break;
+    case 'fields':
+      for (let i = 0; i < 14; i++) box(30, 0.08, 0.6, i % 2 ? '#65a30d' : '#a16207', 0, 0.04, 22 + i * 1.2);
+      for (const x of [-26, 26]) { const t = cyl(0.3, 3, '#78350f', x, 1.5, 20); t.userData = {}; const top = new THREE.Mesh(keep(new THREE.SphereGeometry(2, 8, 8)), mat('#15803d')); top.position.set(x, 4, 20); scene.add(top); }
+      break;
+    case 'homes':
+      for (let i = 0; i < (low ? 6 : 14); i++) box(1.2, 0.08, 1.2, '#7c2d12', -30 + i * 4.3, 4.5, -20);
+      break;
+    case 'beads':
+      for (let i = 0; i < (low ? 8 : 20); i++) { const b = new THREE.Mesh(keep(new THREE.SphereGeometry(0.5, 8, 8)), mat(['#dc2626', '#f97316', '#fde68a', '#0f766e'][i % 4])); b.position.set(-12 + i * 1.2, 0.5, 14); scene.add(b); }
+      break;
+    case 'streets':
+      for (let i = -3; i <= 3; i++) { box(0.4, 0.05, 70, '#a8a29e', i * 9 + 4.5, 0.03, 0); box(70, 0.05, 0.4, '#a8a29e', 0, 0.03, i * 9 + 4.5); }
+      break;
+    case 'fort':
+      box(70, 5, 1.5, '#78716c', 0, 2.5, -34); box(70, 5, 1.5, '#78716c', 0, 2.5, 34); box(1.5, 5, 70, '#78716c', -34, 2.5, 0); box(1.5, 5, 70, '#78716c', 34, 2.5, 0);
+      for (const [x, z] of [[-34, -34], [34, -34], [-34, 34], [34, 34]] as const) box(4, 8, 4, '#57534e', x, 4, z);
+      break;
+    case 'festival': {
+      const cols = ['#f472b6', '#facc15', '#22d3ee', '#a3e635', '#f97316'];
+      for (let i = 0; i < (low ? 10 : 30); i++) { const f = box(0.6, 0.6, 0.05, cols[i % 5], -30 + i * 2, 5 + Math.sin(i) * 0.4, -30); f.rotation.z = 0.7; }
+      for (let i = 0; i < (low ? 3 : 7); i++) { box(4, 0.5, 1.3, '#78350f', -18 + i * 6, 0.4, -36); box(0.12, 2.6, 0.12, '#57534e', -18 + i * 6, 2, -36); }
+      break;
+    }
+  }
+
   let w = 0, h = 0;
   function resize() {
     const W = opts.size?.w ?? canvas.clientWidth, H = opts.size?.h ?? canvas.clientHeight;
