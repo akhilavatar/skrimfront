@@ -11,6 +11,7 @@ import { dailyCity } from './daily';
 import { unlockText } from './unlocks';
 import { REGION_COLOR } from './regions';
 import { LOOK_GROUPS } from './looks';
+import { drawCard, lastGridFor, makeCityClip } from './clip';
 import { useT } from './i18n';
 import type { CityLevel } from './sim';
 import { CityPlay } from '../../components/city/CityPlay';
@@ -38,6 +39,8 @@ export const CITY: ArcadeSpec<CityLevel> = {
   Play: CityPlay,
   settingsKey: 'city_settings_v1',
   picks: LOOK_GROUPS,
+  cardArt: (g, S, l) => drawCard(g, S, l, lastGridFor(l)),
+  clip: makeCityClip,
   extra: { route: '/games/bharat2047/free', emoji: '🏗️', titleKey: 'freeTitle', lineKey: 'freeMapLine' },
   xText: (t, x) => t('xText', { n: Math.round(x) }),
   xMax: 999,
