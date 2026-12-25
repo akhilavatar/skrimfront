@@ -10,14 +10,16 @@
  * place while the page is open) and the sharing bar.
  * Round 9: follow the train (late and close-to-station alerts), and an
  * "almost at your station" banner with a buzz while this screen is open.
+ * Round 10: share my journey (a link to this run for friends; train only).
  */
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Bell, BellRing, Map as MapIcon, Radio, TrainFront } from 'lucide-react';
+import { Bell, BellRing, Map as MapIcon, Radio, Share2, TrainFront } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { RailHeader } from '../components/rail/RailHeader';
 import { getLive, getRailStatusCached, getRoute, getTrain, listWatches, RailApiError, type LiveView, type RailMapSettings, type RailRoute, type StopRow, type TrainSummary, type Watch } from '../lib/railApi';
 import { RailFollowSheet } from '../components/rail/RailFollowSheet';
+import { RailJourneyShareSheet } from '../components/rail/RailJourneyShareSheet';
 import { RailLiveCard } from '../components/rail/RailLiveCard';
 import { RailShareSheet } from '../components/rail/RailShareSheet';
 import { RailSharingBar, useRailSharing } from '../components/rail/RailSharingBar';
@@ -43,6 +45,7 @@ export default function RailTrainScreen() {
   const sharingHere = sharing.journey?.trainNumber === number.toUpperCase();
   const [watch, setWatch] = useState<Watch | null>(null);
   const [followOpen, setFollowOpen] = useState(false);
+  const [journeyShareOpen, setJourneyShareOpen] = useState(false);
   const buzzed = useRef(false);
 
   useEffect(() => {
@@ -142,7 +145,22 @@ export default function RailTrainScreen() {
             <button type="button" onClick={() => setFollowOpen(true)} aria-pressed={!!watch} className={`min-h-11 rounded-full px-4 flex items-center gap-2 text-sm font-bold ${watch ? 'bg-neon-blue/20 text-neon-blue border border-neon-blue/40' : 'bg-white/10 hover:bg-white/15'}`}>
               <Bell className="w-4 h-4" aria-hidden /> {watch ? t('following') : t('follow')}
             </button>
+            {live && live.state !== 'arrived' && (
+              <button type="button" onClick={() => setJourneyShareOpen(true)} className="min-h-11 rounded-full px-4 flex items-center gap-2 text-sm font-bold bg-white/10 hover:bg-white/15">
+                <Share2 className="w-4 h-4" aria-hidden /> {t('shareJourney')}
+              </button>
+            )}
           </div>
+          <RailJourneyShareSheet
+            open={journeyShareOpen}
+            onClose={() => setJourneyShareOpen(false)}
+            trainNumber={train.number}
+            trainName={train.name}
+            runDate={sharingHere ? sharing.journey?.runDate : watch?.runDate ?? live?.runDate}
+            stops={data.stops}
+            fromCode={sharingHere ? sharing.journey?.fromCode : watch?.boardCode}
+            toCode={sharingHere ? sharing.journey?.toCode : watch?.destCode}
+          />
           <RailFollowSheet open={followOpen} onClose={() => setFollowOpen(false)} trainNumber={train.number} runDate={live?.runDate} stops={data.stops} watch={watch} onChange={setWatch} />
           {!sharingHere && live && live.state !== 'arrived' && (
             <button type="button" onClick={() => setShareOpen(true)} className="min-h-12 rounded-2xl bg-emerald-400/15 border border-emerald-300/30 text-emerald-100 font-black flex items-center justify-center gap-2">

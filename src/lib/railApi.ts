@@ -233,3 +233,30 @@ export function addRecent(item: RecentItem): void {
   const next = [item, ...getRecent().filter((x) => id(x) !== id(item))].slice(0, 8);
   try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)); } catch { /* storage full or blocked */ }
 }
+
+// ---------------------------------------------------------------- round 10
+/** A "share my journey" link: a train run and the sharer's two stations, never their own location. */
+export interface RailShare {
+  token: string;
+  trainNumber: string;
+  runDate: string;
+  fromCode: string | null;
+  toCode: string | null;
+  views?: number;
+  createdAt?: string;
+  expiresAt: string;
+}
+export async function createShare(input: { trainNumber: string; runDate?: string; fromCode?: string; toCode?: string }): Promise<RailShare> {
+  return (await railCall<{ share: RailShare }>('POST', '/rail/shares', input)).share;
+}
+export async function listShares(): Promise<RailShare[]> {
+  return (await railCall<{ shares: RailShare[] }>('GET', '/rail/shares')).shares;
+}
+export async function revokeShare(token: string): Promise<void> {
+  await railCall<unknown>('DELETE', `/rail/shares/${encodeURIComponent(token)}`);
+}
+export async function openShare(token: string): Promise<{ share: RailShare; live: LiveView | null }> {
+  return railCall<{ share: RailShare; live: LiveView | null }>('GET', `/rail/share/${encodeURIComponent(token)}`);
+}
+/** The link people open in SkrimChat. */
+export const shareUrl = (token: string): string => `${window.location.origin}/rail/share/${encodeURIComponent(token)}`;
