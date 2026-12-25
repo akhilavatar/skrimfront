@@ -23,6 +23,7 @@ const GAME_NAMES: Record<string, string> = {
   unbound: 'India Unbound', unboundplay: 'India Unbound', unbounddaily: 'India Unbound daily case', unboundweekly: 'India Unbound weekly city challenge',
   bullet: 'Bullet Train Sprint', bulletplay: 'Bullet Train Sprint', bulletdaily: 'Bullet Train Sprint daily line', bulletweekly: 'Bullet Train Sprint weekly challenge',
   ride: 'Ghat Road Rider', rideplay: 'Ghat Road Rider', ridedaily: 'Ghat Road Rider daily ride', rideweekly: 'Ghat Road Rider weekly challenge',
+  auto: 'Auto Wala', autoplay: 'Auto Wala', autodaily: 'Auto Wala daily shift', autoweekly: 'Auto Wala weekly challenge',
   train: 'Local Train Rush', trainplay: 'Local Train Rush', traindaily: 'Local Train Rush daily rush', trainweekly: 'Local Train Rush weekly challenge',
   plate: 'Shaadi Plate Stack', plateplay: 'Shaadi Plate Stack', platedaily: 'Shaadi Plate Stack daily plate', plateweekly: 'Shaadi Plate Stack weekly challenge',
   sanj: 'Sanjeevani', sanjplay: 'Sanjeevani', sanjdaily: 'Sanjeevani daily outbreak', sanjweekly: 'Sanjeevani weekly horde',

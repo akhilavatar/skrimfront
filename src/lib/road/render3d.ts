@@ -13,7 +13,7 @@ import { HW, EDGE, pathPoints, placeAt, type PathPoint } from './track';
 import { aheadAt, aheadGone, crossingOn, FPS, oncomingAt, trackOf, type RoadLevel, type RoadState } from './sim';
 
 export interface RoadLook { sky: string; ground: string; hill: string; tree: string; scenery: string }
-export interface Gear { bike: string; helmet: string; jacket: string; stripe?: string; style?: 'commuter' | 'trail' | 'cruiser' | 'sport' | 'tourer' }
+export interface Gear { bike: string; helmet: string; jacket: string; stripe?: string; style?: 'commuter' | 'trail' | 'cruiser' | 'sport' | 'tourer'; hood?: string; seat?: string; toy?: string }
 export interface RenderOptions { quality: 'low' | 'medium' | 'high'; size?: { w: number; h: number }; look: RoadLook; gear?: Gear; player?: 'bike' | 'auto' | 'car' }
 export interface Renderer { render(st: RoadState, t: number): void; resize(): void; dispose(): void }
 
@@ -37,6 +37,8 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
   const keep = <T extends { dispose(): void }>(x: T) => { disposables.push(x); return x; };
   const mats = new Map<string, THREE.Material>();
   const mat = (c: string) => { let m = mats.get(c); if (!m) { m = keep(lambert(c)); mats.set(c, m); } return m; };
+  const box = (w: number, h: number, d: number, c: string, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(keep(new THREE.BoxGeometry(w, h, d)), mat(c)); m.position.set(x, y, z); return m; };
+  const wheel = (x: number, z: number, rr: number) => { const w = new THREE.Mesh(keep(new THREE.CylinderGeometry(rr, rr, 0.22, low ? 8 : 12)), mat('#111827')); w.rotation.z = Math.PI / 2; w.position.set(x, rr, z); return w; };
 
   const track = trackOf(l);
   const pts: PathPoint[] = pathPoints(track, STEP, 260);
@@ -116,7 +118,25 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
       bushes.push(m4(x, y + 0.35 + row * 0.25, z, h));
     }
   }
-  for (let s = 0; s < track.length + 200; s += gapT) {
+  // a city: shops and houses in rows either side, some with awnings
+  const city = look.scenery === 'city';
+  const blocks: THREE.Matrix4[] = [], blockCols: string[] = [], awnings: THREE.Matrix4[] = [];
+  if (city) {
+    const cols = ['#fca5a5', '#fde68a', '#bbf7d0', '#bfdbfe', '#f5d0fe', '#fed7aa', '#e5e7eb', '#99f6e4'];
+    for (let s = -40; s < track.length + 200; s += low ? 14 : 9) for (const side of [-1, 1]) {
+      const hgt = 4 + rnd() * (low ? 8 : 16), wid = 6 + rnd() * 4;
+      const [x, y, z, h] = at(Math.max(0, s), side * (EDGE + 3.5 + wid / 2));
+      blocks.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + hgt / 2, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -h, 0)), new THREE.Vector3(wid, hgt, 8)));
+      blockCols.push(cols[Math.floor(rnd() * cols.length)]);
+      if (rnd() < 0.5) { const [ax, ay, az] = at(Math.max(0, s), side * (EDGE + 2.6)); awnings.push(new THREE.Matrix4().compose(new THREE.Vector3(ax, ay + 2.6, az), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -h, 0)), new THREE.Vector3(1.6, 0.12, 7))); }
+    }
+    const unit = keep(new THREE.BoxGeometry(1, 1, 1));
+    const im = new THREE.InstancedMesh(unit, keep(new THREE.MeshLambertMaterial({ color: '#ffffff' })), blocks.length);
+    blocks.forEach((m, i) => { im.setMatrixAt(i, m); im.setColorAt(i, new THREE.Color(blockCols[i])); });
+    scene.add(im);
+    inst(unit, '#f97316', awnings);
+  }
+  for (let s = city ? 1e9 : 0; s < track.length + 200; s += gapT) {
     for (const side of [-1, 1]) {
       if (rnd() < 0.35) continue;
       const d = side * (EDGE + (look.scenery === 'tea' ? 18 : 4) + rnd() * 30);
@@ -176,6 +196,40 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
       flag.position.set(x + Math.cos(h) * sx, y + 4.6 - Math.sin(u * Math.PI) * 0.6, z + Math.sin(h) * sx); flag.rotation.y = -h; scene.add(flag); disposables.push(flag.material as THREE.Material);
     }
   }
+  // traffic signals, zebra crossings, the passenger at the kerb and the drop sign
+  const lights: { g: THREE.Mesh; r: THREE.Mesh; at: number }[] = [];
+  for (const sg of l.signals ?? []) {
+    const [x, y, z, h] = at(sg.at, -(EDGE + 0.4));
+    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = -h; scene.add(g);
+    g.add(box(0.12, 3.2, 0.12, '#374151', 0, 1.6, 0), box(0.4, 1.0, 0.3, '#111827', 0, 3.1, 0));
+    const red = new THREE.Mesh(keep(new THREE.SphereGeometry(0.13, 8, 6)), new THREE.MeshBasicMaterial({ color: '#ef4444' })); red.position.set(0, 3.38, -0.16); g.add(red);
+    const grn = new THREE.Mesh(keep(new THREE.SphereGeometry(0.13, 8, 6)), new THREE.MeshBasicMaterial({ color: '#22c55e' })); grn.position.set(0, 2.85, -0.16); g.add(grn);
+    disposables.push(red.material as THREE.Material, grn.material as THREE.Material);
+    lights.push({ g: grn, r: red, at: sg.at });
+    const [lx, ly, lz, lh] = at(sg.at, -HW / 2);
+    const line = new THREE.Mesh(keep(new THREE.PlaneGeometry(HW, 0.3)), mat('#f8fafc')); line.rotation.x = -Math.PI / 2; line.rotation.z = -lh; line.position.set(lx, ly + 0.02, lz); scene.add(line);
+  }
+  for (const c of l.crossing) if (c.kind === 'people') for (let i = 0; i < 7; i++) {
+    const [x, y, z, h] = at(c.x, -HW + 0.5 + i * (2 * HW - 1) / 6);
+    const bar = new THREE.Mesh(keep(new THREE.PlaneGeometry(0.5, 2.6)), mat('#f8fafc')); bar.rotation.x = -Math.PI / 2; bar.rotation.z = -h; bar.position.set(x, y + 0.015, z); scene.add(bar);
+  }
+  const marks: THREE.Group[] = [];
+  (l.stops ?? []).forEach((m, i) => {
+    const [x, y, z, h] = at(m, -(EDGE + 0.2));
+    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = -h; scene.add(g);
+    if (i === 0) {
+      g.add(box(0.4, 0.8, 0.25, '#2563eb', 0, 1.1, 0), box(0.16, 0.7, 0.16, '#1f2937', -0.1, 0.35, 0), box(0.16, 0.7, 0.16, '#1f2937', 0.1, 0.35, 0));
+      const hd = new THREE.Mesh(keep(new THREE.SphereGeometry(0.15, 8, 6)), mat('#8d5524')); hd.position.y = 1.66; g.add(hd);
+      g.add(box(0.08, 0.5, 0.08, '#2563eb', 0.3, 1.6, 0));
+    } else {
+      g.add(box(0.1, 2.4, 0.1, '#e5e7eb', 0, 1.2, 0), box(1.0, 0.6, 0.06, '#16a34a', 0, 2.4, 0));
+    }
+    const [rx, ry, rz, rh] = at(m, -HW / 2);
+    const ring = new THREE.Mesh(keep(new THREE.RingGeometry(0.9, 1.2, 24)), new THREE.MeshBasicMaterial({ color: i === 0 ? '#60a5fa' : '#4ade80', transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2; ring.rotation.z = -rh; ring.position.set(rx, ry + 0.03, rz); scene.add(ring); disposables.push(ring.material as THREE.Material);
+    marks.push(g);
+  });
+
   // bumps on the road
   for (const b of l.bumps) {
     const [x, y, z, h] = at(b.x, b.d);
@@ -185,8 +239,6 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
   }
 
   // figures
-  const box = (w: number, h: number, d: number, c: string, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(keep(new THREE.BoxGeometry(w, h, d)), mat(c)); m.position.set(x, y, z); return m; };
-  const wheel = (x: number, z: number, rr: number) => { const w = new THREE.Mesh(keep(new THREE.CylinderGeometry(rr, rr, 0.22, low ? 8 : 12)), mat('#111827')); w.rotation.z = Math.PI / 2; w.position.set(x, rr, z); return w; };
   function rider(): THREE.Group {
     const g = new THREE.Group();
     if ((opts.player ?? 'bike') === 'bike') {
@@ -210,7 +262,20 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
       g.add(box(0.3, 0.1, 0.04, '#0f172a', 0, 1.76, -0.13));
       g.add(box(0.05, 0.05, 0.42, gear.stripe ?? '#0f172a', 0, 1.99, 0.08));
     } else {
-      g.add(box(1.4, 1.5, 2.4, '#16a34a', 0, 1, 0));
+      // the auto: green body, yellow canopy, three wheels, the driver at the front, a meter on the dash
+      g.add(wheel(0, -1.0, 0.28), wheel(0.62, 0.65, 0.28), wheel(-0.62, 0.65, 0.28));
+      g.add(box(1.4, 0.75, 2.3, gear.bike, 0, 0.72, 0.05));
+      g.add(box(1.3, 0.55, 0.7, gear.bike, 0, 1.2, -0.85));
+      g.add(box(1.46, 0.12, 2.1, gear.hood ?? '#facc15', 0, 2.05, 0.05));
+      g.add(box(0.06, 0.95, 0.06, '#111827', -0.68, 1.55, 0.9), box(0.06, 0.95, 0.06, '#111827', 0.68, 1.55, 0.9));
+      g.add(box(1.4, 0.9, 0.1, '#111827', 0, 1.5, 1.15));
+      g.add(box(1.0, 0.25, 0.55, gear.seat ?? '#7c2d12', 0, 1.15, 0.65));
+      g.add(box(0.5, 0.05, 0.55, '#bfdbfe', 0, 1.6, -1.18));
+      g.add(box(0.36, 0.5, 0.3, gear.jacket, 0, 1.4, -0.35));
+      const head = new THREE.Mesh(keep(new THREE.SphereGeometry(0.15, low ? 6 : 10, 6)), mat('#8d5524')); head.position.set(0, 1.78, -0.35); g.add(head);
+      g.add(box(0.14, 0.12, 0.06, '#fbbf24', 0.3, 1.35, -0.95));
+      if (gear.toy) g.add(box(0.12, 0.14, 0.12, gear.toy, -0.35, 1.38, -1.0));
+      g.add(box(0.2, 0.15, 0.05, '#fde68a', 0, 0.95, -1.22));
     }
     return g;
   }
@@ -240,6 +305,12 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
   }
   function animal(kind: string): THREE.Group {
     const g = new THREE.Group();
+    if (kind === 'people') {
+      const shirt = ['#ef4444', '#3b82f6', '#eab308', '#a855f7', '#14b8a6'][Math.floor(rnd() * 5)];
+      g.add(box(0.4, 0.65, 0.25, shirt, 0, 1.1, 0), box(0.14, 0.75, 0.14, '#1f2937', -0.1, 0.38, 0), box(0.14, 0.75, 0.14, '#1f2937', 0.1, 0.38, 0));
+      const hd = new THREE.Mesh(keep(new THREE.SphereGeometry(0.15, 8, 6)), mat('#a16207')); hd.position.y = 1.62; g.add(hd);
+      return g;
+    }
     const c = kind === 'buffalo' ? '#292524' : kind === 'yak' ? '#44403c' : kind === 'elephant' ? '#78716c' : kind === 'monkeys' ? '#a16207' : kind === 'sheep' ? '#f5f5f4' : kind === 'goats' ? '#d6d3d1' : '#f5f5f4';
     const big = kind === 'elephant' ? 2.4 : kind === 'cow' || kind === 'buffalo' || kind === 'yak' ? 1 : 0.45;
     g.add(box(0.7 * big, 0.7 * big, 1.6 * big, c, 0, 1.0 * big, 0), box(0.4 * big, 0.45 * big, 0.5 * big, c, 0, 1.3 * big, -1 * big));
@@ -332,6 +403,8 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
         g.visible = st.f < c.f1 + 3 * FPS;
       });
     }
+    for (const li of lights) { const sg = (l.signals ?? []).find((q) => q.at === li.at)!; const red = (st.f + sg.off) % sg.period >= sg.green; li.r.visible = red; li.g.visible = !red; }
+    marks.forEach((g, i) => { g.visible = i >= st.stop; });
     if (drops) {
       drops.position.set(x, y, z);
       const p = drops.geometry.getAttribute('position') as THREE.BufferAttribute;

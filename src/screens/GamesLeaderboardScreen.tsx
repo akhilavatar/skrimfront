@@ -57,7 +57,8 @@ const GAMES_INFO: Record<string, { title: string, icon: string }> = {
     "platestack": { title: "Shaadi Plate Stack · plates", icon: "🍛" },
     "localtrain": { title: "Local Train Rush · stations", icon: "🚆" },
     "bullettrain": { title: "Bullet Train Sprint · stations", icon: "🚄" },
-    "ghatroad": { title: "Ghat Road Rider · rides", icon: "🏍️" }
+    "ghatroad": { title: "Ghat Road Rider · rides", icon: "🏍️" },
+    "autowala": { title: "Auto Wala · shifts", icon: "🛺" }
 };
 
 type TimeFilter = 'today' | 'week' | 'all';
