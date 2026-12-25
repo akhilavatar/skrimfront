@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FOES, newFight, simulate } from './sim';
+import { FOES, bot, input, newFight, simulate, step, type Input } from './sim';
 import type { FoeKind } from '../case/types';
 
 const KINDS = Object.keys(FOES) as FoeKind[];
@@ -41,5 +41,18 @@ describe('India Unbound fights', () => {
     expect(a.f.time).toBe(b.f.time);
     expect(a.f.off.hp).toBe(b.f.off.hp);
     expect(newFight(['armed'], 1).foes[0].x).toBeGreaterThan(newFight(['goon'], 1).foes[0].x);
+  });
+  // the bot at full skill uses no dice of the fight's own, like a real player
+  it('plays a fight the same way again from its recorded presses (for clips)', () => {
+    const foes: FoeKind[] = ['goon', 'knife', 'bruiser'];
+    const f = newFight(foes, 777), rec: [number, Input][] = [], mind = new Map<string, boolean>();
+    let k = 0;
+    while (!f.over && k < 60 * 180) { const i = bot(f, 1, mind); if (i) { rec.push([k, i]); input(f, i); } step(f, 1 / 60); k++; }
+    const g = newFight(foes, 777), at = new Map<number, Input[]>();
+    for (const [s0, i] of rec) at.set(s0, [...(at.get(s0) ?? []), i]);
+    for (let j = 0; j < k; j++) { for (const i of at.get(j) ?? []) input(g, i); step(g, 1 / 60); }
+    expect(g.over).toBe(f.over);
+    expect(JSON.stringify(g.foes)).toBe(JSON.stringify(f.foes));
+    expect(g.off.hp).toBe(f.off.hp);
   });
 });

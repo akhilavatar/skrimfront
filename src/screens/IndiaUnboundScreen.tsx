@@ -22,7 +22,8 @@ import { ageSeen, markAgeSeen, saveBlood } from '../lib/unbound/settings';
 import { useUnboundT } from '../lib/unbound/i18n';
 import { CaseView } from '../components/unbound/CaseView';
 import { SettingsSheet } from '../components/unbound/SettingsSheet';
-import { endlessNext, specialFor } from '../lib/unbound/daily';
+import { endlessNext, friendFor, specialFor } from '../lib/unbound/daily';
+import { readBeat, readGroup, readRef } from '../lib/unbound/share';
 import { fetchSpecialToday, type SpecialToday } from '../lib/unbound/specialApi';
 import { DISTRICT_COUNT } from '../lib/unbound/districts';
 
@@ -135,7 +136,14 @@ export default function IndiaUnboundScreen() {
   const playing = Number(params.get('level') || 0);
   const kind = params.get('special');
   const endlessK = Number(params.get('k') || 0) || endlessNext();
-  const special = useMemo(() => specialFor(kind, Date.now(), endlessK), [kind, endlessK]);
+  // a friend's case from a "Solve it faster" or group board link (round 21)
+  const friendCode = params.get('friend'), groupCode = params.get('group'), beatP = params.get('beat'), minsP = params.get('mins');
+  const special = useMemo(() => {
+    const g = readGroup(groupCode);
+    if (g) return friendFor(g.ref, g.entries[0]?.score ?? null, g.entries[0]?.mins ?? null, g);
+    if (friendCode) return friendFor(readRef(friendCode), readBeat(beatP), readBeat(minsP, 600));
+    return specialFor(kind, Date.now(), endlessK);
+  }, [kind, endlessK, friendCode, groupCode, beatP, minsP]);
   const [all, setAll] = useState<AllProgress>(cachedAll);
   const reload = useCallback(() => { void loadAll().then(setAll); }, []);
   useEffect(reload, [reload]);
@@ -151,10 +159,10 @@ export default function IndiaUnboundScreen() {
   }, [all]);
   return (
     <div className="h-[100dvh] bg-[#14161c] flex flex-col overflow-hidden">
-      {special ? (
+      {special && !age ? (
         <CaseView key={`${special.kind}:${special.period ?? special.k}`} caseNo={special.def.n} all={all} special={special} onSaved={reload} onMap={() => nav.toMap()}
           onNext={() => nav.openLevel({ special: 'endless', k: String((special.k ?? 1) + 1) })} />
-      ) : playing > 0 ? (
+      ) : playing > 0 && !age ? (
         <CaseView key={playing} caseNo={playing} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
         <>
@@ -167,19 +175,20 @@ export default function IndiaUnboundScreen() {
             <button onClick={() => setSettings(true)} aria-label={t('settings')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Settings className="w-5 h-5 text-white" /></button>
           </div>
           {settings && <SettingsSheet onClose={() => setSettings(false)} outfits={outfitsOwned((n) => starsAt(all, n) > 0, highestDone(all))} />}
-          {age && (
-            <div className="fixed inset-0 z-[310] bg-black/80 flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={t('ageTitle')}>
-              <div className="w-full max-w-sm rounded-3xl bg-[#14161c] border border-amber-300/30 p-5">
-                <p className="text-white font-black text-lg mb-1">🕵️ {t('ageTitle')} <span className="ml-1 px-1.5 py-0.5 rounded-md bg-red-500/30 text-red-100 text-xs">{t('ageNote')}</span></p>
-                <p className="text-white/85 text-sm leading-relaxed">{t('ageBody')}</p>
-                <p className="text-white/50 text-xs mt-2">{t('madeUp')}</p>
-                <button onClick={() => { markAgeSeen(); setAge(false); }} className="w-full mt-4 py-3 rounded-2xl bg-amber-400 text-black font-black">{t('ageOk')}</button>
-                <button onClick={() => { saveBlood(false); markAgeSeen(); setAge(false); }} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">{t('ageNoBlood')}</button>
-              </div>
-            </div>
-          )}
           <CaseMap all={all} onPlay={play} onSpecial={playSpecial} />
         </>
+      )}
+      {/* the 18+ note shows before any case, a friend's link included */}
+      {age && (
+        <div className="fixed inset-0 z-[310] bg-black/80 flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={t('ageTitle')}>
+          <div className="w-full max-w-sm rounded-3xl bg-[#14161c] border border-amber-300/30 p-5">
+            <p className="text-white font-black text-lg mb-1">🕵️ {t('ageTitle')} <span className="ml-1 px-1.5 py-0.5 rounded-md bg-red-500/30 text-red-100 text-xs">{t('ageNote')}</span></p>
+            <p className="text-white/85 text-sm leading-relaxed">{t('ageBody')}</p>
+            <p className="text-white/50 text-xs mt-2">{t('madeUp')}</p>
+            <button onClick={() => { markAgeSeen(); setAge(false); }} className="w-full mt-4 py-3 rounded-2xl bg-amber-400 text-black font-black">{t('ageOk')}</button>
+            <button onClick={() => { saveBlood(false); markAgeSeen(); setAge(false); }} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">{t('ageNoBlood')}</button>
+          </div>
+        </div>
       )}
     </div>
   );

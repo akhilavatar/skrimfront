@@ -15,6 +15,7 @@
  */
 import type { CaseDef } from './case/types';
 import type { CaseState, Act } from './case/engine';
+import type { CaseRef, Group } from './share';
 import { DISTRICT_COUNT, DISTRICT_SIZE } from './districts';
 import { hash } from './rng';
 import { makeCase } from './maker/maker';
@@ -66,7 +67,19 @@ export function endlessCase(k: number): CaseDef {
 }
 
 /** A daily, weekly or endless case, as the case screen gets it. */
-export interface Special { kind: 'daily' | 'weekly' | 'endless'; period?: string; k?: number; def: CaseDef }
+export interface Special {
+  kind: 'daily' | 'weekly' | 'endless' | 'friend'; period?: string; k?: number; def: CaseDef;
+  /** a friend's case (round 21): which case, and what to beat */
+  ref?: CaseRef; beat?: number | null; mins?: number | null; group?: Group | null;
+}
+/** A friend's case from a link: any made case, or a day's or week's case. Story missions aren't sent. */
+export function friendFor(ref: CaseRef | null, beat: number | null, mins: number | null, group: Group | null = null): Special | null {
+  if (!ref) return null;
+  if (ref.kind === 'case' && (isStory(ref.n) || ref.n === 1)) return null;
+  const def = ref.kind === 'case' ? madeCase(ref.n) : ref.kind === 'daily' ? dailyCase(ref.key) : weeklyCase(ref.key);
+  const period = ref.kind === 'case' ? `C${ref.n}` : `${ref.kind[0].toUpperCase()}${ref.key}`;
+  return { kind: 'friend', period, def, ref, beat, mins, group };
+}
 export function specialFor(kind: string | null, nowMs = Date.now(), k = 1): Special | null {
   if (kind === 'daily') { const period = caseDay(nowMs); return { kind, period, def: dailyCase(period) }; }
   if (kind === 'weekly') { const period = caseWeek(nowMs); return { kind, period, def: weeklyCase(period) }; }
