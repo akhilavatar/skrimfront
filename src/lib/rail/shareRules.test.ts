@@ -32,3 +32,13 @@ describe('Skrim Rail estimate (same rules as the server)', () => {
     expect(pickRunDate(stops, 127, runTimeMs('2027-01-04', 390))).toBe('2027-01-04');
   });
 });
+
+describe('admin stop times (round 12)', () => {
+  it('reads 07:10 and next-day times', async () => {
+    const { parseStopTime } = await import('./format');
+    expect(parseStopTime('07:10')).toBe(430);
+    expect(parseStopTime('00:15+1')).toBe(1455);
+    expect(parseStopTime('')).toBeNull();
+    expect(parseStopTime('25:00')).toBeUndefined();
+  });
+});

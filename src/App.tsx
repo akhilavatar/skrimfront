@@ -165,6 +165,7 @@ const RailHomeScreen = React.lazy(() => import("./screens/RailHomeScreen"));
 const RailTrainScreen = React.lazy(() => import("./screens/RailTrainScreen"));
 const RailStationScreen = React.lazy(() => import("./screens/RailStationScreen"));
 const RailShareScreen = React.lazy(() => import("./screens/RailShareScreen"));
+const RailAdminScreen = React.lazy(() => import("./screens/RailAdminScreen"));
 const RailAboutScreen = React.lazy(() => import("./screens/RailAboutScreen"));
 const WorldActivityScreen = React.lazy(() => import("./screens/WorldActivityScreen").then(m => ({ default: m.WorldActivityScreen })));
 const WorldSignalSettingsScreen = React.lazy(() => import("./screens/WorldSignalSettingsScreen").then(m => ({ default: m.WorldSignalSettingsScreen })));
@@ -402,6 +403,7 @@ function AppContent() {
         <Route path="/rail/station/:code" element={<RailStationScreen />} />
         <Route path="/rail/share/:token" element={<RailShareScreen />} />
         <Route path="/rail/about" element={<RailAboutScreen />} />
+        <Route path="/rail/admin" element={<RailAdminScreen />} />
         <Route path="/worlds" element={<WorldsScreen />} />
         <Route path="/live" element={<LiveStreamScreen />} />
         <Route path="/worlds/activity" element={<WorldActivityScreen />} />
