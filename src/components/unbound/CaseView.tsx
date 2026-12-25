@@ -19,7 +19,7 @@ import type { CaseDef, Clue, Place, Stage, Witness } from '../../lib/unbound/cas
 import {
   accuse, addTime, answer, hurtBystander, ask, canAsk, canFind, canSkipFight, chaseOver, fightOver, fightsNeeded, find, newCase, scoreFor, setEvidence, show, starsFor, visit,
   restore, logEvents, logOne, rescueAll, defuseOne, setRecorder, type Act, readClue, calm, canSkipChase, courtScore, type CaseState, type Event } from '../../lib/unbound/case/engine';
-import { getCase, casesAvailable } from '../../lib/unbound/levels';
+import { getCase, casesAvailable, isStory } from '../../lib/unbound/levels';
 import { caseOpen, highestDone, saveCase, type AllProgress } from '../../lib/unbound/progress';
 import { hasMove, unlockAt } from '../../lib/unbound/unlocks';
 import { clearSave, loadSave, save, type Saved } from '../../lib/unbound/saves';
@@ -35,6 +35,11 @@ import { joinsAt, levelOf, memberOf, taskSeconds, teamFor } from '../../lib/unbo
 import { FightView } from './FightView';
 import { ChaseView, RescueView, StakeoutView } from './ChaseView';
 import { DefuseView } from './DefuseView';
+import { ShareCase } from './ShareCase';
+import { useNavigate } from 'react-router-dom';
+import { fasterLink, type CaseRef, type Group } from '../../lib/unbound/share';
+import { forgetFight } from '../../lib/unbound/fight/record';
+import { districtOf } from '../../lib/unbound/districts';
 import { CaseMusic, musicMood, sfx } from '../../lib/unbound/sound';
 import { clearSpecial, endlessDone, loadSpecial, saveSpecial, type Special } from '../../lib/unbound/daily';
 import { closeSpecial, openSpecial, SpecialApiError, type SpecialResult } from '../../lib/unbound/specialApi';
@@ -63,6 +68,11 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext, special = null }
   const checked = special?.kind === 'daily' || special?.kind === 'weekly';
   const actsRef = useRef<Act[]>([]);
   const [served, setServed] = useState<null | { r?: SpecialResult; err?: string }>(null);
+  // sharing (round 21)
+  const navigate = useNavigate();
+  const [shareOpen, setShareOpen] = useState(false);
+  const [group, setGroup] = useState<Group | null>(special?.group ?? null);
+  useEffect(() => { forgetFight(); }, []);
   const [s, setS] = useState<CaseState | null>(null);
   const [here, setHere] = useState<string | null>(null);
   const [briefing, setBriefing] = useState(false);
@@ -110,7 +120,7 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext, special = null }
   const unstore = () => { if (special) clearSpecial(special); else clearSave(caseNo); };
   /** Sends the closed daily or weekly case to the server (again, after a failed try). */
   const sendSpecial = () => {
-    if (!special || special.kind === 'endless') return;
+    if (!special || (special.kind !== 'daily' && special.kind !== 'weekly')) return;
     setServed(null);
     void closeSpecial(special.kind, special.period!, JSON.stringify(actsRef.current))
       .then((r) => setServed({ r }))
@@ -154,6 +164,7 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext, special = null }
     if (special) {
       // daily and weekly: the server replays the actions and keeps the score; endless pays nothing
       if (special.kind === 'endless') { endlessDone(special.k ?? 1); return; }
+      if (special.kind === 'friend') return;
       setRecorder(null);
       sendSpecial();
       return;
@@ -192,7 +203,7 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext, special = null }
   if (!open) return <Shell onBack={onMap} title={t('case', { n: fmt(caseNo) })}><p className="text-white/70 text-center mt-10">{t('locked')}</p></Shell>;
   if (!s) return <Shell onBack={onMap} title={def.title}><p className="text-white/50 text-center mt-10">…</p></Shell>;
 
-  const title = special ? `${t(special.kind === 'daily' ? 'spDaily' : special.kind === 'weekly' ? 'spWeekly' : 'spEndless', { n: fmt(special.k ?? 1) })} · ${def.title}` : `${t('case', { n: fmt(caseNo) })} · ${def.title}`;
+  const title = special ? `${t(special.kind === 'daily' ? 'spDaily' : special.kind === 'weekly' ? 'spWeekly' : special.kind === 'friend' ? 'friendCase' : 'spEndless', { n: fmt(special.k ?? 1) })} · ${def.title}` : `${t('case', { n: fmt(caseNo) })} · ${def.title}`;
 
   if (result) {
     return (
@@ -220,6 +231,26 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext, special = null }
           )}
           {!special && scorePlay.coinsAwarded ? <p className="text-amber-300 text-xs font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
           {!special && result.stars > 0 && unlockAt(caseNo) && (() => { const u = unlockAt(caseNo)!; return <p className="text-amber-100 text-sm font-bold mt-4 rounded-xl bg-amber-400/15 border border-amber-400/30 p-3">{u.emoji} {t('unlocked', { name: u.name })}</p>; })()}
+          {special?.kind === 'friend' && <p className="text-white/50 text-xs mt-1">{t('friendNote')}</p>}
+          {special?.beat != null && (
+            <p className={`text-sm font-bold mt-2 ${result.score > special.beat || (result.score === special.beat && Math.round(s.time / 60) < (special.mins ?? 999)) ? 'text-emerald-300' : 'text-white/70'}`}>
+              {result.score > special.beat ? t('beatIt') : t('toBeat', { s: fmt(special.beat), m: special.mins ?? '?' })}
+            </p>
+          )}
+          {result.stars > 0 && <button onClick={() => setShareOpen(true)} className="w-full mt-4 py-3 rounded-2xl bg-sky-300 text-black font-black">📤 {t('share')}</button>}
+          {shareOpen && (() => {
+            const ref: CaseRef = special?.ref ?? (special?.kind === 'daily' ? { kind: 'daily', key: special.period! } : special?.kind === 'weekly' ? { kind: 'weekly', key: special.period! } : { kind: 'case', n: def.n });
+            const mins = Math.max(1, Math.round(s.time / 60));
+            const storyCase = !special && isStory(def.n);
+            return (
+              <ShareCase onClose={() => setShareOpen(false)} onOpenVibes={() => navigate('/vibes?create=1')} t={t} blood={blood}
+                id={`${def.n}`} title={def.title} caseLine={title} district={t(`district_${districtOf(def.n).id}`)} accent={districtOf(def.n).accent}
+                stars={result.stars} score={result.score} mins={mins}
+                link={storyCase ? `${window.location.origin}/games/india-unbound` : fasterLink(ref, result.score, mins)}
+                linkText={storyCase ? t('storyShare', { n: fmt(def.n) }) : t('fasterText', { n: fmt(def.n), m: mins, s: fmt(result.score) })}
+                group={group ?? { ref, entries: [] }} onGroup={setGroup} />
+            );
+          })()}
           {def.helpline && <p className="text-white/70 text-xs mt-4 rounded-xl bg-white/5 p-3">ℹ️ {t(def.helpline === 'childline' ? 'helplineChild' : 'helplineCyber')}</p>}
           <div className="flex gap-2 mt-6">
             <button onClick={onMap} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-black">{t('cases')}</button>

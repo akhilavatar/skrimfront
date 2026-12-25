@@ -6,6 +6,7 @@
  * Words like {n} are filled in by the game and must stay as they are.
  */
 import { LANG_ROWS_2 } from './i18nLangs2';
+import { LANG_ROWS_3 } from './i18nLangs3';
 
 type Four = [string, string, string, string];
 export const LANG_ROWS: Record<string, Four> = {
@@ -144,4 +145,5 @@ export const LANG_ROWS: Record<string, Four> = {
   fight: ['लड़ाई', 'పోరాటం', 'சண்டை', 'ಹೋರಾಟ'],
   fightOf: ['{of} में से लड़ाई {n}', '{of}లో పోరాటం {n}', '{of}இல் சண்டை {n}', '{of}ರಲ್ಲಿ ಹೋರಾಟ {n}'],
   ...LANG_ROWS_2,
+  ...LANG_ROWS_3,
 };

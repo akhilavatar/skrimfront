@@ -15,6 +15,7 @@ import { hasWebGL } from './CityView';
 import { qualityNow } from '../../lib/unbound/settings';
 import type { FoeKind } from '../../lib/unbound/case/types';
 import { sfx } from '../../lib/unbound/sound';
+import { keepFight } from '../../lib/unbound/fight/record';
 import type { FightEvent as FE } from '../../lib/unbound/fight/sim';
 /** The sound for each fight moment (round 20). */
 function playFight(e: FE) {
@@ -45,7 +46,10 @@ export function FightView({ foes, seed, district, easy, blood, firstTime, t, onD
   const queue = useRef<FightEvent[]>([]);
 
   const cb = useRef({ onDone, t }); cb.current = { onDone, t };
-  const press = useCallback((i: Input) => { queue.current.push(...input(fightRef.current, i)); }, []);
+  // the presses and the moments they came, so a clip can replay the fight (round 21)
+  const stepsRef = useRef(0);
+  const pressesRef = useRef<[number, Input][]>([]);
+  const press = useCallback((i: Input) => { pressesRef.current.push([stepsRef.current, i]); queue.current.push(...input(fightRef.current, i)); }, []);
 
   useEffect(() => {
     if (!gl || !canvasRef.current) return;
@@ -67,7 +71,7 @@ export function FightView({ foes, seed, district, easy, blood, firstTime, t, onD
       if (document.visibilityState !== 'visible') dt = 0;
       acc += dt; uiAcc += dt;
       const ev: FightEvent[] = queue.current.splice(0);
-      while (acc >= DT) { ev.push(...step(f, DT)); acc -= DT; }
+      while (acc >= DT) { ev.push(...step(f, DT)); stepsRef.current++; acc -= DT; }
       rendRef.current?.update(f, ev);
       rendRef.current?.render(dt);
       for (const e of ev) {
@@ -82,7 +86,9 @@ export function FightView({ foes, seed, district, easy, blood, firstTime, t, onD
         else if (e.t === 'hit' && e.blocked && f.foes[e.foe].armed) setFlash(cb.current.t('fDodgeThat'));
       }
       if (uiAcc > 0.08 || ev.length) { uiAcc = 0; setTick((x) => x + 1); }
-      if (f.over && !doneRef.current) { doneRef.current = true; setTimeout(() => cb.current.onDone(f.over === 'won', f), 1200); }
+      if (f.over && !doneRef.current) {
+        if (f.over === 'won') keepFight({ foes, seed, easy, moves, district, inputs: pressesRef.current.slice(), steps: stepsRef.current });
+        doneRef.current = true; setTimeout(() => cb.current.onDone(f.over === 'won', f), 1200); }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
