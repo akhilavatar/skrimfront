@@ -12,13 +12,19 @@
  * 3D round R1: with `mode3d` the map tilts, can be turned with two fingers
  * (or Ctrl + drag), the route glows wider, and stations stand up as pillars
  * (the ends tallest, the next station lit). Flat stays the default.
+ *
+ * 3D round R2: in 3D, with a route line and a running train (`glide`), the
+ * train is drawn as our own 3D train (lib/rail3d/trainLayer, three.js loaded
+ * only then) in place of the round marker.
  */
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import maplibregl, { type GeoJSONSource, type StyleSpecification } from 'maplibre-gl';
 import { Protocol } from 'pmtiles';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { pillarFeatures } from '../../lib/rail/pillars';
 import { reducedMotion } from '../../lib/threeD';
+import type { Glide } from '../../lib/rail3d/trainMath';
+import type { TrainLayer } from '../../lib/rail3d/trainLayer';
 
 export interface RailMapStop { code: string; name: string; lat: number | null; lon: number | null }
 export interface RailMapMarker { lon: number; lat: number; label: string; kind: 'train' | 'me' }
@@ -36,6 +42,8 @@ export interface RailMapProps {
   mode3d?: boolean;
   /** The next station, lit in 3D. */
   nextCode?: string | null;
+  /** 3D round R2: the running train, for the 3D train (null when not running). */
+  glide?: Glide | null;
 }
 
 let protocolAdded = false;
@@ -80,11 +88,14 @@ export function railMapStyle(pmtilesUrl: string | null, glyphsUrl: string | null
 
 const fc = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features });
 
-export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyphsUrl, label, className = '', mode3d = false, nextCode = null }: RailMapProps) {
+export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyphsUrl, label, className = '', mode3d = false, nextCode = null, glide = null }: RailMapProps) {
   const box = useRef<HTMLDivElement | null>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const pins = useRef<maplibregl.Marker[]>([]);
   const navRef = useRef<any>(null);
+  const trainRef = useRef<TrainLayer | null>(null);
+  const [train3dOn, setTrain3dOn] = useState(false);
+  const want3dTrain = mode3d && points.length > 1 && !!glide;
 
   // make the map once per base map
   useEffect(() => {
@@ -190,12 +201,43 @@ export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyph
     else m.once('skrim-ready' as any, apply);
   }, [mode3d, nextCode, stops, pmtilesUrl, glyphsUrl]);
 
-  // train and "me" markers
+  // 3D round R2: add or remove the 3D train layer
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    let cancelled = false;
+    if (!want3dTrain) {
+      if (trainRef.current && m.getLayer('train3d')) m.removeLayer('train3d');
+      trainRef.current = null;
+      setTrain3dOn(false);
+      return;
+    }
+    const add = () => {
+      import('../../lib/rail3d/trainLayer')
+        .then(({ createTrainLayer }) => {
+          if (cancelled || trainRef.current || !map.current) return;
+          const tl = createTrainLayer();
+          map.current.addLayer(tl.layer);
+          tl.setLine(points);
+          trainRef.current = tl;
+          setTrain3dOn(true);
+        })
+        .catch(() => setTrain3dOn(false)); // keep the round marker
+    };
+    if (m.getSource('route')) add();
+    else m.once('skrim-ready' as any, add);
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the line and glide are passed by the effects below
+  }, [want3dTrain, pmtilesUrl, glyphsUrl]);
+  useEffect(() => { trainRef.current?.setLine(points); }, [points, train3dOn]);
+  useEffect(() => { trainRef.current?.setGlide(glide); }, [glide, train3dOn]);
+
+  // train and "me" markers (the round train marker steps aside for the 3D train)
   useEffect(() => {
     const m = map.current;
     if (!m) return;
     pins.current.forEach((p) => p.remove());
-    pins.current = markers.map((mk) => {
+    pins.current = markers.filter((mk) => !(train3dOn && mk.kind === 'train')).map((mk) => {
       const el = document.createElement('div');
       el.setAttribute('role', 'img');
       el.setAttribute('aria-label', mk.label);
@@ -205,7 +247,7 @@ export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyph
         : 'width:14px;height:14px;border-radius:9999px;background:#B026FF;border:2px solid #fff';
       return new maplibregl.Marker({ element: el }).setLngLat([mk.lon, mk.lat]).addTo(m);
     });
-  }, [markers]);
+  }, [markers, train3dOn]);
 
   return <div ref={box} role="region" aria-label={label} className={`w-full rounded-3xl overflow-hidden border border-white/10 ${className}`} style={{ minHeight: 260 }} />;
 }

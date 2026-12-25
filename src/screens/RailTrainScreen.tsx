@@ -33,6 +33,7 @@ import { RailShareSheet } from '../components/rail/RailShareSheet';
 import { RailSharingBar, useRailSharing } from '../components/rail/RailSharingBar';
 import type { RailMapMarker } from '../components/rail/RailMap';
 import { can3D, prefers3D, setPrefers3D, RAIL_3D_KEY } from '../lib/threeD';
+import type { Glide } from '../lib/rail3d/trainMath';
 
 const RailMap = lazy(() => import('../components/rail/RailMap'));
 import { useT } from '../lib/rail/i18n';
@@ -122,6 +123,13 @@ export default function RailTrainScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- t is a new function each render; lang covers it
     [live, lang],
   );
+  // 3D round R2: what the 3D train needs to glide between live updates
+  const glide = useMemo<Glide | null>(() => {
+    if (!live || !data || live.state !== 'running' || live.km === null) return null;
+    const kmByStop = route && route.stopKm?.length === data.stops.length ? route.stopKm : data.stops.map((s) => s.km);
+    const fixMs = Date.parse(live.computedAt) - (live.ageSec ?? 0) * 1000;
+    return { fixKm: live.km, fixMs: Number.isFinite(fixMs) ? fixMs : Date.now(), stops: data.stops, kmByStop, runDate: live.runDate, delayMin: live.delayMin, running: true };
+  }, [live, data, route]);
   // round 9: almost at the followed station (while this screen is open)
   const almost = useMemo(() => {
     if (!watch?.destCode || !watch.nearStops || !live || live.state !== 'running' || !data || live.runDate !== watch.runDate) return null;
@@ -261,6 +269,7 @@ export default function RailTrainScreen() {
                     className="h-72"
                     mode3d={able3d && map3d}
                     nextCode={live?.state === 'running' ? live.nextCode : null}
+                    glide={glide}
                   />
                 </Suspense>
               )}
