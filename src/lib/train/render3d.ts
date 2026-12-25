@@ -18,7 +18,7 @@ export interface Renderer { render(st: TrainState, t: number): void; resize(): v
 
 const SHIRTS = ['#0ea5e9', '#f97316', '#22c55e', '#a855f7', '#ef4444', '#eab308', '#14b8a6', '#ec4899', '#64748b', '#84cc16'];
 
-function personMesh(b: Body, i: number, look: RenderOptions['outfit'], seg: number): THREE.Group {
+function personMesh(b: Body, i: number, look: RenderOptions['outfit'], seg: number, bag?: string): THREE.Group {
   const g = new THREE.Group();
   const h = b.kind === 'elder' ? 1.55 : 1.65;
   const top = b.kind === 'you' ? look?.top ?? '#facc15' : b.kind === 'alighter' ? '#94a3b8' : b.kind === 'inside' ? '#64748b' : SHIRTS[i % SHIRTS.length];
@@ -35,6 +35,9 @@ function personMesh(b: Body, i: number, look: RenderOptions['outfit'], seg: numb
   if (b.kind === 'parent') { const kid = new THREE.Mesh(new THREE.SphereGeometry(0.13, seg, 8), lambert('#f472b6')); kid.position.set(b.r * 0.7, 0.75, 0.12); g.add(kid); }
   if (b.bag) { const bag = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.32, 0.14), lambert('#1e293b')); bag.position.set(0, h * 0.6, -b.r - 0.05); g.add(bag); }
   if (b.kind === 'load') { const sack = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 0.4), lambert('#a16207')); sack.position.y = h + 0.12; g.add(sack); }
+  if (b.kind === 'you' && bag === 'backpack') { const bp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.38, 0.16), lambert('#b91c1c')); bp.position.set(0, h * 0.62, -b.r - 0.06); g.add(bp); }
+  if (b.kind === 'you' && bag === 'guitar') { const gt = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.95, 0.1), lambert('#78350f')); gt.position.set(0, h * 0.55, -b.r - 0.06); gt.rotation.z = 0.35; g.add(gt); }
+  if (b.kind === 'you' && bag === 'pot') { const pt = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.28, seg), lambert('#a1a1aa')); pt.position.set(0, h * 0.5, b.r + 0.15); g.add(pt); }
   if (b.kind === 'you') {
     const ring = new THREE.Mesh(new THREE.RingGeometry(b.r + 0.05, b.r + 0.12, 24), new THREE.MeshBasicMaterial({ color: '#facc15', side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; g.add(ring);
@@ -94,7 +97,7 @@ export function create3D(canvas: HTMLCanvasElement, s: StationDef, opts: RenderO
     else { const p = new THREE.Mesh(new THREE.BoxGeometry(o.r * 1.8, 1, o.r * 1.6), lambert('#b45309')); p.position.set(o.x, 0.5, o.y); scene.add(p); const k = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.25, 10), lambert('#cbd5e1')); k.position.set(o.x, 1.12, o.y); scene.add(k); }
   }
   const people = s.people.map((p, i) => personMesh({ ...p, inside: false, insideAt: -1, lastPush: -99 }, i + 1, opts.outfit, seg));
-  const youMesh = personMesh({ kind: 'you', x: 0, y: 0, r: 0.25, mass: 1, speed: 1.6, side: 0, wait: 0, inside: false, insideAt: -1, lastPush: -99 }, 0, opts.outfit, seg);
+  const youMesh = personMesh({ kind: 'you', x: 0, y: 0, r: 0.25, mass: 1, speed: 1.6, side: 0, wait: 0, inside: false, insideAt: -1, lastPush: -99 }, 0, opts.outfit, seg, s.youBag);
   const meshes = [youMesh, ...people];
   meshes.forEach((m) => scene.add(m));
   const jig = meshes.map((_, i) => new Jiggle(i === 0 ? 1.1 : 0.9));
@@ -120,6 +123,7 @@ export function create3D(canvas: HTMLCanvasElement, s: StationDef, opts: RenderO
         const e = st.log[seen];
         if (e.what === 'push' && e.who !== undefined) { jig[e.who].hit(0.7, Math.sign(st.bodies[e.who].x - st.bodies[0].x) || 1); jig[0].hit(0.4); }
         if (e.what === 'squeeze') jig[0].hit(-0.6);
+        if (e.what === 'move') jig[0].hit(e.who === 1 ? 0.5 : -0.3, e.who === 2 ? st.moveSide : 0);
         if (e.what === 'door') jig[0].hit(1.2, 0);
         if (e.what === 'snag' && e.who !== undefined) jig[e.who].hit(0.5, -Math.sign(st.bodies[e.who].x) || 1);
         if (e.what === 'in') jig[0].hit(-0.5);
