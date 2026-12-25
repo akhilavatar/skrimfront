@@ -451,6 +451,7 @@ const GAME_ART: Record<string, { emoji: string; bg: string }> = {
   chaitapri:    { emoji: "☕", bg: "from-amber-900 via-amber-600 to-orange-100" },
   indusseal:    { emoji: "🏺", bg: "from-orange-900 via-orange-700 to-amber-200" },
   gaganyaan:    { emoji: "🛰️", bg: "from-slate-950 via-indigo-900 to-orange-500" },
+  chandrayaan:  { emoji: "🌕", bg: "from-black via-zinc-700 to-amber-500" },
 };
 
 const CATEGORIES = [
@@ -481,6 +482,7 @@ const GAMES = [
   { id: "chaitapri", title: "Chai Tapri Tycoon", category: "indian", mode: "Solo · serve the rush at your tea stall, grow a chain" },
   { id: "indusseal", title: "Indus Seal Decoder", category: "indian", mode: "Solo · a logic puzzle of clay seals, one every day" },
   { id: "gaganyaan", title: "Gaganyaan Docking", category: "indian", mode: "Solo · dock a crew capsule gently at a space station" },
+  { id: "chandrayaan", title: "Chandrayaan Rover Run", category: "indian", mode: "Solo · drive a Moon rover, pick up samples, get home" },
   { id: "gilli",         title: "Gilli Danda",     category: "indian",   mode: "Solo · Level Up" },
   { id: "lagori",        title: "Lagori",           category: "indian",   mode: "Solo · Level Up" },
   { id: "kancha",        title: "Kancha Strike",    category: "indian",   mode: "Solo · Level Up" },
