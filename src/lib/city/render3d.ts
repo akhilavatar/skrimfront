@@ -9,8 +9,9 @@
 import * as THREE from 'three';
 import { homeScores, WATER, GREEN, FLOOD, OLD, FACTORY, type CityLevel, type CityState } from './sim';
 import { regionOf } from './regions';
+import { faithAt, HOME_STYLES, type Faith } from './looks';
 
-export interface RenderOptions { quality: 'low' | 'medium' | 'high'; size?: { w: number; h: number }; roof?: string; worship?: string; trim?: string }
+export interface RenderOptions { quality: 'low' | 'medium' | 'high'; size?: { w: number; h: number }; home?: (typeof HOME_STYLES)[string]; faith?: Faith }
 export interface Renderer { render(st: CityState, t: number): void; pick(x: number, y: number): number; resize(): void; dispose(): void }
 
 export function create3D(canvas: HTMLCanvasElement, l: CityLevel, opts: RenderOptions): Renderer {
@@ -71,17 +72,43 @@ export function create3D(canvas: HTMLCanvasElement, l: CityLevel, opts: RenderOp
   const hover = new THREE.Mesh(keep(new THREE.RingGeometry(0.42, 0.5, 4)), keep(new THREE.MeshBasicMaterial({ color: '#f97316' }))); hover.rotation.x = -Math.PI / 2; hover.rotation.z = Math.PI / 4; hover.visible = false; scene.add(hover);
 
   // the blocks you place
-  const roof = opts.roof ?? '#ef4444', trim = opts.trim ?? '#f8fafc', worship = opts.worship ?? '#f59e0b';
-  const make = (b: string): THREE.Group => {
+  const hs = opts.home ?? HOME_STYLES.kerala, faith: Faith = opts.faith ?? 'mix';
+  const cone = (r: number, h: number, c: string, seg = 8) => new THREE.Mesh(keep(new THREE.ConeGeometry(r, h, low ? Math.min(seg, 6) : seg)), mat(c));
+  const sph = (r: number, c: string, half = true) => new THREE.Mesh(keep(new THREE.SphereGeometry(r, low ? 8 : 14, 8, 0, Math.PI * 2, 0, half ? Math.PI / 2 : Math.PI)), mat(c));
+  // a home from one part of India (looks only)
+  const home = (): THREE.Group => {
     const g = new THREE.Group();
-    if (b === 'h') { g.add(box(0.55, 0.45, 0.55, trim, 0, 0.22, 0)); const r = new THREE.Mesh(keep(new THREE.ConeGeometry(0.45, 0.3, 4)), mat(roof)); r.rotation.y = Math.PI / 4; r.position.y = 0.6; g.add(r); g.add(box(0.12, 0.2, 0.02, '#78350f', 0, 0.1, 0.28)); }
+    if (hs.shape === 'stilt') { for (const [x, z] of [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]]) g.add(box(0.05, 0.2, 0.05, '#78350f', x, 0.1, z)); g.add(box(0.55, 0.32, 0.5, hs.wall, 0, 0.36, 0)); const r = cone(0.45, 0.32, hs.roof, 4); r.rotation.y = Math.PI / 4; r.position.y = 0.68; g.add(r); return g; }
+    g.add(box(0.55, 0.45, 0.55, hs.wall, 0, 0.22, 0));
+    if (hs.shape === 'flat') { g.add(box(0.6, 0.06, 0.6, hs.roof, 0, 0.47, 0)); g.add(box(0.2, 0.18, 0.2, hs.roof, 0.15, 0.58, -0.15)); }
+    else if (hs.shape === 'curve') { const r = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.34, 0.34, 0.6, 12, 1, false, 0, Math.PI)), mat(hs.roof)); r.rotation.z = Math.PI / 2; r.rotation.y = Math.PI / 2; r.scale.y = 1; r.position.y = 0.45; g.add(r); }
+    else { const r = cone(hs.shape === 'slate' ? 0.48 : 0.45, hs.shape === 'slate' ? 0.4 : 0.3, hs.roof, 4); r.rotation.y = Math.PI / 4; r.position.y = 0.6; g.add(r); }
+    if (hs.shape === 'bright') g.add(box(0.56, 0.06, 0.56, '#fde047', 0, 0.12, 0));
+    g.add(box(0.12, 0.2, 0.02, '#78350f', 0, 0.1, 0.28));
+    return g;
+  };
+  // a place of worship: one block with one score; only how it looks changes, from every faith
+  const worshipAt = (cell: number): THREE.Group => {
+    const g = new THREE.Group(), f = faithAt(faith, cell);
+    if (f === 'temple') { g.add(box(0.6, 0.25, 0.6, '#fed7aa', 0, 0.12, 0)); const s = cone(0.26, 0.65, '#f97316', 4); s.rotation.y = Math.PI / 4; s.position.y = 0.57; g.add(s); g.add(box(0.03, 0.12, 0.03, '#facc15', 0, 0.95, 0)); }
+    if (f === 'mosque') { g.add(box(0.6, 0.32, 0.5, '#f8fafc', 0, 0.16, 0)); const d = sph(0.22, '#16a34a'); d.position.y = 0.32; g.add(d); for (const x of [-0.27, 0.27]) { g.add(box(0.06, 0.7, 0.06, '#f8fafc', x, 0.35, -0.2)); const c = cone(0.05, 0.1, '#16a34a'); c.position.set(x, 0.75, -0.2); g.add(c); } }
+    if (f === 'church') { g.add(box(0.4, 0.35, 0.7, '#e5e7eb', 0, 0.17, 0)); const r = cone(0.32, 0.2, '#64748b', 4); r.rotation.y = Math.PI / 4; r.position.y = 0.45; r.scale.z = 1.6; g.add(r); g.add(box(0.18, 0.55, 0.18, '#e5e7eb', 0, 0.27, 0.35)); const sp = cone(0.12, 0.3, '#64748b', 4); sp.position.set(0, 0.7, 0.35); g.add(sp); }
+    if (f === 'gurdwara') { g.add(box(0.62, 0.35, 0.62, '#f8fafc', 0, 0.17, 0)); const d = sph(0.2, '#facc15'); d.position.y = 0.35; g.add(d); for (const [x, z] of [[-0.27, -0.27], [0.27, -0.27], [-0.27, 0.27], [0.27, 0.27]]) { const k = sph(0.07, '#facc15'); k.position.set(x, 0.35, z); g.add(k); } }
+    if (f === 'stupa') { const base = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.36, 0.4, 0.12, low ? 10 : 18)), mat('#e7e5e4')); base.position.y = 0.06; g.add(base); const d = sph(0.3, '#f8fafc'); d.position.y = 0.12; g.add(d); g.add(box(0.12, 0.08, 0.12, '#d6d3d1', 0, 0.46, 0)); g.add(box(0.03, 0.2, 0.03, '#facc15', 0, 0.6, 0)); }
+    if (f === 'jain') { g.add(box(0.62, 0.3, 0.62, '#fef9c3', 0, 0.15, 0)); for (const [x, z, hh] of [[0, 0, 0.5], [-0.2, -0.2, 0.3], [0.2, -0.2, 0.3]] as const) { const s = cone(0.12, hh, '#fde68a', 6); s.position.set(x, 0.3 + hh / 2, z); g.add(s); } }
+    if (f === 'agiary') { g.add(box(0.6, 0.35, 0.55, '#e7e5e4', 0, 0.17, 0)); for (const x of [-0.2, 0, 0.2]) g.add(box(0.06, 0.3, 0.06, '#a8a29e', x, 0.17, 0.28)); g.add(box(0.66, 0.06, 0.6, '#d6d3d1', 0, 0.37, 0)); }
+    return g;
+  };
+  const make = (b: string, cell: number): THREE.Group => {
+    if (b === 'h') return home();
+    if (b === 't') return worshipAt(cell);
+    const g = new THREE.Group();
     if (b === 's') { g.add(box(0.85, 0.4, 0.5, '#facc15', 0, 0.2, 0)); g.add(box(0.03, 0.6, 0.03, '#e5e7eb', 0.35, 0.6, 0)); g.add(box(0.2, 0.12, 0.02, '#f97316', 0.45, 0.82, 0)); }
     if (b === 'c') { g.add(box(0.7, 0.5, 0.6, '#f8fafc', 0, 0.25, 0)); g.add(box(0.3, 0.08, 0.02, '#dc2626', 0, 0.35, 0.31)); g.add(box(0.08, 0.3, 0.02, '#dc2626', 0, 0.35, 0.31)); }
     if (b === 'p') { g.add(box(0.9, 0.04, 0.9, '#22c55e', 0, 0.02, 0)); for (const [dx, dz] of [[-0.25, -0.25], [0.25, 0.2], [-0.2, 0.25]]) { const tr = new THREE.Mesh(keep(new THREE.SphereGeometry(0.17, 8, 6)), mat('#15803d')); tr.position.set(dx, 0.3, dz); g.add(tr); g.add(box(0.04, 0.15, 0.04, '#78350f', dx, 0.1, dz)); } }
     if (b === 'e') { const p = box(0.8, 0.04, 0.6, '#1e3a8a', 0, 0.3, 0); p.rotation.x = -0.4; g.add(p); g.add(box(0.05, 0.3, 0.05, '#94a3b8', 0, 0.15, 0)); }
     if (b === 'm') { g.add(box(0.9, 0.1, 0.5, '#94a3b8', 0, 0.55, 0)); g.add(box(0.1, 0.5, 0.1, '#64748b', -0.3, 0.25, 0)); g.add(box(0.1, 0.5, 0.1, '#64748b', 0.3, 0.25, 0)); g.add(box(0.8, 0.25, 0.3, '#2563eb', 0, 0.73, 0)); }
     if (b === 'w') { const tank = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.3, 0.3, 0.5, low ? 10 : 18)), mat('#7dd3fc')); tank.position.y = 0.25; g.add(tank); g.add(box(0.7, 0.08, 0.7, '#0369a1', 0, 0.04, 0)); }
-    if (b === 't') { g.add(box(0.6, 0.4, 0.6, trim, 0, 0.2, 0)); const dome = new THREE.Mesh(keep(new THREE.SphereGeometry(0.25, low ? 8 : 14, 8, 0, Math.PI * 2, 0, Math.PI / 2)), mat(worship)); dome.position.y = 0.4; g.add(dome); g.add(box(0.04, 0.2, 0.04, worship, 0, 0.75, 0)); }
     return g;
   };
   const shown: (THREE.Group | null)[] = l.ground.map(() => null);
@@ -124,7 +151,7 @@ export function create3D(canvas: HTMLCanvasElement, l: CityLevel, opts: RenderOp
         if (shown[i]) { scene.remove(shown[i]!); shown[i] = null; }
         kindOf[i] = b;
         if (b) {
-          const g = make(b); g.position.set(cx(i), 0.25, cz(i)); scene.add(g); shown[i] = g; bornAt[i] = t;
+          const g = make(b, i); g.position.set(cx(i), 0.25, cz(i)); scene.add(g); shown[i] = g; bornAt[i] = t;
           if (b === 'h' || b === 's' || b === 'c') { const wd = new THREE.Mesh(winGeo, winMat); wd.position.set(0.12, 0.25, 0.3); g.add(wd); glows.push(wd); }
         }
       }
