@@ -98,7 +98,7 @@ export function IndusPlay({ level, running, quality, soundOn, t, onEnd }: PlayPr
         acc -= DT;
       }
       const secs = (now - t0) / 1000;
-      if (!light || (frame++ & 3) === 0) rendererRef.current?.render(secs, s.solved ? 1 : 0);
+      if ((frame++ & (light ? 7 : 1)) === 0) rendererRef.current?.render(secs, s.solved ? 1 : 0);
       if (moved || (frame & 15) === 0 || s.done) setTick((x) => (x + 1) % 1_000_000);
       if (s.done) {
         if (!endAt) endAt = secs;
@@ -165,7 +165,7 @@ export function IndusPlay({ level, running, quality, soundOn, t, onEnd }: PlayPr
               const turning = turn && turn.cell === i ? turn : null;
               const notes = notesRef.current[i];
               // when solved, the seals light up gold in a wave from the top left
-              const wave = st.solved ? { animation: `indusGold 0.6s ${((i % n) + Math.floor(i / n)) * 0.07}s both` } : undefined;
+              const wave = st.solved && quality !== 'low' ? { animation: `indusGold 0.6s ${((i % n) + Math.floor(i / n)) * 0.07}s both` } : undefined;
               return (
                 <button key={i} onClick={() => setSel(i)} className={`absolute rounded-lg flex items-center justify-center ${i === sel ? 'ring-4 ring-amber-300 z-10' : ''} ${bad.has(i) ? 'bg-red-500/70' : given ? 'bg-[#a16207]' : locked ? 'bg-amber-200/70' : 'bg-[#e7c9a0]'}`}
                   style={{ left: (i % n) * cell + 2, top: Math.floor(i / n) * cell + 2, width: cell - 4, height: cell - 4, perspective: 300, ...wave }}>
