@@ -58,7 +58,8 @@ const GAMES_INFO: Record<string, { title: string, icon: string }> = {
     "localtrain": { title: "Local Train Rush · stations", icon: "🚆" },
     "bullettrain": { title: "Bullet Train Sprint · stations", icon: "🚄" },
     "ghatroad": { title: "Ghat Road Rider · rides", icon: "🏍️" },
-    "autowala": { title: "Auto Wala · shifts", icon: "🛺" }
+    "autowala": { title: "Auto Wala · shifts", icon: "🛺" },
+    "gaadipark": { title: "Gaadi Park Karo · spots", icon: "🚗" }
 };
 
 type TimeFilter = 'today' | 'week' | 'all';
