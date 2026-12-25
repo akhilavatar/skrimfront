@@ -321,14 +321,26 @@ export function replay(p: PlateDef, inputs: Input[], maxSeconds = 300): PlateSta
 }
 
 /**
- * A careful player, for tests and the checker: drops every dish when it is
- * right over the plate (only the ones the goal wants, for an exact order),
- * and balances by tilting against the lean.
+ * A careful player, for tests and the checker: drops a dish when it is right
+ * over the plate and it helps the goal (it stops once the goal is met with a
+ * little to spare, so a mega buffet doesn't become a wobbly skyscraper), and
+ * balances by tilting against the lean.
  */
 export function carefulInputs(p: PlateDef, maxSeconds = 300): { inputs: Input[]; state: PlateState } {
   const st = initState(p);
   const inputs: Input[] = [];
-  const want = p.goal.kind === 'exact' ? { ...p.goal.order } : null;
+  const g = p.goal;
+  const want = g.kind === 'exact' ? { ...g.order } : null;
+  const wants = (k: DishKind): boolean => {
+    const c = counts(st);
+    switch (g.kind) {
+      case 'exact': return (want![k] ?? 0) > 0;
+      case 'count': return st.stack.length < g.n + 1;
+      case 'height': return towerHeight(st) < g.cm + 4;
+      case 'set': return (g.dishes.includes(k) && !(c[k] ?? 0)) || st.stack.length < 2;
+      case 'sweets': return (dishOf(k).sweet && st.stack.filter((it) => dishOf(it.kind).sweet).length < g.n + 1) || st.stack.length < 2;
+    }
+  };
   let lastTilt = 0;
   while (!st.done && st.f < maxSeconds * FPS) {
     const now: Input[] = [];
@@ -336,18 +348,22 @@ export function carefulInputs(p: PlateDef, maxSeconds = 300): { inputs: Input[];
       const i = inReach(p, st);
       if (i >= 0 && Math.abs(dishX(p, i, st.f)) <= p.belt * DT) {
         const k = p.dishes[i].kind;
-        if (!want || (want[k] ?? 0) > 0) { now.push({ f: st.f, a: 'd' }); if (want) want[k] = (want[k] ?? 0) - 1; }
+        if (wants(k)) { now.push({ f: st.f, a: 'd' }); if (want) want[k] = (want[k] ?? 0) - 1; }
       }
     }
-    const h = towerHeight(st);
-    const walking = st.phase === 'walk' ? 1 : 0.35;
-    const tip = 6 * (h / 30) - 5 * (14 / (h + 10));
-    const com = towerCom(st);
-    const need = ((tip + 4) * st.lean + 1.6 * st.leanV + (com / (h + 6)) * 2.5) / (3.2 * walking);
-    const tilt = quantTilt(need);
+    const tilt = quantTilt(balanceTilt(p, st));
     if (tilt !== lastTilt) { now.push({ f: st.f, a: 't', v: tilt }); lastTilt = tilt; }
     inputs.push(...now);
     step(p, st, now);
   }
   return { inputs, state: st };
+}
+
+/** The tilt that steadies the tower now (what the careful player does). */
+export function balanceTilt(p: PlateDef, st: PlateState): number {
+  const h = towerHeight(st);
+  const walking = st.phase === 'walk' ? 1 : 0.35;
+  const tip = 6 * (h / 30) - 5 * (14 / (h + 10));
+  const com = towerCom(st);
+  return ((tip + 4) * st.lean + 1.6 * st.leanV + (com / (h + 6)) * 2.5) / (3.2 * walking);
 }
