@@ -1,10 +1,15 @@
 /**
- * Shaadi Plate Stack — game text. English now; Hindi, Telugu, Tamil and
- * Kannada join in round 7 (for a native speaker to check). The language is
- * the same one picked in the other games (one choice for all).
+ * Shaadi Plate Stack — game text and dish names in English, Hindi, Telugu,
+ * Tamil and Kannada (the four joined in round 7, for a native speaker to
+ * check: i18nLangs.ts). The language is the same one picked in the other
+ * games (one choice for all).
  */
 import { useEffect, useState } from 'react';
 import { getLang, LANGS, setLang, type Lang } from '../awaaz/i18n';
+import { LANG_ROWS } from './i18nLangs';
+import { DISHES, PLATES, type DishKind, type PlateKind } from './dishes';
+import { WEDDINGS } from './weddings';
+import { OUTFITS } from './gear';
 
 export { getLang, setLang, LANGS, type Lang };
 
@@ -80,7 +85,30 @@ export const T: Record<string, Row> = {
   dailyNotWon: ['Counted as a try. Win it to get on today\'s board.'],
   dailyOffline: ['You\'re offline, so this plate wasn\'t checked.'],
   dailySignin: ['Sign in to put today\'s plate on the board.'],
+  quality: ['Picture quality'],
+  qualityLine: ['On a slow phone, pick "Light": fewer things are drawn and the game runs smoothly.'],
+  q_auto: ['Auto'],
+  q_low: ['Light'],
+  q_medium: ['Medium'],
+  q_high: ['Best'],
+  language: ['Language'],
+  nativeNote: ['The Hindi, Telugu, Tamil and Kannada text is still being checked.'],
+  who_kid: ['Running kids'],
+  who_waiter: ['A waiter with a tray'],
+  who_aunty: ['An aunty with one more sweet'],
+  who_photographer: ['The photographer stepping back'],
+  who_dancer: ['The dance floor'],
+  who_drummer: ['The dhol player'],
+  who_cousin: ['The cousin who films everything'],
+  who_step: ['The mandapam step'],
 };
+
+// names from the game's data (English), then the four languages on top
+for (const d of Object.values(DISHES)) T[`dish_${d.kind}`] = [d.name];
+for (const w of WEDDINGS) T[`wed_${w.n}`] = [w.name];
+for (const p of Object.values(PLATES)) { T[`plt_${p.kind}`] = [p.name]; T[`pltnote_${p.kind}`] = [p.note]; }
+for (const o of OUTFITS) T[`out_${o.id}`] = [o.name];
+for (const [k, row] of Object.entries(LANG_ROWS)) if (T[k]) T[k] = [T[k][0], ...row];
 
 const IDX: Record<string, number> = { en: 0, hi: 1, te: 2, ta: 3, kn: 4 };
 export function tr(lang: Lang, key: string, vars: Record<string, string | number> = {}): string {
@@ -89,6 +117,9 @@ export function tr(lang: Lang, key: string, vars: Record<string, string | number
   for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
   return s;
 }
+
+export const dishName = (lang: Lang, k: DishKind) => tr(lang, `dish_${k}`);
+export const plateName = (lang: Lang, k: PlateKind) => tr(lang, `plt_${k}`);
 
 export function usePlateT() {
   const [lang, setL] = useState<Lang>(getLang);

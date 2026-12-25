@@ -4,11 +4,11 @@
  */
 import { Lock, X } from 'lucide-react';
 import { PLATES, type PlateKind } from '../../lib/plate/dishes';
-import { OUTFITS, outfitOpen, plateOpen, saveGear, type Gear } from '../../lib/plate/gear';
-import { usePlateT } from '../../lib/plate/i18n';
+import { OUTFITS, outfitOpen, plateOpen, saveGear, type Gear, type Quality } from '../../lib/plate/gear';
+import { LANGS, setLang, usePlateT, type Lang } from '../../lib/plate/i18n';
 
 export default function GearSheet({ gear, done, onChange, onClose }: { gear: Gear; done: number; onChange: (g: Gear) => void; onClose: () => void }) {
-  const { t } = usePlateT();
+  const { t, lang } = usePlateT();
   const set = (g: Gear) => { saveGear(g); onChange(g); };
   return (
     <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center" onClick={onClose}>
@@ -32,7 +32,7 @@ export default function GearSheet({ gear, done, onChange, onClose }: { gear: Gea
             return (
               <button key={k} disabled={!open} onClick={() => set({ ...gear, plate: k })} className={`w-full text-left rounded-2xl p-3 flex items-center gap-3 ${gear.plate === k ? 'bg-amber-300/20 border border-amber-300/60' : 'bg-white/5 border border-transparent'} ${open ? '' : 'opacity-50'}`}>
                 <span className="w-9 h-9 rounded-full border-4" style={{ borderColor: pl.c, background: `${pl.c}55` }} />
-                <span className="flex-1"><span className="block text-white font-bold text-sm">{pl.name}</span><span className="block text-white/55 text-xs">{open ? pl.note : t('opensAfter', { n: pl.opensAt })}</span></span>
+                <span className="flex-1"><span className="block text-white font-bold text-sm">{t(`plt_${k}`)}</span><span className="block text-white/55 text-xs">{open ? t(`pltnote_${k}`) : t('opensAfter', { n: pl.opensAt })}</span></span>
                 {!open && <Lock className="w-4 h-4 text-white/50" />}
               </button>
             );
@@ -46,12 +46,26 @@ export default function GearSheet({ gear, done, onChange, onClose }: { gear: Gea
             return (
               <button key={o.id} disabled={!open} onClick={() => set({ ...gear, outfit: o.id })} className={`rounded-2xl p-3 text-left ${gear.outfit === o.id ? 'bg-amber-300/20 border border-amber-300/60' : 'bg-white/5 border border-transparent'} ${open ? '' : 'opacity-50'}`}>
                 <span className="flex gap-1 mb-1"><span className="w-4 h-4 rounded-full" style={{ background: o.top }} /><span className="w-4 h-4 rounded-full" style={{ background: o.bottom }} />{o.extra && <span className="w-4 h-4 rounded-full" style={{ background: o.extra }} />}</span>
-                <span className="block text-white text-xs font-bold">{o.name}</span>
+                <span className="block text-white text-xs font-bold">{t(`out_${o.id}`)}</span>
                 {!open && <span className="block text-white/50 text-[10px]">{t('opensAfter', { n: o.opensAt })}</span>}
               </button>
             );
           })}
         </div>
+        <p className="text-white/70 text-xs font-bold mt-4 mb-2">{t('quality')}</p>
+        <div className="grid grid-cols-4 gap-1.5">
+          {(['auto', 'low', 'medium', 'high'] as Quality[]).map((q) => (
+            <button key={q} onClick={() => set({ ...gear, quality: q })} className={`py-2 rounded-xl text-[11px] font-bold ${(gear.quality ?? 'auto') === q ? 'bg-amber-300 text-black' : 'bg-white/5 text-white/70'}`}>{t(`q_${q}`)}</button>
+          ))}
+        </div>
+        <p className="text-white/50 text-[11px] mt-1">{t('qualityLine')}</p>
+        <p className="text-white/70 text-xs font-bold mt-4 mb-2">{t('language')}</p>
+        <div className="grid grid-cols-5 gap-1.5">
+          {LANGS.map((l) => (
+            <button key={l.code} onClick={() => setLang(l.code as Lang)} className={`py-2 rounded-xl text-[11px] font-bold ${lang === l.code ? 'bg-amber-300 text-black' : 'bg-white/5 text-white/70'}`}>{l.name}</button>
+          ))}
+        </div>
+        {lang !== 'en' && <p className="text-white/50 text-[11px] mt-1">{t('nativeNote')}</p>}
       </div>
     </div>
   );

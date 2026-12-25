@@ -77,7 +77,7 @@ export function create3D(canvas: HTMLCanvasElement, p: PlateDef, opts: RenderOpt
   const back = new THREE.Mesh(new THREE.PlaneGeometry(400, 60), lambert(look.wall));
   back.position.set(40, 30, -14); scene.add(back);
   const seg = opts.quality === 'low' ? 8 : 14;
-  for (let x = -40; x < 150; x += 4) {
+  for (let x = -40; x < 150; x += opts.quality === 'low' ? 8 : 4) {
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.25, 6, 4), new THREE.MeshBasicMaterial({ color: x % 8 ? look.lights : '#ffffff' }));
     bulb.position.set(x, 16 + Math.sin(x * 0.7) * 0.6, -13); scene.add(bulb);
   }
