@@ -10,6 +10,7 @@ import { dailyRush } from './daily';
 import { unlockText } from './unlocks';
 import { UPGRADE_GROUPS, applyStall } from './stall';
 import { LOOK_GROUPS } from './looks';
+import { drawCard, makeChaiClip } from './clip';
 import { PLACE_COLOR } from './places';
 import { useT } from './i18n';
 import type { ChaiLevel } from './sim';
@@ -39,6 +40,8 @@ export const CHAI: ArcadeSpec<ChaiLevel> = {
   settingsKey: 'chai_settings_v1',
   picks: [...UPGRADE_GROUPS, ...LOOK_GROUPS],
   applySettings: applyStall,
+  cardArt: (g, S, l, r, s) => drawCard(g, S, l, r, s),
+  clip: makeChaiClip,
   xText: (t, x) => t('xText', { n: Math.round(x) }),
   xMax: 99_999,
   scoreTypes: { play: 'chai_play', weekly: 'chai_weekly' },
