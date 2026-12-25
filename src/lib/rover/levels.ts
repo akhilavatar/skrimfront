@@ -6,11 +6,13 @@
  * (maker.ts). The number of drives is never shown to players.
  */
 import { fitted, type Goal, type RoverLevel, type Sample, type Zone } from './sim';
-/** drives in each region (the number is never shown to players) */
-export const PLACE_SIZE = 1_000;
+import { PLACE_SIZE, driveAt } from './maker';
+import { weeklyDriveOf } from './daily';
+
+export { PLACE_SIZE };
 export const PLACE_COUNT = 10;
-/** Regions whose drives are made so far (the drive maker arrives in round 3). */
-export const PLACES_MADE = 0;
+/** Regions whose drives are made so far. */
+export const PLACES_MADE = 1;
 
 function lv(id: number, samples: Sample[], goal: Goal, zones: Zone[] = [], o: Partial<RoverLevel> = {}): () => RoverLevel {
   return () => {
@@ -44,11 +46,12 @@ const cache = new Map<number, RoverLevel>();
 export function getDrive(n: number): RoverLevel {
   if (!Number.isInteger(n) || n < 1 || n > levelsAvailable()) throw new Error(`No drive ${n}`);
   const hit = cache.get(n); if (hit) return hit;
-  const l = HAND[n - 1]();
+  const region = Math.floor((n - 1) / PLACE_SIZE) + 1, local = ((n - 1) % PLACE_SIZE) + 1;
+  const l = n <= HAND.length ? HAND[n - 1]() : driveAt(region, local);
   if (cache.size > 300) cache.clear();
   cache.set(n, l);
   return l;
 }
 
-/** This week's challenge (until the drive maker arrives): the hand-made challenge drive. */
-export function weeklyDrive(_week: string): RoverLevel { return { ...getDrive(10), id: 0, kind: 'challenge' }; }
+/** This week's challenge: a challenge drive from one of the made regions, the same for everyone. */
+export function weeklyDrive(week: string): RoverLevel { return weeklyDriveOf(week, PLACES_MADE); }

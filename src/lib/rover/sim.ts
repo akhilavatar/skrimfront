@@ -244,7 +244,9 @@ export function carefulInputs(l: RoverLevel): { inputs: { f: number; c: string }
     let ns: Hold, ng: Hold;
     if (dot < 0.92) { ns = cross > 0 ? -1 : 1; ng = s.v > 0.02 ? -1 : 0; if (s.v <= 0.02 && s.v >= -0.02 && gas === -1) ng = 0; }
     else {
-      ns = cross > 0.035 ? -1 : cross < -0.035 ? 1 : 0;
+      // keep turning until nearly straight, start again only when a little off: fewer, steadier moves
+      const keepOn: boolean = steer === -1 ? cross > 0.012 : steer === 1 ? cross < -0.012 : false;
+      ns = keepOn ? steer : cross > 0.05 ? -1 : cross < -0.05 ? 1 : 0;
       ng = s.v < want - 0.05 ? 1 : s.v > want + 0.1 ? -1 : 0;
     }
     if (ng === -1 && s.v <= 0.02) ng = 0;

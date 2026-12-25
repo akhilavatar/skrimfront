@@ -5,7 +5,9 @@
 import type { ArcadeSpec } from '../arcade/spec';
 import { makeProgress, kindAt } from '../arcade/progress';
 import { makeShare } from '../arcade/share';
-import { getDrive, levelsAvailable, PLACE_SIZE, weeklyDrive } from './levels';
+import { getDrive, levelsAvailable, PLACE_SIZE, PLACES_MADE, weeklyDrive } from './levels';
+import { dailyDrive } from './daily';
+import { unlockText } from './unlocks';
 import { REGION_COLOR } from './regions';
 import { useT } from './i18n';
 import type { RoverLevel } from './sim';
@@ -25,6 +27,8 @@ export const ROVER: ArcadeSpec<RoverLevel> = {
   levelsAvailable,
   getLevel: getDrive,
   weeklyLevel: weeklyDrive,
+  dailyLevel: (day) => dailyDrive(day, PLACES_MADE),
+  unlockText,
   kindOf: (l) => kindAt(((l.id - 1) % PLACE_SIZE) + 1),
   goalText: (t, l) => (l.goal.kind === 'battery' ? t('goal_battery', { n: l.goal.n }) : l.goal.kind === 'short' ? t('goal_short', { n: l.goal.n }) : t('goal_time')),
   helpKeys: ['help1', 'help2', 'help3'],
