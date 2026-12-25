@@ -31,7 +31,7 @@ export function RailSharingBar() {
   const resume = async (j: Journey) => {
     const tr = await getTrain(j.trainNumber).catch(() => null);
     const dest = tr?.stops.find((x) => x.code === j.toCode);
-    railSharing.start(j, { dest: dest && dest.lat !== null && dest.lon !== null ? [dest.lon, dest.lat] : null });
+    railSharing.start(j, { dest: dest && dest.lat !== null && dest.lon !== null ? [dest.lon, dest.lat] : null, notice: { title: t('bgTitle'), message: t('bgMessage', { n: j.trainNumber }) } });
   };
 
   if (!s.journey && s.endedReason && s.status === 'idle') {

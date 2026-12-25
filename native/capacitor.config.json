@@ -1,0 +1,11 @@
+{
+  "appId": "com.skrimchat.app",
+  "appName": "SkrimChat",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
