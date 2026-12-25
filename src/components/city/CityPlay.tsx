@@ -13,9 +13,10 @@ import { BLOCKS, DT, allPlaced, canBuild, initState, leftOf, result as resultOf,
 import { toArcade } from '../../lib/city/results';
 import type { Renderer } from '../../lib/city/render3d';
 import { CitySound } from '../../lib/city/sound';
+import { looksOf } from '../../lib/city/looks';
 
-const ICON: Record<Block, string> = { h: '🏠', s: '🏫', c: '🏥', p: '🌳', e: '☀️', m: '🚇', w: '💧', t: '🛕' };
-export function CityPlay({ level, running, quality, soundOn, t, onEnd }: PlayProps<CityLevel>) {
+const ICON: Record<Block, string> = { h: '🏠', s: '🏫', c: '🏥', p: '🌳', e: '☀️', m: '🚇', w: '💧', t: '🙏' };
+export function CityPlay({ level, running, settings, quality, soundOn, t, onEnd }: PlayProps<CityLevel>) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const stRef = useRef<CityState>(initState(level));
@@ -35,11 +36,11 @@ export function CityPlay({ level, running, quality, soundOn, t, onEnd }: PlayPro
     let alive = true;
     void import('../../lib/city/render3d').then((m) => {
       if (!alive || !canvasRef.current) return;
-      rendererRef.current = m.create3D(canvasRef.current, level, { quality });
+      rendererRef.current = m.create3D(canvasRef.current, level, { quality, ...looksOf(settings.picks) });
       rendererRef.current.render(stRef.current, 0);
     });
     return () => { alive = false; rendererRef.current?.dispose(); rendererRef.current = null; };
-  }, [level, quality]);
+  }, [level, quality, settings.picks]);
 
   useEffect(() => {
     if (!running) return;

@@ -13,8 +13,10 @@ import { freeSave } from '../../lib/city/freeSave';
 import { levelsDone, totalStars } from '../../lib/arcade/progress';
 import type { Renderer } from '../../lib/city/render3d';
 import { CitySound } from '../../lib/city/sound';
+import { looksOf, LOOK_GROUPS } from '../../lib/city/looks';
+import { loadSettings, qualityOf } from '../../lib/arcade/settings';
 
-const ICON: Record<Block, string> = { h: '🏠', s: '🏫', c: '🏥', p: '🌳', e: '☀️', m: '🚇', w: '💧', t: '🛕' };
+const ICON: Record<Block, string> = { h: '🏠', s: '🏫', c: '🏥', p: '🌳', e: '☀️', m: '🚇', w: '💧', t: '🙏' };
 export function FreeCity() {
   const { t } = useT();
   const navigate = useNavigate();
@@ -35,7 +37,8 @@ export function FreeCity() {
     let alive = true, raf = 0;
     void import('../../lib/city/render3d').then((m) => {
       if (!alive || !canvasRef.current) return;
-      rendererRef.current = m.create3D(canvasRef.current, FREE_LEVEL, { quality: 'medium' });
+      const s = loadSettings(CITY.settingsKey, LOOK_GROUPS);
+      rendererRef.current = m.create3D(canvasRef.current, FREE_LEVEL, { quality: qualityOf(s), ...looksOf(s.picks) });
       const t0 = performance.now();
       const loop = (now: number) => { rendererRef.current?.render(stateRef.current, (now - t0) / 1000); raf = requestAnimationFrame(loop); };
       raf = requestAnimationFrame(loop);
