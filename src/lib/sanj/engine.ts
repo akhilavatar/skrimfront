@@ -25,6 +25,7 @@
  *   others follow along the leader's path and fight what comes close
  */
 import { rng } from './rng';
+import { atan2, cos, sin, hypot } from './dmath';
 
 export const DT = 1 / 60;
 export const HEARTS = 5;
@@ -100,10 +101,12 @@ export const ROLE_EMOJI: Record<Role, string> = { doctor: '🩺', farmer: '🌾'
  * - helmeted: wears a steel pot; only a heavy hit (the third swing, the
  *   kadhai, a special move or a trap) gets through.
  */
-export type KhokhlaKind = 'walker' | 'runner' | 'crawler' | 'screamer' | 'bloated' | 'helmet';
+export type KhokhlaKind = 'walker' | 'runner' | 'crawler' | 'screamer' | 'bloated' | 'helmet' | 'bhaari';
 export interface KhokhlaDef {
   hp: number; speed: number; wander: number; sight: number; reach: number; windup: number; strike: number; recover: number; dmg: number; turn: number; r: number;
   armour?: boolean; hidden?: boolean; screams?: boolean; bursts?: boolean;
+  /** too heavy to be pushed far */
+  heavy?: boolean;
 }
 export const KHOKHLE: Record<KhokhlaKind, KhokhlaDef> = {
   walker: { hp: 3, speed: 1.7, wander: 0.5, sight: 5.5, reach: 1.05, windup: 0.7, strike: 0.12, recover: 0.7, dmg: 1, turn: 4, r: 0.38 },
@@ -112,6 +115,8 @@ export const KHOKHLE: Record<KhokhlaKind, KhokhlaDef> = {
   screamer: { hp: 2, speed: 1.5, wander: 0.5, sight: 6.5, reach: 1.0, windup: 0.8, strike: 0.12, recover: 0.8, dmg: 1, turn: 4, r: 0.36, screams: true },
   bloated: { hp: 4, speed: 1.15, wander: 0.35, sight: 5, reach: 1.1, windup: 0.85, strike: 0.12, recover: 0.9, dmg: 1, turn: 3, r: 0.5, bursts: true },
   helmet: { hp: 4, speed: 1.6, wander: 0.45, sight: 5.5, reach: 1.05, windup: 0.75, strike: 0.12, recover: 0.75, dmg: 1, turn: 4, r: 0.4, armour: true },
+  // Bhaari, "the heavy one": a district boss, huge and slow, with a long, easy-to-see wind-up
+  bhaari: { hp: 14, speed: 1.25, wander: 0.4, sight: 7.5, reach: 1.5, windup: 1.0, strike: 0.15, recover: 1.1, dmg: 2, turn: 2.5, r: 0.75, heavy: true },
 };
 /** A crawler shows only when this close to a survivor (or once it is after someone). */
 export const CRAWLER_SEEN = 2.6;
@@ -207,7 +212,7 @@ export const upright = (k: Khokhla) => k.state !== 'crumble';
 export function collide(m: MapDef, p: { x: number; z: number }, r: number) {
   for (const b of m.blocks) {
     const cx = clamp(p.x, b.x0, b.x1), cz = clamp(p.z, b.z0, b.z1);
-    const dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
+    const dx = p.x - cx, dz = p.z - cz, d = hypot(dx, dz);
     if (d < r) {
       if (d > 1e-6) { p.x = cx + (dx / d) * r; p.z = cz + (dz / d) * r; }
       else {
@@ -221,9 +226,9 @@ export function collide(m: MapDef, p: { x: number; z: number }, r: number) {
 }
 
 /** True when a survivor stands in a dust cloud (and moves slower). */
-export const inCloud = (s: State, p: { x: number; z: number }) => s.clouds.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < CLOUD_R);
+export const inCloud = (s: State, p: { x: number; z: number }) => s.clouds.some((c) => hypot(c.x - p.x, c.z - p.z) < CLOUD_R);
 /** A crawler is seen only close up, or once it is after someone. */
-export const seen = (s: State, k: Khokhla) => !KHOKHLE[k.kind].hidden || k.state !== 'wander' || s.team.some((v) => v.hp > 0 && Math.hypot(v.x - k.x, v.z - k.z) < (s.seeCrawlers ?? CRAWLER_SEEN));
+export const seen = (s: State, k: Khokhla) => !KHOKHLE[k.kind].hidden || k.state !== 'wander' || s.team.some((v) => v.hp > 0 && hypot(v.x - k.x, v.z - k.z) < (s.seeCrawlers ?? CRAWLER_SEEN));
 
 function spawnKhokhla(s: State, kind: KhokhlaKind, x: number, z: number) {
   const def = KHOKHLE[kind];
@@ -253,7 +258,7 @@ export function newState(l: LevelDef): State {
   });
   for (const g of l.khokhle) for (let i = 0; i < g.count; i++) {
     const a = s.rnd() * Math.PI * 2, r = i === 0 ? 0 : 0.7 + s.rnd() * 0.8;
-    const p = { x: g.at.x + Math.cos(a) * r, z: g.at.z + Math.sin(a) * r };
+    const p = { x: g.at.x + cos(a) * r, z: g.at.z + sin(a) * r };
     collide(m, p, KHOKHLE[g.kind].r);
     spawnKhokhla(s, g.kind, p.x, p.z);
   }
@@ -265,8 +270,8 @@ export function newState(l: LevelDef): State {
 /** Who a Khokhla goes after: the nearest survivor or following person it can see. */
 function targetOf(s: State, k: Khokhla, sight: number): { x: number; z: number; person?: Person } | null {
   let best: { x: number; z: number; person?: Person } | null = null, bd = sight;
-  for (const v of s.team) { if (v.hp <= 0) continue; const d = Math.hypot(v.x - k.x, v.z - k.z); if (d < bd) { bd = d; best = v; } }
-  for (const p of s.people) { if (p.state !== 'following') continue; const d = Math.hypot(p.x - k.x, p.z - k.z); if (d < bd) { bd = d; best = { x: p.x, z: p.z, person: p }; } }
+  for (const v of s.team) { if (v.hp <= 0) continue; const d = hypot(v.x - k.x, v.z - k.z); if (d < bd) { bd = d; best = v; } }
+  for (const p of s.people) { if (p.state !== 'following') continue; const d = hypot(p.x - k.x, p.z - k.z); if (d < bd) { bd = d; best = { x: p.x, z: p.z, person: p }; } }
   return best;
 }
 
@@ -305,10 +310,10 @@ export function step(s: State, l: LevelDef, inp: Input): void {
   if (lead !== h) { stepRest(s, l, inp); return; }
 
   // moving
-  const mlen = Math.hypot(inp.mx, inp.mz);
+  const mlen = hypot(inp.mx, inp.mz);
   const mx = mlen > 1 ? inp.mx / mlen : inp.mx, mz = mlen > 1 ? inp.mz / mlen : inp.mz;
   if (pressed('dodge') && h.dodgeCd === 0 && h.dodge === 0) {
-    const d = mlen > 0.1 ? [mx / Math.max(1e-6, Math.hypot(mx, mz)), mz / Math.max(1e-6, Math.hypot(mx, mz))] : [-Math.cos(h.face), -Math.sin(h.face)];
+    const d = mlen > 0.1 ? [mx / Math.max(1e-6, hypot(mx, mz)), mz / Math.max(1e-6, hypot(mx, mz))] : [-cos(h.face), -sin(h.face)];
     h.dx = d[0]; h.dz = d[1]; h.dodge = DODGE_T; h.dodgeCd = DODGE_CD; h.swing = -1;
     s.events.push({ kind: 'dodge', x: h.x, z: h.z });
   }
@@ -317,11 +322,11 @@ export function step(s: State, l: LevelDef, inp: Input): void {
   } else {
     const slow = (h.swing >= 0 ? 0.4 : 1) * (inCloud(s, h) ? CLOUD_SLOW : 1);
     h.x += mx * RUN * slow * DT; h.z += mz * RUN * slow * DT;
-    if (mlen > 0.1 && h.swing < 0) h.face = Math.atan2(mz, mx);
+    if (mlen > 0.1 && h.swing < 0) h.face = atan2(mz, mx);
   }
   collide(m, h, HERO_R);
   const last = s.trail[s.trail.length - 1];
-  if (!last || Math.hypot(last.x - h.x, last.z - h.z) > 0.3) { s.trail.push({ x: h.x, z: h.z }); if (s.trail.length > 240) s.trail.shift(); }
+  if (!last || hypot(last.x - h.x, last.z - h.z) > 0.3) { s.trail.push({ x: h.x, z: h.z }); if (s.trail.length > 240) s.trail.shift(); }
 
   // swinging: aim at the nearest Khokhla close by, then swing
   if (pressed('attack') && h.cd === 0 && h.dodge === 0) startSwing(s, h, WEAPONS[h.weapon]);
@@ -329,7 +334,7 @@ export function step(s: State, l: LevelDef, inp: Input): void {
   if (inp.cracker && !s.prev.cracker && s.items.crackers > 0) {
     // throw a firecracker 4 steps ahead: Khokhle nearby go to the noise, then it pops and dazes them
     s.items.crackers--;
-    const p = { x: h.x + Math.cos(h.face) * 4, z: h.z + Math.sin(h.face) * 4 };
+    const p = { x: h.x + cos(h.face) * 4, z: h.z + sin(h.face) * 4 };
     collide(m, p, 0.2);
     s.lures.push({ x: p.x, z: p.z, t: LURE_T });
     s.events.push({ kind: 'throw', x: p.x, z: p.z });
@@ -357,10 +362,10 @@ function stepRest(s: State, l: LevelDef, inp: Input) {
       if (b) s.events.push({ kind: 'smash', x: v.x, z: v.z });
       for (const k of s.khokhle) {
         if (!upright(k)) continue;
-        const dx = k.x - v.x, dz = k.z - v.z, d = Math.hypot(dx, dz);
+        const dx = k.x - v.x, dz = k.z - v.z, d = hypot(dx, dz);
         if (d > reach + KHOKHLE[k.kind].r) continue;
-        if (arc < Math.PI && Math.abs(angDiff(Math.atan2(dz, dx), v.face)) > arc) continue;
-        hitKhokhla(s, k, dmg, b ? b.knock : 2.5, Math.atan2(dz, dx), !!b || !!Wv.heavy);
+        if (arc < Math.PI && Math.abs(angDiff(atan2(dz, dx), v.face)) > arc) continue;
+        hitKhokhla(s, k, dmg, b ? b.knock : 2.5, atan2(dz, dx), !!b || !!Wv.heavy);
         if (Wv.daze && upright(k)) { k.state = 'stun'; k.t = Math.max(k.t, Wv.daze); }
       }
     }
@@ -368,11 +373,11 @@ function stepRest(s: State, l: LevelDef, inp: Input) {
   }
   // stones from the gulel
   for (const sh of s.shots) {
-    const stepLen = Math.hypot(sh.vx, sh.vz) * DT;
+    const stepLen = hypot(sh.vx, sh.vz) * DT;
     sh.x += sh.vx * DT; sh.z += sh.vz * DT; sh.left -= stepLen;
     if (m.blocks.some((b) => b.kind !== 'water' && inBox(b, sh.x, sh.z))) { sh.left = 0; continue; }
-    const k = s.khokhle.find((q) => upright(q) && Math.hypot(q.x - sh.x, q.z - sh.z) < KHOKHLE[q.kind].r + 0.15);
-    if (k) { hitKhokhla(s, k, WEAPONS.gulel.dmg, WEAPONS.gulel.big.knock, Math.atan2(sh.vz, sh.vx), false); if (upright(k) && k.state !== 'stun') { k.state = 'stun'; k.t = 0.25; } sh.left = 0; }
+    const k = s.khokhle.find((q) => upright(q) && hypot(q.x - sh.x, q.z - sh.z) < KHOKHLE[q.kind].r + 0.15);
+    if (k) { hitKhokhla(s, k, WEAPONS.gulel.dmg, WEAPONS.gulel.big.knock, atan2(sh.vz, sh.vx), false); if (upright(k) && k.state !== 'stun') { k.state = 'stun'; k.t = 0.25; } sh.left = 0; }
   }
   s.shots = s.shots.filter((sh) => sh.left > 0);
   // dust clouds thin out; firecrackers fizz, then pop; traps catch the first Khokhla to step in
@@ -382,12 +387,12 @@ function stepRest(s: State, l: LevelDef, inp: Input) {
     lu.t -= DT;
     if (lu.t <= 0) {
       s.events.push({ kind: 'pop', x: lu.x, z: lu.z });
-      for (const k of s.khokhle) if (upright(k) && Math.hypot(k.x - lu.x, k.z - lu.z) <= POP_R) { k.state = 'stun'; k.t = POP_STUN; }
+      for (const k of s.khokhle) if (upright(k) && hypot(k.x - lu.x, k.z - lu.z) <= POP_R) { k.state = 'stun'; k.t = POP_STUN; }
     }
   }
   s.lures = s.lures.filter((lu) => lu.t > 0);
   for (const tr of s.traps) {
-    const k = s.khokhle.find((q) => upright(q) && Math.hypot(q.x - tr.x, q.z - tr.z) < TRAP_R + KHOKHLE[q.kind].r * 0.5);
+    const k = s.khokhle.find((q) => upright(q) && hypot(q.x - tr.x, q.z - tr.z) < TRAP_R + KHOKHLE[q.kind].r * 0.5);
     if (!k) continue;
     s.events.push({ kind: 'snare', x: tr.x, z: tr.z });
     hitKhokhla(s, k, 2, 0, 0, true);
@@ -403,7 +408,7 @@ function stepRest(s: State, l: LevelDef, inp: Input) {
     if (p.state === 'safe') continue;
     p.scared = Math.max(0, p.scared - DT);
     if (p.state === 'waiting') {
-      if (p.scared === 0 && s.team.some((v) => v.hp > 0 && Math.hypot(v.x - p.x, v.z - p.z) < PICKUP_R)) { p.state = 'following'; s.events.push({ kind: 'join', x: p.x, z: p.z }); }
+      if (p.scared === 0 && s.team.some((v) => v.hp > 0 && hypot(v.x - p.x, v.z - p.z) < PICKUP_R)) { p.state = 'following'; s.events.push({ kind: 'join', x: p.x, z: p.z }); }
       continue;
     }
     trail++;
@@ -412,7 +417,7 @@ function stepRest(s: State, l: LevelDef, inp: Input) {
     // once the leader is home, everyone walks straight into the yard
     const home = inBox(m.safe, h.x, h.z, 0.5) ? { x: (m.safe.x0 + m.safe.x1) / 2, z: (m.safe.z0 + m.safe.z1) / 2 } : null;
     const to = home ?? (idx >= 0 ? s.trail[idx] : s.trail[0] ?? h);
-    const dx = to.x - p.x, dz = to.z - p.z, d = Math.hypot(dx, dz);
+    const dx = to.x - p.x, dz = to.z - p.z, d = hypot(dx, dz);
     if (d > 0.15) { const sp = Math.min(RUN * 1.05, d * 5 + 0.5); p.x += (dx / d) * Math.min(d, sp * DT); p.z += (dz / d) * Math.min(d, sp * DT); }
     collide(m, p, PERSON_R);
     if (inBox(m.safe, p.x, p.z, 0.3)) { p.state = 'safe'; s.rescued++; s.events.push({ kind: 'safe', x: p.x, z: p.z }); }
@@ -420,7 +425,7 @@ function stepRest(s: State, l: LevelDef, inp: Input) {
   // crates: walking over one picks it up
   for (const c of s.crates) {
     if (c.taken) continue;
-    if (Math.hypot(h.x - c.x, h.z - c.z) < 0.8) { c.taken = true; s.supplies++; s.events.push({ kind: 'crate', x: c.x, z: c.z }); }
+    if (hypot(h.x - c.x, h.z - c.z) < 0.8) { c.taken = true; s.supplies++; s.events.push({ kind: 'crate', x: c.x, z: c.z }); }
   }
 
   // more Khokhle arriving
@@ -434,6 +439,11 @@ function stepRest(s: State, l: LevelDef, inp: Input) {
     s.events.push({ kind: 'horde', x: at.x, z: at.z });
   }
 
+  // on a clear-the-street mission, the last crawlers left come out of the grass (so nobody hunts for hidden ones)
+  if (l.goal === 'clear') {
+    const up = s.khokhle.filter(upright);
+    if (up.length && up.every((k) => KHOKHLE[k.kind].hidden)) for (const k of up) if (k.state === 'wander') { k.state = 'chase'; k.t = 0; k.alert = 6; }
+  }
   // Khokhle
   for (const k of s.khokhle) {
     const def = KHOKHLE[k.kind];
@@ -443,11 +453,11 @@ function stepRest(s: State, l: LevelDef, inp: Input) {
     k.alert = Math.max(0, k.alert - DT);
     if (k.state === 'stun') { k.t -= DT; if (k.t <= 0) { k.state = 'chase'; k.t = 0; } collide(m, k, def.r); continue; }
     // a fizzing firecracker close by pulls it away from everyone
-    const lure = k.state === 'chase' || k.state === 'wander' ? s.lures.find((lu) => Math.hypot(lu.x - k.x, lu.z - k.z) < LURE_R) : undefined;
+    const lure = k.state === 'chase' || k.state === 'wander' ? s.lures.find((lu) => hypot(lu.x - k.x, lu.z - k.z) < LURE_R) : undefined;
     if (lure) {
-      const a = Math.atan2(lure.z - k.z, lure.x - k.x);
+      const a = atan2(lure.z - k.z, lure.x - k.x);
       k.face += clamp(angDiff(a, k.face), -def.turn * 2 * DT, def.turn * 2 * DT);
-      if (Math.hypot(lure.x - k.x, lure.z - k.z) > 0.6) { k.x += Math.cos(k.face) * def.speed * DT; k.z += Math.sin(k.face) * def.speed * DT; }
+      if (hypot(lure.x - k.x, lure.z - k.z) > 0.6) { k.x += cos(k.face) * def.speed * DT; k.z += sin(k.face) * def.speed * DT; }
       k.state = 'chase'; collide(m, k, def.r); continue;
     }
     const sight = (k.state === 'wander' ? def.sight : def.sight * 1.8) * (k.alert > 0 ? 3 : 1);
@@ -459,25 +469,25 @@ function stepRest(s: State, l: LevelDef, inp: Input) {
           // the scream wakes every Khokhla nearby, and they know where the team is
           k.screamed = true;
           s.events.push({ kind: 'scream', x: k.x, z: k.z });
-          for (const o of s.khokhle) if (o !== k && upright(o) && Math.hypot(o.x - k.x, o.z - k.z) < SCREAM_R) { o.alert = 6; if (o.state === 'wander') { o.state = 'chase'; o.t = 0; } }
+          for (const o of s.khokhle) if (o !== k && upright(o) && hypot(o.x - k.x, o.z - k.z) < SCREAM_R) { o.alert = 6; if (o.state === 'wander') { o.state = 'chase'; o.t = 0; } }
         }
       }
       else {
         k.wt -= DT;
-        if (k.wt <= 0 || Math.hypot(k.wx - k.x, k.wz - k.z) < 0.3) { k.wx = clamp(k.x + (s.rnd() - 0.5) * 5, 0.5, m.w - 0.5); k.wz = clamp(k.z + (s.rnd() - 0.5) * 5, 0.5, m.h - 0.5); k.wt = 2 + s.rnd() * 3; }
-        const a = Math.atan2(k.wz - k.z, k.wx - k.x);
+        if (k.wt <= 0 || hypot(k.wx - k.x, k.wz - k.z) < 0.3) { k.wx = clamp(k.x + (s.rnd() - 0.5) * 5, 0.5, m.w - 0.5); k.wz = clamp(k.z + (s.rnd() - 0.5) * 5, 0.5, m.h - 0.5); k.wt = 2 + s.rnd() * 3; }
+        const a = atan2(k.wz - k.z, k.wx - k.x);
         k.face += clamp(angDiff(a, k.face), -def.turn * DT, def.turn * DT);
-        k.x += Math.cos(k.face) * def.wander * DT; k.z += Math.sin(k.face) * def.wander * DT;
+        k.x += cos(k.face) * def.wander * DT; k.z += sin(k.face) * def.wander * DT;
       }
     }
     if (k.state !== 'wander') {
       if (!tg && (k.state === 'chase')) { k.state = 'wander'; k.wt = 0; }
       else if (tg) {
-        const dx = tg.x - k.x, dz = tg.z - k.z, d = Math.hypot(dx, dz);
-        const want = Math.atan2(dz, dx);
+        const dx = tg.x - k.x, dz = tg.z - k.z, d = hypot(dx, dz);
+        const want = atan2(dz, dx);
         if (k.state === 'chase' || k.state === 'windup') k.face += clamp(angDiff(want, k.face), -def.turn * DT, def.turn * DT);
         if (k.state === 'chase') {
-          if (d > def.reach * 0.85) { k.x += Math.cos(k.face) * def.speed * DT; k.z += Math.sin(k.face) * def.speed * DT; }
+          if (d > def.reach * 0.85) { k.x += cos(k.face) * def.speed * DT; k.z += sin(k.face) * def.speed * DT; }
           k.t += DT;
           if (d <= def.reach + 0.15 && k.t > 0.35) { k.state = 'windup'; k.t = 0; }
         } else if (k.state === 'windup') {
@@ -513,7 +523,7 @@ function stepRest(s: State, l: LevelDef, inp: Input) {
     const a = s.khokhle[i]; if (!upright(a)) continue;
     for (let j = i + 1; j < s.khokhle.length; j++) {
       const b = s.khokhle[j]; if (!upright(b)) continue;
-      const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1e-6, min = KHOKHLE[a.kind].r + KHOKHLE[b.kind].r;
+      const dx = b.x - a.x, dz = b.z - a.z, d = hypot(dx, dz) || 1e-6, min = KHOKHLE[a.kind].r + KHOKHLE[b.kind].r;
       if (d < min) { const p = (min - d) / 2; a.x -= (dx / d) * p; a.z -= (dz / d) * p; b.x += (dx / d) * p; b.z += (dz / d) * p; }
     }
   }
@@ -536,11 +546,11 @@ export function swapLeader(s: State) {
 
 function startSwing(s: State, v: Survivor, W: WeaponDef) {
   let best: Khokhla | null = null, bd = W.ranged ? W.ranged.range : AIM_ASSIST;
-  for (const k of s.khokhle) if (upright(k) && (!KHOKHLE[k.kind].hidden || seen(s, k))) { const d = Math.hypot(k.x - v.x, k.z - v.z); if (d < bd) { bd = d; best = k; } }
-  if (best) v.face = Math.atan2(best.z - v.z, best.x - v.x);
+  for (const k of s.khokhle) if (upright(k) && (!KHOKHLE[k.kind].hidden || seen(s, k))) { const d = hypot(k.x - v.x, k.z - v.z); if (d < bd) { bd = d; best = k; } }
+  if (best) v.face = atan2(best.z - v.z, best.x - v.x);
   if (W.ranged) {
     // a stone flies the way you face (towards the nearest Khokhla in range)
-    s.shots.push({ x: v.x + Math.cos(v.face) * 0.4, z: v.z + Math.sin(v.face) * 0.4, vx: Math.cos(v.face) * W.ranged.speed, vz: Math.sin(v.face) * W.ranged.speed, left: W.ranged.range });
+    s.shots.push({ x: v.x + cos(v.face) * 0.4, z: v.z + sin(v.face) * 0.4, vx: cos(v.face) * W.ranged.speed, vz: sin(v.face) * W.ranged.speed, left: W.ranged.range });
     v.swing = 0; v.swingId++; v.cd = W.cd; v.big = false;
     s.events.push({ kind: 'shoot', x: v.x, z: v.z });
     return;
@@ -559,7 +569,7 @@ export function useSpecial(s: State, v: Survivor) {
   s.events.push({ kind: sp.kind, x: v.x, z: v.z });
   if (sp.kind === 'heal') {
     for (const o of s.team) {
-      if (Math.hypot(o.x - v.x, o.z - v.z) > sp.r) continue;
+      if (hypot(o.x - v.x, o.z - v.z) > sp.r) continue;
       if (o.hp <= 0) { o.hp = 2; o.invuln = INVULN * 2; s.events.push({ kind: 'up', x: o.x, z: o.z }); }
       else o.hp = Math.min(HEARTS, o.hp + 1);
     }
@@ -568,8 +578,8 @@ export function useSpecial(s: State, v: Survivor) {
   for (const k of s.khokhle) {
     if (!upright(k)) continue;
     const dx = k.x - v.x, dz = k.z - v.z;
-    if (Math.hypot(dx, dz) > sp.r + KHOKHLE[k.kind].r) continue;
-    if (sp.dmg > 0) hitKhokhla(s, k, sp.dmg, 5, Math.atan2(dz, dx));
+    if (hypot(dx, dz) > sp.r + KHOKHLE[k.kind].r) continue;
+    if (sp.dmg > 0) hitKhokhla(s, k, sp.dmg, 5, atan2(dz, dx));
     if (upright(k)) { k.state = 'stun'; k.t = sp.stun; }
   }
 }
@@ -589,9 +599,9 @@ function teamMates(s: State, l: LevelDef, W: WeaponDef) {
     n++;
     const sp = SPECIALS[v.role];
     const foes = s.khokhle.filter(upright);
-    const dist = (k: Khokhla) => Math.hypot(k.x - v.x, k.z - v.z);
+    const dist = (k: Khokhla) => hypot(k.x - v.x, k.z - v.z);
     if (v.special >= sp.charge && v.dodge === 0) {
-      const hurt = s.team.some((o) => (o.hp > 0 && o.hp <= 3 || o.hp <= 0) && Math.hypot(o.x - v.x, o.z - v.z) <= sp.r);
+      const hurt = s.team.some((o) => (o.hp > 0 && o.hp <= 3 || o.hp <= 0) && hypot(o.x - v.x, o.z - v.z) <= sp.r);
       const close = foes.filter((k) => dist(k) <= sp.r).length;
       if ((sp.kind === 'heal' && hurt) || (sp.kind !== 'heal' && close >= 2)) useSpecial(s, v);
     }
@@ -601,12 +611,12 @@ function teamMates(s: State, l: LevelDef, W: WeaponDef) {
     }
     const grab = foes.find((k) => k.state === 'windup' && k.t > KHOKHLE[k.kind].windup - 0.3 && dist(k) < KHOKHLE[k.kind].reach + 0.7);
     if (grab && v.dodgeCd === 0) {
-      const a = Math.atan2(v.z - grab.z, v.x - grab.x);
-      v.dx = Math.cos(a); v.dz = Math.sin(a); v.dodge = DODGE_T; v.dodgeCd = DODGE_CD * 1.4; v.swing = -1;
+      const a = atan2(v.z - grab.z, v.x - grab.x);
+      v.dx = cos(a); v.dz = sin(a); v.dodge = DODGE_T; v.dodgeCd = DODGE_CD * 1.4; v.swing = -1;
       s.events.push({ kind: 'dodge', x: v.x, z: v.z }); return;
     }
     const guard = [v, h, ...s.people.filter((p) => p.state === 'following')];
-    const target = foes.filter((k) => k.state !== 'wander' || dist(k) < 1.8).filter((k) => guard.some((g) => Math.hypot(g.x - k.x, g.z - k.z) < 2.8)).sort((a, b) => dist(a) - dist(b))[0];
+    const target = foes.filter((k) => k.state !== 'wander' || dist(k) < 1.8).filter((k) => guard.some((g) => hypot(g.x - k.x, g.z - k.z) < 2.8)).sort((a, b) => dist(a) - dist(b))[0];
     let tx: number, tz: number, speed = RUN * 0.92 * (inCloud(s, v) ? CLOUD_SLOW : 1);
     if (target) {
       const Wv = WEAPONS[v.weapon];
@@ -620,13 +630,13 @@ function teamMates(s: State, l: LevelDef, W: WeaponDef) {
       const idx = s.trail.length - 1 - n * 2;
       const to = idx >= 0 ? s.trail[idx] : { x: h.x - 0.8, z: h.z };
       tx = to.x; tz = to.z;
-      const d = Math.hypot(tx - v.x, tz - v.z);
+      const d = hypot(tx - v.x, tz - v.z);
       if (d < 0.2) return;
       speed = Math.min(RUN * 1.05, d * 5 + 0.5);
     }
     if (v.swing >= 0) speed *= 0.4;
-    const dx = tx - v.x, dz = tz - v.z, d = Math.hypot(dx, dz);
-    if (d > 1e-6) { v.face = Math.atan2(dz, dx); v.x += (dx / d) * Math.min(d, speed * DT); v.z += (dz / d) * Math.min(d, speed * DT); }
+    const dx = tx - v.x, dz = tz - v.z, d = hypot(dx, dz);
+    if (d > 1e-6) { v.face = atan2(dz, dx); v.x += (dx / d) * Math.min(d, speed * DT); v.z += (dz / d) * Math.min(d, speed * DT); }
     collide(m, v, HERO_R);
   });
 }
@@ -635,19 +645,20 @@ function hitKhokhla(s: State, k: Khokhla, dmg: number, knock: number, dir: numbe
   const def = KHOKHLE[k.kind];
   if (def.armour && !heavy) {
     // the steel pot rings: only a heavy hit gets through
-    k.vx += Math.cos(dir) * knock * 0.4; k.vz += Math.sin(dir) * knock * 0.4;
+    k.vx += cos(dir) * knock * 0.4; k.vz += sin(dir) * knock * 0.4;
     s.events.push({ kind: 'block', x: k.x, z: k.z });
     if (k.state === 'wander') { k.state = 'chase'; k.t = 0; }
     return;
   }
   k.hp -= dmg;
-  k.vx += Math.cos(dir) * knock; k.vz += Math.sin(dir) * knock;
+  const push = def.heavy ? 0.25 : 1;
+  k.vx += cos(dir) * knock * push; k.vz += sin(dir) * knock * push;
   s.events.push({ kind: 'hit', x: k.x, z: k.z });
   if (k.hp <= 0) {
     k.state = 'crumble'; k.t = 0; s.crumbled++; s.events.push({ kind: 'crumble', x: k.x, z: k.z });
     if (def.bursts) { s.clouds.push({ x: k.x, z: k.z, t: CLOUD_T }); s.events.push({ kind: 'burst', x: k.x, z: k.z }); }
   }
-  else if (k.state === 'windup') { k.state = 'stun'; k.t = 0.5; }
+  else if (k.state === 'windup' && (!def.heavy || heavy)) { k.state = 'stun'; k.t = 0.5; }
   else if (k.state === 'wander') { k.state = 'chase'; k.t = 0; }
 }
 

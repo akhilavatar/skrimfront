@@ -8,6 +8,7 @@
  */
 import { rng } from './rng';
 import { inBox, type Block, type MapDef, type Spot } from './engine';
+import { hypot } from './dmath';
 
 const CLEAR = 0.42;
 
@@ -32,7 +33,7 @@ export function distances(g: Grid, from: Spot): Int16Array {
   if (!g.open[start]) {
     // standing at the edge of a box: start from the nearest open cell
     let best = -1, bd = 1e9;
-    for (let i = 0; i < g.open.length; i++) if (g.open[i]) { const x = i % g.w + 0.5, z = Math.floor(i / g.w) + 0.5, dd = Math.hypot(x - from.x, z - from.z); if (dd < bd) { bd = dd; best = i; } }
+    for (let i = 0; i < g.open.length; i++) if (g.open[i]) { const x = i % g.w + 0.5, z = Math.floor(i / g.w) + 0.5, dd = hypot(x - from.x, z - from.z); if (dd < bd) { bd = dd; best = i; } }
     if (best < 0) return d;
     start = best;
   }
@@ -50,7 +51,7 @@ export function distances(g: Grid, from: Spot): Int16Array {
 export function waypoint(g: Grid, from: Spot, to: Spot, field?: Int16Array): Spot {
   const dist = field ?? distances(g, to);
   const c = cellOf(g, from);
-  if (Math.hypot(to.x - from.x, to.z - from.z) < 1.2) return to;
+  if (hypot(to.x - from.x, to.z - from.z) < 1.2) return to;
   const x = c % g.w, z = (c - x) / g.w;
   let best = -1, bd = dist[c] >= 0 ? dist[c] : 1e9;
   for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
@@ -98,7 +99,7 @@ export function makeMap(seed: number, style: MapStyle = { w: 22, h: 14, clutter:
     const bh = kind === 'auto' ? 1 : kind === 'tree' ? 0.9 : kind === 'cart' ? 0.9 : 1 + r() * 0.6;
     const x0 = 6.5 + r() * (w - 8 - bw), z0 = 2.8 + r() * (h - 5.6 - bh);
     const b: Block = { x0, z0, x1: x0 + bw, z1: z0 + bh, kind };
-    if (inBox(safe, x0, z0, 3) || Math.hypot(x0 - start.x, z0 - start.z) < 2.5) continue;
+    if (inBox(safe, x0, z0, 3) || hypot(x0 - start.x, z0 - start.z) < 2.5) continue;
     if (blocks.some((o) => o.x0 < b.x1 + 1 && o.x1 > b.x0 - 1 && o.z0 < b.z1 + 1 && o.z1 > b.z0 - 1)) continue;
     blocks.push(b);
     if (!allConnected(m)) { blocks.pop(); continue; }
@@ -131,7 +132,7 @@ export function openSpots(m: MapDef, seed: number, n: number, minFromStart = 6, 
   const out: Spot[] = [];
   for (const c of cells) {
     const p = { x: (c % g.w) + 0.5, z: Math.floor(c / g.w) + 0.5 };
-    if ([...out, ...avoid].some((q) => Math.hypot(q.x - p.x, q.z - p.z) < apart)) continue;
+    if ([...out, ...avoid].some((q) => hypot(q.x - p.x, q.z - p.z) < apart)) continue;
     out.push(p);
     if (out.length >= n) break;
   }
