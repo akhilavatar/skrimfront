@@ -13,7 +13,7 @@ import { HW, EDGE, pathPoints, placeAt, type PathPoint } from './track';
 import { aheadAt, aheadGone, crossingOn, FPS, oncomingAt, trackOf, type RoadLevel, type RoadState } from './sim';
 
 export interface RoadLook { sky: string; ground: string; hill: string; tree: string; scenery: string }
-export interface Gear { bike: string; helmet: string; jacket: string }
+export interface Gear { bike: string; helmet: string; jacket: string; stripe?: string; style?: 'commuter' | 'trail' | 'cruiser' | 'sport' | 'tourer' }
 export interface RenderOptions { quality: 'low' | 'medium' | 'high'; size?: { w: number; h: number }; look: RoadLook; gear?: Gear; player?: 'bike' | 'auto' | 'car' }
 export interface Renderer { render(st: RoadState, t: number): void; resize(): void; dispose(): void }
 
@@ -148,10 +148,17 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
   function rider(): THREE.Group {
     const g = new THREE.Group();
     if ((opts.player ?? 'bike') === 'bike') {
-      g.add(wheel(0, -0.7, 0.32), wheel(0, 0.7, 0.32));
-      g.add(box(0.3, 0.35, 1.3, gear.bike, 0, 0.62, 0));
-      g.add(box(0.34, 0.12, 0.55, '#111827', 0, 0.85, 0.2));
-      g.add(box(0.7, 0.06, 0.06, '#9ca3af', 0, 1.05, -0.55));
+      const style = gear.style ?? 'commuter';
+      const wr = style === 'trail' ? 0.38 : style === 'cruiser' ? 0.34 : 0.32;
+      g.add(wheel(0, -0.7, wr), wheel(0, style === 'cruiser' ? 0.8 : 0.7, wr));
+      g.add(box(0.3, 0.35, 1.3, gear.bike, 0, 0.62 + (wr - 0.32), 0));
+      // the tank and the seat: a tall trail seat, a low cruiser seat, a sport fairing, a tourer's boxes
+      g.add(box(0.36, 0.22, 0.45, gear.bike, 0, 0.9 + (wr - 0.32), -0.2));
+      g.add(box(0.34, 0.12, 0.55, '#111827', 0, style === 'cruiser' ? 0.78 : style === 'trail' ? 0.98 : 0.85, 0.2));
+      if (style === 'sport') g.add(box(0.42, 0.4, 0.3, gear.bike, 0, 1.0, -0.6));
+      if (style === 'tourer') { g.add(box(0.25, 0.35, 0.5, '#374151', -0.32, 0.75, 0.45), box(0.25, 0.35, 0.5, '#374151', 0.32, 0.75, 0.45), box(0.4, 0.3, 0.05, '#bfdbfe', 0, 1.25, -0.6)); }
+      if (style === 'trail') g.add(box(0.1, 0.06, 0.5, gear.bike, 0, 0.78, -0.7));
+      g.add(box(style === 'cruiser' ? 0.9 : 0.7, 0.06, 0.06, '#9ca3af', 0, style === 'cruiser' ? 1.15 : 1.05, -0.55));
       g.add(box(0.2, 0.18, 0.05, '#fde68a', 0, 0.8, -0.67));
       // the rider: jacket, gloves, boots, and the helmet (always on)
       g.add(box(0.46, 0.6, 0.3, gear.jacket, 0, 1.3, 0.12));
@@ -159,6 +166,7 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
       g.add(box(0.14, 0.5, 0.16, '#1f2937', -0.2, 0.75, 0.1), box(0.14, 0.5, 0.16, '#1f2937', 0.2, 0.75, 0.1));
       const helmet = new THREE.Mesh(keep(new THREE.SphereGeometry(0.22, low ? 8 : 12, 8)), mat(gear.helmet)); helmet.position.set(0, 1.78, 0.08); g.add(helmet);
       g.add(box(0.3, 0.1, 0.04, '#0f172a', 0, 1.76, -0.13));
+      g.add(box(0.05, 0.05, 0.42, gear.stripe ?? '#0f172a', 0, 1.99, 0.08));
     } else {
       g.add(box(1.4, 1.5, 2.4, '#16a34a', 0, 1, 0));
     }

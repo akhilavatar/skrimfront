@@ -84,6 +84,13 @@ const OWN: Record<string, Row> = {
   thing_hairpin: ['Hairpin bends'],
   thing_mist: ['Mist'],
   thing_night: ['Riding at night'],
+  pick_bike: ['Bike'],
+  bike_pahadi: ['Pahadi 125'], bike_scout: ['Ghat Scout'], bike_monsoon: ['Monsoon Classic'], bike_ridge: ['Ridge Trail 200'],
+  bike_valley: ['Valley Sport'], bike_classic: ['Old Faithful 350'], bike_snowline: ['Snowline Tourer'], bike_summit: ['Summit 500'],
+  pick_helmet: ['Helmet'],
+  helmet_white: ['White'], helmet_red: ['Red'], helmet_yellow: ['Yellow'], helmet_black: ['Black and orange'], helmet_tricolour: ['Saffron and green'], helmet_silver: ['Silver'],
+  pick_jacket: ['Riding jacket'],
+  jacket_blue: ['Blue'], jacket_black: ['Black'], jacket_red: ['Red'], jacket_green: ['Green'], jacket_orange: ['Orange'], jacket_hiviz: ['High-visibility'],
   dailyTitle: ['Today\'s ride'],
   dailyLine: ['The same ride for everyone today. Your ride is checked on the server.'],
 };
