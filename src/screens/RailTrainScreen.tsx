@@ -11,13 +11,16 @@
  * Round 9: follow the train (late and close-to-station alerts), and an
  * "almost at your station" banner with a buzz while this screen is open.
  * Round 10: share my journey (a link to this run for friends; train only).
+ * Round 11: riders' reports: a Report button (platform, arrived, left,
+ * crowd), and what riders said shown at each stop of the timetable.
  */
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Bell, BellRing, Map as MapIcon, Radio, Share2, TrainFront } from 'lucide-react';
+import { Bell, BellRing, Map as MapIcon, Megaphone, Radio, Share2, TrainFront, Users } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { RailHeader } from '../components/rail/RailHeader';
-import { getLive, getRailStatusCached, getRoute, getTrain, listWatches, RailApiError, type LiveView, type RailMapSettings, type RailRoute, type StopRow, type TrainSummary, type Watch } from '../lib/railApi';
+import { getLive, getRailStatusCached, getReports, getRoute, getTrain, listWatches, RailApiError, type LiveView, type MyReport, type RailMapSettings, type RailRoute, type StationReports, type StopRow, type TrainSummary, type Watch } from '../lib/railApi';
+import { RailReportSheet } from '../components/rail/RailReportSheet';
 import { RailFollowSheet } from '../components/rail/RailFollowSheet';
 import { RailJourneyShareSheet } from '../components/rail/RailJourneyShareSheet';
 import { RailLiveCard } from '../components/rail/RailLiveCard';
@@ -46,6 +49,24 @@ export default function RailTrainScreen() {
   const [watch, setWatch] = useState<Watch | null>(null);
   const [followOpen, setFollowOpen] = useState(false);
   const [journeyShareOpen, setJourneyShareOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reports, setReports] = useState<StationReports[]>([]);
+  const [mine, setMine] = useState<MyReport[]>([]);
+  const liveRunDate = live?.runDate;
+  // round 11: riders' reports for the run on screen, every two minutes while open
+  useEffect(() => {
+    if (!liveRunDate) return;
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = () => {
+      if (document.visibilityState !== 'visible') { timer = setTimeout(tick, 30_000); return; }
+      getReports(number, liveRunDate)
+        .then((r) => { if (!alive) return; setReports(r.reports); setMine(r.mine); timer = setTimeout(tick, 120_000); })
+        .catch(() => { if (alive) timer = setTimeout(tick, 120_000); });
+    };
+    tick();
+    return () => { alive = false; if (timer) clearTimeout(timer); };
+  }, [number, liveRunDate]);
   const buzzed = useRef(false);
 
   useEffect(() => {
@@ -150,7 +171,22 @@ export default function RailTrainScreen() {
                 <Share2 className="w-4 h-4" aria-hidden /> {t('shareJourney')}
               </button>
             )}
+            {live && live.state !== 'not_started' && (
+              <button type="button" onClick={() => setReportOpen(true)} className="min-h-11 rounded-full px-4 flex items-center gap-2 text-sm font-bold bg-white/10 hover:bg-white/15">
+                <Megaphone className="w-4 h-4" aria-hidden /> {t('report')}
+              </button>
+            )}
           </div>
+          <RailReportSheet
+            open={reportOpen}
+            onClose={() => setReportOpen(false)}
+            trainNumber={train.number}
+            runDate={liveRunDate}
+            stops={data.stops}
+            stationCode={live?.atStation ? live.lastCode : live?.nextCode ?? (sharingHere ? sharing.journey?.fromCode : null)}
+            mine={mine}
+            onSent={(r, sent) => { setReports(r); setMine((m) => [...m.filter((x) => !(x.stationCode === sent.stationCode && x.kind === sent.kind)), sent]); }}
+          />
           <RailJourneyShareSheet
             open={journeyShareOpen}
             onClose={() => setJourneyShareOpen(false)}
@@ -217,6 +253,18 @@ export default function RailTrainScreen() {
                           {i === 0 ? t('starts') : i === data.stops.length - 1 ? t('ends') : halt !== null && halt > 0 ? t('halt', { n: halt }) : ''}
                           {s.km !== null ? ` · ${t('km', { n: Math.round(s.km) })}` : ''}
                         </span>
+                        {(() => {
+                          const rp = reports.find((x) => x.code === s.code);
+                          if (!rp) return null;
+                          return (
+                            <span className="mt-1 flex flex-wrap gap-1.5 text-[11px]">
+                              {rp.platform && <span className="rounded-full bg-neon-blue/15 text-neon-blue px-2 py-0.5 font-bold">{rp.platform.total === 1 ? t('pfOne', { p: rp.platform.value }) : t('pfMany', { p: rp.platform.value, a: rp.platform.agree, b: rp.platform.total })}</span>}
+                              {rp.arrivedMs !== null && <span className="rounded-full bg-emerald-400/10 text-emerald-200 px-2 py-0.5">{t('ridersArrived', { t: istClock(rp.arrivedMs) ?? '' })}</span>}
+                              {rp.departedMs !== null && <span className="rounded-full bg-emerald-400/10 text-emerald-200 px-2 py-0.5">{t('ridersLeft', { t: istClock(rp.departedMs) ?? '' })}</span>}
+                              {rp.crowd && <span className="rounded-full bg-white/10 text-white/80 px-2 py-0.5 inline-flex items-center gap-1"><Users className="w-3 h-3" aria-hidden />{t(`crowd_${rp.crowd.value}`)}</span>}
+                            </span>
+                          );
+                        })()}
                       </span>
                       <span className="text-right text-sm tabular-nums">
                         {a && <span className="block"><span className="sr-only">{t('arr')} </span>{a.hhmm}</span>}

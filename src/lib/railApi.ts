@@ -179,6 +179,8 @@ export interface BoardRow {
   expDepMs: number | null;
   starts: boolean;
   ends: boolean;
+  /** round 11: the platform riders reported, with how many agreed */
+  platform?: { value: string; agree: number; total: number } | null;
 }
 export async function getBoard(code: string, hours = 2): Promise<BoardRow[]> {
   const r = await railCall<{ rows: BoardRow[] }>('GET', `/rail/stations/${encodeURIComponent(code)}/board?hours=${hours}`);
@@ -260,3 +262,24 @@ export async function openShare(token: string): Promise<{ share: RailShare; live
 }
 /** The link people open in SkrimChat. */
 export const shareUrl = (token: string): string => `${window.location.origin}/rail/share/${encodeURIComponent(token)}`;
+
+// ---------------------------------------------------------------- round 11
+export type ReportKind = 'platform' | 'arrived' | 'departed' | 'crowd';
+export type CrowdLevel = 'low' | 'medium' | 'high' | 'full';
+export interface StationReports {
+  code: string;
+  platform: { value: string; agree: number; total: number } | null;
+  arrivedMs: number | null;
+  arrivedCount: number;
+  departedMs: number | null;
+  departedCount: number;
+  crowd: { value: CrowdLevel; count: number } | null;
+}
+export interface MyReport { stationCode: string; kind: ReportKind; value: string | null }
+export async function getReports(number: string, runDate?: string): Promise<{ runDate: string | null; reports: StationReports[]; mine: MyReport[] }> {
+  const q = runDate ? `?date=${encodeURIComponent(runDate)}` : '';
+  return railCall<{ runDate: string | null; reports: StationReports[]; mine: MyReport[] }>('GET', `/rail/trains/${encodeURIComponent(number)}/reports${q}`);
+}
+export async function addReport(input: { trainNumber: string; runDate?: string; stationCode: string; kind: ReportKind; value?: string | null }): Promise<StationReports[]> {
+  return (await railCall<{ reports: StationReports[] }>('POST', '/rail/reports', input)).reports;
+}

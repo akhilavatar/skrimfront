@@ -3,6 +3,7 @@
  * there, by time of day, with the days it runs. A train opens its timetable.
  * Round 8: the board on top: trains due in the next two hours by expected
  * time (live delays from riders where known), refreshed every minute.
+ * Round 11: the platform riders reported (a ? when only one rider said it).
  */
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -85,6 +86,11 @@ export default function RailStationScreen() {
                         <span className="text-right">
                           <span className={`block text-[10px] font-bold rounded-full px-2 py-0.5 ${r.source === 'live_riders' ? 'bg-emerald-400/15 text-emerald-200' : r.source === 'last_known' ? 'bg-amber-400/15 text-amber-200' : 'bg-white/10 text-white/60'}`}>{t(`src_${r.source}`)}</span>
                           {r.delayMin !== null && <span className={`block text-[11px] mt-0.5 ${late ? 'text-amber-200' : 'text-emerald-200'}`}>{delayText(t, r.delayMin)}</span>}
+                          {r.platform && (
+                            <span className="block text-[11px] mt-0.5 font-bold text-neon-blue" title={r.platform.total === 1 ? t('pfOne', { p: r.platform.value }) : t('pfMany', { p: r.platform.value, a: r.platform.agree, b: r.platform.total })}>
+                              {t('pfShort', { p: r.platform.value })}{r.platform.total === 1 ? '?' : ''}
+                            </span>
+                          )}
                         </span>
                       </button>
                     </li>
