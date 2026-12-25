@@ -1,14 +1,19 @@
 /**
  * Local Train Rush — the stations. The first stations of line 1 (the morning
  * office rush) are made by hand to teach moving, waiting for people to get
- * off, and squeezing in; the station maker comes in round 3. The number of
- * stations is never shown to players.
+ * off, and squeezing in; the rest come from the station maker (maker.ts),
+ * with a seed from the seed table when the checker turned the first one
+ * down. The number of stations is never shown to players.
  */
 import { rng, type Rand } from './rng';
 import type { Goal, Kind, Person, StationDef } from './sim';
+import { makeStation } from './maker';
+import { SEEDS } from './seeds';
 
 export const LINE_SIZE = 1_000;
 export const LINE_COUNT = 10;
+/** Lines whose stations are made so far. */
+export const LINES_MADE = 1;
 
 /** People: where they stand, how big and heavy they are, how fast they move. */
 export function person(r: Rand, kind: Kind, x: number, y: number): Person {
@@ -57,13 +62,20 @@ export const HAND_MADE: StationDef[] = [
   st(8, 10, { boarders: 7, alighters: 6, inside: 6, priority: ['load'] }, { kind: 'kind' }),
   st(9, 10, { boarders: 8, alighters: 6, inside: 7 }),
   st(10, 8, { boarders: 8, alighters: 5, inside: 7 }, { kind: 'in' }, { x: -0.8, y: 2.6 }),
-  st(11, 10, { boarders: 9, alighters: 6, inside: 8, priority: ['elder', 'parent'] }, { kind: 'kind' }),
+  st(11, 12, { boarders: 8, alighters: 6, inside: 8, priority: ['elder', 'parent'] }, { kind: 'kind' }),
   st(12, 9, { boarders: 10, alighters: 7, inside: 8 }, { kind: 'timeLeft', s: 1.5 }),
 ];
 
-export function stationsAvailable(): number { return HAND_MADE.length; }
+/** How many stations exist so far: 1,000 for each line that is made (players never see this number). */
+export function stationsAvailable(): number { return LINES_MADE * LINE_SIZE; }
+const cache = new Map<number, StationDef>();
 export function getStation(n: number): StationDef {
   if (!Number.isInteger(n) || n < 1 || n > stationsAvailable()) throw new Error(`No station ${n}`);
-  return HAND_MADE[n - 1];
+  const hit = cache.get(n); if (hit) return hit;
+  const l = Math.ceil(n / LINE_SIZE), local = n - (l - 1) * LINE_SIZE;
+  const s = n <= HAND_MADE.length ? HAND_MADE[n - 1] : makeStation(l, local, SEEDS[n] ?? 0);
+  if (cache.size > 300) cache.clear();
+  cache.set(n, s);
+  return s;
 }
 export const lineOf = (n: number) => Math.ceil(n / LINE_SIZE);
