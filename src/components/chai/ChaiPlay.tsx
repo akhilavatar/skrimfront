@@ -82,7 +82,7 @@ export function ChaiPlay({ level, running, settings, quality, soundOn, t, onEnd 
           else if (e.kind === 'miss') { sound().miss(); pop(e.n, t('notReadyYet'), false); }
           else if (e.kind === 'serve' || e.kind === 'perfect') {
             const ok = e.kind === 'perfect';
-            sound().pour(); sound().clink(); if (ok) { sound().perfect(); setGlow(performance.now()); }
+            sound().pour(); sound().clink(); if (ok) { sound().perfect(); if (!light) setGlow(performance.now()); }
             rendererRef.current?.pour(e.n, ok);
             pop(e.n, ok ? `${t('perfectTag')} +₹${s.earned - earned}` : `+₹${s.earned - earned}`, true);
           }
