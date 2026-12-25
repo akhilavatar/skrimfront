@@ -84,6 +84,7 @@ export const REAL_SCORE_GAME_TYPES = [
   // The nine games on the arcade kit (a level, the daily level, the weekly challenge each).
   "bullet_play", "bullet_daily", "bullet_weekly",
   "ride_play", "ride_daily", "ride_weekly",
+  "auto_play", "auto_daily", "auto_weekly",
 ] as const;
 export type RealScoreGameType = (typeof REAL_SCORE_GAME_TYPES)[number];
 
@@ -126,6 +127,7 @@ export const CLIENT_GAME_ID_TO_REAL_TYPE: Record<string, RealScoreGameType> = {
   localtrain: "train_play", traindaily: "train_daily", trainweekly: "train_weekly",
   bullettrain: "bullet_play", bulletdaily: "bullet_daily", bulletweekly: "bullet_weekly",
   ghatroad: "ride_play", ridedaily: "ride_daily", rideweekly: "ride_weekly",
+  autowala: "auto_play", autodaily: "auto_daily", autoweekly: "auto_weekly",
   sanjeevani: "sanj_play", sanjeevanidaily: "sanj_daily", sanjeevaniweekly: "sanj_weekly",
 };
 
