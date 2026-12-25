@@ -23,6 +23,7 @@ import { cachedAll, levelOpen, lineOpen, loadAll, nextInLine, saveLevel, starsAt
 import { LINES, lineLook, stationName } from '../lib/train/lines';
 import { DT, dirOf, initState, justMadeIt, result as resultOf, step, timeLeft, type Input, type StationDef, type TrainState, type Result } from '../lib/train/sim';
 import type { Renderer } from '../lib/train/render3d';
+import { announce, stopAnnouncing } from '../lib/train/announce';
 import { loadSound, saveSound, TrainSound } from '../lib/train/sound';
 import { SlowMo } from '../lib/soft/spring';
 
@@ -36,7 +37,7 @@ function goalText(t: (k: string, v?: Record<string, string | number>) => string,
 // ---------------------------------------------------------------- one station
 
 function StationView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { levelNo: number; daily?: boolean; all: TrainProgress; gear: Gear; onSaved: () => void; onMap: () => void; onNext: () => void }) {
-  const { t } = useTrainT();
+  const { t, lang } = useTrainT();
   const [day] = useState(() => trainDay(Date.now()));
   // your bag applies here (the daily rush keeps the tiffin)
   const [station] = useState<StationDef | null>(() => { const s = daily ? dailyStation(day, LINES_MADE) : levelNo <= stationsAvailable() ? getStation(levelNo) : null; return s ? withGear(s, gear, stationsDone(all), daily) : null; });
@@ -102,8 +103,11 @@ function StationView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { le
 
   useEffect(() => {
     if (phase !== 'playing' || !station) return;
-    let raf = 0, last = performance.now(), acc = 0, t0 = last, endAt = 0, seen = 0;
+    // on a light setting the picture is drawn at 30 frames a second (the rules still step 60 times)
+    const light = qualityOf(gear) === 'low';
+    let raf = 0, last = performance.now(), acc = 0, t0 = last, endAt = 0, seen = 0, frame = 0;
     sound().horn(); sound().murmur();
+    if (gear.announce !== false && soundOn) announce(t('ann_arrive', { s: daily ? t('dailyTitle') : stationName(levelNo) }), lang);
     const loop = (now: number) => {
       const secs0 = (now - t0) / 1000;
       acc += Math.min(0.25, (now - last) / 1000) * slow.current.rate(secs0); last = now;
@@ -121,7 +125,7 @@ function StationView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { le
       for (; seen < st.log.length; seen++) {
         const e = st.log[seen], snd = sound();
         if (e.what === 'open') snd.chime();
-        else if (e.what === 'closing') snd.closing();
+        else if (e.what === 'closing') { snd.closing(); if (gear.announce !== false && soundOn) announce(t('ann_closing'), lang); }
         else if (e.what === 'squeeze') snd.squeeze();
         else if (e.what === 'push') { snd.oof(); pop(t('popPush'), 'text-red-300'); }
         else if (e.what === 'kind') { snd.kind(); pop(t('popKind'), 'text-emerald-300'); }
@@ -129,8 +133,7 @@ function StationView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { le
         else if (e.what === 'door') { snd.squish(); slow.current.start(secs, 1, 0.35); }
         else if (e.what === 'in' && timeLeft(station, st) < 1.2) { slow.current.start(secs, 1, 0.35); }
       }
-      rendererRef.current?.render(st, secs);
-      setTick((x) => (x + 1) % 1_000_000);
+      if (!light || (frame++ & 1) === 0 || st.done) { rendererRef.current?.render(st, secs); setTick((x) => (x + 1) % 1_000_000); }
       if (st.done) {
         if (!endAt) { endAt = secs; if (justMadeIt(station, st)) { setBanner('justMadeIt'); sound().justMadeIt(); } }
         if (secs - endAt < (justMadeIt(station, st) ? 1.4 : 0.8)) { raf = requestAnimationFrame(loop); return; }
@@ -140,7 +143,7 @@ function StationView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { le
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    return () => { cancelAnimationFrame(raf); stopAnnouncing(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, station, finish]);
 
@@ -243,7 +246,7 @@ function StationView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { le
       {phase === 'ready' && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/40 p-6" onPointerDown={(e) => e.stopPropagation()}>
           <div className="w-full max-w-sm rounded-3xl bg-[#18181b] border border-white/10 p-5 text-center">
-            <p className="text-white/60 text-xs">{look.name} · {look.time}</p>
+            <p className="text-white/60 text-xs">{look.name} · {t(`lt_${look.n}`)}</p>
             <h2 className="text-white font-black text-xl mt-1">{daily ? t('dailyTitle') : `${t('station', { n: levelNo })} · ${stationName(levelNo)}`}</h2>
             {daily && <p className="text-white/60 text-xs mt-1">{t('dailyLine')}</p>}
             <p className="text-emerald-200 text-sm mt-2">{goalText(t, station)}</p>
@@ -316,7 +319,7 @@ function StationMap({ all, onPlay, onDaily }: { all: TrainProgress; onPlay: (n: 
               <p className="text-white font-black text-sm flex-1">{t('line', { n: l.n })} · {l.name}</p>
               {!open && <Lock className="w-4 h-4 text-white/50" />}
             </div>
-            <p className="text-white/55 text-xs">{l.time}</p>
+            <p className="text-white/55 text-xs">{t(`lt_${l.n}`)}</p>
             {!open ? <p className="text-white/50 text-xs mt-1">{t('locked', { n: UNLOCK_AFTER })}</p> : (
               <div className="mt-2 grid grid-cols-5 gap-2">
                 {nums.map((n) => {
