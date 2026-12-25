@@ -24,12 +24,9 @@ import { clearSave, loadSave, save } from '../../lib/unbound/saves';
 import { loadBlood } from '../../lib/unbound/settings';
 import { useUnboundT } from '../../lib/unbound/i18n';
 import type { Tool } from '../../lib/unbound/case/types';
+import { CityView, KIND_EMOJI } from './CityView';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
-const KIND_EMOJI: Record<string, string> = {
-  hq: '🏢', shop: '🏪', home: '🏠', office: '🏬', warehouse: '🏭', chawl: '🏘️', tea: '☕', garage: '🔧', station: '🚉', dock: '⚓', clinic: '🏥', chemist: '💊',
-  studio: '🎬', creek: '🛶', site: '🏗️', market: '🧺', court: '⚖️', bank: '🏦', hotel: '🏨', yard: '🚧', school: '🏫', park: '🌳',
-};
 /** Round 1 has no team yet: tool clues count once found (round 11 adds the team). */
 const TEAM: Tool[] = [];
 
@@ -49,7 +46,7 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
   const [here, setHere] = useState<string | null>(null);
   const [briefing, setBriefing] = useState(false);
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
-  const [tab, setTab] = useState<'case' | 'notebook'>('case');
+  const [tab, setTab] = useState<'case' | 'city' | 'notebook'>('case');
   const [result, setResult] = useState<{ stars: number; score: number } | null>(null);
   const blood = useMemo(loadBlood, []);
   const scorePlay = useGameScoreSession('unbound_play');
@@ -171,15 +168,16 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
     <Shell onBack={onMap} title={title} right={<span className="text-white/60 text-xs font-bold">{t('time', { m: Math.round(s.time / 60) })}</span>}>
       <StageBar stage={s.stage} t={t} />
       <div className="flex gap-2 px-4 pb-2 max-w-xl mx-auto w-full" role="tablist">
-        {(['case', 'notebook'] as const).map((k) => (
+        {(['case', 'city', 'notebook'] as const).map((k) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`flex-1 py-2 rounded-xl text-xs font-black ${tab === k ? 'bg-amber-400 text-black' : 'bg-white/5 text-white/70'}`}>
-            {k === 'case' ? `🕵️ ${t(`stage_${s.stage}`)}` : `📓 ${t('notebook')}`}
+            {k === 'case' ? `🕵️ ${t(`stage_${s.stage}`)}` : k === 'city' ? `🗺️ ${t('cityTab')}` : `📓 ${t('notebook')}`}
           </button>
         ))}
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+2rem)]">
         <div className="max-w-xl mx-auto w-full">
-          {tab === 'notebook' ? <Notebook def={def} s={s} blood={blood} t={t} />
+          {tab === 'city' ? <CityView def={def} s={s} here={here} onGo={(id) => { const p = def.places.find((x) => x.id === id); if (p) { go(p); setTab('case'); } }} />
+            : tab === 'notebook' ? <Notebook def={def} s={s} blood={blood} t={t} />
             : s.stage <= 3 ? <Investigate def={def} s={s} here={here} blood={blood} t={t} go={go} apply={apply} />
             : s.stage === 4 ? <Move def={def} s={s} t={t} apply={apply} />
             : <Court def={def} s={s} blood={blood} t={t} apply={apply} />}
