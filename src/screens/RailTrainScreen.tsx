@@ -6,14 +6,18 @@
  * Round 5: where it is now (timetable estimate until riders share), its
  * marker on the map and a "train is here" mark in the timetable; refreshed
  * every minute while the screen is open.
+ * Round 6: "I'm on this train" (consent sheet, then this phone shares its
+ * place while the page is open) and the sharing bar.
  */
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Map as MapIcon, TrainFront } from 'lucide-react';
+import { Map as MapIcon, Radio, TrainFront } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { RailHeader } from '../components/rail/RailHeader';
 import { getLive, getRailStatusCached, getRoute, getTrain, RailApiError, type LiveView, type RailMapSettings, type RailRoute, type StopRow, type TrainSummary } from '../lib/railApi';
 import { RailLiveCard } from '../components/rail/RailLiveCard';
+import { RailShareSheet } from '../components/rail/RailShareSheet';
+import { RailSharingBar, useRailSharing } from '../components/rail/RailSharingBar';
 import type { RailMapMarker } from '../components/rail/RailMap';
 
 const RailMap = lazy(() => import('../components/rail/RailMap'));
@@ -31,6 +35,9 @@ export default function RailTrainScreen() {
   const [route, setRoute] = useState<RailRoute | null | undefined>(undefined);
   const [mapCfg, setMapCfg] = useState<RailMapSettings>({ pmtilesUrl: null, glyphsUrl: null });
   const [live, setLive] = useState<LiveView | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const sharing = useRailSharing();
+  const sharingHere = sharing.journey?.trainNumber === number.toUpperCase();
   const [noRun, setNoRun] = useState(false);
 
   // where it is now: refreshed every minute (every 30 s with riders) while the screen is in front
@@ -80,6 +87,7 @@ export default function RailTrainScreen() {
   return (
     <div className="w-full h-full flex flex-col bg-skrim-bg text-white overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h,0px)+2rem)]">
       <RailHeader title={train ? `${train.number} ${train.name}` : number} sub={train ? t('fromTo', { a: train.fromName ?? train.fromCode, b: train.toName ?? train.toCode }) : undefined} />
+      <RailSharingBar />
       {err && (
         <div className="px-4 py-10">
           <EmptyState icon={TrainFront} title={err.missing ? t('notFound') : err.msg} actionLabel={err.missing ? undefined : t('retry')} onAction={err.missing ? undefined : () => setReload((n) => n + 1)} />
@@ -95,6 +103,12 @@ export default function RailTrainScreen() {
           </div>
 
           <RailLiveCard live={live} stops={data.stops} noRun={noRun} />
+          {!sharingHere && live && live.state !== 'arrived' && (
+            <button type="button" onClick={() => setShareOpen(true)} className="min-h-12 rounded-2xl bg-emerald-400/15 border border-emerald-300/30 text-emerald-100 font-black flex items-center justify-center gap-2">
+              <Radio className="w-5 h-5" aria-hidden /> {t('onTrain')}
+            </button>
+          )}
+          <RailShareSheet open={shareOpen} onClose={() => setShareOpen(false)} trainNumber={train.number} stops={data.stops} runDate={live?.runDate} onStarted={() => setReload((n) => n + 1)} />
 
           <button type="button" onClick={() => setShowMap((v) => !v)} aria-expanded={showMap} className="self-start min-h-11 rounded-full bg-white/10 hover:bg-white/15 px-4 flex items-center gap-2 text-sm font-bold">
             <MapIcon className="w-4 h-4 text-neon-blue" aria-hidden /> {showMap ? t('hideMap') : t('showMap')}

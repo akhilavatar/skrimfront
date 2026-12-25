@@ -41,7 +41,7 @@ export async function railCall<T>(method: string, path: string, body?: unknown):
 // ---------------------------------------------------------------- round 3
 export interface RailSource { id: string; name: string; licence: string; attribution: string; url: string | null; version: string; importedAt: string }
 export interface RailMapSettings { pmtilesUrl: string | null; glyphsUrl: string | null }
-export interface RailStatus { enabled: true; sources: RailSource[]; counts: { stations: number; trains: number; routes: number }; map: RailMapSettings }
+export interface RailStatus { enabled: true; sources: RailSource[]; counts: { stations: number; trains: number; routes: number }; map: RailMapSettings; consentVersion: number; pointRetentionHours: number }
 
 export interface TrainSummary {
   number: string;
@@ -62,7 +62,7 @@ export interface StationTrain { number: string; name: string; runDays: number; s
 export async function getRailStatus(): Promise<RailStatus | null> {
   try {
     const r = await railCall<{ success: true } & RailStatus>('GET', '/rail/status');
-    return { enabled: true, sources: r.sources, counts: r.counts, map: r.map ?? { pmtilesUrl: null, glyphsUrl: null } };
+    return { enabled: true, sources: r.sources, counts: r.counts, map: r.map ?? { pmtilesUrl: null, glyphsUrl: null }, consentVersion: r.consentVersion ?? 1, pointRetentionHours: r.pointRetentionHours ?? 24 };
   } catch (e) {
     if (e instanceof RailApiError && e.status === 404) return null;
     throw e;
@@ -125,6 +125,42 @@ export interface LiveView {
 export async function getLive(number: string, runDate?: string): Promise<LiveView | null> {
   const r = await railCall<{ live: LiveView | null }>('GET', `/rail/trains/${encodeURIComponent(number)}/live${runDate ? `?date=${runDate}` : ''}`);
   return r.live;
+}
+
+// ---------------------------------------------------------------- round 6
+export interface Journey {
+  id: string;
+  trainNumber: string;
+  runDate: string;
+  fromCode: string | null;
+  toCode: string | null;
+  source: 'web' | 'android' | 'ios';
+  startedAt: string;
+  lastPointAt: string | null;
+  endedAt: string | null;
+  endReason: string | null;
+}
+export interface PointOut { lat: number; lon: number; accuracy?: number | null; speed?: number | null; heading?: number | null; at: number; kind?: 'gps' | 'cell' }
+
+export async function startJourney(input: { trainNumber: string; runDate?: string; fromCode?: string; toCode?: string; source?: 'web' | 'android' | 'ios'; consentVersion: number }): Promise<Journey> {
+  const r = await railCall<{ journey: Journey }>('POST', '/rail/journeys', input);
+  return r.journey;
+}
+export async function getActiveJourney(): Promise<Journey | null> {
+  const r = await railCall<{ journey: Journey | null }>('GET', '/rail/journeys/active');
+  return r.journey;
+}
+export async function sendPoints(journeyId: string, points: PointOut[]): Promise<{ stored: number; dropped: number }> {
+  return railCall<{ stored: number; dropped: number }>('POST', `/rail/journeys/${encodeURIComponent(journeyId)}/points`, { points });
+}
+export async function endJourney(journeyId: string, reason: 'user' | 'arrived' = 'user'): Promise<Journey | null> {
+  try {
+    const r = await railCall<{ journey: Journey }>('POST', `/rail/journeys/${encodeURIComponent(journeyId)}/end`, { reason });
+    return r.journey;
+  } catch (e) {
+    if (e instanceof RailApiError && e.status === 404) return null; // already ended
+    throw e;
+  }
 }
 
 /** The status (with map settings) is asked once per app session. */
