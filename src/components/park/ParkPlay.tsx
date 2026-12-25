@@ -78,10 +78,14 @@ export function ParkPlay({ level, running, settings, quality, soundOn, t, onEnd 
       if (s.gear !== lastGear) { lastGear = s.gear; sound().clunk(); }
       if (s.pedal !== lastPedal) { if (s.pedal === 'b' && s.v === 0) sound().click(); lastPedal = s.pedal; }
       // parking sensors: the beeps speed up as the nearest thing gets closer
-      const me = carBox(s.pose);
-      let m = 9;
-      for (const o of level.obstacles) if (o.kind !== 'puddle') { const g = gap(me, o); if (g < m) m = g; }
-      nearest.current = m;
+      // on the Light setting the sensors look every other frame, to save work
+      let m = nearest.current;
+      if (!light || (frame & 1) === 0 || s.done) {
+        const me = carBox(s.pose);
+        m = 9;
+        for (const o of level.obstacles) if (o.kind !== 'puddle') { const g = gap(me, o); if (g < m) m = g; }
+        nearest.current = m;
+      }
       if (!s.done && m < 1.2 && secs - beepAt > 0.08 + m * 0.5) { beepAt = secs; sound().sensor(m < 0.35); }
       if (!s.done && s.gear === -1 && s.v !== 0 && secs - revAt > 0.6) { revAt = secs; sound().reverse(); }
       if (secs - humAt > 0.25 && !s.done) { humAt = secs; sound().idle(Math.abs(s.v), s.pedal === 'g'); }

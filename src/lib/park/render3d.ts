@@ -26,7 +26,7 @@ export function create3D(canvas: HTMLCanvasElement, l: ParkLevel, opts: RenderOp
   const scene = new THREE.Scene();
   const sky = l.night && !indoor ? '#0b1026' : l.wet ? '#94a3b8' : pl.sky;
   scene.background = new THREE.Color(sky);
-  scene.fog = new THREE.Fog(sky, 30, indoor ? 70 : 140);
+  scene.fog = new THREE.Fog(sky, low ? 20 : 30, indoor ? (low ? 45 : 70) : (low ? 80 : 140));
   scene.add(new THREE.HemisphereLight('#ffffff', pl.ground, l.night || indoor ? 0.55 : 1.05));
   const sun = new THREE.DirectionalLight('#fff7ed', l.night || indoor ? 0.35 : 0.8); sun.position.set(-20, 40, 10); scene.add(sun);
   const camera = new THREE.PerspectiveCamera(55, 1, 0.2, 400);
@@ -78,7 +78,7 @@ export function create3D(canvas: HTMLCanvasElement, l: ParkLevel, opts: RenderOp
     scene.add(g);
   }
   // a few lights or trees around, for the feel of the place
-  if (indoor) for (let x = -24; x <= 24; x += 8) for (let z = -24; z <= 24; z += 8) { const lamp = box(1.2, 0.05, 0.3, '#fef9c3', x, 3.15, z); scene.add(lamp); }
+  if (indoor) for (let x = -24; x <= 24; x += low ? 16 : 8) for (let z = -24; z <= 24; z += low ? 16 : 8) { const lamp = box(1.2, 0.05, 0.3, '#fef9c3', x, 3.15, z); scene.add(lamp); }
 
   const me = car(opts.paint ?? '#f97316'); scene.add(me);
   // your one small extra
