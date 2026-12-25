@@ -6,6 +6,7 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { NakshatraStars } from '../components/jyotish/NakshatraStars';
 import { ChevronLeft, BookOpen, Sparkles } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { chartPath, GROUP_TITLE, learnKeyParts, pickProfile } from '../components/jyotish/learnLinks';
@@ -134,6 +135,10 @@ export default function JyotishLearnPageScreen() {
               </section>
             )}
 
+            {/* 3D round J8: the Nakshatra's main star in the sky (3D-capable phones only) */}
+            {group === 'nakshatra' && Number(id) >= 1 && Number(id) <= 27 && (
+              <NakshatraStars nakshatra={Number(id)} ui={ui} onOpen={(n) => navigate(`/jyotish/learn/nakshatra/${n}`)} />
+            )}
             {page ? (
               <article className="flex flex-col gap-3 text-[15px] leading-relaxed">
                 <p>{page.simple}</p>
