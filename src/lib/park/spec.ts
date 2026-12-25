@@ -10,6 +10,7 @@ import { dailySpot } from './daily';
 import { PLACE_COLOR } from './places';
 import { useT } from './i18n';
 import { unlockText } from './unlocks';
+import { PAINT_GROUP, DECOR_GROUP } from './looks';
 import type { ParkLevel } from './sim';
 import { ParkPlay } from '../../components/park/ParkPlay';
 
@@ -35,6 +36,7 @@ export const PARK: ArcadeSpec<ParkLevel> = {
   madeUpKey: 'madeUp',
   Play: ParkPlay,
   settingsKey: 'park_settings_v1',
+  picks: [PAINT_GROUP, DECOR_GROUP],
   xText: (t, x) => t('xText', { n: Math.round(x) }),
   xMax: 999,
   scoreTypes: { play: 'park_play', weekly: 'park_weekly' },
