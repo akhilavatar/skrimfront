@@ -7,7 +7,7 @@
  * (components/unbound/CaseView.tsx). 18+: fighting, blood and crime stories;
  * blood can be turned off in settings.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Lock, Settings } from 'lucide-react';
 import { useGameNav } from '../lib/gameNav';
@@ -22,12 +22,44 @@ import { ageSeen, markAgeSeen, saveBlood } from '../lib/unbound/settings';
 import { useUnboundT } from '../lib/unbound/i18n';
 import { CaseView } from '../components/unbound/CaseView';
 import { SettingsSheet } from '../components/unbound/SettingsSheet';
+import { endlessNext, specialFor } from '../lib/unbound/daily';
+import { fetchSpecialToday, type SpecialToday } from '../lib/unbound/specialApi';
+import { DISTRICT_COUNT } from '../lib/unbound/districts';
+
+/** The daily case, the weekly city challenge and (after the last case) endless cases (round 19). */
+function SpecialCards({ all, onSpecial }: { all: AllProgress; onSpecial: (kind: 'daily' | 'weekly' | 'endless') => void }) {
+  const { t } = useUnboundT();
+  const [today, setToday] = useState<null | { daily: SpecialToday; weekly: SpecialToday }>(null);
+  useEffect(() => { let alive = true; void fetchSpecialToday().then((v) => { if (alive) setToday(v); }).catch(() => {}); return () => { alive = false; }; }, []);
+  // the daily and weekly cases open once the team is complete (after case 20)
+  if (highestDone(all) < 20) return null;
+  const line = (x: SpecialToday | undefined, fresh: string) => (x?.mine ? t('spDoneLine', { score: fmt(x.mine.score), rank: fmt(x.rank ?? 1), players: fmt(x.players) }) : fresh);
+  const allDone = highestDone(all) >= DISTRICT_COUNT * DISTRICT_SIZE;
+  return (
+    <div className="grid grid-cols-2 gap-2 mb-3">
+      <button onClick={() => onSpecial('daily')} className="rounded-2xl p-3 text-left bg-sky-500/15 border border-sky-300/40">
+        <p className="text-white font-black text-sm">📰 {t('spDailyTitle')}</p>
+        <p className="text-white/70 text-[11px] leading-snug mt-0.5">{line(today?.daily, t('spDailyLine'))}</p>
+      </button>
+      <button onClick={() => onSpecial('weekly')} className="rounded-2xl p-3 text-left bg-rose-500/15 border border-rose-300/40">
+        <p className="text-white font-black text-sm">🏙️ {t('spWeeklyTitle')}</p>
+        <p className="text-white/70 text-[11px] leading-snug mt-0.5">{line(today?.weekly, t('spWeeklyLine'))}</p>
+      </button>
+      {allDone && (
+        <button onClick={() => onSpecial('endless')} className="col-span-2 rounded-2xl p-3 text-left bg-violet-500/15 border border-violet-300/40">
+          <p className="text-white font-black text-sm">♾️ {t('spEndless', { n: fmt(endlessNext()) })}</p>
+          <p className="text-white/70 text-[11px] leading-snug mt-0.5">{t('spEndlessLine')}</p>
+        </button>
+      )}
+    </div>
+  );
+}
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
 /** Districts that have cases so far (players never see a total). */
 const districtsMade = () => Math.max(1, Math.ceil(casesAvailable() / DISTRICT_SIZE));
 
-function CaseMap({ all, onPlay }: { all: AllProgress; onPlay: (n: number) => void }) {
+function CaseMap({ all, onPlay, onSpecial }: { all: AllProgress; onPlay: (n: number) => void; onSpecial: (kind: 'daily' | 'weekly' | 'endless') => void }) {
   const { t } = useUnboundT();
   const [d, setD] = useState(1);
   const [page, setPage] = useState(0);
@@ -50,6 +82,7 @@ function CaseMap({ all, onPlay }: { all: AllProgress; onPlay: (n: number) => voi
             <span className="flex-1"><span className="block text-white font-black">{t('continue', { n: fmt(saved.caseNo) })}</span><span className="block text-white/70 text-xs">{t('continueStage', { s: saved.saved.s.stage })} · {t(`stage_${saved.saved.s.stage}`)}</span></span>
           </button>
         )}
+        <SpecialCards all={all} onSpecial={onSpecial} />
         <div className="flex gap-2 overflow-x-auto pb-2 mb-3 -mx-1 px-1">
           {DISTRICTS.slice(0, districtsMade()).map((x) => {
             const isOpen = districtOpen(all, x.id);
@@ -100,10 +133,14 @@ export default function IndiaUnboundScreen() {
   const nav = useGameNav();
   const [params] = useSearchParams();
   const playing = Number(params.get('level') || 0);
+  const kind = params.get('special');
+  const endlessK = Number(params.get('k') || 0) || endlessNext();
+  const special = useMemo(() => specialFor(kind, Date.now(), endlessK), [kind, endlessK]);
   const [all, setAll] = useState<AllProgress>(cachedAll);
   const reload = useCallback(() => { void loadAll().then(setAll); }, []);
   useEffect(reload, [reload]);
   const play = (n: number) => nav.openLevel({ level: String(n) });
+  const playSpecial = (k: 'daily' | 'weekly' | 'endless') => nav.openLevel(k === 'endless' ? { special: k, k: String(endlessNext()) } : { special: k });
   const [settings, setSettings] = useState(false);
   const [age, setAge] = useState(() => !ageSeen());
   // wear the chosen outfit, if it's still owned
@@ -114,7 +151,10 @@ export default function IndiaUnboundScreen() {
   }, [all]);
   return (
     <div className="h-[100dvh] bg-[#14161c] flex flex-col overflow-hidden">
-      {playing > 0 ? (
+      {special ? (
+        <CaseView key={`${special.kind}:${special.period ?? special.k}`} caseNo={special.def.n} all={all} special={special} onSaved={reload} onMap={() => nav.toMap()}
+          onNext={() => nav.openLevel({ special: 'endless', k: String((special.k ?? 1) + 1) })} />
+      ) : playing > 0 ? (
         <CaseView key={playing} caseNo={playing} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
         <>
@@ -138,7 +178,7 @@ export default function IndiaUnboundScreen() {
               </div>
             </div>
           )}
-          <CaseMap all={all} onPlay={play} />
+          <CaseMap all={all} onPlay={play} onSpecial={playSpecial} />
         </>
       )}
     </div>

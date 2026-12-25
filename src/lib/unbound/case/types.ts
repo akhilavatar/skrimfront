@@ -124,6 +124,8 @@ export interface CaseDef {
   /** a story mission: the story's id and its part (1 to 8; 9 is the district finale) */
   story?: { id: string; part: number };
   challenge?: boolean;
+  /** endless case number (round 19): practice after the last case, no coins */
+  endless?: number;
   /** challenge cases: close it within this many seconds for 3 stars */
   limit?: number;
   boss?: boolean;
