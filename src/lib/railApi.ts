@@ -141,7 +141,17 @@ export interface Journey {
   endedAt: string | null;
   endReason: string | null;
 }
-export interface PointOut { lat: number; lon: number; accuracy?: number | null; speed?: number | null; heading?: number | null; at: number; kind?: 'gps' | 'cell' }
+/** A place from the phone. Round 14: a 'cell' place may carry the tower's ids instead of lat/lon. */
+export interface PointOut {
+  lat?: number;
+  lon?: number;
+  accuracy?: number | null;
+  speed?: number | null;
+  heading?: number | null;
+  at: number;
+  kind?: 'gps' | 'cell';
+  cell?: { radio: string; mcc: number; mnc: number; lac: number; cid: number } | null;
+}
 
 export async function startJourney(input: { trainNumber: string; runDate?: string; fromCode?: string; toCode?: string; source?: 'web' | 'android' | 'ios'; consentVersion: number }): Promise<Journey> {
   const r = await railCall<{ journey: Journey }>('POST', '/rail/journeys', input);

@@ -88,5 +88,13 @@ npm run ios          # opens Xcode; press Run
 
 ## Later rounds
 
-- Round 14 adds the Android phone-tower plugin (`native/plugins/skrim-rail-cells`).
+- Round 14 (done): the Android phone-tower plugin, `native/plugins/skrim-rail-cells`
+  (Java, reads the tower the phone is on with Android's TelephonyManager). It is
+  already in `native/package.json`; `npm install` and `npm run sync` pick it up.
+  It needs no extra permission beyond ACCESS_FINE_LOCATION above. When no GPS
+  place has come for 90 seconds, the app sends the tower once a minute and the
+  server turns it into a rough place ("rough place from phone towers"). The
+  server needs the tower list loaded (skrimback tools/rail-import/README.md,
+  section 4), otherwise tower places are simply dropped. iPhones don't let apps
+  read the tower, so this is Android only.
 - Round 16 adds push notifications (`@capacitor/push-notifications`) and the store checklist.
