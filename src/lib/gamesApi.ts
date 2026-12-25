@@ -89,6 +89,7 @@ export const REAL_SCORE_GAME_TYPES = [
   "chai_play", "chai_daily", "chai_weekly",
   "indus_play", "indus_daily", "indus_weekly",
   "dock_play", "dock_daily", "dock_weekly",
+  "rover_play", "rover_daily", "rover_weekly",
 ] as const;
 export type RealScoreGameType = (typeof REAL_SCORE_GAME_TYPES)[number];
 
@@ -136,6 +137,7 @@ export const CLIENT_GAME_ID_TO_REAL_TYPE: Record<string, RealScoreGameType> = {
   chaitapri: "chai_play", chaidaily: "chai_daily", chaiweekly: "chai_weekly",
   indusseal: "indus_play", indusdaily: "indus_daily", indusweekly: "indus_weekly",
   gaganyaan: "dock_play", dockdaily: "dock_daily", dockweekly: "dock_weekly",
+  chandrayaan: "rover_play", roverdaily: "rover_daily", roverweekly: "rover_weekly",
   sanjeevani: "sanj_play", sanjeevanidaily: "sanj_daily", sanjeevaniweekly: "sanj_weekly",
 };
 
