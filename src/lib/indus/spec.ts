@@ -12,6 +12,7 @@ import { WORLD_COLOR } from './worlds';
 import { useT } from './i18n';
 import type { IndusLevel } from './sim';
 import { IndusPlay } from '../../components/indus/IndusPlay';
+import { drawCard } from './card';
 
 export const INDUS: ArcadeSpec<IndusLevel> = {
   key: 'indus',
@@ -35,6 +36,7 @@ export const INDUS: ArcadeSpec<IndusLevel> = {
   madeUpKey: 'madeUp',
   Play: IndusPlay,
   settingsKey: 'indus_settings_v1',
+  cardArt: (g, S, l, r) => drawCard(g, S, l, r),
   xText: (t, x) => t('xText', { n: Math.round(x) }),
   xMax: 9_999,
   scoreTypes: { play: 'indus_play', weekly: 'indus_weekly' },
