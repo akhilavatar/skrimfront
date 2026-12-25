@@ -32,6 +32,7 @@ import { RailLiveCard } from '../components/rail/RailLiveCard';
 import { RailShareSheet } from '../components/rail/RailShareSheet';
 import { RailSharingBar, useRailSharing } from '../components/rail/RailSharingBar';
 import type { RailMapMarker } from '../components/rail/RailMap';
+import { can3D, prefers3D, setPrefers3D, RAIL_3D_KEY } from '../lib/threeD';
 
 const RailMap = lazy(() => import('../components/rail/RailMap'));
 import { useT } from '../lib/rail/i18n';
@@ -47,6 +48,10 @@ export default function RailTrainScreen() {
   const [showMap, setShowMap] = useState(false);
   const [route, setRoute] = useState<RailRoute | null | undefined>(undefined);
   const [mapCfg, setMapCfg] = useState<RailMapSettings>({ pmtilesUrl: null, glyphsUrl: null });
+  // 3D round R1: the map starts flat; 3D is a choice remembered on this phone.
+  const [able3d] = useState(can3D);
+  const [map3d, setMap3d] = useState(() => prefers3D(RAIL_3D_KEY, false));
+  const toggle3d = () => setMap3d((v) => { setPrefers3D(!v, RAIL_3D_KEY); return !v; });
   const [live, setLive] = useState<LiveView | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const sharing = useRailSharing();
@@ -254,8 +259,18 @@ export default function RailTrainScreen() {
                     glyphsUrl={mapCfg.glyphsUrl}
                     label={t('mapLabel', { n: train.number })}
                     className="h-72"
+                    mode3d={able3d && map3d}
+                    nextCode={live?.state === 'running' ? live.nextCode : null}
                   />
                 </Suspense>
+              )}
+              {able3d && route !== undefined && (
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={toggle3d} aria-pressed={map3d} className="min-h-11 rounded-full bg-white/10 hover:bg-white/15 px-4 text-sm font-bold">
+                    {map3d ? t('mapFlat') : t('map3d')}
+                  </button>
+                  {map3d && <p className="text-xs text-white/60 flex-1">{t('map3dHint')}</p>}
+                </div>
               )}
               {route === null && <p className="text-xs text-white/60">{t('noRoute')}</p>}
               {route?.kind === 'mixed' && <p className="text-xs text-white/60">{t('routeMixed')}</p>}

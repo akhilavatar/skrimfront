@@ -24,33 +24,10 @@ export interface SceneContext { pick(id: string): void }
 export type SceneLoader<D> = () => Promise<{ create(canvas: HTMLCanvasElement, d: D, ctx: SceneContext): SceneHandle<D> }>;
 export interface SceneItem { id: string; label: string; active?: boolean }
 
-const PREF_KEY = 'skrim_jyotish_3d';
-
-/** Whether this device should get 3D at all (motion, speed and WebGL). */
-export function can3D(): boolean {
-  try {
-    if (typeof window === 'undefined') return false;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return false;
-    const nav = navigator as Navigator & { deviceMemory?: number };
-    if ((nav.hardwareConcurrency || 4) <= 2) return false;
-    if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 2) return false;
-    const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') || c.getContext('webgl'));
-  } catch {
-    return false;
-  }
-}
-
-/** Whether 3D is wanted. `dflt` is used when the person never chose (Skrim Rail starts flat). */
-export function prefers3D(key = PREF_KEY, dflt = true): boolean {
-  try {
-    const v = localStorage.getItem(key);
-    return v === null ? dflt : v !== 'off';
-  } catch { return dflt; }
-}
-export function setPrefers3D(on: boolean, key = PREF_KEY): void {
-  try { localStorage.setItem(key, on ? 'on' : 'off'); } catch { /* storage blocked */ }
-}
+// 3D round R1: the device check and the 2D/3D choice live in lib/threeD.ts,
+// shared with Skrim Rail; re-exported here for the Jyotish screens.
+import { can3D, prefers3D, setPrefers3D, JYOTISH_3D_KEY as PREF_KEY } from '../../lib/threeD';
+export { can3D, prefers3D, setPrefers3D };
 
 export type Words = (key: string, english: string) => string;
 const plain: Words = (_k, en) => en;
