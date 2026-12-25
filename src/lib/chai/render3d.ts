@@ -44,6 +44,35 @@ export function create3D(canvas: HTMLCanvasElement, l: ChaiLevel, opts: RenderOp
     scene.add(box(3.6, h, 3, i % 2 ? pl.wall : '#e7e5e4', i * 4, h / 2, -14 - (i & 1)));
     if (!low && l.night) scene.add(box(0.8, 0.6, 0.05, '#fde68a', i * 4 - 0.8, h * 0.6, -12.45 - (i & 1)));
   }
+  // what is across the street at each place, kept behind the customers
+  const across = new THREE.Group(); across.position.z = -9; scene.add(across);
+  const add = (...o: THREE.Object3D[]) => across.add(...o);
+  switch (pl.look) {
+    case 'college': {
+      add(box(0.6, 4, 0.6, '#b91c1c', -3, 2, 0), box(0.6, 4, 0.6, '#b91c1c', 3, 2, 0), box(7, 0.9, 0.7, '#7f1d1d', 0, 4.3, 0));
+      for (const x of [-7, -5.5, 5.5, 7]) add(cyl(0.15, 0.2, 2, '#78350f', x, 1, 0.5), new THREE.Mesh(keep(new THREE.SphereGeometry(1.1, 8, 8)), mat('#15803d')).translateX(x).translateY(2.6).translateZ(0.5));
+      break;
+    }
+    case 'busstand': {
+      add(box(8, 0.12, 2.2, '#0f766e', 0, 2.6, 0.3), box(8, 0.3, 0.2, '#e5e7eb', 0, 0.5, 1.2));
+      for (const x of [-3.8, 0, 3.8]) add(box(0.12, 2.6, 0.12, '#57534e', x, 1.3, -0.6));
+      add(box(9, 2.6, 2.4, '#dc2626', 9, 1.6, 0), box(8.6, 0.8, 2.42, '#fde68a', 9, 2.1, 0));
+      break;
+    }
+    case 'station': {
+      add(box(30, 0.9, 4, '#a8a29e', 0, 0.45, 0), box(30, 0.15, 4.5, '#b91c1c', 0, 4, 0));
+      for (let x = -13; x <= 13; x += 4.5) add(box(0.2, 3.1, 0.2, '#57534e', x, 2.45, -1.8));
+      add(box(24, 2.8, 2.8, '#1d4ed8', 2, 2.3, -3.6), box(24, 0.5, 2.82, '#facc15', 2, 2.9, -3.6));
+      break;
+    }
+    case 'office': {
+      for (const [x, h] of [[-8, 14], [-3, 18], [3, 12], [8, 16]] as const) {
+        add(box(4, h, 4, '#93c5fd', x, h / 2, -2));
+        if (!low) for (let y = 1; y < h; y += 1.6) add(box(4.02, 0.1, 4.02, '#e0f2fe', x, y, -2));
+      }
+      break;
+    }
+  }
   // the tapri: a wooden counter in front of you, a tin roof edge above, a shelf with stoves
   const stall = opts.stall ?? '#b45309';
   scene.add(box(5.2, 1.0, 0.7, stall, 0, 0.5, -0.9), box(5.4, 0.08, 0.8, '#78350f', 0, 1.04, -0.9));

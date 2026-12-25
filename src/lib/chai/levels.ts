@@ -12,7 +12,7 @@ import { weeklyRushOf } from './daily';
 export { PLACE_SIZE };
 export const PLACE_COUNT = 10;
 /** Places whose rush hours are made so far. */
-export const PLACES_MADE = 1;
+export const PLACES_MADE = 5;
 
 const base: RushPlan = { n: 4, stoves: 1, menu: [0], snacks: [], gap: 6, patience: 14, fika: 0, snack: 0 };
 const lv = (id: number, p: Partial<RushPlan>, goal: Goal, o: Partial<ChaiLevel> = {}) => () => rush(id, 1, 1000 + id, { ...base, ...p }, goal, { kind: id % 10 === 0 ? 'challenge' : 'normal', ...o });
