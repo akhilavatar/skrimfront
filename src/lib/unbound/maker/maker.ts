@@ -204,6 +204,8 @@ export function makeCase(n: number, opts: MakeOpts = {}): CaseDef {
     rescue: `${crime.id === 'missingchild' ? 'The child is' : `${victimName.split(' ')[0]} is`} inside ${pn(culpritPlace)}. Get past the guards and bring everyone out safely.`,
   }[kind];
   const move = { kind, place: culpritPlace, text: moveText, fights, chase: kind === 'rescue' ? undefined : hasChase ? chaseKind : undefined, rescue: kind === 'rescue' ? int(r, 1, 3) : undefined } as CaseDef['move'];
+  // the whole city (district 10): each boss case also hides a device to make safe
+  if (district === 10 && boss) { move.defuse = 1; move.text += ' The gang has hidden a device nearby: make it safe too.'; }
   if (move.chase === 'boat' && !water) move.chase = 'foot';
 
   // court: the evidence chain, then three defence questions

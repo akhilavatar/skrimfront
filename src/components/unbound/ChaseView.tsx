@@ -169,17 +169,17 @@ export function StakeoutView({ seed, name, t, onDone }: { seed: number; name: st
 
 // ---------------------------------------------------------------- rescue
 
-export function RescueView({ n, t, onDone }: { n: number; t: TFn; onDone: () => void }) {
+export function RescueView({ n, t, onDone, evacuate = false }: { n: number; t: TFn; onDone: () => void; evacuate?: boolean }) {
   const [safe, setSafe] = useState(0);
   return (
     <div className="mt-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 p-3">
-      <p className="text-white font-black text-sm">🤝 {t('rescueTitle')}</p>
-      <p className="text-white/75 text-xs mt-1">{t('rescueLine')}</p>
+      <p className="text-white font-black text-sm">{evacuate ? '📢' : '🤝'} {t(evacuate ? 'evacTitle' : 'rescueTitle')}</p>
+      <p className="text-white/75 text-xs mt-1">{t(evacuate ? 'evacLine' : 'rescueLine')}</p>
       <div className="flex flex-wrap gap-2 mt-3">
         {Array.from({ length: n }, (_, i) => (
           <button key={i} disabled={i < safe || i > safe} onClick={() => { const v = safe + 1; setSafe(v); if (v >= n) onDone(); }}
             className={`px-3 py-2 rounded-xl text-xs font-bold ${i < safe ? 'bg-emerald-500 text-black' : i === safe ? 'bg-white/15 text-white' : 'bg-white/5 text-white/40'}`}>
-            {i < safe ? `✓ ${t('rescueSafe')}` : t('rescueHelp', { n: i + 1 })}
+            {i < safe ? `✓ ${t('rescueSafe')}` : t(evacuate ? 'evacHelp' : 'rescueHelp', { n: i + 1 })}
           </button>
         ))}
       </div>
