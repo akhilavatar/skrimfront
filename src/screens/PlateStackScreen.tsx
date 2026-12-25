@@ -13,7 +13,10 @@ import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { usePlateT } from '../lib/plate/i18n';
 import { dishOf, type DishKind } from '../lib/plate/dishes';
-import { getPlate, platesAvailable, WEDDING_SIZE } from '../lib/plate/levels';
+import { getPlate, platesAvailable, WEDDING_SIZE, WEDDINGS_MADE } from '../lib/plate/levels';
+import { dailyPlate, encode, plateDay } from '../lib/plate/daily';
+import { unlockAfter, type Unlock } from '../lib/plate/unlocks';
+import { fetchDailyToday, sendDaily, type DailyResult, type DailyToday } from '../lib/replayDailyApi';
 import { cachedAll, levelOpen, loadAll, nextInWedding, saveLevel, starsAt, totalStars, UNLOCK_AFTER, weddingOpen, type PlateProgress } from '../lib/plate/progress';
 import { WEDDINGS, weddingLook } from '../lib/plate/weddings';
 import { DT, goalProgress, initState, inReach, justMadeIt, maxLean, result as resultOf, step, towerHeight, type Input, type PlateDef, type PlateState, type Result } from '../lib/plate/sim';
@@ -37,9 +40,13 @@ function goalText(t: (k: string, v?: Record<string, string | number>) => string,
 
 // ---------------------------------------------------------------- one plate
 
-function PlateView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: PlateProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+function PlateView({ levelNo, daily, all, onSaved, onMap, onNext }: { levelNo: number; daily?: boolean; all: PlateProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t } = usePlateT();
-  const plate = levelNo <= platesAvailable() ? getPlate(levelNo) : null;
+  const [day] = useState(() => plateDay(Date.now()));
+  const [plate] = useState(() => (daily ? dailyPlate(day, WEDDINGS_MADE) : levelNo <= platesAvailable() ? getPlate(levelNo) : null));
+  const [unlock, setUnlock] = useState<Unlock>(null);
+  const [dailyRes, setDailyRes] = useState<DailyResult | null>(null);
+  const [dailyErr, setDailyErr] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const stRef = useRef<PlateState | null>(plate ? initState(plate) : null);
@@ -78,9 +85,18 @@ function PlateView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; 
     setRes(r);
     setPhase('result');
     sound().table(r.stars);
+    if (daily) {
+      // the daily plate: the server replays the recorded taps and writes the score itself
+      setDailyRes(null); setDailyErr(null);
+      sendDaily('plate', day, encode(record.current)).then(setDailyRes).catch((e: Error) => setDailyErr(e.message));
+      return;
+    }
     void scorePlay.submitFinalScore(r.score, { level: levelNo, won: r.won });
-    if (r.won) void saveLevel(levelNo, r.stars as 1 | 2 | 3, r.score).then(onSaved).catch(() => {});
-  }, [plate, levelNo, scorePlay, onSaved]);
+    if (r.won) {
+      if (!starsAt(all, levelNo)) setUnlock(unlockAfter(levelNo));
+      void saveLevel(levelNo, r.stars as 1 | 2 | 3, r.score).then(onSaved).catch(() => {});
+    }
+  }, [plate, levelNo, scorePlay, onSaved, daily, day, all]);
 
   const push = (inp: { a: 'd' } | { a: 't'; v: number }) => {
     const st = stRef.current; if (!st) return;
@@ -164,8 +180,8 @@ function PlateView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; 
     if (!plate) return;
     stRef.current = initState(plate);
     queue.current = []; record.current = []; lastTilt.current = 0;
-    setRes(null);
-    scorePlay.beginSession();
+    setRes(null); setUnlock(null);
+    if (!daily) scorePlay.beginSession();
     setPhase('playing');
   };
 
@@ -197,7 +213,7 @@ function PlateView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; 
       <div className="absolute top-0 inset-x-0 p-3 pt-[calc(env(safe-area-inset-top)+0.5rem)] flex items-start gap-2 pointer-events-none">
         <button onClick={onMap} onPointerDown={(e) => e.stopPropagation()} aria-label={t('back')} className="pointer-events-auto w-10 h-10 rounded-full bg-black/40 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
         <div className="flex-1 rounded-2xl bg-black/45 px-3 py-2">
-          <p className="text-white font-black text-sm">{t('plate', { n: levelNo })} · {st.phase === 'walk' || st.phase === 'done' ? t('phaseWalk') : t('phaseBuffet')}</p>
+          <p className="text-white font-black text-sm">{daily ? t('dailyTitle') : t('plate', { n: levelNo })} · {st.phase === 'walk' || st.phase === 'done' ? t('phaseWalk') : t('phaseBuffet')}</p>
           <p className="text-white/80 text-xs">{goalText(t, plate)}</p>
           <div className="mt-1 h-1.5 rounded-full bg-white/15 overflow-hidden"><div className="h-full bg-amber-300" style={{ width: `${goalProgress(plate, st) * 100}%` }} /></div>
         </div>
@@ -221,9 +237,12 @@ function PlateView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; 
         <div className="absolute inset-0 flex items-center justify-center bg-black/40 p-6" onPointerDown={(e) => e.stopPropagation()}>
           <div className="w-full max-w-sm rounded-3xl bg-[#1c1917] border border-white/10 p-5 text-center">
             <p className="text-white/60 text-xs">{look.hall}</p>
-            <h2 className="text-white font-black text-xl mt-1">{t('plate', { n: levelNo })}</h2>
+            <h2 className="text-white font-black text-xl mt-1">{daily ? t('dailyTitle') : t('plate', { n: levelNo })}</h2>
+            {daily && <p className="text-white/60 text-xs mt-1">{t('dailyLine')}</p>}
             <p className="text-amber-200 text-sm mt-2">{goalText(t, plate)}</p>
             {plate.kind === 'challenge' && <p className="text-pink-300 text-xs mt-1">{t('challenge')}</p>}
+            {plate.kind === 'boss' && <p className="text-pink-300 text-xs mt-1">{t('boss')}</p>}
+            {plate.kind === 'finale' && <p className="text-pink-300 text-xs mt-1">{t('finale')}</p>}
             {help && (
               <div className="mt-4 text-left text-white/75 text-xs space-y-1.5">
                 <p className="font-bold text-white">{t('helpTitle')}</p>
@@ -244,12 +263,17 @@ function PlateView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; 
             <p className="text-white/80 text-sm mt-3">{t('onPlate', { n: res.onPlate })} · {t('height', { n: res.height })}</p>
             <p className="text-white/55 text-xs mt-1">{t('spilled', { n: res.spilled })} · {t('missed', { n: res.missed })}</p>
             <p className="text-white font-black mt-2">{t('score', { n: res.score.toLocaleString('en-IN') })}</p>
+            {daily && !dailyRes && !dailyErr && <p className="text-white/50 text-xs mt-1">{t('dailyChecking')}</p>}
+            {daily && dailyRes && <p className="text-white/80 text-xs mt-1">{dailyRes.won ? t('dailyChecked', { r: dailyRes.rank ?? '–', n: dailyRes.players }) : t('dailyNotWon')}</p>}
+            {daily && dailyRes?.coinsAwarded ? <p className="text-amber-300 text-sm font-bold mt-1">{t('coins', { n: dailyRes.coinsAwarded })}</p> : null}
+            {daily && dailyErr && <p className="text-red-300 text-xs mt-1">{dailyErr === 'offline' ? t('dailyOffline') : dailyErr === 'signin' ? t('dailySignin') : dailyErr}</p>}
+            {unlock && <p className="mt-3 rounded-xl bg-amber-300/15 text-amber-100 text-xs p-2">🎁 {unlock.kind === 'dish' ? t('newDish', { d: unlock.name }) : t('newHall', { w: unlock.who })}</p>}
             {scorePlay.saveState === 'saving' && <p className="text-white/50 text-xs mt-1">{t('saving')}</p>}
             {scorePlay.coinsAwarded ? <p className="text-amber-300 text-sm font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
             {scorePlay.saveState === 'failed' && <p className="text-red-300 text-xs mt-1">{scorePlay.saveMessage ?? t('saveFailed')}</p>}
             <div className="mt-5 grid grid-cols-2 gap-2">
               <button onClick={start} className="py-3 rounded-2xl bg-white/10 text-white font-bold">{t('again')}</button>
-              {res.won && levelNo < platesAvailable() ? <button onClick={onNext} className="py-3 rounded-2xl bg-amber-300 text-black font-black">{t('next')}</button>
+              {!daily && res.won && levelNo < platesAvailable() ? <button onClick={onNext} className="py-3 rounded-2xl bg-amber-300 text-black font-black">{t('next')}</button>
                 : <button onClick={onMap} className="py-3 rounded-2xl bg-amber-300 text-black font-black">{t('map')}</button>}
             </div>
           </div>
@@ -263,10 +287,16 @@ function PlateView({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; 
 
 // ---------------------------------------------------------------- the map
 
-function PlateMap({ all, onPlay }: { all: PlateProgress; onPlay: (n: number) => void }) {
+function PlateMap({ all, onPlay, onDaily }: { all: PlateProgress; onPlay: (n: number) => void; onDaily: () => void }) {
   const { t } = usePlateT();
+  const [today, setToday] = useState<DailyToday | null>(null);
+  useEffect(() => { fetchDailyToday('plate').then(setToday).catch(() => {}); }, []);
   return (
     <div className="flex-1 overflow-y-auto px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] max-w-xl mx-auto w-full space-y-4">
+      <button onClick={onDaily} className="w-full text-left rounded-2xl bg-gradient-to-r from-rose-500/40 to-amber-400/30 border border-amber-200/30 p-4">
+        <p className="text-white font-black">🍽️ {t('dailyTitle')}</p>
+        <p className="text-white/70 text-xs mt-0.5">{today?.mine ? t('dailyBest', { s: today.mine.score.toLocaleString('en-IN'), r: today.rank ?? '–', n: today.players }) : t('dailyLine')}</p>
+      </button>
       <p className="text-amber-200 text-sm font-bold">{t('totalStars', { n: totalStars(all) })}</p>
       {WEDDINGS.map((w) => {
         const open = weddingOpen(all, w.n);
@@ -310,7 +340,8 @@ export default function PlateStackScreen() {
   const navigate = useNavigate();
   const [all, setAll] = useState<PlateProgress>(cachedAll);
   const levelParam = params.get('level');
-  const playing = Number(levelParam) || 0;
+  const daily = levelParam === 'daily';
+  const playing = daily ? 1 : Number(levelParam) || 0;
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
   useEffect(() => { reload(); }, [reload]);
   const play = (n: number) => nav.openLevel({ level: String(n) });
@@ -318,7 +349,7 @@ export default function PlateStackScreen() {
   return (
     <div className="h-[100dvh] bg-[#1c1310] flex flex-col overflow-hidden">
       {playing > 0 ? (
-        <PlateView key={levelParam ?? playing} levelNo={playing} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+        <PlateView key={levelParam ?? playing} levelNo={playing} daily={daily} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
         <>
           <div className="flex items-center gap-3 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 max-w-xl mx-auto w-full">
@@ -329,7 +360,7 @@ export default function PlateStackScreen() {
             </div>
             <button onClick={() => navigate('/games/leaderboard')} aria-label={t('leaderboard')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
           </div>
-          <PlateMap all={all} onPlay={play} />
+          <PlateMap all={all} onPlay={play} onDaily={() => nav.openLevel({ level: 'daily' })} />
         </>
       )}
     </div>

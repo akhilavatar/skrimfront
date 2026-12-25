@@ -1,14 +1,19 @@
 /**
  * Shaadi Plate Stack — the plates. The first plates of wedding 1 (the
  * neighbourhood wedding hall) are made by hand to teach the drop and the
- * walk; the plate maker comes in round 3. The number of plates is never
- * shown to players.
+ * walk; the rest come from the plate maker (maker.ts), with a seed from the
+ * seed table when the checker turned the first one down. The number of
+ * plates is never shown to players.
  */
 import type { Bump, Goal, PlateDef } from './sim';
 import type { DishKind } from './dishes';
+import { makePlate, WEDDING_SIZE } from './maker';
+import { SEEDS } from './seeds';
 
-export const WEDDING_SIZE = 1_000;
+export { WEDDING_SIZE };
 export const WEDDING_COUNT = 10;
+/** Weddings whose plates are made so far. */
+export const WEDDINGS_MADE = 1;
 
 const line = (kinds: DishKind[], start = 1.5, gap = 1.3) => kinds.map((kind, i) => ({ kind, at: start + i * gap }));
 const kid = (at: number, push: number): Bump => ({ at, push, who: 'kid' });
@@ -33,11 +38,17 @@ export const HAND_MADE: PlateDef[] = [
   plate(12, ['rice', 'dal', 'samosa', 'jalebi', 'laddoo', 'gulab'], { kind: 'sweets', n: 3 }, 700, [kid(250, 0.6), { at: 500, push: -0.5, who: 'photographer' }]),
 ];
 
-/** Weddings whose plates are made so far (the plate maker adds the rest in round 3). */
-export function platesAvailable(): number { return HAND_MADE.length; }
+/** How many plates exist so far: 1,000 for each wedding that is made (players never see this number). */
+export function platesAvailable(): number { return WEDDINGS_MADE * WEDDING_SIZE; }
 
+const cache = new Map<number, PlateDef>();
 export function getPlate(n: number): PlateDef {
   if (!Number.isInteger(n) || n < 1 || n > platesAvailable()) throw new Error(`No plate ${n}`);
-  return HAND_MADE[n - 1];
+  const hit = cache.get(n); if (hit) return hit;
+  const w = Math.ceil(n / WEDDING_SIZE), local = n - (w - 1) * WEDDING_SIZE;
+  const p = n <= HAND_MADE.length ? HAND_MADE[n - 1] : makePlate(w, local, SEEDS[n] ?? 0);
+  if (cache.size > 300) cache.clear();
+  cache.set(n, p);
+  return p;
 }
 export const weddingOf = (n: number) => Math.ceil(n / WEDDING_SIZE);

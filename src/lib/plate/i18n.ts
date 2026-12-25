@@ -61,6 +61,18 @@ export const T: Record<string, Row> = {
   off: ['Off'],
   noPlate: ['This plate isn\'t ready yet.'],
   justMadeIt: ['Just made it!'],
+  boss: ['Mega buffet: 30 dishes come past. Take only what holds.'],
+  finale: ['The wedding finale: the longest buffet and the busiest hall.'],
+  newDish: ['New on the buffet: {d}'],
+  newHall: ['New in the hall: {w}'],
+  dailyTitle: ['Today\'s plate'],
+  dailyLine: ['The same plate for everyone today. Your taps are checked on the server.'],
+  dailyBest: ['Your best today: {s} · rank {r} of {n}'],
+  dailyChecking: ['Checking your plate…'],
+  dailyChecked: ['Checked! You\'re rank {r} of {n} today.'],
+  dailyNotWon: ['Counted as a try. Win it to get on today\'s board.'],
+  dailyOffline: ['You\'re offline, so this plate wasn\'t checked.'],
+  dailySignin: ['Sign in to put today\'s plate on the board.'],
 };
 
 const IDX: Record<string, number> = { en: 0, hi: 1, te: 2, ta: 3, kn: 4 };
