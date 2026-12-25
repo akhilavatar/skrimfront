@@ -84,7 +84,7 @@ export function create3D(canvas: HTMLCanvasElement, l: RoverLevel, opts: RenderO
     pm.compose(pv, pq, psc); pebbles.setMatrixAt(i, pm);
   }
   scene.add(pebbles);
-  for (const zn of l.zones) if (zn.kind === 'steep') for (let k = 0; k < (low ? 3 : 8); k++) {
+  for (const zn of l.zones) if (zn.kind === 'steep') for (let k = 0; k < (low ? 0 : 8); k++) {
     const a2 = rnd() * Math.PI * 2, rr = zn.r * (1.15 + rnd() * 0.3);
     const m = new THREE.Mesh(pebbleGeo, mat('#6b6b72')); m.scale.setScalar(1.5 + rnd() * 2); m.position.copy(W(zn.x + Math.cos(a2) * rr, zn.z + Math.sin(a2) * rr, 0.1)); scene.add(m);
   }

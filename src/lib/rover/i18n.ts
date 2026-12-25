@@ -1,9 +1,11 @@
 /**
- * Chandrayaan Rover Run — the game's own text (English; Hindi, Telugu, Tamil
- * and Kannada join in round 7). The shared buttons and panels come from the
- * arcade kit (lib/arcade/i18n.ts), already in all five languages.
+ * Chandrayaan Rover Run — the game's own text in English, with Hindi,
+ * Telugu, Tamil and Kannada in i18nLangs.ts (for a native speaker to check).
+ * The shared buttons and panels come from the arcade kit (lib/arcade/i18n.ts),
+ * already in all five languages.
  */
 import { makeText, type Row } from '../arcade/i18n';
+import { LANG_ROWS } from './i18nLangs';
 
 const OWN: Record<string, Row> = {
   title: ['Chandrayaan Rover Run'],
@@ -41,6 +43,7 @@ const OWN: Record<string, Row> = {
   pick_panel: ['Solar panel'], panel_blue: ['Blue'], panel_black: ['Black'], panel_teal: ['Teal'], panel_purple: ['Purple'], panel_copper: ['Copper'],
   pick_wheel: ['Wheels'], wheel_grey: ['Grey'], wheel_black: ['Black'], wheel_silver: ['Silver'], wheel_orange: ['Orange'], wheel_blue: ['Blue'],
   go: ['GO'], stop: ['STOP'],
+  draft: ['Draft: not yet checked by an expert'],
   battery: ['Battery'], speed: ['{n} m/s'], samplesLeft: ['{n} left'], homeNow: ['All samples: head home'],
   dark: ['Dark in {n} s'], slowHere: ['Slope: go slowly'], cold: ['Cold shadow'],
   mapCam: ['Map view'], chaseCam: ['Behind the rover'],
@@ -59,5 +62,7 @@ const OWN: Record<string, Row> = {
   groupText: ['Group challenge in Chandrayaan Rover Run: drive this route and add your score to the board.'],
   xText: ['{n} s'],
 };
+
+for (const [k, row] of Object.entries(LANG_ROWS)) if (OWN[k]) OWN[k] = [OWN[k][0], ...row];
 
 export const { T, tr, useT } = makeText(OWN);
