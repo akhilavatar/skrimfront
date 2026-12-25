@@ -8,7 +8,8 @@ import { makeShare } from '../arcade/share';
 import { getLine, levelsAvailable, LINE_SIZE, LINES_MADE } from './levels';
 import { dailyLine, weeklyLine } from './daily';
 import { unlockText } from './unlocks';
-import { PAINT_GROUP } from './paints';
+import { PAINT_GROUP, paintOf } from './paints';
+import { drawCard, makeBulletClip } from './clip';
 import { lineLook } from './lines';
 import { useT } from './i18n';
 import type { LineDef } from './sim';
@@ -37,6 +38,8 @@ export const BULLET: ArcadeSpec<LineDef> = {
   Play: BulletPlay,
   settingsKey: 'bullet_settings_v1',
   picks: [PAINT_GROUP],
+  cardArt: (g, S, _l, _r, s) => drawCard(g, S, paintOf(s.picks.paint)),
+  clip: makeBulletClip,
   xText: (t, x) => t('xText', { n: x.toFixed(1) }),
   xMax: 10,
   scoreTypes: { play: 'bullet_play', weekly: 'bullet_weekly' },
