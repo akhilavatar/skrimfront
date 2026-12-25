@@ -27,7 +27,7 @@ export function create3D(canvas: HTMLCanvasElement, l: ChaiLevel, opts: RenderOp
   scene.fog = new THREE.Fog(sky, 14, low ? 40 : 60);
   scene.add(new THREE.HemisphereLight('#ffffff', pl.ground, l.night ? 0.6 : 1.05));
   const sun = new THREE.DirectionalLight('#fff7ed', l.night ? 0.3 : 0.8); sun.position.set(-6, 12, 4); scene.add(sun);
-  const bulb = new THREE.PointLight('#fde68a', l.night ? 2.2 : 0.6, 9); bulb.position.set(0, 2.6, 0.3); scene.add(bulb);
+  const bulb = new THREE.PointLight('#fde68a', l.night ? 2.2 : 0.6, 9); bulb.position.set(0, 2.6, 0.3); if (!low || l.night) scene.add(bulb);
   const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 200);
   camera.position.set(0, 2.25, 2.6); camera.lookAt(0, 0.9, -1.6);
   const disposables: { dispose(): void }[] = [];
@@ -39,7 +39,8 @@ export function create3D(canvas: HTMLCanvasElement, l: ChaiLevel, opts: RenderOp
 
   // the street
   const ground = new THREE.Mesh(keep(new THREE.PlaneGeometry(200, 200)), mat(l.rain ? '#57534e' : pl.ground)); ground.rotation.x = -Math.PI / 2; scene.add(ground);
-  for (let i = -5; i <= 5; i++) {
+  // on the Light setting, fewer buildings across the street
+  for (let i = low ? -3 : -5; i <= (low ? 3 : 5); i++) {
     const h = 3 + ((i * 7 + l.seed) % 5);
     scene.add(box(3.6, h, 3, i % 2 ? pl.wall : '#e7e5e4', i * 4, h / 2, -14 - (i & 1)));
     if (!low && l.night) scene.add(box(0.8, 0.6, 0.05, '#fde68a', i * 4 - 0.8, h * 0.6, -12.45 - (i & 1)));
