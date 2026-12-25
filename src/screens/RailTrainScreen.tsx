@@ -1,15 +1,19 @@
 /**
  * Skrim Rail round 3 — one train: its run days and timetable, every stop
  * with arrival, departure, the stop's length, the day number past midnight
- * and the distance. A stop opens its station. Later rounds add the map,
- * where the train is now, sharing your place and alerts.
+ * and the distance. A stop opens its station.
+ * Round 4: the route on a map (opened on tap; the map code loads only then).
+ * Later rounds add where the train is now, sharing your place and alerts.
  */
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { TrainFront } from 'lucide-react';
+import { Map as MapIcon, TrainFront } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { RailHeader } from '../components/rail/RailHeader';
-import { getTrain, RailApiError, type StopRow, type TrainSummary } from '../lib/railApi';
+import { getRailStatusCached, getRoute, getTrain, RailApiError, type RailMapSettings, type RailRoute, type StopRow, type TrainSummary } from '../lib/railApi';
+import type { RailMapMarker } from '../components/rail/RailMap';
+
+const RailMap = lazy(() => import('../components/rail/RailMap'));
 import { useT } from '../lib/rail/i18n';
 import { runDaysLabel, stopClock } from '../lib/rail/format';
 
@@ -20,6 +24,19 @@ export default function RailTrainScreen() {
   const [data, setData] = useState<{ train: TrainSummary; stops: StopRow[] } | null>(null);
   const [err, setErr] = useState<{ msg: string; missing: boolean } | null>(null);
   const [reload, setReload] = useState(0);
+  const [showMap, setShowMap] = useState(false);
+  const [route, setRoute] = useState<RailRoute | null | undefined>(undefined);
+  const [mapCfg, setMapCfg] = useState<RailMapSettings>({ pmtilesUrl: null, glyphsUrl: null });
+  const markers = useMemo<RailMapMarker[]>(() => [], []);
+
+  useEffect(() => {
+    if (!showMap || route !== undefined) return;
+    let live = true;
+    Promise.all([getRoute(number), getRailStatusCached().catch(() => null)])
+      .then(([r, st]) => { if (!live) return; setRoute(r); if (st) setMapCfg(st.map); })
+      .catch(() => { if (live) setRoute(null); });
+    return () => { live = false; };
+  }, [showMap, number, route]);
 
   useEffect(() => {
     let live = true;
@@ -47,6 +64,32 @@ export default function RailTrainScreen() {
             <span className="rounded-full bg-white/10 px-3 py-1">{t('stops', { n: data.stops.length })}</span>
             {data.stops[data.stops.length - 1]?.km != null && <span className="rounded-full bg-white/10 px-3 py-1">{t('km', { n: Math.round(data.stops[data.stops.length - 1].km!) })}</span>}
           </div>
+
+          <button type="button" onClick={() => setShowMap((v) => !v)} aria-expanded={showMap} className="self-start min-h-11 rounded-full bg-white/10 hover:bg-white/15 px-4 flex items-center gap-2 text-sm font-bold">
+            <MapIcon className="w-4 h-4 text-neon-blue" aria-hidden /> {showMap ? t('hideMap') : t('showMap')}
+          </button>
+          {showMap && (
+            <section aria-label={t('map')} className="flex flex-col gap-2">
+              {route === undefined ? (
+                <div className="h-64 rounded-3xl bg-white/5 animate-pulse" role="status" aria-label={t('map')} />
+              ) : (
+                <Suspense fallback={<div className="h-64 rounded-3xl bg-white/5 animate-pulse" role="status" aria-label={t('map')} />}>
+                  <RailMap
+                    points={route?.points ?? []}
+                    stops={data.stops}
+                    markers={markers}
+                    pmtilesUrl={mapCfg.pmtilesUrl}
+                    glyphsUrl={mapCfg.glyphsUrl}
+                    label={t('mapLabel', { n: train.number })}
+                    className="h-72"
+                  />
+                </Suspense>
+              )}
+              {route === null && <p className="text-xs text-white/60">{t('noRoute')}</p>}
+              {route?.kind === 'mixed' && <p className="text-xs text-white/60">{t('routeMixed')}</p>}
+              {route?.kind === 'straight' && <p className="text-xs text-white/60">{t('routeStraight')}</p>}
+            </section>
+          )}
 
           <section aria-label={t('timetable')} className="rounded-3xl bg-white/[0.03] border border-white/10 overflow-hidden">
             <h2 className="px-4 pt-3 pb-2 text-xs uppercase tracking-wider text-white/50">{t('timetable')}</h2>

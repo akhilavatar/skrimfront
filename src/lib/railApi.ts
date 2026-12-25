@@ -40,7 +40,8 @@ export async function railCall<T>(method: string, path: string, body?: unknown):
 
 // ---------------------------------------------------------------- round 3
 export interface RailSource { id: string; name: string; licence: string; attribution: string; url: string | null; version: string; importedAt: string }
-export interface RailStatus { enabled: true; sources: RailSource[]; counts: { stations: number; trains: number; routes: number } }
+export interface RailMapSettings { pmtilesUrl: string | null; glyphsUrl: string | null }
+export interface RailStatus { enabled: true; sources: RailSource[]; counts: { stations: number; trains: number; routes: number }; map: RailMapSettings }
 
 export interface TrainSummary {
   number: string;
@@ -61,7 +62,7 @@ export interface StationTrain { number: string; name: string; runDays: number; s
 export async function getRailStatus(): Promise<RailStatus | null> {
   try {
     const r = await railCall<{ success: true } & RailStatus>('GET', '/rail/status');
-    return { enabled: true, sources: r.sources, counts: r.counts };
+    return { enabled: true, sources: r.sources, counts: r.counts, map: r.map ?? { pmtilesUrl: null, glyphsUrl: null } };
   } catch (e) {
     if (e instanceof RailApiError && e.status === 404) return null;
     throw e;
@@ -81,6 +82,29 @@ export async function getTrain(number: string): Promise<{ train: TrainSummary; s
 export async function getStation(code: string): Promise<{ station: StationRow; trains: StationTrain[] }> {
   const r = await railCall<{ station: StationRow; trains: StationTrain[] }>('GET', `/rail/stations/${encodeURIComponent(code)}`);
   return { station: r.station, trains: r.trains };
+}
+
+// ---------------------------------------------------------------- round 4
+export interface RailRoute {
+  points: Array<[number, number]>;
+  /** Km along the line for each stop, in stop order; null where a stop has no map place. */
+  stopKm: Array<number | null>;
+  lengthKm: number;
+  kind: 'tracks' | 'mixed' | 'straight';
+  builtAt: string;
+}
+
+/** null when no route line has been built for this train yet. */
+export async function getRoute(number: string): Promise<RailRoute | null> {
+  const r = await railCall<{ route: RailRoute | null }>('GET', `/rail/trains/${encodeURIComponent(number)}/route`);
+  return r.route;
+}
+
+/** The status (with map settings) is asked once per app session. */
+let statusOnce: Promise<RailStatus | null> | null = null;
+export function getRailStatusCached(): Promise<RailStatus | null> {
+  if (!statusOnce) statusOnce = getRailStatus().catch((e) => { statusOnce = null; throw e; });
+  return statusOnce;
 }
 
 // ---------------------------------------------------------------- recent searches (this phone only)

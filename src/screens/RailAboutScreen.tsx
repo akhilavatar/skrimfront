@@ -26,6 +26,7 @@ export default function RailAboutScreen() {
       <RailHeader title={t('aboutData')} sub={t('title')} />
       <main className="px-4 pt-4 flex flex-col gap-4">
         <p className="text-sm text-white/80 leading-relaxed">{t('notAffiliated')}</p>
+        <p className="text-xs text-white/60 leading-relaxed">{t('mapCredits')}</p>
         {err && <p className="text-sm text-amber-200" role="alert">{err}</p>}
         {sources && (
           <ul className="flex flex-col gap-3">
