@@ -2,14 +2,17 @@
  * Bullet Train Sprint — the stations. The first stations of line 1 (the
  * practice line) are made by hand to teach power, coasting, braking to the
  * mark, speed limits and signals; the rest come from the station maker
- * (round 3). The number of stations is never shown to players.
+ * (maker.ts), with a seed from the seed table when the checker turned the
+ * first one down. The number of stations is never shown to players.
  */
 import { withPar, type Goal, type LineDef, type Zone } from './sim';
+import { makeStation } from './maker';
+import { SEEDS } from './seeds';
 
 export const LINE_SIZE = 1_000;
 export const LINE_COUNT = 10;
-/** Lines whose stations are made so far (the maker comes in round 3). */
-export const LINES_MADE = 0;
+/** Lines whose stations are made so far. */
+export const LINES_MADE = 1;
 
 const kmh = (k: number) => Math.round((k / 3.6) * 100) / 100;
 const lv = (id: number, stops: number[], o: Partial<LineDef> = {}, goal: Goal = { kind: 'stop' }): LineDef => ({
@@ -40,7 +43,8 @@ const cache = new Map<number, LineDef>();
 export function getLine(n: number): LineDef {
   if (!Number.isInteger(n) || n < 1 || n > levelsAvailable()) throw new Error(`No station ${n}`);
   const hit = cache.get(n); if (hit) return hit;
-  const l = withPar(HAND_MADE[n - 1]);
+  const ln = Math.ceil(n / LINE_SIZE), local = n - (ln - 1) * LINE_SIZE;
+  const l = n <= HAND_MADE.length ? withPar(HAND_MADE[n - 1]) : makeStation(ln, local, SEEDS[n] ?? 0);
   if (cache.size > 300) cache.clear();
   cache.set(n, l);
   return l;

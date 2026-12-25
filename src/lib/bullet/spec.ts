@@ -5,7 +5,9 @@
 import type { ArcadeSpec } from '../arcade/spec';
 import { makeProgress, kindAt } from '../arcade/progress';
 import { makeShare } from '../arcade/share';
-import { getLine, levelsAvailable, LINE_SIZE } from './levels';
+import { getLine, levelsAvailable, LINE_SIZE, LINES_MADE } from './levels';
+import { dailyLine, weeklyLine } from './daily';
+import { unlockText } from './unlocks';
 import { lineLook } from './lines';
 import { useT } from './i18n';
 import type { LineDef } from './sim';
@@ -24,8 +26,9 @@ export const BULLET: ArcadeSpec<LineDef> = {
   partColor: (n) => lineLook(n).color,
   levelsAvailable,
   getLevel: getLine,
-  // a challenge station from the first line until the maker comes (round 3)
-  weeklyLevel: () => getLine(Math.min(levelsAvailable(), 10)),
+  dailyLevel: (day) => dailyLine(day, LINES_MADE),
+  weeklyLevel: (week) => weeklyLine(week, LINES_MADE),
+  unlockText,
   kindOf: (l) => kindAt(((l.id - 1) % LINE_SIZE) + 1),
   goalText: (t, l) => (l.goal.kind === 'near' ? t('goal_near', { n: l.goal.m }) : t(`goal_${l.goal.kind}`)),
   helpKeys: ['help1', 'help2', 'help3'],
