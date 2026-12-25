@@ -12,7 +12,7 @@ import { weeklyDockingOf } from './daily';
 export { PLACE_SIZE };
 export const PLACE_COUNT = 10;
 /** Missions whose dockings are made so far. */
-export const PLACES_MADE = 1;
+export const PLACES_MADE = 5;
 
 function lv(id: number, start: Partial<DockLevel['start']>, goal: Goal, o: Partial<DockLevel> = {}): () => DockLevel {
   return () => withPar({
