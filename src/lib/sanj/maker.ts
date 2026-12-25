@@ -14,6 +14,7 @@ import { build, type Spec } from './levels';
 import { openSpots, type Look, type MapStyle } from './mapgen';
 import { rng } from './rng';
 import { SEED_SKIPS } from './skips';
+import { check } from './solver';
 
 export const REGION_SIZE = 1000;
 
@@ -108,7 +109,9 @@ export function makeFrom(o: { n: number; region: number; local: number; seed: nu
   let sp: Spec;
   if (!tpl) {
     // a district boss: Bhaari with a few Khokhle around; the finale adds more that keep coming
-    const groups: KhokhlaGroup[] = [{ kind: 'bhaari', count: 1 }, group(), group()];
+    // the very last mission, at the top of the Himalaya: Mahakhokhla, the great hollow one
+    const last = region === 10 && kind === 'finale';
+    const groups: KhokhlaGroup[] = [{ kind: last ? 'mahakhokhla' : 'bhaari', count: 1 }, group(), group()];
     const style: MapStyle = { w: 22, h: 14, clutter: 10, look: REGION_LOOK[region - 1] ?? 'city' };
     sp = kind === 'finale'
       ? { goal: 'clear', groups: [...groups, group()], waves: { groups: [group(), group(), group()], every: 14 }, time: 120, title: 'finale', style }
@@ -128,10 +131,24 @@ export function makeFrom(o: { n: number; region: number; local: number; seed: nu
   }
   const l = build(n, region, seed, sp, {
     team: ['doctor', 'farmer', 'engineer'],
-    items: { crackers: 2, traps: 2 },
+    // the last district of the Himalaya: the team carries the Sanjeevani mist
+    items: region === 10 && local > 900 ? { crackers: 2, traps: 2, mist: 2 } : { crackers: 2, traps: 2 },
     kind,
   });
   return addConditions(l, local, region, seed);
+}
+
+/**
+ * Endless outbreaks, after mission 10,000: missions from any region at full
+ * difficulty, one after another. They pay no coins and go on no board.
+ */
+export function endlessMission(n: number): LevelDef {
+  const region = 1 + (n * 7) % 10;
+  for (let k = 0; k < 10; k++) {
+    const l = makeFrom({ n: 0, region, local: 950 + (n % 49), seed: 900000 + n * 31 + k * 7, kind: 'normal' });
+    if (check(l).ok) return { ...l, title: 'endless' };
+  }
+  return { ...makeFrom({ n: 0, region: 1, local: 951, seed: 900001, kind: 'normal', template: 0 }), title: 'endless' };
 }
 
 /** The vehicle each region has most (more come with later regions). */

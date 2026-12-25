@@ -454,6 +454,69 @@ export const SCENES: Scene[] = [
     { who: 'narrator', text: 'Assam was free. The tea factory dried its first seeds, and the camp sent them to every region on the way.' },
     { who: 'anjali', text: 'Now, the Himalaya. The herb. The cure.' },
   ] },
+  // ---------------------------------------------------------------- region 10: The Himalaya
+  { id: 'r10-climb', at: 9001, when: 'before', title: 'Into the mountains', lines: [
+    { who: 'narrator', text: 'The road climbed through pine forests into the clouds. Snow lay on the peaks, and the air was thin and cold.' },
+    { who: 'tenzin', text: 'Walk slowly. The mountains reward patience.' },
+    { who: 'bhimanna', text: 'My knees disagree.' },
+  ] },
+  { id: 'r10-snow', at: 9050, when: 'before', title: 'The first snow', lines: [
+    { who: 'salma', text: 'Snow! It slows us down. It slows them down too, I hope.' },
+    { who: 'tenzin', text: 'It slows everyone. Keep moving.' },
+  ] },
+  { id: 'r10-apples', at: 9100, when: 'after', title: 'The apple orchard village', lines: [
+    { who: 'elder', text: 'You came all the way from the south? For us?' },
+    { who: 'anjali', text: 'For everyone. And there’s a camp waiting, with a school, a kitchen and a nurse.' },
+    { who: 'mitali', text: 'And hot water, if Lakhan has fixed the heater.' },
+  ] },
+  { id: 'r10-bridge', at: 9200, when: 'before', title: 'The rope bridge', lines: [
+    { who: 'tenzin', text: 'The rope bridge is old but strong. One at a time.' },
+  ] },
+  { id: 'r10-pass', at: 9333, when: 'before', title: 'The pass', lines: [
+    { who: 'narrator', text: 'At the top of the pass there was only wind and stone. Below lay a valley of terraced fields.' },
+    { who: 'tenzin', text: 'Three more valleys. Then the herb.' },
+  ] },
+  { id: 'r10-ishaan', at: 9500, when: 'before', title: 'Dr. Ishaan', lines: [
+    { who: 'radio', text: 'I can see your lanterns from the hill station! Come up, come up!' },
+    { who: 'narrator', text: 'Dr. Ishaan was small and grey-haired, with soil on his hands. Behind him, a terrace glowed green.' },
+    { who: 'anjali', text: 'Is that…' },
+    { who: 'radio', text: 'Sanjeevani. The real thing. Come and see.' },
+  ] },
+  { id: 'r10-seeds', at: 9640, when: 'before', title: 'Seeds for every region', lines: [
+    { who: 'anjali', text: 'Doctor, every region we passed has a seed bed waiting. Kamala’s children, Mary’s kitchen garden, Rupa’s step well…' },
+    { who: 'radio', text: 'Then the cure will grow everywhere you’ve been. That is why it had to be you.' },
+  ] },
+  { id: 'r10-mist', at: 9700, when: 'after', title: 'Making the mist', lines: [
+    { who: 'salma', text: 'If we dry the leaves and grind them fine, we can throw it like a cloud. Sanjeevani mist.' },
+    { who: 'radio', text: 'Gently, and close by. It works best when the hollow ones are near.' },
+  ] },
+  { id: 'r10-storm', at: 9750, when: 'before', title: 'The blizzard', lines: [
+    { who: 'tenzin', text: 'A blizzard is coming down the valley. We dig in, and we wait for it to pass.' },
+  ] },
+  { id: 'r10-carry', at: 9901, when: 'before', title: 'Carrying the cure', lines: [
+    { who: 'narrator', text: 'The team packed the first Sanjeevani mist into clay pots. Two for each mission, and not a pinch wasted.' },
+    { who: 'anjali', text: 'Use it on the Khokhle close by. Watch what happens.' },
+    { who: 'narrator', text: 'New: in these missions, press Mist (or M) when Khokhle are close. They become people again and walk to safety.' },
+  ] },
+  { id: 'r10-first', at: 9950, when: 'after', title: 'The first one back', lines: [
+    { who: 'narrator', text: 'A Khokhla stopped, blinked, and sat down in the snow. Then it spoke.' },
+    { who: 'elder', text: 'Where… where am I? Is it still winter?' },
+    { who: 'mitali', text: 'You’re safe. You’ve been away a long time. Come, have some chai.' },
+  ] },
+  { id: 'r10-finale', at: 10000, when: 'before', title: 'The great hollow one', lines: [
+    { who: 'narrator', text: 'At the top of the valley, beside the last snowfield, stands Mahakhokhla: the great hollow one, taller than a house, and every Khokhla left in the mountains around it.' },
+    { who: 'anjali', text: 'This is it. For everyone we met on the way.' },
+    { who: 'bhimanna', text: 'For the blue door.' },
+    { who: 'salma', text: 'For the lighthouse.' },
+    { who: 'tenzin', text: 'For the seeds.' },
+  ] },
+  { id: 'r10-ending', at: 10000, when: 'after', title: 'Bharat reborn', lines: [
+    { who: 'narrator', text: 'Mahakhokhla fell to its knees. Salma threw the last pot of mist, and when it cleared, an old man in a shepherd’s coat was sitting in the snow, rubbing his eyes.' },
+    { who: 'narrator', text: 'That spring, the seed beds in every region flowered. One by one, the hollow ones came home: to Deccan Nagar, the villages, the delta, the backwaters, the hills, the desert, the fields, the islands and the tea gardens.' },
+    { who: 'anjali', text: 'We didn’t save India alone. Every person we rescued helped save the next one.' },
+    { who: 'bhimanna', text: 'Now, can we please go home and plant something?' },
+    { who: 'narrator', text: 'The chai stalls opened again. And the story goes on, in every camp, in every person who came back.' },
+  ] },
 ];
 
 const KEY = 'sanj_story_seen';

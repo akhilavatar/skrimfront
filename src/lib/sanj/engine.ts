@@ -130,6 +130,7 @@ export const KHOKHLE: Record<KhokhlaKind, KhokhlaDef> = {
 export const CRAWLER_SEEN = 2.6;
 export const SCREAM_R = 9;
 export const CLOUD_R = 1.8, CLOUD_T = 3.5, CLOUD_SLOW = 0.55;
+export const MIST_R = 2.6;
 export const LURE_R = 7, LURE_T = 3, POP_R = 1.9, POP_STUN = 1.6;
 export const TRAP_R = 0.65, TRAP_HOLD = 3;
 
@@ -168,7 +169,7 @@ export interface LevelDef {
   /** the leader's weapon (the checker always plays with the lathi; a player may pick another) */
   weapon: WeaponId;
   /** things to use: firecrackers (anyone throws them) and bamboo traps (the engineer sets them) */
-  items?: { crackers?: number; traps?: number };
+  items?: { crackers?: number; traps?: number; mist?: number };
   /** weather: rain slows the team a little; fog makes Khokhle notice you later */
   weather?: 'rain' | 'fog' | 'sand' | 'snow';
   /** at night Khokhle see farther, and the street is dark around the team's lamp */
@@ -186,11 +187,11 @@ export interface LevelDef {
   title?: string;
 }
 
-export interface Input { mx: number; mz: number; attack: boolean; dodge: boolean; special: boolean; swap?: boolean; cracker?: boolean; trap?: boolean }
-export const NO_INPUT: Input = { mx: 0, mz: 0, attack: false, dodge: false, special: false, swap: false, cracker: false, trap: false };
+export interface Input { mx: number; mz: number; attack: boolean; dodge: boolean; special: boolean; swap?: boolean; cracker?: boolean; trap?: boolean; mist?: boolean }
+export const NO_INPUT: Input = { mx: 0, mz: 0, attack: false, dodge: false, special: false, swap: false, cracker: false, trap: false, mist: false };
 
 export type KhokhlaState = 'wander' | 'chase' | 'windup' | 'strike' | 'recover' | 'stun' | 'crumble';
-export interface Khokhla { id: number; kind: KhokhlaKind; x: number; z: number; face: number; hp: number; state: KhokhlaState; t: number; vx: number; vz: number; wx: number; wz: number; wt: number; alert: number; screamed: boolean }
+export interface Khokhla { id: number; kind: KhokhlaKind; x: number; z: number; face: number; hp: number; state: KhokhlaState; t: number; vx: number; vz: number; wx: number; wz: number; wt: number; alert: number; screamed: boolean; restored?: boolean }
 export interface Survivor {
   role: Role; x: number; z: number; face: number; hp: number; invuln: number;
   swing: number; swingId: number; combo: number; comboT: number; cd: number;
@@ -203,7 +204,7 @@ export interface Lure { x: number; z: number; t: number }
 export interface Trap { id: number; x: number; z: number }
 export interface Person { id: number; x: number; z: number; state: 'waiting' | 'following' | 'safe'; scared: number }
 export interface Crate { id: number; x: number; z: number; taken: boolean }
-export type EventKind = 'swing' | 'shoot' | 'hit' | 'block' | 'crumble' | 'burst' | 'scream' | 'hurt' | 'smash' | 'dodge' | 'heal' | 'spin' | 'flare' | 'down' | 'up' | 'swap' | 'join' | 'safe' | 'crate' | 'scared' | 'horde' | 'throw' | 'pop' | 'trap' | 'snare' | 'ride' | 'unride' | 'bump' | 'win' | 'lose';
+export type EventKind = 'swing' | 'shoot' | 'hit' | 'block' | 'crumble' | 'burst' | 'scream' | 'hurt' | 'smash' | 'dodge' | 'heal' | 'spin' | 'flare' | 'down' | 'up' | 'swap' | 'join' | 'safe' | 'crate' | 'scared' | 'horde' | 'throw' | 'pop' | 'trap' | 'snare' | 'ride' | 'unride' | 'bump' | 'mist' | 'restore' | 'win' | 'lose';
 export interface GameEvent { kind: EventKind; x: number; z: number }
 export interface State {
   t: number; team: Survivor[]; active: number; khokhle: Khokhla[]; people: Person[]; crates: Crate[];
@@ -217,7 +218,9 @@ export interface State {
   /** seconds of riding left, and which vehicle (index in the mission's list); used vehicles stay parked */
   ride: number; rideOn: number; usedVehicles: number[];
   specialRate: Partial<Record<Role, number>>;
-  items: { crackers: number; traps: number };
+  items: { crackers: number; traps: number; mist: number };
+  /** Khokhle brought back to themselves by the Sanjeevani mist */
+  restored: number;
   prev: Input; events: GameEvent[]; nextId: number; rnd: () => number;
 }
 
@@ -276,7 +279,7 @@ export function newState(l: LevelDef): State {
   const s: State = {
     t: 0, team: [], active: 0, khokhle: [], people: [], crates: [], status: 'playing',
     crumbled: 0, hurt: 0, supplies: 0, rescued: 0, hordeAt: l.waves ? l.waves.every : Infinity, hordeIdx: 0, trail: [],
-    shots: [], clouds: [], lures: [], traps: [], ride: 0, rideOn: -1, usedVehicles: [], seeCrawlers: l.boost?.crawlerSeen, specialRate: l.boost?.specialRate ?? {}, items: { crackers: l.items?.crackers ?? 0, traps: l.items?.traps ?? 0 },
+    shots: [], clouds: [], lures: [], traps: [], ride: 0, rideOn: -1, usedVehicles: [], seeCrawlers: l.boost?.crawlerSeen, specialRate: l.boost?.specialRate ?? {}, items: { crackers: l.items?.crackers ?? 0, traps: l.items?.traps ?? 0, mist: l.items?.mist ?? 0 }, restored: 0,
     prev: NO_INPUT, events: [], nextId: 1, rnd: rng(l.seed * 7919 + 101),
   };
   l.team.forEach((role, i) => {
@@ -378,6 +381,17 @@ export function step(s: State, l: LevelDef, inp: Input): void {
     collide(m, p, 0.2);
     s.lures.push({ x: p.x, z: p.z, t: LURE_T });
     s.events.push({ kind: 'throw', x: p.x, z: p.z });
+  }
+  if (inp.mist && !s.prev.mist && s.items.mist > 0) {
+    // the Sanjeevani mist: every Khokhla close by becomes a person again and walks to safety; it only weakens the great ones
+    s.items.mist--;
+    s.events.push({ kind: 'mist', x: h.x, z: h.z });
+    for (const k of s.khokhle) {
+      if (!upright(k) || hypot(k.x - h.x, k.z - h.z) > MIST_R) continue;
+      if (KHOKHLE[k.kind].heavy) { hitKhokhla(s, k, 6, 0, 0, true); continue; }
+      k.state = 'crumble'; k.t = 0; k.restored = true; s.restored++;
+      s.events.push({ kind: 'restore', x: k.x, z: k.z });
+    }
   }
   if (inp.trap && !s.prev.trap && s.items.traps > 0 && h.role === 'engineer') {
     s.items.traps--;
@@ -720,7 +734,8 @@ export function starsFor(s: State, l: LevelDef): 0 | 1 | 2 | 3 {
  * left, 200 when nobody got hurt. Never points for Khokhle beaten. At most 3,000.
  */
 export function scoreFor(s: State, l: LevelDef): number {
-  const base = s.rescued * 60 + s.supplies * 25;
+  // people brought home, and Khokhle the mist brought back to themselves, count the same
+  const base = (s.rescued + s.restored) * 60 + s.supplies * 25;
   if (s.status !== 'won') return Math.min(3000, base);
   const timeBonus = l.goal === 'survive' ? 150 : Math.round(300 * Math.max(0, (l.time - s.t) / l.time));
   return Math.min(3000, base + heartsLeft(s) * 40 + timeBonus + (s.hurt === 0 ? 200 : 0) + 100);
