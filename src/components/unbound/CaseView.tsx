@@ -28,6 +28,8 @@ import { useUnboundT } from '../../lib/unbound/i18n';
 import type { Tool } from '../../lib/unbound/case/types';
 import { KIND_EMOJI, hasWebGL } from './CityView';
 import { CityPlay } from './CityPlay';
+import { CallsPuzzleView, CctvPuzzleView, SceneSearch } from './Puzzles';
+import { LOOK_SECONDS } from '../../lib/unbound/case/puzzles';
 import { cityOf, placeCase, timeOfDay, trainSeconds, type Spot } from '../../lib/unbound/city/gen';
 import { newWorld, takeTrain, type World, type WorldEvent } from '../../lib/unbound/world/sim';
 import type { Marker } from '../../lib/unbound/city/render3d';
@@ -342,20 +344,31 @@ function StageBar({ stage, t }: { stage: Stage; t: TFn }) {
 
 function PlacePanel({ def, s, place, blood, t, apply }: { def: CaseDef; s: CaseState; place: Place; blood: boolean; t: TFn; apply: (ns: CaseState, ev?: Event[], at?: string | null) => void }) {
   const [picking, setPicking] = useState<string | null>(null);
-  const cluesHere = def.clues.filter((c) => c.place === place.id && (s.found.includes(c.id) || canFind(def, s, c)));
+  const [puzzle, setPuzzle] = useState<Clue | null>(null);
+  const foundHere = def.clues.filter((c) => c.place === place.id && s.found.includes(c.id));
   const witnesses = def.witnesses.filter((w) => w.place === place.id && s.known.includes(w.id));
   const suspects = s.stage === 3 ? def.suspects.filter((x) => x.place === place.id && s.known.includes(x.id)) : [];
+  const take = (c: Clue, sec: number) => { const [ns, ev] = find(def, s, c.id, TEAM); apply(addTime(ns, sec), ev); };
+  if (puzzle) {
+    const done = () => { take(puzzle, LOOK_SECONDS.puzzle); setPuzzle(null); };
+    const wrong = () => apply(addTime(s, LOOK_SECONDS.wrongFrame));
+    return (
+      <div>
+        {puzzle.look ? <CctvPuzzleView clue={puzzle} seed={def.seed} t={t} onSolved={done} onWrong={wrong} /> : <CallsPuzzleView clue={puzzle} seed={def.seed} t={t} onSolved={done} onWrong={wrong} />}
+        <button onClick={() => setPuzzle(null)} className="w-full mt-3 py-2 rounded-xl bg-white/5 text-white/70 text-xs font-bold">{t('notNow')}</button>
+      </div>
+    );
+  }
   return (
     <div>
       <p className="text-white font-black text-lg">{KIND_EMOJI[place.kind] ?? '📍'} {place.name}</p>
       <p className="text-white/60 text-xs font-bold uppercase tracking-widest mt-3 mb-2">{t('search')}</p>
-      {cluesHere.length === 0 && <p className="text-white/50 text-sm">{t('nothingMore')}</p>}
-      <div className="grid grid-cols-1 gap-2">
-        {cluesHere.map((c, i) => s.found.includes(c.id)
-          ? <p key={c.id} className="rounded-xl bg-amber-400/10 border border-amber-400/30 text-amber-50 text-sm p-3">🔎 {clueText(c, blood)}</p>
-          : <button key={c.id} onClick={() => { const [ns, ev] = find(def, s, c.id, TEAM); apply(ns, ev); }}
-              className="rounded-xl bg-white/5 border border-dashed border-white/20 text-white/80 text-sm p-3 text-left flex items-center gap-2"><Search className="w-4 h-4" /> {t('searchSpot')} {i + 1}</button>)}
-      </div>
+      <SceneSearch def={def} s={s} place={place} t={t} onLook={(c) => {
+        if (!c) { apply(addTime(s, LOOK_SECONDS.empty)); return; }
+        if (c.look || c.call) { setPuzzle(c); return; }
+        take(c, LOOK_SECONDS.clue);
+      }} />
+      {foundHere.length > 0 && <div className="grid gap-2 mt-3">{foundHere.map((c) => <p key={c.id} className="rounded-xl bg-amber-400/10 border border-amber-400/30 text-amber-50 text-sm p-3">🔎 {clueText(c, blood)}</p>)}</div>}
       {witnesses.length > 0 && s.stage < 2 && <p className="text-white/50 text-xs mt-4">{t('talkLater')}</p>}
       {witnesses.length > 0 && s.stage >= 2 && (
         <>
@@ -414,11 +427,14 @@ function Notebook({ def, s, blood, t }: { def: CaseDef; s: CaseState; blood: boo
       <p className="text-white/60 text-xs font-bold uppercase tracking-widest mb-2">{t('clues')} · {found.length}</p>
       {found.length === 0 && <p className="text-white/50 text-sm">{t('noClues')}</p>}
       {found.map((c) => <p key={c.id} className="rounded-xl bg-white/5 text-white/85 text-sm p-3 mb-2">🔎 {clueText(c, blood)} <span className="text-white/40 text-xs">· {def.places.find((p) => p.id === c.place)?.name}</span></p>)}
-      <p className="text-white/60 text-xs font-bold uppercase tracking-widest mt-4 mb-2">{t('suspects')} · {suspects.length}</p>
+      <p className="text-white/60 text-xs font-bold uppercase tracking-widest mt-4 mb-2">{t('board')} · {suspects.length}</p>
       {suspects.map((x) => (
-        <div key={x.id} className="rounded-xl bg-white/5 p-3 mb-2">
+        <div key={x.id} className="rounded-xl bg-white/5 p-3 mb-2 border-l-4" style={{ borderColor: s.cleared.includes(x.id) ? '#34d399' : x.guilty && s.caughtLie ? '#f87171' : '#facc15' }}>
           <p className="text-white font-bold text-sm">👤 {x.name} <span className="text-white/50 font-normal">· {x.role}</span></p>
           <p className="text-white/50 text-xs">📍 {def.places.find((p) => p.id === x.place)?.name}</p>
+          {found.filter((c) => c.opens?.includes(x.id) || (c.id === x.proof && s.shown.includes(`${x.id}:${c.id}`))).map((c) => (
+            <p key={c.id} className="text-white/75 text-xs mt-1">📌 {clueText(c, blood)}</p>
+          ))}
           {s.cleared.includes(x.id) && <p className="text-emerald-300 text-xs font-black mt-1">{t('cleared')}</p>}
           {x.guilty && s.caughtLie && <p className="text-red-300 text-xs font-black mt-1">{t('lieCaught')}</p>}
         </div>

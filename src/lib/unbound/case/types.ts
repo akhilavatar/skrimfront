@@ -44,7 +44,13 @@ export interface Clue {
   tool?: Tool;
   /** what finding it opens: other clue, witness, suspect or place ids */
   opens?: string[];
+  /** CCTV footage: who to look for (round 6 puzzle) */
+  look?: { top: Colour; carry?: 'box' | 'bag' | 'none'; time: string };
+  /** phone records: the call to find (round 6 puzzle) */
+  call?: { time: string; last: string };
 }
+
+export type Colour = 'blue' | 'red' | 'green' | 'yellow' | 'white' | 'black' | 'grey' | 'orange';
 
 export interface Question {
   id: string;
