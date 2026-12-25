@@ -14,6 +14,7 @@ import { toArcade } from '../../lib/city/results';
 import type { Renderer } from '../../lib/city/render3d';
 import { CitySound } from '../../lib/city/sound';
 import { looksOf } from '../../lib/city/looks';
+import { rememberCity } from '../../lib/city/clip';
 
 const ICON: Record<Block, string> = { h: '🏠', s: '🏫', c: '🏥', p: '🌳', e: '☀️', m: '🚇', w: '💧', t: '🙏' };
 export function CityPlay({ level, running, settings, quality, soundOn, t, onEnd }: PlayProps<CityLevel>) {
@@ -65,7 +66,7 @@ export function CityPlay({ level, running, settings, quality, soundOn, t, onEnd 
       // cheap phones draw every other frame; the rules still step 60 times a second
       if (!light || (frame++ & 1) === 0 || s.done || s.ev) { rendererRef.current?.render(s, secs); setTick((x) => (x + 1) % 1_000_000); }
       if (s.done) {
-        if (!endAt) { endAt = secs; if (s.finished) sound().done(scores(level, s.grid).total >= level.target); }
+        if (!endAt) { endAt = secs; if (s.finished) { sound().done(scores(level, s.grid).total >= level.target); rememberCity(level, s.grid); } }
         if (secs - endAt < 1.6) { raf = requestAnimationFrame(loop); return; }
         if (!ended.current) { ended.current = true; onEnd(toArcade(t, level, resultOf(level, s)), record.current); }
         return;
