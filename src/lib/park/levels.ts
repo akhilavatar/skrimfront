@@ -12,7 +12,7 @@ import { weeklySpotOf } from './daily';
 export { PLACE_SIZE };
 export const PLACE_COUNT = 10;
 /** Places whose spots are made so far. */
-export const PLACES_MADE = 1;
+export const PLACES_MADE = 5;
 
 function lv(id: number, plan: SpotPlan, goal: Goal | 'moves', o: Partial<ParkLevel> = {}): ParkLevel {
   const b = buildSpot(plan, id);

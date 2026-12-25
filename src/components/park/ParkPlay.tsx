@@ -15,11 +15,12 @@ import { WHEEL_STEPS } from '../../lib/road/car';
 import { toArcade } from '../../lib/park/results';
 import type { Renderer } from '../../lib/park/render3d';
 import { ParkSound } from '../../lib/park/sound';
+import { looksOf } from '../../lib/park/looks';
 import { carBox, gap } from '../../lib/road/car';
 import { SlowMo } from '../../lib/soft/spring';
 
 type Hands = ParkState['hands'];
-export function ParkPlay({ level, running, quality, soundOn, t, onEnd }: PlayProps<ParkLevel>) {
+export function ParkPlay({ level, running, settings, quality, soundOn, t, onEnd }: PlayProps<ParkLevel>) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const stRef = useRef<ParkState>(initState(level));
@@ -44,7 +45,7 @@ export function ParkPlay({ level, running, quality, soundOn, t, onEnd }: PlayPro
     let alive = true;
     void import('../../lib/park/render3d').then((m) => {
       if (!alive || !canvasRef.current) return;
-      rendererRef.current = m.create3D(canvasRef.current, level, { quality });
+      rendererRef.current = m.create3D(canvasRef.current, level, { quality, ...looksOf(settings.picks) });
       rendererRef.current.render(stRef.current, 0);
     });
     return () => { alive = false; rendererRef.current?.dispose(); rendererRef.current = null; };

@@ -12,7 +12,7 @@ import { centreOf, CAR_HL, CAR_HW } from '../road/car';
 import type { ObKind, ParkLevel, ParkState } from './sim';
 import { placeOf } from './places';
 
-export interface RenderOptions { quality: 'low' | 'medium' | 'high'; size?: { w: number; h: number }; paint?: string; view?: 'chase' | 'top' }
+export interface RenderOptions { quality: 'low' | 'medium' | 'high'; size?: { w: number; h: number }; paint?: string; decor?: string; view?: 'chase' | 'top' }
 export interface Renderer { render(st: ParkState, t: number): void; setView(v: 'chase' | 'top'): void; resize(): void; dispose(): void }
 
 const CAR_COLS = ['#dc2626', '#f8fafc', '#1f2937', '#2563eb', '#9ca3af', '#ca8a04', '#065f46', '#7c2d12'];
@@ -81,6 +81,34 @@ export function create3D(canvas: HTMLCanvasElement, l: ParkLevel, opts: RenderOp
   if (indoor) for (let x = -24; x <= 24; x += 8) for (let z = -24; z <= 24; z += 8) { const lamp = box(1.2, 0.05, 0.3, '#fef9c3', x, 3.15, z); scene.add(lamp); }
 
   const me = car(opts.paint ?? '#f97316'); scene.add(me);
+  // your one small extra
+  switch (opts.decor) {
+    case 'garland': for (let i = 0; i < 9; i++) me.add(box(0.12, 0.12, 0.12, i % 2 ? '#facc15' : '#f97316', -0.7 + i * 0.175, 0.93, -1.9 + Math.abs(i - 4) * 0.03)); break;
+    case 'roofbox': me.add(box(1.0, 0.25, 1.4, '#27272a', 0, 1.55, 0.3)); break;
+    case 'learner': me.add(box(0.35, 0.35, 0.03, '#f8fafc', 0, 0.75, CAR_HL + 0.03), box(0.12, 0.25, 0.035, '#dc2626', 0, 0.75, CAR_HL + 0.04)); break;
+    case 'lemon': me.add(box(0.1, 0.1, 0.1, '#facc15', 0, 0.42, -CAR_HL - 0.06), box(0.05, 0.18, 0.05, '#16a34a', 0.07, 0.38, -CAR_HL - 0.06)); break;
+    case 'stripes': for (const x of [-0.2, 0.2]) me.add(box(0.14, 0.02, CAR_HL * 2 + 0.01, '#f8fafc', x, 0.91, 0)); break;
+  }
+
+  // the place around the spot, kept well away from where you drive
+  const far = (x: number, z: number) => { const dx = x - s.x, dz = z - s.z; return dx * dx + dz * dz > 15 * 15 && x * x + z * z > 18 * 18; };
+  const rnd = (() => { let a = l.seed + 7; return () => { a = (a * 1103515245 + 12345) % 2147483648; return a / 2147483648; }; })();
+  const decor = low ? 10 : 26;
+  for (let i = 0; i < decor * 3 && i < 200; i++) {
+    const x = (rnd() - 0.5) * 80, z = (rnd() - 0.5) * 80;
+    if (!far(x, z)) continue;
+    let o: THREE.Object3D | null = null;
+    switch (l.look) {
+      case 'market': { const g = new THREE.Group(); const c = ['#dc2626', '#2563eb', '#f59e0b', '#16a34a'][i % 4]; g.add(box(3, 0.1, 2.4, c, 0, 2.4, 0), box(2.6, 0.9, 1.6, '#a16207', 0, 0.45, 0)); for (const [a, b] of [[-1.4, -1.1], [1.4, -1.1], [-1.4, 1.1], [1.4, 1.1]]) g.add(box(0.08, 2.4, 0.08, '#57534e', a, 1.2, b)); o = g; break; }
+      case 'hill': { const hgt = 3 + rnd() * 5; o = box(4 + rnd() * 3, hgt, 4, ['#fca5a5', '#fde68a', '#bae6fd', '#d9f99d'][i % 4], 0, hgt / 2, 0); break; }
+      case 'lawn': { if (i % 3) { const g = new THREE.Group(); g.add(box(0.06, 3, 0.06, '#78350f', 0, 1.5, 0)); for (let k = 0; k < 6; k++) g.add(box(0.12, 0.12, 0.12, k % 2 ? '#fde047' : '#fb923c', 0, 3 - k * 0.3, 0.1)); o = g; } else { const g = new THREE.Group(); g.add(box(6, 0.1, 6, '#fef3c7', 0, 3.2, 0)); for (const [a, b] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) g.add(box(0.1, 3.2, 0.1, '#fbbf24', a, 1.6, b)); o = g; } break; }
+      case 'street': case 'gali': case 'station': case 'monsoon': case 'metro': { const hgt = 4 + rnd() * 8; o = box(5, hgt, 5, ['#e7e5e4', '#fde68a', '#fecaca', '#c7d2fe'][i % 4], 0, hgt / 2, 0); break; }
+      default: o = null;
+    }
+    if (o) { o.position.x = x; o.position.z = z; o.rotation.y = Math.floor(rnd() * 4) * (Math.PI / 2); scene.add(o); }
+  }
+  // on a hill, the road leans: a sign says which way is down
+  if (l.slope) { const g = new THREE.Group(); g.add(box(0.06, 2, 0.06, '#57534e', 0, 1, 0), box(0.7, 0.7, 0.04, '#facc15', 0, 2.1, 0)); g.position.set(s.x - 4, 0, s.z - 6); scene.add(g); }
   let view: 'chase' | 'top' = opts.view ?? 'chase';
   const rear = new THREE.PerspectiveCamera(70, 1.6, 0.1, 60);
   let doneAt = 0;
