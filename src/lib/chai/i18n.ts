@@ -38,6 +38,7 @@ const OWN: Record<string, Row> = {
   goal_clean: ['No wrong taps and no thrown drinks'],
   d_cutting: ['Cutting chai'], d_masala: ['Masala chai'], d_adrak: ['Ginger chai'], d_elaichi: ['Elaichi chai'], d_kaapi: ['Filter coffee'], d_nimbu: ['Lemon tea'], d_tulsi: ['Tulsi chai'], d_kahwa: ['Kahwa'],
   sn_bun: ['Bun maska'], sn_samosa: ['Samosa'], sn_vadapav: ['Vada pav'], sn_biscuit: ['Biscuits'], sn_pakoda: ['Pakoda'], sn_khari: ['Khari'],
+  thing_fika: ['"no sugar" orders'], thing_bunch: ['a bus arriving: lots of customers at once'], thing_rain: ['rainy rush hours'], thing_busy: ['busier rush hours'],
   sugarOn: ['With sugar'], sugarOff: ['No sugar'],
   noSugar: ['no sugar'],
   tray: ['Tray'],

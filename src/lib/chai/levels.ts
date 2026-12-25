@@ -2,15 +2,17 @@
  * Chai Tapri Tycoon — the rush hours. The first ones at your street corner
  * are made by hand to teach cutting chai, sugar or no sugar, snacks, a second
  * stove, the perfect cup and busier hours; the rest come from the rush maker
- * (round 3). The number of rush hours is never shown to players.
+ * (maker.ts). The number of rush hours is never shown to players.
  */
 import type { ChaiLevel, Goal } from './sim';
 import { rush, type RushPlan } from './rush';
+import { PLACE_SIZE, rushAt } from './maker';
+import { weeklyRushOf } from './daily';
 
-export const PLACE_SIZE = 1_000;
+export { PLACE_SIZE };
 export const PLACE_COUNT = 10;
-/** Places whose rush hours are made so far (0 until the rush maker arrives). */
-export const PLACES_MADE = 0;
+/** Places whose rush hours are made so far. */
+export const PLACES_MADE = 1;
 
 const base: RushPlan = { n: 4, stoves: 1, menu: [0], snacks: [], gap: 6, patience: 14, fika: 0, snack: 0 };
 const lv = (id: number, p: Partial<RushPlan>, goal: Goal, o: Partial<ChaiLevel> = {}) => () => rush(id, 1, 1000 + id, { ...base, ...p }, goal, { kind: id % 10 === 0 ? 'challenge' : 'normal', ...o });
@@ -36,15 +38,12 @@ const cache = new Map<number, ChaiLevel>();
 export function getRush(n: number): ChaiLevel {
   if (!Number.isInteger(n) || n < 1 || n > levelsAvailable()) throw new Error(`No rush ${n}`);
   const hit = cache.get(n); if (hit) return hit;
-  const l = HAND[n - 1]();
+  const place = Math.floor((n - 1) / PLACE_SIZE) + 1, local = ((n - 1) % PLACE_SIZE) + 1;
+  const l = n <= HAND.length ? HAND[n - 1]() : rushAt(place, local);
   if (cache.size > 300) cache.clear();
   cache.set(n, l);
   return l;
 }
 
-/** This week's challenge (until the rush maker arrives, one of the first rush hours). */
-export function weeklyRush(week: string): ChaiLevel {
-  let h = 0;
-  for (let i = 0; i < week.length; i++) h = (h * 31 + week.charCodeAt(i)) % 1_000_003;
-  return { ...getRush(6 + (h % (HAND.length - 5))), kind: 'challenge' };
-}
+/** This week's challenge: a challenge rush from one of the made places, the same for everyone. */
+export function weeklyRush(week: string): ChaiLevel { return weeklyRushOf(week, PLACES_MADE); }

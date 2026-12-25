@@ -5,7 +5,9 @@
 import type { ArcadeSpec } from '../arcade/spec';
 import { makeProgress, kindAt } from '../arcade/progress';
 import { makeShare } from '../arcade/share';
-import { getRush, levelsAvailable, PLACE_SIZE, weeklyRush } from './levels';
+import { getRush, levelsAvailable, PLACE_SIZE, PLACES_MADE, weeklyRush } from './levels';
+import { dailyRush } from './daily';
+import { unlockText } from './unlocks';
 import { PLACE_COLOR } from './places';
 import { useT } from './i18n';
 import type { ChaiLevel } from './sim';
@@ -25,6 +27,8 @@ export const CHAI: ArcadeSpec<ChaiLevel> = {
   levelsAvailable,
   getLevel: getRush,
   weeklyLevel: weeklyRush,
+  dailyLevel: (day) => dailyRush(day, PLACES_MADE),
+  unlockText,
   kindOf: (l) => kindAt(((l.id - 1) % PLACE_SIZE) + 1),
   goalText: (t, l) => (l.goal.kind === 'perfect' || l.goal.kind === 'earn' ? t(`goal_${l.goal.kind}`, { n: l.goal.n }) : t(`goal_${l.goal.kind}`)),
   helpKeys: ['help1', 'help2', 'help3'],
