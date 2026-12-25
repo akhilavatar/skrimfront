@@ -147,6 +147,28 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
         flag.position.set(x + Math.cos(h) * sx, y + 5 - Math.sin(u * Math.PI) * 0.5, z + Math.sin(h) * sx); flag.rotation.y = -h; scene.add(flag);
       }
     }
+    // lit windows at night in every city (and on the IT towers and the metro's skyline by day too)
+    if ((l.night || cityNo === 8 || cityNo === 10) && !low) {
+      const win: THREE.Matrix4[] = [];
+      blocks.forEach((m) => {
+        const p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(); m.decompose(p, q, sc);
+        for (let fy = 2; fy < sc.y - 1; fy += 3) if (rnd() < 0.6) win.push(new THREE.Matrix4().compose(new THREE.Vector3(p.x, p.y - sc.y / 2 + fy, p.z), q, new THREE.Vector3(sc.x * 1.01, 0.6, sc.z * 1.01)));
+      });
+      if (win.length) { const im = new THREE.InstancedMesh(keep(new THREE.BoxGeometry(1, 1, 1)), keep(new THREE.MeshBasicMaterial({ color: l.night ? '#fde68a' : '#bae6fd' })), win.length); win.forEach((m, i) => im.setMatrixAt(i, m)); scene.add(im); }
+    }
+    // street lights in the night city
+    if (cityNo === 9) for (let s = 0; s < track.length; s += 30) {
+      const [x, y, z, h] = at(s, -(EDGE + 0.6));
+      const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = -h; scene.add(g);
+      g.add(box(0.1, 5, 0.1, '#374151', 0, 2.5, 0));
+      const bulb = new THREE.Mesh(keep(new THREE.SphereGeometry(0.25, 8, 6)), keep(new THREE.MeshBasicMaterial({ color: '#fef3c7' }))); bulb.position.set(0.5, 5, 0); g.add(bulb);
+    }
+    // the metro's flyover overhead
+    if (cityNo === 10) for (let s = 40; s < track.length; s += 300) {
+      const [x, y, z, h] = at(s, 0);
+      const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = -h; scene.add(g);
+      g.add(box(40, 1.2, 9, '#9ca3af', 0, 9, 0), box(1.2, 9, 1.2, '#78716c', -EDGE - 3, 4.5, 0), box(1.2, 9, 1.2, '#78716c', EDGE + 3, 4.5, 0));
+    }
     // the port's cranes and the sea beyond
     if (cityNo === 5) for (let s = 60; s < track.length; s += 160) {
       const [x, y, z, h] = at(s, (s / 160) % 2 < 1 ? 40 : -40);
