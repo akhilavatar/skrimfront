@@ -60,6 +60,48 @@ export type Event =
   | { t: 'right'; suspect: string }
   | { t: 'done' };
 
+/**
+ * Recording (round 19): the daily case and the weekly challenge send the
+ * server the list of actions the player took, and the server replays them
+ * with these same rules (skrimback src/data/unbound/, keep both in step).
+ * Only actions that changed something are recorded; the team's tools are
+ * not, because the daily and weekly cases always have the whole team.
+ */
+export type Act = [string, ...(string | number | string[])[]];
+let recorder: ((a: Act) => void) | null = null;
+/** Start (or stop, with null) recording actions. */
+export function setRecorder(r: ((a: Act) => void) | null) { recorder = r; }
+type Out = CaseState | [CaseState, Event[]];
+function recorded<F extends (c: CaseDef, s: CaseState, ...a: any[]) => Out>(code: string, fn: F, pick: (a: any[]) => (string | number | string[])[]): F {
+  return ((c: CaseDef, s: CaseState, ...a: any[]) => {
+    const out = fn(c, s, ...a);
+    const ns = Array.isArray(out) ? out[0] : out;
+    if (recorder && ns !== s) recorder([code, ...pick(a)]);
+    return out;
+  }) as F;
+}
+/** Plays one recorded action (the server does the same). Unknown actions change nothing. */
+export function replayAct(c: CaseDef, s: CaseState, a: Act, tools: Tool[] = ALL_TOOLS): CaseState {
+  const [k, x, y] = a as [string, any, any];
+  const str = (v: unknown) => (typeof v === 'string' && v.length < 40 ? v : '');
+  switch (k) {
+    case 'v': return visit_(c, s, str(x), tools)[0];
+    case 'f': return find_(c, s, str(x), tools)[0];
+    case 'r': return readClue_(c, s, str(x), tools)[0];
+    case 'a': return ask_(c, s, str(x), str(y), tools)[0];
+    case 'q': return askSuspect_(c, s, str(x), str(y), tools)[0];
+    case 'c': return calm_(c, s, str(x));
+    case 's': return show_(c, s, str(x), str(y))[0];
+    case 'z': return accuse_(c, s, str(x), tools)[0];
+    case 'F': return fightOver_(c, s, x === 1, y === 1, tools)[0];
+    case 'R': return rescueAll_(c, s, tools)[0];
+    case 'D': return defuseOne_(c, s, tools)[0];
+    case 'C': return chaseOver_(c, s, x === 1, tools, y === 1)[0];
+    case 'E': return Array.isArray(x) && x.length <= 20 ? setEvidence_(c, s, x.map(str)) : s;
+    case 'A': return answer_(c, s, str(x), str(y));
+    default: return s;
+  }
+}
 export const ALL_TOOLS: Tool[] = ['forensic', 'cyber', 'social'];
 
 /** One line of the case diary. */
@@ -180,7 +222,7 @@ export function canFind(c: CaseDef, s: CaseState, cl: Clue): boolean {
   return !s.found.includes(cl.id) && s.visited.includes(cl.place) && s.stage >= cl.stage && (!gates(c).has(cl.id) || s.known.includes(cl.id));
 }
 
-export function visit(c: CaseDef, s0: CaseState, place: string, tools: Tool[] = ALL_TOOLS): [CaseState, Event[]] {
+function visit_(c: CaseDef, s0: CaseState, place: string, tools: Tool[] = ALL_TOOLS): [CaseState, Event[]] {
   const s = clone(s0), ev: Event[] = [];
   if (!s.known.includes(place)) return [s0, [{ t: 'nothing' }]];
   if (!s.visited.includes(place)) s.visited.push(place);
@@ -189,7 +231,7 @@ export function visit(c: CaseDef, s0: CaseState, place: string, tools: Tool[] = 
   return [s, ev];
 }
 
-export function find(c: CaseDef, s0: CaseState, clue: string, tools: Tool[] = ALL_TOOLS): [CaseState, Event[]] {
+function find_(c: CaseDef, s0: CaseState, clue: string, tools: Tool[] = ALL_TOOLS): [CaseState, Event[]] {
   const cl = clueOf(c, clue);
   if (!cl || !canFind(c, s0, cl)) return [s0, [{ t: 'nothing' }]];
   const s = clone(s0), ev: Event[] = [{ t: 'found', clue }];
@@ -201,7 +243,7 @@ export function find(c: CaseDef, s0: CaseState, clue: string, tools: Tool[] = AL
 }
 
 /** A team member reads a tool clue (forensic test, phone trace, a talk with the social worker). */
-export function readClue(c: CaseDef, s0: CaseState, clue: string, tools: Tool[] = ALL_TOOLS): [CaseState, Event[]] {
+function readClue_(c: CaseDef, s0: CaseState, clue: string, tools: Tool[] = ALL_TOOLS): [CaseState, Event[]] {
   const cl = clueOf(c, clue);
   if (!cl || !cl.tool || !s0.found.includes(clue) || s0.read.includes(clue) || !tools.includes(cl.tool)) return [s0, [{ t: 'nothing' }]];
   const s = clone(s0), ev: Event[] = [];
@@ -217,7 +259,7 @@ export function canAsk(c: CaseDef, s: CaseState, witness: string, tools: Tool[] 
   return !w.shy || !tools.includes('social') || s.read.includes(`talk:${w.id}`);
 }
 
-export function ask(c: CaseDef, s0: CaseState, witness: string, question: string, tools: Tool[] = ALL_TOOLS): [CaseState, Event[]] {
+function ask_(c: CaseDef, s0: CaseState, witness: string, question: string, tools: Tool[] = ALL_TOOLS): [CaseState, Event[]] {
   const w = c.witnesses.find((x) => x.id === witness);
   const q = w?.questions.find((x) => x.id === question);
   if (!w || !q || s0.asked.includes(q.id) || !canAsk(c, s0, witness, tools)) return [s0, [{ t: 'nothing' }]];
@@ -233,7 +275,7 @@ export function canAskSuspect(c: CaseDef, s: CaseState, suspect: string): boolea
   const sp = suspectOf(c, suspect);
   return !!sp && s.stage === 3 && s.known.includes(suspect) && s.visited.includes(sp.place);
 }
-export function askSuspect(c: CaseDef, s0: CaseState, suspect: string, question: string, tools: Tool[] = ALL_TOOLS): [CaseState, Event[]] {
+function askSuspect_(c: CaseDef, s0: CaseState, suspect: string, question: string, tools: Tool[] = ALL_TOOLS): [CaseState, Event[]] {
   const sp = suspectOf(c, suspect);
   const q = sp?.questions?.find((x) => x.id === question);
   if (!sp || !q || s0.asked.includes(q.id) || !canAskSuspect(c, s0, suspect)) return [s0, [{ t: 'nothing' }]];
@@ -245,13 +287,13 @@ export function askSuspect(c: CaseDef, s0: CaseState, suspect: string, question:
 }
 
 /** The social worker calms a shy witness so they will talk. */
-export function calm(c: CaseDef, s0: CaseState, witness: string): CaseState {
+function calm_(c: CaseDef, s0: CaseState, witness: string): CaseState {
   if (s0.read.includes(`talk:${witness}`)) return s0;
   const s = clone(s0); s.read.push(`talk:${witness}`); return s;
 }
 
 /** Show a found clue to a suspect: the right proof clears them, or catches the culprit's lie. */
-export function show(c: CaseDef, s0: CaseState, suspect: string, clue: string): [CaseState, Event[]] {
+function show_(c: CaseDef, s0: CaseState, suspect: string, clue: string): [CaseState, Event[]] {
   const sp = suspectOf(c, suspect);
   if (!sp || s0.stage !== 3 || !s0.known.includes(suspect) || !s0.found.includes(clue)) return [s0, [{ t: 'nothing' }]];
   const s = clone(s0);
@@ -264,7 +306,7 @@ export function show(c: CaseDef, s0: CaseState, suspect: string, clue: string): 
 }
 
 /** Name the culprit. Right: on to the move. Wrong: back to the leads. */
-export function accuse(c: CaseDef, s0: CaseState, suspect: string, tools: Tool[] = ALL_TOOLS): [CaseState, Event[]] {
+function accuse_(c: CaseDef, s0: CaseState, suspect: string, tools: Tool[] = ALL_TOOLS): [CaseState, Event[]] {
   const sp = suspectOf(c, suspect);
   if (!sp || s0.stage !== 3 || !s0.known.includes(suspect) || s0.cleared.includes(suspect)) return [s0, [{ t: 'nothing' }]];
   const s = clone(s0), ev: Event[] = [];
@@ -275,7 +317,7 @@ export function accuse(c: CaseDef, s0: CaseState, suspect: string, tools: Tool[]
 }
 
 /** A fight ended. Three losses in this case let the player skip the next one. */
-export function fightOver(c: CaseDef, s0: CaseState, won: boolean, skip = false, tools: Tool[] = ALL_TOOLS): [CaseState, Event[]] {
+function fightOver_(c: CaseDef, s0: CaseState, won: boolean, skip = false, tools: Tool[] = ALL_TOOLS): [CaseState, Event[]] {
   if (s0.stage !== 4 || s0.fightsWon + s0.skips >= fightsNeeded(c)) return [s0, [{ t: 'nothing' }]];
   const s = clone(s0), ev: Event[] = [];
   if (skip && s.fightsLost >= 3) s.skips++;
@@ -286,7 +328,7 @@ export function fightOver(c: CaseDef, s0: CaseState, won: boolean, skip = false,
 }
 export const canSkipFight = (s: CaseState) => s.fightsLost >= 3;
 /** Bring everyone out safely after the raid's fights (rescues). */
-export function rescueAll(c: CaseDef, s0: CaseState, tools: Tool[] = ALL_TOOLS): [CaseState, Event[]] {
+function rescueAll_(c: CaseDef, s0: CaseState, tools: Tool[] = ALL_TOOLS): [CaseState, Event[]] {
   if (s0.stage !== 4 || !c.move.rescue || s0.fightsWon + s0.skips < fightsNeeded(c)) return [s0, [{ t: 'nothing' }]];
   const s = clone(s0), ev: Event[] = [];
   s.rescued = c.move.rescue;
@@ -294,7 +336,7 @@ export function rescueAll(c: CaseDef, s0: CaseState, tools: Tool[] = ALL_TOOLS):
   return [s, ev];
 }
 /** One device made safe (after the move's fights). */
-export function defuseOne(c: CaseDef, s0: CaseState, tools: Tool[] = ALL_TOOLS): [CaseState, Event[]] {
+function defuseOne_(c: CaseDef, s0: CaseState, tools: Tool[] = ALL_TOOLS): [CaseState, Event[]] {
   if (s0.stage !== 4 || !c.move.defuse || (s0.defused ?? 0) >= c.move.defuse || s0.fightsWon + s0.skips < fightsNeeded(c)) return [s0, [{ t: 'nothing' }]];
   const s = clone(s0), ev: Event[] = [];
   s.defused = (s.defused ?? 0) + 1;
@@ -303,7 +345,7 @@ export function defuseOne(c: CaseDef, s0: CaseState, tools: Tool[] = ALL_TOOLS):
 }
 export const canSkipChase = (s: CaseState) => (s.chaseLost ?? 0) >= 3;
 
-export function chaseOver(c: CaseDef, s0: CaseState, caught: boolean, tools: Tool[] = ALL_TOOLS, skip = false): [CaseState, Event[]] {
+function chaseOver_(c: CaseDef, s0: CaseState, caught: boolean, tools: Tool[] = ALL_TOOLS, skip = false): [CaseState, Event[]] {
   if (s0.stage !== 4 || s0.chaseDone) return [s0, [{ t: 'nothing' }]];
   const s = clone(s0), ev: Event[] = [];
   if (!caught && !(skip && (s.chaseLost ?? 0) >= 3)) { s.chaseLost = (s.chaseLost ?? 0) + 1; return [s, ev]; }
@@ -313,12 +355,12 @@ export function chaseOver(c: CaseDef, s0: CaseState, caught: boolean, tools: Too
   return [s, ev];
 }
 
-export function setEvidence(c: CaseDef, s0: CaseState, order: string[]): CaseState {
+function setEvidence_(c: CaseDef, s0: CaseState, order: string[]): CaseState {
   if (s0.stage !== 5 || s0.done) return s0;
   const s = clone(s0); s.evidence = order.slice(0, c.evidence.length);
   return finishIfReady(c, s);
 }
-export function answer(c: CaseDef, s0: CaseState, q: string, clue: string): CaseState {
+function answer_(c: CaseDef, s0: CaseState, q: string, clue: string): CaseState {
   if (s0.stage !== 5 || s0.done || !c.court.some((x) => x.id === q) || s0.answers[q]) return s0;
   const s = clone(s0); s.answers[q] = clue;
   return finishIfReady(c, s);
@@ -362,3 +404,18 @@ export function starsFor(c: CaseDef, s: CaseState): 0 | 1 | 2 | 3 {
   if (perfect && c.limit && s.time > c.limit) return 2;
   return perfect ? 3 : 2;
 }
+
+export const visit = recorded('v', visit_, (a) => [a[0]]);
+export const find = recorded('f', find_, (a) => [a[0]]);
+export const readClue = recorded('r', readClue_, (a) => [a[0]]);
+export const ask = recorded('a', ask_, (a) => [a[0], a[1]]);
+export const askSuspect = recorded('q', askSuspect_, (a) => [a[0], a[1]]);
+export const calm = recorded('c', calm_, (a) => [a[0]]);
+export const show = recorded('s', show_, (a) => [a[0], a[1]]);
+export const accuse = recorded('z', accuse_, (a) => [a[0]]);
+export const fightOver = recorded('F', fightOver_, (a) => [a[0] ? 1 : 0, a[1] ? 1 : 0]);
+export const rescueAll = recorded('R', rescueAll_, () => []);
+export const defuseOne = recorded('D', defuseOne_, () => []);
+export const chaseOver = recorded('C', chaseOver_, (a) => [a[0] ? 1 : 0, a[2] ? 1 : 0]);
+export const setEvidence = recorded('E', setEvidence_, (a) => [a[0]]);
+export const answer = recorded('A', answer_, (a) => [a[0], a[1]]);

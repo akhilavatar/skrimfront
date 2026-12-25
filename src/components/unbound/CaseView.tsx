@@ -18,7 +18,7 @@ import { useGameScoreSession } from '../../hooks/useGameScoreSession';
 import type { CaseDef, Clue, Place, Stage, Witness } from '../../lib/unbound/case/types';
 import {
   accuse, addTime, answer, hurtBystander, ask, canAsk, canFind, canSkipFight, chaseOver, fightOver, fightsNeeded, find, newCase, scoreFor, setEvidence, show, starsFor, visit,
-  restore, logEvents, logOne, rescueAll, defuseOne, readClue, calm, canSkipChase, courtScore, type CaseState, type Event } from '../../lib/unbound/case/engine';
+  restore, logEvents, logOne, rescueAll, defuseOne, setRecorder, type Act, readClue, calm, canSkipChase, courtScore, type CaseState, type Event } from '../../lib/unbound/case/engine';
 import { getCase, casesAvailable } from '../../lib/unbound/levels';
 import { caseOpen, highestDone, saveCase, type AllProgress } from '../../lib/unbound/progress';
 import { hasMove, unlockAt } from '../../lib/unbound/unlocks';
@@ -35,6 +35,8 @@ import { joinsAt, levelOf, memberOf, taskSeconds, teamFor } from '../../lib/unbo
 import { FightView } from './FightView';
 import { ChaseView, RescueView, StakeoutView } from './ChaseView';
 import { DefuseView } from './DefuseView';
+import { clearSpecial, endlessDone, loadSpecial, saveSpecial, type Special } from '../../lib/unbound/daily';
+import { closeSpecial, openSpecial, SpecialApiError, type SpecialResult } from '../../lib/unbound/specialApi';
 import { loadEasyFights } from '../../lib/unbound/settings';
 import { LOOK_SECONDS } from '../../lib/unbound/case/puzzles';
 import { cityOf, placeCase, timeOfDay, trainSeconds, type Spot } from '../../lib/unbound/city/gen';
@@ -50,12 +52,16 @@ export function clueText(c: Clue, blood: boolean): string {
   return c.text;
 }
 
-interface Props { caseNo: number; all: AllProgress; onSaved: () => void; onMap: () => void; onNext: () => void }
+interface Props { caseNo: number; all: AllProgress; onSaved: () => void; onMap: () => void; onNext: () => void; special?: Special | null }
 
-export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
+export function CaseView({ caseNo, all, onSaved, onMap, onNext, special = null }: Props) {
   const { t } = useUnboundT();
-  const def = useMemo<CaseDef | null>(() => { try { return getCase(caseNo); } catch { return null; } }, [caseNo]);
-  const open = caseOpen(all, caseNo);
+  const def = useMemo<CaseDef | null>(() => { if (special) return special.def; try { return getCase(caseNo); } catch { return null; } }, [caseNo, special]);
+  const open = !!special || caseOpen(all, caseNo);
+  /** daily and weekly cases record every action for the server (round 19) */
+  const checked = special?.kind === 'daily' || special?.kind === 'weekly';
+  const actsRef = useRef<Act[]>([]);
+  const [served, setServed] = useState<null | { r?: SpecialResult; err?: string }>(null);
   const [s, setS] = useState<CaseState | null>(null);
   const [here, setHere] = useState<string | null>(null);
   const [briefing, setBriefing] = useState(false);
@@ -83,23 +89,42 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
   useEffect(() => {
     if (!def) return;
     let alive = true;
-    loadSave(caseNo).then((sv) => {
+    (special ? Promise.resolve(loadSpecial(special)) : loadSave(caseNo)).then((sv) => {
       if (!alive) return;
       const map = cityOf(def.district);
       const rs = sv ? restore(def, sv.s) : null;
+      if (sv && 'acts' in sv) actsRef.current = (sv as { acts: Act[] }).acts.slice();
       if (sv && rs) { worldRef.current = newWorld(map, sv.x ?? map.hq.x, sv.z ?? map.hq.z, def.seed); setS(rs); setHere(sv.at && def.places.some((p) => p.id === sv.at) ? sv.at : null); setResume({ ...sv, s: rs }); }
       else { worldRef.current = newWorld(map, map.hq.x, map.hq.z, def.seed); setS(newCase(def)); setBriefing(true); }
     }).catch(() => { if (alive) { worldRef.current = newWorld(cityOf(def.district), cityOf(def.district).hq.x, cityOf(def.district).hq.z, def.seed); setS(newCase(def)); setBriefing(true); } });
     return () => { alive = false; };
-  }, [def, caseNo]);
+  }, [def, caseNo, special]);
 
   const say = (text: string) => setToast({ text, key: Date.now() });
+  /** Saves the half-played case (daily, weekly and endless cases on this phone only). */
+  const store = (v: { s: CaseState; at?: string; x?: number; z?: number }, now = false) => { if (special) saveSpecial(special, { ...v, acts: actsRef.current }); else save(caseNo, v, now); };
+  const unstore = () => { if (special) clearSpecial(special); else clearSave(caseNo); };
+  /** Sends the closed daily or weekly case to the server (again, after a failed try). */
+  const sendSpecial = () => {
+    if (!special || special.kind === 'endless') return;
+    setServed(null);
+    void closeSpecial(special.kind, special.period!, JSON.stringify(actsRef.current))
+      .then((r) => setServed({ r }))
+      .catch((e) => setServed({ err: e instanceof SpecialApiError && e.kind === 'tooFast' ? t('spTooFast') : e instanceof SpecialApiError && e.kind === 'late' ? e.message : t('spOffline') }));
+  };
+  // record actions on the daily and weekly cases, and start the server's clock
+  useEffect(() => {
+    if (!checked || !special) return;
+    setRecorder((a) => { actsRef.current.push(a); });
+    void openSpecial(special.kind as 'daily' | 'weekly').catch(() => {});
+    return () => setRecorder(null);
+  }, [checked, special]);
   const pos = () => { const o = worldRef.current?.officer; return o ? { x: Math.round(o.x * 10) / 10, z: Math.round(o.z * 10) / 10 } : {}; };
   useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(null), 3200); return () => clearTimeout(id); }, [toast]);
 
   // court starts the score session (a session lasts 10 minutes)
   useEffect(() => {
-    if (s?.stage === 5 && !s.done && !sessionStarted.current) { sessionStarted.current = true; scorePlay.beginSession(); }
+    if (s?.stage === 5 && !s.done && !sessionStarted.current && !special) { sessionStarted.current = true; scorePlay.beginSession(); }
   }, [s?.stage, s?.done, scorePlay]);
 
   // the clock: counts while the case is open on screen
@@ -109,7 +134,7 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
       if (document.visibilityState !== 'visible' || !stateRef.current || stateRef.current.done) return;
       const ns = addTime(stateRef.current, 10);
       setS(ns);
-      save(caseNo, { s: ns, at: here ?? undefined, ...pos() });
+      store({ s: ns, at: here ?? undefined, ...pos() });
     }, 10_000);
     return () => clearInterval(id);
   }, [s?.done, briefing, caseNo, here]);
@@ -118,13 +143,18 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
     if (!def) return;
     const stars = starsFor(def, ns), score = scoreFor(def, ns);
     setResult({ stars, score });
-    clearSave(caseNo);
-    void scorePlay.submitFinalScore(score, { level: caseNo, won: true });
-    if (stars > 0) {
-      confetti({ particleCount: stars === 3 ? 120 : 70, spread: 70, origin: { y: 0.6 }, colors: ['#facc15', '#f59e0b', '#38bdf8', '#fef3c7'] });
-      void saveCase(caseNo, stars as 1 | 2 | 3, score).then(onSaved);
+    unstore();
+    if (stars > 0) confetti({ particleCount: stars === 3 ? 120 : 70, spread: 70, origin: { y: 0.6 }, colors: ['#facc15', '#f59e0b', '#38bdf8', '#fef3c7'] });
+    if (special) {
+      // daily and weekly: the server replays the actions and keeps the score; endless pays nothing
+      if (special.kind === 'endless') { endlessDone(special.k ?? 1); return; }
+      setRecorder(null);
+      sendSpecial();
+      return;
     }
-  }, [def, caseNo, scorePlay, onSaved]);
+    void scorePlay.submitFinalScore(score, { level: caseNo, won: true });
+    if (stars > 0) void saveCase(caseNo, stars as 1 | 2 | 3, score).then(onSaved);
+  }, [def, caseNo, scorePlay, onSaved, special, t]);
 
   /** Applies a rule, tells the player what happened, and saves. */
   const apply = useCallback((ns0: CaseState, ev: Event[] = [], at: string | null = here) => {
@@ -143,7 +173,7 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
       else if (e.t === 'nothing') say(t('nothingHappens'));
     }
     if (ns.done) { finish(ns); return; }
-    save(caseNo, { s: ns, at: at ?? undefined, ...pos() }, stageMoved);
+    store({ s: ns, at: at ?? undefined, ...pos() }, stageMoved);
     if (stageMoved) setSavedAt(Date.now());
   }, [def, here, caseNo, finish, t]);
 
@@ -151,7 +181,7 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
   if (!open) return <Shell onBack={onMap} title={t('case', { n: fmt(caseNo) })}><p className="text-white/70 text-center mt-10">{t('locked')}</p></Shell>;
   if (!s) return <Shell onBack={onMap} title={def.title}><p className="text-white/50 text-center mt-10">…</p></Shell>;
 
-  const title = `${t('case', { n: fmt(caseNo) })} · ${def.title}`;
+  const title = special ? `${t(special.kind === 'daily' ? 'spDaily' : special.kind === 'weekly' ? 'spWeekly' : 'spEndless', { n: fmt(special.k ?? 1) })} · ${def.title}` : `${t('case', { n: fmt(caseNo) })} · ${def.title}`;
 
   if (result) {
     return (
@@ -163,16 +193,26 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
             {[1, 2, 3].map((i) => <Star key={i} className={`w-9 h-9 ${i <= result.stars ? 'fill-amber-400 text-amber-400' : 'text-white/20'}`} />)}
           </div>
           <p className="text-white/80 text-sm">{t('score', { n: fmt(result.score) })} · {t('time', { m: Math.max(1, Math.round(s.time / 60)) })}</p>
-          {scorePlay.saveState === 'saving' && <p className="text-white/50 text-xs mt-1">{t('saving')}</p>}
-          {scorePlay.saveState === 'failed' && scorePlay.canRetry && (
+          {special?.kind === 'endless' && <p className="text-white/50 text-xs mt-1">{t('spEndlessNote')}</p>}
+          {checked && !served && <p className="text-white/50 text-xs mt-1">{t('spChecking')}</p>}
+          {served?.err && <p className="text-red-300 text-xs font-bold mt-1">{served.err} {served.err === t('spOffline') && <button onClick={sendSpecial} className="underline">{t('spRetry')}</button>}</p>}
+          {served?.r && (
+            <div className="mt-3 rounded-xl bg-white/5 p-3 text-sm text-white">
+              <p className="font-black">{t('spBoard', { score: fmt(served.r.mine?.score ?? served.r.score), rank: fmt(served.r.rank ?? 1), players: fmt(served.r.players) })}</p>
+              <p className="text-white/60 text-xs mt-1">{t('spTimed', { m: Math.max(1, Math.round((served.r.seconds ?? 0) / 60)) })}</p>
+              {served.r.coinsAwarded ? <p className="text-amber-300 text-xs font-bold mt-1">{t('coins', { n: served.r.coinsAwarded })}</p> : null}
+            </div>
+          )}
+          {!special && scorePlay.saveState === 'saving' && <p className="text-white/50 text-xs mt-1">{t('saving')}</p>}
+          {!special && scorePlay.saveState === 'failed' && scorePlay.canRetry && (
             <button onClick={() => scorePlay.retry(result.score)} className="text-red-300 text-xs font-bold mt-1 underline">{t('saveFailed')} {t('retry')}</button>
           )}
-          {scorePlay.coinsAwarded ? <p className="text-amber-300 text-xs font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
-          {result.stars > 0 && unlockAt(caseNo) && (() => { const u = unlockAt(caseNo)!; return <p className="text-amber-100 text-sm font-bold mt-4 rounded-xl bg-amber-400/15 border border-amber-400/30 p-3">{u.emoji} {t('unlocked', { name: u.name })}</p>; })()}
+          {!special && scorePlay.coinsAwarded ? <p className="text-amber-300 text-xs font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
+          {!special && result.stars > 0 && unlockAt(caseNo) && (() => { const u = unlockAt(caseNo)!; return <p className="text-amber-100 text-sm font-bold mt-4 rounded-xl bg-amber-400/15 border border-amber-400/30 p-3">{u.emoji} {t('unlocked', { name: u.name })}</p>; })()}
           {def.helpline && <p className="text-white/70 text-xs mt-4 rounded-xl bg-white/5 p-3">ℹ️ {t(def.helpline === 'childline' ? 'helplineChild' : 'helplineCyber')}</p>}
           <div className="flex gap-2 mt-6">
             <button onClick={onMap} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-black">{t('cases')}</button>
-            {caseNo < casesAvailable() && <button onClick={onNext} className="flex-1 py-3 rounded-2xl bg-amber-400 text-black font-black">{t('next')}</button>}
+            {(special ? special.kind === 'endless' : caseNo < casesAvailable()) && <button onClick={onNext} className="flex-1 py-3 rounded-2xl bg-amber-400 text-black font-black">{t('next')}</button>}
           </div>
         </div>
       </Shell>
@@ -194,7 +234,7 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
             <p className="text-xs mt-1 opacity-70">{t('resumeLine', { m: Math.max(1, Math.round(st.time / 60)), c: st.found.length })}</p>
           </div>
           <button onClick={() => setResume(null)} className="w-full mt-4 py-3 rounded-2xl bg-amber-400 text-black font-black">{t('carryOn')}</button>
-          <StartOver t={t} onYes={() => { clearSave(caseNo); setResume(null); setHere(null); const map = cityOf(def.district); worldRef.current = newWorld(map, map.hq.x, map.hq.z, def.seed); setS(newCase(def)); setBriefing(true); }} />
+          <StartOver t={t} onYes={() => { unstore(); actsRef.current = []; setResume(null); setHere(null); const map = cityOf(def.district); worldRef.current = newWorld(map, map.hq.x, map.hq.z, def.seed); setS(newCase(def)); setBriefing(true); }} />
         </div>
       </Shell>
     );
@@ -263,7 +303,7 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
         else if (Date.now() - lastWarn.current > 4000) { lastWarn.current = Date.now(); say(t(e.t === 'nearMiss' ? 'nearMiss' : 'hardCrash', { n: pts, max: REVIEW_LIMIT })); }
       }
     }
-    if (ns !== stateRef.current) { setS(ns); save(caseNo, { s: ns, at: here ?? undefined, ...pos() }); }
+    if (ns !== stateRef.current) { setS(ns); store({ s: ns, at: here ?? undefined, ...pos() }); }
   };
 
   return (
@@ -303,7 +343,7 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
                     takeTrain(worldRef.current!, st);
                     setSheet(null); setRiding(sec);
                     setTimeout(() => setRiding(null), 2600);
-                    const ns = addTime(s, sec); setS(ns); save(caseNo, { s: ns, at: here ?? undefined, ...pos() }, true);
+                    const ns = addTime(s, sec); setS(ns); store({ s: ns, at: here ?? undefined, ...pos() }, true);
                   }} className="w-full mt-2 flex items-center gap-3 rounded-2xl bg-white/5 p-3 text-left">
                     <span className="text-xl" aria-hidden>🚆</span>
                     <span className="flex-1 text-white text-sm font-bold">{t('halt', { n: i + 1 })}</span>
