@@ -2,15 +2,17 @@
  * Gaganyaan Docking — the dockings. The first ones on the training run are
  * made by hand to teach forward and back, then sideways, then up and down,
  * drifting starts, a slowly turning station, solar panels to keep clear of
- * and a low fuel tank; the rest come from the docking maker (round 3). The
+ * and a low fuel tank; the rest come from the docking maker (maker.ts). The
  * number of dockings is never shown to players.
  */
 import { withPar, type DockLevel, type Goal, type Panel } from './sim';
+import { PLACE_SIZE, dockingAt } from './maker';
+import { weeklyDockingOf } from './daily';
 
-export const PLACE_SIZE = 1_000;
+export { PLACE_SIZE };
 export const PLACE_COUNT = 10;
-/** Missions whose dockings are made so far (0 until the docking maker arrives). */
-export const PLACES_MADE = 0;
+/** Missions whose dockings are made so far. */
+export const PLACES_MADE = 1;
 
 function lv(id: number, start: Partial<DockLevel['start']>, goal: Goal, o: Partial<DockLevel> = {}): () => DockLevel {
   return () => withPar({
@@ -41,15 +43,12 @@ const cache = new Map<number, DockLevel>();
 export function getDocking(n: number): DockLevel {
   if (!Number.isInteger(n) || n < 1 || n > levelsAvailable()) throw new Error(`No docking ${n}`);
   const hit = cache.get(n); if (hit) return hit;
-  const l = HAND[n - 1]();
+  const mission = Math.floor((n - 1) / PLACE_SIZE) + 1, local = ((n - 1) % PLACE_SIZE) + 1;
+  const l = n <= HAND.length ? HAND[n - 1]() : dockingAt(mission, local);
   if (cache.size > 300) cache.clear();
   cache.set(n, l);
   return l;
 }
 
-/** This week's challenge (until the docking maker arrives, one of the first dockings). */
-export function weeklyDocking(week: string): DockLevel {
-  let h = 0;
-  for (let i = 0; i < week.length; i++) h = (h * 31 + week.charCodeAt(i)) % 1_000_003;
-  return { ...getDocking(6 + (h % (HAND.length - 5))), kind: 'challenge' };
-}
+/** This week's challenge: a challenge docking from one of the made missions, the same for everyone. */
+export function weeklyDocking(week: string): DockLevel { return weeklyDockingOf(week, PLACES_MADE); }
