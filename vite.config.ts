@@ -26,6 +26,8 @@ export default defineConfig(() => {
             if (/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler)\//.test(id)) return 'vendor-react';
             if (id.includes('motion') || id.includes('framer')) return 'vendor-motion';
             if (id.includes('lucide-react')) return 'vendor-icons';
+            // Skrim Rail's map: only downloaded when a train's map is opened.
+            if (id.includes('maplibre-gl') || id.includes('/pmtiles/')) return 'vendor-maps';
             return undefined;
           },
         },
