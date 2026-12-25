@@ -6,7 +6,7 @@
  * when the bot finishes it with 2 hearts or more to spare (every survivor in
  * the team) and time in hand. The bot leads; team-mates help on their own.
  */
-import { DT, KHOKHLE, SPECIALS, inBox, leader, newState, step, upright, weaponOf, type Input, type Khokhla, type LevelDef, type Spot, type State } from './engine';
+import { DT, KHOKHLE, SPECIALS, inBox, leader, newState, seen, step, upright, weaponOf, type Input, type Khokhla, type LevelDef, type Spot, type State } from './engine';
 import { distances, gridOf, waypoint, type Grid } from './mapgen';
 
 const angDiff = (a: number, b: number) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
@@ -27,7 +27,8 @@ export class Bot {
     const inp: Input = { mx: 0, mz: 0, attack: false, dodge: false, special: false };
     const move = (p: Spot): Input => { const a = Math.atan2(p.z - h.z, p.x - h.x); return { ...inp, mx: Math.cos(a), mz: Math.sin(a) }; };
     const go = (to: Spot): Input => move(this.walk(h, to));
-    const foes = s.khokhle.filter(upright);
+    // it sees only what a player would: a crawler in the grass stays hidden until close
+    const foes = s.khokhle.filter((k) => upright(k) && seen(s, k));
     const dist = (k: Khokhla) => Math.hypot(k.x - h.x, k.z - h.z);
     // danger: a Khokhla winding up close, about to strike
     const danger = foes.find((k) => { const d = KHOKHLE[k.kind]; return k.state === 'windup' && k.t > d.windup - 0.3 && dist(k) < d.reach + 0.9; });
@@ -50,6 +51,7 @@ export class Bot {
     const target = near.length ? near.reduce((a, b) => (dist(b) < dist(a) ? b : a)) : threat;
     if (target) {
       const d = dist(target), reach = W.reach + KHOKHLE[target.kind].r - 0.25;
+      // a helmeted one shrugs off light hits: keep the combo going so every third swing lands
       if (d > reach) return d < 2.2 ? move(target) : go(target);
       const toT = Math.atan2(target.z - h.z, target.x - h.x);
       if (Math.abs(angDiff(toT, h.face)) > 1.2 && h.swing < 0) return { ...inp, mx: Math.cos(toT) * 0.2, mz: Math.sin(toT) * 0.2, attack: !s.prev.attack && h.cd === 0 };
