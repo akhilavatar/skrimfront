@@ -45,6 +45,22 @@ export function create3D(canvas: HTMLCanvasElement, l: CityLevel, opts: RenderOp
     if (g === OLD) { scene.add(box(0.6, 0.35, 0.6, '#b45309', cx(i), 0.42, cz(i))); const r = new THREE.Mesh(keep(new THREE.ConeGeometry(0.48, 0.3, 4)), mat('#7c2d12')); r.rotation.y = Math.PI / 4; r.position.set(cx(i), 0.75, cz(i)); scene.add(r); }
     if (g === FACTORY) { scene.add(box(0.8, 0.5, 0.7, '#57534e', cx(i), 0.5, cz(i))); const ch = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.08, 0.1, 0.9, 8)), mat('#44403c')); ch.position.set(cx(i) + 0.25, 0.9, cz(i) - 0.2); scene.add(ch); }
   }
+  // each region's surroundings beyond the map: open fields, a river running off, the sea with waves, sand dunes and cactus, far blue hills
+  const ring = n / 2 + 1.5;
+  const around = (k: number) => { const a = (k / 24) * Math.PI * 2; return [Math.cos(a) * (ring + 1 + (k % 3)), Math.sin(a) * (ring + 1 + (k % 3))]; };
+  scene.add(box(n + 30, 0.1, n + 30, reg.look === 'desert' ? '#e9c98a' : reg.look === 'coast' || reg.look === 'island' ? reg.water : '#8fb96b', 0, -0.06, 0));
+  if (reg.look === 'coast' || reg.look === 'island') { const sea = box(n + 30, 0.04, 14, reg.water, 0, 0.0, -off - 8); scene.add(sea); }
+  const waves: THREE.Mesh[] = [];
+  if (!low && (reg.look === 'coast' || reg.look === 'island')) for (let k = 0; k < 8; k++) { const wv = box(1.2, 0.03, 0.06, '#e0f2fe', -6 + k * 1.7, 0.05, -off - 2 - (k % 3)); scene.add(wv); waves.push(wv); }
+  if (reg.look === 'desert') for (let k = 0; k < (low ? 6 : 14); k++) {
+    const [x, z] = around(k * 2);
+    if (k % 2) { const dune = new THREE.Mesh(keep(new THREE.SphereGeometry(1.2, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2)), mat('#dcb877')); dune.scale.y = 0.35; dune.position.set(x, 0, z); scene.add(dune); }
+    else { const c = box(0.12, 0.6, 0.12, '#3f7d3a', x, 0.3, z); scene.add(c); scene.add(box(0.3, 0.08, 0.08, '#3f7d3a', x, 0.35, z)); }
+  }
+  if (reg.look === 'hills' || reg.look === 'capital') for (let k = 0; k < (low ? 4 : 8); k++) { const m = new THREE.Mesh(keep(new THREE.ConeGeometry(2.4, 2.5 + (k % 3), 6)), mat(k % 2 ? '#64748b' : '#4d7c0f')); m.position.set(-8 + k * 2.4, 1.2, -off - 6 - (k % 2) * 2); scene.add(m); }
+  if (reg.look === 'town' || reg.look === 'river') for (let k = 0; k < (low ? 8 : 18); k++) { const [x, z] = around(k); const tr = new THREE.Mesh(keep(new THREE.ConeGeometry(0.3, 0.8, 6)), mat('#166534')); tr.position.set(x, 0.4, z); scene.add(tr); }
+  const boats: THREE.Group[] = [];
+  if (!low && (reg.look === 'river' || reg.look === 'coast')) for (let k = 0; k < 2; k++) { const b = new THREE.Group(); b.add(box(0.4, 0.08, 0.16, '#92400e', 0, 0.05, 0)); b.add(box(0.02, 0.3, 0.02, '#f8fafc', 0, 0.2, 0)); scene.add(b); boats.push(b); }
   // a selection outline that follows the tile under the finger
   const hover = new THREE.Mesh(keep(new THREE.RingGeometry(0.42, 0.5, 4)), keep(new THREE.MeshBasicMaterial({ color: '#f97316' }))); hover.rotation.x = -Math.PI / 2; hover.rotation.z = Math.PI / 4; hover.visible = false; scene.add(hover);
 
@@ -149,6 +165,9 @@ export function create3D(canvas: HTMLCanvasElement, l: CityLevel, opts: RenderOp
       const ease = u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u);
       train.position.set(-span / 2 + ease * span, 1.12, cz(st0));
     }
+    for (let k = 0; k < waves.length; k++) waves[k].position.z = -off - 2 - (k % 3) + Math.sin(t * 1.5 + k) * 0.25;
+    const waterCells = l.ground.map((g, i) => (g === WATER ? i : -1)).filter((i) => i >= 0);
+    boats.forEach((b, k) => { if (!waterCells.length) { b.visible = false; return; } const u = ((t * 0.05 + k * 0.5) % 1), i = waterCells[Math.floor(u * waterCells.length)]; b.position.set(cx(i), 0.08, cz(i)); });
     // the finished city: the camera circles slowly and every window lights up
     if (st.finished) {
       if (!doneAt) doneAt = t;
