@@ -12,10 +12,13 @@
  * phone apps it uses the native background location plugin instead, so it
  * carries on with the screen off (Android shows a notification while it
  * runs). Places are only ever sent to SkrimChat's own server for this journey.
+ * Round 14: on Android, when no GPS place has come for 90 seconds (a tunnel,
+ * a closed coach), the phone tower it's on is sent once a minute instead; the
+ * server turns it into a rough place.
  */
 import { endJourney, RailApiError, sendPoints, type Journey, type PointOut } from '../railApi';
 import type { LonLat } from './geo';
-import { isNativeApp, watchBackgroundPlace } from '../native';
+import { appPlatform, isNativeApp, servingCell, watchBackgroundPlace } from '../native';
 import { FLUSH_EVERY_MS, arrivedCheck, keepFix } from './shareRules';
 
 export { KEEP_EVERY_MS, FLUSH_EVERY_MS, arrivedCheck, keepFix } from './shareRules';
@@ -49,6 +52,8 @@ class RailSharing {
   private wake: any = null;
   private flushing = false;
   private stopNative: (() => void) | null = null;
+  private cellTimer: ReturnType<typeof setInterval> | null = null;
+  private lastCellKey: string | null = null;
   /** bumped on every start/stop so a late native watcher from an old start is stopped at once */
   private run = 0;
 
@@ -86,6 +91,7 @@ class RailSharing {
         .then((stop) => { if (run === this.run) this.stopNative = stop; else stop(); })
         .catch(() => this.set({ status: 'unsupported' }));
       this.flushTimer = setInterval(() => void this.flush(), FLUSH_EVERY_MS);
+      if (appPlatform() === 'android') this.cellTimer = setInterval(() => void this.cellFallback(run), 60_000);
       return;
     }
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
@@ -129,6 +135,9 @@ class RailSharing {
     this.run++;
     if (this.stopNative) this.stopNative();
     this.stopNative = null;
+    if (this.cellTimer) clearInterval(this.cellTimer);
+    this.cellTimer = null;
+    this.lastCellKey = null;
     if (this.watchId !== null) navigator.geolocation.clearWatch(this.watchId);
     this.watchId = null;
     if (this.flushTimer) clearInterval(this.flushTimer);
@@ -163,6 +172,21 @@ class RailSharing {
     if (!keepFix(this.lastKeptAt, at, accuracy)) return;
     this.lastKeptAt = at;
     this.queue.push({ lat: f.lat, lon: f.lon, accuracy, speed, heading: f.heading, at, kind: 'gps' });
+    if (this.queue.length > MAX_QUEUE) this.queue.splice(0, this.queue.length - MAX_QUEUE);
+    this.set({});
+  }
+
+  /** Android: no GPS for 90 s → send the tower (only when it changed, or every 5 minutes). */
+  private async cellFallback(run: number): Promise<void> {
+    const now = Date.now();
+    if (!this.state.journey || run !== this.run) return;
+    if (this.state.lastFixAt !== null && now - this.state.lastFixAt < 90_000) return;
+    const cell = await servingCell();
+    if (!cell || run !== this.run) return;
+    const key = `${cell.radio}|${cell.mcc}|${cell.mnc}|${cell.lac}|${cell.cid}|${Math.floor(now / 300_000)}`;
+    if (key === this.lastCellKey) return;
+    this.lastCellKey = key;
+    this.queue.push({ kind: 'cell', cell, at: now });
     if (this.queue.length > MAX_QUEUE) this.queue.splice(0, this.queue.length - MAX_QUEUE);
     this.set({});
   }

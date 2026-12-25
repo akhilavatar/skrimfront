@@ -76,3 +76,21 @@ export async function openAppSettings(): Promise<void> {
   if (!isNativeApp()) return;
   await (await bgPlugin()).openSettings().catch(() => undefined);
 }
+
+// ---- round 14: the phone tower (Android only; native/plugins/skrim-rail-cells) ----
+
+export interface CellIds { radio: 'GSM' | 'UMTS' | 'LTE' | 'NR' | 'CDMA'; mcc: number; mnc: number; lac: number; cid: number }
+interface CellsPlugin { servingCell(): Promise<{ cell: CellIds | null }> }
+let cells: Promise<CellsPlugin> | null = null;
+
+/** The tower this Android phone is on, or null (not Android, no permission, no tower). */
+export async function servingCell(): Promise<CellIds | null> {
+  if (appPlatform() !== 'android') return null;
+  try {
+    if (!cells) cells = import('@capacitor/core').then((m) => m.registerPlugin<CellsPlugin>('SkrimRailCells'));
+    const r = await (await cells).servingCell();
+    return r.cell ?? null;
+  } catch {
+    return null;
+  }
+}

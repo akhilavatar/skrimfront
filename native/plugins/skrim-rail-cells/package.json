@@ -1,0 +1,16 @@
+{
+  "name": "skrim-rail-cells",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Skrim Rail round 14: reads the phone tower an Android phone is on (for a rough place when GPS isn't available). Android only.",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "capacitor": {
+    "android": {
+      "src": "android"
+    }
+  },
+  "peerDependencies": {
+    "@capacitor/core": ">=7.0.0"
+  }
+}
