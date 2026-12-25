@@ -173,12 +173,13 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
   const makeKhokhla = (k: Khokhla) => {
     // each kind has its own shape; none is dressed like any real group
     const f = person({
-      skin: k.kind === 'runner' ? '#8a9a8f' : k.kind === 'bloated' ? '#a3ab92' : k.kind === 'crawler' ? '#7f8a80' : '#9aa39b',
+      skin: k.kind === 'runner' ? '#8a9a8f' : k.kind === 'bloated' ? '#a3ab92' : k.kind === 'crawler' ? '#7f8a80' : k.kind === 'jal' ? '#7d9a9e' : k.kind === 'raat' ? '#6b7280' : k.kind === 'mahakhokhla' ? '#8b8f86' : '#9aa39b',
       legs: ['#57534e', '#525b66', '#5b5246'][k.id % 3], top: ['#78716c', '#6b7280', '#7c7466'][k.id % 3],
-      hollow: true, low, scale: k.kind === 'bhaari' ? 1.75 : k.kind === 'runner' ? 0.95 : 1,
+      hollow: true, low, scale: k.kind === 'mahakhokhla' ? 2.2 : k.kind === 'bhaari' ? 1.75 : k.kind === 'runner' ? 0.95 : 1,
       cap: k.kind === 'helmet' ? '#9ca3af' : undefined, mouth: k.kind === 'screamer',
     });
     if (k.kind === 'bloated') f.body.scale.set(1.4, 1, 1.4);
+    if (k.kind === 'raat') for (const sx of [-0.06, 0.06]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 4), new THREE.MeshBasicMaterial({ color: '#facc15' })); e.position.set(sx, 1.35, 0.15); f.body.add(e); }
     f.mats.forEach((mt) => { mt.transparent = true; });
     scene.add(f.g); khFigs.set(k.id, f); return f;
   };
@@ -199,6 +200,8 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
 
   // weather and night
   if (level.weather === 'fog') scene.fog = new THREE.Fog(th.sky[1], 15, 27);
+  if (level.weather === 'sand') { scene.fog = new THREE.Fog('#e8c28a', 13, 25); scene.background = new THREE.Color('#e8c28a'); }
+  if (level.weather === 'snow') scene.fog = new THREE.Fog('#e2e8f0', 18, 32);
   let lamp: THREE.PointLight | null = null;
   if (level.night) {
     scene.background = new THREE.Color('#0b1220');
@@ -207,9 +210,10 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
     lamp = new THREE.PointLight('#ffd9a0', 2.4, 10, 1.1); lamp.position.set(M.start.x, 2.2, M.start.z); scene.add(lamp);
   }
   const rain = new THREE.Group();
-  if (level.weather === 'rain' && !low) {
-    const mat = new THREE.MeshBasicMaterial({ color: '#cbd5e1', transparent: true, opacity: 0.55 });
-    for (let i = 0; i < 120; i++) { const d = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.4, 0.02), mat); d.position.set(Math.random() * 28 - 14, Math.random() * 10, Math.random() * 28 - 14); rain.add(d); }
+  if ((level.weather === 'rain' || level.weather === 'snow') && !low) {
+    const snow = level.weather === 'snow';
+    const mat = new THREE.MeshBasicMaterial({ color: snow ? '#ffffff' : '#cbd5e1', transparent: true, opacity: snow ? 0.9 : 0.55 });
+    for (let i = 0; i < 120; i++) { const d = new THREE.Mesh(snow ? new THREE.BoxGeometry(0.07, 0.07, 0.07) : new THREE.BoxGeometry(0.02, 0.4, 0.02), mat); d.position.set(Math.random() * 28 - 14, Math.random() * 10, Math.random() * 28 - 14); rain.add(d); }
     scene.add(rain);
   }
   for (const b of level.puddles ?? []) {
@@ -286,7 +290,7 @@ export function create3D(canvas: HTMLCanvasElement, level: LevelDef, opts: Rende
       marker.position.set(h.x, 0.03, h.z);
       if (lamp) lamp.position.set(h.x, 2.2, h.z);
       if (train.parent) train.position.x = -30 + ((v.t * 6) % (M.w + 80));
-      if (rain.parent) rain.children.forEach((d) => { d.position.y -= 0.35; if (d.position.y < 0) d.position.set(camAt.x + Math.random() * 28 - 14, 10, camAt.z + Math.random() * 28 - 14); });
+      if (rain.parent) rain.children.forEach((d) => { d.position.y -= level.weather === 'snow' ? 0.06 : 0.35; if (d.position.y < 0) d.position.set(camAt.x + Math.random() * 28 - 14, 10, camAt.z + Math.random() * 28 - 14); });
       if (s.ride > 0 && vehicles[s.rideOn]) { const g = vehicles[s.rideOn]; g.position.set(h.x, 0, h.z); g.rotation.y = -h.face; }
       // people
       for (const p of s.people) {
