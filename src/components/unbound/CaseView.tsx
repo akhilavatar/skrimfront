@@ -29,6 +29,8 @@ import { KIND_EMOJI, hasWebGL } from './CityView';
 import { CityPlay } from './CityPlay';
 import { CallsPuzzleView, CctvPuzzleView, SceneSearch } from './Puzzles';
 import { Interview } from './Interview';
+import { FightView } from './FightView';
+import { loadEasyFights } from '../../lib/unbound/settings';
 import { LOOK_SECONDS } from '../../lib/unbound/case/puzzles';
 import { cityOf, placeCase, timeOfDay, trainSeconds, type Spot } from '../../lib/unbound/city/gen';
 import { newWorld, takeTrain, type World, type WorldEvent } from '../../lib/unbound/world/sim';
@@ -273,7 +275,7 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
             {sheet === 'place' && place && <PlacePanel def={def} s={s} place={place} blood={blood} t={t} apply={apply} />}
             {sheet === 'notebook' && <Notebook def={def} s={s} blood={blood} t={t} />}
             {sheet === 'file' && <CaseFile def={def} s={s} t={t} caseNo={caseNo} gl={gl} onWay={(id) => { if (gl) { setDestPick(id); setSheet(null); } else enter(id); }} />}
-            {sheet === 'move' && <Move def={def} s={s} t={t} apply={(ns, ev) => { apply(ns, ev); if (ns.stage === 5) setSheet(null); }} />}
+            {sheet === 'move' && <Move def={def} s={s} t={t} blood={blood} apply={(ns, ev) => { apply(ns, ev); if (ns.stage === 5) setSheet(null); }} />}
             {sheet === 'court' && <Court def={def} s={s} blood={blood} t={t} apply={apply} />}
             {sheet === 'train' && (
               <div>
@@ -498,17 +500,30 @@ function NotebookBoard({ def, s, blood, t, tabs }: { def: CaseDef; s: CaseState;
   );
 }
 
-function Move({ def, s, t, apply }: { def: CaseDef; s: CaseState; t: TFn; apply: (ns: CaseState, ev?: Event[]) => void }) {
+function Move({ def, s, t, blood, apply }: { def: CaseDef; s: CaseState; t: TFn; blood: boolean; apply: (ns: CaseState, ev?: Event[]) => void }) {
   const fightsLeft = fightsNeeded(def) - s.fightsWon - s.skips;
+  const [fighting, setFighting] = useState(false);
+  const idx = s.fightsWon + s.skips;
+  const next = def.move.fights[idx];
   return (
     <div className="rounded-3xl bg-white/5 border border-white/10 p-4">
       <p className="text-white font-black">🚨 {t('move')}</p>
       <p className="text-white/85 text-sm mt-2">{def.move.text}</p>
-      {fightsLeft > 0 && (
-        <div className="mt-4 flex gap-2">
-          <button onClick={() => { const [ns, ev] = fightOver(def, s, true, false, TEAM); apply(ns, ev); }} className="flex-1 py-3 rounded-2xl bg-red-500 text-white font-black">👊 {t('fight')}</button>
-          {canSkipFight(s) && <button onClick={() => { const [ns, ev] = fightOver(def, s, false, true, TEAM); apply(ns, ev); }} className="py-3 px-4 rounded-2xl bg-white/10 text-white text-sm font-bold">{t('skipFight')}</button>}
-        </div>
+      {fightsLeft > 0 && next && (
+        <>
+          <p className="text-white/60 text-xs mt-3">{t('fightOf', { n: idx + 1, of: fightsNeeded(def) })} · {next.foes.map((k) => t(`foe_${k}`)).join(', ')}</p>
+          <div className="mt-2 flex gap-2">
+            <button onClick={() => setFighting(true)} className="flex-1 py-3 rounded-2xl bg-red-500 text-white font-black">👊 {t('fight')}</button>
+            {canSkipFight(s) && <button onClick={() => { const [ns, ev] = fightOver(def, s, false, true, TEAM); apply(ns, ev); }} className="py-3 px-4 rounded-2xl bg-white/10 text-white text-sm font-bold">{t('skipFight')}</button>}
+          </div>
+          {s.fightsLost > 0 && !canSkipFight(s) && <p className="text-white/50 text-[11px] mt-2">{t('fTryAgain')}</p>}
+          {canSkipFight(s) && <p className="text-white/50 text-[11px] mt-2">{t('fSkipNote')}</p>}
+        </>
+      )}
+      {fighting && next && (
+        <FightView foes={next.foes} seed={(def.seed ^ ((idx + 1) * 977) ^ (s.fightsLost * 31)) >>> 0} district={def.district} easy={loadEasyFights()} blood={blood}
+          firstTime={def.n === 1 && idx === 0 && s.fightsLost === 0} t={t}
+          onDone={(won) => { setFighting(false); const [ns, ev] = fightOver(def, s, won, false, TEAM); apply(addTime(ns, 60), ev); }} />
       )}
       {fightsLeft <= 0 && !s.chaseDone && (
         <button onClick={() => { const [ns, ev] = chaseOver(def, s, true, TEAM); apply(ns, ev); }} className="w-full mt-4 py-3 rounded-2xl bg-amber-400 text-black font-black">🏃 {t('chase')}</button>
