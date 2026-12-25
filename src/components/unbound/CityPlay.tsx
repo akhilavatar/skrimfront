@@ -18,6 +18,7 @@ import { findWay } from '../../lib/unbound/city/gen';
 import { loadAutoDrive } from '../../lib/unbound/settings';
 import { qualityNow, loadBlood } from '../../lib/unbound/settings';
 import { hasWebGL } from './CityView';
+import { frameWatch } from '../../lib/unbound/settings';
 
 export interface CityPlayProps {
   map: CityMap;
@@ -89,8 +90,10 @@ export function CityPlay(p: CityPlayProps) {
       if (!alive || !canvasRef.current) return;
       const r = createCity(canvasRef.current, live.current.map, { quality: qualityNow(), time: live.current.time, blood: loadBlood() });
       rRef.current = r;
+      const watch = frameWatch(); // cheap phones drop to low quality next time (round 22)
       const loop = (tm: number) => {
         const dt = Math.min(0.05, (tm - last) / 1000); last = tm;
+        watch(dt);
         const P = live.current, w = P.world.current;
         if (!P.paused && !mapRef.current) {
           let mv = readMove();

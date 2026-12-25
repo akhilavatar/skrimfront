@@ -39,7 +39,8 @@ import { ShareCase } from './ShareCase';
 import { useNavigate } from 'react-router-dom';
 import { fasterLink, type CaseRef, type Group } from '../../lib/unbound/share';
 import { forgetFight } from '../../lib/unbound/fight/record';
-import { districtOf } from '../../lib/unbound/districts';
+import { districtOf, haltName } from '../../lib/unbound/districts';
+import { helplineKey } from '../../lib/unbound/helplines';
 import { CaseMusic, musicMood, sfx } from '../../lib/unbound/sound';
 import { clearSpecial, endlessDone, loadSpecial, saveSpecial, type Special } from '../../lib/unbound/daily';
 import { closeSpecial, openSpecial, SpecialApiError, type SpecialResult } from '../../lib/unbound/specialApi';
@@ -251,7 +252,7 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext, special = null }
                 group={group ?? { ref, entries: [] }} onGroup={setGroup} />
             );
           })()}
-          {def.helpline && <p className="text-white/70 text-xs mt-4 rounded-xl bg-white/5 p-3">ℹ️ {t(def.helpline === 'childline' ? 'helplineChild' : 'helplineCyber')}</p>}
+          {def.helpline && <p className="text-white/70 text-xs mt-4 rounded-xl bg-white/5 p-3">ℹ️ {t(helplineKey(def.helpline))}</p>}
           <div className="flex gap-2 mt-6">
             <button onClick={onMap} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-black">{t('cases')}</button>
             {(special ? special.kind === 'endless' : caseNo < casesAvailable()) && <button onClick={onNext} className="flex-1 py-3 rounded-2xl bg-amber-400 text-black font-black">{t('next')}</button>}
@@ -388,7 +389,7 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext, special = null }
                     const ns = addTime(s, sec); setS(ns); store({ s: ns, at: here ?? undefined, ...pos() }, true);
                   }} className="w-full mt-2 flex items-center gap-3 rounded-2xl bg-white/5 p-3 text-left">
                     <span className="text-xl" aria-hidden>🚆</span>
-                    <span className="flex-1 text-white text-sm font-bold">{t('halt', { n: i + 1 })}</span>
+                    <span className="flex-1 text-white text-sm font-bold">{haltName(def.district, i)}</span>
                     <span className="text-white/60 text-xs">{t('time', { m: Math.max(1, Math.round(trainSeconds(map.stations[atStation], st) / 60)) })}</span>
                   </button>
                 ))}
