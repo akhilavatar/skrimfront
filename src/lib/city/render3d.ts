@@ -59,6 +59,12 @@ export function create3D(canvas: HTMLCanvasElement, l: CityLevel, opts: RenderOp
   }
   if (reg.look === 'hills' || reg.look === 'capital') for (let k = 0; k < (low ? 4 : 8); k++) { const m = new THREE.Mesh(keep(new THREE.ConeGeometry(2.4, 2.5 + (k % 3), 6)), mat(k % 2 ? '#64748b' : '#4d7c0f')); m.position.set(-8 + k * 2.4, 1.2, -off - 6 - (k % 2) * 2); scene.add(m); }
   if (reg.look === 'town' || reg.look === 'river') for (let k = 0; k < (low ? 8 : 18); k++) { const [x, z] = around(k); const tr = new THREE.Mesh(keep(new THREE.ConeGeometry(0.3, 0.8, 6)), mat('#166534')); tr.position.set(x, 0.4, z); scene.add(tr); }
+  // the old city's sandstone gateways, the metro city's and the capital's tall towers on the skyline
+  if (reg.look === 'old') for (let k = 0; k < 4; k++) { const [x, z] = around(k * 6); const gate = new THREE.Group(); gate.add(box(0.3, 1.2, 0.3, '#d6a35c', -0.5, 0.6, 0), box(0.3, 1.2, 0.3, '#d6a35c', 0.5, 0.6, 0), box(1.4, 0.3, 0.35, '#c08443', 0, 1.3, 0)); gate.position.set(x, 0, z); gate.lookAt(0, 0, 0); scene.add(gate); }
+  if (reg.look === 'metro' || reg.look === 'capital') for (let k = 0; k < (low ? 6 : 14); k++) { const hgt = 1.5 + ((k * 37) % 5) * 0.7; scene.add(box(0.9, hgt, 0.9, k % 3 ? '#cbd5e1' : '#93c5fd', -9 + k * 1.4, hgt / 2, -off - 4.5 - (k % 2) * 1.5)); }
+  // smoke from the factory chimneys, drifting up and thinning
+  const smoke: { m: THREE.Mesh; x: number; z: number; k: number }[] = [];
+  if (!low) l.ground.forEach((g, i) => { if (g === FACTORY) for (let k = 0; k < 5; k++) { const m = new THREE.Mesh(keep(new THREE.SphereGeometry(0.12, 6, 5)), keep(new THREE.MeshLambertMaterial({ color: '#9ca3af', transparent: true, opacity: 0.6 }))); scene.add(m); smoke.push({ m, x: cx(i) + 0.25, z: cz(i) - 0.2, k: k / 5 }); } });
   const boats: THREE.Group[] = [];
   if (!low && (reg.look === 'river' || reg.look === 'coast')) for (let k = 0; k < 2; k++) { const b = new THREE.Group(); b.add(box(0.4, 0.08, 0.16, '#92400e', 0, 0.05, 0)); b.add(box(0.02, 0.3, 0.02, '#f8fafc', 0, 0.2, 0)); scene.add(b); boats.push(b); }
   // a selection outline that follows the tile under the finger
@@ -165,6 +171,7 @@ export function create3D(canvas: HTMLCanvasElement, l: CityLevel, opts: RenderOp
       const ease = u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u);
       train.position.set(-span / 2 + ease * span, 1.12, cz(st0));
     }
+    for (const s of smoke) { const u = (t * 0.25 + s.k) % 1; s.m.position.set(s.x + u * 0.5, 1.4 + u * 1.6, s.z); s.m.scale.setScalar(0.8 + u * 2); (s.m.material as THREE.MeshLambertMaterial).opacity = 0.6 * (1 - u); }
     for (let k = 0; k < waves.length; k++) waves[k].position.z = -off - 2 - (k % 3) + Math.sin(t * 1.5 + k) * 0.25;
     const waterCells = l.ground.map((g, i) => (g === WATER ? i : -1)).filter((i) => i >= 0);
     boats.forEach((b, k) => { if (!waterCells.length) { b.visible = false; return; } const u = ((t * 0.05 + k * 0.5) % 1), i = waterCells[Math.floor(u * waterCells.length)]; b.position.set(cx(i), 0.08, cz(i)); });
