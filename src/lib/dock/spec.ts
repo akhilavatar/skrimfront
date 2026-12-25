@@ -8,7 +8,8 @@ import { makeShare } from '../arcade/share';
 import { getDocking, levelsAvailable, PLACE_SIZE, PLACES_MADE, weeklyDocking } from './levels';
 import { dailyDocking } from './daily';
 import { unlockText } from './unlocks';
-import { LOOK_GROUPS } from './looks';
+import { LOOK_GROUPS, looksOf } from './looks';
+import { drawCard, makeDockClip } from './clip';
 import { MISSION_COLOR } from './missions';
 import { useT } from './i18n';
 import type { DockLevel } from './sim';
@@ -37,6 +38,8 @@ export const DOCK: ArcadeSpec<DockLevel> = {
   Play: DockPlay,
   settingsKey: 'dock_settings_v1',
   picks: LOOK_GROUPS,
+  cardArt: (g, S, _l, r, s) => { const lk = looksOf(s.picks); drawCard(g, S, r, lk.paint, lk.band); },
+  clip: makeDockClip,
   xText: (t, x) => t('xText', { n: Math.round(x) }),
   xMax: 999,
   scoreTypes: { play: 'dock_play', weekly: 'dock_weekly' },
