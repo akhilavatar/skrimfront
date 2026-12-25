@@ -1,0 +1,295 @@
+/**
+ * Local Train Rush — the doors are open for a few seconds: get your commuter
+ * fully inside, kindly. Built-in game at /games/localtrain (also
+ * /games/local-train).
+ *
+ * The rules are in lib/train/sim.ts and step 60 times a second; every move
+ * and squeeze is recorded with its frame, so the same station can be
+ * replayed (the server checks the daily rush this way from round 3).
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ChevronLeft, Lock, Star, Trophy } from 'lucide-react';
+import { useGameNav } from '../lib/gameNav';
+import { useGameScoreSession } from '../hooks/useGameScoreSession';
+import { useTrainT } from '../lib/train/i18n';
+import { getStation, stationsAvailable, LINE_SIZE } from '../lib/train/levels';
+import { cachedAll, levelOpen, lineOpen, loadAll, nextInLine, saveLevel, starsAt, totalStars, UNLOCK_AFTER, type TrainProgress } from '../lib/train/progress';
+import { LINES, lineLook, stationName } from '../lib/train/lines';
+import { DT, dirOf, initState, result as resultOf, step, timeLeft, type Input, type StationDef, type TrainState, type Result } from '../lib/train/sim';
+import type { Renderer } from '../lib/train/render3d';
+
+const HELP_KEY = 'train_help_seen_v1';
+
+function goalText(t: (k: string, v?: Record<string, string | number>) => string, s: StationDef): string {
+  const g = s.goal;
+  return g.kind === 'timeLeft' ? t('goal_timeLeft', { n: g.s }) : g.kind === 'kind' ? t('goal_kind') : t('goal_in');
+}
+
+// ---------------------------------------------------------------- one station
+
+function StationView({ levelNo, onSaved, onMap, onNext }: { levelNo: number; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+  const { t } = useTrainT();
+  const [station] = useState<StationDef | null>(() => (levelNo <= stationsAvailable() ? getStation(levelNo) : null));
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rendererRef = useRef<Renderer | null>(null);
+  const stRef = useRef<TrainState | null>(station ? initState(station) : null);
+  const queue = useRef<Input[]>([]);
+  const record = useRef<Input[]>([]);
+  const touch = useRef<{ x: number; y: number; at: number; moved: boolean } | null>(null);
+  const keys = useRef({ l: false, r: false, u: false, d: false });
+  const lastDir = useRef(0);
+  const [, setTick] = useState(0);
+  const [phase, setPhase] = useState<'ready' | 'playing' | 'result'>('ready');
+  const [res, setRes] = useState<Result | null>(null);
+  const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
+  const scorePlay = useGameScoreSession('train_play');
+
+  useEffect(() => {
+    if (!station || !canvasRef.current) return;
+    let alive = true;
+    void import('../lib/train/render3d').then((m) => {
+      if (!alive || !canvasRef.current) return;
+      rendererRef.current = m.create3D(canvasRef.current, station, { quality: (navigator.hardwareConcurrency ?? 4) <= 4 ? 'low' : 'medium' });
+      if (stRef.current) rendererRef.current.render(stRef.current, 0);
+    });
+    return () => { alive = false; rendererRef.current?.dispose(); rendererRef.current = null; };
+  }, [station]);
+
+  const finish = useCallback(() => {
+    if (!station || !stRef.current) return;
+    const r = resultOf(station, stRef.current);
+    setRes(r);
+    setPhase('result');
+    void scorePlay.submitFinalScore(r.score, { level: levelNo, won: r.won });
+    if (r.won) void saveLevel(levelNo, r.stars as 1 | 2 | 3, r.score).then(onSaved).catch(() => {});
+  }, [station, levelNo, scorePlay, onSaved]);
+
+  const push = (inp: { a: 'm'; d: number } | { a: 's' }) => { const st = stRef.current; if (st) queue.current.push({ ...inp, f: st.f } as Input); };
+  const setDir = (d: number) => { if (d === lastDir.current) return; lastDir.current = d; push({ a: 'm', d }); };
+
+  useEffect(() => {
+    if (phase !== 'playing' || !station) return;
+    let raf = 0, last = performance.now(), acc = 0, t0 = last, endAt = 0;
+    const loop = (now: number) => {
+      acc += Math.min(0.25, (now - last) / 1000); last = now;
+      const st = stRef.current!;
+      const k = keys.current;
+      if (k.l || k.r || k.u || k.d) setDir(dirOf((k.r ? 1 : 0) - (k.l ? 1 : 0), (k.d ? 1 : 0) - (k.u ? 1 : 0)));
+      while (acc >= DT && !st.done) {
+        const here = queue.current.filter((i) => i.f <= st.f).map((i) => ({ ...i, f: st.f }));
+        queue.current = queue.current.filter((i) => i.f > st.f);
+        record.current.push(...here);
+        step(station, st, here);
+        acc -= DT;
+      }
+      const secs = (now - t0) / 1000;
+      rendererRef.current?.render(st, secs);
+      setTick((x) => (x + 1) % 1_000_000);
+      if (st.done) {
+        if (!endAt) endAt = secs;
+        if (secs - endAt < 0.8) { raf = requestAnimationFrame(loop); return; }
+        finish(); return;
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, station, finish]);
+
+  useEffect(() => {
+    if (phase !== 'playing') return;
+    const map: Record<string, 'l' | 'r' | 'u' | 'd'> = { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd' };
+    const down = (e: KeyboardEvent) => {
+      if (e.code === 'Space') { e.preventDefault(); push({ a: 's' }); }
+      const k = map[e.code]; if (k) { e.preventDefault(); keys.current[k] = true; }
+    };
+    const up = (e: KeyboardEvent) => {
+      const k = map[e.code]; if (k) keys.current[k] = false;
+      const ks = keys.current; if (!ks.l && !ks.r && !ks.u && !ks.d) setDir(0);
+    };
+    window.addEventListener('keydown', down); window.addEventListener('keyup', up);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+
+  const start = () => {
+    if (!station) return;
+    stRef.current = initState(station);
+    queue.current = []; record.current = []; lastDir.current = 0;
+    setRes(null);
+    scorePlay.beginSession();
+    setPhase('playing');
+  };
+
+  if (!station) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center gap-4 text-white/70">
+        <p>{t('noStation')}</p>
+        <button onClick={onMap} className="px-5 py-2 rounded-xl bg-white/10 text-white font-bold">{t('map')}</button>
+      </div>
+    );
+  }
+
+  const st = stRef.current!;
+  const left = timeLeft(station, st);
+  const alighting = st.bodies.some((b) => b.kind === 'alighter' && b.y < 0.3);
+  // the on-screen stick: drag anywhere; a quick tap squeezes
+  const onDown = (e: React.PointerEvent) => {
+    if (phase !== 'playing') return;
+    touch.current = { x: e.clientX, y: e.clientY, at: performance.now(), moved: false };
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+  };
+  const onMove = (e: React.PointerEvent) => {
+    const tc = touch.current; if (!tc || phase !== 'playing') return;
+    const dx = e.clientX - tc.x, dy = e.clientY - tc.y;
+    if (dx * dx + dy * dy > 144) tc.moved = true;
+    if (tc.moved) setDir(dirOf(dx / 40, dy / 40));
+  };
+  const onUp = () => {
+    const tc = touch.current; touch.current = null;
+    if (phase !== 'playing' || !tc) return;
+    if (!tc.moved && performance.now() - tc.at < 300) push({ a: 's' });
+    setDir(0);
+  };
+  const look = lineLook(station.line);
+
+  return (
+    <div className="relative flex-1 select-none touch-none" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
+      <div className="absolute top-0 inset-x-0 p-3 pt-[calc(env(safe-area-inset-top)+0.5rem)] flex items-start gap-2 pointer-events-none">
+        <button onClick={onMap} onPointerDown={(e) => e.stopPropagation()} aria-label={t('back')} className="pointer-events-auto w-10 h-10 rounded-full bg-black/40 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
+        <div className="flex-1 rounded-2xl bg-black/45 px-3 py-2">
+          <p className="text-white font-black text-sm">{t('station', { n: levelNo })} · {stationName(levelNo)}</p>
+          <p className="text-white/80 text-xs">{goalText(t, station)}</p>
+          {phase === 'playing' && (
+            <div className="mt-1 h-1.5 rounded-full bg-white/15 overflow-hidden">
+              <div className={`h-full ${left < 3 ? 'bg-red-400' : 'bg-emerald-300'}`} style={{ width: `${st.phase === 'arrive' ? 100 : Math.min(100, (left / station.door) * 100)}%` }} />
+            </div>
+          )}
+        </div>
+      </div>
+      {phase === 'playing' && (
+        <p className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1.5rem)] text-center text-white font-bold text-sm drop-shadow pointer-events-none">
+          {st.phase === 'arrive' ? t('doorsIn') : st.phase === 'closing' ? t('doorsClosing') : alighting ? t('letOff') : t('doorsOpen', { n: left.toFixed(1) })}
+          <span className="block text-white/70 text-xs font-normal">{t('moveHint')}</span>
+        </p>
+      )}
+      {phase === 'ready' && (
+        <div className="absolute inset-0 flex items-center justify-center bg-black/40 p-6" onPointerDown={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-sm rounded-3xl bg-[#18181b] border border-white/10 p-5 text-center">
+            <p className="text-white/60 text-xs">{look.name} · {look.time}</p>
+            <h2 className="text-white font-black text-xl mt-1">{t('station', { n: levelNo })} · {stationName(levelNo)}</h2>
+            <p className="text-emerald-200 text-sm mt-2">{goalText(t, station)}</p>
+            {station.kind === 'challenge' && <p className="text-pink-300 text-xs mt-1">{t('challenge')}</p>}
+            {help && (
+              <div className="mt-4 text-left text-white/75 text-xs space-y-1.5">
+                <p className="font-bold text-white">{t('helpTitle')}</p>
+                <p>1. {t('help1')}</p><p>2. {t('help2')}</p><p>3. {t('help3')}</p>
+                <p className="text-white/50">{t('keysHint')}</p>
+              </div>
+            )}
+            <p className="text-white/40 text-[10px] mt-3">{t('madeUp')}</p>
+            <button onClick={() => { if (help) { try { localStorage.setItem(HELP_KEY, '1'); } catch { /* ignore */ } setHelp(false); } start(); }} className="mt-4 w-full py-3 rounded-2xl bg-emerald-300 text-black font-black">{help ? t('helpOk') : t('play', { n: levelNo })}</button>
+          </div>
+        </div>
+      )}
+      {phase === 'result' && res && (
+        <div className="absolute inset-0 flex items-center justify-center bg-black/50 p-6" onPointerDown={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-sm rounded-3xl bg-[#18181b] border border-white/10 p-5 text-center">
+            <h2 className="text-white font-black text-xl">{res.won ? t('won') : res.outcome === 'door' ? t('door') : t('missed')}</h2>
+            {!res.won && <p className="text-white/70 text-xs mt-1">{res.outcome === 'door' ? t('doorTip') : t('missedTip')}</p>}
+            <div className="flex justify-center gap-1 mt-3">{[1, 2, 3].map((i) => <Star key={i} className={`w-8 h-8 ${i <= res.stars ? 'text-amber-300 fill-amber-300' : 'text-white/20'}`} />)}</div>
+            {res.won && <p className="text-white/80 text-sm mt-3">{t('timeLeft', { n: res.secondsLeft })} · {t('pushes', { n: res.pushes })}</p>}
+            {res.priority > 0 && <p className="text-white/60 text-xs mt-1">{t('kindness', { k: res.kind, n: res.priority })}</p>}
+            <p className="text-white font-black mt-2">{t('score', { n: res.score.toLocaleString('en-IN') })}</p>
+            {scorePlay.saveState === 'saving' && <p className="text-white/50 text-xs mt-1">{t('saving')}</p>}
+            {scorePlay.coinsAwarded ? <p className="text-amber-300 text-sm font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
+            {scorePlay.saveState === 'failed' && <p className="text-red-300 text-xs mt-1">{scorePlay.saveMessage ?? t('saveFailed')}</p>}
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button onClick={start} className="py-3 rounded-2xl bg-white/10 text-white font-bold">{t('again')}</button>
+              {res.won && levelNo < stationsAvailable() ? <button onClick={onNext} className="py-3 rounded-2xl bg-emerald-300 text-black font-black">{t('next')}</button>
+                : <button onClick={onMap} className="py-3 rounded-2xl bg-emerald-300 text-black font-black">{t('map')}</button>}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the map
+
+function StationMap({ all, onPlay }: { all: TrainProgress; onPlay: (n: number) => void }) {
+  const { t } = useTrainT();
+  return (
+    <div className="flex-1 overflow-y-auto px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] max-w-xl mx-auto w-full space-y-4">
+      <p className="text-emerald-200 text-sm font-bold">{t('totalStars', { n: totalStars(all) })}</p>
+      {LINES.map((l) => {
+        const open = lineOpen(all, l.n);
+        const next = nextInLine(all, l.n);
+        const first = (l.n - 1) * LINE_SIZE + 1;
+        const from = Math.max(first, next - 7);
+        const nums = Array.from({ length: 10 }, (_, i) => from + i).filter((n) => n <= stationsAvailable() && n < first + LINE_SIZE);
+        return (
+          <div key={l.n} className="rounded-2xl border border-white/10 p-3" style={{ background: `linear-gradient(135deg, ${l.stripe}33, transparent)` }}>
+            <div className="flex items-center gap-2">
+              <p className="text-white font-black text-sm flex-1">{t('line', { n: l.n })} · {l.name}</p>
+              {!open && <Lock className="w-4 h-4 text-white/50" />}
+            </div>
+            <p className="text-white/55 text-xs">{l.time}</p>
+            {!open ? <p className="text-white/50 text-xs mt-1">{t('locked', { n: UNLOCK_AFTER })}</p> : (
+              <div className="mt-2 grid grid-cols-5 gap-2">
+                {nums.map((n) => {
+                  const ok = levelOpen(all, n), s = starsAt(all, n);
+                  return (
+                    <button key={n} disabled={!ok} onClick={() => onPlay(n)} className={`aspect-square rounded-xl flex flex-col items-center justify-center text-sm font-black ${n === next ? 'bg-emerald-300 text-black' : ok ? 'bg-white/10 text-white' : 'bg-white/5 text-white/30'}`}>
+                      {n.toLocaleString('en-IN')}
+                      <span className="text-[9px] leading-none">{s ? '⭐'.repeat(s) : ''}</span>
+                    </button>
+                  );
+                })}
+                {!nums.length && <p className="col-span-5 text-white/50 text-xs">{t('noStation')}</p>}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the screen
+
+export default function LocalTrainScreen() {
+  const [params] = useSearchParams();
+  const nav = useGameNav();
+  const navigate = useNavigate();
+  const [all, setAll] = useState<TrainProgress>(cachedAll);
+  const levelParam = params.get('level');
+  const playing = Number(levelParam) || 0;
+  const reload = useCallback(() => { loadAll().then(setAll); }, []);
+  useEffect(() => { reload(); }, [reload]);
+  const play = (n: number) => nav.openLevel({ level: String(n) });
+  const { t } = useTrainT();
+  return (
+    <div className="h-[100dvh] bg-[#111113] flex flex-col overflow-hidden">
+      {playing > 0 ? (
+        <StationView key={levelParam ?? playing} levelNo={playing} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+      ) : (
+        <>
+          <div className="flex items-center gap-3 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 max-w-xl mx-auto w-full">
+            <button onClick={nav.exit} aria-label={t('back')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
+            <div className="flex-1 min-w-0">
+              <h1 className="text-white font-black text-lg leading-tight">🚆 {t('title')}</h1>
+              <p className="text-white/55 text-xs">{t('tagline')}</p>
+            </div>
+            <button onClick={() => navigate('/games/leaderboard')} aria-label={t('leaderboard')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
+          </div>
+          <StationMap all={all} onPlay={play} />
+        </>
+      )}
+    </div>
+  );
+}

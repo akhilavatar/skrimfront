@@ -54,7 +54,8 @@ const GAMES_INFO: Record<string, { title: string, icon: string }> = {
     "dharmachakra": { title: "Dharmakshetra · Chakravyuha", icon: "🌀" },
     "sanjeevani": { title: "Sanjeevani · people rescued", icon: "🌿" },
     "unbound": { title: "India Unbound · cases", icon: "🕵️" },
-    "platestack": { title: "Shaadi Plate Stack · plates", icon: "🍛" }
+    "platestack": { title: "Shaadi Plate Stack · plates", icon: "🍛" },
+    "localtrain": { title: "Local Train Rush · stations", icon: "🚆" }
 };
 
 type TimeFilter = 'today' | 'week' | 'all';
