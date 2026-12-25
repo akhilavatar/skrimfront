@@ -21,7 +21,7 @@ const PLATE_Y = 100;
 const BELT_Y = 122;
 const lambert = (c: string) => new THREE.MeshLambertMaterial({ color: c });
 
-export interface RenderOptions { quality: 'low' | 'medium' | 'high'; size?: { w: number; h: number } }
+export interface RenderOptions { quality: 'low' | 'medium' | 'high'; size?: { w: number; h: number }; outfit?: { top: string; bottom: string; extra?: string } }
 export interface Renderer { render(st: PlateState, t: number): void; resize(): void; dispose(): void }
 
 /** The shape of a dish, its bottom at y = 0, in world units. */
@@ -43,9 +43,9 @@ export function dishMesh(d: Dish, seg = 14): THREE.Object3D {
   return g;
 }
 
-function person(shirt: string, skin: string, h = 165): THREE.Group {
+function person(shirt: string, skin: string, h = 165, bottom = '#1f2937', extra?: string): THREE.Group {
   const g = new THREE.Group(), s = h * U / 165;
-  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.5 * s, 0.6 * s, 4 * s, 8), lambert('#1f2937'));
+  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.5 * s, 0.6 * s, 4 * s, 8), lambert(bottom));
   legs.position.y = 2 * s; g.add(legs);
   const body = new THREE.Mesh(new THREE.CylinderGeometry(1 * s, 0.9 * s, 3.2 * s, 10), lambert(shirt));
   body.position.y = 5.6 * s; g.add(body);
@@ -53,6 +53,11 @@ function person(shirt: string, skin: string, h = 165): THREE.Group {
   head.position.y = 8 * s; g.add(head);
   const hair = new THREE.Mesh(new THREE.SphereGeometry(0.84 * s, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), lambert('#111827'));
   hair.position.y = 8.1 * s; g.add(hair);
+  if (extra) {
+    // a dupatta, stole or border across the shoulder
+    const sash = new THREE.Mesh(new THREE.BoxGeometry(0.35 * s, 3.6 * s, 2.1 * s), lambert(extra));
+    sash.position.set(0, 5.7 * s, 0); sash.rotation.x = 0.5; g.add(sash);
+  }
   return g;
 }
 
@@ -88,7 +93,7 @@ export function create3D(canvas: HTMLCanvasElement, p: PlateDef, opts: RenderOpt
   dining.position.set(tableX, 0, -30 * U); scene.add(dining);
 
   // you, the plate and the tower
-  const you = person('#2563eb', '#c68642', 170);
+  const you = person(opts.outfit?.top ?? '#2563eb', '#c68642', 170, opts.outfit?.bottom ?? '#1f2937', opts.outfit?.extra);
   scene.add(you);
   const plate = PLATES[p.plate];
   const plateMesh = new THREE.Mesh(new THREE.CylinderGeometry(plate.w / 2 * U, plate.w / 2.4 * U, (1 + plate.rim) * U, 24), lambert(plate.c));

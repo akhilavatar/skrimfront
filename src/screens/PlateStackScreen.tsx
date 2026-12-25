@@ -8,7 +8,9 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, Lock, Star, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { ChevronLeft, Lock, Settings, Star, Trophy, Volume2, VolumeX } from 'lucide-react';
+import GearSheet from '../components/plate/GearSheet';
+import { loadGear, outfitOf, withGear, type Gear } from '../lib/plate/gear';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { usePlateT } from '../lib/plate/i18n';
@@ -17,7 +19,7 @@ import { getPlate, platesAvailable, WEDDING_SIZE, WEDDINGS_MADE } from '../lib/p
 import { dailyPlate, encode, plateDay } from '../lib/plate/daily';
 import { unlockAfter, type Unlock } from '../lib/plate/unlocks';
 import { fetchDailyToday, sendDaily, type DailyResult, type DailyToday } from '../lib/replayDailyApi';
-import { cachedAll, levelOpen, loadAll, nextInWedding, saveLevel, starsAt, totalStars, UNLOCK_AFTER, weddingOpen, type PlateProgress } from '../lib/plate/progress';
+import { cachedAll, levelOpen, loadAll, nextInWedding, platesDone, saveLevel, starsAt, totalStars, UNLOCK_AFTER, weddingOpen, type PlateProgress } from '../lib/plate/progress';
 import { WEDDINGS, weddingLook } from '../lib/plate/weddings';
 import { DT, goalProgress, initState, inReach, justMadeIt, maxLean, result as resultOf, step, towerHeight, type Input, type PlateDef, type PlateState, type Result } from '../lib/plate/sim';
 import type { Renderer } from '../lib/plate/render3d';
@@ -40,10 +42,11 @@ function goalText(t: (k: string, v?: Record<string, string | number>) => string,
 
 // ---------------------------------------------------------------- one plate
 
-function PlateView({ levelNo, daily, all, onSaved, onMap, onNext }: { levelNo: number; daily?: boolean; all: PlateProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+function PlateView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { levelNo: number; daily?: boolean; all: PlateProgress; gear: Gear; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t } = usePlateT();
   const [day] = useState(() => plateDay(Date.now()));
-  const [plate] = useState(() => (daily ? dailyPlate(day, WEDDINGS_MADE) : levelNo <= platesAvailable() ? getPlate(levelNo) : null));
+  // your plate and the veg switch apply here (the daily plate keeps the steel plate)
+  const [plate] = useState(() => { const p = daily ? dailyPlate(day, WEDDINGS_MADE) : levelNo <= platesAvailable() ? getPlate(levelNo) : null; return p ? withGear(p, gear, platesDone(all), daily) : null; });
   const [unlock, setUnlock] = useState<Unlock>(null);
   const [dailyRes, setDailyRes] = useState<DailyResult | null>(null);
   const [dailyErr, setDailyErr] = useState<string | null>(null);
@@ -73,7 +76,7 @@ function PlateView({ levelNo, daily, all, onSaved, onMap, onNext }: { levelNo: n
     let alive = true;
     void import('../lib/plate/render3d').then((m) => {
       if (!alive || !canvasRef.current) return;
-      rendererRef.current = m.create3D(canvasRef.current, plate, { quality: (navigator.hardwareConcurrency ?? 4) <= 4 ? 'low' : 'medium' });
+      rendererRef.current = m.create3D(canvasRef.current, plate, { quality: (navigator.hardwareConcurrency ?? 4) <= 4 ? 'low' : 'medium', outfit: outfitOf(gear.outfit) });
       if (stRef.current) rendererRef.current.render(stRef.current, 0);
     });
     return () => { alive = false; rendererRef.current?.dispose(); rendererRef.current = null; };
@@ -346,10 +349,13 @@ export default function PlateStackScreen() {
   useEffect(() => { reload(); }, [reload]);
   const play = (n: number) => nav.openLevel({ level: String(n) });
   const { t } = usePlateT();
+  const [gear, setGear] = useState<Gear>(loadGear);
+  const [gearOpen, setGearOpen] = useState(false);
   return (
     <div className="h-[100dvh] bg-[#1c1310] flex flex-col overflow-hidden">
+      {gearOpen && <GearSheet gear={gear} done={platesDone(all)} onChange={setGear} onClose={() => setGearOpen(false)} />}
       {playing > 0 ? (
-        <PlateView key={levelParam ?? playing} levelNo={playing} daily={daily} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+        <PlateView key={levelParam ?? playing} levelNo={playing} daily={daily} all={all} gear={gear} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
         <>
           <div className="flex items-center gap-3 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 max-w-xl mx-auto w-full">
@@ -358,6 +364,7 @@ export default function PlateStackScreen() {
               <h1 className="text-white font-black text-lg leading-tight">🍛 {t('title')}</h1>
               <p className="text-white/55 text-xs">{t('tagline')}</p>
             </div>
+            <button onClick={() => setGearOpen(true)} aria-label={t('gearTitle')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Settings className="w-5 h-5 text-white" /></button>
             <button onClick={() => navigate('/games/leaderboard')} aria-label={t('leaderboard')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
           </div>
           <PlateMap all={all} onPlay={play} onDaily={() => nav.openLevel({ level: 'daily' })} />
