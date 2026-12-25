@@ -107,6 +107,13 @@ const OWN: Record<string, Row> = {
   xText: ['{n} s'],
   thing_signal: ['Traffic signals'], thing_zebra: ['Zebra crossings'], thing_cow: ['Cows on the road'], thing_cart: ['Slow handcarts ahead'],
   thing_pothole: ['Potholes'], thing_bus: ['Buses coming the other way'], thing_rain: ['Rain'], thing_night: ['Night shifts'],
+  pick_paint: ['Auto paint'],
+  paint_classic: ['Green and yellow'], paint_black: ['Black and yellow'], paint_blue: ['Blue and white'], paint_electric: ['Electric blue'],
+  paint_pink: ['Pink and cream'], paint_orange: ['Orange and black'], paint_purple: ['Purple and gold'], paint_gold: ['Gold and maroon'],
+  pick_seat: ['Seat covers'],
+  seat_brown: ['Brown'], seat_red: ['Red'], seat_checks: ['Blue checks'], seat_leopard: ['Leopard print'], seat_green: ['Green'], seat_silver: ['Silver'],
+  pick_toy: ['Dashboard toy'],
+  toy_none: ['None'], toy_elephant: ['Little elephant'], toy_parrot: ['Nodding parrot'], toy_dog: ['Nodding dog'], toy_mango: ['Mango'], toy_star: ['Lucky star'],
   dailyTitle: ['Today\'s shift'],
   dailyLine: ['The same shift for everyone today. Your driving is checked on the server.'],
 };

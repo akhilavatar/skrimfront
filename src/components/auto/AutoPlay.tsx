@@ -17,8 +17,9 @@ import { toArcade } from '../../lib/auto/results';
 import type { Renderer } from '../../lib/road/render3d';
 import { cityOf } from '../../lib/auto/routes';
 import { AutoSound } from '../../lib/auto/sound';
+import { looksOf } from '../../lib/auto/looks';
 
-export function AutoPlay({ level, running, quality, soundOn, t, onEnd }: PlayProps<AutoLevel>) {
+export function AutoPlay({ level, running, settings, quality, soundOn, t, onEnd }: PlayProps<AutoLevel>) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const stRef = useRef<AutoState>(initState(level));
@@ -47,7 +48,7 @@ export function AutoPlay({ level, running, quality, soundOn, t, onEnd }: PlayPro
     void import('../../lib/road/render3d').then((m) => {
       if (!alive || !canvasRef.current) return;
       const c = cityOf(level.part);
-      rendererRef.current = m.create3D(canvasRef.current, way, { quality, look: { sky: level.night ? '#0b1026' : c.sky, ground: c.ground, hill: '#78716c', tree: '#166534', scenery: 'city' }, player: 'auto', gear: { bike: '#16a34a', helmet: '#000', jacket: '#e7e5e4' } });
+      rendererRef.current = m.create3D(canvasRef.current, way, { quality, look: { sky: level.night ? '#0b1026' : c.sky, ground: c.ground, hill: '#78716c', tree: '#166534', scenery: 'city' }, player: 'auto', gear: looksOf(settings.picks) });
       rendererRef.current.render(stRef.current.road ?? roadInit(way), 0);
     });
     return () => { alive = false; rendererRef.current?.dispose(); rendererRef.current = null; };
