@@ -16,8 +16,9 @@ import { aheadAt, aheadGone, crossingOn, initState as roadInit, isRed, oncomingA
 import { toArcade } from '../../lib/auto/results';
 import type { Renderer } from '../../lib/road/render3d';
 import { cityOf } from '../../lib/auto/routes';
+import { AutoSound } from '../../lib/auto/sound';
 
-export function AutoPlay({ level, running, quality, t, onEnd }: PlayProps<AutoLevel>) {
+export function AutoPlay({ level, running, quality, soundOn, t, onEnd }: PlayProps<AutoLevel>) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const stRef = useRef<AutoState>(initState(level));
@@ -28,6 +29,13 @@ export function AutoPlay({ level, running, quality, t, onEnd }: PlayProps<AutoLe
   const [pop, setPop] = useState<string | null>(null);
   const [shake, setShake] = useState(0);
   const ended = useRef(false);
+  const soundRef = useRef<AutoSound | null>(null);
+  const sound = () => { if (!soundRef.current) soundRef.current = new AutoSound(soundOn); return soundRef.current; };
+  useEffect(() => () => { soundRef.current?.dispose(); }, []);
+  useEffect(() => { soundRef.current?.setOn(soundOn); }, [soundOn]);
+  // what the passenger says, in a bubble: hello at the kerb, a word on the way, goodbye at the drop
+  const [bubble, setBubble] = useState<string | null>(null);
+  const say = (k: string) => { setBubble(t(k)); setTimeout(() => setBubble((b) => (b === t(k) ? null : b)), 2800); };
   const st = stRef.current;
   const trip = level.trips[Math.min(st.trip, level.trips.length - 1)];
   const wayIdx = st.way >= 0 ? st.way : trip.fair;
@@ -53,6 +61,7 @@ export function AutoPlay({ level, running, quality, t, onEnd }: PlayProps<AutoLe
     const light = quality === 'low';
     let raf = 0, last = performance.now(), acc = 0, frame = 0, endAt = 0, lastTrip = 0, seen = 0, lastRoad: RoadState | null = null;
     const t0 = last;
+    let humAt = 0, lastFare = 25, midSaid = -1;
     const loop = (now: number) => {
       acc += Math.min(0.25, (now - last) / 1000); last = now;
       const s = stRef.current;
@@ -72,11 +81,24 @@ export function AutoPlay({ level, running, quality, t, onEnd }: PlayProps<AutoLe
       if (s.road !== lastRoad) { seen = 0; lastRoad = s.road; }
       if (s.road) for (; seen < s.road.log.length; seen++) {
         const e = s.road.log[seen];
-        if (e.what === 'jolt') { setPop(t('jolt')); setShake(secs); setTimeout(() => setPop(null), 900); }
-        else if (e.what === 'stop' && e.n === 0) { setPop(t('picked')); setTimeout(() => setPop(null), 1200); }
+        const who = level.trips[s.trip]?.who;
+        if (e.what === 'jolt') { sound().jolt(); setPop(t('jolt')); setShake(secs); setTimeout(() => setPop(null), 900); }
+        else if (e.what === 'brake' && s.road.v > 6) sound().brake();
+        else if (e.what === 'stop' && e.n === 0) { sound().bell(); setPop(t('picked')); setTimeout(() => setPop(null), 1200); if (who) say(`hi_${who}`); }
       }
-      if (s.trip !== lastTrip) { lastTrip = s.trip; const d = s.trips[s.trips.length - 1]; if (d) { setPop(t('dropped', { n: d.fare })); setTimeout(() => setPop(null), 1500); } }
-      if (s.done && s.outcome !== 'won' && !endAt) setShake(secs);
+      // a word from the passenger halfway, and the meter ticking up
+      if (s.road && s.road.stop === 1 && midSaid !== s.trip) {
+        const w = level.trips[s.trip].ways[s.way], stops = w.stops ?? [0, 1];
+        if (s.road.s > (stops[0] + stops[1]) / 2) { midSaid = s.trip; say(`mid_${level.trips[s.trip].who}`); }
+      }
+      if (s.road && s.road.stop >= 1) { const w = level.trips[s.trip].ways[s.way]; const fare = fareFor(Math.max(0, s.road.s - (w.stops?.[0] ?? 0))); if (fare !== lastFare) { lastFare = fare; sound().tick(); } }
+      if (s.trip !== lastTrip) {
+        const d = s.trips[s.trips.length - 1], who = level.trips[lastTrip]?.who;
+        lastTrip = s.trip; lastFare = 25;
+        if (d) { sound().coins(); setPop(t('dropped', { n: d.fare })); setTimeout(() => setPop(null), 1500); if (who) say(`bye_${who}`); }
+      }
+      if (secs - humAt > 0.2 && s.road && !s.done) { humAt = secs; sound().engine(s.road.v * 3.6, s.road.pedal === 'g'); }
+      if (s.done && !endAt) { if (s.outcome === 'won') sound().done(resultOf(level, s).stars === 3); else { sound().fail(); setShake(secs); } }
       if (!light || (frame++ & 1) === 0 || s.done) { if (s.road) rendererRef.current?.render(s.road, secs); setTick((x) => (x + 1) % 1_000_000); }
       if (s.done) {
         if (!endAt) endAt = secs;
@@ -155,6 +177,8 @@ export function AutoPlay({ level, running, quality, t, onEnd }: PlayProps<AutoLe
             {warn && <p className={`rounded-full px-3 py-1 text-xs font-bold ${warn.tone}`}>{warn.text}</p>}
           </div>
           {pop && <p className="absolute inset-x-0 top-1/3 text-center text-yellow-200 font-black text-2xl drop-shadow-lg pointer-events-none">{pop}</p>}
+          {bubble && <p className="absolute left-4 right-16 top-[42%] rounded-2xl rounded-bl-none bg-white text-black text-sm font-semibold px-3 py-2 shadow-lg pointer-events-none">{bubble}</p>}
+          <button onClick={() => sound().horn()} className="absolute right-3 top-[42%] w-14 h-14 rounded-full bg-black/60 border border-white/30 text-white text-[10px] font-black">{t('horn')}</button>
           <div className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1rem)] px-3 flex items-end gap-2">
             <div className="flex gap-2">
               {btn('l', '◀', 'bg-white text-black border-white', 'bg-white/25 text-white border-white/40', 'w-20 h-24')}
