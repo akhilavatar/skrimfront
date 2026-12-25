@@ -321,6 +321,51 @@ export const SCENES: Scene[] = [
     { who: 'narrator', text: 'The desert was free. The wells were full, and the camel carts carried water to every village.' },
     { who: 'bhimanna', text: 'Next, the fields of Punjab and Haryana. Proper farmland!' },
   ] },
+  // ---------------------------------------------------------------- region 7: Punjab and Haryana fields
+  { id: 'r7-fields', at: 6001, when: 'before', title: 'Mustard and wheat', lines: [
+    { who: 'narrator', text: 'Yellow mustard fields stretched in every direction, with tube wells humming and roadside dhabas standing empty.' },
+    { who: 'bhimanna', text: 'I could cry. Look at this soil.' },
+  ] },
+  { id: 'r7-tractors', at: 6050, when: 'before', title: 'A field of tractors', lines: [
+    { who: 'salma', text: 'There are more tractors here than people. Every one of them is a ride for us.' },
+  ] },
+  { id: 'r7-radio-op', at: 6100, when: 'after', title: 'The radio operator', lines: [
+    { who: 'gurdeep', text: 'Hello ji! I’m Gurdeep. I ran the ham radio club. I’ve been listening to your doctor friend in the hills for weeks.' },
+    { who: 'salma', text: 'You can hear Dr. Ishaan? Clearly?' },
+    { who: 'gurdeep', text: 'Clear as a bell. With my antenna, we can talk back.' },
+  ] },
+  { id: 'r7-dhaba', at: 6200, when: 'before', title: 'The highway dhaba', lines: [
+    { who: 'mary', text: 'A dhaba kitchen with tandoors! Clear it, and I’ll feed the whole camp.' },
+  ] },
+  { id: 'r7-grain', at: 6333, when: 'before', title: 'The grain market', lines: [
+    { who: 'elder', text: 'The grain market has enough wheat for a year. But it’s full of them.' },
+  ] },
+  { id: 'r7-radio', at: 6500, when: 'before', title: 'Talking to the hills', lines: [
+    { who: 'gurdeep', text: 'Dr. Ishaan, can you hear us? Over.' },
+    { who: 'radio', text: 'Loud and clear! The herb is flowering. When you reach the mountains, we’ll have seeds for every region. Over.' },
+    { who: 'anjali', text: 'Tell him we’re coming.' },
+  ] },
+  { id: 'r7-canal', at: 6640, when: 'before', title: 'The big canal', lines: [
+    { who: 'narrator', text: 'The irrigation canal ran straight for miles. The water ones liked it as much as the farmers did.' },
+  ] },
+  { id: 'r7-harvest', at: 6700, when: 'after', title: 'Harvest time', lines: [
+    { who: 'narrator', text: 'With the fields clear, the whole camp helped bring in the wheat. The tractors ran day and night.' },
+    { who: 'bhimanna', text: 'This is what we were fighting for.' },
+  ] },
+  { id: 'r7-mill', at: 6750, when: 'before', title: 'The sugar mill', lines: [
+    { who: 'lakhan', text: 'The sugar mill has a generator. If I get it running, the camp has electricity.' },
+  ] },
+  { id: 'r7-bridge', at: 6900, when: 'before', title: 'The river bridge', lines: [
+    { who: 'gurdeep', text: 'The bridge over the river is the way east. It’s packed with them.' },
+  ] },
+  { id: 'r7-finale', at: 7000, when: 'before', title: 'The highway', lines: [
+    { who: 'narrator', text: 'On the great highway, the last Khokhle of the plains walk in a long, slow line.' },
+    { who: 'gurdeep', text: 'Let’s clear the road. Over and out.' },
+  ] },
+  { id: 'r7-leave', at: 7000, when: 'after', title: 'East to Bengal', lines: [
+    { who: 'narrator', text: 'The fields were free, and the granaries were full.' },
+    { who: 'anjali', text: 'The map goes east now, to the delta of Bengal, before we turn north to the mountains.' },
+  ] },
 ];
 
 const KEY = 'sanj_story_seen';
