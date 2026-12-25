@@ -8,7 +8,7 @@
 import { getSignalingHttpUrl } from './getSignalingUrl';
 import { useAuthStore } from '../store/authStore';
 
-export type ReplayGame = 'plate' | 'train';
+export type ReplayGame = string;
 export interface DailyToday { day: string; mine: null | { score: number; stars: number; tries: number }; players: number; rank: number | null }
 export interface DailyResult extends DailyToday { won: boolean; score: number; improved: boolean; coinsAwarded: number; limitReached: boolean; balance: number }
 export class DailyApiError extends Error { constructor(message: string, public kind: 'offline' | 'signin' | 'late' | 'other') { super(message); } }
