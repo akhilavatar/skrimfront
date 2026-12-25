@@ -29,6 +29,7 @@ import type { Tool } from '../../lib/unbound/case/types';
 import { KIND_EMOJI, hasWebGL } from './CityView';
 import { CityPlay } from './CityPlay';
 import { CallsPuzzleView, CctvPuzzleView, SceneSearch } from './Puzzles';
+import { Interview } from './Interview';
 import { LOOK_SECONDS } from '../../lib/unbound/case/puzzles';
 import { cityOf, placeCase, timeOfDay, trainSeconds, type Spot } from '../../lib/unbound/city/gen';
 import { newWorld, takeTrain, type World, type WorldEvent } from '../../lib/unbound/world/sim';
@@ -343,7 +344,6 @@ function StageBar({ stage, t }: { stage: Stage; t: TFn }) {
 }
 
 function PlacePanel({ def, s, place, blood, t, apply }: { def: CaseDef; s: CaseState; place: Place; blood: boolean; t: TFn; apply: (ns: CaseState, ev?: Event[], at?: string | null) => void }) {
-  const [picking, setPicking] = useState<string | null>(null);
   const [puzzle, setPuzzle] = useState<Clue | null>(null);
   const foundHere = def.clues.filter((c) => c.place === place.id && s.found.includes(c.id));
   const witnesses = def.witnesses.filter((w) => w.place === place.id && s.known.includes(w.id));
@@ -387,32 +387,7 @@ function PlacePanel({ def, s, place, blood, t, apply }: { def: CaseDef; s: CaseS
       {suspects.length > 0 && (
         <>
           <p className="text-white/60 text-xs font-bold uppercase tracking-widest mt-4 mb-2">{t('suspects')}</p>
-          {suspects.map((x) => {
-            const cleared = s.cleared.includes(x.id);
-            const lie = x.guilty && s.caughtLie;
-            return (
-              <div key={x.id} className="rounded-2xl bg-black/20 p-3 mb-2">
-                <p className="text-white font-bold text-sm">👤 {x.name} <span className="text-white/50 font-normal">· {x.role}</span></p>
-                <p className="text-white/85 text-sm mt-1">“{x.story}”</p>
-                {(cleared || lie) && <p className={`text-xs font-black mt-2 ${lie ? 'text-red-300' : 'text-emerald-300'}`}>{lie ? t('lieCaught') : t('cleared')} · “{x.caught}”</p>}
-                {!cleared && (
-                  <div className="flex gap-2 mt-2">
-                    <button onClick={() => setPicking(picking === x.id ? null : x.id)} className="flex-1 py-2 rounded-xl bg-white/10 text-white text-xs font-bold">{t('showClue')}</button>
-                    <button onClick={() => { const [ns, ev] = accuse(def, s, x.id, TEAM); apply(ns, ev); }} className="flex-1 py-2 rounded-xl bg-red-500/80 text-white text-xs font-black">{t('nameCulprit')}</button>
-                  </div>
-                )}
-                {picking === x.id && (
-                  <div className="mt-2 grid gap-1.5">
-                    <p className="text-white/60 text-xs">{t('pickClue')}</p>
-                    {def.clues.filter((c) => s.found.includes(c.id)).map((c) => (
-                      <button key={c.id} onClick={() => { setPicking(null); const [ns, ev] = show(def, s, x.id, c.id); apply(ns, ev); }}
-                        className="text-left rounded-xl bg-white/5 px-3 py-2 text-white/85 text-xs">🔎 {clueText(c, blood)}</button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+          {suspects.map((x) => <Interview key={x.id} def={def} s={s} x={x} blood={blood} t={t} tools={TEAM} apply={apply} clueText={clueText} />)}
         </>
       )}
     </div>

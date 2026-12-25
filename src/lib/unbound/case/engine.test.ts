@@ -75,3 +75,20 @@ describe('India Unbound case engine', () => {
     expect(JSON.stringify(r.state).length).toBeLessThan(4_000);
   });
 });
+
+describe('India Unbound questioning suspects', () => {
+  it('suspects can be questioned only in stage 3 at their place, once per question', async () => {
+    const { askSuspect, canAskSuspect } = await import('./engine');
+    const r = playCase(C, ['forensic', 'cyber', 'social']);
+    expect(r.ok).toBe(true);
+    let s = newCase(C);
+    expect(canAskSuspect(C, s, 's_imran')).toBe(false);
+    s = { ...s, stage: 3, known: [...s.known, 's_imran'], visited: [...s.visited, 'p_garage'] };
+    expect(canAskSuspect(C, s, 's_imran')).toBe(true);
+    const [s2] = askSuspect(C, s, 's_imran', 'qs_i1');
+    expect(s2.asked).toContain('qs_i1');
+    const [s3, ev] = askSuspect(C, s2, 's_imran', 'qs_i1');
+    expect(s3).toBe(s2);
+    expect(ev[0].t).toBe('nothing');
+  });
+});
