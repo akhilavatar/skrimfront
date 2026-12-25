@@ -34,6 +34,8 @@ export interface CaseState {
   chaseDone: boolean;
   evidence: string[] | null;
   answers: Record<string, string>;
+  /** the case diary: what happened, with the case time (round 8) */
+  log?: LogEntry[];
   done: boolean;
   bystanders: number;
   /** seconds played */
@@ -53,6 +55,65 @@ export type Event =
 
 export const ALL_TOOLS: Tool[] = ['forensic', 'cyber', 'social'];
 
+/** One line of the case diary. */
+export interface LogEntry { at: number; k: 'found' | 'stage' | 'cleared' | 'lie' | 'wrong' | 'right' | 'fight' | 'chase' | 'visit'; id?: string; n?: number }
+const LOG_MAX = 80;
+
+/** Adds the events to the case diary (keeps the last 80 lines). */
+export function logEvents(s: CaseState, ev: Event[]): CaseState {
+  const add: LogEntry[] = [];
+  for (const e of ev) {
+    if (e.t === 'found') add.push({ at: s.time, k: 'found', id: e.clue });
+    else if (e.t === 'stage') add.push({ at: s.time, k: 'stage', n: e.stage });
+    else if (e.t === 'cleared' || e.t === 'lie' || e.t === 'wrong' || e.t === 'right') add.push({ at: s.time, k: e.t, id: e.suspect });
+  }
+  if (!add.length) return s;
+  return { ...s, log: [...(s.log ?? []), ...add].slice(-LOG_MAX) };
+}
+export function logOne(s: CaseState, e: LogEntry): CaseState {
+  return { ...s, log: [...(s.log ?? []), e].slice(-LOG_MAX) };
+}
+
+/**
+ * A saved case made safe to carry on: it may come from an older version of
+ * the game, another phone, or be damaged. Fills anything missing, drops ids
+ * the case doesn't have, and keeps numbers in range. Returns null when it
+ * isn't this case at all.
+ */
+export function restore(c: CaseDef, raw: unknown): CaseState | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Partial<CaseState>;
+  if (r.n !== c.n) return null;
+  const base = newCase(c);
+  const ids = new Set<string>([...c.places.map((x) => x.id), ...c.clues.map((x) => x.id), ...c.witnesses.map((x) => x.id), ...c.suspects.map((x) => x.id)]);
+  const qs = new Set<string>([...c.witnesses.flatMap((w) => w.questions.map((q) => q.id)), ...c.suspects.flatMap((x) => (x.questions ?? []).map((q) => q.id)), ...c.court.map((q) => q.id)]);
+  const list = (v: unknown, ok: (x: string) => boolean) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && ok(x)))] : []);
+  const num = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : lo);
+  const stage = num(r.stage, 1, 5) as Stage;
+  const answers: Record<string, string> = {};
+  if (r.answers && typeof r.answers === 'object') for (const [k, v] of Object.entries(r.answers)) if (qs.has(k) && typeof v === 'string' && ids.has(v)) answers[k] = v;
+  const log = Array.isArray(r.log) ? r.log.filter((e) => e && typeof e === 'object' && typeof e.at === 'number' && typeof e.k === 'string').slice(-LOG_MAX) : [];
+  return {
+    ...base,
+    stage,
+    known: [...new Set([...base.known, ...list(r.known, (x) => ids.has(x))])],
+    visited: list(r.visited, (x) => ids.has(x)),
+    found: list(r.found, (x) => ids.has(x)),
+    read: list(r.read, (x) => ids.has(x)),
+    asked: list(r.asked, (x) => qs.has(x)),
+    shown: list(r.shown, (x) => { const [a, b] = x.split(':'); return ids.has(a) && ids.has(b); }),
+    cleared: list(r.cleared, (x) => c.suspects.some((sp) => sp.id === x && !sp.guilty)),
+    caughtLie: r.caughtLie === true,
+    wrong: num(r.wrong, 0, 99), recheck: r.recheck === true,
+    fightsWon: num(r.fightsWon, 0, c.move.fights.length), fightsLost: num(r.fightsLost, 0, 999), skips: num(r.skips, 0, c.move.fights.length),
+    chaseDone: !c.move.chase || r.chaseDone === true,
+    evidence: Array.isArray(r.evidence) ? list(r.evidence, (x) => c.evidence.includes(x)) : null,
+    answers, done: false,
+    bystanders: num(r.bystanders, 0, 99), time: num(r.time, 0, 24 * 3600),
+    log,
+  };
+}
+
 export function newCase(c: CaseDef): CaseState {
   return {
     n: c.n, stage: 1, known: [...new Set([c.scene, ...c.start])], visited: [], found: [], read: [], asked: [], shown: [], cleared: [],
@@ -60,7 +121,7 @@ export function newCase(c: CaseDef): CaseState {
   };
 }
 
-const clone = (s: CaseState): CaseState => ({ ...s, known: [...s.known], visited: [...s.visited], found: [...s.found], read: [...s.read], asked: [...s.asked], shown: [...s.shown], cleared: [...s.cleared], answers: { ...s.answers }, evidence: s.evidence ? [...s.evidence] : null });
+const clone = (s: CaseState): CaseState => ({ ...s, log: s.log ? [...s.log] : undefined, known: [...s.known], visited: [...s.visited], found: [...s.found], read: [...s.read], asked: [...s.asked], shown: [...s.shown], cleared: [...s.cleared], answers: { ...s.answers }, evidence: s.evidence ? [...s.evidence] : null });
 
 /** Every id that some clue or answer opens: those start hidden. */
 export function gatedIds(c: CaseDef): Set<string> {
