@@ -16,8 +16,10 @@ import { bendSpeed, segIndex } from '../../lib/road/track';
 import { toArcade } from '../../lib/ghat/results';
 import type { Renderer } from '../../lib/road/render3d';
 import { routeOf } from '../../lib/ghat/routes';
+import { RideSound } from '../../lib/ghat/sound';
+import { SlowMo } from '../../lib/soft/spring';
 
-export function RidePlay({ level, running, quality, t, onEnd }: PlayProps<RoadLevel>) {
+export function RidePlay({ level, running, quality, soundOn, t, onEnd }: PlayProps<RoadLevel>) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const stRef = useRef<RoadState>(initState(level));
@@ -27,6 +29,13 @@ export function RidePlay({ level, running, quality, t, onEnd }: PlayProps<RoadLe
   const [pop, setPop] = useState<string | null>(null);
   const [shake, setShake] = useState(0);
   const ended = useRef(false);
+  const soundRef = useRef<RideSound | null>(null);
+  const sound = () => { if (!soundRef.current) soundRef.current = new RideSound(soundOn); return soundRef.current; };
+  useEffect(() => () => { soundRef.current?.dispose(); }, []);
+  useEffect(() => { soundRef.current?.setOn(soundOn); }, [soundOn]);
+  // the last moment of a good ride plays in slow motion (only the picture: the rules have already decided it)
+  const slow = useRef(new SlowMo());
+  const [banner, setBanner] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -47,8 +56,11 @@ export function RidePlay({ level, running, quality, t, onEnd }: PlayProps<RoadLe
     const light = quality === 'low';
     let raf = 0, last = performance.now(), acc = 0, frame = 0, seen = 0, endAt = 0;
     const t0 = last;
+    let humAt = 0;
+    const honked = new Set<number>();
     const loop = (now: number) => {
-      acc += Math.min(0.25, (now - last) / 1000); last = now;
+      const secs0 = (now - t0) / 1000;
+      acc += Math.min(0.25, (now - last) / 1000) * slow.current.rate(secs0); last = now;
       const st = stRef.current;
       while (acc >= DT && !st.done) {
         const codes: string[] = [];
@@ -59,18 +71,28 @@ export function RidePlay({ level, running, quality, t, onEnd }: PlayProps<RoadLe
         step(level, st, codes);
         acc -= DT;
       }
-      const secs = (now - t0) / 1000;
+      const secs = secs0;
       for (; seen < st.log.length; seen++) {
-        const e = st.log[seen];
-        if (e.what === 'jolt') { setPop(t('jolt')); setShake(secs); setTimeout(() => setPop(null), 900); }
-        else if (e.what === 'slide') { setPop(t('tooFast')); setTimeout(() => setPop(null), 1100); }
-        else if (e.what === 'blind') { setPop(t('keepLeft')); setTimeout(() => setPop(null), 1100); }
-        else if (e.what === 'edge' || e.what === 'oncoming' || e.what === 'behind' || e.what === 'animal') setShake(secs);
+        const e = st.log[seen], snd = sound();
+        if (e.what === 'jolt') { snd.jolt(); setPop(t('jolt')); setShake(secs); setTimeout(() => setPop(null), 900); }
+        else if (e.what === 'slide') { snd.skid(); setPop(t('tooFast')); setTimeout(() => setPop(null), 1100); }
+        else if (e.what === 'blind') { snd.beep(); setPop(t('keepLeft')); setTimeout(() => setPop(null), 1100); }
+        else if (e.what === 'brake' && st.v > 8) snd.brake();
+        else if (e.what === 'won') {
+          const perfect = resultOf(level, st).stars === 3;
+          snd.top(perfect); slow.current.start(secs, 0.8, 0.35);
+          setBanner(perfect ? t('perfect') : t('clipWon'));
+        }
+        else if (e.what === 'edge' || e.what === 'oncoming' || e.what === 'behind' || e.what === 'animal') { snd.fail(); setShake(secs); }
       }
+      // a bus or truck honks as it comes round the bend; goats bleat while they cross
+      level.oncoming.forEach((o, i) => { const p = oncomingAt(o, st.f); if (!honked.has(i) && p > st.s && p - st.s < 70) { honked.add(i); sound().horn(); } });
+      level.crossing.forEach((c, i) => { if (!honked.has(100 + i) && crossingOn(c, st.f) && c.x - st.s < 60 && c.x > st.s) { honked.add(100 + i); sound().bleat(); } });
+      if (secs - humAt > 0.22 && !st.done) { humAt = secs; sound().engine(st.v * 3.6, st.pedal === 'g'); }
       if (!light || (frame++ & 1) === 0 || st.done) { rendererRef.current?.render(st, secs); setTick((x) => (x + 1) % 1_000_000); }
       if (st.done) {
         if (!endAt) endAt = secs;
-        if (secs - endAt < 1.2) { raf = requestAnimationFrame(loop); return; }
+        if (secs - endAt < (st.outcome === 'won' ? 3 : 1.2)) { raf = requestAnimationFrame(loop); return; }
         if (!ended.current) { ended.current = true; onEnd(toArcade(t, level, resultOf(level, st)), record.current); }
         return;
       }
@@ -117,7 +139,8 @@ export function RidePlay({ level, running, quality, t, onEnd }: PlayProps<RoadLe
     <div className="absolute inset-0">
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" style={shake ? { animation: 'rideShake 0.35s' } : undefined} onAnimationEnd={() => setShake(0)} />
       <style>{'@keyframes rideShake{0%,100%{transform:translate(0,0)}25%{transform:translate(-4px,2px)}50%{transform:translate(4px,-2px)}75%{transform:translate(-2px,1px)}}'}</style>
-      {running && (
+      {banner && <p className="absolute inset-x-0 top-[30%] text-center text-lime-200 font-black text-3xl drop-shadow-lg animate-bounce pointer-events-none">{banner}</p>}
+      {running && !banner && (
         <>
           <div className="absolute inset-x-0 top-[calc(env(safe-area-inset-top)+4.6rem)] flex flex-col items-center gap-1 pointer-events-none px-4">
             <div className="w-full max-w-xs h-1.5 rounded-full bg-black/40 overflow-hidden"><div className="h-full bg-lime-300" style={{ width: `${done * 100}%` }} /></div>

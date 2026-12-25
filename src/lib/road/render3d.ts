@@ -3,7 +3,9 @@
  * hills with its centre line, edge lines, guard stones on the outside of
  * bends and a rock wall on the inside of blind ones, trees, far hills, the
  * rider (helmet always on), vehicles coming the other way, slow vehicles
- * ahead, animals, potholes, puddles and ice, rain, mist, snow and night.
+ * ahead, animals, potholes, puddles and ice, rain, mist, snow and night;
+ * dust (or spray, or snow) kicked up behind the wheels; and at the end of a
+ * good ride, the camera rises to show the view from the top.
  * Downloaded only when a game opens. It only DRAWS: every rule is in sim.ts.
  */
 import * as THREE from 'three';
@@ -214,13 +216,21 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
     scene.add(drops);
   }
 
+  // dust, spray or snow kicked up behind the back wheel: a small ring of points, each with its age
+  const DUST = low ? 40 : 120;
+  const dustPos = new Float32Array(DUST * 3), dustAge = new Float32Array(DUST).fill(9);
+  const dustGeo = keep(new THREE.BufferGeometry()); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+  const dust = new THREE.Points(dustGeo, keep(new THREE.PointsMaterial({ color: l.snow ? '#f8fafc' : l.wet ? '#e0f2fe' : '#d6b98c', size: l.wet ? 0.18 : 0.3, transparent: true, opacity: 0.55, depthWrite: false })));
+  dust.frustumCulled = false; scene.add(dust);
+  let dustNext = 0, lastT = 0;
+
   let w = 0, h = 0;
   function resize() {
     const W = opts.size?.w ?? canvas.clientWidth, H = opts.size?.h ?? canvas.clientHeight;
     if (W === w && H === h) return;
     w = W; h = H; renderer.setSize(W, H, false); camera.aspect = W / Math.max(1, H); camera.updateProjectionMatrix();
   }
-  let lean = 0;
+  let lean = 0, endT = 0;
   function render(st: RoadState, t: number) {
     resize();
     const [x, y, z, hd] = at(st.s, st.d);
@@ -233,6 +243,32 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
     const [cx, cy, cz] = at(Math.max(0, st.s - 7), st.d * 0.6);
     const [lx, ly, lz] = at(st.s + 14, st.d * 0.4);
     camera.position.set(cx, cy + 3.2, cz); camera.lookAt(lx, ly + 1, lz);
+    // the view from the top: after a good ride the camera rises and swings round to the valley
+    if (st.done && st.outcome === 'won') {
+      if (!endT) endT = t;
+      const u = Math.min(1, (t - endT) / 2.5), e = u * u * (3 - 2 * u);
+      const ang = hd + Math.PI * 0.75 * e, dist = 7 + 18 * e;
+      camera.position.set(x - Math.sin(ang) * dist, y + 3.2 + 14 * e, z + Math.cos(ang) * dist);
+      camera.lookAt(x, y + 1 + 2 * e, z);
+    }
+    // dust behind the back wheel, more the faster you go and when braking or sliding
+    const dt = Math.min(0.1, Math.max(0, t - lastT)); lastT = t;
+    const rate = st.v > 4 && !st.done ? (st.v / 20) * (st.pedal === 'b' || st.sliding ? 3 : 1) * (low ? 0.5 : 1) : 0;
+    dustNext += rate * dt * 60;
+    while (dustNext >= 1) {
+      dustNext -= 1;
+      let i = -1;
+      for (let j = 0; j < DUST; j++) if (dustAge[j] > 1.2) { i = j; break; }
+      if (i < 0) { dustNext = 0; break; }
+      const [px, py, pz] = at(st.s - 0.8, st.d + (Math.random() - 0.5) * 0.4);
+      dustPos[i * 3] = px; dustPos[i * 3 + 1] = py + 0.15; dustPos[i * 3 + 2] = pz; dustAge[i] = 0;
+    }
+    for (let i = 0; i < DUST; i++) {
+      if (dustAge[i] > 1.2) { dustPos[i * 3 + 1] = -999; continue; }
+      dustAge[i] += dt; dustPos[i * 3 + 1] += dt * 0.9;
+      dustPos[i * 3] += (Math.random() - 0.5) * dt; dustPos[i * 3 + 2] += (Math.random() - 0.5) * dt;
+    }
+    (dustGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
     if (lamp) { lamp.position.set(x, y + 1.2, z); const [tx, ty, tz] = at(st.s + 25, st.d); lamp.target.position.set(tx, ty, tz); }
     l.oncoming.forEach((o, i) => { const p = oncomingAt(o, st.f); const g = oncoming[i]; g.visible = p > st.s - 30 && p < st.s + 260; if (!g.visible) return; const [ox, oy, oz, oh] = at(p + (o.kind === 'bus' || o.kind === 'truck' ? 5 : 2), HW / 2); g.position.set(ox, oy, oz); g.rotation.y = -oh + Math.PI; });
     l.ahead.forEach((a, i) => { const g = ahead[i]; const gone = aheadGone(a, st.f); g.visible = !gone; if (gone) return; const p = aheadAt(a, st.f); const [ax, ay, az, ah] = at(p + (a.kind === 'truck' ? 4.5 : 2.5), -HW / 2); g.position.set(ax, ay, az); g.rotation.y = -ah; });
