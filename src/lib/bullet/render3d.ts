@@ -88,6 +88,18 @@ export function create3D(canvas: HTMLCanvasElement, l: LineDef, opts: RenderOpti
       }
     }
   }
+  // busy junctions: more tracks beside yours, with other trains standing on them
+  if (l.line === 8 || l.line === 10) {
+    for (const side of [-1, 1]) for (let k = 1; k <= 2; k++) {
+      const x0 = side * (7 + k * 4.5);
+      const bed2 = new THREE.Mesh(keep(new THREE.BoxGeometry(5, 0.3, len + 3000)), keep(lambert('#78716c')));
+      bed2.position.set(x0, 0.1, -len / 2); scene.add(bed2);
+      for (let z = 800 * k; z < len; z += 1_700) {
+        const other = new THREE.Mesh(keep(new THREE.BoxGeometry(3, 3.2, 70)), keep(lambert(k === 1 ? '#fbbf24' : '#94a3b8')));
+        other.position.set(x0, 2, -z - side * 300); scene.add(other);
+      }
+    }
+  }
   // far hills
   for (let i = 0; i < (low ? 6 : 12); i++) {
     const h = new THREE.Mesh(keep(new THREE.ConeGeometry(120 + (i % 3) * 60, 80 + (i % 4) * 40, seg)), keep(lambert(look.far)));
