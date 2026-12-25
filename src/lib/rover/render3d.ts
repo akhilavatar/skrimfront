@@ -48,7 +48,9 @@ export function create3D(canvas: HTMLCanvasElement, l: RoverLevel, opts: RenderO
   for (let i = 0; i < n; i++) { const u = rnd() * 0.95 + 0.03, th = rnd() * Math.PI * 2, r = 1500; sp.set([Math.sqrt(1 - u * u) * Math.cos(th) * r, u * r, Math.sqrt(1 - u * u) * Math.sin(th) * r], i * 3); }
   const sg = keep(new THREE.BufferGeometry()); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
   scene.add(new THREE.Points(sg, keep(new THREE.PointsMaterial({ color: '#e2e8f0', size: low ? 2 : 1.5, sizeAttenuation: false }))));
-  const earth = new THREE.Mesh(keep(new THREE.SphereGeometry(40, low ? 16 : 32, low ? 12 : 24)), mat('#2563eb')); earth.position.set(300, 60, -900); scene.add(earth);
+  // near the south pole the Earth sits low on the horizon; the deep crater sees it only just
+  const earthY = reg.look === 'pole' ? 18 : reg.look === 'ice' || reg.look === 'shadow' ? 35 : 60;
+  const earth = new THREE.Mesh(keep(new THREE.SphereGeometry(40, low ? 16 : 32, low ? 12 : 24)), mat('#2563eb')); earth.position.set(300, earthY, -900); scene.add(earth);
   if (!low) { const cloud = new THREE.Mesh(keep(new THREE.SphereGeometry(40.6, 32, 24)), keep(new THREE.MeshLambertMaterial({ color: '#f8fafc', transparent: true, opacity: 0.35 }))); cloud.position.copy(earth.position); scene.add(cloud); }
 
   // the ground: a grid bent by the craters and slopes
@@ -72,7 +74,7 @@ export function create3D(canvas: HTMLCanvasElement, l: RoverLevel, opts: RenderO
     if (zn.kind === 'slope') { const m = new THREE.Mesh(keep(new THREE.RingGeometry(zn.r - 0.12, zn.r, low ? 24 : 48)), keep(new THREE.MeshBasicMaterial({ color: '#f59e0b', transparent: true, opacity: 0.45 }))); m.rotation.x = -Math.PI / 2; m.position.copy(W(zn.x, zn.z, 0.05)); scene.add(m); }
   }
   // each region's own ground: scattered pebbles (many in the boulder field), small rocks round crater rims, frost glints in the shadows
-  const pebbleN = low ? 60 : ({ plain: 120, craters: 160, boulders: 420, slopes: 160, shadow: 180 } as Record<string, number>)[reg.look] ?? 200;
+  const pebbleN = low ? 60 : ({ plain: 120, craters: 160, boulders: 420, slopes: 160, shadow: 180, ice: 200, dusk: 200, dust: 80, ridges: 320, pole: 260 } as Record<string, number>)[reg.look] ?? 200;
   const pebbleGeo = keep(new THREE.DodecahedronGeometry(0.12, 0));
   const pebbles = new THREE.InstancedMesh(pebbleGeo, mat('#71717a'), pebbleN);
   const pm = new THREE.Matrix4(), pq = new THREE.Quaternion(), pv = new THREE.Vector3(), psc = new THREE.Vector3();
@@ -206,6 +208,11 @@ export function create3D(canvas: HTMLCanvasElement, l: RoverLevel, opts: RenderO
     if (first) { camera.position.copy(camPos); first = false; } else camera.position.lerp(camPos, 0.15);
     camera.lookAt(camAt);
     earth.rotation.y = t * 0.02;
+    // night coming: the Sun sinks and reddens as the time to dark runs out
+    if (l.limit) {
+      const k = Math.min(1, st.f / 60 / l.limit);
+      sun.intensity = 1.4 * reg.sun * (1 - k * 0.75); sun.color.setRGB(1, 0.98 - k * 0.4, 0.92 - k * 0.6); sun.position.set(-40, 9 - k * 7, 10);
+    }
     renderer.render(scene, camera);
   }
   return { render, resize, setView(v) { view = v; first = true; }, dispose() { for (const d of disposables) d.dispose(); renderer.dispose(); } };
