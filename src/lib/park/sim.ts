@@ -195,10 +195,12 @@ export function carefulInputs(l: ParkLevel): { inputs: { f: number; c: string }[
     guard = 0;
     while (!s.done && guard++ < MAX_FRAMES) {
       const left = leg.dist - gone, sp = s.v * leg.gear;
-      const stopIn = (sp * sp) / (2 * brake) + sp * DT;
+      const slope = l.slope < 0 ? -l.slope : l.slope;
+      const stopIn = (sp * sp) / (2 * (brake - slope)) + sp * DT;
       if (left <= stopIn + 0.005 || left <= 0) { if (s.v === 0) break; want('b', 'c'); }
+      else if (sp > cruise + 0.25) want('b', 'c');
       else if (sp < cruise - 0.05) want('g', 'c');
-      else want('n', 'c');
+      else want(s.pedal === 'b' ? 'b' : 'n', 'c');
       const dx = s.pose.x - last.x, dz = s.pose.z - last.z; gone += Math.sqrt(dx * dx + dz * dz); last = { ...s.pose };
     }
   }

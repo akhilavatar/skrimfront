@@ -2,15 +2,17 @@
  * Gaadi Park Karo — the spots. The first spots of place 1 are made by hand
  * to teach reversing into a bay, nosing in, parking between two cars at the
  * kerb, angled bays, and tighter and tighter gaps; the rest come from the
- * spot maker (round 3). The number of spots is never shown to players.
+ * spot maker (maker.ts). The number of spots is never shown to players.
  */
 import { withPar, type Goal, type ParkLevel } from './sim';
 import { buildSpot, type SpotPlan } from './spots';
+import { PLACE_SIZE, spotAt } from './maker';
+import { weeklySpotOf } from './daily';
 
-export const PLACE_SIZE = 1_000;
+export { PLACE_SIZE };
 export const PLACE_COUNT = 10;
-/** Places whose spots are made so far (0 until the spot maker arrives). */
-export const PLACES_MADE = 0;
+/** Places whose spots are made so far. */
+export const PLACES_MADE = 1;
 
 function lv(id: number, plan: SpotPlan, goal: Goal | 'moves', o: Partial<ParkLevel> = {}): ParkLevel {
   const b = buildSpot(plan, id);
@@ -40,15 +42,12 @@ const cache = new Map<number, ParkLevel>();
 export function getSpot(n: number): ParkLevel {
   if (!Number.isInteger(n) || n < 1 || n > levelsAvailable()) throw new Error(`No spot ${n}`);
   const hit = cache.get(n); if (hit) return hit;
-  const l = HAND[n - 1]();
+  const place = Math.floor((n - 1) / PLACE_SIZE) + 1, local = ((n - 1) % PLACE_SIZE) + 1;
+  const l = n <= HAND.length ? HAND[n - 1]() : spotAt(place, local);
   if (cache.size > 300) cache.clear();
   cache.set(n, l);
   return l;
 }
 
-/** This week's challenge (until the spot maker arrives, one of the first spots). */
-export function weeklySpot(week: string): ParkLevel {
-  let h = 0;
-  for (let i = 0; i < week.length; i++) h = (h * 31 + week.charCodeAt(i)) % 1_000_003;
-  return { ...getSpot(6 + (h % (HAND.length - 5))), kind: 'challenge' };
-}
+/** This week's challenge: a challenge spot from one of the made places, the same for everyone. */
+export function weeklySpot(week: string): ParkLevel { return weeklySpotOf(week, PLACES_MADE); }

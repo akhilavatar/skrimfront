@@ -5,9 +5,11 @@
 import type { ArcadeSpec } from '../arcade/spec';
 import { makeProgress, kindAt } from '../arcade/progress';
 import { makeShare } from '../arcade/share';
-import { getSpot, levelsAvailable, PLACE_SIZE, weeklySpot } from './levels';
+import { getSpot, levelsAvailable, PLACE_SIZE, PLACES_MADE, weeklySpot } from './levels';
+import { dailySpot } from './daily';
 import { PLACE_COLOR } from './places';
 import { useT } from './i18n';
+import { unlockText } from './unlocks';
 import type { ParkLevel } from './sim';
 import { ParkPlay } from '../../components/park/ParkPlay';
 
@@ -25,6 +27,8 @@ export const PARK: ArcadeSpec<ParkLevel> = {
   levelsAvailable,
   getLevel: getSpot,
   weeklyLevel: weeklySpot,
+  dailyLevel: (day) => dailySpot(day, PLACES_MADE),
+  unlockText,
   kindOf: (l) => kindAt(((l.id - 1) % PLACE_SIZE) + 1),
   goalText: (t, l) => (l.goal.kind === 'moves' ? t('goal_moves', { n: l.goal.n }) : t(`goal_${l.goal.kind}`)),
   helpKeys: ['help1', 'help2', 'help3'],
