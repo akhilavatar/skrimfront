@@ -12,7 +12,7 @@ import { weeklyDriveOf } from './daily';
 export { PLACE_SIZE };
 export const PLACE_COUNT = 10;
 /** Regions whose drives are made so far. */
-export const PLACES_MADE = 1;
+export const PLACES_MADE = 5;
 
 function lv(id: number, samples: Sample[], goal: Goal, zones: Zone[] = [], o: Partial<RoverLevel> = {}): () => RoverLevel {
   return () => {

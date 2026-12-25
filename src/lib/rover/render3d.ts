@@ -71,6 +71,27 @@ export function create3D(canvas: HTMLCanvasElement, l: RoverLevel, opts: RenderO
     if (zn.kind === 'shadow' && !low) { const m = new THREE.Mesh(keep(new THREE.CircleGeometry(zn.r * 0.6, 20)), keep(new THREE.MeshBasicMaterial({ color: '#93c5fd', transparent: true, opacity: 0.08 }))); m.rotation.x = -Math.PI / 2; m.position.copy(W(zn.x, zn.z, 0.03)); scene.add(m); }
     if (zn.kind === 'slope') { const m = new THREE.Mesh(keep(new THREE.RingGeometry(zn.r - 0.12, zn.r, low ? 24 : 48)), keep(new THREE.MeshBasicMaterial({ color: '#f59e0b', transparent: true, opacity: 0.45 }))); m.rotation.x = -Math.PI / 2; m.position.copy(W(zn.x, zn.z, 0.05)); scene.add(m); }
   }
+  // each region's own ground: scattered pebbles (many in the boulder field), small rocks round crater rims, frost glints in the shadows
+  const pebbleN = low ? 60 : ({ plain: 120, craters: 160, boulders: 420, slopes: 160, shadow: 180 } as Record<string, number>)[reg.look] ?? 200;
+  const pebbleGeo = keep(new THREE.DodecahedronGeometry(0.12, 0));
+  const pebbles = new THREE.InstancedMesh(pebbleGeo, mat('#71717a'), pebbleN);
+  const pm = new THREE.Matrix4(), pq = new THREE.Quaternion(), pv = new THREE.Vector3(), psc = new THREE.Vector3();
+  for (let i = 0; i < pebbleN; i++) {
+    const x = (rnd() - 0.5) * 80, z = (rnd() - 0.5) * 80, s = 0.5 + rnd() * 2;
+    pq.setFromEuler(new THREE.Euler(rnd() * 3, rnd() * 3, rnd() * 3)); pv.copy(W(x, z, 0.05 * s)); psc.set(s, s * 0.7, s);
+    pm.compose(pv, pq, psc); pebbles.setMatrixAt(i, pm);
+  }
+  scene.add(pebbles);
+  for (const zn of l.zones) if (zn.kind === 'steep') for (let k = 0; k < (low ? 3 : 8); k++) {
+    const a2 = rnd() * Math.PI * 2, rr = zn.r * (1.15 + rnd() * 0.3);
+    const m = new THREE.Mesh(pebbleGeo, mat('#6b6b72')); m.scale.setScalar(1.5 + rnd() * 2); m.position.copy(W(zn.x + Math.cos(a2) * rr, zn.z + Math.sin(a2) * rr, 0.1)); scene.add(m);
+  }
+  if (!low && (reg.look === 'shadow' || reg.look === 'ice' || reg.look === 'pole')) for (const zn of l.zones) if (zn.kind === 'shadow') {
+    const gn = 30, gp = new Float32Array(gn * 3);
+    for (let i = 0; i < gn; i++) { const a2 = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * zn.r, p = W(zn.x + Math.cos(a2) * rr, zn.z + Math.sin(a2) * rr, 0.05); gp.set([p.x, p.y, p.z], i * 3); }
+    const g2 = keep(new THREE.BufferGeometry()); g2.setAttribute('position', new THREE.BufferAttribute(gp, 3));
+    scene.add(new THREE.Points(g2, keep(new THREE.PointsMaterial({ color: '#e0f2fe', size: 0.08 }))));
+  }
   // the lander: gold foil body on four legs, with a ring that marks "home"
   const lander = new THREE.Group();
   lander.add(box(2, 1.4, 2, '#d4a017', 0, 1.6, 0));
