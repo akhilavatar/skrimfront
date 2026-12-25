@@ -1,0 +1,81 @@
+/**
+ * Shaadi Plate Stack — game text. English now; Hindi, Telugu, Tamil and
+ * Kannada join in round 7 (for a native speaker to check). The language is
+ * the same one picked in the other games (one choice for all).
+ */
+import { useEffect, useState } from 'react';
+import { getLang, LANGS, setLang, type Lang } from '../awaaz/i18n';
+
+export { getLang, setLang, LANGS, type Lang };
+
+/** [English, Hindi, Telugu, Tamil, Kannada]; a missing language falls back to English. */
+type Row = string[];
+export const T: Record<string, Row> = {
+  title: ['Shaadi Plate Stack'],
+  tagline: ['Pile your buffet plate as high as you dare, then carry it to your table.'],
+  back: ['Back'],
+  settings: ['Settings'],
+  plate: ['Plate {n}'],
+  play: ['Play plate {n}'],
+  next: ['Next plate'],
+  again: ['Try again'],
+  map: ['All plates'],
+  wedding: ['Wedding {n}'],
+  locked: ['Opens after plate {n} of the wedding before'],
+  stars: ['{n} stars'],
+  totalStars: ['{n} ⭐ in all'],
+  goal_count: ['Carry {n} dishes to your table'],
+  goal_height: ['Carry a tower {n} cm tall'],
+  goal_set: ['Get one of each: {d}'],
+  goal_sweets: ['Carry {n} sweets'],
+  goal_exact: ['A guest asked for exactly: {d}. Nothing extra.'],
+  tapDrop: ['Tap when a dish is over your plate'],
+  walkHint: ['Drag left and right to keep the tower up'],
+  keysHint: ['Space drops a dish. Arrow keys balance.'],
+  drop: ['Drop'],
+  phaseBuffet: ['The buffet'],
+  phaseWalk: ['To your table'],
+  won: ['You made it to the table!'],
+  lost: ['The plate didn\'t make it'],
+  lostGoal: ['You reached the table, but the goal wasn\'t met.'],
+  onPlate: ['{n} on the plate'],
+  height: ['{n} cm tall'],
+  spilled: ['{n} spilled'],
+  missed: ['{n} missed'],
+  score: ['Score {n}'],
+  coins: ['+{n} Skrim coins'],
+  coinsLimit: ['Today\'s Shaadi Plate Stack coins are used up. Come back tomorrow.'],
+  saving: ['Saving…'],
+  saveFailed: ['Couldn\'t save the score.'],
+  helpTitle: ['How to play'],
+  help1: ['Dishes slide along the buffet. Tap when one is over your plate to drop it on.'],
+  help2: ['Then you walk to your table. Kids run past and bump you: drag left and right to keep the tower standing.'],
+  help3: ['Stars: reach the table with the goal, spill nothing, and miss no dish.'],
+  helpOk: ['Let\'s eat'],
+  veg: ['Veg'],
+  nonVeg: ['Non-veg'],
+  challenge: ['Challenge plate: a longer walk'],
+  leaderboard: ['Leaderboard'],
+  sound: ['Sound'],
+  on: ['On'],
+  off: ['Off'],
+  noPlate: ['This plate isn\'t ready yet.'],
+};
+
+const IDX: Record<string, number> = { en: 0, hi: 1, te: 2, ta: 3, kn: 4 };
+export function tr(lang: Lang, key: string, vars: Record<string, string | number> = {}): string {
+  const row = T[key];
+  let s = row ? (row[IDX[lang] ?? 0] || row[0]) : key;
+  for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
+  return s;
+}
+
+export function usePlateT() {
+  const [lang, setL] = useState<Lang>(getLang);
+  useEffect(() => {
+    const on = (e: Event) => setL((e as CustomEvent).detail as Lang);
+    window.addEventListener('awaaz-lang', on);
+    return () => window.removeEventListener('awaaz-lang', on);
+  }, []);
+  return { lang, t: (key: string, vars?: Record<string, string | number>) => tr(lang, key, vars) };
+}

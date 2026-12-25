@@ -21,6 +21,7 @@ const GAME_NAMES: Record<string, string> = {
   gully: 'Gully Cricket Super Over', gullyplay: 'Gully Cricket Super Over', gullydaily: 'Gully Cricket daily super over', gullyweekly: 'Gully Cricket weekly group challenge',
   dharma: 'Dharmakshetra', dharmaplay: 'Dharmakshetra', dharmadaily: 'Dharmakshetra daily trial', dharmaweekly: 'Dharmakshetra weekly challenge', dharmachakra: 'Dharmakshetra Chakravyuha',
   unbound: 'India Unbound', unboundplay: 'India Unbound', unbounddaily: 'India Unbound daily case', unboundweekly: 'India Unbound weekly city challenge',
+  plate: 'Shaadi Plate Stack', plateplay: 'Shaadi Plate Stack', platedaily: 'Shaadi Plate Stack daily plate', plateweekly: 'Shaadi Plate Stack weekly challenge',
   sanj: 'Sanjeevani', sanjplay: 'Sanjeevani', sanjdaily: 'Sanjeevani daily outbreak', sanjweekly: 'Sanjeevani weekly horde',
 };
 
