@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
-import { Music, Play, Pause, Disc, Volume2, Heart, Flame, Globe, Users, Rocket, Sparkles, Check, ChevronRight, UserPlus, UserCheck, Trophy, Dices, Gamepad2, TrendingUp, ShoppingBag } from 'lucide-react';
+import { Music, Play, Pause, Disc, Volume2, Heart, Flame, Globe, Users, Rocket, Sparkles, Check, ChevronRight, UserPlus, UserCheck, Trophy, Dices, Gamepad2, TrendingUp, ShoppingBag, TrainFront } from 'lucide-react';
 import { getFollowStatus, followUser as followUserById, unfollowUser as unfollowUserById } from "../lib/userProfileApi";
 import { flashToast } from "../lib/flashToast";
 import { isNetworkError } from "../lib/friendlyError";
@@ -13,6 +13,7 @@ import { CaptionWithHashtags } from "./CaptionWithHashtags";
 import { VibeCover, vibeReactionTotal } from "./VibeCover";
 import { LatestVibesRow } from "./discover/DiscoverRound7";
 import { OmIcon } from './jyotish/OmIcon';
+import { railEntryShown } from '../lib/rail/entry';
 
 interface PreSearchBentoGridProps {
   allVibes: any[];
@@ -461,6 +462,22 @@ export function PreSearchBentoGrid({
           </span>
           <ChevronRight className="w-5 h-5 shrink-0" />
         </button>
+
+        {/* SKRIM RAIL: train tracker entry, below Jyotish Mitra (shown once VITE_RAIL_ENABLED=true) */}
+        {railEntryShown() && (
+          <button
+            onClick={() => navigate("/rail")}
+            className="col-span-2 min-h-11 rounded-3xl bg-gradient-to-r from-neon-blue/20 to-emerald-400/15 border border-neon-blue/30 text-white p-4 flex items-center gap-3 text-left shadow-[0_0_20px_rgba(0,0,0,0.4)] active:scale-[0.99] transition"
+            id="rail-card"
+          >
+            <TrainFront className="w-7 h-7 text-neon-blue shrink-0" aria-hidden="true" />
+            <span className="flex-1 min-w-0">
+              <span className="block text-base font-black">Skrim Rail</span>
+              <span className="block text-xs font-bold text-white/70 leading-tight">Where's your train? Live from riders on board</span>
+            </span>
+            <ChevronRight className="w-5 h-5 shrink-0" />
+          </button>
+        )}
 
         {/* CARD 3: POPULAR WORLDS LIST (1x2) - ASYMMETRICAL COLUMN */}
         <div

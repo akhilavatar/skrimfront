@@ -1,0 +1,101 @@
+/**
+ * Skrim Rail — REST client for the signaling server's /rail routes.
+ * Same pattern as the other real clients (getSignalingHttpUrl + access token,
+ * typed errors, no local fallback). A 404 from /rail/status means Skrim Rail
+ * isn't switched on (RAIL_ENABLED on the server).
+ *
+ * Round 3: status, search, a train's timetable, a station.
+ * Times are minutes after 00:00 India time on the train's run date
+ * (see lib/rail/time.ts).
+ */
+import { getSignalingHttpUrl } from './getSignalingUrl';
+import { useAuthStore } from '../store/authStore';
+
+export class RailApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export async function railCall<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const base = getSignalingHttpUrl();
+  if (!base) throw new RailApiError('Not connected to the server.', 0);
+  const t = useAuthStore.getState().accessToken;
+  let res: Response;
+  try {
+    res = await fetch(`${base}${path}`, {
+      method,
+      headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new RailApiError("Couldn't reach the server. Check your internet and try again.", 0);
+  }
+  const data: any = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.success) throw new RailApiError(data?.error || `Something went wrong (HTTP ${res.status})`, res.status);
+  return data as T;
+}
+
+// ---------------------------------------------------------------- round 3
+export interface RailSource { id: string; name: string; licence: string; attribution: string; url: string | null; version: string; importedAt: string }
+export interface RailStatus { enabled: true; sources: RailSource[]; counts: { stations: number; trains: number; routes: number } }
+
+export interface TrainSummary {
+  number: string;
+  name: string;
+  type: string | null;
+  runDays: number;
+  runDaysChecked: boolean;
+  fromCode: string;
+  toCode: string;
+  fromName: string | null;
+  toName: string | null;
+}
+export interface StationRow { code: string; name: string; state: string | null; zone: string | null; lat: number | null; lon: number | null }
+export interface StopRow { seq: number; code: string; name: string; arr: number | null; dep: number | null; km: number | null; lat: number | null; lon: number | null }
+export interface StationTrain { number: string; name: string; runDays: number; seq: number; arr: number | null; dep: number | null; fromCode: string; toCode: string }
+
+/** null when Skrim Rail isn't switched on. */
+export async function getRailStatus(): Promise<RailStatus | null> {
+  try {
+    const r = await railCall<{ success: true } & RailStatus>('GET', '/rail/status');
+    return { enabled: true, sources: r.sources, counts: r.counts };
+  } catch (e) {
+    if (e instanceof RailApiError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+export async function searchRail(q: string): Promise<{ trains: TrainSummary[]; stations: StationRow[] }> {
+  const r = await railCall<{ trains: TrainSummary[]; stations: StationRow[] }>('GET', `/rail/search?q=${encodeURIComponent(q)}`);
+  return { trains: r.trains, stations: r.stations };
+}
+
+export async function getTrain(number: string): Promise<{ train: TrainSummary; stops: StopRow[] }> {
+  const r = await railCall<{ train: TrainSummary; stops: StopRow[] }>('GET', `/rail/trains/${encodeURIComponent(number)}`);
+  return { train: r.train, stops: r.stops };
+}
+
+export async function getStation(code: string): Promise<{ station: StationRow; trains: StationTrain[] }> {
+  const r = await railCall<{ station: StationRow; trains: StationTrain[] }>('GET', `/rail/stations/${encodeURIComponent(code)}`);
+  return { station: r.station, trains: r.trains };
+}
+
+// ---------------------------------------------------------------- recent searches (this phone only)
+const RECENT_KEY = 'skrim_rail_recent_v1';
+export type RecentItem = { kind: 'train'; number: string; name: string } | { kind: 'station'; code: string; name: string };
+export function getRecent(): RecentItem[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+    return Array.isArray(v) ? v.slice(0, 8) : [];
+  } catch {
+    return [];
+  }
+}
+export function addRecent(item: RecentItem): void {
+  const id = (x: RecentItem) => (x.kind === 'train' ? `t:${x.number}` : `s:${x.code}`);
+  const next = [item, ...getRecent().filter((x) => id(x) !== id(item))].slice(0, 8);
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)); } catch { /* storage full or blocked */ }
+}
