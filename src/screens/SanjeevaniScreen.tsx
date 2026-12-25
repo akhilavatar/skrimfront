@@ -1,0 +1,445 @@
+/**
+ * Sanjeevani: Bharat Reborn — lead survivors through an India hit by an
+ * outbreak, rescue people, rebuild, and find the herb for the cure. Round 1:
+ * one survivor with a lathi in the lanes of Deccan Nagar (a made-up city
+ * inspired by Hyderabad), walkers and runners, rescue and supply missions.
+ *
+ * Two views: the mission map, and one mission. All rules are in
+ * lib/sanj/engine.ts (the same code the level checker uses). The picture is
+ * 2.5D isometric with Three.js (lib/sanj/render3d.ts, downloaded only when
+ * used), or a plain 2D drawing where WebGL doesn't work.
+ *
+ * Controls: a joystick on the left (drag anywhere on the left half), and
+ * Swing, Roll and Spin buttons on the right. Keys: arrows or WASD to move,
+ * J or Space to swing, K or Shift to roll, L to spin. "Up" always means up
+ * the screen, whichever way the camera looks at the map.
+ */
+import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ChevronLeft, Heart, Lock, Star, Volume2, VolumeX } from 'lucide-react';
+import confetti from 'canvas-confetti';
+import { useGameNav } from '../lib/gameNav';
+import { useGameScoreSession } from '../hooks/useGameScoreSession';
+import { DT, HEARTS, newState, scoreFor, starsFor, step, weaponOf, type Input, type LevelDef, type State } from '../lib/sanj/engine';
+import { getLevel, levelsAvailable, REGION_SIZE } from '../lib/sanj/levels';
+import { REGIONS, regionTheme } from '../lib/sanj/theme';
+import { cachedAll, levelOpen, loadAll, nextInRegion, regionOpen, saveLevel, starsAt, UNLOCK_AFTER, type RegionProgress } from '../lib/sanj/progress';
+import { SanjSound, loadSound, saveSound } from '../lib/sanj/sound';
+import { useSanjT } from '../lib/sanj/i18n';
+import { screenToMap, type Fx, type Renderer, type View } from '../lib/sanj/view';
+import { create2D } from '../lib/sanj/render2d';
+
+const fmt = (n: number) => n.toLocaleString('en-IN');
+const HELP_KEY = 'sanj_help_seen';
+const SEEN_KEY = 'sanj_seen_v1';
+
+function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
+function quality(): 'low' | 'medium' | 'high' {
+  const cores = navigator.hardwareConcurrency || 4, mem = (navigator as any).deviceMemory || 4;
+  if (cores <= 4 || mem <= 3) return 'low';
+  if (cores <= 6) return 'medium';
+  return 'high';
+}
+const now = () => performance.now() / 1000;
+/** Things in this mission the player hasn't been told about yet. */
+function newThings(l: LevelDef): string[] {
+  let seen: string[] = [];
+  try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); } catch { /* ignore */ }
+  const kinds = [...l.khokhle.map((g) => g.kind), ...(l.waves?.groups.map((g) => g.kind) ?? [])];
+  const here = [...new Set([...kinds, ...(l.goal === 'supply' || l.goal === 'survive' ? [l.goal] : [])])];
+  return here.filter((k) => !seen.includes(k));
+}
+function markSeen(keys: string[]) {
+  try { const seen: string[] = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); localStorage.setItem(SEEN_KEY, JSON.stringify([...new Set([...seen, ...keys])])); } catch { /* ignore */ }
+}
+/** Regions that have missions so far (players never see a total). */
+const regionsMade = () => Math.ceil(levelsAvailable() / REGION_SIZE);
+
+// ---------------------------------------------------------------- the map
+
+function MissionMap({ all, onPlay }: { all: RegionProgress; onPlay: (n: number) => void }) {
+  const { t } = useSanjT();
+  const [region, setRegion] = useState(1);
+  const [page, setPage] = useState(0);
+  const th = regionTheme(region);
+  const next = nextInRegion(all, region);
+  const first = (region - 1) * REGION_SIZE + 1;
+  const last = Math.min(region * REGION_SIZE, levelsAvailable());
+  const PER = 30;
+  const from = first + page * PER, to = Math.min(last, from + PER - 1);
+  useEffect(() => { setPage(Math.max(0, Math.floor((Math.min(next, last) - first) / PER))); }, [region, next, first, last]);
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--bottom-nav-h)+3rem)] w-full">
+      <div className="max-w-xl mx-auto w-full">
+        <div className="flex gap-2 overflow-x-auto pb-2 mb-3 -mx-1 px-1">
+          {REGIONS.slice(0, Math.max(1, regionsMade())).map((r) => {
+            const isOpen = regionOpen(all, r.region);
+            return (
+              <button key={r.region} onClick={() => isOpen && setRegion(r.region)} disabled={!isOpen}
+                className={`shrink-0 w-32 rounded-2xl p-3 text-left border ${region === r.region ? 'border-lime-300' : 'border-white/10'}`} style={{ background: `linear-gradient(160deg, ${r.roofs[0]}, ${r.road})` }}>
+                <p className="text-2xl leading-none">{isOpen ? r.emoji : '🔒'}</p>
+                <p className="text-white font-black text-sm mt-1 drop-shadow">{t(`region_${r.region}`)}</p>
+                <p className="text-white/85 text-[11px] font-bold drop-shadow">{isOpen ? `★ ${fmt(all[r.region - 1]?.totalStars ?? 0)}` : t('regionLocked', { n: fmt((r.region - 2) * REGION_SIZE + UNLOCK_AFTER) })}</p>
+              </button>
+            );
+          })}
+        </div>
+        {next <= last && (
+          <button onClick={() => onPlay(next)} className="w-full rounded-2xl p-4 mb-4 flex items-center gap-3 text-left" style={{ background: `linear-gradient(135deg, ${th.roofs[1]}, #111a14)` }}>
+            <span className="text-3xl" aria-hidden="true">🌿</span>
+            <span className="flex-1"><span className="block text-white font-black">{t('level', { n: fmt(next) })}</span><span className="block text-white/80 text-xs">{t(`region_${region}`)}{region === 1 ? ` · ${t('region_1_line')}` : ''}</span></span>
+            <span className="px-4 py-2 rounded-xl bg-lime-300 text-black text-sm font-black">{t('play')}</span>
+          </button>
+        )}
+        <div className="grid grid-cols-5 gap-2">
+          {Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i).map((n) => {
+            const open = levelOpen(all, n);
+            const stars = starsAt(all, n);
+            const challenge = n % 10 === 0;
+            return (
+              <button key={n} disabled={!open} onClick={() => onPlay(n)} aria-label={t('level', { n: fmt(n) })}
+                className={`aspect-square rounded-xl flex flex-col items-center justify-center border ${open ? (challenge ? 'bg-lime-300/15 border-lime-300/50' : 'bg-white/5 border-white/10') : 'bg-white/[0.02] border-white/5'}`}>
+                {open ? <span className="text-white font-black text-sm">{challenge ? '⭐' : fmt(n)}</span> : <Lock className="w-4 h-4 text-white/50" />}
+                <span className="text-[10px] text-amber-300 leading-none mt-0.5">{stars ? '★'.repeat(stars) : ' '}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex justify-between mt-3">
+          <button disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="px-3 py-2 rounded-xl bg-white/5 text-white/80 text-xs font-bold disabled:opacity-30">‹</button>
+          <button disabled={to >= last} onClick={() => setPage((p) => p + 1)} className="px-3 py-2 rounded-xl bg-white/5 text-white/80 text-xs font-bold disabled:opacity-30">›</button>
+        </div>
+        {to >= levelsAvailable() && <p className="text-center text-white/40 text-xs mt-4">{t('moreSoon')}</p>}
+        <p className="text-white/45 text-[11px] leading-snug mt-6 text-center">ℹ️ {t('madeUp')}</p>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- one mission
+
+type Phase = 'ready' | 'playing' | 'result';
+interface Hud { hearts: number; rescued: number; people: number; crates: number; cratesAll: number; time: number; special: number }
+
+function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; all: RegionProgress; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+  const { t } = useSanjT();
+  const level = (() => { try { return getLevel(levelNo); } catch { return null; } })();
+  const open = levelOpen(all, levelNo);
+  const [phase, setPhase] = useState<Phase>('ready');
+  const phaseRef = useRef<Phase>('ready');
+  phaseRef.current = phase;
+  const stateRef = useRef<State | null>(null);
+  const [hud, setHud] = useState<Hud>({ hearts: HEARTS, rescued: 0, people: level?.people.length ?? 0, crates: 0, cratesAll: level?.crates.length ?? 0, time: level?.time ?? 0, special: 0 });
+  const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
+  const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
+  const [intro, setIntro] = useState<string[]>(() => (level ? newThings(level) : []));
+  const [soundOn, setSoundOn] = useState(loadSound);
+  const soundRef = useRef<SanjSound | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rendererRef = useRef<Renderer | null>(null);
+  const [loading, setLoading] = useState(true);
+  const scorePlay = useGameScoreSession('sanj_play');
+  const [result, setResult] = useState<{ stars: number; score: number; won: boolean; outOfTime: boolean } | null>(null);
+  const nextOpen = levelNo < levelsAvailable();
+  const sound = () => { if (!soundRef.current) soundRef.current = new SanjSound(soundOn); return soundRef.current; };
+  const fx = useRef<Fx[]>([]);
+  const clock = useRef(0);
+
+  // input: joystick, buttons and keys all feed one Input (turned from screen directions to map directions)
+  const keys = useRef(new Set<string>());
+  const stick = useRef<{ id: number; ox: number; oy: number; x: number; y: number } | null>(null);
+  const [stickUi, setStickUi] = useState<{ ox: number; oy: number; x: number; y: number } | null>(null);
+  const btn = useRef({ attack: false, dodge: false, special: false });
+  const readInput = (): Input => {
+    const k = keys.current;
+    let sx = (k.has('ArrowRight') || k.has('d') ? 1 : 0) - (k.has('ArrowLeft') || k.has('a') ? 1 : 0);
+    let sy = (k.has('ArrowDown') || k.has('s') ? 1 : 0) - (k.has('ArrowUp') || k.has('w') ? 1 : 0);
+    const st = stick.current;
+    if (st) { const dx = st.x - st.ox, dy = st.y - st.oy, d = Math.hypot(dx, dy); if (d > 6) { const m = Math.min(1, d / 50); sx = (dx / d) * m; sy = (dy / d) * m; } }
+    const { mx, mz } = screenToMap(sx, sy);
+    return {
+      mx, mz,
+      attack: btn.current.attack || k.has('j') || k.has(' '),
+      dodge: btn.current.dodge || k.has('k') || k.has('Shift'),
+      special: btn.current.special || k.has('l'),
+    };
+  };
+
+  const finish = useCallback(() => {
+    const s = stateRef.current;
+    if (!level || !s || phaseRef.current !== 'playing') return;
+    const stars = starsFor(s, level), score = scoreFor(s, level), won = s.status === 'won';
+    setResult({ stars, score, won, outOfTime: !won && s.team.some((v) => v.hp > 0) });
+    setPhase('result');
+    sound().end(stars);
+    void scorePlay.submitFinalScore(score, { level: levelNo, won });
+    if (won) {
+      confetti({ particleCount: stars === 3 ? 120 : 70, spread: 70, origin: { y: 0.6 }, colors: ['#84cc16', '#facc15', '#22c55e', '#fef3c7'] });
+      void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [level, levelNo, onSaved, scorePlay]);
+
+  const start = useCallback(() => {
+    if (!level) return;
+    stateRef.current = newState(level);
+    fx.current = [];
+    setResult(null); setToast(null);
+    scorePlay.beginSession();
+    setPhase('playing');
+  }, [level, scorePlay]);
+
+  // picture: 3D where possible, 2D otherwise
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv || !open || !level) return;
+    let cancelled = false;
+    setLoading(true);
+    const use2D = () => { if (!cancelled) { rendererRef.current = create2D(cv, level); setLoading(false); } };
+    if (hasWebGL()) {
+      import('../lib/sanj/render3d').then(({ create3D }) => {
+        if (cancelled) return;
+        try { rendererRef.current = create3D(cv, level, { quality: quality() }); setLoading(false); } catch { use2D(); }
+      }).catch(use2D);
+    } else use2D();
+    const onResize = () => rendererRef.current?.resize();
+    window.addEventListener('resize', onResize);
+    if (!stateRef.current) stateRef.current = newState(level);
+    return () => { cancelled = true; window.removeEventListener('resize', onResize); rendererRef.current?.dispose(); rendererRef.current = null; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, levelNo]);
+
+  // the game loop: fixed steps of 1/60 s, drawn every frame
+  useEffect(() => {
+    if (!level) return;
+    let raf = 0, last = now(), acc = 0, hudAt = 0;
+    const loop = () => {
+      const tNow = now();
+      const dt = Math.min(0.1, tNow - last); last = tNow;
+      const s = stateRef.current;
+      if (s && phaseRef.current === 'playing' && !help && !intro.length) {
+        acc += dt;
+        while (acc >= DT && s.status === 'playing') {
+          step(s, level, readInput());
+          acc -= DT; clock.current += DT;
+          for (const e of s.events) {
+            const snd = sound();
+            const at = (kind: Fx['kind']) => fx.current.push({ kind, x: e.x, z: e.z, at: clock.current });
+            if (e.kind === 'swing') snd.swing();
+            else if (e.kind === 'hit') { snd.hit(); at('hit'); }
+            else if (e.kind === 'crumble') { snd.crumble(); at('crumble'); }
+            else if (e.kind === 'hurt') { snd.hurt(); navigator.vibrate?.(50); }
+            else if (e.kind === 'smash') { snd.smash(); at('smash'); }
+            else if (e.kind === 'special') { snd.special(); at('special'); }
+            else if (e.kind === 'dodge') snd.dodge();
+            else if (e.kind === 'join') { snd.join(); at('join'); setToast({ text: t('joined'), key: Date.now() }); }
+            else if (e.kind === 'safe') { snd.safe(); at('safe'); setToast({ text: t('madeSafe'), key: Date.now() }); }
+            else if (e.kind === 'crate') { snd.crate(); at('crate'); }
+            else if (e.kind === 'scared') { snd.scared(); setToast({ text: t('scaredLine'), key: Date.now() }); }
+            else if (e.kind === 'horde') { snd.horde(); setToast({ text: t('horde'), key: Date.now() }); }
+          }
+          s.events.length = 0;
+        }
+        fx.current = fx.current.filter((f) => clock.current - f.at < 2);
+        if (s.status !== 'playing') finish();
+      } else { acc = 0; clock.current += dt; }
+      if (s && rendererRef.current) rendererRef.current.render({ s, t: clock.current, fx: fx.current } as View);
+      if (s && tNow - hudAt > 0.1) {
+        hudAt = tNow;
+        const W = weaponOf(level), h = s.team[s.active];
+        setHud({ hearts: h.hp, rescued: s.rescued, people: s.people.length, crates: s.supplies, cratesAll: s.crates.length, time: Math.max(0, Math.ceil(level.time - s.t)), special: h.special / W.special.charge });
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [levelNo, help, intro.length, finish]);
+
+  // keys
+  useEffect(() => {
+    const map = (k: string) => (k.length === 1 ? k.toLowerCase() : k);
+    const down = (e: KeyboardEvent) => {
+      const k = map(e.key);
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(k)) e.preventDefault();
+      if (phaseRef.current === 'ready' && (k === ' ' || k === 'Enter') && !help && !intro.length) { start(); return; }
+      keys.current.add(k);
+    };
+    const up = (e: KeyboardEvent) => keys.current.delete(map(e.key));
+    window.addEventListener('keydown', down); window.addEventListener('keyup', up);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
+  }, [start, help, intro.length]);
+
+  useEffect(() => () => soundRef.current?.dispose(), []);
+  const toggleSound = () => { const on = !soundOn; setSoundOn(on); saveSound(on); soundRef.current?.setOn(on); };
+  useEffect(() => { if (!toast) return; const id = window.setTimeout(() => setToast(null), 1500); return () => window.clearTimeout(id); }, [toast]);
+
+  if (!level) return <div className="flex-1 flex items-center justify-center text-white/60 text-sm p-6 text-center">{t('noLevel')}</div>;
+  if (!open) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center gap-4 p-6 text-center">
+        <Lock className="w-8 h-8 text-white/50" />
+        <p className="text-white/70 text-sm">{t('locked')}</p>
+        <button onClick={onMap} className="px-5 py-2.5 rounded-xl bg-white/10 text-white font-bold text-sm">{t('map')}</button>
+      </div>
+    );
+  }
+  const kindLabel = level.kind === 'normal' || level.kind === 'story' ? t(`goal_${level.goal}`) : `${t(`goal_${level.goal}`)} · ${t(`kind_${level.kind}`)}`;
+  const press = (k: 'attack' | 'dodge' | 'special', v: boolean) => { btn.current[k] = v; };
+  const holdBtn = (k: 'attack' | 'dodge' | 'special') => ({
+    onPointerDown: (e: RPointerEvent) => { e.preventDefault(); e.stopPropagation(); (e.target as HTMLElement).setPointerCapture?.(e.pointerId); press(k, true); },
+    onPointerUp: () => press(k, false), onPointerCancel: () => press(k, false), onPointerLeave: () => press(k, false),
+  });
+  const par = Math.round(level.time * 0.6);
+
+  return (
+    <div className="flex-1 min-h-0 flex flex-col relative select-none">
+      <div className="absolute inset-x-0 top-0 flex items-center gap-2 px-3 pt-3 pb-2 z-10">
+        <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
+        <div className="flex-1 min-w-0">
+          <p className="text-white font-black text-sm leading-tight drop-shadow">{t('level', { n: fmt(levelNo) })} · {kindLabel}</p>
+          <p className="text-white/85 text-[11px] leading-tight drop-shadow">{t(`role_${level.team[0]}`)} · {t(`weapon_${level.weapon}`)} · {t(`region_${level.region}`)}</p>
+        </div>
+        <div className="px-3 py-1.5 rounded-xl bg-black/55 text-right">
+          <p className="text-lime-300 font-black text-sm leading-tight">⏱ {t('timeLeft', { s: hud.time })}</p>
+          <p className="text-white text-[11px] leading-tight">
+            {hud.people > 0 ? t('rescued', { n: hud.rescued, of: hud.people }) : ''}{hud.people > 0 && hud.cratesAll > 0 ? ' · ' : ''}{hud.cratesAll > 0 ? t('crates', { n: hud.crates, of: hud.cratesAll }) : ''}
+          </p>
+        </div>
+        <button onClick={toggleSound} aria-label={t('sound')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center">{soundOn ? <Volume2 className="w-5 h-5 text-white" /> : <VolumeX className="w-5 h-5 text-white" />}</button>
+      </div>
+      <div className="absolute left-3 top-[3.9rem] z-10 flex gap-0.5" aria-label={t('hearts')}>
+        {Array.from({ length: HEARTS }, (_, i) => <Heart key={i} className={`w-5 h-5 ${i < hud.hearts ? 'text-red-500 fill-red-500' : 'text-white/25'}`} />)}
+      </div>
+
+      <div className="flex-1 min-h-0 relative touch-none"
+        onPointerDown={(e) => {
+          if (phase === 'ready') { if (!help && !intro.length) start(); return; }
+          if (phase !== 'playing' || stick.current) return;
+          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+          if (e.clientX - r.left > r.width * 0.55) return;
+          stick.current = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY };
+          setStickUi({ ox: e.clientX - r.left, oy: e.clientY - r.top, x: e.clientX - r.left, y: e.clientY - r.top });
+          (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          const st = stick.current; if (!st || st.id !== e.pointerId) return;
+          st.x = e.clientX; st.y = e.clientY;
+          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+          setStickUi({ ox: st.ox - r.left, oy: st.oy - r.top, x: e.clientX - r.left, y: e.clientY - r.top });
+        }}
+        onPointerUp={(e) => { if (stick.current?.id === e.pointerId) { stick.current = null; setStickUi(null); } }}
+        onPointerCancel={() => { stick.current = null; setStickUi(null); }}>
+        <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" aria-label={t('title')} />
+        {loading && <div className="absolute inset-0 flex items-center justify-center text-white/60 text-sm">…</div>}
+        {stickUi && (
+          <div className="absolute pointer-events-none" style={{ left: stickUi.ox - 50, top: stickUi.oy - 50 }}>
+            <div className="w-[100px] h-[100px] rounded-full border-2 border-white/40 bg-black/20" />
+            <div className="absolute w-11 h-11 rounded-full bg-lime-200/80 border-2 border-black/40"
+              style={{ left: 50 - 22 + Math.max(-50, Math.min(50, stickUi.x - stickUi.ox)), top: 50 - 22 + Math.max(-50, Math.min(50, stickUi.y - stickUi.oy)) }} />
+          </div>
+        )}
+        {toast && <div key={toast.key} className="absolute left-1/2 top-[22%] -translate-x-1/2 px-4 py-2 rounded-2xl bg-black/60 text-lime-200 text-sm font-black text-center max-w-[85%] pointer-events-none">{toast.text}</div>}
+        {phase === 'ready' && !help && !intro.length && (
+          <div className="absolute inset-x-0 bottom-36 text-center pointer-events-none px-6">
+            <p className="inline-block px-4 py-2 rounded-2xl bg-black/60 text-white/90 text-sm mb-2 max-w-sm">{t(`goalLine_${level.goal}`)}</p><br />
+            <p className="inline-block px-4 py-2 rounded-2xl bg-black/60 text-white font-black">{t('tapToStart')}</p>
+          </div>
+        )}
+      </div>
+
+      {phase === 'playing' && (
+        <div className="absolute right-3 bottom-[calc(env(safe-area-inset-bottom)+1rem)] z-10 flex items-end gap-3">
+          <div className="flex flex-col gap-3 items-center">
+            <button {...holdBtn('special')} disabled={hud.special < 1} aria-label={t('special')}
+              className={`w-14 h-14 rounded-full font-black text-[11px] border-2 ${hud.special >= 1 ? 'bg-lime-300 text-black border-black/40 animate-pulse' : 'bg-black/40 text-white/60 border-white/20'}`}
+              style={hud.special < 1 ? { background: `conic-gradient(rgba(190,242,100,0.55) ${hud.special * 360}deg, rgba(0,0,0,0.4) 0)` } : undefined}>{t('special')}</button>
+            <button {...holdBtn('dodge')} aria-label={t('dodge')} className="w-14 h-14 rounded-full bg-sky-300/90 text-black font-black text-xs border-2 border-black/40">{t('dodge')}</button>
+          </div>
+          <button {...holdBtn('attack')} aria-label={t('attack')} className="w-20 h-20 rounded-full bg-amber-600 text-white font-black text-sm border-4 border-lime-300 shadow-lg">{t('attack')}</button>
+        </div>
+      )}
+
+      {help && (
+        <div className="absolute inset-0 z-30 bg-black/70 flex items-end sm:items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-[#111a14] border border-lime-300/30 p-5">
+            <p className="text-white font-black text-lg mb-2">🌿 {t('howTitle')}</p>
+            <ul className="space-y-1.5 text-white/85 text-sm">{['how1', 'how2', 'how3', 'how4', 'how5', 'how6'].map((k) => <li key={k}>• {t(k)}</li>)}</ul>
+            <p className="text-white/55 text-xs mt-3">{t('keysHint')}</p>
+            <button onClick={() => { setHelp(false); try { localStorage.setItem(HELP_KEY, '1'); } catch { /* ignore */ } }} className="w-full mt-4 py-3 rounded-2xl bg-lime-300 text-black font-black">{t('gotIt')}</button>
+          </div>
+        </div>
+      )}
+      {!help && intro.length > 0 && (
+        <div className="absolute inset-0 z-30 bg-black/70 flex items-end sm:items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-[#111a14] border border-lime-300/30 p-5">
+            <p className="text-lime-300 font-black text-lg mb-2">✨ {t('newTitle')}</p>
+            <ul className="space-y-2 text-white/90 text-sm">{intro.map((k) => <li key={k}>• {t(`intro_${k}`)}</li>)}</ul>
+            <button onClick={() => { markSeen(intro); setIntro([]); }} className="w-full mt-4 py-3 rounded-2xl bg-lime-300 text-black font-black">{t('gotIt')}</button>
+          </div>
+        </div>
+      )}
+
+      {phase === 'result' && result && (
+        <div className="absolute inset-0 z-20 bg-black/60 flex items-end sm:items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-[#111a14] border border-white/10 p-5 text-center">
+            <p className="text-white font-black text-xl">{result.won ? t('won') : result.outOfTime ? t('outOfTime') : t('lost')}</p>
+            <div className="flex justify-center gap-1 my-3">
+              {[1, 2, 3].map((s) => <Star key={s} className={`w-8 h-8 ${s <= result.stars ? 'text-amber-300 fill-amber-300' : 'text-white/20'}`} />)}
+            </div>
+            <ul className="text-left text-xs space-y-1 mb-3">
+              {([['starWin', result.won], ['starHearts', result.won && (stateRef.current?.hurt ?? 9) <= 1], level.goal === 'survive' ? ['starSurvive', result.won && (stateRef.current?.hurt ?? 9) === 0] : ['starTime', result.won && (stateRef.current?.t ?? 1e9) <= par]] as [string, boolean][]).map(([k, done]) => (
+                <li key={k} className={done ? 'text-amber-200' : 'text-white/45'}>{done ? '★' : '☆'} {t(k, { s: par })}</li>
+              ))}
+            </ul>
+            {(level.people.length > 0) && <p className="text-lime-200 text-sm font-bold">{t('rescued', { n: stateRef.current?.rescued ?? 0, of: level.people.length })}</p>}
+            <p className="text-white font-black mt-1">{t('score', { n: fmt(result.score) })}</p>
+            {scorePlay.saveState === 'saving' && <p className="text-white/50 text-xs mt-1">{t('saving')}</p>}
+            {scorePlay.saveState === 'failed' && scorePlay.canRetry && (
+              <button onClick={() => scorePlay.retry(result.score)} className="text-red-300 text-xs font-bold mt-1 underline">{t('saveFailed')} {t('retry')}</button>
+            )}
+            {scorePlay.coinsAwarded ? <p className="text-lime-300 text-xs font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
+            <div className="flex gap-2 mt-4">
+              <button onClick={start} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold text-sm">{t('replay')}</button>
+              {result.won && nextOpen
+                ? <button onClick={onNext} className="flex-1 py-3 rounded-2xl bg-lime-300 text-black font-black text-sm">{t('next')}</button>
+                : <button onClick={onMap} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold text-sm">{t('map')}</button>}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the screen
+
+export default function SanjeevaniScreen() {
+  const [params] = useSearchParams();
+  const nav = useGameNav();
+  const [all, setAll] = useState<RegionProgress>(cachedAll);
+  const levelParam = params.get('level');
+  const playing = Number(levelParam) || 0;
+  const reload = useCallback(() => { loadAll().then(setAll); }, []);
+  useEffect(() => { reload(); }, [reload]);
+  const play = (n: number) => nav.openLevel({ level: String(n) });
+  const { t } = useSanjT();
+  return (
+    <div className="h-[100dvh] bg-[#111a14] flex flex-col overflow-hidden">
+      {playing > 0 ? (
+        <Mission key={playing} levelNo={playing} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+      ) : (
+        <>
+          <div className="flex items-center gap-3 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 max-w-xl mx-auto w-full">
+            <button onClick={nav.exit} aria-label={t('back')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
+            <div className="flex-1 min-w-0">
+              <h1 className="text-white font-black text-lg leading-tight">🌿 {t('title')} <span className="ml-1 align-middle px-1.5 py-0.5 rounded-md bg-white/10 text-white/70 text-[10px] font-bold">{t('ageNote')}</span></h1>
+              <p className="text-white/55 text-xs">{t('tagline')}</p>
+            </div>
+          </div>
+          <MissionMap all={all} onPlay={play} />
+        </>
+      )}
+    </div>
+  );
+}

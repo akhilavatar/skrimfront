@@ -440,6 +440,7 @@ const GAME_ART: Record<string, { emoji: string; bg: string }> = {
   scambuster:   { emoji: "🛡️", bg: "from-sky-800 via-blue-600 to-red-400" },
   gully:        { emoji: "🏏", bg: "from-amber-700 via-orange-500 to-sky-400" },
   dharmakshetra: { emoji: "🪷", bg: "from-red-800 via-amber-600 to-yellow-300" },
+  sanjeevani:   { emoji: "🌿", bg: "from-emerald-900 via-lime-700 to-amber-300" },
 };
 
 const CATEGORIES = [
@@ -459,6 +460,7 @@ const GAMES = [
   { id: "scambuster",    title: "UPI Scam Buster", category: "indian",   mode: "Solo · Spot the fake in 30 seconds" },
   { id: "gully",         title: "Gully Cricket Super Over", category: "indian", mode: "Solo · Six balls, one target" },
   { id: "dharmakshetra", title: "Dharmakshetra", category: "indian", mode: "Solo · Fight with the Pandavas · 12+" },
+  { id: "sanjeevani", title: "Sanjeevani: Bharat Reborn", category: "indian", mode: "Solo · Rescue people, rebuild India · 16+" },
   { id: "gilli",         title: "Gilli Danda",     category: "indian",   mode: "Solo · Level Up" },
   { id: "lagori",        title: "Lagori",           category: "indian",   mode: "Solo · Level Up" },
   { id: "kancha",        title: "Kancha Strike",    category: "indian",   mode: "Solo · Level Up" },
