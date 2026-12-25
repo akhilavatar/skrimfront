@@ -64,6 +64,8 @@ const OWN: Record<string, Row> = {
   beatText: ['Can you stop closer? I scored {n} in Bullet Train Sprint.'],
   groupText: ['Group challenge in Bullet Train Sprint: drive this line and add your score to the board.'],
   xText: ['{n} m off'],
+  ann_next: ['This train is bound for {s}.'],
+  ann_arrive: ['Arriving at {s}. Please stop at the mark.'],
 };
 
 export const { T, tr, useT } = makeText(OWN);
