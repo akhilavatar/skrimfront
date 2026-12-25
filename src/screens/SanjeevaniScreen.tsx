@@ -31,6 +31,8 @@ import { SanjSound, loadSound, saveSound } from '../lib/sanj/sound';
 import { useSanjT } from '../lib/sanj/i18n';
 import { screenToMap, type Fx, type Renderer, type View } from '../lib/sanj/view';
 import { create2D } from '../lib/sanj/render2d';
+import Settlement from '../components/sanj/Settlement';
+import { boostLevel, countMission, loadSettlement, saveSettlement } from '../lib/sanj/settlement';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
 const HELP_KEY = 'sanj_help_seen';
@@ -138,7 +140,8 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
   const [weapon, setWeapon] = useState<WeaponId>(() => pickedWeapon(opened));
   const pickWeapon = (w: WeaponId) => { setWeapon(w); try { localStorage.setItem(WEAPON_KEY, w); } catch { /* ignore */ } };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const level = useMemo(() => (baseLevel ? { ...baseLevel, weapon } : null), [levelNo, weapon]);
+  // the camp's buildings add a little help (first aid charges faster, more firecrackers and traps, crawlers seen farther)
+  const level = useMemo(() => (baseLevel ? boostLevel({ ...baseLevel, weapon }, loadSettlement()) : null), [levelNo, weapon]);
   const open = levelOpen(all, levelNo);
   const [phase, setPhase] = useState<Phase>('ready');
   const phaseRef = useRef<Phase>('ready');
@@ -196,6 +199,9 @@ function Mission({ levelNo, all, onSaved, onMap, onNext }: { levelNo: number; al
     if (won) {
       confetti({ particleCount: stars === 3 ? 120 : 70, spread: 70, origin: { y: 0.6 }, colors: ['#84cc16', '#facc15', '#22c55e', '#fef3c7'] });
       void saveLevel(levelNo, stars as 1 | 2 | 3, score).then(onSaved);
+      // the first win of a mission brings its people and crates to the camp
+      const c = countMission(loadSettlement(), levelNo, s.rescued, s.supplies);
+      if (c.people || c.supplies) { saveSettlement(c.st); setToast({ text: t('campAdded', { p: fmt(c.people), s: fmt(c.supplies) }), key: Date.now() }); }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [level, levelNo, onSaved, scorePlay]);
@@ -498,6 +504,7 @@ export default function SanjeevaniScreen() {
   useEffect(() => { reload(); }, [reload]);
   const play = (n: number) => nav.openLevel({ level: String(n) });
   const { t } = useSanjT();
+  const [tab, setTab] = useState<'missions' | 'camp'>('missions');
   return (
     <div className="h-[100dvh] bg-[#111a14] flex flex-col overflow-hidden">
       {playing > 0 ? (
@@ -511,7 +518,15 @@ export default function SanjeevaniScreen() {
               <p className="text-white/55 text-xs">{t('tagline')}</p>
             </div>
           </div>
-          <MissionMap all={all} onPlay={play} />
+          <div className="flex gap-2 px-4 pb-3 max-w-xl mx-auto w-full" role="tablist">
+            {(['missions', 'camp'] as const).map((k) => (
+              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+                className={`flex-1 py-2 rounded-xl text-sm font-black ${tab === k ? 'bg-lime-300 text-black' : 'bg-white/5 text-white/70'}`}>
+                {k === 'missions' ? `🗺️ ${t('tabMissions')}` : `🏕️ ${t('tabCamp')}`}
+              </button>
+            ))}
+          </div>
+          {tab === 'missions' ? <MissionMap all={all} onPlay={play} /> : <Settlement gl={hasWebGL()} low={quality() === 'low'} />}
         </>
       )}
     </div>

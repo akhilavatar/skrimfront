@@ -154,6 +154,8 @@ export interface LevelDef {
   weapon: WeaponId;
   /** things to use: firecrackers (anyone throws them) and bamboo traps (the engineer sets them) */
   items?: { crackers?: number; traps?: number };
+  /** small help from the settlement's buildings (never needed to win) */
+  boost?: { specialRate?: Partial<Record<Role, number>>; crawlerSeen?: number };
   /** seconds */
   time: number;
   kind: LevelKind;
@@ -187,6 +189,9 @@ export interface State {
   /** where the leader has walked (newest last): people who follow walk along it, so they don't get stuck behind a cart */
   trail: Spot[];
   shots: Shot[]; clouds: Cloud[]; lures: Lure[]; traps: Trap[];
+  /** how far crawlers are seen (the settlement's watchtower) */
+  seeCrawlers?: number;
+  specialRate: Partial<Record<Role, number>>;
   items: { crackers: number; traps: number };
   prev: Input; events: GameEvent[]; nextId: number; rnd: () => number;
 }
@@ -218,7 +223,7 @@ export function collide(m: MapDef, p: { x: number; z: number }, r: number) {
 /** True when a survivor stands in a dust cloud (and moves slower). */
 export const inCloud = (s: State, p: { x: number; z: number }) => s.clouds.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < CLOUD_R);
 /** A crawler is seen only close up, or once it is after someone. */
-export const seen = (s: State, k: Khokhla) => !KHOKHLE[k.kind].hidden || k.state !== 'wander' || s.team.some((v) => v.hp > 0 && Math.hypot(v.x - k.x, v.z - k.z) < CRAWLER_SEEN);
+export const seen = (s: State, k: Khokhla) => !KHOKHLE[k.kind].hidden || k.state !== 'wander' || s.team.some((v) => v.hp > 0 && Math.hypot(v.x - k.x, v.z - k.z) < (s.seeCrawlers ?? CRAWLER_SEEN));
 
 function spawnKhokhla(s: State, kind: KhokhlaKind, x: number, z: number) {
   const def = KHOKHLE[kind];
@@ -240,7 +245,7 @@ export function newState(l: LevelDef): State {
   const s: State = {
     t: 0, team: [], active: 0, khokhle: [], people: [], crates: [], status: 'playing',
     crumbled: 0, hurt: 0, supplies: 0, rescued: 0, hordeAt: l.waves ? l.waves.every : Infinity, hordeIdx: 0, trail: [],
-    shots: [], clouds: [], lures: [], traps: [], items: { crackers: l.items?.crackers ?? 0, traps: l.items?.traps ?? 0 },
+    shots: [], clouds: [], lures: [], traps: [], seeCrawlers: l.boost?.crawlerSeen, specialRate: l.boost?.specialRate ?? {}, items: { crackers: l.items?.crackers ?? 0, traps: l.items?.traps ?? 0 },
     prev: NO_INPUT, events: [], nextId: 1, rnd: rng(l.seed * 7919 + 101),
   };
   l.team.forEach((role, i) => {
@@ -291,7 +296,7 @@ export function step(s: State, l: LevelDef, inp: Input): void {
     v.dodgeCd = Math.max(0, v.dodgeCd - DT);
     v.comboT = Math.max(0, v.comboT - DT);
     if (v.comboT === 0) v.combo = 0;
-    v.special = Math.min(SPECIALS[v.role].charge, v.special + DT);
+    v.special = Math.min(SPECIALS[v.role].charge, v.special + DT * (s.specialRate[v.role] ?? 1));
   }
 
   // handing control to the next survivor who is still standing
