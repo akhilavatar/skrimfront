@@ -8,13 +8,16 @@
  * every minute while the screen is open.
  * Round 6: "I'm on this train" (consent sheet, then this phone shares its
  * place while the page is open) and the sharing bar.
+ * Round 9: follow the train (late and close-to-station alerts), and an
+ * "almost at your station" banner with a buzz while this screen is open.
  */
-import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Map as MapIcon, Radio, TrainFront } from 'lucide-react';
+import { Bell, BellRing, Map as MapIcon, Radio, TrainFront } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { RailHeader } from '../components/rail/RailHeader';
-import { getLive, getRailStatusCached, getRoute, getTrain, RailApiError, type LiveView, type RailMapSettings, type RailRoute, type StopRow, type TrainSummary } from '../lib/railApi';
+import { getLive, getRailStatusCached, getRoute, getTrain, listWatches, RailApiError, type LiveView, type RailMapSettings, type RailRoute, type StopRow, type TrainSummary, type Watch } from '../lib/railApi';
+import { RailFollowSheet } from '../components/rail/RailFollowSheet';
 import { RailLiveCard } from '../components/rail/RailLiveCard';
 import { RailShareSheet } from '../components/rail/RailShareSheet';
 import { RailSharingBar, useRailSharing } from '../components/rail/RailSharingBar';
@@ -38,6 +41,17 @@ export default function RailTrainScreen() {
   const [shareOpen, setShareOpen] = useState(false);
   const sharing = useRailSharing();
   const sharingHere = sharing.journey?.trainNumber === number.toUpperCase();
+  const [watch, setWatch] = useState<Watch | null>(null);
+  const [followOpen, setFollowOpen] = useState(false);
+  const buzzed = useRef(false);
+
+  useEffect(() => {
+    let alive = true;
+    listWatches()
+      .then((ws) => { if (alive) setWatch(ws.find((w) => w.trainNumber === number.toUpperCase()) ?? null); })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, [number]);
   const [noRun, setNoRun] = useState(false);
 
   // where it is now: refreshed every minute (every 30 s with riders) while the screen is in front
@@ -61,6 +75,22 @@ export default function RailTrainScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- t is a new function each render; lang covers it
     [live, lang],
   );
+  // round 9: almost at the followed station (while this screen is open)
+  const almost = useMemo(() => {
+    if (!watch?.destCode || !watch.nearStops || !live || live.state !== 'running' || !data || live.runDate !== watch.runDate) return null;
+    const target = data.stops.findIndex((s) => s.code === watch.destCode);
+    const last = data.stops.findIndex((s) => s.code === live.lastCode);
+    const away = target - last;
+    if (target < 0 || last < 0 || away < 0 || (away === 0 && !live.atStation) || away > watch.nearStops) return null;
+    return { name: data.stops[target].name, away };
+  }, [watch, live, data]);
+  useEffect(() => {
+    if (almost && !buzzed.current) {
+      buzzed.current = true;
+      try { navigator.vibrate?.([300, 150, 300]); } catch { /* no vibration here */ }
+    }
+  }, [almost]);
+
   const showExpected = !!live && live.state !== 'arrived' && (live.label !== 'timetable_estimate' || live.delayMin !== 0);
   const lastIdx = live ? (data?.stops.findIndex((s) => s.code === live.lastCode) ?? -1) : -1;
 
@@ -102,7 +132,18 @@ export default function RailTrainScreen() {
             {data.stops[data.stops.length - 1]?.km != null && <span className="rounded-full bg-white/10 px-3 py-1">{t('km', { n: Math.round(data.stops[data.stops.length - 1].km!) })}</span>}
           </div>
 
+          {almost && (
+            <div role="alert" className="rounded-2xl bg-amber-400/15 border border-amber-300/40 px-3 py-2 text-sm font-bold text-amber-100 flex items-center gap-2">
+              <BellRing className="w-5 h-5" aria-hidden /> {t('almostThere', { a: almost.name, n: almost.away === 1 ? t('oneStop') : t('stopsN', { n: almost.away }) })}
+            </div>
+          )}
           <RailLiveCard live={live} stops={data.stops} noRun={noRun} />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setFollowOpen(true)} aria-pressed={!!watch} className={`min-h-11 rounded-full px-4 flex items-center gap-2 text-sm font-bold ${watch ? 'bg-neon-blue/20 text-neon-blue border border-neon-blue/40' : 'bg-white/10 hover:bg-white/15'}`}>
+              <Bell className="w-4 h-4" aria-hidden /> {watch ? t('following') : t('follow')}
+            </button>
+          </div>
+          <RailFollowSheet open={followOpen} onClose={() => setFollowOpen(false)} trainNumber={train.number} runDate={live?.runDate} stops={data.stops} watch={watch} onChange={setWatch} />
           {!sharingHere && live && live.state !== 'arrived' && (
             <button type="button" onClick={() => setShareOpen(true)} className="min-h-12 rounded-2xl bg-emerald-400/15 border border-emerald-300/30 text-emerald-100 font-black flex items-center justify-center gap-2">
               <Radio className="w-5 h-5" aria-hidden /> {t('onTrain')}
