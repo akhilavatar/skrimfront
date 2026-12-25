@@ -2,8 +2,10 @@
  * Gaadi Park Karo in 3D (Three.js / WebGL): the place (a street, a market
  * lane, a basement with pillars, a hill lane, a wedding lawn …), the spot
  * marked on the ground, the cars and everything else around it, and your
- * car seen from behind and above (or straight down, round 2). Downloaded
- * only when the game opens. It only DRAWS: every rule is in sim.ts.
+ * car seen from behind and above, or straight down like a parking camera.
+ * While reversing, a small rear-view picture shows what is behind; after a
+ * park the camera circles the car. Downloaded only when the game opens. It
+ * only DRAWS: every rule is in sim.ts.
  */
 import * as THREE from 'three';
 import { centreOf, CAR_HL, CAR_HW } from '../road/car';
@@ -80,13 +82,15 @@ export function create3D(canvas: HTMLCanvasElement, l: ParkLevel, opts: RenderOp
 
   const me = car(opts.paint ?? '#f97316'); scene.add(me);
   let view: 'chase' | 'top' = opts.view ?? 'chase';
+  const rear = new THREE.PerspectiveCamera(70, 1.6, 0.1, 60);
+  let doneAt = 0;
   let w = 0, h = 0;
   function resize() {
     const W = opts.size?.w ?? canvas.clientWidth, H = opts.size?.h ?? canvas.clientHeight;
     if (W === w && H === h) return;
     w = W; h = H; renderer.setSize(W, H, false); camera.aspect = W / Math.max(1, H); camera.updateProjectionMatrix();
   }
-  function render(st: ParkState, _t: number) {
+  function render(st: ParkState, t: number) {
     resize();
     const [cx, cz] = centreOf(st.pose);
     me.position.set(cx, 0, cz); me.rotation.y = -Math.atan2(st.pose.hx, -st.pose.hz);
@@ -101,7 +105,24 @@ export function create3D(canvas: HTMLCanvasElement, l: ParkLevel, opts: RenderOp
       camera.position.set(cx - st.pose.hx * 6.5 * back, indoor ? 2.8 : 5, cz - st.pose.hz * 6.5 * back);
       camera.lookAt(cx + st.pose.hx * 2 * back, 0.5, cz + st.pose.hz * 2 * back);
     }
+    // after a park, the camera slowly circles the car
+    if (st.done && st.outcome === 'won') {
+      if (!doneAt) doneAt = t;
+      const a = Math.atan2(st.pose.hx, -st.pose.hz) + (t - doneAt) * 0.9 + Math.PI;
+      camera.position.set(cx + Math.sin(a) * 7, 4, cz - Math.cos(a) * 7); camera.lookAt(cx, 0.6, cz);
+    }
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, w, h);
     renderer.render(scene, camera);
+    // the rear-view picture while reversing
+    if (st.gear === -1 && !st.done && !low && view === 'chase') {
+      const iw = Math.round(w * 0.34), ih = Math.round(iw / 1.6), x0 = w - iw - 10, y0 = h - ih - Math.round(h * 0.2);
+      rear.position.set(cx - st.pose.hx * 2.1, 1.1, cz - st.pose.hz * 2.1);
+      rear.lookAt(cx - st.pose.hx * 8, 0, cz - st.pose.hz * 8);
+      renderer.setScissorTest(true); renderer.setScissor(x0, y0, iw, ih); renderer.setViewport(x0, y0, iw, ih);
+      renderer.render(scene, rear);
+      renderer.setScissorTest(false); renderer.setViewport(0, 0, w, h);
+    }
   }
   return { render, resize, setView(v) { view = v; }, dispose() { for (const d of disposables) d.dispose(); renderer.dispose(); } };
 }
