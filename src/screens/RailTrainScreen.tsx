@@ -34,6 +34,12 @@ import { RailSharingBar, useRailSharing } from '../components/rail/RailSharingBa
 import type { RailMapMarker } from '../components/rail/RailMap';
 import { can3D, prefers3D, setPrefers3D, RAIL_3D_KEY } from '../lib/threeD';
 import type { Glide } from '../lib/rail3d/trainMath';
+import { Scene3D } from '../components/jyotish/Scene3D';
+import type { RibbonData } from '../lib/rail3d/ribbon';
+import { railSceneWords } from '../lib/rail3d/words';
+
+// 3D round R4: the route as a 3D line, no map needed (works offline).
+const loadRibbon = () => import('../lib/rail3d/ribbon');
 
 const RailMap = lazy(() => import('../components/rail/RailMap'));
 import { useT } from '../lib/rail/i18n';
@@ -53,6 +59,7 @@ export default function RailTrainScreen() {
   const [able3d] = useState(can3D);
   const [map3d, setMap3d] = useState(() => prefers3D(RAIL_3D_KEY, false));
   const toggle3d = () => setMap3d((v) => { setPrefers3D(!v, RAIL_3D_KEY); return !v; });
+  const [showRibbon, setShowRibbon] = useState(false);
   const [live, setLive] = useState<LiveView | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const sharing = useRailSharing();
@@ -130,6 +137,24 @@ export default function RailTrainScreen() {
     const fixMs = Date.parse(live.computedAt) - (live.ageSec ?? 0) * 1000;
     return { fixKm: live.km, fixMs: Number.isFinite(fixMs) ? fixMs : Date.now(), stops: data.stops, kmByStop, runDate: live.runDate, delayMin: live.delayMin, running: true };
   }, [live, data, route]);
+  // 3D round R4: the 3D route line's data
+  const ribbonData = useMemo<RibbonData | null>(() => {
+    if (!data) return null;
+    const nextCode = live?.state === 'running' ? live.nextCode : null;
+    const nextIdx = nextCode ? data.stops.findIndex((s) => s.code === nextCode) : -1;
+    const eta = nextIdx >= 0 ? live?.etas?.[nextIdx] : undefined;
+    const pts = route && route.points.length >= 2 ? (route.points as Array<[number, number]>) : null;
+    const trainKm = live?.state === 'running' ? live.km : null;
+    return {
+      key: `${data.train.number}:${pts ? pts.length : 0}:${trainKm === null ? '-' : trainKm.toFixed(1)}:${nextCode}`,
+      stops: data.stops,
+      routePoints: pts,
+      stopKm: route && route.stopKm?.length === data.stops.length ? route.stopKm : null,
+      trainKm,
+      nextCode,
+      nextTime: eta ? istClock(eta.arrMs ?? eta.depMs) : null,
+    };
+  }, [data, route, live]);
   // round 9: almost at the followed station (while this screen is open)
   const almost = useMemo(() => {
     if (!watch?.destCode || !watch.nearStops || !live || live.state !== 'running' || !data || live.runDate !== watch.runDate) return null;
@@ -285,6 +310,29 @@ export default function RailTrainScreen() {
               {route === null && <p className="text-xs text-white/60">{t('noRoute')}</p>}
               {route?.kind === 'mixed' && <p className="text-xs text-white/60">{t('routeMixed')}</p>}
               {route?.kind === 'straight' && <p className="text-xs text-white/60">{t('routeStraight')}</p>}
+            </section>
+          )}
+
+          {able3d && ribbonData && (
+            <section aria-label={t('ribbonShow')} className="flex flex-col gap-2">
+              <button type="button" onClick={() => setShowRibbon((v) => !v)} aria-expanded={showRibbon} className="self-start min-h-11 rounded-full bg-white/10 hover:bg-white/15 px-4 text-sm font-bold">
+                {showRibbon ? t('ribbonHide') : t('ribbonShow')}
+              </button>
+              {showRibbon && (
+                <>
+                  <Scene3D
+                    load={loadRibbon}
+                    data={ribbonData}
+                    height={300}
+                    bg="#0b0f14"
+                    prefKey="skrim_rail_ribbon_3d"
+                    t={railSceneWords(t)}
+                    label={t('ribbonLabel', { n: train.number, a: data.stops[0]?.name ?? '', b: data.stops[data.stops.length - 1]?.name ?? '' })}
+                    fallback={null}
+                  />
+                  <p className="text-xs text-white/60">{t('ribbonHint')}</p>
+                </>
+              )}
             </section>
           )}
 
