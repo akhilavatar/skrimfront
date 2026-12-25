@@ -16,6 +16,7 @@ import { useJyotishUi } from '../hooks/useJyotishUi';
 import { Scene3D, can3D } from '../components/jyotish/Scene3D';
 import type { WheelData } from '../lib/jyotish3d/wheel';
 import type { BoardData } from '../lib/jyotish3d/board';
+import { BirthSky } from '../components/jyotish/BirthSky';
 
 // 3D round J2: the 3D zodiac wheel, downloaded only when it is opened.
 const loadWheel = () => import('../lib/jyotish3d/wheel');
@@ -238,6 +239,14 @@ export default function JyotishKundliScreen() {
         <p className="text-[11px] text-white/40 text-center -mt-2">
           {threeD && view === 'wheel' ? ui('ui.3d.wheel_hint', 'Drag to turn and tilt. Tap a planet or a sign to learn more. ℞ = retrograde') : threeD ? ui('ui.3d.board_hint', 'Drag to tilt the board. Tap a house to learn more. ℞ = retrograde') : 'ʀ = retrograde · ᶜ = combust (too close to the Sun)'}
         </p>
+
+        {/* 3D round J4: the sky at birth (3D-capable phones only) */}
+        <BirthSky
+          profileId={id}
+          ui={ui}
+          names={Object.fromEntries(chart.grahas.map((g) => [g.id, g.name]))}
+          onPlanet={(gid) => { const g = chart.grahas.find((x) => x.id === gid); if (g) setExplain({ key: `graha_in_house.${g.id}.${g.house}`, label: `${g.name} in house ${g.house}` }); }}
+        />
 
         {data.profile.relation === 'child' && <NamingCard profileId={id} onExplain={(key, label) => setExplain({ key, label })} />}
 

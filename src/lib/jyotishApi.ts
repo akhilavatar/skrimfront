@@ -578,6 +578,12 @@ export interface TransitPathReport { path: TransitPath; natal: Record<GrahaId, n
 export function getTransitPath(id: string, from: string, days = 365, step = 1): Promise<TransitPathReport> {
   return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/transits/path?from=${from}&days=${days}&step=${step}`);
 }
+/** 3D round J4: where each planet and the Lagna stood in the sky over the birth place at birth. */
+export interface SkyPlace { altitude: number; azimuth: number }
+export interface BirthSkyReport { timeAccuracy: TimeAccuracy; needsTime: boolean; sky: { grahas: Array<{ id: GrahaId } & SkyPlace>; lagna: SkyPlace | null } }
+export function getBirthSky(id: string): Promise<BirthSkyReport> {
+  return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/sky`);
+}
 export function getTransits(id: string, at?: string, years = 5): Promise<TransitReport> {
   return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/transits?years=${years}${at ? `&at=${at}` : ''}`);
 }
