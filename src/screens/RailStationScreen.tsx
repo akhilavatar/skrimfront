@@ -1,16 +1,19 @@
 /**
  * Skrim Rail round 3 — one station: every train in the timetable that stops
  * there, by time of day, with the days it runs. A train opens its timetable.
- * Round 8 adds the live board (trains due in the next two hours).
+ * Round 8: the board on top: trains due in the next two hours by expected
+ * time (live delays from riders where known), refreshed every minute.
  */
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { MapPin, TrainFront } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { RailHeader } from '../components/rail/RailHeader';
-import { getStation, RailApiError, type StationRow, type StationTrain } from '../lib/railApi';
+import { getBoard, getStation, RailApiError, type BoardRow, type StationRow, type StationTrain } from '../lib/railApi';
 import { useT } from '../lib/rail/i18n';
-import { runDaysLabel, stopClock } from '../lib/rail/format';
+import { delayText, istClock, runDaysLabel, stopClock } from '../lib/rail/format';
+
+const BOARD_HOURS = 2;
 
 export default function RailStationScreen() {
   const { code = '' } = useParams();
@@ -19,6 +22,21 @@ export default function RailStationScreen() {
   const [data, setData] = useState<{ station: StationRow; trains: StationTrain[] } | null>(null);
   const [err, setErr] = useState<{ msg: string; missing: boolean } | null>(null);
   const [reload, setReload] = useState(0);
+  const [board, setBoard] = useState<BoardRow[] | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = () => {
+      if (document.visibilityState !== 'visible') { timer = setTimeout(tick, 15_000); return; }
+      getBoard(code, BOARD_HOURS)
+        .then((rows) => { if (alive) setBoard(rows); })
+        .catch(() => undefined)
+        .finally(() => { if (alive) timer = setTimeout(tick, 60_000); });
+    };
+    tick();
+    return () => { alive = false; if (timer) clearTimeout(timer); };
+  }, [code, reload]);
 
   useEffect(() => {
     let live = true;
@@ -41,8 +59,43 @@ export default function RailStationScreen() {
       {!err && !data && <p className="px-4 py-8 text-center text-white/60 text-sm" role="status">…</p>}
       {data && (
         <main className="px-4 pt-3 flex flex-col gap-3">
-          <section aria-label={t('trainsHere')}>
-            <h2 className="text-xs uppercase tracking-wider text-white/50 mb-2">{t('trainsHere')}</h2>
+          <section aria-label={t('board', { n: BOARD_HOURS })} className="rounded-3xl bg-white/[0.03] border border-white/10 p-3">
+            <h2 className="text-xs uppercase tracking-wider text-white/50 mb-2">{t('board', { n: BOARD_HOURS })}</h2>
+            {board === null && <div className="h-16 rounded-2xl bg-white/5 animate-pulse" role="status" />}
+            {board && board.length === 0 && <p className="text-sm text-white/60">{t('boardEmpty', { n: BOARD_HOURS })}</p>}
+            {board && board.length > 0 && (
+              <ul className="flex flex-col divide-y divide-white/5">
+                {board.map((r) => {
+                  const sched = istClock(r.schedArrMs ?? r.schedDepMs);
+                  const exp = istClock(r.expArrMs ?? r.expDepMs);
+                  const late = r.delayMin !== null && r.delayMin >= 3;
+                  return (
+                    <li key={`${r.number}-${r.runDate}-${r.seq}`}>
+                      <button type="button" onClick={() => navigate(`/rail/train/${encodeURIComponent(r.number)}`)} aria-label={t('openTrain', { n: `${r.number} ${r.name}` })} className="w-full py-2 flex items-center gap-3 text-left">
+                        <span className="w-14 text-right tabular-nums">
+                          <span className={`block text-base font-black ${late ? 'text-amber-200' : ''}`}>{exp}</span>
+                          {r.delayMin !== null && r.delayMin !== 0 && <span className="block text-[11px] text-white/40 line-through" aria-label={t('scheduled', { t: sched ?? '' })}>{sched}</span>}
+                        </span>
+                        <span className="flex-1 min-w-0">
+                          <span className="block text-sm font-bold truncate"><span className="font-mono text-white/70 mr-1.5">{r.number}</span>{r.name}</span>
+                          <span className="block text-xs text-white/55 truncate">
+                            {r.starts ? t('starts') : r.ends ? t('ends') : t('fromTo', { a: r.fromCode, b: r.toCode })}
+                          </span>
+                        </span>
+                        <span className="text-right">
+                          <span className={`block text-[10px] font-bold rounded-full px-2 py-0.5 ${r.source === 'live_riders' ? 'bg-emerald-400/15 text-emerald-200' : r.source === 'last_known' ? 'bg-amber-400/15 text-amber-200' : 'bg-white/10 text-white/60'}`}>{t(`src_${r.source}`)}</span>
+                          {r.delayMin !== null && <span className={`block text-[11px] mt-0.5 ${late ? 'text-amber-200' : 'text-emerald-200'}`}>{delayText(t, r.delayMin)}</span>}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
+          <section aria-label={t('allTrains')}>
+            <h2 className="text-xs uppercase tracking-wider text-white/50 mb-2">{t('allTrains')}</h2>
             {data.trains.length === 0 && <p className="text-sm text-white/60">{t('noTrainsHere')}</p>}
             <ul className="flex flex-col gap-2">
               {data.trains.map((tr) => {
