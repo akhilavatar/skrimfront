@@ -15,9 +15,12 @@ import { formatDegrees, getProfileChart, GRAHA_SHORT, NAKSHATRA_NAMES, RASHI_NAM
 import { useJyotishUi } from '../hooks/useJyotishUi';
 import { Scene3D, can3D } from '../components/jyotish/Scene3D';
 import type { WheelData } from '../lib/jyotish3d/wheel';
+import type { BoardData } from '../lib/jyotish3d/board';
 
 // 3D round J2: the 3D zodiac wheel, downloaded only when it is opened.
 const loadWheel = () => import('../lib/jyotish3d/wheel');
+// 3D round J3: the Kundli as a raised board (the 2D chart stays the fallback).
+const loadBoard = () => import('../lib/jyotish3d/board');
 const VIEW_KEY = 'skrim_jyotish_kundli_view';
 type KundliView = 'chart' | 'wheel';
 function savedView(): KundliView {
@@ -66,12 +69,34 @@ export default function JyotishKundliScreen() {
     };
   }, [data, node, ui]);
 
+  const boardData = useMemo<BoardData | null>(() => {
+    if (!data) return null;
+    const c = data.chart;
+    return {
+      key: `${data.profile.id}:${node}:${c.birth.utc}:${style}`,
+      style,
+      houses: c.houses.map((h) => ({
+        house: h.house,
+        rashi: h.rashi,
+        grahas: h.grahas.map((id) => {
+          const g = c.grahas.find((x) => x.id === id);
+          return { id, short: GRAHA_SHORT[id], retro: !!g && g.retrograde && id !== 'rahu' && id !== 'ketu' };
+        }),
+      })),
+      rashiNames: RASHI_NAMES,
+      lagnaWord: c.lagna ? ui('ui.3d.lagna', 'Lagna') : ui('ui.3d.moon', 'Moon'),
+    };
+  }, [data, node, style, ui]);
+
   const onWheelPick = (id: string) => {
     if (!data) return;
     const [kind, v] = id.split(':');
     if (kind === 'graha') {
       const g = data.chart.grahas.find((x) => x.id === v);
       if (g) setExplain({ key: `graha_in_house.${g.id}.${g.house}`, label: `${g.name} in house ${g.house}` });
+    } else if (kind === 'house') {
+      const h = Number(v);
+      if (h >= 1 && h <= 12) setExplain({ key: `house.${h}`, label: `House ${h}` });
     } else if (kind === 'rashi') {
       const h = data.chart.houses.find((x) => x.rashi === Number(v));
       if (h) setExplain({ key: `house.${h.house}`, label: `House ${h.house}` });
@@ -197,11 +222,21 @@ export default function JyotishKundliScreen() {
             label={`${ui('ui.3d.wheel_label', 'Zodiac wheel')}: ${chart.grahas.map((g) => `${g.name} ${RASHI_NAMES[g.rashi - 1]} ${formatDegrees(g.degreeInRashi)}`).join(', ')}`}
             fallback={<KundliChart chart={chart} style={style} onHouse={(house) => setExplain({ key: `house.${house}`, label: `House ${house}` })} />}
           />
+        ) : threeD && boardData ? (
+          <Scene3D
+            load={loadBoard}
+            data={boardData}
+            height={360}
+            t={ui}
+            onPick={onWheelPick}
+            label={`${ui('ui.3d.board_label', 'Birth chart board')}: ${chart.houses.map((h) => `house ${h.house} ${RASHI_NAMES[h.rashi - 1]}${h.grahas.length ? ` ${h.grahas.join(' ')}` : ''}`).join('; ')}`}
+            fallback={<KundliChart chart={chart} style={style} onHouse={(house) => setExplain({ key: `house.${house}`, label: `House ${house}` })} />}
+          />
         ) : (
           <KundliChart chart={chart} style={style} onHouse={(house) => setExplain({ key: `house.${house}`, label: `House ${house}` })} />
         )}
         <p className="text-[11px] text-white/40 text-center -mt-2">
-          {threeD && view === 'wheel' ? ui('ui.3d.wheel_hint', 'Drag to turn and tilt. Tap a planet or a sign to learn more. ℞ = retrograde') : 'ʀ = retrograde · ᶜ = combust (too close to the Sun)'}
+          {threeD && view === 'wheel' ? ui('ui.3d.wheel_hint', 'Drag to turn and tilt. Tap a planet or a sign to learn more. ℞ = retrograde') : threeD ? ui('ui.3d.board_hint', 'Drag to tilt the board. Tap a house to learn more. ℞ = retrograde') : 'ʀ = retrograde · ᶜ = combust (too close to the Sun)'}
         </p>
 
         {data.profile.relation === 'child' && <NamingCard profileId={id} onExplain={(key, label) => setExplain({ key, label })} />}

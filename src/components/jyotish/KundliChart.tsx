@@ -33,7 +33,7 @@ function labelFor(chart: BirthChart, id: GrahaId): string {
 }
 
 // North Indian: house polygons on a 100×100 square.
-const NORTH: Array<{ house: number; points: string; cx: number; cy: number }> = [
+export const NORTH: Array<{ house: number; points: string; cx: number; cy: number }> = [
   { house: 1, points: '50,0 75,25 50,50 25,25', cx: 50, cy: 22 },
   { house: 2, points: '0,0 50,0 25,25', cx: 25, cy: 8 },
   { house: 3, points: '0,0 25,25 0,50', cx: 8, cy: 25 },
@@ -49,7 +49,7 @@ const NORTH: Array<{ house: number; points: string; cx: number; cy: number }> = 
 ];
 
 // South Indian: fixed Rashi boxes on a 4×4 grid (col, row).
-const SOUTH: Record<number, [number, number]> = {
+export const SOUTH: Record<number, [number, number]> = {
   12: [0, 0], 1: [1, 0], 2: [2, 0], 3: [3, 0],
   4: [3, 1], 5: [3, 2], 6: [3, 3], 7: [2, 3],
   8: [1, 3], 9: [0, 3], 10: [0, 2], 11: [0, 1],
