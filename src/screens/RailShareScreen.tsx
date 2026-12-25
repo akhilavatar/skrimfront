@@ -86,7 +86,7 @@ export default function RailShareScreen() {
             </p>
           )}
           <button type="button" onClick={() => navigate(`/rail/train/${encodeURIComponent(share.trainNumber)}`)} className="self-start min-h-11 rounded-full bg-white/10 hover:bg-white/15 px-4 flex items-center gap-2 text-sm font-bold">
-            <TrainFront className="w-4 h-4 text-neon-blue" aria-hidden /> {t('openTrain')}
+            <TrainFront className="w-4 h-4 text-neon-blue" aria-hidden /> {t('openWholeTrain')}
           </button>
           <p className="text-[11px] text-white/40 leading-snug">{t('notAffiliated')}</p>
         </main>
