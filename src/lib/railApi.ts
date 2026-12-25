@@ -163,6 +163,28 @@ export async function endJourney(journeyId: string, reason: 'user' | 'arrived' =
   }
 }
 
+// ---------------------------------------------------------------- round 8
+export interface BoardRow {
+  number: string;
+  name: string;
+  fromCode: string;
+  toCode: string;
+  runDate: string;
+  seq: number;
+  schedArrMs: number | null;
+  schedDepMs: number | null;
+  delayMin: number | null;
+  source: 'live_riders' | 'last_known' | 'timetable';
+  expArrMs: number | null;
+  expDepMs: number | null;
+  starts: boolean;
+  ends: boolean;
+}
+export async function getBoard(code: string, hours = 2): Promise<BoardRow[]> {
+  const r = await railCall<{ rows: BoardRow[] }>('GET', `/rail/stations/${encodeURIComponent(code)}/board?hours=${hours}`);
+  return r.rows;
+}
+
 /** The status (with map settings) is asked once per app session. */
 let statusOnce: Promise<RailStatus | null> | null = null;
 export function getRailStatusCached(): Promise<RailStatus | null> {
