@@ -105,7 +105,7 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
 
   // trees, tea bushes, cacti or snowy pines either side, and hills far away
   const treeGeo = keep(new THREE.ConeGeometry(1.6, 5, low ? 5 : 7)), trunkGeo = keep(new THREE.CylinderGeometry(0.18, 0.22, 1.2, 5)), bushGeo = keep(new THREE.SphereGeometry(0.8, 6, 4));
-  const trees: THREE.Matrix4[] = [], trunks: THREE.Matrix4[] = [], bushes: THREE.Matrix4[] = [];
+  const trees: THREE.Matrix4[] = [], trunks: THREE.Matrix4[] = [], bushes: THREE.Matrix4[] = [], cacti: THREE.Matrix4[] = [], snowBanks: THREE.Matrix4[] = [];
   let r = l.seed * 9301 + 49297;
   const rnd = () => { r = (r * 9301 + 49297) % 233280; return r / 233280; };
   // a forest is thicker; tea gardens are neat rows of bushes on the slopes
@@ -122,12 +122,15 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
       const d = side * (EDGE + (look.scenery === 'tea' ? 18 : 4) + rnd() * 30);
       const [x, y, z, h] = at(s + rnd() * gapT, d);
       if (look.scenery === 'river' && rnd() < 0.5) { bushes.push(m4(x, y + 0.4, z, h)); continue; }
-      if (look.scenery === 'desert' && rnd() < 0.7) { bushes.push(m4(x, y + 0.3, z, h, 0.6)); continue; }
+      if (look.scenery === 'desert' && rnd() < 0.7) { (rnd() < 0.5 ? cacti : bushes).push(m4(x, y + (rnd() < 0.5 ? 1 : 0.3), z, h, 0.6)); continue; }
+      if ((look.scenery === 'snow' || look.scenery === 'pass') && rnd() < 0.4) { snowBanks.push(m4(x, y + 0.2, z, h, 0.5)); continue; }
       const sc = 0.7 + rnd() * 0.8;
       trees.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + 3 * sc, z), new THREE.Quaternion(), new THREE.Vector3(sc, sc, sc)));
       trunks.push(m4(x, y + 0.6, z, h));
     }
   }
+  inst(keep(new THREE.CylinderGeometry(0.25, 0.3, 2.2, 6)), '#4d7c0f', cacti);
+  inst(keep(new THREE.SphereGeometry(1.6, 7, 4)), '#f8fafc', snowBanks);
   inst(treeGeo, l.snow ? '#1e3a2f' : look.tree, trees); inst(trunkGeo, '#78350f', trunks); inst(bushGeo, look.scenery === 'desert' ? '#a3a33a' : '#15803d', bushes);
   const hillGeo = keep(new THREE.ConeGeometry(60, 70, low ? 5 : 8));
   for (let i = 0; i < (low ? 10 : 22); i++) {
@@ -157,6 +160,22 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
     water.rotation.x = -Math.PI / 2; water.position.y = Math.min(...pts.map((p) => p.y)) - 6; scene.add(water); disposables.push(water.material as THREE.Material);
   }
 
+  // at the fords, a stream runs across the whole road where each puddle is
+  if (look.scenery === 'ford') for (const b of l.bumps) {
+    const [x, y, z, h] = at(b.x, 0);
+    const stream = new THREE.Mesh(keep(new THREE.PlaneGeometry(2 * EDGE + 30, 3)), new THREE.MeshLambertMaterial({ color: '#38bdf8', transparent: true, opacity: 0.6 }));
+    stream.rotation.x = -Math.PI / 2; stream.rotation.z = -h; stream.position.set(x, y + 0.03, z); scene.add(stream); disposables.push(stream.material as THREE.Material);
+  }
+  // colourful bunting across the road at the top of the highest pass
+  if (look.scenery === 'pass') {
+    const [x, y, z, h] = at(track.length - 4, 0);
+    const cols = ['#ef4444', '#f8fafc', '#22c55e', '#facc15', '#3b82f6'];
+    for (let i = 0; i < 14; i++) {
+      const u = i / 13, sx = -HW - 0.6 + u * (2 * HW + 1.2);
+      const flag = new THREE.Mesh(keep(new THREE.PlaneGeometry(0.45, 0.5)), new THREE.MeshLambertMaterial({ color: cols[i % 5], side: THREE.DoubleSide }));
+      flag.position.set(x + Math.cos(h) * sx, y + 4.6 - Math.sin(u * Math.PI) * 0.6, z + Math.sin(h) * sx); flag.rotation.y = -h; scene.add(flag); disposables.push(flag.material as THREE.Material);
+    }
+  }
   // bumps on the road
   for (const b of l.bumps) {
     const [x, y, z, h] = at(b.x, b.d);
