@@ -41,6 +41,8 @@ export interface CityMap {
   nodes: Node[];
   hq: Spot;
   court: Spot;
+  /** local train halts (2 or 3 per district) */
+  stations: Spot[];
   /** where the land starts on the west (the sea or creek is west of it) */
   landX: number;
 }
@@ -121,6 +123,8 @@ export function makeCity(district: number): CityMap {
   const hqBlock = { i: 1, j: 1 }, courtBlock = { i: xs.length - 3, j: 2 };
   const marketBlock = D.look === 'market' || D.look === 'junction' ? { i: 4, j: 4 } : null;
   const stationBlock = D.look === 'junction' || D.look === 'city' ? { i: 5, j: 5 } : null;
+  // local train halts near three corners of the district
+  const halts = [{ i: 2, j: zs.length - 3 }, { i: xs.length - 3, j: zs.length - 3 }, { i: xs.length - 3, j: 5 }];
   for (let i = 0; i < xs.length - 1; i++) {
     for (let j = 0; j < zs.length - 1; j++) {
       const b: Rect = { x0: xs[i] + halfW(i, mainX) + 2, x1: xs[i + 1] - halfW(i + 1, mainX) - 2, z0: zs[j] + halfW(j, mainZ) + 2, z1: zs[j + 1] - halfW(j + 1, mainZ) - 2 };
@@ -137,6 +141,7 @@ export function makeCity(district: number): CityMap {
       if (i === hqBlock.i && j === hqBlock.j) { add('hq', (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, w * 0.8, d * 0.7, 0); continue; }
       if (i === courtBlock.i && j === courtBlock.j) { add('court', (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, w * 0.8, d * 0.7, 0); continue; }
       if (stationBlock && i === stationBlock.i && j === stationBlock.j) { add('station', (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, w * 0.9, d * 0.6, 0); continue; }
+      if (halts.some((h) => h.i === i && h.j === j)) { add('station', (b.x0 + b.x1) / 2, b.z1 - 7, w * 0.8, 12, 0); continue; }
       if (marketBlock && i === marketBlock.i && j === marketBlock.j) {
         // the market square: rows of stalls
         for (let a = 0; a < 3; a++) for (let c = 0; c < 3; c++) add(a === 1 && c === 1 ? 'tea' : 'market', b.x0 + 6 + a * (w - 12) / 2, b.z0 + 6 + c * (d - 12) / 2, 6, 5, c === 0 ? 1 : 0);
@@ -176,7 +181,8 @@ export function makeCity(district: number): CityMap {
     if (j + 1 < zs.length) { n.links.push(at(i, j + 1)); nodes[at(i, j + 1)].links.push(n.id); }
   }));
   const hq = spots.find((s) => s.kind === 'hq')!, court = spots.find((s) => s.kind === 'court')!;
-  return { district, size: S, roads, buildings, water, rail, parks, trees, lamps, spots, nodes, hq, court, landX };
+  const stations = spots.filter((s) => s.kind === 'station');
+  return { district, size: S, roads, buildings, water, rail, parks, trees, lamps, spots, nodes, hq, court, stations, landX };
 }
 
 function overlaps(a: Rect, b: Rect) { return a.x0 < b.x1 && a.x1 > b.x0 && a.z0 < b.z1 && a.z1 > b.z0; }
@@ -233,11 +239,13 @@ export function placeCase(m: CityMap, places: { id: string; kind: PlaceKind }[],
   const used = new Set<number>();
   const out: Record<string, Spot> = {};
   const order = shuffle(r, m.spots.filter((s) => s.kind !== 'hq' && s.kind !== 'court'));
+  const fitsOnly = (k: PlaceKind) => k === 'station';
   for (const p of places) {
     if (p.kind === 'hq') { out[p.id] = m.hq; continue; }
     if (p.kind === 'court') { out[p.id] = m.court; continue; }
     const fits = PLACE_FITS[p.kind] ?? [];
     let s = order.find((x) => !used.has(x.building) && fits.includes(x.kind));
+    if (!s && !fitsOnly(p.kind)) s = order.find((x) => !used.has(x.building) && x.kind !== 'station');
     if (!s) s = order.find((x) => !used.has(x.building));
     if (!s) s = m.spots[0];
     used.add(s.building);
@@ -251,3 +259,46 @@ export function timeOfDay(seed: number): 0 | 1 | 2 {
   const x = (seed * 2654435761) >>> 0;
   return (x % 10 < 5 ? 0 : x % 10 < 8 ? 1 : 2) as 0 | 1 | 2;
 }
+
+// ---------------------------------------------------------------- finding the way
+
+/** The nearest road crossing to a point. */
+export function nearestNode(m: CityMap, x: number, z: number): number {
+  let best = 0, bd = Infinity;
+  for (const n of m.nodes) { const d = (n.x - x) ** 2 + (n.z - z) ** 2; if (d < bd) { bd = d; best = n.id; } }
+  return best;
+}
+
+/** A way along the roads from one point to another: road crossings, then the doorstep. */
+export function findWay(m: CityMap, fx: number, fz: number, tx: number, tz: number): { x: number; z: number }[] {
+  const a = nearestNode(m, fx, fz), b = nearestNode(m, tx, tz);
+  const dist = new Map<number, number>([[a, 0]]), prev = new Map<number, number>();
+  const open = new Set<number>([a]);
+  const h = (id: number) => Math.hypot(m.nodes[id].x - m.nodes[b].x, m.nodes[id].z - m.nodes[b].z);
+  while (open.size) {
+    let cur = -1, cf = Infinity;
+    for (const id of open) { const f = (dist.get(id) ?? Infinity) + h(id); if (f < cf) { cf = f; cur = id; } }
+    if (cur === b) break;
+    open.delete(cur);
+    for (const nb of m.nodes[cur].links) {
+      const nd = (dist.get(cur) ?? 0) + Math.hypot(m.nodes[nb].x - m.nodes[cur].x, m.nodes[nb].z - m.nodes[cur].z);
+      if (nd < (dist.get(nb) ?? Infinity)) { dist.set(nb, nd); prev.set(nb, cur); open.add(nb); }
+    }
+  }
+  const way: { x: number; z: number }[] = [];
+  for (let c: number | undefined = b; c !== undefined; c = prev.get(c)) { way.unshift({ x: m.nodes[c].x, z: m.nodes[c].z }); if (c === a) break; }
+  // skip a first crossing that is behind us when the next is closer
+  if (way.length > 1 && Math.hypot(way[1].x - fx, way[1].z - fz) < Math.hypot(way[1].x - way[0].x, way[1].z - way[0].z)) way.shift();
+  way.push({ x: tx, z: tz });
+  return way;
+}
+
+/** Length of a way in metres. */
+export function wayLength(fx: number, fz: number, way: { x: number; z: number }[]): number {
+  let d = 0, px = fx, pz = fz;
+  for (const p of way) { d += Math.hypot(p.x - px, p.z - pz); px = p.x; pz = p.z; }
+  return d;
+}
+
+/** A train ride between two halts: about 15 m a second plus a minute at the platform. */
+export const trainSeconds = (a: Spot, b: Spot) => Math.round(60 + Math.hypot(a.x - b.x, a.z - b.z) / 15);

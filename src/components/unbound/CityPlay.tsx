@@ -13,7 +13,9 @@ import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 
 import { Map as MapIcon, Navigation } from 'lucide-react';
 import type { CityMap } from '../../lib/unbound/city/gen';
 import type { Actor, CityRenderer, Marker } from '../../lib/unbound/city/render3d';
-import { arrivedAt, distTo, getOff, getOn, riding, step, vehicleNear, type Move, type World, type WorldEvent } from '../../lib/unbound/world/sim';
+import { arrivedAt, autoMove, distTo, getOff, getOn, riding, step, vehicleNear, type Move, type World, type WorldEvent } from '../../lib/unbound/world/sim';
+import { findWay } from '../../lib/unbound/city/gen';
+import { loadAutoDrive } from '../../lib/unbound/settings';
 import { qualityNow, loadBlood } from '../../lib/unbound/settings';
 import { hasWebGL } from './CityView';
 
@@ -48,6 +50,18 @@ export function CityPlay(p: CityPlayProps) {
   const [arrow, setArrow] = useState<{ a: number; d: number } | null>(null);
   const [stickAt, setStickAt] = useState<{ x: number; y: number } | null>(null);
   const [vehicle, setVehicle] = useState<'near' | 'riding' | null>(null);
+  // auto-drive (a setting): follow the roads to where the arrow points
+  const [autoOn, setAutoOn] = useState(false);
+  const autoRef = useRef(false); autoRef.current = autoOn;
+  const wayRef = useRef<{ x: number; z: number }[]>([]);
+  const autoAllowed = loadAutoDrive();
+  const startAuto = (dest: string | null) => {
+    const P = live.current, ds = dest ? P.spots[dest] : null;
+    if (!ds) return;
+    const o = P.world.current.officer;
+    wayRef.current = findWay(P.map, o.x, o.z, ds.x, ds.z);
+    setAutoOn(true);
+  };
   const live = useRef(p); live.current = p;
   const mapRef = useRef(false); mapRef.current = mapView;
 
@@ -78,7 +92,14 @@ export function CityPlay(p: CityPlayProps) {
       const loop = (tm: number) => {
         const dt = Math.min(0.05, (tm - last) / 1000); last = tm;
         const P = live.current, w = P.world.current;
-        if (!P.paused && !mapRef.current) step(P.map, w, readMove(), dt);
+        if (!P.paused && !mapRef.current) {
+          let mv = readMove();
+          if (autoRef.current) {
+            if (Math.hypot(mv.mx, mv.mz) > 0.1) { autoRef.current = false; setAutoOn(false); }
+            else { mv = autoMove(w, wayRef.current); if (!wayRef.current.length) { autoRef.current = false; setAutoOn(false); } }
+          }
+          step(P.map, w, mv, dt);
+        }
         const o = w.officer;
         const rv = riding(w);
         if (!mapRef.current) r.look(o.x, o.z, rv ? 58 + Math.min(30, Math.abs(rv.speed) * 1.2) : 42);
@@ -157,7 +178,7 @@ export function CityPlay(p: CityPlayProps) {
   const up = (e: RPointerEvent) => {
     if (mapView) {
       const q = ptrs.current.get(e.pointerId); ptrs.current.delete(e.pointerId);
-      if (q && q.moved < 8) { const id = rRef.current?.pick(e.clientX, e.clientY); if (id) { p.onPickDest(id); setMapView(false); } }
+      if (q && q.moved < 8) { const id = rRef.current?.pick(e.clientX, e.clientY); if (id) { p.onPickDest(id); setMapView(false); if (autoAllowed) startAuto(id); } }
       return;
     }
     if (stick.current?.id === e.pointerId) { stick.current = null; setStickAt(null); }
@@ -184,6 +205,10 @@ export function CityPlay(p: CityPlayProps) {
         {vehicle && !p.paused && !mapView && (
           <button onClick={toggleRide} disabled={vehicle === 'near' && p.noDriving}
             className="rounded-2xl bg-sky-400 text-black font-black px-4 py-3 shadow-lg disabled:opacity-50">{vehicle === 'riding' ? `⏏ ${p.t('getOff')}` : `🛵 ${p.noDriving ? p.t('noDrivingShort') : p.t('ride')}`}</button>
+        )}
+        {autoAllowed && p.dest && !p.paused && !mapView && (
+          <button onClick={() => (autoOn ? setAutoOn(false) : startAuto(p.dest))} aria-pressed={autoOn}
+            className={`rounded-2xl font-black px-4 py-3 shadow-lg ${autoOn ? 'bg-white text-black' : 'bg-black/60 text-white'}`}>{autoOn ? `⏹ ${p.t('autoStop')}` : `🧭 ${p.t('autoGo')}`}</button>
         )}
         <div className="flex gap-2">
           <button onClick={() => setMapView((v) => !v)} aria-label={p.t('bigMap')} aria-pressed={mapView} className={`w-14 h-14 rounded-full flex items-center justify-center ${mapView ? 'bg-amber-400 text-black' : 'bg-black/60 text-white'}`}><MapIcon className="w-6 h-6" /></button>

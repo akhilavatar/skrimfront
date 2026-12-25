@@ -88,3 +88,20 @@ describe('India Unbound vehicles', () => {
     for (const c of w.traffic) expect(blocked(m, c.x, c.z, 0.5)).toBe(false);
   });
 });
+
+import { findWay, wayLength } from '../city/gen';
+import { autoMove } from './sim';
+describe('India Unbound getting around', () => {
+  it('every district has train halts, and auto-drive reaches any place on foot', () => {
+    for (const d of [1, 6, 9]) {
+      const m = cityOf(d);
+      expect(m.stations.length).toBeGreaterThanOrEqual(3);
+      const w = newWorld(m, m.hq.x, m.hq.z, d);
+      const target = m.spots[Math.floor(m.spots.length * 0.7)];
+      const way = findWay(m, w.officer.x, w.officer.z, target.x, target.z);
+      expect(wayLength(w.officer.x, w.officer.z, way)).toBeGreaterThan(0);
+      for (let i = 0; i < 30 * 400 && way.length; i++) step(m, w, autoMove(w, way), 1 / 30);
+      expect(Math.hypot(w.officer.x - target.x, w.officer.z - target.z)).toBeLessThan(4);
+    }
+  });
+});

@@ -28,8 +28,8 @@ import { useUnboundT } from '../../lib/unbound/i18n';
 import type { Tool } from '../../lib/unbound/case/types';
 import { KIND_EMOJI, hasWebGL } from './CityView';
 import { CityPlay } from './CityPlay';
-import { cityOf, placeCase, timeOfDay, type Spot } from '../../lib/unbound/city/gen';
-import { newWorld, type World, type WorldEvent } from '../../lib/unbound/world/sim';
+import { cityOf, placeCase, timeOfDay, trainSeconds, type Spot } from '../../lib/unbound/city/gen';
+import { newWorld, takeTrain, type World, type WorldEvent } from '../../lib/unbound/world/sim';
 import type { Marker } from '../../lib/unbound/city/render3d';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
@@ -52,7 +52,9 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
   const [here, setHere] = useState<string | null>(null);
   const [briefing, setBriefing] = useState(false);
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
-  const [sheet, setSheet] = useState<null | 'place' | 'file' | 'notebook' | 'move' | 'court'>(null);
+  const [sheet, setSheet] = useState<null | 'place' | 'file' | 'notebook' | 'move' | 'court' | 'train'>(null);
+  const [atStation, setAtStation] = useState(0);
+  const [riding, setRiding] = useState<number | null>(null);
   const [destPick, setDestPick] = useState<string | null>(null);
   const cm = useMemo(() => (def ? (() => { const map = cityOf(def.district); return { map, at: placeCase(map, def.places, def.seed) }; })() : null), [def]);
   const worldRef = useRef<World | null>(null);
@@ -181,16 +183,19 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
   const hqPlace = def.places.find((p) => p.kind === 'hq');
   const HQ = hqPlace?.id ?? '__hq', COURT = '__court';
   const spots: Record<string, Spot> = { ...at, [HQ]: map.hq, [COURT]: map.court };
+  map.stations.forEach((st, i) => { spots[`__st${i}`] = st; });
   const markers: Marker[] = [
     ...def.places.filter((p) => s.known.includes(p.id) && p.id !== HQ).map((p) => ({ id: p.id, x: at[p.id].x, z: at[p.id].z, emoji: KIND_EMOJI[p.kind] ?? '📍', label: p.name,
       state: (p.id === here ? 'here' : wanted(def, s).includes(p.id) ? 'active' : 'known') as Marker['state'] })),
     { id: HQ, x: map.hq.x, z: map.hq.z, emoji: '🏢', label: t('hq'), state: 'known' },
     ...(s.stage === 5 ? [{ id: COURT, x: map.court.x, z: map.court.z, emoji: '⚖️', label: t('court'), state: 'active' as const }] : []),
+    ...map.stations.map((st, i) => ({ id: `__st${i}`, x: st.x, z: st.z, emoji: '🚉', label: t('train'), state: 'known' as const })),
   ];
   const suggested = s.stage === 5 ? COURT : wanted(def, s)[0] ?? null;
   const dest = destPick && markers.some((m) => m.id === destPick) && !(destPick === here && sheet) ? destPick : suggested;
-  const labelOf = (id: string) => (id === COURT ? t('court') : id === HQ ? t('hq') : def.places.find((p) => p.id === id)?.name ?? '');
+  const labelOf = (id: string) => (id === COURT ? t('court') : id === HQ ? t('hq') : id.startsWith('__st') ? t('train') : def.places.find((p) => p.id === id)?.name ?? '');
   const enter = (id: string) => {
+    if (id.startsWith('__st')) { setAtStation(Number(id.slice(4))); setSheet('train'); return; }
     if (id === COURT) { if (s.stage === 5) setSheet('court'); return; }
     if (id === HQ && !hqPlace) { setSheet('file'); return; }
     if (s.stage === 4 && id === def.move.place) { setHere(id); setSheet('move'); return; }
@@ -239,7 +244,33 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
             {sheet === 'file' && <CaseFile def={def} s={s} t={t} caseNo={caseNo} gl={gl} onWay={(id) => { if (gl) { setDestPick(id); setSheet(null); } else enter(id); }} />}
             {sheet === 'move' && <Move def={def} s={s} t={t} apply={(ns, ev) => { apply(ns, ev); if (ns.stage === 5) setSheet(null); }} />}
             {sheet === 'court' && <Court def={def} s={s} blood={blood} t={t} apply={apply} />}
+            {sheet === 'train' && (
+              <div>
+                <p className="text-white font-black text-lg">🚉 {t('train')}</p>
+                <p className="text-white/70 text-sm mt-1">{t('trainLine')}</p>
+                {map.stations.map((st, i) => i !== atStation && (
+                  <button key={i} onClick={() => {
+                    const sec = trainSeconds(map.stations[atStation], st);
+                    takeTrain(worldRef.current!, st);
+                    setSheet(null); setRiding(sec);
+                    setTimeout(() => setRiding(null), 2600);
+                    const ns = addTime(s, sec); setS(ns); save(caseNo, { s: ns, at: here ?? undefined, ...pos() }, true);
+                  }} className="w-full mt-2 flex items-center gap-3 rounded-2xl bg-white/5 p-3 text-left">
+                    <span className="text-xl" aria-hidden>🚆</span>
+                    <span className="flex-1 text-white text-sm font-bold">{t('halt', { n: i + 1 })}</span>
+                    <span className="text-white/60 text-xs">{t('time', { m: Math.max(1, Math.round(trainSeconds(map.stations[atStation], st) / 60)) })}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
+        </div>
+      )}
+      {riding !== null && (
+        <div className="fixed inset-0 z-[290] bg-[#0b1020] flex flex-col items-center justify-center" role="status">
+          <p className="text-6xl" style={{ animation: 'unboundTrain 2.6s linear' }} aria-hidden>🚃🚃🚃</p>
+          <p className="text-white font-black mt-4">{t('onTrain', { m: Math.max(1, Math.round(riding / 60)) })}</p>
+          <style>{'@keyframes unboundTrain { from { transform: translateX(-60vw) } to { transform: translateX(60vw) } }'}</style>
         </div>
       )}
       {toast && <div key={toast.key} role="status" className="fixed left-1/2 -translate-x-1/2 bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] z-[300] max-w-sm w-[90%] rounded-2xl bg-black/85 border border-amber-400/40 text-white text-sm font-bold px-4 py-3 text-center pointer-events-none">{toast.text}</div>}
