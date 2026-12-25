@@ -51,3 +51,15 @@ export function decode(s: string): Input[] | null {
   }
   return out;
 }
+
+/** This week's group challenge station (from Monday 6 AM IST): a challenge station, the same for everyone. */
+export function weeklyStation(week: string, made: number): StationDef {
+  const h = hash(`train-weekly:${week}`);
+  const l = 1 + (h % Math.max(1, made));
+  const local = 200 + (Math.floor(h / 11) % 70) * 10; // always a challenge station (every 10th)
+  for (let off = 200; off < 240; off++) {
+    const s = { ...makeStation(l, local, off), id: 0 };
+    if (check(s).ok && result(s, carefulInputs(s).state).won) return s;
+  }
+  return { ...makeStation(1, 20, 0), id: 0 };
+}

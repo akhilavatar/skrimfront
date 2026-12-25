@@ -16,7 +16,9 @@ import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { useTrainT } from '../lib/train/i18n';
 import { getStation, stationsAvailable, LINE_SIZE, LINES_MADE } from '../lib/train/levels';
-import { dailyStation, encode, trainDay } from '../lib/train/daily';
+import { dailyStation, encode, trainDay, trainWeek, weeklyStation } from '../lib/train/daily';
+import { addEntry, beatLink, groupLink, groupStation, loadGroup, loadMyName, readBeat, readGroup, saveGroup, saveMyName, type Group, type StationRef } from '../lib/train/share';
+import { ShareTrain } from '../components/train/ShareTrain';
 import { unlockAfter, type Unlock } from '../lib/train/unlocks';
 import { fetchDailyToday, sendDaily, type DailyResult, type DailyToday } from '../lib/replayDailyApi';
 import { cachedAll, levelOpen, lineOpen, loadAll, nextInLine, saveLevel, starsAt, stationsDone, totalStars, UNLOCK_AFTER, type TrainProgress } from '../lib/train/progress';
@@ -36,11 +38,22 @@ function goalText(t: (k: string, v?: Record<string, string | number>) => string,
 
 // ---------------------------------------------------------------- one station
 
-function StationView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { levelNo: number; daily?: boolean; all: TrainProgress; gear: Gear; onSaved: () => void; onMap: () => void; onNext: () => void }) {
+type Special = 'daily' | 'weekly' | 'group';
+
+function StationView({ levelNo, special, beat, all, gear, onSaved, onMap, onNext }: { levelNo: number; special?: Special; beat: number | null; all: TrainProgress; gear: Gear; onSaved: () => void; onMap: () => void; onNext: () => void }) {
   const { t, lang } = useTrainT();
+  const navigate = useNavigate();
+  const daily = special === 'daily';
+  const [group, setGroup] = useState<Group | null>(() => (special === 'group' ? loadGroup() : null));
+  // a "Can you get in?" link to a station you haven't reached yet plays as a friend challenge: no coins, nothing saved
+  const friend = !special && !levelOpen(all, levelNo);
+  const [week] = useState(() => trainWeek(Date.now()));
+  const [shareOpen, setShareOpen] = useState(false);
+  const [myName, setMyName] = useState(loadMyName);
   const [day] = useState(() => trainDay(Date.now()));
   // your bag applies here (the daily rush keeps the tiffin)
-  const [station] = useState<StationDef | null>(() => { const s = daily ? dailyStation(day, LINES_MADE) : levelNo <= stationsAvailable() ? getStation(levelNo) : null; return s ? withGear(s, gear, stationsDone(all), daily) : null; });
+  const [station] = useState<StationDef | null>(() => { const s = daily ? dailyStation(day, LINES_MADE) : special === 'weekly' ? weeklyStation(week, LINES_MADE) : special === 'group' ? (group ? groupStation(group.ref) : null) : levelNo <= stationsAvailable() ? getStation(levelNo) : null; return s ? withGear(s, gear, stationsDone(all), !!special) : null; });
+  const ref: StationRef = daily ? { kind: 'daily', key: day } : special === 'weekly' ? { kind: 'weekly', key: week } : special === 'group' && group ? group.ref : { kind: 'level', n: levelNo };
   const myMoves = MOVES.filter((m) => moveOpen(m, stationsDone(all)));
   const [unlock, setUnlock] = useState<Unlock>(null);
   const [dailyRes, setDailyRes] = useState<DailyResult | null>(null);
@@ -57,7 +70,7 @@ function StationView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { le
   const [phase, setPhase] = useState<'ready' | 'playing' | 'result'>('ready');
   const [res, setRes] = useState<Result | null>(null);
   const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
-  const scorePlay = useGameScoreSession('train_play');
+  const scorePlay = useGameScoreSession(special === 'weekly' ? 'train_weekly' : 'train_play');
   const [soundOn, setSoundOn] = useState(loadSound);
   const soundRef = useRef<TrainSound | null>(null);
   const sound = () => { if (!soundRef.current) soundRef.current = new TrainSound(soundOn); return soundRef.current; };
@@ -91,12 +104,18 @@ function StationView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { le
       sendDaily('train', day, encode(record.current)).then(setDailyRes).catch((e: Error) => setDailyErr(e.message));
       return;
     }
+    // group and friend challenges pay no coins and save nothing on the server
+    if (special === 'group' || friend) {
+      if (special === 'group' && group && r.won) { const g = addEntry(group, { name: loadMyName() || 'Me', score: r.score, secs: r.secondsLeft }); setGroup(g); saveGroup(g); }
+      return;
+    }
+    if (special === 'weekly') { void scorePlay.submitFinalScore(r.won ? r.score : 0); return; }
     void scorePlay.submitFinalScore(r.score, { level: levelNo, won: r.won });
     if (r.won) {
       if (!starsAt(all, levelNo)) setUnlock(unlockAfter(levelNo));
       void saveLevel(levelNo, r.stars as 1 | 2 | 3, r.score).then(onSaved).catch(() => {});
     }
-  }, [station, levelNo, scorePlay, onSaved, daily, day, all]);
+  }, [station, levelNo, scorePlay, onSaved, daily, day, all, special, friend, group]);
 
   const push = (inp: { a: 'm'; d: number } | { a: 's' } | { a: 'k'; k: 1 | 2 | 3 }) => { const st = stRef.current; if (st) queue.current.push({ ...inp, f: st.f } as Input); };
   const setDir = (d: number) => { if (d === lastDir.current) return; lastDir.current = d; push({ a: 'm', d }); };
@@ -170,7 +189,7 @@ function StationView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { le
     stRef.current = initState(station);
     queue.current = []; record.current = []; lastDir.current = 0;
     setRes(null); setUnlock(null);
-    if (!daily) scorePlay.beginSession();
+    if (!daily && special !== 'group' && !friend) scorePlay.beginSession();
     setPhase('playing');
   };
 
@@ -185,6 +204,9 @@ function StationView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { le
 
   const st = stRef.current!;
   const left = timeLeft(station, st);
+  const title = daily ? t('dailyTitle') : special === 'weekly' ? t('weeklyTitle') : special === 'group' ? t('groupTitle') : `${t('station', { n: levelNo })} · ${stationName(levelNo)}`;
+  const shareLink = group ? groupLink(group) : beatLink(daily ? 'daily' : special === 'weekly' ? 'weekly' : levelNo, res?.score ?? 0);
+  const shareText = group ? t('groupText') : t('beatText', { n: (res?.score ?? 0).toLocaleString('en-IN') });
   const alighting = st.bodies.some((b) => b.kind === 'alighter' && b.y < 0.3);
   // the on-screen stick: drag anywhere; a quick tap squeezes
   const onDown = (e: React.PointerEvent) => {
@@ -216,7 +238,7 @@ function StationView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { le
       <div className="absolute top-0 inset-x-0 p-3 pt-[calc(env(safe-area-inset-top)+0.5rem)] flex items-start gap-2 pointer-events-none">
         <button onClick={onMap} onPointerDown={(e) => e.stopPropagation()} aria-label={t('back')} className="pointer-events-auto w-10 h-10 rounded-full bg-black/40 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
         <div className="flex-1 rounded-2xl bg-black/45 px-3 py-2">
-          <p className="text-white font-black text-sm">{daily ? t('dailyTitle') : `${t('station', { n: levelNo })} · ${stationName(levelNo)}`}</p>
+          <p className="text-white font-black text-sm">{title}</p>
           <p className="text-white/80 text-xs">{goalText(t, station)}</p>
           {phase === 'playing' && (
             <div className="mt-1 h-1.5 rounded-full bg-white/15 overflow-hidden">
@@ -247,8 +269,12 @@ function StationView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { le
         <div className="absolute inset-0 flex items-center justify-center bg-black/40 p-6" onPointerDown={(e) => e.stopPropagation()}>
           <div className="w-full max-w-sm rounded-3xl bg-[#18181b] border border-white/10 p-5 text-center">
             <p className="text-white/60 text-xs">{look.name} · {t(`lt_${look.n}`)}</p>
-            <h2 className="text-white font-black text-xl mt-1">{daily ? t('dailyTitle') : `${t('station', { n: levelNo })} · ${stationName(levelNo)}`}</h2>
+            <h2 className="text-white font-black text-xl mt-1">{title}</h2>
             {daily && <p className="text-white/60 text-xs mt-1">{t('dailyLine')}</p>}
+            {special === 'weekly' && <p className="text-white/60 text-xs mt-1">{t('weeklyLine')}</p>}
+            {special === 'group' && <p className="text-white/60 text-xs mt-1">{t('groupLine')}</p>}
+            {friend && <p className="text-white/60 text-xs mt-1">{t('friendLine')}</p>}
+            {beat !== null && <p className="text-emerald-200 text-sm font-bold mt-2">🎯 {t('beatTarget', { n: beat.toLocaleString('en-IN') })}</p>}
             <p className="text-emerald-200 text-sm mt-2">{goalText(t, station)}</p>
             {station.kind === 'challenge' && <p className="text-pink-300 text-xs mt-1">{t('challenge')}</p>}
             {station.kind === 'boss' && <p className="text-pink-300 text-xs mt-1">{t('boss')}</p>}
@@ -265,6 +291,12 @@ function StationView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { le
           </div>
         </div>
       )}
+      {res && (
+        <ShareTrain open={shareOpen} onClose={() => setShareOpen(false)} onOpenVibes={() => navigate('/vibes?create=1')}
+          id={daily ? `d${day}` : special === 'weekly' ? `w${week}` : String(levelNo)} title={title}
+          line={res.won ? t('cardIn', { n: res.secondsLeft }) : t('cardFail')} sub={look.name} stars={res.stars} score={res.score} stripe={look.stripe}
+          link={shareLink} linkText={shareText} run={{ station, inputs: record.current, failed: !res.won }} look={outfitOf(gear.outfit)} />
+      )}
       {phase === 'result' && res && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/50 p-6" onPointerDown={(e) => e.stopPropagation()}>
           <div className="w-full max-w-sm rounded-3xl bg-[#18181b] border border-white/10 p-5 text-center">
@@ -278,13 +310,27 @@ function StationView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { le
             {daily && dailyRes && <p className="text-white/80 text-xs mt-1">{dailyRes.won ? t('dailyChecked', { r: dailyRes.rank ?? '–', n: dailyRes.players }) : t('dailyNotWon')}</p>}
             {daily && dailyRes?.coinsAwarded ? <p className="text-amber-300 text-sm font-bold mt-1">{t('coins', { n: dailyRes.coinsAwarded })}</p> : null}
             {daily && dailyErr && <p className="text-red-300 text-xs mt-1">{dailyErr === 'offline' ? t('dailyOffline') : dailyErr === 'signin' ? t('dailySignin') : dailyErr}</p>}
+            {beat !== null && res.won && <p className="text-emerald-200 text-sm font-bold mt-1">{res.score > beat ? t('beatWon') : t('beatLost', { n: beat.toLocaleString('en-IN') })}</p>}
+            {special === 'group' && group && (
+              <div className="mt-3 text-left rounded-xl bg-white/5 p-2">
+                <p className="text-white text-xs font-bold mb-1">👥 {t('groupBoard')}</p>
+                {group.entries.map((e, i) => <p key={e.name} className="text-white/80 text-xs">{i + 1}. {e.name} · {e.score.toLocaleString('en-IN')} · {t('timeLeft', { n: e.secs })}</p>)}
+              </div>
+            )}
             {unlock && <p className="mt-3 rounded-xl bg-emerald-300/15 text-emerald-100 text-xs p-2">🎁 {unlock.kind === 'goal' ? t('newGoal', { g: t(`goal_${unlock.goal}`, { n: 2 }) }) : t('newThing', { w: t(`thing_${unlock.thing}`) })}</p>}
             {scorePlay.saveState === 'saving' && <p className="text-white/50 text-xs mt-1">{t('saving')}</p>}
             {scorePlay.coinsAwarded ? <p className="text-amber-300 text-sm font-bold mt-1">{t('coins', { n: scorePlay.coinsAwarded })}</p> : null}
             {scorePlay.saveState === 'failed' && <p className="text-red-300 text-xs mt-1">{scorePlay.saveMessage ?? t('saveFailed')}</p>}
+            {special === 'group' && (
+              <input value={myName} onChange={(e) => { setMyName(e.target.value); saveMyName(e.target.value); }} placeholder={t('yourName')} maxLength={12} className="mt-3 w-full rounded-xl bg-white/10 px-3 py-2 text-white text-sm" />
+            )}
+            <button onClick={() => setShareOpen(true)} className="mt-3 w-full py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📤 {special === 'group' ? t('sendBoard') : t('share')}</button>
+            {!special && !friend && res.won && (
+              <button onClick={() => { const g = addEntry({ ref, entries: [] }, { name: myName || loadMyName() || 'Me', score: res.score, secs: res.secondsLeft }); setGroup(g); saveGroup(g); setShareOpen(true); }} className="mt-2 w-full py-2.5 rounded-2xl bg-white/5 text-white/80 text-sm font-bold">👥 {t('startGroup')}</button>
+            )}
             <div className="mt-5 grid grid-cols-2 gap-2">
               <button onClick={start} className="py-3 rounded-2xl bg-white/10 text-white font-bold">{t('again')}</button>
-              {!daily && res.won && levelNo < stationsAvailable() ? <button onClick={onNext} className="py-3 rounded-2xl bg-emerald-300 text-black font-black">{t('next')}</button>
+              {!special && !friend && res.won && levelNo < stationsAvailable() ? <button onClick={onNext} className="py-3 rounded-2xl bg-emerald-300 text-black font-black">{t('next')}</button>
                 : <button onClick={onMap} className="py-3 rounded-2xl bg-emerald-300 text-black font-black">{t('map')}</button>}
             </div>
           </div>
@@ -296,7 +342,7 @@ function StationView({ levelNo, daily, all, gear, onSaved, onMap, onNext }: { le
 
 // ---------------------------------------------------------------- the map
 
-function StationMap({ all, onPlay, onDaily }: { all: TrainProgress; onPlay: (n: number) => void; onDaily: () => void }) {
+function StationMap({ all, onPlay, onDaily, onWeekly }: { all: TrainProgress; onPlay: (n: number) => void; onDaily: () => void; onWeekly: () => void }) {
   const { t } = useTrainT();
   const [today, setToday] = useState<DailyToday | null>(null);
   useEffect(() => { fetchDailyToday('train').then(setToday).catch(() => {}); }, []);
@@ -305,6 +351,10 @@ function StationMap({ all, onPlay, onDaily }: { all: TrainProgress; onPlay: (n: 
       <button onClick={onDaily} className="w-full text-left rounded-2xl bg-gradient-to-r from-violet-500/40 to-emerald-400/30 border border-emerald-200/30 p-4">
         <p className="text-white font-black">🚉 {t('dailyTitle')}</p>
         <p className="text-white/70 text-xs mt-0.5">{today?.mine ? t('dailyBest', { s: today.mine.score.toLocaleString('en-IN'), r: today.rank ?? '–', n: today.players }) : t('dailyLine')}</p>
+      </button>
+      <button onClick={onWeekly} className="w-full text-left rounded-2xl bg-gradient-to-r from-sky-500/40 to-pink-400/30 border border-pink-200/30 p-4">
+        <p className="text-white font-black">🏆 {t('weeklyTitle')}</p>
+        <p className="text-white/70 text-xs mt-0.5">{t('weeklyLine')}</p>
       </button>
       <p className="text-emerald-200 text-sm font-bold">{t('totalStars', { n: totalStars(all) })}</p>
       {LINES.map((l) => {
@@ -349,8 +399,10 @@ export default function LocalTrainScreen() {
   const navigate = useNavigate();
   const [all, setAll] = useState<TrainProgress>(cachedAll);
   const levelParam = params.get('level');
-  const daily = levelParam === 'daily';
-  const playing = daily ? 1 : Number(levelParam) || 0;
+  const special: Special | undefined = levelParam === 'daily' || levelParam === 'weekly' || levelParam === 'group' ? levelParam : undefined;
+  const playing = special ? 1 : Number(levelParam) || 0;
+  const beat = readBeat(params.get('beat'));
+  const [invite, setInvite] = useState<{ g: Group | null } | null>(() => (params.get('group') ? { g: readGroup(params.get('group')) } : null));
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
   useEffect(() => { reload(); }, [reload]);
   const play = (n: number) => nav.openLevel({ level: String(n) });
@@ -361,7 +413,7 @@ export default function LocalTrainScreen() {
     <div className="h-[100dvh] bg-[#111113] flex flex-col overflow-hidden">
       {gearOpen && <GearSheet gear={gear} done={stationsDone(all)} onChange={setGear} onClose={() => setGearOpen(false)} />}
       {playing > 0 ? (
-        <StationView key={levelParam ?? playing} levelNo={playing} daily={daily} all={all} gear={gear} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
+        <StationView key={levelParam ?? playing} levelNo={playing} special={special} beat={beat} all={all} gear={gear} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
         <>
           <div className="flex items-center gap-3 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 max-w-xl mx-auto w-full">
@@ -373,7 +425,18 @@ export default function LocalTrainScreen() {
             <button onClick={() => setGearOpen(true)} aria-label={t('gearTitle')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Settings className="w-5 h-5 text-white" /></button>
             <button onClick={() => navigate('/games/leaderboard')} aria-label={t('leaderboard')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
           </div>
-          <StationMap all={all} onPlay={play} onDaily={() => nav.openLevel({ level: 'daily' })} />
+          {invite && (
+            <div className="mx-4 mb-3 max-w-xl sm:mx-auto rounded-2xl bg-sky-300/10 border border-sky-300/30 p-4 text-center">
+              {invite.g ? (
+                <>
+                  <p className="text-white font-black">👥 {t('groupFrom')}</p>
+                  <p className="text-white/70 text-xs mt-1">{t('groupFromLine', { n: invite.g.entries.length, s: (invite.g.entries[0]?.score ?? 0).toLocaleString('en-IN') })}</p>
+                  <button onClick={() => { saveGroup(invite.g); setInvite(null); nav.openLevel({ level: 'group' }); }} className="mt-3 px-6 py-2.5 rounded-xl bg-sky-300 text-black font-black text-sm">{t('groupStart')}</button>
+                </>
+              ) : <p className="text-white/70 text-sm">{t('groupBad')}</p>}
+            </div>
+          )}
+          <StationMap all={all} onPlay={play} onDaily={() => nav.openLevel({ level: 'daily' })} onWeekly={() => nav.openLevel({ level: 'weekly' })} />
         </>
       )}
     </div>
