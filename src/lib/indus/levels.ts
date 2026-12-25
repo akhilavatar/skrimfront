@@ -12,7 +12,7 @@ import { weeklyPuzzleOf } from './daily';
 export { PLACE_SIZE };
 export const PLACE_COUNT = 10;
 /** Worlds whose puzzles are made so far. */
-export const PLACES_MADE = 5;
+export const PLACES_MADE = 10;
 
 function lv(id: number, p: PuzzlePlan, goal: Goal): () => IndusLevel {
   return () => {
