@@ -1,9 +1,10 @@
 /**
- * Bullet Train Sprint — the game's own text (English; Hindi, Telugu, Tamil
- * and Kannada join in round 6). The shared buttons and panels come from the
+ * Bullet Train Sprint — the game's own text in English, with Hindi, Telugu,
+ * Tamil and Kannada in i18nLangs.ts (for a native speaker to check). The shared buttons and panels come from the
  * arcade kit (lib/arcade/i18n.ts), already in all five languages.
  */
 import { makeText, type Row } from '../arcade/i18n';
+import { LANG_ROWS } from './i18nLangs';
 
 const OWN: Record<string, Row> = {
   title: ['Bullet Train Sprint'],
@@ -81,5 +82,7 @@ const OWN: Record<string, Row> = {
   ann_next: ['This train is bound for {s}.'],
   ann_arrive: ['Arriving at {s}. Please stop at the mark.'],
 };
+
+for (const [k, row] of Object.entries(LANG_ROWS)) if (OWN[k]) OWN[k] = [OWN[k][0], ...row];
 
 export const { T, tr, useT } = makeText(OWN);
