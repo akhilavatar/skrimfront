@@ -6,7 +6,9 @@
 import type { ArcadeSpec } from '../arcade/spec';
 import { makeProgress, kindAt } from '../arcade/progress';
 import { makeShare } from '../arcade/share';
-import { getCity, levelsAvailable, PLACE_SIZE, weeklyCity } from './levels';
+import { getCity, levelsAvailable, PLACE_SIZE, PLACES_MADE, weeklyCity } from './levels';
+import { dailyCity } from './daily';
+import { unlockText } from './unlocks';
 import { REGION_COLOR } from './regions';
 import { useT } from './i18n';
 import type { CityLevel } from './sim';
@@ -26,6 +28,8 @@ export const CITY: ArcadeSpec<CityLevel> = {
   levelsAvailable,
   getLevel: getCity,
   weeklyLevel: weeklyCity,
+  dailyLevel: (day) => dailyCity(day, PLACES_MADE),
+  unlockText,
   kindOf: (l) => kindAt(((l.id - 1) % PLACE_SIZE) + 1),
   goalText: (t, l) => (l.goal.kind === 'cat' ? t('goal_cat', { c: t(`cat_${l.goal.cat}`), n: l.goal.n }) : t('goal_time')),
   helpKeys: ['help1', 'help2', 'help3'],

@@ -3,16 +3,18 @@
  * town are made by hand to teach homes and a school, then a clinic, parks,
  * a water plant, solar roofs, a metro station and a place of worship, old
  * homes that stay, a river with flood-prone banks, and a factory to keep
- * homes away from; the rest come from the puzzle maker (round 3). The
+ * homes away from; the rest come from the puzzle maker (maker.ts). The
  * number of cities is never shown to players.
  */
 import { fitted, LAND as L, WATER as W, GREEN as G, FLOOD as F, OLD as O, FACTORY as X, type Block, type CityLevel, type Goal } from './sim';
 
-/** cities in each region (the number is never shown to players) */
-export const PLACE_SIZE = 1_000;
+import { PLACE_SIZE, cityAt } from './maker';
+import { weeklyCityOf } from './daily';
+
+export { PLACE_SIZE };
 export const PLACE_COUNT = 10;
-/** Regions whose cities are made so far (the puzzle maker arrives in round 3). */
-export const PLACES_MADE = 0;
+/** Regions whose cities are made so far. */
+export const PLACES_MADE = 1;
 
 function lv(id: number, n: number, ground: string, need: Partial<Record<Block, number>>, goal: Goal, waterRange = 3): () => CityLevel {
   return () => {
@@ -47,11 +49,12 @@ const cache = new Map<number, CityLevel>();
 export function getCity(n: number): CityLevel {
   if (!Number.isInteger(n) || n < 1 || n > levelsAvailable()) throw new Error(`No city ${n}`);
   const hit = cache.get(n); if (hit) return hit;
-  const l = HAND[n - 1]();
+  const region = Math.floor((n - 1) / PLACE_SIZE) + 1, local = ((n - 1) % PLACE_SIZE) + 1;
+  const l = n <= HAND.length ? HAND[n - 1]() : cityAt(region, local);
   if (cache.size > 300) cache.clear();
   cache.set(n, l);
   return l;
 }
 
-/** This week's challenge (until the puzzle maker arrives): the hand-made challenge city. */
-export function weeklyCity(_week: string): CityLevel { return { ...getCity(10), id: 0, kind: 'challenge' }; }
+/** This week's challenge: a challenge city from one of the made regions, the same for everyone. */
+export function weeklyCity(week: string): CityLevel { return weeklyCityOf(week, PLACES_MADE); }
