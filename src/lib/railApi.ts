@@ -41,7 +41,9 @@ export async function railCall<T>(method: string, path: string, body?: unknown):
 
 // ---------------------------------------------------------------- round 3
 export interface RailSource { id: string; name: string; licence: string; attribution: string; url: string | null; version: string; importedAt: string }
-export interface RailMapSettings { pmtilesUrl: string | null; glyphsUrl: string | null }
+/** 3D round R5: the ground-height file for hills under the 3D map. */
+export interface RailTerrain { url: string; encoding: 'mapbox' | 'terrarium'; exaggeration: number; attribution: string | null }
+export interface RailMapSettings { pmtilesUrl: string | null; glyphsUrl: string | null; terrain?: RailTerrain | null }
 export interface RailStatus { enabled: true; sources: RailSource[]; counts: { stations: number; trains: number; routes: number }; map: RailMapSettings; consentVersion: number; pointRetentionHours: number; isAdmin?: boolean }
 
 export interface TrainSummary {

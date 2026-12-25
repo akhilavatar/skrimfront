@@ -7,6 +7,8 @@
  * (loaded only in 3D mode). The train glides between live updates using the
  * timetable (trainMath.glideKm) and its cars bend round curves. It redraws
  * only while it is moving, so a still map costs nothing.
+ *
+ * 3D round R5: with hills turned on, each car sits on the ground's height.
  */
 import * as THREE from 'three';
 import maplibregl from 'maplibre-gl';
@@ -83,7 +85,10 @@ export function createTrainLayer(id = 'train3d'): TrainLayer {
       const s = mc.meterInMercatorCoordinateUnits() * lenM;
       const c = cars[i];
       c.visible = true;
-      c.position.set(mc.x - origin.x, mc.y - origin.y, 0);
+      // Ground height (metres, already stretched) when hills are on; 0 otherwise.
+      let ground = 0;
+      try { ground = map.terrain ? (map.queryTerrainElevation?.([p.lon, p.lat]) ?? 0) : 0; } catch { ground = 0; }
+      c.position.set(mc.x - origin.x, mc.y - origin.y, ground * mc.meterInMercatorCoordinateUnits());
       c.scale.set(s, s, s);
       // Compass bearing to an angle on the map plane (x east, y south).
       const b = (p.bearing * Math.PI) / 180;
