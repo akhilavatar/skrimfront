@@ -33,6 +33,7 @@ function personMesh(b: Body, i: number, look: RenderOptions['outfit'], seg: numb
   hair.position.y = h * 0.94; g.add(hair);
   if (b.kind === 'elder') { const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.9, 5), lambert('#78350f')); stick.position.set(b.r + 0.05, 0.45, 0); g.add(stick); }
   if (b.kind === 'parent') { const kid = new THREE.Mesh(new THREE.SphereGeometry(0.13, seg, 8), lambert('#f472b6')); kid.position.set(b.r * 0.7, 0.75, 0.12); g.add(kid); }
+  if (b.bag) { const bag = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.32, 0.14), lambert('#1e293b')); bag.position.set(0, h * 0.6, -b.r - 0.05); g.add(bag); }
   if (b.kind === 'load') { const sack = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 0.4), lambert('#a16207')); sack.position.y = h + 0.12; g.add(sack); }
   if (b.kind === 'you') {
     const ring = new THREE.Mesh(new THREE.RingGeometry(b.r + 0.05, b.r + 0.12, 24), new THREE.MeshBasicMaterial({ color: '#facc15', side: THREE.DoubleSide }));
@@ -107,7 +108,9 @@ export function create3D(canvas: HTMLCanvasElement, s: StationDef, opts: RenderO
         const e = st.log[seen];
         if (e.what === 'push' && e.who !== undefined) { jig[e.who].hit(0.7, Math.sign(st.bodies[e.who].x - st.bodies[0].x) || 1); jig[0].hit(0.4); }
         if (e.what === 'squeeze') jig[0].hit(-0.6);
-        if (e.what === 'door') jig[0].hit(0.9, 0);
+        if (e.what === 'door') jig[0].hit(1.2, 0);
+        if (e.what === 'snag' && e.who !== undefined) jig[e.who].hit(0.5, -Math.sign(st.bodies[e.who].x) || 1);
+        if (e.what === 'in') jig[0].hit(-0.5);
       }
       jig.forEach((j) => j.step(dt));
       const open = st.doorOpen;

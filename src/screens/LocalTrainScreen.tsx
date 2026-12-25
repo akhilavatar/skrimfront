@@ -9,15 +9,17 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, Lock, Star, Trophy } from 'lucide-react';
+import { ChevronLeft, Lock, Star, Trophy, Volume2, VolumeX } from 'lucide-react';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { useTrainT } from '../lib/train/i18n';
 import { getStation, stationsAvailable, LINE_SIZE } from '../lib/train/levels';
 import { cachedAll, levelOpen, lineOpen, loadAll, nextInLine, saveLevel, starsAt, totalStars, UNLOCK_AFTER, type TrainProgress } from '../lib/train/progress';
 import { LINES, lineLook, stationName } from '../lib/train/lines';
-import { DT, dirOf, initState, result as resultOf, step, timeLeft, type Input, type StationDef, type TrainState, type Result } from '../lib/train/sim';
+import { DT, dirOf, initState, justMadeIt, result as resultOf, step, timeLeft, type Input, type StationDef, type TrainState, type Result } from '../lib/train/sim';
 import type { Renderer } from '../lib/train/render3d';
+import { loadSound, saveSound, TrainSound } from '../lib/train/sound';
+import { SlowMo } from '../lib/soft/spring';
 
 const HELP_KEY = 'train_help_seen_v1';
 
@@ -44,6 +46,15 @@ function StationView({ levelNo, onSaved, onMap, onNext }: { levelNo: number; onS
   const [res, setRes] = useState<Result | null>(null);
   const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
   const scorePlay = useGameScoreSession('train_play');
+  const [soundOn, setSoundOn] = useState(loadSound);
+  const soundRef = useRef<TrainSound | null>(null);
+  const sound = () => { if (!soundRef.current) soundRef.current = new TrainSound(soundOn); return soundRef.current; };
+  useEffect(() => () => soundRef.current?.dispose(), []);
+  const slow = useRef(new SlowMo());
+  // little words that pop up over the platform: a kind moment, a hard push, a snagged bag
+  const [pops, setPops] = useState<{ id: number; text: string; tone: string }[]>([]);
+  const pop = (text: string, tone: string) => { const id = Math.random(); setPops((p) => [...p.slice(-2), { id, text, tone }]); setTimeout(() => setPops((p) => p.filter((x) => x.id !== id)), 1200); };
+  const [banner, setBanner] = useState<string | null>(null);
 
   useEffect(() => {
     if (!station || !canvasRef.current) return;
@@ -61,6 +72,7 @@ function StationView({ levelNo, onSaved, onMap, onNext }: { levelNo: number; onS
     const r = resultOf(station, stRef.current);
     setRes(r);
     setPhase('result');
+    if (r.won) sound().inside(r.stars); else sound().missed();
     void scorePlay.submitFinalScore(r.score, { level: levelNo, won: r.won });
     if (r.won) void saveLevel(levelNo, r.stars as 1 | 2 | 3, r.score).then(onSaved).catch(() => {});
   }, [station, levelNo, scorePlay, onSaved]);
@@ -70,9 +82,11 @@ function StationView({ levelNo, onSaved, onMap, onNext }: { levelNo: number; onS
 
   useEffect(() => {
     if (phase !== 'playing' || !station) return;
-    let raf = 0, last = performance.now(), acc = 0, t0 = last, endAt = 0;
+    let raf = 0, last = performance.now(), acc = 0, t0 = last, endAt = 0, seen = 0;
+    sound().horn(); sound().murmur();
     const loop = (now: number) => {
-      acc += Math.min(0.25, (now - last) / 1000); last = now;
+      const secs0 = (now - t0) / 1000;
+      acc += Math.min(0.25, (now - last) / 1000) * slow.current.rate(secs0); last = now;
       const st = stRef.current!;
       const k = keys.current;
       if (k.l || k.r || k.u || k.d) setDir(dirOf((k.r ? 1 : 0) - (k.l ? 1 : 0), (k.d ? 1 : 0) - (k.u ? 1 : 0)));
@@ -83,12 +97,24 @@ function StationView({ levelNo, onSaved, onMap, onNext }: { levelNo: number; onS
         step(station, st, here);
         acc -= DT;
       }
-      const secs = (now - t0) / 1000;
+      const secs = secs0;
+      for (; seen < st.log.length; seen++) {
+        const e = st.log[seen], snd = sound();
+        if (e.what === 'open') snd.chime();
+        else if (e.what === 'closing') snd.closing();
+        else if (e.what === 'squeeze') snd.squeeze();
+        else if (e.what === 'push') { snd.oof(); pop(t('popPush'), 'text-red-300'); }
+        else if (e.what === 'kind') { snd.kind(); pop(t('popKind'), 'text-emerald-300'); }
+        else if (e.what === 'snag') { snd.snag(); if (e.who === 0) pop(t('popSnag'), 'text-amber-200'); }
+        else if (e.what === 'door') { snd.squish(); slow.current.start(secs, 1, 0.35); }
+        else if (e.what === 'in' && timeLeft(station, st) < 1.2) { slow.current.start(secs, 1, 0.35); }
+      }
       rendererRef.current?.render(st, secs);
       setTick((x) => (x + 1) % 1_000_000);
       if (st.done) {
-        if (!endAt) endAt = secs;
-        if (secs - endAt < 0.8) { raf = requestAnimationFrame(loop); return; }
+        if (!endAt) { endAt = secs; if (justMadeIt(station, st)) { setBanner('justMadeIt'); sound().justMadeIt(); } }
+        if (secs - endAt < (justMadeIt(station, st) ? 1.4 : 0.8)) { raf = requestAnimationFrame(loop); return; }
+        setBanner(null);
         finish(); return;
       }
       raf = requestAnimationFrame(loop);
@@ -170,6 +196,13 @@ function StationView({ levelNo, onSaved, onMap, onNext }: { levelNo: number; onS
           )}
         </div>
       </div>
+      {banner && <p className="absolute inset-x-0 top-1/3 text-center text-emerald-200 font-black text-3xl drop-shadow-lg animate-bounce pointer-events-none">{t(banner)}</p>}
+      <div className="absolute inset-x-0 top-1/4 flex flex-col items-center gap-1 pointer-events-none">
+        {pops.map((p) => <span key={p.id} className={`font-black text-lg drop-shadow ${p.tone}`}>{p.text}</span>)}
+      </div>
+      <button onClick={() => { const on = !soundOn; setSoundOn(on); saveSound(on); soundRef.current?.setOn(on); }} onPointerDown={(e) => e.stopPropagation()} aria-label={t('sound')} className="absolute right-3 top-[calc(env(safe-area-inset-top)+4.75rem)] w-10 h-10 rounded-full bg-black/40 flex items-center justify-center">
+        {soundOn ? <Volume2 className="w-5 h-5 text-white" /> : <VolumeX className="w-5 h-5 text-white/60" />}
+      </button>
       {phase === 'playing' && (
         <p className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1.5rem)] text-center text-white font-bold text-sm drop-shadow pointer-events-none">
           {st.phase === 'arrive' ? t('doorsIn') : st.phase === 'closing' ? t('doorsClosing') : alighting ? t('letOff') : t('doorsOpen', { n: left.toFixed(1) })}
