@@ -68,6 +68,7 @@ export const T: Record<string, Row> = {
   thing_pillar: ['A pillar to go round'],
   thing_tea: ['A tea stall'],
   thing_puddle: ['A puddle that slows you down'],
+  thing_goat: ['A goat wandering up and down'],
   gearTitle: ['Moves, bag and outfit'],
   moves: ['Your moves'],
   move_squeeze: ['Squeeze (tap)'],
