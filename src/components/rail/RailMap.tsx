@@ -8,11 +8,17 @@
  * "© OpenStreetMap contributors", and "Protomaps" with the base map.
  * This file is loaded only when a map is opened (React.lazy), so MapLibre
  * isn't in the main download.
+ *
+ * 3D round R1: with `mode3d` the map tilts, can be turned with two fingers
+ * (or Ctrl + drag), the route glows wider, and stations stand up as pillars
+ * (the ends tallest, the next station lit). Flat stays the default.
  */
 import React, { useEffect, useRef } from 'react';
 import maplibregl, { type GeoJSONSource, type StyleSpecification } from 'maplibre-gl';
 import { Protocol } from 'pmtiles';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { pillarFeatures } from '../../lib/rail/pillars';
+import { reducedMotion } from '../../lib/threeD';
 
 export interface RailMapStop { code: string; name: string; lat: number | null; lon: number | null }
 export interface RailMapMarker { lon: number; lat: number; label: string; kind: 'train' | 'me' }
@@ -26,6 +32,10 @@ export interface RailMapProps {
   /** Label for screen readers, e.g. "Map of train 12723's route". */
   label: string;
   className?: string;
+  /** 3D round R1: tilt the map and raise station pillars. */
+  mode3d?: boolean;
+  /** The next station, lit in 3D. */
+  nextCode?: string | null;
 }
 
 let protocolAdded = false;
@@ -70,10 +80,11 @@ export function railMapStyle(pmtilesUrl: string | null, glyphsUrl: string | null
 
 const fc = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features });
 
-export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyphsUrl, label, className = '' }: RailMapProps) {
+export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyphsUrl, label, className = '', mode3d = false, nextCode = null }: RailMapProps) {
   const box = useRef<HTMLDivElement | null>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const pins = useRef<maplibregl.Marker[]>([]);
+  const navRef = useRef<any>(null);
 
   // make the map once per base map
   useEffect(() => {
@@ -87,13 +98,26 @@ export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyph
       attributionControl: false,
       dragRotate: false,
       pitchWithRotate: false,
+      maxPitch: 70,
     });
     m.touchZoomRotate.disableRotation();
     m.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: pmtilesUrl ? undefined : '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>' }));
-    m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    const nav = new maplibregl.NavigationControl({ showCompass: false });
+    m.addControl(nav, 'top-right');
+    navRef.current = nav;
     m.on('load', () => {
       m.addSource('route', { type: 'geojson', data: fc([]) });
       m.addSource('stops', { type: 'geojson', data: fc([]) });
+      m.addSource('pillars', { type: 'geojson', data: fc([]) });
+      m.addLayer({
+        id: 'pillars', type: 'fill-extrusion', source: 'pillars', layout: { visibility: 'none' },
+        paint: {
+          'fill-extrusion-color': ['match', ['get', 'kind'], 'next', '#B026FF', 'end', '#00F0FF', '#5b6b80'],
+          'fill-extrusion-height': ['get', 'h'],
+          'fill-extrusion-base': 0,
+          'fill-extrusion-opacity': 0.85,
+        },
+      });
       m.addLayer({ id: 'route-glow', type: 'line', source: 'route', paint: { 'line-color': '#00F0FF', 'line-width': 7, 'line-opacity': 0.18 }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
       m.addLayer({ id: 'route', type: 'line', source: 'route', paint: { 'line-color': '#00F0FF', 'line-width': 2.5 }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
       m.addLayer({ id: 'stops', type: 'circle', source: 'stops', paint: { 'circle-radius': ['case', ['get', 'end'], 5, 3.5], 'circle-color': '#0b0f14', 'circle-stroke-color': ['case', ['get', 'end'], '#00F0FF', '#ffffff'], 'circle-stroke-width': 2 } });
@@ -122,6 +146,7 @@ export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyph
       route.setData(fc(points.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: points } }] : []));
       const placed = stops.filter((s) => s.lat !== null && s.lon !== null);
       st.setData(fc(placed.map((s, i) => ({ type: 'Feature', properties: { name: s.name, code: s.code, end: i === 0 || i === placed.length - 1 }, geometry: { type: 'Point', coordinates: [s.lon!, s.lat!] } }))));
+      (m.getSource('pillars') as GeoJSONSource | undefined)?.setData(fc(pillarFeatures(stops, nextCode)));
       const all: Array<[number, number]> = points.length > 1 ? points : placed.map((s) => [s.lon!, s.lat!]);
       if (all.length >= 2) {
         const b = new maplibregl.LngLatBounds(all[0], all[0]);
@@ -131,7 +156,39 @@ export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyph
     };
     if (m.getSource('route')) apply();
     else m.once('skrim-ready' as any, apply);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nextCode is applied by the 3D effect too
   }, [points, stops]);
+
+  // 3D round R1: tilt, turning, pillars and a wider glow
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    const apply = () => {
+      (m.getSource('pillars') as GeoJSONSource | undefined)?.setData(fc(pillarFeatures(stops, nextCode)));
+      if (m.getLayer('pillars')) m.setLayoutProperty('pillars', 'visibility', mode3d ? 'visible' : 'none');
+      if (m.getLayer('route-glow')) {
+        m.setPaintProperty('route-glow', 'line-width', mode3d ? 14 : 7);
+        m.setPaintProperty('route-glow', 'line-blur', mode3d ? 6 : 0);
+        m.setPaintProperty('route-glow', 'line-opacity', mode3d ? 0.32 : 0.18);
+      }
+      if (mode3d) {
+        m.dragRotate.enable();
+        m.touchZoomRotate.enableRotation();
+        m.touchPitch.enable();
+      } else {
+        m.dragRotate.disable();
+        m.touchZoomRotate.disableRotation();
+      }
+      // The compass appears in 3D so the map can be turned back to north.
+      if (navRef.current) m.removeControl(navRef.current);
+      navRef.current = new maplibregl.NavigationControl({ showCompass: mode3d, visualizePitch: mode3d });
+      m.addControl(navRef.current, 'top-right');
+      const cam = { pitch: mode3d ? 55 : 0, bearing: mode3d ? m.getBearing() : 0 };
+      if (reducedMotion()) m.jumpTo(cam); else m.easeTo({ ...cam, duration: 700 });
+    };
+    if (m.getSource('pillars')) apply();
+    else m.once('skrim-ready' as any, apply);
+  }, [mode3d, nextCode, stops, pmtilesUrl, glyphsUrl]);
 
   // train and "me" markers
   useEffect(() => {
