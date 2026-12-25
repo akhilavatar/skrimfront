@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeCase } from './maker';
 import { madeCase, verify } from './sized';
 import { estimateSeconds } from './time';
-import { getCase } from '../levels';
+import { casesAvailable, getCase, isStory } from '../levels';
 import { CRIMES, ROLES, LIES, TWISTS } from './parts';
 
 describe('India Unbound case maker', () => {
@@ -17,16 +17,17 @@ describe('India Unbound case maker', () => {
     expect(makeCase(321).title).not.toBe(makeCase(322).title + 'x');
   });
 
-  it('every case in district 1 passes the checker: one culprit, no dead ends, fights and chases winnable, 15 to 30 minutes', () => {
+  it('every made case in the open districts passes the checker: one culprit, no dead ends, fights and chases winnable, 15 to 30 minutes', () => {
     const problems: string[] = [];
-    let mins = 0;
-    for (let n = 2; n <= 1000; n++) {
+    let mins = 0, count = 0;
+    for (let n = 2; n <= casesAvailable(); n++) {
+      if (isStory(n)) continue;
       const v = verify(madeCase(n));
       if (!v.ok) problems.push(`case ${n}: ${v.problems.join(', ')}`);
-      mins += v.seconds / 60;
+      mins += v.seconds / 60; count++;
     }
     expect(problems).toEqual([]);
-    const avg = mins / 999;
+    const avg = mins / count;
     expect(avg).toBeGreaterThan(15);
     expect(avg).toBeLessThan(30);
   });
