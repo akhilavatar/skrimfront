@@ -32,6 +32,7 @@ export function FightView({ foes, seed, district, easy, blood, firstTime, t, onD
   const doneRef = useRef(false);
   const queue = useRef<FightEvent[]>([]);
 
+  const cb = useRef({ onDone, t }); cb.current = { onDone, t };
   const press = useCallback((i: Input) => { queue.current.push(...input(fightRef.current, i)); }, []);
 
   useEffect(() => {
@@ -58,21 +59,21 @@ export function FightView({ foes, seed, district, easy, blood, firstTime, t, onD
       rendRef.current?.update(f, ev);
       rendRef.current?.render(dt);
       for (const e of ev) {
-        if (e.t === 'dodged') setFlash(t('fDodged'));
-        else if (e.t === 'blocked') setFlash(t('fBlocked'));
-        else if (e.t === 'disarmed') setFlash(t('fDisarmed'));
-        else if (e.t === 'down') setFlash(t('fDown'));
-        else if (e.t === 'cuffed') setFlash(t('fCuffed'));
-        else if (e.t === 'fled') setFlash(t('fFled'));
-        else if (e.t === 'hit' && e.blocked && f.foes[e.foe].armed) setFlash(t('fDodgeThat'));
+        if (e.t === 'dodged') setFlash(cb.current.t('fDodged'));
+        else if (e.t === 'blocked') setFlash(cb.current.t('fBlocked'));
+        else if (e.t === 'disarmed') setFlash(cb.current.t('fDisarmed'));
+        else if (e.t === 'down') setFlash(cb.current.t('fDown'));
+        else if (e.t === 'cuffed') setFlash(cb.current.t('fCuffed'));
+        else if (e.t === 'fled') setFlash(cb.current.t('fFled'));
+        else if (e.t === 'hit' && e.blocked && f.foes[e.foe].armed) setFlash(cb.current.t('fDodgeThat'));
       }
       if (uiAcc > 0.08 || ev.length) { uiAcc = 0; setTick((x) => x + 1); }
-      if (f.over && !doneRef.current) { doneRef.current = true; setTimeout(() => onDone(f.over === 'won', f), 1200); }
+      if (f.over && !doneRef.current) { doneRef.current = true; setTimeout(() => cb.current.onDone(f.over === 'won', f), 1200); }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [ready, onDone, t]);
+  }, [ready]);
 
   useEffect(() => { if (!flash) return; const id = setTimeout(() => setFlash(null), 900); return () => clearTimeout(id); }, [flash]);
 

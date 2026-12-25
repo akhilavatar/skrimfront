@@ -34,6 +34,11 @@ export interface CaseState {
   chaseDone: boolean;
   evidence: string[] | null;
   answers: Record<string, string>;
+  /** chases lost so far (after three, the chase can be skipped) */
+  chaseLost?: number;
+  chaseSkipped?: boolean;
+  /** people brought out safely in a rescue raid */
+  rescued?: number;
   /** the case diary: what happened, with the case time (round 8) */
   log?: LogEntry[];
   done: boolean;
@@ -106,7 +111,7 @@ export function restore(c: CaseDef, raw: unknown): CaseState | null {
     caughtLie: r.caughtLie === true,
     wrong: num(r.wrong, 0, 99), recheck: r.recheck === true,
     fightsWon: num(r.fightsWon, 0, c.move.fights.length), fightsLost: num(r.fightsLost, 0, 999), skips: num(r.skips, 0, c.move.fights.length),
-    chaseDone: !c.move.chase || r.chaseDone === true,
+    chaseDone: !c.move.chase || r.chaseDone === true, chaseLost: num(r.chaseLost, 0, 999), chaseSkipped: r.chaseSkipped === true, rescued: num(r.rescued, 0, c.move.rescue ?? 0),
     evidence: Array.isArray(r.evidence) ? list(r.evidence, (x) => c.evidence.includes(x)) : null,
     answers, done: false,
     bystanders: num(r.bystanders, 0, 99), time: num(r.time, 0, 24 * 3600),
@@ -154,7 +159,7 @@ function advance(c: CaseDef, s: CaseState, ev: Event[], tools: Tool[]) {
     } else if (s.stage === 2) {
       if (!s.recheck && c.suspects.every((x) => s.known.includes(x.id))) { s.stage = 3; ev.push({ t: 'stage', stage: 3 }); continue; }
     } else if (s.stage === 4) {
-      if (s.fightsWon + s.skips >= fightsNeeded(c) && s.chaseDone) { s.stage = 5; ev.push({ t: 'stage', stage: 5 }); continue; }
+      if (s.fightsWon + s.skips >= fightsNeeded(c) && s.chaseDone && (s.rescued ?? 0) >= (c.move.rescue ?? 0)) { s.stage = 5; ev.push({ t: 'stage', stage: 5 }); continue; }
     }
     return;
   }
@@ -278,10 +283,21 @@ export function fightOver(c: CaseDef, s0: CaseState, won: boolean, skip = false,
   return [s, ev];
 }
 export const canSkipFight = (s: CaseState) => s.fightsLost >= 3;
-
-export function chaseOver(c: CaseDef, s0: CaseState, caught: boolean, tools: Tool[] = ALL_TOOLS): [CaseState, Event[]] {
-  if (s0.stage !== 4 || s0.chaseDone || !caught) return [s0, [{ t: 'nothing' }]];
+/** Bring everyone out safely after the raid's fights (rescues). */
+export function rescueAll(c: CaseDef, s0: CaseState, tools: Tool[] = ALL_TOOLS): [CaseState, Event[]] {
+  if (s0.stage !== 4 || !c.move.rescue || s0.fightsWon + s0.skips < fightsNeeded(c)) return [s0, [{ t: 'nothing' }]];
   const s = clone(s0), ev: Event[] = [];
+  s.rescued = c.move.rescue;
+  advance(c, s, ev, tools);
+  return [s, ev];
+}
+export const canSkipChase = (s: CaseState) => (s.chaseLost ?? 0) >= 3;
+
+export function chaseOver(c: CaseDef, s0: CaseState, caught: boolean, tools: Tool[] = ALL_TOOLS, skip = false): [CaseState, Event[]] {
+  if (s0.stage !== 4 || s0.chaseDone) return [s0, [{ t: 'nothing' }]];
+  const s = clone(s0), ev: Event[] = [];
+  if (!caught && !(skip && (s.chaseLost ?? 0) >= 3)) { s.chaseLost = (s.chaseLost ?? 0) + 1; return [s, ev]; }
+  if (!caught) s.chaseSkipped = true;
   s.chaseDone = true;
   advance(c, s, ev, tools);
   return [s, ev];
@@ -323,7 +339,7 @@ export function scoreFor(c: CaseDef, s: CaseState): number {
   const all = c.clues.length || 1;
   const evidence = Math.round((s.found.length / all) * 500);
   const court = s.done ? Math.round(courtScore(c, s) * 500) : 0;
-  const clean = Math.max(0, 500 - 150 * s.wrong - 100 * s.bystanders - 50 * s.skips);
+  const clean = Math.max(0, 500 - 150 * s.wrong - 100 * s.bystanders - 50 * (s.skips + (s.chaseSkipped ? 1 : 0)));
   return Math.min(3_000, stagesDone * 300 + evidence + court + (s.done ? clean : 0));
 }
 
@@ -332,6 +348,6 @@ export function starsFor(c: CaseDef, s: CaseState): 0 | 1 | 2 | 3 {
   if (!s.done) return 0;
   const court = courtScore(c, s);
   if (s.wrong > 0 || court < 0.7) return 1;
-  const perfect = keyClues(c).every((x) => s.found.includes(x.id)) && s.caughtLie && s.bystanders === 0 && s.skips === 0 && court === 1;
+  const perfect = keyClues(c).every((x) => s.found.includes(x.id)) && s.caughtLie && s.bystanders === 0 && s.skips === 0 && !s.chaseSkipped && court === 1;
   return perfect ? 3 : 2;
 }

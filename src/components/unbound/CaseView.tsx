@@ -18,7 +18,7 @@ import { useGameScoreSession } from '../../hooks/useGameScoreSession';
 import type { CaseDef, Clue, Place, Stage } from '../../lib/unbound/case/types';
 import {
   accuse, addTime, answer, hurtBystander, ask, canAsk, canFind, canSkipFight, chaseOver, fightOver, fightsNeeded, find, newCase, scoreFor, setEvidence, show, starsFor, visit,
-  restore, logEvents, logOne, type CaseState, type Event } from '../../lib/unbound/case/engine';
+  restore, logEvents, logOne, rescueAll, canSkipChase, courtScore, type CaseState, type Event } from '../../lib/unbound/case/engine';
 import { getCase, casesAvailable } from '../../lib/unbound/levels';
 import { caseOpen, saveCase, type AllProgress } from '../../lib/unbound/progress';
 import { clearSave, loadSave, save, type Saved } from '../../lib/unbound/saves';
@@ -30,6 +30,7 @@ import { CityPlay } from './CityPlay';
 import { CallsPuzzleView, CctvPuzzleView, SceneSearch } from './Puzzles';
 import { Interview } from './Interview';
 import { FightView } from './FightView';
+import { ChaseView, RescueView, StakeoutView } from './ChaseView';
 import { loadEasyFights } from '../../lib/unbound/settings';
 import { LOOK_SECONDS } from '../../lib/unbound/case/puzzles';
 import { cityOf, placeCase, timeOfDay, trainSeconds, type Spot } from '../../lib/unbound/city/gen';
@@ -275,7 +276,7 @@ export function CaseView({ caseNo, all, onSaved, onMap, onNext }: Props) {
             {sheet === 'place' && place && <PlacePanel def={def} s={s} place={place} blood={blood} t={t} apply={apply} />}
             {sheet === 'notebook' && <Notebook def={def} s={s} blood={blood} t={t} />}
             {sheet === 'file' && <CaseFile def={def} s={s} t={t} caseNo={caseNo} gl={gl} onWay={(id) => { if (gl) { setDestPick(id); setSheet(null); } else enter(id); }} />}
-            {sheet === 'move' && <Move def={def} s={s} t={t} blood={blood} apply={(ns, ev) => { apply(ns, ev); if (ns.stage === 5) setSheet(null); }} />}
+            {sheet === 'move' && <Move def={def} s={s} t={t} blood={blood} onNearMiss={() => onEvents([{ t: 'nearMiss' } as WorldEvent])} apply={(ns, ev) => { apply(ns, ev); if (ns.stage === 5) setSheet(null); }} />}
             {sheet === 'court' && <Court def={def} s={s} blood={blood} t={t} apply={apply} />}
             {sheet === 'train' && (
               <div>
@@ -500,33 +501,54 @@ function NotebookBoard({ def, s, blood, t, tabs }: { def: CaseDef; s: CaseState;
   );
 }
 
-function Move({ def, s, t, blood, apply }: { def: CaseDef; s: CaseState; t: TFn; blood: boolean; apply: (ns: CaseState, ev?: Event[]) => void }) {
+function Move({ def, s, t, blood, apply, onNearMiss }: { def: CaseDef; s: CaseState; t: TFn; blood: boolean; apply: (ns: CaseState, ev?: Event[]) => void; onNearMiss: () => void }) {
   const fightsLeft = fightsNeeded(def) - s.fightsWon - s.skips;
-  const [fighting, setFighting] = useState(false);
+  const [mode, setMode] = useState<null | 'watch' | 'fight' | 'chase'>(null);
+  // stake-outs: watch first (kept for this visit; a spotted suspect starts the chase further ahead)
+  const [watched, setWatched] = useState<null | 'clean' | 'spotted'>(def.move.kind === 'stakeout' && s.fightsWon + s.skips === 0 ? null : 'clean');
   const idx = s.fightsWon + s.skips;
   const next = def.move.fights[idx];
+  const needRescue = !!def.move.rescue && (s.rescued ?? 0) < def.move.rescue;
+  const culpritName = def.suspects.find((x) => x.guilty)?.name ?? '';
+  const easy = loadEasyFights();
   return (
     <div className="rounded-3xl bg-white/5 border border-white/10 p-4">
-      <p className="text-white font-black">🚨 {t('move')}</p>
+      <p className="text-white font-black">🚨 {t(`move_${def.move.kind}`)}</p>
       <p className="text-white/85 text-sm mt-2">{def.move.text}</p>
-      {fightsLeft > 0 && next && (
+      {!watched && (
+        <button onClick={() => setMode('watch')} className="w-full mt-4 py-3 rounded-2xl bg-indigo-500 text-white font-black">👀 {t('soStart')}</button>
+      )}
+      {watched && fightsLeft > 0 && next && (
         <>
           <p className="text-white/60 text-xs mt-3">{t('fightOf', { n: idx + 1, of: fightsNeeded(def) })} · {next.foes.map((k) => t(`foe_${k}`)).join(', ')}</p>
           <div className="mt-2 flex gap-2">
-            <button onClick={() => setFighting(true)} className="flex-1 py-3 rounded-2xl bg-red-500 text-white font-black">👊 {t('fight')}</button>
+            <button onClick={() => setMode('fight')} className="flex-1 py-3 rounded-2xl bg-red-500 text-white font-black">👊 {t('fight')}</button>
             {canSkipFight(s) && <button onClick={() => { const [ns, ev] = fightOver(def, s, false, true, TEAM); apply(ns, ev); }} className="py-3 px-4 rounded-2xl bg-white/10 text-white text-sm font-bold">{t('skipFight')}</button>}
           </div>
           {s.fightsLost > 0 && !canSkipFight(s) && <p className="text-white/50 text-[11px] mt-2">{t('fTryAgain')}</p>}
           {canSkipFight(s) && <p className="text-white/50 text-[11px] mt-2">{t('fSkipNote')}</p>}
         </>
       )}
-      {fighting && next && (
-        <FightView foes={next.foes} seed={(def.seed ^ ((idx + 1) * 977) ^ (s.fightsLost * 31)) >>> 0} district={def.district} easy={loadEasyFights()} blood={blood}
-          firstTime={def.n === 1 && idx === 0 && s.fightsLost === 0} t={t}
-          onDone={(won) => { setFighting(false); const [ns, ev] = fightOver(def, s, won, false, TEAM); apply(addTime(ns, 60), ev); }} />
+      {watched && fightsLeft <= 0 && needRescue && <RescueView n={def.move.rescue!} t={t} onDone={() => { const [ns, ev] = rescueAll(def, s, TEAM); apply(addTime(ns, 30 * def.move.rescue!), ev); }} />}
+      {watched && fightsLeft <= 0 && !needRescue && !s.chaseDone && def.move.chase && (
+        <>
+          <div className="mt-4 flex gap-2">
+            <button onClick={() => setMode('chase')} className="flex-1 py-3 rounded-2xl bg-amber-400 text-black font-black">🏃 {t(`chase_${def.move.chase}`)}</button>
+            {canSkipChase(s) && <button onClick={() => { const [ns, ev] = chaseOver(def, s, false, TEAM, true); apply(ns, ev); }} className="py-3 px-4 rounded-2xl bg-white/10 text-white text-sm font-bold">{t('skipFight')}</button>}
+          </div>
+          {(s.chaseLost ?? 0) > 0 && <p className="text-white/50 text-[11px] mt-2">{canSkipChase(s) ? t('fSkipNote') : t('cTryAgain')}</p>}
+        </>
       )}
-      {fightsLeft <= 0 && !s.chaseDone && (
-        <button onClick={() => { const [ns, ev] = chaseOver(def, s, true, TEAM); apply(ns, ev); }} className="w-full mt-4 py-3 rounded-2xl bg-amber-400 text-black font-black">🏃 {t('chase')}</button>
+      {mode === 'watch' && <StakeoutView seed={def.seed} name={culpritName} t={t} onDone={(spotted) => { setMode(null); setWatched(spotted ? 'spotted' : 'clean'); apply(addTime(s, 120)); }} />}
+      {mode === 'fight' && next && (
+        <FightView foes={next.foes} seed={(def.seed ^ ((idx + 1) * 977) ^ (s.fightsLost * 31)) >>> 0} district={def.district} easy={easy} blood={blood}
+          firstTime={def.n === 1 && idx === 0 && s.fightsLost === 0} t={t}
+          onDone={(won) => { setMode(null); const [ns, ev] = fightOver(def, s, won, false, TEAM); apply(addTime(ns, 60), ev); }} />
+      )}
+      {mode === 'chase' && def.move.chase && (
+        <ChaseView kind={def.move.chase} seed={(def.seed ^ 0x5eed ^ ((s.chaseLost ?? 0) * 131)) >>> 0} district={def.district} easy={easy} spotted={watched === 'spotted'} t={t}
+          onNearMiss={onNearMiss}
+          onDone={(caught) => { setMode(null); const [ns, ev] = chaseOver(def, s, caught, TEAM); apply(addTime(ns, 60), ev); }} />
       )}
       {s.fightsWon > 0 && <p className="text-emerald-300 text-xs font-black mt-3">{t('fightWon')} × {s.fightsWon}</p>}
     </div>
@@ -538,6 +560,11 @@ function Court({ def, s, blood, t, apply }: { def: CaseDef; s: CaseState; blood:
   const evidence = def.evidence.map((id) => def.clues.find((c) => c.id === id)!).filter(Boolean);
   const shuffled = useMemo(() => [...evidence].sort((a, b) => (a.id < b.id ? -1 : 1)), [def]); // a fixed mix, not the answer order
   const found = def.clues.filter((c) => s.found.includes(c.id));
+  const q = def.court.find((x) => !s.answers[x.id]);
+  const answered = def.court.filter((x) => s.answers[x.id]);
+  const right = answered.filter((x) => s.answers[x.id] === x.answer).length;
+  // the case's strength: starts from the evidence order, moves with each answer
+  const strength = Math.round(courtScore(def, s) * 100);
   return (
     <div className="rounded-3xl bg-white/5 border border-white/10 p-4">
       <p className="text-white font-black">⚖️ {t('court')}</p>
@@ -558,18 +585,34 @@ function Court({ def, s, blood, t, apply }: { def: CaseDef; s: CaseState; blood:
           {order.length > 0 && <button onClick={() => setOrder([])} className="mt-2 text-white/60 text-xs underline">{t('clear')}</button>}
         </>
       ) : (
-        def.court.map((q) => (
-          <div key={q.id} className="mt-3 rounded-2xl bg-black/20 p-3">
-            <p className="text-white text-sm">{q.text}</p>
-            {s.answers[q.id]
-              ? <p className="text-amber-200 text-xs mt-2">→ {clueText(def.clues.find((c) => c.id === s.answers[q.id])!, blood)}</p>
-              : <select aria-label={t('answerWith')} defaultValue="" onChange={(e) => e.target.value && apply(answer(def, s, q.id, e.target.value))}
-                  className="w-full mt-2 rounded-xl bg-white/10 text-white text-sm p-2">
-                  <option value="" disabled>{t('answerWith')}</option>
-                  {found.map((c) => <option key={c.id} value={c.id}>{clueText(c, blood).slice(0, 90)}</option>)}
-                </select>}
+        <>
+          <div className="mt-3 flex items-center gap-2">
+            <span className="text-white/60 text-xs font-bold w-24">{t('caseStrength')}</span>
+            <div className="flex-1 h-2 rounded-full bg-white/10 overflow-hidden"><div className="h-full bg-amber-400 transition-all" style={{ width: `${strength}%` }} /></div>
           </div>
-        ))
+          {answered.map((x) => (
+            <div key={x.id} className="mt-3 text-xs">
+              <p className="text-white/55">🧑‍⚖️ {x.text}</p>
+              <p className={s.answers[x.id] === x.answer ? 'text-emerald-200' : 'text-red-200'}>{s.answers[x.id] === x.answer ? '✓' : '✗'} {clueText(def.clues.find((c) => c.id === s.answers[x.id])!, blood)}</p>
+            </div>
+          ))}
+          {q && (
+            <div className="mt-4 rounded-2xl bg-black/30 p-3">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-full bg-slate-700 flex items-center justify-center shrink-0" aria-hidden>🧑‍⚖️</div>
+                <div>
+                  <p className="text-white/50 text-[10px] font-black uppercase tracking-widest">{t('defence', { n: answered.length + 1, of: def.court.length })}</p>
+                  <p className="text-white text-sm mt-0.5">{q.text}</p>
+                </div>
+              </div>
+              <p className="text-white/60 text-xs mt-3">{t('answerWith')}</p>
+              <div className="grid gap-1.5 mt-1.5">
+                {found.map((c) => <button key={c.id} onClick={() => apply(answer(def, s, q.id, c.id))} className="text-left rounded-xl bg-white/5 px-3 py-2 text-white/85 text-xs">🔎 {clueText(c, blood)}</button>)}
+              </div>
+            </div>
+          )}
+          {!q && <p className="text-white/70 text-sm mt-3">{t('verdictWait', { n: right, of: def.court.length })}</p>}
+        </>
       )}
     </div>
   );
