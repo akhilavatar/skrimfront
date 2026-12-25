@@ -167,7 +167,16 @@ function prng(seed: number) { let a = (seed >>> 0) || 1; return () => { a ^= a <
  * at a time to any better empty spot, and by swapping two different blocks,
  * until nothing improves. The best total becomes the score to beat.
  */
+const planCache = new Map<string, string[]>();
 export function plan(l: CityLevel, tries = 4): string[] {
+  const key = `${l.seed}|${l.n}|${l.ground.join('')}|${BLOCKS.map((b) => l.need[b] ?? 0).join(',')}|${l.waterRange}|${tries}`;
+  const hit = planCache.get(key); if (hit) return hit.slice();
+  const out = planFresh(l, tries);
+  if (planCache.size > 200) planCache.clear();
+  planCache.set(key, out.slice());
+  return out;
+}
+function planFresh(l: CityLevel, tries: number): string[] {
   const free: number[] = []; l.ground.forEach((_, i) => { if (canBuild(l, i)) free.push(i); });
   const list: Block[] = []; for (const b of BLOCKS) for (let k = 0; k < (l.need[b] ?? 0); k++) list.push(b);
   let best: string[] = [], bestT = -1e9;
