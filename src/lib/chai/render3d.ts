@@ -72,6 +72,37 @@ export function create3D(canvas: HTMLCanvasElement, l: ChaiLevel, opts: RenderOp
       }
       break;
     }
+    case 'hill': {
+      for (const [x, h, c] of [[-14, 10, '#64748b'], [-4, 14, '#475569'], [8, 12, '#64748b'], [18, 9, '#94a3b8']] as const) {
+        const m = new THREE.Mesh(keep(new THREE.ConeGeometry(7, h, low ? 5 : 8)), mat(c)); m.position.set(x, h / 2, -14); add(m);
+        const snow = new THREE.Mesh(keep(new THREE.ConeGeometry(2.2, h * 0.3, low ? 5 : 8)), mat('#f8fafc')); snow.position.set(x, h * 0.86, -14); add(snow);
+      }
+      add(box(8, 0.12, 0.12, '#57534e', 0, 1, 1), box(8, 0.12, 0.12, '#57534e', 0, 0.6, 1));
+      break;
+    }
+    case 'dhaba': {
+      add(box(2.2, 0.4, 1.2, '#a16207', -3, 0.5, 1), box(2.2, 0.4, 1.2, '#a16207', 0, 0.5, 1.4));
+      add(box(7, 2.8, 2.6, '#ea580c', 6, 1.9, -1), box(2.2, 2.4, 2.4, '#16a34a', 1.6, 1.7, -1));
+      for (const x of [1.2, 4, 8]) add(cyl(0.45, 0.45, 0.35, '#111827', x, 0.45, 0.25, 10).rotateX(Math.PI / 2));
+      break;
+    }
+    case 'beach': {
+      const sea = new THREE.Mesh(keep(new THREE.PlaneGeometry(120, 30)), mat('#0ea5e9')); sea.rotation.x = -Math.PI / 2; sea.position.set(0, 0.02, -12); add(sea);
+      for (const x of [-7, -2, 4, 9]) { add(cyl(0.12, 0.18, 4, '#92400e', x, 2, 1)); const top = new THREE.Mesh(keep(new THREE.ConeGeometry(1.4, 0.8, 6)), mat('#15803d')); top.position.set(x, 4.1, 1); add(top); }
+      break;
+    }
+    case 'nightmarket': {
+      const cols = ['#f472b6', '#facc15', '#22d3ee', '#a3e635'];
+      for (let i = 0; i < (low ? 14 : 34); i++) add(new THREE.Mesh(keep(new THREE.SphereGeometry(0.08, 6, 6)), keep(new THREE.MeshBasicMaterial({ color: cols[i % 4] }))).translateX(-10 + i * (20 / (low ? 14 : 34))).translateY(3.4 + Math.sin(i * 0.6) * 0.3).translateZ(2));
+      for (const x of [-7, -2.5, 2.5, 7]) add(box(3.6, 0.15, 2.2, cols[(x + 7) % 4 | 0] ?? '#f472b6', x, 2.5, 0), box(3, 0.9, 1.4, '#57534e', x, 0.45, 0));
+      break;
+    }
+    case 'mall': {
+      add(box(40, 10, 0.4, '#e7e5e4', 0, 5, -3));
+      for (const x of [-12, -6, 0, 6, 12]) add(box(4.5, 3, 0.1, '#bae6fd', x, 1.6, -2.75), box(4.5, 0.6, 0.12, ['#7c3aed', '#db2777', '#0ea5e9', '#16a34a', '#f59e0b'][(x + 12) / 6], x, 3.4, -2.7));
+      add(box(40, 0.3, 14, '#f5f5f4', 0, 6, 4));
+      break;
+    }
   }
   // the tapri: a wooden counter in front of you, a tin roof edge above, a shelf with stoves
   const stall = opts.stall ?? '#b45309';
