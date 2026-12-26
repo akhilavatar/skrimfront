@@ -416,7 +416,7 @@ export default function OrbitScreen() {
         )}
 
         {/* 3D round O1: the people below as balls on two rings (same area / nearby), places shuffled. */}
-        {peopleNotMatched.length > 0 && <Orbit3D users={peopleNotMatched} myMood={settings.mood} />}
+        {peopleNotMatched.length > 0 && <Orbit3D users={peopleNotMatched} myMood={settings.mood} statusFor={requestStatusFor} />}
 
         {/* Orbit people list */}
         <div className="px-4">

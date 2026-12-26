@@ -12,7 +12,9 @@ import { createStage } from './stage';
 import type { SceneHandle, SceneContext } from '../../components/jyotish/Scene3D';
 import { layoutOrbit, RING_RADIUS, type OrbitPerson } from './orbitMath';
 
-export interface OrbitBall extends OrbitPerson { letter: string; color: string }
+/** 3D round O2: 'received' = they waved or sent you an icebreaker; 'sent' = yours is waiting. */
+export type OrbitBallStatus = 'none' | 'received' | 'sent';
+export interface OrbitBall extends OrbitPerson { letter: string; color: string; status?: OrbitBallStatus }
 export interface OrbitData { me: string; people: OrbitBall[]; seed: number }
 
 export function create(canvas: HTMLCanvasElement, first: OrbitData, ctx: SceneContext): SceneHandle<OrbitData> {
@@ -47,12 +49,23 @@ export function create(canvas: HTMLCanvasElement, first: OrbitData, ctx: SceneCo
   let balls = new THREE.Group();
   world.add(balls);
   const owned: Array<{ dispose(): void }> = [];
+  // 3D round O2: halos for people who reached out (pulse for a few seconds when new, then glow steadily).
+  const haloGeo = keep(new THREE.TorusGeometry(1.45, 0.08, 8, 40));
+  const sentMat = keep(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
+  let halos: THREE.Mesh[] = [];
+  let pulseUntil = -1;
+  let clock = 0;
+  let seenReceived = new Set<string>();
 
   const build = (d: OrbitData) => {
     world.remove(balls);
     owned.splice(0).forEach((x) => x.dispose());
     balls = new THREE.Group();
     world.add(balls);
+    halos = [];
+    const nowReceived = new Set(d.people.filter((p) => p.status === 'received').map((p) => p.id));
+    if ([...nowReceived].some((id) => !seenReceived.has(id))) pulseUntil = clock + 3;
+    seenReceived = nowReceived;
     const spots = layoutOrbit(d.people, d.seed);
     const byId = new Map(d.people.map((p) => [p.id, p]));
     for (const s of spots) {
@@ -80,6 +93,19 @@ export function create(canvas: HTMLCanvasElement, first: OrbitData, ctx: SceneCo
       ball.rotation.y = -Math.PI / 2;
       balls.add(ball);
       st.pickable(ball, p.id);
+      if (p.status === 'received' || p.status === 'sent') {
+        const mat = p.status === 'received'
+          ? new THREE.MeshBasicMaterial({ color: new THREE.Color(p.color).lerp(new THREE.Color('#ffffff'), 0.4), transparent: true, opacity: 0.85, depthWrite: false })
+          : sentMat;
+        if (p.status === 'received') owned.push(mat);
+        const halo = new THREE.Mesh(haloGeo, mat);
+        halo.scale.setScalar(s.size);
+        halo.position.copy(ball.position);
+        halo.rotation.x = Math.PI / 2;
+        halo.userData.received = p.status === 'received';
+        balls.add(halo);
+        halos.push(halo);
+      }
     }
     st.invalidate();
   };
@@ -90,8 +116,17 @@ export function create(canvas: HTMLCanvasElement, first: OrbitData, ctx: SceneCo
   st.onFrame((t) => {
     if (t0 === null) t0 = t;
     const time = t - t0;
-    if (time < 6) { world.rotation.y += 0.004 * (1 - time / 6) * 4; return true; }
-    return false;
+    clock = time;
+    let busy = false;
+    if (time < 6) { world.rotation.y += 0.004 * (1 - time / 6) * 4; busy = true; }
+    const pulsing = time < pulseUntil;
+    for (const h of halos) {
+      if (!h.userData.received) continue;
+      const k = pulsing ? 1 + 0.25 * Math.sin(time * 8) : 1.1;
+      h.scale.setScalar((h.userData.base ?? (h.userData.base = h.scale.x)) * k);
+    }
+    if (pulsing) busy = true;
+    return busy;
   });
 
   return {
