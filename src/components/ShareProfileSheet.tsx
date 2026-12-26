@@ -6,7 +6,7 @@ import { Share, X, Download, Copy, MessageCircle, Twitter, Facebook, Send, Linke
 import { QRCodeSVG } from 'qrcode.react';
 import { AvatarWithRing } from './ui';
 import { Tilt3D } from './three/Tilt3D';
-import { can3D, prefers3D, setPrefers3D, IDENTITY_3D_KEY } from '../lib/threeD';
+import { prefers3D, setPrefers3D, reducedMotion, IDENTITY_3D_KEY } from '../lib/threeD';
 
 export interface ShareProfileSheetProps {
   isOpen: boolean;
@@ -50,6 +50,7 @@ export function ShareProfileSheet({ isOpen, onClose, user }: ShareProfileSheetPr
   const [view, setView] = useState<'main' | 'more'>('main');
   const [isRevealed, setIsRevealed] = useState(false);
   // 3D round I1: the card leans in 3D unless the person chose a flat card (remembered).
+  // 2.5D round 9: it's plain CSS, so the choice shows on every device except on reduced motion.
   const [card3D, setCard3D] = useState(() => prefers3D(IDENTITY_3D_KEY));
   const qrWrapRef = React.useRef<HTMLDivElement>(null);
   const profileUrl = profileLinkLabel(user.username);
@@ -557,14 +558,14 @@ export function ShareProfileSheet({ isOpen, onClose, user }: ShareProfileSheetPr
                         </button>
                       </div>
                     )}
-                    {isRevealed && can3D() && (
+                    {isRevealed && !reducedMotion() && (
                       <button
                         type="button"
                         onClick={() => { const next = !card3D; setCard3D(next); setPrefers3D(next, IDENTITY_3D_KEY); }}
                         aria-pressed={card3D}
                         className="self-end min-h-9 px-3 rounded-full bg-white/5 text-[11px] font-bold text-white/70"
                       >
-                        {card3D ? 'Flat card' : '3D card'}
+                        {card3D ? 'Flat card' : 'Card with depth'}
                       </button>
                     )}
                   </div>
