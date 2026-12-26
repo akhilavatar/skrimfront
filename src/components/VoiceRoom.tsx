@@ -1,4 +1,8 @@
 import { COLORS } from '../constants/colors';
+import { Scene3D } from './three';
+import { VOICE_ROOM_3D_KEY } from '../lib/threeD';
+import { roomShape } from '../lib/three/voiceRoomMath';
+import type { VoiceRoom3DData } from '../lib/three/voiceRoom';
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Mic, MicOff, MoreVertical, LogOut, Hand, Smile, Volume2, Users as UsersIcon, Settings, Check, Lock, Play, ChevronLeft } from 'lucide-react';
@@ -10,6 +14,9 @@ import {
   myRealUserId,
 } from "../store/voiceRoomStore";
 import { callEngine } from "../lib/e2e/calling/callEngine";
+
+// 3D round W2: the 3D room's code loads only when someone turns 3D on.
+const loadVoiceRoom3D = () => import('../lib/three/voiceRoom');
 
 const PRESET_ATMOSPHERES: Record<string, string[]> = {
   nebula: [COLORS.primary.neonPurpleGradient, COLORS.primary.neonPurple, COLORS.primary.neonBlue],
@@ -1690,6 +1697,14 @@ function MainRoom({ room }: { room: VoiceRoomData }) {
     [room.speakers],
   );
 
+  // 3D round W2: what the 3D room shows (initials, who talks, mutes, hands; no photos).
+  const room3D = useMemo<VoiceRoom3DData>(() => ({
+    shape: roomShape(room.roomType),
+    color: PRESET_ATMOSPHERES[room.atmosphere]?.[0] || COLORS.primary.neonPurple,
+    speakers: room.speakers.map((s) => ({ id: s.id, initial: s.initial, host: s.role === 'host', speaking: s.speaking, muted: s.muted })),
+    listeners: room.listeners.map((l) => ({ id: l.id, initial: l.initial, handRaised: l.handRaised })),
+  }), [room.roomType, room.atmosphere, room.speakers, room.listeners]);
+
   const speakerPositions = useMemo(() => {
     return room.speakers.map((s, i) => {
       if (s.isSpotlight) {
@@ -1787,7 +1802,17 @@ function MainRoom({ room }: { room: VoiceRoomData }) {
 
       {/* Campfire Stage */}
       <div className="flex-1 relative flex items-center justify-center w-full min-h-[360px]">
-        <div className="relative w-[320px] h-[320px]">
+        {/* 3D round W2: the room in 3D, one tap away (starts off, since rooms can run for hours). */}
+        <Scene3D<VoiceRoom3DData>
+          load={loadVoiceRoom3D}
+          data={room3D}
+          prefKey={VOICE_ROOM_3D_KEY}
+          prefDefault={false}
+          height={340}
+          bg="#08061a"
+          label={`${room.title}: ${room.speakers.length} ${room.speakers.length === 1 ? 'speaker' : 'speakers'} and ${room.totalListeners} listening.${room.speakers.filter((s) => s.speaking && !s.muted).map((s) => ` ${s.name} is talking.`).join('')}`}
+          fallback={(
+                <div className="relative w-[320px] h-[320px]">
           {/* Center Campfire */}
           <motion.div
             animate={{
@@ -1842,6 +1867,8 @@ function MainRoom({ room }: { room: VoiceRoomData }) {
             );
           })}
         </div>
+          )}
+        />
       </div>
 
       {/* Listener Divider & Section */}
