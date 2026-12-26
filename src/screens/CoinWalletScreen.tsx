@@ -2,6 +2,10 @@ import { coinReasonLabel, coinEntryDate } from '../lib/coinReasons';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { TrendingUp, TrendingDown, Coins, Gamepad2, Megaphone, Info, ChevronLeft } from 'lucide-react';
+import { Medal3D } from '../components/three/Medal3D';
+import { COINS_3D_KEY } from '../lib/threeD';
+import { useDailyMissionsReal } from '../hooks/useUserStats';
+import { MISSION_LABELS } from '../lib/userStatsApi';
 import { getCoinsSummary, getCoinsLog, CoinsApiError, CoinsLogEntry, COINS_PER_RUPEE } from '../lib/coinsWallet';
 import { useNavigate } from 'react-router-dom';
 import { SharedPaymentModal } from '../components/SharedPaymentModal';
@@ -138,6 +142,10 @@ export default function CoinWalletScreen() {
       {/* Balance card */}
       <div className="mx-4 mt-3 rounded-3xl p-4 bg-gradient-to-br from-neon-purple/20 via-[#7C3AED]/10 to-transparent border border-neon-purple/20 relative overflow-hidden shrink-0">
         <div className="absolute top-0 right-0 w-40 h-40 rounded-full bg-neon-purple/10 blur-3xl pointer-events-none" />
+        {/* 3D round C2: a Skrim coin that turns for a moment, then rests (drag to turn). Nothing on phones without 3D. */}
+        <div className="absolute top-3 right-3">
+          <Medal3D icon="⚡" color="#FFC93C" name="Skrim coin" label="A turning Skrim coin" size={72} prefKey={COINS_3D_KEY} fallback={null} />
+        </div>
         <p className="text-white/70 text-sm font-medium mb-1">Your Balance</p>
         <div className="flex items-end gap-2 mb-3">
           <span className="text-4xl font-black text-white">{balance == null ? '—' : formatCoins(balance)}</span>
@@ -160,6 +168,9 @@ export default function CoinWalletScreen() {
           </p>
         </div>
       </div>
+
+      {/* 3D round C2: today's 4 missions as coin tokens that fill up. */}
+      <MissionTokens />
 
       {/* Tabs */}
       <div className="flex gap-2 px-4 mt-3 border-b border-white/5 pb-0 shrink-0">
@@ -362,6 +373,43 @@ export default function CoinWalletScreen() {
           />
         )}
       </AnimatePresence>
+    </div>
+  );
+}
+
+/**
+ * 3D round C2 — today's Daily Missions as four coin tokens. A token fills
+ * like a gauge as the mission moves, and turns gold once it is done. Plain
+ * CSS, so it shows on every phone.
+ */
+function MissionTokens() {
+  const { missions, loading } = useDailyMissionsReal();
+  if (loading || missions.length === 0) return null;
+  const done = missions.filter((m) => m.completed).length;
+  return (
+    <div className="mx-4 mt-3 shrink-0" role="group" aria-label={`Today's missions: ${done} of ${missions.length} done`}>
+      <p className="text-white/60 text-xs font-bold mb-2">Today's missions · {done}/{missions.length}</p>
+      <div className="flex gap-3">
+        {missions.map((m) => {
+          const pct = Math.max(0, Math.min(100, m.target > 0 ? (m.progress / m.target) * 100 : 0));
+          const label = MISSION_LABELS[m.missionKey] ?? m.missionKey;
+          return (
+            <div key={m.missionKey} className="flex flex-col items-center gap-1 flex-1 min-w-0">
+              <div
+                className="w-12 h-12 rounded-full p-[3px]"
+                style={{ background: m.completed ? 'linear-gradient(145deg,#ffe28a,#ffb800 60%,#b77900)' : `conic-gradient(#FFC93C ${pct}%, rgba(255,255,255,0.12) 0)` }}
+                aria-hidden="true"
+              >
+                <div className={`w-full h-full rounded-full flex items-center justify-center text-lg ${m.completed ? 'bg-[#ffcf4a] shadow-[inset_0_-3px_0_rgba(0,0,0,0.25),0_0_12px_rgba(255,201,60,0.5)]' : 'bg-skrim-surface-5'}`}>
+                  {m.completed ? '⚡' : ''}
+                </div>
+              </div>
+              <span className="text-[10px] text-white/60 text-center leading-tight line-clamp-2">{label}</span>
+              <span className="sr-only">{m.completed ? `${label}: done` : `${label}: ${m.progress} of ${m.target}`}</span>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
