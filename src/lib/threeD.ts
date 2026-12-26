@@ -8,18 +8,29 @@
 export const JYOTISH_3D_KEY = 'skrim_jyotish_3d';
 export const RAIL_3D_KEY = 'skrim_rail_3d';
 
-export function can3D(): boolean {
+/** Why this device gets no 3D, or null when it does. */
+export type ThreeDBlock = 'reduced-motion' | 'few-cores' | 'low-memory' | 'no-webgl';
+
+/**
+ * The reason 3D is switched off on this device, or null when 3D can show.
+ * The same checks as can3D(), so a settings screen can say why.
+ */
+export function threeDBlock(): ThreeDBlock | null {
   try {
-    if (typeof window === 'undefined') return false;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return false;
+    if (typeof window === 'undefined') return 'no-webgl';
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return 'reduced-motion';
     const nav = navigator as Navigator & { deviceMemory?: number };
-    if ((nav.hardwareConcurrency || 4) <= 2) return false;
-    if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 2) return false;
+    if ((nav.hardwareConcurrency || 4) <= 2) return 'few-cores';
+    if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 2) return 'low-memory';
     const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+    return c.getContext('webgl2') || c.getContext('webgl') ? null : 'no-webgl';
   } catch {
-    return false;
+    return 'no-webgl';
   }
+}
+
+export function can3D(): boolean {
+  return threeDBlock() === null;
 }
 
 /** Whether 3D is wanted. `dflt` is used when the person never chose (Skrim Rail starts flat). */
