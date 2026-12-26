@@ -1,5 +1,6 @@
 import { formatClock } from '../lib/timeFormat';
 import { Sticker3DLayer } from './three/Sticker3DLayer';
+import { Frame3D } from './three/Frame3D';
 import { shareLinkFor, displayLink } from '../lib/shareLinks';
 import { filterCss } from '../lib/sparkDecorations';
 import { COLORS } from '../constants/colors';
@@ -1668,6 +1669,8 @@ export function SparkViewer({
 
                 {/* Spark Media - Absolutely positioned to fill entire container */}
                 <div className="absolute inset-0 z-0 flex items-center justify-center bg-black">
+                  {/* 3D round S2: a frame with depth around the Spark, leaning a little with the phone. */}
+                  <Frame3D frame={spark?.frame3d} fill key={`frame_${spark?.id}`}>
                   <AnimatePresence mode="wait">
                     <motion.div
                       key={`${spark.id || "spark"}_${sparkIndex}`}
@@ -1827,6 +1830,7 @@ export function SparkViewer({
                   </AnimatePresence>
                   {/* 3D round S1: the Spark's 3D stickers (emoji on phones without 3D). */}
                   <Sticker3DLayer key={spark?.id} stickers={spark?.stickers3d} />
+                  </Frame3D>
                 </div>
 
                 {/* Top/Bottom Gradient Overlays for readability */}

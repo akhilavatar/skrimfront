@@ -34,9 +34,11 @@ export interface Tilt3DProps {
   radius?: number | string;
   /** Show the iPhone "Tilt with phone" button under the card (off for small pieces like an avatar). */
   askButton?: boolean;
+  /** 3D round S2: fill the parent (absolute, full size) instead of sizing to the content. */
+  fill?: boolean;
 }
 
-export function Tilt3D({ children, className = '', style, maxDeg = 10, still = false, shine = true, tiltLabel = 'Tilt with phone', ariaLabel, radius = 24, askButton = true }: Tilt3DProps) {
+export function Tilt3D({ children, className = '', style, maxDeg = 10, still = false, shine = true, tiltLabel = 'Tilt with phone', ariaLabel, radius = 24, askButton = true, fill = false }: Tilt3DProps) {
   const box = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const shineEl = useRef<HTMLDivElement>(null);
@@ -115,13 +117,13 @@ export function Tilt3D({ children, className = '', style, maxDeg = 10, still = f
   };
 
   if (flat || still) {
-    return <div className={className} style={style} aria-label={ariaLabel}>{children}</div>;
+    return <div className={`${fill ? 'absolute inset-0 ' : ''}${className}`} style={style} aria-label={ariaLabel}>{children}</div>;
   }
 
   return (
-    <div className="relative">
-      <div ref={box} className={className} style={{ ...style, perspective: 900 }} aria-label={ariaLabel}>
-        <div ref={inner} style={{ transformStyle: 'preserve-3d', transition: 'none', position: 'relative', willChange: 'transform' }}>
+    <div className={fill ? 'absolute inset-0' : 'relative'}>
+      <div ref={box} className={`${fill ? 'w-full h-full ' : ''}${className}`} style={{ ...style, perspective: 900 }} aria-label={ariaLabel}>
+        <div ref={inner} className={fill ? 'w-full h-full' : undefined} style={{ transformStyle: 'preserve-3d', transition: 'none', position: 'relative', willChange: 'transform' }}>
           {children}
           {shine && (
             <div
@@ -133,7 +135,7 @@ export function Tilt3D({ children, className = '', style, maxDeg = 10, still = f
           )}
         </div>
       </div>
-      {needAsk && (
+      {needAsk && !fill && (
         <div className="flex justify-end mt-1.5">
           <button type="button" onClick={ask} className="min-h-9 px-3 rounded-full bg-white/10 text-[11px] font-bold text-white/75">
             {tiltLabel}
