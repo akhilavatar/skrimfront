@@ -45,7 +45,11 @@ export function setPrefers3D(on: boolean, key = JYOTISH_3D_KEY): void {
   try { localStorage.setItem(key, on ? 'on' : 'off'); } catch { /* storage blocked */ }
 }
 
-/** True when the phone asks for less motion (cameras jump instead of flying). */
+/**
+ * True when the phone asks for less motion (cameras jump instead of flying).
+ * 2.5D round 1: the flat depth views use this too: they still show, but
+ * nothing spins, drifts or tilts by itself.
+ */
 export function reducedMotion(): boolean {
   try { return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
 }
