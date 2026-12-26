@@ -629,7 +629,7 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
   // The sticker state above existed but nothing ever opened a panel, so
   // Q&A, quiz, slider, link and countdown stickers could never be added.
   const stickerButtons: Array<{ id: 'qna' | 'quiz' | 'slider' | 'link' | 'countdown' | 'addYours' | 'threeD' | 'frame'; label: string; Icon: any; on: boolean }> = [
-    { id: 'threeD', label: '3D', Icon: Box, on: stickers3d.length > 0 },
+    { id: 'threeD', label: 'Pop-out', Icon: Box, on: stickers3d.length > 0 },
     { id: 'frame', label: 'Frame', Icon: Frame, on: !!frame3d },
     { id: 'qna', label: 'Question', Icon: HelpCircle, on: qnaEnabled },
     { id: 'quiz', label: 'Poll', Icon: BarChart3, on: quizEnabled },
@@ -756,7 +756,7 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
           <input className={inputCls} type="datetime-local" value={countdownTarget} onChange={e => setCountdownTarget(e.target.value)} aria-label="Countdown ends" />
         </>)}
         {activeStickerPanel === 'threeD' && (<>
-          <div role="group" aria-label="3D stickers, pick up to 3" className="grid grid-cols-4 gap-2">
+          <div role="group" aria-label="Pop-out stickers, pick up to 3" className="grid grid-cols-4 gap-2">
             {STICKER_3D_IDS.map((id) => {
               const picked = stickers3d.includes(id);
               const full = !picked && stickers3d.length >= MAX_STICKERS_3D;
@@ -775,7 +775,7 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
               );
             })}
           </div>
-          <p className="text-[10px] text-white/40">Pick up to 3. They turn gently in 3D for viewers whose phones can show 3D, and show as emoji on other phones.</p>
+          <p className="text-[10px] text-white/40">Pick up to 3. They stand out from your Spark with a cut edge and a shadow, and bob or turn gently for everyone who watches.</p>
         </>)}
         {activeStickerPanel === 'frame' && (<>
           <div role="radiogroup" aria-label="Frame" className="grid grid-cols-2 gap-2">
