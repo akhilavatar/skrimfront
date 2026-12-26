@@ -1,7 +1,7 @@
 import { COLORS } from '../constants/colors';
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Type, Camera, Image as ImageIcon, Sparkles, Wand2, Plus, Globe, Users, Music, HelpCircle, BarChart3, Link2, Timer, Repeat, Star, Check, Smile } from 'lucide-react';
+import { X, Type, Camera, Image as ImageIcon, Sparkles, Wand2, Plus, Globe, Users, Music, HelpCircle, BarChart3, Link2, Timer, Repeat, Star, Check, Smile, Box } from 'lucide-react';
 import { SKRIM_REACTIONS } from '../lib/mock/mockData';
 import { SPARK_MOODS } from '../lib/mock/skrimAlgorithm';
 import { MusicPicker } from './MusicPicker';
@@ -20,6 +20,8 @@ import { moodInfo } from '../lib/moods';
 import { readSparkPrefs, saveSparkPrefs } from '../lib/pulse/round6';
 import { getFollowing, getFollowers } from '../lib/userProfileApi';
 import { resolveMyUserId } from '../lib/mock/skrimAlgorithm';
+import { STICKER_3D_IDS, STICKER_3D_META, STICKER_SPOTS, MAX_STICKERS_3D, type Sticker3DId } from '../lib/three/stickerList';
+import { Sticker3DLayer } from './three/Sticker3DLayer';
 
 // Resolves raw @handles typed into a Spark against mockUsers so a mention
 // signal can carry a real display name and avatar. Dedupes by handle
@@ -162,8 +164,11 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
 
   // ── New sticker state ──────────────────────────────────────────────────
   const [activeStickerPanel, setActiveStickerPanel] = useState<
-    'qna' | 'quiz' | 'slider' | 'link' | 'countdown' | 'addYours' | null
+    'qna' | 'quiz' | 'slider' | 'link' | 'countdown' | 'addYours' | 'threeD' | null
   >(null);
+
+  // 3D round S1: up to 3 of SkrimChat's own 3D stickers.
+  const [stickers3d, setStickers3d] = useState<Sticker3DId[]>([]);
 
   // Q&A sticker
   const [qnaPrompt, setQnaPrompt] = useState('Ask me anything!');
@@ -450,6 +455,8 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
       pollSticker: quizEnabled ? { question: quizQuestion.trim(), options: quizOptions.map(o => o.trim()).filter(Boolean).slice(0, 4) } : undefined,
       sliderSticker: sliderEnabled ? { emoji: sliderEmoji, prompt: sliderPrompt.trim() || 'Rate this!' } : undefined,
       linkSticker: linkEnabled ? { url: linkUrl.trim(), label: linkLabel.trim() || 'Tap to view' } : undefined,
+      // 3D round S1: sent to the server as decorations.sticker3d.
+      stickers3d: stickers3d.length ? stickers3d.map((id, i) => ({ id, x: STICKER_SPOTS[i][0], y: STICKER_SPOTS[i][1], size: 1, spin: true })) : undefined,
       countdownSticker: countdownEnabled ? {
         label: countdownLabel.trim() || 'Countdown',
         targetMs: new Date(countdownTarget).getTime(),
@@ -616,7 +623,8 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
   // ── Medium round 5 (SPK-B02): sticker buttons and their edit panel ─────
   // The sticker state above existed but nothing ever opened a panel, so
   // Q&A, quiz, slider, link and countdown stickers could never be added.
-  const stickerButtons: Array<{ id: 'qna' | 'quiz' | 'slider' | 'link' | 'countdown' | 'addYours'; label: string; Icon: any; on: boolean }> = [
+  const stickerButtons: Array<{ id: 'qna' | 'quiz' | 'slider' | 'link' | 'countdown' | 'addYours' | 'threeD'; label: string; Icon: any; on: boolean }> = [
+    { id: 'threeD', label: '3D', Icon: Box, on: stickers3d.length > 0 },
     { id: 'qna', label: 'Question', Icon: HelpCircle, on: qnaEnabled },
     { id: 'quiz', label: 'Poll', Icon: BarChart3, on: quizEnabled },
     { id: 'slider', label: 'Slider', Icon: Smile, on: sliderEnabled },
@@ -683,6 +691,7 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
         if (!addYoursPrompt.trim()) { setStickerError('Write a prompt for others to add to.'); return; }
         setAddYoursEnabled(true); break;
       }
+      case 'threeD': break;
     }
     setActiveStickerPanel(null);
   };
@@ -694,6 +703,7 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
       case 'link': setLinkEnabled(false); break;
       case 'countdown': setCountdownEnabled(false); break;
       case 'addYours': setAddYoursEnabled(false); break;
+      case 'threeD': setStickers3d([]); break;
     }
     setStickerError(null);
     setActiveStickerPanel(null);
@@ -736,6 +746,28 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
         {activeStickerPanel === 'countdown' && (<>
           <input className={inputCls} maxLength={60} value={countdownLabel} onChange={e => setCountdownLabel(e.target.value)} placeholder="Countdown" aria-label="Countdown name" />
           <input className={inputCls} type="datetime-local" value={countdownTarget} onChange={e => setCountdownTarget(e.target.value)} aria-label="Countdown ends" />
+        </>)}
+        {activeStickerPanel === 'threeD' && (<>
+          <div role="group" aria-label="3D stickers, pick up to 3" className="grid grid-cols-4 gap-2">
+            {STICKER_3D_IDS.map((id) => {
+              const picked = stickers3d.includes(id);
+              const full = !picked && stickers3d.length >= MAX_STICKERS_3D;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  disabled={full}
+                  aria-pressed={picked}
+                  onClick={() => setStickers3d((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id].slice(0, MAX_STICKERS_3D)))}
+                  className={`min-h-16 rounded-2xl flex flex-col items-center justify-center gap-0.5 border text-white disabled:opacity-40 ${picked ? 'bg-neon-purple/30 border-neon-purple' : 'bg-black/40 border-white/10'}`}
+                >
+                  <span className="text-2xl" aria-hidden="true">{STICKER_3D_META[id].emoji}</span>
+                  <span className="text-[10px] font-bold">{STICKER_3D_META[id].label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[10px] text-white/40">Pick up to 3. They turn gently in 3D for viewers whose phones can show 3D, and show as emoji on other phones.</p>
         </>)}
         {activeStickerPanel === 'addYours' && (
           <input className={inputCls} maxLength={150} value={addYoursPrompt} onChange={e => setAddYoursPrompt(e.target.value)} placeholder="Show your workspace" aria-label="Add Yours prompt" />
@@ -1097,6 +1129,7 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
                  onTimeUpdate={handleTimeUpdate}
                  onError={() => console.log('SparkCreator preview error')}
                />
+               <Sticker3DLayer stickers={stickers3d.map((id, i) => ({ id, x: STICKER_SPOTS[i][0], y: STICKER_SPOTS[i][1], size: 1, spin: true }))} />
                <div className="absolute top-[80px] right-4 bg-black/60 backdrop-blur-md px-2 py-1 rounded flex items-center border border-white/10 z-10 shadow-lg">
                  <span className="text-[10px] uppercase font-bold text-white tracking-wider">{isVideoMuted ? '🔇 Muted' : '🔊 Audio On'}</span>
                </div>
@@ -1114,6 +1147,8 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
                    `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturation}%)`
                  ].filter(Boolean).join(' ')
                }} />
+               {/* 3D round S1: preview of the picked 3D stickers. */}
+               <Sticker3DLayer stickers={stickers3d.map((id, i) => ({ id, x: STICKER_SPOTS[i][0], y: STICKER_SPOTS[i][1], size: 1, spin: true }))} />
                {showTextOverlay && (
                  <motion.div 
                    drag 
