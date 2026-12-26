@@ -1,8 +1,5 @@
 import { COLORS } from '../constants/colors';
-import { Scene3D } from './three';
-import { VOICE_ROOM_3D_KEY } from '../lib/threeD';
 import { roomShape } from '../lib/three/voiceRoomMath';
-import type { VoiceRoom3DData } from '../lib/three/voiceRoom';
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Mic, MicOff, MoreVertical, LogOut, Hand, Smile, Volume2, Users as UsersIcon, Settings, Check, Lock, Play, ChevronLeft } from 'lucide-react';
@@ -16,7 +13,6 @@ import {
 import { callEngine } from "../lib/e2e/calling/callEngine";
 
 // 3D round W2: the 3D room's code loads only when someone turns 3D on.
-const loadVoiceRoom3D = () => import('../lib/three/voiceRoom');
 
 const PRESET_ATMOSPHERES: Record<string, string[]> = {
   nebula: [COLORS.primary.neonPurpleGradient, COLORS.primary.neonPurple, COLORS.primary.neonBlue],
@@ -1697,13 +1693,8 @@ function MainRoom({ room }: { room: VoiceRoomData }) {
     [room.speakers],
   );
 
-  // 3D round W2: what the 3D room shows (initials, who talks, mutes, hands; no photos).
-  const room3D = useMemo<VoiceRoom3DData>(() => ({
-    shape: roomShape(room.roomType),
-    color: PRESET_ATMOSPHERES[room.atmosphere]?.[0] || COLORS.primary.neonPurple,
-    speakers: room.speakers.map((s) => ({ id: s.id, initial: s.initial, host: s.role === 'host', speaking: s.speaking, muted: s.muted })),
-    listeners: room.listeners.map((l) => ({ id: l.id, initial: l.initial, handRaised: l.handRaised })),
-  }), [room.roomType, room.atmosphere, room.speakers, room.listeners]);
+  // 2.5D round 12: the middle of the room matches its format (campfire, round table or stage).
+  const shape = roomShape(room.roomType);
 
   const speakerPositions = useMemo(() => {
     return room.speakers.map((s, i) => {
@@ -1802,16 +1793,7 @@ function MainRoom({ room }: { room: VoiceRoomData }) {
 
       {/* Campfire Stage */}
       <div className="flex-1 relative flex items-center justify-center w-full min-h-[360px]">
-        {/* 3D round W2: the room in 3D, one tap away (starts off, since rooms can run for hours). */}
-        <Scene3D<VoiceRoom3DData>
-          load={loadVoiceRoom3D}
-          data={room3D}
-          prefKey={VOICE_ROOM_3D_KEY}
-          prefDefault={false}
-          height={340}
-          bg="#08061a"
-          label={`${room.title}: ${room.speakers.length} ${room.speakers.length === 1 ? 'speaker' : 'speakers'} and ${room.totalListeners} listening.${room.speakers.filter((s) => s.speaking && !s.muted).map((s) => ` ${s.name} is talking.`).join('')}`}
-          fallback={(
+        {/* 2.5D round 12: the room on every device; the middle matches the room's format. */}
                 <div className="relative w-[320px] h-[320px]">
           {/* Center Campfire */}
           <motion.div
@@ -1822,7 +1804,9 @@ function MainRoom({ room }: { room: VoiceRoomData }) {
             }}
             className="absolute top-1/2 left-1/2 z-20"
           >
-            <Campfire intensity={intensity} isEnding={isEnding} />
+            {shape === 'campfire'
+              ? <Campfire intensity={intensity} isEnding={isEnding} />
+              : <RoomCentre shape={shape} color={atmColor} isEnding={isEnding} />}
           </motion.div>
 
           {/* Speakers */}
@@ -1867,8 +1851,6 @@ function MainRoom({ room }: { room: VoiceRoomData }) {
             );
           })}
         </div>
-          )}
-        />
       </div>
 
       {/* Listener Divider & Section */}
@@ -1890,11 +1872,14 @@ function MainRoom({ room }: { room: VoiceRoomData }) {
                 key={listener.id}
                 initial={{ opacity: 0, scale: 0.5, y: 10 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
-                className="shrink-0 w-10 h-10 rounded-full bg-skrim-glass flex items-center justify-center border border-white/5 shadow-md"
+                className="relative shrink-0 w-10 h-10 rounded-full bg-skrim-glass flex items-center justify-center border border-white/5 shadow-md"
               >
                 <span className="text-white/60 text-sm font-bold">
                   {listener.initial}
                 </span>
+                {listener.handRaised && (
+                  <span className="absolute -top-1 -right-1 text-xs" role="img" aria-label="Hand raised">✋</span>
+                )}
               </motion.div>
             ))}
             {room.listeners.length > 8 && (
@@ -2027,5 +2012,41 @@ export function VoiceRoom() {
         {status === "summary" && <RoomSummary />}
       </motion.div>
     </AnimatePresence>
+  );
+}
+
+/**
+ * 2.5D round 12 — the middle of a round-table or stage room, drawn flat with
+ * depth (CSS): a glossy round table with a soft shadow, or a raised stage
+ * with two spotlights, in the room's atmosphere colour. (Campfire rooms keep
+ * the campfire.)
+ */
+function RoomCentre({ shape, color, isEnding }: { shape: 'roundtable' | 'stage'; color: string; isEnding: boolean }) {
+  if (shape === 'roundtable') {
+    return (
+      <div className="relative w-[120px] h-[120px] flex items-center justify-center" aria-hidden="true" style={{ opacity: isEnding ? 0.4 : 1 }}>
+        <div className="absolute w-[112px] h-[44px] rounded-[50%] bg-black/50 blur-md translate-y-8" />
+        <div className="absolute w-[110px] h-[56px] rounded-[50%] translate-y-2" style={{ background: '#3b2416' }} />
+        <div
+          className="absolute w-[110px] h-[56px] rounded-[50%]"
+          style={{ background: `radial-gradient(ellipse at 40% 30%, #a0714f, #6b4428 70%)`, boxShadow: `0 0 24px ${color}55, inset 0 2px 6px rgba(255,255,255,0.25)` }}
+        />
+        <div className="absolute w-8 h-3 rounded-[50%] -translate-y-1" style={{ background: color, boxShadow: `0 0 16px ${color}` }} />
+      </div>
+    );
+  }
+  return (
+    <div className="relative w-[140px] h-[120px] flex items-end justify-center" aria-hidden="true" style={{ opacity: isEnding ? 0.4 : 1 }}>
+      <div className="absolute bottom-0 w-[130px] h-[18px] rounded-[50%] bg-black/50 blur-md" />
+      <div className="absolute bottom-2 w-[124px] h-[26px] rounded-md" style={{ background: 'linear-gradient(180deg,#2b2440,#15111f)', boxShadow: `inset 0 2px 0 ${color}` }} />
+      <div className="absolute bottom-[34px] w-[124px] h-[10px] rounded-[50%]" style={{ background: '#3a3156' }} />
+      {[-38, 38].map((dx) => (
+        <div
+          key={dx}
+          className="absolute bottom-[38px] w-[60px] h-[70px]"
+          style={{ left: `calc(50% + ${dx}px - 30px)`, background: `linear-gradient(180deg, ${color}66, transparent)`, clipPath: 'polygon(40% 0, 60% 0, 100% 100%, 0 100%)', filter: 'blur(2px)' }}
+        />
+      ))}
+    </div>
   );
 }
