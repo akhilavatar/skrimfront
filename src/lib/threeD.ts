@@ -1,6 +1,10 @@
 /**
  * 3D rounds J1/R1 — whether this phone should get 3D, and each section's
- * remembered 2D/3D choice. Shared by Jyotish Mitra and Skrim Rail.
+ * remembered 2D/3D choice.
+ *
+ * 2.5D rounds 1–14: most views are now flat drawings with depth that show on
+ * every device. Real 3D is left only behind optional buttons (Skrim Rail's
+ * tilted map, the birth sky dome, the Nakshatra star globe) and in games.
  *
  * No 3D when the phone asks for reduced motion, looks slow (2 or fewer cores,
  * or 2 GB or less memory) or has no WebGL.
@@ -54,26 +58,9 @@ export function reducedMotion(): boolean {
   try { return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
 }
 
-// 3D round G1 — each new section remembers its own 2D/3D choice.
+// 3D round G1 — Identity and Spark keep their own "flat / with depth" choice.
 export const IDENTITY_3D_KEY = 'skrim_identity_3d';
-export const COINS_3D_KEY = 'skrim_coins_3d';
-export const ORBIT_3D_KEY = 'skrim_orbit_3d';
 export const SPARK_3D_KEY = 'skrim_spark_3d';
-export const WORLDS_3D_KEY = 'skrim_worlds_3d';
-/** Voice rooms can run for hours, so their 3D view starts off (see W2). */
-export const VOICE_ROOM_3D_KEY = 'skrim_voice_room_3d';
-
-let threePromise: Promise<unknown> | null = null;
-/**
- * Start downloading three.js now, so a 3D view that is about to open (the
- * reward chest, for one) can show at once. Safe to call many times; does
- * nothing on phones that won't get 3D.
- */
-export function preloadThree(): Promise<unknown> | null {
-  if (!can3D()) return null;
-  if (!threePromise) threePromise = import('three').catch(() => { threePromise = null; return null; });
-  return threePromise;
-}
 
 /** iPhones (Safari and the app) ask permission before a page may read the phone's tilt. */
 export function motionNeedsPermission(): boolean {
