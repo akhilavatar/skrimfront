@@ -143,6 +143,8 @@ export interface PulsePostView {
   mediaAlt?: string | null;
   /** PUL-P-I05: link card kept on the post. */
   linkPreview?: PulseLinkPreview | null;
+  /** 3D round S3: frame with depth around a photo post. */
+  frame3d?: string | null;
 }
 
 export interface PulseLinkPreview { url: string; title: string; description?: string; siteName?: string; imageUrl?: string }
@@ -179,6 +181,8 @@ export interface CreatePulsePostInput {
   taggedUserIds?: string[];
   mediaAlt?: string;
   linkPreview?: PulseLinkPreview;
+  /** 3D round S3: frame around a single-photo post. */
+  frame3d?: string;
 }
 
 /** POST /posts */
@@ -1413,6 +1417,7 @@ export function pulsePostViewToLegacyShape(view: PulsePostView, myUserId: string
     editedAt: view.editedAt ? new Date(view.editedAt).getTime() : undefined,
     imageAlt: view.mediaAlt || undefined,
     linkPreview: view.linkPreview || undefined,
+    frame3d: view.frame3d || undefined,
   };
 
   if (view.kind === "article") {

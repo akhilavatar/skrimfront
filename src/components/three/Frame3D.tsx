@@ -50,4 +50,10 @@ export function Frame3D({ frame, children, fill = false, maxDeg = 6, prefKey = S
   );
 }
 
+/** 3D round S3: just the frame's edge over a photo, flat (for the feed, where many posts scroll by). */
+export function FrameEdge({ frame }: { frame: unknown }) {
+  if (!isFrame3D(frame)) return null;
+  return <div aria-hidden="true" className="absolute inset-0 pointer-events-none z-[5]" style={frameStyle(frame)} />;
+}
+
 export default Frame3D;

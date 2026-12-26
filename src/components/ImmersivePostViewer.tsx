@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Frame3D } from './three/Frame3D';
 import { motion, AnimatePresence } from 'motion/react';
 import { COLORS } from '../constants/colors';
 import { X, Heart, MessageCircle, Share, Music, Send, Link as LinkIcon, Zap, Shield, SmilePlus, Bookmark, Trash2, Pencil, Volume2, VolumeX, Repeat } from 'lucide-react';
@@ -743,11 +744,14 @@ export function ImmersivePostViewer({ initialIndex, type, urls, user, users, onC
                   );
                 })()
               ) : (
+                // 3D round S3: a framed photo post leans a little with the phone when opened.
+                <Frame3D frame={currentPost?.frame3d} fill maxDeg={5}>
                 <img
                   src={currentUrl || currentPost?.thumbnail || currentPost?.image || null}
                   alt="post"
                   className="w-full h-full object-cover pointer-events-none"
                 />
+                </Frame3D>
               )
             )}
 

@@ -5,7 +5,8 @@ import { getLinkPreview, listPulseDrafts, savePulseDraft, deletePulseDraft, draf
 import type { PulseLinkPreview } from '../lib/pulseContentApi';
 import { muteUser as muteUserReal, blockUser as blockUserReal } from '../lib/privacyApi';
 import { SponsoredCard } from '../components/ads/SponsoredCard';
-import { decorationsFromSpark } from '../lib/sparkDecorations';
+import { decorationsFromSpark, FRAME_3D_IDS, isFrame3D, type Frame3D as Frame3DId } from '../lib/sparkDecorations';
+import { FRAME_3D_META, FrameEdge } from '../components/three/Frame3D';
 import { COLORS } from '../constants/colors';
 import { WelcomeCard } from '../components/WelcomeCard';
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
@@ -1479,6 +1480,8 @@ function ImagePost({ post, onLike, onComment, onShare, onSave, onReact, navigate
         {!shape.fitsExactly && <FrameBackdrop src={post.image} />}
         <img src={post.image || null} alt={typeof post.imageAlt === 'string' ? post.imageAlt : ''} loading="lazy" onLoad={shape.onImgLoad}
           className={`relative w-full h-full ${shape.fitsExactly ? 'object-cover' : 'object-contain'} transition-transform duration-500 group-hover:scale-105 pointer-events-none`} />
+        {/* 3D round S3: the post's frame, flat in the feed (it leans when the post is opened). */}
+        <FrameEdge frame={post.frame3d} />
         
         {/* Music Badge with Play/Mute controls */}
         {(post.music || post.audioContext) && (
@@ -2229,6 +2232,8 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
   const [linkLoading, setLinkLoading] = useState(false);
   const [dismissedLinks, setDismissedLinks] = useState<string[]>([]);
   const [altById, setAltById] = useState<Record<string, string>>({});
+  // 3D round S3: a frame with depth around a single-photo post.
+  const [postFrame3d, setPostFrame3d] = useState<Frame3DId | null>(null);
   const [altEditingId, setAltEditingId] = useState<string | null>(null);
   const resumeAfterUndoRef = useRef(false);
   const counter = charCounter(text.length);
@@ -2260,7 +2265,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
     setMediaLimitWarning(null);
     setLinkPreview(null);
     setDismissedLinks([]);
-    setAltById({});
+    setAltById({}); setPostFrame3d(null);
     setAltEditingId(null);
     setVideoDuration(0);
     setVideoTrimStart(0);
@@ -2685,7 +2690,7 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
     } else if (images.length > 1) {
       newPost = { ...base, type: 'multi_image', images, image: images[0], caption: text, imageAlt: firstImageAlt };
     } else if (images.length === 1) {
-      newPost = { ...base, type: 'image', image: images[0], caption: text, imageAlt: firstImageAlt };
+      newPost = { ...base, type: 'image', image: images[0], caption: text, imageAlt: firstImageAlt, ...(postFrame3d ? { frame3d: postFrame3d } : {}) };
     } else {
       newPost = { ...base, type: 'text', text, bgColor: bgColor || undefined };
     }
@@ -2892,6 +2897,24 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
                         <span className="text-white/40 text-[11px]">Read out by screen readers, and shown if the photo can't load.</span>
                         <button type="button" onClick={() => setAltEditingId(null)} className="min-h-9 px-3 rounded-full bg-neon-purple text-white text-xs font-bold">Done</button>
                       </div>
+                    </div>
+                  )}
+                  {/* 3D round S3: a frame for a single-photo post. */}
+                  {media.length === 1 && media[0].kind === 'image' && (
+                    <div role="radiogroup" aria-label="Frame" className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-white/50 text-[11px] font-bold mr-1">Frame</span>
+                      {([null, ...FRAME_3D_IDS] as const).map((id) => (
+                        <button
+                          key={id ?? 'none'}
+                          type="button"
+                          role="radio"
+                          aria-checked={postFrame3d === id}
+                          onClick={() => setPostFrame3d(id)}
+                          className={`min-h-9 px-3 rounded-full text-[11px] font-bold border ${postFrame3d === id ? 'bg-neon-purple/30 border-neon-purple text-white' : 'bg-white/5 border-white/10 text-white/70'}`}
+                        >
+                          {id ? FRAME_3D_META[id].label : 'None'}
+                        </button>
+                      ))}
                     </div>
                   )}
                   {mediaLimitWarning && (
@@ -5510,6 +5533,8 @@ export default function PulseScreen() {
     ])) as string[];
     // Improvements round 6: photo description (PUL-P-I06) and link card (PUL-P-I05).
     const mediaAlt = mediaKind === 'image' && typeof newPost.imageAlt === 'string' && newPost.imageAlt.trim() ? newPost.imageAlt.trim().slice(0, 500) : undefined;
+    // 3D round S3: a frame for a single-photo post.
+    const frame3d = mediaKind === 'image' && newPost.type === 'image' && isFrame3D(newPost.frame3d) ? newPost.frame3d : undefined;
     const lp = newPost.linkPreview;
     const linkPreview = lp && typeof lp.url === 'string' && lp.url.startsWith('https://') && lp.title
       ? { url: lp.url, title: String(lp.title).slice(0, 200), ...(lp.description ? { description: String(lp.description).slice(0, 400) } : {}), ...(lp.siteName ? { siteName: String(lp.siteName).slice(0, 100) } : {}), ...(typeof lp.imageUrl === 'string' && lp.imageUrl.startsWith('https://') ? { imageUrl: lp.imageUrl } : {}) }
@@ -5517,6 +5542,7 @@ export default function PulseScreen() {
     return {
       caption, mediaUrl, mediaKind, audioContext, mood, bgColor, music, muteOriginal,
       ...(mediaAlt ? { mediaAlt } : {}),
+      ...(frame3d ? { frame3d } : {}),
       ...(linkPreview ? { linkPreview } : {}),
       ...(pollOptions && pollOptions.length >= 2 ? { pollOptions } : {}),
       ...(unlockAt ? { unlockAt } : {}),
