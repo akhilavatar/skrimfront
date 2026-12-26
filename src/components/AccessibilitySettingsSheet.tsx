@@ -7,15 +7,17 @@ import { SettingSwitch } from './ui/SettingSwitch';
 import { SettingsHeader } from './settings/SettingsHeader';
 import { threeDBlock, type ThreeDBlock } from '../lib/threeD';
 
-// Why the 3D views (Jyotish Mitra, Skrim Rail, coins, Orbit, Worlds…) are off
-// on this device, and how to turn them on, in plain words.
+// 2.5D round 1: the depth views (charts, wheels, maps, chests, rings…) now
+// show on every device. What changes with the device is motion: when it asks
+// for less motion, nothing spins, drifts or tilts by itself. A few views also
+// have an optional "3D" button, which needs WebGL and a faster device.
 const THREE_D_OFF: Record<ThreeDBlock, string> = {
   'reduced-motion':
-    'Off, because this device asks for less motion. On Windows: Settings > Accessibility > Visual effects > turn on Animation effects. On a Mac: System Settings > Accessibility > Display > turn off Reduce motion. On a phone: turn off Reduce motion (iPhone) or Remove animations (Android). Then reload the app.',
-  'few-cores': 'Off, because this device looks too slow for 3D (2 or fewer processor cores). The flat views are used instead.',
-  'low-memory': 'Off, because this device has 2 GB of memory or less. The flat views are used instead.',
+    'This device asks for less motion, so nothing spins, drifts or tilts by itself; you can still drag and tap. To turn motion on: on Windows, Settings > Accessibility > Visual effects > Animation effects. On a Mac, System Settings > Accessibility > Display > turn off Reduce motion. On a phone, turn off Reduce motion (iPhone) or Remove animations (Android). Then reload the app.',
+  'few-cores': 'Motion is on. The optional "3D" buttons are hidden, because this device looks too slow for 3D (2 or fewer processor cores).',
+  'low-memory': 'Motion is on. The optional "3D" buttons are hidden, because this device has 2 GB of memory or less.',
   'no-webgl':
-    'Off, because this browser can\'t draw 3D (WebGL is off). In Chrome: Settings > System > turn on "Use graphics acceleration when available", then restart Chrome. chrome://gpu shows whether WebGL works.',
+    'Motion is on. The optional "3D" buttons are hidden, because this browser can\'t draw 3D (WebGL is off). In Chrome: Settings > System > turn on "Use graphics acceleration when available", then restart Chrome.',
 };
 
 interface Props {
@@ -164,13 +166,13 @@ export function AccessibilitySettingsSheet({ isOpen, onClose, onBack }: Props) {
                 />
               </div>
 
-              {/* 3D views: on, or why not on this device. */}
+              {/* 2.5D round 1: depth and motion, and why motion or the 3D buttons are off here. */}
               <div data-testid="a11y-3d-status" className="p-4 bg-white/5 border border-white/10 rounded-2xl flex gap-3">
                 <Box className="w-5 h-5 text-neon-blue shrink-0" aria-hidden />
                 <div>
-                  <p className="text-sm font-bold text-white">3D views</p>
+                  <p className="text-sm font-bold text-white">Depth and motion</p>
                   <p className="text-xs text-white/60 leading-relaxed mt-0.5">
-                    {block3D ? THREE_D_OFF[block3D] : 'On for this device. Each 3D view also has a "2D view" button.'}
+                    {block3D ? THREE_D_OFF[block3D] : 'On for this device. Charts, wheels and maps have depth and gentle motion, and a few views also have a "3D" button.'}
                   </p>
                 </div>
               </div>
