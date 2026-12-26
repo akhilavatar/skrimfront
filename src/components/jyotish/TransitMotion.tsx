@@ -2,17 +2,22 @@
  * 3D round J5 — "Planets moving over your chart": the moving transits view
  * on the Transits tab, with a date slider, play/pause, a range choice (1
  * month, 6 months, 1 year from today) and the day's events (sign changes,
- * a planet meeting a birth planet). Shown only on phones that can run 3D;
- * the existing lists below it stay as they are.
+ * a planet meeting a birth planet). The existing lists below it stay.
+ *
+ * 2.5D round 3: drawn flat with depth (SVG wheel) instead of 3D, so it shows
+ * on every phone and laptop. Today's planets slide round the wheel over the
+ * faint birth planets; retrograde planets leave a short trail so the loop
+ * shows. Play is hidden when the device asks for less motion.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { Scene3D, can3D } from './Scene3D';
 import { getTransitPath, GRAHA_SHORT, RASHI_NAMES, formatDay, type GrahaId, type TransitPathReport } from '../../lib/jyotishApi';
 import { sampleDate, transitEvents, type GrahaKey, type TransitEvent } from '../../lib/jyotish3d/transitMath';
-import type { TransitData } from '../../lib/jyotish3d/transit';
 import { reducedMotion } from '../../lib/threeD';
+import { SvgZodiacWheel, type WheelPlanet } from '../depth';
+import { GRAHA_COLOURS } from '../../lib/jyotish3d/wheelMath';
 
-const loadTransit = () => import('../../lib/jyotish3d/transit');
+/** How many days of trail a retrograde planet leaves behind it. */
+const TRAIL_DAYS = 14;
 const RANGES = { month: 31, half: 183, year: 365 } as const;
 type Range = keyof typeof RANGES;
 const NAMES: Record<string, string> = { sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu' };
@@ -21,7 +26,6 @@ const todayIst = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0
 type Words = (key: string, english: string) => string;
 
 export function TransitMotion({ id, ui }: { id: string; ui: Words }) {
-  const [able] = useState(can3D);
   const [range, setRange] = useState<Range>('half');
   const [rep, setRep] = useState<TransitPathReport | null>(null);
   const [failed, setFailed] = useState(false);
@@ -29,7 +33,6 @@ export function TransitMotion({ id, ui }: { id: string; ui: Words }) {
   const [playing, setPlaying] = useState(false);
 
   useEffect(() => {
-    if (!able) return;
     let live = true;
     setRep(null);
     setFailed(false);
@@ -39,7 +42,7 @@ export function TransitMotion({ id, ui }: { id: string; ui: Words }) {
       .then((r) => { if (live) setRep(r); })
       .catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [id, range, able]);
+  }, [id, range]);
 
   const count = rep?.path.count ?? 1;
   useEffect(() => {
@@ -60,25 +63,29 @@ export function TransitMotion({ id, ui }: { id: string; ui: Words }) {
   }, [rep]);
   const marks = useMemo(() => events.filter((e) => e.graha !== 'moon').slice(0, 80), [events]);
 
-  const sceneData = useMemo<TransitData | null>(() => {
+  const wheel = useMemo<{ refLon: number; planets: WheelPlanet[]; trails: Record<string, number[]> } | null>(() => {
     if (!rep) return null;
     const ids = Object.keys(rep.path.grahas) as GrahaId[];
-    return {
-      key: `${id}:${rep.path.from}:${rep.path.count}`,
-      refLon: rep.lagna ?? (rep.moonRashi - 1) * 30,
-      lagnaLon: rep.lagna,
-      rashiNames: RASHI_NAMES,
-      lagnaWord: ui('ui.3d.lagna', 'Lagna'),
-      natal: ids.map((g) => ({ id: g, short: GRAHA_SHORT[g], lon: rep.natal[g] })),
-      lons: Object.fromEntries(ids.map((g) => [g, rep.path.grahas[g].lon])),
-      retro: Object.fromEntries(ids.map((g) => [g, rep.path.grahas[g].retro])),
-      shorts: Object.fromEntries(ids.map((g) => [g, GRAHA_SHORT[g]])),
-      day,
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- ui is a new function each render
-  }, [rep, day, id]);
+    const planets: WheelPlanet[] = [
+      // Faint birth planets, in their planet's colour.
+      ...ids.map((g) => ({ id: `natal_${g}`, short: GRAHA_SHORT[g], lon: rep.natal[g], faint: true, colour: GRAHA_COLOURS[g] })),
+      ...ids.map((g) => {
+        const p = rep.path.grahas[g];
+        return { id: g, short: GRAHA_SHORT[g], lon: p.lon[Math.min(day, p.lon.length - 1)], retro: !!p.retro[Math.min(day, p.retro.length - 1)] && g !== 'rahu' && g !== 'ketu' };
+      }),
+    ];
+    const trails: Record<string, number[]> = {};
+    for (const g of ids) {
+      if (g === 'moon' || g === 'rahu' || g === 'ketu') continue;
+      const p = rep.path.grahas[g];
+      const from = Math.max(0, day - TRAIL_DAYS);
+      const back = p.retro.slice(from, day + 1);
+      if (back.some((r) => r)) trails[g] = p.lon.slice(from, day + 1);
+    }
+    return { refLon: rep.lagna ?? (rep.moonRashi - 1) * 30, planets, trails };
+  }, [rep, day]);
 
-  if (!able || failed) return null;
+  if (failed) return null;
 
   const dateIso = rep ? sampleDate(rep.path.from, rep.path.stepDays, day) : todayIst();
   const todays = events.filter((e) => e.day === day);
@@ -97,16 +104,18 @@ export function TransitMotion({ id, ui }: { id: string; ui: Words }) {
           </button>
         ))}
       </div>
-      {!sceneData ? (
-        <div className="h-72 rounded-2xl bg-white/5 animate-pulse" role="status" aria-label={ui('ui.3d.loading', 'Loading 3D…')} />
+      {!wheel ? (
+        <div className="h-72 rounded-2xl bg-white/5 animate-pulse" role="status" aria-label={ui('ui.3d.transit_label', 'Transits over the birth chart')} />
       ) : (
-        <Scene3D
-          load={loadTransit}
-          data={sceneData}
-          height={340}
-          t={ui}
-          label={`${ui('ui.3d.transit_label', 'Transits over the birth chart')}, ${formatDay(dateIso)}`}
-          fallback={null}
+        <SvgZodiacWheel
+          refLon={wheel.refLon}
+          lagnaLon={rep?.lagna ?? null}
+          lagnaWord={ui('ui.3d.lagna', 'Lagna')}
+          rashiNames={RASHI_NAMES}
+          planets={wheel.planets}
+          trails={wheel.trails}
+          resetLabel={ui('ui.3d.reset', 'Reset view')}
+          label={`${ui('ui.3d.transit_label', 'Transits over the birth chart')}, ${formatDay(dateIso)}: ${wheel.planets.filter((p) => !p.faint).map((p) => `${NAMES[p.id] ?? p.id} ${RASHI_NAMES[Math.floor((((p.lon % 360) + 360) % 360) / 30)]}${p.retro ? ' ℞' : ''}`).join(', ')}`}
         />
       )}
       {rep && (
