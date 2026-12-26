@@ -8,20 +8,17 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, HelpCircle, Info } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
-import { KundliChart, type ChartStyle } from '../components/jyotish/KundliChart';
+import type { ChartStyle } from '../components/jyotish/KundliChart';
 import { NamingCard } from '../components/jyotish/NamingCard';
 import { ExplainSheet, isExpertMode, type ExplainTarget } from '../components/jyotish/ExplainSheet';
 import { formatDegrees, getProfileChart, GRAHA_SHORT, NAKSHATRA_NAMES, RASHI_NAMES, type BirthChart, type BirthProfile } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
-import { Scene3D, can3D } from '../components/jyotish/Scene3D';
-import type { WheelData } from '../lib/jyotish3d/wheel';
-import type { BoardData } from '../lib/jyotish3d/board';
 import { BirthSky } from '../components/jyotish/BirthSky';
+// 2.5D round 2: the wheel and the raised board are flat drawings with depth
+// (SVG and CSS), so they show on every phone and laptop.
+import { KundliBoard } from '../components/jyotish/KundliBoard';
+import { SvgZodiacWheel, PickButtons, type WheelPlanet } from '../components/depth';
 
-// 3D round J2: the 3D zodiac wheel, downloaded only when it is opened.
-const loadWheel = () => import('../lib/jyotish3d/wheel');
-// 3D round J3: the Kundli as a raised board (the 2D chart stays the fallback).
-const loadBoard = () => import('../lib/jyotish3d/board');
 const VIEW_KEY = 'skrim_jyotish_kundli_view';
 type KundliView = 'chart' | 'wheel';
 function savedView(): KundliView {
@@ -45,49 +42,24 @@ export default function JyotishKundliScreen() {
   const [explain, setExplain] = useState<ExplainTarget | null>(null);
   const [retry, setRetry] = useState(0);
   const [view, setView] = useState<KundliView>(savedView);
-  const [threeD] = useState(can3D);
   const expert = isExpertMode();
   const chooseView = (v: KundliView) => {
     setView(v);
     try { localStorage.setItem(VIEW_KEY, v); } catch { /* storage blocked */ }
   };
 
-  const wheelData = useMemo<WheelData | null>(() => {
+  const wheel = useMemo<{ refLon: number; lagnaLon: number | null; firstHouseRashi: number; planets: WheelPlanet[] } | null>(() => {
     if (!data) return null;
     const c = data.chart;
     const moon = c.grahas.find((g) => g.id === 'moon')!;
     const lagnaLon = c.lagna ? c.lagna.longitude : null;
     return {
-      key: `${data.profile.id}:${node}:${c.birth.utc}`,
       refLon: lagnaLon ?? (moon.rashi - 1) * 30,
       lagnaLon,
       firstHouseRashi: c.houses[0].rashi,
-      rashiNames: RASHI_NAMES,
-      nakshatraNames: NAKSHATRA_NAMES,
-      grahas: c.grahas.map((g) => ({ id: g.id, short: GRAHA_SHORT[g.id], lon: g.longitude, retro: g.retrograde && g.id !== 'rahu' && g.id !== 'ketu', combust: g.combust })),
-      lagnaWord: ui('ui.3d.lagna', 'Lagna'),
-      houseWord: ui('ui.3d.house_short', 'H'),
+      planets: c.grahas.map((g) => ({ id: g.id, short: GRAHA_SHORT[g.id], lon: g.longitude, retro: g.retrograde && g.id !== 'rahu' && g.id !== 'ketu', combust: g.combust })),
     };
-  }, [data, node, ui]);
-
-  const boardData = useMemo<BoardData | null>(() => {
-    if (!data) return null;
-    const c = data.chart;
-    return {
-      key: `${data.profile.id}:${node}:${c.birth.utc}:${style}`,
-      style,
-      houses: c.houses.map((h) => ({
-        house: h.house,
-        rashi: h.rashi,
-        grahas: h.grahas.map((id) => {
-          const g = c.grahas.find((x) => x.id === id);
-          return { id, short: GRAHA_SHORT[id], retro: !!g && g.retrograde && id !== 'rahu' && id !== 'ketu' };
-        }),
-      })),
-      rashiNames: RASHI_NAMES,
-      lagnaWord: c.lagna ? ui('ui.3d.lagna', 'Lagna') : ui('ui.3d.moon', 'Moon'),
-    };
-  }, [data, node, style, ui]);
+  }, [data, node]);
 
   const onWheelPick = (id: string) => {
     if (!data) return;
@@ -190,15 +162,13 @@ export default function JyotishKundliScreen() {
           </button>
         </div>
 
-        {threeD && (
-          <div className="flex gap-1 rounded-full bg-white/5 p-1 self-start" role="group" aria-label={ui('ui.3d.view_choice', 'Chart view')}>
-            {(['chart', 'wheel'] as const).map((v) => (
-              <button key={v} type="button" onClick={() => chooseView(v)} aria-pressed={view === v} className={`min-h-9 px-3 rounded-full text-xs font-bold ${view === v ? 'bg-white/15' : 'text-white/60'}`}>
-                {v === 'chart' ? ui('ui.3d.view_chart', 'Chart') : ui('ui.3d.view_wheel', '3D wheel')}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="flex gap-1 rounded-full bg-white/5 p-1 self-start" role="group" aria-label={ui('ui.3d.view_choice', 'Chart view')}>
+          {(['chart', 'wheel'] as const).map((v) => (
+            <button key={v} type="button" onClick={() => chooseView(v)} aria-pressed={view === v} className={`min-h-9 px-3 rounded-full text-xs font-bold ${view === v ? 'bg-white/15' : 'text-white/60'}`}>
+              {v === 'chart' ? ui('ui.3d.view_chart', 'Chart') : ui('ui.25d.view_wheel', 'Wheel')}
+            </button>
+          ))}
+        </div>
 
         <div className="flex items-center gap-2">
           <div className="flex gap-1 rounded-full bg-white/5 p-1" role="group" aria-label="Chart style">
@@ -213,31 +183,32 @@ export default function JyotishKundliScreen() {
           </button>
         </div>
 
-        {threeD && view === 'wheel' && wheelData ? (
-          <Scene3D
-            load={loadWheel}
-            data={wheelData}
-            height={380}
-            t={ui}
-            onPick={onWheelPick}
-            label={`${ui('ui.3d.wheel_label', 'Zodiac wheel')}: ${chart.grahas.map((g) => `${g.name} ${RASHI_NAMES[g.rashi - 1]} ${formatDegrees(g.degreeInRashi)}`).join(', ')}`}
-            fallback={<KundliChart chart={chart} style={style} onHouse={(house) => setExplain({ key: `house.${house}`, label: `House ${house}` })} />}
-          />
-        ) : threeD && boardData ? (
-          <Scene3D
-            load={loadBoard}
-            data={boardData}
-            height={360}
-            t={ui}
-            onPick={onWheelPick}
-            label={`${ui('ui.3d.board_label', 'Birth chart board')}: ${chart.houses.map((h) => `house ${h.house} ${RASHI_NAMES[h.rashi - 1]}${h.grahas.length ? ` ${h.grahas.join(' ')}` : ''}`).join('; ')}`}
-            fallback={<KundliChart chart={chart} style={style} onHouse={(house) => setExplain({ key: `house.${house}`, label: `House ${house}` })} />}
-          />
+        {view === 'wheel' && wheel ? (
+          <div className="flex flex-col gap-2">
+            <SvgZodiacWheel
+              refLon={wheel.refLon}
+              lagnaLon={wheel.lagnaLon}
+              firstHouseRashi={wheel.firstHouseRashi}
+              rashiNames={RASHI_NAMES}
+              nakshatraNames={NAKSHATRA_NAMES}
+              houseWord={ui('ui.3d.house_short', 'H')}
+              lagnaWord={chart.lagna ? ui('ui.3d.lagna', 'Lagna') : ui('ui.3d.moon', 'Moon')}
+              planets={wheel.planets}
+              onPick={onWheelPick}
+              resetLabel={ui('ui.3d.reset', 'Reset view')}
+              label={`${ui('ui.3d.wheel_label', 'Zodiac wheel')}: ${chart.grahas.map((g) => `${g.name} ${RASHI_NAMES[g.rashi - 1]} ${formatDegrees(g.degreeInRashi)}`).join(', ')}`}
+            />
+            <PickButtons
+              label={ui('ui.3d.wheel_label', 'Zodiac wheel')}
+              items={chart.grahas.map((g) => ({ id: `graha:${g.id}`, label: g.name }))}
+              onPick={onWheelPick}
+            />
+          </div>
         ) : (
-          <KundliChart chart={chart} style={style} onHouse={(house) => setExplain({ key: `house.${house}`, label: `House ${house}` })} />
+          <KundliBoard chart={chart} style={style} onHouse={(house) => setExplain({ key: `house.${house}`, label: `House ${house}` })} />
         )}
         <p className="text-[11px] text-white/40 text-center -mt-2">
-          {threeD && view === 'wheel' ? ui('ui.3d.wheel_hint', 'Drag to turn and tilt. Tap a planet or a sign to learn more. ℞ = retrograde') : threeD ? ui('ui.3d.board_hint', 'Drag to tilt the board. Tap a house to learn more. ℞ = retrograde') : 'ʀ = retrograde · ᶜ = combust (too close to the Sun)'}
+          {view === 'wheel' ? ui('ui.25d.wheel_hint', 'Drag round the wheel to turn it. Tap a planet or a sign to learn more. ℞ = retrograde') : 'ʀ = retrograde · ᶜ = combust (too close to the Sun)'}
         </p>
 
         {/* 3D round J4: the sky at birth (3D-capable phones only) */}
