@@ -85,8 +85,8 @@ ARG VITE_TURN_CREDENTIAL=
 ARG VITE_TURN_SERVERS=
 ENV VITE_TURN_URL=$VITE_TURN_URL VITE_TURN_USERNAME=$VITE_TURN_USERNAME VITE_TURN_CREDENTIAL=$VITE_TURN_CREDENTIAL VITE_TURN_SERVERS=$VITE_TURN_SERVERS
 
-# Skrim Rail: "true" shows its sidebar row and Discover card (see .env.example).
-ARG VITE_RAIL_ENABLED=
+# Skrim Rail: on by default (sidebar row and Discover card). "false" hides it (see .env.example).
+ARG VITE_RAIL_ENABLED=true
 ENV VITE_RAIL_ENABLED=$VITE_RAIL_ENABLED
 
 RUN npm run build

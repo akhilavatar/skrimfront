@@ -1,10 +1,22 @@
 import React from 'react';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { motion, AnimatePresence } from 'motion/react';
-import { Type, Zap, Eye, Check, Feather, Bold, Palette, Vibrate } from 'lucide-react';
+import { Type, Zap, Eye, Check, Feather, Bold, Palette, Vibrate, Box } from 'lucide-react';
 import { useSettingsStore, FontScale } from '../store/settingsStore';
 import { SettingSwitch } from './ui/SettingSwitch';
 import { SettingsHeader } from './settings/SettingsHeader';
+import { threeDBlock, type ThreeDBlock } from '../lib/threeD';
+
+// Why the 3D views (Jyotish Mitra, Skrim Rail, coins, Orbit, Worlds…) are off
+// on this device, and how to turn them on, in plain words.
+const THREE_D_OFF: Record<ThreeDBlock, string> = {
+  'reduced-motion':
+    'Off, because this device asks for less motion. On Windows: Settings > Accessibility > Visual effects > turn on Animation effects. On a Mac: System Settings > Accessibility > Display > turn off Reduce motion. On a phone: turn off Reduce motion (iPhone) or Remove animations (Android). Then reload the app.',
+  'few-cores': 'Off, because this device looks too slow for 3D (2 or fewer processor cores). The flat views are used instead.',
+  'low-memory': 'Off, because this device has 2 GB of memory or less. The flat views are used instead.',
+  'no-webgl':
+    'Off, because this browser can\'t draw 3D (WebGL is off). In Chrome: Settings > System > turn on "Use graphics acceleration when available", then restart Chrome. chrome://gpu shows whether WebGL works.',
+};
 
 interface Props {
   isOpen: boolean;
@@ -30,6 +42,8 @@ export function AccessibilitySettingsSheet({ isOpen, onClose, onBack }: Props) {
   // Round 14 (IDN-B23): Esc goes back, the same as the header button.
   useEscapeKey(isOpen, () => (onBack ?? onClose)());
   const { fontScale, setFontScale, reduceMotion, setReduceMotion, highContrast, setHighContrast, liteMode, boldText, colorBlindAccents, hapticsEnabled, setExtraA11y } = useSettingsStore();
+  // Checked each time the sheet opens, so a changed device setting shows after a reload.
+  const block3D = React.useMemo(() => (isOpen ? threeDBlock() : null), [isOpen]);
 
   return (
     <AnimatePresence>
@@ -148,6 +162,17 @@ export function AccessibilitySettingsSheet({ isOpen, onClose, onBack }: Props) {
                   checked={hapticsEnabled}
                   onChange={(v) => setExtraA11y({ hapticsEnabled: v })}
                 />
+              </div>
+
+              {/* 3D views: on, or why not on this device. */}
+              <div data-testid="a11y-3d-status" className="p-4 bg-white/5 border border-white/10 rounded-2xl flex gap-3">
+                <Box className="w-5 h-5 text-neon-blue shrink-0" aria-hidden />
+                <div>
+                  <p className="text-sm font-bold text-white">3D views</p>
+                  <p className="text-xs text-white/60 leading-relaxed mt-0.5">
+                    {block3D ? THREE_D_OFF[block3D] : 'On for this device. Each 3D view also has a "2D view" button.'}
+                  </p>
+                </div>
               </div>
 
               {/* Theme note */}
