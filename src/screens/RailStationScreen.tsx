@@ -11,16 +11,13 @@ import { MapPin, TrainFront } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { RailHeader } from '../components/rail/RailHeader';
 import { getBoard, getStation, RailApiError, type BoardRow, type StationRow, type StationTrain } from '../lib/railApi';
-import { Scene3D } from '../components/jyotish/Scene3D';
-import { can3D } from '../lib/threeD';
-import { railSceneWords } from '../lib/rail3d/words';
-import type { BoardTrackData } from '../lib/rail3d/boardTrack';
+// 2.5D round 6: the next hours on a flat track (no 3D), shown on every device.
+import { RailBoardTrack, type BoardTrackTrain } from '../components/rail/RailBoardTrack';
 import { useT } from '../lib/rail/i18n';
 import { delayText, istClock, runDaysLabel, stopClock } from '../lib/rail/format';
 
 const BOARD_HOURS = 2;
 // 3D round R4: the next two hours as a 3D track (only on phones that can run 3D).
-const loadTrack = () => import('../lib/rail3d/boardTrack');
 
 export default function RailStationScreen() {
   const { code = '' } = useParams();
@@ -30,17 +27,15 @@ export default function RailStationScreen() {
   const [err, setErr] = useState<{ msg: string; missing: boolean } | null>(null);
   const [reload, setReload] = useState(0);
   const [board, setBoard] = useState<BoardRow[] | null>(null);
-  const [able3d] = useState(can3D);
   const [showTrack, setShowTrack] = useState(false);
-  const trackData = useMemo<BoardTrackData | null>(() => {
+  const trackData = useMemo<{ nowMs: number; trains: BoardTrackTrain[] } | null>(() => {
     if (!board || board.length === 0) return null;
     const nowMs = Date.now();
     const trains = board
-      .map((r) => ({ number: r.number, dueMs: r.expArrMs ?? r.expDepMs ?? r.schedArrMs ?? r.schedDepMs ?? 0, source: r.source }))
+      .map((r) => ({ number: r.number, dueMs: r.expArrMs ?? r.expDepMs ?? r.schedArrMs ?? r.schedDepMs ?? 0, source: r.source, platform: r.platform?.value ?? null }))
       .filter((x) => x.dueMs > 0)
       .map((x) => ({ ...x, time: istClock(x.dueMs) ?? '' }));
-    return { key: `${board.length}:${trains.map((x) => `${x.number}${x.dueMs}`).join(',')}`, nowMs, hours: BOARD_HOURS, trains, nowWord: t('trackNow'), endWord: t('trackEnd', { n: BOARD_HOURS }) };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- t is a new function each render
+    return { nowMs, trains };
   }, [board]);
 
   useEffect(() => {
@@ -116,23 +111,22 @@ export default function RailStationScreen() {
                 })}
               </ul>
             )}
-            {able3d && trackData && (
+            {trackData && (
               <div className="mt-2 flex flex-col gap-2">
                 <button type="button" onClick={() => setShowTrack((v) => !v)} aria-expanded={showTrack} className="self-start min-h-11 rounded-full bg-white/10 hover:bg-white/15 px-4 text-sm font-bold">
-                  {showTrack ? t('trackHide') : t('trackShow', { n: BOARD_HOURS })}
+                  {showTrack ? t('boardHide') : t('boardShow', { n: BOARD_HOURS })}
                 </button>
                 {showTrack && (
                   <>
-                    <Scene3D
-                      load={loadTrack}
-                      data={trackData}
-                      height={240}
-                      bg="#0b0f14"
-                      prefKey="skrim_rail_ribbon_3d"
-                      t={railSceneWords(t)}
-                      label={t('trackLabel', { n: BOARD_HOURS })}
-                      onPick={(id) => { if (id.startsWith('train:')) navigate(`/rail/train/${encodeURIComponent(id.slice(6))}`); }}
-                      fallback={null}
+                    <RailBoardTrack
+                      trains={trackData.trains}
+                      nowMs={trackData.nowMs}
+                      hours={BOARD_HOURS}
+                      nowWord={t('trackNow')}
+                      endWord={t('trackEnd', { n: BOARD_HOURS })}
+                      label={t('boardLabel', { n: BOARD_HOURS })}
+                      platformText={(p) => t('pfShort', { p })}
+                      onOpen={(n) => navigate(`/rail/train/${encodeURIComponent(n)}`)}
                     />
                     <p className="text-xs text-white/60">{t('trackHint')}</p>
                   </>
