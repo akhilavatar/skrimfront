@@ -46,14 +46,15 @@ export interface Stage {
   dispose(): void;
 }
 
-export function createStage(canvas: HTMLCanvasElement, opts: { fov?: number; camera?: [number, number, number]; look?: [number, number, number]; stars?: boolean; bg?: string; preserveDrawingBuffer?: boolean } = {}): Stage {
+export function createStage(canvas: HTMLCanvasElement, opts: { fov?: number; camera?: [number, number, number]; look?: [number, number, number]; stars?: boolean; bg?: string; preserveDrawingBuffer?: boolean; /** 3D round S1: see-through canvas over a photo (no background, no stars). */ transparent?: boolean } = {}): Stage {
   const lowEnd = (navigator.hardwareConcurrency || 4) <= 4;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !lowEnd, alpha: false, powerPreference: 'low-power', preserveDrawingBuffer: !!opts.preserveDrawingBuffer });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !lowEnd, alpha: !!opts.transparent, powerPreference: 'low-power', preserveDrawingBuffer: !!opts.preserveDrawingBuffer });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowEnd ? 1.5 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(opts.bg ?? '#070a1f');
+  if (opts.transparent) renderer.setClearColor(0x000000, 0);
+  else scene.background = new THREE.Color(opts.bg ?? '#070a1f');
   const camera = new THREE.PerspectiveCamera(opts.fov ?? 42, 1, 0.1, 200);
   const [cx, cy, cz] = opts.camera ?? [0, 4, 9];
   camera.position.set(cx, cy, cz);
@@ -78,7 +79,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: { fov?: number; cam
   rim.position.set(-5, 3, -4);
   scene.add(rim);
 
-  if (opts.stars !== false) {
+  if (opts.stars !== false && !opts.transparent) {
     const n = lowEnd ? 250 : 600;
     const pos = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {

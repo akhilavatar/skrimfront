@@ -8,6 +8,8 @@
  * field and caps the size (validators/contentSchemas.ts sparkDecorationsSchema).
  */
 
+import { cleanStickers3D, type Sticker3D } from "./three/stickerList";
+
 export type FilterPreset = "none" | "vivid" | "fade" | "noir" | "warm" | "cool" | "glow";
 
 export interface SparkDecorations {
@@ -24,6 +26,17 @@ export interface SparkDecorations {
   question?: { prompt: string; x?: number; y?: number };
   /** Round 6 (SPK-I03): a poll with 2 to 4 choices. */
   poll?: { question: string; options: string[]; x?: number; y?: number };
+  /** 3D round S1: up to 3 of SkrimChat's own 3D stickers (see lib/three/stickerList.ts). */
+  sticker3d?: Sticker3D[];
+  /** 3D round S1/S2: a frame with depth around the Spark. */
+  frame3d?: Frame3D;
+}
+
+/** 3D round S1/S2: frame styles (the server accepts the same list). */
+export const FRAME_3D_IDS = ["neon", "gold", "festival", "polaroid"] as const;
+export type Frame3D = (typeof FRAME_3D_IDS)[number];
+export function isFrame3D(x: unknown): x is Frame3D {
+  return typeof x === "string" && (FRAME_3D_IDS as readonly string[]).includes(x);
 }
 
 const PRESETS: FilterPreset[] = ["none", "vivid", "fade", "noir", "warm", "cool", "glow"];
@@ -97,6 +110,10 @@ export function decorationsFromSpark(spark: any): SparkDecorations | undefined {
     const options = poll.options.map((o: unknown) => String(o ?? "").trim().slice(0, 40)).filter(Boolean).slice(0, 4);
     if (options.length >= 2) d.poll = { question: String(poll.question).trim().slice(0, 120), options };
   }
+  // 3D round S1/S2: 3D stickers and the frame.
+  const st3 = cleanStickers3D(spark?.stickers3d);
+  if (st3.length) d.sticker3d = st3;
+  if (isFrame3D(spark?.frame3d)) d.frame3d = spark.frame3d;
   return Object.keys(d).length ? d : undefined;
 }
 
@@ -115,5 +132,7 @@ export function legacyFieldsFromDecorations(d: SparkDecorations | null | undefin
     ...(d.countdown ? { countdownSticker: { label: d.countdown.label || "Countdown", targetMs: d.countdown.targetMs } } : {}),
     ...(d.question ? { questionSticker: { prompt: d.question.prompt } } : {}),
     ...(d.poll ? { pollSticker: { question: d.poll.question, options: d.poll.options } } : {}),
+    ...(d.sticker3d?.length ? { stickers3d: cleanStickers3D(d.sticker3d) } : {}),
+    ...(isFrame3D(d.frame3d) ? { frame3d: d.frame3d } : {}),
   };
 }
