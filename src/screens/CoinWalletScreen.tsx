@@ -2,8 +2,7 @@ import { coinReasonLabel, coinEntryDate } from '../lib/coinReasons';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { TrendingUp, TrendingDown, Coins, Gamepad2, Megaphone, Info, ChevronLeft } from 'lucide-react';
-import { Medal3D } from '../components/three/Medal3D';
-import { COINS_3D_KEY } from '../lib/threeD';
+import { SpinCoin } from '../components/depth/SpinCoin';
 import { useDailyMissionsReal } from '../hooks/useUserStats';
 import { MISSION_LABELS } from '../lib/userStatsApi';
 import { getCoinsSummary, getCoinsLog, CoinsApiError, CoinsLogEntry, COINS_PER_RUPEE } from '../lib/coinsWallet';
@@ -142,9 +141,9 @@ export default function CoinWalletScreen() {
       {/* Balance card */}
       <div className="mx-4 mt-3 rounded-3xl p-4 bg-gradient-to-br from-neon-purple/20 via-[#7C3AED]/10 to-transparent border border-neon-purple/20 relative overflow-hidden shrink-0">
         <div className="absolute top-0 right-0 w-40 h-40 rounded-full bg-neon-purple/10 blur-3xl pointer-events-none" />
-        {/* 3D round C2: a Skrim coin that turns for a moment, then rests (drag to turn). Nothing on phones without 3D. */}
+        {/* 2.5D round 8: a Skrim coin that turns once, then rests (drag to turn), on every device. */}
         <div className="absolute top-3 right-3">
-          <Medal3D icon="⚡" color="#FFC93C" name="Skrim coin" label="A turning Skrim coin" size={72} prefKey={COINS_3D_KEY} fallback={null} />
+          <SpinCoin size={72} label="A turning Skrim coin" />
         </div>
         <p className="text-white/70 text-sm font-medium mb-1">Your Balance</p>
         <div className="flex items-end gap-2 mb-3">
