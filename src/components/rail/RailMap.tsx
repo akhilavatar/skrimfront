@@ -13,19 +13,21 @@
  * (or Ctrl + drag), the route glows wider, and stations stand up as pillars
  * (the ends tallest, the next station lit). Flat stays the default.
  *
- * 3D round R2: in 3D, with a route line and a running train (`glide`), the
- * train is drawn as our own 3D train (lib/rail3d/trainLayer, three.js loaded
- * only then) in place of the round marker.
+ * 3D round R2 / 2.5D round 7: with a route line and a running train
+ * (`glide`), the train is a raised marker with a direction arrow and a soft
+ * shadow that glides along the line between updates (once a second, flat or
+ * tilted), in place of the round marker. No three.js.
  *
  * 3D round R5: in 3D, when the server offers a ground-height file
  * (`terrain`), the ground rises into real hills and ghats, lightly shaded,
- * and the 3D train rides on the ground. Its credit line joins the others.
+ * Its credit line joins the others.
  *
- * 3D round R3: `follow` keeps the camera just behind the train, turned the
- * way it runs (every 3 s; jumps instead of flying with reduced motion). A
- * drag or turn by the person stops following (onFollowEnd).
+ * 3D round R3: `follow` keeps the camera on the train (every 3 s; jumps
+ * instead of flying with reduced motion). In 3D it rides just behind it,
+ * turned the way it runs; 2.5D round 7: on the flat map it stays north-up.
+ * A drag or turn by the person stops following (onFollowEnd).
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import maplibregl, { type GeoJSONSource, type StyleSpecification } from 'maplibre-gl';
 import { Protocol } from 'pmtiles';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -33,7 +35,6 @@ import { pillarFeatures } from '../../lib/rail/pillars';
 import { reducedMotion } from '../../lib/threeD';
 import { carPlaces, glideKm, type Glide } from '../../lib/rail3d/trainMath';
 import { cumulativeKm } from '../../lib/rail/geo';
-import type { TrainLayer } from '../../lib/rail3d/trainLayer';
 import type { RailTerrain } from '../../lib/railApi';
 import { escapeHtml } from '../../lib/rail/pillars';
 
@@ -109,9 +110,9 @@ export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyph
   const map = useRef<maplibregl.Map | null>(null);
   const pins = useRef<maplibregl.Marker[]>([]);
   const navRef = useRef<any>(null);
-  const trainRef = useRef<TrainLayer | null>(null);
-  const [train3dOn, setTrain3dOn] = useState(false);
-  const want3dTrain = mode3d && points.length > 1 && !!glide;
+  const trainPin = useRef<maplibregl.Marker | null>(null);
+  const pinAdded = useRef(false);
+  const gliding = points.length > 1 && !!glide;
 
   // make the map once per base map
   useEffect(() => {
@@ -233,48 +234,51 @@ export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyph
     // eslint-disable-next-line react-hooks/exhaustive-deps -- terrain follows its url
   }, [mode3d, nextCode, stops, pmtilesUrl, glyphsUrl, terrain?.url]);
 
-  // 3D round R2: add or remove the 3D train layer
+  // 2.5D round 7: the gliding train marker (flat or tilted map)
   useEffect(() => {
     const m = map.current;
-    if (!m) return;
-    let cancelled = false;
-    if (!want3dTrain) {
-      if (trainRef.current && m.getLayer('train3d')) m.removeLayer('train3d');
-      trainRef.current = null;
-      setTrain3dOn(false);
+    if (!m || !gliding || !glide) {
+      trainPin.current?.remove();
+      trainPin.current = null;
+      pinAdded.current = false;
       return;
     }
-    const add = () => {
-      import('../../lib/rail3d/trainLayer')
-        .then(({ createTrainLayer }) => {
-          if (cancelled || trainRef.current || !map.current) return;
-          const tl = createTrainLayer();
-          map.current.addLayer(tl.layer);
-          tl.setLine(points);
-          trainRef.current = tl;
-          setTrain3dOn(true);
-        })
-        .catch(() => setTrain3dOn(false)); // keep the round marker
+    const cum = cumulativeKm(points);
+    if (!trainPin.current) {
+      const el = document.createElement('div');
+      el.setAttribute('role', 'img');
+      el.setAttribute('aria-label', markers.find((mk) => mk.kind === 'train')?.label ?? 'Train');
+      el.style.cssText = 'width:34px;height:34px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 6px 6px rgba(0,0,0,.6))';
+      el.innerHTML = '<svg viewBox="0 0 34 34" width="34" height="34" aria-hidden="true"><circle cx="17" cy="17" r="12" fill="#00F0FF" stroke="#0b0f14" stroke-width="3"/><path d="M17 3 L23 12 L11 12 Z" fill="#00F0FF" stroke="#0b0f14" stroke-width="1.5"/><circle cx="14" cy="14" r="3" fill="#fff" fill-opacity=".6"/></svg>';
+      trainPin.current = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'viewport' });
+    }
+    const pin = trainPin.current;
+    const place = () => {
+      const p = carPlaces(points, cum, glideKm(glide, Date.now()), 0.5, 1)[0];
+      if (!p) return;
+      pin.setLngLat([p.lon, p.lat]).setRotation(p.bearing);
+      if (!pinAdded.current) { pin.addTo(m); pinAdded.current = true; }
     };
-    if (m.getSource('route')) add();
-    else m.once('skrim-ready' as any, add);
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the line and glide are passed by the effects below
-  }, [want3dTrain, pmtilesUrl, glyphsUrl, terrain?.url]);
-  useEffect(() => { trainRef.current?.setLine(points); }, [points, train3dOn]);
-  useEffect(() => { trainRef.current?.setGlide(glide); }, [glide, train3dOn]);
+    place();
+    const timer = setInterval(place, 1000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the label is set once
+  }, [gliding, glide, points]);
+  useEffect(() => () => { trainPin.current?.remove(); trainPin.current = null; pinAdded.current = false; }, []);
 
   // 3D round R3: follow the train
   const followEndRef = useRef(onFollowEnd);
   followEndRef.current = onFollowEnd;
   useEffect(() => {
     const m = map.current;
-    if (!m || !follow || !mode3d || !glide || points.length < 2) return;
+    if (!m || !follow || !glide || points.length < 2) return;
     const cum = cumulativeKm(points);
     const tick = () => {
       const p = carPlaces(points, cum, glideKm(glide, Date.now()), 0.5, 1)[0];
       if (!p) return;
-      const cam = { center: [p.lon, p.lat] as [number, number], bearing: p.bearing, pitch: 65, zoom: Math.max(m.getZoom(), 12.5) };
+      const cam = mode3d
+        ? { center: [p.lon, p.lat] as [number, number], bearing: p.bearing, pitch: 65, zoom: Math.max(m.getZoom(), 12.5) }
+        : { center: [p.lon, p.lat] as [number, number], bearing: 0, pitch: 0, zoom: Math.max(m.getZoom(), 11) };
       if (reducedMotion()) m.jumpTo(cam); else m.easeTo({ ...cam, duration: 1800 });
     };
     tick();
@@ -292,12 +296,12 @@ export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyph
     };
   }, [follow, mode3d, glide, points]);
 
-  // train and "me" markers (the round train marker steps aside for the 3D train)
+  // train and "me" markers (the round train marker steps aside for the gliding one)
   useEffect(() => {
     const m = map.current;
     if (!m) return;
     pins.current.forEach((p) => p.remove());
-    pins.current = markers.filter((mk) => !(train3dOn && mk.kind === 'train')).map((mk) => {
+    pins.current = markers.filter((mk) => !(gliding && mk.kind === 'train')).map((mk) => {
       const el = document.createElement('div');
       el.setAttribute('role', 'img');
       el.setAttribute('aria-label', mk.label);
@@ -307,7 +311,7 @@ export default function RailMap({ points, stops, markers = [], pmtilesUrl, glyph
         : 'width:14px;height:14px;border-radius:9999px;background:#B026FF;border:2px solid #fff';
       return new maplibregl.Marker({ element: el }).setLngLat([mk.lon, mk.lat]).addTo(m);
     });
-  }, [markers, train3dOn]);
+  }, [markers, gliding]);
 
   return <div ref={box} role="region" aria-label={label} className={`w-full rounded-3xl overflow-hidden border border-white/10 ${className}`} style={{ minHeight: 260 }} />;
 }

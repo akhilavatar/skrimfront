@@ -321,17 +321,20 @@ export default function RailTrainScreen() {
                   />
                 </Suspense>
               )}
-              {able3d && route !== undefined && (
-                <div className="flex items-center gap-2">
-                  <button type="button" onClick={toggle3d} aria-pressed={map3d} className="min-h-11 rounded-full bg-white/10 hover:bg-white/15 px-4 text-sm font-bold">
-                    {map3d ? t('mapFlat') : t('map3d')}
-                  </button>
-                  {map3d && liveGlide && replayMin === null && (
+              {route !== undefined && (able3d || (liveGlide && replayMin === null)) && (
+                <div className="flex items-center gap-2 flex-wrap">
+                  {able3d && (
+                    <button type="button" onClick={toggle3d} aria-pressed={map3d} className="min-h-11 rounded-full bg-white/10 hover:bg-white/15 px-4 text-sm font-bold">
+                      {map3d ? t('mapFlat') : t('map3d')}
+                    </button>
+                  )}
+                  {/* 2.5D round 7: following works on the flat map too */}
+                  {liveGlide && replayMin === null && (
                     <button type="button" onClick={() => setFollow((v) => !v)} aria-pressed={follow} className="min-h-11 rounded-full bg-neon-blue/15 hover:bg-neon-blue/25 px-4 text-sm font-bold">
                       {follow ? t('followStop') : t('follow')}
                     </button>
                   )}
-                  {map3d && !follow && <p className="text-xs text-white/60 flex-1">{t('map3dHint')}</p>}
+                  {able3d && map3d && !follow && <p className="text-xs text-white/60 flex-1">{t('map3dHint')}</p>}
                 </div>
               )}
               {route !== undefined && span && replayRunDate && (
