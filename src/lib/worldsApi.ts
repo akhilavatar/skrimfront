@@ -82,6 +82,8 @@ export interface CommunityListItem {
   createdAt?: string;
   /** Round 9 (WLD-I10): a voice room is live in this World now. */
   voiceLive?: boolean;
+  /** 3D round W3: the 3D lobby's look ("plaza" when null). */
+  lobbyTheme?: string | null;
 }
 
 /** GET /skrimchat-world-members/communities — a bare array, no {success} envelope. */
@@ -311,12 +313,13 @@ export async function denyJoinRequest(worldId: string, requesterId: string): Pro
 }
 
 /** POST /skrimchat-world-members/:worldId/branding — {atmosphere?, cover?}, at least one required, owner/admin only. */
-export async function updateWorldAtmosphere(worldId: string, atmosphereId: string): Promise<void> {
+export async function updateWorldAtmosphere(worldId: string, atmosphereId: string, lobbyTheme?: string): Promise<void> {
   const baseUrl = requireBaseUrl();
   const res = await fetch(`${baseUrl}/skrimchat-world-members/${encodeURIComponent(worldId)}/branding`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
-    body: JSON.stringify({ atmosphere: atmosphereId }),
+    // 3D round W3: the 3D lobby's look goes with the colours.
+    body: JSON.stringify({ atmosphere: atmosphereId, ...(lobbyTheme ? { lobbyTheme } : {}) }),
   });
   const data = await parseJson(res);
   if (!res.ok || !data?.success) {

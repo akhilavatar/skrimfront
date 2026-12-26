@@ -52,8 +52,8 @@ export async function denyJoinRequest(worldId: string, requesterId: string): Pro
 }
 
 /** owner/admin only — a 403 (WorldsApiError code 'forbidden') propagates to the caller. */
-export async function updateWorldAtmosphere(worldId: string, atmosphereId: string): Promise<void> {
-  await worldsApi.updateWorldAtmosphere(worldId, atmosphereId);
+export async function updateWorldAtmosphere(worldId: string, atmosphereId: string, lobbyTheme?: string): Promise<void> {
+  await worldsApi.updateWorldAtmosphere(worldId, atmosphereId, lobbyTheme);
   window.dispatchEvent(new Event('worlds_updated'));
 }
 
