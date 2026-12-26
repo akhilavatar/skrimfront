@@ -38,3 +38,41 @@ export function setPrefers3D(on: boolean, key = JYOTISH_3D_KEY): void {
 export function reducedMotion(): boolean {
   try { return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
 }
+
+// 3D round G1 — each new section remembers its own 2D/3D choice.
+export const IDENTITY_3D_KEY = 'skrim_identity_3d';
+export const COINS_3D_KEY = 'skrim_coins_3d';
+export const ORBIT_3D_KEY = 'skrim_orbit_3d';
+export const SPARK_3D_KEY = 'skrim_spark_3d';
+export const WORLDS_3D_KEY = 'skrim_worlds_3d';
+/** Voice rooms can run for hours, so their 3D view starts off (see W2). */
+export const VOICE_ROOM_3D_KEY = 'skrim_voice_room_3d';
+
+let threePromise: Promise<unknown> | null = null;
+/**
+ * Start downloading three.js now, so a 3D view that is about to open (the
+ * reward chest, for one) can show at once. Safe to call many times; does
+ * nothing on phones that won't get 3D.
+ */
+export function preloadThree(): Promise<unknown> | null {
+  if (!can3D()) return null;
+  if (!threePromise) threePromise = import('three').catch(() => { threePromise = null; return null; });
+  return threePromise;
+}
+
+/** iPhones (Safari and the app) ask permission before a page may read the phone's tilt. */
+export function motionNeedsPermission(): boolean {
+  try {
+    const D = (window as unknown as { DeviceOrientationEvent?: { requestPermission?: () => Promise<string> } }).DeviceOrientationEvent;
+    return typeof D?.requestPermission === 'function';
+  } catch { return false; }
+}
+
+/** Ask for tilt permission. Call only from a tap. True when tilt may be read. */
+export async function askMotionPermission(): Promise<boolean> {
+  try {
+    const D = (window as unknown as { DeviceOrientationEvent?: { requestPermission?: () => Promise<string> } }).DeviceOrientationEvent;
+    if (typeof D?.requestPermission !== 'function') return true;
+    return (await D.requestPermission()) === 'granted';
+  } catch { return false; }
+}
