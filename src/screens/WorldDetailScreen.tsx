@@ -16,6 +16,7 @@ import { CommunityFeed } from "../components/CommunityFeed";
 import { PaymentModal } from "../components/PaymentModal";
 import { useVoiceRoomStore, myRealUserId } from "../store/voiceRoomStore";
 import { WORLD_ATMOSPHERES, WORLD_ATMOSPHERES_MAP as PRESET_ATMOSPHERES } from "../constants/worldAtmospheres";
+import { WorldLobby3D } from "../components/worlds/WorldLobby3D";
 import { worldCategoryMeta, formatRupees, formatCount } from "../constants/worldCategories";
 import { warmAuthorDirectory, getCachedAuthor } from "../lib/pulseContentApi";
 import { createPortal } from "react-dom";
@@ -723,7 +724,21 @@ export default function WorldDetailScreen() {
       <div className="px-4 py-6">
         <AnimatePresence mode="wait">
           {activeTab === "world" && (
-            <WorldTab key="world" world={world} colors={colors} joined={joined} level={level} role={role} />
+            <div key="world">
+              {/* 3D round W1: the World's 3D lobby; each place does what today's buttons do. */}
+              <WorldLobby3D
+                world={world}
+                colors={colors}
+                joined={!!joined}
+                onVoice={handleGoLive}
+                onPosts={() => document.getElementById('world-tab-content')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                onMembers={() => setActiveTab("members")}
+                onAbout={() => setActiveTab("about")}
+              />
+              <div id="world-tab-content">
+                <WorldTab world={world} colors={colors} joined={joined} level={level} role={role} />
+              </div>
+            </div>
           )}
           {activeTab === "members" && (
             <MembersTab key="members" world={world} colors={colors} joined={joined} role={role} />
