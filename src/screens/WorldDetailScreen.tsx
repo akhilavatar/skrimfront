@@ -728,7 +728,7 @@ export default function WorldDetailScreen() {
         <AnimatePresence mode="wait">
           {activeTab === "world" && (
             <div key="world">
-              {/* 3D round W1: the World's 3D lobby; each place does what today's buttons do. */}
+              {/* 3D round W1 / 2.5D round 12: the World's lobby on every device; each place does what today's buttons do. */}
               <WorldLobby3D
                 world={world}
                 colors={colors}
