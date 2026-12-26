@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import { SpinViewer } from './SpinViewer';
 import { useNavigate } from 'react-router-dom';
-import { BadgeCheck, Bookmark, BookmarkCheck, MapPin, MessageCircle, Phone, Share2, Flag, Store, Loader2, FolderPlus } from 'lucide-react';
+import { BadgeCheck, Bookmark, BookmarkCheck, MapPin, MessageCircle, Phone, Share2, Flag, Store, Loader2, FolderPlus, RotateCw } from 'lucide-react';
 import {
   enquire, getListing, getShop, reviewShop, replyToReview, setSaved, rupees, qtyText, numInput, VyaporaApiError,
   type Catalog, type Listing, type Shop, type Review,
@@ -38,6 +39,7 @@ export function ListingCard({ listing, catalog, onOpen }: { listing: Listing; ca
   return (
     <button onClick={onOpen} className="min-h-11 text-left rounded-2xl glass-panel border border-white/10 overflow-hidden active:scale-[0.98] transition flex flex-col">
       <div className="aspect-square bg-white/5 relative">
+        {listing.spin?.status === 'approved' && <span className="absolute bottom-1.5 left-1.5 z-10 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-black/70 text-amber-200">360°</span>}
         {photo ? <img src={photo.url} alt="" loading="lazy" className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-4xl">{cat?.emoji || '📦'}</div>}
         {listing.listingType && listing.listingType !== 'b2c' && (
           <span className="absolute top-1.5 right-1.5 text-xs font-black px-2 py-0.5 rounded-full bg-amber-400 text-black">{TYPE_EMOJI[listing.listingType]} {typeLabel(catalog, listing.listingType)}</span>
@@ -95,6 +97,8 @@ export function ListingSheet({ listingId, catalog, onClose, onOpenShop, onChange
   const navigate = useNavigate();
   const [l, setL] = useState<Listing | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // 3D round V2: the 360° view is open (kept up here with the other hooks, above the early returns).
+  const [spinOpen, setSpinOpen] = useState(false);
   const [idx, setIdx] = useState(0);
   const [qty, setQty] = useState('');
   const [msg, setMsg] = useState('');
@@ -115,6 +119,8 @@ export function ListingSheet({ listingId, catalog, onClose, onOpenShop, onChange
   if (!l) return <Sheet title="Listing" onClose={onClose}><Loader2 className="w-6 h-6 animate-spin mx-auto my-10 text-amber-300" /></Sheet>;
 
   const photos = l.photos.filter((p) => p.status === 'approved' || l.isMine);
+  // 3D round V2: an approved 360° spin (the server sends buyers nothing else).
+  const spinFrames = l.spin?.status === 'approved' ? l.spin.frames.map((f) => f.url).filter(Boolean) : [];
   // Improvements round 10 (VYA-I02): a quick ask sends in one tap with its own words.
   const send = async (text: string = msg) => {
     setBusy(true);
@@ -160,7 +166,14 @@ export function ListingSheet({ listingId, catalog, onClose, onOpenShop, onChange
 
   return (
     <Sheet title={l.title} onClose={onClose}>
-      {photos.length > 0 && (
+      {/* 3D round V2: turn the item round (frames download only after the tap). */}
+      {spinOpen && spinFrames.length > 0 && <SpinViewer frames={spinFrames} title={l.title} onClose={() => setSpinOpen(false)} />}
+      {!spinOpen && spinFrames.length > 0 && (
+        <button type="button" onClick={() => setSpinOpen(true)} className="min-h-11 w-full rounded-xl bg-amber-400/15 border border-amber-400/30 text-amber-200 text-sm font-bold inline-flex items-center justify-center gap-2">
+          <RotateCw className="w-4 h-4" /> Spin 360°
+        </button>
+      )}
+      {!spinOpen && photos.length > 0 && (
         <div className="space-y-2">
           <div className="aspect-[4/3] rounded-2xl overflow-hidden bg-white/5"><img src={photos[Math.min(idx, photos.length - 1)].url} alt="" className="w-full h-full object-cover" /></div>
           {photos.length > 1 && (
