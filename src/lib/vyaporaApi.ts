@@ -60,7 +60,12 @@ export interface Catalog {
   safetyTips: string[];
   limits: { maxPhotos: number; autoHideReports: number };
   photoChecks: 'rekognition' | 'off';
+  /** 3D round V1: whether sellers can add a 360° spin (off until the server switches it on). */
+  spin?: { enabled: boolean; minFrames: number; maxFrames: number };
 }
+
+/** 3D round V1: a listing's 360° spin. Buyers only ever get an approved one. */
+export interface ListingSpin { status: 'pending' | 'approved' | 'rejected'; frames: Photo[] }
 
 export interface Shop {
   /** VYA-B03: the shop's public id (never the owner's account id). */
@@ -98,6 +103,8 @@ export interface Listing {
   title: string;
   description: string;
   photos: Photo[];
+  /** 3D round V1. */
+  spin?: ListingSpin | null;
   unit: string;
   retailPricePaise: number | null;
   bulkPricePaise: number | null;
@@ -258,6 +265,9 @@ export async function searchListings(p: SearchParams) {
 export const getListing = async (id: string) => (await call<{ listing: Listing }>('GET', `/vyapora/listings/${id}`)).listing;
 export const createListing = async (input: ListingInput) => (await call<{ listing: Listing }>('POST', '/vyapora/listings', input)).listing;
 export const updateListing = async (id: string, input: ListingInput) => (await call<{ listing: Listing }>('PUT', `/vyapora/listings/${id}`, input)).listing;
+// 3D round V1: 360° spin.
+export const setListingSpin = async (id: string, frameUrls: string[]) => (await call<{ listing: Listing }>('PUT', `/vyapora/listings/${id}/spin`, { frameUrls })).listing;
+export const removeListingSpin = async (id: string) => (await call<{ listing: Listing }>('DELETE', `/vyapora/listings/${id}/spin`)).listing;
 export const setListingStatus = async (id: string, status: 'active' | 'paused' | 'sold_out') =>
   (await call<{ listing: Listing }>('POST', `/vyapora/listings/${id}/status`, { status })).listing;
 export const deleteListing = async (id: string) => { await call('DELETE', `/vyapora/listings/${id}`); };
@@ -280,6 +290,10 @@ async function compressImage(file: File, maxSide = 1280): Promise<Blob> {
   } catch {
     return file;
   }
+}
+/** 3D round V1: one spin frame (already shrunk on the phone). */
+export async function uploadSpinFrame(blob: Blob, index: number): Promise<string> {
+  return (await uploadToS3(blob, 'vyapora-media', 'listings', `${Date.now()}-spin-${String(index).padStart(2, '0')}.jpg`)).url;
 }
 export async function uploadListingPhoto(file: File): Promise<string> {
   const blob = await compressImage(file);

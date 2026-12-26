@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { SpinEditor } from './SpinEditor';
 import { useNavigate } from 'react-router-dom';
 import { Camera, Loader2, Trash2, Plus, MessageCircle, Eye, Inbox, Star, Package } from 'lucide-react';
 import {
@@ -84,6 +85,8 @@ export function ListingForm({ catalog, shop, listing, onClose, onSaved }: { cata
     setF((p) => ({ ...p, category: id, subcategory: '', attrs: {}, listingType: c?.listingTypes.includes(p.listingType) ? p.listingType : defaultType(c) }));
   };
   const [photos, setPhotos] = useState<{ url: string; status?: string }[]>(listing?.photos.map((p) => ({ url: p.url, status: p.status })) || []);
+  // 3D round V1: the saved listing the spin belongs to (kept fresh after spin changes).
+  const [spinListing, setSpinListing] = useState<Listing | null>(listing ?? null);
   // Improvements round 10 (VYA-I12): a new listing saves itself as you type,
   // with a Resume banner next time. Editing a listing doesn't.
   const [draft, setDraft] = useState(() => (listing ? null : loadVyaporaDraft<typeof f>('sell')));
@@ -126,6 +129,7 @@ export function ListingForm({ catalog, shop, listing, onClose, onSaved }: { cata
         village: f.village.trim(), district: f.district.trim(), state: f.state.trim(),
       };
       const saved = listing ? await updateListing(listing.id, input) : await createListing(input);
+      setSpinListing(saved);
       if (!listing) clearVyaporaDraft('sell');
       clearListCache();
       const rejected = saved.photos.filter((p) => p.status === 'rejected').length;
@@ -177,6 +181,10 @@ export function ListingForm({ catalog, shop, listing, onClose, onSaved }: { cata
         <input ref={input} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { void onFiles(e.target.files); e.target.value = ''; }} />
         <p className="text-[11px] text-white/40 mt-1">Clear photos get more enquiries. Every photo is checked before buyers see it.</p>
       </div>
+      {/* 3D round V1: a 360° spin, once the listing is saved (only when the server has spins switched on). */}
+      {catalog.spin?.enabled && (spinListing
+        ? <SpinEditor catalog={catalog} listing={spinListing} onChanged={(l) => { setSpinListing(l); clearListCache(); onSaved(); }} />
+        : <p className="text-[11px] text-white/40">Publish the listing first, then you can add a 360° spin.</p>)}
       <CategorySelect catalog={catalog} value={f.category} onChange={chooseCategory} mine={mine} />
       {cat && cat.listingTypes.length > 1 && (
         <div>
