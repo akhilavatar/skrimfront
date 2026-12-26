@@ -14,11 +14,10 @@ import {
   type BirthChart, type ChartAnalysisR5, type GrahaId, type Planet7, type Varga, formatDegrees,
 } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
-import { Scene3D, can3D } from '../components/jyotish/Scene3D';
-import type { VargaStackData } from '../lib/jyotish3d/vargaStack';
+// 2.5D round 4: the divisional charts as a fanned stack of flat cards (no 3D).
+import { VargaCards } from '../components/jyotish/VargaCards';
 
-// 3D round J6: divisional charts as a 3D stack (3D-capable phones only).
-const loadStack = () => import('../lib/jyotish3d/vargaStack');
+// The charts shown in the stack of divisional chart cards (2.5D round 4).
 const STACK: Varga[] = ['D1', 'D2', 'D3', 'D7', 'D9', 'D10'];
 
 type Tab = 'vargas' | 'houses' | 'strength' | 'points' | 'yogas' | 'kp';
@@ -46,7 +45,6 @@ export default function JyotishAnalysisScreen() {
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [tab, setTab] = useState<Tab>('vargas');
   const [varga, setVarga] = useState<Varga>('D9');
-  const [able3d] = useState(can3D);
   const [explain, setExplain] = useState<ExplainTarget | null>(null);
   const [retry, setRetry] = useState(0);
 
@@ -87,36 +85,24 @@ export default function JyotishAnalysisScreen() {
 
         {state === 'ready' && analysis && chart && tab === 'vargas' && vChart && (
           <>
-            {able3d && (() => {
+            {(() => {
               const shown = STACK.includes(varga) ? STACK : [...STACK, varga];
               const d1Lagna = analysis.vargas.find((x) => x.varga === 'D1')?.lagnaSign ?? null;
-              const stack: VargaStackData = {
-                key: `${id}:${shown.join(',')}`,
-                layers: shown.map((v) => {
-                  const vc = analysis.vargas.find((x) => x.varga === v)!;
-                  return { varga: v, label: v, lagnaSign: vc?.lagnaSign ?? null, signs: vc ? (vc.signs as Record<string, number>) : {} };
-                }).filter((l) => Object.keys(l.signs).length > 0),
-                selected: varga,
-                refLon: d1Lagna ? (d1Lagna - 1) * 30 : 0,
-                shorts: GRAHA_SHORT as Record<string, string>,
-                rashiNames: RASHI_NAMES,
-              };
+              const cards = shown.map((v) => {
+                const vc = analysis.vargas.find((x) => x.varga === v);
+                return { varga: v, title: VARGA_LABEL[v], lagnaSign: vc?.lagnaSign ?? null, signs: vc ? (vc.signs as Record<string, number>) : {} };
+              }).filter((c) => Object.keys(c.signs).length > 0);
               return (
-                <div className="flex flex-col gap-1">
-                  <p className="text-sm font-bold">{ui('ui.3d.varga_title', 'Divisional charts in 3D')}</p>
-                  <Scene3D
-                    load={loadStack}
-                    data={stack}
-                    height={360}
-                    t={ui}
-                    onPick={(pid) => { const v = pid.split(':')[1] as Varga; if (v && VARGA_LIST.includes(v)) setVarga(v); }}
-                    items={shown.map((v) => ({ id: `varga:${v}`, label: VARGA_LABEL[v], active: v === varga }))}
-                    itemsLabel={ui('ui.3d.varga_title', 'Divisional charts in 3D')}
-                    label={`${ui('ui.3d.varga_title', 'Divisional charts in 3D')}: ${shown.join(', ')}`}
-                    fallback={null}
-                  />
-                  <p className="text-[11px] text-white/50">{ui('ui.3d.varga_hint', 'Tap a layer or a button to bring that chart to the front.')}</p>
-                </div>
+                <VargaCards
+                  cards={cards}
+                  selected={varga}
+                  onSelect={(v) => { if (VARGA_LIST.includes(v as Varga)) setVarga(v as Varga); }}
+                  refLon={d1Lagna ? (d1Lagna - 1) * 30 : 0}
+                  shorts={GRAHA_SHORT as Record<string, string>}
+                  rashiNames={RASHI_NAMES}
+                  title={ui('ui.25d.varga_title', 'Divisional charts')}
+                  hint={ui('ui.25d.varga_hint', 'Swipe the cards or tap a button to bring that chart to the front.')}
+                />
               );
             })()}
             <div className="flex items-center gap-2">
