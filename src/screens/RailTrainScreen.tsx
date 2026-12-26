@@ -37,12 +37,10 @@ import { replayGlide, runSpan, type Glide } from '../lib/rail3d/trainMath';
 import { cumulativeKm, pointAtKm, type LonLat } from '../lib/rail/geo';
 import { pickRunDate } from '../lib/rail/estimate';
 import { runTimeMs, clockOf } from '../lib/rail/time';
-import { Scene3D } from '../components/jyotish/Scene3D';
-import type { RibbonData } from '../lib/rail3d/ribbon';
-import { railSceneWords } from '../lib/rail3d/words';
+// 2.5D round 6: the route as a flat strip (no 3D), shown on every device.
+import { RailRouteStrip } from '../components/rail/RailRouteStrip';
 
 // 3D round R4: the route as a 3D line, no map needed (works offline).
-const loadRibbon = () => import('../lib/rail3d/ribbon');
 
 const RailMap = lazy(() => import('../components/rail/RailMap'));
 import { useT } from '../lib/rail/i18n';
@@ -162,24 +160,19 @@ export default function RailTrainScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- t is a new function each render; lang covers it
     [replayMin, replayPoint, liveMarkers, lang],
   );
-  // 3D round R4: the 3D route line's data
-  const ribbonData = useMemo<RibbonData | null>(() => {
+  // 2.5D round 6: what the route strip needs
+  const strip = useMemo(() => {
     if (!data) return null;
     const nextCode = live?.state === 'running' ? live.nextCode : null;
     const nextIdx = nextCode ? data.stops.findIndex((s) => s.code === nextCode) : -1;
     const eta = nextIdx >= 0 ? live?.etas?.[nextIdx] : undefined;
-    const pts = route && route.points.length >= 2 ? (route.points as Array<[number, number]>) : null;
-    const trainKm = live?.state === 'running' ? live.km : null;
     return {
-      key: `${data.train.number}:${pts ? pts.length : 0}:${trainKm === null ? '-' : trainKm.toFixed(1)}:${nextCode}`,
-      stops: data.stops,
-      routePoints: pts,
-      stopKm: route && route.stopKm?.length === data.stops.length ? route.stopKm : null,
-      trainKm,
+      trainKm: live?.state === 'running' ? live.km : null,
       nextCode,
       nextTime: eta ? istClock(eta.arrMs ?? eta.depMs) : null,
+      lastCode: live ? live.lastCode : null,
     };
-  }, [data, route, live]);
+  }, [data, live]);
   // round 9: almost at the followed station (while this screen is open)
   const almost = useMemo(() => {
     if (!watch?.destCode || !watch.nearStops || !live || live.state !== 'running' || !data || live.runDate !== watch.runDate) return null;
@@ -376,24 +369,23 @@ export default function RailTrainScreen() {
             </section>
           )}
 
-          {able3d && ribbonData && (
-            <section aria-label={t('ribbonShow')} className="flex flex-col gap-2">
+          {strip && (
+            <section aria-label={t('stripShow')} className="flex flex-col gap-2">
               <button type="button" onClick={() => setShowRibbon((v) => !v)} aria-expanded={showRibbon} className="self-start min-h-11 rounded-full bg-white/10 hover:bg-white/15 px-4 text-sm font-bold">
-                {showRibbon ? t('ribbonHide') : t('ribbonShow')}
+                {showRibbon ? t('stripHide') : t('stripShow')}
               </button>
               {showRibbon && (
                 <>
-                  <Scene3D
-                    load={loadRibbon}
-                    data={ribbonData}
-                    height={300}
-                    bg="#0b0f14"
-                    prefKey="skrim_rail_ribbon_3d"
-                    t={railSceneWords(t)}
-                    label={t('ribbonLabel', { n: train.number, a: data.stops[0]?.name ?? '', b: data.stops[data.stops.length - 1]?.name ?? '' })}
-                    fallback={null}
+                  <RailRouteStrip
+                    trainNumber={train.number}
+                    stops={data.stops}
+                    trainKm={strip.trainKm}
+                    nextCode={strip.nextCode}
+                    nextTime={strip.nextTime}
+                    lastCode={strip.lastCode}
+                    label={t('stripLabel', { n: train.number, a: data.stops[0]?.name ?? '', b: data.stops[data.stops.length - 1]?.name ?? '' })}
                   />
-                  <p className="text-xs text-white/60">{t('ribbonHint')}</p>
+                  <p className="text-xs text-white/60">{t('stripHint')}</p>
                 </>
               )}
             </section>
