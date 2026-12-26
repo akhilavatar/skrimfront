@@ -32,14 +32,16 @@ export interface Tilt3DProps {
   ariaLabel?: string;
   /** Round corners of the shine (match the card). */
   radius?: number | string;
+  /** Show the iPhone "Tilt with phone" button under the card (off for small pieces like an avatar). */
+  askButton?: boolean;
 }
 
-export function Tilt3D({ children, className = '', style, maxDeg = 10, still = false, shine = true, tiltLabel = 'Tilt with phone', ariaLabel, radius = 24 }: Tilt3DProps) {
+export function Tilt3D({ children, className = '', style, maxDeg = 10, still = false, shine = true, tiltLabel = 'Tilt with phone', ariaLabel, radius = 24, askButton = true }: Tilt3DProps) {
   const box = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const shineEl = useRef<HTMLDivElement>(null);
   const [flat] = useState(() => still || reducedMotion());
-  const [needAsk, setNeedAsk] = useState(() => !flat && motionNeedsPermission());
+  const [needAsk, setNeedAsk] = useState(() => !flat && askButton && motionNeedsPermission());
   const [motionOn, setMotionOn] = useState(() => !flat && !motionNeedsPermission());
 
   useEffect(() => {

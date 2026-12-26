@@ -5,6 +5,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Share, X, Download, Copy, MessageCircle, Twitter, Facebook, Send, Linkedin, Mail, MoreHorizontal, Zap, ChevronLeft } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { AvatarWithRing } from './ui';
+import { Tilt3D } from './three/Tilt3D';
+import { can3D, prefers3D, setPrefers3D, IDENTITY_3D_KEY } from '../lib/threeD';
 
 export interface ShareProfileSheetProps {
   isOpen: boolean;
@@ -47,6 +49,8 @@ export function ShareProfileSheet({ isOpen, onClose, user }: ShareProfileSheetPr
   const [actionToast, setActionToast] = useState<string | null>(null);
   const [view, setView] = useState<'main' | 'more'>('main');
   const [isRevealed, setIsRevealed] = useState(false);
+  // 3D round I1: the card leans in 3D unless the person chose a flat card (remembered).
+  const [card3D, setCard3D] = useState(() => prefers3D(IDENTITY_3D_KEY));
   const qrWrapRef = React.useRef<HTMLDivElement>(null);
   const profileUrl = profileLinkLabel(user.username);
 
@@ -488,6 +492,9 @@ export function ShareProfileSheet({ isOpen, onClose, user }: ShareProfileSheetPr
                           {/* Tech Grid Background Overlay */}
                           <div className="absolute inset-0 pointer-events-none z-20 bg-[linear-gradient(to_right,rgba(0,240,255,0.05)_1px,transparent_1px),linear-gradient(to_bottom,rgba(0,240,255,0.05)_1px,transparent_1px)] bg-[size:12px_12px] opacity-40 rounded-[24px]" />
 
+                          {/* 3D round I1: the card leans in 3D with the phone, a finger or the mouse, with a moving shine.
+                              The saved and shared picture is drawn separately and stays flat. */}
+                          <Tilt3D still={!card3D} radius={24} maxDeg={12} ariaLabel="Your SkrimChat card">
                           <motion.div 
                             layoutId="skrimcard"
                             className={`w-full rounded-[24px] p-6 bg-gradient-to-br ${activeTheme.gradient} border border-white/20 relative overflow-hidden ${activeTheme.glow}`}
@@ -527,6 +534,7 @@ export function ShareProfileSheet({ isOpen, onClose, user }: ShareProfileSheetPr
                               </div>
                             </div>
                           </motion.div>
+                          </Tilt3D>
                           
                           {/* Close/Reset Presentation button */}
                           <button
@@ -548,6 +556,16 @@ export function ShareProfileSheet({ isOpen, onClose, user }: ShareProfileSheetPr
                           <Share className="w-4 h-4" /> Share Card
                         </button>
                       </div>
+                    )}
+                    {isRevealed && can3D() && (
+                      <button
+                        type="button"
+                        onClick={() => { const next = !card3D; setCard3D(next); setPrefers3D(next, IDENTITY_3D_KEY); }}
+                        aria-pressed={card3D}
+                        className="self-end min-h-9 px-3 rounded-full bg-white/5 text-[11px] font-bold text-white/70"
+                      >
+                        {card3D ? 'Flat card' : '3D card'}
+                      </button>
                     )}
                   </div>
 

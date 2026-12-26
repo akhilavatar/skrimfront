@@ -43,6 +43,8 @@ import { MissionClaimReward } from '../components/MissionClaimReward';
 import { SparkViewer } from '../components/SparkViewer';
 import ImageEditor, { EditorMode } from '../components/ImageEditor';
 import { HighlightAvatar } from '../components/HighlightAvatar';
+import { Tilt3D } from '../components/three/Tilt3D';
+import { prefers3D, IDENTITY_3D_KEY } from '../lib/threeD';
 import { getArchivedSparks, getSparks } from '../lib/mock/mockServices';
 import {
   deletePost as deletePostReal, deleteSpark as deleteSparkReal, deleteVibe as deleteVibeReal,
@@ -1537,6 +1539,8 @@ export default function IdentityScreen() {
 
         {/* Vibe Aura + Avatar */}
         <div className="absolute -bottom-[45px] left-6 z-20" onClick={e => e.stopPropagation()}>
+          {/* 3D round I1: the avatar leans a little with the phone or a finger (flat on reduced motion). */}
+          <Tilt3D maxDeg={14} shine={false} askButton={false} radius="9999px" still={!prefers3D(IDENTITY_3D_KEY)}>
           <div className="relative">
             <div className="absolute inset-0 bg-gradient-to-r from-neon-purple to-neon-blue rounded-full blur-[20px] opacity-60 animate-pulse" />
             <div className="relative w-[90px] h-[90px] rounded-full p-[3px] bg-gradient-to-br from-neon-purple to-neon-blue" style={frameBackground(avatarFrame) ? { background: frameBackground(avatarFrame)! } : undefined}>
@@ -1550,6 +1554,7 @@ export default function IdentityScreen() {
               </button>
             </div>
           </div>
+          </Tilt3D>
         </div>
       </div>
 
