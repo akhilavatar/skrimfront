@@ -16,7 +16,6 @@ import { downloadIcs } from '../../lib/jyotishIcs';
 import { createShare, RailApiError, revokeShare, shareUrl, type RailShare, type StopRow } from '../../lib/railApi';
 import { journeyIcs, journeyIcsItem } from '../../lib/rail/journeyIcs';
 import { useT } from '../../lib/rail/i18n';
-import { can3D } from '../../lib/threeD';
 import type { RailRoute } from '../../lib/railApi';
 
 export function RailJourneyShareSheet({ open, onClose, trainNumber, trainName, runDate, stops, fromCode, toCode, route = null, trainKm = null }: {
@@ -34,7 +33,6 @@ export function RailJourneyShareSheet({ open, onClose, trainNumber, trainName, r
   trainKm?: number | null;
 }) {
   const { t } = useT();
-  const [able3d] = useState(can3D);
   const [picBusy, setPicBusy] = useState(false);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -161,10 +159,9 @@ export function RailJourneyShareSheet({ open, onClose, trainNumber, trainName, r
               <button type="button" onClick={() => void phoneShare()} className={btn}>{t('shareElsewhere')}</button>
             </div>
             <button type="button" onClick={calendar} className={btn}>📅 {t('addCalendar')}</button>
-            {able3d && (
-              <button type="button" disabled={picBusy} onClick={() => void picture()} className={btn}>📷 {t('picShare')}</button>
-            )}
-            {able3d && <p className="text-[11px] text-white/50">{t('picNote')}</p>}
+            {/* 2.5D round 7: the picture is drawn without 3D, so every device can make it. */}
+            <button type="button" disabled={picBusy} onClick={() => void picture()} className={btn}>📷 {t('picShare')}</button>
+            <p className="text-[11px] text-white/50">{t('picNote')}</p>
             <button type="button" disabled={busy} onClick={() => void turnOff()} className="min-h-11 rounded-2xl bg-white/5 text-white/80 text-sm font-bold">{t('turnOffLink')}</button>
           </div>
         )}
