@@ -40,7 +40,7 @@ export function Tilt3D({ children, className = '', style, maxDeg = 10, still = f
   const box = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const shineEl = useRef<HTMLDivElement>(null);
-  const [flat] = useState(() => still || reducedMotion());
+  const [flat] = useState(() => reducedMotion());
   const [needAsk, setNeedAsk] = useState(() => !flat && askButton && motionNeedsPermission());
   const [motionOn, setMotionOn] = useState(() => !flat && !motionNeedsPermission());
 
