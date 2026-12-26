@@ -10,6 +10,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { getLoveMe } from '../lib/loveApi';
 import { OrbitProfileSetupSheet } from '../components/orbit/OrbitProfileSetupSheet';
 import { OrbitAvatar } from '../components/orbit/OrbitAvatar';
+import { Orbit3D, orbitCardId } from '../components/orbit/Orbit3D';
 import { MOOD_META, IcebreakerType, MoodStatus } from '../lib/mock/mockOrbit';
 import { ReportUserSheet } from '../components/ReportUserSheet';
 import { FollowButton } from '../components/ui';
@@ -414,6 +415,9 @@ export default function OrbitScreen() {
           </div>
         )}
 
+        {/* 3D round O1: the people below as balls on two rings (same area / nearby), places shuffled. */}
+        {peopleNotMatched.length > 0 && <Orbit3D users={peopleNotMatched} myMood={settings.mood} />}
+
         {/* Orbit people list */}
         <div className="px-4">
           <p className="text-[10px] font-black uppercase tracking-[0.15em] text-white/55 mb-2">
@@ -429,8 +433,8 @@ export default function OrbitScreen() {
                 const status = requestStatusFor(user.publicId);
                 const incomingReq = status === 'received' ? incomingRequestFor(user.publicId) : undefined;
                 return (
+                  <div key={user.publicId} id={orbitCardId(user.publicId)} tabIndex={-1} className="outline-none focus:ring-2 focus:ring-neon-purple/60 rounded-2xl">
                   <OrbitUserCard
-                    key={user.publicId}
                     user={user}
                     status={status}
                     incomingType={incomingReq?.type}
@@ -443,6 +447,7 @@ export default function OrbitScreen() {
                     onOpenRequests={() => setRequestsSheetOpen(true)}
                     onWave={(u) => sendRequest(u.publicId, 'sayhi')}
                   />
+                  </div>
                 );
               })
             )}
