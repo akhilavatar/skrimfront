@@ -9,8 +9,8 @@ import { can3D, prefers3D, IDENTITY_3D_KEY } from '../../lib/threeD';
 
 const loadMedal = () => import('../../lib/three/medal');
 
-export function Medal3D({ icon, color, name, size = 120, drop = false, fallback }: { icon: string; color: string; name: string; size?: number; drop?: boolean; fallback: React.ReactNode }) {
-  const [on] = useState(() => can3D() && prefers3D(IDENTITY_3D_KEY));
+export function Medal3D({ icon, color, name, size = 120, drop = false, fallback, prefKey = IDENTITY_3D_KEY, label }: { icon: string; color: string; name: string; size?: number; drop?: boolean; fallback: React.ReactNode; prefKey?: string; label?: string }) {
+  const [on] = useState(() => can3D() && prefers3D(prefKey));
   const [failed, setFailed] = useState(false);
   const ref = useRef<HTMLCanvasElement>(null);
 
@@ -31,7 +31,7 @@ export function Medal3D({ icon, color, name, size = 120, drop = false, fallback 
       className="block touch-none rounded-full"
       style={{ width: size, height: size }}
       role="img"
-      aria-label={`${name} badge`}
+      aria-label={label ?? `${name} badge`}
     />
   );
 }

@@ -234,6 +234,8 @@ function DailyMissionsCard() {
   const [claimingKey, setClaimingKey] = useState<string | null>(null);
   const [claimError, setClaimError] = useState<string | null>(null);
   const [rewardCoins, setRewardCoins] = useState<number | null>(null);
+  // 3D round C2: claiming the last of today's missions opens a bigger chest.
+  const [rewardBig, setRewardBig] = useState(false);
 
   const allClaimed = missions.length > 0 && missions.every(m => m.claimed);
 
@@ -247,6 +249,7 @@ function DailyMissionsCard() {
       setTimeout(() => setClaimError(null), 4000);
       return;
     }
+    setRewardBig(missions.length > 0 && missions.every((m) => m.claimed || m.missionKey === missionKey));
     setRewardCoins(result.coinsCredited);
     refresh();
   };
@@ -312,7 +315,7 @@ function DailyMissionsCard() {
              <p className="text-xs text-red-400 font-bold mt-3">{claimError}</p>
           )}
        </div>
-       <MissionClaimReward coins={rewardCoins} onClose={() => setRewardCoins(null)} />
+       <MissionClaimReward coins={rewardCoins} big={rewardBig} onClose={() => setRewardCoins(null)} />
     </div>
   );
 }

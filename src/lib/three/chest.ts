@@ -53,7 +53,7 @@ export function create(canvas: HTMLCanvasElement, first: ChestData): SceneHandle
 
   // Coins.
   const coinGeo = keep(new THREE.CylinderGeometry(0.24, 0.24, 0.06, st.lowEnd ? 16 : 28));
-  const n = coinCount(first.coins);
+  const n = Math.min(16, coinCount(first.coins) + (first.big ? 4 : 0));
   const coins: THREE.Mesh[] = [];
   for (let i = 0; i < n; i++) {
     const c = new THREE.Mesh(coinGeo, gold);

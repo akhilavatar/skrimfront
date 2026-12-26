@@ -20,7 +20,7 @@ import { loadChest } from '../lib/three/chestLoader';
  * code isn't ready within about half a second, or the phone asks for reduced
  * motion, the bouncing coin shows as before. "Show without 3D" is remembered.
  */
-export function MissionClaimReward({ coins, onClose }: { coins: number | null; onClose: () => void }) {
+export function MissionClaimReward({ coins, onClose, big = false }: { coins: number | null; onClose: () => void; /** 3D round C2: all of today's missions are now claimed — a bigger chest. */ big?: boolean }) {
   return (
     <AnimatePresence>
       {coins !== null && (
@@ -39,10 +39,10 @@ export function MissionClaimReward({ coins, onClose }: { coins: number | null; o
             transition={{ type: 'spring', bounce: 0.4, duration: 0.5 }}
             className="relative z-10 w-full max-w-xs bg-skrim-surface/95 border border-white/10 rounded-3xl p-8 flex flex-col items-center text-center shadow-[0_0_50px_rgba(0,0,0,0.5)]"
           >
-            <RewardPicture coins={coins ?? 0} />
+            <RewardPicture coins={coins ?? 0} big={big} />
             <h2 className="text-2xl font-black text-white mb-2">+{coins?.toLocaleString()} coins!</h2>
             <p className="text-[14px] text-white/60 mb-8 max-w-[240px] leading-relaxed">
-              Mission complete — coins have been added to your wallet.
+              {big ? "All of today's missions are done — coins have been added to your wallet." : 'Mission complete — coins have been added to your wallet.'}
             </p>
             <button
               onClick={onClose}
@@ -59,7 +59,7 @@ export function MissionClaimReward({ coins, onClose }: { coins: number | null; o
 }
 
 /** The picture at the top: the 3D chest when it can show quickly, else the bouncing coin. */
-function RewardPicture({ coins }: { coins: number }) {
+function RewardPicture({ coins, big }: { coins: number; big: boolean }) {
   const [want] = useState(() => can3D() && prefers3D(COINS_3D_KEY));
   const [phase, setPhase] = useState<'loading' | '3d' | '2d'>(want ? 'loading' : '2d');
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -72,12 +72,12 @@ function RewardPicture({ coins }: { coins: number }) {
     loadChest()
       .then(({ create }) => {
         if (cancelled || !canvasRef.current) return;
-        handle.current = create(canvasRef.current, { coins, label: `+${coins.toLocaleString()}` });
+        handle.current = create(canvasRef.current, { coins, label: `+${coins.toLocaleString()}`, big });
         setPhase('3d');
       })
       .catch(() => { if (!cancelled) setPhase('2d'); });
     return () => { cancelled = true; clearTimeout(late); handle.current?.dispose(); handle.current = null; };
-  }, [want, coins]);
+  }, [want, coins, big]);
 
   if (phase === '2d') {
     return (

@@ -504,6 +504,8 @@ function MissionsSheet() {
   const claimingRef = useRef(false);
   const [claimError, setClaimError] = useState<string | null>(null);
   const [rewardCoins, setRewardCoins] = useState<number | null>(null);
+  // 3D round C2: claiming the last of today's missions opens a bigger chest.
+  const [rewardBig, setRewardBig] = useState(false);
 
   const handleClaim = async (missionKey: string) => {
     if (claimingRef.current) return;
@@ -517,6 +519,7 @@ function MissionsSheet() {
       setTimeout(() => setClaimError(null), 4000);
       return;
     }
+    setRewardBig(missions.length > 0 && missions.every((m) => m.claimed || m.missionKey === missionKey));
     setRewardCoins(result.coinsCredited);
     refresh();
   };
@@ -575,7 +578,7 @@ function MissionsSheet() {
          <p className="text-xs text-red-400 font-bold mb-4 text-center">{claimError}</p>
       )}
 
-      <MissionClaimReward coins={rewardCoins} onClose={() => setRewardCoins(null)} />
+      <MissionClaimReward coins={rewardCoins} big={rewardBig} onClose={() => setRewardCoins(null)} />
     </div>
   );
 }
