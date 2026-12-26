@@ -102,6 +102,8 @@ export default function WorldDetailScreen() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [showWorldSettings, setShowWorldSettings] = useState(false);
   const [previewAtmosphere, setPreviewAtmosphere] = useState("");
+  // 3D round W3: the 3D lobby's look, picked with the colours.
+  const [previewLobbyTheme, setPreviewLobbyTheme] = useState<"plaza" | "garden" | "night">("plaza");
   const [savingAtmosphere, setSavingAtmosphere] = useState(false);
   const [shareToast, setShareToast] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -309,7 +311,7 @@ export default function WorldDetailScreen() {
     setSavingAtmosphere(true);
     setActionError(null);
     try {
-      await updateWorldAtmosphere(world.id, previewAtmosphere);
+      await updateWorldAtmosphere(world.id, previewAtmosphere, previewLobbyTheme);
       await refresh();
       setShowWorldSettings(false);
     } catch (err: any) {
@@ -510,6 +512,7 @@ export default function WorldDetailScreen() {
                       onClick={() => {
                         setShowMenu(false);
                         setPreviewAtmosphere(world.atmosphere);
+                        setPreviewLobbyTheme(world.lobbyTheme === "garden" || world.lobbyTheme === "night" ? world.lobbyTheme : "plaza");
                         setShowWorldSettings(true);
                       }}
                       className="w-full text-left px-4 py-3 text-sm text-skrim-grey hover:bg-white/5 transition-colors border-b border-white/5 flex items-center justify-between"
@@ -1182,6 +1185,28 @@ export default function WorldDetailScreen() {
                       </div>
                     );
                   })}
+                </div>
+                {/* 3D round W3: the look of the World's 3D lobby. */}
+                <p className="text-[10px] font-bold text-skrim-muted uppercase tracking-widest mb-3">
+                  3D lobby
+                </p>
+                <div role="radiogroup" aria-label="3D lobby look" className="grid grid-cols-3 gap-2 mb-6">
+                  {([
+                    { id: "plaza", label: "Plaza", emoji: "🏛️" },
+                    { id: "garden", label: "Garden", emoji: "🌳" },
+                    { id: "night", label: "Night", emoji: "🌙" },
+                  ] as const).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={previewLobbyTheme === t.id}
+                      onClick={() => setPreviewLobbyTheme(t.id)}
+                      className={`min-h-12 rounded-xl text-[12px] font-bold border flex items-center justify-center gap-1.5 ${previewLobbyTheme === t.id ? "bg-white/15 border-white/40 text-white" : "bg-white/5 border-white/10 text-skrim-muted"}`}
+                    >
+                      <span aria-hidden="true">{t.emoji}</span> {t.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 
