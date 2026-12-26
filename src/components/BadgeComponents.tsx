@@ -8,6 +8,7 @@ import {
   BadgeDef,
 } from "../lib/mock/mockBadges";
 import { Sparkles, Zap } from "lucide-react";
+import { Medal3D } from "./three/Medal3D";
 
 
 
@@ -199,15 +200,26 @@ function Tooltip({
         </button>
 
         <div className="flex flex-col items-center text-center mt-2 mb-4">
-          <div 
-            className="w-16 h-16 rounded-full flex items-center justify-center text-3xl mb-3 border-2 shadow-lg"
-            style={{ 
-              borderColor: badge.color, 
-              backgroundColor: badge.bgRgba,
-              boxShadow: `0 0 15px ${badge.bgRgba}`
-            }}
-          >
-            {badge.icon}
+          {/* 3D round I2: the badge as a 3D medal you can turn (the flat badge on phones without 3D). */}
+          <div className="mb-3">
+            <Medal3D
+              icon={badge.icon}
+              color={badge.color}
+              name={badge.name}
+              size={112}
+              fallback={
+                <div 
+                  className="w-16 h-16 rounded-full flex items-center justify-center text-3xl border-2 shadow-lg"
+                  style={{ 
+                    borderColor: badge.color, 
+                    backgroundColor: badge.bgRgba,
+                    boxShadow: `0 0 15px ${badge.bgRgba}`
+                  }}
+                >
+                  {badge.icon}
+                </div>
+              }
+            />
           </div>
           <h4
             className="text-base font-black tracking-widest uppercase"
@@ -667,9 +679,19 @@ function FullCelebration({
           </div>
 
           <div className="inline-flex flex-col items-center justify-center gap-3">
-            <div className="text-6xl filter drop-shadow-[0_0_15px_rgba(255,255,255,0.3)] animate-[pulse_2s_infinite]">
-              {badgeDef.icon}
-            </div>
+            {/* 3D round I2: the new badge drops in as a 3D medal. */}
+            <Medal3D
+              icon={badgeDef.icon}
+              color={badgeDef.color}
+              name={badgeDef.name}
+              size={140}
+              drop
+              fallback={
+                <div className="text-6xl filter drop-shadow-[0_0_15px_rgba(255,255,255,0.3)] animate-[pulse_2s_infinite]">
+                  {badgeDef.icon}
+                </div>
+              }
+            />
             <div
               className="px-6 py-2 rounded-xl text-lg font-black tracking-widest border border-white/20 bg-black/50 backdrop-blur-sm relative overflow-hidden group"
               style={{
