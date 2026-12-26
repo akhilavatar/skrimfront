@@ -331,7 +331,7 @@ export default function RailTrainScreen() {
                   {/* 2.5D round 7: following works on the flat map too */}
                   {liveGlide && replayMin === null && (
                     <button type="button" onClick={() => setFollow((v) => !v)} aria-pressed={follow} className="min-h-11 rounded-full bg-neon-blue/15 hover:bg-neon-blue/25 px-4 text-sm font-bold">
-                      {follow ? t('followStop') : t('follow')}
+                      {follow ? t('followStop') : t('followCam')}
                     </button>
                   )}
                   {able3d && map3d && !follow && <p className="text-xs text-white/60 flex-1">{t('map3dHint')}</p>}
