@@ -16,6 +16,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { preloadChest } from '../lib/three/chestLoader';
 import { getMyStats, getDailyMissions, claimMission as claimMissionApi, UserStatsSummary, MissionProgress, ClaimMissionResult } from "../lib/userStatsApi";
 
 const REFRESH_EVENT = "skrimchat_user_stats_refresh";
@@ -65,6 +66,8 @@ export function useDailyMissionsReal() {
     try {
       const m = await getDailyMissions();
       setMissions(m);
+      // 3D round C1: a mission is ready to claim, so start loading the chest now.
+      if (m.some((x) => x.completed && !x.claimed)) preloadChest();
       setError(null);
     } catch (err: any) {
       setError(err?.message || "Couldn't load today's missions.");
