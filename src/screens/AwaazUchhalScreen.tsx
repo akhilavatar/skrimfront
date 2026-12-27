@@ -34,7 +34,7 @@ import { THEMES, themeFor } from '../lib/awaaz/theme';
 import { cachedAll, loadAll, levelOpen, nextInWorld, saveLevel, starsAt, totalStars, worldOpen, UNLOCK_AFTER, type WorldProgress } from '../lib/awaaz/progress';
 import type { Renderer } from '../lib/awaaz/render3d';
 import { create2D } from '../lib/awaaz/render2d';
-import { loadCalibration, loadMode, loadSettings, Microphone, saveCalibration, saveMode, VoiceDecoder, type Calibration, type PlayMode } from '../lib/awaaz/voice';
+import { loadCalibration, loadMode, loadPitchCalibration, loadSettings, Microphone, PitchDecoder, saveCalibration, saveMode, VoiceDecoder, type Calibration, type PlayMode } from '../lib/awaaz/voice';
 import { VoiceSetup } from '../components/awaaz/VoiceSetup';
 import { GameSettings } from '../components/awaaz/GameSettings';
 import { ShareResult } from '../components/awaaz/ShareResult';
@@ -245,6 +245,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
   // where walk, run and jump sit on the loudness bar, and the chase auto-run setting
   const [marks, setMarks] = useState<{ walk: number; run: number; jump: number } | null>(null);
   const autoRunRef = useRef(true);
+  const pitchRef = useRef<PitchDecoder | null>(null);
   const voiceJumpRef = useRef(false);
   const [voiceOn, setVoiceOn] = useState(false);
   const voiceOnRef = useRef(false); voiceOnRef.current = voiceOn;
@@ -260,12 +261,15 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
     const cal: Calibration | null = loadCalibration();
     if (!cal) { onNeedSetup(); return false; }
     try {
-      if (!micRef.current) micRef.current = new Microphone();
-      await micRef.current.start();
       const vs = loadSettings();
+      // Sur mode (pitch) needs its own note setup; without one, loudness control is used
+      const pc = vs.pitch ? loadPitchCalibration() : null;
+      if (!micRef.current) micRef.current = new Microphone();
+      await micRef.current.start({ pitch: !!pc });
       decoderRef.current = new VoiceDecoder(cal, vs);
+      pitchRef.current = pc ? new PitchDecoder(cal, pc, vs) : null;
       autoRunRef.current = vs.autoRunChase;
-      setMarks(decoderRef.current.marks());
+      setMarks(pc ? null : decoderRef.current.marks());
       setMicNote(null);
       return true;
     } catch {
@@ -350,7 +354,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
     try { if (voiceRecRef.current?.state === 'recording') voiceRecRef.current.stop(); } catch { /* already stopped */ }
     voiceRecRef.current = null;
     // your shout, learned while you played (the quick setup only guesses it)
-    const learned = decoderRef.current?.learned();
+    const learned = pitchRef.current ? null : decoderRef.current?.learned();
     if (learned) saveCalibration(learned);
     stopMic(); // the mic is only on while a level is being played
     // the daily run has no level number: it scores on today's board only
@@ -419,10 +423,13 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
       if (phaseRef.current === 'playing' && !pausedRef.current) {
         acc += dt;
         // voice: one loudness reading per frame (measured here, then thrown away)
-        let move: 0 | 1 | 2 = 2, jump = input.current.jump, strength = 1;
+        let move: 0 | 1 | 2 = 2, jump = input.current.jump, strength = 1, voiceDuck = false;
         const voice = voiceOnRef.current && !!micRef.current?.on && !!decoderRef.current;
         if (voice) {
-          const f = decoderRef.current!.update(micRef.current!.read(), dt || DT);
+          const db = micRef.current!.read();
+          // Sur mode reads the note too (measured here, then thrown away)
+          const f = pitchRef.current ? pitchRef.current.update(db, micRef.current!.readPitch(), dt || DT) : decoderRef.current!.update(db, dt || DT);
+          if ('duck' in f) voiceDuck = f.duck;
           move = input.current.jump ? 2 : f.move;
           jump = f.jump || input.current.jump;
           strength = f.jump ? f.strength : 1;
@@ -437,7 +444,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
           if (autoRunRef.current && level.chase && (!level.chase.zones || s.chaseZone >= 0)) move = 2;
         }
         while (acc >= DT && s.status === 'playing') {
-          const inp: Input = { move, jump, strength, duck: input.current.duck, ...(voice ? { voice: true } : {}) };
+          const inp: Input = { move, jump, strength, duck: input.current.duck || voiceDuck, ...(voice ? { voice: true } : {}) };
           step(s, level, inp);
           inputsRef.current.push(inp);
           acc -= DT;
@@ -446,7 +453,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
         if (s.events.includes('restart')) showToastRef.current(tRef.current('backToRest'));
         soundRef.current?.play(s.events);
         // the speaker's jump or shell sound shouldn't start another voice jump
-        if (voiceOnRef.current && decoderRef.current && s.events.some((e) => e === 'jump' || e === 'bounce' || e === 'kaudi' || e === 'checkpoint')) decoderRef.current.blockOnset(0.15);
+        if (voiceOnRef.current && decoderRef.current && !pitchRef.current && s.events.some((e) => e === 'jump' || e === 'bounce' || e === 'kaudi' || e === 'checkpoint')) decoderRef.current.blockOnset(0.15);
         s.events.length = 0;
         if (s.status !== 'playing') finish(s);
         const progress = Math.max(0, Math.min(1, (s.hero.x - level.start.x) / (level.finish - level.start.x)));
@@ -593,7 +600,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
         {phase === 'ready' && !loading && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 text-center p-4">
             <p className="text-white text-2xl font-black">{daily ? 'Aaj ki Daud' : levelTitle}</p>
-            <p className="text-white/80 text-sm mt-1 max-w-xs">{level.chase ? t(chaseKey(level.chase.skin)) + ' ' : ''}{t(mode === 'voice' ? (loadSettings().blow ? 'readyBlow' : 'readyVoice') : 'readyTouch')}</p>
+            <p className="text-white/80 text-sm mt-1 max-w-xs">{level.chase ? t(chaseKey(level.chase.skin)) + ' ' : ''}{t(mode === 'voice' ? (loadSettings().pitch && loadPitchCalibration() ? 'readyPitch' : loadSettings().blow ? 'readyBlow' : 'readyVoice') : 'readyTouch')}</p>
             {level.rests?.length ? <p className="text-white/60 text-[11px] mt-1 max-w-xs">{t('restLine')}</p> : null}
             {saved ? (
               <div className="mt-4 flex flex-col gap-2 w-full max-w-xs" onPointerDown={(e) => e.stopPropagation()}>
