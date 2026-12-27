@@ -22,7 +22,8 @@ import confetti from 'canvas-confetti';
 import { GamePauseSheet } from '../components/games/GamePauseSheet';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
-import { DT, newState, resumeAt, scoreFor, starsFor, step, type Level, type State } from '../lib/awaaz/engine';
+import { DT, newState, resumeAt, scoreFor, starsFor, step, timeBadge, type Level, type State } from '../lib/awaaz/engine';
+import { addBadge, addRun, allDone, HATS, hatOpen, loadBadges, loadGoals, loadHat, loadStreak, nextStreak, saveGoals, saveStreak, streakNow, type DayGoals } from '../lib/awaaz/loop';
 import { clearPlace, gotList, loadPlace, savePlace } from '../lib/awaaz/resume';
 import { getLevel, HAND_MADE_COUNT, levelsAvailable, WORLD_SIZE } from '../lib/awaaz/levels';
 import { dailyKey, dailyLevel, planFor } from '../lib/awaaz/generator';
@@ -94,6 +95,34 @@ function DailyBoard({ board, onClose }: { board: LeaderboardEntry[] | null; onCl
 
 // ---------------------------------------------------------------- map
 
+/** Today's 3 goals and the daily streak (kept on this phone). */
+function GoalsCard() {
+  const { t } = useAwaazT();
+  const today = dailyKey();
+  const g = loadGoals(today);
+  const streak = streakNow(loadStreak(), today);
+  const done = allDone(g);
+  return (
+    <div className="rounded-2xl bg-white/5 border border-white/10 p-3 mb-3">
+      <div className="flex items-center justify-between">
+        <p className="text-white font-black text-sm">🎯 {t('todaysGoals')}</p>
+        <p className="text-orange-300 text-xs font-black" title={t('streakHint')}>{t('streakLine', { n: streak })}</p>
+      </div>
+      {done ? <p className="text-emerald-300 text-xs font-bold mt-2">{t('goalsDone')}</p> : (
+        <div className="mt-2 flex flex-col gap-1.5">
+          {g.goals.map((x) => (
+            <div key={x.kind} className="flex items-center gap-2">
+              <span className={`text-xs ${x.have >= x.target ? 'text-emerald-300' : 'text-white/80'} flex-1`}>{x.have >= x.target ? '✓ ' : ''}{t(`goal_${x.kind}`, { n: x.target })}</span>
+              <span className="w-16 h-1.5 rounded-full bg-white/10 overflow-hidden"><span className="block h-full bg-amber-400" style={{ width: `${(x.have / x.target) * 100}%` }} /></span>
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="text-white/40 text-[10px] mt-2">{t('streakHint')}</p>
+    </div>
+  );
+}
+
 function WorldMap({ all, onPlay, onDaily }: { all: WorldProgress; onPlay: (level: number) => void; onDaily: () => void }) {
   const worlds = worldsWithLevels();
   const firstOpen = Array.from({ length: worlds }, (_, i) => i + 1).filter((w) => worldOpen(all, w));
@@ -111,6 +140,7 @@ function WorldMap({ all, onPlay, onDaily }: { all: WorldProgress; onPlay: (level
   // the levels as a winding road (default) or the old number grid
   const [view, setView] = useState<'road' | 'grid'>(() => { try { return localStorage.getItem('awaaz_map_view_v1') === 'grid' ? 'grid' : 'road'; } catch { return 'road'; } });
   const changeView = (v: 'road' | 'grid') => { setView(v); try { localStorage.setItem('awaaz_map_view_v1', v); } catch { /* ignore */ } };
+  const badges = useMemo(() => loadBadges(), [all]);
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--bottom-nav-h)+3rem)] w-full">
@@ -130,6 +160,7 @@ function WorldMap({ all, onPlay, onDaily }: { all: WorldProgress; onPlay: (level
           })}
         </div>
 
+        <GoalsCard />
         <button onClick={onDaily} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-3 flex items-center gap-3 text-left">
           <span className="text-2xl" aria-hidden="true">📅</span>
           <span className="flex-1"><span className="block text-white font-black text-sm">Aaj ki Daud · {t('todaysRun')}</span><span className="block text-white/55 text-xs">{t('dailyLine')}</span></span>
@@ -160,6 +191,7 @@ function WorldMap({ all, onPlay, onDaily }: { all: WorldProgress; onPlay: (level
             stops={Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i).map((lvl) => ({
               level: lvl, open: levelOpen(all, lvl), stars: starsAt(all, lvl), next: lvl === next,
               boss: (lvl - base) % 100 === 0 ? chaseEmoji(worldDef(world).chasers[planFor(lvl).part]) : null,
+              badge: badges.has(lvl),
             }))} />
         ) : (
         <div className="grid grid-cols-5 gap-2">
@@ -199,7 +231,7 @@ function CountUp({ to }: { to: number }) {
 }
 
 interface Hud { kaudi: number; hearts: number; progress: number }
-interface Result { won: boolean; stars: number; score: number; kaudi: number; total: number; reason: string }
+interface Result { won: boolean; stars: number; score: number; kaudi: number; total: number; reason: string; nearMisses: number; bestCombo: number; badge: boolean; streak: number; goalsDone: boolean }
 
 interface GameProps {
   /** overall level number, or 0 for today's daily run */
@@ -379,7 +411,17 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
     else setSaved(loadPlace(placeKey));
     const stars = starsFor(s, level);
     const pts = scoreFor(s, level);
-    setResult({ won, stars, score: pts, kaudi: s.kaudiCount, total: level.kaudi.length, reason: s.lostReason === 'caught' ? 'caught' : 'outOfHearts' });
+    // reasons to come back: time badge, daily streak, today's goals (all kept on this phone)
+    const today = dailyKey();
+    const badge = !daily && timeBadge(s, level);
+    if (badge) addBadge(levelNo);
+    let streak = streakNow(loadStreak(), today);
+    if (won) { const st = nextStreak(loadStreak(), today); saveStreak(st); streak = st.days; }
+    const before: DayGoals = loadGoals(today);
+    const after = addRun(before, { won, voice: voiceOnRef.current, shells: s.kaudiCount, nearMisses: s.nearMisses, stars, daily, bestCombo: s.bestCombo });
+    const goalsDone = allDone(after) && !after.celebrated;
+    saveGoals(goalsDone ? { ...after, celebrated: true } : after);
+    setResult({ won, stars, score: pts, kaudi: s.kaudiCount, total: level.kaudi.length, reason: s.lostReason === 'caught' ? 'caught' : 'outOfHearts', nearMisses: s.nearMisses, bestCombo: s.bestCombo, badge, streak, goalsDone });
     setPhase('result');
     try { if (voiceRecRef.current?.state === 'recording') voiceRecRef.current.stop(); } catch { /* already stopped */ }
     voiceRecRef.current = null;
@@ -409,7 +451,9 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
     if (!force2D && hasWebGL() && !weakDevice()) {
       import('../lib/awaaz/render3d').then(({ create3D }) => {
         if (cancelled) return;
-        try { rendererRef.current = create3D(cv, level, { quality: quality(), hero: heroUnlocked(loadHero(), totalStars(all)) ? loadHero() : 'kukdi' }); setLoading(false); } catch { use2D(); }
+        const hatId = loadHat(); const hatInfo = HATS.find((h) => h.id === hatId);
+        const hat = hatInfo && hatOpen(hatInfo, totalStars(all), loadStreak().best) ? hatId : undefined;
+        try { rendererRef.current = create3D(cv, level, { quality: quality(), hero: heroUnlocked(loadHero(), totalStars(all)) ? loadHero() : 'kukdi', hat }); setLoading(false); } catch { use2D(); }
       }).catch(use2D);
     } else use2D();
     const onResize = () => rendererRef.current?.resize();
@@ -481,6 +525,8 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
         }
         if (s.events.includes('rest') && s.restIndex >= 0) { savePlace(placeKeyRef.current, s.restIndex, s.collected); showToastRef.current(tRef.current('restSaved')); }
         if (s.events.includes('restart')) showToastRef.current(tRef.current('backToRest'));
+        if (s.events.includes('nearmiss')) showToastRef.current(tRef.current('nearMiss'));
+        if (s.events.includes('combo')) showToastRef.current(tRef.current('comboToast', { n: s.bestCombo }));
         soundRef.current?.play(s.events);
         // the speaker's jump or shell sound shouldn't start another voice jump
         if (voiceOnRef.current && decoderRef.current && !pitchRef.current && s.events.some((e) => e === 'jump' || e === 'bounce' || e === 'kaudi' || e === 'checkpoint')) decoderRef.current.blockOnset(0.15);
@@ -663,6 +709,10 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
               )}
               <style>{'@keyframes awaazStar { 0% { transform: scale(0) rotate(-40deg); opacity: 0 } 70% { transform: scale(1.35) rotate(8deg); opacity: 1 } 100% { transform: scale(1) rotate(0) } }'}</style>
               <p className="text-white/70 text-sm mt-2">🐚 {result.kaudi}/{result.total} {t('kaudi')} · {fmt(result.score)} {t('points')}</p>
+              {(result.nearMisses > 0 || result.bestCombo >= 3) && <p className="text-white/60 text-xs mt-1">{result.nearMisses > 0 ? t('nearMissCount', { n: result.nearMisses }) : ''}{result.nearMisses > 0 && result.bestCombo >= 3 ? ' · ' : ''}{result.bestCombo >= 3 ? t('bestComboLine', { n: result.bestCombo }) : ''}</p>}
+              {result.badge && <p className="text-sky-300 text-sm font-black mt-1">{t('timeBadge')}</p>}
+              {result.won && result.streak > 0 && <p className="text-orange-300 text-xs font-bold mt-1">{t('streakLine', { n: result.streak })}</p>}
+              {result.goalsDone && <p className="text-emerald-300 text-sm font-black mt-1">{t('goalsDone')}</p>}
               {result.won && finalBoss && <p className="text-amber-300 text-base font-black mt-3">🏆 {t('finalWin')}</p>}
               <p className="text-amber-300 text-xs font-bold mt-1 min-h-4">
                 {score.saveState === 'saving' ? t('saving') : score.coinsAwarded ? <>+<CountUp to={score.coinsAwarded} /> {t('coins')}</> : score.saveState === 'failed' ? (score.saveMessage ?? 'Not saved') : ''}

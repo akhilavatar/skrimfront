@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { HEROES, heroUnlocked, loadAutoLighter, loadHero, loadQuality, loadShowFps, saveAutoLighter, saveHero, saveQuality, saveShowFps, type QualityPref } from '../../lib/awaaz/heroes';
 import { loadSound, saveSound, type SoundSettings } from '../../lib/awaaz/sound';
 import { LANGS, setLang, useAwaazT, type Lang } from '../../lib/awaaz/i18n';
+import { HATS, hatOpen, loadHat, loadStreak, saveHat } from '../../lib/awaaz/loop';
 
 export function GameSettings({ open, onClose, totalStars }: { open: boolean; onClose: () => void; totalStars: number }) {
   const { t, lang } = useAwaazT();
@@ -14,6 +15,8 @@ export function GameSettings({ open, onClose, totalStars }: { open: boolean; onC
   const [sound, setSound] = useState<SoundSettings>(loadSound);
   const [q, setQ] = useState<QualityPref>(loadQuality);
   const [fps, setFps] = useState(loadShowFps);
+  const [hat, setHat] = useState(loadHat);
+  const bestStreak = loadStreak().best;
   const [lighter, setLighter] = useState(loadAutoLighter);
   if (!open) return null;
   const updSound = (s: SoundSettings) => { setSound(s); saveSound(s); };
@@ -37,6 +40,20 @@ export function GameSettings({ open, onClose, totalStars }: { open: boolean; onC
           })}
         </div>
         <p className="text-white/50 text-[11px] mt-1">{HEROES.find((h) => h.id === hero)?.line}</p>
+
+        <p className="text-white/60 text-xs font-bold uppercase tracking-widest mt-4 mb-2">{t('hat')}</p>
+        <div className="grid grid-cols-5 gap-2">
+          {HATS.map((h) => {
+            const open = hatOpen(h, totalStars, bestStreak);
+            return (
+              <button key={h.id} disabled={!open} onClick={() => { setHat(h.id); saveHat(h.id); }} aria-pressed={hat === h.id} aria-label={`${t(h.key)}${open ? '' : `, ${h.streak ? t('hatNeedStreak', { n: h.streak }) : t('needStars', { n: h.stars ?? 0 })}`}`}
+                className={`rounded-2xl p-2 flex flex-col items-center gap-1 border ${hat === h.id ? 'border-amber-300 bg-amber-400/15' : 'border-white/10 bg-white/5'} ${open ? '' : 'opacity-40'}`}>
+                <span className="text-2xl" aria-hidden="true">{open ? h.emoji : '🔒'}</span>
+                <span className="text-white text-[10px] font-bold leading-tight text-center">{open ? t(h.key) : h.streak ? `🔥${h.streak}` : `★${h.stars}`}</span>
+              </button>
+            );
+          })}
+        </div>
 
         <Row label={t('music')} on={sound.music} onChange={(v) => updSound({ ...sound, music: v })} />
         <Row label={t('musicVoice')} on={sound.musicInVoice} onChange={(v) => updSound({ ...sound, musicInVoice: v })} />
