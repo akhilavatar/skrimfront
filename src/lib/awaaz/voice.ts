@@ -23,11 +23,15 @@
 
 export interface Calibration { floor: number; normal: number; shout: number }
 export type Sensitivity = 'quiet' | 'normal' | 'noisy';
-export interface VoiceSettings { sensitivity: Sensitivity; whisper: boolean; blow: boolean }
+export interface VoiceSettings {
+  sensitivity: Sensitivity; whisper: boolean; blow: boolean;
+  /** in chase stretches the hen runs by itself, so you only need sound to jump (on by default) */
+  autoRunChase: boolean;
+}
 export interface Thresholds { walk: number; run: number; jump: number; top: number }
 export interface VoiceFrame { move: 0 | 1 | 2; jump: boolean; strength: number; db: number; level: number }
 
-export const DEFAULT_SETTINGS: VoiceSettings = { sensitivity: 'normal', whisper: false, blow: false };
+export const DEFAULT_SETTINGS: VoiceSettings = { sensitivity: 'normal', whisper: false, blow: false, autoRunChase: true };
 /** Typical phone levels (dBFS) for when no setup has been done yet. */
 export const DEFAULT_CALIBRATION: Calibration = { floor: -60, normal: -32, shout: -16 };
 
@@ -71,6 +75,9 @@ export class VoiceDecoder {
   private moveHold: 0 | 1 | 2 = 0;
   private moveT = 0;
   private loudT = 0;
+  /** the loudest reading of each shout this level (to learn your shout while you play) */
+  private peaks: number[] = [];
+  private peakNow = -100;
   constructor(private cal: Calibration, private set: VoiceSettings) { this.floorNow = cal.floor; }
   setSettings(set: VoiceSettings) { this.set = set; }
   thresholds(): Thresholds { return thresholdsFor(this.cal, this.set, this.floorNow); }
@@ -86,12 +93,14 @@ export class VoiceDecoder {
     if (!this.loud) {
       this.quietFor += dt;
       if (db >= th.jump && this.quietFor >= 0.15) {
-        this.loud = true; this.loudT = 0;
+        this.loud = true; this.loudT = 0; this.peakNow = db;
         this.strength = this.strengthOf(db, th);
       }
     } else if (db < th.jump - 4) {
       this.loud = false; this.quietFor = 0;
+      if (this.peaks.length < 200) this.peaks.push(this.peakNow);
     } else {
+      this.peakNow = Math.max(this.peakNow, db);
       // the first moment of a shout is its quietest part: keep the loudest reading of its first 0.08 s
       this.loudT += dt;
       if (this.loudT <= ONSET) this.strength = Math.max(this.strength, this.strengthOf(db, th));
@@ -105,6 +114,25 @@ export class VoiceDecoder {
     const level = Math.max(0, Math.min(1, (db - (th.walk - 6)) / Math.max(6, th.top - th.walk + 6)));
     // 1 = the full jump the level checker proves; a loud shout adds up to 10% (engine.ts STRENGTH_MAX)
     return { move, jump: this.loud, strength: 1 + 0.5 * this.strength, db, level };
+  }
+  /** Where walk, run and jump sit on the 0-to-1 loudness bar (the `level` of a frame). */
+  marks(): { walk: number; run: number; jump: number } {
+    const th = this.thresholds();
+    const lo = th.walk - 6, span = Math.max(6, th.top - th.walk + 6);
+    const at = (db: number) => Math.max(0, Math.min(1, (db - lo) / span));
+    return { walk: at(th.walk), run: at(th.run), jump: at(th.jump) };
+  }
+  /**
+   * Your shout, learned while you played: after 4 or more shouts, the saved
+   * setup's shout level moves halfway toward how loud you really shout (so a
+   * quick setup without a shout step still ends up right). Null if too few.
+   */
+  learned(): Calibration | null {
+    if (this.peaks.length < 4) return null;
+    const p = this.peaks.slice().sort((a, b) => a - b)[Math.floor(this.peaks.length * 0.75)];
+    const shout = Math.max(this.cal.normal + 6, Math.min(-1, (this.cal.shout + p) / 2));
+    if (Math.abs(shout - this.cal.shout) < 0.5) return null;
+    return { ...this.cal, shout };
   }
   private strengthOf(db: number, th: Thresholds): number {
     return Math.max(0, Math.min(1, (db - th.jump) / Math.max(3, th.top - th.jump)));
@@ -188,6 +216,16 @@ export function loadSettings(): VoiceSettings {
 export function saveSettings(s: VoiceSettings) { try { localStorage.setItem(SET_KEY, JSON.stringify(s)); } catch { /* ignore */ } }
 export function loadMode(): PlayMode { try { return localStorage.getItem(MODE_KEY) === 'voice' ? 'voice' : 'touch'; } catch { return 'touch'; } }
 export function saveMode(m: PlayMode) { try { localStorage.setItem(MODE_KEY, m); } catch { /* ignore */ } }
+
+/**
+ * The quick setup (about 3 seconds): room silence and one normal "Hey!". The
+ * shout is guessed 10 dB above the "Hey!" and then learned while you play.
+ */
+export function calibrateQuick(silence: number[], normal: number[]): Calibration {
+  const s = normal.slice().sort((a, b) => a - b);
+  const peak = s.length ? s[Math.floor(s.length * 0.9)] : -100;
+  return calibrate(silence, normal, [Math.min(-3, peak + 10)]);
+}
 
 /** Builds a setup from three measured steps: silence, a normal "Hey!", a big shout (each a list of dB readings). */
 export function calibrate(silence: number[], normal: number[], shout: number[]): Calibration {

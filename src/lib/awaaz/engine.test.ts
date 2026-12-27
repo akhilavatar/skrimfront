@@ -156,3 +156,21 @@ describe('Awaaz Uchhal — rest spots and journeys (round 3 of the improvements)
     expect(replay(lvl, []).status).toBe('won');
   });
 });
+
+describe('Awaaz Uchhal — voice edge grace (round 4 of the improvements)', () => {
+  it('a voice jump just after running off an edge still counts; a tap that late does not', () => {
+    const lvl = flat((b) => b.gap(6).ground(10));
+    const lateBy = (voice: boolean) => {
+      const s = newState(lvl);
+      let offFor = 0;
+      for (let i = 0; i < 400 && s.status === 'playing' && s.falls === 0; i++) {
+        if (!s.hero.onGround && s.hero.vy <= 0 && s.jumps === 0) offFor += 1;
+        const late = offFor >= 7; // about 0.12 s after leaving the edge
+        step(s, lvl, { ...RUN_INPUT, jump: late, voice });
+      }
+      return s.jumps;
+    };
+    expect(lateBy(true)).toBe(1);
+    expect(lateBy(false)).toBe(0);
+  });
+});

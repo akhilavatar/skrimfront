@@ -34,7 +34,7 @@ import { THEMES, themeFor } from '../lib/awaaz/theme';
 import { cachedAll, loadAll, levelOpen, nextInWorld, saveLevel, starsAt, totalStars, worldOpen, UNLOCK_AFTER, type WorldProgress } from '../lib/awaaz/progress';
 import type { Renderer } from '../lib/awaaz/render3d';
 import { create2D } from '../lib/awaaz/render2d';
-import { loadCalibration, loadMode, loadSettings, Microphone, saveMode, VoiceDecoder, type Calibration, type PlayMode } from '../lib/awaaz/voice';
+import { loadCalibration, loadMode, loadSettings, Microphone, saveCalibration, saveMode, VoiceDecoder, type Calibration, type PlayMode } from '../lib/awaaz/voice';
 import { VoiceSetup } from '../components/awaaz/VoiceSetup';
 import { GameSettings } from '../components/awaaz/GameSettings';
 import { ShareResult } from '../components/awaaz/ShareResult';
@@ -241,6 +241,11 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
   const micRef = useRef<Microphone | null>(null);
   const decoderRef = useRef<VoiceDecoder | null>(null);
   const meterRef = useRef<HTMLDivElement>(null);
+  const meterBoxRef = useRef<HTMLDivElement>(null);
+  // where walk, run and jump sit on the loudness bar, and the chase auto-run setting
+  const [marks, setMarks] = useState<{ walk: number; run: number; jump: number } | null>(null);
+  const autoRunRef = useRef(true);
+  const voiceJumpRef = useRef(false);
   const [voiceOn, setVoiceOn] = useState(false);
   const voiceOnRef = useRef(false); voiceOnRef.current = voiceOn;
   const [micNote, setMicNote] = useState<string | null>(null);
@@ -257,7 +262,10 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
     try {
       if (!micRef.current) micRef.current = new Microphone();
       await micRef.current.start();
-      decoderRef.current = new VoiceDecoder(cal, loadSettings());
+      const vs = loadSettings();
+      decoderRef.current = new VoiceDecoder(cal, vs);
+      autoRunRef.current = vs.autoRunChase;
+      setMarks(decoderRef.current.marks());
       setMicNote(null);
       return true;
     } catch {
@@ -341,6 +349,9 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
     setPhase('result');
     try { if (voiceRecRef.current?.state === 'recording') voiceRecRef.current.stop(); } catch { /* already stopped */ }
     voiceRecRef.current = null;
+    // your shout, learned while you played (the quick setup only guesses it)
+    const learned = decoderRef.current?.learned();
+    if (learned) saveCalibration(learned);
     stopMic(); // the mic is only on while a level is being played
     // the daily run has no level number: it scores on today's board only
     void submitFinalScore(pts, daily ? undefined : { level: levelNo, won });
@@ -409,15 +420,24 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
         acc += dt;
         // voice: one loudness reading per frame (measured here, then thrown away)
         let move: 0 | 1 | 2 = 2, jump = input.current.jump, strength = 1;
-        if (voiceOnRef.current && micRef.current?.on && decoderRef.current) {
-          const f = decoderRef.current.update(micRef.current.read(), dt || DT);
+        const voice = voiceOnRef.current && !!micRef.current?.on && !!decoderRef.current;
+        if (voice) {
+          const f = decoderRef.current!.update(micRef.current!.read(), dt || DT);
           move = input.current.jump ? 2 : f.move;
           jump = f.jump || input.current.jump;
           strength = f.jump ? f.strength : 1;
           if (meterRef.current) meterRef.current.style.width = `${Math.round(f.level * 100)}%`;
+          // the bar flashes when a voice jump starts, so you can see why the hen jumped
+          if (f.jump && !voiceJumpRef.current && meterBoxRef.current) {
+            const box = meterBoxRef.current; box.style.boxShadow = '0 0 0 2px #fbbf24';
+            setTimeout(() => { box.style.boxShadow = ''; }, 180);
+          }
+          voiceJumpRef.current = f.jump;
+          // in a chase the hen can run by itself (voice setting, on by default): sound is only needed to jump
+          if (autoRunRef.current && level.chase && (!level.chase.zones || s.chaseZone >= 0)) move = 2;
         }
         while (acc >= DT && s.status === 'playing') {
-          const inp: Input = { move, jump, strength, duck: input.current.duck };
+          const inp: Input = { move, jump, strength, duck: input.current.duck, ...(voice ? { voice: true } : {}) };
           step(s, level, inp);
           inputsRef.current.push(inp);
           acc -= DT;
@@ -541,8 +561,16 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
       {voiceOn && phase === 'playing' && !paused && (
         <div className="flex items-center gap-2 px-6 pb-2" aria-label="Microphone on">
           <span className="text-xs" aria-hidden="true">🎤</span>
-          <div className="flex-1 h-2.5 rounded-full bg-white/10 overflow-hidden relative" aria-hidden="true">
-            <div ref={meterRef} className="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-red-500" style={{ width: '0%' }} />
+          <div className="flex-1 relative pb-3" aria-hidden="true">
+            <div ref={meterBoxRef} className="h-2.5 rounded-full bg-white/10 overflow-hidden relative transition-shadow">
+              <div ref={meterRef} className="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-red-500" style={{ width: '0%' }} />
+            </div>
+            {marks && ([['walk', marks.walk, 'markWalk'], ['run', marks.run, 'markRun'], ['jump', marks.jump, 'markJump']] as const).map(([id, at, key]) => (
+              <span key={id} className="absolute top-0 flex flex-col items-center -translate-x-1/2" style={{ left: `${at * 100}%` }}>
+                <span className="w-0.5 h-2.5 bg-white/70" />
+                <span className="text-[9px] leading-none text-white/60 mt-0.5">{t(key)}</span>
+              </span>
+            ))}
           </div>
           <span className="text-white/50 text-[10px]">🔒</span>
         </div>
