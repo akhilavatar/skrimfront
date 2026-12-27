@@ -30,6 +30,9 @@ export default defineConfig(() => {
             if (id.includes('maplibre-gl') || id.includes('/pmtiles/')) return 'vendor-maps';
             // three.js (3D games, and the optional 3D buttons in Jyotish Mitra): one shared,
             // cached file, only downloaded when a 3D view or 3D game opens.
+            // three.js's add-ons (Awaaz Uchhal's high quality glow): their own small file, so
+            // only players who pick High quality download them.
+            if (id.includes('/node_modules/three/examples/')) return 'vendor-three-extras';
             if (id.includes('/node_modules/three/')) return 'vendor-three';
             return undefined;
           },
