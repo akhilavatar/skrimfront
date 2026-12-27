@@ -6,6 +6,7 @@
  */
 import { useEffect, useState } from 'react';
 import { WORLD_ROWS } from './worldText';
+import { MORE_ROWS } from './textMore';
 
 export const LANGS = [
   { code: 'en', name: 'English' },
@@ -86,7 +87,7 @@ const BASE: Record<string, Row> = {
 };
 
 /** Every line: the game's own, plus each world's words (worldText.ts). */
-const T: Record<string, Row> = { ...BASE, ...WORLD_ROWS };
+const T: Record<string, Row> = { ...BASE, ...WORLD_ROWS, ...MORE_ROWS };
 
 const KEY = 'awaaz_lang_v1';
 const EVENT = 'awaaz-lang';

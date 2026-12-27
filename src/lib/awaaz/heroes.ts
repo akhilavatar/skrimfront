@@ -22,3 +22,13 @@ export type QualityPref = 'auto' | 'low' | 'medium' | 'high';
 const QKEY = 'awaaz_quality_v1';
 export function loadQuality(): QualityPref { try { const v = localStorage.getItem(QKEY) as QualityPref | null; return v && ['auto', 'low', 'medium', 'high'].includes(v) ? v : 'auto'; } catch { return 'auto'; } }
 export function saveQuality(q: QualityPref) { try { localStorage.setItem(QKEY, q); } catch { /* ignore */ } }
+
+// ---- speed tools (this phone only)
+const FPS_KEY = 'awaaz_show_fps_v1';
+/** "Show speed": frames per second in the corner of the game, for testing. */
+export function loadShowFps(): boolean { try { return localStorage.getItem(FPS_KEY) === '1'; } catch { return false; } }
+export function saveShowFps(on: boolean) { try { localStorage.setItem(FPS_KEY, on ? '1' : '0'); } catch { /* ignore */ } }
+const LIGHT_KEY = 'awaaz_auto_lighter_v1';
+/** Set when the game had to make the picture lighter on this phone (shown in settings). */
+export function loadAutoLighter(): boolean { try { return localStorage.getItem(LIGHT_KEY) === '1'; } catch { return false; } }
+export function saveAutoLighter(on: boolean) { try { localStorage.setItem(LIGHT_KEY, on ? '1' : '0'); } catch { /* ignore */ } }
