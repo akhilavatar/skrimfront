@@ -10,6 +10,7 @@ export const HEROES: HeroInfo[] = [
   { id: 'bakri', name: 'Bakri', emoji: '🐐', stars: 90, line: 'A goat who loves to climb' },
   { id: 'motu', name: 'Motu', emoji: '🐃', stars: 180, line: 'A round little buffalo calf' },
   { id: 'auto', name: 'Chhotu Auto', emoji: '🛺', stars: 300, line: 'A tiny auto-rickshaw' },
+  { id: 'bandar', name: 'Bandar', emoji: '🐒', stars: 450, line: 'A cheeky little monkey' },
 ];
 
 const KEY = 'awaaz_hero_v1';

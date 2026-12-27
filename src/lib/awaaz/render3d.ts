@@ -76,6 +76,19 @@ export function buildHero(kind = 'kukdi'): HeroModel {
     });
     return { group: g, body, wings: ears, legs, head };
   }
+  if (kind === 'bandar') {
+    // Bandar the monkey: brown body and head, a pale face, long arms and a curly tail
+    const fur = lambert('#92400e'), face = lambert('#fcd9b6');
+    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), fur); torso.scale.set(0.95, 1.1, 0.85); torso.position.y = 0.42; body.add(torso);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10), fur); head.position.set(0.12, 0.78, 0); body.add(head);
+    const mask = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), face); mask.scale.set(0.6, 0.85, 1); mask.position.set(0.24, 0.76, 0); body.add(mask);
+    for (const z of [0.18, -0.18]) { const ear = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), face); ear.position.set(0.1, 0.82, z); body.add(ear); }
+    eyes(0.3, 0.8, [0.05, -0.05]);
+    const tail = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.03, 6, 12, Math.PI * 1.4), fur); tail.position.set(-0.3, 0.45, 0); tail.rotation.z = 0.6; body.add(tail);
+    const arms = [0.24, -0.24].map((z) => { const a = leg(0.05, 0.6, z, 0.36, 0.04, fur, face); body.add(a); return a; });
+    const legs = [0.1, -0.1].map((z) => { const l = leg(0.0, 0.2, z, 0.2, 0.045, fur, face); body.add(l); return l; });
+    return { group: g, body, wings: arms, legs, head };
+  }
   if (kind === 'auto') {
     const yellow = lambert('#facc15'), green = lambert('#15803d'), tyre = lambert('#111827');
     const base = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.26, 0.46), green); base.position.y = 0.3; body.add(base);
@@ -114,6 +127,14 @@ export function buildHat(kind: string): THREE.Object3D | null {
     const band = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 0.1, 14, 1, true), lambert('#facc15')); g.add(band);
     for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; const p = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.12, 6), lambert('#fde047')); p.position.set(Math.cos(a) * 0.13, 0.1, Math.sin(a) * 0.13); g.add(p); }
     const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.04), lambert('#22d3ee')); gem.position.set(0.15, 0.02, 0); g.add(gem);
+  } else if (kind === 'topi') {
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.2), lambert('#f8fafc')); cap.position.y = 0.03; g.add(cap);
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.04), lambert('#e2e8f0')); ridge.position.y = 0.09; g.add(ridge);
+  } else if (kind === 'gajra') {
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; const f = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 4), lambert(i % 2 ? '#fef9c3' : '#f8fafc')); f.position.set(Math.cos(a) * 0.15, 0, Math.sin(a) * 0.15); g.add(f); }
+  } else if (kind === 'helmet') {
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), lambert('#1e3a8a')); g.add(dome);
+    const grill = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.012, 4, 12, Math.PI), lambert('#9ca3af')); grill.rotation.y = Math.PI / 2; grill.position.set(0.14, -0.06, 0); g.add(grill);
   } else return null;
   return g;
 }
@@ -204,6 +225,8 @@ function makeEffects(scene: THREE.Scene, track: <T extends { dispose(): void }>(
 export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOptions): Renderer {
   const th = themeFor(level.world);
   const low = opts.quality === 'low';
+  // Lambi Daud grows while you play: size things for the whole course (30 stretches, about 5,400 units)
+  const span = level.endless ? 5600 : level.finish;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1.25 : opts.quality === 'medium' ? 1.75 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -261,8 +284,8 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     m.position.set((z.x0 + z.x1) / 2, top + 0.03, 0); scene.add(m);
   }
   // water under everything (shows through the gaps)
-  const water = new THREE.Mesh(track(new THREE.PlaneGeometry(level.finish + 80, 30)), track(new THREE.MeshLambertMaterial({ color: th.water })));
-  water.rotation.x = -Math.PI / 2; water.position.set(level.finish / 2, -2.2, 0); scene.add(water);
+  const water = new THREE.Mesh(track(new THREE.PlaneGeometry(span + 80, 30)), track(new THREE.MeshLambertMaterial({ color: th.water })));
+  water.rotation.x = -Math.PI / 2; water.position.set(span / 2, -2.2, 0); scene.add(water);
 
   // obstacles (built when they come near)
   function buildHazard(hz: (typeof level.hazards)[number]): THREE.Object3D {
@@ -278,31 +301,39 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   // kaudi shells: one shared drawing for all of them (one draw call, not hundreds)
   const shellGeo = track(new THREE.SphereGeometry(0.2, 10, 8));
   const shellMat = track(new THREE.MeshStandardMaterial({ color: '#fff7e6', roughness: 0.3, metalness: 0.1, emissive: '#3b2f1a' }));
-  const shellCount = Math.max(1, level.kaudi.length);
+  const shellCount = Math.max(1, level.endless ? 3000 : level.kaudi.length);
   const shells = new THREE.InstancedMesh(shellGeo, shellMat, shellCount);
   shells.frustumCulled = false; // instances spread along the whole level
   scene.add(shells);
-  const shellGone = level.kaudi.map(() => -1);
-  const shellShown = level.kaudi.map(() => false);
+  const shellGone: number[] = Array.from({ length: shellCount }, () => -1);
+  const shellShown: boolean[] = Array.from({ length: shellCount }, () => false);
   const sm = new THREE.Matrix4(), sq = new THREE.Quaternion(), sp = new THREE.Vector3(), ss = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0);
   const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
   for (let i = 0; i < shellCount; i++) shells.setMatrixAt(i, hidden);
   // rest spots: a chai stall and a shady mat, so the stop is easy to see
-  for (const r of level.rests ?? []) {
-    let top = 0; for (const sd of level.solids) if (r.x0 + 1 >= sd.x && r.x0 + 1 < sd.x + sd.w && !sd.move) top = sd.y + sd.h;
-    scene.add(buildRestSpot(r.x1 - r.x0, top, r.x0));
+  // (built as the level grows, for Lambi Daud)
+  let restsBuilt = 0;
+  function buildNewRests() {
+    const rs = level.rests ?? [];
+    for (; restsBuilt < rs.length; restsBuilt++) {
+      const r = rs[restsBuilt];
+      let top = 0; for (const sd of level.solids) if (r.x0 + 1 >= sd.x && r.x0 + 1 < sd.x + sd.w && !sd.move) top = sd.y + sd.h;
+      scene.add(buildRestSpot(r.x1 - r.x0, top, r.x0));
+    }
   }
+  buildNewRests();
 
   // checkpoints and the finish gate
-  const flags = level.checkpoints.map((cx) => { const f = buildFlag(); let top = 0; for (const sd of level.solids) if (cx >= sd.x && cx < sd.x + sd.w) top = sd.y + sd.h; f.group.position.set(cx, top, -1.1); f.group.visible = false; scene.add(f.group); return f; });
+  const newFlag = (cx: number) => { const f = buildFlag(); let top = 0; for (const sd of level.solids) if (cx >= sd.x && cx < sd.x + sd.w) top = sd.y + sd.h; f.group.position.set(cx, top, -1.1); f.group.visible = false; scene.add(f.group); return f; };
+  const flags = level.checkpoints.map(newFlag);
   let gateTop = 0;
-  { const t = buildTorana(); let top = 0; for (const sd of level.solids) if (level.finish >= sd.x && level.finish < sd.x + sd.w) top = sd.y + sd.h; gateTop = top; t.position.set(level.finish + 0.5, top, 0); scene.add(t); }
+  if (!level.endless) { const t = buildTorana(); let top = 0; for (const sd of level.solids) if (level.finish >= sd.x && level.finish < sd.x + sd.w) top = sd.y + sd.h; gateTop = top; t.position.set(level.finish + 0.5, top, 0); scene.add(t); }
 
   // ---- little effects, all from small reused pools (nothing is made while playing)
   const fx = makeEffects(scene, track);
 
   // background: houses, trees and far hills of this world
-  const background = buildBackground(scene, th, { span: level.finish + 30, seed: level.id * 31 + 7, low, track, canvasTex });
+  const background = buildBackground(scene, th, { span: span + 30, seed: level.id * 31 + 7, low, track, canvasTex });
 
   // the hero and its shadow
   const hero = buildHero(opts.hero);
@@ -330,7 +361,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
 
   let camX = level.start.x + 3.5, camY = 2.4, camBack = 0, baseZ = 11.5;
   let wasGround = true, squashT = -10, squashKind = 0, celebrated = false;
-  const sparkled = level.kaudi.map(() => false);
+  const sparkled: boolean[] = Array.from({ length: shellCount }, () => false);
   let lastT = -1;
 
   function groundTopBelow(x: number, y: number, t: number): number | null {
@@ -380,6 +411,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     const h = s.hero;
     // after a restart (time went back) the camera jumps straight back to the start
     if (t < lastT) { lastT = -1; camX = h.x + 3.5; }
+    if (level.endless) { buildNewRests(); while (flags.length < level.checkpoints.length) flags.push(newFlag(level.checkpoints[flags.length])); }
     stream(t, s);
     // moving planks and movers
     level.solids.forEach((sd, i) => { if (sd.move && solidMeshes[i]) { const p = solidAt(sd, t); solidMeshes[i]!.position.set(p.x, p.y, 0); } });
@@ -395,7 +427,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     // shells: spin, and pop when collected (only the ones near the camera are moved)
     const lo = camX - BEHIND, hi = camX + AHEAD;
     let changed = false;
-    for (let i = 0; i < level.kaudi.length; i++) {
+    for (let i = 0; i < Math.min(shellCount, level.kaudi.length); i++) {
       const k = level.kaudi[i];
       const inWin = k.x >= lo - 4 && k.x <= hi;
       let y = k.y, sc = 1, show = inWin;
@@ -411,7 +443,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     }
     if (changed) shells.instanceMatrix.needsUpdate = true;
     // a sparkle where a shell was picked up
-    for (let i = 0; i < level.kaudi.length; i++) if (s.collected[i] && !sparkled[i]) { sparkled[i] = true; fx.sparkle(level.kaudi[i].x, level.kaudi[i].y); }
+    for (let i = 0; i < Math.min(shellCount, level.kaudi.length); i++) if (s.collected[i] && !sparkled[i]) { sparkled[i] = true; fx.sparkle(level.kaudi[i].x, level.kaudi[i].y); }
     // a restart puts the sparkles back
     if (s.kaudiCount === 0 && sparkled.some(Boolean)) sparkled.fill(false);
     flags.forEach((f, i) => { if (!f.group.visible) return; const reached = s.checkpoint.x >= level.checkpoints[i]; (f.cloth.material as THREE.MeshLambertMaterial).color.set(reached ? '#f97316' : '#a855f7'); f.cloth.rotation.y = Math.sin(t * 3 + i) * 0.3; });

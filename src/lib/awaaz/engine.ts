@@ -97,6 +97,8 @@ export interface Level {
   chase?: { skin: string; zones?: ChaseZone[] };
   /** rest spots of a long level (left to right) */
   rests?: Rest[];
+  /** Lambi Daud, the endless run: it ends when your hearts run out (rest spots still give one back) */
+  endless?: boolean;
   /** a quiet "breather" level (easier) */
   breather?: boolean;
 }
@@ -443,7 +445,7 @@ function hurt(s: State, kind: 'hit' | 'fall', level: Level) {
   s.events.push(kind);
   if (s.hearts <= 0) {
     // a long level: out of hearts sends you back to the last rest spot with full hearts
-    if (s.restIndex >= 0 && s.restPoint) { backToRest(s, level); return; }
+    if (s.restIndex >= 0 && s.restPoint && !level.endless) { backToRest(s, level); return; }
     s.status = 'lost'; s.lostReason = 'hearts'; s.events.push('lose');
   }
 }
@@ -492,6 +494,8 @@ export function starsFor(s: State, level: Level): 0 | 1 | 2 | 3 {
 
 /** Points: 10 per kaudi, 50 per heart left, plus a time bonus. */
 export function scoreFor(s: State, level: Level): number {
+  // Lambi Daud: how far you got (2 points a unit), plus shells, close calls and combos
+  if (level.endless) return Math.max(0, Math.round((s.hero.x - level.start.x) * 2)) + s.kaudiCount * 10 + s.nearMisses * 25 + s.comboPoints;
   if (s.status !== 'won') return s.kaudiCount * 10;
   const par = parTime(level);
   return s.kaudiCount * 10 + s.hearts * 50 + s.nearMisses * 25 + s.comboPoints + (s.resumed ? 0 : Math.max(0, Math.round((par - s.t) * 10)));
