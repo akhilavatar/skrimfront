@@ -314,6 +314,76 @@ export function dailyLevel(dateKey: string, world = 1): Level {
   return b.done({ id: 900000 + (n % 100000), world, name: 'Aaj ki Daud' });
 }
 
+/** Stretches in a Lambi Daud run (about 15 minutes for a clean run: very few will see the end). */
+export const ENDLESS_STRETCHES = 30;
+/** Which world today's Lambi Daud runs through (it changes every day). */
+export function endlessWorld(dateKey: string): number { return ((Number(dateKey.replace(/\D/g, '')) || 1) % 10) + 1; }
+
+/**
+ * Lambi Daud, today's endless run: the same course for everyone all day,
+ * through one world (it changes daily), getting harder stretch by stretch,
+ * with a rest spot after each. Every stretch is checked by the level checker.
+ * The course is built a few stretches ahead of the hen while you play
+ * (growEndless), so it opens at once.
+ */
+export interface EndlessRun { level: Level; built: number; key: number; b: LevelBuilder; date: string }
+function endlessStretch(key: number, world: number, b: LevelBuilder, k: number, t: number) {
+  const def = worldDef(world);
+  const all = catalog(world).filter((p) => p.template !== 'lift');
+  const d = Math.min(1, 0.15 + 0.06 * k);
+  const maxTier = Math.min(4, Math.floor(d * 5)), minTier = Math.max(0, maxTier - 2);
+  const pool = all.filter((p) => p.tier >= minTier && p.tier <= maxTier && p.minPart <= Math.min(9, Math.floor(k / 2)));
+  const r = rng(key * 131 + k * 7907 + t * 977 + 3);
+  for (let i = 0; i < 12; i++) { if (i > 0 && i % 3 === 0) b.checkpoint(-1).ground(2); addPiece(b, pick(r, pool.length ? pool : all), def, r); }
+}
+/** Which seed stretch `k` of today's run uses: the first one the level checker can finish. (Slow: run it in endlessWorker.ts.) */
+export function endlessTryFor(dateKey: string, k: number): number {
+  const key = Number(dateKey.replace(/\D/g, '')) || 1;
+  const world = endlessWorld(dateKey);
+  const def = worldDef(world);
+  for (let t = 0; t < SEED_TRIES; t++) {
+    const m = new LevelBuilder(def.ground); m.ground(8); endlessStretch(key, world, m, k, t);
+    if (solve(m.done({ id: 1, world, name: 'stretch' }), { maxNodes: CHECK_BUDGET }).ok) return t;
+  }
+  return SEED_TRIES;
+}
+export function startEndless(dateKey: string, ahead = 2): EndlessRun {
+  const key = Number(dateKey.replace(/\D/g, '')) || 1;
+  const world = endlessWorld(dateKey);
+  const def = worldDef(world);
+  const b = new LevelBuilder(def.ground);
+  b.ground(8).shells(5, 3);
+  // the level shares the builder's lists, so stretches added later show up in it
+  const level: Level = {
+    id: 800000 + (key % 100000), world, name: 'Lambi Daud', start: { x: 1, y: 0 }, finish: Number.MAX_SAFE_INTEGER,
+    solids: b.solids, hazards: b.hazards, kaudi: b.kaudi, checkpoints: b.checkpoints, zones: b.zones, rests: b.rests, endless: true,
+  };
+  const run: EndlessRun = { level, built: 0, key, b, date: dateKey };
+  for (let i = 0; i < ahead; i++) growEndless(run);
+  return run;
+}
+/**
+ * Adds the next stretch (and the rest spot after it). Pass the game state to
+ * keep its lists the same length as the level's. Returns false when the whole
+ * course is built; the finish is then at the end of the last rest spot.
+ */
+export function growEndless(run: EndlessRun, s?: { collected: boolean[]; moverStart: (number | null)[] }, knownTry?: number): boolean {
+  if (run.built >= ENDLESS_STRETCHES) return false;
+  const k = run.built;
+  const t = knownTry ?? endlessTryFor(run.date, k);
+  if (t >= SEED_TRIES) addPlain(run.b); else endlessStretch(run.key, run.level.world, run.b, k, t);
+  run.b.rest(REST_LEN);
+  run.built += 1;
+  if (run.built >= ENDLESS_STRETCHES) { run.b.ground(6); run.level.finish = run.b.x - 3; }
+  if (s) {
+    while (s.collected.length < run.level.kaudi.length) s.collected.push(false);
+    while (s.moverStart.length < run.level.hazards.length) s.moverStart.push(null);
+  }
+  return true;
+}
+/** Where the built course ends (the hen must not get there before the next stretch is added). */
+export const endlessEnd = (run: EndlessRun) => run.b.x;
+
 /** Today's date in India as YYYY-MM-DD; the daily run changes at 6 AM IST. */
 export function dailyKey(now = new Date()): string {
   const ist = new Date(now.getTime() + 5.5 * 3600_000 - 6 * 3600_000);

@@ -35,6 +35,10 @@ export const HATS: HatInfo[] = [
   { id: 'none', emoji: '🚫', key: 'hatNone' },
   { id: 'pagdi', emoji: '👳', key: 'hatPagdi', streak: 3 },
   { id: 'mukut', emoji: '👑', key: 'hatMukut', streak: 7 },
+  // round 9: hats that open with stars
+  { id: 'topi', emoji: '🧢', key: 'hatTopi', stars: 50 },
+  { id: 'gajra', emoji: '🌼', key: 'hatGajra', stars: 120 },
+  { id: 'helmet', emoji: '⛑️', key: 'hatHelmet', stars: 250 },
 ];
 export function hatOpen(h: HatInfo, stars: number, bestStreak: number): boolean {
   return (h.stars === undefined || stars >= h.stars) && (h.streak === undefined || bestStreak >= h.streak);

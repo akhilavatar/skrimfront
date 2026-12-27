@@ -73,3 +73,23 @@ describe('Awaaz Uchhal — near misses, combos and the time badge', () => {
     expect(timeBadge(slow, lvl)).toBe(false);
   });
 });
+
+describe('Awaaz Uchhal — Lambi Daud (round 9 of the improvements)', () => {
+  it('the same road for everyone all day, a new one tomorrow; it grows while you play and ends when hearts run out', async () => {
+    const { startEndless, growEndless, endlessEnd, ENDLESS_STRETCHES } = await import('./generator');
+    const a = startEndless('2027-01-05'), b = startEndless('2027-01-05'), c = startEndless('2027-01-06');
+    expect(JSON.stringify(a.level.solids)).toBe(JSON.stringify(b.level.solids));
+    expect(JSON.stringify(a.level.solids)).not.toBe(JSON.stringify(c.level.solids));
+    const s = newState(a.level);
+    const end0 = endlessEnd(a);
+    expect(growEndless(a, s)).toBe(true);
+    expect(endlessEnd(a)).toBeGreaterThan(end0);
+    expect(s.collected.length).toBe(a.level.kaudi.length);
+    expect(s.moverStart.length).toBe(a.level.hazards.length);
+    expect(a.built).toBeLessThan(ENDLESS_STRETCHES);
+    // stand still in front of a gap: hearts run out and the run ends (no going back to a rest spot)
+    for (let i = 0; i < 20000 && s.status === 'playing'; i++) step(s, a.level, RUN_INPUT);
+    expect(s.status === 'lost' || s.status === 'won').toBe(true);
+    expect(scoreFor(s, a.level)).toBeGreaterThan(0);
+  });
+});

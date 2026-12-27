@@ -56,8 +56,8 @@ export const REAL_SCORE_GAME_TYPES = [
   "snake", "emoji_guess",
   "gilli", "kancha", "lagori", "kabaddi", "ludo", "snakesladders", "tictactoe",
   "quiz", "wordchain", "bluff", "bubble", "mafia", "truthdare",
-  // Awaaz Uchhal (voice game): played by voice, by touch, and the daily run.
-  "awaaz_voice", "awaaz_touch", "awaaz_daily",
+  // Awaaz Uchhal (voice game): played by voice, by touch, the daily run, and Lambi Daud (the endless run).
+  "awaaz_voice", "awaaz_touch", "awaaz_daily", "awaaz_endless",
   // Vanara Veer (monkey platformer): levels, and the daily level.
   "vanara_play", "vanara_daily", "vanara_speed",
   // Mitti (farming game): a season, the daily farm, the weekly region challenge, the soil-health board.

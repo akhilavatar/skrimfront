@@ -26,7 +26,7 @@ import { DT, newState, resumeAt, scoreFor, starsFor, step, timeBadge, type Level
 import { addBadge, addRun, allDone, HATS, hatOpen, loadBadges, loadGoals, loadHat, loadStreak, nextStreak, saveGoals, saveStreak, streakNow, type DayGoals } from '../lib/awaaz/loop';
 import { clearPlace, gotList, loadPlace, savePlace } from '../lib/awaaz/resume';
 import { getLevel, HAND_MADE_COUNT, levelsAvailable, WORLD_SIZE } from '../lib/awaaz/levels';
-import { dailyKey, dailyLevel, planFor } from '../lib/awaaz/generator';
+import { dailyKey, dailyLevel, endlessEnd, ENDLESS_STRETCHES, growEndless, planFor, startEndless, type EndlessRun } from '../lib/awaaz/generator';
 import { worldDef } from '../lib/awaaz/worlds';
 import { chaseEmoji, chaseKey, newThingKey, worldTagKey } from '../lib/awaaz/worldText';
 import { FINAL_BOSS } from '../lib/awaaz/skins';
@@ -123,7 +123,7 @@ function GoalsCard() {
   );
 }
 
-function WorldMap({ all, onPlay, onDaily }: { all: WorldProgress; onPlay: (level: number) => void; onDaily: () => void }) {
+function WorldMap({ all, onPlay, onDaily, onEndless }: { all: WorldProgress; onPlay: (level: number) => void; onDaily: () => void; onEndless: () => void }) {
   const worlds = worldsWithLevels();
   const firstOpen = Array.from({ length: worlds }, (_, i) => i + 1).filter((w) => worldOpen(all, w));
   const [world, setWorld] = useState(firstOpen[firstOpen.length - 1] ?? 1);
@@ -165,6 +165,11 @@ function WorldMap({ all, onPlay, onDaily }: { all: WorldProgress; onPlay: (level
           <span className="text-2xl" aria-hidden="true">📅</span>
           <span className="flex-1"><span className="block text-white font-black text-sm">Aaj ki Daud · {t('todaysRun')}</span><span className="block text-white/55 text-xs">{t('dailyLine')}</span></span>
           <span className="px-3 py-1.5 rounded-xl bg-amber-400 text-black text-xs font-black">{t('play')}</span>
+        </button>
+        <button onClick={onEndless} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-3 flex items-center gap-3 text-left">
+          <span className="text-2xl" aria-hidden="true">🛣️</span>
+          <span className="flex-1"><span className="block text-white font-black text-sm">Lambi Daud · {t('endlessTitle')}</span><span className="block text-white/55 text-xs">{t('endlessLine')}</span></span>
+          <span className="px-3 py-1.5 rounded-xl bg-sky-400 text-black text-xs font-black">{t('play')}</span>
         </button>
         <div className={`rounded-3xl bg-gradient-to-br ${th.card} p-4 mb-4 flex items-center gap-3`}>
           <div className="flex-1">
@@ -230,11 +235,11 @@ function CountUp({ to }: { to: number }) {
   return <>{fmt(n)}</>;
 }
 
-interface Hud { kaudi: number; hearts: number; progress: number }
-interface Result { won: boolean; stars: number; score: number; kaudi: number; total: number; reason: string; nearMisses: number; bestCombo: number; badge: boolean; streak: number; goalsDone: boolean }
+interface Hud { kaudi: number; hearts: number; progress: number; distance: number }
+interface Result { distance: number; won: boolean; stars: number; score: number; kaudi: number; total: number; reason: string; nearMisses: number; bestCombo: number; badge: boolean; streak: number; goalsDone: boolean }
 
 interface GameProps {
-  /** overall level number, or 0 for today's daily run */
+  /** overall level number, 0 for today's daily run, or -2 for Lambi Daud (the endless run) */
   levelNo: number; all: WorldProgress; onSaved: () => void; onMap: () => void; onNext: () => void;
   mode: PlayMode; onNeedSetup: () => void;
 }
@@ -243,11 +248,15 @@ interface GameProps {
 function Game(props: GameProps) {
   const { t } = useAwaazT();
   const [level, setLevel] = useState<Level | null>(null);
+  const [run, setRun] = useState<EndlessRun | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     setLevel(null);
     const t = setTimeout(() => {
-      try { setLevel(props.levelNo === 0 ? dailyLevel(dailyKey()) : getLevel(props.levelNo)); } catch { setFailed(true); }
+      try {
+        if (props.levelNo === -2) { const r = startEndless(dailyKey()); setRun(r); setLevel(r.level); }
+        else setLevel(props.levelNo === 0 ? dailyLevel(dailyKey()) : getLevel(props.levelNo));
+      } catch { setFailed(true); }
     }, 20);
     return () => clearTimeout(t);
   }, [props.levelNo]);
@@ -260,10 +269,10 @@ function Game(props: GameProps) {
     );
   }
   if (!level) return <div className="flex-1 flex items-center justify-center text-white/70 text-sm font-bold">{t('makingLevel')}</div>;
-  return <Play {...props} level={level} />;
+  return <Play {...props} level={level} run={run} />;
 }
 
-function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }: GameProps & { level: Level }) {
+function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup, run }: GameProps & { level: Level; run: EndlessRun | null }) {
   const navigate = useNavigate();
   // the run's inputs, step by step (a replay clip plays them again)
   const inputsRef = useRef<Input[]>([]);
@@ -274,16 +283,17 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
   const [voiceBlob, setVoiceBlob] = useState<Blob | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const daily = levelNo === 0;
+  const endless = levelNo === -2;
   const th = themeFor(level.world);
   const { t } = useAwaazT();
   // hand-made first levels keep their own names; made levels are named after their part's new thing
   const finalBoss = level.chase?.skin === FINAL_BOSS;
   const levelTitle = finalBoss ? t('boss_title') : !daily && levelNo > HAND_MADE_COUNT ? t(newThingKey(level.world, planFor(levelNo).part)) : level.name;
   const soundRef = useRef<GameSound | null>(null);
-  const open = daily || levelOpen(all, levelNo);
+  const open = daily || endless || levelOpen(all, levelNo);
   const [board, setBoard] = useState<LeaderboardEntry[] | null>(null);
   const [boardOpen, setBoardOpen] = useState(false);
-  const showBoard = () => { setBoardOpen(true); setBoard(null); getLeaderboard('awaaz_daily', { window: 'daily', limit: 50 }).then(setBoard).catch(() => setBoard([])); };
+  const showBoard = () => { setBoardOpen(true); setBoard(null); getLeaderboard(levelNo === -2 ? 'awaaz_endless' : 'awaaz_daily', { window: 'daily', limit: 50 }).then(setBoard).catch(() => setBoard([])); };
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const stateRef = useRef<State>(newState(level));
@@ -292,14 +302,15 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
   const phaseRef = useRef(phase); phaseRef.current = phase;
   const [paused, setPaused] = useState(false);
   const pausedRef = useRef(false); pausedRef.current = paused;
-  const [hud, setHud] = useState<Hud>({ kaudi: 0, hearts: 3, progress: 0 });
-  const hudShown = useRef<Hud>({ kaudi: 0, hearts: 3, progress: 0 });
+  const [hud, setHud] = useState<Hud>({ kaudi: 0, hearts: 3, progress: 0, distance: 0 });
+  const hudShown = useRef<Hud>({ kaudi: 0, hearts: 3, progress: 0, distance: 0 });
   const [result, setResult] = useState<Result | null>(null);
   const [loading, setLoading] = useState(true);
   // voice and touch scores go to separate leaderboards, so they stay fair
   const scoreVoice = useGameScoreSession('awaaz_voice');
   const scoreTouch = useGameScoreSession('awaaz_touch');
   const scoreDaily = useGameScoreSession('awaaz_daily');
+  const scoreEndless = useGameScoreSession('awaaz_endless');
   const micRef = useRef<Microphone | null>(null);
   const decoderRef = useRef<VoiceDecoder | null>(null);
   const meterRef = useRef<HTMLDivElement>(null);
@@ -312,11 +323,11 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
   const [voiceOn, setVoiceOn] = useState(false);
   const voiceOnRef = useRef(false); voiceOnRef.current = voiceOn;
   const [micNote, setMicNote] = useState<string | null>(null);
-  const score = daily ? scoreDaily : voiceOn ? scoreVoice : scoreTouch;
+  const score = endless ? scoreEndless : daily ? scoreDaily : voiceOn ? scoreVoice : scoreTouch;
   const submitFinalScore = score.submitFinalScore;
   const stopMic = useCallback(() => { micRef.current?.stop(); }, []);
   const finishedRef = useRef(false);
-  const nextOpen = !daily && levelNo < levelsAvailable();
+  const nextOpen = !daily && !endless && levelNo < levelsAvailable();
 
   /** Turns the mic on (from a tap). Returns false (and explains) if it can't. */
   const micOn = useCallback(async (): Promise<boolean> => {
@@ -345,7 +356,8 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
   const startingRef = useRef(false);
   // a long level's place, saved on this phone at each rest spot
   const placeKey = daily ? `d${dailyKey()}` : String(levelNo);
-  const [saved, setSaved] = useState(() => (level.rests?.length ? loadPlace(placeKey) : null));
+  // Lambi Daud keeps no saved place: a run is one go
+  const [saved, setSaved] = useState(() => (level.rests?.length && !endless ? loadPlace(placeKey) : null));
   const [resumed, setResumed] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -389,31 +401,32 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
         voiceRecRef.current = rec;
       } catch { voiceRecRef.current = null; }
     }
-    const place = from !== 'fresh' && level.rests?.length ? loadPlace(placeKey) : null;
+    const place = from !== 'fresh' && level.rests?.length && !endless ? loadPlace(placeKey) : null;
     stateRef.current = place ? resumeAt(level, place.rest, gotList(place, level.kaudi.length)) : newState(level);
     setResumed(!!place);
     if (!place) { clearPlace(placeKey); setSaved(null); }
     input.current = { jump: false, duck: false };
     setResult(null);
     const s0 = stateRef.current;
-    setHud({ kaudi: s0.kaudiCount, hearts: s0.hearts, progress: 0 }); hudShown.current = { kaudi: s0.kaudiCount, hearts: s0.hearts, progress: 0 };
+    setHud({ kaudi: s0.kaudiCount, hearts: s0.hearts, progress: 0, distance: 0 }); hudShown.current = { kaudi: s0.kaudiCount, hearts: s0.hearts, progress: 0, distance: 0 };
     finishedRef.current = false;
-    (daily ? scoreDaily.beginSession : useVoice ? scoreVoice.beginSession : scoreTouch.beginSession)();
+    (endless ? scoreEndless.beginSession : daily ? scoreDaily.beginSession : useVoice ? scoreVoice.beginSession : scoreTouch.beginSession)();
     setPhase('playing');
     } finally { startingRef.current = false; }
-  }, [level, mode, micOn, onNeedSetup, daily, addVoice, placeKey, scoreDaily.beginSession, scoreVoice.beginSession, scoreTouch.beginSession]);
+  }, [level, mode, micOn, onNeedSetup, daily, endless, addVoice, placeKey, scoreDaily.beginSession, scoreVoice.beginSession, scoreTouch.beginSession, scoreEndless.beginSession]);
 
   const finish = useCallback((s: State) => {
     if (finishedRef.current) return;
     finishedRef.current = true;
     const won = s.status === 'won';
-    if (won || !level.rests?.length || s.restIndex < 0) { clearPlace(placeKey); setSaved(null); }
+    if (endless) { /* no saved place */ }
+    else if (won || !level.rests?.length || s.restIndex < 0) { clearPlace(placeKey); setSaved(null); }
     else setSaved(loadPlace(placeKey));
     const stars = starsFor(s, level);
     const pts = scoreFor(s, level);
     // reasons to come back: time badge, daily streak, today's goals (all kept on this phone)
     const today = dailyKey();
-    const badge = !daily && timeBadge(s, level);
+    const badge = !daily && !endless && timeBadge(s, level);
     if (badge) addBadge(levelNo);
     let streak = streakNow(loadStreak(), today);
     if (won) { const st = nextStreak(loadStreak(), today); saveStreak(st); streak = st.days; }
@@ -421,7 +434,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
     const after = addRun(before, { won, voice: voiceOnRef.current, shells: s.kaudiCount, nearMisses: s.nearMisses, stars, daily, bestCombo: s.bestCombo });
     const goalsDone = allDone(after) && !after.celebrated;
     saveGoals(goalsDone ? { ...after, celebrated: true } : after);
-    setResult({ won, stars, score: pts, kaudi: s.kaudiCount, total: level.kaudi.length, reason: s.lostReason === 'caught' ? 'caught' : 'outOfHearts', nearMisses: s.nearMisses, bestCombo: s.bestCombo, badge, streak, goalsDone });
+    setResult({ distance: Math.max(0, Math.round(s.hero.x - level.start.x)), won, stars, score: pts, kaudi: s.kaudiCount, total: level.kaudi.length, reason: s.lostReason === 'caught' ? 'caught' : 'outOfHearts', nearMisses: s.nearMisses, bestCombo: s.bestCombo, badge, streak, goalsDone });
     setPhase('result');
     try { if (voiceRecRef.current?.state === 'recording') voiceRecRef.current.stop(); } catch { /* already stopped */ }
     voiceRecRef.current = null;
@@ -430,13 +443,13 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
     if (learned) saveCalibration(learned);
     stopMic(); // the mic is only on while a level is being played
     // the daily run has no level number: it scores on today's board only
-    void submitFinalScore(pts, daily ? undefined : { level: levelNo, won });
-    if (won && !daily) {
+    void submitFinalScore(pts, daily || endless ? undefined : { level: levelNo, won });
+    if (won && !daily && !endless) {
       confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
       void saveLevel(levelNo, stars as 1 | 2 | 3, pts).then(onSaved);
     }
     else if (won) confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
-  }, [level, levelNo, daily, onSaved, submitFinalScore, stopMic, placeKey]);
+  }, [level, levelNo, daily, endless, onSaved, submitFinalScore, stopMic, placeKey]);
 
   // ---- picture: 3D where possible, 2D otherwise (and 2D if the 3D picture keeps failing)
   const [force2D, setForce2D] = useState(false);
@@ -465,6 +478,20 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
   const fpsRef = useRef<HTMLSpanElement>(null);
   const [showFps] = useState(loadShowFps);
   const [lightNote, setLightNote] = useState(false);
+
+  // Lambi Daud's background checker: which seed each stretch uses
+  const runRef = useRef(run); runRef.current = run;
+  const endlessTries = useRef(new Map<number, number>());
+  useEffect(() => {
+    if (!run || typeof Worker === 'undefined') return undefined;
+    let w: Worker | null = null;
+    try {
+      w = new Worker(new URL('../lib/awaaz/endlessWorker.ts', import.meta.url), { type: 'module' });
+      w.onmessage = (e: MessageEvent<{ k: number; t: number }>) => { endlessTries.current.set(e.data.k, e.data.t); };
+      w.postMessage({ dateKey: run.date });
+    } catch { w = null; }
+    return () => { w?.terminate(); };
+  }, [run]);
 
   // the loop reads these through refs, so it doesn't restart when they change
   const placeKeyRef = useRef(placeKey); placeKeyRef.current = placeKey;
@@ -517,13 +544,21 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
           // in a chase the hen can run by itself (voice setting, on by default): sound is only needed to jump
           if (autoRunRef.current && level.chase && (!level.chase.zones || s.chaseZone >= 0)) move = 2;
         }
+        // Lambi Daud: build the course a few stretches ahead (seeds checked in a background worker)
+        if (runRef.current && runRef.current.built < ENDLESS_STRETCHES) {
+          const r = runRef.current;
+          const left = endlessEnd(r) - s.hero.x;
+          const known = endlessTries.current.get(r.built);
+          if (left < 320 && known !== undefined) growEndless(r, s, known);
+          else if (left < 70) growEndless(r, s); // the worker is behind: check it here (a short pause)
+        }
         while (acc >= DT && s.status === 'playing') {
           const inp: Input = { move, jump, strength, duck: input.current.duck || voiceDuck, ...(voice ? { voice: true } : {}) };
           step(s, level, inp);
           inputsRef.current.push(inp);
           acc -= DT;
         }
-        if (s.events.includes('rest') && s.restIndex >= 0) { savePlace(placeKeyRef.current, s.restIndex, s.collected); showToastRef.current(tRef.current('restSaved')); }
+        if (s.events.includes('rest') && s.restIndex >= 0) { if (!level.endless) savePlace(placeKeyRef.current, s.restIndex, s.collected); showToastRef.current(tRef.current(level.endless ? 'restHeart' : 'restSaved')); }
         if (s.events.includes('restart')) showToastRef.current(tRef.current('backToRest'));
         if (s.events.includes('nearmiss')) showToastRef.current(tRef.current('nearMiss'));
         if (s.events.includes('combo')) showToastRef.current(tRef.current('comboToast', { n: s.bestCombo }));
@@ -532,12 +567,13 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
         if (voiceOnRef.current && decoderRef.current && !pitchRef.current && s.events.some((e) => e === 'jump' || e === 'bounce' || e === 'kaudi' || e === 'checkpoint')) decoderRef.current.blockOnset(0.15);
         s.events.length = 0;
         if (s.status !== 'playing') finish(s);
-        const progress = Math.max(0, Math.min(1, (s.hero.x - level.start.x) / (level.finish - level.start.x)));
+        const progress = level.endless ? 0 : Math.max(0, Math.min(1, (s.hero.x - level.start.x) / (level.finish - level.start.x)));
+        const distance = Math.max(0, Math.round(s.hero.x - level.start.x));
         // the top bar changes a few times a second at most (each change redraws the screen's controls)
         const shown = hudShown.current;
-        if (shown.kaudi !== s.kaudiCount || shown.hearts !== s.hearts || (now - hudT > 250 && Math.abs(shown.progress - progress) > 0.01)) {
+        if (shown.kaudi !== s.kaudiCount || shown.hearts !== s.hearts || (now - hudT > 250 && (Math.abs(shown.progress - progress) > 0.01 || (level.endless && distance !== shown.distance)))) {
           hudT = now;
-          hudShown.current = { kaudi: s.kaudiCount, hearts: s.hearts, progress };
+          hudShown.current = { kaudi: s.kaudiCount, hearts: s.hearts, progress, distance };
           setHud(hudShown.current);
         }
       } else acc = 0;
@@ -606,6 +642,19 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
   // quick play from the Games list: start at once
   const [params] = useSearchParams();
   const firstTime = params.get('first') === '1';
+  // a friend's challenge: "beat my score" (from a shared link)
+  const beat = Math.max(0, Math.min(10_000_000, Math.floor(Number(params.get('beat')) || 0)));
+  /** Shares a link to this level (or today's Lambi Daud) with your score to beat. */
+  const challenge = async (pts: number) => {
+    const q = endless ? `endless=1&beat=${pts}` : daily ? `daily=1&beat=${pts}` : `level=${levelNo}&beat=${pts}`;
+    const url = `${window.location.origin}/games/awaaz?${q}`;
+    const text = t('challengeText', { n: fmt(pts), game: endless ? 'Lambi Daud' : daily ? 'Aaj ki Daud' : `${t('level')} ${fmt(levelNo)}` });
+    try {
+      if (navigator.share) { await navigator.share({ text, url }); return; }
+      await navigator.clipboard.writeText(`${text} ${url}`);
+      showToast(t('linkCopied'));
+    } catch { /* the player closed the share sheet */ }
+  };
   const [tip, setTip] = useState(false);
   useEffect(() => { if (firstTime && phase === 'playing') { setTip(true); const id = setTimeout(() => setTip(false), 5000); return () => clearTimeout(id); } return undefined; }, [firstTime, phase]);
   useEffect(() => { if (params.get('quick') === '1' && open) start(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
@@ -634,8 +683,8 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
       <div className="flex items-center justify-between px-4 pt-4 pb-2">
         <button onClick={onMap} aria-label="Back to levels" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="text-center">
-          <p className="text-white font-black text-lg">{daily ? '📅 Aaj ki Daud' : <>{level.chase ? chaseEmoji(level.chase.skin) + ' ' : ''}{t('level')} {fmt(levelNo)}</>}</p>
-          <p className="text-amber-300 text-xs font-bold">{daily ? t('todaysRun') : `${levelTitle} · ${th.name}`}</p>
+          <p className="text-white font-black text-lg">{endless ? '🛣️ Lambi Daud' : daily ? '📅 Aaj ki Daud' : <>{level.chase ? chaseEmoji(level.chase.skin) + ' ' : ''}{t('level')} {fmt(levelNo)}</>}</p>
+          <p className="text-amber-300 text-xs font-bold">{endless ? `${t('endlessTitle')} · ${th.name}` : daily ? t('todaysRun') : `${levelTitle} · ${th.name}`}</p>
         </div>
         <button onClick={pause} aria-label="Pause" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Pause className="w-4 h-4 text-white" /></button>
       </div>
@@ -643,7 +692,8 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
         <span className="flex items-center gap-0.5" aria-label={`${hud.hearts} hearts left`}>{[0, 1, 2].map((i) => <Heart key={i} className={`w-5 h-5 transition-transform ${i < hud.hearts ? 'fill-red-500 text-red-500' : 'text-white/20 scale-90'}`} />)}</span>
         <span className="px-2.5 py-1 rounded-full bg-amber-400/15 text-amber-100 font-black">🐚 {hud.kaudi}/{level.kaudi.length}</span>
         {voiceOn && phase === 'playing' && <span className="px-2 py-1 rounded-full bg-emerald-400/15 text-emerald-200 text-[11px]" aria-label="Microphone on">🎤</span>}
-        <div className="flex-1 max-w-[160px] h-2 rounded-full bg-white/10 overflow-hidden" aria-hidden="true"><div className="h-full bg-amber-400" style={{ width: `${hud.progress * 100}%` }} /></div>
+        {endless ? <span className="px-2.5 py-1 rounded-full bg-white/5 text-white font-black">🛣️ {fmt(hud.distance)} m</span>
+          : <div className="flex-1 max-w-[160px] h-2 rounded-full bg-white/10 overflow-hidden" aria-hidden="true"><div className="h-full bg-amber-400" style={{ width: `${hud.progress * 100}%` }} /></div>}
       </div>
       {voiceOn && phase === 'playing' && !paused && (
         <div className="flex items-center gap-2 px-6 pb-2" aria-label="Microphone on">
@@ -680,7 +730,9 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
         {lightNote && <p role="status" className="absolute top-2 right-2 max-w-[60%] px-2 py-1 rounded-lg bg-black/60 text-[10px] text-amber-200 pointer-events-none">{t('madeLighter')}</p>}
         {phase === 'ready' && !loading && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 text-center p-4">
-            <p className="text-white text-2xl font-black">{daily ? 'Aaj ki Daud' : levelTitle}</p>
+            <p className="text-white text-2xl font-black">{endless ? 'Lambi Daud' : daily ? 'Aaj ki Daud' : levelTitle}</p>
+            {endless && <p className="text-amber-200 text-xs mt-1 max-w-xs">{t('endlessLine')}</p>}
+            {beat > 0 && <p className="text-sky-300 text-sm font-black mt-1">{t('beatThis', { n: fmt(beat) })}</p>}
             <p className="text-white/80 text-sm mt-1 max-w-xs">{level.chase ? t(chaseKey(level.chase.skin)) + ' ' : ''}{t(mode === 'voice' ? (loadSettings().pitch && loadPitchCalibration() ? 'readyPitch' : loadSettings().blow ? 'readyBlow' : 'readyVoice') : 'readyTouch')}</p>
             {level.rests?.length ? <p className="text-white/60 text-[11px] mt-1 max-w-xs">{t('restLine')}</p> : null}
             {saved ? (
@@ -701,7 +753,8 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
         {phase === 'result' && result && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/60 p-4" onPointerDown={(e) => e.stopPropagation()}>
             <div className="w-full max-w-xs rounded-3xl bg-[#0F0F17] border border-white/10 p-5 text-center">
-              <p className="text-white text-xl font-black">{result.won ? t(daily ? 'runComplete' : 'cleared') : t(result.reason)}</p>
+              <p className="text-white text-xl font-black">{endless ? (result.won ? t('endlessAll') : t('endlessOver', { n: fmt(result.distance) })) : result.won ? t(daily ? 'runComplete' : 'cleared') : t(result.reason)}</p>
+              {beat > 0 && <p className={`text-sm font-black mt-1 ${result.score > beat ? 'text-emerald-300' : 'text-sky-300'}`}>{result.score > beat ? t('beatYes', { n: fmt(beat) }) : t('beatNo', { n: fmt(beat) })}</p>}
               {result.won && (
                 <p className="text-4xl mt-1 flex justify-center gap-1" aria-label={`${result.stars} stars`}>
                   {[0, 1, 2].map((i) => <span key={i} className={i < result.stars ? 'text-yellow-300' : 'text-white/15'} style={i < result.stars ? { animation: `awaazStar 0.4s ${0.15 + i * 0.25}s ease-out both` } : undefined}>★</span>)}
@@ -722,7 +775,8 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
                 {result.won && nextOpen && <button onClick={onNext} className="flex-[1.6] py-3.5 rounded-2xl bg-amber-400 text-black text-lg font-black flex items-center justify-center gap-1">{t('next')} <ChevronRight className="w-5 h-5" /></button>}
               </div>
               {result.won && <button onClick={() => setShareOpen(true)} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📤 {t('share')}</button>}
-              {daily && <button onClick={showBoard} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">{t('todaysBoard')}</button>}
+              {(daily || endless) && <button onClick={showBoard} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">{t('todaysBoard')}</button>}
+              {(result.won || endless) && <button onClick={() => void challenge(result.score)} className="w-full mt-2 py-2.5 rounded-2xl bg-sky-400/15 text-sky-200 text-sm font-bold">🤝 {t('challengeFriend')}</button>}
               <button onClick={onMap} className="w-full mt-2 py-2.5 rounded-2xl text-white/70 text-sm font-bold">{t('levels')}</button>
             </div>
           </div>
@@ -751,7 +805,7 @@ export default function AwaazUchhalScreen() {
   const nav = useGameNav();
   const navigate = useNavigate();
   const [all, setAll] = useState<WorldProgress>(cachedAll);
-  const playing = params.get('daily') === '1' ? 0 : Number(params.get('level')) || -1;
+  const playing = params.get('endless') === '1' ? -2 : params.get('daily') === '1' ? 0 : Number(params.get('level')) || -1;
   const [mode, setModeState] = useState<PlayMode>(loadMode);
   const setMode = (m: PlayMode) => { setModeState(m); saveMode(m); };
   const [setup, setSetup] = useState<null | 'notice' | 'settings'>(null);
@@ -774,7 +828,7 @@ export default function AwaazUchhalScreen() {
 
   return (
     <div className="h-[100dvh] bg-[#0b0a08] flex flex-col overflow-hidden">
-      {playing >= 0 ? (
+      {playing >= 0 || playing === -2 ? (
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col pb-[calc(var(--bottom-nav-h)+2rem)]">
           <Game key={playing} levelNo={playing} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)}
             mode={mode} onNeedSetup={() => setSetup('notice')} />
@@ -796,7 +850,7 @@ export default function AwaazUchhalScreen() {
               <button onClick={() => setSettingsOpen(true)} aria-label={t('gameSettings')} className="w-11 h-11 rounded-2xl bg-white/5 text-white text-lg">⚙️</button>
             </div>
           </div>
-          <WorldMap all={all} onPlay={play} onDaily={() => nav.openLevel({ daily: '1' })} />
+          <WorldMap all={all} onPlay={play} onDaily={() => nav.openLevel({ daily: '1' })} onEndless={() => nav.openLevel({ endless: '1' })} />
         </>
       )}
       <GameSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} totalStars={totalStars(all)} />
