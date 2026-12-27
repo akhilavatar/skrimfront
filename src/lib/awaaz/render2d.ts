@@ -41,7 +41,10 @@ export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
     const sky = ctx.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, th.sky[0]); sky.addColorStop(1, th.sky[1]);
     ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = th.water; ctx.fillRect(0, sy(-1.8), W, H);
+    // only what is on screen is drawn (long levels have hundreds of things)
+    const left = camX - 2, right = camX + W / unit + 2;
     for (const sd of level.solids) {
+      if (sd.x + sd.w + 3 < left || sd.x - 3 > right) continue;
       const p = solidAt(sd, s.t);
       ctx.fillStyle = sd.bounce ? '#fef3c7' : sd.skin === 'plank' ? '#a16207' : th.groundSide;
       ctx.fillRect(sx(p.x), sy(p.y + sd.h), sd.w * unit, sd.h * unit);
@@ -49,11 +52,12 @@ export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
     }
     level.hazards.forEach((hz, i) => {
       const x = hazardAt(hz, s.moverStart[i], s.t);
+      if (x + hz.w < left || x > right) return;
       ctx.fillStyle = (HAZARD_COLORS as Record<string, string>)[hz.skin] ?? '#78716c';
       ctx.beginPath(); ctx.roundRect(sx(x), sy(hz.y + hz.h), hz.w * unit, hz.h * unit, unit * 0.15); ctx.fill();
     });
     ctx.fillStyle = '#fff7e6';
-    level.kaudi.forEach((k, i) => { if (!s.collected[i]) { ctx.beginPath(); ctx.ellipse(sx(k.x), sy(k.y), unit * 0.2, unit * 0.14, 0, 0, 7); ctx.fill(); } });
+    level.kaudi.forEach((k, i) => { if (!s.collected[i] && k.x >= left && k.x <= right) { ctx.beginPath(); ctx.ellipse(sx(k.x), sy(k.y), unit * 0.2, unit * 0.14, 0, 0, 7); ctx.fill(); } });
     ctx.fillStyle = '#f97316'; ctx.fillRect(sx(level.finish), sy(3), unit * 0.25, unit * 3);
     if (level.chase) { ctx.fillStyle = '#a8a29e'; ctx.fillRect(sx(s.chaserX - 1.6), sy(1.6), unit * 1.6, unit * 1.2); }
     const hh = h.ducking ? HERO_DUCK_H : HERO_H;

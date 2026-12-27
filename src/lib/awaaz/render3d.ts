@@ -10,10 +10,18 @@ import * as THREE from 'three';
 import { hazardAt, HERO_DUCK_H, HERO_H, HERO_W, solidAt, type Level, type State } from './engine';
 import { themeFor } from './theme';
 import { buildBackground } from './decor';
-import { buildChaserModel, buildHazardModel, lambert } from './models';
+import { buildChaserModel, buildHazardModel, clearLambertCache, lambert } from './models';
 import { isFlyer } from './skins';
 
-export interface Renderer { draw(s: State): void; resize(): void; dispose(): void }
+export interface Renderer {
+  draw(s: State): void; resize(): void; dispose(): void;
+  /**
+   * Makes the picture lighter by one step (less sharp, then no shadows, then
+   * less far-away detail), for when frames get slow. Returns false when there
+   * is nothing left to lower.
+   */
+  degrade?(): boolean;
+}
 export interface RenderOptions { quality: 'low' | 'medium' | 'high'; hero?: string }
 
 function canvasTex(w: number, h: number, paint: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
@@ -149,21 +157,32 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const disposables: { dispose(): void }[] = [];
   const track = <T extends { dispose(): void }>(x: T) => { disposables.push(x); return x; };
 
-  // ground and planks
+  // ---- what is near the hen is built and drawn; what is far behind is let go
+  // (a long level can be over 1,000 units with hundreds of things; building all
+  // of it at once made phones hang). Only this window around the camera exists.
+  const AHEAD = 48, BEHIND = 24;
+  /** Frees one streamed object's shapes (materials are shared and freed at the end). */
+  function letGo(o: THREE.Object3D) {
+    scene.remove(o);
+    o.traverse((c) => { const m = c as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
+  }
+
+  // ground and planks (built when they come near)
   const sideMat = track(lambert(th.groundSide)), topMat = track(lambert(th.groundTop));
   const plankMat = track(lambert('#a16207'));
-  const solidMeshes: (THREE.Object3D | null)[] = level.solids.map((sd) => {
+  function buildSolid(sd: (typeof level.solids)[number]): THREE.Object3D {
     if (sd.bounce) { const c = buildCharpai(); c.scale.set(sd.w, sd.h * 1.1, 1.4); c.position.set(sd.x + sd.w / 2, sd.y, 0); scene.add(c); return c; }
     const isPlank = sd.skin === 'plank';
     const grp = new THREE.Group();
-    const box = new THREE.Mesh(track(new THREE.BoxGeometry(sd.w, sd.h, isPlank ? 1.6 : 3)), isPlank ? plankMat : sideMat);
+    const box = new THREE.Mesh(new THREE.BoxGeometry(sd.w, sd.h, isPlank ? 1.6 : 3), isPlank ? plankMat : sideMat);
     box.position.set(sd.w / 2, sd.h / 2, 0); grp.add(box);
-    if (!isPlank) { const top = new THREE.Mesh(track(new THREE.BoxGeometry(sd.w, 0.14, 3.02)), topMat); top.position.set(sd.w / 2, sd.h - 0.06, 0); grp.add(top); }
+    if (!isPlank) { const top = new THREE.Mesh(new THREE.BoxGeometry(sd.w, 0.14, 3.02), topMat); top.position.set(sd.w / 2, sd.h - 0.06, 0); grp.add(top); }
     grp.position.set(sd.x, sd.y, 0);
     if (shadows) grp.traverse((o) => { o.receiveShadow = true; });
     scene.add(grp);
     return grp;
-  });
+  }
+  const solidMeshes: (THREE.Object3D | null)[] = level.solids.map(() => null);
   // mud zones
   for (const z of level.zones) {
     const m = new THREE.Mesh(track(new THREE.BoxGeometry(z.x1 - z.x0, 0.05, 2.6)), track(lambert(th.mud ?? '#5b3a1e')));
@@ -174,24 +193,31 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const water = new THREE.Mesh(track(new THREE.PlaneGeometry(level.finish + 80, 30)), track(new THREE.MeshLambertMaterial({ color: th.water })));
   water.rotation.x = -Math.PI / 2; water.position.set(level.finish / 2, -2.2, 0); scene.add(water);
 
-  // obstacles
-  const hazardMeshes = level.hazards.map((hz) => {
+  // obstacles (built when they come near)
+  function buildHazard(hz: (typeof level.hazards)[number]): THREE.Object3D {
     const m = buildHazardModel(hz.skin);
     m.scale.set(hz.w, hz.h, isFlyer(hz.skin) ? 1 : Math.max(0.8, hz.w * 0.8));
     m.position.set(hz.x + hz.w / 2, hz.y, 0);
     if (shadows) m.traverse((o) => { o.castShadow = true; });
     scene.add(m);
     return m;
-  });
+  }
+  const hazardMeshes: (THREE.Object3D | null)[] = level.hazards.map(() => null);
 
-  // kaudi shells
+  // kaudi shells: one shared drawing for all of them (one draw call, not hundreds)
   const shellGeo = track(new THREE.SphereGeometry(0.2, 10, 8));
   const shellMat = track(new THREE.MeshStandardMaterial({ color: '#fff7e6', roughness: 0.3, metalness: 0.1, emissive: '#3b2f1a' }));
-  const shells = level.kaudi.map((k) => { const m = new THREE.Mesh(shellGeo, shellMat); m.scale.set(1, 0.7, 0.55); m.position.set(k.x, k.y, 0); scene.add(m); return m; });
+  const shellCount = Math.max(1, level.kaudi.length);
+  const shells = new THREE.InstancedMesh(shellGeo, shellMat, shellCount);
+  shells.frustumCulled = false; // instances spread along the whole level
+  scene.add(shells);
   const shellGone = level.kaudi.map(() => -1);
-
+  const shellShown = level.kaudi.map(() => false);
+  const sm = new THREE.Matrix4(), sq = new THREE.Quaternion(), sp = new THREE.Vector3(), ss = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0);
+  const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
+  for (let i = 0; i < shellCount; i++) shells.setMatrixAt(i, hidden);
   // checkpoints and the finish gate
-  const flags = level.checkpoints.map((cx) => { const f = buildFlag(); let top = 0; for (const sd of level.solids) if (cx >= sd.x && cx < sd.x + sd.w) top = sd.y + sd.h; f.group.position.set(cx, top, -1.1); scene.add(f.group); return f; });
+  const flags = level.checkpoints.map((cx) => { const f = buildFlag(); let top = 0; for (const sd of level.solids) if (cx >= sd.x && cx < sd.x + sd.w) top = sd.y + sd.h; f.group.position.set(cx, top, -1.1); f.group.visible = false; scene.add(f.group); return f; });
   { const t = buildTorana(); let top = 0; for (const sd of level.solids) if (level.finish >= sd.x && level.finish < sd.x + sd.w) top = sd.y + sd.h; t.position.set(level.finish + 0.5, top, 0); scene.add(t); }
 
   // background: houses, trees and far hills of this world
@@ -225,29 +251,67 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   }
   resize();
 
+  /**
+   * Builds what has come near and lets go of what is far away (behind, or far
+   * ahead after a fall sends the hen back to a flag). A little slack on both
+   * sides stops things being built and let go over and over.
+   */
+  function stream(t: number, s: State) {
+    const lo = camX - BEHIND, hi = camX + AHEAD;
+    for (let i = 0; i < level.solids.length; i++) {
+      const sd = level.solids[i];
+      const reach = sd.move ? Math.abs(sd.move.ax) : 0;
+      const x0 = sd.x - reach, x1 = sd.x + sd.w + reach;
+      if (!solidMeshes[i]) { if (x1 >= lo && x0 <= hi) solidMeshes[i] = buildSolid(sd); }
+      else if (x1 < lo - 6 || x0 > hi + 6) { letGo(solidMeshes[i]!); solidMeshes[i] = null; }
+    }
+    for (let i = 0; i < level.hazards.length; i++) {
+      const hz = level.hazards[i];
+      const x = hazardAt(hz, s.moverStart[i], t);
+      const x0 = Math.min(x, hz.x), x1 = Math.max(x, hz.x) + hz.w;
+      if (!hazardMeshes[i]) { if (x1 >= lo && x0 <= hi) hazardMeshes[i] = buildHazard(hz); }
+      else if (x1 < lo - 6 || x0 > hi + 6) { letGo(hazardMeshes[i]!); hazardMeshes[i] = null; }
+    }
+    flags.forEach((f, i) => { const cx = level.checkpoints[i]; f.group.visible = cx >= lo && cx <= hi; });
+  }
+
   function draw(s: State) {
     const t = s.t;
     background.update?.(t);
     const h = s.hero;
+    // after a restart (time went back) the camera jumps straight back to the start
+    if (t < lastT) { lastT = -1; camX = h.x + 3.5; }
+    stream(t, s);
     // moving planks and movers
     level.solids.forEach((sd, i) => { if (sd.move && solidMeshes[i]) { const p = solidAt(sd, t); solidMeshes[i]!.position.set(p.x, p.y, 0); } });
     level.hazards.forEach((hz, i) => {
       const m = hazardMeshes[i];
+      if (!m) return;
       if (hz.mover) {
         const x = hazardAt(hz, s.moverStart[i], t); m.position.x = x + hz.w / 2;
         if (s.moverStart[i] !== null) m.traverse((c) => { if (c.name === 'spin') c.rotation.z = t * 8; });
       }
       if (isFlyer(hz.skin)) { m.children.forEach((c) => { if (c.name === 'wing') c.rotation.x = Math.sin(t * 14) * 0.6 * (c.position.z > 0 ? 1 : -1); }); }
     });
-    // shells: spin, and pop when collected
-    shells.forEach((m, i) => {
+    // shells: spin, and pop when collected (only the ones near the camera are moved)
+    const lo = camX - BEHIND, hi = camX + AHEAD;
+    let changed = false;
+    for (let i = 0; i < level.kaudi.length; i++) {
+      const k = level.kaudi[i];
+      const inWin = k.x >= lo - 4 && k.x <= hi;
+      let y = k.y, sc = 1, show = inWin;
       if (s.collected[i]) {
         if (shellGone[i] < 0) shellGone[i] = t;
-        const k = (t - shellGone[i]) / 0.3;
-        if (k >= 1) m.visible = false; else { m.position.y = level.kaudi[i].y + k * 0.8; m.scale.setScalar(1 + k); }
-      } else { m.visible = true; m.rotation.y = t * 3 + i; }
-    });
-    flags.forEach((f, i) => { const reached = s.checkpoint.x >= level.checkpoints[i]; (f.cloth.material as THREE.MeshLambertMaterial).color.set(reached ? '#f97316' : '#a855f7'); f.cloth.rotation.y = Math.sin(t * 3 + i) * 0.3; });
+        const f = (t - shellGone[i]) / 0.3;
+        if (f >= 1 || f < 0) show = false; else { y = k.y + f * 0.8; sc = 1 + f; }
+      } else shellGone[i] = -1; // a restart puts shells back
+      if (!show) { if (shellShown[i]) { shells.setMatrixAt(i, hidden); shellShown[i] = false; changed = true; } continue; }
+      sq.setFromAxisAngle(yAxis, s.collected[i] ? 0 : t * 3 + i);
+      sm.compose(sp.set(k.x, y, 0), sq, ss.set(sc, 0.7 * sc, 0.55 * sc));
+      shells.setMatrixAt(i, sm); shellShown[i] = true; changed = true;
+    }
+    if (changed) shells.instanceMatrix.needsUpdate = true;
+    flags.forEach((f, i) => { if (!f.group.visible) return; const reached = s.checkpoint.x >= level.checkpoints[i]; (f.cloth.material as THREE.MeshLambertMaterial).color.set(reached ? '#f97316' : '#a855f7'); f.cloth.rotation.y = Math.sin(t * 3 + i) * 0.3; });
 
     // hero pose
     const hh = h.ducking ? HERO_DUCK_H : HERO_H;
@@ -283,6 +347,21 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     renderer.render(scene, camera);
   }
 
+  // ---- lighter picture when frames get slow: less sharp, then no shadows, then less far away
+  let lightness = 0;
+  function degrade(): boolean {
+    lightness += 1;
+    if (lightness === 1) { renderer.setPixelRatio(Math.max(0.75, renderer.getPixelRatio() * 0.7)); resize(); return true; }
+    if (lightness === 2 && shadows) {
+      renderer.shadowMap.enabled = false; sun.castShadow = false;
+      scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(m)) m.forEach((x) => { x.needsUpdate = true; }); else if (m) m.needsUpdate = true; });
+      return true;
+    }
+    if (lightness <= 3) { camera.far = 60; camera.updateProjectionMatrix(); (scene.fog as THREE.Fog).near = 22; (scene.fog as THREE.Fog).far = 45; return true; }
+    if (lightness === 4 && renderer.getPixelRatio() > 0.6) { renderer.setPixelRatio(0.6); resize(); return true; }
+    return false;
+  }
+
   function dispose() {
     disposables.forEach((d) => { try { d.dispose(); } catch { /* ignore */ } });
     scene.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose(); });
@@ -290,7 +369,8 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     // give the drawing surface back to the browser now (it only keeps a few; without this,
     // after many levels Chrome warns "Too many active WebGL contexts" and memory grows)
     try { renderer.forceContextLoss(); } catch { /* already gone */ }
+    clearLambertCache();
   }
 
-  return { draw, resize, dispose };
+  return { draw, resize, dispose, degrade };
 }

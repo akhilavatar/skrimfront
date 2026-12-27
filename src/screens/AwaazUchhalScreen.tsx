@@ -40,7 +40,7 @@ import { ShareResult } from '../components/awaaz/ShareResult';
 import type { Input } from '../lib/awaaz/engine';
 import { useAwaazT } from '../lib/awaaz/i18n';
 import { GameSound, loadSound } from '../lib/awaaz/sound';
-import { heroUnlocked, loadHero, loadQuality } from '../lib/awaaz/heroes';
+import { heroUnlocked, loadHero, loadQuality, loadShowFps, saveAutoLighter } from '../lib/awaaz/heroes';
 
 const PAGE = 100;
 const fmt = (n: number) => n.toLocaleString('en-IN');
@@ -230,6 +230,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
   const [paused, setPaused] = useState(false);
   const pausedRef = useRef(false); pausedRef.current = paused;
   const [hud, setHud] = useState<Hud>({ kaudi: 0, hearts: 3, progress: 0 });
+  const hudShown = useRef<Hud>({ kaudi: 0, hearts: 3, progress: 0 });
   const [result, setResult] = useState<Result | null>(null);
   const [loading, setLoading] = useState(true);
   // voice and touch scores go to separate leaderboards, so they stay fair
@@ -303,7 +304,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
     stateRef.current = newState(level);
     input.current = { jump: false, duck: false };
     setResult(null);
-    setHud({ kaudi: 0, hearts: 3, progress: 0 });
+    setHud({ kaudi: 0, hearts: 3, progress: 0 }); hudShown.current = { kaudi: 0, hearts: 3, progress: 0 };
     finishedRef.current = false;
     (daily ? scoreDaily.beginSession : useVoice ? scoreVoice.beginSession : scoreTouch.beginSession)();
     setPhase('playing');
@@ -351,14 +352,34 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
     return () => { cancelled = true; window.removeEventListener('resize', onResize); rendererRef.current?.dispose(); rendererRef.current = null; };
   }, [level, open, force2D]);
 
+  // ---- speed: a frames-per-second readout (if switched on) and a lighter picture when frames get slow
+  const fpsRef = useRef<HTMLSpanElement>(null);
+  const [showFps] = useState(loadShowFps);
+  const [lightNote, setLightNote] = useState(false);
+
   // ---- the loop: fixed steps of 1/60 s, drawn every frame
   useEffect(() => {
     if (!open) return;
     let raf = 0, last = 0, acc = 0;
+    let slowAvg = 1 / 60, slowFor = 0, frames = 0, fpsT = 0, hudT = 0;
+    const autoQuality = loadQuality() === 'auto';
     const loop = (now: number) => {
       const s = stateRef.current;
-      const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+      const rawDt = last ? (now - last) / 1000 : 0;
+      const dt = Math.min(0.1, rawDt);
       last = now;
+      frames += 1;
+      if (!fpsT) fpsT = now;
+      if (now - fpsT >= 500) { if (fpsRef.current) fpsRef.current.textContent = `${Math.round((frames * 1000) / (now - fpsT))} fps`; frames = 0; fpsT = now; }
+      // frames slower than about 40 a second for 2 seconds: make the picture lighter by one step
+      if (autoQuality && phaseRef.current === 'playing' && !pausedRef.current && rawDt > 0 && rawDt < 0.5) {
+        slowAvg = slowAvg * 0.9 + rawDt * 0.1;
+        slowFor = slowAvg > 1 / 40 ? slowFor + rawDt : 0;
+        if (slowFor > 2) {
+          slowFor = 0; slowAvg = 1 / 60;
+          if (rendererRef.current?.degrade?.()) { saveAutoLighter(true); setLightNote(true); }
+        }
+      }
       if (phaseRef.current === 'playing' && !pausedRef.current) {
         acc += dt;
         // voice: one loudness reading per frame (measured here, then thrown away)
@@ -382,7 +403,13 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
         s.events.length = 0;
         if (s.status !== 'playing') finish(s);
         const progress = Math.max(0, Math.min(1, (s.hero.x - level.start.x) / (level.finish - level.start.x)));
-        setHud((h) => (h.kaudi !== s.kaudiCount || h.hearts !== s.hearts || Math.abs(h.progress - progress) > 0.01 ? { kaudi: s.kaudiCount, hearts: s.hearts, progress } : h));
+        // the top bar changes a few times a second at most (each change redraws the screen's controls)
+        const shown = hudShown.current;
+        if (shown.kaudi !== s.kaudiCount || shown.hearts !== s.hearts || (now - hudT > 250 && Math.abs(shown.progress - progress) > 0.01)) {
+          hudT = now;
+          hudShown.current = { kaudi: s.kaudiCount, hearts: s.hearts, progress };
+          setHud(hudShown.current);
+        }
       } else acc = 0;
       try { rendererRef.current?.draw(s); drawErrors.current = 0; } catch (err) {
         // a broken frame shouldn't stop the game: say so once, and switch to the 2D picture if it keeps failing
@@ -505,6 +532,8 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
         onPointerDown={press(true)} onPointerUp={press(false)} onPointerCancel={press(false)} onPointerLeave={press(false)} onContextMenu={(e) => e.preventDefault()}>
         <canvas key={force2D ? 'flat' : '3d'} ref={canvasRef} className="block w-full" style={{ height: 'min(62dvh, 70vw)' }} />
         {loading && <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-white text-sm font-bold">{t('makingLevel')}</div>}
+        {showFps && <span ref={fpsRef} className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/60 text-[10px] font-mono text-emerald-300 pointer-events-none" aria-hidden="true">– fps</span>}
+        {lightNote && <p role="status" className="absolute top-2 right-2 max-w-[60%] px-2 py-1 rounded-lg bg-black/60 text-[10px] text-amber-200 pointer-events-none">{t('madeLighter')}</p>}
         {phase === 'ready' && !loading && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 text-center p-4">
             <p className="text-white text-2xl font-black">{daily ? 'Aaj ki Daud' : levelTitle}</p>

@@ -8,7 +8,19 @@
 import * as THREE from 'three';
 import type { ChaserSkin, HazardSkin } from './skins';
 
-export const lambert = (color: string) => new THREE.MeshLambertMaterial({ color });
+/**
+ * A plain coloured material. One material per colour is shared by every model
+ * (fewer things for the phone to switch between while drawing). Don't change a
+ * shared material's colour; make a new MeshLambertMaterial for that.
+ */
+const LAMBERT = new Map<string, THREE.MeshLambertMaterial>();
+export const lambert = (color: string) => {
+  let m = LAMBERT.get(color);
+  if (!m) { m = new THREE.MeshLambertMaterial({ color }); LAMBERT.set(color, m); }
+  return m;
+};
+/** Frees the shared materials (when the game's picture is closed). */
+export function clearLambertCache() { LAMBERT.forEach((m) => m.dispose()); LAMBERT.clear(); }
 
 export function wheel(r: number, color = '#78350f') {
   return new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.18, 6, 14), lambert(color));

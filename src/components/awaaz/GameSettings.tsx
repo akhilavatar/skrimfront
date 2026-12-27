@@ -4,7 +4,7 @@
  */
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { HEROES, heroUnlocked, loadHero, loadQuality, saveHero, saveQuality, type QualityPref } from '../../lib/awaaz/heroes';
+import { HEROES, heroUnlocked, loadAutoLighter, loadHero, loadQuality, loadShowFps, saveAutoLighter, saveHero, saveQuality, saveShowFps, type QualityPref } from '../../lib/awaaz/heroes';
 import { loadSound, saveSound, type SoundSettings } from '../../lib/awaaz/sound';
 import { LANGS, setLang, useAwaazT, type Lang } from '../../lib/awaaz/i18n';
 
@@ -13,6 +13,8 @@ export function GameSettings({ open, onClose, totalStars }: { open: boolean; onC
   const [hero, setHero] = useState(loadHero);
   const [sound, setSound] = useState<SoundSettings>(loadSound);
   const [q, setQ] = useState<QualityPref>(loadQuality);
+  const [fps, setFps] = useState(loadShowFps);
+  const [lighter, setLighter] = useState(loadAutoLighter);
   if (!open) return null;
   const updSound = (s: SoundSettings) => { setSound(s); saveSound(s); };
   const qualities: { id: QualityPref; key: string }[] = [{ id: 'auto', key: 'qAuto' }, { id: 'low', key: 'qLow' }, { id: 'medium', key: 'qMed' }, { id: 'high', key: 'qHigh' }];
@@ -51,10 +53,13 @@ export function GameSettings({ open, onClose, totalStars }: { open: boolean; onC
         <p className="text-white/60 text-xs font-bold uppercase tracking-widest mt-5 mb-2">{t('picture')}</p>
         <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label={t('picture')}>
           {qualities.map((x) => (
-            <button key={x.id} role="radio" aria-checked={q === x.id} onClick={() => { setQ(x.id); saveQuality(x.id); }}
+            <button key={x.id} role="radio" aria-checked={q === x.id} onClick={() => { setQ(x.id); saveQuality(x.id); setLighter(false); saveAutoLighter(false); }}
               className={`py-2.5 rounded-xl text-xs font-bold border ${q === x.id ? 'bg-amber-400 text-black border-amber-300' : 'bg-white/5 text-white border-white/10'}`}>{t(x.key)}</button>
           ))}
         </div>
+
+        {lighter && <p className="text-amber-200/80 text-[11px] mt-2">{t('autoLighterNote')}</p>}
+        <Row label={t('showSpeed')} on={fps} onChange={(v) => { setFps(v); saveShowFps(v); }} />
 
         <button onClick={onClose} className="w-full mt-6 py-3 rounded-2xl bg-amber-400 text-black font-black">{t('done')}</button>
       </div>
