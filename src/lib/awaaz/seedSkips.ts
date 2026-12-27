@@ -1,47 +1,25 @@
 /**
- * Awaaz Uchhal — which seed each level uses (made by the level checker).
+ * Awaaz Uchhal — which seed each stretch of each level uses (made by the
+ * level checker).
  *
- * The level maker tries seeds in order until the checker can finish the
- * level. Nearly every level passes on its first seed; the ones below need
- * a later seed (value = how many seeds to skip). Keeping this list lets the
- * game build any level instantly, with no checker run on the phone.
+ * A level is a row of stretches (generator.ts). For each stretch the level
+ * maker tries seeds in order until the checker can finish it. Nearly every
+ * stretch passes on its first seed; the ones listed here need a later seed,
+ * written as level.stretch:skip. Keeping this list lets the game build any
+ * level instantly, with no checker run on the phone.
  *
- * Covers levels 1 to 10,000 (327 levels skip a seed). generator.test.ts
- * checks every level against it; if the level maker changes, that test
- * prints the new list to paste here.
+ * Covers levels 6 to 10,000. generator.test.ts checks every stretch of every
+ * level against it; if the level maker changes, that test prints the new list
+ * to paste here.
  */
-export const SEED_SKIPS: Record<number, number> = {
-  998: 1, 1793: 1, 1889: 1, 1894: 1, 1981: 1, 1983: 2, 1998: 1, 2789: 1, 2876: 1, 2878: 1,
-  2968: 1, 2971: 1, 2974: 1, 2981: 2, 2987: 1, 2997: 1, 3596: 1, 3692: 2, 3694: 1, 3778: 1,
-  3796: 1, 3878: 1, 3887: 1, 3962: 1, 3978: 1, 3987: 1, 4496: 1, 4585: 1, 4589: 1, 4594: 1,
-  4595: 1, 4598: 1, 4674: 1, 4677: 1, 4692: 1, 4696: 1, 4698: 1, 4768: 1, 4774: 1, 4775: 1,
-  4776: 1, 4785: 1, 4786: 2, 4789: 1, 4863: 1, 4872: 1, 4879: 1, 4885: 1, 4886: 2, 4897: 2,
-  4954: 1, 4987: 1, 4989: 1, 4991: 2, 4994: 1, 5575: 1, 5583: 1, 5675: 1, 5691: 3, 5762: 1,
-  5763: 1, 5766: 1, 5783: 2, 5792: 1, 5853: 1, 5868: 1, 5876: 1, 5881: 1, 5887: 1, 5892: 1,
-  5897: 1, 5953: 2, 5956: 1, 5959: 1, 5965: 1, 5969: 1, 5973: 1, 5978: 1, 5991: 1, 5993: 1,
-  5996: 1, 6289: 2, 6294: 1, 6295: 1, 6297: 3, 6394: 1, 6498: 1, 6571: 1, 6586: 1, 6593: 1,
-  6656: 2, 6664: 2, 6668: 1, 6683: 2, 6687: 1, 6689: 1, 6694: 1, 6697: 1, 6755: 1, 6758: 1,
-  6768: 1, 6773: 1, 6781: 3, 6783: 1, 6789: 1, 6794: 1, 6845: 1, 6848: 3, 6854: 2, 6871: 1,
-  6882: 1, 6939: 1, 6942: 1, 6944: 2, 6955: 1, 6959: 1, 6962: 1, 6964: 1, 6965: 2, 6976: 1,
-  6978: 1, 6983: 2, 6984: 3, 6987: 1, 6988: 2, 6989: 1, 6993: 1, 7278: 1, 7289: 1, 7291: 1,
-  7292: 1, 7371: 1, 7392: 1, 7399: 1, 7487: 1, 7488: 1, 7564: 1, 7567: 1, 7574: 1, 7583: 1,
-  7584: 1, 7598: 1, 7651: 1, 7653: 1, 7659: 1, 7663: 2, 7674: 1, 7683: 1, 7689: 1, 7696: 1,
-  7699: 1, 7739: 1, 7747: 1, 7769: 1, 7771: 2, 7773: 1, 7779: 1, 7782: 2, 7784: 1, 7833: 1,
-  7838: 1, 7847: 1, 7861: 1, 7895: 1, 7897: 1, 7925: 1, 7926: 1, 7931: 1, 7952: 1, 7958: 1,
-  7971: 1, 7976: 1, 7977: 1, 7985: 1, 7989: 4, 7991: 1, 7992: 1, 7993: 2, 7999: 1, 8369: 1,
-  8373: 1, 8374: 1, 8394: 1, 8399: 1, 8466: 1, 8486: 1, 8547: 1, 8555: 1, 8565: 1, 8567: 1,
-  8575: 3, 8581: 1, 8585: 2, 8587: 2, 8593: 1, 8594: 2, 8641: 2, 8644: 1, 8649: 1, 8662: 1,
-  8669: 1, 8674: 1, 8675: 1, 8683: 1, 8686: 1, 8688: 2, 8696: 1, 8697: 1, 8699: 1, 8735: 4,
-  8736: 1, 8742: 1, 8746: 1, 8749: 1, 8761: 2, 8762: 1, 8763: 1, 8768: 2, 8773: 1, 8775: 1,
-  8777: 1, 8784: 1, 8789: 1, 8792: 1, 8828: 1, 8837: 1, 8845: 1, 8848: 1, 8855: 1, 8859: 1,
-  8862: 1, 8879: 2, 8881: 1, 8884: 1, 8915: 1, 8924: 2, 8929: 1, 8933: 1, 8934: 1, 8936: 1,
-  8942: 1, 8943: 1, 8946: 2, 8952: 1, 8963: 1, 8968: 1, 8971: 1, 8972: 1, 8974: 1, 8975: 1,
-  8987: 1, 8989: 1, 8992: 1, 8993: 1, 8999: 1, 9354: 1, 9371: 1, 9381: 2, 9497: 1, 9549: 2,
-  9553: 2, 9554: 1, 9561: 2, 9562: 1, 9563: 2, 9567: 1, 9573: 1, 9582: 1, 9584: 1, 9645: 1,
-  9646: 1, 9647: 2, 9653: 1, 9656: 1, 9661: 2, 9666: 1, 9669: 1, 9671: 1, 9674: 1, 9678: 1,
-  9682: 1, 9683: 1, 9685: 2, 9695: 1, 9731: 1, 9737: 1, 9741: 2, 9743: 1, 9746: 1, 9749: 1,
-  9759: 1, 9769: 1, 9772: 1, 9778: 1, 9786: 1, 9787: 1, 9792: 1, 9794: 1, 9821: 1, 9824: 1,
-  9825: 2, 9833: 1, 9836: 1, 9839: 2, 9845: 1, 9846: 1, 9854: 1, 9856: 2, 9858: 1, 9863: 2,
-  9864: 2, 9882: 2, 9887: 1, 9888: 1, 9896: 1, 9897: 1, 9899: 1, 9909: 1, 9918: 1, 9937: 1,
-  9939: 1, 9941: 2, 9949: 1, 9955: 1, 9963: 1, 9978: 1, 9994: 1,
-};
+export const SEED_SKIP_LIST = '';
+
+let table: Map<string, number> | null = null;
+/** How many seeds stretch `k` of level `level` skips (0 = the first seed). */
+export function seedSkip(level: number, k: number): number {
+  if (!table) {
+    table = new Map();
+    for (const e of SEED_SKIP_LIST.split(',')) { const [key, v] = e.trim().split(':'); if (key && v) table.set(key, Number(v)); }
+  }
+  return table.get(`${level}.${k}`) ?? 0;
+}

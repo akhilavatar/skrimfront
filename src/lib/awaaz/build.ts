@@ -4,7 +4,7 @@
  * It walks left to right: `x` is where the next piece starts and `top` is the
  * height of the ground there.
  */
-import type { Hazard, Level, Solid, Zone } from './engine';
+import type { ChaseZone, Hazard, Level, Rest, Solid, Zone } from './engine';
 
 export const GROUND_DEPTH = 6;
 
@@ -16,6 +16,8 @@ export class LevelBuilder {
   kaudi: { x: number; y: number }[] = [];
   checkpoints: number[] = [];
   zones: Zone[] = [];
+  rests: Rest[] = [];
+  chaseZones: ChaseZone[] = [];
   constructor(public groundSkin = 'mud') {}
 
   /** flat ground of length `len` at the current height (or a new height) */
@@ -71,6 +73,13 @@ export class LevelBuilder {
   }
   /** a shell at an exact point */
   shellAt(x: number, y: number) { this.kaudi.push({ x, y }); return this; }
+  /** a rest spot of length `len` (flat ground; the hero walks through it by itself) */
+  rest(len: number) {
+    this.rests.push({ x0: this.x + 0.5, x1: this.x + len - 0.5 });
+    return this.ground(len);
+  }
+  /** marks from x0 to here as a chase stretch */
+  chaseZone(x0: number) { this.chaseZones.push({ x0, x1: this.x }); return this; }
   /** a checkpoint flag `at` units back */
   checkpoint(at: number) { this.checkpoints.push(this.x - at); return this; }
 
@@ -82,7 +91,9 @@ export class LevelBuilder {
       finish: this.x - 3,
       solids: this.solids, hazards: this.hazards, kaudi: this.kaudi,
       checkpoints: this.checkpoints, zones: this.zones,
-      ...(meta.chase ? { chase: meta.chase } : {}), ...(meta.breather ? { breather: true } : {}),
+      ...(meta.chase ? { chase: this.chaseZones.length ? { ...meta.chase, zones: this.chaseZones } : meta.chase } : {}),
+      ...(meta.breather ? { breather: true } : {}),
+      ...(this.rests.length ? { rests: this.rests } : {}),
     };
   }
 }

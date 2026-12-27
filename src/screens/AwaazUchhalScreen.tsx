@@ -22,7 +22,8 @@ import confetti from 'canvas-confetti';
 import { GamePauseSheet } from '../components/games/GamePauseSheet';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
-import { DT, newState, scoreFor, starsFor, step, type Level, type State } from '../lib/awaaz/engine';
+import { DT, newState, resumeAt, scoreFor, starsFor, step, type Level, type State } from '../lib/awaaz/engine';
+import { clearPlace, gotList, loadPlace, savePlace } from '../lib/awaaz/resume';
 import { getLevel, HAND_MADE_COUNT, levelsAvailable, WORLD_SIZE } from '../lib/awaaz/levels';
 import { dailyKey, dailyLevel, planFor } from '../lib/awaaz/generator';
 import { worldDef } from '../lib/awaaz/worlds';
@@ -268,7 +269,20 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
 
   // one start at a time (a held key or quick taps used to start the level two or three times)
   const startingRef = useRef(false);
-  const start = useCallback(async () => {
+  // a long level's place, saved on this phone at each rest spot
+  const placeKey = daily ? `d${dailyKey()}` : String(levelNo);
+  const [saved, setSaved] = useState(() => (level.rests?.length ? loadPlace(placeKey) : null));
+  const [resumed, setResumed] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showToast = useCallback((text: string) => {
+    setToast(text);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 2600);
+  }, []);
+  useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
+  /** Starts the level; a long level with a saved place carries on from it unless `from` is 'fresh'. */
+  const start = useCallback(async (from?: 'fresh') => {
     if (startingRef.current) return;
     startingRef.current = true;
     try {
@@ -301,20 +315,26 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
         voiceRecRef.current = rec;
       } catch { voiceRecRef.current = null; }
     }
-    stateRef.current = newState(level);
+    const place = from !== 'fresh' && level.rests?.length ? loadPlace(placeKey) : null;
+    stateRef.current = place ? resumeAt(level, place.rest, gotList(place, level.kaudi.length)) : newState(level);
+    setResumed(!!place);
+    if (!place) { clearPlace(placeKey); setSaved(null); }
     input.current = { jump: false, duck: false };
     setResult(null);
-    setHud({ kaudi: 0, hearts: 3, progress: 0 }); hudShown.current = { kaudi: 0, hearts: 3, progress: 0 };
+    const s0 = stateRef.current;
+    setHud({ kaudi: s0.kaudiCount, hearts: s0.hearts, progress: 0 }); hudShown.current = { kaudi: s0.kaudiCount, hearts: s0.hearts, progress: 0 };
     finishedRef.current = false;
     (daily ? scoreDaily.beginSession : useVoice ? scoreVoice.beginSession : scoreTouch.beginSession)();
     setPhase('playing');
     } finally { startingRef.current = false; }
-  }, [level, mode, micOn, onNeedSetup, daily, addVoice, scoreDaily.beginSession, scoreVoice.beginSession, scoreTouch.beginSession]);
+  }, [level, mode, micOn, onNeedSetup, daily, addVoice, placeKey, scoreDaily.beginSession, scoreVoice.beginSession, scoreTouch.beginSession]);
 
   const finish = useCallback((s: State) => {
     if (finishedRef.current) return;
     finishedRef.current = true;
     const won = s.status === 'won';
+    if (won || !level.rests?.length || s.restIndex < 0) { clearPlace(placeKey); setSaved(null); }
+    else setSaved(loadPlace(placeKey));
     const stars = starsFor(s, level);
     const pts = scoreFor(s, level);
     setResult({ won, stars, score: pts, kaudi: s.kaudiCount, total: level.kaudi.length, reason: s.lostReason === 'caught' ? 'caught' : 'outOfHearts' });
@@ -329,7 +349,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
       void saveLevel(levelNo, stars as 1 | 2 | 3, pts).then(onSaved);
     }
     else if (won) confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
-  }, [level, levelNo, daily, onSaved, submitFinalScore, stopMic]);
+  }, [level, levelNo, daily, onSaved, submitFinalScore, stopMic, placeKey]);
 
   // ---- picture: 3D where possible, 2D otherwise (and 2D if the 3D picture keeps failing)
   const [force2D, setForce2D] = useState(false);
@@ -356,6 +376,11 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
   const fpsRef = useRef<HTMLSpanElement>(null);
   const [showFps] = useState(loadShowFps);
   const [lightNote, setLightNote] = useState(false);
+
+  // the loop reads these through refs, so it doesn't restart when they change
+  const placeKeyRef = useRef(placeKey); placeKeyRef.current = placeKey;
+  const showToastRef = useRef(showToast); showToastRef.current = showToast;
+  const tRef = useRef(t); tRef.current = t;
 
   // ---- the loop: fixed steps of 1/60 s, drawn every frame
   useEffect(() => {
@@ -397,6 +422,8 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
           inputsRef.current.push(inp);
           acc -= DT;
         }
+        if (s.events.includes('rest') && s.restIndex >= 0) { savePlace(placeKeyRef.current, s.restIndex, s.collected); showToastRef.current(tRef.current('restSaved')); }
+        if (s.events.includes('restart')) showToastRef.current(tRef.current('backToRest'));
         soundRef.current?.play(s.events);
         // the speaker's jump or shell sound shouldn't start another voice jump
         if (voiceOnRef.current && decoderRef.current && s.events.some((e) => e === 'jump' || e === 'bounce' || e === 'kaudi' || e === 'checkpoint')) decoderRef.current.blockOnset(0.15);
@@ -445,7 +472,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
     if (!down) return;
     if (k === 'Enter' && phaseRef.current !== 'playing') { e.preventDefault(); if (phaseRef.current === 'ready') start(); else if (result?.won && nextOpen) onNext(); else start(); return; }
     if ((k === 'p' || k === 'P' || k === 'Escape') && phaseRef.current === 'playing') { e.preventDefault(); if (pausedRef.current) void resume(); else pause(); return; }
-    if (k === 'r' || k === 'R') { e.preventDefault(); start(); }
+    if (k === 'r' || k === 'R') { e.preventDefault(); void start('fresh'); }
   };
   useEffect(() => {
     const dn = (e: KeyboardEvent) => keyRef.current(e, true);
@@ -497,7 +524,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
 
   return (
     <>
-      <GamePauseSheet open={paused} onResume={() => { void resume(); }} onRestart={() => { setPaused(false); void start(); }} onQuit={() => { setPaused(false); onMap(); }} quitLabel="Quit to levels" />
+      <GamePauseSheet open={paused} onResume={() => { void resume(); }} onRestart={() => { setPaused(false); void start('fresh'); }} onQuit={() => { setPaused(false); onMap(); }} quitLabel="Quit to levels" />
       <div className="flex items-center justify-between px-4 pt-4 pb-2">
         <button onClick={onMap} aria-label="Back to levels" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="text-center">
@@ -523,7 +550,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
       {boardOpen && <DailyBoard board={board} onClose={() => setBoardOpen(false)} />}
       {result && (
         <ShareResult open={shareOpen} onClose={() => setShareOpen(false)} onOpenVibes={() => navigate('/vibes?create=1')}
-          level={level} levelNo={levelNo} worldName={th.name} inputs={inputsRef.current} voice={voiceBlob}
+          level={level} levelNo={levelNo} worldName={th.name} inputs={resumed ? [] : inputsRef.current} voice={voiceBlob}
           stars={result.stars} kaudi={`${result.kaudi}/${result.total}`} score={fmt(result.score)} heroId={heroUnlocked(loadHero(), totalStars(all)) ? loadHero() : 'kukdi'} />
       )}
       {micNote && <p role="status" className="text-amber-200 text-xs text-center px-4 pb-2">{micNote}</p>}
@@ -533,12 +560,19 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
         <canvas key={force2D ? 'flat' : '3d'} ref={canvasRef} className="block w-full" style={{ height: 'min(62dvh, 70vw)' }} />
         {loading && <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-white text-sm font-bold">{t('makingLevel')}</div>}
         {showFps && <span ref={fpsRef} className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/60 text-[10px] font-mono text-emerald-300 pointer-events-none" aria-hidden="true">– fps</span>}
+        {toast && phase === 'playing' && <p role="status" className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-xl bg-black/70 text-xs font-bold text-amber-100 pointer-events-none whitespace-nowrap">{toast}</p>}
         {lightNote && <p role="status" className="absolute top-2 right-2 max-w-[60%] px-2 py-1 rounded-lg bg-black/60 text-[10px] text-amber-200 pointer-events-none">{t('madeLighter')}</p>}
         {phase === 'ready' && !loading && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 text-center p-4">
             <p className="text-white text-2xl font-black">{daily ? 'Aaj ki Daud' : levelTitle}</p>
             <p className="text-white/80 text-sm mt-1 max-w-xs">{level.chase ? t(chaseKey(level.chase.skin)) + ' ' : ''}{t(mode === 'voice' ? (loadSettings().blow ? 'readyBlow' : 'readyVoice') : 'readyTouch')}</p>
-            <p className="mt-4 px-5 py-2.5 rounded-2xl bg-amber-400 text-black font-black">{t(mode === 'voice' ? 'tapToStartMic' : 'tapToStart')}</p>
+            {level.rests?.length ? <p className="text-white/60 text-[11px] mt-1 max-w-xs">{t('restLine')}</p> : null}
+            {saved ? (
+              <div className="mt-4 flex flex-col gap-2 w-full max-w-xs" onPointerDown={(e) => e.stopPropagation()}>
+                <button onClick={() => void start()} className="px-5 py-2.5 rounded-2xl bg-amber-400 text-black font-black">{t('carryOn', { n: saved.rest + 1 })}</button>
+                <button onClick={() => void start('fresh')} className="px-5 py-2 rounded-2xl bg-white/10 text-white text-sm font-bold">{t('startOver')}</button>
+              </div>
+            ) : <p className="mt-4 px-5 py-2.5 rounded-2xl bg-amber-400 text-black font-black">{t(mode === 'voice' ? 'tapToStartMic' : 'tapToStart')}</p>}
             {mode === 'voice' && <p className="text-white/60 text-[11px] mt-2">{t('voiceStays')}</p>}
             {mode === 'voice' && (
               <label className="mt-3 flex items-start gap-2 max-w-xs text-left text-white/80 text-[11px]" onPointerDown={(e) => e.stopPropagation()}>
@@ -559,7 +593,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
                 {score.saveState === 'saving' ? t('saving') : score.coinsAwarded ? `+${fmt(score.coinsAwarded)} ${t('coins')}` : score.saveState === 'failed' ? (score.saveMessage ?? 'Not saved') : ''}
               </p>
               <div className="flex gap-2 mt-4">
-                <button onClick={start} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold flex items-center justify-center gap-1"><RefreshCw className="w-4 h-4" /> {t(result.won ? 'replay' : 'tryAgain')}</button>
+                <button onClick={() => void start()} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold flex items-center justify-center gap-1"><RefreshCw className="w-4 h-4" /> {t(result.won ? 'replay' : 'tryAgain')}</button>
                 {result.won && nextOpen && <button onClick={onNext} className="flex-1 py-3 rounded-2xl bg-amber-400 text-black font-black">{t('next')}</button>}
               </div>
               {result.won && <button onClick={() => setShareOpen(true)} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📤 {t('share')}</button>}

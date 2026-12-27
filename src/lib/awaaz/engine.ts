@@ -65,6 +65,14 @@ export interface Hazard {
   mover?: { vx: number; trigger: number; minX: number };
 }
 export interface Zone { x0: number; x1: number; kind: 'mud' }
+/**
+ * A rest spot between two stretches of a long level: no obstacles, the hero
+ * walks by itself (a voice player can rest), the place is saved, and one lost
+ * heart comes back. Running out of hearts later sends you back here.
+ */
+export interface Rest { x0: number; x1: number }
+/** A stretch of a long level where something chases you (it starts when you enter, stops at x1). */
+export interface ChaseZone { x0: number; x1: number }
 export interface Level {
   id: number;
   /** world number, 1 to 10 */
@@ -77,8 +85,13 @@ export interface Level {
   kaudi: { x: number; y: number }[];
   checkpoints: number[];
   zones: Zone[];
-  /** a chase level: something runs after you (a bull in world 1) */
-  chase?: { skin: string };
+  /**
+   * a chase level: something runs after you (a bull in world 1). With `zones`,
+   * only inside those stretches (a long journey); without, the whole level.
+   */
+  chase?: { skin: string; zones?: ChaseZone[] };
+  /** rest spots of a long level (left to right) */
+  rests?: Rest[];
   /** a quiet "breather" level (easier) */
   breather?: boolean;
 }
@@ -109,8 +122,17 @@ export interface State {
   jumps: number;
   /** recent event for sounds and effects; cleared by the caller */
   events: GameEvent[];
+  /** the last rest spot reached (-1 = none yet), where it is, and how many times you were sent back there */
+  restIndex: number;
+  restPoint: { x: number; y: number } | null;
+  restarts: number;
+  /** the chase stretch you are in (-1 = none), and when it started */
+  chaseZone: number;
+  chaseT0: number;
+  /** carried on from a saved rest spot (no time bonus then, since the clock started at the rest spot) */
+  resumed: boolean;
 }
-export type GameEvent = 'jump' | 'land' | 'kaudi' | 'hit' | 'fall' | 'bounce' | 'checkpoint' | 'win' | 'lose';
+export type GameEvent = 'jump' | 'land' | 'kaudi' | 'hit' | 'fall' | 'bounce' | 'checkpoint' | 'win' | 'lose' | 'rest' | 'restart';
 
 export function newState(level: Level): State {
   return {
@@ -123,9 +145,35 @@ export function newState(level: Level): State {
     collected: level.kaudi.map(() => false), kaudiCount: 0,
     checkpoint: { ...level.start },
     moverStart: level.hazards.map(() => null),
-    chaserX: level.start.x - 9,
+    chaserX: level.chase?.zones ? -999 : level.start.x - 9,
     status: 'playing', lostReason: '', jumps: 0, events: [],
+    restIndex: -1, restPoint: null, restarts: 0, chaseZone: -1, chaseT0: 0, resumed: false,
   };
+}
+
+/** The rest spot the hero stands in, or -1. */
+export function restAt(level: Level, x: number): number {
+  const r = level.rests;
+  if (!r) return -1;
+  const c = x + HERO_W / 2;
+  for (let i = 0; i < r.length; i++) if (c >= r[i].x0 && c <= r[i].x1) return i;
+  return -1;
+}
+
+/**
+ * Carry on a long level from rest spot `i` (a run saved on the phone):
+ * shells already collected stay collected.
+ */
+export function resumeAt(level: Level, i: number, collected: boolean[]): State {
+  const s = newState(level);
+  const r = level.rests?.[i];
+  if (!r) return s;
+  let top = 0;
+  for (const sd of level.solids) if (r.x0 + 0.5 >= sd.x && r.x0 + 0.5 < sd.x + sd.w && !sd.move) top = Math.max(top, sd.y + sd.h);
+  s.hero.x = r.x0 + 0.5; s.hero.y = top + 0.01;
+  s.restIndex = i; s.restPoint = { x: r.x0 + 0.5, y: top }; s.checkpoint = { x: r.x0 + 0.5, y: top }; s.resumed = true;
+  for (let k = 0; k < s.collected.length && k < collected.length; k++) if (collected[k]) { s.collected[k] = true; s.kaudiCount += 1; }
+  return s;
 }
 
 /** Where a solid is at time t (moving planks move). */
@@ -178,8 +226,9 @@ export function step(s: State, level: Level, input: Input): void {
     s.events.push('jump');
   }
 
-  // ---- horizontal
-  let speed = input.move === 2 ? RUN : input.move === 1 ? WALK : 0;
+  // ---- horizontal (at a rest spot the hero walks by itself)
+  const resting = h.onGround ? restAt(level, h.x) : -1;
+  let speed = resting >= 0 ? WALK : input.move === 2 ? RUN : input.move === 1 ? WALK : 0;
   if (h.onGround && inMud(level, h.x)) speed *= 0.5;
   h.vx = h.onGround ? speed : AIR_VX;
 
@@ -274,6 +323,19 @@ export function step(s: State, level: Level, input: Input): void {
     }
   }
 
+  // ---- rest spots: the place is saved and one lost heart comes back
+  if (h.onGround) {
+    const ri = restAt(level, h.x);
+    if (ri > s.restIndex) {
+      s.restIndex = ri;
+      const r = level.rests![ri];
+      s.restPoint = { x: r.x0 + 0.5, y: h.y };
+      if (s.checkpoint.x < r.x0 + 0.5) s.checkpoint = { x: r.x0 + 0.5, y: h.y };
+      if (s.hearts < HEARTS) s.hearts += 1;
+      s.events.push('rest');
+    }
+  }
+
   // ---- checkpoints
   for (const cx of level.checkpoints) {
     if (cx > s.checkpoint.x && h.x >= cx && h.onGround) { s.checkpoint = { x: cx, y: h.y }; s.events.push('checkpoint'); }
@@ -285,20 +347,39 @@ export function step(s: State, level: Level, input: Input): void {
     for (let i = 0; i < level.hazards.length; i++) {
       const hz = level.hazards[i];
       const x = hazardAt(hz, s.moverStart[i], s.t);
-      if (overlap(h.x + 0.05, h.y + 0.02, HERO_W - 0.1, hh - 0.04, x, hz.y, hz.w, hz.h)) { hurt(s, 'hit'); break; }
+      if (overlap(h.x + 0.05, h.y + 0.02, HERO_W - 0.1, hh - 0.04, x, hz.y, hz.w, hz.h)) { hurt(s, 'hit', level); break; }
     }
   }
 
   // ---- fell in
   if (h.y < FALL_Y) {
-    hurt(s, 'fall');
+    hurt(s, 'fall', level);
     if (s.status === 'playing') respawn(s, level);
   }
 
   // ---- the chase
   if (level.chase && s.status === 'playing') {
-    if (s.t > CHASE_DELAY) s.chaserX += CHASE_V * DT;
-    if (s.chaserX + 1.2 >= h.x) { s.status = 'lost'; s.lostReason = 'caught'; s.events.push('lose'); return; }
+    const zones = level.chase.zones;
+    if (!zones) {
+      if (s.t > CHASE_DELAY) s.chaserX += CHASE_V * DT;
+      if (s.chaserX + 1.2 >= h.x) { s.status = 'lost'; s.lostReason = 'caught'; s.events.push('lose'); return; }
+    } else {
+      // a long journey: the chase runs only inside its stretches
+      if (s.chaseZone < 0) {
+        for (let i = 0; i < zones.length; i++) if (h.x >= zones[i].x0 && h.x < zones[i].x1) { s.chaseZone = i; s.chaseT0 = s.t; s.chaserX = h.x - 9; break; }
+      }
+      if (s.chaseZone >= 0) {
+        const z = zones[s.chaseZone];
+        if (h.x >= z.x1) { s.chaseZone = -1; s.chaserX = -999; }
+        else {
+          if (s.t - s.chaseT0 > CHASE_DELAY) s.chaserX += CHASE_V * DT;
+          if (s.chaserX + 1.2 >= h.x) {
+            if (s.restIndex >= 0 && s.restPoint) { backToRest(s, level); }
+            else { s.status = 'lost'; s.lostReason = 'caught'; s.events.push('lose'); return; }
+          }
+        }
+      }
+    }
   }
 
   // ---- finish
@@ -310,26 +391,51 @@ function inMud(level: Level, x: number): boolean {
   return false;
 }
 
-function hurt(s: State, kind: 'hit' | 'fall') {
+function hurt(s: State, kind: 'hit' | 'fall', level: Level) {
   s.hearts -= 1;
   if (kind === 'hit') s.hits += 1; else s.falls += 1;
   s.hero.invulnT = INVULN;
   s.events.push(kind);
-  if (s.hearts <= 0) { s.status = 'lost'; s.lostReason = 'hearts'; s.events.push('lose'); }
+  if (s.hearts <= 0) {
+    // a long level: out of hearts sends you back to the last rest spot with full hearts
+    if (s.restIndex >= 0 && s.restPoint) { backToRest(s, level); return; }
+    s.status = 'lost'; s.lostReason = 'hearts'; s.events.push('lose');
+  }
+}
+
+/** Back to the last rest spot with full hearts (long levels). */
+function backToRest(s: State, level: Level) {
+  s.hearts = HEARTS; s.restarts += 1;
+  s.checkpoint = { ...s.restPoint! };
+  s.chaseZone = -1;
+  if (level.chase?.zones) s.chaserX = -999;
+  respawn(s, level);
+  s.events.push('restart');
 }
 
 function respawn(s: State, level: Level) {
   const h = s.hero;
   h.x = s.checkpoint.x; h.y = s.checkpoint.y + 0.01; h.vx = 0; h.vy = 0;
   h.onGround = false; h.standing = -1; h.airT = 0; h.held = false; h.sinceGround = COYOTE;
-  if (level.chase) s.chaserX = Math.min(s.chaserX, h.x - 9);
+  if (level.chase) {
+    if (!level.chase.zones) s.chaserX = Math.min(s.chaserX, h.x - 9);
+    else if (s.chaseZone >= 0) { s.chaserX = Math.min(s.chaserX, h.x - 9); s.chaseT0 = s.t; }
+  }
+}
+
+/** A good time for the level: running all the way, walking through rest spots, plus 8 seconds. */
+export function parTime(level: Level): number {
+  const rest = (level.rests ?? []).reduce((t, r) => t + (r.x1 - r.x0), 0);
+  return (level.finish - level.start.x) / RUN + rest * (1 / WALK - 1 / RUN) + 8;
 }
 
 /** 1 to 3 stars: finish = 1; no heart lost = +1; at least 70% of the kaudi shells = +1. */
 export function starsFor(s: State, level: Level): 0 | 1 | 2 | 3 {
   if (s.status !== 'won') return 0;
   let stars = 1;
-  if (s.hits + s.falls === 0) stars += 1;
+  // a long level: never sent back to a rest spot, and at most one heart lost per stretch
+  const careful = level.rests?.length ? s.restarts === 0 && s.hits + s.falls <= level.rests.length : s.hits + s.falls === 0;
+  if (careful) stars += 1;
   if (level.kaudi.length === 0 || s.kaudiCount >= Math.ceil(level.kaudi.length * 0.7)) stars += 1;
   return stars as 1 | 2 | 3;
 }
@@ -337,6 +443,6 @@ export function starsFor(s: State, level: Level): 0 | 1 | 2 | 3 {
 /** Points: 10 per kaudi, 50 per heart left, plus a time bonus. */
 export function scoreFor(s: State, level: Level): number {
   if (s.status !== 'won') return s.kaudiCount * 10;
-  const par = (level.finish - level.start.x) / RUN + 8;
-  return s.kaudiCount * 10 + s.hearts * 50 + Math.max(0, Math.round((par - s.t) * 10));
+  const par = parTime(level);
+  return s.kaudiCount * 10 + s.hearts * 50 + (s.resumed ? 0 : Math.max(0, Math.round((par - s.t) * 10)));
 }

@@ -137,6 +137,8 @@ export class GameSound {
         case 'fall': this.blip(500, 80, 0.5, 'sine', 0.35); break;
         case 'win': this.stopMusic(); this.reed([SCALE[0] * 2, SCALE[2] * 2, SCALE[3] * 2, SCALE[5] * 2], ctx.currentTime, 0.16); break;
         case 'lose': this.stopMusic(); this.blip(300, 120, 0.6, 'triangle', 0.3); break;
+        case 'rest': this.reed([SCALE[0] * 2, SCALE[3] * 2, SCALE[5] * 2], ctx.currentTime, 0.14); break;
+        case 'restart': this.blip(440, 220, 0.4, 'sine', 0.3); break;
         default: break;
       }
     }
