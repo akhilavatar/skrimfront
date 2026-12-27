@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three';
 import { hazardAt, HERO_DUCK_H, HERO_H, HERO_W, solidAt, type Level, type State } from './engine';
-import { themeFor } from './theme';
+import { eveningOf, themeFor } from './theme';
 import { buildBackground } from './decor';
 import { buildChaserModel, buildHazardModel, clearLambertCache, lambert } from './models';
 import { isFlyer } from './skins';
@@ -147,6 +147,42 @@ function buildFlag(): { group: THREE.Group; cloth: THREE.Mesh } {
   return { group: g, cloth };
 }
 
+/** Dust puffs, shell sparkles and the finish burst: small pools of shapes, reused. */
+function makeEffects(scene: THREE.Scene, track: <T extends { dispose(): void }>(x: T) => T) {
+  type P = { m: THREE.Mesh; born: number; life: number; vx: number; vy: number; vz: number; x: number; y: number; z: number; g: number; size: number };
+  const dustGeo = track(new THREE.SphereGeometry(0.12, 6, 4));
+  const sparkGeo = track(new THREE.OctahedronGeometry(0.07));
+  const petalGeo = track(new THREE.SphereGeometry(0.09, 6, 4));
+  const pool = (geo: THREE.BufferGeometry, color: string, n: number): P[] => Array.from({ length: n }, () => {
+    const mat = track(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0 }));
+    const m = new THREE.Mesh(geo, mat); m.visible = false; scene.add(m);
+    return { m, born: -10, life: 0.4, vx: 0, vy: 0, vz: 0, x: 0, y: 0, z: 0, g: 0, size: 1 };
+  });
+  const dusts = pool(dustGeo, '#e7d8c0', 12), sparks = pool(sparkGeo, '#fde047', 15);
+  const petals = [...pool(petalGeo, '#f97316', 14), ...pool(petalGeo, '#facc15', 14)];
+  let di = 0, si = 0;
+  const now = () => performance.now() / 1000;
+  const fire = (p: P, x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, g: number, size: number) => {
+    Object.assign(p, { born: now(), x, y, z, vx, vy, vz, life, g, size }); p.m.visible = true;
+  };
+  return {
+    dust(x: number, y: number, n: number) { for (let i = 0; i < n; i++) { const p = dusts[di++ % dusts.length]; fire(p, x - 0.2 + i * 0.12, y + 0.05, 0.2 - i * 0.12, -0.6 - i * 0.3, 0.4 + i * 0.15, (i - 1) * 0.3, 0.45, 0, 1); } },
+    sparkle(x: number, y: number) { for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; const p = sparks[si++ % sparks.length]; fire(p, x, y, 0, Math.cos(a) * 1.6, Math.sin(a) * 1.6, 0.3, 0.35, 0, 1); } },
+    burst(x: number, y: number) { petals.forEach((p, i) => { const a = (i / petals.length) * Math.PI * 2; fire(p, x, y, 0, Math.cos(a) * 3.2, 3 + Math.sin(a) * 2.5, Math.sin(a * 3) * 1.5, 1.4, 6, 1); }); },
+    update(t: number) {
+      for (const p of [...dusts, ...sparks, ...petals]) {
+        if (!p.m.visible) continue;
+        const a = t - p.born;
+        if (a >= p.life || a < 0) { p.m.visible = false; continue; }
+        p.m.position.set(p.x + p.vx * a, p.y + p.vy * a - 0.5 * p.g * a * a, p.z + p.vz * a);
+        const f = a / p.life;
+        p.m.scale.setScalar(p.size * (1 + f * 0.8));
+        (p.m.material as THREE.MeshBasicMaterial).opacity = 0.85 * (1 - f);
+      }
+    },
+  };
+}
+
 // ---------------------------------------------------------------- scene
 
 export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOptions): Renderer {
@@ -156,11 +192,15 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1.25 : opts.quality === 'medium' ? 1.75 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
-  scene.background = canvasTex(4, 256, (c) => { const gr = c.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, th.sky[0]); gr.addColorStop(1, th.sky[1]); c.fillStyle = gr; c.fillRect(0, 0, 4, 256); });
-  scene.fog = new THREE.Fog(th.fog, 30, low ? 55 : 80);
+  // the day goes on across a world: morning light in the first parts, a warm evening in the last ones
+  const evening = eveningOf(level.id);
+  const skyTop = new THREE.Color(th.sky[0]).lerp(new THREE.Color('#5b21b6'), 0.4 * evening).getStyle();
+  const skyBottom = new THREE.Color(th.sky[1]).lerp(new THREE.Color('#fdba74'), 0.6 * evening).getStyle();
+  scene.background = canvasTex(4, 256, (c) => { const gr = c.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, skyTop); gr.addColorStop(1, skyBottom); c.fillStyle = gr; c.fillRect(0, 0, 4, 256); });
+  scene.fog = new THREE.Fog(new THREE.Color(th.fog).lerp(new THREE.Color('#fdba74'), 0.35 * evening), 30, low ? 55 : 80);
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
-  scene.add(new THREE.HemisphereLight('#ffffff', '#8b6b3e', 1.1));
-  const sun = new THREE.DirectionalLight('#fff7e0', 1.4); sun.position.set(-8, 14, 10); scene.add(sun); scene.add(sun.target);
+  scene.add(new THREE.HemisphereLight('#ffffff', '#8b6b3e', 1.15 - 0.25 * evening));
+  const sun = new THREE.DirectionalLight(new THREE.Color('#fff7e0').lerp(new THREE.Color('#fb923c'), 0.55 * evening), 1.45 - 0.3 * evening); sun.position.set(-8, 14 - 5 * evening, 10); scene.add(sun); scene.add(sun.target);
   // Cinematic: real shadows from the sun (costs more, so only on this setting)
   const shadows = opts.quality === 'high';
   if (shadows) {
@@ -239,13 +279,18 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
 
   // checkpoints and the finish gate
   const flags = level.checkpoints.map((cx) => { const f = buildFlag(); let top = 0; for (const sd of level.solids) if (cx >= sd.x && cx < sd.x + sd.w) top = sd.y + sd.h; f.group.position.set(cx, top, -1.1); f.group.visible = false; scene.add(f.group); return f; });
-  { const t = buildTorana(); let top = 0; for (const sd of level.solids) if (level.finish >= sd.x && level.finish < sd.x + sd.w) top = sd.y + sd.h; t.position.set(level.finish + 0.5, top, 0); scene.add(t); }
+  let gateTop = 0;
+  { const t = buildTorana(); let top = 0; for (const sd of level.solids) if (level.finish >= sd.x && level.finish < sd.x + sd.w) top = sd.y + sd.h; gateTop = top; t.position.set(level.finish + 0.5, top, 0); scene.add(t); }
+
+  // ---- little effects, all from small reused pools (nothing is made while playing)
+  const fx = makeEffects(scene, track);
 
   // background: houses, trees and far hills of this world
   const background = buildBackground(scene, th, { span: level.finish + 30, seed: level.id * 31 + 7, low, track, canvasTex });
 
   // the hero and its shadow
   const hero = buildHero(opts.hero);
+  hero.group.scale.setScalar(1.12); // a little bigger, so the hero reads well on a phone
   if (shadows) hero.group.traverse((o) => { o.castShadow = true; });
   scene.add(hero.group);
   const shadow = new THREE.Mesh(track(new THREE.CircleGeometry(0.35, 16)), track(new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.25 })));
@@ -253,7 +298,9 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const bull = level.chase ? buildChaserModel(level.chase.skin) : null;
   if (bull) scene.add(bull);
 
-  let camX = level.start.x + 3.5, camY = 2.4;
+  let camX = level.start.x + 3.5, camY = 2.4, camBack = 0, baseZ = 11.5;
+  let wasGround = true, squashT = -10, squashKind = 0, celebrated = false;
+  const sparkled = level.kaudi.map(() => false);
   let lastT = -1;
 
   function groundTopBelow(x: number, y: number, t: number): number | null {
@@ -267,7 +314,8 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     // narrow phone screens: step back a little so you can see what's coming
-    camera.position.z = camera.aspect < 1 ? 15 : 11.5;
+    baseZ = camera.aspect < 1 ? 15 : 11.5;
+    camera.position.z = baseZ + camBack;
     camera.updateProjectionMatrix();
   }
   resize();
@@ -332,6 +380,10 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
       shells.setMatrixAt(i, sm); shellShown[i] = true; changed = true;
     }
     if (changed) shells.instanceMatrix.needsUpdate = true;
+    // a sparkle where a shell was picked up
+    for (let i = 0; i < level.kaudi.length; i++) if (s.collected[i] && !sparkled[i]) { sparkled[i] = true; fx.sparkle(level.kaudi[i].x, level.kaudi[i].y); }
+    // a restart puts the sparkles back
+    if (s.kaudiCount === 0 && sparkled.some(Boolean)) sparkled.fill(false);
     flags.forEach((f, i) => { if (!f.group.visible) return; const reached = s.checkpoint.x >= level.checkpoints[i]; (f.cloth.material as THREE.MeshLambertMaterial).color.set(reached ? '#f97316' : '#a855f7'); f.cloth.rotation.y = Math.sin(t * 3 + i) * 0.3; });
 
     // hero pose
@@ -344,7 +396,16 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     hero.body.position.y = moving ? Math.abs(run) * 0.05 : 0;
     const flap = !h.onGround ? Math.sin(t * 30) * 0.9 : 0;
     if (hero.wings.length === 2) { hero.wings[0].rotation.x = flap; hero.wings[1].rotation.x = -flap; if (opts.hero === 'bablu') { hero.wings[0].rotation.z = -run * 0.6; hero.wings[1].rotation.z = run * 0.6; } }
-    hero.body.scale.set(1, hh / HERO_H, 1);
+    // squash on landing, stretch on take-off (a short spring)
+    const nowS = performance.now() / 1000;
+    if (h.onGround !== wasGround) {
+      if (h.onGround) { squashT = nowS; squashKind = -1; fx.dust(h.x + HERO_W / 2, h.y, 4); }
+      else if (h.vy > 3) { squashT = nowS; squashKind = 1; fx.dust(h.x + HERO_W / 2, h.y, 3); }
+      wasGround = h.onGround;
+    }
+    const spring = Math.max(0, 1 - (nowS - squashT) / 0.18);
+    const springY = 1 + squashKind * 0.18 * spring, springXZ = 1 - squashKind * 0.12 * spring;
+    hero.body.scale.set(springXZ, (hh / HERO_H) * springY, springXZ);
     hero.body.rotation.z = !h.onGround ? Math.max(-0.4, Math.min(0.3, h.vy * 0.03)) : 0;
     hero.group.visible = !(h.invulnT > 0 && Math.floor(t * 12) % 2 === 0);
     const gtop = groundTopBelow(h.x, h.y, t);
@@ -358,10 +419,18 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
       bull.traverse((c) => { if (c.name === 'leg') c.rotation.z = Math.sin(t * 16 + c.position.x * 5 + c.position.z * 3) * 0.5; else if (c.name === 'spin') c.rotation.z = -t * 9; });
     }
 
-    // camera follows smoothly
+    // camera follows smoothly, looks a little ahead when running, and steps back in a chase
     const dt = lastT < 0 ? 1 : Math.min(0.1, Math.max(0, t - lastT)); lastT = t;
     const k = 1 - Math.pow(0.002, dt);
-    camX += (h.x + 3.5 - camX) * (dt === 1 ? 1 : k);
+    const ahead = h.vx > 4 ? 1.2 : 0;
+    camX += (h.x + 3.5 + ahead - camX) * (dt === 1 ? 1 : k);
+    const chasing = !!level.chase && s.chaserX > -900;
+    camBack += ((chasing ? 2 : 0) - camBack) * (dt === 1 ? 1 : k * 0.5);
+    camera.position.z = baseZ + camBack;
+    // the finish: marigolds burst from the gate
+    if (s.status === 'won' && !celebrated) { celebrated = true; fx.burst(level.finish + 0.5, gateTop + 3); }
+    if (s.status === 'playing' && celebrated && t < 1) celebrated = false;
+    fx.update(nowS);
     camY += (Math.max(2.3, h.y + 1.9) - camY) * (dt === 1 ? 1 : k * 0.7);
     camera.position.x = camX; camera.position.y = camY + 0.6;
     camera.lookAt(camX, camY - 0.6, 0);

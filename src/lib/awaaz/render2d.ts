@@ -3,7 +3,7 @@
  * Same rules, simpler pictures.
  */
 import { hazardAt, HERO_DUCK_H, HERO_H, HERO_W, solidAt, type Level, type State } from './engine';
-import { themeFor } from './theme';
+import { eveningOf, themeFor } from './theme';
 import type { Renderer } from './render3d';
 import type { HazardSkin } from './skins';
 
@@ -25,6 +25,7 @@ export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
   const th = themeFor(level.world);
   const ctx = canvas.getContext('2d')!;
   let camX = level.start.x;
+  const evening = eveningOf(level.id);
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round((canvas.clientWidth || 360) * dpr);
@@ -38,7 +39,7 @@ export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
     camX += (h.x - 3 - camX) * 0.15;
     const sx = (x: number) => (x - camX) * unit;
     const sy = (y: number) => H - (y + 2.5) * unit;
-    const sky = ctx.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, th.sky[0]); sky.addColorStop(1, th.sky[1]);
+    const sky = ctx.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, th.sky[0]); sky.addColorStop(1, evening > 0.3 ? '#fdba74' : th.sky[1]);
     ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = th.water; ctx.fillRect(0, sy(-1.8), W, H);
     // only what is on screen is drawn (long levels have hundreds of things)
@@ -65,8 +66,17 @@ export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
     if (level.chase && s.chaserX > -900) { ctx.fillStyle = '#a8a29e'; ctx.fillRect(sx(s.chaserX - 1.6), sy(1.6), unit * 1.6, unit * 1.2); }
     const hh = h.ducking ? HERO_DUCK_H : HERO_H;
     if (!(h.invulnT > 0 && Math.floor(s.t * 12) % 2 === 0)) {
-      ctx.fillStyle = '#fff7ed'; ctx.beginPath(); ctx.ellipse(sx(h.x + HERO_W / 2), sy(h.y + hh / 2), unit * 0.36, unit * hh / 2, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = '#dc2626'; ctx.beginPath(); ctx.arc(sx(h.x + HERO_W * 0.75), sy(h.y + hh), unit * 0.08, 0, 7); ctx.fill();
+      // Kukdi in 2D: body, tail, comb, beak, eye and running legs
+      const cx = sx(h.x + HERO_W / 2), cy = sy(h.y + hh / 2), r = unit * 0.36, ry = unit * hh / 2;
+      const legSwing = h.onGround && h.vx > 0.1 ? Math.sin(s.t * 22) * unit * 0.12 : 0;
+      ctx.strokeStyle = '#ea580c'; ctx.lineWidth = Math.max(1, unit * 0.06);
+      for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(cx + d * r * 0.2, cy + ry * 0.7); ctx.lineTo(cx + d * r * 0.2 + d * legSwing, sy(h.y)); ctx.stroke(); }
+      ctx.fillStyle = '#7c2d12'; ctx.beginPath(); ctx.moveTo(cx - r * 0.8, cy - ry * 0.1); ctx.lineTo(cx - r * 1.35, cy - ry * 0.9); ctx.lineTo(cx - r * 0.6, cy - ry * 0.5); ctx.fill();
+      ctx.fillStyle = '#fff7ed'; ctx.beginPath(); ctx.ellipse(cx, cy, r, ry, 0, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + r * 0.65, cy - ry * 0.75, r * 0.5, 0, 7); ctx.fill();
+      ctx.fillStyle = '#dc2626'; ctx.beginPath(); ctx.arc(cx + r * 0.6, cy - ry * 1.25, r * 0.2, 0, 7); ctx.arc(cx + r * 0.85, cy - ry * 1.2, r * 0.17, 0, 7); ctx.fill();
+      ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.moveTo(cx + r * 1.1, cy - ry * 0.85); ctx.lineTo(cx + r * 1.5, cy - ry * 0.72); ctx.lineTo(cx + r * 1.1, cy - ry * 0.6); ctx.fill();
+      ctx.fillStyle = '#111827'; ctx.beginPath(); ctx.arc(cx + r * 0.85, cy - ry * 0.85, r * 0.08, 0, 7); ctx.fill();
     }
   }
   return { draw, resize, dispose() {} };
