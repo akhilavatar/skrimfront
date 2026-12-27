@@ -43,6 +43,7 @@ import { LevelRoad } from '../components/awaaz/LevelRoad';
 import type { Input } from '../lib/awaaz/engine';
 import { useAwaazT } from '../lib/awaaz/i18n';
 import { GameSound, loadSound } from '../lib/awaaz/sound';
+import { speedCheck } from '../lib/awaaz/hqSteps';
 import { heroUnlocked, loadHero, loadHqOk, loadQuality, loadShowFps, saveAutoLighter, saveHqOk, saveQuality } from '../lib/awaaz/heroes';
 
 const PAGE = 100;
@@ -543,9 +544,9 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup, 
         if (playFor > HQ_CHECK_FROM_S && playFor <= HQ_CHECK_TO_S) { hqFrames += 1; hqTime += rawDt; }
         else if (playFor > HQ_CHECK_TO_S && hqTime > 0) {
           hqCheck = false;
-          const fps = hqFrames / hqTime;
-          if (fps >= HQ_MIN_FPS) saveHqOk(true);
-          else { rendererRef.current.dropExtras?.(); setHqSlow(Math.round(fps)); }
+          const res = speedCheck(hqFrames, hqTime, HQ_MIN_FPS);
+          if (res?.pass) saveHqOk(true);
+          else if (res) { rendererRef.current.dropExtras?.(); setHqSlow(Math.round(res.fps)); }
         }
       }
       if (autoQuality && phaseRef.current === 'playing' && !pausedRef.current && !document.hidden && rawDt > 0 && rawDt < 0.25 && playFor > LIGHTER_WARMUP_S) {
