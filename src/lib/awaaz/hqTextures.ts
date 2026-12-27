@@ -91,7 +91,7 @@ export function boxUvScale(geo: THREE.BufferGeometry, w: number, h: number, d: n
 
 /** How each surface looks: bump size, how shiny, and how the detail is laid out. */
 const LOOK: Record<SurfaceKind, { strength: number; rough: [number, number] }> = {
-  soil: { strength: 5, rough: [0.85, 1] },
+  soil: { strength: 2.5, rough: [0.85, 1] },
   top: { strength: 4, rough: [0.7, 0.95] },
   wood: { strength: 3, rough: [0.55, 0.8] },
   mud: { strength: 2.5, rough: [0.2, 0.45] },
@@ -112,12 +112,13 @@ export function surfaceHeight(kind: SurfaceKind, size: number, seed: number): Fl
   if (kind === 'soil') {
     // small pebbles pressed into the earth
     const r = rng(seed + 7), out = base.slice();
-    for (let p = 0; p < 22; p++) {
-      const cx = r() * size, cy = r() * size, rad = 2 + r() * 4;
+    // a few small, low pebbles (play test: many big ones made a bubbly repeating pattern)
+    for (let p = 0; p < 9; p++) {
+      const cx = r() * size, cy = r() * size, rad = 1.5 + r() * 2.5;
       for (let y = Math.floor(cy - rad); y <= cy + rad; y++) for (let x = Math.floor(cx - rad); x <= cx + rad; x++) {
         const dd = Math.hypot(x - cx, y - cy) / rad; if (dd > 1) continue;
         const i = ((y + size) % size) * size + ((x + size) % size);
-        out[i] = Math.max(out[i], 0.6 + 0.4 * Math.sqrt(1 - dd * dd));
+        out[i] = Math.max(out[i], 0.55 + 0.25 * Math.sqrt(1 - dd * dd));
       }
     }
     return out;
