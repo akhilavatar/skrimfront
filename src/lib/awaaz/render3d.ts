@@ -21,7 +21,14 @@ export interface Renderer {
    * is nothing left to lower.
    */
   degrade?(): boolean;
+  /** True when the high quality picture is on (the screen runs a speed check for it). */
+  hq?: boolean;
+  /** High quality only: takes away every extra effect at once (after a slow speed check). */
+  dropExtras?(): void;
 }
+/** Brightness for the filmic colours of high quality. */
+const HQ_EXPOSURE = 1.15;
+
 export interface RenderOptions { quality: 'low' | 'medium' | 'high'; hero?: string; hat?: string }
 
 function canvasTex(w: number, h: number, paint: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
@@ -227,9 +234,18 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const low = opts.quality === 'low';
   // Lambi Daud grows while you play: size things for the whole course (30 stretches, about 5,400 units)
   const span = level.endless ? 5600 : level.finish;
+  // High quality (the old Cinematic setting): only when the player picks it, never from Auto
+  const hq = opts.quality === 'high';
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1.25 : opts.quality === 'medium' ? 1.75 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  // filmic colours: bright spots roll off softly instead of turning flat white
+  if (hq) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = HQ_EXPOSURE; }
+  /**
+   * The extra effects of high quality, each with a way to switch it off. The picture
+   * lighter takes these away first (heaviest first), before its usual steps.
+   */
+  const hqSteps: { name: string; weight: number; off: () => void }[] = [];
   const scene = new THREE.Scene();
   // the day goes on across a world: morning light in the first parts, a warm evening in the last ones
   const evening = eveningOf(level.id);
@@ -238,10 +254,15 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   scene.background = canvasTex(4, 256, (c) => { const gr = c.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, skyTop); gr.addColorStop(1, skyBottom); c.fillStyle = gr; c.fillRect(0, 0, 4, 256); });
   scene.fog = new THREE.Fog(new THREE.Color(th.fog).lerp(new THREE.Color('#fdba74'), 0.35 * evening), 30, low ? 55 : 80);
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
-  scene.add(new THREE.HemisphereLight('#ffffff', '#8b6b3e', 1.15 - 0.25 * evening));
-  const sun = new THREE.DirectionalLight(new THREE.Color('#fff7e0').lerp(new THREE.Color('#fb923c'), 0.55 * evening), 1.45 - 0.3 * evening); sun.position.set(-8, 14 - 5 * evening, 10); scene.add(sun); scene.add(sun.target);
+  // filmic colours darken the middle tones a little, so high quality lights are a touch stronger
+  const lightBoost = hq ? 1.12 : 1;
+  scene.add(new THREE.HemisphereLight('#ffffff', '#8b6b3e', (1.15 - 0.25 * evening) * (hq ? 0.9 : 1)));
+  const sun = new THREE.DirectionalLight(new THREE.Color('#fff7e0').lerp(new THREE.Color('#fb923c'), 0.55 * evening), (1.45 - 0.3 * evening) * lightBoost); sun.position.set(-8, 14 - 5 * evening, 10); scene.add(sun); scene.add(sun.target);
+  // high quality: a cool rim light from behind, so the hen and obstacles stand out from the background
+  const rim = hq ? new THREE.DirectionalLight(new THREE.Color('#bfdbfe').lerp(new THREE.Color('#c4b5fd'), evening), 0.55 + 0.25 * evening) : null;
+  if (rim) { rim.position.set(6, 6, -10); scene.add(rim); scene.add(rim.target); }
   // Cinematic: real shadows from the sun (costs more, so only on this setting)
-  const shadows = opts.quality === 'high';
+  const shadows = hq;
   if (shadows) {
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
@@ -497,12 +518,19 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     camera.position.x = camX; camera.position.y = camY + 0.6;
     camera.lookAt(camX, camY - 0.6, 0);
     if (shadows) { sun.position.set(camX - 8, 14, 10); sun.target.position.set(camX, 0, 0); }
+    if (rim) { rim.position.set(camX + 6, 6, -10); rim.target.position.set(camX, 1, 0); }
     renderer.render(scene, camera);
   }
 
   // ---- lighter picture when frames get slow: less sharp, then no shadows, then less far away
   let lightness = 0;
+  if (rim) hqSteps.push({ name: 'rim', weight: 1, off: () => { rim.visible = false; } });
   function degrade(): boolean {
+    // high quality: take the extra effects away first, one at a time
+    if (hqSteps.length) {
+      let i = 0; hqSteps.forEach((x, j) => { if (x.weight > hqSteps[i].weight) i = j; });
+      hqSteps.splice(i, 1)[0].off(); return true;
+    }
     lightness += 1;
     if (lightness === 1) { renderer.setPixelRatio(Math.max(0.75, renderer.getPixelRatio() * 0.7)); resize(); return true; }
     if (lightness === 2 && shadows) {
@@ -525,5 +553,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     clearLambertCache();
   }
 
-  return { draw, resize, dispose, degrade };
+  function dropExtras() { while (hqSteps.length) hqSteps.shift()!.off(); }
+
+  return { draw, resize, dispose, degrade, hq, dropExtras };
 }
