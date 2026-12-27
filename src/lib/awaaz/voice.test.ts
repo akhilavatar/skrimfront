@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calibrate, calibrateQuick, dbOf, DEFAULT_CALIBRATION, DEFAULT_SETTINGS, thresholdsFor, VoiceDecoder } from './voice';
+import { calibrate, calibratePitch, calibrateQuick, dbOf, DEFAULT_CALIBRATION, DEFAULT_SETTINGS, PitchDecoder, pitchOf, thresholdsFor, VoiceDecoder } from './voice';
 
 const cal = { floor: -60, normal: -30, shout: -15 };
 const feed = (d: VoiceDecoder, db: number, seconds: number) => { let f = d.update(db, 1 / 60); for (let t = 1 / 60; t < seconds; t += 1 / 60) f = d.update(db, 1 / 60); return f; };
@@ -130,5 +130,30 @@ describe('Awaaz Uchhal — better voice control (round 4 of the improvements)', 
     expect(c).not.toBe(null);
     expect(c!.shout).toBeGreaterThan(-22);
     expect(th.jump).toBeLessThan(-8);
+  });
+});
+
+describe('Awaaz Uchhal — Sur mode, pitch control (round 5 of the improvements)', () => {
+  const tone = (hz: number, n = 2048, rate = 48000) => { const b = new Float32Array(n); for (let i = 0; i < n; i++) b[i] = 0.3 * Math.sin((2 * Math.PI * hz * i) / rate) + 0.08 * Math.sin((4 * Math.PI * hz * i) / rate); return b; };
+  it('finds the note of a hum and of a high sung note, and no note in silence or hiss', () => {
+    for (const hz of [95, 150, 220, 440, 800]) expect(Math.abs(pitchOf(tone(hz), 48000) - hz) / hz).toBeLessThan(0.02);
+    expect(pitchOf(new Float32Array(2048), 48000)).toBe(0);
+    let seed = 7; const hiss = new Float32Array(2048).map(() => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 0.2);
+    expect(pitchOf(hiss, 48000)).toBe(0);
+  });
+  it('setup needs the low and high notes at least 4 semitones apart', () => {
+    expect(calibratePitch(Array(20).fill(120), Array(20).fill(260))).toEqual({ low: 120, high: 260 });
+    expect(calibratePitch(Array(20).fill(120), Array(20).fill(130))).toBe(null);
+  });
+  it('a high note jumps, a low hum ducks, a loud shout at the low note does not jump', () => {
+    const d = new PitchDecoder(DEFAULT_CALIBRATION, { low: 120, high: 300 }, DEFAULT_SETTINGS);
+    const loud = -20;
+    for (let i = 0; i < 20; i++) d.update(-60, 0, 1 / 60);
+    expect(d.update(loud, 290, 1 / 60).jump).toBe(true);
+    for (let i = 0; i < 20; i++) d.update(-60, 0, 1 / 60);
+    const low = d.update(-10, 121, 1 / 60);
+    expect(low.jump).toBe(false);
+    expect(low.duck).toBe(true);
+    expect(low.move).toBe(2);
   });
 });

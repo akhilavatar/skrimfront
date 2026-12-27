@@ -27,11 +27,13 @@ export interface VoiceSettings {
   sensitivity: Sensitivity; whisper: boolean; blow: boolean;
   /** in chase stretches the hen runs by itself, so you only need sound to jump (on by default) */
   autoRunChase: boolean;
+  /** Sur mode: a high note jumps and floats, a low hum ducks (pitch, not loudness) */
+  pitch: boolean;
 }
 export interface Thresholds { walk: number; run: number; jump: number; top: number }
 export interface VoiceFrame { move: 0 | 1 | 2; jump: boolean; strength: number; db: number; level: number }
 
-export const DEFAULT_SETTINGS: VoiceSettings = { sensitivity: 'normal', whisper: false, blow: false, autoRunChase: true };
+export const DEFAULT_SETTINGS: VoiceSettings = { sensitivity: 'normal', whisper: false, blow: false, autoRunChase: true, pitch: false };
 /** Typical phone levels (dBFS) for when no setup has been done yet. */
 export const DEFAULT_CALIBRATION: Calibration = { floor: -60, normal: -32, shout: -16 };
 
@@ -158,17 +160,20 @@ export class Microphone {
   private stream: MediaStream | null = null;
   private analyser: AnalyserNode | null = null;
   private buf: Float32Array = new Float32Array(1024);
-  async start(): Promise<void> {
+  private rate = 48000;
+  /** `pitch`: listen to a longer block of sound (about 43 ms instead of 21), enough to hear a low hum's note */
+  async start(opts: { pitch?: boolean } = {}): Promise<void> {
     if (this.stream) return;
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false },
     });
     const AC = window.AudioContext || (window as any).webkitAudioContext;
     this.ctx = new AC();
+    this.rate = this.ctx.sampleRate || 48000;
     if (this.ctx.state === 'suspended') await this.ctx.resume().catch(() => {});
     const src = this.ctx.createMediaStreamSource(this.stream);
     this.analyser = this.ctx.createAnalyser();
-    this.analyser.fftSize = 1024;
+    this.analyser.fftSize = opts.pitch ? 2048 : 1024;
     this.buf = new Float32Array(this.analyser.fftSize);
     src.connect(this.analyser); // not connected to the speakers, and nothing records it
   }
@@ -178,6 +183,8 @@ export class Microphone {
     this.analyser.getFloatTimeDomainData(this.buf as Float32Array<ArrayBuffer>);
     return dbOf(this.buf);
   }
+  /** The pitch of the sound just read by read(), in Hz (0 = no clear note). Measured here and thrown away. */
+  readPitch(): number { return this.analyser ? pitchOf(this.buf, this.rate) : 0; }
   get on(): boolean { return !!this.stream; }
   /**
    * Only for a replay clip the player asked to include their voice in: the
@@ -236,4 +243,93 @@ export function calibrate(silence: number[], normal: number[], shout: number[]):
   const n = Math.max(floor + 10, peak(normal));
   const sh = Math.max(n + 4, peak(shout));
   return { floor, normal: n, shout: sh };
+}
+
+// ---------------------------------------------------------------- Sur mode (pitch)
+
+/**
+ * The pitch of a block of sound in Hz, or 0 if there is no clear note (a
+ * shortened YIN method: the block is compared with itself shifted, and the
+ * first shift where it repeats well is the note's period). Notes from about
+ * 80 Hz (a low hum) to 1,000 Hz (a high sung note) are found.
+ */
+export function pitchOf(samples: Float32Array, sampleRate: number): number {
+  // half the samples (a phone's 48 kHz is far more than a voice needs), to keep it quick
+  const n = Math.floor(samples.length / 2);
+  const x = new Float32Array(n);
+  for (let i = 0; i < n; i++) x[i] = (samples[2 * i] + samples[2 * i + 1]) / 2;
+  const rate = sampleRate / 2;
+  const minLag = Math.max(2, Math.floor(rate / 1000)), maxLag = Math.min(Math.floor(n / 2), Math.ceil(rate / 80));
+  const w = n - maxLag;
+  if (w < 32) return 0;
+  let energy = 0;
+  for (let i = 0; i < n; i++) energy += x[i] * x[i];
+  if (energy / n < 1e-6) return 0; // too quiet to have a note
+  const d = new Float32Array(maxLag + 1);
+  let run = 0;
+  d[0] = 1;
+  for (let tau = 1; tau <= maxLag; tau++) {
+    let sum = 0;
+    for (let i = 0; i < w; i++) { const v = x[i] - x[i + tau]; sum += v * v; }
+    run += sum;
+    d[tau] = run > 0 ? (sum * tau) / run : 1;
+  }
+  for (let tau = minLag; tau < maxLag; tau++) {
+    if (d[tau] < 0.15 && d[tau] <= d[tau + 1]) {
+      // a little more exact: the bottom of a curve through the three points around it
+      const a = d[tau - 1], b = d[tau], c = d[tau + 1];
+      const shift = (a - c) / (2 * (a - 2 * b + c) || 1);
+      const lag = tau + (Number.isFinite(shift) ? Math.max(-1, Math.min(1, shift)) : 0);
+      return rate / lag;
+    }
+  }
+  return 0;
+}
+
+/** Your low and high notes, from the Sur mode setup (Hz). Kept on this phone only. */
+export interface PitchCalibration { low: number; high: number }
+const PITCH_KEY = 'awaaz_pitch_cal_v1';
+export function loadPitchCalibration(): PitchCalibration | null {
+  try { const v = JSON.parse(localStorage.getItem(PITCH_KEY) || 'null'); if (v && v.low > 0 && v.high > v.low) return v; } catch { /* ignore */ }
+  return null;
+}
+export function savePitchCalibration(c: PitchCalibration) { try { localStorage.setItem(PITCH_KEY, JSON.stringify(c)); } catch { /* ignore */ } }
+/** A setup from the notes heard while humming low and singing high (0 = no note). Null if the two aren't far enough apart. */
+export function calibratePitch(lowNotes: number[], highNotes: number[]): PitchCalibration | null {
+  const med = (a: number[]) => { const s = a.filter((f) => f > 0).sort((p, q) => p - q); return s.length >= 5 ? s[Math.floor(s.length / 2)] : 0; };
+  const low = med(lowNotes), high = med(highNotes);
+  if (!low || !high || 12 * Math.log2(high / low) < 4) return null; // at least 4 semitones apart
+  return { low, high };
+}
+
+export interface PitchFrame extends VoiceFrame { duck: boolean; semis: number }
+
+/**
+ * Sur mode controls: any steady sound runs (soft = walk, like loudness mode),
+ * a note in the upper part of your range jumps (higher = stronger, hold it to
+ * float), and a note near your low hum ducks. A loud shout alone does nothing.
+ */
+export class PitchDecoder {
+  private loud: VoiceDecoder;
+  private high = false;
+  private quietFor = 1;
+  private strength = 0;
+  constructor(cal: Calibration, private pc: PitchCalibration, set: VoiceSettings) { this.loud = new VoiceDecoder(cal, { ...set, blow: false }); }
+  /** semitones above your low note */
+  private semisOf(hz: number) { return 12 * Math.log2(hz / this.pc.low); }
+  update(db: number, hz: number, dt: number): PitchFrame {
+    const f = this.loud.update(db, dt);
+    const range = Math.max(4, this.semisOf(this.pc.high));
+    const mid = range * 0.55;
+    const voiced = hz > 0 && f.move > 0;
+    const semis = voiced ? this.semisOf(hz) : -99;
+    if (!this.high) {
+      this.quietFor += dt;
+      if (voiced && semis >= mid + 0.5 && this.quietFor >= 0.12) { this.high = true; this.strength = Math.max(0, Math.min(1, (semis - mid) / Math.max(1, range - mid))); }
+    } else if (!voiced || semis < mid - 1) { this.high = false; this.quietFor = 0; }
+    const duck = !this.high && voiced && semis <= Math.min(2, range * 0.25);
+    const move: 0 | 1 | 2 = this.high ? 2 : voiced ? 2 : f.move;
+    return { move, jump: this.high, strength: 1 + 0.5 * this.strength, db, level: f.level, duck, semis };
+  }
+  setSettings(set: VoiceSettings) { this.loud.setSettings({ ...set, blow: false }); }
 }

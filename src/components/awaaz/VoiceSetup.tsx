@@ -7,12 +7,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  calibrate, calibrateQuick, loadSettings, micSupported, Microphone, saveCalibration, saveSettings,
+  calibrate, calibratePitch, calibrateQuick, loadPitchCalibration, loadSettings, micSupported, Microphone, saveCalibration, savePitchCalibration, saveSettings,
   type Calibration, type Sensitivity, type VoiceSettings,
 } from '../../lib/awaaz/voice';
 import { useAwaazT } from '../../lib/awaaz/i18n';
 
-type Step = 'notice' | 'asking' | 'silence' | 'normal' | 'shout' | 'done' | 'denied' | 'unsupported';
+type Step = 'notice' | 'asking' | 'silence' | 'normal' | 'shout' | 'done' | 'denied' | 'unsupported' | 'plow' | 'phigh' | 'pdone' | 'pfail';
 
 const STEP_TEXT: Record<'silence' | 'normal' | 'shout', { title: string; line: string }> = {
   silence: { title: 'stepSilence', line: 'Listening to your room…' },
@@ -77,12 +77,51 @@ export function VoiceSetup({ open, onClose, onReady, startAt = 'notice' }: {
     onReady(c);
   };
 
+  /** Sur mode setup: hum a low note, then sing a high one (about 4 seconds). Only the two notes' pitch is kept. */
+  const beginPitch = async () => {
+    setShowSettings(false);
+    setStep('asking');
+    try { mic.current = new Microphone(); await mic.current.start({ pitch: true }); } catch { mic.current = null; setStep('denied'); return; }
+    const notes: Record<'plow' | 'phigh', number[]> = { plow: [], phigh: [] };
+    for (const s of ['plow', 'phigh'] as const) {
+      setStep(s);
+      await new Promise((r) => setTimeout(r, 900));
+      const until = performance.now() + 1600;
+      while (performance.now() < until) {
+        const db = mic.current?.read() ?? -100;
+        notes[s].push(mic.current?.readPitch() ?? 0);
+        setMeter(Math.max(0, Math.min(1, (db + 70) / 60)));
+        await new Promise((r) => requestAnimationFrame(() => r(null)));
+      }
+    }
+    mic.current?.stop(); mic.current = null;
+    const pc = calibratePitch(notes.plow, notes.phigh);
+    if (!pc) { setStep('pfail'); return; }
+    savePitchCalibration(pc);
+    updateSettings({ ...settings, pitch: true });
+    setStep('pdone');
+  };
+
   if (!open) return null;
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label="Play with your voice" className="fixed inset-0 z-[400] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center" onClick={onClose}>
       <div className="w-full max-w-sm bg-[#0F0F17] border border-white/10 rounded-t-3xl sm:rounded-3xl p-6 pb-8" onClick={(e) => e.stopPropagation()}>
         {showSettings ? (
-          <Settings settings={settings} onChange={updateSettings} onSetupAgain={() => { setShowSettings(false); setStep('notice'); }} onClose={onClose} />
+          <Settings settings={settings} onChange={(v) => { if (v.pitch && !settings.pitch && !loadPitchCalibration()) void beginPitch(); else updateSettings(v); }} onPitchSetup={() => void beginPitch()} onSetupAgain={() => { setShowSettings(false); setStep('notice'); }} onClose={onClose} />
+        ) : step === 'plow' || step === 'phigh' ? (
+          <>
+            <p className="text-white/50 text-xs font-bold uppercase tracking-widest">{t('surMode')} · {step === 'plow' ? 1 : 2} / 2</p>
+            <p className="text-white font-black text-lg mt-1">{t(step === 'plow' ? 'pitchLow' : 'pitchHigh')}</p>
+            <div className="h-3 rounded-full bg-white/10 mt-5 overflow-hidden" aria-hidden="true"><div className="h-full bg-sky-400 transition-[width] duration-75" style={{ width: `${meter * 100}%` }} /></div>
+            <p className="text-white/40 text-[11px] mt-3">🎤 {t('pitchPrivacy')}</p>
+          </>
+        ) : step === 'pdone' || step === 'pfail' ? (
+          <>
+            <p className="text-white font-black text-lg">{t(step === 'pdone' ? 'allSet' : 'pitchFail')}</p>
+            <p className="text-white/70 text-sm mt-2">{t(step === 'pdone' ? 'readyPitch' : 'pitchFailLine')}</p>
+            <button onClick={step === 'pdone' ? onClose : () => void beginPitch()} className="w-full mt-5 py-3 rounded-2xl bg-amber-400 text-black font-black">{t(step === 'pdone' ? 'play' : 'tryAgain')}</button>
+            <button onClick={() => setShowSettings(true)} className="w-full mt-2 py-2.5 rounded-2xl text-white/70 text-sm font-bold">Voice settings</button>
+          </>
         ) : step === 'notice' ? (
           <>
             <p className="text-3xl">🎤</p>
@@ -127,7 +166,7 @@ export function VoiceSetup({ open, onClose, onReady, startAt = 'notice' }: {
   );
 }
 
-function Settings({ settings, onChange, onSetupAgain, onClose }: { settings: VoiceSettings; onChange: (s: VoiceSettings) => void; onSetupAgain: () => void; onClose: () => void }) {
+function Settings({ settings, onChange, onSetupAgain, onClose, onPitchSetup }: { settings: VoiceSettings; onChange: (s: VoiceSettings) => void; onSetupAgain: () => void; onClose: () => void; onPitchSetup: () => void }) {
   const { t } = useAwaazT();
   const sens: { id: Sensitivity; label: string }[] = [{ id: 'quiet', label: 'Quiet room' }, { id: 'normal', label: 'Normal' }, { id: 'noisy', label: 'Noisy street' }];
   return (
@@ -143,6 +182,8 @@ function Settings({ settings, onChange, onSetupAgain, onClose }: { settings: Voi
       <Toggle label="Whisper mode" hint="Much softer sounds work. For public places, night time, or if shouting is hard." on={settings.whisper} onChange={(v) => onChange({ ...settings, whisper: v })} />
       <Toggle label="Blow mode" hint="The hen runs by itself; blow into the mic (or make any loud sound) to jump." on={settings.blow} onChange={(v) => onChange({ ...settings, blow: v })} />
       <Toggle label={t('autoRunChase')} hint={t('autoRunChaseHint')} on={settings.autoRunChase} onChange={(v) => onChange({ ...settings, autoRunChase: v })} />
+      <Toggle label={t('surMode')} hint={t('surModeHint')} on={settings.pitch} onChange={(v) => onChange({ ...settings, pitch: v })} />
+      {settings.pitch && <button onClick={onPitchSetup} className="w-full mt-2 py-2 rounded-xl bg-white/5 text-white/80 text-xs font-bold">{t('pitchAgain')}</button>}
       <p className="text-white/50 text-[11px] mt-3">In a noisy place, earphones with a mic work best.</p>
       <button onClick={onSetupAgain} className="w-full mt-4 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">Set up my voice again</button>
       <button onClick={onClose} className="w-full mt-2 py-3 rounded-2xl bg-amber-400 text-black font-black">Done</button>
