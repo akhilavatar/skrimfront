@@ -46,6 +46,14 @@ import { GameSound, loadSound } from '../lib/awaaz/sound';
 import { heroUnlocked, loadHero, loadQuality, loadShowFps, saveAutoLighter } from '../lib/awaaz/heroes';
 
 const PAGE = 100;
+// the result card ignores jump keys this long after it comes up
+const RESULT_KEY_WAIT_MS = 1500;
+// the automatic picture lighter: seconds of warm-up, the frame rate it aims to keep,
+// seconds of slow frames before a step, and seconds between steps
+const LIGHTER_WARMUP_S = 4;
+const LIGHTER_MIN_FPS = 30;
+const LIGHTER_SLOW_S = 4;
+const LIGHTER_GAP_S = 10;
 const fmt = (n: number) => n.toLocaleString('en-IN');
 
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
@@ -300,6 +308,9 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup, 
   const input = useRef({ jump: false, duck: false });
   const [phase, setPhase] = useState<'ready' | 'playing' | 'result'>('ready');
   const phaseRef = useRef(phase); phaseRef.current = phase;
+  // when the result card came up: jump keys wait a moment, so a press meant for the hen
+  // doesn't skip the card (play test, Dec 27)
+  const resultAtRef = useRef(0);
   const [paused, setPaused] = useState(false);
   const pausedRef = useRef(false); pausedRef.current = paused;
   const [hud, setHud] = useState<Hud>({ kaudi: 0, hearts: 3, progress: 0, distance: 0 });
@@ -435,6 +446,8 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup, 
     const goalsDone = allDone(after) && !after.celebrated;
     saveGoals(goalsDone ? { ...after, celebrated: true } : after);
     setResult({ distance: Math.max(0, Math.round(s.hero.x - level.start.x)), won, stars, score: pts, kaudi: s.kaudiCount, total: level.kaudi.length, reason: s.lostReason === 'caught' ? 'caught' : 'outOfHearts', nearMisses: s.nearMisses, bestCombo: s.bestCombo, badge, streak, goalsDone });
+    resultAtRef.current = performance.now();
+    input.current = { jump: false, duck: false };
     setPhase('result');
     try { if (voiceRecRef.current?.state === 'recording') voiceRecRef.current.stop(); } catch { /* already stopped */ }
     voiceRecRef.current = null;
@@ -502,7 +515,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup, 
   useEffect(() => {
     if (!open) return;
     let raf = 0, last = 0, acc = 0;
-    let slowAvg = 1 / 60, slowFor = 0, frames = 0, fpsT = 0, hudT = 0;
+    let slowAvg = 1 / 60, slowFor = 0, frames = 0, fpsT = 0, hudT = 0, playFor = 0, lastStepAt = -LIGHTER_GAP_S;
     const autoQuality = loadQuality() === 'auto';
     const loop = (now: number) => {
       const s = stateRef.current;
@@ -512,12 +525,17 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup, 
       frames += 1;
       if (!fpsT) fpsT = now;
       if (now - fpsT >= 500) { if (fpsRef.current) fpsRef.current.textContent = `${Math.round((frames * 1000) / (now - fpsT))} fps`; frames = 0; fpsT = now; }
-      // frames slower than about 40 a second for 2 seconds: make the picture lighter by one step
-      if (autoQuality && phaseRef.current === 'playing' && !pausedRef.current && rawDt > 0 && rawDt < 0.5) {
+      // frames slower than about 30 a second for 4 seconds: make the picture lighter by one step.
+      // The first seconds of a level (the picture warming up) don't count, and steps are spaced
+      // out, so one slow moment on a strong computer doesn't make the picture lighter
+      // (play test, Dec 27: it switched on by itself on an 8 core laptop).
+      if (phaseRef.current !== 'playing') playFor = 0;
+      else if (!pausedRef.current && !document.hidden && rawDt > 0 && rawDt < 0.25) playFor += rawDt;
+      if (autoQuality && phaseRef.current === 'playing' && !pausedRef.current && !document.hidden && rawDt > 0 && rawDt < 0.25 && playFor > LIGHTER_WARMUP_S) {
         slowAvg = slowAvg * 0.9 + rawDt * 0.1;
-        slowFor = slowAvg > 1 / 40 ? slowFor + rawDt : 0;
-        if (slowFor > 2) {
-          slowFor = 0; slowAvg = 1 / 60;
+        slowFor = slowAvg > 1 / LIGHTER_MIN_FPS ? slowFor + rawDt : 0;
+        if (slowFor > LIGHTER_SLOW_S && playFor - lastStepAt > LIGHTER_GAP_S) {
+          slowFor = 0; slowAvg = 1 / 60; lastStepAt = playFor;
           if (rendererRef.current?.degrade?.()) { saveAutoLighter(true); setLightNote(true); }
         }
       }
@@ -591,6 +609,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup, 
 
   // ---- keyboard
   const keyRef = useRef<(e: KeyboardEvent, down: boolean) => void>(() => {});
+  const resultReady = () => performance.now() - resultAtRef.current > RESULT_KEY_WAIT_MS;
   keyRef.current = (e, down) => {
     if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
     const k = e.key;
@@ -603,13 +622,13 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup, 
     if (k === ' ' || k === 'ArrowUp' || k === 'w' || k === 'W') {
       e.preventDefault();
       if (down && phaseRef.current === 'ready') { start(); return; }
-      if (down && phaseRef.current === 'result') { if (result?.won && nextOpen) onNext(); else start(); return; }
+      if (down && phaseRef.current === 'result') { if (resultReady()) { if (result?.won && nextOpen) onNext(); else start(); } return; }
       input.current.jump = down;
       return;
     }
     if (k === 's' || k === 'S' || k === 'ArrowDown') { e.preventDefault(); input.current.duck = down; return; }
     if (!down) return;
-    if (k === 'Enter' && phaseRef.current !== 'playing') { e.preventDefault(); if (phaseRef.current === 'ready') start(); else if (result?.won && nextOpen) onNext(); else start(); return; }
+    if (k === 'Enter' && phaseRef.current !== 'playing') { e.preventDefault(); if (phaseRef.current === 'ready') start(); else if (!resultReady()) return; else if (result?.won && nextOpen) onNext(); else start(); return; }
     if ((k === 'p' || k === 'P' || k === 'Escape') && phaseRef.current === 'playing') { e.preventDefault(); if (pausedRef.current) void resume(); else pause(); return; }
     if (k === 'r' || k === 'R') { e.preventDefault(); void start('fresh'); }
   };
@@ -734,7 +753,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup, 
             {endless && <p className="text-amber-200 text-xs mt-1 max-w-xs">{t('endlessLine')}</p>}
             {beat > 0 && <p className="text-sky-300 text-sm font-black mt-1">{t('beatThis', { n: fmt(beat) })}</p>}
             <p className="text-white/80 text-sm mt-1 max-w-xs">{level.chase ? t(chaseKey(level.chase.skin)) + ' ' : ''}{t(mode === 'voice' ? (loadSettings().pitch && loadPitchCalibration() ? 'readyPitch' : loadSettings().blow ? 'readyBlow' : 'readyVoice') : 'readyTouch')}</p>
-            {level.rests?.length ? <p className="text-white/60 text-[11px] mt-1 max-w-xs">{t('restLine')}</p> : null}
+            {level.rests?.length ? <p className="text-white/60 text-[11px] mt-1 max-w-xs">{t(endless ? 'restLineEndless' : 'restLine')}</p> : null}
             {saved ? (
               <div className="mt-4 flex flex-col gap-2 w-full max-w-xs" onPointerDown={(e) => e.stopPropagation()}>
                 <button onClick={() => void start()} className="px-5 py-2.5 rounded-2xl bg-amber-400 text-black font-black">{t('carryOn', { n: saved.rest + 1 })}</button>
