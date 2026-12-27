@@ -12,6 +12,7 @@ import { eveningOf, themeFor } from './theme';
 import { buildBackground } from './decor';
 import { buildChaserModel, buildHazardModel, clearLambertCache, lambert } from './models';
 import { isFlyer } from './skins';
+import { boxUvScale, surfaceMaterial } from './hqTextures';
 
 export interface Renderer {
   draw(s: State): void; resize(): void; dispose(): void;
@@ -283,15 +284,29 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   }
 
   // ground and planks (built when they come near)
-  const sideMat = track(lambert(th.groundSide)), topMat = track(lambert(th.groundTop));
-  const plankMat = track(lambert('#a16207'));
+  // high quality: painted soil, grass/sand and wood with bumps and shine (made once per level)
+  const sideMat: THREE.Material = hq ? surfaceMaterial('soil', th.groundSide, level.world * 11 + 1, track) : track(lambert(th.groundSide));
+  const topMat: THREE.Material = hq ? surfaceMaterial('top', th.groundTop, level.world * 11 + 2, track) : track(lambert(th.groundTop));
+  const plankMat: THREE.Material = hq ? surfaceMaterial('wood', '#a16207', level.world * 11 + 3, track) : track(lambert('#a16207'));
+  // how big one copy of each texture is, in world units
+  const UNIT_SIDE = 1.6, UNIT_TOP = 1.1, UNIT_PLANK = 0.9;
+  if (hq) hqSteps.push({ name: 'surfaces', weight: 2, off: () => {
+    // flat surfaces again: keep the painted colour, drop the bumps and the shine
+    for (const m of [sideMat, topMat, plankMat] as THREE.MeshStandardMaterial[]) { m.normalMap = null; m.roughnessMap = null; m.roughness = 0.95; m.needsUpdate = true; }
+  } });
   function buildSolid(sd: (typeof level.solids)[number]): THREE.Object3D {
     if (sd.bounce) { const c = buildCharpai(); c.scale.set(sd.w, sd.h * 1.1, 1.4); c.position.set(sd.x + sd.w / 2, sd.y, 0); scene.add(c); return c; }
     const isPlank = sd.skin === 'plank';
     const grp = new THREE.Group();
-    const box = new THREE.Mesh(new THREE.BoxGeometry(sd.w, sd.h, isPlank ? 1.6 : 3), isPlank ? plankMat : sideMat);
+    const boxGeo = new THREE.BoxGeometry(sd.w, sd.h, isPlank ? 1.6 : 3);
+    if (hq) boxUvScale(boxGeo, sd.w, sd.h, isPlank ? 1.6 : 3, isPlank ? UNIT_PLANK : UNIT_SIDE);
+    const box = new THREE.Mesh(boxGeo, isPlank ? plankMat : sideMat);
     box.position.set(sd.w / 2, sd.h / 2, 0); grp.add(box);
-    if (!isPlank) { const top = new THREE.Mesh(new THREE.BoxGeometry(sd.w, 0.14, 3.02), topMat); top.position.set(sd.w / 2, sd.h - 0.06, 0); grp.add(top); }
+    if (!isPlank) {
+      const topGeo = new THREE.BoxGeometry(sd.w, 0.14, 3.02);
+      if (hq) boxUvScale(topGeo, sd.w, 0.14, 3.02, UNIT_TOP);
+      const top = new THREE.Mesh(topGeo, topMat); top.position.set(sd.w / 2, sd.h - 0.06, 0); grp.add(top);
+    }
     grp.position.set(sd.x, sd.y, 0);
     if (shadows) grp.traverse((o) => { o.receiveShadow = true; });
     scene.add(grp);
@@ -300,7 +315,10 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const solidMeshes: (THREE.Object3D | null)[] = level.solids.map(() => null);
   // mud zones
   for (const z of level.zones) {
-    const m = new THREE.Mesh(track(new THREE.BoxGeometry(z.x1 - z.x0, 0.05, 2.6)), track(lambert(th.mud ?? '#5b3a1e')));
+    const mudGeo = track(new THREE.BoxGeometry(z.x1 - z.x0, 0.05, 2.6));
+    // high quality: wet mud that shines
+    if (hq) boxUvScale(mudGeo, z.x1 - z.x0, 0.05, 2.6, 1.2);
+    const m = new THREE.Mesh(mudGeo, hq ? surfaceMaterial('mud', th.mud ?? '#5b3a1e', level.world * 11 + 4, track) : track(lambert(th.mud ?? '#5b3a1e')));
     let top = 0; for (const sd of level.solids) if (z.x0 >= sd.x && z.x0 < sd.x + sd.w) top = sd.y + sd.h;
     m.position.set((z.x0 + z.x1) / 2, top + 0.03, 0); scene.add(m);
   }
