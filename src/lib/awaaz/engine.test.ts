@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newState, RUN_INPUT, scoreFor, starsFor, step, type Input } from './engine';
+import { newState, resumeAt, RUN_INPUT, scoreFor, starsFor, step, type Input } from './engine';
 import { LevelBuilder } from './build';
 import { replay, solve } from './solver';
 import { getLevel, HAND_MADE_COUNT } from './levels';
@@ -111,5 +111,48 @@ describe('Awaaz Uchhal — voice jump strength (round 1 of the improvements)', (
     expect(late).toBeLessThanOrEqual(loud + 1e-9);
     // never more than about 25% higher (10% more take-off speed)
     expect(loud).toBeLessThan(soft * 1.3);
+  });
+});
+
+describe('Awaaz Uchhal — rest spots and journeys (round 3 of the improvements)', () => {
+  const withRest = () => { const b = new LevelBuilder(); b.ground(10).block('haybale', 1, 0.6, 5).ground(6).rest(12).ground(8).gap(3).ground(6).gap(3).ground(6).gap(3).ground(20); return b.done({ id: 902, world: 1, name: 'rest' }); };
+  it('at a rest spot the hen walks by itself, a lost heart comes back, and the place is saved', () => {
+    const lvl = withRest();
+    const s = newState(lvl);
+    // run straight into the hay bale (lose a heart), on to the rest spot
+    for (let i = 0; i < 2000 && s.restIndex < 0; i++) step(s, lvl, RUN_INPUT);
+    expect(s.hits).toBe(1);
+    expect(s.restIndex).toBe(0);
+    expect(s.hearts).toBe(3);
+    const x = s.hero.x;
+    for (let i = 0; i < 30; i++) step(s, lvl, { ...RUN_INPUT, move: 0 });
+    expect(s.hero.x).toBeGreaterThan(x + 1);
+  });
+  it('out of hearts after a rest spot: back to the rest spot with full hearts, not the start', () => {
+    const lvl = withRest();
+    const s = newState(lvl);
+    // never jump: the hay bale costs a heart, then the gap after the rest spot takes the rest
+    for (let i = 0; i < 6000 && s.restarts === 0 && s.status === 'playing'; i++) step(s, lvl, RUN_INPUT);
+    expect(s.status).toBe('playing');
+    expect(s.restarts).toBe(1);
+    expect(s.hearts).toBe(3);
+    expect(s.hero.x).toBeLessThan(lvl.rests![0].x1);
+  });
+  it('carry on from a saved rest spot keeps the shells already collected', () => {
+    const lvl = withRest();
+    const got = lvl.kaudi.map((_, i) => i === 0);
+    const s = resumeAt(lvl, 0, got);
+    expect(s.restIndex).toBe(0);
+    expect(s.hero.x).toBeGreaterThan(lvl.rests![0].x0);
+    expect(s.kaudiCount).toBe(got.filter(Boolean).length);
+  });
+  it('a journey: the chase only runs inside its stretch', () => {
+    const b = new LevelBuilder(); b.ground(20).rest(12);
+    const x0 = b.x; b.ground(40); b.chaseZone(x0); b.ground(30);
+    const lvl = b.done({ id: 903, world: 1, name: 'journey', chase: { skin: 'bull' } });
+    const s = newState(lvl);
+    for (let i = 0; i < 200; i++) step(s, lvl, { ...RUN_INPUT, move: 0 });
+    expect(s.status).toBe('playing'); // standing still before the chase stretch is safe
+    expect(replay(lvl, []).status).toBe('won');
   });
 });

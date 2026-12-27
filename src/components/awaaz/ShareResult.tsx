@@ -11,6 +11,7 @@ import { canMakeClips, makeClip, saveFile, scoreCard, shareFile } from '../../li
 import { setPendingVibeFile } from '../../lib/vibeHandoff';
 import type { Input, Level } from '../../lib/awaaz/engine';
 import { HEROES } from '../../lib/awaaz/heroes';
+import { tr, getLang } from '../../lib/awaaz/i18n';
 
 export function awaazLink(level: number, origin: string = typeof window !== 'undefined' ? window.location.origin : ''): string {
   return level > 0 ? `${origin}/games/awaaz?level=${level}` : `${origin}/games/awaaz?daily=1`;
@@ -80,9 +81,14 @@ export function ShareResult({ open, onClose, onOpenVibes, level, levelNo, worldN
               <p className="text-white/60 text-xs mt-1">Making your clip… (about 15 seconds)</p>
             </div>
           ) : (
-            <button disabled={!canMakeClips()} onClick={() => void make()} className="w-full mt-3 py-2.5 rounded-xl bg-amber-400 text-black text-sm font-black disabled:opacity-40">
-              {canMakeClips() ? 'Make my clip' : 'Clips need a newer browser'}
-            </button>
+            inputs.length === 0 ? (
+              // a run carried on from a rest spot has no full list of moves to replay
+              <p className="text-white/60 text-xs mt-3">{tr(getLang(), 'clipResumed')}</p>
+            ) : (
+              <button disabled={!canMakeClips()} onClick={() => void make()} className="w-full mt-3 py-2.5 rounded-xl bg-amber-400 text-black text-sm font-black disabled:opacity-40">
+                {canMakeClips() ? 'Make my clip' : 'Clips need a newer browser'}
+              </button>
+            )
           )}
         </div>
 

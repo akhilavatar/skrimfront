@@ -125,6 +125,21 @@ function buildTorana(): THREE.Object3D {
   return g;
 }
 
+/** A rest spot: a small chai stall behind the path, a bench and a mat on the ground. */
+function buildRestSpot(len: number, top: number, x0: number): THREE.Object3D {
+  const g = new THREE.Group();
+  const mat = new THREE.Mesh(new THREE.BoxGeometry(len, 0.04, 2.4), lambert('#65a30d')); mat.position.set(len / 2, 0.02, 0); g.add(mat);
+  const hut = new THREE.Group(); hut.position.set(len / 2, 0, -1.9); g.add(hut);
+  const walls = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.5, 1.2), lambert('#fde68a')); walls.position.y = 0.75; hut.add(walls);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(1.7, 0.9, 4), lambert('#b45309')); roof.rotation.y = Math.PI / 4; roof.position.y = 1.95; hut.add(roof);
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 0.4), lambert('#92400e')); counter.position.set(0, 0.95, 0.65); hut.add(counter);
+  for (let i = 0; i < 3; i++) { const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.12, 8), lambert('#f5f5f4')); cup.position.set(-0.4 + i * 0.4, 1.07, 0.65); hut.add(cup); }
+  const bench = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.1, 0.4), lambert('#78350f')); bench.position.set(len / 2 + 2.2, 0.45, -1.0); g.add(bench);
+  for (const dx of [-0.65, 0.65]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.45, 0.35), lambert('#78350f')); leg.position.set(len / 2 + 2.2 + dx, 0.22, -1.0); g.add(leg); }
+  g.position.set(x0, top, 0);
+  return g;
+}
+
 function buildFlag(): { group: THREE.Group; cloth: THREE.Mesh } {
   const g = new THREE.Group();
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.2, 6), lambert('#a8a29e')); pole.position.y = 1.1; g.add(pole);
@@ -216,6 +231,12 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const sm = new THREE.Matrix4(), sq = new THREE.Quaternion(), sp = new THREE.Vector3(), ss = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0);
   const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
   for (let i = 0; i < shellCount; i++) shells.setMatrixAt(i, hidden);
+  // rest spots: a chai stall and a shady mat, so the stop is easy to see
+  for (const r of level.rests ?? []) {
+    let top = 0; for (const sd of level.solids) if (r.x0 + 1 >= sd.x && r.x0 + 1 < sd.x + sd.w && !sd.move) top = sd.y + sd.h;
+    scene.add(buildRestSpot(r.x1 - r.x0, top, r.x0));
+  }
+
   // checkpoints and the finish gate
   const flags = level.checkpoints.map((cx) => { const f = buildFlag(); let top = 0; for (const sd of level.solids) if (cx >= sd.x && cx < sd.x + sd.w) top = sd.y + sd.h; f.group.position.set(cx, top, -1.1); f.group.visible = false; scene.add(f.group); return f; });
   { const t = buildTorana(); let top = 0; for (const sd of level.solids) if (level.finish >= sd.x && level.finish < sd.x + sd.w) top = sd.y + sd.h; t.position.set(level.finish + 0.5, top, 0); scene.add(t); }
@@ -329,7 +350,8 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     const gtop = groundTopBelow(h.x, h.y, t);
     shadow.visible = gtop !== null && !shadows;
     if (gtop !== null) { shadow.position.set(h.x + HERO_W / 2, gtop + 0.02, 0); const k = Math.max(0.3, 1 - (h.y - gtop) * 0.2); shadow.scale.setScalar(k); }
-    if (bull) {
+    if (bull) bull.visible = s.chaserX > -900; // a journey's chaser only shows in its chase stretches
+    if (bull && bull.visible) {
       bull.position.set(s.chaserX, 0, 0);
       let top = 0; for (const sd of level.solids) if (s.chaserX >= sd.x && s.chaserX < sd.x + sd.w) top = sd.y + sd.h;
       bull.position.y = top;

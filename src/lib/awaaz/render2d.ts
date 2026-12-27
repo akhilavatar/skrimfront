@@ -43,6 +43,9 @@ export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
     ctx.fillStyle = th.water; ctx.fillRect(0, sy(-1.8), W, H);
     // only what is on screen is drawn (long levels have hundreds of things)
     const left = camX - 2, right = camX + W / unit + 2;
+    // rest spots: a soft green band
+    ctx.fillStyle = 'rgba(101,163,13,0.25)';
+    for (const r of level.rests ?? []) if (r.x1 >= left && r.x0 <= right) ctx.fillRect(sx(r.x0), 0, (r.x1 - r.x0) * unit, H);
     for (const sd of level.solids) {
       if (sd.x + sd.w + 3 < left || sd.x - 3 > right) continue;
       const p = solidAt(sd, s.t);
@@ -59,7 +62,7 @@ export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
     ctx.fillStyle = '#fff7e6';
     level.kaudi.forEach((k, i) => { if (!s.collected[i] && k.x >= left && k.x <= right) { ctx.beginPath(); ctx.ellipse(sx(k.x), sy(k.y), unit * 0.2, unit * 0.14, 0, 0, 7); ctx.fill(); } });
     ctx.fillStyle = '#f97316'; ctx.fillRect(sx(level.finish), sy(3), unit * 0.25, unit * 3);
-    if (level.chase) { ctx.fillStyle = '#a8a29e'; ctx.fillRect(sx(s.chaserX - 1.6), sy(1.6), unit * 1.6, unit * 1.2); }
+    if (level.chase && s.chaserX > -900) { ctx.fillStyle = '#a8a29e'; ctx.fillRect(sx(s.chaserX - 1.6), sy(1.6), unit * 1.6, unit * 1.2); }
     const hh = h.ducking ? HERO_DUCK_H : HERO_H;
     if (!(h.invulnT > 0 && Math.floor(s.t * 12) % 2 === 0)) {
       ctx.fillStyle = '#fff7ed'; ctx.beginPath(); ctx.ellipse(sx(h.x + HERO_W / 2), sy(h.y + hh / 2), unit * 0.36, unit * hh / 2, 0, 0, 7); ctx.fill();

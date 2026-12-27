@@ -19,7 +19,7 @@ import type { Level } from './engine';
 import { LevelBuilder } from './build';
 import { solve } from './solver';
 import { TEMPLATES, worldDef, type Template, type WorldDef } from './worlds';
-import { SEED_SKIPS } from './seedSkips';
+import { seedSkip } from './seedSkips';
 import { FINAL_BOSS } from './skins';
 
 export const WORLD_SIZE = 1000;
@@ -170,26 +170,52 @@ export function planFor(level: number): LevelPlan {
   return { world, local, part, inPart, chase, breather, difficulty: Math.max(0.05, Math.min(1, d)) };
 }
 
-function build(level: number, seed: number): Level {
+/**
+ * How long a level is (round 3 of the improvements, December 2026). A level
+ * is a row of stretches with a rest spot between each two. A piece takes
+ * about 2.2 s at running speed, so:
+ * - normal levels: 55 pieces at the start of a part up to 80 near its end
+ *   (about 3 to 5 minutes with voice, 2 to 3 minutes for a clean touch run);
+ * - world 1 levels 6 to 20 grow from 20 to 55 pieces, so new players learn first;
+ * - breathers (every 10th level) are 70% as long, and easy;
+ * - every 100th level is a long journey of 70 pieces with 2 chase stretches,
+ *   and the final boss 90 pieces with 3.
+ * The hand-made levels 1 to 5 stay short (levels.ts).
+ */
+export interface LengthPlan { pieces: number; stretches: number[]; chase: number[] }
+export const PIECES_PER_STRETCH = 14;
+export const REST_LEN = 12;
+export function lengthFor(level: number): LengthPlan {
+  const plan = planFor(level);
+  const def = worldDef(plan.world);
+  const boss = plan.chase && def.chasers[plan.part] === FINAL_BOSS;
+  let pieces: number;
+  if (plan.world === 1 && plan.local <= 20) pieces = Math.round(20 + ((Math.max(6, plan.local) - 6) * 35) / 14);
+  else if (boss) pieces = 90;
+  else if (plan.chase) pieces = 70;
+  else { pieces = Math.round(55 + (25 * plan.inPart) / PART); if (plan.breather) pieces = Math.round(pieces * 0.7); }
+  const n = Math.max(2, Math.min(6, Math.round(pieces / PIECES_PER_STRETCH)));
+  const stretches = Array.from({ length: n }, (_, k) => Math.floor(pieces / n) + (k < pieces % n ? 1 : 0));
+  const chase = !plan.chase ? [] : (boss ? [1, 3, 5] : [1, 3]).filter((k) => k < n);
+  return { pieces, stretches, chase };
+}
+
+/** Adds stretch `k` of a level (its pieces only) to the builder. */
+function addStretch(b: LevelBuilder, level: number, k: number, count: number, chase: boolean, seed: number) {
   const plan = planFor(level);
   const def = worldDef(plan.world);
   const r = rng(seed);
   const maxTier = Math.min(4, Math.floor(plan.difficulty * 5));
   const minTier = Math.max(0, maxTier - 2);
-  const banned: Template[] = plan.chase ? ['mud', 'lift', 'swing'] : [];
+  const banned: Template[] = chase ? ['mud', 'lift', 'swing'] : [];
   const pool = catalog(plan.world).filter((p) => p.minPart <= plan.part && p.tier >= minTier && p.tier <= maxTier && !banned.includes(p.template));
   const fresh = pool.filter((p) => def.intro[p.template] === plan.part || (p.template === 'mover' && p.tier >= 3 && def.fastFrom === plan.part));
-  const boss = plan.chase && def.chasers[plan.part] === FINAL_BOSS;
-  // the final boss run is longer than any other chase
-  const count = boss ? 18 : plan.chase ? 9 + Math.round(plan.difficulty * 4) : 4 + Math.round(plan.difficulty * 7);
-  const b = new LevelBuilder(def.ground);
-  b.ground(8).shells(5, 3);
   let last: Template | null = null;
   for (let i = 0; i < count; i++) {
     if (i > 0 && i % 3 === 0) b.checkpoint(-1).ground(2);
-    // the first levels of a part always show its new thing (twice in its very first level)
+    // the first levels of a part always show its new thing early (twice in its very first level)
     let choice: Piece;
-    if (plan.part > 0 && plan.inPart <= 10 && fresh.length && (i === 1 || (plan.inPart === 1 && i === 3))) choice = pick(r, fresh);
+    if (k === 0 && plan.part > 0 && plan.inPart <= 10 && fresh.length && (i === 1 || (plan.inPart === 1 && i === 3))) choice = pick(r, fresh);
     else {
       let tries = 0;
       do { choice = pick(r, pool); tries++; } while (choice.template === last && tries < 4);
@@ -197,6 +223,40 @@ function build(level: number, seed: number): Level {
     addPiece(b, choice, def, r);
     last = choice.template;
   }
+}
+
+/** Seed tries per stretch; past this a plain stretch is used (never seen in the tests). */
+export const SEED_TRIES = 8;
+const seedFor = (level: number, k: number, t: number) => (level * 7919 + 104729 * t + 15485863 * k + 17) >>> 0;
+function addPlain(b: LevelBuilder) { b.ground(30).shells(25, 12); }
+
+/** Stretch `k` on its own (flat start, then its pieces): what the level checker checks. */
+export function stretchLevel(level: number, k: number, t: number): Level {
+  const plan = planFor(level);
+  const def = worldDef(plan.world);
+  const lp = lengthFor(level);
+  const chase = lp.chase.includes(k);
+  const b = new LevelBuilder(def.ground);
+  b.ground(8);
+  if (t >= SEED_TRIES) addPlain(b); else addStretch(b, level, k, lp.stretches[k], chase, seedFor(level, k, t));
+  return b.done({ id: level * 10 + k, world: plan.world, name: 'stretch', ...(chase ? { chase: { skin: def.chasers[plan.part] } } : {}) });
+}
+
+/** Joins the stretches, with a rest spot between each two. `tries[k]` = which seed stretch k uses. */
+function buildLevel(level: number, tries: number[]): Level {
+  const plan = planFor(level);
+  const def = worldDef(plan.world);
+  const lp = lengthFor(level);
+  const b = new LevelBuilder(def.ground);
+  b.ground(8).shells(5, 3);
+  lp.stretches.forEach((count, k) => {
+    if (k > 0) b.rest(REST_LEN);
+    const x0 = b.x;
+    const chase = lp.chase.includes(k);
+    const t = tries[k] ?? 0;
+    if (t >= SEED_TRIES) addPlain(b); else addStretch(b, level, k, count, chase, seedFor(level, k, t));
+    if (chase) b.chaseZone(x0);
+  });
   return b.done({
     id: level, world: plan.world, name: def.newThings[plan.part],
     ...(plan.chase ? { chase: { skin: def.chasers[plan.part] } } : {}),
@@ -204,51 +264,54 @@ function build(level: number, seed: number): Level {
   });
 }
 
-const seedFor = (level: number, t: number) => level * 7919 + 104729 * t + 17;
-
-/**
- * Makes level `level` (overall number), checked by the level checker: tries
- * seeds in order until one passes. Used by the tests and the seed table;
- * the game itself uses makeLevel(), which is instant.
- */
-export function generateLevel(level: number): { level: Level; seedTries: number } {
-  for (let t = 0; t < 8; t++) {
-    const lvl = build(level, seedFor(level, t));
-    // a small search budget keeps this quick on any phone; a level that needs more search is skipped for the next seed
-    if (solve(lvl, { maxNodes: CHECK_BUDGET }).ok) return { level: lvl, seedTries: t + 1 };
-  }
-  // never seen in the tests; a plain level so the game can't get stuck
-  const b = new LevelBuilder(worldDef(planFor(level).world).ground);
-  b.ground(30).shells(25, 12);
-  return { level: b.done({ id: level, world: planFor(level).world, name: 'Seedhi Sadak' }), seedTries: 0 };
+/** Which seed each stretch of a level needs: the first one the level checker can finish. */
+export function checkStretches(level: number): number[] {
+  return lengthFor(level).stretches.map((_, k) => {
+    for (let t = 0; t < SEED_TRIES; t++) if (solve(stretchLevel(level, k, t), { maxNodes: CHECK_BUDGET }).ok) return t;
+    return SEED_TRIES;
+  });
 }
 
 /**
- * Level `level` for the game: builds it straight from the seed the checker
+ * Makes level `level` (overall number), every stretch checked by the level
+ * checker. Used by the tests and the seed table; the game itself uses
+ * makeLevel(), which is instant.
+ */
+export function generateLevel(level: number): { level: Level; tries: number[] } {
+  const tries = checkStretches(level);
+  return { level: buildLevel(level, tries), tries };
+}
+
+/**
+ * Level `level` for the game: built straight from the seeds the checker
  * picked (seedSkips.ts), so a level opens instantly even on a slow phone,
  * with no checker run. The tests check every level against the table.
  */
 export function makeLevel(level: number): Level {
-  const t = SEED_SKIPS[level] ?? 0;
-  if (t < 0) return generateLevel(level).level;
-  return build(level, seedFor(level, t));
+  const n = lengthFor(level).stretches.length;
+  return buildLevel(level, Array.from({ length: n }, (_, k) => seedSkip(level, k)));
 }
 
-/** Today's daily run (India date), the same for everyone. */
+/** Today's run (India date), the same for everyone: 4 easy stretches with rest spots (about 3 minutes). */
 export function dailyLevel(dateKey: string, world = 1): Level {
   const n = Number(dateKey.replace(/\D/g, '')) || 1;
   const def = worldDef(world);
-  for (let t = 0; t < 8; t++) {
-    const r = rng(n * 31 + t * 977);
-    const pool = catalog(world).filter((p) => p.tier <= 2 && p.template !== 'lift');
-    const b = new LevelBuilder(def.ground);
-    b.ground(8).shells(5, 3);
-    for (let i = 0; i < 10; i++) { if (i > 0 && i % 3 === 0) b.checkpoint(-1).ground(2); addPiece(b, pick(r, pool), def, r); }
-    const lvl = b.done({ id: 900000 + (n % 100000), world, name: 'Aaj ki Daud' });
-    if (solve(lvl, { maxNodes: CHECK_BUDGET }).ok) return lvl;
-  }
-  const b = new LevelBuilder(def.ground); b.ground(40).shells(30, 15);
-  return b.done({ id: 900000, world, name: 'Aaj ki Daud' });
+  const pool = catalog(world).filter((p) => p.tier <= 2 && p.template !== 'lift');
+  const stretch = (b: LevelBuilder, k: number, t: number) => {
+    const r = rng(n * 31 + t * 977 + k * 7907);
+    for (let i = 0; i < 14; i++) { if (i > 0 && i % 3 === 0) b.checkpoint(-1).ground(2); addPiece(b, pick(r, pool), def, r); }
+  };
+  const tries = [0, 1, 2, 3].map((k) => {
+    for (let t = 0; t < SEED_TRIES; t++) {
+      const m = new LevelBuilder(def.ground); m.ground(8); stretch(m, k, t);
+      if (solve(m.done({ id: 1, world, name: 'stretch' }), { maxNodes: CHECK_BUDGET }).ok) return t;
+    }
+    return SEED_TRIES;
+  });
+  const b = new LevelBuilder(def.ground);
+  b.ground(8).shells(5, 3);
+  tries.forEach((t, k) => { if (k > 0) b.rest(REST_LEN); if (t >= SEED_TRIES) addPlain(b); else stretch(b, k, t); });
+  return b.done({ id: 900000 + (n % 100000), world, name: 'Aaj ki Daud' });
 }
 
 /** Today's date in India as YYYY-MM-DD; the daily run changes at 6 AM IST. */
