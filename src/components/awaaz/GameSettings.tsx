@@ -4,7 +4,7 @@
  */
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { HEROES, heroUnlocked, loadAutoLighter, loadHero, loadQuality, loadShowFps, saveAutoLighter, saveHero, saveQuality, saveShowFps, type QualityPref } from '../../lib/awaaz/heroes';
+import { HEROES, heroUnlocked, loadAutoLighter, loadHero, loadQuality, loadShowFps, saveAutoLighter, saveHero, saveHqOk, saveQuality, saveShowFps, type QualityPref } from '../../lib/awaaz/heroes';
 import { loadSound, saveSound, type SoundSettings } from '../../lib/awaaz/sound';
 import { LANGS, setLang, useAwaazT, type Lang } from '../../lib/awaaz/i18n';
 import { HATS, hatOpen, loadHat, loadStreak, saveHat } from '../../lib/awaaz/loop';
@@ -70,11 +70,12 @@ export function GameSettings({ open, onClose, totalStars }: { open: boolean; onC
         <p className="text-white/60 text-xs font-bold uppercase tracking-widest mt-5 mb-2">{t('picture')}</p>
         <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label={t('picture')}>
           {qualities.map((x) => (
-            <button key={x.id} role="radio" aria-checked={q === x.id} onClick={() => { setQ(x.id); saveQuality(x.id); setLighter(false); saveAutoLighter(false); }}
+            <button key={x.id} role="radio" aria-checked={q === x.id} onClick={() => { setQ(x.id); saveQuality(x.id); setLighter(false); saveAutoLighter(false); if (x.id === 'high') saveHqOk(false); }}
               className={`py-2.5 rounded-xl text-xs font-bold border ${q === x.id ? 'bg-amber-400 text-black border-amber-300' : 'bg-white/5 text-white border-white/10'}`}>{t(x.key)}</button>
           ))}
         </div>
 
+        {q === 'high' && <p className="text-white/60 text-[11px] mt-2">{t('qHighHint')}</p>}
         {lighter && <p className="text-amber-200/80 text-[11px] mt-2">{t('autoLighterNote')}</p>}
         <Row label={t('showSpeed')} on={fps} onChange={(v) => { setFps(v); saveShowFps(v); }} />
 

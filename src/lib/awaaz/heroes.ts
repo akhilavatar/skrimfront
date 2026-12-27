@@ -23,6 +23,13 @@ export type QualityPref = 'auto' | 'low' | 'medium' | 'high';
 const QKEY = 'awaaz_quality_v1';
 export function loadQuality(): QualityPref { try { const v = localStorage.getItem(QKEY) as QualityPref | null; return v && ['auto', 'low', 'medium', 'high'].includes(v) ? v : 'auto'; } catch { return 'auto'; } }
 export function saveQuality(q: QualityPref) { try { localStorage.setItem(QKEY, q); } catch { /* ignore */ } }
+const HQ_OK_KEY = 'awaaz_hq_ok_v1';
+/**
+ * High quality: set once the speed check passed on this device, or the player chose
+ * to keep it after a slow check. Picking High quality again clears it, so the check runs again.
+ */
+export function loadHqOk(): boolean { try { return localStorage.getItem(HQ_OK_KEY) === '1'; } catch { return false; } }
+export function saveHqOk(on: boolean) { try { localStorage.setItem(HQ_OK_KEY, on ? '1' : '0'); } catch { /* ignore */ } }
 
 // ---- speed tools (this phone only)
 const FPS_KEY = 'awaaz_show_fps_v1';

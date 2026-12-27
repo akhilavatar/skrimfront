@@ -43,7 +43,7 @@ import { LevelRoad } from '../components/awaaz/LevelRoad';
 import type { Input } from '../lib/awaaz/engine';
 import { useAwaazT } from '../lib/awaaz/i18n';
 import { GameSound, loadSound } from '../lib/awaaz/sound';
-import { heroUnlocked, loadHero, loadQuality, loadShowFps, saveAutoLighter } from '../lib/awaaz/heroes';
+import { heroUnlocked, loadHero, loadHqOk, loadQuality, loadShowFps, saveAutoLighter, saveHqOk, saveQuality } from '../lib/awaaz/heroes';
 
 const PAGE = 100;
 // the result card ignores jump keys this long after it comes up
@@ -54,6 +54,10 @@ const LIGHTER_WARMUP_S = 4;
 const LIGHTER_MIN_FPS = 30;
 const LIGHTER_SLOW_S = 4;
 const LIGHTER_GAP_S = 10;
+// High quality: a speed check over the first seconds of play (after a short warm-up)
+const HQ_CHECK_FROM_S = 1;
+const HQ_CHECK_TO_S = 6;
+const HQ_MIN_FPS = 50;
 const fmt = (n: number) => n.toLocaleString('en-IN');
 
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
@@ -491,6 +495,8 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup, 
   const fpsRef = useRef<HTMLSpanElement>(null);
   const [showFps] = useState(loadShowFps);
   const [lightNote, setLightNote] = useState(false);
+  // high quality looked slow: frames a second from the speed check (the extras are off for this level)
+  const [hqSlow, setHqSlow] = useState<number | null>(null);
 
   // Lambi Daud's background checker: which seed each stretch uses
   const runRef = useRef(run); runRef.current = run;
@@ -517,6 +523,8 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup, 
     let raf = 0, last = 0, acc = 0;
     let slowAvg = 1 / 60, slowFor = 0, frames = 0, fpsT = 0, hudT = 0, playFor = 0, lastStepAt = -LIGHTER_GAP_S;
     const autoQuality = loadQuality() === 'auto';
+    // high quality speed check: once per device, until it passes or the player keeps it
+    let hqCheck = !loadHqOk(), hqFrames = 0, hqTime = 0;
     const loop = (now: number) => {
       const s = stateRef.current;
       const rawDt = last ? (now - last) / 1000 : 0;
@@ -531,6 +539,15 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup, 
       // (play test, Dec 27: it switched on by itself on an 8 core laptop).
       if (phaseRef.current !== 'playing') playFor = 0;
       else if (!pausedRef.current && !document.hidden && rawDt > 0 && rawDt < 0.25) playFor += rawDt;
+      if (hqCheck && rendererRef.current?.hq && phaseRef.current === 'playing' && !pausedRef.current && !document.hidden && rawDt > 0 && rawDt < 0.25) {
+        if (playFor > HQ_CHECK_FROM_S && playFor <= HQ_CHECK_TO_S) { hqFrames += 1; hqTime += rawDt; }
+        else if (playFor > HQ_CHECK_TO_S && hqTime > 0) {
+          hqCheck = false;
+          const fps = hqFrames / hqTime;
+          if (fps >= HQ_MIN_FPS) saveHqOk(true);
+          else { rendererRef.current.dropExtras?.(); setHqSlow(Math.round(fps)); }
+        }
+      }
       if (autoQuality && phaseRef.current === 'playing' && !pausedRef.current && !document.hidden && rawDt > 0 && rawDt < 0.25 && playFor > LIGHTER_WARMUP_S) {
         slowAvg = slowAvg * 0.9 + rawDt * 0.1;
         slowFor = slowAvg > 1 / LIGHTER_MIN_FPS ? slowFor + rawDt : 0;
@@ -747,6 +764,15 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup, 
         {tip && <p role="status" className="absolute top-1/3 left-1/2 -translate-x-1/2 px-4 py-2 rounded-2xl bg-black/70 text-sm font-black text-white pointer-events-none text-center">{t('firstTip')}</p>}
         {toast && phase === 'playing' && <p role="status" className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-xl bg-black/70 text-xs font-bold text-amber-100 pointer-events-none whitespace-nowrap">{toast}</p>}
         {lightNote && <p role="status" className="absolute top-2 right-2 max-w-[60%] px-2 py-1 rounded-lg bg-black/60 text-[10px] text-amber-200 pointer-events-none">{t('madeLighter')}</p>}
+        {hqSlow !== null && (
+          <div role="status" className="absolute top-2 left-2 right-2 sm:left-auto sm:max-w-xs px-3 py-2 rounded-xl bg-black/75 text-[11px] text-amber-100" onPointerDown={(e) => e.stopPropagation()}>
+            <p>{t('hqSlow', { n: hqSlow })}</p>
+            <div className="flex gap-2 mt-2">
+              <button onClick={() => { saveQuality('auto'); setHqSlow(null); showToast(t('hqAutoNext')); }} className="px-3 py-1.5 rounded-lg bg-amber-400 text-black font-bold">{t('hqUseAuto')}</button>
+              <button onClick={() => { saveHqOk(true); setHqSlow(null); }} className="px-3 py-1.5 rounded-lg bg-white/10 text-white font-bold">{t('hqKeep')}</button>
+            </div>
+          </div>
+        )}
         {phase === 'ready' && !loading && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 text-center p-4">
             <p className="text-white text-2xl font-black">{endless ? 'Lambi Daud' : daily ? 'Aaj ki Daud' : levelTitle}</p>
