@@ -13,6 +13,7 @@ import { buildBackground } from './decor';
 import { buildChaserModel, buildHazardModel, clearLambertCache, lambert } from './models';
 import { isFlyer } from './skins';
 import { boxUvScale, surfaceMaterial } from './hqTextures';
+import type { Post } from './hqPost';
 
 export interface Renderer {
   draw(s: State): void; resize(): void; dispose(): void;
@@ -31,6 +32,10 @@ export interface Renderer {
 const HQ_EXPOSURE = 1.15;
 /** How dark the soft contact patches are (high quality). */
 const CONTACT_OPACITY = 0.38;
+/** How brightly shells, lamps and sparkles glow in high quality (above 1 means the soft glow picks them up). */
+const SHELL_GLOW = 1.6;
+const LAMP_GLOW = 3;
+const SPARK_GLOW = 2.2;
 
 export interface RenderOptions { quality: 'low' | 'medium' | 'high'; hero?: string; hat?: string }
 
@@ -195,18 +200,20 @@ function buildFlag(): { group: THREE.Group; cloth: THREE.Mesh } {
 }
 
 /** Dust puffs, shell sparkles and the finish burst: small pools of shapes, reused. */
-function makeEffects(scene: THREE.Scene, track: <T extends { dispose(): void }>(x: T) => T) {
+function makeEffects(scene: THREE.Scene, track: <T extends { dispose(): void }>(x: T) => T, glow = 1) {
   type P = { m: THREE.Mesh; born: number; life: number; vx: number; vy: number; vz: number; x: number; y: number; z: number; g: number; size: number };
   const dustGeo = track(new THREE.SphereGeometry(0.12, 6, 4));
   const sparkGeo = track(new THREE.OctahedronGeometry(0.07));
   const petalGeo = track(new THREE.SphereGeometry(0.09, 6, 4));
-  const pool = (geo: THREE.BufferGeometry, color: string, n: number): P[] => Array.from({ length: n }, () => {
+  const pool = (geo: THREE.BufferGeometry, color: string, n: number, bright = 1): P[] => Array.from({ length: n }, () => {
     const mat = track(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0 }));
+    // high quality: sparkles and petals are brighter than white, so the soft glow picks them up
+    if (bright !== 1) mat.color.multiplyScalar(bright);
     const m = new THREE.Mesh(geo, mat); m.visible = false; scene.add(m);
     return { m, born: -10, life: 0.4, vx: 0, vy: 0, vz: 0, x: 0, y: 0, z: 0, g: 0, size: 1 };
   });
-  const dusts = pool(dustGeo, '#e7d8c0', 12), sparks = pool(sparkGeo, '#fde047', 15);
-  const petals = [...pool(petalGeo, '#f97316', 14), ...pool(petalGeo, '#facc15', 14)];
+  const dusts = pool(dustGeo, '#e7d8c0', 12), sparks = pool(sparkGeo, '#fde047', 15, glow);
+  const petals = [...pool(petalGeo, '#f97316', 14, glow), ...pool(petalGeo, '#facc15', 14, glow)];
   let di = 0, si = 0;
   const now = () => performance.now() / 1000;
   const fire = (p: P, x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, g: number, size: number) => {
@@ -376,7 +383,10 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
 
   // kaudi shells: one shared drawing for all of them (one draw call, not hundreds)
   const shellGeo = track(new THREE.SphereGeometry(0.2, 10, 8));
-  const shellMat = track(new THREE.MeshStandardMaterial({ color: '#fff7e6', roughness: 0.3, metalness: 0.1, emissive: '#3b2f1a' }));
+  // high quality: shells glow warmly (bright enough for the soft glow to pick them up)
+  const shellMat = track(new THREE.MeshStandardMaterial(hq
+    ? { color: '#fff7e6', roughness: 0.25, metalness: 0.15, emissive: '#ffcf70', emissiveIntensity: SHELL_GLOW }
+    : { color: '#fff7e6', roughness: 0.3, metalness: 0.1, emissive: '#3b2f1a' }));
   const shellCount = Math.max(1, level.endless ? 3000 : level.kaudi.length);
   const shells = new THREE.InstancedMesh(shellGeo, shellMat, shellCount);
   shells.frustumCulled = false; // instances spread along the whole level
@@ -386,6 +396,11 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const sm = new THREE.Matrix4(), sq = new THREE.Quaternion(), sp = new THREE.Vector3(), ss = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0);
   const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
   for (let i = 0; i < shellCount; i++) shells.setMatrixAt(i, hidden);
+  // high quality: one shared glowing material for lanterns and the gate's lights
+  const glowMat = hq ? track(new THREE.MeshStandardMaterial({ color: '#fff1c2', emissive: '#ffb347', emissiveIntensity: LAMP_GLOW, roughness: 0.4 })) : null;
+  const lampGeo = hq ? track(new THREE.SphereGeometry(0.14, 12, 10)) : null;
+  const bulbGeo = hq ? track(new THREE.SphereGeometry(0.05, 8, 6)) : null;
+
   // rest spots: a chai stall and a shady mat, so the stop is easy to see
   // (built as the level grows, for Lambi Daud)
   let restsBuilt = 0;
@@ -396,6 +411,8 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
       let top = 0; for (const sd of level.solids) if (r.x0 + 1 >= sd.x && r.x0 + 1 < sd.x + sd.w && !sd.move) top = sd.y + sd.h;
       scene.add(buildRestSpot(r.x1 - r.x0, top, r.x0));
       const hut = contactBlob(3.4, 2.2); if (hut) { hut.position.set(r.x0 + (r.x1 - r.x0) / 2, top + 0.025, -1.9); scene.add(hut); }
+      // high quality: a glowing lantern hangs at the chai stall
+      if (glowMat) { const lamp = new THREE.Mesh(lampGeo!, glowMat); lamp.position.set(r.x0 + (r.x1 - r.x0) / 2 + 0.8, top + 1.55, -1.1); scene.add(lamp); }
       const bench = contactBlob(2.2, 0.9); if (bench) { bench.position.set(r.x0 + (r.x1 - r.x0) / 2 + 2.2, top + 0.025, -1.0); scene.add(bench); }
     }
   }
@@ -406,10 +423,15 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const flags = level.checkpoints.map(newFlag);
   let gateTop = 0;
   if (!level.endless) { const t = buildTorana(); let top = 0; for (const sd of level.solids) if (level.finish >= sd.x && level.finish < sd.x + sd.w) top = sd.y + sd.h; gateTop = top; t.position.set(level.finish + 0.5, top, 0); scene.add(t);
-    for (const z of [1.3, -1.3]) { const b = contactBlob(0.9, 0.9); if (b) { b.position.set(level.finish + 0.5, top + 0.025, z); scene.add(b); } } }
+    for (const z of [1.3, -1.3]) { const b = contactBlob(0.9, 0.9); if (b) { b.position.set(level.finish + 0.5, top + 0.025, z); scene.add(b); } }
+    // high quality: a string of little lights along the gate's arch
+    if (glowMat) for (let i = 0; i <= 18; i++) {
+      const a = (i / 18) * Math.PI;
+      const bulb = new THREE.Mesh(bulbGeo!, glowMat); bulb.position.set(level.finish + 0.5 + 0.22, top + 3.1 + Math.sin(a) * 1.3, Math.cos(a) * 1.3); scene.add(bulb);
+    } }
 
   // ---- little effects, all from small reused pools (nothing is made while playing)
-  const fx = makeEffects(scene, track);
+  const fx = makeEffects(scene, track, hq ? SPARK_GLOW : 1);
 
   // background: houses, trees and far hills of this world
   const background = buildBackground(scene, th, { span: span + 30, seed: level.id * 31 + 7, low, track, canvasTex });
@@ -452,9 +474,20 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     return best;
   }
 
+  // ---- high quality: the soft glow is a separate small download, loaded after the level shows
+  let post: Post | null = null, glowWanted = hq, disposed = false;
+  if (hq) {
+    import('./hqPost').then((m) => {
+      if (disposed || !glowWanted) return;
+      try { post = m.createPost(renderer, scene, camera, canvas.clientWidth || canvas.width, canvas.clientHeight || canvas.height); } catch { post = null; }
+    }).catch(() => { /* no glow: the plain picture still works */ });
+    hqSteps.push({ name: 'glow', weight: 5, off: () => { glowWanted = false; post?.dispose(); post = null; } });
+  }
+
   function resize() {
     const w = canvas.clientWidth || canvas.width, h = canvas.clientHeight || canvas.height;
     renderer.setSize(w, h, false);
+    post?.setSize(w, h);
     camera.aspect = w / h;
     // narrow phone screens: step back a little so you can see what's coming
     baseZ = camera.aspect < 1 ? 15 : 11.5;
@@ -580,7 +613,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     camera.lookAt(camX, camY - 0.6, 0);
     if (shadows) { sun.position.set(camX - 8, 14, 10); sun.target.position.set(camX, 0, 0); }
     if (rim) { rim.position.set(camX + 6, 6, -10); rim.target.position.set(camX, 1, 0); }
-    renderer.render(scene, camera);
+    if (post) post.render(); else renderer.render(scene, camera);
   }
 
   // ---- lighter picture when frames get slow: less sharp, then no shadows, then less far away
@@ -605,6 +638,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   }
 
   function dispose() {
+    disposed = true; post?.dispose(); post = null;
     disposables.forEach((d) => { try { d.dispose(); } catch { /* ignore */ } });
     scene.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose(); });
     renderer.dispose();
