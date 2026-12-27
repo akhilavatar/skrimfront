@@ -38,6 +38,7 @@ import { loadCalibration, loadMode, loadPitchCalibration, loadSettings, Micropho
 import { VoiceSetup } from '../components/awaaz/VoiceSetup';
 import { GameSettings } from '../components/awaaz/GameSettings';
 import { ShareResult } from '../components/awaaz/ShareResult';
+import { LevelRoad } from '../components/awaaz/LevelRoad';
 import type { Input } from '../lib/awaaz/engine';
 import { useAwaazT } from '../lib/awaaz/i18n';
 import { GameSound, loadSound } from '../lib/awaaz/sound';
@@ -107,6 +108,9 @@ function WorldMap({ all, onPlay, onDaily }: { all: WorldProgress; onPlay: (level
   const allDone = next >= levelsAvailable() && levelOpen(all, levelsAvailable()) && starsAt(all, levelsAvailable()) > 0;
   const th = themeFor(world);
   const { t } = useAwaazT();
+  // the levels as a winding road (default) or the old number grid
+  const [view, setView] = useState<'road' | 'grid'>(() => { try { return localStorage.getItem('awaaz_map_view_v1') === 'grid' ? 'grid' : 'road'; } catch { return 'road'; } });
+  const changeView = (v: 'road' | 'grid') => { setView(v); try { localStorage.setItem('awaaz_map_view_v1', v); } catch { /* ignore */ } };
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--bottom-nav-h)+3rem)] w-full">
@@ -145,6 +149,19 @@ function WorldMap({ all, onPlay, onDaily }: { all: WorldProgress; onPlay: (level
           <p className="flex-1 text-center text-white font-black text-sm">{t('levels')} {fmt(first)}–{fmt(last)}<span className="block text-white/55 text-[11px] font-bold">{t(newThingKey(world, planFor(first).part))}</span></p>
           <button onClick={() => setPage((p) => Math.min(pages - 1, p + 1))} disabled={page >= pages - 1} aria-label="Next levels" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30"><ChevronRight className="w-4 h-4 text-white" /></button>
         </div>
+        <div className="flex justify-end mb-2">
+          <div className="flex gap-1 p-0.5 rounded-xl bg-white/5" role="radiogroup" aria-label={t('mapView')}>
+            <button role="radio" aria-checked={view === 'road'} onClick={() => changeView('road')} className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${view === 'road' ? 'bg-white/15 text-white' : 'text-white/60'}`}>🛤️ {t('viewRoad')}</button>
+            <button role="radio" aria-checked={view === 'grid'} onClick={() => changeView('grid')} className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${view === 'grid' ? 'bg-white/15 text-white' : 'text-white/60'}`}>▦ {t('viewGrid')}</button>
+          </div>
+        </div>
+        {view === 'road' ? (
+          <LevelRoad label={t(newThingKey(world, planFor(first).part))} onPlay={onPlay}
+            stops={Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i).map((lvl) => ({
+              level: lvl, open: levelOpen(all, lvl), stars: starsAt(all, lvl), next: lvl === next,
+              boss: (lvl - base) % 100 === 0 ? chaseEmoji(worldDef(world).chasers[planFor(lvl).part]) : null,
+            }))} />
+        ) : (
         <div className="grid grid-cols-5 gap-2">
           {Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i).map((lvl) => {
             const open = levelOpen(all, lvl);
@@ -160,6 +177,7 @@ function WorldMap({ all, onPlay, onDaily }: { all: WorldProgress; onPlay: (level
             );
           })}
         </div>
+        )}
         <p className="text-center text-white/60 text-xs mt-4">{t('mapNote')}</p>
       </div>
     </div>
@@ -167,6 +185,18 @@ function WorldMap({ all, onPlay, onDaily }: { all: WorldProgress; onPlay: (level
 }
 
 // ---------------------------------------------------------------- the game
+
+/** A number that counts up from 0 (coins on the result card). */
+function CountUp({ to }: { to: number }) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    let raf = 0; const t0 = performance.now();
+    const tick = (now: number) => { const f = Math.min(1, (now - t0) / 800); setN(Math.round(to * (1 - Math.pow(1 - f, 3)))); if (f < 1) raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [to]);
+  return <>{fmt(n)}</>;
+}
 
 interface Hud { kaudi: number; hearts: number; progress: number }
 interface Result { won: boolean; stars: number; score: number; kaudi: number; total: number; reason: string }
@@ -529,6 +559,9 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
 
   // quick play from the Games list: start at once
   const [params] = useSearchParams();
+  const firstTime = params.get('first') === '1';
+  const [tip, setTip] = useState(false);
+  useEffect(() => { if (firstTime && phase === 'playing') { setTip(true); const id = setTimeout(() => setTip(false), 5000); return () => clearTimeout(id); } return undefined; }, [firstTime, phase]);
   useEffect(() => { if (params.get('quick') === '1' && open) start(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
   if (!open) {
@@ -561,8 +594,9 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
         <button onClick={pause} aria-label="Pause" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Pause className="w-4 h-4 text-white" /></button>
       </div>
       <div className="flex items-center justify-center gap-3 px-4 pb-2 text-xs font-bold">
-        <span className="flex items-center gap-0.5" aria-label={`${hud.hearts} hearts left`}>{[0, 1, 2].map((i) => <Heart key={i} className={`w-4 h-4 ${i < hud.hearts ? 'fill-red-500 text-red-500' : 'text-white/20'}`} />)}</span>
-        <span className="px-2.5 py-1 rounded-full bg-white/5 text-amber-100">🐚 {hud.kaudi}/{level.kaudi.length}</span>
+        <span className="flex items-center gap-0.5" aria-label={`${hud.hearts} hearts left`}>{[0, 1, 2].map((i) => <Heart key={i} className={`w-5 h-5 transition-transform ${i < hud.hearts ? 'fill-red-500 text-red-500' : 'text-white/20 scale-90'}`} />)}</span>
+        <span className="px-2.5 py-1 rounded-full bg-amber-400/15 text-amber-100 font-black">🐚 {hud.kaudi}/{level.kaudi.length}</span>
+        {voiceOn && phase === 'playing' && <span className="px-2 py-1 rounded-full bg-emerald-400/15 text-emerald-200 text-[11px]" aria-label="Microphone on">🎤</span>}
         <div className="flex-1 max-w-[160px] h-2 rounded-full bg-white/10 overflow-hidden" aria-hidden="true"><div className="h-full bg-amber-400" style={{ width: `${hud.progress * 100}%` }} /></div>
       </div>
       {voiceOn && phase === 'playing' && !paused && (
@@ -595,6 +629,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
         <canvas key={force2D ? 'flat' : '3d'} ref={canvasRef} className="block w-full" style={{ height: 'min(62dvh, 70vw)' }} />
         {loading && <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-white text-sm font-bold">{t('makingLevel')}</div>}
         {showFps && <span ref={fpsRef} className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/60 text-[10px] font-mono text-emerald-300 pointer-events-none" aria-hidden="true">– fps</span>}
+        {tip && <p role="status" className="absolute top-1/3 left-1/2 -translate-x-1/2 px-4 py-2 rounded-2xl bg-black/70 text-sm font-black text-white pointer-events-none text-center">{t('firstTip')}</p>}
         {toast && phase === 'playing' && <p role="status" className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-xl bg-black/70 text-xs font-bold text-amber-100 pointer-events-none whitespace-nowrap">{toast}</p>}
         {lightNote && <p role="status" className="absolute top-2 right-2 max-w-[60%] px-2 py-1 rounded-lg bg-black/60 text-[10px] text-amber-200 pointer-events-none">{t('madeLighter')}</p>}
         {phase === 'ready' && !loading && (
@@ -621,15 +656,20 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
           <div className="absolute inset-0 flex items-center justify-center bg-black/60 p-4" onPointerDown={(e) => e.stopPropagation()}>
             <div className="w-full max-w-xs rounded-3xl bg-[#0F0F17] border border-white/10 p-5 text-center">
               <p className="text-white text-xl font-black">{result.won ? t(daily ? 'runComplete' : 'cleared') : t(result.reason)}</p>
-              {result.won && <p className="text-3xl mt-1" aria-label={`${result.stars} stars`}>{'★'.repeat(result.stars)}<span className="text-white/20">{'★'.repeat(3 - result.stars)}</span></p>}
+              {result.won && (
+                <p className="text-4xl mt-1 flex justify-center gap-1" aria-label={`${result.stars} stars`}>
+                  {[0, 1, 2].map((i) => <span key={i} className={i < result.stars ? 'text-yellow-300' : 'text-white/15'} style={i < result.stars ? { animation: `awaazStar 0.4s ${0.15 + i * 0.25}s ease-out both` } : undefined}>★</span>)}
+                </p>
+              )}
+              <style>{'@keyframes awaazStar { 0% { transform: scale(0) rotate(-40deg); opacity: 0 } 70% { transform: scale(1.35) rotate(8deg); opacity: 1 } 100% { transform: scale(1) rotate(0) } }'}</style>
               <p className="text-white/70 text-sm mt-2">🐚 {result.kaudi}/{result.total} {t('kaudi')} · {fmt(result.score)} {t('points')}</p>
               {result.won && finalBoss && <p className="text-amber-300 text-base font-black mt-3">🏆 {t('finalWin')}</p>}
               <p className="text-amber-300 text-xs font-bold mt-1 min-h-4">
-                {score.saveState === 'saving' ? t('saving') : score.coinsAwarded ? `+${fmt(score.coinsAwarded)} ${t('coins')}` : score.saveState === 'failed' ? (score.saveMessage ?? 'Not saved') : ''}
+                {score.saveState === 'saving' ? t('saving') : score.coinsAwarded ? <>+<CountUp to={score.coinsAwarded} /> {t('coins')}</> : score.saveState === 'failed' ? (score.saveMessage ?? 'Not saved') : ''}
               </p>
               <div className="flex gap-2 mt-4">
                 <button onClick={() => void start()} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold flex items-center justify-center gap-1"><RefreshCw className="w-4 h-4" /> {t(result.won ? 'replay' : 'tryAgain')}</button>
-                {result.won && nextOpen && <button onClick={onNext} className="flex-1 py-3 rounded-2xl bg-amber-400 text-black font-black">{t('next')}</button>}
+                {result.won && nextOpen && <button onClick={onNext} className="flex-[1.6] py-3.5 rounded-2xl bg-amber-400 text-black text-lg font-black flex items-center justify-center gap-1">{t('next')} <ChevronRight className="w-5 h-5" /></button>}
               </div>
               {result.won && <button onClick={() => setShareOpen(true)} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📤 {t('share')}</button>}
               {daily && <button onClick={showBoard} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">{t('todaysBoard')}</button>}
@@ -671,6 +711,16 @@ export default function AwaazUchhalScreen() {
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
   useEffect(() => { reload(); }, [reload]);
   const play = (lvl: number) => nav.openLevel({ level: String(lvl) });
+  // a first-time player goes straight into level 1, with a short tip
+  useEffect(() => {
+    try {
+      if (playing < 0 && !localStorage.getItem('awaaz_seen_v1') && totalStars(cachedAll()) === 0) {
+        localStorage.setItem('awaaz_seen_v1', '1');
+        nav.openLevel({ level: '1', first: '1' });
+      } else localStorage.setItem('awaaz_seen_v1', '1');
+    } catch { /* ignore */ }
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, []);
 
   return (
     <div className="h-[100dvh] bg-[#0b0a08] flex flex-col overflow-hidden">
