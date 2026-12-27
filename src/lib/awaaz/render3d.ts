@@ -36,6 +36,10 @@ const CONTACT_OPACITY = 0.38;
 const SHELL_GLOW = 1.6;
 const LAMP_GLOW = 3;
 const SPARK_GLOW = 2.2;
+/** High quality: how strong the water shine is, and how many evening light shafts, how far apart. */
+const WATER_SHINE = 0.28;
+const SHAFT_COUNT = 5;
+const SHAFT_SPACING = 7;
 
 export interface RenderOptions { quality: 'low' | 'medium' | 'high'; hero?: string; hat?: string }
 
@@ -364,8 +368,49 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     m.position.set((z.x0 + z.x1) / 2, top + 0.03, 0); scene.add(m);
   }
   // water under everything (shows through the gaps)
-  const water = new THREE.Mesh(track(new THREE.PlaneGeometry(span + 80, 30)), track(new THREE.MeshLambertMaterial({ color: th.water })));
+  const water = new THREE.Mesh(track(new THREE.PlaneGeometry(span + 80, 30)), track(hq
+    ? new THREE.MeshStandardMaterial({ color: th.water, roughness: 0.22, metalness: 0.1 })
+    : new THREE.MeshLambertMaterial({ color: th.water })));
   water.rotation.x = -Math.PI / 2; water.position.set(span / 2, -2.2, 0); scene.add(water);
+  // high quality: a slow moving shine on the water (a cheap stand-in for a real mirror,
+  // which would draw the whole scene twice)
+  let shineTex: THREE.CanvasTexture | null = null, shine: THREE.Mesh | null = null;
+  if (hq) {
+    shineTex = track(canvasTex(128, 64, (c) => {
+      c.clearRect(0, 0, 128, 64);
+      for (let i = 0; i < 26; i++) {
+        const x = (i * 53) % 128, y = (i * 29) % 64, len = 10 + ((i * 7) % 18);
+        const g = c.createLinearGradient(x, 0, x + len, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.9)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+        c.fillStyle = g; c.fillRect(x, y, len, 1.5);
+      }
+    }));
+    shineTex.wrapS = shineTex.wrapT = THREE.RepeatWrapping;
+    shineTex.repeat.set((span + 80) / 7, 30 / 7);
+    const skyTint = new THREE.Color(skyBottom).lerp(new THREE.Color('#ffffff'), 0.4);
+    shine = new THREE.Mesh(track(new THREE.PlaneGeometry(span + 80, 30)), track(new THREE.MeshBasicMaterial({ map: shineTex, color: skyTint, transparent: true, opacity: WATER_SHINE, blending: THREE.AdditiveBlending, depthWrite: false })));
+    shine.rotation.x = -Math.PI / 2; shine.position.set(span / 2, -2.18, 0); scene.add(shine);
+    hqSteps.push({ name: 'water', weight: 1.5, off: () => { if (shine) shine.visible = false; } });
+  }
+
+  // high quality, evening levels: soft shafts of sunlight slanting down behind the path
+  // (see-through glowing shapes; real light shafts cost far too much)
+  const shafts: THREE.Mesh[] = [];
+  if (hq && evening > 0.25) {
+    const shaftTex = track(canvasTex(16, 128, (c) => {
+      const g = c.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g; c.fillRect(0, 0, 16, 128);
+      const s2 = c.createLinearGradient(0, 0, 16, 0); s2.addColorStop(0, 'rgba(0,0,0,1)'); s2.addColorStop(0.5, 'rgba(0,0,0,0)'); s2.addColorStop(1, 'rgba(0,0,0,1)');
+      c.globalCompositeOperation = 'destination-out'; c.fillStyle = s2; c.fillRect(0, 0, 16, 128);
+    }));
+    const shaftGeo = track(new THREE.PlaneGeometry(1.8, 14));
+    for (let i = 0; i < SHAFT_COUNT; i++) {
+      const m = new THREE.Mesh(shaftGeo, track(new THREE.MeshBasicMaterial({ map: shaftTex, color: '#ffd59e', transparent: true, opacity: 0.16 * evening, blending: THREE.AdditiveBlending, depthWrite: false })));
+      m.rotation.z = -0.38; m.position.set(0, 6.5, i % 2 ? -3.2 : -6);
+      m.scale.x = 0.7 + (i % 3) * 0.35;
+      shafts.push(m); scene.add(m);
+    }
+    hqSteps.push({ name: 'shafts', weight: 3, off: () => { shafts.forEach((m) => { m.visible = false; }); } });
+  }
 
   // obstacles (built when they come near)
   function buildHazard(hz: (typeof level.hazards)[number]): THREE.Object3D {
@@ -613,6 +658,14 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     camera.lookAt(camX, camY - 0.6, 0);
     if (shadows) { sun.position.set(camX - 8, 14, 10); sun.target.position.set(camX, 0, 0); }
     if (rim) { rim.position.set(camX + 6, 6, -10); rim.target.position.set(camX, 1, 0); }
+    if (shineTex) shineTex.offset.x = (t * 0.035) % 1;
+    // light shafts drift slowly past (a little parallax), and breathe a little
+    shafts.forEach((m, i) => {
+      const lane = SHAFT_SPACING * SHAFT_COUNT;
+      const off = ((((i * SHAFT_SPACING - camX * 0.35) % lane) + lane) % lane) - lane / 2;
+      m.position.x = camX + off;
+      (m.material as THREE.MeshBasicMaterial).opacity = (0.13 + 0.04 * Math.sin(t * 0.7 + i * 1.7)) * evening;
+    });
     if (post) post.render(); else renderer.render(scene, camera);
   }
 
