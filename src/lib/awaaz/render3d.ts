@@ -29,6 +29,8 @@ export interface Renderer {
 }
 /** Brightness for the filmic colours of high quality. */
 const HQ_EXPOSURE = 1.15;
+/** How dark the soft contact patches are (high quality). */
+const CONTACT_OPACITY = 0.38;
 
 export interface RenderOptions { quality: 'low' | 'medium' | 'high'; hero?: string; hat?: string }
 
@@ -280,7 +282,11 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   /** Frees one streamed object's shapes (materials are shared and freed at the end). */
   function letGo(o: THREE.Object3D) {
     scene.remove(o);
-    o.traverse((c) => { const m = c as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
+    o.traverse((c) => {
+      // contact patches share one shape (freed at the end), so they are only forgotten here
+      if (c.name === 'contact') { contactMeshes.delete(c); return; }
+      const m = c as THREE.Mesh; if (m.geometry) m.geometry.dispose();
+    });
   }
 
   // ground and planks (built when they come near)
@@ -288,6 +294,29 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const sideMat: THREE.Material = hq ? surfaceMaterial('soil', th.groundSide, level.world * 11 + 1, track) : track(lambert(th.groundSide));
   const topMat: THREE.Material = hq ? surfaceMaterial('top', th.groundTop, level.world * 11 + 2, track) : track(lambert(th.groundTop));
   const plankMat: THREE.Material = hq ? surfaceMaterial('wood', '#a16207', level.world * 11 + 3, track) : track(lambert('#a16207'));
+  // ---- high quality contact shading: soft dark patches where things meet the ground
+  // (a cheap stand-in for ambient occlusion; real screen-space shading costs too much here)
+  let contactOn = hq;
+  const contactMeshes = new Set<THREE.Object3D>();
+  const blobTex = hq ? track(canvasTex(64, 64, (c) => {
+    const g = c.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.55, 'rgba(0,0,0,0.55)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g; c.fillRect(0, 0, 64, 64);
+  })) : null;
+  const lipTex = hq ? track(canvasTex(4, 64, (c) => {
+    const g = c.createLinearGradient(0, 0, 0, 64); g.addColorStop(0, 'rgba(0,0,0,0.75)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g; c.fillRect(0, 0, 4, 64);
+  })) : null;
+  const blobMat = blobTex ? track(new THREE.MeshBasicMaterial({ map: blobTex, color: '#000000', transparent: true, opacity: CONTACT_OPACITY, depthWrite: false })) : null;
+  const lipMat = lipTex ? track(new THREE.MeshBasicMaterial({ map: lipTex, color: '#000000', transparent: true, opacity: 0.5, depthWrite: false })) : null;
+  const blobGeo = hq ? track(new THREE.PlaneGeometry(1, 1)) : null;
+  /** A soft dark patch lying on the ground, `w` wide and `d` deep. */
+  function contactBlob(w: number, d: number): THREE.Mesh | null {
+    if (!contactOn || !blobMat || !blobGeo) return null;
+    const b = new THREE.Mesh(blobGeo, blobMat); b.rotation.x = -Math.PI / 2; b.scale.set(w, d, 1); b.name = 'contact'; b.renderOrder = 1;
+    contactMeshes.add(b); return b;
+  }
+  if (hq) hqSteps.push({ name: 'contact', weight: 0.5, off: () => { contactOn = false; contactMeshes.forEach((m) => { m.visible = false; }); } });
+
   // how big one copy of each texture is, in world units
   const UNIT_SIDE = 1.6, UNIT_TOP = 1.1, UNIT_PLANK = 0.9;
   if (hq) hqSteps.push({ name: 'surfaces', weight: 2, off: () => {
@@ -306,6 +335,11 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
       const topGeo = new THREE.BoxGeometry(sd.w, 0.14, 3.02);
       if (hq) boxUvScale(topGeo, sd.w, 0.14, 3.02, UNIT_TOP);
       const top = new THREE.Mesh(topGeo, topMat); top.position.set(sd.w / 2, sd.h - 0.06, 0); grp.add(top);
+      // high quality: a soft shade under the grass lip on the front of the ground
+      if (contactOn && lipMat && blobGeo) {
+        const lip = new THREE.Mesh(blobGeo, lipMat); lip.scale.set(sd.w, Math.min(0.55, sd.h), 1);
+        lip.position.set(sd.w / 2, sd.h - 0.13 - Math.min(0.55, sd.h) / 2, 1.505); lip.name = 'contact'; contactMeshes.add(lip); grp.add(lip);
+      }
     }
     grp.position.set(sd.x, sd.y, 0);
     if (shadows) grp.traverse((o) => { o.receiveShadow = true; });
@@ -332,6 +366,9 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     m.scale.set(hz.w, hz.h, isFlyer(hz.skin) ? 1 : Math.max(0.8, hz.w * 0.8));
     m.position.set(hz.x + hz.w / 2, hz.y, 0);
     if (shadows) m.traverse((o) => { o.castShadow = true; });
+    // high quality: a soft patch under obstacles that stand on the ground (it follows the
+    // obstacle's own size, so it is drawn in the obstacle's stretched space)
+    if (!isFlyer(hz.skin)) { const b = contactBlob(1.5, 1.3); if (b) { b.position.y = 0.02 / Math.max(0.1, hz.h); m.add(b); } }
     scene.add(m);
     return m;
   }
@@ -358,6 +395,8 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
       const r = rs[restsBuilt];
       let top = 0; for (const sd of level.solids) if (r.x0 + 1 >= sd.x && r.x0 + 1 < sd.x + sd.w && !sd.move) top = sd.y + sd.h;
       scene.add(buildRestSpot(r.x1 - r.x0, top, r.x0));
+      const hut = contactBlob(3.4, 2.2); if (hut) { hut.position.set(r.x0 + (r.x1 - r.x0) / 2, top + 0.025, -1.9); scene.add(hut); }
+      const bench = contactBlob(2.2, 0.9); if (bench) { bench.position.set(r.x0 + (r.x1 - r.x0) / 2 + 2.2, top + 0.025, -1.0); scene.add(bench); }
     }
   }
   buildNewRests();
@@ -366,7 +405,8 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const newFlag = (cx: number) => { const f = buildFlag(); let top = 0; for (const sd of level.solids) if (cx >= sd.x && cx < sd.x + sd.w) top = sd.y + sd.h; f.group.position.set(cx, top, -1.1); f.group.visible = false; scene.add(f.group); return f; };
   const flags = level.checkpoints.map(newFlag);
   let gateTop = 0;
-  if (!level.endless) { const t = buildTorana(); let top = 0; for (const sd of level.solids) if (level.finish >= sd.x && level.finish < sd.x + sd.w) top = sd.y + sd.h; gateTop = top; t.position.set(level.finish + 0.5, top, 0); scene.add(t); }
+  if (!level.endless) { const t = buildTorana(); let top = 0; for (const sd of level.solids) if (level.finish >= sd.x && level.finish < sd.x + sd.w) top = sd.y + sd.h; gateTop = top; t.position.set(level.finish + 0.5, top, 0); scene.add(t);
+    for (const z of [1.3, -1.3]) { const b = contactBlob(0.9, 0.9); if (b) { b.position.set(level.finish + 0.5, top + 0.025, z); scene.add(b); } } }
 
   // ---- little effects, all from small reused pools (nothing is made while playing)
   const fx = makeEffects(scene, track);
@@ -393,7 +433,10 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   }
   if (shadows) hero.group.traverse((o) => { o.castShadow = true; });
   scene.add(hero.group);
-  const shadow = new THREE.Mesh(track(new THREE.CircleGeometry(0.35, 16)), track(new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.25 })));
+  // the hero's shadow: a soft patch in high quality (it stays under the real shadow as contact shading)
+  const shadow = hq && blobMat && blobGeo
+    ? new THREE.Mesh(track(new THREE.PlaneGeometry(0.85, 0.85)), track(new THREE.MeshBasicMaterial({ map: blobTex, color: '#000000', transparent: true, opacity: 0.45, depthWrite: false })))
+    : new THREE.Mesh(track(new THREE.CircleGeometry(0.35, 16)), track(new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.25 })));
   shadow.rotation.x = -Math.PI / 2; scene.add(shadow);
   const bull = level.chase ? buildChaserModel(level.chase.skin) : null;
   if (bull) scene.add(bull);
@@ -510,7 +553,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     hero.body.rotation.z = !h.onGround ? Math.max(-0.4, Math.min(0.3, h.vy * 0.03)) : 0;
     hero.group.visible = !(h.invulnT > 0 && Math.floor(t * 12) % 2 === 0);
     const gtop = groundTopBelow(h.x, h.y, t);
-    shadow.visible = gtop !== null && !shadows;
+    shadow.visible = gtop !== null && (!shadows || (hq && contactOn));
     if (gtop !== null) { shadow.position.set(h.x + HERO_W / 2, gtop + 0.02, 0); const k = Math.max(0.3, 1 - (h.y - gtop) * 0.2); shadow.scale.setScalar(k); }
     if (bull) bull.visible = s.chaserX > -900; // a journey's chaser only shows in its chase stretches
     if (bull && bull.visible) {
