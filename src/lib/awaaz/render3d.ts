@@ -22,7 +22,7 @@ export interface Renderer {
    */
   degrade?(): boolean;
 }
-export interface RenderOptions { quality: 'low' | 'medium' | 'high'; hero?: string }
+export interface RenderOptions { quality: 'low' | 'medium' | 'high'; hero?: string; hat?: string }
 
 function canvasTex(w: number, h: number, paint: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d')!);
@@ -100,6 +100,22 @@ export function buildHero(kind = 'kukdi'): HeroModel {
   for (const z of [0.3, -0.3]) { const w = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), white); w.scale.set(1.2, 0.6, 0.25); w.position.set(-0.04, 0.45, z); body.add(w); wings.push(w); }
   const legs = [0.1, -0.1].map((z) => { const l = leg(0.02, 0.2, z, 0.22, 0.025, orange, orange); body.add(l); return l; });
   return { group: g, body, wings, legs, head };
+}
+
+/** A hat on the hero's head (opened with a daily streak or stars). */
+export function buildHat(kind: string): THREE.Object3D | null {
+  const g = new THREE.Group();
+  if (kind === 'pagdi') {
+    const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.07, 8, 16), lambert('#f97316')); wrap.rotation.x = Math.PI / 2; g.add(wrap);
+    const top = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), lambert('#fb923c')); top.position.y = 0.02; g.add(top);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.04), lambert('#ea580c')); tail.position.set(-0.17, -0.05, 0); g.add(tail);
+    const jewel = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), lambert('#dc2626')); jewel.position.set(0.17, 0.03, 0); g.add(jewel);
+  } else if (kind === 'mukut') {
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 0.1, 14, 1, true), lambert('#facc15')); g.add(band);
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; const p = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.12, 6), lambert('#fde047')); p.position.set(Math.cos(a) * 0.13, 0.1, Math.sin(a) * 0.13); g.add(p); }
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.04), lambert('#22d3ee')); gem.position.set(0.15, 0.02, 0); g.add(gem);
+  } else return null;
+  return g;
 }
 
 function buildCharpai(): THREE.Object3D {
@@ -291,6 +307,20 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   // the hero and its shadow
   const hero = buildHero(opts.hero);
   hero.group.scale.setScalar(1.12); // a little bigger, so the hero reads well on a phone
+  {
+    const hat = opts.hat ? buildHat(opts.hat) : null;
+    if (hat) {
+      // sits on top of the head, whichever hero it is (the auto-rickshaw wears it on its roof)
+      const head = hero.head as THREE.Mesh;
+      if (opts.hero === 'auto') hat.position.set(-0.04, 0.84, 0);
+      else {
+        head.geometry.computeBoundingBox();
+        const top = head.position.y + (head.geometry.boundingBox?.max.y ?? 0.15) * head.scale.y;
+        hat.position.set(head.position.x, top - 0.02, head.position.z);
+      }
+      hero.body.add(hat);
+    }
+  }
   if (shadows) hero.group.traverse((o) => { o.castShadow = true; });
   scene.add(hero.group);
   const shadow = new THREE.Mesh(track(new THREE.CircleGeometry(0.35, 16)), track(new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.25 })));

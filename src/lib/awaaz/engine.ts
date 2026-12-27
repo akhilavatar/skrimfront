@@ -138,8 +138,16 @@ export interface State {
   chaseT0: number;
   /** carried on from a saved rest spot (no time bonus then, since the clock started at the rest spot) */
   resumed: boolean;
+  /** "Bal bal bache!": obstacles cleared by a hair (less than NEAR above them) */
+  nearMisses: number;
+  /** shells picked up in one jump; the best this run; and the bonus points they earned */
+  combo: number; bestCombo: number; comboPoints: number;
+  /** the obstacle under the hero right now (-1 = none), the closest it came, and hits before it */
+  overHz: number; overMin: number; overHits: number;
 }
-export type GameEvent = 'jump' | 'land' | 'kaudi' | 'hit' | 'fall' | 'bounce' | 'checkpoint' | 'win' | 'lose' | 'rest' | 'restart';
+/** How close (units) counts as a near miss over an obstacle. */
+export const NEAR = 0.3;
+export type GameEvent = 'jump' | 'land' | 'kaudi' | 'hit' | 'fall' | 'bounce' | 'checkpoint' | 'win' | 'lose' | 'rest' | 'restart' | 'nearmiss' | 'combo';
 
 export function newState(level: Level): State {
   return {
@@ -155,6 +163,7 @@ export function newState(level: Level): State {
     chaserX: level.chase?.zones ? -999 : level.start.x - 9,
     status: 'playing', lostReason: '', jumps: 0, events: [],
     restIndex: -1, restPoint: null, restarts: 0, chaseZone: -1, chaseT0: 0, resumed: false,
+    nearMisses: 0, combo: 0, bestCombo: 0, comboPoints: 0, overHz: -1, overMin: 99, overHits: 0,
   };
 }
 
@@ -298,7 +307,13 @@ export function step(s: State, level: Level, input: Input): void {
         h.y = p.y - hh; h.vy = 0; // bumped head
       }
     }
-    if (landed && !wasGround) s.events.push('land');
+    if (landed && !wasGround) {
+      s.events.push('land');
+      // shells picked up in one jump: 3 or more is a combo (5 points for each after the first)
+      if (s.combo >= 3) { s.comboPoints += 5 * (s.combo - 1); s.events.push('combo'); }
+      s.bestCombo = Math.max(s.bestCombo, s.combo);
+      s.combo = 0;
+    }
   }
   // still on the ground? (walked off an edge)
   if (h.onGround) {
@@ -332,6 +347,7 @@ export function step(s: State, level: Level, input: Input): void {
     const k = level.kaudi[i];
     if (overlap(h.x, h.y, HERO_W, hh, k.x - KAUDI_R, k.y - KAUDI_R, KAUDI_R * 2, KAUDI_R * 2)) {
       s.collected[i] = true; s.kaudiCount += 1; s.events.push('kaudi');
+      if (!h.onGround) s.combo += 1;
     }
   }
 
@@ -351,6 +367,23 @@ export function step(s: State, level: Level, input: Input): void {
   // ---- checkpoints
   for (const cx of level.checkpoints) {
     if (cx > s.checkpoint.x && h.x >= cx && h.onGround) { s.checkpoint = { x: cx, y: h.y }; s.events.push('checkpoint'); }
+  }
+
+  // ---- near misses: passing over an obstacle with less than NEAR to spare, without touching it
+  {
+    let under = -1;
+    if (!h.onGround) {
+      for (let i = 0; i < level.hazards.length; i++) {
+        const hz = level.hazards[i];
+        const x = hazardAt(hz, s.moverStart[i], s.t);
+        if (h.x + HERO_W > x && h.x < x + hz.w && h.y >= hz.y + hz.h - 0.05) { under = i; s.overMin = Math.min(s.overMin, h.y - (hz.y + hz.h)); break; }
+      }
+    }
+    if (under !== s.overHz) {
+      if (s.overHz >= 0 && s.overMin < NEAR && s.overMin > -0.05 && s.hits === s.overHits) { s.nearMisses += 1; s.events.push('nearmiss'); }
+      s.overHz = under; s.overHits = s.hits;
+      if (under >= 0) { const hz = level.hazards[under]; s.overMin = h.y - (hz.y + hz.h); } else s.overMin = 99;
+    }
   }
 
   // ---- hazards
@@ -435,6 +468,11 @@ function respawn(s: State, level: Level) {
   }
 }
 
+/** The time badge: finished close to running all the way (a fresh run, not carried on). */
+export function timeBadge(s: State, level: Level): boolean {
+  return s.status === 'won' && !s.resumed && s.t <= (parTime(level) - 8) * 1.12;
+}
+
 /** A good time for the level: running all the way, walking through rest spots, plus 8 seconds. */
 export function parTime(level: Level): number {
   const rest = (level.rests ?? []).reduce((t, r) => t + (r.x1 - r.x0), 0);
@@ -456,5 +494,5 @@ export function starsFor(s: State, level: Level): 0 | 1 | 2 | 3 {
 export function scoreFor(s: State, level: Level): number {
   if (s.status !== 'won') return s.kaudiCount * 10;
   const par = parTime(level);
-  return s.kaudiCount * 10 + s.hearts * 50 + (s.resumed ? 0 : Math.max(0, Math.round((par - s.t) * 10)));
+  return s.kaudiCount * 10 + s.hearts * 50 + s.nearMisses * 25 + s.comboPoints + (s.resumed ? 0 : Math.max(0, Math.round((par - s.t) * 10)));
 }
