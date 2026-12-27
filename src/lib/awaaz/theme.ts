@@ -95,3 +95,10 @@ export const THEMES: WorldTheme[] = [
 export function themeFor(world: number): WorldTheme {
   return THEMES[Math.max(0, Math.min(THEMES.length - 1, world - 1))];
 }
+
+/** 0 in the morning parts of a world (1 to 4), rising to 1 by its last part (the day goes on). */
+export function eveningOf(levelId: number): number {
+  if (levelId < 1 || levelId > 10_000) return 0.2; // today's run: a soft afternoon
+  const part = Math.floor(((levelId - 1) % 1000) / 100);
+  return Math.max(0, Math.min(1, (part - 3) / 6));
+}

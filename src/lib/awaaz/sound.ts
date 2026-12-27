@@ -135,7 +135,14 @@ export class GameSound {
         case 'checkpoint': this.reed([SCALE[0] * 2, SCALE[2] * 2], ctx.currentTime, 0.12); break;
         case 'hit': this.blip(220, 90, 0.25, 'square', 0.25); break;
         case 'fall': this.blip(500, 80, 0.5, 'sine', 0.35); break;
-        case 'win': this.stopMusic(); this.reed([SCALE[0] * 2, SCALE[2] * 2, SCALE[3] * 2, SCALE[5] * 2], ctx.currentTime, 0.16); break;
+        case 'win': {
+          this.stopMusic();
+          this.reed([SCALE[0] * 2, SCALE[2] * 2, SCALE[3] * 2, SCALE[5] * 2], ctx.currentTime, 0.16);
+          // a little dhol beat for the finish: dha · na · dha-dha · na
+          const t0 = ctx.currentTime;
+          [0, 0.18, 0.36, 0.45, 0.63].forEach((d, i) => this.drum(t0 + d, i % 2 === 0, this.master!));
+          break;
+        }
         case 'lose': this.stopMusic(); this.blip(300, 120, 0.6, 'triangle', 0.3); break;
         case 'rest': this.reed([SCALE[0] * 2, SCALE[3] * 2, SCALE[5] * 2], ctx.currentTime, 0.14); break;
         case 'restart': this.blip(440, 220, 0.4, 'sine', 0.3); break;
