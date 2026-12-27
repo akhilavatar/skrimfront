@@ -46,13 +46,22 @@ const PAGE = 100;
 const fmt = (n: number) => n.toLocaleString('en-IN');
 
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
+/** Very weak phones (2 cores or less, or 2 GB or less) get the plain 2D picture, so the game doesn't hang. */
+function weakDevice() {
+  const cores = navigator.hardwareConcurrency || 4, mem = (navigator as any).deviceMemory || 4;
+  return cores <= 2 || mem <= 2;
+}
+/**
+ * Picture quality. "Auto" never picks Cinematic (real shadows at full
+ * sharpness): that is only for players who choose it, since most phones
+ * report 8 cores and would get the heaviest picture.
+ */
 function quality(): 'low' | 'medium' | 'high' {
   const pref = loadQuality();
   if (pref !== 'auto') return pref;
   const cores = navigator.hardwareConcurrency || 4, mem = (navigator as any).deviceMemory || 4;
   if (cores <= 4 || mem <= 3) return 'low';
-  if (cores <= 6) return 'medium';
-  return 'high';
+  return 'medium';
 }
 
 /** Worlds that have levels so far (players never see a total). */
@@ -256,17 +265,29 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
     }
   }, [onNeedSetup]);
 
+  // one start at a time (a held key or quick taps used to start the level two or three times)
+  const startingRef = useRef(false);
   const start = useCallback(async () => {
+    if (startingRef.current) return;
+    startingRef.current = true;
+    try {
+    // sounds start from this tap, before the microphone question (browsers only allow sound
+    // right after a tap); quieter, and no music, in voice mode
+    soundRef.current?.dispose();
+    soundRef.current = new GameSound(loadSound(), mode === 'voice', level.world);
+    soundRef.current.start();
     let useVoice = false;
     if (mode === 'voice') {
-      if (!loadCalibration()) { onNeedSetup(); return; }
+      if (!loadCalibration()) { soundRef.current.dispose(); soundRef.current = null; onNeedSetup(); return; }
       useVoice = await micOn();
     }
     setVoiceOn(useVoice); voiceOnRef.current = useVoice;
-    // sounds start from this tap (browsers need one); quieter, and no music, in voice mode
-    soundRef.current?.dispose();
-    soundRef.current = new GameSound(loadSound(), useVoice, level.world);
-    soundRef.current.start();
+    if (!useVoice && mode === 'voice') {
+      // the mic isn't allowed: touch play, with normal sound
+      soundRef.current?.dispose();
+      soundRef.current = new GameSound(loadSound(), false, level.world);
+      soundRef.current.start();
+    }
     inputsRef.current = [];
     setVoiceBlob(null); voiceChunks.current = [];
     // only when the player ticked "add my voice": keep this level's mic sound in memory for the clip
@@ -286,6 +307,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
     finishedRef.current = false;
     (daily ? scoreDaily.beginSession : useVoice ? scoreVoice.beginSession : scoreTouch.beginSession)();
     setPhase('playing');
+    } finally { startingRef.current = false; }
   }, [level, mode, micOn, onNeedSetup, daily, addVoice, scoreDaily.beginSession, scoreVoice.beginSession, scoreTouch.beginSession]);
 
   const finish = useCallback((s: State) => {
@@ -308,14 +330,17 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
     else if (won) confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
   }, [level, levelNo, daily, onSaved, submitFinalScore, stopMic]);
 
-  // ---- picture: 3D where possible, 2D otherwise
+  // ---- picture: 3D where possible, 2D otherwise (and 2D if the 3D picture keeps failing)
+  const [force2D, setForce2D] = useState(false);
+  const drawErrors = useRef(0);
   useEffect(() => {
     const cv = canvasRef.current;
     if (!cv || !open) return;
     let cancelled = false;
     setLoading(true);
+    drawErrors.current = 0;
     const use2D = () => { if (!cancelled) { rendererRef.current = create2D(cv, level); setLoading(false); } };
-    if (hasWebGL()) {
+    if (!force2D && hasWebGL() && !weakDevice()) {
       import('../lib/awaaz/render3d').then(({ create3D }) => {
         if (cancelled) return;
         try { rendererRef.current = create3D(cv, level, { quality: quality(), hero: heroUnlocked(loadHero(), totalStars(all)) ? loadHero() : 'kukdi' }); setLoading(false); } catch { use2D(); }
@@ -324,7 +349,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
     const onResize = () => rendererRef.current?.resize();
     window.addEventListener('resize', onResize);
     return () => { cancelled = true; window.removeEventListener('resize', onResize); rendererRef.current?.dispose(); rendererRef.current = null; };
-  }, [level, open]);
+  }, [level, open, force2D]);
 
   // ---- the loop: fixed steps of 1/60 s, drawn every frame
   useEffect(() => {
@@ -352,12 +377,19 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
           acc -= DT;
         }
         soundRef.current?.play(s.events);
+        // the speaker's jump or shell sound shouldn't start another voice jump
+        if (voiceOnRef.current && decoderRef.current && s.events.some((e) => e === 'jump' || e === 'bounce' || e === 'kaudi' || e === 'checkpoint')) decoderRef.current.blockOnset(0.15);
         s.events.length = 0;
         if (s.status !== 'playing') finish(s);
         const progress = Math.max(0, Math.min(1, (s.hero.x - level.start.x) / (level.finish - level.start.x)));
         setHud((h) => (h.kaudi !== s.kaudiCount || h.hearts !== s.hearts || Math.abs(h.progress - progress) > 0.01 ? { kaudi: s.kaudiCount, hearts: s.hearts, progress } : h));
       } else acc = 0;
-      try { rendererRef.current?.draw(s); } catch { /* a broken frame shouldn't stop the game */ }
+      try { rendererRef.current?.draw(s); drawErrors.current = 0; } catch (err) {
+        // a broken frame shouldn't stop the game: say so once, and switch to the 2D picture if it keeps failing
+        if (drawErrors.current === 0) console.warn('[Awaaz Uchhal] the picture could not be drawn', err);
+        drawErrors.current += 1;
+        if (drawErrors.current === 20) setForce2D(true);
+      }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
@@ -369,6 +401,12 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
   keyRef.current = (e, down) => {
     if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
     const k = e.key;
+    // a held key repeats: only the first press counts (holding Space across the finish
+    // used to skip the result card, or restart the level)
+    if (down && e.repeat) {
+      if (k === ' ' || k === 'ArrowUp' || k === 'ArrowDown' || k === 'w' || k === 'W' || k === 's' || k === 'S') e.preventDefault();
+      return;
+    }
     if (k === ' ' || k === 'ArrowUp' || k === 'w' || k === 'W') {
       e.preventDefault();
       if (down && phaseRef.current === 'ready') { start(); return; }
@@ -465,7 +503,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext, mode, onNeedSetup }
 
       <div className="relative mx-3 rounded-3xl overflow-hidden border border-white/10 select-none" style={{ touchAction: 'none' }}
         onPointerDown={press(true)} onPointerUp={press(false)} onPointerCancel={press(false)} onPointerLeave={press(false)} onContextMenu={(e) => e.preventDefault()}>
-        <canvas ref={canvasRef} className="block w-full" style={{ height: 'min(62dvh, 70vw)' }} />
+        <canvas key={force2D ? 'flat' : '3d'} ref={canvasRef} className="block w-full" style={{ height: 'min(62dvh, 70vw)' }} />
         {loading && <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-white text-sm font-bold">{t('makingLevel')}</div>}
         {phase === 'ready' && !loading && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 text-center p-4">
