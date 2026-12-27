@@ -70,6 +70,7 @@ export class VoiceDecoder {
   private strength = 1;
   private moveHold: 0 | 1 | 2 = 0;
   private moveT = 0;
+  private loudT = 0;
   constructor(private cal: Calibration, private set: VoiceSettings) { this.floorNow = cal.floor; }
   setSettings(set: VoiceSettings) { this.set = set; }
   thresholds(): Thresholds { return thresholdsFor(this.cal, this.set, this.floorNow); }
@@ -85,11 +86,15 @@ export class VoiceDecoder {
     if (!this.loud) {
       this.quietFor += dt;
       if (db >= th.jump && this.quietFor >= 0.15) {
-        this.loud = true;
-        this.strength = Math.max(0, Math.min(1, (db - th.jump) / Math.max(3, th.top - th.jump)));
+        this.loud = true; this.loudT = 0;
+        this.strength = this.strengthOf(db, th);
       }
     } else if (db < th.jump - 4) {
       this.loud = false; this.quietFor = 0;
+    } else {
+      // the first moment of a shout is its quietest part: keep the loudest reading of its first 0.08 s
+      this.loudT += dt;
+      if (this.loudT <= ONSET) this.strength = Math.max(this.strength, this.strengthOf(db, th));
     }
     // walk / run (kept for a moment so a breath between words doesn't stop the hen)
     let move: 0 | 1 | 2 = db >= th.run ? 2 : db >= th.walk ? 1 : 0;
@@ -98,9 +103,24 @@ export class VoiceDecoder {
     if (this.loud) move = 2;
     if (this.set.blow) move = 2; // blow mode: the hen runs by itself
     const level = Math.max(0, Math.min(1, (db - (th.walk - 6)) / Math.max(6, th.top - th.walk + 6)));
-    return { move, jump: this.loud, strength: 0.6 + 0.4 * this.strength, db, level };
+    // 1 = the full jump the level checker proves; a loud shout adds up to 10% (engine.ts STRENGTH_MAX)
+    return { move, jump: this.loud, strength: 1 + 0.5 * this.strength, db, level };
+  }
+  private strengthOf(db: number, th: Thresholds): number {
+    return Math.max(0, Math.min(1, (db - th.jump) / Math.max(3, th.top - th.jump)));
+  }
+  /**
+   * The game just played one of its own sounds (a jump, a shell): for `sec`
+   * seconds a new jump can't start, so the speaker's sound in the mic
+   * doesn't make the hen jump again. A jump that is already going goes on.
+   */
+  blockOnset(sec: number) {
+    if (!this.loud) this.quietFor = Math.min(this.quietFor, 0.15 - sec);
   }
 }
+
+/** How long the start of a shout is listened to for its strength (seconds). */
+const ONSET = 0.08;
 
 // ---------------------------------------------------------------- browser part
 

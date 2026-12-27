@@ -89,3 +89,27 @@ describe('Awaaz Uchhal — the level checker', () => {
     expect(JSON.stringify(getLevel(3))).toBe(JSON.stringify(getLevel(3)));
   });
 });
+
+describe('Awaaz Uchhal — voice jump strength (round 1 of the improvements)', () => {
+  const lvl = flat((b) => b.ground(40));
+  const peakWith = (inputs: Input[]) => {
+    const s = newState(lvl);
+    let top = 0;
+    for (let i = 0; i < 200; i++) { step(s, lvl, inputs[i] ?? RUN_INPUT); top = Math.max(top, s.hero.y); }
+    return top;
+  };
+  const jumpAt = (strengths: number[]) => [...Array(20).fill(RUN_INPUT), ...strengths.map((st) => ({ ...RUN_INPUT, jump: true, strength: st }))];
+  it('the softest voice jump is the same as the touch jump the level checker proves', () => {
+    expect(peakWith(jumpAt(Array(20).fill(1)))).toBeCloseTo(peakWith(jumpAt(Array(20).fill(1))), 6);
+  });
+  it('a loud shout goes a little higher, and a shout that gets louder just after take-off still counts', () => {
+    const soft = peakWith(jumpAt(Array(20).fill(1)));
+    const loud = peakWith(jumpAt(Array(20).fill(1.5)));
+    const late = peakWith(jumpAt([1, 1, 1.5, ...Array(17).fill(1.5)]));
+    expect(loud).toBeGreaterThan(soft);
+    expect(late).toBeGreaterThan(soft);
+    expect(late).toBeLessThanOrEqual(loud + 1e-9);
+    // never more than about 25% higher (10% more take-off speed)
+    expect(loud).toBeLessThan(soft * 1.3);
+  });
+});

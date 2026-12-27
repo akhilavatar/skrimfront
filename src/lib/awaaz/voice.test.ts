@@ -76,3 +76,32 @@ describe('Awaaz Uchhal — voice control (no audio, just loudness numbers)', () 
     expect(Math.round(dbOf(s))).toBe(-6);
   });
 });
+
+describe('Awaaz Uchhal — voice fixes (round 1 of the improvements)', () => {
+  it('the softest shout is a full jump (strength 1); a loud one is up to 1.5', () => {
+    const d = new VoiceDecoder(DEFAULT_CALIBRATION, DEFAULT_SETTINGS);
+    const th = d.thresholds();
+    for (let i = 0; i < 30; i++) d.update(DEFAULT_CALIBRATION.floor, 1 / 60);
+    const f = d.update(th.jump + 0.1, 1 / 60);
+    expect(f.jump).toBe(true);
+    expect(f.strength).toBeGreaterThanOrEqual(1);
+    expect(f.strength).toBeLessThanOrEqual(1.5);
+  });
+  it('the loudest moment of the first 0.08 s sets the strength', () => {
+    const d = new VoiceDecoder(DEFAULT_CALIBRATION, DEFAULT_SETTINGS);
+    const th = d.thresholds();
+    for (let i = 0; i < 30; i++) d.update(DEFAULT_CALIBRATION.floor, 1 / 60);
+    const first = d.update(th.jump + 0.5, 1 / 60).strength;
+    const later = d.update(th.top, 1 / 60).strength;
+    expect(later).toBeGreaterThan(first);
+  });
+  it("right after the game's own sound, a new jump can't start for a moment", () => {
+    const d = new VoiceDecoder(DEFAULT_CALIBRATION, DEFAULT_SETTINGS);
+    const th = d.thresholds();
+    for (let i = 0; i < 30; i++) d.update(DEFAULT_CALIBRATION.floor, 1 / 60);
+    d.blockOnset(0.15);
+    expect(d.update(th.jump + 3, 1 / 60).jump).toBe(false);
+    for (let i = 0; i < 12; i++) d.update(DEFAULT_CALIBRATION.floor, 1 / 60);
+    expect(d.update(th.jump + 3, 1 / 60).jump).toBe(true);
+  });
+});

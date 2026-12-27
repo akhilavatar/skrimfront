@@ -287,6 +287,9 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     disposables.forEach((d) => { try { d.dispose(); } catch { /* ignore */ } });
     scene.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose(); });
     renderer.dispose();
+    // give the drawing surface back to the browser now (it only keeps a few; without this,
+    // after many levels Chrome warns "Too many active WebGL contexts" and memory grows)
+    try { renderer.forceContextLoss(); } catch { /* already gone */ }
   }
 
   return { draw, resize, dispose };

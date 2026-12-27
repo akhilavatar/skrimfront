@@ -12,7 +12,10 @@
  * - move: 0 = stand still, 1 = walk, 2 = run (touch always runs; voice: soft = walk, louder = run)
  * - jump: held or not. Pressing starts a jump; holding makes it higher, and
  *   holding while falling glides (a long shout = a long jump).
- * - strength: how hard the jump starts (touch = 1; voice = how loud, 0 to 1)
+ * - strength: how hard the jump starts. Touch = 1 (the full jump the level
+ *   checker proves). Voice = 1 to 1.5: the softest voice jump is the full jump,
+ *   a loud shout adds up to 10% more take-off speed. A shout that gets louder in
+ *   its first moment still counts (see JUMP_LATE).
  * - duck: crouch under flying things (touch only; never needed to finish a level)
  */
 
@@ -39,6 +42,8 @@ export const HEARTS = 3;
 export const CHASE_V = 5;          // a chasing bull's speed (slower than running)
 export const CHASE_DELAY = 1.5;    // seconds before the chase starts
 export const KAUDI_R = 0.35;
+export const STRENGTH_MAX = 1.5;   // the loudest voice jump (touch is 1)
+export const JUMP_LATE = 0.1;      // seconds after take-off in which a louder shout still lifts the jump
 
 export interface Input { move: 0 | 1 | 2; jump: boolean; strength: number; duck: boolean }
 export const RUN_INPUT: Input = { move: 2, jump: false, strength: 1, duck: false };
@@ -84,6 +89,8 @@ export interface Hero {
   ducking: boolean; airT: number; holdT: number; held: boolean;
   sinceGround: number; jumpBufferT: number; prevJump: boolean;
   invulnT: number; facing: 1;
+  /** the strength this jump took off with (a louder shout just after can still lift it) */
+  jumpStr: number;
 }
 export interface State {
   t: number;
@@ -110,7 +117,7 @@ export function newState(level: Level): State {
     t: 0,
     hero: {
       x: level.start.x, y: level.start.y, vx: 0, vy: 0, onGround: false, standing: -1, ducking: false,
-      airT: 0, holdT: 0, held: false, sinceGround: 0, jumpBufferT: 0, prevJump: false, invulnT: 0, facing: 1,
+      airT: 0, holdT: 0, held: false, sinceGround: 0, jumpBufferT: 0, prevJump: false, invulnT: 0, facing: 1, jumpStr: 1,
     },
     hearts: HEARTS, hits: 0, falls: 0,
     collected: level.kaudi.map(() => false), kaudiCount: 0,
@@ -163,8 +170,9 @@ export function step(s: State, level: Level, input: Input): void {
   // ---- take off
   const canJump = h.onGround || h.sinceGround < COYOTE;
   if (h.jumpBufferT > 0 && canJump && h.airT === 0) {
-    const str = Math.max(0, Math.min(1, input.strength));
+    const str = Math.max(0, Math.min(STRENGTH_MAX, input.strength));
     h.vy = JUMP_V * (0.8 + 0.2 * str);
+    h.jumpStr = str;
     h.onGround = false; h.standing = -1; h.airT = DT / 2; h.holdT = 0; h.held = true; h.jumpBufferT = 0;
     s.jumps += 1;
     s.events.push('jump');
@@ -178,6 +186,11 @@ export function step(s: State, level: Level, input: Input): void {
   // ---- vertical
   if (!h.onGround) {
     if (h.held && (!input.jump || h.holdT >= HOLD_MAX)) h.held = false;
+    // a voice shout often gets louder just after it starts: let that lift the jump a little
+    if (h.held && h.vy > 0 && h.airT < JUMP_LATE) {
+      const str = Math.max(0, Math.min(STRENGTH_MAX, input.strength));
+      if (str > h.jumpStr) { h.vy += JUMP_V * 0.2 * (str - h.jumpStr); h.jumpStr = str; }
+    }
     let g = G;
     if (h.held && h.vy > 0 && h.holdT < HOLD_RISE) g = G * HOLD_G;
     else if (h.held && h.vy <= 0) g = G * GLIDE_G;
