@@ -14,6 +14,7 @@ import { buildChaserModel, buildHazardModel, clearLambertCache, lambert } from '
 import { isFlyer } from './skins';
 import { boxUvScale, surfaceMaterial } from './hqTextures';
 import type { Post } from './hqPost';
+import { takeAll, takeHeaviest, type HqStep } from './hqSteps';
 
 export interface Renderer {
   draw(s: State): void; resize(): void; dispose(): void;
@@ -259,7 +260,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
    * The extra effects of high quality, each with a way to switch it off. The picture
    * lighter takes these away first (heaviest first), before its usual steps.
    */
-  const hqSteps: { name: string; weight: number; off: () => void }[] = [];
+  const hqSteps: HqStep[] = [];
   const scene = new THREE.Scene();
   // the day goes on across a world: morning light in the first parts, a warm evening in the last ones
   const evening = eveningOf(level.id);
@@ -671,20 +672,18 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
 
   // ---- lighter picture when frames get slow: less sharp, then no shadows, then less far away
   let lightness = 0;
+  function shadowsOff() {
+    renderer.shadowMap.enabled = false; sun.castShadow = false;
+    scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(m)) m.forEach((x) => { x.needsUpdate = true; }); else if (m) m.needsUpdate = true; });
+  }
   if (rim) hqSteps.push({ name: 'rim', weight: 1, off: () => { rim.visible = false; } });
+  if (shadows) hqSteps.push({ name: 'shadows', weight: 4, off: shadowsOff });
   function degrade(): boolean {
     // high quality: take the extra effects away first, one at a time
-    if (hqSteps.length) {
-      let i = 0; hqSteps.forEach((x, j) => { if (x.weight > hqSteps[i].weight) i = j; });
-      hqSteps.splice(i, 1)[0].off(); return true;
-    }
+    if (takeHeaviest(hqSteps)) return true;
     lightness += 1;
     if (lightness === 1) { renderer.setPixelRatio(Math.max(0.75, renderer.getPixelRatio() * 0.7)); resize(); return true; }
-    if (lightness === 2 && shadows) {
-      renderer.shadowMap.enabled = false; sun.castShadow = false;
-      scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(m)) m.forEach((x) => { x.needsUpdate = true; }); else if (m) m.needsUpdate = true; });
-      return true;
-    }
+    if (lightness === 2 && shadows && renderer.shadowMap.enabled) { shadowsOff(); return true; }
     if (lightness <= 3) { camera.far = 60; camera.updateProjectionMatrix(); (scene.fog as THREE.Fog).near = 22; (scene.fog as THREE.Fog).far = 45; return true; }
     if (lightness === 4 && renderer.getPixelRatio() > 0.6) { renderer.setPixelRatio(0.6); resize(); return true; }
     return false;
@@ -701,7 +700,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     clearLambertCache();
   }
 
-  function dropExtras() { while (hqSteps.length) hqSteps.shift()!.off(); }
+  function dropExtras() { takeAll(hqSteps); }
 
   return { draw, resize, dispose, degrade, hq, dropExtras };
 }
