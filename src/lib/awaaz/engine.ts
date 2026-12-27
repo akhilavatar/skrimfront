@@ -45,7 +45,12 @@ export const KAUDI_R = 0.35;
 export const STRENGTH_MAX = 1.5;   // the loudest voice jump (touch is 1)
 export const JUMP_LATE = 0.1;      // seconds after take-off in which a louder shout still lifts the jump
 
-export interface Input { move: 0 | 1 | 2; jump: boolean; strength: number; duck: boolean }
+export interface Input {
+  move: 0 | 1 | 2; jump: boolean; strength: number; duck: boolean;
+  /** played by voice: the mic is a moment slower than a tap, so a jump just after running off an edge still counts a little longer */
+  voice?: boolean;
+}
+export const COYOTE_VOICE = 0.15;
 export const RUN_INPUT: Input = { move: 2, jump: false, strength: 1, duck: false };
 
 /** Ground, steps, platforms: you can stand on them; running into the side stops you. */
@@ -104,6 +109,8 @@ export interface Hero {
   invulnT: number; facing: 1;
   /** the strength this jump took off with (a louder shout just after can still lift it) */
   jumpStr: number;
+  /** in the air because of a jump or a charpai (not just walked off an edge) */
+  inJump: boolean;
 }
 export interface State {
   t: number;
@@ -139,7 +146,7 @@ export function newState(level: Level): State {
     t: 0,
     hero: {
       x: level.start.x, y: level.start.y, vx: 0, vy: 0, onGround: false, standing: -1, ducking: false,
-      airT: 0, holdT: 0, held: false, sinceGround: 0, jumpBufferT: 0, prevJump: false, invulnT: 0, facing: 1, jumpStr: 1,
+      airT: 0, holdT: 0, held: false, sinceGround: 0, jumpBufferT: 0, prevJump: false, invulnT: 0, facing: 1, jumpStr: 1, inJump: false,
     },
     hearts: HEARTS, hits: 0, falls: 0,
     collected: level.kaudi.map(() => false), kaudiCount: 0,
@@ -216,11 +223,16 @@ export function step(s: State, level: Level, input: Input): void {
   }
 
   // ---- take off
-  const canJump = h.onGround || h.sinceGround < COYOTE;
-  if (h.jumpBufferT > 0 && canJump && h.airT === 0) {
+  // touch: as before (the level checker's rules). Voice: after walking off an edge, a jump still
+  // counts for COYOTE_VOICE seconds, since the mic hears a shout a moment later than a tap is felt.
+  const coyote = input.voice ? COYOTE_VOICE : COYOTE;
+  const canJump = input.voice
+    ? h.onGround || (h.sinceGround < COYOTE_VOICE && !h.inJump)
+    : (h.onGround || h.sinceGround < COYOTE) && h.airT === 0;
+  if (h.jumpBufferT > 0 && canJump) {
     const str = Math.max(0, Math.min(STRENGTH_MAX, input.strength));
     h.vy = JUMP_V * (0.8 + 0.2 * str);
-    h.jumpStr = str;
+    h.jumpStr = str; h.inJump = true;
     h.onGround = false; h.standing = -1; h.airT = DT / 2; h.holdT = 0; h.held = true; h.jumpBufferT = 0;
     s.jumps += 1;
     s.events.push('jump');
@@ -273,12 +285,12 @@ export function step(s: State, level: Level, input: Input): void {
       if (!h.onGround && h.vy <= 0 && prevY >= top - 0.05 && h.y <= top) {
         // landed on top
         if (sd.bounce) {
-          h.y = top; h.vy = BOUNCE_V; h.held = input.jump; h.holdT = HOLD_RISE; h.airT = DT / 2;
+          h.y = top; h.vy = BOUNCE_V; h.held = input.jump; h.holdT = HOLD_RISE; h.airT = DT / 2; h.inJump = true;
           s.events.push('bounce');
           landed = false;
           break;
         }
-        h.y = top; h.vy = 0; h.onGround = true; h.standing = i; h.airT = 0; h.holdT = 0; h.held = false;
+        h.y = top; h.vy = 0; h.onGround = true; h.standing = i; h.airT = 0; h.holdT = 0; h.held = false; h.inJump = false;
         landed = true;
         break;
       }
@@ -306,7 +318,7 @@ export function step(s: State, level: Level, input: Input): void {
   }
   if (h.onGround) h.sinceGround = 0; else h.sinceGround += DT;
   // first moment off the ground without jumping: airT starts counting so a buffered jump can't fire twice
-  if (!h.onGround && h.airT === 0 && h.sinceGround >= COYOTE) h.airT = DT / 2;
+  if (!h.onGround && h.airT === 0 && h.sinceGround >= coyote) h.airT = DT / 2;
 
   // ---- movers wake up when the hero comes close
   for (let i = 0; i < level.hazards.length; i++) {
@@ -416,7 +428,7 @@ function backToRest(s: State, level: Level) {
 function respawn(s: State, level: Level) {
   const h = s.hero;
   h.x = s.checkpoint.x; h.y = s.checkpoint.y + 0.01; h.vx = 0; h.vy = 0;
-  h.onGround = false; h.standing = -1; h.airT = 0; h.held = false; h.sinceGround = COYOTE;
+  h.onGround = false; h.standing = -1; h.airT = 0; h.held = false; h.sinceGround = COYOTE_VOICE; h.inJump = false;
   if (level.chase) {
     if (!level.chase.zones) s.chaserX = Math.min(s.chaserX, h.x - 9);
     else if (s.chaseZone >= 0) { s.chaserX = Math.min(s.chaserX, h.x - 9); s.chaseT0 = s.t; }

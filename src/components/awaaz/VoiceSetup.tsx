@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  calibrate, loadSettings, micSupported, Microphone, saveCalibration, saveSettings,
+  calibrate, calibrateQuick, loadSettings, micSupported, Microphone, saveCalibration, saveSettings,
   type Calibration, type Sensitivity, type VoiceSettings,
 } from '../../lib/awaaz/voice';
 import { useAwaazT } from '../../lib/awaaz/i18n';
@@ -44,7 +44,10 @@ export function VoiceSetup({ open, onClose, onReady, startAt = 'notice' }: {
 
   const updateSettings = (s: VoiceSettings) => { setSettings(s); saveSettings(s); };
 
-  const begin = async () => {
+  /** quick = about 3 seconds (quiet, then "Hey!"; the shout is learned while you play); full = the 3-step setup */
+  const [quick, setQuick] = useState(true);
+  const begin = async (fast: boolean) => {
+    setQuick(fast);
     setStep('asking');
     try {
       mic.current = new Microphone();
@@ -55,11 +58,11 @@ export function VoiceSetup({ open, onClose, onReady, startAt = 'notice' }: {
       return;
     }
     readings.current = { silence: [], normal: [], shout: [] };
-    for (const s of ['silence', 'normal', 'shout'] as const) {
+    for (const s of (fast ? ['silence', 'normal'] : ['silence', 'normal', 'shout']) as ('silence' | 'normal' | 'shout')[]) {
       setStep(s);
-      // a short beat to get ready, then about 1.2 seconds of listening
-      await new Promise((r) => setTimeout(r, s === 'silence' ? 300 : 900));
-      const until = performance.now() + 1200;
+      // a short beat to get ready, then about a second of listening
+      await new Promise((r) => setTimeout(r, s === 'silence' ? (fast ? 150 : 300) : (fast ? 600 : 900)));
+      const until = performance.now() + (fast && s === 'silence' ? 800 : 1200);
       while (performance.now() < until) {
         const db = mic.current?.read() ?? -100;
         readings.current[s].push(db);
@@ -68,7 +71,7 @@ export function VoiceSetup({ open, onClose, onReady, startAt = 'notice' }: {
       }
     }
     mic.current?.stop(); mic.current = null;
-    const c = calibrate(readings.current.silence, readings.current.normal, readings.current.shout);
+    const c = fast ? calibrateQuick(readings.current.silence, readings.current.normal) : calibrate(readings.current.silence, readings.current.normal, readings.current.shout);
     saveCalibration(c);
     setStep('done');
     onReady(c);
@@ -86,7 +89,8 @@ export function VoiceSetup({ open, onClose, onReady, startAt = 'notice' }: {
             <p className="text-white font-black text-lg mt-2">{t('playWithVoice')}</p>
             <p className="text-white/80 text-sm mt-2">{t('privacyLine')}</p>
             <p className="text-white/50 text-xs mt-2">Your phone will ask to use the microphone. It's only on while you play a level.</p>
-            <button onClick={begin} className="w-full mt-5 py-3 rounded-2xl bg-amber-400 text-black font-black">{t('turnOnMic')}</button>
+            <button onClick={() => void begin(true)} className="w-full mt-5 py-3 rounded-2xl bg-amber-400 text-black font-black">{t('turnOnMic')}</button>
+            <button onClick={() => void begin(false)} className="w-full mt-2 py-2 rounded-2xl bg-white/5 text-white/80 text-xs font-bold">{t('fineTune')}</button>
             <button onClick={onClose} className="w-full mt-2 py-2.5 rounded-2xl text-white/70 text-sm font-bold">{t('useTouch')}</button>
           </>
         ) : step === 'asking' ? (
@@ -110,7 +114,7 @@ export function VoiceSetup({ open, onClose, onReady, startAt = 'notice' }: {
           </>
         ) : (
           <>
-            <p className="text-white/50 text-xs font-bold uppercase tracking-widest">Step {step === 'silence' ? 1 : step === 'normal' ? 2 : 3} of 3</p>
+            <p className="text-white/50 text-xs font-bold uppercase tracking-widest">Step {step === 'silence' ? 1 : step === 'normal' ? 2 : 3} of {quick ? 2 : 3}</p>
             <p className="text-white font-black text-lg mt-1">{t(STEP_TEXT[step].title)}</p>
             <p className="text-white/60 text-sm mt-1">{STEP_TEXT[step].line}</p>
             <div className="h-3 rounded-full bg-white/10 mt-5 overflow-hidden" aria-hidden="true"><div className="h-full bg-amber-400 transition-[width] duration-75" style={{ width: `${meter * 100}%` }} /></div>
@@ -124,6 +128,7 @@ export function VoiceSetup({ open, onClose, onReady, startAt = 'notice' }: {
 }
 
 function Settings({ settings, onChange, onSetupAgain, onClose }: { settings: VoiceSettings; onChange: (s: VoiceSettings) => void; onSetupAgain: () => void; onClose: () => void }) {
+  const { t } = useAwaazT();
   const sens: { id: Sensitivity; label: string }[] = [{ id: 'quiet', label: 'Quiet room' }, { id: 'normal', label: 'Normal' }, { id: 'noisy', label: 'Noisy street' }];
   return (
     <>
@@ -137,6 +142,7 @@ function Settings({ settings, onChange, onSetupAgain, onClose }: { settings: Voi
       </div>
       <Toggle label="Whisper mode" hint="Much softer sounds work. For public places, night time, or if shouting is hard." on={settings.whisper} onChange={(v) => onChange({ ...settings, whisper: v })} />
       <Toggle label="Blow mode" hint="The hen runs by itself; blow into the mic (or make any loud sound) to jump." on={settings.blow} onChange={(v) => onChange({ ...settings, blow: v })} />
+      <Toggle label={t('autoRunChase')} hint={t('autoRunChaseHint')} on={settings.autoRunChase} onChange={(v) => onChange({ ...settings, autoRunChase: v })} />
       <p className="text-white/50 text-[11px] mt-3">In a noisy place, earphones with a mic work best.</p>
       <button onClick={onSetupAgain} className="w-full mt-4 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">Set up my voice again</button>
       <button onClick={onClose} className="w-full mt-2 py-3 rounded-2xl bg-amber-400 text-black font-black">Done</button>

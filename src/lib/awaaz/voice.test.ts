@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calibrate, dbOf, DEFAULT_CALIBRATION, DEFAULT_SETTINGS, thresholdsFor, VoiceDecoder } from './voice';
+import { calibrate, calibrateQuick, dbOf, DEFAULT_CALIBRATION, DEFAULT_SETTINGS, thresholdsFor, VoiceDecoder } from './voice';
 
 const cal = { floor: -60, normal: -30, shout: -15 };
 const feed = (d: VoiceDecoder, db: number, seconds: number) => { let f = d.update(db, 1 / 60); for (let t = 1 / 60; t < seconds; t += 1 / 60) f = d.update(db, 1 / 60); return f; };
@@ -103,5 +103,32 @@ describe('Awaaz Uchhal — voice fixes (round 1 of the improvements)', () => {
     expect(d.update(th.jump + 3, 1 / 60).jump).toBe(false);
     for (let i = 0; i < 12; i++) d.update(DEFAULT_CALIBRATION.floor, 1 / 60);
     expect(d.update(th.jump + 3, 1 / 60).jump).toBe(true);
+  });
+});
+
+describe('Awaaz Uchhal — better voice control (round 4 of the improvements)', () => {
+  it('the loudness bar marks: walk before run before jump', () => {
+    const m = new VoiceDecoder(DEFAULT_CALIBRATION, DEFAULT_SETTINGS).marks();
+    expect(m.walk).toBeLessThan(m.run);
+    expect(m.run).toBeLessThan(m.jump);
+    expect(m.jump).toBeLessThan(1);
+  });
+  it('the quick setup guesses the shout 10 dB above "Hey!"', () => {
+    const c = calibrateQuick(Array(30).fill(-58), Array(30).fill(-30));
+    expect(c.floor).toBe(-58);
+    expect(c.shout).toBeGreaterThan(c.normal + 5);
+  });
+  it('your real shout is learned while you play', () => {
+    const d = new VoiceDecoder({ floor: -60, normal: -32, shout: -22 }, DEFAULT_SETTINGS);
+    const th = d.thresholds();
+    for (let k = 0; k < 6; k++) {
+      for (let i = 0; i < 20; i++) d.update(-60, 1 / 60);
+      for (let i = 0; i < 10; i++) d.update(-8, 1 / 60);
+    }
+    for (let i = 0; i < 20; i++) d.update(-60, 1 / 60);
+    const c = d.learned();
+    expect(c).not.toBe(null);
+    expect(c!.shout).toBeGreaterThan(-22);
+    expect(th.jump).toBeLessThan(-8);
   });
 });
