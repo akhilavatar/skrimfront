@@ -33,6 +33,8 @@ export function buildVeer(): VeerModel {
   const g = new THREE.Group();
   const body = new THREE.Group(); g.add(body);
   const fur = lambert('#8b5a2b'), face = lambert('#f1c27d'), dark = lambert('#111827');
+  // a little warm light through the fur and the face (a cheap stand-in for subsurface scattering)
+  fur.emissive.set('#2a1408'); face.emissive.set('#3d2410');
   // a bright saffron headband that glows a little, so Veer is easy to find on screen
   const band = new THREE.MeshLambertMaterial({ color: '#fb923c', emissive: '#ea580c', emissiveIntensity: 0.55 });
   const torso = put(body, ball(0.26, 12), fur, 0, 0.5, 0); torso.scale.set(0.95, 1.15, 0.85);
@@ -259,7 +261,7 @@ export function buildHook(skin: 'branch' | 'rope' | 'bell', trunk: string, leaf:
   if (skin === 'rope') {
     const r = put(g, cyl(0.04, 0.04, 6, 5), '#a16207', 0, 3, 0); r.name = 'rope';
     put(g, new THREE.TorusGeometry(0.14, 0.035, 5, 12), '#92400e', 0, 0, 0);
-    put(g, ball(0.6, 8), leaf, 0, 6.2, 0).scale.set(2, 0.8, 1.2);
+    const top = put(g, ball(0.6, 8), leaf, 0, 6.2, 0); top.scale.set(2, 0.8, 1.2); top.userData.leaf = true;
   } else if (skin === 'branch') {
     put(g, cyl(0.25, 0.32, 9, 8), trunk, -1.6, -2.5, -0.6);
     const b = put(g, cyl(0.08, 0.12, 2, 6), trunk, -0.7, 0.12, -0.3); b.rotation.z = Math.PI / 2 - 0.15;
@@ -302,11 +304,13 @@ export function buildBackground(scene: THREE.Scene, span: number, seed: number, 
   let r = seed >>> 0;
   const rnd = () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; };
   const trunkMat = lambert(trunk), leafMats = [lambert(leaf), lambert('#166534'), lambert('#65a30d')];
+  for (const m of leafMats) m.userData.leaf = true;
   const step = low ? 5 : 3;
   for (let x = -10; x < span; x += step + rnd() * 2) {
     const z = -4 - rnd() * 8, h = 4 + rnd() * 5;
     put(scene, cyl(0.25, 0.4, h, 6), trunkMat, x, h / 2 - 1, z);
     const c = put(scene, ball(1.5 + rnd(), 8), leafMats[Math.floor(rnd() * 3)], x, h, z); c.scale.set(1.3, 1, 1);
+    c.userData.leaf = true; c.userData.sway = 0.035; c.userData.phase = x * 0.37; c.userData.rz = 0;
     if (!low && rnd() < 0.5) { const v = put(scene, cyl(0.02, 0.02, h * 0.6, 4), '#365314', x + 0.6, h * 0.65, z + 0.5); v.rotation.z = 0.05; }
   }
   for (let x = -20; x < span + 20; x += 18) {

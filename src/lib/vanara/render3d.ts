@@ -9,6 +9,7 @@ import { addOutline, addSmile, buildAlert, buildLockStone, buildCage, buildCrack
 import { fruitOf } from './fruits';
 import { createParticles } from './particles';
 import { shakeFor } from './feel';
+import { aoBox, contactShadow, farLayer, glowThrough, gradeOf, surfaceTextures, swayAll, tileBox, markSway } from './look';
 import { BASE_SIZE, bossBaseSize, buildBoss, buildCreature, buildHazard, lookOf } from './looks';
 import { buildScenery } from './scenery';
 import { ELEMENT_COLORS, WEAPONS } from './weapons';
@@ -35,14 +36,19 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1.25 : opts.quality === 'medium' ? 1.75 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  // filmic colours: bright things roll off softly instead of clipping, darks keep their colour
+  const grade = gradeOf(level.kingdom);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = grade.exposure;
   const scene = new THREE.Scene();
   scene.background = canvasTex(4, 256, (c) => { const gr = c.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, th.sky[0]); gr.addColorStop(1, th.sky[1]); c.fillStyle = gr; c.fillRect(0, 0, 4, 256); });
   scene.fog = new THREE.Fog(th.fog, 28, low ? 55 : 80);
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
-  scene.add(new THREE.HemisphereLight('#ffffff', '#6b4423', 1.1));
-  const sun = new THREE.DirectionalLight('#fff7e0', 1.3); sun.position.set(-8, 14, 10); scene.add(sun); scene.add(sun.target);
+  // the kingdom's light: sky fill, the sun (key light) and a cool light from behind (rim)
+  scene.add(new THREE.HemisphereLight(grade.hemi[0], grade.hemi[1], grade.hemi[2]));
+  const sun = new THREE.DirectionalLight(grade.sun[0], grade.sun[1]); sun.position.set(-8, 14, 10); scene.add(sun); scene.add(sun.target);
   // a cool light from behind: a soft bright edge on Veer and the creatures, so they stand out from the ground
-  const rim = new THREE.DirectionalLight('#cfe8ff', 0.7); rim.position.set(6, 5, -12); scene.add(rim);
+  const rim = new THREE.DirectionalLight(grade.rim[0], grade.rim[1]); rim.position.set(6, 5, -12); scene.add(rim);
   let shadows = opts.quality === 'high';
   if (shadows) {
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -51,7 +57,11 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   }
 
   // ground, rocks, branches, logs
-  const sideMat = lambert(th.groundSide), topMat = lambert(th.groundTop), rockMat = lambert('#78716c'), woodMat = lambert(th.trunk);
+  // small textures drawn in code; colours live in the textures, shading in the vertex colours (baked AO)
+  const tx = surfaceTextures(th, grade.surface, low ? 64 : 128);
+  const sideMat = new THREE.MeshLambertMaterial({ map: tx.side, vertexColors: true }), topMat = new THREE.MeshLambertMaterial({ map: tx.top });
+  const rockMat = new THREE.MeshLambertMaterial({ map: tx.rock }), woodMat = new THREE.MeshLambertMaterial({ map: tx.bark });
+  const swaying: THREE.Object3D[] = [];
   const solidMeshes = level.solids.map((sd) => {
     const grp = new THREE.Group();
     if (sd.skin === 'bridge') {
@@ -82,12 +92,16 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
       grp.add(buildCrackWall(sd.w, sd.h));
     } else if (sd.skin === 'rock' || sd.skin === 'hay' || sd.skin === 'crate') {
       const mat = sd.skin === 'hay' ? lambert('#eab308') : sd.skin === 'crate' ? lambert('#a16207') : rockMat;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(sd.w, sd.h, 1.6), mat); m.position.set(sd.w / 2, sd.h / 2, 0); grp.add(m);
+      const rg = new THREE.BoxGeometry(sd.w, sd.h, 1.6); if (sd.skin === 'rock') tileBox(rg, sd.w, sd.h, 1.6, 1.5);
+      const m = new THREE.Mesh(rg, mat); m.position.set(sd.w / 2, sd.h / 2, 0); grp.add(m);
+      const cs = contactShadow(sd.w * 1.5, 0.3); cs.position.set(sd.w / 2, 0.02, 0.3); grp.add(cs);
       if (sd.skin === 'hay') for (let y = 0.3; y < sd.h; y += 0.45) { const band = new THREE.Mesh(new THREE.BoxGeometry(sd.w + 0.02, 0.05, 1.62), lambert('#a16207')); band.position.set(sd.w / 2, y, 0); grp.add(band); }
     } else {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(sd.w, sd.h, 3), sideMat); m.position.set(sd.w / 2, sd.h / 2, 0); grp.add(m);
-      const top = new THREE.Mesh(new THREE.BoxGeometry(sd.w, 0.16, 3.02), sd.skin === 'quicksand' ? lambert('#b45309') : sd.skin === 'ice' ? new THREE.MeshStandardMaterial({ color: '#bae6fd', roughness: 0.15, metalness: 0.1 }) : topMat); top.position.set(sd.w / 2, sd.h - 0.07, 0); grp.add(top);
-      if (!low) for (let x = 0.4; x < sd.w; x += 1.1) { const g = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.3, 4), topMat); g.position.set(x, sd.h + 0.1, 1.2 - (x % 2)); grp.add(g); }
+      const sideGeo = new THREE.BoxGeometry(sd.w, sd.h, 3); tileBox(sideGeo, sd.w, sd.h, 3, 2); aoBox(sideGeo, 0.42);
+      const m = new THREE.Mesh(sideGeo, sideMat); m.position.set(sd.w / 2, sd.h / 2, 0); grp.add(m);
+      const topGeo = new THREE.BoxGeometry(sd.w, 0.16, 3.02); tileBox(topGeo, sd.w, 0.16, 3.02, 2);
+      const top = new THREE.Mesh(topGeo, sd.skin === 'quicksand' ? lambert('#b45309') : sd.skin === 'ice' ? new THREE.MeshStandardMaterial({ color: '#bae6fd', roughness: 0.15, metalness: 0.1 }) : topMat); top.position.set(sd.w / 2, sd.h - 0.07, 0); grp.add(top);
+      if (!low) for (let x = 0.4; x < sd.w; x += 1.1) { const g = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.3, 4), topMat); g.position.set(x, sd.h + 0.1, 1.2 - (x % 2)); grp.add(g); markSway(g, 0.18); swaying.push(g); }
     }
     grp.position.set(sd.x, sd.y, 0);
     if (shadows) grp.traverse((o) => { o.receiveShadow = true; });
@@ -139,6 +153,8 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     if (shadows) m.traverse((o) => { o.castShadow = true; });
     scene.add(m); return m;
   });
+  // a soft contact shadow under each creature on the ground
+  const creatureShadows = level.creatures.map((c) => { if (c.fly) return null; const cs = contactShadow(c.w * 1.4, 0.32); scene.add(cs); return cs; });
   // a "!" over a creature that is about to run at Veer
   const alerts = level.creatures.map((c) => { const a = buildAlert(); a.visible = false; scene.add(a); return a; });
   const calmShown = level.creatures.map(() => false);
@@ -153,6 +169,13 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const flags = level.checkpoints.map((cp) => { const f = buildFlag(); f.group.position.set(cp.x, cp.y, -1.1); scene.add(f.group); return f; });
   const gate = buildGate(); gate.group.position.set(level.finish.x, level.finish.y, 0); scene.add(gate.group);
   buildScenery(scene, level.kingdom, level.finish.x + 30, level.id * 31 + 7, low);
+  // light through leaves, and the wind in the tree tops (parts the scenery marked)
+  scene.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (o.userData.sway !== undefined && !swaying.includes(o)) swaying.push(o);
+    if (o.userData.leaf && mesh.material) glowThrough(mesh.material as THREE.Material);
+  });
+  const far = farLayer(th, grade); scene.add(far.mesh);
 
   // little flying bits (one draw call); fewer on lighter pictures
   const particles = createParticles(scene, low ? 30 : opts.quality === 'medium' ? 60 : 100);
@@ -248,6 +271,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
       const dx = h.x + HERO_W / 2 - (c.x + def.w / 2);
       const alert = !c.calmed && c.stunT <= 0 && !def.fly && Math.abs(dx) < 3.5 && Math.abs(h.y - c.y) < 1.2 && Math.sign(dx) === c.dir;
       alerts[i].visible = alert;
+      const cs = creatureShadows[i]; if (cs) cs.position.set(c.x + def.w / 2, c.y + 0.02, 0);
       if (alert) { alerts[i].position.set(c.x + def.w / 2, c.y + def.h + 0.35 + Math.abs(Math.sin(t * 8)) * 0.06, 0.2); }
       // calmed: sits down, gives a little hop now and then, and waves a front leg
       if (c.calmed) {
@@ -402,6 +426,8 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     shakeAmp *= Math.pow(0.0015, fdt);
     const shx = shakeAmp > 0.005 ? Math.sin(t * 97) * shakeAmp : 0, shy = shakeAmp > 0.005 ? Math.cos(t * 83) * shakeAmp : 0;
     camera.position.x = camX + shx; camera.position.y = camY + 0.8 + shy;
+    far.update(camX, camY);
+    if (fdt > 0) swayAll(swaying, t);
     camera.lookAt(camX + shx * 0.5, camY - 0.5 + shy * 0.5, 0);
     if (shadows) { sun.position.set(camX - 8, 14, 10); sun.target.position.set(camX, 0, 0); }
     renderer.render(scene, camera);

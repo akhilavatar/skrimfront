@@ -27,7 +27,7 @@ function gramya(scene: THREE.Scene, span: number, r: Rnd, low: boolean) {
       put(scene, box(0.5, 0.9, 0.05), lambert('#78350f'), x, 0.45 - 0.5, z + 0.92);
     } else if (kind < 0.75) {
       const h = 3 + r() * 2; put(scene, cyl(0.25, 0.35, h, 6), trunk, x, h / 2 - 1, z);
-      const c = put(scene, ball(1.6 + r() * 0.6, 8), leaf, x, h, z); c.scale.set(1.3, 0.9, 1);
+      const c = put(scene, ball(1.6 + r() * 0.6, 8), leaf, x, h, z); c.scale.set(1.3, 0.9, 1); c.userData.leaf = true; c.userData.sway = 0.035; c.userData.phase = x * 0.37; c.userData.rz = 0;
       if (!low) for (let i = 0; i < 4; i++) put(scene, ball(0.12, 6), mango, x + Math.cos(i * 1.7) * 1.2, h - 0.6, z + 0.9);
     } else if (kind < 0.88) {
       put(scene, cyl(0.8, 0.8, 0.7, 12), lambert('#a8a29e'), x, 0.35 - 0.5, z);
@@ -94,7 +94,7 @@ function himadri(scene: THREE.Scene, span: number, r: Rnd, low: boolean) {
   for (let x = -10; x < span; x += (low ? 7 : 4) + r() * 3) {
     const z = -5 - r() * 7, h = 2 + r() * 2;
     put(scene, cyl(0.12, 0.15, 0.8, 5), lambert('#57534e'), x, -0.1, z);
-    put(scene, cone(0.9, h, 7), pine, x, h / 2 + 0.2, z);
+    const pn = put(scene, cone(0.9, h, 7), pine, x, h / 2 + 0.2, z); pn.userData.leaf = true; pn.userData.sway = 0.02; pn.userData.phase = x * 0.37; pn.userData.rz = 0;
     put(scene, cone(0.55, h * 0.35, 7), snow, x, h * 0.85 + 0.2, z);
   }
   if (!low) for (let x = 10; x < span; x += 40 + r() * 20) {
@@ -113,7 +113,7 @@ function sagarika(scene: THREE.Scene, span: number, r: Rnd, low: boolean) {
   for (let x = -8; x < span; x += (low ? 9 : 5) + r() * 4) {
     const z = -4 - r() * 5, h = 3 + r() * 1.5;
     const t = put(scene, cyl(0.12, 0.18, h, 6), trunk, x, h / 2 - 0.6, z); t.rotation.z = (r() - 0.5) * 0.3;
-    for (let i = 0; i < 5; i++) { const f = put(scene, box(1.6, 0.06, 0.35), frond, x + Math.cos(i * 1.26) * 0.7, h - 0.5, z + Math.sin(i * 1.26) * 0.7); f.rotation.y = -i * 1.26; f.rotation.z = -0.35; }
+    for (let i = 0; i < 5; i++) { const f = put(scene, box(1.6, 0.06, 0.35), frond, x + Math.cos(i * 1.26) * 0.7, h - 0.5, z + Math.sin(i * 1.26) * 0.7); f.rotation.y = -i * 1.26; f.rotation.z = -0.35; f.userData.leaf = true; f.userData.sway = 0.08; f.userData.phase = x * 0.37 + i; f.userData.rz = -0.35; }
   }
   for (let x = 40; x < span; x += 120) {
     put(scene, cyl(0.8, 1.2, 8, 10), lambert('#f8fafc'), x, 3, -30);
@@ -177,7 +177,7 @@ function akashlok(scene: THREE.Scene, span: number, r: Rnd, low: boolean) {
     const z = -20 - r() * 12, y = 2 + r() * 8;
     const isl = put(scene, cone(2, 3, 7), rock, x, y, z); isl.rotation.x = Math.PI;
     put(scene, cyl(2, 2, 0.3, 10), lambert('#4ade80'), x, y + 1.6, z);
-    if (!low) { put(scene, cyl(0.1, 0.12, 1, 5), lambert('#78350f'), x + 0.5, y + 2.2, z); put(scene, ball(0.6, 7), tree, x + 0.5, y + 2.9, z); }
+    if (!low) { put(scene, cyl(0.1, 0.12, 1, 5), lambert('#78350f'), x + 0.5, y + 2.2, z); const tt = put(scene, ball(0.6, 7), tree, x + 0.5, y + 2.9, z); tt.userData.leaf = true; tt.userData.sway = 0.04; tt.userData.phase = x; tt.userData.rz = 0; }
   }
 }
 
