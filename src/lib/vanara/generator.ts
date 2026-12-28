@@ -80,6 +80,18 @@ export const PIECES: Piece[] = [
   { name: 'ropeOverWalker', tier: 3, make: (b, k, r) => { b.ground(4); b.hook(1.5, 4.6, 'rope'); b.ground(12).creature(k.walker, 1, 11).thorns(5, 2).shells(3, 4, 2.6); } },
   { name: 'flyerRope', tier: 3, make: (b, k, r) => { b.hook(1.8, 4.3, 'rope').gap(10).ground(9).creature(k.flyer, 1, 8).arc(-8, 7, 2, 5); } },
   { name: 'bellSwing', tier: 3, make: (b, k, r) => { const h = b.top; b.ground(4); b.hook(1.6, h + 4.8, 'bell'); b.gap(9).ground(6, h + 1.8).shells(1, 3); b.ground(6, h); } },
+  // round 7: shared pieces for every kingdom (each uses the kingdom's own creatures and hooks)
+  { name: 'stepStones', tier: 1, make: (b, k, r) => { const h = b.top; b.ground(3); for (let i = 0; i < 3; i++) b.gap(1.9 + r() * 0.5).ground(1.6, h + (i % 2) * 0.5).shells(0.3, 1, 0.9); b.gap(2).ground(5, h); } },
+  { name: 'treeTops', tier: 1, make: (b, k, r) => { const h = b.top; b.ground(3); b.ground(4, h + 1.6).shells(1, 3); b.gap(3.2 + r() * 0.6).ground(4, h + 1.6).arc(-3.6, 3.6, 1.2, 3); b.ground(5, h); } },
+  { name: 'hiddenFruit', tier: 1, make: (b, k, r) => { b.ground(12).branch(4, 3.2, 3.2).shells(4.3, 4, 3.6, 0.75).fruit(1, 0.7); } },
+  { name: 'bobbingLog', tier: 1, make: (b, k, r) => { b.log(1.5, b.top + 0.2, 2.6, 0, 0.8, 3.5, r() * 6).gap(6.5).ground(7).shellAt(b.x - 7 - 3.2, b.top + 1.8); } },
+  { name: 'waterfallClimb', tier: 2, make: (b, k, r) => { const h = b.top; b.ground(9).branch(1.5, h + 1.8, 2.4).branch(4.5, h + 3.4, 2.4).branch(1.5, h + 5, 2.4).shells(1.9, 2, 2.4, 0.9).shells(4.9, 2, 4, 0.9).shells(1.9, 2, 5.6, 0.9); b.ground(6, h + 4.6).fruit(2.5); b.ground(3, h + 2.4); b.ground(5, h); } },
+  { name: 'fallingBridge', tier: 2, make: (b, k, r) => { b.log(0.8, b.top + 0.1, 2, 0, 0.6, 2.6, 0, 'bridge').log(3.6, b.top + 0.1, 2, 0, 0.6, 2.6, 2, 'bridge').log(6.4, b.top + 0.1, 2, 0, 0.6, 2.6, 4, 'bridge').gap(9).ground(7).arc(-8.5, 8, 1.4, 6); } },
+  { name: 'stampede', tier: 2, make: (b, k, r) => { const h = b.top; b.ground(20).creature(k.walker, 2, 19).rock(6, 1.2, 1.3).rock(13, 1.2, 1.3).shells(6.2, 2, 1.9).shells(13.2, 2, 1.9); b.ground(3, h); } },
+  { name: 'ropeToLedge', tier: 2, make: (b, k, r) => { const h = b.top; b.hook(1.8, h + 4.6, pick(r, k.hooks)).gap(9).ground(6, h + 1.4).shells(1, 3); b.ground(5, h); } },
+  { name: 'flyerSwarm', tier: 3, make: (b, k, r) => { b.ground(18).creature(k.flyer, 2, 9).creature(k.flyer, 9, 17).thorns(8, 1.4).arc(7, 3.4, 1.6, 4); } },
+  { name: 'armoredLedge', tier: 3, make: (b, k, r, d) => { const g = gapPlain(r, d); b.gap(g).ground(12).creature(k.armored, 3, 11).shells(1, 3, 1.4); } },
+  { name: 'gauntletRun', tier: 3, make: (b, k, r) => { const h = b.top; b.ground(10).creature(k.low, 2, 9); b.gap(2.2).ground(10).creature(k.walker, 2, 9).thorns(9.2, 0.6); b.ground(4, h).fruit(2); } },
   // Kingdom 2, Gramya: haystacks to hop, bullock carts across streams, mango groves
   { name: 'haystacks', tier: 1, kingdoms: [2], make: (b, k, r) => { b.ground(16).rock(2, 1.4, 1.2, 'hay').rock(6, 1.4, 2.2, 'hay').rock(10, 1.4, 1.2, 'hay').shells(2.2, 2, 1.6).shells(6.2, 2, 2.6).shells(10.2, 2, 1.6); } },
   { name: 'bullockCart', tier: 1, kingdoms: [2], make: (b, k, r) => { const g = between(r, 9.5, 11.5); b.log(1, b.top + 0.6, 2.6, 3, 0, 5, r() * 6, 'cart').gap(g).ground(8); b.shellAt(b.x - 8 - g / 2, 1.4); } },
@@ -141,23 +153,47 @@ export const TEACH_FLAGS_UNTIL = 20;
 export const FRIEND_INTRO: Record<string, number> = { haathi: 31, mor: 61, bagh: 121, saras: 201 };
 
 export interface LevelPlan { kingdom: number; local: number; part: number; breather: boolean; challenge: boolean; d: number }
+/**
+ * How hard a level of a kingdom is, 0 to 1: it climbs quickly through the
+ * first 100 levels (where most players spend their time before the next
+ * kingdom opens), then slowly to the kingdom's end. Later kingdoms start a
+ * little harder.
+ */
+export function difficulty(local: number, kingdom: number): number {
+  const inK = local <= 100 ? 0.6 * (local - 1) / 99 : 0.6 + 0.4 * (local - 100) / 900;
+  return Math.min(1, inK + (kingdom - 1) * 0.04);
+}
+/** Harder pieces join early now: tier 2 from level 31 of a kingdom, tier 3 from level 81. */
+export const TIER2_FROM = 31, TIER3_FROM = 81;
 export function planFor(level: number): LevelPlan {
   const kingdom = Math.ceil(level / KINGDOM_SIZE);
   const local = level - (kingdom - 1) * KINGDOM_SIZE;
   const part = Math.floor((local - 1) / 100);
-  return { kingdom, local, part, breather: local % 5 === 0 && local % 10 !== 0, challenge: local % 10 === 0, d: Math.min(1, (local - 1) / 999 + (kingdom - 1) * 0.04) };
+  return { kingdom, local, part, breather: local % 5 === 0 && local % 10 !== 0, challenge: local % 10 === 0, d: difficulty(local, kingdom) };
 }
 
 export function seedFor(level: number, skip: number): number { return level * 7919 + skip * 104729 + 12345; }
 
-const NAMES = ['Van Path', 'Bel Jhool', 'Kaanto ka Raasta', 'Jamun Baag', 'Bandar Chaal', 'Lata Setu', 'Ped ki Daal', 'Ghana Van', 'Jharna Kinara', 'Sher ki Gufa', 'Mor Pankh', 'Peepal Chhaon'];
+/** Level names, six for each kingdom (60 in all), so neighbouring levels rarely share one. */
+export const NAMES: string[][] = [
+  ['Van Path', 'Bel Jhool', 'Kaanto ka Raasta', 'Ghana Van', 'Jharna Kinara', 'Peepal Chhaon'],
+  ['Gaon ki Galli', 'Aam ka Baag', 'Kuan Kinara', 'Khet ki Mend', 'Bail Gaadi', 'Panghat'],
+  ['Kile ki Deewar', 'Burj Chadhai', 'Mahal Baag', 'Khai Paar', 'Sipahi Raah', 'Darwaza Daud'],
+  ['Ret ke Teele', 'Baavdi Raah', 'Oont Chaal', 'Dhoop Daud', 'Nakhlistan', 'Taaron ki Raat'],
+  ['Barf ki Dhalaan', 'Deodar Van', 'Jhanda Raah', 'Pahadi Pul', 'Hima Gufa', 'Badal Shikhar'],
+  ['Lehar Kinara', 'Naav Ghat', 'Nariyal Van', 'Jhinga Daud', 'Deep Stambh', 'Samudra Setu'],
+  ['Ghaat Seedhi', 'Ghanta Raah', 'Pathar Nagari', 'Diya Galli', 'Mandap Chhaon', 'Pahadi Mandir'],
+  ['Metro Raah', 'Chhat Daud', 'Kaanch Nagar', 'Pul ke Neeche', 'Bijli Galli', 'Naya Bazaar'],
+  ['Badal Raah', 'Udta Tapu', 'Patang Daud', 'Indradhanush', 'Hawa Setu', 'Chandni Dweep'],
+  ['Raakh ki Raah', 'Laal Chaand', 'Chhaya Van', 'Antim Setu', 'Toofan Ghaati', 'Nau Deep'],
+];
 
 /** Builds level `level` from seed `seed` (no checking). */
 export function build(level: number, seed: number): Level {
   const p = planFor(level);
   const k = kingdomDef(p.kingdom);
   const r = rng(seed);
-  const maxTier = p.part >= 5 ? 3 : p.part >= 2 ? 2 : 1;
+  const maxTier = p.local >= TIER3_FROM ? 3 : p.local >= TIER2_FROM ? 2 : 1;
   const pool = PIECES.filter((x) => x.tier <= (p.breather ? Math.min(maxTier, 1) : maxTier) && (x.from === undefined || p.local >= x.from) && (!x.kingdoms || x.kingdoms.includes(p.kingdom)));
   const intro = PIECES.find((x) => x.from === p.local);
   const creaturePieces = pool.filter((x) => /walker|low|flyer|armored|gauntlet/i.test(x.name));
@@ -182,7 +218,8 @@ export function build(level: number, seed: number): Level {
     // the very last level of the game: Kaalraksh, the biggest boss
     b.arena(kind, bossName, tier === 'kingdom' && k.kingdom === LAST_KINGDOM ? 'final' : tier);
   }
-  const name = p.challenge ? k.bosses[p.local === KINGDOM_SIZE ? 'kingdom' : p.local % 100 === 0 ? 'guardian' : 'mini'][1] : NAMES[(level * 7 + p.part) % NAMES.length];
+  const names = NAMES[p.kingdom - 1] ?? NAMES[0];
+  const name = p.challenge ? k.bosses[p.local === KINGDOM_SIZE ? 'kingdom' : p.local % 100 === 0 ? 'guardian' : 'mini'][1] : names[(p.local * 7 + p.part) % names.length];
   return b.done({ id: level, kingdom: p.kingdom, name, breather: p.breather });
 }
 
