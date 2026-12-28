@@ -240,15 +240,20 @@ export function saveQuality(q: QualityPref) { try { localStorage.setItem(QKEY, q
 const AUTO_KEY = 'vanara_auto_quality_v1';
 export type Quality = 'low' | 'medium' | 'high';
 const RANK: Record<Quality, number> = { low: 0, medium: 1, high: 2 };
-export function guessQuality(cores: number, memGb: number, touch: boolean): Quality {
+/** A graphics chip that can run High: a separate graphics card, or Apple's own chips. */
+export function strongGpu(gpu: string): boolean {
+  return /nvidia|geforce|rtx|gtx|quadro|radeon\s*(rx|pro)|apple/i.test(gpu);
+}
+export function guessQuality(cores: number, memGb: number, touch: boolean, gpu = ''): Quality {
   if (cores <= 4 || memGb <= 3) return 'low';
   // most phones have 8 cores, even cheap ones: start phones at medium; the speed check can only step down
   if (touch || cores <= 6) return 'medium';
-  return 'high';
+  // computers start at High only with a strong graphics chip; built-in chips (Intel UHD and the like) start at Medium
+  return strongGpu(gpu) ? 'high' : 'medium';
 }
 export function loadAutoResult(): Quality | null { try { const v = localStorage.getItem(AUTO_KEY) as Quality | null; return v && v in RANK ? v : null; } catch { return null; } }
 export function saveAutoResult(q: Quality) { try { localStorage.setItem(AUTO_KEY, q); } catch { /* ignore */ } }
 /** The lighter of two levels. */
 export function lighterOf(a: Quality, b: Quality): Quality { return RANK[a] <= RANK[b] ? a : b; }
 /** Frames a second the speed check wants, at the current level, before it lets it stay. */
-export const SPEED_CHECK = { seconds: 5, minFps: 50 };
+export const SPEED_CHECK = { seconds: 3, minFps: 50, veryLow: 40 };

@@ -17,7 +17,7 @@ import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 /** Glow strength, spread and how bright a thing must be to glow (Medium is softer). */
-export const BLOOM = { high: { strength: 0.5, radius: 0.4, threshold: 0.88 }, medium: { strength: 0.35, radius: 0.3, threshold: 0.9 } };
+export const BLOOM = { high: { strength: 0.3, radius: 0.35, threshold: 0.95 }, medium: { strength: 0.2, radius: 0.3, threshold: 0.96 } };
 /** The glow is worked out at this fraction of the screen size. */
 export const BLOOM_SCALE = 0.5;
 /** Depth of field: focus on Veer's lane (camera distance), a small blur for the far background. */

@@ -36,7 +36,10 @@ describe('Vanara Veer improvements, round 1', () => {
   });
   it('automatic picture starts phones at medium, and the speed check only steps down', () => {
     expect(guessQuality(8, 4, true)).toBe('medium');
-    expect(guessQuality(8, 8, false)).toBe('high');
+    expect(guessQuality(8, 8, false)).toBe('medium');
+    expect(guessQuality(8, 8, false, 'ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11 vs_5_0 ps_5_0)')).toBe('medium');
+    expect(guessQuality(8, 8, false, 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11)')).toBe('high');
+    expect(guessQuality(8, 8, true, 'Apple GPU')).toBe('medium');
     expect(guessQuality(4, 8, false)).toBe('low');
     expect(lighterOf('high', 'low')).toBe('low');
     expect(lighterOf('medium', 'high')).toBe('medium');
