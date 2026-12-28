@@ -22,6 +22,16 @@
  * home region's usual pattern and water or dry the beds. The well's board
  * shows what to sow now and the weather. A crop sown out of season grows
  * slower and weaker.
+ *
+ * Teachers and the Pathshala (round 4): Dadi, Officer Asha from the Krishi
+ * Vigyan Kendra, Kamala the seed keeper, Dr Iqbal the vet, Bhola the
+ * beekeeper and Lakshmi the trader stand by their places and teach one
+ * lesson at a time (lib/kheti/teachers.ts). A lesson also opens the first time
+ * you do something new on your plot. Each lesson has a 3-question check:
+ * passing it the first time gives 2 seed packets and a few coins (kheti_learn,
+ * with a daily limit). Lessons are drafts until an agriculture expert checks
+ * them; the live site shows only checked ones (GET /games/kheti/lessons).
+ * The Pathshala hall lists every lesson you have met, to read again.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, Minus, Plus, Settings } from 'lucide-react';
@@ -33,6 +43,12 @@ import { bedLook, daylight } from '../lib/kheti/look';
 import { indiaDate, inSeason, SEASON_EMOJI, seasonNow, weatherAt, weatherEmoji } from '../lib/kheti/calendar';
 import { WORLD_DAY_MS } from '../lib/kheti/farm';
 import { WellBoard, wxWord } from '../components/kheti/WellBoard';
+import { CHECK_POINTS, CHECK_SEEDS, currentGate, LESSON_FOR_ACTION, LESSON_FOR_CROP, LESSONS, lessonOf, mayShow, type LessonGate } from '../lib/kheti/lessons';
+import { loadGate } from '../lib/kheti/lessonsApi';
+import { nextLesson, TEACHERS, teacherNear, teacherOf, teacherOfLesson, type Teacher, type TeacherId } from '../lib/kheti/teachers';
+import { LessonView } from '../components/kheti/LessonSheet';
+import { useGameScoreSession } from '../hooks/useGameScoreSession';
+import { sowNow } from '../lib/kheti/calendar';
 import { newWorld, type WorldState } from '../lib/kheti/state';
 import { loadWorld, localWorld, saveWorld } from '../lib/kheti/save';
 import { EMPTY_BED, hasWebGL, VILLAGE, type Renderer, type View } from '../lib/kheti/view';
@@ -81,6 +97,12 @@ export default function KhetiScreen() {
   selectedRef.current = selected;
   const [toast, setToast] = useState<string | null>(null);
   const [, setClock] = useState(0);
+  const [gate, setGateState] = useState<LessonGate>(currentGate());
+  const [lessonId, setLessonId] = useState<string | null>(null);
+  const [talk, setTalk] = useState<TeacherId | null>(null);
+  const [nearTeacher, setNearTeacher] = useState<Teacher | null>(null);
+  const learnScore = useGameScoreSession('kheti_learn');
+  const lastPassedRef = useRef<string | null>(null);
 
   /** Change the world, keep it, and redraw the parts of the screen that show it. */
   const update = useCallback((fn: (w: WorldState) => void, now = false) => {
@@ -116,9 +138,36 @@ export default function KhetiScreen() {
     if (!ready) return;
     const days = grow();
     if (days > 1) setToast(t('caughtUp', { n: days }));
+    if (worldRef.current.farm.beds.some((b) => b.plant?.thirsty)) setTimeout(() => maybeLesson(LESSON_FOR_ACTION.thirsty), 1200);
     const id = setInterval(() => { grow(); setClock((c) => c + 1); }, 60_000);
     return () => clearInterval(id);
   }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { void loadGate().then(setGateState); }, []);
+
+  /** Open a lesson (if it may show), and remember you have met it. */
+  const openLesson = useCallback((id: string) => {
+    if (!lessonOf(id) || !mayShow(id)) return;
+    if (!worldRef.current.learn.met.includes(id)) update((w) => { w.learn.met.push(id); });
+    if (!worldRef.current.learn.passed.includes(id)) learnScore.beginSession();
+    setLessonId(id);
+  }, [update, learnScore]);
+  /** Open a lesson the first time something happens, if you haven't met it yet. */
+  const maybeLesson = useCallback((id: string | undefined) => {
+    if (!id || worldRef.current.learn.met.includes(id) || !mayShow(id)) return;
+    openLesson(id);
+    setToast(t('lessonOpened', { title: lessonOf(id)!.title }));
+  }, [openLesson, t]);
+  const passLesson = (id: string) => {
+    if (worldRef.current.learn.passed.includes(id)) return;
+    update((w) => {
+      w.learn.passed.push(id);
+      const seed = sowNow(w.home).now[0] ?? 'jowar';
+      w.farm.seeds[seed] = (w.farm.seeds[seed] ?? 0) + CHECK_SEEDS;
+    }, true);
+    lastPassedRef.current = id;
+    void learnScore.submitFinalScore(CHECK_POINTS);
+  };
 
   useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(null), 3500); return () => clearTimeout(id); }, [toast]);
 
@@ -149,7 +198,7 @@ export default function KhetiScreen() {
     trials: Array.from({ length: 6 }, () => EMPTY_BED),
     selected: selectedRef.current,
     palette: VILLAGE,
-    people: [],
+    people: TEACHERS.map((x) => ({ x: x.at.x, y: x.at.y, shirt: x.shirt, skin: x.skin, head: x.head })),
     pond: 0.5,
   }), []);
 
@@ -157,6 +206,7 @@ export default function KhetiScreen() {
   useEffect(() => {
     let raf = 0;
     let lastNear: string | null = null;
+    let lastTeacher: string | null = null;
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       const w = worldRef.current;
@@ -176,6 +226,8 @@ export default function KhetiScreen() {
       const p = worldRef.current.pos;
       const s = path.length ? null : spotNear(p.x, p.y);
       if ((s?.id ?? null) !== lastNear) { lastNear = s?.id ?? null; setNear(s); }
+      const tc = path.length ? null : teacherNear(p.x, p.y);
+      if ((tc?.id ?? null) !== lastTeacher) { lastTeacher = tc?.id ?? null; setNearTeacher(tc); }
       const r = rendererRef.current;
       if (!r) return;
       r.draw(view());
@@ -201,6 +253,11 @@ export default function KhetiScreen() {
     update((w) => { res = applyTool(w.farm, tool, i, crop ?? undefined, off); });
     if (res.ok && off && crop) setToast(t('offSeason', { crop: CROPS[crop].name }));
     else say(res);
+    if (res.ok) {
+      if (off) maybeLesson(LESSON_FOR_ACTION.offSeason);
+      else if (tool === 'sow' && crop) maybeLesson(LESSON_FOR_CROP[crop]);
+      if (res.first) maybeLesson(LESSON_FOR_ACTION[res.first]);
+    }
     setSelected(i);
     if (tool === 'sow' && crop && !(worldRef.current.farm.seeds[crop] > 0)) { setCrop(null); setTool(null); }
   };
@@ -292,6 +349,12 @@ export default function KhetiScreen() {
             <p className="text-[11px] text-white/60 bg-black/50 rounded-full px-3 py-0.5">{t('worldDay', { n: world.farm.day })} · {t('nextDay', { t: fmtTime(untilNextDay(world.farm, Date.now())) })}</p>
           </div>
         )}
+        {nearTeacher && !open && !talk && (
+          <button onClick={() => setTalk(nearTeacher.id)} className="absolute right-3 bottom-[max(calc(env(safe-area-inset-bottom)+5.5rem),6.5rem)] flex items-center gap-2 px-3 py-2 rounded-2xl bg-sky-500 text-black text-sm font-semibold shadow-lg">
+            <span aria-hidden>{nearTeacher.emoji}</span>{t('talkTo', { name: t(`t_${nearTeacher.id}`) })}
+            {nextLesson(nearTeacher, world.learn.met, gate) && <span className="w-2 h-2 rounded-full bg-amber-300" aria-label={t('newLesson')} />}
+          </button>
+        )}
         {near && !open && near.id !== 'plot' && !atPlot(world.pos) && (
           <div className="absolute left-1/2 -translate-x-1/2 bottom-[max(env(safe-area-inset-bottom),1rem)] flex items-center gap-3 px-4 py-3 rounded-2xl bg-black/75 border border-white/10">
             <span className="text-2xl" aria-hidden>{near.emoji}</span>
@@ -304,11 +367,52 @@ export default function KhetiScreen() {
       <Sheet open={!!open} title={open ? t(`spot_${open}`) : ''} emoji={open ? near?.emoji : undefined} onClose={() => setOpen(null)}>
         {open === 'home' && <StoreList t={t} farm={world.farm} />}
         {open === 'well' && <WellBoard t={t} home={world.home} now={Date.now()} />}
-        {open && open !== 'home' && open !== 'well' && (
+        {open === 'pathshala' && (
+          <div className="space-y-2 text-sm">
+            <p className="text-white/70">{world.learn.met.length ? t('hallCount', { n: world.learn.met.length, total: LESSONS.length }) : t('hallEmpty')}</p>
+            <ul className="space-y-1.5">
+              {world.learn.met.filter((id) => lessonOf(id) && mayShow(id, gate)).map((id) => (
+                <li key={id}><button onClick={() => openLesson(id)} className="w-full text-left px-3 py-2 rounded-xl bg-white/5 flex items-center gap-2">
+                  <span aria-hidden>{lessonOf(id)!.emoji}</span><span className="flex-1">{lessonOf(id)!.title}</span>{world.learn.passed.includes(id) && <span className="text-lime-300 text-xs">✓</span>}
+                </button></li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {open && open !== 'home' && open !== 'well' && open !== 'pathshala' && (
           <div className="space-y-3 text-sm text-white/80">
             <p>{t(`about_${open}`)}</p>
             <p className="text-white/50">{t('soon')}</p>
           </div>
+        )}
+      </Sheet>
+
+      <Sheet open={!!talk} title={talk ? t(`t_${talk}`) : ''} emoji={talk ? teacherOf(talk).emoji : undefined} onClose={() => setTalk(null)}>
+        {talk && (() => {
+          const tc = teacherOf(talk);
+          const next = nextLesson(tc, world.learn.met, gate);
+          const taught = tc.lessons.filter((id) => world.learn.met.includes(id) && mayShow(id, gate));
+          return (
+            <div className="space-y-3 text-sm">
+              <p className="text-xs text-white/60">{t(`role_${talk}`)}</p>
+              <p className="italic text-white/85">“{t(`say_${talk}`)}”</p>
+              {next ? <Btn kind="main" onClick={() => { setTalk(null); openLesson(next); }}>{t('newLesson')}: {lessonOf(next)!.emoji} {lessonOf(next)!.title}</Btn>
+                : <p className="text-white/60">{gate.known || gate.showDrafts ? t('noNewLesson') : t('lessonsWaiting')}</p>}
+              {taught.length > 0 && (
+                <div>
+                  <h3 className="text-xs text-white/60 mb-1">{t('taught', { name: t(`t_${talk}`) })}</h3>
+                  <div className="flex flex-wrap gap-1.5">{taught.map((id) => <Btn key={id} small onClick={() => { setTalk(null); openLesson(id); }}>{lessonOf(id)!.emoji} {lessonOf(id)!.title}</Btn>)}</div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+      </Sheet>
+
+      <Sheet open={!!lessonId} title={lessonId ? lessonOf(lessonId)!.title : ''} emoji={lessonId ? lessonOf(lessonId)!.emoji : undefined} onClose={() => setLessonId(null)}>
+        {lessonId && (
+          <LessonView t={t} lesson={lessonOf(lessonId)!} passed={world.learn.passed.includes(lessonId)} onPass={() => passLesson(lessonId)}
+            coins={lastPassedRef.current === lessonId ? learnScore.coinsAwarded : null} teacher={(() => { const tc = teacherOfLesson(lessonId); return tc ? `${tc.emoji} ${t(`t_${tc.id}`)}` : undefined; })()} />
         )}
       </Sheet>
 

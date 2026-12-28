@@ -23,14 +23,17 @@ export interface WorldState {
   farm: Farm;
   /** your home region 1..10: its rain and crops (round 3; you can move after visiting others) */
   home: number;
+  /** lessons you have met and checks you have passed (round 4) */
+  learn: { met: string[]; passed: string[] };
 }
 
 export function newWorld(now = Date.now()): WorldState {
-  return { v: 1, createdAt: now, pos: { ...START }, welcomed: false, open: true, farm: newFarm(now), home: 1 };
+  return { v: 1, createdAt: now, pos: { ...START }, welcomed: false, open: true, farm: newFarm(now), home: 1, learn: { met: [], passed: [] } };
 }
 
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
+const strs = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x.length <= 40))].slice(0, 400) : []);
 
 /** Any saved world (or junk) -> a complete world of this version. */
 export function normalize(raw: unknown, now = Date.now()): WorldState {
@@ -45,5 +48,6 @@ export function normalize(raw: unknown, now = Date.now()): WorldState {
     open: bool(r.open, true),
     farm: normalizeFarm(r.farm, now),
     home: Math.max(1, Math.min(10, Math.round(num(r.home, 1)))),
+    learn: { met: strs((r.learn as { met?: unknown } | undefined)?.met), passed: strs((r.learn as { passed?: unknown } | undefined)?.passed) },
   };
 }
