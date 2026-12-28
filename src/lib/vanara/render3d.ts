@@ -3,10 +3,12 @@
  * every rule is in engine.ts. Downloaded only when the game opens.
  */
 import * as THREE from 'three';
-import { ATTACK_T, grabRadius, HERO_H, HERO_W, hookInReach, SPIN_R, SPIN_T, solidAt, type Level, type State } from './engine';
+import { ATTACK_T, type GameEvent, grabRadius, HERO_H, HERO_W, hookInReach, SPIN_R, SPIN_T, solidAt, type Level, type State } from './engine';
 import { kingdomTheme } from './theme';
 import { buildLockStone, buildCage, buildCrackWall, buildFriend, buildFlag, buildFruit, buildGate, buildHeldWeapon, buildHook, buildProjectile, buildVeer, lambert, setCalmed } from './models';
 import { fruitOf } from './fruits';
+import { createParticles } from './particles';
+import { shakeFor } from './feel';
 import { BASE_SIZE, bossBaseSize, buildBoss, buildCreature, buildHazard, lookOf } from './looks';
 import { buildScenery } from './scenery';
 import { ELEMENT_COLORS, WEAPONS } from './weapons';
@@ -14,6 +16,8 @@ import { SEED_R, WAVE_H, WAVE_W } from './boss';
 
 export interface Renderer {
   draw(s: State): void; resize(): void; dispose(): void;
+  /** Effects for what just happened (dust, sparkles, shake…); called for every step's events, before they are cleared. */
+  fx(events: readonly GameEvent[], s: State): void;
   /** Makes the picture lighter by one step (after a slow speed check); returns the new level, or null if it is already as light as it goes. */
   lighter(): 'medium' | 'low' | null;
 }
@@ -142,6 +146,12 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const gate = buildGate(); gate.group.position.set(level.finish.x, level.finish.y, 0); scene.add(gate.group);
   buildScenery(scene, level.kingdom, level.finish.x + 30, level.id * 31 + 7, low);
 
+  // little flying bits (one draw call); fewer on lighter pictures
+  const particles = createParticles(scene, low ? 30 : opts.quality === 'medium' ? 60 : 100);
+  const fruitTint = fruitOf(level.kingdom).color;
+  let shakeAmp = 0, squash = 0, squashV = 0, lastDrawX = level.start.x;
+  const pitTop = th.pit.kind === 'chasm' ? -3.4 : -2.6;
+
   const veer = buildVeer();
   if (shadows) veer.group.traverse((o) => { o.castShadow = true; });
   scene.add(veer.group);
@@ -214,7 +224,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
       m.position.set(c.x + def.w / 2, c.y, 0);
       { const bs = BASE_SIZE[lookOf(def.kind).base]; m.scale.set(def.w / bs.w, def.h / bs.h, 1); }
       m.rotation.y = c.dir > 0 ? Math.PI : 0;
-      if (c.calmed !== calmShown[i]) { setCalmed(m, c.calmed); calmShown[i] = c.calmed; }
+      if (c.calmed !== calmShown[i]) { setCalmed(m, c.calmed); calmShown[i] = c.calmed; if (c.calmed && lastT >= 0) particles.burst('petals', c.x + def.w / 2, c.y + def.h * 0.8); }
       const walk = c.calmed ? 0 : Math.sin(t * 12 + i);
       m.traverse((o) => {
         if (o.name === 'leg') o.rotation.z = walk * 0.5 * (o.position.x > 0 ? 1 : -1);
@@ -259,7 +269,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
       const stars = bossMesh.getObjectByName('stars');
       if (stars) { stars.visible = b.phase === 'dizzy'; stars.position.y = bossBaseSize(bossDef.kind).h + 0.3; stars.rotation.y = t * 6; }
       bossMesh.visible = !(b.flashT > 0 && Math.floor(t * 20) % 2 === 0);
-      if (b.phase === 'calm' && !bossCalmShown) { setCalmed(bossMesh, true); bossCalmShown = true; bossMesh.rotation.z = 0.15; }
+      if (b.phase === 'calm' && !bossCalmShown) { setCalmed(bossMesh, true); bossCalmShown = true; bossMesh.rotation.z = 0.15; particles.burst('petals', b.x + bossDef.w / 2, b.y + bossDef.h); particles.burst('gold', b.x + bossDef.w / 2, b.y + bossDef.h * 0.6); }
       bossMesh.traverse((o) => { if (o.name === 'leg') o.rotation.z = b.phase === 'walk' || b.phase === 'charge' ? Math.sin(t * (b.phase === 'charge' ? 24 : 10)) * 0.5 : 0; });
     }
     s.waves.forEach((w, i) => {
@@ -358,11 +368,20 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     if (gtop !== null) { shadow.position.set(h.x + HERO_W / 2, gtop + 0.02, 0); shadow.scale.setScalar(Math.max(0.3, 1 - (h.y - gtop) * 0.2)); }
 
     const dt = lastT < 0 ? 1 : Math.min(0.1, Math.max(0, t - lastT)); lastT = t;
+    const fdt = dt === 1 ? 0 : dt;
+    particles.update(fdt);
+    // squash and stretch: stretched going up, squashed on landing, springing back
+    squashV += (-squash * 180 - squashV * 16) * fdt; squash += squashV * fdt;
+    const sy = 1 + squash, sxz = 1 / Math.sqrt(Math.max(0.5, sy));
+    veer.group.scale.set(sxz, sy, sxz);
+    lastDrawX = h.x + HERO_W / 2;
     const kk = 1 - Math.pow(0.002, dt);
     camX += (h.x + 3 * h.facing + 0.5 - camX) * (dt === 1 ? 1 : kk * 0.8);
     camY += (Math.max(2.4, h.y + 1.6) - camY) * (dt === 1 ? 1 : kk * 0.6);
-    camera.position.x = camX; camera.position.y = camY + 0.8;
-    camera.lookAt(camX, camY - 0.5, 0);
+    shakeAmp *= Math.pow(0.0015, fdt);
+    const shx = shakeAmp > 0.005 ? Math.sin(t * 97) * shakeAmp : 0, shy = shakeAmp > 0.005 ? Math.cos(t * 83) * shakeAmp : 0;
+    camera.position.x = camX + shx; camera.position.y = camY + 0.8 + shy;
+    camera.lookAt(camX + shx * 0.5, camY - 0.5 + shy * 0.5, 0);
     if (shadows) { sun.position.set(camX - 8, 14, 10); sun.target.position.set(camX, 0, 0); }
     renderer.render(scene, camera);
   }
@@ -372,6 +391,31 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     (scene.background as THREE.Texture | null)?.dispose?.();
     renderer.dispose();
   }
+  function fx(events: readonly GameEvent[], s: State) {
+    if (!events.length) return;
+    const h = s.hero, cx = h.x + HERO_W / 2;
+    shakeAmp = Math.max(shakeAmp, shakeFor(events));
+    for (const e of events) {
+      switch (e) {
+        case 'land': particles.burst('dust', cx, h.y + 0.05); squash = -0.22; squashV = 0; break;
+        case 'jump': particles.burst('dust', cx, h.y + 0.05); squash = 0.2; squashV = 0; break;
+        case 'jump2': case 'jump3': particles.burst('mist', cx, h.y + 0.1); squash = 0.16; squashV = 0; break;
+        case 'dash': particles.burst('dust', cx - h.facing * 0.3, h.y + 0.2); break;
+        case 'kaudi': particles.burst('sparkle', cx, h.y + 0.6, fruitTint); break;
+        case 'jamun': particles.burst('heart', cx, h.y + 0.8); break;
+        case 'hitCreature': case 'clang': particles.burst('hit', cx + h.facing * 1.0, h.y + 0.5); break;
+        case 'combo3': particles.burst('hit', cx + h.facing * 1.1, h.y + 0.5); particles.burst('sparkle', cx + h.facing * 1.1, h.y + 0.5); break;
+        case 'smash': particles.burst('dust', cx + h.facing * 1.2, h.y + 0.8); particles.burst('dust', cx + h.facing * 1.4, h.y + 0.3); break;
+        case 'fall': particles.burst(th.pit.kind === 'water' ? 'splash' : 'mist', lastDrawX, pitTop); break;
+        case 'hit': particles.burst('hit', cx, h.y + 0.6); break;
+        case 'checkpoint': particles.burst('sparkle', cx, h.y + 1.2, '#f97316'); break;
+        case 'win': particles.burst('gold', level.finish.x + 0.65, level.finish.y + 2.3); particles.burst('petals', level.finish.x + 0.65, level.finish.y + 2.6); break;
+        case 'free': particles.burst('sparkle', cx + h.facing, h.y + 0.8, '#fde68a'); break;
+        default: break;
+      }
+    }
+  }
+
   function lighter(): 'medium' | 'low' | null {
     if (qNow === 'high') {
       shadows = false; renderer.shadowMap.enabled = false; sun.castShadow = false;
@@ -386,5 +430,5 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     }
     return null;
   }
-  return { draw, resize, dispose, lighter };
+  return { draw, resize, dispose: () => { particles.dispose(); dispose(); }, lighter, fx };
 }

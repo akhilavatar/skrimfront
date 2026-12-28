@@ -1,17 +1,20 @@
 /**
  * Vanara Veer — game settings: language (shared with Awaaz Uchhal), music,
- * sound effects, picture quality and story scenes. All kept on this phone.
+ * sound effects, vibration, picture quality and story scenes. All kept on this phone.
  */
 import { useState } from 'react';
 import { LANGS, setLang, useVanaraT, type Lang } from '../../lib/vanara/i18n';
 import { loadQuality, loadSound, saveQuality, saveSound, type QualityPref, type SoundSettings } from '../../lib/vanara/sound';
 import { setStoryOn, storyOn } from '../../lib/vanara/story';
+import { loadVibrate, saveVibrate, vibrateChanged } from '../../lib/vanara/feel';
 
 export function VanaraSettings({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t, lang } = useVanaraT();
   const [snd, setSnd] = useState<SoundSettings>(loadSound);
   const [q, setQ] = useState<QualityPref>(loadQuality);
   const [story, setStory] = useState(storyOn);
+  const [vib, setVib] = useState(loadVibrate);
+  const canVibrate = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
   if (!open) return null;
   const sound = (patch: Partial<SoundSettings>) => { const n = { ...snd, ...patch }; setSnd(n); saveSound(n); };
   const chip = (on: boolean) => `px-3 py-2 rounded-xl text-sm font-black ${on ? 'bg-emerald-400 text-black' : 'bg-white/10 text-white'}`;
@@ -27,6 +30,7 @@ export function VanaraSettings({ open, onClose }: { open: boolean; onClose: () =
         {lang !== 'en' && <p className="text-white/40 text-[11px] mb-3">{t('nativeNote')}</p>}
         <div className="flex items-center justify-between py-2 mt-2"><span className="text-white text-sm font-bold">{t('music')}</span><button role="switch" aria-checked={snd.music} onClick={() => sound({ music: !snd.music })} className={chip(snd.music)}>{t(snd.music ? 'on' : 'off')}</button></div>
         <div className="flex items-center justify-between py-2"><span className="text-white text-sm font-bold">{t('effects')}</span><button role="switch" aria-checked={snd.effects} onClick={() => sound({ effects: !snd.effects })} className={chip(snd.effects)}>{t(snd.effects ? 'on' : 'off')}</button></div>
+        {canVibrate && <div className="flex items-center justify-between py-2"><span className="text-white text-sm font-bold">{t('vibration')}</span><button role="switch" aria-checked={vib} onClick={() => { setVib(!vib); saveVibrate(!vib); vibrateChanged(); }} className={chip(vib)}>{t(vib ? 'on' : 'off')}</button></div>}
         <div className="flex items-center justify-between py-2"><span className="text-white text-sm font-bold">{t('storyScenes')}</span><button role="switch" aria-checked={story} onClick={() => { setStory(!story); setStoryOn(!story); }} className={chip(story)}>{t(story ? 'on' : 'off')}</button></div>
         <p className="text-white/60 text-xs font-bold mt-3 mb-1">{t('picture')}</p>
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('picture')}>

@@ -32,9 +32,11 @@ export function canMakeClips(): boolean {
 }
 
 /** One step of a replay: like the game, carrying on from the flag when the run did. */
-export function replayStep(s: State, level: Level, input: Input): State {
+export function replayStep(s: State, level: Level, input: Input, onEvents?: (s: State) => void): State {
   if (s.status === 'lost') s = continueFrom(s);
-  step(s, level, input); s.events.length = 0;
+  step(s, level, input);
+  if (onEvents && s.events.length) onEvents(s);
+  s.events.length = 0;
   return s;
 }
 /** Plays the whole run again (no drawing) and returns the final state. */
@@ -52,7 +54,7 @@ export async function makeClip(o: ClipOptions): Promise<Blob> {
   const gl = document.createElement('canvas'); gl.width = W; gl.height = H;
   const out = document.createElement('canvas'); out.width = W; out.height = H;
   const ctx = out.getContext('2d')!;
-  let renderer: { draw(s: State): void; dispose(): void };
+  let renderer: { draw(s: State): void; dispose(): void; fx?(events: State['events'], s: State): void };
   try { const { create3D } = await import('./render3d'); renderer = create3D(gl, o.level, { quality: 'medium' }); }
   catch { const { create2D } = await import('./render2d'); renderer = create2D(gl, o.level); }
 
@@ -73,7 +75,7 @@ export async function makeClip(o: ClipOptions): Promise<Blob> {
     const frame = (now: number) => {
       const dt = last ? Math.min(0.1, (now - last) / 1000) : 0; last = now;
       acc += dt;
-      while (acc >= DT && i < o.inputs.length) { s = replayStep(s, o.level, o.inputs[i++]); acc -= DT; }
+      while (acc >= DT && i < o.inputs.length) { s = replayStep(s, o.level, o.inputs[i++], (st) => renderer.fx?.(st.events, st)); acc -= DT; }
       try { renderer.draw(s); } catch { /* keep going */ }
       ctx.drawImage(gl, 0, 0, W, H);
       ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0, 0, W, 96);
