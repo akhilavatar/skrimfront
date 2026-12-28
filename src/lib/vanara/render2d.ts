@@ -19,7 +19,7 @@ export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
   }
   resize();
   function draw(s: State) {
-    const W = canvas.width, H = canvas.height, unit = H / 9, h = s.hero;
+    const W = canvas.width, H = canvas.height, unit = H / 8, h = s.hero;
     camX += (h.x - 4 - camX) * 0.15;
     camY += (Math.max(0, h.y - 3) - camY) * 0.1;
     const sx = (x: number) => (x - camX) * unit;
@@ -68,8 +68,10 @@ export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
     for (const p of s.projectiles) { ctx.beginPath(); ctx.arc(sx(p.x), sy(p.y), unit * (p.weapon === 'chakri' ? 0.3 : 0.12), 0, 7); ctx.fill(); }
     if (h.swing) { const k = level.hooks[h.swing.hook]; ctx.strokeStyle = '#8b5a2b'; ctx.beginPath(); ctx.moveTo(sx(h.x + HERO_W / 2), sy(h.y + HERO_H / 2)); ctx.lineTo(sx(k.x), sy(k.y)); ctx.stroke(); }
     if (!(h.invulnT > 0 && Math.floor(s.t * 12) % 2 === 0)) {
-      ctx.fillStyle = '#8b5a2b'; ctx.beginPath(); ctx.ellipse(sx(h.x + HERO_W / 2), sy(h.y + HERO_H / 2), unit * HERO_W / 2, unit * HERO_H / 2, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#8b5a2b'; ctx.strokeStyle = '#1c1208'; ctx.lineWidth = Math.max(1.5, unit * 0.05);
+      ctx.beginPath(); ctx.ellipse(sx(h.x + HERO_W / 2), sy(h.y + HERO_H / 2), unit * HERO_W / 2, unit * HERO_H / 2, 0, 0, 7); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#f1c27d'; ctx.beginPath(); ctx.arc(sx(h.x + HERO_W / 2 + h.facing * 0.15), sy(h.y + HERO_H * 0.8), unit * 0.14, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fb923c'; ctx.fillRect(sx(h.x + 0.05), sy(h.y + HERO_H * 0.98), unit * (HERO_W - 0.1), unit * 0.08); // the saffron headband
       if (h.spinT > 0) { ctx.strokeStyle = 'rgba(253,230,138,0.8)'; ctx.lineWidth = unit * 0.06; ctx.beginPath(); ctx.arc(sx(h.x + HERO_W / 2), sy(h.y + HERO_H / 2), unit * 1.5, 0, 7); ctx.stroke(); }
       if (h.attackT > 0) { ctx.strokeStyle = '#d6b46a'; ctx.lineWidth = unit * 0.08; ctx.beginPath(); ctx.moveTo(sx(h.x + HERO_W / 2), sy(h.y + 0.6)); ctx.lineTo(sx(h.x + HERO_W / 2 + h.facing * 1.3), sy(h.y + 0.4)); ctx.stroke(); }
     }

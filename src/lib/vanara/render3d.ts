@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { ATTACK_T, type GameEvent, grabRadius, HERO_H, HERO_W, hookInReach, SPIN_R, SPIN_T, solidAt, type Level, type State } from './engine';
 import { kingdomTheme } from './theme';
-import { buildLockStone, buildCage, buildCrackWall, buildFriend, buildFlag, buildFruit, buildGate, buildHeldWeapon, buildHook, buildProjectile, buildVeer, lambert, setCalmed } from './models';
+import { addOutline, addSmile, buildAlert, buildLockStone, buildCage, buildCrackWall, buildFriend, buildFlag, buildFruit, buildGate, buildHeldWeapon, buildHook, buildProjectile, buildVeer, lambert, setCalmed } from './models';
 import { fruitOf } from './fruits';
 import { createParticles } from './particles';
 import { shakeFor } from './feel';
@@ -41,6 +41,8 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
   scene.add(new THREE.HemisphereLight('#ffffff', '#6b4423', 1.1));
   const sun = new THREE.DirectionalLight('#fff7e0', 1.3); sun.position.set(-8, 14, 10); scene.add(sun); scene.add(sun.target);
+  // a cool light from behind: a soft bright edge on Veer and the creatures, so they stand out from the ground
+  const rim = new THREE.DirectionalLight('#cfe8ff', 0.7); rim.position.set(6, 5, -12); scene.add(rim);
   let shadows = opts.quality === 'high';
   if (shadows) {
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -132,7 +134,13 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     const m = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.05, 6, 24), new THREE.MeshBasicMaterial({ color: '#fde68a', transparent: true, opacity: 0, depthWrite: false }));
     m.position.set(k.x, k.y, 0.2); m.visible = false; scene.add(m); return m;
   });
-  const creatures = level.creatures.map((c) => { const m = buildCreature(c.kind); if (shadows) m.traverse((o) => { o.castShadow = true; }); scene.add(m); return m; });
+  const creatures = level.creatures.map((c) => {
+    const m = buildCreature(c.kind); addSmile(m);
+    if (shadows) m.traverse((o) => { o.castShadow = true; });
+    scene.add(m); return m;
+  });
+  // a "!" over a creature that is about to run at Veer
+  const alerts = level.creatures.map((c) => { const a = buildAlert(); a.visible = false; scene.add(a); return a; });
   const calmShown = level.creatures.map(() => false);
 
   // the kingdom's fruit (the rules call them kaudi): one model, cloned
@@ -153,7 +161,8 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const pitTop = th.pit.kind === 'chasm' ? -3.4 : -2.6;
 
   const veer = buildVeer();
-  if (shadows) veer.group.traverse((o) => { o.castShadow = true; });
+  if (!low) addOutline(veer.group);
+  if (shadows) veer.group.traverse((o) => { if (o.name !== 'outline') o.castShadow = true; });
   scene.add(veer.group);
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.32, 16), new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.25 }));
   shadow.rotation.x = -Math.PI / 2; scene.add(shadow);
@@ -210,7 +219,8 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     const w = canvas.clientWidth || canvas.width, h = canvas.clientHeight || canvas.height;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.position.z = camera.aspect < 1 ? 15.5 : 12;
+    // close enough that Veer reads well on a phone, far enough to see what's coming
+    camera.position.z = camera.aspect < 1 ? 13.5 : 10.5;
     camera.updateProjectionMatrix();
   }
   resize();
@@ -234,7 +244,18 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
       });
       m.position.y += c.stunT > 0 ? Math.abs(Math.sin(t * 40)) * 0.08 : 0;
       if (c.calmed && def.fly) m.position.y = def.y - 1.3 + 0.1; // calmed hornets settle down on the ground
-      m.rotation.z = c.calmed && !def.fly ? 0.12 : 0; // sits down
+      // about to run at Veer: leans in, with a "!" overhead
+      const dx = h.x + HERO_W / 2 - (c.x + def.w / 2);
+      const alert = !c.calmed && c.stunT <= 0 && !def.fly && Math.abs(dx) < 3.5 && Math.abs(h.y - c.y) < 1.2 && Math.sign(dx) === c.dir;
+      alerts[i].visible = alert;
+      if (alert) { alerts[i].position.set(c.x + def.w / 2, c.y + def.h + 0.35 + Math.abs(Math.sin(t * 8)) * 0.06, 0.2); }
+      // calmed: sits down, gives a little hop now and then, and waves a front leg
+      if (c.calmed) {
+        m.position.y += Math.max(0, Math.sin(t * 3 + i * 1.7)) * 0.07;
+        let first = true;
+        m.traverse((o) => { if (o.name === 'leg' && first) { first = false; o.rotation.z = Math.sin(t * 9 + i) * 0.6; } });
+      }
+      m.rotation.z = c.calmed && !def.fly ? 0.12 : alert ? 0.14 : 0; // sits down, or leans in (the models face their own way)
     });
     shells.forEach((m, i) => {
       if (s.kaudi[i]) {
