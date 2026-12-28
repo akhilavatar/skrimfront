@@ -12,6 +12,7 @@ import { shakeFor } from './feel';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { paintSurface } from '../awaaz/hqTextures';
 import type { Post } from './post';
+import { mergeStatic } from './merge';
 import { aoBox, contactShadow, farLayer, glowThrough, gradeOf, surfaceTextures, swayAll, tileBox, markSway } from './look';
 import { BASE_SIZE, bossBaseSize, buildBoss, buildCreature, buildHazard, lookOf } from './looks';
 import { buildScenery } from './scenery';
@@ -20,6 +21,8 @@ import { SEED_R, WAVE_H, WAVE_W } from './boss';
 
 export interface Renderer {
   draw(s: State): void; resize(): void; dispose(): void;
+  /** How much the phone draws each frame (for the ?vvdebug=1 corner). */
+  stats(): { calls: number; triangles: number; quality: string };
   /** Effects for what just happened (dust, sparkles, shake…); called for every step's events, before they are cleared. */
   fx(events: readonly GameEvent[], s: State): void;
   /**
@@ -203,7 +206,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     scene.add(m); return m;
   });
   // a soft contact shadow under each creature on the ground
-  const creatureShadows = level.creatures.map((c) => { if (c.fly) return null; const cs = contactShadow(c.w * 1.4, 0.32); scene.add(cs); return cs; });
+  const creatureShadows = level.creatures.map((c) => { if (c.fly || low) return null; const cs = contactShadow(c.w * 1.4, 0.32); scene.add(cs); return cs; });
   // a "!" over a creature that is about to run at Veer
   const alerts = level.creatures.map((c) => { const a = buildAlert(); a.visible = false; scene.add(a); return a; });
   const calmShown = level.creatures.map(() => false);
@@ -219,7 +222,9 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const gate = buildGate(); gate.group.position.set(level.finish.x, level.finish.y, 0); scene.add(gate.group);
   // the bell glows softly, so the goal catches the eye (and blooms on good phones)
   gate.bell.traverse((o) => { const mat = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined; if (mat && 'emissive' in mat && mat.color.getHex() === 0xca8a04) { mat.emissive.set('#b45309'); mat.emissiveIntensity = low ? 0.3 : 0.9; } });
+  const beforeScenery = scene.children.length;
   buildScenery(scene, level.kingdom, level.finish.x + 30, level.id * 31 + 7, low);
+  const sceneryParts = scene.children.slice(beforeScenery);
   // light through leaves, and the wind in the tree tops (parts the scenery marked)
   scene.traverse((o) => {
     const mesh = o as THREE.Mesh;
@@ -227,6 +232,10 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     if (o.userData.leaf && mesh.material) glowThrough(mesh.material as THREE.Material);
   });
   const far = farLayer(th, grade); scene.add(far.mesh);
+  // fewer draw calls: join the scenery that never moves, and the ground blocks that never move, one shape per material
+  mergeStatic(scene, sceneryParts, () => true);
+  const fixedGround = level.solids.map((sd, i) => (sd.move || sd.breakable || sd.skin === 'lockstone' ? null : solidMeshes[i])).filter((g): g is THREE.Group => !!g);
+  mergeStatic(scene, fixedGround, () => true, { receiveShadow: shadows });
 
   // little flying bits (one draw call); fewer on lighter pictures
   const particles = createParticles(scene, low ? 30 : opts.quality === 'medium' ? 60 : 100);
@@ -527,6 +536,8 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     }
   }
 
+  function stats() { return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, quality: qNow }; }
+
   function lighter(): 'high' | 'medium' | 'low' | null {
     // High extras first, heaviest first: depth of field, then the water mirror
     if (qNow === 'high' && post && hqDof) { hqDof = false; post.dropOne(); return 'high'; }
@@ -546,5 +557,5 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     }
     return null;
   }
-  return { draw, resize, dispose: () => { particles.dispose(); dispose(); }, lighter, fx };
+  return { draw, resize, dispose: () => { particles.dispose(); dispose(); }, lighter, fx, stats };
 }

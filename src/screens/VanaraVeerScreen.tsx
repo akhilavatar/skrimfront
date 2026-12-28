@@ -291,6 +291,10 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
   // teaching levels: "keep holding Jump" when a rope is in reach
   const teach = level.kingdom === 1 && levelNo >= 3 && levelNo <= 5;
   const [holdHint, setHoldHint] = useState(false);
+  // ?vvdebug=1: a small corner with frames a second, draw calls and the picture level (for testing on phones)
+  const debug = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('vvdebug') === '1';
+  const [dbg, setDbg] = useState('');
+  const dbgRef = useRef({ frames: 0, secs: 0 });
   const holdHintRef = useRef(false);
   const scorePlay = useGameScoreSession('vanara_play');
   const scoreDaily = useGameScoreSession('vanara_daily');
@@ -396,6 +400,10 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
           if (hold) { acc = 0; break; }
         }
         if (hold) holdUntil = now + hold;
+        if (debug && rendererRef.current) {
+          const d = dbgRef.current; d.frames += 1; d.secs += dt;
+          if (d.secs >= 0.5) { const st = rendererRef.current.stats(); setDbg(`${Math.round(d.frames / d.secs)} fps · ${st.calls} draws · ${Math.round(st.triangles / 1000)}k tris · ${st.quality}`); d.frames = 0; d.secs = 0; }
+        }
         if (s.weapon !== inHandRef.current) { inHandRef.current = s.weapon; setInHand(s.weapon); }
         if (teach) {
           // in the air near a rope without holding Jump, or on the first swing: remind them to hold it
@@ -424,7 +432,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [level, open, finish, teach]);
+  }, [level, open, finish, teach, debug]);
 
   /** Out of hearts: carry on from the last flag (same score session; the level then gives 1 star). */
   const carryOn = () => {
@@ -562,6 +570,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
             <div className="h-2 rounded-full bg-black/50 overflow-hidden"><div className="h-full bg-red-500 transition-all" style={{ width: `${(hud.boss / level.boss.hp) * 100}%` }} /></div>
           </div>
         )}
+        {debug && dbg && <p className="absolute top-1 left-1 px-2 py-0.5 rounded bg-black/70 text-lime-300 text-[10px] font-mono pointer-events-none">{dbg}</p>}
         {holdHint && phase === 'playing' && !friendNote && <p role="status" className="absolute bottom-3 inset-x-0 mx-auto w-fit max-w-[90%] px-3 py-1.5 rounded-full bg-amber-300 text-black text-xs font-black text-center">{t('holdJump')}</p>}
         {friendNote && phase === 'playing' && <p role="status" className="absolute top-3 inset-x-0 mx-auto w-fit max-w-[90%] px-3 py-1.5 rounded-full bg-black/70 text-white text-xs font-bold text-center">{friendNote}</p>}
         {phase === 'ready' && !loading && (
