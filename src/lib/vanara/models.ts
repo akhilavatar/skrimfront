@@ -32,7 +32,9 @@ function limb(g: THREE.Object3D, x: number, y: number, z: number, len: number, r
 export function buildVeer(): VeerModel {
   const g = new THREE.Group();
   const body = new THREE.Group(); g.add(body);
-  const fur = lambert('#8b5a2b'), face = lambert('#f1c27d'), dark = lambert('#111827'), band = lambert('#f97316');
+  const fur = lambert('#8b5a2b'), face = lambert('#f1c27d'), dark = lambert('#111827');
+  // a bright saffron headband that glows a little, so Veer is easy to find on screen
+  const band = new THREE.MeshLambertMaterial({ color: '#fb923c', emissive: '#ea580c', emissiveIntensity: 0.55 });
   const torso = put(body, ball(0.26, 12), fur, 0, 0.5, 0); torso.scale.set(0.95, 1.15, 0.85);
   put(body, ball(0.17, 10), face, 0.06, 0.48, 0).scale.set(0.6, 1, 0.9); // belly
   const head = new THREE.Group(); head.position.set(0.04, 0.86, 0); body.add(head);
@@ -237,6 +239,7 @@ export function setCalmed(m: THREE.Object3D, calm: boolean) {
       mat.color.set(calm ? '#d6a35c' : mat.userData.angry);
     }
     if (o.name === 'eye') (mesh.material as THREE.MeshLambertMaterial).color.set(calm ? '#111827' : '#dc2626');
+    if (o.name === 'smile') o.visible = calm;
   });
 }
 
@@ -386,4 +389,40 @@ export function buildFruit(def: { id: string; color: string; accent: string; lea
     }
   }
   return g;
+}
+
+/**
+ * A dark outline around a model (the "inverted hull" trick): each part gets a
+ * slightly bigger copy, drawn from the inside in a dark colour. Cheap, and
+ * makes a small hero easy to see against a busy background.
+ */
+export function addOutline(root: THREE.Object3D, color = '#1c1208', grow = 1.12) {
+  const mat = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
+  const meshes: THREE.Mesh[] = [];
+  root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.name !== 'outline') meshes.push(m); });
+  for (const m of meshes) {
+    const o = new THREE.Mesh(m.geometry, mat); o.name = 'outline'; o.scale.setScalar(grow);
+    m.add(o);
+  }
+}
+
+/** A warning "!" over a creature about to charge. */
+export function buildAlert(): THREE.Group {
+  const g = new THREE.Group(); g.name = 'alert';
+  const red = new THREE.MeshBasicMaterial({ color: '#ef4444' });
+  put(g, box(0.07, 0.22, 0.07), red, 0, 0.16, 0);
+  put(g, box(0.07, 0.07, 0.07), red, 0, 0, 0);
+  return g;
+}
+
+/** A small smile next to a creature's eye (shown once it is calmed). */
+export function addSmile(m: THREE.Object3D) {
+  let eye: THREE.Object3D | null = null;
+  m.traverse((o) => { if (o.name === 'eye' && (!eye || o.position.z > eye.position.z)) eye = o; });
+  const e = eye as THREE.Object3D | null;
+  if (!e || !e.parent) return;
+  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 4, 10, Math.PI), new THREE.MeshBasicMaterial({ color: '#1f2937' }));
+  smile.name = 'smile'; smile.rotation.z = Math.PI; smile.visible = false;
+  smile.position.set(e.position.x + 0.02, e.position.y - 0.1, e.position.z + 0.02);
+  e.parent.add(smile);
 }
