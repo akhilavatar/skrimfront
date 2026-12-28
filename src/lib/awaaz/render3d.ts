@@ -34,11 +34,11 @@ const HQ_EXPOSURE = 1.15;
 /** How dark the soft contact patches are (high quality). */
 const CONTACT_OPACITY = 0.38;
 /** How brightly shells, lamps and sparkles glow in high quality (above 1 means the soft glow picks them up). */
-const SHELL_GLOW = 1.6;
+const SHELL_GLOW = 0.75; // play test: 1.6 turned shells into white balls
 const LAMP_GLOW = 3;
 const SPARK_GLOW = 2.2;
 /** High quality: how strong the water shine is, and how many evening light shafts, how far apart. */
-const WATER_SHINE = 0.28;
+const WATER_SHINE = 0.12; // play test: 0.28 with the glow made a bright pillar in the gaps
 const SHAFT_COUNT = 5;
 const SHAFT_SPACING = 7;
 
@@ -330,7 +330,8 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   if (hq) hqSteps.push({ name: 'contact', weight: 0.5, off: () => { contactOn = false; contactMeshes.forEach((m) => { m.visible = false; }); } });
 
   // how big one copy of each texture is, in world units
-  const UNIT_SIDE = 1.6, UNIT_TOP = 1.1, UNIT_PLANK = 0.9;
+  // the soil copy is bigger, so its pattern repeats less often (play test)
+  const UNIT_SIDE = 2.6, UNIT_TOP = 1.1, UNIT_PLANK = 0.9;
   if (hq) hqSteps.push({ name: 'surfaces', weight: 2, off: () => {
     // flat surfaces again: keep the painted colour, drop the bumps and the shine
     for (const m of [sideMat, topMat, plankMat] as THREE.MeshStandardMaterial[]) { m.normalMap = null; m.roughnessMap = null; m.roughness = 0.95; m.needsUpdate = true; }
@@ -370,7 +371,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   }
   // water under everything (shows through the gaps)
   const water = new THREE.Mesh(track(new THREE.PlaneGeometry(span + 80, 30)), track(hq
-    ? new THREE.MeshStandardMaterial({ color: th.water, roughness: 0.22, metalness: 0.1 })
+    ? new THREE.MeshStandardMaterial({ color: th.water, roughness: 0.45, metalness: 0.05 })
     : new THREE.MeshLambertMaterial({ color: th.water })));
   water.rotation.x = -Math.PI / 2; water.position.set(span / 2, -2.2, 0); scene.add(water);
   // high quality: a slow moving shine on the water (a cheap stand-in for a real mirror,
@@ -387,7 +388,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     }));
     shineTex.wrapS = shineTex.wrapT = THREE.RepeatWrapping;
     shineTex.repeat.set((span + 80) / 7, 30 / 7);
-    const skyTint = new THREE.Color(skyBottom).lerp(new THREE.Color('#ffffff'), 0.4);
+    const skyTint = new THREE.Color(skyBottom).lerp(new THREE.Color('#ffffff'), 0.1);
     shine = new THREE.Mesh(track(new THREE.PlaneGeometry(span + 80, 30)), track(new THREE.MeshBasicMaterial({ map: shineTex, color: skyTint, transparent: true, opacity: WATER_SHINE, blending: THREE.AdditiveBlending, depthWrite: false })));
     shine.rotation.x = -Math.PI / 2; shine.position.set(span / 2, -2.18, 0); scene.add(shine);
     hqSteps.push({ name: 'water', weight: 1.5, off: () => { if (shine) shine.visible = false; } });
