@@ -310,3 +310,80 @@ export function buildBackground(scene: THREE.Scene, span: number, seed: number, 
     const hill = put(scene, ball(10 + rnd() * 6, 10), '#4d7c0f', x, -6, -30); hill.scale.set(1.6, 0.9, 0.6);
   }
 }
+
+/** A five-pointed star shape (star fruit slices). */
+function starShape(r: number, inner: number): THREE.Shape {
+  const sh = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + Math.PI / 2, rr = i % 2 ? inner : r;
+    if (i === 0) sh.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); else sh.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+  }
+  sh.closePath(); return sh;
+}
+
+/**
+ * The fruit Veer collects in a kingdom (fruits.ts), about 0.4 units across,
+ * centred on its middle. Made once per level and cloned (the clones share
+ * shapes and colours). A little shine so it catches the eye.
+ */
+export function buildFruit(def: { id: string; color: string; accent: string; leaf: string }): THREE.Group {
+  const g = new THREE.Group();
+  const shiny = (c: string, glow = 0.12) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.4, metalness: 0, emissive: c, emissiveIntensity: glow });
+  const leaf = (x: number, y: number, rz: number) => { const l = put(g, ball(0.07, 6), def.leaf, x, y, 0); l.scale.set(1.6, 0.45, 0.8); l.rotation.z = rz; return l; };
+  const stem = (x: number, y: number) => put(g, cyl(0.012, 0.016, 0.08, 4), '#713f12', x, y, 0);
+  switch (def.id) {
+    case 'mango': {
+      const m = put(g, ball(0.16, 12), shiny(def.color)); m.scale.set(1.25, 1, 0.9); m.rotation.z = -0.35;
+      put(g, ball(0.1, 8), shiny(def.accent, 0.1), 0.06, 0.07, 0.05).scale.set(1.2, 1, 0.8); // the red-orange blush
+      stem(-0.1, 0.15); leaf(-0.02, 0.19, 0.4); break;
+    }
+    case 'guava': {
+      put(g, ball(0.16, 12), shiny(def.color));
+      put(g, cyl(0.035, 0.05, 0.04, 6), '#3f6212', 0, -0.16, 0); // the little crown at the bottom
+      stem(0, 0.16); leaf(0.07, 0.18, -0.3); break;
+    }
+    case 'pomegranate': {
+      put(g, ball(0.17, 12), shiny(def.color, 0.15));
+      for (let i = 0; i < 5; i++) { const c = put(g, cone(0.025, 0.08, 4), def.accent, Math.cos(i * 1.26) * 0.035, 0.19, Math.sin(i * 1.26) * 0.035); c.rotation.z = Math.cos(i * 1.26) * -0.5; }
+      break;
+    }
+    case 'dates': {
+      for (const [x, y, rz] of [[-0.07, 0, 0.3], [0.07, 0.01, -0.3], [0, 0.07, 0]] as const) { const d = put(g, ball(0.075, 8), shiny(def.color, 0.08), x, y, 0); d.scale.set(0.75, 1.35, 0.75); d.rotation.z = rz; }
+      put(g, cyl(0.01, 0.01, 0.16, 4), '#ca8a04', 0, 0.17, 0); break;
+    }
+    case 'apricot': {
+      const a = put(g, ball(0.15, 12), shiny(def.color)); a.scale.set(1, 0.95, 1);
+      put(g, ball(0.08, 8), shiny(def.accent, 0.1), 0.07, 0.04, 0.07);
+      const crease = put(g, new THREE.TorusGeometry(0.15, 0.008, 4, 16, Math.PI), def.accent); crease.rotation.y = Math.PI / 2;
+      stem(0, 0.15); leaf(0.07, 0.17, -0.4); break;
+    }
+    case 'coconut': {
+      put(g, ball(0.17, 10), shiny(def.color, 0.05));
+      for (const [x, y] of [[-0.05, 0.05], [0.05, 0.05], [0, -0.03]] as const) put(g, ball(0.025, 6), def.accent, x, y, 0.16);
+      break;
+    }
+    case 'banana': {
+      for (const z of [0.05, -0.05]) {
+        const b = put(g, new THREE.TorusGeometry(0.2, 0.045, 6, 12, Math.PI * 0.55), shiny(def.color), 0, -0.12, z); b.rotation.z = Math.PI * 0.22;
+      }
+      put(g, cyl(0.02, 0.025, 0.08, 5), def.accent, 0.03, 0.09, 0);
+      break;
+    }
+    case 'orange': {
+      put(g, ball(0.16, 12), shiny(def.color));
+      put(g, ball(0.02, 5), '#3f6212', 0, 0.16, 0); leaf(0.06, 0.17, -0.3); break;
+    }
+    case 'starfruit': {
+      const geo = new THREE.ExtrudeGeometry(starShape(0.18, 0.09), { depth: 0.22, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.02, bevelSegments: 1 });
+      geo.translate(0, 0, -0.11);
+      const s = put(g, geo, shiny(def.color, 0.18)); s.rotation.y = 0.5;
+      stem(0, 0.2); break;
+    }
+    default: { // amla
+      put(g, ball(0.15, 12), new THREE.MeshStandardMaterial({ color: def.color, roughness: 0.3, emissive: def.accent, emissiveIntensity: 0.15, transparent: true, opacity: 0.95 }));
+      for (let i = 0; i < 6; i++) { const r = put(g, new THREE.TorusGeometry(0.151, 0.004, 3, 16, Math.PI), def.accent); r.rotation.y = (i / 6) * Math.PI; }
+      break;
+    }
+  }
+  return g;
+}

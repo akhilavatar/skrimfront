@@ -66,6 +66,10 @@ export type BraceletId = (typeof BRACELETS)[number]['id'];
 export function braceletsFor(highest: number): BraceletId[] {
   return BRACELETS.filter((_, i) => highest >= (i + 1) * 1000).map((b) => b.id);
 }
+/** The bracelets of the kingdoms whose big boss has been healed (kingdom numbers, 1 to 10). */
+export function braceletsOf(healed: number[]): BraceletId[] {
+  return BRACELETS.filter((_, i) => healed.includes(i + 1)).map((b) => b.id);
+}
 
 export const POWER_CD = 6;
 /** What a bracelet's power does: reach ahead (or all round), damage, push, stun. */

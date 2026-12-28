@@ -159,4 +159,26 @@ export class GameSound {
 export type QualityPref = 'auto' | 'low' | 'medium' | 'high';
 const QKEY = 'vanara_quality_v1';
 export function loadQuality(): QualityPref { try { const v = localStorage.getItem(QKEY) as QualityPref | null; return v && ['auto', 'low', 'medium', 'high'].includes(v) ? v : 'auto'; } catch { return 'auto'; } }
-export function saveQuality(q: QualityPref) { try { localStorage.setItem(QKEY, q); } catch { /* ignore */ } }
+export function saveQuality(q: QualityPref) { try { localStorage.setItem(QKEY, q); localStorage.removeItem(AUTO_KEY); } catch { /* ignore */ } }
+
+/**
+ * Automatic picture: a first guess from the phone (cores and memory), then a
+ * speed check during the first seconds of play. A slow check steps the
+ * picture down and remembers the result on this phone (choosing a quality in
+ * settings starts over).
+ */
+const AUTO_KEY = 'vanara_auto_quality_v1';
+export type Quality = 'low' | 'medium' | 'high';
+const RANK: Record<Quality, number> = { low: 0, medium: 1, high: 2 };
+export function guessQuality(cores: number, memGb: number, touch: boolean): Quality {
+  if (cores <= 4 || memGb <= 3) return 'low';
+  // most phones have 8 cores, even cheap ones: start phones at medium; the speed check can only step down
+  if (touch || cores <= 6) return 'medium';
+  return 'high';
+}
+export function loadAutoResult(): Quality | null { try { const v = localStorage.getItem(AUTO_KEY) as Quality | null; return v && v in RANK ? v : null; } catch { return null; } }
+export function saveAutoResult(q: Quality) { try { localStorage.setItem(AUTO_KEY, q); } catch { /* ignore */ } }
+/** The lighter of two levels. */
+export function lighterOf(a: Quality, b: Quality): Quality { return RANK[a] <= RANK[b] ? a : b; }
+/** Frames a second the speed check wants, at the current level, before it lets it stay. */
+export const SPEED_CHECK = { seconds: 5, minFps: 50 };

@@ -3,15 +3,20 @@
  * every rule is in engine.ts. Downloaded only when the game opens.
  */
 import * as THREE from 'three';
-import { ATTACK_T, HERO_H, HERO_W, SPIN_R, SPIN_T, solidAt, type Level, type State } from './engine';
+import { ATTACK_T, grabRadius, HERO_H, HERO_W, hookInReach, SPIN_R, SPIN_T, solidAt, type Level, type State } from './engine';
 import { kingdomTheme } from './theme';
-import { buildLockStone, buildCage, buildCrackWall, buildFriend, buildFlag, buildGate, buildHeldWeapon, buildHook, buildProjectile, buildVeer, lambert, setCalmed } from './models';
+import { buildLockStone, buildCage, buildCrackWall, buildFriend, buildFlag, buildFruit, buildGate, buildHeldWeapon, buildHook, buildProjectile, buildVeer, lambert, setCalmed } from './models';
+import { fruitOf } from './fruits';
 import { BASE_SIZE, bossBaseSize, buildBoss, buildCreature, buildHazard, lookOf } from './looks';
 import { buildScenery } from './scenery';
 import { ELEMENT_COLORS, WEAPONS } from './weapons';
 import { SEED_R, WAVE_H, WAVE_W } from './boss';
 
-export interface Renderer { draw(s: State): void; resize(): void; dispose(): void }
+export interface Renderer {
+  draw(s: State): void; resize(): void; dispose(): void;
+  /** Makes the picture lighter by one step (after a slow speed check); returns the new level, or null if it is already as light as it goes. */
+  lighter(): 'medium' | 'low' | null;
+}
 export interface RenderOptions { quality: 'low' | 'medium' | 'high' }
 
 function canvasTex(w: number, h: number, paint: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
@@ -22,6 +27,7 @@ function canvasTex(w: number, h: number, paint: (g: CanvasRenderingContext2D) =>
 export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOptions): Renderer {
   const th = kingdomTheme(level.kingdom);
   const low = opts.quality === 'low';
+  let qNow = opts.quality;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1.25 : opts.quality === 'medium' ? 1.75 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -31,7 +37,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
   scene.add(new THREE.HemisphereLight('#ffffff', '#6b4423', 1.1));
   const sun = new THREE.DirectionalLight('#fff7e0', 1.3); sun.position.set(-8, 14, 10); scene.add(sun); scene.add(sun.target);
-  const shadows = opts.quality === 'high';
+  let shadows = opts.quality === 'high';
   if (shadows) {
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
@@ -82,17 +88,52 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     scene.add(grp);
     return grp;
   });
-  const deep = new THREE.Mesh(new THREE.PlaneGeometry(level.finish.x + 80, 40), lambert(th.deep));
-  deep.rotation.x = -Math.PI / 2; deep.position.set(level.finish.x / 2, -3.5, 0); scene.add(deep);
+  // the bottom of the gaps: water, mist or a dark chasm, so a gap reads as a fall
+  const pitW = level.finish.x + 80;
+  const pitY = th.pit.kind === 'chasm' ? -3.5 : -2.7;
+  const deep = new THREE.Mesh(new THREE.PlaneGeometry(pitW, 40), th.pit.kind === 'mist' ? lambert(th.deep) : new THREE.MeshLambertMaterial({ color: th.pit.color }));
+  deep.rotation.x = -Math.PI / 2; deep.position.set(level.finish.x / 2, th.pit.kind === 'mist' ? -4 : pitY, 0); scene.add(deep);
+  let ripples: THREE.Texture | null = null;
+  if (th.pit.kind === 'water' && !low) {
+    ripples = canvasTex(128, 128, (c) => { c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 2; for (let i = 0; i < 14; i++) { const y = (i * 37) % 128, x = (i * 53) % 128; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 10, y - 4, x + 22, y); c.stroke(); } });
+    ripples.wrapS = ripples.wrapT = THREE.RepeatWrapping; ripples.repeat.set(pitW / 6, 40 / 6);
+    const sheen = new THREE.Mesh(new THREE.PlaneGeometry(pitW, 40), new THREE.MeshBasicMaterial({ map: ripples, transparent: true, opacity: 0.55, depthWrite: false }));
+    sheen.rotation.x = -Math.PI / 2; sheen.position.set(level.finish.x / 2, pitY + 0.02, 0); scene.add(sheen);
+  }
+  if (th.pit.kind === 'mist') {
+    const mistTex = canvasTex(4, 64, (c) => { const gr = c.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(255,255,255,1)'); c.fillStyle = gr; c.fillRect(0, 0, 4, 64); });
+    for (const [y, z, op] of [[-1.2, 1.5, 0.75], [-2.2, -2, 0.9]] as const) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(pitW, 3), new THREE.MeshBasicMaterial({ map: mistTex, color: th.pit.color, transparent: true, opacity: op, depthWrite: false }));
+      m.position.set(level.finish.x / 2, y, z); scene.add(m);
+    }
+  }
+  // a bright lip on every edge that drops into a gap
+  const lipMat = new THREE.MeshBasicMaterial({ color: th.pit.edge });
+  const groundy = (sd: typeof level.solids[number]) => !sd.oneWay && !sd.move && !['rock', 'hay', 'crate', 'crackwall', 'lockstone'].includes(sd.skin);
+  const coveredAt = (x: number) => level.solids.some((o) => !o.oneWay && !o.move && x > o.x && x < o.x + o.w);
+  for (const sd of level.solids) {
+    if (!groundy(sd)) continue;
+    for (const [ex, side] of [[sd.x, -1], [sd.x + sd.w, 1]] as const) {
+      if (coveredAt(ex + side * 0.15)) continue;
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.2, 3.04), lipMat);
+      lip.position.set(ex - side * 0.045, sd.y + sd.h - 0.09, 0); scene.add(lip);
+    }
+  }
 
   level.hazards.forEach((hz) => { const m = buildHazard(hz.skin, hz.w, hz.h); m.position.set(hz.x, hz.y, 0); scene.add(m); });
   level.hooks.forEach((k) => { const m = buildHook(k.skin, th.trunk, th.leaf); m.position.set(k.x, k.y, 0); scene.add(m); });
+  // a glow on the hook the tail can reach (bright when a held jump would grab it)
+  const grabR = grabRadius(level);
+  const hookGlow = level.hooks.map((k) => {
+    const m = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.05, 6, 24), new THREE.MeshBasicMaterial({ color: '#fde68a', transparent: true, opacity: 0, depthWrite: false }));
+    m.position.set(k.x, k.y, 0.2); m.visible = false; scene.add(m); return m;
+  });
   const creatures = level.creatures.map((c) => { const m = buildCreature(c.kind); if (shadows) m.traverse((o) => { o.castShadow = true; }); scene.add(m); return m; });
   const calmShown = level.creatures.map(() => false);
 
-  const shellGeo = new THREE.SphereGeometry(0.18, 10, 8);
-  const shellMat = new THREE.MeshStandardMaterial({ color: '#fff7e6', roughness: 0.3, metalness: 0.1, emissive: '#3b2f1a' });
-  const shells = level.kaudi.map((k) => { const m = new THREE.Mesh(shellGeo, shellMat); m.scale.set(1, 0.7, 0.55); m.position.set(k.x, k.y, 0); scene.add(m); return m; });
+  // the kingdom's fruit (the rules call them kaudi): one model, cloned
+  const fruitModel = buildFruit(fruitOf(level.kingdom));
+  const shells = level.kaudi.map((k) => { const m = fruitModel.clone(); m.position.set(k.x, k.y, 0); scene.add(m); return m; });
   const shellGone = level.kaudi.map(() => -1);
   const fruitMat = new THREE.MeshStandardMaterial({ color: '#581c87', roughness: 0.35, emissive: '#1e0730' });
   const fruits = level.jamun.map((k) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), fruitMat); m.scale.set(0.8, 1, 0.8); m.position.set(k.x, k.y, 0); scene.add(m); return m; });
@@ -190,9 +231,21 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
         if (shellGone[i] < 0) shellGone[i] = t;
         const k = (t - shellGone[i]) / 0.3;
         if (k >= 1) m.visible = false; else { m.position.y = level.kaudi[i].y + k * 0.8; m.scale.setScalar(1 + k); }
-      } else { m.visible = true; m.rotation.y = t * 3 + i; if (shellGone[i] >= 0) { shellGone[i] = -1; m.position.y = level.kaudi[i].y; m.scale.set(1, 0.7, 0.55); } }
+      } else { m.visible = true; m.rotation.y = Math.sin(t * 2 + i) * 0.8; m.position.y = level.kaudi[i].y + Math.sin(t * 2.5 + i * 0.7) * 0.05; if (shellGone[i] >= 0) { shellGone[i] = -1; m.scale.setScalar(1); } }
     });
     fruits.forEach((m, i) => { m.visible = !s.jamun[i]; m.position.y = level.jamun[i].y + Math.sin(t * 2 + i) * 0.06; });
+    const reach = hookInReach(s, level);
+    const hcx = h.x + HERO_W / 2, hcy = h.y + HERO_H / 2;
+    hookGlow.forEach((m, i) => {
+      const k = level.hooks[i];
+      const near = !h.swing && k.y >= hcy + 0.5 && Math.hypot(k.x - hcx, k.y - hcy) < grabR + 2.5;
+      const want = i === reach ? 1 : near ? 0.3 : 0;
+      const mat = m.material as THREE.MeshBasicMaterial;
+      mat.opacity += (want - mat.opacity) * 0.25;
+      m.visible = mat.opacity > 0.02;
+      if (m.visible) { const pulse = i === reach ? 1.15 + Math.sin(t * 14) * 0.15 : 1; m.scale.setScalar(pulse); }
+    });
+    if (ripples) ripples.offset.x = t * 0.02;
     flags.forEach((f, i) => { const reached = s.checkpoint.x >= level.checkpoints[i].x; (f.cloth.material as THREE.MeshLambertMaterial).color.set(reached ? '#f97316' : '#a855f7'); f.cloth.rotation.y = Math.sin(t * 3 + i) * 0.3; });
     if (s.status === 'won' && rangAt < 0) rangAt = t;
     gate.bell.rotation.z = rangAt >= 0 ? Math.sin((t - rangAt) * 14) * 0.5 * Math.exp(-(t - rangAt) * 1.5) : Math.sin(t) * 0.03;
@@ -319,5 +372,19 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     (scene.background as THREE.Texture | null)?.dispose?.();
     renderer.dispose();
   }
-  return { draw, resize, dispose };
+  function lighter(): 'medium' | 'low' | null {
+    if (qNow === 'high') {
+      shadows = false; renderer.shadowMap.enabled = false; sun.castShadow = false;
+      scene.traverse((o) => { const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => { x.needsUpdate = true; }); else if (mat) mat.needsUpdate = true; });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75)); resize();
+      qNow = 'medium'; return 'medium';
+    }
+    if (qNow === 'medium') {
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25)); resize();
+      (scene.fog as THREE.Fog).far = 55;
+      qNow = 'low'; return 'low';
+    }
+    return null;
+  }
+  return { draw, resize, dispose, lighter };
 }
