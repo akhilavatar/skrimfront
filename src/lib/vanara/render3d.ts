@@ -9,6 +9,9 @@ import { addOutline, addSmile, buildAlert, buildLockStone, buildCage, buildCrack
 import { fruitOf } from './fruits';
 import { createParticles } from './particles';
 import { shakeFor } from './feel';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { paintSurface } from '../awaaz/hqTextures';
+import type { Post } from './post';
 import { aoBox, contactShadow, farLayer, glowThrough, gradeOf, surfaceTextures, swayAll, tileBox, markSway } from './look';
 import { BASE_SIZE, bossBaseSize, buildBoss, buildCreature, buildHazard, lookOf } from './looks';
 import { buildScenery } from './scenery';
@@ -19,8 +22,12 @@ export interface Renderer {
   draw(s: State): void; resize(): void; dispose(): void;
   /** Effects for what just happened (dust, sparkles, shake…); called for every step's events, before they are cleared. */
   fx(events: readonly GameEvent[], s: State): void;
-  /** Makes the picture lighter by one step (after a slow speed check); returns the new level, or null if it is already as light as it goes. */
-  lighter(): 'medium' | 'low' | null;
+  /**
+   * Makes the picture lighter by one step (after a slow speed check): first
+   * the High extras one by one (depth of field, real reflections), then down
+   * a level. Returns the level now, or null if it is already as light as it goes.
+   */
+  lighter(): 'high' | 'medium' | 'low' | null;
 }
 export interface RenderOptions { quality: 'low' | 'medium' | 'high' }
 
@@ -59,8 +66,16 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   // ground, rocks, branches, logs
   // small textures drawn in code; colours live in the textures, shading in the vertex colours (baked AO)
   const tx = surfaceTextures(th, grade.surface, low ? 64 : 128);
-  const sideMat = new THREE.MeshLambertMaterial({ map: tx.side, vertexColors: true }), topMat = new THREE.MeshLambertMaterial({ map: tx.top });
-  const rockMat = new THREE.MeshLambertMaterial({ map: tx.rock }), woodMat = new THREE.MeshLambertMaterial({ map: tx.bark });
+  const hq = opts.quality === 'high';
+  // High: the same colours, plus normal maps (small bumps that catch the light) and roughness maps (where it shines)
+  const bumpy = (map: THREE.Texture, kind: 'soil' | 'top' | 'wood', seed: number, vertexColors = false) => {
+    const p = paintSurface(kind, seed + level.kingdom * 13, 128); p.map.dispose();
+    return new THREE.MeshStandardMaterial({ map, normalMap: p.normalMap, roughnessMap: p.roughnessMap, roughness: 1, metalness: 0, vertexColors });
+  };
+  const sideMat: THREE.Material = hq ? bumpy(tx.side, 'soil', 1, true) : new THREE.MeshLambertMaterial({ map: tx.side, vertexColors: true });
+  const topMat: THREE.Material = hq ? bumpy(tx.top, 'top', 2) : new THREE.MeshLambertMaterial({ map: tx.top });
+  const rockMat: THREE.Material = hq ? bumpy(tx.rock, 'soil', 3) : new THREE.MeshLambertMaterial({ map: tx.rock });
+  const woodMat: THREE.Material = hq ? bumpy(tx.bark, 'wood', 4) : new THREE.MeshLambertMaterial({ map: tx.bark });
   const swaying: THREE.Object3D[] = [];
   const solidMeshes = level.solids.map((sd) => {
     const grp = new THREE.Group();
@@ -108,11 +123,43 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     scene.add(grp);
     return grp;
   });
+  // Medium and High: the sky as a soft reflection on shiny things (ice, water, fruit), made once per level
+  let envRT: THREE.WebGLRenderTarget | null = null;
+  if (!low) {
+    const skyScene = new THREE.Scene();
+    const skyTex = scene.background as THREE.Texture;
+    skyScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 16, 8), new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide })));
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    envRT = pmrem.fromScene(skyScene, 0.04);
+    scene.environment = envRT.texture;
+    pmrem.dispose(); skyScene.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
+  }
   // the bottom of the gaps: water, mist or a dark chasm, so a gap reads as a fall
   const pitW = level.finish.x + 80;
   const pitY = th.pit.kind === 'chasm' ? -3.5 : -2.7;
-  const deep = new THREE.Mesh(new THREE.PlaneGeometry(pitW, 40), th.pit.kind === 'mist' ? lambert(th.deep) : new THREE.MeshLambertMaterial({ color: th.pit.color }));
+  const water = th.pit.kind === 'water';
+  const deep = new THREE.Mesh(new THREE.PlaneGeometry(pitW, 40),
+    th.pit.kind === 'mist' ? lambert(th.deep)
+      : water && !low ? new THREE.MeshStandardMaterial({ color: th.pit.color, roughness: 0.18, metalness: 0.05, envMapIntensity: 1.1 }) // Medium: a shine that reflects the sky
+        : new THREE.MeshLambertMaterial({ color: th.pit.color }));
   deep.rotation.x = -Math.PI / 2; deep.position.set(level.finish.x / 2, th.pit.kind === 'mist' ? -4 : pitY, 0); scene.add(deep);
+  // High: a real mirror on the water (the level is drawn a second time, at half size)
+  let mirror: Reflector | null = null;
+  if (water && hq) {
+    mirror = new Reflector(new THREE.PlaneGeometry(pitW, 40), { color: new THREE.Color(th.pit.color).lerp(new THREE.Color('#ffffff'), 0.35), textureWidth: Math.round((canvas.clientWidth || 640) * 0.5), textureHeight: Math.round((canvas.clientHeight || 360) * 0.5), clipBias: 0.003 });
+    mirror.rotation.x = -Math.PI / 2; mirror.position.set(level.finish.x / 2, pitY + 0.005, 0); scene.add(mirror);
+    deep.visible = false;
+  }
+  // light shafts through the trees and temple towers (Medium and High): see-through strips, no extra pass
+  const shafts: THREE.Mesh[] = [];
+  if (!low && (level.kingdom === 1 || level.kingdom === 7 || level.kingdom === 2)) {
+    const shaftTex = canvasTex(64, 4, (c) => { const gr = c.createLinearGradient(0, 0, 64, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, 64, 4); });
+    const shaftMat = new THREE.MeshBasicMaterial({ map: shaftTex, color: grade.sun[0], transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    for (let x = 6; x < level.finish.x + 10; x += 11 + ((x * 7) % 5)) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.6 + (x % 3) * 0.5, 16), shaftMat.clone());
+      m.position.set(x, 5, -2.5 - (x % 4)); m.rotation.z = -0.38; m.userData.phase = x; shafts.push(m); scene.add(m);
+    }
+  }
   let ripples: THREE.Texture | null = null;
   if (th.pit.kind === 'water' && !low) {
     ripples = canvasTex(128, 128, (c) => { c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 2; for (let i = 0; i < 14; i++) { const y = (i * 37) % 128, x = (i * 53) % 128; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 10, y - 4, x + 22, y); c.stroke(); } });
@@ -145,7 +192,9 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   // a glow on the hook the tail can reach (bright when a held jump would grab it)
   const grabR = grabRadius(level);
   const hookGlow = level.hooks.map((k) => {
-    const m = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.05, 6, 24), new THREE.MeshBasicMaterial({ color: '#fde68a', transparent: true, opacity: 0, depthWrite: false }));
+    const glowMat = new THREE.MeshBasicMaterial({ color: '#fde68a', transparent: true, opacity: 0, depthWrite: false });
+    if (!low) glowMat.color.multiplyScalar(1.8); // bright enough to bloom
+    const m = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.05, 6, 24), glowMat);
     m.position.set(k.x, k.y, 0.2); m.visible = false; scene.add(m); return m;
   });
   const creatures = level.creatures.map((c) => {
@@ -168,6 +217,8 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
 
   const flags = level.checkpoints.map((cp) => { const f = buildFlag(); f.group.position.set(cp.x, cp.y, -1.1); scene.add(f.group); return f; });
   const gate = buildGate(); gate.group.position.set(level.finish.x, level.finish.y, 0); scene.add(gate.group);
+  // the bell glows softly, so the goal catches the eye (and blooms on good phones)
+  gate.bell.traverse((o) => { const mat = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined; if (mat && 'emissive' in mat && mat.color.getHex() === 0xca8a04) { mat.emissive.set('#b45309'); mat.emissiveIntensity = low ? 0.3 : 0.9; } });
   buildScenery(scene, level.kingdom, level.finish.x + 30, level.id * 31 + 7, low);
   // light through leaves, and the wind in the tree tops (parts the scenery marked)
   scene.traverse((o) => {
@@ -238,6 +289,8 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     return best;
   }
 
+  // after-effects (bloom; depth of field on High): a separate small download, Medium and High only
+  let post: Post | null = null, gone = false, hqDof = hq;
   function resize() {
     const w = canvas.clientWidth || canvas.width, h = canvas.clientHeight || canvas.height;
     renderer.setSize(w, h, false);
@@ -245,8 +298,17 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     // close enough that Veer reads well on a phone, far enough to see what's coming
     camera.position.z = camera.aspect < 1 ? 13.5 : 10.5;
     camera.updateProjectionMatrix();
+    post?.setSize(w, h); post?.setFocus(camera.position.z);
   }
   resize();
+  if (!low) {
+    import('./post').then((m) => {
+      if (gone) return;
+      const w = canvas.clientWidth || canvas.width, h = canvas.clientHeight || canvas.height;
+      post = m.createPost(renderer, scene, camera, w, h, qNow === 'high' ? 'high' : 'medium');
+      post.setFocus(camera.position.z);
+    }).catch(() => { /* no after-effects: the plain picture is fine */ });
+  }
 
   function draw(s: State) {
     const t = s.t;
@@ -430,10 +492,12 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     if (fdt > 0) swayAll(swaying, t);
     camera.lookAt(camX + shx * 0.5, camY - 0.5 + shy * 0.5, 0);
     if (shadows) { sun.position.set(camX - 8, 14, 10); sun.target.position.set(camX, 0, 0); }
-    renderer.render(scene, camera);
+    if (shafts.length) for (const m of shafts) (m.material as THREE.MeshBasicMaterial).opacity = 0.11 + Math.sin(t * 0.6 + m.userData.phase) * 0.05;
+    if (post) post.render(); else renderer.render(scene, camera);
   }
 
   function dispose() {
+    gone = true; post?.dispose(); post = null; envRT?.dispose(); mirror?.dispose();
     scene.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose(); });
     (scene.background as THREE.Texture | null)?.dispose?.();
     renderer.dispose();
@@ -463,7 +527,10 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     }
   }
 
-  function lighter(): 'medium' | 'low' | null {
+  function lighter(): 'high' | 'medium' | 'low' | null {
+    // High extras first, heaviest first: depth of field, then the water mirror
+    if (qNow === 'high' && post && hqDof) { hqDof = false; post.dropOne(); return 'high'; }
+    if (qNow === 'high' && mirror && mirror.visible) { mirror.visible = false; deep.visible = true; return 'high'; }
     if (qNow === 'high') {
       shadows = false; renderer.shadowMap.enabled = false; sun.castShadow = false;
       scene.traverse((o) => { const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => { x.needsUpdate = true; }); else if (mat) mat.needsUpdate = true; });
@@ -471,6 +538,8 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
       qNow = 'medium'; return 'medium';
     }
     if (qNow === 'medium') {
+      post?.dropOne(); post?.dropOne(); // no glow on Low
+      for (const m of shafts) m.visible = false;
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25)); resize();
       (scene.fog as THREE.Fog).far = 55;
       qNow = 'low'; return 'low';

@@ -380,7 +380,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
             const res = speedCheck(sc.frames, sc.secs, SPEED_CHECK.minFps);
             if (res && !res.pass) {
               const q = rendererRef.current.lighter();
-              if (q) { saveAutoResult(q); sc.frames = 0; sc.secs = 0; } else sc.done = true;
+              if (q) { if (q !== 'high') saveAutoResult(q); sc.frames = 0; sc.secs = 0; } else sc.done = true;
             } else sc.done = true;
           }
         }
