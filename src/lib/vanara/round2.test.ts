@@ -68,7 +68,7 @@ describe('Vanara Veer round 2: combat', () => {
     expect(far(true)).toBeGreaterThan(far(false) + 1);
   });
 
-  it('carrying on from a flag refills hearts and gives 1 star', () => {
+  it('carrying on from a flag refills hearts and gives 2 stars at most (the fruit star still counts)', () => {
     const b = new LevelBuilder('jungle', 6); b.ground(6).checkpoint(2).ground(10); const L = b.done({ id: 1, kingdom: 1, name: 'c' });
     const s = newState(L);
     for (let i = 0; i < 60; i++) step(s, L, I({ dir: 1 }));
@@ -77,7 +77,7 @@ describe('Vanara Veer round 2: combat', () => {
     expect(c.hearts).toBe(HEARTS); expect(c.status).toBe('playing'); expect(Math.abs(c.hero.x - s.checkpoint.x)).toBeLessThan(0.1);
     for (let i = 0; i < 600 && c.status === 'playing'; i++) step(c, L, I({ dir: 1 }));
     expect(c.status).toBe('won');
-    expect(starsFor(c, L)).toBe(1);
+    expect(starsFor(c, L)).toBe(2); // no fruit in this little level, so the fruit star is met
   });
 
   it('all hand-made levels, the new ones included, pass the checker (no dash, no spin)', () => {

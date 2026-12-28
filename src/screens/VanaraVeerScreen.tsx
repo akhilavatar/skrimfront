@@ -29,7 +29,7 @@ import confetti from 'canvas-confetti';
 import { GamePauseSheet } from '../components/games/GamePauseSheet';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
-import { continueFrom, DT, HEARTS, hookInReach, newState, scoreFor, speedScoreFor, SPIN_CD, starsFor, step, type Input, type Level, type Loadout, type State } from '../lib/vanara/engine';
+import { continueFrom, DT, HEARTS, hookInReach, starGoals, newState, scoreFor, speedScoreFor, SPIN_CD, starsFor, step, type Input, type Level, type Loadout, type State } from '../lib/vanara/engine';
 import { getLevel, KINGDOM_SIZE, levelsAvailable } from '../lib/vanara/levels';
 import { dailyKey, dailyLevel, planFor, weekKey, weeklyLevel } from '../lib/vanara/generator';
 import { ShareVanara } from '../components/vanara/ShareVanara';
@@ -211,6 +211,8 @@ interface Result {
   won: boolean; stars: number; score: number; kaudi: number; total: number; calmed: number; canContinue: boolean;
   /** first clear only: a weapon that opens on the next level, or the upgrade this level earned */
   newWeapon?: WeaponId; upgrade?: WeaponId; bracelet?: BraceletId;
+  /** which star goals were met */
+  goals?: { bell: boolean; hearts: boolean; fruit: boolean; fruitNeed: number };
 }
 interface GameProps {
   /** overall level number, 0 for today's level, -1 for this week's speed run */
@@ -333,7 +335,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
     const nw = first ? weaponOpeningAt(clearedBefore + 2) : null;
     const up = first ? upgradeAt(clearedBefore + 1) : null;
     const br = first && levelNo % KINGDOM_SIZE === 0 ? BRACELETS[kingdomOf(levelNo) - 1]?.id : undefined;
-    setResult({ won, stars, score: pts, kaudi: s.kaudiCount, total: level.kaudi.length, calmed: s.calmedCount, canContinue, newWeapon: nw ?? undefined, upgrade: up ?? undefined, bracelet: br, time: speed ? s.t : undefined, timeCounts: speed ? s.continues === 0 : undefined });
+    setResult({ goals: starGoals(s, level), won, stars, score: pts, kaudi: s.kaudiCount, total: level.kaudi.length, calmed: s.calmedCount, canContinue, newWeapon: nw ?? undefined, upgrade: up ?? undefined, bracelet: br, time: speed ? s.t : undefined, timeCounts: speed ? s.continues === 0 : undefined });
     setPhase('result');
     // a run that can still carry on from a flag isn't scored yet
     if (canContinue) { finishedRef.current = false; return; }
@@ -395,7 +397,10 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
         while (acc >= DT && s.status === 'playing') {
           step(s, level, inp); inputsRef.current.push({ ...inp }); inp.weapon = undefined; acc -= DT;
           soundRef.current?.play(s.events);
-          if (s.events.length) { rendererRef.current?.fx(s.events, s); buzz(s.events); hold = Math.max(hold, hitPauseFor(s.events)); }
+          if (s.events.length) {
+            rendererRef.current?.fx(s.events, s); buzz(s.events); hold = Math.max(hold, hitPauseFor(s.events));
+            if (s.events.includes('freeFall')) { setFriendNote(tr0('freeFall')); window.setTimeout(() => setFriendNote(null), 3500); }
+          }
           s.events.length = 0;
           if (hold) { acc = 0; break; }
         }
@@ -589,6 +594,14 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
               </span>
             )}
             {weapons.length > 1 && <span className="text-white/60 text-[11px] mt-1 max-w-xs">{t(`w_${picked}`)}</span>}
+            {!speed && (
+              <span className="mt-3 rounded-2xl bg-black/40 px-3 py-2 text-left text-[11px] font-bold text-white/85" aria-label={t('goals')}>
+                <span className="block text-amber-300">★ {t('goals')}</span>
+                <span className="block">1. {t('goalBell')}</span>
+                <span className="block">2. {t('goalHearts')}</span>
+                <span className="block">3. {t('goalFruit', { n: Math.ceil(level.kaudi.length * 0.7), t: level.kaudi.length, f: t(`fruit_${fruit.id}`) })} <FruitIcon kingdom={level.kingdom} size={12} /></span>
+              </span>
+            )}
             <span className="mt-4 px-5 py-2.5 rounded-2xl bg-emerald-400 text-black font-black">{t('tapToStart')}</span>
           </button>
         )}
@@ -597,11 +610,18 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
             <div className="w-full max-w-xs rounded-3xl bg-[#0F0F17] border border-white/10 p-5 text-center">
               <p className="text-white text-xl font-black">{result.won ? t('bellRung') : t('outOfHearts')}</p>
               {result.canContinue && <button onClick={carryOn} className="w-full mt-3 py-3 rounded-2xl bg-emerald-400 text-black font-black">{t('carryOn')}</button>}
-              {result.canContinue && <p className="text-white/50 text-[11px] mt-1">{t('oneStar')}</p>}
+              {result.canContinue && <p className="text-white/50 text-[11px] mt-1">{t('twoStarsMax')}</p>}
               {result.newWeapon && <p className="mt-2 rounded-2xl bg-emerald-400/15 border border-emerald-300/40 p-2 text-emerald-200 text-sm font-black">{WEAPONS[result.newWeapon].emoji} {t('newWeapon', { w: WEAPONS[result.newWeapon].name })}<span className="block text-[11px] font-bold text-white/70">{t(`w_${result.newWeapon}`)} {t('pickNext')}</span></p>}
               {result.bracelet && <p className="mt-2 rounded-2xl bg-sky-400/15 border border-sky-300/40 p-2 text-sky-200 text-sm font-black">{BRACELETS.find((b) => b.id === result.bracelet)!.emoji} {BRACELETS.find((b) => b.id === result.bracelet)!.name}!<span className="block text-[11px] font-bold text-white/70">{t(`br_${result.bracelet}`)} {t('usePower')}</span></p>}
               {result.upgrade && <p className="mt-2 rounded-2xl bg-amber-400/15 border border-amber-300/40 p-2 text-amber-200 text-sm font-black">{t('upgrade', { w: weaponTitle(result.upgrade, (tiers[result.upgrade] ?? 0) + 1, level.kingdom) })}<span className="block text-[11px] font-bold text-white/70">{t('upgradeLine')}</span></p>}
               {result.won && <p className="text-3xl mt-1" aria-label={`${result.stars} stars`}>{'★'.repeat(result.stars)}<span className="text-white/20">{'★'.repeat(3 - result.stars)}</span></p>}
+              {result.won && !speed && result.goals && (
+                <div className="mt-1 text-left inline-block text-[11px] font-bold">
+                  {([['bell', 'goalBell'], ['hearts', 'goalHearts'], ['fruit', 'goalFruit']] as const).map(([k, key]) => (
+                    <p key={k} className={result.goals![k] ? 'text-emerald-300' : 'text-white/45'}>{result.goals![k] ? '✓' : '✗'} {t(key, { n: result.goals!.fruitNeed, t: result.total, f: t(`fruit_${fruit.id}`) })}</p>
+                  ))}
+                </div>
+              )}
               {result.time !== undefined && result.won && <p className="text-sky-300 text-lg font-black mt-1">{t('yourTime', { s: fmtTime(result.time) })}</p>}
               {result.time !== undefined && result.won && !result.timeCounts && <p className="text-white/50 text-[11px]">{t('noTime')}</p>}
               <p className="text-white/70 text-sm mt-2"><FruitIcon kingdom={level.kingdom} /> {result.kaudi}/{result.total} · 💚 {result.calmed} {t('calmed')} · {fmt(result.score)} {t('points')}</p>

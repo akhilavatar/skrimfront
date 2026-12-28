@@ -204,8 +204,10 @@ export interface State {
   slowT: number[];
   /** what just happened (for sounds and effects); cleared by the caller */
   events: GameEvent[];
+  /** the free fall of the learning levels has been used (Aranya 1 to 20: the first fall costs no heart) */
+  freeFallUsed: boolean;
 }
-export type GameEvent = 'jump' | 'jump2' | 'jump3' | 'glide' | 'free' | 'smash' | 'power' | 'bossStomp' | 'bossCharge' | 'bossSpit' | 'bossHit' | 'bossDizzy' | 'bossCalm' | 'land' | 'grab' | 'release' | 'swing' | 'combo3' | 'dash' | 'spin' | 'throw' | 'quake' | 'block' | 'switch' | 'hitCreature' | 'clang' | 'calm' | 'kaudi' | 'jamun' | 'hit' | 'fall' | 'checkpoint' | 'win' | 'lose';
+export type GameEvent = 'jump' | 'jump2' | 'jump3' | 'glide' | 'free' | 'smash' | 'power' | 'bossStomp' | 'bossCharge' | 'bossSpit' | 'bossHit' | 'bossDizzy' | 'bossCalm' | 'land' | 'grab' | 'release' | 'swing' | 'combo3' | 'dash' | 'spin' | 'throw' | 'quake' | 'block' | 'switch' | 'hitCreature' | 'clang' | 'calm' | 'kaudi' | 'jamun' | 'hit' | 'fall' | 'checkpoint' | 'win' | 'lose' | 'freeFall';
 
 export interface Loadout { weapons?: WeaponId[]; tiers?: Partial<Record<WeaponId, number>>; weapon?: WeaponId; bracelets?: BraceletId[] }
 
@@ -233,8 +235,13 @@ export function newState(level: Level, loadout: Loadout = {}): State {
     boss: level.boss ? newBossState(level.boss) : null, waves: [], seeds: [],
     bracelets: (loadout.bracelets ?? []).slice(), powerCd: 0, powerT: 0, powerNo: 0, prevPower: false,
     slowT: level.creatures.map(() => 0),
+    freeFallUsed: false,
   };
 }
+
+/** Learning levels (Aranya 1 to 20): the first fall into a gap costs no heart. */
+export const FREE_FALL_UNTIL = 20;
+export function hasFreeFall(level: Level): boolean { return level.kingdom === 1 && level.id >= 1 && level.id <= FREE_FALL_UNTIL; }
 
 /** Is solid i still there (not a smashed wall)? */
 export const solidHere = (s: State, i: number) => s.broken.length === 0 || !s.broken.includes(i);
@@ -416,7 +423,8 @@ export function step(s: State, level: Level, input: Input): void {
 
   // ---- fell
   if (h.y < FALL_Y && s.status === 'playing') {
-    hurt(s, 'fall', h.x);
+    if (!s.freeFallUsed && hasFreeFall(level)) { s.freeFallUsed = true; s.events.push('fall', 'freeFall'); h.invulnT = INVULN; }
+    else hurt(s, 'fall', h.x);
     if (s.status === 'playing') respawn(s);
   }
 
@@ -905,14 +913,19 @@ function respawn(s: State) {
   h.onGround = false; h.standing = -1; h.swing = null; h.jumpsUsed = 1; h.sinceGround = COYOTE; h.rising = false; h.dashT = 0; h.dashUsed = false;
 }
 
-/** 1 to 3 stars: ring the bell = 1; lose no more than one heart = +1; at least 70% of the shells = +1. */
+/** The three star goals, each met or not (shown on the level card before and after a run). */
+export function starGoals(s: State, level: Level): { bell: boolean; hearts: boolean; fruit: boolean; fruitNeed: number } {
+  const fruitNeed = Math.ceil(level.kaudi.length * 0.7);
+  return { bell: s.status === 'won', hearts: s.continues === 0 && s.hits + s.falls <= 1, fruit: level.kaudi.length === 0 || s.kaudiCount >= fruitNeed, fruitNeed };
+}
+/**
+ * 1 to 3 stars: ring the bell = 1; lose no more than one heart = +1; at least
+ * 70% of the fruit = +1. Carrying on from a flag still lets the fruit star count (2 at most).
+ */
 export function starsFor(s: State, level: Level): 0 | 1 | 2 | 3 {
   if (s.status !== 'won') return 0;
-  if (s.continues > 0) return 1;
-  let stars = 1;
-  if (s.hits + s.falls <= 1) stars += 1;
-  if (level.kaudi.length === 0 || s.kaudiCount >= Math.ceil(level.kaudi.length * 0.7)) stars += 1;
-  return stars as 1 | 2 | 3;
+  const g = starGoals(s, level);
+  return (1 + (g.hearts ? 1 : 0) + (g.fruit ? 1 : 0)) as 1 | 2 | 3;
 }
 
 /** The weekly speed run's score: the faster the higher (only for a finished run without carrying on). */
