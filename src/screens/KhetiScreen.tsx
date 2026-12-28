@@ -32,9 +32,13 @@
  * with a daily limit). Lessons are drafts until an agriculture expert checks
  * them; the live site shows only checked ones (GET /games/kheti/lessons).
  * The Pathshala hall lists every lesson you have met, to read again.
+ *
+ * Kheti Diary (round 5, the 📔 button): your learning streak (days in a row
+ * with something learned), the 10 learning paths, a diary of what you
+ * learned, tried and harvested, and your own notes (lib/kheti/diary.ts).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, Minus, Plus, Settings } from 'lucide-react';
+import { BookOpen, ChevronLeft, Minus, Plus, Settings } from 'lucide-react';
 import { useGameNav } from '../lib/gameNav';
 import { useKhetiT } from '../lib/kheti/i18n';
 import { findPath, PLOT, plotIndex, spotCentre, spotNear, walkable, type Spot, type SpotId } from '../lib/kheti/map';
@@ -49,6 +53,8 @@ import { nextLesson, TEACHERS, teacherNear, teacherOf, teacherOfLesson, type Tea
 import { LessonView } from '../components/kheti/LessonSheet';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { sowNow } from '../lib/kheti/calendar';
+import { addEntry, learnedToday } from '../lib/kheti/diary';
+import { DiarySheet } from '../components/kheti/DiarySheet';
 import { newWorld, type WorldState } from '../lib/kheti/state';
 import { loadWorld, localWorld, saveWorld } from '../lib/kheti/save';
 import { EMPTY_BED, hasWebGL, VILLAGE, type Renderer, type View } from '../lib/kheti/view';
@@ -103,6 +109,7 @@ export default function KhetiScreen() {
   const [nearTeacher, setNearTeacher] = useState<Teacher | null>(null);
   const learnScore = useGameScoreSession('kheti_learn');
   const lastPassedRef = useRef<string | null>(null);
+  const [diaryOpen, setDiaryOpen] = useState(false);
 
   /** Change the world, keep it, and redraw the parts of the screen that show it. */
   const update = useCallback((fn: (w: WorldState) => void, now = false) => {
@@ -148,7 +155,7 @@ export default function KhetiScreen() {
   /** Open a lesson (if it may show), and remember you have met it. */
   const openLesson = useCallback((id: string) => {
     if (!lessonOf(id) || !mayShow(id)) return;
-    if (!worldRef.current.learn.met.includes(id)) update((w) => { w.learn.met.push(id); });
+    if (!worldRef.current.learn.met.includes(id)) update((w) => { w.learn.met.push(id); addEntry(w.diary, { at: Date.now(), kind: 'met', ref: id }); w.streak = learnedToday(w.streak); });
     if (!worldRef.current.learn.passed.includes(id)) learnScore.beginSession();
     setLessonId(id);
   }, [update, learnScore]);
@@ -162,6 +169,8 @@ export default function KhetiScreen() {
     if (worldRef.current.learn.passed.includes(id)) return;
     update((w) => {
       w.learn.passed.push(id);
+      addEntry(w.diary, { at: Date.now(), kind: 'passed', ref: id });
+      w.streak = learnedToday(w.streak);
       const seed = sowNow(w.home).now[0] ?? 'jowar';
       w.farm.seeds[seed] = (w.farm.seeds[seed] ?? 0) + CHECK_SEEDS;
     }, true);
@@ -250,7 +259,12 @@ export default function KhetiScreen() {
     if (!tool) { setSelected((s) => (s === i ? -1 : i)); return; }
     let res: Result = { ok: false, key: '' };
     const off = tool === 'sow' && !!crop && !inSeason(crop);
-    update((w) => { res = applyTool(w.farm, tool, i, crop ?? undefined, off); });
+    const ripeCrop = tool === 'harvest' ? worldRef.current.farm.beds[i].plant?.crop : undefined;
+    update((w) => {
+      res = applyTool(w.farm, tool, i, crop ?? undefined, off);
+      if (res.first) addEntry(w.diary, { at: Date.now(), kind: 'tried', ref: res.first });
+      if (res.ok && ripeCrop) addEntry(w.diary, { at: Date.now(), kind: 'harvest', ref: ripeCrop, n: Number(res.vars?.kg ?? 0) });
+    });
     if (res.ok && off && crop) setToast(t('offSeason', { crop: CROPS[crop].name }));
     else say(res);
     if (res.ok) {
@@ -314,6 +328,7 @@ export default function KhetiScreen() {
           <h1 className="font-bold leading-tight">🌾 {t('title')}</h1>
           <p className="text-xs text-white/60 truncate">{t('tagline')}</p>
         </div>
+        <button onClick={() => setDiaryOpen(true)} aria-label={t('diary')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><BookOpen className="w-5 h-5" /></button>
         <button onClick={() => setSettingsOpen(true)} aria-label={t('settings')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Settings className="w-5 h-5" /></button>
       </header>
 
@@ -414,6 +429,11 @@ export default function KhetiScreen() {
           <LessonView t={t} lesson={lessonOf(lessonId)!} passed={world.learn.passed.includes(lessonId)} onPass={() => passLesson(lessonId)}
             coins={lastPassedRef.current === lessonId ? learnScore.coinsAwarded : null} teacher={(() => { const tc = teacherOfLesson(lessonId); return tc ? `${tc.emoji} ${t(`t_${tc.id}`)}` : undefined; })()} />
         )}
+      </Sheet>
+
+      <Sheet open={diaryOpen} title={t('diary')} emoji="📔" onClose={() => setDiaryOpen(false)} wide>
+        <DiarySheet t={t} world={world} gate={gate} onOpenLesson={(id) => { setDiaryOpen(false); openLesson(id); }}
+          onNote={(text) => update((w) => { addEntry(w.diary, { at: Date.now(), kind: 'note', ref: text }); }, true)} />
       </Sheet>
 
       <Sheet open={seedPick} title={t('pickSeed')} emoji="🌱" onClose={() => setSeedPick(false)}>
