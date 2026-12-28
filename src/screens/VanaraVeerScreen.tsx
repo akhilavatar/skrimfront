@@ -29,19 +29,22 @@ import confetti from 'canvas-confetti';
 import { GamePauseSheet } from '../components/games/GamePauseSheet';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
-import { continueFrom, DT, HEARTS, newState, scoreFor, speedScoreFor, SPIN_CD, starsFor, step, type Input, type Level, type Loadout, type State } from '../lib/vanara/engine';
+import { continueFrom, DT, HEARTS, hookInReach, newState, scoreFor, speedScoreFor, SPIN_CD, starsFor, step, type Input, type Level, type Loadout, type State } from '../lib/vanara/engine';
 import { getLevel, KINGDOM_SIZE, levelsAvailable } from '../lib/vanara/levels';
 import { dailyKey, dailyLevel, planFor, weekKey, weeklyLevel } from '../lib/vanara/generator';
 import { ShareVanara } from '../components/vanara/ShareVanara';
 import { getLeaderboard, type LeaderboardEntry } from '../lib/gamesApi';
 import { KINGDOMS, kingdomTheme } from '../lib/vanara/theme';
-import { cachedAll, highestCleared, kingdomOpen, levelOpen, loadAll, nextInKingdom, saveLevel, starsAt, totalStars, UNLOCK_AFTER, type KingdomProgress } from '../lib/vanara/progress';
-import { BRACELETS, braceletsFor, POWER_CD, type BraceletId } from '../lib/vanara/boss';
+import { cachedAll, isFirstClear, kingdomOf, kingdomOpen, kingdomsHealed, levelOpen, levelsCleared, loadAll, nextInKingdom, saveLevel, starsAt, totalStars, UNLOCK_AFTER, type KingdomProgress } from '../lib/vanara/progress';
+import { BRACELETS, braceletsOf, POWER_CD, type BraceletId } from '../lib/vanara/boss';
 import { loadPicked, savePicked, tiersFor, unlockedFor, upgradeAt, WEAPONS, weaponOpeningAt, weaponTitle, type WeaponId } from '../lib/vanara/weapons';
 import type { Renderer } from '../lib/vanara/render3d';
 import { create2D } from '../lib/vanara/render2d';
 import { useVanaraT } from '../lib/vanara/i18n';
-import { GameSound, loadQuality, loadSound } from '../lib/vanara/sound';
+import { GameSound, guessQuality, lighterOf, loadAutoResult, loadQuality, loadSound, saveAutoResult, SPEED_CHECK, type Quality } from '../lib/vanara/sound';
+import { speedCheck } from '../lib/awaaz/hqSteps';
+import { FruitIcon } from '../components/vanara/FruitIcon';
+import { fruitOf } from '../lib/vanara/fruits';
 import { markSeen, sceneAfter, sceneBefore, seen, SPEAKERS, storyOn, type Scene } from '../lib/vanara/story';
 import { VanaraSettings } from '../components/vanara/VanaraSettings';
 
@@ -53,13 +56,14 @@ const timeOf = (score: number) => fmtTime(600 - score / 100);
 const fmtTime = (sec: number) => { const m = Math.floor(sec / 60); const s = sec - m * 60; return `${m}:${s.toFixed(2).padStart(5, '0')}`; };
 
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
-function quality(): 'low' | 'medium' | 'high' {
+function quality(): Quality {
   const pref = loadQuality();
   if (pref !== 'auto') return pref;
   const cores = navigator.hardwareConcurrency || 4, mem = (navigator as any).deviceMemory || 4;
-  if (cores <= 4 || mem <= 3) return 'low';
-  if (cores <= 6) return 'medium';
-  return 'high';
+  const touch = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+  const guess = guessQuality(cores, mem, touch);
+  const checked = loadAutoResult();
+  return checked ? lighterOf(guess, checked) : guess;
 }
 /** What's new in each part (100 levels) of a kingdom. */
 function partNote(part: number): string {
@@ -240,6 +244,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
   const { t } = useVanaraT();
   const navigate = useNavigate();
   const th = kingdomTheme(level.kingdom);
+  const fruit = fruitOf(level.kingdom);
   const soundRef = useRef<GameSound | null>(null);
   // story: a scene before this level (once), and one after its first clear
   const [scene, setScene] = useState<Scene | null>(() => {
@@ -260,15 +265,16 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
   const showBoard = () => { setBoardOpen(true); setBoard(null); getLeaderboard(speed ? 'vanara_speed' : 'vanara_daily', { window: speed ? 'week' : 'daily', limit: 50 }).then(setBoard).catch(() => setBoard([])); };
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
-  // weapons: open ones depend on the furthest level reached; upgrades too
-  const highestBefore = useRef(highestCleared(all)).current;
-  const weapons = unlockedFor(daily ? highestBefore + 1 : Math.max(levelNo, highestBefore + 1));
-  const tiers = tiersFor(highestBefore);
+  // weapons and upgrades count the levels cleared in all kingdoms together (not level numbers)
+  const clearedBefore = useRef(levelsCleared(all)).current;
+  const weapons = unlockedFor(clearedBefore + 1);
+  const tiers = tiersFor(clearedBefore);
   const [picked, setPicked] = useState<WeaponId>(() => { const p = loadPicked(); return weapons.includes(p) ? p : 'lathi'; });
   const pendingWeapon = useRef<WeaponId | null>(null);
   const [inHand, setInHand] = useState<WeaponId>(picked);
   const [wheel, setWheel] = useState(false);
-  const bracelets = braceletsFor(highestBefore);
+  const bracelets = braceletsOf(kingdomsHealed(all));
+  const firstClear = useRef(!daily && isFirstClear(all, levelNo)).current;
   const loadout = () => ({ weapons, tiers, weapon: picked, bracelets });
   const stateRef = useRef<State>(newState(level, loadout()));
   const held = useRef<Held>({ left: false, right: false, jump: false, attack: false, dash: false, special: false });
@@ -279,6 +285,12 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
   const [hud, setHud] = useState<Hud>({ kaudi: 0, hearts: HEARTS, progress: 0, spin: 1, friends: '', boss: -1, power: 1 });
   const [result, setResult] = useState<Result | null>(null);
   const [loading, setLoading] = useState(true);
+  // the speed check (Automatic picture only): frames counted over the first seconds of play
+  const speedRef = useRef({ frames: 0, secs: 0, done: loadQuality() !== 'auto' });
+  // teaching levels: "keep holding Jump" when a rope is in reach
+  const teach = level.kingdom === 1 && levelNo >= 3 && levelNo <= 5;
+  const [holdHint, setHoldHint] = useState(false);
+  const holdHintRef = useRef(false);
   const scorePlay = useGameScoreSession('vanara_play');
   const scoreDaily = useGameScoreSession('vanara_daily');
   const scoreSpeed = useGameScoreSession('vanara_speed');
@@ -311,10 +323,11 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
     const stars = starsFor(s, level);
     const pts = speed ? speedScoreFor(s) : scoreFor(s, level);
     const canContinue = !won && s.checkpoint.x > level.start.x;
-    const first = won && !daily && levelNo > highestBefore;
-    const nw = first ? weaponOpeningAt(levelNo + 1) : null;
-    const up = first ? upgradeAt(levelNo) : null;
-    const br = first && levelNo % KINGDOM_SIZE === 0 ? BRACELETS[levelNo / KINGDOM_SIZE - 1]?.id : undefined;
+    const first = won && firstClear;
+    // a first clear adds one to the levels cleared: a weapon opens for the next one, or this one earned an upgrade
+    const nw = first ? weaponOpeningAt(clearedBefore + 2) : null;
+    const up = first ? upgradeAt(clearedBefore + 1) : null;
+    const br = first && levelNo % KINGDOM_SIZE === 0 ? BRACELETS[kingdomOf(levelNo) - 1]?.id : undefined;
     setResult({ won, stars, score: pts, kaudi: s.kaudiCount, total: level.kaudi.length, calmed: s.calmedCount, canContinue, newWeapon: nw ?? undefined, upgrade: up ?? undefined, bracelet: br, time: speed ? s.t : undefined, timeCounts: speed ? s.continues === 0 : undefined });
     setPhase('result');
     // a run that can still carry on from a flag isn't scored yet
@@ -357,11 +370,29 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
       last = now;
       if (phaseRef.current === 'playing' && !pausedRef.current) {
         acc += dt;
+        const sc = speedRef.current;
+        if (!sc.done && last && rendererRef.current) {
+          sc.frames += 1; sc.secs += dt;
+          if (sc.secs >= SPEED_CHECK.seconds) {
+            const res = speedCheck(sc.frames, sc.secs, SPEED_CHECK.minFps);
+            if (res && !res.pass) {
+              const now = rendererRef.current.lighter();
+              if (now) { saveAutoResult(now); sc.frames = 0; sc.secs = 0; } else sc.done = true;
+            } else sc.done = true;
+          }
+        }
         const k = held.current;
         const inp: Input = { dir: k.right && !k.left ? 1 : k.left && !k.right ? -1 : 0, jump: k.jump, attack: k.attack, dash: k.dash, special: k.special, power: !!k.power };
         if (pendingWeapon.current) { inp.weapon = pendingWeapon.current; pendingWeapon.current = null; }
         while (acc >= DT && s.status === 'playing') { step(s, level, inp); inputsRef.current.push({ ...inp }); inp.weapon = undefined; acc -= DT; soundRef.current?.play(s.events); s.events.length = 0; }
         if (s.weapon !== inHandRef.current) { inHandRef.current = s.weapon; setInHand(s.weapon); }
+        if (teach) {
+          // in the air near a rope without holding Jump, or on the first swing: remind them to hold it
+          const hx = s.hero.x + 0.3, hy = s.hero.y + 0.5;
+          const near = !s.hero.onGround && !s.hero.swing && (hookInReach(s, level) >= 0 || level.hooks.some((k) => k.y >= hy + 0.5 && Math.hypot(k.x - hx, k.y - hy) < 3.5));
+          const want = (near && !held.current.jump) || (!!s.hero.swing && s.swings <= 1);
+          if (want !== holdHintRef.current) { holdHintRef.current = want; setHoldHint(want); }
+        }
         s.events.length = 0;
         if (s.status !== 'playing') finish(s);
         const progress = Math.max(0, Math.min(1, (s.hero.x - level.start.x) / (level.finish.x - level.start.x)));
@@ -382,7 +413,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [level, open, finish]);
+  }, [level, open, finish, teach]);
 
   /** Out of hearts: carry on from the last flag (same score session; the level then gives 1 star). */
   const carryOn = () => {
@@ -490,7 +521,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
       {result && (
         <ShareVanara open={shareOpen} onClose={() => setShareOpen(false)} onOpenVibes={() => navigate('/vibes?create=1')}
           level={level} levelNo={levelNo} kingdomName={th.name} inputs={inputsRef.current} loadout={startLoadout.current ?? loadout()}
-          stars={speed ? 0 : result.stars} line={speed && result.time !== undefined ? `⏱️ ${fmtTime(result.time)}` : `🐚 ${result.kaudi}/${result.total}`} score={fmt(result.score)}
+          stars={speed ? 0 : result.stars} line={speed && result.time !== undefined ? `⏱️ ${fmtTime(result.time)}` : `${t(`fruit_${fruit.id}`)} ${result.kaudi}/${result.total}`} score={fmt(result.score)}
           shareText={speed && result.time !== undefined ? t('shareSpeed', { s: fmtTime(result.time) }) : daily ? t('shareDaily') : t('shareLevel', { n: fmt(levelNo) })} />
       )}
       {scene && <StoryScene scene={scene} onDone={() => endScene(scene)} />}
@@ -505,7 +536,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
       </div>
       <div className="flex items-center justify-center gap-3 px-4 pb-2 text-xs font-bold">
         <span className="flex items-center gap-0.5" aria-label={`${hud.hearts} ♥`}>{Array.from({ length: HEARTS }, (_, i) => <Heart key={i} className={`w-4 h-4 ${i < hud.hearts ? 'fill-red-500 text-red-500' : 'text-white/20'}`} />)}</span>
-        <span className="px-2.5 py-1 rounded-full bg-white/5 text-amber-100">🐚 {hud.kaudi}/{level.kaudi.length}</span>
+        <span className="px-2.5 py-1 rounded-full bg-white/5 text-amber-100" aria-label={`${t(`fruit_${fruit.id}`)} ${hud.kaudi}/${level.kaudi.length}`}><FruitIcon kingdom={level.kingdom} /> {hud.kaudi}/{level.kaudi.length}</span>
         {hud.friends && <span className="px-2 py-1 rounded-full bg-white/5" aria-label={`Friends: ${hud.friends.split(',').map((f) => FRIENDS[f]?.name).join(', ')}`}>{hud.friends.split(',').map((f) => FRIENDS[f]?.emoji).join('')}</span>}
         {weapons.length > 1 && <span className="px-2.5 py-1 rounded-full bg-white/5 text-white/80">{WEAPONS[inHand].emoji} {WEAPONS[inHand].name}{tiers[inHand] ? ` ★${tiers[inHand]}` : ''}</span>}
         <div className="flex-1 max-w-[140px] h-2 rounded-full bg-white/10 overflow-hidden" aria-hidden="true"><div className="h-full bg-emerald-400" style={{ width: `${hud.progress * 100}%` }} /></div>
@@ -520,6 +551,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
             <div className="h-2 rounded-full bg-black/50 overflow-hidden"><div className="h-full bg-red-500 transition-all" style={{ width: `${(hud.boss / level.boss.hp) * 100}%` }} /></div>
           </div>
         )}
+        {holdHint && phase === 'playing' && !friendNote && <p role="status" className="absolute bottom-3 inset-x-0 mx-auto w-fit max-w-[90%] px-3 py-1.5 rounded-full bg-amber-300 text-black text-xs font-black text-center">{t('holdJump')}</p>}
         {friendNote && phase === 'playing' && <p role="status" className="absolute top-3 inset-x-0 mx-auto w-fit max-w-[90%] px-3 py-1.5 rounded-full bg-black/70 text-white text-xs font-bold text-center">{friendNote}</p>}
         {phase === 'ready' && !loading && (
           <button onClick={start} className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 text-center p-4">
@@ -552,7 +584,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
               {result.won && <p className="text-3xl mt-1" aria-label={`${result.stars} stars`}>{'★'.repeat(result.stars)}<span className="text-white/20">{'★'.repeat(3 - result.stars)}</span></p>}
               {result.time !== undefined && result.won && <p className="text-sky-300 text-lg font-black mt-1">{t('yourTime', { s: fmtTime(result.time) })}</p>}
               {result.time !== undefined && result.won && !result.timeCounts && <p className="text-white/50 text-[11px]">{t('noTime')}</p>}
-              <p className="text-white/70 text-sm mt-2">🐚 {result.kaudi}/{result.total} · 💚 {result.calmed} {t('calmed')} · {fmt(result.score)} {t('points')}</p>
+              <p className="text-white/70 text-sm mt-2"><FruitIcon kingdom={level.kingdom} /> {result.kaudi}/{result.total} · 💚 {result.calmed} {t('calmed')} · {fmt(result.score)} {t('points')}</p>
               <p className="text-amber-300 text-xs font-bold mt-1 min-h-4">
                 {score.saveState === 'saving' ? t('saving') : score.coinsAwarded ? `+${fmt(score.coinsAwarded)} ${t('coins')}` : score.saveState === 'failed' ? (score.saveMessage ?? t('notSaved')) : ''}
               </p>

@@ -5,6 +5,7 @@
  */
 import { levelProgress, starsOf, type Progress } from '../levelProgress';
 import { KINGDOM_SIZE } from './levels';
+export { isFirstClear, kingdomsHealed, levelsCleared } from './rewards';
 
 export const KINGDOM_COUNT = 10;
 /** A kingdom opens once you've cleared this many levels of the kingdom before it. */
@@ -40,7 +41,7 @@ export function starsAt(all: KingdomProgress, level: number): number {
   return starsOf(all[k - 1], level - (k - 1) * KINGDOM_SIZE);
 }
 export function totalStars(all: KingdomProgress): number { return all.reduce((t, p) => t + (p?.totalStars ?? 0), 0); }
-/** Highest level cleared anywhere (overall number); unlocks weapons. */
+/** Highest level cleared anywhere (overall number). Not for rewards: see levelsCleared. */
 export function highestCleared(all: KingdomProgress): number {
   let best = 0;
   all.forEach((p, i) => { const h = p?.highestLevel ?? 0; if (h > 0) best = Math.max(best, i * KINGDOM_SIZE + h); });

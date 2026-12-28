@@ -132,6 +132,11 @@ export const PIECES: Piece[] = [
   { name: 'sarasGap', tier: 2, from: 201, make: (b, k, r) => { b.ground(6).cage(3, 'saras'); b.gap(9.2).ground(9).arc(-9, 8.5, 4, 6); } },
 ];
 
+/** Pieces that need a tail swing. */
+const SWING_PIECES = new Set(['rope', 'ropeChain', 'thornsUnderRope', 'ropeChain3', 'ropeOverWalker', 'flyerRope', 'bellSwing']);
+/** Aranya levels up to this one put a flag before every swing. */
+export const TEACH_FLAGS_UNTIL = 20;
+
 /** The level of each kingdom where each animal friend first shows up (that level always has it). */
 export const FRIEND_INTRO: Record<string, number> = { haathi: 31, mor: 61, bagh: 121, saras: 201 };
 
@@ -166,6 +171,8 @@ export function build(level: number, seed: number): Level {
     let piece = i === 0 && intro ? intro : pick(r, src);
     for (let tries = 0; piece.name === last && tries < 4; tries++) piece = pick(r, src);
     last = piece.name;
+    // early Aranya: a flag before every swing, so a missed grab costs only a short way back
+    if (p.kingdom === 1 && p.local <= TEACH_FLAGS_UNTIL && i % 3 !== 0 && SWING_PIECES.has(piece.name)) b.ground(2).checkpoint(1);
     piece.make(b, k, r, p.d);
     if (p.breather && i % 2 === 1) b.ground(4).shells(0.5, 4);
   }

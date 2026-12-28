@@ -2,12 +2,14 @@
  * Vanara Veer — a plain 2D drawing for phones and browsers without WebGL.
  * Same rules, simpler pictures.
  */
-import { HERO_H, HERO_W, solidAt, type Level, type State } from './engine';
+import { HERO_H, HERO_W, hookInReach, solidAt, type Level, type State } from './engine';
+import { fruitOf } from './fruits';
 import { kingdomTheme } from './theme';
 import type { Renderer } from './render3d';
 
 export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
   const th = kingdomTheme(level.kingdom);
+  const fruit = fruitOf(level.kingdom);
   const ctx = canvas.getContext('2d')!;
   let camX = level.start.x, camY = 0;
   function resize() {
@@ -24,7 +26,9 @@ export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
     const sy = (y: number) => H - (y - camY + 2.5) * unit;
     const sky = ctx.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, th.sky[0]); sky.addColorStop(1, th.sky[1]);
     ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = th.deep; ctx.fillRect(0, sy(-3), W, H);
+    // the bottom of the gaps: water, mist or a dark chasm, with a light line on top
+    ctx.fillStyle = th.pit.kind === 'mist' ? '#ffffff' : th.pit.color; ctx.fillRect(0, sy(-2.7), W, H);
+    ctx.fillStyle = th.pit.edge; ctx.globalAlpha = 0.6; ctx.fillRect(0, sy(-2.7), W, Math.max(2, unit * 0.06)); ctx.globalAlpha = 1;
     for (let si = 0; si < level.solids.length; si++) {
       const sd = level.solids[si];
       if (s.broken.includes(si)) continue;
@@ -37,13 +41,21 @@ export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
     for (const hz of level.hazards) { const n = Math.max(2, Math.round(hz.w / 0.3)); for (let i = 0; i < n; i++) { const x0 = hz.x + (i / n) * hz.w; ctx.beginPath(); ctx.moveTo(sx(x0), sy(hz.y)); ctx.lineTo(sx(x0 + hz.w / n / 2), sy(hz.y + hz.h)); ctx.lineTo(sx(x0 + hz.w / n), sy(hz.y)); ctx.fill(); } }
     ctx.strokeStyle = '#a16207'; ctx.lineWidth = unit * 0.06;
     for (const k of level.hooks) { ctx.beginPath(); ctx.moveTo(sx(k.x), sy(k.y + 6)); ctx.lineTo(sx(k.x), sy(k.y)); ctx.stroke(); ctx.beginPath(); ctx.arc(sx(k.x), sy(k.y), unit * 0.14, 0, 7); ctx.stroke(); }
+    const reach = hookInReach(s, level);
+    if (reach >= 0) { const k = level.hooks[reach]; ctx.strokeStyle = '#fde68a'; ctx.lineWidth = unit * 0.08; ctx.beginPath(); ctx.arc(sx(k.x), sy(k.y), unit * (0.32 + Math.sin(s.t * 14) * 0.05), 0, 7); ctx.stroke(); ctx.strokeStyle = '#a16207'; ctx.lineWidth = unit * 0.06; }
     level.creatures.forEach((def, i) => {
       const c = s.creatures[i];
       ctx.fillStyle = c.calmed ? '#d6a35c' : ({ snake: '#4d7c0f', hornet: '#facc15', beetle: '#57534e' } as Record<string, string>)[def.kind] ?? '#3f3f46';
       ctx.beginPath(); ctx.roundRect(sx(c.x), sy(c.y + def.h), def.w * unit, def.h * unit, unit * 0.3); ctx.fill();
     });
-    ctx.fillStyle = '#fff7e6';
-    level.kaudi.forEach((k, i) => { if (!s.kaudi[i]) { ctx.beginPath(); ctx.ellipse(sx(k.x), sy(k.y), unit * 0.18, unit * 0.13, 0, 0, 7); ctx.fill(); } });
+    // the kingdom's fruit: a round fruit with a leaf (bananas and dates are long)
+    level.kaudi.forEach((k, i) => {
+      if (s.kaudi[i]) return;
+      const long = fruit.id === 'banana' || fruit.id === 'dates';
+      ctx.fillStyle = fruit.color; ctx.beginPath(); ctx.ellipse(sx(k.x), sy(k.y), unit * (long ? 0.1 : 0.16), unit * (long ? 0.2 : 0.16), long ? 0.5 : 0, 0, 7); ctx.fill();
+      ctx.fillStyle = fruit.accent; ctx.beginPath(); ctx.arc(sx(k.x) + unit * 0.05, sy(k.y) - unit * 0.04, unit * 0.06, 0, 7); ctx.fill();
+      ctx.fillStyle = fruit.leaf; ctx.beginPath(); ctx.ellipse(sx(k.x) + unit * 0.06, sy(k.y) - unit * 0.17, unit * 0.08, unit * 0.035, -0.4, 0, 7); ctx.fill();
+    });
     ctx.fillStyle = '#581c87';
     level.jamun.forEach((k, i) => { if (!s.jamun[i]) { ctx.beginPath(); ctx.arc(sx(k.x), sy(k.y), unit * 0.18, 0, 7); ctx.fill(); } });
     ctx.fillStyle = '#d97706'; ctx.fillRect(sx(level.finish.x), sy(level.finish.y + 2.8), unit * 0.2, unit * 2.8); ctx.fillRect(sx(level.finish.x + 1.1), sy(level.finish.y + 2.8), unit * 0.2, unit * 2.8); ctx.fillRect(sx(level.finish.x - 0.2), sy(level.finish.y + 2.9), unit * 1.7, unit * 0.2);
@@ -62,5 +74,5 @@ export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
       if (h.attackT > 0) { ctx.strokeStyle = '#d6b46a'; ctx.lineWidth = unit * 0.08; ctx.beginPath(); ctx.moveTo(sx(h.x + HERO_W / 2), sy(h.y + 0.6)); ctx.lineTo(sx(h.x + HERO_W / 2 + h.facing * 1.3), sy(h.y + 0.4)); ctx.stroke(); }
     }
   }
-  return { draw, resize, dispose() {} };
+  return { draw, resize, dispose() {}, lighter: () => null };
 }

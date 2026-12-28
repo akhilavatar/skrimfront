@@ -44,6 +44,8 @@ export const HEARTS = 5;
 export const INVULN = 1.2;         // seconds of safety after a hit
 export const FALL_Y = -4;          // below this Veer has fallen
 export const GRAB_R = 1.9;         // how far the tail reaches to grab a hook (from Veer's middle)
+/** The teaching levels (Aranya 3 to 10) give the tail a longer reach, so the first swings are easier to catch. */
+export const TEACH_GRAB = 1.3;
 export const ROPE_MIN = 1.2;
 export const ROPE_MAX = 1.9;
 export const SWING_PUMP = 5;       // rad/s² added by holding left or right while swinging
@@ -286,6 +288,31 @@ export function lathiBox(h: Hero, reach = LATHI_REACH): { x: number; y: number; 
   const into = ATTACK_T - h.attackT;
   if (into < ATTACK_FROM || into > ATTACK_TO) return null;
   return { x: h.facing > 0 ? h.x + HERO_W - 0.1 : h.x - reach + 0.1, y: h.y + 0.05, w: reach, h: 0.9 };
+}
+
+/** How far the tail reaches in this level (longer in Aranya's teaching levels 3 to 10). */
+export function grabRadius(level: Level): number {
+  return level.kingdom === 1 && level.id >= 3 && level.id <= 10 ? GRAB_R * TEACH_GRAB : GRAB_R;
+}
+
+/**
+ * The hook the tail could grab right now if jump were held (or -1): in the air,
+ * not swinging, a hook above Veer's head within reach. The picture makes it
+ * glow; the teaching levels show "keep holding Jump".
+ */
+export function hookInReach(s: State, level: Level): number {
+  const h = s.hero;
+  if (h.onGround || h.swing) return -1;
+  const cx = h.x + HERO_W / 2, cy = h.y + HERO_H / 2;
+  let best = -1, bestD = grabRadius(level);
+  for (let i = 0; i < level.hooks.length; i++) {
+    if (i === h.regrabHook && h.regrabT > 0) continue;
+    const k = level.hooks[i];
+    if (k.y < cy + 0.5) continue;
+    const d = Math.hypot(k.x - cx, k.y - cy);
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  return best;
 }
 
 /** Gate box: Veer rings the bell by walking into the gate. */
@@ -574,14 +601,8 @@ function moveStep(s: State, level: Level, input: Input, jumpPressed: boolean, t0
   // tail grab: in the air, jump held, a hook close by
   if (!h.onGround && input.jump) {
     const cx = h.x + HERO_W / 2, cy = h.y + HERO_H / 2;
-    let best = -1, bestD = GRAB_R;
-    for (let i = 0; i < level.hooks.length; i++) {
-      if (i === h.regrabHook && h.regrabT > 0) continue;
-      const k = level.hooks[i];
-      if (k.y < cy + 0.5) continue; // only hooks above Veer's head
-      const d = Math.hypot(k.x - cx, k.y - cy);
-      if (d < bestD) { bestD = d; best = i; }
-    }
+    // only hooks above Veer's head, within the tail's reach
+    const best = hookInReach(s, level);
     if (best >= 0) {
       const k = level.hooks[best];
       const len = Math.max(ROPE_MIN, Math.min(ROPE_MAX, Math.hypot(k.x - cx, k.y - cy)));
