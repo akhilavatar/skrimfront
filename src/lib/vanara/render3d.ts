@@ -44,15 +44,16 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const low = opts.quality === 'low';
   let qNow = opts.quality;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
+  renderer.info.autoReset = false; // reset once a frame in draw(), so the debug corner counts every pass
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1.25 : opts.quality === 'medium' ? 1.75 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   // filmic colours: bright things roll off softly instead of clipping, darks keep their colour
   const grade = gradeOf(level.kingdom);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = grade.exposure;
+  renderer.toneMappingExposure = grade.exposure * 0.93; // a touch darker: less wash-out with the glow on
   const scene = new THREE.Scene();
   scene.background = canvasTex(4, 256, (c) => { const gr = c.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, th.sky[0]); gr.addColorStop(1, th.sky[1]); c.fillStyle = gr; c.fillRect(0, 0, 4, 256); });
-  scene.fog = new THREE.Fog(th.fog, 28, low ? 55 : 80);
+  scene.fog = new THREE.Fog(th.fog, 34, low ? 55 : 95);
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
   // the kingdom's light: sky fill, the sun (key light) and a cool light from behind (rim)
   scene.add(new THREE.HemisphereLight(grade.hemi[0], grade.hemi[1], grade.hemi[2]));
@@ -157,7 +158,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   const shafts: THREE.Mesh[] = [];
   if (!low && (level.kingdom === 1 || level.kingdom === 7 || level.kingdom === 2)) {
     const shaftTex = canvasTex(64, 4, (c) => { const gr = c.createLinearGradient(0, 0, 64, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, 64, 4); });
-    const shaftMat = new THREE.MeshBasicMaterial({ map: shaftTex, color: grade.sun[0], transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    const shaftMat = new THREE.MeshBasicMaterial({ map: shaftTex, color: grade.sun[0], transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
     for (let x = 6; x < level.finish.x + 10; x += 11 + ((x * 7) % 5)) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(1.6 + (x % 3) * 0.5, 16), shaftMat.clone());
       m.position.set(x, 5, -2.5 - (x % 4)); m.rotation.z = -0.38; m.userData.phase = x; shafts.push(m); scene.add(m);
@@ -178,7 +179,8 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     }
   }
   // a bright lip on every edge that drops into a gap
-  const lipMat = new THREE.MeshBasicMaterial({ color: th.pit.edge });
+  // kept below the glow threshold, so it marks the edge without glaring
+  const lipMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(th.pit.edge).multiplyScalar(0.72) });
   const groundy = (sd: typeof level.solids[number]) => !sd.oneWay && !sd.move && !['rock', 'hay', 'crate', 'crackwall', 'lockstone'].includes(sd.skin);
   const coveredAt = (x: number) => level.solids.some((o) => !o.oneWay && !o.move && x > o.x && x < o.x + o.w);
   for (const sd of level.solids) {
@@ -501,7 +503,9 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
     if (fdt > 0) swayAll(swaying, t);
     camera.lookAt(camX + shx * 0.5, camY - 0.5 + shy * 0.5, 0);
     if (shadows) { sun.position.set(camX - 8, 14, 10); sun.target.position.set(camX, 0, 0); }
-    if (shafts.length) for (const m of shafts) (m.material as THREE.MeshBasicMaterial).opacity = 0.11 + Math.sin(t * 0.6 + m.userData.phase) * 0.05;
+    if (shafts.length) for (const m of shafts) (m.material as THREE.MeshBasicMaterial).opacity = 0.07 + Math.sin(t * 0.6 + m.userData.phase) * 0.03;
+    // count every pass of a frame (the glow passes would otherwise reset the counts to the last one)
+    renderer.info.reset();
     if (post) post.render(); else renderer.render(scene, camera);
   }
 

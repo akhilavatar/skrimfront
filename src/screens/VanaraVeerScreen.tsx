@@ -59,12 +59,22 @@ const timeOf = (score: number) => fmtTime(600 - score / 100);
 const fmtTime = (sec: number) => { const m = Math.floor(sec / 60); const s = sec - m * 60; return `${m}:${s.toFixed(2).padStart(5, '0')}`; };
 
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
+/** The graphics chip's name, where the browser tells it (used only to pick the starting picture). */
+function gpuName(): string {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl') as WebGLRenderingContext | null;
+    const ext = gl?.getExtension('WEBGL_debug_renderer_info');
+    const name = ext ? String(gl!.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return name;
+  } catch { return ''; }
+}
 function quality(): Quality {
   const pref = loadQuality();
   if (pref !== 'auto') return pref;
   const cores = navigator.hardwareConcurrency || 4, mem = (navigator as any).deviceMemory || 4;
   const touch = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
-  const guess = guessQuality(cores, mem, touch);
+  const guess = guessQuality(cores, mem, touch, gpuName());
   const checked = loadAutoResult();
   return checked ? lighterOf(guess, checked) : guess;
 }
@@ -424,8 +434,11 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
           if (sc.secs >= SPEED_CHECK.seconds) {
             const res = speedCheck(sc.frames, sc.secs, SPEED_CHECK.minFps);
             if (res && !res.pass) {
-              const q = rendererRef.current.lighter();
-              if (q) { if (q !== 'high') saveAutoResult(q); sc.frames = 0; sc.secs = 0; } else sc.done = true;
+              // far too slow: two steps at once, so the picture settles in a few seconds, not twenty
+              let q = rendererRef.current.lighter();
+              if (q && res.fps < SPEED_CHECK.veryLow) q = rendererRef.current.lighter() ?? q;
+              // any slow check on High starts the next visit at Medium
+              if (q) { saveAutoResult(q === 'high' ? 'medium' : q); sc.frames = 0; sc.secs = 0; } else sc.done = true;
             } else sc.done = true;
           }
         }
