@@ -429,6 +429,8 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
         }
         // the boss bar shows once Veer reaches the arena
         const boss = s.boss && level.boss && s.hero.x >= level.boss.x0 - 2 ? s.boss.hp : -1;
+        // the music builds up as a boss comes near, and more in the fight
+        if (level.boss && s.boss) soundRef.current?.setIntensity(s.boss.phase === 'calm' ? 0 : boss >= 0 ? 2 : s.hero.x >= level.boss.x0 - 25 ? 1 : 0);
         const power = 1 - Math.max(0, s.powerCd) / POWER_CD;
         setHud((h) => (h.kaudi !== s.kaudiCount || h.hearts !== s.hearts || Math.abs(h.progress - progress) > 0.01 || Math.abs(h.spin - spin) > 0.04 || h.friends !== friends || h.boss !== boss || Math.abs(h.power - power) > 0.04 ? { kaudi: s.kaudiCount, hearts: s.hearts, progress, spin, friends, boss, power } : h));
       } else acc = 0;
