@@ -44,6 +44,7 @@ import { useVanaraT } from '../lib/vanara/i18n';
 import { GameSound, guessQuality, lighterOf, loadAutoResult, loadQuality, loadSound, saveAutoResult, SPEED_CHECK, type Quality } from '../lib/vanara/sound';
 import { speedCheck } from '../lib/awaaz/hqSteps';
 import { FruitIcon } from '../components/vanara/FruitIcon';
+import { buzz, hitPauseFor } from '../lib/vanara/feel';
 import { fruitOf } from '../lib/vanara/fruits';
 import { markSeen, sceneAfter, sceneBefore, seen, SPEAKERS, storyOn, type Scene } from '../lib/vanara/story';
 import { VanaraSettings } from '../components/vanara/VanaraSettings';
@@ -363,12 +364,14 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
   // the loop: fixed steps of 1/60 s, drawn every frame
   useEffect(() => {
     if (!open) return;
-    let raf = 0, last = 0, acc = 0;
+    let raf = 0, last = 0, acc = 0, holdUntil = 0;
     const loop = (now: number) => {
       const s = stateRef.current;
       const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
       last = now;
       if (phaseRef.current === 'playing' && !pausedRef.current) {
+        // a hit pause: the game holds still for a moment on a big hit (time doesn't run)
+        if (now < holdUntil) { try { rendererRef.current?.draw(s); } catch { /* ignore */ } raf = requestAnimationFrame(loop); return; }
         acc += dt;
         const sc = speedRef.current;
         if (!sc.done && last && rendererRef.current) {
@@ -376,15 +379,23 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
           if (sc.secs >= SPEED_CHECK.seconds) {
             const res = speedCheck(sc.frames, sc.secs, SPEED_CHECK.minFps);
             if (res && !res.pass) {
-              const now = rendererRef.current.lighter();
-              if (now) { saveAutoResult(now); sc.frames = 0; sc.secs = 0; } else sc.done = true;
+              const q = rendererRef.current.lighter();
+              if (q) { saveAutoResult(q); sc.frames = 0; sc.secs = 0; } else sc.done = true;
             } else sc.done = true;
           }
         }
         const k = held.current;
         const inp: Input = { dir: k.right && !k.left ? 1 : k.left && !k.right ? -1 : 0, jump: k.jump, attack: k.attack, dash: k.dash, special: k.special, power: !!k.power };
         if (pendingWeapon.current) { inp.weapon = pendingWeapon.current; pendingWeapon.current = null; }
-        while (acc >= DT && s.status === 'playing') { step(s, level, inp); inputsRef.current.push({ ...inp }); inp.weapon = undefined; acc -= DT; soundRef.current?.play(s.events); s.events.length = 0; }
+        let hold = 0;
+        while (acc >= DT && s.status === 'playing') {
+          step(s, level, inp); inputsRef.current.push({ ...inp }); inp.weapon = undefined; acc -= DT;
+          soundRef.current?.play(s.events);
+          if (s.events.length) { rendererRef.current?.fx(s.events, s); buzz(s.events); hold = Math.max(hold, hitPauseFor(s.events)); }
+          s.events.length = 0;
+          if (hold) { acc = 0; break; }
+        }
+        if (hold) holdUntil = now + hold;
         if (s.weapon !== inHandRef.current) { inHandRef.current = s.weapon; setInHand(s.weapon); }
         if (teach) {
           // in the air near a rope without holding Jump, or on the first swing: remind them to hold it

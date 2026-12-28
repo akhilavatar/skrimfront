@@ -74,5 +74,5 @@ export function create2D(canvas: HTMLCanvasElement, level: Level): Renderer {
       if (h.attackT > 0) { ctx.strokeStyle = '#d6b46a'; ctx.lineWidth = unit * 0.08; ctx.beginPath(); ctx.moveTo(sx(h.x + HERO_W / 2), sy(h.y + 0.6)); ctx.lineTo(sx(h.x + HERO_W / 2 + h.facing * 1.3), sy(h.y + 0.4)); ctx.stroke(); }
     }
   }
-  return { draw, resize, dispose() {}, lighter: () => null };
+  return { draw, resize, dispose() {}, lighter: () => null, fx() {} };
 }
