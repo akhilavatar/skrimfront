@@ -7,6 +7,7 @@
  * older save doesn't have, so an old save always opens.
  */
 import { START } from './map';
+import { newFarm, normalizeFarm, type Farm } from './farm';
 
 export interface WorldState {
   v: 1;
@@ -18,10 +19,12 @@ export interface WorldState {
   welcomed: boolean;
   /** friends may visit your farm (round 11) */
   open: boolean;
+  /** your plot, seeds and store (round 2) */
+  farm: Farm;
 }
 
 export function newWorld(now = Date.now()): WorldState {
-  return { v: 1, createdAt: now, pos: { ...START }, welcomed: false, open: true };
+  return { v: 1, createdAt: now, pos: { ...START }, welcomed: false, open: true, farm: newFarm(now) };
 }
 
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -38,5 +41,6 @@ export function normalize(raw: unknown, now = Date.now()): WorldState {
     pos: r.pos && typeof r.pos === 'object' ? { x: num(r.pos.x, START.x), y: num(r.pos.y, START.y) } : base.pos,
     welcomed: bool(r.welcomed, false),
     open: bool(r.open, true),
+    farm: normalizeFarm(r.farm, now),
   };
 }
