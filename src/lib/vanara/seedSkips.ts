@@ -6,11 +6,9 @@
  * skip); every other level uses its first seed. Keeping this list lets the
  * game build any level instantly, with no checker run on the phone.
  *
- * Kingdoms 1–10 (levels 1 to 10,000): every level passes on its first seed
- * except level 5,288, which uses its second.
+ * Kingdoms 1–10 (levels 1 to 10,000), remade for improvement round 7 (new
+ * level pieces): every level passes on its first seed.
  * To remake this list after changing the level maker, run the checker over
  * every level (see generator.test.ts, "seed table").
  */
-export const SEED_SKIPS: Record<number, number> = {
-  5288: 1,
-};
+export const SEED_SKIPS: Record<number, number> = {};

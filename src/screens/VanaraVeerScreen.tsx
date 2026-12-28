@@ -68,7 +68,7 @@ function quality(): Quality {
 }
 /** What's new in each part (100 levels) of a kingdom. */
 function partNote(part: number): string {
-  return part >= 5 ? 'part5' : part >= 3 ? 'part3' : part === 2 ? 'part2' : part === 1 ? 'part1' : 'part0';
+  return part >= 3 ? 'part3v2' : part === 2 ? 'part2b' : part === 1 ? 'part1' : 'part0v2';
 }
 
 /** A story scene: who's speaking and what they say, one line at a time. */
