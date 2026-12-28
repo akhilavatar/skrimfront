@@ -21,10 +21,12 @@ export interface WorldState {
   open: boolean;
   /** your plot, seeds and store (round 2) */
   farm: Farm;
+  /** your home region 1..10: its rain and crops (round 3; you can move after visiting others) */
+  home: number;
 }
 
 export function newWorld(now = Date.now()): WorldState {
-  return { v: 1, createdAt: now, pos: { ...START }, welcomed: false, open: true, farm: newFarm(now) };
+  return { v: 1, createdAt: now, pos: { ...START }, welcomed: false, open: true, farm: newFarm(now), home: 1 };
 }
 
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -42,5 +44,6 @@ export function normalize(raw: unknown, now = Date.now()): WorldState {
     welcomed: bool(r.welcomed, false),
     open: bool(r.open, true),
     farm: normalizeFarm(r.farm, now),
+    home: Math.max(1, Math.min(10, Math.round(num(r.home, 1)))),
   };
 }
