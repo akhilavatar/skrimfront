@@ -10,6 +10,7 @@
  */
 import { continueFrom, DT, newState, step, type Input, type Level, type Loadout, type State } from './engine';
 export { saveFile, shareFile } from '../awaaz/clip';
+import { loadKeep, outfitOf } from './retention';
 
 export interface ClipOptions {
   level: Level;
@@ -55,7 +56,7 @@ export async function makeClip(o: ClipOptions): Promise<Blob> {
   const out = document.createElement('canvas'); out.width = W; out.height = H;
   const ctx = out.getContext('2d')!;
   let renderer: { draw(s: State): void; dispose(): void; fx?(events: State['events'], s: State): void };
-  try { const { create3D } = await import('./render3d'); renderer = create3D(gl, o.level, { quality: 'medium' }); }
+  try { const { create3D } = await import('./render3d'); renderer = create3D(gl, o.level, { quality: 'medium', outfit: outfitOf(loadKeep().outfits.on) }); }
   catch { const { create2D } = await import('./render2d'); renderer = create2D(gl, o.level); }
 
   let s = newState(o.level, o.loadout);

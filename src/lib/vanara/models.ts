@@ -29,14 +29,14 @@ function limb(g: THREE.Object3D, x: number, y: number, z: number, len: number, r
 }
 
 /** Veer: a young brown monkey with a saffron headband and a bamboo lathi. */
-export function buildVeer(): VeerModel {
+export function buildVeer(outfit?: { band: string; glow: string; scarf?: string }): VeerModel {
   const g = new THREE.Group();
   const body = new THREE.Group(); g.add(body);
   const fur = lambert('#8b5a2b'), face = lambert('#f1c27d'), dark = lambert('#111827');
   // a little warm light through the fur and the face (a cheap stand-in for subsurface scattering)
   fur.emissive.set('#2a1408'); face.emissive.set('#3d2410');
   // a bright saffron headband that glows a little, so Veer is easy to find on screen
-  const band = new THREE.MeshLambertMaterial({ color: '#fb923c', emissive: '#ea580c', emissiveIntensity: 0.55 });
+  const band = new THREE.MeshLambertMaterial({ color: outfit?.band ?? '#fb923c', emissive: outfit?.glow ?? '#ea580c', emissiveIntensity: 0.55 });
   const torso = put(body, ball(0.26, 12), fur, 0, 0.5, 0); torso.scale.set(0.95, 1.15, 0.85);
   put(body, ball(0.17, 10), face, 0.06, 0.48, 0).scale.set(0.6, 1, 0.9); // belly
   const head = new THREE.Group(); head.position.set(0.04, 0.86, 0); body.add(head);
@@ -47,6 +47,11 @@ export function buildVeer(): VeerModel {
   for (const z of [0.2, -0.2]) put(head, ball(0.07, 8), face, -0.02, 0.02, z).scale.set(0.5, 1, 0.4); // ears
   const hb = put(head, new THREE.TorusGeometry(0.2, 0.03, 6, 18), band, 0, 0.08, 0); hb.rotation.x = Math.PI / 2;
   const knot = put(head, cone(0.05, 0.16, 5), band, -0.22, 0.06, 0); knot.rotation.z = Math.PI / 2 + 0.4;
+  // some outfits add a scarf round the neck, its end flying behind
+  if (outfit?.scarf) {
+    const sc = put(body, new THREE.TorusGeometry(0.15, 0.04, 6, 14), outfit.scarf, 0.02, 0.7, 0); sc.rotation.x = Math.PI / 2;
+    const tail = put(body, box(0.22, 0.05, 0.08), outfit.scarf, -0.18, 0.68, 0); tail.rotation.z = -0.4;
+  }
   const arms = [0.22, -0.22].map((z) => limb(body, 0.02, 0.66, z, 0.34, 0.05, fur, face));
   const legs = [0.11, -0.11].map((z) => limb(body, 0, 0.3, z, 0.3, 0.06, fur, face));
   // the tail: a chain of segments that curls

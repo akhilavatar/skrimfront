@@ -33,7 +33,9 @@ import { continueFrom, DT, HEARTS, hookInReach, starGoals, newState, scoreFor, s
 import { getLevel, KINGDOM_SIZE, levelsAvailable } from '../lib/vanara/levels';
 import { dailyKey, dailyLevel, planFor, weekKey, weeklyLevel } from '../lib/vanara/generator';
 import { ShareVanara } from '../components/vanara/ShareVanara';
-import { getLeaderboard, type LeaderboardEntry } from '../lib/gamesApi';
+import { getLeaderboard, getVanaraLevelFriends, type LeaderboardEntry, type VanaraFriendEntry } from '../lib/gamesApi';
+import { addCalmed, addFruit, loadKeep, outfitOf, recordWin, saveKeep, streakNow } from '../lib/vanara/retention';
+import { AlbumSheet, FriendsBoard, OutfitSheet } from '../components/vanara/VanaraExtras';
 import { KINGDOMS, kingdomTheme } from '../lib/vanara/theme';
 import { cachedAll, isFirstClear, kingdomOf, kingdomOpen, kingdomsHealed, levelOpen, levelsCleared, loadAll, nextInKingdom, saveLevel, starsAt, totalStars, UNLOCK_AFTER, type KingdomProgress } from '../lib/vanara/progress';
 import { BRACELETS, braceletsOf, POWER_CD, type BraceletId } from '../lib/vanara/boss';
@@ -135,6 +137,9 @@ function KingdomMap({ all, onPlay, onDaily, onSpeed }: { all: KingdomProgress; o
   const th = kingdomTheme(kingdom);
   const allDone = next >= levelsAvailable() && starsAt(all, levelsAvailable()) > 0;
   const { t } = useVanaraT();
+  const [sheet, setSheet] = useState<'album' | 'outfits' | null>(null);
+  const [keep, setKeep] = useState(loadKeep);
+  const streak = streakNow(keep, dailyKey());
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--bottom-nav-h)+3rem)] w-full">
@@ -151,6 +156,14 @@ function KingdomMap({ all, onPlay, onDaily, onSpeed }: { all: KingdomProgress; o
               </button>
             );
           })}
+        </div>
+        {sheet === 'album' && <AlbumSheet onClose={() => setSheet(null)} />}
+        {sheet === 'outfits' && <OutfitSheet onClose={() => setSheet(null)} onChange={() => setKeep(loadKeep())} />}
+        <div className="flex flex-wrap items-center gap-2 mb-3">
+          <span className="px-3 py-1.5 rounded-full bg-orange-500/15 text-orange-200 text-xs font-black">🔥 {t('streak', { n: streak })}</span>
+          <span className="px-3 py-1.5 rounded-full bg-amber-400/15 text-amber-100 text-xs font-black"><FruitIcon kingdom={kingdom} size={12} /> {fmt(keep.fruit)}</span>
+          <button onClick={() => setSheet('album')} className="px-3 py-1.5 rounded-full bg-white/10 text-white text-xs font-black">📖 {t('album')}</button>
+          <button onClick={() => setSheet('outfits')} className="px-3 py-1.5 rounded-full bg-white/10 text-white text-xs font-black">👕 {t('outfits')}</button>
         </div>
         <button onClick={onDaily} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-3 flex items-center gap-3 text-left">
           <span className="text-2xl" aria-hidden="true">📅</span>
@@ -213,6 +226,8 @@ interface Result {
   newWeapon?: WeaponId; upgrade?: WeaponId; bracelet?: BraceletId;
   /** which star goals were met */
   goals?: { bell: boolean; hearts: boolean; fruit: boolean; fruitNeed: number };
+  /** a cleared level: fruit put into the store, and the streak (with today's basket on a new day) */
+  kept?: { fruit: number; streak: number; basket: number };
 }
 interface GameProps {
   /** overall level number, 0 for today's level, -1 for this week's speed run */
@@ -263,6 +278,22 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
   const inputsRef = useRef<Input[]>([]);
   const startLoadout = useRef<Loadout | undefined>(undefined);
   const [shareOpen, setShareOpen] = useState(false);
+  // friends on this level: you and the people you follow; hidden quietly when it can't load
+  const [friends, setFriends] = useState<VanaraFriendEntry[] | null | 'off'>(null);
+  const [friendsAsk, setFriendsAsk] = useState(0);
+  const [friendsOpen, setFriendsOpen] = useState(false);
+  useEffect(() => {
+    if (daily) return;
+    let gone = false;
+    getVanaraLevelFriends(levelNo).then((rows) => { if (!gone) setFriends(rows); }).catch(() => { if (!gone) setFriends('off'); });
+    return () => { gone = true; };
+  }, [levelNo, daily, friendsAsk]);
+  const toBeat = (() => {
+    if (!Array.isArray(friends)) return null;
+    const mine = friends.find((f) => f.isMe)?.score ?? 0;
+    const above = friends.filter((f) => !f.isMe && f.score > mine);
+    return above.length ? above[above.length - 1] : null;
+  })();
   const [board, setBoard] = useState<LeaderboardEntry[] | null>(null);
   const [boardOpen, setBoardOpen] = useState(false);
   const showBoard = () => { setBoardOpen(true); setBoard(null); getLeaderboard(speed ? 'vanara_speed' : 'vanara_daily', { window: speed ? 'week' : 'daily', limit: 50 }).then(setBoard).catch(() => setBoard([])); };
@@ -343,6 +374,14 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
     void submitFinalScore(pts, daily ? undefined : { level: levelNo, won });
     if (won) {
       confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
+      // fruit, the streak and the album live on this phone (play money only)
+      const keep = loadKeep();
+      const day = recordWin(keep, dailyKey());
+      addFruit(keep, s.kaudiCount);
+      addCalmed(keep, level.creatures.filter((_, i) => s.creatures[i]?.calmed).map((c) => c.kind));
+      saveKeep(keep);
+      setResult((r) => (r ? { ...r, kept: { fruit: s.kaudiCount, streak: day.count, basket: day.basket } } : r));
+      if (!daily) window.setTimeout(() => setFriendsAsk((n) => n + 1), 1500);
       if (!daily) void saveLevel(levelNo, stars as 1 | 2 | 3, pts).then(onSaved);
       const after = first && storyOn() ? sceneAfter(levelNo, level.boss?.name) : null;
       if (after && !seen(after.id)) window.setTimeout(() => setScene(after), 1200);
@@ -359,7 +398,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
     if (hasWebGL()) {
       import('../lib/vanara/render3d').then(({ create3D }) => {
         if (cancelled) return;
-        try { rendererRef.current = create3D(cv, level, { quality: quality() }); setLoading(false); } catch { use2D(); }
+        try { rendererRef.current = create3D(cv, level, { quality: quality(), outfit: outfitOf(loadKeep().outfits.on) }); setLoading(false); } catch { use2D(); }
       }).catch(use2D);
     } else use2D();
     const onResize = () => rendererRef.current?.resize();
@@ -544,6 +583,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
         </div>
       )}
       {boardOpen && <DailyBoard board={board} speed={speed} onClose={() => setBoardOpen(false)} />}
+      {friendsOpen && friends !== 'off' && <FriendsBoard rows={Array.isArray(friends) ? friends : null} kingdom={level.kingdom} onClose={() => setFriendsOpen(false)} />}
       {result && (
         <ShareVanara open={shareOpen} onClose={() => setShareOpen(false)} onOpenVibes={() => navigate('/vibes?create=1')}
           level={level} levelNo={levelNo} kingdomName={th.name} inputs={inputsRef.current} loadout={startLoadout.current ?? loadout()}
@@ -604,6 +644,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
                 <span className="block">3. {t('goalFruit', { n: Math.ceil(level.kaudi.length * 0.7), t: level.kaudi.length, f: t(`fruit_${fruit.id}`) })} <FruitIcon kingdom={level.kingdom} size={12} /></span>
               </span>
             )}
+            {toBeat && <span className="mt-2 text-sky-200 text-xs font-black">👥 {t('toBeat', { s: fmt(toBeat.score), w: toBeat.displayName || toBeat.username || 'Player' })}</span>}
             <span className="mt-4 px-5 py-2.5 rounded-2xl bg-emerald-400 text-black font-black">{t('tapToStart')}</span>
           </button>
         )}
@@ -627,6 +668,12 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
               {result.time !== undefined && result.won && <p className="text-sky-300 text-lg font-black mt-1">{t('yourTime', { s: fmtTime(result.time) })}</p>}
               {result.time !== undefined && result.won && !result.timeCounts && <p className="text-white/50 text-[11px]">{t('noTime')}</p>}
               <p className="text-white/70 text-sm mt-2"><FruitIcon kingdom={level.kingdom} /> {result.kaudi}/{result.total} · 💚 {result.calmed} {t('calmed')} · {fmt(result.score)} {t('points')}</p>
+              {result.kept && (
+                <p className="mt-2 rounded-2xl bg-amber-400/10 border border-amber-300/30 p-2 text-amber-100 text-xs font-black">
+                  <FruitIcon kingdom={level.kingdom} size={12} /> {t('fruitKept', { n: result.kept.fruit })}
+                  <span className="block">🔥 {result.kept.basket ? t('basket', { n: result.kept.streak, b: result.kept.basket }) : t('streak', { n: result.kept.streak })}</span>
+                </p>
+              )}
               <p className="text-amber-300 text-xs font-bold mt-1 min-h-4">
                 {score.saveState === 'saving' ? t('saving') : score.coinsAwarded ? `+${fmt(score.coinsAwarded)} ${t('coins')}` : score.saveState === 'failed' ? (score.saveMessage ?? t('notSaved')) : ''}
               </p>
@@ -635,6 +682,7 @@ function Play({ level, levelNo, all, onSaved, onMap, onNext }: GameProps & { lev
                 {result.won && nextOpen && <button onClick={onNext} className="flex-1 py-3 rounded-2xl bg-emerald-400 text-black font-black">{t('next')}</button>}
               </div>
               {result.won && <button onClick={() => setShareOpen(true)} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📤 {t('share')}</button>}
+              {!daily && friends !== 'off' && <button onClick={() => { setFriendsOpen(true); setFriendsAsk((n) => n + 1); }} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">👥 {t('friendsBoard')}</button>}
               {daily && <button onClick={showBoard} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">{t(speed ? 'weeklyBoard' : 'todaysBoard')}</button>}
               <button onClick={onMap} className="w-full mt-2 py-2.5 rounded-2xl text-white/70 text-sm font-bold">{t('levels')}</button>
             </div>
