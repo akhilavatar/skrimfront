@@ -32,7 +32,7 @@ export interface Renderer {
    */
   lighter(): 'high' | 'medium' | 'low' | null;
 }
-export interface RenderOptions { quality: 'low' | 'medium' | 'high' }
+export interface RenderOptions { quality: 'low' | 'medium' | 'high'; outfit?: { band: string; glow: string; scarf?: string } }
 
 function canvasTex(w: number, h: number, paint: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d')!);
@@ -243,7 +243,7 @@ export function create3D(canvas: HTMLCanvasElement, level: Level, opts: RenderOp
   let shakeAmp = 0, squash = 0, squashV = 0, lastDrawX = level.start.x;
   const pitTop = th.pit.kind === 'chasm' ? -3.4 : -2.6;
 
-  const veer = buildVeer();
+  const veer = buildVeer(opts.outfit);
   if (!low) addOutline(veer.group);
   if (shadows) veer.group.traverse((o) => { if (o.name !== 'outline') o.castShadow = true; });
   scene.add(veer.group);

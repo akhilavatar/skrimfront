@@ -304,6 +304,16 @@ export async function getLeaderboard(gameType: RealScoreGameType, opts?: { limit
   return data.leaderboard || [];
 }
 
+/** Vanara Veer: you and the people you follow on one level (each person's best), highest first. */
+export interface VanaraFriendEntry { rank: number; isMe: boolean; displayName: string | null; username: string | null; avatarUrl: string | null; score: number }
+export async function getVanaraLevelFriends(level: number): Promise<VanaraFriendEntry[]> {
+  const baseUrl = requireBaseUrl();
+  const res = await fetch(`${baseUrl}/games/vanara/levels/${encodeURIComponent(String(level))}/friends`, { headers: { ...authHeaders() } });
+  const data = await parseJson(res);
+  if (!res.ok || !data?.success) throw new GamesApiError(data?.error || `GET /games/vanara/levels/${level}/friends failed: HTTP ${res.status}`, "unknown");
+  return data.friends || [];
+}
+
 /** Low round 9 (GAM-B25): the Overall board (every game added up) in one request. */
 export async function getOverallLeaderboard(window: "today" | "week" | "all" = "all"): Promise<LeaderboardEntry[]> {
   const baseUrl = requireBaseUrl();
