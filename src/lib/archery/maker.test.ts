@@ -3,7 +3,7 @@ import { dailyKey, dailyLevel, difficulty, makeLevel, makeRaw, weekKey, weeklyLe
 import { check } from './checker';
 import { getLevel, HAND_MADE, levelsAvailable } from './levels';
 
-describe('Swayamvar Teer level maker', () => {
+describe('Archery level maker', () => {
   it('makes the same level every time', () => {
     expect(makeRaw(1, 345, 1)).toEqual(makeRaw(1, 345, 1));
     expect(getLevel(345)).toEqual(makeLevel(1, 345));

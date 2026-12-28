@@ -1,5 +1,5 @@
 /**
- * Swayamvar Teer in 3D (Three.js / WebGL): a courtyard seen from where the
+ * The archery shot (kept from the removed Swayamvar Teer game because Dharmakshetra's fish-eye levels use it), drawn in 3D (Three.js / WebGL): a courtyard seen from where the
  * archer stands, looking down into the water bowl. Only the reflection of the
  * turning fish is drawn, as the archer sees it. Downloaded only when the game
  * opens. It only DRAWS and turns taps into bowl points: every rule is in

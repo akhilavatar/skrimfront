@@ -20,7 +20,7 @@
  * - special: a press uses the brother's special move when it is charged
  */
 import { rng } from './rng';
-import type { LevelDef as TeerLevel } from '../teer/sim';
+import type { LevelDef as TeerLevel } from '../archery/sim';
 
 export const DT = 1 / 60;
 export const HEARTS = 5;
@@ -141,7 +141,7 @@ export interface LevelDef {
    * hasn't cleared its text yet, the level plays as its waves instead.
    */
   riddle?: { id: string; questions: { q: string; a: string[]; why: string }[]; need: number };
-  /** an archery level at the turning fish target, played with Swayamvar Teer's rules (see the FishEye shot) */
+  /** an archery level at the turning fish target, played with the archery shot's rules (lib/archery) (see the FishEye shot) */
   fisheye?: TeerLevel;
 }
 

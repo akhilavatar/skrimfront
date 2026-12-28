@@ -12,7 +12,7 @@
  */
 import { check } from './solver';
 import type { BrotherId, FoeKind, Formation, LevelDef, LevelKind, Wave } from './engine';
-import { makeLevel as teerLevel } from '../teer/maker';
+import { makeLevel as teerLevel } from '../archery/maker';
 import { SEED_SKIPS } from './seedSkips';
 
 export const PART_SIZE = 1000;

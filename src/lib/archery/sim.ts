@@ -1,5 +1,5 @@
 /**
- * Swayamvar Teer — the rules of a shot. Pure code (no drawing), so the level
+ * Archery shot (kept from the removed Swayamvar Teer game because Dharmakshetra's fish-eye levels use it) — the rules of a shot. Pure code (no drawing), so the level
  * checker and the tests use exactly what the game uses.
  *
  * The picture the player sees is the reflection in the water bowl, looked at

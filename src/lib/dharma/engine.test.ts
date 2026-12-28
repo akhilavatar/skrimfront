@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DT, FOES, newState, NO_INPUT, scoreFor, starsFor, step, type Input, type LevelDef } from './engine';
 import { check, runBot } from './solver';
 import { HAND_MADE, getLevel } from './levels';
-import { check as checkFish } from '../teer/checker';
+import { check as checkFish } from '../archery/checker';
 
 const run = (l: LevelDef, f: (i: number) => Input, steps: number) => { const s = newState(l); for (let i = 0; i < steps && s.status === 'playing'; i++) step(s, l, f(i)); return s; };
 

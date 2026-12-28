@@ -433,8 +433,6 @@ const GAME_ART: Record<string, { emoji: string; bg: string }> = {
   bubbleshooter:{ emoji: "🫧", bg: "from-cyan-600 via-sky-500 to-blue-400" },
   awaaz:        { emoji: "🐔", bg: "from-amber-500 via-orange-400 to-yellow-300" },
   vanara:       { emoji: "🐒", bg: "from-green-500 via-emerald-400 to-lime-300" },
-  mitti:        { emoji: "🌱", bg: "from-amber-700 via-lime-500 to-green-300" },
-  teer:         { emoji: "🏹", bg: "from-sky-600 via-cyan-500 to-amber-300" },
   betaal:       { emoji: "🌙", bg: "from-indigo-900 via-violet-700 to-amber-200" },
   vanik:        { emoji: "🐂", bg: "from-amber-800 via-orange-500 to-yellow-300" },
   scambuster:   { emoji: "🛡️", bg: "from-sky-800 via-blue-600 to-red-400" },
@@ -465,8 +463,6 @@ const CATEGORIES = [
 const GAMES = [
   { id: "awaaz",         title: "Awaaz Uchhal",    category: "indian",   mode: "Solo · Shout to jump" },
   { id: "vanara",        title: "Vanara Veer",     category: "indian",   mode: "Solo · Jump, swing, lathi" },
-  { id: "mitti",         title: "Mitti",           category: "indian",   mode: "Solo · Grow a living farm" },
-  { id: "teer",          title: "Swayamvar Teer",  category: "indian",   mode: "Solo · Hit the fish's eye" },
   { id: "betaal",        title: "Vikram aur Betaal", category: "indian", mode: "Solo · One riddle every night" },
   { id: "vanik",         title: "Vanik",           category: "indian",   mode: "Solo · Grow a trading house" },
   { id: "scambuster",    title: "UPI Scam Buster", category: "indian",   mode: "Solo · Spot the fake in 30 seconds" },

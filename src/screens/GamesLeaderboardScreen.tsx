@@ -42,8 +42,6 @@ const GAMES_INFO: Record<string, { title: string, icon: string }> = {
     "awaaz": { title: "Awaaz Uchhal · touch", icon: "🐔" },
     "awaazvoice": { title: "Awaaz Uchhal · voice", icon: "🎤" },
     "vanara": { title: "Vanara Veer", icon: "🐒" },
-    "mitti": { title: "Mitti", icon: "🌱" },
-    "teer": { title: "Swayamvar Teer", icon: "🏹" },
     "betaaldaily": { title: "Vikram aur Betaal · streaks", icon: "🌙" },
     "betaalweekly": { title: "Vikram aur Betaal · weekly riddle", icon: "📅" },
     "betaal": { title: "Vikram aur Betaal · puzzles", icon: "🧩" },

@@ -1,5 +1,5 @@
 /**
- * Swayamvar Teer in plain 2D, for phones where WebGL doesn't work: the water
+ * The archery shot (kept from the removed Swayamvar Teer game because Dharmakshetra's fish-eye levels use it), drawn in plain 2D, for phones where WebGL doesn't work: the water
  * bowl from above with the reflection of the turning fish. Same View and
  * Renderer as render3d.ts.
  */

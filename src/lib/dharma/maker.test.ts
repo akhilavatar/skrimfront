@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getLevel, levelsAvailable, STORY } from './levels';
 import { check } from './solver';
-import { check as checkFish } from '../teer/checker';
+import { check as checkFish } from '../archery/checker';
 import { dailyLevel, endlessLevel, kindFor, TRIAL_KINDS, weeklyLevel } from './maker';
 
 describe('Dharmakshetra level maker', () => {

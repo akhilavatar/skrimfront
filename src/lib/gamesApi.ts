@@ -60,10 +60,6 @@ export const REAL_SCORE_GAME_TYPES = [
   "awaaz_voice", "awaaz_touch", "awaaz_daily", "awaaz_endless",
   // Vanara Veer (monkey platformer): levels, and the daily level.
   "vanara_play", "vanara_daily", "vanara_speed",
-  // Mitti (farming game): a season, the daily farm, the weekly region challenge, the soil-health board.
-  "mitti_play", "mitti_daily", "mitti_weekly", "mitti_soil",
-  // Swayamvar Teer (archery): a level, the daily shot, the weekly arena challenge.
-  "teer_play", "teer_daily", "teer_weekly",
   // Vikram aur Betaal: a puzzle path level, the daily riddle streak, the weekly riddle (the last two scored by the server).
   "betaal_puzzle", "betaal_daily", "betaal_weekly",
   // Vanik (trading strategy): a scenario, the daily scenario, the weekly region challenge.
@@ -121,8 +117,6 @@ export const CLIENT_GAME_ID_TO_REAL_TYPE: Record<string, RealScoreGameType> = {
   mafia: "mafia", truthdare: "truthdare",
   awaaz: "awaaz_touch", awaazvoice: "awaaz_voice",
   vanara: "vanara_play", vanaradaily: "vanara_daily", vanaraspeed: "vanara_speed",
-  mitti: "mitti_play", mittidaily: "mitti_daily", mittiweekly: "mitti_weekly", mittisoil: "mitti_soil",
-  teer: "teer_play", teerdaily: "teer_daily", teerweekly: "teer_weekly",
   betaal: "betaal_puzzle", betaaldaily: "betaal_daily", betaalweekly: "betaal_weekly",
   vanik: "vanik_play", vanikdaily: "vanik_daily", vanikweekly: "vanik_weekly",
   scambuster: "scam_play", scambusterdaily: "scam_daily", scambusterweekly: "scam_weekly",

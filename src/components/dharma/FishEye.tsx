@@ -1,13 +1,13 @@
 /**
  * Dharmakshetra — an archery level at the turning fish target, played with
- * Swayamvar Teer's rules and pictures (lib/teer/sim.ts, render3d/render2d):
+ * the archery shot's rules and pictures (lib/archery/sim.ts, render3d/render2d):
  * look at the reflection in the water bowl, lead the fish, and let go. Three
  * arrows; an eye is 3 stars. Press and hold to draw, move to aim, let go to
  * shoot (Space draws and arrow keys aim on a keyboard).
  */
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
-import { resolveShot, scoreFor, starsFor, type LevelDef, type ShotResult } from '../../lib/teer/sim';
-import type { Mark, Renderer } from '../../lib/teer/render3d';
+import { resolveShot, scoreFor, starsFor, type LevelDef, type ShotResult } from '../../lib/archery/sim';
+import type { Mark, Renderer } from '../../lib/archery/render3d';
 
 const TOUCH_LIFT = 70;
 const FULL_DRAW = 0.6;
@@ -36,8 +36,8 @@ export function FishEye({ level, running, onDone, t }: { level: LevelDef; runnin
   useEffect(() => {
     const cv = canvasRef.current; if (!cv) return;
     let cancelled = false;
-    const use2D = () => import('../../lib/teer/render2d').then(({ create2D }) => { if (!cancelled) rendererRef.current = create2D(cv, level) as unknown as Renderer; });
-    if (hasWebGL()) import('../../lib/teer/render3d').then(({ create3D }) => { if (cancelled) return; try { rendererRef.current = create3D(cv, level, { quality: 'medium' }); } catch { void use2D(); } }).catch(() => void use2D());
+    const use2D = () => import('../../lib/archery/render2d').then(({ create2D }) => { if (!cancelled) rendererRef.current = create2D(cv, level) as unknown as Renderer; });
+    if (hasWebGL()) import('../../lib/archery/render3d').then(({ create3D }) => { if (cancelled) return; try { rendererRef.current = create3D(cv, level, { quality: 'medium' }); } catch { void use2D(); } }).catch(() => void use2D());
     else void use2D();
     const onResize = () => rendererRef.current?.resize();
     window.addEventListener('resize', onResize);
@@ -115,5 +115,5 @@ export function FishEye({ level, running, onDone, t }: { level: LevelDef; runnin
   );
 }
 
-/** For the level checker: Swayamvar Teer's own checker proves the turning target can be hit. */
-export { check as checkFish } from '../../lib/teer/checker';
+/** For the level checker: the archery checker proves the turning target can be hit. */
+export { check as checkFish } from '../../lib/archery/checker';

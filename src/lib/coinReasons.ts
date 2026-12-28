@@ -13,6 +13,7 @@ const GAME_NAMES: Record<string, string> = {
   lagori: 'Lagori', bubble: 'Bubble Shooter', bubbleshooter: 'Bubble Shooter', kabaddi: 'Kabaddi', mafia: 'Mafia',
   awaaz: 'Awaaz Uchhal', awaaztouch: 'Awaaz Uchhal', awaazvoice: 'Awaaz Uchhal', awaazdaily: 'Awaaz Uchhal daily run',
   vanara: 'Vanara Veer', vanaraplay: 'Vanara Veer', vanaradaily: 'Vanara Veer daily level', vanaraspeed: 'Vanara Veer speed run',
+  // Mitti and Swayamvar Teer were removed (Dec 2026); their labels stay so old coin rows still read well.
   mitti: 'Mitti', mittiplay: 'Mitti', mittidaily: 'Mitti daily farm', mittiweekly: 'Mitti weekly challenge',
   teer: 'Swayamvar Teer', teerplay: 'Swayamvar Teer', teerdaily: 'Swayamvar Teer daily shot', teerweekly: 'Swayamvar Teer weekly challenge',
   betaal: 'Vikram aur Betaal', betaalpuzzle: 'Vikram aur Betaal puzzle', betaaldaily: 'Vikram aur Betaal daily riddle', betaalweekly: 'Vikram aur Betaal weekly riddle',
