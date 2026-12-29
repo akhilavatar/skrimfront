@@ -82,6 +82,16 @@ export const T: Record<string, Row> = {
   noteHint: ['Write what you noticed today (only you can read it).'], noteSave: ['Save note'],
   d_met: ['Learned about: {title}'], d_passed: ['Passed the check: {title}'], d_tried: ['First time: {job}'], d_harvest: ['Harvested {kg} kg of {crop}'],
   job_till: ['prepared a bed'], job_sow: ['sowed a crop'], job_water: ['watered'], job_weed: ['pulled weeds'], job_harvest: ['harvested'],
+  // try-it plots (round 6)
+  trialsIntro: ['Set up a small test: two beds of the same crop with one thing different. Watch them for 12 world days (about 2 real days).'],
+  trialSlot: ['Test {n}'], trialDays: ['Day {n} of {total}'], trialDone: ['Done. Compare the two beds:'],
+  trialClear: ['Clear the beds'], trialStop: ['Stop this test'], trialNote: ['This is how the village works, not a field result.'],
+  growthWord: ['Growth'], buckets: ['Water used (buckets)'], soilFood: ['Soil food'], kgSoFar: ['Harvest so far'],
+  trial_mulch: ['Mulch or bare soil'], trialA_mulch: ['mulched'], trialB_mulch: ['bare'], trialWhy_mulch: ['Same crop, same water: does covering the soil keep more water in?'],
+  trial_drip: ['Drip or flood'], trialA_drip: ['drip'], trialB_drip: ['flood'], trialWhy_drip: ['A little water at the roots every day, or a big flood now and then: which uses less water?'],
+  trial_mixed: ['Crops together or alone'], trialA_mixed: ['with tur'], trialB_mixed: ['alone'], trialWhy_mixed: ['Bajra with rows of tur, or bajra alone: what happens to the soil and the pests?'],
+  trial_treated: ['Treated seed or not'], trialA_treated: ['treated'], trialB_treated: ['untreated'], trialWhy_treated: ['Seed treated with beejamrut, or plain seed, through a dry spell in the middle.'],
+  d_trial: ['Finished a test: {ref}'],
   // places
   spot_home: ['Your home'], about_home: ['Your family home. Your seeds and your harvest are kept here.'],
   spot_plot: ['Your plot'], about_plot: ['Your own plot of land: 24 small beds to prepare, sow, water and harvest.'],
