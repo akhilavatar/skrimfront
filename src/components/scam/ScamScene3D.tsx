@@ -18,6 +18,7 @@ import { stepsAfterCheck } from '../../lib/betaal/pictureRules';
 import type { PhoneView } from '../../lib/scam/draw';
 import type { World } from '../../lib/scam/theme';
 import type { Pose, ScamScene3D as Scene } from '../../lib/scam/render3d';
+import type { Prop } from '../../lib/scam/scene2d';
 
 export interface ScamScene3DProps {
   picked: 'medium' | 'high';
@@ -27,10 +28,12 @@ export interface ScamScene3DProps {
   big: boolean;
   pose: Pose;
   label: string;
+  /** the desk item picked with shield points (round 9) */
+  deskProp?: Prop;
   onFallback: () => void;
 }
 
-export function ScamScene3D({ picked, world, view, theme, big, pose, label, onFallback }: ScamScene3DProps) {
+export function ScamScene3D({ picked, world, view, theme, big, pose, label, deskProp, onFallback }: ScamScene3DProps) {
   const box = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<Scene | null>(null);
   const [ready, setReady] = useState(false);
@@ -107,7 +110,7 @@ export function ScamScene3D({ picked, world, view, theme, big, pose, label, onFa
 
     import('../../lib/scam/render3d').then((m) => {
       if (cancelled) return;
-      try { scene = m.create3D(canvas, { quality: picked, world }); } catch { fail(); return; }
+      try { scene = m.create3D(canvas, { quality: picked, world, deskProp }); } catch { fail(); return; }
       sceneRef.current = scene;
       sizeNow();
       setReady(true);
@@ -124,7 +127,7 @@ export function ScamScene3D({ picked, world, view, theme, big, pose, label, onFa
       canvas.remove();
       setReady(false);
     };
-  }, [picked, world]);
+  }, [picked, world, deskProp]);
 
   // a new message (or clues marked on it) goes onto the phone's screen
   useEffect(() => { if (view) sceneRef.current?.setView(view, theme, big); }, [view, theme, big, ready]);

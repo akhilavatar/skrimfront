@@ -10,6 +10,8 @@ import type { World } from './theme';
 
 export interface PhoneView {
   kind: Kind;
+  /** the phone case colour picked with shield points (round 9) */
+  caseColor?: string;
   from: string;
   body: string;
   /** earlier messages in the same chat (a long con) */
@@ -157,8 +159,8 @@ const FONT = 'system-ui, sans-serif';
 const initial = (from: string) => (from.replace(/[^A-Za-z\u0900-\u0D7F]/g, '')[0] || '#').toUpperCase();
 
 /** The phone itself (body, glass, notch) around a screen; returns the screen's box. */
-export function drawPhoneBody(g: CanvasRenderingContext2D, px: number, py: number, pw: number, ph: number) {
-  g.fillStyle = '#0b0b0f'; rounded(g, px, py, pw, ph, 30); g.fill();
+export function drawPhoneBody(g: CanvasRenderingContext2D, px: number, py: number, pw: number, ph: number, color = '#0b0b0f') {
+  g.fillStyle = color; rounded(g, px, py, pw, ph, 30); g.fill();
   // a thin lighter rim so the phone reads as an object
   g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 1.5; rounded(g, px + 1, py + 1, pw - 2, ph - 2, 29); g.stroke();
   return { sx: px + 10, sy: py + 10, sw: pw - 20, sh: ph - 20 };
@@ -403,6 +405,6 @@ export function drawPhone(c: HTMLCanvasElement, v: PhoneView, theme: World, opts
   const { w, h, g } = fit;
   g.clearRect(0, 0, w, h);
   const pw = Math.min(w - 16, 380), ph = h - 12, px = (w - pw) / 2, py = 6;
-  const box = drawPhoneBody(g, px, py, pw, ph);
+  const box = drawPhoneBody(g, px, py, pw, ph, v.caseColor);
   drawScreen(g, box, v, theme, opts);
 }

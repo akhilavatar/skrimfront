@@ -93,7 +93,7 @@ function beamTex(track: Tracker) {
   return track(new THREE.CanvasTexture(c));
 }
 
-export function create3D(canvas: HTMLCanvasElement, opts: { quality: 'medium' | 'high'; world: number }): ScamScene3D {
+export function create3D(canvas: HTMLCanvasElement, opts: { quality: 'medium' | 'high'; world: number; deskProp?: Prop }): ScamScene3D {
   const q = opts.quality, hq = q === 'high';
   const still = reducedMotion();
   const room = roomFor(opts.world);
@@ -227,6 +227,8 @@ export function create3D(canvas: HTMLCanvasElement, opts: { quality: 'medium' | 
   };
   // across the room from the window first, like the painted room
   room.props.forEach((p, i) => prop(p, -side * [1.6, -1.65, 0.75][i], [-1.6, -1.9, -2.15][i]));
+  // the desk item picked with shield points (round 9), at the front, beside the phone
+  if (opts.deskProp) prop(opts.deskProp, side * 1.15, 0.2);
 
   // ---- lights: the window is the key light (warm, from the side, soft shadows on 3D best)
   scene.add(new THREE.HemisphereLight(room.light, room.desk[1], 0.45));
@@ -342,6 +344,7 @@ export function create3D(canvas: HTMLCanvasElement, opts: { quality: 'medium' | 
     g.clearRect(0, 0, sc.w, sc.h);
     drawScreen(g, { sx: 0, sy: 0, sw: sc.w, sh: sc.h }, v, theme, { big });
     scrTex.needsUpdate = true;
+    (body.material as THREE.MeshPhysicalMaterial).color.set(v.caseColor ?? '#16171c');
     const glow = theme.accent;
     screenLight.color.set(glow);
   }
