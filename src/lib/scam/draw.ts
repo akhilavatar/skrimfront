@@ -241,8 +241,8 @@ export function drawScreen(g: CanvasRenderingContext2D, box: { sx: number; sy: n
       const received = v.screen === 'received';
       g.fillStyle = 'rgba(255,255,255,0.97)'; rounded(g, sx + 14, top, sw - 28, received ? 96 : 140, 18); g.fill();
       g.textAlign = 'center';
-      g.fillStyle = received ? '#15803d' : '#6b7280'; g.font = `700 13px ${FONT}`;
-      g.fillText(received ? L.received : L.request, sx + sw / 2, top + 24);
+      g.fillStyle = received ? '#15803d' : '#6b7280';
+      fitText(g, received ? L.received : L.request, sx + sw / 2, top + 24, sw - 48, 700, 13);
       g.fillStyle = received ? '#15803d' : '#111827'; g.font = `900 ${fs + 16}px ${FONT}`;
       g.fillText(v.amount, sx + sw / 2, top + 66);
       if (!received) {
@@ -265,7 +265,7 @@ export function drawScreen(g: CanvasRenderingContext2D, box: { sx: number; sy: n
     g.fillStyle = theme.accent; rounded(g, cx, top, cw, 26, 14); g.fill(); g.fillRect(cx, top + 14, cw, 12);
     g.fillStyle = '#111'; g.font = `800 12px ${FONT}`; g.textAlign = 'center'; g.fillText(L?.scanPay ?? 'Scan & Pay', cx + cw / 2, top + 17);
     drawQR(g, cx + 22, top + 36, size, v.qrSeed ?? 7);
-    if (L) { g.fillStyle = '#334155'; g.font = `700 11px ${FONT}`; g.fillText(L.scan, cx + cw / 2, top + size + 58); }
+    if (L) { g.fillStyle = '#334155'; fitText(g, L.scan, cx + cw / 2, top + size + 58, cw - 12, 700, 11); }
     g.textAlign = 'left';
     top += size + 78;
     bubbles(texts, 'sms');
@@ -296,9 +296,11 @@ export function drawScreen(g: CanvasRenderingContext2D, box: { sx: number; sy: n
     g.textAlign = 'left';
     // buttons along the bottom: mute, speaker, keypad and the red end button
     const by = bottom - 30;
-    ['🔇', '🔊', '⌨'].forEach((ic, k) => { const bx = sx + sw / 2 - 96 + k * 64; g.fillStyle = 'rgba(255,255,255,0.15)'; g.beginPath(); g.arc(bx, by, 20, 0, Math.PI * 2); g.fill(); g.fillStyle = '#fff'; g.font = `15px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ic, bx, by + 1); });
-    g.fillStyle = '#dc2626'; g.beginPath(); g.arc(sx + sw / 2 + 96, by, 22, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#fff'; g.fillText('✆', sx + sw / 2 + 96, by + 1);
+    // spaced to fit narrow phones too
+    const gap = Math.min(64, (sw - 40) / 4), br = Math.min(20, gap * 0.4);
+    ['🔇', '🔊', '⌨'].forEach((ic, k) => { const bx = sx + sw / 2 + (k - 1.5) * gap; g.fillStyle = 'rgba(255,255,255,0.15)'; g.beginPath(); g.arc(bx, by, br, 0, Math.PI * 2); g.fill(); g.fillStyle = '#fff'; g.font = `${Math.round(br * 0.75)}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ic, bx, by + 1); });
+    g.fillStyle = '#dc2626'; g.beginPath(); g.arc(sx + sw / 2 + 1.5 * gap, by, br + 2, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff'; g.fillText('✆', sx + sw / 2 + 1.5 * gap, by + 1);
     g.textAlign = 'left'; g.textBaseline = 'alphabetic';
     top = ny + 36;
     // what they say sits above the buttons
@@ -326,7 +328,7 @@ export function drawScreen(g: CanvasRenderingContext2D, box: { sx: number; sy: n
     g.fillStyle = '#fde68a'; rounded(g, sx + 24, top, sw - 48, 74, 16); g.fill();
     for (let k = 0; k < 14; k++) { g.fillStyle = ['#f43f5e', '#22c55e', '#3b82f6', '#a855f7'][k % 4]; g.fillRect(sx + 34 + ((k * 53) % (sw - 80)), top + 8 + ((k * 29) % 58), 5, 5); }
     g.font = `30px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🎁', sx + sw / 2, top + 30);
-    g.fillStyle = '#7c2d12'; g.font = `800 13px ${FONT}`; g.fillText(L?.prize ?? '', sx + sw / 2, top + 60);
+    g.fillStyle = '#7c2d12'; fitText(g, L?.prize ?? '', sx + sw / 2, top + 60, sw - 64, 800, 13);
     g.textAlign = 'left'; g.textBaseline = 'alphabetic';
     top += 86;
     bubbles(texts, 'sms');
@@ -340,7 +342,7 @@ export function drawScreen(g: CanvasRenderingContext2D, box: { sx: number; sy: n
     steps.forEach((st, k) => {
       const x = x0 + ((x1 - x0) * k) / 2;
       g.fillStyle = k < 2 ? '#16a34a' : '#f59e0b'; g.beginPath(); g.arc(x, top + 12, 8, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#334155'; g.font = `600 10px ${FONT}`; g.textAlign = 'center'; g.fillText(st, x, top + 36);
+      g.fillStyle = '#334155'; g.textAlign = 'center'; fitText(g, st, x, top + 36, (x1 - x0) / 2 - 4, 600, 10, 7);
     });
     g.textAlign = 'left';
     top += 50;
@@ -365,11 +367,26 @@ export function drawScreen(g: CanvasRenderingContext2D, box: { sx: number; sy: n
 }
 
 /** What a caller says, as captions above the call buttons (newest at the bottom). */
+/** Writes one line, making the letters smaller until it fits the width (long words in some languages). */
+function fitText(g: CanvasRenderingContext2D, text: string, x: number, y: number, maxW: number, weight: number, size: number, min = 8) {
+  let fsz = size;
+  g.font = `${weight} ${fsz}px ${FONT}`;
+  while (fsz > min && g.measureText(text).width > maxW) { fsz -= 1; g.font = `${weight} ${fsz}px ${FONT}`; }
+  g.fillText(text, x, y, maxW);
+}
+
 function drawCaption(g: CanvasRenderingContext2D, texts: string[], sx: number, top: number, sw: number, bottom: number, fs: number, lh: number, marks?: string[]) {
-  g.font = `${fs}px ${FONT}`; g.textBaseline = 'alphabetic';
+  g.textBaseline = 'alphabetic';
   const bw = sw - 32;
-  const laid = texts.map((b) => wrap(g, b, bw - 24));
-  const heights = laid.map((ls) => ls.length * lh + 20);
+  // on a small phone, make the letters smaller until the newest line fits above the buttons
+  let laid: string[][] = [], heights: number[] = [];
+  for (;;) {
+    g.font = `${fs}px ${FONT}`;
+    laid = texts.map((b) => wrap(g, b, bw - 24));
+    heights = laid.map((ls) => ls.length * lh + 20);
+    if (fs <= 11 || heights[heights.length - 1] <= bottom - top) break;
+    fs -= 1; lh = Math.round(fs * 1.4);
+  }
   let y = Math.max(top, bottom - heights.reduce((a, b) => a + b + 8, 0));
   laid.forEach((lines, i) => {
     const bh = heights[i], last = i === laid.length - 1;
