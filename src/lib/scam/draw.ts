@@ -22,7 +22,12 @@ export interface PhoneView {
   amount?: string;
   screen?: 'request' | 'received';
   /** words on the payment screen and the QR (already in the player's language) */
-  labels?: { request: string; received: string; pay: string; decline: string; scan: string; onCall?: string };
+  labels?: { request: string; received: string; pay: string; decline: string; scan: string; onCall?: string;
+    typing?: string; video?: string; ordered?: string; shipped?: string; out?: string; prize?: string; scanPay?: string; caller?: string };
+  /** the sender is typing (a moment before a chat message shows) */
+  typing?: boolean;
+  /** seconds into a call, for the call timer */
+  callSeconds?: number;
   /** makes the QR picture (the same message always draws the same squares) */
   qrSeed?: number;
   /** clues to point at on the message itself (after a wrong answer, and in the practice round) */
@@ -129,104 +134,258 @@ export function fitCanvas(c: HTMLCanvasElement, light = false): { w: number; h: 
   return { w, h, g };
 }
 
+/** Which screen a message is shown on: each kind of message looks like its own app (round 4). */
+export type Screen = 'sms' | 'chat' | 'pay' | 'qr' | 'call' | 'video' | 'web' | 'popup' | 'track';
+export function screenFor(v: Pick<PhoneView, 'kind' | 'from' | 'body'>): Screen {
+  if (/video call/i.test(v.from)) return 'video';
+  if (v.kind === 'call' || /\((call|caller ID)\)/i.test(v.from) || /^(Caller|Recorded voice):/i.test(v.body)) return 'call';
+  if (v.kind === 'collect') return 'pay';
+  if (v.kind === 'qr') return 'qr';
+  if (v.kind === 'kyc') return /[a-z0-9-]+\.(example|test)/i.test(v.body) ? 'web' : 'sms';
+  if (v.kind === 'prize') return 'popup';
+  if (v.kind === 'courier') return 'track';
+  if (v.kind === 'chat' || v.kind === 'job' || v.kind === 'family') return 'chat';
+  return 'sms';
+}
+/** The address a web page message points at (shown in the browser's address bar), if any. */
+export function addressIn(body: string): string | null {
+  const m = body.match(/[a-z0-9-]+(\.[a-z0-9-]+)*\.(example|test)/i);
+  return m ? m[0] : null;
+}
+
+const FONT = 'system-ui, sans-serif';
+const initial = (from: string) => (from.replace(/[^A-Za-z\u0900-\u0D7F]/g, '')[0] || '#').toUpperCase();
+
+/** The phone itself (body, glass, notch) around a screen; returns the screen's box. */
+export function drawPhoneBody(g: CanvasRenderingContext2D, px: number, py: number, pw: number, ph: number) {
+  g.fillStyle = '#0b0b0f'; rounded(g, px, py, pw, ph, 30); g.fill();
+  // a thin lighter rim so the phone reads as an object
+  g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 1.5; rounded(g, px + 1, py + 1, pw - 2, ph - 2, 29); g.stroke();
+  return { sx: px + 10, sy: py + 10, sw: pw - 20, sh: ph - 20 };
+}
+
+/** Draws one practice message as the screen of its kind, inside the box (sx, sy, sw, sh). */
+export function drawScreen(g: CanvasRenderingContext2D, box: { sx: number; sy: number; sw: number; sh: number }, v: PhoneView, theme: World, opts: { big?: boolean } = {}) {
+  const { sx, sy, sw, sh } = box;
+  const scr = screenFor(v);
+  const dark = scr === 'call' || scr === 'video';
+  const wall = g.createLinearGradient(0, sy, 0, sy + sh);
+  if (dark) { wall.addColorStop(0, '#0f172a'); wall.addColorStop(1, scr === 'video' ? '#1c1917' : '#14532d'); }
+  else if (scr === 'chat') { wall.addColorStop(0, '#0b3b36'); wall.addColorStop(1, '#134e4a'); }
+  else if (scr === 'web' || scr === 'track') { wall.addColorStop(0, '#f1f5f9'); wall.addColorStop(1, '#e2e8f0'); }
+  else { wall.addColorStop(0, theme.wall[0]); wall.addColorStop(1, theme.wall[1]); }
+  g.fillStyle = wall; rounded(g, sx, sy, sw, sh, 22); g.fill();
+  g.save(); rounded(g, sx, sy, sw, sh, 22); g.clip();
+  const light = scr === 'web' || scr === 'track';
+  // status bar
+  g.fillStyle = light ? 'rgba(15,23,42,0.8)' : 'rgba(255,255,255,0.85)'; g.font = `600 12px ${FONT}`; g.textBaseline = 'middle';
+  g.fillText('9:41', sx + 18, sy + 16);
+  g.textAlign = 'right'; g.fillText('▂▄▆ 🔋', sx + sw - 16, sy + 16); g.textAlign = 'left';
+  const fs = opts.big ? 18 : 15, lh = Math.round(fs * 1.4);
+  const senderRing = v.marks?.some((m) => SENDER_MARKS.includes(m) && m !== 'lookalike') || (v.marks?.includes('lookalike') && !addressIn(v.body));
+  const L = v.labels;
+  let top = sy + 34;
+  const bottom = sy + sh - 44;
+
+  // ---- the header of each app
+  const header = (bg: string, avatar: string, title: string, sub?: string, icon?: string) => {
+    g.fillStyle = bg; g.fillRect(sx, top, sw, 54);
+    g.fillStyle = avatar; g.beginPath(); g.arc(sx + 30, top + 27, 16, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#111'; g.font = `800 15px ${FONT}`; g.textAlign = 'center';
+    g.fillText(icon ?? initial(v.from), sx + 30, top + 28);
+    g.textAlign = 'left'; g.fillStyle = light ? '#0f172a' : '#fff'; g.font = `700 14px ${FONT}`;
+    const name = title.length > 30 ? `${title.slice(0, 29)}…` : title;
+    g.fillText(name, sx + 54, top + 20);
+    if (senderRing) { const nw = g.measureText(name).width; g.strokeStyle = '#facc15'; g.lineWidth = 2.5; rounded(g, sx + 48, top + 6, nw + 14, 26, 9); g.stroke(); }
+    if (sub) { g.fillStyle = light ? 'rgba(15,23,42,0.6)' : 'rgba(255,255,255,0.65)'; g.font = `12px ${FONT}`; g.fillText(sub, sx + 54, top + 38); }
+    top += 66;
+  };
+
+  // ---- bubbles of text (newest at the bottom, so it is always in view)
+  const bubbles = (texts: string[], style: 'sms' | 'chat' | 'card' | 'caption', end = bottom) => {
+    g.font = `${fs}px ${FONT}`; g.textBaseline = 'alphabetic';
+    const bw = sw - (style === 'chat' ? 56 : 40);
+    const laid = texts.map((b) => wrap(g, b, bw - 24));
+    const heights = laid.map((ls) => ls.length * lh + (style === 'chat' ? 30 : 20));
+    let y = Math.max(top, end - heights.reduce((a, b) => a + b + 10, 0));
+    laid.forEach((lines, i) => {
+      const bh = heights[i], last = i === laid.length - 1;
+      if (y + bh < top) { y += bh + 10; return; }
+      const bx = sx + 14;
+      g.fillStyle = style === 'caption' ? 'rgba(0,0,0,0.55)' : style === 'chat' ? (last ? '#ffffff' : 'rgba(255,255,255,0.85)') : last ? '#ffffff' : 'rgba(255,255,255,0.82)';
+      rounded(g, bx, y, bw, bh, style === 'chat' ? 12 : 16); g.fill();
+      if (style === 'chat') { g.beginPath(); g.moveTo(bx, y + 6); g.lineTo(bx - 8, y); g.lineTo(bx + 10, y); g.closePath(); g.fill(); }
+      const color = style === 'caption' ? '#ffffff' : '#111827';
+      lines.forEach((ln, j) => drawWords(g, ln, bx + 12, y + 10 + fs + j * lh, color, last ? v.marks : undefined, fs));
+      if (style === 'chat') { g.fillStyle = '#64748b'; g.font = `11px ${FONT}`; g.textAlign = 'right'; g.fillText('9:41 ✓✓', bx + bw - 10, y + bh - 8); g.textAlign = 'left'; g.font = `${fs}px ${FONT}`; }
+      y += bh + 10;
+    });
+  };
+
+  const texts = [...(v.before ?? []), v.body];
+  if (scr === 'sms') {
+    header('rgba(0,0,0,0.25)', theme.accent, v.from, v.sub);
+    bubbles(texts, 'sms');
+  } else if (scr === 'chat') {
+    header('#075e54', '#a7f3d0', v.from, v.typing ? (L?.typing ?? 'typing…') : v.sub, v.kind === 'job' ? '💼' : v.kind === 'family' ? '❤' : undefined);
+    if (v.typing) {
+      // three dots in a bubble while they type
+      g.fillStyle = '#ffffff'; rounded(g, sx + 14, bottom - 40, 70, 34, 14); g.fill();
+      g.fillStyle = '#94a3b8'; [0, 1, 2].forEach((k) => { g.beginPath(); g.arc(sx + 34 + k * 15, bottom - 23, 4, 0, Math.PI * 2); g.fill(); });
+      // earlier messages of a long con stay above the dots
+      if (v.before?.length) bubbles(v.before, 'chat', bottom - 50);
+    } else bubbles(texts, 'chat');
+  } else if (scr === 'pay') {
+    header('rgba(0,0,0,0.25)', theme.accent, v.from, v.sub);
+    if (v.amount && L) {
+      const received = v.screen === 'received';
+      g.fillStyle = 'rgba(255,255,255,0.97)'; rounded(g, sx + 14, top, sw - 28, received ? 96 : 140, 18); g.fill();
+      g.textAlign = 'center';
+      g.fillStyle = received ? '#15803d' : '#6b7280'; g.font = `700 13px ${FONT}`;
+      g.fillText(received ? L.received : L.request, sx + sw / 2, top + 24);
+      g.fillStyle = received ? '#15803d' : '#111827'; g.font = `900 ${fs + 16}px ${FONT}`;
+      g.fillText(v.amount, sx + sw / 2, top + 66);
+      if (!received) {
+        const bwid = (sw - 64) / 2;
+        g.fillStyle = '#e5e7eb'; rounded(g, sx + 24, top + 90, bwid, 36, 12); g.fill();
+        g.fillStyle = '#2563eb'; rounded(g, sx + 40 + bwid, top + 90, bwid, 36, 12); g.fill();
+        g.font = `800 14px ${FONT}`;
+        g.fillStyle = '#374151'; g.fillText(L.decline, sx + 24 + bwid / 2, top + 113);
+        g.fillStyle = '#fff'; g.fillText(L.pay, sx + 40 + bwid * 1.5, top + 113);
+      }
+      g.textAlign = 'left';
+      top += (received ? 96 : 140) + 12;
+    }
+    bubbles(texts, 'sms');
+  } else if (scr === 'qr') {
+    header('rgba(0,0,0,0.25)', theme.accent, v.from, v.sub);
+    // a "Scan & Pay" stand like the ones on shop counters, with the made-up QR on it
+    const size = Math.min(140, sw * 0.42), cw = size + 44, cx = sx + (sw - cw) / 2;
+    g.fillStyle = '#f8fafc'; rounded(g, cx, top, cw, size + 66, 14); g.fill();
+    g.fillStyle = theme.accent; rounded(g, cx, top, cw, 26, 14); g.fill(); g.fillRect(cx, top + 14, cw, 12);
+    g.fillStyle = '#111'; g.font = `800 12px ${FONT}`; g.textAlign = 'center'; g.fillText(L?.scanPay ?? 'Scan & Pay', cx + cw / 2, top + 17);
+    drawQR(g, cx + 22, top + 36, size, v.qrSeed ?? 7);
+    if (L) { g.fillStyle = '#334155'; g.font = `700 11px ${FONT}`; g.fillText(L.scan, cx + cw / 2, top + size + 58); }
+    g.textAlign = 'left';
+    top += size + 78;
+    bubbles(texts, 'sms');
+  } else if (scr === 'call' || scr === 'video') {
+    // a call screen: big caller picture, name, timer, buttons; what they say as a caption
+    const cyc = top + 70;
+    if (scr === 'video') {
+      // a dark "officer" shape on a video call, with a red REC dot
+      g.fillStyle = '#292524'; rounded(g, sx + 18, top, sw - 36, 150, 14); g.fill();
+      g.fillStyle = '#57534e'; g.beginPath(); g.arc(sx + sw / 2, top + 58, 28, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.ellipse(sx + sw / 2, top + 140, 58, 44, 0, Math.PI, 0); g.fill();
+      g.fillStyle = '#dc2626'; g.beginPath(); g.arc(sx + 34, top + 16, 5, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#fff'; g.font = `700 11px ${FONT}`; g.fillText(L?.video ?? 'Video call', sx + 44, top + 20);
+    } else {
+      g.fillStyle = 'rgba(255,255,255,0.15)'; g.beginPath(); g.arc(sx + sw / 2, cyc, 44, 0, Math.PI * 2); g.fill();
+      g.fillStyle = theme.accent; g.beginPath(); g.arc(sx + sw / 2, cyc, 36, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#111'; g.font = `800 28px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(initial(v.from), sx + sw / 2, cyc + 1);
+    }
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    const ny = scr === 'video' ? top + 176 : cyc + 70;
+    g.fillStyle = '#fff'; g.font = `800 17px ${FONT}`;
+    const name = v.from.length > 28 ? `${v.from.slice(0, 27)}…` : v.from;
+    g.fillText(name, sx + sw / 2, ny);
+    if (senderRing) { const nw = g.measureText(name).width; g.strokeStyle = '#facc15'; g.lineWidth = 2.5; rounded(g, sx + sw / 2 - nw / 2 - 8, ny - 20, nw + 16, 28, 9); g.stroke(); }
+    const secs = v.callSeconds ?? 42;
+    g.fillStyle = 'rgba(255,255,255,0.7)'; g.font = `13px ${FONT}`;
+    g.fillText(`${L?.onCall ?? ''} ${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`, sx + sw / 2, ny + 22);
+    g.textAlign = 'left';
+    // buttons along the bottom: mute, speaker, keypad and the red end button
+    const by = bottom - 30;
+    ['🔇', '🔊', '⌨'].forEach((ic, k) => { const bx = sx + sw / 2 - 96 + k * 64; g.fillStyle = 'rgba(255,255,255,0.15)'; g.beginPath(); g.arc(bx, by, 20, 0, Math.PI * 2); g.fill(); g.fillStyle = '#fff'; g.font = `15px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ic, bx, by + 1); });
+    g.fillStyle = '#dc2626'; g.beginPath(); g.arc(sx + sw / 2 + 96, by, 22, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff'; g.fillText('✆', sx + sw / 2 + 96, by + 1);
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    top = ny + 36;
+    // what they say sits above the buttons
+    drawCaption(g, texts, sx, top, sw, bottom - 64, fs, lh, v.marks);
+  } else if (scr === 'web') {
+    // a browser: the address bar shows where the link goes
+    const addr = addressIn(v.body) ?? '';
+    g.fillStyle = '#e2e8f0'; g.fillRect(sx, top, sw, 44);
+    g.fillStyle = '#ffffff'; rounded(g, sx + 12, top + 8, sw - 24, 28, 14); g.fill();
+    g.fillStyle = '#64748b'; g.font = `12px ${FONT}`; g.fillText('🔒', sx + 22, top + 26);
+    g.fillStyle = '#0f172a'; g.font = `600 13px ${FONT}`;
+    const a = addr.length > 34 ? `${addr.slice(0, 33)}…` : addr;
+    g.fillText(a, sx + 40, top + 26);
+    if (v.marks?.includes('lookalike') || v.marks?.includes('link')) { const aw = g.measureText(a).width; g.fillStyle = 'rgba(250,204,21,0.45)'; rounded(g, sx + 36, top + 11, aw + 8, 22, 6); g.fill(); g.fillStyle = '#0f172a'; g.fillText(a, sx + 40, top + 26); }
+    top += 54;
+    // the page: a title from the sender, then the message
+    g.fillStyle = '#1e3a8a'; g.font = `800 15px ${FONT}`; g.fillText(v.from.length > 30 ? `${v.from.slice(0, 29)}…` : v.from, sx + 16, top + 8);
+    if (senderRing) { const nw = g.measureText(v.from.slice(0, 30)).width; g.strokeStyle = '#facc15'; g.lineWidth = 2.5; rounded(g, sx + 10, top - 10, nw + 12, 26, 8); g.stroke(); }
+    if (v.sub) { g.fillStyle = '#64748b'; g.font = `12px ${FONT}`; g.fillText(v.sub, sx + 16, top + 26); }
+    top += 40;
+    bubbles(texts, 'card');
+  } else if (scr === 'popup') {
+    header('rgba(0,0,0,0.25)', theme.accent, v.from, v.sub);
+    // a prize pop-up: a gift and bright dots
+    g.fillStyle = '#fde68a'; rounded(g, sx + 24, top, sw - 48, 74, 16); g.fill();
+    for (let k = 0; k < 14; k++) { g.fillStyle = ['#f43f5e', '#22c55e', '#3b82f6', '#a855f7'][k % 4]; g.fillRect(sx + 34 + ((k * 53) % (sw - 80)), top + 8 + ((k * 29) % 58), 5, 5); }
+    g.font = `30px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🎁', sx + sw / 2, top + 30);
+    g.fillStyle = '#7c2d12'; g.font = `800 13px ${FONT}`; g.fillText(L?.prize ?? '', sx + sw / 2, top + 60);
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    top += 86;
+    bubbles(texts, 'sms');
+  } else if (scr === 'track') {
+    header('#ffffff', theme.accent, v.from, v.sub, '📦');
+    // a parcel tracking line: ordered, shipped, out for delivery
+    const steps = [L?.ordered ?? '', L?.shipped ?? '', L?.out ?? ''];
+    const x0 = sx + 30, x1 = sx + sw - 30;
+    g.strokeStyle = '#cbd5e1'; g.lineWidth = 4; g.beginPath(); g.moveTo(x0, top + 12); g.lineTo(x1, top + 12); g.stroke();
+    g.strokeStyle = '#16a34a'; g.beginPath(); g.moveTo(x0, top + 12); g.lineTo((x0 + x1) / 2, top + 12); g.stroke();
+    steps.forEach((st, k) => {
+      const x = x0 + ((x1 - x0) * k) / 2;
+      g.fillStyle = k < 2 ? '#16a34a' : '#f59e0b'; g.beginPath(); g.arc(x, top + 12, 8, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#334155'; g.font = `600 10px ${FONT}`; g.textAlign = 'center'; g.fillText(st, x, top + 36);
+    });
+    g.textAlign = 'left';
+    top += 50;
+    bubbles(texts, 'card');
+  }
+
+  // ---- PRACTICE: a corner ribbon and a dashed red edge on every screen, and the "not real" line
+  g.save();
+  g.strokeStyle = 'rgba(220,38,38,0.75)'; g.lineWidth = 3; g.setLineDash([10, 6]);
+  rounded(g, sx + 2, sy + 2, sw - 4, sh - 4, 20); g.stroke();
+  g.setLineDash([]);
+  g.translate(sx + sw - 40, sy + 40); g.rotate(Math.PI / 4);
+  g.fillStyle = 'rgba(220,38,38,0.92)'; g.fillRect(-70, -12, 140, 24);
+  g.fillStyle = '#fff'; g.font = `900 12px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(v.stamp, 0, 1);
+  g.restore();
+  g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(sx, sy + sh - 30, sw, 30);
+  g.fillStyle = '#fecaca'; g.font = `700 12px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(`⚠ ${v.practiceLine}`, sx + sw / 2, sy + sh - 15);
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  g.restore();
+}
+
+/** What a caller says, as captions above the call buttons (newest at the bottom). */
+function drawCaption(g: CanvasRenderingContext2D, texts: string[], sx: number, top: number, sw: number, bottom: number, fs: number, lh: number, marks?: string[]) {
+  g.font = `${fs}px ${FONT}`; g.textBaseline = 'alphabetic';
+  const bw = sw - 32;
+  const laid = texts.map((b) => wrap(g, b, bw - 24));
+  const heights = laid.map((ls) => ls.length * lh + 20);
+  let y = Math.max(top, bottom - heights.reduce((a, b) => a + b + 8, 0));
+  laid.forEach((lines, i) => {
+    const bh = heights[i], last = i === laid.length - 1;
+    if (y + bh < top) { y += bh + 8; return; }
+    g.fillStyle = last ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.6)'; rounded(g, sx + 16, y, bw, bh, 14); g.fill();
+    lines.forEach((ln, j) => drawWords(g, ln, sx + 28, y + 10 + fs + j * lh, '#111827', last ? marks : undefined, fs));
+    y += bh + 8;
+  });
+}
+
 export function drawPhone(c: HTMLCanvasElement, v: PhoneView, theme: World, opts: { big?: boolean; light?: boolean } = {}) {
   const fit = fitCanvas(c, opts.light);
   if (!fit) return;
   const { w, h, g } = fit;
   g.clearRect(0, 0, w, h);
-  // the phone
   const pw = Math.min(w - 16, 380), ph = h - 12, px = (w - pw) / 2, py = 6;
-  g.fillStyle = '#0b0b0f'; rounded(g, px, py, pw, ph, 30); g.fill();
-  const sx = px + 10, sy = py + 10, sw = pw - 20, sh = ph - 20;
-  const wall = g.createLinearGradient(0, sy, 0, sy + sh);
-  wall.addColorStop(0, theme.wall[0]); wall.addColorStop(1, theme.wall[1]);
-  g.fillStyle = wall; rounded(g, sx, sy, sw, sh, 22); g.fill();
-  g.save(); rounded(g, sx, sy, sw, sh, 22); g.clip();
-  // status bar
-  g.fillStyle = 'rgba(255,255,255,0.85)'; g.font = '600 12px system-ui, sans-serif'; g.textBaseline = 'middle';
-  g.fillText('9:41', sx + 18, sy + 16);
-  g.textAlign = 'right'; g.fillText('▂▄▆ 🔋', sx + sw - 16, sy + 16); g.textAlign = 'left';
-  // header: who it is from
-  const hy = sy + 34;
-  g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(sx, hy, sw, 54);
-  g.fillStyle = theme.accent; g.beginPath(); g.arc(sx + 30, hy + 27, 16, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#111'; g.font = '800 15px system-ui, sans-serif'; g.textAlign = 'center';
-  g.fillText((v.from.replace(/[^A-Za-z\u0900-\u0D7F]/g, '')[0] || '#').toUpperCase(), sx + 30, hy + 28);
-  g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = '700 14px system-ui, sans-serif';
-  const name = v.from.length > 30 ? `${v.from.slice(0, 29)}…` : v.from;
-  g.fillText(name, sx + 54, hy + 20);
-  if (v.marks?.some((m) => SENDER_MARKS.includes(m) && m !== 'lookalike') || (v.marks?.includes('lookalike') && !/[a-z0-9-]+\.(example|test)/i.test(v.body))) {
-    const nw = g.measureText(name).width;
-    g.strokeStyle = '#facc15'; g.lineWidth = 2.5; rounded(g, sx + 48, hy + 6, nw + 14, 26, 9); g.stroke();
-  }
-  if (v.sub) { g.fillStyle = 'rgba(255,255,255,0.65)'; g.font = '12px system-ui, sans-serif'; g.fillText(v.sub, sx + 54, hy + 38); }
-  // the messages
-  const fs = opts.big ? 18 : 15, lh = Math.round(fs * 1.4);
-  g.font = `${fs}px system-ui, sans-serif`; g.textBaseline = 'alphabetic';
-  const bw = sw - 40;
-  const bubbles = [...(v.before ?? []), v.body];
-  // lay out from the bottom of the earlier ones, so the newest message is always in view
-  const laid = bubbles.map((b) => wrap(g, b, bw - 24));
-  const heights = laid.map((ls) => ls.length * lh + 20);
-  let top = hy + 66;
-  const bottom = sy + sh - 44;
-  // a payment screen: the amount big, with Pay and Decline drawn (they can't be pressed)
-  if (v.kind === 'collect' && v.amount && v.labels) {
-    const received = v.screen === 'received';
-    g.fillStyle = 'rgba(255,255,255,0.95)'; rounded(g, sx + 14, top, sw - 28, received ? 96 : 140, 18); g.fill();
-    g.textAlign = 'center';
-    g.fillStyle = received ? '#15803d' : '#6b7280'; g.font = '700 13px system-ui, sans-serif';
-    g.fillText(received ? v.labels.received : v.labels.request, sx + sw / 2, top + 24);
-    g.fillStyle = received ? '#15803d' : '#111827'; g.font = `900 ${fs + 16}px system-ui, sans-serif`;
-    g.fillText(v.amount, sx + sw / 2, top + 66);
-    if (!received) {
-      const bwid = (sw - 64) / 2;
-      g.fillStyle = '#e5e7eb'; rounded(g, sx + 24, top + 90, bwid, 36, 12); g.fill();
-      g.fillStyle = '#2563eb'; rounded(g, sx + 40 + bwid, top + 90, bwid, 36, 12); g.fill();
-      g.font = '800 14px system-ui, sans-serif';
-      g.fillStyle = '#374151'; g.fillText(v.labels.decline, sx + 24 + bwid / 2, top + 113);
-      g.fillStyle = '#fff'; g.fillText(v.labels.pay, sx + 40 + bwid * 1.5, top + 113);
-    }
-    g.textAlign = 'left'; g.font = `${fs}px system-ui, sans-serif`;
-    top += (received ? 96 : 140) + 12;
-  }
-  // a call: a green "on call" strip with a timer and a red end button
-  if (v.kind === 'call') {
-    g.fillStyle = 'rgba(22,163,74,0.9)'; rounded(g, sx + 14, top, sw - 28, 44, 14); g.fill();
-    g.fillStyle = '#fff'; g.font = '700 13px system-ui, sans-serif';
-    g.fillText(`📞 ${v.labels?.onCall ?? ''}`, sx + 26, top + 27);
-    g.fillStyle = '#dc2626'; g.beginPath(); g.arc(sx + sw - 38, top + 22, 13, 0, Math.PI * 2); g.fill();
-    g.font = `${fs}px system-ui, sans-serif`;
-    top += 56;
-  }
-  // a QR code (made-up squares, it encodes nothing)
-  if (v.kind === 'qr') {
-    const size = Math.min(150, sw * 0.45);
-    drawQR(g, sx + (sw - size) / 2, top + 8, size, v.qrSeed ?? 7);
-    if (v.labels) { g.fillStyle = '#fff'; g.font = '700 12px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(v.labels.scan, sx + sw / 2, top + size + 34); g.textAlign = 'left'; }
-    g.font = `${fs}px system-ui, sans-serif`;
-    top += size + 44;
-  }
-  let y = Math.max(top, bottom - heights.reduce((a, b) => a + b + 10, 0));
-  laid.forEach((lines, i) => {
-    const bh = heights[i], last = i === laid.length - 1;
-    if (y + bh < top) { y += bh + 10; return; }
-    g.fillStyle = last ? '#ffffff' : 'rgba(255,255,255,0.82)'; rounded(g, sx + 14, y, bw, bh, 16); g.fill();
-    lines.forEach((ln, j) => drawWords(g, ln, sx + 26, y + 10 + fs + j * lh, '#111827', last ? v.marks : undefined, fs));
-    y += bh + 10;
-  });
-  // the PRACTICE stamp and the "not real" line
-  g.save();
-  g.translate(sx + sw / 2, sy + sh / 2); g.rotate(-0.32);
-  g.strokeStyle = 'rgba(220,38,38,0.55)'; g.lineWidth = 4; g.fillStyle = 'rgba(220,38,38,0.40)';
-  g.font = `900 ${Math.round(sw / 6.5)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  const tw = g.measureText(v.stamp).width;
-  rounded(g, -tw / 2 - 14, -sw / 12 - 6, tw + 28, sw / 6 + 12, 10); g.stroke();
-  g.fillText(v.stamp, 0, 2);
-  g.restore();
-  g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(sx, sy + sh - 30, sw, 30);
-  g.fillStyle = '#fecaca'; g.font = '700 12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(`⚠ ${v.practiceLine}`, sx + sw / 2, sy + sh - 15);
-  g.textAlign = 'left';
-  g.restore();
+  const box = drawPhoneBody(g, px, py, pw, ph);
+  drawScreen(g, box, v, theme, opts);
 }
