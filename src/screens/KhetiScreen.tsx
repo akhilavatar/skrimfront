@@ -50,6 +50,14 @@
  * your harvest for play money (lib/kheti/care.ts). Soil life rises with mulch
  * and feeds plants; pests come to weak plants and leave with neem, hens,
  * perches and a marigold border. Nothing is killed.
+ *
+ * Trips (rounds 8 and 9): the bus stand takes you to a farm in another region
+ * (lib/kheti/trips.ts). The village takes that region's colours, its crops
+ * grow on the plot, and its farmer stands by the plot to teach two lessons
+ * about farming there, its old water system and its harvest festival. The
+ * first visit gives seed of two of its crops. You can make a region you have
+ * visited your home: its rain and crops then shape your village. Your own
+ * farm keeps growing while you travel; take the bus home to work it.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, ChevronLeft, Minus, Plus, Settings } from 'lucide-react';
@@ -73,6 +81,11 @@ import { startTrial, stepTrial, trialDone } from '../lib/kheti/trials';
 import { TrialsSheet } from '../components/kheti/TrialsSheet';
 import { CareSheet, NeemMaker } from '../components/kheti/CareSheets';
 import type { Farm } from '../lib/kheti/farm';
+import { HOST_AT, demoBeds, tripOf, tripOfLesson } from '../lib/kheti/trips';
+import { BusSheet, HostSheet } from '../components/kheti/TripSheets';
+import { regionTheme } from '../lib/kheti/regions';
+import { cropOf } from '../lib/kheti/crops';
+import type { Palette } from '../lib/kheti/view';
 import { newWorld, type WorldState } from '../lib/kheti/state';
 import { loadWorld, localWorld, saveWorld } from '../lib/kheti/save';
 import { EMPTY_BED, hasWebGL, VILLAGE, type Renderer, type View } from '../lib/kheti/view';
@@ -128,6 +141,12 @@ export default function KhetiScreen() {
   const learnScore = useGameScoreSession('kheti_learn');
   const lastPassedRef = useRef<string | null>(null);
   const [diaryOpen, setDiaryOpen] = useState(false);
+  const [visit, setVisit] = useState<number | null>(null);
+  const visitRef = useRef<number | null>(null);
+  visitRef.current = visit;
+  const [travel, setTravel] = useState<string | null>(null);
+  const [hostOpen, setHostOpen] = useState(false);
+  const [nearHost, setNearHost] = useState(false);
 
   /** Change the world, keep it, and redraw the parts of the screen that show it. */
   const update = useCallback((fn: (w: WorldState) => void, now = false) => {
@@ -218,7 +237,20 @@ export default function KhetiScreen() {
     return () => { cancelled = true; window.removeEventListener('resize', onResize); rendererRef.current?.dispose(); rendererRef.current = null; };
   }, [quality]);
 
-  const view = useCallback((): View => ({
+  const view = useCallback((): View => {
+    const v = visitRef.current;
+    if (v) {
+      const th = regionTheme(v), tr = tripOf(v);
+      return {
+        player: floatRef.current, target: targetRef.current, light: daylight(), rain: weatherAt(Date.now(), v).rain, zoom: zoomRef.current,
+        plot: demoBeds(v).map((b) => { const c = cropOf(b.crop); return { wet: 0.55, tilled: b.tilled, mulch: b.mulch, weeds: 0, plant: { green: c.green, ripe: c.ripe, height: c.height, growth: b.growth, health: 1, thirsty: false } }; }),
+        trials: Array.from({ length: 6 }, () => EMPTY_BED), selected: -1,
+        palette: th as Palette,
+        people: tr ? [{ x: HOST_AT.x, y: HOST_AT.y, shirt: tr.host.shirt, skin: tr.host.skin, head: tr.host.head }] : [],
+        pond: 0.6,
+      };
+    }
+    return {
     player: floatRef.current,
     target: targetRef.current,
     light: daylight(),
@@ -227,16 +259,18 @@ export default function KhetiScreen() {
     plot: worldRef.current.farm.beds.map(bedLook),
     trials: Array.from({ length: 6 }, (_, k) => { const tr = worldRef.current.trials[k % 3]; return tr ? bedLook(k < 3 ? tr.a : tr.b) : EMPTY_BED; }),
     selected: selectedRef.current,
-    palette: VILLAGE,
+    palette: worldRef.current.home === 1 ? VILLAGE : regionTheme(worldRef.current.home) as Palette,
     people: TEACHERS.map((x) => ({ x: x.at.x, y: x.at.y, shirt: x.shirt, skin: x.skin, head: x.head })),
     pond: (worldRef.current.farm.care?.pond ?? 50) / 100,
-  }), []);
+  };
+  }, []);
 
   // the loop: walk one tile every STEP_MS, then draw
   useEffect(() => {
     let raf = 0;
     let lastNear: string | null = null;
     let lastTeacher: string | null = null;
+    let lastHost = false;
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       const w = worldRef.current;
@@ -256,7 +290,9 @@ export default function KhetiScreen() {
       const p = worldRef.current.pos;
       const s = path.length ? null : spotNear(p.x, p.y);
       if ((s?.id ?? null) !== lastNear) { lastNear = s?.id ?? null; setNear(s); }
-      const tc = path.length ? null : teacherNear(p.x, p.y);
+      const tc = path.length || visitRef.current ? null : teacherNear(p.x, p.y);
+      const hn = !path.length && !!visitRef.current && Math.max(Math.abs(p.x - HOST_AT.x), Math.abs(p.y - HOST_AT.y)) <= 1;
+      if (hn !== lastHost) { lastHost = hn; setNearHost(hn); }
       if ((tc?.id ?? null) !== lastTeacher) { lastTeacher = tc?.id ?? null; setNearTeacher(tc); }
       const r = rendererRef.current;
       if (!r) return;
@@ -276,6 +312,26 @@ export default function KhetiScreen() {
   }, []);
 
   const say = (res: Result) => setToast(t(res.key, res.vars));
+  /** take the bus to a region's farm (or home with null) */
+  const go = (region: number | null) => {
+    setTravel(region ? t('goingTo', { region: t(`region_${region}`) }) : t('goingHome'));
+    setTool(null); setSelected(-1); walkRef.current = []; targetRef.current = null;
+    setTimeout(() => {
+      setVisit(region);
+      update((w) => {
+        w.pos = { x: 13, y: 13 };
+        if (region && !w.visited.includes(region)) {
+          w.visited.push(region);
+          const tr = tripOf(region);
+          if (tr) for (const c of tr.gift) w.farm.seeds[c] = (w.farm.seeds[c] ?? 0) + 2;
+          addEntry(w.diary, { at: Date.now(), kind: 'visit', ref: String(region) });
+          if (tr) setToast(t('tripGift', { host: t(`host_${region}`), a: cropOf(tr.gift[0]).name, b: cropOf(tr.gift[1]).name }));
+        }
+      }, true);
+      floatRef.current = { x: 13, y: 13 };
+      setTravel(null);
+    }, 1400);
+  };
   /** a job away from the beds (round 7) */
   const act = (fn: (f: Farm) => Result) => {
     let res: Result = { ok: false, key: '' };
@@ -311,7 +367,7 @@ export default function KhetiScreen() {
     const tile = r.pick(e.clientX - box.left, e.clientY - box.top);
     if (!tile) return;
     const bed = plotIndex(tile.x, tile.y);
-    if (bed >= 0 && atPlot(worldRef.current.pos) && !walkRef.current.length) { work(bed); return; }
+    if (bed >= 0 && !visitRef.current && atPlot(worldRef.current.pos) && !walkRef.current.length) { work(bed); return; }
     setSelected(-1);
     walkTo(tile);
   };
@@ -332,7 +388,7 @@ export default function KhetiScreen() {
         if (walkable(n.x, n.y)) { walkRef.current = [n]; stepStartRef.current = 0; }
         return;
       }
-      if (atPlot(worldRef.current.pos)) {
+      if (atPlot(worldRef.current.pos) && !visitRef.current) {
         const n = Number(e.key);
         if (n >= 1 && n <= TOOLS.length) { const id = TOOLS[n - 1].id; if (id === 'sow' && !crop) setSeedPick(true); else setTool(id); return; }
         if (e.key === 'Escape') { setTool(null); setSelected(-1); return; }
@@ -364,12 +420,13 @@ export default function KhetiScreen() {
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" onPointerUp={onTap} aria-label={t('walkHint')} />
         {!ready && <div className="absolute inset-0 flex items-center justify-center text-white/70 text-sm">{t('loading')}</div>}
         {ready && (() => {
-          const now = Date.now(), d = indiaDate(now), s = seasonNow(now), wx = weatherAt(now, world.home);
+          const now = Date.now(), d = indiaDate(now), s = seasonNow(now), wx = weatherAt(now, visit ?? world.home);
           return (
             <div className="absolute left-3 top-3 px-3 py-1.5 rounded-full bg-black/55 text-xs font-semibold flex items-center gap-2" aria-label={`${t(`season_${s}`)}, ${wxWord(t, wx)}`}>
               <span>{new Date(Date.UTC(d.y, d.m - 1, d.d)).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })}</span>
               <span>{SEASON_EMOJI[s]} {t(`season_${s}`).split(' ')[0]}</span>
               <span aria-hidden>{weatherEmoji(wx)}</span>
+              {visit && <span className="text-sky-300">· {regionTheme(visit).emoji} {t(`region_${visit}`)}</span>}
             </div>
           );
         })()}
@@ -386,19 +443,25 @@ export default function KhetiScreen() {
         {selected >= 0 && !open && (
           <div className="absolute left-3 top-14"><BedCard t={t} bed={world.farm.beds[selected]} n={selected + 1} /></div>
         )}
-        {atPlot(world.pos) && !open && (
+        {atPlot(world.pos) && !open && !visit && (
           <div className="absolute left-1/2 -translate-x-1/2 bottom-[max(env(safe-area-inset-bottom),1rem)] flex flex-col items-center gap-1">
             <FarmBar t={t} tool={tool} onTool={setTool} crop={crop} onPickSeed={() => setSeedPick(true)} farm={world.farm} />
             <p className="text-[11px] text-white/60 bg-black/50 rounded-full px-3 py-0.5">{t('worldDay', { n: world.farm.day })} · {t('nextDay', { t: fmtTime(untilNextDay(world.farm, Date.now())) })}</p>
           </div>
         )}
+        {nearHost && visit && !open && !hostOpen && (
+          <button onClick={() => setHostOpen(true)} className="absolute right-3 bottom-[max(calc(env(safe-area-inset-bottom)+5.5rem),6.5rem)] flex items-center gap-2 px-3 py-2 rounded-2xl bg-sky-500 text-black text-sm font-semibold shadow-lg">
+            <span aria-hidden>{tripOf(visit)?.host.emoji}</span>{t('talkTo', { name: t(`host_${visit}`) })}
+          </button>
+        )}
+        {travel && <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/80 text-lg font-semibold"><span className="animate-pulse">🚌 {travel}</span></div>}
         {nearTeacher && !open && !talk && (
           <button onClick={() => setTalk(nearTeacher.id)} className="absolute right-3 bottom-[max(calc(env(safe-area-inset-bottom)+5.5rem),6.5rem)] flex items-center gap-2 px-3 py-2 rounded-2xl bg-sky-500 text-black text-sm font-semibold shadow-lg">
             <span aria-hidden>{nearTeacher.emoji}</span>{t('talkTo', { name: t(`t_${nearTeacher.id}`) })}
             {nextLesson(nearTeacher, world.learn.met, gate) && <span className="w-2 h-2 rounded-full bg-amber-300" aria-label={t('newLesson')} />}
           </button>
         )}
-        {near && !open && near.id !== 'plot' && !atPlot(world.pos) && (
+        {near && !open && (near.id !== 'plot' || visit) && (!atPlot(world.pos) || visit) && (
           <div className="absolute left-1/2 -translate-x-1/2 bottom-[max(env(safe-area-inset-bottom),1rem)] flex items-center gap-3 px-4 py-3 rounded-2xl bg-black/75 border border-white/10">
             <span className="text-2xl" aria-hidden>{near.emoji}</span>
             <span className="font-semibold">{t(`spot_${near.id}`)}</span>
@@ -408,10 +471,11 @@ export default function KhetiScreen() {
       </div>
 
       <Sheet open={!!open} title={open ? t(`spot_${open}`) : ''} emoji={open ? near?.emoji : undefined} onClose={() => setOpen(null)}>
-        {open === 'home' && <div className="space-y-4"><StoreList t={t} farm={world.farm} /><NeemMaker t={t} act={act} farm={world.farm} /></div>}
-        {open && ['compost', 'cowshed', 'bees', 'pond', 'mandi', 'seedKeeper'].includes(open) && <CareSheet t={t} spot={open} farm={world.farm} act={act} slot={Math.floor(Date.now() / WORLD_DAY_MS)} />}
-        {open === 'well' && <WellBoard t={t} home={world.home} now={Date.now()} />}
-        {open === 'pathshala' && (
+        {visit && open && open !== 'busStand' && <p className="text-sm text-white/70">{t('visitOnly', { host: t(`host_${visit}`) })}</p>}
+        {!visit && open === 'home' && <div className="space-y-4"><StoreList t={t} farm={world.farm} /><NeemMaker t={t} act={act} farm={world.farm} /></div>}
+        {!visit && open && ['compost', 'cowshed', 'bees', 'pond', 'mandi', 'seedKeeper'].includes(open) && <CareSheet t={t} spot={open} farm={world.farm} act={act} slot={Math.floor(Date.now() / WORLD_DAY_MS)} />}
+        {!visit && open === 'well' && <WellBoard t={t} home={world.home} now={Date.now()} />}
+        {!visit && open === 'pathshala' && (
           <div className="space-y-2 text-sm">
             <p className="text-white/70">{world.learn.met.length ? t('hallCount', { n: world.learn.met.length, total: LESSONS.length }) : t('hallEmpty')}</p>
             <ul className="space-y-1.5">
@@ -423,18 +487,13 @@ export default function KhetiScreen() {
             </ul>
           </div>
         )}
-        {open === 'trials' && (
+        {!visit && open === 'trials' && (
           <TrialsSheet t={t} trials={world.trials} gate={gate}
             onStart={(slot, id) => update((w) => { w.trials[slot] = startTrial(id); }, true)}
             onClear={(slot) => update((w) => { w.trials[slot] = null; }, true)}
             onLesson={(id) => { setOpen(null); openLesson(id); }} />
         )}
-        {open === 'busStand' && (
-          <div className="space-y-3 text-sm text-white/80">
-            <p>{t(`about_${open}`)}</p>
-            <p className="text-white/50">{t('soon')}</p>
-          </div>
-        )}
+        {open === 'busStand' && <BusSheet t={t} world={world} visit={visit} onGo={(r) => { setOpen(null); go(r); }} />}
       </Sheet>
 
       <Sheet open={!!talk} title={talk ? t(`t_${talk}`) : ''} emoji={talk ? teacherOf(talk).emoji : undefined} onClose={() => setTalk(null)}>
@@ -462,8 +521,13 @@ export default function KhetiScreen() {
       <Sheet open={!!lessonId} title={lessonId ? lessonOf(lessonId)!.title : ''} emoji={lessonId ? lessonOf(lessonId)!.emoji : undefined} onClose={() => setLessonId(null)}>
         {lessonId && (
           <LessonView t={t} lesson={lessonOf(lessonId)!} passed={world.learn.passed.includes(lessonId)} onPass={() => passLesson(lessonId)}
-            coins={lastPassedRef.current === lessonId ? learnScore.coinsAwarded : null} teacher={(() => { const tc = teacherOfLesson(lessonId); return tc ? `${tc.emoji} ${t(`t_${tc.id}`)}` : undefined; })()} />
+            coins={lastPassedRef.current === lessonId ? learnScore.coinsAwarded : null} teacher={(() => { const tc = teacherOfLesson(lessonId); if (tc) return `${tc.emoji} ${t(`t_${tc.id}`)}`; const tr = tripOfLesson(lessonId); return tr ? `${tr.host.emoji} ${t(`host_${tr.region}`)} · ${t(`region_${tr.region}`)}` : undefined; })()} />
         )}
+      </Sheet>
+
+      <Sheet open={hostOpen && !!visit} title={visit ? t(`host_${visit}`) : ''} emoji={visit ? tripOf(visit)?.host.emoji : undefined} onClose={() => setHostOpen(false)}>
+        {visit && <HostSheet t={t} region={visit} world={world} gate={gate} onLesson={(id) => { setHostOpen(false); openLesson(id); }}
+          onMakeHome={() => { update((w) => { w.home = visit; }, true); setToast(t('homeMoved', { region: t(`region_${visit}`) })); }} />}
       </Sheet>
 
       <Sheet open={diaryOpen} title={t('diary')} emoji="📔" onClose={() => setDiaryOpen(false)} wide>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LESSON_FOR_ACTION, LESSON_FOR_CROP, LESSONS, isChecked, lessonOf, mayShow, optionOrder } from './lessons';
 import { nextLesson, TEACHERS, teacherNear } from './teachers';
+import { TRIPS } from './trips';
 import { walkable } from './map';
 import { CROPS } from './crops';
 
@@ -16,8 +17,9 @@ describe('Kheti Duniya lessons and teachers', () => {
     }
   });
 
-  it('has every lesson taught by exactly one teacher', () => {
-    for (const l of LESSONS) expect(TEACHERS.filter((t) => t.lessons.includes(l.id)).length).toBe(1);
+  it('has every lesson taught by exactly one teacher or one farmer you visit', () => {
+    for (const l of LESSONS) expect(TEACHERS.filter((t) => t.lessons.includes(l.id)).length + TRIPS.filter((t) => t.lessons.includes(l.id)).length).toBe(1);
+    for (const tr of TRIPS) for (const id of tr.lessons) expect(!!lessonOf(id)).toBe(true);
     for (const t of TEACHERS) for (const id of t.lessons) expect(!!lessonOf(id)).toBe(true);
   });
 
