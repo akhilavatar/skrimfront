@@ -16,6 +16,12 @@
  * for at most 3 days, and nothing dies while you are away. Tap a bed with no
  * job picked to see how it is doing. Your home keeps the harvest and seeds.
  * Keys at the plot: 1 to 5 pick a job, Escape drops it.
+ *
+ * The real Indian calendar (round 3): the world follows today's date in India
+ * (Kharif, Rabi, Zaid; lib/kheti/calendar.ts). Rain and heat come from your
+ * home region's usual pattern and water or dry the beds. The well's board
+ * shows what to sow now and the weather. A crop sown out of season grows
+ * slower and weaker.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, Minus, Plus, Settings } from 'lucide-react';
@@ -24,12 +30,16 @@ import { useKhetiT } from '../lib/kheti/i18n';
 import { findPath, PLOT, plotIndex, spotCentre, spotNear, walkable, type Spot, type SpotId } from '../lib/kheti/map';
 import { applyTool, catchUp, untilNextDay, type Result, type Tool } from '../lib/kheti/farm';
 import { bedLook, daylight } from '../lib/kheti/look';
+import { indiaDate, inSeason, SEASON_EMOJI, seasonNow, weatherAt, weatherEmoji } from '../lib/kheti/calendar';
+import { WORLD_DAY_MS } from '../lib/kheti/farm';
+import { WellBoard, wxWord } from '../components/kheti/WellBoard';
 import { newWorld, type WorldState } from '../lib/kheti/state';
 import { loadWorld, localWorld, saveWorld } from '../lib/kheti/save';
 import { EMPTY_BED, hasWebGL, VILLAGE, type Renderer, type View } from '../lib/kheti/view';
 import { create2D } from '../lib/kheti/render2d';
 import { Btn, Sheet } from '../components/kheti/Sheet';
 import { BedCard, FarmBar, SeedPicker, StoreList, TOOLS } from '../components/kheti/FarmBar';
+import { CROPS } from '../lib/kheti/crops';
 
 type Quality = 'auto' | 'low' | 'high';
 const QKEY = 'kheti_quality';
@@ -99,7 +109,7 @@ export default function KhetiScreen() {
     const f = worldRef.current.farm;
     if (untilNextDay(f, now) > 0) return 0;
     let days = 0;
-    update((w) => { days = catchUp(w.farm, now); });
+    update((w) => { days = catchUp(w.farm, now, (_d, at) => weatherAt(at - WORLD_DAY_MS / 2, w.home)); });
     return days;
   }, [update]);
   useEffect(() => {
@@ -133,7 +143,7 @@ export default function KhetiScreen() {
     player: floatRef.current,
     target: targetRef.current,
     light: daylight(),
-    rain: 0,
+    rain: weatherAt(Date.now(), worldRef.current.home).rain,
     zoom: zoomRef.current,
     plot: worldRef.current.farm.beds.map(bedLook),
     trials: Array.from({ length: 6 }, () => EMPTY_BED),
@@ -187,8 +197,10 @@ export default function KhetiScreen() {
   const work = (i: number) => {
     if (!tool) { setSelected((s) => (s === i ? -1 : i)); return; }
     let res: Result = { ok: false, key: '' };
-    update((w) => { res = applyTool(w.farm, tool, i, crop ?? undefined); });
-    say(res);
+    const off = tool === 'sow' && !!crop && !inSeason(crop);
+    update((w) => { res = applyTool(w.farm, tool, i, crop ?? undefined, off); });
+    if (res.ok && off && crop) setToast(t('offSeason', { crop: CROPS[crop].name }));
+    else say(res);
     setSelected(i);
     if (tool === 'sow' && crop && !(worldRef.current.farm.seeds[crop] > 0)) { setCrop(null); setTool(null); }
   };
@@ -251,6 +263,16 @@ export default function KhetiScreen() {
       <div className="relative flex-1 min-h-0">
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" onPointerUp={onTap} aria-label={t('walkHint')} />
         {!ready && <div className="absolute inset-0 flex items-center justify-center text-white/70 text-sm">{t('loading')}</div>}
+        {ready && (() => {
+          const now = Date.now(), d = indiaDate(now), s = seasonNow(now), wx = weatherAt(now, world.home);
+          return (
+            <div className="absolute left-3 top-3 px-3 py-1.5 rounded-full bg-black/55 text-xs font-semibold flex items-center gap-2" aria-label={`${t(`season_${s}`)}, ${wxWord(t, wx)}`}>
+              <span>{new Date(Date.UTC(d.y, d.m - 1, d.d)).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })}</span>
+              <span>{SEASON_EMOJI[s]} {t(`season_${s}`).split(' ')[0]}</span>
+              <span aria-hidden>{weatherEmoji(wx)}</span>
+            </div>
+          );
+        })()}
         {near && label && !open && (
           <div className="absolute pointer-events-none -translate-x-1/2 -translate-y-full px-2.5 py-1 rounded-full bg-black/70 text-xs font-semibold whitespace-nowrap" style={{ left: label.px, top: label.py }}>
             {near.emoji} {t(`spot_${near.id}`)}
@@ -260,9 +282,9 @@ export default function KhetiScreen() {
           <button onClick={() => changeZoom(-1)} aria-label="Zoom in" className="w-10 h-10 rounded-full bg-black/50 flex items-center justify-center" disabled={zoom <= 4}><Plus className="w-4 h-4" /></button>
           <button onClick={() => changeZoom(1)} aria-label="Zoom out" className="w-10 h-10 rounded-full bg-black/50 flex items-center justify-center" disabled={zoom >= 11}><Minus className="w-4 h-4" /></button>
         </div>
-        {toast && <div className="absolute left-1/2 -translate-x-1/2 top-3 max-w-[90%] px-4 py-2 rounded-2xl bg-black/80 text-sm text-center" role="status">{toast}</div>}
+        {toast && <div className="absolute left-1/2 -translate-x-1/2 top-14 max-w-[90%] z-20 px-4 py-2 rounded-2xl bg-black/80 text-sm text-center" role="status">{toast}</div>}
         {selected >= 0 && !open && (
-          <div className="absolute left-3 top-16"><BedCard t={t} bed={world.farm.beds[selected]} n={selected + 1} /></div>
+          <div className="absolute left-3 top-14"><BedCard t={t} bed={world.farm.beds[selected]} n={selected + 1} /></div>
         )}
         {atPlot(world.pos) && !open && (
           <div className="absolute left-1/2 -translate-x-1/2 bottom-[max(env(safe-area-inset-bottom),1rem)] flex flex-col items-center gap-1">
@@ -281,7 +303,8 @@ export default function KhetiScreen() {
 
       <Sheet open={!!open} title={open ? t(`spot_${open}`) : ''} emoji={open ? near?.emoji : undefined} onClose={() => setOpen(null)}>
         {open === 'home' && <StoreList t={t} farm={world.farm} />}
-        {open && open !== 'home' && (
+        {open === 'well' && <WellBoard t={t} home={world.home} now={Date.now()} />}
+        {open && open !== 'home' && open !== 'well' && (
           <div className="space-y-3 text-sm text-white/80">
             <p>{t(`about_${open}`)}</p>
             <p className="text-white/50">{t('soon')}</p>
@@ -290,7 +313,7 @@ export default function KhetiScreen() {
       </Sheet>
 
       <Sheet open={seedPick} title={t('pickSeed')} emoji="🌱" onClose={() => setSeedPick(false)}>
-        <SeedPicker t={t} farm={world.farm} onPick={(c) => { setCrop(c); setTool('sow'); setSeedPick(false); }} />
+        <SeedPicker t={t} farm={world.farm} okCrop={(c) => inSeason(c)} onPick={(c) => { setCrop(c); setTool('sow'); setSeedPick(false); }} />
         <p className="text-xs text-white/50 mt-3">{t('timeNote')}</p>
       </Sheet>
 
