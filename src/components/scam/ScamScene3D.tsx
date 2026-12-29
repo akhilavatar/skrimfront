@@ -30,10 +30,12 @@ export interface ScamScene3DProps {
   label: string;
   /** the desk item picked with shield points (round 9) */
   deskProp?: Prop;
+  /** Settings > Less movement (round 10): no sway, no fly-off, no shake */
+  still?: boolean;
   onFallback: () => void;
 }
 
-export function ScamScene3D({ picked, world, view, theme, big, pose, label, deskProp, onFallback }: ScamScene3DProps) {
+export function ScamScene3D({ picked, world, view, theme, big, pose, label, deskProp, still, onFallback }: ScamScene3DProps) {
   const box = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<Scene | null>(null);
   const [ready, setReady] = useState(false);
@@ -110,7 +112,7 @@ export function ScamScene3D({ picked, world, view, theme, big, pose, label, desk
 
     import('../../lib/scam/render3d').then((m) => {
       if (cancelled) return;
-      try { scene = m.create3D(canvas, { quality: picked, world, deskProp }); } catch { fail(); return; }
+      try { scene = m.create3D(canvas, { quality: picked, world, deskProp, still }); } catch { fail(); return; }
       sceneRef.current = scene;
       sizeNow();
       setReady(true);
@@ -127,7 +129,7 @@ export function ScamScene3D({ picked, world, view, theme, big, pose, label, desk
       canvas.remove();
       setReady(false);
     };
-  }, [picked, world, deskProp]);
+  }, [picked, world, deskProp, still]);
 
   // a new message (or clues marked on it) goes onto the phone's screen
   useEffect(() => { if (view) sceneRef.current?.setView(view, theme, big); }, [view, theme, big, ready]);

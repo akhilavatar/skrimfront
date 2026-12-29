@@ -33,14 +33,15 @@ import { can3D } from '../lib/threeD';
 import { ScamScene3D } from '../components/scam/ScamScene3D';
 import { CheckHow, ClueHunt, GangChats, RapidFire } from '../components/scam/PlayModes';
 import { AlbumSheet } from '../components/scam/AlbumSheet';
+import { buzz, CONTRAST_CSS, loadContrast, loadLessMotion, loadReadAloud, speak, stopSpeaking } from '../lib/scam/access';
 import { inUse, loadAlbum, rankFor, recordRound, totalCaught, trickOfDay } from '../lib/scam/album';
 import { loadSound, saveSound, ScamSound } from '../lib/scam/sound';
 import { screenLabels, useScamT } from '../lib/scam/i18n';
 import { learnForWorld, loadLight, loadParents, PARENTS_TIME } from '../lib/scam/learn';
-import { cardText, msgText } from '../lib/scam/msgLangs';
+import { cardText, loadMore, moreLoaded, msgText } from '../lib/scam/msgLangs';
 import { addEntry, beatLink, familyLink, helpedCount, noteHelped, familyRound, loadFamily, loadMyName, readBeat, readFamily, saveFamily, saveMyName, type Family, type RoundRef } from '../lib/scam/share';
 import { ShareScam } from '../components/scam/ShareScam';
-import { pattern as patternOf } from '../lib/scam/content';
+import { pattern as patternOf, wording } from '../lib/scam/content';
 import type { Item } from '../lib/scam/content';
 import { LearnSheet } from '../components/scam/LearnSheet';
 import { SettingsSheet } from '../components/scam/SettingsSheet';
@@ -118,7 +119,8 @@ function RoundMap({ all, onPlay, onSpecial, onLearn }: { all: WorldProgress; onP
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [mode, setMode] = useState<Mode | null>(null);
   const [albumOpen, setAlbumOpen] = useState(false);
-  const rank = useMemo(() => rankFor(totalCaught(loadAlbum())), [albumOpen, mode]);
+  // read again when the album or a mode closes
+  const rank = useMemo(() => { void albumOpen; void mode; return rankFor(totalCaught(loadAlbum())); }, [albumOpen, mode]);
   const [helped] = useState(helpedCount);
   const count = worldsWithRounds();
   const openWorlds = Math.max(1, WORLDS.slice(0, count).filter((w) => worldOpen(all, w.world)).length);
@@ -270,12 +272,15 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
   const [howTo, setHowTo] = useState(false);
   // a chat shows "typing…" and three dots for a moment before the message (round 4); the clock waits
   const [typing, setTyping] = useState(false);
-  const reducedMotion = useMemo(() => { try { return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch { return false; } }, []);
+  // the phone's reduced-motion setting, or Settings > Less movement (round 10)
+  const reducedMotion = useMemo(() => loadLessMotion(), []);
   const [practice, setPractice] = useState(false);
   /** After a right "Check first": the answers so far, while the player picks how to check. */
   const [checkHow, setCheckHow] = useState<Given[] | null>(null);
   /** Round 9: the phone case and desk item picked with shield points, and the album cards this round added. */
   const [things] = useState(inUse);
+  /** Round 10: the phone's own voice reads each message (on by default in Parents mode). */
+  const [readAloud] = useState(() => loadReadAloud(parents));
   const [albumNews, setAlbumNews] = useState<{ cards: string[]; gold: string[] } | null>(null);
   // a short card the first time a round has something new (Check first, payment screens, QR, calls, long cons)
   const [fresh, setFresh] = useState<string[]>(() => {
@@ -310,7 +315,10 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
   // what the player just answered, stamped on the phone for a moment
   const [stamp, setStamp] = useState<{ a: Answer; n: number } | null>(null);
   /** A message in the player's language (English where it isn't translated yet). */
-  const show = useCallback((it: Item) => renderItem(it, msgText(lang, it.pid, patternOf(it.pid).from)), [lang]);
+  // round 10: worlds 2 to 10 in the player's language once that language's file has loaded
+  const [moreReady, setMoreReady] = useState(() => moreLoaded(lang));
+  useEffect(() => { let on = true; if (!moreLoaded(lang)) void loadMore(lang).then((ok) => { if (on && ok) setMoreReady(true); }); return () => { on = false; }; }, [lang]);
+  const show = useCallback((it: Item) => { void moreReady; return renderItem(it, msgText(lang, it.pid, patternOf(it.pid).from, it.vars.v, wording(it).from)); }, [lang, moreReady]);
   const shown = useMemo(() => (item ? show(item) : null), [item, show]);
   /** Round 7: seconds for the round by how much there is to read, and each message's speed-bonus window. */
   const slow = parents ? PARENTS_TIME : 1;
@@ -359,7 +367,11 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
     if (c) ro?.observe(c);
     return () => { window.removeEventListener('resize', redraw); ro?.disconnect(); };
   }, [redraw]);
-  useEffect(() => () => { soundRef.current?.dispose(); }, []);
+  useEffect(() => () => { soundRef.current?.dispose(); stopSpeaking(); }, []);
+  useEffect(() => {
+    if (readAloud && phase === 'playing' && shown && !typing) speak(`${shown.from}. ${shown.body}`, lang, parents);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readAloud, phase, shown, typing]);
 
   const finish = useCallback((list: Given[]) => {
     if (!round || phaseRef.current !== 'playing') return;
@@ -411,7 +423,8 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
     setTimeLeft(totalTime); setIndex(0); setGiven([]); setFeedback(null); setResult(null);
     shownAt.current = performance.now();
     setPhase('playing');
-    sound().ping();
+    // round 10: the first message's app makes its own sound
+    if (round.items[0]) sound().notify(screenFor(show(round.items[0]))); else sound().ping();
   };
 
   const goNext = useCallback((list: Given[]) => {
@@ -421,8 +434,8 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
     if (list.length >= round.items.length) { finish(list); return; }
     setIndex(list.length);
     shownAt.current = performance.now();
-    sound().ping();
     const nextItem = round.items[list.length];
+    if (nextItem) sound().notify(screenFor(show(nextItem)));
     if (nextItem && !light && !reducedMotion && screenFor({ kind: patternOf(nextItem.pid).kind, from: patternOf(nextItem.pid).from, body: '' }) === 'chat') {
       setTyping(true); clock.current.paused = true;
       window.setTimeout(() => { setTyping(false); if (phaseRef.current === 'playing') { clock.current.paused = false; shownAt.current = performance.now(); } }, 550);
@@ -439,13 +452,15 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
     setGiven(list);
     setFeedback({ right, answer: a });
     setStamp({ a, n: list.length });
+    buzz(right ? 'right' : 'wrong');
     if (right && a === 'check') {
       // round 8: a right "Check first" asks how you would check; the clock waits
       sound().right();
       clock.current.paused = true;
       setCheckHow(list);
     } else if (right) {
-      sound().right();
+      // round 10: a caught scam is stamped and shredded; a safe message gets the chime
+      if (a === 'scam') { sound().stamp(); sound().shred(); } else sound().right();
       window.setTimeout(() => goNext(list), 650);
     } else {
       sound().wrong();
@@ -525,6 +540,7 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
         <div className={`px-2 py-1 rounded-lg text-xs font-bold tabular-nums w-12 text-center ${timeLeft <= 5 ? 'bg-red-600 text-white' : 'bg-white/10 text-white'}`} aria-live="polite">{t('timeLeft', { s: timeLeft })}</div>
         {streakNow >= STREAK_FROM && <div className="px-2 py-1 rounded-lg text-xs font-black bg-orange-500/90 text-white tabular-nums" aria-label={t('streak', { n: streakNow })}>🔥{streakNow}</div>}
         <button onClick={openHowTo} aria-label={t('howTo')} className="w-9 h-9 rounded-full bg-white/10 text-white flex items-center justify-center"><HelpCircle className="w-4 h-4" /></button>
+        {readAloud && <button onClick={() => shown && speak(`${shown.from}. ${shown.body}`, lang, parents)} aria-label={t('readAgain')} className="w-9 h-9 rounded-full bg-white/10 text-white text-sm">🗣</button>}
         <button onClick={toggleSound} aria-label={t('sound')} className="w-9 h-9 rounded-full bg-white/10 text-white text-sm">{soundOn ? '🔊' : '🔇'}</button>
       </div>
       <div className="h-1.5 mx-3 rounded-full bg-white/10 overflow-hidden shrink-0"><div className="h-full bg-sky-300 transition-all" style={{ width: `${(timeLeft / totalTime) * 100}%` }} /></div>
@@ -541,7 +557,7 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
           {scene && (
             <>
               {pic3d ? (
-                <ScamScene3D picked={pic3d} world={round?.world ?? 1} view={view} theme={theme} big={parents} label={t('practiceLine')} deskProp={things.deskProp}
+                <ScamScene3D picked={pic3d} world={round?.world ?? 1} view={view} theme={theme} big={parents} label={t('practiceLine')} deskProp={things.deskProp} still={reducedMotion}
                   pose={{ x: drag.x, y: drag.y, fly: feedback?.right ? feedback.answer : null, shake: !!feedback && !feedback.right }}
                   onFallback={() => setPic3d(null)} />
               ) : (
@@ -566,7 +582,7 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
               aria-label={shown ? `${t('practiceLine')}. ${shown.from}: ${shown.body}` : ''} />
             {lean && (
               <div className={`absolute top-8 ${lean === 'scam' ? 'right-6 border-red-400 text-red-300' : lean === 'safe' ? 'left-6 border-lime-400 text-lime-300' : 'left-1/2 -translate-x-1/2 border-amber-300 text-amber-200'} px-3 py-1 rounded-xl border-4 font-black text-xl bg-black/50 rotate-[-8deg]`}>
-                {t(lean)}
+                {lean === 'scam' ? '✗ ' : lean === 'safe' ? '✓ ' : '? '}{t(lean)}
               </div>
             )}
             {feedback?.right && (
@@ -629,9 +645,9 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
         )}
       </div>
       <div className={`grid ${round.check ? 'grid-cols-3' : 'grid-cols-2'} gap-2 px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shrink-0 w-full max-w-md mx-auto`}>
-        <button disabled={phase !== 'playing' || !!feedback} onClick={() => answer('scam')} className={`${parents ? 'py-6 text-xl' : 'py-4 text-base'} rounded-2xl bg-red-600 text-white font-black disabled:opacity-40`}>← {t('scam')}</button>
-        {round.check && <button disabled={phase !== 'playing' || !!feedback} onClick={() => answer('check')} className={`${parents ? 'py-6 text-base' : 'py-4 text-sm'} rounded-2xl bg-amber-400 text-black font-black disabled:opacity-40`}>↑ {t('check')}</button>}
-        <button disabled={phase !== 'playing' || !!feedback} onClick={() => answer('safe')} className={`${parents ? 'py-6 text-xl' : 'py-4 text-base'} rounded-2xl bg-lime-500 text-black font-black disabled:opacity-40`}>{t('safe')} →</button>
+        <button disabled={phase !== 'playing' || !!feedback} onClick={() => answer('scam')} className={`${parents ? 'py-6 text-xl' : 'py-4 text-base'} rounded-2xl bg-red-600 text-white font-black disabled:opacity-40`}>← ✗ {t('scam')}</button>
+        {round.check && <button disabled={phase !== 'playing' || !!feedback} onClick={() => answer('check')} className={`${parents ? 'py-6 text-base' : 'py-4 text-sm'} rounded-2xl bg-amber-400 text-black font-black disabled:opacity-40`}>↑ ? {t('check')}</button>}
+        <button disabled={phase !== 'playing' || !!feedback} onClick={() => answer('safe')} className={`${parents ? 'py-6 text-xl' : 'py-4 text-base'} rounded-2xl bg-lime-500 text-black font-black disabled:opacity-40`}>✓ {t('safe')} →</button>
       </div>
       {result && shareLink && (
         <ShareScam open={shareOpen} onClose={() => setShareOpen(false)} onOpenVibes={() => navigate('/vibes?create=1')}
@@ -749,13 +765,19 @@ export default function ScamBusterScreen() {
   const { t, lang } = useScamT();
   // the SkrimChat tab bar sat on top of Scam, Safe and the instructions' button on phones
   useHideBottomTabs(true);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpenState] = useState(false);
+  // round 10: higher contrast, read again when Settings closes
+  const [contrast, setContrast] = useState(loadContrast);
+  const setSettingsOpen = (o: boolean) => { setSettingsOpenState(o); if (!o) setContrast(loadContrast()); };
+  // on the page itself, so the sheets drawn outside the game get it too
+  useEffect(() => { document.body.classList.toggle('scam-contrast', contrast); return () => document.body.classList.remove('scam-contrast'); }, [contrast]);
   const [learnOpen, setLearnOpen] = useState(false);
   const [howToOpen, setHowToOpen] = useState(false);
   const [practiceOpen, setPracticeOpen] = useState(false);
 
   return (
     <div className="h-[100dvh] bg-[#0a121a] flex flex-col overflow-hidden">
+      {contrast && <style>{CONTRAST_CSS}</style>}
       {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} onHowTo={() => { setSettingsOpen(false); setHowToOpen(true); }} />}
       {howToOpen && <HowToSheet onClose={() => setHowToOpen(false)} onPractice={() => { setHowToOpen(false); setPracticeOpen(true); }} />}
       {practiceOpen && <Tutorial onDone={() => { setPracticeOpen(false); saveTutorialDone(); try { localStorage.setItem(HELP_KEY, '1'); } catch { /* ignore */ } }} onClose={() => setPracticeOpen(false)} />}

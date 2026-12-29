@@ -10,6 +10,7 @@ import { loadSound, saveSound } from '../../lib/scam/sound';
 import { useScamT } from '../../lib/scam/i18n';
 import { loadScamPicture, saveScamPicture, type ScamPicture } from '../../lib/scam/picture';
 import { can3D } from '../../lib/threeD';
+import { loadContrast, loadLessMotion, loadReadAloud, loadVibrate, saveContrast, saveLessMotion, saveReadAloud, saveVibrate } from '../../lib/scam/access';
 
 export function SettingsSheet({ onClose, onParents, onHowTo }: { onClose: () => void; onParents?: (on: boolean) => void; onHowTo?: () => void }) {
   const { t, lang } = useScamT();
@@ -18,6 +19,10 @@ export function SettingsSheet({ onClose, onParents, onHowTo }: { onClose: () => 
   const [sound, setSound] = useState(loadSound);
   const [pic, setPic] = useState(loadScamPicture);
   const [can3d] = useState(can3D);
+  const [vib, setVib] = useState(loadVibrate);
+  const [read, setRead] = useState(() => loadReadAloud(loadParents()));
+  const [still, setStill] = useState(loadLessMotion);
+  const [contrast, setContrast] = useState(loadContrast);
   const row = (label: string, line: string, on: boolean, flip: () => void) => (
     <button onClick={flip} role="switch" aria-checked={on} className="w-full flex items-center gap-3 rounded-2xl bg-white/5 border border-white/10 p-3 mb-2 text-left">
       <span className="flex-1"><span className="block text-white font-black text-sm">{label}</span><span className="block text-white/55 text-xs">{line}</span></span>
@@ -36,6 +41,10 @@ export function SettingsSheet({ onClose, onParents, onHowTo }: { onClose: () => 
         )}
         {row(t('parents'), t('parentsLine'), parents, () => { const v = !parents; setParents(v); saveParents(v); onParents?.(v); })}
         {row(t('sound'), t('soundLine'), sound, () => { const v = !sound; setSound(v); saveSound(v); })}
+        {row(t('vibrate'), t('vibrateLine'), vib, () => { const v = !vib; setVib(v); saveVibrate(v); })}
+        {row(t('readAloud'), t('readAloudLine'), read, () => { const v = !read; setRead(v); saveReadAloud(v); })}
+        {row(t('lessMotion'), t('lessMotionLine'), still, () => { const v = !still; setStill(v); saveLessMotion(v); })}
+        {row(t('contrast'), t('contrastLine'), contrast, () => { const v = !contrast; setContrast(v); saveContrast(v); })}
         {row(t('lightMode'), t('lightModeLine'), light, () => { const v = !light; setLight(v); saveLight(v); })}
         <div className="rounded-2xl bg-white/5 border border-white/10 p-3 mb-2">
           <span className="block text-white font-black text-sm">{t('picture')}</span>
@@ -56,7 +65,7 @@ export function SettingsSheet({ onClose, onParents, onHowTo }: { onClose: () => 
               className={`px-3 py-2 rounded-xl text-sm font-bold border ${lang === l.code ? 'bg-sky-300 text-black border-sky-300' : 'bg-white/5 text-white border-white/10'}`}>{l.name}</button>
           ))}
         </div>
-        {lang !== 'en' && <p className="text-white/55 text-xs mt-2">{t('englishMessages')}</p>}
+        {lang !== 'en' && <p className="text-white/55 text-xs mt-2">{t('someEnglish')}</p>}
         <button onClick={onClose} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">{t('close')}</button>
       </div>
     </div>,
