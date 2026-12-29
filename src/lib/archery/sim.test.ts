@@ -4,7 +4,7 @@ import { getLevel, HAND_MADE, levelsAvailable } from './levels';
 
 const still: LevelDef = { id: 1, arena: 1, seed: 1, fish: [{ radius: 0.5, start: 0, length: 0.3, motion: { kind: 'steady', speed: 0 } }], flight: 0.4, wind: { x: 0, y: 0 }, ripple: 0, arrows: 3, time: 60, kind: 'normal' };
 
-describe('Swayamvar Teer shot rules', () => {
+describe('Archery shot rules', () => {
   it('an arrow on the eye of a still fish scores the eye', () => {
     const eye = fishPose(still.fish[0], 1).eye;
     const r = resolveShot(still, { aim: eye, at: 0.6 });

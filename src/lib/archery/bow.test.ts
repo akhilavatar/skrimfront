@@ -3,7 +3,7 @@ import { BREATH_TIME, fishPose, resolveShot, shakeAmount, shakeAt, STEADY_HOLD, 
 
 const still: LevelDef = { id: 1, arena: 1, seed: 7, fish: [{ radius: 0.5, start: 0, length: 0.3, motion: { kind: 'steady', speed: 0 } }], flight: 0.4, wind: { x: 0, y: 0 }, ripple: 0, arrows: 3, time: 60, kind: 'normal' };
 
-describe('Swayamvar Teer bow feel', () => {
+describe('Archery bow feel', () => {
   it('the arms stay steady at first and shake once the bow is held too long', () => {
     expect(shakeAmount(0, false)).toBeLessThan(0.01);
     expect(shakeAmount(STEADY_HOLD, false)).toBeLessThan(0.01);

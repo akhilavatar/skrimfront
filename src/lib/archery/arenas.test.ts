@@ -6,7 +6,7 @@ import { SEED_SKIPS } from './seedSkips';
 import { ARENAS, arenaTheme } from './theme';
 import { perfectAim, resolveShot, windAt, type LevelDef } from './sim';
 
-describe('Swayamvar Teer arenas', () => {
+describe('Archery arenas', () => {
   it('each arena made so far has 1,000 levels and all of them pass the checker', () => {
     expect(levelsAvailable()).toBe(ARENAS.length * 1000);
     const bad: number[] = [];

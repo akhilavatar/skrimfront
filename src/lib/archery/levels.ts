@@ -1,5 +1,5 @@
 /**
- * Swayamvar Teer — the levels. The first levels of arena 1 are made by hand
+ * Archery shot (kept from the removed Swayamvar Teer game because Dharmakshetra's fish-eye levels use it) — the levels. The first levels of arena 1 are made by hand
  * to teach the shot; every other level comes from the level maker
  * (maker.ts). The number of levels is never shown to players.
  */

@@ -5,7 +5,7 @@
  * number of levels is never shown to players.
  */
 import type { LevelDef, Wave } from './engine';
-import type { Fish, LevelDef as TeerLevel } from '../teer/sim';
+import type { Fish, LevelDef as TeerLevel } from '../archery/sim';
 
 import { makeLevel, PART_SIZE } from './maker';
 import { YAKSHA_QUESTIONS } from './yaksha';
@@ -31,7 +31,7 @@ export const HAND_MADE: LevelDef[] = [
   lvl(10, [w({ kind: 'soldier', count: 2 }, { kind: 'shield', count: 1 }), w({ kind: 'shield', count: 2 }, { kind: 'soldier', count: 2 })], 50),
 ];
 
-/** Archery at the turning fish target, with Swayamvar Teer's rules: look at its reflection in the bowl and hit the eye. */
+/** Archery at the turning fish target, with the archery shot's rules (lib/archery): look at its reflection in the bowl and hit the eye. */
 export function fishTarget(id: number, fish: Fish[], o: Partial<TeerLevel> = {}): TeerLevel {
   return { id, arena: 1, seed: id, fish, flight: 0.4, wind: { x: 0, y: 0 }, ripple: 0.1, arrows: 3, time: 40, kind: 'challenge', ...o };
 }
@@ -132,7 +132,7 @@ Object.assign(STORY, {
 
 /**
  * Part 3's story levels: Draupadi's swayamvara at Panchala (the turning fish,
- * played with Swayamvar Teer's rules), the kings who object, Karna and Shalya
+ * played with the archery shot's rules), the kings who object, Karna and Shalya
  * (both step back), the return, Indraprastha, and Arjuna's journey to the
  * holy waters, where he frees five apsaras held there by a curse.
  */

@@ -1,5 +1,5 @@
 /**
- * Swayamvar Teer — the look and the weather of each arena. Weather that only
+ * Archery shot (kept from the removed Swayamvar Teer game because Dharmakshetra's fish-eye levels use it) — the look and the weather of each arena. Weather that only
  * changes the picture (mist, rain on the water, a rocking boat, fireflies,
  * kites' shadows) makes aiming harder without changing where the fish really
  * is; weather that changes the shot (gusting wind, cold hands that draw the

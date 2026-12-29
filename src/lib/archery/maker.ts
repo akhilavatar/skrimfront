@@ -1,5 +1,5 @@
 /**
- * Swayamvar Teer — the level maker. Every level (1 to 10,000) is made from its
+ * Archery shot (kept from the removed Swayamvar Teer game because Dharmakshetra's fish-eye levels use it) — the level maker. Every level (1 to 10,000) is made from its
  * number and a seed, so it is the same on every phone. Each arena has 1,000
  * levels that get harder slowly:
  * - the fish turns faster, gets smaller, and learns new moves (stop and go,

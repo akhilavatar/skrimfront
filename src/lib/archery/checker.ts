@@ -1,5 +1,5 @@
 /**
- * Swayamvar Teer — the level checker. A level can be won when, inside its
+ * Archery shot (kept from the removed Swayamvar Teer game because Dharmakshetra's fish-eye levels use it) — the level checker. A level can be won when, inside its
  * time, there are enough moments when a fish's eye moves slowly enough to be
  * hit by a person, and the perfect aim for those moments is inside the bowl
  * (you can only aim at the water). Shots at those moments are tried with the
