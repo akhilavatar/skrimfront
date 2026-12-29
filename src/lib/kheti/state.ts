@@ -34,10 +34,14 @@ export interface WorldState {
   trials: (Trial | null)[];
   /** regions you have visited by bus (rounds 8 and 9) */
   visited: number[];
+  /** this week's lessons bonus (round 10) */
+  week: { key: string; claimed: boolean };
+  /** festival seed collected, as "<festival>-<year>" (round 10) */
+  fests: string[];
 }
 
 export function newWorld(now = Date.now()): WorldState {
-  return { v: 1, createdAt: now, pos: { ...START }, welcomed: false, open: true, farm: newFarm(now), home: 1, learn: { met: [], passed: [] }, diary: [], streak: NO_STREAK, trials: [null, null, null], visited: [] };
+  return { v: 1, createdAt: now, pos: { ...START }, welcomed: false, open: true, farm: newFarm(now), home: 1, learn: { met: [], passed: [] }, diary: [], streak: NO_STREAK, trials: [null, null, null], visited: [], week: { key: '', claimed: false }, fests: [] };
 }
 
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -61,6 +65,8 @@ export function normalize(raw: unknown, now = Date.now()): WorldState {
     diary: normalizeDiary(r.diary),
     streak: normalizeStreak(r.streak),
     trials: normalizeTrials(r.trials),
+    week: { key: typeof r.week?.key === 'string' ? r.week.key.slice(0, 10) : '', claimed: !!r.week?.claimed },
+    fests: strs(r.fests).slice(-40),
     visited: Array.isArray(r.visited) ? [...new Set(r.visited.filter((x): x is number => Number.isInteger(x) && x >= 1 && x <= 10))] : [],
   };
 }

@@ -58,6 +58,12 @@
  * first visit gives seed of two of its crops. You can make a region you have
  * visited your home: its rain and crops then shape your village. Your own
  * farm keeps growing while you travel; take the bus home to work it.
+ *
+ * Every week (round 10): the Pathshala hall pins three lessons for the season
+ * each India week, with 3 seed packets for passing all three checks; "Ask the
+ * village" searches the lessons; harvest festivals (Lohri, Sankranti and
+ * Pongal, Baisakhi, Bihu, Harela, Onam, Nuakhai, Puttari) show as village
+ * events in their window with festival seed once a year (lib/kheti/weekly.ts).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, ChevronLeft, Minus, Plus, Settings } from 'lucide-react';
@@ -83,6 +89,8 @@ import { CareSheet, NeemMaker } from '../components/kheti/CareSheets';
 import type { Farm } from '../lib/kheti/farm';
 import { HOST_AT, demoBeds, tripOf, tripOfLesson } from '../lib/kheti/trips';
 import { BusSheet, HostSheet } from '../components/kheti/TripSheets';
+import { festivalKey, festivalsNow, WEEK_SEEDS, weekKey, type Festival } from '../lib/kheti/weekly';
+import { AskVillage, FestivalCard, WeekBoard } from '../components/kheti/WeekBoard';
 import { regionTheme } from '../lib/kheti/regions';
 import { cropOf } from '../lib/kheti/crops';
 import type { Palette } from '../lib/kheti/view';
@@ -147,6 +155,7 @@ export default function KhetiScreen() {
   const [travel, setTravel] = useState<string | null>(null);
   const [hostOpen, setHostOpen] = useState(false);
   const [nearHost, setNearHost] = useState(false);
+  const [fest, setFest] = useState<Festival | null>(null);
 
   /** Change the world, keep it, and redraw the parts of the screen that show it. */
   const update = useCallback((fn: (w: WorldState) => void, now = false) => {
@@ -419,6 +428,11 @@ export default function KhetiScreen() {
       <div className="relative flex-1 min-h-0">
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" onPointerUp={onTap} aria-label={t('walkHint')} />
         {!ready && <div className="absolute inset-0 flex items-center justify-center text-white/70 text-sm">{t('loading')}</div>}
+        {ready && !visit && festivalsNow().slice(0, 1).map((f) => (
+          <button key={f.id} onClick={() => setFest(f)} className="absolute left-3 top-12 px-3 py-1.5 rounded-full bg-amber-400 text-black text-xs font-bold shadow">
+            {f.emoji} {t('festNow', { name: t(`fest_${f.id}`) })}
+          </button>
+        ))}
         {ready && (() => {
           const now = Date.now(), d = indiaDate(now), s = seasonNow(now), wx = weatherAt(now, visit ?? world.home);
           return (
@@ -441,7 +455,7 @@ export default function KhetiScreen() {
         </div>
         {toast && <div className="absolute left-1/2 -translate-x-1/2 top-14 max-w-[90%] z-20 px-4 py-2 rounded-2xl bg-black/80 text-sm text-center" role="status">{toast}</div>}
         {selected >= 0 && !open && (
-          <div className="absolute left-3 top-14"><BedCard t={t} bed={world.farm.beds[selected]} n={selected + 1} /></div>
+          <div className="absolute left-3 top-24"><BedCard t={t} bed={world.farm.beds[selected]} n={selected + 1} /></div>
         )}
         {atPlot(world.pos) && !open && !visit && (
           <div className="absolute left-1/2 -translate-x-1/2 bottom-[max(env(safe-area-inset-bottom),1rem)] flex flex-col items-center gap-1">
@@ -477,6 +491,13 @@ export default function KhetiScreen() {
         {!visit && open === 'well' && <WellBoard t={t} home={world.home} now={Date.now()} />}
         {!visit && open === 'pathshala' && (
           <div className="space-y-2 text-sm">
+            <WeekBoard t={t} world={world} gate={gate} weekKey={weekKey()} onLesson={(id) => { setOpen(null); openLesson(id); }}
+              onClaim={() => {
+                const crop = sowNow(world.home).now[0] ?? 'jowar';
+                update((w) => { w.week = { key: weekKey(), claimed: true }; w.farm.seeds[crop] = (w.farm.seeds[crop] ?? 0) + WEEK_SEEDS; }, true);
+                setToast(t('weekGift', { crop: CROPS[crop].name }));
+              }} />
+            <AskVillage t={t} gate={gate} world={world} onLesson={(id) => { setOpen(null); openLesson(id); }} />
             <p className="text-white/70">{world.learn.met.length ? t('hallCount', { n: world.learn.met.length, total: LESSONS.length }) : t('hallEmpty')}</p>
             <ul className="space-y-1.5">
               {world.learn.met.filter((id) => lessonOf(id) && mayShow(id, gate)).map((id) => (
@@ -528,6 +549,19 @@ export default function KhetiScreen() {
       <Sheet open={hostOpen && !!visit} title={visit ? t(`host_${visit}`) : ''} emoji={visit ? tripOf(visit)?.host.emoji : undefined} onClose={() => setHostOpen(false)}>
         {visit && <HostSheet t={t} region={visit} world={world} gate={gate} onLesson={(id) => { setHostOpen(false); openLesson(id); }}
           onMakeHome={() => { update((w) => { w.home = visit; }, true); setToast(t('homeMoved', { region: t(`region_${visit}`) })); }} />}
+      </Sheet>
+
+      <Sheet open={!!fest} title={fest ? t(`fest_${fest.id}`) : ''} emoji={fest?.emoji} onClose={() => setFest(null)}>
+        {fest && <FestivalCard t={t} fest={fest} got={world.fests.includes(festivalKey(fest))} onClaim={() => {
+          const f = fest;
+          update((w) => {
+            if (w.fests.includes(festivalKey(f))) return;
+            w.fests.push(festivalKey(f));
+            w.farm.seeds[f.gift] = (w.farm.seeds[f.gift] ?? 0) + 2;
+            addEntry(w.diary, { at: Date.now(), kind: 'festival', ref: f.id });
+          }, true);
+          setToast(t('festGot', { crop: CROPS[f.gift].name, name: t(`fest_${f.id}`) }));
+        }} />}
       </Sheet>
 
       <Sheet open={diaryOpen} title={t('diary')} emoji="📔" onClose={() => setDiaryOpen(false)} wide>
