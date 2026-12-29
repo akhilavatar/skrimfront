@@ -16,7 +16,7 @@ import confetti from 'canvas-confetti';
 import { useGameScoreSession } from '../../hooks/useGameScoreSession';
 import { getPuzzle, HINT_SECONDS, scoreFor, starsFor, TREE_SIZE, triesUsed, type Label, type Puzzle, type Txt } from '../../lib/betaal/puzzles';
 import { cachedAll, highestDone, loadAll, nextInTree, puzzleOpen, saveLevel, starsAt, treeOpen, TREE_COUNT, UNLOCK_AFTER, type TreeProgress } from '../../lib/betaal/progress';
-import { allOf, loadKit, lookForPuzzle, openCount, saveKit, usableKit, type Kit, type Look } from '../../lib/betaal/looks';
+import { allOf, CAPE_COLOURS, EXTRA_KINDS, EXTRA_NAMES, extraForPuzzle, extraOpen, extraOpensAt, loadExtraKit, loadKit, lookForPuzzle, openCount, saveExtraKit, saveKit, usableExtraKit, usableKit, type ExtraKit, type Kit, type Look } from '../../lib/betaal/looks';
 import { BetaalHead, ChoiceArt, choiceName, hasChoiceArt, PuzzlePicture } from './PuzzlePicture';
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
@@ -108,7 +108,34 @@ function LooksPicker({ t, kit, highest, onKit }: { t: T; kit: Kit; highest: numb
       </div>
     </div>
   );
-  return <div className="rounded-2xl bg-white/5 p-3 mt-2">{row('lantern')}{row('robe')}{row('face')}<p className="text-[11px] text-indigo-300 mt-2">{t('looksLine')}</p></div>;
+  return <div className="rounded-2xl bg-white/5 p-3 mt-2">{row('lantern')}{row('robe')}{row('face')}<ExtraRows t={t} highest={highest} /><p className="text-[11px] text-indigo-300 mt-2">{t('looksLine')}</p></div>;
+}
+
+/** Round 10: robe patterns, crowns, swords and capes for Vikram and outfits for Betaal, drawn in the scene. */
+function ExtraRows({ t, highest }: { t: T; highest: number }) {
+  const [x, setX] = useState<ExtraKit>(() => usableExtraKit(loadExtraKit(), highest));
+  return (
+    <>
+      {EXTRA_KINDS.map((kind) => (
+        <div key={kind} className="mt-2">
+          <p className="text-xs text-indigo-200 mb-1">{t(`look_${kind}`)}</p>
+          <div className="flex gap-1 flex-wrap">
+            {EXTRA_NAMES[kind].map((name, id) => {
+              const ok = extraOpen(kind, id, highest), on = x[kind] === id;
+              return (
+                <button key={id} disabled={!ok} onClick={() => { const k = { ...x, [kind]: id }; setX(k); saveExtraKit(k); }}
+                  title={ok ? name : t('extraAt', { n: extraOpensAt(kind, id) })}
+                  className={`px-2 h-8 rounded-lg border-2 text-[11px] ${on ? 'border-amber-300 bg-white/15' : 'border-transparent bg-white/10'} ${ok ? '' : 'opacity-30'}`}
+                  style={kind === 'cape' ? { background: CAPE_COLOURS[id] } : undefined}>
+                  {ok ? name : `🔒 ${extraOpensAt(kind, id)}`}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </>
+  );
 }
 
 function PuzzlePlay({ level, t, all, onDone, onMap, onNext, onRight, onWrong, onPick, fromFriend }: { level: number; t: T; all: TreeProgress; onDone: () => void; onMap: () => void; onNext: () => void; onRight?: () => void; onWrong?: () => void; onPick?: () => void; fromFriend?: boolean }) {
@@ -120,7 +147,7 @@ function PuzzlePlay({ level, t, all, onDone, onMap, onNext, onRight, onWrong, on
   const picture = useMemo(() => <PuzzlePicture p={p} t={t} />, [level, t]); // eslint-disable-line react-hooks/exhaustive-deps
   const [wrong, setWrong] = useState<number[]>([]);
   const [hints, setHints] = useState(0);
-  const [result, setResult] = useState<null | { won: boolean; stars: number; score: number; look: Look | null }>(null);
+  const [result, setResult] = useState<null | { won: boolean; stars: number; score: number; look: Look | { name: string } | null }>(null);
   const started = useRef(Date.now());
   const [now, setNow] = useState(Date.now());
   const scorePlay = useGameScoreSession('betaal_puzzle');
@@ -135,7 +162,7 @@ function PuzzlePlay({ level, t, all, onDone, onMap, onNext, onRight, onWrong, on
       const secs = Math.round((Date.now() - started.current) / 1000) + hints * HINT_SECONDS;
       const stars = starsFor(triesUsed(wrong.length, hints), secs, p.par), score = scoreFor(stars, secs, p.par);
       const firstTime = !practice && level > highestDone(all);
-      setResult({ won: true, stars, score, look: firstTime ? lookForPuzzle(level) : null });
+      setResult({ won: true, stars, score, look: firstTime ? (lookForPuzzle(level) ?? extraForPuzzle(level)) : null });
       if (!practice) {
         void scorePlay.submitFinalScore(score, { level, won: true });
         void saveLevel(level, stars as 1 | 2 | 3, score).then(onDone);

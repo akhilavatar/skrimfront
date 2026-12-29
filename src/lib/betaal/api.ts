@@ -92,3 +92,10 @@ export interface FriendStreak { rank: number; isMe: boolean; displayName: string
 export function fetchFriendStreaks(): Promise<FriendStreak[]> {
   return call<FriendStreak[]>('/games/betaal/friends');
 }
+
+/** Round 10: the nightly "Betaal is waiting" reminder (off unless turned on; hour in India time). */
+export interface BetaalReminder { enabled: boolean; hour: number }
+export function fetchReminder(): Promise<BetaalReminder> { return call<BetaalReminder>('/games/betaal/reminder'); }
+export function saveReminder(r: BetaalReminder): Promise<BetaalReminder> {
+  return call<BetaalReminder>('/games/betaal/reminder', { method: 'PUT', body: JSON.stringify(r) });
+}

@@ -240,6 +240,7 @@ const KNOWN_NOTIFICATION_TYPES = new Set([
   "world_announcement",
   "calendar_reminder",
   "jyotish_daily",
+  "betaal_waiting",
   "rail_late",
   "rail_near",
   "new_chapter",
@@ -588,6 +589,10 @@ function adaptOne(row: NotificationRow, myUserId: string, worldNameMap: Record<s
       const text = row.type === "world_event" ? `posted a new event in ${worldName}` : `posted an announcement in ${worldName}`;
       const worldId = typeof (metadata as any).worldId === "string" ? (metadata as any).worldId : undefined;
       return { ...base, type: row.type as "world_event" | "world_announcement", text, worldId };
+    }
+    // Vikram aur Betaal round 10: the nightly reminder the player turned on.
+    case "betaal_waiting": {
+      return { ...base, user: "🌙 Vikram aur Betaal", avatar: "", type: "betaal_waiting", text: "Betaal is waiting with tonight's riddle." };
     }
     // Jyotish Mitra round 9: the daily horoscope (no actor, no birth details).
     case "jyotish_daily": {

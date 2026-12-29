@@ -24,9 +24,11 @@ import { TalesView, type TalesText } from '../components/betaal/TalesView';
 import { PuzzlesView } from '../components/betaal/PuzzlesView';
 import { cachedAll, highestDone } from '../lib/betaal/progress';
 import { markPlayed } from '../lib/betaal/tales';
-import { milestonesReached, milestoneTonight, nextMilestone } from '../lib/betaal/milestones';
-import { allOf, loadKit, usableKit } from '../lib/betaal/looks';
-import { gameLink, readPuzzle, resultCard, resultLine, shareOut } from '../lib/betaal/share';
+import { milestoneTonight, nextMilestone } from '../lib/betaal/milestones';
+import { allOf, CAPE_COLOURS, loadExtraKit, loadKit, usableExtraKit, usableKit } from '../lib/betaal/looks';
+import { treeFull, treeOf, type TreeCounts } from '../lib/betaal/tree';
+import { loadTales } from '../lib/betaal/tales';
+import { gameLink, readPuzzle, resultCard, resultLine, shareOut, treeCard } from '../lib/betaal/share';
 import { StreakBoard } from '../components/betaal/StreakBoard';
 import { WeeklyCard } from '../components/betaal/WeeklyCard';
 
@@ -49,6 +51,23 @@ function NightClock({ day, done, t, onNew }: { day: string; done: boolean; t: (k
   if (!done) return null;
   const left = countdown(msToNextRiddle(now));
   return <p>{left.h > 0 ? t('nextIn', { h: left.h, m: left.m }) : t('nextInShort', { m: left.m, s: left.s })}</p>;
+}
+
+/** Round 10: how full Betaal's Tree is, and a button to share a painted picture of it. */
+function TreeLine({ t, tree }: { t: (k: string, v?: Record<string, string | number>) => string; tree: TreeCounts }) {
+  const [note, setNote] = useState<string | null>(null);
+  const share = async () => {
+    const line = t('treeCounts', { l: tree.lanterns, b: tree.bells, r: tree.ribbons });
+    const pic = await treeCard({ title: t('treeTitle'), line, footer: t('cardFooter'), tree }).catch(() => undefined);
+    const how = await shareOut(`${t('treeShare')}\n${line}\n${gameLink()}`, pic);
+    setNote(how === 'copied' ? t('copied') : null);
+  };
+  return (
+    <div className="mt-2 flex items-center gap-2 text-xs text-indigo-200">
+      <span className="flex-1">🌳 {t('treeTitle')}: {t('treeCounts', { l: tree.lanterns, b: tree.bells, r: tree.ribbons })} · {t('treeFull', { p: treeFull(tree) })}</span>
+      <button onClick={() => void share()} className="px-2 py-1 rounded-lg bg-white/10 flex items-center gap-1"><Share2 className="w-3 h-3" />{note ?? t('share')}</button>
+    </div>
+  );
 }
 
 export default function BetaalScreen() {
@@ -92,7 +111,9 @@ export default function BetaalScreen() {
   const [tab, setTab] = useState<'tonight' | 'tales' | 'puzzles'>(friendPuzzle ? 'puzzles' : 'tonight');
   const [solved, setSolved] = useState(() => highestDone(cachedAll()));
   const kit = usableKit(loadKit(), solved);
-  const sceneLook = { lantern: allOf('lantern')[kit.lantern].colour, robe: allOf('robe')[kit.robe].colour, face: kit.face };
+  const xkit = usableExtraKit(loadExtraKit(), solved);
+  const sceneLook = { lantern: allOf('lantern')[kit.lantern].colour, robe: allOf('robe')[kit.robe].colour, face: kit.face,
+    robePattern: xkit.robePattern, crown: xkit.crown, sword: xkit.sword, cape: xkit.cape ? CAPE_COLOURS[xkit.cape] : undefined, outfit: xkit.outfit };
   const talesText: TalesText = {
     tales: t('tales'), taleNo: (n) => t('taleNo', { n }), read: t('next'), next: t('next'), question: t('question'), kingSays: t('kingSays'),
     agree: t('agree'), disagree: t('disagree'), silent: t('silent'), back: t('back'), lockedTale: t('lockedNight'), again: t('again'),
@@ -137,6 +158,8 @@ export default function BetaalScreen() {
   };
   const done = today?.answered ?? null;
   const mood: SceneMood = !done ? 'walk' : done.correct ? 'right' : 'wrong';
+  // round 10: Betaal's Tree fills with lanterns (puzzles), bells (streak milestones) and ribbons (tales)
+  const tree = treeOf({ bestStreak: today?.best ?? 0, puzzlesSolved: solved, talesDone: Object.keys(loadTales().done).length });
   const bubble = !today ? '' : !done ? (picked === null ? t('bubbleAsk') : t('bubbleSure')) : done.correct ? t('bubbleRight') : t('bubbleWrong');
   // the night sounds follow the scene; while tonight's riddle waits, Betaal is asking
   const moodNow: SoundMood = tab === 'tonight' && today && !done ? 'asking' : tab === 'tonight' ? mood : 'walk';
@@ -176,7 +199,7 @@ export default function BetaalScreen() {
         <div ref={sceneBox} className="scroll-mt-2">
           {picture !== 'simple' && !fellBack
             ? <BetaalScene3D mood={mood} look={sceneLook} reading={!done && picked === null} picked={picture} bubble={bubble} onFallback={() => setFellBack(true)} />
-            : <BetaalScene mood={mood} look={sceneLook} reading={!done && picked === null} picked={!done && picked !== null} bubble={bubble} tree={today ? { lanterns: 0, bells: milestonesReached(today.best) * 2, ribbons: 0 } : undefined} tiltLabel={t('tiltOn')} />}
+            : <BetaalScene mood={mood} look={sceneLook} reading={!done && picked === null} picked={!done && picked !== null} bubble={bubble} tree={tree} tiltLabel={t('tiltOn')} />}
         </div>
 
         {today && (
@@ -188,6 +211,8 @@ export default function BetaalScreen() {
             <span className="text-indigo-200 text-xs">{today.best > 0 ? t('best', { n: today.best }) : ''}</span>
           </div>
         )}
+
+        <TreeLine t={t} tree={tree} />
 
         <section className="mt-3 rounded-3xl bg-[#f4ead2] text-[#2b1d12] p-4 shadow-xl" style={{ transform: 'rotateX(2deg)' }}>
           {load.state === 'loading' && <p className="text-center py-6">{t('loading')}</p>}
