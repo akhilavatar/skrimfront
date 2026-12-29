@@ -79,7 +79,9 @@ export function BetaalScene({ mood, still = false, look = {} }: { mood: SceneMoo
         </g>
         {/* King Vikram, walking with Betaal on his shoulder */}
         <g style={layer(18)}>
-          <g transform="translate(176 168)" style={{ animation: mood === 'walk' ? 'bt-walk 1.2s ease-in-out infinite' : undefined }}>
+          {/* the position stays on this group and the walk bob on the inner one: a CSS animation's
+              transform replaces an SVG transform on the same element, which drew the king at (0, 0) */}
+          <g transform="translate(176 168)"><g style={{ animation: mood === 'walk' ? 'bt-walk 1.2s ease-in-out infinite' : undefined }}>
             <ellipse cx="0" cy="72" rx="26" ry="5" fill="#000" opacity="0.35" />
             <path d="M-12 34 L-16 70 L-6 70 L-2 44 L2 44 L6 70 L16 70 L12 34 Z" fill="#5a2a1a" />
             <path d="M-18 4 Q0 -4 18 4 L14 38 L-14 38 Z" fill={look.robe ?? '#8c1d2c'} />
@@ -96,7 +98,7 @@ export function BetaalScene({ mood, still = false, look = {} }: { mood: SceneMoo
             <circle cx="0" cy="-8" r="10" fill="#e0b07a" />
             <path d="M-9 -15 L-7 -24 L-3 -18 L0 -26 L3 -18 L7 -24 L9 -15 Z" fill="#f2c230" />
             <path d="M-6 -4 Q0 0 6 -4" stroke="#3a1f12" strokeWidth="1.5" fill="none" />
-          </g>
+          </g></g>
           {/* Betaal: a pale, grinning spirit with big eyes */}
           <g transform="translate(196 140)">
             <g style={{ animation: flying ? 'bt-fly 1.6s ease-in forwards' : 'bt-bob 1.8s ease-in-out infinite' }}>
@@ -122,7 +124,9 @@ export function BetaalScene({ mood, still = false, look = {} }: { mood: SceneMoo
             </g>
           )}
           {mood === 'right' && [[-22, -20], [24, -18], [0, -34], [-28, 6], [28, 8]].map(([dx, dy], i) => (
-            <path key={i} transform={`translate(${196 + dx} ${136 + dy})`} d="M0 -5 L1.5 -1.5 L5 0 L1.5 1.5 L0 5 L-1.5 1.5 L-5 0 L-1.5 -1.5 Z" fill="#ffe27a" style={{ transformBox: 'fill-box', transformOrigin: 'center', animation: `bt-spark 1.2s ease-out ${i * 0.15}s infinite` }} />
+            <g key={i} transform={`translate(${196 + dx} ${136 + dy})`}>
+              <path d="M0 -5 L1.5 -1.5 L5 0 L1.5 1.5 L0 5 L-1.5 1.5 L-5 0 L-1.5 -1.5 Z" fill="#ffe27a" style={{ transformBox: 'fill-box', transformOrigin: 'center', animation: `bt-spark 1.2s ease-out ${i * 0.15}s infinite` }} />
+            </g>
           ))}
         </g>
       </svg>

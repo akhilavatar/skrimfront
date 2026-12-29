@@ -138,11 +138,17 @@ function odd(r: R, d: number): Made {
   return { text: { k: 'pz_odd' }, picture: [xs.join('   ')], choices: xs.map(String), answer: xs.indexOf(no), hint: { k: `h_odd_${prop.k}` } };
 }
 
+/** 1st, 2nd, 3rd, 4th … 11th, 12th, 13th … 21st, 22nd, 23rd … 31st. */
+export function ordinalEn(n: number): string {
+  const t = n % 100;
+  if (t >= 11 && t <= 13) return `${n}th`;
+  return `${n}${({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th'}`;
+}
 function calendar(r: R, d: number): Made {
   const start = int(r, 0, 6), n = int(r, 8, d < 0.4 ? 20 : 31);
   const ans = (start + n - 1) % 7;
   const wrong = [(ans + 1) % 7, (ans + 6) % 7, (ans + 2) % 7, (ans + 3) % 7].map((x) => ({ k: `day_${x}` }));
-  return { text: { k: 'pz_calendar', v: { n, first: `day_${start}` } }, picture: ['📅'], ...choicesOf(r, { k: `day_${ans}` }, wrong), hint: { k: 'h_calendar' } };
+  return { text: { k: 'pz_calendar', v: { n, nth: ordinalEn(n), first: `day_${start}` } }, picture: ['📅'], ...choicesOf(r, { k: `day_${ans}` }, wrong), hint: { k: 'h_calendar' } };
 }
 
 const hhmm = (m: number) => { const x = ((m % 1440) + 1440) % 1440; return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; };
@@ -150,7 +156,8 @@ function clock(r: R, d: number): Made {
   const at = int(r, 5 * 12, 22 * 12) * 5, len = int(r, 4, 12 + Math.round(d * 40)) * 5;
   const ans = at + len;
   const wrong = [ans + 60, ans - 60, ans + 10, ans - 10, ans + 30].map(hhmm);
-  return { text: { k: 'pz_clock', v: { at: hhmm(at), h: Math.floor(len / 60), m: len % 60 } }, picture: ['🚆', hhmm(at)], ...choicesOf(r, hhmm(ans), wrong), hint: { k: 'h_clock' } };
+  const h = Math.floor(len / 60), m = len % 60;
+  return { text: { k: h === 0 ? 'pz_clock_m' : m === 0 ? 'pz_clock_h' : 'pz_clock', v: { at: hhmm(at), h, m } }, picture: ['🚆', hhmm(at)], ...choicesOf(r, hhmm(ans), wrong), hint: { k: 'h_clock' } };
 }
 
 function thali(r: R, d: number): Made {
@@ -166,7 +173,10 @@ function thali(r: R, d: number): Made {
 
 const PEOPLE = ['🧔', '👩', '🧑', '👵'];
 interface Stmt { by: number; about: number; did: boolean }
-/** Who broke the pot? Returns the culprits that fit "exactly `truthful` statements are true". */
+/**
+ * Who broke the pot? Returns the culprits (0 to n - 1) that fit "exactly `truthful` statements are true".
+ * Pass one more than the number of people to test the cat too (nobody's statement is about the cat).
+ */
 export function truthSolutions(n: number, st: Stmt[], truthful: number): number[] {
   const out: number[] = [];
   for (let c = 0; c < n; c++) {
@@ -179,7 +189,8 @@ function truth(r: R, d: number): Made {
   const n = d < 0.5 ? 3 : 4;
   const st: Stmt[] = Array.from({ length: n }, (_, by) => ({ by, about: int(r, 0, n - 1), did: r() < 0.5 }));
   const truthful = pick(r, [1, n - 1]);
-  const sol = truthSolutions(n, st, truthful);
+  // with three people the cat is a fourth choice, so the cat must be tested too (it fits when every 👉 is false and every 🙅 true)
+  const sol = truthSolutions(n === 3 ? 4 : n, st, truthful);
   const ans = sol.length === 1 ? sol[0] : -1;
   const lines = st.map((s) => `${PEOPLE[s.by]}: ${s.did ? '👉' : '🙅'} ${PEOPLE[s.about]}`);
   const choices = PEOPLE.slice(0, n).concat(n === 3 ? ['🐈'] : []);
@@ -280,7 +291,12 @@ export function getPuzzle(level: number): Puzzle {
 export const PUZZLES_AVAILABLE = TREES * TREE_SIZE;
 
 // ------------------------------------------------------------------ scoring
-/** Stars: 3 if right first time within par, 2 if right first time, 1 after a wrong try. */
+/**
+ * Tries used: each wrong pick, plus one when the second hint (which crosses out two wrong
+ * choices) was used, so the two hints can't win a puzzle without thinking.
+ */
+export function triesUsed(wrongPicks: number, hints: number): number { return wrongPicks + (hints >= 2 ? 1 : 0); }
+/** Stars: 3 if right first time within par, 2 if right first time, 1 after a wrong try (or the second hint). */
 export function starsFor(wrongTries: number, seconds: number, par: number): 0 | 1 | 2 | 3 {
   if (wrongTries >= 2) return 0;
   if (wrongTries === 1) return 1;
