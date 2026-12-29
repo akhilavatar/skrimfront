@@ -45,24 +45,16 @@ const GAMES_INFO: Record<string, { title: string, icon: string }> = {
     "betaaldaily": { title: "Vikram aur Betaal · streaks", icon: "🌙" },
     "betaalweekly": { title: "Vikram aur Betaal · weekly riddle", icon: "📅" },
     "betaal": { title: "Vikram aur Betaal · puzzles", icon: "🧩" },
-    "vanik": { title: "Vanik", icon: "🐂" },
     "scambuster": { title: "UPI Scam Buster", icon: "🛡️" },
     "gully": { title: "Gully Cricket Super Over", icon: "🏏" },
-    "dharmakshetra": { title: "Dharmakshetra", icon: "🪷" },
-    "dharmachakra": { title: "Dharmakshetra · Chakravyuha", icon: "🌀" },
-    "sanjeevani": { title: "Sanjeevani · people rescued", icon: "🌿" },
     "unbound": { title: "India Unbound · cases", icon: "🕵️" },
-    "platestack": { title: "Shaadi Plate Stack · plates", icon: "🍛" },
     "localtrain": { title: "Local Train Rush · stations", icon: "🚆" },
     "bullettrain": { title: "Bullet Train Sprint · stations", icon: "🚄" },
     "ghatroad": { title: "Ghat Road Rider · rides", icon: "🏍️" },
     "autowala": { title: "Auto Wala · shifts", icon: "🛺" },
     "gaadipark": { title: "Gaadi Park Karo · spots", icon: "🚗" },
-    "chaitapri": { title: "Chai Tapri Tycoon · rush hours", icon: "☕" },
     "indusseal": { title: "Indus Seal Decoder · puzzles", icon: "🏺" },
-    "gaganyaan": { title: "Gaganyaan Docking · dockings", icon: "🛰️" },
-    "chandrayaan": { title: "Chandrayaan Rover Run · drives", icon: "🌕" },
-    "bharat2047": { title: "Bharat 2047 City Builder · cities", icon: "🏙️" }
+    "chandrayaan": { title: "Chandrayaan Rover Run · drives", icon: "🌕" }
 };
 
 type TimeFilter = 'today' | 'week' | 'all';

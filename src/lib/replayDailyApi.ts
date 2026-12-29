@@ -1,6 +1,6 @@
 /**
- * The daily plate (Shaadi Plate Stack) and the daily rush (Local Train
- * Rush): the app makes the level from the date, records every tap while you
+ * The daily rush (Local Train Rush) and the arcade games' daily levels:
+ * the app makes the level from the date, records every tap while you
  * play, and sends the recording here; the server replays it with the same
  * rules, keeps your best won run of the day, writes the board score itself
  * and pays coins for the first win of the day.

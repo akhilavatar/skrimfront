@@ -208,24 +208,16 @@ const AwaazUchhalScreen = React.lazy(() => import("./screens/AwaazUchhalScreen")
 const VanaraVeerScreen = React.lazy(() => import("./screens/VanaraVeerScreen"));
 const KhetiScreen = React.lazy(() => import("./screens/KhetiScreen"));
 const BetaalScreen = React.lazy(() => import("./screens/BetaalScreen"));
-const VanikScreen = React.lazy(() => import("./screens/VanikScreen"));
 const ScamBusterScreen = React.lazy(() => import("./screens/ScamBusterScreen"));
 const GullyCricketScreen = React.lazy(() => import("./screens/GullyCricketScreen"));
-const DharmakshetraScreen = React.lazy(() => import("./screens/DharmakshetraScreen"));
-const SanjeevaniScreen = React.lazy(() => import("./screens/SanjeevaniScreen"));
 const IndiaUnboundScreen = React.lazy(() => import("./screens/IndiaUnboundScreen"));
-const PlateStackScreen = React.lazy(() => import("./screens/PlateStackScreen"));
 const LocalTrainScreen = React.lazy(() => import("./screens/LocalTrainScreen"));
 const BulletTrainScreen = React.lazy(() => import("./screens/BulletTrainScreen"));
 const GhatRoadScreen = React.lazy(() => import("./screens/GhatRoadScreen"));
 const AutoWalaScreen = React.lazy(() => import("./screens/AutoWalaScreen"));
 const GaadiParkScreen = React.lazy(() => import("./screens/GaadiParkScreen"));
-const ChaiTapriScreen = React.lazy(() => import("./screens/ChaiTapriScreen"));
 const IndusSealScreen = React.lazy(() => import("./screens/IndusSealScreen"));
-const GaganyaanScreen = React.lazy(() => import("./screens/GaganyaanScreen"));
 const ChandrayaanScreen = React.lazy(() => import("./screens/ChandrayaanScreen"));
-const Bharat2047Screen = React.lazy(() => import("./screens/Bharat2047Screen"));
-const Bharat2047FreeScreen = React.lazy(() => import("./screens/Bharat2047FreeScreen"));
 const CoinWalletScreen = React.lazy(() => import("./screens/CoinWalletScreen"));
 const SocialCalendarScreen = React.lazy(() => import("./screens/SocialCalendarScreen"));
 
@@ -453,15 +445,10 @@ function AppContent() {
         <Route path="/games/vanara" element={<VanaraVeerScreen />} />
         <Route path="/games/kheti" element={<KhetiScreen />} />
         <Route path="/games/betaal" element={<BetaalScreen />} />
-        <Route path="/games/vanik" element={<VanikScreen />} />
         <Route path="/games/scambuster" element={<ScamBusterScreen />} />
         <Route path="/games/gully" element={<GullyCricketScreen />} />
-        <Route path="/games/dharmakshetra" element={<DharmakshetraScreen />} />
-        <Route path="/games/sanjeevani" element={<SanjeevaniScreen />} />
         <Route path="/games/unbound" element={<IndiaUnboundScreen />} />
         <Route path="/games/india-unbound" element={<IndiaUnboundScreen />} />
-        <Route path="/games/platestack" element={<PlateStackScreen />} />
-        <Route path="/games/plate-stack" element={<PlateStackScreen />} />
         <Route path="/games/localtrain" element={<LocalTrainScreen />} />
         <Route path="/games/local-train" element={<LocalTrainScreen />} />
         <Route path="/games/bullettrain" element={<BulletTrainScreen />} />
@@ -472,17 +459,10 @@ function AppContent() {
         <Route path="/games/auto-wala" element={<AutoWalaScreen />} />
         <Route path="/games/gaadipark" element={<GaadiParkScreen />} />
         <Route path="/games/gaadi-park" element={<GaadiParkScreen />} />
-        <Route path="/games/chaitapri" element={<ChaiTapriScreen />} />
-        <Route path="/games/chai-tapri" element={<ChaiTapriScreen />} />
         <Route path="/games/indusseal" element={<IndusSealScreen />} />
         <Route path="/games/indus-seal" element={<IndusSealScreen />} />
-        <Route path="/games/gaganyaan" element={<GaganyaanScreen />} />
-        <Route path="/games/gaganyaan-docking" element={<GaganyaanScreen />} />
         <Route path="/games/chandrayaan" element={<ChandrayaanScreen />} />
         <Route path="/games/chandrayaan-rover" element={<ChandrayaanScreen />} />
-        <Route path="/games/bharat2047" element={<Bharat2047Screen />} />
-        <Route path="/games/bharat-2047" element={<Bharat2047Screen />} />
-        <Route path="/games/bharat2047/free" element={<Bharat2047FreeScreen />} />
         <Route path="/vibes" element={<VibesScreen />} />
         <Route path="/connect" element={<ChatSplitScreen mode="list" />} />
         <Route path="/veil" element={<VeilScreen />} />

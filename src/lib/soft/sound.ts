@@ -1,6 +1,6 @@
 /**
- * Sounds made in code with Web Audio (no files), shared by Shaadi Plate
- * Stack and Local Train Rush. Each game names its own sounds on top of
+ * Sounds made in code with Web Audio (no files), shared by Local Train
+ * Rush and the arcade games. Each game names its own sounds on top of
  * these few building blocks.
  */
 export class CodeSound {
