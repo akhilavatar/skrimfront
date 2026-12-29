@@ -64,31 +64,21 @@ export const REAL_SCORE_GAME_TYPES = [
   "kheti_learn",
   // Vikram aur Betaal: a puzzle path level, the daily riddle streak, the weekly riddle (the last two scored by the server).
   "betaal_puzzle", "betaal_daily", "betaal_weekly",
-  // Vanik (trading strategy): a scenario, the daily scenario, the weekly region challenge.
-  "vanik_play", "vanik_daily", "vanik_weekly",
   // UPI Scam Buster (spot the fake message): a round, the daily round, the weekly family challenge.
   "scam_play", "scam_daily", "scam_weekly",
   // Gully Cricket Super Over (one-tap batting): an over, the daily super over, the weekly group challenge.
   "gully_play", "gully_daily", "gully_weekly",
-  "dharma_play", "dharma_daily", "dharma_weekly", "dharma_chakra",
-  // Sanjeevani: Bharat Reborn (zombie survival): a mission, the daily outbreak, the weekly horde.
-  "sanj_play", "sanj_daily", "sanj_weekly",
   // India Unbound (Crime Branch cases): a case, the daily case, the weekly city challenge.
   "unbound_play", "unbound_daily", "unbound_weekly",
-  // Shaadi Plate Stack: a plate, the daily plate, the weekly group challenge.
-  "plate_play", "plate_daily", "plate_weekly",
   // Local Train Rush: a station, the daily rush, the weekly group challenge.
   "train_play", "train_daily", "train_weekly",
-  // The nine games on the arcade kit (a level, the daily level, the weekly challenge each).
+  // The games on the arcade kit (a level, the daily level, the weekly challenge each).
   "bullet_play", "bullet_daily", "bullet_weekly",
   "ride_play", "ride_daily", "ride_weekly",
   "auto_play", "auto_daily", "auto_weekly",
   "park_play", "park_daily", "park_weekly",
-  "chai_play", "chai_daily", "chai_weekly",
   "indus_play", "indus_daily", "indus_weekly",
-  "dock_play", "dock_daily", "dock_weekly",
   "rover_play", "rover_daily", "rover_weekly",
-  "city_play", "city_daily", "city_weekly",
 ] as const;
 export type RealScoreGameType = (typeof REAL_SCORE_GAME_TYPES)[number];
 
@@ -120,23 +110,16 @@ export const CLIENT_GAME_ID_TO_REAL_TYPE: Record<string, RealScoreGameType> = {
   awaaz: "awaaz_touch", awaazvoice: "awaaz_voice",
   vanara: "vanara_play", vanaradaily: "vanara_daily", vanaraspeed: "vanara_speed",
   betaal: "betaal_puzzle", betaaldaily: "betaal_daily", betaalweekly: "betaal_weekly",
-  vanik: "vanik_play", vanikdaily: "vanik_daily", vanikweekly: "vanik_weekly",
   scambuster: "scam_play", scambusterdaily: "scam_daily", scambusterweekly: "scam_weekly",
   gully: "gully_play", gullydaily: "gully_daily", gullyweekly: "gully_weekly",
-  dharmakshetra: "dharma_play", dharmakshetradaily: "dharma_daily", dharmakshetraweekly: "dharma_weekly", dharmachakra: "dharma_chakra",
   unbound: "unbound_play", unbounddaily: "unbound_daily", unboundweekly: "unbound_weekly",
-  platestack: "plate_play", platedaily: "plate_daily", plateweekly: "plate_weekly",
   localtrain: "train_play", traindaily: "train_daily", trainweekly: "train_weekly",
   bullettrain: "bullet_play", bulletdaily: "bullet_daily", bulletweekly: "bullet_weekly",
   ghatroad: "ride_play", ridedaily: "ride_daily", rideweekly: "ride_weekly",
   autowala: "auto_play", autodaily: "auto_daily", autoweekly: "auto_weekly",
   gaadipark: "park_play", parkdaily: "park_daily", parkweekly: "park_weekly",
-  chaitapri: "chai_play", chaidaily: "chai_daily", chaiweekly: "chai_weekly",
   indusseal: "indus_play", indusdaily: "indus_daily", indusweekly: "indus_weekly",
-  gaganyaan: "dock_play", dockdaily: "dock_daily", dockweekly: "dock_weekly",
   chandrayaan: "rover_play", roverdaily: "rover_daily", roverweekly: "rover_weekly",
-  bharat2047: "city_play", citydaily: "city_daily", cityweekly: "city_weekly",
-  sanjeevani: "sanj_play", sanjeevanidaily: "sanj_daily", sanjeevaniweekly: "sanj_weekly",
 };
 
 export interface GameSession {

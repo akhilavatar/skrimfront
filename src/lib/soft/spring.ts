@@ -1,6 +1,6 @@
 /**
- * Soft, wobbly physics for the pictures, shared by Shaadi Plate Stack (food
- * that squashes and sways) and Local Train Rush (bouncy commuters). These
+ * Soft, wobbly physics for the pictures (Local Train Rush's bouncy
+ * commuters; the arcade games use it too). These
  * only change how things LOOK: the rules of each game stay in its own sim,
  * so the server's replays never depend on them.
  */

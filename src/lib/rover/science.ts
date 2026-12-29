@@ -2,8 +2,8 @@
  * Chandrayaan Rover Run — short real Moon-science notes that open before
  * some drives (why rovers drive slowly, why ice hides near the south pole
  * …). Every note is a DRAFT until someone who knows space science checks
- * it. The server setting SPACE_NOTES_CHECKED lists the checked note ids
- * (shared with Gaganyaan Docking); on the live site an unchecked note does
+ * it. The server setting SPACE_NOTES_CHECKED lists the checked note ids;
+ * on the live site an unchecked note does
  * not show at all. On test servers (SPACE_NOTES_SHOW_DRAFTS) drafts show,
  * marked "Draft". Text is English for now; it is translated once checked.
  */

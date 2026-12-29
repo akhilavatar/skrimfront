@@ -1,5 +1,5 @@
 /**
- * Space notes (Gaganyaan Docking and Chandrayaan Rover Run) — asks the
+ * Space notes (Chandrayaan Rover Run) — asks the
  * server once which science notes someone who knows spaceflight has checked
  * (GET /games/space/notes). Until it answers, or if it can't, no note shows.
  * On test servers drafts show, marked "Draft".
