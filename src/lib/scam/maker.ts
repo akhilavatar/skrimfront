@@ -11,7 +11,8 @@
  * 1,000 of a world is its finale. The checker (checker.ts) proves every round
  * is fair; a round that fails is made again from the next seed.
  */
-import { fillVars, worldCons, worldPatterns, type Item, type Pattern } from './content';
+import { fillVars, MIX_FROM, mixesSender, pattern, wordings, worldCons, worldPatterns, type Item, type Pattern } from './content';
+export { fromNumber, MIX_FROM, mixesSender } from './content';
 import { check } from './checker';
 import { hash, rng } from './rng';
 import { MAX_ITEMS, type RoundDef, type RoundKind } from './sim';
@@ -19,6 +20,8 @@ import { MAX_ITEMS, type RoundDef, type RoundKind } from './sim';
 export const WORLD_SIZE = 1_000;
 /** "Check first" is offered from this round of every world. */
 export const CHECK_FROM = 20;
+
+
 
 /** How hard a round is, 0 to 1: grows through each world, and each world starts a little harder than the last. */
 export function difficulty(world: number, local: number): number {
@@ -47,7 +50,8 @@ export function makeRaw(world: number, local: number, seed: number): RoundDef {
   const kind: RoundKind = local === WORLD_SIZE ? 'finale' : local % 100 === 0 ? 'boss' : local % 10 === 0 ? 'challenge' : 'normal';
   const id = (world - 1) * WORLD_SIZE + local;
   const checkOn = local >= CHECK_FROM;
-  const item = (p: Pattern): Item => ({ pid: p.id, vars: fillVars(r) });
+  // each message also picks one of its wordings (round 3), so the same trick reads differently
+  const item = (p: Pattern): Item => { const vars = fillVars(r); return { pid: p.id, vars: { ...vars, v: String(Math.floor(r() * wordings(p))) } }; };
 
   if (kind === 'boss') {
     const cons = worldCons(world);
@@ -77,6 +81,15 @@ export function makeRaw(world: number, local: number, seed: number): RoundDef {
     }
   }
   for (let i = 0; picked.length < count && i < scams.length; i++) picked.push(scams[i]);
+  // the sender line alone must not give the answer: swap one message for one whose sender breaks the habit
+  if (local >= MIX_FROM && !picked.some(mixesSender)) {
+    const spare = shuffle([...own, ...older].filter((p) => mixesSender(p) && usable(p) && !picked.includes(p)), r);
+    const swap = spare[0];
+    if (swap) {
+      const at = picked.findIndex((p) => (p.verdict === 'safe') === (swap.verdict === 'safe'));
+      if (at >= 0) picked[at] = swap;
+    }
+  }
   return {
     id, world, seed, items: shuffle(picked, r).map(item),
     time: kind === 'finale' ? 45 : kind === 'challenge' ? 30 : 30,
@@ -91,6 +104,27 @@ export function makeRound(world: number, local: number): RoundDef {
     if (check(round).ok) return round;
   }
   return makeRaw(world, local, 1);
+}
+
+// ---------------------------------------------------------------- replays
+
+/**
+ * A replay of a round: the same messages (so it is just as hard), in a new
+ * order, with new names, amounts and wordings, so trying again means reading
+ * again, not remembering. A long con keeps its order and one set of names.
+ */
+export function replayRound(round: RoundDef, n: number): RoundDef {
+  if (n <= 0) return round;
+  const r = rng(round.seed * 7919 + round.id * 31 + n * 104729);
+  if (round.thread) {
+    const vars = fillVars(r);
+    return { ...round, items: round.items.map((it) => ({ pid: it.pid, vars: { ...vars, v: it.vars.v ?? '0' } })) };
+  }
+  const items = shuffle(round.items, r).map((it) => {
+    const vars = fillVars(r);
+    return { pid: it.pid, vars: { ...vars, v: String(Math.floor(r() * wordings(pattern(it.pid)))) } };
+  });
+  return { ...round, items };
 }
 
 // ---------------------------------------------------------------- daily and weekly

@@ -6,6 +6,7 @@
  * filled the same way as in English, with the same made-up names.
  */
 import type { Lang } from './i18n';
+import { M_FRESH1 } from './msgFresh1';
 
 type L = 'hi' | 'te' | 'ta' | 'kn';
 export interface MsgText { title: string; body: string; why: string; from?: string }
@@ -152,6 +153,9 @@ const FROM: Record<string, Record<L, string>> = {
 };
 
 /** A message in the player's language, or undefined to keep the English. */
+// round 3: the new world-1 messages
+Object.assign(M, M_FRESH1);
+
 export function msgText(lang: Lang, pid: string, from: string): MsgText | undefined {
   if (lang === 'en') return undefined;
   const row = M[pid]?.[lang as L];

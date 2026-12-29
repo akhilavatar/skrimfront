@@ -6,9 +6,11 @@
  *   when the Check button is offered;
  * - a normal round has both scams and safe messages, and no message twice;
  * - there is time to read: at least 2.5 seconds a message;
- * - the best score stays under the server's ceiling.
+ * - the best score stays under the server's ceiling;
+ * - from round 7 of a world, the sender line alone never gives every answer
+ *   (at least one scam from a name or one safe message from a number).
  */
-import { pattern, render } from './content';
+import { MIX_FROM, mixesSender, pattern, render, wordings } from './content';
 import { safetyCheck } from './safety';
 import { MAX_ITEMS, maxScore, type RoundDef } from './sim';
 
@@ -29,6 +31,8 @@ export function check(round: RoundDef): CheckResult {
     if (p.verdict === 'check' && !round.check) return { ok: false, why: `${p.id} needs the Check button` };
     if (p.con && !round.thread) return { ok: false, why: `${p.id} belongs to a long con` };
     if (p.verdict === 'safe') safes++; else scams++;
+    const v0 = Number(it.vars.v || 0);
+    if (!Number.isInteger(v0) || v0 < 0 || v0 >= wordings(p)) return { ok: false, why: `${p.id} has no wording ${it.vars.v}` };
     const v = render(it);
     for (const text of [v.from, v.body, v.why]) {
       const s = safetyCheck(text);
@@ -36,5 +40,7 @@ export function check(round: RoundDef): CheckResult {
     }
   }
   if (!round.thread && (!scams || !safes)) return { ok: false, why: 'needs both scams and safe messages' };
+  const local = round.id <= 10_000 ? round.id - (round.world - 1) * 1000 : 1000;
+  if (!round.thread && local >= MIX_FROM && !round.items.some((it) => mixesSender(pattern(it.pid)))) return { ok: false, why: 'the sender line gives every answer away' };
   return { ok: true };
 }

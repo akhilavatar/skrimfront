@@ -7,10 +7,10 @@
 
 /** Made-up banks, with the sender name each one's real messages come from. */
 export const BANKS = [
-  { name: 'Sitara Bank', id: 'AX-SITARA', site: 'sitarabank.example' },
-  { name: 'Kesari Bank', id: 'VM-KESARI', site: 'kesaribank.example' },
-  { name: 'Neelam Bank', id: 'JD-NEELAM', site: 'neelambank.example' },
-  { name: 'Prabhat Bank', id: 'BZ-PRABAT', site: 'prabhatbank.example' },
+  { name: 'Sitara Bank', id: 'AX-SITARA', site: 'sitarabank.example', fakeIds: ['AX-SITRAA', 'VK-SITARB'], lookalikes: ['sitarabank-secure.example', 'sitara-bank-login.test', 'sitarabank.verify-now.example'] },
+  { name: 'Kesari Bank', id: 'VM-KESARI', site: 'kesaribank.example', fakeIds: ['VM-KESRAI', 'JM-KESAR1'], lookalikes: ['kesaribank-help.example', 'kesari-bank-online.test', 'kesaribank.account-check.example'] },
+  { name: 'Neelam Bank', id: 'JD-NEELAM', site: 'neelambank.example', fakeIds: ['JD-NEELM', 'AD-NEELAN'], lookalikes: ['neelambank-update.example', 'neelam-bank-care.test', 'neelambank.login-safe.example'] },
+  { name: 'Prabhat Bank', id: 'BZ-PRABAT', site: 'prabhatbank.example', fakeIds: ['BZ-PRBHAT', 'BX-PRABAT'], lookalikes: ['prabhatbank-kyc.example', 'prabhat-bank-secure.test', 'prabhatbank.verify-id.example'] },
 ];
 /** Made-up payment apps. */
 export const PAY_APPS = ['Kesari Pay', 'ChaiPay', 'Mitra Pay', 'Tez Rupee'];
