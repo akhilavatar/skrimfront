@@ -263,7 +263,7 @@ export const CHECK_POINTS = 4;
 export const LESSON_FOR_ACTION: Record<string, string> = {
   till: 'handTools', water: 'watering', weed: 'weeding', harvest: 'drying', offSeason: 'seasons', rain: 'monsoon',
   mulch: 'mulch', compost: 'compost', jeevamrut: 'jeevamrut', beejamrut: 'beejamrut', bund: 'bund', pond: 'farmPond', drip: 'drip',
-  neem: 'neem', perch: 'perch', cow: 'cow', bullock: 'bullock', goats: 'goatHen', hens: 'goatHen', bees: 'bees', sell: 'mandi', store: 'storage',
+  neem: 'neem', makeNeem: 'neem', brew: 'jeevamrut', perch: 'perch', cow: 'cow', bullock: 'bullock', goats: 'goatHen', hens: 'goatHen', bees: 'bees', sell: 'mandi', store: 'storage',
   thirsty: 'dryspell', pests: 'friends',
 };
 /** The lesson that opens the first time you sow a crop. */

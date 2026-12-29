@@ -3,6 +3,7 @@
  * harvest), the seed picker for sowing, and the card for one bed.
  */
 import { cropOf, CROPS } from '../../lib/kheti/crops';
+import { useState } from 'react';
 import type { Bed, Farm, Tool } from '../../lib/kheti/farm';
 import type { Tf } from '../../lib/kheti/i18n';
 
@@ -10,11 +11,29 @@ export const TOOLS: { id: Tool; emoji: string }[] = [
   { id: 'till', emoji: '⛏️' }, { id: 'sow', emoji: '🌱' }, { id: 'water', emoji: '🪣' }, { id: 'weed', emoji: '🌿' }, { id: 'harvest', emoji: '🧺' },
 ];
 
-export function FarmBar({ t, tool, onTool, crop, onPickSeed }: {
-  t: Tf; tool: Tool | null; onTool: (t: Tool | null) => void; crop: string | null; onPickSeed: () => void;
+export const MORE_TOOLS: { id: Tool; emoji: string }[] = [
+  { id: 'mulch', emoji: '🍂' }, { id: 'compost', emoji: '🟤' }, { id: 'jeevamrut', emoji: '🫙' }, { id: 'neem', emoji: '🌿' }, { id: 'bund', emoji: '🧱' }, { id: 'drip', emoji: '🚿' },
+];
+
+export function FarmBar({ t, tool, onTool, crop, onPickSeed, farm }: {
+  t: Tf; tool: Tool | null; onTool: (t: Tool | null) => void; crop: string | null; onPickSeed: () => void; farm?: Farm;
 }) {
+  const [more, setMore] = useState(false);
+  const c = farm?.care;
+  const count: Partial<Record<Tool, number>> = c ? { mulch: c.stalks, compost: c.compost, jeevamrut: c.brew.doses, neem: c.neem } : {};
   return (
     <div className="rounded-2xl bg-black/75 border border-white/10 p-2">
+      {c && more && (
+        <div className="flex gap-1.5 mb-1.5">
+          {MORE_TOOLS.map((x) => (
+            <button key={x.id} onClick={() => onTool(tool === x.id ? null : x.id)} aria-pressed={tool === x.id}
+              className={`relative flex flex-col items-center justify-center w-[3.1rem] h-12 rounded-xl text-[10px] font-semibold ${tool === x.id ? 'bg-lime-500 text-black' : 'bg-white/10 text-white'}`}>
+              <span className="text-lg leading-none" aria-hidden>{x.emoji}</span>{t(`tool_${x.id}`)}
+              {count[x.id] !== undefined && <span className="absolute -top-1 -right-1 min-w-[1.1rem] h-[1.1rem] px-1 rounded-full bg-amber-400 text-black text-[10px] leading-[1.1rem]">{Math.floor(count[x.id]!)}</span>}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="flex gap-1.5">
         {TOOLS.map((x) => (
           <button key={x.id} onClick={() => (x.id === 'sow' && !crop ? onPickSeed() : onTool(tool === x.id ? null : x.id))}
@@ -27,6 +46,7 @@ export function FarmBar({ t, tool, onTool, crop, onPickSeed }: {
       </div>
       {tool === 'sow' && crop && <button onClick={onPickSeed} className="mt-1.5 w-full text-xs text-lime-300 underline">{cropOf(crop).name} · {t('pickSeed')}</button>}
       {!tool && <p className="mt-1.5 text-[11px] text-white/60 text-center">{t('toolHint')}</p>}
+      {c && <button onClick={() => setMore((m) => !m)} className="mt-1 w-full text-[11px] text-lime-300 underline">{more ? t('fewerJobs') : t('moreJobs')}</button>}
     </div>
   );
 }
@@ -74,6 +94,9 @@ export function BedCard({ t, bed, n, extra }: { t: Tf; bed: Bed; n: number; extr
       <Meter label={t('soilWater')} value={bed.water / 100} colour="bg-sky-400" />
       <Meter label={t('weeds')} value={bed.weeds} colour="bg-lime-600" />
       {p && <Meter label={t('health')} value={p.health} colour="bg-emerald-400" />}
+      <Meter label={t('soilLife')} value={bed.life / 100} colour="bg-amber-500" />
+      {(bed.pests ?? 0) > 0.25 && p && <p className="text-xs text-amber-300">🐛 {t('pestsHere')}</p>}
+      {(bed.mulch || bed.bund || bed.drip) && <p className="text-xs text-white/70">{bed.mulch ? '🍂 ' : ''}{bed.bund ? '🧱 ' : ''}{bed.drip ? '🚿' : ''}</p>}
       {extra}
     </div>
   );
