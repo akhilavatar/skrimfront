@@ -24,6 +24,12 @@ export const TRIPS: Trip[] = [
   { region: 3, host: { emoji: '👨🏽‍🌾', shirt: '#eab308', skin: '#a0673f', head: '#dc2626' }, lessons: ['wheatTiming', 'relayPulses'], gift: ['mustard', 'masoor'] },
   { region: 4, host: { emoji: '👩🏽‍🌾', shirt: '#f8fafc', skin: '#7c4a2d' }, lessons: ['homeGarden', 'heavyRain'], gift: ['cowpea', 'tapioca'] },
   { region: 5, host: { emoji: '👩🏽‍🌾', shirt: '#dc2626', skin: '#a0673f', head: '#f97316' }, lessons: ['khejri', 'tanka'], gift: ['moth', 'guar'] },
+  // round 9
+  { region: 6, host: { emoji: '👩🏽‍🌾', shirt: '#7c3aed', skin: '#c08457', head: '#be185d' }, lessons: ['terraces', 'baraNaja'], gift: ['rajma', 'jhangora'] },
+  { region: 7, host: { emoji: '👩🏽‍🌾', shirt: '#b91c1c', skin: '#c08457' }, lessons: ['zabo', 'bambooDrip'], gift: ['ginger', 'turmeric'] },
+  { region: 8, host: { emoji: '👨🏽‍🌾', shirt: '#0f766e', skin: '#7c4a2d', head: '#f8fafc' }, lessons: ['contour', 'rab'], gift: ['vaal', 'ragi'] },
+  { region: 9, host: { emoji: '👩🏽‍🌾', shirt: '#15803d', skin: '#7c4a2d' }, lessons: ['forestFarm', 'smallMillets'], gift: ['kodo', 'kutki'] },
+  { region: 10, host: { emoji: '👨🏽‍🌾', shirt: '#2563eb', skin: '#a0673f', head: '#f97316' }, lessons: ['stubble', 'waterTable'], gift: ['moong', 'maize'] },
 ];
 
 export const tripOf = (region: number): Trip | undefined => TRIPS.find((t) => t.region === region);
