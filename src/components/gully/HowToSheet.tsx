@@ -79,6 +79,10 @@ export function HowToSheet({ onClose, onNets }: { onClose: () => void; onNets?: 
           {RULES.map((k) => <li key={k}>• {t(k)}</li>)}
         </ul>
         <p className="text-white/55 text-[11px] mt-3">{t('ht_ring')}</p>
+        <p className="text-white font-black text-sm mt-4 mb-1.5">{t('ht_more')}</p>
+        <ul className="space-y-1.5 text-white/85 text-sm">
+          {['ht_aim', 'ht_step', 'ht_defend', 'ht_gaps'].map((k) => <li key={k}>• {t(k)}</li>)}
+        </ul>
         <div className="flex gap-2 mt-4">
           {onNets && <button onClick={onNets} className="flex-1 py-3 rounded-2xl bg-white/10 text-white text-sm font-bold">🥅 {t('nets')}</button>}
           <button onClick={onClose} className="flex-1 py-3 rounded-2xl bg-amber-300 text-black font-black">{t('gotIt')}</button>

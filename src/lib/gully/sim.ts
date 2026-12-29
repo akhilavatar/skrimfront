@@ -37,6 +37,10 @@ export interface Delivery {
   turn?: number;
   /** its speed after the bounce, as a share of the speed before (a spinner's ball slows, a tape ball skids on) */
   after?: number;
+  /** a no-ball: one run extra, you can't be out, and the next ball is a free hit */
+  noBall?: boolean;
+  /** a free hit (after a no-ball): you can't be out */
+  freeHit?: boolean;
 }
 export interface LaneWindow { side: -1 | 1; from: number; to: number; low: number; high: number }
 export interface Fielder { x: number; y: number; name: string }
@@ -57,6 +61,14 @@ export interface LaneObject { kind: ObjectKind; x: number; y: number; w: number;
  * - auntyWindow: aunty's big window is out too (the maker adds it)
  */
 export type Rule = 'lastMan' | 'boundaries' | 'onlySixes' | 'auntyWindow';
+/**
+ * A gully moment on some overs (set by the maker without changing anything
+ * else about the over):
+ * - oneBounce: "one bounce one hand" — a lofted ball that lands near a fielder is caught off the bounce: out
+ * - drain: a ball along the ground that runs into the side drain close to you is lost in it: fetch it, a dot ball
+ * - freeHit: one ball is a no-ball (a run extra) and the next is a free hit
+ */
+export type Moment = 'oneBounce' | 'drain' | 'freeHit';
 export interface OverDef {
   id: number;
   gully: number;
@@ -78,6 +90,8 @@ export interface OverDef {
   kind: OverKind;
   objects?: LaneObject[];
   rule?: Rule;
+  /** a gully moment (one bounce one hand, the drain, a no-ball and free hit) */
+  moment?: Moment;
 }
 
 /** Fixed parts of every lane. */
@@ -115,8 +129,23 @@ export const lineOf = (d: Delivery) => Math.max(-1.5, Math.min(1.5, d.line + (d.
 /** Seconds from the start of the ball until it reaches the bat. */
 export const arrivalOf = (d: Delivery) => RUNUP + flightOf(d);
 
-export interface Shot { at: number | null; loft: boolean }
-export type How = 'miss' | 'bowled' | 'edge' | 'ground' | 'side' | 'four' | 'six' | 'wallFull' | 'overWall' | 'window' | 'oneTip' | 'caught' | 'short' | 'blocked' | 'washing' | 'well';
+/**
+ * One go at a ball. Plain one-tap play is { at, loft }; the rest are extras
+ * that never make an over harder to win:
+ * - aim: you dragged left (-1) or right (+1) before letting go: the shot goes that way
+ * - step: you stepped out (tapped twice): a spinner's ball is met before it turns, with more time and power; a quick one gives you less; miss and you're stumped
+ * - defend: you held still through the ball: you can't be out, and you score nothing
+ */
+export interface Shot { at: number | null; loft: boolean; aim?: number; step?: boolean; defend?: boolean }
+/** How far a full drag turns your shot, in degrees. */
+export const AIM_DEG = 14;
+/** A spinner's or slow bowler's ball: it turns, or slows after the bounce. */
+export const spinny = (d: Delivery) => Math.abs(d.turn ?? 0) >= 0.08 || (d.after ?? 1) < 0.92;
+/** How near a fielder a lofted ball must land to be taken one bounce, one hand. */
+export const ONE_BOUNCE_REACH = 2.6;
+/** A ball along the ground that reaches the side wall closer to you than this goes in the drain. */
+export const DRAIN_DEPTH = 5;
+export type How = 'miss' | 'bowled' | 'edge' | 'ground' | 'side' | 'four' | 'six' | 'wallFull' | 'overWall' | 'window' | 'oneTip' | 'caught' | 'short' | 'blocked' | 'washing' | 'well' | 'stumped' | 'defended' | 'oneBounce' | 'drain';
 export interface Outcome {
   how: How;
   runs: number;
@@ -137,6 +166,9 @@ export interface Outcome {
   landAt: number;
   /** the kid who caught it */
   catcher?: number;
+  /** a no-ball (a run extra), or a free hit that saved you */
+  noBall?: boolean;
+  saved?: boolean;
   /** where a window broke */
   glass?: { side: -1 | 1; y: number; h: number };
   /** the lane object that stopped or caught the ball */
@@ -179,22 +211,33 @@ export const NO_BAT: BatFeel = { window: 0, power: 1 };
 
 /** The result of one swing at one ball, after the over's special rule. */
 export function resolve(over: OverDef, d: Delivery, shot: Shot, bat: BatFeel = NO_BAT): Outcome {
-  const o = resolveShot(over, d, shot, bat);
-  if (over.rule === 'boundaries' && !o.out && o.runs > 0 && o.runs < 4) return { ...o, rawRuns: o.runs, runs: 0 };
-  if (over.rule === 'onlySixes' && !o.out && o.runs > 0 && o.runs < 6) return { ...o, rawRuns: o.runs, runs: 0 };
+  let o = resolveShot(over, d, shot, bat);
+  if (over.rule === 'boundaries' && !o.out && o.runs > 0 && o.runs < 4) o = { ...o, rawRuns: o.runs, runs: 0 };
+  if (over.rule === 'onlySixes' && !o.out && o.runs > 0 && o.runs < 6) o = { ...o, rawRuns: o.runs, runs: 0 };
+  // a no-ball or a free hit: you can't be out (a catch or a broken window scores nothing), and a no-ball is a run extra
+  if ((d.noBall || d.freeHit) && o.out) o = { ...o, out: false, runs: 0, saved: true };
+  if (d.noBall) o = { ...o, runs: o.runs + 1, noBall: true };
   return o;
 }
 
 function resolveShot(over: OverDef, d: Delivery, shot: Shot, bat: BatFeel): Outcome {
-  const W = Math.max(0.05, over.window + bat.window);
+  // stepping out: more time and power against a spinner, less against a quick one
+  const spin = spinny(d);
+  const stepW = shot.step ? (spin ? 1.25 : 0.75) : 1, stepP = shot.step && spin ? 1.12 : 1;
+  const W = Math.max(0.05, over.window + bat.window) * stepW;
   const half = over.lane.width / 2, end = over.lane.end;
   const base = { err: null as number | null, q: 0, loft: shot.loft, angle: 0, stop: 0, carry: 0, top: 0, landAt: 0 };
   const err = shot.at === null ? null : shot.at - arrivalOf(d);
+  // held still through the ball: a defence, it can't get you out
+  if (shot.defend && shot.at === null) return { ...base, loft: false, how: 'defended', runs: 0, out: false, stop: 1.6 };
   if (err === null || Math.abs(err) > W) {
+    if (shot.step) return { ...base, err, how: 'stumped', runs: 0, out: true };
     return d.onStumps ? { ...base, err, how: 'bowled', runs: 0, out: true } : { ...base, err, how: 'miss', runs: 0, out: false };
   }
   const q = 1 - Math.abs(err) / W;
-  const angle = clamp(err / W, -1, 1) * SPAN + lineOf(d) * LINE_DEG;
+  // out of the crease you meet it before it turns
+  const line = shot.step && spin ? clamp(d.line, -1.5, 1.5) : lineOf(d);
+  const angle = clamp(err / W, -1, 1) * SPAN + line * LINE_DEG + clamp(shot.aim ?? 0, -1, 1) * AIM_DEG;
   const o = { ...base, err, q, angle };
   if (q < EDGE_Q) return { ...o, how: 'edge', runs: 0, out: false };
   const sin = Math.abs(Math.sin(rad(angle))), cos = Math.cos(rad(angle));
@@ -205,18 +248,22 @@ function resolveShot(over: OverDef, d: Delivery, shot: Shot, bat: BatFeel): Outc
 
   const objects = over.objects ?? [];
   if (!shot.loft) {
-    const D = (0.45 + 0.55 * q) * groundMax(d, over.ball) * bat.power * (over.lane.ground ?? 1);
+    const D = (0.45 + 0.55 * q) * groundMax(d, over.ball) * bat.power * stepP * (over.lane.ground ?? 1);
     // a low object in the way stops the ball first
     let block = -1, blockS = Infinity;
     objects.forEach((ob, i) => { if (LOW.includes(ob.kind)) { const s = rayBox(angle, ob); if (s < blockS) { blockS = s; block = i; } } });
     if (block >= 0 && blockS <= D && blockS < Math.min(sideS, endS)) return { ...o, how: 'blocked', runs: 1, out: false, stop: blockS, object: block };
     if (endS <= sideS && D >= endS) return { ...o, how: 'four', runs: 4, out: false, stop: endS };
-    if (sideS < endS && D >= sideS) return { ...o, how: 'side', runs: depth(sideS) < 12 ? 1 : 2, out: false, stop: sideS };
+    if (sideS < endS && D >= sideS) {
+      // the drain: square and close to you, the ball drops in and someone has to fish it out
+      if (over.moment === 'drain' && depth(sideS) < DRAIN_DEPTH) return { ...o, how: 'drain', runs: 0, out: false, stop: sideS };
+      return { ...o, how: 'side', runs: depth(sideS) < 12 ? 1 : 2, out: false, stop: sideS };
+    }
     const y = depth(D);
     return { ...o, how: 'ground', runs: y < 6 ? 0 : y < 14 ? 1 : 2, out: false, stop: D };
   }
 
-  const carry = (0.35 + 0.65 * q) * loftMax(d, over.ball) * bat.power, top = 0.3 * carry;
+  const carry = (0.35 + 0.65 * q) * loftMax(d, over.ball) * bat.power * stepP, top = 0.3 * carry;
   const l = { ...o, carry, top };
   const first = Math.min(sideS, endS, carry);
   // a washing line across the lane catches a lofted ball that reaches it at its height
@@ -251,6 +298,9 @@ function resolveShot(over: OverDef, d: Delivery, shot: Shot, bat: BatFeel): Outc
   if (wi >= 0) return { ...l, how: 'well', runs: 0, out: true, stop: carry, object: wi };
   const k = over.fielders.findIndex((f) => Math.hypot(f.x - lx, f.y - ly) <= CATCH_REACH);
   if (k >= 0) return { ...l, how: 'caught', runs: 0, out: true, stop: carry, catcher: k };
+  // one bounce, one hand: taken off the bounce by a fielder close by
+  const kb = over.moment === 'oneBounce' ? over.fielders.findIndex((f) => Math.hypot(f.x - lx, f.y - ly) <= ONE_BOUNCE_REACH) : -1;
+  if (kb >= 0) return { ...l, how: 'oneBounce', runs: 0, out: true, stop: carry, catcher: kb };
   return { ...l, how: 'short', runs: ly < 8 ? 1 : 2, out: false, stop: carry };
 }
 
@@ -308,13 +358,13 @@ export function incoming(d: Delivery, u: number, ball: BallKind = 'tape'): BallP
   return { x, y, h: Math.max(0.05, h) };
 }
 /** How long the ball moves after a shot. */
-export const hitTime = (o: Outcome) => (o.how === 'six' ? 2.2 : o.loft ? 1.6 : o.how === 'miss' || o.how === 'bowled' || o.how === 'edge' ? 0.5 : o.how === 'blocked' ? 1.0 : 1.3);
+export const hitTime = (o: Outcome) => (o.how === 'six' ? 2.2 : o.loft ? 1.6 : o.how === 'miss' || o.how === 'bowled' || o.how === 'edge' || o.how === 'stumped' ? 0.5 : o.how === 'blocked' || o.how === 'defended' ? 1.0 : 1.3);
 /** The ball after a shot, t seconds after the swing. */
 export function afterHit(o: Outcome, d: Delivery, t: number): BallPos {
   const T = hitTime(o);
   const u = Math.min(1, t / T);
   const dir = rad(o.angle);
-  if (o.how === 'miss' || o.how === 'bowled') {
+  if (o.how === 'miss' || o.how === 'bowled' || o.how === 'stumped') {
     // carries on past the bat to the stumps (or behind)
     const y = 0.2 - u * 1.6;
     return { x: lineOf(d) * 0.55 * (1 - u * 0.5), y, h: Math.max(0.05, 0.85 - u * 0.7) };

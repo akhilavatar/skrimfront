@@ -5,12 +5,12 @@
  * same over and ball, so a replay reads the same. The words themselves are
  * in i18n.ts (keys starting com_).
  */
-import type { How, OverDef, OverState } from './sim';
+import type { Delivery, How, OverDef, OverState } from './sim';
 import { BALLS } from './sim';
 
 /** How many wordings each kind of line has (com_<kind>_1 … com_<kind>_n). */
 export const VARIANTS: Record<string, number> = {
-  pre: 3, last: 2, six: 4, four: 3, wallFull: 2, side: 2, ground: 2, short: 2, edge: 2, miss: 2, bowled: 2, overWall: 2, window: 3, oneTip: 2, caught: 2, blocked: 2, washing: 2, well: 2, win: 2, lose: 2,
+  pre: 3, last: 2, six: 4, four: 3, wallFull: 2, side: 2, ground: 2, short: 2, edge: 2, miss: 2, bowled: 2, overWall: 2, window: 3, oneTip: 2, caught: 2, blocked: 2, washing: 2, well: 2, win: 2, lose: 2, stumped: 2, defended: 2, oneBounce: 2, drain: 2,
 };
 
 export interface Line { key: string; vars: Record<string, string | number> }
@@ -22,6 +22,15 @@ export function preBall(over: OverDef, s: OverState): Line {
   const vars = { name: over.bowler, r: need, b: left };
   if (left === 1) return { key: pick('last', over.id), vars };
   return { key: pick('pre', over.id * 7 + s.balls), vars };
+}
+
+/** What the bowler gives away before a ball: a long run-up for a quick one, the wrist for spin. */
+export function tellLine(over: OverDef, d: Delivery): Line | null {
+  if (d.freeHit) return { key: 'com_freeHit', vars: {} };
+  const turn = d.turn ?? 0;
+  if (Math.abs(turn) >= 0.25) return { key: turn > 0 ? 'tell_spinOff' : 'tell_spinLeg', vars: { name: over.bowler } };
+  if (d.speed >= 21) return { key: 'tell_quick', vars: { name: over.bowler } };
+  return null;
 }
 
 /** The line after a ball (and, at the end of the over, the closing line). */

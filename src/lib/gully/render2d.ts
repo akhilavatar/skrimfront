@@ -2,7 +2,7 @@
  * Gully Cricket Super Over in plain 2D, for phones where WebGL doesn't
  * work: the same tilted view down the lane, drawn with a simple perspective.
  */
-import { endHOf, LANE, sideHOf, type OverDef } from './sim';
+import { CATCH_REACH, endHOf, LANE, sideHOf, type OverDef } from './sim';
 import { gullyTheme } from './theme';
 import { anyBowler } from './maker';
 import { BALL_COLOUR, KID_COLOURS, type KitLook, type Renderer, type View } from './view';
@@ -114,6 +114,14 @@ export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook
         if (ob.kind === 'puddle') { quad([pr(ob.x - ob.w / 2, y0, 0.01), pr(ob.x + ob.w / 2, y0, 0.01), pr(ob.x + ob.w / 2, y0 + ob.d, 0.01), pr(ob.x - ob.w / 2, y0 + ob.d, 0.01)], '#1e3a5f'); continue; }
         quad([pr(ob.x - ob.w / 2, y0, 0), pr(ob.x + ob.w / 2, y0, 0), pr(ob.x + ob.w / 2, y0, ob.h), pr(ob.x - ob.w / 2, y0, ob.h)], OBJ[ob.kind] ?? '#78716c');
       }
+      // where the fielders can catch, before the ball is bowled
+      if (!v.hit && !v.cam && v.bowler < 1.6) {
+        ctx.strokeStyle = `rgba(254,243,199,${0.45 * Math.min(1, 1.6 - v.bowler)})`; ctx.lineWidth = 1.5;
+        for (const f of over.fielders) {
+          const c = pr(f.x, f.y, 0), e = pr(f.x + CATCH_REACH, f.y, 0), n = pr(f.x, f.y + CATCH_REACH, 0);
+          ctx.beginPath(); ctx.ellipse(c.x, c.y, Math.abs(e.x - c.x), Math.max(2, Math.abs(c.y - n.y)), 0, 0, Math.PI * 2); ctx.stroke();
+        }
+      }
       // the people, far to near: the umpire, the bowler and your team-mate, the fielders
       person(-1.1, LANE.pitch + 1.2, UMPIRE, { up: v.hit?.how === 'six' && v.hit.t > 0.7 });
       const run = Math.min(1, v.bowler);
@@ -136,11 +144,12 @@ export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook
         const bot = pr(dx, -0.7, 0);
         ctx.beginPath(); ctx.moveTo(bot.x, bot.y); ctx.lineTo(top.x, top.y); ctx.stroke();
       }
-      person(2.0, -1.0, KEEPER, { crouch: true, up: v.hit?.how === 'bowled' });
-      person(-0.42, 0, ME);
-      const hand = pr(-0.3, 0.05, 0.95);
-      const a = (v.loading ? -2.4 : -1.5) + v.swing * 3;
-      const tip = pr(-0.3 + Math.sin(a) * 0.3, 0.05 - Math.sin(a) * 0.85, 0.95 - Math.cos(a) * 0.85);
+      person(2.0, -1.0, KEEPER, { crouch: true, up: v.hit?.how === 'bowled' || v.hit?.how === 'stumped' });
+      const stepY = (v.step ?? 0) * 0.9;
+      person(-0.42, stepY, ME);
+      const hand = pr(-0.3, stepY + 0.05, 0.95);
+      const a = (v.defend && !v.hit) || v.hit?.how === 'defended' ? 0.2 : (v.loading ? -2.4 : -1.5) + v.swing * 3;
+      const tip = pr(-0.3 + Math.sin(a) * 0.3, stepY + 0.05 - Math.sin(a) * 0.85, 0.95 - Math.cos(a) * 0.85);
       ctx.strokeStyle = kit?.bat ?? '#c8a165'; ctx.lineWidth = Math.max(3, hand.s * 0.1); ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(hand.x, hand.y); ctx.lineTo(tip.x, tip.y); ctx.stroke();
     },

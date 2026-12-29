@@ -20,7 +20,7 @@ import { ChevronLeft, HelpCircle, Lock, Settings, Star, Volume2, VolumeX } from 
 import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
-import { addBall, afterHit, arrivalOf, BALLS, bounceShare, flightOf, hitTime, incoming, LOFT_HOLD, newOver, resolve, RUNUP, scoreFor, spareBalls, starsFor, wicketsOf, type Outcome, type OverDef, type OverState } from '../lib/gully/sim';
+import { addBall, afterHit, arrivalOf, BALLS, bounceShare, flightOf, hitTime, incoming, LOFT_HOLD, newOver, resolve, RUNUP, scoreFor, spareBalls, spinny, starsFor, wicketsOf, type Outcome, type OverDef, type OverState, type Shot } from '../lib/gully/sim';
 import { getOver, GULLY_SIZE, oversAvailable } from '../lib/gully/levels';
 import { anyBowler, dailyKey, dailyOver, netsOver, weekKey, weeklyOver } from '../lib/gully/maker';
 import { GULLIES, gullyTheme } from '../lib/gully/theme';
@@ -28,7 +28,7 @@ import { cachedAll, gullyOpen, highestDone, levelOpen, loadAll, nextInGully, sav
 import { GullySound, loadSound, saveSound } from '../lib/gully/sound';
 import { T as GT, useGullyT } from '../lib/gully/i18n';
 import type { Renderer, View } from '../lib/gully/view';
-import { afterBall, preBall, type Line } from '../lib/gully/commentary';
+import { afterBall, preBall, tellLine, type Line } from '../lib/gully/commentary';
 
 import { create2D } from '../lib/gully/render2d';
 import { loadKit, unlockForOver, usableKit, type Kit, type Unlock } from '../lib/gully/gear';
@@ -54,7 +54,7 @@ const specialStars = (w: Special) => { try { return Number(localStorage.getItem(
 function newThings(o: OverDef): string[] {
   let seen: string[] = [];
   try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); } catch { /* ignore */ }
-  const here = [...new Set([...(o.id >= 1 && o.id <= 3 ? [`tip${o.id}`] : []), ...(o.gully > 1 ? [`gully${o.gully}`] : []), ...(o.objects ?? []).map((x) => x.kind), ...(o.rule ? [o.rule] : [])])];
+  const here = [...new Set([...(o.id >= 1 && o.id <= 3 ? [`tip${o.id}`] : []), ...(o.gully > 1 ? [`gully${o.gully}`] : []), ...(o.objects ?? []).map((x) => x.kind), ...(o.rule ? [o.rule] : []), ...(o.moment ? [o.moment] : [])])];
   return here.filter((k) => !seen.includes(k));
 }
 function markSeen(keys: string[]) {
@@ -209,6 +209,18 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
   const [state, setState] = useState<OverState>(newOver());
   const ball = useRef<Ball | null>(null);
   const pressAt = useRef<number | null>(null);
+  // the extras (all optional): a drag to aim, two taps in the run-up to step out, holding still to defend
+  const downX = useRef(0);
+  const aimRef = useRef(0);
+  const stepRef = useRef(false);
+  const lastTap = useRef(0);
+  const aimArrowRef = useRef<HTMLDivElement>(null);
+  const [stepping, setStepping] = useState(false);
+  const showAim = (a: number) => {
+    aimRef.current = a;
+    const el = aimArrowRef.current;
+    if (el) { el.style.opacity = Math.abs(a) > 0.15 ? '1' : '0'; el.style.transform = `translateX(-50%) rotate(${a * 35}deg)`; }
+  };
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ text: string; sub?: string; tone: 'good' | 'bad' | 'plain'; key: number; err: number | null } | null>(null);
   const [com, setCom] = useState<Line[]>([]);
@@ -272,7 +284,8 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
   const startBall = (index: number) => {
     ball.current = { index, start: now() + PRE_BALL, outcome: null, outcomeAt: 0, swingAt: null, bounced: false, steps: 0 };
     pressAt.current = null;
-    if (over) setCom([preBall(over, stateRef.current)]);
+    stepRef.current = false; setStepping(false); showAim(0);
+    if (over) { const tell = tellLine(over, over.deliveries[index]); setCom([preBall(over, stateRef.current), ...(tell ? [tell] : [])]); }
   };
 
   const start = useCallback(() => {
@@ -287,19 +300,20 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
   }, [over, scorePlay]);
 
   /** One swing (or no swing) at the ball in play. */
-  const settle = useCallback((at: number | null, loft: boolean, when: number) => {
+  const settle = useCallback((at: number | null, loft: boolean, when: number, extra: Omit<Shot, 'at' | 'loft'> = {}) => {
     const b = ball.current;
     if (!over || !b || b.outcome) return;
     const d = over.deliveries[b.index];
-    const o = resolve(over, d, { at, loft }, kit.bat.feel);
+    const o = resolve(over, d, { at, loft, ...extra }, kit.bat.feel);
     b.outcome = o;
     b.swingAt = at === null ? null : when;
     // a miss carries on to the stumps; a hit leaves the bat now
-    b.outcomeAt = o.how === 'miss' || o.how === 'bowled' ? Math.max(when, b.start + arrivalOf(d)) : when;
+    b.outcomeAt = o.how === 'miss' || o.how === 'bowled' || o.how === 'stumped' || o.how === 'defended' ? Math.max(when, b.start + arrivalOf(d)) : when;
     stateRef.current = addBall(over, stateRef.current, o);
     setState(stateRef.current);
     const s = sound();
-    if (at !== null && o.how !== 'miss' && o.how !== 'bowled') { s.bat(o.q); buzz(o.how === 'edge' ? 6 : 14); }
+    if (at !== null && o.how !== 'miss' && o.how !== 'bowled' && o.how !== 'stumped') { s.bat(o.q); buzz(o.how === 'edge' ? 6 : 14); }
+    if (o.how === 'defended') window.setTimeout(() => s.bat(0.15), Math.max(0, (b.outcomeAt - when) * 1000));
     window.setTimeout(() => { if (o.how === 'six') buzz([18, 50, 30, 50, 60]); else if (o.out) buzz(90); else if (o.runs >= 4) buzz([16, 40, 30]); }, Math.min(900, hitTime(o) * 600));
     if (isNets) {
       const n = nets.current, W = over.window + kit.bat.feel.window;
@@ -309,17 +323,17 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
     window.setTimeout(() => {
       if (o.how === 'four' || o.how === 'wallFull' || o.how === 'side') s.wall();
       if (o.how === 'six') s.cheer(true);
-      if (o.how === 'bowled') s.stumps();
+      if (o.how === 'bowled' || o.how === 'stumped') s.stumps();
       if (o.how === 'window') s.glass();
       if (o.out) s.out(); else if (o.runs >= 4) s.cheer(o.runs === 6);
     }, Math.min(900, hitTime(o) * 600));
     const name = o.catcher !== undefined ? over.fielders[o.catcher]?.name ?? '' : '';
     const obj = o.object !== undefined ? t(`obj_${over.objects?.[o.object]?.kind}`) : '';
     const win = over.window + kit.bat.feel.window;
-    const timing = o.err === null || o.how === 'miss' || o.how === 'bowled' ? undefined : Math.abs(o.err) < win * 0.15 ? t('perfect') : o.err < 0 ? t('early') : t('late');
+    const timing = o.noBall ? t('noBall') : o.saved ? t('freeHitSaved') : o.err === null || o.how === 'miss' || o.how === 'bowled' || o.how === 'stumped' ? undefined : Math.abs(o.err) < win * 0.15 ? t('perfect') : o.err < 0 ? t('early') : t('late');
     // some gullies have their own words (over the terrace edge, into the fishing boat)
     const howKey = GT[`how_${o.how}_g${over.gully}`] ? `how_${o.how}_g${over.gully}` : `how_${o.how}`;
-    setToast({ text: t(howKey, { r: o.runs, name, obj }), sub: timing, tone: o.out ? 'bad' : o.runs >= 4 ? 'good' : 'plain', key: Date.now(), err: o.how === 'miss' || o.how === 'bowled' ? null : o.err });
+    setToast({ text: t(howKey, { r: o.runs, name, obj }), sub: timing, tone: o.out ? 'bad' : o.runs >= 4 ? 'good' : 'plain', key: Date.now(), err: o.how === 'miss' || o.how === 'bowled' || o.how === 'stumped' || o.how === 'defended' ? null : o.err });
     setCom(afterBall(over, stateRef.current, o.how, o.runs, name).map((l) => ({ ...l, vars: { ...l.vars, obj } })));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [over, t, kit]);
@@ -362,7 +376,10 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
         if (tt > 0 && tt < RUNUP && Math.floor(tt / 0.22) > b.steps) { b.steps = Math.floor(tt / 0.22); if (b.steps > 1) sound().step(); }
         const u = (tt - RUNUP) / flightOf(d);
         if (!b.bounced && u >= bounceShare(d)) { b.bounced = true; sound().bounce(); }
-        if (!b.outcome && tt > arrivalOf(d) + over.window + 0.02) settle(null, false, tn);
+        // no swing: held still through the ball is a defence; out of your crease you have a little longer
+        if (!b.outcome && tt > arrivalOf(d) + (over.window + kit.bat.feel.window) * (stepRef.current && spinny(d) ? 1.3 : 1) + 0.02) settle(null, false, tn, { defend: pressAt.current !== null, step: stepRef.current });
+        v.step = stepRef.current ? Math.min(1, Math.max(0, (tt - RUNUP * 0.5) / (RUNUP * 0.5))) : 0;
+        v.tell = { pace: Math.max(0, Math.min(1, (d.speed - 14) / 10)), turn: d.turn ?? 0 };
         v.loading = pressAt.current !== null && tn - pressAt.current >= LOFT_HOLD && !b.outcome;
         // the timing ring closes on the ball as it comes in; green when a swing now would be perfect
         const ring = ringRef.current;
@@ -396,7 +413,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
           v.hit = { how: o.how, runs: o.runs, out: o.out, t: dt, dur: hitTime(o), angle: o.angle };
           if (dt > hitTime(o) * 0.6) {
             if (o.runs >= 4) v.cheer = true;
-            if (o.how === 'bowled') v.stumpsDown = true;
+            if (o.how === 'bowled' || o.how === 'stumped') v.stumpsDown = true;
             if (o.glass) v.glass = o.glass;
             if (o.catcher !== undefined) v.catcher = o.catcher;
           }
@@ -411,7 +428,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
         } else if (tt >= RUNUP) v.ball = incoming(d, Math.min(1, u), over.ball);
       } else if (phaseRef.current === 'result') {
         const s = stateRef.current, last = s.results[s.results.length - 1];
-        if (last?.how === 'bowled') v.stumpsDown = true;
+        if (last?.how === 'bowled' || last?.how === 'stumped') v.stumpsDown = true;
         if (last?.glass) v.glass = last.glass;
         v.bowler = 1.6;
         v.cheer = s.won;
@@ -459,10 +476,18 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
     pressAt.current = null;
     if (!over || !b || b.outcome || from === null || phaseRef.current !== 'playing') return;
     const tt = when - b.start;
-    // too soon: the ball isn't bowled yet, so nothing happens
-    if (tt < RUNUP) return;
-    settle(tt, when - from >= LOFT_HOLD, when);
-  }, [over, settle]);
+    // too soon: the ball isn't bowled yet. Two quick taps in the run-up step you out of your crease
+    if (tt < RUNUP) {
+      if (when - lastTap.current < 0.4 && !stepRef.current) { stepRef.current = true; setStepping(true); buzz(8); }
+      lastTap.current = when;
+      showAim(0);
+      return;
+    }
+    // the drag is in screen terms; for a left-hander the lane is drawn the other way round
+    const aim = (lefty ? -1 : 1) * aimRef.current;
+    showAim(0);
+    settle(tt, when - from >= LOFT_HOLD, when, { aim, step: stepRef.current });
+  }, [over, settle, lefty]);
 
   useEffect(() => {
     if (!open) return;
@@ -475,8 +500,11 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
       held = true; press(eventTime(e));
     };
     const up = (e: KeyboardEvent) => { if (e.key !== ' ' && e.key !== 'Enter') return; held = false; letGo(eventTime(e)); };
+    // on a keyboard, the arrow keys aim while you hold Space
+    const aimKey = (e: KeyboardEvent) => { if (held && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); showAim(e.key === 'ArrowLeft' ? -1 : 1); } };
+    window.addEventListener('keydown', aimKey);
     window.addEventListener('keydown', down); window.addEventListener('keyup', up);
-    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('keydown', aimKey); };
   }, [open, press, letGo]);
 
   const toggleSound = () => { const on = !soundOn; setSoundOn(on); saveSound(on); soundRef.current?.setOn(on); };
@@ -521,6 +549,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
           <p className="text-white font-black text-sm leading-tight drop-shadow">{special ? kindLabel : t('over', { n: fmt(levelNo) })}{!special && kindLabel ? ` · ${kindLabel}` : ''}</p>
           <p className="text-white/85 text-[11px] leading-tight drop-shadow">{isNets ? t('netsLine') : <>{bw.emoji} {t('bowler', { name: over.bowler })} · {t(`style_${bw.style}`)} · {t(`ball_${over.ball}`)}</>}</p>
           {over.rule && <p className="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-amber-300 text-black text-[10px] font-black">{t(`rule_${over.rule}`)}</p>}
+          {over.moment && <p className="inline-block mt-0.5 ml-1 px-2 py-0.5 rounded-full bg-sky-300 text-black text-[10px] font-black">{t(`moment_${over.moment}`)}</p>}
         </div>
         {!isNets && (
           <div className="px-3 py-1.5 rounded-xl bg-black/55 text-right">
@@ -533,7 +562,8 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
       </div>
 
       <div className="flex-1 min-h-0 relative touch-none"
-        onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture?.(e.pointerId); press(eventTime(e)); }}
+        onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture?.(e.pointerId); downX.current = e.clientX; press(eventTime(e)); }}
+        onPointerMove={(e) => { if (pressAt.current !== null && phaseRef.current === 'playing') showAim(Math.max(-1, Math.min(1, (e.clientX - downX.current) / 70))); }}
         onPointerUp={(e) => letGo(eventTime(e))}
         onPointerCancel={() => { pressAt.current = null; }}>
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" aria-label={t('title')} />
@@ -568,6 +598,9 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
           <div className="absolute inset-0 rounded-full border-2 border-white/40" />
           <div ref={ringRef} className="absolute inset-0 rounded-full border-[3px] opacity-0 will-change-transform" />
         </div>
+        {/* the aim arrow: shows while you drag left or right */}
+        <div ref={aimArrowRef} className="absolute left-1/2 bottom-[calc(env(safe-area-inset-bottom)+8rem)] w-1.5 h-10 rounded-full bg-gradient-to-t from-transparent to-amber-300 origin-bottom opacity-0 pointer-events-none" style={{ transform: 'translateX(-50%)' }} aria-hidden="true" />
+        {stepping && phase === 'playing' && <div className="absolute left-3 bottom-[calc(env(safe-area-inset-bottom)+8rem)] px-2.5 py-1 rounded-full bg-black/60 text-lime-200 text-[11px] font-black pointer-events-none">🏃 {t('stepping')}</div>}
         {/* the loft meter: full (blue) means let go for a lofted shot */}
         <div className="absolute left-[calc(50%+2rem)] bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] w-2 h-9 rounded-full bg-white/15 overflow-hidden pointer-events-none" aria-hidden="true">
           <div ref={meterRef} className="absolute inset-0 origin-bottom opacity-0" style={{ transform: 'scaleY(0)' }} />
