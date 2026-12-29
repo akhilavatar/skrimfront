@@ -29,10 +29,23 @@ import { WeeklyCard } from '../components/betaal/WeeklyCard';
 
 type Load = { state: 'loading' } | { state: 'error'; kind: BetaalApiError['kind'] } | { state: 'ready'; today: BetaalToday };
 
-function useClock() {
+/**
+ * Round 5: the countdown to the next riddle keeps its own clock, so only this line redraws every
+ * second (not the whole screen), and the clock stops while the app is in the background.
+ */
+function NightClock({ day, done, t, onNew }: { day: string; done: boolean; t: (k: string, v?: Record<string, string | number>) => string; onNew: () => void }) {
   const [now, setNow] = useState(Date.now());
-  useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(id); }, []);
-  return now;
+  useEffect(() => {
+    let id = 0;
+    const run = () => { window.clearInterval(id); if (document.visibilityState !== 'hidden') { setNow(Date.now()); id = window.setInterval(() => setNow(Date.now()), 1000); } };
+    run();
+    document.addEventListener('visibilitychange', run);
+    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', run); };
+  }, []);
+  if (istDay(now) !== day) return <button onClick={onNew} className="px-4 py-2 rounded-xl bg-amber-300 text-[#2b1d12] font-bold">{t('newRiddle')} {t('loadNew')}</button>;
+  if (!done) return null;
+  const left = countdown(msToNextRiddle(now));
+  return <p>{left.h > 0 ? t('nextIn', { h: left.h, m: left.m }) : t('nextInShort', { m: left.m, s: left.s })}</p>;
 }
 
 export default function BetaalScreen() {
@@ -46,7 +59,6 @@ export default function BetaalScreen() {
   const [sending, setSending] = useState(false);
   const [reward, setReward] = useState<Pick<BetaalAnswer, 'coinsAwarded' | 'limitReached'> | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
-  const now = useClock();
   const sceneBox = useRef<HTMLDivElement>(null);
   const [sound, setSound] = useState<SoundSettings>(loadSound);
   const sfx = useRef<BetaalSound | null>(null);
@@ -105,8 +117,6 @@ export default function BetaalScreen() {
   };
   const done = today?.answered ?? null;
   const mood: SceneMood = !done ? 'walk' : done.correct ? 'right' : 'wrong';
-  const stale = today !== null && istDay(now) !== today.day;
-  const left = countdown(msToNextRiddle(now));
   const bubble = !today ? '' : !done ? (picked === null ? t('bubbleAsk') : t('bubbleSure')) : done.correct ? t('bubbleRight') : t('bubbleWrong');
 
   return (
@@ -140,7 +150,7 @@ export default function BetaalScreen() {
         <div ref={sceneBox} className="scroll-mt-2">
           {picture !== 'simple' && !fellBack
             ? <BetaalScene3D mood={mood} look={sceneLook} reading={!done && picked === null} picked={picture} bubble={bubble} onFallback={() => setFellBack(true)} />
-            : <BetaalScene mood={mood} look={sceneLook} reading={!done && picked === null} picked={!done && picked !== null} bubble={bubble} />}
+            : <BetaalScene mood={mood} look={sceneLook} reading={!done && picked === null} picked={!done && picked !== null} bubble={bubble} tiltLabel={t('tiltOn')} />}
         </div>
 
         {today && (
@@ -209,9 +219,7 @@ export default function BetaalScreen() {
 
         {today && (
           <div className="mt-3 text-center text-sm text-indigo-200">
-            {stale
-              ? <button onClick={() => void open(lang)} className="px-4 py-2 rounded-xl bg-amber-300 text-[#2b1d12] font-bold">{t('newRiddle')} {t('loadNew')}</button>
-              : done && <p>{left.h > 0 ? t('nextIn', { h: left.h, m: left.m }) : t('nextInShort', { m: left.m, s: left.s })}</p>}
+            <NightClock day={today.day} done={!!done} t={t} onNew={() => void open(lang)} />
             <p className="text-xs mt-2">{today.secondChance ? t('secondChance') : t('secondUsed')}</p>
           </div>
         )}
