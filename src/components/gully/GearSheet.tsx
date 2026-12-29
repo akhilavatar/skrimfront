@@ -49,7 +49,7 @@ export function GearSheet({ kit, highest, onChange, onClose }: { kit: Kit; highe
             </button>
           ))}
         </div>
-        <div className="flex-1 overflow-y-auto px-4 pb-5 space-y-2">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--bottom-nav-h,0px)+1.25rem)] space-y-2">
           {tab === 'bats' && <p className="text-white/55 text-xs">{t('firstBatNote')}</p>}
           {tab === 'bats' && BATS.map((b) => row(b.id, got.bats.some((x) => x.id === b.id), kit.bat === b.id, () => set({ ...kit, bat: b.id }), b.emoji, (
             <>

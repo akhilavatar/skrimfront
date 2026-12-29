@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import { getLang, LANGS, setLang, type Lang } from '../awaaz/i18n';
 import { LANG_ROWS } from './i18nLangs';
+import { MORE } from './i18nMore';
 
 export { getLang, setLang, LANGS, type Lang };
 
@@ -282,6 +283,8 @@ export const T: Record<string, Row> = {
 
 // Hindi, Telugu, Tamil and Kannada (for a native speaker to check) join the English
 for (const [k, row] of Object.entries(LANG_ROWS)) if (T[k]) T[k] = [T[k][0], ...row];
+// text from the improvement rounds, already in all five languages (a later row replaces an older one)
+for (const [k, row] of Object.entries(MORE)) T[k] = [...row];
 
 const IDX: Record<Lang, number> = { en: 0, hi: 1, te: 2, ta: 3, kn: 4 };
 

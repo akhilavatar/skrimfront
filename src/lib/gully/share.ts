@@ -7,7 +7,7 @@
  * is stored on a server. Group challenges pay no coins.
  */
 import { dailyOver, weeklyOver } from './maker';
-import { getOver, GULLIES_MADE } from './levels';
+import { getOver } from './levels';
 import type { OverDef } from './sim';
 export { saveFile, shareFile } from '../awaaz/clip';
 
@@ -55,7 +55,7 @@ export function readBeat(v: string | null): number | null {
 // ------------------------------------------------------------------ group challenges
 
 /** Which over a group challenge plays: an over number, a day's super over, or a week's challenge. */
-export type OverRef = { kind: 'level'; n: number } | { kind: 'daily'; key: string } | { kind: 'weekly'; key: string };
+export type OverRef = { kind: 'level'; n: number } | { kind: 'daily'; key: string; tier?: number } | { kind: 'weekly'; key: string; tier?: number };
 export interface GroupEntry { name: string; score: number; runs: number }
 export interface Group { ref: OverRef; target: number; entries: GroupEntry[] }
 
@@ -68,11 +68,17 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export function cleanName(s: string): string {
   return [...s.normalize('NFC').replace(/[^\p{L}\p{M} ]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, 12).join('').trim();
 }
-function refCode(r: OverRef): string { return r.kind === 'level' ? `L${r.n}` : r.kind === 'daily' ? `D${r.key}` : `W${r.key}`; }
+/** The tier (how many gullies the sender had open) rides along, so friends face the very same over. */
+const tierCode = (t?: number) => (t && t > 1 ? `.${t}` : '');
+function refCode(r: OverRef): string { return r.kind === 'level' ? `L${r.n}` : r.kind === 'daily' ? `D${r.key}${tierCode(r.tier)}` : `W${r.key}${tierCode(r.tier)}`; }
 function readRef(s: string): OverRef | null {
   if (/^L\d{1,5}$/.test(s)) { const n = Number(s.slice(1)); return n >= 1 && n <= 10_000 ? { kind: 'level', n } : null; }
-  if (s[0] === 'D' && DATE.test(s.slice(1))) return { kind: 'daily', key: s.slice(1) };
-  if (s[0] === 'W' && DATE.test(s.slice(1))) return { kind: 'weekly', key: s.slice(1) };
+  const m = /^([DW])(\d{4}-\d{2}-\d{2})(?:\.(\d{1,2}))?$/.exec(s);
+  if (m && DATE.test(m[2])) {
+    const tier = m[3] ? Number(m[3]) : 1;
+    if (tier < 1 || tier > 10) return null;
+    return { kind: m[1] === 'D' ? 'daily' : 'weekly', key: m[2], ...(tier > 1 ? { tier } : {}) };
+  }
   return null;
 }
 const b64 = (s: string) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -110,8 +116,8 @@ export function groupLink(g: Group, origin = ORIGIN()): string { return `${origi
 
 /** The over a group challenge plays: the same 6 balls for everyone, whatever day they open it. */
 export function groupOver(ref: OverRef): OverDef {
-  if (ref.kind === 'daily') return dailyOver(ref.key, GULLIES_MADE);
-  if (ref.kind === 'weekly') return weeklyOver(ref.key, GULLIES_MADE);
+  if (ref.kind === 'daily') return dailyOver(ref.key, ref.tier ?? 1);
+  if (ref.kind === 'weekly') return weeklyOver(ref.key, ref.tier ?? 1);
   return getOver(ref.n);
 }
 
