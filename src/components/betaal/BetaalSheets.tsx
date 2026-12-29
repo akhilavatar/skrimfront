@@ -2,12 +2,13 @@
  * Vikram aur Betaal — the opening story (shown the first time) and the
  * settings sheet (language, music, sounds, vibration).
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { LANGS, setLang, useBetaalT, type Lang } from '../../lib/betaal/i18n';
 import type { SoundSettings } from '../../lib/betaal/sound';
 import { can3D } from '../../lib/threeD';
 import type { PicturePref } from '../../lib/betaal/picture';
 import { StoryArt } from './TaleArt';
+import { fetchReminder, saveReminder, type BetaalReminder } from '../../lib/betaal/api';
 
 const SEEN = 'betaal_story_seen';
 export function storySeen(): boolean { try { return localStorage.getItem(SEEN) === '1'; } catch { return true; } }
@@ -63,9 +64,36 @@ export function SettingsSheet({ sound, onSound, vibrate, onVibrate, onStory, onC
         {row(t('music'), sound.music, () => onSound({ ...sound, music: !sound.music }))}
         {row(t('sound'), sound.effects, () => onSound({ ...sound, effects: !sound.effects }))}
         {onVibrate && row(t('vibration'), vibrate ?? true, () => onVibrate(!(vibrate ?? true)))}
+        <ReminderRow />
         <button onClick={onStory} className="w-full text-left py-3">{t('storyAgain')}</button>
         <button onClick={onClose} className="w-full mt-2 py-2 rounded-xl bg-[#2b1d12] text-[#f4ead2] font-semibold">{t('back')}</button>
       </div>
+    </div>
+  );
+}
+
+/** Round 10: the opt-in nightly reminder. Hidden when the server can't be reached (or is older). */
+function ReminderRow() {
+  const { t } = useBetaalT();
+  const [r, setR] = useState<BetaalReminder | null>(null);
+  useEffect(() => { fetchReminder().then(setR).catch(() => setR(null)); }, []);
+  if (!r) return null;
+  const change = (next: BetaalReminder) => { setR(next); saveReminder(next).then(setR).catch(() => setR(r)); };
+  return (
+    <div className="py-3 border-b border-[#d8c8a8]">
+      <div className="flex items-center justify-between">
+        <span>{t('reminder')}</span>
+        <button onClick={() => change({ ...r, enabled: !r.enabled })} className={`px-3 py-1 rounded-lg text-sm font-semibold ${r.enabled ? 'bg-emerald-600 text-white' : 'bg-[#d8c8a8]'}`}>{r.enabled ? t('on') : t('off')}</button>
+      </div>
+      {r.enabled && (
+        <label className="flex items-center justify-between mt-2 text-sm">
+          <span>{t('reminderAt')}</span>
+          <select value={r.hour} onChange={(e) => change({ ...r, hour: Number(e.target.value) })} className="bg-white rounded-lg px-2 py-1">
+            {[18, 19, 20, 21, 22, 23].map((h) => <option key={h} value={h}>{`${h > 12 ? h - 12 : h}:00 pm`}</option>)}
+          </select>
+        </label>
+      )}
+      <p className="text-[11px] text-[#7a5a3a] mt-1">{t('reminderLine')}</p>
     </div>
   );
 }
