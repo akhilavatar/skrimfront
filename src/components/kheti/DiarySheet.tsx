@@ -22,6 +22,7 @@ export function entryText(t: Tf, e: Entry): string {
     case 'harvest': return t('d_harvest', { crop: CROPS[e.ref]?.name ?? e.ref, kg: e.n ?? 0 });
     case 'note': return e.ref;
     case 'trial': return t('d_trial', { ref: t(`trial_${e.ref}`) });
+    case 'visit': return t('d_visit', { ref: t(`region_${e.ref}`) });
     default: return t(`d_${e.kind}`, { ref: e.ref, n: e.n ?? 0 });
   }
 }

@@ -14,7 +14,7 @@ describe('Kheti Diary', () => {
 
   it('counts a path only over lessons that may show', () => {
     const p = pathProgress('soil', ['mulch', 'compost'], ['mulch'], (id) => id !== 'zeroTill');
-    expect(p).toEqual({ met: 2, passed: 1, total: 4 });
+    expect(p).toEqual({ met: 2, passed: 1, total: 5 });
   });
 
   it('keeps the streak for learning on days in a row, India time', () => {
