@@ -8,12 +8,16 @@ import { loadLight, loadParents, saveLight, saveParents } from '../../lib/scam/l
 import { LANGS, setLang } from '../../lib/scam/i18n';
 import { loadSound, saveSound } from '../../lib/scam/sound';
 import { useScamT } from '../../lib/scam/i18n';
+import { loadScamPicture, saveScamPicture, type ScamPicture } from '../../lib/scam/picture';
+import { can3D } from '../../lib/threeD';
 
 export function SettingsSheet({ onClose, onParents, onHowTo }: { onClose: () => void; onParents?: (on: boolean) => void; onHowTo?: () => void }) {
   const { t, lang } = useScamT();
   const [parents, setParents] = useState(loadParents);
   const [light, setLight] = useState(loadLight);
   const [sound, setSound] = useState(loadSound);
+  const [pic, setPic] = useState(loadScamPicture);
+  const [can3d] = useState(can3D);
   const row = (label: string, line: string, on: boolean, flip: () => void) => (
     <button onClick={flip} role="switch" aria-checked={on} className="w-full flex items-center gap-3 rounded-2xl bg-white/5 border border-white/10 p-3 mb-2 text-left">
       <span className="flex-1"><span className="block text-white font-black text-sm">{label}</span><span className="block text-white/55 text-xs">{line}</span></span>
@@ -33,6 +37,18 @@ export function SettingsSheet({ onClose, onParents, onHowTo }: { onClose: () => 
         {row(t('parents'), t('parentsLine'), parents, () => { const v = !parents; setParents(v); saveParents(v); onParents?.(v); })}
         {row(t('sound'), t('soundLine'), sound, () => { const v = !sound; setSound(v); saveSound(v); })}
         {row(t('lightMode'), t('lightModeLine'), light, () => { const v = !light; setLight(v); saveLight(v); })}
+        <div className="rounded-2xl bg-white/5 border border-white/10 p-3 mb-2">
+          <span className="block text-white font-black text-sm">{t('picture')}</span>
+          <span className="block text-white/55 text-xs mb-2">{light ? t('pic_lightOn') : can3d ? t('pictureLine') : t('pic_no3d')}</span>
+          {can3d && !light && (
+            <div className="flex gap-2" role="radiogroup" aria-label={t('picture')}>
+              {(['flat', 'medium', 'high'] as ScamPicture[]).map((p) => (
+                <button key={p} role="radio" aria-checked={pic === p} onClick={() => { setPic(p); saveScamPicture(p); }}
+                  className={`flex-1 py-2 rounded-xl text-sm font-bold border ${pic === p ? 'bg-sky-300 text-black border-sky-300' : 'bg-white/5 text-white border-white/10'}`}>{t(`pic_${p}`)}</button>
+              ))}
+            </div>
+          )}
+        </div>
         <p className="text-white font-black text-sm mt-3 mb-2">{t('language')}</p>
         <div className="flex flex-wrap gap-2">
           {LANGS.map((l) => (

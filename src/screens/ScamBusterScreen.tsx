@@ -27,6 +27,9 @@ import { WORLDS, worldTheme } from '../lib/scam/theme';
 import { cachedAll, highestDone, levelOpen, loadAll, nextInWorld, saveLevel, starsAt, UNLOCK_AFTER, worldOpen, type WorldProgress } from '../lib/scam/progress';
 import { drawPhone, screenFor, type PhoneView } from '../lib/scam/draw';
 import { drawHeldPhone, drawRoom, moodWash } from '../lib/scam/scene2d';
+import { decideScamPicture, loadScamPicture } from '../lib/scam/picture';
+import { can3D } from '../lib/threeD';
+import { ScamScene3D } from '../components/scam/ScamScene3D';
 import { loadSound, saveSound, ScamSound } from '../lib/scam/sound';
 import { screenLabels, useScamT } from '../lib/scam/i18n';
 import { learnForWorld, loadLight, loadParents, PARENTS_TIME } from '../lib/scam/learn';
@@ -252,6 +255,11 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
   /** The room-and-hand picture (round 5) on every phone except in light mode. */
   const scene = !light;
   const roomRef = useRef<HTMLCanvasElement>(null);
+  /** Round 6: the 3D picture, only when chosen in Settings and the phone can draw it (null = painted picture). */
+  const [pic3d, setPic3d] = useState<'medium' | 'high' | null>(() => {
+    const d = decideScamPicture(loadScamPicture(), { can3d: can3D(), light });
+    return d === 'medium' || d === 'high' ? d : null;
+  });
   // what the player just answered, stamped on the phone for a moment
   const [stamp, setStamp] = useState<{ a: Answer; n: number } | null>(null);
   /** A message in the player's language (English where it isn't translated yet). */
@@ -260,13 +268,12 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
 
   const sound = () => { if (!soundRef.current) soundRef.current = new ScamSound(soundOn); return soundRef.current; };
 
-  // draw the message on the phone
-  const redraw = useCallback(() => {
-    const c = canvasRef.current;
-    if (!c || !shown) return;
+  // what the phone's screen shows now
+  const view = useMemo<PhoneView | null>(() => {
+    if (!shown) return null;
     // in a long con, the earlier messages of the thread stay above the new one
     const before = round?.thread ? round.items.slice(0, index).map((it) => show(it).body) : undefined;
-    const view: PhoneView = {
+    return {
       kind: shown.kind, from: shown.from, body: shown.body, before, stamp: t('practice'), practiceLine: t('practiceLine'), sub: t(`kind_${shown.kind}`),
       amount: shown.amount, screen: shown.screen, qrSeed: (round?.seed ?? 1) * 31 + index,
       labels: screenLabels(t),
@@ -274,13 +281,22 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
       // after a wrong answer the clue is pointed at on the message itself
       marks: feedback && !feedback.right ? shown.clues : undefined,
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, lang, index, feedback, typing]);
+
+  // draw the message on the phone
+  const redraw = useCallback(() => {
+    const c = canvasRef.current;
+    if (!c || !view) return;
+    // round 6: the 3D picture draws the phone itself; this canvas stays clear (it still takes the swipes)
+    if (pic3d) { c.getContext('2d')?.clearRect(0, 0, c.width, c.height); return; }
     // round 5: the phone in a hand in a room (light mode keeps the plain phone)
     if (scene) {
       if (roomRef.current) drawRoom(roomRef.current, round?.world ?? 1);
       drawHeldPhone(c, view, theme, round?.world ?? 1, { big: parents, glare: 0.15 + (index % 5) * 0.17 });
     } else drawPhone(c, view, theme, { big: parents, light });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown, lang, theme, index, feedback, typing]);
+  }, [view, theme, pic3d]);
   useEffect(() => { redraw(); }, [redraw, phase]);
   useEffect(() => {
     window.addEventListener('resize', redraw);
@@ -457,15 +473,22 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
         <div className="relative flex-1 min-h-0 w-full flex items-center justify-center">
           {scene && (
             <>
-              <canvas ref={roomRef} aria-hidden="true" className="absolute inset-0 w-full h-full rounded-3xl" />
+              {pic3d ? (
+                <ScamScene3D picked={pic3d} world={round?.world ?? 1} view={view} theme={theme} big={parents} label={t('practiceLine')}
+                  pose={{ x: drag.x, y: drag.y, fly: feedback?.right ? feedback.answer : null, shake: !!feedback && !feedback.right }}
+                  onFallback={() => setPic3d(null)} />
+              ) : (
+                <canvas ref={roomRef} aria-hidden="true" className="absolute inset-0 w-full h-full rounded-3xl" />
+              )}
               <div aria-hidden="true" className="absolute inset-0 rounded-3xl pointer-events-none" style={{ background: 'radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.55) 100%)' }} />
             </>
           )}
-          <div className={`relative w-full ${scene ? 'max-w-md' : 'max-w-sm'} h-full max-h-[620px] touch-none ${feedback && !feedback.right && !light ? 'scam-shake' : ''}`}
+          <div className={`relative w-full ${scene ? 'max-w-md' : 'max-w-sm'} h-full max-h-[620px] touch-none ${feedback && !feedback.right && !light && !pic3d ? 'scam-shake' : ''}`}
             onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
             style={{
               // a right answer sends the phone off the way you swiped (Scam left, Safe right, Check first up)
-              transform: feedback?.right && scene && !reducedMotion
+              // (the 3D picture moves its own phone, so the swipe area stays put)
+              transform: pic3d ? undefined : feedback?.right && scene && !reducedMotion
                 ? (feedback.answer === 'check' ? 'translateY(-120%)' : `translateX(${feedback.answer === 'scam' ? -130 : 130}%) rotate(${feedback.answer === 'scam' ? -14 : 14}deg)`)
                 : `translate(${drag.x}px, ${Math.min(0, drag.y)}px) rotate(${drag.x / 25}deg)`,
               transition: dragFrom.current ? 'none' : feedback?.right ? 'transform 0.45s ease-in 0.15s' : 'transform 0.2s',
