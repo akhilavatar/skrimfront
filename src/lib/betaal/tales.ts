@@ -7,6 +7,8 @@
  * Each tale has a "king's answer": what wise Vikram says, and why.
  */
 
+import { TALES_I18N, type TaleText } from './talesI18n';
+
 export interface Tale {
   id: number;
   title: string;
@@ -360,13 +362,34 @@ export function saveTale(p: TaleProgress, id: number, pick: number): TaleProgres
   try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* ignore */ }
   return next;
 }
-/** A new tale opens every 40 puzzles on the puzzle path. */
-export const PUZZLES_PER_TALE = 40;
-/** How many tales are open: the first, then one more after each finished tale once you've solved 40 more puzzles. */
-export function talesOpen(p: TaleProgress, puzzlesSolved = Infinity): number {
-  let n = 1;
-  while (n < TALES.length && p.done[TALES[n - 1].id] !== undefined && puzzlesSolved >= n * PUZZLES_PER_TALE) n++;
-  return n;
+// Round 6: tales are no longer locked behind puzzles. The first 3 are open, then one more opens
+// each night (India date) you play anything: tonight's riddle, a puzzle or a tale.
+const NIGHTS = 'betaal_nights_v1';
+export const FIRST_OPEN_TALES = 3;
+export function loadNights(): string[] {
+  try { const j = JSON.parse(localStorage.getItem(NIGHTS) ?? '[]'); return Array.isArray(j) ? j.filter((d) => typeof d === 'string') : []; } catch { return []; }
+}
+/** Notes that the player played tonight (an India date, YYYY-MM-DD). Returns the nights played so far. */
+export function markPlayed(day: string): string[] {
+  const nights = loadNights();
+  if (nights.includes(day)) return nights;
+  const next = [...nights, day].sort().slice(-400);
+  try { localStorage.setItem(NIGHTS, JSON.stringify(next)); } catch { /* ignore */ }
+  return next;
+}
+/** How many tales are open after playing on this many nights: 3, then one more each night after the first. */
+export function talesOpen(nightsPlayed: number): number {
+  return Math.min(TALES.length, Math.max(FIRST_OPEN_TALES, FIRST_OPEN_TALES - 1 + nightsPlayed));
+}
+/** The tales in a language (titles, scenes, question, choices and the king's words); English where missing. */
+export function talesIn(lang: string): Tale[] {
+  const rows = (TALES_I18N as Record<string, TaleText[] | undefined>)[lang];
+  if (!rows) return TALES;
+  return TALES.map((t) => {
+    const r = rows.find((x) => x.id === t.id);
+    if (!r || r.scenes.length !== t.scenes.length || r.choices.length !== t.choices.length) return t;
+    return { ...t, title: r.title, scenes: r.scenes, question: r.question, choices: r.choices, king: r.king };
+  });
 }
 /** True when the pick matches the king's answer (any pick counts on the tale with no answer). */
 export function agreesWithKing(t: Tale, pick: number): boolean {

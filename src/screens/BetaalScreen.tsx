@@ -22,6 +22,7 @@ import { markStorySeen, SettingsSheet, StorySheet, storySeen } from '../componen
 import { TalesView, type TalesText } from '../components/betaal/TalesView';
 import { PuzzlesView } from '../components/betaal/PuzzlesView';
 import { cachedAll, highestDone } from '../lib/betaal/progress';
+import { markPlayed } from '../lib/betaal/tales';
 import { allOf, loadKit, usableKit } from '../lib/betaal/looks';
 import { gameLink, readPuzzle, resultCard, resultLine, shareOut } from '../lib/betaal/share';
 import { StreakBoard } from '../components/betaal/StreakBoard';
@@ -77,7 +78,8 @@ export default function BetaalScreen() {
   const sceneLook = { lantern: allOf('lantern')[kit.lantern].colour, robe: allOf('robe')[kit.robe].colour, face: kit.face };
   const talesText: TalesText = {
     tales: t('tales'), taleNo: (n) => t('taleNo', { n }), read: t('next'), next: t('next'), question: t('question'), kingSays: t('kingSays'),
-    agree: t('agree'), disagree: t('disagree'), silent: t('silent'), back: t('back'), lockedTale: t('lockedTale'), lockedPuzzles: (n) => t('lockedPuzzles', { n }), again: t('again'), englishNote: lang === 'en' ? undefined : t('talesEnglish'),
+    agree: t('agree'), disagree: t('disagree'), silent: t('silent'), back: t('back'), lockedTale: t('lockedNight'), again: t('again'),
+    agreedYou: (p) => t('agreedYou', { p }), agreedKing: (p) => t('agreedKing', { p }), firstVoters: t('firstVoters'),
   };
 
   const open = useCallback(async (l: Lang) => {
@@ -94,6 +96,7 @@ export default function BetaalScreen() {
       const r = await sendAnswer(load.today.day, picked, lang);
       setLoad({ state: 'ready', today: r });
       setReward({ coinsAwarded: r.coinsAwarded, limitReached: r.limitReached });
+      markPlayed(r.day); // round 6: a night played opens one more tale
       if (r.answered?.correct) wake().right(); else wake().laugh();
       // bring the scene back into view so the player sees Betaal stay or fly off
       const reduce = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -143,8 +146,8 @@ export default function BetaalScreen() {
           ))}
         </div>
 
-        {tab === 'tales' && <TalesView tt={talesText} puzzlesSolved={solved} />}
-        {tab === 'puzzles' && <PuzzlesView t={t} friendPuzzle={friendPuzzle} onSolvedCount={setSolved} onRight={() => wake().right()} onWrong={() => wake().laugh()} />}
+        {tab === 'tales' && <TalesView tt={talesText} lang={lang} />}
+        {tab === 'puzzles' && <PuzzlesView t={t} friendPuzzle={friendPuzzle} onSolvedCount={setSolved} onRight={() => { markPlayed(istDay()); wake().right(); }} onWrong={() => { markPlayed(istDay()); wake().laugh(); }} />}
 
         {tab === 'tonight' && <>
         <div ref={sceneBox} className="scroll-mt-2">
