@@ -22,7 +22,7 @@ import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { addBall, afterHit, arrivalOf, BALLS, bounceShare, flightOf, hitTime, incoming, LOFT_HOLD, newOver, resolve, RUNUP, scoreFor, spareBalls, spinny, starsFor, wicketsOf, type Outcome, type OverDef, type OverState, type Shot } from '../lib/gully/sim';
 import { getOver, GULLY_SIZE, oversAvailable } from '../lib/gully/levels';
-import { anyBowler, dailyKey, dailyOver, netsOver, weekKey, weeklyOver } from '../lib/gully/maker';
+import { anyBowler, dailyKey, dailyOver, leagueOver, netsOver, weekKey, weeklyOver } from '../lib/gully/maker';
 import { GULLIES, gullyTheme } from '../lib/gully/theme';
 import { cachedAll, gullyOpen, highestDone, levelOpen, loadAll, nextInGully, saveLevel, starsAt, UNLOCK_AFTER, type GullyProgress } from '../lib/gully/progress';
 import { GullySound, loadSound, saveSound } from '../lib/gully/sound';
@@ -38,6 +38,10 @@ import { buzz, loadLefty, loadLight, loadQuality, loadRing } from '../lib/gully/
 import { HowToSheet } from '../components/gully/HowToSheet';
 import { ShareGully } from '../components/gully/ShareGully';
 import WagonWheel from '../components/gully/WagonWheel';
+import { RankStreak, TasksCard } from '../components/gully/HabitCards';
+import { BoardsCard } from '../components/gully/BoardsCard';
+import { LaneWalk } from '../components/gully/LaneWalk';
+import { leagueOpen, noteTasks, playedToday, type TaskDef } from '../lib/gully/habit';
 import { bestShotIndex } from '../lib/gully/cam';
 import { addEntry, beatLink, groupLink, groupOver, loadGroup, loadMyName, readBeat, readGroup, saveGroup, saveMyName, type Group, type OverRef } from '../lib/gully/share';
 import { seasonNow } from '../lib/gully/season';
@@ -47,8 +51,8 @@ import { can3D, reducedMotion } from '../lib/threeD';
 const fmt = (n: number) => n.toLocaleString('en-IN');
 const HELP_KEY = 'gully_help_seen';
 const SEEN_KEY = 'gully_seen_v1';
-type Special = 'daily' | 'weekly' | 'group' | 'nets';
-const specialKey = (w: Special) => (w === 'daily' ? `gully_daily_${dailyKey()}` : w === 'weekly' ? `gully_weekly_${weekKey()}` : 'gully_group_last');
+type Special = 'daily' | 'weekly' | 'group' | 'nets' | 'league';
+const specialKey = (w: Special) => (w === 'daily' ? `gully_daily_${dailyKey()}` : w === 'weekly' ? `gully_weekly_${weekKey()}` : w === 'league' ? `gully_league_${weekKey()}` : 'gully_group_last');
 const specialStars = (w: Special) => { try { return Number(localStorage.getItem(specialKey(w)) || 0); } catch { return 0; } };
 /** New things in this over (lane objects, a special rule) the player hasn't been told about yet. */
 function newThings(o: OverDef): string[] {
@@ -100,6 +104,10 @@ function OverMap({ all, onPlay, onSpecial }: { all: GullyProgress; onPlay: (n: n
   const next = Math.min(nextInGully(all, gully), oversAvailable());
   const last = Math.min(base + GULLY_SIZE, oversAvailable());
   const [page, setPage] = useState(() => Math.max(0, Math.floor((next - base - 1) / 100)));
+  // round 6: the lane walk is the map; the grid of every over sits behind "All overs"
+  const [grid, setGrid] = useState(false);
+  const walkFrom = Math.max(base + 1, Math.min(next - 3, last - 9));
+  const walk = Array.from({ length: Math.min(10, last - walkFrom + 1) }, (_, i) => walkFrom + i).map((n) => ({ n, open: levelOpen(all, n), stars: starsAt(all, n) }));
   const from = base + page * 100 + 1, to = Math.min(last, from + 99);
   const th = gullyTheme(gully);
   return (
@@ -124,6 +132,32 @@ function OverMap({ all, onPlay, onSpecial }: { all: GullyProgress; onPlay: (n: n
           <span className="flex-1"><span className="block text-white font-black">{t('over', { n: fmt(next) })}</span><span className="block text-white/80 text-xs">{t(`gully_${gully}`)}</span></span>
           <span className="px-4 py-2 rounded-xl bg-white text-black text-sm font-black">{t('play')}</span>
         </button>
+        <RankStreak highest={highestDone(all)} />
+        <LaneWalk steps={walk} next={next} colour={th.roof} onPlay={onPlay} />
+        <button onClick={() => setGrid((g) => !g)} aria-expanded={grid} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-3 text-white text-sm font-bold">🗺️ {t(grid ? 'hideAllOvers' : 'allOvers')}</button>
+        {grid && (
+          <div className="mb-4">
+            <div className="grid grid-cols-5 gap-2">
+              {Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i).map((n) => {
+                const open = levelOpen(all, n);
+                const stars = starsAt(all, n);
+                const special = n % 1000 === 0 ? '🏆' : n % 100 === 0 ? '👑' : n % 10 === 0 ? '⚡' : null;
+                return (
+                  <button key={n} disabled={!open} onClick={() => onPlay(n)} aria-label={`${t('over', { n })}${open ? '' : ', locked'}`}
+                    className={`aspect-square rounded-xl flex flex-col items-center justify-center border ${n === next ? 'border-amber-300 bg-amber-300/15' : 'border-white/10 bg-white/5'} ${open ? '' : 'opacity-40'}`}>
+                    {open ? <span className="text-white font-black text-sm">{special ?? fmt(n)}</span> : <Lock className="w-4 h-4 text-white/50" />}
+                    <span className="text-[10px] text-amber-300 leading-none mt-0.5">{stars ? '★'.repeat(stars) : ' '}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex justify-between mt-3">
+              <button disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="px-3 py-2 rounded-xl bg-white/5 text-white/80 text-xs font-bold disabled:opacity-30">‹</button>
+              <button disabled={to >= last} onClick={() => setPage((p) => p + 1)} className="px-3 py-2 rounded-xl bg-white/5 text-white/80 text-xs font-bold disabled:opacity-30">›</button>
+            </div>
+          </div>
+        )}
+        <TasksCard />
         <button onClick={() => setKitOpen(true)} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-3 flex items-center gap-3 text-left">
           <span className="text-2xl" aria-hidden="true">{myKit.bat.emoji}</span>
           <span className="flex-1"><span className="block text-white font-black text-sm">{t('kit')}</span><span className="block text-white/55 text-[11px]">{t(`bat_${myKit.bat.id}`)} · {myKit.buddy.name}{myKit.sticker ? ` · ${myKit.sticker.emoji}` : ''}</span></span>
@@ -147,24 +181,7 @@ function OverMap({ all, onPlay, onSpecial }: { all: GullyProgress; onPlay: (n: n
             );
           })}
         </div>
-        <div className="grid grid-cols-5 gap-2">
-          {Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i).map((n) => {
-            const open = levelOpen(all, n);
-            const stars = starsAt(all, n);
-            const special = n % 1000 === 0 ? '🏆' : n % 100 === 0 ? '👑' : n % 10 === 0 ? '⚡' : null;
-            return (
-              <button key={n} disabled={!open} onClick={() => onPlay(n)} aria-label={`${t('over', { n })}${open ? '' : ', locked'}`}
-                className={`aspect-square rounded-xl flex flex-col items-center justify-center border ${n === next ? 'border-amber-300 bg-amber-300/15' : 'border-white/10 bg-white/5'} ${open ? '' : 'opacity-40'}`}>
-                {open ? <span className="text-white font-black text-sm">{special ?? fmt(n)}</span> : <Lock className="w-4 h-4 text-white/50" />}
-                <span className="text-[10px] text-amber-300 leading-none mt-0.5">{stars ? '★'.repeat(stars) : ' '}</span>
-              </button>
-            );
-          })}
-        </div>
-        <div className="flex justify-between mt-3">
-          <button disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="px-3 py-2 rounded-xl bg-white/5 text-white/80 text-xs font-bold disabled:opacity-30">‹</button>
-          <button disabled={to >= last} onClick={() => setPage((p) => p + 1)} className="px-3 py-2 rounded-xl bg-white/5 text-white/80 text-xs font-bold disabled:opacity-30">›</button>
-        </div>
+        <BoardsCard onLeague={() => onSpecial('league')} />
         {to >= oversAvailable() && <p className="text-center text-white/40 text-xs mt-4">{t('moreSoon')}</p>}
       </div>
     </div>
@@ -194,14 +211,19 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
     try {
       if (isGroup) { const g = loadGroup(); return g ? groupOver(g.ref) : null; }
       if (isNets) return netsOver(Math.floor(Math.random() * 1000));
+      if (special === 'league') return leagueOver(weekKey());
       return special === 'daily' ? dailyOver(dailyKey(), tier) : special === 'weekly' ? weeklyOver(weekKey(), tier) : getOver(levelNo);
     } catch { return null; }
   });
-  const open = !!over && (!!special || levelOpen(all, levelNo));
+  // the league plays only on Saturday and Sunday
+  const open = !!over && (special === 'league' ? leagueOpen() : !!special || levelOpen(all, levelNo));
   const [intro, setIntro] = useState<string[]>(() => (over ? newThings(over) : []));
   // your bat (and how it feels), cap and team-mate, fixed for this over
   const [kit] = useState(() => usableKit(loadKit(), highestDone(all)));
   const [unlocked, setUnlocked] = useState<Unlock | null>(null);
+  // round 6: a streak gift and the daily tasks this over finished
+  const [gift, setGift] = useState<Unlock | null>(null);
+  const [tasksDone, setTasksDone] = useState<TaskDef[]>([]);
   const phaseRef = useRef<Phase>('ready');
   const [phase, setPhaseState] = useState<Phase>('ready');
   const setPhase = (p: Phase) => { phaseRef.current = p; setPhaseState(p); };
@@ -250,7 +272,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const [light] = useState(loadLight);
-  const scorePlay = useGameScoreSession(special === 'daily' ? 'gully_daily' : special === 'weekly' ? 'gully_weekly' : 'gully_play');
+  const scorePlay = useGameScoreSession(special === 'daily' ? 'gully_daily' : special === 'weekly' ? 'gully_weekly' : special === 'league' ? 'gully_league' : 'gully_play');
   const [result, setResult] = useState<{ stars: number; score: number } | null>(null);
   const nextOpen = !special && levelNo < oversAvailable();
   const sound = () => { if (!soundRef.current) soundRef.current = new GullySound(soundOn); return soundRef.current; };
@@ -261,6 +283,12 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
     const stars = starsFor(s), score = scoreFor(s);
     setResult({ stars, score });
     setPhase('result');
+    // the daily streak (any over counts, not the nets) and today's tasks
+    if (!isNets) {
+      const played = playedToday();
+      setGift(played.gift);
+      setTasksDone((d) => [...d, ...noteTasks({ over: { won: s.won, wickets: s.wickets, spare: spareBalls(s), daily: special === 'daily' } })]);
+    }
     // a short replay of your best shot, from the side, before the card (not for people who turned motion down)
     if (!reducedMotion()) playReplay(0.9);
     sound().end(stars);
@@ -291,7 +319,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
   const start = useCallback(() => {
     if (!over) return;
     stateRef.current = newOver(); setState(stateRef.current);
-    setResult(null); setToast(null); stopReplay();
+    setResult(null); setToast(null); stopReplay(); setGift(null); setTasksDone([]);
     if (!isGroup && !isNets) scorePlay.beginSession();
     nets.current = { balls: 0, perfect: 0, fours: 0, sixes: 0, outs: 0 }; setNetsView(nets.current);
     setPhase('playing');
@@ -314,6 +342,10 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
     const s = sound();
     if (at !== null && o.how !== 'miss' && o.how !== 'bowled' && o.how !== 'stumped') { s.bat(o.q); buzz(o.how === 'edge' ? 6 : 14); }
     if (o.how === 'defended') window.setTimeout(() => s.bat(0.15), Math.max(0, (b.outcomeAt - when) * 1000));
+    const hitW = over.window + kit.bat.feel.window;
+    const perfect = o.err !== null && o.how !== 'miss' && o.how !== 'bowled' && o.how !== 'stumped' && Math.abs(o.err) < hitW * 0.15;
+    const finished = noteTasks({ ball: { runs: o.runs, six: o.how === 'six', four: o.runs === 4 && !o.noBall, perfect, aimed: Math.abs(extra.aim ?? 0) > 0.15, stepped: !!extra.step, nets: isNets } });
+    if (finished.length) setTasksDone((d) => [...d, ...finished]);
     window.setTimeout(() => { if (o.how === 'six') buzz([18, 50, 30, 50, 60]); else if (o.out) buzz(90); else if (o.runs >= 4) buzz([16, 40, 30]); }, Math.min(900, hitTime(o) * 600));
     if (isNets) {
       const n = nets.current, W = over.window + kit.bat.feel.window;
@@ -514,7 +546,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-4 p-6 text-center">
         <Lock className="w-8 h-8 text-white/50" />
-        <p className="text-white/70 text-sm">{t('locked')}</p>
+        <p className="text-white/70 text-sm">{t(special === 'league' ? 'leagueClosed' : 'locked')}</p>
         <button onClick={onMap} className="px-5 py-2.5 rounded-xl bg-white/10 text-white font-bold text-sm">{t('map')}</button>
       </div>
     );
@@ -522,7 +554,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
   const need = Math.max(0, over.target - state.runs), left = BALLS - state.balls;
   const kindLabel = special ? t(special) : over.kind === 'normal' ? null : t(over.kind);
   /** Which over this is, for a group challenge made from it. */
-  const ref: OverRef = group ? group.ref : special === 'daily' ? { kind: 'daily', key: dailyKey(), tier } : special === 'weekly' ? { kind: 'weekly', key: weekKey(), tier } : { kind: 'level', n: levelNo };
+  const ref: OverRef = group ? group.ref : special === 'daily' ? { kind: 'daily', key: dailyKey(), tier } : special === 'weekly' ? { kind: 'weekly', key: weekKey(), tier } : special === 'league' ? { kind: 'league', key: weekKey() } : { kind: 'level', n: levelNo };
   const sendToGroup = () => {
     if (!result) return;
     const name = myName || t('me');
@@ -533,7 +565,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
   };
   const sendBeat = () => {
     if (!result) return;
-    setShareLink({ link: beatLink(special === 'daily' || special === 'weekly' ? special : levelNo, result.score), text: t('beatText', { n: fmt(result.score) }) });
+    setShareLink({ link: beatLink(special === 'daily' || special === 'weekly' || special === 'league' ? special : levelNo, result.score), text: t('beatText', { n: fmt(result.score) }) });
     setShareOpen(true);
   };
   const bestToBeat = group?.entries[0]?.score ?? beat;
@@ -690,6 +722,20 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
                 </div>
               </div>
             )}
+            {gift && (gift.kind === 'bat' || gift.kind === 'cap' || gift.kind === 'sticker') && (
+              <div className="mt-3 rounded-2xl bg-orange-400/10 border border-orange-300/40 p-3 flex items-center gap-3 text-left">
+                <span className="text-3xl" aria-hidden="true">{gift.kind === 'cap' ? '🧢' : gift.item.emoji}</span>
+                <div>
+                  <p className="text-orange-200 text-[11px] font-black">🔥 {t('streakGift')}</p>
+                  <p className="text-white font-bold text-sm">{gift.kind === 'bat' ? t(`bat_${gift.item.id}`) : gift.kind === 'cap' ? t(`cap_${gift.item.id}`) : t('sticker')}</p>
+                </div>
+              </div>
+            )}
+            {tasksDone.length > 0 && (
+              <ul className="mt-3 text-left space-y-1">
+                {tasksDone.map((x) => <li key={x.id} className="text-lime-300 text-xs font-bold">✅ {t('taskDone', { task: t(`task_${x.id}`, { n: x.need }) })}</li>)}
+              </ul>
+            )}
             {!added && (
               <input value={myName} onChange={(e) => setMyName(e.target.value)} maxLength={12} placeholder={t('yourName')} aria-label={t('yourName')}
                 className="w-full mt-3 px-3 py-2 rounded-xl bg-white/10 text-white text-sm outline-none" />
@@ -716,7 +762,7 @@ export default function GullyCricketScreen() {
   const nav = useGameNav();
   const [all, setAll] = useState<GullyProgress>(cachedAll);
   const levelParam = params.get('level');
-  const special: Special | undefined = levelParam === 'daily' || levelParam === 'weekly' || levelParam === 'group' || levelParam === 'nets' ? levelParam : undefined;
+  const special: Special | undefined = levelParam === 'daily' || levelParam === 'weekly' || levelParam === 'group' || levelParam === 'nets' || levelParam === 'league' ? levelParam : undefined;
   const playing = special ? 1 : Number(levelParam) || 0;
   const beat = readBeat(params.get('beat'));
   // a group challenge link from a chat: face the same 6 balls and add your score to its board

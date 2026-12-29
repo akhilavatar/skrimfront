@@ -57,16 +57,29 @@ export const ITEMS: Item[] = (() => {
   return out;
 })();
 
+/**
+ * Round 6: gifts for a daily streak (3, 7 and 30 days in a row). Looks only:
+ * the streak bat feels exactly like the plank, so no over gets easier.
+ */
+export const GIFT_ITEMS: { day: number; item: Item }[] = [
+  { day: 3, item: { kind: 'sticker', item: { id: 'k3', emoji: '🏅' } } },
+  { day: 7, item: { kind: 'cap', item: { id: 'k7', colour: '#f97316' } } },
+  { day: 30, item: { kind: 'bat', item: { id: 'k30', emoji: '🌟', colour: '#fcd34d', tape: '#7c3aed', feel: { window: 0, power: 1 } } } },
+];
+const GIFT_KEY = 'gully_gifts_v1';
+export function loadGiftIds(): string[] { try { const g = JSON.parse(localStorage.getItem(GIFT_KEY) || '[]'); return Array.isArray(g) ? g.filter((x) => typeof x === 'string') : []; } catch { return []; } }
+export function saveGiftIds(ids: string[]) { try { localStorage.setItem(GIFT_KEY, JSON.stringify([...new Set(ids)])); } catch { /* ignore */ } }
+
 /** What winning over n opens, if anything (only every 10th over). */
 export function unlockForOver(n: number): Unlock | null {
   if (n < 10 || n % 10 !== 0) return null;
   const k = n / 10;
   return k <= ITEMS.length ? ITEMS[k - 1] : { kind: 'trophy', n: k - ITEMS.length };
 }
-/** Everything opened once you have won up to over `highest`. */
-export function opened(highest: number): { bats: Bat[]; caps: Cap[]; buddies: Buddy[]; stickers: Sticker[]; trophies: number } {
+/** Everything opened once you have won up to over `highest`, and any streak gifts you have. */
+export function opened(highest: number, gifts: string[] = loadGiftIds()): { bats: Bat[]; caps: Cap[]; buddies: Buddy[]; stickers: Sticker[]; trophies: number } {
   const k = Math.floor(Math.max(0, highest) / 10);
-  const got = ITEMS.slice(0, Math.min(k, ITEMS.length));
+  const got = [...ITEMS.slice(0, Math.min(k, ITEMS.length)), ...GIFT_ITEMS.filter((g) => gifts.includes(g.item.item.id)).map((g) => g.item)];
   return {
     bats: [BATS[0], ...got.filter((i) => i.kind === 'bat').map((i) => i.item as Bat)],
     caps: [CAPS[0], ...got.filter((i) => i.kind === 'cap').map((i) => i.item as Cap)],

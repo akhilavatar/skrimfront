@@ -66,8 +66,9 @@ export const REAL_SCORE_GAME_TYPES = [
   "betaal_puzzle", "betaal_daily", "betaal_weekly",
   // UPI Scam Buster (spot the fake message): a round, the daily round, the weekly family challenge.
   "scam_play", "scam_daily", "scam_weekly",
-  // Gully Cricket Super Over (one-tap batting): an over, the daily super over, the weekly group challenge.
-  "gully_play", "gully_daily", "gully_weekly",
+  // Gully Cricket Super Over (one-tap batting): an over, the daily super over, the weekly group challenge,
+  // and the weekend Gully League (one over for everyone on Saturday and Sunday).
+  "gully_play", "gully_daily", "gully_weekly", "gully_league",
   // India Unbound (Crime Branch cases): a case, the daily case, the weekly city challenge.
   "unbound_play", "unbound_daily", "unbound_weekly",
   // Local Train Rush: a station, the daily rush, the weekly group challenge.
@@ -265,13 +266,15 @@ export interface LeaderboardEntry {
 }
 
 /** GET /games/:gameType/leaderboard — real top scores, one row per distinct player (their own best for this game type). */
-export async function getLeaderboard(gameType: RealScoreGameType, opts?: { limit?: number; offset?: number; window?: "daily" | "week" }): Promise<LeaderboardEntry[]> {
+export async function getLeaderboard(gameType: RealScoreGameType, opts?: { limit?: number; offset?: number; window?: "daily" | "week"; scope?: "all" | "friends" | "city" }): Promise<LeaderboardEntry[]> {
   const baseUrl = requireBaseUrl();
   const params = new URLSearchParams();
   if (opts?.limit) params.set("limit", String(opts.limit));
   // daily: only scores since the latest 6 AM India time; week: since Monday 6 AM (Vanara Veer speed run)
   if (opts?.window) params.set("window", opts.window);
   if (opts?.offset) params.set("offset", String(opts.offset));
+  // friends: you and the people you follow; city: public profiles in your city (Gully Cricket round 6)
+  if (opts?.scope && opts.scope !== "all") params.set("scope", opts.scope);
   const qs = params.toString();
   const res = await fetch(`${baseUrl}/games/${encodeURIComponent(gameType)}/leaderboard${qs ? `?${qs}` : ""}`, {
     headers: { ...authHeaders() },

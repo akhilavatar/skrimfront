@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { check } from './checker';
+import { check, humanWinRate } from './checker';
 import { BOSSES, dailyOver, FINAL_BOWLER, kindOf, makeOver, makeRaw, weeklyOver } from './maker';
 import { getOver, HAND_MADE, oversAvailable } from './levels';
 import { arrivalOf, playOver, resolve, scoreFor, type OverDef } from './sim';
@@ -19,8 +19,9 @@ describe('Gully Cricket over maker', () => {
     expect(getOver(1000).bowler).toBe(FINAL_BOWLER);
   });
   it('overs get harder through the gully', () => {
-    const avg = (from: number) => { let t = 0; for (let n = from; n < from + 50; n++) t += getOver(n).target; return t / 50; };
-    expect(avg(900)).toBeGreaterThan(avg(20));
+    // round 6: "harder" is how often a real player wins, not the size of the target
+    const avg = (from: number) => { let t = 0; for (let n = from; n < from + 12; n++) t += humanWinRate(getOver(n)); return t / 12; };
+    expect(avg(900)).toBeLessThan(avg(20));
     expect(getOver(950).window).toBeLessThan(getOver(20).window);
   });
   it('no lane objects or rules before they are introduced', () => {

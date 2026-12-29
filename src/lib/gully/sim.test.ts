@@ -27,7 +27,8 @@ describe('Gully Cricket rules', () => {
   it('sixes win with balls to spare and 3 stars', () => {
     const s = playOver(o1, o1.deliveries.map((x) => ({ at: arrivalOf(x), loft: true })));
     expect(s.won).toBe(true);
-    expect(s.balls).toBe(2);
+    // as many sixes as the target needs (round 6 sets the target from the difficulty curve)
+    expect(s.balls).toBe(Math.ceil(o1.target / 6));
     expect(starsFor(s)).toBe(3);
   });
   it('two wickets end the over', () => {
