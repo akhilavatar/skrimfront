@@ -9,12 +9,12 @@ import { LESSONS } from './lessons';
 export type PathId = 'soil' | 'water' | 'seeds' | 'pests' | 'animals' | 'crops' | 'tools' | 'weather' | 'harvest' | 'mandi';
 
 export const PATHS: { id: PathId; emoji: string; lessons: string[] }[] = [
-  { id: 'soil', emoji: '🪱', lessons: ['soilHealth', 'mulch', 'compost', 'jeevamrut', 'zeroTill', 'redSoil'] },
-  { id: 'water', emoji: '💧', lessons: ['watering', 'bund', 'farmPond', 'drip', 'tanks', 'tanka'] },
+  { id: 'soil', emoji: '🪱', lessons: ['soilHealth', 'mulch', 'compost', 'jeevamrut', 'zeroTill', 'redSoil', 'terraces', 'stubble'] },
+  { id: 'water', emoji: '💧', lessons: ['watering', 'bund', 'farmPond', 'drip', 'tanks', 'tanka', 'zabo', 'bambooDrip', 'contour', 'waterTable'] },
   { id: 'seeds', emoji: '🫘', lessons: ['seeds', 'beejamrut'] },
   { id: 'pests', emoji: '🐞', lessons: ['neem', 'perch', 'trapCrop', 'friends'] },
   { id: 'animals', emoji: '🐄', lessons: ['cow', 'bullock', 'goatHen', 'bees'] },
-  { id: 'crops', emoji: '🌾', lessons: ['millets', 'pulses', 'rotation', 'mixedCrop', 'paddyNursery', 'wheatTiming', 'relayPulses', 'homeGarden', 'khejri'] },
+  { id: 'crops', emoji: '🌾', lessons: ['millets', 'pulses', 'rotation', 'mixedCrop', 'paddyNursery', 'wheatTiming', 'relayPulses', 'homeGarden', 'khejri', 'baraNaja', 'rab', 'forestFarm', 'smallMillets'] },
   { id: 'tools', emoji: '⛏️', lessons: ['handTools', 'weeding'] },
   { id: 'weather', emoji: '🌦️', lessons: ['seasons', 'monsoon', 'dryspell', 'cyclone', 'heavyRain'] },
   { id: 'harvest', emoji: '🏺', lessons: ['drying', 'storage'] },
