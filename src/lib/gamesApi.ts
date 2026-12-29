@@ -60,6 +60,8 @@ export const REAL_SCORE_GAME_TYPES = [
   "awaaz_voice", "awaaz_touch", "awaaz_daily", "awaaz_endless",
   // Vanara Veer (monkey platformer): levels, and the daily level.
   "vanara_play", "vanara_daily", "vanara_speed",
+  // Kheti Duniya (farming world): a passed lesson check (a few coins, no leaderboard race).
+  "kheti_learn",
   // Vikram aur Betaal: a puzzle path level, the daily riddle streak, the weekly riddle (the last two scored by the server).
   "betaal_puzzle", "betaal_daily", "betaal_weekly",
   // Vanik (trading strategy): a scenario, the daily scenario, the weekly region challenge.

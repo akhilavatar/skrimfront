@@ -1,0 +1,42 @@
+/**
+ * Kheti Duniya — what is saved about your world: where you stand, your plot,
+ * what you have learned. One save per player (server game type kheti_world,
+ * level 1, up to 40,000 characters), also kept on this phone.
+ *
+ * Later rounds add parts to the save. normalize() fills any part that an
+ * older save doesn't have, so an old save always opens.
+ */
+import { START } from './map';
+
+export interface WorldState {
+  v: 1;
+  /** when this world was made (ms) */
+  createdAt: number;
+  /** the tile you stand on */
+  pos: { x: number; y: number };
+  /** you've seen Dadi's welcome */
+  welcomed: boolean;
+  /** friends may visit your farm (round 11) */
+  open: boolean;
+}
+
+export function newWorld(now = Date.now()): WorldState {
+  return { v: 1, createdAt: now, pos: { ...START }, welcomed: false, open: true };
+}
+
+const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
+
+/** Any saved world (or junk) -> a complete world of this version. */
+export function normalize(raw: unknown, now = Date.now()): WorldState {
+  const base = newWorld(now);
+  if (!raw || typeof raw !== 'object') return base;
+  const r = raw as Partial<WorldState>;
+  return {
+    v: 1,
+    createdAt: num(r.createdAt, now),
+    pos: r.pos && typeof r.pos === 'object' ? { x: num(r.pos.x, START.x), y: num(r.pos.y, START.y) } : base.pos,
+    welcomed: bool(r.welcomed, false),
+    open: bool(r.open, true),
+  };
+}
