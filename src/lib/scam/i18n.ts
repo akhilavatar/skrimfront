@@ -19,6 +19,8 @@ export const T: Record<string, Row> = {
   play: ['Play'],
   replay: ['Try again'],
   next: ['Next round'],
+  nextMsg: ['Next message'],
+  timeUpLine: ['Time ran out with {n} not answered.'],
   map: ['Rounds'],
   locked: ['Clear the round before it to open this one.'],
   worldLocked: ['Clear round {n} of the world before to open this one.'],

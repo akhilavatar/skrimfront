@@ -22,7 +22,7 @@ export function SettingsSheet({ onClose, onParents }: { onClose: () => void; onP
   );
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={t('settings')} className="fixed inset-0 z-[300] bg-black/70 flex items-end sm:items-center justify-center" onClick={onClose}>
-      <div className="w-full max-w-sm bg-[#0f1a24] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5 pb-8" onClick={(e) => e.stopPropagation()}>
+      <div className="w-full max-w-sm max-h-[88dvh] overflow-y-auto overscroll-contain bg-[#0f1a24] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5 pb-8" onClick={(e) => e.stopPropagation()}>
         <p className="text-white font-black text-lg mb-3">{t('settings')}</p>
         {row(t('parents'), t('parentsLine'), parents, () => { const v = !parents; setParents(v); saveParents(v); onParents?.(v); })}
         {row(t('sound'), t('soundLine'), sound, () => { const v = !sound; setSound(v); saveSound(v); })}
