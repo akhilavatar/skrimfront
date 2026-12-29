@@ -1,6 +1,7 @@
 /**
- * Kheti Duniya — words on screen. Each row is [English, Hindi, Telugu, Tamil,
- * Kannada]; a missing language falls back to English. The language is the one
+ * Kheti Duniya — words on screen. Each row here is English; Hindi, Telugu,
+ * Tamil and Kannada are in i18nMore.ts (round 12, drafts for a native check).
+ * A word missing in a language falls back to English. The language is the one
  * picked in the other games (one choice for all).
  *
  * Lessons and farming notes are not here: they stay in English until an
@@ -8,6 +9,7 @@
  */
 import { useEffect, useState } from 'react';
 import { getLang, LANGS, setLang, type Lang } from '../awaaz/i18n';
+import { MORE } from './i18nMore';
 
 export { getLang, setLang, LANGS, type Lang };
 
@@ -208,13 +210,40 @@ export const T: Record<string, Row> = {
   spot_compost: ['Compost pit'], about_compost: ['Crop waste and dung slowly turn into compost here.'],
   spot_pond: ['Farm pond'], about_pond: ['A pond that catches rain for the dry months.'],
   spot_trials: ['Try-it plots'], about_trials: ['Small side-by-side beds to test a farming idea and see the difference.'],
+  // story, sound and cheap phones (round 12)
+  sound: ['Sound'], snd_music: ['Music (bansuri and tanpura)'], snd_nature: ['Birds, crickets and rain'], snd_effects: ['Farm sounds'],
+  saver: ['Save battery'], saverNote: ['Draws the village fewer times a second. Use it on an older phone or when the phone gets warm.'],
+  storyAgain: ['Watch the story again'], skip: ['Skip'], next: ['Next'], sayingOk: ['Thank you, Dadi'],
+  story_1: ['The bus stops at the edge of a small village. Fields stretch out on every side, and the air smells of wet soil.'],
+  story_2: ['"You came! Look how tall you have grown. Come, sit. The tea is ready."'],
+  story_3: ['"This plot by the house was your grandfather\'s. My knees are old now, and it has stood empty for two seasons. I want you to farm it."'],
+  story_4: ['"Here are a few seeds I saved, and here is my one rule: keep learning. Ask the people here, try things on small beds, and watch what the soil tells you."'],
+  story_5: ['"Nobody is in a hurry here. Crops grow at their own speed. Nothing will die while you are away, I will keep an eye on it."'],
+  story_6: ['The plot is yours now. Walk to it, prepare a bed, and sow your first seed.'],
+  saying_1: ['Feed the soil, and the soil will feed you.'],
+  saying_2: ['A farmer who watches the sky works less and harvests more.'],
+  saying_3: ['Save your best seed, not your biggest.'],
+  saying_4: ['Water the roots, not the leaves.'],
+  saying_5: ['One field, many crops: the pests get confused, the soil does not.'],
+  saying_6: ['Try a new idea on one small bed before the whole field.'],
+  saying_7: ['Bare soil is hungry soil. Cover it.'],
+  saying_8: ['The best fertiliser is the farmer\'s footsteps in the field.'],
+  saying_9: ['Rain that runs away takes the soil with it. Slow it down.'],
+  saying_10: ['Ask the old farmer and the young scientist. Both have seen things you have not.'],
+  saying_11: ['Write down what you did. Next year you will be glad.'],
+  saying_12: ['A bird in the field eats more pests than grain.'],
+  saying_13: ['Weeds are only plants in the wrong place. Pull them young.'],
+  saying_14: ['Share seed with your neighbour, and you will never lose it.'],
+  saying_15: ['Patience is also a farming tool.'],
+  saying_16: ['Every season teaches something. Every farmer is still learning.'],
 };
 
 const IDX: Record<string, number> = { en: 0, hi: 1, te: 2, ta: 3, kn: 4 };
 
 export function tr(lang: Lang, key: string, vars: Record<string, string | number> = {}): string {
   const row = T[key];
-  let s = row ? (row[IDX[lang] ?? 0] || row[0]) : key;
+  const i = IDX[lang] ?? 0;
+  let s = row ? ((i > 0 ? MORE[key]?.[i - 1] : '') || row[i] || row[0]) : key;
   for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
   return s;
 }
