@@ -72,3 +72,15 @@ export async function fetchWeek(): Promise<BetaalWeek> {
 export function sendWeekAnswer(week: string, choice: number): Promise<BetaalWeekAnswer> {
   return call<BetaalWeekAnswer>('/games/betaal/week/answer', { method: 'POST', body: JSON.stringify({ week, choice }) });
 }
+
+/** Round 6: how players answered a tale's question. counts[i] is how many picked choice i (first answers only). */
+export interface TaleVotes { taleId: number; counts: number[]; total: number }
+/** Sends your answer to a tale's question (only your first answer counts) and returns everyone's answers. */
+export function sendTaleVote(taleId: number, choice: number): Promise<TaleVotes> {
+  return call<TaleVotes>(`/games/betaal/tales/${taleId}/vote`, { method: 'POST', body: JSON.stringify({ choice }) });
+}
+/** Shares as whole percents, or null when too few players have answered to say. */
+export function voteShares(v: TaleVotes, minTotal = 10): number[] | null {
+  if (v.total < minTotal) return null;
+  return v.counts.map((c) => Math.round((c / v.total) * 100));
+}

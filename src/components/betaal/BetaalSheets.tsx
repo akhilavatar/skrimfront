@@ -7,12 +7,11 @@ import { LANGS, setLang, useBetaalT, type Lang } from '../../lib/betaal/i18n';
 import type { SoundSettings } from '../../lib/betaal/sound';
 import { can3D } from '../../lib/threeD';
 import type { PicturePref } from '../../lib/betaal/picture';
+import { StoryArt } from './TaleArt';
 
 const SEEN = 'betaal_story_seen';
 export function storySeen(): boolean { try { return localStorage.getItem(SEEN) === '1'; } catch { return true; } }
 export function markStorySeen() { try { localStorage.setItem(SEEN, '1'); } catch { /* ignore */ } }
-
-const PICS = [['👑', '🧙'], ['🌳', '👻'], ['👑', '👻', '❓'], ['🌙', '🚶']];
 
 export function StorySheet({ onDone }: { onDone: () => void }) {
   const { t } = useBetaalT();
@@ -21,7 +20,7 @@ export function StorySheet({ onDone }: { onDone: () => void }) {
   return (
     <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true">
       <div className="w-full max-w-md rounded-3xl bg-[#f4ead2] text-[#2b1d12] p-5 shadow-2xl">
-        <div className="h-28 rounded-2xl bg-gradient-to-b from-[#1b2350] to-[#3b3f7a] flex items-center justify-center gap-4 text-5xl">{PICS[i].map((p, k) => <span key={k}>{p}</span>)}</div>
+        <StoryArt index={i} />
         <p className="mt-4 leading-relaxed">{t(`story_${i + 1}`)}</p>
         <div className="flex items-center justify-between mt-4">
           <span className="text-xs text-[#7a5a3a]">{i + 1} / 4</span>
