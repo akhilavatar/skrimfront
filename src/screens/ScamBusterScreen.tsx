@@ -18,7 +18,8 @@ import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
 import { useHideBottomTabs } from '../store/bottomTabsStore';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
-import { answerPoints, isRight, rightAnswer, scoreFor, SPEED_WINDOW, starsFor, type Answer, type Given, type RoundDef } from '../lib/scam/sim';
+import { isRight, pointsAt, rightAnswer, scoreFor, SPEED_WINDOW, starsFor, streakAt, STREAK_BONUS, STREAK_FROM, type Answer, type Given, type RoundDef } from '../lib/scam/sim';
+import { msgWindow, roundTime } from '../lib/scam/pace';
 import { render as renderItem, worldCons, worldPatterns } from '../lib/scam/content';
 import { getRound, levelsAvailable, worldsMade, WORLD_SIZE } from '../lib/scam/levels';
 import { dailyKey, dailyRound, replayRound, weekKey, weeklyRound } from '../lib/scam/maker';
@@ -50,6 +51,7 @@ const HELP_KEY = 'scam_help_seen';
 const SLIDE_CSS = '@keyframes scam-in-a { from { transform: translateY(-18px); opacity: 0.2 } to { transform: none; opacity: 1 } } @keyframes scam-in-b { from { transform: translateY(-18px); opacity: 0.2 } to { transform: none; opacity: 1 } }'
   + ' @keyframes scam-stamp { from { transform: translate(-50%, -50%) rotate(-12deg) scale(1.8); opacity: 0 } to { transform: translate(-50%, -50%) rotate(-12deg) scale(1); opacity: 1 } }'
   + ' @keyframes scam-shake-k { 0%,100% { transform: translateX(0) } 20% { transform: translateX(-10px) } 40% { transform: translateX(9px) } 60% { transform: translateX(-6px) } 80% { transform: translateX(4px) } }'
+  + ' @keyframes scam-bonus { from { width: 100% } to { width: 0% } } @keyframes scam-pop { from { transform: translateX(-50%) scale(0.6); opacity: 0 } to { transform: translateX(-50%) scale(1); opacity: 1 } }'
   + ' .scam-shake { animation: scam-shake-k 0.35s } @media (prefers-reduced-motion: reduce) { .scam-shake { animation: none } }';
 /** How far a card must be dragged to count as an answer (pixels). */
 const SWIPE = 80;
@@ -207,7 +209,8 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
       const fam = special === 'family' ? loadFamily() : null;
       if (special === 'family' && !fam) return null;
       const r = fam ? familyRound(fam.ref, worldsMade()) : special === 'daily' ? dailyRound(dailyKey(), worldsMade()) : special === 'weekly' ? weeklyRound(weekKey(), worldsMade()) : getRound(levelNo);
-      return parents ? { ...r, time: r.time * PARENTS_TIME } : r;
+      // Parents mode's longer time is added in roundTime() (round 7)
+      return r;
     } catch { return null; }
   });
   const speedWindow = parents ? SPEED_WINDOW * PARENTS_TIME : SPEED_WINDOW;
@@ -265,6 +268,11 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
   /** A message in the player's language (English where it isn't translated yet). */
   const show = useCallback((it: Item) => renderItem(it, msgText(lang, it.pid, patternOf(it.pid).from)), [lang]);
   const shown = useMemo(() => (item ? show(item) : null), [item, show]);
+  /** Round 7: seconds for the round by how much there is to read, and each message's speed-bonus window. */
+  const slow = parents ? PARENTS_TIME : 1;
+  const totalTime = useMemo(() => (round ? roundTime(round, round.items.map((it) => show(it).body), slow, !!special) : 30), [round, show, slow, special]);
+  const msgWin = shown ? msgWindow(shown.body, slow) : SPEED_WINDOW * slow;
+  const streakNow = round && given.length ? streakAt(round, given, given.length - 1) : 0;
 
   const sound = () => { if (!soundRef.current) soundRef.current = new ScamSound(soundOn); return soundRef.current; };
 
@@ -353,8 +361,8 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
   const start = () => {
     if (!round) return;
     if (!isFamily) scorePlay.beginSession();
-    clock.current = { left: round.time, last: performance.now(), paused: false };
-    setTimeLeft(round.time); setIndex(0); setGiven([]); setFeedback(null); setResult(null);
+    clock.current = { left: totalTime, last: performance.now(), paused: false };
+    setTimeLeft(totalTime); setIndex(0); setGiven([]); setFeedback(null); setResult(null);
     shownAt.current = performance.now();
     setPhase('playing');
     sound().ping();
@@ -381,7 +389,7 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
     if (a === 'check' && !round.check) return;
     const seconds = (performance.now() - shownAt.current) / 1000;
     const right = isRight(round, item, a);
-    const list = [...given, { item, answer: a, seconds }];
+    const list = [...given, { item, answer: a, seconds, window: msgWin }];
     setGiven(list);
     setFeedback({ right, answer: a });
     setStamp({ a, n: list.length });
@@ -394,7 +402,7 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
       if (round.kind !== 'challenge') clock.current.paused = true;
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [round, phase, feedback, item, given, goNext, typing]);
+  }, [round, phase, feedback, item, given, goNext, typing, msgWin]);
 
   // keys
   useEffect(() => {
@@ -464,10 +472,18 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
           <p className="text-white/60 text-[11px] truncate">{t(`world_${round.world}`)} · {t('itemOf', { i: Math.min(index + 1, round.items.length), n: round.items.length })}</p>
         </div>
         <div className={`px-2 py-1 rounded-lg text-xs font-bold tabular-nums w-12 text-center ${timeLeft <= 5 ? 'bg-red-600 text-white' : 'bg-white/10 text-white'}`} aria-live="polite">{t('timeLeft', { s: timeLeft })}</div>
+        {streakNow >= STREAK_FROM && <div className="px-2 py-1 rounded-lg text-xs font-black bg-orange-500/90 text-white tabular-nums" aria-label={t('streak', { n: streakNow })}>🔥{streakNow}</div>}
         <button onClick={openHowTo} aria-label={t('howTo')} className="w-9 h-9 rounded-full bg-white/10 text-white flex items-center justify-center"><HelpCircle className="w-4 h-4" /></button>
         <button onClick={toggleSound} aria-label={t('sound')} className="w-9 h-9 rounded-full bg-white/10 text-white text-sm">{soundOn ? '🔊' : '🔇'}</button>
       </div>
-      <div className="h-1.5 mx-3 rounded-full bg-white/10 overflow-hidden shrink-0"><div className="h-full bg-sky-300 transition-all" style={{ width: `${(timeLeft / round.time) * 100}%` }} /></div>
+      <div className="h-1.5 mx-3 rounded-full bg-white/10 overflow-hidden shrink-0"><div className="h-full bg-sky-300 transition-all" style={{ width: `${(timeLeft / totalTime) * 100}%` }} /></div>
+      {phase === 'playing' && shown && (
+        // this message's speed bonus running out (longer messages get longer)
+        <div className="h-1 mx-8 mt-1 rounded-full bg-white/5 overflow-hidden shrink-0" title={t('bonusBar')} aria-hidden="true">
+          <div key={`${index}-${round.id}`} className="h-full bg-amber-300/80"
+            style={{ animation: `scam-bonus ${msgWin}s linear forwards`, animationPlayState: typing || feedback || howTo ? 'paused' : 'running' }} />
+        </div>
+      )}
 
       <div className="flex-1 min-h-0 flex flex-col items-center gap-2 px-3 py-3">
         <div className="relative flex-1 min-h-0 w-full flex items-center justify-center">
@@ -503,7 +519,12 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
               </div>
             )}
             {feedback?.right && (
-              <div role="status" className="absolute top-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-2xl bg-lime-500 text-black font-black text-lg shadow-lg">✓ {t('right')}</div>
+              // "Scam spotted!" for a caught scam, and the streak once three are right in a row
+              <div role="status" className="absolute top-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-2xl bg-lime-500 text-black font-black text-lg shadow-lg text-center whitespace-nowrap"
+                style={reducedMotion ? undefined : { animation: 'scam-pop 0.3s ease-out' }}>
+                {feedback.answer === 'scam' ? `🛡 ${t('spotted')}` : feedback.answer === 'check' ? `🛡 ${t('spottedCheck')}` : `✓ ${t('rightSafe')}`}
+                {streakNow >= STREAK_FROM && <span className="block text-xs font-bold">🔥 {t('streak', { n: streakNow })} · {t('streakBonus', { p: STREAK_BONUS })}</span>}
+              </div>
             )}
             {stamp && scene && feedback?.right && (
               // the answer stamped on the phone: a red SCAM, a green SAFE tick or an amber CHECK FIRST
@@ -529,7 +550,7 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
           )}
           {phase === 'ready' && !help && fresh.length === 0 && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-              <p className="text-white/90 text-sm max-w-xs bg-black/50 rounded-2xl px-4 py-3">{t('tapToStart', { s: round.time })}{parents ? ` ${t('parentsOn')}` : ''}</p>
+              <p className="text-white/90 text-sm max-w-xs bg-black/50 rounded-2xl px-4 py-3">{t('tapToStart', { s: totalTime })}{parents ? ` ${t('parentsOn')}` : ''}</p>
               <button onClick={start} className="px-8 py-3 rounded-2xl bg-sky-300 text-black font-black">{t('start')}</button>
             </div>
           )}
@@ -614,7 +635,7 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
                 return (
                   <div key={i} className={`rounded-xl p-2.5 mb-1.5 border ${right ? 'border-lime-400/30 bg-lime-400/5' : 'border-red-400/30 bg-red-400/5'}`}>
                     <p className="text-white text-xs font-black">{right ? '✓' : '✗'} {r.title} · {verdictWord(rightAnswer(round, it))}</p>
-                    <p className="text-white/55 text-[11px]">{g?.answer ? t('yourAnswer', { a: verdictWord(g.answer) }) : t('noAnswer')}{g?.answer && right ? ` · +${answerPoints(true, g.seconds, speedWindow)}` : ''}</p>
+                    <p className="text-white/55 text-[11px]">{g?.answer ? t('yourAnswer', { a: verdictWord(g.answer) }) : t('noAnswer')}{g?.answer && right ? ` · +${pointsAt(round, given, i, speedWindow)}` : ''}</p>
                     {!right && <p className="text-white/70 text-[11px] mt-0.5">{r.why}</p>}
                   </div>
                 );
@@ -634,7 +655,7 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
                 // trying again: the same messages in a new order, with new names and wordings, so you read again
                 const n = replays.current + 1; replays.current = n;
                 setRound(replayRound(firstRound.current ?? round, n));
-                setPhase('ready'); setResult(null); setGiven([]); setIndex(0); setTimeLeft(round.time);
+                setPhase('ready'); setResult(null); setGiven([]); setIndex(0); setTimeLeft(totalTime);
               }} className="py-3 rounded-2xl bg-white/10 text-white font-bold">{t('replay')}</button>
               {result.stars > 0 && nextOpen
                 ? <button onClick={onNext} className="py-3 rounded-2xl bg-sky-300 text-black font-black">{t('next')}</button>

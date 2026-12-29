@@ -31,6 +31,9 @@ export const SPEED_MAX = 50;
 export const SPEED_WINDOW = 6;
 /** Extra points for a round with every answer right. */
 export const PERFECT_BONUS = 100;
+/** From this many right answers in a row, each right answer adds a streak bonus. */
+export const STREAK_FROM = 3;
+export const STREAK_BONUS = 10;
 /** The most items a round can have (keeps the score under the server's ceiling of 2,000). */
 export const MAX_ITEMS = 12;
 
@@ -50,7 +53,30 @@ export function answerPoints(right: boolean, seconds: number, window = SPEED_WIN
   return ITEM_POINTS + Math.round(SPEED_MAX * Math.max(0, 1 - seconds / window));
 }
 
-export interface Given { item: Item; answer: Answer | null; seconds: number }
+export interface Given {
+  item: Item; answer: Answer | null; seconds: number;
+  /** This message's speed-bonus seconds (round 7: longer messages get longer); the round's window when missing. */
+  window?: number;
+}
+
+/** How many right answers in a row end at answer i (0 when answer i is wrong or missing). */
+export function streakAt(round: RoundDef, given: Given[], i: number): number {
+  let n = 0;
+  for (let k = i; k >= 0; k--) {
+    const g = given[k];
+    if (!g?.answer || !isRight(round, g.item, g.answer)) break;
+    n += 1;
+  }
+  return n;
+}
+
+/** Points for answer i: right-answer and speed points, plus the streak bonus from the third right answer in a row. */
+export function pointsAt(round: RoundDef, given: Given[], i: number, window = SPEED_WINDOW): number {
+  const g = given[i];
+  const right = !!g?.answer && isRight(round, g.item, g.answer);
+  if (!right) return 0;
+  return answerPoints(true, g.seconds, g.window ?? window) + (streakAt(round, given, i) >= STREAK_FROM ? STREAK_BONUS : 0);
+}
 
 /** 3 stars for every answer right, 2 for at least 80%, 1 for at least 60% (unanswered items count as wrong). */
 export function starsFor(round: RoundDef, given: Given[]): 0 | 1 | 2 | 3 {
@@ -61,12 +87,13 @@ export function starsFor(round: RoundDef, given: Given[]): 0 | 1 | 2 | 3 {
 
 export function scoreFor(round: RoundDef, given: Given[], window = SPEED_WINDOW): number {
   let s = 0;
-  for (const g of given) s += answerPoints(!!g.answer && isRight(round, g.item, g.answer), g.seconds, window);
+  for (let i = 0; i < given.length; i++) s += pointsAt(round, given, i, window);
   if (starsFor(round, given) === 3) s += PERFECT_BONUS;
   return s;
 }
 
-/** The highest score a round could give (every answer right at once). */
+/** The highest score a round could give (every answer right at once, all in one streak); 2,000 at most for 12 items. */
 export function maxScore(round: RoundDef): number {
-  return round.items.length * (ITEM_POINTS + SPEED_MAX) + PERFECT_BONUS;
+  const n = round.items.length;
+  return n * (ITEM_POINTS + SPEED_MAX) + Math.max(0, n - STREAK_FROM + 1) * STREAK_BONUS + PERFECT_BONUS;
 }
