@@ -31,6 +31,7 @@ import { drawHeldPhone, drawRoom, moodWash } from '../lib/scam/scene2d';
 import { decideScamPicture, loadScamPicture } from '../lib/scam/picture';
 import { can3D } from '../lib/threeD';
 import { ScamScene3D } from '../components/scam/ScamScene3D';
+import { CheckHow, ClueHunt, GangChats, RapidFire } from '../components/scam/PlayModes';
 import { loadSound, saveSound, ScamSound } from '../lib/scam/sound';
 import { screenLabels, useScamT } from '../lib/scam/i18n';
 import { learnForWorld, loadLight, loadParents, PARENTS_TIME } from '../lib/scam/learn';
@@ -59,6 +60,7 @@ const SWIPE = 80;
 /** Worlds that have rounds so far (players never see a total). */
 const worldsWithRounds = () => Math.min(WORLDS.length, Math.ceil(levelsAvailable() / WORLD_SIZE));
 type Special = 'daily' | 'weekly' | 'family';
+type Mode = 'rapid' | 'clueHunt' | 'gangs';
 /** The world a message comes from (older worlds' messages mix into later ones). */
 function worldOfPattern(pid: string, fallback: number): number {
   for (let w = 1; w <= 10; w++) if (worldPatterns(w).some((p) => p.id === pid) || worldCons(w).some((c) => c.some((p) => p.id === pid))) return w;
@@ -112,7 +114,9 @@ function PhoneSheet({ highest, onClose }: { highest: number; onClose: () => void
 function RoundMap({ all, onPlay, onSpecial, onLearn }: { all: WorldProgress; onPlay: (n: number) => void; onSpecial: (w: Special) => void; onLearn: () => void }) {
   const { t } = useScamT();
   const [phoneOpen, setPhoneOpen] = useState(false);
+  const [mode, setMode] = useState<Mode | null>(null);
   const count = worldsWithRounds();
+  const openWorlds = Math.max(1, WORLDS.slice(0, count).filter((w) => worldOpen(all, w.world)).length);
   const [world, setWorld] = useState(1);
   const base = (world - 1) * WORLD_SIZE;
   const next = Math.min(nextInWorld(all, world), levelsAvailable());
@@ -160,6 +164,20 @@ function RoundMap({ all, onPlay, onSpecial, onLearn }: { all: WorldProgress; onP
           </button>
         </div>
         {phoneOpen && <PhoneSheet highest={highestDone(all)} onClose={() => setPhoneOpen(false)} />}
+        {/* round 8: more ways to play, with the worlds opened so far */}
+        <p className="text-white/60 text-xs font-black mb-2">{t('moreWays')}</p>
+        <div className="grid grid-cols-3 gap-2 mb-4">
+          {(['rapid', 'clueHunt', 'gangs'] as Mode[]).map((m) => (
+            <button key={m} onClick={() => setMode(m)} className="rounded-2xl bg-white/5 border border-white/10 p-3 text-left">
+              <span className="block text-xl" aria-hidden="true">{m === 'rapid' ? '⚡' : m === 'clueHunt' ? '🔎' : '🕵️'}</span>
+              <span className="block text-white font-black text-sm">{t(m)}</span>
+              <span className="block text-white/55 text-[11px]">{t(`${m}Short`)}</span>
+            </button>
+          ))}
+        </div>
+        {mode === 'rapid' && <RapidFire open={openWorlds} onClose={() => setMode(null)} />}
+        {mode === 'clueHunt' && <ClueHunt open={openWorlds} onClose={() => setMode(null)} />}
+        {mode === 'gangs' && <GangChats open={openWorlds} onClose={() => setMode(null)} />}
         <button onClick={onLearn} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-4 flex items-center gap-3 text-left">
           <span className="text-2xl" aria-hidden="true">📘</span>
           <span className="flex-1"><span className="block text-white font-black text-sm">{t('learn')}</span><span className="block text-white/55 text-[11px]">{t('learnLine')}</span></span>
@@ -233,6 +251,8 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
   const [typing, setTyping] = useState(false);
   const reducedMotion = useMemo(() => { try { return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch { return false; } }, []);
   const [practice, setPractice] = useState(false);
+  /** After a right "Check first": the answers so far, while the player picks how to check. */
+  const [checkHow, setCheckHow] = useState<Given[] | null>(null);
   // a short card the first time a round has something new (Check first, payment screens, QR, calls, long cons)
   const [fresh, setFresh] = useState<string[]>(() => {
     if (!round) return [];
@@ -370,7 +390,7 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
 
   const goNext = useCallback((list: Given[]) => {
     if (!round || phaseRef.current !== 'playing') return;
-    setFeedback(null); setDrag({ x: 0, y: 0 }); setStamp(null);
+    setFeedback(null); setDrag({ x: 0, y: 0 }); setStamp(null); setCheckHow(null);
     clock.current.paused = false;
     if (list.length >= round.items.length) { finish(list); return; }
     setIndex(list.length);
@@ -393,7 +413,12 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
     setGiven(list);
     setFeedback({ right, answer: a });
     setStamp({ a, n: list.length });
-    if (right) {
+    if (right && a === 'check') {
+      // round 8: a right "Check first" asks how you would check; the clock waits
+      sound().right();
+      clock.current.paused = true;
+      setCheckHow(list);
+    } else if (right) {
       sound().right();
       window.setTimeout(() => goNext(list), 650);
     } else {
@@ -556,6 +581,11 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
           )}
           {bestToBeat !== null && bestToBeat !== undefined && phase !== 'result' && <div className="absolute top-1 left-0 px-3 py-1 rounded-full bg-black/60 text-amber-200 text-xs font-bold">🎯 {t('toBeat', { n: fmt(bestToBeat) })}</div>}
         </div>
+        {checkHow && item && (
+          <div className="w-full shrink-0 max-h-[46%] overflow-y-auto">
+            <CheckHow kind={patternOf(item.pid).kind} seed={(round.seed ?? 1) * 13 + index} onDone={() => goNext(checkHow)} />
+          </div>
+        )}
         {feedback && !feedback.right && shown && item && (
           // the clue sits under the message (never on top of it), scrolls when long, and keeps its button in view
           <div role="status" className="w-full max-w-sm shrink-0 max-h-[46%] flex flex-col rounded-2xl bg-[#2a1414]/95 border border-red-400/50">
