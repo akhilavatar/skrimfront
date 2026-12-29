@@ -196,6 +196,8 @@ export const T: Record<string, Row> = {
   new_call: ['Phone calls: you read what the caller says. Real banks never ask for an OTP, PIN or a screen-sharing app on a call.'],
   new_boss: ['A long con: one chat, message by message. The first messages can be harmless; spot the one where it turns.'],
   help: ['Help'],
+  clue_fakeSender: ['A sender name that is one letter off the bank’s'],
+  clue_hacked: ['A saved contact asking for a code, PIN or app: their account may be taken over'],
 };
 
 // Hindi, Telugu, Tamil and Kannada (for a native speaker to check) join the English

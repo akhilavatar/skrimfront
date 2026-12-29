@@ -21,7 +21,7 @@ import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { answerPoints, isRight, rightAnswer, scoreFor, SPEED_WINDOW, starsFor, type Answer, type Given, type RoundDef } from '../lib/scam/sim';
 import { render as renderItem, worldCons, worldPatterns } from '../lib/scam/content';
 import { getRound, levelsAvailable, worldsMade, WORLD_SIZE } from '../lib/scam/levels';
-import { dailyKey, dailyRound, weekKey, weeklyRound } from '../lib/scam/maker';
+import { dailyKey, dailyRound, replayRound, weekKey, weeklyRound } from '../lib/scam/maker';
 import { badgesWon, loadWallpaper, saveWallpaper, unlockForRound, wallpapersOpen, WALLPAPERS, type Unlock } from '../lib/scam/unlocks';
 import { WORLDS, worldTheme } from '../lib/scam/theme';
 import { cachedAll, highestDone, levelOpen, loadAll, nextInWorld, saveLevel, starsAt, UNLOCK_AFTER, worldOpen, type WorldProgress } from '../lib/scam/progress';
@@ -193,7 +193,7 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
   // Parents mode: twice the time, bigger text and buttons, and the speed bonus over twice as long
   const [parents] = useState(loadParents);
   const [learnOpen, setLearnOpen] = useState(false);
-  const [round] = useState<RoundDef | null>(() => {
+  const [round, setRound] = useState<RoundDef | null>(() => {
     try {
       const fam = special === 'family' ? loadFamily() : null;
       if (special === 'family' && !fam) return null;
@@ -202,6 +202,8 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
     } catch { return null; }
   });
   const speedWindow = parents ? SPEED_WINDOW * PARENTS_TIME : SPEED_WINDOW;
+  const firstRound = useRef<RoundDef | null>(round);
+  const replays = useRef(0);
   const open = !!round && (!!special || levelOpen(all, levelNo));
   const phaseRef = useRef<'ready' | 'playing' | 'result'>('ready');
   const [phase, setPhaseState] = useState<'ready' | 'playing' | 'result'>('ready');
@@ -553,7 +555,12 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
             {!isFamily && <button onClick={sendBeat} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📤 {t('share')}</button>}
             <button onClick={() => setLearnOpen(true)} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📘 {t('learn')}</button>
             <div className="grid grid-cols-2 gap-2 mt-2">
-              <button onClick={() => { setPhase('ready'); setResult(null); setGiven([]); setIndex(0); setTimeLeft(round.time); }} className="py-3 rounded-2xl bg-white/10 text-white font-bold">{t('replay')}</button>
+              <button onClick={() => {
+                // trying again: the same messages in a new order, with new names and wordings, so you read again
+                const n = replays.current + 1; replays.current = n;
+                setRound(replayRound(firstRound.current ?? round, n));
+                setPhase('ready'); setResult(null); setGiven([]); setIndex(0); setTimeLeft(round.time);
+              }} className="py-3 rounded-2xl bg-white/10 text-white font-bold">{t('replay')}</button>
               {result.stars > 0 && nextOpen
                 ? <button onClick={onNext} className="py-3 rounded-2xl bg-sky-300 text-black font-black">{t('next')}</button>
                 : <button onClick={onMap} className="py-3 rounded-2xl bg-white/10 text-white font-bold">{t('map')}</button>}

@@ -15,13 +15,18 @@ import { CONS2, CONS3, CONS4, WORLD2, WORLD3, WORLD4 } from './worlds2to4';
 import { CONS5, CONS6, CONS7, WORLD5, WORLD6, WORLD7 } from './worlds5to7';
 import { CONS8, CONS9, CONS10, WORLD8, WORLD9, WORLD10 } from './worlds8to10';
 import { BANKS, COURIERS, FAKE_LINKS, FAMILY, maskedNumber, NAMES, OFFICE_IDS, OFFICES, PAY_APPS, SHOPS } from './names';
+import * as F12 from './fresh1to2';
+import * as F34 from './fresh3to4';
+import * as F56 from './fresh5to6';
+import * as F78 from './fresh7to8';
+import * as F910 from './fresh9to10';
 
 export type Kind = 'sms' | 'chat' | 'collect' | 'qr' | 'call' | 'kyc' | 'job' | 'prize' | 'courier' | 'family';
 export type Verdict = 'scam' | 'safe' | 'check';
 export type Clue =
   | 'sender' | 'rush' | 'link' | 'otp' | 'pin' | 'collect' | 'prize' | 'fee' | 'screen' | 'threat'
   | 'newnum' | 'tooGood' | 'qrPay' | 'contacts' | 'voice' | 'fakeCredit' | 'secret' | 'verify' | 'lookalike'
-  | 'apk' | 'card' | 'amount' | 'qrName' | 'mule';
+  | 'apk' | 'card' | 'amount' | 'qrName' | 'mule' | 'fakeSender' | 'hacked';
 
 export interface Pattern {
   id: string;
@@ -44,7 +49,22 @@ export interface Pattern {
   /** a payment screen: the amount shown big (a slot like {small}) and whether money goes out or came in */
   amount?: string;
   screen?: 'request' | 'received';
+  /** other wordings of the same message (round 3): the same trick and clues told another way */
+  alt?: { from?: string; body: string; why?: string }[];
 }
+
+/**
+ * From this round of every world, a round always has at least one message
+ * whose sender doesn't give the answer away (round 3).
+ */
+export const MIX_FROM = 7;
+/** Whether a pattern's sender is a phone number (scams used to always be, safe messages never). */
+export const fromNumber = (p: Pattern) => /\{num2?\}/.test(p.from);
+/** A message that breaks the "number means scam" habit: a scam from a name, or a safe message from a number. */
+export const mixesSender = (p: Pattern) => (p.verdict === 'safe' ? fromNumber(p) : !fromNumber(p));
+
+/** One wording of a message: 0 is the pattern's own, 1 and up its other wordings. */
+export type Wording = { from: string; body: string; why: string };
 
 /** The slot values for one message. */
 export type Vars = Record<string, string>;
@@ -135,17 +155,26 @@ export const CONS1: Pattern[] = [
     clues: [], why: 'Safe: this is the bank’s own sender name, it asks for nothing and points you to the bank’s own app.' }),
 ];
 
+/** Round 3: the new messages of each world (ids n<world>_...), and the other wordings of every message. */
+const FRESH = [F12, F34, F56, F78, F910];
+const newFor = (w: number): Pattern[] => FRESH.flatMap((f) => f.NEW).filter((p) => p.id.startsWith(`n${w}_`));
+const withAlt = (list: Pattern[]): Pattern[] => list.map((p) => {
+  const alt = FRESH.map((f) => f.ALT[p.id]).find(Boolean);
+  return alt ? { ...p, alt } : p;
+});
+const everyday = (w: number, base: Pattern[]) => withAlt([...base, ...newFor(w)]);
+
 const WORLDS: Record<number, { everyday: Pattern[]; cons: Pattern[] }> = {
-  1: { everyday: WORLD1, cons: CONS1 },
-  2: { everyday: WORLD2, cons: CONS2 },
-  3: { everyday: WORLD3, cons: CONS3 },
-  4: { everyday: WORLD4, cons: CONS4 },
-  5: { everyday: WORLD5, cons: CONS5 },
-  6: { everyday: WORLD6, cons: CONS6 },
-  7: { everyday: WORLD7, cons: CONS7 },
-  8: { everyday: WORLD8, cons: CONS8 },
-  9: { everyday: WORLD9, cons: CONS9 },
-  10: { everyday: WORLD10, cons: CONS10 },
+  1: { everyday: everyday(1, WORLD1), cons: CONS1 },
+  2: { everyday: everyday(2, WORLD2), cons: CONS2 },
+  3: { everyday: everyday(3, WORLD3), cons: CONS3 },
+  4: { everyday: everyday(4, WORLD4), cons: CONS4 },
+  5: { everyday: everyday(5, WORLD5), cons: CONS5 },
+  6: { everyday: everyday(6, WORLD6), cons: CONS6 },
+  7: { everyday: everyday(7, WORLD7), cons: CONS7 },
+  8: { everyday: everyday(8, WORLD8), cons: CONS8 },
+  9: { everyday: everyday(9, WORLD9), cons: CONS9 },
+  10: { everyday: everyday(10, WORLD10), cons: CONS10 },
 };
 
 /** Every pattern so far, by id. */
@@ -192,6 +221,7 @@ export function fillVars(r: () => number): Vars {
   const name = pick(NAMES, r);
   return {
     bank: bank.name, bankid: bank.id, site: bank.site,
+    fakeid: pick(bank.fakeIds, r), lookalike: pick(bank.lookalikes, r),
     pay: pick(PAY_APPS, r), shop: pick(SHOPS, r),
     courier: courier.name, courierid: courier.id,
     office: OFFICES[oi], officeid: OFFICE_IDS[oi],
@@ -213,13 +243,24 @@ export function fill(template: string, vars: Vars): string {
 }
 
 /** A message's sender, text and explanation, ready to show. `text` lets another language replace the English. */
+/** The wording an item uses (vars.v: 0 or missing is the pattern's own). */
+export function wording(item: Item): Wording {
+  const p = pattern(item.pid);
+  const v = Number(item.vars.v || 0);
+  const a = v > 0 ? p.alt?.[v - 1] : undefined;
+  return { from: a?.from ?? p.from, body: a?.body ?? p.body, why: a?.why ?? p.why };
+}
+/** How many wordings a pattern has (its own and its others). */
+export const wordings = (p: Pattern) => 1 + (p.alt?.length ?? 0);
+
 export function render(item: Item, text?: { from?: string; body?: string; why?: string }, now: Date = new Date()) {
   const p = pattern(item.pid);
+  const w = wording(item);
   const vars = { ...item.vars, date: nearDate(item.pid, item.vars, now) };
   return {
-    from: fill(text?.from ?? p.from, vars),
-    body: fill(text?.body ?? p.body, vars),
-    why: fill(text?.why ?? p.why, vars),
+    from: fill(text?.from ?? w.from, vars),
+    body: fill(text?.body ?? w.body, vars),
+    why: fill(text?.why ?? w.why, vars),
     kind: p.kind, verdict: p.verdict, clues: p.clues, title: p.title,
     amount: p.amount ? fill(p.amount, vars) : undefined, screen: p.screen,
   };
