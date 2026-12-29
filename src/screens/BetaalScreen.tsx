@@ -12,6 +12,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Flame, Moon, Settings, Share2 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { BetaalScene, type SceneMood } from '../components/betaal/BetaalScene';
+import { BetaalScene3D } from '../components/betaal/BetaalScene3D';
+import { loadPicture, pickPicture, savePicture, type PicturePref } from '../lib/betaal/picture';
 import { BetaalApiError, fetchToday, sendAnswer, type BetaalAnswer, type BetaalToday } from '../lib/betaal/api';
 import { countdown, istDay, msToNextRiddle } from '../lib/betaal/time';
 import { useBetaalT, type Lang } from '../lib/betaal/i18n';
@@ -50,6 +52,10 @@ export default function BetaalScreen() {
   const sfx = useRef<BetaalSound | null>(null);
   const [storyOpen, setStoryOpen] = useState(() => !storySeen());
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** Round 4: the picture level (Simple = the SVG scene; Medium/High = the 3D scene on phones that can draw it). */
+  const [picturePref, setPicturePref] = useState<PicturePref>(loadPicture);
+  const [picture, setPicture] = useState(pickPicture);
+  const [fellBack, setFellBack] = useState(false);
   /** Sound can only start after a tap, so each tap makes sure it's running. */
   const wake = useCallback(() => { if (!sfx.current) sfx.current = new BetaalSound(loadSound()); sfx.current.start(); return sfx.current; }, []);
   useEffect(() => () => sfx.current?.dispose(), []);
@@ -101,11 +107,12 @@ export default function BetaalScreen() {
   const mood: SceneMood = !done ? 'walk' : done.correct ? 'right' : 'wrong';
   const stale = today !== null && istDay(now) !== today.day;
   const left = countdown(msToNextRiddle(now));
+  const bubble = !today ? '' : !done ? (picked === null ? t('bubbleAsk') : t('bubbleSure')) : done.correct ? t('bubbleRight') : t('bubbleWrong');
 
   return (
     <>
     {storyOpen && <StorySheet onDone={() => { markStorySeen(); setStoryOpen(false); wake(); }} />}
-    {settingsOpen && <SettingsSheet sound={sound} onSound={(s) => { setSound(s); saveSound(s); wake().setSettings(s); }} onStory={() => { setSettingsOpen(false); setStoryOpen(true); }} onClose={() => setSettingsOpen(false)} />}
+    {settingsOpen && <SettingsSheet picture={picturePref} onPicture={(p) => { savePicture(p); setPicturePref(p); setPicture(pickPicture()); setFellBack(false); }} sound={sound} onSound={(s) => { setSound(s); saveSound(s); wake().setSettings(s); }} onStory={() => { setSettingsOpen(false); setStoryOpen(true); }} onClose={() => setSettingsOpen(false)} />}
     <div className="min-h-screen bg-gradient-to-b from-[#0b1030] via-[#1b2350] to-[#2a2450] text-white pb-10">
       <div className="max-w-xl mx-auto px-4">
         <header className="flex items-center gap-2 py-3">
@@ -130,8 +137,11 @@ export default function BetaalScreen() {
         {tab === 'puzzles' && <PuzzlesView t={t} friendPuzzle={friendPuzzle} onSolvedCount={setSolved} onRight={() => wake().right()} onWrong={() => wake().laugh()} />}
 
         {tab === 'tonight' && <>
-        <div ref={sceneBox} className="scroll-mt-2"><BetaalScene mood={mood} look={sceneLook} reading={!done && picked === null} picked={!done && picked !== null}
-          bubble={!today ? '' : !done ? (picked === null ? t('bubbleAsk') : t('bubbleSure')) : done.correct ? t('bubbleRight') : t('bubbleWrong')} /></div>
+        <div ref={sceneBox} className="scroll-mt-2">
+          {picture !== 'simple' && !fellBack
+            ? <BetaalScene3D mood={mood} look={sceneLook} reading={!done && picked === null} picked={picture} bubble={bubble} onFallback={() => setFellBack(true)} />
+            : <BetaalScene mood={mood} look={sceneLook} reading={!done && picked === null} picked={!done && picked !== null} bubble={bubble} />}
+        </div>
 
         {today && (
           <div className="flex items-center justify-between mt-3 text-sm">
