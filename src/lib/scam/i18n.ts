@@ -205,6 +205,13 @@ export const T: Record<string, Row> = {
   scr_out: ['On the way'],
   scr_prize: ['Congratulations!'],
   scr_scanpay: ['Scan & Pay'],
+  picture: ['Picture'],
+  pictureLine: ['3D looks best but uses more battery. Starts next round.'],
+  pic_flat: ['Normal'],
+  pic_medium: ['3D'],
+  pic_high: ['3D best'],
+  pic_no3d: ['This phone shows the normal picture.'],
+  pic_lightOn: ['Light mode is on, so the plain phone shows.'],
 };
 
 // Hindi, Telugu, Tamil and Kannada (for a native speaker to check) join the English
