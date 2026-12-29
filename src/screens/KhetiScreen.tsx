@@ -64,9 +64,17 @@
  * village" searches the lessons; harvest festivals (Lohri, Sankranti and
  * Pongal, Baisakhi, Bihu, Harela, Onam, Nuakhai, Puttari) show as village
  * events in their window with festival seed once a year (lib/kheti/weekly.ts).
+ *
+ * Friends (round 11, the 👥 button): visit the farms of friends who follow you
+ * back (only their plot and a few counts; never their notes), leave them 2
+ * seed packets or help water, once a day each; gifts left for you are
+ * collected when you open your world. Share a picture of your farm in a chat,
+ * on Vibes or anywhere, and take the pot challenge. "Friends may visit my
+ * farm" in Settings turns visits off (lib/kheti/friendsApi.ts).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, ChevronLeft, Minus, Plus, Settings } from 'lucide-react';
+import { BookOpen, ChevronLeft, Minus, Plus, Settings, Users } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useGameNav } from '../lib/gameNav';
 import { useKhetiT } from '../lib/kheti/i18n';
 import { findPath, PLOT, plotIndex, spotCentre, spotNear, walkable, type Spot, type SpotId } from '../lib/kheti/map';
@@ -91,6 +99,8 @@ import { HOST_AT, demoBeds, tripOf, tripOfLesson } from '../lib/kheti/trips';
 import { BusSheet, HostSheet } from '../components/kheti/TripSheets';
 import { festivalKey, festivalsNow, WEEK_SEEDS, weekKey, type Festival } from '../lib/kheti/weekly';
 import { AskVillage, FestivalCard, WeekBoard } from '../components/kheti/WeekBoard';
+import { FriendsSheet } from '../components/kheti/FriendsSheet';
+import { claimGifts, giveGift, type FarmView } from '../lib/kheti/friendsApi';
 import { regionTheme } from '../lib/kheti/regions';
 import { cropOf } from '../lib/kheti/crops';
 import type { Palette } from '../lib/kheti/view';
@@ -156,6 +166,12 @@ export default function KhetiScreen() {
   const [hostOpen, setHostOpen] = useState(false);
   const [nearHost, setNearHost] = useState(false);
   const [fest, setFest] = useState<Festival | null>(null);
+  const navigate = useNavigate();
+  const [friendsOpen, setFriendsOpen] = useState(false);
+  const [guest, setGuest] = useState<FarmView | null>(null);
+  const guestRef = useRef<FarmView | null>(null);
+  guestRef.current = guest;
+  const [giftPick, setGiftPick] = useState(false);
 
   /** Change the world, keep it, and redraw the parts of the screen that show it. */
   const update = useCallback((fn: (w: WorldState) => void, now = false) => {
@@ -200,6 +216,25 @@ export default function KhetiScreen() {
   }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { void loadGate().then(setGateState); }, []);
+
+  // gifts friends left while you were away (round 11)
+  useEffect(() => {
+    if (!ready) return;
+    claimGifts().then((gifts) => {
+      if (!gifts.length) return;
+      const lines: string[] = [];
+      update((w) => {
+        let watered = false;
+        for (const g of gifts) {
+          const from = g.from || t('someone');
+          if (g.kind === 'seeds' && g.crop && CROPS[g.crop]) { w.farm.seeds[g.crop] = (w.farm.seeds[g.crop] ?? 0) + 2; lines.push(t('giftSeed', { from, crop: CROPS[g.crop].name })); }
+          if (g.kind === 'water') { if (!watered) { for (const b of w.farm.beds) if (b.plant) b.water = Math.min(100, b.water + 30); watered = true; } lines.push(t('giftWater', { from })); }
+        }
+        for (const l of lines) addEntry(w.diary, { at: Date.now(), kind: 'gift', ref: l });
+      }, true);
+      if (lines.length) setToast(t('giftsIn', { list: lines.join('; ') }));
+    }).catch(() => { /* offline or signed out: they wait on the server */ });
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Open a lesson (if it may show), and remember you have met it. */
   const openLesson = useCallback((id: string) => {
@@ -247,6 +282,15 @@ export default function KhetiScreen() {
   }, [quality]);
 
   const view = useCallback((): View => {
+    const gst = guestRef.current;
+    if (gst) {
+      return {
+        player: floatRef.current, target: targetRef.current, light: daylight(), rain: weatherAt(Date.now(), gst.home).rain, zoom: zoomRef.current,
+        plot: gst.beds.map((b) => { const c = b.crop ? cropOf(b.crop) : null; return { wet: b.water / 100, tilled: b.tilled, mulch: b.mulch, weeds: 0, plant: c ? { green: c.green, ripe: c.ripe, height: c.height, growth: b.growth, health: b.health, thirsty: b.thirsty } : null }; }),
+        trials: Array.from({ length: 6 }, () => EMPTY_BED), selected: -1,
+        palette: gst.home === 1 ? VILLAGE : regionTheme(gst.home) as Palette, people: [], pond: 0.5,
+      };
+    }
     const v = visitRef.current;
     if (v) {
       const th = regionTheme(v), tr = tripOf(v);
@@ -299,7 +343,7 @@ export default function KhetiScreen() {
       const p = worldRef.current.pos;
       const s = path.length ? null : spotNear(p.x, p.y);
       if ((s?.id ?? null) !== lastNear) { lastNear = s?.id ?? null; setNear(s); }
-      const tc = path.length || visitRef.current ? null : teacherNear(p.x, p.y);
+      const tc = path.length || visitRef.current || guestRef.current ? null : teacherNear(p.x, p.y);
       const hn = !path.length && !!visitRef.current && Math.max(Math.abs(p.x - HOST_AT.x), Math.abs(p.y - HOST_AT.y)) <= 1;
       if (hn !== lastHost) { lastHost = hn; setNearHost(hn); }
       if ((tc?.id ?? null) !== lastTeacher) { lastTeacher = tc?.id ?? null; setNearTeacher(tc); }
@@ -376,7 +420,7 @@ export default function KhetiScreen() {
     const tile = r.pick(e.clientX - box.left, e.clientY - box.top);
     if (!tile) return;
     const bed = plotIndex(tile.x, tile.y);
-    if (bed >= 0 && !visitRef.current && atPlot(worldRef.current.pos) && !walkRef.current.length) { work(bed); return; }
+    if (bed >= 0 && !visitRef.current && !guestRef.current && atPlot(worldRef.current.pos) && !walkRef.current.length) { work(bed); return; }
     setSelected(-1);
     walkTo(tile);
   };
@@ -397,7 +441,7 @@ export default function KhetiScreen() {
         if (walkable(n.x, n.y)) { walkRef.current = [n]; stepStartRef.current = 0; }
         return;
       }
-      if (atPlot(worldRef.current.pos) && !visitRef.current) {
+      if (atPlot(worldRef.current.pos) && !visitRef.current && !guestRef.current) {
         const n = Number(e.key);
         if (n >= 1 && n <= TOOLS.length) { const id = TOOLS[n - 1].id; if (id === 'sow' && !crop) setSeedPick(true); else setTool(id); return; }
         if (e.key === 'Escape') { setTool(null); setSelected(-1); return; }
@@ -421,6 +465,7 @@ export default function KhetiScreen() {
           <h1 className="font-bold leading-tight">🌾 {t('title')}</h1>
           <p className="text-xs text-white/60 truncate">{t('tagline')}</p>
         </div>
+        <button onClick={() => setFriendsOpen(true)} aria-label={t('friends')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Users className="w-5 h-5" /></button>
         <button onClick={() => setDiaryOpen(true)} aria-label={t('diary')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><BookOpen className="w-5 h-5" /></button>
         <button onClick={() => setSettingsOpen(true)} aria-label={t('settings')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Settings className="w-5 h-5" /></button>
       </header>
@@ -457,7 +502,7 @@ export default function KhetiScreen() {
         {selected >= 0 && !open && (
           <div className="absolute left-3 top-24"><BedCard t={t} bed={world.farm.beds[selected]} n={selected + 1} /></div>
         )}
-        {atPlot(world.pos) && !open && !visit && (
+        {atPlot(world.pos) && !open && !visit && !guest && (
           <div className="absolute left-1/2 -translate-x-1/2 bottom-[max(env(safe-area-inset-bottom),1rem)] flex flex-col items-center gap-1">
             <FarmBar t={t} tool={tool} onTool={setTool} crop={crop} onPickSeed={() => setSeedPick(true)} farm={world.farm} />
             <p className="text-[11px] text-white/60 bg-black/50 rounded-full px-3 py-0.5">{t('worldDay', { n: world.farm.day })} · {t('nextDay', { t: fmtTime(untilNextDay(world.farm, Date.now())) })}</p>
@@ -468,6 +513,17 @@ export default function KhetiScreen() {
             <span aria-hidden>{tripOf(visit)?.host.emoji}</span>{t('talkTo', { name: t(`host_${visit}`) })}
           </button>
         )}
+        {guest && !open && (
+          <div className="absolute left-1/2 -translate-x-1/2 bottom-[max(env(safe-area-inset-bottom),1rem)] w-[min(92vw,26rem)] rounded-2xl bg-black/80 border border-white/10 p-3 space-y-2">
+            <p className="font-semibold">🏡 {t('atFriend', { name: guest.displayName || guest.username })}</p>
+            <p className="text-xs text-white/60">{t('friendStats', { learned: guest.learned, streak: guest.streak, visited: guest.visited })}</p>
+            <div className="flex gap-2 flex-wrap">
+              <Btn small kind="main" onClick={() => setGiftPick(true)}>🌱 {t('giveSeed')}</Btn>
+              <Btn small kind="soft" onClick={() => { const g = guest; giveGift(g.username, 'water').then(() => setToast(t('gaveWater', { name: g.displayName || g.username }))).catch((e: Error) => setToast(e.message)); }}>🪣 {t('helpWater')}</Btn>
+              <Btn small onClick={() => { setGuest(null); floatRef.current = { ...worldRef.current.pos }; }}>🏡 {t('goHome')}</Btn>
+            </div>
+          </div>
+        )}
         {travel && <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/80 text-lg font-semibold"><span className="animate-pulse">🚌 {travel}</span></div>}
         {nearTeacher && !open && !talk && (
           <button onClick={() => setTalk(nearTeacher.id)} className="absolute right-3 bottom-[max(calc(env(safe-area-inset-bottom)+5.5rem),6.5rem)] flex items-center gap-2 px-3 py-2 rounded-2xl bg-sky-500 text-black text-sm font-semibold shadow-lg">
@@ -475,7 +531,7 @@ export default function KhetiScreen() {
             {nextLesson(nearTeacher, world.learn.met, gate) && <span className="w-2 h-2 rounded-full bg-amber-300" aria-label={t('newLesson')} />}
           </button>
         )}
-        {near && !open && (near.id !== 'plot' || visit) && (!atPlot(world.pos) || visit) && (
+        {near && !open && !guest && (near.id !== 'plot' || visit) && (!atPlot(world.pos) || visit) && (
           <div className="absolute left-1/2 -translate-x-1/2 bottom-[max(env(safe-area-inset-bottom),1rem)] flex items-center gap-3 px-4 py-3 rounded-2xl bg-black/75 border border-white/10">
             <span className="text-2xl" aria-hidden>{near.emoji}</span>
             <span className="font-semibold">{t(`spot_${near.id}`)}</span>
@@ -564,6 +620,23 @@ export default function KhetiScreen() {
         }} />}
       </Sheet>
 
+      <Sheet open={friendsOpen} title={t('friends')} emoji="👥" onClose={() => setFriendsOpen(false)}>
+        {friendsOpen && <FriendsSheet t={t} world={world} onVibes={() => navigate('/vibes?create=1')}
+          onVisit={(f) => { setFriendsOpen(false); setVisit(null); setGuest(f); walkRef.current = []; targetRef.current = null; update((w) => { w.pos = { x: 3, y: 4 }; }); floatRef.current = { x: 3, y: 4 }; }} />}
+      </Sheet>
+
+      <Sheet open={giftPick && !!guest} title={t('pickGift')} emoji="🎁" onClose={() => setGiftPick(false)}>
+        {guest && <SeedPicker t={t} farm={world.farm} onPick={(c) => {
+          const g = guest;
+          setGiftPick(false);
+          if ((worldRef.current.farm.seeds[c] ?? 0) < 2) { setToast(t('r_noSeed')); return; }
+          giveGift(g.username, 'seeds', c).then(() => {
+            update((w) => { w.farm.seeds[c] -= 2; if (w.farm.seeds[c] <= 0) delete w.farm.seeds[c]; }, true);
+            setToast(t('gaveSeed', { crop: CROPS[c].name, name: g.displayName || g.username }));
+          }).catch((e: Error) => setToast(e.message));
+        }} />}
+      </Sheet>
+
       <Sheet open={diaryOpen} title={t('diary')} emoji="📔" onClose={() => setDiaryOpen(false)} wide>
         <DiarySheet t={t} world={world} gate={gate} onOpenLesson={(id) => { setDiaryOpen(false); openLesson(id); }}
           onNote={(text) => update((w) => { addEntry(w.diary, { at: Date.now(), kind: 'note', ref: text }); }, true)} />
@@ -581,6 +654,11 @@ export default function KhetiScreen() {
             <Btn key={q} kind={quality === q ? 'main' : 'plain'} onClick={() => pickQuality(q)}>{t(`q_${q}`)}</Btn>
           ))}
         </div>
+        <label className="flex items-center gap-3 mt-4 text-sm">
+          <input type="checkbox" checked={world.open} onChange={(e: any) => update((w) => { w.open = !!e.target.checked; }, true)} className="w-5 h-5 accent-lime-500" />
+          {t('openFarm')}
+        </label>
+        <p className="text-xs text-white/50 mt-1">{t('openFarmNote')}</p>
         <p className="text-xs text-white/50 mt-4">{t('walkHint')}</p>
       </Sheet>
 
