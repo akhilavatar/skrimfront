@@ -21,6 +21,7 @@
  * movement on an inner <g>, because a CSS transform replaces the attribute.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { askMotionPermission, motionNeedsPermission } from '../../lib/threeD';
 
 export type SceneMood = 'walk' | 'right' | 'wrong';
 
@@ -116,6 +117,7 @@ const CSS = `
   @keyframes bt-mist { 0% { transform: translateX(-4%) } 100% { transform: translateX(4%) } }
   @keyframes bt-pop { 0% { opacity: 0; transform: translateY(5px) } 100% { opacity: 1; transform: translateY(0) } }
   .bt-still * { animation: none !important; transition: none !important }
+  .bt-paused * { animation-play-state: paused !important }
   @media (prefers-reduced-motion: reduce) { .bt-root * { animation: none !important } }
 `;
 
@@ -756,8 +758,10 @@ const MIST = 'radial-gradient(30% 50% at 20% 50%, rgba(210,222,255,.22), rgba(21
 
 let sceneCount = 0;
 
-export function BetaalScene({ mood, still = false, look = {}, bubble, reading = false, picked = false, tree }: {
+export function BetaalScene({ mood, still = false, look = {}, bubble, reading = false, picked = false, tree, tiltLabel }: {
   mood: SceneMood; still?: boolean; look?: SceneLook;
+  /** Words on the iPhone "move with tilt" button. */
+  tiltLabel?: string;
   /** Short text Betaal says in his speech bubble (wraps over up to 3 lines); empty hides it. */
   bubble?: string;
   /** True while the player reads the riddle; picked: an answer is chosen (Betaal grins, no hint). */
@@ -765,28 +769,48 @@ export function BetaalScene({ mood, still = false, look = {}, bubble, reading = 
   /** Betaal's Tree decorations; leave out for a bare banyan. */
   tree?: SceneTree;
 }) {
-  const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const box = useRef<HTMLDivElement>(null);
+  const [reduceMotion] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  // Round 5: tilt and mouse depth go straight into two CSS variables (--btx, --bty), at most once a
+  // frame, so moving the phone never re-renders the scene; nothing moves with reduced motion.
+  const [tiltOn, setTiltOn] = useState(() => !motionNeedsPermission());
   useEffect(() => {
-    if (still) return;
+    const el = box.current;
+    if (still || reduceMotion || !el) return;
+    let raf = 0, x = 0, y = 0;
+    const put = (nx: number, ny: number) => {
+      x = nx; y = ny;
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; el.style.setProperty('--btx', x.toFixed(3)); el.style.setProperty('--bty', y.toFixed(3)); });
+    };
     const onMove = (e: PointerEvent) => {
-      const r = box.current?.getBoundingClientRect(); if (!r) return;
-      setTilt({ x: ((e.clientX - r.left) / r.width - 0.5) * 2, y: ((e.clientY - r.top) / r.height - 0.5) * 2 });
+      if (e.pointerType !== 'mouse') return;
+      const r = el.getBoundingClientRect();
+      put(((e.clientX - r.left) / r.width - 0.5) * 2, ((e.clientY - r.top) / r.height - 0.5) * 2);
     };
     const onTilt = (e: DeviceOrientationEvent) => {
       if (e.gamma == null || e.beta == null) return;
-      setTilt({ x: Math.max(-1, Math.min(1, e.gamma / 30)), y: Math.max(-1, Math.min(1, (e.beta - 40) / 30)) });
+      put(Math.max(-1, Math.min(1, e.gamma / 30)), Math.max(-1, Math.min(1, (e.beta - 40) / 30)));
     };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('deviceorientation', onTilt);
-    return () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('deviceorientation', onTilt); };
-  }, [still]);
-  const layer = (depth: number) => ({ transform: `translate(${tilt.x * depth}px, ${tilt.y * depth * 0.5}px)`, transition: 'transform 0.4s ease-out' });
+    window.addEventListener('pointermove', onMove, { passive: true });
+    if (tiltOn) window.addEventListener('deviceorientation', onTilt);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('pointermove', onMove); window.removeEventListener('deviceorientation', onTilt); };
+  }, [still, reduceMotion, tiltOn]);
+  // Round 5: animations pause while the scene is off screen or the app is in the background.
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    const el = box.current; if (!el) return;
+    let onScreen = true;
+    const update = () => setPaused(!onScreen || document.visibilityState === 'hidden');
+    const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; update(); }) : null;
+    io?.observe(el);
+    document.addEventListener('visibilitychange', update);
+    return () => { io?.disconnect(); document.removeEventListener('visibilitychange', update); };
+  }, []);
+  const layer = (depth: number) => ({ transform: `translate(calc(var(--btx, 0) * ${depth}px), calc(var(--bty, 0) * ${depth * 0.5}px))`, transition: 'transform 0.4s ease-out' });
 
   // ids for gradients and patterns, unique per scene on the page
   const [u] = useState(() => `bts${++sceneCount}`);
-  const [reduce] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-  const calm = still || reduce;
+  const calm = still || reduceMotion;
   const lookKey = JSON.stringify(look), treeKey = JSON.stringify(tree ?? null);
   // each layer is drawn once and redrawn only when what it shows changes (never on tilt)
   /* eslint-disable react-hooks/exhaustive-deps */
@@ -802,7 +826,7 @@ export function BetaalScene({ mood, still = false, look = {}, bubble, reading = 
   const gpu = (depth: number) => ({ ...layer(depth), willChange: 'transform' });
 
   return (
-    <div ref={box} className={`bt-root relative w-full overflow-hidden rounded-3xl ${still ? 'bt-still' : ''}`} style={{ aspectRatio: '4 / 3', background: '#0b1030' }}
+    <div ref={box} className={`bt-root relative w-full overflow-hidden rounded-3xl ${still ? 'bt-still' : ''} ${paused ? 'bt-paused' : ''}`} style={{ aspectRatio: '4 / 3', background: '#0b1030' }}
       role="img" aria-label="King Vikram walks a moonlit forest path with Betaal on his shoulder">
       <style>{CSS}</style>
       {/* the camera: a slow push-in while the riddle is read */}
@@ -834,6 +858,10 @@ export function BetaalScene({ mood, still = false, look = {}, bubble, reading = 
         </filter>
         <rect width="400" height="300" filter={`url(#${u}grain)`} />
       </svg>
+      {/* iPhones ask before a page may read the tilt: one tap turns it on */}
+      {!tiltOn && !still && !reduceMotion && (
+        <button onClick={() => { void askMotionPermission().then(setTiltOn); }} className="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-black/40 text-white text-[11px]">{tiltLabel ?? 'Move with tilt'}</button>
+      )}
     </div>
   );
 }
