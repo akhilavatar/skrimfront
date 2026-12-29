@@ -9,23 +9,37 @@
  * only when used), or plain 2D where WebGL doesn't work or "Simple" is picked.
  *
  * The world is saved on this phone and on the server (lib/kheti/save.ts).
+ *
+ * Farming by hand (round 2): stand at your plot, pick a job (prepare, sow,
+ * water, weed, harvest) and tap the beds. Crops grow with real time (a world
+ * day is 4 hours, lib/kheti/farm.ts); when you come back the farm catches up
+ * for at most 3 days, and nothing dies while you are away. Tap a bed with no
+ * job picked to see how it is doing. Your home keeps the harvest and seeds.
+ * Keys at the plot: 1 to 5 pick a job, Escape drops it.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, Minus, Plus, Settings } from 'lucide-react';
 import { useGameNav } from '../lib/gameNav';
 import { useKhetiT } from '../lib/kheti/i18n';
-import { findPath, spotCentre, spotNear, walkable, type Spot, type SpotId } from '../lib/kheti/map';
+import { findPath, PLOT, plotIndex, spotCentre, spotNear, walkable, type Spot, type SpotId } from '../lib/kheti/map';
+import { applyTool, catchUp, untilNextDay, type Result, type Tool } from '../lib/kheti/farm';
+import { bedLook, daylight } from '../lib/kheti/look';
 import { newWorld, type WorldState } from '../lib/kheti/state';
 import { loadWorld, localWorld, saveWorld } from '../lib/kheti/save';
 import { EMPTY_BED, hasWebGL, VILLAGE, type Renderer, type View } from '../lib/kheti/view';
 import { create2D } from '../lib/kheti/render2d';
 import { Btn, Sheet } from '../components/kheti/Sheet';
+import { BedCard, FarmBar, SeedPicker, StoreList, TOOLS } from '../components/kheti/FarmBar';
 
 type Quality = 'auto' | 'low' | 'high';
 const QKEY = 'kheti_quality';
 const loadQuality = (): Quality => { try { const q = localStorage.getItem(QKEY); return q === 'low' || q === 'high' ? q : 'auto'; } catch { return 'auto'; } };
 
 const STEP_MS = 220;
+
+/** standing on the plot, or right next to it */
+const atPlot = (p: { x: number; y: number }) => p.x >= PLOT.x - 1 && p.x <= PLOT.x + PLOT.w && p.y >= PLOT.y - 1 && p.y <= PLOT.y + PLOT.h;
+const fmtTime = (ms: number) => { const m = Math.ceil(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
 
 export default function KhetiScreen() {
   const nav = useGameNav();
@@ -49,6 +63,14 @@ export default function KhetiScreen() {
   const stepStartRef = useRef(0);
   const openRef = useRef<SpotId | null>(null);
   openRef.current = open;
+  const [tool, setTool] = useState<Tool | null>(null);
+  const [crop, setCrop] = useState<string | null>(null);
+  const [seedPick, setSeedPick] = useState(false);
+  const [selected, setSelected] = useState(-1);
+  const selectedRef = useRef(-1);
+  selectedRef.current = selected;
+  const [toast, setToast] = useState<string | null>(null);
+  const [, setClock] = useState(0);
 
   /** Change the world, keep it, and redraw the parts of the screen that show it. */
   const update = useCallback((fn: (w: WorldState) => void, now = false) => {
@@ -71,6 +93,25 @@ export default function KhetiScreen() {
     return () => { alive = false; };
   }, []);
 
+  // the farm grows with real time: catch up now and every minute
+  const grow = useCallback(() => {
+    const now = Date.now();
+    const f = worldRef.current.farm;
+    if (untilNextDay(f, now) > 0) return 0;
+    let days = 0;
+    update((w) => { days = catchUp(w.farm, now); });
+    return days;
+  }, [update]);
+  useEffect(() => {
+    if (!ready) return;
+    const days = grow();
+    if (days > 1) setToast(t('caughtUp', { n: days }));
+    const id = setInterval(() => { grow(); setClock((c) => c + 1); }, 60_000);
+    return () => clearInterval(id);
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(null), 3500); return () => clearTimeout(id); }, [toast]);
+
   // the picture
   useEffect(() => {
     const cv = canvasRef.current;
@@ -91,12 +132,12 @@ export default function KhetiScreen() {
   const view = useCallback((): View => ({
     player: floatRef.current,
     target: targetRef.current,
-    light: 1,
+    light: daylight(),
     rain: 0,
     zoom: zoomRef.current,
-    plot: Array.from({ length: 24 }, () => EMPTY_BED),
+    plot: worldRef.current.farm.beds.map(bedLook),
     trials: Array.from({ length: 6 }, () => EMPTY_BED),
-    selected: -1,
+    selected: selectedRef.current,
     palette: VILLAGE,
     people: [],
     pond: 0.5,
@@ -142,12 +183,26 @@ export default function KhetiScreen() {
     targetRef.current = path.length ? path[path.length - 1] : null;
   }, []);
 
+  const say = (res: Result) => setToast(t(res.key, res.vars));
+  const work = (i: number) => {
+    if (!tool) { setSelected((s) => (s === i ? -1 : i)); return; }
+    let res: Result = { ok: false, key: '' };
+    update((w) => { res = applyTool(w.farm, tool, i, crop ?? undefined); });
+    say(res);
+    setSelected(i);
+    if (tool === 'sow' && crop && !(worldRef.current.farm.seeds[crop] > 0)) { setCrop(null); setTool(null); }
+  };
+
   const onTap = (e: { clientX: number; clientY: number; currentTarget: HTMLCanvasElement }) => {
     const r = rendererRef.current;
     if (!r || openRef.current) return;
     const box = e.currentTarget.getBoundingClientRect();
     const tile = r.pick(e.clientX - box.left, e.clientY - box.top);
-    if (tile) walkTo(tile);
+    if (!tile) return;
+    const bed = plotIndex(tile.x, tile.y);
+    if (bed >= 0 && atPlot(worldRef.current.pos) && !walkRef.current.length) { work(bed); return; }
+    setSelected(-1);
+    walkTo(tile);
   };
 
   // keyboard: arrows or WASD step, Enter goes in, + and - zoom
@@ -165,6 +220,11 @@ export default function KhetiScreen() {
         const n = { x: p.x + step[0], y: p.y + step[1] };
         if (walkable(n.x, n.y)) { walkRef.current = [n]; stepStartRef.current = 0; }
         return;
+      }
+      if (atPlot(worldRef.current.pos)) {
+        const n = Number(e.key);
+        if (n >= 1 && n <= TOOLS.length) { const id = TOOLS[n - 1].id; if (id === 'sow' && !crop) setSeedPick(true); else setTool(id); return; }
+        if (e.key === 'Escape') { setTool(null); setSelected(-1); return; }
       }
       if (e.key === 'Enter' || e.key === ' ') { const s = spotNear(worldRef.current.pos.x, worldRef.current.pos.y); if (s) { e.preventDefault(); setOpen(s.id); } }
       if (e.key === '+' || e.key === '=') changeZoom(-1);
@@ -200,7 +260,17 @@ export default function KhetiScreen() {
           <button onClick={() => changeZoom(-1)} aria-label="Zoom in" className="w-10 h-10 rounded-full bg-black/50 flex items-center justify-center" disabled={zoom <= 4}><Plus className="w-4 h-4" /></button>
           <button onClick={() => changeZoom(1)} aria-label="Zoom out" className="w-10 h-10 rounded-full bg-black/50 flex items-center justify-center" disabled={zoom >= 11}><Minus className="w-4 h-4" /></button>
         </div>
-        {near && !open && (
+        {toast && <div className="absolute left-1/2 -translate-x-1/2 top-3 max-w-[90%] px-4 py-2 rounded-2xl bg-black/80 text-sm text-center" role="status">{toast}</div>}
+        {selected >= 0 && !open && (
+          <div className="absolute left-3 top-16"><BedCard t={t} bed={world.farm.beds[selected]} n={selected + 1} /></div>
+        )}
+        {atPlot(world.pos) && !open && (
+          <div className="absolute left-1/2 -translate-x-1/2 bottom-[max(env(safe-area-inset-bottom),1rem)] flex flex-col items-center gap-1">
+            <FarmBar t={t} tool={tool} onTool={setTool} crop={crop} onPickSeed={() => setSeedPick(true)} />
+            <p className="text-[11px] text-white/60 bg-black/50 rounded-full px-3 py-0.5">{t('worldDay', { n: world.farm.day })} · {t('nextDay', { t: fmtTime(untilNextDay(world.farm, Date.now())) })}</p>
+          </div>
+        )}
+        {near && !open && near.id !== 'plot' && !atPlot(world.pos) && (
           <div className="absolute left-1/2 -translate-x-1/2 bottom-[max(env(safe-area-inset-bottom),1rem)] flex items-center gap-3 px-4 py-3 rounded-2xl bg-black/75 border border-white/10">
             <span className="text-2xl" aria-hidden>{near.emoji}</span>
             <span className="font-semibold">{t(`spot_${near.id}`)}</span>
@@ -210,12 +280,18 @@ export default function KhetiScreen() {
       </div>
 
       <Sheet open={!!open} title={open ? t(`spot_${open}`) : ''} emoji={open ? near?.emoji : undefined} onClose={() => setOpen(null)}>
-        {open && (
+        {open === 'home' && <StoreList t={t} farm={world.farm} />}
+        {open && open !== 'home' && (
           <div className="space-y-3 text-sm text-white/80">
             <p>{t(`about_${open}`)}</p>
             <p className="text-white/50">{t('soon')}</p>
           </div>
         )}
+      </Sheet>
+
+      <Sheet open={seedPick} title={t('pickSeed')} emoji="🌱" onClose={() => setSeedPick(false)}>
+        <SeedPicker t={t} farm={world.farm} onPick={(c) => { setCrop(c); setTool('sow'); setSeedPick(false); }} />
+        <p className="text-xs text-white/50 mt-3">{t('timeNote')}</p>
       </Sheet>
 
       <Sheet open={settingsOpen} title={t('settings')} onClose={() => setSettingsOpen(false)}>
