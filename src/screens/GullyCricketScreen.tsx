@@ -28,7 +28,7 @@ import { cachedAll, gullyOpen, highestDone, levelOpen, loadAll, nextInGully, sav
 import { GullySound, loadSound, saveSound } from '../lib/gully/sound';
 import { T as GT, useGullyT } from '../lib/gully/i18n';
 import type { Renderer, View } from '../lib/gully/view';
-import { afterBall, preBall, tellLine, type Line } from '../lib/gully/commentary';
+import { afterBall, preLines, resetCommentary, tellLine, type Line } from '../lib/gully/commentary';
 
 import { create2D } from '../lib/gully/render2d';
 import { loadKit, unlockForOver, usableKit, type Kit, type Unlock } from '../lib/gully/gear';
@@ -291,6 +291,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
     }
     // a short replay of your best shot, from the side, before the card (not for people who turned motion down)
     if (!reducedMotion()) playReplay(0.9);
+    sound().stopBed();
     sound().end(stars);
     if (isGroup) {
       // group challenges pay no coins and save nothing on the server: the board lives in the link
@@ -313,7 +314,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
     ball.current = { index, start: now() + PRE_BALL, outcome: null, outcomeAt: 0, swingAt: null, bounced: false, steps: 0 };
     pressAt.current = null;
     stepRef.current = false; setStepping(false); showAim(0);
-    if (over) { const tell = tellLine(over, over.deliveries[index]); setCom([preBall(over, stateRef.current), ...(tell ? [tell] : [])]); }
+    if (over) { if (index === 0) resetCommentary(); else sound().laneMoment(over.gully, over.id + index * 3); const tell = tellLine(over, over.deliveries[index]); setCom([...preLines(over, stateRef.current), ...(tell ? [tell] : [])]); }
   };
 
   const start = useCallback(() => {
@@ -323,6 +324,8 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
     if (!isGroup && !isNets) scorePlay.beginSession();
     nets.current = { balls: 0, perfect: 0, fours: 0, sixes: 0, outs: 0 }; setNetsView(nets.current);
     setPhase('playing');
+    // the lane's own sounds: the murmur, and rain or waves (round 10)
+    if (over) sound().startBed(over.gully);
     startBall(0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [over, scorePlay]);
@@ -340,8 +343,8 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
     stateRef.current = addBall(over, stateRef.current, o);
     setState(stateRef.current);
     const s = sound();
-    if (at !== null && o.how !== 'miss' && o.how !== 'bowled' && o.how !== 'stumped') { s.bat(o.q); buzz(o.how === 'edge' ? 6 : 14); }
-    if (o.how === 'defended') window.setTimeout(() => s.bat(0.15), Math.max(0, (b.outcomeAt - when) * 1000));
+    if (at !== null && o.how !== 'miss' && o.how !== 'bowled' && o.how !== 'stumped') { s.bat(o.how === 'edge' ? Math.min(o.q, 0.2) : o.q, over.ball); buzz(o.how === 'edge' ? 6 : 14); }
+    if (o.how === 'defended') window.setTimeout(() => s.bat(0.15, over.ball), Math.max(0, (b.outcomeAt - when) * 1000));
     const hitW = over.window + kit.bat.feel.window;
     const perfect = o.err !== null && o.how !== 'miss' && o.how !== 'bowled' && o.how !== 'stumped' && Math.abs(o.err) < hitW * 0.15;
     const finished = noteTasks({ ball: { runs: o.runs, six: o.how === 'six', four: o.runs === 4 && !o.noBall, perfect, aimed: Math.abs(extra.aim ?? 0) > 0.15, stepped: !!extra.step, nets: isNets } });
@@ -358,6 +361,8 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
       if (o.how === 'bowled' || o.how === 'stumped') s.stumps();
       if (o.how === 'window') s.glass();
       if (o.out) s.out(); else if (o.runs >= 4) s.cheer(o.runs === 6);
+      // the dog gives chase along the ground, barking
+      if (!o.out && (o.how === 'four' || o.how === 'side' || o.how === 'ground' || o.how === 'blocked' || o.how === 'short')) window.setTimeout(() => s.bark(), 250);
     }, Math.min(900, hitTime(o) * 600));
     const name = o.catcher !== undefined ? over.fielders[o.catcher]?.name ?? '' : '';
     const obj = o.object !== undefined ? t(`obj_${over.objects?.[o.object]?.kind}`) : '';
@@ -390,6 +395,13 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
     return () => { cancelled = true; window.removeEventListener('resize', onResize); rendererRef.current?.dispose(); rendererRef.current = null; };
   }, [open, over]);
   useEffect(() => () => { soundRef.current?.dispose(); soundRef.current = null; }, []);
+  // the lane's sounds only play during an over, and go quiet while the app is in the background
+  useEffect(() => { if (phase !== 'playing') soundRef.current?.stopBed(); }, [phase]);
+  useEffect(() => {
+    const vis = () => { if (document.hidden) soundRef.current?.stopBed(); else if (phaseRef.current === 'playing' && over) soundRef.current?.startBed(over.gully); };
+    document.addEventListener('visibilitychange', vis);
+    return () => document.removeEventListener('visibilitychange', vis);
+  }, [over]);
 
   // the frame loop: run-up, the ball, the shot, and on to the next ball
   useEffect(() => {
@@ -404,10 +416,12 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
         const d = over.deliveries[b.index];
         const tt = tn - b.start;
         v.bowler = Math.max(0, tt / RUNUP);
+        // the murmur rises as the bowler runs in, and drops once the ball is bowled
+        soundRef.current?.runUp(v.bowler);
         // footsteps in the run-up, the bounce, and a ball nobody swung at
         if (tt > 0 && tt < RUNUP && Math.floor(tt / 0.22) > b.steps) { b.steps = Math.floor(tt / 0.22); if (b.steps > 1) sound().step(); }
         const u = (tt - RUNUP) / flightOf(d);
-        if (!b.bounced && u >= bounceShare(d)) { b.bounced = true; sound().bounce(); }
+        if (!b.bounced && u >= bounceShare(d)) { b.bounced = true; sound().bounce(over.ball); }
         // no swing: held still through the ball is a defence; out of your crease you have a little longer
         if (!b.outcome && tt > arrivalOf(d) + (over.window + kit.bat.feel.window) * (stepRef.current && spinny(d) ? 1.3 : 1) + 0.02) settle(null, false, tn, { defend: pressAt.current !== null, step: stepRef.current });
         v.step = stepRef.current ? Math.min(1, Math.max(0, (tt - RUNUP * 0.5) / (RUNUP * 0.5))) : 0;
@@ -569,8 +583,8 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
     setShareOpen(true);
   };
   const bestToBeat = group?.entries[0]?.score ?? beat;
-  // your last six of the over, for the clip
-  const lastSix = (() => { for (let i = state.results.length - 1; i >= 0; i--) if (state.results[i].how === 'six') return { over, index: i, outcome: state.results[i], look: { bat: kit.bat.colour, tape: kit.bat.tape, cap: kit.cap.colour || undefined, buddy: kit.buddy.shirt, buddyName: kit.buddy.name, me: kit.me } }; return null; })();
+  // your best shot of the over (round 10: any hit, not only a six), for the card's picture and the clip
+  const bestShot = (() => { const i = bestShotIndex(state.results); return i >= 0 ? { over, index: i, outcome: state.results[i], look: { bat: kit.bat.colour, tape: kit.bat.tape, cap: kit.cap.colour || undefined, buddy: kit.buddy.shirt, buddyName: kit.buddy.name, me: kit.me } } : null; })();
   const maxW = wicketsOf(over);
   const bw = anyBowler(over.bowler);
   return (
@@ -675,7 +689,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
       {result && shareLink && (
         <ShareGully open={shareOpen} onClose={() => setShareOpen(false)} onOpenVibes={() => navigate('/vibes?create=1')}
           id={String(over.id)} title={special ? t(special) : t('over', { n: fmt(levelNo) })} gully={t(`gully_${over.gully}`)} stars={result.stars} runs={state.runs} score={result.score}
-          balls={Array.from({ length: BALLS }, (_, i) => (state.results[i] ? dot(state.results[i]) : ''))} link={shareLink.link} linkText={shareLink.text} six={lastSix} />
+          balls={Array.from({ length: BALLS }, (_, i) => (state.results[i] ? dot(state.results[i]) : ''))} link={shareLink.link} linkText={shareLink.text} six={bestShot} />
       )}
 
       {phase === 'result' && result && (
@@ -741,7 +755,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
                 className="w-full mt-3 px-3 py-2 rounded-xl bg-white/10 text-white text-sm outline-none" />
             )}
             <button onClick={sendToGroup} className="w-full mt-2 py-2.5 rounded-2xl bg-sky-300 text-black text-sm font-black">👥 {isGroup ? (added ? t('groupSendAgain') : t('groupAddMe')) : t('groupSend')}</button>
-            {!isGroup && <button onClick={sendBeat} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📤 {t('share')}{lastSix ? ' · 🎬' : ''}</button>}
+            {!isGroup && <button onClick={sendBeat} className="w-full mt-2 py-2.5 rounded-2xl bg-white/10 text-white text-sm font-bold">📤 {t('share')}{bestShot ? ' · 🎬' : ''}</button>}
             <div className="flex gap-2 mt-3">
               <button onClick={start} className="flex-1 py-3 rounded-2xl bg-white/10 text-white font-bold text-sm">{t('replay')}</button>
               {state.won && nextOpen

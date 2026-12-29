@@ -11,19 +11,38 @@ import { getOver } from './levels';
 import type { OverDef } from './sim';
 export { saveFile, shareFile } from '../awaaz/clip';
 
-/** A square score card picture for chats, Vibes and status. */
-export async function scoreCard(o: { title: string; gully: string; stars: number; line: string; score: number; balls: string[] }): Promise<Blob> {
+/**
+ * A square score card picture for chats, Vibes and status. Round 10: with a
+ * picture of your best shot at the top (from clip.ts) when there is one.
+ */
+export async function scoreCard(o: { title: string; gully: string; stars: number; line: string; score: number; balls: string[]; shot?: CanvasImageSource | null; shotLabel?: string }): Promise<Blob> {
   const S = 1080;
   const c = document.createElement('canvas'); c.width = S; c.height = S;
   const g = c.getContext('2d')!;
   const bg = g.createLinearGradient(0, 0, 0, S);
   bg.addColorStop(0, '#7c2d12'); bg.addColorStop(1, '#1c1917');
   g.fillStyle = bg; g.fillRect(0, 0, S, S);
-  // a bat and a ball
-  g.save(); g.translate(S / 2 - 40, 300); g.rotate(-0.5);
-  g.fillStyle = '#d6a66a'; g.fillRect(-45, -60, 90, 300); g.fillStyle = '#111827'; g.fillRect(-14, -170, 28, 115);
-  g.restore();
-  g.fillStyle = '#ef4444'; g.beginPath(); g.arc(S / 2 + 140, 230, 48, 0, Math.PI * 2); g.fill();
+  if (o.shot) {
+    // your best shot, in a rounded frame, with its runs in a badge
+    const x = 60, y = 50, w = S - 120, h = 480, r = 36;
+    g.save();
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+    g.clip();
+    g.drawImage(o.shot, x, y, w, h);
+    g.restore();
+    g.strokeStyle = 'rgba(253,224,71,0.85)'; g.lineWidth = 6;
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); g.stroke();
+    if (o.shotLabel) {
+      g.fillStyle = '#fde047'; g.beginPath(); g.arc(x + w - 70, y + 70, 54, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#111827'; g.font = '900 50px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(o.shotLabel.slice(0, 3), x + w - 70, y + 88);
+    }
+  } else {
+    // a bat and a ball
+    g.save(); g.translate(S / 2 - 40, 300); g.rotate(-0.5);
+    g.fillStyle = '#d6a66a'; g.fillRect(-45, -60, 90, 300); g.fillStyle = '#111827'; g.fillRect(-14, -170, 28, 115);
+    g.restore();
+    g.fillStyle = '#ef4444'; g.beginPath(); g.arc(S / 2 + 140, 230, 48, 0, Math.PI * 2); g.fill();
+  }
   g.textAlign = 'center';
   g.fillStyle = '#ffffff'; g.font = '900 72px system-ui, sans-serif'; g.fillText('Gully Cricket Super Over', S / 2, 590);
   g.fillStyle = '#fde047'; g.font = '900 64px system-ui, sans-serif'; g.fillText(o.line.slice(0, 30), S / 2, 685);

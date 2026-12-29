@@ -1,7 +1,8 @@
 /**
  * Gully Cricket Super Over — sharing an over: send a link to a chat (a
  * "beat my score" link, or a group challenge with its board), a score card
- * picture, and a clip of your six, for chats, Vibes and status. Pictures and
+ * picture with your best shot in it, and a clip of your best shot (round 10:
+ * any hit, not only a six), for chats, Vibes and status. Pictures and
  * clips stay on the phone until the player shares them.
  */
 import { useState } from 'react';
@@ -9,7 +10,7 @@ import { createPortal } from 'react-dom';
 import { PulseSendSheet } from '../PulseSheets';
 import { setPendingVibeFile } from '../../lib/vibeHandoff';
 import { saveFile, scoreCard, shareFile } from '../../lib/gully/share';
-import { canMakeClips, makeSixClip } from '../../lib/gully/clip';
+import { canMakeClips, clipLabel, makeShotClip, shotPicture } from '../../lib/gully/clip';
 import { useGullyT } from '../../lib/gully/i18n';
 import type { Outcome, OverDef } from '../../lib/gully/sim';
 import type { KitLook } from '../../lib/gully/view';
@@ -19,7 +20,7 @@ export function ShareGully({ open, onClose, onOpenVibes, id, title, gully, stars
   id: string; title: string; gully: string; stars: number; runs: number; score: number; balls: string[];
   /** the link to send (beat my score, or a group challenge) and the message with it */
   link: string; linkText: string;
-  /** your last six of the over, for the clip */
+  /** your best shot of the over, for the card's picture and the clip */
   six?: { over: OverDef; index: number; outcome: Outcome; look?: KitLook } | null;
 }) {
   const { t } = useGullyT();
@@ -31,15 +32,18 @@ export function ShareGully({ open, onClose, onOpenVibes, id, title, gully, stars
   if (!open) return null;
 
   const makeCard = async () => {
-    try { setCard(new File([await scoreCard({ title, gully, stars, score, balls, line: t('scoreLine', { r: runs }) })], `gully-cricket-${id}.png`, { type: 'image/png' })); }
+    // the best shot's picture at the top of the card; the card still works without it
+    let shot: HTMLCanvasElement | null = null;
+    if (six) { try { shot = await shotPicture(six); } catch { shot = null; } }
+    try { setCard(new File([await scoreCard({ title, gully, stars, score, balls, line: t('scoreLine', { r: runs }), shot, shotLabel: six ? clipLabel(six.outcome) : undefined })], `gully-cricket-${id}.png`, { type: 'image/png' })); }
     catch { setNote(t('cardFailed')); }
   };
   const makeClip = async () => {
     if (!six) return;
     setMaking(0);
     try {
-      const b = await makeSixClip({ ...six, title, label: '6!', onProgress: (f) => setMaking(Math.round(f * 100)) });
-      setClip(new File([b], `gully-six-${id}.${b.type.includes('mp4') ? 'mp4' : 'webm'}`, { type: b.type }));
+      const b = await makeShotClip({ ...six, title, label: clipLabel(six.outcome), onProgress: (f) => setMaking(Math.round(f * 100)) });
+      setClip(new File([b], `gully-${six.outcome.how === 'six' ? 'six' : 'shot'}-${id}.${b.type.includes('mp4') ? 'mp4' : 'webm'}`, { type: b.type }));
     } catch { setNote(t('clipFailed')); }
     setMaking(null);
   };
@@ -64,7 +68,7 @@ export function ShareGully({ open, onClose, onOpenVibes, id, title, gully, stars
         </div>
         {six && canMakeClips() && (
           <div className="mt-3 rounded-2xl bg-white/5 border border-white/10 p-3">
-            <p className="text-white font-bold text-sm">🎬 {t('sixClip')}</p>
+            <p className="text-white font-bold text-sm">🎬 {t(six.outcome.how === 'six' ? 'sixClip' : 'shotClip')}</p>
             {clip ? actions(clip)
               : making !== null ? <p className="text-white/70 text-xs mt-3">{t('making', { n: making })}</p>
               : <button onClick={() => void makeClip()} className="w-full mt-3 py-2.5 rounded-xl bg-white/10 text-white text-sm font-bold">{t('makeClip')}</button>}
