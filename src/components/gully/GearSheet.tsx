@@ -6,8 +6,9 @@ import { useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { BATS, BUDDIES, CAPS, STICKERS, opened, overFor, saveKit, type Kit } from '../../lib/gully/gear';
 import { useGullyT } from '../../lib/gully/i18n';
+import { SKINS } from '../../lib/gully/people';
 
-type Tab = 'bats' | 'caps' | 'team' | 'stickers';
+type Tab = 'me' | 'bats' | 'caps' | 'team' | 'stickers';
 const fmt = (n: number) => n.toLocaleString('en-IN');
 
 function Bar({ value, label }: { value: number; label: string }) {
@@ -43,13 +44,31 @@ export function GearSheet({ kit, highest, onChange, onClose }: { kit: Kit; highe
           <button onClick={onClose} aria-label={t('back')} className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center"><X className="w-4 h-4 text-white" /></button>
         </div>
         <div className="flex gap-1.5 px-4 pb-2">
-          {(['bats', 'caps', 'team', 'stickers'] as Tab[]).map((x) => (
+          {(['me', 'bats', 'caps', 'team', 'stickers'] as Tab[]).map((x) => (
             <button key={x} onClick={() => setTab(x)} className={`px-3 py-1.5 rounded-full text-xs font-bold ${tab === x ? 'bg-white text-black' : 'bg-white/10 text-white/80'}`}>
-              {t(x === 'bats' ? 'tabBats' : x === 'caps' ? 'tabCaps' : x === 'team' ? 'tabTeam' : 'tabStickers')}
+              {t(x === 'me' ? 'tabMe' : x === 'bats' ? 'tabBats' : x === 'caps' ? 'tabCaps' : x === 'team' ? 'tabTeam' : 'tabStickers')}
             </button>
           ))}
         </div>
         <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--bottom-nav-h,0px)+1.25rem)] space-y-2">
+          {tab === 'me' && (
+            <div className="space-y-3">
+              <p className="text-white/55 text-xs">{t('meNote')}</p>
+              <div className="flex gap-2">
+                {([false, true] as const).map((w) => (
+                  <button key={String(w)} onClick={() => set({ ...kit, me: { woman: w, skin: kit.me?.skin ?? 3 } })} aria-pressed={(kit.me?.woman ?? false) === w}
+                    className={`flex-1 py-2.5 rounded-xl text-sm font-bold border ${(kit.me?.woman ?? false) === w ? 'bg-amber-300 text-black border-amber-300' : 'bg-white/5 text-white border-white/10'}`}>{t(w ? 'meWoman' : 'meMan')}</button>
+                ))}
+              </div>
+              <p className="text-white font-black text-sm">{t('meSkin')}</p>
+              <div className="flex flex-wrap gap-2">
+                {SKINS.map((c, i) => (
+                  <button key={c} onClick={() => set({ ...kit, me: { woman: kit.me?.woman ?? false, skin: i } })} aria-label={t('meSkinN', { n: i + 1 })} aria-pressed={(kit.me?.skin ?? 3) === i}
+                    className={`w-10 h-10 rounded-full border-2 ${(kit.me?.skin ?? 3) === i ? 'border-amber-300' : 'border-white/20'}`} style={{ background: c }} />
+                ))}
+              </div>
+            </div>
+          )}
           {tab === 'bats' && <p className="text-white/55 text-xs">{t('firstBatNote')}</p>}
           {tab === 'bats' && BATS.map((b) => row(b.id, got.bats.some((x) => x.id === b.id), kit.bat === b.id, () => set({ ...kit, bat: b.id }), b.emoji, (
             <>

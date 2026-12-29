@@ -6,6 +6,7 @@ import { endHOf, LANE, sideHOf, type OverDef } from './sim';
 import { gullyTheme } from './theme';
 import { anyBowler } from './maker';
 import { BALL_COLOUR, KID_COLOURS, type KitLook, type Renderer, type View } from './view';
+import { lookFor, myLook, type Look } from './people';
 
 export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook, size?: { w: number; h: number }, lefty = false): Renderer {
   const th = gullyTheme(over.gully);
@@ -27,13 +28,46 @@ export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook
   const quad = (pts: { x: number; y: number }[], fill: string) => {
     ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); for (const p of pts.slice(1)) ctx.lineTo(p.x, p.y); ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
   };
-  const kid = (x: number, y: number, colour: string, up = false) => {
-    const feet = pr(x, y, 0), head = pr(x, y, 1.25), s = feet.s;
-    ctx.fillStyle = '#1f2937'; ctx.fillRect(feet.x - s * 0.08, pr(x, y, 0.62).y, s * 0.16, feet.y - pr(x, y, 0.62).y);
-    ctx.fillStyle = colour; ctx.fillRect(feet.x - s * 0.16, pr(x, y, 1.1).y, s * 0.32, pr(x, y, 0.62).y - pr(x, y, 1.1).y);
-    if (up) { ctx.strokeStyle = '#c68642'; ctx.lineWidth = s * 0.06; ctx.beginPath(); ctx.moveTo(feet.x - s * 0.15, pr(x, y, 1.05).y); ctx.lineTo(feet.x - s * 0.25, pr(x, y, 1.6).y); ctx.moveTo(feet.x + s * 0.15, pr(x, y, 1.05).y); ctx.lineTo(feet.x + s * 0.25, pr(x, y, 1.6).y); ctx.stroke(); }
-    ctx.fillStyle = '#c68642'; ctx.beginPath(); ctx.arc(head.x, head.y, s * 0.13, 0, Math.PI * 2); ctx.fill();
+  /**
+   * A person, drawn flat but whole: legs in their trousers, shoes, a shirt
+   * or kurta, arms, a head with hair. `pose`: up (arms up), crouch, or a
+   * running step (a phase in radians).
+   */
+  const person = (x: number, y: number, look: Look, pose: { up?: boolean; crouch?: boolean; step?: number } = {}) => {
+    const f = pr(x, y, 0), s = f.s * look.height;
+    const low = pose.crouch ? 0.55 : 1;
+    const hipY = f.y - s * 0.9 * low, shY = f.y - s * (pose.crouch ? 1.0 : 1.42), headY = f.y - s * (pose.crouch ? 1.18 : 1.6);
+    const w = s * (look.woman ? 0.17 : 0.19) * look.build;
+    ctx.lineCap = 'round';
+    // legs
+    const st = pose.step !== undefined ? Math.sin(pose.step) * s * 0.18 : 0;
+    ctx.strokeStyle = look.bottom; ctx.lineWidth = s * 0.11;
+    ctx.beginPath(); ctx.moveTo(f.x - s * 0.06, hipY); ctx.lineTo(f.x - s * 0.08 - st, f.y - s * 0.05); ctx.moveTo(f.x + s * 0.06, hipY); ctx.lineTo(f.x + s * 0.08 + st, f.y - s * 0.05); ctx.stroke();
+    ctx.fillStyle = look.chappals ? look.skin : look.shoes;
+    ctx.fillRect(f.x - s * 0.15 - st, f.y - s * 0.06, s * 0.12, s * 0.06); ctx.fillRect(f.x + s * 0.03 + st, f.y - s * 0.06, s * 0.12, s * 0.06);
+    // body: a kurta falls to the knees
+    ctx.fillStyle = look.top;
+    const bottom = look.topKind === 'kurta' ? f.y - s * 0.45 * low : hipY + s * 0.04;
+    ctx.beginPath(); ctx.moveTo(f.x - w, shY); ctx.lineTo(f.x + w, shY); ctx.lineTo(f.x + w * (look.topKind === 'kurta' ? 1.25 : 0.9), bottom); ctx.lineTo(f.x - w * (look.topKind === 'kurta' ? 1.25 : 0.9), bottom); ctx.closePath(); ctx.fill();
+    if (look.dupatta) { ctx.strokeStyle = look.dupatta; ctx.lineWidth = s * 0.05; ctx.beginPath(); ctx.moveTo(f.x - w, shY); ctx.lineTo(f.x + w * 0.8, hipY); ctx.stroke(); }
+    // arms
+    ctx.strokeStyle = look.skin; ctx.lineWidth = s * 0.075;
+    ctx.beginPath();
+    if (pose.up) { ctx.moveTo(f.x - w, shY); ctx.lineTo(f.x - w - s * 0.12, shY - s * 0.5); ctx.moveTo(f.x + w, shY); ctx.lineTo(f.x + w + s * 0.12, shY - s * 0.5); }
+    else { ctx.moveTo(f.x - w, shY + s * 0.04); ctx.lineTo(f.x - w - s * 0.04 + st * 0.6, shY + s * 0.52); ctx.moveTo(f.x + w, shY + s * 0.04); ctx.lineTo(f.x + w + s * 0.04 - st * 0.6, shY + s * 0.52); }
+    ctx.stroke();
+    // head and hair
+    ctx.fillStyle = look.skin; ctx.beginPath(); ctx.ellipse(f.x, headY, s * 0.1, s * 0.12, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = look.cap ?? look.hair; ctx.beginPath(); ctx.ellipse(f.x, headY - s * 0.03, s * 0.105, s * 0.1, 0, Math.PI, Math.PI * 2); ctx.fill();
+    if (look.hairStyle === 'braid' || look.hairStyle === 'long') { ctx.fillStyle = look.hair; ctx.fillRect(f.x - s * 0.04, headY, s * 0.08, s * 0.3); }
+    if (look.hairStyle === 'bun') { ctx.fillStyle = look.hair; ctx.beginPath(); ctx.arc(f.x, headY - s * 0.13, s * 0.05, 0, Math.PI * 2); ctx.fill(); }
   };
+  const ME = myLook(kit?.me, kit?.cap);
+  const BUDDY = lookFor(kit?.buddyName ?? 'Raju', kit?.buddy ?? '#0891b2');
+  const BOWLER = lookFor(over.bowler);
+  const FIELD = over.fielders.map((f, i) => lookFor(f.name, KID_COLOURS[(over.id + i + 1) % KID_COLOURS.length]));
+  const KEEPER = lookFor(`keeper-${over.id % 7}`);
+  const UMPIRE: Look = { ...lookFor('Chakri Chacha'), topKind: 'kurta', top: '#f5f5f4', bottom: '#f5f5f4', hairStyle: 'grey', hair: '#9ca3af' };
 
   return {
     render(v: View) {
@@ -74,11 +108,14 @@ export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook
         if (ob.kind === 'puddle') { quad([pr(ob.x - ob.w / 2, y0, 0.01), pr(ob.x + ob.w / 2, y0, 0.01), pr(ob.x + ob.w / 2, y0 + ob.d, 0.01), pr(ob.x - ob.w / 2, y0 + ob.d, 0.01)], '#1e3a5f'); continue; }
         quad([pr(ob.x - ob.w / 2, y0, 0), pr(ob.x + ob.w / 2, y0, 0), pr(ob.x + ob.w / 2, y0, ob.h), pr(ob.x - ob.w / 2, y0, ob.h)], OBJ[ob.kind] ?? '#78716c');
       }
-      // kids, far to near
-      over.fielders.map((f, i) => ({ f, i })).sort((a, b) => b.f.y - a.f.y).forEach(({ f, i }) => kid(f.x, f.y, KID_COLOURS[(over.id + i + 1) % KID_COLOURS.length], v.catcher === i));
+      // the people, far to near: the umpire, the bowler and your team-mate, the fielders
+      person(-1.1, LANE.pitch + 1.2, UMPIRE, { up: v.hit?.how === 'six' && v.hit.t > 0.7 });
       const run = Math.min(1, v.bowler);
       const bst = anyBowler(over.bowler).style;
-      kid(0.35, LANE.pitch + (bst === 'fast' ? 7 : bst === 'spin' || bst === 'slow' ? 3 : 5) * (1 - run), KID_COLOURS[over.id % KID_COLOURS.length]);
+      const runLen = bst === 'fast' ? 7 : bst === 'spin' || bst === 'slow' ? 3 : 5;
+      person(0.35, LANE.pitch + runLen * (1 - run), BOWLER, { step: v.bowler < 0.82 && v.bowler > 0 ? v.bowler * runLen * 5.5 : undefined });
+      person(1.0, LANE.pitch - 0.6 - run * 1.2, BUDDY, { up: !!v.cheer });
+      over.fielders.map((f, i) => ({ f, i })).sort((a, b) => b.f.y - a.f.y).forEach(({ f, i }) => person(f.x, f.y, FIELD[i], { up: v.catcher === i }));
       // ball and its shadow
       if (v.ball) {
         const g = pr(v.ball.x, v.ball.y, 0), b = pr(v.ball.x, v.ball.y, v.ball.h);
@@ -93,8 +130,8 @@ export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook
         const bot = pr(dx, -0.7, 0);
         ctx.beginPath(); ctx.moveTo(bot.x, bot.y); ctx.lineTo(top.x, top.y); ctx.stroke();
       }
-      kid(half - 0.7, -1.6, kit?.buddy ?? '#0891b2', !!v.cheer);
-      kid(-0.45, 0, '#f8fafc');
+      person(2.0, -1.0, KEEPER, { crouch: true, up: v.hit?.how === 'bowled' });
+      person(-0.42, 0, ME);
       const hand = pr(-0.3, 0.05, 0.95);
       const a = (v.loading ? -2.4 : -1.5) + v.swing * 3;
       const tip = pr(-0.3 + Math.sin(a) * 0.3, 0.05 - Math.sin(a) * 0.85, 0.95 - Math.cos(a) * 0.85);

@@ -1,6 +1,6 @@
 /**
  * Gully Cricket Super Over — your kit and your gully team. Something new
- * opens every 10 overs you win: a bat, a cap, a kid for your team or a
+ * opens every 10 overs you win: a bat, a cap, a team-mate or a
  * sticker for your bat. After those, every 10th over adds a trophy to your
  * shelf. Any bat you have opened can be picked before an over.
  *
@@ -47,7 +47,7 @@ export const STICKERS: Sticker[] = ['⭐', '⚡', '🔥', '🐯', '🦁', '🚀'
 export const ITEMS: Item[] = (() => {
   const out: Item[] = [];
   const bats = BATS.slice(1), caps = CAPS.slice(1), kids = BUDDIES.slice(1), stickers = [...STICKERS];
-  // a bat, a cap, a kid and a sticker in turn, while each lasts
+  // a bat, a cap, a team-mate and a sticker in turn, while each lasts
   while (bats.length || caps.length || kids.length || stickers.length) {
     if (bats.length) out.push({ kind: 'bat', item: bats.shift()! });
     if (caps.length) out.push({ kind: 'cap', item: caps.shift()! });
@@ -81,18 +81,21 @@ export function overFor(id: string): number | null {
   return i < 0 ? null : (i + 1) * 10;
 }
 
-export interface Kit { bat: string; cap: string; buddy: string; sticker: string | null }
+/** `me`: how you look in the lane (round 3): a man or a woman, and a skin tone (0 lightest to 6 darkest). */
+export interface Me { woman: boolean; skin: number }
+export interface Kit { bat: string; cap: string; buddy: string; sticker: string | null; me?: Me }
 const KEY = 'gully_kit_v1';
 export const DEFAULT_KIT: Kit = { bat: 'plank', cap: 'none', buddy: 'raju', sticker: null };
 export function loadKit(): Kit { try { return { ...DEFAULT_KIT, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return DEFAULT_KIT; } }
 export function saveKit(k: Kit) { try { localStorage.setItem(KEY, JSON.stringify(k)); } catch { /* ignore */ } }
 /** Your kit, with anything not opened yet swapped for the first one. */
-export function usableKit(k: Kit, highest: number): { bat: Bat; cap: Cap; buddy: Buddy; sticker: Sticker | null } {
+export function usableKit(k: Kit, highest: number): { bat: Bat; cap: Cap; buddy: Buddy; sticker: Sticker | null; me?: Me } {
   const o = opened(highest);
   return {
     bat: o.bats.find((b) => b.id === k.bat) ?? BATS[0],
     cap: o.caps.find((c) => c.id === k.cap) ?? CAPS[0],
     buddy: o.buddies.find((b) => b.id === k.buddy) ?? BUDDIES[0],
     sticker: o.stickers.find((s) => s.id === k.sticker) ?? null,
+    me: k.me && typeof k.me.woman === 'boolean' && Number.isInteger(k.me.skin) ? { woman: k.me.woman, skin: Math.max(0, Math.min(6, k.me.skin)) } : undefined,
   };
 }

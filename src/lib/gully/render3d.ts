@@ -11,32 +11,20 @@ import { endHOf, LANE, sideHOf, type OverDef } from './sim';
 import { gullyTheme } from './theme';
 import { anyBowler } from './maker';
 import { BALL_COLOUR, KID_COLOURS, type Renderer, type RenderOptions, type View } from './view';
+import { armsUp, crouch, fingerUp, lookFor, makeDog, makePerson, myLook, reach, ready, rest, stride, sulk, trot, waveFour, type MatFn } from './people';
 
 const lambert = (c: string) => new THREE.MeshLambertMaterial({ color: c });
 const P = (x: number, y: number, h = 0) => new THREE.Vector3(x, h, -y);
 
-interface Kid { g: THREE.Group; armL: THREE.Object3D; armR: THREE.Object3D }
-function makeKid(shirt: string, skin = '#c68642'): Kid {
-  const g = new THREE.Group();
-  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.62, 8), lambert('#1f2937'));
-  legs.position.y = 0.31; g.add(legs);
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.15, 0.5, 10), lambert(shirt));
-  body.position.y = 0.86; g.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10), lambert(skin));
-  head.position.y = 1.24; g.add(head);
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), lambert('#111827'));
-  hair.position.y = 1.26; g.add(hair);
-  const arm = () => {
-    const pivot = new THREE.Group(); pivot.position.y = 1.05;
-    const a = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.45, 6), lambert(skin));
-    a.position.y = -0.22; pivot.add(a); return pivot;
-  };
-  const armL = arm(); armL.position.x = -0.21; g.add(armL);
-  const armR = arm(); armR.position.x = 0.21; g.add(armR);
-  return { g, armL, armR };
-}
-
 export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderOptions): Renderer {
+  // one material per colour and kind of part, shared by everyone in the lane
+  const mats = new Map<string, THREE.Material>();
+  const mat: MatFn = (c, part) => {
+    const k = `${part}-${c}`;
+    let m = mats.get(k);
+    if (!m) { m = part === 'eye' ? new THREE.MeshBasicMaterial({ color: c }) : new THREE.MeshLambertMaterial({ color: c }); mats.set(k, m); }
+    return m;
+  };
   const th = gullyTheme(over.gully);
   const low = opts.quality === 'low';
   const half = over.lane.width / 2, end = over.lane.end;
@@ -225,40 +213,70 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
   const stumps = new THREE.Group();
   const sticks: THREE.Mesh[] = [];
   for (const x of [-0.11, 0, 0.11]) {
-    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.7, 6), lambert('#fbbf24'));
-    s.position.set(x, 0.35, 0); stumps.add(s); sticks.push(s);
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.7, 6), lambert('#fbbf24'));
+    st.position.set(x, 0.35, 0); stumps.add(st); sticks.push(st);
   }
+  const crate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.3), lambert('#a16207')); crate.position.set(0, 0.11, -0.12); stumps.add(crate);
   stumps.position.copy(P(0, -0.7)); scene.add(stumps);
+  // a second set (a few bricks) at the bowler's end
+  const bricks = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.45, 0.16), lambert('#b45309')); bricks.position.copy(P(0, LANE.pitch + 0.4, 0.22)); scene.add(bricks);
 
-  // the batter (side on) with a bat
-  const batter = makeKid('#f8fafc', '#a16207');
-  batter.g.position.copy(P(-0.45, 0)); batter.g.rotation.y = -Math.PI / 2; scene.add(batter.g);
-  const batPivot = new THREE.Group(); batPivot.position.copy(P(-0.3, 0.05, 0.95)); scene.add(batPivot);
+  // ---- the people. You bat side-on, chest to the off side (+x), the bowler on your left.
+  const detail: 0 | 1 = low ? 0 : 1;
   const kit = opts.kit ?? { bat: '#c8a165' };
-  const bat = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.85, 0.05), lambert(kit.bat));
-  bat.position.y = -0.45; batPivot.add(bat);
-  if (kit.tape) for (const y of [-0.25, -0.5, -0.75]) { const tp = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.05, 0.055), lambert(kit.tape)); tp.position.y = y; batPivot.add(tp); }
-  if (kit.cap) {
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), lambert(kit.cap));
-    cap.position.y = 1.28; batter.g.add(cap);
-    const peak = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 0.14), lambert(kit.cap)); peak.position.set(0, 1.29, 0.14); batter.g.add(peak);
-  }
-  // your team-mate waits by the wall and cheers the big hits
-  const buddy = makeKid(kit.buddy ?? '#0891b2');
-  buddy.g.position.copy(P(half - 0.7, -1.6)); buddy.g.rotation.y = Math.PI * 0.8; scene.add(buddy.g);
-  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.22, 6), lambert('#111827'));
-  grip.position.y = 0.05; batPivot.add(grip);
-
-  // the bowler, and the kids fielding
-  const bowler = makeKid(KID_COLOURS[over.id % KID_COLOURS.length]);
-  // a fast bowler runs in from far back; a spinner takes a few steps
+  const me = makePerson(myLook(kit.me, kit.cap), mat, 1);
+  const ME_X = -0.42;
+  me.root.rotation.y = Math.PI / 2; scene.add(me.root);
+  // the bat: a pivot at your hands (0 hanging down, minus lifts it behind you, plus swings it towards the bowler)
+  const batPivot = new THREE.Group(); scene.add(batPivot);
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.3, 8), lambert('#111827')); handle.position.y = -0.13; batPivot.add(handle);
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.56, 0.045), lambert(kit.bat)); blade.position.y = -0.56; batPivot.add(blade);
+  if (kit.tape) for (const y of [-0.38, -0.56, -0.74]) { const tp = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.045, 0.05), lambert(kit.tape)); tp.position.y = y; batPivot.add(tp); }
+  const gripTop = new THREE.Vector3(0, -0.03, 0), gripLow = new THREE.Vector3(0, -0.15, 0), handW = new THREE.Vector3();
+  // your team-mate: the non-striker at the bowler's end, who runs your runs with you
+  const buddy = makePerson(lookFor(kit.buddyName ?? 'Raju', kit.buddy ?? '#0891b2'), mat, detail);
+  const BUDDY = { x: 1.0, y: LANE.pitch - 0.6 };
+  scene.add(buddy.root);
+  // the bowler, who runs in from far back for a quick one and a few steps for a spinner
+  const bowler = makePerson(lookFor(over.bowler), mat, detail);
   const style = anyBowler(over.bowler).style;
   const runLen = style === 'fast' ? 7 : style === 'spin' || style === 'slow' ? 3 : 5;
-  scene.add(bowler.g);
+  scene.add(bowler.root);
+  // the fielders, each with their home spot
   const fielders = over.fielders.map((f, i) => {
-    const k = makeKid(KID_COLOURS[(over.id + i + 1) % KID_COLOURS.length]);
-    k.g.position.copy(P(f.x, f.y)); scene.add(k.g); return k;
+    const p = makePerson(lookFor(f.name, KID_COLOURS[(over.id + i + 1) % KID_COLOURS.length]), mat, detail);
+    scene.add(p.root);
+    return { p, home: { x: f.x, y: f.y }, at: { x: f.x, y: f.y }, face: Math.atan2(-f.x, f.y) };
   });
+  // the wicketkeeper, standing back and wide on the off side (so they never block your view of the ball)
+  const keeper = makePerson(lookFor(`keeper-${over.id % 7}`), mat, detail);
+  keeper.root.position.copy(P(2.0, -1.0)); keeper.root.rotation.y = Math.PI + 0.5; scene.add(keeper.root);
+  // the umpire: an uncle of the lane with his chai, behind the bowler's bricks
+  const umpire = makePerson({ ...lookFor('Chakri Chacha'), topKind: 'kurta', top: '#f5f5f4', bottom: '#f5f5f4', glasses: true, hairStyle: 'grey', hair: '#9ca3af' }, mat, detail);
+  umpire.root.position.copy(P(-1.1, LANE.pitch + 1.2)); scene.add(umpire.root);
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.025, 0.07, 8), lambert('#f8fafc')); cup.position.set(0, -0.05, 0.03); umpire.handR.add(cup);
+  // neighbours on the roofs, who cheer the big hits
+  const watchers: { p: ReturnType<typeof makePerson>; seed: number }[] = [];
+  if (SH < 4.5) for (const [side, y, name] of [[-1, 7, 'Sonu'], [1, 12, 'Dolly'], [-1, 18, 'Gattu'], [1, 21, 'Meenu']] as const) {
+    if (y > end - 2) continue;
+    const p = makePerson(lookFor(name), mat, 0);
+    p.root.position.copy(P(side * (half + 0.9), y, SH)); p.root.rotation.y = side === -1 ? Math.PI / 2 : -Math.PI / 2; p.root.scale.multiplyScalar(0.95);
+    scene.add(p.root); watchers.push({ p, seed: y });
+  }
+  // the aunty who comes to her window when the glass breaks
+  const aunty = makePerson({ ...lookFor('Bijli Bua'), topKind: 'kurta', top: '#be185d', hairStyle: 'bun', dupatta: '#facc15' }, mat, detail);
+  aunty.root.visible = false; scene.add(aunty.root);
+  // a street dog dozing by the wall, who chases balls along the ground
+  const dog = makeDog(mat, ['#b45309', '#78716c', '#e7e5e4', '#451a03'][over.id % 4]);
+  const DOG_HOME = { x: -half + 0.5, y: 3.2 };
+  const dogAt = { x: DOG_HOME.x, y: DOG_HOME.y };
+  dog.root.position.copy(P(DOG_HOME.x, DOG_HOME.y)); dog.root.rotation.y = Math.PI * 0.9; scene.add(dog.root);
+  let lastT = 0;
+  const towards = (from: { x: number; y: number }, to: { x: number; y: number }, step: number) => {
+    const dx = to.x - from.x, dy = to.y - from.y, d = Math.hypot(dx, dy);
+    if (d <= step) { from.x = to.x; from.y = to.y; return 0; }
+    from.x += (dx / d) * step; from.y += (dy / d) * step; return d;
+  };
 
   // the ball and its shadow on the ground
   const ball = new THREE.Mesh(new THREE.SphereGeometry(0.09, 14, 10), lambert(BALL_COLOUR[over.ball] ?? '#ef4444'));
@@ -285,30 +303,136 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
 
   return {
     render(v: View) {
-      // bowler: runs in from 6 m behind the far crease, lets go at 1, follows through
-      const run = Math.min(1, v.bowler);
-      const by = LANE.pitch + runLen * (1 - run) - (v.bowler > 1 ? Math.min(1, v.bowler - 1) * 1.2 : 0);
-      bowler.g.position.copy(P(0.35, by)); bowler.g.rotation.y = Math.PI;
-      const bob = v.bowler < 1 ? Math.abs(Math.sin(v.bowler * 18)) * 0.08 : 0;
-      bowler.g.position.y = bob;
-      bowler.armR.rotation.x = v.bowler < 0.8 ? Math.sin(v.bowler * 18) * 0.6 : v.bowler < 1.15 ? -Math.PI * ((v.bowler - 0.8) / 0.35) * 1.4 : -0.3;
-      bowler.armL.rotation.x = v.bowler < 1 ? -Math.sin(v.bowler * 18) * 0.6 : 0.2;
-      // fielders sway; a catcher puts their arms up
-      fielders.forEach((k, i) => {
-        const up = v.catcher === i;
-        k.g.rotation.y = Math.PI + Math.sin(v.t * 1.3 + i) * 0.15;
-        k.armL.rotation.z = up ? -2.6 : -0.15; k.armR.rotation.z = up ? 2.6 : 0.15;
-        k.g.position.y = up ? 0.15 : 0;
-      });
-      // bat: held back, swings through; a lofted shot swings up
-      // 0 = hanging down; minus lifts it behind the batter, plus swings it towards the bowler
+      const dt = Math.min(0.1, Math.max(0, v.t - lastT)); lastT = v.t;
+      const h = v.hit;
+      const runs = h && !h.out && h.runs > 0 && h.runs < 4 && h.how !== 'blocked' ? h.runs : 0;
+      // ---- you
+      rest(me);
+      let meY = 0;
+      if (runs && h) {
+        // running your runs: to the other end and (for 2) back
+        const legT = 1.15, done = h.t / legT;
+        meY = runs === 1 ? Math.min(1, done) * (LANE.pitch - 1.4) : (done <= 1 ? done : Math.max(0, 2 - done)) * (LANE.pitch - 1.4);
+        stride(me, h.t * 11, 1);
+        me.root.rotation.y = runs === 2 && done > 1 ? 0 : Math.PI;
+      } else {
+        me.root.rotation.y = Math.PI / 2;
+        // the stance: feet apart, knees soft, leaning over the bat, eyes on the bowler
+        me.hipL.rotation.z = 0.2; me.hipR.rotation.z = -0.16;
+        me.knL.rotation.x = 0.3; me.knR.rotation.x = 0.3; me.hipL.rotation.x = -0.15; me.hipR.rotation.x = -0.15;
+        me.hips.position.y = 0.89;
+        me.spine.rotation.x = 0.28;
+        me.neck.rotation.y = 0.5; me.head.rotation.y = 0.65; me.head.rotation.x = -0.15;
+        // the swing turns your shoulders through, and a big hit steps the front foot towards the bowler
+        me.spine.rotation.y = -0.25 + v.swing * 1.05 + (v.loading ? -0.15 : 0);
+        me.hipL.rotation.z = 0.2 + v.swing * 0.22;
+        if (h?.out && h.t > 0.5) sulk(me, Math.min(1, (h.t - 0.5) * 2));
+        if (h && !h.out && h.runs >= 4 && h.t > 0.6) { me.spine.rotation.x = 0.05; me.neck.rotation.x = -0.2; }
+      }
+      me.root.position.copy(P(ME_X, meY));
+      // the bat: held back, swings through; a lofted shot swings up
       const back = v.loading ? -2.4 : -1.5;
       const idle = v.swing > 0 ? 0 : Math.sin(v.t * 2.5) * 0.06;
-      batPivot.rotation.set(back + v.swing * (v.loading ? 4.4 : 3.0) + idle, 0, 0.35 - v.swing * 0.5);
-      batter.armR.rotation.x = -0.6 - v.swing * 0.8; batter.armL.rotation.x = -0.6 - v.swing * 0.8;
-      buddy.armL.rotation.z = v.cheer ? -2.6 + Math.sin(v.t * 12) * 0.3 : -0.15;
-      buddy.armR.rotation.z = v.cheer ? 2.6 - Math.sin(v.t * 12) * 0.3 : 0.15;
-      buddy.g.position.y = v.cheer ? Math.abs(Math.sin(v.t * 8)) * 0.2 : 0;
+      if (runs) {
+        batPivot.position.copy(P(ME_X + 0.2, meY + 0.1, 0.95)); batPivot.rotation.set(-0.6, 0, 0.3);
+      } else if (h && !h.out && h.runs >= 4 && h.t > 0.6) {
+        // a big hit: the bat goes up in the air
+        batPivot.position.copy(P(ME_X + 0.2, 0, 1.25)); batPivot.rotation.set(Math.PI - 0.2, 0, Math.sin(v.t * 8) * 0.2);
+      } else {
+        batPivot.position.copy(P(ME_X + 0.27, 0.05, 0.93));
+        batPivot.rotation.set(back + v.swing * (v.loading ? 4.4 : 3.0) + idle, 0, 0.35 - v.swing * 0.5);
+      }
+      // both hands on the handle
+      batPivot.updateMatrixWorld(true); me.root.updateMatrixWorld(true);
+      reach(me.shL, me.elL, batPivot.localToWorld(handW.copy(gripTop)));
+      reach(me.shR, me.elR, batPivot.localToWorld(handW.copy(gripLow)));
+
+      // ---- the bowler: runs in, lets go at 1, follows through
+      rest(bowler);
+      const run = Math.min(1, v.bowler);
+      const by = LANE.pitch + runLen * (1 - run) - (v.bowler > 1 ? Math.min(1, v.bowler - 1) * 1.2 : 0);
+      bowler.root.position.copy(P(0.35, by)); bowler.root.rotation.y = 0;
+      if (v.bowler > 0 && v.bowler < 0.82) stride(bowler, v.bowler * runLen * 5.5, style === 'fast' ? 1 : style === 'medium' ? 0.75 : 0.45);
+      else if (v.bowler >= 0.82 && v.bowler < 1.3) {
+        // the delivery: front arm up, bowling arm over the top
+        const u = Math.min(1, (v.bowler - 0.82) / 0.4);
+        bowler.shL.rotation.x = -2.6 + u * 2.4; bowler.shR.rotation.x = 0.6 - u * 4.4;
+        bowler.hipL.rotation.x = -0.5; bowler.knL.rotation.x = 0.2; bowler.hipR.rotation.x = 0.4 * u; bowler.knR.rotation.x = 0.6 * u;
+        bowler.spine.rotation.x = 0.1 + u * 0.5;
+      } else if (v.bowler >= 1.3) { bowler.spine.rotation.x = 0.3; bowler.shR.rotation.x = 0.3; }
+      bowler.neck.rotation.x = -0.1;
+
+      // ---- the non-striker backs up as the bowler runs in, runs with you, cheers the big hits
+      rest(buddy);
+      let byy = BUDDY.y - Math.min(1, v.bowler) * 1.2;
+      buddy.root.rotation.y = 0;
+      if (runs && h) {
+        const legT = 1.15, done = h.t / legT;
+        const along = runs === 1 ? Math.min(1, done) : done <= 1 ? done : Math.max(0, 2 - done);
+        byy = (BUDDY.y - 1.2) - along * (LANE.pitch - 2);
+        stride(buddy, h.t * 11 + 1, 1);
+        buddy.root.rotation.y = runs === 2 && done > 1 ? 0 : Math.PI;
+      } else if (v.cheer) { armsUp(buddy, 1, Math.sin(v.t * 12) * 0.3); buddy.hips.position.y = 0.93 + Math.abs(Math.sin(v.t * 8)) * 0.15; }
+      else if (v.bowler > 0.4 && v.bowler < 1.3) ready(buddy, 0.4);
+      buddy.root.position.copy(P(BUDDY.x, byy));
+
+      // ---- fielders: ready as the ball is bowled, then after the ball; the catcher's arms go up
+      fielders.forEach((f, i) => {
+        rest(f.p);
+        const up = v.catcher === i;
+        let moving = 0;
+        if (h && v.ball && !up && h.how !== 'six') {
+          // chase it a little, never far from their spot
+          const target = { x: Math.max(f.home.x - 2.5, Math.min(f.home.x + 2.5, v.ball.x)), y: Math.max(f.home.y - 3, Math.min(f.home.y + 3, v.ball.y)) };
+          moving = towards(f.at, target, dt * 4.2);
+        } else if (!h) moving = towards(f.at, f.home, dt * 2.5);
+        f.p.root.position.copy(P(f.at.x, f.at.y));
+        if (up) { armsUp(f.p, 1); f.p.hips.position.y = 1.05; f.p.root.rotation.y = f.face; }
+        else if (moving > 0.05) { stride(f.p, v.t * 12 + i, 0.8); if (v.ball) f.p.root.rotation.y = Math.atan2(v.ball.x - f.at.x, -(v.ball.y - f.at.y)) + Math.PI; }
+        else { f.p.root.rotation.y = f.face + Math.sin(v.t * 1.3 + i) * 0.1; if (v.bowler > 0.5 && v.bowler < 1.6) ready(f.p, 0.8); }
+      });
+
+      // ---- the wicketkeeper: crouched; up with the gloves when the ball comes through, an appeal when bowled
+      rest(keeper);
+      if (h?.how === 'bowled' && h.t > 0.3) { armsUp(keeper, 1); keeper.hips.position.y = 0.93; }
+      else if (h && (h.how === 'miss') && h.t > 0.2) { crouch(keeper, 0.5); keeper.shL.rotation.x = -1.5; keeper.shR.rotation.x = -1.5; }
+      else crouch(keeper, v.bowler > 0.3 ? 1 : 0.6);
+
+      // ---- the umpire: chai in hand, then the signal
+      rest(umpire);
+      umpire.elR.rotation.x = -1.6; umpire.shR.rotation.x = -0.25;
+      if (h && h.t > 0.7) {
+        if (h.how === 'six') armsUp(umpire, 1);
+        else if (h.runs === 4 && !h.out) waveFour(umpire, v.t);
+        else if (h.out) fingerUp(umpire, 1);
+      }
+
+      // ---- the neighbours on the roofs
+      watchers.forEach((w, i) => {
+        rest(w.p);
+        if (v.cheer || (h && h.runs >= 4 && h.t > 0.5)) { armsUp(w.p, 1, Math.sin(v.t * 10 + i) * 0.3); w.p.hips.position.y = 0.93 + Math.abs(Math.sin(v.t * 7 + i)) * 0.12; }
+        else { w.p.shL.rotation.x = -0.8; w.p.shR.rotation.x = -0.8; w.p.elL.rotation.x = -1.4; w.p.elR.rotation.x = -1.4; w.p.spine.rotation.x = 0.15; }
+      });
+
+      // ---- the aunty: out of her window, both arms going, when her glass breaks
+      if (v.glass) {
+        aunty.root.visible = true; rest(aunty);
+        // she stands inside her house and leans out of the broken window
+        aunty.root.position.copy(P(v.glass.side * (half + 0.32), v.glass.y, 0.3));
+        aunty.root.rotation.y = v.glass.side === -1 ? Math.PI / 2 : -Math.PI / 2;
+        armsUp(aunty, 0.7, Math.sin(v.t * 11) * 0.5); aunty.spine.rotation.x = 0.7; aunty.neck.rotation.x = -0.5;
+      } else aunty.root.visible = false;
+
+      // ---- the dog: up and after any ball along the ground, then back to its spot
+      const chase = h && v.ball && !h.out && (h.how === 'four' || h.how === 'side' || h.how === 'ground' || h.how === 'blocked' || h.how === 'short') && h.t > 0.25;
+      const dogTo = chase && v.ball ? { x: v.ball.x, y: v.ball.y - 0.6 } : DOG_HOME;
+      const dd = towards(dogAt, dogTo, dt * (chase ? 6.5 : 2.2));
+      dog.root.position.copy(P(dogAt.x, dogAt.y));
+      if (dd > 0.05) dog.root.rotation.y = Math.atan2(dogTo.x - dogAt.x, -(dogTo.y - dogAt.y));
+      trot(dog, v.t * 16, dd > 0.05 ? 1 : 0, v.t);
+      // asleep with its head down when nothing is happening
+      dog.head.rotation.x = dd > 0.05 || h ? 0 : 0.5;
+
       // stumps
       sticks.forEach((s, i) => { s.rotation.x = v.stumpsDown ? -0.9 - i * 0.2 : 0; s.rotation.z = v.stumpsDown ? (i - 1) * 0.5 : 0; });
       // windows: a broken one goes dark and drops glass

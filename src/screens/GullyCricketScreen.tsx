@@ -317,7 +317,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
     if (!cv || !open || !over) return;
     let cancelled = false;
     setLoading(true);
-    const look = { bat: kit.bat.colour, tape: kit.bat.tape, cap: kit.cap.colour || undefined, buddy: kit.buddy.shirt };
+    const look = { bat: kit.bat.colour, tape: kit.bat.tape, cap: kit.cap.colour || undefined, buddy: kit.buddy.shirt, buddyName: kit.buddy.name, me: kit.me };
     const season = !!seasonNow();
     const use2D = () => { if (!cancelled) { rendererRef.current = create2D(cv, over, look, undefined, lefty); setLoading(false); } };
     if (can3D()) {
@@ -380,6 +380,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
           const inSlow = slow && dt < hitTime(o);
           if (inSlow !== flags.current.slowMo) { flags.current.slowMo = inSlow; setSlowMo(inSlow); }
           v.ball = afterHit(o, d, Math.min(dt, hitTime(o)));
+          v.hit = { how: o.how, runs: o.runs, out: o.out, t: dt, dur: hitTime(o) };
           if (dt > hitTime(o) * 0.6) {
             if (o.runs >= 4) v.cheer = true;
             if (o.how === 'bowled') v.stumpsDown = true;
@@ -401,6 +402,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
         if (last?.glass) v.glass = last.glass;
         v.bowler = 1.6;
         v.cheer = s.won;
+        if (last) v.hit = { how: last.how, runs: last.runs, out: last.out, t: 9, dur: hitTime(last) };
       }
       rendererRef.current?.render(v);
       raf = requestAnimationFrame(frame);
@@ -475,7 +477,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
   };
   const bestToBeat = group?.entries[0]?.score ?? beat;
   // your last six of the over, for the clip
-  const lastSix = (() => { for (let i = state.results.length - 1; i >= 0; i--) if (state.results[i].how === 'six') return { over, index: i, outcome: state.results[i], look: { bat: kit.bat.colour, tape: kit.bat.tape, cap: kit.cap.colour || undefined, buddy: kit.buddy.shirt } }; return null; })();
+  const lastSix = (() => { for (let i = state.results.length - 1; i >= 0; i--) if (state.results[i].how === 'six') return { over, index: i, outcome: state.results[i], look: { bat: kit.bat.colour, tape: kit.bat.tape, cap: kit.cap.colour || undefined, buddy: kit.buddy.shirt, buddyName: kit.buddy.name, me: kit.me } }; return null; })();
   const maxW = wicketsOf(over);
   const bw = anyBowler(over.bowler);
   return (
@@ -612,7 +614,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
             )}
             {unlocked && (
               <div className="mt-3 rounded-2xl bg-amber-300/10 border border-amber-300/40 p-3 flex items-center gap-3 text-left">
-                <span className="text-3xl" aria-hidden="true">{unlocked.kind === 'trophy' ? '🏆' : unlocked.kind === 'bat' ? unlocked.item.emoji : unlocked.kind === 'sticker' ? unlocked.item.emoji : unlocked.kind === 'cap' ? '🧢' : '🧒'}</span>
+                <span className="text-3xl" aria-hidden="true">{unlocked.kind === 'trophy' ? '🏆' : unlocked.kind === 'bat' ? unlocked.item.emoji : unlocked.kind === 'sticker' ? unlocked.item.emoji : unlocked.kind === 'cap' ? '🧢' : '🙋'}</span>
                 <div>
                   <p className="text-amber-200 text-[11px] font-black">{t('newItem')}</p>
                   <p className="text-white font-bold text-sm">{unlocked.kind === 'trophy' ? t('unlockTrophy') : unlocked.kind === 'bat' ? t(`bat_${unlocked.item.id}`) : unlocked.kind === 'cap' ? t(`cap_${unlocked.item.id}`) : unlocked.kind === 'buddy' ? unlocked.item.name : t('sticker')}</p>
