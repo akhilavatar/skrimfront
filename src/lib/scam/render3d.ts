@@ -93,9 +93,9 @@ function beamTex(track: Tracker) {
   return track(new THREE.CanvasTexture(c));
 }
 
-export function create3D(canvas: HTMLCanvasElement, opts: { quality: 'medium' | 'high'; world: number; deskProp?: Prop }): ScamScene3D {
+export function create3D(canvas: HTMLCanvasElement, opts: { quality: 'medium' | 'high'; world: number; deskProp?: Prop; still?: boolean }): ScamScene3D {
   const q = opts.quality, hq = q === 'high';
-  const still = reducedMotion();
+  const still = reducedMotion() || !!opts.still;
   const room = roomFor(opts.world);
   let fx: ScamEffects = scamEffectsFor(q);
   const owned: { dispose(): void }[] = [];

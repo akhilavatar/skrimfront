@@ -10,8 +10,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from 'react-dom';
 import { ChevronLeft } from 'lucide-react';
 import { screenLabels, useScamT } from '../../lib/scam/i18n';
-import { pattern, render, type Item, type Kind } from '../../lib/scam/content';
-import { msgText } from '../../lib/scam/msgLangs';
+import { pattern, render, wording, type Item, type Kind } from '../../lib/scam/content';
+import { loadMore, moreLoaded, msgText } from '../../lib/scam/msgLangs';
 import { drawPhone, type PhoneView } from '../../lib/scam/draw';
 import { worldTheme } from '../../lib/scam/theme';
 import { dailyKey } from '../../lib/scam/maker';
@@ -26,7 +26,9 @@ type T = ReturnType<typeof useScamT>['t'];
 /** A message in the player's language (English where it isn't translated yet). */
 function useShow() {
   const { lang } = useScamT();
-  return useCallback((it: Item) => render(it, msgText(lang, it.pid, pattern(it.pid).from)), [lang]);
+  const [ready, setReady] = useState(() => moreLoaded(lang));
+  useEffect(() => { let on = true; if (!moreLoaded(lang)) void loadMore(lang).then((ok) => { if (on && ok) setReady(true); }); return () => { on = false; }; }, [lang]);
+  return useCallback((it: Item) => { void ready; return render(it, msgText(lang, it.pid, pattern(it.pid).from, it.vars.v, wording(it).from)); }, [lang, ready]);
 }
 
 function Shell({ title, onClose, children }: { title: string; onClose: () => void; children?: ReactNode }) {

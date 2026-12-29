@@ -324,6 +324,16 @@ export const T: Record<string, Row> = {
   desk_lamp: ['Lamp'],
   desk_diya: ['Diya'],
   desk_jars: ['Pickle jars'],
+  someEnglish: ['Messages in your language are new; a few may still show in English.'],
+  vibrate: ['Vibration'],
+  vibrateLine: ['A short buzz for right and wrong answers'],
+  readAloud: ['Read messages aloud'],
+  readAloudLine: ['Uses your phone\'s own voice, in your language when it has one'],
+  readAgain: ['Read again'],
+  lessMotion: ['Less movement'],
+  lessMotionLine: ['No sliding, shaking or flying phone'],
+  contrast: ['Higher contrast'],
+  contrastLine: ['Brighter text and stronger edges'],
 };
 
 // Hindi, Telugu, Tamil and Kannada (for a native speaker to check) join the English

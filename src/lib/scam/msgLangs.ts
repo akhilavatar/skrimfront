@@ -156,11 +156,36 @@ const FROM: Record<string, Record<L, string>> = {
 // round 3: the new world-1 messages
 Object.assign(M, M_FRESH1);
 
-export function msgText(lang: Lang, pid: string, from: string): MsgText | undefined {
+// round 10: worlds 2 to 10, every other wording and more sender lines, one file per language,
+// loaded only when that language is picked (English shows until it has loaded)
+type More = { M_MORE: Record<string, [string, string, string]>; MA_MORE: Record<string, [string, string]>; FROMS_MORE: Record<string, string> };
+const MORE: Partial<Record<L, More>> = {};
+const LOADERS: Record<L, () => Promise<More>> = {
+  hi: () => import('./msgMore.hi'), te: () => import('./msgMore.te'), ta: () => import('./msgMore.ta'), kn: () => import('./msgMore.kn'),
+};
+export const moreLoaded = (lang: Lang) => lang === 'en' || !!MORE[lang as L];
+/** Loads a language's messages for worlds 2 to 10; true when they are ready. */
+export async function loadMore(lang: Lang): Promise<boolean> {
+  if (lang === 'en' || MORE[lang as L]) return true;
+  const load = LOADERS[lang as L];
+  if (!load) return false;
+  try { MORE[lang as L] = await load(); return true; } catch { return false; }
+}
+
+/**
+ * A message in the player's language, or undefined to keep the English.
+ * `v` is the wording the round picked (round 3) and `wfrom` that wording's sender line.
+ */
+export function msgText(lang: Lang, pid: string, from: string, v?: string, wfrom?: string): MsgText | undefined {
   if (lang === 'en') return undefined;
-  const row = M[pid]?.[lang as L];
+  const l = lang as L, more = MORE[l];
+  const row = M[pid]?.[l] ?? more?.M_MORE[pid];
   if (!row) return undefined;
-  return { title: row[0], body: row[1], why: row[2], from: FROM[from]?.[lang as L] };
+  let body = row[1], why = row[2];
+  const alt = v && v !== '0' ? more?.MA_MORE[`${pid}#${v}`] : undefined;
+  if (alt) { body = alt[0]; if (alt[1]) why = alt[1]; }
+  const f = wfrom ?? from;
+  return { title: row[0], body, why, from: FROM[f]?.[l] ?? more?.FROMS_MORE[f] ?? FROM[from]?.[l] ?? more?.FROMS_MORE[from] };
 }
 /** Pattern ids that have all four Indian languages. */
 export const TRANSLATED = Object.keys(M);
