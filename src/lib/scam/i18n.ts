@@ -212,6 +212,12 @@ export const T: Record<string, Row> = {
   pic_high: ['3D best'],
   pic_no3d: ['This phone shows the normal picture.'],
   pic_lightOn: ['Light mode is on, so the plain phone shows.'],
+  spotted: ['Scam spotted!'],
+  spottedCheck: ['Good call: check first'],
+  rightSafe: ['Right, it\'s safe'],
+  streak: ['{n} in a row'],
+  streakBonus: ['+{p} streak bonus'],
+  bonusBar: ['Speed bonus for this message'],
 };
 
 // Hindi, Telugu, Tamil and Kannada (for a native speaker to check) join the English
