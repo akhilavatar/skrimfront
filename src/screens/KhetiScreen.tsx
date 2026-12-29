@@ -71,6 +71,14 @@
  * collected when you open your world. Share a picture of your farm in a chat,
  * on Vibes or anywhere, and take the pot challenge. "Friends may visit my
  * farm" in Settings turns visits off (lib/kheti/friendsApi.ts).
+ *
+ * Story and sound (round 12): the first time, Dadi tells in six short scenes
+ * how the plot became yours; on later days she greets you with a saying
+ * (lib/kheti/story.ts). Music, birds, rain and job sounds are made in code
+ * (lib/kheti/sound.ts) with a switch each in Settings. Cheap phones: Automatic
+ * picks the simple 2D picture on phones with 2 cores or 2 GB or less, and
+ * "Save battery" draws at most 30 pictures a second. Nothing draws or plays
+ * while the page is hidden.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, ChevronLeft, Minus, Plus, Settings, Users } from 'lucide-react';
@@ -111,10 +119,22 @@ import { create2D } from '../lib/kheti/render2d';
 import { Btn, Sheet } from '../components/kheti/Sheet';
 import { BedCard, FarmBar, SeedPicker, StoreList, TOOLS } from '../components/kheti/FarmBar';
 import { CROPS } from '../lib/kheti/crops';
+import { KhetiSound, loadSound, saveSound, TOOL_EFFECT, type SoundSettings } from '../lib/kheti/sound';
+import { STORY, sayingFor } from '../lib/kheti/story';
+import { indiaHour } from '../lib/kheti/look';
+import { indiaDateKey } from '../lib/kheti/calendar';
 
 type Quality = 'auto' | 'low' | 'high';
 const QKEY = 'kheti_quality';
 const loadQuality = (): Quality => { try { const q = localStorage.getItem(QKEY); return q === 'low' || q === 'high' ? q : 'auto'; } catch { return 'auto'; } };
+/** phones with 2 cores or 2 GB or less get the simple picture on Automatic */
+export const weakDevice = (): boolean => {
+  const n: any = typeof navigator !== 'undefined' ? navigator : {};
+  return (typeof n.hardwareConcurrency === 'number' && n.hardwareConcurrency <= 2) || (typeof n.deviceMemory === 'number' && n.deviceMemory <= 2);
+};
+const SAVER_KEY = 'kheti_saver';
+const SAY_KEY = 'kheti_saying_day';
+const loadSaver = (): boolean => { try { return localStorage.getItem(SAVER_KEY) === '1'; } catch { return false; } };
 
 const STEP_MS = 220;
 
@@ -136,6 +156,14 @@ export default function KhetiScreen() {
   const [near, setNear] = useState<Spot | null>(null);
   const [open, setOpen] = useState<SpotId | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [sound, setSound] = useState<SoundSettings>(loadSound);
+  const soundRef = useRef<KhetiSound | null>(null);
+  if (!soundRef.current) soundRef.current = new KhetiSound(sound);
+  const [saver, setSaver] = useState(loadSaver);
+  const saverRef = useRef(saver);
+  saverRef.current = saver;
+  const [scene, setScene] = useState(0);
+  const [saying, setSaying] = useState<string | null>(null);
   const [label, setLabel] = useState<{ px: number; py: number } | null>(null);
   // walking: the tiles still to walk, and the float position between tiles
   const walkRef = useRef<{ x: number; y: number }[]>([]);
@@ -217,6 +245,33 @@ export default function KhetiScreen() {
 
   useEffect(() => { void loadGate().then(setGateState); }, []);
 
+  // sound: starts on the first tap, follows time of day and rain, quiet while hidden
+  useEffect(() => {
+    const snd = soundRef.current!;
+    const first = () => snd.start();
+    window.addEventListener('pointerdown', first, { once: true });
+    window.addEventListener('keydown', first, { once: true });
+    const vis = () => snd.pause(document.hidden);
+    document.addEventListener('visibilitychange', vis);
+    const tick = () => snd.scene(indiaHour(), weatherAt(Date.now(), visitRef.current ?? worldRef.current.home).rain);
+    tick();
+    const id = setInterval(tick, 15000);
+    return () => { window.removeEventListener('pointerdown', first); window.removeEventListener('keydown', first); document.removeEventListener('visibilitychange', vis); clearInterval(id); snd.dispose(); };
+  }, []);
+  const pickSound = (s: SoundSettings) => { setSound(s); saveSound(s); soundRef.current?.setSettings(s); };
+  const pickSaver = (on: boolean) => { setSaver(on); try { localStorage.setItem(SAVER_KEY, on ? '1' : '0'); } catch { /* ignore */ } };
+
+  // Dadi's saying, once a day after the story
+  useEffect(() => {
+    if (!ready || !worldRef.current.welcomed) return;
+    const day = indiaDateKey(Date.now());
+    let seen = '';
+    try { seen = localStorage.getItem(SAY_KEY) || ''; } catch { /* ignore */ }
+    if (seen === day) return;
+    try { localStorage.setItem(SAY_KEY, day); } catch { /* ignore */ }
+    setSaying(sayingFor(day));
+  }, [ready]);
+
   // gifts friends left while you were away (round 11)
   useEffect(() => {
     if (!ready) return;
@@ -232,7 +287,7 @@ export default function KhetiScreen() {
         }
         for (const l of lines) addEntry(w.diary, { at: Date.now(), kind: 'gift', ref: l });
       }, true);
-      if (lines.length) setToast(t('giftsIn', { list: lines.join('; ') }));
+      if (lines.length) { setToast(t('giftsIn', { list: lines.join('; ') })); soundRef.current?.play('gift'); }
     }).catch(() => { /* offline or signed out: they wait on the server */ });
   }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -259,6 +314,7 @@ export default function KhetiScreen() {
       w.farm.seeds[seed] = (w.farm.seeds[seed] ?? 0) + CHECK_SEEDS;
     }, true);
     lastPassedRef.current = id;
+    soundRef.current?.play('pass');
     void learnScore.submitFinalScore(CHECK_POINTS);
   };
 
@@ -270,7 +326,7 @@ export default function KhetiScreen() {
     if (!cv) return;
     let cancelled = false;
     const use2D = () => { if (!cancelled) rendererRef.current = create2D(cv); };
-    if (quality !== 'low' && hasWebGL()) {
+    if (quality !== 'low' && hasWebGL() && !(quality === 'auto' && weakDevice())) {
       import('../lib/kheti/render3d').then(({ create3D }) => {
         if (cancelled) return;
         try { rendererRef.current = create3D(cv, { quality: quality === 'high' ? 'high' : 'medium' }); } catch { use2D(); }
@@ -324,8 +380,12 @@ export default function KhetiScreen() {
     let lastNear: string | null = null;
     let lastTeacher: string | null = null;
     let lastHost = false;
+    let lastDraw = 0;
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
+      if (document.hidden) return;
+      if (saverRef.current && !walkRef.current.length && now - lastDraw < 33) return;
+      lastDraw = now;
       const w = worldRef.current;
       const path = walkRef.current;
       if (path.length) {
@@ -367,6 +427,7 @@ export default function KhetiScreen() {
   const say = (res: Result) => setToast(t(res.key, res.vars));
   /** take the bus to a region's farm (or home with null) */
   const go = (region: number | null) => {
+    soundRef.current?.play('bus');
     setTravel(region ? t('goingTo', { region: t(`region_${region}`) }) : t('goingHome'));
     setTool(null); setSelected(-1); walkRef.current = []; targetRef.current = null;
     setTimeout(() => {
@@ -402,6 +463,7 @@ export default function KhetiScreen() {
       if (res.first) addEntry(w.diary, { at: Date.now(), kind: 'tried', ref: res.first });
       if (res.ok && ripeCrop) addEntry(w.diary, { at: Date.now(), kind: 'harvest', ref: ripeCrop, n: Number(res.vars?.kg ?? 0) });
     });
+    if (res.ok) soundRef.current?.play(TOOL_EFFECT[tool] ?? 'step');
     if (res.ok && off && crop) setToast(t('offSeason', { crop: CROPS[crop].name }));
     else say(res);
     if (res.ok) {
@@ -659,12 +721,44 @@ export default function KhetiScreen() {
           {t('openFarm')}
         </label>
         <p className="text-xs text-white/50 mt-1">{t('openFarmNote')}</p>
+        <p className="text-sm text-white/70 mt-5 mb-2">{t('sound')}</p>
+        {(['music', 'nature', 'effects'] as const).map((k) => (
+          <label key={k} className="flex items-center gap-3 mt-2 text-sm">
+            <input type="checkbox" checked={sound[k]} onChange={(e: any) => pickSound({ ...sound, [k]: !!e.target.checked })} className="w-5 h-5 accent-lime-500" />
+            {t(`snd_${k}`)}
+          </label>
+        ))}
+        <label className="flex items-center gap-3 mt-5 text-sm">
+          <input type="checkbox" checked={saver} onChange={(e: any) => pickSaver(!!e.target.checked)} className="w-5 h-5 accent-lime-500" />
+          {t('saver')}
+        </label>
+        <p className="text-xs text-white/50 mt-1">{t('saverNote')}</p>
+        <Btn small onClick={() => { setSettingsOpen(false); setScene(0); update((w) => { w.welcomed = false; }, true); }}>📖 {t('storyAgain')}</Btn>
         <p className="text-xs text-white/50 mt-4">{t('walkHint')}</p>
       </Sheet>
 
-      <Sheet open={ready && !world.welcomed} title={t('welcome_title')} emoji="👵🏽" onClose={() => update((w) => { w.welcomed = true; }, true)}>
-        <p className="text-sm text-white/80 mb-4">{t('welcome_body')}</p>
-        <Btn kind="main" onClick={() => update((w) => { w.welcomed = true; }, true)}>{t('welcome_go')}</Btn>
+      <Sheet open={ready && !world.welcomed} title={t('welcome_title')} emoji={STORY[scene]?.emoji ?? '👵🏽'} onClose={() => { setScene(0); update((w) => { w.welcomed = true; }, true); }}>
+        {(() => {
+          const sc = STORY[Math.min(scene, STORY.length - 1)];
+          const last = scene >= STORY.length - 1;
+          return (
+            <div className="space-y-4">
+              <div className="text-6xl text-center" aria-hidden>{sc.emoji}</div>
+              {sc.who === 'dadi' && <p className="text-xs uppercase tracking-wide text-lime-300">{t('t_dadi')}</p>}
+              <p className={`text-sm text-white/85 leading-relaxed ${sc.who === 'dadi' ? 'italic' : ''}`}>{t(sc.key)}</p>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-white/40 flex-1">{scene + 1} / {STORY.length}</span>
+                {!last && <Btn small onClick={() => { setScene(0); update((w) => { w.welcomed = true; }, true); }}>{t('skip')}</Btn>}
+                <Btn small kind="main" onClick={() => { soundRef.current?.start(); if (last) { setScene(0); update((w) => { w.welcomed = true; }, true); } else setScene(scene + 1); }}>{last ? t('welcome_go') : t('next')}</Btn>
+              </div>
+            </div>
+          );
+        })()}
+      </Sheet>
+
+      <Sheet open={!!saying && world.welcomed && !lessonId} title={t('t_dadi')} emoji="👵🏽" onClose={() => setSaying(null)}>
+        {saying && <p className="text-sm text-white/85 italic leading-relaxed mb-4">“{t(saying)}”</p>}
+        <Btn kind="main" onClick={() => setSaying(null)}>{t('sayingOk')}</Btn>
       </Sheet>
     </div>
   );
