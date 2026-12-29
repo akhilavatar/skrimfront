@@ -13,6 +13,8 @@ export interface BetaalToday {
   streak: number;
   best: number;
   secondChance: boolean;
+  /** Round 8, after you answer: how many answered tonight and the share who got it right (null until 20 have). Missing on an older server. */
+  stats?: null | { total: number; rightPct: number | null };
 }
 export interface BetaalAnswer extends BetaalToday { coinsAwarded: number; limitReached: boolean; balance: number }
 
@@ -83,4 +85,10 @@ export function sendTaleVote(taleId: number, choice: number): Promise<TaleVotes>
 export function voteShares(v: TaleVotes, minTotal = 10): number[] | null {
   if (v.total < minTotal) return null;
   return v.counts.map((c) => Math.round((c / v.total) * 100));
+}
+
+/** Round 8: your daily streak and the streaks of the people you follow. */
+export interface FriendStreak { rank: number; isMe: boolean; displayName: string | null; username: string | null; avatarUrl: string | null; streak: number }
+export function fetchFriendStreaks(): Promise<FriendStreak[]> {
+  return call<FriendStreak[]>('/games/betaal/friends');
 }

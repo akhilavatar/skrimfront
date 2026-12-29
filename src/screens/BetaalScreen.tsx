@@ -23,6 +23,7 @@ import { TalesView, type TalesText } from '../components/betaal/TalesView';
 import { PuzzlesView } from '../components/betaal/PuzzlesView';
 import { cachedAll, highestDone } from '../lib/betaal/progress';
 import { markPlayed } from '../lib/betaal/tales';
+import { milestonesReached, milestoneTonight, nextMilestone } from '../lib/betaal/milestones';
 import { allOf, loadKit, usableKit } from '../lib/betaal/looks';
 import { gameLink, readPuzzle, resultCard, resultLine, shareOut } from '../lib/betaal/share';
 import { StreakBoard } from '../components/betaal/StreakBoard';
@@ -153,7 +154,7 @@ export default function BetaalScreen() {
         <div ref={sceneBox} className="scroll-mt-2">
           {picture !== 'simple' && !fellBack
             ? <BetaalScene3D mood={mood} look={sceneLook} reading={!done && picked === null} picked={picture} bubble={bubble} onFallback={() => setFellBack(true)} />
-            : <BetaalScene mood={mood} look={sceneLook} reading={!done && picked === null} picked={!done && picked !== null} bubble={bubble} tiltLabel={t('tiltOn')} />}
+            : <BetaalScene mood={mood} look={sceneLook} reading={!done && picked === null} picked={!done && picked !== null} bubble={bubble} tree={today ? { lanterns: 0, bells: milestonesReached(today.best) * 2, ribbons: 0 } : undefined} tiltLabel={t('tiltOn')} />}
         </div>
 
         {today && (
@@ -210,6 +211,13 @@ export default function BetaalScreen() {
                   {done.saved && <p className="text-sm mt-1">{t('saved')}</p>}
                   {!done.correct && <p className="text-sm mt-1 font-semibold">{t('theAnswer', { a: today.riddle.choices[done.answer] })}</p>}
                   <p className="text-sm mt-1">{done.why}</p>
+                  {today.stats?.rightPct != null && <p className="text-sm mt-2 font-semibold">{t('nightPct', { p: today.stats.rightPct })}</p>}
+                  {(() => { const m = done.correct || done.saved ? milestoneTonight(today.streak) : null; return m ? <p className="text-sm mt-2 font-bold text-amber-700">🔔 {t('milestone', { n: m })}</p> : null; })()}
+                  {(() => { const n = nextMilestone(today.streak); return n && today.streak > 0 ? <p className="text-xs mt-1 text-[#7a5a3a]">{t('nextMilestone', { n, left: n - today.streak })}</p> : null; })()}
+                  <div className="grid grid-cols-2 gap-2 mt-3">
+                    <button onClick={() => { wake(); setTab('tales'); }} className="py-2 rounded-xl border-2 border-[#3b2a6a] text-[#3b2a6a] font-semibold text-sm">📖 {t('whileTale')}</button>
+                    <button onClick={() => { wake(); setTab('puzzles'); }} className="py-2 rounded-xl border-2 border-[#3b2a6a] text-[#3b2a6a] font-semibold text-sm">🧩 {t('whilePuzzles')}</button>
+                  </div>
                   {reward && reward.coinsAwarded > 0 && <p className="text-sm font-bold text-amber-700 mt-2">{t('coins', { n: reward.coinsAwarded })}</p>}
                   {reward?.limitReached && <p className="text-xs mt-1">{t('coinLimit')}</p>}
                   <button onClick={() => void shareDaily()} className="mt-3 w-full py-2 rounded-xl bg-[#3b2a6a] text-white font-semibold flex items-center justify-center gap-2"><Share2 className="w-4 h-4" />{t('share')}</button>
