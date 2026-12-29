@@ -1,6 +1,6 @@
 /**
  * Vikram aur Betaal — the opening story (shown the first time) and the
- * settings sheet (language, music, sounds).
+ * settings sheet (language, music, sounds, vibration).
  */
 import { useState } from 'react';
 import { LANGS, setLang, useBetaalT, type Lang } from '../../lib/betaal/i18n';
@@ -31,7 +31,7 @@ export function StorySheet({ onDone }: { onDone: () => void }) {
   );
 }
 
-export function SettingsSheet({ sound, onSound, onStory, onClose, picture, onPicture }: { picture?: PicturePref; onPicture?: (p: PicturePref) => void; sound: SoundSettings; onSound: (s: SoundSettings) => void; onStory: () => void; onClose: () => void }) {
+export function SettingsSheet({ sound, onSound, vibrate, onVibrate, onStory, onClose, picture, onPicture }: { picture?: PicturePref; onPicture?: (p: PicturePref) => void; sound: SoundSettings; onSound: (s: SoundSettings) => void; vibrate?: boolean; onVibrate?: (on: boolean) => void; onStory: () => void; onClose: () => void }) {
   const { lang, t } = useBetaalT();
   const row = (label: string, on: boolean, flip: () => void) => (
     <button onClick={flip} className="w-full flex items-center justify-between py-3 border-b border-[#d8c8a8]">
@@ -62,6 +62,7 @@ export function SettingsSheet({ sound, onSound, onStory, onClose, picture, onPic
         {picture && onPicture && !can3D() && <p className="text-[11px] text-[#7a5a3a] py-1">{t('pictureNeeds3d')}</p>}
         {row(t('music'), sound.music, () => onSound({ ...sound, music: !sound.music }))}
         {row(t('sound'), sound.effects, () => onSound({ ...sound, effects: !sound.effects }))}
+        {onVibrate && row(t('vibration'), vibrate ?? true, () => onVibrate(!(vibrate ?? true)))}
         <button onClick={onStory} className="w-full text-left py-3">{t('storyAgain')}</button>
         <button onClick={onClose} className="w-full mt-2 py-2 rounded-xl bg-[#2b1d12] text-[#f4ead2] font-semibold">{t('back')}</button>
       </div>

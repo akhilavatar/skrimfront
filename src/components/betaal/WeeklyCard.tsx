@@ -9,7 +9,7 @@ import { getLeaderboard, type LeaderboardEntry } from '../../lib/gamesApi';
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 
-export function WeeklyCard({ t, onRight, onWrong }: { t: T; onRight?: () => void; onWrong?: () => void }) {
+export function WeeklyCard({ t, onRight, onWrong, onPick }: { t: T; onRight?: () => void; onWrong?: () => void; onPick?: () => void }) {
   const [week, setWeek] = useState<BetaalWeek | null>(null);
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
@@ -58,7 +58,7 @@ export function WeeklyCard({ t, onRight, onWrong }: { t: T; onRight?: () => void
               const cls = done
                 ? i === done.answer ? 'bg-emerald-600 text-white border-emerald-700' : i === done.choice ? 'bg-rose-600 text-white border-rose-700' : 'bg-white/50 border-[#d8c8a8] opacity-70'
                 : picked === i ? 'bg-[#2b1d12] text-[#f4ead2] border-[#2b1d12]' : 'bg-white/70 border-[#d8c8a8]';
-              return <button key={i} disabled={!!done || busy} onClick={() => setPicked(i)} className={`text-left px-3 py-2 rounded-xl border-2 text-sm font-medium ${cls}`}><span className="mr-2 font-bold">{'ABCD'[i]}</span>{c}</button>;
+              return <button key={i} disabled={!!done || busy} onClick={() => { onPick?.(); setPicked(i); }} className={`text-left px-3 py-2 rounded-xl border-2 text-sm font-medium ${cls}`}><span className="mr-2 font-bold">{'ABCD'[i]}</span>{c}</button>;
             })}
           </div>
           {!done && <button disabled={picked === null || busy} onClick={() => void answer()} className="w-full mt-2 py-2 rounded-xl bg-[#3b2a6a] text-white font-bold disabled:opacity-40">{busy ? t('sending') : t('answer')}</button>}
