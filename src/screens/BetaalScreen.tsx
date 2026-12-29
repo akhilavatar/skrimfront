@@ -130,7 +130,8 @@ export default function BetaalScreen() {
         {tab === 'puzzles' && <PuzzlesView t={t} friendPuzzle={friendPuzzle} onSolvedCount={setSolved} onRight={() => wake().right()} onWrong={() => wake().laugh()} />}
 
         {tab === 'tonight' && <>
-        <div ref={sceneBox} className="scroll-mt-2"><BetaalScene mood={mood} look={sceneLook} /></div>
+        <div ref={sceneBox} className="scroll-mt-2"><BetaalScene mood={mood} look={sceneLook} reading={!done && picked === null} picked={!done && picked !== null}
+          bubble={!today ? '' : !done ? (picked === null ? t('bubbleAsk') : t('bubbleSure')) : done.correct ? t('bubbleRight') : t('bubbleWrong')} /></div>
 
         {today && (
           <div className="flex items-center justify-between mt-3 text-sm">
