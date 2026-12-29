@@ -17,7 +17,8 @@ import { loadPicture, pickPicture, savePicture, type PicturePref } from '../lib/
 import { BetaalApiError, fetchToday, sendAnswer, type BetaalAnswer, type BetaalToday } from '../lib/betaal/api';
 import { countdown, istDay, msToNextRiddle } from '../lib/betaal/time';
 import { useBetaalT, type Lang } from '../lib/betaal/i18n';
-import { BetaalSound, loadSound, saveSound, type SoundSettings } from '../lib/betaal/sound';
+import { BetaalSound, loadSound, saveSound, type SoundMood, type SoundSettings } from '../lib/betaal/sound';
+import { buzzRight, buzzTick, buzzWrong, loadVibrate, saveVibrate } from '../lib/betaal/feel';
 import { markStorySeen, SettingsSheet, StorySheet, storySeen } from '../components/betaal/BetaalSheets';
 import { TalesView, type TalesText } from '../components/betaal/TalesView';
 import { PuzzlesView } from '../components/betaal/PuzzlesView';
@@ -70,9 +71,24 @@ export default function BetaalScreen() {
   const [picturePref, setPicturePref] = useState<PicturePref>(loadPicture);
   const [picture, setPicture] = useState(pickPicture);
   const [fellBack, setFellBack] = useState(false);
+  const [vibrate, setVibrate] = useState(loadVibrate);
+  /** The sound mood (kept in a ref so a newly made sound starts in it). */
+  const soundMood = useRef<SoundMood>('walk');
   /** Sound can only start after a tap, so each tap makes sure it's running. */
-  const wake = useCallback(() => { if (!sfx.current) sfx.current = new BetaalSound(loadSound()); sfx.current.start(); return sfx.current; }, []);
+  const wake = useCallback(() => {
+    if (!sfx.current) { sfx.current = new BetaalSound(loadSound()); sfx.current.setMood(soundMood.current); }
+    sfx.current.start(); return sfx.current;
+  }, []);
   useEffect(() => () => sfx.current?.dispose(), []);
+  // silence and no timers while the app is in the background or the tab is hidden
+  useEffect(() => {
+    const onVis = () => { if (document.hidden) sfx.current?.pause(); else sfx.current?.resume(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+  /** A right or wrong answer anywhere in the game: sound and a little vibration. */
+  const onRight = useCallback(() => { wake().right(); buzzRight(); }, [wake]);
+  const onWrong = useCallback(() => { wake().laugh(); buzzWrong(); }, [wake]);
   const [tab, setTab] = useState<'tonight' | 'tales' | 'puzzles'>(friendPuzzle ? 'puzzles' : 'tonight');
   const [solved, setSolved] = useState(() => highestDone(cachedAll()));
   const kit = usableKit(loadKit(), solved);
@@ -98,7 +114,7 @@ export default function BetaalScreen() {
       setLoad({ state: 'ready', today: r });
       setReward({ coinsAwarded: r.coinsAwarded, limitReached: r.limitReached });
       markPlayed(r.day); // round 6: a night played opens one more tale
-      if (r.answered?.correct) wake().right(); else wake().laugh();
+      if (r.answered?.correct) onRight(); else onWrong();
       // bring the scene back into view so the player sees Betaal stay or fly off
       const reduce = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       sceneBox.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
@@ -122,11 +138,17 @@ export default function BetaalScreen() {
   const done = today?.answered ?? null;
   const mood: SceneMood = !done ? 'walk' : done.correct ? 'right' : 'wrong';
   const bubble = !today ? '' : !done ? (picked === null ? t('bubbleAsk') : t('bubbleSure')) : done.correct ? t('bubbleRight') : t('bubbleWrong');
+  // the night sounds follow the scene; while tonight's riddle waits, Betaal is asking
+  const moodNow: SoundMood = tab === 'tonight' && today && !done ? 'asking' : tab === 'tonight' ? mood : 'walk';
+  useEffect(() => { soundMood.current = moodNow; sfx.current?.setMood(moodNow); }, [moodNow]);
+  // soft tabla while an answer is picked but not yet sent
+  const holding = tab === 'tonight' && !!today && !done && picked !== null && !sending;
+  useEffect(() => { sfx.current?.tension(holding); }, [holding]);
 
   return (
     <>
     {storyOpen && <StorySheet onDone={() => { markStorySeen(); setStoryOpen(false); wake(); }} />}
-    {settingsOpen && <SettingsSheet picture={picturePref} onPicture={(p) => { savePicture(p); setPicturePref(p); setPicture(pickPicture()); setFellBack(false); }} sound={sound} onSound={(s) => { setSound(s); saveSound(s); wake().setSettings(s); }} onStory={() => { setSettingsOpen(false); setStoryOpen(true); }} onClose={() => setSettingsOpen(false)} />}
+    {settingsOpen && <SettingsSheet picture={picturePref} onPicture={(p) => { savePicture(p); setPicturePref(p); setPicture(pickPicture()); setFellBack(false); }} vibrate={vibrate} onVibrate={(on) => { setVibrate(on); saveVibrate(on); if (on) buzzTick(); }} sound={sound} onSound={(s) => { setSound(s); saveSound(s); wake().setSettings(s); }} onStory={() => { setSettingsOpen(false); setStoryOpen(true); }} onClose={() => setSettingsOpen(false)} />}
     <div className="min-h-screen bg-gradient-to-b from-[#0b1030] via-[#1b2350] to-[#2a2450] text-white pb-10">
       <div className="max-w-xl mx-auto px-4">
         <header className="flex items-center gap-2 py-3">
@@ -148,7 +170,7 @@ export default function BetaalScreen() {
         </div>
 
         {tab === 'tales' && <TalesView tt={talesText} lang={lang} />}
-        {tab === 'puzzles' && <PuzzlesView t={t} friendPuzzle={friendPuzzle} onSolvedCount={setSolved} onRight={() => { markPlayed(istDay()); wake().right(); }} onWrong={() => { markPlayed(istDay()); wake().laugh(); }} />}
+        {tab === 'puzzles' && <PuzzlesView t={t} friendPuzzle={friendPuzzle} onSolvedCount={setSolved} onRight={() => { markPlayed(istDay()); onRight(); }} onWrong={() => { markPlayed(istDay()); onWrong(); }} onPick={() => { wake().tap(); buzzTick(); }} />}
 
         {tab === 'tonight' && <>
         <div ref={sceneBox} className="scroll-mt-2">
@@ -188,7 +210,7 @@ export default function BetaalScreen() {
                     ? isAnswer ? 'bg-emerald-600 text-white border-emerald-700' : isMineWrong ? 'bg-rose-600 text-white border-rose-700' : 'bg-white/50 border-[#d8c8a8] opacity-70'
                     : picked === i ? 'bg-[#2b1d12] text-[#f4ead2] border-[#2b1d12]' : 'bg-white/70 border-[#d8c8a8] hover:bg-white';
                   return (
-                    <button key={i} disabled={!!done || sending} onClick={() => { wake().tap(); setPicked(i); }}
+                    <button key={i} disabled={!!done || sending} onClick={() => { wake().tap(); buzzTick(); setPicked(i); }}
                       className={`text-left px-3 py-2.5 rounded-xl border-2 font-medium transition ${cls}`}>
                       <span className="mr-2 font-bold">{'ABCD'[i]}</span>{c}
                     </button>
@@ -234,7 +256,7 @@ export default function BetaalScreen() {
             <p className="text-xs mt-2">{today.secondChance ? t('secondChance') : t('secondUsed')}</p>
           </div>
         )}
-        {today && <WeeklyCard t={t} onRight={() => wake().right()} onWrong={() => wake().laugh()} />}
+        {today && <WeeklyCard t={t} onRight={onRight} onWrong={onWrong} onPick={() => { wake().tap(); buzzTick(); }} />}
         {today && <StreakBoard t={t} />}
         </>}
       </div>

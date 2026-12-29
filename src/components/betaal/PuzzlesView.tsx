@@ -37,7 +37,7 @@ function useHighest() {
   return { all, refresh, highest: highestDone(all) };
 }
 
-export function PuzzlesView({ t, friendPuzzle, onSolvedCount, onRight, onWrong }: { t: T; friendPuzzle?: number | null; onSolvedCount?: (n: number) => void; onRight?: () => void; onWrong?: () => void }) {
+export function PuzzlesView({ t, friendPuzzle, onSolvedCount, onRight, onWrong, onPick }: { t: T; friendPuzzle?: number | null; onSolvedCount?: (n: number) => void; onRight?: () => void; onWrong?: () => void; onPick?: () => void }) {
   const { all, refresh, highest } = useHighest();
   const [tree, setTree] = useState(1);
   const [page, setPage] = useState(0);
@@ -47,7 +47,7 @@ export function PuzzlesView({ t, friendPuzzle, onSolvedCount, onRight, onWrong }
   useEffect(() => { onSolvedCount?.(highest); }, [highest, onSolvedCount]);
 
   if (playing !== null) {
-    return <PuzzlePlay key={playing} level={playing} t={t} all={all} onRight={onRight} onWrong={onWrong} fromFriend={playing === friendPuzzle}
+    return <PuzzlePlay key={playing} level={playing} t={t} all={all} onRight={onRight} onWrong={onWrong} onPick={onPick} fromFriend={playing === friendPuzzle}
       onDone={() => refresh()} onMap={() => { setPlaying(null); refresh(); }}
       onNext={() => setPlaying(Math.min(tree * TREE_SIZE, playing + 1))} />;
   }
@@ -111,7 +111,7 @@ function LooksPicker({ t, kit, highest, onKit }: { t: T; kit: Kit; highest: numb
   return <div className="rounded-2xl bg-white/5 p-3 mt-2">{row('lantern')}{row('robe')}{row('face')}<p className="text-[11px] text-indigo-300 mt-2">{t('looksLine')}</p></div>;
 }
 
-function PuzzlePlay({ level, t, all, onDone, onMap, onNext, onRight, onWrong, fromFriend }: { level: number; t: T; all: TreeProgress; onDone: () => void; onMap: () => void; onNext: () => void; onRight?: () => void; onWrong?: () => void; fromFriend?: boolean }) {
+function PuzzlePlay({ level, t, all, onDone, onMap, onNext, onRight, onWrong, onPick, fromFriend }: { level: number; t: T; all: TreeProgress; onDone: () => void; onMap: () => void; onNext: () => void; onRight?: () => void; onWrong?: () => void; onPick?: () => void; fromFriend?: boolean }) {
   // A puzzle a friend sent that isn't open on your own path is just for fun: no coins, nothing saved.
   const practice = !puzzleOpen(all, level);
   const [shareNote, setShareNote] = useState<string | null>(null);
@@ -130,6 +130,7 @@ function PuzzlePlay({ level, t, all, onDone, onMap, onNext, onRight, onWrong, fr
 
   const choose = (i: number) => {
     if (result || wrong.includes(i) || hidden.includes(i)) return;
+    onPick?.(); // round 9: a soft tick and buzz
     if (i === p.answer) {
       const secs = Math.round((Date.now() - started.current) / 1000) + hints * HINT_SECONDS;
       const stars = starsFor(triesUsed(wrong.length, hints), secs, p.par), score = scoreFor(stars, secs, p.par);
