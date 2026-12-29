@@ -16,13 +16,13 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, Lock, Settings, Star, Volume2, VolumeX } from 'lucide-react';
+import { ChevronLeft, HelpCircle, Lock, Settings, Star, Volume2, VolumeX } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { addBall, afterHit, arrivalOf, BALLS, bounceShare, flightOf, hitTime, incoming, LOFT_HOLD, newOver, resolve, RUNUP, scoreFor, spareBalls, starsFor, wicketsOf, type Outcome, type OverDef, type OverState } from '../lib/gully/sim';
 import { getOver, GULLY_SIZE, oversAvailable } from '../lib/gully/levels';
-import { anyBowler, dailyKey, dailyOver, weekKey, weeklyOver } from '../lib/gully/maker';
+import { anyBowler, dailyKey, dailyOver, netsOver, weekKey, weeklyOver } from '../lib/gully/maker';
 import { GULLIES, gullyTheme } from '../lib/gully/theme';
 import { cachedAll, gullyOpen, highestDone, levelOpen, loadAll, nextInGully, saveLevel, starsAt, UNLOCK_AFTER, type GullyProgress } from '../lib/gully/progress';
 import { GullySound, loadSound, saveSound } from '../lib/gully/sound';
@@ -34,7 +34,8 @@ import { create2D } from '../lib/gully/render2d';
 import { loadKit, unlockForOver, usableKit, type Kit, type Unlock } from '../lib/gully/gear';
 import { GearSheet } from '../components/gully/GearSheet';
 import { SettingsSheet } from '../components/gully/SettingsSheet';
-import { loadLight, loadQuality } from '../lib/gully/settings';
+import { buzz, loadLefty, loadLight, loadQuality, loadRing } from '../lib/gully/settings';
+import { HowToSheet } from '../components/gully/HowToSheet';
 import { ShareGully } from '../components/gully/ShareGully';
 import { addEntry, beatLink, groupLink, groupOver, loadGroup, loadMyName, readBeat, readGroup, saveGroup, saveMyName, type Group, type OverRef } from '../lib/gully/share';
 import { seasonNow } from '../lib/gully/season';
@@ -44,14 +45,14 @@ import { can3D, reducedMotion } from '../lib/threeD';
 const fmt = (n: number) => n.toLocaleString('en-IN');
 const HELP_KEY = 'gully_help_seen';
 const SEEN_KEY = 'gully_seen_v1';
-type Special = 'daily' | 'weekly' | 'group';
+type Special = 'daily' | 'weekly' | 'group' | 'nets';
 const specialKey = (w: Special) => (w === 'daily' ? `gully_daily_${dailyKey()}` : w === 'weekly' ? `gully_weekly_${weekKey()}` : 'gully_group_last');
 const specialStars = (w: Special) => { try { return Number(localStorage.getItem(specialKey(w)) || 0); } catch { return 0; } };
 /** New things in this over (lane objects, a special rule) the player hasn't been told about yet. */
 function newThings(o: OverDef): string[] {
   let seen: string[] = [];
   try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); } catch { /* ignore */ }
-  const here = [...new Set([...(o.gully > 1 ? [`gully${o.gully}`] : []), ...(o.objects ?? []).map((x) => x.kind), ...(o.rule ? [o.rule] : [])])];
+  const here = [...new Set([...(o.id >= 1 && o.id <= 3 ? [`tip${o.id}`] : []), ...(o.gully > 1 ? [`gully${o.gully}`] : []), ...(o.objects ?? []).map((x) => x.kind), ...(o.rule ? [o.rule] : [])])];
   return here.filter((k) => !seen.includes(k));
 }
 function markSeen(keys: string[]) {
@@ -126,6 +127,11 @@ function OverMap({ all, onPlay, onSpecial }: { all: GullyProgress; onPlay: (n: n
           <span className="flex-1"><span className="block text-white font-black text-sm">{t('kit')}</span><span className="block text-white/55 text-[11px]">{t(`bat_${myKit.bat.id}`)} · {myKit.buddy.name}{myKit.sticker ? ` · ${myKit.sticker.emoji}` : ''}</span></span>
           <span className="text-white/40 text-xs">›</span>
         </button>
+        <button onClick={() => onSpecial('nets')} className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 mb-3 flex items-center gap-3 text-left">
+          <span className="text-2xl" aria-hidden="true">🥅</span>
+          <span className="flex-1"><span className="block text-white font-black text-sm">{t('nets')}</span><span className="block text-white/55 text-[11px]">{t('netsLine')}</span></span>
+          <span className="text-white/40 text-xs">›</span>
+        </button>
         {kitOpen && <GearSheet kit={kit} highest={highestDone(all)} onChange={setKit} onClose={() => setKitOpen(false)} />}
         <div className="grid grid-cols-2 gap-2 mb-4">
           {(['daily', 'weekly'] as Special[]).map((w) => {
@@ -172,6 +178,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
   const { t } = useGullyT();
   const navigate = useNavigate();
   const isGroup = special === 'group';
+  const isNets = special === 'nets';
   // the SkrimChat tab bar would sit on top of the lane, and every swing is a tap
   useHideBottomTabs(true);
   // daily and weekly overs come from the gullies you have opened
@@ -184,6 +191,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
   const [over] = useState<OverDef | null>(() => {
     try {
       if (isGroup) { const g = loadGroup(); return g ? groupOver(g.ref) : null; }
+      if (isNets) return netsOver(Math.floor(Math.random() * 1000));
       return special === 'daily' ? dailyOver(dailyKey(), tier) : special === 'weekly' ? weeklyOver(weekKey(), tier) : getOver(levelNo);
     } catch { return null; }
   });
@@ -206,6 +214,14 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
   const [slowMo, setSlowMo] = useState(false);
   const flags = useRef({ lofting: false, slowMo: false });
   const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
+  const [howOpen, setHowOpen] = useState(false);
+  const [lefty] = useState(loadLefty);
+  const [ringOn] = useState(loadRing);
+  const ringRef = useRef<HTMLDivElement>(null);
+  const meterRef = useRef<HTMLDivElement>(null);
+  /** The nets: what you did this session (nothing is saved). */
+  const nets = useRef({ balls: 0, perfect: 0, fours: 0, sixes: 0, outs: 0 });
+  const [netsView, setNetsView] = useState(nets.current);
   const [soundOn, setSoundOn] = useState(loadSound);
   const soundRef = useRef<GullySound | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -250,7 +266,8 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
     if (!over) return;
     stateRef.current = newOver(); setState(stateRef.current);
     setResult(null); setToast(null);
-    if (!isGroup) scorePlay.beginSession();
+    if (!isGroup && !isNets) scorePlay.beginSession();
+    nets.current = { balls: 0, perfect: 0, fours: 0, sixes: 0, outs: 0 }; setNetsView(nets.current);
     setPhase('playing');
     startBall(0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -269,7 +286,13 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
     stateRef.current = addBall(over, stateRef.current, o);
     setState(stateRef.current);
     const s = sound();
-    if (at !== null && o.how !== 'miss' && o.how !== 'bowled') s.bat(o.q);
+    if (at !== null && o.how !== 'miss' && o.how !== 'bowled') { s.bat(o.q); buzz(o.how === 'edge' ? 6 : 14); }
+    window.setTimeout(() => { if (o.how === 'six') buzz([18, 50, 30, 50, 60]); else if (o.out) buzz(90); else if (o.runs >= 4) buzz([16, 40, 30]); }, Math.min(900, hitTime(o) * 600));
+    if (isNets) {
+      const n = nets.current, W = over.window + kit.bat.feel.window;
+      nets.current = { balls: n.balls + 1, perfect: n.perfect + (o.err !== null && o.how !== 'miss' && o.how !== 'bowled' && Math.abs(o.err) < W * 0.15 ? 1 : 0), fours: n.fours + (o.runs === 4 ? 1 : 0), sixes: n.sixes + (o.runs === 6 ? 1 : 0), outs: n.outs + (o.out ? 1 : 0) };
+      setNetsView(nets.current);
+    }
     window.setTimeout(() => {
       if (o.how === 'four' || o.how === 'wallFull' || o.how === 'side') s.wall();
       if (o.how === 'six') s.cheer(true);
@@ -296,11 +319,11 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
     setLoading(true);
     const look = { bat: kit.bat.colour, tape: kit.bat.tape, cap: kit.cap.colour || undefined, buddy: kit.buddy.shirt };
     const season = !!seasonNow();
-    const use2D = () => { if (!cancelled) { rendererRef.current = create2D(cv, over, look); setLoading(false); } };
+    const use2D = () => { if (!cancelled) { rendererRef.current = create2D(cv, over, look, undefined, lefty); setLoading(false); } };
     if (can3D()) {
       import('../lib/gully/render3d').then(({ create3D }) => {
         if (cancelled) return;
-        try { rendererRef.current = create3D(cv, over, { quality: quality(), kit: look, light, season }); setLoading(false); } catch { use2D(); }
+        try { rendererRef.current = create3D(cv, over, { quality: quality(), kit: look, light, season, lefty }); setLoading(false); } catch { use2D(); }
       }).catch(use2D);
     } else use2D();
     const onResize = () => rendererRef.current?.resize();
@@ -328,6 +351,25 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
         if (!b.bounced && u >= bounceShare(d)) { b.bounced = true; sound().bounce(); }
         if (!b.outcome && tt > arrivalOf(d) + over.window + 0.02) settle(null, false, tn);
         v.loading = pressAt.current !== null && tn - pressAt.current >= LOFT_HOLD && !b.outcome;
+        // the timing ring closes on the ball as it comes in; green when a swing now would be perfect
+        const ring = ringRef.current;
+        if (ring) {
+          const show = ringOn && !b.outcome && tt > RUNUP;
+          ring.style.opacity = show ? '1' : '0';
+          if (show) {
+            const left = arrivalOf(d) - tt, W = over.window + kit.bat.feel.window;
+            ring.style.transform = `scale(${1 + Math.max(0, Math.min(2.2, left * 2.6))})`;
+            ring.style.borderColor = Math.abs(left) < W * 0.15 ? '#a3e635' : Math.abs(left) < W ? '#fbbf24' : '#ffffffb0';
+          }
+        }
+        // the loft meter fills while you hold
+        const meter = meterRef.current;
+        if (meter) {
+          const held = pressAt.current !== null && !b.outcome ? Math.min(1, (tn - pressAt.current) / LOFT_HOLD) : 0;
+          meter.style.opacity = held > 0 ? '1' : '0';
+          meter.style.transform = `scaleY(${held})`;
+          meter.style.background = held >= 1 ? '#7dd3fc' : '#ffffffb0';
+        }
         if (v.loading !== flags.current.lofting) { flags.current.lofting = v.loading; setLofting(v.loading); }
         if (b.swingAt !== null) v.swing = Math.min(1, (tn - b.swingAt) / SWING_TIME);
         const o = b.outcome;
@@ -345,7 +387,11 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
             if (o.catcher !== undefined) v.catcher = o.catcher;
           }
           if (dt > hitTime(o) + AFTER_BALL * (slow ? SLOW_MO : 1)) {
-            if (stateRef.current.done) finish();
+            if (isNets) {
+              // the nets never end: a fresh six after every six, and on to the next ball
+              if (stateRef.current.done) { stateRef.current = newOver(); setState(stateRef.current); }
+              startBall((b.index + 1) % over.deliveries.length);
+            } else if (stateRef.current.done) finish();
             else startBall(b.index + 1);
           }
         } else if (tt >= RUNUP) v.ball = incoming(d, Math.min(1, u), over.ball);
@@ -366,13 +412,13 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
 
   // press to get ready, let go to swing (a longer hold lofts it)
   const press = useCallback((when: number) => {
-    if (help || intro.length || !over) return;
+    if (help || howOpen || intro.length || !over) return;
     if (phaseRef.current === 'ready') { start(); return; }
     if (phaseRef.current !== 'playing') return;
     const b = ball.current;
     if (!b || b.outcome || pressAt.current !== null) return;
     pressAt.current = when;
-  }, [help, intro, over, start]);
+  }, [help, howOpen, intro, over, start]);
   const letGo = useCallback((when: number) => {
     const b = ball.current, from = pressAt.current;
     pressAt.current = null;
@@ -438,13 +484,16 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
         <button onClick={onMap} aria-label={t('back')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center"><ChevronLeft className="w-5 h-5 text-white" /></button>
         <div className="flex-1 min-w-0">
           <p className="text-white font-black text-sm leading-tight drop-shadow">{special ? kindLabel : t('over', { n: fmt(levelNo) })}{!special && kindLabel ? ` · ${kindLabel}` : ''}</p>
-          <p className="text-white/85 text-[11px] leading-tight drop-shadow">{bw.emoji} {t('bowler', { name: over.bowler })} · {t(`style_${bw.style}`)} · {t(`ball_${over.ball}`)}</p>
+          <p className="text-white/85 text-[11px] leading-tight drop-shadow">{isNets ? t('netsLine') : <>{bw.emoji} {t('bowler', { name: over.bowler })} · {t(`style_${bw.style}`)} · {t(`ball_${over.ball}`)}</>}</p>
           {over.rule && <p className="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-amber-300 text-black text-[10px] font-black">{t(`rule_${over.rule}`)}</p>}
         </div>
-        <div className="px-3 py-1.5 rounded-xl bg-black/55 text-right">
-          <p className="text-amber-300 font-black text-sm leading-tight">{t('target', { n: over.target })}</p>
-          <p className="text-white text-[11px] leading-tight">{state.runs}/{state.wickets} · {t('wickets', { w: state.wickets, max: maxW })}</p>
-        </div>
+        {!isNets && (
+          <div className="px-3 py-1.5 rounded-xl bg-black/55 text-right">
+            <p className="text-amber-300 font-black text-sm leading-tight">{t('target', { n: over.target })}</p>
+            <p className="text-white text-[11px] leading-tight">{state.runs}/{state.wickets} · {t('wickets', { w: state.wickets, max: maxW })}</p>
+          </div>
+        )}
+        {phase !== 'playing' && <button onClick={() => setHowOpen(true)} aria-label={t('howToPlay')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center"><HelpCircle className="w-5 h-5 text-white" /></button>}
         <button onClick={toggleSound} aria-label={t('sound')} className="w-10 h-10 rounded-full bg-black/45 flex items-center justify-center">{soundOn ? <Volume2 className="w-5 h-5 text-white" /> : <VolumeX className="w-5 h-5 text-white" />}</button>
       </div>
 
@@ -478,9 +527,18 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
             )}
           </div>
         )}
+        {/* the timing ring: it closes onto the small circle as the ball reaches the bat */}
+        <div className="absolute left-1/2 bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] -translate-x-1/2 w-9 h-9 pointer-events-none" aria-hidden="true">
+          <div className="absolute inset-0 rounded-full border-2 border-white/40" />
+          <div ref={ringRef} className="absolute inset-0 rounded-full border-[3px] opacity-0 will-change-transform" />
+        </div>
+        {/* the loft meter: full (blue) means let go for a lofted shot */}
+        <div className="absolute left-[calc(50%+2rem)] bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] w-2 h-9 rounded-full bg-white/15 overflow-hidden pointer-events-none" aria-hidden="true">
+          <div ref={meterRef} className="absolute inset-0 origin-bottom opacity-0" style={{ transform: 'scaleY(0)' }} />
+        </div>
         {phase === 'ready' && !help && !intro.length && (
           <div className="absolute inset-x-0 bottom-28 text-center pointer-events-none">
-            <p className="inline-block px-4 py-2 rounded-2xl bg-black/60 text-white font-black">{t('tapToStart')}</p>
+            <p className="inline-block px-4 py-2 rounded-2xl bg-black/60 text-white font-black">{t(isNets ? 'netsStart' : 'tapToStart')}</p>
             <p className="text-white/85 text-xs mt-2 drop-shadow">{t('tapHint')}</p>
           </div>
         )}
@@ -488,8 +546,9 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
 
       {/* six balls: what each one went for */}
       <div className="absolute inset-x-0 bottom-0 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-2 flex flex-col items-center gap-1.5 z-10 pointer-events-none">
-        {phase === 'playing' && <p className="text-white text-xs font-bold drop-shadow">{t('need', { r: need, b: left })}</p>}
-        <div className="flex gap-1.5">
+        {phase === 'playing' && !isNets && <p className="text-white text-xs font-bold drop-shadow">{t('need', { r: need, b: left })}</p>}
+        {isNets && <p className="px-3 py-1 rounded-full bg-black/55 text-white text-xs font-bold">🥅 {t('netsStats', { b: netsView.balls, p: netsView.perfect, f: netsView.fours, s: netsView.sixes })}</p>}
+        <div className={`flex gap-1.5 ${isNets ? 'hidden' : ''}`}>
           {Array.from({ length: BALLS }, (_, i) => {
             const o = state.results[i];
             const txt = o ? dot(o) : '';
@@ -499,18 +558,8 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
         </div>
       </div>
 
-      {help && (
-        <div className="absolute inset-0 z-30 bg-black/70 flex items-end sm:items-center justify-center p-4">
-          <div className="w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-3xl bg-[#1c1917] border border-white/10 p-5">
-            <p className="text-white font-black text-lg mb-2">🏏 {t('howTitle')}</p>
-            <ul className="space-y-1.5 text-white/85 text-sm">
-              {['rule_timing', 'rule_four', 'rule_six', 'rule_wall', 'rule_window', 'rule_tip', 'rule_catch', 'rule_wkts'].map((k) => <li key={k}>• {t(k)}</li>)}
-            </ul>
-            <p className="text-white/55 text-xs mt-3">{t('tapHint')} {t('keysHint')}</p>
-            <button onClick={() => { setHelp(false); try { localStorage.setItem(HELP_KEY, '1'); } catch { /* ignore */ } }} className="w-full mt-4 py-3 rounded-2xl bg-amber-300 text-black font-black">{t('gotIt')}</button>
-          </div>
-        </div>
-      )}
+      {help && <HowToSheet onClose={() => { setHelp(false); try { localStorage.setItem(HELP_KEY, '1'); } catch { /* ignore */ } }} />}
+      {howOpen && <HowToSheet onClose={() => setHowOpen(false)} />}
 
       {!help && intro.length > 0 && (
         <div className="absolute inset-0 z-30 bg-black/70 flex items-end sm:items-center justify-center p-4">
@@ -596,7 +645,7 @@ export default function GullyCricketScreen() {
   const nav = useGameNav();
   const [all, setAll] = useState<GullyProgress>(cachedAll);
   const levelParam = params.get('level');
-  const special: Special | undefined = levelParam === 'daily' || levelParam === 'weekly' || levelParam === 'group' ? levelParam : undefined;
+  const special: Special | undefined = levelParam === 'daily' || levelParam === 'weekly' || levelParam === 'group' || levelParam === 'nets' ? levelParam : undefined;
   const playing = special ? 1 : Number(levelParam) || 0;
   const beat = readBeat(params.get('beat'));
   // a group challenge link from a chat: face the same 6 balls and add your score to its board
@@ -607,9 +656,11 @@ export default function GullyCricketScreen() {
   const play = (n: number) => nav.openLevel({ level: String(n) });
   const { t } = useGullyT();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [howOpen, setHowOpen] = useState(false);
   return (
     <div className="h-[100dvh] bg-[#14110f] flex flex-col overflow-hidden">
-      {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} onHow={() => { setSettingsOpen(false); setHowOpen(true); }} />}
+      {howOpen && <HowToSheet onClose={() => setHowOpen(false)} onNets={() => { setHowOpen(false); nav.openLevel({ level: 'nets' }); }} />}
       {playing > 0 ? (
         <OverView key={levelParam ?? playing} levelNo={playing} special={special} beat={beat} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
       ) : (
@@ -620,6 +671,7 @@ export default function GullyCricketScreen() {
               <h1 className="text-white font-black text-lg leading-tight">🏏 {t('title')}</h1>
               <p className="text-white/55 text-xs">{t('tagline')}</p>
             </div>
+            <button onClick={() => setHowOpen(true)} aria-label={t('howToPlay')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><HelpCircle className="w-5 h-5 text-white" /></button>
             <button onClick={() => setSettingsOpen(true)} aria-label={t('settings')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Settings className="w-5 h-5 text-white" /></button>
           </div>
           {season && (

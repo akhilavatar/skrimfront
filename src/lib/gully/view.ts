@@ -34,6 +34,8 @@ export interface RenderOptions {
   size?: { w: number; h: number };
   /** the season event is on: bunting across the lane */
   season?: boolean;
+  /** bat left-handed: the whole lane is drawn the other way round */
+  lefty?: boolean;
 }
 export const BALL_COLOUR: Record<string, string> = { tape: '#ef4444', rubber: '#f8fafc', tennis: '#d9f99d', plastic: '#fde047' };
 export const KID_COLOURS = ['#2563eb', '#16a34a', '#db2777', '#ea580c', '#7c3aed', '#0891b2'];

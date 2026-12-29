@@ -8,6 +8,7 @@
 import { canMakeClips, clipMimeType } from '../awaaz/clip';
 import { afterHit, arrivalOf, flightOf, hitTime, incoming, RUNUP, type OverDef, type Outcome } from './sim';
 import type { KitLook, Renderer, View } from './view';
+import { loadLefty } from './settings';
 
 export { canMakeClips };
 const SLOW = 0.45;
@@ -22,10 +23,10 @@ export async function makeSixClip(o: { over: OverDef; index: number; outcome: Ou
   let renderer: Renderer;
   try {
     const { create3D } = await import('./render3d');
-    renderer = create3D(gl, o.over, { quality: 'medium', kit: o.look, size: { w: W, h: H } });
+    renderer = create3D(gl, o.over, { quality: 'medium', kit: o.look, size: { w: W, h: H }, lefty: loadLefty() });
   } catch {
     const { create2D } = await import('./render2d');
-    renderer = create2D(gl, o.over, o.look, { w: W, h: H });
+    renderer = create2D(gl, o.over, o.look, { w: W, h: H }, loadLefty());
   }
   const d = o.over.deliveries[o.index];
   const hitAt = arrivalOf(d) + (o.outcome.err ?? 0);
