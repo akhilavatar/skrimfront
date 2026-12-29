@@ -43,6 +43,8 @@ export interface Bed {
   mulch: boolean;
   /** a mud bund around the bed holds rain in (round 7) */
   bund?: boolean;
+  /** a drip line waters the bed a little every day, with no work and less water (round 7) */
+  drip?: boolean;
   /** pests on the plant 0 to 1 (round 7) */
   pests?: number;
   plant: Plant | null;
@@ -62,6 +64,62 @@ export interface Farm {
   store: Record<string, number>;
   /** things you have done at least once (for the diary and lessons) */
   firsts: string[];
+  /** soil care, water, pests and animals (round 7); missing in the try-it beds */
+  care?: Care;
+}
+
+/** Round 7: what you make and keep for the soil, the water you have, and the animals. */
+export interface Care {
+  /** play money from the mandi (₹, never real money) */
+  rupees: number;
+  /** crop waste from harvests (for mulch, compost and fodder) */
+  stalks: number;
+  /** cow and goat dung (for compost, jeevamrut and beejamrut) */
+  dung: number;
+  /** compost ready to spread */
+  compost: number;
+  /** the compost pit: what is in it and how many world days it has been rotting */
+  pit: { fill: number; days: number };
+  /** the jeevamrut drum: world days fermenting (0 = empty), and doses ready */
+  brew: { days: number; doses: number };
+  /** doses of neem spray */
+  neem: number;
+  /** seed packets treated with beejamrut, used first when you sow */
+  treated: number;
+  /** the farm pond, 0 to 100 */
+  pond: number;
+  /** buckets taken from the well on the current world day */
+  well: { day: number; used: number };
+  /** bird perches put up at the plot (0 to 3) */
+  perches: number;
+  animals: { cow: boolean; goats: boolean; hens: boolean; bees: boolean };
+  /** the cow went without fodder on the last world day */
+  hungry?: boolean;
+  /** the world day neem leaves were last picked */
+  neemDay: number;
+}
+
+export const WELL_BUCKETS = 30;
+export const PIT_DAYS = 8;
+export const BREW_DAYS = 3;
+export const DRIP_PRICE = 150;
+export const PERCH_PRICE = 40;
+export const MAX_PERCHES = 3;
+
+export const newCare = (): Care => ({ rupees: 100, stalks: 4, dung: 0, compost: 0, pit: { fill: 0, days: 0 }, brew: { days: 0, doses: 0 }, neem: 0, treated: 0, pond: 40, well: { day: 0, used: 0 }, perches: 0, animals: { cow: false, goats: false, hens: false, bees: false }, neemDay: -1 });
+
+export function normalizeCare(raw: unknown): Care {
+  const c = newCare();
+  if (!raw || typeof raw !== 'object') return c;
+  const r = raw as Partial<Care>;
+  const n = (v: unknown, d: number, hi = 1e7) => clamp(num(v, d), 0, hi);
+  const a = (r.animals ?? {}) as Partial<Care['animals']>;
+  return {
+    rupees: Math.round(n(r.rupees, 100)), stalks: n(r.stalks, 4, 999), dung: n(r.dung, 0, 999), compost: n(r.compost, 0, 999),
+    pit: { fill: n(r.pit?.fill, 0, 99), days: n(r.pit?.days, 0, PIT_DAYS) }, brew: { days: n(r.brew?.days, 0, BREW_DAYS), doses: n(r.brew?.doses, 0, 99) },
+    neem: n(r.neem, 0, 99), treated: n(r.treated, 0, 99), pond: n(r.pond, 40, 100), well: { day: num(r.well?.day, 0), used: n(r.well?.used, 0, WELL_BUCKETS) },
+    perches: n(r.perches, 0, MAX_PERCHES), animals: { cow: !!a.cow, goats: !!a.goats, hens: !!a.hens, bees: !!a.bees }, hungry: !!r.hungry, neemDay: num(r.neemDay, -1),
+  };
 }
 
 export const newBed = (): Bed => ({ tilled: false, water: 35, food: 60, life: 40, weeds: 0.1, mulch: false, plant: null });
@@ -70,7 +128,7 @@ export const newBed = (): Bed => ({ tilled: false, water: 35, food: 60, life: 40
 export const START_SEEDS: Record<string, number> = { jowar: 6, bajra: 6, ragi: 4, tur: 4, moong: 4, groundnut: 4, wheat: 4, chana: 4, genda: 4 };
 
 export function newFarm(now = Date.now()): Farm {
-  return { day: 0, tick: now, beds: Array.from({ length: BEDS }, newBed), seeds: { ...START_SEEDS }, store: {}, firsts: [] };
+  return { day: 0, tick: now, beds: Array.from({ length: BEDS }, newBed), seeds: { ...START_SEEDS }, store: {}, firsts: [], care: newCare() };
 }
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -83,7 +141,7 @@ export function normalizeBed(raw: unknown): Bed {
     const p = b.plant && typeof b.plant === 'object' && CROPS[(b.plant as Plant).crop] ? b.plant as Plant : null;
     return {
       tilled: !!b.tilled, water: clamp(num(b.water, 35), 0, 100), food: clamp(num(b.food, 60), 0, 100), life: clamp(num(b.life, 40), 0, 100),
-      weeds: clamp(num(b.weeds, 0), 0, 1), mulch: !!b.mulch, bund: !!b.bund, pests: clamp(num(b.pests, 0), 0, 1),
+      weeds: clamp(num(b.weeds, 0), 0, 1), mulch: !!b.mulch, bund: !!b.bund, drip: !!b.drip, pests: clamp(num(b.pests, 0), 0, 1),
       plant: p ? { crop: p.crop, growth: clamp(num(p.growth, 0), 0, 1), health: clamp(num(p.health, 1), 0.4, 1), thirsty: !!p.thirsty, offSeason: !!p.offSeason, treated: !!p.treated, ...(typeof p.partner === 'string' && CROPS[p.partner] ? { partner: p.partner } : {}) } : null,
       last: typeof b.last === 'string' && CROPS[b.last] ? b.last : undefined,
     };
@@ -102,6 +160,7 @@ export function normalizeFarm(raw: unknown, now = Date.now()): Farm {
     seeds: counts(r.seeds),
     store: counts(r.store),
     firsts: Array.isArray(r.firsts) ? r.firsts.filter((x): x is string => typeof x === 'string').slice(0, 200) : [],
+    care: normalizeCare(r.care),
   };
 }
 
@@ -109,7 +168,7 @@ export interface Result { ok: boolean; key: string; vars?: Record<string, string
 
 const first = (f: Farm, id: string): string | undefined => { if (f.firsts.includes(id)) return undefined; f.firsts.push(id); return id; };
 
-export type Tool = 'till' | 'sow' | 'water' | 'weed' | 'harvest';
+export type Tool = 'till' | 'sow' | 'water' | 'weed' | 'harvest' | 'mulch' | 'compost' | 'jeevamrut' | 'neem' | 'bund' | 'drip';
 
 /** Prepare a bed: loosen the soil and pull the weeds. */
 export function till(f: Farm, i: number): Result {
@@ -129,6 +188,7 @@ export function sow(f: Farm, i: number, crop: string, offSeason = false, treated
   if ((f.seeds[crop] ?? 0) < 1) return { ok: false, key: 'r_noSeed' };
   f.seeds[crop] -= 1;
   if (f.seeds[crop] <= 0) delete f.seeds[crop];
+  if (f.care && f.care.treated >= 1) { f.care.treated -= 1; treated = true; }
   b.plant = { crop, growth: 0, health: 1, thirsty: false, offSeason, treated };
   return { ok: true, key: 'r_sown', vars: { crop: cropOf(crop).name }, first: first(f, 'sow') };
 }
@@ -137,9 +197,20 @@ export function sow(f: Farm, i: number, crop: string, offSeason = false, treated
 export function water(f: Farm, i: number): Result {
   const b = f.beds[i];
   if (b.water >= 90) return { ok: false, key: 'r_wetEnough' };
+  let fromPond: string | undefined, usedPond = false;
+  if (f.care) {
+    const c = f.care;
+    if (c.pond >= 10) { c.pond -= 10; usedPond = true; fromPond = first(f, 'pond'); }
+    else {
+      if (c.well.day !== f.day) c.well = { day: f.day, used: 0 };
+      if (c.well.used >= WELL_BUCKETS) return { ok: false, key: 'r_wellLow' };
+      c.well.used += 1;
+    }
+  }
   b.water = clamp(b.water + 50, 0, 100);
   if (b.plant) b.plant.thirsty = false;
-  return { ok: true, key: 'r_watered', first: first(f, 'water') };
+  const firstWater = first(f, 'water');
+  return { ok: true, key: usedPond ? 'r_wateredPond' : 'r_watered', first: firstWater ?? fromPond };
 }
 
 /** Pull the weeds by hand. */
@@ -170,6 +241,7 @@ export function harvest(f: Farm, i: number): Result {
   f.store[p.crop] = Math.round(((f.store[p.crop] ?? 0) + kg) * 10) / 10;
   f.seeds[p.crop] = (f.seeds[p.crop] ?? 0) + 2;
   b.last = p.crop; b.plant = null; b.tilled = false; b.pests = 0;
+  if (f.care) f.care.stalks = Math.min(999, f.care.stalks + 2);
   return { ok: true, key: 'r_harvested', vars: { kg, crop: cropOf(p.crop).name }, first: first(f, 'harvest') };
 }
 
@@ -180,6 +252,43 @@ export function applyTool(f: Farm, tool: Tool, i: number, crop?: string, offSeas
     case 'water': return water(f, i);
     case 'weed': return weed(f, i);
     case 'harvest': return harvest(f, i);
+    default: return careTool(f, tool, i);
+  }
+}
+
+/** Round 7: the soil, water and pest jobs on a bed. */
+function careTool(f: Farm, tool: Tool, i: number): Result {
+  const b = f.beds[i], c = f.care;
+  if (!c) return { ok: false, key: 'r_nothing' };
+  switch (tool) {
+    case 'mulch':
+      if (b.mulch) return { ok: false, key: 'r_hasMulch' };
+      if (c.stalks < 1) return { ok: false, key: 'r_noStalks' };
+      c.stalks -= 1; b.mulch = true; b.weeds = Math.min(b.weeds, 0.1);
+      return { ok: true, key: 'r_mulched', first: first(f, 'mulch') };
+    case 'compost':
+      if (c.compost < 1) return { ok: false, key: 'r_noCompost' };
+      c.compost -= 1; b.food = clamp(b.food + 30, 0, 100); b.life = clamp(b.life + 10, 0, 100);
+      return { ok: true, key: 'r_composted', first: first(f, 'compost') };
+    case 'jeevamrut':
+      if (c.brew.doses < 1) return { ok: false, key: 'r_noJeevamrut' };
+      c.brew.doses -= 1; b.life = clamp(b.life + (b.water >= 30 ? 25 : 10), 0, 100);
+      return { ok: true, key: b.water >= 30 ? 'r_jeevamrut' : 'r_jeevamrutDry', first: first(f, 'jeevamrut') };
+    case 'neem':
+      if (!b.plant) return { ok: false, key: 'r_nothing' };
+      if (c.neem < 1) return { ok: false, key: 'r_noNeem' };
+      c.neem -= 1; b.pests = clamp((b.pests ?? 0) - 0.6, 0, 1);
+      return { ok: true, key: 'r_neem', first: first(f, 'neem') };
+    case 'bund':
+      if (b.bund) return { ok: false, key: 'r_hasBund' };
+      b.bund = true;
+      return { ok: true, key: 'r_bund', first: first(f, 'bund') };
+    case 'drip':
+      if (b.drip) return { ok: false, key: 'r_hasDrip' };
+      if (c.rupees < DRIP_PRICE) return { ok: false, key: 'r_noMoney', vars: { n: DRIP_PRICE } };
+      c.rupees -= DRIP_PRICE; b.drip = true;
+      return { ok: true, key: 'r_drip', first: first(f, 'drip') };
+    default: return { ok: false, key: 'r_nothing' };
   }
 }
 
@@ -190,9 +299,21 @@ export const NO_WEATHER: DayWeather = { rain: 0, heat: false };
 /** One world day passes on the farm. */
 export function advanceDay(f: Farm, wx: DayWeather = NO_WEATHER): void {
   f.day += 1;
+  const care = f.care;
+  if (care) careDay(care, wx);
+  const trap = f.beds.some((b) => b.plant?.crop === 'genda' || b.plant?.partner === 'genda');
   for (const b of f.beds) {
+    if (b.drip) b.water = clamp(b.water + 10, 0, 100);
+    // soil life: fed by mulch, starved on bare dug soil; living soil holds water and feeds plants
+    b.life = clamp(b.life + (b.mulch ? 0.6 : 0) - (b.tilled && !b.mulch && !b.plant ? 0.3 : 0.05), 0, 100);
+    if (b.life > 60) b.food = clamp(b.food + 0.5, 0, 100);
+    if (care && b.plant) {
+      const ill = b.plant.health < 0.7 ? 0.03 : 0;
+      const keep = care.perches * 0.01 + (care.animals.hens ? 0.02 : 0) + (trap && b.plant.crop !== 'genda' ? 0.015 : 0) + (b.life > 60 ? 0.01 : 0) + (b.plant.partner ? 0.01 : 0);
+      b.pests = clamp((b.pests ?? 0) + 0.03 + ill - keep, 0, 1);
+    } else if (!b.plant) b.pests = 0;
     // the sun takes water; mulch keeps half of it in; rain fills the bed (a bund keeps more)
-    const dry = (wx.heat ? 7 : 4) * (b.mulch ? 0.5 : 1);
+    const dry = (wx.heat ? 7 : 4) * (b.mulch ? 0.5 : 1) * (b.life > 60 ? 0.85 : 1);
     b.water = clamp(b.water - dry + wx.rain * (b.bund ? 45 : 30), 0, 100);
     // weeds come back, more on bare soil
     b.weeds = clamp(b.weeds + (b.mulch ? 0.02 : 0.05), 0, 1);
@@ -215,8 +336,19 @@ export function advanceDay(f: Farm, wx: DayWeather = NO_WEATHER): void {
     if ((b.pests ?? 0) > 0.4) p.health = clamp(p.health - (p.partner ? 0.012 : 0.02), 0.4, 1);
     if (wx.heat && !b.mulch) p.health = clamp(p.health - 0.01, 0.4, 1);
     if (b.water > 95 && !c.wet && wx.rain > 0.8) p.health = clamp(p.health - 0.01, 0.4, 1); // waterlogged roots
+    if (care?.animals.bees && (c.pulse || c.trap || ['mustard', 'til', 'cotton', 'sunflower'].includes(c.id))) speed *= 1.08; // bees help flowers set seed
     p.growth = clamp(p.growth + speed / c.days, 0, 1);
   }
+}
+
+/** Round 7: one world day of the pond, the compost pit, the jeevamrut drum and the animals. */
+function careDay(c: Care, wx: DayWeather): void {
+  c.pond = clamp(c.pond + wx.rain * 20 - (wx.heat ? 1.5 : 0.5), 0, 100);
+  if (c.pit.fill > 0) { c.pit.days += 1; if (c.pit.days >= PIT_DAYS) { c.compost += c.pit.fill; c.pit = { fill: 0, days: 0 }; } }
+  if (c.brew.days > 0) { c.brew.days += 1; if (c.brew.days > BREW_DAYS) { c.brew = { days: 0, doses: c.brew.doses + 4 }; } }
+  if (c.animals.cow) { if (c.stalks >= 1) { c.stalks -= 1; c.dung += 2; c.hungry = false; } else c.hungry = true; }
+  if (c.animals.goats) c.dung += 0.5;
+  c.dung = Math.min(c.dung, 99);
 }
 
 /**

@@ -41,6 +41,15 @@
  * drip or flood, crops together or alone, treated seed or not) on the 6
  * try-it beds; each runs 12 world days with the same weather as your plot and
  * ends with a comparison and what research says (lib/kheti/trials.ts).
+ *
+ * Soil, water, pests and animals (round 7): more jobs at the plot (mulch,
+ * compost, jeevamrut, neem spray, mud bunds, drip lines); the compost pit, the
+ * jeevamrut drum at the cowshed, the cow, goats, hens and bees, bird perches,
+ * the farm pond (watering takes from it first, then the well's buckets), the
+ * seed keeper's beejamrut, neem spray at home, and the mandi where Lakshmi buys
+ * your harvest for play money (lib/kheti/care.ts). Soil life rises with mulch
+ * and feeds plants; pests come to weak plants and leave with neem, hens,
+ * perches and a marigold border. Nothing is killed.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, ChevronLeft, Minus, Plus, Settings } from 'lucide-react';
@@ -62,6 +71,8 @@ import { addEntry, learnedToday } from '../lib/kheti/diary';
 import { DiarySheet } from '../components/kheti/DiarySheet';
 import { startTrial, stepTrial, trialDone } from '../lib/kheti/trials';
 import { TrialsSheet } from '../components/kheti/TrialsSheet';
+import { CareSheet, NeemMaker } from '../components/kheti/CareSheets';
+import type { Farm } from '../lib/kheti/farm';
 import { newWorld, type WorldState } from '../lib/kheti/state';
 import { loadWorld, localWorld, saveWorld } from '../lib/kheti/save';
 import { EMPTY_BED, hasWebGL, VILLAGE, type Renderer, type View } from '../lib/kheti/view';
@@ -218,7 +229,7 @@ export default function KhetiScreen() {
     selected: selectedRef.current,
     palette: VILLAGE,
     people: TEACHERS.map((x) => ({ x: x.at.x, y: x.at.y, shirt: x.shirt, skin: x.skin, head: x.head })),
-    pond: 0.5,
+    pond: (worldRef.current.farm.care?.pond ?? 50) / 100,
   }), []);
 
   // the loop: walk one tile every STEP_MS, then draw
@@ -265,6 +276,13 @@ export default function KhetiScreen() {
   }, []);
 
   const say = (res: Result) => setToast(t(res.key, res.vars));
+  /** a job away from the beds (round 7) */
+  const act = (fn: (f: Farm) => Result) => {
+    let res: Result = { ok: false, key: '' };
+    update((w) => { res = fn(w.farm); if (res.first) addEntry(w.diary, { at: Date.now(), kind: 'tried', ref: res.first }); }, true);
+    say(res);
+    if (res.ok && res.first) maybeLesson(LESSON_FOR_ACTION[res.first]);
+  };
   const work = (i: number) => {
     if (!tool) { setSelected((s) => (s === i ? -1 : i)); return; }
     let res: Result = { ok: false, key: '' };
@@ -370,7 +388,7 @@ export default function KhetiScreen() {
         )}
         {atPlot(world.pos) && !open && (
           <div className="absolute left-1/2 -translate-x-1/2 bottom-[max(env(safe-area-inset-bottom),1rem)] flex flex-col items-center gap-1">
-            <FarmBar t={t} tool={tool} onTool={setTool} crop={crop} onPickSeed={() => setSeedPick(true)} />
+            <FarmBar t={t} tool={tool} onTool={setTool} crop={crop} onPickSeed={() => setSeedPick(true)} farm={world.farm} />
             <p className="text-[11px] text-white/60 bg-black/50 rounded-full px-3 py-0.5">{t('worldDay', { n: world.farm.day })} · {t('nextDay', { t: fmtTime(untilNextDay(world.farm, Date.now())) })}</p>
           </div>
         )}
@@ -390,7 +408,8 @@ export default function KhetiScreen() {
       </div>
 
       <Sheet open={!!open} title={open ? t(`spot_${open}`) : ''} emoji={open ? near?.emoji : undefined} onClose={() => setOpen(null)}>
-        {open === 'home' && <StoreList t={t} farm={world.farm} />}
+        {open === 'home' && <div className="space-y-4"><StoreList t={t} farm={world.farm} /><NeemMaker t={t} act={act} farm={world.farm} /></div>}
+        {open && ['compost', 'cowshed', 'bees', 'pond', 'mandi', 'seedKeeper'].includes(open) && <CareSheet t={t} spot={open} farm={world.farm} act={act} slot={Math.floor(Date.now() / WORLD_DAY_MS)} />}
         {open === 'well' && <WellBoard t={t} home={world.home} now={Date.now()} />}
         {open === 'pathshala' && (
           <div className="space-y-2 text-sm">
@@ -410,7 +429,7 @@ export default function KhetiScreen() {
             onClear={(slot) => update((w) => { w.trials[slot] = null; }, true)}
             onLesson={(id) => { setOpen(null); openLesson(id); }} />
         )}
-        {open && open !== 'home' && open !== 'well' && open !== 'pathshala' && open !== 'trials' && (
+        {open === 'busStand' && (
           <div className="space-y-3 text-sm text-white/80">
             <p>{t(`about_${open}`)}</p>
             <p className="text-white/50">{t('soon')}</p>
