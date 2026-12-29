@@ -118,6 +118,7 @@ const CSS = `
   @keyframes bt-pop { 0% { opacity: 0; transform: translateY(5px) } 100% { opacity: 1; transform: translateY(0) } }
   .bt-still * { animation: none !important; transition: none !important }
   .bt-paused * { animation-play-state: paused !important }
+  .bt-paused .bt-keep { animation-play-state: running !important }
   @media (prefers-reduced-motion: reduce) { .bt-root * { animation: none !important } }
 `;
 
@@ -662,7 +663,7 @@ function betaal(u: string, o: { face: number; outfit: number; state: BState; pic
 // =========================================================
 // Layer 6: the characters, fireflies, sparkles and the speech bubble
 // =========================================================
-function charLayer(o: CharOpts & { bubble?: string }) {
+function charLayer(o: CharOpts) {
   const { u, look, mood, calm, reading, picked } = o;
   const face = Math.floor(look.face ?? 0), outfit = Math.floor(look.outfit ?? 0);
   const lamp = look.lantern ?? '#ffcf6b';
@@ -675,8 +676,7 @@ function charLayer(o: CharOpts & { bubble?: string }) {
       </g></g>
     </g></g>
   );
-  const lines = o.bubble ? bubbleLines(o.bubble) : [];
-  const head = { x: VX + RIDE.x - 0.5, y: GY + RIDE.y - 35.4 * BS };
+  const head = RIDE_HEAD;
   return (
     <svg {...SVG}>
       <defs>
@@ -695,20 +695,34 @@ function charLayer(o: CharOpts & { bubble?: string }) {
           <path d="M0 -5 L1.5 -1.5 L5 0 L1.5 1.5 L0 5 L-1.5 1.5 L-5 0 L-1.5 -1.5 Z" fill="#ffe27a" style={calm ? undefined : { transformBox: 'fill-box', transformOrigin: 'center', animation: `bt-spark 1.4s ease-out ${i * 0.17}s infinite` }} />
         </g>
       ))}
-      {lines.length > 0 && speechBubble(lines, mood === 'wrong' ? { x: 252, y: 140 } : { x: head.x, y: head.y - 16 }, calm, o.bubble ?? '')}
     </svg>
   );
 }
 
-/** Betaal's speech bubble: painted paper, up to 3 lines, its tail pointing at him. */
+/** Where Betaal's head sits while he rides on Vikram's shoulder. */
+const RIDE_HEAD = { x: VX + RIDE.x - 0.5, y: GY + RIDE.y - 35.4 * BS };
+
+/**
+ * Betaal's speech bubble: solid painted paper, up to 3 lines, its tail pointing at him.
+ * It is its own layer drawn above the mist, colour grade and grain, so nothing (a sparkle,
+ * a firefly, the paper grain) can show through it or cover the words.
+ */
+function bubbleLayer(text: string, mood: SceneMood, calm: boolean) {
+  const lines = bubbleLines(text);
+  if (!lines.length) return null;
+  const to = mood === 'wrong' ? { x: 252, y: 140 } : { x: RIDE_HEAD.x, y: RIDE_HEAD.y - 18 };
+  return <svg {...SVG}>{speechBubble(lines, to, calm, text)}</svg>;
+}
+
 function speechBubble(lines: string[], to: { x: number; y: number }, calm: boolean, key: string) {
   const w = Math.min(200, Math.max(64, Math.max(...lines.map((l) => l.length)) * 6.2 + 20));
   const h = lines.length * 13 + 12;
-  const x0 = 148, y0 = 96 - h;
+  // sits well above Betaal's head (and the sparkles round it) so it never hides his face
+  const x0 = 148, y0 = 86 - h;
   const ax = Math.max(x0 + 14, Math.min(x0 + w - 28, to.x - 8));
   return (
-    <g key={key} style={anim(calm, 'bt-pop .45s ease-out both')}>
-      <rect x={x0 + 2} y={y0 + 2.5} width={w} height={h} rx="9" fill="#000" opacity="0.25" />
+    <g key={key} className="bt-keep" style={anim(calm, 'bt-pop .45s ease-out both')}>
+      <rect x={x0 + 2} y={y0 + 2.5} width={w} height={h} rx="9" fill="#000" opacity="0.35" />
       <path d={`M${ax} ${y0 + h - 1} L${to.x} ${to.y} L${ax + 14} ${y0 + h - 1} Z`} fill={PAPER} stroke={PAPER_INK} strokeWidth="1" strokeLinejoin="round" />
       <rect x={x0} y={y0} width={w} height={h} rx="9" fill={PAPER} stroke={PAPER_INK} strokeWidth="1" />
       <path d={`M${ax + 0.8} ${y0 + h - 0.6} L${ax + 13.2} ${y0 + h - 0.6}`} stroke={PAPER} strokeWidth="2.2" />
@@ -774,6 +788,8 @@ export function BetaalScene({ mood, still = false, look = {}, bubble, reading = 
   // Round 5: tilt and mouse depth go straight into two CSS variables (--btx, --bty), at most once a
   // frame, so moving the phone never re-renders the scene; nothing moves with reduced motion.
   const [tiltOn, setTiltOn] = useState(() => !motionNeedsPermission());
+  // The tilt button is for phones and tablets only: desktop Chrome also has requestPermission.
+  const [touchScreen] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches);
   useEffect(() => {
     const el = box.current;
     if (still || reduceMotion || !el) return;
@@ -820,17 +836,19 @@ export function BetaalScene({ mood, still = false, look = {}, bubble, reading = 
   const banyan = useMemo(() => treeLayer(u, tree), [u, treeKey]);
   const hang = useMemo(() => (mood === 'wrong' ? hangLayer({ u, look, mood, calm, reading: false, picked: false }) : null), [u, mood, lookKey, calm]);
   const ground = useMemo(() => groundLayer(u), [u]);
-  const chars = useMemo(() => charLayer({ u, look, mood, calm, reading, picked, bubble }), [u, mood, lookKey, calm, reading, picked, bubble]);
+  const chars = useMemo(() => charLayer({ u, look, mood, calm, reading, picked }), [u, mood, lookKey, calm, reading, picked]);
+  const said = useMemo(() => (bubble ? bubbleLayer(bubble, mood, calm) : null), [bubble, mood, calm]);
   /* eslint-enable react-hooks/exhaustive-deps */
   const push = reading && !calm;
   const gpu = (depth: number) => ({ ...layer(depth), willChange: 'transform' });
+  const camera = { transform: push ? 'scale(1.06)' : 'scale(1)', transformOrigin: '46% 46%', transition: push ? 'transform 9s cubic-bezier(.2,.6,.3,1)' : 'transform 1.4s ease-in-out', willChange: 'transform' } as const;
 
   return (
     <div ref={box} className={`bt-root relative w-full overflow-hidden rounded-3xl ${still ? 'bt-still' : ''} ${paused ? 'bt-paused' : ''}`} style={{ aspectRatio: '4 / 3', background: '#0b1030' }}
       role="img" aria-label="King Vikram walks a moonlit forest path with Betaal on his shoulder">
       <style>{CSS}</style>
       {/* the camera: a slow push-in while the riddle is read */}
-      <div className="absolute inset-0" style={{ transform: push ? 'scale(1.06)' : 'scale(1)', transformOrigin: '46% 46%', transition: push ? 'transform 9s cubic-bezier(.2,.6,.3,1)' : 'transform 1.4s ease-in-out', willChange: 'transform' }}>
+      <div className="absolute inset-0" style={camera}>
         <div className="absolute inset-0" style={gpu(2)}>{sky}</div>
         <div className="absolute inset-0" style={gpu(4)}>{hills}</div>
         <div className="absolute inset-0" style={gpu(7)}>
@@ -858,8 +876,14 @@ export function BetaalScene({ mood, still = false, look = {}, bubble, reading = 
         </filter>
         <rect width="400" height="300" filter={`url(#${u}grain)`} />
       </svg>
+      {/* Betaal's words, on top of everything, moving with the camera and with him */}
+      {said && (
+        <div className="absolute inset-0 pointer-events-none" style={camera}>
+          <div className="absolute inset-0" style={gpu(18)}>{said}</div>
+        </div>
+      )}
       {/* iPhones ask before a page may read the tilt: one tap turns it on */}
-      {!tiltOn && !still && !reduceMotion && (
+      {!tiltOn && touchScreen && !still && !reduceMotion && (
         <button onClick={() => { void askMotionPermission().then(setTiltOn); }} className="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-black/40 text-white text-[11px]">{tiltLabel ?? 'Move with tilt'}</button>
       )}
     </div>

@@ -293,7 +293,7 @@ export function create3D(canvas: HTMLCanvasElement, opts: Scene3DOptions): Scene
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, hq ? 2 : 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; // filmic: the moon rolls off softly, the darks keep their colour
-  renderer.toneMappingExposure = 1.3;
+  renderer.toneMappingExposure = 0.95; // play test: 1.3 washed the night out
   if (fx.shadows) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
 
   const scene = new THREE.Scene();
@@ -305,10 +305,10 @@ export function create3D(canvas: HTMLCanvasElement, opts: Scene3DOptions): Scene
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(130, 64), new THREE.MeshBasicMaterial({ map: skyTex(track), fog: false, depthWrite: false }));
   sky.position.set(0, 14, -46); scene.add(sky);
   const MOON = new THREE.Vector3(-12.5, 11.8, -40);
-  const moon = new THREE.Mesh(new THREE.SphereGeometry(2.1, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(C.moon).multiplyScalar(3.2), fog: false }));
+  const moon = new THREE.Mesh(new THREE.SphereGeometry(2.1, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(C.moon).multiplyScalar(1.7), fog: false }));
   moon.position.copy(MOON); scene.add(moon);
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex('rgba(255,234,176,0.9)', 'rgba(255,234,176,0)', track), color: C.moonGlow, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0.5 }));
-  halo.position.copy(MOON).add(new THREE.Vector3(0, 0, 0.5)); halo.scale.set(15, 15, 1); scene.add(halo);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex('rgba(255,234,176,0.9)', 'rgba(255,234,176,0)', track), color: C.moonGlow, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0.3 }));
+  halo.position.copy(MOON).add(new THREE.Vector3(0, 0, 0.5)); halo.scale.set(8, 8, 1); scene.add(halo);
   const hill = (color: string, z: number, base: number, amp: number, seed: number) => {
     const s = new THREE.Shape(); s.moveTo(-70, -3);
     for (let x = -70; x <= 70; x += 2) s.lineTo(x, base + amp * (0.5 + 0.35 * Math.sin(x * 0.11 + seed) + 0.15 * Math.sin(x * 0.37 + seed * 2)));
@@ -320,20 +320,20 @@ export function create3D(canvas: HTMLCanvasElement, opts: Scene3DOptions): Scene
   hill(C.hillNear, -22, 0.4, 2, 4.1);
 
   // ---- lights: the moon (key, soft shadows on High), a cool fill and a rim from behind
-  scene.add(new THREE.HemisphereLight('#4a5aa8', '#141024', 0.9));
-  const key = new THREE.DirectionalLight('#dfe4ff', 2.2);
+  scene.add(new THREE.HemisphereLight('#4a5aa8', '#141024', 0.6));
+  const key = new THREE.DirectionalLight('#dfe4ff', 1.6);
   key.position.set(-6, 11, 7); key.target.position.set(1, 0, -2); scene.add(key); scene.add(key.target);
   if (fx.shadows) {
     key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.02;
     const sc = key.shadow.camera; sc.left = -9; sc.right = 9; sc.top = 9; sc.bottom = -7; sc.near = 1; sc.far = 40;
   }
   const fill = new THREE.DirectionalLight('#5468c8', 0.5); fill.position.set(6, 3, 8); scene.add(fill);
-  const rimLight = new THREE.DirectionalLight('#b9ccff', 1.6); rimLight.position.set(3, 6, -10); scene.add(rimLight);
+  const rimLight = new THREE.DirectionalLight('#b9ccff', 1.2); rimLight.position.set(3, 6, -10); scene.add(rimLight);
 
   // Medium and High: the sky and moon as a soft reflection on shiny things (crown, sword, water)
   const envScene = new THREE.Scene();
   envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 24, 12), new THREE.MeshBasicMaterial({ map: sky.material.map, side: THREE.BackSide })));
-  const envMoon = new THREE.Mesh(new THREE.SphereGeometry(4, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(C.moon).multiplyScalar(4) }));
+  const envMoon = new THREE.Mesh(new THREE.SphereGeometry(4, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(C.moon).multiplyScalar(1.6) }));
   envMoon.position.copy(MOON).normalize().multiplyScalar(40); envScene.add(envMoon);
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envRT = pmrem.fromScene(envScene, 0.04);
@@ -457,10 +457,10 @@ export function create3D(canvas: HTMLCanvasElement, opts: Scene3DOptions): Scene
     const own = mirror.onBeforeRender.bind(mirror);
     mirror.onBeforeRender = (r, s, c, g, m, gr) => { if ((s as THREE.Scene).overrideMaterial) return; own(r, s, c, g, m, gr); };
   }
-  const fakePond = new THREE.Mesh(pondGeo, new THREE.MeshStandardMaterial({ color: C.water, roughness: 0.08, metalness: 0.85, envMapIntensity: 1.4 }));
+  const fakePond = new THREE.Mesh(pondGeo, new THREE.MeshStandardMaterial({ color: C.water, roughness: 0.3, metalness: 0.2, envMapIntensity: 0.35 }));
   fakePond.rotation.x = -Math.PI / 2; fakePond.position.copy(POND); fakePond.scale.set(PR.x, PR.z, 1); scene.add(fakePond);
   // the moon's streak on the faked water, where the real mirror would show it
-  const glint = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: radialTex('rgba(255,240,200,0.9)', 'rgba(255,240,200,0)', track), color: new THREE.Color(C.moonGlow).multiplyScalar(1.6), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const glint = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: radialTex('rgba(255,240,200,0.9)', 'rgba(255,240,200,0)', track), color: new THREE.Color(C.moonGlow).multiplyScalar(0.55), transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending }));
   glint.rotation.x = -Math.PI / 2; scene.add(glint);
   const placeGlint = () => {
     // where the line from the camera to the mirrored moon meets the water, kept inside the pond
@@ -469,7 +469,7 @@ export function create3D(canvas: HTMLCanvasElement, opts: Scene3DOptions): Scene
     let x = c.x + (m.x - c.x) * k, z = c.z + (m.z - c.z) * k;
     const dx = (x - POND.x) / PR.x, dz = (z - POND.z) / PR.z, d = Math.hypot(dx, dz);
     if (d > 0.7) { x = POND.x + (dx / d) * 0.7 * PR.x; z = POND.z + (dz / d) * 0.7 * PR.z; }
-    glint.position.set(x, POND.y + 0.005, z); glint.scale.set(0.5, 1.4, 1);
+    glint.position.set(x, POND.y + 0.005, z); glint.scale.set(0.3, 0.9, 1);
   };
   const setPond = () => { const real = fx.reflection === 'real' && !!mirror; if (mirror) mirror.visible = real; fakePond.visible = !real; glint.visible = !real; };
   setPond();
@@ -634,7 +634,7 @@ export function create3D(canvas: HTMLCanvasElement, opts: Scene3DOptions): Scene
   let mood: Mood3D = 'walk', moodT = 0, reading = false, t = 0, walkAmt = 1, walkPh = 0, shake = 0;
   const grade = { tint: [...MOOD_GRADE.walk.tint] as [number, number, number], lift: [...MOOD_GRADE.walk.lift] as [number, number, number], sat: MOOD_GRADE.walk.sat };
   const RIMS: Record<Mood3D, THREE.Color> = { walk: new THREE.Color('#9fb8ff').multiplyScalar(1.2), right: new THREE.Color('#ffd890').multiplyScalar(1.3), wrong: new THREE.Color('#b8ff9a').multiplyScalar(1.3) };
-  const EXPOSURE: Record<Mood3D, number> = { walk: 1.3, right: 1.4, wrong: 1.2 };
+  const EXPOSURE: Record<Mood3D, number> = { walk: 0.95, right: 1.05, wrong: 0.9 };
   // Betaal's flight: from where he was to the shoulder or the branch
   const fly = { from: new THREE.Vector3(), fromRot: 0, start: 0, dur: 0.001, arc: 0 };
   const LAUGH = 0.5;
@@ -669,7 +669,7 @@ export function create3D(canvas: HTMLCanvasElement, opts: Scene3DOptions): Scene
   }
 
   // the camera: a wide view, pushing in slowly while the riddle is read
-  const cam = { z: 9, y: 1.85, look: 1.45 };
+  const cam = { z: 7.8, y: 1.8, look: 1.45 };
   camera.position.set(0.2, cam.y, cam.z);
   resize(size0.w, size0.h);
   setBeams(); placeGlint();
@@ -683,8 +683,8 @@ export function create3D(canvas: HTMLCanvasElement, opts: Scene3DOptions): Scene
 
     // camera: slow push-in while reading (none with reduced motion), a small drift, a shake when Betaal laughs
     if (!still) {
-      cam.z = damp(cam.z, reading ? 7.4 : 9, 0.35, dt);
-      cam.y = damp(cam.y, reading ? 1.95 : 1.85, 0.35, dt);
+      cam.z = damp(cam.z, reading ? 6.6 : 7.8, 0.35, dt);
+      cam.y = damp(cam.y, reading ? 1.9 : 1.8, 0.35, dt);
       cam.look = damp(cam.look, reading ? 1.6 : 1.45, 0.35, dt);
     }
     shake = Math.max(0, shake - dt * 0.12);

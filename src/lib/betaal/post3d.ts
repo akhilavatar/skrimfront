@@ -20,7 +20,7 @@ import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 /** Glow strength, spread and how bright a thing must be to glow (Medium is softer). */
-export const BLOOM = { high: { strength: 0.55, radius: 0.45, threshold: 0.85 }, medium: { strength: 0.4, radius: 0.35, threshold: 0.9 } };
+export const BLOOM = { high: { strength: 0.32, radius: 0.35, threshold: 0.95 }, medium: { strength: 0.24, radius: 0.3, threshold: 0.95 } };
 /** The glow is worked out at this fraction of the screen size. */
 export const BLOOM_SCALE = 0.5;
 /** Depth of field: a small blur away from Betaal. */
