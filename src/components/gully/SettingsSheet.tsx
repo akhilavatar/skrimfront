@@ -39,6 +39,7 @@ export function SettingsSheet({ onClose, onHow }: { onClose: () => void; onHow?:
               className={`px-3 py-2 rounded-xl text-xs font-bold border text-left ${quality === q ? 'bg-amber-300 text-black border-amber-300' : 'bg-white/5 text-white border-white/10'}`}>{t(`q_${q}`)}</button>
           ))}
         </div>
+        {quality === 'high' && <p className="text-amber-200/80 text-[11px] mt-2">{t('highNote')}</p>}
         <p className="text-white/45 text-[11px] mt-1">{t('qualityNote')}</p>
         <p className="text-white font-black text-sm mt-3 mb-2">{t('language')}</p>
         <div className="flex flex-wrap gap-2">

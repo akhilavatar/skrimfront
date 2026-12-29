@@ -382,7 +382,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
     if (can3D()) {
       import('../lib/gully/render3d').then(({ create3D }) => {
         if (cancelled) return;
-        try { rendererRef.current = create3D(cv, over, { quality: quality(), kit: look, light, season, lefty }); setLoading(false); } catch { use2D(); }
+        try { rendererRef.current = create3D(cv, over, { quality: quality(), kit: look, light, season, lefty, hq: loadQuality() === 'high' }); setLoading(false); } catch { use2D(); }
       }).catch(use2D);
     } else use2D();
     const onResize = () => rendererRef.current?.resize();
