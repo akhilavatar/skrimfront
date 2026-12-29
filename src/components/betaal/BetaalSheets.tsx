@@ -5,6 +5,8 @@
 import { useState } from 'react';
 import { LANGS, setLang, useBetaalT, type Lang } from '../../lib/betaal/i18n';
 import type { SoundSettings } from '../../lib/betaal/sound';
+import { can3D } from '../../lib/threeD';
+import type { PicturePref } from '../../lib/betaal/picture';
 
 const SEEN = 'betaal_story_seen';
 export function storySeen(): boolean { try { return localStorage.getItem(SEEN) === '1'; } catch { return true; } }
@@ -30,7 +32,7 @@ export function StorySheet({ onDone }: { onDone: () => void }) {
   );
 }
 
-export function SettingsSheet({ sound, onSound, onStory, onClose }: { sound: SoundSettings; onSound: (s: SoundSettings) => void; onStory: () => void; onClose: () => void }) {
+export function SettingsSheet({ sound, onSound, onStory, onClose, picture, onPicture }: { picture?: PicturePref; onPicture?: (p: PicturePref) => void; sound: SoundSettings; onSound: (s: SoundSettings) => void; onStory: () => void; onClose: () => void }) {
   const { lang, t } = useBetaalT();
   const row = (label: string, on: boolean, flip: () => void) => (
     <button onClick={flip} className="w-full flex items-center justify-between py-3 border-b border-[#d8c8a8]">
@@ -47,6 +49,18 @@ export function SettingsSheet({ sound, onSound, onStory, onClose }: { sound: Sou
             {LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
           </select>
         </label>
+        {picture && onPicture && (
+          <label className="flex items-center justify-between py-3 border-b border-[#d8c8a8]">
+            <span>{t('picture')}</span>
+            <select value={picture} onChange={(e) => onPicture(e.target.value as PicturePref)} className="bg-white rounded-lg px-2 py-1">
+              <option value="auto">{t('pictureAuto')}</option>
+              <option value="simple">{t('pictureSimple')}</option>
+              <option value="medium" disabled={!can3D()}>{t('pictureMedium')}</option>
+              <option value="high" disabled={!can3D()}>{t('pictureHigh')}</option>
+            </select>
+          </label>
+        )}
+        {picture && onPicture && !can3D() && <p className="text-[11px] text-[#7a5a3a] py-1">{t('pictureNeeds3d')}</p>}
         {row(t('music'), sound.music, () => onSound({ ...sound, music: !sound.music }))}
         {row(t('sound'), sound.effects, () => onSound({ ...sound, effects: !sound.effects }))}
         <button onClick={onStory} className="w-full text-left py-3">{t('storyAgain')}</button>
