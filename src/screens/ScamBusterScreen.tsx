@@ -16,6 +16,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Lock, Star, Trophy } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
+import { useHideBottomTabs } from '../store/bottomTabsStore';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { answerPoints, isRight, rightAnswer, scoreFor, SPEED_WINDOW, starsFor, type Answer, type Given, type RoundDef } from '../lib/scam/sim';
 import { render as renderItem, worldCons, worldPatterns } from '../lib/scam/content';
@@ -243,7 +244,14 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, lang, theme, index]);
   useEffect(() => { redraw(); }, [redraw, phase]);
-  useEffect(() => { window.addEventListener('resize', redraw); return () => window.removeEventListener('resize', redraw); }, [redraw]);
+  useEffect(() => {
+    window.addEventListener('resize', redraw);
+    // the phone gets smaller while the clue card shows under it, so draw again at the new size
+    const c = canvasRef.current;
+    const ro = c && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => redraw()) : null;
+    if (c) ro?.observe(c);
+    return () => { window.removeEventListener('resize', redraw); ro?.disconnect(); };
+  }, [redraw]);
   useEffect(() => () => { soundRef.current?.dispose(); }, []);
 
   const finish = useCallback((list: Given[]) => {
@@ -400,42 +408,47 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
       </div>
       <div className="h-1.5 mx-3 rounded-full bg-white/10 overflow-hidden shrink-0"><div className="h-full bg-sky-300 transition-all" style={{ width: `${(timeLeft / round.time) * 100}%` }} /></div>
 
-      <div className="flex-1 min-h-0 relative flex items-center justify-center px-3 py-3">
-        <div className="relative w-full max-w-sm h-full max-h-[620px] touch-none"
-          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
-          style={{ transform: `translate(${drag.x}px, ${Math.min(0, drag.y)}px) rotate(${drag.x / 25}deg)`, transition: dragFrom.current ? 'none' : 'transform 0.2s' }}>
-          <canvas ref={canvasRef} role="img" className={`w-full h-full ${phase === 'ready' ? 'blur-sm opacity-60' : ''}`}
-            aria-label={shown ? `${t('practiceLine')}. ${shown.from}: ${shown.body}` : ''} />
-          {lean && (
-            <div className={`absolute top-8 ${lean === 'scam' ? 'right-6 border-red-400 text-red-300' : lean === 'safe' ? 'left-6 border-lime-400 text-lime-300' : 'left-1/2 -translate-x-1/2 border-amber-300 text-amber-200'} px-3 py-1 rounded-xl border-4 font-black text-xl bg-black/50 rotate-[-8deg]`}>
-              {t(lean)}
+      <div className="flex-1 min-h-0 flex flex-col items-center gap-2 px-3 py-3">
+        <div className="relative flex-1 min-h-0 w-full flex items-center justify-center">
+          <div className="relative w-full max-w-sm h-full max-h-[620px] touch-none"
+            onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+            style={{ transform: `translate(${drag.x}px, ${Math.min(0, drag.y)}px) rotate(${drag.x / 25}deg)`, transition: dragFrom.current ? 'none' : 'transform 0.2s' }}>
+            <canvas ref={canvasRef} role="img" className={`w-full h-full ${phase === 'ready' ? 'blur-sm opacity-60' : ''}`}
+              aria-label={shown ? `${t('practiceLine')}. ${shown.from}: ${shown.body}` : ''} />
+            {lean && (
+              <div className={`absolute top-8 ${lean === 'scam' ? 'right-6 border-red-400 text-red-300' : lean === 'safe' ? 'left-6 border-lime-400 text-lime-300' : 'left-1/2 -translate-x-1/2 border-amber-300 text-amber-200'} px-3 py-1 rounded-xl border-4 font-black text-xl bg-black/50 rotate-[-8deg]`}>
+                {t(lean)}
+              </div>
+            )}
+            {feedback?.right && (
+              <div role="status" className="absolute top-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-2xl bg-lime-500 text-black font-black text-lg shadow-lg">✓ {t('right')}</div>
+            )}
+          </div>
+          {phase === 'ready' && !help && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
+              <p className="text-white/90 text-sm max-w-xs bg-black/50 rounded-2xl px-4 py-3">{t('tapToStart', { s: round.time })}{parents ? ` ${t('parentsOn')}` : ''}</p>
+              <button onClick={start} className="px-8 py-3 rounded-2xl bg-sky-300 text-black font-black">{t('start')}</button>
             </div>
           )}
+          {bestToBeat !== null && bestToBeat !== undefined && phase !== 'result' && <div className="absolute top-1 left-0 px-3 py-1 rounded-full bg-black/60 text-amber-200 text-xs font-bold">🎯 {t('toBeat', { n: fmt(bestToBeat) })}</div>}
         </div>
-        {phase === 'ready' && !help && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-            <p className="text-white/90 text-sm max-w-xs bg-black/50 rounded-2xl px-4 py-3">{t('tapToStart', { s: round.time })}{parents ? ` ${t('parentsOn')}` : ''}</p>
-            <button onClick={start} className="px-8 py-3 rounded-2xl bg-sky-300 text-black font-black">{t('start')}</button>
-          </div>
-        )}
-        {bestToBeat !== null && bestToBeat !== undefined && phase !== 'result' && <div className="absolute top-1 left-3 px-3 py-1 rounded-full bg-black/60 text-amber-200 text-xs font-bold">🎯 {t('toBeat', { n: fmt(bestToBeat) })}</div>}
-        {feedback && (
-          <div role="status" className={`absolute left-3 right-3 bottom-3 rounded-2xl p-4 ${feedback.right ? 'bg-lime-500/90' : 'bg-[#2a1414]/95 border border-red-400/50'}`}>
-            <p className="font-black text-lg text-white">{feedback.right ? `✓ ${t('right')}` : `✗ ${t('wrong')}`}</p>
-            {!feedback.right && shown && item && (
-              <>
-                <p className="text-white/85 text-sm mt-1">{t('itWas', { v: verdictWord(rightAnswer(round, item)) })}</p>
-                <div className="flex flex-wrap gap-1.5 mt-2">{shown.clues.map((c) => <span key={c} className="px-2 py-1 rounded-lg bg-white/10 text-white text-[11px] font-bold">🔎 {t(`clue_${c}`)}</span>)}</div>
-                <p className={`text-white/75 mt-2 ${parents ? 'text-sm' : 'text-xs'}`}>{shown.why}</p>
-                <button onClick={() => setLearnOpen(true)} className="mt-2 text-sky-300 text-xs font-bold underline">📘 {t('learnMore')}</button>
-                <button onClick={() => goNext(given)} className="w-full mt-3 py-2.5 rounded-xl bg-white text-black font-black text-sm">{t('next')} ›</button>
-              </>
-            )}
+        {feedback && !feedback.right && shown && item && (
+          // the clue sits under the message (never on top of it), scrolls when long, and keeps its button in view
+          <div role="status" className="w-full max-w-sm shrink-0 max-h-[46%] flex flex-col rounded-2xl bg-[#2a1414]/95 border border-red-400/50">
+            <div className="min-h-0 overflow-y-auto overscroll-contain p-4 pb-2">
+              <p className="font-black text-lg text-white">✗ {t('wrong')}</p>
+              <p className="text-white/85 text-sm mt-1">{t('itWas', { v: verdictWord(rightAnswer(round, item)) })}</p>
+              <div className="flex flex-wrap gap-1.5 mt-2">{shown.clues.map((c) => <span key={c} className="px-2 py-1 rounded-lg bg-white/10 text-white text-[11px] font-bold">🔎 {t(`clue_${c}`)}</span>)}</div>
+              <p className={`text-white/75 mt-2 ${parents ? 'text-sm' : 'text-xs'}`}>{shown.why}</p>
+              <button onClick={() => setLearnOpen(true)} className="mt-2 text-sky-300 text-xs font-bold underline">📘 {t('learnMore')}</button>
+            </div>
+            <div className="p-3 pt-1 shrink-0">
+              <button onClick={() => goNext(given)} className="w-full py-2.5 rounded-xl bg-white text-black font-black text-sm">{t('nextMsg')} ›</button>
+            </div>
           </div>
         )}
       </div>
-
-      <div className={`grid ${round.check ? 'grid-cols-3' : 'grid-cols-2'} gap-2 px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shrink-0`}>
+      <div className={`grid ${round.check ? 'grid-cols-3' : 'grid-cols-2'} gap-2 px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shrink-0 w-full max-w-md mx-auto`}>
         <button disabled={phase !== 'playing' || !!feedback} onClick={() => answer('scam')} className={`${parents ? 'py-6 text-xl' : 'py-4 text-base'} rounded-2xl bg-red-600 text-white font-black disabled:opacity-40`}>← {t('scam')}</button>
         {round.check && <button disabled={phase !== 'playing' || !!feedback} onClick={() => answer('check')} className={`${parents ? 'py-6 text-base' : 'py-4 text-sm'} rounded-2xl bg-amber-400 text-black font-black disabled:opacity-40`}>↑ {t('check')}</button>}
         <button disabled={phase !== 'playing' || !!feedback} onClick={() => answer('safe')} className={`${parents ? 'py-6 text-xl' : 'py-4 text-base'} rounded-2xl bg-lime-500 text-black font-black disabled:opacity-40`}>{t('safe')} →</button>
@@ -449,7 +462,7 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
 
       {help && (
         <div role="dialog" aria-modal="true" className="absolute inset-0 z-20 bg-black/70 flex items-end sm:items-center justify-center">
-          <div className="w-full max-w-sm bg-[#0f1a24] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5">
+          <div className="w-full max-w-sm max-h-[88dvh] overflow-y-auto overscroll-contain bg-[#0f1a24] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]">
             <p className="text-white font-black text-lg mb-2">{t('title')} 🛡️</p>
             {['help1', 'help2', 'help3', 'help4', 'help5'].map((k) => <p key={k} className="text-white/75 text-sm mb-1.5">• {t(k)}</p>)}
             <button onClick={() => { setHelp(false); try { localStorage.setItem(HELP_KEY, '1'); } catch { /* ignore */ } }} className="w-full mt-3 py-3 rounded-2xl bg-sky-300 text-black font-black">{t('gotIt')}</button>
@@ -460,7 +473,8 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
       {phase === 'result' && result && (
         <div role="dialog" aria-modal="true" className="absolute inset-0 z-20 bg-black/70 flex items-end sm:items-center justify-center">
           <div className="w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-[#0f1a24] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5 text-center">
-            <p className="text-white font-black text-xl">{timeLeft <= 0 && given.length < round.items.length ? `${t('timeUp')} · ` : ''}{result.stars > 0 ? t('won') : t('lost')}</p>
+            <p className="text-white font-black text-xl">{result.stars > 0 ? t('won') : t('lost')}</p>
+            {timeLeft <= 0 && given.length < round.items.length && <p className="text-amber-200 text-xs font-bold mt-1">⏱ {t('timeUpLine', { n: round.items.length - given.length })}</p>}
             <div className="flex justify-center gap-1 my-2">
               {[1, 2, 3].map((s) => <Star key={s} className={`w-8 h-8 ${s <= result.stars ? 'text-amber-300 fill-amber-300' : 'text-white/20'}`} />)}
             </div>
@@ -547,6 +561,8 @@ export default function ScamBusterScreen() {
   useEffect(() => { reload(); }, [reload]);
   const play = (n: number) => nav.openLevel({ level: String(n) });
   const { t, lang } = useScamT();
+  // the SkrimChat tab bar sat on top of Scam, Safe and the instructions' button on phones
+  useHideBottomTabs(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [learnOpen, setLearnOpen] = useState(false);
 

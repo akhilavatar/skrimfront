@@ -167,6 +167,22 @@ export function worldCons(world: number): Pattern[][] {
 }
 
 const fmtINR = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+
+/** Messages whose {date} is a day still to come (a due date, an interview); every other {date} is a recent day. */
+const NEXT_DATE = new Set(['ok_bill', 'ok_pr_autopay', 'ok_ky_reminder', 'con_kyc_1', 'ok_jb_interview', 'ok_jb_offer', 'ok_jb_fair', 'ok_cr_track', 'ok_fm_school_app']);
+
+/**
+ * The {date} shown in a message, near today: a recent day (today to 6 days ago)
+ * for alerts and credits, or a day 2 to 13 days ahead for due dates. The
+ * message's own random day picks how far, so it stays the same on every phone
+ * on the same day. (Before, a December round could show "26 May".)
+ */
+export function nearDate(pid: string, vars: Vars, now: Date = new Date()): string {
+  const seed = Number.parseInt((vars.date || '1').split(' ')[0], 10) || 1;
+  const days = NEXT_DATE.has(pid) ? 2 + (seed % 12) : -(seed % 7);
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}
 const pick = <T,>(xs: T[], r: () => number): T => xs[Math.floor(r() * xs.length)];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -197,13 +213,14 @@ export function fill(template: string, vars: Vars): string {
 }
 
 /** A message's sender, text and explanation, ready to show. `text` lets another language replace the English. */
-export function render(item: Item, text?: { from?: string; body?: string; why?: string }) {
+export function render(item: Item, text?: { from?: string; body?: string; why?: string }, now: Date = new Date()) {
   const p = pattern(item.pid);
+  const vars = { ...item.vars, date: nearDate(item.pid, item.vars, now) };
   return {
-    from: fill(text?.from ?? p.from, item.vars),
-    body: fill(text?.body ?? p.body, item.vars),
-    why: fill(text?.why ?? p.why, item.vars),
+    from: fill(text?.from ?? p.from, vars),
+    body: fill(text?.body ?? p.body, vars),
+    why: fill(text?.why ?? p.why, vars),
     kind: p.kind, verdict: p.verdict, clues: p.clues, title: p.title,
-    amount: p.amount ? fill(p.amount, item.vars) : undefined, screen: p.screen,
+    amount: p.amount ? fill(p.amount, vars) : undefined, screen: p.screen,
   };
 }
