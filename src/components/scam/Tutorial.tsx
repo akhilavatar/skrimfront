@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useScamT } from '../../lib/scam/i18n';
+import { screenLabels, useScamT } from '../../lib/scam/i18n';
 import { render } from '../../lib/scam/content';
 import { msgText } from '../../lib/scam/msgLangs';
 import { pattern } from '../../lib/scam/content';
@@ -42,7 +42,7 @@ export function Tutorial({ onDone, onClose }: { onDone: () => void; onClose: () 
     if (!c || done) return;
     const v = render(step.item, msgText(lang, step.item.pid, pattern(step.item.pid).from));
     drawPhone(c, {
-      kind: v.kind, from: v.from, body: v.body, stamp: t('practice'), practiceLine: t('practiceLine'), sub: t(`kind_${v.kind}`),
+      kind: v.kind, from: v.from, body: v.body, stamp: t('practice'), practiceLine: t('practiceLine'), sub: t(`kind_${v.kind}`), labels: screenLabels(t),
       marks: step.marks.length ? [...step.marks, ...v.clues] : undefined,
     }, worldTheme(1));
   // eslint-disable-next-line react-hooks/exhaustive-deps

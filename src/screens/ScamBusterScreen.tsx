@@ -25,9 +25,9 @@ import { dailyKey, dailyRound, replayRound, weekKey, weeklyRound } from '../lib/
 import { badgesWon, loadWallpaper, saveWallpaper, unlockForRound, wallpapersOpen, WALLPAPERS, type Unlock } from '../lib/scam/unlocks';
 import { WORLDS, worldTheme } from '../lib/scam/theme';
 import { cachedAll, highestDone, levelOpen, loadAll, nextInWorld, saveLevel, starsAt, UNLOCK_AFTER, worldOpen, type WorldProgress } from '../lib/scam/progress';
-import { drawPhone } from '../lib/scam/draw';
+import { drawPhone, screenFor } from '../lib/scam/draw';
 import { loadSound, saveSound, ScamSound } from '../lib/scam/sound';
-import { useScamT } from '../lib/scam/i18n';
+import { screenLabels, useScamT } from '../lib/scam/i18n';
 import { learnForWorld, loadLight, loadParents, PARENTS_TIME } from '../lib/scam/learn';
 import { cardText, msgText } from '../lib/scam/msgLangs';
 import { addEntry, beatLink, familyLink, familyRound, loadFamily, loadMyName, readBeat, readFamily, saveFamily, saveMyName, type Family, type RoundRef } from '../lib/scam/share';
@@ -42,6 +42,8 @@ import { loadSeenNew, newThings, saveSeenNew, saveTutorialDone } from '../lib/sc
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
 const HELP_KEY = 'scam_help_seen';
+/** Each new message slides in like a notification (two names, so the animation runs again for every message). */
+const SLIDE_CSS = '@keyframes scam-in-a { from { transform: translateY(-18px); opacity: 0.2 } to { transform: none; opacity: 1 } } @keyframes scam-in-b { from { transform: translateY(-18px); opacity: 0.2 } to { transform: none; opacity: 1 } }';
 /** How far a card must be dragged to count as an answer (pixels). */
 const SWIPE = 80;
 
@@ -217,6 +219,9 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
   const [drag, setDrag] = useState({ x: 0, y: 0 });
   const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
   const [howTo, setHowTo] = useState(false);
+  // a chat shows "typing…" and three dots for a moment before the message (round 4); the clock waits
+  const [typing, setTyping] = useState(false);
+  const reducedMotion = useMemo(() => { try { return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch { return false; } }, []);
   const [practice, setPractice] = useState(false);
   // a short card the first time a round has something new (Check first, payment screens, QR, calls, long cons)
   const [fresh, setFresh] = useState<string[]>(() => {
@@ -255,12 +260,13 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
     drawPhone(c, {
       kind: shown.kind, from: shown.from, body: shown.body, before, stamp: t('practice'), practiceLine: t('practiceLine'), sub: t(`kind_${shown.kind}`),
       amount: shown.amount, screen: shown.screen, qrSeed: (round?.seed ?? 1) * 31 + index,
-      labels: { request: t('payRequest'), received: t('received'), pay: t('payBtn'), decline: t('declineBtn'), scan: t('scanToPay'), onCall: t('onCall') },
+      labels: screenLabels(t),
+      typing, callSeconds: 18 + ((round?.seed ?? 1) * 7 + index * 13) % 70,
       // after a wrong answer the clue is pointed at on the message itself
       marks: feedback && !feedback.right ? shown.clues : undefined,
     }, theme, { big: parents, light });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown, lang, theme, index, feedback]);
+  }, [shown, lang, theme, index, feedback, typing]);
   useEffect(() => { redraw(); }, [redraw, phase]);
   useEffect(() => {
     window.addEventListener('resize', redraw);
@@ -332,11 +338,16 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
     setIndex(list.length);
     shownAt.current = performance.now();
     sound().ping();
+    const nextItem = round.items[list.length];
+    if (nextItem && !light && !reducedMotion && screenFor({ kind: patternOf(nextItem.pid).kind, from: patternOf(nextItem.pid).from, body: '' }) === 'chat') {
+      setTyping(true); clock.current.paused = true;
+      window.setTimeout(() => { setTyping(false); if (phaseRef.current === 'playing') { clock.current.paused = false; shownAt.current = performance.now(); } }, 550);
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [round, finish]);
 
   const answer = useCallback((a: Answer) => {
-    if (!round || phase !== 'playing' || feedback || !item) return;
+    if (!round || phase !== 'playing' || feedback || !item || typing) return;
     if (a === 'check' && !round.check) return;
     const seconds = (performance.now() - shownAt.current) / 1000;
     const right = isRight(round, item, a);
@@ -352,7 +363,7 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
       if (round.kind !== 'challenge') clock.current.paused = true;
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [round, phase, feedback, item, given, goNext]);
+  }, [round, phase, feedback, item, given, goNext, typing]);
 
   // keys
   useEffect(() => {
@@ -432,7 +443,9 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
           <div className="relative w-full max-w-sm h-full max-h-[620px] touch-none"
             onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
             style={{ transform: `translate(${drag.x}px, ${Math.min(0, drag.y)}px) rotate(${drag.x / 25}deg)`, transition: dragFrom.current ? 'none' : 'transform 0.2s' }}>
+            <style>{SLIDE_CSS}</style>
             <canvas ref={canvasRef} role="img" className={`w-full h-full ${phase === 'ready' ? 'blur-sm opacity-60' : ''}`}
+              style={phase === 'playing' && !light && !reducedMotion ? { animation: `${index % 2 ? 'scam-in-a' : 'scam-in-b'} 0.32s ease-out` } : undefined}
               aria-label={shown ? `${t('practiceLine')}. ${shown.from}: ${shown.body}` : ''} />
             {lean && (
               <div className={`absolute top-8 ${lean === 'scam' ? 'right-6 border-red-400 text-red-300' : lean === 'safe' ? 'left-6 border-lime-400 text-lime-300' : 'left-1/2 -translate-x-1/2 border-amber-300 text-amber-200'} px-3 py-1 rounded-xl border-4 font-black text-xl bg-black/50 rotate-[-8deg]`}>

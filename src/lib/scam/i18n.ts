@@ -198,6 +198,13 @@ export const T: Record<string, Row> = {
   help: ['Help'],
   clue_fakeSender: ['A sender name that is one letter off the bank’s'],
   clue_hacked: ['A saved contact asking for a code, PIN or app: their account may be taken over'],
+  scr_typing: ['typing…'],
+  scr_video: ['Video call'],
+  scr_ordered: ['Ordered'],
+  scr_shipped: ['Shipped'],
+  scr_out: ['On the way'],
+  scr_prize: ['Congratulations!'],
+  scr_scanpay: ['Scan & Pay'],
 };
 
 // Hindi, Telugu, Tamil and Kannada (for a native speaker to check) join the English
@@ -210,6 +217,14 @@ export function tr(lang: Lang, key: string, vars: Record<string, string | number
   let s = row ? (row[IDX[lang] ?? 0] || row[0]) : key;
   for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
   return s;
+}
+
+/** The words drawn on the practice phone's screens, in the player's language. */
+export function screenLabels(t: (k: string) => string) {
+  return {
+    request: t('payRequest'), received: t('received'), pay: t('payBtn'), decline: t('declineBtn'), scan: t('scanToPay'), onCall: t('onCall'),
+    typing: t('scr_typing'), video: t('scr_video'), ordered: t('scr_ordered'), shipped: t('scr_shipped'), out: t('scr_out'), prize: t('scr_prize'), scanPay: t('scr_scanpay'),
+  };
 }
 
 export function useScamT() {
