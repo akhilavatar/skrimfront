@@ -24,6 +24,7 @@ export function entryText(t: Tf, e: Entry): string {
     case 'trial': return t('d_trial', { ref: t(`trial_${e.ref}`) });
     case 'visit': return t('d_visit', { ref: t(`region_${e.ref}`) });
     case 'festival': return t('d_festival', { ref: t(`fest_${e.ref}`) });
+    case 'gift': return e.ref;
     default: return t(`d_${e.kind}`, { ref: e.ref, n: e.n ?? 0 });
   }
 }
