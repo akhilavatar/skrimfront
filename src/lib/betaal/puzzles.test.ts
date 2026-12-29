@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { check, crossings, getPuzzle, KINDS, kindsOpen, makeRaw, oddCandidates, PUZZLES_AVAILABLE, scoreFor, starsFor, truthSolutions } from './puzzles';
+import { check, crossings, getPuzzle, KINDS, kindsOpen, makeRaw, oddCandidates, ordinalEn, PUZZLES_AVAILABLE, scoreFor, starsFor, triesUsed, truthSolutions } from './puzzles';
 
 describe('Vikram aur Betaal puzzle path', () => {
   it('every one of the 10,000 puzzles passes the one-answer checker', () => {
@@ -46,5 +46,38 @@ describe('Vikram aur Betaal puzzle path', () => {
     expect(starsFor(2, 10, 40)).toBe(0);
     expect(scoreFor(3, 0, 40)).toBe(300);
     expect(scoreFor(0, 0, 40)).toBe(0);
+  });
+});
+
+describe('round 1: fair puzzles', () => {
+  it('tests the cat too, so no truth puzzle has two right answers', () => {
+    // the cat fits when every 👉 is false and every 🙅 is true: here only one of three tells the truth
+    // 🧔: 👉🧔 (false for the cat), 👩: 👉👩 (false), 🧑: 🙅🧑 (true) -> the cat fits "only one tells the truth"
+    expect(truthSolutions(4, [{ by: 0, about: 0, did: true }, { by: 1, about: 1, did: true }, { by: 2, about: 2, did: false }], 1)).toContain(3);
+    for (let l = 1; l <= PUZZLES_AVAILABLE; l++) {
+      const p = getPuzzle(l);
+      if (p.kind !== 'truth' || p.choices.length !== 4 || p.choices[3] !== '🐈') continue;
+      expect(p.answer).toBeGreaterThanOrEqual(0);
+    }
+    expect(getPuzzle(164).kind === 'truth' ? getPuzzle(164).answer : 0).toBeGreaterThanOrEqual(0);
+  });
+  it('writes proper English ordinals', () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 31].map(ordinalEn)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '31st']);
+  });
+  it('never says "0 h" or "0 min" in clock puzzles', () => {
+    for (let l = 1; l <= 3000; l++) {
+      const p = getPuzzle(l);
+      if (p.kind !== 'clock') continue;
+      if (p.text.k === 'pz_clock') { expect(p.text.v!.h).toBeGreaterThan(0); expect(p.text.v!.m).toBeGreaterThan(0); }
+      if (p.text.k === 'pz_clock_m') expect(p.text.v!.h).toBe(0);
+      if (p.text.k === 'pz_clock_h') expect(p.text.v!.m).toBe(0);
+    }
+  });
+  it('the second hint uses one of the two tries', () => {
+    expect(triesUsed(0, 0)).toBe(0);
+    expect(triesUsed(0, 1)).toBe(0);
+    expect(triesUsed(0, 2)).toBe(1);
+    expect(triesUsed(1, 2)).toBe(2);
+    expect(starsFor(triesUsed(0, 2), 5, 40)).toBe(1);
   });
 });

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { T, tr } from './i18n';
 
-const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
+// {nth} (an English ordinal, like 21st) stands for {n} in the other languages
+const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).map((h) => (h === '{nth}' ? '{n}' : h)).sort().join(',');
 
 describe('Vikram aur Betaal text', () => {
   it('has every line in all 5 languages with the same blanks', () => {

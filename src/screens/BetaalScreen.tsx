@@ -45,6 +45,7 @@ export default function BetaalScreen() {
   const [reward, setReward] = useState<Pick<BetaalAnswer, 'coinsAwarded' | 'limitReached'> | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const now = useClock();
+  const sceneBox = useRef<HTMLDivElement>(null);
   const [sound, setSound] = useState<SoundSettings>(loadSound);
   const sfx = useRef<BetaalSound | null>(null);
   const [storyOpen, setStoryOpen] = useState(() => !storySeen());
@@ -76,6 +77,9 @@ export default function BetaalScreen() {
       setLoad({ state: 'ready', today: r });
       setReward({ coinsAwarded: r.coinsAwarded, limitReached: r.limitReached });
       if (r.answered?.correct) wake().right(); else wake().laugh();
+      // bring the scene back into view so the player sees Betaal stay or fly off
+      const reduce = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      sceneBox.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
       if (r.answered?.correct) confetti({ particleCount: 70, spread: 70, origin: { y: 0.4 }, colors: ['#ffe27a', '#e8f0ff', '#8c9bff'] });
     } catch (e) {
       if (e instanceof BetaalApiError && (e.kind === 'late' || e.kind === 'done')) { void open(lang); return; }
@@ -126,7 +130,7 @@ export default function BetaalScreen() {
         {tab === 'puzzles' && <PuzzlesView t={t} friendPuzzle={friendPuzzle} onSolvedCount={setSolved} onRight={() => wake().right()} onWrong={() => wake().laugh()} />}
 
         {tab === 'tonight' && <>
-        <BetaalScene mood={mood} look={sceneLook} />
+        <div ref={sceneBox} className="scroll-mt-2"><BetaalScene mood={mood} look={sceneLook} /></div>
 
         {today && (
           <div className="flex items-center justify-between mt-3 text-sm">

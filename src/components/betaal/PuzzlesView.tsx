@@ -10,7 +10,7 @@ import { Lightbulb, Lock, Share2, Star } from 'lucide-react';
 import { puzzleLink, shareOut } from '../../lib/betaal/share';
 import confetti from 'canvas-confetti';
 import { useGameScoreSession } from '../../hooks/useGameScoreSession';
-import { getPuzzle, HINT_SECONDS, scoreFor, starsFor, TREE_SIZE, type Label, type Puzzle, type Txt } from '../../lib/betaal/puzzles';
+import { getPuzzle, HINT_SECONDS, scoreFor, starsFor, TREE_SIZE, triesUsed, type Label, type Puzzle, type Txt } from '../../lib/betaal/puzzles';
 import { cachedAll, highestDone, loadAll, nextInTree, puzzleOpen, saveLevel, starsAt, treeOpen, TREE_COUNT, UNLOCK_AFTER, type TreeProgress } from '../../lib/betaal/progress';
 import { allOf, loadKit, lookForPuzzle, openCount, saveKit, usableKit, type Kit, type Look } from '../../lib/betaal/looks';
 
@@ -72,7 +72,7 @@ export function PuzzlesView({ t, friendPuzzle, onSolvedCount, onRight, onWrong }
               const ok = puzzleOpen(all, n), s = starsAt(all, n);
               return (
                 <button key={n} disabled={!ok} onClick={() => setPlaying(n)}
-                  className={`aspect-square rounded-lg text-[10px] font-semibold flex flex-col items-center justify-center ${!ok ? 'bg-white/5 text-indigo-400' : s ? 'bg-amber-200/90 text-[#2b1d12]' : 'bg-white/15'}`}>
+                  className={`aspect-square rounded-lg text-[10px] font-semibold flex flex-col items-center justify-center ${!ok ? 'bg-white/5 text-indigo-200/70' : s ? 'bg-amber-200/90 text-[#2b1d12]' : 'bg-white/15'}`}>
                   {n - (tree - 1) * TREE_SIZE}
                   {s > 0 && <span className="text-[8px] leading-none">{'★'.repeat(s)}</span>}
                 </button>
@@ -129,7 +129,7 @@ function PuzzlePlay({ level, t, all, onDone, onMap, onNext, onRight, onWrong, fr
     if (result || wrong.includes(i) || hidden.includes(i)) return;
     if (i === p.answer) {
       const secs = Math.round((Date.now() - started.current) / 1000) + hints * HINT_SECONDS;
-      const stars = starsFor(wrong.length, secs, p.par), score = scoreFor(stars, secs, p.par);
+      const stars = starsFor(triesUsed(wrong.length, hints), secs, p.par), score = scoreFor(stars, secs, p.par);
       const firstTime = !practice && level > highestDone(all);
       setResult({ won: true, stars, score, look: firstTime ? lookForPuzzle(level) : null });
       if (!practice) {
@@ -141,8 +141,9 @@ function PuzzlePlay({ level, t, all, onDone, onMap, onNext, onRight, onWrong, fr
     } else {
       const w = [...wrong, i];
       setWrong(w);
-      if (w.length >= 2) onWrong?.();
-      if (w.length >= 2) { setResult({ won: false, stars: 0, score: 0, look: null }); if (!practice) void scorePlay.submitFinalScore(0, { level, won: false }); }
+      const out = triesUsed(w.length, hints) >= 2;
+      if (out) onWrong?.();
+      if (out) { setResult({ won: false, stars: 0, score: 0, look: null }); if (!practice) void scorePlay.submitFinalScore(0, { level, won: false }); }
     }
   };
 
@@ -174,15 +175,16 @@ function PuzzlePlay({ level, t, all, onDone, onMap, onNext, onRight, onWrong, fr
         </div>
         {!result && (
           <div className="flex items-center gap-2 mt-3">
-            <button disabled={hints >= 2} onClick={() => setHints(hints + 1)} className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#2b1d12] text-[#f4ead2] text-sm disabled:opacity-40">
+            {/* the second hint uses a try, so it can't be taken after a wrong pick (that would end the puzzle) */}
+            <button disabled={hints >= 2 || (hints === 1 && wrong.length >= 1)} onClick={() => setHints(hints + 1)} className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#2b1d12] text-[#f4ead2] text-sm disabled:opacity-40">
               <Lightbulb className="w-4 h-4" />{t('hint', { n: 2 - hints })}
             </button>
-            <span className="text-[11px] text-[#7a5a3a]">{t('hintCost', { s: HINT_SECONDS })}</span>
+            <span className="text-[11px] text-[#7a5a3a]">{hints === 1 ? t('hint2Try') : t('hintCost', { s: HINT_SECONDS })}</span>
           </div>
         )}
         {hints >= 1 && !result && <p className="text-sm mt-2 italic">{say(t, p.hint)}</p>}
         {hints >= 2 && !result && <p className="text-xs mt-1 text-[#7a5a3a]">{t('hint2Used')}</p>}
-        {wrong.length === 1 && !result && <p className="text-sm mt-2 text-rose-700">{t('oneMoreTry')}</p>}
+        {triesUsed(wrong.length, hints) === 1 && !result && <p className="text-sm mt-2 text-rose-700">{t('oneMoreTry')}</p>}
         {result && (
           <div className="mt-3 text-center">
             <p className="font-bold">{result.won ? t('solved') : t('notSolved')}</p>
