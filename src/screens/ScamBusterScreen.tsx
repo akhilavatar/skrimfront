@@ -25,7 +25,8 @@ import { dailyKey, dailyRound, replayRound, weekKey, weeklyRound } from '../lib/
 import { badgesWon, loadWallpaper, saveWallpaper, unlockForRound, wallpapersOpen, WALLPAPERS, type Unlock } from '../lib/scam/unlocks';
 import { WORLDS, worldTheme } from '../lib/scam/theme';
 import { cachedAll, highestDone, levelOpen, loadAll, nextInWorld, saveLevel, starsAt, UNLOCK_AFTER, worldOpen, type WorldProgress } from '../lib/scam/progress';
-import { drawPhone, screenFor } from '../lib/scam/draw';
+import { drawPhone, screenFor, type PhoneView } from '../lib/scam/draw';
+import { drawHeldPhone, drawRoom, moodWash } from '../lib/scam/scene2d';
 import { loadSound, saveSound, ScamSound } from '../lib/scam/sound';
 import { screenLabels, useScamT } from '../lib/scam/i18n';
 import { learnForWorld, loadLight, loadParents, PARENTS_TIME } from '../lib/scam/learn';
@@ -43,7 +44,10 @@ import { loadSeenNew, newThings, saveSeenNew, saveTutorialDone } from '../lib/sc
 const fmt = (n: number) => n.toLocaleString('en-IN');
 const HELP_KEY = 'scam_help_seen';
 /** Each new message slides in like a notification (two names, so the animation runs again for every message). */
-const SLIDE_CSS = '@keyframes scam-in-a { from { transform: translateY(-18px); opacity: 0.2 } to { transform: none; opacity: 1 } } @keyframes scam-in-b { from { transform: translateY(-18px); opacity: 0.2 } to { transform: none; opacity: 1 } }';
+const SLIDE_CSS = '@keyframes scam-in-a { from { transform: translateY(-18px); opacity: 0.2 } to { transform: none; opacity: 1 } } @keyframes scam-in-b { from { transform: translateY(-18px); opacity: 0.2 } to { transform: none; opacity: 1 } }'
+  + ' @keyframes scam-stamp { from { transform: translate(-50%, -50%) rotate(-12deg) scale(1.8); opacity: 0 } to { transform: translate(-50%, -50%) rotate(-12deg) scale(1); opacity: 1 } }'
+  + ' @keyframes scam-shake-k { 0%,100% { transform: translateX(0) } 20% { transform: translateX(-10px) } 40% { transform: translateX(9px) } 60% { transform: translateX(-6px) } 80% { transform: translateX(4px) } }'
+  + ' .scam-shake { animation: scam-shake-k 0.35s } @media (prefers-reduced-motion: reduce) { .scam-shake { animation: none } }';
 /** How far a card must be dragged to count as an answer (pixels). */
 const SWIPE = 80;
 
@@ -245,6 +249,11 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
   const theme = useMemo(() => phoneTheme(round?.world ?? 1, highestDone(all)), [round, all]);
   const item = round?.items[index];
   const [light] = useState(loadLight);
+  /** The room-and-hand picture (round 5) on every phone except in light mode. */
+  const scene = !light;
+  const roomRef = useRef<HTMLCanvasElement>(null);
+  // what the player just answered, stamped on the phone for a moment
+  const [stamp, setStamp] = useState<{ a: Answer; n: number } | null>(null);
   /** A message in the player's language (English where it isn't translated yet). */
   const show = useCallback((it: Item) => renderItem(it, msgText(lang, it.pid, patternOf(it.pid).from)), [lang]);
   const shown = useMemo(() => (item ? show(item) : null), [item, show]);
@@ -257,14 +266,19 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
     if (!c || !shown) return;
     // in a long con, the earlier messages of the thread stay above the new one
     const before = round?.thread ? round.items.slice(0, index).map((it) => show(it).body) : undefined;
-    drawPhone(c, {
+    const view: PhoneView = {
       kind: shown.kind, from: shown.from, body: shown.body, before, stamp: t('practice'), practiceLine: t('practiceLine'), sub: t(`kind_${shown.kind}`),
       amount: shown.amount, screen: shown.screen, qrSeed: (round?.seed ?? 1) * 31 + index,
       labels: screenLabels(t),
       typing, callSeconds: 18 + ((round?.seed ?? 1) * 7 + index * 13) % 70,
       // after a wrong answer the clue is pointed at on the message itself
       marks: feedback && !feedback.right ? shown.clues : undefined,
-    }, theme, { big: parents, light });
+    };
+    // round 5: the phone in a hand in a room (light mode keeps the plain phone)
+    if (scene) {
+      if (roomRef.current) drawRoom(roomRef.current, round?.world ?? 1);
+      drawHeldPhone(c, view, theme, round?.world ?? 1, { big: parents, glare: 0.15 + (index % 5) * 0.17 });
+    } else drawPhone(c, view, theme, { big: parents, light });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, lang, theme, index, feedback, typing]);
   useEffect(() => { redraw(); }, [redraw, phase]);
@@ -332,7 +346,7 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
 
   const goNext = useCallback((list: Given[]) => {
     if (!round || phaseRef.current !== 'playing') return;
-    setFeedback(null); setDrag({ x: 0, y: 0 });
+    setFeedback(null); setDrag({ x: 0, y: 0 }); setStamp(null);
     clock.current.paused = false;
     if (list.length >= round.items.length) { finish(list); return; }
     setIndex(list.length);
@@ -354,6 +368,7 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
     const list = [...given, { item, answer: a, seconds }];
     setGiven(list);
     setFeedback({ right, answer: a });
+    setStamp({ a, n: list.length });
     if (right) {
       sound().right();
       window.setTimeout(() => goNext(list), 650);
@@ -440,9 +455,21 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
 
       <div className="flex-1 min-h-0 flex flex-col items-center gap-2 px-3 py-3">
         <div className="relative flex-1 min-h-0 w-full flex items-center justify-center">
-          <div className="relative w-full max-w-sm h-full max-h-[620px] touch-none"
+          {scene && (
+            <>
+              <canvas ref={roomRef} aria-hidden="true" className="absolute inset-0 w-full h-full rounded-3xl" />
+              <div aria-hidden="true" className="absolute inset-0 rounded-3xl pointer-events-none" style={{ background: 'radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.55) 100%)' }} />
+            </>
+          )}
+          <div className={`relative w-full ${scene ? 'max-w-md' : 'max-w-sm'} h-full max-h-[620px] touch-none ${feedback && !feedback.right && !light ? 'scam-shake' : ''}`}
             onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
-            style={{ transform: `translate(${drag.x}px, ${Math.min(0, drag.y)}px) rotate(${drag.x / 25}deg)`, transition: dragFrom.current ? 'none' : 'transform 0.2s' }}>
+            style={{
+              // a right answer sends the phone off the way you swiped (Scam left, Safe right, Check first up)
+              transform: feedback?.right && scene && !reducedMotion
+                ? (feedback.answer === 'check' ? 'translateY(-120%)' : `translateX(${feedback.answer === 'scam' ? -130 : 130}%) rotate(${feedback.answer === 'scam' ? -14 : 14}deg)`)
+                : `translate(${drag.x}px, ${Math.min(0, drag.y)}px) rotate(${drag.x / 25}deg)`,
+              transition: dragFrom.current ? 'none' : feedback?.right ? 'transform 0.45s ease-in 0.15s' : 'transform 0.2s',
+            }}>
             <style>{SLIDE_CSS}</style>
             <canvas ref={canvasRef} role="img" className={`w-full h-full ${phase === 'ready' ? 'blur-sm opacity-60' : ''}`}
               style={phase === 'playing' && !light && !reducedMotion ? { animation: `${index % 2 ? 'scam-in-a' : 'scam-in-b'} 0.32s ease-out` } : undefined}
@@ -455,7 +482,19 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
             {feedback?.right && (
               <div role="status" className="absolute top-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-2xl bg-lime-500 text-black font-black text-lg shadow-lg">✓ {t('right')}</div>
             )}
+            {stamp && scene && feedback?.right && (
+              // the answer stamped on the phone: a red SCAM, a green SAFE tick or an amber CHECK FIRST
+              <div aria-hidden="true" key={stamp.n} className={`absolute left-1/2 top-[42%] px-5 py-2 rounded-2xl border-[5px] font-black text-3xl tracking-wide pointer-events-none ${stamp.a === 'scam' ? 'border-red-500 text-red-500' : stamp.a === 'safe' ? 'border-lime-400 text-lime-400' : 'border-amber-300 text-amber-300'}`}
+                style={{ transform: 'translate(-50%, -50%) rotate(-12deg)', background: 'rgba(0,0,0,0.35)', animation: reducedMotion ? undefined : 'scam-stamp 0.28s ease-out' }}>
+                {stamp.a === 'safe' ? '✓ ' : stamp.a === 'scam' ? '✗ ' : '↑ '}{t(stamp.a).toUpperCase()}
+              </div>
+            )}
           </div>
+          {scene && (
+            // the colour of the moment: green after a right answer, red after a wrong one (the colour grade look)
+            <div aria-hidden="true" className="absolute inset-0 rounded-3xl pointer-events-none transition-colors duration-300"
+              style={{ background: moodWash(feedback ? (feedback.right ? 'right' : 'wrong') : 'calm'), mixBlendMode: 'soft-light' }} />
+          )}
           {phase === 'ready' && !help && fresh.length > 0 && (
             <div className="absolute inset-0 flex items-center justify-center p-4">
               <div className="w-full max-w-xs max-h-full overflow-y-auto rounded-2xl bg-[#0f1a24]/95 border border-amber-300/40 p-4 text-left">
