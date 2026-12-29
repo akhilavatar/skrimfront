@@ -10,16 +10,19 @@
 import { dailyRound, weeklyRound } from './maker';
 import { getRound } from './levels';
 import type { RoundDef } from './sim';
+import { paintRoom } from './scene2d';
 export { saveFile, shareFile } from '../awaaz/clip';
 
 /** A square score card picture for chats, Vibes and status. Shows the result only, never a message. */
-export async function scoreCard(o: { title: string; world: string; stars: number; right: number; total: number; line: string; score: number }): Promise<Blob> {
+export async function scoreCard(o: { title: string; world: string; stars: number; right: number; total: number; line: string; score: number; worldNo?: number; rank?: string }): Promise<Blob> {
   const S = 1080;
   const c = document.createElement('canvas'); c.width = S; c.height = S;
   const g = c.getContext('2d')!;
   const bg = g.createLinearGradient(0, 0, 0, S);
   bg.addColorStop(0, '#0f2a44'); bg.addColorStop(1, '#0a121a');
   g.fillStyle = bg; g.fillRect(0, 0, S, S);
+  // round 9: the round's room from the new picture behind it, darkened so the words stay easy to read (score only, never a message)
+  if (o.worldNo) { try { paintRoom(g, S, S, o.worldNo); g.fillStyle = 'rgba(10,18,26,0.62)'; g.fillRect(0, 0, S, S); } catch { /* the plain card is fine */ } }
   // a shield
   g.save(); g.translate(S / 2, 300);
   g.fillStyle = '#38bdf8';
@@ -33,7 +36,8 @@ export async function scoreCard(o: { title: string; world: string; stars: number
   g.fillStyle = '#e2e8f0'; g.font = 'bold 40px system-ui, sans-serif'; g.fillText(`${o.title.slice(0, 30)} · ${o.world.slice(0, 26)}`, S / 2, 760);
   g.fillStyle = '#fde047'; g.font = '100px system-ui, sans-serif'; g.fillText('★'.repeat(o.stars) + '☆'.repeat(3 - o.stars), S / 2, 880);
   g.fillStyle = '#e2e8f0'; g.font = 'bold 40px system-ui, sans-serif'; g.fillText(`${o.right} / ${o.total}  ·  ${o.score.toLocaleString('en-IN')}`, S / 2, 950);
-  g.fillStyle = 'rgba(226,232,240,0.75)'; g.font = 'bold 34px system-ui, sans-serif'; g.fillText('Can you spot them all? Play on SkrimChat', S / 2, 1030);
+  if (o.rank) { g.fillStyle = '#fbbf24'; g.font = 'bold 34px system-ui, sans-serif'; g.fillText(`🛡 ${o.rank.slice(0, 30)}`, S / 2, 995); }
+  g.fillStyle = 'rgba(226,232,240,0.75)'; g.font = 'bold 34px system-ui, sans-serif'; g.fillText('Can you spot them all? Play on SkrimChat', S / 2, 1045);
   return await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('No picture'))), 'image/png'));
 }
 
@@ -120,5 +124,18 @@ const KEY = 'scam_family_v1';
 export function loadFamily(): Family | null { try { return readFamily(sessionStorage.getItem(KEY)); } catch { return null; } }
 export function saveFamily(f: Family | null) { try { if (f) sessionStorage.setItem(KEY, familyCode(f)); else sessionStorage.removeItem(KEY); } catch { /* ignore */ } }
 const NAME_KEY = 'scam_family_name';
+const HELPED_KEY = 'scam_helped_v1';
+/** Round 9: a family board came back; everyone on it besides you (when you are on it) was helped to practise. */
+export function noteHelped(names: string[], me: string) {
+  const mine = me.trim().toLowerCase();
+  if (!mine || !names.some((n) => n.trim().toLowerCase() === mine)) return;
+  try {
+    const seen = new Set<string>(JSON.parse(localStorage.getItem(HELPED_KEY) || '[]'));
+    for (const n of names) if (n.trim().toLowerCase() !== mine) seen.add(n.trim().toLowerCase());
+    localStorage.setItem(HELPED_KEY, JSON.stringify([...seen].slice(0, 200)));
+  } catch { /* ignore */ }
+}
+export function helpedCount(): number { try { return (JSON.parse(localStorage.getItem(HELPED_KEY) || '[]') as string[]).length; } catch { return 0; } }
+
 export function loadMyName(): string { try { return localStorage.getItem(NAME_KEY) || ''; } catch { return ''; } }
 export function saveMyName(n: string) { try { localStorage.setItem(NAME_KEY, cleanName(n)); } catch { /* ignore */ } }

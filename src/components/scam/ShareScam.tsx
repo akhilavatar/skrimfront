@@ -11,11 +11,13 @@ import { setPendingVibeFile } from '../../lib/vibeHandoff';
 import { saveFile, scoreCard, shareFile } from '../../lib/scam/share';
 import { useScamT } from '../../lib/scam/i18n';
 
-export function ShareScam({ open, onClose, onOpenVibes, id, title, world, stars, right, total, score, link, linkText }: {
+export function ShareScam({ open, onClose, onOpenVibes, id, title, world, stars, right, total, score, link, linkText, worldNo, rank }: {
   open: boolean; onClose: () => void; onOpenVibes: () => void;
   id: string; title: string; world: string; stars: number; right: number; total: number; score: number;
   /** the link to send (beat my score, or a family challenge) and the message with it */
   link: string; linkText: string;
+  /** round 9: the room behind the card and the player's shield rank */
+  worldNo?: number; rank?: string;
 }) {
   const { t } = useScamT();
   const [card, setCard] = useState<File | null>(null);
@@ -24,7 +26,7 @@ export function ShareScam({ open, onClose, onOpenVibes, id, title, world, stars,
   if (!open) return null;
 
   const makeCard = async () => {
-    try { setCard(new File([await scoreCard({ title, world, stars, right, total, score, line: t('caughtLine', { r: right, n: total }) })], `scam-buster-${id}.png`, { type: 'image/png' })); }
+    try { setCard(new File([await scoreCard({ title, world, stars, right, total, score, line: t('caughtLine', { r: right, n: total }), worldNo, rank })], `scam-buster-${id}.png`, { type: 'image/png' })); }
     catch { setNote(t('cardFailed')); }
   };
   const share = async (f: File) => { if (!(await shareFile(f, `${linkText} ${link}`))) { saveFile(f); setNote(t('savedInstead')); } };

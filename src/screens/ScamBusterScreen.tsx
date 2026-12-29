@@ -32,11 +32,13 @@ import { decideScamPicture, loadScamPicture } from '../lib/scam/picture';
 import { can3D } from '../lib/threeD';
 import { ScamScene3D } from '../components/scam/ScamScene3D';
 import { CheckHow, ClueHunt, GangChats, RapidFire } from '../components/scam/PlayModes';
+import { AlbumSheet } from '../components/scam/AlbumSheet';
+import { inUse, loadAlbum, rankFor, recordRound, totalCaught, trickOfDay } from '../lib/scam/album';
 import { loadSound, saveSound, ScamSound } from '../lib/scam/sound';
 import { screenLabels, useScamT } from '../lib/scam/i18n';
 import { learnForWorld, loadLight, loadParents, PARENTS_TIME } from '../lib/scam/learn';
 import { cardText, msgText } from '../lib/scam/msgLangs';
-import { addEntry, beatLink, familyLink, familyRound, loadFamily, loadMyName, readBeat, readFamily, saveFamily, saveMyName, type Family, type RoundRef } from '../lib/scam/share';
+import { addEntry, beatLink, familyLink, helpedCount, noteHelped, familyRound, loadFamily, loadMyName, readBeat, readFamily, saveFamily, saveMyName, type Family, type RoundRef } from '../lib/scam/share';
 import { ShareScam } from '../components/scam/ShareScam';
 import { pattern as patternOf } from '../lib/scam/content';
 import type { Item } from '../lib/scam/content';
@@ -115,8 +117,12 @@ function RoundMap({ all, onPlay, onSpecial, onLearn }: { all: WorldProgress; onP
   const { t } = useScamT();
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [mode, setMode] = useState<Mode | null>(null);
+  const [albumOpen, setAlbumOpen] = useState(false);
+  const rank = useMemo(() => rankFor(totalCaught(loadAlbum())), [albumOpen, mode]);
+  const [helped] = useState(helpedCount);
   const count = worldsWithRounds();
   const openWorlds = Math.max(1, WORLDS.slice(0, count).filter((w) => worldOpen(all, w.world)).length);
+  const trick = useMemo(() => trickOfDay(dailyKey(), openWorlds), [openWorlds]);
   const [world, setWorld] = useState(1);
   const base = (world - 1) * WORLD_SIZE;
   const next = Math.min(nextInWorld(all, world), levelsAvailable());
@@ -164,6 +170,21 @@ function RoundMap({ all, onPlay, onSpecial, onLearn }: { all: WorldProgress; onP
           </button>
         </div>
         {phoneOpen && <PhoneSheet highest={highestDone(all)} onClose={() => setPhoneOpen(false)} />}
+        {/* round 9: the shield rank and album, and the trick of the day */}
+        <div className="grid grid-cols-2 gap-2 mb-4">
+          <button onClick={() => setAlbumOpen(true)} className="rounded-2xl bg-white/5 border border-white/10 p-3 text-left">
+            <span className="block text-xl" aria-hidden="true">🛡</span>
+            <span className="block text-white font-black text-sm">{t(rank.key)}</span>
+            <span className="block text-white/55 text-[11px]">{t('albumShort')}</span>
+          </button>
+          <div className="rounded-2xl bg-amber-300/10 border border-amber-300/25 p-3 text-left">
+            <span className="block text-amber-200 text-[11px] font-black">💡 {t('trickToday')}</span>
+            <span className="block text-white font-black text-sm leading-tight mt-0.5">{trick.title}</span>
+            <span className="block text-white/60 text-[11px] mt-0.5">{trick.clues.slice(0, 2).map((c) => t(`clue_${c}`)).join(' · ')}</span>
+          </div>
+        </div>
+        {helped > 0 && <p className="text-sky-200 text-xs font-bold mb-3 -mt-2">👪 {t('helped', { n: helped })}</p>}
+        {albumOpen && <AlbumSheet onClose={() => setAlbumOpen(false)} />}
         {/* round 8: more ways to play, with the worlds opened so far */}
         <p className="text-white/60 text-xs font-black mb-2">{t('moreWays')}</p>
         <div className="grid grid-cols-3 gap-2 mb-4">
@@ -253,6 +274,9 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
   const [practice, setPractice] = useState(false);
   /** After a right "Check first": the answers so far, while the player picks how to check. */
   const [checkHow, setCheckHow] = useState<Given[] | null>(null);
+  /** Round 9: the phone case and desk item picked with shield points, and the album cards this round added. */
+  const [things] = useState(inUse);
+  const [albumNews, setAlbumNews] = useState<{ cards: string[]; gold: string[] } | null>(null);
   // a short card the first time a round has something new (Check first, payment screens, QR, calls, long cons)
   const [fresh, setFresh] = useState<string[]>(() => {
     if (!round) return [];
@@ -305,6 +329,7 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
       kind: shown.kind, from: shown.from, body: shown.body, before, stamp: t('practice'), practiceLine: t('practiceLine'), sub: t(`kind_${shown.kind}`),
       amount: shown.amount, screen: shown.screen, qrSeed: (round?.seed ?? 1) * 31 + index,
       labels: screenLabels(t),
+      caseColor: things.caseColor,
       typing, callSeconds: 18 + ((round?.seed ?? 1) * 7 + index * 13) % 70,
       // after a wrong answer the clue is pointed at on the message itself
       marks: feedback && !feedback.right ? shown.clues : undefined,
@@ -320,7 +345,7 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
     if (pic3d) { c.getContext('2d')?.clearRect(0, 0, c.width, c.height); return; }
     // round 5: the phone in a hand in a room (light mode keeps the plain phone)
     if (scene) {
-      if (roomRef.current) drawRoom(roomRef.current, round?.world ?? 1);
+      if (roomRef.current) drawRoom(roomRef.current, round?.world ?? 1, things.deskProp);
       drawHeldPhone(c, view, theme, round?.world ?? 1, { big: parents, glare: 0.15 + (index % 5) * 0.17 });
     } else drawPhone(c, view, theme, { big: parents, light });
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -342,6 +367,7 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
     const stars = starsFor(round, full), score = scoreFor(round, full, speedWindow);
     const right = full.filter((g) => g.answer && isRight(round, g.item, g.answer)).length;
     setResult({ stars, score, right });
+    if (!isFamily) { const rec = recordRound(round, full); setAlbumNews({ cards: rec.newCards, gold: rec.newGold }); }
     setPhase('result');
     sound().end(stars);
     const won = stars > 0;
@@ -515,7 +541,7 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
           {scene && (
             <>
               {pic3d ? (
-                <ScamScene3D picked={pic3d} world={round?.world ?? 1} view={view} theme={theme} big={parents} label={t('practiceLine')}
+                <ScamScene3D picked={pic3d} world={round?.world ?? 1} view={view} theme={theme} big={parents} label={t('practiceLine')} deskProp={things.deskProp}
                   pose={{ x: drag.x, y: drag.y, fly: feedback?.right ? feedback.answer : null, shake: !!feedback && !feedback.right }}
                   onFallback={() => setPic3d(null)} />
               ) : (
@@ -610,7 +636,7 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
       {result && shareLink && (
         <ShareScam open={shareOpen} onClose={() => setShareOpen(false)} onOpenVibes={() => navigate('/vibes?create=1')}
           id={String(round.id)} title={title} world={t(`world_${round.world}`)} stars={result.stars} right={result.right} total={round.items.length} score={result.score}
-          link={shareLink.link} linkText={shareLink.text} />
+          link={shareLink.link} linkText={shareLink.text} worldNo={round.world} rank={t(rankFor(totalCaught(loadAlbum())).key)} />
       )}
       {learnOpen && <LearnSheet start={learnForWorld(item ? worldOfPattern(item.pid, round.world) : round.world)?.id} onClose={() => setLearnOpen(false)} cardText={(c) => cardText(lang, c.id)} />}
 
@@ -647,6 +673,12 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
                   </div>
                 )}
                 <p className="text-white/50 text-[11px] mt-2">{t('familyNoCoins')}</p>
+              </div>
+            )}
+            {albumNews && (albumNews.cards.length > 0 || albumNews.gold.length > 0) && (
+              <div className="mt-3 rounded-2xl bg-sky-300/10 border border-sky-300/30 p-3 text-left">
+                <p className="text-sky-200 text-[11px] font-bold">📒 {t('albumNew', { n: albumNews.cards.length, g: albumNews.gold.length })}</p>
+                <p className="text-white text-sm font-black">{[...albumNews.gold, ...albumNews.cards].slice(0, 4).map((id) => patternOf(id).title).join(' · ')}</p>
               </div>
             )}
             {newUnlock && (
@@ -708,6 +740,8 @@ export default function ScamBusterScreen() {
   const beat = readBeat(params.get('beat'));
   // a family challenge link from a chat: play the same round and add your score to its board
   const [invite, setInvite] = useState<{ fam: Family | null } | null>(() => (params.get('family') ? { fam: readFamily(params.get('family')) } : null));
+  // round 9: a board that comes back counts the family members you helped to practise
+  useEffect(() => { if (invite?.fam) noteHelped(invite.fam.entries.map((e) => e.name), loadMyName()); }, [invite]);
   const playing = special ? 1 : Number(levelParam) || 0;
   const reload = useCallback(() => { loadAll().then(setAll); }, []);
   useEffect(() => { reload(); }, [reload]);

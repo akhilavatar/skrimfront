@@ -65,7 +65,7 @@ function drawProp(g: CanvasRenderingContext2D, p: Prop, x: number, base: number,
 }
 
 /** Paints the room at full size into `g` (w x h). */
-export function paintRoom(g: CanvasRenderingContext2D, w: number, h: number, world: number) {
+export function paintRoom(g: CanvasRenderingContext2D, w: number, h: number, world: number, extra?: Prop) {
   const room = roomFor(world);
   const deskY = h * DESK_AT;
   // the wall, lit from the window's side
@@ -82,6 +82,8 @@ export function paintRoom(g: CanvasRenderingContext2D, w: number, h: number, wor
   // things in the room, standing on the desk or on the wall
   const k = Math.max(0.6, Math.min(1.4, w / 420));
   room.props.forEach((p, i) => drawProp(g, p, w * (room.window === 'left' ? [0.86, 0.14, 0.42][i] : [0.14, 0.86, 0.58][i]), deskY, k, room.light));
+  // the desk item picked with shield points (round 9), at the front corner under the window
+  if (extra) drawProp(g, extra, w * (room.window === 'left' ? 0.06 : 0.94), h * 0.93, k * 1.3, room.light);
   // the desk with wood grain painted in code
   const desk = g.createLinearGradient(0, deskY, 0, h);
   desk.addColorStop(0, room.desk[0]); desk.addColorStop(1, room.desk[1]);
@@ -107,7 +109,7 @@ export function paintRoom(g: CanvasRenderingContext2D, w: number, h: number, wor
  * Draws the room on its canvas: painted at a quarter of the size and stretched
  * back, which blurs it (the depth of field look) and costs very little.
  */
-export function drawRoom(c: HTMLCanvasElement, world: number) {
+export function drawRoom(c: HTMLCanvasElement, world: number, extra?: Prop) {
   const fit = fitCanvas(c, true);
   if (!fit) return;
   const { w, h, g } = fit;
@@ -116,7 +118,7 @@ export function drawRoom(c: HTMLCanvasElement, world: number) {
   const sg = small.getContext('2d');
   if (!sg) return;
   sg.scale(small.width / w, small.height / h);
-  paintRoom(sg, w, h, world);
+  paintRoom(sg, w, h, world, extra);
   g.clearRect(0, 0, w, h);
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   g.drawImage(small, 0, 0, w, h);
@@ -206,7 +208,7 @@ export function drawHeldPhone(c: HTMLCanvasElement, v: PhoneView, theme: World, 
   onHand.addColorStop(0, `${col}0.35)`); onHand.addColorStop(1, `${col}0)`);
   g.fillStyle = onHand; g.fillRect(px + pw, py + ph * 0.5, pw * 0.2, ph * 0.5);
   // the phone, its screen, then window light across its body
-  const box = drawPhoneBody(g, px, py, pw, ph);
+  const box = drawPhoneBody(g, px, py, pw, ph, v.caseColor);
   drawScreen(g, box, v, theme, { big: opts.big });
   const kl = g.createLinearGradient(away > 0 ? px : px + pw, 0, away > 0 ? px + pw : px, 0);
   kl.addColorStop(0, 'rgba(255,244,220,0.10)'); kl.addColorStop(0.5, 'rgba(255,244,220,0)'); kl.addColorStop(1, 'rgba(0,0,0,0.12)');
