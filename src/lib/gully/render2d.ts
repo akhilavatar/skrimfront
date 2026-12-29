@@ -7,6 +7,8 @@ import { gullyTheme } from './theme';
 import { anyBowler } from './maker';
 import { BALL_COLOUR, KID_COLOURS, type KitLook, type Renderer, type View } from './view';
 import { lookFor, myLook, type Look } from './people';
+import { stumpShake } from './cam';
+import { reducedMotion } from '../threeD';
 
 export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook, size?: { w: number; h: number }, lefty = false): Renderer {
   const th = gullyTheme(over.gully);
@@ -14,6 +16,7 @@ export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook
   const SH = sideHOf(over), EH = endHOf(over);
   let W = 1, H = 1, dpr = 1;
   const ctx = canvas.getContext('2d')!;
+  const still = reducedMotion();
   const resize = () => {
     dpr = Math.min(2, window.devicePixelRatio || 1);
     W = size?.w ?? (canvas.clientWidth || 1); H = size?.h ?? (canvas.clientHeight || 1);
@@ -73,9 +76,12 @@ export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook
     render(v: View) {
       // a left-hander sees the lane the other way round
       if (lefty) ctx.setTransform(-dpr, 0, 0, dpr, W * dpr, 0); else ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // a small shake when the stumps go (not for people who turned motion down)
+      const shake = v.hit && !still ? stumpShake(v.hit) * 140 : 0;
+      if (shake) ctx.translate(Math.sin(v.t * 53) * shake, Math.cos(v.t * 47) * shake);
       const sky = ctx.createLinearGradient(0, 0, 0, H * 0.5);
       sky.addColorStop(0, th.sky[0]); sky.addColorStop(1, th.sky[1]);
-      ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = sky; ctx.fillRect(-10, -10, W + 20, H + 20);
       // ground
       quad([pr(-half, -3), pr(half, -3), pr(half, end), pr(-half, end)], th.ground);
       quad([pr(-0.8, -0.5), pr(0.8, -0.5), pr(0.8, LANE.pitch), pr(-0.8, LANE.pitch)], '#c2b8a3');

@@ -2,7 +2,8 @@
  * Gully Cricket Super Over — a clip of your six, made on the phone. Not a
  * screen recording: the ball and the shot are worked out again from the
  * over (the rules are the same every time) and drawn into a hidden upright
- * canvas, then recorded. The six flies in slow motion. Nothing is uploaded
+ * canvas, then recorded. The six flies in slow motion, seen by the same
+ * cameras as the game (high and wide as it sails over the end house). Nothing is uploaded
  * unless the player shares the clip.
  */
 import { canMakeClips, clipMimeType } from '../awaaz/clip';
@@ -52,6 +53,8 @@ export async function makeSixClip(o: { over: OverDef; index: number; outcome: Ou
         v.ball = afterHit(o.outcome, d, dt);
         v.swing = Math.min(1, (t - hitAt) / 0.18);
         v.cheer = dt > hitTime(o.outcome) * 0.6;
+        // the camera follows the six up and over, and the pigeons fly off the roofs
+        v.hit = { how: o.outcome.how, runs: o.outcome.runs, out: o.outcome.out, t: dt, dur: hitTime(o.outcome), angle: o.outcome.angle };
       }
       try { renderer.render(v); } catch { /* keep going */ }
       ctx.drawImage(gl, 0, 0, W, H);
