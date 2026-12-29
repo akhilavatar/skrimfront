@@ -72,6 +72,16 @@ export const T: Record<string, Row> = {
   say_dadi: ['Beta, the soil remembers how you treat it.'], say_officer: ['Ask questions. A good farmer is always learning.'],
   say_seedKeeper: ['A seed saved is a season saved.'], say_vet: ['Healthy animals, healthy farm.'],
   say_beekeeper: ['No bees, no seeds. Be gentle with them.'], say_trader: ['Dry grain sells better, and keeps better.'],
+  // the Kheti Diary (round 5)
+  diary: ['Kheti Diary'], streak: ['Learning streak: {n} days'], streakBest: ['Best {n}'], streakHow: ['Learn something each day to keep it.'],
+  tab_paths: ['Paths'], tab_diary: ['Diary'], tab_notes: ['My notes'], allPaths: ['All paths'],
+  path_soil: ['Soil'], path_water: ['Water'], path_seeds: ['Seeds'], path_pests: ['Pests and friends'], path_animals: ['Animals'],
+  path_crops: ['Crops'], path_tools: ['Tools'], path_weather: ['Weather'], path_harvest: ['Harvest and storage'], path_mandi: ['Mandi'],
+  pathCount: ['{passed} of {total} checked'], notChecked: ['check not taken'], learnFrom: ['from {name}'], learnTravel: ['on a trip'],
+  pathHidden: ['{n} more lessons are waiting for an expert check.'], diaryEmpty: ['Your diary fills as you learn, try and harvest.'],
+  noteHint: ['Write what you noticed today (only you can read it).'], noteSave: ['Save note'],
+  d_met: ['Learned about: {title}'], d_passed: ['Passed the check: {title}'], d_tried: ['First time: {job}'], d_harvest: ['Harvested {kg} kg of {crop}'],
+  job_till: ['prepared a bed'], job_sow: ['sowed a crop'], job_water: ['watered'], job_weed: ['pulled weeds'], job_harvest: ['harvested'],
   // places
   spot_home: ['Your home'], about_home: ['Your family home. Your seeds and your harvest are kept here.'],
   spot_plot: ['Your plot'], about_plot: ['Your own plot of land: 24 small beds to prepare, sow, water and harvest.'],

@@ -8,6 +8,7 @@
  */
 import { START } from './map';
 import { newFarm, normalizeFarm, type Farm } from './farm';
+import { NO_STREAK, normalizeDiary, normalizeStreak, type Entry, type Streak } from './diary';
 
 export interface WorldState {
   v: 1;
@@ -25,10 +26,13 @@ export interface WorldState {
   home: number;
   /** lessons you have met and checks you have passed (round 4) */
   learn: { met: string[]; passed: string[] };
+  /** the Kheti Diary and the learning streak (round 5) */
+  diary: Entry[];
+  streak: Streak;
 }
 
 export function newWorld(now = Date.now()): WorldState {
-  return { v: 1, createdAt: now, pos: { ...START }, welcomed: false, open: true, farm: newFarm(now), home: 1, learn: { met: [], passed: [] } };
+  return { v: 1, createdAt: now, pos: { ...START }, welcomed: false, open: true, farm: newFarm(now), home: 1, learn: { met: [], passed: [] }, diary: [], streak: NO_STREAK };
 }
 
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -49,5 +53,7 @@ export function normalize(raw: unknown, now = Date.now()): WorldState {
     farm: normalizeFarm(r.farm, now),
     home: Math.max(1, Math.min(10, Math.round(num(r.home, 1)))),
     learn: { met: strs((r.learn as { met?: unknown } | undefined)?.met), passed: strs((r.learn as { passed?: unknown } | undefined)?.passed) },
+    diary: normalizeDiary(r.diary),
+    streak: normalizeStreak(r.streak),
   };
 }
