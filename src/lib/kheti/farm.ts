@@ -24,8 +24,10 @@ export interface Plant {
   thirsty: boolean;
   /** sown outside its season (round 3): grows slower and weaker */
   offSeason?: boolean;
-  /** seed treated with beejamrut before sowing (round 7) */
+  /** seed treated with beejamrut before sowing: stands a dry spell better (rounds 6 and 7) */
   treated?: boolean;
+  /** a pulse grown in rows in the same bed (intercropping, round 6) */
+  partner?: string;
 }
 
 export interface Bed {
@@ -74,6 +76,19 @@ export function newFarm(now = Date.now()): Farm {
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 
+/** Any saved bed (or nothing) -> a complete bed. */
+export function normalizeBed(raw: unknown): Bed {
+  const b = raw as Partial<Bed> | null;
+    if (!b || typeof b !== 'object') return newBed();
+    const p = b.plant && typeof b.plant === 'object' && CROPS[(b.plant as Plant).crop] ? b.plant as Plant : null;
+    return {
+      tilled: !!b.tilled, water: clamp(num(b.water, 35), 0, 100), food: clamp(num(b.food, 60), 0, 100), life: clamp(num(b.life, 40), 0, 100),
+      weeds: clamp(num(b.weeds, 0), 0, 1), mulch: !!b.mulch, bund: !!b.bund, pests: clamp(num(b.pests, 0), 0, 1),
+      plant: p ? { crop: p.crop, growth: clamp(num(p.growth, 0), 0, 1), health: clamp(num(p.health, 1), 0.4, 1), thirsty: !!p.thirsty, offSeason: !!p.offSeason, treated: !!p.treated, ...(typeof p.partner === 'string' && CROPS[p.partner] ? { partner: p.partner } : {}) } : null,
+      last: typeof b.last === 'string' && CROPS[b.last] ? b.last : undefined,
+    };
+}
+
 /** Any saved farm (or nothing) -> a complete farm. */
 export function normalizeFarm(raw: unknown, now = Date.now()): Farm {
   const f = newFarm(now);
@@ -83,17 +98,7 @@ export function normalizeFarm(raw: unknown, now = Date.now()): Farm {
   return {
     day: num(r.day, 0),
     tick: clamp(num(r.tick, now), 0, now),
-    beds: Array.from({ length: BEDS }, (_, i) => {
-      const b = (Array.isArray(r.beds) ? r.beds[i] : null) as Partial<Bed> | null;
-      if (!b || typeof b !== 'object') return newBed();
-      const p = b.plant && typeof b.plant === 'object' && CROPS[(b.plant as Plant).crop] ? b.plant as Plant : null;
-      return {
-        tilled: !!b.tilled, water: clamp(num(b.water, 35), 0, 100), food: clamp(num(b.food, 60), 0, 100), life: clamp(num(b.life, 40), 0, 100),
-        weeds: clamp(num(b.weeds, 0), 0, 1), mulch: !!b.mulch, bund: !!b.bund, pests: clamp(num(b.pests, 0), 0, 1),
-        plant: p ? { crop: p.crop, growth: clamp(num(p.growth, 0), 0, 1), health: clamp(num(p.health, 1), 0.4, 1), thirsty: !!p.thirsty, offSeason: !!p.offSeason, treated: !!p.treated } : null,
-        last: typeof b.last === 'string' && CROPS[b.last] ? b.last : undefined,
-      };
-    }),
+    beds: Array.from({ length: BEDS }, (_, i) => normalizeBed(Array.isArray(r.beds) ? r.beds[i] : null)),
     seeds: counts(r.seeds),
     store: counts(r.store),
     firsts: Array.isArray(r.firsts) ? r.firsts.filter((x): x is string => typeof x === 'string').slice(0, 200) : [],
@@ -197,17 +202,17 @@ export function advanceDay(f: Farm, wx: DayWeather = NO_WEATHER): void {
     const need = c.water * 2.2;
     if (b.water + 0.001 < need && !(c.wet && b.water > 0)) {
       p.thirsty = true;
-      p.health = clamp(p.health - 0.02, 0.4, 1);
+      p.health = clamp(p.health - (p.treated ? 0.01 : 0.02), 0.4, 1);
       continue;
     }
     p.thirsty = false;
     b.water = clamp(b.water - need, 0, 100);
-    b.food = clamp(b.food - c.feed * 2, 0, 100);
+    b.food = clamp(b.food - c.feed * 2 + (p.partner && CROPS[p.partner]?.pulse ? 1 : 0), 0, 100);
     let speed = 1;
     if (b.weeds > 0.5) { speed *= 0.7; p.health = clamp(p.health - 0.015, 0.4, 1); }
     if (b.food < 20) speed *= 0.75;
     if (p.offSeason) { speed *= 0.6; p.health = clamp(p.health - 0.01, 0.4, 1); }
-    if ((b.pests ?? 0) > 0.4) p.health = clamp(p.health - 0.02, 0.4, 1);
+    if ((b.pests ?? 0) > 0.4) p.health = clamp(p.health - (p.partner ? 0.012 : 0.02), 0.4, 1);
     if (wx.heat && !b.mulch) p.health = clamp(p.health - 0.01, 0.4, 1);
     if (b.water > 95 && !c.wet && wx.rain > 0.8) p.health = clamp(p.health - 0.01, 0.4, 1); // waterlogged roots
     p.growth = clamp(p.growth + speed / c.days, 0, 1);
@@ -218,14 +223,16 @@ export function advanceDay(f: Farm, wx: DayWeather = NO_WEATHER): void {
  * Grow the farm up to `now`: one advanceDay per full world day, at most
  * CATCH_UP_DAYS of them; time beyond that is skipped. Returns the days grown.
  */
-export function catchUp(f: Farm, now: number, weatherOf: (day: number, at: number) => DayWeather = () => NO_WEATHER): number {
+export function catchUp(f: Farm, now: number, weatherOf: (day: number, at: number) => DayWeather = () => NO_WEATHER, each?: (wx: DayWeather) => void): number {
   const due = Math.floor((now - f.tick) / WORLD_DAY_MS);
   if (due <= 0) return 0;
   const grow = Math.min(due, CATCH_UP_DAYS);
   const skipStart = f.tick + (due - grow) * WORLD_DAY_MS;
   for (let k = 0; k < grow; k++) {
     const at = skipStart + (k + 1) * WORLD_DAY_MS;
-    advanceDay(f, weatherOf(f.day + 1, at));
+    const wx = weatherOf(f.day + 1, at);
+    advanceDay(f, wx);
+    each?.(wx);
   }
   f.tick += due * WORLD_DAY_MS;
   return grow;

@@ -21,6 +21,7 @@ export function entryText(t: Tf, e: Entry): string {
     case 'tried': return t('d_tried', { job: t(`job_${e.ref}`) });
     case 'harvest': return t('d_harvest', { crop: CROPS[e.ref]?.name ?? e.ref, kg: e.n ?? 0 });
     case 'note': return e.ref;
+    case 'trial': return t('d_trial', { ref: t(`trial_${e.ref}`) });
     default: return t(`d_${e.kind}`, { ref: e.ref, n: e.n ?? 0 });
   }
 }

@@ -36,6 +36,11 @@
  * Kheti Diary (round 5, the 📔 button): your learning streak (days in a row
  * with something learned), the 10 learning paths, a diary of what you
  * learned, tried and harvested, and your own notes (lib/kheti/diary.ts).
+ *
+ * Try-it plots (round 6): run up to 3 side-by-side tests (mulch or bare,
+ * drip or flood, crops together or alone, treated seed or not) on the 6
+ * try-it beds; each runs 12 world days with the same weather as your plot and
+ * ends with a comparison and what research says (lib/kheti/trials.ts).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, ChevronLeft, Minus, Plus, Settings } from 'lucide-react';
@@ -55,6 +60,8 @@ import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { sowNow } from '../lib/kheti/calendar';
 import { addEntry, learnedToday } from '../lib/kheti/diary';
 import { DiarySheet } from '../components/kheti/DiarySheet';
+import { startTrial, stepTrial, trialDone } from '../lib/kheti/trials';
+import { TrialsSheet } from '../components/kheti/TrialsSheet';
 import { newWorld, type WorldState } from '../lib/kheti/state';
 import { loadWorld, localWorld, saveWorld } from '../lib/kheti/save';
 import { EMPTY_BED, hasWebGL, VILLAGE, type Renderer, type View } from '../lib/kheti/view';
@@ -138,7 +145,10 @@ export default function KhetiScreen() {
     const f = worldRef.current.farm;
     if (untilNextDay(f, now) > 0) return 0;
     let days = 0;
-    update((w) => { days = catchUp(w.farm, now, (_d, at) => weatherAt(at - WORLD_DAY_MS / 2, w.home)); });
+    update((w) => {
+      days = catchUp(w.farm, now, (_d, at) => weatherAt(at - WORLD_DAY_MS / 2, w.home), (wx) => { for (const tr of w.trials) if (tr) stepTrial(tr, wx); });
+      for (const tr of w.trials) if (tr && trialDone(tr) && !tr.logged) { tr.logged = true; addEntry(w.diary, { at: now, kind: 'trial', ref: tr.id }); }
+    });
     return days;
   }, [update]);
   useEffect(() => {
@@ -204,7 +214,7 @@ export default function KhetiScreen() {
     rain: weatherAt(Date.now(), worldRef.current.home).rain,
     zoom: zoomRef.current,
     plot: worldRef.current.farm.beds.map(bedLook),
-    trials: Array.from({ length: 6 }, () => EMPTY_BED),
+    trials: Array.from({ length: 6 }, (_, k) => { const tr = worldRef.current.trials[k % 3]; return tr ? bedLook(k < 3 ? tr.a : tr.b) : EMPTY_BED; }),
     selected: selectedRef.current,
     palette: VILLAGE,
     people: TEACHERS.map((x) => ({ x: x.at.x, y: x.at.y, shirt: x.shirt, skin: x.skin, head: x.head })),
@@ -394,7 +404,13 @@ export default function KhetiScreen() {
             </ul>
           </div>
         )}
-        {open && open !== 'home' && open !== 'well' && open !== 'pathshala' && (
+        {open === 'trials' && (
+          <TrialsSheet t={t} trials={world.trials} gate={gate}
+            onStart={(slot, id) => update((w) => { w.trials[slot] = startTrial(id); }, true)}
+            onClear={(slot) => update((w) => { w.trials[slot] = null; }, true)}
+            onLesson={(id) => { setOpen(null); openLesson(id); }} />
+        )}
+        {open && open !== 'home' && open !== 'well' && open !== 'pathshala' && open !== 'trials' && (
           <div className="space-y-3 text-sm text-white/80">
             <p>{t(`about_${open}`)}</p>
             <p className="text-white/50">{t('soon')}</p>
