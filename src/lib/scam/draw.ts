@@ -25,7 +25,37 @@ export interface PhoneView {
   labels?: { request: string; received: string; pay: string; decline: string; scan: string; onCall?: string };
   /** makes the QR picture (the same message always draws the same squares) */
   qrSeed?: number;
+  /** clues to point at on the message itself (after a wrong answer, and in the practice round) */
+  marks?: string[];
 }
+
+/** Words that show a clue, by clue: the marked words glow so the player sees where the trick is. */
+const MARK_WORDS: Record<string, RegExp> = {
+  rush: /^(today|tonight|now|urgent|urgently|immediately|fast|quick|quickly|minutes?|hours?|midnight|hurry|asap|आज|अभी|तुरंत|ఈరోజు|ఇప్పుడే|వెంటనే|இன்று|இப்போதே|உடனே|ಇಂದು|ಈಗಲೇ|ತಕ್ಷಣ)$/i,
+  otp: /^(otp|code|codes)$/i,
+  pin: /^(pin|upi)$/i,
+  card: /^(card|cvv|expiry)$/i,
+  threat: /^(blocked|block|cut|arrest|arrested|stop|stops|frozen|freeze|suspended|police|case|jail|cancelled|बंद)$/i,
+  tooGood: /^(free|won|win|prize|lottery|reward|90%|guaranteed|bonus)$/i,
+  prize: /^(won|prize|lottery|lucky|winner)$/i,
+  secret: /^(secret|nobody|anyone|between)$/i,
+  screen: /^(install|app|screen|share)$/i,
+  contacts: /^(contacts|photos|gallery)$/i,
+  apk: /^(apk|app)$/i,
+};
+const MONEY = /^₹/;
+
+/** Whether a word should glow for the clues being pointed at. */
+export function markWord(word: string, marks: string[] | undefined): boolean {
+  if (!marks?.length) return false;
+  const w = word.replace(/^[("'“‘]+|[)"'”’.,!?:;]+$/g, '');
+  if (!w) return false;
+  if ((marks.includes('link') || marks.includes('lookalike')) && LINK.test(word)) return true;
+  if ((marks.includes('fee') || marks.includes('collect') || marks.includes('amount') || marks.includes('fakeCredit')) && MONEY.test(w)) return true;
+  return marks.some((m) => MARK_WORDS[m]?.test(w));
+}
+/** Clues that are about who sent it: the sender line gets a ring. */
+export const SENDER_MARKS = ['sender', 'fakeSender', 'newnum', 'hacked', 'lookalike'];
 
 /** A made-up QR-like picture: random squares with the three corner marks. It encodes nothing. */
 function drawQR(g: CanvasRenderingContext2D, x: number, y: number, size: number, seed: number) {
@@ -68,12 +98,17 @@ export function wrap(g: CanvasRenderingContext2D, text: string, maxW: number): s
   return out;
 }
 
-/** Draws a line of words, with addresses in link blue and underlined. */
-function drawWords(g: CanvasRenderingContext2D, line: string, x: number, y: number, ink: string) {
+/** Draws a line of words, with addresses in link blue and underlined, and clue words glowing. */
+function drawWords(g: CanvasRenderingContext2D, line: string, x: number, y: number, ink: string, marks?: string[], fs = 15) {
   let cx = x;
   const space = g.measureText(' ').width;
   for (const w of line.split(' ')) {
     const isLink = LINK.test(w);
+    if (markWord(w, marks)) {
+      const ww = g.measureText(w).width;
+      g.fillStyle = 'rgba(250, 204, 21, 0.55)'; rounded(g, cx - 3, y - fs + 1, ww + 6, fs + 6, 5); g.fill();
+      g.fillStyle = '#dc2626'; g.fillRect(cx - 1, y + 4, ww + 2, 2.5);
+    }
     g.fillStyle = isLink ? '#2563eb' : ink;
     g.fillText(w, cx, y);
     const ww = g.measureText(w).width;
@@ -120,6 +155,10 @@ export function drawPhone(c: HTMLCanvasElement, v: PhoneView, theme: World, opts
   g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = '700 14px system-ui, sans-serif';
   const name = v.from.length > 30 ? `${v.from.slice(0, 29)}…` : v.from;
   g.fillText(name, sx + 54, hy + 20);
+  if (v.marks?.some((m) => SENDER_MARKS.includes(m) && m !== 'lookalike') || (v.marks?.includes('lookalike') && !/[a-z0-9-]+\.(example|test)/i.test(v.body))) {
+    const nw = g.measureText(name).width;
+    g.strokeStyle = '#facc15'; g.lineWidth = 2.5; rounded(g, sx + 48, hy + 6, nw + 14, 26, 9); g.stroke();
+  }
   if (v.sub) { g.fillStyle = 'rgba(255,255,255,0.65)'; g.font = '12px system-ui, sans-serif'; g.fillText(v.sub, sx + 54, hy + 38); }
   // the messages
   const fs = opts.big ? 18 : 15, lh = Math.round(fs * 1.4);
@@ -173,7 +212,7 @@ export function drawPhone(c: HTMLCanvasElement, v: PhoneView, theme: World, opts
     const bh = heights[i], last = i === laid.length - 1;
     if (y + bh < top) { y += bh + 10; return; }
     g.fillStyle = last ? '#ffffff' : 'rgba(255,255,255,0.82)'; rounded(g, sx + 14, y, bw, bh, 16); g.fill();
-    lines.forEach((ln, j) => drawWords(g, ln, sx + 26, y + 10 + fs + j * lh, '#111827'));
+    lines.forEach((ln, j) => drawWords(g, ln, sx + 26, y + 10 + fs + j * lh, '#111827', last ? v.marks : undefined, fs));
     y += bh + 10;
   });
   // the PRACTICE stamp and the "not real" line

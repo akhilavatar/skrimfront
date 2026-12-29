@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, Lock, Star, Trophy } from 'lucide-react';
+import { ChevronLeft, HelpCircle, Lock, Star, Trophy } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
 import { useHideBottomTabs } from '../store/bottomTabsStore';
@@ -36,6 +36,9 @@ import { pattern as patternOf } from '../lib/scam/content';
 import type { Item } from '../lib/scam/content';
 import { LearnSheet } from '../components/scam/LearnSheet';
 import { SettingsSheet } from '../components/scam/SettingsSheet';
+import { HowToSheet } from '../components/scam/HowToSheet';
+import { Tutorial } from '../components/scam/Tutorial';
+import { loadSeenNew, newThings, saveSeenNew, saveTutorialDone } from '../lib/scam/howto';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
 const HELP_KEY = 'scam_help_seen';
@@ -211,6 +214,17 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
   const [timeLeft, setTimeLeft] = useState(round?.time ?? 30);
   const [drag, setDrag] = useState({ x: 0, y: 0 });
   const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
+  const [howTo, setHowTo] = useState(false);
+  const [practice, setPractice] = useState(false);
+  // a short card the first time a round has something new (Check first, payment screens, QR, calls, long cons)
+  const [fresh, setFresh] = useState<string[]>(() => {
+    if (!round) return [];
+    try { return newThings(round, round.items.map((it) => patternOf(it.pid).kind), loadSeenNew()); } catch { return []; }
+  });
+  const seenFresh = () => { const seen = loadSeenNew(); fresh.forEach((k) => seen.add(k)); saveSeenNew(seen); setFresh([]); };
+  const finishHelp = () => { setHelp(false); setPractice(false); saveTutorialDone(); try { localStorage.setItem(HELP_KEY, '1'); } catch { /* ignore */ } };
+  const openHowTo = () => { if (phaseRef.current === 'playing') clock.current.paused = true; setHowTo(true); };
+  const closeHowTo = () => { setHowTo(false); if (phaseRef.current === 'playing' && !feedback) clock.current.paused = false; };
   const [soundOn, setSoundOn] = useState(loadSound);
   const soundRef = useRef<ScamSound | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -240,9 +254,11 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
       kind: shown.kind, from: shown.from, body: shown.body, before, stamp: t('practice'), practiceLine: t('practiceLine'), sub: t(`kind_${shown.kind}`),
       amount: shown.amount, screen: shown.screen, qrSeed: (round?.seed ?? 1) * 31 + index,
       labels: { request: t('payRequest'), received: t('received'), pay: t('payBtn'), decline: t('declineBtn'), scan: t('scanToPay'), onCall: t('onCall') },
+      // after a wrong answer the clue is pointed at on the message itself
+      marks: feedback && !feedback.right ? shown.clues : undefined,
     }, theme, { big: parents, light });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown, lang, theme, index]);
+  }, [shown, lang, theme, index, feedback]);
   useEffect(() => { redraw(); }, [redraw, phase]);
   useEffect(() => {
     window.addEventListener('resize', redraw);
@@ -404,6 +420,7 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
           <p className="text-white/60 text-[11px] truncate">{t(`world_${round.world}`)} · {t('itemOf', { i: Math.min(index + 1, round.items.length), n: round.items.length })}</p>
         </div>
         <div className={`px-2 py-1 rounded-lg text-xs font-bold tabular-nums w-12 text-center ${timeLeft <= 5 ? 'bg-red-600 text-white' : 'bg-white/10 text-white'}`} aria-live="polite">{t('timeLeft', { s: timeLeft })}</div>
+        <button onClick={openHowTo} aria-label={t('howTo')} className="w-9 h-9 rounded-full bg-white/10 text-white flex items-center justify-center"><HelpCircle className="w-4 h-4" /></button>
         <button onClick={toggleSound} aria-label={t('sound')} className="w-9 h-9 rounded-full bg-white/10 text-white text-sm">{soundOn ? '🔊' : '🔇'}</button>
       </div>
       <div className="h-1.5 mx-3 rounded-full bg-white/10 overflow-hidden shrink-0"><div className="h-full bg-sky-300 transition-all" style={{ width: `${(timeLeft / round.time) * 100}%` }} /></div>
@@ -424,7 +441,16 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
               <div role="status" className="absolute top-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-2xl bg-lime-500 text-black font-black text-lg shadow-lg">✓ {t('right')}</div>
             )}
           </div>
-          {phase === 'ready' && !help && (
+          {phase === 'ready' && !help && fresh.length > 0 && (
+            <div className="absolute inset-0 flex items-center justify-center p-4">
+              <div className="w-full max-w-xs max-h-full overflow-y-auto rounded-2xl bg-[#0f1a24]/95 border border-amber-300/40 p-4 text-left">
+                <p className="text-amber-200 font-black text-sm mb-2">🆕 {t('newTitle')}</p>
+                {fresh.map((k) => <p key={k} className="text-white/85 text-sm mb-2 leading-snug">• {t(`new_${k}`)}</p>)}
+                <button onClick={seenFresh} className="w-full mt-1 py-2.5 rounded-xl bg-sky-300 text-black font-black text-sm">{t('gotIt')}</button>
+              </div>
+            </div>
+          )}
+          {phase === 'ready' && !help && fresh.length === 0 && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
               <p className="text-white/90 text-sm max-w-xs bg-black/50 rounded-2xl px-4 py-3">{t('tapToStart', { s: round.time })}{parents ? ` ${t('parentsOn')}` : ''}</p>
               <button onClick={start} className="px-8 py-3 rounded-2xl bg-sky-300 text-black font-black">{t('start')}</button>
@@ -460,15 +486,8 @@ function RoundView({ levelNo, special, beat = null, all, onSaved, onMap, onNext 
       )}
       {learnOpen && <LearnSheet start={learnForWorld(item ? worldOfPattern(item.pid, round.world) : round.world)?.id} onClose={() => setLearnOpen(false)} cardText={(c) => cardText(lang, c.id)} />}
 
-      {help && (
-        <div role="dialog" aria-modal="true" className="absolute inset-0 z-20 bg-black/70 flex items-end sm:items-center justify-center">
-          <div className="w-full max-w-sm max-h-[88dvh] overflow-y-auto overscroll-contain bg-[#0f1a24] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]">
-            <p className="text-white font-black text-lg mb-2">{t('title')} 🛡️</p>
-            {['help1', 'help2', 'help3', 'help4', 'help5'].map((k) => <p key={k} className="text-white/75 text-sm mb-1.5">• {t(k)}</p>)}
-            <button onClick={() => { setHelp(false); try { localStorage.setItem(HELP_KEY, '1'); } catch { /* ignore */ } }} className="w-full mt-3 py-3 rounded-2xl bg-sky-300 text-black font-black">{t('gotIt')}</button>
-          </div>
-        </div>
-      )}
+      {(help || practice) && <Tutorial onDone={finishHelp} onClose={finishHelp} />}
+      {howTo && <HowToSheet onClose={closeHowTo} onPractice={phase !== 'playing' ? () => { setHowTo(false); setPractice(true); } : undefined} />}
 
       {phase === 'result' && result && (
         <div role="dialog" aria-modal="true" className="absolute inset-0 z-20 bg-black/70 flex items-end sm:items-center justify-center">
@@ -565,10 +584,14 @@ export default function ScamBusterScreen() {
   useHideBottomTabs(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [learnOpen, setLearnOpen] = useState(false);
+  const [howToOpen, setHowToOpen] = useState(false);
+  const [practiceOpen, setPracticeOpen] = useState(false);
 
   return (
     <div className="h-[100dvh] bg-[#0a121a] flex flex-col overflow-hidden">
-      {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} onHowTo={() => { setSettingsOpen(false); setHowToOpen(true); }} />}
+      {howToOpen && <HowToSheet onClose={() => setHowToOpen(false)} onPractice={() => { setHowToOpen(false); setPracticeOpen(true); }} />}
+      {practiceOpen && <Tutorial onDone={() => { setPracticeOpen(false); saveTutorialDone(); try { localStorage.setItem(HELP_KEY, '1'); } catch { /* ignore */ } }} onClose={() => setPracticeOpen(false)} />}
       {learnOpen && <LearnSheet onClose={() => setLearnOpen(false)} cardText={(c) => cardText(lang, c.id)} />}
       {playing > 0 ? (
         <RoundView key={levelParam ?? playing} levelNo={playing} special={special} beat={beat} all={all} onSaved={reload} onMap={() => nav.toMap()} onNext={() => play(playing + 1)} />
@@ -581,6 +604,7 @@ export default function ScamBusterScreen() {
               <p className="text-white/50 text-[11px]">{t('tagline')}</p>
             </div>
             <div className="flex gap-2">
+              <button onClick={() => setHowToOpen(true)} aria-label={t('howTo')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center text-white"><HelpCircle className="w-5 h-5" /></button>
               <button onClick={() => setSettingsOpen(true)} aria-label={t('settings')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center text-white">⚙️</button>
               <button onClick={() => navigate('/games/leaderboard')} aria-label={t('board')} className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center"><Trophy className="w-4 h-4 text-white" /></button>
             </div>
