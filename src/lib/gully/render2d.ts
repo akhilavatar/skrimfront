@@ -39,6 +39,7 @@ export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook
   const person = (x: number, y: number, look: Look, pose: { up?: boolean; crouch?: boolean; step?: number } = {}) => {
     const f = pr(x, y, 0), s = f.s * look.height;
     const low = pose.crouch ? 0.55 : 1;
+    ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(f.x, f.y, s * 0.28, s * 0.07, 0, 0, Math.PI * 2); ctx.fill();
     const hipY = f.y - s * 0.9 * low, shY = f.y - s * (pose.crouch ? 1.0 : 1.42), headY = f.y - s * (pose.crouch ? 1.18 : 1.6);
     const w = s * (look.woman ? 0.17 : 0.19) * look.build;
     ctx.lineCap = 'round';
@@ -65,6 +66,8 @@ export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook
     if (look.hairStyle === 'braid' || look.hairStyle === 'long') { ctx.fillStyle = look.hair; ctx.fillRect(f.x - s * 0.04, headY, s * 0.08, s * 0.3); }
     if (look.hairStyle === 'bun') { ctx.fillStyle = look.hair; ctx.beginPath(); ctx.arc(f.x, headY - s * 0.13, s * 0.05, 0, Math.PI * 2); ctx.fill(); }
   };
+  // posters on the walls (colour blocks), placed the same on every phone
+  const POSTERS = [0, 1, 2, 3].map((i) => ({ side: i % 2 ? 1 : -1, y: 3 + i * 5.5, w: 0.8, h: 1, col: ['#dc2626', '#2563eb', '#f59e0b', '#16a34a'][i] })).filter((p) => p.y < end - 2);
   const ME = myLook(kit?.me, kit?.cap);
   const BUDDY = lookFor(kit?.buddyName ?? 'Raju', kit?.buddy ?? '#0891b2');
   const BOWLER = lookFor(over.bowler);
@@ -95,6 +98,21 @@ export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook
         for (let y = -4; y < end; y += 5, k++) pieces.push([y, Math.min(y + 5, end), k]);
         for (const [y0, y1, kk] of pieces.reverse()) {
           quad([pr(side * half, y0, 0), pr(side * half, y1, 0), pr(side * half, y1, SH), pr(side * half, y0, SH)], th.houses[kk % th.houses.length]);
+        }
+      }
+      // round 8: soft shade at the foot of the walls, posters, and the wires overhead
+      for (const side of [-1, 1]) {
+        quad([pr(side * half, -3, 0), pr(side * half, end, 0), pr(side * half, end, 0.45), pr(side * half, -3, 0.45)], 'rgba(0,0,0,0.16)');
+        quad([pr(side * half, -3, 0), pr(side * half, end, 0), pr(side * (half - 0.5), end, 0), pr(side * (half - 0.5), -3, 0)], 'rgba(0,0,0,0.12)');
+      }
+      POSTERS.forEach((p) => quad([pr(p.side * half, p.y, 0.6), pr(p.side * half, p.y + p.w, 0.6), pr(p.side * half, p.y + p.w, 0.6 + p.h), pr(p.side * half, p.y, 0.6 + p.h)], p.col));
+      if (over.gully !== 4 && over.gully !== 5) {
+        ctx.strokeStyle = 'rgba(31,41,55,0.8)'; ctx.lineWidth = 1;
+        for (const y of [4.5, 11, 17.5]) {
+          if (y > end - 2) continue;
+          ctx.beginPath();
+          for (let i = 0; i <= 10; i++) { const u = i / 10, p = pr(-half + u * 2 * half, y, SH + 0.5 - Math.sin(u * Math.PI) * 0.55); if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); }
+          ctx.stroke();
         }
       }
       for (const w of over.windows) {
@@ -152,6 +170,11 @@ export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook
       const tip = pr(-0.3 + Math.sin(a) * 0.3, stepY + 0.05 - Math.sin(a) * 0.85, 0.95 - Math.cos(a) * 0.85);
       ctx.strokeStyle = kit?.bat ?? '#c8a165'; ctx.lineWidth = Math.max(3, hand.s * 0.1); ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(hand.x, hand.y); ctx.lineTo(tip.x, tip.y); ctx.stroke();
+      // round 8: a soft dark edge round the picture (darker at night) draws the eye to the middle
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const vg = ctx.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.35, W / 2, H * 0.55, Math.max(W, H) * 0.75);
+      vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, `rgba(0,0,0,${0.28 + th.night * 0.25})`);
+      ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
     },
     resize,
     dispose() { /* nothing to free */ },

@@ -14,6 +14,7 @@ import { BALL_COLOUR, KID_COLOURS, type Renderer, type RenderOptions, type View 
 import { CATCH_REACH, ONE_BOUNCE_REACH } from './sim';
 import { isCut, shotCam, type CamKey, type LanePt } from './cam';
 import { buildSet, sunFor } from './sets';
+import { addContactShade, exposureFor, fadeTexture, floorOf, skyDome, surfaceTexture, toonGradient, wallOf } from './look';
 import { armsUp, crouch, fingerUp, lookFor, makeDog, makePerson, myLook, reach, ready, rest, stride, sulk, trot, waveFour, type MatFn } from './people';
 
 const lambert = (c: string) => new THREE.MeshLambertMaterial({ color: c });
@@ -22,10 +23,12 @@ const P = (x: number, y: number, h = 0) => new THREE.Vector3(x, h, -y);
 export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderOptions): Renderer {
   // one material per colour and kind of part, shared by everyone in the lane
   const mats = new Map<string, THREE.Material>();
+  // round 8: people in toon shading (three bands of light), so they read clearly on any phone
+  const toon = toonGradient();
   const mat: MatFn = (c, part) => {
     const k = `${part}-${c}`;
     let m = mats.get(k);
-    if (!m) { m = part === 'eye' ? new THREE.MeshBasicMaterial({ color: c }) : new THREE.MeshLambertMaterial({ color: c }); mats.set(k, m); }
+    if (!m) { m = part === 'eye' ? new THREE.MeshBasicMaterial({ color: c }) : new THREE.MeshToonMaterial({ color: c, gradientMap: toon }); mats.set(k, m); }
     return m;
   };
   const th = gullyTheme(over.gully);
@@ -35,8 +38,13 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1.25 : opts.quality === 'medium' ? 1.75 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  // round 8: filmic tone mapping, so bright things roll off softly, with an exposure for the time of day
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = exposureFor(th);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(th.sky[0]);
+  // a painted sky: the gully's colours, the sun's glow, clouds by day and stars at night
+  scene.add(skyDome(th, low));
   scene.fog = new THREE.Fog(th.sky[1], 30, 60);
 
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 160);
@@ -49,11 +57,19 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
   const camLook = new THREE.Vector3();
   // the light for the gully's time of day: day, a warm low evening sun, or night
   const sunLook = sunFor(th);
-  scene.add(new THREE.HemisphereLight('#ffffff', th.ground, sunLook.sky));
-  const sun = new THREE.DirectionalLight(sunLook.color, sunLook.intensity); sun.position.set(...sunLook.pos); scene.add(sun);
+  scene.add(new THREE.HemisphereLight('#ffffff', th.ground, sunLook.sky * 1.2));
+  const sun = new THREE.DirectionalLight(sunLook.color, sunLook.intensity * 1.3); sun.position.set(...sunLook.pos); scene.add(sun);
+  // a rim light from down the lane, so people stand out from the walls
+  const rim = new THREE.DirectionalLight(th.night >= 0.6 ? '#c7d2fe' : '#fff1d6', 0.55); rim.position.set(-2, 4, -14); scene.add(rim);
 
   // the lane floor, with a worn strip down the middle where the pitch is
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(over.lane.width + 0.02, end + 8), lambert(th.ground));
+  // round 8: the floor and walls get textures painted in code (greyscale, tinted by the gully's colours)
+  const texSize = low ? 128 : 256;
+  const floorTex = surfaceTexture(floorOf(over.gully), texSize, [over.lane.width / 2.5, (end + 8) / 2.5], over.gully);
+  const wallTex = surfaceTexture(wallOf(over.gully), texSize, [1.6, Math.max(1, SH / 1.6)], over.gully + 7);
+  const wallMats = new Map<string, THREE.Material>();
+  const wallMat = (c: string) => { let m = wallMats.get(c); if (!m) { m = new THREE.MeshLambertMaterial({ color: c, map: wallTex }); wallMats.set(c, m); } return m; };
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(over.lane.width + 0.02, end + 8), new THREE.MeshLambertMaterial({ color: th.ground, map: floorTex }));
   floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, -(end - 8) / 2 - 2); scene.add(floor);
   const pitch = new THREE.Mesh(new THREE.PlaneGeometry(1.6, LANE.pitch + 1), lambert('#c2b8a3'));
   pitch.rotation.x = -Math.PI / 2; pitch.position.set(0, 0.005, -LANE.pitch / 2); scene.add(pitch);
@@ -74,7 +90,7 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
     let k = side === -1 ? 0 : 3;
     for (let y = -4; y < end; y += houseLen, k++) {
       const len = Math.min(houseLen, end - y);
-      const box = new THREE.Mesh(new THREE.BoxGeometry(2, SH, len - 0.04), lambert(th.houses[k % th.houses.length]));
+      const box = new THREE.Mesh(new THREE.BoxGeometry(2, SH, len - 0.04), wallMat(th.houses[k % th.houses.length]));
       box.position.copy(P(side * (half + 1), y + len / 2, SH / 2)); scene.add(box);
       // a parapet on the top
       const lip = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.14, len), lambert('#e7e5e4'));
@@ -100,7 +116,9 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
   });
 
   // the end house: its wall is the FOUR, its roof the SIX
-  const endWall = new THREE.Mesh(new THREE.BoxGeometry(over.lane.width + 4, EH, LANE.roof), lambert(th.houses[2 % th.houses.length]));
+  const endWall = new THREE.Mesh(new THREE.BoxGeometry(over.lane.width + 4, EH, LANE.roof), wallMat(th.houses[2 % th.houses.length]));
+  // soft shade where the walls meet the ground (cheap ambient occlusion)
+  addContactShade(scene, half, end, P);
   endWall.position.copy(P(0, end + LANE.roof / 2, EH / 2)); scene.add(endWall);
   const roofGeo = new THREE.BoxGeometry(over.lane.width + 4.4, 0.18, LANE.roof * 1.15);
   const roof = new THREE.Mesh(roofGeo, lambert(th.roof));
@@ -281,6 +299,8 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
   const DOG_HOME = { x: -half + 0.5, y: 3.2 };
   const dogAt = { x: DOG_HOME.x, y: DOG_HOME.y };
   dog.root.position.copy(P(DOG_HOME.x, DOG_HOME.y)); dog.root.rotation.y = Math.PI * 0.9; scene.add(dog.root);
+  // (round 8) blob shadows for everyone in the lane, made once the ball's shadow material exists below
+  const shadowed: [THREE.Object3D, number][] = [[me.root, 1], [buddy.root, 1], [bowler.root, 1], [keeper.root, 1], [umpire.root, 1], [dog.root, 0.8], ...fielders.map((f) => [f.p.root, 1] as [THREE.Object3D, number])];
   let lastT = 0;
   const towards = (from: { x: number; y: number }, to: { x: number; y: number }, step: number) => {
     const dx = to.x - from.x, dy = to.y - from.y, d = Math.hypot(dx, dy);
@@ -291,8 +311,16 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
   // the ball and its shadow on the ground
   const ball = new THREE.Mesh(new THREE.SphereGeometry(0.09, 14, 10), lambert(BALL_COLOUR[over.ball] ?? '#ef4444'));
   scene.add(ball);
-  const shadowMat = new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.35, depthWrite: false });
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.11, 16), shadowMat);
+  const blobTex = fadeTexture('blob');
+  const shadowMat = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, opacity: 0.9, depthWrite: false });
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), shadowMat);
+  // a soft blob shadow under each person, following them
+  const blobGeo = new THREE.PlaneGeometry(0.9, 0.9);
+  const blobMat = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false });
+  const blobs: { of: THREE.Object3D; m: THREE.Mesh }[] = [];
+  const blobFor = (of: THREE.Object3D, size = 1) => { const m = new THREE.Mesh(blobGeo, blobMat); m.rotation.x = -Math.PI / 2; m.scale.setScalar(size); scene.add(m); blobs.push({ of, m }); };
+  const tmpW = new THREE.Vector3();
+  for (const [o, sz] of shadowed) blobFor(o, sz);
   shadow.rotation.x = -Math.PI / 2; scene.add(shadow);
   // bits of glass, shown when a window breaks
   const shards = new THREE.Group();
@@ -482,10 +510,12 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
         ball.visible = shadow.visible = true;
         ball.position.copy(P(v.ball.x, v.ball.y, v.ball.h));
         shadow.position.copy(P(v.ball.x, v.ball.y, 0.01));
-        shadowMat.opacity = Math.max(0.08, 0.38 - v.ball.h * 0.04);
+        shadowMat.opacity = Math.max(0.2, 0.95 - v.ball.h * 0.09);
         shadow.scale.setScalar(1 + v.ball.h * 0.15);
       } else ball.visible = shadow.visible = false;
       set.tick(v.t);
+      // blob shadows follow their people (hidden while someone is off the ground, like the aunty at her window)
+      for (const b of blobs) { b.of.getWorldPosition(tmpW); b.m.visible = b.of.visible && tmpW.y < 0.3; b.m.position.set(tmpW.x, 0.012, tmpW.z); }
       // ---- the camera
       const shot = shotCam(v, { half, end, sideH: SH });
       const cut = cam.key === '' || (shot.key !== cam.key && (isCut(shot.key) || isCut(cam.key)));
