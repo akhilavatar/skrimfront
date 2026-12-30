@@ -460,7 +460,7 @@ const GAMES = [
   { id: "unbound", title: "India Unbound", category: "indian", mode: "Solo · Crime Branch cases · fighting, blood · 18+" },
   { id: "localtrain", title: "Local Train Rush", category: "indian", mode: "Solo · get into a packed train before the doors close, kindly" },
   { id: "bullettrain", title: "Bullet Train Sprint", category: "indian", mode: "Solo · drive a high-speed train, stop exactly at the mark" },
-  { id: "ghatroad", title: "Ghat Road Rider", category: "indian", mode: "Solo · ride mountain roads safely, helmet on, keep left" },
+  { id: "ghatroad", title: "Ghat Road Rider", category: "indian", mode: "Solo · ride through Indian states and districts, dodge traffic, grab chai" },
   { id: "autowala", title: "Auto Wala", category: "indian", mode: "Solo · drive an auto, take the fair way, meter always on" },
   { id: "chandrayaan", title: "Chandrayaan Rover Run", category: "indian", mode: "Solo · drive a Moon rover, pick up samples, get home" },
   { id: "gilli",         title: "Gilli Danda",     category: "indian",   mode: "Solo · Level Up" },
