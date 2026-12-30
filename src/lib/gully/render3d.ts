@@ -11,6 +11,7 @@ import { endHOf, LANE, sideHOf, type OverDef } from './sim';
 import { gullyTheme } from './theme';
 import { anyBowler } from './maker';
 import { BALL_COLOUR, KID_COLOURS, type Renderer, type RenderOptions, type View } from './view';
+import { isCut, shotCam, type CamKey, type LanePt } from './cam';
 import { armsUp, crouch, fingerUp, lookFor, makeDog, makePerson, myLook, reach, ready, rest, stride, sulk, trot, waveFour, type MatFn } from './people';
 
 const lambert = (c: string) => new THREE.MeshLambertMaterial({ color: c });
@@ -36,11 +37,14 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
   scene.background = new THREE.Color(th.sky[0]);
   scene.fog = new THREE.Fog(th.sky[1], 30, 60);
 
-  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 120);
-  camera.position.set(0.8, 2.5, 4.3);
-  camera.lookAt(0, 0.9, -12);
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 160);
   // a left-hander: the whole lane is drawn the other way round (three.js copes with the mirror)
-  if (opts.lefty) { scene.scale.x = -1; camera.position.x = -0.8; camera.lookAt(0, 0.9, -12); }
+  const mirror = opts.lefty ? -1 : 1;
+  if (opts.lefty) scene.scale.x = -1;
+  // the camera moves with the play (cam.ts says where); it eases between shots and cuts for the big moments
+  const cam = { key: '' as CamKey | '', pos: { x: 0, y: 0, h: 0 } as LanePt, look: { x: 0, y: 0, h: 0 } as LanePt, fov: 0 };
+  let baseFov = 50;
+  const camLook = new THREE.Vector3();
   scene.add(new THREE.HemisphereLight('#ffffff', th.ground, 1.05 - th.night * 0.7));
   const sun = new THREE.DirectionalLight('#fff7e0', 1.1 - th.night * 0.6); sun.position.set(-4, 10, 4); scene.add(sun);
 
@@ -216,8 +220,38 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
     const st = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.7, 6), lambert('#fbbf24'));
     st.position.set(x, 0.35, 0); stumps.add(st); sticks.push(st);
   }
-  const crate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.3), lambert('#a16207')); crate.position.set(0, 0.11, -0.12); stumps.add(crate);
+  const crate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.3), lambert('#a16207')); crate.position.set(0, 0.1, -0.12); stumps.add(crate);
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.03, 0.32), lambert('#854d0e')); lid.position.set(0, 0.215, -0.12); stumps.add(lid);
   stumps.position.copy(P(0, -0.7)); scene.add(stumps);
+  // when you're bowled, the sticks, the lid and the crate fly back: each piece has a start, a throw and a spin
+  const pieces = [
+    ...sticks.map((m, i) => ({ m, from: m.position.clone(), v: new THREE.Vector3((i - 1) * 1.3, 2.4 + i * 0.5, 2.0 + i * 0.35), spin: 9 + i * 3, lie: Math.PI / 2 })),
+    { m: lid, from: lid.position.clone(), v: new THREE.Vector3(-0.5, 2.8, 1.4), spin: 7, lie: 0 },
+    { m: crate, from: crate.position.clone(), v: new THREE.Vector3(0.2, 0.9, 1.1), spin: 2.5, lie: 0.6 },
+  ];
+  const flyPieces = (tau: number) => {
+    for (const p of pieces) {
+      // up and back until it lands, then it lies where it fell
+      const h0 = p.from.y, land = (p.v.y + Math.sqrt(p.v.y * p.v.y + 19.6 * Math.max(0, h0 - 0.03))) / 9.8;
+      const t = Math.min(tau, land);
+      p.m.position.set(p.from.x + p.v.x * t, Math.max(0.03, h0 + p.v.y * t - 4.9 * t * t), p.from.z + p.v.z * t);
+      p.m.rotation.set(tau >= land ? p.lie : p.spin * t, 0, tau >= land ? 0 : p.spin * t * 0.4);
+    }
+  };
+  // pigeons on the roofs, who take off when the ball sails over
+  const birds: { g: THREE.Group; wl: THREE.Mesh; wr: THREE.Mesh; home: THREE.Vector3; dir: number; delay: number }[] = [];
+  const birdMat = lambert('#64748b'), wingMat = lambert('#94a3b8');
+  for (let i = 0; i < (low ? 5 : 9); i++) {
+    const side = i % 2 ? 1 : -1, y = 5 + ((i * 7) % 17);
+    if (y > end - 1) continue;
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 4), birdMat); body.scale.set(1, 0.8, 1.6); g.add(body);
+    const wl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.01, 0.07), wingMat); wl.position.x = 0.09; wl.geometry.translate(0.06, 0, 0); g.add(wl);
+    const wr = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.01, 0.07), wingMat); wr.position.x = -0.09; wr.geometry.translate(-0.06, 0, 0); g.add(wr);
+    const home = P(side * (half + 0.2 + (i % 3) * 0.3), y, SH + 0.22);
+    g.position.copy(home); g.rotation.y = side === -1 ? Math.PI / 2 : -Math.PI / 2; scene.add(g);
+    birds.push({ g, wl, wr, home, dir: side, delay: (i % 4) * 0.05 });
+  }
   // a second set (a few bricks) at the bowler's end
   const bricks = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.45, 0.16), lambert('#b45309')); bricks.position.copy(P(0, LANE.pitch + 0.4, 0.22)); scene.add(bricks);
 
@@ -296,7 +330,8 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     // narrow phones: step back so the whole lane fits
-    camera.fov = w / h < 0.7 ? 62 : 50;
+    baseFov = w / h < 0.7 ? 62 : 50;
+    camera.fov = baseFov + cam.fov;
     camera.updateProjectionMatrix();
   };
   resize();
@@ -417,10 +452,10 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
       // ---- the aunty: out of her window, both arms going, when her glass breaks
       if (v.glass) {
         aunty.root.visible = true; rest(aunty);
-        // she stands inside her house and leans out of the broken window
-        aunty.root.position.copy(P(v.glass.side * (half + 0.32), v.glass.y, 0.3));
+        // she stands just inside her house and leans out of the broken window into the lane
+        aunty.root.position.copy(P(v.glass.side * (half + 0.12), v.glass.y, Math.max(0, v.glass.h - 1.5)));
         aunty.root.rotation.y = v.glass.side === -1 ? Math.PI / 2 : -Math.PI / 2;
-        armsUp(aunty, 0.7, Math.sin(v.t * 11) * 0.5); aunty.spine.rotation.x = 0.7; aunty.neck.rotation.x = -0.5;
+        armsUp(aunty, 0.7, Math.sin(v.t * 11) * 0.5); aunty.spine.rotation.x = 0.9; aunty.neck.rotation.x = -0.7;
       } else aunty.root.visible = false;
 
       // ---- the dog: up and after any ball along the ground, then back to its spot
@@ -433,8 +468,17 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
       // asleep with its head down when nothing is happening
       dog.head.rotation.x = dd > 0.05 || h ? 0 : 0.5;
 
-      // stumps
-      sticks.forEach((s, i) => { s.rotation.x = v.stumpsDown ? -0.9 - i * 0.2 : 0; s.rotation.z = v.stumpsDown ? (i - 1) * 0.5 : 0; });
+      // stumps: standing, or flying apart when you're bowled
+      flyPieces(v.stumpsDown ? (h?.how === 'bowled' ? Math.max(0, h.t - h.dur * 0.6) : 9) : 0);
+      // pigeons: off the roofs and away when a six goes over
+      for (const bd of birds) {
+        const tau = h?.how === 'six' ? h.t - 0.1 - bd.delay : -1;
+        if (tau <= 0) { bd.g.visible = true; bd.g.position.copy(bd.home); bd.wl.rotation.z = 0; bd.wr.rotation.z = 0; continue; }
+        bd.g.visible = tau < 4;
+        bd.g.position.set(bd.home.x + bd.dir * tau * 2.2, bd.home.y + tau * 1.6 + tau * tau * 0.4, bd.home.z - tau * 2.5);
+        const flap = Math.sin(tau * 32) * 0.9;
+        bd.wl.rotation.z = flap; bd.wr.rotation.z = -flap;
+      }
       // windows: a broken one goes dark and drops glass
       windows.forEach((w, i) => {
         const win = over.windows[i];
@@ -453,6 +497,18 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
       } else ball.visible = shadow.visible = false;
       const rain = (scene.userData as { rain?: THREE.Group }).rain;
       if (rain) rain.children.forEach((dr) => { dr.position.y -= 0.25; if (dr.position.y < 0) dr.position.y = 8; });
+      // ---- the camera
+      const shot = shotCam(v, { half, end, sideH: SH });
+      const cut = cam.key === '' || (shot.key !== cam.key && (isCut(shot.key) || isCut(cam.key)));
+      const k = cut ? 1 : 1 - Math.exp(-dt * (shot.key === cam.key ? 6 : 4));
+      const ease = (a: LanePt, b: LanePt) => { a.x += (b.x - a.x) * k; a.y += (b.y - a.y) * k; a.h += (b.h - a.h) * k; };
+      ease(cam.pos, shot.pos); ease(cam.look, shot.look);
+      cam.fov += (shot.fovAdd - cam.fov) * k;
+      cam.key = shot.key;
+      const sx = shot.shake ? Math.sin(v.t * 53) * shot.shake : 0, sy = shot.shake ? Math.cos(v.t * 47) * shot.shake : 0;
+      camera.position.set(mirror * (cam.pos.x + sx), cam.pos.h + sy, -cam.pos.y);
+      camera.lookAt(camLook.set(mirror * cam.look.x, cam.look.h, -cam.look.y));
+      if (Math.abs(camera.fov - (baseFov + cam.fov)) > 0.01) { camera.fov = baseFov + cam.fov; camera.updateProjectionMatrix(); }
       renderer.render(scene, camera);
     },
     resize,

@@ -2,7 +2,7 @@
 import type { BallPos, How } from './sim';
 
 export interface View {
-  /** seconds, for idle movement (kids swaying, the batter's bat tapping) */
+  /** seconds, for idle movement (people swaying, the batter's bat tapping) */
   t: number;
   ball: BallPos | null;
   /** the bowler's run-up: 0 at the mark … 1 lets go; above 1 follows through */
@@ -13,12 +13,14 @@ export interface View {
   loading: boolean;
   glass: { side: -1 | 1; y: number; h: number } | null;
   stumpsDown: boolean;
-  /** the kid who just caught the ball (arms up) */
+  /** the fielder who just caught the ball (arms up) */
   catcher: number | null;
   /** your team cheers (after a 4 or a 6, or a win) */
   cheer?: boolean;
   /** the shot just played: what happened, seconds since bat met ball, and how long the ball moves */
-  hit?: { how: How; runs: number; out: boolean; t: number; dur: number };
+  hit?: { how: How; runs: number; out: boolean; t: number; dur: number; angle?: number };
+  /** the camera for a replay of your best shot, from the side */
+  cam?: 'replay';
 }
 export interface Renderer {
   render(v: View): void;

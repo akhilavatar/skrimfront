@@ -37,6 +37,8 @@ import { SettingsSheet } from '../components/gully/SettingsSheet';
 import { buzz, loadLefty, loadLight, loadQuality, loadRing } from '../lib/gully/settings';
 import { HowToSheet } from '../components/gully/HowToSheet';
 import { ShareGully } from '../components/gully/ShareGully';
+import WagonWheel from '../components/gully/WagonWheel';
+import { bestShotIndex } from '../lib/gully/cam';
 import { addEntry, beatLink, groupLink, groupOver, loadGroup, loadMyName, readBeat, readGroup, saveGroup, saveMyName, type Group, type OverRef } from '../lib/gully/share';
 import { seasonNow } from '../lib/gully/season';
 import { useHideBottomTabs } from '../store/bottomTabsStore';
@@ -212,6 +214,15 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
   const [com, setCom] = useState<Line[]>([]);
   const [lofting, setLofting] = useState(false);
   const [slowMo, setSlowMo] = useState(false);
+  // the replay of your best shot after the over: which ball, and when it starts
+  const replayRef = useRef<{ i: number; at: number } | null>(null);
+  const [replaying, setReplaying] = useState(false);
+  const playReplay = (delay: number) => {
+    const i = bestShotIndex(stateRef.current.results);
+    if (i < 0) return;
+    replayRef.current = { i, at: now() + delay }; setReplaying(true);
+  };
+  const stopReplay = () => { replayRef.current = null; setReplaying(false); };
   const flags = useRef({ lofting: false, slowMo: false });
   const [help, setHelp] = useState(() => { try { return !localStorage.getItem(HELP_KEY); } catch { return true; } });
   const [howOpen, setHowOpen] = useState(false);
@@ -238,6 +249,8 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
     const stars = starsFor(s), score = scoreFor(s);
     setResult({ stars, score });
     setPhase('result');
+    // a short replay of your best shot, from the side, before the card (not for people who turned motion down)
+    if (!reducedMotion()) playReplay(0.9);
     sound().end(stars);
     if (isGroup) {
       // group challenges pay no coins and save nothing on the server: the board lives in the link
@@ -265,7 +278,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
   const start = useCallback(() => {
     if (!over) return;
     stateRef.current = newOver(); setState(stateRef.current);
-    setResult(null); setToast(null);
+    setResult(null); setToast(null); stopReplay();
     if (!isGroup && !isNets) scorePlay.beginSession();
     nets.current = { balls: 0, perfect: 0, fours: 0, sixes: 0, outs: 0 }; setNetsView(nets.current);
     setPhase('playing');
@@ -380,7 +393,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
           const inSlow = slow && dt < hitTime(o);
           if (inSlow !== flags.current.slowMo) { flags.current.slowMo = inSlow; setSlowMo(inSlow); }
           v.ball = afterHit(o, d, Math.min(dt, hitTime(o)));
-          v.hit = { how: o.how, runs: o.runs, out: o.out, t: dt, dur: hitTime(o) };
+          v.hit = { how: o.how, runs: o.runs, out: o.out, t: dt, dur: hitTime(o), angle: o.angle };
           if (dt > hitTime(o) * 0.6) {
             if (o.runs >= 4) v.cheer = true;
             if (o.how === 'bowled') v.stumpsDown = true;
@@ -402,7 +415,27 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
         if (last?.glass) v.glass = last.glass;
         v.bowler = 1.6;
         v.cheer = s.won;
-        if (last) v.hit = { how: last.how, runs: last.runs, out: last.out, t: 9, dur: hitTime(last) };
+        if (last) v.hit = { how: last.how, runs: last.runs, out: last.out, t: 9, dur: hitTime(last), angle: last.angle };
+        // the replay: the same ball played again (the rules give the same flight every time), seen from the side
+        const r = replayRef.current;
+        const o = r ? s.results[r.i] : undefined;
+        if (r && o && tn >= r.at) {
+          const d = over.deliveries[r.i];
+          const hitAt = arrivalOf(d) + (o.err ?? 0);
+          const tt = hitAt - 0.9 + (tn - r.at);
+          Object.assign(v, { cam: 'replay', glass: null, stumpsDown: false, cheer: false, catcher: null, bowler: tt / RUNUP, hit: undefined, swing: 0 });
+          if (tt < hitAt) {
+            if (tt >= RUNUP) v.ball = incoming(d, Math.min(1, (tt - RUNUP) / flightOf(d)), over.ball);
+            v.loading = o.loft && tt > hitAt - 0.5;
+          } else {
+            const dt = tt - hitAt, dur = hitTime(o);
+            v.ball = afterHit(o, d, Math.min(dt, dur));
+            v.swing = Math.min(1, dt / SWING_TIME);
+            v.hit = { how: o.how, runs: o.runs, out: o.out, t: dt, dur, angle: o.angle };
+            if (dt > dur * 0.6) { v.cheer = o.runs >= 4; if (o.glass) v.glass = o.glass; }
+            if (dt > dur + 0.7) stopReplay();
+          }
+        }
       }
       rendererRef.current?.render(v);
       raf = requestAnimationFrame(frame);
@@ -512,6 +545,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
         )}
         {bestToBeat !== null && bestToBeat !== undefined && phase !== 'result' && <div className="absolute left-3 top-[4.25rem] px-3 py-1 rounded-full bg-black/60 text-amber-200 text-xs font-bold pointer-events-none">🎯 {t('toBeat', { n: fmt(bestToBeat) })}</div>}
         {lofting && <div className="absolute left-1/2 bottom-32 -translate-x-1/2 px-3 py-1 rounded-full bg-sky-300 text-black text-xs font-black pointer-events-none">⤴ {t('loft')}</div>}
+        {replaying && phase === 'result' && <button onPointerDown={(e) => e.stopPropagation()} onClick={stopReplay} className="absolute right-3 top-[7.5rem] z-30 px-3 py-1.5 rounded-full bg-black/65 text-amber-200 text-xs font-black">🎥 {t('replayChip')} · {t('replaySkip')}</button>}
         {slowMo && <div className="absolute right-3 top-[7.5rem] px-2.5 py-1 rounded-full bg-black/60 text-amber-200 text-[11px] font-black pointer-events-none">🎥 {t('slowMo')}</div>}
         {toast && phase === 'playing' && (
           <div key={toast.key} className="absolute left-1/2 bottom-[calc(env(safe-area-inset-bottom)+6rem)] -translate-x-1/2 text-center pointer-events-none animate-[fadeIn_0.15s_ease-out]">
@@ -580,7 +614,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
       )}
 
       {phase === 'result' && result && (
-        <div className="absolute inset-0 z-20 bg-black/60 flex items-end sm:items-center justify-center p-4">
+        <div className={`absolute inset-0 z-20 bg-black/60 flex items-end sm:items-center justify-center p-4 transition-opacity duration-300 ${replaying ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
           <div className="w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-3xl bg-[#1c1917] border border-white/10 p-5 text-center">
             <p className="text-white font-black text-xl">{state.won ? t('won') : state.wickets >= maxW ? t('allOut') : t('lost')}</p>
             <p className="text-white/70 text-sm mt-1">{t('runsOf', { r: state.runs, t: over.target })}</p>
@@ -593,6 +627,8 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
               ))}
             </ul>
             {state.won && spareBalls(state) > 0 && <p className="text-white/70 text-xs">{t('spare', { n: spareBalls(state) })}</p>}
+            {state.results.length > 0 && <WagonWheel results={state.results} laneEnd={over.lane.end} lefty={lefty} label={t('wagon')} />}
+            {bestShotIndex(state.results) >= 0 && <button onClick={() => playReplay(0.2)} className="mt-2 text-sky-300 text-xs font-bold underline">🎥 {t('replayWatch')}</button>}
             <p className="text-white font-black mt-1">{t('score', { n: fmt(special && !isGroup && !state.won ? 0 : result.score) })}</p>
             {special && !isGroup && !state.won && <p className="text-white/55 text-[11px] mt-0.5">{t('onlyWinCounts')}</p>}
             {scorePlay.saveState === 'saving' && <p className="text-white/50 text-xs mt-1">{t('saving')}</p>}
