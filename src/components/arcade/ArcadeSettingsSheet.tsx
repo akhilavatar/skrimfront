@@ -7,6 +7,7 @@ import { Lock, X } from 'lucide-react';
 import { LANGS, setLang, type Lang } from '../../lib/arcade/i18n';
 import { optionOpen, saveSettings, type Quality, type Settings } from '../../lib/arcade/settings';
 import type { ArcadeSpec } from '../../lib/arcade/spec';
+import { FeelSwitches } from './FeelSwitches';
 
 export function ArcadeSettingsSheet<L>({ spec, settings, done, onChange, onClose }: { spec: ArcadeSpec<L>; settings: Settings; done: number; onChange: (s: Settings) => void; onClose: () => void }) {
   const { t, lang } = spec.useT();
@@ -43,6 +44,7 @@ export function ArcadeSettingsSheet<L>({ spec, settings, done, onChange, onClose
           ))}
         </div>
         <p className="text-white/50 text-[11px] mt-1">{t('qualityLine')}</p>
+        <FeelSwitches lang={lang} accent={spec.accent} />
         <p className="text-white/70 text-xs font-bold mt-4 mb-2">{t('language')}</p>
         <div className="grid grid-cols-5 gap-1.5">
           {LANGS.map((l) => (
