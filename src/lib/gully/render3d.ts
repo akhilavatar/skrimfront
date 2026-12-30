@@ -11,6 +11,7 @@ import { endHOf, LANE, sideHOf, type OverDef } from './sim';
 import { gullyTheme } from './theme';
 import { anyBowler } from './maker';
 import { BALL_COLOUR, KID_COLOURS, type Renderer, type RenderOptions, type View } from './view';
+import { CATCH_REACH, ONE_BOUNCE_REACH } from './sim';
 import { isCut, shotCam, type CamKey, type LanePt } from './cam';
 import { armsUp, crouch, fingerUp, lookFor, makeDog, makePerson, myLook, reach, ready, rest, stride, sulk, trot, waveFour, type MatFn } from './people';
 
@@ -282,6 +283,14 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
     scene.add(p.root);
     return { p, home: { x: f.x, y: f.y }, at: { x: f.x, y: f.y }, face: Math.atan2(-f.x, f.y) };
   });
+  // rings on the ground where each fielder can catch, shown before the ball so you can aim for the gaps
+  const ringMat = new THREE.MeshBasicMaterial({ color: '#fef3c7', transparent: true, opacity: 0.35, depthWrite: false });
+  const rings = over.fielders.map((f) => {
+    const g = new THREE.Group();
+    const r = new THREE.Mesh(new THREE.RingGeometry(CATCH_REACH - 0.08, CATCH_REACH, 40), ringMat); r.rotation.x = -Math.PI / 2; g.add(r);
+    if (over.moment === 'oneBounce') { const r2 = new THREE.Mesh(new THREE.RingGeometry(ONE_BOUNCE_REACH - 0.05, ONE_BOUNCE_REACH, 40), ringMat); r2.rotation.x = -Math.PI / 2; g.add(r2); }
+    g.position.copy(P(f.x, f.y, 0.015)); scene.add(g); return g;
+  });
   // the wicketkeeper, standing back and wide on the off side (so they never block your view of the ball)
   const keeper = makePerson(lookFor(`keeper-${over.id % 7}`), mat, detail);
   keeper.root.position.copy(P(2.0, -1.0)); keeper.root.rotation.y = Math.PI + 0.5; scene.add(keeper.root);
@@ -364,6 +373,9 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
         if (h?.out && h.t > 0.5) sulk(me, Math.min(1, (h.t - 0.5) * 2));
         if (h && !h.out && h.runs >= 4 && h.t > 0.6) { me.spine.rotation.x = 0.05; me.neck.rotation.x = -0.2; }
       }
+      // stepped out down the lane towards a spinner
+      const stepY = !runs ? (v.step ?? 0) * 0.9 : 0;
+      meY += stepY;
       me.root.position.copy(P(ME_X, meY));
       // the bat: held back, swings through; a lofted shot swings up
       const back = v.loading ? -2.4 : -1.5;
@@ -373,8 +385,12 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
       } else if (h && !h.out && h.runs >= 4 && h.t > 0.6) {
         // a big hit: the bat goes up in the air
         batPivot.position.copy(P(ME_X + 0.2, 0, 1.25)); batPivot.rotation.set(Math.PI - 0.2, 0, Math.sin(v.t * 8) * 0.2);
+      } else if ((v.defend && !h) || h?.how === 'defended') {
+        // a dead bat: straight down in front of you, face to the bowler
+        batPivot.position.copy(P(ME_X + 0.3, stepY + 0.25, 0.9));
+        batPivot.rotation.set(0.25, 0, 0.1);
       } else {
-        batPivot.position.copy(P(ME_X + 0.27, 0.05, 0.93));
+        batPivot.position.copy(P(ME_X + 0.27, stepY + 0.05, 0.93));
         batPivot.rotation.set(back + v.swing * (v.loading ? 4.4 : 3.0) + idle, 0, 0.35 - v.swing * 0.5);
       }
       // both hands on the handle
@@ -383,9 +399,11 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
       reach(me.shR, me.elR, batPivot.localToWorld(handW.copy(gripLow)));
 
       // ---- the bowler: runs in, lets go at 1, follows through
-      rest(bowler);
+      rest(bowler); bowler.handR.rotation.set(0, 0, 0);
       const run = Math.min(1, v.bowler);
-      const by = LANE.pitch + runLen * (1 - run) - (v.bowler > 1 ? Math.min(1, v.bowler - 1) * 1.2 : 0);
+      // the tell: a quick one comes off a longer run-up
+      const len = runLen * (v.tell ? 0.75 + v.tell.pace * 0.6 : 1);
+      const by = LANE.pitch + len * (1 - run) - (v.bowler > 1 ? Math.min(1, v.bowler - 1) * 1.2 : 0);
       bowler.root.position.copy(P(0.35, by)); bowler.root.rotation.y = 0;
       if (v.bowler > 0 && v.bowler < 0.82) stride(bowler, v.bowler * runLen * 5.5, style === 'fast' ? 1 : style === 'medium' ? 0.75 : 0.45);
       else if (v.bowler >= 0.82 && v.bowler < 1.3) {
@@ -394,6 +412,8 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
         bowler.shL.rotation.x = -2.6 + u * 2.4; bowler.shR.rotation.x = 0.6 - u * 4.4;
         bowler.hipL.rotation.x = -0.5; bowler.knL.rotation.x = 0.2; bowler.hipR.rotation.x = 0.4 * u; bowler.knR.rotation.x = 0.6 * u;
         bowler.spine.rotation.x = 0.1 + u * 0.5;
+        // the tell for spin: the wrist turned the way the ball will go
+        if (v.tell && Math.abs(v.tell.turn) >= 0.25) bowler.handR.rotation.z = Math.sign(v.tell.turn) * 1.3;
       } else if (v.bowler >= 1.3) { bowler.spine.rotation.x = 0.3; bowler.shR.rotation.x = 0.3; }
       bowler.neck.rotation.x = -0.1;
 
@@ -429,7 +449,7 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
 
       // ---- the wicketkeeper: crouched; up with the gloves when the ball comes through, an appeal when bowled
       rest(keeper);
-      if (h?.how === 'bowled' && h.t > 0.3) { armsUp(keeper, 1); keeper.hips.position.y = 0.93; }
+      if ((h?.how === 'bowled' || h?.how === 'stumped') && h.t > 0.3) { armsUp(keeper, 1); keeper.hips.position.y = 0.93; }
       else if (h && (h.how === 'miss') && h.t > 0.2) { crouch(keeper, 0.5); keeper.shL.rotation.x = -1.5; keeper.shR.rotation.x = -1.5; }
       else crouch(keeper, v.bowler > 0.3 ? 1 : 0.6);
 
@@ -469,7 +489,10 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
       dog.head.rotation.x = dd > 0.05 || h ? 0 : 0.5;
 
       // stumps: standing, or flying apart when you're bowled
-      flyPieces(v.stumpsDown ? (h?.how === 'bowled' ? Math.max(0, h.t - h.dur * 0.6) : 9) : 0);
+      flyPieces(v.stumpsDown ? (h?.how === 'bowled' || h?.how === 'stumped' ? Math.max(0, h.t - h.dur * 0.6) : 9) : 0);
+      // the catching rings fade out once the ball is bowled
+      ringMat.opacity = h || v.cam ? 0 : 0.35 * Math.max(0, Math.min(1, 1.6 - v.bowler));
+      rings.forEach((g) => { g.visible = ringMat.opacity > 0.01; });
       // pigeons: off the roofs and away when a six goes over
       for (const bd of birds) {
         const tau = h?.how === 'six' ? h.t - 0.1 - bd.delay : -1;

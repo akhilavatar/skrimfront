@@ -21,6 +21,11 @@ export interface View {
   hit?: { how: How; runs: number; out: boolean; t: number; dur: number; angle?: number };
   /** the camera for a replay of your best shot, from the side */
   cam?: 'replay';
+  /** you stepped out (0 in your crease … 1 well down the lane), or you're holding still to defend */
+  step?: number;
+  defend?: boolean;
+  /** what the bowler gives away: pace 0 … 1 (a longer run-up), and the turn (the wrist) */
+  tell?: { pace: number; turn: number };
 }
 export interface Renderer {
   render(v: View): void;

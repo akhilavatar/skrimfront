@@ -19,7 +19,7 @@ export const BASE_LOOK: LanePt = { x: 0, y: 12, h: 0.9 };
 const mix = (a: LanePt, b: LanePt, k: number): LanePt => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, h: a.h + (b.h - a.h) * k });
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 /** shots that leave the bat and go somewhere worth watching */
-const GOES: How[] = ['ground', 'side', 'four', 'wallFull', 'overWall', 'window', 'oneTip', 'caught', 'short', 'blocked', 'washing', 'well', 'six'];
+const GOES: How[] = ['ground', 'side', 'four', 'wallFull', 'overWall', 'window', 'oneTip', 'caught', 'short', 'blocked', 'washing', 'well', 'six', 'oneBounce', 'drain'];
 export const isCut = (k: CamKey) => k === 'six' || k === 'window' || k === 'bowled' || k === 'replay';
 
 /** How hard the picture shakes when the stumps go: a short, fading shake. */
@@ -44,7 +44,7 @@ export function shotCam(v: View, lane: LaneSize): CamShot {
     return { key: 'replay', pos, look, fovAdd: 4, shake: 0 };
   }
   if (!h || !b) return { key: 'base', pos: BASE_POS, look: BASE_LOOK, fovAdd: 0, shake: 0 };
-  if (h.how === 'bowled' && h.t > h.dur * 0.5) {
+  if ((h.how === 'bowled' || h.how === 'stumped') && h.t > h.dur * 0.5) {
     // close on the crate from the off side, and the picture shakes when it goes
     return { key: 'bowled', pos: { x: 1.9, y: 0.7, h: 1.0 }, look: { x: 0, y: -0.7, h: 0.3 }, fovAdd: -6, shake: stumpShake(h) };
   }
@@ -72,7 +72,7 @@ export function shotCam(v: View, lane: LaneSize): CamShot {
 
 /** How far a shot went along its line, for the wagon wheel. */
 export function shotLength(o: Outcome): number {
-  if (o.how === 'miss' || o.how === 'bowled') return 0;
+  if (o.how === 'miss' || o.how === 'bowled' || o.how === 'stumped') return 0;
   if (o.how === 'edge') return 3;
   if (o.how === 'six') return o.landAt;
   if (o.loft && (o.how === 'overWall' || o.how === 'well')) return o.carry;

@@ -1,8 +1,8 @@
 /**
  * Gully Cricket Super Over — the over maker. Every over after the hand-made
- * ones is made here from its number, the same way on every phone: the kid
- * who bowls, the ball, the six deliveries, the windows, the kids fielding,
- * the things in the lane and any special rule. The target comes from the
+ * ones is made here from its number, the same way on every phone: who
+ * bowls, the ball, the six deliveries, the windows, the fielders, the things
+ * in the lane and any special rule or gully moment. The target comes from the
  * over checker: it is a share of the runs you can be sure of with good
  * timing, so every over can be won. Every 10th over is a challenge, every
  * 100th a boss bowler, and over 1,000 the gully final.
@@ -10,7 +10,7 @@
 import { rng, hash } from './rng';
 import { bowl, bowlerNamed, BOWLERS, type Bowler } from './bowlers';
 import { check, humanWinRate, safeTotal, targetForRate } from './checker';
-import type { Fielder, LaneObject, LaneWindow, OverDef, OverKind, Rule } from './sim';
+import type { Fielder, LaneObject, LaneWindow, Moment, OverDef, OverKind, Rule } from './sim';
 import { SEED_SKIPS } from './seedSkips';
 
 export const GULLY_SIZE = 1000;
@@ -94,6 +94,17 @@ export function difficulty(gully: number, local: number) {
   };
 }
 
+/** When each gully moment first turns up in gully 1 (from gully 2 on, all of them can). */
+export const MOMENT_FROM: Record<Moment, number> = { freeHit: 12, drain: 25, oneBounce: 45 };
+/** About one ordinary over in six gets a gully moment. */
+export function momentFor(id: number, local: number, gully: number, kind: OverKind, rule?: Rule): Moment | undefined {
+  if (kind !== 'normal' || rule) return undefined;
+  const h = hash(`moment-${id}`);
+  if (h % 6 !== 0) return undefined;
+  const open = (Object.keys(MOMENT_FROM) as Moment[]).filter((m) => gully > 1 || local >= MOMENT_FROM[m]);
+  return open.length ? open[Math.floor(h / 6) % open.length] : undefined;
+}
+
 /** One over, before the checker sets the target. */
 export function makeRaw(gully: number, local: number, attempt = 0): OverDef {
   const id = (gully - 1) * GULLY_SIZE + local;
@@ -144,8 +155,16 @@ export function makeRaw(gully: number, local: number, attempt = 0): OverDef {
     const side: -1 | 1 = r() < 0.5 ? -1 : 1, from = 3 + Math.floor(r() * 6);
     windows.push({ side, from, to: from + 3.5, low: 0.6, high: 2.8 });
   }
+  // a gully moment on some ordinary overs. Chosen from the over's number only (not the
+  // dice above), so every other part of the over stays exactly as it was.
+  const moment = momentFor(id, local, gully, kind, rule);
+  if (moment === 'freeHit') {
+    const k = hash(`noball-${id}`) % (deliveries.length - 1);
+    deliveries[k] = { ...deliveries[k], noBall: true };
+    deliveries[k + 1] = { ...deliveries[k + 1], freeHit: true };
+  }
   return {
-    id, gully, seed, bowler: bowler.name, ball: bowler.ball, deliveries, target: 0,
+    id, gully, seed, bowler: bowler.name, ball: bowler.ball, deliveries, target: 0, ...(moment ? { moment } : {}),
     window: Math.round((df.window - (kind === 'boss' || kind === 'finale' ? 0.01 : 0)) * 1000) / 1000,
     lane: { width, end, ...(shape.sideH ? { sideH: shape.sideH } : {}), ...(shape.endH ? { endH: shape.endH } : {}), ...(shape.ground ? { ground: shape.ground } : {}) },
     windows, fielders, kind, objects, rule,
