@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carefulInputs, initState, replay, result, step, type RoverLevel } from './sim';
+import { bumpsAllowed, carefulInputs, initState, replay, result, step, type RoverLevel } from './sim';
 import { getDrive, HAND_COUNT } from './levels';
 
 describe('Chandrayaan Rover Run', () => {
@@ -44,5 +44,35 @@ describe('Chandrayaan Rover Run', () => {
     step(l, s, ['f']);
     while (!s.done) step(l, s, []);
     expect(s.outcome).toBe('tip');
+  });
+  it('in the first regions a boulder is a soft bump three times, then it ends the drive', () => {
+    const l = getDrive(4), s = initState(l);
+    expect(bumpsAllowed(l)).toBe(3);
+    step(l, s, ['f']);
+    while (!s.done) step(l, s, []);
+    expect(s.outcome).toBe('bump');
+    expect(s.bumps).toBe(3);
+    expect(s.battery).toBeLessThan(l.battery);
+  });
+  it('a bumped drive can still get home, with fewer points and no third star', () => {
+    const l = getDrive(4), s = initState(l);
+    step(l, s, ['f']);
+    while (s.bumps === 0) step(l, s, []);
+    step(l, s, ['z']);
+    while (s.v !== 0) step(l, s, []);
+    // then let the careful driver take over from here
+    const { inputs } = carefulInputs({ ...l, start: { x: s.x, z: s.z, hx: s.hx, hz: s.hz } });
+    const by = new Map<number, string[]>(); for (const i of inputs) by.set(i.f, [...(by.get(i.f) ?? []), i.c]);
+    const f0 = s.f;
+    while (!s.done) step(l, s, by.get(s.f - f0) ?? []);
+    const r = result(l, s), clean = result(l, carefulInputs(l).state);
+    expect(r.won).toBe(true);
+    expect(r.bumps).toBe(1);
+    expect(r.stars).toBeLessThan(3);
+    expect(r.score).toBeLessThan(clean.score);
+  });
+  it('later regions and bosses allow no bumps', () => {
+    expect(bumpsAllowed({ ...getDrive(4), part: 4 })).toBe(0);
+    expect(bumpsAllowed({ ...getDrive(4), kind: 'boss' })).toBe(0);
   });
 });
