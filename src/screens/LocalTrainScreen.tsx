@@ -28,6 +28,17 @@ import type { Renderer } from '../lib/train/render3d';
 import { announce, stopAnnouncing } from '../lib/train/announce';
 import { loadSound, saveSound, TrainSound } from '../lib/train/sound';
 import { SlowMo } from '../lib/soft/spring';
+import { CodeMusic, type Style } from '../lib/feel/music';
+import { buzz } from '../lib/feel/haptics';
+import { rememberSlow, SpeedCheck, tierFor } from '../lib/look3d/base';
+
+/** Each line's music: mood, tempo and key (code-made placeholder until real music is chosen). */
+const LINE_MUSIC: Style[] = [
+  { mood: 'bright', bpm: 104, root: 62 }, { mood: 'drive', bpm: 112, root: 64 }, { mood: 'rain', bpm: 88, root: 60 },
+  { mood: 'festival', bpm: 120, root: 62 }, { mood: 'drive', bpm: 124, root: 65 }, { mood: 'calm', bpm: 96, root: 67 },
+  { mood: 'calm', bpm: 84, root: 62 }, { mood: 'bright', bpm: 108, root: 64 }, { mood: 'night', bpm: 80, root: 57 },
+  { mood: 'festival', bpm: 128, root: 60 },
+];
 
 const HELP_KEY = 'train_help_seen_v1';
 
@@ -76,6 +87,10 @@ function StationView({ levelNo, special, beat, all, gear, onSaved, onMap, onNext
   const sound = () => { if (!soundRef.current) soundRef.current = new TrainSound(soundOn); return soundRef.current; };
   useEffect(() => () => soundRef.current?.dispose(), []);
   const slow = useRef(new SlowMo());
+  const music = useRef<CodeMusic | null>(null);
+  useEffect(() => () => { music.current?.stop(); music.current = null; }, []);
+  // the game loop calls finish through this ref, so a new finish (made on every redraw) never restarts the loop
+  const finishRef = useRef<() => void>(() => {});
   // little words that pop up over the platform: a kind moment, a hard push, a snagged bag
   const [pops, setPops] = useState<{ id: number; text: string; tone: string }[]>([]);
   const pop = (text: string, tone: string) => { const id = Math.random(); setPops((p) => [...p.slice(-2), { id, text, tone }]); setTimeout(() => setPops((p) => p.filter((x) => x.id !== id)), 1200); };
@@ -86,7 +101,7 @@ function StationView({ levelNo, special, beat, all, gear, onSaved, onMap, onNext
     let alive = true;
     void import('../lib/train/render3d').then((m) => {
       if (!alive || !canvasRef.current) return;
-      rendererRef.current = m.create3D(canvasRef.current, station, { quality: qualityOf(gear), outfit: outfitOf(gear.outfit) });
+      rendererRef.current = m.create3D(canvasRef.current, station, { quality: tierFor('train', qualityOf(gear), (gear.quality ?? 'auto') === 'auto'), outfit: outfitOf(gear.outfit) });
       if (stRef.current) rendererRef.current.render(stRef.current, 0);
     });
     return () => { alive = false; rendererRef.current?.dispose(); rendererRef.current = null; };
@@ -98,6 +113,8 @@ function StationView({ levelNo, special, beat, all, gear, onSaved, onMap, onNext
     setRes(r);
     setPhase('result');
     if (r.won) sound().inside(r.stars); else sound().missed();
+    buzz(r.won ? (r.stars >= 3 ? 'perfect' : 'win') : 'fail');
+    music.current?.stop(); music.current = null;
     if (daily) {
       // the daily rush: the server replays the recorded moves and writes the score itself
       setDailyRes(null); setDailyErr(null);
@@ -116,6 +133,7 @@ function StationView({ levelNo, special, beat, all, gear, onSaved, onMap, onNext
       void saveLevel(levelNo, r.stars as 1 | 2 | 3, r.score).then(onSaved).catch(() => {});
     }
   }, [station, levelNo, scorePlay, onSaved, daily, day, all, special, friend, group]);
+  finishRef.current = finish;
 
   const push = (inp: { a: 'm'; d: number } | { a: 's' } | { a: 'k'; k: 1 | 2 | 3 }) => { const st = stRef.current; if (st) queue.current.push({ ...inp, f: st.f } as Input); };
   const setDir = (d: number) => { if (d === lastDir.current) return; lastDir.current = d; push({ a: 'm', d }); };
@@ -125,8 +143,10 @@ function StationView({ levelNo, special, beat, all, gear, onSaved, onMap, onNext
     // on a light setting the picture is drawn at 30 frames a second (the rules still step 60 times)
     const light = qualityOf(gear) === 'low';
     let raf = 0, last = performance.now(), acc = 0, t0 = last, endAt = 0, seen = 0, frame = 0;
+    const speed = new SpeedCheck();
     sound().horn(); sound().murmur();
-    if (gear.announce !== false && soundOn) announce(t('ann_arrive', { s: daily ? t('dailyTitle') : stationName(levelNo) }), lang);
+    if (!music.current) { music.current = new CodeMusic(LINE_MUSIC[(station.line - 1) % LINE_MUSIC.length]); music.current.start(); }
+    if (gear.announce !== false && soundOn) { music.current?.duck(2.5); announce(t('ann_arrive', { s: daily ? t('dailyTitle') : stationName(station.id) }), lang); }
     const loop = (now: number) => {
       const secs0 = (now - t0) / 1000;
       acc += Math.min(0.25, (now - last) / 1000) * slow.current.rate(secs0); last = now;
@@ -144,27 +164,28 @@ function StationView({ levelNo, special, beat, all, gear, onSaved, onMap, onNext
       for (; seen < st.log.length; seen++) {
         const e = st.log[seen], snd = sound();
         if (e.what === 'open') snd.chime();
-        else if (e.what === 'closing') { snd.closing(); if (gear.announce !== false && soundOn) announce(t('ann_closing'), lang); }
-        else if (e.what === 'squeeze') snd.squeeze();
-        else if (e.what === 'push') { snd.oof(); pop(t('popPush'), 'text-red-300'); }
+        else if (e.what === 'closing') { snd.closing(); if (gear.announce !== false && soundOn) { music.current?.duck(2); announce(t('ann_closing'), lang); } }
+        else if (e.what === 'squeeze') { snd.squeeze(); buzz('tick'); }
+        else if (e.what === 'push') { snd.oof(); buzz('bump'); pop(t('popPush'), 'text-red-300'); }
         else if (e.what === 'kind') { snd.kind(); pop(t('popKind'), 'text-emerald-300'); }
-        else if (e.what === 'snag') { snd.snag(); if (e.who === 0) pop(t('popSnag'), 'text-amber-200'); }
-        else if (e.what === 'door') { snd.squish(); slow.current.start(secs, 1, 0.35); }
+        else if (e.what === 'snag') { snd.snag(); if (e.who === 0) { buzz('bump'); pop(t('popSnag'), 'text-amber-200'); } }
+        else if (e.what === 'door') { snd.squish(); buzz('hit'); slow.current.start(secs, 1, 0.35); }
         else if (e.what === 'in' && timeLeft(station, st) < 1.2) { slow.current.start(secs, 1, 0.35); }
       }
       if (!light || (frame++ & 1) === 0 || st.done) { rendererRef.current?.render(st, secs); setTick((x) => (x + 1) % 1_000_000); }
+      if (speed.frame(now) && (gear.quality ?? 'auto') === 'auto') rememberSlow('train', qualityOf(gear));
       if (st.done) {
         if (!endAt) { endAt = secs; if (justMadeIt(station, st)) { setBanner('justMadeIt'); sound().justMadeIt(); } }
-        if (secs - endAt < (justMadeIt(station, st) ? 1.4 : 0.8)) { raf = requestAnimationFrame(loop); return; }
+        if (secs - endAt < (st.outcome === 'in' ? 2.2 : 1.2)) { raf = requestAnimationFrame(loop); return; }
         setBanner(null);
-        finish(); return;
+        finishRef.current(); return;
       }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); stopAnnouncing(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, station, finish]);
+  }, [phase, station]);
 
   useEffect(() => {
     if (phase !== 'playing') return;
@@ -260,10 +281,24 @@ function StationView({ levelNo, special, beat, all, gear, onSaved, onMap, onNext
         </div>
       )}
       {phase === 'playing' && (
-        <p className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1.5rem)] text-center text-white font-bold text-sm drop-shadow pointer-events-none">
-          {st.phase === 'arrive' ? t('doorsIn') : st.phase === 'closing' ? t('doorsClosing') : alighting ? t('letOff') : t('doorsOpen', { n: left.toFixed(1) })}
-          <span className="block text-white/70 text-xs font-normal">{t('moveHint')}</span>
-        </p>
+        <div className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1.25rem)] flex flex-col items-center pointer-events-none">
+          {/* the door timer: a big ring that empties as the doors get ready to close */}
+          {st.phase !== 'arrive' && (
+            <div className="relative w-16 h-16 mb-1" aria-hidden>
+              <svg viewBox="0 0 64 64" className="w-16 h-16 -rotate-90">
+                <circle cx="32" cy="32" r="27" fill="rgba(0,0,0,0.45)" stroke="rgba(255,255,255,0.15)" strokeWidth="6" />
+                <circle cx="32" cy="32" r="27" fill="none" stroke={left < 3 ? '#f87171' : '#6ee7b7'} strokeWidth="6" strokeLinecap="round"
+                  strokeDasharray={`${(2 * Math.PI * 27).toFixed(1)}`} strokeDashoffset={`${(2 * Math.PI * 27 * (1 - Math.max(0, Math.min(1, left / station.door)))).toFixed(1)}`} />
+              </svg>
+              <span className={`absolute inset-0 flex items-center justify-center font-black text-lg ${left < 3 ? 'text-red-200' : 'text-white'}`}>{Math.max(0, left).toFixed(left < 3 ? 1 : 0)}</span>
+            </div>
+          )}
+          <p className="text-center text-white font-bold text-sm drop-shadow">
+            {st.phase === 'arrive' ? t('doorsIn') : st.phase === 'closing' ? t('doorsClosing') : alighting ? t('letOff') : t('doorsOpen', { n: left.toFixed(1) })}
+          </p>
+          {/* the how-to-move hint shows for the first 3 seconds only */}
+          {st.f < 180 && <span className="block text-white/70 text-xs font-normal">{t('moveHint')}</span>}
+        </div>
       )}
       {phase === 'ready' && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/40 p-6" onPointerDown={(e) => e.stopPropagation()}>

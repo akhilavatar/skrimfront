@@ -17,5 +17,29 @@ export const LINES: Line[] = [
   { n: 10, name: 'The Big Rush', time: 'Everything at once', sky: '#fdba74', platform: '#a8a29e', coach: '#fff7ed', stripe: '#dc2626', door: '#fecaca', stations: ['Jhatpat Junction', 'Bheed Bhavan', 'Dhakka Mukki', 'Jaldi Nagar', 'Last Stop'] },
 ];
 export const lineLook = (n: number) => LINES[Math.min(LINES.length, Math.max(1, n)) - 1];
+/**
+ * Each line's station names: its 5 hand-picked names first, then made-up
+ * names built from words that fit the line (a first word and a place word),
+ * 100 in all, so a run of stations shows new name boards instead of the same
+ * 5 names again and again.
+ */
+const FIRST: string[][] = [
+  ['Sapna', 'Daftar', 'Tiffin', 'Chai', 'Kapda', 'Naya', 'Subah', 'Paisa', 'Kaam', 'Bhaag'],
+  ['Vidya', 'Kitab', 'Canteen', 'Hostel', 'Library', 'Exam', 'Campus', 'Notes', 'Lecture', 'Yaari'],
+  ['Chhatri', 'Kichad', 'Bhutta', 'Barsaat', 'Baadal', 'Naala', 'Gili', 'Bijli', 'Jharna', 'Megh'],
+  ['Diya', 'Mithai', 'Rangoli', 'Phool', 'Mela', 'Utsav', 'Toran', 'Pandal', 'Dhol', 'Roshni'],
+  ['Stadium', 'Bat', 'Boundary', 'Pavilion', 'Wicket', 'Chakka', 'Over', 'Toss', 'Innings', 'Trophy'],
+  ['Glass', 'Cyber', 'Mall', 'Coffee', 'Lift', 'Tower', 'Thanda', 'Sheesha', 'Tech', 'Plaza'],
+  ['Deodar', 'Bakri', 'Chai', 'Badal', 'Seb', 'Pahadi', 'Jharna', 'Chinar', 'Barf', 'Dhund'],
+  ['Smart', 'Token', 'Escalator', 'Card', 'Metro', 'Naya', 'Signal', 'Platform', 'Gate', 'Skyline'],
+  ['Chandni', 'Raat', 'Taara', 'Neend', 'Ghar', 'Jugnu', 'Andhera', 'Chaand', 'Lori', 'Sapna'],
+  ['Jhatpat', 'Bheed', 'Dhakka', 'Jaldi', 'Shor', 'Rush', 'Fatafat', 'Hulla', 'Bhagam', 'Tez'],
+];
+const PLACE = ['Nagar', 'Road', 'Chowk', 'Gali', 'Bazaar', 'Pada', 'Wadi', 'Gaon', 'Pur', 'Halt'];
+const NAMES: string[][] = LINES.map((l, i) => {
+  const out = [...l.stations];
+  for (const p of PLACE) for (const f of FIRST[i]) { const nm = `${f} ${p}`; if (!out.includes(nm)) out.push(nm); if (out.length >= 100) return out; }
+  return out;
+});
 /** A made-up station name for a station number. */
-export const stationName = (n: number) => { const l = lineLook(Math.ceil(n / 1000)); return l.stations[(n - 1) % l.stations.length]; };
+export const stationName = (n: number) => { const li = Math.min(LINES.length, Math.max(1, Math.ceil(n / 1000))) - 1; const names = NAMES[li]; return names[(((n - 1) % 1000) + 1000) % names.length]; };
