@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carefulInputs, replay, result, initState, step, fareFor, type AutoLevel } from './sim';
+import { carefulInputs, replay, result, initState, slipsAllowed, step, fareFor, type AutoLevel } from './sim';
 import { getShift, HAND_COUNT } from './levels';
 import { carefulInputs as roadCareful } from '../road/sim';
 
@@ -42,11 +42,32 @@ describe('Auto Wala', () => {
     expect(fareFor(0)).toBe(25);
     expect(fareFor(1_000)).toBe(38);
   });
-  it('running a red signal or driving past the drop ends the shift safely', () => {
+  it('in the first city two mistakes are forgiven (the trip starts again), the third ends the shift safely', () => {
     const l = getShift(2), s = initState(l);
+    expect(slipsAllowed(l)).toBe(2);
     step(l, s, ['w' + l.trips[0].fair, 'g']);
-    while (!s.done) step(l, s, []);
+    while (!s.done) step(l, s, ['g']);
     expect(['red', 'over']).toContain(s.outcome);
+    expect(s.slips).toBe(2);
     expect(result(l, s).score).toBe(0);
+  });
+  it('a forgiven mistake still lets you finish, with fewer points and no third star', () => {
+    const l = getShift(1), t = l.trips[0];
+    // first go: hold the gas past the drop; then drive the trip carefully
+    const s = initState(l);
+    step(l, s, [`w${t.fair}`, 'g']);
+    while (s.slips === 0 && !s.done) step(l, s, ['g']);
+    expect(s.slips).toBe(1);
+    const run = roadCareful(t.ways[t.fair]);
+    const by = new Map<number, string[]>(); for (const i of run.inputs) by.set(i.f, [...(by.get(i.f) ?? []), i.c]);
+    for (let f = 0; !s.done; f++) step(l, s, by.get(f) ?? []);
+    const r = result(l, s), clean = result(l, carefulInputs(l).state);
+    expect(r.won).toBe(true);
+    expect(r.stars).toBeLessThan(3);
+    expect(r.score).toBeLessThan(clean.score);
+  });
+  it('bosses and later cities forgive nothing', () => {
+    expect(slipsAllowed({ ...getShift(2), part: 4 })).toBe(0);
+    expect(slipsAllowed({ ...getShift(2), kind: 'boss' })).toBe(0);
   });
 });

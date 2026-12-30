@@ -13,11 +13,13 @@ import { pathPoints } from '../road/track';
 import { trackOf } from '../road/sim';
 import { cityOf } from './routes';
 import { looksOf } from './looks';
+import { placeOfLevel } from './places';
 
 export async function makeAutoClip(o: { level: AutoLevel; inputs: Input[]; title: string; label: string; settings: Settings; onProgress(f: number): void }): Promise<Blob> {
   const W = 720, H = 1280;
   const gl = document.createElement('canvas'); gl.width = W; gl.height = H;
   const { create3D } = await import('../road/render3d');
+  const p = placeOfLevel(o.level);
   // play up to the moment the last trip's way is picked: the clip starts there
   const by = new Map<number, string[]>();
   for (const i of o.inputs) { const a = by.get(i.f) ?? []; a.push(i.c); by.set(i.f, a); }
@@ -31,7 +33,7 @@ export async function makeAutoClip(o: { level: AutoLevel; inputs: Input[]; title
   const trip = o.level.trips[start.trip] ?? o.level.trips[last];
   const way = trip.ways[start.way >= 0 ? start.way : trip.fair];
   const c = cityOf(o.level.part);
-  const r3 = create3D(gl, way, { quality: 'medium', size: { w: W, h: H }, look: { sky: o.level.night ? '#0b1026' : c.sky, ground: c.ground, hill: '#78716c', tree: '#166534', scenery: `city${o.level.part}` }, player: 'auto', gear: looksOf(o.settings.picks) });
+  const r3 = create3D(gl, way, { quality: 'medium', size: { w: W, h: H }, look: { sky: o.level.night ? '#0b1026' : c.sky, ground: c.ground, hill: '#78716c', tree: '#166534', scenery: `city${o.level.part}`, palette: p.city.palette, landmark: p.city.landmark, sea: p.city.sea, hills: p.city.hills, river: p.city.river, names: { area: p.area, city: p.city.name, state: p.city.state } }, player: 'auto', gear: looksOf(o.settings.picks) });
   const draw = { render: (s: AutoState, t: number) => { if (s.road) r3.render(s.road, t); }, dispose: () => r3.dispose() };
   return makeRunClip<AutoState>({
     run: {

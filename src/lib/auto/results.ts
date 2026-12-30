@@ -12,5 +12,6 @@ export function toArcade(t: TFn, l: AutoLevel, r: Result): ArcadeResult {
   const lines = [t('tripsLine', { a: r.fair, b: n }), t('onTimeLine', { a: r.onTime, b: n }), t('timeLine', { s: r.secs, p: l.par }), t('earnedLine', { n: r.earned })];
   if (r.extra > 0) lines.push(t('extraLine', { n: r.extra }));
   if (r.jolts) lines.push(t('joltLine', { n: r.jolts }));
+  if (r.slips) lines.push(t('slipLine', { n: r.slips }));
   return { won: true, stars: r.stars, score: r.score, x: r.secs, headline: r.stars === 3 ? t('perfect') : t('won'), lines, cardLine: t('cardLine', { a: r.fair, b: n, n: r.earned }), clipLabel: t('clipWon') };
 }

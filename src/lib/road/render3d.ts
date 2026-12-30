@@ -7,36 +7,58 @@
  * dust (or spray, or snow) kicked up behind the wheels; and at the end of a
  * good ride, the camera rises to show the view from the top.
  * Downloaded only when a game opens. It only DRAWS: every rule is in sim.ts.
+ *
+ * Since the look round it uses the shared look kit (lib/look3d): filmic tone
+ * mapping, a key light with soft shadows, textured asphalt and walls, glowing
+ * signals (green, amber, red) and a glow pass on Best. Auto Wala's streets
+ * take their colours, landmark, sea, hills or river and the area's name
+ * board from the real place the shift is in (lib/auto/places.ts).
  */
 import * as THREE from 'three';
+import { setupRenderer, type Tier } from '../look3d/base';
+import { addLights, shadowsOn, type TimeOfDay } from '../look3d/light';
+import { paint, surfaceMaterial } from '../look3d/textures';
+import { glowMaterial, skyEnvironment } from '../look3d/fx';
+import { createGlow, type Glow } from '../look3d/post';
 import { HW, EDGE, pathPoints, placeAt, type PathPoint } from './track';
-import { aheadAt, aheadGone, crossingOn, FPS, oncomingAt, trackOf, type RoadLevel, type RoadState } from './sim';
+import { aheadAt, aheadGone, crossingOn, FPS, isAmber, isRed, oncomingAt, trackOf, type RoadLevel, type RoadState } from './sim';
 
-export interface RoadLook { sky: string; ground: string; hill: string; tree: string; scenery: string }
+export interface RoadLook {
+  sky: string; ground: string; hill: string; tree: string; scenery: string;
+  /** Auto Wala's real place: wall colours, a landmark shape, sea, hills or a river, and the names for the area's board */
+  palette?: string[];
+  landmark?: 'gopuram' | 'clock' | 'gate' | 'dome' | 'church' | 'pagoda' | 'tower' | 'lighthouse' | 'minar' | 'statue';
+  sea?: boolean; hills?: boolean; river?: boolean;
+  names?: { area: string; city: string; state: string };
+  time?: TimeOfDay;
+}
 export interface Gear { bike: string; helmet: string; jacket: string; stripe?: string; style?: 'commuter' | 'trail' | 'cruiser' | 'sport' | 'tourer'; hood?: string; seat?: string; toy?: string }
 export interface RenderOptions { quality: 'low' | 'medium' | 'high'; size?: { w: number; h: number }; look: RoadLook; gear?: Gear; player?: 'bike' | 'auto' | 'car' }
 export interface Renderer { render(st: RoadState, t: number): void; resize(): void; dispose(): void }
 
 const STEP = 2;
-const lambert = (c: string) => new THREE.MeshLambertMaterial({ color: c });
 
 export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOptions): Renderer {
   const low = opts.quality === 'low';
   const look = opts.look;
   const gear = opts.gear ?? { bike: '#dc2626', helmet: '#f8fafc', jacket: '#1d4ed8' };
+  const tier: Tier = opts.quality;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, preserveDrawingBuffer: !!opts.size });
-  renderer.setPixelRatio(Math.min(opts.quality === 'high' ? 2 : low ? 1 : 1.25, window.devicePixelRatio || 1));
+  setupRenderer(renderer, { tier });
   const scene = new THREE.Scene();
+  const time: TimeOfDay = l.night ? 'night' : l.wet || l.mist ? 'monsoon' : l.snow ? 'noon' : look.time ?? 'afternoon';
+  const sun = addLights(scene, time, tier, 26);
+  renderer.toneMappingExposure = sun.preset.exposure;
   const sky = l.night ? '#0b1026' : l.mist ? '#cbd5e1' : l.wet ? '#94a3b8' : look.sky;
   scene.background = new THREE.Color(sky);
   scene.fog = new THREE.Fog(sky, l.night ? 25 : l.mist ? 30 : 80, l.night ? 160 : l.mist ? 150 : 420);
-  scene.add(new THREE.HemisphereLight('#ffffff', look.ground, l.night ? 0.3 : 1.0));
-  const sun = new THREE.DirectionalLight(l.night ? '#93c5fd' : '#fff7ed', l.night ? 0.2 : 0.85); sun.position.set(-40, 80, 30); scene.add(sun);
+  const env = skyEnvironment(renderer, tier, sky, sky, look.ground);
+  if (env) scene.environment = env;
   const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 900);
   const disposables: { dispose(): void }[] = [];
   const keep = <T extends { dispose(): void }>(x: T) => { disposables.push(x); return x; };
   const mats = new Map<string, THREE.Material>();
-  const mat = (c: string) => { let m = mats.get(c); if (!m) { m = keep(lambert(c)); mats.set(c, m); } return m; };
+  const mat = (c: string) => { let m = mats.get(c); if (!m) { m = keep(paint(c, tier, { roughness: 0.8 })); mats.set(c, m); } return m; };
   const box = (w: number, h: number, d: number, c: string, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(keep(new THREE.BoxGeometry(w, h, d)), mat(c)); m.position.set(x, y, z); return m; };
   const wheel = (x: number, z: number, rr: number) => { const w = new THREE.Mesh(keep(new THREE.CylinderGeometry(rr, rr, 0.22, low ? 8 : 12)), mat('#111827')); w.rotation.z = Math.PI / 2; w.position.set(x, rr, z); return w; };
 
@@ -45,25 +67,27 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
   const at = (s: number, d: number) => placeAt(pts, STEP, s, d);
 
   // ground under everything, following the road's height loosely
-  const ground = new THREE.Mesh(keep(new THREE.PlaneGeometry(4000, 4000)), mat(look.ground));
-  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.4; scene.add(ground);
+  const groundKind = look.scenery.startsWith('city') ? 'concrete' : l.snow || look.scenery === 'pass' ? 'snow' : look.scenery === 'desert' ? 'sand' : 'grass';
+  const ground = new THREE.Mesh(keep(new THREE.PlaneGeometry(4000, 4000)), keep(surfaceMaterial(groundKind, tier, { repeat: [500, 500], tint: look.ground })));
+  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.4; ground.receiveShadow = true; scene.add(ground);
 
   // the road: one strip, with its shoulders, centre dashes and edge lines
-  const strip = (w0: number, w1: number, y: number, color: string, every = 1, on = 1) => {
-    const pos: number[] = [], idx: number[] = [];
+  // (the triangles face up: the first version faced down, so the road itself never showed)
+  const strip = (w0: number, w1: number, y: number, color: string | THREE.Material, every = 1, on = 1) => {
+    const pos: number[] = [], idx: number[] = [], uv: number[] = [];
     let n = 0;
     for (let i = 0; i < pts.length - 1; i++) {
       if (i % every >= on) continue;
       const a = pts[i], b = pts[i + 1];
-      for (const p of [a, b]) for (const w of [w0, w1]) pos.push(p.x + Math.cos(p.h) * w, p.y + y, p.z + Math.sin(p.h) * w);
-      idx.push(n, n + 2, n + 1, n + 1, n + 2, n + 3); n += 4;
+      for (const [p, v] of [[a, i * STEP], [b, (i + 1) * STEP]] as const) for (const w of [w0, w1]) { pos.push(p.x + Math.cos(p.h) * w, p.y + y, p.z + Math.sin(p.h) * w); uv.push(w === w0 ? 0 : 1, v / 6); }
+      idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2); n += 4;
     }
     const g = keep(new THREE.BufferGeometry());
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, mat(color)); scene.add(m); return m;
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, typeof color === 'string' ? mat(color) : color); m.receiveShadow = true; scene.add(m); return m;
   };
-  strip(-EDGE - 2, EDGE + 2, -0.02, l.snow ? '#e2e8f0' : '#a8a29e');
-  strip(-HW, HW, 0, l.wet ? '#374151' : l.snow ? '#64748b' : '#4b5563');
+  strip(-EDGE - 2, EDGE + 2, -0.02, keep(surfaceMaterial(l.snow ? 'snow' : look.scenery.startsWith('city') ? 'tiles' : 'soil', tier, { repeat: [2, 1], tint: l.snow ? '#ffffff' : '#d6d3d1' })));
+  strip(-HW, HW, 0, keep(surfaceMaterial('asphalt', tier, { repeat: [1.5, 1], tint: l.wet ? '#9ca3af' : l.snow ? '#cbd5e1' : '#ffffff', roughness: l.wet ? 0.25 : 0.9 })));
   strip(-0.08, 0.08, 0.01, '#fde047', 3, 1);
   strip(-HW + 0.1, -HW + 0.25, 0.01, '#f8fafc');
   strip(HW - 0.25, HW - 0.1, 0.01, '#f8fafc');
@@ -125,7 +149,7 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
   const tallest = [0, 8, 7, 10, 6, 14, 12, 8, 30, 20, 36][cityNo] ?? 12;
   const blocks: THREE.Matrix4[] = [], blockCols: string[] = [], awnings: THREE.Matrix4[] = [];
   if (city) {
-    const cols = cityNo === 8 || cityNo === 10 ? ['#93c5fd', '#a5b4fc', '#cbd5e1', '#7dd3fc', '#e2e8f0', '#94a3b8'] : cityNo === 2 ? ['#fde68a', '#fed7aa', '#fecaca', '#f5f5f4', '#fef3c7'] : ['#fca5a5', '#fde68a', '#bbf7d0', '#bfdbfe', '#f5d0fe', '#fed7aa', '#e5e7eb', '#99f6e4'];
+    const cols = look.palette?.length ? look.palette : cityNo === 8 || cityNo === 10 ? ['#93c5fd', '#a5b4fc', '#cbd5e1', '#7dd3fc', '#e2e8f0', '#94a3b8'] : cityNo === 2 ? ['#fde68a', '#fed7aa', '#fecaca', '#f5f5f4', '#fef3c7'] : ['#fca5a5', '#fde68a', '#bbf7d0', '#bfdbfe', '#f5d0fe', '#fed7aa', '#e5e7eb', '#99f6e4'];
     for (let s = -40; s < track.length + 200; s += low ? 14 : 9) for (const side of [-1, 1]) {
       const hgt = 4 + rnd() * (low ? Math.min(8, tallest) : tallest), wid = 6 + rnd() * 4;
       const [x, y, z, h] = at(Math.max(0, s), side * (EDGE + 3.5 + wid / 2));
@@ -134,9 +158,9 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
       if (rnd() < (cityNo === 4 ? 0.9 : cityNo === 8 || cityNo === 10 ? 0.15 : 0.5)) { const [ax, ay, az] = at(Math.max(0, s), side * (EDGE + 2.6)); awnings.push(new THREE.Matrix4().compose(new THREE.Vector3(ax, ay + 2.6, az), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -h, 0)), new THREE.Vector3(1.6, 0.12, 7))); }
     }
     const unit = keep(new THREE.BoxGeometry(1, 1, 1));
-    const im = new THREE.InstancedMesh(unit, keep(new THREE.MeshLambertMaterial({ color: '#ffffff' })), blocks.length);
+    const im = new THREE.InstancedMesh(unit, keep(surfaceMaterial(cityNo === 8 || cityNo === 10 ? 'concrete' : 'wall', tier, { repeat: [2, 3] })), blocks.length);
     blocks.forEach((m, i) => { im.setMatrixAt(i, m); im.setColorAt(i, new THREE.Color(blockCols[i])); });
-    scene.add(im);
+    im.castShadow = !low; im.receiveShadow = !low; scene.add(im);
     inst(unit, cityNo === 4 ? '#dc2626' : cityNo === 3 ? '#16a34a' : '#f97316', awnings);
     // festival bunting across the lanes of the temple town and the bazaar
     if (cityNo === 2 || cityNo === 4) for (let s = 30; s < track.length; s += 45) {
@@ -180,6 +204,54 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
       const [x, y, z] = at(s, side * (EDGE + 1.4));
       trees.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + 2.6, z), new THREE.Quaternion(), new THREE.Vector3(0.6, 0.7, 0.6)));
     }
+  }
+  // the place: a landmark shape near the drop, the area's name board at the start, the sea, hills or a river beyond the street
+  if (look.landmark) {
+    const side = l.seed % 2 ? 1 : -1;
+    const [x, y, z, h] = at(Math.max(30, track.length * 0.7), side * (EDGE + 24));
+    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = -h; scene.add(g);
+    const stone = '#e7e5e4', warm = '#f59e0b';
+    switch (look.landmark) {
+      case 'gopuram': for (let i = 0; i < 6; i++) g.add(box(9 - i * 1.3, 2.6, 6 - i * 0.8, ['#f97316', '#facc15', '#22c55e', '#ef4444', '#3b82f6', '#f472b6'][i], 0, 1.3 + i * 2.6, 0)); g.add(box(1.2, 1.5, 1.2, warm, 0, 17, 0)); break;
+      case 'clock': g.add(box(3, 16, 3, '#b45309', 0, 8, 0), box(3.6, 3.6, 3.6, stone, 0, 17, 0)); { const face = new THREE.Mesh(keep(new THREE.CircleGeometry(1.3, 20)), mat('#f8fafc')); face.position.set(0, 17, 1.82); g.add(face); } g.add(box(1, 2.4, 1, '#7f1d1d', 0, 20, 0)); break;
+      case 'gate': g.add(box(3, 12, 3, '#dc2626', -6, 6, 0), box(3, 12, 3, '#dc2626', 6, 6, 0), box(15, 3, 3.4, '#b91c1c', 0, 12.5, 0)); for (const sx of [-6, 0, 6]) { const d = new THREE.Mesh(keep(new THREE.SphereGeometry(1.4, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2)), mat(stone)); d.position.set(sx, 14, 0); g.add(d); } break;
+      case 'dome': g.add(box(14, 7, 12, stone, 0, 3.5, 0)); { const d = new THREE.Mesh(keep(new THREE.SphereGeometry(5, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2)), mat('#f8fafc')); d.position.y = 7; g.add(d); } for (const sx of [-6, 6]) g.add(box(1.2, 14, 1.2, stone, sx, 7, 5)); break;
+      case 'church': g.add(box(8, 9, 14, '#f8fafc', 0, 4.5, 0), box(3.5, 16, 3.5, '#f8fafc', 0, 8, 7.5)); { const sp = new THREE.Mesh(keep(new THREE.ConeGeometry(2.4, 5, 4)), mat('#7f1d1d')); sp.position.set(0, 18.5, 7.5); g.add(sp); } g.add(box(0.3, 2, 0.3, warm, 0, 22, 7.5), box(1.2, 0.3, 0.3, warm, 0, 22.3, 7.5)); break;
+      case 'pagoda': for (let i = 0; i < 4; i++) { g.add(box(7 - i * 1.4, 2.4, 7 - i * 1.4, '#fef3c7', 0, 1.2 + i * 3.2, 0)); const roof = new THREE.Mesh(keep(new THREE.ConeGeometry((9 - i * 1.6) / 1.4, 1.4, 4)), mat('#b91c1c')); roof.position.y = 3 + i * 3.2; roof.rotation.y = Math.PI / 4; g.add(roof); } break;
+      case 'tower': g.add(box(10, 40, 10, '#93c5fd', 0, 20, 0), box(10.2, 0.4, 10.2, '#e2e8f0', 0, 40, 0), box(7, 22, 7, '#a5b4fc', 12, 11, 4)); break;
+      case 'lighthouse': { const t2 = new THREE.Mesh(keep(new THREE.CylinderGeometry(1.4, 2.4, 18, 12)), mat('#f8fafc')); t2.position.y = 9; g.add(t2); g.add(box(3, 2, 3, '#dc2626', 0, 19, 0)); const lamp2 = new THREE.Mesh(keep(new THREE.SphereGeometry(0.9, 10, 8)), keep(glowMaterial('#fef08a', l.night ? 3 : 1.4))); lamp2.position.y = 20.6; g.add(lamp2); } break;
+      case 'minar': for (const sx of [-5, 5]) { const m2 = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.9, 1.2, 18, 10)), mat(stone)); m2.position.set(sx, 9, 0); g.add(m2); const top = new THREE.Mesh(keep(new THREE.SphereGeometry(1.1, 10, 8)), mat(stone)); top.position.set(sx, 18.6, 0); g.add(top); } g.add(box(10, 8, 6, stone, 0, 4, 0), box(4, 4, 6.2, '#78716c', 0, 2, 0)); break;
+      case 'statue': g.add(box(4, 3, 4, '#a8a29e', 0, 1.5, 0), box(1.4, 5, 1, '#78716c', 0, 5.5, 0), box(5, 0.8, 0.6, '#78716c', 0, 7.2, 0)); break;
+    }
+    g.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = !low; });
+  }
+  if (look.names) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 160;
+    const g2 = c.getContext('2d')!;
+    g2.fillStyle = '#065f46'; g2.fillRect(0, 0, 512, 160); g2.strokeStyle = '#f8fafc'; g2.lineWidth = 6; g2.strokeRect(6, 6, 500, 148);
+    g2.fillStyle = '#f8fafc'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
+    g2.font = 'bold 54px sans-serif'; g2.fillText(look.names.area, 256, 60, 480);
+    g2.font = 'bold 32px sans-serif'; g2.fillText(`${look.names.city} · ${look.names.state}`, 256, 120, 480);
+    const tex = keep(new THREE.CanvasTexture(c)); tex.colorSpace = THREE.SRGBColorSpace;
+    const [x, y, z, h] = at(22, -(EDGE + 0.8));
+    const board = new THREE.Group(); board.position.set(x, y, z); board.rotation.y = -h; scene.add(board);
+    board.add(box(0.12, 3.2, 0.12, '#475569', -1.2, 1.6, 0), box(0.12, 3.2, 0.12, '#475569', 1.2, 1.6, 0));
+    const face = new THREE.Mesh(keep(new THREE.PlaneGeometry(3.2, 1.0)), keep(new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })));
+    face.position.y = 3.3; board.add(face);
+  }
+  if (look.sea) {
+    const sea = new THREE.Mesh(keep(new THREE.PlaneGeometry(4000, 4000)), keep(paint('#0ea5e9', tier, { roughness: 0.15, metalness: 0.1 })));
+    const [x, y, z] = at(track.length / 2, (l.seed % 3 ? 1 : -1) * 2200);
+    sea.rotation.x = -Math.PI / 2; sea.position.set(x, y - 0.35, z); scene.add(sea);
+  }
+  if (look.river) {
+    const [x, y, z, h] = at(track.length * 0.4, (l.seed % 2 ? -1 : 1) * 60);
+    const river = new THREE.Mesh(keep(new THREE.PlaneGeometry(40, 3000)), keep(paint('#38bdf8', tier, { roughness: 0.12, metalness: 0.1 })));
+    river.rotation.x = -Math.PI / 2; river.rotation.z = -h; river.position.set(x, y - 0.3, z); scene.add(river);
+  }
+  if (look.hills && city) {
+    const hg = keep(new THREE.ConeGeometry(70, 90, low ? 6 : 10));
+    for (let i = 0; i < (low ? 5 : 10); i++) { const [x, y, z] = at(rnd() * (track.length + 200), (rnd() < 0.5 ? -1 : 1) * (120 + rnd() * 160)); const m = new THREE.Mesh(hg, mat(i % 2 ? '#4d7c0f' : '#3f6212')); m.position.set(x, y + 20, z); m.scale.setScalar(0.6 + rnd()); scene.add(m); }
   }
   for (let s = city ? 1e9 : 0; s < track.length + 200; s += gapT) {
     for (const side of [-1, 1]) {
@@ -242,15 +314,23 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
     }
   }
   // traffic signals, zebra crossings, the passenger at the kerb and the drop sign
-  const lights: { g: THREE.Mesh; r: THREE.Mesh; at: number }[] = [];
+  // each signal: a pole at the kerb and a second head over the lane, so it can still be seen when you stop at the line
+  const lights: { g: THREE.Mesh[]; a: THREE.Mesh[]; r: THREE.Mesh[]; at: number }[] = [];
+  const lampGeo = keep(new THREE.SphereGeometry(0.15, 10, 8));
+  const onMat = { r: keep(glowMaterial('#ef4444', 2.6)), a: keep(glowMaterial('#f59e0b', 2.6)), g: keep(glowMaterial('#22c55e', 2.6)) };
+  const offMat = mat('#1f2937');
   for (const sg of l.signals ?? []) {
-    const [x, y, z, h] = at(sg.at, -(EDGE + 0.4));
+    const [x, y, z, h] = at(sg.at - 1.5, -(EDGE + 0.4));
     const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = -h; scene.add(g);
-    g.add(box(0.12, 3.2, 0.12, '#374151', 0, 1.6, 0), box(0.4, 1.0, 0.3, '#111827', 0, 3.1, 0));
-    const red = new THREE.Mesh(keep(new THREE.SphereGeometry(0.13, 8, 6)), new THREE.MeshBasicMaterial({ color: '#ef4444' })); red.position.set(0, 3.38, -0.16); g.add(red);
-    const grn = new THREE.Mesh(keep(new THREE.SphereGeometry(0.13, 8, 6)), new THREE.MeshBasicMaterial({ color: '#22c55e' })); grn.position.set(0, 2.85, -0.16); g.add(grn);
-    disposables.push(red.material as THREE.Material, grn.material as THREE.Material);
-    lights.push({ g: grn, r: red, at: sg.at });
+    g.add(box(0.14, 5.4, 0.14, '#374151', 0, 2.7, 0), box(HW + 0.6, 0.12, 0.12, '#374151', (HW + 0.6) / 2, 5.3, 0));
+    const set = { g: [] as THREE.Mesh[], a: [] as THREE.Mesh[], r: [] as THREE.Mesh[], at: sg.at };
+    for (const [hx, hy] of [[0, 3.1], [HW * 0.55, 4.7]] as const) {
+      g.add(box(0.45, 1.35, 0.32, '#111827', hx, hy, 0));
+      for (const [k, dy] of [['r', 0.42], ['a', 0], ['g', -0.42]] as const) {
+        const lamp = new THREE.Mesh(lampGeo, offMat); lamp.position.set(hx, hy + dy, 0.17); g.add(lamp); set[k].push(lamp);
+      }
+    }
+    lights.push(set);
     const [lx, ly, lz, lh] = at(sg.at, -HW / 2);
     const line = new THREE.Mesh(keep(new THREE.PlaneGeometry(HW, 0.3)), mat('#f8fafc')); line.rotation.x = -Math.PI / 2; line.rotation.z = -lh; line.position.set(lx, ly + 0.02, lz); scene.add(line);
   }
@@ -307,24 +387,40 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
       g.add(box(0.3, 0.1, 0.04, '#0f172a', 0, 1.76, -0.13));
       g.add(box(0.05, 0.05, 0.42, gear.stripe ?? '#0f172a', 0, 1.99, 0.08));
     } else {
-      // the auto: green body, yellow canopy, three wheels, the driver at the front, a meter on the dash
-      g.add(wheel(0, -1.0, 0.28), wheel(0.62, 0.65, 0.28), wheel(-0.62, 0.65, 0.28));
-      g.add(box(1.4, 0.75, 2.3, gear.bike, 0, 0.72, 0.05));
-      g.add(box(1.3, 0.55, 0.7, gear.bike, 0, 1.2, -0.85));
-      g.add(box(1.46, 0.12, 2.1, gear.hood ?? '#facc15', 0, 2.05, 0.05));
-      g.add(box(0.06, 0.95, 0.06, '#111827', -0.68, 1.55, 0.9), box(0.06, 0.95, 0.06, '#111827', 0.68, 1.55, 0.9));
-      g.add(box(1.4, 0.9, 0.1, '#111827', 0, 1.5, 1.15));
-      g.add(box(1.0, 0.25, 0.55, gear.seat ?? '#7c2d12', 0, 1.15, 0.65));
-      g.add(box(0.5, 0.05, 0.55, '#bfdbfe', 0, 1.6, -1.18));
-      g.add(box(0.36, 0.5, 0.3, gear.jacket, 0, 1.4, -0.35));
-      const head = new THREE.Mesh(keep(new THREE.SphereGeometry(0.15, low ? 6 : 10, 6)), mat('#8d5524')); head.position.set(0, 1.78, -0.35); g.add(head);
-      g.add(box(0.14, 0.12, 0.06, '#fbbf24', 0.3, 1.35, -0.95));
-      if (gear.toy) g.add(box(0.12, 0.14, 0.12, gear.toy, -0.35, 1.38, -1.0));
-      g.add(box(0.2, 0.15, 0.05, '#fde68a', 0, 0.95, -1.22));
+      // the auto-rickshaw (a made-up design): one wheel at the front, two at the back, a tapered nose with
+      // the headlight, a rounded canvas hood, open sides, the driver up front and a bench seat behind
+      const body = gear.bike, hood = gear.hood ?? '#facc15';
+      const shiny = keep(paint(body, tier, { roughness: 0.35, metalness: 0.25 }));
+      const part = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => { const o = new THREE.Mesh(keep(geo), m); o.position.set(x, y, z); g.add(o); return o; };
+      g.add(wheel(0, -1.05, 0.27), wheel(0.62, 0.7, 0.27), wheel(-0.62, 0.7, 0.27));
+      // the floor and the lower body around the back seat
+      part(new THREE.BoxGeometry(1.36, 0.5, 1.7), shiny, 0, 0.62, 0.35);
+      // the nose: narrow at the front, wider at the windscreen
+      const nose = part(new THREE.CylinderGeometry(0.42, 0.62, 1.0, low ? 6 : 12), shiny, 0, 0.78, -0.75);
+      nose.rotation.set(Math.PI / 2, 0, Math.PI); nose.scale.set(1, 1, 0.75);
+      part(new THREE.BoxGeometry(1.26, 0.9, 0.08), mat('#111827'), 0, 1.3, -0.48);
+      const glass = part(new THREE.BoxGeometry(1.0, 0.55, 0.05), keep(paint('#bfdbfe', tier, { roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.55 })), 0, 1.55, -0.62);
+      glass.rotation.x = -0.25;
+      // the rounded hood: half a tube along the auto, with the back closed
+      const roof = part(new THREE.CylinderGeometry(0.72, 0.72, 2.0, low ? 8 : 16, 1, true, -Math.PI / 2, Math.PI), keep(surfaceMaterial('fabric', tier, { tint: hood, side: THREE.DoubleSide })), 0, 1.72, 0.2);
+      roof.rotation.x = -Math.PI / 2;
+      part(new THREE.BoxGeometry(1.42, 0.85, 0.06), keep(surfaceMaterial('fabric', tier, { tint: '#111827' })), 0, 1.4, 1.18);
+      for (const sx of [-0.68, 0.68]) for (const sz of [-0.45, 1.1]) part(new THREE.BoxGeometry(0.05, 0.95, 0.05), mat('#111827'), sx, 1.3, sz);
+      // a stripe along each side, the back bench and the driver
+      for (const sx of [-0.69, 0.69]) part(new THREE.BoxGeometry(0.02, 0.1, 1.6), mat(hood), sx, 0.82, 0.35);
+      part(new THREE.BoxGeometry(1.1, 0.22, 0.5), mat(gear.seat ?? '#7c2d12'), 0, 1.0, 0.75);
+      part(new THREE.BoxGeometry(1.1, 0.5, 0.12), mat(gear.seat ?? '#7c2d12'), 0, 1.25, 1.02);
+      part(new THREE.BoxGeometry(0.36, 0.5, 0.3), mat(gear.jacket), 0, 1.3, -0.1);
+      const head = part(new THREE.SphereGeometry(0.15, low ? 6 : 10, 6), mat('#8d5524'), 0, 1.68, -0.1); void head;
+      part(new THREE.BoxGeometry(0.7, 0.05, 0.05), mat('#9ca3af'), 0, 1.2, -0.35);
+      part(new THREE.BoxGeometry(0.14, 0.12, 0.06), mat('#fbbf24'), 0.3, 1.32, -0.42);
+      if (gear.toy) part(new THREE.BoxGeometry(0.12, 0.14, 0.12), mat(gear.toy), -0.35, 1.34, -0.42);
+      part(new THREE.SphereGeometry(0.11, 10, 8), keep(glowMaterial('#fff7d6', l.night ? 2.5 : 1.2)), 0, 0.98, -1.18);
+      for (const sx of [-0.55, 0.55]) part(new THREE.BoxGeometry(0.14, 0.1, 0.04), keep(glowMaterial('#ef4444', l.night ? 2 : 1)), sx, 0.75, 1.21);
     }
     return g;
   }
-  const me = rider(); scene.add(me);
+  const me = rider(); shadowsOn(me, !low); scene.add(me);
   const lamp = l.night ? new THREE.SpotLight('#fff7d6', 3, 70, 0.5, 0.6) : null;
   if (lamp) { scene.add(lamp); scene.add(lamp.target); }
 
@@ -363,8 +459,8 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
     if (kind === 'cow' || kind === 'buffalo' || kind === 'yak') g.add(box(0.7, 0.08, 0.08, '#e7e5e4', 0, 1.6, -1.05));
     return g;
   }
-  const oncoming = l.oncoming.map((o) => { const g = vehicle(o.kind); scene.add(g); return g; });
-  const ahead = l.ahead.map((a) => { const g = vehicle(a.kind); scene.add(g); return g; });
+  const oncoming = l.oncoming.map((o) => { const g = vehicle(o.kind); shadowsOn(g, !low); scene.add(g); return g; });
+  const ahead = l.ahead.map((a) => { const g = vehicle(a.kind); shadowsOn(g, !low); scene.add(g); return g; });
   for (const c of l.standing) { const g = animal(c.kind); const [x, y, z, h] = at(c.x, c.d); g.position.set(x, y, z); g.rotation.y = -h + 1.2; scene.add(g); }
   const herds = l.crossing.map((c) => {
     const n = c.kind === 'elephant' ? 1 : low ? 3 : 6;
@@ -395,7 +491,9 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
     const W = opts.size?.w ?? canvas.clientWidth, H = opts.size?.h ?? canvas.clientHeight;
     if (W === w && H === h) return;
     w = W; h = H; renderer.setSize(W, H, false); camera.aspect = W / Math.max(1, H); camera.updateProjectionMatrix();
+    if (!opts.size) { if (!glow) glow = createGlow(renderer, scene, camera, tier, { strength: l.night ? 0.7 : 0.35, threshold: 0.9 }); glow?.setSize(W, H); }
   }
+  let glow: Glow | null = null;
   let lean = 0, endT = 0;
   function render(st: RoadState, t: number) {
     resize();
@@ -448,7 +546,13 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
         g.visible = st.f < c.f1 + 3 * FPS;
       });
     }
-    for (const li of lights) { const sg = (l.signals ?? []).find((q) => q.at === li.at)!; const red = (st.f + sg.off) % sg.period >= sg.green; li.r.visible = red; li.g.visible = !red; }
+    for (const li of lights) {
+      const sg = (l.signals ?? []).find((q) => q.at === li.at)!;
+      const red = isRed(sg, st.f), amber = !red && isAmber(sg, st.f);
+      for (const m of li.r) m.material = red ? onMat.r : offMat;
+      for (const m of li.a) m.material = amber ? onMat.a : offMat;
+      for (const m of li.g) m.material = !red && !amber ? onMat.g : offMat;
+    }
     marks.forEach((g, i) => { g.visible = i >= st.stop; });
     if (drops) {
       drops.position.set(x, y, z);
@@ -456,10 +560,11 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
       for (let i = 0; i < p.count; i++) { let yy = p.getY(i) - (l.snow ? 0.05 : 0.5); if (yy < 0) yy += 30; p.setY(i, yy); }
       p.needsUpdate = true;
     }
-    renderer.render(scene, camera);
+    sun.follow(x, y, z);
+    if (glow) glow.render(); else renderer.render(scene, camera);
   }
   return {
     render, resize,
-    dispose() { for (const d of disposables) d.dispose(); renderer.dispose(); },
+    dispose() { glow?.dispose(); env?.dispose(); for (const d of disposables) d.dispose(); renderer.dispose(); },
   };
 }
