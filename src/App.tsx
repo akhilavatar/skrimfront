@@ -206,7 +206,6 @@ const BluffQuizScreen = React.lazy(() => import("./screens/BluffQuizScreen"));
 const BubbleShooterScreen = React.lazy(() => import("./screens/BubbleShooterScreen"));
 const AwaazUchhalScreen = React.lazy(() => import("./screens/AwaazUchhalScreen"));
 const VanaraVeerScreen = React.lazy(() => import("./screens/VanaraVeerScreen"));
-const KhetiScreen = React.lazy(() => import("./screens/KhetiScreen"));
 const BetaalScreen = React.lazy(() => import("./screens/BetaalScreen"));
 const ScamBusterScreen = React.lazy(() => import("./screens/ScamBusterScreen"));
 const GullyCricketScreen = React.lazy(() => import("./screens/GullyCricketScreen"));
@@ -441,7 +440,6 @@ function AppContent() {
         <Route path="/games/bubbleshooter" element={<BubbleShooterScreen />} />
         <Route path="/games/awaaz" element={<AwaazUchhalScreen />} />
         <Route path="/games/vanara" element={<VanaraVeerScreen />} />
-        <Route path="/games/kheti" element={<KhetiScreen />} />
         <Route path="/games/betaal" element={<BetaalScreen />} />
         <Route path="/games/scambuster" element={<ScamBusterScreen />} />
         <Route path="/games/gully" element={<GullyCricketScreen />} />
