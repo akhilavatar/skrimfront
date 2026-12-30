@@ -13,6 +13,7 @@ import { anyBowler } from './maker';
 import { BALL_COLOUR, KID_COLOURS, type Renderer, type RenderOptions, type View } from './view';
 import { CATCH_REACH, ONE_BOUNCE_REACH } from './sim';
 import { isCut, shotCam, type CamKey, type LanePt } from './cam';
+import { buildSet, sunFor } from './sets';
 import { armsUp, crouch, fingerUp, lookFor, makeDog, makePerson, myLook, reach, ready, rest, stride, sulk, trot, waveFour, type MatFn } from './people';
 
 const lambert = (c: string) => new THREE.MeshLambertMaterial({ color: c });
@@ -46,8 +47,10 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
   const cam = { key: '' as CamKey | '', pos: { x: 0, y: 0, h: 0 } as LanePt, look: { x: 0, y: 0, h: 0 } as LanePt, fov: 0 };
   let baseFov = 50;
   const camLook = new THREE.Vector3();
-  scene.add(new THREE.HemisphereLight('#ffffff', th.ground, 1.05 - th.night * 0.7));
-  const sun = new THREE.DirectionalLight('#fff7e0', 1.1 - th.night * 0.6); sun.position.set(-4, 10, 4); scene.add(sun);
+  // the light for the gully's time of day: day, a warm low evening sun, or night
+  const sunLook = sunFor(th);
+  scene.add(new THREE.HemisphereLight('#ffffff', th.ground, sunLook.sky));
+  const sun = new THREE.DirectionalLight(sunLook.color, sunLook.intensity); sun.position.set(...sunLook.pos); scene.add(sun);
 
   // the lane floor, with a worn strip down the middle where the pitch is
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(over.lane.width + 0.02, end + 8), lambert(th.ground));
@@ -157,50 +160,14 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
     }
   }
 
-  // what makes each gully look like itself
-  if (over.gully === 3) {
-    // thatch on the mud huts, fields beyond, and a haystack for a roof
-    for (const side of [-1, 1]) for (let y = 0; y < end; y += 5) {
-      const th3 = new THREE.Mesh(new THREE.ConeGeometry(1.6, 1.2, 4), lambert('#ca8a04')); th3.position.copy(P(side * (half + 1), y + 2.5, SH + 0.6)); th3.rotation.y = Math.PI / 4; scene.add(th3);
-    }
-    const hay = new THREE.Mesh(new THREE.SphereGeometry(2.4, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), lambert('#eab308')); hay.position.copy(P(0, end + 2, EH - 0.2)); scene.add(hay);
-    const field = new THREE.Mesh(new THREE.PlaneGeometry(80, 40), lambert('#65a30d')); field.rotation.x = -Math.PI / 2; field.position.set(0, -0.02, -(end + 15)); scene.add(field);
-  } else if (over.gully === 4) {
-    // a terrace: water tanks and the city far below the edges
-    for (const [x, y] of [[-half - 1.5, 6], [half + 1.5, 15]]) { const t4 = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 1.4, 14), lambert('#1f2937')); t4.position.copy(P(x, y, 0.7)); scene.add(t4); }
-    const city = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), lambert('#94a3b8')); city.rotation.x = -Math.PI / 2; city.position.set(0, -12, -20); scene.add(city);
-  } else if (over.gully === 6) {
-    // railway colony: a train line runs past the end of the ground
-    for (const dx of [-0.7, 0.7]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(80, 0.08, 0.08), lambert('#6b7280')); rail.position.copy(P(0, end + 8 + dx, 0.05)); scene.add(rail); }
-    const train = new THREE.Mesh(new THREE.BoxGeometry(14, 2.6, 2.6), lambert('#1d4ed8')); train.position.copy(P(-10, end + 8, 1.4)); scene.add(train);
-  } else if (over.gully === 7 && !opts.light) {
-    // monsoon: grey sky, and rain streaks
-    const drops = new THREE.Group();
-    const dropMat = new THREE.MeshBasicMaterial({ color: '#cbd5e1', transparent: true, opacity: 0.5 });
-    for (let i = 0; i < (low ? 60 : 160); i++) { const dr = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.35, 0.01), dropMat); dr.position.set(((i * 37) % 100) / 100 * 12 - 6, ((i * 53) % 100) / 100 * 8, -((i * 71) % 100) / 100 * (end + 4)); drops.add(dr); }
-    scene.add(drops);
-    (scene.userData as { rain?: THREE.Group }).rain = drops;
-  } else if (over.gully === 8) {
-    // hills behind the town
-    for (let i = 0; i < 5; i++) { const hill = new THREE.Mesh(new THREE.ConeGeometry(9, 10 + (i % 3) * 3, 6), lambert(i % 2 ? '#166534' : '#15803d')); hill.position.copy(P(-20 + i * 10, end + 25, 4)); scene.add(hill); }
-  } else if (over.gully === 9) {
-    // the school building, with a clock
-    const school = new THREE.Mesh(new THREE.BoxGeometry(over.lane.width + 6, 2.4, 3), lambert('#fde68a')); school.position.copy(P(0, end + 2, EH + 1.2)); scene.add(school);
-    const clock = new THREE.Mesh(new THREE.CircleGeometry(0.45, 20), new THREE.MeshBasicMaterial({ color: '#f8fafc' })); clock.position.copy(P(0, end + 0.45, EH + 1.6)); scene.add(clock);
-  } else if (over.gully === 10) {
-    // festival night: strings of little lights along the walls, and lamps
-    const bulb = ['#f0abfc', '#fde047', '#67e8f9', '#fca5a5', '#86efac'];
-    for (const side of [-1, 1]) for (let y = 0; y < end; y += 0.8) {
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), new THREE.MeshBasicMaterial({ color: bulb[Math.round(y / 0.8) % bulb.length] }));
-      b.position.copy(P(side * (half - 0.03), y, SH - 0.15 - Math.abs(Math.sin(y * 0.8)) * 0.3)); scene.add(b);
-    }
-    for (const [x, y] of [[-half + 0.4, 3], [half - 0.4, 14]]) { const lamp = new THREE.PointLight('#fde68a', low ? 0 : 1.2, 12); lamp.position.copy(P(x, y, 3)); scene.add(lamp); }
-  } else if (over.gully === 5) {
-    // the sea behind the boat
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(120, 60), new THREE.MeshLambertMaterial({ color: '#0369a1', emissive: '#0c4a6e', emissiveIntensity: 0.2 }));
-    sea.rotation.x = -Math.PI / 2; sea.position.set(0, -0.05, -(end + 32)); scene.add(sea);
-    const sail = new THREE.Mesh(new THREE.ConeGeometry(1.2, 3, 3), lambert('#fef3c7')); sail.position.copy(P(1, end + 2, EH + 1.6)); scene.add(sail);
-  }
+  // round 7: what makes each gully look like its place, and what every lane has (sets.ts)
+  const set = buildSet({
+    scene, gully: over.gully, th, half, end, SH, EH, low, light: !!opts.light, seed: over.id,
+    person: (name, x, y, h, turn) => {
+      const look = name === 'Bahadur' ? { ...lookFor(name), topKind: 'shirt' as const, top: '#a8a29e', bottom: '#57534e', moustache: true } : lookFor(name);
+      const p = makePerson(look, mat, 0); p.root.position.copy(P(x, y, h)); p.root.rotation.y = turn; scene.add(p.root); return p.root;
+    },
+  });
 
   // the season event: flags of bunting across the lane
   if (opts.season) {
@@ -518,8 +485,7 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
         shadowMat.opacity = Math.max(0.08, 0.38 - v.ball.h * 0.04);
         shadow.scale.setScalar(1 + v.ball.h * 0.15);
       } else ball.visible = shadow.visible = false;
-      const rain = (scene.userData as { rain?: THREE.Group }).rain;
-      if (rain) rain.children.forEach((dr) => { dr.position.y -= 0.25; if (dr.position.y < 0) dr.position.y = 8; });
+      set.tick(v.t);
       // ---- the camera
       const shot = shotCam(v, { half, end, sideH: SH });
       const cut = cam.key === '' || (shot.key !== cam.key && (isCut(shot.key) || isCut(cam.key)));
@@ -540,7 +506,9 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
         const m = o as THREE.Mesh;
         if (m.geometry) m.geometry.dispose();
         const mat = m.material as THREE.Material | THREE.Material[] | undefined;
-        if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose();
+        // pictures made in code (the mist) go too
+        const drop = (x: THREE.Material) => { (x as THREE.MeshBasicMaterial).map?.dispose(); x.dispose(); };
+        if (Array.isArray(mat)) mat.forEach(drop); else if (mat) drop(mat);
       });
       renderer.dispose();
     },
