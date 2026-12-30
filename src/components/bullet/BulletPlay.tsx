@@ -18,6 +18,18 @@ import { paintOf } from '../../lib/bullet/paints';
 import { stationName } from '../../lib/bullet/lines';
 import { announce, stopAnnouncing } from '../../lib/train/announce';
 import { SlowMo } from '../../lib/soft/spring';
+import { CodeMusic, type Style } from '../../lib/feel/music';
+import { buzz } from '../../lib/feel/haptics';
+import { rememberSlow, SpeedCheck } from '../../lib/look3d/base';
+import { brakeOf } from '../../lib/bullet/sim';
+
+/** Each line's music (code-made placeholder until real music is chosen). */
+const LINE_MUSIC: Style[] = [
+  { mood: 'drive', bpm: 116, root: 62 }, { mood: 'bright', bpm: 108, root: 64 }, { mood: 'drive', bpm: 100, root: 61 },
+  { mood: 'calm', bpm: 104, root: 65 }, { mood: 'calm', bpm: 92, root: 62 }, { mood: 'rain', bpm: 90, root: 60 },
+  { mood: 'night', bpm: 96, root: 57 }, { mood: 'drive', bpm: 124, root: 64 }, { mood: 'calm', bpm: 98, root: 67 },
+  { mood: 'festival', bpm: 120, root: 62 },
+];
 
 export function BulletPlay({ level, running, settings, quality, soundOn, t, lang, title, onEnd }: PlayProps<LineDef>) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -58,7 +70,10 @@ export function BulletPlay({ level, running, settings, quality, soundOn, t, lang
     const t0 = last;
     let humAt = 0;
     const name = (i: number) => stationName(level.id * 7 + i);
-    if (soundOn) announce(t('ann_next', { s: name(0) }), lang);
+    const speed = new SpeedCheck();
+    const music = new CodeMusic(LINE_MUSIC[(level.line - 1) % LINE_MUSIC.length]);
+    music.start();
+    if (soundOn) { music.duck(2.5); announce(t('ann_next', { s: name(0) }), lang); }
     const loop = (now: number) => {
       const secs0 = (now - t0) / 1000;
       acc += Math.min(0.25, (now - last) / 1000) * slow.current.rate(secs0); last = now;
@@ -72,28 +87,29 @@ export function BulletPlay({ level, running, settings, quality, soundOn, t, lang
       const secs = secs0;
       for (; seen < st.log.length; seen++) {
         const e = st.log[seen], snd = sound();
-        if (e.what === 'spill') { snd.spill(); setPop(t('spill')); setShake(secs); setTimeout(() => setPop(null), 1100); }
+        if (e.what === 'spill') { snd.spill(); buzz('bump'); setPop(t('spill')); setShake(secs); setTimeout(() => setPop(null), 1100); }
         else if (e.what === 'brake') snd.hiss();
         else if (e.what === 'green') snd.green();
         else if (e.what === 'limit') snd.board();
         else if (e.what === 'stop') {
           const err = Math.abs(st.errors[st.errors.length - 1] ?? 9);
-          snd.doors(); snd.stop(err <= 1);
+          snd.doors(); snd.stop(err <= 1); buzz(err <= 1 ? 'perfect' : 'win');
           slow.current.start(secs, 0.9, 0.3);
           setBanner(err <= 1 ? t('perfect') : t('fromMark', { n: err.toFixed(2) }));
           setTimeout(() => setBanner(null), 1600);
-          if (!st.done && soundOn) announce(t('ann_next', { s: name(st.stop) }), lang);
+          if (!st.done && soundOn) { music.duck(2.5); announce(t('ann_next', { s: name(st.stop) }), lang); }
         }
-        else if (e.what === 'over' || e.what === 'red' || e.what === 'speed' || e.what === 'late') { snd.fail(); setShake(secs); }
+        else if (e.what === 'over' || e.what === 'red' || e.what === 'speed' || e.what === 'late') { snd.fail(); buzz('fail'); setShake(secs); }
       }
       if (secs - humAt > 0.25) { humAt = secs; sound().hum(st.v * 3.6, st.lever === 'g'); }
       const mk = level.stops[st.stop];
-      if (soundOn && mk !== undefined && st.dwell === 0 && mk - st.x < 600 && mk - st.x > 0 && st.v > 5 && !arrived.current.has(st.stop)) { arrived.current.add(st.stop); announce(t('ann_arrive', { s: name(st.stop) }), lang); }
+      if (soundOn && mk !== undefined && st.dwell === 0 && mk - st.x < 600 && mk - st.x > 0 && st.v > 5 && !arrived.current.has(st.stop)) { arrived.current.add(st.stop); music.duck(2.5); announce(t('ann_arrive', { s: name(st.stop) }), lang); }
       if (!light || (frame++ & 1) === 0 || st.done) { rendererRef.current?.render(st, secs); setTick((x) => (x + 1) % 1_000_000); }
+      if (speed.frame(now) && settings.quality === 'auto') rememberSlow('bullet', quality);
       if (st.done) {
         if (!endAt) endAt = secs;
         if (secs - endAt < 1.2) { raf = requestAnimationFrame(loop); return; }
-        if (!ended.current) { ended.current = true; onEnd(toArcade(t, level, resultOf(level, st)), record.current); }
+        if (!ended.current) { ended.current = true; music.stop(); onEnd(toArcade(t, level, resultOf(level, st)), record.current); }
         return;
       }
       raf = requestAnimationFrame(loop);
@@ -108,7 +124,7 @@ export function BulletPlay({ level, running, settings, quality, soundOn, t, lang
       if (e.code === 'ArrowDown' || e.code === 'KeyS' || e.code === 'Space') { held.current.b = false; setLever(); }
     };
     window.addEventListener('keydown', down); window.addEventListener('keyup', up);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
+    return () => { cancelAnimationFrame(raf); music.stop(); window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running, level]);
 
@@ -126,6 +142,8 @@ export function BulletPlay({ level, running, settings, quality, soundOn, t, lang
     held.current[k] = on; setLever();
   };
   const near = mark !== undefined && Math.abs(toGo) < 60;
+  // on the practice line, a "brake now" hint when braking now would stop the train about on the mark
+  const brakeNow = level.line === 1 && running && mark !== undefined && toGo > 0 && st.v > 3 && st.lever !== 'b' && toGo <= (st.v * st.v) / (2 * brakeOf(level)) + st.v * 0.4;
   // streaks at the edges of the screen grow with speed
   const blur = Math.max(0, Math.min(0.55, (kmh - 120) / 300));
   void title;
@@ -141,6 +159,7 @@ export function BulletPlay({ level, running, settings, quality, soundOn, t, lang
           <div className="absolute inset-x-0 top-[calc(env(safe-area-inset-top)+4.6rem)] flex flex-col items-center gap-1 pointer-events-none">
             {nextSignal && <p className={`rounded-full px-3 py-1 text-xs font-bold ${isRed(nextSignal, st.f) ? 'bg-red-500/80 text-white' : 'bg-emerald-500/80 text-black'}`}>{isRed(nextSignal, st.f) ? t('red', { m: Math.round(nextSignal.at - st.x) }) : t('green')}</p>}
             {nextLimit && <p className="rounded-full px-3 py-1 text-xs font-bold bg-white/85 text-black">{t('limitAhead', { n: Math.round(nextLimit.limit * 3.6), m: Math.round(nextLimit.from - st.x) })}</p>}
+            {brakeNow && <p className="rounded-full px-4 py-1.5 text-sm font-black bg-amber-300 text-black animate-pulse">{t('brakeNow')}</p>}
             {level.stops.length > 1 && <p className="rounded-full px-3 py-1 text-xs font-bold bg-black/50 text-white">{t('stopsLeft', { a: Math.min(level.stops.length, st.stop + 1), b: level.stops.length })}</p>}
           </div>
           {pop && <p className="absolute inset-x-0 top-1/3 text-center text-amber-200 font-black text-2xl drop-shadow-lg pointer-events-none">{pop}</p>}
