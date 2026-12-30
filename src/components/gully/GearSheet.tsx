@@ -4,12 +4,17 @@
  */
 import { useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
-import { BATS, BUDDIES, CAPS, STICKERS, opened, overFor, saveKit, type Kit } from '../../lib/gully/gear';
+import { BATS as BASE_BATS, BUDDIES, CAPS as BASE_CAPS, GIFT_ITEMS, STICKERS as BASE_STICKERS, opened, overFor, saveKit, type Bat, type Cap, type Kit, type Sticker } from '../../lib/gully/gear';
 import { useGullyT } from '../../lib/gully/i18n';
 import { SKINS } from '../../lib/gully/people';
 
 type Tab = 'me' | 'bats' | 'caps' | 'team' | 'stickers';
 const fmt = (n: number) => n.toLocaleString('en-IN');
+// the streak gifts (round 6) sit at the end of each list
+const gifts = (kind: string) => GIFT_ITEMS.filter((g) => g.item.kind === kind).map((g) => g.item.item);
+const BATS = [...BASE_BATS, ...(gifts('bat') as Bat[])];
+const CAPS = [...BASE_CAPS, ...(gifts('cap') as Cap[])];
+const STICKERS = [...BASE_STICKERS, ...(gifts('sticker') as Sticker[])];
 
 function Bar({ value, label }: { value: number; label: string }) {
   return (
@@ -25,7 +30,11 @@ export function GearSheet({ kit, highest, onChange, onClose }: { kit: Kit; highe
   const [tab, setTab] = useState<Tab>('bats');
   const got = opened(highest);
   const set = (k: Kit) => { saveKit(k); onChange(k); };
-  const lockedLine = (id: string) => { const n = overFor(id); return n ? t('opensAt', { n: fmt(n) }) : ''; };
+  const lockedLine = (id: string) => {
+    const g = GIFT_ITEMS.find((x) => x.item.item.id === id);
+    if (g) return t('giftLocked', { n: g.day });
+    const n = overFor(id); return n ? t('opensAt', { n: fmt(n) }) : '';
+  };
   const row = (key: string, isOpen: boolean, inUse: boolean, onPick: () => void, left: ReactNode, body: ReactNode, id: string) => (
     <div key={key} className={`flex items-center gap-3 p-3 rounded-2xl border ${inUse ? 'border-amber-300 bg-amber-300/10' : 'border-white/10 bg-white/5'} ${isOpen ? '' : 'opacity-45'}`}>
       <span className="text-2xl w-9 text-center" aria-hidden="true">{left}</span>

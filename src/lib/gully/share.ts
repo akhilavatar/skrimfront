@@ -6,7 +6,7 @@
  * and sends the link back, so the board lives in the chat itself and nothing
  * is stored on a server. Group challenges pay no coins.
  */
-import { dailyOver, weeklyOver } from './maker';
+import { dailyOver, leagueOver, weeklyOver } from './maker';
 import { getOver } from './levels';
 import type { OverDef } from './sim';
 export { saveFile, shareFile } from '../awaaz/clip';
@@ -44,7 +44,7 @@ const ORIGIN = () => (typeof window !== 'undefined' ? window.location.origin : '
 const MAX_SCORE = 1000;
 
 /** A link to an over (or today's super over / this week's challenge), with the score to beat. */
-export function beatLink(level: number | 'daily' | 'weekly', score: number, origin = ORIGIN()): string {
+export function beatLink(level: number | 'daily' | 'weekly' | 'league', score: number, origin = ORIGIN()): string {
   return `${origin}/games/gully?level=${level}&beat=${Math.max(0, Math.min(MAX_SCORE, Math.round(score)))}`;
 }
 export function readBeat(v: string | null): number | null {
@@ -55,7 +55,7 @@ export function readBeat(v: string | null): number | null {
 // ------------------------------------------------------------------ group challenges
 
 /** Which over a group challenge plays: an over number, a day's super over, or a week's challenge. */
-export type OverRef = { kind: 'level'; n: number } | { kind: 'daily'; key: string; tier?: number } | { kind: 'weekly'; key: string; tier?: number };
+export type OverRef = { kind: 'level'; n: number } | { kind: 'daily'; key: string; tier?: number } | { kind: 'weekly'; key: string; tier?: number } | { kind: 'league'; key: string };
 export interface GroupEntry { name: string; score: number; runs: number }
 export interface Group { ref: OverRef; target: number; entries: GroupEntry[] }
 
@@ -70,9 +70,12 @@ export function cleanName(s: string): string {
 }
 /** The tier (how many gullies the sender had open) rides along, so friends face the very same over. */
 const tierCode = (t?: number) => (t && t > 1 ? `.${t}` : '');
-function refCode(r: OverRef): string { return r.kind === 'level' ? `L${r.n}` : r.kind === 'daily' ? `D${r.key}${tierCode(r.tier)}` : `W${r.key}${tierCode(r.tier)}`; }
+function refCode(r: OverRef): string { return r.kind === 'level' ? `L${r.n}` : r.kind === 'league' ? `G${r.key}` : r.kind === 'daily' ? `D${r.key}${tierCode(r.tier)}` : `W${r.key}${tierCode(r.tier)}`; }
 function readRef(s: string): OverRef | null {
   if (/^L\d{1,5}$/.test(s)) { const n = Number(s.slice(1)); return n >= 1 && n <= 10_000 ? { kind: 'level', n } : null; }
+  // the weekend league: one over for everyone, so no tier
+  const g = /^G(\d{4}-\d{2}-\d{2})$/.exec(s);
+  if (g && DATE.test(g[1])) return { kind: 'league', key: g[1] };
   const m = /^([DW])(\d{4}-\d{2}-\d{2})(?:\.(\d{1,2}))?$/.exec(s);
   if (m && DATE.test(m[2])) {
     const tier = m[3] ? Number(m[3]) : 1;
@@ -118,6 +121,7 @@ export function groupLink(g: Group, origin = ORIGIN()): string { return `${origi
 export function groupOver(ref: OverRef): OverDef {
   if (ref.kind === 'daily') return dailyOver(ref.key, ref.tier ?? 1);
   if (ref.kind === 'weekly') return weeklyOver(ref.key, ref.tier ?? 1);
+  if (ref.kind === 'league') return leagueOver(ref.key);
   return getOver(ref.n);
 }
 

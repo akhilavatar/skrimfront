@@ -9,7 +9,7 @@
  */
 import { rng, hash } from './rng';
 import { bowl, bowlerNamed, BOWLERS, type Bowler } from './bowlers';
-import { check, humanWinRate, safeTotal, targetForRate } from './checker';
+import { check, humanRuns, humanWinRate, safeTotal, targetForRate } from './checker';
 import type { Fielder, LaneObject, LaneWindow, Moment, OverDef, OverKind, Rule } from './sim';
 import { SEED_SKIPS } from './seedSkips';
 
@@ -171,30 +171,74 @@ export function makeRaw(gully: number, local: number, attempt = 0): OverDef {
   };
 }
 
-/** Sets the target from the runs you can be sure of with good timing. */
+/**
+ * Round 6: how often a decent real player (timing off by about 0.08 s)
+ * should win over `id`. One smooth curve over all 10,000 overs, from nearly
+ * always at the start to about one go in three at the end, with a small dip
+ * for the challenge (every 10th), boss (every 100th) and final overs. No
+ * walls: the next over is never much harder than the one before.
+ */
+export function wantRate(id: number, kind: OverKind): number {
+  const p = Math.max(0, Math.min(1, (id - 1) / 9999));
+  const base = 0.88 - 0.5 * Math.pow(p, 0.7);
+  return base - (kind === 'challenge' ? 0.07 : kind === 'boss' ? 0.12 : kind === 'finale' ? 0.15 : 0);
+}
+/** A made over is kept only if a real player can win it at least this close to its wanted rate. */
+export const RATE_SLACK = 0.2;
+
+/** Sets the target so that a real player wins the over about as often as the curve wants (never above what the checker can be sure of). */
 export function withTarget(o: OverDef): OverDef {
-  const safe = safeTotal(o);
-  const kind = o.kind;
-  const df = difficulty(o.gully, o.id - (o.gully - 1) * GULLY_SIZE);
-  const ratio = Math.min(0.92, df.ratio + (kind === 'challenge' ? 0.08 : kind === 'boss' ? 0.14 : kind === 'finale' ? 0.2 : 0));
-  const target = Math.max(6, Math.min(safe, Math.round(safe * ratio)));
-  return { ...o, target };
+  return { ...o, target: targetForRate(o, wantRate(o.id, o.kind)) };
+}
+/** The target and how often a real player then wins, in one go. */
+function fitted(o: OverDef): { over: OverDef; rate: number } {
+  const runs = humanRuns(o);
+  const want = wantRate(o.id, o.kind);
+  const sorted = [...runs].sort((a, b) => b - a);
+  const i = Math.max(0, Math.min(sorted.length - 1, Math.ceil(want * sorted.length) - 1));
+  const target = Math.max(6, Math.min(safeTotal(o), sorted[i]));
+  return { over: { ...o, target }, rate: runs.filter((x) => x >= target).length / runs.length };
+}
+/** Tries made overs in order from `from` and keeps the first that passes the checker and that a real player can win often enough. */
+function firstGood(gully: number, local: number, from: number): { over: OverDef; attempt: number } | null {
+  let best: { over: OverDef; attempt: number; rate: number } | null = null;
+  for (let attempt = from; attempt < 20; attempt++) {
+    const f = fitted(makeRaw(gully, local, attempt));
+    if (!check(f.over).ok) continue;
+    if (f.rate >= wantRate(f.over.id, f.over.kind) - RATE_SLACK) return { over: f.over, attempt };
+    if (!best || f.rate > best.rate) best = { ...f, attempt };
+  }
+  return best;
 }
 
-/** One over, checked. A few overs whose first try fails use the seed table to skip ahead. */
+/**
+ * One over, checked. Overs whose first try isn't kept (it fails the checker,
+ * or is too hard for a real player) use the seed table: a number from 1 up
+ * means "start at that try"; a number below 0 means "no try is quite right,
+ * use try (-n - 1), the closest", so the phone never searches.
+ */
 export function makeOver(gully: number, local: number): OverDef {
   const id = (gully - 1) * GULLY_SIZE + local;
-  for (let attempt = SEED_SKIPS[id] ?? 0; attempt < 20; attempt++) {
-    const o = withTarget(makeRaw(gully, local, attempt));
-    if (check(o).ok) return o;
+  const skip = SEED_SKIPS[id] ?? 0;
+  if (skip < 0) {
+    const f = fitted(makeRaw(gully, local, -skip - 1));
+    if (check(f.over).ok) return f.over;
   }
-  throw new Error(`Over ${id} could not be made`);
+  const got = firstGood(gully, local, Math.max(0, skip)) ?? firstGood(gully, local, 0);
+  if (!got) throw new Error(`Over ${id} could not be made`);
+  return got.over;
 }
 
-/** The first try that passes, for building the seed table. */
+/** The seed table's number for an over (see makeOver), for building the table. */
+export function seedCode(gully: number, local: number): number {
+  const got = firstGood(gully, local, 0);
+  if (!got) return 0;
+  const good = got.attempt >= 0 && fitted(makeRaw(gully, local, got.attempt)).rate >= wantRate(got.over.id, got.over.kind) - RATE_SLACK;
+  return good ? got.attempt : -got.attempt - 1;
+}
+/** The first try that is kept (for older callers). */
 export function firstPassing(gully: number, local: number): number {
-  for (let attempt = 0; attempt < 20; attempt++) if (check(withTarget(makeRaw(gully, local, attempt))).ok) return attempt;
-  return -1;
+  return firstGood(gully, local, 0)?.attempt ?? -1;
 }
 
 const IST = (d: Date) => new Date(d.getTime() + 5.5 * 3600_000 - 6 * 3600_000);
@@ -271,4 +315,21 @@ export function netsOver(seed = 1): OverDef {
   const r = rng(hash(`gully-nets-${seed}`));
   const deliveries = Array.from({ length: NETS_BALLS }, (_, i) => bowl(BOWLERS[Math.floor(i / 6) % BOWLERS.length], r, 0.15 + (i % 6) * 0.03, r() < 0.6));
   return { ...base, id: 990_000 + (seed % 1000), deliveries, target: 999, objects: [], rule: undefined, kind: 'normal', window: Math.max(base.window, 0.22) };
+}
+/** A decent player should win the weekend league over about this often. */
+export const LEAGUE_RATE: [number, number] = [0.3, 0.55];
+/**
+ * Round 6: the weekend Gully League over. One over for EVERYONE this
+ * weekend, whatever gullies they have opened (so a friends' table is fair),
+ * from the first three gullies, checked to be winnable by a real player.
+ */
+export function leagueOver(key = weekKey()): OverDef {
+  const h = hash(`gully-league-${key}`);
+  const tries = Array.from({ length: 12 }, (_, i) => () => {
+    const hi = hash(`${h}-${i}`);
+    const gully = 1 + (hi % 3);
+    let local = 200 + (Math.floor(hi / 3) % 500); if (local % 10 === 0) local += 1;
+    return { ...makeOver(gully, local), id: 920_000 + ((h + i) % 1000), kind: 'normal' as const };
+  });
+  return fitOver(tries, LEAGUE_RATE[0], LEAGUE_RATE[1]);
 }

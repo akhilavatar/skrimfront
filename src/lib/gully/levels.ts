@@ -6,7 +6,7 @@
 import type { Delivery, LaneWindow, OverDef } from './sim';
 import { bowlerNamed } from './bowlers';
 
-import { GULLY_SIZE, makeOver } from './maker';
+import { GULLY_SIZE, makeOver, withTarget } from './maker';
 import { GULLIES } from './theme';
 
 export { GULLY_SIZE };
@@ -55,11 +55,13 @@ export const GULLIES_MADE = 10;
 export function oversAvailable(): number { return Math.min(GULLIES.length, GULLIES_MADE) * GULLY_SIZE; }
 
 const cache = new Map<number, OverDef>();
+const handMade = (o: OverDef): OverDef => ({ ...o, target: Math.min(o.target, withTarget(o).target) });
 export function getOver(n: number): OverDef {
   if (!Number.isInteger(n) || n < 1 || n > oversAvailable()) throw new Error(`No over ${n}`);
   const hit = cache.get(n); if (hit) return hit;
   const gully = Math.ceil(n / GULLY_SIZE), local = n - (gully - 1) * GULLY_SIZE;
-  const o = n <= HAND_MADE.length ? HAND_MADE[n - 1] : makeOver(gully, local);
+  // round 6: the hand-made first overs follow the same difficulty curve as the rest, never harder than their own target
+  const o = n <= HAND_MADE.length ? handMade(HAND_MADE[n - 1]) : makeOver(gully, local);
   if (cache.size > 300) cache.clear();
   cache.set(n, o);
   return o;
