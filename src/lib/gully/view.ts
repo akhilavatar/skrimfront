@@ -1,5 +1,5 @@
 /** What the 3D and 2D pictures of a Gully Cricket over need for one frame. */
-import type { BallPos } from './sim';
+import type { BallPos, How } from './sim';
 
 export interface View {
   /** seconds, for idle movement (kids swaying, the batter's bat tapping) */
@@ -17,6 +17,8 @@ export interface View {
   catcher: number | null;
   /** your team cheers (after a 4 or a 6, or a win) */
   cheer?: boolean;
+  /** the shot just played: what happened, seconds since bat met ball, and how long the ball moves */
+  hit?: { how: How; runs: number; out: boolean; t: number; dur: number };
 }
 export interface Renderer {
   render(v: View): void;
@@ -24,7 +26,11 @@ export interface Renderer {
   dispose(): void;
 }
 /** Your kit, as the pictures need it: the bat's colours, your cap and your team-mate. */
-export interface KitLook { bat: string; tape?: string; cap?: string; buddy?: string }
+export interface KitLook {
+  bat: string; tape?: string; cap?: string; buddy?: string;
+  /** your team-mate's name (the non-striker), and you: man or woman, and a skin tone */
+  buddyName?: string; me?: { woman: boolean; skin: number };
+}
 export interface RenderOptions {
   quality: 'low' | 'medium' | 'high';
   kit?: KitLook;
