@@ -142,7 +142,7 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
       bushes.push(m4(x, y + 0.35 + row * 0.25, z, h));
     }
   }
-  // a city: shops and houses in rows either side, some with awnings
+  // a city: shops and houses in rows either side, some with awnings (fixed to the wall, sloping down towards the road)
   // each city its own look: low houses, a bazaar's awnings and bunting, a port's cranes, tall glass towers
   const city = look.scenery.startsWith('city');
   const cityNo = city ? Number(look.scenery.slice(4)) || 1 : 0;
@@ -155,7 +155,7 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
       const [x, y, z, h] = at(Math.max(0, s), side * (EDGE + 3.5 + wid / 2));
       blocks.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + hgt / 2, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -h, 0)), new THREE.Vector3(wid, hgt, 8)));
       blockCols.push(cols[Math.floor(rnd() * cols.length)]);
-      if (rnd() < (cityNo === 4 ? 0.9 : cityNo === 8 || cityNo === 10 ? 0.15 : 0.5)) { const [ax, ay, az] = at(Math.max(0, s), side * (EDGE + 2.6)); awnings.push(new THREE.Matrix4().compose(new THREE.Vector3(ax, ay + 2.6, az), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -h, 0)), new THREE.Vector3(1.6, 0.12, 7))); }
+      if (rnd() < (cityNo === 4 ? 0.9 : cityNo === 8 || cityNo === 10 ? 0.15 : 0.5)) { const [ax, ay, az] = at(Math.max(0, s), side * (EDGE + 3.5 - 0.78)); awnings.push(new THREE.Matrix4().compose(new THREE.Vector3(ax, ay + 2.75, az), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -h, side * 0.3)), new THREE.Vector3(1.6, 0.12, 7))); }
     }
     const unit = keep(new THREE.BoxGeometry(1, 1, 1));
     const im = new THREE.InstancedMesh(unit, keep(surfaceMaterial(cityNo === 8 || cityNo === 10 ? 'concrete' : 'wall', tier, { repeat: [2, 3] })), blocks.length);

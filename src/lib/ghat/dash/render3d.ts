@@ -163,7 +163,8 @@ export function create3D(canvas: HTMLCanvasElement, l: DashLevel, opts: RenderOp
   const land = l.land;
   if (land === 'city') {
     // shops and houses in a row along the pavement, each with its own colour, and an awning on its front (same spacing, so each sits on its building)
-    addProp(new THREE.BoxGeometry(1, 1, 1), keep(surfaceMaterial('concrete', tier, { repeat: [1, 2] })), 40, 9, half + 3.4, 0, 0, [6, 16]);
+    // plain painted walls (a picture under them made the colours muddy)
+    addProp(new THREE.BoxGeometry(1, 1, 1), keep(paint('#ffffff', tier, { roughness: 0.9 })), 40, 9, half + 3.4, 0, 0, [6, 16]);
     addProp(new THREE.BoxGeometry(2.2, 0.18, 4), mat('#ffffff', 0.8), 40, 9, half + 3.2, 0, 2.8, [1, 1]);
     addProp(new THREE.CylinderGeometry(0.08, 0.1, 6, 6), mat('#475569', 0.5, 0.6), 24, 25, half + 2.2, 0, 3, [1, 1]);
     addProp(new THREE.BoxGeometry(0.6, 0.15, 0.3), l.night ? keep(glowMaterial('#fef9c3', 2.2)) : mat('#e5e7eb', 0.4), 24, 25, half + 1.6, 0, 6, [1, 1]);
@@ -371,7 +372,8 @@ export function create3D(canvas: HTMLCanvasElement, l: DashLevel, opts: RenderOp
             dummy.position.copy(at(d, sd * (half + 3.4 + wd / 2), sc / 2)); dummy.scale.set(wd, sc, 6 + ((hsh >>> 3) % 4)); dummy.rotation.set(0, -Math.atan(slope(d)), 0);
             p.m.setColorAt(i, tmpCol.set(WALLS[(hsh >>> 5) % WALLS.length]));
           } else if (land === 'city' && p.y === 2.8) {
-            dummy.position.copy(at(d, sd * (half + 3.4), 2.8)); dummy.scale.setScalar(1); dummy.rotation.set(0, -Math.atan(slope(d)), 0);
+            // fixed to the wall and sloping down towards the road, like a real shop awning
+            dummy.position.copy(at(d, sd * (half + 3.4 - 1.0), 2.75)); dummy.scale.setScalar(1); dummy.rotation.set(0, -Math.atan(slope(d)), sd * 0.3);
             p.m.setColorAt(i, tmpCol.set(AWNINGS[(hsh >>> 9) % AWNINGS.length]));
           }
           else dummy.scale.setScalar(sc);
