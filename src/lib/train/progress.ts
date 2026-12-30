@@ -7,7 +7,7 @@ import { levelProgress, starsOf, type Progress } from '../levelProgress';
 import { LINE_COUNT, LINE_SIZE } from './levels';
 
 /** A line opens once you've cleared this many stations of the line before it. */
-export const UNLOCK_AFTER = 100;
+export const UNLOCK_AFTER = 25;
 const stores = Array.from({ length: LINE_COUNT }, (_, i) => levelProgress(`train_l${i + 1}`, `train_l${i + 1}_progress`));
 export type TrainProgress = Progress[];
 export function cachedAll(): TrainProgress { return stores.map((s) => s.cachedProgress()); }
