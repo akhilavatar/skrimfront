@@ -405,6 +405,8 @@ export function create3D(canvas: HTMLCanvasElement, l: RoadLevel, opts: RenderOp
       const roof = part(new THREE.CylinderGeometry(0.72, 0.72, 2.0, low ? 8 : 16, 1, true, -Math.PI / 2, Math.PI), keep(surfaceMaterial('fabric', tier, { tint: hood, side: THREE.DoubleSide })), 0, 1.72, 0.2);
       roof.rotation.x = -Math.PI / 2;
       part(new THREE.BoxGeometry(1.42, 0.85, 0.06), keep(surfaceMaterial('fabric', tier, { tint: '#111827' })), 0, 1.4, 1.18);
+      // the hood's closed back: a half disc in the hood's colour, so from behind it reads as a canopy, not a thin arch
+      part(new THREE.CircleGeometry(0.72, low ? 8 : 16, 0, Math.PI), keep(surfaceMaterial('fabric', tier, { tint: hood, side: THREE.DoubleSide })), 0, 1.72, 1.2);
       for (const sx of [-0.68, 0.68]) for (const sz of [-0.45, 1.1]) part(new THREE.BoxGeometry(0.05, 0.95, 0.05), mat('#111827'), sx, 1.3, sz);
       // a stripe along each side, the back bench and the driver
       for (const sx of [-0.69, 0.69]) part(new THREE.BoxGeometry(0.02, 0.1, 1.6), mat(hood), sx, 0.82, 0.35);

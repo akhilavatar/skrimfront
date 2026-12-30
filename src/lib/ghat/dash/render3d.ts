@@ -128,9 +128,12 @@ export function create3D(canvas: HTMLCanvasElement, l: DashLevel, opts: RenderOp
   for (let i = 1; i < l.lanes; i++) {
     const side = -half + i * LANE_W, yellow = l.oncomingLane >= 0 && (l.oncomingLane === i - 1 || l.oncomingLane === i);
     const m = new THREE.InstancedMesh(dashGeo, yellow ? mat('#facc15', 0.5) : white, 40);
-    scene.add(m); dashes.push({ m, side });
+    m.frustumCulled = false; scene.add(m); dashes.push({ m, side });
   }
   const dummy = new THREE.Object3D();
+  const tmpCol = new THREE.Color();
+  const WALLS = ['#fde68a', '#fecaca', '#bfdbfe', '#bbf7d0', '#f5f5f4', '#fed7aa', '#e9d5ff', '#fef3c7'];
+  const AWNINGS = ['#dc2626', '#16a34a', '#2563eb', '#f97316', '#7c3aed'];
 
   // ---- the welcome arch with the district, the state and a welcome word; the finish arch
   const region = REGIONS[Math.max(0, Math.min(REGIONS.length - 1, l.part - 1))];
@@ -154,12 +157,14 @@ export function create3D(canvas: HTMLCanvasElement, l: DashLevel, opts: RenderOp
   const props: Prop[] = [];
   const addProp = (geo: THREE.BufferGeometry, m: THREE.Material, count: number, gap: number, min: number, spread: number, y: number, scale: [number, number], both = true, side?: number) => {
     const im = new THREE.InstancedMesh(keep(geo), m, low ? Math.ceil(count * 0.5) : count);
-    im.castShadow = !low; scene.add(im); props.push({ m: im, gap, min, spread, y, scale, both, side });
+    // these pieces are moved along with you, so they must never be culled by their first position
+    im.castShadow = !low; im.frustumCulled = false; scene.add(im); props.push({ m: im, gap, min, spread, y, scale, both, side });
   };
   const land = l.land;
   if (land === 'city') {
-    addProp(new THREE.BoxGeometry(1, 1, 1), keep(surfaceMaterial('wall', tier, { tint: '#fef3c7' })), 40, 9, half + 5, 6, 0, [6, 16]);
-    addProp(new THREE.BoxGeometry(3, 0.2, 2), mat('#dc2626', 0.8), 30, 12, half + 3.2, 0.5, 2.6, [1, 1]);
+    // shops and houses in a row along the pavement, each with its own colour, and an awning on its front (same spacing, so each sits on its building)
+    addProp(new THREE.BoxGeometry(1, 1, 1), keep(surfaceMaterial('concrete', tier, { repeat: [1, 2] })), 40, 9, half + 3.4, 0, 0, [6, 16]);
+    addProp(new THREE.BoxGeometry(2.2, 0.18, 4), mat('#ffffff', 0.8), 40, 9, half + 3.2, 0, 2.8, [1, 1]);
     addProp(new THREE.CylinderGeometry(0.08, 0.1, 6, 6), mat('#475569', 0.5, 0.6), 24, 25, half + 2.2, 0, 3, [1, 1]);
     addProp(new THREE.BoxGeometry(0.6, 0.15, 0.3), l.night ? keep(glowMaterial('#fef9c3', 2.2)) : mat('#e5e7eb', 0.4), 24, 25, half + 1.6, 0, 6, [1, 1]);
   } else if (land === 'coast') {
@@ -361,11 +366,19 @@ export function create3D(canvas: HTMLCanvasElement, l: DashLevel, opts: RenderOp
           const sc = p.scale[0] + ((hsh >>> 12) % 100) / 100 * (p.scale[1] - p.scale[0]);
           dummy.position.copy(at(d, off, p.y * (p.scale[0] === p.scale[1] ? 1 : sc)));
           dummy.rotation.set(0, (hsh % 628) / 100, 0);
-          if (land === 'city' && p.y === 0) { dummy.scale.set(6 + (hsh % 5), sc, 6 + ((hsh >>> 3) % 4)); dummy.position.y = sc / 2; dummy.rotation.set(0, -Math.atan(slope(d)), 0); }
+          if (land === 'city' && p.y === 0) {
+            const wd = 6 + (hsh % 5);
+            dummy.position.copy(at(d, sd * (half + 3.4 + wd / 2), sc / 2)); dummy.scale.set(wd, sc, 6 + ((hsh >>> 3) % 4)); dummy.rotation.set(0, -Math.atan(slope(d)), 0);
+            p.m.setColorAt(i, tmpCol.set(WALLS[(hsh >>> 5) % WALLS.length]));
+          } else if (land === 'city' && p.y === 2.8) {
+            dummy.position.copy(at(d, sd * (half + 3.4), 2.8)); dummy.scale.setScalar(1); dummy.rotation.set(0, -Math.atan(slope(d)), 0);
+            p.m.setColorAt(i, tmpCol.set(AWNINGS[(hsh >>> 9) % AWNINGS.length]));
+          }
           else dummy.scale.setScalar(sc);
           dummy.updateMatrix(); p.m.setMatrixAt(i, dummy.matrix);
         }
         p.m.instanceMatrix.needsUpdate = true;
+        if (p.m.instanceColor) p.m.instanceColor.needsUpdate = true;
       }
       // the camera behind and above you, widening a little with speed
       const cp = at(st.d - 9, st.x * 0.6, 4.2);

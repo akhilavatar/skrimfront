@@ -107,7 +107,8 @@ export function create3D(canvas: HTMLCanvasElement, l: RoverLevel, opts: RenderO
     pos.setY(i, heightAt(l, x, z) + (Math.sin(x * 1.7) * Math.cos(z * 1.3)) * 0.04);
     let k = 0.9 + ((Math.sin(x * 0.37 + z * 0.21) + Math.sin(x * 2.3 - z * 1.9) * 0.4) * 0.06);
     for (const zn of l.zones) { const q = ((x - zn.x) ** 2 + (z - zn.z) ** 2) / (zn.r * zn.r); if (q < 1) { if (zn.kind === 'shadow') k *= 0.45; if (zn.kind === 'dust') k *= 1.12; } }
-    tmp.copy(base).multiplyScalar(k); col.set([tmp.r, tmp.g, tmp.b], i * 3);
+    // a little lighter than the plain colour: the regolith picture darkens it again
+    tmp.copy(base).multiplyScalar(Math.min(1.6, k * 1.45)); col.set([tmp.r, tmp.g, tmp.b], i * 3);
   }
   gg.setAttribute('color', new THREE.BufferAttribute(col, 3)); gg.computeVertexNormals();
   const groundMat = keep(surfaceMaterial('regolith', tier, { repeat: [30, 30], roughness: 1 }));
@@ -175,15 +176,16 @@ export function create3D(canvas: HTMLCanvasElement, l: RoverLevel, opts: RenderO
   scene.add(rover);
   // a glowing arrow over the rover that points to the nearest sample left, or home
   const arrow = new THREE.Group();
-  { const head = new THREE.Mesh(keep(new THREE.ConeGeometry(0.32, 0.7, 12)), keep(glowMaterial('#fbbf24', 2))); head.rotation.x = -Math.PI / 2; head.position.z = -0.35; arrow.add(head); }
-  { const tail = new THREE.Mesh(keep(new THREE.BoxGeometry(0.16, 0.08, 0.6)), keep(glowMaterial('#fbbf24', 2))); tail.position.z = 0.25; arrow.add(tail); }
+  // small and not too bright, high over the rover, so it never hides what is just ahead
+  { const head = new THREE.Mesh(keep(new THREE.ConeGeometry(0.22, 0.5, 12)), keep(glowMaterial('#fbbf24', 1.2))); head.rotation.x = -Math.PI / 2; head.position.z = -0.25; arrow.add(head); }
+  { const tail = new THREE.Mesh(keep(new THREE.BoxGeometry(0.1, 0.06, 0.4)), keep(glowMaterial('#fbbf24', 1.2))); tail.position.z = 0.18; arrow.add(tail); }
   scene.add(arrow);
 
   // wheel tracks that stay where you drove (two lines of small dark marks), and dust that floats up slowly in low gravity and falls back
   const MAXT = low ? 600 : 2000;
   const trackGeo = keep(new THREE.PlaneGeometry(0.16, 0.3)); trackGeo.rotateX(-Math.PI / 2);
   const tracks = new THREE.InstancedMesh(trackGeo, keep(new THREE.MeshBasicMaterial({ color: '#3f3f46', transparent: true, opacity: 0.55 })), MAXT);
-  tracks.count = 0; scene.add(tracks);
+  tracks.count = 0; tracks.frustumCulled = false; scene.add(tracks);
   const tm = new THREE.Matrix4(), tq = new THREE.Quaternion(), ts = new THREE.Vector3(1, 1, 1), tp = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   let lastTrack = -1, nextTrack = 0;
   const DUST = low ? 0 : 60;
@@ -256,7 +258,7 @@ export function create3D(canvas: HTMLCanvasElement, l: RoverLevel, opts: RenderO
       l.samples.forEach((p, i) => { if (st.got[i]) return; const dd = (p.x - st.x) ** 2 + (p.z - st.z) ** 2; if (dd < best) { best = dd; tx = p.x; tz = p.z; } });
       const far = Math.sqrt((tx - st.x) ** 2 + (tz - st.z) ** 2);
       arrow.visible = !st.done && far > 1.5;
-      arrow.position.copy(W(st.x, st.z, 2.1 + Math.sin(t * 3) * 0.08));
+      arrow.position.copy(W(st.x, st.z, 2.9 + Math.sin(t * 3) * 0.06));
       arrow.rotation.y = Math.atan2(-(tx - st.x), (tz - st.z));
     }
     // a tip is a slow, gentle roll onto the side
@@ -276,8 +278,13 @@ export function create3D(canvas: HTMLCanvasElement, l: RoverLevel, opts: RenderO
       const rx = rover.position.x, rz = rover.position.z;
       let cx = rx + bx, cz = rz + bz, lift = st.done ? Math.min(2.5, (t - endAt) * 1.5) : 0;
       const ld = Math.sqrt(cx * cx + cz * cz);
-      if (ld < 4.5) { const k = (4.5 - ld) / 4.5; const sx = rx - 0, sz = rz - 0, sl = Math.sqrt(sx * sx + sz * sz) || 1; cx += (sx / sl) * k * 4; cz += (sz / sl) * k * 4; lift += k * 4; }
-      camPos.set(cx, rover.position.y + 3.2 + lift, cz);
+      // the lander is 2 m across and 2.5 m tall: within 7 m, swing the camera to the side away from it and lift it
+      if (ld < 7) {
+        const k = (7 - ld) / 7, fx = -Math.sin(yaw), fz = -Math.cos(yaw), px = -fz, pz = fx;
+        const side = (0 - rx) * px + (0 - rz) * pz > 0 ? -1 : 1;
+        cx += px * side * k * 7; cz += pz * side * k * 7; lift += k * 5;
+      }
+      camPos.set(cx, rover.position.y + 4.2 + lift, cz);
       camAt.set(st.done ? rx : rx - Math.sin(yaw) * 4, rover.position.y + 0.6, st.done ? rz : rz - Math.cos(yaw) * 4);
     }
     if (first) { camera.position.copy(camPos); first = false; } else camera.position.lerp(camPos, 0.15);

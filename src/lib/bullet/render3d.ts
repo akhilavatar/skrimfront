@@ -99,23 +99,23 @@ export function create3D(canvas: HTMLCanvasElement, l: LineDef, opts: RenderOpti
 
   // ---- ground and the track
   const groundKind = l.line === 3 ? 'sand' : l.line === 7 ? 'soil' : 'grass';
-  const ground = new THREE.Mesh(keep(new THREE.PlaneGeometry(1600, end + 1500)), keep(surfaceMaterial(groundKind, tier, { repeat: [200, (end + 1500) / 8], tint: groundKind === 'grass' ? look.ground : '#ffffff' })));
+  const ground = new THREE.Mesh(keep(new THREE.PlaneGeometry(1600, end + 1500)), keep(surfaceMaterial(groundKind, tier, { repeat: [200, (end + 1500) / 8], tint: groundKind === 'grass' ? '#' + new THREE.Color(look.ground).lerp(new THREE.Color('#ffffff'), 0.35).getHexString() : '#ffffff' })));
   ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.05, -end / 2 + 600); ground.receiveShadow = true; scene.add(ground);
   ribbon(-600, end, -3.2, 3.2, 0.25, keep(surfaceMaterial('ballast', tier, { repeat: [3, 1] })), 10);
   const railMat = mat('#d4d4d8', 0.3, 0.8);
   for (const side of [-0.72, 0.72]) ribbon(-600, end, side - 0.05, side + 0.05, 0.42, railMat, 10);
   // sleepers, line-side masts and trees are a few dozen pieces moved along with the train
   const sleepers = new THREE.InstancedMesh(keep(new THREE.BoxGeometry(2.6, 0.12, 0.3)), keep(surfaceMaterial('concrete', tier)), low ? 150 : 300);
-  sleepers.receiveShadow = true; scene.add(sleepers);
+  sleepers.receiveShadow = true; sleepers.frustumCulled = false; scene.add(sleepers);
   const masts = new THREE.InstancedMesh(keep(new THREE.BoxGeometry(0.3, 8, 0.3)), mat('#9ca3af', 0.5, 0.6), 30);
-  masts.castShadow = !low; scene.add(masts);
+  masts.castShadow = !low; masts.frustumCulled = false; scene.add(masts);
   const arms = new THREE.InstancedMesh(keep(new THREE.BoxGeometry(3, 0.15, 0.15)), mat('#9ca3af', 0.5, 0.6), 30);
-  scene.add(arms);
+  arms.frustumCulled = false; scene.add(arms);
   const treeGeo = keep(l.line === 3 ? new THREE.CylinderGeometry(0.6, 0.8, 5, 6) : new THREE.ConeGeometry(3, 9, seg));
   const trees = new THREE.InstancedMesh(treeGeo, mat(l.line === 3 ? '#4d7c0f' : look.far, 0.9), l.line === 3 ? 20 : low ? 40 : 90);
-  trees.castShadow = !low; scene.add(trees);
+  trees.castShadow = !low; trees.frustumCulled = false; scene.add(trees);
   const trunks = new THREE.InstancedMesh(keep(new THREE.CylinderGeometry(0.35, 0.45, 2.5, 6)), mat('#78350f', 0.9), trees.count);
-  scene.add(trunks);
+  trunks.frustumCulled = false; scene.add(trunks);
   const dummy = new THREE.Object3D();
 
   // ---- each line's own scenery: the sea beside the coastal line, dunes in the desert, rivers under the bridges
@@ -288,8 +288,9 @@ export function create3D(canvas: HTMLCanvasElement, l: LineDef, opts: RenderOpti
       // the camera sits behind and above the train, following the bend; it pulls back and widens a little with speed
       camera.fov = 52 + Math.min(16, kmh / 22);
       camera.updateProjectionMatrix();
-      const back = 30 + Math.min(14, kmh / 25);
-      const cp = at(st.x - back, 4.5, 8.5 + Math.min(3, kmh / 120));
+      // a three-quarter view from behind and to the side, so the train reads as a train and not a white bar
+      const back = 24 + Math.min(12, kmh / 25);
+      const cp = at(st.x - back, 9, 9.5 + Math.min(3, kmh / 120));
       camera.position.copy(cp);
       const lk = at(st.x + 70, 0, 2.5);
       camera.lookAt(lk);
