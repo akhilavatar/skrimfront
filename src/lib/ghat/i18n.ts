@@ -6,6 +6,7 @@
  */
 import { makeText, type Row } from '../arcade/i18n';
 import { LANG_ROWS } from './i18nLangs';
+import { DASH_ROWS } from './dash/text';
 
 const OWN: Record<string, Row> = {
   title: ['Ghat Road Rider'],
@@ -98,6 +99,8 @@ const OWN: Record<string, Row> = {
 };
 
 for (const [k, row] of Object.entries(LANG_ROWS)) if (OWN[k]) OWN[k] = [OWN[k][0], ...row];
+// the road dash replaces the old hill-ride rows that share a key, and adds its own
+for (const [k, row] of Object.entries(DASH_ROWS)) OWN[k] = row;
 // the made-up bike names stay as they are in every language
 for (const k of Object.keys(OWN)) if (k.startsWith('bike_')) OWN[k] = [OWN[k][0], OWN[k][0], OWN[k][0], OWN[k][0], OWN[k][0]];
 
