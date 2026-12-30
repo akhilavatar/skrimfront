@@ -19,11 +19,11 @@ describe('the arcade kit', () => {
     expect(arcadeDay(Date.UTC(2027, 0, 5, 0, 31))).toBe('2027-01-05');
     expect(arcadeWeek(Date.UTC(2027, 0, 7, 12))).toBe('2027-01-04');
   });
-  it('a part opens after level 100 of the one before', () => {
+  it('a part opens after level 25 of the one before', () => {
     const p = (h: number) => ({ highestLevel: h, stars: '', totalStars: 0, bestScore: 0 });
-    const all = [p(99), p(0), ...Array.from({ length: 8 }, () => p(0))];
+    const all = [p(24), p(0), ...Array.from({ length: 8 }, () => p(0))];
     expect(partOpen(all, 2)).toBe(false);
-    all[0] = p(100);
+    all[0] = p(25);
     expect(partOpen(all, 2)).toBe(true);
     expect(nextInPart(all, 2)).toBe(1_001);
     expect(levelOpen(all, 1_002)).toBe(false);
