@@ -47,7 +47,6 @@ const GAMES_INFO: Record<string, { title: string, icon: string }> = {
     "betaal": { title: "Vikram aur Betaal · puzzles", icon: "🧩" },
     "scambuster": { title: "UPI Scam Buster", icon: "🛡️" },
     "gully": { title: "Gully Cricket Super Over", icon: "🏏" },
-    "unbound": { title: "India Unbound · cases", icon: "🕵️" },
     "localtrain": { title: "Local Train Rush · stations", icon: "🚆" },
     "bullettrain": { title: "Bullet Train Sprint · stations", icon: "🚄" },
     "ghatroad": { title: "Ghat Road Rider · rides", icon: "🏍️" },

@@ -209,7 +209,6 @@ const VanaraVeerScreen = React.lazy(() => import("./screens/VanaraVeerScreen"));
 const BetaalScreen = React.lazy(() => import("./screens/BetaalScreen"));
 const ScamBusterScreen = React.lazy(() => import("./screens/ScamBusterScreen"));
 const GullyCricketScreen = React.lazy(() => import("./screens/GullyCricketScreen"));
-const IndiaUnboundScreen = React.lazy(() => import("./screens/IndiaUnboundScreen"));
 const LocalTrainScreen = React.lazy(() => import("./screens/LocalTrainScreen"));
 const BulletTrainScreen = React.lazy(() => import("./screens/BulletTrainScreen"));
 const GhatRoadScreen = React.lazy(() => import("./screens/GhatRoadScreen"));
@@ -443,8 +442,6 @@ function AppContent() {
         <Route path="/games/betaal" element={<BetaalScreen />} />
         <Route path="/games/scambuster" element={<ScamBusterScreen />} />
         <Route path="/games/gully" element={<GullyCricketScreen />} />
-        <Route path="/games/unbound" element={<IndiaUnboundScreen />} />
-        <Route path="/games/india-unbound" element={<IndiaUnboundScreen />} />
         <Route path="/games/localtrain" element={<LocalTrainScreen />} />
         <Route path="/games/local-train" element={<LocalTrainScreen />} />
         <Route path="/games/bullettrain" element={<BulletTrainScreen />} />
