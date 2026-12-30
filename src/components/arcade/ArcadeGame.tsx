@@ -17,6 +17,7 @@ import { encodeInputs, type Input } from '../../lib/arcade/inputs';
 import { levelOpen, levelsDone, nextInPart, partOpen, PART_COUNT, PART_SIZE, starsAt, totalStars, UNLOCK_AFTER, type AllProgress } from '../../lib/arcade/progress';
 import { readBeat, type Group, type LevelRef } from '../../lib/arcade/share';
 import { loadSettings, qualityOf, type Settings } from '../../lib/arcade/settings';
+import { tierFor } from '../../lib/look3d/base';
 import { loadOn, saveOn } from '../../lib/soft/sound';
 import type { ArcadeResult, ArcadeSpec } from '../../lib/arcade/spec';
 import { ArcadeShareSheet } from './ArcadeShareSheet';
@@ -113,7 +114,7 @@ function LevelView<L>({ spec, levelNo, special, beat, all, settings, onSaved, on
 
   return (
     <div className="relative flex-1 select-none touch-none overflow-hidden">
-      <Play key={runId} level={level} running={phase === 'playing'} settings={settings} quality={qualityOf(settings)} soundOn={soundOn} t={t} lang={lang} title={title} onEnd={onEnd} />
+      <Play key={runId} level={level} running={phase === 'playing'} settings={settings} quality={tierFor(spec.key, qualityOf(settings), settings.quality === 'auto')} soundOn={soundOn} t={t} lang={lang} title={title} onEnd={onEnd} />
       <div className="absolute top-0 inset-x-0 p-3 pt-[calc(env(safe-area-inset-top)+0.5rem)] flex items-start gap-2 pointer-events-none">
         <button onClick={onMap} onPointerDown={stop} aria-label={t('back')} className="pointer-events-auto w-10 h-10 rounded-full bg-black/40 flex items-center justify-center"><ChevronLeft className="w-6 h-6 text-white" /></button>
         <div className="flex-1 rounded-2xl bg-black/45 px-3 py-2">

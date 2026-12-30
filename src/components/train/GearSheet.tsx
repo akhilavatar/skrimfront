@@ -6,6 +6,7 @@ import { Lock, X } from 'lucide-react';
 import { BAGS, bagOpen, MOVES, moveOpen, OUTFITS, outfitOpen, saveGear, type Gear, type Quality } from '../../lib/train/gear';
 import { LANGS, setLang, useTrainT, type Lang } from '../../lib/train/i18n';
 import { canAnnounce } from '../../lib/train/announce';
+import { FeelSwitches } from '../arcade/FeelSwitches';
 
 export default function GearSheet({ gear, done, onChange, onClose }: { gear: Gear; done: number; onChange: (g: Gear) => void; onClose: () => void }) {
   const { t, lang } = useTrainT();
@@ -69,6 +70,7 @@ export default function GearSheet({ gear, done, onChange, onClose }: { gear: Gea
             <input type="checkbox" checked={gear.announce !== false} onChange={(e) => set({ ...gear, announce: e.target.checked })} className="w-5 h-5 accent-emerald-400" />
           </label>
         )}
+        <FeelSwitches lang={lang} accent="#6ee7b7" />
         <p className="text-white/70 text-xs font-bold mt-4 mb-2">{t('language')}</p>
         <div className="grid grid-cols-5 gap-1.5">
           {LANGS.map((l) => (

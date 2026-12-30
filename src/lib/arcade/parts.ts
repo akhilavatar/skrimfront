@@ -1,6 +1,6 @@
 /**
  * The arcade kit: 10 parts of 1,000 levels, and which levels are open. A part
- * opens once you've cleared level 100 of the one before.
+ * opens once you've cleared level 25 of the one before.
  */
 import type { Progress } from '../levelProgress';
 
@@ -8,7 +8,7 @@ const starsOf = (p: Progress | undefined, level: number) => Number(p?.stars?.[le
 
 export const PART_SIZE = 1_000;
 export const PART_COUNT = 10;
-export const UNLOCK_AFTER = 100;
+export const UNLOCK_AFTER = 25;
 export type AllProgress = Progress[];
 
 export function partOpen(all: AllProgress, p: number): boolean { return p === 1 || (all[p - 2]?.highestLevel ?? 0) >= UNLOCK_AFTER; }
