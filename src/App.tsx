@@ -215,8 +215,6 @@ const LocalTrainScreen = React.lazy(() => import("./screens/LocalTrainScreen"));
 const BulletTrainScreen = React.lazy(() => import("./screens/BulletTrainScreen"));
 const GhatRoadScreen = React.lazy(() => import("./screens/GhatRoadScreen"));
 const AutoWalaScreen = React.lazy(() => import("./screens/AutoWalaScreen"));
-const GaadiParkScreen = React.lazy(() => import("./screens/GaadiParkScreen"));
-const IndusSealScreen = React.lazy(() => import("./screens/IndusSealScreen"));
 const ChandrayaanScreen = React.lazy(() => import("./screens/ChandrayaanScreen"));
 const CoinWalletScreen = React.lazy(() => import("./screens/CoinWalletScreen"));
 const SocialCalendarScreen = React.lazy(() => import("./screens/SocialCalendarScreen"));
@@ -457,10 +455,6 @@ function AppContent() {
         <Route path="/games/ghat-road" element={<GhatRoadScreen />} />
         <Route path="/games/autowala" element={<AutoWalaScreen />} />
         <Route path="/games/auto-wala" element={<AutoWalaScreen />} />
-        <Route path="/games/gaadipark" element={<GaadiParkScreen />} />
-        <Route path="/games/gaadi-park" element={<GaadiParkScreen />} />
-        <Route path="/games/indusseal" element={<IndusSealScreen />} />
-        <Route path="/games/indus-seal" element={<IndusSealScreen />} />
         <Route path="/games/chandrayaan" element={<ChandrayaanScreen />} />
         <Route path="/games/chandrayaan-rover" element={<ChandrayaanScreen />} />
         <Route path="/vibes" element={<VibesScreen />} />
