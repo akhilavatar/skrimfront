@@ -21,7 +21,7 @@ import confetti from 'canvas-confetti';
 import { useGameNav } from '../lib/gameNav';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { addBall, afterHit, arrivalOf, BALLS, bounceShare, flightOf, hitTime, incoming, LOFT_HOLD, newOver, resolve, RUNUP, scoreFor, spareBalls, starsFor, wicketsOf, type Outcome, type OverDef, type OverState } from '../lib/gully/sim';
-import { getOver, GULLY_SIZE, GULLIES_MADE, oversAvailable } from '../lib/gully/levels';
+import { getOver, GULLY_SIZE, oversAvailable } from '../lib/gully/levels';
 import { anyBowler, dailyKey, dailyOver, weekKey, weeklyOver } from '../lib/gully/maker';
 import { GULLIES, gullyTheme } from '../lib/gully/theme';
 import { cachedAll, gullyOpen, highestDone, levelOpen, loadAll, nextInGully, saveLevel, starsAt, UNLOCK_AFTER, type GullyProgress } from '../lib/gully/progress';
@@ -38,6 +38,8 @@ import { loadLight, loadQuality } from '../lib/gully/settings';
 import { ShareGully } from '../components/gully/ShareGully';
 import { addEntry, beatLink, groupLink, groupOver, loadGroup, loadMyName, readBeat, readGroup, saveGroup, saveMyName, type Group, type OverRef } from '../lib/gully/share';
 import { seasonNow } from '../lib/gully/season';
+import { useHideBottomTabs } from '../store/bottomTabsStore';
+import { can3D, reducedMotion } from '../lib/threeD';
 
 const fmt = (n: number) => n.toLocaleString('en-IN');
 const HELP_KEY = 'gully_help_seen';
@@ -62,7 +64,6 @@ const SWING_TIME = 0.18;
 /** Sixes fly in slow motion, at this share of normal speed. */
 const SLOW_MO = 0.45;
 
-function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
 function quality(): 'low' | 'medium' | 'high' {
   const q = loadQuality();
   if (q !== 'auto') return q;
@@ -171,6 +172,10 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
   const { t } = useGullyT();
   const navigate = useNavigate();
   const isGroup = special === 'group';
+  // the SkrimChat tab bar would sit on top of the lane, and every swing is a tap
+  useHideBottomTabs(true);
+  // daily and weekly overs come from the gullies you have opened
+  const tier = GULLIES.filter((g) => gullyOpen(all, g.gully)).length;
   const [group, setGroup] = useState<Group | null>(() => (isGroup ? loadGroup() : null));
   const [myName, setMyName] = useState(loadMyName);
   const [added, setAdded] = useState(false);
@@ -179,7 +184,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
   const [over] = useState<OverDef | null>(() => {
     try {
       if (isGroup) { const g = loadGroup(); return g ? groupOver(g.ref) : null; }
-      return special === 'daily' ? dailyOver(dailyKey(), GULLIES_MADE) : special === 'weekly' ? weeklyOver(weekKey(), GULLIES_MADE) : getOver(levelNo);
+      return special === 'daily' ? dailyOver(dailyKey(), tier) : special === 'weekly' ? weeklyOver(weekKey(), tier) : getOver(levelNo);
     } catch { return null; }
   });
   const open = !!over && (!!special || levelOpen(all, levelNo));
@@ -225,7 +230,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
       try { if (stars > specialStars(special)) localStorage.setItem(specialKey(special), String(stars)); } catch { /* ignore */ }
     } else void scorePlay.submitFinalScore(score, { level: levelNo, won: s.won });
     if (s.won) {
-      if (!light) confetti({ particleCount: stars === 3 ? 140 : 80, spread: 75, origin: { y: 0.6 } });
+      if (!light && !reducedMotion()) confetti({ particleCount: stars === 3 ? 140 : 80, spread: 75, origin: { y: 0.6 } });
       if (!special) {
         // something new opens every 10 overs, the first time you win it
         if (levelNo > highestDone(all)) setUnlocked(unlockForOver(levelNo));
@@ -292,7 +297,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
     const look = { bat: kit.bat.colour, tape: kit.bat.tape, cap: kit.cap.colour || undefined, buddy: kit.buddy.shirt };
     const season = !!seasonNow();
     const use2D = () => { if (!cancelled) { rendererRef.current = create2D(cv, over, look); setLoading(false); } };
-    if (hasWebGL()) {
+    if (can3D()) {
       import('../lib/gully/render3d').then(({ create3D }) => {
         if (cancelled) return;
         try { rendererRef.current = create3D(cv, over, { quality: quality(), kit: look, light, season }); setLoading(false); } catch { use2D(); }
@@ -408,7 +413,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
   const need = Math.max(0, over.target - state.runs), left = BALLS - state.balls;
   const kindLabel = special ? t(special) : over.kind === 'normal' ? null : t(over.kind);
   /** Which over this is, for a group challenge made from it. */
-  const ref: OverRef = group ? group.ref : special === 'daily' ? { kind: 'daily', key: dailyKey() } : special === 'weekly' ? { kind: 'weekly', key: weekKey() } : { kind: 'level', n: levelNo };
+  const ref: OverRef = group ? group.ref : special === 'daily' ? { kind: 'daily', key: dailyKey(), tier } : special === 'weekly' ? { kind: 'weekly', key: weekKey(), tier } : { kind: 'level', n: levelNo };
   const sendToGroup = () => {
     if (!result) return;
     const name = myName || t('me');
@@ -458,7 +463,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
         {lofting && <div className="absolute left-1/2 bottom-32 -translate-x-1/2 px-3 py-1 rounded-full bg-sky-300 text-black text-xs font-black pointer-events-none">⤴ {t('loft')}</div>}
         {slowMo && <div className="absolute right-3 top-[7.5rem] px-2.5 py-1 rounded-full bg-black/60 text-amber-200 text-[11px] font-black pointer-events-none">🎥 {t('slowMo')}</div>}
         {toast && phase === 'playing' && (
-          <div key={toast.key} className="absolute left-1/2 top-[22%] -translate-x-1/2 text-center pointer-events-none animate-[fadeIn_0.15s_ease-out]">
+          <div key={toast.key} className="absolute left-1/2 bottom-[calc(env(safe-area-inset-bottom)+6rem)] -translate-x-1/2 text-center pointer-events-none animate-[fadeIn_0.15s_ease-out]">
             <p className={`px-4 py-2 rounded-2xl font-black text-lg shadow-lg ${toast.tone === 'good' ? 'bg-amber-300 text-black' : toast.tone === 'bad' ? 'bg-red-500 text-white' : 'bg-black/65 text-white'}`}>{toast.text}</p>
             {toast.sub && <p className="mt-1 text-white text-xs font-bold drop-shadow">{toast.sub}</p>}
             {toast.err !== null && (
@@ -496,7 +501,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
 
       {help && (
         <div className="absolute inset-0 z-30 bg-black/70 flex items-end sm:items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-3xl bg-[#1c1917] border border-white/10 p-5">
+          <div className="w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-3xl bg-[#1c1917] border border-white/10 p-5">
             <p className="text-white font-black text-lg mb-2">🏏 {t('howTitle')}</p>
             <ul className="space-y-1.5 text-white/85 text-sm">
               {['rule_timing', 'rule_four', 'rule_six', 'rule_wall', 'rule_window', 'rule_tip', 'rule_catch', 'rule_wkts'].map((k) => <li key={k}>• {t(k)}</li>)}
@@ -509,7 +514,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
 
       {!help && intro.length > 0 && (
         <div className="absolute inset-0 z-30 bg-black/70 flex items-end sm:items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-3xl bg-[#1c1917] border border-amber-300/30 p-5">
+          <div className="w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-3xl bg-[#1c1917] border border-amber-300/30 p-5">
             <p className="text-amber-300 font-black text-lg mb-2">✨ {t('newTitle')}</p>
             <ul className="space-y-2 text-white/90 text-sm">{intro.map((k) => <li key={k}>• {t(`intro_${k}`)}</li>)}</ul>
             <button onClick={() => { markSeen(intro); setIntro([]); }} className="w-full mt-4 py-3 rounded-2xl bg-amber-300 text-black font-black">{t('gotIt')}</button>
@@ -525,7 +530,7 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
 
       {phase === 'result' && result && (
         <div className="absolute inset-0 z-20 bg-black/60 flex items-end sm:items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-3xl bg-[#1c1917] border border-white/10 p-5 text-center">
+          <div className="w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-3xl bg-[#1c1917] border border-white/10 p-5 text-center">
             <p className="text-white font-black text-xl">{state.won ? t('won') : state.wickets >= maxW ? t('allOut') : t('lost')}</p>
             <p className="text-white/70 text-sm mt-1">{t('runsOf', { r: state.runs, t: over.target })}</p>
             <div className="flex justify-center gap-1 my-3">
@@ -537,7 +542,8 @@ function OverView({ levelNo, special, beat = null, all, onSaved, onMap, onNext }
               ))}
             </ul>
             {state.won && spareBalls(state) > 0 && <p className="text-white/70 text-xs">{t('spare', { n: spareBalls(state) })}</p>}
-            <p className="text-white font-black mt-1">{t('score', { n: fmt(result.score) })}</p>
+            <p className="text-white font-black mt-1">{t('score', { n: fmt(special && !isGroup && !state.won ? 0 : result.score) })}</p>
+            {special && !isGroup && !state.won && <p className="text-white/55 text-[11px] mt-0.5">{t('onlyWinCounts')}</p>}
             {scorePlay.saveState === 'saving' && <p className="text-white/50 text-xs mt-1">{t('saving')}</p>}
             {scorePlay.saveState === 'failed' && scorePlay.canRetry && (
               <button onClick={() => scorePlay.retry(result.score)} className="text-red-300 text-xs font-bold mt-1 underline">{t('saveFailed')} {t('retry')}</button>

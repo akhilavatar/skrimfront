@@ -9,7 +9,7 @@
  */
 import { rng, hash } from './rng';
 import { bowl, bowlerNamed, BOWLERS, type Bowler } from './bowlers';
-import { check, safeTotal } from './checker';
+import { check, humanWinRate, safeTotal, targetForRate } from './checker';
 import type { Fielder, LaneObject, LaneWindow, OverDef, OverKind, Rule } from './sim';
 import { SEED_SKIPS } from './seedSkips';
 
@@ -187,17 +187,55 @@ export function weekKey(now = new Date()): string {
   const day = (ist.getUTCDay() + 6) % 7;
   return new Date(ist.getTime() - day * 86400_000).toISOString().slice(0, 10);
 }
-/** Today's super over: the same 6 balls for everyone in India today, of middling difficulty. */
-export function dailyOver(key = dailyKey(), gullies = 1): OverDef {
-  const h = hash(`gully-day-${key}`);
-  let local = 150 + (h % 600); if (local % 10 === 0) local += 1;
-  const gully = 1 + (h % Math.max(1, gullies));
-  return { ...makeOver(gully, local), id: 900_000 + (h % 1000), kind: 'normal' };
+/**
+ * Sets the over's target so that a real player wins it about as often as
+ * the middle of [lo, hi] (never above what the checker can be sure of, so
+ * every over still passes the checker). Some overs are too hard for a real
+ * player whatever the target, so up to 12 overs are tried, in a fixed order,
+ * and the first that fits is used (or the closest).
+ */
+function fitOver(tries: Array<() => OverDef>, lo: number, hi: number): OverDef {
+  let best: OverDef | null = null, bestGap = Infinity;
+  for (const make of tries) {
+    const o = make();
+    const fitted = { ...o, target: Math.min(targetForRate(o, (lo + hi) / 2), safeTotal(o)) };
+    const rate = humanWinRate(fitted);
+    if (rate >= lo && rate <= hi) return fitted;
+    const gap = rate < lo ? lo - rate : rate - hi;
+    if (gap < bestGap) { bestGap = gap; best = fitted; }
+  }
+  return best!;
 }
-/** This week's group challenge: a hard over for everyone this week. */
-export function weeklyOver(key = weekKey(), gullies = 1): OverDef {
-  const h = hash(`gully-week-${key}`);
-  const gully = 1 + (h % Math.max(1, gullies));
-  const local = 10 * (40 + (h % 50));
-  return { ...makeOver(gully, local), id: 910_000 + (h % 1000), kind: 'challenge' };
+/** How many gullies to draw the daily and weekly overs from: the ones the player has opened (1 to 10). */
+export const tierOf = (opened: number) => Math.max(1, Math.min(10, Math.floor(opened) || 1));
+/** A decent player (timing off by about 0.08 s) should win today's super over this often. */
+export const DAILY_RATE: [number, number] = [0.35, 0.7];
+/** And this week's group challenge this often (harder, but never hopeless). */
+export const WEEKLY_RATE: [number, number] = [0.15, 0.4];
+/**
+ * Today's super over: the same 6 balls for everyone in India today who has
+ * the same gullies open. It comes from a gully you have opened, from the
+ * early part of it, and is checked to be winnable by a real player, not
+ * only with near-perfect timing.
+ */
+export function dailyOver(key = dailyKey(), opened = 1): OverDef {
+  const tier = tierOf(opened);
+  const h = hash(`gully-day-${key}-${tier}`);
+  const gully = 1 + (h % tier);
+  const tries = Array.from({ length: 12 }, (_, i) => () => {
+    let local = 40 + (hash(`${h}-${i}`) % 220); if (local % 10 === 0) local += 1;
+    return { ...makeOver(gully, local), id: 900_000 + ((h + i) % 1000), kind: 'normal' as const };
+  });
+  return fitOver(tries, DAILY_RATE[0], DAILY_RATE[1]);
+}
+/** This week's group challenge: a harder over for everyone with the same gullies open, still winnable by a real player. */
+export function weeklyOver(key = weekKey(), opened = 1): OverDef {
+  const tier = tierOf(opened);
+  const h = hash(`gully-week-${key}-${tier}`);
+  const gully = 1 + (h % tier);
+  const tries = Array.from({ length: 12 }, (_, i) => () => {
+    const local = 10 * (15 + (hash(`${h}-${i}`) % 45));
+    return { ...makeOver(gully, local), id: 910_000 + ((h + i) % 1000), kind: 'challenge' as const };
+  });
+  return fitOver(tries, WEEKLY_RATE[0], WEEKLY_RATE[1]);
 }
