@@ -38,6 +38,7 @@ const OWN: Record<string, Row> = {
   kmh: ['km/h'],
   toMark: ['{n} m to the mark'],
   pastMark: ['{n} m past the mark'],
+  brakeNow: ['Brake now'],
   stopsLeft: ['Stop {a} of {b}'],
   doors: ['Doors open'],
   limitAhead: ['Limit {n} km/h in {m} m'],
