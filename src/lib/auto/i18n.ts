@@ -6,6 +6,7 @@
  */
 import { makeText, type Row } from '../arcade/i18n';
 import { LANG_ROWS } from './i18nLangs';
+import { NEW_ROWS } from './textNew';
 
 const OWN: Record<string, Row> = {
   title: ['Auto Wala'],
@@ -121,5 +122,7 @@ const OWN: Record<string, Row> = {
 };
 
 for (const [k, row] of Object.entries(LANG_ROWS)) if (OWN[k]) OWN[k] = [OWN[k][0], ...row];
+// the look round's rows replace older rows with the same key, and add new ones
+for (const [k, row] of Object.entries(NEW_ROWS)) OWN[k] = row;
 
 export const { T, tr, useT } = makeText(OWN);
