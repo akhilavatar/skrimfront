@@ -25,9 +25,17 @@ export interface SetCtx {
   seed: number;
   /** a person standing in the set (render3d makes them with people.ts); returns their root */
   person: (name: string, x: number, y: number, h: number, turn: number) => THREE.Object3D;
+  /** round 9: the High picture (real materials, and glowing things brighter than white for the bloom) */
+  hq?: boolean;
 }
 /** Things in the set that move, called every frame. */
-export interface SetLife { tick(t: number): void }
+export interface SetLife {
+  tick(t: number): void;
+  /** where the street lamps' heads are (lane points), for the light cones of the High picture */
+  lamps: { x: number; y: number; h: number }[];
+  /** the beach's sea, which the High picture turns into a mirror */
+  sea?: THREE.Mesh;
+}
 
 /** Lane point (x across, y along, h up) to world point. */
 const P = (x: number, y: number, h = 0) => new THREE.Vector3(x, h, -y);
@@ -35,11 +43,20 @@ const P = (x: number, y: number, h = 0) => new THREE.Vector3(x, h, -y);
 export function buildSet(c: SetCtx): SetLife {
   const { scene, gully, th, half, end, SH, EH, low } = c;
   const r = rng(hash(`set-${gully}-${c.seed}`));
+  // glowing things are this much brighter in the High picture, so the bloom catches them
+  const G = c.hq ? 2.6 : 1;
+  const glowCol = (col: string) => new THREE.Color(col).multiplyScalar(G);
+  const lamps: SetLife['lamps'] = [];
+  let sea: THREE.Mesh | undefined;
   const mats = new Map<string, THREE.Material>();
   const mat = (col: string, glow = 0) => {
     const k = `${col}-${glow}`;
     let m = mats.get(k);
-    if (!m) { m = new THREE.MeshLambertMaterial({ color: col, ...(glow ? { emissive: col, emissiveIntensity: glow } : {}) }); mats.set(k, m); }
+    if (!m) {
+      const look = { color: col, ...(glow ? { emissive: col, emissiveIntensity: glow } : {}) };
+      m = c.hq ? new THREE.MeshStandardMaterial({ ...look, roughness: 0.85, metalness: 0 }) : new THREE.MeshLambertMaterial(look);
+      mats.set(k, m);
+    }
     return m;
   };
   const add = <T extends THREE.Object3D>(o: T, x: number, y: number, h: number): T => { o.position.copy(P(x, y, h)); scene.add(o); return o; };
@@ -93,7 +110,8 @@ export function buildSet(c: SetCtx): SetLife {
       if (y > end - 1) continue;
       cyl(0.04, 0.05, 3.2, '#374151', side * (half - 0.15), y, 0, 6);
       box(0.5, 0.05, 0.08, '#374151', side * (half - 0.4), y, 3.15);
-      box(0.2, 0.08, 0.2, '#fef3c7', side * (half - 0.6), y, 3.05, 1.2);
+      box(0.2, 0.08, 0.2, '#fef3c7', side * (half - 0.6), y, 3.05, 1.2 * G);
+      lamps.push({ x: side * (half - 0.6), y, h: 3.05 });
       if (!low) { const l = new THREE.PointLight('#fde68a', 0.9, 9); l.position.copy(P(side * (half - 0.6), y, 2.9)); scene.add(l); }
     }
   }
@@ -165,8 +183,8 @@ export function buildSet(c: SetCtx): SetLife {
     ticks.push((t) => kites.forEach((k, i) => { k.position.y = 9 + i + Math.sin(t * 0.9 + i) * 0.5; k.rotation.x = Math.sin(t * 1.3 + i) * 0.3; }));
   } else if (gully === 5) {
     // the beach at evening: the sea, the low sun, fishing boats, coconut palms
-    const sea = add(new THREE.Mesh(new THREE.PlaneGeometry(160, 70), new THREE.MeshLambertMaterial({ color: '#0369a1', emissive: '#0c4a6e', emissiveIntensity: 0.25 })), 0, end + 36, -0.05); sea.rotation.x = -Math.PI / 2;
-    const sunDisc = add(new THREE.Mesh(new THREE.CircleGeometry(3.2, 24), new THREE.MeshBasicMaterial({ color: '#fdba74' })), 6, end + 60, 5);
+    sea = add(new THREE.Mesh(new THREE.PlaneGeometry(160, 70), new THREE.MeshLambertMaterial({ color: '#0369a1', emissive: '#0c4a6e', emissiveIntensity: 0.25 })), 0, end + 36, -0.05); sea.rotation.x = -Math.PI / 2;
+    const sunDisc = add(new THREE.Mesh(new THREE.CircleGeometry(3.2, 24), new THREE.MeshBasicMaterial({ color: glowCol('#fdba74') })), 6, end + 60, 5);
     sunDisc.lookAt(0, 3, 8);
     for (const [x, y] of [[-3, end + 3], [3.5, end + 5]]) {
       const boat = new THREE.Group(); add(boat, x, y, 0);
@@ -261,10 +279,10 @@ export function buildSet(c: SetCtx): SetLife {
     const bulb = ['#f0abfc', '#fde047', '#67e8f9', '#fca5a5', '#86efac'];
     const bulbs: THREE.Mesh[] = [];
     for (const side of [-1, 1]) for (let y = 0; y < end; y += low ? 1.2 : 0.8) {
-      const b = add(new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), new THREE.MeshBasicMaterial({ color: bulb[Math.round(y / 0.8) % bulb.length] })), side * (half - 0.03), y, SH - 0.15 - Math.abs(Math.sin(y * 0.8)) * 0.3);
+      const b = add(new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), new THREE.MeshBasicMaterial({ color: glowCol(bulb[Math.round(y / 0.8) % bulb.length]) })), side * (half - 0.03), y, SH - 0.15 - Math.abs(Math.sin(y * 0.8)) * 0.3);
       bulbs.push(b);
     }
-    const diyaMat = new THREE.MeshLambertMaterial({ color: '#f97316', emissive: '#f59e0b', emissiveIntensity: 1 });
+    const diyaMat = new THREE.MeshLambertMaterial({ color: '#f97316', emissive: '#f59e0b', emissiveIntensity: G });
     for (const side of [-1, 1]) for (let y = 1; y < end - 1; y += low ? 2.4 : 1.2) {
       cyl(0.06, 0.04, 0.05, '#92400e', side * (half - 0.12), y, 0, 6);
       add(new THREE.Mesh(new THREE.SphereGeometry(0.025, 5, 4), diyaMat), side * (half - 0.12), y, 0.08);
@@ -279,17 +297,17 @@ export function buildSet(c: SetCtx): SetLife {
     }
     const lanterns: THREE.Mesh[] = [];
     for (const y of [6, 13, 20].filter((y) => y < end - 2)) {
-      const l = add(new THREE.Mesh(new THREE.OctahedronGeometry(0.25), new THREE.MeshLambertMaterial({ color: '#fb923c', emissive: '#fb923c', emissiveIntensity: 0.8 })), 0.2, y, SH + 0.2);
+      const l = add(new THREE.Mesh(new THREE.OctahedronGeometry(0.25), new THREE.MeshLambertMaterial({ color: '#fb923c', emissive: '#fb923c', emissiveIntensity: 0.8 * G })), 0.2, y, SH + 0.2);
       lanterns.push(l);
     }
     ticks.push((t) => {
-      diyaMat.emissiveIntensity = 0.8 + Math.sin(t * 13) * 0.15 + Math.sin(t * 7.3) * 0.1;
+      diyaMat.emissiveIntensity = (0.8 + Math.sin(t * 13) * 0.15 + Math.sin(t * 7.3) * 0.1) * G;
       lanterns.forEach((l, i) => { l.rotation.y = t * 0.6 + i; l.position.y = SH + 0.2 + Math.sin(t * 1.2 + i) * 0.05; });
       bulbs.forEach((b, i) => { b.visible = ((Math.floor(t * 2) + i) % 7) !== 0; });
     });
   }
 
-  return { tick: (t) => ticks.forEach((f) => f(t)) };
+  return { tick: (t) => ticks.forEach((f) => f(t)), lamps, sea };
 }
 
 /** The light for the gully's time of day: a warm low sun in the evening, a cool dim one at night. */

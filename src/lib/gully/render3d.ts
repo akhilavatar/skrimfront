@@ -15,6 +15,9 @@ import { CATCH_REACH, ONE_BOUNCE_REACH } from './sim';
 import { isCut, shotCam, type CamKey, type LanePt } from './cam';
 import { buildSet, sunFor } from './sets';
 import { addContactShade, exposureFor, fadeTexture, floorOf, skyDome, surfaceTexture, toonGradient, wallOf } from './look';
+import { addShadows, dofOn, hqPersonMat, hqSurface, lightKind, makeAirLight, makeBatSmear, makeMirror, makeTrail, mirrorOf, puddleFloor, speedWatch } from './hq';
+import type { HqStep } from '../awaaz/hqSteps';
+import type { Post } from './hqPost';
 import { armsUp, crouch, fingerUp, lookFor, makeDog, makePerson, myLook, reach, ready, rest, stride, sulk, trot, waveFour, type MatFn } from './people';
 
 const lambert = (c: string) => new THREE.MeshLambertMaterial({ color: c });
@@ -25,14 +28,20 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
   const mats = new Map<string, THREE.Material>();
   // round 8: people in toon shading (three bands of light), so they read clearly on any phone
   const toon = toonGradient();
+  const th = gullyTheme(over.gully);
+  const low = opts.quality === 'low';
+  // round 9: the High picture, only when the player picked High (hq.ts)
+  const hq = !!opts.hq && !low;
+  const lk = lightKind(th);
   const mat: MatFn = (c, part) => {
     const k = `${part}-${c}`;
     let m = mats.get(k);
-    if (!m) { m = part === 'eye' ? new THREE.MeshBasicMaterial({ color: c }) : new THREE.MeshToonMaterial({ color: c, gradientMap: toon }); mats.set(k, m); }
+    if (!m) {
+      m = hq ? hqPersonMat(c, part, lk) : part === 'eye' ? new THREE.MeshBasicMaterial({ color: c }) : new THREE.MeshToonMaterial({ color: c, gradientMap: toon });
+      mats.set(k, m);
+    }
     return m;
   };
-  const th = gullyTheme(over.gully);
-  const low = opts.quality === 'low';
   const half = over.lane.width / 2, end = over.lane.end;
   const SH = sideHOf(over), EH = endHOf(over);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
@@ -65,11 +74,22 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
   // the lane floor, with a worn strip down the middle where the pitch is
   // round 8: the floor and walls get textures painted in code (greyscale, tinted by the gully's colours)
   const texSize = low ? 128 : 256;
-  const floorTex = surfaceTexture(floorOf(over.gully), texSize, [over.lane.width / 2.5, (end + 8) / 2.5], over.gully);
-  const wallTex = surfaceTexture(wallOf(over.gully), texSize, [1.6, Math.max(1, SH / 1.6)], over.gully + 7);
+  const floorRepeat: [number, number] = [over.lane.width / 2.5, (end + 8) / 2.5];
+  const wallRepeat: [number, number] = [1.6, Math.max(1, SH / 1.6)];
   const wallMats = new Map<string, THREE.Material>();
-  const wallMat = (c: string) => { let m = wallMats.get(c); if (!m) { m = new THREE.MeshLambertMaterial({ color: c, map: wallTex }); wallMats.set(c, m); } return m; };
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(over.lane.width + 0.02, end + 8), new THREE.MeshLambertMaterial({ color: th.ground, map: floorTex }));
+  // High: real materials with roughness and normal maps, one set of pictures shared by every wall colour
+  const hqWall = hq ? hqSurface(wallOf(over.gully), '#ffffff', 512, wallRepeat, over.gully + 7) : null;
+  const wallTex = hqWall ? null : surfaceTexture(wallOf(over.gully), texSize, wallRepeat, over.gully + 7);
+  const wallMat = (c: string) => {
+    let m = wallMats.get(c);
+    if (!m) {
+      if (hqWall) { const w = hqWall.clone(); w.color.set(c); m = w; } else m = new THREE.MeshLambertMaterial({ color: c, map: wallTex });
+      wallMats.set(c, m);
+    }
+    return m;
+  };
+  const floorMat = hq ? hqSurface(floorOf(over.gully), th.ground, 512, floorRepeat, over.gully) : new THREE.MeshLambertMaterial({ color: th.ground, map: surfaceTexture(floorOf(over.gully), texSize, floorRepeat, over.gully) });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(over.lane.width + 0.02, end + 8), floorMat);
   floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, -(end - 8) / 2 - 2); scene.add(floor);
   const pitch = new THREE.Mesh(new THREE.PlaneGeometry(1.6, LANE.pitch + 1), lambert('#c2b8a3'));
   pitch.rotation.x = -Math.PI / 2; pitch.position.set(0, 0.005, -LANE.pitch / 2); scene.add(pitch);
@@ -101,7 +121,10 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
       }
     }
   }
-  const glassMat = new THREE.MeshLambertMaterial({ color: '#7dd3fc', emissive: '#0c4a6e', emissiveIntensity: 0.25 });
+  // High: smooth glass, and lit windows at night that glow
+  const glassMat = hq
+    ? new THREE.MeshStandardMaterial({ color: '#7dd3fc', roughness: 0.08, metalness: 0.2, emissive: lk === 'night' ? '#fbbf24' : '#0c4a6e', emissiveIntensity: lk === 'night' ? 1.8 : lk === 'evening' ? 0.6 : 0.25 })
+    : new THREE.MeshLambertMaterial({ color: '#7dd3fc', emissive: '#0c4a6e', emissiveIntensity: 0.25 });
   const brokenMat = new THREE.MeshLambertMaterial({ color: '#0f172a' });
   const windows: THREE.Mesh[] = over.windows.map((w) => {
     const frame = new THREE.Mesh(new THREE.PlaneGeometry(w.to - w.from + 0.16, w.high - w.low + 0.16), lambert('#f5f5f4'));
@@ -180,7 +203,7 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
 
   // round 7: what makes each gully look like its place, and what every lane has (sets.ts)
   const set = buildSet({
-    scene, gully: over.gully, th, half, end, SH, EH, low, light: !!opts.light, seed: over.id,
+    scene, gully: over.gully, th, half, end, SH, EH, low, light: !!opts.light, seed: over.id, hq,
     person: (name, x, y, h, turn) => {
       const look = name === 'Bahadur' ? { ...lookFor(name), topKind: 'shirt' as const, top: '#a8a29e', bottom: '#57534e', moustache: true } : lookFor(name);
       const p = makePerson(look, mat, 0); p.root.position.copy(P(x, y, h)); p.root.rotation.y = turn; scene.add(p.root); return p.root;
@@ -329,9 +352,52 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
   }
   shards.visible = false; scene.add(shards);
 
+  // ---- round 9: the High picture's extras, and the speed check that turns them off if the phone slows
+  let post: Post | null = null, gone = false;
+  let shadowsOn = false;
+  const steps: HqStep[] = [];
+  const hqx = hq ? (() => {
+    const setShadow = addShadows(renderer, scene, sun, half, end);
+    shadowsOn = true;
+    steps.push({ name: 'shadows', weight: 3, off: () => { setShadow(false); shadowsOn = false; } });
+    const kindOf = mirrorOf(over.gully);
+    let mirror: THREE.Object3D | null = null;
+    if (kindOf === 'puddles') {
+      puddleFloor(floorMat as THREE.MeshStandardMaterial, floorRepeat, over.gully);
+      mirror = makeMirror(scene, over.lane.width, end + 8, floor.position.clone().setY(-0.01), '#9ca3af', canvas);
+    } else if (kindOf === 'sea' && set.sea) {
+      set.sea.visible = false;
+      mirror = makeMirror(scene, 160, 70, set.sea.position.clone(), '#2b7bb0', canvas);
+    }
+    if (mirror) {
+      const m = mirror;
+      steps.push({ name: 'mirror', weight: 3.5, off: () => {
+        m.visible = false;
+        if (set.sea) set.sea.visible = true;
+        if (kindOf === 'puddles') { const f = floorMat as THREE.MeshStandardMaterial; f.transparent = false; f.alphaMap = null; f.needsUpdate = true; }
+      } });
+    }
+    const air = makeAirLight(scene, th, half, end, set.lamps, P);
+    steps.push({ name: 'air', weight: 1.5, off: () => { air.group.visible = false; } });
+    const trail = makeTrail(scene, BALL_COLOUR[over.ball] ?? '#ef4444');
+    const smear = makeBatSmear(batPivot, blade);
+    let smearOn = true;
+    steps.push({ name: 'smear', weight: 0.5, off: () => { smearOn = false; smear.update(false); } });
+    steps.push({ name: 'dof', weight: 2.5, off: () => post?.dofOff() });
+    steps.push({ name: 'bloom', weight: 2, off: () => post?.bloomOff() });
+    steps.push({ name: 'pixels', weight: 0.2, off: () => { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25)); resize(); } });
+    import('./hqPost').then((m) => {
+      if (gone) return;
+      const w = opts.size?.w ?? (canvas.clientWidth || 1), h = opts.size?.h ?? (canvas.clientHeight || 1);
+      post = m.createPost(renderer, scene, camera, w, h);
+    }).catch(() => { /* no after-effects: the plain picture carries on */ });
+    return { air, trail, smear: () => smearOn ? smear : null, watch: speedWatch(steps) };
+  })() : null;
+
   const resize = () => {
     const w = opts.size?.w ?? (canvas.clientWidth || 1), h = opts.size?.h ?? (canvas.clientHeight || 1);
     renderer.setSize(w, h, false);
+    post?.setSize(w, h);
     camera.aspect = w / h;
     // narrow phones: step back so the whole lane fits
     baseFov = w / h < 0.7 ? 62 : 50;
@@ -515,7 +581,14 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
       } else ball.visible = shadow.visible = false;
       set.tick(v.t);
       // blob shadows follow their people (hidden while someone is off the ground, like the aunty at her window)
-      for (const b of blobs) { b.of.getWorldPosition(tmpW); b.m.visible = b.of.visible && tmpW.y < 0.3; b.m.position.set(tmpW.x, 0.012, tmpW.z); }
+      for (const b of blobs) { b.of.getWorldPosition(tmpW); b.m.visible = b.of.visible && tmpW.y < 0.3 && !shadowsOn; b.m.position.set(tmpW.x, 0.012, tmpW.z); }
+      // High: real shadows replace the soft blobs; the trail, the bat smear and the dust in the air
+      if (hqx) {
+        if (shadowsOn) shadow.visible = false;
+        hqx.trail.update(ball.visible ? ball.position : null, h?.how === 'six' || (!!v.ball && v.ball.h > 2.5));
+        hqx.smear()?.update(v.swing > 0);
+        hqx.air.tick(v.t);
+      }
       // ---- the camera
       const shot = shotCam(v, { half, end, sideH: SH });
       const cut = cam.key === '' || (shot.key !== cam.key && (isCut(shot.key) || isCut(cam.key)));
@@ -528,7 +601,12 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
       camera.position.set(mirror * (cam.pos.x + sx), cam.pos.h + sy, -cam.pos.y);
       camera.lookAt(camLook.set(mirror * cam.look.x, cam.look.h, -cam.look.y));
       if (Math.abs(camera.fov - (baseFov + cam.fov)) > 0.01) { camera.fov = baseFov + cam.fov; camera.updateProjectionMatrix(); }
-      renderer.render(scene, camera);
+      if (post) {
+        // depth of field on the six camera and the replay, focused on the ball (or where the camera looks)
+        post.focus(dofOn(shot.key) ? camera.position.distanceTo(ball.visible ? ball.position : camLook) : null);
+        post.render();
+      } else renderer.render(scene, camera);
+      hqx?.watch.frame(performance.now() / 1000);
     },
     resize,
     dispose() {
@@ -537,9 +615,15 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
         if (m.geometry) m.geometry.dispose();
         const mat = m.material as THREE.Material | THREE.Material[] | undefined;
         // pictures made in code (the mist) go too
-        const drop = (x: THREE.Material) => { (x as THREE.MeshBasicMaterial).map?.dispose(); x.dispose(); };
+        const drop = (x: THREE.Material) => {
+          const t = x as THREE.MeshStandardMaterial;
+          t.map?.dispose(); t.normalMap?.dispose(); t.roughnessMap?.dispose(); t.alphaMap?.dispose(); x.dispose();
+        };
         if (Array.isArray(mat)) mat.forEach(drop); else if (mat) drop(mat);
       });
+      gone = true;
+      post?.dispose();
+      scene.traverse((o) => { (o as unknown as { dispose?: () => void; isReflector?: boolean }).isReflector && (o as unknown as { dispose: () => void }).dispose(); });
       renderer.dispose();
     },
   };

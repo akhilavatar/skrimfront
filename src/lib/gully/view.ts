@@ -49,6 +49,8 @@ export interface RenderOptions {
   season?: boolean;
   /** bat left-handed: the whole lane is drawn the other way round */
   lefty?: boolean;
+  /** round 9: the player picked High: real materials, shadows, glow, mirrors, light in the air (hq.ts) */
+  hq?: boolean;
 }
 export const BALL_COLOUR: Record<string, string> = { tape: '#ef4444', rubber: '#f8fafc', tennis: '#d9f99d', plastic: '#fde047' };
 export const KID_COLOURS = ['#2563eb', '#16a34a', '#db2777', '#ea580c', '#7c3aed', '#0891b2'];
