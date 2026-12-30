@@ -7,7 +7,7 @@ import { gullyTheme } from './theme';
 import { anyBowler } from './maker';
 import { BALL_COLOUR, KID_COLOURS, type KitLook, type Renderer, type View } from './view';
 
-export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook, size?: { w: number; h: number }): Renderer {
+export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook, size?: { w: number; h: number }, lefty = false): Renderer {
   const th = gullyTheme(over.gully);
   const half = over.lane.width / 2, end = over.lane.end;
   const SH = sideHOf(over), EH = endHOf(over);
@@ -37,7 +37,8 @@ export function create2D(canvas: HTMLCanvasElement, over: OverDef, kit?: KitLook
 
   return {
     render(v: View) {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // a left-hander sees the lane the other way round
+      if (lefty) ctx.setTransform(-dpr, 0, 0, dpr, W * dpr, 0); else ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const sky = ctx.createLinearGradient(0, 0, 0, H * 0.5);
       sky.addColorStop(0, th.sky[0]); sky.addColorStop(1, th.sky[1]);
       ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);

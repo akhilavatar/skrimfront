@@ -51,6 +51,8 @@ export function create3D(canvas: HTMLCanvasElement, over: OverDef, opts: RenderO
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 120);
   camera.position.set(0.8, 2.5, 4.3);
   camera.lookAt(0, 0.9, -12);
+  // a left-hander: the whole lane is drawn the other way round (three.js copes with the mirror)
+  if (opts.lefty) { scene.scale.x = -1; camera.position.x = -0.8; camera.lookAt(0, 0.9, -12); }
   scene.add(new THREE.HemisphereLight('#ffffff', th.ground, 1.05 - th.night * 0.7));
   const sun = new THREE.DirectionalLight('#fff7e0', 1.1 - th.night * 0.6); sun.position.set(-4, 10, 4); scene.add(sun);
 

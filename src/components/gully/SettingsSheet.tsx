@@ -6,13 +6,16 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { LANGS, setLang, useGullyT } from '../../lib/gully/i18n';
 import { loadSound, saveSound } from '../../lib/gully/sound';
-import { loadLight, loadQuality, saveLight, saveQuality, type Quality } from '../../lib/gully/settings';
+import { loadLefty, loadLight, loadQuality, loadRing, loadVibe, saveLefty, saveLight, saveQuality, saveRing, saveVibe, type Quality } from '../../lib/gully/settings';
 
-export function SettingsSheet({ onClose }: { onClose: () => void }) {
+export function SettingsSheet({ onClose, onHow }: { onClose: () => void; onHow?: () => void }) {
   const { t, lang } = useGullyT();
   const [sound, setSound] = useState(loadSound);
   const [light, setLight] = useState(loadLight);
   const [quality, setQuality] = useState<Quality>(loadQuality);
+  const [vibe, setVibe] = useState(loadVibe);
+  const [lefty, setLefty] = useState(loadLefty);
+  const [ring, setRing] = useState(loadRing);
   const row = (label: string, line: string, on: boolean, flip: () => void) => (
     <button onClick={flip} role="switch" aria-checked={on} className="w-full flex items-center gap-3 rounded-2xl bg-white/5 border border-white/10 p-3 mb-2 text-left">
       <span className="flex-1"><span className="block text-white font-black text-sm">{label}</span><span className="block text-white/55 text-xs">{line}</span></span>
@@ -25,6 +28,10 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         <p className="text-white font-black text-lg mb-3">{t('settings')}</p>
         {row(t('sound'), t('soundLine'), sound, () => { const v = !sound; setSound(v); saveSound(v); })}
         {row(t('lightMode'), t('lightLine'), light, () => { const v = !light; setLight(v); saveLight(v); })}
+        {row(t('vibe'), t('vibeLine'), vibe, () => { const v = !vibe; setVibe(v); saveVibe(v); })}
+        {row(t('ringSet'), t('ringLine'), ring, () => { const v = !ring; setRing(v); saveRing(v); })}
+        {row(t('lefty'), t('leftyLine'), lefty, () => { const v = !lefty; setLefty(v); saveLefty(v); })}
+        {onHow && <button onClick={onHow} className="w-full flex items-center gap-3 rounded-2xl bg-white/5 border border-white/10 p-3 mb-2 text-left"><span className="flex-1 text-white font-black text-sm">❓ {t('howToPlay')}</span><span className="text-white/40 text-xs">›</span></button>}
         <p className="text-white font-black text-sm mt-3 mb-2">{t('quality')}</p>
         <div className="grid grid-cols-2 gap-2">
           {(['auto', 'low', 'medium', 'high'] as Quality[]).map((q) => (

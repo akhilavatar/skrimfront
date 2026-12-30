@@ -239,3 +239,17 @@ export function weeklyOver(key = weekKey(), opened = 1): OverDef {
   });
   return fitOver(tries, WEEKLY_RATE[0], WEEKLY_RATE[1]);
 }
+
+/** Round 2: how many balls one nets session has before it starts again. */
+export const NETS_BALLS = 60;
+/**
+ * The practice nets: the housing society lane with no target and no
+ * wickets, and a long run of easy-to-middling balls from the different
+ * bowling styles, so you can learn the timing. Nothing is saved or scored.
+ */
+export function netsOver(seed = 1): OverDef {
+  const base = makeRaw(1, 20 + (seed % 60));
+  const r = rng(hash(`gully-nets-${seed}`));
+  const deliveries = Array.from({ length: NETS_BALLS }, (_, i) => bowl(BOWLERS[Math.floor(i / 6) % BOWLERS.length], r, 0.15 + (i % 6) * 0.03, r() < 0.6));
+  return { ...base, id: 990_000 + (seed % 1000), deliveries, target: 999, objects: [], rule: undefined, kind: 'normal', window: Math.max(base.window, 0.22) };
+}
