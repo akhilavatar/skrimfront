@@ -67,8 +67,6 @@ export const REAL_SCORE_GAME_TYPES = [
   // Gully Cricket Super Over (one-tap batting): an over, the daily super over, the weekly group challenge,
   // and the weekend Gully League (one over for everyone on Saturday and Sunday).
   "gully_play", "gully_daily", "gully_weekly", "gully_league",
-  // India Unbound (Crime Branch cases): a case, the daily case, the weekly city challenge.
-  "unbound_play", "unbound_daily", "unbound_weekly",
   // Local Train Rush: a station, the daily rush, the weekly group challenge.
   "train_play", "train_daily", "train_weekly",
   // The games on the arcade kit (a level, the daily level, the weekly challenge each).
@@ -109,7 +107,6 @@ export const CLIENT_GAME_ID_TO_REAL_TYPE: Record<string, RealScoreGameType> = {
   betaal: "betaal_puzzle", betaaldaily: "betaal_daily", betaalweekly: "betaal_weekly",
   scambuster: "scam_play", scambusterdaily: "scam_daily", scambusterweekly: "scam_weekly",
   gully: "gully_play", gullydaily: "gully_daily", gullyweekly: "gully_weekly",
-  unbound: "unbound_play", unbounddaily: "unbound_daily", unboundweekly: "unbound_weekly",
   localtrain: "train_play", traindaily: "train_daily", trainweekly: "train_weekly",
   bullettrain: "bullet_play", bulletdaily: "bullet_daily", bulletweekly: "bullet_weekly",
   ghatroad: "ride_play", ridedaily: "ride_daily", rideweekly: "ride_weekly",
