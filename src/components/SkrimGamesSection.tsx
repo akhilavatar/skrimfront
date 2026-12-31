@@ -439,7 +439,6 @@ const GAME_ART: Record<string, { emoji: string; bg: string }> = {
   localtrain:   { emoji: "🚆", bg: "from-violet-600 via-sky-500 to-emerald-300" },
   bullettrain:  { emoji: "🚄", bg: "from-sky-700 via-sky-400 to-slate-100" },
   ghatroad:     { emoji: "🏍️", bg: "from-lime-700 via-emerald-500 to-sky-200" },
-  autowala:     { emoji: "🛺", bg: "from-green-700 via-yellow-400 to-amber-100" },
   chandrayaan:  { emoji: "🌕", bg: "from-black via-zinc-700 to-amber-500" },
 };
 
@@ -459,7 +458,6 @@ const GAMES = [
   { id: "localtrain", title: "Local Train Rush", category: "indian", mode: "Solo · get into a packed train before the doors close, kindly" },
   { id: "bullettrain", title: "Bullet Train Sprint", category: "indian", mode: "Solo · drive a high-speed train, stop exactly at the mark" },
   { id: "ghatroad", title: "Ghat Road Rider", category: "indian", mode: "Solo · ride through Indian states and districts, dodge traffic, grab chai" },
-  { id: "autowala", title: "Auto Wala", category: "indian", mode: "Solo · drive an auto, take the fair way, meter always on" },
   { id: "chandrayaan", title: "Chandrayaan Rover Run", category: "indian", mode: "Solo · drive a Moon rover, pick up samples, get home" },
   { id: "gilli",         title: "Gilli Danda",     category: "indian",   mode: "Solo · Level Up" },
   { id: "lagori",        title: "Lagori",           category: "indian",   mode: "Solo · Level Up" },
