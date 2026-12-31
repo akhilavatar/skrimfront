@@ -12,6 +12,11 @@ const M_PER_LON = 111_320;
 /** Bends are averaged over this much line on each side of a point. */
 const ROUND_M = 420;
 const SAMPLES = 10;
+/** After a straight piece (a station), the track eases back onto its bend over this distance. */
+const EASE_M = 900;
+
+/** A piece that must be dead straight, so platforms can stand beside it. */
+export interface Straight { m: number; half: number }
 
 export interface Pt { x: number; z: number }
 
@@ -20,8 +25,9 @@ export class TrackPath {
   private readonly xs: number[];
   private readonly zs: number[];
   private readonly at: number[];
+  private readonly straights: Array<{ m: number; half: number; x: number; z: number; dx: number; dz: number }> = [];
 
-  constructor(points: LonLat[]) {
+  constructor(points: LonLat[], straights: Straight[] = []) {
     if (points.length < 2) throw new Error('A track needs two points');
     const [lon0, lat0] = points[0];
     const mid = points[Math.floor(points.length / 2)][1];
@@ -30,6 +36,13 @@ export class TrackPath {
     this.zs = points.map((p) => -(p[1] - lat0) * M_PER_LAT);
     this.at = cumulativeKm(points).map((k) => k * 1000);
     this.lengthM = this.at[this.at.length - 1];
+    this.straights = straights.map((s) => {
+      const c = this.rounded(s.m);
+      const a = this.rounded(s.m - 60);
+      const b = this.rounded(s.m + 60);
+      const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      return { ...s, x: c.x, z: c.z, dx: (b.x - a.x) / l, dz: (b.z - a.z) / l };
+    });
   }
 
   /** On the plain line; past an end it runs straight on, so a train can stand half outside its first station. */
@@ -47,6 +60,19 @@ export class TrackPath {
   }
 
   pos(m: number): Pt {
+    let p = this.rounded(m);
+    for (const s of this.straights) {
+      const d = m - s.m;
+      const out = Math.abs(d) - s.half;
+      if (out >= EASE_M) continue;
+      const f = Math.max(0, out / EASE_M);
+      const k = f * f * f * (f * (f * 6 - 15) + 10);
+      p = { x: s.x + s.dx * d + (p.x - (s.x + s.dx * d)) * k, z: s.z + s.dz * d + (p.z - (s.z + s.dz * d)) * k };
+    }
+    return p;
+  }
+
+  private rounded(m: number): Pt {
     let x = 0;
     let z = 0;
     let w = 0;

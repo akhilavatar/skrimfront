@@ -109,7 +109,7 @@ export interface TrainModel {
 
 export function createTrain(kind: string | null, coaches: number): TrainModel {
   const look = TRAIN_LOOKS[kind ?? ''] ?? TRAIN_LOOKS.Express;
-  const body = new THREE.MeshStandardMaterial({ color: '#DCE1F2', roughness: 0.45 });
+  const body = new THREE.MeshStandardMaterial({ color: '#DCE1F2', roughness: 0.45, side: THREE.DoubleSide });
   const roof = new THREE.MeshStandardMaterial({ color: '#8E97AE', roughness: 0.8 });
   const dark = new THREE.MeshStandardMaterial({ color: '#15161C', roughness: 0.8 });
   const steel = new THREE.MeshStandardMaterial({ color: '#7C8494', roughness: 0.5, metalness: 0.2 });
