@@ -8,7 +8,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Info, MapPin, Search, TrainFront } from 'lucide-react';
+import { Bell, Info, MapPin, Map as MapIcon, Search, TrainFront } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { RailHeader } from '../components/rail/RailHeader';
 import { RailDemoBadge } from '../components/rail/RailDemoBadge';
@@ -139,6 +139,13 @@ export default function RailHomeScreen() {
           {q.trim().length < 2 && (
             <>
               <p className="text-xs text-white/50">{t('searchHint')}</p>
+              <button type="button" onClick={() => navigate('/rail/map')} className="w-full min-h-16 rounded-2xl bg-gradient-to-r from-neon-purple/25 to-neon-blue/20 border border-neon-blue/30 hover:border-neon-blue/60 px-3 py-2 flex items-center gap-3 text-left">
+                <MapIcon className="w-6 h-6 text-neon-blue shrink-0" aria-hidden />
+                <span className="flex-1 min-w-0">
+                  <span className="block text-sm font-black">{t('lmTitle')}</span>
+                  <span className="block text-xs text-white/60">{t('lmLine')}</span>
+                </span>
+              </button>
               {demo && (
                 <button type="button" onClick={() => navigate(`/rail/train/${encodeURIComponent(demo.train)}`)} className="w-full min-h-14 rounded-2xl bg-amber-300/10 border border-amber-300/30 hover:bg-amber-300/15 px-3 py-2 flex items-center gap-3 text-left">
                   <TrainFront className="w-5 h-5 text-amber-200 shrink-0" aria-hidden />

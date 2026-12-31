@@ -64,7 +64,7 @@ export interface RailMapProps {
 }
 
 let protocolAdded = false;
-function ensurePmtiles() {
+export function ensurePmtiles() {
   if (protocolAdded) return;
   const protocol = new Protocol();
   maplibregl.addProtocol('pmtiles', protocol.tile);
