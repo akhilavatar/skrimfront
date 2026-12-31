@@ -89,6 +89,11 @@ export async function getStation(code: string): Promise<{ station: StationRow; t
   return { station: r.station, trains: r.trains };
 }
 
+export interface BetweenTrain extends TrainSummary { runDate: string; dep: number; arr: number; km: number | null }
+export async function getBetween(from: string, to: string, date: string): Promise<{ date: string; from: StationRow; to: StationRow; trains: BetweenTrain[] }> {
+  return railCall('GET', `/rail/between?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&date=${encodeURIComponent(date)}`);
+}
+
 // ---------------------------------------------------------------- round 4
 export interface RailRoute {
   points: Array<[number, number]>;

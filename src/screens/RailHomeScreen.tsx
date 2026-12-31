@@ -8,7 +8,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Crosshair, Info, MapPin, Lightbulb, Map as MapIcon, Search, Ticket, TrainFront } from 'lucide-react';
+import { ArrowRightLeft, Bell, Crosshair, Info, MapPin, Lightbulb, Map as MapIcon, Search, Ticket, TrainFront } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { RailHeader } from '../components/rail/RailHeader';
 import { RailDemoBadge } from '../components/rail/RailDemoBadge';
@@ -145,6 +145,10 @@ export default function RailHomeScreen() {
                   <span className="block text-sm font-black">{t('lmTitle')}</span>
                   <span className="block text-xs text-white/60">{t('lmLine')}</span>
                 </span>
+              </button>
+              <button type="button" onClick={() => navigate('/rail/between')} className="w-full min-h-14 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 px-3 py-2 flex items-center gap-3 text-left">
+                <ArrowRightLeft className="w-5 h-5 text-neon-blue shrink-0" aria-hidden />
+                <span className="flex-1 min-w-0"><span className="block text-sm font-bold">{t('btTitle')}</span><span className="block text-xs text-white/60">{t('btLine')}</span></span>
               </button>
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" onClick={() => navigate('/rail/passing')} className="min-h-20 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 p-3 flex flex-col justify-between items-start text-left">
