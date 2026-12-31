@@ -292,6 +292,21 @@ export async function deleteTrip(id: string): Promise<void> {
   await railCall<unknown>('DELETE', `/rail/trips/${encodeURIComponent(id)}`);
 }
 
+// ---------------------------------------------------------------- live-map round 7
+export interface TrainSection { fromCode: string; toCode: string; fromName: string; toName: string; km: number | null; minutes: number | null; kmph: number | null }
+export interface TrainStats {
+  sections: TrainSection[];
+  totalKm: number | null;
+  totalMin: number | null;
+  haltMin: number;
+  movingKmph: number | null;
+  overallKmph: number | null;
+  delays: { runs: number; days: number; onTimePct: number | null; demo: boolean; stations: Array<{ code: string; name: string; runs: number; avgMin: number; worstMin: number }> };
+}
+export async function getTrainStats(number: string): Promise<TrainStats> {
+  return (await railCall<{ stats: TrainStats }>('GET', `/rail/trains/${encodeURIComponent(number)}/stats`)).stats;
+}
+
 /** The status (with map settings) is asked once per app session. */
 let statusOnce: Promise<RailStatus | null> | null = null;
 export function getRailStatusCached(): Promise<RailStatus | null> {
