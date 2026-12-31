@@ -262,6 +262,19 @@ export async function getNetwork(): Promise<NetworkLines> {
   return { lines: r.lines, hubs: r.hubs };
 }
 
+// ---------------------------------------------------------------- live-map round 5
+export interface PassingTrain {
+  number: string; name: string; type: string | null; demo: boolean; runDate: string; fromName: string; toName: string;
+  passMs: number; inMin: number; delayMin: number | null; source: 'live_riders' | 'last_known' | 'timetable';
+  offKm: number; heading: string; stopsHere: string | null;
+}
+export interface Passing { passed: PassingTrain[]; coming: PassingTrain[]; nearest: { code: string; name: string; km: number } | null }
+/** The place goes in the body (never the address), and the server doesn't keep it. */
+export async function getPassing(lat: number, lon: number, radiusKm = 5): Promise<Passing> {
+  const r = await railCall<Passing>('POST', '/rail/passing', { lat, lon, radiusKm });
+  return { passed: r.passed, coming: r.coming, nearest: r.nearest };
+}
+
 /** The status (with map settings) is asked once per app session. */
 let statusOnce: Promise<RailStatus | null> | null = null;
 export function getRailStatusCached(): Promise<RailStatus | null> {
