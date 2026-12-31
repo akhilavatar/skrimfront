@@ -8,7 +8,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Info, MapPin, Map as MapIcon, Search, TrainFront } from 'lucide-react';
+import { Bell, Crosshair, Info, MapPin, Map as MapIcon, Search, TrainFront } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { RailHeader } from '../components/rail/RailHeader';
 import { RailDemoBadge } from '../components/rail/RailDemoBadge';
@@ -146,6 +146,11 @@ export default function RailHomeScreen() {
                   <span className="block text-xs text-white/60">{t('lmLine')}</span>
                 </span>
               </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => navigate('/rail/passing')} className="min-h-20 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 p-3 flex flex-col justify-between items-start text-left">
+                  <Crosshair className="w-5 h-5 text-neon-blue" aria-hidden /><span className="text-sm font-bold">{t('jpTitle')}</span>
+                </button>
+              </div>
               {demo && (
                 <button type="button" onClick={() => navigate(`/rail/train/${encodeURIComponent(demo.train)}`)} className="w-full min-h-14 rounded-2xl bg-amber-300/10 border border-amber-300/30 hover:bg-amber-300/15 px-3 py-2 flex items-center gap-3 text-left">
                   <TrainFront className="w-5 h-5 text-amber-200 shrink-0" aria-hidden />
