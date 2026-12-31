@@ -1,7 +1,7 @@
 /**
  * Passing a picture to the Pulse post or Spark composer from another screen
  * (Skrim Rail's travel card first), the way vibeHandoff.ts does for Vibes.
- * Open /pulse?create=post or /pulse?create=spark right after. The file stays
+ * Open /?create=post or /?create=spark right after (the Pulse feed is at "/"). The file stays
  * in memory on this phone, is taken once, and expires after two minutes.
  */
 export type PostTarget = 'post' | 'spark';

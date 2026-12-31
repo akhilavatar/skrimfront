@@ -60,7 +60,7 @@ export default function RailLogScreen() {
     } catch { setNote(t('cardFailed')); }
   };
   const says = t('tlSays', { n: sum.trips, k: sum.km });
-  const postTo = (where: PostTarget) => { if (!card) return; setPendingPostFile(where, card.file, says); navigate(`/pulse?create=${where}`); };
+  const postTo = (where: PostTarget) => { if (!card) return; setPendingPostFile(where, card.file, says); navigate(`/?create=${where}`); };
   const outside = async () => {
     if (!card) return;
     try { if ((await sharePicture(card.file, card.file.name, says)) === 'saved') setNote(t('savedInstead')); } catch { /* they closed the share sheet */ }
