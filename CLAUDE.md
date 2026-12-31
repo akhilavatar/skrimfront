@@ -221,3 +221,8 @@ docker compose -f docker-compose.local.yml up --build
 - `npm run build` — full build
 - `npx vitest run` — tests (crypto, e2e session/group/inbox, polls,
   history sync, game engines…)
+
+### Skrim Rail live map (rounds 1-8)
+- `/rail/map` all trains, `/rail/train/:n/ride` 3D ride, `/rail/station/:c/3d`, `/rail/passing`, `/rail/log`, `/rail/khoj`.
+  Pure rules in `src/lib/rail/*`, 3D in `src/lib/rail3d/*` (all shapes built in code; never copy another app's artwork or models).
+- Demo trains (SKR01-12, SKD01-20) only exist with `RAIL_DEMO_DATA=true`; anything with `demo: true` must show `RailDemoBadge`.

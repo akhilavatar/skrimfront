@@ -8,7 +8,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Crosshair, Info, MapPin, Map as MapIcon, Search, Ticket, TrainFront } from 'lucide-react';
+import { Bell, Crosshair, Info, MapPin, Lightbulb, Map as MapIcon, Search, Ticket, TrainFront } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { RailHeader } from '../components/rail/RailHeader';
 import { RailDemoBadge } from '../components/rail/RailDemoBadge';
@@ -152,6 +152,10 @@ export default function RailHomeScreen() {
                 </button>
                 <button type="button" onClick={() => navigate('/rail/log')} className="min-h-20 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 p-3 flex flex-col justify-between items-start text-left">
                   <Ticket className="w-5 h-5 text-neon-purple" aria-hidden /><span className="text-sm font-bold">{t('tlTitle')}</span>
+                </button>
+                <button type="button" onClick={() => navigate('/rail/khoj')} className="col-span-2 min-h-14 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 px-3 py-2 flex items-center gap-3 text-left">
+                  <Lightbulb className="w-5 h-5 text-premium-gold shrink-0" aria-hidden />
+                  <span className="min-w-0"><span className="block text-sm font-bold">{t('khTitle')}</span><span className="block text-xs text-white/60">{t('khLine')}</span></span>
                 </button>
               </div>
               {demo && (

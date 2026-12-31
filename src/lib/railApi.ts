@@ -307,6 +307,32 @@ export async function getTrainStats(number: string): Promise<TrainStats> {
   return (await railCall<{ stats: TrainStats }>('GET', `/rail/trains/${encodeURIComponent(number)}/stats`)).stats;
 }
 
+// ---------------------------------------------------------------- live-map round 8
+export type StationClue =
+  | { kind: 'trains'; n: number; side: 'north' | 'south' | 'east' | 'west' | 'middle' }
+  | { kind: 'nearest'; km: number; heading: string }
+  | { kind: 'state'; state: string | null }
+  | { kind: 'letters'; first: string; length: number }
+  | { kind: 'neighbours'; names: string[] };
+export interface StationGame {
+  day: string;
+  nextAtMs: number;
+  maxGuesses: number;
+  guesses: Array<{ code: string; name: string; right: boolean; km: number; heading: string | null }>;
+  clues: StationClue[];
+  over: boolean;
+  solved: boolean;
+  answer: { code: string; name: string; state: string | null; lat: number; lon: number; trains: number } | null;
+  stats: { played: number; solved: number; streak: number; best: number };
+}
+/** null when there are no stations to pick from yet. */
+export async function getStationGame(): Promise<StationGame | null> {
+  return (await railCall<{ game: StationGame | null }>('GET', '/rail/station-game')).game;
+}
+export async function guessStation(day: string, code: string): Promise<StationGame> {
+  return (await railCall<{ game: StationGame }>('POST', '/rail/station-game/guess', { day, code })).game;
+}
+
 /** The status (with map settings) is asked once per app session. */
 let statusOnce: Promise<RailStatus | null> | null = null;
 export function getRailStatusCached(): Promise<RailStatus | null> {
@@ -389,6 +415,7 @@ export interface RailDataSummary {
   shares: number;
   follows: number;
   trips?: number;
+  games?: number;
   consentVersion: number | null;
   consentAt: string | null;
   pointRetentionHours: number;
