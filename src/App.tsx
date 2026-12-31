@@ -170,6 +170,7 @@ const RailPassingScreen = React.lazy(() => import("./screens/RailPassingScreen")
 const RailLogScreen = React.lazy(() => import("./screens/RailLogScreen"));
 const RailStationGameScreen = React.lazy(() => import("./screens/RailStationGameScreen"));
 const RailBetweenScreen = React.lazy(() => import("./screens/RailBetweenScreen"));
+const RailAlarmScreen = React.lazy(() => import("./screens/RailAlarmScreen"));
 const RailLiveMapScreen = React.lazy(() => import("./screens/RailLiveMapScreen"));
 const RailShareScreen = React.lazy(() => import("./screens/RailShareScreen"));
 const RailAdminScreen = React.lazy(() => import("./screens/RailAdminScreen"));
@@ -405,6 +406,7 @@ function AppContent() {
         <Route path="/rail/log" element={<RailLogScreen />} />
         <Route path="/rail/khoj" element={<RailStationGameScreen />} />
         <Route path="/rail/between" element={<RailBetweenScreen />} />
+        <Route path="/rail/train/:number/alarm" element={<RailAlarmScreen />} />
         <Route path="/rail/map" element={<RailLiveMapScreen />} />
         <Route path="/rail/share/:token" element={<RailShareScreen />} />
         <Route path="/rail/about" element={<RailAboutScreen />} />

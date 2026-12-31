@@ -19,7 +19,7 @@
  */
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Bell, BellRing, Box, Map as MapIcon, Megaphone, Radio, Share2, Ticket, TrainFront, Users } from 'lucide-react';
+import { AlarmClock, Bell, BellRing, Box, Map as MapIcon, Megaphone, Radio, Share2, Ticket, TrainFront, Users } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { RailAddTripSheet } from '../components/rail/RailAddTripSheet';
 import { RailDemoNote } from '../components/rail/RailDemoBadge';
@@ -273,6 +273,11 @@ export default function RailTrainScreen() {
             {live && live.state !== 'arrived' && (
               <button type="button" onClick={() => setJourneyShareOpen(true)} className="min-h-11 rounded-full px-4 flex items-center gap-2 text-sm font-bold bg-white/10 hover:bg-white/15">
                 <Share2 className="w-4 h-4" aria-hidden /> {t('shareJourney')}
+              </button>
+            )}
+            {live && live.state !== 'arrived' && (
+              <button type="button" onClick={() => navigate(`/rail/train/${encodeURIComponent(train.number)}/alarm`)} className="min-h-11 rounded-full px-4 flex items-center gap-2 text-sm font-bold bg-white/10 hover:bg-white/15">
+                <AlarmClock className="w-4 h-4" aria-hidden /> {t('waButton')}
               </button>
             )}
             <button type="button" onClick={() => setLogOpen(true)} className="min-h-11 rounded-full px-4 flex items-center gap-2 text-sm font-bold bg-white/10 hover:bg-white/15">
