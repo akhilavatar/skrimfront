@@ -7,7 +7,7 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { MapPin, TrainFront } from 'lucide-react';
+import { Box, MapPin, TrainFront } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { RailDemoNote } from '../components/rail/RailDemoBadge';
 import { RailHeader } from '../components/rail/RailHeader';
@@ -15,6 +15,7 @@ import { getBoard, getStation, RailApiError, type BoardRow, type StationRow, typ
 // 2.5D round 6: the next hours on a flat track (no 3D), shown on every device.
 import { RailBoardTrack, type BoardTrackTrain } from '../components/rail/RailBoardTrack';
 import { useT } from '../lib/rail/i18n';
+import { can3D } from '../lib/threeD';
 import { delayText, istClock, runDaysLabel, stopClock } from '../lib/rail/format';
 
 const BOARD_HOURS = 2;
@@ -29,6 +30,7 @@ export default function RailStationScreen() {
   const [reload, setReload] = useState(0);
   const [board, setBoard] = useState<BoardRow[] | null>(null);
   const [showTrack, setShowTrack] = useState(false);
+  const [able3d] = useState(can3D);
   const trackData = useMemo<{ nowMs: number; trains: BoardTrackTrain[] } | null>(() => {
     if (!board || board.length === 0) return null;
     const nowMs = Date.now();
@@ -75,6 +77,12 @@ export default function RailStationScreen() {
       {data && (
         <main className="px-4 pt-3 flex flex-col gap-3">
           {data.station.demo && <RailDemoNote />}
+          {able3d && (
+            <button type="button" onClick={() => navigate(`/rail/station/${encodeURIComponent(data.station.code)}/3d`)} className="w-full min-h-14 rounded-2xl bg-gradient-to-r from-neon-purple/25 to-neon-blue/20 border border-neon-blue/30 hover:border-neon-blue/60 px-4 flex items-center gap-3 text-left">
+              <Box className="w-6 h-6 text-neon-blue shrink-0" aria-hidden />
+              <span className="flex-1 min-w-0"><span className="block text-sm font-black">{t('st3dOpen')}</span><span className="block text-xs text-white/60">{t('st3dOpenLine')}</span></span>
+            </button>
+          )}
           <section aria-label={t('board', { n: BOARD_HOURS })} className="rounded-3xl bg-white/[0.03] border border-white/10 p-3">
             <h2 className="text-xs uppercase tracking-wider text-white/50 mb-2">{t('board', { n: BOARD_HOURS })}</h2>
             {board === null && <div className="h-16 rounded-2xl bg-white/5 animate-pulse" role="status" />}
