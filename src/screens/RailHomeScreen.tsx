@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom';
 import { Bell, Info, MapPin, Search, TrainFront } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { RailHeader } from '../components/rail/RailHeader';
+import { RailDemoBadge } from '../components/rail/RailDemoBadge';
 import { RailSharingBar } from '../components/rail/RailSharingBar';
 import { addRecent, getRailStatus, getRecent, listWatches, searchRail, type RecentItem, type StationRow, type TrainSummary, type Watch } from '../lib/railApi';
 import { shortDate } from '../lib/rail/format';
@@ -24,6 +25,7 @@ export default function RailHomeScreen() {
   const { t, lang } = useT();
   const [watches, setWatches] = useState<Watch[]>([]);
   const [load, setLoad] = useState<Load>('loading');
+  const [demo, setDemo] = useState<{ train: string; station: string } | null>(null);
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -41,7 +43,7 @@ export default function RailHomeScreen() {
   const check = () => {
     setLoad('loading');
     getRailStatus()
-      .then((s) => setLoad(s ? 'ready' : 'off'))
+      .then((s) => { setDemo(s?.demo ?? null); setLoad(s ? 'ready' : 'off'); })
       .catch(() => setLoad('error'));
   };
   useEffect(check, []);
@@ -137,6 +139,16 @@ export default function RailHomeScreen() {
           {q.trim().length < 2 && (
             <>
               <p className="text-xs text-white/50">{t('searchHint')}</p>
+              {demo && (
+                <button type="button" onClick={() => navigate(`/rail/train/${encodeURIComponent(demo.train)}`)} className="w-full min-h-14 rounded-2xl bg-amber-300/10 border border-amber-300/30 hover:bg-amber-300/15 px-3 py-2 flex items-center gap-3 text-left">
+                  <TrainFront className="w-5 h-5 text-amber-200 shrink-0" aria-hidden />
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm font-bold">{t('demoTry')}</span>
+                    <span className="block text-xs text-white/60">{t('demoTryLine')}</span>
+                  </span>
+                  <RailDemoBadge />
+                </button>
+              )}
               {recent.length > 0 && (
                 <section aria-label={t('recent')}>
                   <h2 className="text-xs uppercase tracking-wider text-white/50 mb-2">{t('recent')}</h2>
@@ -197,6 +209,7 @@ export default function RailHomeScreen() {
                         <span className="block text-sm font-bold truncate"><span className="font-mono text-white/80 mr-2">{tr.number}</span>{tr.name}</span>
                         <span className="block text-xs text-white/60 truncate">{t('fromTo', { a: tr.fromName ?? tr.fromCode, b: tr.toName ?? tr.toCode })}</span>
                       </span>
+                      {tr.demo && <RailDemoBadge />}
                     </button>
                   </li>
                 ))}
@@ -215,6 +228,7 @@ export default function RailHomeScreen() {
                       <span className="font-mono text-sm text-white/80">{s.code}</span>
                       <span className="text-sm truncate flex-1">{s.name}</span>
                       {s.state && <span className="text-xs text-white/40 truncate">{s.state}</span>}
+                      {s.demo && <RailDemoBadge />}
                     </button>
                   </li>
                 ))}

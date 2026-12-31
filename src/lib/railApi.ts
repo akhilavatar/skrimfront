@@ -44,7 +44,7 @@ export interface RailSource { id: string; name: string; licence: string; attribu
 /** 3D round R5: the ground-height file for hills under the 3D map. */
 export interface RailTerrain { url: string; encoding: 'mapbox' | 'terrarium'; exaggeration: number; attribution: string | null }
 export interface RailMapSettings { pmtilesUrl: string | null; glyphsUrl: string | null; terrain?: RailTerrain | null }
-export interface RailStatus { enabled: true; sources: RailSource[]; counts: { stations: number; trains: number; routes: number }; map: RailMapSettings; consentVersion: number; pointRetentionHours: number; isAdmin?: boolean }
+export interface RailStatus { enabled: true; sources: RailSource[]; counts: { stations: number; trains: number; routes: number }; map: RailMapSettings; consentVersion: number; pointRetentionHours: number; isAdmin?: boolean; /** live-map round 1: the made-up demo train and station, when loaded (local testing) */ demo?: { train: string; station: string } | null }
 
 export interface TrainSummary {
   number: string;
@@ -56,16 +56,18 @@ export interface TrainSummary {
   toCode: string;
   fromName: string | null;
   toName: string | null;
+  /** live-map round 1: made up for testing; always shown with a "Demo" mark */
+  demo?: boolean;
 }
-export interface StationRow { code: string; name: string; state: string | null; zone: string | null; lat: number | null; lon: number | null }
-export interface StopRow { seq: number; code: string; name: string; arr: number | null; dep: number | null; km: number | null; lat: number | null; lon: number | null }
+export interface StationRow { code: string; name: string; state: string | null; zone: string | null; lat: number | null; lon: number | null; altNames?: string[]; demo?: boolean }
+export interface StopRow { seq: number; code: string; name: string; arr: number | null; dep: number | null; km: number | null; lat: number | null; lon: number | null; altNames?: string[] }
 export interface StationTrain { number: string; name: string; runDays: number; seq: number; arr: number | null; dep: number | null; fromCode: string; toCode: string }
 
 /** null when Skrim Rail isn't switched on. */
 export async function getRailStatus(): Promise<RailStatus | null> {
   try {
     const r = await railCall<{ success: true } & RailStatus>('GET', '/rail/status');
-    return { enabled: true, sources: r.sources, counts: r.counts, map: r.map ?? { pmtilesUrl: null, glyphsUrl: null }, consentVersion: r.consentVersion ?? 1, pointRetentionHours: r.pointRetentionHours ?? 24 };
+    return { enabled: true, sources: r.sources, counts: r.counts, map: r.map ?? { pmtilesUrl: null, glyphsUrl: null }, consentVersion: r.consentVersion ?? 1, pointRetentionHours: r.pointRetentionHours ?? 24, isAdmin: r.isAdmin, demo: r.demo ?? null };
   } catch (e) {
     if (e instanceof RailApiError && e.status === 404) return null;
     throw e;

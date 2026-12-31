@@ -5,6 +5,7 @@
  * names stay as the timetable has them.
  */
 import { makeText, type Row } from '../arcade/i18n';
+import { MAP_TEXT } from './i18nMap';
 
 const OWN: Record<string, Row> = {
   title: ['Skrim Rail', 'स्क्रिम रेल', 'స్క్రిమ్ రైల్', 'ஸ்க்ரிம் ரயில்', 'ಸ್ಕ್ರಿಮ್ ರೈಲ್'],
@@ -224,4 +225,4 @@ const OWN: Record<string, Row> = {
   queuedN: ['{n} places waiting for signal', '{n} जगहें सिग्नल का इंतज़ार कर रही हैं', '{n} స్థానాలు సిగ్నల్ కోసం ఎదురుచూస్తున్నాయి', '{n} இடங்கள் சிக்னலுக்காகக் காத்திருக்கின்றன', '{n} ಸ್ಥಳಗಳು ಸಿಗ್ನಲ್‌ಗಾಗಿ ಕಾಯುತ್ತಿವೆ'],
 };
 
-export const { T, tr, useT } = makeText(OWN);
+export const { T, tr, useT } = makeText({ ...OWN, ...MAP_TEXT });

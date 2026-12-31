@@ -21,6 +21,7 @@ import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'rea
 import { useNavigate, useParams } from 'react-router-dom';
 import { Bell, BellRing, Map as MapIcon, Megaphone, Radio, Share2, TrainFront, Users } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
+import { RailDemoNote } from '../components/rail/RailDemoBadge';
 import { RailHeader } from '../components/rail/RailHeader';
 import { getLive, getRailStatusCached, getReports, getRoute, getTrain, listWatches, RailApiError, type LiveView, type MyReport, type RailMapSettings, type RailRoute, type StationReports, type StopRow, type TrainSummary, type Watch } from '../lib/railApi';
 import { RailReportSheet } from '../components/rail/RailReportSheet';
@@ -235,6 +236,7 @@ export default function RailTrainScreen() {
       {!err && !data && <p className="px-4 py-8 text-center text-white/60 text-sm" role="status">…</p>}
       {data && train && (
         <main className="px-4 pt-3 flex flex-col gap-3" data-rail-train={train.number}>
+          {train.demo && <RailDemoNote />}
           {savedAt !== null && (
             <p role="note" className="rounded-2xl bg-amber-400/10 border border-amber-300/30 px-3 py-2 text-xs text-amber-100">{t('savedCopy', { d: new Date(savedAt).toLocaleDateString(lang) })}</p>
           )}
