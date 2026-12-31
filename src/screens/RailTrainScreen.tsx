@@ -23,6 +23,7 @@ import { Bell, BellRing, Box, Map as MapIcon, Megaphone, Radio, Share2, Ticket, 
 import { EmptyState } from '../components/ui/EmptyState';
 import { RailAddTripSheet } from '../components/rail/RailAddTripSheet';
 import { RailDemoNote } from '../components/rail/RailDemoBadge';
+import { RailTrainStats } from '../components/rail/RailTrainStats';
 import { RailHeader } from '../components/rail/RailHeader';
 import { getLive, getRailStatusCached, getReports, getRoute, getTrain, listWatches, RailApiError, type LiveView, type MyReport, type RailMapSettings, type RailRoute, type StationReports, type StopRow, type TrainSummary, type Watch } from '../lib/railApi';
 import { RailReportSheet } from '../components/rail/RailReportSheet';
@@ -410,6 +411,8 @@ export default function RailTrainScreen() {
               )}
             </section>
           )}
+
+          <RailTrainStats number={train.number} />
 
           <section aria-label={t('timetable')} className="rounded-3xl bg-white/[0.03] border border-white/10 overflow-hidden">
             <h2 className="px-4 pt-3 pb-2 text-xs uppercase tracking-wider text-white/50">{t('timetable')}</h2>
