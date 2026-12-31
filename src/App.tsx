@@ -164,6 +164,7 @@ const JyotishLang = React.lazy(() => import("./components/jyotish/JyotishLang"))
 const RailHomeScreen = React.lazy(() => import("./screens/RailHomeScreen"));
 const RailTrainScreen = React.lazy(() => import("./screens/RailTrainScreen"));
 const RailStationScreen = React.lazy(() => import("./screens/RailStationScreen"));
+const RailLiveMapScreen = React.lazy(() => import("./screens/RailLiveMapScreen"));
 const RailShareScreen = React.lazy(() => import("./screens/RailShareScreen"));
 const RailAdminScreen = React.lazy(() => import("./screens/RailAdminScreen"));
 const RailAboutScreen = React.lazy(() => import("./screens/RailAboutScreen"));
@@ -392,6 +393,7 @@ function AppContent() {
         <Route path="/rail" element={<RailHomeScreen />} />
         <Route path="/rail/train/:number" element={<RailTrainScreen />} />
         <Route path="/rail/station/:code" element={<RailStationScreen />} />
+        <Route path="/rail/map" element={<RailLiveMapScreen />} />
         <Route path="/rail/share/:token" element={<RailShareScreen />} />
         <Route path="/rail/about" element={<RailAboutScreen />} />
         <Route path="/rail/admin" element={<RailAdminScreen />} />

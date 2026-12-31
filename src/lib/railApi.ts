@@ -229,6 +229,39 @@ export async function deleteWatch(id: string): Promise<void> {
   await railCall<unknown>('DELETE', `/rail/watches/${encodeURIComponent(id)}`);
 }
 
+// ---------------------------------------------------------------- live-map round 2
+/** A train on the move, and where it will be `moveSec` later. */
+export interface MapTrain {
+  number: string;
+  name: string;
+  type: string | null;
+  demo: boolean;
+  runDate: string;
+  fromName: string;
+  toName: string;
+  label: LiveLabel;
+  lat: number;
+  lon: number;
+  lat2: number;
+  lon2: number;
+  bearing: number;
+  kmph: number;
+  delayMin: number;
+  atStation: boolean;
+  nextName: string | null;
+  nextAtMs: number | null;
+}
+export interface LiveMap { at: string; moveSec: number; total: number; trains: MapTrain[] }
+export async function getLiveMap(): Promise<LiveMap> {
+  const r = await railCall<LiveMap>('GET', '/rail/live-map');
+  return { at: r.at, moveSec: r.moveSec, total: r.total, trains: r.trains };
+}
+export interface NetworkLines { lines: Array<Array<[number, number]>>; hubs: Array<{ code: string; name: string; lat: number; lon: number; trains: number }> }
+export async function getNetwork(): Promise<NetworkLines> {
+  const r = await railCall<NetworkLines>('GET', '/rail/network');
+  return { lines: r.lines, hubs: r.hubs };
+}
+
 /** The status (with map settings) is asked once per app session. */
 let statusOnce: Promise<RailStatus | null> | null = null;
 export function getRailStatusCached(): Promise<RailStatus | null> {
