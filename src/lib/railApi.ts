@@ -275,6 +275,23 @@ export async function getPassing(lat: number, lon: number, radiusKm = 5): Promis
   return { passed: r.passed, coming: r.coming, nearest: r.nearest };
 }
 
+// ---------------------------------------------------------------- live-map round 6
+/** One trip in the caller's own travel log. `from` and `to` are [lon, lat]. */
+export interface Trip {
+  id: string; trainNumber: string; trainName: string; fromCode: string; toCode: string; fromName: string; toName: string;
+  boardedOn: string; km: number | null; minutes: number | null; demo: boolean; from: [number, number] | null; to: [number, number] | null;
+}
+export async function listTrips(): Promise<Trip[]> {
+  return (await railCall<{ trips: Trip[] }>('GET', '/rail/trips')).trips;
+}
+export async function addTrip(input: { trainNumber: string; fromCode: string; toCode: string; boardedOn: string }): Promise<{ trip: Trip; already: boolean }> {
+  const r = await railCall<{ trip: Trip; already: boolean }>('POST', '/rail/trips', input);
+  return { trip: r.trip, already: r.already };
+}
+export async function deleteTrip(id: string): Promise<void> {
+  await railCall<unknown>('DELETE', `/rail/trips/${encodeURIComponent(id)}`);
+}
+
 /** The status (with map settings) is asked once per app session. */
 let statusOnce: Promise<RailStatus | null> | null = null;
 export function getRailStatusCached(): Promise<RailStatus | null> {
@@ -356,6 +373,7 @@ export interface RailDataSummary {
   reports: number;
   shares: number;
   follows: number;
+  trips?: number;
   consentVersion: number | null;
   consentAt: string | null;
   pointRetentionHours: number;

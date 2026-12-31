@@ -19,8 +19,9 @@
  */
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Bell, BellRing, Box, Map as MapIcon, Megaphone, Radio, Share2, TrainFront, Users } from 'lucide-react';
+import { Bell, BellRing, Box, Map as MapIcon, Megaphone, Radio, Share2, Ticket, TrainFront, Users } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
+import { RailAddTripSheet } from '../components/rail/RailAddTripSheet';
 import { RailDemoNote } from '../components/rail/RailDemoBadge';
 import { RailHeader } from '../components/rail/RailHeader';
 import { getLive, getRailStatusCached, getReports, getRoute, getTrain, listWatches, RailApiError, type LiveView, type MyReport, type RailMapSettings, type RailRoute, type StationReports, type StopRow, type TrainSummary, type Watch } from '../lib/railApi';
@@ -73,6 +74,9 @@ export default function RailTrainScreen() {
   const [followOpen, setFollowOpen] = useState(false);
   const [journeyShareOpen, setJourneyShareOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  // live-map round 6: add this train to my travel log
+  const [logOpen, setLogOpen] = useState(false);
+  const [logged, setLogged] = useState<string | null>(null);
   const [reports, setReports] = useState<StationReports[]>([]);
   const [mine, setMine] = useState<MyReport[]>([]);
   const liveRunDate = live?.runDate;
@@ -267,12 +271,17 @@ export default function RailTrainScreen() {
                 <Share2 className="w-4 h-4" aria-hidden /> {t('shareJourney')}
               </button>
             )}
+            <button type="button" onClick={() => setLogOpen(true)} className="min-h-11 rounded-full px-4 flex items-center gap-2 text-sm font-bold bg-white/10 hover:bg-white/15">
+              <Ticket className="w-4 h-4" aria-hidden /> {t('tlLogThis')}
+            </button>
             {live && live.state !== 'not_started' && (
               <button type="button" onClick={() => setReportOpen(true)} className="min-h-11 rounded-full px-4 flex items-center gap-2 text-sm font-bold bg-white/10 hover:bg-white/15">
                 <Megaphone className="w-4 h-4" aria-hidden /> {t('report')}
               </button>
             )}
           </div>
+          {logged && <p role="status" className="text-xs text-emerald-200">{logged} <button type="button" onClick={() => navigate('/rail/log')} className="underline min-h-9">{t('tlTitle')}</button></p>}
+          <RailAddTripSheet open={logOpen} onClose={() => setLogOpen(false)} train={train} stops={data.stops} onAdded={(_x, already) => setLogged(already ? t('tlAlready') : t('tlAdded'))} />
           <RailReportSheet
             open={reportOpen}
             onClose={() => setReportOpen(false)}

@@ -1,6 +1,7 @@
 import { COLORS } from '../constants/colors';
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { takePendingPostFile } from '../lib/postHandoff';
 import { X, Type, Camera, Image as ImageIcon, Sparkles, Wand2, Plus, Globe, Users, Music, HelpCircle, BarChart3, Link2, Timer, Repeat, Star, Check, Smile, Box, Frame } from 'lucide-react';
 import { SKRIM_REACTIONS } from '../lib/mock/mockData';
 import { SPARK_MOODS } from '../lib/mock/skrimAlgorithm';
@@ -292,6 +293,16 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
     }
   }, [isOpen, respondingToChallenge, respondingToChain]);
 
+  // A picture handed over by another screen (Skrim Rail's travel card) when the creator opens.
+  useEffect(() => {
+    if (!isOpen) return;
+    const handed = takePendingPostFile('spark');
+    if (!handed) return;
+    takeFile(handed.file);
+    if (handed.caption) setCaption(handed.caption);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens
+  }, [isOpen]);
+
   const [cursorPos, setCursorPos] = useState(0);
   const [suggestionType, setSuggestionType] = useState<'mention' | 'hashtag' | null>(null);
   const [suggestionQuery, setSuggestionQuery] = useState('');
@@ -518,7 +529,11 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    takeFile(file);
+    e.target.value = '';
+  };
 
+  function takeFile(file: File) {
     const isVideo = file.type.startsWith('video');
 
     const reader = new FileReader();
@@ -539,8 +554,7 @@ export function SparkCreator({ isOpen, onClose, onPost, respondingToChallenge, r
       setMode('media');
     };
     reader.readAsDataURL(file);
-    e.target.value = '';
-  };
+  }
 
 
   const trendingHashtags = [

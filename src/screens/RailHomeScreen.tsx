@@ -8,7 +8,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Crosshair, Info, MapPin, Map as MapIcon, Search, TrainFront } from 'lucide-react';
+import { Bell, Crosshair, Info, MapPin, Map as MapIcon, Search, Ticket, TrainFront } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { RailHeader } from '../components/rail/RailHeader';
 import { RailDemoBadge } from '../components/rail/RailDemoBadge';
@@ -149,6 +149,9 @@ export default function RailHomeScreen() {
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" onClick={() => navigate('/rail/passing')} className="min-h-20 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 p-3 flex flex-col justify-between items-start text-left">
                   <Crosshair className="w-5 h-5 text-neon-blue" aria-hidden /><span className="text-sm font-bold">{t('jpTitle')}</span>
+                </button>
+                <button type="button" onClick={() => navigate('/rail/log')} className="min-h-20 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 p-3 flex flex-col justify-between items-start text-left">
+                  <Ticket className="w-5 h-5 text-neon-purple" aria-hidden /><span className="text-sm font-bold">{t('tlTitle')}</span>
                 </button>
               </div>
               {demo && (
