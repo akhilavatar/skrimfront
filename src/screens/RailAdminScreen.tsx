@@ -7,7 +7,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { RailHeader } from '../components/rail/RailHeader';
-import { getCorrections, getRailQuality, getTrain, RailApiError, removeCorrection, setCorrection, type RailQuality, type StopCorrection, type StopRow } from '../lib/railApi';
+import { clearTimeIssue, getTimeIssues, type TimeIssue, getCorrections, getRailQuality, getTrain, RailApiError, removeCorrection, setCorrection, type RailQuality, type StopCorrection, type StopRow } from '../lib/railApi';
 import { parseStopTime, stopClock } from '../lib/rail/format';
 
 const showTime = (v: number | null) => {
@@ -23,6 +23,8 @@ export default function RailAdminScreen() {
   const [corr, setCorr] = useState<StopCorrection[]>([]);
   const [edit, setEdit] = useState<{ seq: number; arr: string; dep: string; note: string } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [issues, setIssues] = useState<TimeIssue[]>([]);
+  useEffect(() => { getTimeIssues().then(setIssues).catch(() => undefined); }, []);
 
   useEffect(() => {
     getRailQuality().then(setQ).catch((e: unknown) => { if (e instanceof RailApiError && e.status === 403) setDenied(true); });
@@ -108,6 +110,22 @@ export default function RailAdminScreen() {
               <ul className="text-xs text-white/70">{q.sources.map((s) => <li key={s.id}>{s.id} · {s.version} · {s.importedAt.slice(0, 10)}</li>)}</ul>
             </section>
           </>
+        )}
+
+        {issues.length > 0 && (
+          <section>
+            <h2 className="text-xs uppercase tracking-wider text-white/50 mb-1">Riders say these times are wrong</h2>
+            <ul className="flex flex-col divide-y divide-white/5 text-sm">
+              {issues.map((i) => (
+                <li key={i.id} className="py-2 flex items-center gap-2">
+                  <button type="button" onClick={() => setNum(i.trainNumber)} className="font-mono underline min-h-9">{i.trainNumber}</button>
+                  <span className="font-mono text-xs">{i.stationCode}</span>
+                  <span className="flex-1 min-w-0 text-xs text-white/60 truncate">{i.note}</span>
+                  <button type="button" onClick={() => { clearTimeIssue(i.id).then(setIssues).catch((e: Error) => setMsg(e.message)); }} className="min-h-9 px-3 rounded-full bg-white/10 text-xs font-bold">Done</button>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
 
         <section className="rounded-3xl bg-white/[0.03] border border-white/10 p-3">

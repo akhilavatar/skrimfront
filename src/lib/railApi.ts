@@ -58,6 +58,8 @@ export interface TrainSummary {
   toName: string | null;
   /** live-map round 1: made up for testing; always shown with a "Demo" mark */
   demo?: boolean;
+  /** "2017-11" when the timetable for this train is old; shown as "please check". */
+  oldSince?: string | null;
 }
 export interface StationRow { code: string; name: string; state: string | null; zone: string | null; lat: number | null; lon: number | null; altNames?: string[]; demo?: boolean }
 export interface StopRow { seq: number; code: string; name: string; arr: number | null; dep: number | null; km: number | null; lat: number | null; lon: number | null; altNames?: string[] }
@@ -421,6 +423,7 @@ export interface RailDataSummary {
   follows: number;
   trips?: number;
   games?: number;
+  timeIssues?: number;
   consentVersion: number | null;
   consentAt: string | null;
   pointRetentionHours: number;
@@ -456,4 +459,16 @@ export async function setCorrection(number: string, seq: number, body: { arr: nu
 }
 export async function removeCorrection(number: string, seq: number): Promise<StopCorrection[]> {
   return (await railCall<{ corrections: StopCorrection[] }>('DELETE', `/rail/admin/trains/${encodeURIComponent(number)}/stops/${seq}`)).corrections;
+}
+
+// ---------------------------------------------------------------- "This time is wrong"
+export async function sendTimeIssue(input: { trainNumber: string; stationCode: string; note?: string }): Promise<void> {
+  await railCall('POST', '/rail/time-issues', input);
+}
+export interface TimeIssue { id: string; trainNumber: string; stationCode: string; note: string | null; at: string }
+export async function getTimeIssues(): Promise<TimeIssue[]> {
+  return (await railCall<{ issues: TimeIssue[] }>('GET', '/rail/admin/time-issues')).issues;
+}
+export async function clearTimeIssue(id: string): Promise<TimeIssue[]> {
+  return (await railCall<{ issues: TimeIssue[] }>('DELETE', `/rail/admin/time-issues/${encodeURIComponent(id)}`)).issues;
 }
