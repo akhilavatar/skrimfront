@@ -19,6 +19,12 @@ describe('track path', () => {
       expect(Math.abs(p.heading(m + 25) - p.heading(m))).toBeLessThan(0.08);
     }
   });
+  it('is dead straight past a station, and eases back without a kink', () => {
+    const s = new TrackPath(line, [{ m: 2200, half: 200 }]);
+    const h = s.heading(2200);
+    for (let m = 2010; m <= 2390; m += 20) expect(s.heading(m)).toBeCloseTo(h, 5);
+    for (let m = 500; m < 4500; m += 25) expect(Math.abs(s.heading(m + 25) - s.heading(m))).toBeLessThan(0.1);
+  });
   it('puts right on the right: east when heading north', () => {
     const a = p.pos(500); const b = p.beside(500, 10);
     expect(b.x - a.x).toBeCloseTo(10, 1);

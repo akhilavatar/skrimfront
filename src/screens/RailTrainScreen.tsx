@@ -19,7 +19,7 @@
  */
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Bell, BellRing, Map as MapIcon, Megaphone, Radio, Share2, TrainFront, Users } from 'lucide-react';
+import { Bell, BellRing, Box, Map as MapIcon, Megaphone, Radio, Share2, TrainFront, Users } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { RailDemoNote } from '../components/rail/RailDemoBadge';
 import { RailHeader } from '../components/rail/RailHeader';
@@ -252,6 +252,12 @@ export default function RailTrainScreen() {
             </div>
           )}
           <RailLiveCard live={live} stops={data.stops} noRun={noRun} />
+          {able3d && (
+            <button type="button" onClick={() => navigate(`/rail/train/${encodeURIComponent(train.number)}/ride`)} className="w-full min-h-14 rounded-2xl bg-gradient-to-r from-neon-purple/35 to-neon-blue/25 border border-neon-blue/40 hover:border-neon-blue/70 px-4 flex items-center gap-3 text-left">
+              <Box className="w-6 h-6 text-neon-blue shrink-0" aria-hidden />
+              <span className="flex-1 min-w-0"><span className="block text-sm font-black">{t('rideOpen')}</span><span className="block text-xs text-white/60">{t('rideOpenLine')}</span></span>
+            </button>
+          )}
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setFollowOpen(true)} aria-pressed={!!watch} className={`min-h-11 rounded-full px-4 flex items-center gap-2 text-sm font-bold ${watch ? 'bg-neon-blue/20 text-neon-blue border border-neon-blue/40' : 'bg-white/10 hover:bg-white/15'}`}>
               <Bell className="w-4 h-4" aria-hidden /> {watch ? t('following') : t('follow')}
