@@ -9,6 +9,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { MapPin, TrainFront } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
+import { RailDemoNote } from '../components/rail/RailDemoBadge';
 import { RailHeader } from '../components/rail/RailHeader';
 import { getBoard, getStation, RailApiError, type BoardRow, type StationRow, type StationTrain } from '../lib/railApi';
 // 2.5D round 6: the next hours on a flat track (no 3D), shown on every device.
@@ -73,6 +74,7 @@ export default function RailStationScreen() {
       {!err && !data && <p className="px-4 py-8 text-center text-white/60 text-sm" role="status">…</p>}
       {data && (
         <main className="px-4 pt-3 flex flex-col gap-3">
+          {data.station.demo && <RailDemoNote />}
           <section aria-label={t('board', { n: BOARD_HOURS })} className="rounded-3xl bg-white/[0.03] border border-white/10 p-3">
             <h2 className="text-xs uppercase tracking-wider text-white/50 mb-2">{t('board', { n: BOARD_HOURS })}</h2>
             {board === null && <div className="h-16 rounded-2xl bg-white/5 animate-pulse" role="status" />}
