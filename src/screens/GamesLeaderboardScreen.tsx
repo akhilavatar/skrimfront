@@ -50,7 +50,6 @@ const GAMES_INFO: Record<string, { title: string, icon: string }> = {
     "localtrain": { title: "Local Train Rush · stations", icon: "🚆" },
     "bullettrain": { title: "Bullet Train Sprint · stations", icon: "🚄" },
     "ghatroad": { title: "Ghat Road Rider · rides", icon: "🏍️" },
-    "autowala": { title: "Auto Wala · shifts", icon: "🛺" },
     "chandrayaan": { title: "Chandrayaan Rover Run · drives", icon: "🌕" }
 };
 
