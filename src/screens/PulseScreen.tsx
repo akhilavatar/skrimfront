@@ -93,6 +93,7 @@ import { incrementStat } from '../lib/mock/achievementEngine';
 import { getSparks } from '../lib/mock/mockServices';
 import { hideItem, listHiddenIds } from '../lib/repostsApi';
 import { assembleFeed, getDefaultMood, MOODS, SPARK_MOODS, ALL_MOODS, postMatchesMood, MOCK_USERS, VELOCITY_MAP, generateSinglePost, calculateSkrimScore, getVibeTemperature, resolveMyUserId } from '../lib/mock/skrimAlgorithm';
+import { takePendingPostFile } from '../lib/postHandoff';
 import { SparkRow } from '../components/SparkRow';
 import { SparkViewer } from '../components/SparkViewer';
 import { SparkCreator } from '../components/SparkCreator';
@@ -2552,6 +2553,18 @@ function PulseCreateSheet({ isOpen, onClose, currentUser, onPost, onSchedule, dr
       setIsReading(false);
     });
   };
+
+  // A picture handed over by another screen (Skrim Rail's travel card) when the composer opens.
+  useEffect(() => {
+    if (!isOpen || draft) return;
+    const handed = takePendingPostFile('post');
+    if (!handed) return;
+    const list = new DataTransfer();
+    list.items.add(handed.file);
+    handleFiles(list.files);
+    if (handed.caption) setText(handed.caption);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens
+  }, [isOpen]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     handleFiles(e.target.files);
