@@ -7,6 +7,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowDownUp, MapPin, TrainFront, X } from 'lucide-react';
 import { RailDemoBadge } from '../components/rail/RailDemoBadge';
 import { RailHeader } from '../components/rail/RailHeader';
+import { RailOldNote } from '../components/rail/RailOldData';
 import { getBetween, searchRail, type BetweenTrain, type StationRow } from '../lib/railApi';
 import { durationParts, nightsBetween, todayAndNext, typesIn } from '../lib/rail/between';
 import { useT } from '../lib/rail/i18n';
@@ -104,6 +105,7 @@ export default function RailBetweenScreen() {
           <button type="button" aria-pressed={date === tomorrow} onClick={() => set({ date: tomorrow })} className={chip(date === tomorrow)}>{t('btTomorrow')}</button>
           <input type="date" value={date} onChange={(e) => set({ date: e.target.value })} aria-label={t('btDate')} className="min-h-11 rounded-full bg-white/5 border border-white/10 px-3 text-sm [color-scheme:dark]" />
         </div>
+        {shown.find((x) => x.oldSince) && <RailOldNote oldSince={shown.find((x) => x.oldSince)!.oldSince!} />}
         {err && <p role="alert" className="text-sm text-amber-200">{err}</p>}
         {from && to && !trains && !err && <div className="h-28 rounded-3xl bg-white/5 animate-pulse" role="status" />}
         {trains && trains.length === 0 && <p className="text-sm text-white/60">{t('btNone')}</p>}

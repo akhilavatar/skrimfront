@@ -31,6 +31,7 @@ import { getSavedTrain, saveRoute, saveTrain } from '../lib/rail/offlineStore';
 import { offlineLive } from '../lib/rail/offlineLive';
 import { RailFollowSheet } from '../components/rail/RailFollowSheet';
 import { RailJourneyShareSheet } from '../components/rail/RailJourneyShareSheet';
+import { RailOldNote, RailTimeWrong } from '../components/rail/RailOldData';
 import { RailLiveCard } from '../components/rail/RailLiveCard';
 import { RailShareSheet } from '../components/rail/RailShareSheet';
 import { RailSharingBar, useRailSharing } from '../components/rail/RailSharingBar';
@@ -242,6 +243,7 @@ export default function RailTrainScreen() {
       {data && train && (
         <main className="px-4 pt-3 flex flex-col gap-3" data-rail-train={train.number}>
           {train.demo && <RailDemoNote />}
+          {train.oldSince && <RailOldNote oldSince={train.oldSince} />}
           {savedAt !== null && (
             <p role="note" className="rounded-2xl bg-amber-400/10 border border-amber-300/30 px-3 py-2 text-xs text-amber-100">{t('savedCopy', { d: new Date(savedAt).toLocaleDateString(lang) })}</p>
           )}
@@ -257,6 +259,7 @@ export default function RailTrainScreen() {
             </div>
           )}
           <RailLiveCard live={live} stops={data.stops} noRun={noRun} />
+          <RailTimeWrong trainNumber={train.number} stops={data.stops} />
           {able3d && (
             <button type="button" onClick={() => navigate(`/rail/train/${encodeURIComponent(train.number)}/ride`)} className="w-full min-h-14 rounded-2xl bg-gradient-to-r from-neon-purple/35 to-neon-blue/25 border border-neon-blue/40 hover:border-neon-blue/70 px-4 flex items-center gap-3 text-left">
               <Box className="w-6 h-6 text-neon-blue shrink-0" aria-hidden />

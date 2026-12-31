@@ -53,6 +53,7 @@ export function RailMyData() {
     ['md_follows', data.follows],
     ['tlTrips', data.trips ?? 0],
     ['khTitle', data.games ?? 0],
+    ['md_timeIssues', data.timeIssues ?? 0],
   ];
   const empty = rows.every(([, n]) => n === 0);
   return (
