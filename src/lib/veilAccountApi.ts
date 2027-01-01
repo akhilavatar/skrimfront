@@ -18,12 +18,12 @@ async function call(method: string, path: string, body?: unknown): Promise<{ ok:
   return { ok: res.ok && data?.success !== false, status: res.status, data };
 }
 
-export interface VeilAccount { hasPin: boolean; hasDecoy: boolean; settings: Record<string, any> | null; settingsUpdatedAt: string | null; veilName: string | null; veilAvatar: string | null }
+export interface VeilAccount { hasPin: boolean; hasDecoy: boolean; settings: Record<string, any> | null; settingsUpdatedAt: string | null; veilName: string | null; veilAvatar: string | null; wipeAfterDays: number | null; lastWipedAt: string | null }
 
 export async function getVeilAccount(): Promise<VeilAccount> {
   const r = await call('GET', '/veil/account');
   if (!r.ok) throw new Error(r.data?.error || `GET /veil/account failed: HTTP ${r.status}`);
-  return { hasPin: !!r.data.hasPin, hasDecoy: !!r.data.hasDecoy, settings: r.data.settings ?? null, settingsUpdatedAt: r.data.settingsUpdatedAt ?? null, veilName: r.data.veilName ?? null, veilAvatar: r.data.veilAvatar ?? null };
+  return { hasPin: !!r.data.hasPin, hasDecoy: !!r.data.hasDecoy, settings: r.data.settings ?? null, settingsUpdatedAt: r.data.settingsUpdatedAt ?? null, veilName: r.data.veilName ?? null, veilAvatar: r.data.veilAvatar ?? null, wipeAfterDays: typeof r.data.wipeAfterDays === 'number' ? r.data.wipeAfterDays : null, lastWipedAt: r.data.lastWipedAt ?? null };
 }
 
 /** 'real' | 'decoy' | null, or 'limited' when there were too many tries. */
@@ -54,7 +54,17 @@ export async function saveVeilSettingsOnServer(settings: Record<string, any>): P
 export async function saveVeilIdentityOnServer(name: string | null, avatar: string | null): Promise<{ ok: true; veilName: string | null; veilAvatar: string | null } | { ok: false; message: string }> {
   const r = await call('PUT', '/veil/identity', { name, avatar });
   if (!r.ok) return { ok: false, message: r.status === 429 ? 'Too many changes. Try again in a few minutes.' : (r.data?.error || "Couldn't save your Veil name.") };
-  return { ok: true, veilName: r.data.veilName ?? null, veilAvatar: r.data.veilAvatar ?? null };
+  return { ok: true, veilName: r.data.veilName ?? null, veilAvatar: r.data.veilAvatar ?? null, wipeAfterDays: typeof r.data.wipeAfterDays === 'number' ? r.data.wipeAfterDays : null, lastWipedAt: r.data.lastWipedAt ?? null };
+}
+
+/** Connect & Veil round 5: Veil was opened with the real PIN or passkey (never the decoy). Restarts the safety-wipe clock. */
+export async function markVeilOpenedOnServer(): Promise<void> {
+  await call('POST', '/veil/opened').catch(() => { /* offline: the next open counts */ });
+}
+
+/** Connect & Veil round 5: safety wipe after 3 / 7 / 14 / 30 days without opening Veil, or off (null). */
+export async function saveSafetyWipeOnServer(days: number | null): Promise<boolean> {
+  return (await call('PUT', '/veil/safety-wipe', { days })).ok;
 }
 
 /** "Clear all Veil data" on the server: ends every Veil chat, cancels invites, deletes waiting messages and the saved PIN/settings. */

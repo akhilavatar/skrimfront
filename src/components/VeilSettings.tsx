@@ -2,12 +2,12 @@ import { formatClock } from '../lib/timeFormat';
 import { VeilIdentitySheet } from './VeilIdentitySheet';
 import React, { useState, useEffect, useRef } from 'react';
 import { saveVeilSettings } from '../lib/veilSettings';
-import { clearAllVeilDataOnServer } from '../lib/veilAccountApi';
-import { clearAllVeilMessages } from '../lib/veilMessageStore';
+import { clearAllVeilDataOnServer, getVeilAccount, saveSafetyWipeOnServer } from '../lib/veilAccountApi';
+import { clearVeilOnThisDevice, VEIL_WIPE_CHOICES, wipeLabel } from '../lib/veil/safetyWipe';
 import { motion, AnimatePresence } from 'motion/react';
 import { Shield, Trash2, CheckCircle, Clock, Lock, X, Fingerprint, Plus, AlertTriangle, ChevronLeft } from 'lucide-react';
 import { VeilSignal } from './VeilSignalManager';
-import { hasVeilDecoyPin, verifyVeilPin, setVeilPin, setVeilDecoyPin, clearVeilPins } from '../lib/veilLock';
+import { hasVeilDecoyPin, verifyVeilPin, setVeilPin, setVeilDecoyPin } from '../lib/veilLock';
 import {
   getRegistrationOptions,
   verifyRegistration,
@@ -130,7 +130,23 @@ export function VeilSettings({ onClose, isDecoyMode = false }: VeilSettingsProps
     }
   };
 
-  const [bottomSheet, setBottomSheet] = useState<'inactivity' | 'destruct' | 'recloak' | null>(null);
+  const [bottomSheet, setBottomSheet] = useState<'inactivity' | 'destruct' | 'recloak' | 'wipe' | null>(null);
+
+  // Connect & Veil round 5: safety wipe (saved on the server, which does the wipe).
+  const [wipeDays, setWipeDays] = useState<number | null>(null);
+  const [wipeError, setWipeError] = useState<string | null>(null);
+  useEffect(() => {
+    if (isDecoyMode) return;
+    let cancelled = false;
+    getVeilAccount().then((a) => { if (!cancelled) setWipeDays(a.wipeAfterDays); }).catch(() => { /* offline */ });
+    return () => { cancelled = true; };
+  }, [isDecoyMode]);
+  const chooseWipe = async (days: number | null) => {
+    setBottomSheet(null);
+    setWipeError(null);
+    if (await saveSafetyWipeOnServer(days)) setWipeDays(days);
+    else setWipeError("Couldn't save the safety wipe. Check your connection and try again.");
+  };
 
   const screens = {
     main: <MainSettingsScreen
@@ -143,6 +159,8 @@ export function VeilSettings({ onClose, isDecoyMode = false }: VeilSettingsProps
             panicLockEnabled={panicLockEnabled}
             onTogglePanicLock={handleTogglePanicLock}
             biometricCredentialCount={biometricCredentialCount}
+            wipeDays={wipeDays}
+            wipeError={wipeError}
           />,
     change_pin: <ChangePinScreen
                   settings={settings}
@@ -224,6 +242,15 @@ export function VeilSettings({ onClose, isDecoyMode = false }: VeilSettingsProps
             onClose={() => setBottomSheet(null)}
           />
         )}
+        {bottomSheet === 'wipe' && (
+          <SelectionSheet
+            title="SAFETY WIPE"
+            options={VEIL_WIPE_CHOICES.map((c) => ({ label: c.label, value: c.value }))}
+            currentValue={wipeDays}
+            onSelect={(val) => { void chooseWipe(val as number | null); }}
+            onClose={() => setBottomSheet(null)}
+          />
+        )}
         {bottomSheet === 'recloak' && (
           <SelectionSheet 
             title="AUTO-RECLOAK TIMER"
@@ -246,7 +273,7 @@ export function VeilSettings({ onClose, isDecoyMode = false }: VeilSettingsProps
 // ==========================================
 // MAIN SETTINGS SCREEN
 // ==========================================
-function MainSettingsScreen({ settings, updateSetting, onClose, openScreen, openSheet, isDecoyMode, panicLockEnabled, onTogglePanicLock, biometricCredentialCount }: any) {
+function MainSettingsScreen({ settings, updateSetting, onClose, openScreen, openSheet, isDecoyMode, panicLockEnabled, onTogglePanicLock, biometricCredentialCount, wipeDays, wipeError }: any) {
   // Connect & Veil round 4: Veil name and avatar.
   const [identityOpen, setIdentityOpen] = useState(false);
   const allShieldsActive = settings.autoLock.onBackground && settings.autoLock.onTabSwitch && settings.autoLock.inactivityMinutes && panicLockEnabled; // Drafts are always non-persisted (see chatLock.ts's own doc comment) — panic lock now reflects the real setting instead of always assuming "on"
@@ -296,6 +323,13 @@ function MainSettingsScreen({ settings, updateSetting, onClose, openScreen, open
         <ToggleRow label="Lock on background" value={settings.autoLock.onBackground} onChange={(v) => updateSetting('autoLock', 'onBackground', v)} />
         <ToggleRow label="Lock on tab switch" value={settings.autoLock.onTabSwitch} onChange={(v) => updateSetting('autoLock', 'onTabSwitch', v)} />
         <Row label="Inactivity timer" right={<Value label={settings.autoLock.inactivityMinutes ? `${settings.autoLock.inactivityMinutes}m` : 'OFF'} />} onClick={() => openSheet('inactivity')} />
+        {!isDecoyMode && (<>
+          <Row label="Safety wipe" right={<Value label={wipeLabel(wipeDays)} />} onClick={() => openSheet('wipe')} />
+          <p className="px-4 pt-1 pb-2 text-[11px] text-skrim-muted leading-snug" data-testid="veil-safety-wipe-note">
+            If you don't open Veil with your real PIN for this long, Veil is wiped: your Veil chats end for both people, and messages, invites and your Veil PIN are deleted on every phone. The decoy PIN doesn't count as opening.
+          </p>
+          {wipeError && <p className="px-4 pb-2 text-[12px] text-[#FF3B3B]" role="alert">{wipeError}</p>}
+        </>)}
 
         {/* MESSAGES */}
         <SectionHeader title="M E S S A G E S" />
@@ -683,13 +717,8 @@ function ClearDataScreen({ onClose }: any) {
       setClearError(err?.message || "Couldn't reach the server. Nothing was deleted — try again.");
       return;
     }
-    await clearAllVeilMessages();
-    clearVeilPins();
-    try {
-      for (const k of ['veil_auth_temp', 'veil_settings', 'veil_settings_updated_at', 'veil_signals', 'veil_signals_history', 'veil_setup_complete', 'veil_conversation_prefs', 'veil_stealth_enabled']) {
-        localStorage.removeItem(k);
-      }
-    } catch { /* ignore */ }
+    // Round 5: the same local clear the safety wipe uses.
+    await clearVeilOnThisDevice();
     setStep(3);
   };
 
