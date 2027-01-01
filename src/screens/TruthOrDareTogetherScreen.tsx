@@ -23,9 +23,13 @@ import { amAdult } from '../lib/truthdare/partyApi';
 import { addOwnPrompt, parseOwnPrompts, OWN_MAX_LEN, type OwnPrompts } from '../lib/truthdare/ownPrompts';
 import { loadBank } from '../lib/truthdare/loadBank';
 import { deckOf, PACK_KEY, PACK_LABEL, savedTogetherPack, TOGETHER_PACKS, type TogetherPack } from '../lib/truthdare/together';
+import { TodWheel, type WheelSpin } from '../components/truthdare/TodWheel';
+import { flickPower, spinTarget } from '../lib/truthdare/wheelSpin';
+import { newScores, scoreTurn, ranking, DOUBLE_AFTER, PARTY_POINTS, WIN_AT, type PartyScores, type TurnResult } from '../lib/truthdare/partyScore';
+import { sfx } from '../lib/truthdare/ui';
 import type { P } from '../lib/truthdare/bank';
 
-type GameState = 'SETUP' | 'WHEEL' | 'CHOICE' | 'CARD';
+type GameState = 'SETUP' | 'WHEEL' | 'CHOICE' | 'CARD' | 'WINNER';
 type CardType = 'TRUTH' | 'DARE';
 
 type Player = {
@@ -94,9 +98,16 @@ export default function TruthOrDareTogetherScreen() {
   const removeOwn = (kind: 'truths' | 'dares', i: number) => saveOwn({ ...own, [kind]: own[kind].filter((_, j) => j !== i) });
 
   // Wheel State
-  const [rotation, setRotation] = useState(0);
+  // Jan 2027: a 3D wheel you flick, and scores to play for (lib/truthdare/partyScore.ts).
+  const [spin, setSpin] = useState<WheelSpin | null>(null);
+  const [restAt, setRestAt] = useState(0); // where the wheel stopped last (it reopens there)
+  const spinIdRef = useRef(0);
   const [isSpinning, setIsSpinning] = useState(false);
   const [selectedPlayer, setSelectedPlayer] = useState<Player | null>(null);
+  const [landed, setLanded] = useState<number | null>(null);
+  const [scores, setScores] = useState<PartyScores>(() => newScores(2));
+  const [lastTurn, setLastTurn] = useState<{ who: string; gained: number; usedDouble: boolean; earnedDouble: boolean } | null>(null);
+  const spinTargetRef = useRef<number>(-1);
   
   // Card State
   const [cardType, setCardType] = useState<CardType>('TRUTH');
@@ -144,41 +155,36 @@ export default function TruthOrDareTogetherScreen() {
     if (players.length >= 2 && deckReady) {
       setUsedTruths(new Set());
       setUsedDares(new Set());
+      setScores(newScores(players.length));
+      setLastTurn(null); setSelectedPlayer(null); setLanded(null);
       setGameState('WHEEL');
     }
   };
 
-  const spinWheel = () => {
-    if (isSpinning) return;
+  /** Spin (a tap or a flick of the wheel): the landing name is picked now, the wheel eases out onto it. */
+  const spinWheel = (pxPerMs = 0) => {
+    if (isSpinning || players.length < 2) return;
+    const index = Math.floor(Math.random() * players.length);
+    const { turns, ms } = flickPower(pxPerMs);
+    const from = restAt;
+    spinTargetRef.current = index;
     setIsSpinning(true);
     setSelectedPlayer(null);
-
-    // Random rotations + minimum 5 full spins
-    const spinTo = rotation + (360 * 5) + Math.random() * 360;
-    setRotation(spinTo);
-
-    setTimeout(() => {
-      setIsSpinning(false);
-      // Calculate winner mapping rotation
-      const normalizedRotation = spinTo % 360;
-      const sliceAngle = 360 / players.length;
-      // The pointer is at the top (0 degrees). 
-      // Need to adjust for rotation offset.
-      // Easiest is to find which slice falls in the (360 - normalizedRotation) angle
-      const pointerAngle = (360 - normalizedRotation + sliceAngle / 2) % 360;
-      let winnerIndex = Math.floor(pointerAngle / sliceAngle);
-      winnerIndex = (players.length - winnerIndex) % players.length; // array ordering vs visual ordering
-      
-      const winner = players[winnerIndex];
-      setSelectedPlayer(winner);
-      
-      navigator.vibrate?.([200, 100, 200]);
-      
-      setTimeout(() => {
-        setGameState('CHOICE');
-      }, 1500);
-
-    }, 4000); // matches animation duration
+    setLanded(null);
+    setLastTurn(null);
+    sfx.play('dice');
+    spinIdRef.current += 1;
+    setSpin({ id: spinIdRef.current, to: spinTarget(from, index, players.length, turns, Math.random()), ms });
+  };
+  const onLanded = (index: number) => {
+    const winner = players[index] ?? players[spinTargetRef.current];
+    setIsSpinning(false);
+    if (spin) setRestAt(spin.to);
+    setSpin(null); // done: a wheel shown again later must not replay it
+    setLanded(index);
+    setSelectedPlayer(winner ?? null);
+    sfx.play('star');
+    confetti({ origin: { y: 0.55 }, particleCount: 60, spread: 70, colors: [winner?.color ?? '#facc15', '#ffffff', '#facc15'] });
   };
 
   const drawPrompt = (type: CardType) => {
@@ -225,97 +231,36 @@ export default function TruthOrDareTogetherScreen() {
     }, 400); // wait for initial render then flip
   };
 
-  const nextTurn = () => {
+  /** The turn's result: answered / done scores, chicken out loses a point. Prompts completed still count for the party best. */
+  const finishTurn = (result: TurnResult) => {
     setIsFlipped(false);
-    setScore(s => s + 1);
-    const newScore = score + 1;
-    saveGameScore('truthdare', newScore, currentUser?.name || currentUser?.username || 'You', currentUser?.avatar);
-    
-    const savedBest = parseInt(localStorage.getItem(perUserKey('truthdare_best')) || '0', 10);
-    if (newScore > savedBest) {
-      localStorage.setItem(perUserKey('truthdare_best'), newScore.toString());
+    const who = selectedPlayer ? players.findIndex((p) => p.id === selectedPlayer.id) : -1;
+    const r = who >= 0 ? scoreTurn(scores, who, result) : null;
+    if (r) { setScores(r.scores); setLastTurn({ who: selectedPlayer!.name, gained: r.gained, usedDouble: r.usedDouble, earnedDouble: r.earnedDouble }); }
+    if (result === 'chicken') sfx.play('mud'); else sfx.play(r?.usedDouble || r?.earnedDouble ? 'six' : 'hop');
+    if (result !== 'chicken') {
+      const newScore = score + 1;
+      setScore(newScore);
+      saveGameScore('truthdare', newScore, currentUser?.name || currentUser?.username || 'You', currentUser?.avatar);
+      const savedBest = parseInt(localStorage.getItem(perUserKey('truthdare_best')) || '0', 10);
+      if (newScore > savedBest) {
+        localStorage.setItem(perUserKey('truthdare_best'), newScore.toString());
         pushClassicBest('truthdare', newScore);
-      setBestScore(newScore);
+        setBestScore(newScore);
+      }
     }
-
     setTimeout(() => {
-      setGameState('WHEEL');
       setSelectedPlayer(null);
+      setLanded(null);
+      if (r?.scores.winner !== null && r?.scores.winner !== undefined) {
+        sfx.play('win');
+        confetti({ particleCount: 160, spread: 100, origin: { y: 0.6 } });
+        setGameState('WINNER');
+      } else setGameState('WHEEL');
     }, 400);
   };
-
-  // SVG Wheel Rendering
-  const renderWheel = () => {
-    const size = 300;
-    const center = size / 2;
-    const radius = size / 2;
-    const sliceAngle = 360 / players.length;
-
-    return (
-      <div className="relative" style={{ width: size, height: size }}>
-        {/* Pointer */}
-        <div className="absolute top-0 left-1/2 -ml-4 -mt-8 z-20 drop-shadow-xl flex flex-col items-center">
-            <div className="w-8 h-8 bg-white rounded-full flex items-center justify-center shadow-md border-4 border-amber-300">
-                <div className="w-3 h-3 bg-red-500 rounded-full" />
-            </div>
-            <div className="w-0 h-0 border-l-[10px] border-r-[10px] border-t-[20px] border-l-transparent border-r-transparent border-t-white -mt-1" />
-        </div>
-
-        <motion.div 
-          className="w-full h-full rounded-full border-4 border-white/20 shadow-2xl overflow-hidden"
-          animate={{ rotate: rotation }}
-          transition={{ duration: 4, ease: [0.1, 0.8, 0.1, 1] }}
-          style={{ transformOrigin: 'center center' }}
-        >
-          <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-            {players.map((player, index) => {
-              const startAngle = (index * sliceAngle * Math.PI) / 180;
-              const endAngle = ((index + 1) * sliceAngle * Math.PI) / 180;
-              const x1 = center + radius * Math.cos(startAngle);
-              const y1 = center + radius * Math.sin(startAngle);
-              const x2 = center + radius * Math.cos(endAngle);
-              const y2 = center + radius * Math.sin(endAngle);
-              const largeArcFlag = sliceAngle > 180 ? 1 : 0;
-              
-              // Text positioning
-              const midAngle = startAngle + (sliceAngle * Math.PI) / 360;
-              const textR = radius * 0.6;
-              const textX = center + textR * Math.cos(midAngle);
-              const textY = center + textR * Math.sin(midAngle);
-              const textRotate = (midAngle * 180 / Math.PI) + 90; // adjust text rotation
-
-              return (
-                <g key={player.id}>
-                  <path
-                    d={`M ${center} ${center} L ${x1} ${y1} A ${radius} ${radius} 0 ${largeArcFlag} 1 ${x2} ${y2} Z`}
-                    fill={player.color}
-                    stroke="rgba(0,0,0,0.1)"
-                    strokeWidth="2"
-                  />
-                  <text
-                    x={textX}
-                    y={textY}
-                    fill="white"
-                    fontSize="18"
-                    fontWeight="bold"
-                    textAnchor="middle"
-                    transform={`rotate(${textRotate}, ${textX}, ${textY})`}
-                    className="drop-shadow-md"
-                  >
-                    {player.name}
-                  </text>
-                </g>
-              );
-            })}
-            <circle cx={center} cy={center} r={radius * 0.15} fill="#1f2937" stroke="white" strokeWidth="3" />
-          </svg>
-        </motion.div>
-        
-        {/* Glow behind wheel */}
-        <div className="absolute inset-x-0 -bottom-10 h-20 bg-indigo-500/20 blur-[50px] pointer-events-none" />
-      </div>
-    );
-  };
+  const nextTurn = () => finishTurn(cardType === 'TRUTH' ? 'truth' : 'dare');
+  const playAgain = () => { setScores(newScores(players.length)); setLastTurn(null); setSelectedPlayer(null); setLanded(null); setGameState('WHEEL'); };
 
   return (
     <div className="flex flex-col h-full bg-[#0B0F19] text-white font-sans overflow-hidden select-none">
@@ -325,7 +270,8 @@ export default function TruthOrDareTogetherScreen() {
         <button aria-label="Back" onClick={() => {
           if (gameState === 'WHEEL') setGameState('SETUP');
           else if (gameState === 'CHOICE') setGameState('WHEEL');
-          else if (gameState === 'CARD') { nextTurn(); }
+          else if (gameState === 'CARD') { setIsFlipped(false); setSelectedPlayer(null); setLanded(null); setGameState('WHEEL'); } // skipped: no points
+          else if (gameState === 'WINNER') setGameState('SETUP');
           else if (['classic', 'together'].some((k) => new URLSearchParams(window.location.search).get(k) === '1')) navigate('/games/truthdare', { replace: true });
           else navigate(-1);
         }} className="min-w-11 min-h-11 inline-flex items-center justify-center p-2 -ml-2 text-white/70 hover:text-white transition">
@@ -472,44 +418,89 @@ export default function TruthOrDareTogetherScreen() {
 
         {/* === WHEEL STATE === */}
         {gameState === 'WHEEL' && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col flex-1 items-center justify-center max-w-lg mx-auto w-full p-4 relative">
-             <h2 className="text-3xl font-black mb-10 text-center bg-clip-text text-transparent bg-gradient-to-r from-amber-400 to-orange-500 pb-2">
-               {selectedPlayer ? "We have a winner!" : "Spin the wheel..."}
-             </h2>
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col flex-1 items-center max-w-lg mx-auto w-full p-4 relative">
+            {/* Jan 2027: scores to play for — first to WIN_AT wins. */}
+            <div className="w-full flex flex-wrap justify-center gap-1.5 mb-3" data-testid="tod-party-scores">
+              {players.map((p, i) => {
+                const sc = scores.players[i];
+                return (
+                  <div key={p.id} className={`flex items-center gap-1.5 rounded-full pl-2 pr-2.5 py-1 border text-xs font-bold ${selectedPlayer?.id === p.id ? 'border-amber-300 bg-amber-400/15' : 'border-white/10 bg-white/5'}`}>
+                    <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: p.color }} />
+                    <span className="max-w-[80px] truncate">{p.name}</span>
+                    <span className="text-amber-200 font-black">{sc?.score ?? 0}</span>
+                    {sc && sc.streak >= 2 && <span title="Dares in a row">🔥{sc.streak}</span>}
+                    {sc?.double && <span className="text-[10px] font-black text-fuchsia-200 bg-fuchsia-500/30 rounded px-1">2×</span>}
+                  </div>
+                );
+              })}
+            </div>
+            <p className="text-white/50 text-[11px] mb-1">First to {WIN_AT} wins · truth +{PARTY_POINTS.truth} · dare +{PARTY_POINTS.dare} · chicken {PARTY_POINTS.chicken} · {DOUBLE_AFTER} dares in a row = Double Dare</p>
+            {lastTurn && !isSpinning && !selectedPlayer && (
+              <motion.p initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="text-sm font-bold text-center mb-1" role="status">
+                {lastTurn.who} {lastTurn.gained > 0 ? `+${lastTurn.gained}` : lastTurn.gained < 0 ? `${lastTurn.gained}` : '±0'}
+                {lastTurn.usedDouble ? ' · Double Dare!' : ''}{lastTurn.earnedDouble ? ' · 🔥 Double Dare earned: the next dare counts twice' : ''}
+              </motion.p>
+            )}
+            <h2 className="text-2xl font-black mb-2 text-center bg-clip-text text-transparent bg-gradient-to-r from-amber-400 to-orange-500 pb-1">
+              {isSpinning ? 'Round and round…' : selectedPlayer ? `${selectedPlayer.name}!` : 'Flick the wheel or tap Spin'}
+            </h2>
 
-             <div className="flex-1 flex flex-col items-center justify-center -mt-10">
-               {renderWheel()}
-             </div>
+            <div className="flex-1 flex flex-col items-center justify-center">
+              <TodWheel names={players.map((p) => p.name)} colors={players.map((p) => p.color)} spin={spin} onLanded={onLanded}
+                onFlick={(v) => spinWheel(v)} canFlick={!isSpinning && !selectedPlayer} winner={landed} startAt={restAt} />
+            </div>
 
-             <AnimatePresence>
-               {selectedPlayer ? (
-                 <motion.div 
-                   initial={{ opacity: 0, y: 50, scale: 0.9 }}
-                   animate={{ opacity: 1, y: 0, scale: 1 }}
-                   className="absolute bottom-10 inset-x-4 bg-white/10 backdrop-blur-md border border-white/20 p-6 rounded-3xl flex flex-col items-center shadow-2xl"
-                 >
-                   <div className="text-xl text-white/80 font-bold mb-2">It's</div>
-                   <div className="text-4xl font-black mb-6" style={{ color: selectedPlayer.color }}>{selectedPlayer.name}'s turn!</div>
-                   <button 
-                     onClick={() => setGameState('CHOICE')}
-                     className="w-full bg-white text-black py-4 rounded-xl font-black text-lg active:scale-95 transition-transform"
-                   >
-                     Make a Choice
-                   </button>
-                 </motion.div>
-               ) : (
-                 <motion.button 
-                   initial={{ opacity: 0, scale: 0.8 }}
-                   animate={{ opacity: 1, scale: 1 }}
-                   exit={{ opacity: 0, scale: 0.8 }}
-                   onClick={spinWheel}
-                   disabled={isSpinning}
-                   className="absolute bottom-10 px-12 py-5 rounded-full font-black text-2xl text-white shadow-[0_0_30px_rgba(255,255,255,0.3)] border-2 border-white/50 disabled:opacity-50 transition-all active:scale-95 bg-white/10 backdrop-blur-sm hover:bg-white/20"
-                 >
-                   SPIN
-                 </motion.button>
-               )}
-             </AnimatePresence>
+            <AnimatePresence>
+              {selectedPlayer ? (
+                <motion.div
+                  initial={{ opacity: 0, y: 50, scale: 0.9 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  className="w-full mt-4 bg-white/10 backdrop-blur-md border border-white/20 p-5 rounded-3xl flex flex-col items-center shadow-2xl"
+                >
+                  <div className="text-3xl font-black mb-1" style={{ color: selectedPlayer.color }}>{selectedPlayer.name}'s turn!</div>
+                  {scores.players[players.findIndex((p) => p.id === selectedPlayer.id)]?.double && <p className="text-xs font-bold text-fuchsia-200 mb-2">🔥 Double Dare ready: a dare counts {PARTY_POINTS.dare * 2}</p>}
+                  <button
+                    onClick={() => setGameState('CHOICE')}
+                    className="w-full mt-2 bg-white text-black py-4 rounded-xl font-black text-lg active:scale-95 transition-transform"
+                  >
+                    Truth or Dare?
+                  </button>
+                </motion.div>
+              ) : (
+                <motion.button
+                  initial={{ opacity: 0, scale: 0.8 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.8 }}
+                  onClick={() => spinWheel(0)}
+                  disabled={isSpinning}
+                  className="mt-4 px-12 py-5 rounded-full font-black text-2xl text-white shadow-[0_0_30px_rgba(251,191,36,0.35)] border-2 border-amber-300/60 disabled:opacity-50 transition-all active:scale-95 bg-gradient-to-r from-amber-500/30 to-pink-500/30 backdrop-blur-sm"
+                >
+                  SPIN
+                </motion.button>
+              )}
+            </AnimatePresence>
+          </motion.div>
+        )}
+
+        {/* === WINNER === */}
+        {gameState === 'WINNER' && scores.winner !== null && (
+          <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="flex flex-col flex-1 items-center justify-center p-6 max-w-sm mx-auto w-full text-center" data-testid="tod-party-winner">
+            <div className="text-6xl mb-2">🏆</div>
+            <p className="text-white/60 font-bold">First to {WIN_AT}!</p>
+            <p className="text-4xl font-black mb-6" style={{ color: players[scores.winner]?.color }}>{players[scores.winner]?.name} wins</p>
+            <ol className="w-full space-y-1.5 mb-6 text-left">
+              {ranking(scores).map((i, place) => (
+                <li key={players[i]?.id ?? i} className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-xl px-3 py-2">
+                  <span className="w-5 text-white/50 font-black">{place + 1}</span>
+                  <span className="w-3 h-3 rounded-full" style={{ backgroundColor: players[i]?.color }} />
+                  <span className="flex-1 font-bold truncate">{players[i]?.name}</span>
+                  <span className="text-xs text-white/50">{scores.players[i].dares} dares · best streak {scores.players[i].best}</span>
+                  <span className="font-black text-amber-200 w-8 text-right">{scores.players[i].score}</span>
+                </li>
+              ))}
+            </ol>
+            <button onClick={playAgain} className="w-full bg-white text-black py-4 rounded-xl font-black text-lg active:scale-95">Play again</button>
+            <button onClick={() => setGameState('SETUP')} className="w-full mt-2 py-3 rounded-xl font-bold text-white/70 border border-white/15">Change players or pack</button>
           </motion.div>
         )}
 
@@ -592,14 +583,14 @@ export default function TruthOrDareTogetherScreen() {
                     onClick={nextTurn}
                     className="w-full bg-white text-black py-4 rounded-xl font-black text-lg active:scale-95 transition-transform shadow-[0_0_20px_rgba(255,255,255,0.2)]"
                   >
-                    Done ✓
+                    {cardType === 'TRUTH' ? `Answered ✓  +${PARTY_POINTS.truth}` : `Dare done ✓  +${PARTY_POINTS.dare * (scores.players[players.findIndex((p) => p.id === selectedPlayer.id)]?.double ? 2 : 1)}`}
                   </button>
-                  {cardType === 'DARE' && (
+                  {(
                     <button 
-                      onClick={nextTurn}
+                      onClick={() => finishTurn('chicken')}
                       className="w-full bg-transparent border border-white/20 text-white/70 hover:bg-white/10 hover:text-white py-4 rounded-xl font-bold text-lg active:scale-95 transition-colors"
                     >
-                      Skip 😅
+                      Chicken out 🐔  {PARTY_POINTS.chicken}
                     </button>
                   )}
                 </motion.div>

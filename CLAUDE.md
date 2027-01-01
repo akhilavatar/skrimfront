@@ -263,5 +263,9 @@ docker compose -f docker-compose.local.yml up --build
   `_family` / `_couples`). Same difficulty curve, own goals and bots (engine `PACK_SALT`, both copies). Eased
   levels are per pack (`levelFixes.ts` EASED_BY_PACK), from a full 10,000-level sweep of every pack. Score
   submits send `pack`; coins are paid in every pack. Spot: a wrong tap costs 1 s (`SPOT_MISS_COST`), not the dare.
+- Truth or Dare Together, 3D wheel (Jan 2027): `components/truthdare/TodWheel.tsx` (3D `lib/truthdare/wheel3d.ts`,
+  2D fallback; flick to spin, peg ticks with sound and buzz). The caller picks the landing slice (`wheelSpin.ts`
+  spinTarget/sliceAt) so two phones can land together. Scores in `partyScore.ts`: truth +1, dare +2, chicken −1,
+  3 dares in a row = Double Dare, first to 10 wins.
 - Truth or Dare rooms (Jan 2027): lobby has `components/truthdare/RoomQuestions.tsx` (write your own for the room,
   `roomQuestions` in partyApi); a dealt written prompt (`game.promptWritten`) shows "Written by a player · Report".
