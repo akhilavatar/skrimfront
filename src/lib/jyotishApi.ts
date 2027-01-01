@@ -1290,3 +1290,14 @@ export function getAskQuestions(): Promise<{ areas: Array<{ id: AskAreaId; label
 export async function askQuestion(profileId: string, qid: string): Promise<{ answer: AskAnswer; timeAccuracy: TimeAccuracy }> {
   return call<{ answer: AskAnswer; timeAccuracy: TimeAccuracy }>('GET', `/jyotish/profiles/${encodeURIComponent(profileId)}/ask/${encodeURIComponent(qid)}`);
 }
+export type AskBlock = 'lifespan' | 'crisis' | 'medical' | 'child_sex' | 'gambling';
+export interface AskMatchResult {
+  blocked: AskBlock | null;
+  matches: Array<{ id: string; area: AskAreaId; score: number }>;
+  areas: AskAreaId[];
+  keys: string[];
+}
+/** Round 5: the closest catalogue questions to a typed one (the text is never stored). */
+export async function matchAskQuestion(text: string, lang = getJyotishLang()): Promise<AskMatchResult> {
+  return (await call<{ match: AskMatchResult }>('POST', '/jyotish/ask/match', { text, lang })).match;
+}
