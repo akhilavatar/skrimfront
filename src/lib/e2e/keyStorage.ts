@@ -365,9 +365,15 @@ class WebCryptoKeyStorage implements KeyStorageBackend {
     let identityKeyPair = await idbGet<CryptoKeyPair>(STORE_KEYPAIRS, KEY_IDENTITY);
 
     if (!deviceId || !signingIdentityKeyPair || !identityKeyPair) {
-      deviceId = deviceId ?? randomId();
-      signingIdentityKeyPair = signingIdentityKeyPair ?? (await generateSigningIdentityKeyPair());
-      identityKeyPair = identityKeyPair ?? (await generateX25519KeyPair());
+      // Safety numbers round 1: new keys always come with a NEW deviceId.
+      // The server refuses new identity keys under an active device id
+      // (409 IDENTITY_KEY_CHANGED), and contacts' phones would see a known
+      // device swap its keys, which looks like an attack. If either key is
+      // missing, both are made fresh, as a new device.
+      const keptBoth = !!signingIdentityKeyPair && !!identityKeyPair;
+      deviceId = keptBoth && deviceId ? deviceId : randomId();
+      signingIdentityKeyPair = keptBoth && signingIdentityKeyPair ? signingIdentityKeyPair : await generateSigningIdentityKeyPair();
+      identityKeyPair = keptBoth && identityKeyPair ? identityKeyPair : await generateX25519KeyPair();
 
       await idbPut(STORE_META, META_DEVICE_ID, deviceId);
       await idbPut(STORE_KEYPAIRS, KEY_SIGNING_IDENTITY, signingIdentityKeyPair);
