@@ -22,7 +22,8 @@ import confetti from 'canvas-confetti';
 import { newFriendsGame, places, type Ev, type State } from '../lib/truthdare/engine';
 import { MODES, MODE_IDS, type Mode } from '../lib/truthdare/modes';
 import { FRIEND_AVATARS, playEvents, sfx } from '../lib/truthdare/ui';
-import { amAdult, myPartyName, party, PartyHttpError, type PartyRoom } from '../lib/truthdare/partyApi';
+import { amAdult, myPartyName, party, PartyHttpError, roomQuestions, type PartyRoom } from '../lib/truthdare/partyApi';
+import { RoomQuestionsBox } from '../components/truthdare/RoomQuestions';
 import { TodStage, hasWebGL, type ViewMode } from '../components/truthdare/TodStage';
 import { TodPanel } from '../components/truthdare/TodPanel';
 import { GameInviteModal } from '../components/GameInviteModal';
@@ -227,6 +228,8 @@ function PartyGame({ initial, onExit }: { initial: PartyRoom; onExit: () => void
               </div>
             ))}
             {active.length < 2 && <p className="text-white/50 text-xs text-center">Waiting for friends to join… (3+ is the most fun)</p>}
+            {/* Jan 2027: questions the players write for this room. */}
+            <RoomQuestionsBox roomId={room.roomId} />
             <p className="text-white/50 text-[11px] text-center">Play on a voice/video call or together in a room. Nobody has to do anything they're not comfortable with — 🐔 chicken out any time.</p>
             <HostOnly room={room} waiting={<p className="text-white/60 text-sm text-center py-2">Waiting for the host to start…</p>}>
               <ModeRounds mode={modePick} setMode={setModePick} rounds={roundsPick} setRounds={setRoundsPick} />
@@ -278,6 +281,19 @@ function PartyGame({ initial, onExit }: { initial: PartyRoom; onExit: () => void
             </AnimatePresence>
           </TodStage>
           {!over && s.phase !== 'over' && <TodPanel s={s} me={me} avatars={avatars} busy={busy} onChoose={doChoose} onDone={doDone} onChicken={doChicken} onVote={doVote} />}
+          {/* Jan 2027: a prompt a player wrote can be reported. */}
+          {!over && g.promptWritten && g.prompt && (g.phase === 'do' || g.phase === 'vote') && (
+            <p className="text-white/50 text-[11px] text-center mt-2">
+              ✍️ Written by a player ·{' '}
+              <button type="button" className="underline min-h-8" onClick={() => {
+                const pid = g.prompt?.id;
+                if (pid === undefined) return;
+                void roomQuestions.report(room.roomId, pid)
+                  .then(() => say("Reported. That player's questions are gone from this room.", 'text-amber-200'))
+                  .catch((e) => setErr((e as Error).message));
+              }}>Report</button>
+            </p>
+          )}
           {err && <p className="text-red-300 text-xs text-center mt-2">{err}</p>}
         </div>
       </div>
