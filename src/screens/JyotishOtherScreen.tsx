@@ -64,6 +64,7 @@ export default function JyotishOtherScreen() {
         </div>
       </header>
       <div className="p-4 flex flex-col gap-4">
+        <PalmEntry />
         {tab === 'numerology' && <NumerologyTab />}
         {tab === 'tarot' && <TarotTab />}
         {tab === 'vastu' && <VastuTab />}
@@ -76,6 +77,24 @@ export default function JyotishOtherScreen() {
         )}
       </div>
     </div>
+  );
+}
+
+/** Palmistry (Jan 2027): a way in to your own palm reading. */
+function PalmEntry() {
+  const navigate = useNavigate();
+  const { t: ui } = useJyotishUi();
+  const [selfId, setSelfId] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    listProfiles().then((x) => setSelfId(x.profiles.find((p) => p.relation === 'self')?.id ?? null)).catch(() => setSelfId(null));
+  }, []);
+  if (selfId === undefined) return null;
+  return (
+    <button type="button" onClick={() => navigate(selfId ? `/jyotish/kundli/${selfId}/palm` : '/jyotish')}
+      className="min-h-14 rounded-2xl bg-gradient-to-br from-pink-500/15 to-neon-purple/10 border border-white/10 p-3 text-left">
+      <span className="block text-sm font-bold">{ui('ui.other.palm', 'Palm reading')}</span>
+      <span className="block text-[11px] text-white/55">{selfId ? ui('ui.other.palm_line', 'Your hand, measured on your phone. The photo never leaves it.') : ui('ui.other.palm_need_self', 'Add your own birth profile first, then read your palm.')}</span>
+    </button>
   );
 }
 

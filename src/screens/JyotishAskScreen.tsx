@@ -18,7 +18,7 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Clock, HeartHandshake, MessageCircleQuestion, Search, ShieldAlert, Sparkles } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock, Hand, HeartHandshake, MessageCircleQuestion, Search, ShieldAlert, Sparkles } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { TONE_LABEL } from '../components/jyotish/ExplainSheet';
 import {
@@ -70,6 +70,7 @@ export default function JyotishAskScreen() {
   const [catalog, setCatalog] = useState<{ areas: Array<{ id: AskAreaId; label: string }>; questions: AskQuestionInfo[] } | null>(null);
   const [texts, setTexts] = useState<Record<string, ExplainText>>({});
   const [name, setName] = useState('');
+  const [isSelf, setIsSelf] = useState(false);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
@@ -87,6 +88,7 @@ export default function JyotishAskScreen() {
         setCatalog(c);
         setTexts(t);
         setName(p.profiles.find((x) => x.id === id)?.name ?? '');
+        setIsSelf(p.profiles.find((x) => x.id === id)?.relation === 'self');
         setState('ready');
       })
       .catch((e) => { if (live) { setError(e.message); setState('error'); } });
@@ -125,6 +127,16 @@ export default function JyotishAskScreen() {
               <span>{texts['ask.intro']?.simple ?? 'Each answer is read from your birth chart with the same rules as your full report. It shows tendencies and supportive times, never a promise.'}</span>
             </p>
             <TypedQuestion texts={texts} lang={lang} title={title} questions={catalog.questions} onOpen={open} onArea={(a) => setParams({ area: a })} />
+            {isSelf && (
+              <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}/palm`)} className="min-h-14 rounded-2xl bg-gradient-to-br from-pink-500/15 to-neon-purple/10 border border-white/10 p-3 text-left flex items-center gap-2">
+                <Hand className="w-5 h-5 text-pink-300 shrink-0" aria-hidden />
+                <span className="flex-1">
+                  <span className="block text-sm font-bold">{ui('ui.ask.palm', 'What does my hand say?')}</span>
+                  <span className="block text-[11px] text-white/50">{ui('ui.ask.palm_line', 'Palm reading beside your chart: nature, mind, love, work')}</span>
+                </span>
+                <ChevronRight className="w-4 h-4 text-white/30 shrink-0" aria-hidden />
+              </button>
+            )}
             <section aria-label="Areas" className="grid grid-cols-2 gap-2">
               {catalog.areas.map((a) => (
                 <button key={a.id} type="button" onClick={() => setParams({ area: a.id })} className="min-h-16 rounded-2xl bg-gradient-to-br from-neon-purple/15 to-neon-blue/10 border border-white/10 p-3 text-left">
