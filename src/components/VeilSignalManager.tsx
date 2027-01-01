@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Lock } from 'lucide-react';
+import { Bell } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { onVeilInviteEvent, onVeilServerEvent } from '../lib/veilInvitesApi';
 import { readVeilSettings } from '../lib/veilSettings';
@@ -143,21 +143,19 @@ export function VeilSignalManager() {
     setExpanded(false);
   };
 
-  let title = "Veil";
-  let body = "New secure message";
-  let icon = <Lock size={16} className="text-white" />;
+  // Connect & Veil round 3: silent alerts. The banner never says "Veil",
+  // "secure", a name or the text, so someone looking at the screen learns
+  // nothing. It reads like any other Skrim notice.
+  const title = "Skrim";
+  let body = "New message";
+  const icon = <Bell size={16} className="text-white" aria-hidden />;
 
   if (signals.length === 1 && signals[0].type === 'invitation') {
-    icon = <span className="text-white font-serif text-sm">🕶</span>;
-    body = "New Veil invitation";
+    body = "New notification";
   } else if (signals.length > 4) {
-    body = "Multiple Veil messages";
+    body = "New messages";
   } else if (signals.length > 1) {
-    if (signals.every(n => n.type === 'message')) {
-      body = `${signals.length} new secure messages`;
-    } else {
-      body = `${signals.length} new signals`;
-    }
+    body = signals.every(n => n.type === 'message') ? `${signals.length} new messages` : `${signals.length} new notifications`;
   }
 
   return (
@@ -205,7 +203,7 @@ export function VeilSignalManager() {
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
                   {icon}
-                  <span className="text-white font-medium text-[15px]">Veil Signal</span>
+                  <span className="text-white font-medium text-[15px]">{title}</span>
                 </div>
                 <button onClick={handleExpandedDismiss} className="text-skrim-muted hover:text-white p-1">
                   ✕
@@ -214,8 +212,7 @@ export function VeilSignalManager() {
 
               <div className="bg-skrim-surface-3 rounded-xl p-4 mb-4">
                 <p className="text-skrim-muted text-[14px] leading-relaxed">
-                  You have {signals.length > 1 ? 'new secure Veil messages' : 'a new secure Veil message'}.<br/><br/>
-                  Authenticate to read {signals.length > 1 ? 'them' : 'it'}.
+                  You have {signals.length > 1 ? 'new messages' : 'a new message'}.
                 </p>
               </div>
 
@@ -224,7 +221,7 @@ export function VeilSignalManager() {
                   onClick={handleExpandedOpen}
                   className="flex-1 bg-white hover:bg-gray-100 text-black py-3 rounded-xl font-medium text-[15px] transition-colors"
                 >
-                  Open Veil
+                  Open
                 </button>
                 <button 
                   onClick={handleExpandedDismiss}

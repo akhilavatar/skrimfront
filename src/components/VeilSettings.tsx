@@ -98,7 +98,7 @@ export function VeilSettings({ onClose, isDecoyMode = false }: VeilSettingsProps
       security: { decoyEnabled: hasVeilDecoyPin(), biometricEnabled: true },
       autoLock: { onBackground: true, onTabSwitch: true, inactivityMinutes: 5 },
       messages: { defaultDestructTimer: null as string | null, autoCloakOnEntry: false, cloakNewMessages: false, autoRecloakSeconds: 10 },
-      signals: { bannersEnabled: true, silentMode: false }
+      signals: { bannersEnabled: true, silentMode: false, closedAppAlerts: false }
     };
     const s = localStorage.getItem('veil_settings');
     if (s) {
@@ -307,6 +307,12 @@ function MainSettingsScreen({ settings, updateSetting, onClose, openScreen, open
           s.silentMode = v;
           localStorage.setItem('veil_settings', JSON.stringify(s));
         }} />
+        {!isDecoyMode && (<>
+          <ToggleRow label="Alerts when the app is closed" value={!!settings.signals.closedAppAlerts} onChange={(v) => updateSetting('signals', 'closedAppAlerts', v)} />
+          <p className="px-4 -mt-1 mb-2 text-[11px] text-skrim-muted leading-snug" data-testid="veil-closed-alerts-note">
+            The alert only ever says "Skrim". It needs notifications turned on for Skrim in this browser.
+          </p>
+        </>)}
         {!isDecoyMode && <Row label="Signal history" right={<Chevron />} onClick={() => openScreen('signal_history')} />}
 
         {/* PRIVACY SHIELD */}

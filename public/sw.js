@@ -76,6 +76,10 @@ function resolveDeepLinkPath(data) {
     case 'jyotish_daily':
       // Jyotish Mitra round 9: the daily horoscope opens the horoscope screen.
       return '/jyotish/horoscope';
+    case 'quiet':
+      // Connect & Veil round 3: the quiet "Skrim" push (Veil, app closed).
+      // Opens the home screen so nothing about Veil shows.
+      return '/';
     case 'calendar_reminder':
       // No per-event deep link exists anywhere in this app — lands on the
       // whole Social Calendar screen.

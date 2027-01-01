@@ -8,13 +8,13 @@ import { saveVeilSettingsOnServer } from './veilAccountApi';
 export interface VeilSettingsValues {
   autoLock: { onBackground: boolean; onTabSwitch: boolean; inactivityMinutes: number | null };
   messages: { defaultDestructTimer: string | null; autoCloakOnEntry: boolean; cloakNewMessages: boolean; autoRecloakSeconds: number | null };
-  signals: { bannersEnabled: boolean; silentMode: boolean };
+  signals: { bannersEnabled: boolean; silentMode: boolean; /** Round 3: a push saying only "Skrim" when the app is closed (server reads this). */ closedAppAlerts: boolean };
 }
 
 export const DEFAULT_VEIL_SETTINGS: VeilSettingsValues = {
   autoLock: { onBackground: true, onTabSwitch: true, inactivityMinutes: 5 },
   messages: { defaultDestructTimer: null, autoCloakOnEntry: false, cloakNewMessages: false, autoRecloakSeconds: 10 },
-  signals: { bannersEnabled: true, silentMode: false },
+  signals: { bannersEnabled: true, silentMode: false, closedAppAlerts: false },
 };
 
 export function readVeilSettings(): VeilSettingsValues {
