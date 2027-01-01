@@ -835,6 +835,24 @@ export interface HomeReading {
   zones: Array<{ zone: VastuZone; missing: boolean; rooms: Array<{ room: string; rating: HomeFindingRating }> }>;
   findings: HomeFinding[];
   keys: string[];
+  /** Round 4: only for a home drawn to scale. */
+  detail?: {
+    rooms: Array<{ index: number; room: string; zone16: VastuZone16 | null; zone9: VastuZone }>;
+    cuts: VastuDirection[];
+    pada: { side: 'N' | 'E' | 'S' | 'W'; pada: number; name: string; rating: 'good' | 'fine' | 'avoid' } | null;
+    tilted: boolean;
+  };
+}
+/** Round 4: detailed mode, the home drawn to scale in the plan's own coordinates (feet, y down). */
+export type VastuZone16 = 'N' | 'NNE' | 'NE' | 'ENE' | 'E' | 'ESE' | 'SE' | 'SSE' | 'S' | 'SSW' | 'SW' | 'WSW' | 'W' | 'WNW' | 'NW' | 'NNW';
+export interface HomeDrawing {
+  width: number;
+  height: number;
+  /** The compass bearing the top of the plan points to (0 north, 90 east). */
+  topBearing: number;
+  boxes: Array<{ room: string; x: number; y: number; w: number; h: number }>;
+  door?: { x: number; y: number };
+  roadHits?: VastuZone16;
 }
 /** Round 3: does this home suit this person (traditional links, never a verdict)? */
 export interface HomeFit {
@@ -854,8 +872,12 @@ export interface HomeFit {
   keys: string[];
 }
 /** The layout is read and forgotten by the server; nothing is stored there. With a profile, the fit comes too. */
-export async function checkHome(home: HomeLayout, profileId?: string): Promise<{ home: HomeReading; fit: HomeFit | null }> {
-  const r = await call<{ home: HomeReading; fit: HomeFit | null }>('POST', '/jyotish/vastu/home', profileId ? { ...home, profileId } : home);
+export async function checkHome(home: HomeLayout, profileId?: string, detail?: HomeDrawing): Promise<{ home: HomeReading; fit: HomeFit | null }> {
+  const body: Record<string, unknown> = { ...home };
+  if (profileId) body.profileId = profileId;
+  // A drawing replaces the grid's boxes on the server.
+  if (detail) { body.detail = detail; body.cells = {}; delete body.missing; }
+  const r = await call<{ home: HomeReading; fit: HomeFit | null }>('POST', '/jyotish/vastu/home', body);
   return { home: r.home, fit: r.fit ?? null };
 }
 export async function getPanchaPakshi(id: string): Promise<{ pakshi: { bird: string; paksha: 'shukla' | 'krishna'; key: string }; timeAccuracy: TimeAccuracy }> {

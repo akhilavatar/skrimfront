@@ -27,3 +27,30 @@ describe('home Vastu grid', () => {
     expect(h).toEqual({ kind: 'flat', cells: { C: ['living'] }, habits: { sleepHead: 'S' } });
   });
 });
+
+import { addBox, boxFrom, doorOnEdge, EMPTY_DRAWING, northOnPlan, removeBox, resize } from '../vastu/drawing';
+
+describe('home Vastu drawing (round 4)', () => {
+  it('draws boxes inside the outline and drops tiny ones', () => {
+    expect(boxFrom(EMPTY_DRAWING, { x: 35, y: 25 }, { x: 45, y: 35 }, 'kitchen')).toEqual({ room: 'kitchen', x: 35, y: 25, w: 5, h: 5 });
+    expect(boxFrom(EMPTY_DRAWING, { x: 3, y: 3 }, { x: 3.5, y: 9 }, 'toilet')).toBeNull();
+    const d = addBox(EMPTY_DRAWING, boxFrom(EMPTY_DRAWING, { x: 0, y: 0 }, { x: 10, y: 10 }, 'pooja'));
+    expect(removeBox(d, 0).boxes).toEqual([]);
+  });
+
+  it('puts the door on the nearest edge', () => {
+    expect(doorOnEdge(EMPTY_DRAWING, { x: 20, y: 2 })).toEqual({ x: 20, y: 0 });
+    expect(doorOnEdge(EMPTY_DRAWING, { x: 38, y: 15 })).toEqual({ x: 40, y: 15 });
+  });
+
+  it('a smaller outline clips boxes and the door', () => {
+    const d = { ...addBox(EMPTY_DRAWING, { room: 'kitchen', x: 30, y: 20, w: 10, h: 10 }), door: { x: 40, y: 15 } };
+    const r = resize(d, 35, 25);
+    expect(r.boxes[0]).toEqual({ room: 'kitchen', x: 30, y: 20, w: 5, h: 5 });
+    expect(r.door).toEqual({ x: 35, y: 15 });
+  });
+
+  it('north on the plan turns the other way from the plan top', () => {
+    expect([0, 90, 270].map(northOnPlan)).toEqual([0, 270, 90]);
+  });
+});

@@ -7,6 +7,11 @@
  * the home can be marked (cut corners, L-shapes). A photo or PDF of the
  * floor or building plan can be shown behind the grid to trace over.
  *
+ * Round 4: detailed mode. Instead of the grid, draw the home to scale (rooms
+ * as boxes, cut areas, the main door's spot), over the plan picture if
+ * added. The server then also reads the 16 zones, the door's pada (32 door
+ * positions) and, for plots, a road hitting the plot.
+ *
  * Round 3: pick a birth profile to also see whether the home suits that
  * person: Moon sign and Lagna directions, the running period's direction,
  * the name's direction, the main door against them, and desk and sleep tips.
@@ -21,12 +26,14 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, Compass, ImagePlus, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
 import {
   checkHome, getTexts, getVastu, listProfiles, NAKSHATRA_NAMES, RASHI_NAMES,
-  type BirthProfile, type ExplainText, type GrahaId, type HomeFindingRating, type HomeFit, type HomeLayout, type HomeReading, type VastuDirection, type VastuGuide, type VastuZone,
+  type BirthProfile, type ExplainText, type GrahaId, type HomeDrawing, type HomeFindingRating, type HomeFit, type HomeLayout, type HomeReading, type VastuDirection, type VastuGuide, type VastuZone,
 } from '../lib/jyotishApi';
 import { useJyotishLang } from '../hooks/useJyotishUi';
 import { cleanLayout, DIR_NAME, EIGHT_DIRS, EMPTY_HOME, GRID_ORDER, loadSavedHome, saveHome, toggleMissing, toggleRoom } from '../lib/vastu/homeGrid';
 import { directionFromHeading, startCompass } from '../lib/vastu/compass';
 import { loadPlanPicture } from '../lib/vastu/planPicture';
+import { EMPTY_DRAWING, loadSavedDrawing, saveDrawing } from '../lib/vastu/drawing';
+import { VastuDrawingEditor } from '../components/jyotish/VastuDrawingEditor';
 
 const KINDS: Array<[HomeLayout['kind'], string]> = [['flat', 'Flat or apartment'], ['house', 'Independent house'], ['plot', 'Plot or land']];
 const RATING_WORD: Record<HomeFindingRating, string> = { good: 'Good', fine: 'Fine', avoid: 'Usually avoided', note: 'Note' };
@@ -72,6 +79,8 @@ export default function JyotishVastuHomeScreen() {
   const [guide, setGuide] = useState<VastuGuide | null>(null);
   const [home, setHome] = useState<HomeLayout>(() => loadSavedHome() ?? EMPTY_HOME);
   const [box, setBox] = useState<VastuZone | null>(null);
+  const [drawing, setDrawing] = useState<HomeDrawing>(() => loadSavedDrawing() ?? EMPTY_DRAWING);
+  const [mode, setMode] = useState<'grid' | 'draw'>(() => (loadSavedDrawing()?.boxes.length ? 'draw' : 'grid'));
   const [reading, setReading] = useState<HomeReading | null>(null);
   const [fit, setFit] = useState<HomeFit | null>(null);
   const [profiles, setProfiles] = useState<BirthProfile[]>([]);
@@ -85,19 +94,22 @@ export default function JyotishVastuHomeScreen() {
     listProfiles().then((x) => { setProfiles(x.profiles); const s = x.profiles.find((p) => p.relation === 'self') ?? x.profiles[0]; if (s) setWho(s.id); }).catch(() => { /* the fit is optional */ });
   }, []);
   useEffect(() => { saveHome(home); }, [home]);
+  useEffect(() => { saveDrawing(drawing); }, [drawing]);
   // A changed layout makes the old reading out of date.
-  useEffect(() => { setReading(null); setFit(null); }, [home, who]);
+  useEffect(() => { setReading(null); setFit(null); }, [home, who, drawing, mode]);
 
   const baseTexts = useTexts(['vastu.home.intro', 'vastu.home.privacy']);
   const readingTexts = useTexts(reading ? [...reading.keys, ...(fit?.keys ?? [])] : []);
   const roomLabel = (id: string) => (guide?.rooms[id] ? shortLabel(guide.rooms[id].label) : id);
-  const roomsPlaced = GRID_ORDER.reduce((n, z) => n + (home.cells[z]?.length ?? 0), 0);
+  const roomsPlaced = mode === 'draw' ? drawing.boxes.filter((b) => b.room !== 'cut').length : GRID_ORDER.reduce((n, z) => n + (home.cells[z]?.length ?? 0), 0);
 
   const run = async () => {
     setBusy(true);
     setError(null);
     try {
-      const r = await checkHome(cleanLayout(home), who || undefined);
+      // In draw mode the drawing's outer size stands in for length and width when they weren't typed.
+      const sized = mode === 'draw' && !home.lengthFt && !home.widthFt ? { ...home, lengthFt: drawing.height, widthFt: drawing.width } : home;
+      const r = await checkHome(cleanLayout(sized), who || undefined, mode === 'draw' ? drawing : undefined);
       setReading(r.home);
       setFit(r.fit);
       setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
@@ -108,7 +120,7 @@ export default function JyotishVastuHomeScreen() {
     }
   };
 
-  const clearAll = () => { setHome(EMPTY_HOME); setBox(null); saveHome(null); };
+  const clearAll = () => { setHome(EMPTY_HOME); setBox(null); saveHome(null); setDrawing(EMPTY_DRAWING); saveDrawing(null); };
 
   return (
     <div className="w-full h-full flex flex-col bg-skrim-bg text-white overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h,0px)+2rem)]">
@@ -145,7 +157,13 @@ export default function JyotishVastuHomeScreen() {
         <DoorSection value={home.doorFacing} onPick={(d) => setHome({ ...home, doorFacing: d })} />
 
         <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-3" aria-label="Rooms">
-          <h2 className="text-sm font-bold">3. Put your rooms on the grid</h2>
+          <h2 className="text-sm font-bold">3. Put your rooms in place</h2>
+          <div className="flex gap-1.5" role="tablist" aria-label="How to lay out your home">
+            <button type="button" role="tab" aria-selected={mode === 'grid'} onClick={() => setMode('grid')} className={`min-h-10 px-3 rounded-full text-xs font-bold ${mode === 'grid' ? 'bg-neon-purple/30' : 'bg-white/5'}`}>Quick grid</button>
+            <button type="button" role="tab" aria-selected={mode === 'draw'} onClick={() => setMode('draw')} className={`min-h-10 px-3 rounded-full text-xs font-bold ${mode === 'draw' ? 'bg-neon-purple/30' : 'bg-white/5'}`}>Draw to scale</button>
+          </div>
+          {mode === 'draw' && guide && <VastuDrawingEditor drawing={drawing} onChange={setDrawing} guide={guide} showRoads={home.kind !== 'flat'} />}
+          {mode === 'grid' && <>
           <p className="text-xs text-white/60">North is at the top. Tap a box, then pick what is in that part of your home. Mark corners that aren't part of your home.</p>
           <HomeGrid home={home} selected={box} onSelect={(z) => setBox(box === z ? null : z)} roomLabel={roomLabel} />
           {box && guide && (
@@ -170,6 +188,7 @@ export default function JyotishVastuHomeScreen() {
               )}
             </div>
           )}
+          </>}
         </section>
 
         <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-3" aria-label="Quick questions">
@@ -350,6 +369,7 @@ function HomeResult({ reading, texts, roomLabel, onMuhurat }: { reading: HomeRea
   const title = (f: HomeReading['findings'][number]) =>
     f.area === 'room' && f.room && f.zone ? `${roomLabel(f.room)} in the ${DIR_NAME[f.zone]}` :
     f.area === 'centre' && f.room ? `${roomLabel(f.room)} in the centre` :
+    f.id === 'door.pada' && reading.detail?.pada ? `Main door in pada ${reading.detail.pada.side}${reading.detail.pada.pada} (${reading.detail.pada.name})` :
     f.area === 'door' && f.zone ? `Main door facing ${DIR_NAME[f.zone]}` :
     texts[f.key]?.title ?? '';
   return (
@@ -378,6 +398,16 @@ function HomeResult({ reading, texts, roomLabel, onMuhurat }: { reading: HomeRea
           </li>
         ))}
       </ul>
+      {reading.detail && reading.detail.rooms.some((r) => r.zone16) && (
+        <details className="rounded-xl bg-black/20 p-2">
+          <summary className="text-sm font-bold cursor-pointer">Each room in the 16 zones</summary>
+          <ul className="mt-2 flex flex-col gap-1.5">
+            {reading.detail.rooms.filter((r) => r.zone16).map((r) => (
+              <li key={r.index} className="text-xs text-white/70"><b>{roomLabel(r.room)}</b>: {texts[`vastu.zone16.${r.zone16}`]?.title ?? r.zone16}. {texts[`vastu.zone16.${r.zone16}`]?.simple ?? ''}</li>
+            ))}
+          </ul>
+        </details>
+      )}
       <p className="text-[11px] text-white/45">{texts['vastu.home.disclaimer']?.simple ?? 'Vastu is a tradition, not a science or a guarantee. For any building work, please ask a qualified consultant and an engineer.'}</p>
       <button type="button" onClick={onMuhurat} className="self-start min-h-10 px-3 rounded-full bg-white/5 text-xs">Find a good day to move in (Griha Pravesh)</button>
     </section>
