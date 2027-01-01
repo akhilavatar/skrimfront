@@ -1,6 +1,6 @@
 /**
- * Couples round 1: Couples games made by Skrim, shown at the top of the
- * Couples tab. Truth or Dare already has a Couples (18+) pack, so the tab
+ * Couples rounds 1 and 3: Couples games made by Skrim, shown at the top of
+ * the Couples tab (round 3 adds How Well Do You Know Me? and Draw and Guess). Truth or Dare already has a Couples (18+) pack, so the tab
  * opens it with that pack picked instead of making a second Truth or Dare.
  */
 export interface SkrimCouplesGame {
@@ -17,6 +17,24 @@ export interface SkrimCouplesGame {
 }
 
 export const SKRIM_COUPLES_GAMES: SkrimCouplesGame[] = [
+  {
+    id: 'knowme',
+    title: 'How Well Do You Know Me?',
+    emoji: '💭',
+    blurb: 'Answer five questions about yourself, then guess your partner\'s answers.',
+    gradient: 'from-pink-500 to-purple-700',
+    path: '/games/couples/knowme',
+    online: true,
+  },
+  {
+    id: 'drawguess',
+    title: 'Draw and Guess',
+    emoji: '🎨',
+    blurb: 'Take turns drawing a word while your partner guesses. Play as a team.',
+    gradient: 'from-amber-400 to-rose-600',
+    path: '/games/couples/drawguess',
+    online: true,
+  },
   {
     id: 'truthdare',
     title: 'Truth or Dare: Couples',

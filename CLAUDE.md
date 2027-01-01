@@ -241,3 +241,8 @@ docker compose -f docker-compose.local.yml up --build
   and open from Signal at `/games/couples/s/:sessionId`. The player relays the game's `move` messages to the server and
   posts the partner's moves back in seq order (push `couples-move` + polling `?after=`); `start {mode: online, seat}`
   goes only once both are in, then `partner joined/left`.
+- Round 3: Skrim's own Couples games at `/games/couples/knowme` and `/games/couples/drawguess`
+  (`screens/couples/`), framed by `components/couplesGames/CouplesGameShell.tsx` (18+ gate, one phone or invite,
+  online session via `useCouplesSession`, gameRef `skrim:<id>`). Pure rules in `lib/couplesGames/knowme.ts` and
+  `drawguess.ts` (tests in `lib/__tests__/couplesStarterGames.test.ts`). Online Draw and Guess: the drawer's phone
+  holds the word and decides guesses; strokes are points from 0 to 1, split to fit one move.
