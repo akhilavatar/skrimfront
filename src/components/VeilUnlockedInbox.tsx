@@ -13,6 +13,9 @@ import { fetchInboxSummary } from '../lib/inboxApi';
 import { getMyDeviceId } from '../lib/e2e/deviceDirectory';
 import { useHideBottomTabs } from '../store/bottomTabsStore';
 import { takeOpenInviteRequest, takeOpenInviteSearch, inviteFromParam } from '../lib/veil/round11';
+import { veilAvatarUrl } from '../lib/veil/veilAvatars';
+import { VeilIdentitySheet } from './VeilIdentitySheet';
+import { getVeilAccount } from '../lib/veilAccountApi';
 import {
   getPendingVeilInvites,
   getSentVeilInvites,
@@ -105,7 +108,7 @@ function connectionToConversation(c: VeilConnection): VeilConversationItem {
     id: `vc_${c.counterpart.userId}`,
     contact: name,
     initial: (name.replace(/^@/, '')[0] || '?').toUpperCase(),
-    avatar: c.counterpart.avatarUrl,
+    avatar: veilAvatarUrl(c.counterpart.veilAvatar) ?? c.counterpart.avatarUrl,
     lastMessageTime: shortAgo(c.connectedAt),
     unread: false,
     pinned: !!prefs.pinned,
@@ -121,7 +124,7 @@ function inviteToConversation(invite: VeilInviteRow, counterpartId: string): Vei
     id: `vc_${counterpartId}`,
     contact: name,
     initial: (name.replace(/^@/, '')[0] || '?').toUpperCase(),
-    avatar: invite.counterpart?.avatarUrl ?? null,
+    avatar: veilAvatarUrl(invite.counterpart?.veilAvatar) ?? invite.counterpart?.avatarUrl ?? null,
     lastMessageTime: 'NOW',
     unread: false,
     pinned: false,
@@ -134,6 +137,23 @@ function inviteToConversation(invite: VeilInviteRow, counterpartId: string): Vei
 export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
   const currentUser = useCurrentUser();
   const myUserId = currentUser?.id || currentUser?.username || "me";
+
+  // Connect & Veil round 4: until you pick a Veil name, Veil shows your real
+  // profile to your Veil contacts. A one-time card offers to pick one.
+  const [identityOpen, setIdentityOpen] = useState(false);
+  const [showNamePrompt, setShowNamePrompt] = useState(false);
+  const namePromptKey = `skrim_veil_name_prompt_done_${myUserId}`;
+  useEffect(() => {
+    if (isDecoyMode) return;
+    try { if (localStorage.getItem(namePromptKey) === '1') return; } catch { /* ignore */ }
+    let cancelled = false;
+    getVeilAccount().then((a) => { if (!cancelled && !a.veilName) setShowNamePrompt(true); }).catch(() => { /* offline: ask another time */ });
+    return () => { cancelled = true; };
+  }, [isDecoyMode, namePromptKey]);
+  const doneNamePrompt = () => {
+    setShowNamePrompt(false);
+    try { localStorage.setItem(namePromptKey, '1'); } catch { /* ignore */ }
+  };
 
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   // Improvements round 11 (VEL-I02): "New secret chat" on the locked screen
@@ -529,6 +549,18 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
         ) : (
           <div className="flex flex-col w-full">
 
+            {/* Connect & Veil round 4: one-time "pick a Veil name" card. */}
+            {showNamePrompt && !isDecoyMode && !isSearching && (
+              <div className="mx-4 my-2 p-3 rounded-xl border border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.03)]" data-testid="veil-name-prompt">
+                <div className="text-white text-[14px]">Pick a Veil name</div>
+                <div className="text-skrim-muted text-[12px] mt-0.5">Your Veil chats will show it instead of your real name and photo.</div>
+                <div className="flex gap-4 mt-2">
+                  <button onClick={() => { doneNamePrompt(); setIdentityOpen(true); }} className="text-neon-purple text-[13px] font-medium">Pick a name</button>
+                  <button onClick={doneNamePrompt} className="text-skrim-muted text-[13px]">Not now</button>
+                </div>
+              </div>
+            )}
+
             {/* Pending Invites (real, incoming) */}
             {pendingInvites.length > 0 && !isSearching && (
               <div className="w-full mb-2">
@@ -670,6 +702,7 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
       )}
 
       {/* Sheets & Overlays */}
+      {!isDecoyMode && <VeilIdentitySheet isOpen={identityOpen} onClose={() => setIdentityOpen(false)} />}
       <VeilInviteSheet
         isOpen={isInviteSheetOpen}
         initialSearch={inviteSearch}

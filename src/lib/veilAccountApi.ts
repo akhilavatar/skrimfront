@@ -18,12 +18,12 @@ async function call(method: string, path: string, body?: unknown): Promise<{ ok:
   return { ok: res.ok && data?.success !== false, status: res.status, data };
 }
 
-export interface VeilAccount { hasPin: boolean; hasDecoy: boolean; settings: Record<string, any> | null; settingsUpdatedAt: string | null }
+export interface VeilAccount { hasPin: boolean; hasDecoy: boolean; settings: Record<string, any> | null; settingsUpdatedAt: string | null; veilName: string | null; veilAvatar: string | null }
 
 export async function getVeilAccount(): Promise<VeilAccount> {
   const r = await call('GET', '/veil/account');
   if (!r.ok) throw new Error(r.data?.error || `GET /veil/account failed: HTTP ${r.status}`);
-  return { hasPin: !!r.data.hasPin, hasDecoy: !!r.data.hasDecoy, settings: r.data.settings ?? null, settingsUpdatedAt: r.data.settingsUpdatedAt ?? null };
+  return { hasPin: !!r.data.hasPin, hasDecoy: !!r.data.hasDecoy, settings: r.data.settings ?? null, settingsUpdatedAt: r.data.settingsUpdatedAt ?? null, veilName: r.data.veilName ?? null, veilAvatar: r.data.veilAvatar ?? null };
 }
 
 /** 'real' | 'decoy' | null, or 'limited' when there were too many tries. */
@@ -45,6 +45,16 @@ export async function saveVeilDecoyPinOnServer(pin: string | null, currentPin?: 
 export async function saveVeilSettingsOnServer(settings: Record<string, any>): Promise<string | null> {
   const r = await call('PUT', '/veil/settings', { settings });
   return r.ok ? r.data.settingsUpdatedAt ?? null : null;
+}
+
+/**
+ * Connect & Veil round 4: your Veil name and built-in avatar (null clears
+ * both). Inside Veil, people see these instead of your real profile.
+ */
+export async function saveVeilIdentityOnServer(name: string | null, avatar: string | null): Promise<{ ok: true; veilName: string | null; veilAvatar: string | null } | { ok: false; message: string }> {
+  const r = await call('PUT', '/veil/identity', { name, avatar });
+  if (!r.ok) return { ok: false, message: r.status === 429 ? 'Too many changes. Try again in a few minutes.' : (r.data?.error || "Couldn't save your Veil name.") };
+  return { ok: true, veilName: r.data.veilName ?? null, veilAvatar: r.data.veilAvatar ?? null };
 }
 
 /** "Clear all Veil data" on the server: ends every Veil chat, cancels invites, deletes waiting messages and the saved PIN/settings. */
