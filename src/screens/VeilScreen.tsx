@@ -8,9 +8,10 @@ import { VeilPrivacyShield } from "../components/VeilPrivacyShield";
 import { hasVeilPin, setVeilPin, lockVeilForSession, broadcastVeilPanicLock } from "../lib/veilLock";
 import { watchForPanicGesture } from "../lib/veilPanicGesture";
 import { triggerPanicLock, getPanicLockSettings } from "../lib/veilPanicLockApi";
-import { getVeilConnections } from "../lib/veilInvitesApi";
+import { getVeilConnections, onVeilWiped } from "../lib/veilInvitesApi";
 import { readVeilSettings, applyServerVeilSettings } from "../lib/veilSettings";
-import { getVeilAccount } from "../lib/veilAccountApi";
+import { getVeilAccount, markVeilOpenedOnServer } from "../lib/veilAccountApi";
+import { applyVeilWipeIfNeeded, clearVeilOnThisDevice, markVeilFreshOnThisDevice } from "../lib/veil/safetyWipe";
 
 export default function VeilScreen() {
   // Real prerequisite, not just a flag: setup is only "complete" once a
@@ -34,10 +35,16 @@ export default function VeilScreen() {
   useEffect(() => {
     let cancelled = false;
     getVeilAccount()
-      .then((acc) => {
+      .then(async (acc) => {
         if (cancelled) return;
+        // Connect & Veil round 5: a safety wipe (or "Clear all Veil data" on
+        // another phone) happened since this phone last caught up: delete
+        // this phone's Veil copy first.
+        const wiped = await applyVeilWipeIfNeeded(acc.lastWipedAt);
+        if (cancelled) return;
+        if (wiped) { setIsLocked(true); setSetupComplete(false); }
         applyServerVeilSettings(acc.settings, acc.settingsUpdatedAt);
-        if (acc.hasPin && !setupComplete) {
+        if (acc.hasPin && (wiped || !setupComplete)) {
           localStorage.setItem("veil_setup_complete", "true");
           setSetupComplete(true);
         }
@@ -46,6 +53,10 @@ export default function VeilScreen() {
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Connect & Veil round 5: the server wiped Veil while it's open here.
+  useEffect(() => onVeilWiped(() => {
+    void clearVeilOnThisDevice().then(() => { setIsLocked(true); setSetupComplete(false); });
+  }), []);
   const [showAuth, setShowAuth] = useState(true);
   const [isDecoyMode, setIsDecoyMode] = useState(false);
   
@@ -198,6 +209,7 @@ export default function VeilScreen() {
   const completeSetup = async () => {
     try {
       await setVeilPin(pin);
+      markVeilFreshOnThisDevice();
       localStorage.setItem("veil_setup_complete", "true");
       setSetupComplete(true);
     } catch (err) {
@@ -209,6 +221,8 @@ export default function VeilScreen() {
   };
 
   const handleAuthSuccess = (decoy: boolean) => {
+    // Connect & Veil round 5: only a real unlock restarts the safety-wipe clock.
+    if (!decoy) void markVeilOpenedOnServer();
     setIsDecoyMode(decoy);
     setIsLocked(false);
     setShowAuth(false);

@@ -325,6 +325,13 @@ export type VeilServerEvent =
   | { type: 'veil-message-waiting'; roomId: string }
   | { type: 'veil-connection-removed'; roomId: string; byUserId: string };
 
+/** Connect & Veil round 5: the server just wiped your Veil (safety wipe). */
+export function onVeilWiped(handler: () => void): () => void {
+  return callEngine.on("unhandledMessage", (data: any) => {
+    if (data?.type === "veil-wiped") handler();
+  });
+}
+
 export function onVeilServerEvent(handler: (event: VeilServerEvent) => void): () => void {
   return callEngine.on("unhandledMessage", (data: any) => {
     if ((data?.type === "veil-message-waiting" || data?.type === "veil-connection-removed") && typeof data.roomId === "string") {
