@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { getTierInfo } from '../lib/bondEngine';
+import { badgeForMilestone } from '../lib/chat/streakBadges';
 
 interface Props {
   milestone: number;
@@ -54,9 +55,15 @@ export function BondMilestoneModal({ milestone, contactName, onDismiss }: Props)
            {title}
          </h1>
          
-         <p className="text-white/90 text-lg mb-8 font-medium">
+         <p className={`text-white/90 text-lg font-medium ${badgeForMilestone(milestone) ? 'mb-3' : 'mb-8'}`}>
            {subtitle}
          </p>
+         {/* Connect & Veil round 7: this milestone earns a badge that stays. */}
+         {badgeForMilestone(milestone) && (
+           <p className="text-orange-300 text-sm mb-8 font-bold" data-testid="milestone-badge">
+             {badgeForMilestone(milestone)!.emoji} New badge: {badgeForMilestone(milestone)!.name}
+           </p>
+         )}
 
          <button 
            onClick={onDismiss}

@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { motion } from 'motion/react';
 import { BondData, getTierInfo, saveBond } from '../lib/bondEngine';
+import { STREAK_BADGES, nextStreakBadge } from '../lib/chat/streakBadges';
 import { X, Snowflake } from 'lucide-react';
 
 const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
@@ -83,6 +84,26 @@ export function BondDetailModal({ chatId, contactName, flow, onClose, onUpdate }
                    <span className="text-white font-medium">{days(flow.bestBond)} 👑</span>
                  </div>
                )}
+            </div>
+
+            {/* Connect & Veil round 7: badges stay once earned (from the best-ever streak). */}
+            <div className="w-full mb-6 text-left" data-testid="streak-badges">
+              <div className="text-xs font-bold text-white mb-2">Badges</div>
+              <div className="grid grid-cols-4 gap-2">
+                {STREAK_BADGES.map((b) => {
+                  const earned = flow.bestBond >= b.days;
+                  return (
+                    <div key={b.days} className={`flex flex-col items-center rounded-xl py-2 border ${earned ? 'border-orange-400/40 bg-orange-500/10' : 'border-white/10 bg-white/5 opacity-40'}`} aria-label={`${b.name} badge${earned ? ', earned' : ', not earned yet'}`}>
+                      <span className="text-2xl" aria-hidden>{b.emoji}</span>
+                      <span className="text-[10px] text-white/80 mt-1">{b.name}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              {(() => {
+                const next = nextStreakBadge(flow.bestBond, flow.count);
+                return next ? <p className="text-white/50 text-[11px] mt-2">{next.daysLeft} more {next.daysLeft === 1 ? 'day' : 'days'} in a row for the {next.badge.name} badge.</p> : null;
+              })()}
             </div>
 
             <div className="w-full mb-6">

@@ -8,6 +8,7 @@ import { Theme, Mood } from '../types';
 import { BondData } from '../lib/bondEngine';
 import { BondIcon } from './BondIcon';
 import { isStreakAtRisk, streakLeftLabel } from '../lib/chat/streakRisk';
+import { topStreakBadge } from '../lib/chat/streakBadges';
 import { CHAT_MOODS } from '../constants/moods';
 
 /** Fired when another sheet opens in the chat, so the ⋮ menu doesn't stay open behind it. */
@@ -256,6 +257,8 @@ export function ChatHeader({
                   className={`min-h-[44px] flex items-center gap-1 px-2.5 rounded-full border transition-colors ${risk ? 'bg-amber-500/15 border-amber-400/70 animate-pulse shadow-[0_0_12px_rgba(251,191,36,0.45)]' : 'bg-white/5 border-orange-500/30 hover:bg-white/10'}`}
                 >
                   <BondIcon flow={bond} />
+                  {/* Connect & Veil round 7: the top streak badge this chat has earned. */}
+                  {topStreakBadge(bond.bestBond) && <span className="text-[13px]" aria-hidden data-testid="streak-chip-badge">{topStreakBadge(bond.bestBond)!.emoji}</span>}
                   {risk && <span className="text-amber-300 text-[11px] font-bold whitespace-nowrap">{left}</span>}
                 </button>
               );
