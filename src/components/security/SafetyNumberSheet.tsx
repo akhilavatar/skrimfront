@@ -21,6 +21,7 @@ import { computeSafetyNumber, formatSafetyNumber, buildQrPayload, checkScannedQr
 import { markVerified, clearVerified } from '../../lib/e2e/contactKeys';
 import { useContactKeys } from '../../lib/e2e/useContactKeys';
 import { useSnText } from '../../lib/e2e/safetyText';
+import { SecurityCodeAboutSheet } from './SecurityCodeAboutSheet';
 
 interface Props {
   isOpen: boolean;
@@ -28,8 +29,6 @@ interface Props {
   myUserId: string;
   peerUserId: string;
   peerName: string;
-  /** Opens the explainer page (round 4); hidden when not given. */
-  onLearnMore?: () => void;
 }
 
 type Load =
@@ -40,7 +39,7 @@ type Load =
 
 type Flash = { tone: 'good' | 'bad'; text: string } | null;
 
-export function SafetyNumberSheet({ isOpen, onClose, myUserId, peerUserId, peerName, onLearnMore }: Props) {
+export function SafetyNumberSheet({ isOpen, onClose, myUserId, peerUserId, peerName }: Props) {
   const { t } = useSnText();
   const { record, state } = useContactKeys(isOpen ? peerUserId : null);
   const [load, setLoad] = useState<Load>({ phase: 'loading' });
@@ -48,6 +47,8 @@ export function SafetyNumberSheet({ isOpen, onClose, myUserId, peerUserId, peerN
   const [flash, setFlash] = useState<Flash>(null);
   const [confirming, setConfirming] = useState(false);
   const [cameraError, setCameraError] = useState(false);
+  // Round 4: "What is this?" explainer.
+  const [aboutOpen, setAboutOpen] = useState(false);
   const name = peerName || 'them';
 
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -278,12 +279,13 @@ export function SafetyNumberSheet({ isOpen, onClose, myUserId, peerUserId, peerN
 
                 <div className="flex items-center justify-between mt-3">
                   <button onClick={copyCode} className="inline-flex items-center gap-1.5 text-white/50 text-xs"><Copy size={14} aria-hidden />{t('snCopy')}</button>
-                  {onLearnMore && <button onClick={onLearnMore} className="inline-flex items-center gap-1.5 text-white/50 text-xs"><Info size={14} aria-hidden />{t('snLearnMore')}</button>}
+                  <button onClick={() => setAboutOpen(true)} className="inline-flex items-center gap-1.5 text-white/50 text-xs"><Info size={14} aria-hidden />{t('snLearnMore')}</button>
                 </div>
                 <p className="text-white/40 text-[11px] leading-relaxed mt-3">{t('snCovers')} {t('snReadAloud')}</p>
               </>
             )}
           </motion.div>
+          <SecurityCodeAboutSheet isOpen={aboutOpen} onClose={() => setAboutOpen(false)} />
         </>
       )}
     </AnimatePresence>

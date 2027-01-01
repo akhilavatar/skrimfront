@@ -20,6 +20,9 @@ import { formatAgo } from '../lib/timeFormat';
 import { getFollowers, getFollowing } from '../lib/userProfileApi';
 import { useAuthStore } from '../store/authStore';
 import { groupAvatar } from '../lib/groupAvatar';
+import { ShieldCheck, ShieldAlert } from 'lucide-react';
+import { useVerifiedMembers } from '../lib/e2e/useVerifiedMembers';
+import { useSnText } from '../lib/e2e/safetyText';
 
 /** Your own name for older device-only groups (they never stored one). */
 function myDisplayName(): string {
@@ -118,6 +121,18 @@ export default function GroupInfoScreen({ embeddedId, onClose, onJumpToMessage }
   });
 
   const [members, setMembers] = useState(group.members);
+  // Safety numbers round 4: members whose security code this phone checked (in their 1:1 chat).
+  const { t: snT } = useSnText();
+  const otherMemberIds: string[] = (members || []).filter((m: any) => !m.isMe && typeof m.id === 'string').map((m: any) => m.id);
+  const memberCodeStates = useVerifiedMembers(isRealGroupId(group?.id || '') ? otherMemberIds : []);
+  const checkedCount = otherMemberIds.filter((id) => memberCodeStates.get(id) === 'verified').length;
+  const codeMark = (m: any) => {
+    if (m.isMe) return null;
+    const st = memberCodeStates.get(m.id);
+    if (st === 'verified') return <ShieldCheck size={13} className="text-[#2EE59D] shrink-0" aria-label={snT('snVerifiedBadge')} />;
+    if (st === 'changed') return <ShieldAlert size={13} className="text-[#FFB800] shrink-0" aria-label={snT('snChangedBadge')} />;
+    return null;
+  };
   // Round 1 (CON-I28): which announcement admins pinned at the top of the chat.
   const [pinnedAnnouncementId, setPinnedAnnouncementId] = useState<string | null>(null);
 
@@ -624,6 +639,11 @@ export default function GroupInfoScreen({ embeddedId, onClose, onJumpToMessage }
         <div className="flex justify-between items-center mb-3">
           <span className="text-white/60 text-xs font-bold uppercase tracking-wider">
             Members ({members.length})
+            {checkedCount > 0 && (
+              <span className="ml-2 normal-case tracking-normal font-medium text-[#2EE59D]/80" data-testid="group-codes-checked">
+                · {snT('snGroupVerified', { n: checkedCount, m: otherMemberIds.length })}
+              </span>
+            )}
           </span>
           {group.isAdmin && (
             <button
@@ -650,6 +670,7 @@ export default function GroupInfoScreen({ embeddedId, onClose, onJumpToMessage }
               <div className="flex flex-col flex-1">
                 <span className="text-white text-sm font-medium flex items-center gap-1">
                   {m.name}{" "}
+                  {codeMark(m)}
                   {(m.role === "Admin" || m.role === "Owner") && (
                     <Shield size={12} className="text-yellow-500 ml-1" />
                   )}
@@ -891,6 +912,7 @@ export default function GroupInfoScreen({ embeddedId, onClose, onJumpToMessage }
           <div className="flex flex-col min-w-0">
             <span className="text-white font-medium flex items-center gap-1.5 text-[15px] truncate">
               {m.name}
+              {codeMark(m)}
               {m.isMe && (
                 <span className="text-neon-blue text-[10px] bg-neon-blue/10 px-1 py-0.5 rounded font-bold">
                   You
