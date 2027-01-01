@@ -3,6 +3,7 @@
 
 const CHAT_TIMERS_KEY = 'skrim_veil_chat_timers';
 const OPEN_INVITE_KEY = 'skrim_veil_open_invite';
+const OPEN_INVITE_SEARCH_KEY = 'skrim_veil_open_invite_search';
 
 export const VEIL_TIMER_CHOICES = ['after_read', '5m', '1h', '24h', '7d'] as const;
 export type VeilTimer = typeof VEIL_TIMER_CHOICES[number];
@@ -65,8 +66,14 @@ export function chatChipLabel(timer: string | null | undefined, cloakOn: boolean
 
 /** VEL-I02: "New secret chat" on the locked screen asks for the invite sheet
  *  to open right after unlock. Kept for this tab only and used once. */
-export function requestOpenInviteAfterUnlock(): void {
-  try { session()?.setItem(OPEN_INVITE_KEY, '1'); } catch { /* ignore */ }
+export function requestOpenInviteAfterUnlock(searchFor?: string): void {
+  try {
+    session()?.setItem(OPEN_INVITE_KEY, '1');
+    // Connect & Veil round 1: "Start a Veil chat" in a Connect chat opens the
+    // invite sheet already searching for that person.
+    if (searchFor) session()?.setItem(OPEN_INVITE_SEARCH_KEY, searchFor.slice(0, 64));
+    else session()?.removeItem(OPEN_INVITE_SEARCH_KEY);
+  } catch { /* ignore */ }
 }
 export function takeOpenInviteRequest(): boolean {
   try {
@@ -75,6 +82,15 @@ export function takeOpenInviteRequest(): boolean {
     s.removeItem(OPEN_INVITE_KEY);
     return true;
   } catch { return false; }
+}
+/** The name to search for when the invite sheet opens (used once). */
+export function takeOpenInviteSearch(): string {
+  try {
+    const s = session();
+    const v = s?.getItem(OPEN_INVITE_SEARCH_KEY) || '';
+    s?.removeItem(OPEN_INVITE_SEARCH_KEY);
+    return v;
+  } catch { return ''; }
 }
 
 /** VEL-I02: a link the sender can share. Opening it in Veil shows the sender's

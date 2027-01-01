@@ -18,6 +18,14 @@
  * session). The unlocked flag is deliberately NOT persisted anywhere —
  * reloading the page re-locks everything, since there's no way for this
  * module to know how long a shared/unattended device sits open.
+ *
+ * Connect & Veil round 1 (Jan 2027): Connect's chat lock is retired. Hidden,
+ * locked chats are Veil's job now, so Connect stays the open, social side.
+ * `retireChatLock()` runs once: it removes the old PIN and the locked list
+ * from this phone, so every locked chat is back in the normal list, and
+ * leaves a one-time notice count for the Connect screen. `isChatLocked` and
+ * `getLockedChatIds` now always answer "not locked". The PIN helpers stay
+ * only for the old gate component.
  */
 
 const PIN_HASH_KEY = 'skrimchat_vault_pin_hash';
@@ -93,9 +101,43 @@ function writeLockedIds(ids: string[]): void {
   window.dispatchEvent(new Event('skrimchat_locked_chats_changed'));
 }
 
-export function isChatLocked(chatId?: string | null): boolean {
-  if (!chatId) return false;
-  return readLockedIds().includes(chatId);
+/** Chat lock is retired (round 1), so no Connect chat is ever locked. */
+export function isChatLocked(_chatId?: string | null): boolean {
+  return false;
+}
+
+const LOCK_MOVED_NOTICE_KEY = 'skrimchat_chat_lock_moved_notice';
+
+/**
+ * Runs once per phone: removes the old chat-lock PIN and locked list, and
+ * remembers how many chats were locked so Connect can say so once.
+ * Returns that number (0 when nothing was locked).
+ */
+export function retireChatLock(): number {
+  try {
+    const count = readLockedIds().length;
+    const hadPin = !!localStorage.getItem(PIN_HASH_KEY);
+    if (!count && !hadPin) return 0;
+    localStorage.removeItem(PIN_HASH_KEY);
+    localStorage.removeItem(PIN_SALT_KEY);
+    localStorage.removeItem(LOCKED_CHATS_KEY);
+    if (count > 0) localStorage.setItem(LOCK_MOVED_NOTICE_KEY, String(count));
+    window.dispatchEvent(new Event('skrimchat_locked_chats_changed'));
+    return count;
+  } catch {
+    return 0;
+  }
+}
+
+/** The one-time "chat lock moved to Veil" notice: how many chats came back (0 = no notice). Used once. */
+export function takeChatLockMovedNotice(): number {
+  try {
+    const n = Number(localStorage.getItem(LOCK_MOVED_NOTICE_KEY) || '0');
+    localStorage.removeItem(LOCK_MOVED_NOTICE_KEY);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  } catch {
+    return 0;
+  }
 }
 
 export function setChatLocked(chatId: string, locked: boolean): void {
@@ -107,8 +149,9 @@ export function setChatLocked(chatId: string, locked: boolean): void {
   }
 }
 
+/** Chat lock is retired (round 1): there are no locked chats. */
 export function getLockedChatIds(): string[] {
-  return readLockedIds();
+  return [];
 }
 
 // Session-only unlock state — see module doc comment for why this is

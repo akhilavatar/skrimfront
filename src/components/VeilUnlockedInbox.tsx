@@ -12,7 +12,7 @@ import { clearVeilMessages } from '../lib/veilMessageStore';
 import { fetchInboxSummary } from '../lib/inboxApi';
 import { getMyDeviceId } from '../lib/e2e/deviceDirectory';
 import { useHideBottomTabs } from '../store/bottomTabsStore';
-import { takeOpenInviteRequest, inviteFromParam } from '../lib/veil/round11';
+import { takeOpenInviteRequest, takeOpenInviteSearch, inviteFromParam } from '../lib/veil/round11';
 import {
   getPendingVeilInvites,
   getSentVeilInvites,
@@ -139,9 +139,11 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
   // Improvements round 11 (VEL-I02): "New secret chat" on the locked screen
   // opens this sheet right after unlock (never in decoy mode).
   const [isInviteSheetOpen, setIsInviteSheetOpen] = useState(false);
+  const [inviteSearch, setInviteSearch] = useState('');
   useEffect(() => {
     const wanted = takeOpenInviteRequest();
-    if (wanted && !isDecoyMode) setIsInviteSheetOpen(true);
+    const search = takeOpenInviteSearch();
+    if (wanted && !isDecoyMode) { setInviteSearch(search); setIsInviteSheetOpen(true); }
   }, [isDecoyMode]);
   const [isSettingsSheetOpen, setIsSettingsSheetOpen] = useState(false);
   // VEL-B03: the phone's tab bar covered the chat's message box and these sheets.
@@ -670,7 +672,8 @@ export function VeilUnlockedInbox({ isDecoyMode }: VeilUnlockedInboxProps) {
       {/* Sheets & Overlays */}
       <VeilInviteSheet
         isOpen={isInviteSheetOpen}
-        onClose={() => setIsInviteSheetOpen(false)}
+        initialSearch={inviteSearch}
+        onClose={() => { setIsInviteSheetOpen(false); setInviteSearch(''); }}
         onInviteSent={refreshSentInvites}
       />
 
