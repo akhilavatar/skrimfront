@@ -247,7 +247,7 @@ function AnswerView({ profileId, q, title, lang }: { profileId: string; q: AskQu
   );
 }
 
-function RuleCard({ rule, say }: { rule: NonNullable<AskAnswer['rule']>; say: (k: string) => ExplainText | undefined }) {
+export function RuleCard({ rule, say }: { rule: NonNullable<AskAnswer['rule']>; say: (k: string) => ExplainText | undefined }) {
   const shown = rule.keys.map((k) => ({ k, t: say(k) })).filter((x) => x.t);
   if (!shown.length && !rule.facts.length) return null;
   return (
