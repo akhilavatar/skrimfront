@@ -65,6 +65,8 @@ export interface Signal {
   worldId?: string;
   /** Creator round 6: a creator game this signal is about. */
   gameId?: string;
+  /** Couples round 2: an invite to play a Couples game online (opens /games/couples/s/:sessionId). */
+  couplesSessionId?: string;
   /** Skrim Rail: the train a rail alert is about (opens /rail/train/:number). */
   railTrain?: string;
   /** Improvements round 3 (WLD-I01): an "asked to join" notification. */

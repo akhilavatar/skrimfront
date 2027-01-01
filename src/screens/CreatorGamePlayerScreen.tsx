@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { ChevronLeft, Loader2, Flag, Heart, Share2, Trophy } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ChevronLeft, Loader2, Flag, Heart, Share2, Trophy, Users } from 'lucide-react';
 import { GameLeaderboardSheet } from '../components/creatorGames/GameLeaderboardSheet';
 import { PulseSendSheet } from '../components/PulseSheets';
 import { ReportGameSheet } from '../components/creatorGames/ReportGameSheet';
@@ -8,8 +8,11 @@ import { useHideBottomTabs } from '../store/bottomTabsStore';
 import { getSignalingHttpUrl } from '../lib/getSignalingUrl';
 import {
   getCreatorGame, startCreatorGamePlay, endCreatorGamePlay, likeCreatorGame, creatorGameLink,
-  type CreatorGame, CreatorGamesApiError,
+  type CreatorGame, CreatorGamesApiError, playsOnline,
 } from '../lib/creatorGamesApi';
+import { useCouplesSession } from '../lib/couplesGames/useCouplesSession';
+import { partnerName } from '../lib/couplesGames/couplesApi';
+import { PartnerPickerSheet } from '../components/couplesGames/PartnerPickerSheet';
 import { resolvePlayUrl, sandboxFor, parseGameMessage, startModeFor, type PlayMode } from '../lib/creatorGames/player';
 
 /**
@@ -27,6 +30,10 @@ import { resolvePlayUrl, sandboxFor, parseGameMessage, startModeFor, type PlayMo
 export default function CreatorGamePlayerScreen() {
   const { gameId = '' } = useParams();
   const navigate = useNavigate();
+  // Couples round 2: ?session= plays online with your partner.
+  const [params] = useSearchParams();
+  const sessionId = params.get('session');
+  const [pickPartner, setPickPartner] = useState(false);
   useHideBottomTabs(true);
 
   const [game, setGame] = useState<CreatorGame | null>(null);
@@ -71,10 +78,38 @@ export default function CreatorGamePlayerScreen() {
   // (SkrimGames.passPhone); the app covers the game until the partner taps
   // "I'm ready", so the other person's answers stay hidden.
   const [passText, setPassText] = useState<string | null | undefined>(undefined);
-  const playMode: PlayMode = startModeFor(game?.twoPlayer, false);
+  const playMode: PlayMode = startModeFor(game?.twoPlayer, !!sessionId);
   const playModeRef = useRef<PlayMode>('solo');
   playModeRef.current = playMode;
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const postToGame = useCallback((message: Record<string, unknown>) => {
+    iframeRef.current?.contentWindow?.postMessage({ skrimGame: 1, ...message }, '*');
+  }, []);
+
+  // Couples round 2: the online session. Partner moves go into the game in order.
+  const couples = useCouplesSession(playMode === 'online' ? sessionId : null, (move, seq) => postToGame({ type: 'move', move, seq }));
+  const couplesRef = useRef(couples);
+  couplesRef.current = couples;
+  const frameReadyRef = useRef(false);
+  const startedRef = useRef(false);
+  // Tell the game how it's played: at once on one phone or alone, online only once both are in.
+  const maybeStart = useCallback(() => {
+    if (!frameReadyRef.current || startedRef.current) return;
+    if (playModeRef.current === 'online') {
+      const c = couplesRef.current;
+      if (c.status !== 'playing' || !c.session) return;
+      startedRef.current = true;
+      postToGame({ type: 'start', mode: 'online', seat: c.session.seat });
+      postToGame({ type: 'partner', event: 'joined' });
+      return;
+    }
+    startedRef.current = true;
+    postToGame({ type: 'start', mode: playModeRef.current, seat: 0 });
+  }, [postToGame]);
+  useEffect(() => {
+    if (couples.status === 'playing') maybeStart();
+    if ((couples.status === 'ended' || couples.status === 'declined') && startedRef.current) postToGame({ type: 'partner', event: 'left' });
+  }, [couples.status, maybeStart, postToGame]);
   const playIdRef = useRef<string | null>(null);
   const topScoreRef = useRef<number | null>(null);
   const endedRef = useRef(false);
@@ -137,7 +172,13 @@ export default function CreatorGamePlayerScreen() {
       if (!msg) return;
       if (msg.type === 'ready') {
         // Couples round 1: tell the game which way it's being played.
-        iframeRef.current?.contentWindow?.postMessage({ skrimGame: 1, type: 'start', mode: playModeRef.current, seat: 0 }, '*');
+        frameReadyRef.current = true;
+        maybeStart();
+        return;
+      }
+      if (msg.type === 'move') {
+        // Couples round 2: a move for the partner's phone.
+        if (playModeRef.current === 'online' && couplesRef.current.status === 'playing') void couplesRef.current.send(msg.move);
         return;
       }
       if (msg.type === 'passPhone') {
@@ -190,6 +231,7 @@ export default function CreatorGamePlayerScreen() {
             <p className="text-[11px] text-gray-400 truncate">by {game.creator.displayName || (game.creator.username ? `@${game.creator.username}` : 'a creator')}</p>
           )}
           {playMode === 'same_phone' && <p className="text-[11px] text-pink-200">2 players on this phone</p>}
+          {playMode === 'online' && couples.session && <p className="text-[11px] text-pink-200 truncate">Online with {partnerName(couples.session.partner)}</p>}
           {testMode ? (
             <p className="text-[11px] text-amber-300">Test: only you can see this until it's approved</p>
           ) : best !== null ? (
@@ -220,6 +262,17 @@ export default function CreatorGamePlayerScreen() {
             </div>
           </>
         )}
+        {/* Couples round 2: invite your partner from your chats. */}
+        {game && game.status === 'live' && playsOnline(game.twoPlayer) && !sessionId && (
+          <button type="button" aria-label="Play with your partner online" onClick={() => setPickPartner(true)} className="w-11 h-11 rounded-full flex items-center justify-center text-pink-300 hover:bg-white/10">
+            <Users className="w-5 h-5" />
+          </button>
+        )}
+        {playMode === 'online' && (couples.status === 'playing' || couples.status === 'invited') && (
+          <button type="button" onClick={() => { void couples.leave(); navigate(-1); }} className="min-h-11 px-3 rounded-full text-xs font-bold text-gray-300 hover:bg-white/10">
+            {couples.status === 'invited' && couples.session?.seat === 0 ? 'Cancel' : 'Leave'}
+          </button>
+        )}
         {/* Creator round 6: anyone but the owner can report a live game. */}
         {game && !game.isOwner && game.status === 'live' && (
           <button type="button" aria-label="Report this game" onClick={() => setReportOpen(true)} className="w-11 h-11 rounded-full flex items-center justify-center text-gray-400 hover:bg-white/10">
@@ -227,6 +280,7 @@ export default function CreatorGamePlayerScreen() {
           </button>
         )}
       </header>
+      {pickPartner && game && <PartnerPickerSheet gameRef={game.gameId} title={game.title} onClose={() => setPickPartner(false)} />}
       {reportOpen && game && <ReportGameSheet gameId={game.gameId} title={game.title} onClose={() => setReportOpen(false)} />}
       {boardOpen && game && <GameLeaderboardSheet gameId={game.gameId} title={game.title} onClose={() => setBoardOpen(false)} />}
       {game && (
@@ -241,6 +295,34 @@ export default function CreatorGamePlayerScreen() {
       {notice && <p className="text-[11px] text-neon-blue text-center py-1" role="status">{notice}</p>}
 
       <div className="relative flex-1 min-h-0 flex items-center justify-center bg-black">
+        {playMode === 'online' && couples.status !== 'playing' && (
+          <div className="absolute inset-0 z-30 bg-black/95 flex flex-col items-center justify-center gap-4 px-8 text-center" role="status">
+            {couples.error && !couples.session ? (
+              <p className="text-sm text-gray-300">{couples.error}</p>
+            ) : !couples.session ? (
+              <Loader2 className="w-8 h-8 animate-spin text-pink-400" aria-label="Loading" />
+            ) : couples.status === 'invited' && couples.session.seat === 0 ? (
+              <>
+                <span className="text-5xl" aria-hidden="true">⏳</span>
+                <p className="text-lg font-black">Waiting for {partnerName(couples.session.partner)} to join</p>
+                <p className="text-xs text-gray-400">They got an invite. The game starts as soon as they join.</p>
+              </>
+            ) : couples.status === 'invited' ? (
+              <>
+                <span className="text-5xl" aria-hidden="true">💌</span>
+                <p className="text-lg font-black">{partnerName(couples.session.partner)} invited you to play</p>
+                {couples.error && <p className="text-xs text-red-300" role="alert">{couples.error}</p>}
+                <button type="button" onClick={() => void couples.accept()} className="min-h-12 px-8 rounded-2xl bg-pink-500 text-white font-bold">Join</button>
+              </>
+            ) : (
+              <>
+                <span className="text-5xl" aria-hidden="true">👋</span>
+                <p className="text-lg font-black">{couples.status === 'declined' ? `${partnerName(couples.session.partner)} can't play right now` : 'This game has ended'}</p>
+                <button type="button" onClick={() => navigate(-1)} className="min-h-12 px-6 rounded-2xl bg-white/10 font-bold">Go back</button>
+              </>
+            )}
+          </div>
+        )}
         {passText !== undefined && (
           <div className="absolute inset-0 z-20 bg-black/95 flex flex-col items-center justify-center gap-4 px-8 text-center" role="dialog" aria-label="Pass the phone">
             <span className="text-5xl" aria-hidden="true">📱💞</span>

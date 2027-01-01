@@ -93,4 +93,9 @@ describe("creator round 10: game cards", () => {
     expect(startModeFor("both", true)).toBe("online");
     expect(startModeFor("same_phone", true)).toBe("same_phone");
   });
+  it("Couples round 2: reads moves, refusing ones that are too big", () => {
+    expect(parseGameMessage({ skrimGame: 1, type: "move", move: { pick: 2 } })).toEqual({ type: "move", move: { pick: 2 } });
+    expect(parseGameMessage({ skrimGame: 1, type: "move" })).toEqual({ type: "move", move: null });
+    expect(parseGameMessage({ skrimGame: 1, type: "move", move: "x".repeat(9000) })).toBeNull();
+  });
 });

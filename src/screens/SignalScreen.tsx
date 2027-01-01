@@ -284,6 +284,8 @@ export default function SignalScreen() {
     if (t === 'rail') return navigate(notif.railTrain ? `/rail/train/${encodeURIComponent(notif.railTrain)}` : '/rail');
     // Creator round 6: your games live in the Creator Dashboard's Games tab.
     if (t === 'creator_game') return navigate('/creator?tab=Games');
+    // Couples round 2: an invite to play online with your partner.
+    if (notif.couplesSessionId) return navigate(`/games/couples/s/${encodeURIComponent(notif.couplesSessionId)}`);
     if (t === 'grind_reminder') return navigate('/');
     if (t === 'follow_request') { if (!notif.requestId) openProfile(notif); return; }
     if (t === 'message_request') return navigate('/connect?tab=requests');
