@@ -224,6 +224,14 @@ export default function JyotishKundliScreen() {
         <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}/ask`)} className="min-h-12 rounded-2xl bg-gradient-to-r from-neon-purple/40 to-neon-blue/30 border border-neon-blue/30 text-sm font-bold">
           {ui('ui.kundli.ask', 'Ask a question: love, marriage, career, money and more')}
         </button>
+        {data.profile.relation === 'self' && (
+          <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}/palm`)} className="min-h-11 rounded-2xl bg-gradient-to-r from-neon-purple/20 to-neon-blue/20 border border-white/10 text-sm font-bold">
+            {ui('ui.kundli.palm', 'Palm reading: your hand, measured on your phone')}
+          </button>
+        )}
+        <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}/reports-plus`)} className="min-h-11 rounded-2xl bg-gradient-to-r from-neon-purple/20 to-neon-blue/20 border border-white/10 text-sm font-bold">
+          {ui('ui.kundli.reports_plus', 'Saturn, family, purpose, next 5 years, remedies and friend/business match')}
+        </button>
         <button type="button" onClick={() => navigate(`/jyotish/kundli/${id}/more`)} className="min-h-11 rounded-2xl bg-gradient-to-r from-neon-purple/20 to-neon-blue/20 border border-white/10 text-sm font-bold">
           {ui('ui.kundli.more', 'Divisional charts, houses, strength, Yogas and KP')}
         </button>

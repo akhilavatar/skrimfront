@@ -7,18 +7,23 @@
  * questions, a careful note where needed and the disclaimer. Questions that
  * another screen answers (today's horoscope, Match, Muhurat…) open it.
  *
+ * Round 5: a box to type a question in your own words and language; the
+ * server finds the closest catalogue questions (no AI, nothing stored), or
+ * shows a kind note for questions we never answer (death, self-harm with a
+ * helpline, diagnosis, a baby's sex, betting).
+ *
  * Nothing about another person is ever read as a verdict: those questions say
  * so and read only this chart. Questions are in the reader's language
  * (texts ask.q.*), falling back to English.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Clock, HeartHandshake, MessageCircleQuestion, ShieldAlert, Sparkles } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock, HeartHandshake, MessageCircleQuestion, Search, ShieldAlert, Sparkles } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { TONE_LABEL } from '../components/jyotish/ExplainSheet';
 import {
-  askQuestion, formatMonthYear, getAskQuestions, getTexts, listProfiles,
-  type AskAnswer, type AskAreaId, type AskQuestionInfo, type AskScreen, type AskWindow, type ExplainText, type TimeAccuracy,
+  askQuestion, formatMonthYear, getAskQuestions, getTexts, listProfiles, matchAskQuestion,
+  type AskAnswer, type AskAreaId, type AskMatchResult, type AskQuestionInfo, type AskScreen, type AskWindow, type ExplainText, type TimeAccuracy,
 } from '../lib/jyotishApi';
 import { useJyotishLang, useJyotishUi } from '../hooks/useJyotishUi';
 
@@ -76,7 +81,7 @@ export default function JyotishAskScreen() {
     setState('loading');
     Promise.all([getAskQuestions(), listProfiles().catch(() => ({ profiles: [], max: 0 }))])
       .then(async ([c, p]) => {
-        const keys = ['ask.intro', 'ask.disclaimer', ...c.areas.map((a) => `ask.area.${a.id}`), ...c.questions.map((q) => `ask.q.${q.id}`)];
+        const keys = ['ask.intro', 'ask.disclaimer', 'ask.typed.hint', 'ask.nomatch', ...['crisis', 'lifespan', 'medical', 'child_sex', 'gambling'].map((k) => `ask.blocked.${k}`), ...c.areas.map((a) => `ask.area.${a.id}`), ...c.questions.map((q) => `ask.q.${q.id}`)];
         const t = await getTexts(keys, lang).catch(() => ({}));
         if (!live) return;
         setCatalog(c);
@@ -119,6 +124,7 @@ export default function JyotishAskScreen() {
               <MessageCircleQuestion className="w-5 h-5 text-neon-blue shrink-0" aria-hidden />
               <span>{texts['ask.intro']?.simple ?? 'Each answer is read from your birth chart with the same rules as your full report. It shows tendencies and supportive times, never a promise.'}</span>
             </p>
+            <TypedQuestion texts={texts} lang={lang} title={title} questions={catalog.questions} onOpen={open} onArea={(a) => setParams({ area: a })} />
             <section aria-label="Areas" className="grid grid-cols-2 gap-2">
               {catalog.areas.map((a) => (
                 <button key={a.id} type="button" onClick={() => setParams({ area: a.id })} className="min-h-16 rounded-2xl bg-gradient-to-br from-neon-purple/15 to-neon-blue/10 border border-white/10 p-3 text-left">
@@ -241,7 +247,7 @@ function AnswerView({ profileId, q, title, lang }: { profileId: string; q: AskQu
   );
 }
 
-function RuleCard({ rule, say }: { rule: NonNullable<AskAnswer['rule']>; say: (k: string) => ExplainText | undefined }) {
+export function RuleCard({ rule, say }: { rule: NonNullable<AskAnswer['rule']>; say: (k: string) => ExplainText | undefined }) {
   const shown = rule.keys.map((k) => ({ k, t: say(k) })).filter((x) => x.t);
   if (!shown.length && !rule.facts.length) return null;
   return (
@@ -282,6 +288,99 @@ function WindowsCard({ windows, years, say }: { windows: AskWindow[]; years: num
           </p>
         </div>
       ))}
+    </section>
+  );
+}
+
+function TypedQuestion({ texts, lang, title, questions, onOpen, onArea }: {
+  texts: Record<string, ExplainText>;
+  lang: string;
+  title: (q: AskQuestionInfo) => string;
+  questions: AskQuestionInfo[];
+  onOpen: (q: AskQuestionInfo) => void;
+  onArea: (a: AskAreaId) => void;
+}) {
+  const { t: ui } = useJyotishUi();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<AskMatchResult | null>(null);
+  const [error, setError] = useState('');
+  const byId = useMemo(() => new Map(questions.map((q) => [q.id, q])), [questions]);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = text.trim();
+    if (q.length < 2 || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      setResult(await matchAskQuestion(q, lang));
+    } catch (err) {
+      setResult(null);
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const blocked = result?.blocked ? texts[`ask.blocked.${result.blocked}`] : undefined;
+  return (
+    <section aria-label="Type your question" className="flex flex-col gap-2">
+      <form onSubmit={submit} className="flex gap-2">
+        <label htmlFor="ask-typed" className="sr-only">{ui('ui.ask.type_label', 'Type your question')}</label>
+        <input
+          id="ask-typed"
+          value={text}
+          onChange={(e) => { setText(e.target.value); if (result) setResult(null); }}
+          maxLength={300}
+          placeholder={ui('ui.ask.type_placeholder', 'Type your question, in any language…')}
+          className="flex-1 min-h-11 rounded-2xl bg-white/[0.06] border border-white/10 px-3 text-sm placeholder:text-white/35 focus:outline-none focus:border-neon-blue/50"
+        />
+        <button type="submit" disabled={busy || text.trim().length < 2} aria-label={ui('ui.ask.find', 'Find')} className="min-h-11 min-w-11 rounded-2xl bg-neon-purple/40 border border-white/10 flex items-center justify-center disabled:opacity-40">
+          <Search className="w-5 h-5" aria-hidden />
+        </button>
+      </form>
+      {!result && !error && <p className="text-[11px] text-white/45">{texts['ask.typed.hint']?.simple ?? 'Type your question in your language. We find the closest questions we can answer from your chart. Nothing you type is saved.'}</p>}
+      {error && <p className="text-xs text-rose-300">{error}</p>}
+      {result?.blocked && (
+        <div role={result.blocked === 'crisis' ? 'alert' : undefined} className={`rounded-2xl p-3 border ${result.blocked === 'crisis' ? 'bg-rose-500/15 border-rose-400/40' : 'bg-amber-500/10 border-amber-400/25'}`}>
+          <p className="text-sm font-bold">{blocked?.title ?? "We don't answer this"}</p>
+          <p className="text-sm text-white/80">{blocked?.simple ?? ''}</p>
+          {result.blocked === 'medical' && (
+            <button type="button" onClick={() => { const q = byId.get('health_general'); if (q) onOpen(q); }} className="mt-2 min-h-10 px-3 rounded-full bg-white/10 text-xs font-bold">
+              {ui('ui.ask.wellbeing', 'Read the traditional well-being reading')}
+            </button>
+          )}
+        </div>
+      )}
+      {result && !result.blocked && result.matches.length > 0 && (
+        <div className="flex flex-col gap-1.5" aria-label="Closest questions">
+          <p className="text-xs text-white/55">{ui('ui.ask.closest', 'Closest questions we can answer:')}</p>
+          {result.matches.map((m) => {
+            const q = byId.get(m.id);
+            if (!q) return null;
+            return (
+              <button key={m.id} type="button" onClick={() => onOpen(q)} className="min-h-11 rounded-2xl bg-neon-blue/10 border border-neon-blue/25 px-3 py-2 text-left text-sm flex items-center gap-2">
+                <span className="flex-1">{title(q)}</span>
+                <ChevronRight className="w-4 h-4 text-white/40" aria-hidden />
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {result && !result.blocked && result.matches.length === 0 && (
+        <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3">
+          <p className="text-sm font-bold">{texts['ask.nomatch']?.title ?? "We couldn't match that question"}</p>
+          <p className="text-xs text-white/65">{texts['ask.nomatch']?.simple ?? 'Try different words, or pick an area below.'}</p>
+          {result.areas.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              {result.areas.map((a) => (
+                <button key={a} type="button" onClick={() => onArea(a)} className="min-h-9 px-3 rounded-full bg-white/10 text-xs font-bold">{texts[`ask.area.${a}`]?.title ?? a}</button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }

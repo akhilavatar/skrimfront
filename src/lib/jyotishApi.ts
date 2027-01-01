@@ -1290,3 +1290,113 @@ export function getAskQuestions(): Promise<{ areas: Array<{ id: AskAreaId; label
 export async function askQuestion(profileId: string, qid: string): Promise<{ answer: AskAnswer; timeAccuracy: TimeAccuracy }> {
   return call<{ answer: AskAnswer; timeAccuracy: TimeAccuracy }>('GET', `/jyotish/profiles/${encodeURIComponent(profileId)}/ask/${encodeURIComponent(qid)}`);
 }
+export type AskBlock = 'lifespan' | 'crisis' | 'medical' | 'child_sex' | 'gambling';
+export interface AskMatchResult {
+  blocked: AskBlock | null;
+  matches: Array<{ id: string; area: AskAreaId; score: number }>;
+  areas: AskAreaId[];
+  keys: string[];
+}
+/** Round 5: the closest catalogue questions to a typed one (the text is never stored). */
+export async function matchAskQuestion(text: string, lang = getJyotishLang()): Promise<AskMatchResult> {
+  return (await call<{ match: AskMatchResult }>('POST', '/jyotish/ask/match', { text, lang })).match;
+}
+
+// ---- Jyotish Mitra round 6 (Jan 2027): more reports, pair and name match ----
+
+export interface MoreReports {
+  vargas: Array<{ varga: string; strong: GrahaId[]; weak: GrahaId[]; vargottama: GrahaId[]; key: string }>;
+  shani: {
+    house: number;
+    dignity: string;
+    retrograde: boolean;
+    shrapit: boolean;
+    now: { kind: 'sade_sati' | 'dhaiya_4' | 'dhaiya_8'; start: string; end: string } | null;
+    next: { kind: 'sade_sati' | 'dhaiya_4' | 'dhaiya_8'; start: string; end: string } | null;
+  };
+  family: { tone: Tone; rules: AskRule[] };
+  purpose: { rules: AskRule[] };
+  fiveYears: Array<{ age: number; from: string; to: string; mahadasha: GrahaId; antardashas: GrahaId[]; jupiterHouse: number; saturnHouse: number; sadeSati: boolean; dhaiya: boolean; lean: Tone; keys: string[] }>;
+  returns: Array<{ planet: 'jupiter' | 'saturn'; start: string; end: string; ageFrom: number; ageTo: number }>;
+  remedies: Array<{ planet: GrahaId; why: 'weak' | 'dasha' }>;
+  keys: string[];
+}
+/** Round 6: divisional charts, Saturn, family, purpose, next five years, returns and remedies. */
+export async function getMoreReports(profileId: string): Promise<{ reports: MoreReports; timeAccuracy: TimeAccuracy }> {
+  return call('GET', `/jyotish/profiles/${encodeURIComponent(profileId)}/more-reports`);
+}
+
+export type PairKind = 'friendship' | 'business' | 'emotional';
+export interface PairMatch {
+  kind: PairKind;
+  score: number;
+  level: 'high' | 'good' | 'low';
+  factors: Array<{ id: string; share: number; weight: number; key: string }>;
+  overlays: Array<{ owner: 'a' | 'b'; graha: GrahaId; house: number; counts: boolean }>;
+  keys: string[];
+}
+/** Round 6b: friendship, business or emotional match of two of your own profiles. */
+export async function pairMatch(aProfileId: string, bProfileId: string, kind: PairKind): Promise<{ a: { id: string; name: string }; b: { id: string; name: string }; match: PairMatch }> {
+  return call('POST', '/jyotish/match/pair', { aProfileId, bProfileId, kind });
+}
+export interface NameMatch {
+  system: 'chaldean' | 'pythagorean';
+  a: { number: number; planet: GrahaId; destiny: number | null };
+  b: { number: number; planet: GrahaId; destiny: number | null };
+  names: 'friend' | 'neutral' | 'enemy';
+  destinies: 'friend' | 'neutral' | 'enemy' | null;
+  keys: string[];
+}
+/** Round 6b: name match by numbers (names in English letters; dates optional). */
+export async function nameMatch(body: { nameA: string; nameB: string; dateA?: string; dateB?: string }): Promise<NameMatch> {
+  return (await call<{ match: NameMatch }>('POST', '/jyotish/numerology/match', body)).match;
+}
+
+// ---- Palmistry (Jan 2027): own hand only; numbers and choices, never a photo ----
+
+export const PALM_OPTIONS = {
+  shape: ['earth', 'air', 'fire', 'water'],
+  life: ['long_deep', 'short', 'faint', 'broken', 'chained', 'double'],
+  head: ['straight', 'curved', 'sloping', 'short', 'forked'],
+  heart: ['curved_up', 'straight', 'short', 'long_to_index', 'broken'],
+  fate: ['none', 'strong', 'from_life', 'from_moon', 'broken'],
+  sun: ['none', 'present', 'strong'],
+  marriage: ['none', 'clear', 'several'],
+  fingers: ['index_long', 'equal', 'ring_long'],
+  thumb: ['long', 'medium', 'short'],
+  mounts: ['jupiter', 'saturn', 'apollo', 'mercury', 'venus', 'moon', 'mars'],
+} as const;
+type PalmOpt = typeof PALM_OPTIONS;
+export type PalmField = Exclude<keyof PalmOpt, 'mounts'>;
+export interface PalmAnswers {
+  hand: 'left' | 'right';
+  source: 'photo' | 'quiz';
+  measures: { palmRatio: number; fingerRatio: number; indexRing: number } | null;
+  shape: PalmOpt['shape'][number] | null;
+  life: PalmOpt['life'][number] | null;
+  head: PalmOpt['head'][number] | null;
+  heart: PalmOpt['heart'][number] | null;
+  fate: PalmOpt['fate'][number] | null;
+  sun: PalmOpt['sun'][number] | null;
+  marriage: PalmOpt['marriage'][number] | null;
+  fingers: PalmOpt['fingers'][number] | null;
+  thumb: PalmOpt['thumb'][number] | null;
+  mounts: Array<PalmOpt['mounts'][number]>;
+}
+export interface PalmReading {
+  shape: PalmAnswers['shape'];
+  fingers: PalmAnswers['fingers'];
+  sections: Array<{ id: 'nature' | 'mind' | 'love' | 'work' | 'energy'; keys: string[] }>;
+  keys: string[];
+  missing: string[];
+}
+export const EMPTY_PALM: PalmAnswers = { hand: 'right', source: 'quiz', measures: null, shape: null, life: null, head: null, heart: null, fate: null, sun: null, marriage: null, fingers: null, thumb: null, mounts: [] };
+export async function getPalm(profileId: string): Promise<{ answers: PalmAnswers | null; reading: PalmReading | null }> {
+  return call('GET', `/jyotish/profiles/${encodeURIComponent(profileId)}/palm`);
+}
+export async function savePalm(profileId: string, answers: PalmAnswers): Promise<{ answers: PalmAnswers; reading: PalmReading }> {
+  return call('PUT', `/jyotish/profiles/${encodeURIComponent(profileId)}/palm`, answers);
+}
+export async function deletePalm(profileId: string): Promise<void> {
+  await call('DELETE', `/jyotish/profiles/${encodeURIComponent(profileId)}/palm`);
+}
