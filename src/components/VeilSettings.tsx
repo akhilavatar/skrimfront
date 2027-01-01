@@ -1,4 +1,5 @@
 import { formatClock } from '../lib/timeFormat';
+import { VeilIdentitySheet } from './VeilIdentitySheet';
 import React, { useState, useEffect, useRef } from 'react';
 import { saveVeilSettings } from '../lib/veilSettings';
 import { clearAllVeilDataOnServer } from '../lib/veilAccountApi';
@@ -246,6 +247,8 @@ export function VeilSettings({ onClose, isDecoyMode = false }: VeilSettingsProps
 // MAIN SETTINGS SCREEN
 // ==========================================
 function MainSettingsScreen({ settings, updateSetting, onClose, openScreen, openSheet, isDecoyMode, panicLockEnabled, onTogglePanicLock, biometricCredentialCount }: any) {
+  // Connect & Veil round 4: Veil name and avatar.
+  const [identityOpen, setIdentityOpen] = useState(false);
   const allShieldsActive = settings.autoLock.onBackground && settings.autoLock.onTabSwitch && settings.autoLock.inactivityMinutes && panicLockEnabled; // Drafts are always non-persisted (see chatLock.ts's own doc comment) — panic lock now reflects the real setting instead of always assuming "on"
 
   return (
@@ -260,6 +263,11 @@ function MainSettingsScreen({ settings, updateSetting, onClose, openScreen, open
       <div className="flex-1 overflow-y-auto no-scrollbar pb-10">
 
         {!isDecoyMode && (<>
+        {/* YOU IN VEIL (round 4) */}
+        <SectionHeader title="Y O U   I N   V E I L" />
+        <Row label="Veil name and picture" right={<Chevron />} onClick={() => setIdentityOpen(true)} />
+        <VeilIdentitySheet isOpen={identityOpen} onClose={() => setIdentityOpen(false)} />
+
         {/* SECURITY */}
         <SectionHeader title="S E C U R I T Y" />
         <Row label="Change Veil PIN" right={<Chevron />} onClick={() => openScreen('change_pin')} />

@@ -101,7 +101,13 @@ export interface VeilInviteRow {
   counterpart?: VeilCounterpartProfile | null;
 }
 
-export interface VeilCounterpartProfile { userId: string; username: string | null; displayName: string | null; avatarUrl: string | null }
+export interface VeilCounterpartProfile {
+  userId: string; username: string | null; displayName: string | null; avatarUrl: string | null;
+  /** Connect & Veil round 4: displayName is this person's Veil name. */
+  veilName?: boolean;
+  /** Connect & Veil round 4: built-in Veil avatar id (see lib/veil/veilAvatars.ts). */
+  veilAvatar?: string | null;
+}
 
 export interface VeilConnection { inviteId: string; roomId: string; connectedAt: string; counterpart: VeilCounterpartProfile }
 
