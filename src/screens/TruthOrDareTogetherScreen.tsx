@@ -1,20 +1,29 @@
 /**
- * Truth or Dare — the original one-phone pass-and-play game, kept as
- * "Classic mode" (?classic=1). The main screen is the level game
- * (TruthOrDareScreen.tsx); friends rooms are TodFriends.tsx.
+ * Truth or Dare — "Together": one phone, pass and play (?together=1; the old
+ * ?classic=1 links and chat challenges open it too). Part of the one Truth or
+ * Dare page (TruthOrDareScreen.tsx): Solo = levels, Together = this wheel,
+ * Online = friends rooms (TodFriends.tsx).
+ *
+ * Jan 2027: the questions come from the same packs as Solo and Online (the
+ * prompt bank: Fun + Family, Fun, Friends, Family, Couples 18+), plus the
+ * Spicy deck (18+, Together only). The pack picked here is shared with Solo
+ * through localStorage `truthdare_pack` (Spicy isn't, Solo has no Spicy).
+ * Your own questions and the party best stay as they were.
  */
 import { pushClassicBest, useCloudBest } from '../lib/games/round11';
 import { perUserKey } from '../lib/perUserKey';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { ChevronLeft, Share2, Users, Plus, X, RotateCcw, AlertTriangle, ShieldCheck, Trophy } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { TRUTH_DARE_PACKS, ContentPack } from '../constants/truthOrDarePacks';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { saveGameScore } from '../lib/gamesStorage';
 import { amAdult } from '../lib/truthdare/partyApi';
 import { addOwnPrompt, parseOwnPrompts, OWN_MAX_LEN, type OwnPrompts } from '../lib/truthdare/ownPrompts';
+import { loadBank } from '../lib/truthdare/loadBank';
+import { deckOf, PACK_KEY, PACK_LABEL, savedTogetherPack, TOGETHER_PACKS, type TogetherPack } from '../lib/truthdare/together';
+import type { P } from '../lib/truthdare/bank';
 
 type GameState = 'SETUP' | 'WHEEL' | 'CHOICE' | 'CARD';
 type CardType = 'TRUTH' | 'DARE';
@@ -36,7 +45,7 @@ const COLORS = [
   '#d946ef', // fuchsia
 ];
 
-export default function TruthOrDareClassicScreen() {
+export default function TruthOrDareTogetherScreen() {
   const navigate = useNavigate();
   const currentUser = useCurrentUser();
   const [score, setScore] = useState(0);
@@ -53,10 +62,20 @@ export default function TruthOrDareClassicScreen() {
     { id: '2', name: 'Player 2', color: COLORS[1] }
   ]);
   const [newPlayerName, setNewPlayerName] = useState('');
-  const [selectedPack, setSelectedPack] = useState<ContentPack>(TRUTH_DARE_PACKS[0]);
-  
+  const [selectedPack, setSelectedPackState] = useState<TogetherPack>(savedTogetherPack);
+  const setSelectedPack = (p: TogetherPack) => { setSelectedPackState(p); if (p !== 'spicy') { try { localStorage.setItem(PACK_KEY, p); } catch { /* ignore */ } } };
+  // Couples and Spicy are for 18+ accounts (date of birth, the server says).
+  const [adult, setAdult] = useState(false);
+  useEffect(() => { void amAdult().then((a) => { setAdult(a); if (!a) setSelectedPackState((p) => (p === 'couples' || p === 'spicy' ? 'mixed' : p)); }); }, []);
+  // The prompt bank is its own download (shared with Solo and Online).
+  const [bank, setBank] = useState<P[] | null>(null);
+  const [bankError, setBankError] = useState(false);
+  const fetchBank = () => { setBankError(false); loadBank().then(setBank).catch(() => setBankError(true)); };
+  useEffect(() => { fetchBank(); }, []);
+  const deck = useMemo(() => deckOf(selectedPack, bank), [selectedPack, bank]);
+  const deckReady = selectedPack === 'spicy' || (deck.truths.length > 0 && deck.dares.length > 0);
+
   const [showSpicyWarning, setShowSpicyWarning] = useState(false);
-  const [pendingSpicyPack, setPendingSpicyPack] = useState<ContentPack | null>(null);
   // Jan 2027: the Spicy deck is for accounts that are 18+ by date of birth (same check as the Couples pack).
   const [spicyNotAdult, setSpicyNotAdult] = useState(false);
   // Jan 2027: your own truths and dares, saved on this phone only.
@@ -105,11 +124,10 @@ export default function TruthOrDareClassicScreen() {
     }
   };
 
-  const handlePackSelect = (pack: ContentPack) => {
-    if (pack.isSpicy) {
-      void amAdult().then((adult) => {
-        if (!adult) { setSpicyNotAdult(true); return; }
-        setPendingSpicyPack(pack);
+  const handlePackSelect = (pack: TogetherPack) => {
+    if (pack === 'spicy') {
+      void amAdult().then((ok) => {
+        if (!ok) { setSpicyNotAdult(true); return; }
         setShowSpicyWarning(true);
       });
     } else {
@@ -118,15 +136,12 @@ export default function TruthOrDareClassicScreen() {
   };
 
   const confirmSpicy = () => {
-    if (pendingSpicyPack) {
-      setSelectedPack(pendingSpicyPack);
-    }
+    setSelectedPack('spicy');
     setShowSpicyWarning(false);
-    setPendingSpicyPack(null);
   };
 
   const startGame = () => {
-    if (players.length >= 2) {
+    if (players.length >= 2 && deckReady) {
       setUsedTruths(new Set());
       setUsedDares(new Set());
       setGameState('WHEEL');
@@ -167,7 +182,7 @@ export default function TruthOrDareClassicScreen() {
   };
 
   const drawPrompt = (type: CardType) => {
-    const base = type === 'TRUTH' ? selectedPack.truths : selectedPack.dares;
+    const base = type === 'TRUTH' ? deck.truths : deck.dares;
     const mine = useOwn ? (type === 'TRUTH' ? own.truths : own.dares) : [];
     const list = [...base, ...mine.filter((m) => !base.includes(m))];
     const usedSet = type === 'TRUTH' ? usedTruths : usedDares;
@@ -311,7 +326,7 @@ export default function TruthOrDareClassicScreen() {
           if (gameState === 'WHEEL') setGameState('SETUP');
           else if (gameState === 'CHOICE') setGameState('WHEEL');
           else if (gameState === 'CARD') { nextTurn(); }
-          else if (new URLSearchParams(window.location.search).get('classic') === '1') navigate('/games/truthdare', { replace: true });
+          else if (['classic', 'together'].some((k) => new URLSearchParams(window.location.search).get(k) === '1')) navigate('/games/truthdare', { replace: true });
           else navigate(-1);
         }} className="min-w-11 min-h-11 inline-flex items-center justify-center p-2 -ml-2 text-white/70 hover:text-white transition">
           <ChevronLeft className="w-6 h-6" />
@@ -376,19 +391,26 @@ export default function TruthOrDareClassicScreen() {
               </div>
             )}
 
-            <h2 className="text-xl font-bold mb-4 text-white/90">Select Content Pack</h2>
-            <div className="grid grid-cols-2 gap-3 mb-8">
-              {TRUTH_DARE_PACKS.map(pack => (
+            <h2 className="text-xl font-bold mb-4 text-white/90">Question pack</h2>
+            <div className="grid grid-cols-2 gap-3 mb-2">
+              {TOGETHER_PACKS.filter((p) => p !== 'couples' || adult).map((pack) => (
                 <button
-                  key={pack.id}
+                  key={pack}
                   onClick={() => handlePackSelect(pack)}
-                  className={`p-4 rounded-2xl flex flex-col items-center justify-center gap-2 border-2 transition-all ${selectedPack.id === pack.id ? 'border-indigo-500 bg-indigo-500/20' : 'border-white/10 bg-white/5 hover:bg-white/10'}`}
+                  aria-pressed={selectedPack === pack}
+                  className={`p-4 rounded-2xl flex flex-col items-center justify-center gap-2 border-2 transition-all ${selectedPack === pack ? 'border-indigo-500 bg-indigo-500/20' : 'border-white/10 bg-white/5 hover:bg-white/10'}`}
                 >
-                  <span className="text-3xl filter drop-shadow-md">{pack.emoji}</span>
-                  <span className="font-bold">{pack.label}</span>
+                  <span className="text-3xl filter drop-shadow-md">{PACK_LABEL[pack].emoji}</span>
+                  <span className="font-bold">{PACK_LABEL[pack].label}</span>
                 </button>
               ))}
             </div>
+            <p className="text-xs text-white/50 mb-8">
+              {bankError ? (
+                <span className="text-red-300">Couldn't load the questions. <button type="button" onClick={fetchBank} className="underline font-bold">Try again</button></span>
+              ) : !bank && selectedPack !== 'spicy' ? 'Loading the questions…' : `${deck.truths.length} truths · ${deck.dares.length} dares`}
+              {!adult && ' · Couples (18+) appears once your profile has a date of birth showing 18 or over.'}
+            </p>
 
             {/* Jan 2027: write your own truths and dares (saved on this phone only). */}
             <h2 className="text-xl font-bold mb-2 text-white/90">Your own questions</h2>
@@ -439,7 +461,7 @@ export default function TruthOrDareClassicScreen() {
             <div className="mt-auto pt-4">
               <button 
                 onClick={startGame}
-                disabled={players.length < 2}
+                disabled={players.length < 2 || !deckReady}
                 className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white py-4 rounded-xl font-black text-lg disabled:opacity-50 disabled:grayscale transition-all shadow-[0_0_20px_rgba(79,70,229,0.3)] active:scale-95"
               >
                 Let's Play!
@@ -627,7 +649,7 @@ export default function TruthOrDareClassicScreen() {
                   <ShieldCheck className="w-5 h-5" /> I'm 18+, let's go
                 </button>
                 <button 
-                  onClick={() => { setShowSpicyWarning(false); setPendingSpicyPack(null); }}
+                  onClick={() => setShowSpicyWarning(false)}
                   className="w-full bg-white/10 hover:bg-white/20 text-white py-3.5 rounded-xl font-bold active:scale-95 transition-all"
                 >
                   Cancel

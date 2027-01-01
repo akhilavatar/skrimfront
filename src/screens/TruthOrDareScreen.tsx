@@ -1,19 +1,22 @@
 /**
- * Truth or Dare, level-based (10,000 solo levels against bots).
- *
- * - Level map: continue, a saved half-played level, pages of 100, go-to,
- *   stars, "Play with friends" (TodFriends.tsx: an online room for 2–8 by
- *   code, with Fun / Friends / Family / Couples (18+) prompt packs) and
- *   "Classic mode" (TruthOrDareClassicScreen: one-phone pass & play).
+ * Truth or Dare — one page, three ways to play (Jan 2027: Classic and levels
+ * became one page):
+ * - Pick a question pack once (Fun + Family, Fun, Friends, Family, Couples
+ *   18+; Spicy 18+ is offered in Together only), saved as `truthdare_pack`.
+ * - Solo: 10,000 levels against bots (this screen's level map: continue, a
+ *   saved half-played level, pages of 100, go-to, stars).
+ * - Together: one phone, pass & play (TruthOrDareTogetherScreen, ?together=1;
+ *   old ?classic=1 links and chat challenges open it too).
+ * - Online: a room for 2–8 by code (TodFriends.tsx, ?friends=1).
  * - The game (lib/truthdare/engine.ts): a bottle spins between you and the
  *   bots in a 3D room. Your turn: TRUTH (a Fun/Family question, honour
- *   system, +40) or DARE — a mini challenge the game checks itself (tap
- *   fast / memory / quick-fire / reaction / word scramble, +100–150). A
+ *   system, +40) or DARE — a mini challenge the game checks itself (spot the
+ *   odd one / memory / quick-fire / reaction / word scramble, +100–150). A
  *   failed dare costs a heart; chicken out uses a skip. Goals: complete
  *   dares / a streak / a score / beat the boss (every 50th). 3D or 2D.
  * - A half-played level is saved on the server + this phone (levelSave.ts).
  * - "Challenge a friend" after a win: beat my score on this level.
- * - Keys: T / D choose, Space tap, 1–4 pick, Esc pause.
+ * - Keys: T / D choose, Space tap (reaction), 1–8 pick, Esc pause.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -22,7 +25,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import confetti from 'canvas-confetti';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { readChallengeContext } from '../lib/challengeFlow';
-import TruthOrDareClassicScreen from './TruthOrDareClassicScreen';
+import TruthOrDareTogetherScreen from './TruthOrDareTogetherScreen';
+import { PACK_KEY } from '../lib/truthdare/together';
 import TodFriends from './TodFriends';
 import { chicken, chLetter, chPick, chTap, choose, done, memoryGotIt, skipResult, upgradeOldDare, GOAL_TEXT, levelConfig, MAX_LEVEL, newGame, scoreOf, SOLO_PACKS, starsFor, tick, type Ev, type LevelConfig, type SoloPack, type State } from '../lib/truthdare/engine';
 import { MODES } from '../lib/truthdare/modes';
@@ -49,7 +53,6 @@ function initialMode(): ViewMode {
   try { const v = localStorage.getItem(VIEW_KEY); if (v === '2d') return '2d'; if (v === '3d') return hasWebGL() ? '3d' : '2d'; } catch { /* ignore */ }
   return hasWebGL() ? '3d' : '2d';
 }
-const PACK_KEY = 'truthdare_pack';
 const PACK_INFO: Record<SoloPack, { icon: string; name: string; blurb: string }> = {
   mixed: { icon: '🎲', name: 'Fun + Family', blurb: 'A mix of light, friendly questions' },
   fun: { icon: MODES.fun.icon, name: MODES.fun.name, blurb: MODES.fun.blurb },
@@ -71,7 +74,7 @@ function PackPicker({ pack, setPack, adult }: { pack: SoloPack; setPack: (p: Sol
   const list = SOLO_PACKS.filter((p) => p !== 'couples' || adult);
   return (
     <div className="mb-4">
-      <p className="text-white/70 text-xs font-bold mb-1.5">💬 Truth questions</p>
+      <p className="text-white/70 text-xs font-bold mb-1.5">💬 Question pack</p>
       <div className="flex flex-wrap gap-1.5 pb-1">
         {list.map((p) => (
           <button key={p} onClick={() => setPack(p)} className={`shrink-0 px-3 py-2 rounded-xl border text-xs font-black ${pack === p ? (p === 'couples' ? 'bg-rose-400 text-black border-rose-200' : 'bg-amber-300 text-black border-amber-200') : 'bg-white/5 text-white border-white/10'}`}>
@@ -79,7 +82,25 @@ function PackPicker({ pack, setPack, adult }: { pack: SoloPack; setPack: (p: Sol
           </button>
         ))}
       </div>
-      <p className="text-white/50 text-[11px] mt-1">{PACK_INFO[pack].blurb}{!adult && ' · Couples (18+) appears once your profile has a date of birth showing 18 or over.'}</p>
+      <p className="text-white/50 text-[11px] mt-1">{PACK_INFO[pack].blurb}{!adult && ' · Couples (18+) appears once your profile has a date of birth showing 18 or over.'} Spicy (18+) is in Together.</p>
+    </div>
+  );
+}
+
+/** Solo / Together / Online — Solo is the level map under it. */
+function ModeRow({ onTogether, onOnline }: { onTogether: () => void; onOnline: () => void }) {
+  const card = 'flex-1 min-h-[76px] rounded-2xl border p-2.5 flex flex-col items-center justify-center text-center gap-0.5 active:scale-[0.97]';
+  return (
+    <div className="flex gap-2 mb-4" role="group" aria-label="How to play">
+      <div aria-current="true" className={`${card} bg-amber-500/15 border-amber-300`}>
+        <span className="text-xl">🎯</span><span className="text-white text-xs font-black">Solo</span><span className="text-white/60 text-[10px] leading-tight">Levels vs bots</span>
+      </div>
+      <button onClick={onTogether} className={`${card} bg-white/5 border-white/10`} data-testid="tod-together">
+        <span className="text-xl">📱</span><span className="text-white text-xs font-black">Together</span><span className="text-white/60 text-[10px] leading-tight">One phone, pass &amp; play</span>
+      </button>
+      <button onClick={onOnline} className={`${card} bg-white/5 border-white/10`} data-testid="tod-online">
+        <span className="text-xl"><Users className="w-5 h-5 inline text-white" /></span><span className="text-white text-xs font-black">Online</span><span className="text-white/60 text-[10px] leading-tight">Friends room by code</span>
+      </button>
     </div>
   );
 }
@@ -90,7 +111,7 @@ const GOAL_INFO: Record<LevelConfig['goal'], { icon: string; name: string }> = {
 
 // ---------------------------------------------------------------- level map
 
-function LevelMap({ progress, saved, pack, setPack, adult, onPlay, onFriends, onClassic }: { progress: Progress; saved: LevelSave<SavedState> | null; pack: SoloPack; setPack: (p: SoloPack) => void; adult: boolean; onPlay: (level: number) => void; onFriends: () => void; onClassic: () => void }) {
+function LevelMap({ progress, saved, pack, setPack, adult, onPlay, onFriends, onTogether }: { progress: Progress; saved: LevelSave<SavedState> | null; pack: SoloPack; setPack: (p: SoloPack) => void; adult: boolean; onPlay: (level: number) => void; onFriends: () => void; onTogether: () => void }) {
   useScrollToCurrentLevel(); // Improvements round 11 (GAM-I02)
   const next = Math.min(MAX_LEVEL, progress.highestLevel + 1);
   const [page, setPage] = useState(Math.floor((next - 1) / PAGE));
@@ -114,6 +135,8 @@ function LevelMap({ progress, saved, pack, setPack, adult, onPlay, onFriends, on
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--bottom-nav-h)+3rem)] w-full">
       <div className="max-w-xl mx-auto w-full">
+        <PackPicker pack={pack} setPack={setPack} adult={adult} />
+        <ModeRow onTogether={onTogether} onOnline={onFriends} />
         {canResume && (
           <button onClick={() => onPlay(saved!.level)} className="w-full mb-3 rounded-2xl bg-gradient-to-r from-emerald-500/25 to-lime-400/10 border border-emerald-300/40 p-3 flex items-center gap-3 text-left active:scale-[0.98]">
             <span className="text-2xl">▶️</span>
@@ -133,13 +156,6 @@ function LevelMap({ progress, saved, pack, setPack, adult, onPlay, onFriends, on
           </div>
           <button onClick={() => onPlay(next)} className="btn-primary px-6">Play</button>
         </div>
-        <PackPicker pack={pack} setPack={setPack} adult={adult} />
-        <button onClick={onFriends} className="w-full mb-4 py-3 rounded-2xl bg-white/5 border border-white/10 text-white font-bold text-sm flex items-center justify-center gap-2 active:scale-[0.98]">
-          <Users className="w-4 h-4" /> Truth or Dare with friends — online
-        </button>
-        <button onClick={onClassic} className="w-full -mt-2 mb-4 py-2.5 rounded-2xl bg-white/[0.03] border border-white/10 text-white/70 font-bold text-xs active:scale-[0.98]">
-          🗂️ Classic mode — one phone, pass &amp; play
-        </button>
         <div className="flex items-center gap-2 mb-3">
           <button onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0} aria-label="Previous levels" className="w-11 h-11 rounded-full bg-white/5 flex items-center justify-center disabled:opacity-30"><ChevronLeft className="w-4 h-4 text-white" /></button>
           <p className="flex-1 text-center text-white font-black text-sm">Levels {first.toLocaleString('en-IN')}–{Math.min(first + PAGE - 1, MAX_LEVEL).toLocaleString('en-IN')}</p>
@@ -188,7 +204,8 @@ export default function TruthOrDareScreen() {
   const lvl = challenge ? challengeLevel : playing;
   useEffect(() => { if (lvl && !bank) loadBank().then(setBank).catch(() => setBankError(true)); }, [lvl, bank]);
   const [pack, setPack, adult] = usePack();
-  if (chatChallenge || params.get('classic') === '1') return <TruthOrDareClassicScreen />;
+  // Together (one phone): its own link, the old Classic links, and challenges sent in chat.
+  if (chatChallenge || params.get('together') === '1' || params.get('classic') === '1') return <TruthOrDareTogetherScreen />;
   if (params.get('friends') === '1' || params.get('party')) return <TodFriends />;
   const play = (l: number) => nav.openLevel({ level: String(l) });
   const toMap = () => nav.toMap();
@@ -221,7 +238,7 @@ export default function TruthOrDareScreen() {
             <p className="text-white font-black text-lg">Truth or Dare 🍾</p>
             <div className="w-10" />
           </div>
-          <LevelMap progress={progress} saved={saved} pack={pack} setPack={setPack} adult={adult} onPlay={play} onFriends={() => nav.openView({ friends: '1' })} onClassic={() => nav.openView({ classic: '1' })} />
+          <LevelMap progress={progress} saved={saved} pack={pack} setPack={setPack} adult={adult} onPlay={play} onFriends={() => nav.openView({ friends: '1' })} onTogether={() => nav.openView({ together: '1' })} />
         </>
       )}
     </div>
