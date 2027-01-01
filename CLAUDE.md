@@ -271,5 +271,7 @@ docker compose -f docker-compose.local.yml up --build
   2D fallback; flick to spin, peg ticks with sound and buzz). The caller picks the landing slice (`wheelSpin.ts`
   spinTarget/sliceAt) so two phones can land together. Scores in `partyScore.ts`: truth +1, dare +2, chicken −1,
   3 dares in a row = Double Dare, first to 10 wins.
+- The question pack is picked once on the Truth or Dare page (`truthdare_pack`, now including `spicy` for 18+,
+  marked Together only; `together.ts` soloPackOf/packsFor). Together shows it as one line with Change, no grid.
 - Truth or Dare rooms (Jan 2027): lobby has `components/truthdare/RoomQuestions.tsx` (write your own for the room,
   `roomQuestions` in partyApi); a dealt written prompt (`game.promptWritten`) shows "Written by a player · Report".

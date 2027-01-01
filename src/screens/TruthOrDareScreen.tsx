@@ -2,7 +2,8 @@
  * Truth or Dare — one page, three ways to play (Jan 2027: Classic and levels
  * became one page):
  * - Pick a question pack once (Fun + Family, Fun, Friends, Family, Couples
- *   18+; Spicy 18+ is offered in Together only), saved as `truthdare_pack`.
+ *   18+, Spicy 18+), saved as `truthdare_pack`. Spicy is Together only: Solo
+ *   and Online use Fun + Family while it's picked. Together doesn't ask again.
  * - Solo: 10,000 levels against bots (this screen's level map: continue, a
  *   saved half-played level, pages of 100, go-to, stars). Each pack has its
  *   own levels, stars and saved game (lib/truthdare/progress.ts packStore):
@@ -28,7 +29,7 @@ import confetti from 'canvas-confetti';
 import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { readChallengeContext } from '../lib/challengeFlow';
 import TruthOrDareTogetherScreen from './TruthOrDareTogetherScreen';
-import { PACK_KEY } from '../lib/truthdare/together';
+import { packsFor, savedTogetherPack, saveTogetherPack, soloPackOf, type TogetherPack } from '../lib/truthdare/together';
 import TodFriends from './TodFriends';
 import { chicken, chLetter, chPick, chTap, choose, done, memoryGotIt, skipResult, upgradeOldDare, GOAL_TEXT, levelConfig, MAX_LEVEL, newGame, scoreOf, SOLO_PACKS, starsFor, tick, type Ev, type LevelConfig, type SoloPack, type State } from '../lib/truthdare/engine';
 import { MODES } from '../lib/truthdare/modes';
@@ -70,29 +71,32 @@ const PACK_LOOK: Record<SoloPack, string> = {
   family: 'from-emerald-500/35 via-lime-500/10 to-teal-400/25',
   couples: 'from-rose-500/40 via-pink-500/15 to-red-400/25',
 };
-function savedPack(): SoloPack { try { const v = localStorage.getItem(PACK_KEY) as SoloPack | null; return v && SOLO_PACKS.includes(v) ? v : 'mixed'; } catch { return 'mixed'; } }
-/** Which truth questions solo levels use (Couples only for 18+ accounts — the server says). */
-function usePack(): [SoloPack, (p: SoloPack) => void, boolean] {
-  const [pack, setPackState] = useState<SoloPack>(savedPack);
+const PICK_INFO: Record<TogetherPack, { icon: string; name: string; blurb: string }> = {
+  ...PACK_INFO,
+  spicy: { icon: '🌶️', name: 'Spicy 18+', blurb: 'Flirty and bold, never explicit. Together only: Solo and Online use Fun + Family' },
+};
+/** The pack picked once for the whole page (Couples and Spicy only for 18+ accounts — the server says). */
+function usePack(): [TogetherPack, (p: TogetherPack) => void, boolean] {
+  const [pack, setPackState] = useState<TogetherPack>(savedTogetherPack);
   const [adult, setAdult] = useState(false);
-  useEffect(() => { void amAdult().then((a) => { setAdult(a); if (!a) setPackState((p) => (p === 'couples' ? 'mixed' : p)); }); }, []);
-  const setPack = (p: SoloPack) => { setPackState(p); try { localStorage.setItem(PACK_KEY, p); } catch { /* ignore */ } };
-  return [pack === 'couples' && !adult ? 'mixed' : pack, setPack, adult];
+  useEffect(() => { void amAdult().then((a) => { setAdult(a); if (!a) setPackState((p) => (p === 'couples' || p === 'spicy' ? 'mixed' : p)); }); }, []);
+  const setPack = (p: TogetherPack) => { setPackState(p); saveTogetherPack(p); };
+  return [!adult && (pack === 'couples' || pack === 'spicy') ? 'mixed' : pack, setPack, adult];
 }
 
-function PackPicker({ pack, setPack, adult }: { pack: SoloPack; setPack: (p: SoloPack) => void; adult: boolean }) {
-  const list = SOLO_PACKS.filter((p) => p !== 'couples' || adult);
+function PackPicker({ pack, setPack, adult }: { pack: TogetherPack; setPack: (p: TogetherPack) => void; adult: boolean }) {
+  const list = packsFor(adult);
   return (
     <div className="mb-4">
       <p className="text-white/70 text-xs font-bold mb-1.5">💬 Question pack</p>
       <div className="flex flex-wrap gap-1.5 pb-1">
         {list.map((p) => (
-          <button key={p} onClick={() => setPack(p)} className={`shrink-0 px-3 py-2 rounded-xl border text-xs font-black ${pack === p ? (p === 'couples' ? 'bg-rose-400 text-black border-rose-200' : 'bg-amber-300 text-black border-amber-200') : 'bg-white/5 text-white border-white/10'}`}>
-            {PACK_INFO[p].icon} {PACK_INFO[p].name}
+          <button key={p} onClick={() => setPack(p)} aria-pressed={pack === p} className={`shrink-0 px-3 py-2 rounded-xl border text-xs font-black ${pack === p ? (p === 'couples' || p === 'spicy' ? 'bg-rose-400 text-black border-rose-200' : 'bg-amber-300 text-black border-amber-200') : 'bg-white/5 text-white border-white/10'}`}>
+            {PICK_INFO[p].icon} {PICK_INFO[p].name}{p === 'spicy' && <span className="ml-1 text-[9px] font-black opacity-70">TOGETHER ONLY</span>}
           </button>
         ))}
       </div>
-      <p className="text-white/50 text-[11px] mt-1">{PACK_INFO[pack].blurb} · each pack has its own levels and stars.{!adult && ' Couples (18+) appears once your profile has a date of birth showing 18 or over.'} Spicy (18+) is in Together.</p>
+      <p className="text-white/50 text-[11px] mt-1">{PICK_INFO[pack].blurb}{pack !== 'spicy' && ' · each pack has its own levels and stars.'}{!adult && ' Couples and Spicy (18+) appear once your profile has a date of birth showing 18 or over.'}</p>
     </div>
   );
 }
@@ -121,7 +125,7 @@ const GOAL_INFO: Record<LevelConfig['goal'], { icon: string; name: string }> = {
 
 // ---------------------------------------------------------------- level map
 
-function LevelMap({ progress, saved, pack, setPack, adult, onPlay, onFriends, onTogether }: { progress: Progress; saved: LevelSave<SavedState> | null; pack: SoloPack; setPack: (p: SoloPack) => void; adult: boolean; onPlay: (level: number) => void; onFriends: () => void; onTogether: () => void }) {
+function LevelMap({ progress, saved, pack, picked, setPack, adult, onPlay, onFriends, onTogether }: { progress: Progress; saved: LevelSave<SavedState> | null; pack: SoloPack; picked: TogetherPack; setPack: (p: TogetherPack) => void; adult: boolean; onPlay: (level: number) => void; onFriends: () => void; onTogether: () => void }) {
   useScrollToCurrentLevel(); // Improvements round 11 (GAM-I02)
   const next = Math.min(MAX_LEVEL, progress.highestLevel + 1);
   const [page, setPage] = useState(Math.floor((next - 1) / PAGE));
@@ -145,7 +149,7 @@ function LevelMap({ progress, saved, pack, setPack, adult, onPlay, onFriends, on
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--bottom-nav-h)+3rem)] w-full">
       <div className="max-w-xl mx-auto w-full">
-        <PackPicker pack={pack} setPack={setPack} adult={adult} />
+        <PackPicker pack={picked} setPack={setPack} adult={adult} />
         <ModeRow onTogether={onTogether} onOnline={onFriends} />
         {canResume && (
           <button onClick={() => onPlay(saved!.level)} className="w-full mb-3 rounded-2xl bg-gradient-to-r from-emerald-500/25 to-lime-400/10 border border-emerald-300/40 p-3 flex items-center gap-3 text-left active:scale-[0.98]">
@@ -203,7 +207,8 @@ export default function TruthOrDareScreen() {
   const [params, setParams] = useSearchParams();
   const nav = useGameNav(); // back buttons: one step, never out of SkrimChat (lib/gameNav.ts)
   const chatChallenge = readChallengeContext(params);
-  const [myPack, setPack, adult] = usePack();
+  const [picked, setPack, adult] = usePack();
+  const myPack = soloPackOf(picked); // Solo's levels (Spicy is Together only)
   // A friend's "beat my score" link opens their level in their pack (Couples only for 18+ accounts).
   const linkPack = params.get('pack') as SoloPack | null;
   const challengePack: SoloPack = linkPack && SOLO_PACKS.includes(linkPack) && (linkPack !== 'couples' || adult) ? linkPack : 'mixed';
@@ -260,7 +265,7 @@ export default function TruthOrDareScreen() {
             <p className="text-white font-black text-lg">Truth or Dare 🍾</p>
             <div className="w-10" />
           </div>
-          <LevelMap progress={progress} saved={saved} pack={myPack} setPack={setPack} adult={adult} onPlay={play} onFriends={() => nav.openView({ friends: '1' })} onTogether={() => nav.openView({ together: '1' })} />
+          <LevelMap progress={progress} saved={saved} pack={myPack} picked={picked} setPack={setPack} adult={adult} onPlay={play} onFriends={() => nav.openView({ friends: '1' })} onTogether={() => nav.openView({ together: '1' })} />
         </>
       )}
     </div>
