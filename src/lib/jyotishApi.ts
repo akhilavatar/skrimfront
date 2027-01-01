@@ -1351,3 +1351,52 @@ export interface NameMatch {
 export async function nameMatch(body: { nameA: string; nameB: string; dateA?: string; dateB?: string }): Promise<NameMatch> {
   return (await call<{ match: NameMatch }>('POST', '/jyotish/numerology/match', body)).match;
 }
+
+// ---- Palmistry (Jan 2027): own hand only; numbers and choices, never a photo ----
+
+export const PALM_OPTIONS = {
+  shape: ['earth', 'air', 'fire', 'water'],
+  life: ['long_deep', 'short', 'faint', 'broken', 'chained', 'double'],
+  head: ['straight', 'curved', 'sloping', 'short', 'forked'],
+  heart: ['curved_up', 'straight', 'short', 'long_to_index', 'broken'],
+  fate: ['none', 'strong', 'from_life', 'from_moon', 'broken'],
+  sun: ['none', 'present', 'strong'],
+  marriage: ['none', 'clear', 'several'],
+  fingers: ['index_long', 'equal', 'ring_long'],
+  thumb: ['long', 'medium', 'short'],
+  mounts: ['jupiter', 'saturn', 'apollo', 'mercury', 'venus', 'moon', 'mars'],
+} as const;
+type PalmOpt = typeof PALM_OPTIONS;
+export type PalmField = Exclude<keyof PalmOpt, 'mounts'>;
+export interface PalmAnswers {
+  hand: 'left' | 'right';
+  source: 'photo' | 'quiz';
+  measures: { palmRatio: number; fingerRatio: number; indexRing: number } | null;
+  shape: PalmOpt['shape'][number] | null;
+  life: PalmOpt['life'][number] | null;
+  head: PalmOpt['head'][number] | null;
+  heart: PalmOpt['heart'][number] | null;
+  fate: PalmOpt['fate'][number] | null;
+  sun: PalmOpt['sun'][number] | null;
+  marriage: PalmOpt['marriage'][number] | null;
+  fingers: PalmOpt['fingers'][number] | null;
+  thumb: PalmOpt['thumb'][number] | null;
+  mounts: Array<PalmOpt['mounts'][number]>;
+}
+export interface PalmReading {
+  shape: PalmAnswers['shape'];
+  fingers: PalmAnswers['fingers'];
+  sections: Array<{ id: 'nature' | 'mind' | 'love' | 'work' | 'energy'; keys: string[] }>;
+  keys: string[];
+  missing: string[];
+}
+export const EMPTY_PALM: PalmAnswers = { hand: 'right', source: 'quiz', measures: null, shape: null, life: null, head: null, heart: null, fate: null, sun: null, marriage: null, fingers: null, thumb: null, mounts: [] };
+export async function getPalm(profileId: string): Promise<{ answers: PalmAnswers | null; reading: PalmReading | null }> {
+  return call('GET', `/jyotish/profiles/${encodeURIComponent(profileId)}/palm`);
+}
+export async function savePalm(profileId: string, answers: PalmAnswers): Promise<{ answers: PalmAnswers; reading: PalmReading }> {
+  return call('PUT', `/jyotish/profiles/${encodeURIComponent(profileId)}/palm`, answers);
+}
+export async function deletePalm(profileId: string): Promise<void> {
+  await call('DELETE', `/jyotish/profiles/${encodeURIComponent(profileId)}/palm`);
+}
