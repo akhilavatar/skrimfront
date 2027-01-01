@@ -1,4 +1,5 @@
 import { CreatorGamesShelf } from './creatorGames/CreatorGamesShelf';
+import { CREATOR_GAME_CATEGORIES } from '../lib/creatorGamesApi';
 import { CouplesGamesPanel } from './couplesGames/CouplesGamesPanel';
 import React, { useState, useEffect } from 'react';
 import { WelcomeCard } from './WelcomeCard';
@@ -443,13 +444,12 @@ const GAME_ART: Record<string, { emoji: string; bg: string }> = {
   chandrayaan:  { emoji: "🌕", bg: "from-black via-zinc-700 to-amber-500" },
 };
 
+// The filters are All plus the kinds creators pick (Indian, Classic, Social,
+// Couples, Puzzle), so creator games always have a filter to show under.
+// Couples round 1: its own tab (Skrim's and creators' Couples games, 18+ only).
 const CATEGORIES = [
   { id: "all", label: "🎯 All" },
-  { id: "indian", label: "🏏 Indian" },
-  { id: "classic", label: "🕹️ Classic" },
-  { id: "social", label: "👥 Social" },
-  // Couples round 1: its own tab (Skrim's and creators' Couples games, 18+ only).
-  { id: "couples", label: "💞 Couples" },
+  ...CREATOR_GAME_CATEGORIES.map((c) => ({ id: c.id, label: `${c.emoji} ${c.label}` })),
 ];
 
 const GAMES = [
@@ -711,6 +711,11 @@ export function SkrimGamesSection() {
         </div>
 
         {activeCategory === "couples" && <CouplesGamesPanel />}
+
+        {/* Creator games of the picked kind (the shelf above shows every kind). */}
+        {activeCategory !== "all" && activeCategory !== "couples" && (
+          <CreatorGamesShelf key={activeCategory} category={activeCategory} />
+        )}
 
         {/* Game Grid */}
         <div className={`grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 ${activeCategory === "couples" ? "hidden" : ""}`}>

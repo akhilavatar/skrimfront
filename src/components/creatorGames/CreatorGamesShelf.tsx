@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Heart, Play, Plus, Loader2 } from 'lucide-react';
-import { listCreatorGames, type CreatorGame } from '../../lib/creatorGamesApi';
+import { listCreatorGames, CREATOR_GAME_CATEGORIES, type CreatorGame } from '../../lib/creatorGamesApi';
 import { CreatorGameArt } from './CreatorGameArt';
 
 /**
@@ -11,8 +11,11 @@ import { CreatorGameArt } from './CreatorGameArt';
  * Round 10: cards look like the built-in games below (cover picture or a
  * coloured card, name, creator, plays and likes, Play Now): 4 to a row on a
  * computer, a row you swipe on a phone.
+ * Jan 2027: with a category (a Discover filter like Indian or Puzzle) it
+ * shows only creator games of that kind.
  */
-export function CreatorGamesShelf() {
+export function CreatorGamesShelf({ category }: { category?: string } = {}) {
+  const kind = category ? CREATOR_GAME_CATEGORIES.find((c) => c.id === category) : undefined;
   const navigate = useNavigate();
   const [sort, setSort] = useState<'popular' | 'new'>('popular');
   const [games, setGames] = useState<CreatorGame[] | null>(null);
@@ -22,17 +25,17 @@ export function CreatorGamesShelf() {
     let active = true;
     setGames(null);
     setFailed(false);
-    listCreatorGames({ sort, limit: 12 })
+    listCreatorGames({ sort, limit: 12, ...(category ? { category } : {}) })
       .then((g) => { if (active) setGames(g); })
       .catch(() => { if (active) { setGames([]); setFailed(true); } });
     return () => { active = false; };
-  }, [sort]);
+  }, [sort, category]);
 
   return (
-    <section aria-label="Made by creators" className="mb-8">
+    <section aria-label={kind ? `${kind.label} games made by creators` : "Made by creators"} className="mb-8">
       <div className="flex items-center justify-between mb-3">
         <div>
-          <h3 className="text-lg font-black text-white">Made by creators</h3>
+          <h3 className="text-lg font-black text-white">{kind ? `${kind.label} · made by creators` : "Made by creators"}</h3>
           <p className="text-[11px] text-white/50">Games anyone on SkrimChat can make. These don't earn coins.</p>
         </div>
         <div className="flex gap-1" role="tablist" aria-label="Sort creator games">
@@ -92,7 +95,7 @@ export function CreatorGamesShelf() {
               className="shrink-0 w-[70%] sm:w-[45%] md:w-auto snap-start rounded-2xl border border-dashed border-white/20 bg-white/[0.02] flex flex-col items-center justify-center gap-2 text-white/60 hover:text-white hover:border-neon-purple/60 min-h-[230px] md:min-h-[250px]"
             >
               <span className="w-14 h-14 rounded-full bg-neon-purple/20 flex items-center justify-center"><Plus className="w-7 h-7" aria-hidden="true" /></span>
-              <span className="text-sm font-bold text-center px-3">{games.length === 0 ? 'Make the first game' : 'Make your own game'}</span>
+              <span className="text-sm font-bold text-center px-3">{games.length === 0 ? (kind ? `Make the first ${kind.label} game` : 'Make the first game') : 'Make your own game'}</span>
               <span className="text-[11px] text-white/40 text-center px-4">Upload a web game as a zip. Add cover.png for its picture.</span>
             </button>
           </>
