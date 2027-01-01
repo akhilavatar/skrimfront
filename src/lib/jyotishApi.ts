@@ -836,9 +836,27 @@ export interface HomeReading {
   findings: HomeFinding[];
   keys: string[];
 }
-/** The layout is read and forgotten by the server; nothing is stored there. */
-export async function checkHome(home: HomeLayout): Promise<HomeReading> {
-  return (await call<{ home: HomeReading }>('POST', '/jyotish/vastu/home', home)).home;
+/** Round 3: does this home suit this person (traditional links, never a verdict)? */
+export interface HomeFit {
+  band: 'good' | 'mixed' | 'less';
+  supportive: Array<{ direction: VastuDirection; from: Array<'moon' | 'lagna' | 'name' | 'mahadasha' | 'antardasha'> }>;
+  moon: { rashi: number; element: string; direction: VastuDirection };
+  lagna: { rashi: number; element: string; direction: VastuDirection } | null;
+  name: { nakshatra: number; lord: GrahaId; direction: VastuDirection | null; approximate: boolean } | null;
+  dasha: { mahadasha: GrahaId; antardasha: GrahaId; direction: VastuDirection | null; antarDirection: VastuDirection | null } | null;
+  door: { facing: VastuDirection; match: 'strong' | 'partial' | 'none' } | null;
+  dashaZone: { zone: VastuDirection; state: 'light' | 'busy' | 'empty' | 'missing' } | null;
+  tips: { deskFacing: VastuDirection; sleepHead: VastuDirection };
+  aayadi: {
+    areaSqFt: number; aaya: number; vyaya: number; yoni: number; houseNakshatra: number; ownerNakshatra: number;
+    ownerFrom: 'name' | 'birth'; tara: number; aayaOk: boolean; yoniOk: boolean; taraOk: boolean;
+  } | null;
+  keys: string[];
+}
+/** The layout is read and forgotten by the server; nothing is stored there. With a profile, the fit comes too. */
+export async function checkHome(home: HomeLayout, profileId?: string): Promise<{ home: HomeReading; fit: HomeFit | null }> {
+  const r = await call<{ home: HomeReading; fit: HomeFit | null }>('POST', '/jyotish/vastu/home', profileId ? { ...home, profileId } : home);
+  return { home: r.home, fit: r.fit ?? null };
 }
 export async function getPanchaPakshi(id: string): Promise<{ pakshi: { bird: string; paksha: 'shukla' | 'krishna'; key: string }; timeAccuracy: TimeAccuracy }> {
   return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/pancha-pakshi`);
