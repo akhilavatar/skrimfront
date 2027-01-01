@@ -10,6 +10,8 @@ import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { Play, Heart, MessageCircle, Zap, Share2, Clock, Check, Reply, Copy, Forward, Pin, Pencil, Undo2, Trash2, BarChart3, ChevronLeft, Flame, Star, Info, Plus, Lock } from 'lucide-react';
 import { readStarred, toggleStarred, removeStarred, starredForChat, starPreview, STARRED_EVENT, type StarredMessage } from '../lib/chat/starredMessages';
+import { readHighlights, saveHighlightChange, isHighlightEvent, buildHighlightEvent, HIGHLIGHTS_EVENT, type ChatHighlight } from '../lib/chat/chatHighlights';
+import { Sparkles } from 'lucide-react';
 import { recordMessageTimes, getMessageTimes } from '../lib/chat/messageInfo';
 import { QUICK_REACTIONS, readRecentReactions, noteRecentReaction, reactionPickerOrder } from '../lib/chat/recentReactions';
 import { challengeTally, tallyText } from '../lib/chat/challengeTally';
@@ -1190,6 +1192,11 @@ export default function ChatThreadScreen() {
                 handleIncomingPollEvent(payload, fromSelf ? 'me' : String(data.userId || peerUserId), data);
                 payload = null;
               }
+              // Connect & Veil round 8: a shared highlight added or removed (1:1 only).
+              if (payload && isHighlightEvent(payload)) {
+                if (chatId && !isGroupChat) saveHighlightChange(chatId, payload, fromSelf ? 'me' : 'them', new Date(data.timestamp).getTime() || Date.now());
+                payload = null;
+              }
               if (payload) {
                 const base = {
                   id: data.id || (Date.now().toString() + "_" + Math.floor(Math.random() * 1000000)),
@@ -2100,6 +2107,30 @@ export default function ChatThreadScreen() {
     flashToast(nowStarred ? '⭐ Starred' : 'Removed from starred');
   };
 
+  // Connect & Veil round 8: highlights both people in a 1:1 chat see. Each
+  // change goes to the other person as an end-to-end encrypted event.
+  const [highlights, setHighlights] = useState<ChatHighlight[]>(() => (chatId ? readHighlights(chatId) : []));
+  useEffect(() => {
+    setHighlights(chatId ? readHighlights(chatId) : []);
+    const sync = (e: Event) => { const d = (e as CustomEvent).detail; if (!d || d.chatId === chatId) setHighlights(chatId ? readHighlights(chatId) : []); };
+    window.addEventListener(HIGHLIGHTS_EVENT, sync);
+    return () => window.removeEventListener(HIGHLIGHTS_EVENT, sync);
+  }, [chatId]);
+  const highlightIds = React.useMemo(() => new Set(highlights.map(h => h.messageId)), [highlights]);
+  const [showHighlightsSheet, setShowHighlightsSheet] = useState(false);
+  const canHighlight = !isGroupChat && !!resolvedChat.signalingUserId;
+  const handleToggleHighlight = (m: Message) => {
+    if (!chatId || !canHighlight) return;
+    if (!socket || socket.readyState !== WebSocket.OPEN) { flashToast("You're offline. Try again in a moment."); return; }
+    const id = String(m.id);
+    const ev = buildHighlightEvent(highlightIds.has(id) ? 'remove' : 'add', id, starPreview(m));
+    saveHighlightChange(chatId, ev, 'me');
+    flashToast(ev.action === 'add' ? '✨ Added to highlights' : 'Removed from highlights');
+    broadcastEncryptedEnvelope(socket, 'live-chat-attachment', JSON.stringify(ev), { id: `hl_${Date.now()}_${Math.floor(Math.random() * 1e6)}`, silent: true }).then(ok => {
+      if (!ok) flashToast("Couldn't share that with the other person. Try again.");
+    });
+  };
+
   // CON-I38: on a wide screen, Group info opens as a glass panel beside the chat.
   const [showGroupPanel, setShowGroupPanel] = useState(false);
   const openProfileOrInfo = () => {
@@ -2112,6 +2143,9 @@ export default function ChatThreadScreen() {
     { id: 'search', label: 'Search in chat', icon: <SearchIcon size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setChatSearchOpen(true) },
     { id: 'mute', label: chatMuted ? 'Muted' : 'Mute notifications', hint: chatMuted ? 'Change' : undefined, icon: <BellOff size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setShowMuteSheet(true) },
     { id: 'media', label: 'Media, links & docs', icon: <ImageIcon size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setShowMediaSheet(true) },
+    ...(canHighlight ? [
+      { id: 'highlights', label: 'Highlights', hint: highlights.length ? String(highlights.length) : undefined, icon: <Sparkles size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setShowHighlightsSheet(true) },
+    ] as ChatMenuItem[] : []),
     { id: 'starred', label: 'Starred messages', hint: chatStarred.length ? String(chatStarred.length) : undefined, icon: <Star size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setShowStarredSheet(true) },
     ...(!isGroupChat && resolvedChat.signalingUserId ? [
       { id: 'start-veil', label: 'Start a Veil chat', icon: <Lock size={18} className="text-[#00F0FF]" aria-hidden />, onClick: startVeilChat },
@@ -4620,6 +4654,12 @@ export default function ChatThreadScreen() {
                <Pin size={18} aria-hidden />
                {pinnedIds.includes(String(actionMessage.id)) ? 'Unpin Message' : 'Pin Message'}
              </button>
+             {!actionMessage.recalled && canHighlight && (
+             <button className="w-full flex items-center gap-3 px-4 py-3 text-white/90 hover:bg-white/10 transition-colors border-b border-white/5" data-testid="highlight-message" onClick={() => { handleToggleHighlight(actionMessage!); setActionMessage(null); }}>
+               <Sparkles size={18} aria-hidden />
+               {highlightIds.has(String(actionMessage.id)) ? 'Remove from highlights' : 'Add to highlights'}
+             </button>
+             )}
              {!actionMessage.recalled && (
              <button className="w-full flex items-center gap-3 px-4 py-3 text-white/90 hover:bg-white/10 transition-colors border-b border-white/5" data-testid="star-message" onClick={() => { handleToggleStar(actionMessage!); setActionMessage(null); }}>
                <Star size={18} aria-hidden />
@@ -4748,6 +4788,35 @@ export default function ChatThreadScreen() {
               <GroupInfoPanel embeddedId={chatId} onClose={() => setShowGroupPanel(false)} onJumpToMessage={(id) => { setShowGroupPanel(false); setJumpMessageId(id); }} />
             </React.Suspense>
           </aside>
+        </div>
+      )}
+
+      {/* Connect & Veil round 8: this chat's shared highlights; tap one to jump to it. */}
+      {showHighlightsSheet && (
+        <div className="fixed inset-0 z-[10010] flex flex-col justify-end" data-testid="highlights-sheet">
+          <div className="absolute inset-0 bg-black/60" onClick={() => setShowHighlightsSheet(false)} />
+          <div className="sheet-panel w-full relative bg-[#0A0A0A]/95 backdrop-blur-xl border-t border-white/10 rounded-t-3xl p-5 max-h-[75vh] overflow-y-auto flex flex-col gap-3">
+            <div className="flex justify-between items-center">
+              <h2 className="text-white text-lg font-bold flex items-center gap-2"><Sparkles size={20} className="text-[#00F0FF]" aria-hidden /> Highlights</h2>
+              <button aria-label="Close" onClick={() => setShowHighlightsSheet(false)} className="hit-44 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:text-white">✕</button>
+            </div>
+            <p className="text-xs text-white/50">You and {recipientUser.displayName || 'your friend'} both see these.</p>
+            {highlights.length === 0 ? (
+              <p className="text-sm text-white/60 py-6 text-center">Hold a message and tap "Add to highlights" to keep a favourite moment here.</p>
+            ) : [...highlights].reverse().map(item => (
+              <div key={item.messageId} className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-xl px-3 py-2">
+                <button className="flex-1 min-w-0 text-left min-h-11" onClick={() => { setShowHighlightsSheet(false); setJumpMessageId(item.messageId); }}>
+                  <p className="text-xs text-neon-blue font-bold truncate">Added by {item.addedBy === 'me' ? 'you' : (recipientUser.displayName || 'them')}</p>
+                  <p className="text-sm text-white/85 truncate">{item.preview}</p>
+                </button>
+                <button
+                  aria-label="Remove from highlights"
+                  className="hit-44 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/60 hover:text-white shrink-0"
+                  onClick={() => { const m = messages.find(x => String(x.id) === item.messageId); if (m) handleToggleHighlight(m); else if (chatId) { saveHighlightChange(chatId, { action: 'remove', messageId: item.messageId }, 'me'); if (socket && socket.readyState === WebSocket.OPEN) void broadcastEncryptedEnvelope(socket, 'live-chat-attachment', JSON.stringify(buildHighlightEvent('remove', item.messageId)), { id: `hl_${Date.now()}`, silent: true }); } }}
+                >✕</button>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
