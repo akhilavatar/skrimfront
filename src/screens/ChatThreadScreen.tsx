@@ -11,7 +11,9 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Play, Heart, MessageCircle, Zap, Share2, Clock, Check, Reply, Copy, Forward, Pin, Pencil, Undo2, Trash2, BarChart3, ChevronLeft, Flame, Star, Info, Plus, Lock } from 'lucide-react';
 import { readStarred, toggleStarred, removeStarred, starredForChat, starPreview, STARRED_EVENT, type StarredMessage } from '../lib/chat/starredMessages';
 import { readHighlights, saveHighlightChange, isHighlightEvent, buildHighlightEvent, HIGHLIGHTS_EVENT, type ChatHighlight } from '../lib/chat/chatHighlights';
-import { Sparkles } from 'lucide-react';
+import { Sparkles, Images } from 'lucide-react';
+import { readAlbum, saveAlbumEvent, isAlbumEvent, uploadAlbumPhoto, newAlbumPhotoId, ALBUM_EVENT, type AlbumPhoto, type AlbumEvent } from '../lib/chat/sharedAlbum';
+import { SharedAlbumSheet } from '../components/SharedAlbumSheet';
 import { recordMessageTimes, getMessageTimes } from '../lib/chat/messageInfo';
 import { QUICK_REACTIONS, readRecentReactions, noteRecentReaction, reactionPickerOrder } from '../lib/chat/recentReactions';
 import { challengeTally, tallyText } from '../lib/chat/challengeTally';
@@ -1197,6 +1199,11 @@ export default function ChatThreadScreen() {
                 if (chatId && !isGroupChat) saveHighlightChange(chatId, payload, fromSelf ? 'me' : 'them', new Date(data.timestamp).getTime() || Date.now());
                 payload = null;
               }
+              // Connect & Veil round 9: a shared album photo added or removed (1:1 only).
+              if (payload && isAlbumEvent(payload)) {
+                if (chatId && !isGroupChat) saveAlbumEvent(chatId, payload, fromSelf ? 'me' : 'them', new Date(data.timestamp).getTime() || Date.now());
+                payload = null;
+              }
               if (payload) {
                 const base = {
                   id: data.id || (Date.now().toString() + "_" + Math.floor(Math.random() * 1000000)),
@@ -2118,6 +2125,44 @@ export default function ChatThreadScreen() {
   }, [chatId]);
   const highlightIds = React.useMemo(() => new Set(highlights.map(h => h.messageId)), [highlights]);
   const [showHighlightsSheet, setShowHighlightsSheet] = useState(false);
+  // Connect & Veil round 9: the chat's shared album (1:1 only). Photos are
+  // encrypted before upload; adds/removes go to the other person as end-to-end
+  // encrypted events.
+  const [album, setAlbum] = useState<AlbumPhoto[]>(() => (chatId ? readAlbum(chatId) : []));
+  useEffect(() => {
+    setAlbum(chatId ? readAlbum(chatId) : []);
+    const sync = (e: Event) => { const d = (e as CustomEvent).detail; if (!d || d.chatId === chatId) setAlbum(chatId ? readAlbum(chatId) : []); };
+    window.addEventListener(ALBUM_EVENT, sync);
+    return () => window.removeEventListener(ALBUM_EVENT, sync);
+  }, [chatId]);
+  const [showAlbumSheet, setShowAlbumSheet] = useState(false);
+  const [albumBusy, setAlbumBusy] = useState(false);
+  const sendAlbumEvent = (ev: AlbumEvent): boolean => {
+    if (!chatId) return false;
+    if (!socket || socket.readyState !== WebSocket.OPEN) { flashToast("You're offline. Try again in a moment."); return false; }
+    saveAlbumEvent(chatId, ev, 'me');
+    broadcastEncryptedEnvelope(socket, 'live-chat-attachment', JSON.stringify(ev), { id: `al_${Date.now()}_${Math.floor(Math.random() * 1e6)}`, silent: true }).then(ok => {
+      if (!ok) flashToast("Couldn't share that with the other person. Try again.");
+    });
+    return true;
+  };
+  const addFileToAlbum = async (file: File) => {
+    setAlbumBusy(true);
+    try {
+      const photo = await uploadAlbumPhoto(file);
+      if (sendAlbumEvent({ kind: 'attachment', attachmentType: 'album', action: 'add', photoId: newAlbumPhotoId(), photo })) flashToast('Added to the shared album');
+    } catch (err: any) {
+      flashToast(err?.message || "Couldn't add the photo. Try again.");
+    } finally {
+      setAlbumBusy(false);
+    }
+  };
+  /** "Add to album" on a photo already in the chat (reuses its encrypted file). */
+  const addMessageToAlbum = (m: Message) => {
+    const ref = getAttachmentRef(m);
+    if (!ref?.cdnUrl || !ref.fileKeyB64 || !ref.fileIvB64 || !isTrustedMediaUrl(ref.cdnUrl)) { flashToast("This photo can't go in the album."); return; }
+    if (sendAlbumEvent({ kind: 'attachment', attachmentType: 'album', action: 'add', photoId: `msg_${String(m.id).slice(0, 80)}`, photo: { url: ref.cdnUrl, keyB64: ref.fileKeyB64, ivB64: ref.fileIvB64, mimeType: ref.mimeType || 'image/jpeg' } })) flashToast('Added to the shared album');
+  };
   const canHighlight = !isGroupChat && !!resolvedChat.signalingUserId;
   const handleToggleHighlight = (m: Message) => {
     if (!chatId || !canHighlight) return;
@@ -2144,6 +2189,7 @@ export default function ChatThreadScreen() {
     { id: 'mute', label: chatMuted ? 'Muted' : 'Mute notifications', hint: chatMuted ? 'Change' : undefined, icon: <BellOff size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setShowMuteSheet(true) },
     { id: 'media', label: 'Media, links & docs', icon: <ImageIcon size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setShowMediaSheet(true) },
     ...(canHighlight ? [
+      { id: 'album', label: 'Shared album', hint: album.length ? String(album.length) : undefined, icon: <Images size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setShowAlbumSheet(true) },
       { id: 'highlights', label: 'Highlights', hint: highlights.length ? String(highlights.length) : undefined, icon: <Sparkles size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setShowHighlightsSheet(true) },
     ] as ChatMenuItem[] : []),
     { id: 'starred', label: 'Starred messages', hint: chatStarred.length ? String(chatStarred.length) : undefined, icon: <Star size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setShowStarredSheet(true) },
@@ -4654,6 +4700,11 @@ export default function ChatThreadScreen() {
                <Pin size={18} aria-hidden />
                {pinnedIds.includes(String(actionMessage.id)) ? 'Unpin Message' : 'Pin Message'}
              </button>
+             {!actionMessage.recalled && canHighlight && actionMessage.type === 'photo' && (
+             <button className="w-full flex items-center gap-3 px-4 py-3 text-white/90 hover:bg-white/10 transition-colors border-b border-white/5" data-testid="album-add-message" onClick={() => { addMessageToAlbum(actionMessage!); setActionMessage(null); }}>
+               <Images size={18} aria-hidden /> Add to album
+             </button>
+             )}
              {!actionMessage.recalled && canHighlight && (
              <button className="w-full flex items-center gap-3 px-4 py-3 text-white/90 hover:bg-white/10 transition-colors border-b border-white/5" data-testid="highlight-message" onClick={() => { handleToggleHighlight(actionMessage!); setActionMessage(null); }}>
                <Sparkles size={18} aria-hidden />
@@ -4789,6 +4840,18 @@ export default function ChatThreadScreen() {
             </React.Suspense>
           </aside>
         </div>
+      )}
+
+      {/* Connect & Veil round 9: the chat's shared album. */}
+      {showAlbumSheet && (
+        <SharedAlbumSheet
+          photos={album}
+          peerName={recipientUser.displayName || 'your friend'}
+          busy={albumBusy}
+          onAdd={(f) => { void addFileToAlbum(f); }}
+          onRemove={(photoId) => { sendAlbumEvent({ kind: 'attachment', attachmentType: 'album', action: 'remove', photoId }); }}
+          onClose={() => setShowAlbumSheet(false)}
+        />
       )}
 
       {/* Connect & Veil round 8: this chat's shared highlights; tap one to jump to it. */}
