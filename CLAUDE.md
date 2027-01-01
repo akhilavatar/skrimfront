@@ -228,3 +228,11 @@ docker compose -f docker-compose.local.yml up --build
 - Demo trains (SKR01-12, SKD01-20) only exist with `RAIL_DEMO_DATA=true`; anything with `demo: true` must show `RailDemoBadge`.
 - Rounds 9-11: `/rail/between`, old-timetable note + "This time is wrong" (`RailOldData.tsx`), web wake-me alarm
   `/rail/train/:n/alarm` (rings only while the page is open with the screen on; screen-off needs the Android app, round 4 of this plan).
+
+## Couples games (rounds 1-3)
+- Round 1: Games → "💞 Couples" chip shows `components/couplesGames/CouplesGamesPanel.tsx` (18+ only via
+  `amAdult()`): Skrim's own Couples games (`lib/couplesGames/skrimCouplesGames.ts`) and creator games with
+  category `couples`. Creators pick Couples and "Players" (`twoPlayer`) in Creator → Games; the rules are
+  `COUPLES_CREATOR_RULES`, reviewers must tick `COUPLES_REVIEW_CHECKLIST` before Approve. Same-phone games call
+  `SkrimGames.passPhone()`; the player covers the game until the partner taps "I'm ready" (then posts `passed`).
+  After `ready` the player posts `start {mode, seat}` (see `public/skrim-games-sdk.js`).

@@ -17,6 +17,7 @@ export const CATEGORY_GRADIENTS: Record<string, string> = {
   adventure: 'from-teal-500 to-green-700',
   kids: 'from-lime-400 to-teal-600',
   other: 'from-purple-600 to-indigo-800',
+  couples: 'from-rose-500 to-pink-700',
 };
 
 export const gradientFor = (category: string) => CATEGORY_GRADIENTS[category] ?? CATEGORY_GRADIENTS.other;

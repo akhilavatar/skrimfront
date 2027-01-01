@@ -4,6 +4,7 @@ import { Plus, Upload, Play, Pencil, Trash2, Heart, Flag, Loader2, ChevronDown, 
 import {
   listMyCreatorGames, createCreatorGame, updateCreatorGame, deleteCreatorGame, uploadCreatorGameVersion,
   gameStatusLabel, CREATOR_GAME_CATEGORIES, MAX_GAME_ZIP_BYTES, type CreatorGame, type CreatorGameInput,
+  TWO_PLAYER_OPTIONS, COUPLES_CREATOR_RULES, COUPLES_CATEGORY, type TwoPlayerMode,
 } from '../../lib/creatorGamesApi';
 import { CreatorGameArt } from '../creatorGames/CreatorGameArt';
 
@@ -36,6 +37,11 @@ function GameForm({ initial, saving, onSave, onCancel }: {
   const [description, setDescription] = useState(initial?.description ?? '');
   const [category, setCategory] = useState(initial?.category ?? 'casual');
   const [orientation, setOrientation] = useState<CreatorGameInput['orientation']>((initial?.orientation as CreatorGameInput['orientation']) ?? 'any');
+  // Couples round 1: how many people the game is for.
+  const [twoPlayer, setTwoPlayer] = useState<TwoPlayerMode>(initial?.twoPlayer ?? 'none');
+  const couples = category === COUPLES_CATEGORY;
+  // A live game can't move into Couples (the server refuses it), so it isn't offered.
+  const couplesLocked = !!initial && initial.category !== COUPLES_CATEGORY && (initial.status === 'live' || initial.status === 'hidden');
   return (
     <div className="rounded-2xl bg-white/5 border border-white/10 p-4 space-y-3">
       <label className="block">
@@ -50,7 +56,7 @@ function GameForm({ initial, saving, onSave, onCancel }: {
         <label className="block">
           <span className="text-xs font-bold text-gray-300">Kind of game</span>
           <select value={category} onChange={(e) => setCategory(e.target.value)} className="mt-1 w-full min-h-11 rounded-xl bg-black/40 border border-white/10 px-2 text-sm text-white">
-            {CREATOR_GAME_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.emoji} {c.label}</option>)}
+            {CREATOR_GAME_CATEGORIES.filter((c) => c.id !== COUPLES_CATEGORY || !couplesLocked).map((c) => <option key={c.id} value={c.id}>{c.emoji} {c.label}</option>)}
           </select>
         </label>
         <label className="block">
@@ -62,8 +68,29 @@ function GameForm({ initial, saving, onSave, onCancel }: {
           </select>
         </label>
       </div>
+      <label className="block">
+        <span className="text-xs font-bold text-gray-300">Players</span>
+        <select value={twoPlayer} onChange={(e) => setTwoPlayer(e.target.value as TwoPlayerMode)} className="mt-1 w-full min-h-11 rounded-xl bg-black/40 border border-white/10 px-2 text-sm text-white">
+          {TWO_PLAYER_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+        </select>
+        {twoPlayer !== 'none' && (
+          <span className="block text-[11px] text-gray-400 mt-1">
+            {twoPlayer === 'same_phone' ? 'Use SkrimGames.passPhone() when it is the other person\u2019s turn.' : 'Use SkrimGames.sendMove() and SkrimGames.onMove() to play across two phones.'} The Skrim games script below has the details.
+          </span>
+        )}
+      </label>
+      {couples && (
+        <div className="rounded-xl bg-pink-500/10 border border-pink-500/30 p-3" data-testid="couples-rules">
+          <p className="text-xs font-bold text-pink-100">💞 Couples games: the rules</p>
+          <ul className="mt-1 space-y-1">
+            {COUPLES_CREATOR_RULES.map((r) => <li key={r} className="text-[11px] text-pink-100/80">• {r}</li>)}
+          </ul>
+          <p className="text-[11px] text-pink-100/60 mt-1">Couples games show in the Couples tab under Games, only to accounts that are 18 or over.</p>
+        </div>
+      )}
+      {couplesLocked && <p className="text-[11px] text-gray-400">This game is already live, so it can't move into Couples. Make a new game for Couples.</p>}
       <div className="flex gap-2">
-        <button type="button" disabled={saving || !title.trim()} onClick={() => onSave({ title: title.trim(), description: description.trim(), category, orientation })} className="flex-1 min-h-11 rounded-xl bg-neon-purple text-white text-sm font-bold disabled:opacity-40">
+        <button type="button" disabled={saving || !title.trim()} onClick={() => onSave({ title: title.trim(), description: description.trim(), category, orientation, twoPlayer })} className="flex-1 min-h-11 rounded-xl bg-neon-purple text-white text-sm font-bold disabled:opacity-40">
           {saving ? 'Saving…' : initial ? 'Save' : 'Make game'}
         </button>
         <button type="button" onClick={onCancel} className="min-h-11 px-4 rounded-xl bg-white/10 text-sm font-bold text-gray-200">Cancel</button>
@@ -117,7 +144,7 @@ export function GamesTab() {
       <div className="rounded-2xl bg-gradient-to-br from-neon-purple/15 to-neon-blue/10 border border-neon-purple/30 p-4">
         <h2 className="font-bold text-white">Make a game for Discover</h2>
         <p className="text-xs text-gray-300 mt-1">
-          Upload a web game as one zip (up to 50 MB) with an index.html at the top. Every game is checked automatically: clean games go live straight away, adult games are refused, and anything unclear waits for a reviewer. Put every file your game uses inside the zip, because games can't load files from other sites. Add a cover.png or cover.jpg at the top of the zip for the game's picture in Discover. Games removed after many player reports are deleted. Scores come from your game and don't earn coins.
+          Upload a web game as one zip (up to 50 MB) with an index.html at the top. Every game is checked automatically: clean games go live straight away, adult games are refused, and anything unclear waits for a reviewer. Put every file your game uses inside the zip, because games can't load files from other sites. Add a cover.png or cover.jpg at the top of the zip for the game's picture in Discover. Couples games (pick the Couples kind) go in the Couples tab under Games and are always checked by a reviewer first. Games removed after many player reports are deleted. Scores come from your game and don't earn coins.
         </p>
         <a href="/skrim-games-sdk.js" download className="mt-2 inline-flex items-center gap-1 min-h-11 text-xs font-bold text-neon-blue underline">
           <Download className="w-3.5 h-3.5" /> Get the Skrim games script (for scores)

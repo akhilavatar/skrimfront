@@ -38,6 +38,8 @@ export interface CreatorGame {
   orientation: "any" | "portrait" | "landscape" | string;
   coverUrl: string | null;
   status: CreatorGameStatus;
+  /** Couples round 1: how many people the game is for (older servers send nothing → one player). */
+  twoPlayer?: TwoPlayerMode;
   reviewNote: string | null;
   plays: number;
   likes: number;
@@ -53,6 +55,39 @@ export interface CreatorGame {
   likedByMe?: boolean;
   creator?: { username: string | null; displayName: string | null; avatarUrl: string | null };
 }
+
+/** Couples round 1: none (one player) · same_phone (two take turns on one phone) · online (each on their own phone) · both. */
+export type TwoPlayerMode = "none" | "same_phone" | "online" | "both";
+export const TWO_PLAYER_OPTIONS: { id: TwoPlayerMode; label: string }[] = [
+  { id: "none", label: "One player" },
+  { id: "same_phone", label: "Two players on one phone" },
+  { id: "online", label: "Two players, each on their own phone" },
+  { id: "both", label: "Two players, either way" },
+];
+export const playsOnOnePhone = (m: TwoPlayerMode | undefined) => m === "same_phone" || m === "both";
+export const playsOnline = (m: TwoPlayerMode | undefined) => m === "online" || m === "both";
+
+/**
+ * Couples round 1: the rules a Couples game must follow, shown to creators
+ * when they pick Couples. SkrimChat is 18+, but the app stores still refuse
+ * explicit content, so Couples games are romantic and fun, never explicit.
+ */
+export const COUPLES_CREATOR_RULES: string[] = [
+  "Romantic, sweet or flirty is fine. Nothing explicit: no nudity, no sexual acts and no sexual words or pictures.",
+  "No pressure or dares that could hurt someone, embarrass them in public or cost money.",
+  "Nothing about drink, drugs, or ways to track or spy on a partner.",
+  "Both players must be able to stop at any time.",
+  "Every version is checked by a reviewer before it goes live, and players can report it.",
+];
+
+/** Couples round 1: what a reviewer checks before approving a Couples game (every box, every version). */
+export const COUPLES_REVIEW_CHECKLIST: string[] = [
+  "I played it, and nothing is explicit: no nudity, sexual acts, or sexual words or pictures (including hidden screens).",
+  "No dares that could hurt someone, embarrass them in public, or cost money.",
+  "Nothing about drink, drugs, or tracking or spying on a partner.",
+  "Both players can stop or leave at any time.",
+  "The name, description and cover follow the same rules.",
+];
 
 export class CreatorGamesApiError extends Error {
   status: number;
@@ -194,7 +229,10 @@ export const CREATOR_GAME_CATEGORIES: { id: string; label: string; emoji: string
   { id: "adventure", label: "Adventure", emoji: "🗺️" },
   { id: "kids", label: "Kids", emoji: "🧸" },
   { id: "other", label: "Other", emoji: "🎮" },
+  // Couples round 1: shows only in the Couples tab under Games (18+ accounts), always reviewed.
+  { id: "couples", label: "Couples", emoji: "💞" },
 ];
+export const COUPLES_CATEGORY = "couples";
 export const categoryEmoji = (id: string) => CREATOR_GAME_CATEGORIES.find((c) => c.id === id)?.emoji ?? "🎮";
 
 export const listCreatorGames = async (opts: { sort?: "popular" | "new"; category?: string; q?: string; limit?: number; offset?: number } = {}) => {
@@ -230,6 +268,8 @@ export interface CreatorGameInput {
   category?: string;
   orientation?: "any" | "portrait" | "landscape";
   coverUrl?: string | null;
+  /** Couples round 1. */
+  twoPlayer?: TwoPlayerMode;
 }
 
 /** Matches the server's CREATOR_GAMES_MAX_ZIP_BYTES default. */
