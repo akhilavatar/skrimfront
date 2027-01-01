@@ -83,7 +83,7 @@ export default function TodFriends() {
             </div>
           </div>
           {err && <p className="text-red-300 text-sm text-center">{err}</p>}
-          <button onClick={() => navigate('/games/truthdare')} className="text-white/50 text-xs underline mt-2">Back to levels</button>
+          <button onClick={() => navigate('/games/truthdare')} className="text-white/50 text-xs underline mt-2">Back to Truth or Dare</button>
         </div>
       </div>
     </div>

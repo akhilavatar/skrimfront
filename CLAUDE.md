@@ -253,5 +253,10 @@ docker compose -f docker-compose.local.yml up --build
 - Truth or Dare levels: the "Tap fast" dare is gone; **Spot the odd one** (`spot`, look-alike pairs in
   `challenges.ts` SPOT_PAIRS) takes its place in both engine copies. Saved levels with an old `taps` dare go
   through `upgradeOldDare` on load. The fingerprint counts dare types, not names, so it stayed -752361474.
+- Truth or Dare is one page (Jan 2027): pick a pack once (`truthdare_pack`), then Solo (the level map),
+  Together (`TruthOrDareTogetherScreen`, was Classic; `?together=1`, and `?classic=1` / chat challenges still
+  open it) or Online (`TodFriends`, `?friends=1`). Together draws from the prompt bank by pack
+  (`lib/truthdare/together.ts`), plus the Spicy deck (18+, Together only, `SPICY_DECK`). The Friendly,
+  Bollywood and Cricket decks are gone. Own questions and the party best are unchanged.
 - Truth or Dare rooms (Jan 2027): lobby has `components/truthdare/RoomQuestions.tsx` (write your own for the room,
   `roomQuestions` in partyApi); a dealt written prompt (`game.promptWritten`) shows "Written by a player · Report".
