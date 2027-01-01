@@ -122,4 +122,4 @@ export function TodStage({ stateRef, clockRef, pausedRef, mode, onFail3d, rebuil
     </div>
   );
 }
-const CH_TITLE: Record<string, string> = { taps: '👆 Tap challenge', memory: '🧠 Memory challenge', quick: '⚡ Quick-fire challenge', reaction: '🚦 Reaction challenge', scramble: '🔤 Word scramble' };
+const CH_TITLE: Record<string, string> = { spot: '🔍 Spot the odd one', memory: '🧠 Memory challenge', quick: '⚡ Quick-fire challenge', reaction: '🚦 Reaction challenge', scramble: '🔤 Word scramble' };

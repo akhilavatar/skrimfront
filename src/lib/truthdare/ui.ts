@@ -22,7 +22,7 @@ export function playEvents(evs: Ev[], me: number) {
 
 export interface Feature { key: string; icon: string; title: string; text: string }
 export function featuresOf(c: LevelConfig): Feature[] {
-  const f: Feature[] = [{ key: 'taps', icon: '👆', title: 'Tap dare', text: 'Tap fast enough before the timer runs out.' }, { key: 'memory', icon: '🧠', title: 'Memory dare', text: 'Remember the row of emojis, then tap them back in order.' }];
+  const f: Feature[] = [{ key: 'spot', icon: '🔍', title: 'Spot dare', text: 'Find the one emoji that is different before time runs out.' }, { key: 'memory', icon: '🧠', title: 'Memory dare', text: 'Remember the row of emojis, then tap them back in order.' }];
   if (c.types.includes('quick')) f.push({ key: 'quick', icon: '⚡', title: 'Quick-fire dare', text: 'Quick maths and odd-one-out questions against the clock.' });
   if (c.types.includes('reaction')) f.push({ key: 'reaction', icon: '🚦', title: 'Reaction dare', text: 'Tap the moment the light turns green — too early fails.' });
   if (c.types.includes('scramble')) f.push({ key: 'scramble', icon: '🔤', title: 'Scramble dare', text: 'Rebuild the jumbled word before time runs out.' });

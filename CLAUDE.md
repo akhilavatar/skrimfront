@@ -250,5 +250,8 @@ docker compose -f docker-compose.local.yml up --build
   -752361474 in engine.test.ts and the server's part50). Classic's Spicy deck now needs an 18+ account (`amAdult`).
   Classic mode has "Your own questions" (`lib/truthdare/ownPrompts.ts`), saved on the phone only under
   `perUserKey('truthdare_own')`, checked for length, links and adult words.
+- Truth or Dare levels: the "Tap fast" dare is gone; **Spot the odd one** (`spot`, look-alike pairs in
+  `challenges.ts` SPOT_PAIRS) takes its place in both engine copies. Saved levels with an old `taps` dare go
+  through `upgradeOldDare` on load. The fingerprint counts dare types, not names, so it stayed -752361474.
 - Truth or Dare rooms (Jan 2027): lobby has `components/truthdare/RoomQuestions.tsx` (write your own for the room,
   `roomQuestions` in partyApi); a dealt written prompt (`game.promptWritten`) shows "Written by a player · Report".

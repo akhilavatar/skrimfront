@@ -1,7 +1,7 @@
 /**
  * Human-like test player for Truth or Dare levels: picks a dare most of the
  * time (a truth when it needs safe points or hearts are low), and plays each
- * challenge like a person — ~6–8 taps a second, recalls short emoji rows
+ * challenge like a person — finds the odd emoji in ~1–2 s, recalls short emoji rows
  * well and long ones less, answers quick-fire questions in ~2 s (sometimes
  * wrong), reacts in 300–450 ms, unscrambles shorter words more reliably.
  * Chickens out of a dare only when one more failed dare would end the level.
@@ -13,12 +13,20 @@ import type { P } from './bank';
 export function playChallenge(c: Challenge, r: () => number, plan: Record<string, number>) {
   if (c.done || c.t < 0) return;
   if (plan.rate === undefined) {
-    plan.rate = 5.5 + r() * 3;                       // taps per second
+    plan.rate = 0;                                   // marks the plan as set up
     plan.slip = r();                                 // memory/quick/scramble: where (if anywhere) the slip happens
     plan.react = 0.28 + r() * 0.2;                   // reaction seconds
     plan.next = 0;
   }
-  if (c.type === 'taps') { while (plan.next <= c.t && !c.done) { chTap(c); plan.next += 1 / plan.rate; } return; }
+  if (c.type === 'spot') {
+    // Looks for 0.8–2 s per grid (longer for big grids), and now and then taps a wrong cell.
+    if (plan.next === 0) { plan.next = c.t + 0.8 + r() * 0.6 + c.grids![0].length * 0.04; return; }
+    if (c.t < plan.next) return;
+    const right = c.odds![c.gi!], size = c.grids![c.gi!].length;
+    chPick(c, r() < 0.975 ? right : (right + 1) % size);
+    plan.next = c.t + 0.8 + r() * 0.6 + size * 0.04;
+    return;
+  }
   if (c.type === 'reaction') { if (c.t >= c.greenAt! + plan.react) { chTap(c); plan.react = 0.28 + r() * 0.2; } return; }
   if (c.type === 'memory') {
     if (c.hold && c.t >= c.showFor! - 0.01) { c.hold = false; return; }

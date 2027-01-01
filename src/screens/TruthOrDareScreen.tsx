@@ -24,7 +24,7 @@ import { useGameScoreSession } from '../hooks/useGameScoreSession';
 import { readChallengeContext } from '../lib/challengeFlow';
 import TruthOrDareClassicScreen from './TruthOrDareClassicScreen';
 import TodFriends from './TodFriends';
-import { chicken, chLetter, chPick, chTap, choose, done, memoryGotIt, skipResult, GOAL_TEXT, levelConfig, MAX_LEVEL, newGame, scoreOf, SOLO_PACKS, starsFor, tick, type Ev, type LevelConfig, type SoloPack, type State } from '../lib/truthdare/engine';
+import { chicken, chLetter, chPick, chTap, choose, done, memoryGotIt, skipResult, upgradeOldDare, GOAL_TEXT, levelConfig, MAX_LEVEL, newGame, scoreOf, SOLO_PACKS, starsFor, tick, type Ev, type LevelConfig, type SoloPack, type State } from '../lib/truthdare/engine';
 import { MODES } from '../lib/truthdare/modes';
 import { amAdult } from '../lib/truthdare/partyApi';
 import { playChallenge } from '../lib/truthdare/autoPlayer';
@@ -230,7 +230,7 @@ export default function TruthOrDareScreen() {
 
 // ---------------------------------------------------------------- the game
 
-function restore(level: number, sv: SavedState): State { return { ...(sv as unknown as State), cfg: levelConfig(level), events: [] }; }
+function restore(level: number, sv: SavedState): State { return upgradeOldDare({ ...(sv as unknown as State), cfg: levelConfig(level), events: [] }); }
 function snapshot(s: State): SavedState { const { cfg: _c, events: _e, ...rest } = s; void _c; void _e; return JSON.parse(JSON.stringify(rest)) as SavedState; }
 const playing = (s: State) => !(s.phase === 'won' || s.phase === 'lost' || s.phase === 'over');
 
@@ -341,8 +341,8 @@ function Game({ bank, level, pack, challenge, progress, saved, onProgress, onMap
     if (s.phase === 'choose' && s.who === 0) { if (k.toLowerCase() === 't') doChoose('T'); else if (k.toLowerCase() === 'd') doChoose('D'); return; }
     if (s.phase === 'truth' && s.who === 0 && k === 'Enter') { doDone(); return; }
     if (s.phase === 'dare' && s.ch) {
-      if (k === ' ' && (s.ch.type === 'taps' || s.ch.type === 'reaction')) { e.preventDefault(); if (!e.repeat) doTap(); return; }
-      if (/^[1-8]$/.test(k) && (s.ch.type === 'quick' || s.ch.type === 'memory')) { doPick(Number(k) - 1); return; }
+      if (k === ' ' && s.ch.type === 'reaction') { e.preventDefault(); if (!e.repeat) doTap(); return; }
+      if (/^[1-8]$/.test(k) && (s.ch.type === 'quick' || s.ch.type === 'memory' || s.ch.type === 'spot')) { doPick(Number(k) - 1); return; }
     }
   };
   useEffect(() => {
