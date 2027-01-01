@@ -37,8 +37,7 @@ import { BondIcon } from '../components/BondIcon';
 import { GroupCreateFlow } from '../components/GroupCreateFlow';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { AudioWaveformPlayer } from '../components/AudioWaveformPlayer';
-import { isChatLocked, isVaultUnlockedThisSession, getLockedChatIds } from '../lib/chatLock';
-import { VaultPinGate } from '../components/VaultPinGate';
+import { isChatLocked, isVaultUnlockedThisSession, retireChatLock, takeChatLockMovedNotice } from '../lib/chatLock';
 import { getFolders, getFolderForChat, CHAT_FOLDERS_CHANGED_EVENT } from '../lib/chatFolders';
 import { FolderPickerSheet } from '../components/FolderPickerSheet';
 import { AddContactByUsernameSheet } from '../components/AddContactByUsernameSheet';
@@ -766,7 +765,15 @@ export default function ConnectScreen() {
   // until the vault PIN is entered (same underlying mechanism as
   // per-chat lock in ChatThreadScreen, see chatLock.ts).
   const [vaultTick, setVaultTick] = useState(0);
-  const [showVaultGate, setShowVaultGate] = useState(false);
+  // Connect & Veil round 1: chat lock moved to Veil. The first time Connect
+  // opens after the update, locked chats come back to the list and a
+  // one-time notice says how many.
+  const [lockMovedCount, setLockMovedCount] = useState(0);
+  useEffect(() => {
+    retireChatLock();
+    const n = takeChatLockMovedNotice();
+    if (n > 0) setLockMovedCount(n);
+  }, []);
   useEffect(() => {
     const bump = () => setVaultTick(t => t + 1);
     window.addEventListener('skrimchat_vault_unlocked', bump);
@@ -779,7 +786,6 @@ export default function ConnectScreen() {
     };
   }, []);
   const vaultUnlocked = isVaultUnlockedThisSession();
-  const lockedChatIds = getLockedChatIds();
 
   // Phase 4c: chat folders — organizational metadata only (see
   // chatFolders.ts). Re-render on change the same way vault state does.
@@ -1454,21 +1460,24 @@ export default function ConnectScreen() {
               </div>
           )}
 
-          {/* Secret Vault entry — only shown once at least one chat is locked, and only while the vault isn't already unlocked (once unlocked, those chats simply appear inline below). */}
-          {lockedChatIds.length > 0 && !vaultUnlocked && (
-            <div className="px-4 mb-2">
-              <button
-                onClick={() => setShowVaultGate(true)}
-                className="w-full flex items-center gap-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl p-3 transition-colors"
-              >
+          {/* Connect & Veil round 1: one-time notice that chat lock moved to Veil. */}
+          {lockMovedCount > 0 && (
+            <div className="px-4 mb-2" data-testid="chat-lock-moved-notice">
+              <div className="w-full flex items-start gap-3 bg-white/5 border border-white/10 rounded-2xl p-3">
                 <div className="w-10 h-10 rounded-full bg-neon-purple/15 border border-neon-purple/30 flex items-center justify-center shrink-0">
-                  <Lock className="w-4 h-4 text-neon-purple" />
+                  <Lock className="w-4 h-4 text-neon-purple" aria-hidden />
                 </div>
                 <div className="flex-1 text-left">
-                  <div className="text-white font-bold text-sm">Locked Chats</div>
-                  <div className="text-white/40 text-xs">{lockedChatIds.length} conversation{lockedChatIds.length === 1 ? '' : 's'} · Enter PIN to view</div>
+                  <div className="text-white font-bold text-sm">Chat lock has moved to Veil</div>
+                  <div className="text-white/60 text-xs mt-0.5">
+                    Your {lockMovedCount} locked chat{lockMovedCount === 1 ? ' is' : 's are'} back in this list. For hidden chats, open the chat's menu and tap "Start a Veil chat".
+                  </div>
+                  <div className="flex gap-2 mt-2">
+                    <button onClick={() => navigate('/veil')} className="text-xs font-bold text-neon-purple">Open Veil</button>
+                    <button onClick={() => setLockMovedCount(0)} className="text-xs font-bold text-white/60">Got it</button>
+                  </div>
                 </div>
-              </button>
+              </div>
             </div>
           )}
 
@@ -1875,14 +1884,6 @@ export default function ConnectScreen() {
         )}
       </AnimatePresence>
 
-      {showVaultGate && (
-        <VaultPinGate
-          title="Locked Chats"
-          description="Enter your PIN to view locked conversations."
-          onUnlock={() => setShowVaultGate(false)}
-          onCancel={() => setShowVaultGate(false)}
-        />
-      )}
 
       {requestTarget && (
         <div className="fixed inset-0 z-[10000] bg-black/70 flex items-end justify-center" onClick={() => setRequestTarget(null)} data-testid="message-request-sheet">

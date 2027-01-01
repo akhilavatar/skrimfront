@@ -78,8 +78,8 @@ import { initiateSession, encryptMessage } from '../lib/e2e/session';
 import { withSessionLock } from '../lib/sessionSendLock';
 import { canRecallMessage } from '../lib/messageRecall';
 import { TextMessage } from '../types';
-import { isChatLocked, setChatLocked, isVaultUnlockedThisSession, hasVaultPin } from '../lib/chatLock';
-import { VaultPinGate } from '../components/VaultPinGate';
+import { isChatLocked, isVaultUnlockedThisSession } from '../lib/chatLock';
+import { requestOpenInviteAfterUnlock } from '../lib/veil/round11';
 import {
   OutboxItem,
   getOutboxForChat,
@@ -1796,9 +1796,7 @@ export default function ChatThreadScreen() {
       window.removeEventListener('skrimchat_locked_chats_changed', bump);
     };
   }, []);
-  const chatIsLocked = isChatLocked(chatId);
-  const needsVaultUnlock = chatIsLocked && !isVaultUnlockedThisSession();
-  const [showLockSetup, setShowLockSetup] = useState(false);
+  void vaultTick;
   // Low round 2 (CON-B66): every chat sheet closes with Escape.
   useEscapeKey(showGamePicker, () => setShowGamePicker(false));
   useEscapeKey(!!reactionSheetMessage, () => setReactionSheetMessage(null));
@@ -2115,6 +2113,9 @@ export default function ChatThreadScreen() {
     { id: 'mute', label: chatMuted ? 'Muted' : 'Mute notifications', hint: chatMuted ? 'Change' : undefined, icon: <BellOff size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setShowMuteSheet(true) },
     { id: 'media', label: 'Media, links & docs', icon: <ImageIcon size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setShowMediaSheet(true) },
     { id: 'starred', label: 'Starred messages', hint: chatStarred.length ? String(chatStarred.length) : undefined, icon: <Star size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setShowStarredSheet(true) },
+    ...(!isGroupChat && resolvedChat.signalingUserId ? [
+      { id: 'start-veil', label: 'Start a Veil chat', icon: <Lock size={18} className="text-[#00F0FF]" aria-hidden />, onClick: startVeilChat },
+    ] as ChatMenuItem[] : []),
     ...(safetyPeerId ? [
       { id: 'security-code', label: snT('snMenu'), hint: safetyState === 'verified' ? snT('snVerified') : undefined, icon: <ShieldCheck size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setShowSafetyNumber(true) },
     ] as ChatMenuItem[] : []),
@@ -2137,18 +2138,13 @@ export default function ChatThreadScreen() {
     });
   }
 
-  const handleToggleChatLock = () => {
-    if (!chatId) return;
-    if (chatIsLocked) {
-      // Reaching this menu item at all means the vault gate below already
-      // let this session in (a locked chat can't render its content
-      // otherwise) — no need to re-prompt for the PIN just to remove it.
-      setChatLocked(chatId, false);
-    } else if (!hasVaultPin()) {
-      setShowLockSetup(true);
-    } else {
-      setChatLocked(chatId, true);
-    }
+  // Connect & Veil round 1: chat lock moved to Veil. "Start a Veil chat"
+  // opens Veil; after unlock, the invite sheet is already searching for
+  // this person. (Old Connect history stays here; a Veil chat is a new,
+  // separate chat.)
+  const startVeilChat = () => {
+    requestOpenInviteAfterUnlock(recipientUser.username || undefined);
+    navigate('/veil');
   };
 
   useEffect(() => {
@@ -3840,35 +3836,8 @@ export default function ChatThreadScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatId, isGroupChat]);
 
-  // Phase 4b: secret vault / per-chat lock gate. This only withholds
-  // RENDERING of an already-locked chat's content — the WS connection,
-  // decryption, etc. above all still run normally in the background; a
-  // wrong/missing PIN just stops the already-decrypted content from being
-  // displayed on screen. Placed after every hook above so hook call order
-  // never changes across renders.
-  if (needsVaultUnlock) {
-    return (
-      <div className="w-full h-full flex flex-col relative z-[999] bg-black overflow-hidden">
-        <VaultPinGate
-          title="Locked Chat"
-          description={`Enter your PIN to open ${recipientUser.displayName}`}
-          onUnlock={() => setVaultTick(t => t + 1)}
-          onCancel={() => navigate(-1)}
-        />
-      </div>
-    );
-  }
-
   return (
     <div className="w-full h-full flex flex-col relative z-[999] bg-black overflow-hidden">
-      {showLockSetup && (
-        <VaultPinGate
-          title="Set Up Vault PIN"
-          description="Create a PIN to lock this chat."
-          onUnlock={() => { if (chatId) setChatLocked(chatId, true); setShowLockSetup(false); }}
-          onCancel={() => setShowLockSetup(false)}
-        />
-      )}
       <ChatBackground themeId={showThemeSelector ? previewThemeId : themeId} mood={mood} energyLevel={energyLevel} energyOn={energyOn} />
       
       {/* Energy Level Indicator */}
@@ -3911,8 +3880,6 @@ export default function ChatThreadScreen() {
         // slow mode and disappearing messages, and neither was ever saved
         // or sent to anyone. Hidden until they're real.
         onGroupSettingsClick={SHOW_GROUP_SETTINGS ? () => setShowGroupSettings(true) : undefined}
-        isChatLocked={chatIsLocked}
-        onToggleChatLock={handleToggleChatLock}
         readReceiptsEnabled={readReceiptsEnabledForThisChat}
         onToggleReadReceipts={handleToggleReadReceiptsForChat}
         onProfileClick={openProfileOrInfo}

@@ -18,6 +18,8 @@ interface VeilInviteSheetProps {
    *  feature's real pending-invite protocol, that only happens once the
    *  recipient explicitly accepts. */
   onInviteSent?: () => void;
+  /** Connect & Veil round 1: start the search with this name (from "Start a Veil chat"). */
+  initialSearch?: string;
 }
 
 type InviteUiStatus = 'idle' | 'sending' | 'sent' | 'already_connected' | 'error';
@@ -32,8 +34,9 @@ interface ContactItem {
   isFollowing: boolean;
 }
 
-export function VeilInviteSheet({ isOpen, onClose, onInviteSent }: VeilInviteSheetProps) {
+export function VeilInviteSheet({ isOpen, onClose, onInviteSent, initialSearch }: VeilInviteSheetProps) {
   const [searchQuery, setSearchQuery] = useState('');
+  useEffect(() => { if (isOpen && initialSearch) setSearchQuery(initialSearch); }, [isOpen, initialSearch]);
   const [activeTab, setActiveTab] = useState<'all' | 'connects' | 'followers' | 'following'>('all');
 
   // Real people you know on SkrimChat: your 1:1 chats ("connects"), your
