@@ -211,6 +211,8 @@ const CreatorGamePlayerScreen = React.lazy(() => import("./screens/CreatorGamePl
 const CouplesSessionScreen = React.lazy(() => import("./screens/CouplesSessionScreen"));
 const KnowMeScreen = React.lazy(() => import("./screens/couples/KnowMeScreen"));
 const DrawGuessScreen = React.lazy(() => import("./screens/couples/DrawGuessScreen"));
+const CouplesTruthDareScreen = React.lazy(() => import("./screens/couples/CouplesTruthDareScreen"));
+const MemoryMatchScreen = React.lazy(() => import("./screens/couples/MemoryMatchScreen"));
 const CreatorGamesReviewScreen = React.lazy(() => import("./screens/CreatorGamesReviewScreen"));
 const WordChainScreen = React.lazy(() => import("./screens/WordChainScreen"));
 const BluffQuizScreen = React.lazy(() => import("./screens/BluffQuizScreen"));
@@ -454,6 +456,8 @@ function AppContent() {
         {/* Couples round 3: Skrim's own Couples games (one phone or online). */}
         <Route path="/games/couples/knowme" element={<KnowMeScreen />} />
         <Route path="/games/couples/drawguess" element={<DrawGuessScreen />} />
+        <Route path="/games/couples/truthdare" element={<CouplesTruthDareScreen />} />
+        <Route path="/games/couples/memory" element={<MemoryMatchScreen />} />
         {/* Creator round 6: reviewers only (the server refuses everyone else). */}
         <Route path="/games/review" element={<CreatorGamesReviewScreen />} />
         <Route path="/games/mafia" element={<Navigate to="/discover" replace />} />
