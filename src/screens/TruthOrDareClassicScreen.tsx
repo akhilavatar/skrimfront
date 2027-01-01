@@ -13,6 +13,8 @@ import confetti from 'canvas-confetti';
 import { TRUTH_DARE_PACKS, ContentPack } from '../constants/truthOrDarePacks';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { saveGameScore } from '../lib/gamesStorage';
+import { amAdult } from '../lib/truthdare/partyApi';
+import { addOwnPrompt, parseOwnPrompts, OWN_MAX_LEN, type OwnPrompts } from '../lib/truthdare/ownPrompts';
 
 type GameState = 'SETUP' | 'WHEEL' | 'CHOICE' | 'CARD';
 type CardType = 'TRUTH' | 'DARE';
@@ -55,6 +57,22 @@ export default function TruthOrDareClassicScreen() {
   
   const [showSpicyWarning, setShowSpicyWarning] = useState(false);
   const [pendingSpicyPack, setPendingSpicyPack] = useState<ContentPack | null>(null);
+  // Jan 2027: the Spicy deck is for accounts that are 18+ by date of birth (same check as the Couples pack).
+  const [spicyNotAdult, setSpicyNotAdult] = useState(false);
+  // Jan 2027: your own truths and dares, saved on this phone only.
+  const ownKey = perUserKey('truthdare_own');
+  const [own, setOwn] = useState<OwnPrompts>(() => { try { return parseOwnPrompts(localStorage.getItem(ownKey)); } catch { return { truths: [], dares: [] }; } });
+  const [useOwn, setUseOwn] = useState(true);
+  const [ownDraft, setOwnDraft] = useState('');
+  const [ownKind, setOwnKind] = useState<'truth' | 'dare'>('truth');
+  const [ownError, setOwnError] = useState<string | null>(null);
+  const saveOwn = (next: OwnPrompts) => { setOwn(next); try { localStorage.setItem(ownKey, JSON.stringify(next)); } catch { /* still works for this game */ } };
+  const addOwn = () => {
+    const r = addOwnPrompt(own, ownKind, ownDraft);
+    if (!r.ok) { setOwnError(r.reason); return; }
+    setOwnError(null); setOwnDraft(''); saveOwn(r.list);
+  };
+  const removeOwn = (kind: 'truths' | 'dares', i: number) => saveOwn({ ...own, [kind]: own[kind].filter((_, j) => j !== i) });
 
   // Wheel State
   const [rotation, setRotation] = useState(0);
@@ -89,8 +107,11 @@ export default function TruthOrDareClassicScreen() {
 
   const handlePackSelect = (pack: ContentPack) => {
     if (pack.isSpicy) {
-      setPendingSpicyPack(pack);
-      setShowSpicyWarning(true);
+      void amAdult().then((adult) => {
+        if (!adult) { setSpicyNotAdult(true); return; }
+        setPendingSpicyPack(pack);
+        setShowSpicyWarning(true);
+      });
     } else {
       setSelectedPack(pack);
     }
@@ -146,7 +167,9 @@ export default function TruthOrDareClassicScreen() {
   };
 
   const drawPrompt = (type: CardType) => {
-    const list = type === 'TRUTH' ? selectedPack.truths : selectedPack.dares;
+    const base = type === 'TRUTH' ? selectedPack.truths : selectedPack.dares;
+    const mine = useOwn ? (type === 'TRUTH' ? own.truths : own.dares) : [];
+    const list = [...base, ...mine.filter((m) => !base.includes(m))];
     const usedSet = type === 'TRUTH' ? usedTruths : usedDares;
     
     // reset if all used
@@ -367,6 +390,52 @@ export default function TruthOrDareClassicScreen() {
               ))}
             </div>
 
+            {/* Jan 2027: write your own truths and dares (saved on this phone only). */}
+            <h2 className="text-xl font-bold mb-2 text-white/90">Your own questions</h2>
+            <p className="text-xs text-white/50 mb-3">Saved on this phone only. Keep them fun and not explicit.</p>
+            <div className="flex gap-2 mb-2" role="group" aria-label="Truth or dare">
+              {(['truth', 'dare'] as const).map((k) => (
+                <button key={k} type="button" aria-pressed={ownKind === k} onClick={() => setOwnKind(k)}
+                  className={`min-h-11 px-4 rounded-xl text-sm font-bold border ${ownKind === k ? (k === 'truth' ? 'bg-blue-500/25 border-blue-400 text-white' : 'bg-red-500/25 border-red-400 text-white') : 'bg-white/5 border-white/10 text-white/60'}`}>
+                  {k === 'truth' ? 'Truth' : 'Dare'}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-2 mb-1">
+              <input
+                type="text"
+                value={ownDraft}
+                onChange={(e) => { setOwnDraft(e.target.value.slice(0, OWN_MAX_LEN)); setOwnError(null); }}
+                onKeyDown={(e) => e.key === 'Enter' && addOwn()}
+                className="flex-1 bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-white placeholder:text-white/40 focus:outline-none focus:border-indigo-500"
+                placeholder={ownKind === 'truth' ? 'Write a truth question…' : 'Write a dare…'}
+                aria-label={ownKind === 'truth' ? 'Your truth question' : 'Your dare'}
+              />
+              <button type="button" aria-label="Add your question" onClick={addOwn} disabled={!ownDraft.trim()}
+                className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded-xl px-4 flex items-center justify-center">
+                <Plus className="w-6 h-6" />
+              </button>
+            </div>
+            {ownError && <p className="text-xs text-red-300 mb-2" role="alert">{ownError}</p>}
+            {(own.truths.length > 0 || own.dares.length > 0) && (
+              <div className="mb-3 space-y-1.5">
+                {(['truths', 'dares'] as const).flatMap((k) => own[k].map((q, i) => (
+                  <div key={`${k}-${i}`} className="flex items-start gap-2 bg-white/5 border border-white/10 rounded-xl px-3 py-2">
+                    <span className={`text-[10px] font-black mt-0.5 ${k === 'truths' ? 'text-blue-300' : 'text-red-300'}`}>{k === 'truths' ? 'TRUTH' : 'DARE'}</span>
+                    <span className="flex-1 text-sm text-white/90">{q}</span>
+                    <button type="button" aria-label="Remove this question" onClick={() => removeOwn(k, i)} className="min-w-8 min-h-8 flex items-center justify-center rounded-full hover:bg-white/10">
+                      <X className="w-3.5 h-3.5 text-white/60" />
+                    </button>
+                  </div>
+                )))}
+                <label className="flex items-center gap-2 min-h-11 text-sm text-white/80">
+                  <input type="checkbox" checked={useOwn} onChange={(e) => setUseOwn(e.target.checked)} className="w-4 h-4" />
+                  Mix my questions into the deck
+                </label>
+              </div>
+            )}
+            <div className="mb-8" />
+
             <div className="mt-auto pt-4">
               <button 
                 onClick={startGame}
@@ -518,6 +587,20 @@ export default function TruthOrDareClassicScreen() {
         )}
 
       </div>
+
+      {/* Jan 2027: Spicy is 18+ by date of birth. */}
+      <AnimatePresence>
+        {spicyNotAdult && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-gray-900 border border-white/10 w-full max-w-sm rounded-3xl p-6 flex flex-col items-center text-center" role="dialog" aria-label="Spicy deck is 18+">
+              <div className="text-3xl mb-3" aria-hidden="true">🌶️</div>
+              <h2 className="text-xl font-black mb-2 text-white">Spicy is 18+</h2>
+              <p className="text-white/70 mb-6 text-sm">The Spicy deck is for accounts that are 18 or over. Add your date of birth in your profile to use it.</p>
+              <button type="button" onClick={() => setSpicyNotAdult(false)} className="w-full bg-white/10 hover:bg-white/20 text-white py-3.5 rounded-xl font-bold">OK</button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Spicy Warning Modal */}
       <AnimatePresence>

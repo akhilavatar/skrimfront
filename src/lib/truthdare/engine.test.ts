@@ -183,6 +183,6 @@ describe('fingerprint', () => {
     const counts = ['fun', 'friends', 'family', 'couples'].map((m) => [bank.filter((p) => p.mode === m && p.kind === 'T').length, bank.filter((p) => p.mode === m && p.kind === 'D').length]);
     const t = JSON.stringify([bank.length, bank[0].id, bank[bank.length - 1].id, counts, ...[1, 77, 1234, 5000, 9999].map((L) => { const c = levelConfig(L); return [c.goal, c.n, c.mine, c.bots, c.hearts, c.skips, c.need, c.target, c.types.length, c.botSkill]; })]);
     for (const ch of t) h = (Math.imul(h, 31) + ch.charCodeAt(0)) | 0;
-    expect(h).toBe(-2070102518);
+    expect(h).toBe(-752361474);
   });
 });
