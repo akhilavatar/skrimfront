@@ -317,6 +317,10 @@ function MainSettingsScreen({ settings, updateSetting, onClose, openScreen, open
           {!isDecoyMode && <PanicLockShieldRow enabled={panicLockEnabled} onToggle={onTogglePanicLock} />}
           <ShieldRow active={!!settings.autoLock.inactivityMinutes} label={settings.autoLock.inactivityMinutes ? `Inactivity lock: ${settings.autoLock.inactivityMinutes}m` : 'Inactivity lock: off'} />
           <ShieldRow active={true} label="Drafts never saved" />
+          <ShieldRow active={true} label="No copy, no forward" />
+          <p className="text-[11px] text-skrim-muted mt-2 leading-snug" data-testid="veil-screenshot-note">
+            Veil messages can't be copied or forwarded. On the web, a screenshot or another phone's camera can't be stopped.
+          </p>
           
           <div className="mt-4 pt-3 border-t border-[rgba(255,255,255,0.06)]">
             {allShieldsActive ? (

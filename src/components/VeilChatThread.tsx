@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Eye, EyeOff, MoreVertical, Flame, Trash2, Copy, Send, Check, Clock, ChevronLeft } from 'lucide-react';
+import { Eye, EyeOff, MoreVertical, Flame, Trash2, Send, Check, Clock, ChevronLeft } from 'lucide-react';
 import { VeilMessageBubble } from './VeilMessageBubble';
 import { useVeilChatConnection } from '../lib/veilChatConnection';
 import { useCurrentUser } from '../hooks/useCurrentUser';
@@ -182,11 +182,10 @@ export function VeilChatThread({ conversation, onBack, onRemoveContact, onDestro
   };
 
   // Context Menu Actions
-  const copyMessage = () => {
-    const msg = messages.find(m => m.id === contextMenu.messageId);
-    if (msg) navigator.clipboard.writeText(msg.text);
-    setContextMenu({ ...contextMenu, isOpen: false });
-  };
+  // Connect & Veil round 2: Veil leaves no trace, so there is no Copy, and
+  // the chat area blocks selecting, copying, cutting and dragging text out.
+  // (A screenshot or another phone's camera can't be stopped on the web.)
+  const blockCopy = (e: React.SyntheticEvent) => { e.preventDefault(); };
 
   const handleReact = (messageId: string, emoji: string) => {
     setMessages(prev => prev.map(m => {
@@ -409,7 +408,12 @@ let cloakPressTimer: NodeJS.Timeout | null = null;
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
-        className="flex-1 overflow-y-auto w-full px-4 py-6 flex flex-col gap-4 relative z-10"
+        onCopy={blockCopy}
+        onCut={blockCopy}
+        onDragStart={blockCopy}
+        data-testid="veil-no-copy"
+        className="flex-1 overflow-y-auto w-full px-4 py-6 flex flex-col gap-4 relative z-10 select-none"
+        style={{ WebkitUserSelect: 'none', WebkitTouchCallout: 'none' } as React.CSSProperties}
       >
         <div className="w-full flex justify-center mb-4">
           <div className="bg-[rgba(255,255,255,0.05)] px-4 py-1.5 rounded-full text-skrim-muted text-[11px] font-mono tracking-widest uppercase">
@@ -624,10 +628,8 @@ let cloakPressTimer: NodeJS.Timeout | null = null;
                 ))}
               </div>
               <div className="flex">
-              <button aria-label="Copy" onClick={copyMessage} className="px-5 py-3 text-white flex items-center justify-center hover:bg-[rgba(255,255,255,0.05)] border-r border-[rgba(255,255,255,0.05)]">
-                <Copy size={16} />
-              </button>
               <button 
+                aria-label="Destroy now"
                 onClick={() => {
                   setManualDestructId(contextMenu.messageId);
                   setContextMenu({ ...contextMenu, isOpen: false });
