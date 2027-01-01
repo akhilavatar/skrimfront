@@ -236,3 +236,8 @@ docker compose -f docker-compose.local.yml up --build
   `COUPLES_CREATOR_RULES`, reviewers must tick `COUPLES_REVIEW_CHECKLIST` before Approve. Same-phone games call
   `SkrimGames.passPhone()`; the player covers the game until the partner taps "I'm ready" (then posts `passed`).
   After `ready` the player posts `start {mode, seat}` (see `public/skrim-games-sdk.js`).
+- Round 2: online play (`lib/couplesGames/couplesApi.ts`, `useCouplesSession.ts`, pure `sessionHelpers.ts`). Invite
+  from the player's partner button (`PartnerPickerSheet`, 1:1 chats only); invites show at the top of the Couples tab
+  and open from Signal at `/games/couples/s/:sessionId`. The player relays the game's `move` messages to the server and
+  posts the partner's moves back in seq order (push `couples-move` + polling `?after=`); `start {mode: online, seat}`
+  goes only once both are in, then `partner joined/left`.

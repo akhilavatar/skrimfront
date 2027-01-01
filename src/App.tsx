@@ -208,6 +208,7 @@ const GilliDandaGameScreen = React.lazy(() => import("./screens/GilliDandaGameSc
 const LagoriGameScreen = React.lazy(() => import("./screens/LagoriGameScreen"));
 const GamesLeaderboardScreen = React.lazy(() => import("./screens/GamesLeaderboardScreen"));
 const CreatorGamePlayerScreen = React.lazy(() => import("./screens/CreatorGamePlayerScreen"));
+const CouplesSessionScreen = React.lazy(() => import("./screens/CouplesSessionScreen"));
 const CreatorGamesReviewScreen = React.lazy(() => import("./screens/CreatorGamesReviewScreen"));
 const WordChainScreen = React.lazy(() => import("./screens/WordChainScreen"));
 const BluffQuizScreen = React.lazy(() => import("./screens/BluffQuizScreen"));
@@ -446,6 +447,8 @@ function AppContent() {
         <Route path="/games/leaderboard" element={<GamesLeaderboardScreen />} />
         {/* Creator round 5: a creator-made game. */}
         <Route path="/games/c/:gameId" element={<CreatorGamePlayerScreen />} />
+        {/* Couples round 2: an invite to play online with your partner. */}
+        <Route path="/games/couples/s/:sessionId" element={<CouplesSessionScreen />} />
         {/* Creator round 6: reviewers only (the server refuses everyone else). */}
         <Route path="/games/review" element={<CreatorGamesReviewScreen />} />
         <Route path="/games/mafia" element={<Navigate to="/discover" replace />} />

@@ -266,6 +266,7 @@ const KNOWN_NOTIFICATION_TYPES = new Set([
   "vyapora_group_cancelled",
   "vyapora_group_closed",
   "creator_game_review",
+  "couples_game_invite",
 ]);
 
 function formatRelativeTime(iso: string): string {
@@ -544,6 +545,12 @@ function adaptOne(row: NotificationRow, myUserId: string, worldNameMap: Record<s
       const game = typeof m.gameType === "string" ? m.gameType.replace(/_/g, " ") : "a game";
       const beat = typeof m.scoreToBeat === "number" ? ` — beat ${m.scoreToBeat}` : "";
       return { ...base, type: "game_challenge", text: `challenged you to ${game}${beat} 🎮`, chatId: typeof m.conversationId === "string" ? m.conversationId : undefined };
+    }
+    case "couples_game_invite": {
+      // Couples round 2: your partner invited you to play a Couples game online.
+      const m: any = metadata;
+      const title = typeof m.title === "string" && m.title ? `"${m.title}"` : "a Couples game";
+      return { ...base, type: "game_invite", text: `invited you to play ${title} 💞`, couplesSessionId: typeof m.sessionId === "string" ? m.sessionId : undefined };
     }
     case "comment_reply": {
       const preview = (metadata as any).commentPreview;

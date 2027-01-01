@@ -5,6 +5,7 @@ import { listCreatorGames, COUPLES_CATEGORY, playsOnOnePhone, playsOnline, type 
 import { amAdult } from '../../lib/truthdare/partyApi';
 import { CreatorGameArt } from '../creatorGames/CreatorGameArt';
 import { SKRIM_COUPLES_GAMES } from '../../lib/couplesGames/skrimCouplesGames';
+import { CouplesInvitesList } from './CouplesInvitesList';
 
 /**
  * Couples round 1: the Couples tab under Games. Games made by Skrim at the
@@ -65,6 +66,9 @@ export function CouplesGamesPanel() {
         <h3 className="text-lg font-black text-white">💞 Couples</h3>
         <p className="text-xs text-pink-100/80 mt-1">Games for two: play on one phone together, or invite your partner from your chats. Sweet and flirty, never explicit.</p>
       </div>
+
+      {/* Couples round 2: invites from your partner and games you're in. */}
+      <CouplesInvitesList />
 
       <section aria-label="Couples games from Skrim" className="mb-8">
         <h4 className="text-white font-bold mb-3">From Skrim</h4>
