@@ -1,5 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { ImagePlus } from 'lucide-react';
+import { uploadVeilPhoto, deleteVeilPhotoFile } from '../lib/veil/veilPhotos';
 import { Eye, EyeOff, MoreVertical, Flame, Trash2, Send, Check, Clock, ChevronLeft } from 'lucide-react';
 import { VeilMessageBubble } from './VeilMessageBubble';
 import { useVeilChatConnection } from '../lib/veilChatConnection';
@@ -144,6 +146,41 @@ export function VeilChatThread({ conversation, onBack, onRemoveContact, onDestro
     // Auto-scroll logic happens via useEffect
   };
 
+  // Connect & Veil round 6: photos. The photo is encrypted on this phone
+  // before upload and follows this chat's disappear timer.
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const handlePickPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (ended) { window.alert('This Veil chat has ended. Send a new Veil invite to talk again.'); return; }
+    if (!conversation.signalingUserId) return;
+    const activeTimer = globalTimer || selfDestructTimer;
+    const expiresInSeconds = activeTimer && activeTimer !== 'off' && activeTimer !== 'after_read' ? DURATION_MAP[activeTimer] : undefined;
+    setPhotoBusy(true);
+    try {
+      // "After read" photos are deleted from storage by the sender's phone once read,
+      // and by the server after 7 days at most.
+      const photo = await uploadVeilPhoto(file, expiresInSeconds ?? null);
+      const caption = inputText;
+      setInputText('');
+      const sent = await sendMessage(caption, { expiresInSeconds, clockModeActive: isClockMode, afterRead: activeTimer === 'after_read', photo });
+      if (!sent) { deleteVeilPhotoFile(photo); if (!ended) window.alert("Couldn't send — check your connection and try again."); }
+    } catch (err: any) {
+      window.alert(err?.message || "Couldn't send the photo. Try again.");
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+  /** Removes a message here; if it's my photo, its file is deleted from storage too. */
+  const forgetMessage = (id: string | null) => {
+    if (!id) return;
+    const msg = messages.find(m => m.id === id);
+    if (msg?.sender === 'me' && msg.photo) deleteVeilPhotoFile(msg.photo);
+    removeMessage(id);
+  };
+
   const handleInputKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -206,7 +243,7 @@ export function VeilChatThread({ conversation, onBack, onRemoveContact, onDestro
   };
 
   const deleteMessage = () => {
-    setMessages(prev => prev.filter(m => m.id !== contextMenu.messageId));
+    forgetMessage(contextMenu.messageId);
     setContextMenu({ ...contextMenu, isOpen: false });
   };
 
@@ -215,7 +252,7 @@ export function VeilChatThread({ conversation, onBack, onRemoveContact, onDestro
   const confirmManualDestruct = () => {
     if (!manualDestructId) return;
     // Removes it from this phone right away (the other person's copy follows its own timer).
-    removeMessage(manualDestructId);
+    forgetMessage(manualDestructId);
     setManualDestructId(null);
   };
 
@@ -430,7 +467,7 @@ let cloakPressTimer: NodeJS.Timeout | null = null;
             globalRevealMode={globalRevealMode}
             autoRecloakSettings={autoRecloakSettings}
             onLongPress={handleLongPress}
-            onBurnComplete={(id) => removeMessage(id)}
+            onBurnComplete={(id) => forgetMessage(id)}
             onRead={(id) => { void markRead(id); }}
           />
         ))}
@@ -477,6 +514,16 @@ let cloakPressTimer: NodeJS.Timeout | null = null;
              )}
           </button>
           
+          <button
+            onClick={() => photoInputRef.current?.click()}
+            aria-label="Send a photo"
+            disabled={photoBusy}
+            className="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center self-end mb-1 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)] text-skrim-muted hover:text-white disabled:opacity-50"
+          >
+            <ImagePlus size={18} className={photoBusy ? 'animate-pulse' : ''} />
+          </button>
+          <input ref={photoInputRef} type="file" accept="image/*" className="hidden" onChange={handlePickPhoto} aria-hidden tabIndex={-1} />
+
           <div className="flex-1 bg-[rgba(255,255,255,0.04)] rounded-xl border border-[rgba(255,255,255,0.05)] overflow-hidden">
             <textarea
               value={inputText}

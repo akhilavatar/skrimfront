@@ -1,4 +1,6 @@
 import { COLORS } from '../constants/colors';
+import type { VeilPhotoRef } from '../lib/veil/veilPhotos';
+import { VeilPhoto } from './VeilPhoto';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Flame } from 'lucide-react';
@@ -35,6 +37,8 @@ export interface VeilMessage {
    * from them — only an incoming message from the other party is.
    */
   clockModeActive?: boolean;
+  /** Connect & Veil round 6: an encrypted photo (see lib/veil/veilPhotos.ts). */
+  photo?: VeilPhotoRef;
 }
 
 interface VeilMessageBubbleProps {
@@ -525,9 +529,14 @@ export function VeilMessageBubble({
                 <span className="text-sm font-mono tracking-wide text-[#FF9900]">Tap to open once</span>
               </div>
             ) : (
-              <span className={`font-mono tracking-wide relative z-10 block whitespace-pre-wrap ${cloakState === 'cloaked' ? 'text-[rgba(255,255,255,0.12)]' : ''}`}>
-                {applyBurnMask(displayText)}
-              </span>
+              <>
+                {message.photo && <VeilPhoto photo={message.photo} hidden={cloakState === 'cloaked' || burnPhase === 'burn'} />}
+                {(!message.photo || plainText) && (
+                  <span className={`font-mono tracking-wide relative z-10 block whitespace-pre-wrap ${cloakState === 'cloaked' ? 'text-[rgba(255,255,255,0.12)]' : ''}`}>
+                    {applyBurnMask(displayText)}
+                  </span>
+                )}
+              </>
             )}
             
             <div className="flex items-center justify-between mt-1.5 relative z-10">

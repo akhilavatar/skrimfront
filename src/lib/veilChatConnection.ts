@@ -45,6 +45,7 @@
  */
 
 import { formatClock } from './timeFormat';
+import { isVeilPhotoRef, type VeilPhotoRef } from './veil/veilPhotos';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { getSignalingUrl } from './getSignalingUrl';
 import { useAuthStore } from '../store/authStore';
@@ -79,6 +80,8 @@ export function getOpenVeilRoomId(): string | null {
 
 interface IncomingVeilPayload {
   text: string;
+  /** Connect & Veil round 6: an encrypted photo (url + file key, see lib/veil/veilPhotos.ts). */
+  photo?: VeilPhotoRef;
   expiresInSeconds?: number;
   clockModeActive?: boolean;
   /** "After read": disappears a few seconds after the other person opens it. */
@@ -220,7 +223,8 @@ export function useVeilChatConnection(myUserId: string, peerSignalingUserId: str
         const sentAt = data.timestamp ? Date.parse(data.timestamp) || receivedAt : receivedAt;
         const newMessage: VeilMessage = {
           id: data.id || `veil_${receivedAt}_${Math.random().toString(36).slice(2)}`,
-          text: payload.text,
+          text: typeof payload.text === 'string' ? payload.text : '',
+          ...(isVeilPhotoRef(payload.photo) ? { photo: payload.photo } : {}),
           sender: fromSelf ? 'me' : 'them',
           time: formatClock(new Date(sentAt)),
           encrypted: true,
@@ -378,7 +382,7 @@ export function useVeilChatConnection(myUserId: string, peerSignalingUserId: str
    */
   const sendMessage = useCallback(async (
     text: string,
-    opts: { expiresInSeconds?: number; clockModeActive?: boolean; afterRead?: boolean } = {}
+    opts: { expiresInSeconds?: number; clockModeActive?: boolean; afterRead?: boolean; photo?: VeilPhotoRef } = {}
   ): Promise<boolean> => {
     const ws = socketRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN || !peerSignalingUserId) {
@@ -391,6 +395,7 @@ export function useVeilChatConnection(myUserId: string, peerSignalingUserId: str
     const optimistic: VeilMessage = {
       id: localId,
       text,
+      ...(opts.photo ? { photo: opts.photo } : {}),
       sender: 'me',
       time: formatClock(new Date(sentAt)),
       encrypted: true,
@@ -401,6 +406,7 @@ export function useVeilChatConnection(myUserId: string, peerSignalingUserId: str
 
     const payload: IncomingVeilPayload = {
       text,
+      ...(opts.photo ? { photo: opts.photo } : {}),
       ...(opts.afterRead ? { afterRead: true } : opts.expiresInSeconds ? { expiresInSeconds: opts.expiresInSeconds } : {}),
       ...(opts.clockModeActive ? { clockModeActive: true } : {}),
     };
