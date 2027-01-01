@@ -4,7 +4,9 @@
  * - Pick a question pack once (Fun + Family, Fun, Friends, Family, Couples
  *   18+; Spicy 18+ is offered in Together only), saved as `truthdare_pack`.
  * - Solo: 10,000 levels against bots (this screen's level map: continue, a
- *   saved half-played level, pages of 100, go-to, stars).
+ *   saved half-played level, pages of 100, go-to, stars). Each pack has its
+ *   own levels, stars and saved game (lib/truthdare/progress.ts packStore):
+ *   the same difficulty curve with its own goals and bots (engine PACK_SALT).
  * - Together: one phone, pass & play (TruthOrDareTogetherScreen, ?together=1;
  *   old ?classic=1 links and chat challenges open it too).
  * - Online: a room for 2–8 by code (TodFriends.tsx, ?friends=1).
@@ -35,7 +37,7 @@ import { playChallenge } from '../lib/truthdare/autoPlayer';
 import { loadBank } from '../lib/truthdare/loadBank';
 import type { P } from '../lib/truthdare/bank';
 import { BOT_AVATARS, BOSS_AVATAR, attemptOf, featuresOf, markSeen, nextAttempt, playEvents, seenFeatures, sfx } from '../lib/truthdare/ui';
-import { cachedProgress, loadProgress, saveLevel, todSave, starsOf, type Progress, type SavedState } from '../lib/truthdare/progress';
+import { packStore, starsOf, type Progress, type SavedState } from '../lib/truthdare/progress';
 import { myPartyName } from '../lib/quiz/partyApi';
 import type { LevelSave } from '../lib/levelSave';
 import { TodStage, hasWebGL, type ViewMode } from '../components/truthdare/TodStage';
@@ -60,6 +62,14 @@ const PACK_INFO: Record<SoloPack, { icon: string; name: string; blurb: string }>
   family: { icon: MODES.family.icon, name: MODES.family.name, blurb: 'Extra gentle — fine with kids and parents' },
   couples: { icon: MODES.couples.icon, name: 'Couples 18+', blurb: 'Sweet, flirty and romantic — never explicit' },
 };
+/** Each pack's levels have their own colour on the map (Jan 2027: levels per pack). */
+const PACK_LOOK: Record<SoloPack, string> = {
+  mixed: 'from-orange-500/30 via-pink-500/10 to-sky-500/30',
+  fun: 'from-fuchsia-500/35 via-purple-500/10 to-amber-400/25',
+  friends: 'from-sky-500/35 via-indigo-500/10 to-cyan-400/25',
+  family: 'from-emerald-500/35 via-lime-500/10 to-teal-400/25',
+  couples: 'from-rose-500/40 via-pink-500/15 to-red-400/25',
+};
 function savedPack(): SoloPack { try { const v = localStorage.getItem(PACK_KEY) as SoloPack | null; return v && SOLO_PACKS.includes(v) ? v : 'mixed'; } catch { return 'mixed'; } }
 /** Which truth questions solo levels use (Couples only for 18+ accounts — the server says). */
 function usePack(): [SoloPack, (p: SoloPack) => void, boolean] {
@@ -82,7 +92,7 @@ function PackPicker({ pack, setPack, adult }: { pack: SoloPack; setPack: (p: Sol
           </button>
         ))}
       </div>
-      <p className="text-white/50 text-[11px] mt-1">{PACK_INFO[pack].blurb}{!adult && ' · Couples (18+) appears once your profile has a date of birth showing 18 or over.'} Spicy (18+) is in Together.</p>
+      <p className="text-white/50 text-[11px] mt-1">{PACK_INFO[pack].blurb} · each pack has its own levels and stars.{!adult && ' Couples (18+) appears once your profile has a date of birth showing 18 or over.'} Spicy (18+) is in Together.</p>
     </div>
   );
 }
@@ -130,7 +140,7 @@ function LevelMap({ progress, saved, pack, setPack, adult, onPlay, onFriends, on
     const lvl = n;
     setPage(Math.floor((lvl - 1) / PAGE)); setJump(''); onPlay(lvl);
   };
-  const c = levelConfig(next), gi = GOAL_INFO[c.goal];
+  const c = levelConfig(next, pack), gi = GOAL_INFO[c.goal];
   const canResume = saved && saved.level <= next;
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--bottom-nav-h)+3rem)] w-full">
@@ -147,9 +157,9 @@ function LevelMap({ progress, saved, pack, setPack, adult, onPlay, onFriends, on
             <ChevronRight className="w-4 h-4 text-white/60" />
           </button>
         )}
-        <div className="rounded-3xl bg-gradient-to-br from-orange-500/30 via-pink-500/10 to-sky-500/30 border border-white/10 p-4 mb-3 flex items-center gap-3">
+        <div className={`rounded-3xl bg-gradient-to-br ${PACK_LOOK[pack]} border border-white/10 p-4 mb-3 flex items-center gap-3`} data-testid="tod-next-up">
           <div className="flex-1 min-w-0">
-            <p className="text-white/60 text-xs font-bold uppercase tracking-widest">{progress.highestLevel >= MAX_LEVEL ? 'All levels done!' : 'Next up'}</p>
+            <p className="text-white/60 text-xs font-bold uppercase tracking-widest">{PACK_INFO[pack].icon} {PACK_INFO[pack].name} levels · {progress.highestLevel >= MAX_LEVEL ? 'All done!' : 'Next up'}</p>
             <p className="text-white text-2xl font-black">Level {next.toLocaleString('en-IN')}</p>
             <p className="text-white/60 text-xs font-bold truncate">{gi.icon} {gi.name} · {c.mine} turns · {c.bots} bots</p>
             <p className="text-yellow-300 text-xs font-bold flex items-center gap-1 mt-0.5"><Star className="w-3 h-3 fill-yellow-300" /> {progress.totalStars.toLocaleString('en-IN')} {progress.totalStars === 1 ? 'star' : 'stars'} · {progress.highestLevel.toLocaleString('en-IN')} {progress.highestLevel === 1 ? 'level' : 'levels'} cleared</p>
@@ -193,17 +203,29 @@ export default function TruthOrDareScreen() {
   const [params, setParams] = useSearchParams();
   const nav = useGameNav(); // back buttons: one step, never out of SkrimChat (lib/gameNav.ts)
   const chatChallenge = readChallengeContext(params);
-  const [progress, setProgress] = useState<Progress>(cachedProgress);
-  const [saved, setSaved] = useState<LevelSave<SavedState> | null>(() => todSave.local());
+  const [myPack, setPack, adult] = usePack();
+  // A friend's "beat my score" link opens their level in their pack (Couples only for 18+ accounts).
+  const linkPack = params.get('pack') as SoloPack | null;
+  const challengePack: SoloPack = linkPack && SOLO_PACKS.includes(linkPack) && (linkPack !== 'couples' || adult) ? linkPack : 'mixed';
   const [bank, setBank] = useState<LoadedBank | null>(null);
   const [bankError, setBankError] = useState(false);
   const playing = Number(params.get('level')) || 0;
   const challengeLevel = Math.min(MAX_LEVEL, Math.max(0, Math.floor(Number(params.get('challenge')) || 0)));
   const challenge = challengeLevel ? { by: (params.get('by') || 'Your friend').slice(0, 24), score: Math.max(0, Math.floor(Number(params.get('score')) || 0)) } : null;
-  useEffect(() => { loadProgress().then(setProgress); todSave.load().then(setSaved); }, [playing]);
+  // Jan 2027: each pack has its own levels, stars and saved game.
+  const pack = challenge ? challengePack : myPack;
+  const [progress, setProgress] = useState<Progress>(() => packStore(pack).cachedProgress());
+  const [saved, setSaved] = useState<LevelSave<SavedState> | null>(() => packStore(pack).todSave.local());
+  useEffect(() => {
+    const store = packStore(pack);
+    let live = true; // a slow answer for the pack you just left must not show under the new one
+    setProgress(store.cachedProgress()); setSaved(store.todSave.local());
+    store.loadProgress().then((p) => { if (live) setProgress(p); });
+    store.todSave.load().then((sv) => { if (live) setSaved(sv); });
+    return () => { live = false; };
+  }, [playing, pack]);
   const lvl = challenge ? challengeLevel : playing;
   useEffect(() => { if (lvl && !bank) loadBank().then(setBank).catch(() => setBankError(true)); }, [lvl, bank]);
-  const [pack, setPack, adult] = usePack();
   // Together (one phone): its own link, the old Classic links, and challenges sent in chat.
   if (chatChallenge || params.get('together') === '1' || params.get('classic') === '1') return <TruthOrDareTogetherScreen />;
   if (params.get('friends') === '1' || params.get('party')) return <TodFriends />;
@@ -213,7 +235,7 @@ export default function TruthOrDareScreen() {
     <div className="h-[100dvh] bg-[#140a14] flex flex-col overflow-hidden select-none">
       {lvl ? (
         bank ? (
-          <Game key={`${lvl}-${challenge ? 'c' : 'l'}`} bank={bank} level={lvl} pack={pack} challenge={challenge} progress={progress} saved={!challenge && saved?.level === lvl ? saved : null}
+          <Game key={`${lvl}-${pack}-${challenge ? 'c' : 'l'}`} bank={bank} level={lvl} pack={pack} challenge={challenge} progress={progress} saved={!challenge && saved?.level === lvl ? saved : null}
             onProgress={setProgress} onMap={toMap} onNext={() => play(Math.min(MAX_LEVEL, playing + 1))} />
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center p-6">
@@ -238,7 +260,7 @@ export default function TruthOrDareScreen() {
             <p className="text-white font-black text-lg">Truth or Dare 🍾</p>
             <div className="w-10" />
           </div>
-          <LevelMap progress={progress} saved={saved} pack={pack} setPack={setPack} adult={adult} onPlay={play} onFriends={() => nav.openView({ friends: '1' })} onTogether={() => nav.openView({ together: '1' })} />
+          <LevelMap progress={progress} saved={saved} pack={myPack} setPack={setPack} adult={adult} onPlay={play} onFriends={() => nav.openView({ friends: '1' })} onTogether={() => nav.openView({ together: '1' })} />
         </>
       )}
     </div>
@@ -247,7 +269,12 @@ export default function TruthOrDareScreen() {
 
 // ---------------------------------------------------------------- the game
 
-function restore(level: number, sv: SavedState): State { return upgradeOldDare({ ...(sv as unknown as State), cfg: levelConfig(level), events: [] }); }
+function restore(level: number, pack: SoloPack, sv: SavedState): State {
+  const s = upgradeOldDare({ ...(sv as unknown as State), cfg: levelConfig(level, pack), events: [] });
+  // a game saved before packs had their own levels follows the pack whose levels it's now in
+  if (pack === 'mixed') delete s.pack; else s.pack = pack;
+  return s;
+}
 function snapshot(s: State): SavedState { const { cfg: _c, events: _e, ...rest } = s; void _c; void _e; return JSON.parse(JSON.stringify(rest)) as SavedState; }
 const playing = (s: State) => !(s.phase === 'won' || s.phase === 'lost' || s.phase === 'over');
 
@@ -259,7 +286,8 @@ function Game({ bank, level, pack, challenge, progress, saved, onProgress, onMap
   const resumedRef = useRef(!!saved && Array.isArray(saved.state.order) && saved.state.order.length > 0 && Array.isArray(saved.state.players));
   const attemptRef = useRef(challenge ? Math.floor(Math.random() * 1e6) : attemptOf(level));
   const fresh = useCallback(() => newGame(level, attemptRef.current, 'You', pack), [level, pack]);
-  const stateRef = useRef<State>(resumedRef.current ? restore(level, saved!.state) : fresh());
+  const stateRef = useRef<State>(resumedRef.current ? restore(level, pack, saved!.state) : fresh());
+  const { todSave, saveLevel } = packStore(pack);
   const cfg = stateRef.current.cfg;
   const hue = cfg.goal === 'boss' ? 350 : cfg.tough ? 20 : 300 - (level % 7) * 25;
   const avatars = useMemo(() => ['😎', ...stateRef.current.players.slice(1).map((_, i) => (cfg.goal === 'boss' && i === 0 ? BOSS_AVATAR : BOT_AVATARS[(level + i) % BOT_AVATARS.length]))], [cfg.goal, level]);
@@ -321,7 +349,7 @@ function Game({ bank, level, pack, challenge, progress, saved, onProgress, onMap
     if (!challenge) {
       todSave.clear();
       nextAttempt(level); attemptRef.current = attemptOf(level);
-      if (score > 0) void scoreSaveRef.current.submitFinalScore(score, { level, won });
+      if (score > 0) void scoreSaveRef.current.submitFinalScore(score, { level, won, ...(pack !== 'mixed' ? { pack } : {}) });
       if (won) void saveLevel(level, stars as 1 | 2 | 3, score).then(onProgress);
     }
     if (won) setTimeout(() => confetti({ particleCount: 170, spread: 100, origin: { y: 0.45 } }), 300);
@@ -432,7 +460,7 @@ function Game({ bank, level, pack, challenge, progress, saved, onProgress, onMap
   const s = stateRef.current;
   const you = s.players[0];
   const myName = myPartyName();
-  const challengeLink = `/games/truthdare?challenge=${level}&score=${you.score}&by=${encodeURIComponent(myName)}`;
+  const challengeLink = `/games/truthdare?challenge=${level}&score=${you.score}&by=${encodeURIComponent(myName)}${pack !== 'mixed' ? `&pack=${pack}` : ''}`;
   const beat = challenge && result && you.score > challenge.score;
   const myTurns = s.order.slice(0, s.turn).filter((x) => x === 0).length;
   const goalLine = cfg.goal === 'dares' ? `🔥 ${you.done} / ${cfg.need} dares` : cfg.goal === 'streak' ? `⚡ best ${you.best} / ${cfg.need} in a row` : cfg.goal === 'score' ? `🎯 ${you.score.toLocaleString('en-IN')} / ${cfg.target.toLocaleString('en-IN')}` : `😈 ${s.players[1].score.toLocaleString('en-IN')}`;

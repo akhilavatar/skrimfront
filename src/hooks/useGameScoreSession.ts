@@ -42,9 +42,9 @@ export function useGameScoreSession(gameType: RealScoreGameType) {
       });
   }, [gameType]);
 
-  const levelInfoRef = useRef<{ level: number; won: boolean } | undefined>(undefined);
+  const levelInfoRef = useRef<{ level: number; won: boolean; pack?: string } | undefined>(undefined);
   const submitFinalScore = useCallback(
-    async (score: number, levelInfo?: { level: number; won: boolean }) => {
+    async (score: number, levelInfo?: { level: number; won: boolean; pack?: string }) => {
       levelInfoRef.current = levelInfo;
       setSaveState("saving");
       setSaveMessage(null);
