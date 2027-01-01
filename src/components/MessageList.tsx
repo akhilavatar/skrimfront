@@ -44,6 +44,8 @@ const NOTICE_STYLE: Record<string, { glyph: string; color: string }> = {
   photo: { glyph: '◐', color: '#00F0FF' },
   info: { glyph: 'ⓘ', color: 'rgba(255,255,255,0.55)' },
   call: { glyph: '☎', color: '#2EE59D' },
+  // Safety numbers round 3: "X's security code changed".
+  security: { glyph: '⛨', color: '#FFB800' },
 };
 
 function DaySeparator({ label, first }: { label: string; first: boolean }) {
@@ -61,7 +63,7 @@ function SystemNotice({ notice, text, time }: { notice: string; text: string; ti
   const style = NOTICE_STYLE[notice] || NOTICE_STYLE.info;
   return (
     <div
-      className="flex items-center gap-2 max-w-[85%] pl-1.5 pr-3 py-1 rounded-full bg-white/[0.06] backdrop-blur-md border border-white/[0.08] text-[12px] text-white/70"
+      className={`flex items-center gap-2 max-w-[85%] pl-1.5 pr-3 py-1 ${notice === 'security' ? 'rounded-2xl' : 'rounded-full'} bg-white/[0.06] backdrop-blur-md border border-white/[0.08] text-[12px] text-white/70`}
       title={time}
     >
       <span
@@ -71,7 +73,8 @@ function SystemNotice({ notice, text, time }: { notice: string; text: string; ti
       >
         {style.glyph}
       </span>
-      <span className="truncate">{text}</span>
+      {/* Safety numbers round 3: security notices wrap; they matter more than fitting on one line. */}
+      <span className={notice === 'security' ? 'whitespace-normal' : 'truncate'}>{text}</span>
     </div>
   );
 }

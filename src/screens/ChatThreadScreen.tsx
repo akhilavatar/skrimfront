@@ -18,6 +18,8 @@ import { EMOJI_LIST } from '../components/EmojiPicker';
 import { ChatBackground } from '../components/ChatBackground';
 import { ChatHeader, type ChatMenuItem } from '../components/ChatHeader';
 import { SafetyNumberSheet } from '../components/security/SafetyNumberSheet';
+import { SafetyPausedSheet } from '../components/security/SafetyPausedSheet';
+import { CONTACT_KEYS_EVENT, SEND_PAUSED_EVENT, takeUnshownChanges, acknowledgeChange, getContactKeys } from '../lib/e2e/contactKeys';
 import { useContactKeys } from '../lib/e2e/useContactKeys';
 import { useSnText } from '../lib/e2e/safetyText';
 import { ChatSearchBar } from '../components/chat/ChatSearchBar';
@@ -1700,6 +1702,50 @@ export default function ChatThreadScreen() {
   const { t: snT } = useSnText();
   const safetyPeerId = !isGroupChat && resolvedChat.signalingUserId ? resolvedChat.signalingUserId : null;
   const { state: safetyState } = useContactKeys(safetyPeerId);
+  // Safety numbers round 3: a message to a verified contact was held back.
+  const [showSafetyPaused, setShowSafetyPaused] = useState(false);
+  useEffect(() => {
+    if (!safetyPeerId) return;
+    const on = (e: Event) => { if ((e as CustomEvent).detail?.userId === safetyPeerId) setShowSafetyPaused(true); };
+    window.addEventListener(SEND_PAUSED_EVENT, on);
+    return () => window.removeEventListener(SEND_PAUSED_EVENT, on);
+  }, [safetyPeerId]);
+  // Safety numbers round 3: "X's security code changed" notices in the chat,
+  // for every change the key memory recorded (also ones from while this chat
+  // was closed). Each change is shown once.
+  useEffect(() => {
+    if (!safetyPeerId) return;
+    let alive = true;
+    const show = () => {
+      takeUnshownChanges(safetyPeerId).then((changes) => {
+        if (!alive || changes.length === 0) return;
+        const name = recipientUser.displayName || 'They';
+        const notices = changes.map((c) => ({
+          id: `sn_${c.at}_${c.deviceId}`,
+          sender: 'them',
+          type: 'system',
+          notice: 'security',
+          text: snT(c.kind === 'keys_replaced' ? 'snNoticeReplaced' : 'snNoticeNew', { name }),
+          createdAt: c.at,
+          time: formatClock(new Date(c.at)),
+        }) as unknown as Message);
+        setMessages(prev => {
+          let next = prev;
+          for (const n of notices) {
+            if (next.some(m => m.id === n.id)) continue;
+            const idx = next.findIndex(m => typeof m.createdAt === 'number' && m.createdAt > (n.createdAt || 0));
+            next = idx === -1 ? [...next, n] : [...next.slice(0, idx), n, ...next.slice(idx)];
+          }
+          return next;
+        });
+      }).catch(() => undefined);
+    };
+    show();
+    const on = (e: Event) => { if ((e as CustomEvent).detail?.userId === safetyPeerId) show(); };
+    window.addEventListener(CONTACT_KEYS_EVENT, on);
+    return () => { alive = false; window.removeEventListener(CONTACT_KEYS_EVENT, on); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [safetyPeerId]);
   const [blockBusy, setBlockBusy] = useState(false);
   const [reportPersonOpen, setReportPersonOpen] = useState(false);
   const [groupSettings, setGroupSettings] = useState<{ slowModeCooldown: number; disappearingTTL: number }>({ slowModeCooldown: 0, disappearingTTL: 0 });
@@ -4879,6 +4925,25 @@ export default function ChatThreadScreen() {
             </div>
           </div>
         </div>
+      )}
+      {safetyPeerId && (
+        <SafetyPausedSheet
+          isOpen={showSafetyPaused}
+          peerName={recipientUser.displayName}
+          onCancel={() => setShowSafetyPaused(false)}
+          onCheckCode={() => { setShowSafetyPaused(false); setShowSafetyNumber(true); }}
+          onSendAnyway={async () => {
+            setShowSafetyPaused(false);
+            const rec = await getContactKeys(safetyPeerId).catch(() => undefined);
+            const since = rec?.pausedSince ?? 0;
+            await acknowledgeChange(safetyPeerId).catch(() => undefined);
+            // Send what was held back, oldest first (sends to one person are queued in order).
+            messages
+              .filter(m => m.sender === 'me' && m.status === 'failed' && typeof m.createdAt === 'number' && m.createdAt >= since - 60_000)
+              .sort((a, b) => (a.createdAt as number) - (b.createdAt as number))
+              .forEach(m => retryFailedMessageRef.current(String(m.id)));
+          }}
+        />
       )}
       {safetyPeerId && (
         <SafetyNumberSheet

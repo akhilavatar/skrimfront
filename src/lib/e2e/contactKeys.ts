@@ -56,6 +56,12 @@ export interface ContactKeyRecord {
   changes: KeyChange[];
   /** Set when a verified contact shows a device that wasn't checked; cleared by OK or a new check. */
   pausedSince?: number;
+  /**
+   * True once a FULL device list was seen. Until then (a record started from
+   * one message header or one bundle) other devices showing up are just
+   * learned, not reported as changes: they were probably there all along.
+   */
+  complete?: boolean;
   updatedAt: number;
 }
 
@@ -66,6 +72,8 @@ const DB_VERSION = 1;
 const STORE = "contacts";
 const MAX_CHANGES = 20;
 export const CONTACT_KEYS_EVENT = "skrim-contact-keys-changed";
+/** Safety numbers round 3: fired when a send to a verified contact was held back. detail: { userId }. */
+export const SEND_PAUSED_EVENT = "skrim-send-paused";
 
 let ownerProvider: () => string = () => "";
 
@@ -176,16 +184,18 @@ export function diffDeviceList(
         devices: list.map((d) => ({ ...pick(d), firstSeenAt: now })),
         verifiedKeyIds: [],
         changes: [],
+        complete: true,
         updatedAt: now,
       },
     };
   }
+  const learning = !prev.complete;
   const changes: KeyChange[] = [];
   const devices: StoredDevice[] = [];
   for (const d of list) {
     const old = prev.devices.find((s) => s.deviceId === d.deviceId);
     if (!old) {
-      changes.push({ at: now, kind: "new_device", deviceId: d.deviceId });
+      if (!learning) changes.push({ at: now, kind: "new_device", deviceId: d.deviceId });
       devices.push({ ...pick(d), firstSeenAt: now });
     } else if (old.identityPublicKey !== d.identityPublicKey || (old.signingIdentityPublicKey && old.signingIdentityPublicKey !== d.signingIdentityPublicKey)) {
       changes.push({ at: now, kind: "keys_replaced", deviceId: d.deviceId });
@@ -195,7 +205,7 @@ export function diffDeviceList(
       devices.push({ ...old, signingIdentityPublicKey: d.signingIdentityPublicKey });
     }
   }
-  return { firstTime: false, changes, record: applyChanges({ ...prev, devices }, changes, now) };
+  return { firstTime: false, changes, record: applyChanges({ ...prev, devices, complete: true }, changes, now) };
 }
 
 /**
@@ -221,7 +231,7 @@ export function diffOneDevice(
   let change: KeyChange | null = null;
   let devices = prev.devices;
   if (!old) {
-    change = { at: now, kind: "new_device", deviceId: device.deviceId };
+    if (prev.complete) change = { at: now, kind: "new_device", deviceId: device.deviceId };
     devices = [...prev.devices, entry];
   } else if (
     old.identityPublicKey !== device.identityPublicKey ||
@@ -338,4 +348,24 @@ export function takeUnshownChanges(userId: string): Promise<KeyChange[]> {
     await saveRaw({ ...prev, changes: prev.changes.map((c) => (c.shown ? c : { ...c, shown: true })) });
     return unshown;
   });
+}
+
+// -----------------------------------------------------------------------------
+// Safety numbers round 3: the pause before sending
+// -----------------------------------------------------------------------------
+
+/** True when this contact was verified and now has a device the user never checked (and hasn't said OK to). */
+export async function isSendPaused(userId: string): Promise<boolean> {
+  const record = await loadRaw(userId).catch(() => undefined);
+  return !!record?.pausedSince && verificationState(record) === "changed";
+}
+
+export function announceSendPaused(userId: string): void {
+  try {
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+      window.dispatchEvent(new CustomEvent(SEND_PAUSED_EVENT, { detail: { userId } }));
+    }
+  } catch {
+    /* no window (tests) */
+  }
 }
