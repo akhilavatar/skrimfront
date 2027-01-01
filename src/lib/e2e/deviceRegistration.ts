@@ -27,6 +27,7 @@ import { webKeyStorage, DeviceRegistrationMetadata } from "./keyStorage";
 import { configureSignalingBaseUrl, configureBundleFetchHeaders } from "./session";
 import { getSignalingHttpUrl } from "../getSignalingUrl";
 import { useAuthStore } from "../../store/authStore";
+import { configureContactKeysOwner } from "./contactKeys";
 
 const REGISTERED_FLAG_KEY = "skrimchat_e2e_device_registered_v1";
 const MAX_DEVICE_NAME_LEN = 128; // matches skrimchat-signaling's keySchemas.ts MAX_DEVICE_NAME_LEN
@@ -92,9 +93,25 @@ export function detectDeviceMetadata(): DeviceRegistrationMetadata {
   return { userId, deviceName, deviceType, platform };
 }
 
+function currentUserId(): string {
+  const user = useAuthStore.getState().user;
+  return user?.id || user?.username || "";
+}
+
+async function postRegistration(): Promise<Response> {
+  const payload = await webKeyStorage.buildDeviceRegistrationPayload(detectDeviceMetadata());
+  return fetch(`${getSignalingHttpUrl()}/devices/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify(payload),
+  });
+}
+
 async function registerDeviceWithSignaling(): Promise<void> {
   configureSignalingBaseUrl(getSignalingHttpUrl());
   configureBundleFetchHeaders(authHeaders);
+  // Safety numbers round 1: key memory is kept per signed-in account.
+  configureContactKeysOwner(currentUserId);
 
   const alreadyFlagged = localStorage.getItem(REGISTERED_FLAG_KEY) === "1";
   const hasLocalIdentity = await webKeyStorage.hasDeviceIdentity();
@@ -102,13 +119,18 @@ async function registerDeviceWithSignaling(): Promise<void> {
     return;
   }
 
-  const payload = await webKeyStorage.buildDeviceRegistrationPayload(detectDeviceMetadata());
+  let response = await postRegistration();
 
-  const response = await fetch(`${getSignalingHttpUrl()}/devices/register`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...authHeaders() },
-    body: JSON.stringify(payload),
-  });
+  // Safety numbers round 1: the server keeps the keys a device first
+  // registered with. If this browser somehow holds other keys under the same
+  // device id (made by an older app version), start over as a new device.
+  if (response.status === 409) {
+    const data = await response.clone().json().catch(() => ({}));
+    if (data?.code === "IDENTITY_KEY_CHANGED") {
+      await webKeyStorage.wipeDevice();
+      response = await postRegistration();
+    }
+  }
 
   if (!response.ok) {
     throw new Error(`Device registration failed: HTTP ${response.status}`);

@@ -22,6 +22,8 @@ import { getSignalingHttpUrl } from "../getSignalingUrl";
 import { useAuthStore } from "../../store/authStore";
 import { webKeyStorage } from "./keyStorage";
 import { shareRecent } from "../shareRecent";
+import { observeDeviceList } from "./contactKeys";
+import type { DeviceKeys } from "./safetyNumber";
 
 /**
  * FIX (Phase 8 part 2 prep): this used to send `idToken`. skrimchat-signaling's
@@ -89,15 +91,54 @@ export async function getMyOtherActiveDeviceIds(): Promise<string[]> {
   });
 }
 
-/** A peer's active devices — the server already filters to active-only and caps the list, so this is a single request. */
-export async function getPeerActiveDeviceIds(peerUserId: string): Promise<string[]> {
-  return dedupe(`peer:${peerUserId}`, async () => {
+interface PeerDeviceEntry {
+  deviceId: string;
+  signingIdentityPublicKey?: string | null;
+  identityPublicKey?: string | null;
+}
+
+const inFlightKeys = new Map<string, Promise<DeviceKeys[]>>();
+
+/**
+ * Safety numbers round 1: a user's active devices WITH their public keys
+ * (GET /devices/:userId returns them since skrimback's safety-numbers
+ * round 1). Every call also updates this phone's key memory
+ * (contactKeys.ts), so a new or changed device is noticed on the very send
+ * that would reach it. Devices without keys (older server) come back with
+ * empty key strings and are ignored by the key memory.
+ */
+export function getPeerDeviceKeys(peerUserId: string): Promise<DeviceKeys[]> {
+  const existing = inFlightKeys.get(peerUserId);
+  if (existing) return existing;
+  const p = (async () => {
     const res = await fetch(`${getSignalingHttpUrl()}/devices/${encodeURIComponent(peerUserId)}`, {
       headers: { ...authHeaders() }
     });
     if (!res.ok) throw new Error(`GET /devices/:userId failed: HTTP ${res.status}`);
     const data = await res.json();
-    const devices: { deviceId: string }[] = Array.isArray(data.devices) ? data.devices : [];
+    const raw: PeerDeviceEntry[] = Array.isArray(data.devices) ? data.devices : [];
+    const devices: DeviceKeys[] = raw
+      .filter(d => d && typeof d.deviceId === "string")
+      .map(d => ({
+        deviceId: d.deviceId,
+        signingIdentityPublicKey: typeof d.signingIdentityPublicKey === "string" ? d.signingIdentityPublicKey : "",
+        identityPublicKey: typeof d.identityPublicKey === "string" ? d.identityPublicKey : "",
+      }));
+    try {
+      await observeDeviceList(peerUserId, devices);
+    } catch (err) {
+      console.warn("[E2E] Could not update key memory for", peerUserId, err);
+    }
+    return devices;
+  })().finally(() => inFlightKeys.delete(peerUserId));
+  inFlightKeys.set(peerUserId, p);
+  return p;
+}
+
+/** A peer's active devices — the server already filters to active-only and caps the list, so this is a single request. */
+export async function getPeerActiveDeviceIds(peerUserId: string): Promise<string[]> {
+  return dedupe(`peer:${peerUserId}`, async () => {
+    const devices = await getPeerDeviceKeys(peerUserId);
     return devices.map(d => d.deviceId);
   });
 }

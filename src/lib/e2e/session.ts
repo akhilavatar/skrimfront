@@ -65,6 +65,7 @@ import {
   type MediaKeyMaterial,
 } from "./doubleRatchet.js";
 import { webKeyStorage } from "./keyStorage.js";
+import { observeDevice } from "./contactKeys.js";
 import { bytesToUtf8, utf8ToBytes } from "./codec.js";
 import type { PrekeyBundleResponse, SessionEnvelope, X3dhInitialHeader } from "./types.js";
 
@@ -97,6 +98,24 @@ async function fetchPrekeyBundle(peerUserId: string, peerDeviceId?: string): Pro
 
 function composeSessionId(peerUserId: string, peerDeviceId: string): string {
   return `${peerUserId}|${peerDeviceId}`;
+}
+
+/**
+ * Safety numbers round 1: tells the key memory (contactKeys.ts) which keys a
+ * session was started with, so a device or key we haven't seen before is
+ * noticed. Never lets a key-memory problem break sending or reading.
+ */
+async function noteSessionKeys(
+  sessionId: string,
+  keys: { identityPublicKey: string; signingIdentityPublicKey?: string },
+): Promise<void> {
+  const bar = sessionId.indexOf("|");
+  if (bar <= 0 || bar === sessionId.length - 1) return; // legacy no-device session
+  try {
+    await observeDevice(sessionId.slice(0, bar), { deviceId: sessionId.slice(bar + 1), ...keys });
+  } catch (err) {
+    console.warn("[E2E] Could not update key memory", err);
+  }
 }
 
 // -----------------------------------------------------------------------------
@@ -216,6 +235,10 @@ export async function initiateSession(peerUserId: string, peerDeviceId?: string)
 
     const bundle = await fetchPrekeyBundle(peerUserId, peerDeviceId);
     const { result, initialHeader } = await initiateX3dhAsInitiator(bundle);
+    await noteSessionKeys(sessionId, {
+      identityPublicKey: bundle.bundle.identityPublicKey,
+      signingIdentityPublicKey: bundle.bundle.signingIdentityPublicKey,
+    });
     const state: SessionStateMeta = {
       physId: physIdFor(sessionId, initialHeader.ephemeralPublicKey),
       ad: result.ad,
@@ -285,6 +308,8 @@ export async function decryptMessage(sessionId: string, envelope: SessionEnvelop
       await initRatchetBob(fresh.physId, sk, signedPrekeyPair);
       try {
         const text = await tryState(fresh);
+        // Only a header that really decrypted is worth remembering.
+        await noteSessionKeys(sessionId, { identityPublicKey: header.identityPublicKey });
         // Only now that a real message decrypted is the one-time prekey used up.
         if (oneTimePrekeyId) await webKeyStorage.consumeOneTimePrekey(oneTimePrekeyId);
         return text;
