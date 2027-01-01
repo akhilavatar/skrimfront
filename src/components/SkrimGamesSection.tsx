@@ -469,7 +469,7 @@ const GAMES = [
   { id: "tictactoe",     title: "Tic Tac Toe",      category: "classic",  mode: "Levels · Online" },
   { id: "ludo",          title: "Ludo",             category: "classic",  mode: "Levels · Online" },
   { id: "snakesladders", title: "Snakes & Ladders", category: "classic",  mode: "Levels · Online" },
-  { id: "truthdare",     title: "Truth or Dare",    category: "social",   mode: "Levels · Online" },
+  { id: "truthdare",     title: "Truth or Dare",    category: "social",   mode: "Solo · Together · Online" },
   { id: "quiz",          title: "Quiz Battle",      category: "social",   mode: "Levels · Online" },
   { id: "emoji",         title: "Emoji Guess",      category: "social",   mode: "Levels · Online" },
   { id: "wordchain",     title: "Word Chain",       category: "social",   mode: "Levels · Online" },
