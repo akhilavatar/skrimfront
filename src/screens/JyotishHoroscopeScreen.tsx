@@ -12,7 +12,7 @@
  * keeps the general Rashifal.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Bell, CalendarPlus, ChevronLeft, Info } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ExplainSheet, TONE_LABEL, type ExplainTarget } from '../components/jyotish/ExplainSheet';
@@ -37,7 +37,10 @@ export default function JyotishHoroscopeScreen() {
   const { t: ui } = useJyotishUi();
   const place = getPanchangPlace();
   const today = todayIn(place.timeZone);
-  const [period, setPeriod] = useState<HoroscopePeriod>('day');
+  // Ask Jyotish Mitra (Jan 2027) opens this screen on a period with ?period=week.
+  const [search] = useSearchParams();
+  const asked = search.get('period');
+  const [period, setPeriod] = useState<HoroscopePeriod>(asked === 'week' || asked === 'month' || asked === 'year' ? asked : 'day');
   const [sign, setSign] = useState<number>(() => getHoroscopeSign() ?? 1);
   const [data, setData] = useState<Rashifal | null>(null);
   const [texts, setTexts] = useState<Record<string, ExplainText>>({});

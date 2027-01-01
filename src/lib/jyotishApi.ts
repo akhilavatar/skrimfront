@@ -1227,3 +1227,66 @@ export function getLearnGroups(): Promise<LearnGroup[]> {
   }
   return learnCache;
 }
+
+// ------------------------------------------------ Ask Jyotish Mitra (Jan 2027)
+export type AskAreaId = 'love' | 'marriage' | 'career' | 'money' | 'education' | 'health' | 'family' | 'travel' | 'business' | 'personal' | 'periods';
+export type AskKind = 'reading' | 'when' | 'screen';
+export type AskCare = 'normal' | 'careful' | 'reframe';
+export type AskScreen =
+  | 'horoscope_day' | 'horoscope_week' | 'horoscope_month' | 'year_ahead' | 'month_scores' | 'calendar' | 'dashas'
+  | 'match' | 'doshas' | 'muhurat' | 'prashna' | 'extras' | 'report';
+export interface AskQuestionInfo {
+  id: string;
+  area: AskAreaId;
+  /** English; the reader's language is the text ask.q.<id>. */
+  label: string;
+  kind: AskKind;
+  care: AskCare;
+  screen: AskScreen | null;
+  partner: boolean;
+}
+export interface AskWindow {
+  start: string;
+  end: string;
+  strength: 'strong' | 'good' | 'care';
+  mahadasha: GrahaId;
+  antardasha: GrahaId;
+  jupiter: boolean;
+  saturn: boolean;
+  ageFrom: number;
+  ageTo: number;
+  points: number;
+}
+export interface AskRule {
+  id: string;
+  outcome: string;
+  facts: Array<{ text: string; toward: boolean | null }>;
+  planets: GrahaId[];
+  keys: string[];
+}
+export interface AskAnswer {
+  question: { id: string; area: AskAreaId; kind: AskKind; care: AskCare; screen: AskScreen | null; partner: boolean; sections: string[]; rule: string | null };
+  reading: {
+    tone: Tone;
+    points: number;
+    reasons: Array<{ text: string; good: boolean; key: string }>;
+    karakas: Array<{ graha: GrahaId; house: number; dignity: string | null }>;
+    yogas: string[];
+    activeNow: boolean;
+    houses: number[];
+  } | null;
+  windows: AskWindow[];
+  windowYears: number | null;
+  rule: AskRule | null;
+  careNote: string | null;
+  keys: string[];
+}
+let askCache: Promise<{ areas: Array<{ id: AskAreaId; label: string }>; questions: AskQuestionInfo[] }> | null = null;
+/** The 11 areas and 98 catalogue questions (cached for the session). */
+export function getAskQuestions(): Promise<{ areas: Array<{ id: AskAreaId; label: string }>; questions: AskQuestionInfo[] }> {
+  if (!askCache) askCache = call<{ areas: Array<{ id: AskAreaId; label: string }>; questions: AskQuestionInfo[] }>('GET', '/jyotish/ask/questions').catch((e) => { askCache = null; throw e; });
+  return askCache;
+}
+export async function askQuestion(profileId: string, qid: string): Promise<{ answer: AskAnswer; timeAccuracy: TimeAccuracy }> {
+  return call<{ answer: AskAnswer; timeAccuracy: TimeAccuracy }>('GET', `/jyotish/profiles/${encodeURIComponent(profileId)}/ask/${encodeURIComponent(qid)}`);
+}
