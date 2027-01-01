@@ -23,6 +23,7 @@ import {
   getContactKeys,
   takeUnshownChanges,
   configureContactKeysOwner,
+  isSendPaused,
 } from '../e2e/contactKeys';
 
 function randKey(): string {
@@ -156,5 +157,48 @@ describe('key memory store', () => {
     await markVerified('bob', [(await getContactKeys('bob'))!.devices[0]]);
     configureContactKeysOwner(() => 'carol');
     expect(await getContactKeys('bob')).toBeUndefined();
+  });
+});
+
+describe('round 3: notices and the pause', () => {
+  beforeEach(() => {
+    (globalThis as any).indexedDB = new IDBFactory();
+    configureContactKeysOwner(() => 'alice');
+  });
+
+  it("a record started from one message header learns the person's other devices quietly", async () => {
+    const [d1, d2] = [device('d1'), device('d2')];
+    await observeDevice('bob', { deviceId: 'd1', identityPublicKey: d1.identityPublicKey });
+    expect(await observeDeviceList('bob', [d1, d2])).toEqual([]);
+    // From now on the list is known, so a third device is a change.
+    expect((await observeDeviceList('bob', [d1, d2, device('d3')])).map((c) => c.kind)).toEqual(['new_device']);
+  });
+
+  it('sending pauses only for a verified contact with an unchecked device, until Send anyway', async () => {
+    const d1 = device('d1');
+    await observeDeviceList('bob', [d1]);
+    await observeDeviceList('bob', [d1, device('d2')]);
+    expect(await isSendPaused('bob')).toBe(false); // never verified: notice only
+
+    configureContactKeysOwner(() => 'alice2');
+    await observeDeviceList('bob', [d1]);
+    await markVerified('bob', [d1]);
+    expect(await isSendPaused('bob')).toBe(false);
+    await observeDeviceList('bob', [d1, device('d9')]);
+    expect(await isSendPaused('bob')).toBe(true);
+    await acknowledgeChange('bob');
+    expect(await isSendPaused('bob')).toBe(false);
+  });
+
+  it('checking the code again lifts the pause and keeps the tick', async () => {
+    const d1 = device('d1');
+    const d2 = device('d2');
+    await observeDeviceList('bob', [d1]);
+    await markVerified('bob', [d1]);
+    await observeDeviceList('bob', [d1, d2]);
+    expect(await isSendPaused('bob')).toBe(true);
+    await markVerified('bob', [d1, d2]);
+    expect(await isSendPaused('bob')).toBe(false);
+    expect(verificationState(await getContactKeys('bob'))).toBe('verified');
   });
 });

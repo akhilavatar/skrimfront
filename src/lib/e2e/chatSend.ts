@@ -61,6 +61,14 @@ import { withSessionLock } from '../sessionSendLock';
 import { initiateSession, encryptMessage } from './session';
 import { ensureDeviceRegistered } from './deviceRegistration';
 import { getMyDeviceId, getMyOtherActiveDeviceIds, getPeerActiveDeviceIds, lookupActiveDeviceIds } from './deviceDirectory';
+import { isSendPaused, announceSendPaused } from './contactKeys';
+
+/**
+ * Safety numbers round 3: what a person writes (messages, attachments,
+ * shares) waits while a VERIFIED contact has a device the user hasn't
+ * checked. Receipts, typing, edits of old messages etc. still go.
+ */
+const PAUSABLE_TYPES = new Set(['live-chat-message', 'live-chat-attachment', 'content-share']);
 
 // Same magnitude as callEngine.ts's awaitJoined/awaitMediaRoutingPlan
 // (3000ms timeout, proceed-anyway-on-timeout shape) — this file's own
@@ -106,6 +114,13 @@ export async function sendEncryptedEnvelopeToPeer(
     }),
     getMyDeviceId()
   ]);
+
+  // The device list fetch above just updated the key memory, so a new
+  // device on a verified contact is caught before anything is sent to it.
+  if (PAUSABLE_TYPES.has(wsType) && await isSendPaused(peerUserId).catch(() => false)) {
+    announceSendPaused(peerUserId);
+    return false;
+  }
 
   const targets: { userId: string; deviceId: string }[] = peerDeviceIds.length > 0
     ? peerDeviceIds.map(deviceId => ({ userId: peerUserId, deviceId }))

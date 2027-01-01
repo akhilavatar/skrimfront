@@ -4,6 +4,7 @@
  */
 import { GameSaveNotice } from './components/GameSaveNotice';
 import { RetryNotice } from './components/RetryNotice';
+import { OwnDeviceNotice } from './components/security/OwnDeviceNotice';
 import { NewBestToast } from './components/games/NewBestToast';
 import React from "react";
 import {
@@ -361,6 +362,8 @@ function AppContent() {
       <VeilSignalManager />
       <GameSaveNotice />
       <RetryNotice />
+      {/* Safety numbers round 3: a new device on your own account. */}
+      <RouteErrorBoundary compact><OwnDeviceNotice /></RouteErrorBoundary>
       <NewBestToast />
       {/* Round 15 (SET-B04): the screen time timer runs on every screen, not only Identity. */}
       <ScreenTimerGuard onLogout={screenTimerLogout} />
