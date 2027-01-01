@@ -4,7 +4,7 @@ import { Plus, Upload, Play, Pencil, Trash2, Heart, Flag, Loader2, ChevronDown, 
 import {
   listMyCreatorGames, createCreatorGame, updateCreatorGame, deleteCreatorGame, uploadCreatorGameVersion,
   gameStatusLabel, CREATOR_GAME_CATEGORIES, MAX_GAME_ZIP_BYTES, type CreatorGame, type CreatorGameInput,
-  TWO_PLAYER_OPTIONS, COUPLES_CREATOR_RULES, COUPLES_CATEGORY, type TwoPlayerMode,
+  TWO_PLAYER_OPTIONS, COUPLES_CREATOR_RULES, COUPLES_CATEGORY, DEFAULT_GAME_CATEGORY, type TwoPlayerMode,
 } from '../../lib/creatorGamesApi';
 import { CreatorGameArt } from '../creatorGames/CreatorGameArt';
 
@@ -35,7 +35,10 @@ function GameForm({ initial, saving, onSave, onCancel }: {
 }) {
   const [title, setTitle] = useState(initial?.title ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
-  const [category, setCategory] = useState(initial?.category ?? 'casual');
+  const [category, setCategory] = useState(
+    // A kind from before Jan 2027 (say "casual") shows as Classic, as the server moved it.
+    initial?.category && CREATOR_GAME_CATEGORIES.some((c) => c.id === initial.category) ? initial.category : DEFAULT_GAME_CATEGORY,
+  );
   const [orientation, setOrientation] = useState<CreatorGameInput['orientation']>((initial?.orientation as CreatorGameInput['orientation']) ?? 'any');
   // Couples round 1: how many people the game is for.
   const [twoPlayer, setTwoPlayer] = useState<TwoPlayerMode>(initial?.twoPlayer ?? 'none');

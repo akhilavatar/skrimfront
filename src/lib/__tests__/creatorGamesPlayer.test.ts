@@ -44,9 +44,9 @@ describe("Creator round 7 — games in Discover", () => {
     expect(creatorGameLink("a/b", "https://skrim.example")).toBe("https://skrim.example/games/c/a%2Fb");
   });
   it("has a picture for every category the server knows", () => {
-    for (const id of ["casual", "puzzle", "action", "arcade", "racing", "sports", "strategy", "word", "quiz", "adventure", "kids", "other"]) {
-      expect(CREATOR_GAME_CATEGORIES.some((c) => c.id === id)).toBe(true);
-    }
+    // Jan 2027: the same kinds as Discover's Games filters, in that order.
+    expect(CREATOR_GAME_CATEGORIES.map((c) => c.id)).toEqual(["indian", "classic", "social", "couples", "puzzle"]);
+    expect(categoryEmoji("puzzle")).toBe("🧩");
     expect(categoryEmoji("nope")).toBe("🎮");
   });
 });

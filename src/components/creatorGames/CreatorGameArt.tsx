@@ -5,6 +5,11 @@ import { getSignalingHttpUrl } from '../../lib/getSignalingUrl';
 
 /** Creator round 10: a colour for each kind of game, used when a game has no cover. */
 export const CATEGORY_GRADIENTS: Record<string, string> = {
+  // The kinds creators pick now (Jan 2027).
+  indian: 'from-orange-500 to-green-700',
+  classic: 'from-fuchsia-500 to-violet-700',
+  social: 'from-cyan-400 to-blue-700',
+  // Older kinds, kept so a game from before the move still gets its colour.
   casual: 'from-pink-500 to-purple-700',
   puzzle: 'from-sky-500 to-indigo-700',
   action: 'from-red-500 to-orange-600',

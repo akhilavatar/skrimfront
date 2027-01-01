@@ -216,22 +216,22 @@ export const getRemovedCreatorGames = async () =>
 
 // ---- Creator round 7: Discover, likes, leaderboards ----------------------------
 
+/**
+ * Kinds of creator game (Jan 2027): the same list as Discover's Games
+ * filters, in the same order, so a game shows under the filter its creator
+ * picked. Discover builds its filters from this list (plus All). Couples
+ * games show only in the Couples tab (18+ accounts) and are always reviewed.
+ * Older kinds (Casual, Arcade and so on) were moved by the server: Word and
+ * Quiz to Puzzle, the rest to Classic.
+ */
 export const CREATOR_GAME_CATEGORIES: { id: string; label: string; emoji: string }[] = [
-  { id: "casual", label: "Casual", emoji: "🎈" },
-  { id: "puzzle", label: "Puzzle", emoji: "🧩" },
-  { id: "action", label: "Action", emoji: "💥" },
-  { id: "arcade", label: "Arcade", emoji: "👾" },
-  { id: "racing", label: "Racing", emoji: "🏎️" },
-  { id: "sports", label: "Sports", emoji: "🏏" },
-  { id: "strategy", label: "Strategy", emoji: "♟️" },
-  { id: "word", label: "Word", emoji: "🔤" },
-  { id: "quiz", label: "Quiz", emoji: "❓" },
-  { id: "adventure", label: "Adventure", emoji: "🗺️" },
-  { id: "kids", label: "Kids", emoji: "🧸" },
-  { id: "other", label: "Other", emoji: "🎮" },
-  // Couples round 1: shows only in the Couples tab under Games (18+ accounts), always reviewed.
+  { id: "indian", label: "Indian", emoji: "🏏" },
+  { id: "classic", label: "Classic", emoji: "🕹️" },
+  { id: "social", label: "Social", emoji: "👥" },
   { id: "couples", label: "Couples", emoji: "💞" },
+  { id: "puzzle", label: "Puzzle", emoji: "🧩" },
 ];
+export const DEFAULT_GAME_CATEGORY = "classic";
 export const COUPLES_CATEGORY = "couples";
 export const categoryEmoji = (id: string) => CREATOR_GAME_CATEGORIES.find((c) => c.id === id)?.emoji ?? "🎮";
 
