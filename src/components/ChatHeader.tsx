@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { UserAvatar } from './ui/UserAvatar';
-import { Video, Phone, MoreVertical, Flame, Pin, Palette, Settings, Lock, Unlock, Eye, EyeOff, ChevronLeft } from 'lucide-react';
+import { Video, Phone, MoreVertical, Flame, Pin, Palette, Settings, Lock, Unlock, Eye, EyeOff, ChevronLeft, ShieldCheck, ShieldAlert } from 'lucide-react';
 import { IconButton } from "./ui/IconButton";
 import { BackIcon, CloseIcon } from "./ui/icons";
 import { motion, AnimatePresence } from 'motion/react';
@@ -40,6 +40,11 @@ interface Props {
   onToggleReadReceipts?: () => void;
   /** Round 1 (CON-I06): more chat actions shown at the top of the ⋮ menu. */
   extraMenuItems?: ChatMenuItem[];
+  /** Safety numbers round 2: a shield by the name when the security code was checked, amber when it changed since. */
+  securityState?: 'unverified' | 'verified' | 'changed';
+  /** Label for that shield (translated by the caller). */
+  securityLabel?: string;
+  onSecurityClick?: () => void;
 }
 
 export interface ChatMenuItem {
@@ -68,6 +73,9 @@ export function ChatHeader({
   pinnedText,
   pinnedCount,
   onPinnedBannerClick,
+  securityState,
+  securityLabel,
+  onSecurityClick,
   onGroupSettingsClick,
   onProfileClick,
   onVoiceCall,
@@ -149,6 +157,21 @@ export function ChatHeader({
                 {/* Low round 2 (CON-B36): the name stays on one line and ends with … when long. */}
                 <span className="font-bold text-white text-[16px] leading-tight flex items-center gap-1 min-w-0">
                   <span className="truncate max-w-[40vw] sm:max-w-[280px]" title={name}>{name}</span>
+                  {!isGroup && (securityState === 'verified' || securityState === 'changed') && (
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); onSecurityClick?.(); }}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      aria-label={securityLabel}
+                      title={securityLabel}
+                      data-testid="chat-security-badge"
+                      className="shrink-0 p-0.5 rounded-full hover:bg-white/10"
+                    >
+                      {securityState === 'verified'
+                        ? <ShieldCheck size={15} className="text-[#2EE59D]" aria-hidden />
+                        : <ShieldAlert size={15} className="text-[#FFB800]" aria-hidden />}
+                    </button>
+                  )}
                   {moodObj && (
                     <div className="relative">
                       <button 

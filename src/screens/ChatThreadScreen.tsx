@@ -17,6 +17,9 @@ import { POLL_TEMPLATES } from '../lib/chat/pollTemplates';
 import { EMOJI_LIST } from '../components/EmojiPicker';
 import { ChatBackground } from '../components/ChatBackground';
 import { ChatHeader, type ChatMenuItem } from '../components/ChatHeader';
+import { SafetyNumberSheet } from '../components/security/SafetyNumberSheet';
+import { useContactKeys } from '../lib/e2e/useContactKeys';
+import { useSnText } from '../lib/e2e/safetyText';
 import { ChatSearchBar } from '../components/chat/ChatSearchBar';
 import { ChatMediaSheet } from '../components/chat/ChatMediaSheet';
 import { MuteChatSheet } from '../components/chat/MuteChatSheet';
@@ -24,7 +27,7 @@ import { findMessageMatches, stepMatch } from '../lib/chat/chatSearch';
 import { groupMembersLine } from '../lib/chat/groupHeader';
 import { getChatPrefs, setChatPrefs } from '../lib/conversationsApi';
 import { blockUser } from '../lib/privacyApi';
-import { User as UserIcon, Users as UsersIcon, Search as SearchIcon, BellOff, Image as ImageIcon, Ban, Flag, Megaphone, X as XIcon } from 'lucide-react';
+import { User as UserIcon, Users as UsersIcon, Search as SearchIcon, BellOff, Image as ImageIcon, Ban, Flag, Megaphone, X as XIcon, ShieldCheck } from 'lucide-react';
 import { MessageList } from '../components/MessageList';
 const GroupInfoPanel = React.lazy(() => import('./GroupInfoScreen'));
 import { ChatInput } from '../components/ChatInput';
@@ -1692,6 +1695,11 @@ export default function ChatThreadScreen() {
   const [chatMuted, setChatMuted] = useState(false);
   const [chatMutedUntil, setChatMutedUntil] = useState<string | null>(null);
   const [showBlockConfirm, setShowBlockConfirm] = useState(false);
+  // Safety numbers round 2: the Security code sheet (1:1 chats with a real account only).
+  const [showSafetyNumber, setShowSafetyNumber] = useState(false);
+  const { t: snT } = useSnText();
+  const safetyPeerId = !isGroupChat && resolvedChat.signalingUserId ? resolvedChat.signalingUserId : null;
+  const { state: safetyState } = useContactKeys(safetyPeerId);
   const [blockBusy, setBlockBusy] = useState(false);
   const [reportPersonOpen, setReportPersonOpen] = useState(false);
   const [groupSettings, setGroupSettings] = useState<{ slowModeCooldown: number; disappearingTTL: number }>({ slowModeCooldown: 0, disappearingTTL: 0 });
@@ -2061,6 +2069,9 @@ export default function ChatThreadScreen() {
     { id: 'mute', label: chatMuted ? 'Muted' : 'Mute notifications', hint: chatMuted ? 'Change' : undefined, icon: <BellOff size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setShowMuteSheet(true) },
     { id: 'media', label: 'Media, links & docs', icon: <ImageIcon size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setShowMediaSheet(true) },
     { id: 'starred', label: 'Starred messages', hint: chatStarred.length ? String(chatStarred.length) : undefined, icon: <Star size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setShowStarredSheet(true) },
+    ...(safetyPeerId ? [
+      { id: 'security-code', label: snT('snMenu'), hint: safetyState === 'verified' ? snT('snVerified') : undefined, icon: <ShieldCheck size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setShowSafetyNumber(true) },
+    ] as ChatMenuItem[] : []),
     ...(!isGroupChat && resolvedChat.signalingUserId ? [
       { id: 'block', label: 'Block', danger: true, icon: <Ban size={18} aria-hidden />, onClick: () => setShowBlockConfirm(true) },
       { id: 'report', label: 'Report', danger: true, icon: <Flag size={18} aria-hidden />, onClick: () => setReportPersonOpen(true) },
@@ -3860,6 +3871,9 @@ export default function ChatThreadScreen() {
         onToggleReadReceipts={handleToggleReadReceiptsForChat}
         onProfileClick={openProfileOrInfo}
         extraMenuItems={chatMenuItems}
+        securityState={safetyPeerId ? safetyState : undefined}
+        securityLabel={safetyState === 'changed' ? snT('snChangedBadge') : snT('snVerifiedBadge')}
+        onSecurityClick={() => setShowSafetyNumber(true)}
         pinnedText={pinnedMessages.length > 0 ? (pinnedMessages[pinnedIndex % pinnedMessages.length].type === 'text' ? (pinnedMessages[pinnedIndex % pinnedMessages.length] as any).text : '📎 Media') : undefined}
         pinnedCount={pinnedMessages.length}
         onPinnedBannerClick={() => { if (pinnedMessages.length > 1) setPinnedIndex(i => (i + 1) % pinnedMessages.length); }}
@@ -4865,6 +4879,15 @@ export default function ChatThreadScreen() {
             </div>
           </div>
         </div>
+      )}
+      {safetyPeerId && (
+        <SafetyNumberSheet
+          isOpen={showSafetyNumber}
+          onClose={() => setShowSafetyNumber(false)}
+          myUserId={myUserId}
+          peerUserId={safetyPeerId}
+          peerName={recipientUser.displayName}
+        />
       )}
       {reportPersonOpen && resolvedChat.signalingUserId && (
         <ReportUserSheet
