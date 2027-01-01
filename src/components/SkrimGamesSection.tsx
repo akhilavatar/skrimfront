@@ -1,4 +1,5 @@
 import { CreatorGamesShelf } from './creatorGames/CreatorGamesShelf';
+import { CouplesGamesPanel } from './couplesGames/CouplesGamesPanel';
 import React, { useState, useEffect } from 'react';
 import { WelcomeCard } from './WelcomeCard';
 import { useNavigate } from 'react-router-dom';
@@ -447,6 +448,8 @@ const CATEGORIES = [
   { id: "indian", label: "🏏 Indian" },
   { id: "classic", label: "🕹️ Classic" },
   { id: "social", label: "👥 Social" },
+  // Couples round 1: its own tab (Skrim's and creators' Couples games, 18+ only).
+  { id: "couples", label: "💞 Couples" },
 ];
 
 const GAMES = [
@@ -707,8 +710,10 @@ export function SkrimGamesSection() {
           ))}
         </div>
 
+        {activeCategory === "couples" && <CouplesGamesPanel />}
+
         {/* Game Grid */}
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+        <div className={`grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 ${activeCategory === "couples" ? "hidden" : ""}`}>
           <AnimatePresence mode="popLayout">
             {filteredGames.map((game, idx) => (
               <motion.div

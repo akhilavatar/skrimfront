@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolvePlayUrl, sandboxFor, parseGameMessage } from "../creatorGames/player";
+import { resolvePlayUrl, sandboxFor, parseGameMessage, startModeFor } from "../creatorGames/player";
 
 const SERVER = "http://localhost:4000";
 const APP = "http://localhost:8080";
@@ -81,5 +81,16 @@ describe("creator round 10: game cards", () => {
   });
   it("resolves a local cover against the server address", () => {
     expect(resolvePlayUrl("/creator-games-files/g/v/cover.png", "http://localhost:4000")).toBe("http://localhost:4000/creator-games-files/g/v/cover.png");
+  });
+  it("Couples round 1: reads passPhone and picks how a game starts", () => {
+    expect(parseGameMessage({ skrimGame: 1, type: "passPhone" })).toEqual({ type: "passPhone", text: null });
+    expect(parseGameMessage({ skrimGame: 1, type: "passPhone", text: "  Your   turn, Priya " })).toEqual({ type: "passPhone", text: "Your turn, Priya" });
+    expect((parseGameMessage({ skrimGame: 1, type: "passPhone", text: "x".repeat(200) }) as any).text).toHaveLength(80);
+    expect(startModeFor("none", false)).toBe("solo");
+    expect(startModeFor(undefined, true)).toBe("solo");
+    expect(startModeFor("same_phone", false)).toBe("same_phone");
+    expect(startModeFor("both", false)).toBe("same_phone");
+    expect(startModeFor("both", true)).toBe("online");
+    expect(startModeFor("same_phone", true)).toBe("same_phone");
   });
 });

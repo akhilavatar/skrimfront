@@ -6,6 +6,7 @@ import { getSignalingHttpUrl } from '../lib/getSignalingUrl';
 import {
   getGameReviewQueue, approveGameVersion, rejectGameVersion, hideCreatorGame, unhideCreatorGame, getCreatorGameReports,
   getRemovedCreatorGames, REPORT_REASONS, type ReviewQueue, type GameReport, type RemovedCreatorGame, CreatorGamesApiError,
+  COUPLES_CATEGORY, COUPLES_REVIEW_CHECKLIST,
 } from '../lib/creatorGamesApi';
 import { resolvePlayUrl, sandboxFor } from '../lib/creatorGames/player';
 
@@ -29,6 +30,13 @@ export default function CreatorGamesReviewScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [reports, setReports] = useState<Record<string, GameReport[]>>({});
   const [removed, setRemoved] = useState<RemovedCreatorGame[] | null>(null);
+  // Couples round 1: the ticked checklist boxes for each Couples version (versionId → box numbers).
+  const [ticks, setTicks] = useState<Record<string, number[]>>({});
+  const allTicked = (versionId: string) => (ticks[versionId] ?? []).length === COUPLES_REVIEW_CHECKLIST.length;
+  const toggleTick = (versionId: string, i: number) => setTicks((t) => {
+    const cur = t[versionId] ?? [];
+    return { ...t, [versionId]: cur.includes(i) ? cur.filter((x) => x !== i) : [...cur, i] };
+  });
   const serverBase = getSignalingHttpUrl() || null;
 
   const load = useCallback(() => {
@@ -89,6 +97,17 @@ export default function CreatorGamesReviewScreen() {
                     {game.description && <p className="text-xs text-gray-400 mt-1 line-clamp-3">{game.description}</p>}
                     <p className="text-[11px] text-gray-500 mt-1">{version.fileCount} files · {(version.totalBytes / (1024 * 1024)).toFixed(1)} MB · {game.category}{game.status === 'live' ? ' · update to a live game' : ''}</p>
                     {version.checkNote && <p className="text-[11px] text-amber-200 mt-1">{version.checkNote}</p>}
+                    {game.category === COUPLES_CATEGORY && (
+                      <fieldset className="mt-3 rounded-xl bg-pink-500/10 border border-pink-500/30 p-3">
+                        <legend className="text-xs font-bold text-pink-100 px-1">💞 Couples game: tick every box to approve</legend>
+                        {COUPLES_REVIEW_CHECKLIST.map((item, i) => (
+                          <label key={item} className="flex items-start gap-2 min-h-11 py-1 text-xs text-pink-100/90">
+                            <input type="checkbox" className="mt-0.5 w-4 h-4" checked={(ticks[version.versionId] ?? []).includes(i)} onChange={() => toggleTick(version.versionId, i)} />
+                            <span>{item}</span>
+                          </label>
+                        ))}
+                      </fieldset>
+                    )}
                     <button type="button" onClick={() => preview(version.playUrl)} className="mt-3 min-h-11 px-4 rounded-xl bg-white/10 text-sm font-bold inline-flex items-center gap-2">
                       <Play className="w-4 h-4" /> Try it
                     </button>
@@ -99,7 +118,7 @@ export default function CreatorGamesReviewScreen() {
                       className="mt-3 w-full min-h-16 rounded-xl bg-black/40 border border-white/10 p-3 text-sm"
                     />
                     <div className="mt-2 flex gap-2">
-                      <button type="button" disabled={busy !== null} onClick={() => act(version.versionId, () => approveGameVersion(version.versionId, notes[version.versionId]))} className="flex-1 min-h-11 rounded-xl bg-green-600/80 text-sm font-bold inline-flex items-center justify-center gap-1 disabled:opacity-40">
+                      <button type="button" disabled={busy !== null || (game.category === COUPLES_CATEGORY && !allTicked(version.versionId))} onClick={() => act(version.versionId, () => approveGameVersion(version.versionId, notes[version.versionId]))} className="flex-1 min-h-11 rounded-xl bg-green-600/80 text-sm font-bold inline-flex items-center justify-center gap-1 disabled:opacity-40">
                         <Check className="w-4 h-4" /> Approve
                       </button>
                       <button type="button" disabled={busy !== null || !(notes[version.versionId] ?? '').trim()} onClick={() => act(version.versionId, () => rejectGameVersion(version.versionId, (notes[version.versionId] ?? '').trim()))} className="flex-1 min-h-11 rounded-xl bg-red-600/70 text-sm font-bold inline-flex items-center justify-center gap-1 disabled:opacity-40">

@@ -37,10 +37,21 @@ export function sandboxFor(resolvedUrl: string, appOrigin: string, serverBase: s
  *   { skrimGame: 1, type: "ready" }
  *   { skrimGame: 1, type: "score", score: <whole number ≥ 0> }
  *   { skrimGame: 1, type: "gameOver", score?: <whole number ≥ 0> }
+ *   { skrimGame: 1, type: "passPhone", text?: <up to 80 characters> }   (Couples round 1: same-phone games)
  * Anything else is ignored. Scores above MAX_SCORE are ignored too.
+ *
+ * Messages the app sends to the game (Couples round 1):
+ *   { skrimGame: 1, type: "start", mode: "solo" | "same_phone" | "online", seat: 0 | 1 }   after "ready"
+ *   { skrimGame: 1, type: "passed" }   the partner has the phone now and tapped "I'm ready"
  */
 export const MAX_SCORE = 1_000_000_000;
-export type GameMessage = { type: "ready" } | { type: "score"; score: number } | { type: "gameOver"; score: number | null };
+export const MAX_PASS_TEXT = 80;
+export type PlayMode = "solo" | "same_phone" | "online";
+export type GameMessage =
+  | { type: "ready" }
+  | { type: "score"; score: number }
+  | { type: "gameOver"; score: number | null }
+  | { type: "passPhone"; text: string | null };
 
 function cleanScore(v: unknown): number | null {
   return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= MAX_SCORE ? v : null;
@@ -56,5 +67,20 @@ export function parseGameMessage(data: unknown): GameMessage | null {
     return score === null ? null : { type: "score", score };
   }
   if (d.type === "gameOver") return { type: "gameOver", score: cleanScore(d.score) };
+  if (d.type === "passPhone") {
+    const text = typeof d.text === "string" ? d.text.replace(/\s+/g, " ").trim().slice(0, MAX_PASS_TEXT) : "";
+    return { type: "passPhone", text: text || null };
+  }
   return null;
+}
+
+/**
+ * Couples round 1: which way a game starts. A game that supports one phone
+ * starts on one phone unless there's an online session; a one-player game is
+ * always solo.
+ */
+export function startModeFor(twoPlayer: string | undefined, online: boolean): PlayMode {
+  if (online && (twoPlayer === "online" || twoPlayer === "both")) return "online";
+  if (twoPlayer === "same_phone" || twoPlayer === "both") return "same_phone";
+  return "solo";
 }
