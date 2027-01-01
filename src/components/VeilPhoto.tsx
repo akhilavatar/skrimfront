@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { openVeilPhoto, type VeilPhotoRef } from '../lib/veil/veilPhotos';
+import { watermarkLabel, watermarkTileUrl } from '../lib/veil/watermark';
+import { useCurrentUser } from '../hooks/useCurrentUser';
 
 /**
  * Connect & Veil round 6: a Veil photo. Downloaded and decrypted on this
@@ -8,6 +10,9 @@ import { openVeilPhoto, type VeilPhotoRef } from '../lib/veil/veilPhotos';
  * screenshot can't be stopped on the web.)
  */
 export function VeilPhoto({ photo, hidden }: { photo: VeilPhotoRef; hidden?: boolean }) {
+  // The viewer's own @username and today's date, faint across the photo.
+  const currentUser = useCurrentUser();
+  const tile = React.useMemo(() => watermarkTileUrl(watermarkLabel((currentUser as any)?.username)), [currentUser]);
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -43,6 +48,14 @@ export function VeilPhoto({ photo, hidden }: { photo: VeilPhotoRef; hidden?: boo
         />
       ) : (
         <div className="w-full h-40 flex items-center justify-center text-[12px] text-skrim-muted">Opening photo…</div>
+      )}
+      {src && (
+        <div
+          aria-hidden
+          data-testid="veil-photo-watermark"
+          className="absolute inset-0 pointer-events-none"
+          style={{ backgroundImage: tile, backgroundRepeat: 'repeat' }}
+        />
       )}
     </div>
   );
