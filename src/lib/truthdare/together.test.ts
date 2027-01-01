@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { getBank } from './bank';
 import { SPICY_DECK } from '../../constants/truthOrDarePacks';
 import { deckOf, PACK_LABEL, TOGETHER_PACKS } from './together';
+import { OWN_BLOCKED_WORDS } from './ownPrompts';
 
 const bank = getBank();
 
@@ -27,5 +28,14 @@ describe('together packs', () => {
   it('Spicy comes from its own deck and needs no bank', () => {
     expect(deckOf('spicy', null)).toEqual({ truths: SPICY_DECK.truths, dares: SPICY_DECK.dares });
     expect(deckOf('fun', null)).toEqual({ truths: [], dares: [] });
+  });
+  it('the Spicy deck has 60 truths and 60 dares, all different and never explicit', () => {
+    expect(SPICY_DECK.truths.length).toBe(60); expect(SPICY_DECK.dares.length).toBe(60);
+    const all = [...SPICY_DECK.truths, ...SPICY_DECK.dares];
+    expect(new Set(all).size).toBe(all.length);
+    for (const t of all) {
+      expect(t.length).toBeGreaterThanOrEqual(12); expect(t.length).toBeLessThanOrEqual(160);
+      for (const w of OWN_BLOCKED_WORDS) expect(new RegExp(`(?<![a-z0-9])${w}(?![a-z0-9])`, 'i').test(t)).toBe(false);
+    }
   });
 });

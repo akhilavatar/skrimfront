@@ -246,6 +246,10 @@ docker compose -f docker-compose.local.yml up --build
   online session via `useCouplesSession`, gameRef `skrim:<id>`). Pure rules in `lib/couplesGames/knowme.ts` and
   `drawguess.ts` (tests in `lib/__tests__/couplesStarterGames.test.ts`). Online Draw and Guess: the drawer's phone
   holds the word and decides guesses; strokes are points from 0 to 1, split to fit one move.
+- Round 4 (Jan 2027): `/games/couples/truthdare` (the Couples tab's Truth or Dare card; before, it opened Solo
+  levels against bots) and `/games/couples/memory` (Memory Match), one phone or online (`skrim:truthdare`,
+  `skrim:memory`). Pure rules with both phones' moves in `lib/couplesGames/truthdare.ts` (spinner's phone picks
+  the landing and sends it; moves checked) and `memory.ts`. Spicy deck (`SPICY_DECK`) is 60 truths and 60 dares.
 - Truth or Dare (Jan 2027): 16 cards from Classic's Spicy deck are in the Couples pack (both bank copies, fingerprint
   -752361474 in engine.test.ts and the server's part50). Classic's Spicy deck now needs an 18+ account (`amAdult`).
   Classic mode has "Your own questions" (`lib/truthdare/ownPrompts.ts`), saved on the phone only under

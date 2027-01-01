@@ -1,7 +1,9 @@
 /**
- * Couples rounds 1 and 3: Couples games made by Skrim, shown at the top of
- * the Couples tab (round 3 adds How Well Do You Know Me? and Draw and Guess). Truth or Dare already has a Couples (18+) pack, so the tab
- * opens it with that pack picked instead of making a second Truth or Dare.
+ * Couples rounds 1, 3 and 4: Couples games made by Skrim, shown at the top of
+ * the Couples tab (round 3 adds How Well Do You Know Me? and Draw and Guess).
+ * Round 4 (Jan 2027): Truth or Dare opens its own couples game (one phone or
+ * online with your partner, Couples or Spicy questions) instead of the Solo
+ * levels against bots, and Memory Match is added.
  */
 export interface SkrimCouplesGame {
   id: string;
@@ -39,10 +41,18 @@ export const SKRIM_COUPLES_GAMES: SkrimCouplesGame[] = [
     id: 'truthdare',
     title: 'Truth or Dare: Couples',
     emoji: '💞',
-    blurb: 'Sweet, flirty and romantic questions and dares. Never explicit.',
+    blurb: 'Spin the 3D wheel together. Couples or Spicy questions, first to 10 wins. Never explicit.',
     gradient: 'from-rose-500 to-fuchsia-700',
-    path: '/games/truthdare',
+    path: '/games/couples/truthdare',
     online: true,
-    beforeOpen: () => { try { localStorage.setItem('truthdare_pack', 'couples'); } catch { /* ignore */ } },
+  },
+  {
+    id: 'memory',
+    title: 'Memory Match',
+    emoji: '🃏',
+    blurb: 'Flip cards to find pairs. Every pair you find, your partner answers a sweet question.',
+    gradient: 'from-violet-500 to-pink-600',
+    path: '/games/couples/memory',
+    online: true,
   },
 ];
