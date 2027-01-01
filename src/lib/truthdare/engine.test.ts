@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { clean, getBank, MODE_IDS, MODES } from './bank';
 import {
-  castVote, chicken, chLetter, chPick, chTap, chTick, choose, done, levelConfig, makeChallenge, MAX_LEVEL, newFriendsGame, newGame, rng, tick,
+  castVote, chicken, chLetter, chPick, chTap, chTick, choose, done, levelConfig, makeChallenge, upgradeOldDare, MAX_LEVEL, newFriendsGame, newGame, rng, tick,
   FRIEND_DARE, FRIEND_TRUTH, FRIEND_CHICKEN, FRIEND_SKIPS, type State,
 } from './engine';
 import { playLevel } from './autoPlayer';
@@ -52,17 +52,28 @@ describe('levels', () => {
   it('tough every 10th, boss every 50th, more spins and harder dares later', () => {
     expect(levelConfig(10).tough).toBe(true); expect(levelConfig(50).goal).toBe('boss'); expect(levelConfig(100).superTough).toBe(true);
     expect(levelConfig(1).mine).toBe(4); expect(levelConfig(9999).mine).toBe(7);
-    expect(levelConfig(1).types).toEqual(['taps', 'memory']); expect(levelConfig(9).types.length).toBe(5);
+    expect(levelConfig(1).types).toEqual(['spot', 'memory']); expect(levelConfig(9).types.length).toBe(5);
     expect(levelConfig(9000).t).toBeGreaterThan(levelConfig(20).t);
     for (const L of [1, 7, 33, 404, 2500, 9999]) { const c = levelConfig(L); expect(c.n).toBeGreaterThanOrEqual(c.mine * 2); }
   });
 });
 
 describe('mini-challenge dares', () => {
-  it('taps: reach the count in time', () => {
-    const c = makeChallenge('taps', 0, rng(1)); chTick(c, 1.6);
-    for (let i = 0; i < c.need!; i++) chTap(c);
-    chTick(c, c.limit); expect(c.done && c.ok).toBe(true);
+  it('spot: tap the odd emoji in every grid; a wrong cell or running out of time fails', () => {
+    const c = makeChallenge('spot', 0, rng(1)); chTick(c, 1.6);
+    expect(c.grids!.length).toBe(3); expect(c.grids![0].length).toBe(9);
+    for (const [k, g] of c.grids!.entries()) { expect(new Set(g).size).toBe(2); expect(g.filter((e) => e === g[c.odds![k]]).length).toBe(1); }
+    for (const o of c.odds!) chPick(c, o);
+    expect(c.done && c.ok).toBe(true); expect(c.bonus).toBeGreaterThan(0);
+    const hard = makeChallenge('spot', 0.9, rng(2)); expect(hard.grids![0].length).toBe(16); expect(hard.grids!.length).toBe(5);
+    chTick(hard, 1.6); chPick(hard, (hard.odds![0] + 1) % 16); expect(hard.done && !hard.ok).toBe(true);
+    const slow = makeChallenge('spot', 0.5, rng(3)); chTick(slow, 1.6); chTick(slow, slow.limit); expect(slow.done && !slow.ok).toBe(true);
+  });
+  it('a saved level holding an old Tap fast dare gets a spot dare instead', () => {
+    const s = newGame(1, 1);
+    s.phase = 'dare'; s.ch = { type: 'taps', t: 2, limit: 6, done: false, ok: false, bonus: 0 } as unknown as State['ch'];
+    upgradeOldDare(s);
+    expect(s.ch!.type).toBe('spot'); expect(s.ch!.grids!.length).toBeGreaterThan(0); expect(s.ch!.t).toBeLessThan(0); expect(s.limit).toBeGreaterThan(s.ch!.limit);
   });
   it('reaction: tapping on red fails; quick taps on green pass', () => {
     const a = makeChallenge('reaction', 0, rng(2)); chTick(a, 1.6); chTap(a); expect(a.ok).toBe(false); expect(a.early).toBe(true);

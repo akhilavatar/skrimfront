@@ -115,13 +115,15 @@ function ChallengeView({ c, onTap, onPick, onLetter, onGotIt }: { c: Challenge; 
   const left = Math.max(0, c.limit - c.t);
   const bar = <div className="h-2 rounded-full bg-white/10 overflow-hidden mb-2"><div className={`h-full ${left / c.limit < 0.3 ? 'bg-red-400' : 'bg-orange-400'}`} style={{ width: `${(left / c.limit) * 100}%` }} /></div>;
   if (c.done) return <p className={`text-center font-black text-xl py-6 ${c.ok ? 'text-emerald-300' : 'text-red-300'}`}>{c.ok ? '🎉 Done!' : c.early ? '🚦 Too early!' : '⏰ Missed it!'}</p>;
-  if (c.type === 'taps') return (
-    <div>{bar}
-      <motion.button whileTap={{ scale: 0.9 }} onPointerDown={(e) => { e.preventDefault(); onTap(); }} className="w-full py-10 rounded-3xl font-black text-3xl text-white bg-gradient-to-br from-orange-500 to-pink-600 border-b-8 border-pink-900 select-none touch-manipulation">
-        TAP! {c.taps} / {c.need}
-      </motion.button>
-    </div>
-  );
+  if (c.type === 'spot') {
+    const grid = c.grids![c.gi!], cols = grid.length === 9 ? 'grid-cols-3' : 'grid-cols-4';
+    return (
+      <div>{bar}
+        <p className="text-center text-white/70 text-xs mb-1">Tap the one that's different · {c.gi! + 1}/{c.grids!.length}</p>
+        <div className={`grid ${cols} gap-2 mt-1`} data-testid="tod-spot">{grid.map((e, i) => <button key={`${c.gi}-${i}`} onClick={() => onPick(i)} className="py-3 rounded-2xl bg-white/10 text-3xl active:scale-90 select-none touch-manipulation">{e}</button>)}</div>
+      </div>
+    );
+  }
   if (c.type === 'reaction') {
     const green = c.t >= c.greenAt!;
     return (
