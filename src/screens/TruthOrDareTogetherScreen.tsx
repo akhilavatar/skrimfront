@@ -7,7 +7,8 @@
  * Jan 2027: the questions come from the same packs as Solo and Online (the
  * prompt bank: Fun + Family, Fun, Friends, Family, Couples 18+), plus the
  * Spicy deck (18+, Together only). The pack picked here is shared with Solo
- * through localStorage `truthdare_pack` (Spicy isn't, Solo has no Spicy).
+ * through localStorage `truthdare_pack`; it's picked once on the page (Spicy
+ * too), and here it shows as one line with Change.
  * Your own questions and the party best stay as they were.
  */
 import { pushClassicBest, useCloudBest } from '../lib/games/round11';
@@ -22,7 +23,7 @@ import { saveGameScore } from '../lib/gamesStorage';
 import { amAdult } from '../lib/truthdare/partyApi';
 import { addOwnPrompt, parseOwnPrompts, OWN_MAX_LEN, type OwnPrompts } from '../lib/truthdare/ownPrompts';
 import { loadBank } from '../lib/truthdare/loadBank';
-import { deckOf, PACK_KEY, PACK_LABEL, savedTogetherPack, TOGETHER_PACKS, type TogetherPack } from '../lib/truthdare/together';
+import { deckOf, PACK_LABEL, packsFor, savedTogetherPack, saveTogetherPack, type TogetherPack } from '../lib/truthdare/together';
 import { TodWheel, type WheelSpin } from '../components/truthdare/TodWheel';
 import { flickPower, spinTarget } from '../lib/truthdare/wheelSpin';
 import { newScores, scoreTurn, ranking, DOUBLE_AFTER, PARTY_POINTS, WIN_AT, type PartyScores, type TurnResult } from '../lib/truthdare/partyScore';
@@ -67,7 +68,9 @@ export default function TruthOrDareTogetherScreen() {
   ]);
   const [newPlayerName, setNewPlayerName] = useState('');
   const [selectedPack, setSelectedPackState] = useState<TogetherPack>(savedTogetherPack);
-  const setSelectedPack = (p: TogetherPack) => { setSelectedPackState(p); if (p !== 'spicy') { try { localStorage.setItem(PACK_KEY, p); } catch { /* ignore */ } } };
+  // Jan 2027: the pack is picked once on the Truth or Dare page; Together shows it and can change it.
+  const setSelectedPack = (p: TogetherPack) => { setSelectedPackState(p); saveTogetherPack(p); };
+  const [changingPack, setChangingPack] = useState(false);
   // Couples and Spicy are for 18+ accounts (date of birth, the server says).
   const [adult, setAdult] = useState(false);
   useEffect(() => { void amAdult().then((a) => { setAdult(a); if (!a) setSelectedPackState((p) => (p === 'couples' || p === 'spicy' ? 'mixed' : p)); }); }, []);
@@ -77,7 +80,8 @@ export default function TruthOrDareTogetherScreen() {
   const fetchBank = () => { setBankError(false); loadBank().then(setBank).catch(() => setBankError(true)); };
   useEffect(() => { fetchBank(); }, []);
   const deck = useMemo(() => deckOf(selectedPack, bank), [selectedPack, bank]);
-  const deckReady = selectedPack === 'spicy' || (deck.truths.length > 0 && deck.dares.length > 0);
+  const needsAdult = selectedPack === 'couples' || selectedPack === 'spicy';
+  const deckReady = (selectedPack === 'spicy' || (deck.truths.length > 0 && deck.dares.length > 0)) && (!needsAdult || adult);
 
   const [showSpicyWarning, setShowSpicyWarning] = useState(false);
   // Jan 2027: the Spicy deck is for accounts that are 18+ by date of birth (same check as the Couples pack).
@@ -149,6 +153,7 @@ export default function TruthOrDareTogetherScreen() {
   const confirmSpicy = () => {
     setSelectedPack('spicy');
     setShowSpicyWarning(false);
+    setChangingPack(false);
   };
 
   const startGame = () => {
@@ -337,26 +342,35 @@ export default function TruthOrDareTogetherScreen() {
               </div>
             )}
 
-            <h2 className="text-xl font-bold mb-4 text-white/90">Question pack</h2>
-            <div className="grid grid-cols-2 gap-3 mb-2">
-              {TOGETHER_PACKS.filter((p) => p !== 'couples' || adult).map((pack) => (
-                <button
-                  key={pack}
-                  onClick={() => handlePackSelect(pack)}
-                  aria-pressed={selectedPack === pack}
-                  className={`p-4 rounded-2xl flex flex-col items-center justify-center gap-2 border-2 transition-all ${selectedPack === pack ? 'border-indigo-500 bg-indigo-500/20' : 'border-white/10 bg-white/5 hover:bg-white/10'}`}
-                >
-                  <span className="text-3xl filter drop-shadow-md">{PACK_LABEL[pack].emoji}</span>
-                  <span className="font-bold">{PACK_LABEL[pack].label}</span>
+            {/* Jan 2027: the pack was picked on the Truth or Dare page; change it here without going back. */}
+            <div className="mb-8" data-testid="tod-together-pack">
+              <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-2xl px-4 py-3">
+                <span className="text-2xl">{PACK_LABEL[selectedPack].emoji}</span>
+                <span className="flex-1 min-w-0">
+                  <span className="block text-xs text-white/50 font-bold">Questions</span>
+                  <span className="block font-black truncate">{PACK_LABEL[selectedPack].label}</span>
+                </span>
+                <button type="button" onClick={() => setChangingPack((v) => !v)} aria-expanded={changingPack} className="min-h-11 px-4 rounded-xl bg-white/10 text-sm font-bold">
+                  {changingPack ? 'Done' : 'Change'}
                 </button>
-              ))}
+              </div>
+              {changingPack && (
+                <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Question pack">
+                  {packsFor(adult).map((pack) => (
+                    <button key={pack} type="button" aria-pressed={selectedPack === pack}
+                      onClick={() => { handlePackSelect(pack); if (pack !== 'spicy') setChangingPack(false); }}
+                      className={`min-h-11 px-3 rounded-xl border text-sm font-bold ${selectedPack === pack ? 'border-indigo-400 bg-indigo-500/25' : 'border-white/10 bg-white/5'}`}>
+                      {PACK_LABEL[pack].emoji} {PACK_LABEL[pack].label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <p className="text-xs text-white/50 mt-2">
+                {bankError ? (
+                  <span className="text-red-300">Couldn't load the questions. <button type="button" onClick={fetchBank} className="underline font-bold">Try again</button></span>
+                ) : !bank && selectedPack !== 'spicy' ? 'Loading the questions…' : `${deck.truths.length} truths · ${deck.dares.length} dares`}
+              </p>
             </div>
-            <p className="text-xs text-white/50 mb-8">
-              {bankError ? (
-                <span className="text-red-300">Couldn't load the questions. <button type="button" onClick={fetchBank} className="underline font-bold">Try again</button></span>
-              ) : !bank && selectedPack !== 'spicy' ? 'Loading the questions…' : `${deck.truths.length} truths · ${deck.dares.length} dares`}
-              {!adult && ' · Couples (18+) appears once your profile has a date of birth showing 18 or over.'}
-            </p>
 
             {/* Jan 2027: write your own truths and dares (saved on this phone only). */}
             <h2 className="text-xl font-bold mb-2 text-white/90">Your own questions</h2>

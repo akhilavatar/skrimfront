@@ -23,5 +23,10 @@ export function deckOf(pack: TogetherPack, bank: P[] | null): { truths: string[]
   const mine = (bank ?? []).filter((p) => modes.includes(p.mode));
   return { truths: mine.filter((p) => p.kind === 'T').map((p) => p.text), dares: mine.filter((p) => p.kind === 'D').map((p) => p.text) };
 }
-/** The pack saved by Solo or the Couples tab (Spicy is never saved). */
-export function savedTogetherPack(): TogetherPack { try { const v = localStorage.getItem(PACK_KEY) as SoloPack | null; return v && SOLO_PACKS.includes(v) ? v : 'mixed'; } catch { return 'mixed'; } }
+/** The pack picked once on the Truth or Dare page (Jan 2027: Spicy can be picked there too, for Together). */
+export function savedTogetherPack(): TogetherPack { try { const v = localStorage.getItem(PACK_KEY) as TogetherPack | null; return v && TOGETHER_PACKS.includes(v) ? v : 'mixed'; } catch { return 'mixed'; } }
+export function saveTogetherPack(p: TogetherPack) { try { localStorage.setItem(PACK_KEY, p); } catch { /* ignore */ } }
+/** Which pack Solo and Online use for a pick: Spicy is Together only, so they use Fun + Family. */
+export const soloPackOf = (p: TogetherPack): SoloPack => (p === 'spicy' ? 'mixed' : p);
+/** The packs an account can pick: Couples and Spicy are for 18+ accounts. */
+export const packsFor = (adult: boolean): TogetherPack[] => TOGETHER_PACKS.filter((p) => adult || (p !== 'couples' && p !== 'spicy'));

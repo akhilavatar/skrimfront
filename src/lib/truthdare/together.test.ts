@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { getBank } from './bank';
 import { SPICY_DECK } from '../../constants/truthOrDarePacks';
-import { deckOf, PACK_LABEL, TOGETHER_PACKS } from './together';
+import { deckOf, PACK_LABEL, packsFor, soloPackOf, TOGETHER_PACKS } from './together';
 import { OWN_BLOCKED_WORDS } from './ownPrompts';
 
 const bank = getBank();
@@ -37,5 +37,11 @@ describe('together packs', () => {
       expect(t.length).toBeGreaterThanOrEqual(12); expect(t.length).toBeLessThanOrEqual(160);
       for (const w of OWN_BLOCKED_WORDS) expect(new RegExp(`(?<![a-z0-9])${w}(?![a-z0-9])`, 'i').test(t)).toBe(false);
     }
+  });
+  it('the pack is picked once: Spicy and Couples only for 18+, and Solo uses Fun + Family while Spicy is picked', () => {
+    expect(packsFor(true)).toEqual(TOGETHER_PACKS);
+    expect(packsFor(false)).toEqual(['mixed', 'fun', 'friends', 'family']);
+    expect(soloPackOf('spicy')).toBe('mixed');
+    for (const p of ['mixed', 'fun', 'friends', 'family', 'couples'] as const) expect(soloPackOf(p)).toBe(p);
   });
 });
