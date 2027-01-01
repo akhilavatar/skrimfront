@@ -209,6 +209,8 @@ const LagoriGameScreen = React.lazy(() => import("./screens/LagoriGameScreen"));
 const GamesLeaderboardScreen = React.lazy(() => import("./screens/GamesLeaderboardScreen"));
 const CreatorGamePlayerScreen = React.lazy(() => import("./screens/CreatorGamePlayerScreen"));
 const CouplesSessionScreen = React.lazy(() => import("./screens/CouplesSessionScreen"));
+const KnowMeScreen = React.lazy(() => import("./screens/couples/KnowMeScreen"));
+const DrawGuessScreen = React.lazy(() => import("./screens/couples/DrawGuessScreen"));
 const CreatorGamesReviewScreen = React.lazy(() => import("./screens/CreatorGamesReviewScreen"));
 const WordChainScreen = React.lazy(() => import("./screens/WordChainScreen"));
 const BluffQuizScreen = React.lazy(() => import("./screens/BluffQuizScreen"));
@@ -449,6 +451,9 @@ function AppContent() {
         <Route path="/games/c/:gameId" element={<CreatorGamePlayerScreen />} />
         {/* Couples round 2: an invite to play online with your partner. */}
         <Route path="/games/couples/s/:sessionId" element={<CouplesSessionScreen />} />
+        {/* Couples round 3: Skrim's own Couples games (one phone or online). */}
+        <Route path="/games/couples/knowme" element={<KnowMeScreen />} />
+        <Route path="/games/couples/drawguess" element={<DrawGuessScreen />} />
         {/* Creator round 6: reviewers only (the server refuses everyone else). */}
         <Route path="/games/review" element={<CreatorGamesReviewScreen />} />
         <Route path="/games/mafia" element={<Navigate to="/discover" replace />} />
