@@ -6,7 +6,7 @@
  * wrong), reacts in 300–450 ms, unscrambles shorter words more reliably.
  * Chickens out of a dare only when one more failed dare would end the level.
  */
-import { chLetter, chPick, chTap, choose, chicken, done, hash, newGame, rng, scoreOf, starsFor, tick, type Challenge, type State } from './engine';
+import { chLetter, chPick, chTap, choose, chicken, done, hash, newGame, rng, scoreOf, starsFor, tick, type Challenge, type SoloPack, type State } from './engine';
 import type { P } from './bank';
 
 /** One step of a person playing the challenge on screen (call every 0.05 s of game time). */
@@ -73,10 +73,10 @@ export function playOut(s: State, bank: P[], r: () => number) {
   }
 }
 
-export function playLevel(level: number, bank: P[], maxAttempts = 5) {
+export function playLevel(level: number, bank: P[], maxAttempts = 5, pack: SoloPack = 'mixed') {
   let last: State | null = null;
   for (let a = 1; a <= maxAttempts; a++) {
-    const s = newGame(level, a);
+    const s = newGame(level, a, 'You', pack);
     playOut(s, bank, rng(hash(level, a, 31)));
     last = s;
     if (s.phase === 'won') return { won: true, attempts: a, stars: starsFor(s), score: scoreOf(s), state: s };

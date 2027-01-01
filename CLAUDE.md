@@ -258,5 +258,10 @@ docker compose -f docker-compose.local.yml up --build
   open it) or Online (`TodFriends`, `?friends=1`). Together draws from the prompt bank by pack
   (`lib/truthdare/together.ts`), plus the Spicy deck (18+, Together only, `SPICY_DECK`). The Friendly,
   Bollywood and Cricket decks are gone. Own questions and the party best are unchanged.
+- Truth or Dare levels per pack (Jan 2027): each solo pack has its own levels, stars and saved game
+  (`truthdare/progress.ts` packStore; server ids `truthdare` = Fun + Family, then `truthdare_fun` / `_friends` /
+  `_family` / `_couples`). Same difficulty curve, own goals and bots (engine `PACK_SALT`, both copies). Eased
+  levels are per pack (`levelFixes.ts` EASED_BY_PACK), from a full 10,000-level sweep of every pack. Score
+  submits send `pack`; coins are paid in every pack. Spot: a wrong tap costs 1 s (`SPOT_MISS_COST`), not the dare.
 - Truth or Dare rooms (Jan 2027): lobby has `components/truthdare/RoomQuestions.tsx` (write your own for the room,
   `roomQuestions` in partyApi); a dealt written prompt (`game.promptWritten`) shows "Written by a player · Report".

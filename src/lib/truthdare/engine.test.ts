@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { clean, getBank, MODE_IDS, MODES } from './bank';
 import {
-  castVote, chicken, chLetter, chPick, chTap, chTick, choose, done, levelConfig, makeChallenge, upgradeOldDare, MAX_LEVEL, newFriendsGame, newGame, rng, tick,
+  castVote, chicken, chLetter, chPick, chTap, chTick, choose, done, levelConfig, makeChallenge, upgradeOldDare, SPOT_MISS_COST, SOLO_PACKS, MAX_LEVEL, newFriendsGame, newGame, rng, tick,
   FRIEND_DARE, FRIEND_TRUTH, FRIEND_CHICKEN, FRIEND_SKIPS, type State,
 } from './engine';
 import { playLevel } from './autoPlayer';
@@ -58,15 +58,33 @@ describe('levels', () => {
   });
 });
 
+describe('levels per pack', () => {
+  it('Fun + Family keeps the original levels; every other pack has its own goals and bots on the same curve', () => {
+    for (const L of [1, 77, 1234, 5000, 9999]) expect(levelConfig(L, 'mixed')).toEqual(levelConfig(L));
+    for (const pack of SOLO_PACKS.filter((p) => p !== 'mixed')) {
+      let differ = 0;
+      for (let L = 4; L < 400; L += 7) {
+        const a = levelConfig(L), b = levelConfig(L, pack);
+        expect(b.pack).toBe(pack); if (!a.eased && !b.eased) expect(b.t).toBe(a.t); expect(b.mine).toBeGreaterThan(0); expect(b.types).toEqual(a.types);
+        if (a.goal !== b.goal) differ++;
+      }
+      expect(differ).toBeGreaterThan(10);
+      expect(levelConfig(50, pack).goal).toBe('boss'); expect(levelConfig(10, pack).tough).toBe(true);
+      const s = newGame(12, 1, 'You', pack); expect(s.pack).toBe(pack); expect(s.cfg.pack).toBe(pack);
+    }
+  });
+});
+
 describe('mini-challenge dares', () => {
-  it('spot: tap the odd emoji in every grid; a wrong cell or running out of time fails', () => {
+  it('spot: tap the odd emoji in every grid; a wrong cell costs a second; running out of time fails', () => {
     const c = makeChallenge('spot', 0, rng(1)); chTick(c, 1.6);
     expect(c.grids!.length).toBe(3); expect(c.grids![0].length).toBe(9);
     for (const [k, g] of c.grids!.entries()) { expect(new Set(g).size).toBe(2); expect(g.filter((e) => e === g[c.odds![k]]).length).toBe(1); }
     for (const o of c.odds!) chPick(c, o);
     expect(c.done && c.ok).toBe(true); expect(c.bonus).toBeGreaterThan(0);
     const hard = makeChallenge('spot', 0.9, rng(2)); expect(hard.grids![0].length).toBe(16); expect(hard.grids!.length).toBe(5);
-    chTick(hard, 1.6); chPick(hard, (hard.odds![0] + 1) % 16); expect(hard.done && !hard.ok).toBe(true);
+    chTick(hard, 1.6); const t0 = hard.t; chPick(hard, (hard.odds![0] + 1) % 16);
+    expect(hard.done).toBe(false); expect(hard.misses).toBe(1); expect(hard.t).toBeCloseTo(t0 + SPOT_MISS_COST); expect(hard.gi).toBe(0);
     const slow = makeChallenge('spot', 0.5, rng(3)); chTick(slow, 1.6); chTick(slow, slow.limit); expect(slow.done && !slow.ok).toBe(true);
   });
   it('a saved level holding an old Tap fast dare gets a spot dare instead', () => {
@@ -183,6 +201,7 @@ describe('level run (sample — the full 10,000 run is a separate script)', () =
   it('every sampled level can be won within 5 tries', () => {
     const fails: number[] = [];
     for (let L = 1; L <= MAX_LEVEL; L += 487) if (!playLevel(L, bank).won) fails.push(L);
+    for (const pack of SOLO_PACKS) for (let L = 3; L <= MAX_LEVEL; L += 997) if (!playLevel(L, bank, 5, pack).won) fails.push(L);
     for (const L of [10, 50, 100, 500, 1000, 5000, 10_000]) if (!playLevel(L, bank).won) fails.push(L);
     expect(fails).toEqual([]);
   }, 60_000);
