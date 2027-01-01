@@ -2183,6 +2183,14 @@ export default function ChatThreadScreen() {
     if (isGroupChat) navigate(`/group/info?id=${chatId}`);
     else if (recipientUser.username) navigate(`/profile/${recipientUser.username}`);
   };
+  // Connect & Veil round 1: chat lock moved to Veil. "Start a Veil chat"
+  // opens Veil; after unlock, the invite sheet is already searching for
+  // this person. (Old Connect history stays here; a Veil chat is a new,
+  // separate chat.) Declared before chatMenuItems, which uses it while rendering.
+  const startVeilChat = () => {
+    requestOpenInviteAfterUnlock(recipientUser.username || undefined);
+    navigate('/veil');
+  };
   const chatMenuItems: ChatMenuItem[] = [
     { id: 'profile', label: isGroupChat ? 'Group info' : 'View profile', icon: isGroupChat ? <UsersIcon size={18} className="text-[#00F0FF]" aria-hidden /> : <UserIcon size={18} className="text-[#00F0FF]" aria-hidden />, onClick: openProfileOrInfo },
     { id: 'search', label: 'Search in chat', icon: <SearchIcon size={18} className="text-[#00F0FF]" aria-hidden />, onClick: () => setChatSearchOpen(true) },
@@ -2218,14 +2226,6 @@ export default function ChatThreadScreen() {
     });
   }
 
-  // Connect & Veil round 1: chat lock moved to Veil. "Start a Veil chat"
-  // opens Veil; after unlock, the invite sheet is already searching for
-  // this person. (Old Connect history stays here; a Veil chat is a new,
-  // separate chat.)
-  const startVeilChat = () => {
-    requestOpenInviteAfterUnlock(recipientUser.username || undefined);
-    navigate('/veil');
-  };
 
   useEffect(() => {
 
