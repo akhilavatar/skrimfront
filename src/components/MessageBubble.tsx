@@ -186,9 +186,13 @@ export function MessageBubble({ message, isConsecutiveTop, isConsecutiveBottom, 
     className: `flex w-full mb-${isConsecutiveBottom ? '1' : '3'} ${isMe ? 'justify-end' : 'justify-start'}`,
   };
 
+  // No percentage max-width here: the bubble's parent (max-w-[82%] / 70%)
+  // is sized to fit its content, so "75% of the parent" made every bubble
+  // 75% as wide as its own text and short words split ("go / od"). The
+  // parent already caps the width; long words and links still wrap there
+  // (break-words on the text).
   const bubbleStyle: React.CSSProperties = {
     borderRadius,
-    maxWidth: '75%',
     position: 'relative',
   };
 
