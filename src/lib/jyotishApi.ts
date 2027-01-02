@@ -1464,6 +1464,8 @@ export interface PalmAnswers {
   fingers: PalmOpt['fingers'][number] | null;
   thumb: PalmOpt['thumb'][number] | null;
   mounts: Array<PalmOpt['mounts'][number]>;
+  /** Lines the phone found on the photo by itself (round P4): names only. */
+  auto?: Array<'heart' | 'head' | 'life' | 'fate'>;
 }
 export interface PalmReading {
   shape: PalmAnswers['shape'];
@@ -1471,6 +1473,8 @@ export interface PalmReading {
   sections: Array<{ id: 'nature' | 'mind' | 'love' | 'work' | 'energy'; keys: string[] }>;
   keys: string[];
   missing: string[];
+  /** Lines not picked, shown with their general meaning (round P4). */
+  general?: string[];
 }
 export const EMPTY_PALM: PalmAnswers = { hand: 'right', source: 'quiz', measures: null, shape: null, life: null, head: null, heart: null, fate: null, sun: null, marriage: null, fingers: null, thumb: null, mounts: [] };
 export async function getPalm(profileId: string): Promise<{ answers: PalmAnswers | null; reading: PalmReading | null }> {
