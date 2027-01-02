@@ -6,7 +6,8 @@
  * otherwise, and a switch between the two.
  */
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Check, Box, Image as ImageIcon } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Check, Box, Image as ImageIcon, Share2 } from 'lucide-react';
+import { verseCardText } from '../../lib/dharma/daily';
 import { GITA_CHAPTERS, GITA_TOTAL_VERSES, gitaItemId } from '../../lib/dharma/gita/chapters';
 import { loadGitaChapter } from '../../lib/dharma/gita';
 import { SPEAKER_NAME, type GitaVerse } from '../../lib/dharma/gita/types';
@@ -47,12 +48,14 @@ export function GitaChapterList({ done, onOpen }: { done: Set<string>; onOpen: (
   );
 }
 
-export function GitaChapterReader({ chapter, startVerse = 1, done, onFinish, onChapter }: {
+export function GitaChapterReader({ chapter, startVerse = 1, done, onFinish, onChapter, onShare }: {
   chapter: number;
   startVerse?: number;
   done: Set<string>;
   onFinish: (items: string[]) => void;
   onChapter: (n: number) => void;
+  /** Round 5: shares this verse as a post in the World; missing when you can't post there. */
+  onShare?: (text: string) => Promise<void>;
 }) {
   const meta = GITA_CHAPTERS[chapter - 1];
   const [verses, setVerses] = useState<GitaVerse[] | null>(null);
@@ -61,6 +64,7 @@ export function GitaChapterReader({ chapter, startVerse = 1, done, onFinish, onC
   const canDo3D = useMemo(() => can3D(), []);
   const [want3D, setWant3D] = useState(() => canDo3D && prefers3D(GITA_3D_KEY, true));
   const [failed3D, setFailed3D] = useState(false);
+  const [shared, setShared] = useState<Record<string, 'sending' | 'sent' | 'failed'>>({});
 
   useEffect(() => {
     let alive = true;
@@ -127,6 +131,25 @@ export function GitaChapterReader({ chapter, startVerse = 1, done, onFinish, onC
             {v.sa.map((line, k) => <p key={k}>{toIast(line)}</p>)}
           </div>
           <p className="text-[15px] leading-relaxed text-white/90">{v.en}</p>
+          {onShare && (() => {
+            const key = `${chapter}.${v.n}`;
+            const st = shared[key];
+            return (
+              <button
+                type="button"
+                disabled={st === 'sending' || st === 'sent'}
+                onClick={async () => {
+                  setShared((s) => ({ ...s, [key]: 'sending' }));
+                  try { await onShare(verseCardText(chapter, v.n, v.sa, v.en)); setShared((s) => ({ ...s, [key]: 'sent' })); }
+                  catch { setShared((s) => ({ ...s, [key]: 'failed' })); }
+                }}
+                className="self-start min-h-9 px-3 rounded-full border border-white/15 text-xs flex items-center gap-1"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                {st === 'sent' ? 'Shared to the World' : st === 'sending' ? 'Sharing…' : st === 'failed' ? 'Couldn’t share. Try again' : 'Share this verse to the World'}
+              </button>
+            );
+          })()}
         </article>
       )}
 

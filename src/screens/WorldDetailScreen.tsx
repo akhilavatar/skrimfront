@@ -766,7 +766,7 @@ export default function WorldDetailScreen() {
 
       {world.experience === "dharma" && yatraOpen && (
         <React.Suspense fallback={null}>
-          <YugaYatra worldName={world.name} onClose={closeYatra} />
+          <YugaYatra worldName={world.name} worldId={world.id} joined={!!joined} onClose={closeYatra} onOpenVoice={handleGoLive} />
         </React.Suspense>
       )}
 

@@ -292,3 +292,6 @@ docker compose -f docker-compose.local.yml up --build
   `lib/dharma/script.ts` turns Devanagari into IAST by rule. `components/dharma/GitaReader.tsx` + `GitaChariot3D.tsx`
   (scene built in code in `lib/dharma/chariot3d.ts`, no models) with `GitaChariot25D.tsx` as the flat fallback
   (`skrim_gita_3d` remembers the choice). Moving past a verse saves `gita:<ch>.<verse>`.
+- Round 5: `lib/dharma/daily.ts` (verse of the day from the IST date, verse card text) and
+  `components/dharma/DailyPanel.tsx` (verse of the day, kind streak line from `/dharma/progress` `streak`, satsang card
+  that opens the voice room). Members can share a verse as a text post (tag `Gita`) in the World. No coins, no pushes.

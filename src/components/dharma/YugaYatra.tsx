@@ -8,12 +8,16 @@
  * then its story chapters. Progress is saved on the server (only ids).
  * Round 2: the chapter reader with its quiz.
  * Round 4: the Bhagavad Gita, verse by verse, with the chariot in 3D.
+ * Round 5: verse of the day, a kind streak, verse cards shared as posts in
+ * this World, and the weekly satsang suggestion.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, X, Check, BookOpen, Award } from 'lucide-react';
 import { YugaMap } from './YugaMap';
 import { ChapterReader } from './ChapterReader';
 import { GitaChapterList, GitaChapterReader } from './GitaReader';
+import { SatsangCard, StreakLine, VerseOfDay } from './DailyPanel';
+import { createWorldPost } from '../../lib/worldPostsApi';
 import { GITA_CHAPTERS, GITA_TOTAL_VERSES } from '../../lib/dharma/gita/chapters';
 import { YUGAS, YUGA_BY_ID, yugaYears, MAHA_YUGA_YEARS } from '../../lib/dharma/yugas';
 import { STORIES, storyItemId, quizItemId } from '../../lib/dharma/stories';
@@ -27,7 +31,15 @@ type View =
   | { kind: 'gita' }
   | { kind: 'gitaChapter'; chapter: number; verse?: number };
 
-export function YugaYatra({ onClose }: { worldName?: string; onClose: () => void }) {
+export function YugaYatra({ onClose, worldId, joined, onOpenVoice }: {
+  worldName?: string;
+  onClose: () => void;
+  /** Round 5: this World, so a verse card can be shared here as a post. */
+  worldId?: string;
+  joined?: boolean;
+  /** Round 5: opens this World's voice room (members only). */
+  onOpenVoice?: () => void;
+}) {
   const [view, setView] = useState<View>({ kind: 'home' });
   const [progress, setProgress] = useState<DharmaProgress>({ done: [] });
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -46,6 +58,10 @@ export function YugaYatra({ onClose }: { worldName?: string; onClose: () => void
     const saved = await markDharmaDone(items);
     if (saved) setProgress(saved);
   }, []);
+
+  const share = useMemo(() => (worldId && joined
+    ? async (text: string) => { await createWorldPost(worldId, { type: 'text', text, tag: 'Gita' }); }
+    : undefined), [worldId, joined]);
 
   const back = useCallback(() => {
     if (view.kind === 'home') onClose();
@@ -101,7 +117,9 @@ export function YugaYatra({ onClose }: { worldName?: string; onClose: () => void
             <div>
               <p className="text-sm text-white/75">Walk through the four ages of time, from the age of truth to our own, and hear the stories that happened in each.</p>
               {loadError && <p className="mt-2 text-xs text-amber-300" role="status">{loadError} Your reading still counts on this phone.</p>}
+              <div className="mt-2"><StreakLine streak={progress.streak} /></div>
             </div>
+            <VerseOfDay onOpen={(chapter, verse) => setView({ kind: 'gitaChapter', chapter, verse })} onShare={share} />
             <YugaMap progress={perYuga} onPick={(id) => setView({ kind: 'yuga', yuga: id })} />
             <button type="button" onClick={() => setView({ kind: 'gita' })} className="text-left rounded-3xl border border-amber-300/30 p-4 flex items-center gap-4" style={{ background: 'linear-gradient(135deg, #f9731633, #1b1538)' }}>
               <span className="text-3xl" aria-hidden="true">🦚</span>
@@ -110,6 +128,7 @@ export function YugaYatra({ onClose }: { worldName?: string; onClose: () => void
                 <span className="block text-xs text-white/70">Sit with Krishna and Arjuna on the chariot, verse by verse. {GITA_CHAPTERS.length} chapters · {gitaRead}/{GITA_TOTAL_VERSES} verses read</span>
               </span>
             </button>
+            <SatsangCard onOpenVoice={joined && onOpenVoice ? () => { onClose(); onOpenVoice(); } : undefined} />
             <p className="text-xs text-white/60">The four yugas together make one Maha Yuga of {yugaYears(MAHA_YUGA_YEARS)} years, as the Vishnu Purana counts it.</p>
             <section className="rounded-2xl border border-white/10 bg-white/5 p-4 text-xs text-white/70 flex flex-col gap-2">
               <h2 className="text-sm font-bold text-white">About these stories</h2>
@@ -177,6 +196,7 @@ export function YugaYatra({ onClose }: { worldName?: string; onClose: () => void
             done={done}
             onFinish={finish}
             onChapter={(n) => setView({ kind: 'gitaChapter', chapter: n })}
+            onShare={share}
           />
         )}
 
