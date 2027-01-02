@@ -5,7 +5,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Baby, BookOpen, CalendarDays, ChevronLeft, ChevronRight, Clock, Hash, Heart, Pencil, Plus, Sun, Trash2, UserRound } from 'lucide-react';
+import { Baby, BookOpen, CalendarDays, ChevronLeft, ChevronRight, Clock, Hand, Hash, Heart, MessageCircleQuestion, Pencil, Plus, Sun, Trash2, UserRound } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ProfileForm } from '../components/jyotish/ProfileForm';
 import { PanchangCard } from '../components/jyotish/PanchangCard';
@@ -27,6 +27,7 @@ export default function JyotishHomeScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<BirthProfile | null>(null);
   const [reload, setReload] = useState(0);
+  const [pick, setPick] = useState<'ask' | 'palm' | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -71,6 +72,14 @@ export default function JyotishHomeScreen() {
   };
 
   const hasSelf = profiles.some((p) => p.relation === 'self');
+  const self = profiles.find((p) => p.relation === 'self');
+
+  /** Jan 2027: Ask and Palm reading from the home, straight to your own profile. */
+  const shortcut = (kind: 'ask' | 'palm') => {
+    if (self) { navigate(`/jyotish/kundli/${self.id}/${kind}`); return; }
+    if (profiles.length === 0) { setEditing('new'); return; }
+    setPick(pick === kind ? null : kind);
+  };
 
   return (
     <div className="w-full h-full flex flex-col bg-skrim-bg text-white overflow-y-auto no-scrollbar pb-[calc(var(--bottom-nav-h,0px)+2rem)]">
@@ -124,6 +133,37 @@ export default function JyotishHomeScreen() {
               <Hash className="w-4 h-4 text-sky-300" aria-hidden /> {ui('ui.home.more', 'Numbers, Tarot, Vastu, Pancha Pakshi')}
             </button>
           </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => shortcut('ask')} className="min-h-14 rounded-2xl bg-gradient-to-r from-neon-purple/40 to-neon-blue/30 border border-neon-blue/30 text-sm font-bold inline-flex items-center justify-center gap-2 px-2">
+              <MessageCircleQuestion className="w-4 h-4 shrink-0" aria-hidden /> {ui('ui.home.ask', 'Ask a question')}
+            </button>
+            <button type="button" onClick={() => shortcut('palm')} className="min-h-14 rounded-2xl bg-gradient-to-r from-pink-500/25 to-neon-purple/25 border border-pink-400/30 text-sm font-bold inline-flex items-center justify-center gap-2 px-2">
+              <Hand className="w-4 h-4 shrink-0" aria-hidden /> {ui('ui.home.palm', 'Palm reading')}
+            </button>
+          </div>
+          {pick && state === 'ready' && !self && (
+            <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-2" aria-label={pick === 'ask' ? 'Whose chart' : 'Which profile is you'}>
+              <p className="text-sm font-bold">
+                {pick === 'ask' ? ui('ui.home.ask_whose', 'Whose chart should the answers come from?') : ui('ui.home.palm_which', 'Palm reading is for your own hand. Which of these is you?')}
+              </p>
+              <p className="text-[11px] text-white/55">
+                {pick === 'ask'
+                  ? ui('ui.home.ask_mark_hint', 'Tip: mark your own profile as "Me" (edit it and pick Me) and this button opens it straight away.')
+                  : ui('ui.home.palm_mark_hint', 'Pick your profile: it opens with "Me" chosen. Save it, then open Palm reading again.')}
+              </p>
+              {profiles.map((p) => (
+                <button key={p.id} type="button"
+                  onClick={() => { setPick(null); if (pick === 'ask') navigate(`/jyotish/kundli/${p.id}/ask`); else setEditing({ ...p, relation: 'self' }); }}
+                  className="min-h-11 rounded-xl bg-white/[0.05] border border-white/10 px-3 text-left text-sm flex items-center gap-2">
+                  <span className="flex-1 truncate">{p.name} <span className="text-[11px] text-white/50">· {RELATION_LABEL[p.relation]}</span></span>
+                  <ChevronRight className="w-4 h-4 text-white/40" aria-hidden />
+                </button>
+              ))}
+              {pick === 'palm' && (
+                <button type="button" onClick={() => { setPick(null); setEditing('new'); }} className="min-h-11 text-sm text-white/70 underline">{ui('ui.home.palm_add_me', "None of these is me: add my details")}</button>
+              )}
+            </section>
+          )}
           {state === 'loading' && <p className="text-sm text-white/50">{ui('ui.common.loading', 'Loading…')}</p>}
           {state === 'error' && <EmptyState title="Couldn't load your profiles" line="Check your internet and try again." actionLabel={ui('ui.common.try_again', 'Try again')} onAction={() => setReload((n) => n + 1)} />}
           {state === 'ready' && profiles.length === 0 && (
