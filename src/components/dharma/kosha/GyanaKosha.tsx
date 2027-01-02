@@ -16,7 +16,7 @@ import { searchEntries } from '../../../lib/dharma/kosha/search';
 import type { KoshaEntry } from '../../../lib/dharma/kosha/types';
 import { toScript } from '../../../lib/dharma/script';
 import { useSanskritScript } from '../../../lib/dharma/i18n';
-import { KoshaExtras, type KoshaExtrasProps } from './KoshaExtras';
+import { KoshaExtras, useMarkBadge, type KoshaExtrasProps } from './KoshaExtras';
 import { KoshaTimeScale } from './KoshaTimeScale';
 
 /** Entries that show a picture or tool of their own above the text. */
@@ -160,14 +160,16 @@ export function EntryPage({ e, onOpen, links, extras }: { e: KoshaEntry; onOpen:
   );
 }
 
-export function GyanaKosha({ onClose, start, links, extras }: {
+export function GyanaKosha({ onClose, start, links, extras: extrasProp }: {
   onClose: () => void;
   /** Open straight at an entry (id). */
   start?: string;
   links: KoshaLinks;
-  /** Round 5: saved entries, visited temples and near me. */
-  extras?: KoshaExtrasProps;
+  /** Round 5: saved entries, visited temples and near me (on unless turned off). */
+  extras?: KoshaExtrasProps | false;
 }) {
+  const badge = useMarkBadge();
+  const extras: KoshaExtrasProps | undefined = extrasProp === false ? undefined : { badge, ...(extrasProp ?? {}) };
   const [stack, setStack] = useState<View[]>(() => [{ kind: 'home' }, ...(start ? [{ kind: 'entry', id: start } as View] : [])]);
   const view = stack[stack.length - 1];
   const [q, setQ] = useState('');
@@ -241,7 +243,7 @@ export function GyanaKosha({ onClose, start, links, extras }: {
               <div className="flex flex-col gap-2" role="region" aria-live="polite">
                 {!all && <p className="text-sm text-white/60">Opening the library…</p>}
                 {all && results.length === 0 && <p className="text-sm text-white/60">Nothing found for “{q}”. Try another spelling.</p>}
-                {results.map((e) => <EntryRow key={e.id} e={e} onOpen={openEntry} />)}
+                {results.map((e) => <EntryRow key={e.id} e={e} onOpen={openEntry} extra={extras?.badge?.(e)} />)}
               </div>
             ) : (
               <>

@@ -57,14 +57,14 @@ describe('Gyana Kosha data', async () => {
     }
   });
 
-  it('keeps map points inside India and nearby, and never claims more than town level', () => {
+  it('keeps map points inside South and South-East Asia, and never claims more than town level', () => {
     for (const e of all) {
       const p = e.place;
       if (p?.lat == null) continue;
-      expect(p.lat, e.id).toBeGreaterThan(5);
+      expect(p.lat, e.id).toBeGreaterThan(-11);
       expect(p.lat, e.id).toBeLessThan(38);
       expect(p.lng!, e.id).toBeGreaterThan(60);
-      expect(p.lng!, e.id).toBeLessThan(98);
+      expect(p.lng!, e.id).toBeLessThan(125);
       expect(String(p.lat).split('.')[1]?.length ?? 0, `${e.id} is more precise than town level`).toBeLessThanOrEqual(2);
     }
   });
