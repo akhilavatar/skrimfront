@@ -16,6 +16,7 @@ import {
 import { useJyotishUi } from '../hooks/useJyotishUi';
 // 2.5D round 4: the divisional charts as a fanned stack of flat cards (no 3D).
 import { VargaCards } from '../components/jyotish/VargaCards';
+import { ProfileSwitcher } from '../components/jyotish/ProfileSwitcher';
 
 // The charts shown in the stack of divisional chart cards (2.5D round 4).
 const STACK: Varga[] = ['D1', 'D2', 'D3', 'D7', 'D9', 'D10'];
@@ -71,6 +72,7 @@ export default function JyotishAnalysisScreen() {
             <ChevronLeft className="w-5 h-5" />
           </button>
           <h1 className="flex-1 text-lg font-bold truncate">{name ? `${name} · ${ui('ui.screen.analysis', 'Charts and strength')}` : ui('ui.screen.analysis', 'Charts and strength')}</h1>
+          <ProfileSwitcher />
         </div>
         <div className="flex gap-1 mt-2 overflow-x-auto no-scrollbar" role="tablist">
           {TABS.map((t) => (

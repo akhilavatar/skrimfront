@@ -27,6 +27,7 @@ import {
   type ExplainText, type ExtrasReport, type FullReport, type Language, type ReportProfile, type ReportSections,
 } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
+import { ProfileSwitcher } from '../components/jyotish/ProfileSwitcher';
 
 
 /**
@@ -125,6 +126,7 @@ export default function JyotishReportScreen() {
             <ChevronLeft className="w-5 h-5" />
           </button>
           <h1 className="flex-1 text-lg font-bold">{ui('ui.screen.report', 'Full report')}</h1>
+          <ProfileSwitcher />
           <button type="button" disabled={state !== 'ready'} onClick={() => { flushSync(() => setPrinting(true)); window.print(); }} className="min-h-11 px-4 rounded-full bg-gradient-to-r from-neon-purple to-neon-blue text-sm font-bold inline-flex items-center gap-1.5 disabled:opacity-40">
             <Download className="w-4 h-4" aria-hidden /> Save as PDF
           </button>

@@ -14,6 +14,7 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { TONE_LABEL } from '../components/jyotish/ExplainSheet';
 import { formatMonthYear, getForecast100, getLalKitab, getTexts, type ExplainText, type ForecastYear, type LalKitabReport, type TimeAccuracy } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
+import { ProfileSwitcher } from '../components/jyotish/ProfileSwitcher';
 
 const GRAHA_LABEL: Record<string, string> = { sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu' };
 const ord = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
@@ -36,6 +37,7 @@ export default function JyotishForecastScreen() {
             <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`flex-1 min-h-10 rounded-full text-xs font-bold ${tab === t ? 'bg-neon-purple/30 text-white' : 'bg-white/5 text-white/60'}`}>{label}</button>
           ))}
         </div>
+        <ProfileSwitcher />
       </header>
       <div className="p-4 flex flex-col gap-3">
         {tab === 'years' ? <Years id={id} /> : <LalKitab id={id} />}

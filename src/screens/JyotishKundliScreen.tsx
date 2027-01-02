@@ -18,6 +18,7 @@ import { BirthSky } from '../components/jyotish/BirthSky';
 // (SVG and CSS), so they show on every phone and laptop.
 import { KundliBoard } from '../components/jyotish/KundliBoard';
 import { SvgZodiacWheel, PickButtons, type WheelPlanet } from '../components/depth';
+import { ProfileSwitcher } from '../components/jyotish/ProfileSwitcher';
 
 const VIEW_KEY = 'skrim_jyotish_kundli_view';
 type KundliView = 'chart' | 'wheel';
@@ -99,6 +100,7 @@ export default function JyotishKundliScreen() {
         <h1 className="text-lg font-bold truncate">{data ? `${data.profile.name} · ${ui('ui.kundli.title', 'Kundli')}` : ui('ui.kundli.title', 'Kundli')}</h1>
         {data && <p className="text-xs text-white/50 truncate">{data.profile.date}{data.profile.time ? ` · ${data.profile.time}` : ''}{data.profile.placeLabel ? ` · ${data.profile.placeLabel}` : ''}</p>}
       </div>
+      <ProfileSwitcher />
     </header>
   );
 

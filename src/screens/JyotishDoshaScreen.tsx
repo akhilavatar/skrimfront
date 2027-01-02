@@ -13,6 +13,7 @@ import { ChevronDown, ChevronLeft, ShieldCheck } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { getDoshas, getTexts, type DoshaReport, type ExplainText, type TimeAccuracy } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
+import { ProfileSwitcher } from '../components/jyotish/ProfileSwitcher';
 
 const GRAHA_LABEL: Record<string, string> = { sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn' };
 const KIND_LABEL: Record<string, string> = { mantra: 'Mantra', charity: 'Charity (Daan)', fasting: 'Fasting', worship: 'Worship', habits: 'Daily habits', gemstone: 'Gemstone' };
@@ -84,6 +85,7 @@ export default function JyotishDoshaScreen() {
           <ChevronLeft className="w-5 h-5" />
         </button>
         <h1 className="flex-1 text-lg font-bold">{ui('ui.screen.doshas', 'Doshas and remedies')}</h1>
+        <ProfileSwitcher />
       </header>
       <div className="p-4 flex flex-col gap-4">
         {state === 'loading' && <p className="text-sm text-white/50">Checking the chart…</p>}

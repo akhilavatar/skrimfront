@@ -20,6 +20,7 @@ import {
   type BirthProfile, type ExplainText, type MoreReports, type NameMatch, type PairKind, type PairMatch, type TimeAccuracy,
 } from '../lib/jyotishApi';
 import { useJyotishLang, useJyotishUi } from '../hooks/useJyotishUi';
+import { ProfileSwitcher } from '../components/jyotish/ProfileSwitcher';
 
 const G: Record<string, string> = { sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu' };
 const names = (ps: string[]) => ps.map((p) => G[p] ?? p).join(', ');
@@ -65,8 +66,8 @@ export default function JyotishReportsPlusScreen() {
           </button>
           <div className="flex-1 min-w-0">
             <h1 className="text-lg font-bold truncate">{ui('ui.screen.reports_plus', 'More reports and matches')}</h1>
-            {me && <p className="text-xs text-white/50 truncate">{me.name}</p>}
           </div>
+          <ProfileSwitcher />
         </div>
         <div role="tablist" className="mt-3 grid grid-cols-2 gap-1 rounded-full bg-white/[0.06] p-1">
           {(['reports', 'match'] as const).map((v) => (

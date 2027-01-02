@@ -137,7 +137,7 @@ export default function JyotishPalmScreen() {
         </button>
         <div className="flex-1 min-w-0">
           <h1 className="text-lg font-bold truncate">{ui('ui.screen.palm', 'Palm reading')}</h1>
-          {profile && <p className="text-xs text-white/50 truncate">{profile.name}</p>}
+          {profile && <p className="text-xs text-white/50 truncate">{profile.name} · {ui('ui.palm.own_only', 'your own hand only')}</p>}
         </div>
       </header>
       <div className="p-4 flex flex-col gap-4">
