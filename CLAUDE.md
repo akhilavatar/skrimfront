@@ -287,3 +287,8 @@ docker compose -f docker-compose.local.yml up --build
   `components/dharma/ChapterReader.tsx` and `StoryScene.tsx` (signs, never faces of deities). Two right answers pass.
 - Round 3: `lib/dharma/stories/dvapara.ts` (Krishna and the Mahabharata, 10 chapters, the war told gently) and
   `kali.ts` (Parikshit, the divine name, saints from several traditions, Kalki; 9 chapters).
+- Round 4: the Bhagavad Gita. `lib/dharma/gita/data/chNN.ts` (701 verses: Sanskrit from the Unlicense gita/gita data set,
+  meanings written for Skrim; chapter 13 counts Arjuna's opening question as verse 1), loaded per chapter.
+  `lib/dharma/script.ts` turns Devanagari into IAST by rule. `components/dharma/GitaReader.tsx` + `GitaChariot3D.tsx`
+  (scene built in code in `lib/dharma/chariot3d.ts`, no models) with `GitaChariot25D.tsx` as the flat fallback
+  (`skrim_gita_3d` remembers the choice). Moving past a verse saves `gita:<ch>.<verse>`.
