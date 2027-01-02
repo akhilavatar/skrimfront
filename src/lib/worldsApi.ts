@@ -84,6 +84,8 @@ export interface CommunityListItem {
   voiceLive?: boolean;
   /** 3D round W3: the 3D lobby's look ("plaza" when null). */
   lobbyTheme?: string | null;
+  /** Sanatana Dharma round 1: 'dharma' for the official World's Yuga Yatra gate, else null. */
+  experience?: string | null;
 }
 
 /** GET /skrimchat-world-members/communities — a bare array, no {success} envelope. */

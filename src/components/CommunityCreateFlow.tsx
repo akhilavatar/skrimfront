@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { COLORS } from "../constants/colors";
-import { X, ArrowRight, Gamepad2, Music, Palette, Monitor, Dumbbell, BookOpen, Pizza, Plane, Briefcase, Coffee, Film, Leaf, FlaskConical, Check, Image as ImageIcon, Camera, ChevronLeft } from 'lucide-react';
+import { X, ArrowRight, Gamepad2, Music, Palette, Monitor, Dumbbell, BookOpen, Pizza, Plane, Briefcase, Coffee, Film, Leaf, FlaskConical, Sun, Check, Image as ImageIcon, Camera, ChevronLeft } from 'lucide-react';
 import { useNavigate } from "react-router-dom";
 import { createWorld, getMembershipStatus } from "../lib/worldsApi";
 import { uploadToS3 } from "../lib/services/s3Upload";
@@ -32,7 +32,8 @@ const CATEGORIES = [
   // Medium round 7 (WLD-B13): the categories the Worlds home shows as tiles.
   { id: "movies", label: "Movies", icon: Film },
   { id: "nature", label: "Nature", icon: Leaf },
-  { id: "science", label: "Science", icon: FlaskConical }
+  { id: "science", label: "Science", icon: FlaskConical },
+  { id: "spirituality", label: "Spirituality", icon: Sun }
 ];
 
 const QUICK_RULES = [

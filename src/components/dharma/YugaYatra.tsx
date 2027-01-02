@@ -1,0 +1,143 @@
+/**
+ * Sanatana Dharma round 1: the Yuga Yatra, opened from the temple gate in the
+ * official Sanatana Dharma World's lobby. It is a full-page layer over the
+ * same World page (the address gets ?yatra=1, so the phone's back button
+ * closes it): no new screen, and the rest of the app stays as it is.
+ *
+ * Home: the map of the four yugas. Each yuga: what the Puranas say about it,
+ * then its story chapters. Progress is saved on the server (only ids).
+ */
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ChevronLeft, X, Check, BookOpen } from 'lucide-react';
+import { YugaMap } from './YugaMap';
+import { YUGAS, YUGA_BY_ID, yugaYears, MAHA_YUGA_YEARS } from '../../lib/dharma/yugas';
+import { STORIES, storyItemId } from '../../lib/dharma/stories';
+import { getDharmaProgress, resetDharmaProgress, type DharmaProgress } from '../../lib/dharma/api';
+import type { YugaId } from '../../lib/dharma/types';
+
+type View =
+  | { kind: 'home' }
+  | { kind: 'yuga'; yuga: YugaId };
+
+export function YugaYatra({ onClose }: { worldName?: string; onClose: () => void }) {
+  const [view, setView] = useState<View>({ kind: 'home' });
+  const [progress, setProgress] = useState<DharmaProgress>({ done: [] });
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const done = useMemo(() => new Set(progress.done), [progress.done]);
+
+  useEffect(() => {
+    let alive = true;
+    getDharmaProgress().then((p) => { if (alive) setProgress(p); }).catch((e) => { if (alive) setLoadError(e?.message || "Couldn't load your progress."); });
+    return () => { alive = false; };
+  }, []);
+
+  const back = useCallback(() => {
+    if (view.kind === 'home') onClose();
+    else setView({ kind: 'home' });
+  }, [view, onClose]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') back(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [back]);
+
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, []);
+
+  const perYuga = useMemo(() => {
+    const out = {} as Record<YugaId, { done: number; total: number }>;
+    for (const y of YUGAS) {
+      const list = STORIES[y.id];
+      out[y.id] = { done: list.filter((c) => done.has(storyItemId(y.id, c.id))).length, total: list.length };
+    }
+    return out;
+  }, [done]);
+
+  const title = view.kind === 'home' ? 'Yuga Yatra' : YUGA_BY_ID[view.yuga].name;
+
+  return (
+    <div className="fixed inset-0 z-[60] bg-[#07050d] text-white overflow-y-auto" role="dialog" aria-modal="true" aria-label="Yuga Yatra" data-testid="yuga-yatra">
+      <div className="sticky top-0 z-10 bg-[#07050d]/95 backdrop-blur-md border-b border-white/10 px-3 pt-[max(env(safe-area-inset-top),12px)] pb-2 flex items-center gap-2">
+        <button type="button" onClick={back} className="min-h-11 min-w-11 flex items-center justify-center rounded-full hover:bg-white/10" aria-label={view.kind === 'home' ? 'Close Yuga Yatra' : 'Back'}>
+          <ChevronLeft className="w-5 h-5" />
+        </button>
+        <h1 className="flex-1 text-base font-bold truncate">{title}</h1>
+        <button type="button" onClick={onClose} className="min-h-11 min-w-11 flex items-center justify-center rounded-full hover:bg-white/10" aria-label="Close Yuga Yatra">
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+
+      <div className="max-w-xl mx-auto px-4 py-5 pb-[max(env(safe-area-inset-bottom),24px)]">
+        {view.kind === 'home' && (
+          <div className="flex flex-col gap-5">
+            <div>
+              <p className="text-sm text-white/75">Walk through the four ages of time, from the age of truth to our own, and hear the stories that happened in each.</p>
+              {loadError && <p className="mt-2 text-xs text-amber-300" role="status">{loadError} Your reading still counts on this phone.</p>}
+            </div>
+            <YugaMap progress={perYuga} onPick={(id) => setView({ kind: 'yuga', yuga: id })} />
+            <p className="text-xs text-white/60">The four yugas together make one Maha Yuga of {yugaYears(MAHA_YUGA_YEARS)} years, as the Vishnu Purana counts it.</p>
+            <section className="rounded-2xl border border-white/10 bg-white/5 p-4 text-xs text-white/70 flex flex-col gap-2">
+              <h2 className="text-sm font-bold text-white">About these stories</h2>
+              <p>Every chapter is retold in our own words from the old text named on it. Families and traditions tell some stories differently, and place a few of them in different yugas. Where they differ, we say which text we follow.</p>
+              {!confirmReset ? (
+                <button type="button" onClick={() => setConfirmReset(true)} className="self-start min-h-9 px-3 rounded-full border border-white/15 text-white/80">Start the journey over</button>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span>This clears every chapter, quiz and verse you've finished.</span>
+                  <button type="button" onClick={async () => { setConfirmReset(false); try { setProgress(await resetDharmaProgress()); } catch { /* keep what we have */ } }} className="min-h-9 px-3 rounded-full bg-red-500/20 border border-red-400/40 text-red-200">Clear my progress</button>
+                  <button type="button" onClick={() => setConfirmReset(false)} className="min-h-9 px-3 rounded-full border border-white/15">Keep it</button>
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {view.kind === 'yuga' && (() => {
+          const y = YUGA_BY_ID[view.yuga];
+          const list = STORIES[y.id];
+          return (
+            <div className="flex flex-col gap-5">
+              <div className="rounded-3xl p-5 border border-white/10" style={{ background: `linear-gradient(135deg, ${y.colors[0]}40, #07050d 75%)` }}>
+                <p className="text-2xl font-black" lang="sa">{y.sanskrit}</p>
+                <p className="text-sm text-white/80">{y.tagline}</p>
+                <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
+                  <div><dt className="text-white/60">Length</dt><dd className="font-bold">{yugaYears(y.years)} years</dd></div>
+                  <div><dt className="text-white/60">Dharma stands on</dt><dd className="font-bold">{y.legs} of 4 legs</dd></div>
+                  <div><dt className="text-white/60">The way to the divine</dt><dd className="font-bold">{y.path}</dd></div>
+                  <div><dt className="text-white/60">Metal</dt><dd className="font-bold">{y.metal}</dd></div>
+                </dl>
+              </div>
+              <div className="flex flex-col gap-3 text-sm leading-relaxed text-white/85">
+                {y.intro.map((p, i) => <p key={i}>{p}</p>)}
+                <p className="text-xs text-white/50">As told in the Vishnu Purana and the Bhagavata Purana.</p>
+              </div>
+              <section aria-label={`Stories of ${y.name}`} className="flex flex-col gap-2">
+                <h2 className="text-sm font-bold uppercase tracking-wider text-white/70">Stories · {perYuga[y.id].done}/{list.length}</h2>
+                {list.length === 0 && <p className="text-sm text-white/60">The stories of this age are on their way.</p>}
+                {list.map((c, i) => {
+                  const read = done.has(storyItemId(y.id, c.id));
+                  return (
+                    <div key={c.id} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3" data-chapter={c.id}>
+                      <span className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold" style={{ background: read ? y.colors[0] : 'rgba(255,255,255,0.08)', color: read ? '#111' : '#fff' }}>
+                        {read ? <Check className="w-4 h-4" /> : i + 1}
+                      </span>
+                      <span className="flex-1 text-sm font-semibold">{c.title}</span>
+                      <BookOpen className="w-4 h-4 text-white/50" />
+                    </div>
+                  );
+                })}
+              </section>
+            </div>
+          );
+        })()}
+      </div>
+    </div>
+  );
+}
+
+export default YugaYatra;
